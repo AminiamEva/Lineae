@@ -412,6 +412,9 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
         '\\setbox0=\\hbox{$\\bm{\\sum}\\limits_{i}^{n}$}\\typeout{LINEAE-BM-SUM-ABOVE: \\the\\wd0}',
         '\\setbox0=\\hbox{$\\displaystyle\\bm{\\sum}_{i}^{n}$}\\typeout{LINEAE-BM-SUM-DISPLAY-LIMITS: \\the\\wd0}',
         '\\setbox0=\\hbox{$\\displaystyle\\bm{\\sum}\\nolimits_{i}^{n}$}\\typeout{LINEAE-BM-SUM-NOLIMITS: \\the\\wd0}',
+        '\\setbox0=\\hbox{$\\bm{\\sum_{i}^{n}}$}\\typeout{LINEAE-BM-SUM-INNER: \\the\\wd0}',
+        '\\setbox0=\\hbox{$\\bm{\\int_{2}^{n}}$}\\typeout{LINEAE-BM-INT-INNER: \\the\\wd0}',
+        '\\setbox0=\\hbox{$\\displaystyle\\bm{\\sum_{i}^{n}}$}\\typeout{LINEAE-BM-SUM-INNER-DISPLAY: \\the\\wd0}',
       );
     }
     const {status, stdout} = compile(id, makeDocument(preamble, [...specimen, '$' + formula + '$']));
@@ -460,6 +463,9 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
       assert.match(stdout, /LINEAE-BM-SUM-ABOVE: 10\.99998pt/);
       assert.match(stdout, /LINEAE-BM-SUM-DISPLAY-LIMITS: 14\.88887pt/);
       assert.match(stdout, /LINEAE-BM-SUM-NOLIMITS: 20\.3322pt/);
+      assert.match(stdout, /LINEAE-BM-SUM-INNER: 17\.26018pt/);
+      assert.match(stdout, /LINEAE-BM-INT-INNER: 13\.37126pt/);
+      assert.match(stdout, /LINEAE-BM-SUM-INNER-DISPLAY: 14\.88887pt/);
       assert.match(stdout, /LINEAE-BM-STOCK-HEAVY/);
     }
     const pdfFonts = fonts(id);

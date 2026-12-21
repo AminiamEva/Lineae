@@ -8,9 +8,15 @@ const pendingFonts = new Map();
 let cachedAlphabets;
 let fontManifest;
 
-const alphabetRun = /^(?<prefix>(?:\s*(?<style>\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle)))?(?<before>[A-Za-z0-9\s]*))(?<opening>\\(?<command>mathcal|mathscr|mathrsfs|mathbcal|mathbfcal|mathbfscr|mathbscr|bm|boldsymbol|hm|heavysymbol)\s*\{\s*)(?<letters>[^{}]*?)(?<closing>\s*\})(?<after>[A-Za-z0-9\s]*)$/;
+const alphabetRun = /^(?<prefix>(?:\s*(?<style>\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle)))?(?<before>[A-Za-z0-9\s]*))(?<opening>\\(?<command>mathcal|mathscr|mathrsfs|mathbcal|mathbfcal|mathbfscr|mathbscr|bm|boldsymbol|hm|heavysymbol)\s*\{\s*)(?<letters>[\s\S]*?)(?<closing>\s*\})(?<after>[A-Za-z0-9\s]*)$/;
 const unbracedBold = /^(?<prefix>(?:\s*(?<style>\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle)))?(?<before>[A-Za-z0-9\s]*))(?<opening>\\(?<command>bm|boldsymbol|hm|heavysymbol)(?![A-Za-z])\s*)(?<letters>\\[A-Za-z]+|[A-Za-z0-9+=<>-])(?<after>[A-Za-z0-9\s]*)$/;
 const operatorScripts = /^(?<base>[\s\S]+?\})(?<tail>\s*(?:\\(?:limits|nolimits|displaylimits)\s*)?(?:[_^]\s*(?:[A-Za-z0-9]|\{\s*[A-Za-z0-9]\s*\})\s*){1,2})$/;
+const boldOperatorScripts = /^(?<operator>\\[A-Za-z]+)(?<tail>\s*(?:\\(?:limits|nolimits|displaylimits)\s*)?(?:[_^]\s*(?:[A-Za-z0-9]|\{\s*[A-Za-z0-9]\s*\})\s*){1,2})$/;
+
+function uniqueScripts(tail) {
+  const placements = tail.match(/[_^]/g);
+  return new Set(placements).size === placements.length;
+}
 
 function alphabetInScripts(latex) {
   let inner = latex, prefix = '', suffix = '', depth = 0;
@@ -23,8 +29,7 @@ function alphabetInScripts(latex) {
   }
   const postfix = !depth && operatorScripts.exec(inner)?.groups;
   if (postfix) {
-    const placements = postfix.tail.match(/[_^]/g);
-    if (new Set(placements).size !== placements.length) return null;
+    if (!uniqueScripts(postfix.tail)) return null;
     inner = postfix.base;
     suffix = postfix.tail;
   }
@@ -146,11 +151,20 @@ export function verifiedXeAlphabet(latex, preamble, commands) {
   if (alphabet?.scale !== 1 && !(alphabet?.face?.family === 'urwchancal' && alphabet.scale === 1.15)) return null;
   const mathStyle = nested ? (depth === 1 ? '\\scriptstyle' : '\\scriptscriptstyle') : style;
   const faces = fontFiles(alphabet, mathStyle).map(file => loadedFonts.get(file)).filter(Boolean);
-  const font = faces.find(face => hasGlyphs(face, letters)) ??
+  const inside = boldMath && !nested && !operatorLimits && !adjacent && !/^\\script/.test(style ?? '')
+    && boldOperatorScripts.exec(letters)?.groups;
+  let font = faces.find(face => hasGlyphs(face, letters)) ??
     (boldMath ? boldExpression(faces, letters) ?? (!nested && overprintedOperator(letters, style)) : null);
+  if (!font && inside && uniqueScripts(inside.tail)) {
+    const operator = overprintedOperator(inside.operator, style);
+    const scriptFaces = fontFiles(alphabet, '\\scriptstyle').map(file => loadedFonts.get(file));
+    if (operator && scriptFaces.every(Boolean))
+      font = {...operator, scriptFont: {...mergeBoldFaces(scriptFaces), variant:'normal'}};
+  }
   if (!font) return null;
   if (operatorLimits && (!font.overprint || adjacent || /^\\script/.test(style ?? ''))) return null;
-  if (boldMath) return {command, style, editorCommand: 'mathnormal', variant: 'normal', adjacent, nested, operatorLimits, ...font};
+  if (boldMath) return {command, style, editorCommand: 'mathnormal', variant: 'normal', adjacent, nested,
+    operatorLimits: operatorLimits || Boolean(font.scriptFont), ...font};
   const isScript = /(?:scr|rsfs)$/.test(command);
   return {command, style, nested, editorCommand: isScript ? 'mathscr' : 'mathcal',
     variant: isScript ? 'script' : 'calligraphic', ...font};
@@ -185,8 +199,12 @@ function boldExpression(faces, latex) {
     if (!face) return null;
     used.add(face);
   }
+  return {...mergeBoldFaces(used), mixed: true};
+}
+
+function mergeBoldFaces(faces) {
   const glyphs = {}, glyphFamilies = {}, kerning = {}, classes = {}, commands = {};
-  for (const face of used) {
+  for (const face of faces) {
     Object.assign(kerning, face.kerning);
     Object.assign(classes, face.classes);
     Object.assign(commands, face.commands);
@@ -195,7 +213,7 @@ function boldExpression(faces, latex) {
       glyphFamilies[glyph] = face.name;
     }
   }
-  return {name: [...used].map(face => face.name).join(', '), glyphs, glyphFamilies, kerning, classes, commands, mixed: true};
+  return {name: [...faces].map(face => face.name).join(', '), glyphs, glyphFamilies, kerning, classes, commands};
 }
 
 export function replaceXeAlphabetAtom(source, edited) {

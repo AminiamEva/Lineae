@@ -740,6 +740,7 @@ export const MathNode = Node.create({
         if(next?.name===alphabet?.name && next?.command===alphabet?.command &&
           next?.adjacent===alphabet?.adjacent && next?.nested===alphabet?.nested &&
           next?.mixed===alphabet?.mixed && next?.style===alphabet?.style && next?.operatorLimits===alphabet?.operatorLimits &&
+          next?.scriptFont?.name===alphabet?.scriptFont?.name &&
           next?.aliasProjection===alphabet?.aliasProjection)return false;
         alphabet=next;
         field.toggleAttribute('read-only', Boolean(alphabet?.aliasProjection));

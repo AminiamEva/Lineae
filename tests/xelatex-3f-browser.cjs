@@ -308,7 +308,7 @@ async function verify() {
       'Latin $\\bm{A}$, Greek $\\boldsymbol{\\alpha}$.\n\n' +
       'Digit $\\bm{2}$, upper Greek $\\bm{\\Gamma}$, equals $\\bm{=}$, product $\\bm{\\times}$, minus $\\bm{-}$.\n\n' +
       'Relation $x\\bm{=}y$, binary $x\\bm{\\times}y$.\n\n' +
-      'Operator $\\bm{\\sum_{i}}$.\n\n' +
+      'Operator $\\bm{\\sum_{i+1}}$.\n\n' +
       'Heavy $\\hm{A}$ and $\\heavysymbol{\\alpha}$.\n\n' +
       'Mixed $\\bm{A+\\alpha}$, context $x\\bm{A+\\alpha}y$.\n\n' +
       'Small $\\scriptstyle\\bm{A+\\alpha}$.\n\n' +
@@ -371,7 +371,7 @@ async function verify() {
     });
     assert.deepEqual(missingBoldGlyphs, []);
     const originalBold = await snapshot();
-    assert.ok(originalBold.content[3].content.some(node => node.type === 'rawInline' && node.attrs.source === '$\\bm{\\sum_{i}}$'));
+    assert.ok(originalBold.content[3].content.some(node => node.type === 'rawInline' && node.attrs.source === '$\\bm{\\sum_{i+1}}$'));
     const latin = boldFields.nth(0);
     const greek = boldFields.nth(1);
     for (const [boldField, insertion, expected, paragraph] of [
@@ -467,11 +467,13 @@ async function verify() {
       'Script $\\scriptstyle\\bm{\\sum}$, smaller $\\scriptscriptstyle\\bm{\\sum}$.\n\n' +
       'Integrals $\\bm{\\int}$ and $\\bm{\\oint}$.\n\n' +
       'Limits $\\bm{\\sum}_{i}^{n}$ and $\\bm{\\sum}\\limits_{i}^{n}$.\n\n' +
-      '\\[\\bm{\\sum}_{i}^{n}\\]\n\n\\[\\bm{\\sum}\\nolimits_{i}^{n}\\]\n\\end{document}\n';
+      '\\[\\bm{\\sum}_{i}^{n}\\]\n\n\\[\\bm{\\sum}\\nolimits_{i}^{n}\\]\n\n' +
+      'Bold limits $\\bm{\\sum_{i}^{n}}$ and $\\bm{\\int_{2}^{n}}$.\n\n\\[\\bm{\\sum_{i}^{n}}\\]\n\\end{document}\n';
     await page.locator('#file').setInputFiles({name: 'bold-operator.tex', mimeType: 'text/plain', buffer: Buffer.from(overprint)});
     const operators = page.locator('.ProseMirror math-field');
     await page.waitForFunction(() => {
-      const expected = ['Text', 'Display', 'Script', 'Small Script', 'Text', 'Text', 'Text', 'Text', 'Display', 'Display'];
+      const expected = ['Text', 'Display', 'Script', 'Small Script', 'Text', 'Text', 'Text', 'Text', 'Display', 'Display',
+        'Text', 'Text', 'Display'];
       const fields = document.querySelectorAll('.ProseMirror math-field');
       return fields.length === expected.length && expected.every((style, index) => fields[index].shadowRoot
         ?.querySelector('[style*="Lineae Overprinted Operators ' + style + '"]'));
@@ -491,8 +493,12 @@ async function verify() {
         return 10 * root.getBoundingClientRect().width / parseFloat(getComputedStyle(root).fontSize);
       });
     });
-    for (const [index, expected] of [16.44331, 10.99998, 14.88887, 20.3322].entries())
+    for (const [index, expected] of [16.44331, 10.99998, 14.88887, 20.3322, 17.26018, 13.37126, 14.88887].entries())
       assert.ok(Math.abs(limitWidths[index] - expected) < .04, JSON.stringify(limitWidths));
+    const innerFaces = await operators.nth(11).evaluate(field =>
+      Array.from(field.shadowRoot.querySelectorAll('[style*="Lineae Bold Math"]'), glyph => getComputedStyle(glyph).fontFamily));
+    assert.ok(innerFaces.some(face => face.includes('Lineae Bold Math Italic Seven')));
+    assert.ok(innerFaces.some(face => face.includes('Lineae Bold Math Roman Seven')));
     await operators.first().click();
     await operators.first().evaluate(node => {
       node.selection = {ranges: [[0, node.lastOffset]], direction: 'forward'};

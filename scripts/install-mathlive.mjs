@@ -58,8 +58,9 @@ try {
   }
   function lineaeApplyAlphabet(atom,context,box){
     if(context.getRegister("lineaeXeFractions")!==1)return false;
-    const font=context.getRegister("lineaeXeAlphabet");
-    if(!font||atom.mode!=="math")return false;
+    const registered=context.getRegister("lineaeXeAlphabet");
+    if(!registered||atom.mode!=="math")return false;
+    const font=context.isTight&&registered.scriptFont?registered.scriptFont:registered;
     const command=atom.command?.slice(1),glyph=font.commands?.[command]??box.value;
     if(atom.style.variant!==font.variant&&
       !(font.variant==="normal"&&atom.style.variant==="ams"&&font.classes?.[command]))return false;
@@ -81,7 +82,7 @@ try {
   replaceOnce('let d=.5/Pt/e.scalingFactor,h=null',
     'const alphabet=e.getRegister("lineaeXeAlphabet");' +
     'const exactSpace=e.getRegister("lineaeXeFractions")===1&&(alphabet?.nested||alphabet?.operatorLimits);' +
-    'let d=exactSpace?.5/Pt/e.effectiveFontSize+"em":.5/Pt/e.scalingFactor,h=null');
+    'let d=exactSpace ? .5/Pt/e.effectiveFontSize+"em" : .5/Pt/e.scalingFactor,h=null');
   replaceOnce('individualShift:[{box:s,shift:u,marginLeft:v},{box:a,shift:-c}]',
     'individualShift:[{box:s,shift:u,marginLeft:v,marginRight:exactSpace?d:undefined},{box:a,shift:-c,marginRight:exactSpace?d:undefined}]');
   const operatorCenter='i.right=i.italic;let n=(i.height-i.depth)/2-Pe*e.scalingFactor,o=i.italic;i.setTop(n);let a=i;';
