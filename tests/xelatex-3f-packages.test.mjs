@@ -545,12 +545,12 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
     ['$\\mathscr{a}$']));
   assert.equal(missing.status, 1);
   assert.match(missing.stdout, /Missing character: There is no a.*in font rsfs10/);
-  for (const size of [11, 12]) {
+  for (const [size, options] of [[11, 'a4paper,11pt,twoside'], [12, '12pt,a4paper,10pt,11pt']]) {
     const large = makeDocument(['\\usepackage{mathrsfs}'],
       ['\\setbox0=\\hbox{$\\mathscr{A}$}\\typeout{LINEAE-LARGE-RSFS: \\the\\wd0}',
         '\\setbox0=\\hbox{$\\scriptstyle\\mathscr{A}$}\\typeout{LINEAE-LARGE-SCRIPT: \\the\\wd0}',
         '\\setbox0=\\hbox{$\\scriptscriptstyle\\mathscr{A}$}\\typeout{LINEAE-LARGE-SMALL: \\the\\wd0}'])
-      .replace('\\documentclass{article}', '\\documentclass[' + size + 'pt]{article}');
+      .replace('\\documentclass{article}', '\\documentclass[' + options + ']{article}');
     const measured = compile('rsfs-article-' + size, large);
     assert.equal(measured.status, 0, measured.stdout);
     assert.ok(measured.stdout.includes('LINEAE-LARGE-RSFS: ' + (size === 11 ? '11.29797pt' : '12.38135pt')));

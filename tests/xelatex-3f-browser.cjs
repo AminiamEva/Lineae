@@ -253,15 +253,15 @@ async function verify() {
     assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), scripts);
     await page.locator('[data-source-mode=body]').click();
 
-    for (const [size, reference] of [[11, 11.29797], [12, 12.38135]]) {
-      const larger = scripts.slice(0, scripts.indexOf('\\begin{document}')).replace('{article}', '[' + size + 'pt]{article}') +
+    for (const [size, options, reference] of [[11, 'a4paper,11pt,twoside', 11.29797], [12, '12pt,a4paper,10pt,11pt', 12.38135]]) {
+      const larger = scripts.slice(0, scripts.indexOf('\\begin{document}')).replace('{article}', '[' + options + ']{article}') +
         '\\begin{document}\nCalligraphic $\\mathscr{A}$.\n\n' +
         'Scripts $\\scriptstyle\\mathscr{A}$ and $\\scriptscriptstyle\\mathscr{A}$.\n\\end{document}\n';
       await page.locator('#file').setInputFiles({name: 'alphabet-' + size + '.tex', mimeType: 'text/plain', buffer: Buffer.from(larger)});
-      await page.waitForFunction(size => document.querySelector('.ProseMirror')?.editor.state.doc.attrs.layoutPreamble
-        .includes('[' + size + 'pt]') && document.querySelector('.document-page')?.dataset.classSize === String(size) &&
+      await page.waitForFunction(({size, options}) => document.querySelector('.ProseMirror')?.editor.state.doc.attrs.layoutPreamble
+        .includes('[' + options + ']') && document.querySelector('.document-page')?.dataset.classSize === String(size) &&
         document.querySelectorAll('.ProseMirror math-field')[2]?.shadowRoot
-        ?.querySelector('[style*="Lineae Script Five"]'), size);
+        ?.querySelector('[style*="Lineae Script Five"]'), {size, options});
       const widths = await page.locator('.ProseMirror math-field').evaluateAll(fields => fields.map(field => {
         const glyph = field.shadowRoot.querySelector('[style*="Lineae Script"]');
         return (glyph.getBoundingClientRect().width + parseFloat(getComputedStyle(glyph).marginRight)) * 72.27 / 96;

@@ -2,6 +2,7 @@ import {packageDeclarations, scientificPackageConfiguration} from './packages.mj
 import {mathSymbols, scientificMathAlphabets} from './math-symbols.mjs';
 import {groupEnd, skipTrivia, sourceStructure} from './source-structure.mjs';
 import {readBoldMathDeclaration} from './environment-definitions.mjs';
+import {classDeclaration} from './counter-profile.mjs';
 
 const loadedFonts = new Map();
 const pendingFonts = new Map();
@@ -80,8 +81,11 @@ function alphabetProfile(preamble) {
     }
     if (token.kind !== 'command') continue;
     if (token.topLevel && token.value === '\\documentclass') {
-      const article = /^\s*(?:\[\s*(10|11|12)pt\s*\])?\s*\{article\}/.exec(preamble.slice(token.end));
-      articleSize = article ? Number(article[1] ?? 10) : null;
+      const article = classDeclaration(preamble.slice(token.index));
+      if (article.rawClassName === 'article' && !article.unsupportedClassOptions.length) {
+        // article.cls runs the size declarations in class order.
+        articleSize = [12, 11].find(size => article.options.includes(size + 'pt')) ?? 10;
+      }
     }
     if (token.value === '\\newfam') {
       if (token.topLevel) allocatedFamilies++;
