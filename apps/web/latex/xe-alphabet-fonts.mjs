@@ -102,7 +102,9 @@ function fontFiles(alphabet, style, articleSize = 10) {
   if (alphabet.owner === 'bm') {
     const size = style === '\\scriptstyle' ? (articleSize === 10 ? 7 : 8) :
       style === '\\scriptscriptstyle' ? (articleSize === 10 ? 5 : 6) : 10;
-    return ['cmmib' + size, 'cmbx' + (size === 10 && articleSize === 12 ? 12 : size), 'cmbsy' + size];
+    const faces = ['cmmib' + size, 'cmbx' + (size === 10 && articleSize === 12 ? 12 : size), 'cmbsy' + size];
+    if (articleSize === 10) faces.push('cm-bold-relations-' + (size === 7 ? 'script' : size === 5 ? 'scriptscript' : 'text'));
+    return faces;
   }
   const size = style === '\\scriptstyle' && articleSize === 10 ? '7' : style === '\\scriptscriptstyle' ? '5' : '10';
   return [name === 'rsfs' ? name + size : name];

@@ -67,6 +67,7 @@ try {
     const metric=font.glyphs[glyph];
     if(!metric)return false;
     box.value=glyph;
+    box.children=undefined;
     if(font.classes?.[command])box.type=font.classes[command];
     const scale=font.inkScale??1;
     box.depth=metric[0]*scale;box.height=metric[1]*scale;box.italic=metric[2]*scale;box._width=metric[3]*scale;box.skew=0;
@@ -79,6 +80,12 @@ try {
     box.setStyle("margin-right",(metric[2]+kern)+"em");
     return true;
   }`+measureBox);
+  // MathLive ordinarily draws its long arrows as stretchable SVGs. The Xe
+  // relation face already contains the positioned TeX parts for these atoms.
+  const overunderRender='render(e){let r=this.svgBody?Gi(this.svgBody):y.createBox(e,this.body,{type:"ignore"})';
+  replaceOnce(overunderRender,'render(e){const exact=new M("",{caret:this.caret,isTight:e.isTight});' +
+    'if(lineaeApplyAlphabet(this,e,exact))return this.bind(e,this.attachSupsub(e,{base:exact}));' +
+    overunderRender.slice('render(e){'.length));
   // scalingFactor is relative to the parent. TeX's scriptspace is fixed
   // even inside a script, so normalize it against the full style scale.
   replaceOnce('let d=.5/Pt/e.scalingFactor,h=null',

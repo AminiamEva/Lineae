@@ -7,12 +7,15 @@ import re
 import string
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
+from xml.etree import ElementTree
 
 from fontTools import t1Lib
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.t2CharStringPen import T2CharStringPen
 from fontTools.pens.transformPen import TransformPen
+from fontTools.svgLib.path import parse_path
 from fontTools.tfmLib import TFM
 
 
@@ -120,6 +123,13 @@ LITERAL_BOLD_GLYPHS = {
     "letters": "<>,./",
     "symbols": "-*",
 }
+COMPOUND_RELATIONS = dict(zip(
+    "neq notin cong mapsto hookrightarrow hookleftarrow models bowtie "
+    "longmapsto longrightarrow longleftarrow longleftrightarrow Longrightarrow Longleftarrow Longleftrightarrow".split(),
+    "≠∉≅↦↪↩⊨⋈⟼⟶⟵⟷⟹⟸⟺", strict=True,
+))
+COMPOUND_STYLES = {"display": 10, "text": 10, "script": 7, "scriptscript": 5}
+SVG = "{http://www.w3.org/2000/svg}"
 
 
 def tex_file(name):
@@ -298,24 +308,7 @@ def build_face(output, face, name, font_map, sources):
     license_description = "RSFS terms, see RSFS-LICENSE.txt" if rsfs else "SIL Open Font License 1.1"
     if chancery:
         license_description = "GNU General Public License, see urw-chancery-source/COPYING"
-    ps_name = name.replace(" ", "-")
-    builder = FontBuilder(UNITS, isTTF=False)
-    builder.font.recalcTimestamp = False
-    builder.setupGlyphOrder(list(glyphs))
-    builder.setupCharacterMap(cmap)
-    builder.setupCFF(ps_name, {"FullName": name, "FamilyName": name, "Weight": "Regular"}, glyphs, {})
-    builder.setupHorizontalMetrics(advances)
-    builder.setupHorizontalHeader(ascent=UNITS, descent=-UNITS // 3)
-    builder.setupNameTable({
-        "familyName": name, "styleName": "Regular", "uniqueFontIdentifier": ps_name,
-        "fullName": name, "psName": ps_name, "version": "Version 1.0",
-        "copyright": "\n".join(sorted(notices)), "licenseDescription": license_description,
-    })
-    builder.setupOS2(sTypoAscender=UNITS, sTypoDescender=-UNITS // 3,
-                     usWinAscent=UNITS, usWinDescent=UNITS // 3)
-    builder.setupPost()
-    builder.font["head"].created = builder.font["head"].modified = 3650000000
-    builder.save(output / (face + ".otf"))
+    write_font(output / (face + ".otf"), name, cmap, glyphs, advances, notices, license_description)
     result = {"name": name, "glyphs": metrics}
     if overprint:
         result["commands"] = commands
@@ -339,6 +332,117 @@ def build_face(output, face, name, font_map, sources):
     return result
 
 
+def write_font(path, name, cmap, glyphs, advances, notices, license_description):
+    ps_name = name.replace(" ", "-")
+    builder = FontBuilder(UNITS, isTTF=False)
+    builder.font.recalcTimestamp = False
+    builder.setupGlyphOrder(list(glyphs))
+    builder.setupCharacterMap(cmap)
+    builder.setupCFF(ps_name, {"FullName": name, "FamilyName": name, "Weight": "Regular"}, glyphs, {})
+    builder.setupHorizontalMetrics(advances)
+    builder.setupHorizontalHeader(ascent=UNITS, descent=-UNITS // 3)
+    builder.setupNameTable({
+        "familyName": name, "styleName": "Regular", "uniqueFontIdentifier": ps_name,
+        "fullName": name, "psName": ps_name, "version": "Version 1.0",
+        "copyright": "\n".join(sorted(notices)), "licenseDescription": license_description,
+    })
+    builder.setupOS2(sTypoAscender=UNITS, sTypoDescender=-UNITS // 3,
+                     usWinAscent=UNITS, usWinDescent=UNITS // 3)
+    builder.setupPost()
+    builder.font["head"].created = builder.font["head"].modified = 3650000000
+    builder.save(path)
+
+
+def compound_outline(page):
+    layers = ElementTree.parse(page).getroot().findall(SVG + "g")
+    if len(layers) != 1 or layers[0].get("transform"):
+        raise ValueError(f"{page}: unexpected dvisvgm viewport")
+    marker, *pieces = layers[0]
+    if marker.tag != SVG + "rect" or abs(float(marker.attrib["width"]) - 2 * 72 / 72.27) > .000002:
+        raise ValueError(f"{page}: missing TeX origin marker")
+    if len(pieces) < 2 or any(piece.tag != SVG + "path" or set(piece.attrib) != {"d"} for piece in pieces):
+        raise ValueError(f"{page}: unexpected compound relation outline")
+    x = float(marker.attrib["x"])
+    y = float(marker.attrib["y"]) + float(marker.attrib["height"])
+    return x, y, tuple(piece.attrib["d"] for piece in pieces)
+
+
+def build_compound_relations(output, map_path, font_map, sources):
+    # XeTeX resolves the overlaps, stacked boxes and mu kerns. Convert the XDV
+    # at full outline precision, with a zero-width rule marking each baseline.
+    samples = [(style, command) for style in COMPOUND_STYLES for command in COMPOUND_RELATIONS]
+    preamble = r"""\documentclass{article}
+\usepackage{bm}
+\showboxbreadth=99
+\showboxdepth=99
+\tracingoutput=1
+\begin{document}
+\newcommand\probe[2]{%
+  \setbox0=\hbox{$#1\bm{#2}$}%
+  \typeout{LINEAE-BOX: \the\wd0,\the\ht0,\the\dp0}%
+  \shipout\hbox{\rlap{\vrule width2pt height1pt depth0pt}\copy0}}
+"""
+    with TemporaryDirectory(prefix="lineae-xe-alphabets-") as temporary:
+        directory = Path(temporary)
+        (directory / "relations.tex").write_text(preamble + "".join(
+            rf"\probe{{\{style}style}}{{\{command}}}" + "\n" for style, command in samples
+        ) + r"\end{document}", encoding="ascii")
+        subprocess.run(["xelatex", "-no-pdf", "-halt-on-error", "-interaction=nonstopmode", "relations.tex"],
+                       cwd=directory, check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        log = (directory / "relations.log").read_text(encoding="ascii")
+        shapes = re.findall(r"^LINEAE-BOX: ([\d.]+)pt,([\d.]+)pt,([\d.]+)pt", log, re.M)
+        if len(shapes) != len(samples):
+            raise ValueError("XeLaTeX did not produce all compound relation boxes")
+        allowed = {"OMS/cmsy/b/n": "cmbsy", "OT1/cmr/bx/n": "cmbx", "OML/cmm/b/it": "cmmib"}
+        notices = set()
+        for family, size in set(re.findall(r"^\.+\\([A-Z0-9]+/\w+/\w+/\w+)/(\d+)[ \n]", log, re.M)):
+            font, slant = load_outline(allowed[family] + size, font_map, sources)
+            if slant:
+                raise ValueError(f"{family}/{size}: unexpected map slant")
+            info = font["FontInfo"]
+            notices.update(info[key] for key in ("Copyright", "Notice") if key in info)
+        subprocess.run(["dvisvgm", "--fontmap=" + str(map_path), "--no-fonts=1", "--precision=6",
+                        "--page=1-", "--output=relation-%p.svg", "relations.xdv"],
+                       cwd=directory, check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        # dvisvgm uses zero-padded page numbers when converting a file with
+        # more than nine pages. Read the actual page numbers as integers.
+        pages = {int(page.stem.split("-")[-1]): page for page in directory.glob("relation-*.svg")}
+        records = {key: (tuple(map(float, shape)), compound_outline(pages[index]))
+                   for index, (key, shape) in enumerate(zip(samples, shapes, strict=True), start=1)}
+
+    result = {}
+    for command in COMPOUND_RELATIONS:
+        if records["display", command] != records["text", command]:
+            raise ValueError(f"{command}: display and text require distinct outlines")
+    commands = dict(COMPOUND_RELATIONS, ne=COMPOUND_RELATIONS["neq"])
+    cmap = {ord(character): f"uni{ord(character):04X}" for character in COMPOUND_RELATIONS.values()}
+    for style, size in COMPOUND_STYLES.items():
+        if style == "display":
+            continue
+        name = "Lineae Bold Relations " + style.capitalize()
+        face = "cm-bold-relations-" + style
+        glyphs = {".notdef": T2CharStringPen(0, None).getCharString()}
+        advances, metrics = {".notdef": (0, 0)}, {}
+        for command, character in COMPOUND_RELATIONS.items():
+            (width, height, depth), (x, y, paths) = records[style, command]
+            scale = UNITS * 72.27 / (72 * size)
+            advance = round(width * UNITS / size)
+            pen = T2CharStringPen(advance, None)
+            bounds = BoundsPen(None)
+            transform = (scale, 0, 0, -scale, -x * scale, y * scale)
+            for path in paths:
+                parse_path(path, TransformPen(pen, transform))
+                parse_path(path, TransformPen(bounds, transform))
+            glyph = cmap[ord(character)]
+            advances[glyph] = advance, round(bounds.bounds[0])
+            glyphs[glyph] = pen.getCharString()
+            metrics[character] = [depth / size, height / size, 0, width / size]
+        write_font(output / (face + ".otf"), name, cmap, glyphs, advances, notices, "SIL Open Font License 1.1")
+        result[face] = {"name": name, "glyphs": metrics, "commands": commands, "single": True,
+                        "classes": dict.fromkeys(commands, "rel")}
+    return result
+
+
 def main(output):
     output.mkdir(parents=True, exist_ok=True)
     fd = Path(tex_file("pdftex.map"))
@@ -346,6 +450,7 @@ def main(output):
                 if line and not line.startswith(("%", " "))}
     sources = {}
     metrics = {face: build_face(output, face, name, font_map, sources) for face, name in FACES.items()}
+    metrics.update(build_compound_relations(output, fd, font_map, sources))
     (output / "metrics.json").write_text(json.dumps(metrics, sort_keys=True, separators=(",", ":")) + "\n",
                                          encoding="utf-8", newline="\n")
 

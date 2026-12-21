@@ -41,7 +41,7 @@ async function verify() {
         return {file, status: face.status, maximumError};
       }));
     });
-    assert.equal(fontResults.length, 31);
+    assert.equal(fontResults.length, 34);
     for (const face of fontResults) {
       assert.equal(face.status, 'loaded', face.file);
       assert.ok(face.maximumError < 0.02, JSON.stringify(face));
@@ -627,6 +627,52 @@ async function verify() {
     await editorCommand('undo');
     await page.locator('[data-source-mode=source]').click();
     assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), singleToken);
+
+    await page.locator('[data-source-mode=body]').click();
+    const otherRelations = ['ne', 'hookleftarrow', 'models', 'bowtie', 'longrightarrow', 'longleftrightarrow',
+      'Longrightarrow', 'Longleftarrow', 'Longleftrightarrow'];
+    const relations = '% !TEX program = xelatex\n\\documentclass{article}\n\\usepackage{bm}\n\\begin{document}\n' +
+      'Relations $x\\bm{\\mapsto}y$, $x\\bm{\\neq}y$, $x\\boldsymbol{\\cong}y$, $x\\bm{\\hookrightarrow}y$.\n\n' +
+      'Styles $\\scriptscriptstyle\\bm{\\longleftarrow}$, $\\scriptstyle\\bm{\\notin}$, $x\\bm{\\longmapsto}y$.\n\n' +
+      otherRelations.map(command => '$\\bm{\\' + command + '}$').join(', ') + '.\n\\end{document}\n';
+    await page.locator('#file').setInputFiles({name: 'bold-relations.tex', mimeType: 'text/plain', buffer: Buffer.from(relations)});
+    const relationFields = page.locator('.ProseMirror math-field');
+    await page.waitForFunction(count => {
+      const fields = [...document.querySelectorAll('.ProseMirror math-field')];
+      return fields.length === count && fields.every(field => field.shadowRoot?.querySelector('[style*="Lineae Bold Relations"]'));
+    }, 7 + otherRelations.length, {timeout: 8000});
+    const paintedRelations = await relationFields.evaluateAll(async fields => {
+      await document.fonts.load('italic 10pt "Lineae Math Italic 10"', 'xy');
+      return fields.map(field => {
+        const root = field.shadowRoot;
+        return [root.querySelector('[style*="Lineae Bold Relations"]').textContent,
+          root.querySelector('.ML__base').getBoundingClientRect().width * 72.27 / 96];
+      });
+    });
+    const relationWidths = [28.03223, 25.47668, 25.47668, 29.31, 12.23595, 6.07779, 35.05997];
+    for (const [index, [glyph, width]] of paintedRelations.entries()) {
+      assert.equal(glyph, [...'↦≠≅↪⟵∉⟼≠↩⊨⋈⟶⟷⟹⟸⟺'][index]);
+      if (index < relationWidths.length)
+        assert.ok(Math.abs(width - relationWidths[index]) < .04, JSON.stringify(paintedRelations));
+    }
+    const originalRelation = await snapshot();
+    const mapstoField = relationFields.first();
+    await mapstoField.click();
+    await mapstoField.evaluate(node => {
+      const index = node._mathfield.model.atoms.findIndex(atom => atom.command === '\\mapsto');
+      node.selection = {ranges: [[index - 1, index]], direction: 'forward'};
+      node.executeCommand(['insert', '\\neq']);
+    });
+    await page.waitForFunction(() => document.querySelector('.ProseMirror').editor.state.doc.child(0)
+      .content.content.some(node => node.attrs.latex === 'x\\bm{\\neq}y'), null, {timeout: 5000});
+    const editedRelation = await snapshot();
+    assert.equal(await editorCommand('undo'), true);
+    assert.deepEqual(await snapshot(), originalRelation);
+    assert.equal(await editorCommand('redo'), true);
+    assert.deepEqual(await snapshot(), editedRelation);
+    await editorCommand('undo');
+    await page.locator('[data-source-mode=source]').click();
+    assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), relations);
 
     await page.locator('[data-source-mode=body]').click();
     const compound = '% !TEX program = xelatex\n\\documentclass{article}\n\\usepackage{bm}\n\\begin{document}\n' +

@@ -250,6 +250,27 @@ test('TeX Live 2025 oracle distinguishes script and calligraphic fonts and repro
       assert.equal(pdf.status, 0, pdf.stderr);
       assert.match(pdf.stdout, expectedFonts);
     }
+    const alphabetPairs = [
+      ['mathscr', scr, '\\usepackage{mathrsfs}', '\\usepackage[scr=boondox]{mathalfa}',
+        ['rsfs', '10.31778', 'rsfs10'], ['BOONDOX-scr', '8.98999', 'BoondoxCalligraphic-Regular']],
+      ['mathcal', cal, '\\usepackage{calrsfs}', '\\usepackage{dutchcal}',
+        ['rsfs', '10.31778', 'rsfs10'], ['dutchcal', '9.93997', 'DutchCalligraphic-Regular']],
+      ['mathcal', cal, '\\usepackage{calrsfs}', '\\usepackage[cal=boondoxo]{mathalfa}',
+        ['rsfs', '10.31778', 'rsfs10'], ['BOONDOX-calo', '7.59999', 'BoondoxCalligraphic-Regular']],
+    ];
+    for (const [index, [command, body, first, second, firstFace, secondFace]] of alphabetPairs.entries()) {
+      for (const [order, lastFace] of [[[first, second], secondFace], [[second, first], firstFace]]) {
+        const [family, advance, pdfFont] = lastFace;
+        const name = 'alphabet-order-' + index + '-' + family;
+        const result = run(name, order, [body]);
+        assert.equal(result.status, 0, result.stdout);
+        assert.ok(result.stdout.includes('LINEAE-' + command.slice(4).toUpperCase() + ': ' + advance + 'pt'));
+        const pdf = fonts(name);
+        assert.equal(pdf.status, 0, pdf.stderr);
+        assert.ok(pdf.stdout.includes(pdfFont), pdf.stdout);
+        assert.equal(scientificMathAlphabets(configuration(order.join('\n'))).get(command).face.family, family);
+      }
+    }
     const unscaled = run('alpha-unscaled', ['\\usepackage[cal=zapfc, scr=boondox]{mathalpha}'], [cal, scr]);
     assert.equal(unscaled.status, 0, unscaled.stdout);
     const unscaledCal = Number(/LINEAE-CAL: ([\d.]+)pt/.exec(unscaled.stdout)?.[1]);
@@ -380,7 +401,7 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
           '\\typeout{LINEAE-ALPHABET ' + index + ': \\the\\wd0,\\the\\ht0,\\the\\dp0}';
       })));
     const preamble = ['\\listfiles', declaration, '\\tracinglostchars=3'];
-    const overprintBoxes = [];
+    const styledBoxes = [];
     if (id === 'P017') specimen.push(
       '\\setbox0=\\hbox{$x_{y_{\\mathscr{A}}}$}\\typeout{LINEAE-NESTED: \\the\\wd0}',
       '\\setbox0=\\hbox{$x^{\\mathscr{A}}$}\\typeout{LINEAE-SUP: \\the\\wd0}',
@@ -389,12 +410,14 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
     if (id === 'P046') {
       preamble.push('\\DeclareBoldMathCommand{\\Balpha}{\\alpha}', '\\bmdefine\\Bplus{+}');
       for (const [style, size] of [['display', 10], ['text', 10], ['script', 7], ['scriptscript', 5]]) {
-        const face = metrics['cmex-pmb-' + style];
-        for (const [command, glyph] of Object.entries(face.commands)) {
-          const [depth, height, , width] = face.glyphs[glyph];
-          const index = overprintBoxes.push({style, command, box: [width, height, depth].map(value => value * size)}) - 1;
-          specimen.push('\\setbox0=\\hbox{$\\' + style + 'style\\bm{\\' + command +
-            '}$}\\typeout{LINEAE-OVERPRINT ' + index + ': \\the\\wd0,\\the\\ht0,\\the\\dp0}');
+        for (const face of [metrics['cmex-pmb-' + style],
+          metrics['cm-bold-relations-' + (style === 'display' ? 'text' : style)]]) {
+          for (const [command, glyph] of Object.entries(face.commands)) {
+            const [depth, height, , width] = face.glyphs[glyph];
+            const index = styledBoxes.push({style, command, box: [width, height, depth].map(value => value * size)}) - 1;
+            specimen.push('\\setbox0=\\hbox{$\\' + style + 'style\\bm{\\' + command +
+              '}$}\\typeout{LINEAE-BOLD-STYLED ' + index + ': \\the\\wd0,\\the\\ht0,\\the\\dp0}');
+          }
         }
       }
       specimen.push(
@@ -406,6 +429,11 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
         '\\setbox0=\\hbox{$x\\bm{\\sqcap}y$}\\typeout{LINEAE-BM-CLASS-BIN: \\the\\wd0}',
         '\\setbox0=\\hbox{$x\\bm{\\neg}y$}\\typeout{LINEAE-BM-CLASS-ORD: \\the\\wd0}',
         '\\setbox0=\\hbox{$x\\bm{\\Re}y$}\\typeout{LINEAE-BM-CLASS-REAL: \\the\\wd0}',
+        '\\setbox0=\\hbox{$x\\bm{\\mapsto}y$}\\typeout{LINEAE-BM-MAPSTO: \\the\\wd0}',
+        '\\setbox0=\\hbox{$x\\bm{\\neq}y$}\\typeout{LINEAE-BM-NEQ: \\the\\wd0}',
+        '\\setbox0=\\hbox{$x\\boldsymbol{\\cong}y$}\\typeout{LINEAE-BM-CONG: \\the\\wd0}',
+        '\\setbox0=\\hbox{$x\\bm{\\hookrightarrow}y$}\\typeout{LINEAE-BM-HOOK: \\the\\wd0}',
+        '\\setbox0=\\hbox{$x\\bm{\\longmapsto}y$}\\typeout{LINEAE-BM-LONGMAPSTO: \\the\\wd0}',
         '\\setbox0=\\hbox{$x\\bm{+}x$}\\setbox1=\\hbox{$x\\mathbin{\\bm{+}}x$}',
         '\\ifdim\\wd0=\\wd1\\typeout{LINEAE-BM-BINARY}\\fi',
         '\\setbox0=\\hbox{$\\bm{A+\\alpha}$}\\typeout{LINEAE-BM-MIXED: \\the\\wd0}',
@@ -446,10 +474,10 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
       }
     }
     if (id === 'P046') {
-      const actual = [...stdout.matchAll(/^LINEAE-OVERPRINT (\d+): ([\d.]+)pt,([\d.]+)pt,([\d.]+)pt/gm)];
-      assert.equal(actual.length, overprintBoxes.length);
+      const actual = [...stdout.matchAll(/^LINEAE-BOLD-STYLED (\d+): ([\d.]+)pt,([\d.]+)pt,([\d.]+)pt/gm)];
+      assert.equal(actual.length, styledBoxes.length);
       for (const [, index, ...dimensions] of actual) {
-        const {style, command, box} = overprintBoxes[Number(index)];
+        const {style, command, box} = styledBoxes[Number(index)];
         for (const [dimension, value] of dimensions.map(Number).entries())
           assert.ok(Math.abs(value - box[dimension]) < .0003, style + ' ' + command + ' ' + value + ' != ' + box[dimension]);
       }
@@ -459,6 +487,11 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
       assert.match(stdout, /LINEAE-BM-CLASS-BIN: 23\.08783pt/);
       assert.match(stdout, /LINEAE-BM-CLASS-ORD: 18\.6435pt/);
       assert.match(stdout, /LINEAE-BM-CLASS-REAL: 19\.28238pt/);
+      assert.match(stdout, /LINEAE-BM-MAPSTO: 28\.03223pt/);
+      assert.match(stdout, /LINEAE-BM-NEQ: 25\.47668pt/);
+      assert.match(stdout, /LINEAE-BM-CONG: 25\.47668pt/);
+      assert.match(stdout, /LINEAE-BM-HOOK: 29\.31pt/);
+      assert.match(stdout, /LINEAE-BM-LONGMAPSTO: 35\.05997pt/);
       assert.match(stdout, /LINEAE-BM-BINARY/);
       assert.match(stdout, /LINEAE-BM-MIXED: 29\.68958pt/);
       assert.match(stdout, /LINEAE-BM-COMPOUND: 48\.82834pt/);

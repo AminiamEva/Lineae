@@ -28,6 +28,10 @@ and advance in em units. The fonts carry only the slots used by the editor.
   retain the attached AMSFonts SIL OFL notice. They cover isolated Latin
   and Greek letters, digits and the symbols listed in the metrics.
   The metric manifest includes the TFM kern pairs used by the editor.
+- The compound bold relations use the same AMSFonts outlines. XeTeX places
+  the individual parts in XDV, and dvisvgm 3.4.3 exports their positioned
+  outlines. The script reads the TeX box dimensions and preserves the
+  baseline, overlap and width for each math size in a 10pt article.
 - The overprinted operator faces also come from AMSFonts. Their outlines
   use CMEX10 at the fixed 10pt size and preserve XeLaTeX's three offset
   impressions in each math style. The glyph metrics use the corresponding
