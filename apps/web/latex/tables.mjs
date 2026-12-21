@@ -134,7 +134,12 @@ export function parseTable(source) {
     partialRules ||= ranges.length>0;
     rows.push({
       cells: cells.map(cell => cell.text),
-      offsets: cells.map(cell => offsets[cell.sourceIndex]+cell.offset),
+      offsets: cells.map(cell => {
+        const offset=offsets[cell.sourceIndex]+cell.offset;
+        // An empty last cell can own horizontal trivia trimmed from the row.
+        // Insert after that separator without crossing the physical newline.
+        return cell.text?offset:offset+/^[ \t]*/.exec(source.slice(offset))[0].length;
+      }),
       ruleTop: cells.map(cell=>ranges.some(range=>range.from<=cell.column && range.to>=cell.column+cell.colspan)),
       spans: cells.map(cell => cell.colspan),
       rowspans: cells.map(cell => cell.rowspan),
