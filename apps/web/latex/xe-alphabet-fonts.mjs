@@ -13,6 +13,7 @@ const alphabetOpening = /^(?<prefix>(?:\s*(?<style>\\(?:textstyle|displaystyle|s
 const unbracedBold = /^(?<prefix>(?:\s*(?<style>\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle)))?(?<before>[A-Za-z0-9\s]*))(?<opening>\\(?<command>bm|boldsymbol|hm|heavysymbol)(?![A-Za-z])\s*)(?<letters>\\[A-Za-z]+|[A-Za-z0-9+=<>-])(?<after>[A-Za-z0-9\s]*)$/;
 const operatorScripts = /^\s*(?:\\(?:limits|nolimits|displaylimits)\s*)?(?:[_^]\s*(?:[A-Za-z0-9]|\{\s*[A-Za-z0-9]\s*\})\s*){1,2}$/;
 const boldScriptedAtom = /^(?<base>\\[A-Za-z]+|[A-Za-z0-9])(?<tail>\s*(?:\\(?:limits|nolimits|displaylimits)\s*)?(?:[_^]\s*(?:[A-Za-z0-9]|\{\s*[A-Za-z0-9]\s*\})\s*){1,2})$/;
+const boldAccentedAtom = /^\\(?<accent>[A-Za-z]+)(?![A-Za-z])\s*(?:\{\s*(?<braced>\\[A-Za-z]+|[A-Za-z0-9])\s*\}|(?<token>\\[A-Za-z]+|[A-Za-z0-9]))$/;
 const macroDefinition = /^\\(?:def|gdef|edef|xdef|let|futurelet|mathchardef|Umathchardef|newcommand|renewcommand|providecommand|DeclareRobustCommand)$/;
 const stockMathInternals = /^(?:bm@.*|bmmax|hmmax|mathnormal|mathrsfs|mathbcal|mathbfcal|mathbfscr|mathbscr|hm|heavysymbol|mapstochar|joinrel|relbar|Relbar|lhook|rhook|@vereq|c@ncel)$/;
 const stockBoldPackages = new Set(['bm', 'amsmath', 'amsbsy', 'amsfonts', 'amssymb']);
@@ -206,6 +207,7 @@ export function verifiedXeAlphabet(latex, preamble, commands) {
   let font = faces.find(face => hasGlyphs(face, letters)) ??
     (boldMath ? boldExpression(faces, letters) ??
       (overprintAvailable && overprintedOperator(letters, style, profile.amsExtensions)) : null);
+  if (!font && boldMath && !nested && !adjacent && !operatorLimits) font = boldAccent(faces, letters);
   if (!font && inside && uniqueScripts(inside.tail)) {
     const operator = overprintedOperator(inside.base, style, profile.amsExtensions);
     const ordinary = !inside.tail.includes('\\') && faces.find(face => ordinaryBoldGlyph(face, inside.base));
@@ -251,7 +253,7 @@ function verifiedCompoundBold(latex, preamble, commands) {
     const end = groupEnd(latex, opening);
     if (end < 0) return null;
     const font = verifiedXeAlphabet(latex.slice(token.index, end), preamble, commands);
-    if (!font || font.overprint || font.operatorLimits || font.nested) return null;
+    if (!font || font.overprint || font.operatorLimits || font.nested || font.accent) return null;
     fonts.push(font);
     offset = end;
   }
@@ -269,6 +271,25 @@ function hasGlyphs(font, latex) {
 function ordinaryBoldGlyph(font, token) {
   return /^(?:[A-Za-z0-9]|\\[A-Za-z]+)$/.test(token) && hasGlyphs(font, token) &&
     (font.classes?.[token.slice(1)] ?? 'ord') === 'ord';
+}
+
+function boldAccent(faces, latex) {
+  const match = boldAccentedAtom.exec(latex)?.groups;
+  if (!match) return null;
+  const base = match.braced ?? match.token;
+  const baseFont = faces.find(face => ordinaryBoldGlyph(face, base));
+  const accentFont = faces.find(face => Object.hasOwn(face.accents ?? {}, match.accent));
+  if (!baseFont || !accentFont) return null;
+  const baseGlyph = baseFont.commands?.[base.slice(1)] ?? base;
+  if (!/^[\p{Script=Greek}A-Za-z0-9ıȷ]$/u.test(baseGlyph)) return null;
+  const glyph = accentFont.accents[match.accent];
+  const [depth, height, italic, width] = accentFont.glyphs[glyph];
+  const [, baseHeight, baseItalic, baseWidth] = baseFont.glyphs[baseGlyph];
+  // XeTeX centers a fixed accent over the clean nucleus, including its
+  // italic correction, then applies the nucleus font's skew kern.
+  return {...baseFont, accent: {command: '\\' + match.accent, name: accentFont.name, glyph, depth, height, width,
+    shift: (baseWidth + baseItalic - width - italic) / 2 + (baseFont.accentSkew?.[baseGlyph] ?? 0),
+    overlap: Math.min(baseHeight, accentFont.accentXHeight)}};
 }
 
 function overprintedOperator(latex, style, amsExtensions) {

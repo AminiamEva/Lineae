@@ -415,6 +415,47 @@ test('XeLaTeX gives AMS scripts optical operators and honors the owner of boldsy
   }
 }));
 
+test('XeLaTeX places fixed bold accents using their own face and the nucleus skew', {
+  skip: process.env.LINEAE_XE_ORACLE !== '1',
+}, () => withXeLaTeXOracle(({compile}) => {
+  const data = JSON.parse(readFileSync(new URL('../apps/web/assets/fonts/xe-alphabets/metrics.json', import.meta.url)));
+  const cases = [
+    ['', 'hat', 'x', 'x', 10],
+    ['', 'vec', 'v', 'v', 10],
+    ['', 'bar', '\\alpha', 'α', 10],
+    ['', 'tilde', 'A', 'A', 10],
+    ...[['\\displaystyle', 10], ['\\scriptstyle', 7], ['\\scriptscriptstyle', 5]].flatMap(([style, size]) =>
+      [...Object.keys(data['cmbx' + size].accents), 'vec'].map(accent => [style, accent, 'x', 'x', size])),
+  ];
+  const body = ['\\tracingoutput=1\\showboxbreadth=99\\showboxdepth=99'];
+  const dimensions = [];
+  const shifts = [];
+  for (const [style, accent, texBase, base, size] of cases) {
+    const baseFace = data['cmmib' + size];
+    const accentFace = data[(accent === 'vec' ? 'cmmib' : 'cmbx') + size];
+    const [depth, height, italic, width] = baseFace.glyphs[base];
+    const [, accentHeight, accentItalic, accentWidth] = accentFace.glyphs[accentFace.accents[accent]];
+    const overlap = Math.min(height, accentFace.accentXHeight);
+    dimensions.push([(width + italic) * size, (height + Math.max(0, accentHeight - overlap)) * size, depth * size]);
+    const skew = baseFace.accentSkew[base] ?? 0;
+    shifts.push(((width + italic - accentWidth - accentItalic) / 2 + skew) * size);
+    const latex = style + '\\bm{\\' + accent + '{' + texBase + '}}';
+    body.push('\\setbox0=\\hbox{$' + latex + '$}' +
+      '\\typeout{LINEAE-ACCENT: \\the\\wd0,\\the\\ht0,\\the\\dp0}\\shipout\\copy0');
+  }
+  const {status, stdout, log} = compile('bold-accents', makeDocument(['\\usepackage{bm}'], body));
+  assert.equal(status, 0, stdout);
+  const actual = [...stdout.matchAll(/^LINEAE-ACCENT: ([\d.]+)pt,([\d.]+)pt,([\d.]+)pt/gm)];
+  const tracedBoxes = log.split(/^LINEAE-ACCENT: .+$/m).slice(1);
+  assert.equal(actual.length, dimensions.length);
+  for (const [index, [, ...box]] of actual.entries()) {
+    assert.ok(box.every((value, i) => Math.abs(Number(value) - dimensions[index][i]) < .0003),
+      JSON.stringify({index, box, expected: dimensions[index]}));
+    const shift = Number(/^\.\.\\hbox.*shifted (-?[\d.]+)/m.exec(tracedBoxes[index])?.[1] ?? '0');
+    assert.ok(Math.abs(shift - shifts[index]) < .0002, JSON.stringify({case: cases[index], shift, expected: shifts[index]}));
+  }
+}));
+
 test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
   skip: process.env.LINEAE_XE_ORACLE !== '1',
 }, () => withXeLaTeXOracle(({compile, fonts}) => {

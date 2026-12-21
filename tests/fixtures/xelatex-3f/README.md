@@ -87,3 +87,8 @@ order in which `bm` owns it. Literal
 stock `DeclareBoldMathCommand` and `bmdefine` declarations render as
 read-only formulas with their command names intact in Source. More complex
 script combinations and dynamic declarations remain Raw.
+
+Fixed bold accents use their native font's x-height and the italic base's
+skew kern. The oracle checks the accent shifts and box dimensions in text,
+display and script styles. Chromium compares the component origins and
+replaces a letter under its accent through the article's undo history.

@@ -744,6 +744,8 @@ export const MathNode = Node.create({
           next?.mixed===alphabet?.mixed && next?.style===alphabet?.style && next?.operatorLimits===alphabet?.operatorLimits &&
           next?.inkScale===alphabet?.inkScale && next?.compound===alphabet?.compound &&
           next?.sideScripts===alphabet?.sideScripts &&
+          next?.accent?.glyph===alphabet?.accent?.glyph && next?.accent?.shift===alphabet?.accent?.shift &&
+          next?.accent?.overlap===alphabet?.accent?.overlap &&
           next?.scriptFont?.name===alphabet?.scriptFont?.name &&
           next?.aliasProjection===alphabet?.aliasProjection)return false;
         alphabet=next;
@@ -889,7 +891,7 @@ export const MathNode = Node.create({
           const preamble = editor.state.doc.attrs.layoutPreamble;
           let proposed;
           let supported;
-          if (alphabet.adjacent || alphabet.nested || alphabet.operatorLimits || alphabet.compound) {
+          if (alphabet.adjacent || alphabet.nested || alphabet.operatorLimits || alphabet.compound || alphabet.accent) {
             proposed = containedMathLatex(node.attrs.latex, value, field, editingOptions());
             supported = proposed && verifiedXeAlphabet(proposed, preamble);
             if (!supported) proposed = replaceXeAlphabetAtom(node.attrs.latex, value);

@@ -125,6 +125,11 @@ LITERAL_BOLD_GLYPHS = {
     "letters": "<>,./",
     "symbols": "-*",
 }
+BOLD_ACCENT_GLYPHS = {
+    "operators": dict(zip("acute grave ddot tilde bar breve check hat dot mathring".split(),
+                          "´\x60¨˜¯˘ˇˆ˙˚", strict=True)),
+    "letters": {"vec": "\ue000"},
+}
 COMPOUND_RELATIONS = dict(zip(
     "neq notin cong mapsto hookrightarrow hookleftarrow models bowtie "
     "longmapsto longrightarrow longleftarrow longleftrightarrow Longrightarrow Longleftarrow Longleftrightarrow".split(),
@@ -213,6 +218,7 @@ def build_face(output, face, name, font_map, sources):
     commands = {}
     classes = {}
     literal_glyphs = {}
+    accents = {}
     if face.startswith("cmmib"):
         slots.update({letter: index for index, letter in enumerate(GREEK_GLYPHS, start=11)})
         slots.update({"<": 0x3C, ">": 0x3E, "∂": 0x40})
@@ -260,6 +266,16 @@ def build_face(output, face, name, font_map, sources):
             classes[literal] = category
         if set(literal_glyphs) != set(LITERAL_BOLD_GLYPHS[family]):
             raise ValueError(f"{face}: missing stock TeX literal declarations")
+        accent_commands = BOLD_ACCENT_GLYPHS.get(family, {})
+        accent_refs = re.findall(r'\\DeclareMathAccent\{\\([A-Za-z]+)\}\{\\math[a-z]+\}\{'
+                                 + family + r'\}\{"([0-9A-F]+)\}', declarations)
+        for command, slot_text in accent_refs:
+            if command in accent_commands:
+                glyph = accent_commands[command]
+                slots[glyph] = int(slot_text, 16)
+                accents[command] = glyph
+        if accents.keys() != accent_commands.keys():
+            raise ValueError(f"{face}: missing stock TeX accent declarations")
     codes = set(slots.values())
     for rules in (tfm.kerning, tfm.ligatures):
         if not bm and any(left in codes and codes.intersection(right) for left, right in rules.items()):
@@ -323,6 +339,14 @@ def build_face(output, face, name, font_map, sources):
             result["classes"] = classes
         if literal_glyphs:
             result["characters"] = literal_glyphs
+        if accents:
+            result["accents"] = accents
+            result["accentXHeight"] = tfm.fontdimens["XHEIGHT"]
+        if family == "letters":
+            # omlcmm.fd gives the math-italic family skewchar=127.
+            skew = {glyph: tfm.kerning[slot][127] for glyph, slot in slots.items()
+                    if 127 in tfm.kerning.get(slot, {})}
+            result["accentSkew"] = skew
         characters = {slot: glyph for glyph, slot in slots.items()}
         kerning = {}
         for left, pairs in tfm.kerning.items():

@@ -737,6 +737,62 @@ async function verify() {
     await page.locator('[data-source-mode=source]').click();
     assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), boldScripts);
 
+    await page.locator('[data-source-mode=body]').click();
+    const otherAccents = ['acute', 'grave', 'ddot', 'breve', 'check', 'dot', 'mathring'];
+    const accentSource = '% !TEX program = xelatex\n\\documentclass{article}\n\\usepackage{bm}\n\\begin{document}\n' +
+      'Accents $\\bm{\\hat{x}}$, $\\bm{\\vec{v}}$, $\\bm{\\bar{\\alpha}}$, $\\bm{\\tilde{A}}$.\n\n' +
+      'Styles $\\scriptstyle\\bm{\\hat x}$ and $\\scriptscriptstyle\\bm{\\hat{x}}$. $\\bm{\\widehat{xyz}}$.\n\n' +
+      otherAccents.map(name => '$\\bm{\\' + name + '{x}}$').join(', ') + '.\n\\end{document}\n';
+    await page.locator('#file').setInputFiles({name: 'bold-accents.tex', mimeType: 'text/plain', buffer: Buffer.from(accentSource)});
+    const accented = page.locator('.ProseMirror math-field');
+    await page.waitForFunction(count => {
+      const fields = [...document.querySelectorAll('.ProseMirror math-field')];
+      return fields.length === count && fields.every(field => field.shadowRoot?.querySelector('.ML__accent-body [style*="Lineae Bold Math"]'));
+    }, 6 + otherAccents.length, {timeout: 8000});
+    const accents = await accented.evaluateAll(fields => fields.slice(0, 6).map(field => {
+      const root = field.shadowRoot;
+      const mark = root.querySelector('.ML__accent-body [style*="Lineae Bold Math"]');
+      const base = [...root.querySelectorAll('[style*="Lineae Bold Math"]')].find(glyph => glyph !== mark);
+      const measure = glyph => {
+        const marker = document.createElement('span');
+        marker.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+        glyph.append(marker);
+        const bounds = [glyph.getBoundingClientRect().left, marker.getBoundingClientRect().top];
+        marker.remove();
+        return bounds;
+      };
+      const origin = measure(base);
+      return [root.querySelector('.ML__base').getBoundingClientRect().width * 72.27 / 96,
+        ...measure(mark).map((position, axis) => (position - origin[axis]) * 72.27 / 96)];
+    }));
+    const accentBoxes = [
+      [6.59027, .7396, 0], [6.037, -.31134, 0], [7.60645, 1.24768, 0], [8.6944, 3.06943, -2.41667],
+      [5.16182, .56424, 0], [4.32983, .47052, 0],
+    ];
+    for (const [index, box] of accents.entries()) {
+      assert.ok(box.every((dimension, axis) => Math.abs(dimension - accentBoxes[index][axis]) < .04),
+        JSON.stringify({actual: accents, expected: accentBoxes}));
+    }
+    const initialAccent = await snapshot();
+    assert.equal(initialAccent.content[1].content.find(node => node.type === 'rawInline').attrs.source, '$\\bm{\\widehat{xyz}}$');
+    const firstAccent = accented.first();
+    await firstAccent.click();
+    await firstAccent.evaluate(node => {
+      const index = node._mathfield.model.atoms.findIndex(atom => atom.value === 'x');
+      node.selection = {ranges: [[index - 1, index]], direction: 'forward'};
+      node.executeCommand(['insert', 'v']);
+    });
+    await page.waitForFunction(() => document.querySelector('.ProseMirror').editor.state.doc.child(0)
+      .content.content.some(node => node.attrs.latex === '\\bm{\\hat{v}}'), null, {timeout: 5000});
+    const editedAccent = await snapshot();
+    assert.equal(await editorCommand('undo'), true);
+    assert.deepEqual(await snapshot(), initialAccent);
+    assert.equal(await editorCommand('redo'), true);
+    assert.deepEqual(await snapshot(), editedAccent);
+    await editorCommand('undo');
+    await page.locator('[data-source-mode=source]').click();
+    assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), accentSource);
+
     for (const [name, packages, aliasOwnedByBm] of [
       ['amsmath-before', '\\usepackage{amsmath}\n\\usepackage{bm}', true],
       ['amsmath-after', '\\usepackage{bm}\n\\usepackage{amsmath}', false],
