@@ -6,15 +6,16 @@ import {browseTemplates} from './template-browse.mjs';
 import {icon} from '../editor/icons.js';
 
 export function desktopStart({surface,nav,section,action,withIcon,run,templates,openLibrary,report,finish,
-  createDocument,createProject,openFile,openProject,openRecent,resume,restore}) {
+  createDocument,createProject,openFile,openProject,openRecent,modules,resume,restore}) {
   const main=surface.querySelector('.start-home');
   main.innerHTML=`<div class="desk-scroll">
     <div class="desk-tools" data-ui-search="compact"><div></div><label class="start-search-box" data-ui-control="search"><input type="search"></label></div>
     <div class="desk-gallery"></div>
     <div class="desk-browser"><div class="desk-locations"></div><aside></aside><section><div class="desk-tabs"></div><div class="desk-files"></div></section></div>
-  </div><footer></footer>`;
+  </div><footer></footer><section class="start-module" hidden></section>`;
   const find=selector=>main.querySelector(selector);
   const scroll=find('.desk-scroll'),gallery=find('.desk-gallery'),tools=find('.desk-tools > div');
+  const modulePanel=find('.start-module'),footer=find('footer');
   const tabs=find('.desk-tabs'),files=find('.desk-files'),folders=find('aside'),search=find('input');
   search.parentElement.prepend(icon('sourceFind'));
   const create=t('创建','Create'),open=t('打开','Open');
@@ -81,7 +82,9 @@ export function desktopStart({surface,nav,section,action,withIcon,run,templates,
       const line=document.createElement('div');
       line.className='desk-row';
       const button=recentButton(row,index);
-      bind(button,open,()=>run(()=>openRecent(row)));
+      const reopen=()=>run(()=>openRecent(row));
+      if(main.dataset.section==='open')bind(button,open,reopen);
+      else button.onclick=reopen;
       const star=action('favorite-'+index,'',()=>{
         toggleFavorite(row.id);
         if(favorites){renderFiles();starred.focus();return;}
@@ -106,10 +109,15 @@ export function desktopStart({surface,nav,section,action,withIcon,run,templates,
   }
   function show(next){
     templates.invalidate();report();main.dataset.section=next;
-    for(const link of nav.children){
+    for(const link of nav.querySelectorAll('[data-section]')){
       if(link.dataset.section===next)link.setAttribute('aria-current','page');
       else link.removeAttribute('aria-current');
     }
+    const module=modules.find(item=>item.id===next);
+    modulePanel.hidden=!module;
+    scroll.hidden=footer.hidden=Boolean(module);
+    modulePanel.replaceChildren();
+    if(module){module.render(modulePanel);return;}
     const home=next==='home',isNew=next==='new';
     search.value='';search.oninput=renderFiles;scroll.scrollTop=0;folder='';favorites=false;
     search.placeholder=isNew?t('搜索模板','Search templates'):t('搜索文档','Search documents');
@@ -228,6 +236,22 @@ export function desktopStart({surface,nav,section,action,withIcon,run,templates,
   ]){
     const link=withIcon(action(key,label,()=>show(id)),glyph);
     link.dataset.section=id;nav.append(link);
+  }
+  if(modules.length){
+    const group=document.createElement('div');
+    group.className='start-module-nav';
+    const label=document.createElement('span');
+    label.id='start-modules-label';
+    label.textContent=t('模块','Modules');
+    group.setAttribute('role','group');
+    group.setAttribute('aria-labelledby',label.id);
+    group.append(label);
+    for(const {id,label,icon:glyph} of modules){
+      const button=withIcon(action(id,label(),()=>show(id)),glyph);
+      button.dataset.section=id;
+      group.append(button);
+    }
+    nav.append(group);
   }
   show(section);
 }

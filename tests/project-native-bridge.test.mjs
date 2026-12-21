@@ -86,6 +86,24 @@ test('native file handles read current disk bytes and forward exact write precon
  assert.equal(calls.at(-1).args.contents,original);
 });
 
+test('native Recent reopens the exact registered path and returns a writable file handle',async()=>{
+  const path='C:\\文档\\新稿.tex',name='新稿.tex';
+  const calls=[];
+  const api=bridge(async(command,args)=>{
+    calls.push({command,args});
+    if(command==='open_recent_tex')return {path,name,contents:'latest'};
+    if(command==='read_tex')return {path,name,contents:'after reopening'};
+    throw Error(command);
+  },null);
+  const opened=await api.lineaeDesktop.openRecentDocument(path,true);
+  assert.equal(opened.handle.nativePath,path);
+  assert.equal(await opened.file.text(),'latest');
+  assert.equal(await (await opened.handle.getFile()).text(),'after reopening');
+  assert.deepEqual(calls.map(({command,args})=>[command,args.path,args.english]),[
+    ['open_recent_tex',path,true],['read_tex',path,undefined],
+  ]);
+});
+
 test('macOS measures the initial caption before editing and ignores older resize measurements',async()=>{
   const sizes=[],writes=[],listeners={};
   const window={__TAURI_INTERNALS__:{invoke(command){

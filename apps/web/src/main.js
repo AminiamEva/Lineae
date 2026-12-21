@@ -66,6 +66,7 @@ import { installCommandRibbons, installFileRibbon } from './ui/command-ribbon.js
 import {installHeaderFooterPanel} from './ui/header-footer-panel.js';
 import {installDocumentStatus} from './ui/document-status.mjs';
 import {rememberDocument,resolveRecentDocument} from './ui/recent-documents.mjs';
+import {customCommandsModule} from './ui/custom-commands.mjs';
 import {installStartPage} from './ui/start-page.mjs';
 import {BreakableWord,installWordWrapping} from './editor/breakable-word.js';
 import {nativeParagraphIndex} from './editor/native-paragraph-index.js';
@@ -227,6 +228,7 @@ const LatexStyle = Mark.create({
     const style=Object.assign({},...mark.attrs.stack);
     const ink=name=>/^#[\da-f]{6}$/i.test(style[name]??'')?style[name]:null;
     const css=[];
+    if(/^\d+(?:\.\d+)?pt$/.test(style.fontSize??''))css.push('font-size:'+style.fontSize);
     if(ink('color'))css.push('color:'+ink('color'));
     if(ink('backgroundColor'))css.push('background-color:'+ink('backgroundColor'),'padding:0.3em');
     if(ink('borderColor'))css.push('border:0.4pt solid '+ink('borderColor'));
@@ -398,7 +400,17 @@ const Raw = Node.create({
       : picture?.dom??DOMSerializer.renderSpec(document,node.type.spec.toDOM(node)).dom;
     // Clipboard HTML carries the literal command. Only the live editor
     // substitutes the human-readable preview of a known wrapper.
-    if(node.isInline)dom.textContent=node.attrs.label;
+    if(node.isInline){
+      dom.textContent=node.attrs.label;
+      const spelling=node.attrs.source;
+      if(/^\\verb(?:\*|[^A-Za-z])/.test(spelling))dom.dataset.literalCommand='verb';
+      else if(/^\\(?:paragraph|subparagraph)(?![A-Za-z])/.test(spelling))dom.dataset.literalCommand='paragraph';
+      const strut=/^\\rule\s*\{0(?:pt|bp|cm|mm|in)?\}\s*\{((?:\d+(?:\.\d*)?|\.\d+)(?:pt|bp|em|ex|cm|mm|in))\}$/.exec(spelling);
+      if(strut){
+        dom.dataset.literalCommand='strut';
+        dom.style.setProperty('--tex-strut-height',strut[1].replace(/bp$/,'pt'));
+      }
+    }
     if(node.attrs.preview){
       dom.dataset.raw='';
       dom.dataset.rawSource=JSON.stringify(node.attrs.source);
@@ -612,6 +624,7 @@ class PaperTableView extends Table.options.View {
   ignoreMutation(mutation){
     // These are view-only pagination attributes on the wrapper. Rebuilding
     // its NodeView would discard scroll position and measured overflow.
+    if(mutation.target.closest?.('.lineae-table-note'))return true;
     if(mutation.type==='attributes' && mutation.target===this.dom &&
        ['data-paper-overflow','data-native-live-block','title','style'].includes(mutation.attributeName))return true;
     // The threeparttable notes are a decorative, non-editable sibling of the
@@ -634,6 +647,23 @@ class PaperTableView extends Table.options.View {
     this.table.toggleAttribute('data-tex-rule-rows',Boolean(longtable?.rules?.some(rule=>rule.thickness!==undefined||rule.pattern)));
     this.table.toggleAttribute('data-atomic-tabular',Boolean(node.attrs.atomicTabular));
     this.syncThreeparttable(node);
+    this.syncFloatNote(node.attrs.floatSource?.note);
+  }
+  syncFloatNote(note){
+    let preview=this.dom.querySelector(':scope > .lineae-table-note');
+    if(!note){preview?.remove();return;}
+    if(!preview){
+      preview=document.createElement('div');
+      preview.className='lineae-table-note';
+      preview.contentEditable='false';
+      this.dom.append(preview);
+    }
+    const signature=JSON.stringify(note);
+    if(preview.dataset.note===signature)return;
+    preview.dataset.note=signature;
+    preview.dataset.size=note.size;
+    preview.dataset.gap=note.gap??'';
+    renderCaptionPreview(preview,note.text,{kind:'table'});
   }
   // threeparttable caption, body and notes are one measured box. The notes are
   // view-only: they are rebuilt from saved source metadata, never edited here.
@@ -2656,7 +2686,7 @@ function loadCitationPreview(text, parsed) {
 }
 const metaBar=document.createElement('section');metaBar.id='document-meta';
 const metadataEditors=Object.fromEntries(['title','author'].map(key=>[key,createMetadataEditor({
-  className:'doc-'+key,extensions:[TextCommand,StarterKit.configure({document:false,text:false,paragraph:false,hardBreak:false,
+  className:'doc-'+key,extensions:[TextCommand,TextStyle,LatexStyle,StarterKit.configure({document:false,text:false,paragraph:false,hardBreak:false,
     heading:false,blockquote:false,bulletList:false,orderedList:false,listItem:false,codeBlock:false,horizontalRule:false,history:false,dropcursor:false,gapcursor:false}),
     Underline,Superscript,Subscript,SmallCaps],
   openCompletion:owner=>completion.open(owner),formulaCommands:()=>formulaCommands,insertFormulaCommand,
@@ -2686,8 +2716,8 @@ function metaDisplay(raw){
 }
 function renderMeta() {
   const title=readMeta('title');
-  metadataEditors.title.setSource(title,documentGeneration);
-  metadataEditors.author.setSource(readMeta('author'),documentGeneration);
+  metadataEditors.title.setSource(title,documentGeneration,documentParts.start);
+  metadataEditors.author.setSource(readMeta('author'),documentGeneration,documentParts.start);
   const rawDate=documentMetadata(documentParts.start,'date')?.value??(title?'\\today':'');
   const expandedDate=expandDateTimeMacros(rawDate,dateTimeProfile(),normalizeClock());
   const dynamic=expandedDate!==rawDate;
@@ -6525,6 +6555,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
   onEnvironmentChange:()=>{updateEnvironment();documentStatus.schedule();},
   onStatusChange:(error,pending)=>{documentStatus.compileStatus(error,pending);documentStatus.schedule();},
   onPageFrame:()=>documentStatus.schedule(),
+  onSourceProof:()=>typesetPagination?.refresh(),
   showTextCommands:field=>showCommands(field,'text'),
 });
 editor.on('update',({transaction})=>nativeTexPreview.refresh(transaction));
@@ -8117,6 +8148,14 @@ startPage=installStartPage({
     await openStandalone(file,handle,true,row.id);
   }),
   createDocument:newDocument,
+  modules:[customCommandsModule({
+    read:()=>({text:projectFileKind==='bib'?'':currentDocumentText(),generation:documentGeneration}),
+    commit:(context,edited)=>{
+      if(context.generation!==documentGeneration || currentDocumentText()!==context.text ||
+          sourceView.composing || editor.view.composing)return false;
+      return applyMetadataEdit(context.text,edited);
+    },
+  })],
   openFile:requestOpenDocument,
   openProject:()=>projectExplorer.openProject(),
   createProject:(template)=>projectExplorer.openProject('create',template),

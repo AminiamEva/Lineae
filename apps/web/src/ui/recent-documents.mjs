@@ -38,37 +38,22 @@ function saveHistory(entries){
   try {localStorage.setItem(storageKey,JSON.stringify(sessionEntries));sessionOnly=false;} catch {sessionOnly=true;}
 }
 
-function chooseFile(){
-  return new Promise((resolve,reject)=>{
-    const input=document.createElement('input');
-    input.type='file';
-    input.accept='.tex';
-    input.onchange=()=>resolve(input.files[0]);
-    input.oncancel=()=>reject(new DOMException('','AbortError'));
-    input.click();
-  });
-}
-
 export async function resolveRecentDocument(row){
   let handle=sessionHandles.get(row.id);
+  if (!handle && row.path && window.lineaeDesktop?.openRecentDocument) {
+    return window.lineaeDesktop.openRecentDocument(row.path,getLanguage()==='en');
+  }
   if(!handle&&row.browserId){
     try {handle=(await storedHandles('readonly',(store,read)=>read(store.get(row.browserId))))?.handle;} catch {}
   }
-  if(handle){
-    if(handle.requestPermission&&await handle.requestPermission({mode:'read'})!=='granted'){
-      throw new Error(t('需要读取此文件的权限','Permission to read this file is required'));
-    }
-    return {handle,file:await handle.getFile()};
+  if (!handle) {
+    throw new Error(t('请通过「打开文件」重新授权','Use Open File to restore access')+' · '+row.name);
   }
-  let file;
-  if((row.path||row.browserId)&&window.showOpenFilePicker){
-    [handle]=await window.showOpenFilePicker({types:[{description:'LaTeX',accept:{'text/plain':['.tex']}}],multiple:false});
-    file=await handle.getFile();
-  } else file=await chooseFile();
-  if(!file||file.name!==row.name||(row.path&&handle?.nativePath!==row.path)){
-    throw new Error(t('请选择原文件','Select the original file')+' · '+(row.path||row.name));
+  if (handle.requestPermission && await handle.queryPermission?.({mode:'read'})!=='granted' &&
+      await handle.requestPermission({mode:'read'})!=='granted') {
+    throw new Error(t('需要读取此文件的权限','Permission to read this file is required'));
   }
-  return {file,handle};
+  return {handle,file:await handle.getFile()};
 }
 
 export function recentDate(timestamp){

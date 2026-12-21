@@ -39,6 +39,7 @@ export async function paintSourceOnly(regions,bytes,current,zoom){
     standardFontDataUrl:new URL('standard_fonts/',base).href,useSystemFonts:false,isEvalSupported:false,enableXfa:false});
   try{
     const pdf=await task.promise;
+    const prepared=new Map();
     for(const [element,boxes] of regions){
       const surfaces=[];
       for(const box of boxes){
@@ -55,10 +56,8 @@ export async function paintSourceOnly(regions,bytes,current,zoom){
           transform:[1,0,0,1,-ratio*box.x*size.width,-ratio*box.y*size.height],annotationMode:0}).promise;
         surfaces.push(canvas);
       }
-      if(current()&&element.isConnected&&surfaces.length===boxes.length){
-        element.querySelector(':scope > .lua-atom-proof').replaceChildren(...surfaces);
-        element.dataset.proofReady='';
-      }
+      if(surfaces.length===boxes.length)prepared.set(element,surfaces);
     }
+    return prepared;
   }finally{await task.destroy();}
 }

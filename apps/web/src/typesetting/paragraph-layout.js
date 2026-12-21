@@ -1343,7 +1343,7 @@ export function installParagraphLayout(editor,profile){
           (line===0?(effectiveAlignment==='justify'?indent:0):0);
         const paragraph=native?.paragraphs.get(start);
         const plan=paragraph
-          ? nativeProseLinePlan(paragraph,native.pages.get(paragraph.rows[0].page),items)
+          ? nativeProseLinePlan(paragraph,native.pages,items)
           : optimumParagraph(items,(line,afterForced)=>naturalTableCell?1e6:widthAt(line)-(verseBreakIndent&&afterForced?lineIndent(0):lineIndent(line)),{...wrapOptions,ragged,texFinalPass:profile.texFinalPass,emergencyStretch:scoped.emergency?texDimension(scoped.emergency,parseFloat(style.fontSize)):0});
         if(!plan){if(active.length)consume(estimate());return;}
         // The token stream ends with infinite glue and a forced penalty. If the
@@ -1574,8 +1574,8 @@ export function installParagraphLayout(editor,profile){
       const paragraphs=new Map();
       for(const paragraph of frame.byPosition.values()){
         const {position,node,element,text}=paragraph.entry;
-        if(element.parentElement===editable && text && node.type.name==='paragraph' &&
-            node.content.content.every(child=>child.isText && !child.marks.length) &&
+        if(editable.contains(element) && text && node.type.name==='paragraph' &&
+            !element.closest('td,th,[data-columns]') &&
             doc.nodeAt(position)===node && getComputedStyle(element).direction==='ltr')
           paragraphs.set(position,paragraph);
       }

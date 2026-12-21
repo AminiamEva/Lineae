@@ -105,6 +105,11 @@
     closeWindow: () => invoke('close_main_window'),
     quitApp: () => invoke('quit_app'),
     onFinderOpen: callback => window.__TAURI__.event.listen('lineae-finder-open', callback),
+    async openRecentDocument(path, english) {
+      const opened = await invoke('open_recent_tex', {path, english});
+      if (!opened) throw abortError();
+      return {file: openedFile(opened), handle: handle(opened.path)};
+    },
     async takeFinderDocument() {
       const selected = await invoke('take_finder_document');
       if (!selected) return null;

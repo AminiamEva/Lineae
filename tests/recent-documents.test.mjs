@@ -22,10 +22,21 @@ test('recent files retain identity, read fresh contents and require access',asyn
   assert.equal(recentDocuments().filter(row=>row.name==='changed.tex').length,1);
   permission='denied';
   await assert.rejects(resolveRecentDocument(rows[0]));
-  // A restarted app must get authority again before it can read this path.
   const fresh=await import('../apps/web/src/ui/recent-documents.mjs?restart');
-  globalThis.window={showOpenFilePicker:async()=>[{...handle,nativePath:'/other/main.tex'}]};
-  await assert.rejects(fresh.resolveRecentDocument(fresh.recentDocuments().find(row=>row.path===handle.nativePath)));
-  window.showOpenFilePicker=async()=>[handle];
-  assert.equal((await fresh.resolveRecentDocument(rows[0])).handle,handle);
+  const opened=[];
+  let pickers=0;
+  globalThis.window={showOpenFilePicker:async()=>{pickers++;},lineaeDesktop:{
+    async openRecentDocument(path){
+      opened.push(path);
+      if(path!==handle.nativePath)throw new Error('File moved');
+      return {handle,file:await handle.getFile()};
+    },
+  }};
+  assert.equal(await (await fresh.resolveRecentDocument(rows[0])).file.text(),contents);
+  await assert.rejects(fresh.resolveRecentDocument(rows[1]),/File moved/);
+  assert.deepEqual(opened,['/papers/main.tex','/notes/main.tex']);
+  assert.equal(pickers,0,'Recent never substitutes a file picked by the user');
+  delete window.lineaeDesktop;
+  await assert.rejects(fresh.resolveRecentDocument(rows[0]));
+  assert.equal(pickers,0);
 });

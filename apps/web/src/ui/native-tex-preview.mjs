@@ -30,7 +30,7 @@ import {separateRepeatedOwners} from '../editor/native-surface/repeated-owners.m
 
 // Document editing belongs to ProseMirror. Split proof and the opt-in comparison
 // surface consume native page output from the same project snapshot.
-export function installNativeTexPreview({host,before,primary=false,documentZoom=100,richEditor,reconcileProse,createRichPositionIndex,focusRichPage,focusRichOffset,focusRichMath,titleContext,commitTitle,titleBodyParagraph,isDocumentMode,splitHost,getSource,getSnapshot,isComposing,focusMathSlot,focusImage,listTikzDrawings,editTikzDrawing,openMeasuredDrawing,navigateReference,listSourceBlocks,openSourceBlock,continuationRegion,nativeTextEnvironment,continueNativeTextEnvironment,selectionRegions,foldedFiles,selectText,serializeTextSelection,commitMath,commitText,commitTextLines,commitInlinePaste,commitProjectRange,commitMixedSelection,canStartText,continuePendingProse,initialPageMetrics,onHeaderFooterPaper,commitInitialText,commitInitialMath,commitParagraphBreak,commitParagraphJoin,commitHardBreak,commitNewMath,commitAfterFormulaText,onEnvironmentChange,onStatusChange,onPageFrame,showTextCommands,history}) {
+export function installNativeTexPreview({host,before,primary=false,documentZoom=100,richEditor,reconcileProse,createRichPositionIndex,focusRichPage,focusRichOffset,focusRichMath,titleContext,commitTitle,titleBodyParagraph,isDocumentMode,splitHost,getSource,getSnapshot,isComposing,focusMathSlot,focusImage,listTikzDrawings,editTikzDrawing,openMeasuredDrawing,navigateReference,listSourceBlocks,openSourceBlock,continuationRegion,nativeTextEnvironment,continueNativeTextEnvironment,selectionRegions,foldedFiles,selectText,serializeTextSelection,commitMath,commitText,commitTextLines,commitInlinePaste,commitProjectRange,commitMixedSelection,canStartText,continuePendingProse,initialPageMetrics,onHeaderFooterPaper,commitInitialText,commitInitialMath,commitParagraphBreak,commitParagraphJoin,commitHardBreak,commitNewMath,commitAfterFormulaText,onEnvironmentChange,onStatusChange,onPageFrame,onSourceProof,showTextCommands,history}) {
   const invoke=window.__TAURI__?.core?.invoke;
   if(!invoke) return {refresh(){},documentChanged(){},relocalize(){}};
   const button=document.createElement('button');
@@ -1374,7 +1374,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       let owners=bindRichSpans(snapshot.richBindings,lastSpans,{groupProse:!warm}),replacement;
       if(warm){
         const owner=owners.get(warm.par_id);
-        if(!owner || owner.listParagraphs || owner.table)return;
+        if(!owner || owner.listParagraphs || owner.proseParagraphs || owner.table)return;
         const pages=warmRows(warm,layout,recordedPages);
         if(!pages)return;
         owners=new Map([[warm.par_id,owner]]);
@@ -1395,7 +1395,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     if(!layout || !observingDocument() || layout.versions!==recordedVersions ||
        layout.convergence?.state!=='Converged' || layout.versions.source_revision!==sourceRevision ||
        !snapshot?.richBindings || snapshot.signature!==sentSnapshot?.signature ||
-       snapshot.richDocument!==richEditor.editor.state.doc)return;
+       snapshot.richDocument!==richEditor.editor.state.doc || composing())return;
     if(sourceProof?.layout===layout && sourceProof.doc===snapshot.richDocument && sourceProof.zoom===zoomPercent)return;
     const job={layout,doc:snapshot.richDocument,zoom:zoomPercent};
     sourceProof=job;
@@ -1403,12 +1403,25 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     const regions=sourceOnlyRegions(layout,recordedPages,owners);
     if(!regions.size)return;
     const live=()=>sourceProof===job && active && observingDocument() && layout.versions===recordedVersions &&
-      snapshot.signature===sentSnapshot?.signature && job.doc===richEditor.editor.state.doc;
+      snapshot.signature===sentSnapshot?.signature && job.doc===richEditor.editor.state.doc && !composing();
     const paint=layout.pdf_fallback_registered
       ? invoke('native_tex_pdf',{sessionId:session,sourceRevision,layoutVersion:layout.versions.layout_version})
-        .then(bytes=>live()&&paintSourceOnly(regions,bytes,live,zoomPercent/100))
-      : renderer.paintSourceLines(regions,live,zoomPercent/100);
-    void paint.catch(failure=>console.warn('Source block proof unavailable',failure));
+        .then(bytes=>live()&&paintSourceOnly(regions,bytes,live,job.zoom/100))
+      : renderer.paintSourceLines(regions,live,job.zoom/100);
+    void paint.then(prepared=>{
+      if(!prepared || !live()){
+        if(sourceProof===job)sourceProof=null;
+        return;
+      }
+      // Every replacement shares a source revision and one layout refresh.
+      for(const [element,canvases] of prepared){
+        const proof=element.isConnected&&element.querySelector(':scope > .lua-atom-proof');
+        if(!proof)continue;
+        proof.replaceChildren(...canvases);
+        element.dataset.proofReady='';
+      }
+      if(prepared.size)onSourceProof?.();
+    }).catch(failure=>console.warn('Source block proof unavailable',failure));
   }
   async function captureRichFrame() {
     if(!active)return;

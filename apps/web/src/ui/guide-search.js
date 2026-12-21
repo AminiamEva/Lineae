@@ -24,14 +24,23 @@ function guideSections(){
 export function createGuideSearch(signal){
   const root=document.createElement('div');
   root.className='guide-search';
-  root.innerHTML='<button type="button" aria-expanded="false" aria-controls="guide-query"></button>'+
-    '<input hidden id="guide-query" type="search" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="guide-results" autocomplete="off">'+
+  root.innerHTML='<div class="guide-field"><span class="guide-book" aria-hidden="true"></span>'+
+    '<input hidden id="guide-query" type="search" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="guide-results" autocomplete="off"></div>'+
+    '<button type="button" aria-expanded="false" aria-controls="guide-query"></button>'+
     '<div hidden id="guide-results" role="listbox"></div>';
-  const [button,input,list]=root.children;
-  button.append(icon('bookTemplate'));
+  const [field,button,list]=root.children;
+  const [book,input]=field.children;
+  book.append(icon('bookTemplate'));
+  button.append(icon('sourceFind'));
   let index,active;
+  function buttonLabel(){
+    button.title=input.hidden?t('搜索使用文档','Search documentation'):t('搜索','Search');
+    button.setAttribute('aria-label',button.title);
+  }
   function close(){
     input.hidden=list.hidden=true;
+    root.removeAttribute('data-open');
+    buttonLabel();
     input.value='';
     input.removeAttribute('aria-activedescendant');
     button.setAttribute('aria-expanded','false');
@@ -87,17 +96,22 @@ export function createGuideSearch(signal){
     button.focus({preventScroll:true});
   }
   function relocalize(){
-    button.title=t('搜索使用文档','Search documentation');
-    button.setAttribute('aria-label',button.title);
-    input.placeholder=button.title;
-    input.setAttribute('aria-label',button.title);
+    buttonLabel();
+    input.placeholder=t('搜索使用文档','Search documentation');
+    input.setAttribute('aria-label',input.placeholder);
     if(!input.hidden)render();
   }
   relocalize();
   button.addEventListener('click',()=>{
-    if(!input.hidden)return close();
+    if(!input.hidden){
+      if(list.children[active])open(list.children[active]);
+      else input.focus({preventScroll:true});
+      return;
+    }
     input.hidden=list.hidden=false;
+    root.setAttribute('data-open','');
     button.setAttribute('aria-expanded','true');
+    buttonLabel();
     render();
     input.focus({preventScroll:true});
   });

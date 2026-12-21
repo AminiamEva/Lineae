@@ -1,4 +1,5 @@
 import {sourceStructure} from './source-structure.mjs';
+import {environmentEnd} from './tblr.mjs';
 
 const standalone = /^(?:(?:align|alignat|flalign|gather|multline|equation|eqnarray)\*?|displaymath)$/;
 const inner = /^(?:[pbBvV]?matrix|cases|array|smallmatrix|aligned|alignedat|split|gathered)$/;
@@ -56,6 +57,20 @@ function alignmentParts(latex) {
     } else return null;
   }
   return parts;
+}
+
+// The common amsmath wrapper preserves its parent label and counter, while
+// MathLive edits the one alignment inside it.
+export function subequationsParts(latex) {
+  const open=/^\s*\\begin\{subequations\}\s*(?:\\label\s*\{([^{}\s]+)\}\s*)?/.exec(latex);
+  if(!open)return null;
+  const start=open[0].length, environment=displayEnvironment(latex.slice(start));
+  if(!environment || !/^(?:align|flalign|alignat)$/.test(environment))return null;
+  const close=environmentEnd(latex,start,environment);
+  if(!close || !/^\s*\\end\{subequations\}\s*$/.test(latex.slice(close.end)))return null;
+  const inner=latex.slice(start,close.end);
+  if(!supportedDisplayBody(environment,latex.slice(start+environment.length+8,close.start)))return null;
+  return {prefix:open[0],inner,suffix:latex.slice(close.end),label:open[1]??null};
 }
 
 function alignmentRows(body) {
@@ -190,6 +205,7 @@ function restoreTrailingAnnotation(value, previous) {
 }
 
 export function mathEditorSource(latex, { inline = false } = {}) {
+  if(!inline)latex=subequationsParts(latex)?.inner??latex;
   latex = latex.replace(/\\textasciicircum(?:\{\})?(?![a-zA-Z])/g, '\\text{ˆ}');
   // MathLive renders \textcolor{#rrggbb} but ignores xcolor's [HTML] model.
   latex = latex.replace(/\\textcolor\s*\[HTML\]\s*\{([0-9a-f]{6})\}/gi, '\\textcolor{#$1}');
@@ -241,6 +257,8 @@ export function alignmentEditorValue(value, previous) {
 }
 
 export function mathDocumentSource(value, previous, { inline = false } = {}) {
+  const group=!inline&&subequationsParts(previous);
+  if(group)return group.prefix+mathDocumentSource(value,group.inner)+group.suffix;
   value = value.replace(/\\text\{ˆ\}/g, '\\textasciicircum{}');
   // Store xcolor's explicit HTML model; MathLive's CSS form cannot be typeset.
   value = value.replace(/\\textcolor\s*\{#([0-9a-f]{6})\}/gi,
@@ -273,6 +291,8 @@ export function appendAlignmentPair(latex) {
 }
 
 export function alignmentLabel(latex, index, key) {
+  const group=subequationsParts(latex);
+  if(group)return group.prefix+alignmentLabel(group.inner,index,key)+group.suffix;
   const parts = alignmentParts(latex);
   if (!parts || !key) return latex;
   const [, open, , body, close] = parts;
@@ -283,6 +303,11 @@ export function alignmentLabel(latex, index, key) {
 }
 
 export function alignmentLabelRange(latex,index) {
+  const group=subequationsParts(latex);
+  if(group){
+    const range=alignmentLabelRange(group.inner,index), offset=group.prefix.length;
+    return range?{from:offset+range.from,to:offset+range.to}:null;
+  }
   const parts=alignmentParts(latex);
   if(!parts||!numberedMathRows({latex}).some(row=>row.index===index&&!row.unnumbered))return null;
   const [,open,,body]=parts;
@@ -291,6 +316,8 @@ export function alignmentLabelRange(latex,index) {
 }
 
 export function numberedMathRows({ latex, delimiter }) {
+  const group=subequationsParts(latex);
+  if(group)return numberedMathRows({latex:group.inner});
   const environment = displayEnvironment(latex);
   if (delimiter === 'equation' || delimiter === 'equation*') {
     const commands = annotations(latex);

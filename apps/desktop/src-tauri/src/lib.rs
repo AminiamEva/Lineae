@@ -18,6 +18,7 @@ mod project_checkpoints;
 mod project_storage;
 mod project_state;
 mod project_owners;
+mod recent_files;
 #[cfg(target_os = "macos")]
 mod desktop_menu;
 #[cfg(desktop)]
@@ -26,7 +27,7 @@ mod tex_session;
 #[cfg(all(debug_assertions, target_os = "windows"))]
 mod hybrid_typing_check;
 
-/// Paths the user has explicitly chosen in a native dialog during this session.
+/// Paths authorized by the user's native document actions in this session.
 /// Write commands only accept paths from this set, so the webview cannot touch
 /// arbitrary files on disk.
 #[derive(Default)]
@@ -118,11 +119,58 @@ async fn open_tex(
     let Some(selected) = pick_file(&app, &[TEX_FILTER]).await? else {
         return Ok(None);
     };
-    read_selected_tex(selected, &allowed).map(Some)
+    let opened = read_selected_tex(selected, &allowed)?;
+    remember_recent_tex(&app, Path::new(&opened.path));
+    Ok(Some(opened))
+}
+
+fn remember_recent_tex(app: &AppHandle, path: &Path) {
+    let _ = recent_files::storage(app).and_then(|store| recent_files::remember(&store, path));
+}
+
+#[tauri::command]
+async fn open_recent_tex(
+    app: AppHandle,
+    window: WebviewWindow,
+    allowed: State<'_, AllowedFiles>,
+    path: String,
+    english: bool,
+) -> Result<Option<OpenedFile>, String> {
+    use tauri_plugin_dialog::MessageDialogButtons;
+    let path = PathBuf::from(path);
+    if !path.is_absolute() || !is_tex_document(&path) {
+        return Err("Invalid recent document path".into());
+    }
+    let selected = allowed.0.lock()
+        .map_err(|_| "The file scope is unavailable".to_string())?
+        .contains(&path);
+    if !selected && !recent_files::contains(&recent_files::storage(&app)?, &path)? {
+        // Older releases only kept the row in the webview. Let the user
+        // authorize that exact path once before reading any bytes from it.
+        let (title, question) = if english {
+            ("Open Recent Document", "Allow Lineae to reopen this document?")
+        } else {
+            ("打开最近文档", "允许 Lineae 重新打开这个文档吗？")
+        };
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        app.dialog().message(format!("{question}\n\n{}", path.display()))
+            .title(title).parent(&window).buttons(MessageDialogButtons::YesNo)
+            .show(move |confirmed| { let _ = sender.send(confirmed); });
+        if !receiver.await.map_err(|error| error.to_string())? { return Ok(None); }
+    }
+    if normalize(&path)? != path {
+        return Err("The recent document's location has changed".into());
+    }
+    let opened = read_scoped_tex(path.clone(), &allowed)?;
+    remember_recent_tex(&app, &path);
+    Ok(Some(opened))
 }
 
 fn read_selected_tex(selected: PathBuf, allowed: &AllowedFiles) -> Result<OpenedFile, String> {
-    let path = normalize(&selected)?;
+    read_scoped_tex(normalize(&selected)?, allowed)
+}
+
+fn read_scoped_tex(path: PathBuf, allowed: &AllowedFiles) -> Result<OpenedFile, String> {
     if !path.is_file() {
         return Err("The selected file is unavailable".to_string());
     }
@@ -163,11 +211,14 @@ async fn read_tex(allowed: State<'_, AllowedFiles>, path: String) -> Result<Opti
 
 #[tauri::command]
 async fn take_finder_document(
+    app: AppHandle,
     pending: State<'_, FinderFiles>,
     allowed: State<'_, AllowedFiles>,
 ) -> Result<Option<OpenedFile>, String> {
     let next = pending.0.lock().map_err(|error| error.to_string())?.pop_front();
-    next.map(|selected| read_selected_tex(selected, &allowed)).transpose()
+    let opened = next.map(|selected| read_selected_tex(selected, &allowed)).transpose()?;
+    if let Some(file) = &opened { remember_recent_tex(&app, Path::new(&file.path)); }
+    Ok(opened)
 }
 
 #[tauri::command]
@@ -252,7 +303,9 @@ async fn write_tex(
     let recovery = project_storage::data_root(&app)?;
     project::write_standalone(
         &target, contents.as_bytes(), expected.as_deref().map(str::as_bytes), expect_missing.unwrap_or(false), &recovery,
-    )
+    )?;
+    remember_recent_tex(&app, &target);
+    Ok(())
 }
 
 fn authorized_file(path: &str, allowed: &AllowedFiles) -> Result<PathBuf, String> {
@@ -569,6 +622,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_guide,
             open_tex,
+            open_recent_tex,
             read_tex,
             take_finder_document,
             set_document_title,

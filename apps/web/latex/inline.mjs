@@ -381,6 +381,34 @@ export function parseInline(source, depth = 0, options = {}) {
       const comment = rest.match(/^%[^\r\n]*(?:\r\n|\r|\n)?/);
       if (comment) { cursor += comment[0].length; continue; }
 
+      const verb=/^\\verb(\*)?([^A-Za-z\s])/u.exec(rest);
+      if(verb){
+        const end=rest.indexOf(verb[2],verb[0].length);
+        if(end<0 || /[\r\n]/.test(rest.slice(verb[0].length,end)))return null;
+        const literal=rest.slice(verb[0].length,end);
+        emit({rawInline:{source:rest.slice(0,end+1),label:verb[1]?literal.replaceAll(' ','␣'):literal}});
+        cursor+=end+1;
+        continue;
+      }
+      const fixedSpace=/^\\(qquad|quad)(?![A-Za-z@])(?:\{\}|[ \t]*(?:(?:\r\n|\r|\n)[ \t]*)?)/.exec(rest);
+      if(fixedSpace){
+        emit({rawInline:{source:fixedSpace[0],label:'\u2003'.repeat(fixedSpace[1]==='qquad'?2:1)}});
+        cursor+=fixedSpace[0].length;
+        continue;
+      }
+      const strut=/^\\rule\s*\{0(?:pt|bp|cm|mm|in)?\}\s*\{(?:\d+(?:\.\d*)?|\.\d+)(?:pt|bp|em|ex|cm|mm|in)\}/.exec(rest);
+      if(strut){
+        emit({rawInline:{source:strut[0],label:''}});
+        cursor+=strut[0].length;
+        continue;
+      }
+      const runIn=/^\\(?:paragraph|subparagraph)\*?\s*\{([^{}\\$%#&\r\n]+)\}[ \t]*(?:(?:\r\n|\r|\n)[ \t]*)?/.exec(rest);
+      if(runIn && cursor===0){
+        emit({rawInline:{source:runIn[0],label:runIn[1]}});
+        cursor+=runIn[0].length;
+        continue;
+      }
+
       const controlSpace = rest.match(/^\\[ \t]/);
       if (controlSpace) {
         nodes.push({latexStyle:{id:depth+':'+cursor,before:'\\',after:'',command:'controlSpace'},children:[' ']});
@@ -423,7 +451,13 @@ export function parseInline(source, depth = 0, options = {}) {
       if (rest[0] === '~') { emit('\u00A0'); cursor += 1; continue; }
 
       const lineBreak = rest.match(/^\\\\(?:\[[^\]]*\])?[ \t]*(?:\r\n|\r|\n)?/);
-      if (lineBreak) { emit({ hardBreak: true }); cursor += lineBreak[0].length; continue; }
+      if (lineBreak) {
+        let spelling=lineBreak[0];
+        if(options.preserveBreakSource && /[\r\n]$/.test(spelling))spelling+=/^[ \t]*/.exec(rest.slice(spelling.length))[0];
+        emit({hardBreak:true,...(options.preserveBreakSource&&{breakSource:spelling})});
+        cursor+=spelling.length;
+        continue;
+      }
 
       const newlineCommand = rest.match(/^\\(?:newline|linebreak)\b[ \t]*(?:\r\n|\r|\n)?/);
       if (newlineCommand) { emit({ hardBreak: true }); cursor += newlineCommand[0].length; continue; }
@@ -518,6 +552,15 @@ export function parseInline(source, depth = 0, options = {}) {
       // groups even where plain braces are otherwise withheld.
       const step = declarationStep(rest);
       if (step) {
+        if(options.preserveBreakSource && step.size){
+          const children=parseInline(rest.slice(step.end),depth+1,{...options,state,base});
+          if(!children)return null;
+          const points=sizeValue(step.size,namedSizes);
+          if(children.length)nodes.push({latexStyle:{id:depth+':'+cursor,before:rest.slice(0,step.end),after:'',
+            ...(Number.isFinite(points)&&{fontSize:points+'pt'})},children});
+          cursor=source.length;
+          continue;
+        }
         state = nextState(step);
         sawDeclaration = true;
         cursor += step.end;

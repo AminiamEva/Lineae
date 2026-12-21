@@ -17,7 +17,7 @@ import {theoremNames,theoremHeading} from './theorem.mjs';
 import {headingOutline} from './heading-numbering.mjs';
 import {resolveChineseProfile} from './chinese-profile.mjs';
 import {pifontLabelCode} from './list-numbering.mjs';
-import {numberedMathRows} from './math-environments.mjs';
+import {numberedMathRows,subequationsParts} from './math-environments.mjs';
 import {isAppendixEnvironmentNode} from './appendix-package.mjs';
 import {subfigureConfiguration,subfigureLabel,subfigureSubref} from './subfigure-model.mjs';
 import {floatTypeConfiguration} from './table-floats.mjs';
@@ -267,11 +267,23 @@ export function documentNumbers(doc){
       swap:display.swap,qed:display.qed??'',above:display.above,below:display.below,replay:true});
    }
    if(node.type.name==='mathBlock'){
+    const group=subequationsParts(node.attrs.latex);
+    const nextEquation=()=>formatCounter('equation',{...counters,equation:++counters.equation},profile,appendix);
+    const parentNumber=group?nextEquation():null;
+    let childNumber=0;
+    const equationRecord=number=>record({number,title:node.attrs.latex,kind:'equation',type:'equation',
+      anchor:number?`equation.${number}`:null,position});
+    if(group){
+     current=equationRecord(parentNumber);
+     add(group.label,current);
+    }
     const rows=numberedMathRows(node.attrs).map(row=>{
      if(row.unnumbered&&row.tag===undefined)return {...row,number:null};
      // TeX's explicit tags replace the automatic number and do not step it.
-     const number=row.tag??formatCounter('equation',{...counters,equation:++counters.equation},profile,appendix);
-     current=record({number,title:node.attrs.latex,kind:'equation',type:'equation',anchor:number?`equation.${number}`:null,position});add(row.label??(row.index===(node.attrs.labelRow??0)?node.attrs.label:null),current);return {...row,number};
+     const number=row.tag??(group?parentNumber+String.fromCharCode(97+childNumber++):nextEquation());
+     current=equationRecord(number);
+     add(row.label??(row.index===(node.attrs.labelRow??0)?node.attrs.label:null),current);
+     return {...row,number};
     });objects.set(position,{kind:'equation',rows});
    }
    const kind=floatKindFor(node);
