@@ -39,6 +39,7 @@ function alphabetProfile(preamble) {
 function fontFiles(alphabet, style) {
   const name = alphabet?.face?.[alphabet.series];
   if (!name) return [];
+  if (name === 'urwchancal' && alphabet.scale === 1.15) return ['urwchancal-115'];
   const size = style === '\\scriptstyle' ? '7' : style === '\\scriptscriptstyle' ? '5' : '10';
   if (alphabet.owner === 'bm') return ['cmmib', 'cmbx', 'cmbsy'].map(face => face + size);
   return [name === 'rsfs' ? name + size : name];
@@ -87,7 +88,7 @@ export function verifiedXeAlphabet(latex, preamble, commands) {
   if (boldMath && !profile.bmStock) return null;
   const adjacent = Boolean(before.trim() || after.trim());
   if (adjacent && (!boldMath || (style && style !== '\\textstyle' && style !== '\\displaystyle'))) return null;
-  if (alphabet?.scale !== 1) return null;
+  if (alphabet?.scale !== 1 && !(alphabet?.face?.family === 'urwchancal' && alphabet.scale === 1.15)) return null;
   const font = fontFiles(alphabet, style).map(file => loadedFonts.get(file))
     .find(face => face && hasGlyphs(face, letters));
   if (!font) return null;

@@ -30,5 +30,12 @@ and advance in em units. The fonts carry only the slots used by the editor.
   The exported fonts omit TeX's pair-spacing program.
 
 The attached STIX license includes the original copyrights and reserved
-names. The LPPL LaTeX package code and the URW Chancery font remain in the
-system TeX installation.
+names. The LPPL LaTeX package code remains in the system TeX installation.
+
+`urwchancal.otf` and `urwchancal-115.otf` are separately licensed GNU GPL
+derivatives of URW Chancery L Medium Italic, URW++ Design & Development
+(1999), outline version 1.05. The `urw-chancery-source` directory includes
+the original Type 1, its notices and the GPL text. The command above
+rebuilds both derivatives from this source with the TeX Live 2025
+`urwchancal` virtual positioning and TeX metrics. The 1.15 face incorporates
+the uniform scale used by the audited `mathalpha` option.

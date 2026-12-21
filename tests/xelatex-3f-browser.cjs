@@ -40,7 +40,7 @@ async function verify() {
         return {file, status: face.status, maximumError};
       }));
     });
-    assert.equal(fontResults.length, 18);
+    assert.equal(fontResults.length, 20);
     for (const face of fontResults) {
       assert.equal(face.status, 'loaded', face.file);
       assert.ok(face.maximumError < 0.02, JSON.stringify(face));
@@ -224,6 +224,40 @@ async function verify() {
     });
     await page.locator('[data-source-mode=source]').click();
     assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), boondox);
+    await page.locator('[data-source-mode=body]').click();
+    const chancery = '% !TEX program = xelatex\n\\documentclass{article}\n' +
+      '\\usepackage[cal=zapfc, calscaled=1.15, scr=boondox]{mathalpha}\n\\begin{document}\n' +
+      'Calligraphic $\\mathcal{A}$, script $\\mathscr{A}$.\n\\end{document}\n';
+    await page.locator('#file').setInputFiles({name: 'chancery.tex', mimeType: 'text/plain', buffer: Buffer.from(chancery)});
+    await page.waitForFunction(() => {
+      const fields = document.querySelectorAll('.ProseMirror math-field');
+      return fields[0]?.shadowRoot?.querySelector('[style*="Lineae Chancery Calligraphic Scaled"]') &&
+        fields[1]?.shadowRoot?.querySelector('[style*="Lineae Script Calligraphic Regular"]');
+    });
+    const widths = await page.locator('.ProseMirror math-field').evaluateAll(fields => fields.map(field => {
+      const glyph = field.shadowRoot.querySelector('[style*="Lineae"]');
+      const style = getComputedStyle(glyph);
+      return 10 * (glyph.getBoundingClientRect().width + parseFloat(style.marginRight)) / parseFloat(style.fontSize);
+    }));
+    assert.ok(Math.abs(widths[0] - 8.72844) < .03, JSON.stringify(widths));
+    assert.ok(Math.abs(widths[1] - 8.98999) < .03, JSON.stringify(widths));
+    const originalChancery = await snapshot();
+    const cal = page.locator('.ProseMirror math-field').first();
+    await cal.click();
+    await cal.evaluate(node => {
+      node.selection = {ranges: [[0, node.lastOffset]], direction: 'forward'};
+      node.executeCommand(['insert', 'B']);
+    });
+    await page.waitForFunction(() => document.querySelector('.ProseMirror').editor.state.doc.child(0)
+      .content.content.some(node => node.attrs.latex === '\\mathcal{B}'));
+    const editedChancery = await snapshot();
+    assert.equal(await editorCommand('undo'), true);
+    assert.deepEqual(await snapshot(), originalChancery);
+    assert.equal(await editorCommand('redo'), true);
+    assert.deepEqual(await snapshot(), editedChancery);
+    assert.equal(await editorCommand('undo'), true);
+    await page.locator('[data-source-mode=source]').click();
+    assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), chancery);
     await page.locator('[data-source-mode=body]').click();
     await chooseEngine(page, 'lualatex');
     await page.waitForFunction(() => document.querySelector('.document-page')?.dataset.engine === 'lualatex' &&

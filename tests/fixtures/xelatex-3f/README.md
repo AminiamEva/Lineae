@@ -59,8 +59,10 @@ In a stock article, the four standard math families and eleven explicit
 produces XeLaTeX's symbol-font limit error. The browser fixture verifies the
 last usable slot and retains the source in the overflow case.
 
-Nested scripts, more general bm expressions and declarations remain Raw,
-as does URW Chancery. A 10pt reference box containing
+The P530 fixture verifies the GPL-licensed URW Chancery derivative for
+`mathcal` at 1.15 and the independent, unscaled BOONDOX `mathscr`.
+Nested scripts, more general bm expressions and declarations remain Raw.
+A 10pt reference box containing
 `x_{y_{\mathscr{A}}}` is 17.24924pt wide in XeLaTeX. A Chromium
-probe with the correct RSFS 5pt glyph reached 16.72658pt using the
-current MathLive script layout, a difference of approximately 0.52pt.
+probe with the correct RSFS 5pt glyph and loaded Computer Modern faces
+measured 17.35000pt before the editor's italic-correction adjustment.

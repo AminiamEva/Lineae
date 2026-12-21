@@ -27,6 +27,8 @@ FACES = {
     "BOONDOX-b-calo": "Lineae Script Calligraphic Oblique Reduced Bold",
     "dutchcal-r": "Lineae Script Round Regular",
     "dutchcal-b": "Lineae Script Round Bold",
+    "urwchancal": "Lineae Chancery Calligraphic",
+    "urwchancal-115": "Lineae Chancery Calligraphic Scaled",
     "cmmib5": "Lineae Bold Math Italic Five",
     "cmmib7": "Lineae Bold Math Italic Seven",
     "cmmib10": "Lineae Bold Math Italic Ten",
@@ -38,6 +40,7 @@ FACES = {
     "cmbsy10": "Lineae Bold Math Symbols Ten",
 }
 OUTLINES = {
+    "uzcmi8a.pfb": "12a874c6c20887d5a64c569ebd58f02907a63c36906485ec376dc6223f859f01",
     "rsfs5.pfb": "b00533850eeb81e23fe8457c9e2c74eceda33aa2eacc03b5527d39dafc98d454",
     "rsfs7.pfb": "3bf8d640e357b56c2c453f9a58666c4ba162abca2c5f1bcb7164bd8c77d3f5e0",
     "rsfs10.pfb": "60ba5026b2feb5cac34615abbcaaa4e9746b43c1f9ad9c0a81b97fa60ac69a26",
@@ -113,12 +116,15 @@ def load_outline(face, font_map, sources):
     # Use the same face and horizontal shear that xdvipdfmx uses for the VF.
     row = font_map.get(face, "")
     programs = re.findall(r"<<?([^ ]+\.pfb)", row)
-    if len(programs) != 1 or ".enc" in row:
+    chancery = face == "uzcmi8r" and 'TeXBase1Encoding ReEncodeFont " <8r.enc <uzcmi8a.pfb' in row
+    if len(programs) != 1 or (".enc" in row and not chancery):
         raise ValueError(f"{face}: unsupported Type 1 map {row!r}")
     slant = re.search(r'([-.\d]+) SlantFont', row)
     source = programs[0]
     if source not in sources:
-        path = Path(tex_file(source))
+        path = (Path(__file__).resolve().parents[1] /
+                "apps/web/assets/fonts/xe-alphabets/urw-chancery-source" / source
+                if chancery else Path(tex_file(source)))
         if sha256(path.read_bytes()).hexdigest() != OUTLINES.get(source):
             raise ValueError(f"{source}: the outline differs from the reviewed distribution")
         sources[source] = t1Lib.T1Font(path)
@@ -127,10 +133,12 @@ def load_outline(face, font_map, sources):
 
 def build_face(output, face, name, font_map, sources):
     rsfs = face.startswith("rsfs")
+    chancery = face.startswith("urwchancal")
+    factor = 1.15 if face == "urwchancal-115" else 1
     bm = face.startswith(("cmmib", "cmbx", "cmbsy"))
-    tfm_path = Path(tex_file(face + ".tfm"))
+    tfm_path = Path(tex_file(("urwchancal" if chancery else face) + ".tfm"))
     tfm = TFM(tfm_path)
-    letters = string.ascii_uppercase if rsfs else string.ascii_letters
+    letters = string.ascii_uppercase if rsfs or chancery else string.ascii_letters
     slots = {letter: ord(letter) for letter in letters}
     commands = {}
     if face.startswith("cmmib"):
@@ -155,15 +163,18 @@ def build_face(output, face, name, font_map, sources):
     glyphs[".notdef"] = T2CharStringPen(0, None).getCharString()
     notices = set()
     for letter, (base, slot, x, y) in outline_slots.items():
+        if chancery and (base != "uzcmi8r" or slot != ord(letter)):
+            raise ValueError(f"{base}: unexpected Zapf Chancery mapping for {letter}")
         font, slant = load_outline(base, font_map, sources)
         glyph_set = font.getGlyphSet()
-        glyph = glyph_set[font["Encoding"][slot]]
+        # The checked TeX Base 1 encoding uses the ordinary A–Z glyph names.
+        glyph = glyph_set[letter if chancery else font["Encoding"][slot]]
         if font["FontMatrix"] != [0.001, 0, 0, 0.001, 0, 0]:
             raise ValueError(f"{base}: unsupported Type 1 FontMatrix")
         record = tfm.chars[slots[letter]]
-        width = round(record["width"] * UNITS)
-        scale = UNITS / 1000
-        transform = (scale, 0, slant * scale, scale, x * UNITS, y * UNITS)
+        width = round(record["width"] * factor * UNITS)
+        scale = UNITS * factor / 1000
+        transform = (scale, 0, slant * scale, scale, x * UNITS * factor, y * UNITS * factor)
         pen = T2CharStringPen(width, glyph_set)
         bounds = BoundsPen(glyph_set)
         glyph.draw(TransformPen(pen, transform))
@@ -173,10 +184,12 @@ def build_face(output, face, name, font_map, sources):
         glyph_name = cmap[ord(letter)]
         glyphs[glyph_name] = pen.getCharString()
         advances[glyph_name] = width, round(bounds.bounds[0])
-        metrics[letter] = [record.get(key, 0) for key in ("depth", "height", "italic", "width")]
+        metrics[letter] = [record.get(key, 0) * factor for key in ("depth", "height", "italic", "width")]
         info = font["FontInfo"]
         notices.update(info[key] for key in ("Copyright", "Notice") if key in info)
     license_description = "RSFS terms, see RSFS-LICENSE.txt" if rsfs else "SIL Open Font License 1.1"
+    if chancery:
+        license_description = "GNU General Public License, see urw-chancery-source/COPYING"
     ps_name = name.replace(" ", "-")
     builder = FontBuilder(UNITS, isTTF=False)
     builder.font.recalcTimestamp = False

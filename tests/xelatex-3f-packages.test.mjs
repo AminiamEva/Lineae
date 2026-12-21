@@ -338,7 +338,7 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
     P386: [['mathcal', upper, 'rsfs'], ['mathrsfs', upper, 'rsfs']],
     P408: [['mathcal', latin, 'dutchcal-r'], ['mathbcal', latin, 'dutchcal-b']],
     P529: [['mathscr', latin, 'BOONDOX-r-cal'], ['mathbfscr', latin, 'BOONDOX-b-cal']],
-    P530: [['mathcal', upper, null], ['mathscr', latin, 'BOONDOX-r-cal'], ['mathbfscr', latin, 'BOONDOX-b-cal']],
+    P530: [['mathcal', upper, 'urwchancal-115'], ['mathscr', latin, 'BOONDOX-r-cal'], ['mathbfscr', latin, 'BOONDOX-b-cal']],
   };
   const styles = [['textstyle', 10], ['scriptstyle', 7], ['scriptscriptstyle', 5]];
   const examples = [
