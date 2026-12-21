@@ -2272,7 +2272,7 @@ header[data-desktop-chrome] .ribbon[data-ribbon-page]>.tools {
 .desktop-caption {
   --caption-height:var(--desktop-titlebar-height,calc(40px + var(--desktop-caption-extra,8px)));
   --desktop-window-control-width:38px;
-  --desktop-caption-side:calc(3 * var(--desktop-window-control-width) + 50px);
+  --desktop-caption-side:calc(3 * var(--desktop-window-control-width) + 82px);
   display:grid;
   grid-template-columns:minmax(var(--desktop-caption-side),1fr) minmax(0,max-content) minmax(var(--desktop-caption-side),1fr);
   align-items:center;
@@ -2327,13 +2327,41 @@ header[data-desktop-chrome=mac] .desktop-file-title { padding-inline-start:70px;
 .start-identity[data-tauri-drag-region] { app-region:drag; user-select:none; }
 .desktop-window-controls { display:flex; flex:none; app-region:no-drag; }
 .start-identity > .desktop-titlebar-end { grid-column:3; }
-header:not([data-desktop-chrome]) .ribbon-tab-row { position:relative; padding-inline:32px; }
-.ribbon-tab-row > .guide-search { position:absolute; right:0; }
-.desktop-titlebar-end > .guide-search { margin-right:6px; }
+header:not([data-desktop-chrome]) .ribbon-tab-row { position:relative; padding-inline:64px; }
+.ribbon-tab-row > .guide-search { position:absolute; right:32px; }
+.ribbon-tab-row > .account-avatar { position:absolute; right:0; }
+.desktop-titlebar-end > :is(.guide-search,.account-avatar) { margin-right:6px; }
+:is(header,#start-page) button.account-avatar {
+  app-region:no-drag; display:grid; place-items:center; border:0; padding:0; flex:none;
+  inline-size:26px; block-size:26px; border-radius:50%; cursor:pointer;
+  font:600 13px/1 system-ui,sans-serif; background:var(--lineae-control); color:var(--lineae-ink);
+}
+.account-avatar .ui-icon { width:16px; height:16px; }
+:is(header,#start-page) button.account-avatar[data-signed-in] { background:var(--lineae-brand); color:var(--lineae-on-brand); }
+:is(header,#start-page) button.account-avatar:hover { background:var(--lineae-selected); color:var(--lineae-on-selected); }
+#account-dialog {
+  width:min(328px,92vw); box-sizing:border-box; padding:22px; border-width:1px;
+  font:14px/1.45 system-ui,sans-serif;
+}
+#account-dialog::backdrop { background:var(--lineae-scrim); }
+#account-dialog h2 { margin:0 0 16px; font-size:18px; overflow-wrap:anywhere; }
+#account-dialog .account-portrait:not([hidden]) {
+  display:grid; place-items:center; margin:2px auto 10px; width:60px; height:60px; border-radius:50%;
+  background:var(--lineae-brand); color:var(--lineae-on-brand); font-size:26px; font-weight:600;
+}
+#account-dialog .account-portrait:not([hidden]) + h2 { text-align:center; margin-bottom:2px; }
+#account-dialog p:not([role]) { text-align:center; color:var(--lineae-muted); margin:0; }
+#account-dialog .account-portrait:not([hidden]) ~ footer { justify-content:center; }
+#account-dialog label { display:grid; gap:4px; margin-block:12px; }
+#account-dialog input { width:100%; box-sizing:border-box; font:inherit; }
+#account-dialog [role=alert] { color:var(--lineae-error); }
+#account-dialog p:empty { display:none; }
+#account-dialog footer { display:flex; margin-top:18px; justify-content:flex-end; }
+#account-dialog button { min-width:78px; }
 .guide-search {
   position:relative; flex:none; width:26px; height:26px; z-index:2;
   app-region:no-drag; font:13px/1.4 system-ui,sans-serif;
-  --guide-width:min(300px,calc(100vw - 42px - var(--guide-controls,0px)));
+  --guide-width:min(300px,calc(100vw - 74px - var(--guide-controls,0px)));
 }
 .desktop-titlebar-end:has(.desktop-window-controls) { --guide-controls:calc(3 * var(--desktop-window-control-width)); }
 :is(header,#start-page) .guide-search > button {
@@ -2366,6 +2394,15 @@ header:not([data-desktop-chrome]) .ribbon-tab-row { position:relative; padding-i
 .desktop-window-controls > button:hover { --ui-icon-fill:var(--lineae-hover); }
 :is(#start-page,header) .desktop-window-controls button { display:grid; place-items:center; padding:0; border-radius:0; block-size:var(--caption-height); color:var(--lineae-ink); }
 :is(#start-page,header) .desktop-window-controls .ui-icon { color:inherit; inline-size:14px; block-size:14px; }
+@media (max-width:540px) {
+  .desktop-caption {
+    --desktop-caption-side:calc(3 * var(--desktop-window-control-width) + 58px - var(--desktop-ribbon-inset,0px));
+    gap:4px;
+  }
+  .desktop-titlebar > .ribbon-tab-row { --ribbon-tab-button-size:18px; --ribbon-tab-gap:1px; }
+  .desktop-titlebar-end > :is(.guide-search,.account-avatar) { margin-right:3px; }
+  .desktop-titlebar-drag { flex-basis:0; }
+}
 @media (max-width:460px) {
   .desktop-caption { --desktop-window-control-width:28px; }
   header[data-desktop-chrome=mac] .desktop-titlebar { --desktop-caption-side:122px; }
