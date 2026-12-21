@@ -67,6 +67,8 @@ the 7pt and 5pt RSFS outlines, source-preserving edits, history and the fixed
 TeX script space. The nested reference `x_{y_{\mathscr{A}}}` measures
 17.24924pt in XeLaTeX.
 
+The browser verifies standalone alphabets and flat bold expressions in 11pt
+and 12pt stock articles, including their 8pt and 6pt explicit math styles.
 The bold fixture covers flat expressions with verified letters, digits,
 binary operators and relations. It measures the native 29.68958pt advance
 of `\bm{A+\alpha}` and checks positive and negative TFM letter kerning.
@@ -74,7 +76,9 @@ The native oracle compares the widths, heights and depths of the standalone
 overprinted CMEX operators in all four math styles. Chromium measures the
 bold sum in each style and tests replacing it with a bold product. It also
 checks standalone integrals, one-token bold arguments, and external script
-placement for a bold sum with automatic, explicit and suppressed limits. Literal
+placement for a bold sum with automatic, explicit and suppressed limits.
+It compares bold limits inside the argument with ordinary limits outside it,
+and exercises several separate bold scopes in one formula. Literal
 stock `DeclareBoldMathCommand` and `bmdefine` declarations render as
-read-only formulas with their command names intact in Source. Script combinations
-inside an operator's bold argument and dynamic declarations remain Raw.
+read-only formulas with their command names intact in Source. More complex
+script combinations and dynamic declarations remain Raw.

@@ -41,7 +41,7 @@ async function verify() {
         return {file, status: face.status, maximumError};
       }));
     });
-    assert.equal(fontResults.length, 24);
+    assert.equal(fontResults.length, 31);
     for (const face of fontResults) {
       assert.equal(face.status, 'loaded', face.file);
       assert.ok(face.maximumError < 0.02, JSON.stringify(face));
@@ -252,6 +252,43 @@ async function verify() {
     await page.locator('[data-source-mode=source]').click();
     assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), scripts);
     await page.locator('[data-source-mode=body]').click();
+
+    for (const [size, reference] of [[11, 11.29797], [12, 12.38135]]) {
+      const larger = scripts.slice(0, scripts.indexOf('\\begin{document}')).replace('{article}', '[' + size + 'pt]{article}') +
+        '\\begin{document}\nCalligraphic $\\mathscr{A}$.\n\n' +
+        'Scripts $\\scriptstyle\\mathscr{A}$ and $\\scriptscriptstyle\\mathscr{A}$.\n\\end{document}\n';
+      await page.locator('#file').setInputFiles({name: 'alphabet-' + size + '.tex', mimeType: 'text/plain', buffer: Buffer.from(larger)});
+      await page.waitForFunction(size => document.querySelector('.ProseMirror')?.editor.state.doc.attrs.layoutPreamble
+        .includes('[' + size + 'pt]') && document.querySelector('.document-page')?.dataset.classSize === String(size) &&
+        document.querySelectorAll('.ProseMirror math-field')[2]?.shadowRoot
+        ?.querySelector('[style*="Lineae Script Five"]'), size);
+      const widths = await page.locator('.ProseMirror math-field').evaluateAll(fields => fields.map(field => {
+        const glyph = field.shadowRoot.querySelector('[style*="Lineae Script"]');
+        return (glyph.getBoundingClientRect().width + parseFloat(getComputedStyle(glyph).marginRight)) * 72.27 / 96;
+      }));
+      for (const [index, expected] of [reference, 8.25424, 7.77408].entries())
+        assert.ok(Math.abs(widths[index] - expected) < .03, JSON.stringify({size, widths, expected}));
+      await page.locator('[data-source-mode=source]').click();
+      assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), larger);
+      await page.locator('[data-source-mode=body]').click();
+    }
+
+    for (const [size, reference] of [[11, 32.51009], [12, 35.39426]]) {
+      const larger = '% !TEX program = xelatex\n\\documentclass[' + size + 'pt]{article}\n\\usepackage{bm}\n\\begin{document}\n' +
+        'Bold $\\bm{A+\\alpha}$.\n\nScripts $\\scriptstyle\\bm{A+\\alpha}$ and $\\scriptscriptstyle\\bm{A+\\alpha}$.\n\\end{document}\n';
+      await page.locator('#file').setInputFiles({name: 'bold-' + size + '.tex', mimeType: 'text/plain', buffer: Buffer.from(larger)});
+      await page.waitForFunction(size => document.querySelector('.ProseMirror')?.editor.state.doc.attrs.layoutPreamble
+        .includes('[' + size + 'pt]') && document.querySelector('.document-page')?.dataset.classSize === String(size) &&
+        document.querySelectorAll('.ProseMirror math-field')[2]?.shadowRoot
+        ?.querySelector('[style*="Lineae Bold Math Italic Six"]'), size);
+      const widths = await page.locator('.ProseMirror math-field').evaluateAll(fields => fields.map(field =>
+        field.shadowRoot.querySelector('.ML__base').getBoundingClientRect().width * 72.27 / 96));
+      for (const [index, expected] of [reference, 21.49924, 18.29439].entries())
+        assert.ok(Math.abs(widths[index] - expected) < .04, JSON.stringify({size, widths, expected}));
+      await page.locator('[data-source-mode=source]').click();
+      assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), larger);
+      await page.locator('[data-source-mode=body]').click();
+    }
 
     const boondox = '% !TEX program = xelatex\n\\documentclass{article}\n\\usepackage[cal=boondoxo, scr=boondox]{mathalfa}\n' +
       '\\begin{document}\nRegular $\\mathcal{A}$, bold $\\mathbfcal{A}$, script $\\mathbfscr{A}$.\n\\end{document}\n';
@@ -586,6 +623,35 @@ async function verify() {
     await editorCommand('undo');
     await page.locator('[data-source-mode=source]').click();
     assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), singleToken);
+
+    await page.locator('[data-source-mode=body]').click();
+    const compound = '% !TEX program = xelatex\n\\documentclass{article}\n\\usepackage{bm}\n\\begin{document}\n' +
+      'Mixed scopes $\\bm{A}+\\boldsymbol{\\Gamma}\\bm{\\times}\\bm{\\alpha}$.\n\\end{document}\n';
+    await page.locator('#file').setInputFiles({name: 'bold-compound.tex', mimeType: 'text/plain', buffer: Buffer.from(compound)});
+    const compoundField = page.locator('.ProseMirror math-field').first();
+    await page.waitForFunction(() => document.querySelector('.ProseMirror math-field')?.shadowRoot
+      ?.querySelectorAll('[style*="Lineae Bold Math"]').length === 4);
+    const compoundWidth = await compoundField.evaluate(field =>
+      field.shadowRoot.querySelector('.ML__base').getBoundingClientRect().width * 72.27 / 96);
+    assert.ok(Math.abs(compoundWidth - 48.82834) < .04, String(compoundWidth));
+    const originalCompound = await snapshot();
+    await compoundField.click();
+    await compoundField.evaluate(node => {
+      const index = node._mathfield.model.atoms.findIndex(atom => atom.value === '+');
+      node.selection = {ranges: [[index - 1, index]], direction: 'forward'};
+      node.executeCommand(['insert', '=']);
+    });
+    await page.waitForFunction(() => document.querySelector('.ProseMirror').editor.state.doc.child(0)
+      .content.content.some(node => node.attrs.latex === '\\bm{A}=\\boldsymbol{\\Gamma}\\bm{\\times}\\bm{\\alpha}'),
+    null, {timeout: 5000});
+    const editedCompound = await snapshot();
+    assert.equal(await editorCommand('undo'), true);
+    assert.deepEqual(await snapshot(), originalCompound);
+    assert.equal(await editorCommand('redo'), true);
+    assert.deepEqual(await snapshot(), editedCompound);
+    await editorCommand('undo');
+    await page.locator('[data-source-mode=source]').click();
+    assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), compound);
 
     await page.locator('[data-source-mode=body]').click();
     const customHeavy = bm.split('\\begin{document}')[0].replace('\\usepackage{bm}', '\\DeclareMathVersion{heavy}\n\\usepackage{bm}') +

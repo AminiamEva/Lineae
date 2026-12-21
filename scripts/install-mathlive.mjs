@@ -68,13 +68,15 @@ try {
     if(!metric)return false;
     box.value=glyph;
     if(font.classes?.[command])box.type=font.classes[command];
-    box.depth=metric[0];box.height=metric[1];box.italic=metric[2];box._width=metric[3];box.skew=0;
+    const scale=font.inkScale??1;
+    box.depth=metric[0]*scale;box.height=metric[1]*scale;box.italic=metric[2]*scale;box._width=metric[3]*scale;box.skew=0;
+    if(scale!==1)box.setStyle("font-size",scale+"em");
     box.setStyle("font-family",JSON.stringify(font.glyphFamilies?.[box.value]??font.name));
     box.setStyle("font-style","normal");box.setStyle("font-weight","normal");
     const following=font.kerning&&atom.parent?atom.rightSibling:null;
     const kern=atom.type==="mord"&&following?.type==="mord"&&following.style.variant===font.variant
       ? font.kerning?.[glyph]?.[font.commands?.[following.command?.slice(1)]??following.value]??0 : 0;
-    box.setStyle("margin-right",(box.italic+kern)+"em");
+    box.setStyle("margin-right",(metric[2]+kern)+"em");
     return true;
   }`+measureBox);
   // scalingFactor is relative to the parent. TeX's scriptspace is fixed

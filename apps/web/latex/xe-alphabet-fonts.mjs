@@ -1,6 +1,6 @@
 import {packageDeclarations, scientificPackageConfiguration} from './packages.mjs';
 import {mathSymbols, scientificMathAlphabets} from './math-symbols.mjs';
-import {sourceStructure} from './source-structure.mjs';
+import {groupEnd, sourceStructure} from './source-structure.mjs';
 import {readBoldMathDeclaration} from './environment-definitions.mjs';
 
 const loadedFonts = new Map();
@@ -8,9 +8,9 @@ const pendingFonts = new Map();
 let cachedAlphabets;
 let fontManifest;
 
-const alphabetRun = /^(?<prefix>(?:\s*(?<style>\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle)))?(?<before>[A-Za-z0-9\s]*))(?<opening>\\(?<command>mathcal|mathscr|mathrsfs|mathbcal|mathbfcal|mathbfscr|mathbscr|bm|boldsymbol|hm|heavysymbol)\s*\{\s*)(?<letters>[\s\S]*?)(?<closing>\s*\})(?<after>[A-Za-z0-9\s]*)$/;
+const alphabetOpening = /^(?<prefix>(?:\s*(?<style>\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle)))?(?<before>[A-Za-z0-9\s]*))(?<opening>\\(?<command>mathcal|mathscr|mathrsfs|mathbcal|mathbfcal|mathbfscr|mathbscr|bm|boldsymbol|hm|heavysymbol)\s*\{)/;
 const unbracedBold = /^(?<prefix>(?:\s*(?<style>\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle)))?(?<before>[A-Za-z0-9\s]*))(?<opening>\\(?<command>bm|boldsymbol|hm|heavysymbol)(?![A-Za-z])\s*)(?<letters>\\[A-Za-z]+|[A-Za-z0-9+=<>-])(?<after>[A-Za-z0-9\s]*)$/;
-const operatorScripts = /^(?<base>[\s\S]+?\})(?<tail>\s*(?:\\(?:limits|nolimits|displaylimits)\s*)?(?:[_^]\s*(?:[A-Za-z0-9]|\{\s*[A-Za-z0-9]\s*\})\s*){1,2})$/;
+const operatorScripts = /^\s*(?:\\(?:limits|nolimits|displaylimits)\s*)?(?:[_^]\s*(?:[A-Za-z0-9]|\{\s*[A-Za-z0-9]\s*\})\s*){1,2}$/;
 const boldOperatorScripts = /^(?<operator>\\[A-Za-z]+)(?<tail>\s*(?:\\(?:limits|nolimits|displaylimits)\s*)?(?:[_^]\s*(?:[A-Za-z0-9]|\{\s*[A-Za-z0-9]\s*\})\s*){1,2})$/;
 
 function uniqueScripts(tail) {
@@ -20,28 +20,40 @@ function uniqueScripts(tail) {
 
 function alphabetInScripts(latex) {
   let inner = latex, prefix = '', suffix = '', depth = 0;
-  for (let script; (script = /^(\s*[A-Za-z]\s*[_^]\s*\{)([\s\S]*)(\}\s*)$/.exec(inner));) {
+  for (let script; (script = /^\s*[A-Za-z]\s*[_^]\s*\{/.exec(inner));) {
     if (depth === 2) return null;
-    prefix += script[1];
-    inner = script[2];
-    suffix = script[3] + suffix;
+    const start = script[0].length;
+    const end = groupEnd(inner, start - 1);
+    if (end < 0 || inner.slice(end).trim()) return null;
+    prefix += script[0];
+    suffix = inner.slice(end - 1) + suffix;
+    inner = inner.slice(start, end - 1);
     depth++;
   }
-  const postfix = !depth && operatorScripts.exec(inner)?.groups;
-  if (postfix) {
-    if (!uniqueScripts(postfix.tail)) return null;
-    inner = postfix.base;
-    suffix = postfix.tail;
+  const head = alphabetOpening.exec(inner);
+  if (head) {
+    const start = head[0].length;
+    const end = groupEnd(inner, start - 1);
+    if (end < 0) return null;
+    const tail = inner.slice(end);
+    const operatorLimits = !depth && operatorScripts.test(tail);
+    if (operatorLimits ? !uniqueScripts(tail) : !/^[A-Za-z0-9\s]*$/.test(tail)) return null;
+    const body = inner.slice(start, end - 1);
+    const letters = body.trim();
+    const first = body.indexOf(letters);
+    const atom = {...head.groups, letters,
+      opening: head.groups.opening + body.slice(0, first),
+      closing: body.slice(first + letters.length) + '}',
+      after: operatorLimits ? '' : tail};
+    return {atom, prefix, suffix: operatorLimits ? tail : suffix, depth, operatorLimits};
   }
-  const atom = alphabetRun.exec(inner)?.groups;
-  if (atom) return {atom, prefix, suffix, depth, operatorLimits: Boolean(postfix)};
   const unbraced = unbracedBold.exec(inner)?.groups;
   return unbraced && {atom: unbraced, prefix, suffix, depth, unbraced: true};
 }
 
 function alphabetProfile(preamble) {
   if (cachedAlphabets?.preamble === preamble) return cachedAlphabets;
-  let article = false, changesMathStyle = false;
+  let articleSize = null, changesMathStyle = false;
   let allocatedFamilies = 0;
   const loads = packageDeclarations(preamble);
   const bmLoad = loads.find(load => load.name === 'bm' && load.scope === 'document' && !load.opaque);
@@ -55,8 +67,10 @@ function alphabetProfile(preamble) {
       /^\\(?:if[A-Za-z]*|input|include|RequirePackageWithOptions|def|gdef|edef|xdef|let|futurelet|newcommand|renewcommand|providecommand|DeclareRobustCommand|AtBeginDocument)$/.test(token.value))
       aliasesOpaque = true;
     if (token.kind !== 'command') continue;
-    if (token.topLevel && token.value === '\\documentclass')
-      article = /^\s*(?:\[\s*10pt\s*\])?\s*\{article\}/.test(preamble.slice(token.end));
+    if (token.topLevel && token.value === '\\documentclass') {
+      const article = /^\s*(?:\[\s*(10|11|12)pt\s*\])?\s*\{article\}/.exec(preamble.slice(token.end));
+      articleSize = article ? Number(article[1] ?? 10) : null;
+    }
     if (token.value === '\\newfam') {
       if (token.topLevel) allocatedFamilies++;
       else changesMathStyle = true;
@@ -77,22 +91,26 @@ function alphabetProfile(preamble) {
   // Extra allocations with other providers require their own family contract.
   const familyBudget = allocatedFamilies === 0 ||
     (loads.length === 1 && loads[0].name === 'mathrsfs' && 4 + 1 + allocatedFamilies <= 16);
-  return cachedAlphabets = {preamble, eligible: article && !changesMathStyle && familyBudget,
+  return cachedAlphabets = {preamble, articleSize, eligible: articleSize !== null && !changesMathStyle && familyBudget,
     bmStock, aliases: aliasesOpaque ? new Map() : aliases, commands: scientificMathAlphabets(configuration)};
 }
 
-function fontFiles(alphabet, style) {
+function fontFiles(alphabet, style, articleSize = 10) {
   const name = alphabet?.face?.[alphabet.series];
   if (!name) return [];
   if (name === 'urwchancal' && alphabet.scale === 1.15) return ['urwchancal-115'];
-  const size = style === '\\scriptstyle' ? '7' : style === '\\scriptscriptstyle' ? '5' : '10';
-  if (alphabet.owner === 'bm') return ['cmmib', 'cmbx', 'cmbsy'].map(face => face + size);
+  if (alphabet.owner === 'bm') {
+    const size = style === '\\scriptstyle' ? (articleSize === 10 ? 7 : 8) :
+      style === '\\scriptscriptstyle' ? (articleSize === 10 ? 5 : 6) : 10;
+    return ['cmmib' + size, 'cmbx' + (size === 10 && articleSize === 12 ? 12 : size), 'cmbsy' + size];
+  }
+  const size = style === '\\scriptstyle' && articleSize === 10 ? '7' : style === '\\scriptscriptstyle' ? '5' : '10';
   return [name === 'rsfs' ? name + size : name];
 }
 
 export async function loadXeAlphabetFonts(preamble) {
   if (!globalThis.MathfieldElement?.prototype.lineaeXeAlphabetRendering || !globalThis.FontFace) return;
-  const {commands, eligible} = alphabetProfile(preamble);
+  const {commands, eligible, articleSize} = alphabetProfile(preamble);
   if (!eligible || !commands.size) return;
   const directory = new URL('assets/fonts/xe-alphabets/', document.baseURI);
   fontManifest ??= fetch(new URL('metrics.json', directory)).then(response =>
@@ -103,9 +121,10 @@ export async function loadXeAlphabetFonts(preamble) {
     return;
   }
   const files = new Set([...commands.values()].flatMap(alphabet => [
-    ...fontFiles(alphabet), ...fontFiles(alphabet, '\\scriptstyle'), ...fontFiles(alphabet, '\\scriptscriptstyle'),
+    ...fontFiles(alphabet, undefined, articleSize), ...fontFiles(alphabet, '\\scriptstyle', articleSize),
+    ...fontFiles(alphabet, '\\scriptscriptstyle', articleSize),
   ]));
-  if (commands.get('bm')?.face) {
+  if (articleSize === 10 && commands.get('bm')?.face) {
     for (const style of ['display', 'text', 'script', 'scriptscript']) files.add('cmex-pmb-' + style);
   }
   await Promise.all([...files].filter(file => Object.hasOwn(fontData, file)).map(file => {
@@ -124,12 +143,12 @@ export async function loadXeAlphabetFonts(preamble) {
 }
 
 export function verifiedXeAlphabet(latex, preamble, commands) {
-  // A single scoped alphabet run in a 10pt article. Bold atoms can also
-  // sit beside ordinary identifiers and numbers without changing their class.
+  // A scoped alphabet run in a stock article. The fixed-size bold overlay
+  // and attachment metrics below apply to its 10pt math setup.
   const run = alphabetInScripts(latex);
   if (!run) {
     const alias = /^(?<before>[A-Za-z0-9\s]*)\\(?<name>[A-Za-z]+)(?<after>[A-Za-z0-9\s]*)$/.exec(latex)?.groups;
-    if (!alias) return null;
+    if (!alias) return verifiedCompoundBold(latex, preamble, commands);
     const {before, name, after} = alias;
     const body = alphabetProfile(preamble).aliases.get(name);
     if (!body || /[{}]/.test(body)) return null;
@@ -147,14 +166,17 @@ export function verifiedXeAlphabet(latex, preamble, commands) {
   const boldMath = alphabet?.owner === 'bm';
   if (boldMath && !profile.bmStock) return null;
   const adjacent = Boolean(before.trim() || after.trim());
+  if (profile.articleSize !== 10 && (nested || adjacent || operatorLimits))
+    return null;
   if (adjacent && (!boldMath || (style && style !== '\\textstyle' && style !== '\\displaystyle'))) return null;
   if (alphabet?.scale !== 1 && !(alphabet?.face?.family === 'urwchancal' && alphabet.scale === 1.15)) return null;
   const mathStyle = nested ? (depth === 1 ? '\\scriptstyle' : '\\scriptscriptstyle') : style;
-  const faces = fontFiles(alphabet, mathStyle).map(file => loadedFonts.get(file)).filter(Boolean);
-  const inside = boldMath && !nested && !operatorLimits && !adjacent && !/^\\script/.test(style ?? '')
+  const faces = fontFiles(alphabet, mathStyle, profile.articleSize).map(file => loadedFonts.get(file)).filter(Boolean);
+  const overprintAvailable = boldMath && profile.articleSize === 10 && !nested;
+  const inside = overprintAvailable && !operatorLimits && !adjacent && !/^\\script/.test(style ?? '')
     && boldOperatorScripts.exec(letters)?.groups;
   let font = faces.find(face => hasGlyphs(face, letters)) ??
-    (boldMath ? boldExpression(faces, letters) ?? (!nested && overprintedOperator(letters, style)) : null);
+    (boldMath ? boldExpression(faces, letters) ?? (overprintAvailable && overprintedOperator(letters, style)) : null);
   if (!font && inside && uniqueScripts(inside.tail)) {
     const operator = overprintedOperator(inside.operator, style);
     const scriptFaces = fontFiles(alphabet, '\\scriptstyle').map(file => loadedFonts.get(file));
@@ -163,11 +185,40 @@ export function verifiedXeAlphabet(latex, preamble, commands) {
   }
   if (!font) return null;
   if (operatorLimits && (!font.overprint || adjacent || /^\\script/.test(style ?? ''))) return null;
-  if (boldMath) return {command, style, editorCommand: 'mathnormal', variant: 'normal', adjacent, nested,
+  // NFSS uses the nominal 11pt class at 10.95pt and requests 8pt/6pt
+  // math scripts in both larger stock article classes.
+  const nominal = profile.articleSize === 11 ? 10.95 : profile.articleSize;
+  const explicitScript = profile.articleSize !== 10 && (style === '\\scriptstyle' || style === '\\scriptscriptstyle');
+  const inkScale = explicitScript ? (style === '\\scriptstyle' ? 8 / .7 : 6 / .5) / nominal : 1;
+  if (boldMath) return {command, style, inkScale, editorCommand: 'mathnormal', variant: 'normal', adjacent, nested,
     operatorLimits: operatorLimits || Boolean(font.scriptFont), ...font};
   const isScript = /(?:scr|rsfs)$/.test(command);
-  return {command, style, nested, editorCommand: isScript ? 'mathscr' : 'mathcal',
+  return {command, style, nested, inkScale, editorCommand: isScript ? 'mathscr' : 'mathcal',
     variant: isScript ? 'script' : 'calligraphic', ...font};
+}
+
+function verifiedCompoundBold(latex, preamble, commands) {
+  if (!/\\(?:bm|boldsymbol|hm|heavysymbol)(?![A-Za-z])/.test(latex)) return null;
+  const profile = alphabetProfile(preamble);
+  if (!profile.eligible || !profile.bmStock || profile.articleSize !== 10) return null;
+  const ordinary = /^[A-Za-z0-9+=<>\s-]*$/;
+  const fonts = [];
+  let offset = 0;
+  for (const token of sourceStructure(latex)) {
+    if (token.index < offset || !token.topLevel || token.kind !== 'command') continue;
+    if (!/^\\(?:bm|boldsymbol|hm|heavysymbol)$/.test(token.value) ||
+      !ordinary.test(latex.slice(offset, token.index))) return null;
+    const opening = token.end + /^\s*/.exec(latex.slice(token.end))[0].length;
+    if (latex[opening] !== '{') return null;
+    const end = groupEnd(latex, opening);
+    if (end < 0) return null;
+    const font = verifiedXeAlphabet(latex.slice(token.index, end), preamble, commands);
+    if (!font || font.overprint || font.operatorLimits || font.nested) return null;
+    fonts.push(font);
+    offset = end;
+  }
+  if (fonts.length < 2 || !ordinary.test(latex.slice(offset))) return null;
+  return {...mergeBoldFaces(fonts), editorCommand: 'mathnormal', variant: 'normal', mixed: true, compound: true};
 }
 
 function hasGlyphs(font, latex) {
@@ -210,7 +261,7 @@ function mergeBoldFaces(faces) {
     Object.assign(commands, face.commands);
     for (const [glyph, dimensions] of Object.entries(face.glyphs)) {
       glyphs[glyph] = dimensions;
-      glyphFamilies[glyph] = face.name;
+      glyphFamilies[glyph] = face.glyphFamilies?.[glyph] ?? face.name;
     }
   }
   return {name: [...faces].map(face => face.name).join(', '), glyphs, glyphFamilies, kerning, classes, commands};

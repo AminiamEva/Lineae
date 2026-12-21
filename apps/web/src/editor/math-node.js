@@ -50,7 +50,9 @@ function documentMathMacros(preamble) {
 function mathFieldSource(latex, options) {
   const alphabet = options.alphabet;
   let source = mathEditorSource(alphabet?.aliasProjection ?? latex, options);
-  if (alphabet && !alphabet.aliasProjection && alphabet.command !== alphabet.editorCommand) {
+  if (alphabet?.compound) {
+    source = source.replace(/\\(?:bm|boldsymbol|hm|heavysymbol)(?![A-Za-z])/g, '\\mathnormal');
+  } else if (alphabet && !alphabet.aliasProjection && alphabet.command !== alphabet.editorCommand) {
     source = source.replace(new RegExp('\\\\' + alphabet.command + '(?![A-Za-z])'), '\\' + alphabet.editorCommand);
   }
   return options.intLimits ? source.replace(integralLimits, '\\$1\\displaylimits') : source;
@@ -740,6 +742,7 @@ export const MathNode = Node.create({
         if(next?.name===alphabet?.name && next?.command===alphabet?.command &&
           next?.adjacent===alphabet?.adjacent && next?.nested===alphabet?.nested &&
           next?.mixed===alphabet?.mixed && next?.style===alphabet?.style && next?.operatorLimits===alphabet?.operatorLimits &&
+          next?.inkScale===alphabet?.inkScale && next?.compound===alphabet?.compound &&
           next?.scriptFont?.name===alphabet?.scriptFont?.name &&
           next?.aliasProjection===alphabet?.aliasProjection)return false;
         alphabet=next;
@@ -885,7 +888,7 @@ export const MathNode = Node.create({
           const preamble = editor.state.doc.attrs.layoutPreamble;
           let proposed;
           let supported;
-          if (alphabet.adjacent || alphabet.nested || alphabet.operatorLimits) {
+          if (alphabet.adjacent || alphabet.nested || alphabet.operatorLimits || alphabet.compound) {
             proposed = containedMathLatex(node.attrs.latex, value, field, editingOptions());
             supported = proposed && verifiedXeAlphabet(proposed, preamble);
             if (!supported) proposed = replaceXeAlphabetAtom(node.attrs.latex, value);

@@ -10,12 +10,21 @@ import {prepareSourceTransaction, sourceProjection} from '../apps/web/src/editor
 import {getTypesettingProfile} from '../apps/web/src/typesetting/engine-profile.mjs';
 import {mathFontContract, xeMathWidth12} from '../apps/web/src/typesetting/font-measurement.mjs';
 import {scientificMathAlphabets} from '../apps/web/latex/math-symbols.mjs';
+import {replaceXeAlphabetArgument, verifiedXeAlphabet} from '../apps/web/latex/xe-alphabet-fonts.mjs';
 import {withXeLaTeXOracle} from './fixtures/xelatex-3f/oracle.mjs';
 
 const {scientificPackageConfiguration: configuration} = getTypesettingProfile('xelatex');
 const matrix = JSON.parse(readFileSync(new URL('./fixtures/xelatex-3f/acceptance.json', import.meta.url)));
 const makeDocument = (preamble, body, eol = '\n') =>
   ['\\documentclass{article}', ...preamble, '\\begin{document}', ...body, '\\end{document}', ''].join(eol);
+
+test('XeLaTeX bold arguments preserve outer groups and reject unfinished input', () => {
+  const incomplete = '\\bm{' + ' '.repeat(16000) + 'x';
+  assert.equal(verifiedXeAlphabet(incomplete, '\\documentclass{article}\\usepackage{bm}'), null);
+  assert.equal(replaceXeAlphabetArgument('x_{y_{\\mathscr{ A }}}', 'B'), 'x_{y_{\\mathscr{ B }}}');
+  assert.equal(replaceXeAlphabetArgument('\\bm{\\sum_{i}^{n}}', '\\sum_{j}^{n}'), '\\bm{\\sum_{j}^{n}}');
+  assert.equal(replaceXeAlphabetArgument('\\bm\\alpha', 'B'), '\\bm B');
+});
 
 test('3F package fixture retains every original option and preamble span on export', () => {
   assert.equal(matrix.packages.length, 70);
@@ -399,6 +408,7 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
         '\\setbox0=\\hbox{$x\\bm{+}x$}\\setbox1=\\hbox{$x\\mathbin{\\bm{+}}x$}',
         '\\ifdim\\wd0=\\wd1\\typeout{LINEAE-BM-BINARY}\\fi',
         '\\setbox0=\\hbox{$\\bm{A+\\alpha}$}\\typeout{LINEAE-BM-MIXED: \\the\\wd0}',
+        '\\setbox0=\\hbox{$\\bm{A}+\\boldsymbol{\\Gamma}\\bm{\\times}\\bm{\\alpha}$}\\typeout{LINEAE-BM-COMPOUND: \\the\\wd0}',
         '\\setbox0=\\hbox{$x\\bm{A+\\alpha}y$}\\typeout{LINEAE-BM-MIXED-CONTEXT: \\the\\wd0}',
         '\\setbox0=\\hbox{$\\scriptstyle\\bm{A+\\alpha}$}\\typeout{LINEAE-BM-MIXED-SCRIPT: \\the\\wd0}',
         '\\setbox0=\\hbox{$\\bm{dY}$}\\typeout{LINEAE-BM-PAIR-POS: \\the\\wd0}',
@@ -450,6 +460,7 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
       assert.match(stdout, /LINEAE-BM-CLASS-REAL: 19\.28238pt/);
       assert.match(stdout, /LINEAE-BM-BINARY/);
       assert.match(stdout, /LINEAE-BM-MIXED: 29\.68958pt/);
+      assert.match(stdout, /LINEAE-BM-COMPOUND: 48\.82834pt/);
       assert.match(stdout, /LINEAE-BM-MIXED-CONTEXT: 40\.66644pt/);
       assert.match(stdout, /LINEAE-BM-MIXED-SCRIPT: 19\.89676pt/);
       assert.match(stdout, /LINEAE-BM-PAIR-POS: 16\.0374pt/);
@@ -477,6 +488,29 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
   assert.equal(missing.status, 1);
   assert.match(missing.stdout, /Missing character: There is no a.*in font rsfs10/);
   for (const size of [11, 12]) {
+    const large = makeDocument(['\\usepackage{mathrsfs}'],
+      ['\\setbox0=\\hbox{$\\mathscr{A}$}\\typeout{LINEAE-LARGE-RSFS: \\the\\wd0}',
+        '\\setbox0=\\hbox{$\\scriptstyle\\mathscr{A}$}\\typeout{LINEAE-LARGE-SCRIPT: \\the\\wd0}',
+        '\\setbox0=\\hbox{$\\scriptscriptstyle\\mathscr{A}$}\\typeout{LINEAE-LARGE-SMALL: \\the\\wd0}'])
+      .replace('\\documentclass{article}', '\\documentclass[' + size + 'pt]{article}');
+    const measured = compile('rsfs-article-' + size, large);
+    assert.equal(measured.status, 0, measured.stdout);
+    assert.ok(measured.stdout.includes('LINEAE-LARGE-RSFS: ' + (size === 11 ? '11.29797pt' : '12.38135pt')));
+    assert.match(measured.stdout, /LINEAE-LARGE-SCRIPT: 8\.25424pt/);
+    assert.match(measured.stdout, /LINEAE-LARGE-SMALL: 7\.77408pt/);
+    const largeBold = makeDocument(['\\usepackage{bm}'],
+      ['\\setbox0=\\hbox{$\\bm{A+\\alpha}$}\\typeout{LINEAE-LARGE-BOLD: \\the\\wd0}\\copy0',
+        '\\setbox0=\\hbox{$\\scriptstyle\\bm{A+\\alpha}$}\\typeout{LINEAE-LARGE-BS: \\the\\wd0}\\copy0',
+        '\\setbox0=\\hbox{$\\scriptscriptstyle\\bm{A+\\alpha}$}\\typeout{LINEAE-LARGE-BSS: \\the\\wd0}\\copy0'])
+      .replace('\\documentclass{article}', '\\documentclass[' + size + 'pt]{article}');
+    const bold = compile('bm-article-' + size, largeBold);
+    assert.equal(bold.status, 0, bold.stdout);
+    assert.ok(bold.stdout.includes('LINEAE-LARGE-BOLD: ' + (size === 11 ? '32.51009pt' : '35.39426pt')));
+    assert.match(bold.stdout, /LINEAE-LARGE-BS: 21\.49924pt/);
+    assert.match(bold.stdout, /LINEAE-LARGE-BSS: 18\.29439pt/);
+    const boldFonts = fonts('bm-article-' + size).stdout;
+    for (const name of ['CMMIB10', 'CMBX' + (size === 11 ? 10 : 12), 'CMMIB8', 'CMMIB6', 'CMBX8', 'CMBX6'])
+      assert.ok(boldFonts.includes(name), name);
     const reserves = [...'abcdefghijkl'.slice(0, size)].map(letter => '\\newfam\\lineaefamily' + letter);
     const result = compile('rsfs-family-' + size, makeDocument([...reserves, '\\usepackage{mathrsfs}'], ['$\\mathscr{A}$']));
     assert.equal(result.status, size === 11 ? 0 : 1, result.stdout);
