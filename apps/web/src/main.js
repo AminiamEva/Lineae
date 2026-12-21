@@ -7443,7 +7443,21 @@ attachFolder.dataset.tool='assets';
 for(const control of [...tools.children]) {
   (control.hasAttribute('data-home') || control.tagName==='SELECT' || ['↶','↷','B','I','U','H'].includes(control.textContent)?home:insert).append(control);
 }
-const groups={files,home,insert,layout:layoutGroup,table:tableGroup,format:formatGroup,reference:referenceGroup,math:mathGroup};
+const modulesGroup=document.createElement('div');modulesGroup.className='tools';modulesGroup.id='modules-panel';
+const documentModules=[customCommandsModule({
+  read:()=>({text:projectFileKind==='bib'?'':currentDocumentText(),generation:documentGeneration}),
+  commit:(context,edited)=>{
+    if(context.generation!==documentGeneration || currentDocumentText()!==context.text ||
+        sourceView.composing || editor.view.composing)return false;
+    return applyMetadataEdit(context.text,edited);
+  },
+})];
+for(const {id,labels} of documentModules){
+  const control=groupButton(modulesGroup,labels,()=>startPage?.show({section:id}));
+  control.setAttribute('aria-haspopup','dialog');
+  control.setAttribute('aria-controls','start-page');
+}
+const groups={files,home,insert,layout:layoutGroup,table:tableGroup,format:formatGroup,reference:referenceGroup,math:mathGroup,modules:modulesGroup};
 headerFooterPanel=installHeaderFooterPanel({
   readState:()=>readPageFurniture(projectFileKind==='tex'?projectLayoutPreamble(projectExplorer?.model,documentParts.start,activeEngine):documentParts.start),
   onChange:applyFurnitureState,
@@ -7471,7 +7485,7 @@ subfigurePanel=installSubfigurePanel({onUpdate:patch=>updateSelectedSubfigureAtt
 groups.subfigure=subfigurePanel.panel;
 groups.headerFooter=headerFooterPanel.panel;
 imagePanel.setSpacing(readImageSpacing(documentParts.start));
-const captions={files:['文件','File'],home:['主页','Home'],insert:['插入','Insert'],layout:['布局','Layout'],table:['表格','Table'],format:['格式','Format'],reference:['引用','Reference'],math:['数学','Math'],headerFooter:['页眉页脚','Header & Footer'],image:['图片','Image'],subfigure:['子图','Subfigure']};
+const captions={files:['文件','File'],home:['主页','Home'],insert:['插入','Insert'],layout:['布局','Layout'],table:['表格','Table'],format:['格式','Format'],reference:['引用','Reference'],math:['数学','Math'],modules:['模块','Modules'],headerFooter:['页眉页脚','Header & Footer'],image:['图片','Image'],subfigure:['子图','Subfigure']};
 const language=document.querySelector('#language');
 const fontFamilyControl=home.querySelector('[data-format-attribute="fontFamily"]');
 const fontSizeControl=home.querySelector('[data-format-attribute="fontSize"]');
@@ -8045,7 +8059,7 @@ function syncImageTab(){
 }
 editor.on('selectionUpdate',syncImageTab);
 editor.on('transaction',({transaction})=>{if(transaction.selectionSet)syncImageTab();});
-ribbon.append(tabs,files,home,insert,layoutGroup,tableGroup,formatGroup,referenceGroup,mathGroup,imagePanel.panel,subfigurePanel.panel,headerFooterPanel.panel);header.append(ribbon);tools.remove();
+ribbon.append(tabs,...Object.values(groups));header.append(ribbon);tools.remove();
 installCommandRibbons({insert,format:formatGroup,reference:referenceGroup,math:mathGroup,table:tableGroup,tableStyles});
 sourceToolbar = installSourceToolbar({groups,source:sourceView,rich:paper,heading:headingMenu});
 const toolbarController=installFloatingToolbar({header,ribbon,tabs,sourceView,getAutoHide:()=>sourceView.hidden?config.value.interface.toolbarAutoHide:config.value.interface.sourceToolbarAutoHide});
@@ -8148,14 +8162,7 @@ startPage=installStartPage({
     await openStandalone(file,handle,true,row.id);
   }),
   createDocument:newDocument,
-  modules:[customCommandsModule({
-    read:()=>({text:projectFileKind==='bib'?'':currentDocumentText(),generation:documentGeneration}),
-    commit:(context,edited)=>{
-      if(context.generation!==documentGeneration || currentDocumentText()!==context.text ||
-          sourceView.composing || editor.view.composing)return false;
-      return applyMetadataEdit(context.text,edited);
-    },
-  })],
+  modules:documentModules,
   openFile:requestOpenDocument,
   openProject:()=>projectExplorer.openProject(),
   createProject:(template)=>projectExplorer.openProject('create',template),

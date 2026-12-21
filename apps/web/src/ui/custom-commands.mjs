@@ -4,8 +4,9 @@ import {updateCustomCommand} from '../../latex/custom-commands.mjs';
 import {t} from './i18n.mjs';
 
 export function customCommandsModule({read,commit}) {
+  const labels=['自定义命令','Custom Commands'];
   return {
-    id:'custom-commands', label:()=>t('自定义命令','Custom Commands'), icon:'code',
+    id:'custom-commands', labels, icon:'code',
     render(host) {
       host.innerHTML='<h2></h2><div class="command-manager-tools"><input type="search"><button type="button"></button></div>'+
         '<div class="command-manager-body"><div class="command-manager-list"></div>'+
@@ -20,7 +21,7 @@ export function customCommandsModule({read,commit}) {
       const heading=find('h2'),search=find('[type=search]'),add=find('.command-manager-tools button'),list=find('.command-manager-list');
       const form=find('form'),name=form.elements.command,kind=form.elements.kind,arity=form.elements.arity,body=form.elements.body;
       const apply=find('[type=submit]'),remove=find('[data-remove]'),status=find('[role=status]');
-      heading.textContent=t('自定义命令','Custom Commands');
+      heading.textContent=t(...labels);
       search.placeholder=t('搜索命令','Search commands');
       search.setAttribute('aria-label',search.placeholder);
       add.textContent=t('新增命令','New command');

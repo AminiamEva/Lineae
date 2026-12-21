@@ -115,7 +115,7 @@ export function installStartPage({createDocument,openFile,openRecent,openProject
     home(libraryOrigin==='library-new'?'new':'home');
     focusAction(libraryOrigin);
   }
-  function show({initial=false,library=false}={}) {
+  function show({initial=false,library=false,section='home'}={}) {
     if(dialog.open)return;
     dialog.lang=getLanguage();
     dialog.toggleAttribute('data-cold-start',initial);
@@ -123,10 +123,10 @@ export function installStartPage({createDocument,openFile,openRecent,openProject
     setBusy(false);
     libraryOrigin=null;
     if(library)surface.replaceChildren();
-    else home();
+    else home(section);
     dialog.showModal();
     if(library)templates.show();
-    else focusAction('blank');
+    else focusAction(section==='home'?'blank':section);
     onShow?.(caption);
   }
   function finish() {

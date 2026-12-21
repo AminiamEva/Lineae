@@ -246,8 +246,8 @@ export function desktopStart({surface,nav,section,action,withIcon,run,templates,
     group.setAttribute('role','group');
     group.setAttribute('aria-labelledby',label.id);
     group.append(label);
-    for(const {id,label,icon:glyph} of modules){
-      const button=withIcon(action(id,label(),()=>show(id)),glyph);
+    for(const {id,labels,icon:glyph} of modules){
+      const button=withIcon(action(id,t(...labels),()=>show(id)),glyph);
       button.dataset.section=id;
       group.append(button);
     }
