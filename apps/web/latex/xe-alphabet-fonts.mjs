@@ -222,7 +222,7 @@ function verifiedCompoundBold(latex, preamble, commands) {
 }
 
 function hasGlyphs(font, latex) {
-  const tokens = latex.match(/\\[A-Za-z]+ ?|[A-Za-z0-9+=<>-]/g);
+  const tokens = latex.match(/\\[A-Za-z]+ ?|[-A-Za-z0-9+=<>!?:;,.*/()\[\]]/g);
   return Boolean(tokens?.length && (!font.single || tokens.length === 1) && tokens.join('') === latex &&
     tokens.every(token => Object.hasOwn(font.glyphs, token.startsWith('\\')
       ? font.commands?.[token.trim().slice(1)] : (font.characters?.[token] ?? token))));
@@ -238,10 +238,9 @@ function overprintedOperator(latex, style) {
 }
 
 function boldExpression(faces, latex) {
-  const source = latex.match(/\\[A-Za-z]+|[A-Za-z0-9+=<>-]/g);
+  const source = latex.match(/\\[A-Za-z]+|[-A-Za-z0-9+=<>!?:;,.*/()\[\]]/g);
   if (!source || source.length < 2 || source.join('') !== latex.replace(/\s/g, '')) return null;
-  const isOperator = token => /^[+=<>-]$/.test(token) ||
-    faces.some(face => /^(?:bin|rel)$/.test(face.classes?.[token.slice(1)] ?? ''));
+  const isOperator = token => faces.some(face => /^(?:bin|rel)$/.test(face.classes?.[token.replace(/^\\/, '')] ?? ''));
   if (source.some((token, index) => isOperator(token) &&
     (index === 0 || index === source.length - 1 || isOperator(source[index - 1])))) return null;
   const used = new Set();
@@ -254,17 +253,18 @@ function boldExpression(faces, latex) {
 }
 
 function mergeBoldFaces(faces) {
-  const glyphs = {}, glyphFamilies = {}, kerning = {}, classes = {}, commands = {};
+  const glyphs = {}, glyphFamilies = {}, kerning = {}, classes = {}, commands = {}, characters = {};
   for (const face of faces) {
     Object.assign(kerning, face.kerning);
     Object.assign(classes, face.classes);
     Object.assign(commands, face.commands);
+    Object.assign(characters, face.characters);
     for (const [glyph, dimensions] of Object.entries(face.glyphs)) {
       glyphs[glyph] = dimensions;
       glyphFamilies[glyph] = face.glyphFamilies?.[glyph] ?? face.name;
     }
   }
-  return {name: [...faces].map(face => face.name).join(', '), glyphs, glyphFamilies, kerning, classes, commands};
+  return {name: [...faces].map(face => face.name).join(', '), glyphs, glyphFamilies, kerning, classes, commands, characters};
 }
 
 export function replaceXeAlphabetAtom(source, edited) {

@@ -335,14 +335,15 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
   const latin = upper + upper.toLowerCase();
   const metrics = JSON.parse(readFileSync(new URL('../apps/web/assets/fonts/xe-alphabets/metrics.json', import.meta.url)));
   const boldFamilies = [
-    ['cmmib', latin + '<>'],
-    ['cmbx', '0123456789+='],
-    ['cmbsy', '-'],
+    ['cmmib', latin],
+    ['cmbx', '0123456789'],
+    ['cmbsy', ''],
   ];
   const alphabet = {
     P017: [['mathscr', upper, 'rsfs']],
     P046: ['bm', 'boldsymbol'].flatMap(command => boldFamilies.map(([face, characters]) =>
-      [command, [...characters, ...Object.keys(metrics[face + '10'].commands).map(name => '\\' + name)], face])),
+      [command, [...characters, ...Object.keys(metrics[face + '10'].characters),
+        ...Object.keys(metrics[face + '10'].commands).map(name => '\\' + name)], face])),
     P311: [['mathcal', latin, 'BOONDOX-r-calo'], ['mathbfcal', latin, 'BOONDOX-b-calo']],
     P386: [['mathcal', upper, 'rsfs'], ['mathrsfs', upper, 'rsfs']],
     P408: [['mathcal', latin, 'dutchcal-r'], ['mathbcal', latin, 'dutchcal-b']],

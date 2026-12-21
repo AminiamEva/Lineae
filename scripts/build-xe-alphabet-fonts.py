@@ -112,8 +112,13 @@ DIRECT_BOLD_GLYPHS = {
         "Leftrightarrow ⇔ Leftarrow ⇐ Rightarrow ⇒ leq ≤ geq ≥ le ≤ ge ≥ succ ≻ prec ≺ "
         "approx ≈ succeq ⪰ preceq ⪯ supset ⊃ subset ⊂ supseteq ⊇ subseteq ⊆ in ∈ ni ∋ "
         "owns ∋ gg ≫ ll ≪ leftrightarrow ↔ leftarrow ← rightarrow → gets ← to → "
-        "sim ∼ simeq ≃ perp ⊥ equiv ≡ asymp ≍"
+        "sim ∼ simeq ≃ perp ⊥ equiv ≡ asymp ≍ smallint ∫"
     ),
+}
+LITERAL_BOLD_GLYPHS = {
+    "operators": "+=!:;?()[]",
+    "letters": "<>,./",
+    "symbols": "-*",
 }
 
 
@@ -194,6 +199,7 @@ def build_face(output, face, name, font_map, sources):
     slots = {letter: ord(letter) for letter in letters}
     commands = {}
     classes = {}
+    literal_glyphs = {}
     if face.startswith("cmmib"):
         slots.update({letter: index for index, letter in enumerate(GREEK_GLYPHS, start=11)})
         slots.update({"<": 0x3C, ">": 0x3E, "∂": 0x40})
@@ -210,9 +216,10 @@ def build_face(output, face, name, font_map, sources):
         slots = {glyph: tfm.chars[slot].get("nextlarger", slot) if overprint == "display" else slot
                  for glyph, slot in PMB_OPERATORS.values()}
         factor = 1 / PMB_STYLE_SCALE[overprint]
-    family = "letters" if face.startswith("cmmib") else "symbols" if face.startswith("cmbsy") else None
+    family = ("letters" if face.startswith("cmmib") else "symbols" if face.startswith("cmbsy")
+              else "operators" if face.startswith("cmbx") else None)
     if family:
-        names = DIRECT_BOLD_GLYPHS[family].split()
+        names = DIRECT_BOLD_GLYPHS.get(family, "").split()
         glyphs_by_command = dict(zip(names[::2], names[1::2], strict=True))
         declarations = Path(tex_file("fontmath.ltx")).read_text(encoding="utf-8")
         references = re.findall(r'\\DeclareMathSymbol\{\\([A-Za-z]+)\}\{\\math([a-z]+)\}\{'
@@ -229,6 +236,17 @@ def build_face(output, face, name, font_map, sources):
             classes[command] = category
         if not glyphs_by_command.keys() <= commands.keys():
             raise ValueError(f"{face}: missing stock TeX symbol declarations")
+        literal_refs = re.findall(r'\\DeclareMath(?:Symbol|Delimiter)\{([^\\{}])\}\{\s*\\math([a-z]+)\}\s*\{'
+                                  + family + r'\}\{"([0-9A-F]+)\}', declarations)
+        for literal, category, slot_text in literal_refs:
+            if literal not in LITERAL_BOLD_GLYPHS[family]:
+                continue
+            glyph = {"-": "−", "*": "∗"}.get(literal, literal)
+            slots[glyph] = int(slot_text, 16)
+            literal_glyphs[literal] = glyph
+            classes[literal] = category
+        if set(literal_glyphs) != set(LITERAL_BOLD_GLYPHS[family]):
+            raise ValueError(f"{face}: missing stock TeX literal declarations")
     codes = set(slots.values())
     for rules in (tfm.kerning, tfm.ligatures):
         if not bm and any(left in codes and codes.intersection(right) for left, right in rules.items()):
@@ -306,6 +324,8 @@ def build_face(output, face, name, font_map, sources):
         result["single"] = True
         if classes:
             result["classes"] = classes
+        if literal_glyphs:
+            result["characters"] = literal_glyphs
         characters = {slot: glyph for glyph, slot in slots.items()}
         kerning = {}
         for left, pairs in tfm.kerning.items():
@@ -316,8 +336,6 @@ def build_face(output, face, name, font_map, sources):
                 kerning[characters[left]] = covered
         if kerning:
             result["kerning"] = kerning
-    if face.startswith("cmbsy"):
-        result["characters"] = {"-": "−"}
     return result
 
 

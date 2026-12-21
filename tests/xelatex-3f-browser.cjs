@@ -589,14 +589,18 @@ async function verify() {
     await page.locator('[data-source-mode=body]').click();
     const singleToken = '% !TEX program = xelatex\n\\documentclass{article}\n\\usepackage{bm}\n\\begin{document}\n' +
       'Greek $\\bm\\alpha$, relation $x\\bm=y$.\n\n' +
-      'Classes $x\\bm{\\sqcap}y$, $x\\bm{\\neg}y$, $x\\bm{\\Re}y$.\n\\end{document}\n';
+      'Classes $x\\bm{\\sqcap}y$, $x\\bm{\\neg}y$, $x\\bm{\\Re}y$.\n\n' +
+      'Literal $x\\bm{:}y$, $\\bm{[}$, $\\bm{\\smallint}$.\n\\end{document}\n';
     await page.locator('#file').setInputFiles({name: 'bold-single-token.tex', mimeType: 'text/plain', buffer: Buffer.from(singleToken)});
     await page.waitForFunction(() => {
       const fields = document.querySelectorAll('.ProseMirror math-field');
-      return fields.length === 5 &&
+      return fields.length === 8 &&
         fields[0].shadowRoot?.querySelector('[style*="Lineae Bold Math Italic Ten"]')?.textContent === 'α' &&
         fields[1].shadowRoot?.querySelector('[style*="Lineae Bold Math Roman Ten"]')?.textContent === '=' &&
-        fields[4].shadowRoot?.querySelector('[style*="Lineae Bold Math Symbols Ten"]')?.textContent === 'ℜ';
+        fields[4].shadowRoot?.querySelector('[style*="Lineae Bold Math Symbols Ten"]')?.textContent === 'ℜ' &&
+        fields[5].shadowRoot?.querySelector('[style*="Lineae Bold Math Roman Ten"]')?.textContent === ':' &&
+        fields[6].shadowRoot?.querySelector('[style*="Lineae Bold Math Roman Ten"]')?.textContent === '[' &&
+        fields[7].shadowRoot?.querySelector('[style*="Lineae Bold Math Symbols Ten"]')?.textContent === '∫';
     }, null, {timeout: 8000});
     const classWidths = await page.locator('.ProseMirror math-field').evaluateAll(async fields => {
       await document.fonts.load('italic 10pt "Lineae Math Italic 10"', 'xy');
