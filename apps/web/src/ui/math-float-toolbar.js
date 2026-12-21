@@ -600,7 +600,7 @@ export function installMathFloatToolbar({ editor }) {
   if (typeof window !== 'undefined') {
     window.addEventListener('lineae-math-selection', event => {
       const detail = event.detail;
-      if (!detail?.field?.isConnected) return;
+      if (!detail?.field?.isConnected || !editor.view.dom.contains(detail.field)) return;
       if (detail.collapsed) {
         if (current?.partial && current.field === detail.field) hide();
         return;

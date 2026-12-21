@@ -395,16 +395,16 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
 .math-equation-numbers > span { display:grid; place-items:center end; flex:1; }
 .math-equation-number { counter-increment:lineae-equation; }
 .math-equation-number::after { content:"(" counter(lineae-equation) ")"; }
-:is(.ProseMirror,.longtable-section) math-field { min-width:1em; max-width:100%; border:0; background:transparent; color:inherit; font-family:inherit; text-indent:0; --text-font-family:var(--tex-font-family,"Latin Modern Roman"),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
-:is(.ProseMirror,.longtable-section) .math-inline { display:inline-block; max-width:100%; vertical-align:baseline; text-indent:0; }
+:is(.ProseMirror,.longtable-section,.metadata-editor) math-field { min-width:1em; max-width:100%; border:0; background:transparent; color:inherit; font-family:inherit; text-indent:0; --text-font-family:var(--tex-font-family,"Latin Modern Roman"),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
+:is(.ProseMirror,.longtable-section,.metadata-editor) .math-inline { display:inline-block; max-width:100%; vertical-align:baseline; text-indent:0; }
 .ProseMirror > p[data-indent="true"] .math-inline { max-width:calc(100% - 2ic); }
 .ProseMirror .math-display math-field { max-width:calc(100% - 16px); }
 /* Display skips belong to the TeX layout, outside the formula box. */
 .document-page[data-engine="xelatex"] .math-display math-field::part(container),
 .document-page[data-engine="xelatex"] .math-display math-field::part(content) { padding-block:0; }
-:is(.ProseMirror,.longtable-section) math-field::part(content) { overflow-x:visible; }
-:is(.ProseMirror,.longtable-section) .math-inline math-field { position:relative; z-index:1; display:inline-block; width:max-content; max-width:100%; min-width:.6em; padding:0; vertical-align:baseline; overflow-x:clip; }
-:is(.ProseMirror,.longtable-section) .math-inline math-field::part(container) { padding:0; }
+:is(.ProseMirror,.longtable-section,.metadata-editor) math-field::part(content) { overflow-x:visible; }
+:is(.ProseMirror,.longtable-section,.metadata-editor) .math-inline math-field { position:relative; z-index:1; display:inline-block; width:max-content; max-width:100%; min-width:.6em; padding:0; vertical-align:baseline; overflow-x:clip; }
+:is(.ProseMirror,.longtable-section,.metadata-editor) .math-inline math-field::part(container) { padding:0; }
 .ProseMirror-selectednode { outline:2px solid var(--lineae-focus); border-radius:3px; }
 .ProseMirror .ref-node { display:inline; padding:0; border-radius:0; background:none; color:inherit; cursor:pointer; user-select:none; }
 .ProseMirror .ref-node.missing, .ProseMirror .cite-node.missing { color:var(--lineae-warning); }
@@ -3041,3 +3041,15 @@ html:not([data-full-desktop-ribbon]) header[data-desktop-chrome] .ribbon > .tool
   .code-input pre { visibility:hidden; }
   .editor-dialog .code-input.highlighted textarea { color:CanvasText; -webkit-text-fill-color:CanvasText; }
 }
+
+/* Metadata uses a bounded inline editor, outside body pagination. */
+.metadata-editor { white-space:pre-wrap; overflow-wrap:anywhere; max-width:100%; }
+.metadata-editor p { margin:0; }
+.metadata-editor[data-empty="true"] p { display:inline; }
+#document-meta [data-empty="true"]::before { content:attr(data-placeholder); opacity:.35; pointer-events:none; }
+#document-meta :is(.doc-title,.doc-author):focus-within { background:var(--lineae-hover); }
+.metadata-editor math-field::part(virtual-keyboard-toggle),
+.metadata-editor math-field::part(menu-toggle) { display:none; }
+
+/* Keep the hidden keyboard target focusable after the source pane hides the title. */
+.metadata-editor math-field::part(keyboard-sink) { min-height:1em; }
