@@ -2,6 +2,7 @@ import { t } from '../ui/i18n.mjs';
 
 // A single stroke-based icon family shared by toolbar and contextual actions.
 const paths = {
+  account:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4.5 20a7.5 6 0 0 1 15 0',
   error:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM9 9l6 6m0-6-6 6',
   warning:'m12 3 10 17H2L12 3ZM12 9v5m0 2v1',
   info:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 11v6m0-10v1',

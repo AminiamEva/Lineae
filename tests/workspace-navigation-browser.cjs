@@ -92,6 +92,35 @@ async function verifyMacStartupCaption(browser,url){
   });
   await trackBelowToolbar();
   const expandedTrackTop=await scrollTrackTop();
+  const account=page.locator('.account-avatar');
+  const dialog=page.locator('#account-dialog');
+  const endpoint='http://127.0.0.1:18743/api/v1/account/*';
+  const calls=[];
+  await page.route(endpoint,route=>{
+    const req=route.request(),action=req.url().split('/').pop();
+    const headers={'Access-Control-Allow-Origin':new URL(page.url()).origin,
+      'Access-Control-Allow-Headers':'authorization, content-type','Access-Control-Allow-Methods':'POST'};
+    if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
+    const active=req.headers().authorization==='Bearer test-session';
+    calls.push([action,active]);
+    const user={username:'tester',id:'42',admin:true};
+    if(action==='login')return route.fulfill({headers,json:{token:'test-session',expiresIn:3600,user}});
+    return route.fulfill({headers,status:active?200:401,json:active?{user}:{}});
+  });
+  await account.click();
+  await dialog.locator('input').first().fill('tester');
+  await dialog.locator('[type=password]').fill('placeholder');
+  await dialog.locator('[type=submit]').click();
+  await dialog.waitFor({state:'hidden'});
+  assert.equal(await account.innerText(),'T');
+  await account.click();
+  assert.equal(await dialog.locator('.account-portrait').innerText(),'T');
+  assert.equal(await dialog.locator('h2').innerText(),'tester');
+  await dialog.locator('[type=submit]').click();
+  await dialog.waitFor({state:'hidden'});
+  assert.deepEqual(calls,[['me',false],['login',false],['me',true],['logout',true]]);
+  assert.equal(await account.innerText(),'');
+  await page.unroute(endpoint);
   const guide=page.locator('#guide-query');
   await page.locator('.guide-search button').click();
   await guide.fill('矩阵');
@@ -339,7 +368,10 @@ async function verifyMacStartupCaption(browser,url){
   const startClose=await controlBounds();
   const docsButton=desktop.locator('.guide-search button');
   const docsBounds=await docsButton.boundingBox();
-  assert.ok(docsBounds.x+docsBounds.width<=(await startMinimize.boundingBox()).x);
+  const accountBounds=await startDialog.locator('.account-avatar').boundingBox();
+  assert.ok(docsBounds.x+docsBounds.width<=accountBounds.x);
+  assert.equal(accountBounds.height,docsBounds.height);
+  assert.ok(accountBounds.x+accountBounds.width<=(await startMinimize.boundingBox()).x);
   await docsButton.click();
   await desktop.locator('#guide-query').fill('file tree');
   await desktop.locator('#guide-results [data-section=sidebar]').click();
