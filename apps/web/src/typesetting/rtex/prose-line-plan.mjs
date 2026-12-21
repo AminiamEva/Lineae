@@ -6,7 +6,14 @@ export function nativeProseLinePlan(paragraph, pages, items) {
   const {entry, rows, stops} = paragraph;
   if (!stops || !rows.length) return null;
   const frames=rows.map(row=>pages.get(row.page));
-  if(frames.some(frame=>!frame?.exact || !(frame.dl.page_width>0 && frame.dl.page_height>0)))return null;
+  if(frames.some((frame,i)=>{
+    if(!(frame?.dl.page_width>0 && frame.dl.page_height>0))return true;
+    if(frame.exact)return false;
+    // Page drawing can require the PDF because TikZ emits PDF literals.
+    // A verified source row without opaque operations still has TeX line breaks.
+    const flags=frame.dl.flags;
+    return rows[i].opaqueOperations!==false || !(flags?.literal>0) || Object.keys(flags).length!==1;
+  }))return null;
   const starts = [];
   let previous = null;
   for (const [offset, stop] of stops) {

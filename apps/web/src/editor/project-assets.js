@@ -28,8 +28,8 @@ export function resolveGraphicsAsset(reference, options = {}) {
   const format = resolution.path ? graphicsAssetFormat(resolution.path, {mime: file?.type ?? null, config}) : null;
   let status = resolution.status;
   if (config && format) {
-    if (status === 'resolved' && !format.xetexLoadable) status = 'unsupported';
-    else if (status === 'unsupported' && resolution.reason === 'xetex-format' && format.xetexLoadable) status = 'resolved';
+    if (status === 'resolved' && !format.driverLoadable) status = 'unsupported';
+    else if (status === 'unsupported' && ['xetex-format','luatex-format'].includes(resolution.reason) && format.driverLoadable) status = 'resolved';
   }
   return {...resolution, status, file, format};
 }
