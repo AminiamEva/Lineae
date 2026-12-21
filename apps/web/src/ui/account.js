@@ -2,12 +2,11 @@ import {icon} from '../editor/icons.js';
 import {t} from './i18n.mjs';
 
 const origin='http://127.0.0.1:18743';
-const testSites=['http://127.0.0.1:8000','http://localhost:8000'];
 
 export function createAccount(signal){
   // Never enable sign-in from a URL parameter, a saved preference or a document.
   const desktop=window.lineaeDesktop;
-  if(desktop ? !desktop.openAccountLogin : !testSites.includes(location.origin))return null;
+  if(!desktop?.openAccountLogin)return null;
   const button=document.createElement('button');
   button.type='button';
   button.className='account-avatar';
