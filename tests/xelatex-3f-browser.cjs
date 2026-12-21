@@ -973,19 +973,33 @@ async function verify() {
     await page.locator('[data-source-mode=source]').click();
     assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), ordinaryMacro);
 
-    for (const size of [11, 12]) {
+    for (const [packages, available, commands] of [
+      ['mathrsfs', 11, ['mathscr']],
+      ['mathrsfs,calrsfs', 10, ['mathscr', 'mathcal', 'mathrsfs']],
+    ]) for (const count of [available, available + 1]) {
       await page.locator('[data-source-mode=body]').click();
-      const reservations = [...'abcdefghijkl'.slice(0, size)].map(letter => '\\newfam\\lineaefamily' + letter);
-      const source = ['% !TEX program = xelatex', '\\documentclass{article}', ...reservations, '\\usepackage{mathrsfs}',
-        '\\begin{document}', 'Script $\\mathscr{A}$.', '\\end{document}', ''].join('\n');
-      await page.locator('#file').setInputFiles({name: 'rsfs-family-' + size + '.tex', mimeType: 'text/plain',
+      const reservations = [...'abcdefghijkl'.slice(0, count)].map(letter => '\\newfam\\lineaefamily' + letter);
+      const formulas = commands.map(command => '$\\' + command + '{A}$');
+      const source = ['% !TEX program = xelatex', '\\documentclass{article}', ...reservations, '\\usepackage{' + packages + '}',
+        '\\begin{document}', 'Script ' + formulas.join(', ') + '.', '\\end{document}', ''].join('\n');
+      await page.locator('#file').setInputFiles({name: 'rsfs-family-' + packages + '-' + count + '.tex', mimeType: 'text/plain',
         buffer: Buffer.from(source)});
-      if (size === 11) {
-        await page.waitForFunction(() => document.querySelector('.ProseMirror math-field')?.shadowRoot
-          ?.querySelector('[style*="Lineae Script Ten"]'));
+      const layoutPreamble = source.slice(0, source.indexOf('\\begin{document}') + '\\begin{document}\n'.length);
+      if (count === available) {
+        await page.waitForFunction(({layoutPreamble, formulas}) => {
+          const editor = document.querySelector('.ProseMirror')?.editor;
+          const fields = [...document.querySelectorAll('.ProseMirror math-field')];
+          return editor?.state.doc.attrs.layoutPreamble === layoutPreamble && fields.length === formulas.length &&
+            fields.every(field => field.shadowRoot?.querySelector('[style*="Lineae Script Ten"]'));
+        }, {layoutPreamble, formulas});
       } else {
-        await page.waitForFunction(() => document.querySelector('.ProseMirror').editor.state.doc.child(0)
-          .content.content.some(node => node.type.name === 'rawInline' && node.attrs.source === '$\\mathscr{A}$'));
+        await page.waitForFunction(({layoutPreamble, formulas}) => {
+          const doc = document.querySelector('.ProseMirror')?.editor?.state.doc;
+          return doc?.attrs.layoutPreamble === layoutPreamble &&
+            doc.child(0).content.content.filter(node => node.type.name === 'rawInline').length === formulas.length;
+        }, {layoutPreamble, formulas});
+        const body = (await snapshot()).content[0].content;
+        assert.deepEqual(body.filter(node => node.type === 'rawInline').map(node => node.attrs.source), formulas);
       }
       await page.locator('[data-source-mode=source]').click();
       assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), source);

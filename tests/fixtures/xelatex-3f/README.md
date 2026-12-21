@@ -57,7 +57,9 @@ Raw when the preamble declares a custom math version.
 In a stock article, the four standard math families and eleven explicit
 `\newfam` allocations leave slot 15 for RSFS. A twelfth allocation
 produces XeLaTeX's symbol-font limit error. The browser fixture verifies the
-last usable slot and retains the source in the overflow case.
+last usable slot and retains the source in the overflow case. With both
+`mathrsfs` and `calrsfs` loaded, each package claims a family, so ten
+explicit allocations fit and eleven overflow.
 
 The P530 fixture verifies the GPL-licensed URW Chancery derivative for
 `mathcal` at 1.15 and the independent, unscaled BOONDOX `mathscr`.

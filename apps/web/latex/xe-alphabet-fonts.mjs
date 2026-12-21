@@ -1,4 +1,4 @@
-import {packageDeclarations, scientificPackageConfiguration} from './packages.mjs';
+import {packageConfiguration, scientificPackageConfiguration} from './packages.mjs';
 import {mathSymbols, scientificMathAlphabets} from './math-symbols.mjs';
 import {groupEnd, skipTrivia, sourceStructure} from './source-structure.mjs';
 import {readBoldMathDeclaration} from './environment-definitions.mjs';
@@ -18,6 +18,7 @@ const macroDefinition = /^\\(?:def|gdef|edef|xdef|let|futurelet|mathchardef|Umat
 const stockMathInternals = /^(?:bm@.*|bmmax|hmmax|mathnormal|mathrsfs|mathbcal|mathbfcal|mathbfscr|mathbscr|hm|heavysymbol|mapstochar|joinrel|relbar|Relbar|lhook|rhook|@vereq|c@ncel)$/;
 const stockBoldPackages = new Set(['bm', 'amsmath', 'amsbsy', 'amsfonts', 'amssymb']);
 const amsExtensionPackages = new Set(['amsmath', 'amsfonts', 'amssymb']);
+const rsfsSymbolPackages = new Set(['mathrsfs', 'calrsfs']);
 const boldTokens = /\\(?:[A-Za-z]+|[{}|])|[-A-Za-z0-9+=<>!?:;,.*/()\[\]|]/g;
 
 function uniqueScripts(tail) {
@@ -62,8 +63,7 @@ function alphabetProfile(preamble) {
   if (cachedAlphabets?.preamble === preamble) return cachedAlphabets;
   let articleSize = null, changesMathStyle = false;
   let allocatedFamilies = 0;
-  const loadInputs = packageDeclarations(preamble, {includeLoadInputs: true});
-  const loads = loadInputs.filter(load => !load.passOptions);
+  const {loads, passedOptions} = packageConfiguration(preamble, {includeLoadInputs: true});
   const bmLoad = loads.find(load => load.name === 'bm' && load.scope === 'document' && !load.opaque);
   const aliases = new Map();
   let aliasesOpaque = false;
@@ -108,16 +108,19 @@ function alphabetProfile(preamble) {
     }
   }
   const configuration = scientificPackageConfiguration(preamble);
-  const bmStock = loads.every(load => stockBoldPackages.has(load.name) && load.scope === 'document' &&
-    !load.opaque && !load.optionsRaw?.trim() && !load.releaseRaw) &&
-    !loadInputs.some(load => load.passOptions && stockBoldPackages.has(load.name) && load.optionsRaw?.trim());
+  const optionsPassed = new Set(passedOptions.filter(load => load.semanticOptions.length).map(load => load.name));
+  const stockLoad = load => load.scope === 'document' && !load.opaque && !load.semanticOptions.length &&
+    !load.releaseRaw && !optionsPassed.has(load.name);
+  const bmStock = loads.every(load => stockBoldPackages.has(load.name) && stockLoad(load));
   const amsBold = loads.findIndex(load => load.name === 'amsmath' || load.name === 'amsbsy');
   const bmOwnsBoldsymbol = amsBold < 0 || amsBold < loads.indexOf(bmLoad);
   const amsExtensions = loads.some(load => amsExtensionPackages.has(load.name));
-  // Stock LaTeX owns four families. mathrsfs declares one more at load time.
-  // Extra allocations with other providers require their own family contract.
-  const familyBudget = allocatedFamilies === 0 ||
-    (loads.length === 1 && loads[0].name === 'mathrsfs' && 4 + 1 + allocatedFamilies <= 16);
+  // Each RSFS package eagerly declares its own family, even when the
+  // outlines come from the same font. Repeated loads use the same slot.
+  const symbolOwners = new Set(loads.map(load => load.name));
+  const familyBudget = allocatedFamilies === 0 || (symbolOwners.size > 0 &&
+    loads.every(load => rsfsSymbolPackages.has(load.name) && stockLoad(load)) &&
+    4 + symbolOwners.size + allocatedFamilies <= 16);
   return cachedAlphabets = {preamble, articleSize, eligible: articleSize !== null && !changesMathStyle && familyBudget,
     bmStock, bmOwnsBoldsymbol, amsExtensions, aliases: aliasesOpaque ? new Map() : aliases,
     commands: scientificMathAlphabets(configuration)};

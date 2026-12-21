@@ -730,10 +730,16 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
     const boldFonts = fonts('bm-article-' + size).stdout;
     for (const name of ['CMMIB10', 'CMBX' + (size === 11 ? 10 : 12), 'CMMIB8', 'CMMIB6', 'CMBX8', 'CMBX6'])
       assert.ok(boldFonts.includes(name), name);
-    const reserves = [...'abcdefghijkl'.slice(0, size)].map(letter => '\\newfam\\lineaefamily' + letter);
-    const result = compile('rsfs-family-' + size, makeDocument([...reserves, '\\usepackage{mathrsfs}'], ['$\\mathscr{A}$']));
-    assert.equal(result.status, size === 11 ? 0 : 1, result.stdout);
-    if (size === 12) assert.match(result.stdout, /Too many symbol fonts declared/);
+  }
+  for (const [packages, available, formula] of [
+    ['mathrsfs', 11, '\\mathscr{A}'],
+    ['mathrsfs,calrsfs', 10, '\\mathscr{A}+\\mathcal{A}+\\mathrsfs{A}'],
+  ]) for (const count of [available, available + 1]) {
+    const reserves = [...'abcdefghijkl'.slice(0, count)].map(letter => '\\newfam\\lineaefamily' + letter);
+    const result = compile('rsfs-family-' + available + '-' + count,
+      makeDocument([...reserves, '\\usepackage{' + packages + '}'], ['$' + formula + '$']));
+    assert.equal(result.status, count === available ? 0 : 1, result.stdout);
+    if (count > available) assert.match(result.stdout, /Too many symbol fonts declared/);
   }
 }));
 
