@@ -890,12 +890,13 @@ export const MathNode = Node.create({
         // A contiguous replacement still belongs to the author's command.
         if (alphabet) {
           const preamble = editor.state.doc.attrs.layoutPreamble;
+          const wrapper = alphabet.wrapped ? alphabet.command : undefined;
           let proposed;
           let supported;
           if (alphabet.adjacent || alphabet.nested || alphabet.operatorLimits || alphabet.compound || alphabet.accent) {
             proposed = containedMathLatex(node.attrs.latex, value, field, editingOptions());
             supported = proposed && verifiedXeAlphabet(proposed, preamble);
-            if (!supported) proposed = replaceXeAlphabetAtom(node.attrs.latex, value);
+            if (!supported) proposed = replaceXeAlphabetAtom(node.attrs.latex, value, wrapper);
           } else {
             let projected = value.trim();
             if (alphabet.style) {
@@ -907,7 +908,7 @@ export const MathNode = Node.create({
             }
             const letters = alphabet.mixed ? projected.replace(/\\mathnormal\{([^{}]+)\}/g, '$1') :
               new RegExp('^\\\\' + alphabet.editorCommand + '\\{([^{}]+)\\}$').exec(projected)?.[1] ?? projected;
-            proposed = replaceXeAlphabetArgument(node.attrs.latex, letters);
+            proposed = replaceXeAlphabetArgument(node.attrs.latex, letters, wrapper);
           }
           supported ||= proposed && verifiedXeAlphabet(proposed, preamble);
           alphabetSource = supported ? proposed : node.attrs.latex;

@@ -97,3 +97,7 @@ replaces a letter under its accent through the article's undo history.
 Wide hats and tildes over flat ordinary atoms use the XeLaTeX width-based
 variant and the active CMEX optical size. A browser edit expands the hat
 when the nucleus grows and recovers the original variant on undo.
+
+A single-argument `\newcommand` that directly forwards its argument to
+`\bm` retains its authored name through formula edits. Indirect expansions
+without a verified projection remain editable in Source.

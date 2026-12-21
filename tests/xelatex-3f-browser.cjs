@@ -872,13 +872,34 @@ async function verify() {
     await page.locator('#file').setInputFiles({name: 'indirect-bold.tex', mimeType: 'text/plain', buffer: Buffer.from(wrappedBold)});
     await page.waitForFunction(() => {
       const doc = document.querySelector('.ProseMirror')?.editor?.state.doc;
+      const field = document.querySelectorAll('.ProseMirror math-field')[1];
       return doc?.attrs.layoutPreamble?.includes('\\newcommand{\\myVector}') &&
-        doc.child(0).content.content.filter(node => node.type.name === 'rawInline').length === 2;
+        doc.child(0).content.content.some(node => node.attrs.latex === '\\myBold{x}') &&
+        field?.shadowRoot?.querySelector('[style*="Lineae Bold Math Italic Ten"]')?.textContent === 'x';
     }, null, {timeout: 8000});
-    const wrappedAtoms = (await snapshot()).content[0].content;
+    const initialWrappedBold = await snapshot();
+    const wrappedAtoms = initialWrappedBold.content[0].content;
     assert.deepEqual(wrappedAtoms.filter(node => node.type === 'rawInline').map(node => node.attrs.source),
-      ['$\\myBold{x}$', '$\\myVector{x}$']);
-    assert.deepEqual(wrappedAtoms.filter(node => node.type === 'math').map(node => node.attrs.latex), ['\\bm{x}', 'x+1']);
+      ['$\\myVector{x}$']);
+    assert.deepEqual(wrappedAtoms.filter(node => node.type === 'math').map(node => node.attrs.latex),
+      ['\\bm{x}', '\\myBold{x}', 'x+1']);
+    const wrappedField = page.locator('.ProseMirror math-field').nth(1);
+    const wrappedWidth = await wrappedField.evaluate(field =>
+      field.shadowRoot.querySelector('.ML__base').getBoundingClientRect().width * 72.27 / 96);
+    assert.ok(Math.abs(wrappedWidth - 6.59027) < .04, String(wrappedWidth));
+    await wrappedField.click();
+    await wrappedField.evaluate(node => {
+      node.selection = {ranges: [[0, node.lastOffset]], direction: 'forward'};
+      node.executeCommand(['insert', 'v']);
+    });
+    await page.waitForFunction(() => document.querySelector('.ProseMirror').editor.state.doc.child(0)
+      .content.content.some(node => node.attrs.latex === '\\myBold{v}'), null, {timeout: 5000});
+    const editedWrappedBold = await snapshot();
+    assert.equal(await editorCommand('undo'), true);
+    assert.deepEqual(await snapshot(), initialWrappedBold);
+    assert.equal(await editorCommand('redo'), true);
+    assert.deepEqual(await snapshot(), editedWrappedBold);
+    await editorCommand('undo');
     await page.locator('[data-source-mode=source]').click();
     assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), wrappedBold);
 
