@@ -52,6 +52,7 @@ FACES = {
     "cmex-pmb-text": "Lineae Overprinted Operators Text",
     "cmex-pmb-script": "Lineae Overprinted Operators Script",
     "cmex-pmb-scriptscript": "Lineae Overprinted Operators Small Script",
+    "cmex7-pmb-script": "Lineae Overprinted Operators AMS Script",
 }
 OUTLINES = {
     "cmmib6.pfb": "73a26cbc9db541823dee42dac89446b6d3b7e95f6f5cd20dda121b5e3dcc94f4",
@@ -62,6 +63,7 @@ OUTLINES = {
     "cmbsy6.pfb": "7767d3ee98b8ebf33e3636aa2542a5d0c8a1b019255a06f21c039a938445dd07",
     "cmbsy8.pfb": "d16c68314f9c9405fb936a9c54a6f0b5777b7772718a02d98628f93a40b68e10",
     "cmex10.pfb": "791b31aa1db8608d0144b3a40fc0fe53383a60f6b00d0e8fd9f06ac4a11df8cb",
+    "cmex7.pfb": "df327fc28dc3ce615dc91399f335ec2e1e646e34929936be16836875d5ffaf54",
     "uzcmi8a.pfb": "12a874c6c20887d5a64c569ebd58f02907a63c36906485ec376dc6223f859f01",
     "rsfs5.pfb": "b00533850eeb81e23fe8457c9e2c74eceda33aa2eacc03b5527d39dafc98d454",
     "rsfs7.pfb": "3bf8d640e357b56c2c453f9a58666c4ba162abca2c5f1bcb7164bd8c77d3f5e0",
@@ -201,8 +203,9 @@ def build_face(output, face, name, font_map, sources):
     chancery = face.startswith("urwchancal")
     factor = 1.15 if face == "urwchancal-115" else 1
     bm = face.startswith(("cmmib", "cmbx", "cmbsy"))
-    overprint = face.removeprefix("cmex-pmb-") if face.startswith("cmex-pmb-") else None
-    tfm_owner = "urwchancal" if chancery else "cmex10" if overprint else face
+    outline_face, _, overprint = face.partition("-pmb-")
+    tfm_owner = {"cmex": "cmex10", "urwchancal-115": "urwchancal"}.get(outline_face, outline_face)
+    style_scale = PMB_STYLE_SCALE[overprint] if tfm_owner == "cmex10" else 1
     tfm_path = Path(tex_file(tfm_owner + ".tfm"))
     tfm = TFM(tfm_path)
     letters = string.ascii_uppercase if rsfs or chancery else string.ascii_letters
@@ -225,7 +228,7 @@ def build_face(output, face, name, font_map, sources):
         commands = {command: glyph for command, (glyph, _) in PMB_OPERATORS.items()}
         slots = {glyph: tfm.chars[slot].get("nextlarger", slot) if overprint == "display" else slot
                  for glyph, slot in PMB_OPERATORS.values()}
-        factor = 1 / PMB_STYLE_SCALE[overprint]
+        factor = 1 / style_scale
     family = ("letters" if face.startswith("cmmib") else "symbols" if face.startswith("cmbsy")
               else "operators" if face.startswith("cmbx") else None)
     if family:
@@ -279,9 +282,10 @@ def build_face(output, face, name, font_map, sources):
         record = tfm.chars[slots[letter]].copy()
         offsets = [(x, y)]
         if overprint:
-            # CMEX stays at 10pt in scripts. XeTeX centers its regular glyph
-            # on the current math axis, then bm prints three shifted copies.
-            unit = PMB_STYLE_SCALE[overprint]
+            # The kernel keeps CMEX at 10pt in scripts, while the AMS font
+            # shape scales CMEX7. Center the unboldened glyph on the current
+            # math axis before placing bm's three shifted impressions.
+            unit = style_scale
             axis = .25 * unit
             height, depth = record.get("height", 0), record.get("depth", 0)
             shift = axis - (height - depth) / 2

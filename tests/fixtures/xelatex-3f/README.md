@@ -78,7 +78,12 @@ bold sum in each style and tests replacing it with a bold product. It also
 checks standalone integrals, one-token bold arguments, and external script
 placement for a bold sum with automatic, explicit and suppressed limits.
 It compares bold limits inside the argument with ordinary limits outside it,
-and exercises several separate bold scopes in one formula. Literal
+and exercises several separate bold scopes in one formula. The letter-script
+cases also measure italic correction and check the separate script origins.
+Compound relations use the component outlines placed by XeTeX. The default
+AMS extension shape supplies smaller optical operators in scripts. Tests
+cover the AMS package order that gives `\boldsymbol` to `amsbsy` and the
+order in which `bm` owns it. Literal
 stock `DeclareBoldMathCommand` and `bmdefine` declarations render as
 read-only formulas with their command names intact in Source. More complex
 script combinations and dynamic declarations remain Raw.

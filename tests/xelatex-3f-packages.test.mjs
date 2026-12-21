@@ -373,6 +373,48 @@ test('XeLaTeX bold letter scripts distinguish authored inner and outer attachmen
   assert.deepEqual(dimensions.map(([, ...box]) => box.map(Number)), cases.map(([, ...box]) => box));
 }));
 
+test('XeLaTeX gives AMS scripts optical operators and honors the owner of boldsymbol', {
+  skip: process.env.LINEAE_XE_ORACLE !== '1',
+}, () => withXeLaTeXOracle(({compile, fonts}) => {
+  const metrics = JSON.parse(readFileSync(new URL('../apps/web/assets/fonts/xe-alphabets/metrics.json', import.meta.url)));
+  for (const [name, packages, ownsBoldsymbol, optical] of [
+    ['ams-before', ['amsmath', 'bm'], true, true],
+    ['ams-after', ['bm', 'amsmath'], false, true],
+    ['ams-symbols', ['bm', 'amssymb'], true, true],
+    ['ams-bold-after', ['bm', 'amsbsy'], false, false],
+  ]) {
+    const body = ['\\ifx\\boldsymbol\\bm\\typeout{LINEAE-BM-OWNER}\\fi'];
+    const dimensions = [];
+    for (const [style, size] of [['script', 7], ['scriptscript', 5]]) {
+      const {commands, glyphs} = metrics[optical ? 'cmex7-pmb-script' : 'cmex-pmb-' + style];
+      for (const [command, glyph] of Object.entries(commands)) {
+        const [depth, height, , width] = glyphs[glyph];
+        dimensions.push([width * size, height * size, depth * size]);
+        body.push('\\setbox0=\\hbox{$\\' + style + 'style\\bm{\\' + command +
+          '}$}\\typeout{LINEAE-AMS-OP: \\the\\wd0,\\the\\ht0,\\the\\dp0}\\copy0');
+      }
+    }
+    body.push(
+      '\\setbox0=\\hbox{$x\\bm{\\mapsto}y$}\\typeout{LINEAE-AMS-MAP: \\the\\wd0}\\copy0',
+      '\\setbox0=\\hbox{$\\boldsymbol{\\sum}_{i}^{n}$}\\typeout{LINEAE-AMS-SUM: \\the\\wd0}\\copy0',
+    );
+    const result = compile(name, makeDocument(packages.map(pkg => '\\usepackage{' + pkg + '}'), body));
+    assert.equal(result.status, 0, result.stdout);
+    assert.equal(result.stdout.includes('LINEAE-BM-OWNER'), ownsBoldsymbol, name);
+    assert.match(result.stdout, /LINEAE-AMS-MAP: 28\.03223pt/);
+    assert.ok(result.stdout.includes('LINEAE-AMS-SUM: ' + (ownsBoldsymbol ? '16.44331pt' : '15.99892pt')));
+    const actual = [...result.stdout.matchAll(/^LINEAE-AMS-OP: ([\d.]+)pt,([\d.]+)pt,([\d.]+)pt/gm)];
+    assert.equal(actual.length, dimensions.length);
+    for (const [index, [, ...box]] of actual.entries()) {
+      assert.ok(box.every((value, i) => Math.abs(Number(value) - dimensions[index][i]) < .0003),
+        JSON.stringify({name, index, box, expected: dimensions[index]}));
+    }
+    const pdf = fonts(name);
+    assert.equal(pdf.status, 0, pdf.stderr);
+    assert.match(pdf.stdout, optical ? /CMEX7/ : /CMEX10/);
+  }
+}));
+
 test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
   skip: process.env.LINEAE_XE_ORACLE !== '1',
 }, () => withXeLaTeXOracle(({compile, fonts}) => {

@@ -41,7 +41,7 @@ async function verify() {
         return {file, status: face.status, maximumError};
       }));
     });
-    assert.equal(fontResults.length, 34);
+    assert.equal(fontResults.length, 35);
     for (const face of fontResults) {
       assert.equal(face.status, 'loaded', face.file);
       assert.ok(face.maximumError < 0.02, JSON.stringify(face));
@@ -736,6 +736,41 @@ async function verify() {
     await editorCommand('undo');
     await page.locator('[data-source-mode=source]').click();
     assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), boldScripts);
+
+    for (const [name, packages, aliasOwnedByBm] of [
+      ['amsmath-before', '\\usepackage{amsmath}\n\\usepackage{bm}', true],
+      ['amsmath-after', '\\usepackage{bm}\n\\usepackage{amsmath}', false],
+      ['amssymb', '\\usepackage{bm,amssymb}', true],
+      ['amsbsy-after', '\\usepackage{bm,amsbsy}', false],
+    ]) {
+      await page.locator('[data-source-mode=body]').click();
+      const source = '% !TEX program = xelatex\n\\documentclass{article}\n' + packages + '\n\\begin{document}\n' +
+        'Relation $x\\bm{\\mapsto}y$. Script $\\scriptstyle\\bm{\\sum}$ and $\\scriptscriptstyle\\bm{\\int}$.\n\n' +
+        'Operators $\\bm{\\sum}_{i}^{n}$ and $\\boldsymbol{\\sum}_{i}^{n}$.\n\\end{document}\n';
+      await page.locator('#file').setInputFiles({name: name + '.tex', mimeType: 'text/plain', buffer: Buffer.from(source)});
+      const optical = name !== 'amsbsy-after';
+      const operators = page.locator('.ProseMirror math-field');
+      await page.waitForFunction(({packages, optical, aliasOwnedByBm}) => {
+        const editor = document.querySelector('.ProseMirror')?.editor;
+        const fields = document.querySelectorAll('.ProseMirror math-field');
+        const face = optical ? 'Lineae Overprinted Operators AMS Script' : 'Lineae Overprinted Operators Script';
+        return editor?.state.doc.attrs.layoutPreamble.includes(packages) && fields.length === (aliasOwnedByBm ? 5 : 4) &&
+          fields[1].shadowRoot?.querySelector('[style*="' + face + '"]') &&
+          fields[3].shadowRoot?.querySelector('[style*="Lineae Overprinted Operators Text"]');
+      }, {packages, optical, aliasOwnedByBm});
+      const measured = await operators.evaluateAll(async fields => {
+        await document.fonts.load('italic 10pt "Lineae Math Italic 10"', 'xy');
+        return fields.map(field => field.shadowRoot.querySelector('.ML__base').getBoundingClientRect().width * 72.27 / 96);
+      });
+      const expected = [28.03223, optical ? 8.71387 : 10.86665, optical ? 4.07141 : 6.88887, 16.44331, 16.44331];
+      for (const [index, width] of measured.entries()) {
+        assert.ok(Math.abs(width - expected[index]) < .04, JSON.stringify({name, measured}));
+      }
+      const raw = (await snapshot()).content[1].content.filter(node => node.type === 'rawInline');
+      assert.deepEqual(raw.map(node => node.attrs.source), aliasOwnedByBm ? [] : ['$\\boldsymbol{\\sum}_{i}^{n}$']);
+      await page.locator('[data-source-mode=source]').click();
+      assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), source);
+    }
 
     await page.locator('[data-source-mode=body]').click();
     const compound = '% !TEX program = xelatex\n\\documentclass{article}\n\\usepackage{bm}\n\\begin{document}\n' +

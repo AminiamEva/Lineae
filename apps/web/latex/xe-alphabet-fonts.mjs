@@ -15,6 +15,8 @@ const operatorScripts = /^\s*(?:\\(?:limits|nolimits|displaylimits)\s*)?(?:[_^]\
 const boldScriptedAtom = /^(?<base>\\[A-Za-z]+|[A-Za-z0-9])(?<tail>\s*(?:\\(?:limits|nolimits|displaylimits)\s*)?(?:[_^]\s*(?:[A-Za-z0-9]|\{\s*[A-Za-z0-9]\s*\})\s*){1,2})$/;
 const macroDefinition = /^\\(?:def|gdef|edef|xdef|let|futurelet|mathchardef|Umathchardef|newcommand|renewcommand|providecommand|DeclareRobustCommand)$/;
 const stockMathInternals = /^(?:bm@.*|bmmax|hmmax|mathnormal|mathrsfs|mathbcal|mathbfcal|mathbfscr|mathbscr|hm|heavysymbol|mapstochar|joinrel|relbar|Relbar|lhook|rhook|@vereq|c@ncel)$/;
+const stockBoldPackages = new Set(['bm', 'amsmath', 'amsbsy', 'amsfonts', 'amssymb']);
+const amsExtensionPackages = new Set(['amsmath', 'amsfonts', 'amssymb']);
 
 function uniqueScripts(tail) {
   const placements = tail.match(/[_^]/g);
@@ -58,7 +60,8 @@ function alphabetProfile(preamble) {
   if (cachedAlphabets?.preamble === preamble) return cachedAlphabets;
   let articleSize = null, changesMathStyle = false;
   let allocatedFamilies = 0;
-  const loads = packageDeclarations(preamble);
+  const loadInputs = packageDeclarations(preamble, {includeLoadInputs: true});
+  const loads = loadInputs.filter(load => !load.passOptions);
   const bmLoad = loads.find(load => load.name === 'bm' && load.scope === 'document' && !load.opaque);
   const aliases = new Map();
   let aliasesOpaque = false;
@@ -102,13 +105,19 @@ function alphabetProfile(preamble) {
     }
   }
   const configuration = scientificPackageConfiguration(preamble);
-  const bmStock = loads.every(load => load.name === 'bm' && !load.opaque && !load.optionsRaw);
+  const bmStock = loads.every(load => stockBoldPackages.has(load.name) && load.scope === 'document' &&
+    !load.opaque && !load.optionsRaw?.trim() && !load.releaseRaw) &&
+    !loadInputs.some(load => load.passOptions && stockBoldPackages.has(load.name) && load.optionsRaw?.trim());
+  const amsBold = loads.findIndex(load => load.name === 'amsmath' || load.name === 'amsbsy');
+  const bmOwnsBoldsymbol = amsBold < 0 || amsBold < loads.indexOf(bmLoad);
+  const amsExtensions = loads.some(load => amsExtensionPackages.has(load.name));
   // Stock LaTeX owns four families. mathrsfs declares one more at load time.
   // Extra allocations with other providers require their own family contract.
   const familyBudget = allocatedFamilies === 0 ||
     (loads.length === 1 && loads[0].name === 'mathrsfs' && 4 + 1 + allocatedFamilies <= 16);
   return cachedAlphabets = {preamble, articleSize, eligible: articleSize !== null && !changesMathStyle && familyBudget,
-    bmStock, aliases: aliasesOpaque ? new Map() : aliases, commands: scientificMathAlphabets(configuration)};
+    bmStock, bmOwnsBoldsymbol, amsExtensions, aliases: aliasesOpaque ? new Map() : aliases,
+    commands: scientificMathAlphabets(configuration)};
 }
 
 function fontFiles(alphabet, style, articleSize = 10) {
@@ -128,7 +137,7 @@ function fontFiles(alphabet, style, articleSize = 10) {
 
 export async function loadXeAlphabetFonts(preamble) {
   if (!globalThis.MathfieldElement?.prototype.lineaeXeAlphabetRendering || !globalThis.FontFace) return;
-  const {commands, eligible, articleSize} = alphabetProfile(preamble);
+  const {commands, eligible, articleSize, amsExtensions} = alphabetProfile(preamble);
   if (!eligible || !commands.size) return;
   const directory = new URL('assets/fonts/xe-alphabets/', document.baseURI);
   fontManifest ??= fetch(new URL('metrics.json', directory)).then(response =>
@@ -144,6 +153,7 @@ export async function loadXeAlphabetFonts(preamble) {
   ]));
   if (articleSize === 10 && commands.get('bm')?.face) {
     for (const style of ['display', 'text', 'script', 'scriptscript']) files.add('cmex-pmb-' + style);
+    if (amsExtensions) files.add('cmex7-pmb-script');
   }
   await Promise.all([...files].filter(file => Object.hasOwn(fontData, file)).map(file => {
     if (loadedFonts.has(file)) return;
@@ -182,7 +192,7 @@ export function verifiedXeAlphabet(latex, preamble, commands) {
   if (!profile.eligible) return null;
   const alphabet = (commands ?? profile.commands).get(command);
   const boldMath = alphabet?.owner === 'bm';
-  if (boldMath && !profile.bmStock) return null;
+  if (boldMath && (!profile.bmStock || command === 'boldsymbol' && !profile.bmOwnsBoldsymbol)) return null;
   const adjacent = Boolean(before.trim() || after.trim());
   if (profile.articleSize !== 10 && (nested || adjacent || operatorLimits))
     return null;
@@ -194,9 +204,10 @@ export function verifiedXeAlphabet(latex, preamble, commands) {
   const inside = overprintAvailable && !operatorLimits && !adjacent && !/^\\script/.test(style ?? '')
     && boldScriptedAtom.exec(letters)?.groups;
   let font = faces.find(face => hasGlyphs(face, letters)) ??
-    (boldMath ? boldExpression(faces, letters) ?? (overprintAvailable && overprintedOperator(letters, style)) : null);
+    (boldMath ? boldExpression(faces, letters) ??
+      (overprintAvailable && overprintedOperator(letters, style, profile.amsExtensions)) : null);
   if (!font && inside && uniqueScripts(inside.tail)) {
-    const operator = overprintedOperator(inside.base, style);
+    const operator = overprintedOperator(inside.base, style, profile.amsExtensions);
     const ordinary = !inside.tail.includes('\\') && faces.find(face => ordinaryBoldGlyph(face, inside.base));
     const scriptFaces = fontFiles(alphabet, '\\scriptstyle').map(file => loadedFonts.get(file));
     if ((operator || ordinary) && scriptFaces.every(Boolean)) {
@@ -260,9 +271,10 @@ function ordinaryBoldGlyph(font, token) {
     (font.classes?.[token.slice(1)] ?? 'ord') === 'ord';
 }
 
-function overprintedOperator(latex, style) {
+function overprintedOperator(latex, style, amsExtensions) {
   const mode = style?.slice(1).replace(/style$/, '') ?? 'text';
-  const face = loadedFonts.get('cmex-pmb-' + mode);
+  const name = amsExtensions && mode.endsWith('script') ? 'cmex7-pmb-script' : 'cmex-pmb-' + mode;
+  const face = loadedFonts.get(name);
   if (!face || !/^\\[A-Za-z]+$/.test(latex) || !Object.hasOwn(face.commands, latex.slice(1))) return null;
   const displayFont = style ? null : loadedFonts.get('cmex-pmb-display');
   if (!style && !displayFont) return null;

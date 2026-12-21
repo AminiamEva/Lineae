@@ -32,10 +32,10 @@ and advance in em units. The fonts carry only the slots used by the editor.
   the individual parts in XDV, and dvisvgm 3.4.3 exports their positioned
   outlines. The script reads the TeX box dimensions and preserves the
   baseline, overlap and width for each math size in a 10pt article.
-- The overprinted operator faces also come from AMSFonts. Their outlines
-  use CMEX10 at the fixed 10pt size and preserve XeLaTeX's three offset
-  impressions in each math style. The glyph metrics use the corresponding
-  TeX math axis and advance.
+- The overprinted operator faces also come from AMSFonts. The stock kernel
+  uses CMEX10 at a fixed 10pt. The default `amsmath` and `amsfonts` paths
+  use scaled CMEX7 in scripts. Both faces preserve XeLaTeX's three offset
+  impressions and use the corresponding math axis and advance.
 
 The attached STIX license includes the original copyrights and reserved
 names. The LPPL LaTeX package code remains in the system TeX installation.
