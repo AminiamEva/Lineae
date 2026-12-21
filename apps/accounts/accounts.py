@@ -12,18 +12,33 @@ from django.http import JsonResponse
 from django.urls import path
 from django.views.decorators.http import require_POST
 
+import github_login
+
+DESKTOP_TEST = {"http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"}
+TEST_ORIGINS = github_login.WEB_TEST | DESKTOP_TEST
+
 
 def client_boundary(view):
     # No ambient credentials. Only explicit bearer sessions are accepted.
     def handle(request):
-        request.get_host()
+        host = request.get_host()
+        if request.method == "GET" and request.path.startswith("/api/v1/account/github/"):
+            if host != github_login.HOST or not github_login.enabled():
+                return JsonResponse({}, status=404)
+            response = view(request)
+            response["Cache-Control"] = "no-store"
+            response["Referrer-Policy"] = "no-referrer"
+            response["X-Frame-Options"] = "DENY"
+            return response
         origin = request.headers.get("Origin")
-        if not origin or origin not in settings.CLIENT_ORIGINS:
+        if origin not in settings.CLIENT_ORIGINS or origin not in TEST_ORIGINS:
             return JsonResponse({}, status=403)
         if request.method == "OPTIONS":
             response = JsonResponse({})
             response["Access-Control-Allow-Methods"] = "POST"
-            response["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
+            response["Access-Control-Allow-Headers"] = "Authorization, Content-Type, X-Lineae-Test"
+        elif origin in DESKTOP_TEST and request.headers.get("X-Lineae-Test") != "desktop":
+            return JsonResponse({}, status=403)
         elif request.content_type != "application/json":
             response = JsonResponse({}, status=415)
         else:
@@ -38,6 +53,14 @@ def client_boundary(view):
 
 def identity(user):
     return {"id": str(user.pk), "username": user.get_username(), "admin": user.is_staff}
+
+
+def issue_session(request, user):
+    request.session = SessionStore()
+    login(request, user)
+    request.session.save()
+    return JsonResponse({"user": identity(user), "token": request.session.session_key,
+                         "expiresIn": request.session.get_expiry_age()})
 
 
 @require_POST
@@ -67,11 +90,7 @@ def sign_in(request):
     user = authenticate(request, username=username, password=password)
     if user is None:
         return JsonResponse({}, status=401)
-    request.session = SessionStore()
-    login(request, user)
-    request.session.save()
-    return JsonResponse({"user": identity(user), "token": request.session.session_key,
-                         "expiresIn": request.session.get_expiry_age()})
+    return issue_session(request, user)
 
 
 def authenticated(view):
@@ -79,7 +98,7 @@ def authenticated(view):
     def check(request):
         match = re.fullmatch(r"Bearer ([a-z0-9]{32})", request.headers.get("Authorization", ""))
         if not match:
-            return JsonResponse({}, status=401)
+            return JsonResponse({"github": github_login.enabled()}, status=401)
         request.session = SessionStore(session_key=match[1])
         request.user = get_user(request)
         if not request.user.is_authenticated:
@@ -103,6 +122,10 @@ def sign_out(request):
 
 
 urlpatterns = [
+    path("api/v1/account/github/start", github_login.start),
+    path("api/v1/account/github/authorize/<str:state>", github_login.authorize),
+    path("api/v1/account/github/callback", github_login.callback),
+    path("api/v1/account/github/finish", github_login.finish, {"issue_session": issue_session}),
     path("api/v1/account/login", sign_in),
     path("api/v1/account/me", session),
     path("api/v1/account/logout", sign_out),

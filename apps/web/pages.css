@@ -2339,8 +2339,10 @@ header[data-desktop-chrome=mac] .desktop-file-title { padding-inline-start:70px;
 .start-identity[data-tauri-drag-region] { app-region:drag; user-select:none; }
 .desktop-window-controls { display:flex; flex:none; app-region:no-drag; }
 .start-identity > .desktop-titlebar-end { grid-column:3; }
-header:not([data-desktop-chrome]) .ribbon-tab-row { position:relative; padding-inline:64px; }
-.ribbon-tab-row > .guide-search { position:absolute; right:32px; }
+header:not([data-desktop-chrome]) .ribbon-tab-row { position:relative; padding-inline:32px; }
+header:not([data-desktop-chrome]) .ribbon-tab-row:has(.account-avatar) { padding-inline:64px; }
+.ribbon-tab-row > .guide-search { position:absolute; right:0; }
+.ribbon-tab-row > .guide-search:has(+ .account-avatar) { right:32px; }
 .ribbon-tab-row > .account-avatar { position:absolute; right:0; }
 .desktop-titlebar-end > :is(.guide-search,.account-avatar) { margin-right:6px; }
 :is(header,#start-page) button.account-avatar {
@@ -2364,7 +2366,9 @@ header:not([data-desktop-chrome]) .ribbon-tab-row { position:relative; padding-i
 #account-dialog .account-portrait:not([hidden]) + h2 { text-align:center; margin-bottom:2px; }
 #account-dialog p:not([role]) { text-align:center; color:var(--lineae-muted); margin:0; }
 #account-dialog .account-portrait:not([hidden]) ~ footer { justify-content:center; }
-#account-dialog label { display:grid; gap:4px; margin-block:12px; }
+#account-dialog label:not([hidden]) { display:grid; gap:4px; margin-block:12px; }
+#account-dialog form > div button { width:100%; }
+#account-dialog [hidden] { display:none; }
 #account-dialog input { width:100%; box-sizing:border-box; font:inherit; }
 #account-dialog [role=alert] { color:var(--lineae-error); }
 #account-dialog p:empty { display:none; }

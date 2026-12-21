@@ -1,15 +1,13 @@
 import {icon} from '../editor/icons.js';
 import {t} from './i18n.mjs';
 
-// A self-hosted web editor uses its own HTTPS origin. Desktop and local
-// development use a loopback forward, never a server from a document or URL.
-function accountOrigin(){
-  if(window.lineaeDesktop || ['localhost','127.0.0.1'].includes(location.hostname))
-    return 'http://127.0.0.1:18743';
-  return location.protocol==='https:' ? location.origin : null;
-}
+const origin='http://127.0.0.1:18743';
+const testSites=['http://127.0.0.1:8000','http://localhost:8000'];
 
 export function createAccount(signal){
+  // Never enable sign-in from a URL parameter, a saved preference or a document.
+  const desktop=window.lineaeDesktop;
+  if(desktop ? !desktop.openAccountLogin : !testSites.includes(location.origin))return null;
   const button=document.createElement('button');
   button.type='button';
   button.className='account-avatar';
@@ -24,19 +22,21 @@ export function createAccount(signal){
     <div>
       <label><span></span><input data-ui-control="field" autocomplete="username" required maxlength="150" autocapitalize="none" spellcheck="false"></label>
       <label><span></span><input data-ui-control="field" type="password" autocomplete="current-password" required maxlength="1024"></label>
+      <button type="button" data-ui-control="button" hidden></button>
     </div>
+    <label hidden><span></span><input data-ui-control="field" required disabled autocomplete="one-time-code" maxlength="16" pattern="[0-9a-fA-F]{16}" spellcheck="false"></label>
     <p></p><p role="alert"></p>
     <footer data-ui-part="actions"><button data-ui-control="button" type="button"></button><button data-ui-control="button" data-ui-primary type="submit"></button></footer>
   </form>`;
   document.body.append(dialog);
   const form=dialog.querySelector('form');
-  const [portrait,title,fields,detail,error,actions]=form.children;
+  const [portrait,title,fields,transfer,detail,error,actions]=form.children;
   const [cancel,submit]=actions.children;
   const [username,password]=fields.querySelectorAll('input');
-  const origin=accountOrigin();
+  const github=fields.querySelector('button'),receipt=transfer.querySelector('input');
   // A bearer token belongs to this window only. Never persist it in
   // preferences, project files, browser storage or the desktop bridge.
-  let session,expiry,pending;
+  let session,expiry,pending,flow,popup,deadline,channel;
 
   function relocalize(){
     const user=session?.user;
@@ -47,15 +47,27 @@ export function createAccount(signal){
     button.title=button.ariaLabel=user ? t('账户','Account')+' · '+user.username : t('登录','Sign in');
     button.replaceChildren(user ? initial : icon('account'));
     title.textContent=user?.username??t('登录 Lineae','Sign in to Lineae');
-    fields.hidden=Boolean(user);
-    username.disabled=password.disabled=Boolean(user);
+    fields.hidden=Boolean(user||flow);
+    username.disabled=password.disabled=fields.hidden;
+    transfer.hidden=receipt.disabled=!flow;
+    transfer.firstElementChild.textContent=t('浏览器中显示的 Lineae 验证码','Lineae code shown in your browser');
+    github.textContent=t('使用 GitHub 登录','Sign in with GitHub');
     username.previousElementSibling.textContent=t('用户名','Username');
     password.previousElementSibling.textContent=t('密码','Password');
     detail.textContent=user ? (user.admin?t('管理员','Administrator'):t('用户','Member')) : '';
     cancel.textContent=t('关闭','Close');
-    submit.textContent=user ? t('退出登录','Sign out') : t('登录','Sign in');
+    submit.textContent=user ? t('退出登录','Sign out') : flow ? t('继续','Continue') : t('登录','Sign in');
   }
 
+  function resetFlow(){
+    clearTimeout(deadline);
+    channel?.close();
+    channel=null;
+    flow=null;
+    popup?.close();
+    popup=null;
+    receipt.value='';
+  }
   function clear(){
     clearTimeout(expiry);
     session=null;
@@ -71,13 +83,14 @@ export function createAccount(signal){
     const controller=new AbortController();
     pending=controller;
     const timer=setTimeout(()=>controller.abort(),12000);
-    submit.disabled=true;
+    submit.disabled=github.disabled=true;
     error.textContent='';
     try{
-      if(!origin)throw Error();
       const headers={'Content-Type':'application/json'};
+      if(desktop)headers['X-Lineae-Test']='desktop';
       if(session)headers.Authorization='Bearer '+session.token;
-      const body=action==='login'?JSON.stringify({username:username.value,password:password.value}):'{}';
+      const body=JSON.stringify(action==='login'?{username:username.value,password:password.value}
+        : action==='github/finish'?{...flow,receipt:receipt.value.toLowerCase()}:{});
       password.value='';
       const response=await fetch(origin+'/api/v1/account/'+action,{
         method:'POST',headers,body,signal:controller.signal,credentials:'omit',
@@ -85,6 +98,15 @@ export function createAccount(signal){
       });
       const data=await response.json();
       if(pending!==controller || !dialog.open)return;
+      if(action==='me')github.hidden=data.github!==true;
+      if(action==='github/finish'){
+        resetFlow();
+        relocalize();
+        if(response.status===401||response.status===403){
+          error.textContent=t('GitHub 登录未完成，请重试或使用密码。','GitHub sign-in failed. Retry or use your password.');
+          return;
+        }
+      }
       if(response.status===401){
         if(action==='login')error.textContent=t('用户名或密码错误。','Incorrect username or password.');
         else if(session)expire();
@@ -95,8 +117,33 @@ export function createAccount(signal){
         return;
       }
       if(!response.ok)throw Error();
+      if(action==='github/start'){
+        if(![data.state,data.ticket].every(x=>typeof x==='string'&&/^[0-9a-f]{64}$/.test(x)))throw Error();
+        flow={state:data.state,ticket:data.ticket};
+        if(desktop)await desktop.openAccountLogin(flow.state);
+        else{
+          channel=new BroadcastChannel('lineae-login-'+flow.state);
+          channel.onmessage=event=>{
+            if(event.target!==channel||!dialog.open||!flow||pending||
+              typeof event.data!=='string'||!/^[0-9a-f]{16}$/.test(event.data))return;
+            receipt.value=event.data;
+            request('github/finish');
+          };
+          popup.location.replace(origin+'/api/v1/account/github/authorize/'+flow.state);
+        }
+        if(pending!==controller||!dialog.open)return;
+        relocalize();
+        receipt.focus();
+        deadline=setTimeout(()=>{
+          if(pending)return;
+          resetFlow();
+          relocalize();
+          error.textContent=t('授权已过期，请重新登录。','Authorization expired. Sign in again.');
+        },300000);
+        return;
+      }
       if(action==='logout')clear();
-      else if(action==='login'){
+      else if(action==='login'||action==='github/finish'){
         if(!data.user?.username || !data.token || !(data.expiresIn>0))throw Error();
         session=data;
         expiry=setTimeout(expire,data.expiresIn*1000);
@@ -110,6 +157,10 @@ export function createAccount(signal){
       dialog.close();
     }catch{
       if(pending!==controller || !dialog.open)return;
+      if(action.startsWith('github/')){
+        resetFlow();
+        relocalize();
+      }
       error.textContent=t('无法连接账户服务。','Account service unavailable.');
       if(action==='me'&&!session){
         fields.hidden=true;
@@ -119,29 +170,45 @@ export function createAccount(signal){
       clearTimeout(timer);
       if(pending===controller){
         pending=null;
-        submit.disabled=false;
-        submit.hidden=fields.hidden&&!session;
+        submit.disabled=github.disabled=false;
+        submit.hidden=fields.hidden&&!session&&!flow;
+        if(action==='github/start'&&!flow)resetFlow();
       }
     }
   }
   button.onclick=()=>{
     relocalize();
+    github.hidden=true;
     submit.hidden=false;
     dialog.showModal();
     request('me');
   };
   form.onsubmit=event=>{
     event.preventDefault();
-    if(!pending)request(session?'logout':'login');
+    if(!pending)request(session?'logout':flow?'github/finish':'login');
+  };
+  github.onclick=()=>{
+    if(pending||session||flow)return;
+    if(!desktop){
+      popup=window.open('about:blank','_blank','popup,width=600,height=720');
+      if(!popup){
+        error.textContent=t('请允许弹窗后重试。','Allow pop-ups and try again.');
+        return;
+      }
+      popup.opener=null;
+    }
+    request('github/start');
   };
   cancel.onclick=()=>dialog.close();
   dialog.onclose=()=>{
     pending?.abort();
     pending=null;
+    resetFlow();
     form.reset();
   };
   signal.addEventListener('abort',()=>{
     pending?.abort();
+    resetFlow();
     clearTimeout(expiry);
     dialog.remove();
   },{once:true});

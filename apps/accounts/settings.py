@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 
@@ -8,6 +9,14 @@ if len(SECRET_KEY) < 50:
 
 ALLOWED_HOSTS = os.environ.get("LINEAE_HOSTS", "127.0.0.1 localhost").split()
 CLIENT_ORIGINS = os.environ.get("LINEAE_ORIGINS", "").split()
+GITHUB_CLIENT_ID = os.environ.get("LINEAE_GITHUB_CLIENT_ID", "")
+GITHUB_CLIENT_SECRET = os.environ.get("LINEAE_GITHUB_CLIENT_SECRET", "")
+GITHUB_BINDINGS = json.loads(os.environ.get("LINEAE_GITHUB_BINDINGS", "{}"))
+if not isinstance(GITHUB_BINDINGS, dict) or not all(
+    key.isascii() and key.isdecimal() and type(value) is int and value > 0
+    for key, value in GITHUB_BINDINGS.items()
+):
+    raise ValueError("Expected a mapping of GitHub user IDs to local numeric IDs")
 ROOT_URLCONF = "accounts"
 INSTALLED_APPS = ["django.contrib.auth", "django.contrib.contenttypes", "django.contrib.sessions"]
 DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": STATE / "accounts.sqlite3"}}

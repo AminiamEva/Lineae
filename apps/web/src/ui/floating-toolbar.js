@@ -36,7 +36,7 @@ export function installFloatingToolbar({header,ribbon,tabs,sourceView,getAutoHid
     : null;
   if(!desktop)tabRow.append(guide.root);
   const account=createAccount(lifetime.signal);
-  guide.root.after(account.button);
+  if(account)guide.root.after(account.button);
   holder.append(ribbon);
   header.append(holder);
 
@@ -126,6 +126,6 @@ export function installFloatingToolbar({header,ribbon,tabs,sourceView,getAutoHid
   collapse(getAutoHide());
   // Importing preferences is an explicit reset, so the remembered choices go too.
   function refresh() { remembered.clear(); collapse(getAutoHide()); }
-  function relocalize() { label(); guide.relocalize(); account.relocalize(); desktop?.relocalize?.(); }
+  function relocalize() { label(); guide.relocalize(); account?.relocalize(); desktop?.relocalize?.(); }
   return {button,show,destroy,refresh,relocalize,desktop};
 }

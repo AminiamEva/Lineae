@@ -455,7 +455,10 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
             response.headers_mut().remove(header::CONTENT_LENGTH);
             *response.body_mut() = bytes.into();
         })
-        .initialization_script(format!("window.__LINEAE_TEX_WINDOW__ = '{owner}';"))
+        .initialization_script(format!(
+            "window.__LINEAE_TEX_WINDOW__ = '{owner}';window.__LINEAE_ACCOUNT_TEST__ = {};",
+            cfg!(feature = "account-test")
+        ))
         .title("Lineae")
         .inner_size(1280.0, 900.0)
         .min_inner_size(960.0, 640.0)
@@ -573,7 +576,25 @@ fn open_guide(window: WebviewWindow, english: bool, section: String) -> Result<(
         return Err("Invalid documentation section".into());
     }
     let language = if english { "en/" } else { "" };
-    let url = format!("https://lineae.aminiam.com/{language}docs/#{section}");
+    open_in_browser(format!("https://lineae.aminiam.com/{language}docs/#{section}"))
+}
+
+#[cfg(all(desktop, feature = "account-test"))]
+#[tauri::command(async)]
+fn open_account_login(window: WebviewWindow, state: String) -> Result<(), String> {
+    if window.label() != "main"
+        || state.len() != 64
+        || !state.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return Err("Invalid sign-in request".into());
+    }
+    open_in_browser(format!(
+        "http://127.0.0.1:18743/api/v1/account/github/authorize/{state}"
+    ))
+}
+
+#[cfg(desktop)]
+fn open_in_browser(url: String) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     let mut opener = {
         use std::os::windows::process::CommandExt;
@@ -587,7 +608,7 @@ fn open_guide(window: WebviewWindow, english: bool, section: String) -> Result<(
     let mut opener = std::process::Command::new("xdg-open");
     let status = opener.arg(url).status().map_err(|error| error.to_string())?;
     if !status.success() {
-        return Err("Cannot open the documentation".into());
+        return Err("Cannot open the browser".into());
     }
     Ok(())
 }
@@ -621,6 +642,8 @@ pub fn run() {
         .manage(project_owners::ProjectOwners::default())
         .invoke_handler(tauri::generate_handler![
             open_guide,
+            #[cfg(feature = "account-test")]
+            open_account_login,
             open_tex,
             open_recent_tex,
             read_tex,

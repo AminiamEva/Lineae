@@ -84,6 +84,8 @@
   }
   window.lineaeDesktop = {
     isMac,
+    openAccountLogin: window.__LINEAE_ACCOUNT_TEST__ === true
+      ? state => invoke('open_account_login', {state}) : undefined,
     openGuide: (english, section) => invoke('open_guide', {english, section}),
     readClipboard: isMac ? () => invoke('read_clipboard') : undefined,
     setTheme: preference => window.__TAURI__.window.getCurrentWindow().setTheme(preference === 'system' ? null : preference),

@@ -116,9 +116,11 @@ async function verifyMacStartupCaption(browser,url){
  try{
   const mock=()=>{
    Object.defineProperty(navigator,'platform',{value:'MacIntel'});
+   window.__LINEAE_ACCOUNT_TEST__=true;
    window.writes=[];
    window.themes=[];
    window.__TAURI__={window:{getCurrentWindow:()=>({setTheme:async value=>window.themes.push(value)})},core:{invoke:async (command,args)=>{
+    if(command==='open_account_login')window.loginState=args.state;
     if(command==='pick_save_tex')return '/test.tex';
     if(command==='write_tex')window.writes.push(args);
     if(command==='macos_titlebar_height')return new Promise(resolve=>{window.finishCaptionMeasurement=()=>resolve(46);});
@@ -144,6 +146,55 @@ async function verifyMacStartupCaption(browser,url){
   await start.locator('[data-start-action=blank-tile]').dblclick();
   await start.waitFor({state:'hidden'});
   assert.equal((await page.locator('.desktop-titlebar').boundingBox()).height,46);
+  const account=page.locator('.account-avatar');
+  const dialog=page.locator('#account-dialog');
+  const accountBounds=await account.boundingBox();
+  const guideBounds=await page.locator('.guide-search button').boundingBox();
+  assert.ok(guideBounds.x+guideBounds.width<=accountBounds.x);
+  assert.equal(accountBounds.height,guideBounds.height);
+  const endpoint='http://127.0.0.1:18743/api/v1/account/**';
+  const calls=[];
+  let github=false;
+  await page.route(endpoint,route=>{
+    const req=route.request(),action=req.url().split('/').pop();
+    const headers={'Access-Control-Allow-Origin':new URL(page.url()).origin,
+      'Access-Control-Allow-Headers':'authorization, content-type, x-lineae-test','Access-Control-Allow-Methods':'POST'};
+    if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
+    const active=req.headers().authorization==='Bearer test-session';
+    assert.equal(req.headers()['x-lineae-test'],'desktop');
+    calls.push([action,active]);
+    const user={username:'tester',id:'42',admin:true};
+    if(action==='start')return route.fulfill({headers,json:{state:'a'.repeat(64),ticket:'b'.repeat(64)}});
+    if(action==='finish')assert.deepEqual(req.postDataJSON(),{state:'a'.repeat(64),ticket:'b'.repeat(64),receipt:'c'.repeat(16)});
+    if(action==='login'||action==='finish')return route.fulfill({headers,json:{token:'test-session',expiresIn:3600,user}});
+    return route.fulfill({headers,status:active?200:401,json:active?{user}:{github}});
+  });
+  await account.click();
+  await dialog.locator('input').first().fill('tester');
+  assert.equal(await dialog.getByText('Sign in with GitHub').isVisible(),false);
+  await dialog.locator('[type=password]').fill('placeholder');
+  await dialog.locator('[type=submit]').click();
+  await dialog.waitFor({state:'hidden'});
+  assert.equal(await account.innerText(),'T');
+  await account.click();
+  assert.equal(await dialog.locator('.account-portrait').innerText(),'T');
+  assert.equal(await dialog.locator('h2').innerText(),'tester');
+  await dialog.locator('[type=submit]').click();
+  await dialog.waitFor({state:'hidden'});
+  assert.deepEqual(calls,[['me',false],['login',false],['me',true],['logout',true]]);
+  assert.equal(await account.innerText(),'');
+  github=true;
+  await account.click();
+  await dialog.getByText('Sign in with GitHub').click();
+  await dialog.locator('[autocomplete=one-time-code]').fill('c'.repeat(16));
+  assert.equal(await page.evaluate(()=>window.loginState),'a'.repeat(64));
+  await dialog.locator('[type=submit]').click();
+  await dialog.waitFor({state:'hidden'});
+  assert.equal(await account.innerText(),'T');
+  await account.click();
+  await dialog.locator('[type=submit]').click();
+  await dialog.waitFor({state:'hidden'});
+  await page.unroute(endpoint);
   const autosave=page.locator('.desktop-autosave input');
   assert.equal(await autosave.isChecked(),false);
   await autosave.check();
@@ -187,35 +238,6 @@ async function verifyMacStartupCaption(browser,url){
   });
   await trackBelowToolbar();
   const expandedTrackTop=await scrollTrackTop();
-  const account=page.locator('.account-avatar');
-  const dialog=page.locator('#account-dialog');
-  const endpoint='http://127.0.0.1:18743/api/v1/account/*';
-  const calls=[];
-  await page.route(endpoint,route=>{
-    const req=route.request(),action=req.url().split('/').pop();
-    const headers={'Access-Control-Allow-Origin':new URL(page.url()).origin,
-      'Access-Control-Allow-Headers':'authorization, content-type','Access-Control-Allow-Methods':'POST'};
-    if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
-    const active=req.headers().authorization==='Bearer test-session';
-    calls.push([action,active]);
-    const user={username:'tester',id:'42',admin:true};
-    if(action==='login')return route.fulfill({headers,json:{token:'test-session',expiresIn:3600,user}});
-    return route.fulfill({headers,status:active?200:401,json:active?{user}:{}});
-  });
-  await account.click();
-  await dialog.locator('input').first().fill('tester');
-  await dialog.locator('[type=password]').fill('placeholder');
-  await dialog.locator('[type=submit]').click();
-  await dialog.waitFor({state:'hidden'});
-  assert.equal(await account.innerText(),'T');
-  await account.click();
-  assert.equal(await dialog.locator('.account-portrait').innerText(),'T');
-  assert.equal(await dialog.locator('h2').innerText(),'tester');
-  await dialog.locator('[type=submit]').click();
-  await dialog.waitFor({state:'hidden'});
-  assert.deepEqual(calls,[['me',false],['login',false],['me',true],['logout',true]]);
-  assert.equal(await account.innerText(),'');
-  await page.unroute(endpoint);
   const guide=page.locator('#guide-query');
   await page.locator('.guide-search button').click();
   await guide.fill('矩阵');
@@ -283,6 +305,7 @@ async function verifyMacStartupCaption(browser,url){
   await page.evaluate(async()=>{const storage=await navigator.storage.getDirectory();window.folder=await storage.getDirectoryHandle('workspace-navigation',{create:true});window.showDirectoryPicker=async()=>folder;});
   const startPage=page.locator('#start-page');
   assert.equal(await startPage.isVisible(),false,'The browser launches the editor');
+  assert.equal(await page.locator('.account-avatar, #account-dialog').count(),0,'Other web origins cannot sign in');
   const fileRibbon=await openFileRibbon(page);
   assert.equal(await page.locator('dialog[open]').count(),0,'The File tab stays in the editor');
   await fileRibbon.locator('#open-start-page').click();
@@ -463,10 +486,8 @@ async function verifyMacStartupCaption(browser,url){
   const startClose=await controlBounds();
   const docsButton=desktop.locator('.guide-search button');
   const docsBounds=await docsButton.boundingBox();
-  const accountBounds=await startDialog.locator('.account-avatar').boundingBox();
-  assert.ok(docsBounds.x+docsBounds.width<=accountBounds.x);
-  assert.equal(accountBounds.height,docsBounds.height);
-  assert.ok(accountBounds.x+accountBounds.width<=(await startMinimize.boundingBox()).x);
+  assert.equal(await desktop.locator('.account-avatar, #account-dialog').count(),0,'Release desktop cannot sign in');
+  assert.ok(docsBounds.x+docsBounds.width<=(await startMinimize.boundingBox()).x);
   const bookFrames=await docsButton.evaluate(button=>{
     const root=button.parentElement, field=root.querySelector('.guide-field'), book=field.querySelector('.guide-book');
     const frames=[];
