@@ -751,7 +751,7 @@ async function verify() {
       const fields = [...document.querySelectorAll('.ProseMirror math-field')];
       return fields.length === count + 5 &&
         fields.slice(0, count).every(field => field.shadowRoot?.querySelector('.ML__accent-body [style*="Lineae Bold Math"]')) &&
-        fields.slice(count).every(field => field.shadowRoot?.querySelector('.ML__accent-body [style*="Lineae Wide Accents Ten"]'));
+        fields.slice(count).every(field => field.shadowRoot?.querySelector('.ML__accent-body [style*="Lineae Math Extension Ten"]'));
     }, 6 + otherAccents.length, {timeout: 8000});
     const accents = await accented.evaluateAll((fields, narrow) => [...fields.slice(0, 6), ...fields.slice(narrow)].map(field => {
       const root = field.shadowRoot;
@@ -797,7 +797,7 @@ async function verify() {
     assert.deepEqual(await snapshot(), editedAccent);
     await editorCommand('undo');
     const firstWideAccent = accented.nth(6 + otherAccents.length);
-    const wideGlyph = field => field.shadowRoot?.querySelector('.ML__accent-body [style*="Lineae Wide Accents"]')?.textContent;
+    const wideGlyph = field => field.shadowRoot?.querySelector('.ML__accent-body [style*="Lineae Math Extension"]')?.textContent;
     assert.equal(await firstWideAccent.evaluate(wideGlyph), '\uE162');
     await firstWideAccent.click();
     await firstWideAccent.evaluate(node => {
@@ -822,24 +822,30 @@ async function verify() {
     await page.locator('[data-source-mode=body]').click();
     const fixedDelimiterSource = '% !TEX program = xelatex\n\\documentclass{article}\n\\usepackage{bm}\n\\begin{document}\n' +
       'Brackets $x\\bm{\\langle}y$, $x\\bm{\\rangle}y$, $\\bm{\\langle x\\rangle}$, $\\bm{\\{x\\}}$.\n\n' +
-      'Classes $x\\bm{\\vert}y$, $x\\bm|y$, $x\\bm{\\mid}y$, $x\\bm\\uparrow y$, and $x\\bm{\\|}y$.\n' +
+      'Classes $x\\bm{\\vert}y$, $x\\bm|y$, $x\\bm{\\mid}y$, $x\\bm\\uparrow y$, and $x\\bm{\\|}y$.\n\n' +
+      'Extensions $x\\bm{\\lgroup}y$, $x\\bm{\\rmoustache}y$, ' +
+      '$\\scriptstyle\\bm{\\lgroup x\\rgroup}$, $\\scriptscriptstyle\\bm{\\lmoustache x\\rmoustache}$.\n' +
       '\\end{document}\n';
     await page.locator('#file').setInputFiles({name: 'bold-delimiters.tex', mimeType: 'text/plain', buffer: Buffer.from(fixedDelimiterSource)});
     const fixedDelimiters = page.locator('.ProseMirror math-field');
     await page.waitForFunction(() => {
       const fields = [...document.querySelectorAll('.ProseMirror math-field')];
-      return fields.length === 9 && fields.every(field => field.shadowRoot?.querySelector('[style*="Lineae Bold Math Symbols Ten"]'));
+      return fields.length === 13 &&
+        fields.slice(0, 9).every(field => field.shadowRoot?.querySelector('[style*="Lineae Bold Math Symbols Ten"]')) &&
+        fields.slice(9).every(field => field.shadowRoot?.querySelector('[style*="Lineae Math Extension Ten"]'));
     }, null, {timeout: 8000});
     const delimiters = await fixedDelimiters.evaluateAll(async fields => {
       await document.fonts.load('italic 10pt "Lineae Math Italic 10"', 'xy');
       return fields.map(field => {
         const root = field.shadowRoot;
-        const glyphs = [...root.querySelectorAll('[style*="Lineae Bold Math Symbols Ten"]')].map(glyph => glyph.textContent);
+        const glyphs = [...root.querySelectorAll('[style*="Lineae Bold Math Symbols Ten"],[style*="Lineae Math Extension Ten"]')]
+          .map(glyph => glyph.textContent);
         return [glyphs.join(''), root.querySelector('.ML__base').getBoundingClientRect().width * 72.27 / 96];
       });
     });
-    const delimiterGlyphs = ['⟨', '⟩', '⟨⟩', '{}', '∣', '∣', '∣', '↑', '∥'];
-    const delimiterWidths = [15.44907, 15.44907, 15.53467, 18.09021, 14.1713, 14.1713, 19.72672, 22.28226, 16.72684];
+    const delimiterGlyphs = ['⟨', '⟩', '⟨⟩', '{}', '∣', '∣', '∣', '↑', '∥', '⟮', '⎱', '⟮⟯', '⎰⎱'];
+    const delimiterWidths = [15.44907, 15.44907, 15.53467, 18.09021, 14.1713, 14.1713, 19.72672, 22.28226, 16.72684,
+      19.86577, 15.47691, 22.93962, 13.32993];
     for (const [index, [glyphs, width]] of delimiters.entries()) {
       assert.equal(glyphs, delimiterGlyphs[index], JSON.stringify(delimiters));
       assert.ok(Math.abs(width - delimiterWidths[index]) < .04, JSON.stringify(delimiters));
@@ -915,7 +921,7 @@ async function verify() {
       await page.locator('[data-source-mode=body]').click();
       const source = '% !TEX program = xelatex\n\\documentclass{article}\n' + packages + '\n\\begin{document}\n' +
         'Relation $x\\bm{\\mapsto}y$. Script $\\scriptstyle\\bm{\\sum}$ and $\\scriptscriptstyle\\bm{\\int}$.\n\n' +
-        'Wide $\\scriptstyle\\bm{\\widehat{xyz}}$. ' +
+        'Wide $\\scriptstyle\\bm{\\widehat{xyz}}$ and $\\scriptstyle\\bm{\\lgroup x\\rgroup}$. ' +
         'Operators $\\bm{\\sum}_{i}^{n}$ and $\\boldsymbol{\\sum}_{i}^{n}$.\n\\end{document}\n';
       await page.locator('#file').setInputFiles({name: name + '.tex', mimeType: 'text/plain', buffer: Buffer.from(source)});
       const operators = page.locator('.ProseMirror math-field');
@@ -923,17 +929,19 @@ async function verify() {
         const editor = document.querySelector('.ProseMirror')?.editor;
         const fields = document.querySelectorAll('.ProseMirror math-field');
         const face = optical ? 'Lineae Overprinted Operators AMS Script' : 'Lineae Overprinted Operators Script';
-        const accentFace = optical ? 'Lineae Wide Accents Seven' : 'Lineae Wide Accents Ten';
-        return editor?.state.doc.attrs.layoutPreamble.includes(packages) && fields.length === (aliasOwnedByBm ? 6 : 5) &&
+        const extensionFace = optical ? 'Lineae Math Extension Seven' : 'Lineae Math Extension Ten';
+        return editor?.state.doc.attrs.layoutPreamble.includes(packages) && fields.length === (aliasOwnedByBm ? 7 : 6) &&
           fields[1].shadowRoot?.querySelector('[style*="' + face + '"]') &&
-          fields[3].shadowRoot?.querySelector('[style*="' + accentFace + '"]') &&
-          fields[4].shadowRoot?.querySelector('[style*="Lineae Overprinted Operators Text"]');
+          fields[3].shadowRoot?.querySelector('[style*="' + extensionFace + '"]') &&
+          fields[4].shadowRoot?.querySelector('[style*="' + extensionFace + '"]') &&
+          fields[5].shadowRoot?.querySelector('[style*="Lineae Overprinted Operators Text"]');
       }, {packages, optical, aliasOwnedByBm});
       const measured = await operators.evaluateAll(async fields => {
         await document.fonts.load('italic 10pt "Lineae Math Italic 10"', 'xy');
         return fields.map(field => field.shadowRoot.querySelector('.ML__base').getBoundingClientRect().width * 72.27 / 96);
       });
-      const expected = [28.03223, optical ? 8.71387 : 10.86665, optical ? 4.07141 : 6.88887, 14.86418, 16.44331, 16.44331];
+      const expected = [28.03223, optical ? 8.71387 : 10.86665, optical ? 4.07141 : 6.88887, 14.86418,
+        optical ? 19.38408 : 22.93962, 16.44331, 16.44331];
       for (const [index, width] of measured.entries()) {
         assert.ok(Math.abs(width - expected[index]) < .04, JSON.stringify({name, measured}));
       }

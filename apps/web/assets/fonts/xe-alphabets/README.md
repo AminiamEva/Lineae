@@ -36,9 +36,9 @@ and advance in em units. The fonts carry only the slots used by the editor.
   uses CMEX10 at a fixed 10pt. The default `amsmath` and `amsfonts` paths
   use scaled CMEX7 in scripts. Both faces preserve XeLaTeX's three offset
   impressions and use the corresponding math axis and advance.
-- Wide accents use the original CMEX10 and CMEX7 glyphs without overprinting.
-  The metrics retain the next-larger chain from the TeX font so the editor
-  can pick the accent by nucleus width.
+- Wide accents and fixed-size extension delimiters use the original CMEX10
+  and CMEX7 glyphs. The metrics retain the accent variants from the TeX font
+  so the editor can select them by nucleus width.
 
 The attached STIX license includes the original copyrights and reserved
 names. The LPPL LaTeX package code remains in the system TeX installation.

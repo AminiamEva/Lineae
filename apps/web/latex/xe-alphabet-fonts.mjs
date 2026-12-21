@@ -165,6 +165,13 @@ function fontFiles(alphabet, style, articleSize = 10) {
   return [name === 'rsfs' ? name + size : name];
 }
 
+function boldExtensionFace(style, amsExtensions) {
+  const size = style === '\\scriptstyle' ? 7 : style === '\\scriptscriptstyle' ? 5 : 10;
+  const optical = amsExtensions && size < 10;
+  const face = loadedFonts.get((optical ? 'cmex7' : 'cmex10') + '-extension');
+  return face && {...face, glyphScale: optical ? 1 : 10 / size};
+}
+
 export async function loadXeAlphabetFonts(preamble) {
   if (!globalThis.MathfieldElement?.prototype.lineaeXeAlphabetRendering || !globalThis.FontFace) return;
   const {commands, eligible, articleSize, amsExtensions} = alphabetProfile(preamble);
@@ -183,10 +190,10 @@ export async function loadXeAlphabetFonts(preamble) {
   ]));
   if (articleSize === 10 && commands.get('bm')?.face) {
     for (const style of ['display', 'text', 'script', 'scriptscript']) files.add('cmex-pmb-' + style);
-    files.add('cmex10-wide-accents');
+    files.add('cmex10-extension');
     if (amsExtensions) {
       files.add('cmex7-pmb-script');
-      files.add('cmex7-wide-accents');
+      files.add('cmex7-extension');
     }
   }
   await Promise.all([...files].filter(file => Object.hasOwn(fontData, file)).map(file => {
@@ -235,13 +242,15 @@ export function verifiedXeAlphabet(latex, preamble, commands) {
   if (alphabet?.scale !== 1 && !(alphabet?.face?.family === 'urwchancal' && alphabet.scale === 1.15)) return null;
   const mathStyle = nested ? (depth === 1 ? '\\scriptstyle' : '\\scriptscriptstyle') : style;
   const faces = fontFiles(alphabet, mathStyle, profile.articleSize).map(file => loadedFonts.get(file)).filter(Boolean);
+  const extension = boldMath && profile.articleSize === 10 && boldExtensionFace(mathStyle, profile.amsExtensions);
+  if (extension) faces.push(extension);
   const overprintAvailable = boldMath && profile.articleSize === 10 && !nested;
   const inside = overprintAvailable && !operatorLimits && !adjacent && !/^\\script/.test(style ?? '')
     && boldScriptedAtom.exec(letters)?.groups;
   let font = faces.find(face => hasGlyphs(face, letters)) ??
     (boldMath ? boldExpression(faces, letters) ??
       (overprintAvailable && overprintedOperator(letters, style, profile.amsExtensions)) : null);
-  if (!font && boldMath && !nested && !adjacent && !operatorLimits) font = boldAccent(faces, letters, style, profile);
+  if (!font && boldMath && !nested && !adjacent && !operatorLimits) font = boldAccent(faces, letters);
   if (!font && inside && uniqueScripts(inside.tail)) {
     const operator = overprintedOperator(inside.base, style, profile.amsExtensions);
     const ordinary = !inside.tail.includes('\\') && faces.find(face => ordinaryBoldGlyph(face, inside.base));
@@ -308,7 +317,7 @@ function ordinaryBoldGlyph(font, token) {
     (font.classes?.[token.slice(1)] ?? 'ord') === 'ord';
 }
 
-function boldAccent(faces, latex, style, profile) {
+function boldAccent(faces, latex) {
   const match = boldAccentedAtom.exec(latex)?.groups;
   if (!match) return null;
   const body = match.braced ?? match.token;
@@ -329,14 +338,12 @@ function boldAccent(faces, latex, style, profile) {
     baseHeight = Math.max(baseHeight, height);
     baseWidth += width + italic + (face === next?.face ? face.kerning?.[glyph]?.[next.glyph] ?? 0 : 0);
   }
-  const scriptScale = style === '\\scriptstyle' ? .7 : style === '\\scriptscriptstyle' ? .5 : 1;
-  const extension = profile.amsExtensions && scriptScale !== 1 ? 'cmex7' : 'cmex10';
-  const fixedFace = faces.find(face => Object.hasOwn(face.accents ?? {}, match.accent));
-  const accentFont = fixedFace ?? (profile.articleSize === 10 && loadedFonts.get(extension + '-wide-accents'));
+  const accentFont = faces.find(face => Object.hasOwn(face.accents ?? {}, match.accent));
   const variants = accentFont?.accents?.[match.accent];
-  if (!variants || fixedFace && nucleus.length !== 1) return null;
-  const scale = !fixedFace && extension === 'cmex10' ? 1 / scriptScale : 1;
-  const glyph = fixedFace ? variants :
+  const fixed = typeof variants === 'string';
+  if (!variants || fixed && nucleus.length !== 1) return null;
+  const scale = accentFont.glyphScale ?? 1;
+  const glyph = fixed ? variants :
     variants.findLast(candidate => accentFont.glyphs[candidate][3] * scale <= baseWidth) ?? variants[0];
   const [depth, height, italic, width] = accentFont.glyphs[glyph];
   const {face: baseFont, glyph: baseGlyph} = nucleus[0];
@@ -377,7 +384,7 @@ function boldExpression(faces, latex) {
 }
 
 function mergeBoldFaces(faces) {
-  const glyphs = {}, glyphFamilies = {}, kerning = {}, classes = {}, commands = {}, characters = {};
+  const glyphs = {}, glyphFamilies = {}, glyphScales = {}, kerning = {}, classes = {}, commands = {}, characters = {};
   for (const face of faces) {
     Object.assign(kerning, face.kerning);
     Object.assign(classes, face.classes);
@@ -386,9 +393,12 @@ function mergeBoldFaces(faces) {
     for (const [glyph, dimensions] of Object.entries(face.glyphs)) {
       glyphs[glyph] = dimensions;
       glyphFamilies[glyph] = face.glyphFamilies?.[glyph] ?? face.name;
+      const scale = face.glyphScales?.[glyph] ?? face.glyphScale;
+      if (scale) glyphScales[glyph] = scale;
     }
   }
-  return {name: [...faces].map(face => face.name).join(', '), glyphs, glyphFamilies, kerning, classes, commands, characters};
+  return {name: [...faces].map(face => face.name).join(', '), glyphs, glyphFamilies, glyphScales,
+    kerning, classes, commands, characters};
 }
 
 export function replaceXeAlphabetAtom(source, edited, wrapper) {

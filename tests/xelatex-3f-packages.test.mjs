@@ -400,12 +400,14 @@ test('XeLaTeX gives AMS scripts optical operators and honors the owner of boldsy
     body.push(
       '\\setbox0=\\hbox{$x\\bm{\\mapsto}y$}\\typeout{LINEAE-AMS-MAP: \\the\\wd0}\\copy0',
       '\\setbox0=\\hbox{$\\boldsymbol{\\sum}_{i}^{n}$}\\typeout{LINEAE-AMS-SUM: \\the\\wd0}\\copy0',
+      '\\setbox0=\\hbox{$\\scriptstyle\\bm{\\lgroup x\\rgroup}$}\\typeout{LINEAE-AMS-GROUP: \\the\\wd0,\\the\\dp0}\\copy0',
     );
     const result = compile(name, makeDocument(packages.map(pkg => '\\usepackage{' + pkg + '}'), body));
     assert.equal(result.status, 0, result.stdout);
     assert.equal(result.stdout.includes('LINEAE-BM-OWNER'), ownsBoldsymbol, name);
     assert.match(result.stdout, /LINEAE-AMS-MAP: 28\.03223pt/);
     assert.ok(result.stdout.includes('LINEAE-AMS-SUM: ' + (ownsBoldsymbol ? '16.44331pt' : '15.99892pt')));
+    assert.ok(result.stdout.includes('LINEAE-AMS-GROUP: ' + (optical ? '19.38408pt,6.30006pt' : '22.93962pt,9.00009pt')));
     const actual = [...result.stdout.matchAll(/^LINEAE-AMS-OP: ([\d.]+)pt,([\d.]+)pt,([\d.]+)pt/gm)];
     assert.equal(actual.length, dimensions.length);
     for (const [index, [, ...box]] of actual.entries()) {
@@ -472,6 +474,10 @@ test('XeLaTeX preserves the atom class of fixed bold delimiters', {
     ['x\\bm{\\mid}y', 19.72672],
     ['x\\bm\\uparrow y', 22.28226],
     ['x\\bm{\\|}y', 16.72684],
+    ['x\\bm{\\lgroup}y', 19.86577],
+    ['x\\bm{\\rmoustache}y', 15.47691],
+    ['\\scriptstyle\\bm{\\lgroup x\\rgroup}', 22.93962],
+    ['\\scriptscriptstyle\\bm{\\lmoustache x\\rmoustache}', 13.32993],
   ];
   const body = cases.map(([latex]) => '\\setbox0=\\hbox{$' + latex +
     '$}\\typeout{LINEAE-DELIMITER: \\the\\wd0}');
@@ -513,7 +519,7 @@ test('XeLaTeX selects wide bold accent variants by physical nucleus width', {
     const records = samples.map(([style, accent, base, size, slot]) => {
       const face = data['cmmib' + size];
       const extension = optical && size !== 10 ? 7 : 10;
-      const mark = data['cmex' + extension + '-wide-accents'];
+      const mark = data['cmex' + extension + '-extension'];
       const markSize = extension === 7 ? size : 10;
       const chosen = optical && size === 5 ? 'g' : slot;
       const glyph = String.fromCodePoint(0xE100 + chosen.charCodeAt(0));

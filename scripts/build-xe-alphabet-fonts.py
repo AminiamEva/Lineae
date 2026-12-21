@@ -53,8 +53,8 @@ FACES = {
     "cmex-pmb-script": "Lineae Overprinted Operators Script",
     "cmex-pmb-scriptscript": "Lineae Overprinted Operators Small Script",
     "cmex7-pmb-script": "Lineae Overprinted Operators AMS Script",
-    "cmex10-wide-accents": "Lineae Wide Accents Ten",
-    "cmex7-wide-accents": "Lineae Wide Accents Seven",
+    "cmex10-extension": "Lineae Math Extension Ten",
+    "cmex7-extension": "Lineae Math Extension Seven",
 }
 OUTLINES = {
     "cmmib6.pfb": "73a26cbc9db541823dee42dac89446b6d3b7e95f6f5cd20dda121b5e3dcc94f4",
@@ -136,6 +136,7 @@ BOLD_ACCENT_GLYPHS = {
                           "´\x60¨˜¯˘ˇˆ˙˚", strict=True)),
     "letters": {"vec": "\ue000"},
 }
+EXTENSION_DELIMITERS = dict(zip("lgroup rgroup lmoustache rmoustache".split(), "⟮⟯⎰⎱", strict=True))
 COMPOUND_RELATIONS = dict(zip(
     "neq notin cong mapsto hookrightarrow hookleftarrow models bowtie "
     "longmapsto longrightarrow longleftarrow longleftrightarrow Longrightarrow Longleftarrow Longleftrightarrow".split(),
@@ -214,8 +215,8 @@ def build_face(output, face, name, font_map, sources, declarations):
     chancery = face.startswith("urwchancal")
     factor = 1.15 if face == "urwchancal-115" else 1
     bm = face.startswith(("cmmib", "cmbx", "cmbsy"))
-    wide_accents = face.endswith("-wide-accents")
-    outline_face, _, overprint = face.removesuffix("-wide-accents").partition("-pmb-")
+    extension = face.endswith("-extension")
+    outline_face, _, overprint = face.removesuffix("-extension").partition("-pmb-")
     tfm_owner = {"cmex": "cmex10", "urwchancal-115": "urwchancal"}.get(outline_face, outline_face)
     style_scale = PMB_STYLE_SCALE[overprint] if overprint and tfm_owner == "cmex10" else 1
     tfm_path = Path(tex_file(tfm_owner + ".tfm"))
@@ -242,7 +243,7 @@ def build_face(output, face, name, font_map, sources, declarations):
         slots = {glyph: tfm.chars[slot].get("nextlarger", slot) if overprint == "display" else slot
                  for glyph, slot in PMB_OPERATORS.values()}
         factor = 1 / style_scale
-    elif wide_accents:
+    elif extension:
         slots = {}
         for command in ("widehat", "widetilde"):
             declaration = re.search(r'\\DeclareMathAccent\{\\' + command +
@@ -255,6 +256,12 @@ def build_face(output, face, name, font_map, sources, declarations):
                 variants.append(glyph)
                 slot = tfm.chars[slot].get("nextlarger")
             accents[command] = variants
+        for command, glyph in EXTENSION_DELIMITERS.items():
+            declaration = re.search(r'\\DeclareMathDelimiter\{\\' + command +
+                                    r'\}\s*\{\\math([a-z]+)\}\{largesymbols\}\{"([0-9A-F]+)\}', declarations)
+            classes[command], slot = declaration.groups()
+            slots[glyph] = int(slot, 16)
+            commands[command] = glyph
     family = ("letters" if face.startswith("cmmib") else "symbols" if face.startswith("cmbsy")
               else "operators" if face.startswith("cmbx") else None)
     if family:
@@ -358,6 +365,8 @@ def build_face(output, face, name, font_map, sources, declarations):
     if accents:
         result["accents"] = accents
         result["accentXHeight"] = tfm.fontdimens["XHEIGHT"]
+    if extension:
+        result.update(commands=commands, classes=classes, single=True)
     if overprint:
         result["commands"] = commands
     if bm:

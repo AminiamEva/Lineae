@@ -71,7 +71,7 @@ try {
     box.value=glyph;
     box.children=undefined;
     if(font.classes?.[command])box.type=font.classes[command];
-    const scale=font.inkScale??1;
+    const scale=(font.inkScale??1)*(font.glyphScales?.[glyph]??font.glyphScale??1);
     box.depth=metric[0]*scale;box.height=metric[1]*scale;box.italic=metric[2]*scale;box._width=metric[3]*scale;box.skew=0;
     if(scale!==1)box.setStyle("font-size",scale+"em");
     box.setStyle("font-family",JSON.stringify(font.glyphFamilies?.[box.value]??font.name));

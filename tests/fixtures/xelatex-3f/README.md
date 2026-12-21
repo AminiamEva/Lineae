@@ -97,6 +97,9 @@ replaces a letter under its accent through the article's undo history.
 Wide hats and tildes over flat ordinary atoms use the XeLaTeX width-based
 variant and the active CMEX optical size. A browser edit expands the hat
 when the nucleus grows and recovers the original variant on undo.
+Fixed-size group and moustache delimiters use their original CMEX outlines.
+The tests compare the kernel and AMS script sizes as well as the open and
+close spacing around ordinary letters.
 
 A single-argument `\newcommand` that directly forwards its argument to
 `\bm` retains its authored name through formula edits. Indirect expansions
