@@ -478,6 +478,62 @@ test('XeLaTeX preserves the atom class of fixed bold delimiters', {
   assert.deepEqual(advances.map(([, value]) => Number(value)), cases.map(([, width]) => width));
 }));
 
+test('XeLaTeX selects wide bold accent variants by physical nucleus width', {
+  skip: process.env.LINEAE_XE_ORACLE !== '1',
+}, () => withXeLaTeXOracle(({compile, fonts}) => {
+  const data = JSON.parse(readFileSync(new URL('../apps/web/assets/fonts/xe-alphabets/metrics.json', import.meta.url)));
+  const samples = [
+    ['', 'widehat', 'x', 10, 'b'], ['', 'widehat', 'xy', 10, 'c'],
+    ['\\displaystyle', 'widehat', 'xyz', 10, 'd'], ['', 'widetilde', 'xyz', 10, 'g'],
+    ['\\scriptstyle', 'widehat', 'xyz', 7, 'd'], ['\\scriptscriptstyle', 'widetilde', 'xyz', 5, 'f'],
+  ];
+  for (const optical of [false, true]) {
+    const declarations = optical ? ['\\usepackage{amsmath,bm}'] : ['\\usepackage{bm}'];
+    const records = samples.map(([style, accent, base, size, slot]) => {
+      const face = data['cmmib' + size];
+      const extension = optical && size !== 10 ? 7 : 10;
+      const mark = data['cmex' + extension + '-wide-accents'];
+      const markSize = extension === 7 ? size : 10;
+      const chosen = optical && size === 5 ? 'g' : slot;
+      const glyph = String.fromCodePoint(0xE100 + chosen.charCodeAt(0));
+      assert.ok(mark.accents[accent].includes(glyph));
+      const [accentDepth, accentHeight, accentItalic, accentWidth] = mark.glyphs[glyph];
+      const width = [...base].reduce((total, letter) => {
+        const [, , italic, advance] = face.glyphs[letter];
+        return total + (italic + advance) * size;
+      }, 0);
+      const height = Math.max(...[...base].map(letter => face.glyphs[letter][1])) * size;
+      const depth = Math.max(...[...base].map(letter => face.glyphs[letter][0])) * size;
+      const skew = base.length === 1 ? face.accentSkew[base] * size : 0;
+      return {latex: style + '\\bm{\\' + accent + '{' + base + '}}', chosen,
+        shift: (width - (accentWidth + accentItalic) * markSize) / 2 + skew,
+        box: [width, height + (accentHeight + accentDepth) * markSize -
+          Math.min(height, mark.accentXHeight * markSize), depth]};
+    });
+    const body = ['\\tracingoutput=1\\showboxbreadth=99\\showboxdepth=99',
+      ...records.map(({latex}) => '\\setbox0=\\hbox{$' + latex +
+        '$}\\typeout{LINEAE-WIDE: \\the\\wd0,\\the\\ht0,\\the\\dp0}\\shipout\\copy0')];
+    const name = optical ? 'wide-accents-ams' : 'wide-accents-stock';
+    const {status, stdout, log} = compile(name, makeDocument(declarations, body));
+    assert.equal(status, 0, stdout);
+    const boxes = [...stdout.matchAll(/^LINEAE-WIDE: ([\d.]+)pt,([\d.]+)pt,([\d.]+)pt/gm)];
+    const traces = log.split(/^LINEAE-WIDE: .+$/m).slice(1);
+    assert.equal(boxes.length, records.length);
+    for (const [index, [, ...measured]] of boxes.entries()) {
+      const {chosen, shift, box} = records[index];
+      const traceShift = Number(/^\.\.\\hbox.*shifted (-?[\d.]+)/m.exec(traces[index])?.[1] ?? '0');
+      assert.ok(Math.abs(traceShift - shift) < .0003, traces[index]);
+      assert.match(traces[index], new RegExp('\\\\OMX/cmex/m/n/\\d+ ' + chosen + '$', 'm'));
+      assert.ok(measured.every((value, axis) => Math.abs(Number(value) - box[axis]) < .0003),
+        JSON.stringify({name, index, measured, box}));
+    }
+    const pdf = fonts(name);
+    assert.equal(pdf.status, 0, pdf.stderr);
+    assert.match(pdf.stdout, /CMEX10/);
+    assert.equal(pdf.stdout.includes('CMEX7'), optical);
+  }
+}));
+
 test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
   skip: process.env.LINEAE_XE_ORACLE !== '1',
 }, () => withXeLaTeXOracle(({compile, fonts}) => {

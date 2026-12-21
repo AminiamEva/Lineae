@@ -41,7 +41,7 @@ async function verify() {
         return {file, status: face.status, maximumError};
       }));
     });
-    assert.equal(fontResults.length, 35);
+    assert.equal(fontResults.length, 37);
     for (const face of fontResults) {
       assert.equal(face.status, 'loaded', face.file);
       assert.ok(face.maximumError < 0.02, JSON.stringify(face));
@@ -741,17 +741,21 @@ async function verify() {
     const otherAccents = ['acute', 'grave', 'ddot', 'breve', 'check', 'dot', 'mathring'];
     const accentSource = '% !TEX program = xelatex\n\\documentclass{article}\n\\usepackage{bm}\n\\begin{document}\n' +
       'Accents $\\bm{\\hat{x}}$, $\\bm{\\vec{v}}$, $\\bm{\\bar{\\alpha}}$, $\\bm{\\tilde{A}}$.\n\n' +
-      'Styles $\\scriptstyle\\bm{\\hat x}$ and $\\scriptscriptstyle\\bm{\\hat{x}}$. $\\bm{\\widehat{xyz}}$.\n\n' +
-      otherAccents.map(name => '$\\bm{\\' + name + '{x}}$').join(', ') + '.\n\\end{document}\n';
+      'Styles $\\scriptstyle\\bm{\\hat x}$ and $\\scriptscriptstyle\\bm{\\hat{x}}$. $\\bm{\\widehat{\\frac{a}{b}}}$.\n\n' +
+      otherAccents.map(name => '$\\bm{\\' + name + '{x}}$').join(', ') + '.\n\n' +
+      'Wide $\\bm{\\widehat{x}}$, $\\bm{\\widehat{xyz}}$, $\\bm{\\widetilde{xyz}}$, ' +
+      '$\\scriptstyle\\bm{\\widehat{xyz}}$ and $\\scriptscriptstyle\\bm{\\widetilde{xyz}}$.\n\\end{document}\n';
     await page.locator('#file').setInputFiles({name: 'bold-accents.tex', mimeType: 'text/plain', buffer: Buffer.from(accentSource)});
     const accented = page.locator('.ProseMirror math-field');
     await page.waitForFunction(count => {
       const fields = [...document.querySelectorAll('.ProseMirror math-field')];
-      return fields.length === count && fields.every(field => field.shadowRoot?.querySelector('.ML__accent-body [style*="Lineae Bold Math"]'));
+      return fields.length === count + 5 &&
+        fields.slice(0, count).every(field => field.shadowRoot?.querySelector('.ML__accent-body [style*="Lineae Bold Math"]')) &&
+        fields.slice(count).every(field => field.shadowRoot?.querySelector('.ML__accent-body [style*="Lineae Wide Accents Ten"]'));
     }, 6 + otherAccents.length, {timeout: 8000});
-    const accents = await accented.evaluateAll(fields => fields.slice(0, 6).map(field => {
+    const accents = await accented.evaluateAll((fields, narrow) => [...fields.slice(0, 6), ...fields.slice(narrow)].map(field => {
       const root = field.shadowRoot;
-      const mark = root.querySelector('.ML__accent-body [style*="Lineae Bold Math"]');
+      const mark = root.querySelector('.ML__accent-body [style*="Lineae"]');
       const base = [...root.querySelectorAll('[style*="Lineae Bold Math"]')].find(glyph => glyph !== mark);
       const measure = glyph => {
         const marker = document.createElement('span');
@@ -764,17 +768,19 @@ async function verify() {
       const origin = measure(base);
       return [root.querySelector('.ML__base').getBoundingClientRect().width * 72.27 / 96,
         ...measure(mark).map((position, axis) => (position - origin[axis]) * 72.27 / 96)];
-    }));
+    }), 6 + otherAccents.length);
     const accentBoxes = [
       [6.59027, .7396, 0], [6.037, -.31134, 0], [7.60645, 1.24768, 0], [8.6944, 3.06943, -2.41667],
       [5.16182, .56424, 0], [4.32983, .47052, 0],
+      [6.59027, .83679, -.1389], [18.83562, 2.19557, -.1389], [18.83562, 2.19557, -.1389],
+      [14.86418, .20985, 0], [12.54965, 1.27483, 0],
     ];
     for (const [index, box] of accents.entries()) {
       assert.ok(box.every((dimension, axis) => Math.abs(dimension - accentBoxes[index][axis]) < .04),
         JSON.stringify({actual: accents, expected: accentBoxes}));
     }
     const initialAccent = await snapshot();
-    assert.equal(initialAccent.content[1].content.find(node => node.type === 'rawInline').attrs.source, '$\\bm{\\widehat{xyz}}$');
+    assert.equal(initialAccent.content[1].content.find(node => node.type === 'rawInline').attrs.source, '$\\bm{\\widehat{\\frac{a}{b}}}$');
     const firstAccent = accented.first();
     await firstAccent.click();
     await firstAccent.evaluate(node => {
@@ -789,6 +795,26 @@ async function verify() {
     assert.deepEqual(await snapshot(), initialAccent);
     assert.equal(await editorCommand('redo'), true);
     assert.deepEqual(await snapshot(), editedAccent);
+    await editorCommand('undo');
+    const firstWideAccent = accented.nth(6 + otherAccents.length);
+    const wideGlyph = field => field.shadowRoot?.querySelector('.ML__accent-body [style*="Lineae Wide Accents"]')?.textContent;
+    assert.equal(await firstWideAccent.evaluate(wideGlyph), '\uE162');
+    await firstWideAccent.click();
+    await firstWideAccent.evaluate(node => {
+      const index = node._mathfield.model.atoms.findIndex(atom => atom.value === 'x');
+      node.selection = {ranges: [[index - 1, index]], direction: 'forward'};
+      node.executeCommand(['insert', 'xyz']);
+    });
+    await page.waitForFunction(() => document.querySelector('.ProseMirror').editor.state.doc.child(3)
+      .content.content.filter(node => node.attrs.latex === '\\bm{\\widehat{xyz}}').length === 2,
+    null, {timeout: 5000});
+    assert.equal(await firstWideAccent.evaluate(wideGlyph), '\uE164');
+    const editedWideAccent = await snapshot();
+    assert.equal(await editorCommand('undo'), true);
+    assert.deepEqual(await snapshot(), initialAccent);
+    assert.equal(await firstWideAccent.evaluate(wideGlyph), '\uE162');
+    assert.equal(await editorCommand('redo'), true);
+    assert.deepEqual(await snapshot(), editedWideAccent);
     await editorCommand('undo');
     await page.locator('[data-source-mode=source]').click();
     assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), accentSource);
@@ -848,6 +874,7 @@ async function verify() {
       await page.locator('[data-source-mode=body]').click();
       const source = '% !TEX program = xelatex\n\\documentclass{article}\n' + packages + '\n\\begin{document}\n' +
         'Relation $x\\bm{\\mapsto}y$. Script $\\scriptstyle\\bm{\\sum}$ and $\\scriptscriptstyle\\bm{\\int}$.\n\n' +
+        'Wide $\\scriptstyle\\bm{\\widehat{xyz}}$. ' +
         'Operators $\\bm{\\sum}_{i}^{n}$ and $\\boldsymbol{\\sum}_{i}^{n}$.\n\\end{document}\n';
       await page.locator('#file').setInputFiles({name: name + '.tex', mimeType: 'text/plain', buffer: Buffer.from(source)});
       const optical = name !== 'amsbsy-after';
@@ -856,15 +883,17 @@ async function verify() {
         const editor = document.querySelector('.ProseMirror')?.editor;
         const fields = document.querySelectorAll('.ProseMirror math-field');
         const face = optical ? 'Lineae Overprinted Operators AMS Script' : 'Lineae Overprinted Operators Script';
-        return editor?.state.doc.attrs.layoutPreamble.includes(packages) && fields.length === (aliasOwnedByBm ? 5 : 4) &&
+        const accentFace = optical ? 'Lineae Wide Accents Seven' : 'Lineae Wide Accents Ten';
+        return editor?.state.doc.attrs.layoutPreamble.includes(packages) && fields.length === (aliasOwnedByBm ? 6 : 5) &&
           fields[1].shadowRoot?.querySelector('[style*="' + face + '"]') &&
-          fields[3].shadowRoot?.querySelector('[style*="Lineae Overprinted Operators Text"]');
+          fields[3].shadowRoot?.querySelector('[style*="' + accentFace + '"]') &&
+          fields[4].shadowRoot?.querySelector('[style*="Lineae Overprinted Operators Text"]');
       }, {packages, optical, aliasOwnedByBm});
       const measured = await operators.evaluateAll(async fields => {
         await document.fonts.load('italic 10pt "Lineae Math Italic 10"', 'xy');
         return fields.map(field => field.shadowRoot.querySelector('.ML__base').getBoundingClientRect().width * 72.27 / 96);
       });
-      const expected = [28.03223, optical ? 8.71387 : 10.86665, optical ? 4.07141 : 6.88887, 16.44331, 16.44331];
+      const expected = [28.03223, optical ? 8.71387 : 10.86665, optical ? 4.07141 : 6.88887, 14.86418, 16.44331, 16.44331];
       for (const [index, width] of measured.entries()) {
         assert.ok(Math.abs(width - expected[index]) < .04, JSON.stringify({name, measured}));
       }

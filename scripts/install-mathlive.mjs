@@ -98,13 +98,17 @@ try {
     'let o=Math.min(i.height,Je),a;if(exact){' +
     'const ink=new M(exact.glyph,{fontFamily:"Main-Regular"});ink.width=exact.width*scale;' +
     'ink.height=exact.height*scale;ink.depth=exact.depth*scale;' +
-    'ink.setStyle("font-family",JSON.stringify(exact.name));ink.setStyle("font-size",scale+"em");' +
+    'ink.setStyle("font-family",JSON.stringify(exact.name));ink.setStyle("font-size",exact.scale*scale+"em");' +
     'ink.setStyle("font-style","normal");ink.setStyle("font-weight","normal");' +
     'a=new M(ink,{classes:"ML__accent-body"});a.width=0;a.setStyle("width","0em");o=exact.overlap*scale;' +
     '}else if(this.svgAccent)');
   replaceOnce('let s=(i.width-a.width)/2+i.left+2*n;', 'let s=exact?exact.shift*scale+"em":(i.width-a.width)/2+i.left+2*n;');
   replaceOnce('{box:a,marginLeft:s,classes:["ML__center"]}',
     '{box:a,marginLeft:s,classes:exact?[]:["ML__center"]}');
+  replaceOnce('a=new te({shift:0,children:[{box:new M(i)},-o,',
+    'a=new te({shift:0,lineaeExactPositions:Boolean(exact),children:[{box:new M(i)},-o,');
+  replaceOnce('x.setStyle("top",-n-l-b.depth,"em")',
+    'x.setStyle("top",t.lineaeExactPositions?(-n-l-b.depth)+"em":-n-l-b.depth,"em")');
   // scalingFactor is relative to the parent. TeX's scriptspace is fixed
   // even inside a script, so normalize it against the full style scale.
   replaceOnce('let d=.5/Pt/e.scalingFactor,h=null',

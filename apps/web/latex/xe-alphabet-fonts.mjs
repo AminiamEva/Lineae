@@ -13,7 +13,7 @@ const alphabetOpening = /^(?<prefix>(?:\s*(?<style>\\(?:textstyle|displaystyle|s
 const unbracedBold = /^(?<prefix>(?:\s*(?<style>\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle)))?(?<before>[A-Za-z0-9\s]*))(?<opening>\\(?<command>bm|boldsymbol|hm|heavysymbol)(?![A-Za-z])\s*)(?<letters>\\(?:[A-Za-z]+|[{}|])|[-A-Za-z0-9+=<>!?:;,.*/()[\]|])(?<after>[A-Za-z0-9\s]*)$/;
 const operatorScripts = /^\s*(?:\\(?:limits|nolimits|displaylimits)\s*)?(?:[_^]\s*(?:[A-Za-z0-9]|\{\s*[A-Za-z0-9]\s*\})\s*){1,2}$/;
 const boldScriptedAtom = /^(?<base>\\[A-Za-z]+|[A-Za-z0-9])(?<tail>\s*(?:\\(?:limits|nolimits|displaylimits)\s*)?(?:[_^]\s*(?:[A-Za-z0-9]|\{\s*[A-Za-z0-9]\s*\})\s*){1,2})$/;
-const boldAccentedAtom = /^\\(?<accent>[A-Za-z]+)(?![A-Za-z])\s*(?:\{\s*(?<braced>\\[A-Za-z]+|[A-Za-z0-9])\s*\}|(?<token>\\[A-Za-z]+|[A-Za-z0-9]))$/;
+const boldAccentedAtom = /^\\(?<accent>[A-Za-z]+)(?![A-Za-z])\s*(?:\{(?<braced>[^{}]+)\}|(?<token>\\[A-Za-z]+|[A-Za-z0-9]))$/;
 const macroDefinition = /^\\(?:def|gdef|edef|xdef|let|futurelet|mathchardef|Umathchardef|newcommand|renewcommand|providecommand|DeclareRobustCommand)$/;
 const stockMathInternals = /^(?:bm@.*|bmmax|hmmax|mathnormal|mathrsfs|mathbcal|mathbfcal|mathbfscr|mathbscr|hm|heavysymbol|mapstochar|joinrel|relbar|Relbar|lhook|rhook|@vereq|c@ncel)$/;
 const stockBoldPackages = new Set(['bm', 'amsmath', 'amsbsy', 'amsfonts', 'amssymb']);
@@ -156,7 +156,11 @@ export async function loadXeAlphabetFonts(preamble) {
   ]));
   if (articleSize === 10 && commands.get('bm')?.face) {
     for (const style of ['display', 'text', 'script', 'scriptscript']) files.add('cmex-pmb-' + style);
-    if (amsExtensions) files.add('cmex7-pmb-script');
+    files.add('cmex10-wide-accents');
+    if (amsExtensions) {
+      files.add('cmex7-pmb-script');
+      files.add('cmex7-wide-accents');
+    }
   }
   await Promise.all([...files].filter(file => Object.hasOwn(fontData, file)).map(file => {
     if (loadedFonts.has(file)) return;
@@ -209,7 +213,7 @@ export function verifiedXeAlphabet(latex, preamble, commands) {
   let font = faces.find(face => hasGlyphs(face, letters)) ??
     (boldMath ? boldExpression(faces, letters) ??
       (overprintAvailable && overprintedOperator(letters, style, profile.amsExtensions)) : null);
-  if (!font && boldMath && !nested && !adjacent && !operatorLimits) font = boldAccent(faces, letters);
+  if (!font && boldMath && !nested && !adjacent && !operatorLimits) font = boldAccent(faces, letters, style, profile);
   if (!font && inside && uniqueScripts(inside.tail)) {
     const operator = overprintedOperator(inside.base, style, profile.amsExtensions);
     const ordinary = !inside.tail.includes('\\') && faces.find(face => ordinaryBoldGlyph(face, inside.base));
@@ -275,23 +279,47 @@ function ordinaryBoldGlyph(font, token) {
     (font.classes?.[token.slice(1)] ?? 'ord') === 'ord';
 }
 
-function boldAccent(faces, latex) {
+function boldAccent(faces, latex, style, profile) {
   const match = boldAccentedAtom.exec(latex)?.groups;
   if (!match) return null;
-  const base = match.braced ?? match.token;
-  const baseFont = faces.find(face => ordinaryBoldGlyph(face, base));
-  const accentFont = faces.find(face => Object.hasOwn(face.accents ?? {}, match.accent));
-  if (!baseFont || !accentFont) return null;
-  const baseGlyph = baseFont.commands?.[base.slice(1)] ?? base;
-  if (!/^[\p{Script=Greek}A-Za-z0-9ıȷ]$/u.test(baseGlyph)) return null;
-  const glyph = accentFont.accents[match.accent];
+  const body = match.braced ?? match.token;
+  const tokens = body.match(boldTokens);
+  if (!tokens || tokens.join('') !== body.replace(/\s/g, '')) return null;
+  const nucleus = [];
+  for (const base of tokens) {
+    const face = faces.find(candidate => ordinaryBoldGlyph(candidate, base));
+    if (!face) return null;
+    const glyph = face.commands?.[base.slice(1)] ?? base;
+    if (!/^[\p{Script=Greek}A-Za-z0-9ıȷ]$/u.test(glyph)) return null;
+    nucleus.push({face, glyph});
+  }
+  let baseHeight = 0, baseWidth = 0;
+  for (const [index, {face, glyph}] of nucleus.entries()) {
+    const [, height, italic, width] = face.glyphs[glyph];
+    const next = nucleus[index + 1];
+    baseHeight = Math.max(baseHeight, height);
+    baseWidth += width + italic + (face === next?.face ? face.kerning?.[glyph]?.[next.glyph] ?? 0 : 0);
+  }
+  const scriptScale = style === '\\scriptstyle' ? .7 : style === '\\scriptscriptstyle' ? .5 : 1;
+  const extension = profile.amsExtensions && scriptScale !== 1 ? 'cmex7' : 'cmex10';
+  const fixedFace = faces.find(face => Object.hasOwn(face.accents ?? {}, match.accent));
+  const accentFont = fixedFace ?? (profile.articleSize === 10 && loadedFonts.get(extension + '-wide-accents'));
+  const variants = accentFont?.accents?.[match.accent];
+  if (!variants || fixedFace && nucleus.length !== 1) return null;
+  const scale = !fixedFace && extension === 'cmex10' ? 1 / scriptScale : 1;
+  const glyph = fixedFace ? variants :
+    variants.findLast(candidate => accentFont.glyphs[candidate][3] * scale <= baseWidth) ?? variants[0];
   const [depth, height, italic, width] = accentFont.glyphs[glyph];
-  const [, baseHeight, baseItalic, baseWidth] = baseFont.glyphs[baseGlyph];
-  // XeTeX centers a fixed accent over the clean nucleus, including its
-  // italic correction, then applies the nucleus font's skew kern.
-  return {...baseFont, accent: {command: '\\' + match.accent, name: accentFont.name, glyph, depth, height, width,
-    shift: (baseWidth + baseItalic - width - italic) / 2 + (baseFont.accentSkew?.[baseGlyph] ?? 0),
-    overlap: Math.min(baseHeight, accentFont.accentXHeight)}};
+  const {face: baseFont, glyph: baseGlyph} = nucleus[0];
+  const skew = nucleus.length === 1 ? baseFont.accentSkew?.[baseGlyph] ?? 0 : 0;
+  // XeTeX centers the accent over the clean nucleus, including its
+  // italic correction, after choosing a variant by the nucleus width.
+  const accent = {command: '\\' + match.accent, name: accentFont.name, glyph, scale,
+    depth: depth * scale, height: height * scale, width: width * scale,
+    shift: (baseWidth - (width + italic) * scale) / 2 + skew,
+    overlap: Math.min(baseHeight, accentFont.accentXHeight * scale)};
+  if (nucleus.length === 1) return {...baseFont, accent};
+  return {...mergeBoldFaces(new Set(nucleus.map(({face}) => face))), mixed: true, accent};
 }
 
 function overprintedOperator(latex, style, amsExtensions) {

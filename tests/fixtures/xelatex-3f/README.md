@@ -92,3 +92,6 @@ Fixed bold accents use their native font's x-height and the italic base's
 skew kern. The oracle checks the accent shifts and box dimensions in text,
 display and script styles. Chromium compares the component origins and
 replaces a letter under its accent through the article's undo history.
+Wide hats and tildes over flat ordinary atoms use the XeLaTeX width-based
+variant and the active CMEX optical size. A browser edit expands the hat
+when the nucleus grows and recovers the original variant on undo.

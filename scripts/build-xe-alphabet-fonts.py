@@ -53,6 +53,8 @@ FACES = {
     "cmex-pmb-script": "Lineae Overprinted Operators Script",
     "cmex-pmb-scriptscript": "Lineae Overprinted Operators Small Script",
     "cmex7-pmb-script": "Lineae Overprinted Operators AMS Script",
+    "cmex10-wide-accents": "Lineae Wide Accents Ten",
+    "cmex7-wide-accents": "Lineae Wide Accents Seven",
 }
 OUTLINES = {
     "cmmib6.pfb": "73a26cbc9db541823dee42dac89446b6d3b7e95f6f5cd20dda121b5e3dcc94f4",
@@ -207,14 +209,15 @@ def load_outline(face, font_map, sources):
     return sources[source], float(slant[1]) if slant else 0
 
 
-def build_face(output, face, name, font_map, sources):
+def build_face(output, face, name, font_map, sources, declarations):
     rsfs = face.startswith("rsfs")
     chancery = face.startswith("urwchancal")
     factor = 1.15 if face == "urwchancal-115" else 1
     bm = face.startswith(("cmmib", "cmbx", "cmbsy"))
-    outline_face, _, overprint = face.partition("-pmb-")
+    wide_accents = face.endswith("-wide-accents")
+    outline_face, _, overprint = face.removesuffix("-wide-accents").partition("-pmb-")
     tfm_owner = {"cmex": "cmex10", "urwchancal-115": "urwchancal"}.get(outline_face, outline_face)
-    style_scale = PMB_STYLE_SCALE[overprint] if tfm_owner == "cmex10" else 1
+    style_scale = PMB_STYLE_SCALE[overprint] if overprint and tfm_owner == "cmex10" else 1
     tfm_path = Path(tex_file(tfm_owner + ".tfm"))
     tfm = TFM(tfm_path)
     letters = string.ascii_uppercase if rsfs or chancery else string.ascii_letters
@@ -239,12 +242,24 @@ def build_face(output, face, name, font_map, sources):
         slots = {glyph: tfm.chars[slot].get("nextlarger", slot) if overprint == "display" else slot
                  for glyph, slot in PMB_OPERATORS.values()}
         factor = 1 / style_scale
+    elif wide_accents:
+        slots = {}
+        for command in ("widehat", "widetilde"):
+            declaration = re.search(r'\\DeclareMathAccent\{\\' + command +
+                                    r'\}\{\\mathord\}\{largesymbols\}\{"([0-9A-F]+)\}', declarations)
+            variants = []
+            slot = int(declaration[1], 16)
+            while slot is not None:
+                glyph = chr(0xE100 + slot)
+                slots[glyph] = slot
+                variants.append(glyph)
+                slot = tfm.chars[slot].get("nextlarger")
+            accents[command] = variants
     family = ("letters" if face.startswith("cmmib") else "symbols" if face.startswith("cmbsy")
               else "operators" if face.startswith("cmbx") else None)
     if family:
         names = DIRECT_BOLD_GLYPHS.get(family, "").split()
         glyphs_by_command = dict(zip(names[::2], names[1::2], strict=True))
-        declarations = re.sub(r"%[^\r\n]*", "", Path(tex_file("fontmath.ltx")).read_text(encoding="utf-8"))
         references = re.findall(r'\\DeclareMath(?:Symbol|Delimiter)\{\\([A-Za-z]+|\|)\}\s*\{\\math([a-z]+)\}\s*\{'
                                 + family + r'\}\{"([0-9A-F]+)\}', declarations)
         for command, category, slot_text in references:
@@ -340,6 +355,9 @@ def build_face(output, face, name, font_map, sources):
         license_description = "GNU General Public License, see urw-chancery-source/COPYING"
     write_font(output / (face + ".otf"), name, cmap, glyphs, advances, notices, license_description)
     result = {"name": name, "glyphs": metrics}
+    if accents:
+        result["accents"] = accents
+        result["accentXHeight"] = tfm.fontdimens["XHEIGHT"]
     if overprint:
         result["commands"] = commands
     if bm:
@@ -349,9 +367,6 @@ def build_face(output, face, name, font_map, sources):
             result["classes"] = classes
         if literal_glyphs:
             result["characters"] = literal_glyphs
-        if accents:
-            result["accents"] = accents
-            result["accentXHeight"] = tfm.fontdimens["XHEIGHT"]
         if family == "letters":
             # omlcmm.fd gives the math-italic family skewchar=127.
             skew = {glyph: tfm.kerning[slot][127] for glyph, slot in slots.items()
@@ -487,7 +502,8 @@ def main(output):
     font_map = {line.split()[0]: line for line in fd.read_text(encoding="latin-1").splitlines()
                 if line and not line.startswith(("%", " "))}
     sources = {}
-    metrics = {face: build_face(output, face, name, font_map, sources) for face, name in FACES.items()}
+    declarations = re.sub(r"%[^\r\n]*", "", Path(tex_file("fontmath.ltx")).read_text(encoding="utf-8"))
+    metrics = {face: build_face(output, face, name, font_map, sources, declarations) for face, name in FACES.items()}
     metrics.update(build_compound_relations(output, fd, font_map, sources))
     (output / "metrics.json").write_text(json.dumps(metrics, sort_keys=True, separators=(",", ":")) + "\n",
                                          encoding="utf-8", newline="\n")
