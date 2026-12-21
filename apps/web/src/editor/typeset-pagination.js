@@ -2955,8 +2955,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         let blankBefore=true,blankAfter=true;
         if(offset!==-1){
           sourceCursor=offset+source.length;
-          blankBefore=/(?:\r\n|\r|\n)[ \t]*(?:\r\n|\r|\n)[ \t]*$/.test(layoutBody.slice(0,offset));
-          blankAfter=/^[ \t]*(?:\r\n|\r|\n)[ \t]*(?:\r\n|\r|\n)/.test(layoutBody.slice(sourceCursor));
+          // A single Windows CRLF must never backtrack into two line breaks.
+          blankBefore=/(?:\r\n|\r(?!\n)|\n)[ \t]*(?:\r\n?|\n)[ \t]*$/.test(layoutBody.slice(0,offset));
+          blankAfter=/^[ \t]*(?:\r\n|\r(?!\n)|\n)[ \t]*(?:\r\n?|\n)/.test(layoutBody.slice(sourceCursor));
         }
         const envName=delimiter?null:displayEnvironment(latex);
         const previous=children[index-1],following=children[index+1];

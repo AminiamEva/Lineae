@@ -30,6 +30,9 @@ export function createFormulaField(editor) {
 function computerModern(size) {
   const text = size === 12 ? 12 : 10, script = size === 10 ? 7 : 8;
   return `
+    /* Keep fractional advances on Linux even at small script sizes.
+       MathLive resets text-rendering on the inner formula, below the host. */
+    .ML__latex { text-rendering:geometricPrecision; }
     .ML__mathit { font-family:"Lineae Math Italic ${text}","Lineae Symbol 10","KaTeX_Math"; }
     .ML__cmr { font-family:"Lineae Roman ${text}","Lineae Symbol 10","Lineae Extension 10","KaTeX_Main"; }
     .lineae-script .ML__mathit { font-family:"Lineae Math Italic ${script}","Lineae Symbol ${script}","KaTeX_Math"; }

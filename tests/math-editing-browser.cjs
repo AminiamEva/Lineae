@@ -32,7 +32,8 @@ async function checkFormulaBoxes(page){
         [129.987,17.628,10.833],[148.750,20.587,10.833],[157.233,18.473,12.389]],
   };
   for(const size of [10,11,12]){
-    const text=source.replace('\\documentclass','\\documentclass['+size+'pt]');
+    const text=source.replace(/\r?\n/g,size===10?'\r\n':'\n')
+      .replace('\\documentclass','\\documentclass['+size+'pt]');
     await page.locator('#file').setInputFiles({name:'math'+size+'.tex',mimeType:'text/plain',buffer:Buffer.from(text)});
     await page.locator('.ProseMirror .math-display math-field').nth(5).waitFor({state:'attached'});
     for(const engine of ['lualatex','xelatex']){
