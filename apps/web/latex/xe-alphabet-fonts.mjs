@@ -1,6 +1,7 @@
 import {packageDeclarations, scientificPackageConfiguration} from './packages.mjs';
-import {scientificMathAlphabets} from './math-symbols.mjs';
+import {mathSymbols, scientificMathAlphabets} from './math-symbols.mjs';
 import {sourceStructure} from './source-structure.mjs';
+import {readBoldMathDeclaration} from './environment-definitions.mjs';
 
 const loadedFonts = new Map();
 const pendingFonts = new Map();
@@ -9,12 +10,34 @@ let fontManifest;
 
 const alphabetRun = /^(?<prefix>(?:\s*(?<style>\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle)))?(?<before>[A-Za-z0-9\s]*))(?<opening>\\(?<command>mathcal|mathscr|mathrsfs|mathbcal|mathbfcal|mathbfscr|mathbscr|bm|boldsymbol|hm|heavysymbol)\s*\{\s*)(?<letters>[^{}]*?)(?<closing>\s*\})(?<after>[A-Za-z0-9\s]*)$/;
 
+function alphabetInScripts(latex) {
+  let inner = latex, prefix = '', suffix = '', depth = 0;
+  for (let script; (script = /^(\s*[A-Za-z]\s*[_^]\s*\{)([\s\S]*)(\}\s*)$/.exec(inner));) {
+    if (depth === 2) return null;
+    prefix += script[1];
+    inner = script[2];
+    suffix = script[3] + suffix;
+    depth++;
+  }
+  const atom = alphabetRun.exec(inner)?.groups;
+  return atom && {atom, prefix, suffix, depth};
+}
+
 function alphabetProfile(preamble) {
   if (cachedAlphabets?.preamble === preamble) return cachedAlphabets;
   let article = false, changesMathStyle = false;
   let allocatedFamilies = 0;
+  const loads = packageDeclarations(preamble);
+  const bmLoad = loads.find(load => load.name === 'bm' && load.scope === 'document' && !load.opaque);
+  const aliases = new Map();
+  let aliasesOpaque = false;
   for (const token of sourceStructure(preamble ?? '')) {
     if (token.topLevel && token.kind === 'begin' && token.value === '\\begin{document}') break;
+    // Literal declarations are authoritative here only without conditional
+    // execution, external source or competing macro definitions.
+    if ((token.kind === 'command' || token.kind === 'definition') &&
+      /^\\(?:if[A-Za-z]*|input|include|RequirePackageWithOptions|def|gdef|edef|xdef|let|futurelet|newcommand|renewcommand|providecommand|DeclareRobustCommand|AtBeginDocument)$/.test(token.value))
+      aliasesOpaque = true;
     if (token.kind !== 'command') continue;
     if (token.topLevel && token.value === '\\documentclass')
       article = /^\s*(?:\[\s*10pt\s*\])?\s*\{article\}/.test(preamble.slice(token.end));
@@ -22,18 +45,24 @@ function alphabetProfile(preamble) {
       if (token.topLevel) allocatedFamilies++;
       else changesMathStyle = true;
     }
-    if (/^\\(?:DeclareMathSizes|DeclareMathVersion|DeclareMathAlphabet|SetMathAlphabet|DeclareSymbolFont|SetSymbolFont|setmathfont|boldmath|mathversion)$/.test(token.value))
+    if (/^\\(?:DeclareMathSizes|DeclareMathVersion|DeclareMathAlphabet|SetMathAlphabet|DeclareSymbolFont|SetSymbolFont|setmathfont|boldmath|mathversion|scriptspace)$/.test(token.value))
       changesMathStyle = true;
+    if (/^\\(?:bmdefine|hmdefine|DeclareBoldMathCommand)$/.test(token.value)) {
+      const alias = bmLoad && token.topLevel && token.index >= bmLoad.to && readBoldMathDeclaration(preamble, token);
+      if (!alias) aliasesOpaque = true;
+      else if (mathSymbols.includes(alias.command) || /^(?:mathnormal|hm|heavysymbol)$/.test(alias.command))
+        changesMathStyle = true;
+      else aliases.set(alias.command, alias.body);
+    }
   }
   const configuration = scientificPackageConfiguration(preamble);
-  const loads = packageDeclarations(preamble);
   const bmStock = loads.every(load => load.name === 'bm' && !load.opaque && !load.optionsRaw);
   // Stock LaTeX owns four families. mathrsfs declares one more at load time.
   // Extra allocations with other providers require their own family contract.
   const familyBudget = allocatedFamilies === 0 ||
     (loads.length === 1 && loads[0].name === 'mathrsfs' && 4 + 1 + allocatedFamilies <= 16);
   return cachedAlphabets = {preamble, eligible: article && !changesMathStyle && familyBudget,
-    bmStock, commands: scientificMathAlphabets(configuration)};
+    bmStock, aliases: aliasesOpaque ? new Map() : aliases, commands: scientificMathAlphabets(configuration)};
 }
 
 function fontFiles(alphabet, style) {
@@ -60,6 +89,9 @@ export async function loadXeAlphabetFonts(preamble) {
   const files = new Set([...commands.values()].flatMap(alphabet => [
     ...fontFiles(alphabet), ...fontFiles(alphabet, '\\scriptstyle'), ...fontFiles(alphabet, '\\scriptscriptstyle'),
   ]));
+  if (commands.get('bm')?.face) {
+    for (const style of ['display', 'text', 'script', 'scriptscript']) files.add('cmex-pmb-' + style);
+  }
   await Promise.all([...files].filter(file => Object.hasOwn(fontData, file)).map(file => {
     if (loadedFonts.has(file)) return;
     if (pendingFonts.has(file)) return pendingFonts.get(file);
@@ -78,9 +110,21 @@ export async function loadXeAlphabetFonts(preamble) {
 export function verifiedXeAlphabet(latex, preamble, commands) {
   // A single scoped alphabet run in a 10pt article. Bold atoms can also
   // sit beside ordinary identifiers and numbers without changing their class.
-  const atom = alphabetRun.exec(latex)?.groups;
-  if (!atom) return null;
+  const run = alphabetInScripts(latex);
+  if (!run) {
+    const alias = /^(?<before>[A-Za-z0-9\s]*)\\(?<name>[A-Za-z]+)(?<after>[A-Za-z0-9\s]*)$/.exec(latex)?.groups;
+    if (!alias) return null;
+    const {before, name, after} = alias;
+    const body = alphabetProfile(preamble).aliases.get(name);
+    if (!body || /[{}]/.test(body)) return null;
+    const projected = verifiedXeAlphabet(before + '\\bm{' + body + '}' + after, preamble, commands);
+    if (!projected) return null;
+    return {...projected, aliasProjection: before + '\\' + projected.editorCommand + '{' + body + '}' + after};
+  }
+  const {atom, depth} = run;
   const {style, before, command, letters, after} = atom;
+  const nested = depth > 0;
+  if (nested && (style || before.trim() || after.trim())) return null;
   const profile = alphabetProfile(preamble);
   if (!profile.eligible) return null;
   const alphabet = (commands ?? profile.commands).get(command);
@@ -89,12 +133,14 @@ export function verifiedXeAlphabet(latex, preamble, commands) {
   const adjacent = Boolean(before.trim() || after.trim());
   if (adjacent && (!boldMath || (style && style !== '\\textstyle' && style !== '\\displaystyle'))) return null;
   if (alphabet?.scale !== 1 && !(alphabet?.face?.family === 'urwchancal' && alphabet.scale === 1.15)) return null;
-  const font = fontFiles(alphabet, style).map(file => loadedFonts.get(file))
-    .find(face => face && hasGlyphs(face, letters));
+  const mathStyle = nested ? (depth === 1 ? '\\scriptstyle' : '\\scriptscriptstyle') : style;
+  const faces = fontFiles(alphabet, mathStyle).map(file => loadedFonts.get(file)).filter(Boolean);
+  const font = faces.find(face => hasGlyphs(face, letters)) ??
+    (boldMath ? boldExpression(faces, letters) ?? (!nested && overprintedOperator(letters, style)) : null);
   if (!font) return null;
-  if (boldMath) return {command, style, editorCommand: 'mathnormal', variant: 'normal', adjacent, ...font};
+  if (boldMath) return {command, style, editorCommand: 'mathnormal', variant: 'normal', adjacent, nested, ...font};
   const isScript = /(?:scr|rsfs)$/.test(command);
-  return {command, style, editorCommand: isScript ? 'mathscr' : 'mathcal',
+  return {command, style, nested, editorCommand: isScript ? 'mathscr' : 'mathcal',
     variant: isScript ? 'script' : 'calligraphic', ...font};
 }
 
@@ -105,17 +151,58 @@ function hasGlyphs(font, latex) {
       ? font.commands?.[token.trim().slice(1)] : (font.characters?.[token] ?? token))));
 }
 
-export function replaceXeBoldAtom(source, edited) {
+function overprintedOperator(latex, style) {
+  const mode = style?.slice(1).replace(/style$/, '') ?? 'text';
+  const face = loadedFonts.get('cmex-pmb-' + mode);
+  if (!face || !/^\\[A-Za-z]+$/.test(latex) || !Object.hasOwn(face.commands, latex.slice(1))) return null;
+  const displayFont = style ? null : loadedFonts.get('cmex-pmb-display');
+  if (!style && !displayFont) return null;
+  return {...face, overprint: true, displayFont};
+}
+
+function boldExpression(faces, latex) {
+  const source = latex.match(/\\[A-Za-z]+|[A-Za-z0-9+=<>-]/g);
+  if (!source || source.length < 2 || source.join('') !== latex.replace(/\s/g, '')) return null;
+  const operators = /^(?:[+=<>-]|\\times)$/;
+  if (source.some((token, index) => operators.test(token) &&
+    (index === 0 || index === source.length - 1 || operators.test(source[index - 1])))) return null;
+  const used = new Set();
+  for (const token of source) {
+    const face = faces.find(candidate => hasGlyphs(candidate, token));
+    if (!face) return null;
+    used.add(face);
+  }
+  const glyphs = {}, glyphFamilies = {}, kerning = {};
+  for (const face of used) {
+    Object.assign(kerning, face.kerning);
+    for (const [glyph, dimensions] of Object.entries(face.glyphs)) {
+      glyphs[glyph] = dimensions;
+      glyphFamilies[glyph] = face.name;
+    }
+  }
+  return {name: [...used].map(face => face.name).join(', '), glyphs, glyphFamilies, kerning, mixed: true};
+}
+
+export function replaceXeAlphabetAtom(source, edited) {
   // MathLive may drop the variant when a selected symbol is replaced.
   // Only reattach the owner's command if both neighboring runs match.
-  const original = alphabetRun.exec(source)?.groups;
-  if (!original || !/^(?:bm|boldsymbol|hm|heavysymbol)$/.test(original.command)) return null;
+  const run = alphabetInScripts(source);
+  if (!run) return null;
+  const {atom: original, depth} = run;
+  if (!depth && !/^(?:bm|boldsymbol|hm|heavysymbol)$/.test(original.command)) return null;
   const {prefix: before, opening, closing, after} = original;
-  const prefix = before.replace(/\s/g, '');
-  const suffix = after.replace(/\s/g, '');
-  const value = edited.replace(/\s/g, '');
+  const prefix = (run.prefix + before).replace(/\s/g, '');
+  const suffix = (after + run.suffix).replace(/\s/g, '');
+  // MathLive may omit the final pair of braces around a one-token script.
+  let value = edited.replace(/\s/g, '');
+  if (depth && !value.startsWith(prefix) && value.startsWith(prefix.slice(0, -1)) &&
+    value.endsWith(suffix.slice(1))) {
+    const start = prefix.length - 1;
+    const end = value.length - suffix.length + 1;
+    value = value.slice(0, start) + '{' + value.slice(start, end) + '}' + value.slice(end);
+  }
   if (!value.startsWith(prefix) || !value.endsWith(suffix) || value.length <= prefix.length + suffix.length)
     return null;
   const replacement = value.slice(prefix.length, value.length - suffix.length);
-  return before + opening + replacement + closing + after;
+  return run.prefix + before + opening + replacement + closing + after + run.suffix;
 }

@@ -24,6 +24,7 @@ async function verify() {
     assert.deepEqual(Buffer.from(await served.arrayBuffer()), await readFile('apps/web/editor.mjs'));
     browser = await chromium.launch();
     const page = await browser.newPage({locale: 'en-US'});
+    page.on('pageerror', error => console.error(error));
     await page.goto(origin);
     await page.waitForFunction(() => Boolean(document.querySelector('.ProseMirror')?.editor));
     const fontResults = await page.evaluate(async () => {
@@ -40,7 +41,7 @@ async function verify() {
         return {file, status: face.status, maximumError};
       }));
     });
-    assert.equal(fontResults.length, 20);
+    assert.equal(fontResults.length, 24);
     for (const face of fontResults) {
       assert.equal(face.status, 'loaded', face.file);
       assert.ok(face.maximumError < 0.02, JSON.stringify(face));
@@ -213,6 +214,45 @@ async function verify() {
     assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), source);
 
     await page.locator('[data-source-mode=body]').click();
+    const scripts = '% !TEX program = xelatex\n\\documentclass{article}\n\\usepackage{mathrsfs}\n\\begin{document}\n' +
+      'Superscript $x^{\\mathscr{A}}$, subscript $x_{\\mathscr{A}}$.\n\n' +
+      'Nested $x_{y_{\\mathscr{A}}}$.\n\\end{document}\n';
+    await page.locator('#file').setInputFiles({name: 'scripts.tex', mimeType: 'text/plain', buffer: Buffer.from(scripts)});
+    const scriptFields = page.locator('.ProseMirror math-field');
+    await page.waitForFunction(() => {
+      const fields = document.querySelectorAll('.ProseMirror math-field');
+      return fields.length === 3 && fields[2].shadowRoot?.querySelector('[style*="Lineae Script Five"]');
+    });
+    const scriptWidths = await scriptFields.evaluateAll(async fields => {
+      await Promise.all(['Lineae Math Italic 7', 'Lineae Math Italic 10']
+        .map(name => document.fonts.load('italic 10pt "' + name + '"', 'xy')));
+      return fields.map(field => {
+        const box = field.shadowRoot.querySelector('.ML__base');
+        return 10 * box.getBoundingClientRect().width / parseFloat(getComputedStyle(box).fontSize);
+      });
+    });
+    for (const [index, expected] of [14.11829, 14.11829, 17.24924].entries())
+      assert.ok(Math.abs(scriptWidths[index] - expected) < .03, JSON.stringify(scriptWidths));
+    const originalScripts = await snapshot();
+    const nestedScript = scriptFields.nth(2);
+    await nestedScript.click();
+    await nestedScript.evaluate(node => {
+      const index = node._mathfield.model.atoms.findIndex(atom => atom.value === 'A');
+      node.selection = {ranges: [[index - 1, index]], direction: 'forward'};
+      node.executeCommand(['insert', 'B']);
+    });
+    await page.waitForFunction(() => document.querySelector('.ProseMirror').editor.state.doc.child(1)
+      .content.content.some(node => node.attrs.latex === 'x_{y_{\\mathscr{B}}}'), null, {timeout: 5000});
+    const editedScripts = await snapshot();
+    assert.equal(await editorCommand('undo'), true);
+    assert.deepEqual(await snapshot(), originalScripts);
+    assert.equal(await editorCommand('redo'), true);
+    assert.deepEqual(await snapshot(), editedScripts);
+    assert.equal(await editorCommand('undo'), true);
+    await page.locator('[data-source-mode=source]').click();
+    assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), scripts);
+    await page.locator('[data-source-mode=body]').click();
+
     const boondox = '% !TEX program = xelatex\n\\documentclass{article}\n\\usepackage[cal=boondoxo, scr=boondox]{mathalfa}\n' +
       '\\begin{document}\nRegular $\\mathcal{A}$, bold $\\mathbfcal{A}$, script $\\mathbfscr{A}$.\n\\end{document}\n';
     await page.locator('#file').setInputFiles({name: 'boondox.tex', mimeType: 'text/plain', buffer: Buffer.from(boondox)});
@@ -268,13 +308,20 @@ async function verify() {
       'Latin $\\bm{A}$, Greek $\\boldsymbol{\\alpha}$.\n\n' +
       'Digit $\\bm{2}$, upper Greek $\\bm{\\Gamma}$, equals $\\bm{=}$, product $\\bm{\\times}$, minus $\\bm{-}$.\n\n' +
       'Relation $x\\bm{=}y$, binary $x\\bm{\\times}y$.\n\n' +
-      'Operator $\\bm{\\sum}$.\n\n' +
-      'Heavy $\\hm{A}$ and $\\heavysymbol{\\alpha}$.\n\\end{document}\n';
+      'Operator $\\bm{\\sum_{i}}$.\n\n' +
+      'Heavy $\\hm{A}$ and $\\heavysymbol{\\alpha}$.\n\n' +
+      'Mixed $\\bm{A+\\alpha}$, context $x\\bm{A+\\alpha}y$.\n\n' +
+      'Small $\\scriptstyle\\bm{A+\\alpha}$.\n\n' +
+      'Pairs $\\bm{dY}$, $\\bm{dj}$, $\\bm{df}$.\n\\end{document}\n';
     await page.locator('#file').setInputFiles({name: 'bold-symbols.tex', mimeType: 'text/plain', buffer: Buffer.from(bm)});
     await page.waitForFunction(() => {
       const fields = [...document.querySelectorAll('.ProseMirror math-field')];
-      return document.querySelector('.document-page')?.dataset.engine === 'xelatex' && fields.length === 11 &&
+      return document.querySelector('.document-page')?.dataset.engine === 'xelatex' && fields.length === 17 &&
         fields.every(field => field.shadowRoot?.querySelector('[style*="Lineae Bold Math"]'));
+    }, null, {timeout: 8000}).catch(async error => {
+      const values = await page.locator('.ProseMirror math-field').evaluateAll(fields => fields.map(field =>
+        [field.value, Boolean(field.shadowRoot?.querySelector('[style*="Lineae Bold Math"]'))]));
+      throw new Error('Bold formula rendering: ' + JSON.stringify(values), {cause:error});
     });
     const boldFields = page.locator('.ProseMirror math-field');
     const boldAdvances = await boldFields.evaluateAll(fields => fields.map(field => {
@@ -284,12 +331,15 @@ async function verify() {
         width: (glyph.getBoundingClientRect().width +
         parseFloat(style.marginRight)) / parseFloat(style.fontSize)};
     }));
-    assert.deepEqual(boldAdvances.map(row => row.symbol), ['A', 'α', '2', 'Γ', '=', '×', '−', '=', '×', 'A', 'α']);
+    assert.deepEqual(boldAdvances.map(row => row.symbol),
+      ['A', 'α', '2', 'Γ', '=', '×', '−', '=', '×', 'A', 'α', 'A', 'A', 'A', 'd', 'd', 'd']);
     assert.deepEqual(boldAdvances.map(row => row.family), [
       ...Array(2).fill('Lineae Bold Math Italic Ten'), ...Array(3).fill('Lineae Bold Math Roman Ten'),
       ...Array(2).fill('Lineae Bold Math Symbols Ten'),
       'Lineae Bold Math Roman Ten', 'Lineae Bold Math Symbols Ten',
       ...Array(2).fill('Lineae Bold Math Italic Ten'),
+      'Lineae Bold Math Italic Ten', 'Lineae Bold Math Italic Ten', 'Lineae Bold Math Italic Seven',
+      ...Array(3).fill('Lineae Bold Math Italic Ten'),
     ]);
     assert.ok(Math.abs(boldAdvances[0].width - 0.869440) < 0.004);
     assert.ok(Math.abs(boldAdvances[1].width - 0.760645) < 0.004);
@@ -320,7 +370,7 @@ async function verify() {
     });
     assert.deepEqual(missingBoldGlyphs, []);
     const originalBold = await snapshot();
-    assert.ok(originalBold.content[3].content.some(node => node.type === 'rawInline' && node.attrs.source === '$\\bm{\\sum}$'));
+    assert.ok(originalBold.content[3].content.some(node => node.type === 'rawInline' && node.attrs.source === '$\\bm{\\sum_{i}}$'));
     const latin = boldFields.nth(0);
     const greek = boldFields.nth(1);
     for (const [boldField, insertion, expected, paragraph] of [
@@ -343,7 +393,7 @@ async function verify() {
     }
     await latin.click();
     await latin.evaluate(node => { node.position = node.lastOffset; });
-    await page.keyboard.insertText('B');
+    await page.keyboard.insertText('=');
     await page.waitForFunction(() => document.querySelector('#status')?.textContent?.includes('Make this formula change'));
     assert.deepEqual(await snapshot(), originalBold);
     for (const [index, space] of [[7, 5 / 18], [8, 4 / 18]]) {
@@ -381,8 +431,89 @@ async function verify() {
     assert.equal(await editorCommand('redo'), true);
     assert.ok((await snapshot()).content[2].content.some(node => node.attrs?.latex === 'x\\bm{<}y'));
     await editorCommand('undo');
+    const mixedWidths = await boldFields.evaluateAll(async fields => {
+      await document.fonts.load('italic 10pt "Lineae Math Italic 10"', 'xy');
+      return fields.slice(11).map(field => {
+        const box = field.shadowRoot.querySelector('.ML__base');
+        return 10 * box.getBoundingClientRect().width / parseFloat(getComputedStyle(box).fontSize);
+      });
+    });
+    for (const [index, expected] of [29.68958, 40.66644, 19.89676, 16.0374, 10.14978, 10.96527].entries())
+      assert.ok(Math.abs(mixedWidths[index] - expected) < .04, JSON.stringify(mixedWidths));
+    const mixedBold = boldFields.nth(11);
+    await mixedBold.click();
+    const mixedEditInput = await mixedBold.evaluate(node => {
+      const index = node._mathfield.model.atoms.findIndex(atom => atom.value === 'A');
+      node.selection = {ranges: [[index - 1, index]], direction: 'forward'};
+      node.executeCommand(['insert', 'B']);
+      return node.value;
+    });
+    await page.waitForFunction(() => document.querySelector('.ProseMirror').editor.state.doc.child(5)
+      .content.content.some(node => node.attrs.latex?.replace(/\s/g, '') === '\\bm{B+\\alpha}'), null, {timeout: 5000})
+      .catch(error => {throw new Error('Mixed bold input: ' + mixedEditInput, {cause:error});});
+    const editedMixedBold = await snapshot();
+    assert.equal(await editorCommand('undo'), true);
+    assert.deepEqual(await snapshot(), originalBold);
+    assert.equal(await editorCommand('redo'), true);
+    assert.deepEqual(await snapshot(), editedMixedBold);
+    await editorCommand('undo');
     await page.locator('[data-source-mode=source]').click();
     assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), bm);
+
+    await page.locator('[data-source-mode=body]').click();
+    const overprint = '% !TEX program = xelatex\n\\documentclass{article}\n\\usepackage{bm}\n\\begin{document}\n' +
+      'Sum $\\bm{\\sum}$.\n\n\\[\\bm{\\sum}\\]\n\n' +
+      'Script $\\scriptstyle\\bm{\\sum}$, smaller $\\scriptscriptstyle\\bm{\\sum}$.\n\\end{document}\n';
+    await page.locator('#file').setInputFiles({name: 'bold-operator.tex', mimeType: 'text/plain', buffer: Buffer.from(overprint)});
+    const operators = page.locator('.ProseMirror math-field');
+    await page.waitForFunction(() => {
+      const expected = ['Text', 'Display', 'Script', 'Small Script'];
+      const fields = document.querySelectorAll('.ProseMirror math-field');
+      return fields.length === 4 && expected.every((style, index) => fields[index].shadowRoot
+        ?.querySelector('[style*="Lineae Overprinted Operators ' + style + '"]'));
+    }, null, {timeout: 8000});
+    const operatorWidths = await operators.evaluateAll(fields => fields.map(field => {
+      const glyph = field.shadowRoot.querySelector('[style*="Lineae Overprinted Operators"]');
+      const root = field.shadowRoot.querySelector('.ML__base');
+      return 10 * glyph.getBoundingClientRect().width / parseFloat(getComputedStyle(root).fontSize);
+    }));
+    for (const [index, expected] of [10.99998, 14.88887, 10.86665, 10.77779].entries())
+      assert.ok(Math.abs(operatorWidths[index] - expected) < .03, JSON.stringify(operatorWidths));
+    const originalOperator = await snapshot();
+    await operators.first().click();
+    await operators.first().evaluate(node => {
+      node.selection = {ranges: [[0, node.lastOffset]], direction: 'forward'};
+      node.executeCommand(['insert', '\\prod']);
+    });
+    await page.waitForFunction(() => document.querySelector('.ProseMirror').editor.state.doc.child(0)
+      .content.content.some(node => node.attrs.latex === '\\bm{\\prod}'), null, {timeout: 5000});
+    const editedOperator = await snapshot();
+    assert.equal(await editorCommand('undo'), true);
+    assert.deepEqual(await snapshot(), originalOperator);
+    assert.equal(await editorCommand('redo'), true);
+    assert.deepEqual(await snapshot(), editedOperator);
+    await editorCommand('undo');
+    await page.locator('[data-source-mode=source]').click();
+    assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), overprint);
+
+    await page.locator('[data-source-mode=body]').click();
+    const aliases = '% !TEX program = xelatex\n\\documentclass{article}\n\\usepackage{bm}\n' +
+      '\\DeclareBoldMathCommand[bold]{\\Balpha}{\\alpha}\n\\bmdefine\\Bplus{+}\n\\begin{document}\n' +
+      'Alias $\\Balpha$, operator $x\\Bplus y$, ordinary $x+1$.\n\\end{document}\n';
+    await page.locator('#file').setInputFiles({name: 'bold-aliases.tex', mimeType: 'text/plain', buffer: Buffer.from(aliases)});
+    const aliasFields = page.locator('.ProseMirror math-field');
+    await page.waitForFunction(() => {
+      const fields = document.querySelectorAll('.ProseMirror math-field');
+      return fields.length === 3 &&
+        fields[0].shadowRoot?.querySelector('[style*="Lineae Bold Math Italic Ten"]')?.textContent === 'α' &&
+        fields[1].shadowRoot?.querySelector('[style*="Lineae Bold Math Roman Ten"]')?.textContent === '+';
+    }, null, {timeout: 8000});
+    const aliasState = await snapshot();
+    assert.deepEqual(await aliasFields.evaluateAll(fields => fields.map(field => field.readOnly)), [true, true, false]);
+    await aliasFields.first().evaluate(node => node.executeCommand(['insert', 'B']));
+    assert.deepEqual(await snapshot(), aliasState);
+    await page.locator('[data-source-mode=source]').click();
+    assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), aliases);
 
     await page.locator('[data-source-mode=body]').click();
     const customHeavy = bm.split('\\begin{document}')[0].replace('\\usepackage{bm}', '\\DeclareMathVersion{heavy}\n\\usepackage{bm}') +

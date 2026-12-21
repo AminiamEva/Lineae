@@ -370,11 +370,23 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
           '\\typeout{LINEAE-ALPHABET ' + index + ': \\the\\wd0,\\the\\ht0,\\the\\dp0}';
       })));
     const preamble = ['\\listfiles', declaration, '\\tracinglostchars=3'];
+    const overprintBoxes = [];
     if (id === 'P017') specimen.push(
       '\\setbox0=\\hbox{$x_{y_{\\mathscr{A}}}$}\\typeout{LINEAE-NESTED: \\the\\wd0}',
+      '\\setbox0=\\hbox{$x^{\\mathscr{A}}$}\\typeout{LINEAE-SUP: \\the\\wd0}',
+      '\\setbox0=\\hbox{$x_{\\mathscr{A}}$}\\typeout{LINEAE-SUB: \\the\\wd0}',
     );
     if (id === 'P046') {
       preamble.push('\\DeclareBoldMathCommand{\\Balpha}{\\alpha}', '\\bmdefine\\Bplus{+}');
+      for (const [style, size] of [['display', 10], ['text', 10], ['script', 7], ['scriptscript', 5]]) {
+        const face = metrics['cmex-pmb-' + style];
+        for (const [command, glyph] of Object.entries(face.commands)) {
+          const [depth, height, , width] = face.glyphs[glyph];
+          const index = overprintBoxes.push({style, command, box: [width, height, depth].map(value => value * size)}) - 1;
+          specimen.push('\\setbox0=\\hbox{$\\' + style + 'style\\bm{\\' + command +
+            '}$}\\typeout{LINEAE-OVERPRINT ' + index + ': \\the\\wd0,\\the\\ht0,\\the\\dp0}');
+        }
+      }
       specimen.push(
         '\\ifx\\bm\\hm\\ifx\\bm\\heavysymbol\\typeout{LINEAE-BM-STOCK-HEAVY}\\fi\\fi',
         '\\setbox0=\\hbox{$x\\Bplus\\Balpha$}\\typeout{LINEAE-BM-DECLARATION: \\the\\wd0}',
@@ -382,11 +394,25 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
         '\\ifdim\\wd0=\\wd1\\typeout{LINEAE-BM-RELATION}\\fi',
         '\\setbox0=\\hbox{$x\\bm{+}x$}\\setbox1=\\hbox{$x\\mathbin{\\bm{+}}x$}',
         '\\ifdim\\wd0=\\wd1\\typeout{LINEAE-BM-BINARY}\\fi',
+        '\\setbox0=\\hbox{$\\bm{A+\\alpha}$}\\typeout{LINEAE-BM-MIXED: \\the\\wd0}',
+        '\\setbox0=\\hbox{$x\\bm{A+\\alpha}y$}\\typeout{LINEAE-BM-MIXED-CONTEXT: \\the\\wd0}',
+        '\\setbox0=\\hbox{$\\scriptstyle\\bm{A+\\alpha}$}\\typeout{LINEAE-BM-MIXED-SCRIPT: \\the\\wd0}',
+        '\\setbox0=\\hbox{$\\bm{dY}$}\\typeout{LINEAE-BM-PAIR-POS: \\the\\wd0}',
+        '\\setbox0=\\hbox{$\\bm{dj}$}\\typeout{LINEAE-BM-PAIR-NEG: \\the\\wd0}',
+        '\\setbox0=\\hbox{$\\bm{df}$}\\typeout{LINEAE-BM-PAIR-DF: \\the\\wd0}',
+        '\\setbox0=\\hbox{$\\bm{\\sum}$}\\typeout{LINEAE-BM-SUM: \\the\\wd0,\\the\\ht0,\\the\\dp0}',
+        '\\setbox0=\\hbox{$\\displaystyle\\bm{\\sum}$}\\typeout{LINEAE-BM-SUM-DISPLAY: \\the\\wd0,\\the\\ht0,\\the\\dp0}',
+        '\\setbox0=\\hbox{$\\scriptstyle\\bm{\\sum}$}\\typeout{LINEAE-BM-SUM-SCRIPT: \\the\\wd0,\\the\\ht0,\\the\\dp0}',
+        '\\setbox0=\\hbox{$\\scriptscriptstyle\\bm{\\sum}$}\\typeout{LINEAE-BM-SUM-SCRIPTSCRIPT: \\the\\wd0,\\the\\ht0,\\the\\dp0}',
       );
     }
     const {status, stdout} = compile(id, makeDocument(preamble, [...specimen, '$' + formula + '$']));
     assert.equal(status, 0, stdout);
-    if (id === 'P017') assert.match(stdout, /LINEAE-NESTED: 17\.24924pt/);
+    if (id === 'P017') {
+      assert.match(stdout, /LINEAE-NESTED: 17\.24924pt/);
+      assert.match(stdout, /LINEAE-SUP: 14\.11829pt/);
+      assert.match(stdout, /LINEAE-SUB: 14\.11829pt/);
+    }
     const boxes = [...stdout.matchAll(/^LINEAE-ALPHABET (\d+): (-?[\d.]+)pt,(-?[\d.]+)pt,(-?[\d.]+)pt/gm)];
     assert.equal(boxes.length, expected.length, id);
     for (const [index, [, number, ...measured]] of boxes.entries()) {
@@ -398,9 +424,26 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
       }
     }
     if (id === 'P046') {
+      const actual = [...stdout.matchAll(/^LINEAE-OVERPRINT (\d+): ([\d.]+)pt,([\d.]+)pt,([\d.]+)pt/gm)];
+      assert.equal(actual.length, overprintBoxes.length);
+      for (const [, index, ...dimensions] of actual) {
+        const {style, command, box} = overprintBoxes[Number(index)];
+        for (const [dimension, value] of dimensions.map(Number).entries())
+          assert.ok(Math.abs(value - box[dimension]) < .0003, style + ' ' + command + ' ' + value + ' != ' + box[dimension]);
+      }
       assert.match(stdout, /LINEAE-BM-DECLARATION: 26\.71045pt/);
       assert.match(stdout, /LINEAE-BM-RELATION/);
       assert.match(stdout, /LINEAE-BM-BINARY/);
+      assert.match(stdout, /LINEAE-BM-MIXED: 29\.68958pt/);
+      assert.match(stdout, /LINEAE-BM-MIXED-CONTEXT: 40\.66644pt/);
+      assert.match(stdout, /LINEAE-BM-MIXED-SCRIPT: 19\.89676pt/);
+      assert.match(stdout, /LINEAE-BM-PAIR-POS: 16\.0374pt/);
+      assert.match(stdout, /LINEAE-BM-PAIR-NEG: 10\.14978pt/);
+      assert.match(stdout, /LINEAE-BM-PAIR-DF: 10\.96527pt/);
+      assert.match(stdout, /LINEAE-BM-SUM: 10\.99998pt,7\.83336pt,2\.50006pt/);
+      assert.match(stdout, /LINEAE-BM-SUM-DISPLAY: 14\.88887pt,10\.83336pt,5\.50006pt/);
+      assert.match(stdout, /LINEAE-BM-SUM-SCRIPT: 10\.86665pt,6\.98335pt,3\.25006pt/);
+      assert.match(stdout, /LINEAE-BM-SUM-SCRIPTSCRIPT: 10\.77779pt,6\.4167pt,3\.75006pt/);
       assert.match(stdout, /LINEAE-BM-STOCK-HEAVY/);
     }
     const pdfFonts = fonts(id);

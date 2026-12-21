@@ -47,20 +47,44 @@ try {
   // An independently verified XeLaTeX alphabet face supplies both the ink
   // and box metrics. Keep MathLive's atom class, selection and serialization.
   const spacing='a.right=a.italic,this.bind(e,a),this.caret&&!this.superscript';
-  replaceOnce(spacing,'(lineaeApplyAlphabet(this,e,a)||(a.right=a.italic)),this.bind(e,a),this.caret&&!this.superscript');
+  replaceOnce(spacing,'(lineaeApplyAlphabet(this,e,a)||(a.right=lineaeScriptItalic(this,e,a.italic))),this.bind(e,a),this.caret&&!this.superscript');
   const measureBox='function gf(t,e){';
-  replaceOnce(measureBox,`function lineaeApplyAlphabet(atom,context,box){
+  replaceOnce(measureBox,`function lineaeScriptItalic(atom,context,italic){
+    if(context.getRegister("lineaeXeFractions")!==1||!context.getRegister("lineaeXeAlphabet")?.nested)return italic;
+    const scripts=atom.parent?atom.rightSibling:null;
+    return scripts?.type==="subsup"&&scripts.subscript&&!scripts.superscript?0:italic;
+  }
+  function lineaeApplyAlphabet(atom,context,box){
     if(context.getRegister("lineaeXeFractions")!==1)return false;
     const font=context.getRegister("lineaeXeAlphabet");
     if(!font||atom.mode!=="math"||atom.style.variant!==font.variant)return false;
     const metric=font.glyphs[box.value];
     if(!metric)return false;
     box.depth=metric[0];box.height=metric[1];box.italic=metric[2];box._width=metric[3];box.skew=0;
-    box.setStyle("font-family",JSON.stringify(font.name));
+    box.setStyle("font-family",JSON.stringify(font.glyphFamilies?.[box.value]??font.name));
     box.setStyle("font-style","normal");box.setStyle("font-weight","normal");
-    box.setStyle("margin-right",box.italic+"em");
+    const following=font.kerning&&atom.parent?atom.rightSibling:null;
+    const kern=atom.type==="mord"&&following?.type==="mord"&&following.style.variant===font.variant
+      ? font.kerning?.[box.value]?.[following.value]??0 : 0;
+    box.setStyle("margin-right",(box.italic+kern)+"em");
     return true;
   }`+measureBox);
+  // scalingFactor is relative to the parent. TeX's scriptspace is fixed
+  // even inside a script, so normalize it against the full style scale.
+  replaceOnce('let d=.5/Pt/e.scalingFactor,h=null',
+    'let d=e.getRegister("lineaeXeFractions")===1&&e.getRegister("lineaeXeAlphabet")?.nested' +
+    '? .5/Pt/e.effectiveFontSize+"em" : .5/Pt/e.scalingFactor,h=null');
+  const operatorCenter='i.right=i.italic;let n=(i.height-i.depth)/2-Pe*e.scalingFactor,o=i.italic;i.setTop(n);let a=i;';
+  replaceOnce(operatorCenter,'const overprinted=lineaeOverprintedOperator(this,e,i);i.right=i.italic;' +
+    'let n=overprinted?0:(i.height-i.depth)/2-Pe*e.scalingFactor,o=i.italic;if(!overprinted)i.setTop(n);let a=i;');
+  replaceOnce(measureBox, 'function lineaeOverprintedOperator(atom,context,box){' +
+    'if(context.getRegister("lineaeXeFractions")!==1)return false;' +
+    'const selected=context.getRegister("lineaeXeAlphabet");if(!selected?.overprint)return false;' +
+    'const face=context.isDisplayStyle&&selected.displayFont?selected.displayFont:selected;' +
+    'const glyph=face.commands[atom.command?.slice(1)],metric=face.glyphs[glyph];if(!metric)return false;' +
+    'box.value=glyph;box.depth=metric[0];box.height=metric[1];box.italic=0;box._width=metric[3];' +
+    'box.setStyle("font-family",JSON.stringify(face.name));box.setStyle("font-style","normal");' +
+    'box.setStyle("font-weight","normal");return true;}'+measureBox);
   // Keep TeX's fractional mu glue for a verified mixed bold expression.
   replaceOnce('var sc=class extends M{constructor(e){super(null,{type:"skip"}),this._width=e}',
     'var sc=class extends M{constructor(e,exact){super(null,{type:"skip"}),this._width=e;this.lineaeExactSpacing=exact}');
@@ -69,7 +93,7 @@ try {
   replaceOnce('eo(t.parent,e);return', 'eo(t.parent,e,lineaeExact);return');
   replaceOnce('r.splice(i,0,new sc(e))', 'r.splice(i,0,new sc(e,lineaeExact))');
   replaceOnce('u===3&&eo(s,i),u===4&&eo(s,n),u===5&&eo(s,o)',
-    'const exact=e.getRegister("lineaeXeFractions")===1&&e.getRegister("lineaeXeAlphabet")?.adjacent;' +
+    'const alphabet=e.getRegister("lineaeXeAlphabet"),exact=e.getRegister("lineaeXeFractions")===1&&(alphabet?.adjacent||alphabet?.mixed);' +
     'u===3&&eo(s,i,exact),u===4&&eo(s,n,exact),u===5&&eo(s,o,exact)');
 
   // The editor supplies its own ribbon and permanently hides the MathLive

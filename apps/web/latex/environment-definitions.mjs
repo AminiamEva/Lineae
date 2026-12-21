@@ -151,6 +151,22 @@ function optionalChain(source, index, limit = 2) {
   return {values, index};
 }
 
+export function readBoldMathDeclaration(source, token) {
+  if (token.value !== '\\bmdefine' && token.value !== '\\DeclareBoldMathCommand') return null;
+  let cursor = skipTrivia(source, token.end);
+  if (token.value === '\\DeclareBoldMathCommand') {
+    const option = bracketed(source, cursor);
+    if (option) {
+      if (option.value.trim() !== 'bold') return null;
+      cursor = skipTrivia(source, option.end);
+    }
+  }
+  const name = braced(source, cursor) ?? controlSequence(source, cursor);
+  const command = /^\\([A-Za-z]+)$/.exec(name?.value.trim() ?? '')?.[1];
+  const body = name && braced(source, name.end);
+  return command && body ? {command, body: body.value.trim()} : null;
+}
+
 function firstLine(source) {
   return source.split(/[\r\n]/, 1)[0].trim();
 }

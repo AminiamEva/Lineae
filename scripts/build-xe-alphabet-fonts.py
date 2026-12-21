@@ -38,8 +38,13 @@ FACES = {
     "cmbsy5": "Lineae Bold Math Symbols Five",
     "cmbsy7": "Lineae Bold Math Symbols Seven",
     "cmbsy10": "Lineae Bold Math Symbols Ten",
+    "cmex-pmb-display": "Lineae Overprinted Operators Display",
+    "cmex-pmb-text": "Lineae Overprinted Operators Text",
+    "cmex-pmb-script": "Lineae Overprinted Operators Script",
+    "cmex-pmb-scriptscript": "Lineae Overprinted Operators Small Script",
 }
 OUTLINES = {
+    "cmex10.pfb": "791b31aa1db8608d0144b3a40fc0fe53383a60f6b00d0e8fd9f06ac4a11df8cb",
     "uzcmi8a.pfb": "12a874c6c20887d5a64c569ebd58f02907a63c36906485ec376dc6223f859f01",
     "rsfs5.pfb": "b00533850eeb81e23fe8457c9e2c74eceda33aa2eacc03b5527d39dafc98d454",
     "rsfs7.pfb": "3bf8d640e357b56c2c453f9a58666c4ba162abca2c5f1bcb7164bd8c77d3f5e0",
@@ -65,6 +70,15 @@ GREEK_COMMANDS = (
 GREEK_GLYPHS = "αβγδϵζηθικλμνξπρστυϕχψωεϑϖϱςφ"
 ROMAN_GREEK_COMMANDS = "Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega".split()
 ROMAN_GREEK_GLYPHS = "ΓΔΘΛΞΠΣΥΦΨΩ"
+PMB_OPERATORS = {
+    "bigsqcup": ("⨆", 0x46), "bigodot": ("⨀", 0x4A),
+    "bigoplus": ("⨁", 0x4C), "bigotimes": ("⨂", 0x4E),
+    "sum": ("∑", 0x50), "prod": ("∏", 0x51),
+    "bigcup": ("⋃", 0x53), "bigcap": ("⋂", 0x54),
+    "biguplus": ("⨄", 0x55), "bigwedge": ("⋀", 0x56),
+    "bigvee": ("⋁", 0x57), "coprod": ("∐", 0x60),
+}
+PMB_STYLE_SCALE = {"display": 1, "text": 1, "script": .7, "scriptscript": .5}
 
 
 def tex_file(name):
@@ -136,7 +150,9 @@ def build_face(output, face, name, font_map, sources):
     chancery = face.startswith("urwchancal")
     factor = 1.15 if face == "urwchancal-115" else 1
     bm = face.startswith(("cmmib", "cmbx", "cmbsy"))
-    tfm_path = Path(tex_file(("urwchancal" if chancery else face) + ".tfm"))
+    overprint = face.removeprefix("cmex-pmb-") if face.startswith("cmex-pmb-") else None
+    tfm_owner = "urwchancal" if chancery else "cmex10" if overprint else face
+    tfm_path = Path(tex_file(tfm_owner + ".tfm"))
     tfm = TFM(tfm_path)
     letters = string.ascii_uppercase if rsfs or chancery else string.ascii_letters
     slots = {letter: ord(letter) for letter in letters}
@@ -152,6 +168,11 @@ def build_face(output, face, name, font_map, sources):
     elif face.startswith("cmbsy"):
         slots = {"−": 0x00, "×": 0x02, "∞": 0x31}
         commands = {"times": "×", "infty": "∞"}
+    elif overprint:
+        commands = {command: glyph for command, (glyph, _) in PMB_OPERATORS.items()}
+        slots = {glyph: tfm.chars[slot].get("nextlarger", slot) if overprint == "display" else slot
+                 for glyph, slot in PMB_OPERATORS.values()}
+        factor = 1 / PMB_STYLE_SCALE[overprint]
     codes = set(slots.values())
     for rules in (tfm.kerning, tfm.ligatures):
         if not bm and any(left in codes and codes.intersection(right) for left, right in rules.items()):
@@ -171,14 +192,27 @@ def build_face(output, face, name, font_map, sources):
         glyph = glyph_set[letter if chancery else font["Encoding"][slot]]
         if font["FontMatrix"] != [0.001, 0, 0, 0.001, 0, 0]:
             raise ValueError(f"{base}: unsupported Type 1 FontMatrix")
-        record = tfm.chars[slots[letter]]
+        record = tfm.chars[slots[letter]].copy()
+        offsets = [(x, y)]
+        if overprint:
+            # CMEX stays at 10pt in scripts. XeTeX centers its regular glyph
+            # on the current math axis, then bm prints three shifted copies.
+            unit = PMB_STYLE_SCALE[overprint]
+            axis = .25 * unit
+            height, depth = record.get("height", 0), record.get("depth", 0)
+            shift = axis - (height - depth) / 2
+            step = .4 / 18 * unit
+            offsets = [(0, shift), (step, shift + 1.5 * step), (2 * step, shift)]
+            record = {"width": record["width"] + 2 * step,
+                      "height": height + shift + 1.5 * step, "depth": depth - shift}
         width = round(record["width"] * factor * UNITS)
         scale = UNITS * factor / 1000
-        transform = (scale, 0, slant * scale, scale, x * UNITS * factor, y * UNITS * factor)
         pen = T2CharStringPen(width, glyph_set)
         bounds = BoundsPen(glyph_set)
-        glyph.draw(TransformPen(pen, transform))
-        glyph.draw(TransformPen(bounds, transform))
+        for dx, dy in offsets:
+            transform = (scale, 0, slant * scale, scale, dx * UNITS * factor, dy * UNITS * factor)
+            glyph.draw(TransformPen(pen, transform))
+            glyph.draw(TransformPen(bounds, transform))
         if not bounds.bounds:
             raise ValueError(f"{base}: missing outline for {letter}")
         glyph_name = cmap[ord(letter)]
@@ -209,9 +243,21 @@ def build_face(output, face, name, font_map, sources):
     builder.font["head"].created = builder.font["head"].modified = 3650000000
     builder.save(output / (face + ".otf"))
     result = {"name": name, "glyphs": metrics}
+    if overprint:
+        result["commands"] = commands
     if bm:
         result["commands"] = commands
         result["single"] = True
+        characters = {slot: glyph for glyph, slot in slots.items()}
+        kerning = {}
+        for left, pairs in tfm.kerning.items():
+            if left not in characters:
+                continue
+            covered = {characters[right]: kern for right, kern in pairs.items() if right in characters}
+            if covered:
+                kerning[characters[left]] = covered
+        if kerning:
+            result["kerning"] = kerning
     if face.startswith("cmbsy"):
         result["characters"] = {"-": "−"}
     return result

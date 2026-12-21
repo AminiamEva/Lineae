@@ -61,8 +61,18 @@ last usable slot and retains the source in the overflow case.
 
 The P530 fixture verifies the GPL-licensed URW Chancery derivative for
 `mathcal` at 1.15 and the independent, unscaled BOONDOX `mathscr`.
-Nested scripts, more general bm expressions and declarations remain Raw.
-A 10pt reference box containing
-`x_{y_{\mathscr{A}}}` is 17.24924pt wide in XeLaTeX. A Chromium
-probe with the correct RSFS 5pt glyph and loaded Computer Modern faces
-measured 17.35000pt before the editor's italic-correction adjustment.
+In a stock 10pt article the browser fixture covers a single alphabet run
+inside ordinary letter subscripts and superscripts to two levels. It tests
+the 7pt and 5pt RSFS outlines, source-preserving edits, history and the fixed
+TeX script space. The nested reference `x_{y_{\mathscr{A}}}` measures
+17.24924pt in XeLaTeX.
+
+The bold fixture covers a flat expression with verified letters, digits,
+binary operators and relations. It measures the native 29.68958pt advance
+of `\bm{A+\alpha}` and checks positive and negative TFM letter kerning.
+The native oracle compares the widths, heights and depths of the standalone
+overprinted CMEX operators in all four math styles. Chromium measures the
+bold sum in each style and tests replacing it with a bold product. Literal
+stock `DeclareBoldMathCommand` and `bmdefine` declarations render as
+read-only formulas with their command names intact in Source. Further script
+combinations, operator limits and dynamic declarations remain Raw.

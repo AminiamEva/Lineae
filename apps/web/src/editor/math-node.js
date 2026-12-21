@@ -12,7 +12,7 @@ import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 import { containedMathEdit, mathSourceComments } from './math-align.mjs';
 import {xeMathOptions} from '../typesetting/paragraph-parameters.mjs';
 import {parseEnvironmentDefinitions} from '../../latex/environment-definitions.mjs';
-import {replaceXeBoldAtom, verifiedXeAlphabet} from '../../latex/xe-alphabet-fonts.mjs';
+import {replaceXeAlphabetAtom, verifiedXeAlphabet} from '../../latex/xe-alphabet-fonts.mjs';
 
 // Standard LaTeX builds every math style of an indexed radical. The cost
 // multiplies for nested indices; parallel radicals and square roots stay cheap.
@@ -48,9 +48,9 @@ function documentMathMacros(preamble) {
 }
 
 function mathFieldSource(latex, options) {
-  let source = mathEditorSource(latex, options);
   const alphabet = options.alphabet;
-  if (alphabet && alphabet.command !== alphabet.editorCommand) {
+  let source = mathEditorSource(alphabet?.aliasProjection ?? latex, options);
+  if (alphabet && !alphabet.aliasProjection && alphabet.command !== alphabet.editorCommand) {
     source = source.replace(new RegExp('\\\\' + alphabet.command + '(?![A-Za-z])'), '\\' + alphabet.editorCommand);
   }
   return options.intLimits ? source.replace(integralLimits, '\\$1\\displaylimits') : source;
@@ -738,8 +738,11 @@ export const MathNode = Node.create({
         const preamble=editor.state.doc.attrs.layoutPreamble??'';
         const next=usesXe() ? verifiedXeAlphabet(node.attrs.latex,preamble) : null;
         if(next?.name===alphabet?.name && next?.command===alphabet?.command &&
-          next?.adjacent===alphabet?.adjacent && next?.style===alphabet?.style)return false;
+          next?.adjacent===alphabet?.adjacent && next?.nested===alphabet?.nested &&
+          next?.mixed===alphabet?.mixed && next?.style===alphabet?.style &&
+          next?.aliasProjection===alphabet?.aliasProjection)return false;
         alphabet=next;
+        field.toggleAttribute('read-only', Boolean(alphabet?.aliasProjection));
         field._setOptions({registers:{...field._getOption('registers'),lineaeXeAlphabet:alphabet ?? undefined}});
         return true;
       };
@@ -868,7 +871,7 @@ export const MathNode = Node.create({
       let scriptCleanupQueued = false;
       let lastFieldValue;
       function commitField() {
-        if (!field.isConnected || !field._mathfield) return;
+        if (!field.isConnected || !field._mathfield || alphabet?.aliasProjection) return;
         const position = getPos();
         // ProseMirror may reuse a node view for an equal replacement node.
         // Its object identity is not an editing version; its content is.
@@ -881,10 +884,10 @@ export const MathNode = Node.create({
           const preamble = editor.state.doc.attrs.layoutPreamble;
           let proposed;
           let supported;
-          if (alphabet.adjacent) {
+          if (alphabet.adjacent || alphabet.nested) {
             proposed = containedMathLatex(node.attrs.latex, value, field, editingOptions());
             supported = proposed && verifiedXeAlphabet(proposed, preamble);
-            if (!supported) proposed = replaceXeBoldAtom(node.attrs.latex, value);
+            if (!supported) proposed = replaceXeAlphabetAtom(node.attrs.latex, value);
           } else {
             let projected = value.trim();
             if (alphabet.style) {
@@ -894,8 +897,8 @@ export const MathNode = Node.create({
               if (content.startsWith(alphabet.style) && !/[A-Za-z]/.test(content[alphabet.style.length] ?? ''))
                 projected = content.slice(alphabet.style.length).trim();
             }
-            const letters = new RegExp('^\\\\' + alphabet.editorCommand + '\\{([^{}]+)\\}$')
-              .exec(projected)?.[1] ?? projected;
+            const letters = alphabet.mixed ? projected.replace(/\\mathnormal\{([^{}]+)\}/g, '$1') :
+              new RegExp('^\\\\' + alphabet.editorCommand + '\\{([^{}]+)\\}$').exec(projected)?.[1] ?? projected;
             proposed = node.attrs.latex.replace(/(\{\s*)\S(?:[^{}]*?\S)?(?=\s*\}\s*$)/,
               (match, opening) => opening + letters);
           }

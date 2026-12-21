@@ -27,7 +27,11 @@ and advance in em units. The fonts carry only the slots used by the editor.
   from [AMSFonts](https://ctan.org/pkg/amsfonts). The renamed derivatives
   retain the attached AMSFonts SIL OFL notice. They cover isolated Latin
   and Greek letters, digits and the symbols listed in the metrics.
-  The exported fonts omit TeX's pair-spacing program.
+  The metric manifest includes the TFM kern pairs used by the editor.
+- The overprinted operator faces also come from AMSFonts. Their outlines
+  use CMEX10 at the fixed 10pt size and preserve XeLaTeX's three offset
+  impressions in each math style. The glyph metrics use the corresponding
+  TeX math axis and advance.
 
 The attached STIX license includes the original copyrights and reserved
 names. The LPPL LaTeX package code remains in the system TeX installation.
