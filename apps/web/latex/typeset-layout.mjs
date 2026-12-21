@@ -8,6 +8,7 @@ import { classPageRegisters } from './typearea.mjs';
 import { xeHeadingStyles } from './headings.mjs';
 import { packageConfiguration, paragraphPackageConfiguration } from './packages.mjs';
 import { listMarkerCSS } from './list-numbering.mjs';
+import { specializedClassProfile } from './specialized-classes.mjs';
 
 function cssPoints(texPoints) {
   return `${(texPoints * TEX_POINT_SCALE).toFixed(4)}pt`;
@@ -1493,7 +1494,9 @@ function displayMathLayout(classGroup, classSize, metrics, options, twocolumn) {
 // language options) is opaque to this context and stays in Source.
 const FRAME_CLASSES = new Set(['article', 'report', 'book', 'minimal', 'extarticle', 'extbook',
   'scrartcl', 'scrreprt', 'scrbook', 'scrguide', 'memoir', 'scrlttr2',
-  'artikel3', 'mwrep', 'tufte-book', 'tufte-handout', 'amsart', 'amsbook', 'amsproc']);
+  'artikel3', 'mwrep', 'tufte-book', 'tufte-handout', 'amsart', 'amsbook', 'amsproc',
+  'beamer', 'ieeetran', 'elsarticle', 'europasscv', 'moderncv', 'revtex4-1', 'letter',
+  'llncs', 'aastex701', 'apa6e', 'powerdot', 'protocol', 'seminar']);
 function paragraphContext(preamble, declaration, rawClassName, classSizeAuthoritative, pageLayout, indent, baseline) {
   const source = texDeclarations(preamble);
   const geometry = /\\usepackage(?:\[[^\]]*\])?\{[^}]*\bgeometry\b[^}]*\}/.test(source) || /\\geometry\s*\{/.test(source);
@@ -1656,15 +1659,17 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const sizes = CLASS_SIZES[classGroup] ?? [];
   // The stock classes use unstarred \ProcessOptions, which runs declarations in class order.
   const stockXe = (!engineOverride || engineOverride==='xelatex') && Boolean(CLASS_GROUPS[rawClassName]);
-  const classSize = (koma || letter ? options.map(sizeOption).findLast(size=>sizes.includes(size))
+  const specialized = declaration.present && engine === 'xelatex' && !classGroup && !chinese.enabled
+    ? specializedClassProfile(rawClassName, options) : null;
+  const classSize = specialized ? specialized.size : (koma || letter ? options.map(sizeOption).findLast(size=>sizes.includes(size))
     : stockXe ? sizes.findLast(size=>options.includes(size+'pt'))
     : options.map(sizeOption).findLast(size=>sizes.includes(size))) ?? null;
-  const effectiveClassSize = classSize ?? (koma ? 11 : letter ? 12 : 10);
+  const effectiveClassSize = specialized ? specialized.size : classSize ?? (koma ? 11 : letter ? 12 : 10);
   // An unknown class or a size-like option the class does not implement leaves
   // the 10pt display fallback, which must not pose as a legal class size.
-  let classSizeAuthoritative = declaration.present && classGroup !== null &&
-    !(classSize === null && options.some(option => sizeOption(option) !== null));
-  const metrics = classGroup === 'minimal' ? MINIMAL_METRICS
+  let classSizeAuthoritative = Boolean(specialized) || (declaration.present && classGroup !== null &&
+    !(classSize === null && options.some(option => sizeOption(option) !== null)));
+  const metrics = specialized ? specialized.metrics : classGroup === 'minimal' ? MINIMAL_METRICS
     : classGroup === 'tufte' ? TUFTE_METRICS
     : classGroup === 'memoir' && effectiveClassSize === 9 ? { ...TEXT_SIZES[9], baseline: 10, indent: 12 }
     : classGroup === 'ams' ? { ...AMS_TEXT_SIZES[effectiveClassSize], indent: AMS_INDENT[baseClassName] ?? 12 }
@@ -1723,9 +1728,10 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   if (baselineskip) baseline = baselineskip;
   // The class files set \parindent to 1em of the class normalsize when
   // twocolumn is active; the ctex scheme computes its own indent later.
-  const twocolumn = stockXe ? options.includes('twocolumn')
+  const twocolumn = specialized ? specialized.pageLayout.twocolumn
+    : stockXe ? options.includes('twocolumn')
     : options.findLast(option=>/^(?:onecolumn|twocolumn)$/.test(option))==='twocolumn';
-  if (twocolumn && !chinese.enabled && classGroup && classGroup !== 'minimal') indent = metrics.normal;
+  if (twocolumn && !chinese.enabled && classGroup && classGroup !== 'minimal' && !specialized) indent = metrics.normal;
   // KOMA-Script sets \parindent to 1em of \normalsize for every class size,
   // and the parskip modes cancel the first-line indent instead. scrlttr2 keeps
   // the same 1em indent with parskip off and defines no parskip class keys.
@@ -1745,8 +1751,9 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const headings = classGroup && classGroup !== 'minimal' && !letter
     ? headingParameters(baseClassName, metrics, komaText) : null;
   const titleStyles=engine==='xelatex'&&headings?xeHeadingStyles(preamble,headings,metrics):null;
-  const pageLayout = classPageLayout(baseClassName, effectiveClassSize, metrics, options, classSizeAuthoritative, stockXe,twocolumn);
-  const geometryClass=classPageMetrics(baseClassName,effectiveClassSize);
+  const pageLayout = specialized ? { ...specialized.pageLayout, authoritative: classSizeAuthoritative }
+    : classPageLayout(baseClassName, effectiveClassSize, metrics, options, classSizeAuthoritative, stockXe,twocolumn);
+  const geometryClass=specialized ? null : classPageMetrics(baseClassName,effectiveClassSize);
   // KOMA, letter, memoir, NTG, mw and tufte classes own their page furniture;
   // geometry.sty inherits it instead of the standard-class stock registers.
   const ownsPage = ['koma','letter','memoir','ntg','mw','tufte'].includes(classGroup);
@@ -1775,14 +1782,14 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     Object.defineProperty(pageLayout,'marginparWidth',{value:marginparWidth,enumerable:false,configurable:true,writable:true});
     Object.defineProperty(pageLayout,'marginparSep',{value:marginparSep,enumerable:false,configurable:true,writable:true});
   }
-  const geometry=engine==='xelatex'&&classSizeAuthoritative&&(geometryClass||ownedRegisters)&&
+  const geometry=engine==='xelatex'&&classSizeAuthoritative&&(geometryClass||ownedRegisters||specialized)&&
     xeGeometryRegisters(preamble,{
       ...pageLayout,
       ...(ownedRegisters
         ? {headHeight:pt(ownedRegisters.headHeight),headSep:pt(ownedRegisters.headSep),
           footSkip:pt(ownedRegisters.footSkip),topSkip:effectiveClassSize,
           marginparWidth:pt(ownedRegisters.marginparwidth),marginparSep:pt(ownedRegisters.marginparsep)}
-        : geometryClass),
+        : specialized ? specialized.geometry : geometryClass),
       ...classFurniture,baseline,classSize:effectiveClassSize});
   if(geometry&&!geometry.diagnostics.length){
     Object.assign(pageLayout,{
@@ -1801,7 +1808,7 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   // when no geometry provider does; their derived registers replace the
   // display page layout. A model that cannot certify the class layout keeps
   // the display fallback.
-  if(engine==='xelatex'&&classSizeAuthoritative&&!geometry){
+  if(engine==='xelatex'&&classSizeAuthoritative&&!geometry&&!specialized){
     if(ownedRegisters){}
     else{
       const registers = classRegisters ?? classPageRegisters(preamble);

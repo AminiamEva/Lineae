@@ -60,11 +60,22 @@ const TEXT_ENVIRONMENTS=new Map([
   // the class. It is a distinct environment from titlepage: the provider must
   // be known and the imported node keeps its own name.
   ['titlingpage',{providerPackages:['titling'],classes:new Set(['memoir']),classless:false}],
-  // scrlttr2's letter env: \begin{letter}[options]{recipient}. The recipient
-  // and letter keys stay in environmentSource; \opening/\closing/\setkomavar
+  // scrlttr2 and letter.cls letter envs: \begin{letter}[options]{recipient}.
+  // The recipient and letter keys stay in environmentSource; \opening/\closing/\setkomavar
   // paragraphs stay Raw (protected) and only blank-line-separated prose parts
   // become editable. No letter state machine is rebuilt here.
-  ['letter',{classes:new Set(['scrlttr2']),classless:false,optional:1,arguments:1}],
+  ['letter',{classes:new Set(['scrlttr2','letter']),classless:false,optional:1,arguments:1}],
+  // Beamer class environments are source-backed scopes: the overlay spec,
+  // frame options/title and block/column parameters stay outside the editable
+  // body and the exact begin/end bytes round-trip. No slide/overlay layout is
+  // rebuilt in the browser.
+  ['frame',{classes:new Set(['beamer']),classless:false,overlaySpec:true,optional:1,argumentsUpTo:2}],
+  ['block',{classes:new Set(['beamer']),classless:false,overlaySpec:true,arguments:1}],
+  ['alertblock',{classes:new Set(['beamer']),classless:false,overlaySpec:true,arguments:1}],
+  ['exampleblock',{classes:new Set(['beamer']),classless:false,overlaySpec:true,arguments:1}],
+  ['columns',{classes:new Set(['beamer']),classless:false,overlaySpec:true,optional:1}],
+  ['column',{classes:new Set(['beamer']),classless:false,overlaySpec:true,optional:1,arguments:1}],
+  ['beamercolorbox',{classes:new Set(['beamer']),classless:false,optional:1,arguments:1}],
   // \list has two mandatory arguments; trivlist has none. Both keep their
   // source and only the body becomes editable, never a guessed <ul>.
   ['list',{arguments:2}],
@@ -276,6 +287,18 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
     bodyStart=position.end;
     parameters.push(width.value,reference,position.value,open[1].endsWith('*')?'*':'');
   }
+  let overlay=null;
+  if(config.overlaySpec){
+    const at=trivia(source,bodyStart);
+    if(source[at]==='<'){
+      const end=source.indexOf('>',at+1);
+      if(end<0)return null;
+      overlay=source.slice(at+1,end);
+      if(/[\\{}\r\n]/.test(overlay))return null;
+      parameters.push(source.slice(at,end+1));
+      bodyStart=end+1;
+    }
+  }
   for(let i=0;i<(config.optional??0);i++){
     const at=trivia(source,bodyStart);
     if(source[at]!=='[')break;
@@ -296,6 +319,14 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
   for(let i=0;i<argumentCount;i++){
     const argument=group(source,trivia(source,bodyStart));
     if(!argument)return null;
+    parameters.push(argument.value);
+    bodyStart=argument.end;
+  }
+  // Beamer frame takes zero to two leading groups as title and subtitle,
+  // matching \beamer@checkframetitle; any remaining group is frame body.
+  for(let i=0;i<(config.argumentsUpTo??0);i++){
+    const argument=group(source,trivia(source,bodyStart));
+    if(!argument)break;
     parameters.push(argument.value);
     bodyStart=argument.end;
   }
