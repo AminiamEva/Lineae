@@ -16,9 +16,11 @@ const boldScriptedAtom = /^(?<base>\\[A-Za-z]+|[A-Za-z0-9])(?<tail>\s*(?:\\(?:li
 const boldAccentedAtom = /^\\(?<accent>[A-Za-z]+)(?![A-Za-z])\s*(?:\{(?<braced>[^{}]+)\}|(?<token>\\[A-Za-z]+|[A-Za-z0-9]))$/;
 const macroDefinition = /^\\(?:def|gdef|edef|xdef|let|futurelet|mathchardef|Umathchardef|newcommand|renewcommand|providecommand|DeclareRobustCommand)$/;
 const stockMathInternals = /^(?:bm@.*|bmmax|hmmax|mathnormal|mathrsfs|mathbcal|mathbfcal|mathbfscr|mathbscr|hm|heavysymbol|mapstochar|joinrel|relbar|Relbar|lhook|rhook|@vereq|c@ncel)$/;
-const stockBoldPackages = new Set(['bm', 'amsmath', 'amsbsy', 'amsfonts', 'amssymb']);
-const amsExtensionPackages = new Set(['amsmath', 'amsfonts', 'amssymb']);
+const amsBoldPackages = new Set(['amsmath', 'amsbsy', 'mathtools']);
+const amsExtensionPackages = new Set(['amsmath', 'amsfonts', 'amssymb', 'mathtools']);
 const rsfsSymbolPackages = new Set(['mathrsfs', 'calrsfs']);
+const stockBoldPackages = new Set(['bm', ...amsBoldPackages, ...amsExtensionPackages, ...rsfsSymbolPackages,
+  'dutchcal', 'graphicx', 'xcolor', 'hyperref', 'booktabs', 'amsthm']);
 const boldTokens = /\\(?:[A-Za-z]+|[{}|])|[-A-Za-z0-9+=<>!?:;,.*/()\[\]|]/g;
 
 function uniqueScripts(tail) {
@@ -112,7 +114,7 @@ function alphabetProfile(preamble) {
   const stockLoad = load => load.scope === 'document' && !load.opaque && !load.semanticOptions.length &&
     !load.releaseRaw && !optionsPassed.has(load.name);
   const bmStock = loads.every(load => stockBoldPackages.has(load.name) && stockLoad(load));
-  const amsBold = loads.findIndex(load => load.name === 'amsmath' || load.name === 'amsbsy');
+  const amsBold = loads.findIndex(load => amsBoldPackages.has(load.name));
   const bmOwnsBoldsymbol = amsBold < 0 || amsBold < loads.indexOf(bmLoad);
   const amsExtensions = loads.some(load => amsExtensionPackages.has(load.name));
   // Each RSFS package eagerly declares its own family, even when the

@@ -382,6 +382,9 @@ test('XeLaTeX gives AMS scripts optical operators and honors the owner of boldsy
     ['ams-after', ['bm', 'amsmath'], false, true],
     ['ams-symbols', ['bm', 'amssymb'], true, true],
     ['ams-bold-after', ['bm', 'amsbsy'], false, false],
+    ['mathtools-before', ['mathtools', 'graphicx', 'xcolor', 'hyperref', 'booktabs', 'amsthm', 'bm'], true, true],
+    ['mathtools-after', ['bm', 'mathtools'], false, true],
+    ['script-companions', ['mathrsfs', 'calrsfs', 'dutchcal', 'bm'], true, false],
   ]) {
     const body = ['\\ifx\\boldsymbol\\bm\\typeout{LINEAE-BM-OWNER}\\fi'];
     const dimensions = [];

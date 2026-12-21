@@ -865,11 +865,14 @@ async function verify() {
     await page.locator('[data-source-mode=source]').click();
     assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), fixedDelimiterSource);
 
-    for (const [name, packages, aliasOwnedByBm] of [
-      ['amsmath-before', '\\usepackage{amsmath}\n\\usepackage{bm}', true],
-      ['amsmath-after', '\\usepackage{bm}\n\\usepackage{amsmath}', false],
-      ['amssymb', '\\usepackage{bm,amssymb}', true],
-      ['amsbsy-after', '\\usepackage{bm,amsbsy}', false],
+    for (const [name, packages, aliasOwnedByBm, optical] of [
+      ['amsmath-before', '\\usepackage{amsmath}\n\\usepackage{bm}', true, true],
+      ['amsmath-after', '\\usepackage{bm}\n\\usepackage{amsmath}', false, true],
+      ['amssymb', '\\usepackage{bm,amssymb}', true, true],
+      ['amsbsy-after', '\\usepackage{bm,amsbsy}', false, false],
+      ['mathtools-before', '\\usepackage{mathtools,graphicx,xcolor,hyperref,booktabs,amsthm,bm}', true, true],
+      ['mathtools-after', '\\usepackage{bm,mathtools}', false, true],
+      ['script-companions', '\\usepackage{mathrsfs,calrsfs,dutchcal,bm}', true, false],
     ]) {
       await page.locator('[data-source-mode=body]').click();
       const source = '% !TEX program = xelatex\n\\documentclass{article}\n' + packages + '\n\\begin{document}\n' +
@@ -877,7 +880,6 @@ async function verify() {
         'Wide $\\scriptstyle\\bm{\\widehat{xyz}}$. ' +
         'Operators $\\bm{\\sum}_{i}^{n}$ and $\\boldsymbol{\\sum}_{i}^{n}$.\n\\end{document}\n';
       await page.locator('#file').setInputFiles({name: name + '.tex', mimeType: 'text/plain', buffer: Buffer.from(source)});
-      const optical = name !== 'amsbsy-after';
       const operators = page.locator('.ProseMirror math-field');
       await page.waitForFunction(({packages, optical, aliasOwnedByBm}) => {
         const editor = document.querySelector('.ProseMirror')?.editor;
