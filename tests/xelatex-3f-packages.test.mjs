@@ -349,6 +349,30 @@ test('the shared oracle collects font, box and page evidence for a mixed-languag
   assert.match(vectors.stdout, /<use xlink:href="#glyph[\d-]+" x="[\d.]+" y="[\d.]+"/);
 }));
 
+test('XeLaTeX bold letter scripts distinguish authored inner and outer attachments', {
+  skip: process.env.LINEAE_XE_ORACLE !== '1',
+}, () => withXeLaTeXOracle(({compile}) => {
+  const cases = [
+    ['\\bm{x_i}', 10.36436, 4.44444, 1.49998],
+    ['\\bm{x}_i', 9.91956, 4.44444, 1.49998],
+    ['\\bm{x^i}', 10.36436, 8.49002, 0],
+    ['\\bm{x}^i', 9.91956, 8.26085, 0],
+    ['\\bm{x_i^j}', 11.17639, 9.66663, 3.01659],
+    ['\\bm{x}_i^j', 10.80383, 9.43745, 2.78741],
+    ['\\bm{\\alpha_2^i}', 12.637, 8.49002, 2.4821],
+    ['\\bm{v_0^2}', 11.06755, 8.14003, 2.4821],
+    ['\\bm{v_2}', 10.69717, 4.44444, 1.49998],
+    ['\\bm{v}_2', 10.15276, 4.44444, 1.49998],
+    ['\\bm{v^2}', 11.06755, 8.14003, 0],
+  ];
+  const body = cases.map(([latex]) => '\\setbox0=\\hbox{$' + latex +
+    '$}\\typeout{LINEAE-SCRIPTED: \\the\\wd0,\\the\\ht0,\\the\\dp0}');
+  const result = compile('bold-letter-scripts', makeDocument(['\\usepackage{bm}'], body));
+  assert.equal(result.status, 0, result.stdout);
+  const dimensions = [...result.stdout.matchAll(/^LINEAE-SCRIPTED: ([\d.]+)pt,([\d.]+)pt,([\d.]+)pt/gm)];
+  assert.deepEqual(dimensions.map(([, ...box]) => box.map(Number)), cases.map(([, ...box]) => box));
+}));
+
 test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
   skip: process.env.LINEAE_XE_ORACLE !== '1',
 }, () => withXeLaTeXOracle(({compile, fonts}) => {

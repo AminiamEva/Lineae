@@ -743,6 +743,7 @@ export const MathNode = Node.create({
           next?.adjacent===alphabet?.adjacent && next?.nested===alphabet?.nested &&
           next?.mixed===alphabet?.mixed && next?.style===alphabet?.style && next?.operatorLimits===alphabet?.operatorLimits &&
           next?.inkScale===alphabet?.inkScale && next?.compound===alphabet?.compound &&
+          next?.sideScripts===alphabet?.sideScripts &&
           next?.scriptFont?.name===alphabet?.scriptFont?.name &&
           next?.aliasProjection===alphabet?.aliasProjection)return false;
         alphabet=next;

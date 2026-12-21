@@ -77,7 +77,9 @@ try {
     const following=font.kerning&&atom.parent?atom.rightSibling:null;
     const kern=atom.type==="mord"&&following?.type==="mord"&&following.style.variant===font.variant
       ? font.kerning?.[glyph]?.[font.commands?.[following.command?.slice(1)]??following.value]??0 : 0;
-    box.setStyle("margin-right",(metric[2]+kern)+"em");
+    const script=registered.sideScripts&&atom.parent?atom.rightSibling:null;
+    const hasSubscript=registered.sideScripts&&(atom.subscript||script?.type==="subsup"&&script.subscript);
+    box.setStyle("margin-right",((hasSubscript?0:metric[2])+kern)+"em");
     return true;
   }`+measureBox);
   // MathLive ordinarily draws its long arrows as stretchable SVGs. The Xe
@@ -92,8 +94,15 @@ try {
     'const alphabet=e.getRegister("lineaeXeAlphabet");' +
     'const exactSpace=e.getRegister("lineaeXeFractions")===1&&(alphabet?.nested||alphabet?.operatorLimits);' +
     'let d=exactSpace ? .5/Pt/e.effectiveFontSize+"em" : .5/Pt/e.scalingFactor,h=null');
+  // XeTeX leaves the subscript at the uncorrected advance and shifts only
+  // the superscript when both attach to a slanted character.
+  replaceOnce('o.height=n.height,o.depth=n.depth,this.attachSupsub(e,{base:o,isCharacterBox:i.isCharacterBox(),type:"ignore"})',
+    'o.height=n.height,o.depth=n.depth,' +
+    'e.getRegister("lineaeXeAlphabet")?.sideScripts&&(o.italic=n.italic),' +
+    'this.attachSupsub(e,{base:o,isCharacterBox:i.isCharacterBox(),type:"ignore"})');
   replaceOnce('individualShift:[{box:s,shift:u,marginLeft:v},{box:a,shift:-c}]',
-    'individualShift:[{box:s,shift:u,marginLeft:v,marginRight:exactSpace?d:undefined},{box:a,shift:-c,marginRight:exactSpace?d:undefined}]');
+    'individualShift:[{box:s,shift:u,marginLeft:v,marginRight:exactSpace?d:undefined},' +
+    '{box:a,shift:-c,marginLeft:alphabet?.sideScripts?i.italic:undefined,marginRight:exactSpace?d:undefined}]');
   const operatorCenter='i.right=i.italic;let n=(i.height-i.depth)/2-Pe*e.scalingFactor,o=i.italic;i.setTop(n);let a=i;';
   replaceOnce(operatorCenter,'const exact=lineaeOverprintedOperator(this,e,i)||lineaeApplyAlphabet(this,e,i);' +
     'if(!exact)i.right=i.italic;let n=exact?0:(i.height-i.depth)/2-Pe*e.scalingFactor,o=i.italic;if(!exact)i.setTop(n);let a=i;');

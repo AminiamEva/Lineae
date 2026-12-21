@@ -675,6 +675,69 @@ async function verify() {
     assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), relations);
 
     await page.locator('[data-source-mode=body]').click();
+    const boldScripts = '% !TEX program = xelatex\n\\documentclass{article}\n\\usepackage{bm}\n\\begin{document}\n' +
+      'Subscript $\\bm{x_i}$ and $\\bm{x}_i$.\n\nSuperscript $\\bm{x^i}$ and $\\bm{x}^i$.\n\n' +
+      'Both $\\bm{x_i^j}$, $\\bm{x}_i^j$, $\\bm{\\alpha_2^i}$ and $\\bm{v_0^2}$.\n\n' +
+      'Italic correction $\\bm{v_2}$, $\\bm{v}_2$, and $\\bm{v^2}$.\n\\end{document}\n';
+    await page.locator('#file').setInputFiles({name: 'bold-scripts.tex', mimeType: 'text/plain', buffer: Buffer.from(boldScripts)});
+    const scriptedFields = page.locator('.ProseMirror math-field');
+    await page.waitForFunction(() => {
+      const fields = [...document.querySelectorAll('.ProseMirror math-field')];
+      return fields.length === 11 && fields.every(field => field.shadowRoot?.querySelector('[style*="Lineae Bold Math Italic Ten"]')) &&
+        fields[0].shadowRoot?.querySelector('[style*="Lineae Bold Math Italic Seven"]');
+    }, null, {timeout: 8000});
+    const paintedScripts = await scriptedFields.evaluateAll(async fields => {
+      await document.fonts.load('italic 7pt "Lineae Math Italic 7"', 'ij');
+      return fields.map(field => {
+        const root = field.shadowRoot;
+        return [root.querySelector('.ML__base').getBoundingClientRect().width * 72.27 / 96,
+          root.querySelectorAll('[style*="Lineae Bold Math Italic Seven"],[style*="Lineae Bold Math Roman Seven"]').length];
+      });
+    });
+    const letterScriptWidths = [10.36436, 9.91956, 10.36436, 9.91956, 11.17639, 10.80383,
+      12.637, 11.06755, 10.69717, 10.15276, 11.06755];
+    for (const [index, [width, boldCount]] of paintedScripts.entries()) {
+      assert.equal(boldCount, [1, 0, 1, 0, 2, 0, 2, 2, 1, 0, 1][index], JSON.stringify(paintedScripts));
+      assert.ok(Math.abs(width - letterScriptWidths[index]) < .04, JSON.stringify(paintedScripts));
+    }
+    const scriptOrigins = await scriptedFields.nth(7).evaluate(field => {
+      const root = field.shadowRoot;
+      const measure = glyph => {
+        const marker = document.createElement('span');
+        marker.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+        glyph.append(marker);
+        const position = [glyph.getBoundingClientRect().left, marker.getBoundingClientRect().top];
+        marker.remove();
+        return position;
+      };
+      const base = measure(root.querySelector('[style*="Lineae Bold Math Italic Ten"]'));
+      return Object.fromEntries([...root.querySelectorAll('[style*="Lineae Bold Math Roman Seven"]')]
+        .map(glyph => [glyph.textContent, measure(glyph).map((position, i) => (position - base[i]) * 72.27 / 96)]));
+    });
+    for (const [glyph, expected] of Object.entries({0: [5.66662, 2.478], 2: [6.037, -3.62892]})) {
+      assert.ok(scriptOrigins[glyph].every((position, i) => Math.abs(position - expected[i]) < .04),
+        JSON.stringify(scriptOrigins));
+    }
+    const originalLetterScripts = await snapshot();
+    const innerScript = scriptedFields.first();
+    await innerScript.click();
+    await innerScript.evaluate(node => {
+      const index = node._mathfield.model.atoms.findIndex(atom => atom.value === 'i');
+      node.selection = {ranges: [[index - 1, index]], direction: 'forward'};
+      node.executeCommand(['insert', 'j']);
+    });
+    await page.waitForFunction(() => document.querySelector('.ProseMirror').editor.state.doc.child(0)
+      .content.content.some(node => /^\\bm\{x_(?:j|\{j\})\}$/.test(node.attrs.latex)), null, {timeout: 5000});
+    const editedLetterScripts = await snapshot();
+    assert.equal(await editorCommand('undo'), true);
+    assert.deepEqual(await snapshot(), originalLetterScripts);
+    assert.equal(await editorCommand('redo'), true);
+    assert.deepEqual(await snapshot(), editedLetterScripts);
+    await editorCommand('undo');
+    await page.locator('[data-source-mode=source]').click();
+    assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), boldScripts);
+
+    await page.locator('[data-source-mode=body]').click();
     const compound = '% !TEX program = xelatex\n\\documentclass{article}\n\\usepackage{bm}\n\\begin{document}\n' +
       'Mixed scopes $\\bm{A}+\\boldsymbol{\\Gamma}\\bm{\\times}\\bm{\\alpha}$.\n\\end{document}\n';
     await page.locator('#file').setInputFiles({name: 'bold-compound.tex', mimeType: 'text/plain', buffer: Buffer.from(compound)});

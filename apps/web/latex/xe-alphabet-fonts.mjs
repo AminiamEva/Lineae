@@ -11,7 +11,7 @@ let fontManifest;
 const alphabetOpening = /^(?<prefix>(?:\s*(?<style>\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle)))?(?<before>[A-Za-z0-9\s]*))(?<opening>\\(?<command>mathcal|mathscr|mathrsfs|mathbcal|mathbfcal|mathbfscr|mathbscr|bm|boldsymbol|hm|heavysymbol)\s*\{)/;
 const unbracedBold = /^(?<prefix>(?:\s*(?<style>\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle)))?(?<before>[A-Za-z0-9\s]*))(?<opening>\\(?<command>bm|boldsymbol|hm|heavysymbol)(?![A-Za-z])\s*)(?<letters>\\[A-Za-z]+|[A-Za-z0-9+=<>-])(?<after>[A-Za-z0-9\s]*)$/;
 const operatorScripts = /^\s*(?:\\(?:limits|nolimits|displaylimits)\s*)?(?:[_^]\s*(?:[A-Za-z0-9]|\{\s*[A-Za-z0-9]\s*\})\s*){1,2}$/;
-const boldOperatorScripts = /^(?<operator>\\[A-Za-z]+)(?<tail>\s*(?:\\(?:limits|nolimits|displaylimits)\s*)?(?:[_^]\s*(?:[A-Za-z0-9]|\{\s*[A-Za-z0-9]\s*\})\s*){1,2})$/;
+const boldScriptedAtom = /^(?<base>\\[A-Za-z]+|[A-Za-z0-9])(?<tail>\s*(?:\\(?:limits|nolimits|displaylimits)\s*)?(?:[_^]\s*(?:[A-Za-z0-9]|\{\s*[A-Za-z0-9]\s*\})\s*){1,2})$/;
 
 function uniqueScripts(tail) {
   const placements = tail.match(/[_^]/g);
@@ -176,17 +176,26 @@ export function verifiedXeAlphabet(latex, preamble, commands) {
   const faces = fontFiles(alphabet, mathStyle, profile.articleSize).map(file => loadedFonts.get(file)).filter(Boolean);
   const overprintAvailable = boldMath && profile.articleSize === 10 && !nested;
   const inside = overprintAvailable && !operatorLimits && !adjacent && !/^\\script/.test(style ?? '')
-    && boldOperatorScripts.exec(letters)?.groups;
+    && boldScriptedAtom.exec(letters)?.groups;
   let font = faces.find(face => hasGlyphs(face, letters)) ??
     (boldMath ? boldExpression(faces, letters) ?? (overprintAvailable && overprintedOperator(letters, style)) : null);
   if (!font && inside && uniqueScripts(inside.tail)) {
-    const operator = overprintedOperator(inside.operator, style);
+    const operator = overprintedOperator(inside.base, style);
+    const ordinary = !inside.tail.includes('\\') && faces.find(face => ordinaryBoldGlyph(face, inside.base));
     const scriptFaces = fontFiles(alphabet, '\\scriptstyle').map(file => loadedFonts.get(file));
-    if (operator && scriptFaces.every(Boolean))
-      font = {...operator, scriptFont: {...mergeBoldFaces(scriptFaces), variant:'normal'}};
+    if ((operator || ordinary) && scriptFaces.every(Boolean)) {
+      font = {...(operator || ordinary), sideScripts: Boolean(ordinary),
+        scriptFont: {...mergeBoldFaces(scriptFaces), variant: 'normal'}};
+    }
   }
   if (!font) return null;
-  if (operatorLimits && (!font.overprint || adjacent || /^\\script/.test(style ?? ''))) return null;
+  if (operatorLimits) {
+    if (!boldMath || adjacent || /^\\script/.test(style ?? '')) return null;
+    if (!font.overprint) {
+      if (run.suffix.includes('\\') || !ordinaryBoldGlyph(font, letters)) return null;
+      font = {...font, sideScripts: true};
+    }
+  }
   // NFSS uses the nominal 11pt class at 10.95pt and requests 8pt/6pt
   // math scripts in both larger stock article classes.
   const nominal = profile.articleSize === 11 ? 10.95 : profile.articleSize;
@@ -228,6 +237,11 @@ function hasGlyphs(font, latex) {
   return Boolean(tokens?.length && (!font.single || tokens.length === 1) && tokens.join('') === latex &&
     tokens.every(token => Object.hasOwn(font.glyphs, token.startsWith('\\')
       ? font.commands?.[token.trim().slice(1)] : (font.characters?.[token] ?? token))));
+}
+
+function ordinaryBoldGlyph(font, token) {
+  return /^(?:[A-Za-z0-9]|\\[A-Za-z]+)$/.test(token) && hasGlyphs(font, token) &&
+    (font.classes?.[token.slice(1)] ?? 'ord') === 'ord';
 }
 
 function overprintedOperator(latex, style) {
