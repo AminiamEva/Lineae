@@ -104,20 +104,38 @@ export function parseTable(source) {
   if (!match) return null;
   const rows = [],occupied=Array(specs.length).fill(0);
   const trailing = [];
+  const body = match[1];
+  const bodyFrom = index + match[0].indexOf(body);
+  let partialRules = false;
   const endings=delimiters(match[1],['\\\\']);
   if(!endings)return null;
   let cursor=0;
   for(const end of [...endings,{index:match[1].length,end:match[1].length}]) {
-    let text=match[1].slice(cursor,end.index).trim();cursor=end.end;
+    const authored = body.slice(cursor,end.index);
+    let from = bodyFrom + cursor + authored.length - authored.trimStart().length;
+    let text=authored.trim();cursor=end.end;
     let rule;
-    while((rule=/^\\(?:toprule|midrule|bottomrule|hline|cmidrule(?:\([^)]*\))?\{[^}]*\})(?![A-Za-z])\s*/.exec(text))) {
-      trailing.push(rule[0].trim());text=text.slice(rule[0].length);
+    while((rule=/^\\(?:toprule|midrule|bottomrule|hline|cmidrule(?:\([^)]*\))?\{[^}]*\}|cline[ \t]*\{\d+[ \t]*-[ \t]*\d+\})(?![A-Za-z])\s*/.exec(text))) {
+      trailing.push(rule[0].trim());from+=rule[0].length;text=text.slice(rule[0].length);
     }
     if(!text && end.index===end.end)continue;
-    const cells=placeRow(splitCells(text),occupied);
+    const ranges = trailing.filter(rule => rule.startsWith('\\cline')).map(rule => {
+      const [first,last] = rule.match(/\d+/g).map(Number);
+      return {from:first-1,to:last};
+    });
+    if (ranges.some(range=>range.from<0 || range.to<=range.from || range.to>specs.length)) return null;
+    const parts=splitCells(text),offsets=parts.map(part=>{
+      const offset=from;from+=part.length+1;return offset;
+    });
+    const cells=placeRow(parts,occupied);
     if(!cells)return null;
+    if (ranges.length && ranges.some(range=>!cells.some(cell=>cell.column===range.from) ||
+        !cells.some(cell=>cell.column+cell.colspan===range.to))) return null;
+    partialRules ||= ranges.length>0;
     rows.push({
       cells: cells.map(cell => cell.text),
+      offsets: cells.map(cell => offsets[cell.sourceIndex]+cell.offset),
+      ruleTop: cells.map(cell=>ranges.some(range=>range.from<=cell.column && range.to>=cell.column+cell.colspan)),
       spans: cells.map(cell => cell.colspan),
       rowspans: cells.map(cell => cell.rowspan),
       columnIndexes: cells.map(cell => cell.column),
@@ -125,7 +143,8 @@ export function parseTable(source) {
       rules: trailing.splice(0),
     });
   }
-  return rows.length ? { columns, specs, columnLayout, rows, trailing } : null;
+  return rows.length && !trailing.some(rule=>rule.startsWith('\\cline'))
+    ? { columns, specs, columnLayout, rows, trailing, partialRules } : null;
 }
 
 export function serializeTable({ columns, specs, rows, trailing }, eol) {

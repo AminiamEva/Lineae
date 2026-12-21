@@ -16,6 +16,101 @@ async function templateCards(container,selector='[data-template-id]'){
  await decodeTemplateCovers(cards);
  return cards.evaluateAll(nodes=>nodes.map(card=>[card.dataset.templateId,card.textContent,card.querySelector('img').getAttribute('src')]));
 }
+async function verifyRecentCommandsAndPaper(browser,url){
+ const page=await browser.newPage({viewport:{width:1280,height:900},locale:'en-US'});
+ const path='/papers/recent-edit.tex';
+ const source=['\\documentclass{article}','\\usepackage{amsmath}','\\DeclareMathOperator{\\rank}{rank}',
+  '\\begin{document}','First page $\\rank A$.',...Array.from({length:8},(_,i)=>'\\newpage\n\nPage '+(i+2)+'.'),
+  '\\end{document}',''].join('\n');
+ try{
+  await page.addInitScript(installMockNativeTex);
+  await page.addInitScript(({path,source})=>{
+   window.__LINEAE_DESKTOP_ENGINE_TOGGLE__=true;
+   const name='recent-edit.tex';
+   localStorage.setItem('lineae:recent-documents:v1',JSON.stringify([{id:'path:'+path,name,path,date:Date.now()}]));
+   window.recentCalls=[];
+   window.showOpenFilePicker=async()=>{recentCalls.push('picker');throw Error('Unexpected file picker');};
+   window.lineaeDesktop={isMac:false,setTitle:async()=>{},onMenuAction:async()=>{},onCloseRequested:async()=>{},
+    onFinderOpen:async()=>{},takeFinderDocument:async()=>null,
+    async openRecentDocument(selected){
+      recentCalls.push(selected);
+      return {file:new File([source],name),handle:{name,nativePath:selected,getFile:async()=>new File([source],name)}};
+    },
+   };
+  },{path,source});
+  await page.goto(url);
+  const start=page.locator('#start-page[open]');
+  const recent=start.locator('[data-start-action=recent-0]');
+  await recent.click();
+  await start.waitFor({state:'hidden'});
+  assert.deepEqual(await page.evaluate(()=>recentCalls),[path]);
+  const body=page.locator('.document-page > .ProseMirror, .document-page .ProseMirror').first();
+  await body.getByText('First page', {exact:false}).first().waitFor();
+
+  await openFileRibbon(page);
+  await page.locator('#open-start-page').click();
+  await start.getByRole('group',{name:'Modules'}).getByRole('button',{name:'Custom Commands'}).click();
+  const module=start.locator('.start-module');
+  await module.getByRole('button',{name:/\\rank/}).click();
+  const replacement=module.getByRole('textbox',{name:'Replacement'});
+  assert.equal(await replacement.inputValue(),'rank');
+  await replacement.fill('Rank');
+  await module.getByRole('button',{name:'Apply'}).click();
+  assert.equal(await module.locator('[role=status]').isVisible(),false);
+  await module.getByRole('button',{name:'New command'}).click();
+  await module.getByRole('textbox',{name:'Command name'}).fill('vect');
+  await module.getByRole('spinbutton',{name:'Arguments'}).fill('1');
+  await replacement.fill('\\boldsymbol{#1}');
+  await module.getByRole('button',{name:'Apply'}).click();
+  await module.getByRole('button',{name:/\\vect/}).waitFor();
+  await module.getByRole('button',{name:'Remove command'}).click();
+  assert.equal(await module.getByRole('button',{name:/\\vect/}).count(),0);
+  await page.keyboard.press('Escape');
+  await start.waitFor({state:'hidden'});
+  const preamble=()=>body.evaluate(el=>el.editor.state.doc.attrs.layoutPreamble);
+  assert.match(await preamble(),/\\DeclareMathOperator\{\\rank\}\{Rank\}/);
+  await page.waitForFunction(()=>document.querySelector('.ProseMirror math-field')?.shadowRoot?.textContent.includes('Rank'));
+  assert.equal(await body.evaluate(el=>el.editor.commands.undo()),true);
+  assert.match(await preamble(),/\\newcommand\{\\vect\}\[1\]\{\\boldsymbol\{#1\}\}/);
+  assert.equal(await body.evaluate(el=>el.editor.commands.redo()),true);
+  assert.doesNotMatch(await preamble(),/\\newcommand/);
+
+  assert.equal(await body.getAttribute('data-paragraph-profile'),'xelatex');
+  const sheets=page.locator('.document-sheets > [data-physical-page]');
+  await page.waitForFunction(()=>document.querySelectorAll('.document-sheets > [data-physical-page]').length===9);
+  const distant=sheets.last();
+  await body.evaluate(el=>el.editor.commands.setTextSelection(2));
+  await sheets.first().scrollIntoViewIfNeeded();
+  await page.waitForFunction(()=>document.querySelector('.document-sheets').lastElementChild.classList.contains('document-sheet-placeholder'));
+  const readShadow=sheet=>sheet.evaluate(node=>getComputedStyle(node).boxShadow);
+  const baseShadow=await readShadow(sheets.first());
+  assert.notEqual(baseShadow,'none');
+  await distant.evaluate(sheet=>{
+    const frames=[];
+    window.paperSamples=frames;
+    const sample=()=>{
+      if(window.paperSamples!==frames)return;
+      frames.push({state:sheet.className,shadow:getComputedStyle(sheet).boxShadow});
+      requestAnimationFrame(sample);
+    };
+    sample();
+  });
+  await body.evaluate(el=>{
+    const {editor}=el;
+    editor.commands.setTextSelection(editor.state.doc.content.size-2);
+  });
+  await page.waitForFunction(()=>document.querySelector('.document-sheets').lastElementChild.classList.contains('document-sheet'));
+  await body.getByText('First page', {exact:false}).first().click();
+  const paper=await sheets.first().boundingBox();
+  await page.mouse.click(paper.x/2,Math.max(180,paper.y+50));
+  await page.waitForFunction(()=>document.querySelector('.document-sheets').lastElementChild.classList.contains('document-sheet-placeholder'));
+  const frames=await page.evaluate(()=>{const result=window.paperSamples;window.paperSamples=null;return result;});
+  assert.ok(frames.some(frame=>frame.state==='document-sheet'));
+  assert.ok(frames.some(frame=>frame.state==='document-sheet-placeholder'));
+  assert.ok(frames.every(frame=>frame.shadow===baseShadow),'Selecting text or the background preserves the paper shadow across sheet mounts');
+ }finally{await page.close();}
+}
+
 async function verifyMacStartupCaption(browser,url){
  const page=await browser.newPage({viewport:{width:1280,height:900},locale:'en-US'});
  try{
@@ -372,10 +467,30 @@ async function verifyMacStartupCaption(browser,url){
   assert.ok(docsBounds.x+docsBounds.width<=accountBounds.x);
   assert.equal(accountBounds.height,docsBounds.height);
   assert.ok(accountBounds.x+accountBounds.width<=(await startMinimize.boundingBox()).x);
-  await docsButton.click();
+  const bookFrames=await docsButton.evaluate(button=>{
+    const root=button.parentElement, field=root.querySelector('.guide-field'), book=field.querySelector('.guide-book');
+    const frames=[];
+    const sample=()=>frames.push([book.getBoundingClientRect().left,field.getBoundingClientRect().left,button.getBoundingClientRect().right]);
+    sample();
+    button.click();
+    return new Promise(resolve=>{
+      const tick=()=>{
+        sample();
+        if(frames.length===25)resolve(frames);
+        else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  });
+  assert.ok(bookFrames[0][0]-bookFrames.at(-1)[0]>150,'The book travels left as the search field grows');
+  assert.ok(new Set(bookFrames.map(frame=>Math.round(frame[0]))).size>3,'Expansion has intermediate visible positions');
+  assert.ok(bookFrames.every(([book,field,right])=>Math.abs(book-field-5)<1&&Math.abs(right-bookFrames[0][2])<1));
+  assert.equal(await docsButton.getAttribute('aria-label'),'Search');
   await desktop.locator('#guide-query').fill('file tree');
-  await desktop.locator('#guide-results [data-section=sidebar]').click();
-  assert.deepEqual(await desktop.evaluate(()=>window.guideRequest),[true,'sidebar']);
+  await desktop.locator('#guide-results [data-section=sidebar]').waitFor();
+  const selected=await desktop.locator('#guide-results [aria-selected=true]').getAttribute('data-section');
+  await docsButton.click();
+  assert.deepEqual(await desktop.evaluate(()=>window.guideRequest),[true,selected]);
   assert.ok(await startDialog.isVisible());
   assert.equal(startClose.height,startGeometry.height,'Window controls must fill the Start Page caption');
   assert.equal(startClose.y,0);
@@ -592,6 +707,7 @@ async function verifyMacStartupCaption(browser,url){
   assert.ok(await mac.locator('.tikz-studio-close').evaluate(close=>close===close.parentElement.firstElementChild&&getComputedStyle(close,'::before').backgroundColor==='rgb(255, 96, 88)'),'macOS TikZ uses a leading red close control');
   await mac.locator('.tikz-studio-close').click();
   await mac.close();
+  await verifyRecentCommandsAndPaper(browser,url);
   await verifyMacStartupCaption(browser,url);
   await require('./start-page-browser.cjs')(browser,url);
   assert.deepEqual(errors,[]);console.log('PASS: file ribbon, template picker, project navigation, native startup and browser file chooser');

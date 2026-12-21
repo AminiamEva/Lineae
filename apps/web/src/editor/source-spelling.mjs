@@ -1,4 +1,4 @@
-import {displayEnvironment} from '../../latex/math-environments.mjs';
+import {displayEnvironment,subequationsParts} from '../../latex/math-environments.mjs';
 import {serialize} from './latex-codec.js';
 import {mathSpan,withoutPlaceholders} from '../../latex/math-delimiters.mjs';
 import {groupEnd} from '../../latex/source-structure.mjs';
@@ -85,7 +85,7 @@ export function mathSpelling(raw,nodes){
   const latex=withoutPlaceholders(node.attrs.latex);
   // A source-backed alignment owns its complete environment. Patch only
   // those bytes, including alignat's row separators, comments and arguments.
-  if (!node.attrs.delimiter && displayEnvironment(source) && source === latex.trim()) {
+  if (!node.attrs.delimiter && (displayEnvironment(source)||subequationsParts(source)) && source === latex.trim()) {
     return {math:true,latex:source,start:raw.length-raw.trimStart().length};
   }
   if(open==='equation'||open==='equation*'){

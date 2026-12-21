@@ -277,6 +277,9 @@
   display: grid;
   gap: 10px;
 }
+#start-page .start-module-nav { display:grid; gap:6px; padding-top:8px; border-top:1px solid var(--lineae-divider); }
+#start-page .start-module-nav > span { color:var(--lineae-muted); font-size:10px; text-align:center; }
+#start-page .start-module-nav button { font-size:11px; }
 #start-page[data-view=home] .start-rail-bottom { margin: auto 0 0; padding-top: 18px; gap: 3px; }
 #start-page[data-view=home] .start-rail button {
   flex-direction: column;
@@ -410,6 +413,27 @@
 
 
 /* Desktop document chooser. Keep the caption and action bar outside the scrolling content. */
+#start-page .start-module {
+  min-height:0; overflow:auto; padding:clamp(16px,4vw,42px);
+}
+#start-page .start-module h2 { margin:0; font-size:20px; }
+#start-page .command-manager-tools { display:flex; gap:8px; flex-wrap:wrap; margin:16px 0 12px; }
+#start-page .command-manager-tools input { flex:1; min-width:120px; }
+#start-page .command-manager-body { display:grid; align-items:start; grid-template-columns:minmax(120px,1fr) minmax(190px,1.5fr); gap:18px; }
+#start-page .command-manager-list { display:grid; align-content:start; gap:4px; max-height:50vh; overflow:auto; }
+#start-page .command-manager-list button { display:flex; justify-content:space-between; gap:8px; min-width:0; text-align:start; padding:7px 9px; }
+#start-page .command-manager-list button[aria-pressed=true] { background:var(--lineae-selected); color:var(--lineae-on-selected); }
+#start-page .command-manager-list code { overflow:hidden; text-overflow:ellipsis; }
+#start-page .command-manager-list small, #start-page .command-manager-empty { color:var(--lineae-muted); }
+#start-page .command-manager-form { display:grid; gap:10px; min-width:0; }
+#start-page .command-manager-form label { display:grid; gap:4px; min-width:0; }
+#start-page .command-manager-form textarea { min-height:90px; resize:vertical; font:inherit; font-family:monospace; padding:8px; }
+#start-page .command-manager-actions { display:flex; gap:8px; flex-wrap:wrap; }
+#start-page .command-manager-status { margin:0; color:var(--lineae-error); }
+@media(max-width:580px) {
+  #start-page .command-manager-body { grid-template-columns:1fr; }
+  #start-page .command-manager-list { max-height:22vh; }
+}
 #start-page .start-home[data-section] {
   display: grid; grid-template-rows: minmax(0,1fr) auto; padding: 0;
   background: var(--start-bg); overflow: hidden;

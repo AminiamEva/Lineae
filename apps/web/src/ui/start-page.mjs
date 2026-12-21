@@ -11,7 +11,7 @@ const glyphPaths = {
   recent: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0z',
 };
 
-export function installStartPage({createDocument,openFile,openRecent,openProject,createProject,onClose,onShow}) {
+export function installStartPage({createDocument,openFile,openRecent,openProject,createProject,modules=[],onClose,onShow}) {
   const dialog=document.createElement('dialog');
   dialog.id='start-page';
   dialog.dataset.platform=window.lineaeDesktop?'desktop':'web';
@@ -97,7 +97,7 @@ export function installStartPage({createDocument,openFile,openRecent,openProject
       document.dispatchEvent(new CustomEvent('lineae-open-settings'));
     }),'settings'),withIcon(action('back',t('返回','Back'),finish),'chevronRight'));
     desktopStart({surface,nav,section,resume,restore:home,action,withIcon,run,templates,openLibrary,report,finish,
-        createDocument,createProject,openFile,openProject,openRecent});
+        createDocument,createProject,openFile,openProject,openRecent,modules});
   }
   function focusAction(key) {
     surface.querySelector('[data-start-action="'+key+'"]')?.focus();

@@ -273,6 +273,17 @@ function projectBlocks(text, doc, options) {
     return [{...block,raw,to,editable:placeholder || !block.protectedInline && raw.trim()===serialize(doc.content[block.index]).trim()},
       {raw:block.raw.slice(at),from:to,to:block.to,index:block.index+1,count:0,editable:false,snapshot:'[]'}];
   }),doc);
+  // A split inherits the old source block metadata. Assign each protected
+  // command to the smaller owner that actually contains it.
+  if(blocks.some(block=>block.protectedInline)){
+    for(const block of editableBlocks){
+      const commands=protectedCommands(doc.content.slice(block.index,block.index+block.count));
+      if(commands.length){
+        block.protectedInline=commands;
+        block.editable=false;
+      }else delete block.protectedInline;
+    }
+  }
   index = includeEmptyParagraphs(editableBlocks,index,parsed,text,doc);
   if(options?.emptyPrefix!==undefined&&!text.trim()&&editableBlocks.length===1){editableBlocks[0].emptyPrefix=options.emptyPrefix;editableBlocks[0].emptySuffix=options.emptySuffix;}
   return index === doc.content.length ? { text, blocks:editableBlocks, count: index } : null;
@@ -1106,7 +1117,9 @@ export function richSourceChanges(projection, doc, {editProse=false,transaction}
     const prose=!typed&&editProse&&nodes.length===1?mappedProseChanges(block,previous[0],nodes[0]):null;
     const style=nodes.length===1&&previous[0]&&previous[0].type!==nodes[0].type
       ?paragraphWrapperChanges(block,previous[0],nodes[0]):null;
-    const patch = typed ?? prose ?? style ?? structuredChanges(block,previous,nodes) ?? inlineMathRemovalChanges(block,nodes) ?? mathBodyChanges(block,nodes) ?? patchPlainTabular(block,nodes) ?? (block.editable ? patchBlock(block,nodes) :
+    const grouped=editProse&&block.protectedInline&&nodes.length>1
+      ? groupedProseChanges(block,previous,nodes) : null;
+    const patch = typed ?? prose ?? grouped ?? style ?? structuredChanges(block,previous,nodes) ?? inlineMathRemovalChanges(block,nodes) ?? mathBodyChanges(block,nodes) ?? patchPlainTabular(block,nodes) ?? (block.editable ? patchBlock(block,nodes) :
       headingTextChanges(block,nodes)??commentProseChanges(block,nodes)??inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??plainTableChanges(block,nodes)??tableFloatAttrChanges(block,nodes)??tikzFigureChanges(block,nodes)??
       theoremParagraphChanges(block,nodes)??containerProseChanges(block,nodes)??patchIsolatedTables(block,nodes));
     if (!patch) return null;
@@ -1533,7 +1546,7 @@ function tableFloatAttrChanges(block,nodes) {
   if(!previousTail.every(typingGap)||JSON.stringify(previousTail)!==JSON.stringify(nextTail)||
     before?.type!=='table'||after?.type!=='table'||
     JSON.stringify(before.content)!==JSON.stringify(after.content))return null;
-  const float=parseTableFloat(block.raw);
+  const float=parseTableFloat(block.raw,{withNote:true});
   if(!float||float.other)return null;
   const changed=floatAttrKeys.filter(key=>before.attrs[key]!==after.attrs[key]);
   if(!changed.length)return null;
@@ -1611,6 +1624,32 @@ function tableFloatAttrChanges(block,nodes) {
   const reparented={...afterNorm,attrs:{...afterNorm.attrs,floatSource:imported[0].attrs.floatSource}};
   if(serialize(imported[0])!==serialize(reparented))return null;
   return edits.map(edit=>({from:base+edit.from,to:base+edit.to,insert:edit.insert}));
+}
+
+// Explicit TeX paragraph breaks and adjacent layout commands can share one
+// source block. Use the importer's exact paragraph spans to protect inline
+// atoms while editing the text next to them.
+function groupedProseChanges(block,before,after) {
+  const options={colors:block.colors};
+  const ranges=new Map();
+  const original=importBlocks(block.raw,options,(node,from,to)=>ranges.set(node,{from,to}));
+  const matches=(actual,expected)=>actual.length===expected.length &&
+    actual.every((node,i)=>node.type===expected[i].type && sourceNodeKey(node)===sourceNodeKey(expected[i]));
+  if(!matches(original,before))return null;
+  const changes=[];
+  for(const [i,node] of original.entries()){
+    if(JSON.stringify(before[i])===JSON.stringify(after[i]))continue;
+    const range=ranges.get(node);
+    if(!range||node.type!=='paragraph'||after[i].type!=='paragraph')return null;
+    const region={raw:block.raw.slice(range.from,range.to),text:block.text,from:block.from+range.from,count:1,
+      colors:block.colors,protectedInline:protectedCommands([before[i]])};
+    const edits=typedProseChange(region,before[i],after[i])??mappedProseChanges(region,before[i],after[i]);
+    if(!edits)return null;
+    changes.push(...edits);
+  }
+  const draft=applySourceRanges(block.raw,changes.map(({from,to,insert})=>
+    ({from:from-block.from,to:to-block.from,insert})));
+  return draft!==null && matches(importBlocks(draft,options),after)?changes:null;
 }
 
 function containerProseChanges(block,nodes) {

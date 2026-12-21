@@ -1439,6 +1439,11 @@ export const PaperBehavior = Extension.create({
           parseHTML: element => element.dataset.paddingRight ?? null,
           renderHTML: attributes => attributes.paddingRight ? { 'data-padding-right': attributes.paddingRight, style: 'padding-right:' + attributes.paddingRight } : {},
         },
+        ruleTop: {
+          default: false,
+          parseHTML: element => element.hasAttribute('data-cline'),
+          renderHTML: attributes => attributes.ruleTop ? {'data-cline':''} : {},
+        },
         ruleLeft: {
           default: false,
           parseHTML: element => element.dataset.ruleLeft === 'true',

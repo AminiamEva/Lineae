@@ -6,7 +6,7 @@ import { Node } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import { t } from '../ui/i18n.mjs';
-import { mathDocumentSource, mathEditorSource, numberedMathRows, alignmentEditorValue } from '../../latex/math-environments.mjs';
+import { mathDocumentSource, mathEditorSource, numberedMathRows, alignmentEditorValue, subequationsParts } from '../../latex/math-environments.mjs';
 import { createFormulaField, installMathFieldStyle } from './math-field-style.js';
 import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 import { containedMathEdit, mathSourceComments } from './math-align.mjs';
@@ -36,12 +36,18 @@ let macroCache = {};
 function documentMathMacros(preamble) {
   if (preamble === macroPreamble) return macroCache;
   macroPreamble = preamble;
-  macroCache = {};
-  for (const [name, command] of parseEnvironmentDefinitions(preamble).commands) {
-    const arity = command.arity ?? [];
+  macroCache = Object.create(null);
+  const {commandDeclarations,packages}=parseEnvironmentDefinitions(preamble);
+  if(packages.some(pkg=>pkg.name==='bm')) {
+    macroCache.bm={args:1,def:'\\boldsymbol{#1}',captureSelection:false};
+  }
+  for (const command of commandDeclarations) {
+    const {name,arity,body,operator,starred,declaration}=command;
+    if (declaration==='providecommand' && Object.hasOwn(macroCache,name)) continue;
     const args = Number(arity[0] ?? 0);
     if (arity.length > 1 || !Number.isInteger(args) || args < 0 || args > 9) continue;
-    macroCache[name] = {args, def: command.body, captureSelection: false};
+    const def=operator?'\\operatorname'+(starred?'*':'')+'{'+body+'}':body;
+    macroCache[name] = {args, def, captureSelection: false};
   }
   return macroCache;
 }
@@ -87,7 +93,9 @@ function normalizeWithScratch(latex, options) {
   }
   scratchField.setAttribute('default-mode', options.inline ? 'inline-math' : 'math');
   scratchField._setOptions({defaultMode:options.inline?'inline-math':'math',smartFence:false});
-  if(options.xe)scratchField._setOptions({macros:{...scratchField._getOption('macros'),...(options.macros??{})}});
+  if(options.macros && Object.keys(options.macros).length) {
+    scratchField._setOptions({macros:{...scratchField._getOption('macros'),...options.macros}});
+  }
   scratchField.value = mathFieldSource(latex, options);
   // A newly assigned field returns its verbatim input until the root is
   // edited. Compare the same serialization used by an edited live field.
@@ -99,6 +107,11 @@ function normalizeWithScratch(latex, options) {
 // next edit can be diffed in normalized space without a scratch pass.
 const fieldSpelling = new WeakMap();
 function containedMathLatex(previous, value, field, options) {
+  const group=!options.inline&&subequationsParts(previous);
+  if(group){
+    const inner=containedMathLatex(group.inner,value,field,options);
+    return inner===null?null:group.prefix+inner+group.suffix;
+  }
   const cached = fieldSpelling.get(field);
   let normalizedOld = cached?.latex === previous ? cached.value : normalizeWithScratch(previous, options);
   const numberedAlign = !options.inline && /^\s*\\begin\{align\}/.test(previous);
@@ -733,10 +746,9 @@ export const MathNode = Node.create({
           smartMode:false,smartSuperscript:false,environmentPopoverPolicy:'off',mathModeSpace:'\\space'};
         options.smartFence=false;
         field._setOptions(options);
-        if(usesXe()){
-          baseMacros={...field._getOption('macros')};
-          field._setOptions({macros:{...baseMacros,...mathOptions().macros}});
-        }
+        baseMacros={...field._getOption('macros')};
+        const macros=mathOptions().macros;
+        if(Object.keys(macros).length)field._setOptions({macros:{...baseMacros,...macros}});
       };
       // MathLive accepts its initial options before connection. Applying them
       // to a mounted field serializes and reparses an already shaped formula.
@@ -744,8 +756,7 @@ export const MathNode = Node.create({
       if(configuredBeforeMount)configureField();
       function mathOptions() {
         const preamble=editor.state.doc.attrs.layoutPreamble??'';
-        return usesXe()
-          ? {...xeMathOptions(preamble),macros:documentMathMacros(preamble)} : {macros:{}};
+        return {...(usesXe()?xeMathOptions(preamble):{}),macros:documentMathMacros(preamble)};
       }
       function editingOptions() {
         const options=mathOptions();

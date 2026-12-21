@@ -6,7 +6,7 @@ import { escapeText, textCommands, serializeFootnote } from '../../latex/inline.
 import {breakableWordSource} from '../../latex/breakable-word.mjs';
 import { serializeImage, serializeSubfigures } from '../../latex/images.mjs';
 import {serializeReference,serializeHeadingLabel} from '../../latex/reference-commands.mjs';
-import { alignmentLabel, displayEnvironment } from '../../latex/math-environments.mjs';
+import { alignmentLabel, displayEnvironment, subequationsParts } from '../../latex/math-environments.mjs';
 import {inlineMathBody,withoutPlaceholders} from '../../latex/math-delimiters.mjs';
 export { importBlock, importBlocks };
 import {serializeSourceFloat} from '../../latex/table-floats.mjs';
@@ -457,7 +457,7 @@ export function serialize(node, options) {
         const body = labelRun ? (node.attrs.labelBefore ? labelRun + latex : latex + labelRun) : latex;
         return '\\begin{' + delimiter + '}' + body + '\\end{' + delimiter + '}\n\n';
       }
-      return !delimiter && displayEnvironment(latex)
+      return !delimiter && (displayEnvironment(latex) || subequationsParts(latex))
         ? alignmentLabel(latex,node.attrs.labelRow,node.attrs.label) + '\n\n' : '\\[' + latex + '\\]\n\n';
     }
     case 'math': {
@@ -485,7 +485,7 @@ export function serialize(node, options) {
     case 'glossaryList': return node.attrs.source;
     case 'rawInline':
     case 'raw': return node.attrs.source;
-    case 'hardBreak': return '\\\\\n';
+    case 'hardBreak': return node.attrs?.source??'\\\\\n';
     case 'table': {
       if(node.attrs.threeparttable)return serializeSourceTable(node,serialize,'threeparttable')??node.attrs.threeparttable.source;
       if(node.attrs.nicematrix)return serializeSourceTable(node,serialize,'nicematrix')??node.attrs.nicematrix.source;
