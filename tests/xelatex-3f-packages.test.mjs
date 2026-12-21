@@ -575,3 +575,19 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
     if (size === 12) assert.match(result.stdout, /Too many symbol fonts declared/);
   }
 }));
+
+test('XeLaTeX applies document replacements to bold letters and compound parts', {
+  skip: process.env.LINEAE_XE_ORACLE !== '1',
+}, () => withXeLaTeXOracle(({compile}) => {
+  const preamble = ['\\usepackage{bm}', '\\renewcommand% declaration comment\n{\\alpha}{Z}',
+    '\\let\\rightarrow=\\leftarrow', '\\AtBeginDocument{\\renewcommand{\\cong}{\\sim}}'];
+  const body = ['\\tracingoutput=1\\showboxbreadth=99\\showboxdepth=99',
+    '\\shipout\\hbox{$\\bm{\\alpha}$}',
+    '\\shipout\\hbox{$\\bm{\\mapsto}$}',
+    '\\shipout\\hbox{$\\bm{\\cong}$}'];
+  const {status, stdout, log} = compile('bold-redefined-symbols', makeDocument(preamble, body));
+  assert.equal(status, 0, stdout);
+  assert.match(log, /^\.+\\OML\/cmm\/b\/it\/10 Z$/m);
+  assert.match(log, /^\.+\\OMS\/cmsy\/b\/n\/10 7\r?\n\.+\\OMS\/cmsy\/b\/n\/10 {2}\r?$/m);
+  assert.match(log, /^\.+\\OMS\/cmsy\/b\/n\/10 \^\^X$/m);
+}));

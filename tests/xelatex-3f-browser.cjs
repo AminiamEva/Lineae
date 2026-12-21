@@ -774,6 +774,38 @@ async function verify() {
       .content.content.some(node => node.type.name === 'rawInline' && node.attrs.source === '$\\hm{A}$'));
     await page.locator('[data-source-mode=source]').click();
     assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), customHeavy);
+    await page.locator('[data-source-mode=body]').click();
+    const stockPreamble = '% !TEX program = xelatex\n\\documentclass{article}\n\\usepackage{bm}\n';
+    const overrideBody = '\\begin{document}\nSymbols $\\bm{\\alpha}$, $\\bm{\\mapsto}$, $\\bm{\\cong}$. Math $x+1$.\n\\end{document}\n';
+    for (const [name, declaration] of [
+      ['redefined-greek', '\\renewcommand% declaration comment\n{\\alpha}{Z}'],
+      ['redefined-connector', '\\let\\rightarrow=\\leftarrow'],
+      ['redefined-hook', '\\AtBeginDocument{\\renewcommand{\\cong}{\\sim}}'],
+    ]) {
+      const source = stockPreamble + declaration + '\n' + overrideBody;
+      await page.locator('#file').setInputFiles({name: name + '.tex', mimeType: 'text/plain', buffer: Buffer.from(source)});
+      await page.waitForFunction(expected => {
+        const doc = document.querySelector('.ProseMirror')?.editor?.state.doc;
+        return doc?.attrs.layoutPreamble.includes(expected) && doc.child(0).content.content
+          .filter(node => node.type.name === 'rawInline').length === 3;
+      }, declaration);
+      const atoms = (await snapshot()).content[0].content;
+      assert.deepEqual(atoms.filter(node => node.type === 'rawInline').map(node => node.attrs.source),
+        ['$\\bm{\\alpha}$', '$\\bm{\\mapsto}$', '$\\bm{\\cong}$']);
+      assert.deepEqual(atoms.filter(node => node.type === 'math').map(node => node.attrs.latex), ['x+1']);
+      await page.locator('[data-source-mode=source]').click();
+      assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), source);
+      await page.locator('[data-source-mode=body]').click();
+    }
+    const ordinaryMacro = stockPreamble + '\\newcommand{\\userlabel}{Text}\n' + overrideBody;
+    await page.locator('#file').setInputFiles({name: 'unrelated-macro.tex', mimeType: 'text/plain', buffer: Buffer.from(ordinaryMacro)});
+    await page.waitForFunction(() => {
+      const fields = document.querySelectorAll('.ProseMirror math-field');
+      return fields.length === 4 && fields[0].shadowRoot?.querySelector('[style*="Lineae Bold Math Italic Ten"]') &&
+        fields[1].shadowRoot?.querySelector('[style*="Lineae Bold Relations Text"]');
+    });
+    await page.locator('[data-source-mode=source]').click();
+    assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), ordinaryMacro);
 
     for (const size of [11, 12]) {
       await page.locator('[data-source-mode=body]').click();

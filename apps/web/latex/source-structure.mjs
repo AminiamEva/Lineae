@@ -101,7 +101,7 @@ export function standardOpaquePresentation(preamble, body) {
   return modes.size ? modes : null;
 }
 
-function skipTrivia(source, index) {
+export function skipTrivia(source, index) {
   const pattern = /(?:\s+|%[^\r\n]*(?:\r\n|\r|\n|$))*/y;
   pattern.lastIndex = index;
   pattern.exec(source);

@@ -1,6 +1,6 @@
 import {packageDeclarations, scientificPackageConfiguration} from './packages.mjs';
 import {mathSymbols, scientificMathAlphabets} from './math-symbols.mjs';
-import {groupEnd, sourceStructure} from './source-structure.mjs';
+import {groupEnd, skipTrivia, sourceStructure} from './source-structure.mjs';
 import {readBoldMathDeclaration} from './environment-definitions.mjs';
 
 const loadedFonts = new Map();
@@ -12,6 +12,8 @@ const alphabetOpening = /^(?<prefix>(?:\s*(?<style>\\(?:textstyle|displaystyle|s
 const unbracedBold = /^(?<prefix>(?:\s*(?<style>\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle)))?(?<before>[A-Za-z0-9\s]*))(?<opening>\\(?<command>bm|boldsymbol|hm|heavysymbol)(?![A-Za-z])\s*)(?<letters>\\[A-Za-z]+|[A-Za-z0-9+=<>-])(?<after>[A-Za-z0-9\s]*)$/;
 const operatorScripts = /^\s*(?:\\(?:limits|nolimits|displaylimits)\s*)?(?:[_^]\s*(?:[A-Za-z0-9]|\{\s*[A-Za-z0-9]\s*\})\s*){1,2}$/;
 const boldScriptedAtom = /^(?<base>\\[A-Za-z]+|[A-Za-z0-9])(?<tail>\s*(?:\\(?:limits|nolimits|displaylimits)\s*)?(?:[_^]\s*(?:[A-Za-z0-9]|\{\s*[A-Za-z0-9]\s*\})\s*){1,2})$/;
+const macroDefinition = /^\\(?:def|gdef|edef|xdef|let|futurelet|mathchardef|Umathchardef|newcommand|renewcommand|providecommand|DeclareRobustCommand)$/;
+const stockMathInternals = /^(?:bm@.*|bmmax|hmmax|mathnormal|mathrsfs|mathbcal|mathbfcal|mathbfscr|mathbscr|hm|heavysymbol|mapstochar|joinrel|relbar|Relbar|lhook|rhook|@vereq|c@ncel)$/;
 
 function uniqueScripts(tail) {
   const placements = tail.match(/[_^]/g);
@@ -61,11 +63,21 @@ function alphabetProfile(preamble) {
   let aliasesOpaque = false;
   for (const token of sourceStructure(preamble ?? '')) {
     if (token.topLevel && token.kind === 'begin' && token.value === '\\begin{document}') break;
+    if (token.kind !== 'command' && token.kind !== 'definition') continue;
     // Literal declarations are authoritative here only without conditional
     // execution, external source or competing macro definitions.
-    if ((token.kind === 'command' || token.kind === 'definition') &&
-      /^\\(?:if[A-Za-z]*|input|include|RequirePackageWithOptions|def|gdef|edef|xdef|let|futurelet|newcommand|renewcommand|providecommand|DeclareRobustCommand|AtBeginDocument)$/.test(token.value))
+    if (macroDefinition.test(token.value)) {
       aliasesOpaque = true;
+      let start = skipTrivia(preamble, token.index + token.value.length);
+      if (preamble[start] === '*') start = skipTrivia(preamble, start + 1);
+      if (preamble[start] === '{') start = skipTrivia(preamble, start + 1);
+      const target = /^\\([A-Za-z@]+)/.exec(preamble.slice(start))?.[1];
+      // A replacement can affect compound symbols through their parts even
+      // when the authored formula never names the replaced control word.
+      if (target && (mathSymbols.includes(target) || stockMathInternals.test(target))) changesMathStyle = true;
+    } else if (/^\\(?:if[A-Za-z]*|input|include|RequirePackageWithOptions|AtBeginDocument)$/.test(token.value)) {
+      aliasesOpaque = true;
+    }
     if (token.kind !== 'command') continue;
     if (token.topLevel && token.value === '\\documentclass') {
       const article = /^\s*(?:\[\s*(10|11|12)pt\s*\])?\s*\{article\}/.exec(preamble.slice(token.end));
@@ -75,12 +87,12 @@ function alphabetProfile(preamble) {
       if (token.topLevel) allocatedFamilies++;
       else changesMathStyle = true;
     }
-    if (/^\\(?:DeclareMathSizes|DeclareMathVersion|DeclareMathAlphabet|SetMathAlphabet|DeclareSymbolFont|SetSymbolFont|setmathfont|boldmath|mathversion|scriptspace)$/.test(token.value))
+    if (/^\\(?:DeclareMathSizes|DeclareMathVersion|DeclareMathAlphabet|SetMathAlphabet|DeclareSymbolFont|SetSymbolFont|DeclareMathSymbol|DeclareMathDelimiter|DeclareMathAccent|DeclareMathRadical|mathcode|Umathcode|delcode|Udelcode|setmathfont|boldmath|mathversion|scriptspace)$/.test(token.value))
       changesMathStyle = true;
     if (/^\\(?:bmdefine|hmdefine|DeclareBoldMathCommand)$/.test(token.value)) {
       const alias = bmLoad && token.topLevel && token.index >= bmLoad.to && readBoldMathDeclaration(preamble, token);
       if (!alias) aliasesOpaque = true;
-      else if (mathSymbols.includes(alias.command) || /^(?:mathnormal|hm|heavysymbol)$/.test(alias.command))
+      else if (mathSymbols.includes(alias.command) || stockMathInternals.test(alias.command))
         changesMathStyle = true;
       else aliases.set(alias.command, alias.body);
     }
