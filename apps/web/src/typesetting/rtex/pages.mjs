@@ -659,6 +659,7 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
   }
   async function paintSourceLines(regions,current,scale){
     const attempt=generation;
+    const prepared=new Map();
     for(const [element,boxes] of regions){
       const canvases=[];
       for(const box of boxes){
@@ -677,11 +678,9 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
         for(const line of lines)painter.draw(dl,line.items);
         canvases.push(canvas);
       }
-      if(current()&&element.isConnected&&canvases.length===boxes.length){
-        element.querySelector(':scope > .lua-atom-proof').replaceChildren(...canvases);
-        element.dataset.proofReady='';
-      }
+      if(canvases.length===boxes.length)prepared.set(element,canvases);
     }
+    return prepared;
   }
   return {paintSourceLines,paragraphLayout,blockAnchor,accept:stream.accept,resume:stream.resume,suspend:stream.reset,reset,attachOwners,bindPdfLayout,showCaret,showSelection,showFileBoundaries,showFoldedFiles,clearCaret,redraw,setZoom(value){if(zoom===value)return;clearCaret();zoom=value;showFileBoundaries(boundaries);showFoldedFiles(foldedRanges,false);if(pdfBacked)return;for(const entry of pages.values()){
     delete entry.dom.dataset.paintRevision;

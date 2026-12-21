@@ -11,7 +11,7 @@ import {
   enumitemModel, parseEnumitemDeclarations, enumitemHierarchy, enumitemShortLabel,
   parseEnumerateTemplate, listConfiguration, mathBulletMarker, pifontSymbolCode,
 } from './list-numbering.mjs';
-import {groupEnd,sourceStructure} from './source-structure.mjs';
+import {literalEnvironmentClose,groupEnd,sourceStructure} from './source-structure.mjs';
 import {parseDocument} from './document.mjs';
 import {headingAt} from './headings.mjs';
 import {parseTableFloat} from './table-floats.mjs';
@@ -26,7 +26,7 @@ import {importTextEnvironment} from './text-environments.mjs';
 import {bodyColorContext,colorHex,mixedColor,standaloneColorDeclaration} from './colors.mjs';
 import {tableStyleParts} from './table-styles.mjs';
 import {namedFontSizes} from './typeset-layout.mjs';
-import {displayEnvironment,supportedDisplayBody,supportedMathBody} from './math-environments.mjs';
+import {displayEnvironment,subequationsParts,supportedDisplayBody,supportedMathBody} from './math-environments.mjs';
 import {environmentOwner,environmentWrapper,environmentListDefinition} from './environment-definitions.mjs';
 import {sidecapConfiguration} from './sidecap.mjs';
 import {lineNumberCommandAt,marginNoteCommandAt} from './line-notes.mjs';
@@ -51,6 +51,7 @@ function importedTableCells(row,specs,layout) {
     if(left&&!left.tabcolsep)attrs.paddingLeft='0pt';
     if(right&&!right.tabcolsep)attrs.paddingRight='0pt';
     if(left?.rules)attrs.ruleLeft='true';
+    if(row.ruleTop?.[index])attrs.ruleTop=true;
     if(right?.rules&&end>=specs.length)attrs.ruleRight='true';
     return attrs;
   });
@@ -318,7 +319,7 @@ export function inlineContent(text, groups=false, options={}) {
   };
   const parse = (source, state, end = true) => parseInline(source, 0, {
     groups, paragraphEnd: end && options.paragraphEnd, state, base: declaration, colors: options.colors,
-    namedSizes, linespread: namedSizes.linespread,
+    namedSizes, linespread: namedSizes.linespread, preserveBreakSource: options.preserveBreakSource,
     ...(acronym && {acronym}),
     ...(glossary && {glossary}),
     ...(options.track && {track: options.track}),
@@ -346,6 +347,7 @@ export function inlineContent(text, groups=false, options={}) {
     return parts.flatMap(part => {
       if (typeof part === 'string') return part ? [{ type: 'text', text: part, marks }] : [];
       if (part.textCommand) return [{ type: 'text', text: textCommands[part.textCommand], marks: [...marks, { type: 'textCommand', attrs: { name: part.textCommand } }] }];
+      if (part.rawInline) return [{type:'rawInline',attrs:part.rawInline}];
       if (part.dateCommand) return [{ type: 'text', text: part.dateCommand.text, marks: [...marks, { type: 'dateCommand', attrs: { source: part.dateCommand.source } }] }];
       if (part.lipsum !== undefined) return [{ type: 'lipsum', attrs: { range: part.lipsum } }];
       if (part.math !== undefined) {
@@ -375,7 +377,8 @@ export function inlineContent(text, groups=false, options={}) {
       }
       if (part.label !== undefined) return [{ type: 'label', attrs: { key: part.label, ...part.referenceAttrs } }];
       if (part.index !== undefined) return [{ type: 'index', attrs: { key: part.index, ...part.referenceAttrs } }];
-      if (part.hardBreak) return [{ type: 'hardBreak', ...(marks.some(mark=>mark.type==='latexStyle')&&{marks:marks.filter(mark=>mark.type==='latexStyle')}) }];
+      if (part.hardBreak) return [{type:'hardBreak', ...(part.breakSource&&{attrs:{source:part.breakSource}}),
+        ...(marks.some(mark=>mark.type==='latexStyle')&&{marks:marks.filter(mark=>mark.type==='latexStyle')})}];
       if(part.latexStyle){
         const previous=marks.find(mark=>mark.type==='latexStyle');
         return convert(part.children,[...marks.filter(mark=>mark!==previous),
@@ -1801,7 +1804,7 @@ function importMulticolumn(source,options){
 // Record fragment boundaries, not a search for each child's spelling: two
 // identical Raw children must still select different source ranges.
 function importTheorem(block,options) {
-  const known=options.engine==='xelatex'&&options.environmentDefinitions?.theorems?.size
+  const known=options.environmentDefinitions?.theorems?.size
     ? new Set([...Object.keys(theoremNames),...options.environmentDefinitions.theorems.keys()])
     : null;
   const theorem=theoremParts(block,known?{kinds:known}:undefined);
@@ -1864,7 +1867,7 @@ export function importBlock(block, options={}) {
     if (!amsrefsExecutable(options.environmentDefinitions)) return rawNode(block);
     return parseAmsrefsList(text, null, options.environmentDefinitions, 1, options.colors) ?? rawNode(block);
   }
-  if (options.engine === 'xelatex' && text.startsWith('\\begin{thebibliography}')) {
+  if (options.engine && text.startsWith('\\begin{thebibliography}')) {
     if (amsrefsExecutable(options.environmentDefinitions)) {
       return parseAmsrefsList(text, null, options.environmentDefinitions, 1, options.colors) ?? rawNode(block);
     }
@@ -1941,6 +1944,8 @@ export function importBlock(block, options={}) {
     return { type: 'mathBlock', attrs: { latex, display: true, delimiter,
       ...(label && {label}), ...(labelSource && {labelSource}), ...(leading && {labelBefore:true}) } };
   }
+  const subequations=subequationsParts(text);
+  if(subequations)return {type:'mathBlock',attrs:{latex:text,display:true}};
   const environment = displayEnvironment(text);
   if (environment) {
     const close = environmentEnd(text, 0, environment);
@@ -2002,11 +2007,12 @@ export function importBlock(block, options={}) {
   // leaving it Raw is safer than silently treating a row as one table.
   if(floatrow.loaded&&/^\\begin\{(?:table\*?)\}/.test(text)&&/\\begin\{(?:floatrow|subfloatrow)\}/.test(text))
     return rawNode(block);
-  const tableFloat = parseTableFloat(text,{types:floatTypes,sideways:rotating,floatrow});
+  const tableFloat = parseTableFloat(text,{types:floatTypes,sideways:rotating,floatrow,withNote:true});
   if (tableFloat) {
     if (tableFloat.other) return rawNode(block);
     if (tableFloat.caption != null && !inlineContent(tableFloat.caption)) return rawNode(block);
     if (tableFloat.shortCaption != null && !inlineContent(tableFloat.shortCaption)) return rawNode(block);
+    if (tableFloat.note && !inlineContent(tableFloat.note.text)) return rawNode(block);
     const inner = tableFloat.body;
     const start = inner.indexOf('\\begin{tabular}');
     const end = inner.lastIndexOf('\\end{tabular}');
@@ -2021,12 +2027,13 @@ export function importBlock(block, options={}) {
       const ends = tabular.rows[0].rules.includes('\\hline') && tabular.trailing.includes('\\hline');
       const all = ends && tabular.rows.every(row=>row.rules.includes('\\hline'));
       const vertical = tabular.columns.startsWith('|') && tabular.columns.endsWith('|');
-      const borderMode = all && vertical ? 'grid' : all ? 'horizontal'
+      const borderMode = tabular.partialRules ? null : all && vertical ? 'grid' : all ? 'horizontal'
         : ends && vertical ? 'outer' : ends ? 'ends' : null;
       return {
         type: 'table',
         attrs: {
           columns: tabular.columns, booktabs, borderMode,
+          ...(tabular.partialRules && {atomicTabular:true}),
           trailingRules: tabular.trailing,
           columnLayout: JSON.stringify(tabular.columnLayout?.boundaries??[]),
           columnRules: tabular.columnLayout?.boundaries?.some(boundary=>boundary.rules>0||boundary.at) || false,
@@ -2070,6 +2077,7 @@ export function importBlock(block, options={}) {
             close: tableFloat.close,
             prefix: inner.slice(0, start),
             suffix: inner.slice(end + '\\end{tabular}'.length),
+            ...(tableFloat.note && {note:tableFloat.note}),
             tabularLength: end + '\\end{tabular}'.length - start,
             commands: tableFloat.commands,
             placementFrom: tableFloat.placementFrom,
@@ -2096,7 +2104,7 @@ export function importBlock(block, options={}) {
     const ends = table.rows[0].rules.includes('\\hline') && table.trailing.includes('\\hline');
     const all = ends && table.rows.every(row=>row.rules.includes('\\hline'));
     const vertical = table.columns.startsWith('|') && table.columns.endsWith('|');
-    const borderMode = all && vertical ? 'grid' : all ? 'horizontal'
+    const borderMode = table.partialRules ? null : all && vertical ? 'grid' : all ? 'horizontal'
       : ends && vertical ? 'outer' : ends ? 'ends' : null;
     return {
       type: 'table',
@@ -2192,6 +2200,14 @@ export function structuralCommandAt(source,token,engine,documentClass){
     end:title?.end??(layout?token.index+layout[0].length:overlay?token.index+overlay[0].length:token.end+star.length)};
 }
 
+function listingNode(raw){
+  const source=raw.trim(), listing=codeListing(source);
+  if(!listing)return null;
+  const text=source.slice(listing.from,listing.to);
+  return {type:'codeBlock',attrs:{language:listing.language,listingSource:source},
+    content:text?[{type:'text',text}]:[]};
+}
+
 function importSegment(block,options,recordRange) {
   const inlineParagraph = options.engine === 'xelatex'
     ? importInlineListParagraph(block, options, listConfiguration(options.environmentDefinitions))
@@ -2235,6 +2251,18 @@ function importSegment(block,options,recordRange) {
       append(rawNode(block.slice(start,end)),null,start);
       cursor=end;
       continue;
+    }
+    if(token.kind==='begin' && /^\\begin\{(?:verbatim|lstlisting)\}$/.test(token.value)){
+      const name=token.value.slice(7,-1);
+      const close=literalEnvironmentClose(block,name,token.end);
+      const listing=!close.unbounded&&listingNode(block.slice(token.index,close.end));
+      if(listing){
+        appendText(cursor,token.index);
+        append(listing,null,token.index);
+        recordRange?.(listing,token.index,close.end);
+        cursor=close.end;
+        continue;
+      }
     }
     // The scanner keeps nested environments and literal content opaque. Split
     // any top-level environment from the surrounding text, even without a
@@ -2362,12 +2390,8 @@ export function importBlocks(block, options={}, recordRange) {
     const node=importBlock(styled.body);
     if(node?.type==='table')return [{...node,attrs:{...node.attrs,...styled.attrs}}];
   }
-  const listingSource=block.trim();
-  const listing=codeListing(listingSource);
-  if (listing) {
-    const body=listingSource.slice(listing.from,listing.to);
-    return [{type:'codeBlock',attrs:{language:listing.language,listingSource},content:body?[{type:'text',text:body}]:[]}];
-  }
+  const listing=listingNode(block);
+  if(listing)return [listing];
   let offset=0;
   return splitParagraphs(block).flatMap(part=>{
     const start=offset;

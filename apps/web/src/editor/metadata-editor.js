@@ -2,14 +2,15 @@ import {Editor,Node,Extension} from '@tiptap/core';
 import {Plugin,TextSelection} from '@tiptap/pm/state';
 import {Decoration,DecorationSet} from '@tiptap/pm/view';
 import {history,undo,redo} from '@tiptap/pm/history';
-import {importBlocks,serialize} from './latex-codec.js';
+import {serialize} from './latex-codec.js';
+import {inlineContent} from '../../latex/blocks.mjs';
 import {textCommands} from '../../latex/inline.mjs';
 import {sourceStructure} from '../../latex/source-structure.mjs';
 import {MathNode,insertFormula,focusMathKeyboard} from './math-node.js';
 
 // Preserve the metadata bar's existing quad/qquad text spacing without
 // rewriting spacing inside formulas or environments.
-function metadataBlocks(raw){
+function metadataContent(raw){
   const changes=[];let environments=0;
   for(const token of sourceStructure(raw)){
     if(token.kind==='begin')environments++;
@@ -19,18 +20,23 @@ function metadataBlocks(raw){
     changes.push({...token,end:token.end+tail.length,text:token.value==='\\quad'?'\u2003':'\u2003\u2003'});
   }
   for(const change of changes.reverse())raw=raw.slice(0,change.index)+change.text+raw.slice(change.end);
-  return importBlocks(raw);
+  return inlineContent(raw,true,{preserveBreakSource:true});
 }
 
 // A title is an inline fragment, not a second document body. Reuse the body
 // formula node and codec, with a local draft history until the field is left.
 export function createMetadataEditor({className,extensions,openCompletion,formulaCommands,insertFormulaCommand,commit,leave}){
   let initial=null,raw=null,generation=null,menuOpen=false;
-  const doc=Node.create({name:'doc',topNode:true,content:'paragraph'});
+  const doc=Node.create({name:'doc',topNode:true,content:'paragraph',
+    addAttributes:()=>({layoutPreamble:{default:''}})});
   const paragraph=Node.create({name:'paragraph',content:'inline*',group:'block',parseHTML:()=>[{tag:'p'}],renderHTML:()=>['p',0]});
   const text=Node.create({name:'text',group:'inline'});
   const hardBreak=Node.create({name:'hardBreak',inline:true,group:'inline',selectable:false,
-    parseHTML:()=>[{tag:'br'}],renderHTML:()=>['br']});
+    addAttributes:()=>({source:{default:null}}),parseHTML:()=>[{tag:'br'}],
+    renderHTML:({node})=>{
+      const gap=/^\\\\\[\s*(\d+(?:\.\d*)?|\.\d+)(em|ex|pt|pc|in|mm|cm)\s*\]/.exec(node.attrs.source??'');
+      return gap?['span',{class:'metadata-break',style:'--metadata-gap:'+gap[1]+gap[2]},['br']]:['br'];
+    }});
   const localHistory=Extension.create({name:'metadataHistory',addProseMirrorPlugins:()=>[history(),new Plugin({props:{
     decorations(state){
       const decorations=[];
@@ -68,10 +74,8 @@ export function createMetadataEditor({className,extensions,openCompletion,formul
   element.className=className+' metadata-editor';
   editor.options.element=element;
   element.editor=editor;element.spellcheck=false;
-  const source=()=>(editor.getJSON().content[0].content??[]).map(node=>{
-    const value=serialize(node);
-    return node.type==='text'?value.replace(/\u2003{1,2}/g,space=>space.length===1?'\\quad ':'\\qquad '):value;
-  }).join('');
+  const source=()=>serialize({type:'metadata',content:editor.getJSON().content[0].content})
+    .replace(/\u2003{1,2}/g,space=>space.length===1?'\\quad ':'\\qquad ');
   function flush(){
     element.querySelectorAll('math-field').forEach(field=>field.dispatchEvent(new Event('lineae-flush-math-input')));
     if(!editor.isEditable||!initial||editor.state.doc.eq(initial))return;
@@ -138,17 +142,19 @@ export function createMetadataEditor({className,extensions,openCompletion,formul
       event.preventDefault();event.stopImmediatePropagation();flush();element.blur();if(exit)leave();
     }
   },true);
-  return {element,editor,flush,setSource(value,version){
+  return {element,editor,flush,setSource(value,version,preamble=''){
     const sameOwner=version===generation;generation=version;
-    if(sameOwner&&value===raw)return;
-    if(sameOwner&&initial&&source()===value){raw=value;initial=editor.state.doc;return;}
-    const blocks=metadataBlocks(value),content=blocks.length===1&&blocks[0].type==='paragraph'?blocks[0].content??[]:value?null:[];
+    const samePreamble=editor.state.doc.attrs.layoutPreamble===preamble;
+    if(sameOwner&&samePreamble&&value===raw)return;
+    if(sameOwner&&samePreamble&&initial&&source()===value){raw=value;initial=editor.state.doc;return;}
+    const content=metadataContent(value);
+    const attrs={layoutPreamble:preamble};
     let parsed;
-    try{if(content)parsed=editor.schema.nodeFromJSON({type:'doc',content:[{type:'paragraph',content}]});parsed?.check();}catch{parsed=null;}
+    try{if(content)parsed=editor.schema.nodeFromJSON({type:'doc',attrs,content:[{type:'paragraph',content}]});parsed?.check();}catch{parsed=null;}
     // Unsupported metadata retains its exact source; never turn an unknown
     // command into literal text just because the field lost focus.
     editor.setEditable(Boolean(parsed));
-    const target=parsed??editor.schema.node('doc',null,[editor.schema.node('paragraph',null,value?[editor.schema.text(value)]:[])]);
+    const target=parsed??editor.schema.node('doc',attrs,[editor.schema.node('paragraph',null,value?[editor.schema.text(value)]:[])]);
     const state=editor.state;
     editor.view.updateState(state.constructor.create({schema:state.schema,plugins:state.plugins,doc:target,
       selection:TextSelection.create(target,Math.max(1,Math.min(state.selection.from,target.content.size-1)))}));

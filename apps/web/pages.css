@@ -595,6 +595,7 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
 #document-meta .doc-title { font-size:var(--tex-meta-title-size,1.728em); font-weight:400; line-height:1.2; min-height:1.2em; }
 #document-meta .doc-author { font-size:var(--tex-meta-author-size,1.2em); opacity:1; line-height:1.2; min-height:1.2em; }
 #document-meta :is(.doc-title,.doc-author) { white-space:pre-wrap; }
+#document-meta .metadata-break::after { content:""; display:block; height:var(--metadata-gap); }
 #document-meta .doc-date {
   position:relative;
   padding:0;
@@ -1177,7 +1178,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .longtable-section { background:transparent; }
 .longtable-section :is(th,td) { padding-block:0; border:0; vertical-align:top; }
 .longtable-section p { margin:0; text-indent:0; position:relative; top:var(--section-baseline-adjust); }
-.document-sheet { position:relative; flex:0 0 var(--page-height,11in); width:100%; background:var(--lineae-document-paper); box-shadow:0 2px 14px var(--lineae-shadow-soft); }
+:is(.document-sheet,.document-sheet-placeholder) { position:relative; flex:0 0 var(--page-height,11in); width:100%; background:var(--lineae-document-paper); box-shadow:0 2px 14px var(--lineae-shadow-soft); }
 /* background.sty material is a page object, painted by TikZ behind the text.
    It must never colour the editor workspace outside this sheet. */
 .document-page-background-material { position:absolute; inset:0; z-index:0; display:grid; place-items:center; overflow:hidden; pointer-events:none; user-select:none; white-space:pre-wrap; text-align:center; transform-origin:center center; font:var(--tex-font-size)/var(--tex-line-height) var(--tex-font-family,"Latin Modern Roman"),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
@@ -1596,6 +1597,18 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 }
 .document-page .ProseMirror table[data-column-rules] :is(td,th)[data-rule-left] { border-left:var(--arrayrulewidth) solid currentColor; }
 .document-page .ProseMirror table[data-column-rules] :is(td,th)[data-rule-right] { border-right:var(--arrayrulewidth) solid currentColor; }
+.document-page .ProseMirror .lineae-table-note[data-size="small"] { font-size:.91em; }
+.document-page .ProseMirror .lineae-table-note[data-size="footnotesize"] { font-size:.82em; }
+.document-page .ProseMirror .lineae-table-note[data-size="scriptsize"] { font-size:.73em; }
+.document-page .ProseMirror .lineae-table-note[data-gap="smallskip"] { margin-block-start:3pt; }
+.document-page .ProseMirror .lineae-table-note[data-gap="medskip"] { margin-block-start:6pt; }
+.document-page .ProseMirror .lineae-table-note[data-gap="bigskip"] { margin-block-start:12pt; }
+.document-page .ProseMirror table:has([data-cline]) :is(tr[data-hline] > td,tr[data-hline] > th,[data-cline]) {
+  border-top:var(--arrayrulewidth) solid currentColor;
+}
+.document-page .ProseMirror table[data-trailing-rule="hline"]:has([data-cline]) tr:last-child > :is(td,th) {
+  border-bottom:var(--arrayrulewidth) solid currentColor;
+}
 .document-page .ProseMirror table[data-border-mode="grid"] :is(td,th) { border:var(--table-rule-width) solid currentColor; }
 .document-page .ProseMirror table[data-border-mode="outer"] { border:var(--table-rule-width) solid currentColor; }
 .document-page .ProseMirror table[data-border-mode="horizontal"] :is(td,th) { border-block:var(--table-rule-width) solid currentColor; }
@@ -1705,7 +1718,6 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
     - (var(--page-margin-top,44.027mm) - var(--visible-page-top))
     - (var(--page-margin-bottom,42.070mm) - var(--visible-page-bottom)));
 }
-.document-sheet-placeholder { flex-shrink:0; width:100%; background:var(--lineae-document-paper); }
 .document-page-rendering {
   position:absolute; inset:0; z-index:8; display:grid; place-items:center;
   background:var(--lineae-floating); color:var(--lineae-ink);
@@ -2371,18 +2383,33 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.account-avatar) { padding
 :is(header,#start-page) .guide-search > button {
   position:relative; z-index:1; display:grid; place-items:center; width:26px; height:26px;
   border:0; border-radius:50%; padding:0; cursor:pointer;
-  background:var(--lineae-control); color:var(--lineae-ink);
+  background:transparent; color:var(--lineae-ink);
 }
-:is(header,#start-page) .guide-search > button:is(:hover,[aria-expanded=true]) {
+:is(header,#start-page) .guide-search[data-open] > button:is(:hover,:focus-visible) {
   background:var(--lineae-selected); color:var(--lineae-on-selected);
 }
 .guide-search .ui-icon { width:16px; height:16px; }
-#guide-query,#guide-results {
+.guide-search > button .ui-icon { opacity:0; }
+.guide-search[data-open] > button .ui-icon { opacity:1; }
+.guide-field {
+  position:absolute; inset-block:0; right:0; inline-size:26px; overflow:hidden;
+  display:flex; align-items:center; border-radius:13px; background:var(--lineae-control);
+  color:var(--lineae-ink);
+}
+.guide-search:not([data-open]):has(button:hover) .guide-field { background:var(--lineae-hover); }
+.guide-search[data-open] .guide-field {
+  inline-size:var(--guide-width); background:var(--lineae-raised);
+  box-shadow:inset 0 0 0 1px var(--lineae-border);
+}
+.guide-book { position:absolute; inset-inline-start:5px; display:grid; pointer-events:none; }
+#guide-query {
+  width:100%; min-block-size:0; height:26px; padding:0 30px 0 27px;
+  border:0; border-radius:13px; background:none; color:inherit; font:inherit;
+}
+#guide-query:focus-visible { outline:2px solid var(--lineae-focus); outline-offset:-2px; }
+#guide-results {
   position:absolute; right:0; width:var(--guide-width); max-width:none;
   background:var(--lineae-raised); color:var(--lineae-ink); border:1px solid var(--lineae-border);
-}
-#guide-query { top:0; min-block-size:0; height:26px; border-radius:13px; padding:0 33px 0 10px; font:inherit; }
-#guide-results {
   top:32px; padding:5px; border-radius:10px; max-height:min(360px,60vh);
   overflow:auto; overscroll-behavior:contain; box-shadow:0 6px 20px var(--lineae-shadow-soft);
 }
@@ -2391,8 +2418,10 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.account-avatar) { padding
 #guide-results [role=option]:hover { background:var(--lineae-hover); }
 #guide-results [aria-selected=true] { background:var(--lineae-selected); color:var(--lineae-on-selected); }
 @media(prefers-reduced-motion:no-preference){
-  #guide-query { animation:guide-expand .16s ease-out; }
-  @keyframes guide-expand { from { clip-path:inset(0 0 0 calc(100% - 26px) round 13px); } to { clip-path:inset(0 round 13px); } }
+  .guide-field { transition:inline-size .24s cubic-bezier(.2,.7,.3,1); }
+  .guide-search > button .ui-icon { transition:opacity .14s ease; }
+  #guide-results:not([hidden]) { animation:guide-results-enter .18s ease-out; }
+  @keyframes guide-results-enter { from { opacity:0; transform:translateY(-4px); } }
 }
 .desktop-window-controls > button { inline-size:var(--desktop-window-control-width,38px); }
 .desktop-window-controls > button:hover { --ui-icon-fill:var(--lineae-hover); }
@@ -3017,7 +3046,10 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.account-avatar) { padding
 .inline-source-actions { display:flex; justify-content:flex-end; gap:4px; padding:4px; }
 @media print { .inline-block-source { display:none; } }
 .lua-atom-edit,.lua-atom-proof { display:none; }
-[data-formatting-marks=true] .ProseMirror [data-raw-inline] { outline:1px dotted var(--lineae-divider); }
+.ProseMirror [data-literal-command=verb] { font-family:"Latin Modern Mono",monospace; white-space:pre; }
+.ProseMirror [data-literal-command=paragraph] { font-weight:700; margin-inline-end:1em; }
+.ProseMirror [data-literal-command=strut] { display:inline-block; width:0; height:var(--tex-strut-height); }
+[data-formatting-marks=true] .ProseMirror :where([data-raw-inline]:not([data-literal-command])) { outline:1px dotted var(--lineae-divider); }
 [data-formatting-marks=true] .ProseMirror [data-raw-inline] > .lua-atom-edit { display:inline-block; position:relative; z-index:1; width:.85em; margin-inline-start:-.85em; transform:translateY(-85%); cursor:pointer; padding:0; border:0; background:transparent; color:GrayText; }
 [data-raw-inline] > .lua-atom-edit svg { display:inline-block; width:.85em; height:.85em; }
 .ProseMirror [data-raw]:has(> .lua-atom-proof):not(:has([data-picture-editable])) { position:relative; }

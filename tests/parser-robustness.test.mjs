@@ -38,7 +38,8 @@ test('L7: \\verb* accepts * as its delimiter',()=>{
   assert.equal(tokens.at(-1)?.kind==='invalid',false);
   const nodes=blocks('\\verb**$x$* and text.');
   assert.equal(nodes.length,1);
-  assert.equal(nodes[0].type,'raw');
+  assert.equal(nodes[0].type,'paragraph');
+  assert.deepEqual(nodes[0].content[0],{type:'rawInline',attrs:{source:'\\verb**$x$*',label:'$x$'}});
   assert.equal(serialize(nodes[0]).trim(),'\\verb**$x$* and text.');
 });
 test('L8: \\verb content must not swallow a closing delimiter on the next line',()=>{
@@ -49,6 +50,12 @@ test('L9: astral-plane verb delimiters tokenize as one code point',()=>{
   const tokens=[...sourceStructure('\\verb😀a😃$x$😀 after')];
   assert.equal(tokens.some(token=>token.kind==='inlineMath'),false,'$ inside verb content is not math');
   assert.equal(tokens.at(-1)?.kind==='invalid',false);
+});
+test('a verbatim inline node preserves an astral delimiter and its contents',()=>{
+  const source='\\verb\u{1f600}a\u{1f603}$x$\u{1f600} after';
+  const [node]=blocks(source);
+  assert.equal(node.content[0].attrs.label,'a\u{1f603}$x$');
+  assert.equal(serialize(node).trim(),source);
 });
 test('L10: inline math may contain escaped dollars',()=>{
   const nodes=parseInline('$a\\$b$ text');

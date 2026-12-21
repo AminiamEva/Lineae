@@ -189,6 +189,7 @@ export function parseEnvironmentDefinitions(source, {
 } = {}) {
   const definitions = new Map();
   const commands = new Map();
+  const commandDeclarations = [];
   const theorems = new Map();
   const floats = new Map();
   const columnTypes = new Map();
@@ -427,9 +428,11 @@ export function parseEnvironmentDefinitions(source, {
       });
       continue;
     }
-    if (/^\\(?:newcommand|providecommand|DeclareRobustCommand)$/.test(name)) {
+    if (/^\\(?:newcommand|renewcommand|providecommand|DeclareRobustCommand|DeclareMathOperator)$/.test(name)) {
       let cursor = after;
-      if (source[cursor] === '*') cursor++;
+      const starred = source[cursor] === '*';
+      const operator = name === '\\DeclareMathOperator';
+      if (starred) cursor++;
       cursor = skipTrivia(source, cursor);
       let target = null;
       if (source[cursor] === '{') {
@@ -446,14 +449,18 @@ export function parseEnvironmentDefinitions(source, {
         }
       }
       if (!target) continue;
-      const options = optionalChain(source, cursor, 1);
+      const options = optionalChain(source, cursor, operator ? 0 : 2);
       const body = braced(source, options.index);
       if (!body) continue;
       skipUntil = body.end;
-      commands.set(target, {
+      const command = {
         name: target, kind: 'command', origin, arity: options.values,
-        body: body.value, source: source.slice(token.index, body.end),
-      });
+        declaration: name.slice(1), operator, starred, body: body.value,
+        source: source.slice(token.index, body.end), from: token.index, to: body.end,
+        bodyFrom: body.end - body.value.length - 1, bodyTo: body.end - 1, nameEnd: cursor,
+      };
+      if (token.topLevel) commandDeclarations.push(command);
+      if (name !== '\\providecommand' || !commands.has(target)) commands.set(target, command);
       continue;
     }
     if (name === '\\def' || name === '\\gdef' || name === '\\edef' || name === '\\xdef') {
@@ -538,7 +545,10 @@ export function parseEnvironmentDefinitions(source, {
     const body=braced(source,options.index);
     if(body&&/^[0-9]$/.test(arity))columnTypes.set(column.value,{arity:Number(arity),body:body.value});
   }
-  return {definitions, commands, theorems, floats, columnTypes, tabcolsep, extrarowheight, tabularxColumn, longtableCaptionWidth,
+  const staticDefinitions = commandDeclarations.length
+    ? new Set([...staticCommands(source.slice(0,preambleEnd))].map(token => token.index)) : null;
+  return {definitions, commands, commandDeclarations: commandDeclarations.filter(command => staticDefinitions.has(command.from)),
+    theorems, floats, columnTypes, tabcolsep, extrarowheight, tabularxColumn, longtableCaptionWidth,
     tableRegisters,tabuSpacing,cellBoxRedefined,gapedCells,cellGapes,documentClasses,packages,loads,preambleEnd,
     tcolorboxEnvironments};
 }

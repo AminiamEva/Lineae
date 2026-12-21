@@ -52,6 +52,30 @@ $R_1$ & $C_2$
   assert.equal(edited,source.replace('对照 $R_1$','对照 $R_1$补充说明。'));
 });
 
+test('a local table note and partial rule survive editing a multiline spanning header',()=>{
+  const source=[
+    '\\documentclass{article}','\\begin{document}','\\begin{table}[htbp]','  \\centering',
+    '  \\caption{Groups}','  \\begin{tabular}{|l|cc|}','    \\hline',
+    '    \\rule{0pt}{3ex}\\textbf{Space}',
+    '      & \\multicolumn{2}{c|}{Integers $\\mathbb{Z}$}\\\\',
+    '    \\cline{2-3}','      & $H^0$ & $H^1$\\\\','    \\hline','  \\end{tabular}',
+    '  \\smallskip','  {\\small Here $H^0$ is nonzero.}','\\end{table}','\\end{document}','',
+  ].join('\r\n');
+  const [table]=readBlocks(source);
+  assert.equal(table.type,'table');
+  assert.equal(table.attrs.floatSource.note.text,'Here $H^0$ is nonzero.');
+  assert.deepEqual(table.content[1].content.map(cell=>cell.attrs.ruleTop??false),[false,true,true]);
+  const doc={type:'doc',content:[table]};
+  const projection=sourceProjection(source,doc);
+  assert.ok(projection);
+  table.content[0].content[1].content[0].content[0].text='Cohomology ';
+  const changes=richSourceChanges(projection,doc);
+  assert.ok(changes?.length);
+  const edited=changes.toReversed().reduce((text,change)=>
+    text.slice(0,change.from)+change.insert+text.slice(change.to),source);
+  assert.equal(edited,source.replace('Integers ','Cohomology '));
+});
+
 test('tabbing retains the final strut after an explicit row break',()=>{
   const source='\\documentclass{article}\n\\begin{document}\n\\begin{tabbing}\n'+
     'English cell '+String.raw`\\`+'\n\\end{tabbing}\n\\end{document}';

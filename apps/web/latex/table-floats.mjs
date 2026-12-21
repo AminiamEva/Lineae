@@ -520,7 +520,20 @@ export function parseThreeparttable(source,{types=null}={}) {
 // A lossless description of the outer table float, not a conversion of its
 // contents. Complex floats remain Raw nodes; this descriptor is also used by
 // their view.
-export function parseTableFloat(source,{types=null,sideways=false}={}) {
+// A post-tabular note is a terminal local size group, optionally following a
+// kernel vertical skip. Other wrapper content remains opaque.
+function ordinaryTableNote(body,from) {
+  const start=skipTrivia(body,from);
+  const gap=/^\\(smallskip|medskip|bigskip)(?![A-Za-z@])/.exec(body.slice(start));
+  const groupAt=skipTrivia(body,start+(gap?.[0].length??0));
+  const note=argument(body,groupAt);
+  if(!note||skipTrivia(body,note.end)!==body.length)return null;
+  const size=/^\s*\\(small|footnotesize|scriptsize)(?![A-Za-z@])\s*/.exec(note.value);
+  const text=size&&note.value.slice(size[0].length).trim();
+  return text?{text,size:size[1],gap:gap?.[1]??null}:null;
+}
+
+export function parseTableFloat(source,{types=null,sideways=false,withNote=false}={}) {
   const descriptor=floatDescriptor(source,{types,sideways});
   if(!descriptor)return null;
   if(descriptor.type!=='table'&&!floatTypeEntry(types,descriptor.type))return null;
@@ -540,7 +553,14 @@ export function parseTableFloat(source,{types=null,sideways=false}={}) {
   let cursor=0;
   for(const token of sourceStructure(body)) {
     if(!token.topLevel)continue;
-    if(/^\\begin\{(?:tabular\*?|tabularx|tblr)\}$/.test(token.value))continue;
+    if(/^\\begin\{(?:tabular\*?|tabularx|tblr)\}$/.test(token.value)){
+      if(withNote && token.value==='\\begin{tabular}'){
+        const tabular=environmentBounds(body,token.index,'tabular');
+        const note=tabular&&ordinaryTableNote(body,tabular.end);
+        if(note){result.note=note;cursor=body.length;}
+      }
+      continue;
+    }
     if(token.index<cursor)continue;
     // Only the wrapper commands above are understood; any other top-level
     // structure (stray groups, math, definitions, foreign environments)

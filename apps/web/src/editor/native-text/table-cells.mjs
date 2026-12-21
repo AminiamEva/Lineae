@@ -1,5 +1,5 @@
-import {parseTable,splitCells} from '../../../latex/tables.mjs';
-import {placeRow,readGroup} from '../../../latex/table-spans.mjs';
+import {parseTable} from '../../../latex/tables.mjs';
+import {readGroup} from '../../../latex/table-spans.mjs';
 import {parseTblr,environmentEnd} from '../../../latex/tblr.mjs';
 import {parseTabularx,parseColumnTable} from '../../../latex/tabularx.mjs';
 import {parseTableFloat} from '../../../latex/table-floats.mjs';
@@ -42,7 +42,8 @@ export function tableCellRanges(block,{compact=false}={}) {
   const spec=readGroup(raw,begin.length);
   const newline=spec&&/^[ \t]*\r?\n/.exec(raw.slice(spec.end));
   const closing=/\r?\n[ \t]*\\end\{tabular\}$/.exec(raw);
-  if(!newline||!closing||/\\\\[^\r\n]*&/.test(raw)||(compact&&raw.includes('%'))){
+  const table=(!compact&&(!newline||!closing)||raw.includes('%'))?null:parseTable(raw);
+  if(!table){
     if(!compact)return null;
     // Physical lines need not be rows. Use the table parser's delimiter
     // ranges for compact tables, preserving nested groups and escaped &.
@@ -52,27 +53,9 @@ export function tableCellRanges(block,{compact=false}={}) {
       ({row:index,column,text:cell.text,offset:cell.from})));
     return cells.every(cell=>block.slice(cell.offset,cell.offset+cell.text.length)===cell.text)?cells:null;
   }
-  const table=parseTable(raw);
-  if(!table)return null;
-  const start=spec.end+newline[0].length;
-  const body=raw.slice(start,closing.index);
-  const occupied=Array(table.specs.length).fill(0),cells=[];
-  let row=0;
-  for(const line of body.matchAll(/[^\r\n]+/g)){
-    if(/^\s*\\(?:hline|toprule|midrule|bottomrule|cmidrule(?:\([^)]*\))?\{[^}]*\})\s*$/.test(line[0]))continue;
-    const parts=splitCells(line[0].replace(/[ \t]*\\\\[ \t]*$/,''));
-    const placed=placeRow(parts,occupied);
-    if(!placed||!table.rows[row]||placed.length!==table.rows[row].cells.length)return null;
-    let offset=leading+start+line.index;
-    const offsets=parts.map(part=>{const result=offset;offset+=part.length+1;return result;});
-    for(const [column,cell] of placed.entries()){
-      const offset=offsets[cell.sourceIndex]+cell.offset;
-      if(cell.text!==table.rows[row].cells[column]||block.slice(offset,offset+cell.text.length)!==cell.text)return null;
-      cells.push({row,column,offset,text:cell.text});
-    }
-    row++;
-  }
-  return row===table.rows.length?cells:null;
+  const cells=table.rows.flatMap(({cells,offsets},row)=>cells.map((text,column)=>
+    ({row,column,text,offset:leading+offsets[column]})));
+  return cells.every(cell=>block.slice(cell.offset,cell.offset+cell.text.length)===cell.text)?cells:null;
 }
 
 export function plainTableCells(block,{partial=false}={}) {

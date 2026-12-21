@@ -1,3 +1,5 @@
+import {nativeProseLinePlan} from '../apps/web/src/typesetting/rtex/prose-line-plan.mjs';
+import {CSS_PER_SP} from '../apps/web/src/typesetting/rtex/page-pixels.mjs';
 import {sourceOnlyRegions} from '../apps/web/src/typesetting/rtex/source-only.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,6 +16,25 @@ import {projectDocumentEdits} from '../apps/web/src/project/include-document.mjs
 import {ctexEditStyle} from '../apps/web/src/typesetting/rtex/ctex-edit-style.mjs';
 import {DEFAULT_DOCUMENT_SOURCE} from '../apps/web/src/editor/default-document.mjs';
 import {StandaloneSourceHistory} from '../apps/web/src/editor/standalone-source-history.mjs';
+
+test('asynchronous native line breaks stay exact across physical page boundaries',()=>{
+  const row=(page,baseline)=>({page,baseline,left:.1,right:.5,glyphs:[{char:'x'}],rules:[]});
+  const rows=[row(1,.8),row(2,.1),row(2,.2)];
+  const entry={position:0,text:'abc def ghi'};
+  const stops=new Map(rows.map((row,index)=>[4*index,{row}]));
+  const box=(from,to)=>({type:'box',from,to,width:10000*CSS_PER_SP});
+  const glue=(from,to)=>({type:'glue',from,to,width:1000*CSS_PER_SP,stretch:20000*CSS_PER_SP});
+  const items=[box(1,2),glue(2,3),box(3,4),glue(4,5),box(5,6),glue(6,7),box(7,8),glue(8,9),box(9,12),{type:'penalty',width:0}];
+  const page=(width,height,exact=true)=>({exact,dl:{page_width:width,page_height:height}});
+  const pages=new Map([[1,page(60000,80000)],[2,page(70000,100000)]]);
+  const plan=nativeProseLinePlan({entry,rows,stops},pages,items);
+  assert.deepEqual(plan.lines.map(({start,end})=>[start,end]),[[0,3],[4,7],[8,9]]);
+  assert.ok(Math.abs(plan.lines[0].ratio-.15)<1e-8);
+  assert.ok(Math.abs(plan.lines[1].ratio-.35)<1e-8);
+  assert.equal(plan.lineHeight,10000*CSS_PER_SP);
+  pages.set(2,page(70000,100000,false));
+  assert.equal(nativeProseLinePlan({entry,rows,stops},pages,items),null);
+});
 
 test('consecutive authored blank lines survive source writeback and accept text independently',()=>{
   const source='% keep\r\n\\begin{document}\r\nFirst.\r\n\r\nLast.\r\n\\end{document}\r\n';

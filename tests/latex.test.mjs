@@ -16,6 +16,24 @@ import { exportDocument, packageDeclarations, packageDiagnostics, resolvePackage
 import { resolveEngine, tikzRuntime } from '../apps/web/src/typesetting/engine-resolution.mjs';
 import { alignmentLabelRange, appendAlignmentPair, mathDocumentSource, mathEditorSource, numberedMathRows } from '../apps/web/latex/math-environments.mjs';
 
+test('subequations preserve their parent and numbered child labels when edited',()=>{
+  const body=[
+    '\\begin{subequations}\\label{eq:parent}','\\begin{align}',
+    '  a&=b\\label{eq:a}\\\\[3pt]','  c&=d\\label{eq:b}','\\end{align}','\\end{subequations}',
+  ].join('\r\n');
+  const [node]=importBlocks(body);
+  assert.equal(node.type,'mathBlock');
+  assert.equal(serialize(node).trim(),body);
+  const edit=mathEditorSource(body);
+  assert.doesNotMatch(edit,/parent|eq:a|eq:b|subequations/);
+  assert.equal(mathDocumentSource(edit,body),body);
+  const changed=mathDocumentSource(edit.replace('c&=d','c&=x'),body);
+  assert.equal(changed,body.replace('c&=d','c&=x'));
+  const child=alignmentLabelRange(body,1);
+  assert.ok(body.slice(child.from,child.to).includes('c&=d'));
+  assert.deepEqual(numberedMathRows({latex:changed}).map(row=>row.label),['eq:a','eq:b']);
+});
+
 test('alignment label commands map only the requested numbered row',()=>{
   const source='\\begin{alignat}{1}\r\na &= b \\\\[3pt]\r\n'+
     'c &= \\frac{x}{y} \\label{eq:second} \\\\\r\nd &= e \\notag\r\n\\end{alignat}';
