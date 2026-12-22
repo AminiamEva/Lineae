@@ -1531,6 +1531,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     paragraphPreamble=preamble;
     pageProperties=new Map();
     profile = engineProfile.documentStyle(preamble);
+    page.toggleAttribute('data-roman-smallcaps',!profile.fonts.serif);
     furniture = readPageFurniture(preamble, layoutBody, engineProfile.engine);
     amsStaticMarks = /^(?:amsart|amsproc)$/.test(profile.baseClassName)
       ? amsFrontmatter(preamble)?.marks ?? null : null;
@@ -2292,8 +2293,6 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // their own page, independent of that option.
     const separateTitlePage=firstTitlePage||(Boolean(maketitle)&&Boolean(profile.titlepageEnabled));
     const baseRules=[];
-    if(engineProfile.engine==='xelatex'&&!profile.fonts.serif&&editable.querySelector('table [data-smallcaps]'))
-      baseRules.push('.document-page .ProseMirror table [data-smallcaps]{font-family:"Latin Modern Roman Caps",var(--tex-cjk-font-family),serif;font-variant:normal!important}');
     if(engineProfile.engine==='xelatex'&&maketitle&&!profile.titlepageEnabled&&
        profile.rawClassName==='article'&&!profile.pageLayout.twocolumn){
       const meta=page.querySelector(':scope > #document-meta');

@@ -31,7 +31,7 @@ function entrySummary(entry, document, file, index, blob) {
   };
 }
 
-export function createCitationLibrary() {
+export function createCitationLibrary({registerAssets=true}={}) {
   const sources = [];
   const choices = new Map();
 
@@ -48,7 +48,7 @@ export function createCitationLibrary() {
     source.blob = new File([text], source.blob?.name ?? source.file.split('/').at(-1), {
       type: source.blob?.type ?? 'text/plain',
     });
-    rememberAsset(source.file, source.blob);
+    if(registerAssets)rememberAsset(source.file, source.blob);
     return source;
   }
 
@@ -203,7 +203,7 @@ export function createCitationLibrary() {
           choices: [...choices].filter(([, value]) => selectedPaths.has(value.split(':')[0])),
         };
       },
-      restoreState(state, { registerAssets = true } = {}) {
+      restoreState(state, { registerAssets: publishAssets = registerAssets } = {}) {
         sources.splice(0, sources.length);
         choices.clear();
         for (const [key, value] of state?.choices ?? []) choices.set(key, value);
@@ -221,7 +221,7 @@ export function createCitationLibrary() {
             editor: createBibEditor(document, { profile: 'biblatex' }),
             validation: validateBib(document, { profile: 'biblatex' }),
           });
-          if (registerAssets) rememberAsset(item.path, blob);
+          if (publishAssets) rememberAsset(item.path, blob);
         }
         return this.sources;
       },
@@ -231,9 +231,10 @@ export function createCitationLibrary() {
       sources.splice(index, 1);
       return true;
     },
-    search(query = '') {
+    search(query = '', {file} = {}) {
       const needle = query.trim().toLocaleLowerCase();
-      return this.entries.filter(entry => !needle || [entry.key, entry.author, entry.title, entry.year]
+      const entries=file===undefined?this.entries:allEntries().filter(entry=>entry.file===file);
+      return entries.filter(entry => !needle || [entry.key, entry.author, entry.title, entry.year]
         .some(value => value.toLocaleLowerCase().includes(needle)));
     },
     diagnostics(texSource = '') {
