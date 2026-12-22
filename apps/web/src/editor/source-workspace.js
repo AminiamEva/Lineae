@@ -692,7 +692,8 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       restorePage();
     },
     reset(text,session) {
-      shared = session && {edit:session.edit,eol:text.includes('\r\n')?'\r\n':'\n'};
+      // A collaborator may join while the entire draft is a single line.
+      shared = session && {edit:session.edit,eol:session.eol ?? (text.includes('\r\n')?'\r\n':'\n')};
       if (!lifecycle.signal.aborted) { lastRendered = text; replace(text, true); }
     },
     select(from, to) {

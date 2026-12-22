@@ -93,7 +93,7 @@ export async function createRoom(path, directory, root='apps/web') {
       }
       data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
       if (data?.join === true) return res.end(JSON.stringify({
-        version, source:sourceAt(version), name, durable:Boolean(storage),
+        version, source:sourceAt(version), name, eol, durable:Boolean(storage),
       }));
       if (data?.history === true) return res.end(JSON.stringify({
         version, entries:[first,...log].map(({version,time})=>({version,time})).reverse(),

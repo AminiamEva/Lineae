@@ -8370,21 +8370,22 @@ function sharedHistory(command) {
   refreshSharedDocument();
   return true;
 }
+// Both a new participant and an existing peer can receive a revision
+// halfway through an edit to the document delimiters.
+function openSharedSource(text,error){
+  sourceModeEntry=importedSource;
+  sourceModeDoc=editor.state.doc;
+  sourceView.open(text);
+  sourceView.error(error.message);
+  updateSourceButton();
+}
 function refreshSharedDocument() {
   const text=sourceView.value;
   syncPending=true;
   if(sourceView.hidden){
     try{
       load(text,false,false,{requireDocumentEnd:true,reconcile:true});
-    }catch(error){
-      // A peer can be halfway through a delimiter. Keep the actual shared
-      // source accessible, without allowing edits against the previous tree.
-      sourceModeEntry=importedSource;
-      sourceModeDoc=editor.state.doc;
-      sourceView.open(text);
-      sourceView.error(error.message);
-      updateSourceButton();
-    }
+    }catch(error){openSharedSource(text,error);}
   }else sourceView.flush();
   syncUndoButtons();
   scheduleEngine();
@@ -8405,13 +8406,20 @@ const roomKey=location.hash.match(/^#collab=([a-f0-9]{64})$/);
 if(roomKey && location.hostname==='127.0.0.1' && !window.lineaeDesktop){
   const generation=documentGeneration, initial=currentDocumentText();
   joinDocument(roomKey[1],{
-    open({name,source:text},session){
+    open({name,source:text,eol},session){
       if(documentGeneration!==generation || currentDocumentText()!==initial || compositionActive ||
         projectExplorer.active || !sourceView.hidden || replacingDocument)return false;
-      load(text);
+      let sourceError;
+      try {load(text,true,false,{requireDocumentEnd:true});}
+      catch(error){
+        sourceError=error;
+        savedSource=text;
+        documentGeneration++;
+      }
       filename=name;
       sharedDocument=session;
-      sourceView.reset(text,session);
+      sourceView.reset(text,{edit:session.edit,eol});
+      if(sourceError)openSharedSource(text,sourceError);
       historyControl.onclick=()=>showSharedHistory(session,name,reportFileError);
       historyControl.textContent=t('版本历史','Version history');
       documentStatus.notices.prepend(historyControl);

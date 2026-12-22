@@ -64,7 +64,7 @@ try{
   await b.keyboard.press('Control+y');
   await contains(a,rich,'Beta.Other');
   const expected=original.replace('Alpha.','Alpha.中文').replace('Beta.','Beta.Other');
-  for(const page of [a,b]){
+  async function checkSaved(page,expected){
     await page.evaluate(()=>{
       window.showSaveFilePicker=async()=>({name:'sample.tex',createWritable:async()=>({
         async write(text){window.savedText=text;},async close(){},
@@ -74,6 +74,7 @@ try{
     await page.waitForFunction(()=>window.savedText!==undefined);
     assert.equal(await page.evaluate(()=>window.savedText),expected);
   }
+  for(const page of [a,b])await checkSaved(page,expected);
   assert.equal(await readFile(file,'utf8'),original);
   const c=await client();
   await contains(c,rich,'Beta.Other');
@@ -154,6 +155,23 @@ try{
   await peer.waitForFunction(selector=>!document.querySelector(selector).textContent.includes('Once'),code);
   assert.ok((await peer.locator(code).textContent()).includes('Alpha.'));
   await d.waitForFunction(selector=>!document.querySelector(selector).textContent.includes('Once'),code);
+  await d.locator(code).click();
+  await d.keyboard.press('Control+a');
+  await d.keyboard.insertText('Unfinished.');
+  await contains(peer,code,'Unfinished.');
+  const repair=await client();
+  await repair.locator(code).waitFor({state:'visible'});
+  assert.equal(await repair.locator(code).textContent(),'Unfinished.');
+  await repair.locator(code).click();
+  await repair.keyboard.press('Control+a');
+  await repair.keyboard.insertText(original.replace('Alpha.','Repaired.').replaceAll('\r\n','\n'));
+  await contains(peer,code,'Repaired.');
+  await checkSaved(repair,original.replace('Alpha.','Repaired.'));
+  for(const page of [repair,peer]){
+    await page.click('[data-source-mode=body]');
+    await page.locator(rich+' p').filter({hasText:'Repaired.'}).first().waitFor({state:'visible'});
+    assert.equal(await page.getAttribute('body','data-collaboration'),'connected');
+  }
   assert.deepEqual(errors,[]);
   console.log('Collaborative rich/source editing, rebase, undo/redo, save and late join passed.');
 }finally{
