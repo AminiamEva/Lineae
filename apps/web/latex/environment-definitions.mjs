@@ -1712,11 +1712,15 @@ export function environmentOwner(name, loaded) {
   if (exercise) {
     if (exercise.owner === 'document' || exercise.owner === 'unresolved') return exercise;
     const provider = exercise.facts?.provider;
-    if (provider?.kind === 'class')
-      return {name, owner: 'class', className: provider.name, exercise: exercise.facts};
-    if (provider?.kind === 'package')
-      return {name, owner: 'package', package: provider.name, exercise: exercise.facts};
-    if (provider?.kind === 'local')
+    const providerName = typeof provider === 'string' ? provider : provider?.name;
+    const providerKind = typeof provider === 'string'
+      ? (['exam', 'examjh'].includes(provider) ? 'class' : 'package')
+      : provider?.kind;
+    if (providerKind === 'class')
+      return {name, owner: 'class', className: providerName, exercise: exercise.facts};
+    if (providerKind === 'package')
+      return {name, owner: 'package', package: providerName, exercise: exercise.facts};
+    if (providerKind === 'local')
       return {name, owner: 'unresolved', reason: exercise.reason, exercise: exercise.facts};
     return exercise;
   }
