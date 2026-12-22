@@ -35,6 +35,8 @@ const PACKAGE_ENVIRONMENTS = new Map([
   ['amsthm', new Set(['proof'])],
   ['appendix', new Set(['appendices','subappendices'])],
   ['textpos', new Set(['textblock','textblock*'])],
+  // contract.sty:331 defines the contract environment in the package itself.
+  ['contract', new Set(['contract'])],
   // titling.sty owns titlingpage; memoir reimplements it in the class itself.
   ['titling', new Set(['titlingpage'])],
   ['rotating', new Set(['sideways','turn','rotate','sidewaysfigure','sidewaystable',
@@ -71,6 +73,10 @@ const OPTION_PACKAGE_ENVIRONMENTS = new Map([
 // and packages such as europasscv-bibliography only extend that class context.
 const CLASS_ENVIRONMENTS = new Map([
   ['europasscv', new Set(['europasscv', 'ecvitemize', 'ecvenumerate'])],
+  // beamer defines these in its class files (beamerbaseframecomponents.sty,
+  // beamerbaselocalstructure.sty, beamerbasecolor.sty) whenever the class runs.
+  ['beamer', new Set(['frame', 'block', 'alertblock', 'exampleblock',
+    'columns', 'column', 'beamercolorbox'])],
 ]);
 const CLASS_SCOPED_PACKAGES = new Map([
   ['europasscv-bibliography', 'europasscv'],
