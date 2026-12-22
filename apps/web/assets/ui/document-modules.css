@@ -1,12 +1,23 @@
 .module-window {
-  inline-size:min(920px, calc(100% - 36px));
+  inline-size:min(var(--module-width, 920px), calc(100% - 36px));
   max-inline-size:none;
   padding:0;
   overflow:hidden;
   border:1px solid var(--lineae-divider);
 }
 .module-window::backdrop { background:var(--lineae-scrim); }
-.module-workspace { block-size:min(680px, calc(100% - 36px)); }
+.module-workspace { block-size:min(var(--module-height, 680px), calc(100% - 36px)); }
+#custom-commands {
+  --module-width:740px;
+  --module-height:480px;
+  -webkit-tap-highlight-color:var(--lineae-selection);
+}
+#custom-commands:has(.module-theorems) {
+  inset-block:max(18px, calc((100% - var(--module-height)) / 2)) auto;
+  margin-block:0;
+  block-size:fit-content;
+  max-block-size:min(var(--module-height), calc(100% - 36px));
+}
 .module-window[open] {
   display:grid;
   grid-template-rows:auto minmax(0, 1fr);
@@ -188,6 +199,43 @@
 .module-disclosure > summary { cursor:pointer; }
 .module-disclosure[open] > summary { margin-block-end:9px; }
 .module-disclosure > :not(summary) + :not(summary) { margin-block-start:8px; }
+.module-theorems {
+  display:grid;
+  gap:7px;
+  padding:8px 12px 12px;
+}
+.module-theorems > .module-search { inline-size:min(100%, 18rem); }
+.module-theorem-list {
+  display:grid;
+  gap:3px;
+  margin:0;
+  padding:0;
+  list-style:none;
+}
+.module-theorem-add:not(:has(form)) {
+  position:sticky;
+  inset-block-start:0;
+  z-index:1;
+  background:var(--lineae-raised);
+}
+.module-theorem-choice .module-choice-text {
+  display:flex;
+  align-items:baseline;
+  gap:8px;
+}
+.module-theorem-choice[aria-expanded=true] { background:var(--lineae-selected); }
+.module-theorem-choice[aria-expanded=true] .ui-icon { transform:rotate(90deg); }
+.module-theorem-editor {
+  padding:7px 8px;
+  gap:7px;
+  border-radius:var(--lineae-radius-sm, 6px);
+  background:var(--lineae-panel);
+}
+.module-theorem-choice + .module-theorem-editor { margin-block-start:3px; }
+.module-theorem-editor > .module-columns-layout {
+  grid-template-columns:repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr));
+}
+.module-theorem-editor .module-bar > output { margin-inline-start:auto; }
 .module-option-row,.module-custom-field {
   display:grid;
   grid-template-columns:minmax(0, 1fr) minmax(0, 1.35fr) auto;
@@ -293,6 +341,7 @@
 
 @media (max-width:620px) {
   .module-workspace { inline-size:calc(100% - 12px); block-size:calc(100% - 12px); }
+  #custom-commands:has(.module-theorems) { inset-block-start:6px; max-block-size:calc(100% - 12px); }
   .module-caption,.module-stage > .module-bar,.module-stage .module-tabs { padding-inline:9px; }
   .module-page,.module-detail-pane { padding:10px; }
   .module-split { display:flex; flex-direction:column; }

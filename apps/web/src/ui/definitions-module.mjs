@@ -81,15 +81,121 @@ function environments(view,session){
   });
 }
 
+function theoremForm(session,record,save,cancel){
+  const form=element('form','module-form module-theorem-editor'),feedback=status();
+  const name=input(['环境名','Environment name'],record?.fields[0].value??'',{code:true,required:true});
+  const printed=input(['显示名称','Printed name'],record?.fields[2].value??'',{required:true});
+  const rule=input(['编号方式','Numbering'],record?.starred?'none':record?.fields[1].value?'shared':record?.fields[3].value?'within':'own',{
+    options:[['own',['独立编号','Independent']],['within',['随上级编号','Reset within']],['shared',['共用计数器','Share a counter']],['none',['无编号','Unnumbered']]],
+  });
+  const counter=input(['计数器','Counter'],record?.fields[1].value||record?.fields[3].value||'',{code:true,placeholder:'section'});
+  const preview=element('output','module-note');
+  preview.ariaLabel=t('编号预览','Numbering preview');
+  function sync(){
+    counter.root.hidden=!['shared','within'].includes(rule.control.value);
+    counter.control.required=!counter.root.hidden;
+    preview.textContent=(printed.control.value||t('定理','Theorem'))+(rule.control.value==='none'?'':rule.control.value==='within'?' 1.1':' 1');
+  }
+  form.append(columns(name.root,printed.root,rule.root,counter.root),feedback.node,
+    bar(actions(button(record?['应用','Apply']:['定义定理','Define theorem'],null,{type:'submit',primary:true}),
+      button(['取消','Cancel'],cancel,{quiet:true}),...(record?[sourceButton(session,record)]:[])),preview));
+  form.oninput=sync;
+  rule.control.onchange=sync;
+  form.onkeydown=event=>{
+    if(event.key!=='Escape'||event.isComposing||event.defaultPrevented)return;
+    event.preventDefault();
+    event.stopPropagation();
+    cancel();
+  };
+  sync();
+  submit(form,feedback,()=>{
+    const id=name.control.value.trim(),value=counter.control.value.trim(),mode=rule.control.value;
+    if(!/^[A-Za-z][\w@*-]*$/.test(id)||id!==record?.label&&session.records(theorem)
+      .some(item=>item.command==='newtheorem'&&item.label===id))throw new Error('name');
+    save(session.change(theorem,record,[id,mode==='shared'?value:null,printed.control.value,mode==='within'?value:null],
+      'newtheorem',{starred:mode==='none'}),id);
+  });
+  return form;
+}
+
 function theorems(view,session){
-  const declarations=()=>session.records(theorem).filter(record=>record.command==='newtheorem');
-  const tools=element('div','module-stack'),styles=element('div','module-stack');
-  view.append(tools,styles);
-  function drawStyles(){
+  const section=element('div','module-theorems');
+  const list=element('ul','module-theorem-list');
+  const rules=element('div','module-theorem-rules');
+  const noMatches=element('li','module-empty',['没有匹配的定理。','No matching theorems.']);
+  const add=button(['定义定理','Define theorem'],()=>open(draft,true),{glyph:'add',quiet:true});
+  const draft={node:element('li','module-theorem-add'),control:add,record:null};
+  draft.node.append(add);
+  let query='',rows=[],editor;
+  const find=search(['查找定理','Find a theorem'],value=>{query=value;filter();});
+  section.append(find,list,rules);
+  view.append(section);
+
+  const matches=record=>[record.label,record.fields[2].value].some(value=>value.toLowerCase().includes(query));
+  function filter(){
+    for(const row of rows)row.node.hidden=editor?.row!==row&&!matches(row.record);
+    noMatches.hidden=!query||rows.some(row=>!row.node.hidden);
+  }
+  function close(focus=false){
+    if(!editor)return;
+    const {row,form}=editor;
+    editor=null;
+    form.remove();
+    row.control.hidden=false;
+    row.control.setAttribute('aria-expanded','false');
+    if(focus){
+      if(row.record&&!matches(row.record)){
+        query='';
+        find.querySelector('input').value='';
+      }
+      filter();
+      row.control.focus();
+    }
+  }
+  function open(row,focus){
+    close();
+    const form=theoremForm(session,row.record,(change,id)=>{
+      session.apply(change);
+      refresh(id);
+    },()=>close(true));
+    editor={row,form};
+    row.control.hidden=!row.record;
+    row.control.setAttribute('aria-expanded','true');
+    row.node.append(form);
+    filter();
+    if(focus)form.querySelector('input').focus();
+  }
+  function refresh(focusName){
+    close();
+    rows=session.records(theorem).filter(record=>record.command==='newtheorem').map(record=>{
+      const node=element('li');
+      const control=choiceRow(record.label,record.fields[2].value,
+        ()=>editor?.row===row?close(true):open(row,true),{glyph:'chevronRight'});
+      control.classList.add('module-theorem-choice');
+      control.removeAttribute('aria-pressed');
+      control.setAttribute('aria-expanded','false');
+      const row={node,control,record};
+      node.append(control);
+      return row;
+    });
+    list.replaceChildren(draft.node,...rows.map(row=>row.node),noMatches);
+    find.hidden=!rows.length;
+    const selected=rows.find(row=>row.record.label===focusName);
+    if(selected&&!matches(selected.record)){
+      query='';
+      find.querySelector('input').value='';
+    }
+    if(!rows.length)open(draft,false);
+    else filter();
+    selected?.control.focus();
+    drawRules();
+  }
+  function drawRules(){
     const records=session.records(theorem).filter(record=>record.command!=='newtheorem');
-    styles.replaceChildren();
+    rules.replaceChildren();
+    rules.hidden=!records.length;
     if(!records.length)return;
-    const list=records.map(record=>{
+    const entries=records.map(record=>{
       const form=element('form','module-form'),feedback=status();
       const fields=record.fields.map(spec=>input(spec.label,spec.value,{code:true,required:true,
         options:record.command==='theoremstyle'?[...new Set(['plain','definition','remark',spec.value])].map(name=>[name,name]):undefined}));
@@ -97,47 +203,13 @@ function theorems(view,session){
         button(['应用','Apply'],null,{type:'submit',primary:true})));
       submit(form,feedback,()=>{
         session.apply(session.change(theorem,record,fields.map(field=>field.control.value)));
-        redraw();
+        refresh();
       });
       return disclosure('\\'+record.command+' · '+record.label,form);
     });
-    styles.append(disclosure(['样式和编号规则','Styles and numbering rules'],...list));
+    rules.append(disclosure(['样式和编号规则','Styles and numbering rules'],...entries));
   }
-  function redraw(){tools.replaceChildren();draw();drawStyles();}
-  function draw(){
-    entityPane(tools,session,theorem,declarations,{
-      add:['定义定理','Define theorem'],search:['查找定理','Find a theorem'],empty:['本文件暂无定理定义。','No theorem definitions in this file.'],
-      summary:record=>record.fields[2].value,
-    },(detail,record,save)=>{
-      const form=element('form','module-form'),feedback=status();
-      const name=input(['环境名','Environment name'],record?.fields[0].value??'',{code:true,required:true});
-      const printed=input(['显示名称','Printed name'],record?.fields[2].value??'',{required:true});
-      const rule=input(['编号方式','Numbering'],record?.starred?'none':record?.fields[1].value?'shared':record?.fields[3].value?'within':'own',{
-        options:[['own',['独立编号','Independent']],['within',['在上级编号内重置','Reset within']],['shared',['共用计数器','Share a counter']],['none',['无编号','Unnumbered']]],
-      });
-      const counter=input(['计数器','Counter'],record?.fields[1].value||record?.fields[3].value||'',{code:true,placeholder:'section'});
-      const preview=element('output','theorem-definition-preview');
-      function sync(){
-        counter.root.hidden=!['shared','within'].includes(rule.control.value);
-        counter.control.required=!counter.root.hidden;
-        preview.textContent=(printed.control.value||t('定理','Theorem'))+(rule.control.value==='none'?'':rule.control.value==='within'?' 1.1':' 1');
-      }
-      form.append(columns(name.root,printed.root),group(['编号','Numbering'],columns(rule.root,counter.root),preview),feedback.node,
-        actions(...(record?[sourceButton(session,record)]:[]),button(['应用','Apply'],null,{type:'submit',primary:true})));
-      detail.append(form);
-      form.oninput=sync;
-      rule.control.onchange=sync;
-      sync();
-      submit(form,feedback,()=>{
-        const id=name.control.value.trim(),value=counter.control.value.trim(),mode=rule.control.value;
-        if(!/^[A-Za-z][\w@*-]*$/.test(id)||!record&&declarations().some(item=>item.label===id))throw new Error('name');
-        save(session.change(theorem,record,[id,mode==='shared'?value:null,printed.control.value,mode==='within'?value:null],
-          'newtheorem',{starred:mode==='none'}),id);
-      });
-    });
-  }
-  draw();
-  drawStyles();
+  refresh();
 }
 
 function colors(view,session){
