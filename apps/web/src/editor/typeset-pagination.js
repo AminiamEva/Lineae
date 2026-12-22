@@ -1290,18 +1290,15 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   }
   function renderSheets(count,geometry,plannedHeadings){
     if(count!==sheetCount)ensureSheets(count);
+    const pageRect=page.getBoundingClientRect(),zoom=layoutScale(page);
+    const pitch=geometry?geometry.pageHeight+geometry.pageGap:
+      sheets.firstElementChild.getBoundingClientRect().height/zoom+(parseFloat(getComputedStyle(page).getPropertyValue('--page-gap'))||0);
     const ams=/^(?:amsart|amsbook|amsproc)$/.test(profile.baseClassName);
     const usesMarks=furniture.style==='titleps'||Boolean(furniture.scrMarks)||furniture.style==='fancy'&&[furniture.header,furniture.footer].some(region=>
       Object.values(region).some(slot=>Object.values(slot).some(value=>
         typeof value==='string'&&(value.includes(LEFTMARK_FIELD)||value.includes(RIGHTMARK_FIELD)))));
-    let headings=plannedHeadings??[];
-    if(!plannedHeadings&&(usesMarks||ams)){
-      const pageRect=page.getBoundingClientRect(),zoom=layoutScale(page);
-      const pitch=geometry?geometry.pageHeight+geometry.pageGap:
-        sheets.firstElementChild.getBoundingClientRect().height/zoom+(parseFloat(getComputedStyle(page).getPropertyValue('--page-gap'))||0);
-      headings=[...editable.querySelectorAll(furniture.style==='titleps'||furniture.scrMarks?'h1,h2,h3,h4,[data-environment-outline]':'h1,h2,h3,[data-environment-outline]')].map(element=>
-        sheetHeading(element,Math.max(0,Math.floor(unscaledRect(element,pageRect,zoom).top/pitch))));
-    }
+    const headings=plannedHeadings??(usesMarks||ams?[...editable.querySelectorAll(furniture.style==='titleps'||furniture.scrMarks?'h1,h2,h3,h4,[data-environment-outline]':'h1,h2,h3,[data-environment-outline]')].map(element=>
+      sheetHeading(element,Math.max(0,Math.floor(unscaledRect(element,pageRect,zoom).top/pitch)))):[]);
     const frontmatter=page.dataset.frontmatter==='true';
     const mainStart=page.dataset.mainStart?Number(page.dataset.mainStart):null;
     const backStart=page.dataset.backStart?Number(page.dataset.backStart):null;
