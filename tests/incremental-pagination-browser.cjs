@@ -18,14 +18,16 @@ function compareLayout(actual,expected){
 async function verifyPagination(url='http://127.0.0.1:8000/'){
   const browser=await chromium.launch();
   try{
-    const page=await browser.newPage({viewport:{width:1440,height:1050}});
-    await openXeReference(page,url);
-    await page.evaluate(()=>{
+    const newPage=()=>browser.newPage({viewport:{width:1440,height:1050}});
+    let page=await newPage();
+    const observe=()=>page.evaluate(()=>{
       const paper=document.querySelector('.document-page');
       paper.dataset.paginationProbe='';
       window.plans=[];
       paper.addEventListener('lineae-pagination-probe',event=>window.plans.push(event.detail));
     });
+    await openXeReference(page,url);
+    await observe();
     const preamble=String.raw`\documentclass[openright]{book}
 \usepackage{amsmath,fancyhdr}
 \pagestyle{fancy}
@@ -93,12 +95,12 @@ Ordinary paragraph.
 
 Later paragraph.
 \end{document}`;
-    const begin=async full=>{
+    const begin=async (full,source=prose)=>{
       await page.locator('.document-page').evaluate((element,full)=>{
         element.toggleAttribute('data-pagination-full',full);
         window.plans=[];
       },full);
-      await page.locator('input[type=file]').first().setInputFiles({name:'prose.tex',mimeType:'text/plain',buffer:Buffer.from(prose)});
+      await page.locator('input[type=file]').first().setInputFiles({name:'prose.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
       await page.waitForFunction(()=>window.plans.filter(plan=>plan.pageCount===3).length>=2);
       await settled();
     };
@@ -593,6 +595,23 @@ Second.
     await page.waitForFunction(()=>window.plans.some(plan=>plan.work.full===1));
     const reference=await settled();
     compareLayout({...longPlan,sheets:[]},{...reference,sheets:[]});
+    await page.close();
+
+    page=await newPage();
+    await page.goto(url);
+    await page.waitForSelector('.ProseMirror[data-paragraph-profile]',{state:'attached'});
+    await observe();
+    const lua='% !TEX program = lualatex\n'+prose.replace('{article}','{ctexart}').replace('Early paragraph.', '首段 $x^2$ text.');
+    await begin(false,lua);
+    assert.equal(await page.locator('.ProseMirror').first().getAttribute('data-paragraph-profile'),'lualatex');
+    const sameHeight=await edit('中文 Custom');
+    assert.equal(sameHeight.work.full,0);
+    assert.equal(sameHeight.work.measured,1);
+    const rewrapped=await edit(longer);
+    assert.equal(rewrapped.work.full,1,'new line boxes require a fresh page plan');
+    await begin(true,lua);
+    compareLayout(sameHeight,await edit('中文 Custom'));
+    compareLayout(rewrapped,await edit(longer));
     await page.close();
     await verifySpacing(browser,url);
   }finally{await browser.close();}

@@ -48,8 +48,11 @@ const source = [
     assert.equal(await characterLabel.textContent(),'23 characters');
     await page.locator('main').evaluate(main=>{main.scrollTop=0;});
     await waitForStatus('.document-status-page','Page 1 of 2');
+    const countText=await wordLabel.evaluateHandle(label=>label.firstChild);
     await page.locator('main').evaluate(main=>{main.scrollTop=main.scrollHeight;});
     await waitForStatus('.document-status-page','Page 2 of 2');
+    assert.ok(await countText.evaluate(text=>text.isConnected),'scrolling should leave word counts intact');
+    await countText.dispose();
     await editable.locator('p').first().click();
     await page.keyboard.press(process.platform==='darwin'?'Meta+ArrowLeft':'Home');
     await page.keyboard.press(process.platform==='darwin'?'Meta+Shift+ArrowRight':'Shift+End');
