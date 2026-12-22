@@ -3,6 +3,7 @@ import {packageDeclarations} from './packages.mjs';
 import {eolAt} from './eol.mjs';
 import {environmentEnd,trivia} from './tblr.mjs';
 import {referenceAt} from './reference-commands.mjs';
+import {environmentFields,moleculeFields,validateObjectField} from './module-object-fields.mjs';
 
 const field=(kind,zh,en)=>({kind,label:[zh,en]});
 const name=field('required','名称','Name');
@@ -80,6 +81,17 @@ export const configurationModules=[
     setCJKmonofont:[options,name,options],defaultfontfeatures:[options,field('required','字体属性','Font features')],
     newfontfamily:[command,options,name,options],newCJKfontfamily:[command,options,name,options],
   }),
+  {...module('language-manager',['语言与微排版','Languages and Microtypography'],'font',{
+    setmainlanguage:[options,name],setdefaultlanguage:[options,name],setotherlanguage:[options,name],
+    setotherlanguages:[field('required','语言','Languages')],selectlanguage:[name],
+    babelprovide:[options,name],babelfont:[options,field('required','字体族','Font family'),options,name],
+    foreignlanguage:[options,name,code('内容','Content')],
+    microtypesetup:[code('微排版选项','Microtypography options')],
+    SetProtrusion:[options,code('字体条件','Font conditions'),code('悬挂值','Protrusion values')],
+    SetExpansion:[options,code('字体条件','Font conditions'),code('字形伸缩值','Expansion values')],
+    DeclareMicrotypeSet:[options,name,code('字体条件','Font conditions')],
+    UseMicrotypeSet:[options,name],
+  }),documentWide:true,allowCreate:true,bodyCommands:new Set(['selectlanguage','foreignlanguage'])},
   module('heading-styles',['标题样式','Heading Styles'],'styles',{
     titleformat:[command,field('optional','形状','Shape'),code('格式','Format'),field('required','标签','Label'),
       field('required','间距','Separation'),code('标题前置内容','Before title'),field('optional','标题后置内容','After title')],
@@ -98,6 +110,8 @@ export const configurationModules=[
     includeonly:[field('required','文件','Files')],addbibresource:[options,field('required','文件','File')],
     includegraphics:[options,field('required','图片','Image file')],include:[field('required','文件','File')],
     input:[field('required','文件','File')],includepdf:[options,field('required','文件','File')],
+    inputminted:[options,field('required','语言','Language'),field('required','文件','File')],
+    lstinputlisting:[options,field('required','文件','File')],
   }),documentWide:true},
   {...module('label-manager',['标签','Labels'],'label',{
     label:[field('required','标签键','Label key')],linelabel:[field('required','标签键','Label key')],
@@ -108,6 +122,31 @@ export const configurationModules=[
   }),documentWide:true,environments:new Set(['tikzpicture','circuitikz','tikzcd','axis','semilogxaxis','semilogyaxis','loglogaxis'])},
   {...module('algorithm-manager',['算法','Algorithms'],'code',{}),documentWide:true,
     environments:new Set(['algorithm','algorithm*','algorithmic'])},
+  {...module('frame-manager',['文本框','Text Boxes'],'layout',{
+    tcbset:[code('文本框选项','Box options')],mdfsetup:[code('边框选项','Frame options')],
+  }),documentWide:true,environments:new Set(['tcolorbox','mdframed'])},
+  {...module('figure-settings',['图形与题注','Figures and Captions'],'figure',{
+    caption:[field('optional','短标题','Short caption'),code('题注','Caption')],
+    subcaption:[field('optional','短标题','Short caption'),code('子题注','Subcaption')],
+    captionsetup:[field('optional','作用对象','Target'),code('题注选项','Caption options')],
+    floatstyle:[field('required','浮动体样式','Float style')],
+    floatplacement:[field('required','浮动体类型','Float type'),field('required','位置','Placement')],
+    newfloat:[field('required','浮动体类型','Float type'),field('required','位置','Placement'),
+      field('required','目录扩展名','List extension'),field('optional','编号上级','Number within')],
+  }),documentWide:true,allowCreate:true,bodyCommands:new Set(['caption','subcaption'])},
+  {...module('scientific-manager',['单位与反应式','Units and Reactions'],'subscript',{
+    sisetup:[code('单位选项','Unit options')],
+    DeclareSIUnit:[options,command,field('required','单位符号','Unit symbol')],
+    num:[options,field('required','数值','Number')],unit:[options,field('required','单位','Unit')],
+    qty:[options,field('required','数值','Number'),field('required','单位','Unit')],
+    ce:[code('化学式','Formula')],pu:[code('量值','Quantity')],
+  }),documentWide:true,allowCreate:true,bodyCommands:new Set(['num','unit','qty','ce','pu'])},
+  {...module('tex-conditions',['条件与开关','Conditions and Toggles'],'code',{
+    newtoggle:[name],toggletrue:[name],togglefalse:[name],
+    iftoggle:[name,code('为真时','When true'),code('为假时','When false')],
+    newbool:[name],booltrue:[name],boolfalse:[name],
+    ifbool:[name,code('为真时','When true'),code('为假时','When false')],
+  }),documentWide:true,allowCreate:true,bodyCommands:new Set(['iftoggle','ifbool'])},
 ];
 
 function findFields(source,token,specs){
@@ -175,10 +214,8 @@ export function moduleDeclarations(preamble,descriptor){
       if(!descriptor.environments.has(name))continue;
       const close=environmentEnd(preamble,token.index,name);
       if(!close)continue;
-      const contents=preamble.slice(token.end,close.start);
       records.push({from:token.index,to:close.end,label:'\\begin{'+name+'}',command:name,environment:true,
-        source:preamble.slice(token.index,close.end),fields:[{...code('内容','Content'),
-          kind:'environment',value:contents,from:token.end,to:close.start}]});
+        source:preamble.slice(token.index,close.end),fields:environmentFields(preamble,name,token.end,close.start)});
       continue;
     }
     if(token.kind!=='command')continue;
@@ -189,6 +226,10 @@ export function moduleDeclarations(preamble,descriptor){
     const group=packages?.filter(item=>item.from===record.from);
     const values=record.fields.filter(item=>item.kind!=='optional');
     const label=group?.map(item=>item.name).join(', ')||values[0]?.value.trim()||command;
+    if(command==='chemfig'&&values[0]){
+      const atoms=moleculeFields(preamble,values[0].from,values[0].to);
+      if(atoms)record.fields.splice(1,1,...atoms);
+    }
     records.push({...record,label,command,source:preamble.slice(record.from,record.to),
       readOnly:Boolean(group?.some(item=>item.opaque||item.scope!=='document')||
         references&&references.filter(ref=>ref.kind==='label'&&ref.key===label).length!==1),
@@ -213,7 +254,7 @@ function wrap(value,kind){
 }
 
 export function declarationEdit(preamble,descriptor,{record,command,values,remove=false}){
-  if(!record?.environment&&!Object.hasOwn(descriptor.commands,command))throw new Error('command');
+  if(!record?.environment&&!Object.hasOwn(descriptor.commands,command)||!record&&descriptor.bodyCommands?.has(command))throw new Error('command');
   if(record&&(record.readOnly||preamble.slice(record.from,record.to)!==record.source))throw new Error('stale');
   if(!remove&&/^(?:usepackage|RequirePackage|PassOptionsToPackage)$/.test(command)){
     const names=values[1].split(',').map(name=>name.trim());
@@ -226,27 +267,24 @@ export function declarationEdit(preamble,descriptor,{record,command,values,remov
   if(record){
     if(descriptor.id==='label-manager')return renameLabel(preamble,record,values[0]);
     if(remove)return {from:record.from,to:record.to,insert:''};
-    if(record.environment){
-      const field=record.fields[0],insert=values[0];
-      const shell=preamble.slice(record.from,field.from)+insert+preamble.slice(field.to,record.to);
-      if(environmentEnd(shell,0,record.command)?.end!==shell.length)throw new Error('group');
-      return {from:field.from,to:field.to,insert};
-    }
     let insert='',cursor=record.from;
     for(const [index,field] of record.fields.entries()){
       const value=values[index];
       if(value===field.value)continue;
+      if(!validateObjectField(field,value))throw new Error('group');
       if(field.kind==='command'&&!/^\\[A-Za-z@]+$/.test(value))throw new Error('name');
       insert+=preamble.slice(cursor,field.from);
       if(field.bare)insert+=value;
       else if(field.missing)insert+=wrap(value,field.kind);
+      else if(field.kind==='new-arrow')insert+=value.trim()?' \\arrow'+wrap(value,'optional'):'';
       else {
-        wrap(value,field.kind);
+        if(field.kind!=='environment')wrap(value,field.kind);
         insert+=value;
       }
       cursor=field.to;
     }
     insert+=preamble.slice(cursor,record.to);
+    if(record.environment&&environmentEnd(insert,0,record.command)?.end!==insert.length)throw new Error('group');
     return {from:record.from,to:record.to,insert};
   }
   const opener=/^[ \t]*\\begin\{document\}/m.exec(preamble);

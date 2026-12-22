@@ -154,3 +154,26 @@
 .module-window.macro-call-window { inline-size:min(560px,calc(100% - 24px)); block-size:auto; max-block-size:calc(100% - 24px); }
 .module-window.macro-call-window[open] { grid-template-rows:auto minmax(0,1fr); }
 .macro-call-window form { padding:16px 20px; overflow:auto; }
+
+.diagram-editor-grid {
+  display:grid;
+  gap:.5rem;
+  grid-auto-columns:minmax(9rem, 1fr);
+  overflow:auto;
+}
+.diagram-editor-cell {
+  display:grid;
+  gap:.35rem;
+  align-content:start;
+  min-width:0;
+  padding:.35rem;
+  border:1px solid var(--lineae-divider);
+}
+.module-object-preview {
+  display:block;
+  width:100%;
+  height:auto;
+  max-height:9rem;
+  border:1px solid var(--lineae-divider);
+  border-radius:var(--lineae-radius-sm, 6px);
+}

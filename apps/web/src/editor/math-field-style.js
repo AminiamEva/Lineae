@@ -56,6 +56,7 @@ const commonFieldStyle = `
   .ML__keyboard-sink { min-width:1px; min-height:1px; }
   .ML__focused .ML__focusedPromptBox { outline:1px solid currentColor; }
   .ML__text { font-family: inherit; }
+  .lineae-math-clap .ML__rlap > .ML__inner { transform:translateX(-50%); }
   [data-lineae-script-gap] { margin-right:0 !important; }
   [data-lineae-script-sup] { margin-left:var(--lineae-script-gap) !important; }
   .ML__is-inline, .ML__container, .ML__content { text-indent: 0; }

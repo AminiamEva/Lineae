@@ -23,6 +23,7 @@ import {kernelPictureUnit,pictureLabelChange} from '../../latex/picture.mjs';
 import {colorContext,bodyColorContext} from '../../latex/colors.mjs';
 import {loadEnvironmentDefinitions,staticMacroCommands} from '../../latex/environment-definitions.mjs';
 import {commandArguments} from '../../latex/command-signature.mjs';
+import {packageCommandLabel} from '../../latex/package-commands.mjs';
 import {createAcronymContext} from '../../latex/acronyms.mjs';
 import {createGlossaryContext, finalizeGlossaryLists} from '../../latex/glossaries.mjs';
 
@@ -71,10 +72,10 @@ function isolateCommands(raw,options,attrs){
     if(token.index<cursor || !token.topLevel)continue;
     if(['invalid','begin','end','opaque'].includes(token.kind))return null;
     if(token.kind!=='command' || !/^\\[a-zA-Z]+$/.test(token.value))continue;
-    let end=token.end;
+    let end=token.end,call;
     const command=options.macroCommands?.get(token.value.slice(1));
     if(command){
-      const call=commandArguments(text.slice(token.index),command,{requireEnd:false});
+      call=commandArguments(text.slice(token.index),command,{requireEnd:false});
       if(!call?.slots.length)return null;
       end=token.index+call.end;
     }else{
@@ -95,7 +96,8 @@ function isolateCommands(raw,options,attrs){
     const left=inlineContent(text.slice(cursor,token.index),false,options);
     if(!left)return null;
     const label=preview?.every(n=>n.type==='text')?preview.map(n=>n.text).join(''):'';
-    content.push(...left,{type:'rawInline',attrs:{source,label:label||source}});
+    const formatted=call?packageCommandLabel(command,call):null;
+    content.push(...left,{type:'rawInline',attrs:{source,label:formatted||label||source}});
     cursor=end;
   }
   if(!cursor)return null;
@@ -232,7 +234,7 @@ function projectBlocks(text, doc, options) {
   const parsed = parseDocument(text, options);
   if (!parsed) return null;
   const styled=doc.content.some(function containsStyle(node){
-    return node.attrs?.environmentColor||node.attrs?.paragraphColor||node.attrs?.tblrStyle?.backgroundColor||
+    return node.attrs?.environmentFrame||node.attrs?.environmentColor||node.attrs?.paragraphColor||node.attrs?.tblrStyle?.backgroundColor||
       node.marks?.some(mark=>mark.type==='latexStyle')||
       (node.type==='blockquote'&&node.attrs?.latexEnvironment==='appendices')||
       node.content?.some(containsStyle);

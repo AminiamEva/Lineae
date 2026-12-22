@@ -1,4 +1,5 @@
 import {documentCommandSignature} from './command-signature.mjs';
+import {packageCommands} from './package-commands.mjs';
 import {sourceStructure, groupEnd, staticCommands} from './source-structure.mjs';
 import {graphicsConfigurations, packageConfiguration} from './packages.mjs';
 import {parseEnumitemDeclarations} from './list-numbering.mjs';
@@ -25,6 +26,7 @@ const PACKAGE_ENVIRONMENTS = new Map([
   ['changepage', new Set(['adjustwidth','adjustwidth*'])],
   ['varwidth', new Set(['varwidth'])],
   ['tcolorbox', new Set(['tcolorbox', 'tcolorbox*'])],
+  ['mdframed', new Set(['mdframed'])],
   ['multicol', new Set(['multicols', 'multicols*'])],
   ['longtable', new Set(['longtable'])],
   ['tabularx', new Set(['tabularx'])],
@@ -589,12 +591,12 @@ let macroPreamble,macroCommands;
 export function staticMacroCommands(preamble){
   if(preamble===macroPreamble&&macroCommands)return macroCommands;
   macroPreamble=preamble;
-  macroCommands=new Map();
-  if(!/\\(?:[gex]?def|(?:new|renew|provide)command|DeclareRobustCommand|DeclareMathOperator|(?:New|Renew|Provide|Declare)DocumentCommand)\b/.test(preamble))return macroCommands;
   const parsed=parseEnvironmentDefinitions(preamble);
+  macroCommands=packageCommands(parsed.packages);
   const positions=new Set(parsed.commandDeclarations.map(command=>command.from));
   for(const [name,command] of parsed.commands){
     if(positions.has(command.from))macroCommands.set(name,command);
+    else macroCommands.delete(name);
   }
   return macroCommands;
 }

@@ -1,6 +1,7 @@
 import {mathSpan} from './math-delimiters.mjs';
 import {acronymAt} from './acronyms.mjs';
 import {glossaryAt} from './glossaries.mjs';
+import {columnBreakAt} from './multicols.mjs';
 export const fontFamilies = { 'Latin Modern Roman': '\\rmfamily', 'Latin Modern Sans': '\\sffamily', monospace: '\\ttfamily' };
 export const lipsumAt=source=>/^\\lipsum(?![A-Za-z])(?:\[([^\]]*)\])?/.exec(source);
 
@@ -388,6 +389,12 @@ export function parseInline(source, depth = 0, options = {}) {
         const literal=rest.slice(verb[0].length,end);
         emit({rawInline:{source:rest.slice(0,end+1),label:verb[1]?literal.replaceAll(' ','␣'):literal}});
         cursor+=end+1;
+        continue;
+      }
+      const columnBreak=options.columnBreaks&&columnBreakAt(rest);
+      if(columnBreak){
+        emit({rawInline:{source:rest.slice(0,columnBreak.end),label:''}});
+        cursor+=columnBreak.end;
         continue;
       }
       const fixedSpace=/^\\(qquad|quad)(?![A-Za-z@])(?:\{\}|[ \t]*(?:(?:\r\n|\r|\n)[ \t]*)?)/.exec(rest);

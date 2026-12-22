@@ -71,6 +71,7 @@ import {installBibliographyManager} from './ui/bibliography-manager.mjs';
 import {installDeclarationManager} from './ui/declaration-manager.mjs';
 import {showMacroArguments} from './ui/macro-arguments.mjs';
 import {commandArguments} from '../latex/command-signature.mjs';
+import {columnBreakAt} from '../latex/multicols.mjs';
 import {configurationModules} from '../latex/document-modules.mjs';
 import {installStartPage} from './ui/start-page.mjs';
 import {BreakableWord,installWordWrapping} from './editor/breakable-word.js';
@@ -408,6 +409,8 @@ const Raw = Node.create({
     if(node.isInline){
       dom.textContent=node.attrs.label;
       const spelling=node.attrs.source;
+      const columnBreak=columnBreakAt(spelling);
+      if(columnBreak?.end===spelling.length)dom.dataset.columnBreak=String(columnBreak.priority);
       if(/^\\verb(?:\*|[^A-Za-z])/.test(spelling))dom.dataset.literalCommand='verb';
       else if(/^\\(?:paragraph|subparagraph)(?![A-Za-z])/.test(spelling))dom.dataset.literalCommand='paragraph';
       const strut=/^\\rule\s*\{0(?:pt|bp|cm|mm|in)?\}\s*\{((?:\d+(?:\.\d*)?|\.\d+)(?:pt|bp|em|ex|cm|mm|in))\}$/.exec(spelling);
@@ -2895,7 +2898,8 @@ function load(text, markSaved = true, preserveSourceHistory = false,
   if (/\\documentclass/.test(parsed.start)) homeRibbon?.setDocumentClass?.(documentClass);
   // Preserve imported source exactly. Unsupported blocks remain directly accessible in source mode.
   documentParts=parsed;
-  const environmentDefinitions=activeEngine==='xelatex'?loadEnvironmentDefinitions(context,{
+  const environmentDefinitions=activeEngine!=='pdflatex'?loadEnvironmentDefinitions(context,{
+    engine:activeEngine,
     readFile:path=>{
       const file=projectExplorer?.model?.files?.get(path);
       if(!file||file.missing)return null;
@@ -2908,7 +2912,7 @@ function load(text, markSaved = true, preserveSourceHistory = false,
   const glossaryContext=activeEngine==='xelatex'
     ? createGlossaryContext(text,{preamble:context,environmentDefinitions,documentClass}) : null;
   registerTheoremKinds(environmentDefinitions.theorems);
-  let colors=activeEngine==='xelatex'?colorContext(context,environmentDefinitions.packages):null;
+  let colors=activeEngine==='pdflatex'?null:colorContext(context,environmentDefinitions.packages);
   const attrs={layoutPreamble:parsed.start,pageFurniture:readPageFurniture(parsed.start)};
   // A new clock sample changes the root markup and remounts every formula.
   // Pagination samples its own clock when it draws headers and footers.
