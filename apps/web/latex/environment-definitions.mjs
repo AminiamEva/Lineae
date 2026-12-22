@@ -1,5 +1,5 @@
 import {sourceStructure, groupEnd, staticCommands} from './source-structure.mjs';
-import {graphicsConfigurations, packageConfiguration} from './packages.mjs';
+import {graphicsConfigurations, packageConfiguration, exercisePlaceholderOption} from './packages.mjs';
 import {parseEnumitemDeclarations} from './list-numbering.mjs';
 
 // Kernel environments are the ones LaTeX2e defines itself. A preamble
@@ -48,7 +48,12 @@ const PACKAGE_ENVIRONMENTS = new Map([
   ['mdwlist', new Set(['itemize*','enumerate*','description*'])],
   ['paralist', new Set(['compactitem','compactenum','asparaenum','inparaenum'])],
   ['pifont', new Set(['dinglist','dingautolist','Pilist','Piautolist'])],
-  ['probsoln', new Set(['textenum'])],
+  ['probsoln', new Set(['textenum','defproblem','onlyproblem','onlysolution'])],
+  // 3C exercise providers. Exsheets' starred pair exists only after the
+  // document declares it with \NewQuSolPair; it is still owned by exsheets.
+  ['xsim', new Set(['exercise','solution'])],
+  ['exsheets', new Set(['question','question*','solution','solution*'])],
+  ['tasks', new Set(['tasks'])],
   ['biblatex', new Set(['refsection', 'refsegment'])],
   ['amsrefs', new Set(['bibdiv', 'biblist'])],
   ['acronym', new Set(['acronym'])],
@@ -70,6 +75,9 @@ const OPTION_PACKAGE_ENVIRONMENTS = new Map([
 // and packages such as europasscv-bibliography only extend that class context.
 const CLASS_ENVIRONMENTS = new Map([
   ['europasscv', new Set(['europasscv', 'ecvitemize', 'ecvenumerate'])],
+  ['exam', new Set(['questions','parts','subparts','subsubparts','choices',
+    'oneparchoices','checkboxes','oneparcheckboxes','solution','TheSolution',
+    'solutionbox','EnvFullwidth'])],
 ]);
 const CLASS_SCOPED_PACKAGES = new Map([
   ['europasscv-bibliography', 'europasscv'],
@@ -705,6 +713,17 @@ function executableAcronym(loaded, pkg) {
   return !placeholder && !opaque && options.length === 0 && !repeated;
 }
 
+function executableExercise(loaded, pkg) {
+  const entry = loaded?.packageConfiguration?.packages?.find(item => item.name === pkg.name);
+  if (!entry) return true;
+  const options = entry.loads?.[0]?.options ?? entry.options ?? [];
+  const placeholder = options.some(exercisePlaceholderOption);
+  const opaque = Boolean(entry.opaque || entry.loads?.some(load => load.opaque));
+  const repeated = (loaded?.packageConfiguration?.repeatedLoads ?? [])
+    .some(repeat => repeat.name === pkg.name && repeat.clash);
+  return !placeholder && !opaque && !repeated;
+}
+
 export function environmentOwner(name, loaded) {
   const definition = loaded?.definitions?.get(name);
   if (definition) {
@@ -741,6 +760,8 @@ export function environmentOwner(name, loaded) {
       if (pkg.name === 'biblatex' && !executableBiblatex(loaded, pkg)) continue;
       if (pkg.name === 'amsrefs' && !executableAmsrefs(loaded, pkg)) continue;
       if (pkg.name === 'acronym' && !executableAcronym(loaded, pkg)) return {name, owner: 'unresolved'};
+      if (['xsim','probsoln','exsheets','tasks'].includes(pkg.name) &&
+          !executableExercise(loaded, pkg)) continue;
       if ((pkg.name === 'glossaries' || pkg.name === 'glossaries-extra') &&
           !executableGlossary(loaded, pkg)) return {name, owner: 'unresolved'};
       return {name, owner: 'package', package: pkg.name};

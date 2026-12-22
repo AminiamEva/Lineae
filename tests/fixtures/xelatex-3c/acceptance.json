@@ -1,0 +1,881 @@
+{
+  "block": "3C",
+  "source": "docs/xelatex-documentclass-audit/02-work-breakdown.md",
+  "classes": [
+    {
+      "id": "D007",
+      "name": "examjh",
+      "options": "answers, nolegalese, 11pt",
+      "step": 2,
+      "disposition": "unavailable",
+      "flags": [
+        "unavailable"
+      ],
+      "probe": null,
+      "note": "本机 TeX Live 2026 无 examjh.cls（语料 Hefferon 项目类）；不伪造 profile。"
+    },
+    {
+      "id": "D028",
+      "name": "examjh",
+      "options": "noanswers, nolegalese, 11pt",
+      "step": 2,
+      "disposition": "unavailable",
+      "flags": [
+        "unavailable"
+      ],
+      "probe": null,
+      "note": "本机 TeX Live 2026 无 examjh.cls（语料 Hefferon 项目类）；不伪造 profile。"
+    },
+    {
+      "id": "D030",
+      "name": "examjh",
+      "options": "11pt,answers",
+      "step": 2,
+      "disposition": "unavailable",
+      "flags": [
+        "unavailable"
+      ],
+      "probe": null,
+      "note": "本机 TeX Live 2026 无 examjh.cls（语料 Hefferon 项目类）；不伪造 profile。"
+    },
+    {
+      "id": "D036",
+      "name": "examjh",
+      "options": "answers, nolegalese",
+      "step": 2,
+      "disposition": "unavailable",
+      "flags": [
+        "unavailable"
+      ],
+      "probe": null,
+      "note": "本机 TeX Live 2026 无 examjh.cls（语料 Hefferon 项目类）；不伪造 profile。"
+    },
+    {
+      "id": "D044",
+      "name": "exam",
+      "options": "addpoints",
+      "step": 2,
+      "disposition": "supported",
+      "flags": [],
+      "probe": "p01",
+      "note": "addpoints 不改变页面寄存器；采用 exam 默认 letter 10pt 版芯。"
+    },
+    {
+      "id": "D045",
+      "name": "examjh",
+      "options": "11pt",
+      "step": 2,
+      "disposition": "unavailable",
+      "flags": [
+        "unavailable"
+      ],
+      "probe": null,
+      "note": "本机 TeX Live 2026 无 examjh.cls（语料 Hefferon 项目类）；不伪造 profile。"
+    },
+    {
+      "id": "D056",
+      "name": "exam",
+      "options": "answers",
+      "step": 2,
+      "disposition": "supported",
+      "flags": [],
+      "probe": "p02",
+      "note": "answers 不改变页面寄存器。"
+    },
+    {
+      "id": "D103",
+      "name": "exam",
+      "options": "12pt",
+      "step": 2,
+      "disposition": "supported",
+      "flags": [],
+      "probe": "p03",
+      "note": "12pt：parindent 18pt、baselineskip 14.5pt。"
+    },
+    {
+      "id": "D104",
+      "name": "examjh",
+      "options": "11pt,noanswers",
+      "step": 2,
+      "disposition": "unavailable",
+      "flags": [
+        "unavailable"
+      ],
+      "probe": null,
+      "note": "本机 TeX Live 2026 无 examjh.cls（语料 Hefferon 项目类）；不伪造 profile。"
+    },
+    {
+      "id": "D105",
+      "name": "examjh",
+      "options": "answers",
+      "step": 2,
+      "disposition": "unavailable",
+      "flags": [
+        "unavailable"
+      ],
+      "probe": null,
+      "note": "本机 TeX Live 2026 无 examjh.cls（语料 Hefferon 项目类）；不伪造 profile。"
+    },
+    {
+      "id": "D132",
+      "name": "../../jh/examjh",
+      "options": "11pt,spaceforname",
+      "step": 2,
+      "disposition": "unavailable",
+      "flags": [
+        "unavailable"
+      ],
+      "probe": null,
+      "note": "路径式类名 ../../jh/examjh 不在本机 TeX Live 2026；不伪造 profile。"
+    },
+    {
+      "id": "D149",
+      "name": "answers",
+      "options": "fleqn,twoside",
+      "step": 2,
+      "disposition": "unavailable",
+      "flags": [
+        "unavailable"
+      ],
+      "probe": null,
+      "note": "本机 TeX Live 2026 无 answers.cls（语料 Hefferon 项目类）。"
+    },
+    {
+      "id": "D204",
+      "name": "exam",
+      "options": null,
+      "step": 2,
+      "disposition": "supported",
+      "flags": [],
+      "probe": "p00",
+      "note": "默认 exam：letter 纸张、1in 左右边距、headheight/headsep 15pt、footskip 29pt。"
+    },
+    {
+      "id": "D205",
+      "name": "exam",
+      "options": "12pt,addpoints",
+      "step": 2,
+      "disposition": "supported",
+      "flags": [],
+      "probe": "p04",
+      "note": "12pt,addpoints 与 12pt 相同。"
+    },
+    {
+      "id": "D206",
+      "name": "exam",
+      "options": "12pt,addpoints,answers",
+      "step": 2,
+      "disposition": "supported",
+      "flags": [],
+      "probe": "p05",
+      "note": "12pt,addpoints,answers 与 12pt 相同。"
+    },
+    {
+      "id": "D207",
+      "name": "exam",
+      "options": "addpoints,12pt",
+      "step": 2,
+      "disposition": "supported",
+      "flags": [],
+      "probe": "p06",
+      "note": "选项顺序不影响版式。"
+    },
+    {
+      "id": "D208",
+      "name": "exam",
+      "options": "answers,12pt",
+      "step": 2,
+      "disposition": "supported",
+      "flags": [],
+      "probe": "p07",
+      "note": "answers,12pt 与 12pt 相同。"
+    },
+    {
+      "id": "D209",
+      "name": "exam",
+      "options": "cancelspace",
+      "step": 2,
+      "disposition": "supported",
+      "flags": [],
+      "probe": "p08",
+      "note": "cancelspace 不改变页面寄存器。"
+    },
+    {
+      "id": "D216",
+      "name": "lab",
+      "options": "rerun=always",
+      "step": 2,
+      "disposition": "unavailable",
+      "flags": [
+        "unavailable"
+      ],
+      "probe": null,
+      "note": "本机 TeX Live 2026 无 lab.cls。"
+    }
+  ],
+  "packages": [
+    {
+      "id": "P049",
+      "name": "xsim",
+      "options": null,
+      "role": "exercise",
+      "step": 3,
+      "disposition": "raw-unimplemented",
+      "flags": [
+        "unimplemented"
+      ],
+      "note": "本机已安装；只做只读 provider 报告，不执行习题/答案数据库语义。"
+    },
+    {
+      "id": "P138",
+      "name": "probsoln",
+      "options": null,
+      "role": "exercise",
+      "step": 3,
+      "disposition": "raw-unimplemented",
+      "flags": [
+        "unimplemented"
+      ],
+      "note": "本机已安装；只做只读 provider 报告，defproblem 系列环境为源保真容器。"
+    },
+    {
+      "id": "P208",
+      "name": "xsim",
+      "options": "use-files",
+      "role": "exercise",
+      "step": 3,
+      "disposition": "raw-unimplemented",
+      "flags": [
+        "unimplemented"
+      ],
+      "note": "本机已安装；use-files 逐字保留；只读 provider。"
+    },
+    {
+      "id": "P249",
+      "name": "qhas",
+      "options": null,
+      "role": "exercise",
+      "step": 3,
+      "disposition": "unavailable",
+      "flags": [
+        "unavailable"
+      ],
+      "note": "本机 TeX Live 2026 无 qhas.sty（语料本地包）；声明逐字保留。"
+    },
+    {
+      "id": "P270",
+      "name": "xsim",
+      "options": "clear-aux",
+      "role": "exercise",
+      "step": 3,
+      "disposition": "raw-unimplemented",
+      "flags": [
+        "unimplemented"
+      ],
+      "note": "本机已安装；clear-aux 逐字保留。"
+    },
+    {
+      "id": "P289",
+      "name": "exsheets",
+      "options": null,
+      "role": "exercise",
+      "step": 3,
+      "disposition": "raw-unimplemented",
+      "flags": [
+        "unimplemented"
+      ],
+      "note": "本机已安装；只读 provider 报告，question/solution 源保真容器。"
+    },
+    {
+      "id": "P413",
+      "name": "exsheets-listings",
+      "options": null,
+      "role": "exercise",
+      "step": 3,
+      "disposition": "raw-unimplemented",
+      "flags": [
+        "unimplemented"
+      ],
+      "note": "本机已安装；只做只读 provider 报告，不重建题解列表环境。"
+    },
+    {
+      "id": "P609",
+      "name": "xsimverb",
+      "options": null,
+      "role": "exercise",
+      "step": 3,
+      "disposition": "raw-unimplemented",
+      "flags": [
+        "unimplemented"
+      ],
+      "note": "本机已安装；只做只读 provider 报告。"
+    },
+    {
+      "id": "P642",
+      "name": "answerjh",
+      "options": null,
+      "role": "exercise",
+      "step": 3,
+      "disposition": "unavailable",
+      "flags": [
+        "unavailable"
+      ],
+      "note": "本机 TeX Live 2026 无 answerjh.sty（语料本地包）。"
+    },
+    {
+      "id": "P643",
+      "name": "answers",
+      "options": null,
+      "role": "exercise",
+      "step": 3,
+      "disposition": "raw-unimplemented",
+      "flags": [
+        "unimplemented"
+      ],
+      "note": "本机已安装；只读 provider 报告，动态 \\Newassociation 环境名不静态展开。"
+    },
+    {
+      "id": "P731",
+      "name": "bookans",
+      "options": "single,write",
+      "role": "exercise",
+      "step": 3,
+      "disposition": "unavailable",
+      "flags": [
+        "unavailable"
+      ],
+      "note": "本机 TeX Live 2026 无 bookans.sty（语料本地包）。"
+    },
+    {
+      "id": "P732",
+      "name": "bookjh",
+      "options": null,
+      "role": "exercise",
+      "step": 3,
+      "disposition": "unavailable",
+      "flags": [
+        "unavailable"
+      ],
+      "note": "本机 TeX Live 2026 无 bookjh.sty（语料本地包）。"
+    },
+    {
+      "id": "P784",
+      "name": "exsheets",
+      "options": "<options>",
+      "role": "exercise",
+      "step": 3,
+      "disposition": "raw-placeholder",
+      "flags": [
+        "placeholder",
+        "unimplemented"
+      ],
+      "note": "字面 <options> 为占位符，不是可解析选项；provider 标记 placeholder、unimplemented 且不可执行。"
+    },
+    {
+      "id": "P785",
+      "name": "exsheets",
+      "options": "use-ref",
+      "role": "exercise",
+      "step": 3,
+      "disposition": "raw-unimplemented",
+      "flags": [
+        "unimplemented"
+      ],
+      "note": "本机已安装；use-ref 逐字保留。"
+    },
+    {
+      "id": "P979",
+      "name": "probsoln",
+      "options": "usedefaultargs",
+      "role": "exercise",
+      "step": 3,
+      "disposition": "raw-unimplemented",
+      "flags": [
+        "unimplemented"
+      ],
+      "note": "本机已安装；usedefaultargs 逐字保留。"
+    },
+    {
+      "id": "P1038",
+      "name": "texosquery",
+      "options": null,
+      "role": "utility",
+      "step": 3,
+      "disposition": "raw-unimplemented",
+      "flags": [
+        "unimplemented"
+      ],
+      "note": "本机已安装；只读 provider 报告，不执行系统查询。"
+    },
+    {
+      "id": "P1064",
+      "name": "usualjh",
+      "options": null,
+      "role": "exercise",
+      "step": 3,
+      "disposition": "unavailable",
+      "flags": [
+        "unavailable"
+      ],
+      "note": "本机 TeX Live 2026 无 usualjh.sty（语料本地包）。"
+    },
+    {
+      "id": "P1072",
+      "name": "xsim",
+      "options": "no-files",
+      "role": "exercise",
+      "step": 3,
+      "disposition": "raw-unimplemented",
+      "flags": [
+        "unimplemented"
+      ],
+      "note": "本机已安装；no-files 逐字保留。"
+    }
+  ],
+  "environments": [
+    {
+      "id": "E007",
+      "name": "answer",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "无本机标准提供者（answers 类动态关联或文档自定义）；整块环境保真 Raw。"
+    },
+    {
+      "id": "E010",
+      "name": "solution",
+      "step": 3,
+      "disposition": "supported",
+      "flags": [],
+      "note": "exam 类 / xsim / exsheets 共享的 1 可选参数解答容器；probsoln 的条件 solution 无参数，保持 Raw。"
+    },
+    {
+      "id": "E016",
+      "name": "exercise",
+      "step": 3,
+      "disposition": "supported",
+      "flags": [],
+      "note": "xsim 默认 exercise 环境；1 个可选参数与正文源保真。"
+    },
+    {
+      "id": "E018",
+      "name": "question",
+      "step": 3,
+      "disposition": "supported",
+      "flags": [],
+      "note": "exsheets question 环境；可选 [opts] 与可选 {points} 组留在环境边界。"
+    },
+    {
+      "id": "E020",
+      "name": "hint",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "无本机标准提供者（qhas/memsty 等本地定义）；整块环境保真 Raw。"
+    },
+    {
+      "id": "E029",
+      "name": "exparts",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "answers.cls/answerjh 本地类定义（本机不可用）；整块环境保真 Raw。"
+    },
+    {
+      "id": "E033",
+      "name": "ex",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "无本机标准提供者；整块环境保真 Raw。"
+    },
+    {
+      "id": "E053",
+      "name": "Mquestion",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "qhas 本地包定义（本机不可用）；整块环境保真 Raw。"
+    },
+    {
+      "id": "E059",
+      "name": "sol",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "examjh 本地类定义（本机不可用）；整块环境保真 Raw。"
+    },
+    {
+      "id": "E061",
+      "name": "prob",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "open-logic 等文档本地定义；整块环境保真 Raw。"
+    },
+    {
+      "id": "E062",
+      "name": "questions",
+      "step": 3,
+      "disposition": "supported",
+      "flags": [],
+      "note": "exam 类 questions 环境；无参数，正文源保真。"
+    },
+    {
+      "id": "E068",
+      "name": "exparts*",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "answers.cls/answerjh 本地类定义（本机不可用）；整块环境保真 Raw。"
+    },
+    {
+      "id": "E070",
+      "name": "problem",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "无本机标准提供者；整块环境保真 Raw。"
+    },
+    {
+      "id": "E083",
+      "name": "parts",
+      "step": 3,
+      "disposition": "supported",
+      "flags": [],
+      "note": "exam 类 parts 环境；无参数，正文源保真。"
+    },
+    {
+      "id": "E085",
+      "name": "tasks",
+      "step": 3,
+      "disposition": "raw-unimplemented",
+      "flags": [
+        "unimplemented"
+      ],
+      "note": "tasks 宏包所有者已声明；未实现任务列表语义，保持 Raw。"
+    },
+    {
+      "id": "E108",
+      "name": "exes",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "无本机标准提供者；整块环境保真 Raw。"
+    },
+    {
+      "id": "E115",
+      "name": "exercises",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "无本机标准提供者；整块环境保真 Raw。"
+    },
+    {
+      "id": "E248",
+      "name": "defproblem",
+      "step": 3,
+      "disposition": "supported",
+      "flags": [],
+      "note": "probsoln defproblem 环境；2 个可选参数、1 个标签必选参数与尾随 [keys] 留在环境边界。"
+    },
+    {
+      "id": "E250",
+      "name": "onlyproblem",
+      "step": 3,
+      "disposition": "supported",
+      "flags": [],
+      "note": "probsoln onlyproblem 环境；1 个可选参数与正文源保真。"
+    },
+    {
+      "id": "E251",
+      "name": "onlysolution",
+      "step": 3,
+      "disposition": "supported",
+      "flags": [],
+      "note": "probsoln onlysolution 环境；1 个可选参数与正文源保真。"
+    },
+    {
+      "id": "E266",
+      "name": "step",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "无本机标准提供者；整块环境保真 Raw。"
+    },
+    {
+      "id": "E279",
+      "name": "ans",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "answers.cls/answerjh 动态关联环境（本机不可用）；整块环境保真 Raw。"
+    },
+    {
+      "id": "E309",
+      "name": "exercisegroup",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "无本机标准提供者；整块环境保真 Raw。"
+    },
+    {
+      "id": "E332",
+      "name": "procedure",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "LyryxMathStyle 等本地类定义；整块环境保真 Raw。"
+    },
+    {
+      "id": "E355",
+      "name": "choices",
+      "step": 3,
+      "disposition": "supported",
+      "flags": [],
+      "note": "exam 类 choices 环境；无参数，正文源保真。"
+    },
+    {
+      "id": "E373",
+      "name": "probtag",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "open-logic 本地样式定义；整块环境保真 Raw。"
+    },
+    {
+      "id": "E404",
+      "name": "oneparchoices",
+      "step": 3,
+      "disposition": "supported",
+      "flags": [],
+      "note": "exam 类 oneparchoices 环境；无参数，正文源保真。"
+    },
+    {
+      "id": "E406",
+      "name": "Question",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "无本机标准提供者；整块环境保真 Raw。"
+    },
+    {
+      "id": "E433",
+      "name": "oneparcheckboxes",
+      "step": 3,
+      "disposition": "supported",
+      "flags": [],
+      "note": "exam 类 oneparcheckboxes 环境；无参数，正文源保真。"
+    },
+    {
+      "id": "E441",
+      "name": "subparts",
+      "step": 3,
+      "disposition": "supported",
+      "flags": [],
+      "note": "exam 类 subparts 环境；无参数，正文源保真。"
+    },
+    {
+      "id": "E465",
+      "name": "exs",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "无本机标准提供者；整块环境保真 Raw。"
+    },
+    {
+      "id": "E491",
+      "name": "texercise",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "tcolorbox 文档示例本地定义；整块环境保真 Raw。"
+    },
+    {
+      "id": "E507",
+      "name": "choice",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "无本机标准提供者；整块环境保真 Raw。"
+    },
+    {
+      "id": "E526",
+      "name": "multiplechoice",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "无本机标准提供者；整块环境保真 Raw。"
+    },
+    {
+      "id": "E544",
+      "name": "TheSolution",
+      "step": 3,
+      "disposition": "supported",
+      "flags": [],
+      "note": "exam 类 TheSolution 环境；无参数，正文源保真。"
+    },
+    {
+      "id": "E624",
+      "name": "shortsolution",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "xsim 示例文档本地定义；整块环境保真 Raw。"
+    },
+    {
+      "id": "E630",
+      "name": "subsubparts",
+      "step": 3,
+      "disposition": "supported",
+      "flags": [],
+      "note": "exam 类 subsubparts 环境；无参数，正文源保真。"
+    },
+    {
+      "id": "E678",
+      "name": "checkboxes",
+      "step": 3,
+      "disposition": "supported",
+      "flags": [],
+      "note": "exam 类 checkboxes 环境；无参数，正文源保真。"
+    },
+    {
+      "id": "E708",
+      "name": "examtitle",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "无本机标准提供者；整块环境保真 Raw。"
+    },
+    {
+      "id": "E709",
+      "name": "exer",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "无本机标准提供者；整块环境保真 Raw。"
+    },
+    {
+      "id": "E710",
+      "name": "exlist",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "无本机标准提供者；整块环境保真 Raw。"
+    },
+    {
+      "id": "E772",
+      "name": "problemquote",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "memman 文档本地定义；整块环境保真 Raw。"
+    },
+    {
+      "id": "E780",
+      "name": "question*",
+      "step": 3,
+      "disposition": "supported",
+      "flags": [],
+      "note": "exsheets 家族 question* 环境（文档用 \\NewQuSolPair 建立）；1 个可选参数、可选 {points} 组与正文源保真。"
+    },
+    {
+      "id": "E790",
+      "name": "solution*",
+      "step": 3,
+      "disposition": "supported",
+      "flags": [],
+      "note": "exsheets 家族 solution* 环境（文档用 \\NewQuSolPair 建立）；1 个可选参数与正文源保真。"
+    },
+    {
+      "id": "E791",
+      "name": "solutionbox",
+      "step": 3,
+      "disposition": "supported",
+      "flags": [],
+      "note": "exam 类 solutionbox 环境；1 个必选宽度参数与正文源保真。"
+    },
+    {
+      "id": "E792",
+      "name": "solutions",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "xsim 示例文档本地定义；整块环境保真 Raw。"
+    },
+    {
+      "id": "E816",
+      "name": "verbexami",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "memman 文档本地定义；整块环境保真 Raw。"
+    },
+    {
+      "id": "E817",
+      "name": "verbexamii",
+      "step": 3,
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "memman 文档本地定义；整块环境保真 Raw。"
+    }
+  ]
+}

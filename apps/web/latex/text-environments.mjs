@@ -138,6 +138,30 @@ const TEXT_ENVIRONMENTS=new Map([
   // memoir vplace: editable body between two elastic \vspace* stretches.
   ['vplace',{classes:new Set(['memoir']),classless:false,classProvider:'memoir',
     classDefinition:MEMOIR_VPLACE_DEFINITION,optional:1,optionalDefaults:['1'],verticalRatio:true}],
+  // 3C exercise environments keep begin/end bytes in environmentSource; only
+  // the body becomes editable. providerOnly resolves the owner through
+  // environmentOwner so local definitions and placeholder loads stay Raw.
+  ['questions',{classes:new Set(['exam']),classless:false,providerOnly:true}],
+  ['parts',{classes:new Set(['exam']),classless:false,providerOnly:true}],
+  ['subparts',{classes:new Set(['exam']),classless:false,providerOnly:true}],
+  ['subsubparts',{classes:new Set(['exam']),classless:false,providerOnly:true}],
+  ['choices',{classes:new Set(['exam']),classless:false,providerOnly:true}],
+  ['oneparchoices',{classes:new Set(['exam']),classless:false,providerOnly:true}],
+  ['checkboxes',{classes:new Set(['exam']),classless:false,providerOnly:true}],
+  ['oneparcheckboxes',{classes:new Set(['exam']),classless:false,providerOnly:true}],
+  ['TheSolution',{classes:new Set(['exam']),classless:false,providerOnly:true}],
+  ['solutionbox',{classes:new Set(['exam']),classless:false,arguments:1,providerOnly:true}],
+  ['solution',{classes:new Set(['exam']),providerPackages:['xsim','exsheets'],optional:1,providerOnly:true}],
+  // shortcut: exsheets starred pairs exist only after \NewQuSolPair in the
+  // preamble; owned by exsheets without checking that declaration, upgrade
+  // when preamble pair parsing lands.
+  ['question',{providerPackages:['exsheets'],optional:1,optionalGroups:1,providerOnly:true}],
+  ['question*',{providerPackages:['exsheets'],optional:1,optionalGroups:1,providerOnly:true}],
+  ['solution*',{providerPackages:['exsheets'],optional:1,providerOnly:true}],
+  ['exercise',{providerPackages:['xsim'],optional:1,providerOnly:true}],
+  ['defproblem',{providerPackages:['probsoln'],optional:2,arguments:1,optionalAfter:1,providerOnly:true}],
+  ['onlyproblem',{providerPackages:['probsoln'],optional:1,providerOnly:true}],
+  ['onlysolution',{providerPackages:['probsoln'],optional:1,providerOnly:true}],
 ]);
 // \begin{small}, \begin{em}, ... are groups around the same font declaration
 // the inline parser already understands.
@@ -218,8 +242,16 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
     const classProvided=config.definitionCommand==='KeepFromToc'&&String(documentClass??'').toLowerCase()==='memoir';
     if(!classProvided)return null;
   }
-  const owner=(config.provider||config.definition)&&environmentOwner(open[1],environmentDefinitions);
+  const owner=(config.provider||config.definition||config.providerOnly)&&environmentOwner(open[1],environmentDefinitions);
   if(config.provider&&environmentDefinitions&&!classProvided&&owner.package!==config.provider)return null;
+  if(config.providerOnly){
+    const ownerClass=owner?.owner==='class'?String(owner.className??'').toLowerCase():null;
+    const ownerPackage=owner?.owner==='package'?owner.package:null;
+    const allowed=config.providerPackages
+      ? config.providerPackages.includes(ownerPackage)||Boolean(ownerClass&&config.classes?.has(ownerClass))
+      : Boolean(ownerClass&&config.classes?.has(ownerClass));
+    if(!allowed)return null;
+  }
   if(config.definition){
     const definition=owner?.definition;
     if(!definition)return null;
@@ -286,6 +318,14 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
   }
   if(config.optionalDefaults)
     for(let i=parameters.length;i<config.optionalDefaults.length;i++)parameters.push(config.optionalDefaults[i]);
+  for(let i=0;i<(config.optionalGroups??0);i++){
+    const at=trivia(source,bodyStart);
+    if(source[at]!=='{')break;
+    const option=group(source,at);
+    if(!option)return null;
+    parameters.push(option.value);
+    bodyStart=option.end;
+  }
   const declared=config.definitionEnvironment
     ? declaredArguments(environmentDefinitions?.definitions?.get(open[1]))
     : config.definitionCommand
@@ -298,6 +338,14 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
     if(!argument)return null;
     parameters.push(argument.value);
     bodyStart=argument.end;
+  }
+  for(let i=0;i<(config.optionalAfter??0);i++){
+    const at=trivia(source,bodyStart);
+    if(source[at]!=='[')break;
+    const option=group(source,at,'[',']');
+    if(!option)return null;
+    parameters.push(option.value);
+    bodyStart=option.end;
   }
   const close=environmentEnd(source,start,open[1]);
   const language=open[1]==='english'?'english':config.language?canonicalLanguage(parameters.at(-1)??''):null;

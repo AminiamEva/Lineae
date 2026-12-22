@@ -2,6 +2,7 @@
 import { chineseNumber } from './chinese-numbering.mjs';
 import { counterDeclarationAt, applyCounterDeclaration } from './counter-declarations.mjs';
 import { theoremEnvironments, theoremStyles, proofSymbol } from './theorem.mjs';
+import { isExamClass, examOptionSupported } from './exam-class.mjs';
 // The one chapter capability for import, serialization, style cards, heading
 // base and local layout. ctex classes map to their base class before use.
 // memoir keeps \chapter with its article option (memoir.cls:2989), scrguide
@@ -182,6 +183,7 @@ function supportedOption(option,className){
   if(base==='tufte-book'||base==='tufte-handout')return TUFTE_OPTIONS.has(option);
   if(base==='artikel3')return ARTIKEL3_OPTIONS.has(option);
   if(base==='mwrep')return MWREP_OPTIONS.has(option);
+  if(isExamClass(base))return examOptionSupported(option);
   if(!['article','report','book','extarticle','extbook'].includes(base))return false;
   if((base.startsWith('ext')?EXTENDED_SIZES:STANDARD_SIZES).has(option))return true;
   if(PAPER_OPTIONS.has(option)||LAYOUT_OPTIONS.has(option))return true;

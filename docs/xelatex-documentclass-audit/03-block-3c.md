@@ -1,0 +1,37 @@
+# 块3C：练习、考试、题目与解答
+
+## 逐步修复方案
+
+### 1. 先固定练习/考试类、包、环境的边界，并建立逐项验收矩阵
+
+- **目标**：在块 3B（专用类 profile 与只读 provider 模式）基础上，为块 3C 的 19 个文档类 ID、18 个宏包 ID、48 个环境 ID 建立唯一验收行：明确 exam 类由本机 TeX Live 2026 实测 profile 支持、哪些类/包是语料项目本地文件或缺失、哪些宏包只做只读 provider 报告、哪些环境可归入源保真容器、其余保持 Raw。浏览器只做静态源码解析与只读 provider 报告，不探测 TeX 安装、不执行 TeX、不读写 xsim/probsoln 的输入输出文件。
+- **权威行为**：[LaTeX2e 类与包指南](https://mirrors.ctan.org/macros/latex/base/clsguide.pdf)规定 `\documentclass`/`\usepackage` 的选项与加载顺序；本机实际文件为准：`exam.cls`（v2.704，line 717 的 addpoints 与 line 734–770 的版芯寄存器、`\LoadClass{article}`）、`xsim.sty`（默认 `exercise`/`solution` 环境）、`exsheets.sty`（`\NewQuSolPair{question}{solution}`；`question*`/`solution*` 只由文档用 `\NewQuSolPair` 建立）、`probsoln.sty`（`defproblem`/`onlyproblem`/`onlysolution`、`textenum`）、`tasks.sty`（`tasks` 环境）、`answers.sty`（`\Newassociation` 动态环境）与 `xsimverb.sty`。examjh/answerjh/bookans/bookjh/usualjh/qhas/answers.cls/lab 不在本机 TeX Live 2026 中，不伪造版式或环境语义。
+- **当前差异**：`apps/web/latex/typeset-layout.mjs` 只覆盖标准类、KOMA、memoir、AMS、ctex 等类族，exam 19 行全部落入非权威回退；`counter-profile.mjs` 的 `supportedOption()` 不认识 exam 类选项；`packages.mjs` 没有块3C 的只读 provider 视图；`environment-definitions.mjs` 未登记 exam/xsim/exsheets/probsoln/tasks 的类/包环境所有者；`text-environments.mjs` 未注册题解环境及相应参数解析。
+- **窄代码修改范围**：新增纯函数模块 `apps/web/latex/exam-class.mjs` 保存 exam 的实测 profile 与选项白名单；只在 `typeset-layout.mjs` 与 `counter-profile.mjs` 接入该 profile 与选项判定；只在 `packages.mjs` 增加块3C 只读 provider 视图；只在 `environment-definitions.mjs` 登记 exam 类环境和练习宏包环境所有者；只在 `text-environments.mjs` 增加 18 个源保真容器及可选组/尾随可选参数解析。不改 LuaLaTeX 渲染路径，不新增编辑 UI，不引入文件系统或子进程调用。
+- **验证**：`tests/block-3c-step1.test.mjs` 从 `02-work-breakdown.md` 的块3C 小节机械提取 19/18/48 行，核对 `tests/fixtures/xelatex-3c/acceptance.json` 的 ID、名称、逐字选项与唯一性；用本机真实 XeLaTeX 2026 对 9 个受支持类/选项行及 9 个扩展选项组合（p00–p17）打印页面寄存器，结果固化在 `tests/fixtures/xelatex-3c/measured.json`。本机 `kpsewhich` 显示 exam 类与 xsim/probsoln/exsheets/exsheets-listings/xsimverb/answers/texosquery/tasks 存在，examjh/answers.cls/lab 与 qhas/answerjh/bookans/bookjh/usualjh 不存在；不存在项标为 `unavailable`，不伪造版式。全部 85 行状态见 `3c-acceptance-matrix.md`，限制见 `3c-unimplemented.md`。
+
+### 2. 为 exam 文档类建立实测 profile 并接入页面/段落上下文
+
+- **目标**：覆盖 9 个受支持的 exam 类选项行（D044/D056/D103/D204/D205/D206/D207/D208/D209）以及 10 个 `unavailable` 行（examjh 8 行 D007/D028/D030/D036/D045/D104/D105/D132、answers 类 D149、lab D216）。exam 按实测提供字号（normal/baseline/indent）、纸张与方向、版芯宽高、栏宽/栏距、左右/上页边距、页脚、twocolumn/twoside 与 geometry 寄存器（headHeight/headSep/footSkip/topSkip/columnSep）。
+- **权威行为**：`exam.cls` 经 `\LoadClass{article}` 继承 10/11/12pt 字号表（10pt：normal 10 / baseline 12 / indent 15；11pt：10.95 / 13.6 / 17；12pt：12 / 14.5 / 18），覆盖 article 的版芯：`\paperwidth/\paperheight` 取 `a4paper`/`letterpaper`（默认 letter），`\textwidth = \paperwidth - 2in`，`\textheight = \paperheight - 2.2in`，`\oddsidemargin=\evensidemargin=0`，`\topmargin = -headheight - headsep = -30pt`，`\headheight=\headsep=15pt`，`\footskip=29pt`，`\columnsep=10pt`；`twocolumn` 时栏宽 `(textWidth - 10)/2` 且 `\parindent` 为 `1em`。`addpoints`/`answers`/`cancelspace` 等考试功能选项不改变页面寄存器；未知选项（如 `foo`、`13pt`）使 profile 返回 null。
+- **当前差异**：此前 exam 在 `typesetProfile()` 中得到 `classSizeAuthoritative=false`、`paragraphContext.frame='display'` 与 `unsupportedClassOptions`，浏览器预览使用通用默认版式；`classDeclaration()` 把 `answers`/`addpoints` 等全部列为不支持选项。
+- **窄代码修改范围**：`exam-class.mjs` 提供 `EXAM_CLASS`/`isExamClass`/`examOptionSupported`/`examClassProfile`；`typeset-layout.mjs` 的 `typesetProfile()` 在 `classGroup` 为空、XeLaTeX 且非中文方案时优先采用 exam profile（字号、metrics、pageLayout、geometry、twocolumn、`FRAME_CLASSES` 加入 `exam`），其余类路径保持原样；`counter-profile.mjs` 的 `supportedOption()` 委托 exam 选项判定。任一未知/未验证选项或缺失类使 `examClassProfile()` 返回 `null`，回退“非权威”路径并在 `unsupportedClassOptions` 报告。
+- **验证**：`tests/block-3c-classes.test.mjs` 对 9 个受支持 D 行逐一比较 profile 与 `measured.json` 的 paperw/paperh/textw/texth/parindent/baselineskip/columnsep/footskip/fps/linewidth/oddsidemargin/evensidemargin/topmargin/headheight/headsep/twocolumn/twoside（容差 0.02pt；18 例整体实测最大误差 < 0.001pt），并验证 `typesetProfile()` 的 `pageLayout.authoritative=true`、`paragraphContext.frame='class'`、纸张标签与 `readPageSetup()` 一致、字号/缩进/栏宽与探针一致；同时验证 10 个缺失类/路径类名回退为非权威且不产生错误版式，未知选项（如 `foo`、`13pt`）与未验证组合使 profile 返回 null。
+
+### 3. 区分只读练习宏包 provider 与源保真环境，其余保持 Raw
+
+- **目标**：覆盖 18 个宏包 ID 与 48 个环境 ID。宏包只提供只读 provider 报告：保留首次有效加载、逐字 `optionsRaw`、源码范围、重复加载与选项冲突、忽略声明（条件/分组内加载）、opaque 选项与占位符判定；并按本机 TeX Live 2026 固定 `availability`（`installed`/`unavailable`）。环境部分只把证据充分、参数形式可由类/包定义直接证明的 18 个环境接入源保真容器：exam 的 `questions`/`parts`/`subparts`/`subsubparts`/`choices`/`oneparchoices`/`checkboxes`/`oneparcheckboxes`/`solution`/`TheSolution`/`solutionbox`，xsim 的 `exercise`/`solution`，exsheets 的 `question`/`question*`/`solution`/`solution*`，probsoln 的 `defproblem`/`onlyproblem`/`onlysolution`（共享的 `solution` 只计一次 E010，所有者限于 exam/xsim/exsheets；probsoln 仅在未定义时建立的无参数 `solution` 保持 Raw）；其余 30 个环境保持整块 Raw（其中 `tasks` 标为已安装包未建模，其余标为文档/本机不可用包自定义）。
+- **权威行为**：`exam.cls` 中 `questions`/`parts`/`subparts`/`subsubparts`/`choices`/`oneparchoices`/`checkboxes`/`oneparcheckboxes` 无参数，`solution[1][0pt]` 带 1 个可选参数，`TheSolution` 无参数，`solutionbox[1]` 带 1 个必选宽度参数；`xsim.sty` 默认定义 `exercise`/`solution`（各 1 个可选参数）；`exsheets.sty` 的 `question`/`question*` 取 `[opts]` 可选参数及 `{points}` 可选组（缺省时为空组，可不写），`solution`/`solution*` 取 1 个可选参数；`probsoln.sty` 的 `defproblem` 依次取 2 个可选参数、1 个必选标签及尾随 `[keys]` 可选参数，`onlyproblem`/`onlysolution` 取 1 个可选参数。`tasks` 为 `\NewDocumentEnvironment{tasks}{O{}D(){...}+b}`，3C 不建模其任务列表语义。环境参数与 begin/end 字节完整留在 `environmentSource`，不重建题号、分值、答案打印或数据库。
+- **当前差异**：`packages.mjs` 没有块3C 包视图；`environment-definitions.mjs` 没有 exam/xsim/exsheets/probsoln/tasks 所有者，`environmentOwner()` 对这些名称返回 `unresolved`；`text-environments.mjs` 对题解环境返回 `null`，整块落入 Raw。
+- **窄代码修改范围**：`packages.mjs` 新增 `EXERCISE_PACKAGE_PROVIDERS` 与只读 `exercisePackageConfiguration()`（含占位符 `<options>`/`...` 与 opaque 判定，不改写声明）；`environment-definitions.mjs` 在 `CLASS_ENVIRONMENTS` 登记 exam 类环境、在 `PACKAGE_ENVIRONMENTS` 登记 xsim/exsheets/tasks/probsoln 环境并复用可执行性判定（占位符/opaque/冲突声明不授予环境）；`text-environments.mjs` 增加 18 个条目、`providerOnly` 门控（经 `environmentOwner()` 只接受配置的包/类所有者，本地同名定义与占位符加载保持 Raw）、`optional` 后的可选花括号组（`optionalGroups`）与必选参数后的尾随 `[...]`（`optionalAfter`）解析；畸形参数缺失（如 `solutionbox` 缺宽度组、`defproblem` 缺标签组、组未闭合）回退 Raw。未建模环境不加入 `TEXT_ENVIRONMENTS`。
+- **验证**：`tests/block-3c-step1.test.mjs` 验证 18 个 P 行逐字通过 provider 视图读取、角色/可用性/标记一致、P784 `<options>` 判为占位符且不可执行、条件或分组内声明进入 `ignoredDeclarations`、重复加载与冲突保留、opaque 选项不执行；验证 `environmentOwner()` 优先级（本地定义 > 有效包加载 > 类 > 内核），exam 类环境仅在 exam 类下归类、xsim/exsheets/probsoln/tasks 仅在有效加载时归包、条件加载与 exsheets 占位符不解锁；验证 18 个受支持环境导入为 `blockquote` 源保真范围、嵌套结构与正文单点编辑只改该文本、导出字节往返；验证畸形头部与本地同名自定义定义回退 Raw；其余 30 个环境在对应上下文整块 Raw、导出字节一致且再次导入相等。
+
+### 4. 收口未实现项、全量回归与验收矩阵
+
+- **目标**：把 3C 的“已实现/不可用/只读/Raw”边界写清楚，避免把缺失类、只读包或未建模环境误当成已支持；确保新增 exam/profile、选项判定、包视图与环境解析不回归标准类、KOMA/memoir/AMS/ctex、块 2B/2C/3A/3B 与现有环境测试。
+- **权威行为**：未安装的类/包不能由浏览器猜测；证实的类/包行为才可进入 profile；环境结构仅限可由公开定义直接证明的 begin/end 源保真容器；Raw 是安全边界而非待办占位。
+- **当前差异**：块3C 尚无 `03-block-3c.md`/验收矩阵/未实现清单；已补齐实现与测试，但仍有不可用项与只读项需文档化。
+- **窄代码修改范围**：只新增/更新 `docs/xelatex-documentclass-audit/03-block-3c.md`、`3c-acceptance-matrix.md`、`3c-unimplemented.md` 与 `tests/fixtures/xelatex-3c/acceptance.json`、`measured.json`，不改块3A/3B 清单语义。
+- **验证**：运行 `node --test tests/block-3c-step1.test.mjs tests/block-3c-classes.test.mjs` 与既有环境/类/回归测试套件，全部通过；`npm run build` 重新生成 `apps/web/editor.mjs`；确认 `.tmp/` 探针、`tests/fixtures/environments/build/` 与无关文件未进入提交。未实现与限制逐项列在 `3c-unimplemented.md`。
+
+> 每完成一个子任务（对应上面一个步骤）并验证通过后，再开始下一个子任务；不要并行推进多个步骤。
