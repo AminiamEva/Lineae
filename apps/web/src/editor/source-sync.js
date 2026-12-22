@@ -10,12 +10,13 @@ import { importBlocks, serialize } from './latex-codec.js';
 import {serializeTblr,serializeSourceTable,environmentEnd} from '../../latex/tblr.mjs';
 import {serializeTabbing} from '../../latex/tabbing.mjs';
 import {groupEnd,sourceStructure} from '../../latex/source-structure.mjs';
-import {inlineContent} from '../../latex/blocks.mjs';
+import {inlineContent,restoreDefinitionMathEnvironments,definitionMathWrapperSpans} from '../../latex/blocks.mjs';
 import {headingAt} from '../../latex/headings.mjs';
 import {textCommands,ignoredInlineLayoutAt} from '../../latex/inline.mjs';
 import {inlineMathBody,withoutPlaceholders} from '../../latex/math-delimiters.mjs';
 import {serializeSourceFigure,tikzDrawingRanges} from '../../latex/images.mjs';
 import {serializeTextEnvironment} from '../../latex/text-environments.mjs';
+import {serializeAlgorithm2eBlock} from '../../latex/algorithm2e.mjs';
 import {serializeCustomList} from '../../latex/custom-lists.mjs';
 import {parseTableFloat,sizeCommand} from '../../latex/table-floats.mjs';
 import {markedRuns} from './native-text/prose-runs.mjs';
@@ -167,7 +168,7 @@ const referenceSubtrees=new WeakMap();
 function containsSourceReference(node){
   if(referenceSubtrees.has(node))return referenceSubtrees.get(node);
   const attrs=node.attrs;
-  const result=Boolean(node.type.name==='rawInline'||attrs.sourceCommand || attrs.labelSource || attrs.environmentSource || attrs.customListSource || (attrs.provider && attrs.source) || node.marks.some(mark=>mark.type.name==='latexStyle') ||
+  const result=Boolean(node.type.name==='rawInline'||attrs.sourceCommand || attrs.labelSource || attrs.environmentSource || attrs.algorithmicSource || attrs.algorithm2eSource || attrs.allttSource || attrs.customListSource || (attrs.provider && attrs.source) || node.marks.some(mark=>mark.type.name==='latexStyle') ||
     node.content.content.some(containsSourceReference));
   referenceSubtrees.set(node,result);
   return result;
@@ -243,7 +244,9 @@ function projectBlocks(text, doc, options) {
     /\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{[^}]*\b(?:acronym|acro)\b/.test(parsed.start);
   const glossarySource = /\\(?:newglossaryentry|newacronym|printglossaries|printglossary|gls(?:pl|desc|name|add|reset|unset|resetall|addall)?|Gls(?:pl|desc|name)?|acr(?:short|long|full)(?:pl)?)(?![A-Za-z])|\\begin\{theglossary\}/.test(text) ||
     /\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{[^}]*\bglossaries(?:-extra)?\b/.test(parsed.start);
-  const definitions=styled||acronymSource||glossarySource?loadEnvironmentDefinitions(parsed.start):null;
+  const listingSource=/\\begin\{lstlisting\}|\\begin\{(?:lcode|computercode|lstcode|lstoutput)\}|\\lstset\b|\\lstdefinestyle\b|\\lstdefinelanguage\b|\\begin\{(?:Verbatim\*?|BVerbatim\*?|LVerbatim\*?)\}|\\DefineVerbatimEnvironment\b|\\RecustomVerbatimEnvironment\b|\\fvset\b|\\usepackage(?:\[[^\]]*\])?\{[^}]*\bfancyvrb\b/.test(text);
+  const algorithmSource=/\\begin\{algorithm\*?\}|\\begin\{algorithmic\}|\\listofalgorithms(?![A-Za-z])|\\usepackage(?:\[[^\]]*\])?\{[^}]*\b(?:algorithmicx|algpseudocode|algorithmic)\b|\\algnewcommand(?![A-Za-z])/.test(text);
+  const definitions=options?.environmentDefinitions ?? (styled||acronymSource||glossarySource||listingSource||algorithmSource?loadEnvironmentDefinitions(parsed.start,options?.readFile?{readFile:options.readFile}:undefined):null);
   const acronym=acronymSource?createAcronymContext(text,{preamble:parsed.start,environmentDefinitions:definitions}):null;
   const documentClass=/\\(?:documentclass|LoadClass)(?:\[[^\]]*\])?\{([^{}]+)\}/.exec(parsed.start)?.[1]?.trim().toLowerCase()??null;
   const glossary=glossarySource?createGlossaryContext(text,{preamble:parsed.start,environmentDefinitions:definitions,documentClass}):null;
@@ -251,7 +254,7 @@ function projectBlocks(text, doc, options) {
   let colors=definitions?colorContext(parsed.start,definitions.packages):null;
   let offset = parsed.start.length, index = 0;
   const blocks = parsed.blocks.map(raw => {
-    const count = importBlocks(raw,{colors,environmentDefinitions:definitions??undefined,documentClass,...(acronym&&{acronym}),...(glossary&&{glossary})}).length;
+    const count = importBlocks(raw,{colors,environmentDefinitions:definitions??undefined,documentClass,engine:definitions?'xelatex':undefined,...(acronym&&{acronym}),...(glossary&&{glossary})}).length;
     const nodes = doc.content.slice(index, index + count);
     const canonical = nodes.map(sourceBlock).join('').trim();
     // A canonical multiline block may have been checked out as CRLF.
@@ -262,6 +265,7 @@ function projectBlocks(text, doc, options) {
       (nodes.length===1&&nodes[0].type==='table'&&plainTableCells(raw)?{plainTable:true}:null);
     const protectedInline=protectedCommands(nodes);
     const block = { spelling, from: offset, to: offset + raw.length, index, count, raw, text, colors,
+      ...(definitions && {environmentDefinitions: definitions}),
       ...(protectedInline.length && {protectedInline,macroCommands}),
       crlf,editable: count > 0 && !protectedInline.length && !nodes.some(node => node.type === 'raw') && (raw.trim() === canonical || crlf || !!spelling),
       tableCells: nodes.length===1 && nodes[0].type==='table' && Boolean(tableCellRanges(raw)),
@@ -1637,6 +1641,67 @@ function tableFloatAttrChanges(block,nodes) {
   return edits.map(edit=>({from:base+edit.from,to:base+edit.to,insert:edit.insert}));
 }
 
+function algorithmicNodeChanges(blockFrom, before, after,
+  sourceKey = 'algorithmicSource', environment = 'algorithmic') {
+  const saved = before?.attrs?.[sourceKey];
+  if (!saved || before?.type !== 'blockquote' || after?.type !== 'blockquote' ||
+      after.attrs?.latexEnvironment !== environment) return null;
+  if (JSON.stringify(before.attrs) !== JSON.stringify(after.attrs)) return null;
+  if (!saved.lines?.length) return null;
+  if ((before.content ?? []).length !== saved.lines.length ||
+      (after.content ?? []).length !== saved.lines.length) return null;
+  const changes = [];
+  for (let index = 0; index < saved.lines.length; index++) {
+    const line = saved.lines[index];
+    const beforeLine = before.content[index], afterLine = after.content[index];
+    if (JSON.stringify(beforeLine) === JSON.stringify(afterLine)) continue;
+    if (beforeLine?.type !== 'paragraph' || afterLine?.type !== 'paragraph' ||
+        JSON.stringify(beforeLine.attrs) !== JSON.stringify(afterLine.attrs)) return null;
+    const beforeNodes = beforeLine.content ?? [];
+    const afterNodes = afterLine.content ?? [];
+    const originalCount = line.parts.reduce((count, part) =>
+      count + (Number.isInteger(part.nodeFrom) && Number.isInteger(part.nodeTo)
+        ? part.nodeTo - part.nodeFrom : 0), 0);
+    if (beforeNodes.length !== originalCount || afterNodes.length !== originalCount) return null;
+    let partOffset = line.from;
+    for (const part of line.parts) {
+      const partLength = part.raw.length;
+      if (part.kind === 'source') {
+        partOffset += partLength;
+        continue;
+      }
+      const oldNodes = beforeNodes.slice(part.nodeFrom, part.nodeTo);
+      const newNodes = afterNodes.slice(part.nodeFrom, part.nodeTo);
+      const oldSerialized = oldNodes.map(node => serialize(node)).join('');
+      const newSerialized = newNodes.map(node => serialize(node)).join('');
+      if (part.kind === 'literal') {
+        if (oldSerialized !== newSerialized) return null;
+        partOffset += partLength;
+        continue;
+      }
+      if (oldSerialized !== newSerialized) {
+        const partBlock = {raw: part.raw, from: blockFrom + partOffset, count: 1,
+          snapshot: JSON.stringify([{type: 'paragraph', attrs: {}, content: oldNodes}])};
+        const mathEdits = inlineMathChanges(partBlock,
+          [{type: 'paragraph', attrs: {}, content: newNodes}]);
+        if (mathEdits?.length) {
+          changes.push(...mathEdits);
+          partOffset += partLength;
+          continue;
+        }
+        const spelling = proseSpelling(part.raw, oldSerialized, oldNodes);
+        if (!spelling) return null;
+        const edits = patchSpelling({raw: part.raw, from: blockFrom + partOffset}, newSerialized, spelling);
+        if (!edits?.length) return null;
+        changes.push(...edits);
+      }
+      partOffset += partLength;
+    }
+    if (partOffset !== line.to) return null;
+  }
+  return changes.length ? changes : null;
+}
+
 // Explicit TeX paragraph breaks and adjacent layout commands can share one
 // source block. Use the importer's exact paragraph spans to protect inline
 // atoms while editing the text next to them.
@@ -1670,8 +1735,57 @@ function containerProseChanges(block,nodes) {
      !['theoremBlock','blockquote','orderedList','bulletList','descriptionList','multiColumn'].includes(previous?.type)||
      current?.type!==previous.type)return null;
   const restored=structuredClone(current),changes=[];
+  const staleAlgorithmSource=previous?.type==='blockquote'
+    ? (previous.attrs?.algorithmicSource?.source ?? previous.attrs?.algorithm2eSource?.source ??
+      (String(previous.attrs?.latexEnvironment??'').startsWith('algorithm') ?
+        previous.attrs?.environmentSource?.source : null))
+    : null;
+  if(staleAlgorithmSource&&!block.raw.includes(staleAlgorithmSource)&&
+     !block.raw.includes(staleAlgorithmSource.trim())){
+    const target=current?.attrs?.algorithmicSource?.source??current?.attrs?.algorithm2eSource?.source??
+      (String(current?.attrs?.latexEnvironment??'').startsWith('algorithm') ?
+        current?.attrs?.environmentSource?.source : null);
+    if(typeof target!=='string'||!target)return null;
+    const rawCore=block.raw.trim(),targetCore=target.trim();
+    if(!rawCore||!targetCore)return null;
+    const at=block.raw.indexOf(rawCore);
+    if(at<0)return null;
+    const edits=minimalChange(rawCore,targetCore,block.from+at);
+    if(edits.some(edit=>edit.from<block.from||edit.to<edit.from||edit.to>block.to))return null;
+    return edits;
+  }
+  for(const [key,environment] of [['algorithmicSource','algorithmic'],['algorithm2eSource','algorithm2e']]){
+    if(previous?.type!=='blockquote'||!previous.attrs?.[key])continue;
+    const source=previous.attrs[key].source;
+    const offset=block.raw.indexOf(source);
+    if(offset<0)return null;
+    const edits=algorithmicNodeChanges(block.from+offset,previous,current,key,environment);
+    if(!edits)return null;
+    restored.content=structuredClone(previous.content);
+    if(JSON.stringify(restored)!==JSON.stringify(previous))return null;
+    return edits;
+  }
+  if(previous?.type==='blockquote'&&String(previous.attrs?.latexEnvironment??'').startsWith('algorithm')&&
+     previous.attrs?.environmentSource){
+    const parts=previous.attrs.environmentSource.parts??[];
+    for(let index=0;index<previous.content.length;index++){
+      const beforeChild=previous.content[index],afterChild=current.content?.[index];
+      if(!beforeChild||!afterChild||JSON.stringify(beforeChild)===JSON.stringify(afterChild))continue;
+      if(beforeChild.type!=='blockquote'||
+         (!beforeChild.attrs?.algorithmicSource&&!beforeChild.attrs?.algorithm2eSource))continue;
+      const part=parts.find(entry=>entry.index===index&&entry.count===1);
+      if(!part)return null;
+      const sourceKey=beforeChild.attrs?.algorithm2eSource?'algorithm2eSource':'algorithmicSource';
+      const environment=sourceKey==='algorithm2eSource'?'algorithm2e':'algorithmic';
+      const edits=algorithmicNodeChanges(block.from+part.from,beforeChild,afterChild,
+        sourceKey,environment);
+      if(!edits)return null;
+      changes.push(...edits);
+      restored.content[index]=structuredClone(beforeChild);
+    }
+  }
   const at=(node,path)=>path.reduce((parent,index)=>parent?.content?.[index],node);
-  for(const {from,text,container,path} of containerParagraphRanges(block.raw)){
+  for(const {from,text,container,path} of containerParagraphRanges(block.raw,0,block.environmentDefinitions)){
     if(container!==previous.type)continue;
     const before=at(previous,path),after=at(current,path);
     if(JSON.stringify(before)===JSON.stringify(after))continue;
@@ -1685,6 +1799,25 @@ function containerProseChanges(block,nodes) {
     at(restored,path).content=before.content;
     changes.push(...edits);
   }
+  if(previous?.type==='blockquote'&&String(previous.attrs?.latexEnvironment??'').startsWith('algorithm')){
+    const parts=previous.attrs?.environmentSource?.parts??[];
+    for(const part of parts){
+      if(part.count!==1||part.protected)continue;
+      const before=previous.content?.[part.index],after=current.content?.[part.index];
+      if(!before||!after||JSON.stringify(before)===JSON.stringify(after))continue;
+      if(before.type!=='mathBlock'||after.type!=='mathBlock'){
+        if(before.attrs?.algorithmicSource||after.attrs?.algorithmicSource||
+           before.attrs?.algorithm2eSource||after.attrs?.algorithm2eSource)continue;
+        return null;
+      }
+      if(JSON.stringify({...after,attrs:{...after.attrs,latex:before.attrs.latex}})!==JSON.stringify(before))return null;
+      const raw=block.raw.slice(part.from,part.to);
+      if(raw.trim()!==serialize(before).trim())return null;
+      const leading=raw.length-raw.trimStart().length;
+      changes.push(...minimalChange(raw.trim(),serialize(after).trim(),block.from+part.from+leading));
+      restored.content[part.index]=structuredClone(before);
+    }
+  }
   if(!changes.length||JSON.stringify(restored)!==JSON.stringify(previous))return null;
   return changes;
 }
@@ -1695,7 +1828,7 @@ function theoremParagraphChanges(block,nodes) {
   const delta=after.content?.length-before.content?.length;
   if(Math.abs(delta)!==1)return null;
   const removed=delta>0?1:2,added=delta>0?2:1;
-  const paragraphs=plainContainerParagraphs(block.raw).filter(({path})=>path.length===1);
+  const paragraphs=plainContainerParagraphs(block.raw,block.environmentDefinitions).filter(({path})=>path.length===1);
   for(const {from,text,container,path:[index]} of paragraphs){
     if(container!=='theoremBlock')continue;
     const last=paragraphs.find(part=>part.path[0]===index+removed-1);
@@ -1720,6 +1853,87 @@ function theoremParagraphChanges(block,nodes) {
 }
 
 
+function definitionMathBodyChanges(block,before,after){
+  const wrappers=before.attrs?.mathWrappers;
+  if(!Array.isArray(wrappers)||!wrappers.length)return null;
+  if(JSON.stringify(wrappers)!==JSON.stringify(after.attrs?.mathWrappers)||
+     (before.attrs.mathWrapperRoot??null)!==(after.attrs.mathWrapperRoot??null)||
+     (before.attrs.delimiter??null)!==(after.attrs.delimiter??null)||
+     (before.attrs.label??null)!==(after.attrs.label??null)||
+     JSON.stringify(before.attrs.environmentParameters)!==JSON.stringify(after.attrs.environmentParameters))
+    return null;
+  const oldLatex=withoutPlaceholders(before.attrs.latex);
+  const newLatex=withoutPlaceholders(after.attrs.latex);
+  if(oldLatex===newLatex)return null;
+  const restored=restoreDefinitionMathEnvironments(oldLatex,wrappers);
+  if(restored===null)return null;
+  const raw=block.raw, source=raw.trim();
+  const delimiter=before.attrs.delimiter??null;
+  const lead=raw.length-raw.trimStart().length;
+  let styleBase=lead, formulaSource=null;
+  if(before.attrs.mathWrapperRoot){
+    if(source!==restored)return null;
+    formulaSource=restored;
+  }else if(delimiter==='equation'||delimiter==='equation*'){
+    const labelSource=before.attrs.labelSource??'';
+    const prefix='\\begin{'+delimiter+'}'+(before.attrs.labelBefore?labelSource:'');
+    const suffix=(before.attrs.labelBefore?'':labelSource)+'\\end{'+delimiter+'}';
+    if(source!==prefix+restored+suffix)return null;
+    styleBase=lead+prefix.length;
+    formulaSource=restored;
+  }else if(delimiter==='\\['||delimiter==='$$'){
+    const close=delimiter==='\\['?'\\]':'$$';
+    if(!source.startsWith(delimiter)||!source.endsWith(close))return null;
+    if(source.slice(delimiter.length,source.length-close.length)!==restored)return null;
+    styleBase=lead+delimiter.length;
+    formulaSource=restored;
+  }else return null;
+  const spans=definitionMathWrapperSpans(oldLatex,wrappers);
+  if(!spans||spans.length!==wrappers.length)return null;
+  const map=new Array(oldLatex.length+1).fill(null);
+  const forbidden=[];
+  let transformed=0, sourceCursor=0;
+  const rawBase=block.from+styleBase;
+  const mapRun=(from,to)=>{
+    const length=to-from;
+    if(formulaSource.slice(sourceCursor,sourceCursor+length)!==oldLatex.slice(from,to))return false;
+    for(let i=0;i<=length;i++)map[from+i]=rawBase+sourceCursor+i;
+    sourceCursor+=length;
+    return true;
+  };
+  for(let index=0;index<spans.length;index++){
+    const span=spans[index],wrapper=wrappers[index];
+    if(!mapRun(transformed,span.openStart))return null;
+    const sourceBegin=wrapper.sourceBegin??'';
+    if(formulaSource.slice(sourceCursor,sourceCursor+sourceBegin.length)!==sourceBegin)return null;
+    map[span.openStart]=rawBase+sourceCursor;
+    sourceCursor+=sourceBegin.length;
+    map[span.openEnd]=rawBase+sourceCursor;
+    forbidden.push({from:span.openStart,to:span.openEnd});
+    if(!mapRun(span.openEnd,span.closeStart))return null;
+    const sourceEnd=wrapper.sourceEnd??'';
+    if(formulaSource.slice(sourceCursor,sourceCursor+sourceEnd.length)!==sourceEnd)return null;
+    map[span.closeStart]=rawBase+sourceCursor;
+    sourceCursor+=sourceEnd.length;
+    map[span.closeEnd]=rawBase+sourceCursor;
+    forbidden.push({from:span.closeStart,to:span.closeEnd});
+    transformed=span.closeEnd;
+  }
+  if(!mapRun(transformed,oldLatex.length))return null;
+  if(sourceCursor!==formulaSource.length)return null;
+  const edits=minimalChange(oldLatex,newLatex,0);
+  const changes=[];
+  for(const edit of edits){
+    const from=map[edit.from],to=map[edit.to];
+    if(!Number.isInteger(from)||!Number.isInteger(to))return null;
+    if(forbidden.some(range=>edit.from<range.to&&edit.to>range.from)||
+       (edit.from===edit.to&&forbidden.some(range=>edit.from>range.from&&edit.from<range.to)))
+      return null;
+    changes.push({from,to,insert:edit.insert});
+  }
+  return changes.length?changes:null;
+}
+
 function mathBodyChanges(block,nodes) {
   const previous=JSON.parse(block.snapshot);
   if(previous[0]?.type==='mathBlock' && previous.slice(1).every(typingGap) && nodes.every(typingGap)) {
@@ -1734,6 +1948,10 @@ function mathBodyChanges(block,nodes) {
   if(!nodes.slice(1).every((node,index)=>node.type==='paragraph'&&!node.content?.length&&
       JSON.stringify(node)===JSON.stringify(previous[index+1])))return null;
   const before=previous[0],after=nodes[0];
+  if(before.attrs?.mathWrappers?.length){
+    if(JSON.stringify({...after,attrs:{...after.attrs,latex:before.attrs.latex}})!==JSON.stringify(before))return null;
+    return definitionMathBodyChanges(block,before,after);
+  }
   if(JSON.stringify({...after,attrs:{...after.attrs,latex:before.attrs.latex}})!==JSON.stringify(before)){
     // The label editor can reparse the owning equation, which updates both
     // the label and its physical spelling. Prove that only those attributes
@@ -1753,10 +1971,21 @@ function mathBodyChanges(block,nodes) {
   return minimalChange(body,latex,block.from+spelling.start+leading.length);
 }
 
+function editableInlineMathTokens(block, paragraph) {
+  const tokens = [...sourceStructure(block.raw)].filter(token => token.kind === 'inlineMath');
+  if (!block.protectedInline) return tokens;
+  const spelling = proseSpelling(block.raw, serialize(paragraph).slice(0, -2), paragraph.content);
+  if (!spelling) return [];
+  const atoms = paragraph.content.filter(node => node.type !== 'text');
+  const rawRanges = spelling.protectedRanges.filter(range => range.atom)
+    .filter((_, index) => atoms[index].type === 'rawInline');
+  return tokens.filter(token => !rawRanges.some(range => range.from <= token.index && token.end <= range.to));
+}
+
 function inlineMathRemovalChanges(block,nodes) {
   const [before]=JSON.parse(block.snapshot),[after]=nodes;
   if(block.count!==1||nodes.length!==1||before?.type!=='paragraph'||after?.type!=='paragraph')return null;
-  const tokens=[...sourceStructure(block.raw)].filter(token=>token.kind==='inlineMath');
+  const tokens=editableInlineMathTokens(block,before);
   const indices=(before.content??[]).flatMap((node,index)=>node.type==='math'?[index]:[]);
   if(tokens.length!==indices.length)return null;
   for(const [ordinal,index] of indices.entries()){
@@ -1784,7 +2013,7 @@ function inlineMathChanges(block,nodes) {
     before.content?.length!==after.content?.length)return null;
   const math=(before.content??[]).flatMap((node,index)=>node.type==='math'?[index]:[]);
   if(!math.length)return null;
-  const tokens=[...sourceStructure(block.raw)].filter(token=>token.kind==='inlineMath');
+  const tokens=editableInlineMathTokens(block,before);
   if(tokens.length!==math.length)return null;
   const restored=structuredClone(after),patches=[];
   for(const [ordinal,index] of math.entries()){
@@ -1917,9 +2146,13 @@ function patchBlock(block,nodes) {
          serialize(table).trim()!==block.raw.trim())return null;
     }
     const environments=list=>list.flatMap(node=>[
-      ...(node.attrs?.environmentSource?[node.attrs.environmentSource.source]:[]),...environments(node.content??[])]);
+      ...(node.attrs?.environmentSource?[node.attrs.environmentSource.source]:[]),
+      ...(node.attrs?.algorithm2eSource?[node.attrs.algorithm2eSource.source]:[]),
+      ...(node.attrs?.allttSource?[node.attrs.allttSource.source]:[]),...environments(node.content??[])]);
     if(JSON.stringify(environments(JSON.parse(block.snapshot)).sort())!==JSON.stringify(environments(nodes).sort()))return null;
     const unsafe=node=>Boolean(node.attrs?.environmentSource&&serializeTextEnvironment(node,serialize)===null)||
+      Boolean(node.attrs?.algorithm2eSource&&serializeAlgorithm2eBlock(node,serialize)===null)||
+      Boolean(node.attrs?.allttSource&&serialize(node)===null)||
       Boolean(node.attrs?.tabbingSource&&serializeTabbing(node,serialize)===null)||
       Boolean(node.attrs?.customListSource&&serializeCustomList(node,serialize)===null)||
       Boolean(node.type==='documentImage'&&node.attrs?.figureSource&&serializeSourceFigure(node.attrs)===null)||

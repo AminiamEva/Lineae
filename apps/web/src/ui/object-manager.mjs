@@ -1,5 +1,5 @@
 import {documentModule} from '../../latex/module-document.mjs';
-import {environmentEnd} from '../../latex/tblr.mjs';
+import {moduleEnvironmentEnd} from '../../latex/document-modules.mjs';
 import {eolAt} from '../../latex/eol.mjs';
 import {optionParts} from '../../latex/module-options.mjs';
 import {packageDeclarations} from '../../latex/packages.mjs';
@@ -119,7 +119,7 @@ function algorithmPanel(form,session,record){
     append=change=>{
       const statement=added.control.value.trim();
       if(!statement)return change;
-      const env=environmentEnd(change.insert,0,record.command);
+      const env=moduleEnvironmentEnd(change.insert,0,record.command);
       if(!env||/[\r\n]|\\(?:end|begin)\{/.test(statement))throw new Error('group');
       const eol=eolAt(session.text,record.from);
       const before=change.insert.slice(0,env.start);

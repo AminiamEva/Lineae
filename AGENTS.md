@@ -57,10 +57,16 @@ Account for every agreed requirement before concluding. A task is complete only 
 
 Report the cause (or labelled hypothesis), changes, verification evidence and actual delivery state. Explicitly disclose every outstanding requirement, failed attempt still relevant, unresolved defect, skipped check, unverified assumption, material decision made without agreement and known risk. If blocked, state what remains and the smallest useful next step. Never omit incomplete work or claim completion without evidence. Effort, time, tokens and diff size are not evidence of progress.
 
-## 9. Diagnose briefly, then act
+## 9. Diagnose briefly, then act (for deepseek only)
 
 Once you have identified the root cause and the **minimal** fix, implement the change immediately. Do not keep exploring after you already know what to do, unless you are explicitly asked to explore multiple solutions.
 
+## 10. Editing feature contract (all collaborators)
+
+- Before changing the editing kernel, input rules, serialization, math/image/table/wrapfigure behavior, hoverbars, context menus, ribbon/toolbar actions or keybindings, read [docs/EDITING_FEATURE_CONTRACT.md](docs/EDITING_FEATURE_CONTRACT.md).
+- Treat the operation sequences documented there as regression requirements. Run the relevant unit, browser and native XeLaTeX checks and verify that existing sequences still work.
+- If a change intentionally alters, replaces or removes a documented behavior, do not silently keep it: report the affected feature, its prior and new behavior, and obtain the user's confirmation before proceeding. Update the contract document and add or extend a focused regression test in the same change.
+- Every collaborator and agent is responsible for keeping `docs/EDITING_FEATURE_CONTRACT.md` precise and current with the implemented editing features.
 
 ---
 Inspired by [Ponytail](https://github.com/DietrichGebert/ponytail) and adapted for [Lineae](https://github.com/AminiamEva/Lineae). See the upstream MIT licence reproduced below.

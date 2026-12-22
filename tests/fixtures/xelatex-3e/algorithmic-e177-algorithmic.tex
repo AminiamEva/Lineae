@@ -1,0 +1,21 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage[margin=25mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\begin{document}
+\begin{algorithm}[H]
+	\caption{Original algorithmic provider 中文}
+	\label{alg:original}
+	\begin{algorithmic}[1]
+		\STATE $x \gets 1$
+		\WHILE{$x < 10$}
+		\STATE $x \gets x + 1$ \COMMENT{English comment}
+		\ENDWHILE
+		\RETURN $x$
+	\end{algorithmic}
+\end{algorithm}
+
+Refs: \ref{alg:original}.
+\end{document}

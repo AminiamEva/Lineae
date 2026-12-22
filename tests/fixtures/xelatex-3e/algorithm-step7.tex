@@ -1,0 +1,60 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage[margin=25mm]{geometry}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{hyperref}
+\begin{document}
+\tableofcontents
+\listofalgorithms
+
+\section{First 中文 section}
+
+See Algorithm~\ref{alg:one} and Algorithm~\ref{alg:two}.
+
+\begin{algorithm}[H]
+	\caption[短题注 Short]{中文题注：计算 $y = x^n$}
+	\label{alg:one}
+	\begin{algorithmic}[1]
+		\Require $n \geq 0$
+		\Ensure $y = x^n$
+		\State $y \gets 1$
+		\While{$n > 0$}
+		\If{$n$ is odd}
+		\State $y \gets y \times x$
+		\EndIf
+		\State $x \gets x \times x$
+		\State $n \gets n / 2$
+		\EndWhile
+		\State \Return $y$
+	\end{algorithmic}
+\end{algorithm}
+
+\section{Second English section}
+
+Mixed text between algorithms with 中文 English mixed and math $a^2+b^2=c^2$.
+
+\begin{algorithm}
+	\label{alg:two}
+	\caption{English caption with Mixed 中文 and math $x_1 + \alpha$}
+	Normal text inside the algorithm body with math $z = x + y$.
+
+	Second paragraph of the body 中文 mixed Latin 123.
+\end{algorithm}
+
+\section{Third section}
+
+\begin{algorithm}[htbp]
+	Body paragraph before the caption.
+	\caption{Third algorithm}
+\end{algorithm}
+
+\clearpage
+Some prose before a float-page algorithm.
+
+\begin{algorithm}[p]
+	\caption{Float page algorithm $f(x)$}
+	\label{alg:float}
+	Body on a float page.
+\end{algorithm}
+\end{document}

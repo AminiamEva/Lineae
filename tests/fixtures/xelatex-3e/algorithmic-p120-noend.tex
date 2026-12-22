@@ -1,0 +1,29 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage[margin=25mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{algorithm}
+\usepackage[noend]{algpseudocode}
+\algnewcommand\True{\textbf{true}\space}
+\algnewcommand\False{\textbf{false}\space}
+\begin{document}
+\begin{algorithm}[H]
+	\caption{Noend 中文 step 2 $z$}
+	\label{alg:noend}
+	\begin{algorithmic}[2]
+		\Procedure{Search}{$A, k$}\Comment{中文 comment on procedure}
+		\State $i \gets 1$\label{noend:state}
+		\While{$i \le n$}
+		\State $A_i \gets k$
+		\EndWhile\label{noend:wend}
+		\If{$k = 0$}
+		\State \Return \True
+		\Else
+		\State \Return \False
+		\EndIf
+		\EndProcedure
+	\end{algorithmic}
+\end{algorithm}
+
+Refs: \ref{alg:noend}, \ref{noend:state}, \ref{noend:wend}.
+\end{document}

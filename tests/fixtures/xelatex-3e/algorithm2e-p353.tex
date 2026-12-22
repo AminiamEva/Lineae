@@ -1,0 +1,42 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage[margin=25mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage[ruled,vlined]{algorithm2e}
+\usepackage{hyperref}
+\SetKwProg{Fn}{Function}{ is}{end}
+\begin{document}
+\listofalgorithms
+
+\section{Delta 中文}
+
+See Algorithm~\ref{alg:p353} and line~\ref{p353:loop}.
+
+\begin{algorithm}[H]
+	\caption{P353 vlined 中文 $k(x)$}\label{alg:p353}
+	\KwIn{输入 $x$ 与 English}\nllabel{p353:in}
+	\KwOut{输出 $y$}
+	$p \gets 0$\;
+	\tcc{Long 中文 comment mixed English and math $p = x^2$ to cover unnumbered comments under vlined style without line numbering}
+	\If{条件 $p < n$}{
+		$p \gets p + 1$\;
+		\For{$i=1$ \KwTo $n$}{
+			\While{$i < n$}{
+				\Fn{Vline 中文($i$)}{$p \gets p + i$\;}
+			}
+			\If{空}{
+			}
+		}
+		$q \gets p$\nllabel{p353:loop}\;
+	}
+	\SetAlgoLined
+	\If{局部 lined}{
+		$r \gets p + 1$\;
+	}
+	\DontPrintSemicolon
+	$s \gets r$\;
+\end{algorithm}
+
+After \ref{p353:in} and \ref{p353:loop}.
+
+\end{document}

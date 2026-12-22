@@ -1,0 +1,16 @@
+\documentclass{ctexart}
+\newenvironment{minimalbox}{\begin{quote}}{\end{quote}}
+\begin{document}
+Before.
+
+\begin{minimalbox}
+	English text and 中文 with inline \(a^2+b^2=c^2\).
+
+	第二段中文 with display:
+	\[
+		x+y=z
+	\]
+\end{minimalbox}
+
+After.
+\end{document}

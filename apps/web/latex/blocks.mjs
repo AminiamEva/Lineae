@@ -11,10 +11,12 @@ import {
   enumitemModel, parseEnumitemDeclarations, enumitemHierarchy, enumitemShortLabel,
   parseEnumerateTemplate, listConfiguration, mathBulletMarker, pifontSymbolCode,
 } from './list-numbering.mjs';
-import {literalEnvironmentClose,groupEnd,sourceStructure} from './source-structure.mjs';
+import {groupEnd,skipTrivia,sourceStructure,BLOCK_3E_BLOCK_ENVIRONMENTS,BLOCK_3E_ENVIRONMENT_INFO,BLOCK_3E_UNRESOLVED_ENVIRONMENTS,literalEnvironmentClose} from './source-structure.mjs';
+import {mathSpan} from './math-delimiters.mjs';
 import {parseDocument} from './document.mjs';
 import {headingAt} from './headings.mjs';
-import {parseTableFloat} from './table-floats.mjs';
+import {parseTableFloat,floatTypeConfiguration} from './table-floats.mjs';
+import {captionCommandAt,labelCommandAt} from './caption-model.mjs';
 import {importTblr,environmentEnd,trivia,group} from './tblr.mjs';
 import {importTabularx,importLongtable,importXtabular,importExtendedTabular,importDelarrayArray,importThreeparttable} from './tabularx.mjs';
 import {importTabu} from './tabu.mjs';
@@ -23,17 +25,21 @@ import {importNiceMatrix} from './nicematrix.mjs';
 import {importTabbing} from './tabbing.mjs';
 import {importDesctabular} from './desctabular.mjs';
 import {importTextEnvironment} from './text-environments.mjs';
-import {bodyColorContext,colorHex,mixedColor,standaloneColorDeclaration} from './colors.mjs';
+import {bodyColorContext,colorHex,mixedColor,standaloneColorDeclaration,colorContext} from './colors.mjs';
 import {tableStyleParts} from './table-styles.mjs';
 import {namedFontSizes} from './typeset-layout.mjs';
-import {displayEnvironment,subequationsParts,supportedDisplayBody,supportedMathBody} from './math-environments.mjs';
-import {environmentOwner,environmentWrapper,environmentListDefinition} from './environment-definitions.mjs';
+import {displayEnvironment,scientificMathSourceOnly,subequationsParts,supportedDisplayBody,supportedMathBody} from './math-environments.mjs';
+import {environmentOwner,environmentWrapper,environmentListDefinition,literalEnvironmentSafety,algorithmEnvironmentDescriptor,fancyvrbEnvironmentDescriptor,directWrapperEnvironmentDescriptor,BLOCK_3E_DIRECT_WRAPPER_ENVIRONMENTS,literalEnvironmentRecord,mintedRawDiagnostics,block3DExecutionBoundary,definitionEnvironmentDescriptor,block3ESideEffectProfile} from './environment-definitions.mjs';
+import {FANCYVRB_ENVIRONMENTS} from './fancyvrb.mjs';
+import {importTcolorboxRaster} from './tcolorbox-raster.mjs';
 import {sidecapConfiguration} from './sidecap.mjs';
 import {lineNumberCommandAt,marginNoteCommandAt} from './line-notes.mjs';
 import {floatrowConfiguration} from './floatrow.mjs';
 import {isColumnBreakSource,parseMulticolumn} from './multicols.mjs';
 import {isAcronymEnvironmentSource,isAcroPrintSource} from './acronyms.mjs';
 import {isGlossaryPrintSource} from './glossaries.mjs';
+import {importAlgorithmicBlock} from './algorithmic.mjs';
+import {importAlgorithm2eBlock} from './algorithm2e.mjs';
 
 // TeX skips the endline and following indentation after a control word.
 export const paragraphIndentPrefix = /^\\(noindent|indent)(?![A-Za-z])[ \t]*(?:(?:\r\n?|\n)[ \t]*)?/;
@@ -57,7 +63,1005 @@ function importedTableCells(row,specs,layout) {
   });
 }
 
-const rawNode = source => ({type:'raw', attrs:{source}});
+const rawNode = (source, metadata) => ({type:'raw', attrs:{source, ...(metadata ?? {})}});
+
+function block3eLiteralName(source) {
+  return /^\s*\\begin\{([^{}\r\n]+)\}/.exec(source)?.[1] ?? null;
+}
+
+function literalCodeBlockAllowed(name, options) {
+  const definitions = options.environmentDefinitions;
+  if (!definitions) {
+    if (options.engine !== 'xelatex') return true;
+    return name === 'verbatim' || name === 'verbatim*' || name === 'lstlisting';
+  }
+  if (options.engine !== 'xelatex') {
+    return name === 'verbatim' || name === 'verbatim*' || name === 'lstlisting';
+  }
+  const owner = environmentOwner(name, definitions);
+  if (name === 'verbatim' || name === 'verbatim*') {
+    return owner.owner === 'kernel' ||
+      (owner.owner === 'package' && owner.package === 'verbatim');
+  }
+  if (name === 'lstlisting') {
+    return owner.owner === 'package' && owner.package === 'listings';
+  }
+  const descriptor = fancyvrbEnvironmentDescriptor(name, definitions);
+  if (descriptor) return descriptor.kind === 'fancyvrb';
+  if (BLOCK_3E_DIRECT_WRAPPER_ENVIRONMENTS.has(name)) {
+    const wrapper = directWrapperEnvironmentDescriptor(name, definitions);
+    return wrapper?.kind === 'verbatim-wrapper' || wrapper?.kind === 'listings-wrapper';
+  }
+  return false;
+}
+
+function allttBlockAllowed(options) {
+  if (options.engine && options.engine !== 'xelatex') return false;
+  if (!options.environmentDefinitions) return true;
+  const owner = environmentOwner('alltt', options.environmentDefinitions);
+  return owner.owner === 'package' && owner.package === 'alltt';
+}
+
+function literalBodySpan(source, name) {
+  const open = /^\s*\\begin\{([^{}\r\n]+)\}[ \t]*/.exec(source);
+  if (!open || open[1] !== name) return null;
+  const headerEnd = open[0].length;
+  const lineEnd = /^[ \t]*(\r\n|\r|\n)/.exec(source.slice(headerEnd));
+  if (!lineEnd) return null;
+  const from = headerEnd + lineEnd[0].length;
+  const close = literalEnvironmentClose(source, name, from);
+  if (close.unbounded || source.slice(close.end).trim()) return null;
+  const compact = close.index === from;
+  const to = compact ? from : close.index - (source[close.index - 2] === '\r' ? 2 : 1);
+  return {from, to, compact, eol: lineEnd[1]};
+}
+
+const ALGORITHM_LITERAL_ENVIRONMENTS = new Map([
+  ...BLOCK_3E_ENVIRONMENT_INFO,
+  ['algorithm*', {capture: 'opaque', packages: ['algorithm'], required: 0, optional: 1}],
+]);
+
+function algorithmSkipTrivia(source, index) {
+  const trivia = /(?:\s+|%[^\r\n]*(?:\r\n|\r|\n|$))*/y;
+  trivia.lastIndex = index;
+  trivia.exec(source);
+  return trivia.lastIndex;
+}
+
+function algorithmHeader(source, start, name) {
+  const marker = '\\begin{' + name + '}';
+  if (!source.startsWith(marker, start)) return null;
+  let cursor = start + marker.length;
+  const at = algorithmSkipTrivia(source, cursor);
+  let placement = null, placementFrom = null, placementTo = null;
+  if (source[at] === '[') {
+    const end = groupEnd(source, at);
+    if (end < 0) return null;
+    placement = source.slice(at + 1, end - 1);
+    placementFrom = at;
+    placementTo = end;
+    cursor = end;
+  }
+  return {marker, placement, placementFrom, placementTo,
+    bodyStart: cursor, open: source.slice(start, cursor)};
+}
+
+function algorithmCloseSpan(source, start, name) {
+  const marker = '\\begin{' + name + '}';
+  if (!source.startsWith(marker, start)) return null;
+  let cursor = start + marker.length;
+  const at = algorithmSkipTrivia(source, cursor);
+  if (source[at] === '[') {
+    const end = groupEnd(source, at);
+    if (end < 0) return null;
+    cursor = end;
+  }
+  const close = literalEnvironmentClose(source, name, cursor, false, ALGORITHM_LITERAL_ENVIRONMENTS);
+  if (close && !close.unbounded) return {start: close.index, end: close.end};
+  const token = '\\end{' + name + '}';
+  let depth = 0;
+  for (let index = cursor; index < source.length; index++) {
+    const char = source[index];
+    if (char === '\\') {
+      if (source.startsWith(token, index) && depth === 0) {
+        return {start: index, end: index + token.length};
+      }
+      if (source[index + 1] === '\\') index++;
+      continue;
+    }
+    if (char === '%') {
+      while (index < source.length && source[index] !== '\r' && source[index] !== '\n') index++;
+      continue;
+    }
+    if (char === '{') depth++;
+    else if (char === '}') depth = Math.max(0, depth - 1);
+  }
+  return null;
+}
+
+function algorithmSnapshot(node) {
+  if (node?.attrs?.environmentSource)
+    return {type: 'raw', attrs: {source: node.attrs.environmentSource.source}};
+  if (node?.attrs?.algorithmicSource)
+    return {type: 'raw', attrs: {source: node.attrs.algorithmicSource.source}};
+  if (node?.attrs?.algorithm2eSource)
+    return {type: 'raw', attrs: {source: node.attrs.algorithm2eSource.source}};
+  return structuredClone(node);
+}
+
+function algorithmEnvironmentInfo(name, options) {
+  const definitions = options.environmentDefinitions;
+  if (options.engine && options.engine !== 'xelatex') return null;
+  if (options.engine === 'xelatex' && !definitions) return null;
+  let descriptor = null;
+  if (definitions) {
+    descriptor = algorithmEnvironmentDescriptor(name, definitions);
+    if (!descriptor?.structured) return null;
+  } else {
+    descriptor = {
+      kind: 'algorithm', structured: true, safety: 'safe-subset',
+      provider: {kind: 'package', package: 'algorithm', name: 'algorithm'},
+      package: 'algorithm', counter: 'algorithm', extension: 'loa',
+      placement: 'htbp', defaultPlacement: 'htbp', style: 'ruled', within: null,
+      displayName: 'Algorithm', listName: 'List of Algorithms',
+      captionPosition: 'above', options: [],
+    };
+  }
+  const preamble = options.preamble ?? definitions?.preamble ?? '';
+  const config = floatTypeConfiguration(preamble);
+  let entry = config.types.get('algorithm') ?? null;
+  if (entry?.opaque) entry = null;
+  const provider = descriptor.provider?.kind === 'package'
+    ? descriptor.package
+    : (entry?.provider ?? descriptor.provider?.declaration ?? 'document');
+  const style = entry?.style ?? descriptor.style ?? 'ruled';
+  const within = entry?.within ?? descriptor.within ?? null;
+  const counter = entry?.counter ?? descriptor.counter ?? 'algorithm';
+  const defaultPlacement = entry?.placement ?? descriptor.defaultPlacement ?? 'htbp';
+  const displayName = entry?.displayName ?? descriptor.displayName ?? 'Algorithm';
+  const listName = entry?.listName ?? descriptor.listName ?? 'List of Algorithms';
+  const captionPosition = ['ruled', 'plaintop', 'algoruled', 'tworuled', 'boxruled'].includes(style)
+    ? 'above' : 'below';
+  const algorithm2eProfile = descriptor.algorithm2e ?? entry?.algorithm2e ?? null;
+  const algorithm2eOptions = descriptor.options ?? algorithm2eProfile?.options ?? entry?.options ?? [];
+  return {
+    provider, style, within, counter, defaultPlacement, displayName, listName,
+    extension: entry?.extension ?? descriptor.extension ?? 'loa',
+    captionPosition, algorithm2eProfile, algorithm2eOptions,
+  };
+}
+
+function importAlgorithmBlock(block, options = {}) {
+  if ((options.environmentDepth ?? 0) > 32) return null;
+  const source = block;
+  const start = source.length - source.trimStart().length;
+  const open = /^\\begin\{(algorithm\*?)\}/.exec(source.slice(start));
+  if (!open) return null;
+  const name = open[1];
+  const info = algorithmEnvironmentInfo(name, options);
+  if (!info) return options.engine && options.engine !== 'xelatex' ? null : rawNode(block);
+  const header = algorithmHeader(source, start, name);
+  const close = algorithmCloseSpan(source, start, name);
+  if (!header || !close) return null;
+  if (source.slice(close.end).trim()) return null;
+  const bodyStart = header.bodyStart, bodyEnd = close.start;
+  const body = source.slice(bodyStart, bodyEnd);
+  const excluded = [];
+  let caption = null, continued = false;
+  const labels = [];
+  for (const token of sourceStructure(body)) {
+    if (!token.topLevel) continue;
+    if (token.kind === 'command' && (token.value === '\\caption' || token.value === '\\topcaption')) {
+      if (caption) return rawNode(block);
+      const parsed = captionCommandAt(body, token.index);
+      if (!parsed) return rawNode(block);
+      caption = parsed;
+      excluded.push([bodyStart + token.index, bodyStart + parsed.to]);
+      continue;
+    }
+    if (token.kind === 'command' && token.value === '\\label') {
+      const parsed = labelCommandAt(body, token.index);
+      if (!parsed) return rawNode(block);
+      labels.push({value: parsed.value, from: bodyStart + token.index, to: bodyStart + parsed.to});
+      excluded.push([bodyStart + token.index, bodyStart + parsed.to]);
+      continue;
+    }
+    if (token.kind === 'command' && token.value === '\\ContinuedFloat') {
+      continued = true;
+      excluded.push([bodyStart + token.index, bodyStart + token.end]);
+    }
+  }
+  const captionFullFrom = caption ? bodyStart + caption.from : null;
+  for (const label of labels) label.beforeCaption = !caption || label.from < captionFullFrom;
+  let captionEntry = null;
+  if (caption) {
+    const inner = source.slice(bodyStart + caption.bodyRange.from, bodyStart + caption.bodyRange.to);
+    const inline = inner.trim()
+      ? inlineContent(inner, false, {colors: options.colors, declaration: options.declaration,
+        acronym: options.acronym, glossary: options.glossary})
+      : [];
+    if (!inline) return rawNode(block);
+    const paragraph = {type: 'paragraph', attrs: {algorithmCaption: true},
+      ...(inline.length ? {content: inline} : {})};
+    captionEntry = {from: bodyStart + caption.bodyRange.from,
+      to: bodyStart + caption.bodyRange.to, nodes: [paragraph]};
+  }
+  const entries = [];
+  if (captionEntry) entries.push(captionEntry);
+  excluded.sort((left, right) => left[0] - right[0]);
+  let algorithm2eParsed = null;
+  if (info.provider === 'algorithm2e') {
+    const ranges = [];
+    let rangeCursor = bodyStart;
+    for (const [from, to] of excluded) {
+      if (from > rangeCursor) ranges.push([rangeCursor, Math.min(from, bodyEnd)]);
+      rangeCursor = Math.max(rangeCursor, to);
+    }
+    if (rangeCursor < bodyEnd) ranges.push([rangeCursor, bodyEnd]);
+    const nonEmpty = ranges.filter(([from, to]) => source.slice(from, to).trim());
+    if (nonEmpty.length > 1) return rawNode(block);
+    if (nonEmpty.length === 1) {
+      const [rangeFrom, rangeTo] = nonEmpty[0];
+      const slice = source.slice(rangeFrom, rangeTo);
+      const lead = slice.length - slice.trimStart().length;
+      const trail = slice.length - slice.trimEnd().length;
+      const contentStart = rangeFrom + lead;
+      const contentEnd = rangeTo - trail;
+      const contentSource = source.slice(contentStart, contentEnd);
+      algorithm2eParsed = importAlgorithm2eBlock(contentSource, {
+        engine: options.engine,
+        preamble: options.preamble ?? options.environmentDefinitions?.preamble ?? '',
+        environmentDefinitions: options.environmentDefinitions,
+        algorithm2eProfile: info.algorithm2eProfile,
+        algorithm2eOptions: info.algorithm2eOptions,
+        colors: options.colors, declaration: options.declaration,
+        acronym: options.acronym, glossary: options.glossary,
+      }, (text, groups, extra) => inlineContent(text, groups, extra));
+      if (!algorithm2eParsed) return rawNode(block);
+      entries.push({from: contentStart, to: contentEnd, nodes: [algorithm2eParsed]});
+    }
+  }
+  const childOptions = {...options, groups: true,
+    environmentDepth: (options.environmentDepth ?? 0) + 1};
+  const addSegment = (from, to) => {
+    if (to <= from || !source.slice(from, to).trim()) return;
+    const raw = source.slice(from, to);
+    const nodes = importBlocks(raw, childOptions);
+    if (!nodes.length) return;
+    entries.push({from, to, nodes});
+  };
+  const addRange = (rangeStart, rangeEnd) => {
+    if (rangeEnd <= rangeStart || !source.slice(rangeStart, rangeEnd).trim()) return;
+    const slice = source.slice(rangeStart, rangeEnd);
+    let segmentStart = rangeStart;
+    for (const token of sourceStructure(slice)) {
+      if (!token.topLevel) continue;
+      const from = rangeStart + token.index, to = rangeStart + token.end;
+      if (from < segmentStart) continue;
+      if (token.kind === 'blank' || token.value === '\\par') {
+        addSegment(segmentStart, from);
+        segmentStart = to;
+        continue;
+      }
+      if (token.kind === 'displayMath') {
+        addSegment(segmentStart, from);
+        addSegment(from, to);
+        segmentStart = to;
+        continue;
+      }
+      if (token.kind === 'begin') {
+        const nested = /^\\begin\{([^{}]+)\}$/.exec(token.value)?.[1];
+        if (!nested) continue;
+        const literal = literalEnvironmentClose(source, nested, to, false, ALGORITHM_LITERAL_ENVIRONMENTS);
+        let closeEnd = literal && !literal.unbounded ? literal.end : null;
+        if (closeEnd === null) closeEnd = environmentEnd(source, from, nested)?.end ?? null;
+        if (closeEnd === null || closeEnd > rangeEnd) break;
+        addSegment(segmentStart, from);
+        addSegment(from, closeEnd);
+        segmentStart = closeEnd;
+      }
+    }
+    addSegment(segmentStart, rangeEnd);
+  };
+  if (info.provider !== 'algorithm2e') {
+    let cursor = bodyStart;
+    for (const [from, to] of excluded) {
+      if (from < cursor) { cursor = Math.max(cursor, to); continue; }
+      addRange(cursor, from);
+      cursor = Math.max(cursor, to);
+    }
+    addRange(cursor, bodyEnd);
+  }
+  entries.sort((left, right) => left.from - right.from);
+  const content = [], parts = [];
+  for (const entry of entries) {
+    const index = content.length;
+    content.push(...entry.nodes);
+    parts.push({from: entry.from, to: entry.to, index, count: entry.nodes.length,
+      nodes: entry.nodes.map(algorithmSnapshot),
+      protected: entry.nodes.some(node => node.type === 'raw')});
+  }
+  if (!content.length) content.push({type: 'paragraph'});
+  const explicitPlacement = header.placement;
+  const effectivePlacement = explicitPlacement ?? info.defaultPlacement;
+  const fixed = effectivePlacement != null && effectivePlacement.includes('H');
+  const captionSource = caption
+    ? source.slice(bodyStart + caption.bodyRange.from, bodyStart + caption.bodyRange.to)
+    : null;
+  const parsedAlgorithm2e = algorithm2eParsed?.attrs?.algorithm2eSource ?? null;
+  const attrs = {
+    latexEnvironment: name,
+    environmentSource: {source, name, parts, count: content.length},
+    placement: explicitPlacement,
+    caption: captionSource,
+    shortCaption: caption?.short ?? null,
+    captionStarred: caption ? !caption.numbered : false,
+    captionCommand: caption?.command ?? null,
+    captionPosition: parsedAlgorithm2e?.caption?.position ?? info.captionPosition,
+    ...(info.algorithm2eProfile && {algorithm2e: info.algorithm2eProfile}),
+    ...(parsedAlgorithm2e && {
+      algorithmBlockStyle: parsedAlgorithm2e.profile.finalBlockStyle,
+      algorithmEndStyle: parsedAlgorithm2e.profile.finalEndStyle,
+      algorithmLinesNumbered: parsedAlgorithm2e.profile.finalLinesNumbered,
+      algorithmSemicolon: parsedAlgorithm2e.profile.finalPrintSemicolon,
+      algorithmCaptionRules: parsedAlgorithm2e.caption.rules,
+    }),
+    label: labels[0]?.value ?? null,
+    labelBeforeCaption: labels[0]?.beforeCaption ?? false,
+    ...(labels.length ? {labels: labels.map(label => ({key: label.value, beforeCaption: label.beforeCaption}))} : {}),
+    continuedFloat: continued,
+    floatType: 'algorithm',
+    floatEnvironment: name,
+    floatStarred: name.endsWith('*'),
+    counter: info.counter,
+    listExtension: info.extension,
+    defaultPlacement: info.defaultPlacement,
+    fixed,
+    deferred: !fixed,
+    floatProvider: info.provider,
+    algorithmStyle: parsedAlgorithm2e?.style ?? info.style,
+    captionName: info.displayName,
+    listName: info.listName,
+  };
+  return {type: 'blockquote', attrs, content};
+}
+
+function listingContext(options) {
+  const definitions = options.environmentDefinitions ?? null;
+  const preamble = options.preamble ?? definitions?.preamble ?? '';
+  let colors = options.colors ?? null;
+  if (!colors && preamble) colors = colorContext(preamble, definitions?.packages ?? []);
+  let fontSizes = options.fontSizes ?? null;
+  if (!fontSizes) {
+    try { fontSizes = namedFontSizes(preamble); } catch { fontSizes = null; }
+  }
+  const upquote = options.upquote ?? Boolean(definitions?.packages?.some(entry => entry.name === 'upquote'));
+  return {preamble, environmentDefinitions: definitions, colors, fontSizes, upquote,
+    configuration: options.listingConfiguration,
+    ...(options.fancyvrbConfiguration && {fancyvrbConfiguration: options.fancyvrbConfiguration})};
+}
+function literalCodeBlockNode(block, options) {
+  const source = block.trim();
+  const strict = options.engine === 'xelatex' ||
+    ((options.engine !== 'lualatex' && options.engine !== 'pdflatex') &&
+      Boolean(options.environmentDefinitions?.preamble));
+  const listing = codeListing(source, strict ? listingContext(options) : {});
+  if (!listing) return rawNode(block);
+  if (listing.profile?.kind === 'verbatim') {
+    const body = source.slice(listing.from, listing.to);
+    return {type: 'codeBlock', attrs: {
+      language: null, listingSource: source,
+      ...(listing.profile.wrapper && {listingProfile: listing.profile}),
+    }, content: body ? [{type: 'text', text: body}] : []};
+  }
+  if (strict) {
+    if (!listing.structured) return rawNode(block);
+    const body = source.slice(listing.from, listing.to);
+    return {type: 'codeBlock', attrs: {
+      language: listing.profile.language ?? listing.language ?? null,
+      dialect: listing.profile.dialect ?? listing.dialect ?? null,
+      listingSource: source,
+      caption: listing.profile.caption ?? null,
+      shortCaption: listing.profile.shortCaption ?? null,
+      label: listing.profile.label ?? null,
+      listingProfile: listing.profile,
+    }, content: body ? [{type: 'text', text: body}] : []};
+  }
+  if (!listing.legacyValid) return rawNode(block);
+  const body = source.slice(listing.from, listing.to);
+  return {type: 'codeBlock', attrs: {language: listing.legacyLanguage ?? listing.language, listingSource: source},
+    content: body ? [{type: 'text', text: body}] : []};
+}
+export function definitionMathWrapperSpans(latex, wrappers) {
+  if (!Array.isArray(wrappers) || !wrappers.length) return [];
+  const spans = [];
+  let cursor = 0;
+  for (const wrapper of wrappers) {
+    let open = -1, openEnd = -1, search = cursor;
+    while (search < latex.length) {
+      open = latex.indexOf('\\begin{array}', search);
+      if (open < 0) return null;
+      let at = open + '\\begin{array}'.length;
+      const option = /^\s*(?:\[[tcb]\]\s*)?/.exec(latex.slice(at));
+      at += option ? option[0].length : 0;
+      if (latex[at] !== '{') return null;
+      const specEnd = groupEnd(latex, at);
+      if (specEnd < 0) return null;
+      const spec = latex.slice(at, specEnd);
+      if (spec.replace(/\s+/g, '') === String(wrapper.columnsRaw ?? '').replace(/\s+/g, '')) {
+        openEnd = specEnd;
+        break;
+      }
+      search = open + '\\begin{array}'.length;
+    }
+    if (open < 0 || openEnd < 0) return null;
+    const close = environmentEnd(latex, open, 'array');
+    if (!close || close.start < openEnd) return null;
+    spans.push({openStart: open, openEnd, closeStart: close.start, closeEnd: close.end});
+    cursor = close.end;
+  }
+  return spans;
+}
+
+export function restoreDefinitionMathEnvironments(latex, wrappers) {
+  if (!Array.isArray(wrappers) || !wrappers.length) return latex;
+  const spans = definitionMathWrapperSpans(latex, wrappers);
+  if (!spans || spans.length !== wrappers.length) return null;
+  let output = '', cursor = 0;
+  for (let index = 0; index < wrappers.length; index++) {
+    const span = spans[index], wrapper = wrappers[index];
+    output += latex.slice(cursor, span.openStart) + wrapper.sourceBegin +
+      latex.slice(span.openEnd, span.closeStart) + wrapper.sourceEnd;
+    cursor = span.closeEnd;
+  }
+  return output + latex.slice(cursor);
+}
+
+export function projectDefinitionMathEnvironments(source, definitions) {
+  if (!definitions) return null;
+  let output = '', cursor = 0;
+  const wrappers = [];
+  for (const token of sourceStructure(source)) {
+    if (token.index < cursor || token.kind !== 'begin') continue;
+    const name = /^\\begin\{([^{}\r\n]+)\}$/.exec(token.value)?.[1];
+    if (!name) continue;
+    const descriptor = definitionEnvironmentDescriptor(name, definitions);
+    if (descriptor?.definitionType !== 'math-array') continue;
+    const marker = '\\begin{' + name + '}';
+    if (!source.startsWith(marker, token.index)) continue;
+    const at = skipTrivia(source, token.index + marker.length);
+    if (source[at] !== '{') return null;
+    const argEnd = groupEnd(source, at);
+    if (argEnd < 0) return null;
+    const specRaw = source.slice(at, argEnd);
+    if (!/^\{[lcr|]+\}$/.test(specRaw.replace(/\s+/g, ''))) return null;
+    const close = environmentEnd(source, token.index, name);
+    if (!close || close.start < argEnd) return null;
+    const position = descriptor.mathArray?.position ?? 't';
+    const wrapper = {
+      name, definitionType: 'math-array', position,
+      arraycolsep: descriptor.mathArray?.arraycolsep ?? null,
+      columnsRaw: specRaw, sourceBegin: source.slice(token.index, argEnd),
+      sourceEnd: source.slice(close.start, close.end), provider: descriptor.provider,
+    };
+    const arrayOpen = '\\begin{array}' + (position ? '[' + position + ']' : '') + specRaw;
+    output += source.slice(cursor, token.index) + arrayOpen +
+      source.slice(argEnd, close.start) + '\\end{array}';
+    wrappers.push(wrapper);
+    cursor = close.end;
+  }
+  if (!wrappers.length) return null;
+  return {latex: output + source.slice(cursor), wrappers};
+}
+
+function importDefinitionMathArray(block, options) {
+  if (options.engine !== 'xelatex' || !options.environmentDefinitions) return null;
+  const source = block.trim();
+  const open = /^\s*\\begin\{([^{}\r\n]+)\}/.exec(source);
+  if (!open) return null;
+  const descriptor = definitionEnvironmentDescriptor(open[1], options.environmentDefinitions);
+  if (descriptor?.definitionType !== 'math-array') return null;
+  const close = environmentEnd(source, 0, open[1]);
+  if (!close || source.slice(close.end).trim()) return null;
+  const projected = projectDefinitionMathEnvironments(source, options.environmentDefinitions);
+  if (!projected || projected.wrappers.length !== 1) return null;
+  const span = definitionMathWrapperSpans(projected.latex, projected.wrappers)?.[0];
+  if (!span || span.openStart !== 0 || span.closeEnd !== projected.latex.length) return null;
+  if (!supportedMathBody(projected.latex) || scientificMathSourceOnly(projected.latex, options)) return null;
+  return {type: 'mathBlock', attrs: {
+    latex: projected.latex, display: true, delimiter: null,
+    mathWrapperRoot: open[1], mathWrappers: projected.wrappers,
+    ...(descriptor.mathArray?.arraycolsep && {mathArrayColumnSep: descriptor.mathArray.arraycolsep}),
+  }};
+}
+
+function block3eUnresolvedMetadata(block, options) {
+  const record = literalEnvironmentRecord(block, {
+    environmentDefinitions: options.environmentDefinitions,
+  });
+  if (!record) return null;
+  const metadata = {
+    ...(record.provider && {provider: record.provider}),
+    ...(record.reason && {reason: record.reason}),
+    ...(record.dependencyFailures?.length && {
+      dependencyFailures: record.dependencyFailures,
+    }),
+    ...(record.diagnostics?.length && {diagnostics: record.diagnostics}),
+  };
+  return Object.keys(metadata).length ? metadata : null;
+}
+
+function block3eLiteralDispatch(block, options) {
+  const name = block3eLiteralName(block);
+  if (!name) return null;
+  const definedVerbatim = options.environmentDefinitions?.definitions?.get(name)?.kind === 'verbatim-environment';
+  if (!BLOCK_3E_BLOCK_ENVIRONMENTS.has(name) && !definedVerbatim) return null;
+  const sideEffectProfile = block3ESideEffectProfile(name, options.environmentDefinitions);
+  if (sideEffectProfile) {
+    const info = BLOCK_3E_ENVIRONMENT_INFO.get(name);
+    if (sideEffectProfile.provider.kind !== 'unresolved' || sideEffectProfile.verified ||
+        info?.fallback === true) return rawNode(block);
+    return null;
+  }
+  // Step 13 unresolved audit names only become structured through an actually
+  // loaded standard provider (fancyvrb for LVerbatim); everything else keeps
+  // complete source plus its explicit unresolved/conflict metadata.
+  if (BLOCK_3E_UNRESOLVED_ENVIRONMENTS.has(name)) {
+    if (name === 'LVerbatim' && options.environmentDefinitions &&
+        literalCodeBlockAllowed(name, options)) {
+      return literalCodeBlockNode(block, options);
+    }
+    return rawNode(block, block3eUnresolvedMetadata(block, options));
+  }
+  if (name === 'alltt') return importAllttBlock(block, options) ?? rawNode(block);
+  if (name === 'verbatim' || name === 'verbatim*' || name === 'lstlisting') {
+    if (!literalCodeBlockAllowed(name, options)) return rawNode(block);
+    return literalCodeBlockNode(block, options);
+  }
+  if (BLOCK_3E_DIRECT_WRAPPER_ENVIRONMENTS.has(name)) {
+    if (!literalCodeBlockAllowed(name, options)) return rawNode(block);
+    return literalCodeBlockNode(block, options);
+  }
+  if (name === 'minted') {
+    const record = literalEnvironmentRecord(block, {environmentDefinitions: options.environmentDefinitions});
+    const diagnostics = mintedRawDiagnostics(record);
+    const metadata = {
+      ...(record?.provider && {provider: record.provider}),
+      ...(record?.minted && {minted: record.minted}),
+      ...(diagnostics.length && {diagnostics}),
+    };
+    return rawNode(block, Object.keys(metadata).length ? metadata : null);
+  }
+  const fancy = FANCYVRB_ENVIRONMENTS.has(name) || definedVerbatim;
+  if (fancy) {
+    if (!literalCodeBlockAllowed(name, options)) return rawNode(block);
+    return literalCodeBlockNode(block, options);
+  }
+  if (options.engine === 'xelatex' && options.environmentDefinitions) {
+    const definition = definitionEnvironmentDescriptor(name, options.environmentDefinitions);
+    if (definition?.definitionType === 'math-array') {
+      return importDefinitionMathArray(block, options) ?? rawNode(block);
+    }
+    if (definition && ['minipage', 'paragraph', 'box'].includes(definition.definitionType)) {
+      return null;
+    }
+  }
+  return rawNode(block);
+}
+
+const ALLTT_SAFE_TEXT_COMMANDS = new Set([
+  'textbf', 'textit', 'emph', 'textsl', 'texttt', 'textrm', 'textsf', 'textsc',
+  'textup', 'textmd', 'textnormal',
+]);
+
+const ALLTT_DECLARATIONS = new Set([
+  'bfseries', 'mdseries', 'itshape', 'slshape', 'sl', 'upshape', 'em',
+  'rmfamily', 'sffamily', 'ttfamily', 'normalfont',
+  'tiny', 'scriptsize', 'footnotesize', 'small', 'normalsize', 'large', 'Large', 'LARGE', 'huge', 'Huge',
+]);
+
+function allttEscapedText(text) {
+  return String(text).replace(/[\\{}]/g, char => char === '\\' ? '\\textbackslash{}' : '\\' + char);
+}
+
+function allttTextMarks(state) {
+  const marks = [];
+  if (state.bold) marks.push({type: 'bold'});
+  if (state.italic) marks.push({type: 'italic'});
+  if (state.smallcaps) marks.push({type: 'smallcaps'});
+  const style = {};
+  if (state.family === 'rm') style.fontFamily = 'Latin Modern Roman';
+  else if (state.family === 'sf') style.fontFamily = 'Latin Modern Sans';
+  const size = state.size?.pt ?? (state.size?.name ? namedSizes[state.size.name] : null);
+  if (size != null) style.fontSize = size + 'pt';
+  if (Object.keys(style).length) marks.push({type: 'textStyle', attrs: style});
+  return marks;
+}
+
+function sameMarks(left, right) {
+  return JSON.stringify(left ?? []) === JSON.stringify(right ?? []);
+}
+
+function allttDisplayNode(latex) {
+  return {type: 'mathBlock', attrs: {latex, display: true, delimiter: '\\['}};
+}
+
+function allttInlineNode(latex) {
+  return {type: 'math', attrs: {latex, display: false, delimiter: '\\('}};
+}
+
+function parseAllttBody(source, bodyStart, bodyEnd, options) {
+  const body = source.slice(bodyStart, bodyEnd);
+  const content = [], parts = [];
+  const baseState = {bold: false, italic: false, family: 'tt', size: null, smallcaps: false};
+  let state = {...baseState};
+  const stack = [];
+  let current = null;
+  let displayLine = false, afterDisplay = false;
+  let pos = 0, lineStart = 0;
+
+  const startCurrent = from => {
+    if (!current) current = {from, children: [], ranges: []};
+  };
+  const marksNow = () => allttTextMarks(state);
+  const fail = () => { throw new Error('alltt-unsupported'); };
+  const emitText = (text, from, to) => {
+    if (!text) return;
+    const marks = marksNow();
+    const last = current.children.at(-1), lastRange = current.ranges.at(-1);
+    if (last?.type === 'text' && sameMarks(last.marks, marks) &&
+        lastRange?.kind === 'text' && lastRange.to === from) {
+      last.text += text;
+      lastRange.to = to;
+    } else {
+      current.children.push({type: 'text', text, ...(marks.length ? {marks} : {})});
+      current.ranges.push({kind: 'text', from, to});
+    }
+  };
+  const flushCurrent = (to, from = current?.from ?? bodyStart + lineStart) => {
+    if (!current) current = {from, children: [], ranges: []};
+    const index = content.length;
+    const node = {type: 'paragraph', ...(current.children.length ? {content: current.children} : {})};
+    const children = structuredClone(current.children);
+    content.push(node);
+    parts.push({kind: 'paragraph', index, from: current.from ?? from, to, node: structuredClone(node),
+      children, ranges: current.ranges});
+    current = null;
+  };
+  const pushDisplay = (latex, from, to) => {
+    const index = content.length;
+    const node = allttDisplayNode(latex);
+    content.push(node);
+    parts.push({kind: 'mathBlock', index, from, to, innerFrom: from + 2, innerTo: to - 2,
+      node: structuredClone(node)});
+  };
+  const handleNewline = length => {
+    const newlineStart = bodyStart + pos;
+    if (displayLine) {
+      displayLine = false;
+      afterDisplay = false;
+    } else {
+      flushCurrent(newlineStart);
+    }
+    pos += length;
+    lineStart = pos;
+  };
+  try {
+    while (pos < body.length) {
+      const char = body[pos];
+      if (char === '\r' || char === '\n') {
+        handleNewline(char === '\r' && body[pos + 1] === '\n' ? 2 : 1);
+        continue;
+      }
+      if (char === '{') {
+        stack.push({state: {...state}});
+        pos++;
+        continue;
+      }
+      if (char === '}') {
+        if (!stack.length) fail();
+        state = stack.pop().state;
+        pos++;
+        continue;
+      }
+      if (char !== '\\') {
+        let end = pos;
+        while (end < body.length && !'\\{}\r\n'.includes(body[end])) end++;
+        const text = body.slice(pos, end);
+        if (afterDisplay && !current) {
+          const trimmed = text.replace(/^[ \t]+/, '');
+          if (!trimmed) { pos = end; continue; }
+          const skip = text.length - trimmed.length;
+          afterDisplay = false;
+          startCurrent(bodyStart + pos + skip);
+          emitText(trimmed, bodyStart + pos + skip, bodyStart + end);
+        } else {
+          afterDisplay = false;
+          startCurrent(bodyStart + pos);
+          emitText(text, bodyStart + pos, bodyStart + end);
+        }
+        pos = end;
+        continue;
+      }
+      const rest = body.slice(pos);
+      if (rest.startsWith('\\)') || rest.startsWith('\\]')) fail();
+      if (rest.startsWith('\\(') || rest.startsWith('\\[')) {
+        const opener = rest[1] === '(' ? '\\(' : '\\[';
+        const span = mathSpan(body, pos, opener);
+        if (!span || !supportedMathBody(span.latex)) fail();
+        if (opener === '\\(') {
+          afterDisplay = false;
+          startCurrent(bodyStart + pos);
+          current.children.push(allttInlineNode(span.latex));
+          current.ranges.push({kind: 'math', from: bodyStart + pos + 2, to: bodyStart + span.end - 2});
+        } else {
+          if (stack.length) fail();
+          if (current) flushCurrent(bodyStart + pos);
+          pushDisplay(span.latex, bodyStart + pos, bodyStart + span.end);
+          displayLine = true;
+          afterDisplay = true;
+        }
+        pos = span.end;
+        continue;
+      }
+      if (rest.startsWith('\\\\')) {
+        if (rest[2] === '*' || rest[2] === '[') fail();
+        afterDisplay = false;
+        startCurrent(bodyStart + pos);
+        current.children.push({type: 'hardBreak'});
+        current.ranges.push({kind: 'break', from: bodyStart + pos, to: bodyStart + pos + 2});
+        pos += 2;
+        continue;
+      }
+      if (rest.length >= 2 && '\\{}[]$%&#_^~'.includes(rest[1])) {
+        const char = rest[1];
+        if (char === '{' || char === '}' || char === '$' || char === '%' || char === '&' ||
+            char === '#' || char === '_' || char === '^' || char === '~') {
+          afterDisplay = false;
+          startCurrent(bodyStart + pos);
+          emitText(char, bodyStart + pos, bodyStart + pos + 2);
+          pos += 2;
+          continue;
+        }
+        fail();
+      }
+      if (rest.startsWith('\\ ')) {
+        afterDisplay = false;
+        startCurrent(bodyStart + pos);
+        emitText(' ', bodyStart + pos, bodyStart + pos + 2);
+        pos += 2;
+        continue;
+      }
+      const fontsize = /^\\fontsize\s*\{([\d.]+)\}\s*\{([\d.]+)\}\s*\\selectfont[ \t]*/.exec(rest);
+      if (fontsize) {
+        state = {...state, size: {pt: Number(fontsize[1])}};
+        pos += fontsize[0].length;
+        continue;
+      }
+      const command = /^\\([A-Za-z]+)([ \t]*)/.exec(rest);
+      if (!command) fail();
+      const name = command[1];
+      if (ALLTT_SAFE_TEXT_COMMANDS.has(name)) {
+        let cursor = pos + command[0].length;
+        if (body[cursor] !== '{') fail();
+        const previous = {...state};
+        if (name === 'textbf') state = {...state, bold: true};
+        else if (name === 'textit' || name === 'textsl') state = {...state, italic: true};
+        else if (name === 'emph') state = {...state, italic: !state.italic};
+        else if (name === 'texttt') state = {...state, family: 'tt'};
+        else if (name === 'textrm') state = {...state, family: 'rm'};
+        else if (name === 'textsf') state = {...state, family: 'sf'};
+        else if (name === 'textsc') state = {...state, smallcaps: true};
+        else if (name === 'textup') state = {...state, italic: false};
+        else if (name === 'textmd') state = {...state, bold: false};
+        else if (name === 'textnormal') state = {...baseState};
+        // underline has no mark in the schema; keep its group scope only.
+        stack.push({state: previous});
+        pos = cursor + 1;
+        continue;
+      }
+      if (ALLTT_DECLARATIONS.has(name)) {
+        if (['tiny', 'scriptsize', 'footnotesize', 'small', 'large', 'Large', 'LARGE', 'huge', 'Huge'].includes(name)) {
+          if (namedSizes[name] == null) fail();
+          state = {...state, size: {name}};
+        } else if (name === 'normalsize') state = {...state, size: null};
+        else if (name === 'normalfont') state = {...baseState};
+        else if (name === 'bfseries') state = {...state, bold: true};
+        else if (name === 'mdseries') state = {...state, bold: false};
+        else if (name === 'itshape' || name === 'slshape' || name === 'sl') state = {...state, italic: true};
+        else if (name === 'upshape') state = {...state, italic: false};
+        else if (name === 'em') state = {...state, italic: !state.italic};
+        else if (name === 'rmfamily') state = {...state, family: 'rm'};
+        else if (name === 'sffamily') state = {...state, family: 'sf'};
+        else if (name === 'ttfamily') state = {...state, family: 'tt'};
+        pos += command[0].length;
+        continue;
+      }
+      if (Object.hasOwn(textCommands, name)) {
+        let cursor = pos + command[0].length;
+        if (body.startsWith('{}', cursor)) cursor += 2;
+        afterDisplay = false;
+        startCurrent(bodyStart + pos);
+        emitText(textCommands[name], bodyStart + pos, bodyStart + cursor);
+        pos = cursor;
+        continue;
+      }
+      fail();
+    }
+    if (stack.length) fail();
+    if (displayLine) {
+      // A display math at the end of the body leaves no trailing paragraph.
+    } else if (current) {
+      flushCurrent(bodyEnd);
+    } else if (!content.length) {
+      const index = content.length;
+      const node = {type: 'paragraph'};
+      content.push(node);
+      parts.push({kind: 'paragraph', index, from: bodyStart, to: bodyEnd,
+        node: structuredClone(node), children: [], ranges: []});
+    }
+    return {content, parts};
+  } catch {
+    return null;
+  }
+}
+
+function importAllttBlock(block, options) {
+  if (!allttBlockAllowed(options)) return null;
+  const source = block.trim();
+  const span = literalBodySpan(source, 'alltt');
+  if (!span) return null;
+  const parsed = parseAllttBody(source, span.from, span.to, options);
+  if (!parsed) return null;
+  return {
+    type: 'blockquote',
+    attrs: {
+      latexEnvironment: 'alltt',
+      allttSource: {
+        source, bodyFrom: span.from, bodyTo: span.to, eol: span.eol,
+        parts: parsed.parts, count: parsed.content.length,
+      },
+    },
+    content: parsed.content,
+  };
+}
+
+function allttSerializeMarks(node) {
+  let value = allttEscapedText(node.text ?? '');
+  const marks = [...(node.marks ?? [])].sort((a, b) => a.type.localeCompare(b.type));
+  for (const mark of marks) {
+    if (mark.type === 'bold') value = '\\textbf{' + value + '}';
+    else if (mark.type === 'italic') value = '\\textit{' + value + '}';
+    else if (mark.type === 'code') value = '\\texttt{' + value + '}';
+    else if (mark.type === 'smallcaps') value = '\\textsc{' + value + '}';
+    else if (mark.type === 'underline') value = '\\underline{' + value + '}';
+    else if (mark.type === 'superscript') value = '\\textsuperscript{' + value + '}';
+    else if (mark.type === 'subscript') value = '\\textsubscript{' + value + '}';
+    else if (mark.type === 'textStyle') {
+      const attrs = mark.attrs ?? {};
+      const family = { 'Latin Modern Roman': 'rmfamily', 'Latin Modern Sans': 'sffamily',
+        'Latin Modern Mono': 'ttfamily', monospace: 'ttfamily' }[attrs.fontFamily];
+      const size = Number.parseFloat(attrs.fontSize);
+      if (family) value = '{' + '\\' + family + ' ' + value + '}';
+      if (Number.isFinite(size) && size >= 4 && size <= 72)
+        value = '{\\fontsize{' + size + '}{' + Math.ceil(size * 1.2) + '}\\selectfont ' + value + '}';
+    }
+  }
+  return value;
+}
+
+function serializeAllttInline(node) {
+  if (node.type === 'text') return allttSerializeMarks(node);
+  if (node.type === 'math') return '\\(' + (node.attrs?.latex ?? '') + '\\)';
+  if (node.type === 'hardBreak') return '\\\\';
+  return '';
+}
+
+function serializeAllttParagraphInline(node) {
+  return (node.content ?? []).map(serializeAllttInline).join('');
+}
+
+function serializeAllttBlockNode(node) {
+  const latex = node.attrs?.latex ?? '';
+  if (node.type === 'mathBlock') return '\\[' + latex + '\\]';
+  if (node.type === 'paragraph') return serializeAllttParagraphInline(node);
+  return '';
+}
+
+function allttMinimalTextPatch(original, next, range, source) {
+  if (source.slice(range.from, range.to) === original) {
+    if (/[\\{}]/.test(next)) return [{from: range.from, to: range.to, insert: allttEscapedText(next)}];
+    let a = 0, b = original.length, c = next.length;
+    while (a < b && a < c && original[a] === next[a]) a++;
+    while (b > a && c > a && original[b - 1] === next[c - 1]) { b--; c--; }
+    if (a === b && a === c) return [];
+    return [{from: range.from + a, to: range.from + b, insert: next.slice(a, c)}];
+  }
+  return [{from: range.from, to: range.to, insert: allttEscapedText(next)}];
+}
+
+function allttParagraphEdits(part, current, source) {
+  const previous = part.children ?? [];
+  const next = current.content ?? [];
+  const ranges = part.ranges ?? [];
+  if (previous.length === next.length) {
+    const edits = [];
+    let changed = false;
+    for (let index = 0; index < previous.length; index++) {
+      const before = previous[index], after = next[index], range = ranges[index];
+      if (JSON.stringify(before) === JSON.stringify(after)) continue;
+      if (!range) return null;
+      if (before.type === 'text' && after.type === 'text' && sameMarks(before.marks, after.marks)) {
+        const patch = allttMinimalTextPatch(before.text ?? '', after.text ?? '', range, source);
+        edits.push(...patch);
+        changed = true;
+        continue;
+      }
+      if (before.type === 'math' && after.type === 'math' &&
+          (before.attrs?.delimiter ?? null) === (after.attrs?.delimiter ?? null) &&
+          JSON.stringify({...before.attrs, latex: null}) === JSON.stringify({...after.attrs, latex: null})) {
+        const oldLatex = before.attrs?.latex ?? '', newLatex = after.attrs?.latex ?? '';
+        if (source.slice(range.from, range.to) === oldLatex) {
+          let a = 0, b = oldLatex.length, c = newLatex.length;
+          while (a < b && a < c && oldLatex[a] === newLatex[a]) a++;
+          while (b > a && c > a && oldLatex[b - 1] === newLatex[c - 1]) { b--; c--; }
+          if (a !== b || a !== c) edits.push({from: range.from + a, to: range.from + b, insert: newLatex.slice(a, c)});
+        } else if (oldLatex !== newLatex) {
+          edits.push({from: range.from, to: range.to, insert: newLatex});
+        }
+        changed = true;
+        continue;
+      }
+      if (before.type === 'hardBreak' && after.type === 'hardBreak') { changed = true; continue; }
+      return null;
+    }
+    return changed ? edits : [];
+  }
+  if (!previous.length && !next.length) return [];
+  return null;
+}
+
+export function serializeAllttBlock(node) {
+  const saved = node.attrs?.allttSource;
+  if (!saved || typeof saved.source !== 'string' || !Array.isArray(saved.parts)) return null;
+  if (node.type !== 'blockquote' || node.attrs?.latexEnvironment !== 'alltt') return null;
+  const current = node.content ?? [];
+  if (current.length !== saved.count) {
+    const body = current.map(serializeAllttBlockNode).join(saved.eol ?? '\n');
+    return saved.source.slice(0, saved.bodyFrom) + body + saved.source.slice(saved.bodyTo);
+  }
+  const edits = [];
+  for (const part of saved.parts) {
+    const block = current[part.index];
+    if (!block) return null;
+    if (JSON.stringify(block) === JSON.stringify(part.node)) continue;
+    if (part.kind === 'paragraph' && block.type === 'paragraph') {
+      const inline = allttParagraphEdits(part, block, saved.source);
+      if (inline) {
+        edits.push(...inline);
+        continue;
+      }
+      edits.push({from: part.from, to: part.to, insert: serializeAllttParagraphInline(block)});
+      continue;
+    }
+    if (part.kind === 'mathBlock' && block.type === 'mathBlock') {
+      const before = part.node?.attrs?.latex ?? '', after = block.attrs?.latex ?? '';
+      if ((part.node?.attrs?.delimiter ?? null) === (block.attrs?.delimiter ?? null) &&
+          saved.source.slice(part.innerFrom, part.innerTo) === before) {
+        let a = 0, b = before.length, c = after.length;
+        while (a < b && a < c && before[a] === after[a]) a++;
+        while (b > a && c > a && before[b - 1] === after[c - 1]) { b--; c--; }
+        if (a !== b || a !== c) edits.push({from: part.innerFrom + a, to: part.innerFrom + b, insert: after.slice(a, c)});
+      } else if (before !== after) {
+        edits.push({from: part.innerFrom, to: part.innerTo, insert: after});
+      }
+      continue;
+    }
+    return null;
+  }
+  return edits.reverse().reduce((source, edit) =>
+    source.slice(0, edit.from) + edit.insert + source.slice(edit.to), saved.source);
+}
 
 // delarray's array form is still a math alignment, but its delimiters change
 // the box's baseline. Keep the display-math source and render the array as a
@@ -124,6 +1128,19 @@ const SOURCE_ONLY_REFERENCE_ENVIRONMENTS = new Set([
   'citations', 'refsegment', 'theglossary',
   'theindex', 'bibitemlist',
 ]);
+// Block 3D environments that keep their complete source: floats owned by
+// floatrow/KOMA, memoir verbatim declarations, ascmac itembox, thmtools
+// shadethm/thmbox declarations and the project-local quote/source examples.
+// These names must not be taken over by the theorem/float importers.
+const BLOCK_3D_RAW_ENVIRONMENTS = new Set([
+  'remarkbox', 'shadefigure', 'textbox', 'textbox*', 'itembox', 'shadetable',
+  'boxedverbatim', 'BoxI', 'BoxII', 'boxtheorem L', 'boxtheorem M',
+  'boxtheorem S', 'shadecode', 'fboxverbatim', 'QuellcodeRahmen', 'shadequote',
+]);
+function rawBlock3DEnvironment(source) {
+  const name = /^\s*\\begin\{([^{}\r\n]+)\}/.exec(source)?.[1];
+  return Boolean(name && BLOCK_3D_RAW_ENVIRONMENTS.has(name));
+}
 function sourceOnlyReferenceEnvironment(source) {
   const name = /^\s*\\begin\{([^{}\r\n]+)\}/.exec(source)?.[1];
   return Boolean(name && SOURCE_ONLY_REFERENCE_ENVIRONMENTS.has(name));
@@ -197,7 +1214,7 @@ function importTheIndex(source, options) {
     if (raw.startsWith('*') || /^\s*\[/.test(raw)) return null;
     const trimmed = raw.trim();
     if (!trimmed) return null;
-    const parsed = inlineContent(trimmed, false, {colors: options.colors, declaration: options.declaration, acronym: options.acronym, glossary: options.glossary});
+    const parsed = inlineContent(trimmed, false, options);
     if (!parsed) return null;
     const leading = raw.match(/^\s*/)[0].length;
     const trailing = raw.slice(leading).match(/\s*$/)[0].length;
@@ -352,6 +1369,14 @@ export function inlineContent(text, groups=false, options={}) {
       if (part.dateCommand) return [{ type: 'text', text: part.dateCommand.text, marks: [...marks, { type: 'dateCommand', attrs: { source: part.dateCommand.source } }] }];
       if (part.lipsum !== undefined) return [{ type: 'lipsum', attrs: { range: part.lipsum } }];
       if (part.math !== undefined) {
+        const sourceOnly = scientificMathSourceOnly(part.math, options, true);
+        if (sourceOnly || options.protectedInline?.length) {
+          const [open, close] = part.delimiters[0] === 'math'
+            ? ['\\begin{math}', '\\end{math}'] : part.delimiters;
+          const source = open + part.math + close;
+          if (sourceOnly || options.protectedInline?.includes(source))
+            return [{type: 'rawInline', attrs: {source, label: source}}];
+        }
         if (!supportedMathBody(part.math)) throw new Error('Unsupported math environment');
         return [{ type: 'math', attrs: { latex: part.math, display: false, delimiter: part.delimiters[0] },
           ...(marks.some(mark=>mark.type==='latexStyle')&&{marks:marks.filter(mark=>mark.type==='latexStyle')}) }];
@@ -1835,6 +2860,22 @@ function importTheorem(block,options) {
 
 export function importBlock(block, options={}) {
   if((options.environmentDepth??0)>32)return rawNode(block);
+  const algorithm=importAlgorithmBlock(block,options);
+  if(algorithm)return algorithm;
+  if(options.engine==='xelatex'){
+    const algorithmic=importAlgorithmicBlock(block,options,
+      (text,groups,extra)=>inlineContent(text,groups,extra));
+    if(algorithmic)return algorithmic;
+  }
+  const literal3e=block3eLiteralDispatch(block,options);
+  if(literal3e)return literal3e;
+  // Block 3D execution boundaries: listing capture, file output, external
+  // compilation and fitting remain exact Raw source. No browser edit or
+  // preview may start an external command.
+  if(options.engine==='xelatex'){
+    const executionName=/^\\begin\{([^{}]+)\}/.exec(block)?.[1];
+    if(executionName&&block3DExecutionBoundary(executionName))return rawNode(block);
+  }
   const importChildren=(source,declaration,colors)=>importBlocks(source,{groups:true,documentClass:options.documentClass,environmentDepth:(options.environmentDepth??0)+1,declaration,colors,
     engine:options.engine,environmentDefinitions:options.environmentDefinitions,
     ...(options.acronym&&{acronym:options.acronym}),...(options.glossary&&{glossary:options.glossary})});
@@ -1851,8 +2892,17 @@ export function importBlock(block, options={}) {
   if(options.engine==='xelatex'&&sourceOnlyReferenceEnvironment(block))return rawNode(block);
   if((options.engine==='xelatex'||!options.engine)&&sourceOnlyAcronym(block))return rawNode(block);
   if((options.engine==='xelatex'||!options.engine)&&sourceOnlyGlossary(block))return rawNode(block);
+  if(options.engine==='xelatex'&&/^\s*\\begin\{tcbraster\}/.test(block)){
+    return importTcolorboxRaster(block,importChildren,options)??rawNode(block);
+  }
   const textEnvironment=importTextEnvironment(block,importChildren,options);
   if(textEnvironment)return textEnvironment;
+  if(options.engine==='xelatex'&&options.environmentDefinitions){
+    const definitionName=block3eLiteralName(block);
+    const definition=definitionName&&definitionEnvironmentDescriptor(definitionName,options.environmentDefinitions);
+    if(definition&&['minipage','paragraph','box'].includes(definition.definitionType))return rawNode(block);
+  }
+  if(options.engine==='xelatex'&&rawBlock3DEnvironment(block))return rawNode(block);
   const theorem=importTheorem(block,options);
   if(theorem)return theorem;
   if(options.engine==='xelatex'&&locallyDefinedEnvironment(block,options.environmentDefinitions))return rawNode(block);
@@ -1916,6 +2966,7 @@ export function importBlock(block, options={}) {
   if (text === '\\tableofcontents') return { type: 'tableOfContents' };
   if (text === '\\listoffigures') return { type: 'listOfFigures' };
   if (text === '\\listoftables') return { type: 'listOfTables' };
+  if (text === '\\listofalgorithms') return { type: 'listOfAlgorithms' };
   if (/^\\(?:newpage|clearpage|pagebreak)(?:\[[^\]]*\])?$/.test(text)) return { type: 'pageBreak' };
   if (text === '\\hrule') return { type: 'horizontalRule' };
   if (lineNumberCommandAt(text) || marginNoteCommandAt(text))
@@ -1930,19 +2981,23 @@ export function importBlock(block, options={}) {
     (wrappedEnd?.end === text.length && [null, text.slice(wrappedMath[0].length, wrappedEnd.start)]);
   if (math) {
     const delimiter = text.startsWith('$$') ? '$$' : wrappedMath?.[1] ?? '\\[';
-    if (!supportedMathBody(math[1])) return rawNode(block);
     const candidate = delimiter === 'equation' ? /(?<!\\)\\label[ \t]*\{([^{}\s]+)\}(\s*)$/.exec(math[1]) : null;
     const sameLine = candidate ? math[1].slice(math[1].lastIndexOf('\n',candidate.index-1)+1,candidate.index) : '';
     const trailing = /(^|[^\\])(?:\\\\)*%/.test(sameLine) ? null : candidate;
     const leading = delimiter === 'equation' && !trailing ? /^(\s*)\\label[ \t]*\{([^{}\s]+)\}[ \t]*(?:\r?\n)?/.exec(math[1]) : null;
     // The label run (separator whitespace included) is kept verbatim so an
     // unedited equation serializes byte-identically.
-    const latex = trailing ? math[1].slice(0,trailing.index).trimEnd()
+    const sourceLatex = trailing ? math[1].slice(0,trailing.index).trimEnd()
       : leading ? math[1].slice(leading.index + leading[0].length) : math[1];
+    const projected = options.engine === 'xelatex'
+      ? projectDefinitionMathEnvironments(sourceLatex, options.environmentDefinitions) : null;
+    const latex = projected?.latex ?? sourceLatex;
+    if (!supportedMathBody(latex) || scientificMathSourceOnly(latex, options)) return rawNode(block);
     const label = trailing?.[1] ?? leading?.[2];
-    const labelSource = trailing ? math[1].slice(latex.length)
+    const labelSource = trailing ? math[1].slice(sourceLatex.length)
       : leading ? math[1].slice(0, leading.index + leading[0].length) : null;
     return { type: 'mathBlock', attrs: { latex, display: true, delimiter,
+      ...(projected && {mathWrappers: projected.wrappers}),
       ...(label && {label}), ...(labelSource && {labelSource}), ...(leading && {labelBefore:true}) } };
   }
   const subequations=subequationsParts(text);
@@ -1950,8 +3005,9 @@ export function importBlock(block, options={}) {
   const environment = displayEnvironment(text);
   if (environment) {
     const close = environmentEnd(text, 0, environment);
-    return close?.end === text.length && supportedDisplayBody(environment, text.slice(environment.length + 8, close.start))
-      ? { type: 'mathBlock', attrs: { latex: text, display: true } } : rawNode(block);
+    const body = close?.end === text.length ? text.slice(environment.length + 8, close.start) : null;
+    return body !== null && supportedDisplayBody(environment, body) && !scientificMathSourceOnly(body, options)
+      ? {type: 'mathBlock', attrs: {latex: text, display: true}} : rawNode(block);
   }
   const quote = text.match(/^\\begin\{quote\}([\s\S]*?)\\end\{quote\}$/);
   if (quote) {
@@ -2132,7 +3188,7 @@ export function importBlock(block, options={}) {
   const baselineSpace = /^\\vspace\{([1-9]\d{0,3})\\baselineskip\}$/.exec(inline);
   const blankLine = inline === '\\strut{}' || (baselineSpace && Number(baselineSpace[1]));
   const track = {};
-  const content = blankLine ? [] : inlineContent(inline,options.groups,{paragraphEnd:true,declaration:options.declaration??null,track,colors:options.colors,acronym:options.acronym,glossary:options.glossary,columnBreaks:options.columnBreaks});
+  const content = blankLine ? [] : inlineContent(inline, options.groups, {...options, paragraphEnd:true, declaration:options.declaration??null, colors:options.colors, acronym:options.acronym, glossary:options.glossary, columnBreaks:options.columnBreaks, track});
   // A block whose only output is source whitespace has no typeset box. Keep
   // indented comment-only blocks Raw instead of creating an empty paragraph.
   if (content && (!content.length || options.engine === 'xelatex' && content.every(node => node.type === 'text' && /^[\t\n\r ]*$/.test(node.text ?? '')))) {
@@ -2183,7 +3239,7 @@ export function structuralCommandAt(source,token,engine,documentClass){
   if(token.kind!=='command')return null;
   // The tokenizer stops at the command name; front-/mainmatter take a star.
   const star=source[token.end]==='*'?'*':'';
-  const list=/^\\(tableofcontents|listoffigures|listoftables)$/.exec(token.value);
+  const list=/^\\(tableofcontents|listoffigures|listoftables|listofalgorithms)$/.exec(token.value);
   const toc=Boolean(list);
   const title=toc?null:headingAt(source,token.index,headingBase,documentClass);
   const structural=/^\\(?:appendix|frontmatter\*?|mainmatter\*?|backmatter|newpage|clearpage|cleardoublepage|pagebreak|hrule)$/.test(token.value+star);
@@ -2259,7 +3315,7 @@ function importSegment(block,options,recordRange) {
     if(token.kind==='begin' && /^\\begin\{(?:verbatim|lstlisting|minted)\}$/.test(token.value)){
       const name=token.value.slice(7,-1);
       const close=literalEnvironmentClose(block,name,token.end);
-      const listing=!close.unbounded&&listingNode(block.slice(token.index,close.end));
+      const listing=token.value==='\\begin{minted}'&&!close.unbounded&&(options.environmentDefinitions&&options.engine==='xelatex'?null:listingNode(block.slice(token.index,close.end)));
       if(listing){
         appendText(cursor,token.index);
         append(listing,null,token.index);
@@ -2274,7 +3330,9 @@ function importSegment(block,options,recordRange) {
     // stay Raw, but the prefix/suffix still render as paragraphs.
     const environment=token.kind==='begin'?
       (/^\\begin\{([^{}\r\n]+)\}$/.exec(token.value)?.[1]??null):null;
-    const closing=environment&&environmentEnd(block,token.index,environment);
+    let closing=environment&&environmentEnd(block,token.index,environment);
+    if(!closing&&(environment==='algorithm'||environment==='algorithm*'))
+      closing=algorithmCloseSpan(block,token.index,environment);
     if(environment==='math'&&closing&&supportedMathBody(block.slice(token.end,closing.start)))continue;
     if(closing) {
       const prefix=block.slice(cursor,token.index);
@@ -2306,10 +3364,19 @@ function importSegment(block,options,recordRange) {
     }
     if (token.kind==='displayMath') {
       appendText(cursor,token.index);
+      const projected=options.engine==='xelatex'
+        ?projectDefinitionMathEnvironments(token.latex,options.environmentDefinitions):null;
+      const checked=projected?.latex??token.latex;
+      if (scientificMathSourceOnly(checked, options)) {
+        append(rawNode(block.slice(token.index,token.end)),null,token.index);
+        cursor=token.end;
+        continue;
+      }
       const array=delarrayMathNode(block.slice(token.index,token.end),options);
       if(array){append(array);cursor=token.end;continue;}
-      if (supportedMathBody(token.latex))
-        append({type:'mathBlock',attrs:{latex:token.latex,display:true,delimiter:token.delimiter}},token.end);
+      if (supportedMathBody(checked))
+        append({type:'mathBlock',attrs:{latex:checked,display:true,delimiter:token.delimiter,
+          ...(projected&&{mathWrappers:projected.wrappers})}},token.end);
       else {
         const source=block.slice(token.index,token.end);
         const imported=options.engine==='xelatex'&&importNiceMatrix(source,inlineContent,
@@ -2342,6 +3409,23 @@ function importSegment(block,options,recordRange) {
 
 export function importBlocks(block, options={}, recordRange) {
   if((options.environmentDepth??0)>32)return [rawNode(block)];
+  if(/^\s*\\begin\{algorithm\*?\}/.test(block)){
+    const algorithm=importAlgorithmBlock(block,options);
+    if(algorithm)return [algorithm];
+    const start=block.length-block.trimStart().length;
+    const name=/^\\begin\{(algorithm\*?)\}/.exec(block.slice(start))?.[1];
+    const close=name?algorithmCloseSpan(block,start,name):null;
+    if(close){
+      const tail=/^\s*/.exec(block.slice(close.end))?.[0].length??0;
+      const firstSource=block.slice(0,close.end+tail);
+      const first=importAlgorithmBlock(firstSource,options);
+      if(first){
+        const rest=block.slice(close.end+tail);
+        const nodes=rest.trim()?importBlocks(rest,options):[];
+        return [first,...nodes];
+      }
+    }
+  }
   const leadingControl = /^\s*(\\[A-Za-z]+\*?(?:\[[^\]]*\])?(?:\{[^{}]*\})?)(?:[ \t]*(?:\r\n|\r|\n)[ \t]*|[ \t]+)([\s\S]+)$/.exec(block);
   if (leadingControl &&
       (lineNumberCommandAt(leadingControl[1]) || marginNoteCommandAt(leadingControl[1]))) {
@@ -2385,8 +3469,12 @@ export function importBlocks(block, options={}, recordRange) {
       options.engine==='xelatex'?options.environmentDefinitions:undefined,options.engine==='xelatex',floatTypes);
     if(table)return [table];
   }
+  if(options.engine==='xelatex'&&/^\s*\\begin\{tcbraster\}/.test(block)){
+    return [importTcolorboxRaster(block,importChildren,options)??rawNode(block)];
+  }
   const textEnvironment=importTextEnvironment(block,importChildren,options);
   if(textEnvironment)return [textEnvironment];
+  if(options.engine==='xelatex'&&rawBlock3DEnvironment(block))return [rawNode(block)];
   const theorem=importTheorem(block,options);
   if(theorem)return [theorem];
   const styled=tableStyleParts(block);
@@ -2394,8 +3482,26 @@ export function importBlocks(block, options={}, recordRange) {
     const node=importBlock(styled.body);
     if(node?.type==='table')return [{...node,attrs:{...node.attrs,...styled.attrs}}];
   }
-  const listing=listingNode(block);
-  if(listing)return [listing];
+  const literalSource=block.trim();
+  const literalName=/^\\begin\{(lstlisting|verbatim\*?|alltt|lcode|computercode|lstcode|lstoutput)\}/.exec(literalSource)?.[1]??null;
+  if (literalName === 'alltt') {
+    const node=importAllttBlock(block,options);
+    return [node??rawNode(block)];
+  }
+  if (literalName && BLOCK_3E_DIRECT_WRAPPER_ENVIRONMENTS.has(literalName)) {
+    if (!literalCodeBlockAllowed(literalName, options)) return [rawNode(block)];
+    const node = literalCodeBlockNode(block, options);
+    return [node.type === 'codeBlock' ? node : rawNode(block)];
+  }
+  if (literalName && literalCodeBlockAllowed(literalName, options) &&
+      (literalName === 'lstlisting' || literalName === 'verbatim' || literalName === 'verbatim*')) {
+    const node = literalCodeBlockNode(block, options);
+    if (node.type === 'codeBlock') return [node];
+  }
+  if (!literalName && (!options.environmentDefinitions || options.engine !== 'xelatex')) {
+    const listing=listingNode(block);
+    if(listing)return [listing];
+  }
   let offset=0;
   return splitParagraphs(block).flatMap(part=>{
     const start=offset;

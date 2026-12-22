@@ -1,0 +1,25 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage{bookjhconcrete}
+\begin{document}
+\noindent\textbf{MARKFILL}Start filler.
+\par\newcount\i \i=1
+\loop\ifnum\i<40 Fill line \the\i.\par\advance\i by 1 \repeat
+
+\begin{computercode}
+	code line 1
+	code line 2
+\end{computercode}
+
+\noindent\textbf{MARKAFTERPAGE}After pagebreak penalty.
+\par Tail line 1.
+\par Tail line 2.
+\par Tail line 3.
+\par Tail line 4.
+\par Tail line 5.
+\par Tail line 6.
+\par Tail line 7.
+\par Tail line 8.
+\par Tail line 9.
+\par Tail line 10.
+\end{document}

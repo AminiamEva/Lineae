@@ -1,0 +1,40 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage{fancyvrb}
+\DefineVerbatimEnvironment{MyVerbatim}{Verbatim}{gobble=2,numbers=left,numbersep=2mm,frame=lines,framerule=0.8mm}
+\DefineVerbatimEnvironment{OtherVerbatim}{Verbatim}{gobble=4,numbers=right,numbersep=3pt,frame=single,framerule=2pt}
+\begin{document}
+
+\textbf{MARKMYDEFAULT}
+
+\begin{MyVerbatim}
+  First verbatim line.
+  Second verbatim line.
+\end{MyVerbatim}
+
+\textbf{MARKMYOVERRIDE}
+
+\begin{MyVerbatim}[numbers=none,framerule=1pt]
+  First verbatim line.
+  Second verbatim line.
+\end{MyVerbatim}
+
+\textbf{MARKOTHER}
+
+\begin{OtherVerbatim}
+    Other line.
+\end{OtherVerbatim}
+
+\textbf{MARKMYSTAR}
+
+\begin{MyVerbatim*}
+  space  line
+\end{MyVerbatim*}
+
+\textbf{MARKMYCJK}
+
+\begin{MyVerbatim}
+  中文 mixed Latin 123
+  English line.
+\end{MyVerbatim}
+\end{document}

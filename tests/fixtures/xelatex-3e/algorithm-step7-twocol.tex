@@ -1,0 +1,26 @@
+\documentclass[twocolumn]{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage{algorithm}
+\usepackage{hyperref}
+\begin{document}
+\listofalgorithms
+\section{Two column}
+
+Left column prose 中文 English mixed before the single-column algorithm.
+
+\begin{algorithm}[H]
+	\caption{Single column algorithm}
+	\label{alg:single}
+	Body text in one column.
+\end{algorithm}
+
+More two-column prose with math $a+b$.
+
+\begin{algorithm*}[t]
+	\caption{Double column algorithm $x^2$}
+	\label{alg:double}
+	A full-width algorithm body.
+\end{algorithm*}
+
+Closing prose 中文 mixed Latin.
+\end{document}

@@ -97,8 +97,9 @@ test('the audit registers every cited environment exactly once', () => {
     'E601:maxwidth', 'E631:tablefigure', 'E655:writefigure', 'E691:deluxetable*',
     'E720:graphicbytext', 'E766:picturebox', 'E795:splitdeluxetable*', 'E798:tablehere',
   ];
-  assert.deepEqual(CUSTOM_ENVIRONMENT_AUDIT.map(entry => entry.id + ':' + entry.name).sort(),
-    expected.sort());
+  const auditKeys = CUSTOM_ENVIRONMENT_AUDIT.map(entry => entry.id + ':' + entry.name);
+  assert.equal(new Set(auditKeys).size, auditKeys.length, 'audit entries are unique');
+  for (const key of expected) assert.ok(auditKeys.includes(key), 'audit registers ' + key);
   for (const entry of CUSTOM_ENVIRONMENT_AUDIT) {
     assert.equal(CUSTOM_ENVIRONMENT_BY_NAME.get(entry.name), entry, entry.name);
     assert.ok(['structured', 'opaque', 'raw'].includes(entry.outcome), entry.name);

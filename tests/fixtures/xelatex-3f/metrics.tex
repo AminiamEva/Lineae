@@ -1,0 +1,34 @@
+\documentclass[12pt]{article}
+\listfiles
+\usepackage[fontset=fandol]{ctex}
+\usepackage{mathrsfs}
+
+\newcommand{\measuremath}[2]{%
+  \setbox0=\hbox{$#2$}%
+  \typeout{LINEAE-BOX #1: \the\wd0, \the\ht0, \the\dp0}%
+}
+\begin{document}
+\measuremath{normal}{\mathcal{A}+\mathscr{B}}
+\measuremath{bold}{\mathbf{A}+\mathscr{B}}
+\measuremath{italic}{\mathit{A}+\mathscr{B}}
+\measuremath{script}{\scriptstyle\mathscr{B}}
+\measuremath{scriptscript}{\scriptscriptstyle\mathscr{B}}
+\measuremath{fraction}{\displaystyle\frac{\mathscr{B}}{\mathcal{A}}}
+\measuremath{delimiter}{\left(\mathscr{B}\right)}
+\measuremath{large-delimiter}{\left(\frac{\displaystyle\frac{a}{b}}{\displaystyle\frac{c}{d}}\right)}
+\typeout{LINEAE-AXIS: \the\fontdimen22\textfont2}
+\typeout{LINEAE-RULE: \the\fontdimen8\textfont3}
+\typeout{LINEAE-ITALIC: \the\fontcharic\textfont1 70}
+
+中文行内公式 $\mathscr{B}+\mathcal{A}$。
+
+English inline formula $\mathscr{B}+\mathcal{A}$.
+
+Mixed text 与中文. The same glyphs fill a long line with an inline expression
+$\mathscr{B}+\mathcal{A}+\mathscr{B}+\mathcal{A}$ followed by another short phrase
+to show where the line breaks while the text continues on the next line.
+\[
+  \left(\frac{\displaystyle\frac{a}{b}}{\displaystyle\frac{c}{d}}\right)
+  +\mathscr{B}_{\mathscr{B}_{\mathscr{B}}}+\mathcal{A}
+\]
+\end{document}

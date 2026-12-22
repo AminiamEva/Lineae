@@ -105,10 +105,41 @@ async function run(page,engine,url){
   await page.waitForFunction(()=>document.querySelector('[data-latex-environment=tcolorbox] p')?.textContent.endsWith(' Edited'));
   await page.keyboard.press('ControlOrMeta+z');
   await page.waitForFunction(()=>document.querySelector('[data-latex-environment=tcolorbox] p')?.textContent==='Text in the box.');
-  await page.locator('.ProseMirror pre').filter({hasText:'print("Sample")'}).first().click();
-  await page.keyboard.press('End');
-  await page.keyboard.insertText(' # code');
-  await page.waitForFunction(()=>[...document.querySelectorAll('.ProseMirror pre')].some(pre=>pre.textContent.includes('Sample") # code')));
+  if(engine==='xelatex'){
+    const raw=page.locator('.ProseMirror pre[data-raw]').filter({hasText:'print("Sample")'}).first();
+    await raw.waitFor();
+    const rawInfo=await raw.evaluate(pre=>({
+      whiteSpace:getComputedStyle(pre).whiteSpace,
+      placeholder:pre.hasAttribute('data-tex-raw-placeholder'),
+      literal:pre.hasAttribute('data-tex-literal'),
+      listing:pre.hasAttribute('data-tex-listing'),
+      source:JSON.parse(pre.getAttribute('data-raw-source')),
+    }));
+    assert.equal(rawInfo.whiteSpace,'pre-wrap');
+    assert.equal(rawInfo.placeholder,true);
+    assert.equal(rawInfo.literal,false);
+    assert.equal(rawInfo.listing,false);
+    assert.equal(rawInfo.source,'\\begin{minted}[linenos]{python}\nprint("Sample")\n\\end{minted}');
+    const types=await page.locator('.ProseMirror').evaluate(element=>
+      element.editor.getJSON().content.map(node=>node.type));
+    assert.equal(types.includes('codeBlock'),false,'XeLaTeX minted must stay Raw');
+    assert.ok(types.includes('raw'));
+    await raw.dblclick();
+    const input=raw.locator('.cm-content');
+    await input.waitFor({state:'visible'});
+    await input.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    const rawEdited=rawInfo.source.replace('print("Sample")','print("Sample") # code');
+    await page.keyboard.insertText(rawEdited);
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await page.waitForFunction(expected=>[...document.querySelectorAll('.ProseMirror pre[data-raw]')]
+      .some(pre=>{try{return JSON.parse(pre.getAttribute('data-raw-source'))===expected;}catch{return false;}}),rawEdited);
+  }else{
+    await page.locator('.ProseMirror pre').filter({hasText:'print("Sample")'}).first().click();
+    await page.keyboard.press('End');
+    await page.keyboard.insertText(' # code');
+    await page.waitForFunction(()=>[...document.querySelectorAll('.ProseMirror pre')].some(pre=>pre.textContent.includes('Sample") # code')));
+  }
   await editObject(page,'Diagrams','\\begin{axis}',[['y','2',1]]);
   await editObject(page,'Diagrams','\\begin{tikzcd}',[['Node 1, 2','C'],['Arrow label','g']]);
   await editObject(page,'Diagrams','H-O-H',[['Atom 2','S']]);

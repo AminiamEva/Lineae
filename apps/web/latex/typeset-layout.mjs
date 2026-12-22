@@ -1564,19 +1564,26 @@ export function namedFontSizes(preamble = '') {
     .split(',').map(option => option.trim());
   const rawClass = (/\\documentclass\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/.exec(preamble)?.[1] ?? '').trim().toLowerCase();
   const ams = CLASS_GROUPS[rawClass] === 'ams';
+  const koma = CLASS_GROUPS[rawClass] === 'koma';
+  const komaSize = options.map(option => {
+    const match = /^(?:fontsize\s*=\s*)?(\d+(?:\.\d+)?)\s*pt$/i.exec(option);
+    return match ? Number.parseFloat(match[1]) : null;
+  }).filter(size => size !== null && CLASS_SIZE_TABLES[size] != null).at(-1) ?? null;
   const explicitSize = ams
     ? [10, 11, 12, 8, 9].filter(size => options.includes(size + 'pt')).at(-1) ?? null
-    : options.includes('12pt') ? 12 : options.includes('11pt') ? 11 : options.includes('10pt') ? 10 : null;
+    : koma ? komaSize
+      : options.includes('12pt') ? 12 : options.includes('11pt') ? 11 : options.includes('10pt') ? 10 : null;
+  const defaultSize = koma ? 11 : 10;
   const chinese = resolveChineseProfile({ preamble });
   const zihao = chinese.scheme === 'chinese' ? String(chinese.zihao) : null;
   const ctexTable = zihao && (chinese.zihaoExplicit ? CTEX_SIZE_TABLES[zihao]
     : explicitSize === null ? CTEX_SIZE_TABLES['5'] : null);
   const base = ams
     ? Object.fromEntries(SIZE_NAMES.map((name, index) => [name, AMS_SIZE_TABLES[explicitSize ?? 10][index]]))
-    : CLASS_SIZE_TABLES[explicitSize ?? 10];
+    : CLASS_SIZE_TABLES[explicitSize ?? defaultSize];
   const baselineTable = ams
     ? Object.fromEntries(SIZE_NAMES.map((name, index) => [name, AMS_BASELINE_TABLES[explicitSize ?? 10][index]]))
-    : CLASS_BASELINE_TABLES[explicitSize ?? 10];
+    : CLASS_BASELINE_TABLES[explicitSize ?? defaultSize];
   // ctex sets \linespread{1.3} in the chinese scheme; an explicit preamble
   // \linespread replaces it. \selectfont applies it to every named size.
   // setspace's \onehalfspacing/\doublespacing and leading's \leading{length}
@@ -1584,7 +1591,7 @@ export function namedFontSizes(preamble = '') {
   const namedBaseline = ctexTable ? ZIHAO_TEX[ctexTable.normalsize] * 1.2
     : baselineTable.normalsize;
   const spacing = lineSpacingDeclarations(preamble, {
-    classSize: explicitSize ?? 10,
+    classSize: explicitSize ?? defaultSize,
     baseBaselinePx: namedBaseline * TEX_PX,
     baseSpread: chinese.scheme === 'chinese' ? 1.3 : 1,
     emPx: base.normalsize * TEX_PX,
@@ -1629,6 +1636,29 @@ export function namedTableFontMetrics(preamble, classSize) {
     const line = size === CLASS_SIZE_TABLES[classSize][name] ? baseline : size * 1.2;
     return [name, { size: cssPoints(size), lineHeight: cssPoints(line * spread), opticalSize: size <= 9 ? Math.max(7, Math.round(size)) : 10 }];
   }));
+}
+
+function literalProfile(preamble, engine) {
+  if (engine !== 'xelatex' && engine !== 'pdflatex') return null;
+  const configuration = packageConfiguration(preamble, {engine});
+  const packages = configuration.packages;
+  const upquote = packages.some(entry => entry.name === 'upquote' &&
+    !entry.opaque && !entry.loads?.some(load => load.opaque));
+  const fontenc = packages.filter(entry => entry.name === 'fontenc').at(-1);
+  const encodings = fontenc?.loads?.[0]?.semanticOptions ?? [];
+  const fontEncoding = String(encodings.at(-1) ?? (engine === 'xelatex' ? 'TU' : 'OT1')).trim().toUpperCase();
+  const legacy = fontEncoding === 'T1' || fontEncoding === 'OT1';
+  const quoteGlyphs = legacy && !upquote
+    ? { "'": '\u2019', '`': '\u2018' }
+    : { "'": "'", '`': '`' };
+  const xeCJK = packages.some(entry => entry.name === 'xeCJK' || entry.name === 'ctex');
+  return {
+    upquote,
+    fontEncoding,
+    quoteGlyphs,
+    visibleSpace: '\u2423',
+    visibleTab: !xeCJK,
+  };
 }
 
 export function typesetProfile(preamble = '', activeFonts, engineOverride) {
@@ -1914,6 +1944,7 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     setspace: {value: {loaded: lineSpacing.setspaceLoaded,
       factor: lineSpacing.spread ?? 1,
       nodisplayskipstretch: lineSpacing.nodisplayskipstretch}},
+    literal: {value: literalProfile(preamble, engine)},
   });
   return profile;
 }

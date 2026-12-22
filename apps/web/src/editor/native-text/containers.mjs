@@ -18,14 +18,27 @@ function paragraphRange(source,from,to,container,path,node) {
   return {from:from+body.indexOf(text),text,container,path,node};
 }
 
-export function containerParagraphRanges(source,depth=0) {
+export function containerParagraphRanges(source,depth=0,environmentDefinitions=null) {
   if(depth>16)return [];
   function descendants(from,to,container,index,node){
     const part=paragraphRange(source,from,to,container,[index],node);
     if(part)return [part];
     if(!['blockquote','theoremBlock','orderedList','bulletList','descriptionList','multiColumn'].includes(node?.type))return [];
-    return containerParagraphRanges(source.slice(from,to),depth+1).filter(part=>part.container===node.type)
+    return containerParagraphRanges(source.slice(from,to),depth+1,environmentDefinitions).filter(part=>part.container===node.type)
       .map(part=>({...part,from:from+part.from,container,path:[index,...part.path]}));
+  }
+  if(/^\s*\\begin\{algorithm\*?\}/.test(source)){
+    const algorithm=importBlocks(source)[0];
+    const parts=algorithm?.attrs?.environmentSource?.parts;
+    if(algorithm?.type==='blockquote'&&String(algorithm.attrs.latexEnvironment??'').startsWith('algorithm')&&Array.isArray(parts)){
+      const result=[];
+      for(const part of parts){
+        if(part.count!==1||part.protected)continue;
+        const child=algorithm.content?.[part.index];
+        result.push(...descendants(part.from,part.to,'blockquote',part.index,child));
+      }
+      return result;
+    }
   }
   const theorem=theoremParts(source);
   const delimited=theorem??multicolParts(source);
@@ -48,7 +61,9 @@ export function containerParagraphRanges(source,depth=0) {
       const range=paragraphRange(source,from,to,container,path,node);
       return range?[range]:[];
     });
-  const environment=importTextEnvironment(source,raw=>importBlocks(raw,{groups:true}),{includeQuote:true});
+  const childOptions={groups:true,...(environmentDefinitions&&{engine:'xelatex',environmentDefinitions})};
+  const environment=importTextEnvironment(source,raw=>importBlocks(raw,childOptions),
+    {includeQuote:true,...(environmentDefinitions&&{engine:'xelatex',environmentDefinitions})});
   if(environment?.attrs.latexEnvironment==='quote'&&importBlocks(source)[0]?.type!=='blockquote')return [];
   return (environment?.attrs.environmentSource.parts??[]).flatMap(part=>{
     if(part.count!==1||part.protected)return [];
@@ -56,7 +71,7 @@ export function containerParagraphRanges(source,depth=0) {
   });
 }
 
-export function plainContainerParagraphs(source) {
-  return containerParagraphRanges(source).filter(({text,node})=>text===plainParagraphText(node)&&
+export function plainContainerParagraphs(source,environmentDefinitions=null) {
+  return containerParagraphRanges(source,0,environmentDefinitions).filter(({text,node})=>text===plainParagraphText(node)&&
     !/[\\{}$%&#_^~\r\n]/.test(text));
 }

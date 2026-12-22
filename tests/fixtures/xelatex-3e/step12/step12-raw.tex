@@ -1,0 +1,95 @@
+\documentclass{article}
+\usepackage{fancyvrb}
+\usepackage{fancyvrb-ex}
+\usepackage{tcolorbox}
+\usepackage{exsheets-listings}
+\usepackage{insdljs}
+\NewDocumentEnvironment{code}{!o}
+  {\XSIMgobblechars{2}\XSIMfilewritestart*{\jobname.tmp}}
+  {\XSIMfilewritestop\lstinputlisting[style=mystyle]{\jobname.tmp}}
+\begin{tcbverbatimwrite}{\jobname_preamble_M.tex}
+\newtcblisting{myownlisting}[2][]{title={#2},#1}
+\newtcbexternalizetcolorbox{exmyownlisting}{myownlisting}{minipage,environment with percent=false}{before skip=6pt,after skip=6pt}
+\end{tcbverbatimwrite}
+\newenvironment{dispExample}{\verbatim}{\end{verbatim}}
+\begin{dispExample}
+\newtcblisting{myjava}{listing engine=minted,minted style=colorful,minted language=java}
+\end{dispExample}
+\newenvironment{dispExample}{\verbatim}{\end{verbatim}}
+\begin{dispExample}
+\newenvironment{myverbatim}{\begingroup\tcbverbatimwrite{\jobname_myverb.tex}}{\endtcbverbatimwrite\endgroup}
+\end{dispExample}
+\begin{document}
+Before.
+
+\begin{VerbatimOut}{timeline.txt}
+	line one
+	line two
+\end{VerbatimOut}
+
+\begin{SaveVerbatim}[gobble=5]{VerbEnv}
+	First
+	Second
+\end{SaveVerbatim}
+
+\begin{sourcecode}
+	\usepackage[use-files]{xsim}
+\end{sourcecode}
+
+\begin{fulldocumentlisting}{run pdflatex}
+	\documentclass{article}
+	\begin{document}
+	Hello.
+	\end{document}
+\end{fulldocumentlisting}
+
+\begin{code}
+	blubber \LaTeX
+\end{code}
+
+\begin{exmyownlisting}[opt]{example_mylisting}{My externalized example box}
+	This is my \LaTeX\ box.
+\end{exmyownlisting}
+
+\begin{insDLJS}[processAnnotatedPlot]{plot.js}{Plot Code}
+	var x = 1; // % $ \begin{fake}
+	globalThis.__lineaeStep12JsExecuted = 'insDLJS';
+	function sprintf() { return ''; }
+\end{insDLJS}
+
+\begin{lstquestion}[pre=Explain what this piece of \TeX\ code does:,listings={style=cnltx}]
+	sample code line
+\end{lstquestion}
+
+\begin{myjava}
+	public class HelloWorld {
+		}
+\end{myjava}
+
+\begin{myverbatim}
+	This is the text which is saved by my own environment.
+\end{myverbatim}
+
+\begin{Example}
+	\VerbatimFootnotes
+	Example body.
+\end{Example}
+
+\begin{CenterExample}
+	Center body.
+\end{CenterExample}
+
+\begin{SideBySideExample}
+	Side body.
+\end{SideBySideExample}
+
+\begin{PCenterExample}[firstline=1]
+	Picture center body.
+\end{PCenterExample}
+
+\begin{PSideBySideExample}[firstline=1]
+	Picture side body.
+\end{PSideBySideExample}
+
+After.
+\end{document}

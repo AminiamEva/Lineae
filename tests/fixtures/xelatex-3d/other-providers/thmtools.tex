@@ -1,0 +1,16 @@
+\documentclass{article}
+\usepackage{xcolor}
+\definecolor{Lavender}{rgb}{0.9,0.9,0.98}
+\usepackage{thmtools}
+\declaretheorem[shaded={bgcolor=Lavender,textwidth=12em}]{BoxI}
+\declaretheorem[shaded={rulecolor=Lavender,rulewidth=2pt,bgcolor={rgb}{1,1,1}}]{BoxII}
+\declaretheorem[thmbox=L]{boxtheorem L}
+\declaretheorem[thmbox=M]{boxtheorem M}
+\declaretheorem[thmbox=S]{boxtheorem S}
+\begin{document}
+\begin{BoxI}BoxIBody\end{BoxI}
+\begin{BoxII}BoxIIBody\end{BoxII}
+\begin{boxtheorem L}ThmLBody\end{boxtheorem L}
+\begin{boxtheorem M}ThmMBody\end{boxtheorem M}
+\begin{boxtheorem S}ThmSBoby\end{boxtheorem S}
+\end{document}

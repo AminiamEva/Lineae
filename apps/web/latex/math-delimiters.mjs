@@ -27,7 +27,6 @@ export function withoutPlaceholders(latex) {
   const clean=latex.replace(/\\placeholder\{[^{}]*\}/g, '');
   return clean.includes('\\sqrt[')?groupRootIndices(clean):clean;
 }
-
 // TeX reads two adjacent dollar signs as a display opener. A space inside
 // empty inline dollar math produces no ink and keeps both delimiters editable.
 export function inlineMathBody(latex,delimiter) {

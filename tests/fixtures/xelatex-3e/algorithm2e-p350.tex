@@ -1,0 +1,44 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage[margin=25mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage[ruled,lined,linesnumbered]{algorithm2e}
+\usepackage{hyperref}
+\SetKwProg{Fn}{Function}{ is}{end}
+\begin{document}
+\listofalgorithms
+
+\section{Beta English}
+
+See Algorithm~\ref{alg:p350} and \ref{p350:while}.
+
+\begin{algorithm}[H]
+	\caption{P350 lined 中文 $g(x)$}\label{alg:p350}
+	\KwData{数据 $D$ 与 English input}\nllabel{p350:data}
+	\KwResult{结果 $y$ 与 mixed}
+	$x \gets 0$\nllabel{p350:start}\;
+	\tcc{长注释 Long comment 中文 mixed Latin $k = 1$ with enough words to wrap onto a second visual line inside the unnumbered comment}
+	\eIf{条件 $a > b$}{
+		$a \gets a - b$\;
+	}{
+		$b \gets b - a$\;
+	}
+	\While{$x < n$}{
+		\For{$j=1$ \KwTo $n$}{
+			\Fn{Step 中文($j$)}{$x \gets x + j$\nllabel{p350:while}\;}
+		}
+		\If{空}{
+		}
+	}
+	\DontPrintSemicolon
+	\SetAlgoNoLine
+	\If{局部 noline}{
+		$w \gets 1$\;
+	}
+	\PrintSemicolon
+	$q \gets w + 1$\;
+\end{algorithm}
+
+After \ref{p350:data} and \ref{p350:start}.
+
+\end{document}

@@ -1,7 +1,8 @@
 import { theoremNames, theoremEnvironments } from './theorem.mjs';
 import { analyzeCtexSource, LUA_CTEX_FONTSET } from './ctex-source.mjs';
-import { sourceStructure, groupEnd } from './source-structure.mjs';
+import { sourceStructure, groupEnd, BLOCK_3E_ENVIRONMENT_INFO } from './source-structure.mjs';
 import { hyperrefDriver } from './reference-commands.mjs';
+import { listingsConfiguration } from './listings.mjs';
 
 // Each rule describes a feature emitted by the editor or recognized in source.
 // Dependencies are added only when that feature appears in the document body.
@@ -248,11 +249,12 @@ function maskedForScan(source) {
   // never trigger masking of real source.
   const visible = source.replace(/\\[\\%]|%[^\r\n]*/g, match => match.startsWith('%') ? ' '.repeat(match.length) : match);
   let masked = source;
-  const pattern = /\\(?:usepackage|RequirePackage)(?![A-Za-z])/g;
+  const pattern = /\\(?:usepackage|RequirePackage|PassOptionsToPackage)(?![A-Za-z])/g;
   for (let match; (match = pattern.exec(source));) {
     if (visible[match.index] !== '\\') continue;
     let cursor = skipTrivia(source, pattern.lastIndex);
-    if (source[cursor] === '[') {
+    const pass = match[0] === '\\PassOptionsToPackage';
+    if (source[cursor] === (pass ? '{' : '[')) {
       const close = groupEnd(source, cursor);
       if (close < 0) return masked;
       masked = masked.slice(0, cursor + 1) + masked.slice(cursor + 1, close - 1).replace(/[^\r\n]/g, ' ') + masked.slice(close - 1);
@@ -273,13 +275,13 @@ function maskedForScan(source) {
 // `scope` separates a document preamble load from the invalid grouped/body or
 // conditional forms, so a local declaration is never merged into the effective
 // document-scoped options.
-export function packageDeclarations(preamble = '') {
+export function packageDeclarations(preamble = '', {includeLoadInputs = false} = {}) {
   const text = String(preamble || '');
   const masked = maskedForScan(text);
   const records = [];
   let condition = 0, skipOperand = false;
-  const push = (name, optionsRaw, optionsFrom, from, to, opaque, reason, scope) =>
-    records.push({name, rawName: name, optionsRaw, optionsFrom, from, to, opaque, reason, scope});
+  const push = (name, optionsRaw, optionsFrom, from, to, opaque, reason, scope, metadata) =>
+    records.push({name, rawName: name, optionsRaw, optionsFrom, from, to, opaque, reason, scope, ...metadata});
   for (const token of sourceStructure(masked)) {
     if (token.kind === 'invalid') break;
     if (token.kind === 'begin' && token.topLevel && token.value === '\\begin{document}') break;
@@ -295,10 +297,11 @@ export function packageDeclarations(preamble = '') {
       continue;
     }
     if (value === '\\fi') { condition = Math.max(0, condition - 1); continue; }
-    if (!packageCommands.has(value)) continue;
+    const pass = value === '\\PassOptionsToPackage';
+    if (!packageCommands.has(value) && !(pass && includeLoadInputs)) continue;
     const scope = condition ? 'conditional' : token.topLevel ? 'document' : 'group';
     let cursor = skipTrivia(masked, end), optionsRaw = null, optionsFrom = null, optionsOpaque = false;
-    if (masked[cursor] === '[') {
+    if (masked[cursor] === (pass ? '{' : '[')) {
       const optionEnd = groupEnd(masked, cursor);
       if (optionEnd < 0) continue;
       optionsRaw = text.slice(cursor + 1, optionEnd - 1);
@@ -306,19 +309,27 @@ export function packageDeclarations(preamble = '') {
       optionsOpaque = /[\\#]/.test(withoutComments(optionsRaw));
       cursor = skipTrivia(masked, optionEnd);
     }
+    if (pass && optionsRaw === null) continue;
     if (masked[cursor] !== '{') continue;
     const listEnd = groupEnd(masked, cursor);
     if (listEnd < 0) continue;
     const list = withoutComments(text.slice(cursor + 1, listEnd - 1));
+    const releaseAt = includeLoadInputs && !pass ? skipTrivia(text, listEnd) : -1;
+    const releaseEnd = text[releaseAt] === '[' ? groupEnd(text, releaseAt) : -1;
+    const metadata = pass ? {passOptions: true} : releaseEnd > 0
+      ? {releaseRaw: text.slice(releaseAt + 1, releaseEnd - 1), releaseFrom: releaseAt + 1}
+      : undefined;
+    const declarationEnd = releaseEnd > 0 ? releaseEnd : listEnd;
     if (/[\\#{}]/.test(list)) {
-      push(list.trim(), optionsRaw, optionsFrom, index, listEnd, true, 'Package list is not literal; not interpreted by the frontend.', scope);
+      push(list.trim(), optionsRaw, optionsFrom, index, declarationEnd, true,
+        'Package list is not literal; not interpreted by the frontend.', scope, metadata);
       continue;
     }
     const reason = condition ? 'Declared under a conditional; not interpreted by the frontend.'
       : optionsOpaque ? 'Options are not literal; not interpreted by the frontend.' : null;
-    for (const part of list.split(',')) {
+    for (const part of pass ? [list] : list.split(',')) {
       const name = part.trim();
-      if (name) push(name, optionsRaw, optionsFrom, index, listEnd, Boolean(reason), reason, scope);
+      if (name) push(name, optionsRaw, optionsFrom, index, declarationEnd, Boolean(reason), reason, scope, metadata);
     }
   }
   return records;
@@ -343,18 +354,22 @@ export function packageDiagnostics(preamble = '') {
 // body or conditional declarations are reported but never merged. Every record
 // keeps its ordered options and exact source range so a patch can target one
 // declaration without rewriting the preamble.
-export function packageConfiguration(preamble = '', { engine = 'xelatex' } = {}) {
+export function packageConfiguration(preamble = '', {engine = 'xelatex', includeLoadInputs = false} = {}) {
   const loads = [], packages = new Map(), repeatedLoads = [], optionClashes = [],
-    latexOptionClashes = [], ignoredDeclarations = [];
+    latexOptionClashes = [], ignoredDeclarations = [], passedOptions = [];
   const optionKey = options => [...new Set(options.map(option =>
     option && typeof option === 'object' ? option.semantic : option).filter(Boolean))]
     .sort().join('\u0000');
-  for (const [index, record] of packageDeclarations(preamble).entries()) {
+  for (const [index, record] of packageDeclarations(preamble, {includeLoadInputs}).entries()) {
     const options = record.optionsRaw === null
       ? [] : readOptionList(record.optionsRaw, record.optionsFrom);
     const semanticOptions = options.map(option => option.semantic).filter(Boolean);
     const load = {...record, index, position: record.from, rawName: record.name,
       scope: record.scope ?? 'document', options, semanticOptions, optionKeys: semanticOptions};
+    if (record.passOptions) {
+      passedOptions.push(load);
+      continue;
+    }
     loads.push(load);
     if (load.scope !== 'document') {
       ignoredDeclarations.push(load);
@@ -387,7 +402,519 @@ export function packageConfiguration(preamble = '', { engine = 'xelatex' } = {})
     if (addedOptions.length) latexOptionClashes.push(repeat);
   }
   return {engine, loads, packages: [...packages.values()], repeatedLoads, optionClashes,
-    latexOptionClashes, ignoredDeclarations};
+    latexOptionClashes, ignoredDeclarations, ...(includeLoadInputs && {passedOptions})};
+}
+
+// amsfonts, amssymb, bbold and mathbbol all declare the math alphabet
+// \mathbb. The last package whose first document-scope load succeeds owns it;
+// repeating an already-loaded package does not declare the alphabet again.
+const MATHBB_OWNER_PACKAGES = new Set(['amsfonts', 'amssymb', 'bbold', 'mathbbol']);
+
+const SCIENTIFIC_PACKAGES = new Set([
+  'mathrsfs', 'braket', 'bm', 'stmaryrd', 'bbm', 'latexsym', 'siunitx', 'gensymb',
+  'mathabx', 'nicefrac', 'dsfont', 'relsize', 'wasysym', 'mathdots', 'MnSymbol',
+  'extarrows', 'yhmath', 'cancel', 'colonequals', 'mathbbol', 'mathtext',
+  'mleftright', 'units', 'upgreek', 'eurosym', 'mathalfa', 'mathe', 'polynom',
+  'sansmath', 'tensor', 'autobreak', 'bbold', 'calrsfs', 'dutchcal', 'faktor',
+  'hieroglf', 'hpstatement', 'mathalpha', 'mathenv', 'old-arrows', 'physics',
+  'scalerel', 'cmll', 'dingbat', 'esint', 'ifsym', 'mhchem', 'pbsi', 'pbsifont',
+  'phaistos', 'rsphrase', 'skull', 'steinmetz',
+]);
+
+// Oracle versions describe the local comparison target, not the version a
+// project will load. A project can shadow any .sty with its own file.
+const SCIENTIFIC_REFERENCE_VERSIONS = new Map([
+  ['mathalpha', '1.145'], ['mathrsfs', '1.0'], ['siunitx', '3.4.6'],
+  ['nicefrac', '0.9b'], ['units', '0.9b'],
+]);
+
+function scientificReferenceVersion(name, release) {
+  const requested = withoutComments(release ?? '').trim();
+  if (requested.startsWith('=')) {
+    const releaseId = requested.slice(1).trim();
+    if (name === 'siunitx') {
+      if (releaseId === '2' || releaseId === 'v2') return '2.8e';
+      const date = releaseId.replaceAll('/', '-');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date) && date >= '2010-05-23') {
+        return date < '2021-05-17' ? '2.8e' : SCIENTIFIC_REFERENCE_VERSIONS.get(name);
+      }
+    }
+    return null;
+  }
+  return SCIENTIFIC_REFERENCE_VERSIONS.get(name) ?? null;
+}
+
+function kernelOptionKey(option) {
+  // Spaces around an equals sign do not distinguish LaTeX package options.
+  // Keep the original key/value tokens and source spans on the declaration.
+  return option.value === null ? option.key : option.key + '=' + option.value;
+}
+
+export function scientificPackageConfiguration(preamble = '') {
+  const {loads, packages, ignoredDeclarations, passedOptions} = packageConfiguration(preamble, {includeLoadInputs: true});
+  const declarations = loads.filter(load => SCIENTIFIC_PACKAGES.has(load.name));
+  const passes = passedOptions.filter(load => SCIENTIFIC_PACKAGES.has(load.name));
+  const records = [...declarations, ...passes].sort((a, b) => a.index - b.index);
+  const states = new Map();
+  const optionClashes = [];
+  const stateFor = name => {
+    if (!states.has(name)) states.set(name, {registered: [], effectiveOptions: null});
+    return states.get(name);
+  };
+  for (const load of records) {
+    const state = stateFor(load.name);
+    if (load.scope !== 'document' || load.opaque) {
+      state.uncertain = true;
+      if (!state.owner) state.unresolvedOwner = true;
+      const required = load.name === 'mathalfa' ? 'mathalpha' : load.name === 'units' ? 'nicefrac' : null;
+      if (required && !load.passOptions) {
+        const target = stateFor(required);
+        target.uncertain = true;
+        if (!target.owner) target.unresolvedOwner = true;
+      }
+      continue;
+    }
+    if (load.passOptions) {
+      state.registered = [...state.registered, ...load.options];
+      continue;
+    }
+    if (state.owner) {
+      if (state.uncertain) continue;
+      const keys = new Set(state.registered.map(kernelOptionKey));
+      const addedOptions = load.options.filter(option => option.key && !keys.has(kernelOptionKey(option)));
+      if (addedOptions.length) optionClashes.push({name: load.name, position: load.from,
+        firstPosition: state.owner.from, addedOptions, effectiveOptions: state.effectiveOptions});
+      continue;
+    }
+    state.owner = load;
+    state.registered = [...state.registered, ...load.options];
+    state.effectiveOptions = state.unresolvedOwner ? null : state.registered;
+    if (load.name === 'mathalfa') {
+      // RequirePackageWithOptions replaces the registered option list even
+      // when mathalpha is already loaded. Its executed options stay fixed.
+      const target = stateFor('mathalpha');
+      target.uncertain ||= state.uncertain;
+      target.registered = state.registered;
+      if (!target.owner) {
+        target.owner = load;
+        target.effectiveOptions = target.unresolvedOwner || target.uncertain ? null : state.effectiveOptions;
+      }
+    }
+    if (load.name === 'units') {
+      // units processes tight/loose itself and passes the remaining options
+      // to nicefrac before requiring it.
+      const target = stateFor('nicefrac');
+      target.uncertain ||= state.uncertain;
+      const passed = state.registered.filter(option => option.key && !['tight', 'loose'].includes(kernelOptionKey(option)));
+      target.registered = [...target.registered, ...passed];
+      if (!target.owner) {
+        target.owner = load;
+        target.effectiveOptions = target.unresolvedOwner || target.uncertain ? null : target.registered;
+      }
+    }
+  }
+  const firstMathbbLoads = new Map();
+  for (const load of loads) {
+    if (MATHBB_OWNER_PACKAGES.has(load.name) && !firstMathbbLoads.has(load.name))
+      firstMathbbLoads.set(load.name, load);
+  }
+  // amsfonts.sty only declares \mathbb when it is still undefined, so a
+  // successful bbold or mathbbol load owns it regardless of later amsfonts or
+  // amssymb loads. Between bbold and mathbbol the later first load wins.
+  const established = [...firstMathbbLoads.values()]
+    .filter(load => load.scope === 'document' && !load.opaque)
+    .sort((a, b) => a.index - b.index);
+  const mathbbOwner = [...established].reverse()
+    .find(load => load.name === 'bbold' || load.name === 'mathbbol') ??
+    established.at(-1) ?? null;
+  const mathbbUncertain = loads.some(load => MATHBB_OWNER_PACKAGES.has(load.name) &&
+    (load.scope !== 'document' || load.opaque));
+  const alpha = states.get('mathalpha');
+  const providers = packages.filter(entry => SCIENTIFIC_PACKAGES.has(entry.name)).map(entry => {
+    const state = states.get(entry.name);
+    const owner = state.owner ?? entry.loads[0];
+    const release = owner.releaseRaw ?? null;
+    const referenceVersion = scientificReferenceVersion(entry.name, release);
+    const projectOwned = entry.name === 'mathe' || entry.name === 'pbsifont';
+    const diagnostics = [];
+    if (state.uncertain) diagnostics.push({code: 'unresolved-package-options'});
+    if (optionClashes.some(clash => clash.name === entry.name)) diagnostics.push({code: 'package-option-clash'});
+    if (release?.trim().startsWith('=') && referenceVersion === null) {
+      diagnostics.push({code: 'unverified-package-release'});
+    }
+    if (entry.name === 'bbm') diagnostics.push({code: 'metafont-type3-font'});
+    if (entry.name === 'siunitx' && loads.some(load => load.name === 'physics'))
+      diagnostics.push({code: 'siunitx-physics-conflict', severity: 'warning'});
+    if (entry.name === 'old-arrows' && loads.some(load =>
+      ['amsmath', 'mathtools', 'stmaryrd', 'lmodern'].includes(load.name) && load.index > owner.index))
+      diagnostics.push({code: 'old-arrows-load-order'});
+    if (entry.name === 'mathtext' && loads.some(load =>
+      load.name === 'fontenc' && load.index < owner.index))
+      diagnostics.push({code: 'mathtext-after-fontenc'});
+    if (entry.name === 'mathtext') diagnostics.push({code: 'unverified-package-semantics'});
+    if (entry.name === 'mathe') diagnostics.push({code: 'project-owned-executable-style'});
+    if (entry.name === 'pbsifont') diagnostics.push({code: 'project-owned-external-toggle'});
+    if (entry.name === 'siunitx' && referenceVersion === '3.4.6') {
+      for (const option of state.effectiveOptions ?? []) {
+        if (option.key === 'per') diagnostics.push({code: 'siunitx-unknown-option', option});
+        if (option.key === 'binary-units') {
+          diagnostics.push({code: 'siunitx-removed-option', severity: 'warning', option});
+        }
+      }
+    }
+    return {...entry, owner, effectiveOptions: state.effectiveOptions,
+      effectiveOptionKeys: state.effectiveOptions?.map(kernelOptionKey) ?? null,
+      release, referenceVersion, projectOwned, diagnostics,
+      capability: diagnostics.some(diagnostic => diagnostic.severity !== 'warning') ? 'diagnostic' : 'raw'};
+  });
+  return {
+    declarations, providers, passedOptions: passes,
+    dependencies: Array.from(states, ([name, state]) => ({name, owner: state.owner,
+      effectiveOptions: state.effectiveOptions, referenceVersion: scientificReferenceVersion(name, null)}))
+      .filter(({name, owner}) => owner && owner.name !== name),
+    ignoredDeclarations: ignoredDeclarations.filter(load => SCIENTIFIC_PACKAGES.has(load.name)),
+    mathalpha: alpha?.owner ? {owner: alpha.owner, effectiveOptions: alpha.effectiveOptions,
+      referenceVersion: scientificReferenceVersion('mathalpha', alpha.owner.releaseRaw)} : null,
+    mathbb: {owner: mathbbOwner?.name ?? null, position: mathbbOwner?.index ?? null,
+      direct: [...firstMathbbLoads.keys()], uncertain: mathbbUncertain},
+    optionClashes,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Block 3D: semantic view of the box/frame/shading package declarations.
+//
+// This reuses packageConfiguration above: optionsRaw and every option's source
+// range stay untouched. The view only states which tcolorbox libraries an
+// option list actually selects and which mdframed frame method a statically
+// resolvable value selects. A macro-valued option is never rewritten; it is
+// reported as unresolved unless the preamble defines it once and literally.
+// ---------------------------------------------------------------------------
+
+export const BLOCK_3D_PACKAGE_NAMES = new Set([
+  'framed', 'tcolorbox', 'mdframed', 'stackengine', 'fancybox', 'ascmac',
+  'xcoffins', 'tcolorbox.doc.s_main', 'tcolorbox.doc.s_snippet',
+]);
+
+// Names registered by \tcb@add@library in tcolorbox.sty. `listings@core` is
+// an implementation library loaded by listings/listingsutf8/minted.
+export const TCOLORBOX_CORE_LIBRARY = 'core';
+export const TCOLORBOX_LIBRARY_NAMES = new Set([
+  'pro@cessing', 'listings@core', 'listings', 'listingsutf8', 'minted',
+  'theorems', 'documentation', 'raster', 'skins@jigsaw', 'skins',
+  'breakable', 'magazine', 'hooks', 'fitting', 'xparse', 'external',
+  'vignette', 'poster',
+]);
+export const TCOLORBOX_LIBRARY_STYLES = new Map([
+  ['many', ['raster', 'skins', 'breakable', 'hooks', 'theorems', 'fitting']],
+  ['most', ['many', 'listingsutf8', 'external', 'magazine', 'vignette', 'poster']],
+  ['all', ['many', 'minted', 'listingsutf8', 'external', 'magazine', 'vignette',
+    'poster', 'documentation', 'xparse']],
+]);
+export const TCOLORBOX_LIBRARY_FILES = new Map([
+  ['pro@cessing', 'tcbprocessing.code.tex'],
+  ['listings@core', 'tcblistingscore.code.tex'],
+  ['listings', 'tcblistings.code.tex'],
+  ['listingsutf8', 'tcblistingsutf8.code.tex'],
+  ['minted', 'tcbminted.code.tex'],
+  ['theorems', 'tcbtheorems.code.tex'],
+  ['documentation', 'tcbdocumentation.code.tex'],
+  ['raster', 'tcbraster.code.tex'],
+  ['skins@jigsaw', 'tcbskinsjigsaw.code.tex'],
+  ['skins', 'tcbskins.code.tex'],
+  ['breakable', 'tcbbreakable.code.tex'],
+  ['magazine', 'tcbmagazine.code.tex'],
+  ['hooks', 'tcbhooks.code.tex'],
+  ['fitting', 'tcbfitting.code.tex'],
+  ['xparse', 'tcbxparse.code.tex'],
+  ['external', 'tcbexternal.code.tex'],
+  ['vignette', 'tcbvignette.code.tex'],
+  ['poster', 'tcbposter.code.tex'],
+]);
+const TCOLORBOX_LIBRARY_DEPENDENCIES = new Map([
+  ['listings', ['listings@core']],
+  ['listingsutf8', ['listings', 'listings@core']],
+  ['minted', ['listings@core']],
+  ['documentation', ['listings', 'skins', 'external', 'raster']],
+  ['vignette', ['skins']],
+]);
+
+function block3DOptionSemantics(options) {
+  return (options ?? []).map(option =>
+    String(option?.semantic ?? (option == null ? '' : option)).trim()).filter(Boolean);
+}
+
+function block3DExpandStyle(name, add, seen) {
+  if (seen.has(name)) return;
+  seen.add(name);
+  const style = TCOLORBOX_LIBRARY_STYLES.get(name);
+  if (style) {
+    for (const item of style) {
+      add(item);
+      block3DExpandStyle(item, add, seen);
+    }
+  }
+}
+
+// `listingsutf8` reports under XeLaTeX that it is pdftex-only and loads
+// `listings` instead (real XeLaTeX log evidence). The requested spelling stays
+// in the returned `requested` list; `libraries` reflects the loaded closure.
+export function tcolorboxLibraryResolution(optionSemantics, {engine = 'xelatex', opaque = false} = {}) {
+  const requested = [];
+  const libraries = new Set([TCOLORBOX_CORE_LIBRARY]);
+  const unknown = [];
+  const seenStyles = new Set();
+  const add = name => {
+    if (name === 'listingsutf8' && engine === 'xelatex') name = 'listings';
+    if (!TCOLORBOX_LIBRARY_NAMES.has(name)) return false;
+    if (libraries.has(name)) return true;
+    libraries.add(name);
+    for (const dependency of TCOLORBOX_LIBRARY_DEPENDENCIES.get(name) ?? []) add(dependency);
+    return true;
+  };
+  for (const semantic of optionSemantics) {
+    const name = String(semantic ?? '').trim();
+    if (!name) continue;
+    if (TCOLORBOX_LIBRARY_STYLES.has(name)) {
+      requested.push(name);
+      block3DExpandStyle(name, add, seenStyles);
+      continue;
+    }
+    if (TCOLORBOX_LIBRARY_NAMES.has(name)) {
+      requested.push(name);
+      add(name);
+      continue;
+    }
+    // A core box key is not a library and never grants a library environment.
+    if (/^[A-Za-z@][A-Za-z0-9@_-]*$/.test(name)) continue;
+    unknown.push(name);
+  }
+  return {
+    requested,
+    libraries: [...libraries],
+    libraryFiles: [...libraries].map(name => TCOLORBOX_LIBRARY_FILES.get(name)).filter(Boolean),
+    unknown,
+    known: !opaque && unknown.length === 0,
+  };
+}
+
+function controlWordAt(source, index) {
+  const match = /^\\([A-Za-z@]+)/.exec(String(source ?? '').slice(index));
+  return match ? {name: match[1], end: index + match[0].length} : null;
+}
+
+function bracedValue(source, index) {
+  index = skipTrivia(source, index);
+  if (source[index] !== '{') return null;
+  const end = groupEnd(source, index);
+  return end < 0 ? null : {value: source.slice(index + 1, end - 1), end};
+}
+
+// Collect literal macro definitions from the preamble without expanding
+// anything. Multiple definitions are ambiguous unless they all reduce to the
+// same literal value; conditionals and body declarations never take part.
+function staticMacroDefinitions(preamble) {
+  const values = new Map();
+  const add = (name, body) => {
+    const list = values.get(name) ?? [];
+    list.push(String(body ?? '').replace(/%[^\r\n]*/g, '').trim());
+    values.set(name, list);
+  };
+  for (const token of sourceStructure(String(preamble ?? ''))) {
+    // \newcommand is a `definition` token whose end already covers its body;
+    // \def and \let are `command` tokens. Both are read here without expanding.
+    if (token.kind !== 'command' && token.kind !== 'definition') continue;
+    const {value} = token;
+    // For a `definition` token sourceStructure.end covers the whole definition;
+    // the cursor after the command itself is index + value.length in both cases.
+    const after = token.index + value.length;
+    if (value === '\\endinput') break;
+    if (value === '\\def' || value === '\\gdef' || value === '\\edef' || value === '\\xdef') {
+      const target = controlWordAt(preamble, skipTrivia(preamble, after));
+      if (!target) continue;
+      let cursor = target.end;
+      while (cursor < preamble.length && preamble[cursor] !== '{') {
+        if (preamble[cursor] === '\\') break;
+        cursor++;
+      }
+      const body = bracedValue(preamble, cursor);
+      if (body) add(target.name, body.value);
+      continue;
+    }
+    if (/^\\(?:newcommand|renewcommand|providecommand|DeclareRobustCommand)$/.test(value)) {
+      let cursor = skipTrivia(preamble, after);
+      if (preamble[cursor] === '*') cursor = skipTrivia(preamble, cursor + 1);
+      let target = null;
+      if (preamble[cursor] === '{') {
+        const group = bracedValue(preamble, cursor);
+        if (!group) continue;
+        target = /^\s*\\([A-Za-z@]+)\s*$/.exec(group.value)?.[1] ?? null;
+        cursor = group.end;
+      } else {
+        const word = controlWordAt(preamble, cursor);
+        if (!word) continue;
+        target = word.name;
+        cursor = word.end;
+      }
+      cursor = skipTrivia(preamble, cursor);
+      if (preamble[cursor] === '[') {
+        const close = groupEnd(preamble, cursor);
+        if (close < 0) continue;
+        cursor = close;
+      }
+      const body = bracedValue(preamble, cursor);
+      if (target && body) add(target, body.value);
+      continue;
+    }
+    if (value === '\\let') {
+      const target = controlWordAt(preamble, skipTrivia(preamble, after));
+      if (!target) continue;
+      const sourceWord = controlWordAt(preamble, skipTrivia(preamble, target.end));
+      if (sourceWord) add(target.name, '\\' + sourceWord.name);
+    }
+  }
+  return values;
+}
+
+// Resolve a macro to a literal control word or bare word. Chains are followed
+// a bounded number of times; a cycle, a non-literal body or competing
+// definitions returns null (the caller keeps the source Raw).
+export function resolveStaticMacro(preamble, name, {maxDepth = 8} = {}) {
+  const definitions = staticMacroDefinitions(preamble);
+  let current = String(name ?? '').replace(/^\\/, '');
+  const seen = new Set();
+  for (let depth = 0; depth < maxDepth; depth++) {
+    if (seen.has(current)) return null;
+    seen.add(current);
+    const list = definitions.get(current);
+    if (!list || list.length === 0) return null;
+    const resolved = new Set();
+    for (const body of list) {
+      const text = String(body ?? '').trim();
+      const word = /^\\([A-Za-z@]+)$/.exec(text)?.[1] ?? (/^[A-Za-z@][A-Za-z0-9@_-]*$/.test(text) ? text : null);
+      if (word == null) return null;
+      resolved.add(word);
+    }
+    if (resolved.size !== 1) return null;
+    const next = [...resolved][0];
+    if (definitions.has(next)) {
+      current = next;
+      continue;
+    }
+    return next;
+  }
+  return null;
+}
+
+export const MDFRAMED_METHOD_ALIASES = new Map([
+  ['default', 'default'], ['tex', 'default'], ['latex', 'default'], ['none', 'default'], ['0', 'default'],
+  ['pgf', 'tikz'], ['tikz', 'tikz'], ['1', 'tikz'],
+  ['pstricks', 'pstricks'], ['ps', 'pstricks'], ['2', 'pstricks'], ['postscript', 'pstricks'],
+]);
+
+// mdframed's define@key lowercases the value and matches only its documented
+// aliases. A macro expression such as \Loadedframemethod is resolved only when
+// the current preamble defines it uniquely; otherwise no method is assumed and
+// the frame file stays unresolved.
+export function resolveMdframedMethod(preamble, options) {
+  const option = (options ?? []).find(item =>
+    String(item?.key ?? item?.semantic ?? '').trim().toLowerCase() === 'framemethod');
+  if (!option) return {declared: false, expression: null, resolved: 'default', source: 'default'};
+  const expression = option.value == null ? null : String(option.value).trim();
+  if (expression == null || expression === '') {
+    return {declared: true, expression, resolved: 'default', source: 'key-default'};
+  }
+  let literal = expression;
+  const macro = /^\\([A-Za-z@]+)$/.exec(expression);
+  if (macro) {
+    literal = resolveStaticMacro(preamble, macro[1]);
+    if (literal == null) {
+      return {declared: true, expression, resolved: null, source: 'macro-unresolved', macro: macro[1]};
+    }
+  }
+  const method = MDFRAMED_METHOD_ALIASES.get(String(literal).toLowerCase());
+  if (!method) {
+    return {declared: true, expression, literal, resolved: null, source: 'unknown-alias'};
+  }
+  return {
+    declared: true, expression, literal, resolved: method, source: macro ? 'macro' : 'literal',
+  };
+}
+
+function block3DEntryView(entry, preamble, configuration) {
+  const load = entry.loads?.[0];
+  const options = load?.options ?? entry.options ?? [];
+  const semanticOptions = (load?.semanticOptions ?? block3DOptionSemantics(options));
+  const optionsRaw = entry.optionsRaw ?? load?.optionsRaw ?? null;
+  const opaque = Boolean(entry.opaque || entry.loads?.some(item => item.opaque));
+  const placeholder = semanticOptions.some(option => String(option).trim() === '...') ||
+    options.some(option => String(option?.semantic ?? '').trim() === '...');
+  const base = {
+    name: entry.name,
+    rawName: entry.rawName ?? entry.name,
+    optionsRaw,
+    options,
+    semanticOptions,
+    optionOrder: semanticOptions,
+    opaque,
+    placeholder,
+    loads: entry.loads ?? [],
+    from: entry.from ?? load?.from ?? null,
+    to: entry.to ?? load?.to ?? null,
+    executable: !opaque && !placeholder,
+  };
+  if (entry.name === 'tcolorbox') {
+    const libraries = tcolorboxLibraryResolution(semanticOptions, {
+      engine: configuration.engine, opaque,
+    });
+    return {...base, libraries: libraries.libraries, requestedLibraries: libraries.requested,
+      libraryFiles: libraries.libraryFiles, unknownLibraries: libraries.unknown,
+      librariesKnown: libraries.known, commandOnly: false, localStyle: false};
+  }
+  if (entry.name === 'mdframed') {
+    const method = resolveMdframedMethod(preamble, options);
+    const xcolor = options.some(option =>
+      String(option?.key ?? option?.semantic ?? '').trim().toLowerCase() === 'xcolor');
+    return {...base, method, xcolor: xcolor ? (options.find(option =>
+      String(option?.key ?? option?.semantic ?? '').trim().toLowerCase() === 'xcolor')?.value ?? true) : false,
+      libraries: [], requestedLibraries: method.declared ? [method.expression] : [],
+      commandOnly: false, localStyle: false};
+  }
+  if (entry.name === 'stackengine' || entry.name === 'xcoffins' ||
+      entry.name === 'fancybox') {
+    return {...base, libraries: [], requestedLibraries: [], commandOnly: true, localStyle: false};
+  }
+  if (entry.name === 'ascmac') {
+    return {...base, libraries: [], requestedLibraries: [], commandOnly: false,
+      localStyle: false, installedHint: null};
+  }
+  return {...base, libraries: [], requestedLibraries: [],
+    commandOnly: false, localStyle: entry.name.startsWith('tcolorbox.doc.')};
+}
+
+// Semantic (never rewriting) view over the 3D package declarations. Options
+// stay in their original order with their exact bytes and load records.
+export function block3DPackageConfiguration(preamble = '', {engine = 'xelatex'} = {}) {
+  const configuration = packageConfiguration(preamble, {engine});
+  const byName = {};
+  const packages = configuration.packages
+    .filter(entry => BLOCK_3D_PACKAGE_NAMES.has(entry.name))
+    .map(entry => {
+      const view = block3DEntryView(entry, preamble, configuration);
+      byName[entry.name] = view;
+      return view;
+    });
+  const declarationNames = new Set(BLOCK_3D_PACKAGE_NAMES);
+  return {
+    engine,
+    packages,
+    byName,
+    declarations: configuration.loads.filter(load => declarationNames.has(load.name)),
+    loads: configuration.loads,
+    ignoredDeclarations: configuration.ignoredDeclarations
+      .filter(load => declarationNames.has(load.name)),
+    configuration,
+  };
 }
 
 const GRAPHICS_PACKAGES = new Set(['graphicx', 'graphics']);
@@ -649,6 +1176,115 @@ export function glossaryVersionCapability(provider) {
     } : {}),
   };
 }
+
+const LITERAL_PACKAGE_PROVIDERS = new Map([
+  ['verbatim', {role: 'verbatim-provider', capture: 'literal', support: 'safe-subset',
+    path: 'package -> literal capture -> codeBlock (verbatim / verbatim* visible spaces)', options: []}],
+  ['algorithm', {role: 'algorithm-float', capture: 'opaque', support: 'safe-subset',
+    path: 'package -> algorithm float container (safe caption/text/math subset) or Raw', options: []}],
+  ['listings', {role: 'listings', capture: 'literal', support: 'safe-subset',
+    path: 'package -> literal capture -> codeBlock (simple language) / Raw',
+    options: []}],
+  ['algpseudocode', {role: 'pseudocode-keywords', capture: 'opaque', support: 'safe-subset',
+    path: 'package -> algorithmicx line tree (algpseudocode keywords, noend) or Raw',
+    requires: ['algorithmicx'], options: ['noend']}],
+  ['minted', {role: 'minted', capture: 'literal', support: 'raw',
+    path: 'package -> literal capture -> Raw',
+    sideEffects: ['pygments', 'shell-escape-boundary', 'temp-capture'], options: []}],
+  ['fancyvrb', {role: 'fancyvrb', capture: 'literal', support: 'safe-subset',
+    path: 'package -> fancyvrb profile -> codeBlock/box (Verbatim, Verbatim*, BVerbatim, LVerbatim) or Raw', options: []}],
+  ['algorithm2e', {role: 'algorithm2e', capture: 'opaque', support: 'safe-subset',
+    path: 'package -> algorithm2e line/block tree (safe subset) or Raw',
+    options: ['linesnumbered', 'ruled', 'lined', 'noend', 'algosection', 'vlined']}],
+  ['fancyvrb-ex', {role: 'fancyvrb-ex', capture: 'literal', support: 'raw',
+    path: 'package -> example capture/typeset -> Raw',
+    sideEffects: ['example-capture-and-typeset'], options: []}],
+  ['algorithmicx', {role: 'algorithmicx-core', capture: 'opaque', support: 'safe-subset',
+    path: 'package -> algorithmicx line tree (core lines, algnewcommand subset) or Raw', options: []}],
+  ['minted2', {role: 'minted2-legacy-v2', capture: 'literal', support: 'raw',
+    path: 'package -> literal capture -> Raw (legacy minted v2.9 / Pygments)',
+    sideEffects: ['pygments', 'shell-escape-boundary', 'legacy-minted-v2.9'], options: []}],
+  ['programsp', {role: 'unresolved-provider', capture: 'none', support: 'raw',
+    path: 'package declaration -> unresolved Raw', flags: ['unresolved-provider'], options: [],
+    reason: 'programsp appears with \\normalbaroutside in texse-34934/question.tex, but no definition or reliable authoritative semantics was found; no environment or rendering is guessed'}],
+  ['upquote', {role: 'verbatim-glyph-option', capture: 'none', support: 'safe-subset',
+    path: 'package -> literal source preserved; ASCII quote/grave glyph selection',
+    affects: ['verbatim', 'verbatim*', 'lstlisting', 'alltt'], options: []}],
+]);
+
+const literalEnvironmentsForPackage = name => [...BLOCK_3E_ENVIRONMENT_INFO]
+  .filter(([, info]) => (info.packages ?? []).includes(name))
+  .map(([environment]) => environment);
+
+function literalPackageProviderEntry(entry, descriptor, configuration, index) {
+  const load = entry.loads[0];
+  const options = load.options ?? [];
+  const semanticOptions = load.semanticOptions ?? [];
+  const placeholder = options.some(option =>
+    option?.key === '...' || option?.semantic === '...' ||
+    String(option?.value ?? '').trim() === '...') || semanticOptions.includes('...');
+  const opaque = Boolean(load.opaque || entry.opaque);
+  const requires = [...(descriptor.requires ?? [])];
+  const missingRequires = requires.filter(name => !configuration.packages.some(pkg => pkg.name === name));
+  const unresolved = (descriptor.flags ?? []).includes('unresolved-provider');
+  const diagnostics = [];
+  if (unresolved) {
+    const reason = descriptor.reason ??
+      'the package provider is unresolved; its declaration and body stay source';
+    diagnostics.push({
+      code: 'unresolved-package-provider', severity: 'warning',
+      package: entry.name, provider: entry.name,
+      reason,
+      message: entry.name + ' provider is unresolved; the source stays Raw',
+      detail: reason,
+      ...(missingRequires.length && {missingRequires: [...missingRequires]}),
+    });
+  }
+  return {
+    name: entry.name, role: descriptor.role, order: index,
+    optionsRaw: entry.optionsRaw ?? null,
+    options, semanticOptions, optionKeys: semanticOptions,
+    placeholder, opaque, executable: !placeholder && !opaque && !unresolved,
+    environments: literalEnvironmentsForPackage(entry.name),
+    capture: descriptor.capture, support: descriptor.support, path: descriptor.path,
+    sideEffects: [...(descriptor.sideEffects ?? [])],
+    affects: [...(descriptor.affects ?? [])],
+    requires, missingRequires,
+    flags: [
+      ...(placeholder ? ['placeholder'] : []),
+      ...(opaque ? ['opaque'] : []),
+      ...(descriptor.flags ?? []),
+    ],
+    ...(descriptor.reason && {reason: descriptor.reason}),
+    diagnostics,
+    from: load.from, to: load.to, loads: entry.loads,
+    repeatedLoads: configuration.repeatedLoads.filter(repeat => repeat.name === entry.name),
+    optionClashes: configuration.optionClashes.filter(repeat => repeat.name === entry.name),
+  };
+}
+
+export {listingsConfiguration};
+export function literalPackageConfiguration(preamble = '', options = {}) {
+  const configuration = packageConfiguration(preamble, options);
+  const providers = configuration.packages
+    .map((entry, index) => ({entry, descriptor: LITERAL_PACKAGE_PROVIDERS.get(entry.name), index}))
+    .filter(({descriptor}) => descriptor)
+    .map(({entry, descriptor, index}) =>
+      literalPackageProviderEntry(entry, descriptor, configuration, index));
+  const byName = {};
+  for (const provider of providers) byName[provider.name] = provider;
+  return {
+    engine: configuration.engine,
+    providers, byName,
+    diagnostics: providers.flatMap(provider => provider.diagnostics ?? []),
+    declarations: configuration.loads.filter(load => LITERAL_PACKAGE_PROVIDERS.has(load.name)),
+    ignoredDeclarations: configuration.ignoredDeclarations
+      .filter(load => LITERAL_PACKAGE_PROVIDERS.has(load.name)),
+    placeholders: providers.filter(provider => provider.placeholder)
+      .map(provider => ({name: provider.name, optionsRaw: provider.optionsRaw})),
+  };
+}
+
 
 // Block 3B: the slide, publisher and CV support packages. Availability is
 // pinned to local TeX Live 2026 evidence (kpsewhich only); the browser never

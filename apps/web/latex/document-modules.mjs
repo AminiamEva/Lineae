@@ -1,4 +1,4 @@
-import {groupEnd,sourceStructure,staticCommands} from './source-structure.mjs';
+import {groupEnd,literalEnvironmentClose,sourceStructure,staticCommands} from './source-structure.mjs';
 import {packageDeclarations} from './packages.mjs';
 import {eolAt} from './eol.mjs';
 import {environmentEnd,trivia} from './tblr.mjs';
@@ -203,6 +203,14 @@ function renameLabel(source,record,value){
   }
   return {from,to,insert};
 }
+export function moduleEnvironmentEnd(source,start,name){
+  const found=environmentEnd(source,start,name);
+  if(found)return found;
+  const open='\\begin{'+name+'}';
+  if(!source.startsWith(open,start))return null;
+  const close=literalEnvironmentClose(source,name,start+open.length);
+  return close&&!close.unbounded?{start:close.index,end:close.end}:null;
+}
 export function moduleDeclarations(preamble,descriptor){
   const records=[];
   const packages=descriptor.id==='package-manager'?packageDeclarations(preamble):null;
@@ -212,7 +220,7 @@ export function moduleDeclarations(preamble,descriptor){
     if(token.kind==='begin'&&descriptor.environments){
       const name=token.value.slice(7,-1);
       if(!descriptor.environments.has(name))continue;
-      const close=environmentEnd(preamble,token.index,name);
+      const close=moduleEnvironmentEnd(preamble,token.index,name);
       if(!close)continue;
       records.push({from:token.index,to:close.end,label:'\\begin{'+name+'}',command:name,environment:true,
         source:preamble.slice(token.index,close.end),fields:environmentFields(preamble,name,token.end,close.start)});
@@ -292,7 +300,7 @@ export function declarationEdit(preamble,descriptor,{record,command,values,remov
       const boundary=command.length+1;
       insert=insert.slice(0,boundary)+(starred?'*':'')+insert.slice(boundary+Number(record.starred));
     }
-    if(record.environment&&environmentEnd(insert,0,record.command)?.end!==insert.length)throw new Error('group');
+    if(record.environment&&moduleEnvironmentEnd(insert,0,record.command)?.end!==insert.length)throw new Error('group');
     return {from:record.from,to:record.to,insert};
   }
   const opener=/^[ \t]*\\begin\{document\}/m.exec(preamble);

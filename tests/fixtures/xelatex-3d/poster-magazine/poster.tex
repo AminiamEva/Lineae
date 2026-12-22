@@ -1,0 +1,17 @@
+\documentclass{ctexart}
+\usepackage[poster,magazine]{tcolorbox}
+\newboxarray{arr}
+\begin{document}
+\begin{tcbposter}[poster={columns=2,rows=2}]
+	\posterbox{name=A,column=1,row=1}{PosterA 中文}
+	\posterbox{name=B,column=2,row=1}{PosterB 中文}
+	\begin{posterboxenv}[colback=red!5]{name=C,column=1,row=2}
+		PosterEnvC 中文
+	\end{posterboxenv}
+\end{tcbposter}
+
+\begin{boxarraystore}{arr}
+	ArrayStore 中文
+\end{boxarraystore}
+\consumeboxarray[arr]{1}
+\end{document}

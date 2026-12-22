@@ -1,6 +1,7 @@
 import {codeListing,serializeListing} from '../../latex/code-listing.mjs';
+import {fancyvrbListing} from '../../latex/fancyvrb.mjs';
 import {richTableRow,wrapCell} from '../../latex/table-spans.mjs';
-import { importBlock, importBlocks } from '../../latex/blocks.mjs';
+import { importBlock, importBlocks, serializeAllttBlock, restoreDefinitionMathEnvironments } from '../../latex/blocks.mjs';
 import { listLabel, bulletLabel, bulletMarker } from '../../latex/list-numbering.mjs';
 import { escapeText, textCommands, serializeFootnote } from '../../latex/inline.mjs';
 import {breakableWordSource} from '../../latex/breakable-word.mjs';
@@ -19,6 +20,8 @@ import {CUSTOM_LIST_ENVIRONMENTS,serializeCustomList} from '../../latex/custom-l
 import {serializeTableStyle} from '../../latex/table-styles.mjs';
 import {theoremOpening} from '../../latex/theorem.mjs';
 import {serializeMulticolumn} from '../../latex/multicols.mjs';
+import {serializeAlgorithmicBlock} from '../../latex/algorithmic.mjs';
+import {serializeAlgorithm2eBlock} from '../../latex/algorithm2e.mjs';
 
 let serializationClass = 'article';
 export function setSerializationClass(name) { serializationClass = (name || 'article').toLowerCase(); }
@@ -329,8 +332,23 @@ export function serialize(node, options) {
     case 'codeBlock': {
       const language=node.attrs?.language;
       const saved=node.attrs?.listingSource;
-      const listing=saved && codeListing(saved);
-      if(listing) return serializeListing(saved,listing,language??null,(node.content??[]).map(child=>child.text??'').join(''));
+      const savedProfile=node.attrs?.listingProfile;
+      const listing=saved && (savedProfile?.kind === 'fancyvrb'
+        ? fancyvrbListing(saved, savedProfile.environment)
+        : codeListing(saved, savedProfile?.wrapper ? {profile: savedProfile} : undefined));
+      if(listing){
+        const profile=node.attrs?.listingProfile;
+        const attributes=profile?{
+          caption:node.attrs?.caption??null,
+          label:node.attrs?.label??null,
+          dialect:node.attrs?.dialect??null,
+          originalCaption:profile.caption??null,
+          originalLabel:profile.label??null,
+          originalLanguage:profile.language??listing.language??null,
+          originalDialect:profile.dialect??listing.dialect??null,
+        }:null;
+        return serializeListing(saved,listing,language??null,(node.content??[]).map(child=>child.text??'').join(''),attributes);
+      }
       if(language==='tikz') return (node.content??[]).map(child=>child.text??'').join('')+'\n\n';
       const option=/^[A-Za-z0-9+_-]+$/.test(language??'') ? '[language='+language+']' : '';
       return '\\begin{lstlisting}'+option+'\n'+(node.content??[]).map(child=>child.text??'').join('')+'\n\\end{lstlisting}\n\n';
@@ -377,6 +395,7 @@ export function serialize(node, options) {
     case 'tableOfContents': return '\\tableofcontents\n\n';
     case 'listOfFigures': return '\\listoffigures\n\n';
     case 'listOfTables': return '\\listoftables\n\n';
+    case 'listOfAlgorithms': return '\\listofalgorithms\n\n';
     case 'pageBreak': return '\\newpage\n\n';
     case 'multiColumn': {
       const saved=serializeMulticolumn(node,serialize);
@@ -384,8 +403,14 @@ export function serialize(node, options) {
       const environment=node.attrs.starred?'multicols*':'multicols';
       return '\\begin{'+environment+'}{'+(node.attrs.count??2)+'}\n'+content+'\\end{'+environment+'}\n\n';
     }
-    case 'blockquote': return node.attrs?.tabbingSource
+    case 'blockquote': return node.attrs?.algorithmicSource
+      ? serializeAlgorithmicBlock(node,serialize)??node.attrs.algorithmicSource.source
+      : node.attrs?.algorithm2eSource
+      ? serializeAlgorithm2eBlock(node,serialize)??node.attrs.algorithm2eSource.source
+      : node.attrs?.tabbingSource
       ? serializeTabbing(node,serialize)??node.attrs.tabbingSource.source
+      : node.attrs?.allttSource
+      ? serializeAllttBlock(node)??node.attrs.allttSource.source
       : node.attrs?.environmentSource
       ? serializeTextEnvironment(node,serialize)??node.attrs.environmentSource.source
       : '\\begin{quote}\n' + content + '\\end{quote}\n\n';
@@ -449,7 +474,11 @@ export function serialize(node, options) {
     }
     case 'descriptionItem': return '\\item[' + node.attrs.term + '] ' + content.trim() + '\n';
     case 'mathBlock': {
-      const latex = withoutPlaceholders(node.attrs.latex);
+      const rawLatex = withoutPlaceholders(node.attrs.latex);
+      const latex = node.attrs.mathWrappers?.length
+        ? restoreDefinitionMathEnvironments(rawLatex, node.attrs.mathWrappers) ?? rawLatex
+        : rawLatex;
+      if (node.attrs.mathWrapperRoot) return latex + '\n\n';
       const delimiter = node.attrs.delimiter;
       if (delimiter === '$$') return '$$' + latex + '$$\n\n';
       if (delimiter === 'equation' || delimiter === 'equation*' || delimiter === 'displaymath') {

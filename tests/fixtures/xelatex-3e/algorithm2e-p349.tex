@@ -1,0 +1,41 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage[margin=25mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage[linesnumbered,ruled]{algorithm2e}
+\usepackage{hyperref}
+\SetKwProg{Fn}{Function}{ is}{end}
+\begin{document}
+\listofalgorithms
+
+\section{Alpha 中文}
+
+See Algorithm~\ref{alg:p349} and line~\ref{p349:while}.
+
+\begin{algorithm}[H]
+	\caption{P349 中文算法 mixed $f(x)=x^2$}\label{alg:p349}
+	\KwIn{输入 $x$ 与 English input}\nllabel{p349:in}
+	\KwOut{输出 $y$ 与 mixed 结果}
+	$\ell \gets 0$\nllabel{p349:init}\;
+	\tcc{Long 中文 comment with English mixed and math $c = a + b$ that keeps going across a long line to exercise wrapping of unnumbered comments in algorithm2e}
+	\If{条件 $x>0$ 且 English}{
+		$\ell \gets 1$\;
+		\For{$i=1$ \KwTo $n$}{
+			\While{$i < n$}{
+				\Fn{Calc 中文($x$)}{$y \gets x + 1$\nllabel{p349:while}\;}
+			}
+			\If{空 block}{
+			}
+		}
+	}
+	\DontPrintSemicolon
+	\SetAlgoVlined
+	\If{局部 vlined}{
+		$z \gets \ell + 1$\;
+	}
+	\KwOut{局部 second 输出}
+\end{algorithm}
+
+After \ref{p349:in}, \ref{p349:init}, \ref{p349:while}.
+
+\end{document}

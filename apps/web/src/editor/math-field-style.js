@@ -74,6 +74,11 @@ const commonFieldStyle = `
   /* Chromium needs a nonempty editable box to deliver printable input.
      MathLive clips the keyboard sink so these dimensions do not paint. */
   .ML__keyboard-sink { min-width:1px; min-height:1px; }
+  /* Script containers use a tall zero-height strut. Chromium hit-tests that
+     empty area, so a superscript can cover the formula on the previous line.
+     Keep the painted glyphs clickable, but not the empty script box. */
+  .ML__msubsup > span, .ML__pstrut { pointer-events:none; }
+  .ML__msubsup > span .ML__mathit, .ML__msubsup > span .ML__cmr { pointer-events:auto; }
   .ML__focused .ML__focusedPromptBox { outline:1px solid currentColor; }
   .ML__text { font-family: inherit; }
   /* The fallback square protrudes above a fraction or radical in WebKit.

@@ -1,0 +1,20 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage[margin=25mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{algorithm}
+\usepackage{algorithmicx}
+\begin{document}
+\begin{algorithm}[H]
+	\caption{Core pseudocode 中文 $x^n$}
+	\label{alg:core}
+	\begin{algorithmic}[1]
+		\State $y \gets 1$\label{core:init}\Comment{中文 comment $c$}
+		\Statex 空行 note
+		\State Long statement 中文 English mixed 123 $y \gets y \times x$ % source comment stays in source
+		\State $x \gets x / 2$
+	\end{algorithmic}
+\end{algorithm}
+
+Refs: \ref{alg:core}, \ref{core:init}.
+\end{document}

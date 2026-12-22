@@ -1,0 +1,17 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage{minted}
+\begin{document}
+
+\textbf{MARKMINTED}
+
+\begin{minted}[linenos,breaklines,escapeinside=||,tabsize=4]{python}
+# 中文 English mixed 123
+def greet(name):
+	value = "中文 mixed Latin 123"
+	return value  # tab and spaces above
+long_name = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+|\textbf{中文 escape}|
+\end{minted}
+
+\end{document}

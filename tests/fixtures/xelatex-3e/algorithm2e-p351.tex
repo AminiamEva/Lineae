@@ -1,0 +1,40 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage[margin=25mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage[ruled,linesnumbered]{algorithm2e}
+\usepackage{hyperref}
+\SetKwProg{Fn}{Function}{ is}{end}
+\begin{document}
+\listofalgorithms
+
+\section{Gamma 中文}
+
+See Algorithm~\ref{alg:p351} and line~\ref{p351:while}.
+
+\begin{algorithm}[H]
+	\caption{P351 默认 lined 中文 $h(x)$}\label{alg:p351}
+	\KwIn{输入 $x$ 与 English}\nllabel{p351:in}
+	\KwOut{输出 $y$}
+	$s \gets 0$\nllabel{p351:init}\;
+	\tcc{Long comment 中文 mixed English and math $s = a - b$ to cover the unnumbered comment exception in the ruled algorithm}
+	\If{条件 $s \ge 0$}{
+		$s \gets s + 1$\;
+		\While{$s < n$}{
+			\For{$i=1$ \KwTo $n$}{
+				\Fn{Update 中文($i$)}{$s \gets s + i$\nllabel{p351:while}\;}
+			}
+			\If{空}{
+			}
+		}
+	}
+	\SetAlgoLongEnd
+	\If{局部 longend}{
+		$t \gets 2$\;
+	}
+	\Return $t$\;
+\end{algorithm}
+
+After \ref{p351:in}, \ref{p351:init}, \ref{p351:while}.
+
+\end{document}

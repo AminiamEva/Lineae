@@ -10,7 +10,7 @@ import {scientificFormulaProjection} from '../apps/web/latex/package-commands.mj
 import {projectDependencies} from '../apps/web/src/editor/project-zip.mjs';
 import {serialize} from '../apps/web/src/editor/latex-codec.js';
 
-test('minted uses the code editor and preserves opaque code, options and CRLF',()=>{
+test('minted keeps opaque code, options and CRLF; XeLaTeX definitions keep Raw',()=>{
   const source='\\begin{minted}[linenos,escapeinside=||]{python}\r\nprint("{%}")\r\n\\end{minted}';
   const data=codeListing(source);
   assert.equal(data.language,'python');
@@ -20,6 +20,11 @@ test('minted uses the code editor and preserves opaque code, options and CRLF',(
   const [node]=importBlocks(source);
   assert.equal(node.type,'codeBlock');
   assert.equal(serialize(node).trimEnd(),source);
+  const definitions=loadEnvironmentDefinitions('\\documentclass{article}\n\\usepackage{minted}');
+  const [raw]=importBlocks(source,{engine:'xelatex',environmentDefinitions:definitions});
+  assert.equal(raw.type,'raw');
+  assert.equal(raw.attrs.source,source);
+  assert.equal(serialize(raw).trimEnd(),source);
 });
 
 test('numeric macro projections preserve both authored occurrences after a neighboring formula edit',()=>{

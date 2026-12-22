@@ -59,4 +59,36 @@ await page.waitForTimeout(400);
 await bar.locator('.mft-font[title="\\\\mathbb"]').click();
 await page.waitForFunction(()=>document.querySelector('math-field')?.value==='\\mathbb{x}');
 assert.equal(await fontField.evaluate(el=>el.value),'\\mathbb{x}','Font change replaces the existing outer font');
+await page.evaluate(()=>{window.savedLatex=null;window.showSaveFilePicker=async()=>({name:'custom-colors.tex',createWritable:async()=>({write:async value=>{window.savedLatex=value;},close:async()=>{}})});});
+await page.locator('input[type=file]').setInputFiles({name:'custom-colors.tex',mimeType:'text/plain',buffer:Buffer.from('\\documentclass[a4paper]{article}\n\\usepackage[margin=2.2cm]{geometry}\n\\usepackage{amsmath}\n\\ifdefined\\directlua\\PassOptionsToPackage{fontset=fandol}{ctex}\\fi\n\\usepackage[UTF8]{ctex}\n\\usepackage{indentfirst}\n\\begin{document}\n$\\displaystyle\\frac{1}{2}$\n\\end{document}\n')});
+await page.waitForFunction(()=>document.querySelector('math-field')?.value.includes('\\frac'));
+const colorField=page.locator('math-field');
+for(const [text,color] of [['1','#bf0040'],['2','#808000']]){
+  await colorField.click();
+  const range=await colorField.evaluate((el,text)=>{
+    for(let from=0;from<40;from++)for(let to=from+1;to<=40;to++)
+      if(el.getValue([from,to])===text)return [from,to];
+    return null;
+  },text);
+  assert.ok(range,`MathLive exposes the ${text} fraction branch as a selection`);
+  await colorField.evaluate((el,range)=>{el.selection={ranges:[range],direction:'forward'};el.dispatchEvent(new Event('selection-change',{bubbles:true}));},range);
+  await page.waitForTimeout(400);
+  assert.equal(await bar.isVisible(),true,`fraction ${text} selection opens the toolbar`);
+  await bar.locator('input[type=color]').evaluate((el,value)=>{el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));},color);
+  await page.waitForFunction(({text,color})=>document.querySelector('math-field')?.value.includes(`\\textcolor{${color}}{${text}}`),{text,color});
+}
+const coloredValue=await colorField.evaluate(el=>el.value.replace(/\s/g,''));
+assert.equal(coloredValue,'{\\displaystyle\\frac{\\textcolor{#bf0040}{1}}{\\textcolor{#808000}{2}}}');
+await page.locator('main .ProseMirror').click();
+const saveColors=async()=>{await page.evaluate(()=>window.savedLatex=null);await page.keyboard.press('ControlOrMeta+s');await page.waitForFunction(()=>window.savedLatex!==null);return page.evaluate(()=>window.savedLatex);};
+const saved=await saveColors();
+assert.equal((saved.match(/\\usepackage\{xcolor\}/g)||[]).length,1,'custom colors add xcolor exactly once');
+assert.ok(saved.includes('${\\displaystyle\\frac{\\textcolor[HTML]{BF0040}{1}}{\\textcolor[HTML]{808000}{2}}}$'),saved);
+await page.keyboard.press('ControlOrMeta+z');await page.waitForFunction(()=>!document.querySelector('math-field')?.value.includes('808000'));
+const undoneSecond=await saveColors();assert.ok(undoneSecond.includes('\\usepackage{xcolor}')&&!undoneSecond.includes('808000'));
+await page.keyboard.press('ControlOrMeta+z');await page.waitForFunction(()=>document.querySelector('math-field')?.value.replace(/\s/g,'')==='\\displaystyle\\frac{1}{2}');
+const undoneFirst=await saveColors();assert.ok(!undoneFirst.includes('xcolor')&&!undoneFirst.includes('textcolor'));
+await page.keyboard.press('ControlOrMeta+y');await page.keyboard.press('ControlOrMeta+y');
+await page.waitForFunction(()=>document.querySelector('math-field')?.value.includes('\\textcolor{#808000}{2}'));
+assert.equal(await saveColors(),saved,'redo restores both colors and their single package declaration');
 assert.deepEqual(errors,[]);console.log('PASS partial math toolbar');}finally{await browser.close();server.close();}})().catch(e=>{console.error(e);process.exit(1);});

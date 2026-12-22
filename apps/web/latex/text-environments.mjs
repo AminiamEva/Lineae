@@ -2,13 +2,16 @@ import {sourceStructure,staticCommands} from './source-structure.mjs';
 import {group,trivia,environmentEnd} from './tblr.mjs';
 import {applyDeclaration,declarationEnvironments,neutralDeclaration} from './inline.mjs';
 import {canonicalLanguage} from '../src/typesetting/paragraph-parameters.mjs';
-import {environmentGroupContainer,environmentOwner,environmentDefinitionContainer} from './environment-definitions.mjs';
+import {environmentGroupContainer,environmentOwner,environmentDefinitionContainer,environmentWrapper,definitionEnvironmentDescriptor} from './environment-definitions.mjs';
 import {fullwidthOptions} from './fullwidth.mjs';
 import {framedBoxStyle} from './framed-boxes.mjs';
 import {xeLengthSp} from './geometry.mjs';
 import {supportedMathBody} from './math-environments.mjs';
 import {bodyColorContext,colorHex,mixedColor,texColor} from './colors.mjs';
 import {CUSTOM_LIST_ENVIRONMENTS} from './custom-lists.mjs';
+import {FRAMED_ENVIRONMENTS,framedBodySupported,framedBoxConfiguration} from './framed-box.mjs';
+import {MDFRAMED_ENVIRONMENTS,mdframedBodySupported,mdframedBoxConfiguration} from './mdframed-box.mjs';
+import {tcolorboxBodySplit,tcolorboxBodySupported,tcolorboxCoreConfiguration} from './tcolorbox-core.mjs';
 
 // Only the class files that define an environment may import it: article,
 // report and the extsizes extarticle have abstract; the five non-minimal
@@ -95,8 +98,6 @@ const TEXT_ENVIRONMENTS=new Map([
   ['spacing',{arguments:1,provider:'setspace'}],
   ['doublespace',{provider:'setspace'}],
   ['fullwidth',{optional:1,provider:'fullwidth'}],
-  ['tcolorbox',{optional:1,provider:'tcolorbox',frame:true}],
-  ['mdframed',{optional:1,provider:'mdframed',frame:true}],
   ['adjustwidth',{arguments:2,provider:'changepage'}],
   ['adjustwidth*',{arguments:2,provider:'changepage'}],
   // The appendix package's environment is a scope, not a permanent \appendix.
@@ -174,7 +175,82 @@ function declaredArguments(entry) {
   return Math.max(0, Number(match[1]) - (entry.arity.length > 1 ? 1 : 0));
 }
 
-function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDefinitions,engine) {
+// Block 3D shares one source-backed text-container boundary. Later steps add
+// provider families here; none of them may bypass the parameter/body intervals
+// or the protected-Raw child rules implemented by this single importer.
+export const BOX_ENVIRONMENTS=new Map();
+for(const name of FRAMED_ENVIRONMENTS)BOX_ENVIRONMENTS.set(name,{family:'framed'});
+for(const name of MDFRAMED_ENVIRONMENTS)BOX_ENVIRONMENTS.set(name,{family:'mdframed'});
+BOX_ENVIRONMENTS.set('tcolorbox',{family:'tcolorbox'});
+
+function tcolorboxDeclaredArity(definition){
+  const first=definition?.arity?.[0];
+  if(first===undefined||first===null)return 0;
+  const value=String(first).trim();
+  if(!/^\d+$/.test(value))return null;
+  return Math.max(0,Number(value)-(definition.arity.length>1?1:0));
+}
+
+// A project definition that is exactly \begin{quote}...\end{quote} (or
+// quotation) with no arguments is a verifiable text box for this step. It is
+// not a guessed alias: the definition is read from the current project/class
+// and any other body keeps the environment Raw.
+function definitionBoxContainer(name,environmentDefinitions){
+  const entry=environmentDefinitions?.definitions?.get(name);
+  if(!entry||entry.kind!=='environment'||declaredArguments(entry)!==0)return null;
+  const wrapped=environmentWrapper(name,environmentDefinitions);
+  if(!wrapped||wrapped.chain?.length!==1)return null;
+  if(!['quote','quotation'].includes(wrapped.base))return null;
+  if((wrapped.options??[]).length)return null;
+  return {kind:'definition',provider:'document',wrapper:wrapped.base,definition:entry};
+}
+
+export function boxEnvironmentAdmission(name,environmentDefinitions,{colors=null}={}){
+  const declared=environmentDefinitions?.definitions?.get(name);
+  if(declared?.kind==='tcolorbox'&&name!=='tcolorbox'){
+    if(tcolorboxDeclaredArity(declared)!==0||String(declared.init??'').trim())return null;
+    return {family:'tcolorbox',declared:true,optional:0,arguments:0};
+  }
+  const family=BOX_ENVIRONMENTS.get(name);
+  if(family?.family==='framed'){
+    // Only the actually loaded framed package owns these names. memoir's
+    // same-named class environments fall through to their own definition
+    // path, and a project definition is never treated as framed semantics.
+    const owner=environmentOwner(name,environmentDefinitions);
+    if(owner.owner==='package'&&owner.package==='framed'){
+      const configuration=framedBoxConfiguration(environmentDefinitions?.preamble??'',
+        {name,colors,definitions:environmentDefinitions});
+      if(!configuration?.supported)return null;
+      return {...configuration,optional:0,arguments:0};
+    }
+  }else if(family?.family==='mdframed'){
+    const owner=environmentOwner(name,environmentDefinitions);
+    if(owner.owner==='package'&&owner.package==='mdframed'){
+      // Geometry depends on the environment's optional key list, which is
+      // parsed below; this is the family marker only.
+      return {family:'mdframed',optional:1,arguments:0};
+    }
+  }else if(family?.family==='tcolorbox'){
+    if(name==='tcolorbox'){
+      const owner=environmentOwner(name,environmentDefinitions);
+      if(owner.owner==='package'&&owner.package==='tcolorbox'){
+        return {family:'tcolorbox',optional:1,arguments:0};
+      }
+    }else{
+      const definition=environmentDefinitions?.definitions?.get(name);
+      if(definition?.kind==='tcolorbox'&&tcolorboxDeclaredArity(definition)===0&&
+          !String(definition.init??'').trim()){
+        return {family:'tcolorbox',declared:true,optional:0,arguments:0};
+      }
+    }
+  }else if(family){
+    return family;
+  }
+  const definition=definitionBoxContainer(name,environmentDefinitions);
+  return definition?{...definition,optional:0,arguments:0}:null;
+}
+
+function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDefinitions,engine,colors) {
   const open=/^\\begin\{([^{}\r\n]+)\}/.exec(source.slice(start));
   if(!open)return null;
   let config=TEXT_ENVIRONMENTS.get(open[1]);
@@ -189,6 +265,20 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
     config={definitionGroup:true};
   if(!config&&engine==='xelatex'&&environmentDefinitionContainer(open[1],environmentDefinitions))
     config={definitionFill:true};
+  if(!config&&engine==='xelatex'&&environmentDefinitions){
+    const definition=definitionEnvironmentDescriptor(open[1],environmentDefinitions);
+    if(definition&&['minipage','paragraph','box'].includes(definition.definitionType))
+      config={definitionContainer:definition,optional:0,arguments:0,atomic:Boolean(definition.atomic)};
+  }
+  if(!config&&engine==='xelatex'){
+    const box=boxEnvironmentAdmission(open[1],environmentDefinitions,{colors});
+    if(box)config={box,optional:box.optional??0};
+  }
+  if(!config&&(open[1]==='tcolorbox'||open[1]==='mdframed')&&environmentDefinitions){
+    const owner=environmentOwner(open[1],environmentDefinitions);
+    if(owner.owner==='package'&&owner.package===open[1])
+      config={optional:1,provider:open[1],frame:true};
+  }
   if(!config)return null;
   if(!includeQuote&&config.blocksByDefault===false)return null;
   // These three environments have XeLaTeX layout providers only.
@@ -326,6 +416,24 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
     parameters.push(argument.value);
     bodyStart=argument.end;
   }
+  let boxConfig=config.box??null;
+  if(boxConfig?.family==='mdframed'){
+    const finalized=mdframedBoxConfiguration(environmentDefinitions?.preamble??'',{
+      optionsRaw:parameters[0]??null,colors,definitions:environmentDefinitions});
+    if(!finalized?.supported)return null;
+    boxConfig={...finalized,optional:1,arguments:0};
+  }else if(boxConfig?.family==='tcolorbox'){
+    const finalized=tcolorboxCoreConfiguration(environmentDefinitions?.preamble??'',{
+      name:open[1],optionsRaw:parameters[0]??null,colors,definitions:environmentDefinitions});
+    if(finalized?.supported){
+      boxConfig={...finalized,optional:0,arguments:0};
+    }else{
+      const frameStyle=framedBoxStyle(open[1],parameters[0]??'',colors);
+      if(!frameStyle)return null;
+      boxConfig=null;
+      config={...config,box:null,optional:1,provider:open[1],frame:true};
+    }
+  }
   // Beamer frame takes zero to two leading groups as title and subtitle,
   // matching \beamer@checkframetitle; any remaining group is frame body.
   for(let i=0;i<(config.argumentsUpTo??0);i++){
@@ -335,6 +443,11 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
     bodyStart=argument.end;
   }
   const close=environmentEnd(source,start,open[1]);
+  let boxSplit=null;
+  if(boxConfig?.kind==='tcolorbox'&&close){
+    boxSplit=tcolorboxBodySplit(source,bodyStart,close.start);
+    if(!boxSplit)return null;
+  }
   const language=open[1]==='english'?'english':config.language?canonicalLanguage(parameters.at(-1)??''):null;
   if(config.language&&!language)return null;
   let rotation=null;
@@ -356,7 +469,8 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
     sidebyside:config.sidebyside??null,verticalRatio:Boolean(config.verticalRatio),
     fullwidthBox:Boolean(config.fullwidthBox),frame:Boolean(config.frame),
     outline:config.outline??null,listTocSuppressor:Boolean(config.listTocSuppressor),
-    ...((config.provider||config.atomic||config.color||config.definitionEnvironment||config.definitionCommand||config.outline||config.rotation||config.landscape||config.sidebyside||config.verticalRatio)&&{parameters})}:null;
+    box:boxConfig,boxSplit,definitionContainer:config.definitionContainer??null,
+    ...((config.provider||config.atomic||config.color||config.definitionEnvironment||config.definitionCommand||config.outline||config.rotation||config.landscape||config.box||config.sidebyside||config.verticalRatio)&&{parameters})}:null;
 }
 
 export function savedBoxRegisters(preamble){
@@ -393,7 +507,8 @@ export function savedBoxCommand(source){
 }
 
 export function textEnvironmentNames() {
-  return [...TEXT_ENVIRONMENTS.keys(), ...CUSTOM_LIST_ENVIRONMENTS.keys()];
+  return [...TEXT_ENVIRONMENTS.keys(), ...CUSTOM_LIST_ENVIRONMENTS.keys(),
+    ...BOX_ENVIRONMENTS.keys(), 'tcbraster'];
 }
 
 // These declarations are retained in the source, not approximated as CSS.
@@ -460,11 +575,15 @@ export function articleSideOptions(raw){
 }
 
 export function importTextEnvironment(source,importChildren,{includeQuote=false,documentClass=null,declaration=null,environmentDefinitions,colors,engine}={}) {
-  const start=source.length-source.trimStart().length,env=textEnvironmentAt(source,start,includeQuote,documentClass,environmentDefinitions,engine);
+  const start=source.length-source.trimStart().length,env=textEnvironmentAt(source,start,includeQuote,documentClass,environmentDefinitions,engine,colors);
   if(!env || source.slice(env.end).trim() || [...sourceStructure(source)].some(t=>t.kind==='invalid'))return null;
+  if(env.box?.kind==='framed'&&!framedBodySupported(source,env.bodyStart,env.bodyEnd))return null;
+  if(env.box?.kind==='mdframed'&&!mdframedBodySupported(source,env.bodyStart,env.bodyEnd))return null;
+  if(env.box?.kind==='tcolorbox'&&!tcolorboxBodySupported(source,env.bodyStart,env.bodyEnd))return null;
   if(env.name==='spacing'&&!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(env.parameters[0]?.trim()))return null;
   if(env.name==='fullwidth'&&fullwidthOptions(env.parameters[0])===null)return null;
-  const frame=env.frame?framedBoxStyle(env.name,env.parameters[0]??'',colors):null;
+  const frame=(env.frame||(env.box&&(env.name==='tcolorbox'||env.name==='mdframed')))
+    ?framedBoxStyle(env.name,env.parameters?.[0]??'',colors):null;
   if(env.frame&&!frame)return null;
   if(env.sidebyside&&articleSideOptions(env.parameters[0])===null)return null;
   if(env.verticalRatio&&!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test((env.parameters[0]??'1').trim()))return null;
@@ -501,10 +620,13 @@ export function importTextEnvironment(source,importChildren,{includeQuote=false,
     parts.push({from,to,index:content.length,count:nodes.length,nodes:original,protected:nodes.some(n=>n.type==='raw'),...(parameters&&{parameters})});content.push(...nodes);
   };
   const body=source.slice(env.bodyStart,env.bodyEnd);
-  let cursor=env.bodyStart,cblowerIndex=-1;
+  let cursor=env.bodyStart,lowerIndex=null,cblowerIndex=-1;
   for(const token of sourceStructure(body)) {
     const from=env.bodyStart+token.index,to=env.bodyStart+token.end;
     if(!token.topLevel || from<cursor)continue;
+    if(env.boxSplit?.separator && from===env.boxSplit.separator.from){
+      append(cursor,from);lowerIndex=content.length;cursor=to;continue;
+    }
     if(env.sidebyside && token.kind==='command' && token.value==='\\tcblower'){
       if(cblowerIndex!==-1)return null;
       append(cursor,from);
@@ -534,6 +656,9 @@ export function importTextEnvironment(source,importChildren,{includeQuote=false,
       acronym:env.parameters[0]??''}
     : null;
   const environmentHeading=outline?.title ?? (env.name==='subsec'?env.parameters?.[0]:null);
+  const definition=env.definitionContainer;
+  const definitionParameters=definition?.definitionType==='minipage'
+    ? [definition.minipage.position,definition.minipage.width]:null;
   const sideOptions=env.sidebyside?articleSideOptions(env.parameters[0]):null;
   const sidebyside=env.sidebyside?{...env.sidebyside,...sideOptions,split:cblowerIndex}:null;
   const verticalRatio=env.verticalRatio?(()=>{
@@ -545,6 +670,15 @@ export function importTextEnvironment(source,importChildren,{includeQuote=false,
     ? {provider:'exam',before:'\\bigskip',after:'\\nobreak',leftSkip:'0pt',rightSkip:'0pt'}
     : null;
   return {type:'blockquote',attrs:{latexEnvironment:env.name,
+    ...(env.box&&{boxContainer:true,boxKind:env.box.kind,boxProvider:env.box.provider,
+      ...(env.box.wrapper&&{boxWrapper:env.box.wrapper}),
+      ...(env.box.optionsRaw!=null&&{boxOptionsRaw:env.box.optionsRaw}),
+      ...(env.box.geometry&&{boxGeometry:env.box.geometry})}),
+    ...(definition?.definitionType==='minipage'&&{boxContainer:true,boxKind:'minipage',
+      boxProvider:definition.provider.kind,boxWrapper:'minipage'}),
+    ...(definition?.definitionType==='box'&&{boxContainer:true,boxKind:'definition',
+      boxProvider:definition.provider.kind,boxWrapper:definition.wrapper??'minipage'}),
+    ...(definitionParameters&&{environmentParameters:definitionParameters}),
     ...(frame&&{environmentFrame:frame}),
     ...(env.atomic&&{atomicBox:true}),
     ...(sidebyside&&{sidebysideSplit:sidebyside.split}),
@@ -553,11 +687,13 @@ export function importTextEnvironment(source,importChildren,{includeQuote=false,
       rotationNoSpace:env.rotation.noSpace}),
     ...(env.landscape&&{landscape:true,landscapeProvider:env.landscape.provider,
       landscapeAngle:env.landscape.angle,landscapePageRotate:env.landscape.pageRotate}),
-    ...(env.parameters&&{environmentParameters:env.parameters}),...(ink&&{environmentColor:ink}),
+    ...(env.parameters&&!definitionParameters&&{environmentParameters:env.parameters}),...(ink&&{environmentColor:ink}),
     ...(outline&&{environmentOutline:outline}),
     ...(environmentHeading&&{environmentHeading}),
     ...(env.listTocSuppressor&&{listTocSuppressor:true}),
     ...(env.fill&&{verticalFill:true,environmentFill:'center'}),
+    ...(env.boxSplit?.separator&&{boxSeparatorSource:source.slice(
+      env.boxSplit.separator.from,env.boxSplit.separator.to),boxLowerIndex:lowerIndex??content.length}),
     environmentSource:{source,name:env.name,...(env.language&&{language:env.language}),
       ...(sidebyside&&{sidebyside}),...(verticalRatio&&{verticalRatio}),
       ...(fullwidthBox&&{fullwidthBox}),parts,count:content.length}},content};

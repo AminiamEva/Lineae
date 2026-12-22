@@ -52,7 +52,7 @@ try {
   // Use LaTeX's optical sizes during box construction, including operator
   // limits and radicals. CSS-only scaling leaves parent struts unchanged.
   replaceOnce('get effectiveFontSize(){return Math.max(Un',
-    'get effectiveFontSize(){if(this.size===5&&this.mathstyle.sizeDelta<0){'+
+    'get effectiveFontSize(){if(this.size===5&&this.mathstyle.sizeDelta<0&&!this.getRegister("lineaeXeAlphabet")){'+
     'let pt=this.getRegister("lineaeMathPt");if(pt>10)return Math.max((this.mathstyle.sizeDelta===-3?(pt<10.95?7:8):(pt<10.95?5:6))/pt,this.minFontScale)}return Math.max(Un');
   replaceOnce('let a=e.scalingFactor;return this.scale=a',
     'let a=e.scalingFactor;if(a<1&&e.mathstyle.sizeDelta<0)this.classes+=e.mathstyle.sizeDelta===-3?" lineae-script":" lineae-scriptscript";return this.scale=a');
@@ -73,12 +73,8 @@ try {
   // integral subscript also backs up by the operator italic correction.
   replaceOnce('i.height-e.metrics.supDrop*b.scalingFactor','i.height-b.metrics.supDrop*b.scalingFactor');
   replaceOnce('i.depth+e.metrics.subDrop*b.scalingFactor','i.depth+b.metrics.subDrop*b.scalingFactor');
-  replaceOnce('let d=.5/Pt/e.scalingFactor,h=null',
-    'let d=.5/(e.getRegister("lineaeMathPt")||Pt)/e.effectiveFontSize,h=null');
   replaceOnce('marginLeft:this.isCharacterBox()?-i.italic:0',
     'marginLeft:this.isCharacterBox()||this.type==="extensible-symbol"?-i.italic:0');
-  replaceOnce('{box:s,shift:u,marginLeft:v},{box:a,shift:-c}',
-    '{box:s,shift:u,marginLeft:v,marginRight:d},{box:a,shift:-c,marginRight:d}');
   // A grouped LaTeX fraction is an ordinary atom. Inner would insert an
   // additional thin space before the differential even after an explicit \\,.
   replaceOnce('type:"inner",classes:"ML__mfrac"',
@@ -115,7 +111,9 @@ try {
   // not from the smaller numerator/denominator contexts. Its rule thickness
   // is also absolute across styles. Keep upstream layout for every other
   // engine; scriptscript num2 comes from CMEX/CM fontdimen measurements.
-  replaceOnce('i=r.metrics,n=new B','i=r.metrics,q=r.getRegister("lineaeMathPt"),n=new B');
+  // XeLaTeX also marks the verified scientific-math path with lineaeXeFractions.
+  replaceOnce('i=r.metrics,n=new B',
+    'i=r.metrics,q=r.getRegister("lineaeXeFractions")===1||r.getRegister("lineaeMathPt"),n=new B');
   replaceOnce('l=this.hasBarLine?i.defaultRuleThickness:0',
     'l=this.hasBarLine?(q?0.04/r.effectiveFontSize:i.defaultRuleThickness):0');
   replaceOnce('c=n.metrics.num1','c=(q?r:n).metrics.num1');
@@ -131,7 +129,116 @@ try {
     'requestAnimationFrame(()=>lineaeFlushMathPaint(t,e))');
   replaceOnce('function vt(t,e){','function lineaeFlushMathPaint(t,e){'+paint+'}function vt(t,e){');
   const info='getElementInfo(r){return Xa(this._mathfield,r)}';
-  replaceOnce(info,'flushPendingLayout(){if(this._mathfield)lineaeFlushMathPaint(this._mathfield,{interactive:true})}'+info);
+  replaceOnce(info,'get lineaeXeAlphabetRendering(){return true}flushPendingLayout(){if(this._mathfield)lineaeFlushMathPaint(this._mathfield,{interactive:true})}'+info);
+  // An independently verified XeLaTeX alphabet face supplies both the ink
+  // and box metrics. Keep MathLive's atom class, selection and serialization.
+  const spacing='a.right=a.italic,this.bind(e,a),this.caret&&!this.superscript';
+  replaceOnce(spacing,'(lineaeApplyAlphabet(this,e,a)||lineaeSetAlphabetItalic(this,e,a)),this.bind(e,a),this.caret&&!this.superscript');
+  const measureBox='function gf(t,e){';
+  replaceOnce(measureBox,`function lineaeSetAlphabetItalic(atom,context,box){
+    const font=context.getRegister("lineaeXeFractions")===1?context.getRegister("lineaeXeAlphabet"):null;
+    if(!font?.nested&&!font?.adjacent&&!font?.mixed){box.right=box.italic;return;}
+    const scripts=font.nested&&atom.parent?atom.rightSibling:null;
+    const italic=scripts?.type==="subsup"&&scripts.subscript&&!scripts.superscript?0:box.italic;
+    box.setStyle("margin-right",italic+"em");
+  }
+  function lineaeApplyAlphabet(atom,context,box){
+    if(context.getRegister("lineaeXeFractions")!==1)return false;
+    const registered=context.getRegister("lineaeXeAlphabet");
+    if(!registered||atom.mode!=="math")return false;
+    const font=context.isTight&&registered.scriptFont?registered.scriptFont:registered;
+    const isCommand=atom.command?.startsWith("\\\\");
+    const command=isCommand?atom.command.slice(1):atom.command;
+    const glyph=(isCommand?font.commands?.[command]:font.characters?.[command])??box.value;
+    if(atom.style.variant!==font.variant&&
+      !(font.variant==="normal"&&atom.style.variant==="ams"&&font.classes?.[command]))return false;
+    const metric=font.glyphs[glyph];
+    if(!metric)return false;
+    box.value=glyph;
+    box.children=undefined;
+    if(font.classes?.[command])box.type=font.classes[command];
+    const scale=(font.inkScale??1)*(font.glyphScales?.[glyph]??font.glyphScale??1);
+    box.depth=metric[0]*scale;box.height=metric[1]*scale;box.italic=metric[2]*scale;box._width=metric[3]*scale;box.skew=0;
+    if(scale!==1)box.setStyle("font-size",scale+"em");
+    box.setStyle("font-family",JSON.stringify(font.glyphFamilies?.[box.value]??font.name));
+    box.setStyle("font-style","normal");box.setStyle("font-weight","normal");
+    const following=font.kerning&&atom.parent?atom.rightSibling:null;
+    const kern=atom.type==="mord"&&following?.type==="mord"&&following.style.variant===font.variant
+      ? font.kerning?.[glyph]?.[font.commands?.[following.command?.slice(1)]??following.value]??0 : 0;
+    const script=registered.sideScripts&&atom.parent?atom.rightSibling:null;
+    const hasSubscript=registered.sideScripts&&(atom.subscript||script?.type==="subsup"&&script.subscript);
+    box.setStyle("margin-right",((hasSubscript?0:metric[2])+kern)+"em");
+    return true;
+  }`+measureBox);
+  // MathLive ordinarily draws its long arrows as stretchable SVGs. The Xe
+  // relation face already contains the positioned TeX parts for these atoms.
+  const overunderRender='render(e){let r=this.svgBody?Gi(this.svgBody):y.createBox(e,this.body,{type:"ignore"})';
+  replaceOnce(overunderRender,'render(e){const exact=new M("",{caret:this.caret,isTight:e.isTight});' +
+    'if(lineaeApplyAlphabet(this,e,exact))return this.bind(e,this.attachSupsub(e,{base:exact}));' +
+    overunderRender.slice('render(e){'.length));
+  // The verified TeX accent has its own font and contributes no horizontal
+  // advance. Keep MathLive's editable base and vertical list.
+  replaceOnce('let o=Math.min(i.height,Je),a;if(this.svgAccent)',
+    'const alphabet=e.getRegister("lineaeXeFractions")===1?e.getRegister("lineaeXeAlphabet"):null;' +
+    'const exact=alphabet?.accent?.command===this.command?alphabet?.accent:null,scale=alphabet?.inkScale??1;' +
+    'let o=Math.min(i.height,Je),a;if(exact){' +
+    'const ink=new M(exact.glyph,{fontFamily:"Main-Regular"});ink.width=exact.width*scale;' +
+    'ink.height=exact.height*scale;ink.depth=exact.depth*scale;' +
+    'ink.setStyle("font-family",JSON.stringify(exact.name));ink.setStyle("font-size",exact.scale*scale+"em");' +
+    'ink.setStyle("font-style","normal");ink.setStyle("font-weight","normal");' +
+    'a=new M(ink,{classes:"ML__accent-body"});a.width=0;a.setStyle("width","0em");o=exact.overlap*scale;' +
+    '}else if(this.svgAccent)');
+  replaceOnce('let s=(i.width-a.width)/2+i.left+2*n;', 'let s=exact?exact.shift*scale+"em":(i.width-a.width)/2+i.left+2*n;');
+  replaceOnce('{box:a,marginLeft:s,classes:["ML__center"]}',
+    '{box:a,marginLeft:s,classes:exact?[]:["ML__center"]}');
+  replaceOnce('a=new te({shift:0,children:[{box:new M(i)},-o,',
+    'a=new te({shift:0,lineaeExactPositions:Boolean(exact),children:[{box:new M(i)},-o,');
+  replaceOnce('x.setStyle("top",-n-l-b.depth,"em")',
+    'x.setStyle("top",t.lineaeExactPositions?(-n-l-b.depth)+"em":-n-l-b.depth,"em")');
+  // scalingFactor is relative to the parent. TeX's scriptspace is fixed
+  // even inside a script, so normalize it against the full style scale.
+  replaceOnce('let d=.5/Pt/e.scalingFactor,h=null',
+    'const alphabet=e.getRegister("lineaeXeAlphabet");' +
+    'const exactSpace=e.getRegister("lineaeXeFractions")===1&&(alphabet?.nested||alphabet?.operatorLimits);' +
+    'let d=exactSpace ? .5/Pt/e.effectiveFontSize+"em" : .5/(e.getRegister("lineaeMathPt")||Pt)/e.effectiveFontSize,h=null');
+  // XeTeX leaves the subscript at the uncorrected advance and shifts only
+  // the superscript when both attach to a slanted character.
+  replaceOnce('o.height=n.height,o.depth=n.depth,this.attachSupsub(e,{base:o,isCharacterBox:i.isCharacterBox(),type:"ignore"})',
+    'o.height=n.height,o.depth=n.depth,' +
+    'e.getRegister("lineaeXeAlphabet")?.sideScripts&&(o.italic=n.italic),' +
+    'this.attachSupsub(e,{base:o,isCharacterBox:i.isCharacterBox(),type:"ignore"})');
+  replaceOnce('individualShift:[{box:s,shift:u,marginLeft:v},{box:a,shift:-c}]',
+    'individualShift:[{box:s,shift:u,marginLeft:v,marginRight:d},' +
+    '{box:a,shift:-c,marginLeft:alphabet?.sideScripts?i.italic:undefined,marginRight:d}]');
+  const operatorCenter='i.right=i.italic;let n=(i.height-i.depth)/2-Pe*e.scalingFactor,o=i.italic;i.setTop(n);let a=i;';
+  replaceOnce(operatorCenter,'const exact=lineaeOverprintedOperator(this,e,i)||lineaeApplyAlphabet(this,e,i);' +
+    'if(!exact)i.right=i.italic;let n=exact?0:(i.height-i.depth)/2-Pe*e.scalingFactor,o=i.italic;if(!exact)i.setTop(n);let a=i;');
+  replaceOnce('return new M(this.bind(e,a),{type:"op",caret:this.caret,isSelected:this.isSelected,classes:"ML__op-group"}).wrap(e)',
+    'return new M(this.bind(e,a),{type:i.type,caret:this.caret,isSelected:this.isSelected,classes:"ML__op-group"}).wrap(e)');
+  replaceOnce('letterShapeStyle:e.letterShapeStyle}),i=r;if(this.superscript||this.subscript)',
+    'letterShapeStyle:e.letterShapeStyle}),i=r;lineaeApplyAlphabet(this,e,r);if(this.superscript||this.subscript)');
+  replaceOnce('return new M(this.bind(e,i),{type:"op",caret:this.caret,isSelected:this.isSelected,classes:"ML__op-group"}).wrap(e)',
+    'return new M(this.bind(e,i),{type:r.type,caret:this.caret,isSelected:this.isSelected,classes:"ML__op-group"}).wrap(e)');
+  replaceOnce(measureBox, 'function lineaeOverprintedOperator(atom,context,box){' +
+    'if(context.getRegister("lineaeXeFractions")!==1)return false;' +
+    'const selected=context.getRegister("lineaeXeAlphabet");if(!selected?.overprint)return false;' +
+    'const face=context.isDisplayStyle&&selected.displayFont?selected.displayFont:selected;' +
+    'const glyph=face.commands[atom.command?.slice(1)],metric=face.glyphs[glyph];if(!metric)return false;' +
+    'box.value=glyph;box.depth=metric[0];box.height=metric[1];box.italic=0;box._width=metric[3];' +
+    'box.setStyle("font-family",JSON.stringify(face.name));box.setStyle("font-style","normal");' +
+    'box.setStyle("font-weight","normal");return true;}'+measureBox);
+  // Keep TeX's fractional mu glue for a verified mixed bold expression.
+  replaceOnce('var sc=class extends M{constructor(e){super(null,{type:"skip"}),this._width=e}',
+    'var sc=class extends M{constructor(e,exact){super(null,{type:"skip"}),this._width=e;this.lineaeExactSpacing=exact}');
+  replaceOnce('Math.round(this.width*1e5)/1e5}em',
+    '(this.lineaeExactSpacing?this.width:Math.round(this.width*1e5)/1e5)}em');
+  replaceOnce('function eo(t,e){', 'function eo(t,e,lineaeExact){');
+  replaceOnce('eo(t.parent,e);return', 'eo(t.parent,e,lineaeExact);return');
+  replaceOnce('r.splice(i,0,new sc(e))', 'r.splice(i,0,new sc(e,lineaeExact))');
+  replaceOnce('u===3&&eo(s,i),u===4&&eo(s,n),u===5&&eo(s,o)',
+    'const alphabet=e.getRegister("lineaeXeAlphabet"),exact=e.getRegister("lineaeXeFractions")===1&&(alphabet?.adjacent||alphabet?.mixed);' +
+    'u===3&&eo(s,i,exact),u===4&&eo(s,n,exact),u===5&&eo(s,o,exact)');
+
   // The editor supplies its own ribbon and permanently hides the MathLive
   // menu button. Measuring this invisible control forced a full document
   // layout between every pair of formulas in a newly opened manuscript.

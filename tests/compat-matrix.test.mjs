@@ -134,6 +134,7 @@ test('XeLaTeX package parameters consume literal options and preserve unmapped A
 //   mixed             — some blocks import structurally, others degrade to Raw
 //   raw preserved     — every block degrades to Raw (bytes still preserved)
 const EXPECTED_MIXED = new Set([
+  'xelatex-3f/metrics.tex',                       // oracle commands and nested 12pt script styles
   'xelatex-2c/footnote-bottom-en.tex',             // rule-only figure remains Raw
   'xelatex-2c/inline-alignment-en.tex',           // grouped paragraph alignment remains Raw
   'xelatex-extabular.tex',                        // unknown environment between ordinary paragraphs
@@ -199,6 +200,24 @@ const EXPECTED_MIXED = new Set([
   'xelatex-2b/step13-articleside.tex',     // articleside needs the tcolorbox definition provider
   'xelatex-2b/step13-envfullwidth.tex',    // EnvFullwidth needs the exam class provider
   'xelatex-2b/step13-vplace.tex',          // vplace needs the memoir class provider
+  'xelatex-3e/fancyvrb-step5-box.tex',
+  'xelatex-3e/minted-step6.tex',
+  'xelatex-3e/minted2-step6.tex',
+  'xelatex-3e/step10/step10-computercode-pagebreak.tex',
+  'xelatex-3e/step10/step10-computercode.tex',
+  'xelatex-3e/step10/step10-lcode.tex',
+  'xelatex-3e/step10/step10-lstcode-lstoutput.tex',
+  'xelatex-3e/step11/step11-noverb.tex',
+  'xelatex-3e/step11/step11-strings.tex',
+  'xelatex-3e/step12/step12-raw.tex',
+  'xelatex-3e/step15/e163-lverbatim-unresolved.tex',
+  'xelatex-3e/step15/e658-xverbatim.tex',
+  'xelatex-3e/step15/e773-programlisting.tex',
+  'xelatex-3e/step15/e793-sourcecodeframe.tex',
+  'xelatex-3e/step15/p415-fancyvrb-ex.tex',
+  'xelatex-3e/step15/p980-programsp.tex',
+  'xelatex-3e/step15/raw-matrix.tex',
+  'xelatex-3e/step15/raw-minted2.tex',
 ]);
 const EXPECTED_RAW = new Set([
   'tex-compat/macros/macros-local-scope.tex',      // group-scoped \renewcommand semantics
@@ -226,12 +245,21 @@ const EXPECTED_RAW = new Set([
   'chinese/block-2d-tabu-spread-x.tex',            // pinned tabu rejects spread with X
   'chinese/block-2d-tabu-vertical.tex',            // unsupported X vertical alignment
   'chinese/block-2d-threeparttable-raw.tex',       // nested unsupported table content
+  'xelatex-3d/execution/external.tex',
+  'xelatex-3d/execution/fitting.tex',
+  'xelatex-3d/execution/listing.tex',
+  'xelatex-3d/other-providers/floatrow.tex',
+  'xelatex-3d/other-providers/memoir.tex',
+  'xelatex-3d/other-providers/thmtools.tex',
+  'xelatex-3d/poster-magazine/poster.tex',
+  'xelatex-3d/raster/clipping.tex',
+  'xelatex-3e/listings-languages.tex',
 ]);
 
 // The XeLaTeX corpus uses the same definition-aware path as the editor.
 // The remaining fixtures exercise the engine-neutral fallback.
 function corpusNodes(label, parsed) {
-  if (!label.startsWith('chinese/') && !label.startsWith('xelatex-2c/') && label !== 'xelatex-extabular.tex')
+  if (!/^(?:chinese|xelatex-(?:2c|3[def]))\//.test(label) && label !== 'xelatex-extabular.tex')
     return parsed.blocks.flatMap(raw => importBlocks(raw));
   const environmentDefinitions = loadEnvironmentDefinitions(parsed.start);
   let colors = colorContext(parsed.start, environmentDefinitions.packages);

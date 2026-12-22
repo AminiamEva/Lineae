@@ -3171,6 +3171,203 @@ html:not([data-full-desktop-ribbon]) header[data-desktop-chrome] .ribbon > .tool
 /* Keep the hidden keyboard target focusable after the source pane hides the title. */
 .metadata-editor math-field::part(keyboard-sink) { min-height:1em; }
 
+/* Block 3E literal and algorithm layout */
+.ProseMirror pre[data-language]::before { content:attr(data-language); position:absolute; top:.35em; right:.6em; font:10px/1.3 ui-monospace,SFMono-Regular,monospace; letter-spacing:.02em; color:var(--lineae-muted); pointer-events:none; user-select:none; }
+.ProseMirror pre[data-tex-listing] { white-space:pre; }
+.ProseMirror pre[data-tex-listing][data-language]::before { content:none; }
+.ProseMirror blockquote[data-latex-environment="algorithmic"],
+.ProseMirror blockquote[data-latex-environment="algorithm2e"] { margin:0; }
+.ProseMirror blockquote[data-latex-environment^="algorithm"] > blockquote[data-latex-environment="algorithmic"] {
+  margin-top:-2.99pt;
+}
+.ProseMirror blockquote[data-latex-environment="algorithmic"] > p[data-algorithm-line],
+.ProseMirror blockquote[data-latex-environment="algorithm2e"] > p[data-algorithm-line] {
+  margin:0; padding:0; text-indent:0; min-height:var(--tex-line-height,1.2em);
+}
+.ProseMirror blockquote[data-latex-environment="algorithmic"] > p[data-algorithm-suppressed="true"]:empty,
+.ProseMirror blockquote[data-latex-environment="algorithm2e"] > p[data-algorithm-suppressed="true"]:empty { display:none; }
+.ProseMirror .algorithm-line-marker,
+.ProseMirror .algorithm-line-keyword,
+.ProseMirror .algorithm-line-number,
+.ProseMirror .algorithm-line-comment-marker,
+.ProseMirror .algorithm-line-comment-prefix,
+.ProseMirror .algorithm-line-comment-suffix {
+  user-select:none; pointer-events:none; white-space:pre; line-height:0; vertical-align:baseline;
+}
+.ProseMirror p[data-algorithm-line] > br.ProseMirror-trailingBreak { font-size:0; line-height:0; }
+.document-page[data-engine="xelatex"] .ProseMirror p[data-algorithm-line] .math-inline math-field,
+.document-page[data-engine="xelatex"] .ProseMirror blockquote[data-latex-environment^="algorithm"] > p[data-algorithm-caption] .math-inline math-field { margin-block:-.35em; }
+.document-page[data-engine="xelatex"] .ProseMirror p[data-algorithm-line] .math-inline { line-height:inherit; }
+.ProseMirror .algorithm-line-number { font-size:.8em; font-weight:400; margin-right:0; }
+.ProseMirror blockquote[data-float-provider="algorithm2e"] .algorithm-line-number { font-size:.7em; font-weight:700; }
+.ProseMirror .algorithm-line-keyword { font-weight:700; }
+.ProseMirror .algorithm-line-comment-marker { margin-left:1.5em; }
+.ProseMirror .algorithm-line-comment-prefix,
+.ProseMirror .algorithm-line-comment-suffix { font-family:var(--tex-mono-font-family,"Latin Modern Mono"),monospace; }
+.ProseMirror .algorithm-caption-label { font-weight:700; white-space:nowrap; }
+.ProseMirror blockquote[data-latex-environment^="algorithm"] > p[data-algorithm-caption] {
+  position:relative; margin:0; padding:0; text-indent:0; line-height:1;
+}
+.ProseMirror blockquote[data-latex-environment^="algorithm"]:is([data-algorithm-style="ruled"],[data-algorithm-style="algoruled"],[data-algorithm-style="tworuled"],[data-algorithm-style="plainruled"]) {
+  --algorithm-top-rule:.8pt; --algorithm-mid-rule:.4pt; --algorithm-bottom-rule:.4pt;
+  position:relative;
+  padding-block:calc(var(--algorithm-top-rule) + .23pt) calc(2pt + var(--algorithm-bottom-rule));
+  border:0;
+}
+.ProseMirror blockquote[data-latex-environment^="algorithm"]:is([data-algorithm-style="ruled"],[data-algorithm-style="algoruled"],[data-algorithm-style="tworuled"],[data-algorithm-style="plainruled"])::before,
+.ProseMirror blockquote[data-latex-environment^="algorithm"]:is([data-algorithm-style="ruled"],[data-algorithm-style="algoruled"],[data-algorithm-style="tworuled"],[data-algorithm-style="plainruled"])::after {
+  content:""; position:absolute; left:0; right:0; background:currentColor; pointer-events:none;
+}
+.ProseMirror blockquote[data-latex-environment^="algorithm"]:is([data-algorithm-style="ruled"],[data-algorithm-style="algoruled"],[data-algorithm-style="tworuled"],[data-algorithm-style="plainruled"])::before {
+  top:0; height:var(--algorithm-top-rule);
+}
+.ProseMirror blockquote[data-latex-environment^="algorithm"]:is([data-algorithm-style="ruled"],[data-algorithm-style="algoruled"],[data-algorithm-style="tworuled"],[data-algorithm-style="plainruled"])::after {
+  bottom:0; height:var(--algorithm-bottom-rule);
+}
+.ProseMirror blockquote[data-latex-environment^="algorithm"][data-float-provider="algorithm2e"]:is([data-algorithm-style="ruled"],[data-algorithm-style="algoruled"],[data-algorithm-style="tworuled"],[data-algorithm-style="plainruled"]) {
+  --algorithm-top-rule:.8pt; --algorithm-mid-rule:.8pt; --algorithm-bottom-rule:.8pt;
+}
+.ProseMirror blockquote[data-latex-environment^="algorithm"]:is([data-algorithm-style="ruled"],[data-algorithm-style="algoruled"],[data-algorithm-style="tworuled"]) >
+  p[data-algorithm-caption] {
+  margin:0 0 2pt; padding-bottom:calc(2pt + var(--algorithm-mid-rule,.4pt)); border:0; text-indent:0;
+}
+.ProseMirror blockquote[data-latex-environment^="algorithm"]:is([data-algorithm-style="ruled"],[data-algorithm-style="algoruled"],[data-algorithm-style="tworuled"]) >
+  p[data-algorithm-caption]::after {
+  content:""; position:absolute; left:0; right:0; bottom:0;
+  height:var(--algorithm-mid-rule,.4pt); background:currentColor; pointer-events:none;
+}
+.ProseMirror blockquote[data-latex-environment^="algorithm"][data-float-provider="algorithm2e"] > p[data-algorithm-caption] {
+  padding-left:.74em;
+}
+.ProseMirror blockquote[data-latex-environment^="algorithm"][data-algorithm-style="boxed"],
+.ProseMirror blockquote[data-latex-environment^="algorithm"][data-algorithm-style="boxruled"] {
+  border:.8pt solid currentColor; padding:.3em;
+}
+.document-page .page-listing-fragments,
+.document-page .page-literal-fragments { position:absolute; z-index:0; pointer-events:none; user-select:none; }
+.document-page .page-listing-background,
+.document-page .page-literal-background { position:absolute; pointer-events:none; }
+.document-page .page-listing-frame-rule,
+.document-page .page-literal-frame-rule { position:absolute; pointer-events:none; }
+.document-page .page-listing-line-number,
+.document-page .page-literal-line-number { position:absolute; white-space:pre; pointer-events:none; }
+.document-page .page-listing-continuation,
+.document-page .page-literal-continuation { position:absolute; pointer-events:none; }
+.document-page .page-literal-caption { position:absolute; white-space:pre; pointer-events:none; }
+.document-page .page-literal-caption .tex-literal-caption-math { display:inline-block; vertical-align:baseline; }
+.document-page .page-literal-caption .tex-literal-caption-math math { font-size:1em; }
+/* Verbatim and alltt: TeX keeps every source line, preserves leading and
+   internal spaces, drops trailing spaces and lets long lines overfull. */
+.document-page[data-engine="xelatex"] .ProseMirror pre[data-tex-literal] {
+  margin:0; padding:0; border:0; border-radius:0; background:transparent;
+  white-space:pre; overflow:visible; text-autospace:no-autospace;
+  font-family:var(--tex-mono-font-family,"Latin Modern Mono"),monospace;
+  font-size:var(--tex-font-size); line-height:var(--tex-line-height);
+  tab-size:1; font-variant-ligatures:none;
+}
+.document-page[data-engine="xelatex"] .ProseMirror pre[data-tex-literal] > code {
+  margin:0; padding:0; border:0; border-radius:0; background:transparent;
+  font:inherit; line-height:inherit; white-space:inherit; color:inherit;
+}
+/* Raw is a source placeholder, never a supported literal layout. */
+.ProseMirror pre[data-tex-raw-placeholder] { white-space:pre-wrap; background:var(--lineae-hover); font:12px/1.5 monospace; padding:.5em; }
+/* Listings consumes its own space/tab/break/escape semantics; the paragraph
+   breaker is not applied to its token stream. */
+.document-page[data-engine="xelatex"] .ProseMirror pre[data-tex-listing] {
+  position:relative; margin-block:0; padding:0; border:0; border-radius:0;
+  background:transparent; white-space:pre; overflow:visible; text-autospace:no-autospace;
+  tab-size:1; font-variant-ligatures:none;
+}
+.document-page[data-engine="xelatex"] .ProseMirror pre[data-tex-listing] > code {
+  display:block; margin:0; padding:0; border:0; border-radius:0; background:transparent;
+  font:inherit; line-height:inherit; white-space:inherit; color:inherit;
+}
+.document-page[data-engine="xelatex"] .ProseMirror pre[data-tex-listing] .tex-listing-hidden,
+.document-page[data-engine="xelatex"] .ProseMirror pre[data-tex-listing] .tex-listing-gobbled,
+.document-page[data-engine="xelatex"] .ProseMirror pre[data-tex-listing] .tex-listing-escape-hidden,
+.document-page[data-engine="xelatex"] .ProseMirror pre[data-tex-listing] .tex-listing-literate-hidden {
+  font-size:0!important; letter-spacing:0!important; line-height:0!important;
+  white-space:normal!important; tab-size:0!important; word-spacing:0!important;
+}
+.tex-listing-break { display:block; width:0; height:0; margin:0; padding:0; line-height:0; font-size:0; pointer-events:none; user-select:none; }
+.tex-listing-continuation-indent { display:inline-block; height:0; vertical-align:baseline; pointer-events:none; }
+.tex-listing-line-start { position:relative; display:inline-block; width:0; height:0; vertical-align:baseline; pointer-events:none; }
+.tex-listing-prebreak,
+.tex-listing-postbreak,
+.tex-listing-escape-rendered,
+.tex-listing-literate-rendered { display:inline-block; white-space:pre; vertical-align:baseline; pointer-events:none; line-height:0; }
+.tex-listing-escape-content { line-height:inherit; }
+.tex-listing-escape-math { display:inline-block; vertical-align:baseline; line-height:inherit; }
+.tex-listing-tab,
+.tex-literal-tab { display:inline-block; box-sizing:border-box; height:.3ex; vertical-align:baseline; border:1px solid currentColor; border-bottom:0; pointer-events:none; }
+.document-page[data-engine="xelatex"] .ProseMirror .tex-literal-tab {
+  position:relative; height:0; border:0; overflow:visible;
+}
+.document-page[data-engine="xelatex"] .ProseMirror .tex-literal-tab::after {
+  content:"\2212\27E9"; position:absolute; right:0; bottom:0;
+  font:400 .5em/1 "Latin Modern Mono",monospace; white-space:pre;
+}
+.tex-listing-tab-spaces,
+.tex-listing-tab-plain,
+.tex-literal-tab-spaces,
+.tex-literal-tab-plain { display:inline-block; white-space:pre; pointer-events:none; }
+.tex-listing-tab-blank,
+.tex-literal-tab-blank { display:inline-block; pointer-events:none; }
+.tex-literal-break { display:block; width:0; height:0; margin:0; padding:0; line-height:0; font-size:0; pointer-events:none; user-select:none; }
+.tex-literal-continuation-indent { display:inline-block; height:0; vertical-align:baseline; pointer-events:none; }
+.tex-literal-first-indent { display:inline-block; height:0; vertical-align:baseline; pointer-events:none; }
+.tex-literal-line-start { position:relative; display:inline-block; width:0; height:0; vertical-align:baseline; pointer-events:none; }
+.tex-literal-prebreak,
+.tex-literal-postbreak,
+.tex-literal-escape-rendered,
+.tex-literal-literate-rendered { display:inline-block; white-space:pre; vertical-align:baseline; pointer-events:none; line-height:0; }
+.document-page[data-engine="xelatex"] .ProseMirror pre[data-tex-literal] .tex-literal-hidden,
+.document-page[data-engine="xelatex"] .ProseMirror pre[data-tex-literal] .tex-literal-gobbled,
+.document-page[data-engine="xelatex"] .ProseMirror pre[data-tex-literal] .tex-literal-escape-hidden,
+.document-page[data-engine="xelatex"] .ProseMirror pre[data-tex-literal] .tex-literal-literate-hidden {
+  font-size:0!important; letter-spacing:0!important; line-height:0!important;
+  white-space:normal!important; tab-size:0!important; word-spacing:0!important;
+}
+.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing] {
+  background-color:var(--tex-listing-background,transparent)!important;
+}
+.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing]::before {
+  content:""; position:absolute; inset:calc(-1 * (var(--tex-listing-frame-sep,3pt) + var(--tex-listing-frame-rule,.4pt)));
+  box-sizing:border-box; border:0 solid currentColor; pointer-events:none;
+}
+.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing][data-tex-listing-frame="leftline"]::before { border-left-width:var(--tex-listing-frame-rule,.4pt); }
+.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing][data-tex-listing-frame="topline"]::before { border-top-width:var(--tex-listing-frame-rule,.4pt); }
+.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing][data-tex-listing-frame="bottomline"]::before { border-bottom-width:var(--tex-listing-frame-rule,.4pt); }
+.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing][data-tex-listing-frame="lines"]::before { border-block-width:var(--tex-listing-frame-rule,.4pt); }
+.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing][data-tex-listing-frame="single"]::before,
+.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing][data-tex-listing-frame="shadowbox"]::before { border-width:var(--tex-listing-frame-rule,.4pt); }
+.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing][data-tex-listing-frame="shadowbox"]::before {
+  box-shadow:calc(var(--tex-listing-rulesep,2pt) + var(--tex-listing-frame-rule,.4pt)) calc(var(--tex-listing-rulesep,2pt) + var(--tex-listing-frame-rule,.4pt)) 0 0 var(--tex-listing-background,currentColor);
+}
+.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing][data-tex-listing-numbers="left"] .tex-listing-line-start[data-visible-number]:not([data-visible-number=""])::before {
+  content:attr(data-visible-number); position:absolute; right:calc(100% + var(--tex-listing-numbersep,10pt));
+  top:0; color:var(--tex-listing-number-color,#000); font:var(--tex-listing-number-font,inherit); white-space:pre;
+  pointer-events:none;
+}
+.document-page[data-engine="xelatex"] .ProseMirror blockquote[data-alltt] {
+  margin:0; padding:0; border:0;
+  font-family:var(--tex-mono-font-family,"Latin Modern Mono"),monospace;
+  font-size:var(--tex-font-size); line-height:var(--tex-line-height);
+  tab-size:1; white-space:pre; overflow:visible; text-align:left; hyphens:none;
+  text-autospace:no-autospace;
+}
+.document-page[data-engine="xelatex"] .ProseMirror blockquote[data-alltt] > p {
+  margin:0; padding:0; text-indent:0; text-align:left; hyphens:none;
+  white-space:pre; overflow:visible; min-height:var(--tex-line-height);
+  height:var(--tex-line-height);
+  line-height:var(--tex-line-height); tab-size:1;
+}
+.tex-quote-ligature{line-height:0;}
+.tex-quote-ligature::after{content:attr(data-tex-ligature);font:var(--tex-ligature-font);line-height:inherit;}
+.tex-literal-glyph{font-size:0;line-height:0;}
+.tex-literal-glyph::after{content:attr(data-tex-glyph);font:var(--tex-literal-font);line-height:0;white-space:pre;}
+.tex-literal-trailing{font-size:0;letter-spacing:0;line-height:0;}
+.document-page[data-engine="xelatex"] .ProseMirror [data-raw-comment]{display:none;height:0;min-height:0;margin:0;padding:0;font-size:0;line-height:0;}
 .document-page .ProseMirror table[data-fixed-paragraphs]:not([data-standard-tabular]) { width:var(--paragraph-table); table-layout:fixed; }
 .document-page .ProseMirror table[data-fixed-paragraphs]:not([data-standard-tabular]) > colgroup > col { width:var(--paragraph-column)!important; }
 .document-page .ProseMirror table[data-fixed-paragraphs] :is(td,th) > p { overflow-wrap:anywhere; }

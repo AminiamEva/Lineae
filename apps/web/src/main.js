@@ -100,8 +100,9 @@ import { installFormatPainter } from './editor/format-painter.js';
 import { decorateToolbar, applyToolbarDescriptions, icon } from './editor/icons.js';
 import { PaperBehavior } from './editor/paper-behavior.js';
 import { MathNode, MathBlock, configureMathFences, focusInsertedOperator, focusMathKeyboard, insertFormula, isMathOperatorWithBody, mathEnvironment, mathPositionPath, mathOffsetAtPath, toggleDisplayStyle } from './editor/math-node.js';
+import {loadXeAlphabetFonts} from '../latex/xe-alphabet-fonts.mjs';
 import { MathGlue } from './editor/math-glue.js';
-import { Ref, Label, Index, Acronym, AcronymList, Glossary, GlossaryList, Cite, Footnote, MarginNote, TableOfContents, ListOfFigures, ListOfTables, refreshReferences, collectReferenceLabels, projectExternalLabels, installDocumentOutline, citationConfiguration } from './editor/references.js';
+import { Ref, Label, Index, Acronym, AcronymList, Glossary, GlossaryList, Cite, Footnote, MarginNote, TableOfContents, ListOfFigures, ListOfTables, ListOfAlgorithms, refreshReferences, collectReferenceLabels, projectExternalLabels, installDocumentOutline, citationConfiguration } from './editor/references.js';
 import { createCitationLibrary, openCitationPanel } from './editor/citation-library.js';
 import { installProjectExplorer } from './project/explorer.js';
 import { applyCitationRenames } from '../bib/index.mjs';
@@ -329,9 +330,78 @@ const ConfigurableStarterKit = StarterKit.extend({
     });
   },
 });
+// Block 3D reuses the existing blockquote/environmentSource node. These
+// attributes mark a verified source-backed box container; they do not add a
+// second document model, an editor, or a box-specific command surface.
+const BoxEnvironment = Extension.create({
+  name: 'boxEnvironment',
+  addGlobalAttributes() {
+    return [{
+      types: ['blockquote'],
+      attributes: {
+        boxContainer: {
+          default: false,
+          parseHTML: element => element.dataset.boxContainer === 'true',
+          renderHTML: ({ boxContainer }) => boxContainer ? { 'data-box-container': 'true' } : {},
+        },
+        boxKind: {
+          default: null,
+          parseHTML: element => element.dataset.boxKind || null,
+          renderHTML: ({ boxKind }) => boxKind ? { 'data-box-kind': boxKind } : {},
+        },
+        boxProvider: {
+          default: null,
+          parseHTML: element => element.dataset.boxProvider || null,
+          renderHTML: ({ boxProvider }) => boxProvider ? { 'data-box-provider': boxProvider } : {},
+        },
+        boxWrapper: {
+          default: null,
+          parseHTML: element => element.dataset.boxWrapper || null,
+          renderHTML: ({ boxWrapper }) => boxWrapper ? { 'data-box-wrapper': boxWrapper } : {},
+        },
+        boxOptionsRaw: {
+          default: null,
+          parseHTML: element => element.dataset.boxOptionsRaw ?? null,
+          renderHTML: ({ boxOptionsRaw }) => boxOptionsRaw != null ? { 'data-box-options-raw': boxOptionsRaw } : {},
+        },
+        boxGeometry: {
+          default: null,
+          parseHTML: element => {
+            try {
+              const value = JSON.parse(element.dataset.boxGeometry ?? 'null');
+              return value && typeof value === 'object' && value.verified === true ? value : null;
+            } catch { return null; }
+          },
+          renderHTML: ({ boxGeometry }) => boxGeometry?.verified === true
+            ? { 'data-box-geometry': JSON.stringify(boxGeometry) } : {},
+        },
+        boxSeparatorSource: {
+          default: null,
+          parseHTML: element => element.dataset.boxSeparatorSource ?? null,
+          renderHTML: ({ boxSeparatorSource }) => boxSeparatorSource != null
+            ? { 'data-box-separator-source': boxSeparatorSource } : {},
+        },
+        boxLowerIndex: {
+          default: null,
+          parseHTML: element => element.dataset.boxLowerIndex == null
+            ? null : Number(element.dataset.boxLowerIndex),
+          renderHTML: ({ boxLowerIndex }) => Number.isInteger(boxLowerIndex)
+            ? { 'data-box-lower-index': String(boxLowerIndex) } : {},
+        },
+      },
+    }];
+  },
+});
 const LanguageCodeBlock = withoutModShortcuts(CodeBlock).extend({
   addAttributes() {
-    return {...this.parent(),listingSource:{default:null,rendered:false,parseHTML:()=>null}};
+    return {...this.parent(),
+      listingSource:{default:null,rendered:false,parseHTML:()=>null},
+      listingProfile:{default:null,rendered:false,parseHTML:()=>null},
+      dialect:{default:null,rendered:false,parseHTML:()=>null},
+      caption:{default:null,rendered:false,parseHTML:()=>null},
+      shortCaption:{default:null,rendered:false,parseHTML:()=>null},
+      label:{default:null,rendered:false,parseHTML:()=>null},
+    };
   },
   addProseMirrorPlugins() {
     return [...this.parent(), codeHighlightPlugin()];
@@ -340,6 +410,73 @@ const LanguageCodeBlock = withoutModShortcuts(CodeBlock).extend({
     const language = node.attrs.language;
     const attributes = mergeAttributes(this.options.HTMLAttributes, HTMLAttributes);
     if (language) attributes['data-language'] = language;
+    const listing = node.attrs.listingSource ? codeListing(node.attrs.listingSource) : null;
+    const profile = node.attrs.listingProfile;
+    if (profile?.kind === 'fancyvrb' || profile?.kind === 'verbatim' || listing?.profile?.kind === 'verbatim') {
+      attributes['data-tex-literal'] = profile?.environment ?? profile?.literalType ??
+        listing?.environment ?? (profile?.star || listing?.profile?.star ? 'verbatim*' : 'verbatim');
+      attributes['data-tex-literal-box'] = profile?.kind ?? listing?.profile?.kind ?? 'verbatim';
+      if (profile?.visibleSpaces ?? listing?.profile?.visibleSpaces) attributes['data-tex-visible-spaces'] = 'true';
+    }
+    if ((listing?.profile?.kind === 'lstlisting' || profile?.kind === 'lstlisting') && profile?.structured) {
+      attributes['data-tex-listing'] = 'lstlisting';
+      attributes['data-tex-literal-box'] = 'lstlisting';
+      if (profile.language) attributes['data-tex-listing-language'] = profile.language;
+      if (profile.dialect) attributes['data-tex-listing-dialect'] = profile.dialect;
+      if (node.attrs.caption != null) attributes['data-tex-caption'] = node.attrs.caption;
+      if (node.attrs.label != null) attributes['data-tex-listing-label'] = node.attrs.label;
+      const layout = profile.layout ?? {};
+      const texPt = value => (Number(value) * 72 / 72.27).toFixed(4) + 'pt';
+      attributes['data-tex-listing-numbers'] = layout.numbers ?? 'none';
+      attributes['data-tex-listing-stepnumber'] = String(layout.stepnumber ?? 1);
+      attributes['data-tex-listing-firstnumber'] = String(layout.firstnumber ?? 1);
+      attributes['data-tex-listing-frame'] = layout.frame ?? 'none';
+      attributes['data-tex-listing-captionpos'] = layout.captionpos ?? 't';
+      attributes['data-tex-listing-caption-position'] = layout.captionPosition ?? 'top';
+      attributes['data-tex-listing-showspaces'] = String(Boolean(layout.showspaces));
+      attributes['data-tex-listing-showtabs'] = String(Boolean(layout.showtabs));
+      attributes['data-tex-listing-keepspaces'] = String(Boolean(layout.keepspaces));
+      attributes['data-tex-listing-tabsize'] = String(layout.tabsize ?? 8);
+      attributes['data-tex-listing-columns'] = layout.columns ?? 'fixed';
+      attributes['data-tex-listing-column-position'] = layout.columnPosition ?? 'c';
+      attributes['data-tex-listing-breaklines'] = String(Boolean(layout.breaklines));
+      attributes['data-tex-listing-breakatwhitespace'] = String(Boolean(layout.breakatwhitespace));
+      attributes['data-tex-listing-mathescape'] = String(Boolean(layout.mathescape));
+      attributes['data-tex-listing-texcl'] = String(Boolean(layout.texcl));
+      if (profile.diagnostics?.length)
+        attributes['data-tex-listing-diagnostics'] = profile.diagnostics.map(item => item.code).join(' ');
+      const css = profile.styles?.basic?.css;
+      if (css) {
+        const ns = layout.numberStyle ?? {};
+        const nsFamily = ns.family === 'mono' ? '"Latin Modern Mono",monospace'
+          : ns.family === 'sans' ? '"Latin Modern Sans",sans-serif'
+          : '"Latin Modern Roman",serif';
+        const nsFont = [
+          ns.shape === 'italic' || ns.shape === 'slanted' ? 'italic' : 'normal',
+          ns.weight === 'bold' ? '700' : '400',
+          ns.css?.fontSize ?? css.fontSize,
+          nsFamily,
+        ].join(' ');
+        const style = ['font-family:' + (css.cssFontFamily || css.fontFamily),
+          'font-weight:' + css.fontWeight, 'font-style:' + css.fontStyle,
+          'font-variant:' + css.fontVariant, 'font-size:' + css.fontSize,
+          'line-height:' + css.lineHeight, 'color:' + css.color,
+          'white-space:pre', 'background:transparent', 'padding:0', 'border-radius:0', 'margin:0',
+          'margin-inline-start:' + texPt(layout.xleftmargin ?? 0),
+          'margin-inline-end:' + texPt(layout.xrightmargin ?? 0),
+          ...(layout.linewidth != null ? ['width:' + texPt(Math.max(0,
+            layout.linewidth - (layout.xleftmargin ?? 0) - (layout.xrightmargin ?? 0)))] : []),
+          '--tex-listing-frame-rule:' + texPt(layout.framerule ?? 0.4),
+          '--tex-listing-frame-sep:' + texPt(layout.framesep ?? 3),
+          '--tex-listing-rulesep:' + texPt(layout.rulesep ?? 2),
+          '--tex-listing-numbersep:' + texPt(layout.numbersep ?? 10),
+          '--tex-listing-background:' + (layout.backgroundColor ?? 'transparent'),
+          '--tex-listing-number-color:' + (ns.color ?? '#000000'),
+          '--tex-listing-number-size:' + (ns.css?.fontSize ?? css.fontSize),
+          '--tex-listing-number-font:' + nsFont].join(';');
+        attributes.style = attributes.style ? attributes.style + ';' + style : style;
+      }
+    }
     return ['pre', attributes,
       ['code', { class: language ? this.options.languageClassPrefix + language : null }, 0]];
   },
@@ -542,7 +679,7 @@ const Raw = Node.create({
     const boundary=block1d && literalEnvironmentClose(source,name,opening[0].length,true);
     const zeroCandidate=boundary && !boundary.unbounded && !source.slice(boundary.end).trim();
     const comment=source.includes('%') && source.split(/\r?\n/).every(line=>/^[ \t]*(?:%.*)?$/.test(line));
-    const attrs={'data-raw':'','data-raw-source':JSON.stringify(source),contenteditable:'false',
+    const attrs={'data-raw':'','data-tex-raw-placeholder':'','data-raw-source':JSON.stringify(source),contenteditable:'false',
       ...(comment && {'data-raw-comment':''}),
       ...(zeroCandidate && {'data-raw-zero-candidate':name}),
       ...(float && {'data-table-float':float.environment,'data-table-placement':float.placement,
@@ -983,7 +1120,7 @@ function applyCodeFenceLanguage(editor) {
   const { selection }=editor.state;
   if (!selection.empty) return false;
   const $from=selection.$from;
-  if ($from.parent.type.name!=='codeBlock' || $from.parent.attrs.listingSource?.startsWith('\\begin{verbatim}')) return false;
+  if ($from.parent.type.name!=='codeBlock' || /^\\begin\{verbatim\*?\}/.test($from.parent.attrs.listingSource??'')) return false;
   const text=$from.parent.textContent;
   const language=text.trim().toLowerCase();
   if ($from.parentOffset!==text.length || !codeFenceLanguages.has(language)) return false;
@@ -1312,7 +1449,7 @@ editor=new Editor({
     scrollThreshold:{get top(){return paperScrollTop();},right:0,bottom:0,left:0},
     scrollMargin:{get top(){return paperScrollTop()+5;},right:5,bottom:5,left:5},
   },
-  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,DateCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable,TableRow,TableCell,TableHeader,TblrSource,TabularxSource,NiceMatrixSource,TabbingSource,Raw,RawInline,DocumentImage,TheoremBlock,TheoremReplay,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:()=>projectCitationLookup??citationLibrary,preview:()=>({style:paper.dataset.citationStyle||null})}),Footnote,MarginNote,Label,Index,Acronym,AcronymList,Glossary,GlossaryList,Subfigures,TableOfContents,ListOfFigures,ListOfTables,Shortcuts],
+  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,DateCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable,TableRow,TableCell,TableHeader,TblrSource,TabularxSource,NiceMatrixSource,TabbingSource,Raw,RawInline,DocumentImage,TheoremBlock,TheoremReplay,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:()=>projectCitationLookup??citationLibrary,preview:()=>({style:paper.dataset.citationStyle||null})}),Footnote,MarginNote,Label,Index,Acronym,AcronymList,Glossary,GlossaryList,Subfigures,TableOfContents,ListOfFigures,ListOfTables,ListOfAlgorithms,Shortcuts],
   content:'<p></p>',
 });
 const codeAssistOptions={
@@ -2973,6 +3110,13 @@ function load(text, markSaved = true, preserveSourceHistory = false,
     for(const block of content)identifyImportedBoxes(block);
     target=editor.schema.nodeFromJSON({type:'doc',attrs,content:content.length?content:[{type:'paragraph'}]});
   }
+  // A new file must not reuse MathLive node views from the previous document:
+  // their delayed shape/focus callbacks can write an old formula value into a
+  // reused field after the new document has been mounted. Replace the rich
+  // document with an empty paragraph first so ProseMirror destroys those views.
+  if(markSaved&&editor.view.dom.querySelector('math-field'))
+    editor.chain().setMeta('addToHistory',false)
+      .setContent({type:'doc',attrs:editor.state.doc.attrs,content:[{type:'paragraph'}]}).run();
   const local=reconcile ? reconcileSourceDocument(editor.state,target) : null;
   mountDocumentFormulas(editor,()=>{
     if(local){
@@ -3423,17 +3567,27 @@ async function openStandalone(file,handle,ask=true,recentId) {
     const loaded=await readStandalone(file);
     const key=await engineStorageKey(file.name,loaded.bytes,handle).catch(()=>null);
     if(!await approveDocumentReplacement(ask))return;
-    mountStandalone(file,handle,loaded,key,recentId);
+    await mountStandalone(file,handle,loaded,key,recentId);
   } finally {progress.close();progress.remove();}
 }
-function mountStandalone(file,handle,{hadBom,text},key,recentId) {
-  load(text);
+async function mountStandalone(file,handle,{hadBom,text},key,recentId) {
+  let stored, readError=false;
+  try {stored=localStorage.getItem(key);} catch {readError=true;}
+  const choice=['xelatex','lualatex','pdflatex'].includes(stored)?stored:'auto';
+  const previousEngine=activeEngine;
+  if (/\\(?:math(?:scr|cal|rsfs|bcal|bscr|bfscr)|mathbfcal|bm|boldsymbol|hm|heavysymbol|bmdefine|DeclareBoldMathCommand|mathbb|mathds|mathbbm|mathbbmss|mathbbmtt)(?![A-Za-z])/.test(text)) {
+    const engine=resolveEngine({explicitChoice:forcedEngine()??choice,globalDefault:config.value.typesetting.defaultEngine,
+      source:{path:file.name,text}}).resolvedEngine;
+    if (engine==='xelatex') await loadXeAlphabetFonts(text);
+    if (engine==='xelatex' || activeEngine==='xelatex') activeEngine=engine;
+  }
+  try {load(text);} catch(error) {activeEngine=previousEngine;throw error;}
+  if(activeEngine!==previousEngine) typesetPagination?.setEngine(activeEngine?getTypesettingProfile(activeEngine):null);
   standaloneHadBom=hadBom;
   rememberDocument(file.name,handle,key,recentId);
   fileHandle=handle;filename=file.name;hasSavedFile=true;standaloneKey=key;preferenceError=key?'':t('文档偏好无法保存','Document preference cannot be saved');
-  let stored;
-  try {stored=localStorage.getItem(key);} catch {preferenceError=t('无法读取文档设置','Document settings unavailable');}
-  standaloneChoice=['xelatex','lualatex','pdflatex'].includes(stored)?stored:'auto';
+  if(readError)preferenceError=t('无法读取文档设置','Document settings unavailable');
+  standaloneChoice=choice;
   sourceView.refresh();scheduleEngine();scheduleDesktopTitle();
   startPage?.finish();
 }
@@ -3449,7 +3603,7 @@ async function reloadStandalone(handle){
     const file=await handle.getFile();
     const loaded=await readStandalone(file);
     if(before!==currentDocumentText()||!canLeaveDocument())return;
-    mountStandalone(file,handle,loaded,standaloneKey);
+    await mountStandalone(file,handle,loaded,standaloneKey);
     showStatusNotice(document.querySelector('#status'),t('已重新读取','Reloaded from disk'));
   });
 }
@@ -5526,7 +5680,7 @@ function openNativeMeasuredDrawing(drawing){
 function nativeSourceBlocks(){
   const results=[];
   const directives=new Set(['pageBreak','horizontalRule','appendixStart','matterStart',
-    'tableOfContents','listOfFigures','listOfTables','layoutCommand','counterDirective']);
+    'tableOfContents','listOfFigures','listOfTables','listOfAlgorithms','layoutCommand','counterDirective']);
   const hasSource=node=>['raw','codeBlock'].includes(node.type.name)||directives.has(node.type.name)||
     node.type.name==='paragraph'&&node.childCount===1&&node.firstChild.type.name==='lipsum';
   forEachNativeDocumentBlock(hasSource,(node,position,block,path,text,base,fileId)=>{
@@ -7514,7 +7668,7 @@ groupButton(insert,['子图','Subfigure'],()=>nativeParagraphFormattingActive()?
 const codeLanguageButton=groupButton(insert,['代码块','Code block'],editCodeBlockLanguage);
 async function editCodeBlockLanguage(){
   const native=nativeParagraphFormattingActive();
-  if(!native && editor.getAttributes('codeBlock').listingSource?.startsWith('\\begin{verbatim}'))return editor.commands.focus();
+  if(!native && /^\\begin\{verbatim\*?\}/.test(editor.getAttributes('codeBlock').listingSource??''))return editor.commands.focus();
   const language=await askText(t('代码语言，例如 Python、Java 或 C++','Code language, e.g. Python, Java or C++'),editor.getAttributes('codeBlock').language??'');
   if(language===null || (language && !/^[A-Za-z0-9+_-]+$/.test(language))) return;
   if(native){
@@ -7529,7 +7683,7 @@ async function editCodeBlockLanguage(){
     if(result)nativeTexPreview.refocusTextInput();
     return result;
   }
-  if(editor.isActive('codeBlock')) editor.chain().focus().updateAttributes('codeBlock',{language:language||null}).run();
+  if(editor.isActive('codeBlock')) editor.chain().focus().updateAttributes('codeBlock',{language:language||null,dialect:null}).run();
   else editor.chain().focus().setCodeBlock({language:language||null}).run();
 }
 groupButton(insert,['CircuiTikZ','CircuiTikZ'],()=>{
