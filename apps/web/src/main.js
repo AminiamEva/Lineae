@@ -66,13 +66,16 @@ import { installCommandRibbons, installFileRibbon } from './ui/command-ribbon.js
 import {installHeaderFooterPanel} from './ui/header-footer-panel.js';
 import {installDocumentStatus} from './ui/document-status.mjs';
 import {rememberDocument,resolveRecentDocument} from './ui/recent-documents.mjs';
-import {installCustomCommands} from './ui/custom-commands.mjs';
 import {installBibliographyManager} from './ui/bibliography-manager.mjs';
-import {installDeclarationManager} from './ui/declaration-manager.mjs';
+import {installDefinitionsModule} from './ui/definitions-module.mjs';
+import {installDocumentSetup} from './ui/document-setup-module.mjs';
+import {installObjectManager} from './ui/object-manager.mjs';
+import {installPackageManager} from './ui/package-manager.mjs';
+import {installReferenceManager} from './ui/reference-manager.mjs';
+import {installResourceManager} from './ui/resource-manager.mjs';
 import {showMacroArguments} from './ui/macro-arguments.mjs';
 import {commandArguments} from '../latex/command-signature.mjs';
 import {columnBreakAt} from '../latex/multicols.mjs';
-import {configurationModules} from '../latex/document-modules.mjs';
 import {installStartPage} from './ui/start-page.mjs';
 import {BreakableWord,installWordWrapping} from './editor/breakable-word.js';
 import {nativeParagraphIndex} from './editor/native-paragraph-index.js';
@@ -7570,8 +7573,34 @@ for(const control of [...tools.children]) {
   (control.hasAttribute('data-home') || control.tagName==='SELECT' || ['↶','↷','B','I','U','H'].includes(control.textContent)?home:insert).append(control);
 }
 const modulesGroup=document.createElement('div');modulesGroup.className='tools';modulesGroup.id='modules-panel';
+function moduleDrawing(context,record){
+  if(sourceView.hidden&&context.generation===documentGeneration&&currentDocumentText()===context.text){
+    const matches=nativeDrawingTargets(tikzDrawingRanges).filter(target=>target.text===context.text&&
+      target.path===context.path&&target.from===record.from&&target.to===record.to);
+    if(matches.length===1)return matches[0];
+  }
+}
 const documentModuleSource={
-  read:()=>({text:projectFileKind==='bib'?'':currentDocumentText(),generation:documentGeneration}),
+  read(){
+    const project=projectExplorer?.model;
+    const file=project?.file(sourceView.hidden&&projectDocument.composition?.rootId||project.activeFileId);
+    return {
+      text:projectFileKind==='bib'?'':currentDocumentText(),
+      generation:documentGeneration,
+      path:file?.path??filename,
+      fragment:Boolean(project&&projectFileKind==='tex'),
+      engine:activeEngine,
+      assets:project?[...project.files.values()].filter(item=>!item.missing).map(item=>item.path):projectAssets().map(([path])=>path),
+    };
+  },
+  hasDrawing:(context,record)=>Boolean(moduleDrawing(context,record)),
+  openDrawing(context,record){
+    const drawing=moduleDrawing(context,record);
+    if(!drawing)return false;
+    if(nativeOnlyAcceptance())editNativeDrawing(drawing.position);
+    else return editTikzVisual(editor,drawing.position);
+    return true;
+  },
   commit(context,edited,documentWide=false){
     if(context.generation!==documentGeneration||currentDocumentText()!==context.text||
         sourceView.composing||editor.view.composing)return false;
@@ -7591,10 +7620,16 @@ const documentModuleSource={
     if(!sourceView.hidden)sourceView.select(from,to);
   },
 };
-const customCommands=installCustomCommands(documentModuleSource);
-const configurationManagers=configurationModules.map(module=>installDeclarationManager(module,documentModuleSource));
-const bibliographyManager=installBibliographyManager({read:readBibliographyManager,commit:commitBibliographyManager});
-for(const {id,labels,icon:glyph,show} of [customCommands,bibliographyManager,...configurationManagers]){
+const moduleManagers=[
+  installPackageManager(documentModuleSource),
+  installDocumentSetup(documentModuleSource,surface=>{toolbarController.show();selectGroup(surface);}),
+  installDefinitionsModule(documentModuleSource),
+  installBibliographyManager({read:readBibliographyManager,commit:commitBibliographyManager}),
+  installReferenceManager(documentModuleSource),
+  installResourceManager(documentModuleSource),
+  installObjectManager(documentModuleSource),
+];
+for(const {id,labels,icon:glyph,show} of moduleManagers){
   const control=groupButton(modulesGroup,labels,show);
   control.dataset.uiControl='button';
   control.dataset.uiButton='text';

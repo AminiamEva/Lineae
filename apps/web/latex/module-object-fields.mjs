@@ -19,8 +19,8 @@ function optionField(source,from,label=options){
 }
 
 const number='[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?';
-const point=new RegExp('\\(\\s*('+number+')\\s*,\\s*('+number+')\\s*\\)','y');
-export function plotCoordinates(source){
+const point=new RegExp('\\(\\s*('+number+')\\s*,\\s*('+number+')\\s*\\)','dy');
+export function coordinateEntries(source){
   const points=[];
   let at=trivia(source,0);
   while(at<source.length){
@@ -29,10 +29,13 @@ export function plotCoordinates(source){
     if(!pair)return null;
     const coordinates=pair.slice(1).map(Number);
     if(!coordinates.every(Number.isFinite))return null;
-    points.push(coordinates);
+    points.push({from:at,to:point.lastIndex,values:pair.slice(1),ranges:pair.indices.slice(1)});
     at=trivia(source,point.lastIndex);
   }
   return points;
+}
+export function plotCoordinates(source){
+  return coordinateEntries(source)?.map(point=>point.values.map(Number))??null;
 }
 
 function plotFields(source,from,to){
@@ -76,9 +79,9 @@ function diagramFields(source,from,to){
         if(!arrow.topLevel||!/^\\(?:arrow|ar)$/.test(arrow.value))continue;
         const at=start+first.index+arrow.end;
         const option=optionField(source,at,['箭头选项','Arrow options']);
-        if(option)fields.push({...option,grid});
+        if(option)fields.push({...option,grid,diagramArrow:true});
       }
-    }else fields.push(field(source,node.to,node.to,['新箭头选项','New arrow options'],{kind:'new-arrow',grid,allowEmpty:true}));
+    }else fields.push(field(source,node.to,node.to,['新箭头选项','New arrow options'],{kind:'new-arrow',grid,allowEmpty:true,diagramArrow:true}));
     if(separator.value==='\\\\'){row++;column=1;}
     else column++;
     start=from+separator.end;
@@ -113,7 +116,7 @@ function algorithmFields(source,from,to,environment){
       }
       const param=group(source,start);
       if(param&&param.end<=to){
-        result.push(field(source,start+1,param.end-1,label,{kind:'required',long:true,allowEmpty:true}));
+        result.push(field(source,start+1,param.end-1,label,{kind:'required',long:true,allowEmpty:true,statement:command}));
         if(['Function','Procedure','Call'].includes(command)){
           const next=trivia(source,param.end),args=group(source,next);
           if(args&&args.end<=to)result.push(field(source,next+1,args.end-1,['参数','Arguments'],{kind:'required',allowEmpty:true}));
@@ -129,7 +132,7 @@ function algorithmFields(source,from,to,environment){
       /^(?:\\(?:Statex?|End\w+|If|ElsIf|Else|While|For|ForAll|Until|Repeat|Return|Require|Ensure|Function|Procedure))$/.test(item.value))?.index??body.length);
     const newline=/\r|\n/.exec(source.slice(at,next));
     const range=span(source,at,newline?at+newline.index:next);
-    if(range.from<range.to)result.push(field(source,range.from,range.to,lineCommands.get(command),{algorithmLine:true}));
+    if(range.from<range.to)result.push(field(source,range.from,range.to,lineCommands.get(command),{algorithmLine:true,statement:command}));
   }
   if(environment==='algorithmic')return result;
   const bounds=delimiters(body,['\\;'],true)??[];
