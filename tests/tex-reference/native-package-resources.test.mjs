@@ -5,7 +5,7 @@ import {mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync
 import {tmpdir} from 'node:os';
 import {basename, dirname, join, resolve} from 'node:path';
 import test from 'node:test';
-import {nativeAttachedSnapshot} from '../apps/web/src/typesetting/rtex/project-snapshot.mjs';
+import {nativeAttachedSnapshot} from '../../apps/web/src/typesetting/rtex/project-snapshot.mjs';
 
 function compile(engine, directory, stem, {prepareMinted = false} = {}) {
   // TeX Live's stock restricted allowlist covers latexminted for the

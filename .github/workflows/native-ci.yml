@@ -188,9 +188,9 @@ jobs:
           export TEXMFCONFIG="$PWD/.native-tex/texlive/texmf-config"
           export TEXMFHOME="$PWD/.native-tex/texlive/texmf-home"
           "$bin/tlmgr" option repository "$TL_REPO"
-          "$bin/tlmgr" install minted svg xetex
+          "$bin/tlmgr" install minted upquote svg xetex
           "$bin/fmtutil-sys" --byfmt xelatex
-          node --test tests/native-package-resources.test.mjs
+          node --test tests/tex-reference/native-package-resources.test.mjs
       - name: Check saved numbered equations with LuaLaTeX
         if: runner.os == 'Linux' && !inputs.browser_only
         env:
