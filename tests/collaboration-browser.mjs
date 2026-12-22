@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {readFile,writeFile,mkdtemp,rm,rmdir} from 'node:fs/promises';
+import {readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {chromium} from 'playwright';
@@ -11,7 +11,7 @@ const file=join(dir,'sample.tex');
 const original=['\\documentclass{article}','\\begin{document}','Alpha.','','Beta.','','% untouched','\\end{document}',''].join('\r\n');
 await writeFile(file,original);
 const server=spawn(process.execPath,['scripts/serve.mjs','apps/web','0','--collab',file],
-  {stdio:['ignore','pipe','inherit'],windowsHide:true});
+  {stdio:['ignore','pipe','inherit'],windowsHide:true,env:{...process.env,LINEAE_COLLAB_STATE:join(dir,'room')}});
 let browser;
 try{
   const [output]=await once(server.stdout,'data');
@@ -112,11 +112,52 @@ try{
   assert.ok((await c.locator(rich).first().textContent()).includes('Private.'));
   const d=await client();
   assert.match(await d.locator(rich).first().textContent(),/^[XZ]lpha\./);
+  const peer=await a.getAttribute('body','data-collaboration')==='connected'?a:b;
+  await d.click('[data-source-mode=split]');
+  await d.locator(code+' .cm-line').filter({hasText:'Beta.'}).click();
+  await d.keyboard.press('End');
+  let dropped=false;
+  await d.route('**/collab',async route=>{
+    if(!dropped&&route.request().postDataJSON().change){
+      dropped=true;
+      const response=await route.fetch();
+      assert.ok((await response.json()).accepted);
+      await route.abort();
+    }else await route.continue();
+  });
+  await d.keyboard.insertText('Once');
+  await contains(peer,code,'Once');
+  await d.waitForSelector('body[data-collaboration=offline]',{state:'attached'});
+  await d.keyboard.insertText('Twice');
+  await contains(peer,code,'OnceTwice');
+  await d.waitForSelector('body[data-collaboration=connected]',{state:'attached'});
+  assert.equal((await d.locator(code).textContent()).match(/Once/g).length,1);
+  await d.getByRole('button',{name:'Version history'}).click();
+  await d.locator('#shared-revision option').first().waitFor({state:'attached'});
+  await peer.locator(code+' .cm-line').filter({hasText:'Beta.'}).click();
+  await peer.keyboard.press('End');
+  await peer.keyboard.insertText('Newer');
+  await contains(d,code,'Newer');
+  await d.locator('#shared-revision').selectOption('0');
+  await d.waitForFunction(()=>document.querySelector('dialog[open] textarea')?.value.includes('Alpha.\n\nBeta.'));
+  // A newer change since the list opened must not silently become the restore base.
+  assert.equal(await d.getByRole('button',{name:'Restore',exact:true}).isDisabled(),true);
+  await d.locator('dialog[open]').getByRole('button',{name:'Close',exact:true}).click();
+  await d.getByRole('button',{name:'Version history'}).click();
+  await d.locator('#shared-revision').selectOption('0');
+  await d.waitForFunction(()=>document.querySelector('dialog[open] textarea')?.value.includes('Alpha.\n\nBeta.'));
+  const download=d.waitForEvent('download');
+  await d.getByRole('button',{name:'Download .tex'}).click();
+  assert.equal(await readFile(await (await download).path(),'utf8'),original);
+  await d.getByRole('button',{name:'Restore',exact:true}).click();
+  await d.getByRole('button',{name:'Restore',exact:true}).click();
+  await peer.waitForFunction(selector=>!document.querySelector(selector).textContent.includes('Once'),code);
+  assert.ok((await peer.locator(code).textContent()).includes('Alpha.'));
+  await d.waitForFunction(selector=>!document.querySelector(selector).textContent.includes('Once'),code);
   assert.deepEqual(errors,[]);
   console.log('Collaborative rich/source editing, rebase, undo/redo, save and late join passed.');
 }finally{
   await browser?.close();
   server.kill();
-  await rm(file,{force:true});
-  await rmdir(dir);
+  await rm(dir,{recursive:true,force:true});
 }

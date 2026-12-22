@@ -1,5 +1,6 @@
 import {handleStorageId} from './project/handle-storage.mjs';
 import {joinDocument} from './editor/collaboration.mjs';
+import {showSharedHistory} from './ui/shared-history.js';
 import {fileConflictKind,writeBrowserFile} from './editor/file-write.mjs';
 import {nativeEditorRange,sourceOffsetAtEditorPosition} from './editor/native-text/editor-range.mjs';
 import {canBeginProseFormula,projectMixedDocument,projectTextDocument} from './editor/native-text/projection.mjs';
@@ -3450,7 +3451,7 @@ async function approveDocumentReplacement(ask=true) {
   const generation=documentGeneration;
   const sourceEditor=sourceView.editorView;
   const restoreSource=sourceEditor?.hasFocus;
-  const choice=ask&&draft!==savedSource?await saveChangesDialog(filename):'discard';
+  const choice=ask&&!draftIsSaved(draft)?await saveChangesDialog(filename):'discard';
   if(choice==='cancel'&&restoreSource&&sourceEditor===sourceView.editorView&&generation===documentGeneration){
     // A modal restores DOM focus before Chromium restores the editable range.
     sourceEditor.focus();
@@ -3464,6 +3465,10 @@ async function approveDocumentReplacement(ask=true) {
   return true;
 }
 function currentDocumentText(){return sourceView.hidden?source():sourceView.value;}
+function draftIsSaved(text){
+  if(sharedDocument?.unconfirmed)return false;
+  return text===savedSource || (sharedDocument?.saved && text===sourceView.value);
+}
 function useBlankDocumentSource(){
   documentAuthored=true;
   blankTitleGeneration=documentGeneration;
@@ -3549,7 +3554,7 @@ async function requestOpenDocument(){
 }
 document.querySelector('[data-tool=open]').onclick=requestOpenDocument;
 window.addEventListener('beforeunload',event=>{
-  try { if((sourceView.hidden?source():sourceView.value)===savedSource)return; } catch {}
+  try { if(draftIsSaved(currentDocumentText()))return; } catch {}
   event.preventDefault();
   event.returnValue='';
 });
@@ -6760,7 +6765,7 @@ projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.proble
   clearFileConflict,
   reportSaveConflict,
   saveProjectCopy,
-  approveOpen:newOrOpen => (sourceView.hidden?source():sourceView.value) === savedSource || confirm(newOrOpen
+  approveOpen:newOrOpen => draftIsSaved(currentDocumentText()) || confirm(newOrOpen
     ? t('保留当前单文件草稿并新建或打开工程？','Keep the current single-file draft and create or open a project?')
     : t('保留当前单文件草稿并打开工程？','Keep the current single-file draft and open a project?')),
   begin() {
@@ -8389,11 +8394,13 @@ function leaveSharedDocument(){
   if(!sharedDocument)return;
   sharedDocument.close();
   sharedDocument=undefined;
+  historyControl.remove();
   sourceView.reset(sourceView.value);
   window.history.replaceState(window.history.state,'',location.pathname+location.search);
   delete document.body.dataset.collaboration;
 }
 
+const historyControl=document.createElement('button');
 const roomKey=location.hash.match(/^#collab=([a-f0-9]{64})$/);
 if(roomKey && location.hostname==='127.0.0.1' && !window.lineaeDesktop){
   const generation=documentGeneration, initial=currentDocumentText();
@@ -8405,6 +8412,9 @@ if(roomKey && location.hostname==='127.0.0.1' && !window.lineaeDesktop){
       filename=name;
       sharedDocument=session;
       sourceView.reset(text,session);
+      historyControl.onclick=()=>showSharedHistory(session,name,reportFileError);
+      historyControl.textContent=t('版本历史','Version history');
+      documentStatus.notices.prepend(historyControl);
       document.body.dataset.collaboration='connected';
       scheduleEngine();
       syncUndoButtons();
@@ -8412,14 +8422,30 @@ if(roomKey && location.hostname==='127.0.0.1' && !window.lineaeDesktop){
       return true;
     },
     busy:()=>compositionActive,
+    catchUp(text){
+      if(sourceView.hidden && source()!==sourceView.value)throw new Error('stale');
+      const changes=textPatch(sourceView.value.replaceAll('\r\n','\n'),text.replaceAll('\r\n','\n'));
+      if(changes.length){
+        sourceView.applyRemote(changes);
+        refreshSharedDocument();
+      }
+    },
     apply(changes){
       if(sourceView.hidden && source()!==sourceView.value)throw new Error('stale');
       sourceView.applyRemote(changes);
       refreshSharedDocument();
     },
-    stopped(overlap){
+    connection(offline){
+      document.body.dataset.collaboration=offline?'offline':'connected';
+      historyControl.textContent=offline?t('离线，正在重连…','Offline, reconnecting…'):t('版本历史','Version history');
+      historyControl.disabled=offline;
+    },
+    stopped(reason){
       document.body.dataset.collaboration='stopped';
-      reportFileError(new Error(overlap
+      historyControl.textContent=t('同步已停止','Sync stopped');
+      historyControl.disabled=true;
+      if(reason===507)return reportFileError(t('服务器无法保存，请另存本地副本。','Server save failed. Save a local copy.'));
+      reportFileError(new Error(reason==='overlap'
         ? t('修改重叠，已停止同步。请另存当前副本。','Conflicting edits. Sync stopped. Save a local copy.')
         : t('协作连接中断，请另存当前副本。','Sync disconnected. Save a local copy.')));
     },

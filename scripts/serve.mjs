@@ -29,7 +29,7 @@ const types = {
 };
 
 const room = process.argv[4] === '--collab'
-  ? await (await import('./collab-room.mjs')).createRoom(process.argv[5])
+  ? await (await import('./collab-room.mjs')).createRoom(process.argv[5],process.env.LINEAE_COLLAB_STATE,root)
   : null;
 const server = createServer(async (request, response) => {
   try {
