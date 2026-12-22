@@ -5,11 +5,13 @@ import {ctexIntercharStretch, microtypeParameters, paragraphParameters, resolveL
 import {englishHyphenation} from './english-hyphenation.mjs';
 import {fandolPairs} from './fandol-pairs.mjs';
 import {fandolPunctuation} from './fandol-punctuation.mjs';
+import {scientificPackageConfiguration} from '../../latex/packages.mjs';
 
 const xe = Object.freeze({
   engine:'xelatex',version:2,
   capabilities:Object.freeze({resolution:'supported', browserLayout:'supported', cjk:'xecjk-paragraph', english:'supported'}),
   documentStyle:typesetProfile, englishHyphenation,
+  scientificPackageConfiguration,
   paragraphParameters(preamble) {
     const options = paragraphParameters(preamble, null, true);
     options.ctexDefaultStretch = usesCtex(preamble) && !/\blinestretch\s*=/.test(preamble);

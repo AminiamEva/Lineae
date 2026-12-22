@@ -1,6 +1,47 @@
 import {sourceStructure} from './source-structure.mjs';
 import {environmentEnd} from './tblr.mjs';
-function hasNumberedCaption(attrs) {
+function nodeChildren(node) {
+  if(typeof node?.forEach==='function') {
+    const children=[];
+    node.forEach((child,offset)=>children.push({node:child,offset}));
+    return children;
+  }
+  if(Array.isArray(node?.content)) return node.content.map((child,offset)=>({node:child,offset}));
+  return [];
+}
+
+function algorithmCaptionFromNode(node) {
+  const attrs = node?.attrs ?? {};
+  if (!(node?.type?.name === 'blockquote' && /^algorithm\*?$/.test(String(attrs.latexEnvironment ?? '')))) return null;
+  for (const {node: child} of nodeChildren(node)) {
+    if ((child.type?.name ?? child.type) !== 'paragraph' || !child.attrs?.algorithmCaption) continue;
+    const parts = [];
+    const walk = current => {
+      const name = current.type?.name ?? current.type;
+      if (name === 'text' || current.isText) { parts.push(current.text ?? ''); return; }
+      if (name === 'math' && current.attrs?.latex != null) { parts.push('$' + current.attrs.latex + '$'); return; }
+      if (name === 'hardBreak') { parts.push('\\\\'); return; }
+      for (const {node: nested} of nodeChildren(current)) walk(nested);
+    };
+    walk(child);
+    return parts.join('');
+  }
+  return attrs.caption ?? null;
+}
+
+function algorithmHasCaption(node) {
+  for (const {node: child} of nodeChildren(node)) {
+    if ((child?.type?.name ?? child?.type) === 'paragraph' && child.attrs?.algorithmCaption) return true;
+  }
+  return node?.attrs?.caption != null;
+}
+
+function hasNumberedCaption(node) {
+  const attrs = node?.attrs ?? node ?? {};
+  if (attrs.latexEnvironment && /^algorithm\*?$/.test(String(attrs.latexEnvironment))) {
+    if (!algorithmHasCaption(node)) return false;
+    return attrs.captionNumbered !== false && attrs.captionStarred !== true;
+  }
   if(attrs.caption===null || attrs.caption===undefined)return false;
   const source=attrs.figureSource??attrs.tblr?.source??attrs.tabularx?.source;
   const opening=typeof source==='string'?/^\s*\\begin\{((?:figure|table|sidewaysfigure|sidewaystable)\*?)\}/.exec(source):null;
@@ -35,12 +76,14 @@ function childrenOf(node) {
 function floatKindFor(node) {
   if(node.type?.name==='table') return node.attrs?.floatType??node.attrs?.floatKind??'table';
   if(['documentImage','subfigures'].includes(node.type?.name)) return node.attrs?.floatType??node.attrs?.floatKind??'figure';
+  if(node.type?.name==='blockquote'&&/^algorithm\*?$/.test(String(node.attrs?.latexEnvironment??'')))
+    return node.attrs?.floatType??'algorithm';
   return null;
 }
 
 function continuedFloat(node) {
   if(node.attrs?.continuedFloat===true) return true;
-  const source=node.attrs?.figureSource??node.attrs?.floatSource?.body??node.attrs?.source??'';
+  const source=node.attrs?.figureSource??node.attrs?.floatSource?.body??node.attrs?.environmentSource?.source??node.attrs?.source??'';
   return /(^|[^A-Za-z])\\ContinuedFloat(?![A-Za-z])/.test(String(source??''));
 }
 
@@ -106,7 +149,7 @@ export function documentNumbers(doc){
  const preamble=doc.attrs?.layoutPreamble??'';
  const profile=counterProfile(preamble),headings=new Map(headingOutline(doc).map(item=>[item.position,item]));
  profile.proofName=resolveChineseProfile({preamble}).names.proofname??null;
- const counters=Object.assign({chapter:0,section:0,subsection:0,subsubsection:0,equation:0,figure:0,table:0},profile.initialCounters??{}),objects=new Map(),labels=[],subAssignments=new WeakMap();let appendix=false;
+ const counters=Object.assign({chapter:0,section:0,subsection:0,subsubsection:0,equation:0,figure:0,table:0},profile.initialCounters??{}),objects=new Map(),labels=[],subAssignments=new WeakMap();let appendix=false,algorithmOrdinal=0;
  const floatTypes=Object.fromEntries(floatTypeConfiguration(preamble,{chapters:profile.chapters}).types);
  for(const [name,declaration] of Object.entries(floatTypes)){
   if(declaration.opaque)continue;
@@ -276,7 +319,10 @@ export function documentNumbers(doc){
    }
    const kind=floatKindFor(node);
    if(kind&&parent?.type.name!=='subfigures'){
-    const numbered=hasNumberedCaption(node.attrs)&&node.attrs.captionNumbered!==false&&node.attrs.captionStarred!==true;
+    const algorithm=kind==='algorithm'&&node.type?.name==='blockquote';
+    const previous=current;
+    const caption=algorithm?algorithmCaptionFromNode(node):null;
+    const numbered=hasNumberedCaption(node)&&node.attrs.captionNumbered!==false&&node.attrs.captionStarred!==true;
     const continued=continuedFloat(node);
     let number=null;
     const declaration=floatTypes[kind];
@@ -287,8 +333,19 @@ export function documentNumbers(doc){
      if(!continued&&!longtable)counters[counter]=(counters[counter]??0)+1;
      number=formatCounter(counter,{...counters},profile,appendix);
     }
-    current=record({number,title:node.attrs.caption??node.attrs.path??'',kind,type:kind,anchor:number?`${kind}.${number}`:null,position});
-    if(numbered)objects.set(position,current);add(node.attrs.label,current);
+    const algorithmAnchorKind=algorithm&&node.attrs?.floatProvider==='algorithm2e'?'algocf':kind;
+    if(algorithm)algorithmOrdinal+=1;
+    current=record({number,title:algorithm?(caption??node.attrs.caption??''):(node.attrs.caption??node.attrs.path??''),kind,type:kind,anchor:number?`${algorithmAnchorKind}.${number}`:null,position,...(algorithm&&{ordinal:algorithmOrdinal})});
+    if(numbered)objects.set(position,current);
+    if(algorithm){
+     const labels=Array.isArray(node.attrs.labels)&&node.attrs.labels.length
+       ? node.attrs.labels
+       : (node.attrs.label?[{key:node.attrs.label,beforeCaption:node.attrs.labelBeforeCaption===true}]:[]);
+     for(const entry of labels){
+      const target=entry.beforeCaption||!numbered?previous:current;
+      add(entry.key,target&&target.kind!=='label'?{...target,position}:target);
+     }
+    }else add(node.attrs.label,current);
     if(node.type.name==='subfigures'){
      if(node.attrs?.floatRow&&node.attrs?.floatRowIndependent){
       // floatrow (not subfloatrow) puts independent floats in one row: every
@@ -341,7 +398,61 @@ export function documentNumbers(doc){
     add(node.attrs?.label,childObject);
     return false;
    }
-   if(node.type.name==='label'&&position>=mutedUntil){
+   if(node.type.name==='blockquote'&&node.attrs?.algorithm2eSource){
+    const lines=node.attrs.algorithm2eSource.lines??[];
+    const algorithmRecord=current?.kind==='algorithm'?current:null;
+    nodeChildren(node).forEach((entry,index)=>{
+      const meta=lines[index];
+      if(!meta)return;
+      const lineNumber=meta.labelNumber==null?null:Number(meta.labelNumber);
+      const linePosition=position+1+entry.offset;
+      const lineAnchor=lineNumber==null?algorithmRecord?.anchor??null:
+        (algorithmRecord?.ordinal?`AlgoLine.${algorithmRecord.ordinal}.${lineNumber}`:
+          algorithmRecord?.anchor??null);
+      const lineRecord=record({
+        number:lineNumber==null?null:String(lineNumber),
+        title:meta.kind??'',kind:'line',type:'line',position:linePosition,
+        lineNumber,algorithmLine:true,
+        anchor:lineAnchor,
+      });
+      for(const key of meta.labels??[]){
+        add(key,lineNumber==null&&algorithmRecord?{...algorithmRecord,position:linePosition}:{...lineRecord});
+      }
+    });
+    return false;
+  }
+  if(node.type.name==='blockquote'&&node.attrs?.algorithmicSource){
+    const lines=node.attrs.algorithmicSource.lines??[];
+    const algorithmRecord=current?.kind==='algorithm'?current:null;
+    nodeChildren(node).forEach((entry,index)=>{
+      const meta=lines[index];
+      if(!meta)return;
+      const lineNumber=meta.labelNumber==null?null:Number(meta.labelNumber);
+      const linePosition=position+1+entry.offset;
+      const lineRecord=record({
+        number:lineNumber==null?null:String(lineNumber),
+        title:meta.kind??'',kind:'line',type:'line',position:linePosition,
+        lineNumber,algorithmLine:true,
+        anchor:algorithmRecord?.anchor??null,
+      });
+      const visit=child=>{
+        const type=child?.type?.name??child?.type;
+        if(type==='label'&&child.attrs?.key!=null){
+          add(child.attrs.key,{...lineRecord});
+          return;
+        }
+        if(typeof child?.forEach==='function'){
+          child.forEach(nested=>visit(nested));
+        }else if(Array.isArray(child?.content)){
+          child.content.forEach(visit);
+        }
+      };
+      visit(entry.node);
+    });
+    return false;
+  }
+  if(node.type.name==='label'&&position>=mutedUntil&&
+     !(parent?.type?.name==='paragraph'&&parent.attrs?.algorithmLine)){
      if(node.attrs?.command==='linelabel')
        add(node.attrs.key,record({number:null,title:'',kind:'line',type:'line',position}));
      else add(node.attrs.key,current.kind==='label'?{...current,position}:current);

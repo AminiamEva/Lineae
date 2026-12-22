@@ -1,0 +1,1072 @@
+{
+  "block": "3E",
+  "scope": "final acceptance matrix: 17 P IDs + 31 E IDs",
+  "generatedFrom": "tests/fixtures/xelatex-3e/acceptance.json",
+  "ids": [
+    {
+      "id": "P031",
+      "kind": "P",
+      "name": "verbatim",
+      "options": null,
+      "support": "safe-subset",
+      "fixture": [
+        "step15/p031-verbatim.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "P037",
+      "kind": "P",
+      "name": "algorithm",
+      "options": null,
+      "support": "safe-subset",
+      "fixture": [
+        "algorithm-step7.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "P044",
+      "kind": "P",
+      "name": "listings",
+      "options": null,
+      "support": "safe-subset",
+      "fixture": [
+        "listings-zh.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "P048",
+      "kind": "P",
+      "name": "algpseudocode",
+      "options": null,
+      "support": "safe-subset",
+      "fixture": [
+        "algorithmic-p048.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "P079",
+      "kind": "P",
+      "name": "minted",
+      "options": null,
+      "support": "raw",
+      "fixture": [
+        "minted-step6.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": null,
+        "rawSideEffects": "zero-process-write-network-js-verified"
+      },
+      "status": "pass",
+      "rawReason": "pygments, shell-escape-boundary, temp-capture",
+      "alignment": "unimplemented-by-design; Raw source fidelity verified"
+    },
+    {
+      "id": "P115",
+      "kind": "P",
+      "name": "fancyvrb",
+      "options": null,
+      "support": "safe-subset",
+      "fixture": [
+        "fancyvrb-step5-verbatim.tex",
+        "fancyvrb-step5-box.tex",
+        "fancyvrb-step5-myverbatim.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "P120",
+      "kind": "P",
+      "name": "algpseudocode",
+      "options": "noend",
+      "support": "safe-subset",
+      "fixture": [
+        "algorithmic-p120-noend.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "P349",
+      "kind": "P",
+      "name": "algorithm2e",
+      "options": "linesnumbered,ruled",
+      "support": "safe-subset",
+      "fixture": [
+        "algorithm2e-p349.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "P350",
+      "kind": "P",
+      "name": "algorithm2e",
+      "options": "ruled,lined,linesnumbered",
+      "support": "safe-subset",
+      "fixture": [
+        "algorithm2e-p350.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "P351",
+      "kind": "P",
+      "name": "algorithm2e",
+      "options": "ruled,linesnumbered",
+      "support": "safe-subset",
+      "fixture": [
+        "algorithm2e-p351.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "P352",
+      "kind": "P",
+      "name": "algorithm2e",
+      "options": "ruled,noend,linesnumbered,algosection",
+      "support": "safe-subset",
+      "fixture": [
+        "algorithm2e-p352.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "P353",
+      "kind": "P",
+      "name": "algorithm2e",
+      "options": "ruled,vlined",
+      "support": "safe-subset",
+      "fixture": [
+        "algorithm2e-p353.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "P415",
+      "kind": "P",
+      "name": "fancyvrb-ex",
+      "options": null,
+      "support": "raw",
+      "fixture": [
+        "step15/p415-fancyvrb-ex.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": null,
+        "rawSideEffects": "zero-process-write-network-js-verified"
+      },
+      "status": "pass",
+      "rawReason": "example-capture-and-typeset",
+      "alignment": "unimplemented-by-design; Raw source fidelity verified"
+    },
+    {
+      "id": "P633",
+      "kind": "P",
+      "name": "algorithmicx",
+      "options": null,
+      "support": "safe-subset",
+      "fixture": [
+        "algorithmic-p633.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "P939",
+      "kind": "P",
+      "name": "minted2",
+      "options": null,
+      "support": "raw",
+      "fixture": [
+        "minted2-step6.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": null,
+        "rawSideEffects": "zero-process-write-network-js-verified"
+      },
+      "status": "pass",
+      "rawReason": "pygments, shell-escape-boundary, legacy-minted-v2.9",
+      "alignment": "unimplemented-by-design; Raw source fidelity verified"
+    },
+    {
+      "id": "P980",
+      "kind": "P",
+      "name": "programsp",
+      "options": null,
+      "support": "raw",
+      "fixture": [
+        "step15/p980-programsp.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": null,
+        "rawSideEffects": "zero-process-write-network-js-verified"
+      },
+      "status": "pass",
+      "rawReason": "unresolved-provider",
+      "alignment": "unimplemented-by-design; Raw source fidelity verified"
+    },
+    {
+      "id": "P1063",
+      "kind": "P",
+      "name": "upquote",
+      "options": null,
+      "support": "safe-subset",
+      "fixture": [
+        "step15/p1063-upquote.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "E022",
+      "kind": "E",
+      "name": "verbatim",
+      "options": null,
+      "support": "structured",
+      "fixture": [
+        "step15/e022-verbatim.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "E036",
+      "kind": "E",
+      "name": "lcode",
+      "options": null,
+      "support": "safe-subset",
+      "fixture": [
+        "step10/step10-lcode.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "E044",
+      "kind": "E",
+      "name": "lstlisting",
+      "options": null,
+      "support": "safe-subset",
+      "fixture": [
+        "listings-zh.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass",
+      "knownNativeLimitation": "Direct CJK inside lstlisting lacks glyphs in real XeLaTeX; recorded by missing-glyph diagnostic without source loss (listings-step4-cjk-direct.tex)."
+    },
+    {
+      "id": "E045",
+      "kind": "E",
+      "name": "lstcode",
+      "options": null,
+      "support": "safe-subset",
+      "fixture": [
+        "step10/step10-lstcode-lstoutput.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "E075",
+      "kind": "E",
+      "name": "Verbatim",
+      "options": null,
+      "support": "safe-subset",
+      "fixture": [
+        "fancyvrb-step5-verbatim.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "E134",
+      "kind": "E",
+      "name": "sourcecode",
+      "options": null,
+      "support": "raw",
+      "fixture": [
+        "step15/raw-matrix.tex",
+        "step12/step12-raw.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": null,
+        "rawSideEffects": "zero-process-write-network-js-verified"
+      },
+      "status": "pass",
+      "rawReason": "class \\RenewDocumentEnvironment -> XSIM temp file write/listings read -> literal capture -> Raw",
+      "alignment": "unimplemented-by-design; Raw source fidelity verified"
+    },
+    {
+      "id": "E163",
+      "kind": "E",
+      "name": "LVerbatim",
+      "options": null,
+      "support": "raw",
+      "fixture": [
+        "step15/e163-lverbatim-unresolved.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": null,
+        "rawSideEffects": "zero-process-write-network-js-verified"
+      },
+      "status": "pass",
+      "rawReason": "unresolved-environment-provider",
+      "alignment": "unimplemented-by-design; Raw source fidelity verified"
+    },
+    {
+      "id": "E167",
+      "kind": "E",
+      "name": "algorithm",
+      "options": null,
+      "support": "safe-subset",
+      "fixture": [
+        "algorithm-step7.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "E177",
+      "kind": "E",
+      "name": "algorithmic",
+      "options": null,
+      "support": "safe-subset",
+      "fixture": [
+        "algorithmic-p048.tex",
+        "algorithmic-e177-algorithmic.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "E256",
+      "kind": "E",
+      "name": "strings",
+      "options": null,
+      "support": "safe-subset",
+      "fixture": [
+        "step11/step11-strings.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "E265",
+      "kind": "E",
+      "name": "source",
+      "options": null,
+      "support": "safe-subset",
+      "fixture": [
+        "step11/step11-source-result.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "E348",
+      "kind": "E",
+      "name": "lstoutput",
+      "options": null,
+      "support": "safe-subset",
+      "fixture": [
+        "step10/step10-lstcode-lstoutput.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "E364",
+      "kind": "E",
+      "name": "VerbatimOut",
+      "options": null,
+      "support": "raw",
+      "fixture": [
+        "step15/raw-matrix.tex",
+        "step12/step12-raw.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": null,
+        "rawSideEffects": "zero-process-write-network-js-verified"
+      },
+      "status": "pass",
+      "rawReason": "package fancyvrb write-file environment -> literal capture -> Raw",
+      "alignment": "unimplemented-by-design; Raw source fidelity verified"
+    },
+    {
+      "id": "E365",
+      "kind": "E",
+      "name": "alltt",
+      "options": null,
+      "support": "safe-subset",
+      "fixture": [
+        "step15/e365-alltt.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "E381",
+      "kind": "E",
+      "name": "fulldocumentlisting",
+      "options": null,
+      "support": "raw",
+      "fixture": [
+        "step15/raw-matrix.tex",
+        "step12/step12-raw.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": null,
+        "rawSideEffects": "zero-process-write-network-js-verified"
+      },
+      "status": "pass",
+      "rawReason": "style \\newtcblisting compilable/freeze pdf/run pdflatex -> literal capture -> Raw",
+      "alignment": "unimplemented-by-design; Raw source fidelity verified"
+    },
+    {
+      "id": "E423",
+      "kind": "E",
+      "name": "computercode",
+      "options": null,
+      "support": "safe-subset",
+      "fixture": [
+        "step10/step10-computercode.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "E454",
+      "kind": "E",
+      "name": "BVerbatim",
+      "options": null,
+      "support": "safe-subset",
+      "fixture": [
+        "fancyvrb-step5-box.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "E528",
+      "kind": "E",
+      "name": "MyVerbatim",
+      "options": null,
+      "support": "safe-subset",
+      "fixture": [
+        "fancyvrb-step5-myverbatim.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "E530",
+      "kind": "E",
+      "name": "noverb",
+      "options": null,
+      "support": "safe-subset",
+      "fixture": [
+        "step11/step11-noverb.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "E536",
+      "kind": "E",
+      "name": "SaveVerbatim",
+      "options": null,
+      "support": "raw",
+      "fixture": [
+        "step15/raw-matrix.tex",
+        "step12/step12-raw.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": null,
+        "rawSideEffects": "zero-process-write-network-js-verified"
+      },
+      "status": "pass",
+      "rawReason": "package fancyvrb deferred-save environment -> literal capture -> Raw",
+      "alignment": "unimplemented-by-design; Raw source fidelity verified"
+    },
+    {
+      "id": "E650",
+      "kind": "E",
+      "name": "Verbatim*",
+      "options": null,
+      "support": "safe-subset",
+      "fixture": [
+        "fancyvrb-step5-verbatim.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    },
+    {
+      "id": "E658",
+      "kind": "E",
+      "name": "Xverbatim",
+      "options": null,
+      "support": "raw",
+      "fixture": [
+        "step15/e658-xverbatim.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": null,
+        "rawSideEffects": "zero-process-write-network-js-verified"
+      },
+      "status": "pass",
+      "rawReason": "unresolved-environment-provider",
+      "alignment": "unimplemented-by-design; Raw source fidelity verified"
+    },
+    {
+      "id": "E682",
+      "kind": "E",
+      "name": "code",
+      "options": null,
+      "support": "raw",
+      "fixture": [
+        "step15/raw-matrix.tex",
+        "step12/step12-raw.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": null,
+        "rawSideEffects": "zero-process-write-network-js-verified"
+      },
+      "status": "pass",
+      "rawReason": "document xparse optional -> XSIM temp file write/lstinputlisting -> literal capture -> Raw",
+      "alignment": "unimplemented-by-design; Raw source fidelity verified"
+    },
+    {
+      "id": "E711",
+      "kind": "E",
+      "name": "exmyownlisting",
+      "options": null,
+      "support": "raw",
+      "fixture": [
+        "step15/raw-matrix.tex",
+        "step12/step12-raw.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": null,
+        "rawSideEffects": "zero-process-write-network-js-verified"
+      },
+      "status": "pass",
+      "rawReason": "unresolved-environment-provider",
+      "alignment": "unimplemented-by-design; Raw source fidelity verified"
+    },
+    {
+      "id": "E725",
+      "kind": "E",
+      "name": "insDLJS",
+      "options": null,
+      "support": "raw",
+      "fixture": [
+        "step15/raw-matrix.tex",
+        "step12/step12-raw.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": null,
+        "rawSideEffects": "zero-process-write-network-js-verified"
+      },
+      "status": "pass",
+      "rawReason": "package insdljs -> literal capture -> Raw (executable PDF JavaScript never runs)",
+      "alignment": "unimplemented-by-design; Raw source fidelity verified"
+    },
+    {
+      "id": "E733",
+      "kind": "E",
+      "name": "lstquestion",
+      "options": null,
+      "support": "raw",
+      "fixture": [
+        "step15/raw-matrix.tex",
+        "step12/step12-raw.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": null,
+        "rawSideEffects": "zero-process-write-network-js-verified"
+      },
+      "status": "pass",
+      "rawReason": "package exsheets-listings -> listings capture + jobname .lst temp file + question/solution counters -> Raw",
+      "alignment": "unimplemented-by-design; Raw source fidelity verified"
+    },
+    {
+      "id": "E748",
+      "kind": "E",
+      "name": "myjava",
+      "options": null,
+      "support": "raw",
+      "fixture": [
+        "step15/raw-matrix.tex",
+        "step12/step12-raw.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": null,
+        "rawSideEffects": "zero-process-write-network-js-verified"
+      },
+      "status": "pass",
+      "rawReason": "unresolved-environment-provider",
+      "alignment": "unimplemented-by-design; Raw source fidelity verified"
+    },
+    {
+      "id": "E754",
+      "kind": "E",
+      "name": "myverbatim",
+      "options": null,
+      "support": "raw",
+      "fixture": [
+        "step15/raw-matrix.tex",
+        "step12/step12-raw.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": null,
+        "rawSideEffects": "zero-process-write-network-js-verified"
+      },
+      "status": "pass",
+      "rawReason": "unresolved-environment-provider",
+      "alignment": "unimplemented-by-design; Raw source fidelity verified"
+    },
+    {
+      "id": "E773",
+      "kind": "E",
+      "name": "programlisting",
+      "options": null,
+      "support": "raw",
+      "fixture": [
+        "step15/e773-programlisting.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": null,
+        "rawSideEffects": "zero-process-write-network-js-verified"
+      },
+      "status": "pass",
+      "rawReason": "unresolved-environment-provider",
+      "alignment": "unimplemented-by-design; Raw source fidelity verified"
+    },
+    {
+      "id": "E793",
+      "kind": "E",
+      "name": "SourceCodeFrame",
+      "options": null,
+      "support": "raw",
+      "fixture": [
+        "step15/e793-sourcecodeframe.tex",
+        "step11/step11-sourcecodeframe-example.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": null,
+        "rawSideEffects": "zero-process-write-network-js-verified"
+      },
+      "status": "pass",
+      "rawReason": "unresolved-environment-provider",
+      "alignment": "unimplemented-by-design; Raw source fidelity verified"
+    },
+    {
+      "id": "E815",
+      "kind": "E",
+      "name": "verbatim*",
+      "options": null,
+      "support": "structured",
+      "fixture": [
+        "step15/e815-verbatim-star.tex"
+      ],
+      "checks": {
+        "provider": true,
+        "paramsOptions": true,
+        "supportLevel": true,
+        "focusedFixture": true,
+        "roundtrip": true,
+        "undoRedo": true,
+        "pdf": "real-xelatex-per-glyph-fonts-page-objects",
+        "rawSideEffects": null
+      },
+      "status": "pass"
+    }
+  ],
+  "untestedEnvironments": [],
+  "notes": [
+    "All supported IDs have focused fixtures, real XeLaTeX PDF evidence with per-glyph coordinates/fonts/page objects, source roundtrip and edit/undo/redo coverage.",
+    "All Raw IDs are source-faithful, never promoted, and verified free of process/write/network/JavaScript side effects in browser tests.",
+    "Raw visual alignment is intentionally unimplemented; source placeholders are not counted as visual acceptance."
+  ]
+}

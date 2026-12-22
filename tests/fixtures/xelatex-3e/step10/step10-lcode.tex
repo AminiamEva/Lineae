@@ -1,0 +1,18 @@
+\documentclass{memoir}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage{memsty}
+\begin{document}
+
+\textbf{MARKCMP}Compare first line text that wraps across more than one line in the memoir document so that the ordinary paragraph indentation and baseline skip can be measured from the real PDF output with confidence.
+
+\textbf{MARKBEFORE}Before wrapper.
+
+\begin{lcode}
+lead  two	trail
+$x$ % \alpha \textbf{literal}
+\begin{theindex} \item not structured
+中文 mixed English 123
+\end{lcode}
+
+\noindent\textbf{MARKAFTER}After wrapper.
+\end{document}

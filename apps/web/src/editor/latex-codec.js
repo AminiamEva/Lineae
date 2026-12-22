@@ -1,6 +1,7 @@
 import {codeListing,serializeListing} from '../../latex/code-listing.mjs';
+import {fancyvrbListing} from '../../latex/fancyvrb.mjs';
 import {richTableRow,wrapCell} from '../../latex/table-spans.mjs';
-import { importBlock, importBlocks } from '../../latex/blocks.mjs';
+import { importBlock, importBlocks, serializeAllttBlock, restoreDefinitionMathEnvironments } from '../../latex/blocks.mjs';
 import { listLabel, bulletLabel, bulletMarker } from '../../latex/list-numbering.mjs';
 import { escapeText, textCommands, serializeFootnote } from '../../latex/inline.mjs';
 import {breakableWordSource} from '../../latex/breakable-word.mjs';
@@ -19,6 +20,8 @@ import {CUSTOM_LIST_ENVIRONMENTS,serializeCustomList} from '../../latex/custom-l
 import {serializeTableStyle} from '../../latex/table-styles.mjs';
 import {theoremOpening} from '../../latex/theorem.mjs';
 import {serializeMulticolumn} from '../../latex/multicols.mjs';
+import {serializeAlgorithmicBlock} from '../../latex/algorithmic.mjs';
+import {serializeAlgorithm2eBlock} from '../../latex/algorithm2e.mjs';
 
 // MathLive placeholders are editing aids with no LaTeX meaning.
 const withoutPlaceholders = latex => latex.replace(/\\placeholder\{[^{}]*\}/g, '');
@@ -145,6 +148,69 @@ function serializeSourceList(node, serialize) {
     source.slice(0, edit.from) + edit.value + source.slice(edit.to), saved.source);
 }
 
+// Standard thebibliography keeps every untouched byte, including entries whose
+// source spelling is not the canonical export (\emph, line breaks). Only an
+// edited item body is spliced into its recorded range; a noncanonical body is
+// replaced there by its canonical serialization instead of discarding the edit.
+function serializeBibliographyList(node, serialize) {
+  const saved = node.attrs?.customListSource;
+  if (!saved || !Array.isArray(saved.items) || (node.content ?? []).length !== saved.count) return null;
+  const normalized = text => text.replace(/\r\n?/g, '\n');
+  const edits = [];
+  for (const part of saved.items) {
+    const item = node.content[part.index];
+    if (!item) return null;
+    const current = serialize(item).trim();
+    const original = (part.nodes ?? []).map(serialize).join('').trim();
+    if (current === original) continue;
+    const before = saved.source.slice(part.from, part.to);
+    const rawBody = listItemBody(item, serialize).trim();
+    if (normalized(before.trim()) === rawBody) continue;
+    if ((item.content ?? []).some(child => child.type === 'raw')) return null;
+    const leading = before.match(/^\s*/)[0];
+    const trailing = before.slice(leading.length).match(/\s*$/)[0];
+    const body = /\r\n/.test(before) ? rawBody.replace(/\n/g, '\r\n') : rawBody;
+    edits.push({from: part.from, to: part.to, value: leading + body + trailing});
+  }
+  return edits.reverse().reduce((source, edit) =>
+    source.slice(0, edit.from) + edit.value + source.slice(edit.to), saved.source);
+}
+
+
+// amsrefs direct data keeps every untouched entry, header and comment byte.
+// Field edits splice only the field value range; structural changes outside the
+// modeled key/type/fields keep the stored source instead of guessing a rewrite.
+function serializeAmsrefsList(node, serialize) {
+  const saved = node.attrs?.customListSource;
+  if (!saved || !Array.isArray(saved.items) || (node.content ?? []).length !== saved.count) return null;
+  const normalize = text => text.replace(/\r\n?/g, '\n');
+  const edits = [];
+  for (const entry of saved.items) {
+    const item = node.content[entry.index];
+    if (!item) return null;
+    const current = serialize(item).trim();
+    const original = (entry.nodes ?? []).map(serialize).join('').trim();
+    if (current === original) continue;
+    const fields = entry.fields ?? [];
+    const paragraphs = item.content ?? [];
+    if (paragraphs.length !== fields.length) return null;
+    for (const field of fields) {
+      const paragraph = paragraphs[field.index];
+      if (!paragraph) return null;
+      const currentField = serialize(paragraph).trim();
+      const originalField = (field.nodes ?? []).map(serialize).join('').trim();
+      if (normalize(currentField) === normalize(originalField)) continue;
+      if ((paragraph.content ?? []).some(child => child.type === 'raw')) return null;
+      const before = saved.source.slice(field.valueFrom, field.valueTo);
+      if (normalize(before.trim()) === normalize(currentField)) continue;
+      const value = /\r\n/.test(before) ? currentField.replace(/\n/g, '\r\n') : currentField;
+      edits.push({from: field.valueFrom, to: field.valueTo, value});
+    }
+  }
+  return edits.sort((a, b) => b.from - a.from).reduce((source, edit) =>
+    source.slice(0, edit.from) + edit.value + source.slice(edit.to), saved.source);
+}
+
 function storedListSource(node) {
   const stored = node.attrs?.customListSource?.source;
   return typeof stored === 'string' ? stored + '\n\n' : null;
@@ -213,6 +279,7 @@ export function serialize(node, options) {
     const owns = (...names) => names.some(name => stackCommands.has(name));
     const ulForeEm = latexStack.some(entry => entry?.ulforem);
     if (owns('hyp')) value = '\\hyp{}';
+    if (owns('thinSpace')) value = '\\,';
     // Wrap in a fixed mark order so nesting (and therefore the bytes) does not
     // flip between canonicalizations of the same content.
     const orderedMarks = [...(node.marks ?? [])].sort((a,b)=>String(a.type).localeCompare(String(b.type)));
@@ -267,8 +334,23 @@ export function serialize(node, options) {
     case 'codeBlock': {
       const language=node.attrs?.language;
       const saved=node.attrs?.listingSource;
-      const listing=saved && codeListing(saved);
-      if(listing) return serializeListing(saved,listing,language??null,(node.content??[]).map(child=>child.text??'').join(''));
+      const savedProfile=node.attrs?.listingProfile;
+      const listing=saved && (savedProfile?.kind === 'fancyvrb'
+        ? fancyvrbListing(saved, savedProfile.environment)
+        : codeListing(saved, savedProfile?.wrapper ? {profile: savedProfile} : undefined));
+      if(listing){
+        const profile=node.attrs?.listingProfile;
+        const attributes=profile?{
+          caption:node.attrs?.caption??null,
+          label:node.attrs?.label??null,
+          dialect:node.attrs?.dialect??null,
+          originalCaption:profile.caption??null,
+          originalLabel:profile.label??null,
+          originalLanguage:profile.language??listing.language??null,
+          originalDialect:profile.dialect??listing.dialect??null,
+        }:null;
+        return serializeListing(saved,listing,language??null,(node.content??[]).map(child=>child.text??'').join(''),attributes);
+      }
       if(language==='tikz') return (node.content??[]).map(child=>child.text??'').join('')+'\n\n';
       const option=/^[A-Za-z0-9+_-]+$/.test(language??'') ? '[language='+language+']' : '';
       return '\\begin{lstlisting}'+option+'\n'+(node.content??[]).map(child=>child.text??'').join('')+'\n\\end{lstlisting}\n\n';
@@ -315,6 +397,7 @@ export function serialize(node, options) {
     case 'tableOfContents': return '\\tableofcontents\n\n';
     case 'listOfFigures': return '\\listoffigures\n\n';
     case 'listOfTables': return '\\listoftables\n\n';
+    case 'listOfAlgorithms': return '\\listofalgorithms\n\n';
     case 'pageBreak': return '\\newpage\n\n';
     case 'multiColumn': {
       const saved=serializeMulticolumn(node,serialize);
@@ -322,8 +405,14 @@ export function serialize(node, options) {
       const environment=node.attrs.starred?'multicols*':'multicols';
       return '\\begin{'+environment+'}{'+(node.attrs.count??2)+'}\n'+content+'\\end{'+environment+'}\n\n';
     }
-    case 'blockquote': return node.attrs?.tabbingSource
+    case 'blockquote': return node.attrs?.algorithmicSource
+      ? serializeAlgorithmicBlock(node,serialize)??node.attrs.algorithmicSource.source
+      : node.attrs?.algorithm2eSource
+      ? serializeAlgorithm2eBlock(node,serialize)??node.attrs.algorithm2eSource.source
+      : node.attrs?.tabbingSource
       ? serializeTabbing(node,serialize)??node.attrs.tabbingSource.source
+      : node.attrs?.allttSource
+      ? serializeAllttBlock(node)??node.attrs.allttSource.source
       : node.attrs?.environmentSource
       ? serializeTextEnvironment(node,serialize)??node.attrs.environmentSource.source
       : '\\begin{quote}\n' + content + '\\end{quote}\n\n';
@@ -350,7 +439,16 @@ export function serialize(node, options) {
         if (typeof stored === 'string') return stored + '\n\n';
         return '\\begin{' + custom + '}\n' + content + '\\end{' + custom + '}\n\n';
       }
-      const source = serializeSourceList(node, serialize);
+      const kind = node.attrs?.listVariant?.kind;
+      if (kind === 'theindex') {
+        const source = serializeBibliographyList(node, serialize);
+        if (source !== null) return /\r?\n$/.test(source) ? source : source + '\n\n';
+      }
+      const source = kind === 'thebibliography'
+        ? serializeBibliographyList(node, serialize)
+        : kind === 'amsrefs'
+        ? serializeAmsrefsList(node, serialize)
+        : serializeSourceList(node, serialize);
       if (source !== null) return source + '\n\n';
       const stored = storedListSource(node);
       if (stored !== null) return stored;
@@ -378,7 +476,11 @@ export function serialize(node, options) {
     }
     case 'descriptionItem': return '\\item[' + node.attrs.term + '] ' + content.trim() + '\n';
     case 'mathBlock': {
-      const latex = withoutPlaceholders(node.attrs.latex);
+      const rawLatex = withoutPlaceholders(node.attrs.latex);
+      const latex = node.attrs.mathWrappers?.length
+        ? restoreDefinitionMathEnvironments(rawLatex, node.attrs.mathWrappers) ?? rawLatex
+        : rawLatex;
+      if (node.attrs.mathWrapperRoot) return latex + '\n\n';
       const delimiter = node.attrs.delimiter;
       if (delimiter === '$$') return '$$' + latex + '$$\n\n';
       if (delimiter === 'equation' || delimiter === 'equation*' || delimiter === 'displaymath') {
@@ -407,6 +509,12 @@ export function serialize(node, options) {
       return '\\' + command + left + '{' + (node.attrs.text ?? '') + '}' + offset;
     }
     case 'label': return serializeReference(node.attrs,'label');
+    case 'index': return serializeReference(node.attrs,'index');
+    case 'acronym': return node.attrs.sourceCommand;
+    case 'acronymList': return node.attrs.source;
+    case 'glossary': return node.attrs.sourceCommand;
+    case 'glossaryList': return node.attrs.source;
+    case 'rawInline':
     case 'raw': return node.attrs.source;
     case 'hardBreak': return '\\\\\n';
     case 'table': {

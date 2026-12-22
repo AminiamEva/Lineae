@@ -1,7 +1,73 @@
 import {sourceStructure} from './source-structure.mjs';
+import {scientificPackageConfiguration} from './packages.mjs';
+import {scientificMathAlphabets} from './math-symbols.mjs';
+import {scientificSourceCommands} from './scientific-symbols.mjs';
+import {verifiedXeAlphabet} from './xe-alphabet-fonts.mjs';
 
 const standalone = /^(?:(?:align|alignat|flalign|gather|multline|equation|eqnarray)\*?|displaymath)$/;
 const inner = /^(?:[pbBvV]?matrix|cases|array|smallmatrix|aligned|alignedat|split|gathered)$/;
+
+const sourceOnlyCommands = new Map([
+  ['siunitx', ['num', 'numlist', 'numrange', 'qty', 'qtylist', 'qtyrange', 'unit', 'SI', 'SIlist', 'SIrange', 'si', 'ang']],
+  ['mhchem', ['ce', 'pu']],
+  ['pbsifont', ['bsifamily']],
+]);
+const equationMetadata = new Set(['label', 'tag', 'notag', 'nonumber', 'intertext', 'shortintertext']);
+const scientificMathContexts = new WeakMap();
+
+function boldMacroUsers(definitions, alphabets) {
+  const bold = new Set([...alphabets].filter(([, alphabet]) => alphabet.owner === 'bm').map(([name]) => name));
+  if (!bold.size) return bold;
+  const callers = new Map();
+  for (const [name, definition] of definitions ?? []) {
+    if (typeof definition?.body !== 'string') continue;
+    for (const token of sourceStructure(definition.body, {groupMath: false})) {
+      if (token.kind !== 'command') continue;
+      const callee = token.value.slice(1);
+      if (!callers.has(callee)) callers.set(callee, new Set());
+      callers.get(callee).add(name);
+    }
+  }
+  // Walk from the bold commands through their callers, visiting each name once.
+  for (const name of bold) for (const caller of callers.get(name) ?? []) bold.add(caller);
+  return bold;
+}
+
+export function scientificMathSourceOnly(latex, {engine, environmentDefinitions} = {}) {
+  if (engine !== 'xelatex' || !environmentDefinitions) return false;
+  let context = scientificMathContexts.get(environmentDefinitions);
+  if (!context) {
+    const configuration = scientificPackageConfiguration(environmentDefinitions.preamble);
+    const packages = new Set(configuration.declarations.map(load => load.name));
+    for (const load of environmentDefinitions.packages ?? []) {
+      if (sourceOnlyCommands.has(load.name)) packages.add(load.name);
+    }
+    const commands = new Set([...packages].flatMap(name => sourceOnlyCommands.get(name) ?? []));
+    const alphabets = scientificMathAlphabets(configuration, environmentDefinitions.packages);
+    for (const name of alphabets.keys()) commands.add(name);
+    for (const name of scientificSourceCommands(configuration, environmentDefinitions.packages))
+      commands.add(name);
+    for (const name of boldMacroUsers(environmentDefinitions.commands, alphabets)) commands.add(name);
+    context = {packages, commands, alphabets};
+    scientificMathContexts.set(environmentDefinitions, context);
+  }
+  if (!context.packages.size && !context.commands.size) return false;
+  if (verifiedXeAlphabet(latex, environmentDefinitions.preamble, context.alphabets)) return false;
+  if (context.packages.has('mathabx') && latex.includes('+') && /^[A-Za-z0-9+.\s]+$/.test(latex)) return true;
+  if (!latex.includes('\\')) return false;
+  // mathtext and the corpus-owned mathe styles execute macros the frontend
+  // cannot prove. Keep every command-bearing formula source-faithful.
+  if (context.packages.has('mathtext') || context.packages.has('mathe')) return true;
+  for (const token of sourceStructure(latex)) {
+    if (token.kind === 'command' && context.commands.has(token.value.slice(1))) return true;
+  }
+  const errors = globalThis.MathLive?.validateLatex?.(latex) ?? [];
+  return errors.some(error => {
+    if (error.code !== 'unknown-command') return false;
+    const name = /^\\([A-Za-z]+)$/.exec(error.arg ?? '')?.[1];
+    return name && !equationMetadata.has(name) && !environmentDefinitions.commands?.has(name);
+  });
+}
 
 export function displayEnvironment(latex) {
   const name = /^\s*\\begin\{([^{}]+)\}/.exec(latex)?.[1];
@@ -34,7 +100,7 @@ export function supportedMathBody(latex) {
     environments.push({name, groups});
     const rest = latex.slice(token.end).replace(/^(?:\s|%[^\r\n]*)*/, '');
     if (!inner.test(name)) return false;
-    if (name === 'array' && !/^\{[lcr|]+\}/.test(rest)) return false;
+    if (name === 'array' && !/^(?:\[[tcb]\]\s*)?\{[lcr|]+\}/.test(rest)) return false;
     if (name === 'alignedat' && !/^(?:\[[tcb]\]\s*)?\{[1-9]\d*\}/.test(rest)) return false;
     if (/^(?:aligned|gathered)$/.test(name) && /^\[(?![tcb]\])/.test(rest)) return false;
   }

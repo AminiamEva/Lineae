@@ -1,0 +1,34 @@
+\documentclass{scrguide}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\begin{document}
+
+\noindent\textbf{MARKLSTCODE}Default KOMA wrapper.
+
+\begin{lstcode}
+	\section{中文} % \alpha $x$
+	\textbf{not executed}	tabbed
+	中文 mixed English 123
+\end{lstcode}
+
+\noindent\textbf{MARKLSTCODEOVERRIDE}Instance options override defaults.
+
+\begin{lstcode}[numbers=left,firstnumber=7,stepnumber=2]
+	\section{override}
+	\label{instancelabel}
+\end{lstcode}
+
+\noindent\textbf{MARKLSTOUTPUT}Output style wrapper.
+
+\begin{lstoutput}
+	first output line
+	\textbf{literal output} $x$ % \alpha
+	中文 mixed English 123
+	a very long output line that should wrap with the output style breaklines and prebreak arrow to verify the KOMA output style instance listing options and continuation geometry
+\end{lstoutput}
+
+\noindent\textbf{MARKESCAPE}Listings escape only.
+
+\begin{lstcode}[escapeinside={(*@}{@*)}]
+	plain $x$ \% (*@$\alpha + x$@*) text
+\end{lstcode}
+\end{document}

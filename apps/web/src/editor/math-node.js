@@ -11,6 +11,16 @@ import { createFormulaField, installMathFieldStyle } from './math-field-style.js
 import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 import { containedMathEdit, mathSourceComments } from './math-align.mjs';
 import {xeMathOptions} from '../typesetting/paragraph-parameters.mjs';
+import {parseEnvironmentDefinitions} from '../../latex/environment-definitions.mjs';
+import {replaceXeAlphabetArgument, replaceXeAlphabetAtom, verifiedXeAlphabet} from '../../latex/xe-alphabet-fonts.mjs';
+
+function assignFieldValue(field, value, setOptions) {
+  const smart=field._getOption?.('smartFence');
+  if(smart&&field._setOptions)field._setOptions({smartFence:false});
+  if(setOptions)field.setValue(value,setOptions);
+  else field.value=value;
+  if(smart&&field._setOptions)field._setOptions({smartFence:true});
+}
 
 // Standard LaTeX builds every math style of an indexed radical. The cost
 // multiplies for nested indices; parallel radicals and square roots stay cheap.
@@ -30,8 +40,29 @@ function indexedRootDepth(latex){
 const integralLimits = /(?<!\\)\\(i{1,3}nt|oint|idotsint)(?![A-Za-z]|\s*\\(?:limits|nolimits|displaylimits)(?![A-Za-z]))/g;
 const projectedIntegralLimits = /(\\(?:i{1,3}nt|oint|idotsint))\\displaylimits(?![A-Za-z])/g;
 
+let macroPreamble = null;
+let macroCache = {};
+function documentMathMacros(preamble) {
+  if (preamble === macroPreamble) return macroCache;
+  macroPreamble = preamble;
+  macroCache = {};
+  for (const [name, command] of parseEnvironmentDefinitions(preamble).commands) {
+    const arity = command.arity ?? [];
+    const args = Number(arity[0] ?? 0);
+    if (arity.length > 1 || !Number.isInteger(args) || args < 0 || args > 9) continue;
+    macroCache[name] = {args, def: command.body, captureSelection: false};
+  }
+  return macroCache;
+}
+
 function mathFieldSource(latex, options) {
-  const source = mathEditorSource(latex, options);
+  const alphabet = options.alphabet;
+  let source = mathEditorSource(alphabet?.aliasProjection ?? latex, options);
+  if (alphabet?.compound) {
+    source = source.replace(/\\(?:bm|boldsymbol|hm|heavysymbol)(?![A-Za-z])/g, '\\mathnormal');
+  } else if (alphabet && !alphabet.aliasProjection && alphabet.command !== alphabet.editorCommand) {
+    source = source.replace(new RegExp('\\\\' + alphabet.command + '(?![A-Za-z])'), '\\' + alphabet.editorCommand);
+  }
   return options.intLimits ? source.replace(integralLimits, '\\$1\\displaylimits') : source;
 }
 
@@ -59,6 +90,8 @@ function normalizeWithScratch(latex, options) {
     document.body.append(host);
   }
   scratchField.setAttribute('default-mode', options.inline ? 'inline-math' : 'math');
+  scratchField._setOptions({defaultMode:options.inline?'inline-math':'math'});
+  if(options.xe)scratchField._setOptions({macros:{...scratchField._getOption('macros'),...(options.macros??{})}});
   scratchField.value = mathFieldSource(latex, options);
   // A newly assigned field returns its verbatim input until the root is
   // edited. Compare the same serialization used by an edited live field.
@@ -697,34 +730,93 @@ export const MathNode = Node.create({
       field.setAttribute('data-lineae-no-math-menu', '');
       const defaultMode=node.isBlock ? 'math' : 'inline-math';
       field.setAttribute('default-mode',defaultMode);
+      const usesXe=()=>editor.options.element.closest('[data-engine]')?.dataset.engine === 'xelatex';
+      let baseMacros={};
+      let alphabet=null;
+      const refreshAlphabet=()=>{
+        const preamble=editor.state.doc.attrs.layoutPreamble??'';
+        const next=usesXe() ? verifiedXeAlphabet(node.attrs.latex,preamble) : null;
+        if(next?.name===alphabet?.name && next?.command===alphabet?.command &&
+          next?.adjacent===alphabet?.adjacent && next?.nested===alphabet?.nested &&
+          next?.mixed===alphabet?.mixed && next?.style===alphabet?.style && next?.operatorLimits===alphabet?.operatorLimits &&
+          next?.inkScale===alphabet?.inkScale && next?.compound===alphabet?.compound &&
+          next?.sideScripts===alphabet?.sideScripts &&
+          next?.accent?.glyph===alphabet?.accent?.glyph && next?.accent?.name===alphabet?.accent?.name &&
+          next?.accent?.scale===alphabet?.accent?.scale && next?.accent?.shift===alphabet?.accent?.shift &&
+          next?.accent?.overlap===alphabet?.accent?.overlap &&
+          next?.scriptFont?.name===alphabet?.scriptFont?.name &&
+          next?.aliasProjection===alphabet?.aliasProjection)return false;
+        alphabet=next;
+        field.toggleAttribute('read-only', Boolean(alphabet?.aliasProjection));
+        const registers={...field._getOption('registers'),lineaeXeAlphabet:alphabet ?? undefined};
+        if(usesXe()){
+          registers.lineaeXeFractions=1;
+          registers.fboxsep??={dimension:3};
+          registers.fboxrule??={dimension:.4};
+          registers.thinmuskip={glue:{dimension:3,unit:'mu'}};
+          registers.medmuskip={glue:{dimension:4,unit:'mu'}};
+          registers.thickmuskip={glue:{dimension:5,unit:'mu'}};
+        }
+        field._setOptions({registers});
+        return true;
+      };
       const configureField=()=>{
         const options={defaultMode,mathVirtualKeyboardPolicy:'manual',popoverPolicy:'off',inlineShortcuts:{},
           smartMode:false,smartSuperscript:false,environmentPopoverPolicy:'off',mathModeSpace:'\\space'};
         if(smartFences!==undefined)options.smartFence=smartFences;
         field._setOptions(options);
+        if(usesXe()){
+          baseMacros={...field._getOption('macros')};
+          field._setOptions({macros:{...baseMacros,...mathOptions().macros}});
+          refreshAlphabet();
+        }
+        const registers={...field._getOption('registers')};
+        if(usesXe()){
+          registers.lineaeXeFractions=1;
+          // Prior to connection the register map is empty. Supply the class
+          // defaults for framed math and the three TeX inter-atom skips.
+          registers.fboxsep??={dimension:3};
+          registers.fboxrule??={dimension:.4};
+          registers.thinmuskip={glue:{dimension:3,unit:'mu'}};
+          registers.medmuskip={glue:{dimension:4,unit:'mu'}};
+          registers.thickmuskip={glue:{dimension:5,unit:'mu'}};
+        }else delete registers.lineaeXeFractions;
+        field._setOptions({registers});
       };
       // MathLive accepts its initial options before connection. Applying them
       // to a mounted field serializes and reparses an already shaped formula.
       let configuredBeforeMount=typeof field._setOptions==='function';
       if(configuredBeforeMount)configureField();
-      const usesXe=()=>editor.options.element.closest('[data-engine]')?.dataset.engine === 'xelatex';
       function mathOptions() {
+        const preamble=editor.state.doc.attrs.layoutPreamble??'';
         return usesXe()
-          ? xeMathOptions(editor.state.doc.attrs.layoutPreamble??'') : {};
+          ? {...xeMathOptions(preamble),macros:documentMathMacros(preamble)} : {macros:{}};
       }
       function editingOptions() {
-        return {inline:!node.isBlock, xe:usesXe(), intLimits:mathOptions().intLimits === true &&
+        const options=mathOptions();
+        return {inline:!node.isBlock, xe:usesXe(), macros:options.macros, alphabet, intLimits:options.intLimits === true &&
           !node.attrs.latex.includes('\\displaylimits')};
       }
       function documentValue(value) {
         const options=editingOptions();
+        if (alphabet && alphabet.command !== alphabet.editorCommand) {
+          value = value.replace(new RegExp('\\\\' + alphabet.editorCommand + '(?![A-Za-z])'),
+            '\\' + alphabet.command);
+        }
         return mathDocumentSource(options.intLimits?value.replace(projectedIntegralLimits,'$1'):value,node.attrs.latex,options);
       }
       let appliedIntLimits=editingOptions().intLimits;
+      let appliedMacros=JSON.stringify(mathOptions().macros);
       function refreshMathOptions() {
+        const alphabetChanged=refreshAlphabet();
         const options=editingOptions();
-        if (options.intLimits===appliedIntLimits) return;
+        const macros=JSON.stringify(options.macros);
+        if (!alphabetChanged && options.intLimits===appliedIntLimits && macros===appliedMacros) return;
         appliedIntLimits=options.intLimits;
+        if(macros!==appliedMacros){
+          appliedMacros=macros;
+          field._setOptions({macros:{...baseMacros,...options.macros}});
+        }
         fieldSpelling.delete(field);
         field.value=mathFieldSource(node.attrs.latex,options);
         lastFieldValue=field.value;
@@ -805,14 +897,57 @@ export const MathNode = Node.create({
       let scriptCleanupQueued = false;
       let lastFieldValue;
       function commitField() {
-        if (!field.isConnected || !field._mathfield) return;
+        if (!field.isConnected || !field._mathfield || alphabet?.aliasProjection) return;
         const position = getPos();
         // ProseMirror may reuse a node view for an equal replacement node.
         // Its object identity is not an editing version; its content is.
         if (!Number.isInteger(position) || !editor.state.doc.nodeAt(position)?.eq(node)) return;
-        const value = editedFieldValue(field, node.attrs.latex);
+        let value = editedFieldValue(field, node.attrs.latex);
+        let alphabetSource = null;
+        // Replacing all selected glyphs can drop MathLive's variant.
+        // A contiguous replacement still belongs to the author's command.
+        if (alphabet) {
+          const preamble = editor.state.doc.attrs.layoutPreamble;
+          const wrapper = alphabet.wrapped ? alphabet.command : undefined;
+          let proposed;
+          let supported;
+          if (alphabet.adjacent || alphabet.nested || alphabet.operatorLimits || alphabet.compound || alphabet.accent) {
+            proposed = containedMathLatex(node.attrs.latex, value, field, editingOptions());
+            supported = proposed && verifiedXeAlphabet(proposed, preamble);
+            if (!supported) proposed = replaceXeAlphabetAtom(node.attrs.latex, value, wrapper);
+          } else {
+            let projected = value.trim();
+            if (alphabet.style) {
+              // MathLive can serialize a localized style as {\scriptstyle B}.
+              const content = projected.startsWith('{') && projected.endsWith('}')
+                ? projected.slice(1, -1).trimStart() : projected;
+              if (content.startsWith(alphabet.style) && !/[A-Za-z]/.test(content[alphabet.style.length] ?? ''))
+                projected = content.slice(alphabet.style.length).trim();
+            }
+            const letters = alphabet.mixed ? projected.replace(/\\mathnormal\{([^{}]+)\}/g, '$1') :
+              new RegExp('^\\\\' + alphabet.editorCommand + '\\{([^{}]+)\\}$').exec(projected)?.[1] ?? projected;
+            proposed = replaceXeAlphabetArgument(node.attrs.latex, letters, wrapper);
+          }
+          supported ||= proposed && verifiedXeAlphabet(proposed, preamble);
+          alphabetSource = supported ? proposed : node.attrs.latex;
+          const shown = mathFieldSource(alphabetSource, editingOptions());
+          if (field.value !== shown) {
+            assignFieldValue(field, shown, {silenceNotifications:true});
+            field.position = field.lastOffset;
+            value = editedFieldValue(field, node.attrs.latex);
+          }
+          if (!supported) {
+            lastFieldValue = field.value;
+            const status = document.querySelector('#status');
+            if (status) {
+              status.hidden = false;
+              status.textContent = t('此公式的这项更改需要在源码中完成。', 'Make this formula change in Source.');
+            }
+            return;
+          }
+        }
         const options=editingOptions();
-        const latex = containedMathLatex(node.attrs.latex, value, field, options) ?? documentValue(value);
+        const latex = alphabetSource ?? containedMathLatex(node.attrs.latex, value, field, options) ?? documentValue(value);
         lastFieldValue = field.value;
         if (node.attrs.latex === latex) return;
         if(latex.includes('\\sqrt[')){
@@ -1283,7 +1418,9 @@ export const MathNode = Node.create({
 export const MathBlock = MathNode.extend({
   name: 'mathBlock',
   addAttributes() {
-    return {...this.parent(), labelSource:{default:null,rendered:false}, labelBefore:{default:false,rendered:false}};
+    return {...this.parent(), labelSource:{default:null,rendered:false}, labelBefore:{default:false,rendered:false},
+      mathWrappers:{default:null,rendered:false}, mathWrapperRoot:{default:null,rendered:false},
+      mathArrayColumnSep:{default:null,rendered:false}};
   },
   group: 'block',
   inline: false,

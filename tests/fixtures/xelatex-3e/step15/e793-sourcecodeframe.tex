@@ -1,0 +1,15 @@
+\documentclass{article}
+\newenvironment{lstcode}{\verbatim}{\endverbatim}
+\begin{lstcode}
+\newenvironment{SourceCodeFrame}{\begin{addmargin*}[1em]{-1em}\begin{minipage}{\linewidth}\rule{\linewidth}{2pt}}{\rule[.25\baselineskip]{\linewidth}{2pt}\end{minipage}\end{addmargin*}}
+\end{lstcode}
+\begin{document}
+\textbf{MARKE793}
+
+\begin{SourceCodeFrame}
+	\begin{lstcode}
+		\section{example}
+		% 中文 English mixed 123
+	\end{lstcode}
+\end{SourceCodeFrame}
+\end{document}

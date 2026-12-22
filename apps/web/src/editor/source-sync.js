@@ -9,23 +9,125 @@ import { eolAt } from '../../latex/eol.mjs';
 import { importBlocks, serialize } from './latex-codec.js';
 import {serializeTblr,serializeSourceTable,environmentEnd} from '../../latex/tblr.mjs';
 import {serializeTabbing} from '../../latex/tabbing.mjs';
-import {sourceStructure} from '../../latex/source-structure.mjs';
+import {groupEnd,sourceStructure} from '../../latex/source-structure.mjs';
+import {inlineContent,restoreDefinitionMathEnvironments,definitionMathWrapperSpans} from '../../latex/blocks.mjs';
 import {headingAt} from '../../latex/headings.mjs';
 import {textCommands,ignoredInlineLayoutAt} from '../../latex/inline.mjs';
-import {inlineMathBody} from '../../latex/math-delimiters.mjs';
+import {inlineMathBody,withoutPlaceholders} from '../../latex/math-delimiters.mjs';
 import {serializeSourceFigure,tikzDrawingRanges} from '../../latex/images.mjs';
 import {serializeTextEnvironment} from '../../latex/text-environments.mjs';
+import {serializeAlgorithm2eBlock} from '../../latex/algorithm2e.mjs';
 import {serializeCustomList} from '../../latex/custom-lists.mjs';
 import {parseTableFloat,sizeCommand} from '../../latex/table-floats.mjs';
 import {markedRuns} from './native-text/prose-runs.mjs';
 import {kernelPictureUnit,pictureLabelChange} from '../../latex/picture.mjs';
 import {colorContext,bodyColorContext} from '../../latex/colors.mjs';
 import {loadEnvironmentDefinitions} from '../../latex/environment-definitions.mjs';
+import {createAcronymContext} from '../../latex/acronyms.mjs';
+import {createGlossaryContext, finalizeGlossaryLists} from '../../latex/glossaries.mjs';
 
 // This is a projection of the authoritative source, not a second document.
 // A rich edit may only replace a block whose original spelling round-trips
 // exactly. All other bytes (including comments, macros and separators) survive.
 const typingGap = node => node.type === 'paragraph' && !node.content?.length && !serialize(node).trim();
+
+// Enter creates an insertion point before a second Enter exits a quote.
+// TeX has no corresponding paragraph until it contains something. Keep
+// this gap in the editor snapshot, outside the serialized quote body.
+function sourceBlock(node){
+  if(node.type==='blockquote'&&!node.attrs?.environmentSource&&!node.attrs?.tabbingSource&&
+     node.content?.length>1&&typingGap(node.content.at(-1)))
+    return serialize({...node,content:node.content.slice(0,-1)});
+  return serialize(node);
+}
+
+// A visible text run need not have a writable TeX range. Keep the existing
+// rendering of such paragraphs, but expose the source editor from the start.
+// Containers, formula atoms and tables have their own partial edit maps.
+export function importEditorBlocks(raw,options={}){
+  const nodes=importBlocks(raw,options);
+  const [node]=nodes;
+  if(nodes.length!==1 || !raw.includes('\\'))return nodes;
+  if(node.type==='raw')return isolateCommands(raw.slice(0,paragraphEnd(raw)),options)??nodes;
+  if(node.type!=='paragraph' || !node.content?.length)return nodes;
+  const body=serialize(node).slice(0,-2);
+  const text=raw.slice(0,paragraphEnd(raw));
+  if(text.trim()===body.trim() || paragraphSpelling(text,body.trim(),nodes) ||
+     proseSpelling(text,body,node.content))return nodes;
+  const isolated=isolateCommands(text,options,node.attrs);
+  if(isolated)return isolated;
+  if(!node.content.every(child=>child.type==='text') || markedRuns(text.trim(),0,[],null,[],[],[]))return nodes;
+  // Match rawSourceBlockAt. An appended paragraph can move the terminal
+  // newline into the separator. Its bytes belong to the source projection.
+  return [{type:'raw',attrs:{source:raw.trim(),preview:node}}];
+}
+
+// Recover the editable runs around self-contained calls. Never guess the
+// extent of a declaration, an environment, or an unbalanced argument.
+function isolateCommands(raw,options,attrs){
+  const text=raw.trim(),content=[];
+  let cursor=0;
+  for(const token of sourceStructure(text)){
+    if(token.index<cursor || !token.topLevel)continue;
+    if(['invalid','begin','end','opaque'].includes(token.kind))return null;
+    if(token.kind!=='command' || !/^\\[a-zA-Z]+$/.test(token.value))continue;
+    let end=token.end;
+    if(text[end]==='*')end++;
+    while(text[end]==='['){
+      end=groupEnd(text,end);
+      if(end<0)return null;
+    }
+    if(text[end]!=='{')continue;
+    while(text[end]==='{'){
+      end=groupEnd(text,end);
+      if(end<0)return null;
+    }
+    const source=text.slice(token.index,end);
+    const preview=inlineContent(source,false,options);
+    if(preview && !/^\\(?:mbox|hbox|textup|textmd|textnormal)$/.test(token.value))continue;
+    const left=inlineContent(text.slice(cursor,token.index),false,options);
+    if(!left)return null;
+    const label=preview?.every(n=>n.type==='text')?preview.map(n=>n.text).join(''):'';
+    content.push(...left,{type:'rawInline',attrs:{source,label:label||source}});
+    cursor=end;
+  }
+  if(!cursor)return null;
+  const tail=inlineContent(text.slice(cursor),false,{...options,paragraphEnd:true});
+  if(!tail)return null;
+  content.push(...tail);
+  if(!content.some(n=>n.type==='text'&&n.text.trim()) && !options.retainInline)return null;
+  const paragraph={type:'paragraph',attrs,content};
+  if(!proseSpelling(text,serialize(paragraph).slice(0,-2),content))return null;
+  return [paragraph];
+}
+
+export function inlineSourceRange(raw,paragraph,index){
+  const mapping=proseSpelling(raw,serialize(paragraph).slice(0,-2),paragraph.content);
+  const ordinal=paragraph.content.slice(0,index).filter(child=>child.type!=='text').length;
+  return mapping?.protectedRanges.filter(r=>r.atom)[ordinal];
+}
+
+function protectedCommands(nodes){
+  return nodes.flatMap(n=>n.type==='paragraph' ? (n.content??[])
+    .filter(child=>child.type==='rawInline').map(child=>child.attrs.source) : []);
+}
+
+// A single prefix/suffix diff can cross an unchanged command when both
+// neighbors change together. Use the protected leaves as exact anchors.
+function commandSegments(children){
+  const parts=[''];
+  for(const child of children){
+    if(child.type==='rawInline')parts.push(child.attrs.source,'');
+    else parts[parts.length-1]+=serialize(child);
+  }
+  return parts;
+}
+
+function paragraphEnd(raw){
+  if(!/\\par\s*$/.test(raw))return raw.length;
+  const at=raw.lastIndexOf('\\par');
+  return [...sourceStructure(raw)].some(t=>t.topLevel&&t.index===at&&t.value==='\\par')?at:raw.length;
+}
 
 function typingSpaces(node) {
   const child=node.content?.length===1 && node.content[0];
@@ -56,7 +158,7 @@ const referenceSubtrees=new WeakMap();
 function containsSourceReference(node){
   if(referenceSubtrees.has(node))return referenceSubtrees.get(node);
   const attrs=node.attrs;
-  const result=Boolean(attrs.sourceCommand || attrs.labelSource || attrs.environmentSource || attrs.customListSource || node.marks.some(mark=>mark.type.name==='latexStyle') ||
+  const result=Boolean(node.type.name==='rawInline'||attrs.sourceCommand || attrs.labelSource || attrs.environmentSource || attrs.algorithmicSource || attrs.algorithm2eSource || attrs.allttSource || attrs.customListSource || (attrs.provider && attrs.source) || node.marks.some(mark=>mark.type.name==='latexStyle') ||
     node.content.content.some(containsSourceReference));
   referenceSubtrees.set(node,result);
   return result;
@@ -128,17 +230,33 @@ function projectBlocks(text, doc, options) {
       (node.type==='blockquote'&&node.attrs?.latexEnvironment==='appendices')||
       node.content?.some(containsStyle);
   });
-  const definitions=styled?loadEnvironmentDefinitions(parsed.start):null;
+  const acronymSource = /\\begin\{acronym\}|\\printacronyms(?![A-Za-z])/.test(text) ||
+    /\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{[^}]*\b(?:acronym|acro)\b/.test(parsed.start);
+  const glossarySource = /\\(?:newglossaryentry|newacronym|printglossaries|printglossary|gls(?:pl|desc|name|add|reset|unset|resetall|addall)?|Gls(?:pl|desc|name)?|acr(?:short|long|full)(?:pl)?)(?![A-Za-z])|\\begin\{theglossary\}/.test(text) ||
+    /\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{[^}]*\bglossaries(?:-extra)?\b/.test(parsed.start);
+  const listingSource=/\\begin\{lstlisting\}|\\begin\{(?:lcode|computercode|lstcode|lstoutput)\}|\\lstset\b|\\lstdefinestyle\b|\\lstdefinelanguage\b|\\begin\{(?:Verbatim\*?|BVerbatim\*?|LVerbatim\*?)\}|\\DefineVerbatimEnvironment\b|\\RecustomVerbatimEnvironment\b|\\fvset\b|\\usepackage(?:\[[^\]]*\])?\{[^}]*\bfancyvrb\b/.test(text);
+  const algorithmSource=/\\begin\{algorithm\*?\}|\\begin\{algorithmic\}|\\listofalgorithms(?![A-Za-z])|\\usepackage(?:\[[^\]]*\])?\{[^}]*\b(?:algorithmicx|algpseudocode|algorithmic)\b|\\algnewcommand(?![A-Za-z])/.test(text);
+  const definitions=options?.environmentDefinitions ?? (styled||acronymSource||glossarySource||listingSource||algorithmSource?loadEnvironmentDefinitions(parsed.start,options?.readFile?{readFile:options.readFile}:undefined):null);
+  const acronym=acronymSource?createAcronymContext(text,{preamble:parsed.start,environmentDefinitions:definitions}):null;
+  const documentClass=/\\(?:documentclass|LoadClass)(?:\[[^\]]*\])?\{([^{}]+)\}/.exec(parsed.start)?.[1]?.trim().toLowerCase()??null;
+  const glossary=glossarySource?createGlossaryContext(text,{preamble:parsed.start,environmentDefinitions:definitions,documentClass}):null;
   let colors=definitions?colorContext(parsed.start,definitions.packages):null;
   let offset = parsed.start.length, index = 0;
   const blocks = parsed.blocks.map(raw => {
-    const count = importBlocks(raw,{colors,environmentDefinitions:definitions??undefined}).length;
+    const count = importBlocks(raw,{colors,environmentDefinitions:definitions??undefined,documentClass,engine:definitions?'xelatex':undefined,...(acronym&&{acronym}),...(glossary&&{glossary})}).length;
     const nodes = doc.content.slice(index, index + count);
-    const canonical = nodes.map(serialize).join('').trim();
+    const canonical = nodes.map(sourceBlock).join('').trim();
+    // A canonical multiline block may have been checked out as CRLF.
+    // Only accept a uniform conversion and retain it when replacing the block.
+    const crlf=canonical.includes('\n') && !canonical.includes('\r') &&
+      raw.trim()===canonical.replaceAll('\n','\r\n');
     const spelling=mathSpelling(raw,nodes)??paragraphSpelling(raw,canonical,nodes)??
       (nodes.length===1&&nodes[0].type==='table'&&plainTableCells(raw)?{plainTable:true}:null);
+    const protectedInline=protectedCommands(nodes);
     const block = { spelling, from: offset, to: offset + raw.length, index, count, raw, text, colors,
-      editable: count > 0 && !nodes.some(node => node.type === 'raw') && (raw.trim() === canonical || !!spelling),
+      ...(definitions && {environmentDefinitions: definitions}),
+      ...(protectedInline.length && {protectedInline}),
+      crlf,editable: count > 0 && !protectedInline.length && !nodes.some(node => node.type === 'raw') && (raw.trim() === canonical || crlf || !!spelling),
       tableCells: nodes.length===1 && nodes[0].type==='table' && Boolean(tableCellRanges(raw)),
       tikz: nodes.length===1 && tikzDrawingRanges(raw,nodes[0]).length>0,
       snapshot: JSON.stringify(nodes) };
@@ -147,15 +265,16 @@ function projectBlocks(text, doc, options) {
     colors=bodyColorContext(raw,colors);
     return block;
   });
+  finalizeGlossaryLists(glossary);
   // A final top-level \par terminates the preceding paragraph. Keep it
   // outside the editable body, including when the next line is still empty.
   const editableBlocks=splitEditableBoundaries(blocks.flatMap(block=>{
-    if(block.count!==1 || !/\\par\s*$/.test(block.raw) || doc.content[block.index]?.type!=='paragraph')return [block];
-    const at=block.raw.lastIndexOf('\\par');
-    if(![...sourceStructure(block.raw)].some(t=>t.topLevel&&t.index===at&&t.value==='\\par'))return [block];
+    if(block.count!==1 || !['paragraph','heading'].includes(doc.content[block.index]?.type))return [block];
+    const at=paragraphEnd(block.raw);
+    if(at===block.raw.length)return [block];
     const raw=block.raw.slice(0,at),to=block.from+at;
     const placeholder=raw==='\\strut{}' && typingGap(doc.content[block.index]);
-    return [{...block,raw,to,editable:placeholder || raw.trim()===serialize(doc.content[block.index]).trim()},
+    return [{...block,raw,to,editable:placeholder || !block.protectedInline && raw.trim()===serialize(doc.content[block.index]).trim()},
       {raw:block.raw.slice(at),from:to,to:block.to,index:block.index+1,count:0,editable:false,snapshot:'[]'}];
   }),doc);
   index = includeEmptyParagraphs(editableBlocks,index,parsed,text,doc);
@@ -231,6 +350,20 @@ function standaloneTextChanges(text,projection,snapshot,before,after,index,trans
   // matching source indices, keeping every nonempty node in document order.
   const mapped=projection?.text===text && projection.blocks.find(b=>b.index===index && b.count===1 &&
     b.snapshot===JSON.stringify([previous]) && text.slice(b.from,b.to)===b.raw);
+  if(mapped?.protectedInline){
+    if(JSON.stringify(mapped.protectedInline)!==JSON.stringify(protectedCommands([next])))return null;
+    return mappedProseChanges(mapped,previous,next);
+  }
+  if(mapped && transaction){
+    const direct=literalTextEdit(mapped,previous,next,transaction);
+    if(direct)return direct;
+  }
+  // Deleting the final letter can leave only the space before a comment.
+  // A fresh import sees a raw comment, but the live mapping still owns that space.
+  if(mapped && typingSpaces(previous)){
+    const patch=beforeTrailingComment(mapped,previous,next);
+    if(patch)return patch;
+  }
   if(empty(previous) && Number.isInteger(mapped?.emptyOffset)) {
     const at=mapped.from+mapped.emptyOffset;
     if(at<mapped.from || at>mapped.to)return null;
@@ -295,10 +428,28 @@ export function standaloneParagraphDraft(text,projection,snapshot,before,after,i
   return prepared;
 }
 
+// A patch is relative to one source revision. Never apply overlapping
+// ranges, split a surrogate pair or let slice() clamp a stale position.
+function applySourceRanges(text,changes){
+  let end=text.length;
+  const chunks=[];
+  for(let i=changes.length-1;i>=0;i--){
+    const {from,to,insert}=changes[i];
+    if(!Number.isInteger(from)||!Number.isInteger(to)||from<0||from>to||to>end||
+       typeof insert!=='string')return null;
+    chunks.push(text.slice(to,end),insert);
+    end=from;
+  }
+  chunks.push(text.slice(0,end));
+  const draft=chunks.reverse().join('');
+  return /[\uD800-\uDFFF]/u.test(draft) ? null : draft;
+}
+
 function prepareStandaloneParagraph(text,projection,snapshot,before,after,index,transaction) {
   const changes=standaloneTextChanges(text,projection,snapshot,before,after,index,transaction);
   if(!changes)return null;
-  const draft=changes.reduceRight((value,{from,to,insert})=>value.slice(0,from)+insert+value.slice(to),text);
+  const draft=applySourceRanges(text,changes);
+  if(draft===null)return null;
   const [patch]=changes;
   const owner=projection?.text===text && projection.blocks.find(block=>block.index===index &&
     block.count===1 && block.editable && !block.typingGap && !block.spelling && block.snapshot===JSON.stringify([before.content[index]]));
@@ -369,6 +520,33 @@ function textOperations(transaction,index){
   edits.sort((a,b)=>a.from-b.from);
   if(!edits.length||edits.some((e,i)=>i&&(e.from<edits[i-1].to||e.from===edits[i-1].from)))return null;
   return edits;
+}
+
+// In a literal run PM and TeX offsets are identical (UTF-16). Use the
+// actual step, including for repeated text. Wrappers, escapes and atoms
+// fall through to the token-aware routines below.
+function literalTextEdit(block,before,after,tr){
+  if(!block.editable||block.spelling||block.typingGap||tr.steps.length!==1||
+     before.type!==after.type||JSON.stringify(before.attrs)!==JSON.stringify(after.attrs))return null;
+  const plain=node=>!node.content?.length?'':node.content.length===1&&node.content[0].type==='text'&&
+    !node.content[0].marks?.length ? node.content[0].text : null;
+  const old=plain(before),next=plain(after);
+  if(!old||next===null||serialize(before.content[0])!==old)return null;
+  const [op]=textOperations(tr,block.index)??[];
+  if(!op)return null;
+  let start;
+  if(before.type==='heading'){
+    const heading=headingAt(block.raw,block.raw.length-block.raw.trimStart().length);
+    if(heading?.title!==old)return null;
+    start=heading.titleFrom;
+  }else{
+    start=block.raw.indexOf(old);
+    if(start<0||block.raw.slice(0,start).trim()||block.raw.slice(start+old.length).trim())return null;
+  }
+  const insert=op.leaf?.text??'';
+  if(old.slice(0,op.from)+insert+old.slice(op.to)!==next||
+     (next && serialize({type:'text',text:next})!==next))return null;
+  return [{from:block.from+start+op.from,to:block.from+start+op.to,insert}];
 }
 
 function anchoredProseChanges(block,before,after,tr,verified=false){
@@ -472,24 +650,55 @@ function scopedProseChange(block,before,parts){
   return [{from:block.from+from,to:block.from+to,insert}];
 }
 
+// The space before a final comment can be the entire remaining text run.
+// Require a literal prefix and verify the new run with the comment intact.
+function beforeTrailingComment(block,before,after){
+  if(!block.raw.includes('%'))return null;
+  const old=serialize(before).slice(0,-2);
+  if(!old || old.includes('%') || !block.raw.startsWith(old))return null;
+  const suffix=block.raw.slice(old.length);
+  if(!/^%[^\r\n]*\s*$/.test(suffix))return null;
+  const body=serialize(after).slice(0,-2);
+  const [verified,...rest]=importBlocks(body+suffix,{colors:block.colors});
+  if(rest.length||verified?.type!=='paragraph'||serialize(verified)!==serialize(after))return null;
+  return minimalChange(old,body,block.from);
+}
+
 // Aligned inline leaves are independent edit owners. In particular a formula,
 // a line wrap or an aliased command between two edits must not be regenerated
 // by one common-prefix/suffix diff. A change in the run structure instead
 // owns the minimal changed interval and is checked against the importer.
 function mappedProseChanges(block,before,after){
   if(block.count!==1||before?.type!=='paragraph'||after?.type!=='paragraph'||
-     !before.content?.length||JSON.stringify(before.attrs)!==JSON.stringify(after.attrs))return null;
+     !before.content?.length)return null;
   const old=serialize(before).slice(0,-2),next=serialize(after).slice(0,-2);
   if(old===next)return null;
+  if(JSON.stringify(before.attrs)!==JSON.stringify(after.attrs)){
+    // Indentation toggles own the leading directive, never the text runs.
+    const body=s=>s.replace(/^\\(?:noindent|indent) /,'');
+    if(body(old)!==body(next)||JSON.stringify(before.content)!==JSON.stringify(after.content))return null;
+    const spelling=proseSpelling(block.raw,old,before.content);
+    if(!spelling)return null;
+    const edits=patchSpelling({...block,from:0},next,spelling);
+    const draft=edits&&applySourceRanges(block.raw,edits);
+    const [node,...rest]=draft?importBlocks(draft,{colors:block.colors}):[];
+    if(!node||rest.length||paragraphKey(node)!==paragraphKey(after))return null;
+    return edits.map(e=>({...e,from:block.from+e.from,to:block.from+e.to}));
+  }
+  if(before.content.every(c=>c.type==='text') && after.content?.every(c=>c.type==='text')){
+    const comment=beforeTrailingComment(block,before,after);
+    if(comment)return comment;
+  }
   const spelling=proseSpelling(block.raw,old,before.content);
   if(!spelling)return scopedProseChange(block,before,[after]);
-  const prior=before.content.map(serialize),current=(after.content??[]).map(serialize);
+  const prior=block.protectedInline?commandSegments(before.content):before.content.map(serialize);
+  const current=block.protectedInline?commandSegments(after.content??[]):(after.content??[]).map(serialize);
   const changes=[];
   if(prior.join('')===old&&current.join('')===next){
     // The ends of a selection can be inside distinct formatting commands.
     // Keep both surviving wrappers as anchors even when intervening runs
     // disappear or a paste adds new ones.
-    const aligned=(i,j)=>prior[i]===current[j]||
+    const aligned=(i,j)=>block.protectedInline||prior[i]===current[j]||
       (before.content[i].type==='text'&&after.content[j].type==='text'&&
        JSON.stringify(before.content[i].marks??[])===JSON.stringify(after.content[j].marks??[]));
     let first=0,left=prior.length,right=current.length;
@@ -517,8 +726,17 @@ function mappedProseChanges(block,before,after){
   }
   const draft=changes.reduceRight((raw,{from,to,insert})=>
     raw.slice(0,from-block.from)+insert+raw.slice(to-block.from),block.raw);
-  const parsed=importBlocks(draft,{colors:block.colors});
+  const parsed=verifyParagraphs(block,draft);
+  if(typingGap(after)&&!draft.trim())return changes;
   return parsed.length===1&&paragraphKey(parsed[0])===paragraphKey(after)?changes:null;
+}
+
+// After deleting the last surrounding word the same command would normally
+// open as a standalone block. Keep its inline identity while still editing it.
+function verifyParagraphs(block,raw){
+  return block.protectedInline?importEditorBlocks(raw,{colors:block.colors,retainInline:true,
+    protectedInline:block.protectedInline}):
+    importBlocks(raw,{colors:block.colors});
 }
 
 // Structural prose edits own only their changed canonical interval. Map its
@@ -537,7 +755,7 @@ export function structuralProseDraft(text,before,after,options,base) {
   const step=options?.transaction?.steps[0];
   if(step?.structure && step.from===step.to && next.length===old.length+1){
     const pos=options.transaction.before.resolve(step.from),i=pos.index(0);
-    if(pos.depth===1 && old[i]?.type==='paragraph' && next[i]?.type==='paragraph' &&
+    if(pos.depth===1 && ['paragraph','heading'].includes(old[i]?.type) && next[i]?.type===old[i].type &&
        typingGap(next[i+1]) && pos.parentOffset===pos.parent.content.size &&
        same(old.slice(0,i),next.slice(0,i)) && same(old.slice(i+1),next.slice(i+2)) &&
        (same(old[i],next[i]) || (typingGap(old[i]) && next[i].attrs?.blankLine===true && !next[i].content?.length))){
@@ -589,15 +807,15 @@ export function structuralProseDraft(text,before,after,options,base) {
   }
   // A count-compatible projection alone is not evidence of a valid edit:
   // e.g. a misplaced EOL can comment out text and still leave one paragraph.
-  const draft=changes.reduceRight((s,c)=>s.slice(0,c.from)+c.insert+s.slice(c.to),text);
-  if([...sourceStructure(draft)].some(token=>token.kind==='invalid'))return null;
+  const draft=applySourceRanges(text,changes);
+  if(draft===null||[...sourceStructure(draft)].some(token=>token.kind==='invalid'))return null;
   const projected=sourceProjection(draft,after,options);
   if(!projected)return null;
   for(const owner of projected.blocks){
     if(!owner.count||owner.index>=right||owner.index+owner.count<=first)continue;
     const expected=next.slice(owner.index,owner.index+owner.count).filter(n=>!typingGap(n));
     if(expected.some(n=>n.type!=='paragraph'))continue;
-    const imported=importBlocks(owner.raw,{colors:owner.colors});
+    const imported=verifyParagraphs(owner,owner.raw);
     if(!same(expected.map(paragraphKey),imported.map(paragraphKey)))return null;
   }
   return {draft,changes,projection:projected};
@@ -605,6 +823,27 @@ export function structuralProseDraft(text,before,after,options,base) {
 
 function proseRangeChanges(projection,old,first,left,added,options,same){
   const {text}=projection;
+  // A replacement may keep the heading or turn it into a paragraph.
+  // Verify that change and the deletion of the following prose independently.
+  if(left>first+1 && added.length===1 && old[first].type==='heading'){
+    const owner=projection.blocks.find(b=>b.index===first && b.count===1);
+    if(!owner)return null;
+    const heading=headingAt(owner.raw.trim());
+    const title=added[0].type==='heading' ? headingTextChanges(owner,added) :
+      added[0].type==='paragraph' && heading && !heading.label && heading.short===undefined &&
+      owner.raw.trim()===serialize(old[first]).trim() && patchBlock(owner,added);
+    const removed=title && proseRangeChanges(projection,old,first+1,left,[],options,same);
+    return removed ? [...title,...removed] : null;
+  }
+  // Enter on the last empty item lifts a paragraph out of the list. Remove
+  // only the bare item now, before the next key needs the new insertion point.
+  if(left===first+1 && added.length===2 && typingGap(added[1]) &&
+     ['orderedList','bulletList'].includes(old[first].type) &&
+     old[first].type===added[0].type){
+    const owner=projection.blocks.find(b=>b.index===first && b.count===1);
+    const edits=owner && structuredChanges(owner,[old[first]],[added[0]]);
+    if(edits?.length===1 && !edits[0].insert && text.slice(edits[0].from,edits[0].to).trim()==='\\item')return edits;
+  }
   if(left-first===added.length){
     const atoms=n=>(n.content??[]).filter(c=>c.type!=='text'&&c.type!=='hardBreak');
     const marks=n=>new Set((n.content??[]).flatMap(c=>(c.marks??[]).map(mark=>mark.type)));
@@ -627,12 +866,21 @@ function proseRangeChanges(projection,old,first,left,added,options,same){
     }
     return changes;
   }
-  if([...old.slice(first,left),...added].some(n=>n.type!=='paragraph'))return null;
-  if(!added.length){
+  // Select All + Cut leaves one empty insertion point in ProseMirror.
+  if(!added.length || (first===0 && left===old.length && added.length===1 &&
+     typingGap(added[0]) && old.some(n=>n.type==='pageBreak'))){
     const changes=[];
     for(let index=first;index<left;index++){
       const block=projection.blocks.find(b=>b.index===index&&b.count===1);
       if(!block)return null;
+      // A cut can span several sheets. Only consume the exact page-break
+      // command, never adjacent comments, aliases or unowned source.
+      if(old[index].type==='pageBreak' && block.editable && block.raw.trim()===serialize(old[index]).trim()){
+        const from=block.from+block.raw.length-block.raw.trimStart().length;
+        changes.push({from,to:from+block.raw.trim().length,insert:''});
+        continue;
+      }
+      if(old[index].type!=='paragraph')return null;
       if(old[index].content?.length){
         const body=serialize(old[index]).slice(0,-2);
         const spelling=proseSpelling(block.raw,body,old[index].content);
@@ -664,6 +912,7 @@ function proseRangeChanges(projection,old,first,left,added,options,same){
     }
     return changes;
   }
+  if([...old.slice(first,left),...added].some(n=>n.type!=='paragraph'))return null;
   if(first===left){
     // A newly inserted paragraph owns an insertion point, never a neighbor's
     // source spelling or comments. Keep the existing bytes on both sides.
@@ -725,14 +974,44 @@ function preserveComments(text,from,to,insert,comments,offset=0){
   return changes;
 }
 
+// A transaction publishes the source and its next set of owners together.
+// Project regions supply their own fragment boundaries, including the empty
+// insertion points on either side of an \input command.
+export function prepareSourceTransaction(projection,doc,{transaction,fragment=false,project,paragraph=-1,snapshot}={}){
+  if(!projection)return null;
+  const {text}=projection;
+  if(paragraph>=0){
+    const direct=standaloneParagraphDraft(text,projection,snapshot,transaction.before.toJSON(),doc,paragraph,transaction);
+    if(direct?.projection)return direct;
+  }
+  const changes=richSourceChanges(projection,doc,{editProse:true,transaction});
+  if(!changes)return null;
+  if(!changes.length && projection.count===doc.content.length &&
+      projection.blocks.every(b=>JSON.stringify(doc.content.slice(b.index,b.index+b.count))===b.snapshot))
+    return {draft:text,changes,projection};
+  const ordered=changes.slice().sort((a,b)=>a.from-b.from);
+  if(transaction?.getMeta?.('lineae-insert-image')){
+    for(const change of ordered)change.insert=change.insert.replace(/\r?\n/g,eolAt(text,change.from));
+  }
+  const draft=applySourceRanges(text,ordered);
+  if(draft===null)return null;
+  const next=project ? project(draft,doc) : sourceProjection(draft,doc,{fragment});
+  if(!next)return null;
+  return {draft,changes:ordered,projection:next};
+}
+
 export function richSourceChanges(projection, doc, {editProse=false,transaction}={}) {
   if (!projection) return null;
+  // A structural edit may move a command to the next paragraph. Only a
+  // deliberate source edit may change the commands or their order.
+  if(projection.blocks.some(b=>b.protectedInline) &&
+     JSON.stringify(projection.blocks.flatMap(b=>b.protectedInline??[]))!==JSON.stringify(protectedCommands(doc.content)))return null;
   if(projection.editOrigin?.snapshot===JSON.stringify(doc))
     return minimalChange(projection.text,projection.editOrigin.text,0);
   if (doc.content.length !== projection.count) {
     const before = projection.blocks.flatMap(block => JSON.parse(block.snapshot));
     if(editProse){
-      const structural=structuralProseDraft(projection.text,{type:'doc',content:before},doc,{fragment:true},projection);
+      const structural=structuralProseDraft(projection.text,{type:'doc',content:before},doc,{fragment:true,transaction},projection);
       if(structural)return structural.changes;
     }
     const same = (a,b) => JSON.stringify(a) === JSON.stringify(b);
@@ -776,6 +1055,20 @@ export function richSourceChanges(projection, doc, {editProse=false,transaction}
     }
     const block=projection.blocks.find(block=>ownsEditedRange(block,first,oldEnd));
     if (!block) {
+      // Grouping owns the selected images and whitespace between them.
+      // Never swallow a comment, a protected block or a neighboring image.
+      const group=doc.content[first];
+      if(newEnd===first+1 && group?.type==='subfigures' && group.content.length===oldEnd-first &&
+          group.content.every((image,i)=>before[first+i].type==='documentImage' &&
+            image.attrs.path===before[first+i].attrs.path)){
+        const owners=projection.blocks.filter(b=>b.count && b.index>=first && b.index<oldEnd);
+        if(owners.length!==group.content.length || owners.some((b,i)=>!b.editable || b.count!==1 ||
+            /(^|[^\\])%/.test(b.raw) || (i && projection.text.slice(owners[i-1].to,b.from).trim())))return null;
+        const {from}=owners[0],{to}=owners.at(-1);
+        const raw=projection.text.slice(from,to);
+        return patchBlock({from,to,raw,count:owners.length,snapshot:JSON.stringify(before.slice(first,oldEnd)),
+          crlf:eolAt(projection.text,from)==='\r\n'},[group]);
+      }
       if(oldEnd>=first+2 && newEnd===first+1)return plainParagraphJoin(projection,before.slice(first,oldEnd),doc.content[first],first);
       const owner=oldEnd===first+1 && projection.blocks.find(b=>b.index===first && b.count===1);
       return owner?paragraphSplitChange(projection,owner,before[first],doc.content.slice(first,newEnd)):null;
@@ -817,7 +1110,7 @@ export function richSourceChanges(projection, doc, {editProse=false,transaction}
       ?typedProseChange(block,JSON.parse(block.snapshot)[0],nodes[0]):null;
     const prose=!typed&&editProse&&nodes.length===1?mappedProseChanges(block,previous[0],nodes[0]):null;
     const style=nodes.length===1&&previous[0]&&previous[0].type!==nodes[0].type
-      ?headingParagraphChanges(block,previous[0],nodes[0]):null;
+      ?paragraphWrapperChanges(block,previous[0],nodes[0]):null;
     const patch = typed ?? prose ?? style ?? structuredChanges(block,previous,nodes) ?? inlineMathRemovalChanges(block,nodes) ?? mathBodyChanges(block,nodes) ?? patchPlainTabular(block,nodes) ?? (block.editable ? patchBlock(block,nodes) :
       headingTextChanges(block,nodes)??commentProseChanges(block,nodes)??inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??plainTableChanges(block,nodes)??tableFloatAttrChanges(block,nodes)??tikzFigureChanges(block,nodes)??
       theoremParagraphChanges(block,nodes)??containerProseChanges(block,nodes)??patchIsolatedTables(block,nodes));
@@ -830,13 +1123,34 @@ export function richSourceChanges(projection, doc, {editProse=false,transaction}
 // A page-break alias, comment, or unknown environment can protect a whole
 // source block. Its parsed top-level title arguments still have exact bounds.
 // Changing a paragraph's style changes its wrapper, not the title's TeX.
-function headingParagraphChanges(block,before,after) {
-  if(block.count!==1||!before.content?.length||
-    JSON.stringify(before.content)!==JSON.stringify(after.content))return null;
+function paragraphWrapperChanges(block,before,after) {
+  if(block.count!==1||!before.content?.length)return null;
   const raw=block.raw,canonical=serialize(after).trim();
   const start=raw.length-raw.trimStart().length;
   let edits;
-  if(before.type==='paragraph'&&after.type==='heading'){
+  // A single-item list changes the wrapper only. Preserve the original
+  // spelling of the item, including aliases such as \emph and \textsl.
+  const list=before.type==='paragraph'?after:before;
+  if(['orderedList','bulletList'].includes(list.type)){
+    const para=list===after?before:after;
+    const item=list.content?.[0];
+    if(para.type!=='paragraph'||list.content?.length!==1||item.content?.length!==1||
+       paragraphKey(item.content[0])!==paragraphKey(para))return null;
+    const name=list.type==='orderedList'?'enumerate':'itemize';
+    const end=raw.trimEnd().length;
+    if(list===after){
+      if(!proseSpelling(raw,serialize(para).slice(0,-2),para.content))return null;
+      const eol=eolAt(block.text??raw,block.text?block.from:start);
+      edits=[{from:start,to:start,insert:'\\begin{'+name+'}'+eol+'\\item '},
+        {from:end,to:end,insert:eol+'\\end{'+name+'}'}];
+    }else{
+      const open=/^\\begin\{(enumerate|itemize)\}\s*\\item(?![a-zA-Z])\s*/.exec(raw.trim());
+      const close=/\s*\\end\{(enumerate|itemize)\}$/.exec(raw.trim());
+      if(open?.[1]!==name||close?.[1]!==name||open[0].length>=close.index)return null;
+      edits=[{from:start,to:start+open[0].length,insert:''},{from:start+close.index,to:end,insert:''}];
+    }
+  }else if(JSON.stringify(before.content)!==JSON.stringify(after.content))return null;
+  else if(before.type==='paragraph'&&after.type==='heading'){
     const title=(before.content??[]).map(serialize).join('');
     if(title!==serialize(before).slice(0,-2))return null;
     const heading=headingAt(canonical),spelling=proseSpelling(raw,title,before.content);
@@ -851,7 +1165,8 @@ function headingParagraphChanges(block,before,after) {
     const close=heading.titleFrom+heading.title.length;
     edits=[{from:start,to:heading.titleFrom,insert:''},{from:close,to:close+1,insert:''}];
   }else return null;
-  const candidate=edits.reduceRight((s,e)=>s.slice(0,e.from)+e.insert+s.slice(e.to),raw);
+  const candidate=applySourceRanges(raw,edits);
+  if(candidate===null)return null;
   const [verified,...rest]=importBlocks(candidate,{colors:block.colors});
   if(rest.length||verified?.type!==after.type||serialize(verified).trim()!==canonical)return null;
   return edits.map(({from,to,insert})=>({from:block.from+from,to:block.from+to,insert}));
@@ -1303,6 +1618,67 @@ function tableFloatAttrChanges(block,nodes) {
   return edits.map(edit=>({from:base+edit.from,to:base+edit.to,insert:edit.insert}));
 }
 
+function algorithmicNodeChanges(blockFrom, before, after,
+  sourceKey = 'algorithmicSource', environment = 'algorithmic') {
+  const saved = before?.attrs?.[sourceKey];
+  if (!saved || before?.type !== 'blockquote' || after?.type !== 'blockquote' ||
+      after.attrs?.latexEnvironment !== environment) return null;
+  if (JSON.stringify(before.attrs) !== JSON.stringify(after.attrs)) return null;
+  if (!saved.lines?.length) return null;
+  if ((before.content ?? []).length !== saved.lines.length ||
+      (after.content ?? []).length !== saved.lines.length) return null;
+  const changes = [];
+  for (let index = 0; index < saved.lines.length; index++) {
+    const line = saved.lines[index];
+    const beforeLine = before.content[index], afterLine = after.content[index];
+    if (JSON.stringify(beforeLine) === JSON.stringify(afterLine)) continue;
+    if (beforeLine?.type !== 'paragraph' || afterLine?.type !== 'paragraph' ||
+        JSON.stringify(beforeLine.attrs) !== JSON.stringify(afterLine.attrs)) return null;
+    const beforeNodes = beforeLine.content ?? [];
+    const afterNodes = afterLine.content ?? [];
+    const originalCount = line.parts.reduce((count, part) =>
+      count + (Number.isInteger(part.nodeFrom) && Number.isInteger(part.nodeTo)
+        ? part.nodeTo - part.nodeFrom : 0), 0);
+    if (beforeNodes.length !== originalCount || afterNodes.length !== originalCount) return null;
+    let partOffset = line.from;
+    for (const part of line.parts) {
+      const partLength = part.raw.length;
+      if (part.kind === 'source') {
+        partOffset += partLength;
+        continue;
+      }
+      const oldNodes = beforeNodes.slice(part.nodeFrom, part.nodeTo);
+      const newNodes = afterNodes.slice(part.nodeFrom, part.nodeTo);
+      const oldSerialized = oldNodes.map(node => serialize(node)).join('');
+      const newSerialized = newNodes.map(node => serialize(node)).join('');
+      if (part.kind === 'literal') {
+        if (oldSerialized !== newSerialized) return null;
+        partOffset += partLength;
+        continue;
+      }
+      if (oldSerialized !== newSerialized) {
+        const partBlock = {raw: part.raw, from: blockFrom + partOffset, count: 1,
+          snapshot: JSON.stringify([{type: 'paragraph', attrs: {}, content: oldNodes}])};
+        const mathEdits = inlineMathChanges(partBlock,
+          [{type: 'paragraph', attrs: {}, content: newNodes}]);
+        if (mathEdits?.length) {
+          changes.push(...mathEdits);
+          partOffset += partLength;
+          continue;
+        }
+        const spelling = proseSpelling(part.raw, oldSerialized, oldNodes);
+        if (!spelling) return null;
+        const edits = patchSpelling({raw: part.raw, from: blockFrom + partOffset}, newSerialized, spelling);
+        if (!edits?.length) return null;
+        changes.push(...edits);
+      }
+      partOffset += partLength;
+    }
+    if (partOffset !== line.to) return null;
+  }
+  return changes.length ? changes : null;
+}
+
 function containerProseChanges(block,nodes) {
   const [previous]=JSON.parse(block.snapshot);
   const [current]=nodes;
@@ -1310,8 +1686,57 @@ function containerProseChanges(block,nodes) {
      !['theoremBlock','blockquote','orderedList','bulletList','descriptionList','multiColumn'].includes(previous?.type)||
      current?.type!==previous.type)return null;
   const restored=structuredClone(current),changes=[];
+  const staleAlgorithmSource=previous?.type==='blockquote'
+    ? (previous.attrs?.algorithmicSource?.source ?? previous.attrs?.algorithm2eSource?.source ??
+      (String(previous.attrs?.latexEnvironment??'').startsWith('algorithm') ?
+        previous.attrs?.environmentSource?.source : null))
+    : null;
+  if(staleAlgorithmSource&&!block.raw.includes(staleAlgorithmSource)&&
+     !block.raw.includes(staleAlgorithmSource.trim())){
+    const target=current?.attrs?.algorithmicSource?.source??current?.attrs?.algorithm2eSource?.source??
+      (String(current?.attrs?.latexEnvironment??'').startsWith('algorithm') ?
+        current?.attrs?.environmentSource?.source : null);
+    if(typeof target!=='string'||!target)return null;
+    const rawCore=block.raw.trim(),targetCore=target.trim();
+    if(!rawCore||!targetCore)return null;
+    const at=block.raw.indexOf(rawCore);
+    if(at<0)return null;
+    const edits=minimalChange(rawCore,targetCore,block.from+at);
+    if(edits.some(edit=>edit.from<block.from||edit.to<edit.from||edit.to>block.to))return null;
+    return edits;
+  }
+  for(const [key,environment] of [['algorithmicSource','algorithmic'],['algorithm2eSource','algorithm2e']]){
+    if(previous?.type!=='blockquote'||!previous.attrs?.[key])continue;
+    const source=previous.attrs[key].source;
+    const offset=block.raw.indexOf(source);
+    if(offset<0)return null;
+    const edits=algorithmicNodeChanges(block.from+offset,previous,current,key,environment);
+    if(!edits)return null;
+    restored.content=structuredClone(previous.content);
+    if(JSON.stringify(restored)!==JSON.stringify(previous))return null;
+    return edits;
+  }
+  if(previous?.type==='blockquote'&&String(previous.attrs?.latexEnvironment??'').startsWith('algorithm')&&
+     previous.attrs?.environmentSource){
+    const parts=previous.attrs.environmentSource.parts??[];
+    for(let index=0;index<previous.content.length;index++){
+      const beforeChild=previous.content[index],afterChild=current.content?.[index];
+      if(!beforeChild||!afterChild||JSON.stringify(beforeChild)===JSON.stringify(afterChild))continue;
+      if(beforeChild.type!=='blockquote'||
+         (!beforeChild.attrs?.algorithmicSource&&!beforeChild.attrs?.algorithm2eSource))continue;
+      const part=parts.find(entry=>entry.index===index&&entry.count===1);
+      if(!part)return null;
+      const sourceKey=beforeChild.attrs?.algorithm2eSource?'algorithm2eSource':'algorithmicSource';
+      const environment=sourceKey==='algorithm2eSource'?'algorithm2e':'algorithmic';
+      const edits=algorithmicNodeChanges(block.from+part.from,beforeChild,afterChild,
+        sourceKey,environment);
+      if(!edits)return null;
+      changes.push(...edits);
+      restored.content[index]=structuredClone(beforeChild);
+    }
+  }
   const at=(node,path)=>path.reduce((parent,index)=>parent?.content?.[index],node);
-  for(const {from,text,container,path} of containerParagraphRanges(block.raw)){
+  for(const {from,text,container,path} of containerParagraphRanges(block.raw,0,block.environmentDefinitions)){
     if(container!==previous.type)continue;
     const before=at(previous,path),after=at(current,path);
     if(JSON.stringify(before)===JSON.stringify(after))continue;
@@ -1320,10 +1745,29 @@ function containerProseChanges(block,nodes) {
     const region={raw:text,from:start,count:1,snapshot:JSON.stringify([before])};
     const edits=plainParagraphText(before)===text&&next&&next===next.trim()&&!/[\\{}$%&#_^~\r\n]/.test(next)
       ?minimalChange(text,next,start)
-      :inlineMathChanges(region,[after])??markedInlineProseChanges(region,[after])??typedProseChange(region,before,after);
+      :inlineMathChanges(region,[after])??markedInlineProseChanges(region,[after])??typedProseChange(region,before,after)??mappedProseChanges(region,before,after);
     if(!edits)return null;
     at(restored,path).content=before.content;
     changes.push(...edits);
+  }
+  if(previous?.type==='blockquote'&&String(previous.attrs?.latexEnvironment??'').startsWith('algorithm')){
+    const parts=previous.attrs?.environmentSource?.parts??[];
+    for(const part of parts){
+      if(part.count!==1||part.protected)continue;
+      const before=previous.content?.[part.index],after=current.content?.[part.index];
+      if(!before||!after||JSON.stringify(before)===JSON.stringify(after))continue;
+      if(before.type!=='mathBlock'||after.type!=='mathBlock'){
+        if(before.attrs?.algorithmicSource||after.attrs?.algorithmicSource||
+           before.attrs?.algorithm2eSource||after.attrs?.algorithm2eSource)continue;
+        return null;
+      }
+      if(JSON.stringify({...after,attrs:{...after.attrs,latex:before.attrs.latex}})!==JSON.stringify(before))return null;
+      const raw=block.raw.slice(part.from,part.to);
+      if(raw.trim()!==serialize(before).trim())return null;
+      const leading=raw.length-raw.trimStart().length;
+      changes.push(...minimalChange(raw.trim(),serialize(after).trim(),block.from+part.from+leading));
+      restored.content[part.index]=structuredClone(before);
+    }
   }
   if(!changes.length||JSON.stringify(restored)!==JSON.stringify(previous))return null;
   return changes;
@@ -1335,7 +1779,7 @@ function theoremParagraphChanges(block,nodes) {
   const delta=after.content?.length-before.content?.length;
   if(Math.abs(delta)!==1)return null;
   const removed=delta>0?1:2,added=delta>0?2:1;
-  const paragraphs=plainContainerParagraphs(block.raw).filter(({path})=>path.length===1);
+  const paragraphs=plainContainerParagraphs(block.raw,block.environmentDefinitions).filter(({path})=>path.length===1);
   for(const {from,text,container,path:[index]} of paragraphs){
     if(container!=='theoremBlock')continue;
     const last=paragraphs.find(part=>part.path[0]===index+removed-1);
@@ -1360,6 +1804,87 @@ function theoremParagraphChanges(block,nodes) {
 }
 
 
+function definitionMathBodyChanges(block,before,after){
+  const wrappers=before.attrs?.mathWrappers;
+  if(!Array.isArray(wrappers)||!wrappers.length)return null;
+  if(JSON.stringify(wrappers)!==JSON.stringify(after.attrs?.mathWrappers)||
+     (before.attrs.mathWrapperRoot??null)!==(after.attrs.mathWrapperRoot??null)||
+     (before.attrs.delimiter??null)!==(after.attrs.delimiter??null)||
+     (before.attrs.label??null)!==(after.attrs.label??null)||
+     JSON.stringify(before.attrs.environmentParameters)!==JSON.stringify(after.attrs.environmentParameters))
+    return null;
+  const oldLatex=withoutPlaceholders(before.attrs.latex);
+  const newLatex=withoutPlaceholders(after.attrs.latex);
+  if(oldLatex===newLatex)return null;
+  const restored=restoreDefinitionMathEnvironments(oldLatex,wrappers);
+  if(restored===null)return null;
+  const raw=block.raw, source=raw.trim();
+  const delimiter=before.attrs.delimiter??null;
+  const lead=raw.length-raw.trimStart().length;
+  let styleBase=lead, formulaSource=null;
+  if(before.attrs.mathWrapperRoot){
+    if(source!==restored)return null;
+    formulaSource=restored;
+  }else if(delimiter==='equation'||delimiter==='equation*'){
+    const labelSource=before.attrs.labelSource??'';
+    const prefix='\\begin{'+delimiter+'}'+(before.attrs.labelBefore?labelSource:'');
+    const suffix=(before.attrs.labelBefore?'':labelSource)+'\\end{'+delimiter+'}';
+    if(source!==prefix+restored+suffix)return null;
+    styleBase=lead+prefix.length;
+    formulaSource=restored;
+  }else if(delimiter==='\\['||delimiter==='$$'){
+    const close=delimiter==='\\['?'\\]':'$$';
+    if(!source.startsWith(delimiter)||!source.endsWith(close))return null;
+    if(source.slice(delimiter.length,source.length-close.length)!==restored)return null;
+    styleBase=lead+delimiter.length;
+    formulaSource=restored;
+  }else return null;
+  const spans=definitionMathWrapperSpans(oldLatex,wrappers);
+  if(!spans||spans.length!==wrappers.length)return null;
+  const map=new Array(oldLatex.length+1).fill(null);
+  const forbidden=[];
+  let transformed=0, sourceCursor=0;
+  const rawBase=block.from+styleBase;
+  const mapRun=(from,to)=>{
+    const length=to-from;
+    if(formulaSource.slice(sourceCursor,sourceCursor+length)!==oldLatex.slice(from,to))return false;
+    for(let i=0;i<=length;i++)map[from+i]=rawBase+sourceCursor+i;
+    sourceCursor+=length;
+    return true;
+  };
+  for(let index=0;index<spans.length;index++){
+    const span=spans[index],wrapper=wrappers[index];
+    if(!mapRun(transformed,span.openStart))return null;
+    const sourceBegin=wrapper.sourceBegin??'';
+    if(formulaSource.slice(sourceCursor,sourceCursor+sourceBegin.length)!==sourceBegin)return null;
+    map[span.openStart]=rawBase+sourceCursor;
+    sourceCursor+=sourceBegin.length;
+    map[span.openEnd]=rawBase+sourceCursor;
+    forbidden.push({from:span.openStart,to:span.openEnd});
+    if(!mapRun(span.openEnd,span.closeStart))return null;
+    const sourceEnd=wrapper.sourceEnd??'';
+    if(formulaSource.slice(sourceCursor,sourceCursor+sourceEnd.length)!==sourceEnd)return null;
+    map[span.closeStart]=rawBase+sourceCursor;
+    sourceCursor+=sourceEnd.length;
+    map[span.closeEnd]=rawBase+sourceCursor;
+    forbidden.push({from:span.closeStart,to:span.closeEnd});
+    transformed=span.closeEnd;
+  }
+  if(!mapRun(transformed,oldLatex.length))return null;
+  if(sourceCursor!==formulaSource.length)return null;
+  const edits=minimalChange(oldLatex,newLatex,0);
+  const changes=[];
+  for(const edit of edits){
+    const from=map[edit.from],to=map[edit.to];
+    if(!Number.isInteger(from)||!Number.isInteger(to))return null;
+    if(forbidden.some(range=>edit.from<range.to&&edit.to>range.from)||
+       (edit.from===edit.to&&forbidden.some(range=>edit.from>range.from&&edit.from<range.to)))
+      return null;
+    changes.push({from,to,insert:edit.insert});
+  }
+  return changes.length?changes:null;
+}
+
 function mathBodyChanges(block,nodes) {
   const previous=JSON.parse(block.snapshot);
   if(previous[0]?.type==='mathBlock' && previous.slice(1).every(typingGap) && nodes.every(typingGap)) {
@@ -1374,6 +1899,10 @@ function mathBodyChanges(block,nodes) {
   if(!nodes.slice(1).every((node,index)=>node.type==='paragraph'&&!node.content?.length&&
       JSON.stringify(node)===JSON.stringify(previous[index+1])))return null;
   const before=previous[0],after=nodes[0];
+  if(before.attrs?.mathWrappers?.length){
+    if(JSON.stringify({...after,attrs:{...after.attrs,latex:before.attrs.latex}})!==JSON.stringify(before))return null;
+    return definitionMathBodyChanges(block,before,after);
+  }
   if(JSON.stringify({...after,attrs:{...after.attrs,latex:before.attrs.latex}})!==JSON.stringify(before)){
     // The label editor can reparse the owning equation, which updates both
     // the label and its physical spelling. Prove that only those attributes
@@ -1388,14 +1917,26 @@ function mathBodyChanges(block,nodes) {
   if(!spelling)return null;
   const [leading,trailing]=blockWhitespace(spelling.latex);
   const body=spelling.latex.slice(leading.length,spelling.latex.length-trailing.length);
-  const latex=mathSourceComments(after.attrs.latex)?after.attrs.latex:after.attrs.latex.trim();
+  const clean=withoutPlaceholders(after.attrs.latex);
+  const latex=mathSourceComments(clean)?clean:clean.trim();
   return minimalChange(body,latex,block.from+spelling.start+leading.length);
+}
+
+function editableInlineMathTokens(block, paragraph) {
+  const tokens = [...sourceStructure(block.raw)].filter(token => token.kind === 'inlineMath');
+  if (!block.protectedInline) return tokens;
+  const spelling = proseSpelling(block.raw, serialize(paragraph).slice(0, -2), paragraph.content);
+  if (!spelling) return [];
+  const atoms = paragraph.content.filter(node => node.type !== 'text');
+  const rawRanges = spelling.protectedRanges.filter(range => range.atom)
+    .filter((_, index) => atoms[index].type === 'rawInline');
+  return tokens.filter(token => !rawRanges.some(range => range.from <= token.index && token.end <= range.to));
 }
 
 function inlineMathRemovalChanges(block,nodes) {
   const [before]=JSON.parse(block.snapshot),[after]=nodes;
   if(block.count!==1||nodes.length!==1||before?.type!=='paragraph'||after?.type!=='paragraph')return null;
-  const tokens=[...sourceStructure(block.raw)].filter(token=>token.kind==='inlineMath');
+  const tokens=editableInlineMathTokens(block,before);
   const indices=(before.content??[]).flatMap((node,index)=>node.type==='math'?[index]:[]);
   if(tokens.length!==indices.length)return null;
   for(const [ordinal,index] of indices.entries()){
@@ -1423,7 +1964,7 @@ function inlineMathChanges(block,nodes) {
     before.content?.length!==after.content?.length)return null;
   const math=(before.content??[]).flatMap((node,index)=>node.type==='math'?[index]:[]);
   if(!math.length)return null;
-  const tokens=[...sourceStructure(block.raw)].filter(token=>token.kind==='inlineMath');
+  const tokens=editableInlineMathTokens(block,before);
   if(tokens.length!==math.length)return null;
   const restored=structuredClone(after),patches=[];
   for(const [ordinal,index] of math.entries()){
@@ -1533,6 +2074,8 @@ function patchSpelling(block,body,spelling,split=false,hunk){
   if(protectedRanges.some(atom=>a<atom.to && b>atom.from))return null;
   let insert=patch.insert;
   if(needsDelimiter(block.raw,a,insert||block.raw.slice(b)))insert='{}'+insert;
+  if(from===to&&from===old.length&&a===block.raw.length&&old.endsWith('\n')&&
+      /(?:\r\n?|\n)$/.test(block.raw)&&insert&&!/[\r\n]$/.test(insert))insert+=eolAt(block.raw,block.raw.length);
   if(split)for(const mark of wrappers){
     if(mark.from<=a&&a<=mark.to)insert=insert.replaceAll(mark.canonical+'{',mark.command+'{');
   }
@@ -1554,9 +2097,13 @@ function patchBlock(block,nodes) {
          serialize(table).trim()!==block.raw.trim())return null;
     }
     const environments=list=>list.flatMap(node=>[
-      ...(node.attrs?.environmentSource?[node.attrs.environmentSource.source]:[]),...environments(node.content??[])]);
+      ...(node.attrs?.environmentSource?[node.attrs.environmentSource.source]:[]),
+      ...(node.attrs?.algorithm2eSource?[node.attrs.algorithm2eSource.source]:[]),
+      ...(node.attrs?.allttSource?[node.attrs.allttSource.source]:[]),...environments(node.content??[])]);
     if(JSON.stringify(environments(JSON.parse(block.snapshot)).sort())!==JSON.stringify(environments(nodes).sort()))return null;
     const unsafe=node=>Boolean(node.attrs?.environmentSource&&serializeTextEnvironment(node,serialize)===null)||
+      Boolean(node.attrs?.algorithm2eSource&&serializeAlgorithm2eBlock(node,serialize)===null)||
+      Boolean(node.attrs?.allttSource&&serialize(node)===null)||
       Boolean(node.attrs?.tabbingSource&&serializeTabbing(node,serialize)===null)||
       Boolean(node.attrs?.customListSource&&serializeCustomList(node,serialize)===null)||
       Boolean(node.type==='documentImage'&&node.attrs?.figureSource&&serializeSourceFigure(node.attrs)===null)||
@@ -1571,11 +2118,23 @@ function patchBlock(block,nodes) {
       return patchSpelling(block,serialize(nodes[0]).slice(0,-2),block.spelling);
     }
     let [leading,trailing] = block.emptyPrefix!==undefined&&!block.raw.trim()?[block.emptyPrefix,block.emptySuffix??'']:blockWhitespace(block.raw);
-    const body = nodes.map(serialize).join('').trim();
+    // Imported graphics can end at the closing brace. After ungrouping
+    // each image must import as its own block, just like a new image.
+    const body = nodes.length>1 && nodes.every(node=>node.type==='documentImage')
+      ? nodes.map(node=>sourceBlock(node).trim()).join('\n\n')
+      : nodes.map(sourceBlock).join('').trim();
     // Prove the new block also round-trips through the existing importer.
     const parsed = parseDocument('\\begin{document}\n' + body + '\n\\end{document}\n');
-    const expected=nodes.filter(node=>!node.attrs?.indentLevel||!typingGap(node)).map(serialize).join('').trim();
-    if (!parsed || parsed.blocks.flatMap(raw=>importBlocks(raw,{colors:block.colors})).map(serialize).join('').trim() !== expected) return null;
+    const expected=nodes.filter(node=>!node.attrs?.indentLevel||!typingGap(node)).map(sourceBlock).join('').trim();
+    if(!parsed)return null;
+    const imported=parsed.blocks.flatMap(raw=>importBlocks(raw,{colors:block.colors}));
+    if(imported.map(serialize).join('').trim()!==expected){
+      // Imported graphics retain their original spelling without the paragraph
+      // separator emitted by a new image. Verify each block independently.
+      if(!nodes.some(node=>node.type==='documentImage'&&node.attrs.path))return null;
+      const keys=list=>list.filter(node=>!typingGap(node)).map(node=>[node.type,sourceNodeKey(node)]);
+      if(JSON.stringify(keys(imported))!==JSON.stringify(keys(nodes)))return null;
+    }
     const originalBody=block.spelling&&body.startsWith(block.spelling.canonical)
       ? block.spelling.original+body.slice(block.spelling.canonical.length) : body;
     // Keep authored edge spaces separate from the surrounding source trivia.
@@ -1587,11 +2146,13 @@ function patchBlock(block,nodes) {
       const previousTrailing=previousBody.match(/[ \t]+$/)?.[0]??'';
       if(previousLeading && leading.endsWith(previousLeading))leading=leading.slice(0,-previousLeading.length);
       if(previousTrailing && trailing.startsWith(previousTrailing))trailing=trailing.slice(previousTrailing.length);
+    }
+    if(nodes.length===1&&nodes[0].type==='paragraph'){
       const nextBody=serialize(nodes[0]).slice(0,-2);
       typedLeading=nextBody.match(/^[ \t]+/)?.[0]??'';
       if(body)typedTrailing=nextBody.match(/[ \t]+$/)?.[0]??'';
     }
-    const next = leading + typedLeading + originalBody + typedTrailing + trailing;
+    const next = leading + typedLeading + (block.crlf?originalBody.replace(/\r?\n/g,'\r\n'):originalBody) + typedTrailing + trailing;
     return minimalChange(block.raw,next,block.from);
 }
 

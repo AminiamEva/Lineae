@@ -1,0 +1,67 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage{fancyvrb}
+\begin{document}
+
+\noindent X\begin{BVerbatim}[boxwidth=3cm,baseline=b]
+L1
+L2
+\end{BVerbatim}
+Y
+
+\noindent X\begin{BVerbatim}[baseline=t]
+L1
+L2
+\end{BVerbatim}
+Y
+
+\noindent X\begin{BVerbatim}[baseline=c]
+L1
+L2
+\end{BVerbatim}
+Y
+
+\noindent X\begin{BVerbatim}[boxwidth=2.5cm]
+Long line exceeding box 1234567890
+\end{BVerbatim}
+Y
+
+\noindent X\begin{BVerbatim}
+中文 mixed
+\end{BVerbatim}
+Y
+
+\textbf{MARKBOXSTANDALONE}
+
+\begin{BVerbatim}[boxwidth=3cm,baseline=t]
+中文 mixed
+L2
+\end{BVerbatim}
+
+\begin{BVerbatim}[boxwidth=2.5cm]
+Long line exceeding box 1234567890
+\end{BVerbatim}
+
+\textbf{MARKLVERB}
+
+\begin{LVerbatim}
+LR1 mixed 中文
+\end{LVerbatim}
+
+\begin{Verbatim}
+V1
+\end{Verbatim}
+
+\textbf{MARKSPLIT}
+
+\newpage
+\vspace*{0.72\textheight}
+\begin{BVerbatim}[boxwidth=2cm,baseline=b]
+B1
+B2
+B3
+B4
+B5
+B6
+\end{BVerbatim}
+\end{document}

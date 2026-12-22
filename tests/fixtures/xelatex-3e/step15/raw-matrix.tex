@@ -1,0 +1,122 @@
+\documentclass{article}
+\usepackage{fancyvrb}
+\usepackage{fancyvrb-ex}
+\usepackage{tcolorbox}
+\usepackage{exsheets-listings}
+\usepackage{insdljs}
+\usepackage{minted}
+\usepackage{programsp}
+\NewDocumentEnvironment{code}{!o}
+  {\XSIMgobblechars{2}\XSIMfilewritestart*{\jobname.tmp}}
+  {\XSIMfilewritestop\lstinputlisting[style=mystyle]{\jobname.tmp}}
+\begin{tcbverbatimwrite}{\jobname_preamble_M.tex}
+\newtcblisting{myownlisting}[2][]{title={#2},#1}
+\newtcbexternalizetcolorbox{exmyownlisting}{myownlisting}{minipage,environment with percent=false}{before skip=6pt,after skip=6pt}
+\end{tcbverbatimwrite}
+\newenvironment{dispExample}{\verbatim}{\end{verbatim}}
+\begin{dispExample}
+\newtcblisting{myjava}{listing engine=minted,minted style=colorful,minted language=java}
+\end{dispExample}
+\newenvironment{dispExample}{\verbatim}{\end{verbatim}}
+\begin{dispExample}
+\newenvironment{myverbatim}{\begingroup\tcbverbatimwrite{\jobname_myverb.tex}}{\endtcbverbatimwrite\endgroup}
+\end{dispExample}
+\newenvironment{lstcode}{\verbatim}{\endverbatim}
+\begin{lstcode}
+\newenvironment{SourceCodeFrame}{\begin{addmargin*}[1em]{-1em}\begin{minipage}{\linewidth}\rule{\linewidth}{2pt}}{\rule[.25\baselineskip]{\linewidth}{2pt}\end{minipage}\end{addmargin*}}
+\end{lstcode}
+\begin{document}
+Before.
+
+\begin{VerbatimOut}{timeline.txt}
+	ID:E364 line one
+	line two
+\end{VerbatimOut}
+
+\begin{SaveVerbatim}[gobble=5]{VerbEnv}
+	ID:E536 First
+	Second
+\end{SaveVerbatim}
+
+\begin{sourcecode}
+	ID:E134 \usepackage[use-files]{xsim}
+	% class writes \jobname.tmp then lstinputlisting reads it
+\end{sourcecode}
+
+\begin{fulldocumentlisting}{run pdflatex}
+	ID:E381 \documentclass{article}
+	\begin{document}
+	Hello.
+	\end{document}
+\end{fulldocumentlisting}
+
+\begin{code}
+	ID:E682 blubber \LaTeX
+\end{code}
+
+\begin{exmyownlisting}[opt]{example_mylisting}{My externalized example box}
+	ID:E711 This is my \LaTeX\ box.
+\end{exmyownlisting}
+
+\begin{insDLJS}[processAnnotatedPlot]{plot.js}{Plot Code}
+	ID:E725 var x = 1; // % $ \begin{fake}
+	globalThis.__lineaeStep15JsExecuted = 'insDLJS';
+	function sprintf() { return ''; }
+\end{insDLJS}
+
+\begin{lstquestion}[pre=Explain what this piece of \TeX\ code does:,listings={style=cnltx}]
+	ID:E733 sample code line
+\end{lstquestion}
+
+\begin{myjava}
+	ID:E748 public class HelloWorld {
+		}
+\end{myjava}
+
+\begin{myverbatim}
+	ID:E754 This is the text which is saved by my own environment.
+\end{myverbatim}
+
+\begin{minted}[linenos,breaklines,tabsize=4]{python}
+ID:P079 # 中文 English mixed 123
+def greet(name):
+	return name
+\end{minted}
+
+\begin{Xverbatim}{}
+	ID:E658 中文 English mixed 123
+\end{Xverbatim}
+
+\begin{programlisting}
+	ID:E773 中文 English mixed 123
+	input m, n and A
+\end{programlisting}
+
+\begin{SourceCodeFrame}
+	ID:E793 \begin{lstcode}
+		\section{example}
+	\end{lstcode}
+\end{SourceCodeFrame}
+
+\begin{Example}
+	ID:P415-Example 中文 English mixed 123
+\end{Example}
+
+\begin{CenterExample}
+	ID:P415-CenterExample 中文 English mixed 123
+\end{CenterExample}
+
+\begin{SideBySideExample}
+	ID:P415-SideBySideExample 中文 English mixed 123
+\end{SideBySideExample}
+
+\begin{PCenterExample}[firstline=1]
+	ID:P415-PCenterExample 中文 English mixed 123
+\end{PCenterExample}
+
+\begin{PSideBySideExample}[firstline=1]
+	ID:P415-PSideBySideExample 中文 English mixed 123
+\end{PSideBySideExample}
+
+After.
+\end{document}

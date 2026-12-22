@@ -1,0 +1,52 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage[margin=25mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\algnewcommand\True{\textbf{true}\space}
+\algnewcommand{\LineComment}[1]{\State \(\triangleright\) #1}
+\begin{document}
+\begin{algorithm}[H]
+	\caption{Pseudocode 中文 mixed Latin $f(x)$}
+	\label{alg:p048}
+	\begin{algorithmic}[1]
+		\Require $n \geq 0$, 中文 input $x$
+		\Ensure $y = x^n$
+		\Procedure{Euclid}{$a,b$}\Comment{The g.c.d. of a and b}
+		\State $r \gets a \bmod b$ \Comment{中文 comment $c$}
+		\While{$r \not= 0$}\label{p048:while}
+		\State $a \gets b$
+		\State $b \gets r$
+		\State $r \gets a \bmod b$
+		\State 这是一个非常长的中文语句 mixed English statement with many words
+		that continues across physical lines of the source and should wrap inside the algorithm body $y \gets a + b + c + d$
+
+		\EndWhile\label{p048:wend}
+		\If{$n$ is odd}
+		\State $y \gets y \times x$
+		\ElsIf{$n = 0$}
+		\State $y \gets 0$
+		\Else
+		\State $y \gets y / 2$
+		\EndIf
+		\For{$i \gets 1$ to $n$}
+		\State $s \gets s + i$
+		\EndFor
+		\Loop
+		\State $x \gets x - 1$
+		\EndLoop
+		\Repeat
+		\State $z \gets z + 1$
+		\Until{$z \geq 3$}
+		\Statex a note without a number
+		\LineComment{自定义 comment 中文}
+		\State $ok \gets$ \True
+		\State $v \gets$ \Call{Compute}{x, $k$}
+		\State \Return $y$
+		\EndProcedure
+	\end{algorithmic}
+\end{algorithm}
+
+Refs: \ref{alg:p048}, \ref{p048:while}, \ref{p048:wend}.
+\end{document}

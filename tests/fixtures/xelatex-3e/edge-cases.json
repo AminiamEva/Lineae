@@ -1,0 +1,10 @@
+{
+  "variants": [
+    {"name": "lf", "newline": "lf", "body": "line one\nline two"},
+    {"name": "crlf", "newline": "crlf", "body": "line one\nline two"},
+    {"name": "utf8-tabs", "newline": "lf", "body": "中文 English mixed 123\tindent $x$ % comment \\alpha \\begin{fake}\nsecond 中文"},
+    {"name": "empty", "newline": "lf", "body": ""},
+    {"name": "fake-end", "newline": "crlf", "body": "line one\n  {END} trailing\nprefix{END}\n{END}% comment\nlast"}
+  ],
+  "unclosedBody": "中文 unclosed\t$x$ % comment \\begin{fake}\nline two"
+}

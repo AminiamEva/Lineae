@@ -6,14 +6,16 @@
 import { isChapteredClass, texDeclarations } from './counter-profile.mjs';
 
 const CTEX_BASE = { ctexart: 'article', ctexrep: 'report', ctexbook: 'book', ctexbeamer: 'beamer' };
-const NAME_KEYS = ['contentsname','listfigurename','listtablename','figurename','tablename','abstractname','indexname','bibname','refname','appendixname','proofname'];
+const NAME_KEYS = ['contentsname','listfigurename','listtablename','listalgorithmname','figurename','tablename','abstractname','indexname','bibname','refname','appendixname','proofname'];
 const ENGLISH_NAMES = {
   contentsname: 'Contents', listfigurename: 'List of Figures', listtablename: 'List of Tables',
+  listalgorithmname: 'List of Algorithms',
   figurename: 'Figure', tablename: 'Table', abstractname: 'Abstract', indexname: 'Index',
   bibname: 'Bibliography', refname: 'References', appendixname: 'Appendix', proofname: 'Proof',
 };
 const CHINESE_NAMES = {
   contentsname: '目录', listfigurename: '插图', listtablename: '表格',
+  listalgorithmname: 'List of Algorithms',
   figurename: '图', tablename: '表', abstractname: '摘要', indexname: '索引',
   bibname: '参考文献', refname: '参考文献', appendixname: '附录', proofname: '证明',
 };

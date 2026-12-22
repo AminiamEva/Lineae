@@ -134,6 +134,7 @@ test('XeLaTeX package parameters consume literal options and preserve unmapped A
 //   mixed             — some blocks import structurally, others degrade to Raw
 //   raw preserved     — every block degrades to Raw (bytes still preserved)
 const EXPECTED_MIXED = new Set([
+  'xelatex-3f/metrics.tex',                       // oracle commands and nested 12pt script styles
   'xelatex-2c/footnote-bottom-en.tex',             // rule-only figure remains Raw
   'xelatex-2c/inline-alignment-en.tex',           // grouped paragraph alignment remains Raw
   'xelatex-extabular.tex',                        // unknown environment between ordinary paragraphs
@@ -222,7 +223,7 @@ const EXPECTED_RAW = new Set([
 // The XeLaTeX corpus uses the same definition-aware path as the editor.
 // The remaining fixtures exercise the engine-neutral fallback.
 function corpusNodes(label, parsed) {
-  if (!label.startsWith('chinese/') && !label.startsWith('xelatex-2c/') && label !== 'xelatex-extabular.tex')
+  if (!/^(?:chinese|xelatex-(?:2c|3f))\//.test(label) && label !== 'xelatex-extabular.tex')
     return parsed.blocks.flatMap(raw => importBlocks(raw));
   const environmentDefinitions = loadEnvironmentDefinitions(parsed.start);
   let colors = colorContext(parsed.start, environmentDefinitions.packages);

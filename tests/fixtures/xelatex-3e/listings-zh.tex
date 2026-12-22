@@ -1,0 +1,38 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage{listings}
+\usepackage{xcolor}
+\definecolor{keyblue}{RGB}{0,0,180}
+\definecolor{comgreen}{RGB}{0,128,0}
+\definecolor{strred}{RGB}{180,0,0}
+\definecolor{overorange}{RGB}{220,100,0}
+\lstdefinestyle{shared}{
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{strred},
+  commentstyle=\color{comgreen}\itshape,
+  stringstyle=\color{strred},
+  showstringspaces=false
+}
+\lstdefinestyle{override}{
+  keywordstyle=\bfseries\color{overorange}
+}
+\lstset{language=Python,style=shared}
+\lstset{keywordstyle=\bfseries\color{keyblue},keywordstyle=\color{keyblue}\bfseries}
+{\lstset{keywordstyle=\color{overorange}}}
+\begin{document}
+Labels: \ref{lst:one} and \ref{lst:two}.
+
+\begin{lstlisting}[caption={English caption $x^2$},label={lst:one}]
+def total(x):
+    # line comment
+    return "a \" b" # tail
+\end{lstlisting}
+
+\begin{lstlisting}[language=SQL,style=override,ndkeywordstyle=\color{comgreen},caption={中文题注 mixed English $y_1+\alpha$},label={lst:two}]
+select INT, name from t -- comment
+\end{lstlisting}
+
+\begin{lstlisting}[language=Python,language={[11]C++}]
+auto x = nullptr;
+\end{lstlisting}
+\end{document}

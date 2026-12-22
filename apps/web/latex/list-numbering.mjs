@@ -670,6 +670,14 @@ function modelFromOptions(options) {
       const code = unbrace(option.value);
       if (key === 'itemjoin') itemjoin = code; else itemjoinStar = code;
       values[key] = option.value;
+    } else if (key === 'noitemsep' || key === 'nosep') {
+      lengths.itemsep = parseLength('0pt');
+      lengths.parsep = parseLength('0pt');
+      if (key === 'nosep') {
+        lengths.topsep = parseLength('0pt');
+        lengths.partopsep = parseLength('0pt');
+      }
+      values[key] = option.value;
     } else if (LIST_LENGTH_KEYS.has(key)) {
       lengths[key] = parseLength(option.value);
       values[key] = option.value;
@@ -698,6 +706,8 @@ function mergeLists(groups) {
           : `${previous.value} ${option.value ?? ''}`.trim();
         merged.set(base, {...option, key: base, value});
       } else {
+        // The last assignment must also follow any intervening spacing preset.
+        merged.delete(key);
         merged.set(key, option);
       }
     }

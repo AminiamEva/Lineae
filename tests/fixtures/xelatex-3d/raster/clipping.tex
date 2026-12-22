@@ -1,0 +1,19 @@
+\documentclass{article}
+\usepackage[skins]{tcolorbox}
+\begin{document}
+\begin{tcolorbox}[enhanced,size=minimal,overlay={
+				\begin{tcbclipinterior}\fill[red] (interior.south west) rectangle (interior.north east);\end{tcbclipinterior}
+			}]ClipInterior.\end{tcolorbox}
+
+\begin{tcolorbox}[enhanced,size=minimal,overlay={
+				\begin{tcbclipframe}\fill[blue] (frame.south west) rectangle (frame.north east);\end{tcbclipframe}
+			}]ClipFrame.\end{tcolorbox}
+
+\begin{tcolorbox}[enhanced,size=minimal,overlay={
+				\begin{tcbinvclipframe}\fill[green] (frame.south west) rectangle (frame.north east);\end{tcbinvclipframe}
+			}]InvClipFrame.\end{tcolorbox}
+
+\begin{tcolorbox}[enhanced,size=minimal,title={Title},overlay={
+				\begin{tcbcliptitle}\fill[black] (title.south west) rectangle (title.north east);\end{tcbcliptitle}
+			}]ClipTitle.\end{tcolorbox}
+\end{document}

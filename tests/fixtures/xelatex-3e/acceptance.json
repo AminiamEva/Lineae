@@ -1,0 +1,1555 @@
+{
+  "block": "3E",
+  "source": "docs/xelatex-documentclass-audit/02-work-breakdown.md",
+  "packages": [
+    {
+      "id": "P031",
+      "name": "verbatim",
+      "options": null,
+      "role": "verbatim-provider",
+      "environments": [
+        "verbatim",
+        "verbatim*"
+      ],
+      "capture": "literal",
+      "support": "safe-subset",
+      "path": "package -> literal capture -> codeBlock (verbatim / verbatim* visible spaces)",
+      "sideEffects": [],
+      "flags": [],
+      "note": "Kernel owns unconditional verbatim/verbatim*; loading the verbatim package reimplements both. Step 2 keeps editable body text for both, selects upquote quote glyphs from package state and models verbatim* visible spaces, trailing-space discard and overfull lines."
+    },
+    {
+      "id": "P037",
+      "name": "algorithm",
+      "options": null,
+      "role": "algorithm-float",
+      "environments": [
+        "algorithm"
+      ],
+      "capture": "opaque",
+      "support": "safe-subset",
+      "path": "package -> algorithm float container (safe caption/text/math subset) or Raw",
+      "sideEffects": [],
+      "flags": [],
+      "note": "Algorithms bundle float environment; local definitions win (e.g. arxiv-2611.24868 ceresa_arxiv.tex:125). Algorithm float/caption model is step 7."
+    },
+    {
+      "id": "P044",
+      "name": "listings",
+      "options": null,
+      "role": "listings",
+      "environments": [
+        "lstlisting"
+      ],
+      "capture": "literal",
+      "support": "safe-subset",
+      "path": "package -> literal capture -> codeBlock (simple language) / Raw",
+      "sideEffects": [],
+      "flags": [],
+      "note": "Existing code-listing.mjs accepts unstarred lstlisting and only interprets a simple language option; duplicate/complex language falls back Raw. Full style/token model is steps 3-4."
+    },
+    {
+      "id": "P048",
+      "name": "algpseudocode",
+      "options": null,
+      "role": "pseudocode-keywords",
+      "environments": [
+        "algorithmic"
+      ],
+      "capture": "opaque",
+      "support": "safe-subset",
+      "path": "package -> algorithmicx line tree (algpseudocode keywords, noend) or Raw",
+      "requires": [
+        "algorithmicx"
+      ],
+      "sideEffects": [],
+      "flags": [],
+      "note": "Supplies pseudocode keywords on top of algorithmicx; step 8 models the provider-aware line tree. Pure algorithmicx core does not imply every algpseudocode keyword."
+    },
+    {
+      "id": "P079",
+      "name": "minted",
+      "options": null,
+      "role": "minted",
+      "environments": [
+        "minted"
+      ],
+      "capture": "literal",
+      "support": "raw",
+      "path": "package -> literal capture -> Raw",
+      "sideEffects": [
+        "pygments",
+        "shell-escape-boundary",
+        "temp-capture"
+      ],
+      "flags": [],
+      "note": "Body is captured and sent to Python/Pygments by the real package; browser preview never spawns Python or fabricates highlighting. Raw is the required safety level (step 6)."
+    },
+    {
+      "id": "P115",
+      "name": "fancyvrb",
+      "options": null,
+      "role": "fancyvrb",
+      "environments": [
+        "Verbatim",
+        "Verbatim*",
+        "BVerbatim",
+        "LVerbatim",
+        "VerbatimOut",
+        "SaveVerbatim"
+      ],
+      "capture": "literal",
+      "support": "safe-subset",
+      "path": "package -> fancyvrb profile -> codeBlock/box (Verbatim, Verbatim*, BVerbatim, LVerbatim) or Raw",
+      "sideEffects": [],
+      "flags": [],
+      "note": "Exact mixed-case names come from fancyvrb.sty; VerbatimOut writes a file and SaveVerbatim defers reuse, so all stay Raw in step 1. LVerbatim in seminar is not attributed to fancyvrb without an actual load."
+    },
+    {
+      "id": "P120",
+      "name": "algpseudocode",
+      "options": "noend",
+      "role": "pseudocode-keywords",
+      "environments": [
+        "algorithmic"
+      ],
+      "capture": "opaque",
+      "support": "safe-subset",
+      "path": "package -> algorithmicx line tree (algpseudocode keywords, noend) or Raw",
+      "requires": [
+        "algorithmicx"
+      ],
+      "sideEffects": [],
+      "flags": [],
+      "note": "Option noend only suppresses printed end keywords; it does not remove block structure. Option spelling is kept verbatim and step 8 keeps end lines in the line tree while omitting their printed keywords and numbers."
+    },
+    {
+      "id": "P349",
+      "name": "algorithm2e",
+      "options": "linesnumbered,ruled",
+      "role": "algorithm2e",
+      "environments": [
+        "algorithm"
+      ],
+      "capture": "opaque",
+      "support": "safe-subset",
+      "path": "package -> algorithm2e line/block tree (safe subset) or Raw",
+      "sideEffects": [],
+      "flags": [],
+      "note": "Exact option order/case preserved. linesnumbered,ruled uses numbered statement/block lines and the ruled outer box in step 9."
+    },
+    {
+      "id": "P350",
+      "name": "algorithm2e",
+      "options": "ruled,lined,linesnumbered",
+      "role": "algorithm2e",
+      "environments": [
+        "algorithm"
+      ],
+      "capture": "opaque",
+      "support": "safe-subset",
+      "path": "package -> algorithm2e line/block tree (safe subset) or Raw",
+      "sideEffects": [],
+      "flags": [],
+      "note": "Exact option order/case preserved. ruled,lined,linesnumbered enables lined block vertical rules with numbered lines in step 9."
+    },
+    {
+      "id": "P351",
+      "name": "algorithm2e",
+      "options": "ruled,linesnumbered",
+      "role": "algorithm2e",
+      "environments": [
+        "algorithm"
+      ],
+      "capture": "opaque",
+      "support": "safe-subset",
+      "path": "package -> algorithm2e line/block tree (safe subset) or Raw",
+      "sideEffects": [],
+      "flags": [],
+      "note": "Exact option order/case preserved. ruled,linesnumbered keeps the algorithm2e default lined block style and numbered lines in step 9."
+    },
+    {
+      "id": "P352",
+      "name": "algorithm2e",
+      "options": "ruled,noend,linesnumbered,algosection",
+      "role": "algorithm2e",
+      "environments": [
+        "algorithm"
+      ],
+      "capture": "opaque",
+      "support": "safe-subset",
+      "path": "package -> algorithm2e line/block tree (safe subset) or Raw",
+      "sideEffects": [],
+      "flags": [],
+      "note": "Exact option order/case preserved. noend and algosection omit printed end keywords/numbers and use section-based numbering in step 9."
+    },
+    {
+      "id": "P353",
+      "name": "algorithm2e",
+      "options": "ruled,vlined",
+      "role": "algorithm2e",
+      "environments": [
+        "algorithm"
+      ],
+      "capture": "opaque",
+      "support": "safe-subset",
+      "path": "package -> algorithm2e line/block tree (safe subset) or Raw",
+      "sideEffects": [],
+      "flags": [],
+      "note": "Exact option order/case preserved. ruled,vlined uses vlined block lines/hooks and does not imply linesnumbered in step 9."
+    },
+    {
+      "id": "P415",
+      "name": "fancyvrb-ex",
+      "options": null,
+      "role": "fancyvrb-ex",
+      "environments": [
+        "Example",
+        "CenterExample",
+        "SideBySideExample",
+        "PCenterExample",
+        "PSideBySideExample"
+      ],
+      "capture": "literal",
+      "support": "raw",
+      "path": "package -> example capture/typeset -> Raw",
+      "sideEffects": [
+        "example-capture-and-typeset"
+      ],
+      "flags": [],
+      "note": "Captures an example body and typesets source/output; step 12 keeps its environments Raw. The capture boundary prevents definitions inside example bodies from becoming outer document definitions."
+    },
+    {
+      "id": "P633",
+      "name": "algorithmicx",
+      "options": null,
+      "role": "algorithmicx-core",
+      "environments": [
+        "algorithmic"
+      ],
+      "capture": "opaque",
+      "support": "safe-subset",
+      "path": "package -> algorithmicx line tree (core lines, algnewcommand subset) or Raw",
+      "sideEffects": [],
+      "flags": [],
+      "note": "Core line/block mechanism and algnewcommand subset; step 8 does not assume algpseudocode keywords or original algorithms-bundle algorithmic syntax."
+    },
+    {
+      "id": "P939",
+      "name": "minted2",
+      "options": null,
+      "role": "minted2-legacy-v2",
+      "environments": [
+        "minted"
+      ],
+      "capture": "literal",
+      "support": "raw",
+      "path": "package -> literal capture -> Raw (legacy minted v2.9 / Pygments)",
+      "sideEffects": [
+        "pygments",
+        "shell-escape-boundary",
+        "legacy-minted-v2.9"
+      ],
+      "flags": [],
+      "note": "tcolorbox.doc.listings.tex:77-89 documents minted2 as legacy minted v2.9 compatibility before loading the library; not a second highlighter or arbitrary language. Raw required."
+    },
+    {
+      "id": "P980",
+      "name": "programsp",
+      "options": null,
+      "role": "unresolved-provider",
+      "environments": [],
+      "capture": "none",
+      "support": "raw",
+      "path": "package declaration -> unresolved Raw",
+      "sideEffects": [],
+      "flags": [
+        "unresolved-provider"
+      ],
+      "note": "texse-34934/question.tex loads programsp together with \\normalbaroutside; no definition or reliable authoritative semantics found. No environment or rendering is guessed; Raw."
+    },
+    {
+      "id": "P1063",
+      "name": "upquote",
+      "options": null,
+      "role": "verbatim-glyph-option",
+      "environments": [],
+      "capture": "none",
+      "support": "safe-subset",
+      "path": "package -> literal source preserved; ASCII quote/grave glyph selection",
+      "affects": [
+        "verbatim",
+        "verbatim*",
+        "lstlisting",
+        "alltt"
+      ],
+      "sideEffects": [],
+      "flags": [],
+      "note": "Only changes rendered ASCII quote/grave glyphs in applicable verbatim text; source characters are never rewritten. T1/OT1 verbatim defaults select curly glyphs without upquote and ASCII straight glyphs with it; TU already uses ASCII straight glyphs."
+    }
+  ],
+  "environments": [
+    {
+      "id": "E022",
+      "name": "verbatim",
+      "provider": {
+        "kind": "kernel",
+        "name": "kernel"
+      },
+      "providerPaths": [
+        "kernel",
+        "package verbatim when P031 loaded",
+        "document/class/style local definition wins"
+      ],
+      "capture": "literal",
+      "parameters": {
+        "required": 0,
+        "optional": 0
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "structured",
+      "path": "literal capture -> codeListing -> codeBlock",
+      "newline": "lf",
+      "begin": "\\begin{verbatim}",
+      "body": "let x = 1;\n% literal $x$ \\alpha",
+      "end": "\\end{verbatim}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [],
+        "localPreamble": "",
+        "providerFiles": {}
+      },
+      "localDefinitionActive": false,
+      "localRedefinitions": "Kernel default; P031 verbatim package reimplements when loaded; a document/class/style definition takes precedence and stays Raw in step 1.",
+      "corpus": "kernel/P031; E022 appears in 131 files"
+    },
+    {
+      "id": "E036",
+      "name": "lcode",
+      "provider": {
+        "kind": "style",
+        "name": "memsty",
+        "origin": "memsty.sty"
+      },
+      "providerPaths": [
+        "memoir doc-src/memsty.sty (loaded style definition)",
+        "document local definition wins"
+      ],
+      "capture": "literal",
+      "parameters": {
+        "required": 0,
+        "optional": 0
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "safe-subset",
+      "path": "local style verbatim wrapper -> verbatim profile -> codeBlock (safe subset) or Raw",
+      "newline": "lf",
+      "begin": "\\begin{lcode}",
+      "body": "\\begin{theindex}\n\\item Alpha, 1\n\\section{not structured} $x$ % literal",
+      "end": "\\end{lcode}",
+      "fixture": {
+        "documentClass": "memoir",
+        "packages": [
+          {
+            "name": "memsty",
+            "options": null
+          }
+        ],
+        "localPreamble": "",
+        "providerFiles": {
+          "memsty.sty": "\\newenvironment{lcode}{\\small\\verbatim}{\\endverbatim}\n"
+        }
+      },
+      "localDefinitionActive": true,
+      "localRedefinitions": "memsty.sty:504-512 defines lcode as a verbatim wrapper with compact spacing/\\small/baseline/indent; a later \\renewenvironment{lcode} appears inside the sniplet macro body and is not promoted as an outer definition. Not listings.",
+      "corpus": "ctan-memoir/package/memoir/doc-src/memsty.sty:504-512"
+    },
+    {
+      "id": "E044",
+      "name": "lstlisting",
+      "provider": {
+        "kind": "package",
+        "name": "listings",
+        "package": "listings"
+      },
+      "providerPaths": [
+        "package listings only when loaded",
+        "document/class local definition wins"
+      ],
+      "capture": "literal",
+      "parameters": {
+        "required": 0,
+        "optional": 1
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "safe-subset",
+      "path": "literal capture -> codeListing simple language -> codeBlock (other options preserved; duplicate/complex language -> Raw)",
+      "newline": "crlf",
+      "begin": "\\begin{lstlisting}[language=Python]",
+      "body": "print(\"50%\")\n\\begin{fake} $x$ \\alpha",
+      "end": "\\end{lstlisting}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [
+          {
+            "name": "listings",
+            "options": null
+          }
+        ],
+        "localPreamble": "",
+        "providerFiles": {}
+      },
+      "localDefinitionActive": false,
+      "localRedefinitions": "P044 listings only while loaded; any local redefinition wins and keeps the block Raw. Instance options stay verbatim; only simple language enters the code node model.",
+      "corpus": "P044 listings; E044 appears in 47 files"
+    },
+    {
+      "id": "E045",
+      "name": "lstcode",
+      "provider": {
+        "kind": "class",
+        "name": "scrguide",
+        "origin": "scrguide.cls"
+      },
+      "providerPaths": [
+        "scrguide.cls \\lstnewenvironment",
+        "document/class local definition wins"
+      ],
+      "capture": "literal",
+      "parameters": {
+        "required": 0,
+        "optional": 1
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "safe-subset",
+      "path": "class \\lstnewenvironment style=KOMA -> listings wrapper -> codeBlock (safe subset) or Raw",
+      "newline": "lf",
+      "begin": "\\begin{lstcode}",
+      "body": "  \\newenvironment{Leak}{A}{B}\n\t\\textbf{not executed} $x$",
+      "end": "\\end{lstcode}",
+      "fixture": {
+        "documentClass": "scrguide",
+        "packages": [],
+        "localPreamble": "",
+        "providerFiles": {
+          "scrguide.cls": "\\lstdefinestyle{code}{}\n\\lstdefinestyle{output}{}\n\\lstdefinestyle{KOMA}{style=code}\n\\lstnewenvironment{lstoutput}[1][]{\\lstset{style=output,basicstyle=\\ttfamily\\codesize,#1}}{}\n\\lstnewenvironment{lstcode}[1][]{\\lstset{style=KOMA,basicstyle=\\ttfamily\\codesize,#1}}{}\n\\newcommand*{\\codesize}{\\small}\n"
+        }
+      },
+      "localDefinitionActive": true,
+      "localRedefinitions": "scrguide.cls:2217-2222 defines lstoutput and lstcode with \\lstnewenvironment; instance options such as [moretexcs=...] / [escapeinside=...] are preserved. A local redefinition wins.",
+      "corpus": "ctan-koma-script/package/koma-script/doc/scrguide.cls:2217-2222"
+    },
+    {
+      "id": "E075",
+      "name": "Verbatim",
+      "provider": {
+        "kind": "package",
+        "name": "fancyvrb",
+        "package": "fancyvrb"
+      },
+      "providerPaths": [
+        "package fancyvrb when loaded",
+        "document/class local definition wins (e.g. fancyvrb-doc.tex:993)"
+      ],
+      "capture": "literal",
+      "parameters": {
+        "required": 0,
+        "optional": 1
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "safe-subset",
+      "path": "package fancyvrb -> fancyvrb profile -> codeBlock (Verbatim) or Raw",
+      "newline": "lf",
+      "begin": "\\begin{Verbatim}[numbers=left]",
+      "body": "中文 mixed Latin\t$y$ % literal\n\\begin{fake}",
+      "end": "\\end{Verbatim}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [
+          {
+            "name": "fancyvrb",
+            "options": null
+          }
+        ],
+        "localPreamble": "",
+        "providerFiles": {}
+      },
+      "localDefinitionActive": false,
+      "localRedefinitions": "fancyvrb-doc.tex:993 locally redefines Verbatim with \\DefineVerbatimEnvironment{gobble=0,numbers=none}; local definitions win. Definitions inside SideBySideExample bodies never become outer definitions.",
+      "corpus": "P115 fancyvrb; E075 appears in 18 files"
+    },
+    {
+      "id": "E134",
+      "name": "sourcecode",
+      "provider": {
+        "kind": "class",
+        "name": "xsim-manual",
+        "origin": "xsim-manual.cls"
+      },
+      "providerPaths": [
+        "xsim-manual.cls",
+        "cnltx-doc class",
+        "document/class local definition wins"
+      ],
+      "capture": "literal",
+      "parameters": {
+        "required": 0,
+        "optional": 0
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "raw",
+      "path": "class \\RenewDocumentEnvironment -> XSIM temp file write/listings read -> literal capture -> Raw",
+      "newline": "crlf",
+      "begin": "\\begin{sourcecode}",
+      "body": "\\usepackage[use-files]{xsim}\n% class writes \\jobname.tmp then lstinputlisting reads it",
+      "end": "\\end{sourcecode}",
+      "fixture": {
+        "documentClass": "xsim-manual",
+        "packages": [],
+        "localPreamble": "",
+        "providerFiles": {
+          "xsim-manual.cls": "\\RenewDocumentEnvironment{sourcecode}{}\n  {\\XSIMgobblechars{2}\\XSIMfilewritestart*{\\jobname.tmp}}\n  {\\XSIMfilewritestop}\n"
+        }
+      },
+      "localDefinitionActive": true,
+      "localRedefinitions": "xsim-manual.cls:542,612 (and the cnltx-doc class) define sourcecode through XSIM temp-file capture and listings; side-effect Raw. Local/class definitions win.",
+      "corpus": "ctan-xsim/package/xsim/xsim-manual.cls:542,612; ctan-exsheets/package/exsheets/exsheets_en.tex"
+    },
+    {
+      "id": "E163",
+      "name": "LVerbatim",
+      "provider": {
+        "kind": "unresolved",
+        "name": "unresolved"
+      },
+      "providerPaths": [
+        "unresolved in seminar-doc.tex (\\documentstyle[12pt]{tvz-user})",
+        "fancyvrb LVerbatim only if fancyvrb is actually loaded"
+      ],
+      "capture": "literal",
+      "parameters": {
+        "required": 0,
+        "optional": 0
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "raw",
+      "path": "unresolved -> literal opaque fallback -> Raw; package fancyvrb -> fancyvrb profile only when actually loaded",
+      "newline": "lf",
+      "begin": "\\begin{LVerbatim}",
+      "body": "\\documentstyle{seminar}\n\\begin{document}\n\\end{document}",
+      "end": "\\end{LVerbatim}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [],
+        "localPreamble": "",
+        "providerFiles": {}
+      },
+      "localDefinitionActive": false,
+      "localRedefinitions": "seminar-doc.tex uses old \\documentstyle[12pt]{tvz-user} with tvz-hax/tvz-user/fancybox; no local definition was found and fancyvrb is not loaded. Do not borrow fancyvrb's same-name profile.",
+      "corpus": "ctan-seminar/package/seminar/doc/seminar-doc.tex; 55 occurrences"
+    },
+    {
+      "id": "E167",
+      "name": "algorithm",
+      "provider": {
+        "kind": "package",
+        "name": "algorithm",
+        "package": "algorithm"
+      },
+      "providerPaths": [
+        "package algorithm",
+        "algorithm2e P349-P353",
+        "document/class/style local definition wins (e.g. arxiv-2611.24868 ceresa_arxiv.tex:125, LyryxLinAlgStyle.sty:132)"
+      ],
+      "capture": "opaque",
+      "parameters": {
+        "required": 0,
+        "optional": 1
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "safe-subset",
+      "path": "package algorithm float -> blockquote container (safe caption/text/math subset) or Raw",
+      "newline": "crlf",
+      "begin": "\\begin{algorithm}[H]",
+      "body": "\\begin{algorithmic}[1]\n\\State $x \\gets 1$\n\\end{algorithmic}",
+      "end": "\\end{algorithm}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [
+          {
+            "name": "algorithm",
+            "options": null
+          }
+        ],
+        "localPreamble": "",
+        "providerFiles": {}
+      },
+      "localDefinitionActive": false,
+      "localRedefinitions": "Local \\newenvironment{algorithm} wins (Raw). algorithm2e also supplies algorithm with its exact options; outer float/caption/counter/LOA model is step 7.",
+      "corpus": "P037 algorithm; E167 appears in 46 files"
+    },
+    {
+      "id": "E177",
+      "name": "algorithmic",
+      "provider": {
+        "kind": "package",
+        "name": "algpseudocode",
+        "package": "algpseudocode"
+      },
+      "providerPaths": [
+        "P633 algorithmicx",
+        "P048 algpseudocode",
+        "P120 algpseudocode[noend]",
+        "document local definition wins"
+      ],
+      "capture": "opaque",
+      "parameters": {
+        "required": 0,
+        "optional": 1
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "safe-subset",
+      "path": "algorithmic line tree (provider-aware safe subset) or Raw",
+      "newline": "lf",
+      "begin": "\\begin{algorithmic}[1]",
+      "body": "\\State $x \\gets 1$",
+      "end": "\\end{algorithmic}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [
+          {
+            "name": "algpseudocode",
+            "options": null
+          }
+        ],
+        "localPreamble": "",
+        "providerFiles": {}
+      },
+      "localDefinitionActive": false,
+      "localRedefinitions": "Provider must be an actually loaded algorithmicx core or algpseudocode (option noend preserved separately); original algorithms-bundle algorithmic is kept Raw; local definitions win and stay Raw.",
+      "corpus": "P048/P120/P633; E177 appears in 38 files"
+    },
+    {
+      "id": "E256",
+      "name": "strings",
+      "provider": {
+        "kind": "style",
+        "name": "linalgjh",
+        "origin": "linalgjh.sty"
+      },
+      "providerPaths": [
+        "linalgjh.sty local definition",
+        "document local definition wins"
+      ],
+      "capture": "opaque",
+      "parameters": {
+        "required": 1,
+        "optional": 0
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "safe-subset",
+      "path": "local style math array wrapper -> mathBlock array (safe subset) or Raw (not codeBlock)",
+      "newline": "crlf",
+      "begin": "\\begin{strings}{ccccc}",
+      "body": "a & b \\\\",
+      "end": "\\end{strings}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [
+          {
+            "name": "linalgjh",
+            "options": null
+          }
+        ],
+        "localPreamble": "",
+        "providerFiles": {
+          "linalgjh.sty": "\\newenvironment{strings}{\\arraycolsep=.222em \\begin{array}[t]}{\\end{array}}\n"
+        }
+      },
+      "localDefinitionActive": true,
+      "localRedefinitions": "linalgjh.sty:248 defines strings as \\arraycolsep=.222em plus array[t]; it is mathematics, not verbatim/code, and must not become codeBlock.",
+      "corpus": "books/gitlab/hefferon-linear-algebra/src/sty/linalgjh.sty:248; E256 appears in 2 files"
+    },
+    {
+      "id": "E265",
+      "name": "source",
+      "provider": {
+        "kind": "document",
+        "name": "document",
+        "origin": "document"
+      },
+      "providerPaths": [
+        "thmtools-manual.tex local definition",
+        "any local redefinition wins"
+      ],
+      "capture": "opaque",
+      "parameters": {
+        "required": 0,
+        "optional": 0
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "safe-subset",
+      "path": "document minipage wrapper -> blockquote minipage box (safe subset) or Raw (not codeBlock)",
+      "newline": "lf",
+      "begin": "\\begin{source}",
+      "body": "\\begin{preamble}[gobble=4]\n\\usepackage{thmtools}\n\\end{preamble}",
+      "end": "\\end{source}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [],
+        "localPreamble": "\\newenvironment{source}{\\par\\noindent\\strut\\minipage[t]{0.61\\linewidth}}{\\endminipage}\n",
+        "providerFiles": {}
+      },
+      "localDefinitionActive": true,
+      "localRedefinitions": "thmtools-manual.tex:81-85 defines source at document level as a 0.61\\linewidth minipage; it is not comment or verbatim and must not enter codeBlock.",
+      "corpus": "ctan-thmtools/package/thmtools/doc/thmtools-manual.tex:81-85"
+    },
+    {
+      "id": "E348",
+      "name": "lstoutput",
+      "provider": {
+        "kind": "class",
+        "name": "scrguide",
+        "origin": "scrguide.cls"
+      },
+      "providerPaths": [
+        "scrguide.cls \\lstnewenvironment",
+        "document/class local definition wins"
+      ],
+      "capture": "literal",
+      "parameters": {
+        "required": 0,
+        "optional": 1
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "safe-subset",
+      "path": "class \\lstnewenvironment style=output -> listings wrapper -> codeBlock (safe subset) or Raw",
+      "newline": "crlf",
+      "begin": "\\begin{lstoutput}[breakatwhitespace]",
+      "body": "first output line\n\tsecond output line",
+      "end": "\\end{lstoutput}",
+      "fixture": {
+        "documentClass": "scrguide",
+        "packages": [],
+        "localPreamble": "",
+        "providerFiles": {
+          "scrguide.cls": "\\lstdefinestyle{code}{}\n\\lstdefinestyle{output}{}\n\\lstdefinestyle{KOMA}{style=code}\n\\lstnewenvironment{lstoutput}[1][]{\\lstset{style=output,basicstyle=\\ttfamily\\codesize,#1}}{}\n\\lstnewenvironment{lstcode}[1][]{\\lstset{style=KOMA,basicstyle=\\ttfamily\\codesize,#1}}{}\n\\newcommand*{\\codesize}{\\small}\n"
+        }
+      },
+      "localDefinitionActive": true,
+      "localRedefinitions": "scrguide.cls:2217-2222 defines lstoutput with \\lstnewenvironment style=output and \\ttfamily\\codesize; instance options preserved. Local redefinition wins.",
+      "corpus": "ctan-koma-script/package/koma-script/doc/scrguide.cls:2217-2222"
+    },
+    {
+      "id": "E364",
+      "name": "VerbatimOut",
+      "provider": {
+        "kind": "package",
+        "name": "fancyvrb",
+        "package": "fancyvrb"
+      },
+      "providerPaths": [
+        "package fancyvrb when loaded",
+        "local definition wins"
+      ],
+      "capture": "literal",
+      "parameters": {
+        "required": 1,
+        "optional": 1
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "raw",
+      "path": "package fancyvrb write-file environment -> literal capture -> Raw",
+      "newline": "lf",
+      "begin": "\\begin{VerbatimOut}[numbers=none]{timeline.txt}",
+      "body": "line one\nline two",
+      "end": "\\end{VerbatimOut}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [
+          {
+            "name": "fancyvrb",
+            "options": null
+          }
+        ],
+        "localPreamble": "",
+        "providerFiles": {}
+      },
+      "localDefinitionActive": false,
+      "localRedefinitions": "fancyvrb.sty:1191-1207 defines VerbatimOut; body is written to the named file, a file-side effect that stays Raw and never writes in preview.",
+      "corpus": "ctan-animate/package/animate/animate.tex:673; ctan-fancyvrb/package/fancyvrb/doc/fancyvrb-doc.tex:1302"
+    },
+    {
+      "id": "E365",
+      "name": "alltt",
+      "provider": {
+        "kind": "package",
+        "name": "alltt",
+        "package": "alltt"
+      },
+      "providerPaths": [
+        "package alltt",
+        "load via class/style (e.g. memsty.sty:13)",
+        "document local definition wins"
+      ],
+      "capture": "literal",
+      "parameters": {
+        "required": 0,
+        "optional": 0
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "safe-subset",
+      "path": "package alltt -> controlled block/inline container (safe text, groups/font commands, \\(...\\)/\\[...\\] math) / Raw",
+      "newline": "lf",
+      "begin": "\\begin{alltt}",
+      "body": "\\cs{usepackage}[sf,sl,\\meta{more options}]\\{titlesec\\}\n$y$ % dollar is ordinary",
+      "end": "\\end{alltt}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [
+          {
+            "name": "alltt",
+            "options": null
+          }
+        ],
+        "localPreamble": "",
+        "providerFiles": {}
+      },
+      "localDefinitionActive": false,
+      "localRedefinitions": "alltt is a standard package (ltnews44 loads it via class; memsty.sty:13 loads it). Like verbatim but \\\\, {, } remain active and $ is ordinary; unknown commands, \\input and unsafe groups stay Raw.",
+      "corpus": "ctan-fontenc/package/base/ltnews44.tex; ctan-memoir/package/memoir/doc-src/memman.tex"
+    },
+    {
+      "id": "E381",
+      "name": "fulldocumentlisting",
+      "provider": {
+        "kind": "style",
+        "name": "tcolorbox.doc.s_main",
+        "origin": "tcolorbox.doc.s_main.sty"
+      },
+      "providerPaths": [
+        "tcolorbox.doc.s_main.sty \\newtcblisting",
+        "local definition wins"
+      ],
+      "capture": "literal",
+      "parameters": {
+        "required": 1,
+        "optional": 0
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "raw",
+      "path": "style \\newtcblisting compilable/freeze pdf/run pdflatex -> literal capture -> Raw",
+      "newline": "lf",
+      "begin": "\\begin{fulldocumentlisting}{run pdflatex}",
+      "body": "\\documentclass{article}\n\\begin{document}\nHello.\n\\end{document}",
+      "end": "\\end{fulldocumentlisting}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [
+          {
+            "name": "tcolorbox",
+            "options": null
+          },
+          {
+            "name": "tcolorbox.doc.s_main",
+            "options": null
+          }
+        ],
+        "localPreamble": "",
+        "providerFiles": {
+          "tcolorbox.doc.s_main.sty": "\\newtcblisting{fulldocumentlisting}[1]{enhanced jigsaw,listing and comment,compilable listing,run pdflatex,#1}\n"
+        }
+      },
+      "localDefinitionActive": true,
+      "localRedefinitions": "tcolorbox.doc.s_main.sty:326 defines fulldocumentlisting with compilable listing, pdf comment, freeze pdf and run pdflatex; external process/PDF artifacts stay Raw and never execute in preview.",
+      "corpus": "ctan-tcolorbox/package/tcolorbox/tcolorbox.doc.s_main.sty:326; E381 appears in 2 files"
+    },
+    {
+      "id": "E423",
+      "name": "computercode",
+      "provider": {
+        "kind": "style",
+        "name": "bookjhconcrete",
+        "origin": "bookjhconcrete.sty"
+      },
+      "providerPaths": [
+        "bookjhconcrete.sty local definition",
+        "document local definition wins"
+      ],
+      "capture": "literal",
+      "parameters": {
+        "required": 0,
+        "optional": 0
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "safe-subset",
+      "path": "local style verbatim wrapper -> verbatim profile -> codeBlock (safe subset) or Raw",
+      "newline": "lf",
+      "begin": "\\begin{computercode}",
+      "body": "function w = coin(p,v)\n  q = 1-p;  % literal $",
+      "end": "\\end{computercode}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [
+          {
+            "name": "bookjhconcrete",
+            "options": null
+          }
+        ],
+        "localPreamble": "",
+        "providerFiles": {
+          "bookjhconcrete.sty": "\\RequirePackage{verbatim}\n\\newenvironment{computercode}{\\begingroup\\small\\verbatim}{\\endverbatim\\endgroup\\pagebreak[2]}\n"
+        }
+      },
+      "localDefinitionActive": true,
+      "localRedefinitions": "bookjhconcrete.sty:635-642 defines computercode wrapping verbatim with \\small and a trailing \\pagebreak[2]; wrapper semantics stay Raw (step 10).",
+      "corpus": "books/gitlab/hefferon-linear-algebra/src/sty/bookjhconcrete.sty:635-642"
+    },
+    {
+      "id": "E454",
+      "name": "BVerbatim",
+      "provider": {
+        "kind": "package",
+        "name": "fancyvrb",
+        "package": "fancyvrb"
+      },
+      "providerPaths": [
+        "package fancyvrb when loaded",
+        "local definition wins"
+      ],
+      "capture": "literal",
+      "parameters": {
+        "required": 0,
+        "optional": 1
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "safe-subset",
+      "path": "package fancyvrb BVerbatim box -> fancyvrb profile -> codeBlock box model / Raw",
+      "newline": "lf",
+      "begin": "\\begin{BVerbatim}[boxwidth=4cm]",
+      "body": "boxed line one\nboxed line two",
+      "end": "\\end{BVerbatim}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [
+          {
+            "name": "fancyvrb",
+            "options": null
+          }
+        ],
+        "localPreamble": "",
+        "providerFiles": {}
+      },
+      "localDefinitionActive": false,
+      "localRedefinitions": "fancyvrb.sty:1136-1139 defines BVerbatim with box width/baseline options; box model is step 5, Raw in step 1.",
+      "corpus": "ctan-fancyvrb/package/fancyvrb/doc/fancyvrb-doc.tex; E454 appears in 1 file"
+    },
+    {
+      "id": "E528",
+      "name": "MyVerbatim",
+      "provider": {
+        "kind": "document",
+        "name": "document",
+        "origin": "document",
+        "base": "fancyvrb"
+      },
+      "providerPaths": [
+        "document \\DefineVerbatimEnvironment with fancyvrb base",
+        "fancyvrb-doc SideBySideExample local example definition (not outer)",
+        "usrguide.tex xparse c definition (different provider/profile)"
+      ],
+      "capture": "literal",
+      "parameters": {
+        "required": 0,
+        "optional": 1
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "safe-subset",
+      "path": "document \\\\DefineVerbatimEnvironment -> fancyvrb base -> fancyvrb profile -> codeBlock or Raw",
+      "newline": "lf",
+      "begin": "\\begin{MyVerbatim}[numbers=none,framerule=1pt]",
+      "body": "  First verbatim line.\n  Second verbatim line.",
+      "end": "\\end{MyVerbatim}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [
+          {
+            "name": "fancyvrb",
+            "options": null
+          }
+        ],
+        "localPreamble": "\\DefineVerbatimEnvironment{MyVerbatim}{Verbatim}{gobble=2,numbers=left,numbersep=2mm,frame=lines,framerule=0.8mm}\n",
+        "providerFiles": {}
+      },
+      "localDefinitionActive": true,
+      "localRedefinitions": "Only the owning document's \\DefineVerbatimEnvironment expands MyVerbatim (defaults gobble=2, numbers=left, numbersep=2mm, frame=lines, framerule=0.8mm; instance [numbers=none,framerule=1pt] overrides). Definitions inside SideBySideExample bodies must not leak; usrguide's NewDocumentEnvironment MyVerbatim with c spec has a different verbatim-capture profile and must not reuse fancyvrb's.",
+      "corpus": "ctan-fancyvrb/package/fancyvrb/doc/fancyvrb-doc.tex:1180-1193; ctan-fontenc/package/base/usrguide.tex:881-894"
+    },
+    {
+      "id": "E530",
+      "name": "noverb",
+      "provider": {
+        "kind": "document",
+        "name": "document",
+        "origin": "document"
+      },
+      "providerPaths": [
+        "comment.tex document local definition",
+        "any local redefinition wins"
+      ],
+      "capture": "opaque",
+      "parameters": {
+        "required": 0,
+        "optional": 0
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "safe-subset",
+      "path": "document flushleft/parskip wrapper -> blockquote paragraph text (safe subset) or Raw (not codeBlock)",
+      "newline": "crlf",
+      "begin": "\\begin{noverb}",
+      "body": "\\cmd{\\specialcomment}\\marg{name}\\marg{before commands}\\marg{after commands}",
+      "end": "\\end{noverb}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [],
+        "localPreamble": "\\newenvironment*{noverb}{\\flushleft\\vskip\\parskip\\parskip=0pt\\relax}{\\endflushleft}\n",
+        "providerFiles": {}
+      },
+      "localDefinitionActive": true,
+      "localRedefinitions": "comment.tex:12-18 defines noverb as flushleft plus local parskip adjustment; normal formatted text, not verbatim/code (step 11).",
+      "corpus": "ctan-comment/package/comment/comment.tex:12-18; writeup.tex"
+    },
+    {
+      "id": "E536",
+      "name": "SaveVerbatim",
+      "provider": {
+        "kind": "package",
+        "name": "fancyvrb",
+        "package": "fancyvrb"
+      },
+      "providerPaths": [
+        "package fancyvrb when loaded",
+        "local definition wins"
+      ],
+      "capture": "literal",
+      "parameters": {
+        "required": 1,
+        "optional": 1
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "raw",
+      "path": "package fancyvrb deferred-save environment -> literal capture -> Raw",
+      "newline": "lf",
+      "begin": "\\begin{SaveVerbatim}[gobble=5]{VerbEnv}",
+      "body": "    First\n    Second",
+      "end": "\\end{SaveVerbatim}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [
+          {
+            "name": "fancyvrb",
+            "options": null
+          }
+        ],
+        "localPreamble": "",
+        "providerFiles": {}
+      },
+      "localDefinitionActive": false,
+      "localRedefinitions": "fancyvrb.sty:1143-1179 defines SaveVerbatim; it stores body for later \\UseVerbatim/BUseVerbatim/LUseVerbatim reuse (deferred semantics stay Raw; step 12).",
+      "corpus": "ctan-fancyvrb/package/fancyvrb/doc/fancyvrb-doc.tex:1246,1255,1269"
+    },
+    {
+      "id": "E650",
+      "name": "Verbatim*",
+      "provider": {
+        "kind": "package",
+        "name": "fancyvrb",
+        "package": "fancyvrb"
+      },
+      "providerPaths": [
+        "package fancyvrb when loaded",
+        "local definition wins"
+      ],
+      "capture": "literal",
+      "parameters": {
+        "required": 0,
+        "optional": 1
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "safe-subset",
+      "path": "package fancyvrb visible-space variant -> fancyvrb profile -> codeBlock (Verbatim*) or Raw",
+      "newline": "lf",
+      "begin": "\\begin{Verbatim*}[showspaces=true]",
+      "body": "visible  spaces\tand\ttabs\n$x$",
+      "end": "\\end{Verbatim*}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [
+          {
+            "name": "fancyvrb",
+            "options": null
+          }
+        ],
+        "localPreamble": "",
+        "providerFiles": {}
+      },
+      "localDefinitionActive": false,
+      "localRedefinitions": "fancyvrb.sty:763 DefineVerbatimEnvironment creates Verbatim and Verbatim* (showspaces); star exact spelling preserved; full visible-space semantics step 5.",
+      "corpus": "ctan-fancyvrb/package/fancyvrb/doc/fancyvrb-doc.tex; E650 appears in 1 file"
+    },
+    {
+      "id": "E658",
+      "name": "Xverbatim",
+      "provider": {
+        "kind": "unresolved",
+        "name": "unresolved"
+      },
+      "providerPaths": [
+        "pst-plot-doc.tex via pst-doc chain; definition not found in scan"
+      ],
+      "capture": "literal",
+      "parameters": {
+        "required": 1,
+        "optional": 0
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "raw",
+      "path": "unresolved -> literal opaque fallback -> Raw",
+      "newline": "lf",
+      "begin": "\\begin{Xverbatim}{}",
+      "body": "\\psset{trigLabels,labelFontSize=\\scriptstyle}",
+      "end": "\\end{Xverbatim}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [],
+        "localPreamble": "",
+        "providerFiles": {}
+      },
+      "localDefinitionActive": false,
+      "localRedefinitions": "pst-plot-doc.tex uses pst-doc chain; no definition found in the scanned corpus. The observed required argument is preserved; no provider or rendering guessed.",
+      "corpus": "ctan-pst-plot/package/pst-plot/doc/pst-plot-doc.tex:1785,3460"
+    },
+    {
+      "id": "E682",
+      "name": "code",
+      "provider": {
+        "kind": "document",
+        "name": "document",
+        "origin": "document"
+      },
+      "providerPaths": [
+        "xsim.code-and-output.tex document \\NewDocumentEnvironment{code}{!o}",
+        "other documents may define code differently (e.g. powerdotDE.tex lstnewenvironment)"
+      ],
+      "capture": "literal",
+      "parameters": {
+        "required": 0,
+        "optional": 1
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "raw",
+      "path": "document xparse optional -> XSIM temp file write/lstinputlisting -> literal capture -> Raw",
+      "newline": "lf",
+      "begin": "\\begin{code}",
+      "body": "blubber \\LaTeX",
+      "end": "\\end{code}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [],
+        "localPreamble": "\\NewDocumentEnvironment{code}{!o}\n  {\\XSIMgobblechars{2}\\IfNoValueTF{#1}{\\XSIMfilewritestart*{\\jobname.tmp}}{\\XSIMfilewritestart{\\jobname.tmp}}}\n  {\\XSIMfilewritestop\\lstinputlisting[style=mystyle]{\\jobname.tmp}}\n",
+        "providerFiles": {}
+      },
+      "localDefinitionActive": true,
+      "localRedefinitions": "xsim.code-and-output.tex defines code locally via \\NewDocumentEnvironment{code}{!o} writing \\jobname.tmp then \\lstinputlisting; definition is document-local, side-effect Raw, never executed in preview.",
+      "corpus": "ctan-xsim/package/xsim/examples/xsim.code-and-output.tex:28-49"
+    },
+    {
+      "id": "E711",
+      "name": "exmyownlisting",
+      "provider": {
+        "kind": "unresolved",
+        "name": "unresolved"
+      },
+      "providerPaths": [
+        "tcolorbox.doc.s_snippet.sty defines it inside a tcbverbatimwrite body (not outer active)",
+        "dispExample usage in tcolorbox.doc.external.tex"
+      ],
+      "capture": "literal",
+      "parameters": {
+        "required": 2,
+        "optional": 1
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "raw",
+      "path": "example/style definition inside tcbverbatimwrite -> outer unresolved literal fallback -> Raw (externalizes file)",
+      "newline": "lf",
+      "begin": "\\begin{exmyownlisting}[opt]{example_mylisting}{My externalized example box}",
+      "body": "This is my \\LaTeX\\ box.",
+      "end": "\\end{exmyownlisting}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [
+          {
+            "name": "tcolorbox",
+            "options": null
+          }
+        ],
+        "localPreamble": "\\begin{tcbverbatimwrite}{\\jobname_preamble_M.tex}\n\\newtcblisting{myownlisting}[2][]{title={#2},#1}\n\\newtcbexternalizetcolorbox{exmyownlisting}{myownlisting}{minipage,environment with percent=false}{before skip=6pt,after skip=6pt}\n\\end{tcbverbatimwrite}\n",
+        "providerFiles": {}
+      },
+      "localDefinitionActive": false,
+      "localRedefinitions": "tcolorbox.doc.s_snippet.sty:164-173 puts the myownlisting/exmyownlisting declarations inside tcbverbatimwrite (written to an external preamble file, not this document's active definitions). tcolorbox.doc.external.tex:566 uses it inside dispExample with an external filename; Raw.",
+      "corpus": "ctan-tcolorbox/package/tcolorbox/tcolorbox.doc.s_snippet.sty:164-173; tcolorbox.doc.external.tex:566-570"
+    },
+    {
+      "id": "E725",
+      "name": "insDLJS",
+      "provider": {
+        "kind": "package",
+        "name": "insdljs",
+        "package": "insdljs"
+      },
+      "providerPaths": [
+        "P? insdljs loaded by pgfplots clickable library via \\RequirePackage[driver]{insdljs}",
+        "unresolved if package not actually loaded"
+      ],
+      "capture": "literal",
+      "parameters": {
+        "required": 2,
+        "optional": 1
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "raw",
+      "path": "package insdljs -> literal capture -> Raw (executable PDF JavaScript never runs)",
+      "newline": "lf",
+      "begin": "\\begin{insDLJS}[processAnnotatedPlot]{plot.js}{Plot Code}",
+      "body": "var x = 1; // % $ \\begin{fake}\nfunction sprintf() { return ''; }",
+      "end": "\\end{insDLJS}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [
+          {
+            "name": "insdljs",
+            "options": null
+          }
+        ],
+        "localPreamble": "",
+        "providerFiles": {}
+      },
+      "localDefinitionActive": false,
+      "localRedefinitions": "tikzlibrarypgfplots.clickable.code.tex:144-159 \\RequirePackage[...]{insdljs}; executable PDF JavaScript body stays Raw, never evaluated.",
+      "corpus": "ctan-pgfplots/package/pgfplots/tex/tikzlibrarypgfplots.clickable.code.tex:226,1006"
+    },
+    {
+      "id": "E733",
+      "name": "lstquestion",
+      "provider": {
+        "kind": "package",
+        "name": "exsheets-listings",
+        "package": "exsheets-listings"
+      },
+      "providerPaths": [
+        "package exsheets-listings via \\NewLstQuSolPair",
+        "local definition wins"
+      ],
+      "capture": "literal",
+      "parameters": {
+        "required": 0,
+        "optional": 1
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "raw",
+      "path": "package exsheets-listings -> listings capture + jobname .lst temp file + question/solution counters -> Raw",
+      "newline": "crlf",
+      "begin": "\\begin{lstquestion}[pre=Explain what this piece of \\TeX\\ code does:,listings={style=cnltx}]",
+      "body": "sample code line",
+      "end": "\\end{lstquestion}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [
+          {
+            "name": "exsheets-listings",
+            "options": null
+          }
+        ],
+        "localPreamble": "",
+        "providerFiles": {}
+      },
+      "localDefinitionActive": false,
+      "localRedefinitions": "exsheets-listings.sty:71-139 defines lstquestion with question embedding, jobname-related .lst temp files and internal counters; all Raw, no temp file writes in preview.",
+      "corpus": "ctan-exsheets/package/exsheets/exsheets_en.tex:2585; exsheets-listings.sty:139"
+    },
+    {
+      "id": "E748",
+      "name": "myjava",
+      "provider": {
+        "kind": "unresolved",
+        "name": "unresolved"
+      },
+      "providerPaths": [
+        "tcolorbox.doc.listings.tex definition inside dispExample body (not outer active)",
+        "tcolorbox+minted/Pygments"
+      ],
+      "capture": "literal",
+      "parameters": {
+        "required": 0,
+        "optional": 0
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "raw",
+      "path": "example-local definition in dispExample -> outer unresolved literal fallback -> Raw (tcolorbox+minted/Pygments)",
+      "newline": "lf",
+      "begin": "\\begin{myjava}",
+      "body": "public class HelloWorld {\n  // % $ \\begin{fake}\n}",
+      "end": "\\end{myjava}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [
+          {
+            "name": "tcolorbox",
+            "options": null
+          },
+          {
+            "name": "minted",
+            "options": null
+          }
+        ],
+        "localPreamble": "\\newenvironment{dispExample}{\\verbatim}{\\endverbatim}\n\\begin{dispExample}\n\\newtcblisting{myjava}{listing engine=minted,minted style=colorful,minted language=java}\n\\end{dispExample}\n",
+        "providerFiles": {}
+      },
+      "localDefinitionActive": false,
+      "localRedefinitions": "tcolorbox.doc.listings.tex:661-680 defines and uses myjava inside a dispExample body with listing engine=minted and minted options; definition inside example body does not become an outer definition. Pygments/external tool stays Raw.",
+      "corpus": "ctan-tcolorbox/package/tcolorbox/tcolorbox.doc.listings.tex:663-679"
+    },
+    {
+      "id": "E754",
+      "name": "myverbatim",
+      "provider": {
+        "kind": "unresolved",
+        "name": "unresolved"
+      },
+      "providerPaths": [
+        "tcolorbox.doc.verbatim.tex definition inside dispExample body (not outer active)",
+        "tcbverbatimwrite writes jobname_myverb.tex"
+      ],
+      "capture": "literal",
+      "parameters": {
+        "required": 0,
+        "optional": 0
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "raw",
+      "path": "example-local definition in dispExample -> outer unresolved literal fallback -> Raw (writes \\jobname_myverb.tex)",
+      "newline": "crlf",
+      "begin": "\\begin{myverbatim}",
+      "body": "This is the text which is saved by my own environment.\n% $ \\begin{fake}",
+      "end": "\\end{myverbatim}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [
+          {
+            "name": "tcolorbox",
+            "options": null
+          }
+        ],
+        "localPreamble": "\\newenvironment{dispExample}{\\verbatim}{\\endverbatim}\n\\begin{dispExample}\n\\newenvironment{myverbatim}{\\begingroup\\tcbverbatimwrite{\\jobname_myverb.tex}}{\\endtcbverbatimwrite\\endgroup}\n\\end{dispExample}\n",
+        "providerFiles": {}
+      },
+      "localDefinitionActive": false,
+      "localRedefinitions": "tcolorbox.doc.verbatim.tex:27-38 defines myverbatim inside dispExample via tcbverbatimwrite{\\jobname_myverb.tex} then \\input; the example-local definition does not become outer, and no file writes or \\input occur in preview.",
+      "corpus": "ctan-tcolorbox/package/tcolorbox/tcolorbox.doc.verbatim.tex:27-38"
+    },
+    {
+      "id": "E773",
+      "name": "programlisting",
+      "provider": {
+        "kind": "unresolved",
+        "name": "unresolved"
+      },
+      "providerPaths": [
+        "FCLA RREF.tex; no definition found in FCLA latex/styles"
+      ],
+      "capture": "literal",
+      "parameters": {
+        "required": 0,
+        "optional": 0
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "raw",
+      "path": "unresolved -> literal opaque fallback -> Raw",
+      "newline": "lf",
+      "begin": "\\begin{programlisting}",
+      "body": "input m, n and A\nr := 0\nfor j := 1 to n\n   i := r+1",
+      "end": "\\end{programlisting}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [],
+        "localPreamble": "",
+        "providerFiles": {}
+      },
+      "localDefinitionActive": false,
+      "localRedefinitions": "beezer-fcla/latex/sections/RREF.tex:475-489 appears inside para; nearby comment says new latex environment unsupported as of XML cutover; no definition in FCLA styles. Keep Raw, never guess algorithmicx.",
+      "corpus": "data/books/github/beezer-fcla/latex/sections/RREF.tex:475-489"
+    },
+    {
+      "id": "E793",
+      "name": "SourceCodeFrame",
+      "provider": {
+        "kind": "unresolved",
+        "name": "unresolved"
+      },
+      "providerPaths": [
+        "common-lists-en.tex definition inside lstcode/ShowOutput literal bodies (not outer active)",
+        "KOMA doc example"
+      ],
+      "capture": "opaque",
+      "parameters": {
+        "required": 0,
+        "optional": 0
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "raw",
+      "path": "active preamble/class/style minipage/addmargin wrapper -> text box container; example-local definition inside lstcode stays Raw (not codeBlock)",
+      "newline": "lf",
+      "begin": "\\begin{SourceCodeFrame}",
+      "body": "\\begin{lstcode}\n\\section{example}\n\\end{lstcode}",
+      "end": "\\end{SourceCodeFrame}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [],
+        "localPreamble": "\\newenvironment{lstcode}{\\verbatim}{\\endverbatim}\n\\begin{lstcode}\n\\newenvironment{SourceCodeFrame}{\\begin{addmargin*}[1em]{-1em}\\begin{minipage}{\\linewidth}\\rule{\\linewidth}{2pt}}{\\rule[.25\\baselineskip]{\\linewidth}{2pt}\\end{minipage}\\end{addmargin*}}\n\\end{lstcode}\n",
+        "providerFiles": {}
+      },
+      "localDefinitionActive": false,
+      "localRedefinitions": "common-lists-en.tex:802-837 shows SourceCodeFrame inside lstcode/ShowOutput literal example bodies; those definitions are not outer active. Its real wrapper uses addmargin*, minipage and rules, not verbatim/code (step 11).",
+      "corpus": "ctan-koma-script/package/koma-script/doc/common-lists-en.tex:802-837"
+    },
+    {
+      "id": "E815",
+      "name": "verbatim*",
+      "provider": {
+        "kind": "kernel",
+        "name": "kernel"
+      },
+      "providerPaths": [
+        "kernel",
+        "package verbatim when P031 loaded",
+        "local definition wins"
+      ],
+      "capture": "literal",
+      "parameters": {
+        "required": 0,
+        "optional": 0
+      },
+      "packageOptions": {
+        "raw": null,
+        "semantic": []
+      },
+      "support": "structured",
+      "path": "kernel/package verbatim literal capture -> codeListing star profile -> codeBlock (visible spaces)",
+      "newline": "lf",
+      "begin": "\\begin{verbatim*}",
+      "body": "visible   spaces\n$x$ % literal",
+      "end": "\\end{verbatim*}",
+      "fixture": {
+        "documentClass": "article",
+        "packages": [],
+        "localPreamble": "",
+        "providerFiles": {}
+      },
+      "localDefinitionActive": false,
+      "localRedefinitions": "Kernel owns verbatim*; P031 verbatim also reimplements it. Step 2 maintains star semantics: visible spaces, trailing-space discard, leading/internal space preservation and overfull lines. Local definitions still stay Raw.",
+      "corpus": "kernel/P031; E815 appears in 1 file"
+    }
+  ]
+}

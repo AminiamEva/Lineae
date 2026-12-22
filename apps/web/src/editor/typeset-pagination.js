@@ -9,9 +9,10 @@ import {installMathFieldStyle} from './math-field-style.js';
 import {localEnvironmentRules,fullwidthBoundary,updateSavedBoxes} from './environment-layout.mjs';
 import {sourceStructure,standardOpaquePresentation} from '../../latex/source-structure.mjs';
 import {counterProfile, isChapteredClass} from '../../latex/counter-profile.mjs';
-import {inkMetrics,installParagraphLayout,xeWrapInterruptionLines} from '../typesetting/paragraph-layout.js';
+import {inkMetrics,installParagraphLayout,layoutListingLineBoxes,layoutLiteralLineBoxes,literalBoxProfile,literalLineBoxFor,xeWrapInterruptionLines} from '../typesetting/paragraph-layout.js';
 import {texDimension,xeDisplayParameters,xeMathOptions} from '../typesetting/paragraph-parameters.mjs';
 import {displayEnvironment} from '../../latex/math-environments.mjs';
+import {packageDeclarations} from '../../latex/packages.mjs';
 import {getTypesettingProfile} from '../typesetting/engine-profile.mjs';
 import {documentLayoutBlocks} from '../project/fold-layout.mjs';
 import {t} from '../ui/i18n.mjs';
@@ -97,6 +98,37 @@ function unscaledRect(element, pageRect, zoom) {
     top: (rect.top - pageRect.top) / zoom,
     height: rect.height / zoom,
   };
+}
+
+function blockNodeAtElement(editor, element) {
+  if (!editor || !element) return null;
+  let pos;
+  try { pos = editor.view.posAtDOM(element, 0); } catch { return null; }
+  let fallback = null;
+  for (const candidate of [pos, pos - 1, pos + 1]) {
+    if (!Number.isInteger(candidate) || candidate < 0 ||
+        candidate >= editor.state.doc.content.size) continue;
+    const node = editor.state.doc.nodeAt(candidate);
+    if (!node) continue;
+    let dom = null;
+    try { dom = editor.view.nodeDOM(candidate); } catch {}
+    if (dom === element) return {node, position: candidate, contentPosition: pos};
+    if (!fallback && dom?.nodeType === 1 &&
+        (dom.contains(element) || element.contains(dom)))
+      fallback = {node, position: candidate, contentPosition: pos};
+  }
+  return fallback;
+}
+
+function elementChildSelector(element, root) {
+  const parts = [];
+  for (let node = element; node && node !== root; node = node.parentElement) {
+    const parent = node.parentElement;
+    if (!parent) return null;
+    const tag = node.tagName ? node.tagName.toLowerCase() : '*';
+    parts.unshift(tag + ':nth-child(' + (Array.prototype.indexOf.call(parent.children, node) + 1) + ')');
+  }
+  return parts.length ? '.document-page[data-engine="xelatex"] .ProseMirror > ' + parts.join(' > ') : null;
 }
 
 // TeX's page builder breaks at \postdisplaypenalty, which precedes
@@ -1545,7 +1577,18 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       /\\frontmatter(?!\*)/.test(preamble));
     setSerializationClass(profile.baseClassName);
     setHeadingBase(isChapteredClass(profile.baseClassName) ? 'chapter' : null);
-    setNamedFontSizes(namedFontSizes(preamble));
+    const namedSizes=namedFontSizes(preamble);
+    const texPx=96/72.27;
+    setNamedFontSizes(namedSizes);
+    if (engineProfile.engine === 'xelatex' && profile.literal) {
+      page.dataset.texVerbatimUpquote = String(profile.literal.upquote);
+      page.dataset.texVerbatimEncoding = profile.literal.fontEncoding;
+      page.dataset.texVerbatimQuotes = profile.literal.quoteGlyphs["'"] === "'" ? 'ascii' : 'tex';
+    } else {
+      delete page.dataset.texVerbatimUpquote;
+      delete page.dataset.texVerbatimEncoding;
+      delete page.dataset.texVerbatimQuotes;
+    }
     page.dataset.pageStyle = furniture.style === 'fancy' ? 'fancy' : profile.pageStyle;
     page.dataset.twoside = String(Boolean(profile.twoside));
     page.style.setProperty('--page-head-rule-width', furniture.rules.headWidth);
@@ -1554,6 +1597,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     page.style.setProperty('--page-foot-rule-color', furniture.rules.footColor);
     page.style.setProperty('--tex-font-size', profile.fontSize);
     page.style.setProperty('--tex-title-date-size', engineProfile.engine === 'xelatex' ? profile.titleDateFontSize : '');
+    page.style.setProperty('--tex-script-size',engineProfile.engine==='xelatex'?namedSizes.scriptsize*texPx+'px':'');
     page.style.setProperty('--tex-line-height', profile.lineHeight);
     page.style.setProperty('--tex-paragraph-indent', profile.paragraphIndent);
     // A parsed \parskip wins; KOMA parskip/artikel3 paragraph glue arrives as
@@ -1583,7 +1627,6 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const classSize=engineProfile.engine==='xelatex'?profile.classSize:
       /(?:^|,)\s*12pt\s*(?:,|$)/.test(classOptions)?12:/(?:^|,)\s*11pt\s*(?:,|$)/.test(classOptions)?11:10;
     page.dataset.classSize=String(classSize);
-    const texPx=96/72.27;
     page.style.setProperty('--table-caption-intextsep',/\\setlength\s*\{\\intextsep\}/.test(preamble)||classSize!==12
       ?'var(--image-intextsep)':engineProfile.engine==='xelatex'?(14*texPx)+'px':'14pt');
     // Standard classes place chapter text on a fixed baseline grid after
@@ -1912,7 +1955,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     return true;
   }
 
-  function xeDisplaySpacing(element,previous,preceding,zoom){
+  function xeDisplaySpacing(element,previous,preceding,zoom,initialBracket=false){
     const local=preceding?.getAttribute('data-raw-source');
     const params=xeDisplayParameters(/^(?:article|report|book)$/.test(profile.rawClassName)?profile.classSize:null,
       local?JSON.parse(local):'');
@@ -1925,7 +1968,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // shortcut: MathLive provides approximate display width, use XeTeX box coordinates when available.
     const indent=(linewidth-(formula?.width??rect.width)/zoom)/2;
     const leftNumber=element.querySelector('.math-equation-numbers')?.style.left;
-    const short=!leftNumber&&!displayEnvironment(element.dataset.latex??'')&&
+    // In vertical mode latex.ltx starts \[ with a .6\linewidth box.
+    const short=!initialBracket&&!leftNumber&&!displayEnvironment(element.dataset.latex??'')&&
       (right===null||indent>(right-rect.left)/zoom+2*em);
     // setspace multiplies the display skips by \displayskipstretch, which is
     // \baselinestretch unless nodisplayskipstretch replaced it with 1.0.
@@ -2083,6 +2127,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     elements.forEach((element,index)=>{
       if(engineProfile.engine==='lualatex'&&element.hasAttribute('data-layout-command'))return;
       if(element.matches('[data-layout-command],[data-raw-zero-candidate],[data-savebox-declaration]')&&getComputedStyle(element).display==='none')return;
+      if(engineProfile.engine==='xelatex'&&element.matches('[data-raw-comment]')&&getComputedStyle(element).display==='none')return;
       children.push(element);blockSelectors.push(selectors[index]);
     });
     const isTitlePageEnvironment=element=>engineProfile.engine==='xelatex'&&element.matches(
@@ -2094,6 +2139,19 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // their own page, independent of that option.
     const separateTitlePage=firstTitlePage||(Boolean(maketitle)&&Boolean(profile.titlepageEnabled));
     const baseRules=[];
+    if(engineProfile.engine==='xelatex'&&!profile.fonts.serif&&editable.querySelector('table [data-smallcaps]'))
+      baseRules.push('.document-page .ProseMirror table [data-smallcaps]{font-family:"Latin Modern Roman Caps",var(--tex-cjk-font-family),serif;font-variant:normal!important}');
+    if(engineProfile.engine==='xelatex'&&maketitle&&!profile.titlepageEnabled&&
+       profile.rawClassName==='article'&&!profile.pageLayout.twocolumn){
+      const title=page.querySelector(':scope > #document-meta .doc-title');
+      if(title?.textContent.trim()){
+        // article.cls starts with \null (topskip), 2em and a \LARGE line.
+        const sizes=namedFontSizes(paragraphPreamble);
+        const baseline=Number(profile.classSize)+2*sizes.normalsize+sizes.baselines.LARGE;
+        baseRules.push('.document-page > #document-meta{margin-top:'+
+          (baseline*96/72.27-lineBoxAscent(title))+'px}');
+      }
+    }
     // parskip's \@starttoc patch adds \parskip before the TOC and uses
     // \parskip@tocskip between entries (0pt unless the option was given).
     if(engineProfile.engine==='xelatex'&&profile.parskipPx>0){
@@ -2140,9 +2198,22 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const fixedTableCaption=element=>element?.matches('.table-caption-widget[data-placement="H"]') &&
       element.nextElementSibling?.matches('.tableWrapper:has(> table[data-booktabs][data-table-font-size]:not([data-table-font-size=""]))');
     const singleFixedTableCaption=element=>fixedTableCaption(element)&&element.dataset.captionStyle==='single';
+    const fixedFigure=element=>element?.matches('.document-image[data-figure="true"][data-placement="H"]');
+    if(engineProfile.engine==='xelatex')children.forEach((element,index)=>{
+      if(!fixedFigure(element))return;
+      // float.sty uses \intextsep on both sides of H, including 14pt at 12pt.
+      const selector='.document-page .ProseMirror > '+blockSelectors[index];
+      baseRules.push(selector+'[data-placement="H"]{margin-block:var(--table-caption-intextsep)}');
+      // A nested center around the graphic is a trivlist, unlike \centering.
+      if(/\\begin\{center\}\s*\\includegraphics\b[\s\S]*?\\end\{center\}/.test(element.dataset.figureSource)){
+        // Keep the list skips inside the float and separate from caption skips.
+        baseRules.push(selector+'{display:flex;flex-direction:column;align-items:center}'+
+          selector+' > .document-image-frame{margin-block:calc(var(--list-topsep-1) + var(--list-partopsep-1))}');
+      }
+    });
     const elasticTables=engineProfile.engine==='xelatex'&&profile.rawClassName==='article'&&
       profile.classSizeAuthoritative&&!profile.setspace?.loaded&&!doubleColumn&&
-      !wraps.length&&children.some(fixedTableCaption)&&
+      !wraps.length&&children.some(element=>fixedTableCaption(element)||fixedFigure(element))&&
       !/(?:\\intextsep\b|\\(?:above|below)display(?:short)?skip\b)/.test(paragraphPreamble+'\n'+layoutBody);
     // shortcut: reuse only the simple one-column flow, extend when other blocks expose their geometry dependencies.
     const cacheable=engineProfile.engine==='xelatex'&&!doubleColumn&&!compactPageSpace&&
@@ -2171,7 +2242,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const width=(profile.pageLayout.textWidth*96/72.27)+'px';
       const column=(profile.pageLayout.columnWidth*96/72.27)+'px';
       baseRules.push('.document-page .ProseMirror{width:'+column+'}'+
-        '.document-page .ProseMirror > :is([data-float-environment="figure*"],[data-float-environment="sidewaysfigure*"],[data-float-environment="SCfigure*"],.table-caption-widget:has(+.tableWrapper > table:is([data-float-environment="table*"],[data-float-environment="sidewaystable*"],[data-float-environment="SCtable*"]))){width:'+width+';max-width:none}'+
+        '.document-page .ProseMirror > :is([data-float-environment="figure*"],[data-float-environment="sidewaysfigure*"],[data-float-environment="SCfigure*"],blockquote[data-latex-environment="algorithm*"],blockquote[data-float-starred="true"],.table-caption-widget:has(+.tableWrapper > table:is([data-float-environment="table*"],[data-float-environment="sidewaystable*"],[data-float-environment="SCtable*"]))){width:'+width+';max-width:none;margin-inline:0}'+
         '.document-page .ProseMirror > .tableWrapper:has(>table:is([data-float-environment="table*"],[data-float-environment="sidewaystable*"],[data-float-environment="SCtable*"])){width:'+width+';max-width:none;margin-inline:0}'+
         '.document-page .ProseMirror > .tableWrapper:has(>table:is([data-float-environment="table*"],[data-float-environment="sidewaystable*"],[data-float-environment="SCtable*"])) > table:is([data-float-centered],[data-table-align="center"]){margin-inline:auto}');
     }
@@ -2194,6 +2265,36 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const delta=size*96/72.27-ascent;
       baseRules.push('.document-page .ProseMirror > '+blockSelectors[0]+'{margin-block-start:'+delta+'px}');
     }
+    if(engineProfile.engine==='xelatex'){
+      children.forEach((element,index)=>{
+        if(!/^H[1-3]$/.test(element.tagName)||element.dataset.headingStyle==='true')return;
+        const selector='.document-page[data-engine="xelatex"] .ProseMirror > '+blockSelectors[index]+
+          '[data-heading-command]:not([data-heading-style="true"])';
+        const style=getComputedStyle(element),ascent=lineBoxAscent(element);
+        const following=children[index+1];
+        // \@startsection skips its before-skip while \if@nobreak is true.
+        if(profile.rawClassName==='article'&&!profile.titleStyles&&element.tagName==='H1'&&
+           children[index-1]?.tagName==='H1')baseRules.push(selector+'{margin-top:0}');
+        if(following?.tagName==='P'&&!following.querySelector('math-field,img,br')){
+          const followingStyle=getComputedStyle(following);
+          const correction=parseFloat(followingStyle.lineHeight)-lineBoxAscent(following)-
+            parseFloat(style.lineHeight)+ascent;
+          baseRules.push(selector+'{margin-bottom:'+((parseFloat(style.marginBottom)||0)+correction)+'px}');
+        }
+        const previous=children[index-1]?.matches('[data-appendix-start]')?children[index-2]:children[index-1];
+        const afterPageBreak=previous?.matches('.page-break,[data-page-break]');
+        if(((index===0&&!maketitle)||afterPageBreak)&&element.tagName==='H1'&&profile.rawClassName==='article'&&!profile.titleStyles){
+          // The first section box replaces topskip when its ink is taller.
+          const ink=inkMetrics(element.textContent,style);
+          if(ink)baseRules.push(selector+'{top:0;margin-top:'+
+            (Math.max(profile.classSize*96/72.27,ink.a)-ascent)+'px}');
+        }else if(index===0&&element.tagName==='H1'&&!maketitle){
+          const ink=inkMetrics(element.textContent,style);
+          if(ink)baseRules.push(selector+'{top:0;margin-top:'+
+            (-3.75*96/72+ink.a-ascent)+'px}');
+        }
+      });
+    }
     children.forEach((element,index)=>{
       if(!element.closest('[data-project-region]'))return;
       const selector='.document-page .ProseMirror>'+blockSelectors[index].replace('>','[data-project-region]>');
@@ -2210,6 +2311,155 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       }
       if(index===0&&element.matches('.math-display'))baseRules.push(selector+'{margin-top:0}');
     });
+    if(engineProfile.engine==='xelatex'){
+      for(const [index,element] of children.entries()){
+        if(!element.matches?.('blockquote[data-latex-environment^="algorithm"]'))continue;
+        const selector=elementChildSelector(element,editable)??
+          '.document-page .ProseMirror > '+blockSelectors[index];
+        const fixed=element.dataset.fixed==='true'||/H/.test(element.dataset.placement??'')||
+          /H/.test(element.dataset.defaultPlacement??'');
+        baseRules.push(selector+'{margin-block:'+
+          (fixed?'var(--table-caption-intextsep,var(--image-intextsep,12pt))':'0')+'!important;}');
+      }
+      const literalZoom=layoutScale(page)||1;
+      const literalCanvas=document.createElement('canvas').getContext('2d');
+      const cssMeasure=(text,style)=>{
+        if(!literalCanvas)return 0;
+        const quote=value=>/\s/.test(value)&&!/^["']/.test(value)?'"'+value+'"':value;
+        literalCanvas.font=[style.fontStyle,style.fontWeight,style.fontSize,quote(style.fontFamily)].join(' ');
+        return literalCanvas.measureText(String(text??'')).width;
+      };
+      const literals=[...editable.querySelectorAll('pre[data-tex-literal],pre[data-tex-listing],pre[data-tex-literal-box],blockquote[data-alltt]')]
+        .map(element=>({element,match:blockNodeAtElement(editor,element)}))
+        .filter(item=>item.match&&['codeBlock','blockquote'].includes(item.match.node.type.name))
+        .sort((a,b)=>a.match.position-b.match.position);
+      let listingCounter=0;
+      for(const {element,match} of literals){
+        const selector=elementChildSelector(element,editable);
+        if(!selector)continue;
+        const firstBlock=element.parentElement===editable&&!element.previousElementSibling;
+        const literalProfile=literalBoxProfile(match.node,{
+          preamble:paragraphPreamble, literal:profile.literal??null,
+          paragraphIndent:profile.paragraphIndent??'',
+        });
+        if(!literalProfile)continue;
+        const rect=element.getBoundingClientRect();
+        const lineWidthPx=(rect.width/literalZoom)||element.clientWidth||0;
+        if(literalProfile.kind==='fancyvrb'){
+          const box=layoutLiteralLineBoxes(literalProfile,{lineWidthPx,measure:cssMeasure});
+          if(!box)continue;
+          const topPad=box.lines.length?box.lines[0].topPx:0;
+          const bottomPad=box.lines.length
+            ?Math.max(0,box.heightPx-(box.lines.at(-1).topPx+box.lines.at(-1).heightPx))
+            :Math.max(0,box.heightPx-topPad);
+          const leftPad=box.contentLeftPx;
+          const rightPad=Math.max(0,lineWidthPx-leftPad-box.contentWidthPx);
+          const style=literalProfile.basicStyle??literalProfile.styles?.basic??{};
+          const family=style.family==='mono'?'var(--tex-mono-font-family,"Latin Modern Mono"),monospace'
+            :style.family==='sans'?'var(--tex-sans-font-family,"Latin Modern Sans"),sans-serif'
+            :'var(--tex-font-family,"Latin Modern Roman"),serif';
+          const fontPx=(literalProfile.layout.fontSizePt??style.sizePt??10)*96/72.27;
+          const linePx=(literalProfile.layout.baselinePt??(literalProfile.layout.fontSizePt??10)*1.2)*96/72.27;
+          const frameParts=box.frameParts??{};
+          const hasFrame=frameParts.top||frameParts.bottom||frameParts.left||frameParts.right;
+          baseRules.push(selector+'{position:relative;display:block;box-sizing:border-box;'+
+            'margin:'+(firstBlock?0:(box.marginTopPx??0)).toFixed(3)+'px 0 '+(box.marginBottomPx??0).toFixed(3)+'px!important;'+
+            'padding:'+topPad.toFixed(3)+'px '+rightPad.toFixed(3)+'px '+bottomPad.toFixed(3)+'px '+leftPad.toFixed(3)+'px!important;'+
+            'width:100%;border:0!important;border-radius:0;background:transparent!important;color:'+(style.color??'inherit')+'!important;'+
+            'font-family:'+family+'!important;font-weight:'+(style.weight==='bold'?'700':'400')+'!important;font-style:'+
+            (style.shape==='italic'||style.shape==='slanted'?'italic':'normal')+'!important;'+
+            'font-size:'+fontPx.toFixed(3)+'px!important;line-height:'+linePx.toFixed(3)+'px!important;'+
+            'white-space:pre!important;overflow:visible;text-align:left;hyphens:none;tab-size:1;'+
+            'font-variant-ligatures:none;text-autospace:no-autospace;'+
+            '--tex-literal-frame-rule:'+(hasFrame?box.framerulePx.toFixed(3)+'px':'0px')+';'+
+            '--tex-literal-frame-sep:'+box.framesepPx.toFixed(3)+'px;'+
+            '--tex-literal-number-font:'+((box.numberStyle?.sizePt??5)*96/72.27).toFixed(3)+
+            'px "Latin Modern Roman",serif;}');
+        }else if(literalProfile.kind==='verbatim'){
+          const box=layoutLiteralLineBoxes(literalProfile,{lineWidthPx,measure:cssMeasure});
+          if(!box)continue;
+          const fontPx=(literalProfile.layout.fontSizePt??10)*96/72.27;
+          const linePx=(literalProfile.layout.baselinePt??(literalProfile.layout.fontSizePt??10)*1.2)*96/72.27;
+          baseRules.push(selector+'{position:relative;display:block;box-sizing:border-box;'+
+            'margin:'+(firstBlock?0:box.marginTopPx).toFixed(3)+'px 0 '+box.marginBottomPx.toFixed(3)+'px!important;padding:0!important;'+
+            'width:100%;border:0!important;border-radius:0;background:transparent!important;color:inherit;'+
+            'font-family:var(--tex-mono-font-family,"Latin Modern Mono"),monospace!important;font-weight:400!important;font-style:normal!important;'+
+            'font-size:'+fontPx.toFixed(3)+'px!important;line-height:'+linePx.toFixed(3)+'px!important;'+
+            'white-space:pre!important;overflow:visible;text-align:left;hyphens:none;tab-size:1;'+
+            'font-variant-ligatures:none;text-autospace:no-autospace;}');
+        }else if(literalProfile.kind==='lstlisting'){
+          let captionNumber=1;
+          if(literalProfile.caption)captionNumber=++listingCounter;
+          const box=layoutLiteralLineBoxes(literalProfile,{lineWidthPx,measure:cssMeasure,captionNumber});
+          if(box){
+            const firstTop=box.lines?.length?box.lines[0].topPx:0;
+            const lastBottom=box.lines?.length
+              ?box.lines.at(-1).topPx+box.lines.at(-1).heightPx:firstTop;
+            const top=firstTop;
+            const bottom=Math.max(0,box.heightPx-lastBottom);
+            baseRules.push(selector+'{box-sizing:border-box;margin-block:'+
+              (firstBlock?0:(box.marginTopPx??0)).toFixed(3)+'px '+(box.marginBottomPx??0).toFixed(3)+'px!important;'+
+              'padding-block-start:'+top.toFixed(3)+'px!important;padding-block-end:'+
+              bottom.toFixed(3)+'px!important;}'+selector+'::before{content:none}');
+          }
+        }else if(literalProfile.kind==='alltt'){
+          const marginTop=firstBlock?0:(literalProfile.layout?.marginTopPx??0);
+          const marginBottom=literalProfile.layout?.marginBottomPx??0;
+          baseRules.push(selector+'{margin:'+marginTop.toFixed(3)+'px 0 '+marginBottom.toFixed(3)+
+            'px 0!important;padding:0;border:0;white-space:pre;overflow:visible;'+
+            'text-align:left;hyphens:none;tab-size:1;font-variant-ligatures:none;text-autospace:no-autospace;}');
+        }
+      }
+      for(const line of editable.querySelectorAll('p[data-algorithm-line]')){
+        if(!line.getClientRects().length)continue;
+        const selector=elementChildSelector(line,editable);
+        if(!selector)continue;
+        const marker=line.querySelector(':scope > .algorithm-line-marker');
+        const width=marker?marker.getBoundingClientRect().width/literalZoom:0;
+        const fontPx=parseFloat(getComputedStyle(line).fontSize)||13.283;
+        const isAlgo2e=Boolean(line.closest('blockquote[data-float-provider="algorithm2e"]'));
+        let lineData=null;
+        try{lineData=JSON.parse(line.dataset.algorithmLine??'null');}catch{}
+        const depth=Number(line.dataset.algorithmDepth)||0;
+        const number=marker?.querySelector(':scope > .algorithm-line-number');
+        const numberWidth=number?number.getBoundingClientRect().width/literalZoom:0;
+        if(isAlgo2e){
+          const prefixWidth=Math.max(0,width-numberWidth);
+          const pLeft=(depth+1)*1.5*fontPx;
+          baseRules.push(selector+'{margin-left:'+pLeft.toFixed(3)+'px!important;'+
+            'padding-left:'+prefixWidth.toFixed(3)+'px;text-indent:-'+prefixWidth.toFixed(3)+'px;}');
+          if(number){
+            const desired=0.96*fontPx-numberWidth;
+            baseRules.push(selector+' .algorithm-line-number{margin-right:-'+numberWidth.toFixed(3)+
+              'px;position:relative;left:'+(desired-pLeft).toFixed(3)+'px;}');
+          }
+          const vlines=lineData?.vlines??[],hooks=lineData?.hooks??[];
+          if(vlines.length||hooks.length){
+            const x=depthValue=>((depthValue*1.5-1)*fontPx).toFixed(3)+'px';
+            const positions=[...vlines.map(depthValue=>x(depthValue)+' 0'),
+              ...hooks.map(depthValue=>x(depthValue)+' calc(100% - .5px)')].join(',');
+            baseRules.push(selector+'{background-position:'+positions+'!important;}');
+          }
+        }else{
+          const labelOnly=['require','ensure'].includes(lineData?.kind);
+          if(labelOnly){
+            baseRules.push(selector+'{margin-left:0!important;padding-left:'+
+              Math.max(0,width).toFixed(3)+'px;text-indent:-'+Math.max(0,width).toFixed(3)+'px;}');
+          }else{
+            const baseLeft=1.7*fontPx;
+            const firstIndent=lineData?.kind==='statex'?0:depth*1.5*fontPx;
+            baseRules.push(selector+'{margin-left:'+baseLeft.toFixed(3)+'px!important;'+
+              'padding-left:0!important;text-indent:'+firstIndent.toFixed(3)+'px!important;}');
+            if(number){
+              const desiredLeft=fontPx-numberWidth;
+              const numberAt=baseLeft+firstIndent;
+              baseRules.push(selector+' .algorithm-line-number{margin-right:-'+numberWidth.toFixed(3)+
+                'px;position:relative;left:'+(desiredLeft-numberAt).toFixed(3)+'px;}');
+            }
+          }
+        }
+      }
+    }
     setPaginationRules(baseRules.join('\n'));
     if(!reuse&&listBaseGeometry){
       const listBuild=buildListPaginationLayouts({editor,children,blockSelectors,page,
@@ -2483,8 +2733,14 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       let short=false;
       if(engineProfile.engine==='xelatex'){
         const preceding=previous?.tagName==='P'?children[index-2]:previous;
-        const {skip,above,below}=xeDisplaySpacing(element,previous,preceding,zoom);
-        element.style.marginBlockStart=index&&above!==null?above+'px':'';
+        const initialDisplay=!index&&!maketitle&&profile.rawClassName==='article'&&
+          editor.state.doc.firstChild?.type.name==='mathBlock'&&
+          ['\\[','displaymath'].includes(editor.state.doc.firstChild.attrs.delimiter);
+        const kernelBracket=initialDisplay&&!packageDeclarations(paragraphPreamble).some(
+          pkg=>!pkg.opaque&&['amsmath','mathtools'].includes(pkg.name));
+        const {skip,above,below}=xeDisplaySpacing(element,previous,preceding,zoom,kernelBracket);
+        const start=initialDisplay?topSkip+(above??0):index?above:null;
+        element.style.marginBlockStart=start===null?'':start+'px';
         element.style.marginBlockEnd=below!==null?below+'px':'';
         element.dataset.displaySkip=skip;
         return;
@@ -2886,6 +3142,12 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             angle:Number(element.dataset.landscapeAngle)||90}
           : null,
       };
+      if(engineProfile.engine==='xelatex'&&profile.rawClassName==='article'&&!profile.titleStyles&&
+         element.matches('h1[data-heading-command="section"]:not([data-heading-style="true"])')){
+        // Allow the heading's leading above its ink to extend into the margin.
+        const ink=inkMetrics(element.textContent,getComputedStyle(element));
+        if(ink)block.pageStartAdjustment=Math.max(topSkip,ink.a)-lineBoxAscent(element);
+      }
       if(elasticTables&&element.matches('p')){
         const ascent=lineBoxAscent(element);
         block.pageStartAdjustment=topSkip-ascent;
@@ -2896,6 +3158,74 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
          (!element.previousElementSibling||element.previousElementSibling.matches('.tableWrapper')))
         block.pageStartAdjustment=topSkip+lineSkip;
       block.lines = element.tagName === 'P' ? paragraphLines(editor, element, block, pageRect, zoom) : null;
+      if(element.matches?.('pre[data-tex-literal],pre[data-tex-listing],pre[data-tex-literal-box],blockquote[data-alltt]')){
+        const match=blockNodeAtElement(editor,element);
+        const literalNode=match?.node??null;
+        const literalProfile=literalNode
+          ?literalBoxProfile(literalNode,{preamble:paragraphPreamble,literal:profile.literal??null,
+            paragraphIndent:profile.paragraphIndent??''})
+          :null;
+        if(literalProfile){
+          const cached=literalLineBoxFor(element,editor.state.doc);
+          const width=element.getBoundingClientRect().width/zoom;
+          const box=cached?.profile?.kind===literalProfile.kind&&cached?.doc===editor.state.doc
+            ?cached.box
+            :layoutLiteralLineBoxes(literalProfile,{lineWidthPx:width});
+          if(box){
+            const textPosition=match.contentPosition??(match.position+1);
+            if(literalProfile.kind==='alltt'){
+              const lines=[];
+              const children=[...element.children];
+              const blockChildren=literalNode.content?.content??literalNode.content??[];
+              let offset=0;
+              for(const [childIndex,childNode] of [...blockChildren].entries()){
+                const childStart=match.position+1+offset;
+                const childSize=childNode.nodeSize??2;
+                offset+=childSize;
+                const childDom=children[childIndex];
+                if(!childDom?.getClientRects?.().length)continue;
+                const rect=unscaledRect(childDom,pageRect,zoom);
+                const nodeType=childNode.type?.name??childNode.type;
+                if(nodeType==='paragraph'){
+                  const lineHeight=parseFloat(getComputedStyle(childDom).lineHeight)||rect.height;
+                  lines.push({position:childStart+1,top:rect.top,height:Math.max(1,rect.height),
+                    ascent:Math.min(rect.height,lineHeight*.75),allttLine:true,
+                    allttChildIndex:childIndex});
+                }else{
+                  lines.push({position:childStart+1,top:rect.top,height:Math.max(1,rect.height),
+                    ascent:rect.height*.5,allttDisplay:true,
+                    allttChildIndex:childIndex});
+                }
+              }
+              if(lines.length){
+                block.literal={kind:'alltt',profile:literalProfile,box,textPosition,element};
+                block.lines=lines;
+              }
+            }else if(!box.atomic&&box.lines?.length){
+              const caption=box.caption;
+              const bottomExtra=caption&&caption.position==='bottom'?caption.heightPx+caption.gapPx:0;
+              block.literal={kind:literalProfile.kind,profile:literalProfile,box,textPosition,element,
+                captionNumber:cached?.captionNumber??1};
+              if(literalProfile.kind==='lstlisting')block.listing=block.literal;
+              block.height=Math.max(block.height,box.heightPx);
+              block.lines=box.lines.map((line,index)=>({
+                position:textPosition+line.from,
+                top:block.top+line.topPx,
+                height:line.heightPx+(index===box.lines.length-1?bottomExtra:0),
+                ascent:line.ascentPx,
+                listingLine:literalProfile.kind==='lstlisting'?line:null,
+                literalLine:line,
+              }));
+            }else{
+              block.literal={kind:literalProfile.kind,profile:literalProfile,box,textPosition,element,
+                captionNumber:cached?.captionNumber??1};
+              if(literalProfile.kind==='lstlisting')block.listing=block.literal;
+              if(literalProfile.kind==='verbatim'||literalProfile.kind==='fancyvrb')
+                block.atomicTable=true;
+            }
+          }
+        }
+      }
       if(!block.lines && element.matches('ul,ol,dl')){
         block.lines = measureListLines(editor, element, pageRect, zoom);
         const list = listLayouts?.get(element);
@@ -2956,12 +3286,14 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const displayShrink=(classSize-5)*lineSkip;
       for(const [index,element] of children.entries()){
         const prior=children[index-1];
-        const beforeTable=fixedTableCaption(element)?hShrink:0;
-        const afterTable=fixedTableCaption(children[index-2])?hShrink:0;
+        const beforeFloat=fixedTableCaption(element)||fixedFigure(element)?hShrink:0;
+        const afterFloat=fixedTableCaption(children[index-2])||fixedFigure(prior)?hShrink:0;
         const beforeDisplay=element.dataset.displaySkip==='long'?displayShrink:0;
         const afterDisplay=prior?.dataset.displaySkip==='long'?displayShrink:
           prior?.dataset.displaySkip==='short'?3*lineSkip:0;
-        blocks[index].shrinkBefore=beforeTable+afterTable+beforeDisplay+afterDisplay;
+        // size*.clo caps the depth outside the page body at half of topskip.
+        if(element.matches('.math-display'))blocks[index].hang=Math.min(blocks[index].hang,topSkip/2);
+        blocks[index].shrinkBefore=beforeFloat+afterFloat+beforeDisplay+afterDisplay;
       }
     }
     if(profile.className==='ctexart')blocks.forEach((block,index)=>{
@@ -3027,7 +3359,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         if(!node.matches('[data-raw]'))return false;
         let source=node.dataset.rawSource??node.textContent;
         try{source=JSON.parse(source);}catch{}
-        return /^\\(?:pagenumbering|pagestyle|thispagestyle|frontmatter\*?|mainmatter\*?|backmatter|tableofcontents\*?|listoffigures\*?|listoftables\*?)\b/.test(String(source??'').trim());
+        return /^\\(?:pagenumbering|pagestyle|thispagestyle|frontmatter\*?|mainmatter\*?|backmatter|tableofcontents\*?|listoffigures\*?|listoftables\*?|listofalgorithms\*?)\b/.test(String(source??'').trim());
       };
       const hasPreceding=index=>children.slice(0,index).some(node=>
         !node.matches('[data-matter-start],[data-appendix-start],.page-break,[data-page-break]')&&
@@ -3475,6 +3807,19 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         return {kind:opening[1].startsWith('figure')?'figure':'table',placement:opening[2]??null,
           span:opening[1].endsWith('*'),...dp,floatPageStyle:floatPageStyleFromSource(source)};
       };
+      const algorithmFloat=element=>{
+        if(!element.matches?.('blockquote[data-latex-environment="algorithm"],blockquote[data-latex-environment="algorithm*"]'))
+          return null;
+        const placement=element.dataset.placement??null;
+        const defaultPlacement=element.dataset.defaultPlacement??null;
+        const fixed=element.dataset.fixed==='true'||/H/.test(placement??'')||/H/.test(defaultPlacement??'');
+        if(fixed)return null;
+        let source='';
+        try{source=JSON.parse(element.dataset.environmentSource??'null')?.source??'';}catch{}
+        return {kind:'algorithm',placement:placement||defaultPlacement||'htbp',
+          span:element.dataset.floatStarred==='true'||String(element.dataset.latexEnvironment??'').endsWith('*'),
+          floatPageStyle:floatPageStyleFromSource(source)};
+      };
       if(doubleColumn){
         for(let index=0;index<children.length;index++){
           const element=children[index],block=blocks[index];
@@ -3531,7 +3876,24 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             covered=index+1;
             continue;
           }
-          if(!block.table&&!block.toc){
+          const algorithm=algorithmFloat(element);
+          if(algorithm){
+            items.push({index:blockItems[index][0],height:block.height,forceBreak,...algorithm});
+            forceBreak=null;covered=index+1;continue;
+          }
+          if(block.toc){
+            const tocItems=blockItems[index]??[];
+            for(const [lineIndex,line] of tocItems.entries()){
+              const entry=virtual[line];
+              const nextLine=tocItems[lineIndex+1];
+              const nextTop=nextLine!==undefined?virtual[nextLine].top:block.top+block.height;
+              items.push({index:line,height:Math.max(entry.height,nextTop-entry.top),text:true,startInset:0,
+                keepWithNext:entry.keepWithNext,keepWithPrevious:entry.keepWithPrevious,
+                minimumRemaining:entry.minimumRemaining??0});
+            }
+            forceBreak=null;covered=index+1;continue;
+          }
+          if(!block.table){
             items.push({index:blockItems[index][0],height:block.height,forceBreak});
             forceBreak=null;covered=index+1;continue;
           }
@@ -3587,10 +3949,21 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             if(caption){captions.push({index,metrics});index++;}
             covered=index+1;continue;
           }
+          const algorithm=algorithmFloat(element);
+          if(algorithm){
+            items.push({index:firstIndex,height:block.height,...algorithm});
+            covered=index+1;continue;
+          }
           if(indices.length>1){
-            for(const line of indices){
+            for(const [lineIndex,line] of indices.entries()){
               const entry=virtual[line];
-              items.push({index:line,height:entry.height,text:true,startInset:0,
+              let height=entry.height;
+              if(block.toc){
+                const nextLine=indices[lineIndex+1];
+                const nextTop=nextLine!==undefined?virtual[nextLine].top:block.top+block.height;
+                height=Math.max(height,nextTop-entry.top);
+              }
+              items.push({index:line,height,text:true,startInset:0,
                 keepWithNext:entry.keepWithNext,keepWithPrevious:entry.keepWithPrevious,
                 minimumRemaining:Math.max(entry.minimumRemaining??0,wrappedFigures.get(line)?.bottom??0)});
             }
@@ -3607,9 +3980,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const hasClearBreak=blocks.some(block=>block.forceBreak==='clear'||block.forceBreak==='odd');
       const structuralWithoutClear=!isChapteredClass(profile.baseClassName)&&!hasClearBreak&&
         children.some(element=>element.matches('h1,h2,h3,h4,.math-display'));
+      const hasAlgorithmFloat=items.some(item=>item.kind==='algorithm'&&item.placement!=='H');
       // [H] boxes already carry their TeX skips in the normal flow. Only
       // deferred floats need to replace the single-column placement plan.
-      if(covered===children.length&&!structuralWithoutClear&&
+      if(covered===children.length&&(!structuralWithoutClear||hasAlgorithmFloat)&&
           (doubleColumn||items.some(item=>item.kind&&item.placement!=='H'))){
         floats=planFloatColumn(items,{...geometry,columns:doubleColumn?2:1},floatParameters);
         if(floats){
@@ -3819,7 +4193,17 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         }
         const gap = desired - previous;
         if (gap > .01) {
-          if (blocks[blockIndex].toc) {
+          const literalKind=blocks[blockIndex].literal?.kind;
+          const allttChild=literalKind==='alltt'
+            ?blocks[blockIndex].lines[virtual[itemIndex].lineIndex]?.allttChildIndex
+            :null;
+          if(Number.isInteger(allttChild)){
+            const compactHeight=Math.max(0,gap-(nextPage-previousPage)*trimPitch);
+            rules.push('.document-page[data-engine="xelatex"] .ProseMirror > '+blockSelectors[blockIndex]+
+              ' > :nth-child('+(allttChild+1)+'){margin-block-start:'+
+              displayLength(gap,compactHeight)+'}');
+            compactReduction+=gap-compactHeight;
+          } else if (blocks[blockIndex].toc) {
             // TOC entries are real DOM. Pad the planned gap so the break lands
             // on the same entry without inserting a line-break span.
             const gapIndex = blocks[blockIndex].toc[virtual[itemIndex].lineIndex].gapIndex;
@@ -4342,6 +4726,267 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         }
         span.textContent = String(record.number);
         lineLayer(record.page).append(span);
+      }
+    }
+    const literalLayers = new Map();
+    const literalLayer = pageIndex => {
+      if (literalLayers.has(pageIndex)) return literalLayers.get(pageIndex);
+      const top = pageIndex * pitch;
+      const layer = document.createElement('div');
+      layer.className = 'page-literal-fragments page-listing-fragments';
+      layer.setAttribute('aria-hidden', 'true');
+      layer.style.cssText = 'position:absolute;left:0;top:' +
+        displayLength(top, top - compactOffset(top)) + ';width:' + layerWidth.toFixed(3) +
+        'px;height:' + pageHeight.toFixed(3) + 'px;pointer-events:none;line-height:0;';
+      page.append(layer);
+      headerClones.push(layer);
+      literalLayers.set(pageIndex, layer);
+      return layer;
+    };
+    const captionFragment = (text, style) => {
+      const root = document.createElement('span');
+      const pieces = String(text ?? '').split(/(\$[^$]+\$)/g);
+      for (const piece of pieces) {
+        if (!piece) continue;
+        if (piece.startsWith('$') && piece.endsWith('$') && piece.length > 2) {
+          const math = piece.slice(1, -1);
+          const span = document.createElement('span');
+          span.className = 'tex-literal-caption-math';
+          span.dataset.latex = math;
+          const mathml = globalThis.MathLive?.convertLatexToMathMl?.(math);
+          if (mathml) span.innerHTML = mathml;
+          else span.textContent = math;
+          root.append(span);
+        } else root.append(piece);
+      }
+      return root;
+    };
+    for (const [blockIndex, block] of blocks.entries()) {
+      const literal = block?.literal ?? block?.listing;
+      if (!literal) continue;
+      const profile = literal.profile ?? {};
+      const layout = profile.layout ?? {};
+      const box = literal.box;
+      if (!box || (literal.kind !== 'lstlisting' && literal.kind !== 'fancyvrb')) continue;
+      const element = literal.element;
+      const rect = element.getBoundingClientRect();
+      const elementLeft = (rect.left - pageRect.left) / zoom;
+      const elementWidth = rect.width / zoom;
+      const records = [];
+      for (const itemIndex of blockItems[blockIndex] ?? []) {
+        const item = virtual[itemIndex];
+        if (!item) continue;
+        const line = box.lines[item.lineIndex];
+        if (!line) continue;
+        const offset = plan.translations?.[itemIndex] ?? translations[blockIndex] ?? 0;
+        const absoluteTop = item.top + offset;
+        const pageIndex = Math.min(plan.pageCount - 1, Math.max(0,
+          Math.floor((absoluteTop + .01) / pitch)));
+        records.push({
+          line, itemIndex, page: pageIndex, top: absoluteTop - pageIndex * pitch,
+          absoluteTop, lineIndex: item.lineIndex,
+        });
+      }
+      if (!records.length) continue;
+      const pages = new Map();
+      for (const record of records) {
+        if (!pages.has(record.page)) pages.set(record.page, []);
+        pages.get(record.page).push(record);
+      }
+      const frame = box.frameParts ?? layout.frameParts ?? {top:false,bottom:false,left:false,right:false,shadow:false};
+      const framesep = box.framesepPx ?? 0;
+      const framerule = box.framerulePx ?? 0;
+      const rulesep = box.rulesepPx ?? 0;
+      const numbersep = box.numbersepPx ?? 0;
+      const numberStyle = layout.numberStyle ?? box.numberStyle ?? {};
+      const numberFamily = numberStyle.family === 'mono' ? '"Latin Modern Mono",monospace'
+        : numberStyle.family === 'sans' ? '"Latin Modern Sans",sans-serif'
+        : '"Latin Modern Roman",serif';
+      const numberSize = ((numberStyle.sizePt ?? layout.fontSizePt ?? 10) * 96 / 72.27);
+      const numberFont = [
+        numberStyle.shape === 'italic' || numberStyle.shape === 'slanted' ? 'italic' : 'normal',
+        numberStyle.weight === 'bold' ? '700' : '400',
+        numberSize.toFixed(3) + 'px',
+        numberFamily,
+      ].join(' ');
+      const numberAscent = fontAscent(numberFont);
+      const numberColor = numberStyle.color ?? '#000000';
+      const isFancy = literal.kind === 'fancyvrb';
+      const contentLeft = isFancy
+        ? elementLeft + (box.contentLeftPx ?? 0)
+        : elementLeft;
+      const contentWidth = isFancy
+        ? (box.contentWidthPx ?? elementWidth)
+        : elementWidth;
+      const geometryLeft = isFancy && box.frameGeometry
+        ? elementLeft + box.frameGeometry.leftPx
+        : contentLeft;
+      const geometryRight = isFancy && box.frameGeometry
+        ? elementLeft + box.frameGeometry.rightPx
+        : contentLeft + contentWidth;
+      const geometryWidth = Math.max(0, geometryRight - geometryLeft);
+      const numbers = layout.numbers ?? box.numbers ?? 'none';
+      const background = layout.backgroundColor ?? box.background ?? null;
+      const ruleColor = layout.frame === 'shadowbox' && background ? background : 'currentColor';
+      const firstLineIndex = 0;
+      const lastLineIndex = box.lines.length - 1;
+      for (const [pageIndex, pageRecords] of pages) {
+        const layer = literalLayer(pageIndex);
+        const firstRecord = pageRecords.reduce((a, b) => a.top <= b.top ? a : b);
+        const lastRecord = pageRecords.reduce((a, b) => (a.top + a.line.heightPx) >= (b.top + b.line.heightPx) ? a : b);
+        const onFirstPage = pageRecords.some(record => record.line.lineIndex === firstLineIndex);
+        const onLastPage = pageRecords.some(record => record.line.lineIndex === lastLineIndex);
+        const firstTop = firstRecord.top;
+        const lastBottom = lastRecord.top + lastRecord.line.heightPx;
+        let outerLeft, outerTop, outerWidth, outerHeight;
+        if (isFancy) {
+          const topPad = onFirstPage
+            ? (box.lines[0]?.topPx ?? 0)
+            : ((frame.left || frame.right) ? framesep + framerule : 0);
+          const bottomPad = onLastPage
+            ? Math.max(0, box.heightPx - ((box.lines.at(-1)?.topPx ?? 0) + (box.lines.at(-1)?.heightPx ?? 0)))
+            : ((frame.left || frame.right) ? framesep + framerule : 0);
+          outerLeft = geometryLeft;
+          outerWidth = geometryWidth;
+          outerTop = firstTop - topPad;
+          outerHeight = (lastBottom - firstTop) + topPad + bottomPad;
+        } else {
+          outerLeft = contentLeft - framesep - framerule;
+          outerTop = firstTop - framesep - framerule;
+          outerWidth = contentWidth + 2 * (framesep + framerule);
+          outerHeight = (lastBottom - firstTop) + 2 * (framesep + framerule);
+        }
+        if (background) {
+          const bgLeft = isFancy ? outerLeft : contentLeft - framesep;
+          const bgTop = isFancy ? outerTop : firstTop - framesep;
+          const bgWidth = isFancy ? outerWidth : contentWidth + 2 * framesep;
+          const bgHeight = isFancy ? outerHeight : (lastBottom - firstTop) + 2 * framesep;
+          const bg = document.createElement('div');
+          bg.className = 'page-literal-background page-listing-background';
+          bg.setAttribute('aria-hidden', 'true');
+          bg.style.cssText = 'position:absolute;left:' + bgLeft.toFixed(3) +
+            'px;top:' + bgTop.toFixed(3) + 'px;width:' + bgWidth.toFixed(3) +
+            'px;height:' + bgHeight.toFixed(3) + 'px;background-color:' + background + ';';
+          layer.append(bg);
+        }
+        const rule = (side, css, color = 'currentColor') => {
+          const node = document.createElement('div');
+          node.className = 'page-literal-frame-rule page-listing-frame-rule';
+          node.dataset.side = side;
+          node.setAttribute('aria-hidden', 'true');
+          node.style.cssText = 'position:absolute;background:' + color + ';' + css;
+          layer.append(node);
+        };
+        if (frame.top && onFirstPage && framerule > 0)
+          rule('top', 'left:' + outerLeft.toFixed(3) + 'px;top:' + outerTop.toFixed(3) +
+            'px;width:' + outerWidth.toFixed(3) + 'px;height:' + framerule.toFixed(3) + 'px;');
+        if (frame.bottom && onLastPage && framerule > 0)
+          rule('bottom', 'left:' + outerLeft.toFixed(3) + 'px;top:' +
+            (outerTop + outerHeight - framerule).toFixed(3) + 'px;width:' +
+            outerWidth.toFixed(3) + 'px;height:' + framerule.toFixed(3) + 'px;');
+        if (frame.left && framerule > 0)
+          rule('left', 'left:' + outerLeft.toFixed(3) + 'px;top:' + outerTop.toFixed(3) +
+            'px;width:' + framerule.toFixed(3) + 'px;height:' + outerHeight.toFixed(3) + 'px;');
+        if (frame.right && framerule > 0)
+          rule('right', 'left:' + (outerLeft + outerWidth - framerule).toFixed(3) +
+            'px;top:' + outerTop.toFixed(3) + 'px;width:' + framerule.toFixed(3) +
+            'px;height:' + outerHeight.toFixed(3) + 'px;');
+        if (frame.shadow) {
+          const shadowOffset = rulesep + framerule;
+          rule('shadow-right', 'left:' + (outerLeft + outerWidth + shadowOffset - framerule).toFixed(3) +
+            'px;top:' + (outerTop + shadowOffset).toFixed(3) + 'px;width:' +
+            framerule.toFixed(3) + 'px;height:' + outerHeight.toFixed(3) + 'px;', ruleColor);
+          rule('shadow-bottom', 'left:' + (outerLeft + shadowOffset).toFixed(3) +
+            'px;top:' + (outerTop + outerHeight + shadowOffset - framerule).toFixed(3) +
+            'px;width:' + outerWidth.toFixed(3) + 'px;height:' + framerule.toFixed(3) + 'px;', ruleColor);
+        }
+        if (!onFirstPage) {
+          const continuation = document.createElement('div');
+          continuation.className = 'page-literal-continuation page-listing-continuation';
+          continuation.dataset.kind = 'page';
+          continuation.setAttribute('aria-hidden', 'true');
+          continuation.style.cssText = 'position:absolute;left:' + outerLeft.toFixed(3) +
+            'px;top:' + outerTop.toFixed(3) + 'px;width:0;height:0;';
+          layer.append(continuation);
+        }
+        for (const record of pageRecords) {
+          const line = record.line;
+          if (line.continuation) {
+            const continuation = document.createElement('div');
+            continuation.className = 'page-literal-continuation page-listing-continuation';
+            continuation.dataset.kind = 'line';
+            continuation.dataset.sourceLine = String(line.sourceLine);
+            continuation.setAttribute('aria-hidden', 'true');
+            continuation.style.cssText = 'position:absolute;left:' + outerLeft.toFixed(3) +
+              'px;top:' + record.top.toFixed(3) + 'px;width:0;height:0;';
+            layer.append(continuation);
+          }
+          if (numbers === 'none' || line.visibleNumber == null) continue;
+          const number = String(line.visibleNumber);
+          const width = numberCanvas ? (() => {
+            numberCanvas.font = numberFont;
+            return numberCanvas.measureText(number).width;
+          })() : number.length * numberSize * 0.6;
+          const baseline = record.top + line.ascentPx;
+          const span = document.createElement('span');
+          span.className = 'page-literal-line-number page-listing-line-number';
+          span.setAttribute('aria-hidden', 'true');
+          span.dataset.sourceLine = String(line.sourceLine);
+          span.textContent = number;
+          const top = baseline - numberAscent;
+          if (isFancy) {
+            const numberLeft = elementLeft + (Number.isFinite(line.numberX) ? line.numberX : 0);
+            span.style.cssText = 'position:absolute;left:' + numberLeft.toFixed(3) + 'px;top:' +
+              top.toFixed(3) + 'px;font:' + numberFont + ';color:' + numberColor + ';white-space:pre;';
+          } else if (numbers === 'right') {
+            span.style.cssText = 'position:absolute;left:' +
+              (contentLeft + contentWidth + numbersep).toFixed(3) + 'px;top:' + top.toFixed(3) +
+              'px;font:' + numberFont + ';color:' + numberColor + ';white-space:pre;';
+          } else {
+            span.style.cssText = 'position:absolute;left:' +
+              (contentLeft - numbersep - width).toFixed(3) + 'px;top:' + top.toFixed(3) +
+              'px;font:' + numberFont + ';color:' + numberColor + ';white-space:pre;';
+          }
+          layer.append(span);
+        }
+      }
+      const caption = box.caption;
+      if (caption) {
+        const anchorLineIndex = caption.position === 'top' ? firstLineIndex : lastLineIndex;
+        const anchorRecord = records.find(record => record.line.lineIndex === anchorLineIndex) ??
+          (caption.position === 'top' ? records.reduce((a, b) => a.absoluteTop <= b.absoluteTop ? a : b)
+            : records.reduce((a, b) => a.absoluteTop >= b.absoluteTop ? a : b));
+        if (anchorRecord) {
+          const elementAbsTop = anchorRecord.absoluteTop - (box.lines[anchorLineIndex]?.topPx ?? 0);
+          const captionAbsTop = elementAbsTop + (caption.topPx ?? 0);
+          const captionPage = Math.min(plan.pageCount - 1, Math.max(0,
+            Math.floor((captionAbsTop + .01) / pitch)));
+          const layer = literalLayer(anchorRecord.page);
+          const captionTop = captionAbsTop - anchorRecord.page * pitch;
+          const style = caption.style ?? {};
+          const family = style.family === 'mono' ? '"Latin Modern Mono",monospace'
+            : style.family === 'sans' ? '"Latin Modern Sans",sans-serif'
+            : '"Latin Modern Roman",serif';
+          const font = [
+            style.shape === 'italic' || style.shape === 'slanted' ? 'italic' : 'normal',
+            style.weight === 'bold' ? '700' : '400',
+            (caption.fontPx ?? 10).toFixed(3) + 'px',
+            family,
+          ].join(' ');
+          for (const [index, line] of (caption.lines ?? []).entries()) {
+            const span = document.createElement('span');
+            span.className = 'page-literal-caption';
+            span.setAttribute('aria-hidden', 'true');
+            span.style.cssText = 'position:absolute;left:' +
+              (contentLeft + Math.max(0, (contentWidth - line.widthPx) / 2)).toFixed(3) + 'px;top:' +
+              (captionTop + index * caption.lineHeightPx).toFixed(3) + 'px;font:' + font +
+              ';color:' + (style.color ?? '#000000') + ';white-space:pre;line-height:' +
+              caption.lineHeightPx.toFixed(3) + 'px;';
+            span.append(captionFragment(line.text, style));
+            layer.append(span);
+          }
+          void captionPage;
+        }
       }
     }
     const marginNotes = [];

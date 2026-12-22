@@ -1,67 +1,260 @@
 import {groupEnd, literalEnvironmentClose} from './source-structure.mjs';
+import {
+  parseListingField, parseListingOptionFields, parseLanguageText, resolveListingProfile,
+} from './listings.mjs';
+import {fancyvrbEnvironmentDescriptor, directWrapperEnvironmentDescriptor} from './environment-definitions.mjs';
+import {FANCYVRB_ENVIRONMENTS, resolveFancyvrbProfile} from './fancyvrb.mjs';
 
-// Keep opaque option values intact, including commas inside TeX groups.
-function optionFields(source) {
-  const fields = [];
-  let start = 0;
-  for (let i = 0; i < source.length; i++) {
-    const char = source[i];
-    if (char === '\\') i++;
-    else if (char === '{' || char === '[') {
-      i = groupEnd(source, i) - 1;
-      if (i < 0) return null;
-    } else if (char === '%' || char === '}') return null;
-    else if (char === ',') {
-      fields.push(source.slice(start, i));
-      start = i + 1;
-    }
+function legacyLanguageFields(fields) {
+  let index = -1, language = null;
+  for (const [fieldIndex, field] of fields.entries()) {
+    if (!/^\s*language\s*(?:=|$)/.test(field.raw)) continue;
+    const match = /^\s*language\s*=\s*([A-Za-z0-9+_-]+)\s*$/.exec(field.raw);
+    if (!match || index >= 0) return {index: -1, language: null, valid: false};
+    language = match[1];
+    index = fieldIndex;
   }
-  fields.push(source.slice(start));
-  return fields;
+  return {index, language, valid: true};
 }
 
-export function codeListing(source) {
-  const open = /^\s*\\begin\{(lstlisting|verbatim)\}[ \t]*/.exec(source);
+function directLanguage(fields) {
+  let language = null, dialect = null, index = -1;
+  for (const [fieldIndex, field] of fields.entries()) {
+    if (field.key !== 'language' || !field.hasValue) continue;
+    const parsed = parseLanguageText(field.valueRaw);
+    if (!parsed) continue;
+    language = parsed.name;
+    dialect = parsed.dialect;
+    index = fieldIndex;
+  }
+  return {language, dialect, index};
+}
+
+export {listingsConfiguration} from './listings.mjs';
+export {fancyvrbConfiguration, layoutFancyvrbLineBoxes} from './fancyvrb.mjs';
+
+export function codeListing(source, options = {}) {
+  const open = /^\s*\\begin\{([^{}\r\n]+)\}[ \t]*/.exec(source);
   if (!open) return null;
   const environment = open[1], optionsAt = open[0].length;
-  let end = optionsAt, fields = [], language = null, languageIndex = -1;
-  if (environment === 'lstlisting' && source[end] === '[') {
+  const suppliedProfile = options.profile ?? null;
+  const wrapper = options.environmentDefinitions
+    ? directWrapperEnvironmentDescriptor(environment, options.environmentDefinitions)
+    : suppliedProfile?.wrapper ? {
+        kind: suppliedProfile.kind === 'verbatim' ? 'verbatim-wrapper' : 'listings-wrapper',
+        environment,
+        provider: suppliedProfile.provider ?? suppliedProfile.wrapper.provider,
+        parameters: suppliedProfile.parameters ?? suppliedProfile.wrapper.parameters,
+        wrapper: suppliedProfile.wrapper,
+        defaultFields: suppliedProfile.wrapperDefaults ?? [
+          'style=' + suppliedProfile.wrapper.styleName, 'basicstyle=\\ttfamily\\small'],
+      } : null;
+  if (wrapper && wrapper.kind !== 'verbatim-wrapper' && wrapper.kind !== 'listings-wrapper') return null;
+  const wrapperVerbatim = wrapper?.kind === 'verbatim-wrapper';
+  const wrapperListings = wrapper?.kind === 'listings-wrapper';
+  const standard = environment === 'lstlisting' || environment === 'verbatim' || environment === 'verbatim*' ||
+    wrapperVerbatim || wrapperListings;
+  const builtinFancy = FANCYVRB_ENVIRONMENTS.has(environment);
+  const descriptor = options.environmentDefinitions
+    ? fancyvrbEnvironmentDescriptor(environment, options.environmentDefinitions) : null;
+  const fancy = builtinFancy || descriptor?.kind === 'fancyvrb';
+  if (!standard && !fancy) return null;
+  const verbatim = environment === 'verbatim' || environment === 'verbatim*';
+  const star = environment === 'verbatim*';
+  let end = optionsAt, optionFields = [], fields = [];
+  let language = null, dialect = null, languageIndex = -1, legacy = {index: -1, language: null, valid: true};
+  if ((environment === 'lstlisting' || fancy || wrapperListings) && source[end] === '[') {
     end = groupEnd(source, end);
     if (end < 0) return null;
-    fields = optionFields(source.slice(optionsAt + 1, end - 1));
-    if (!fields) return null;
-    for (const [index, field] of fields.entries()) {
-      if (!/^\s*language\s*(?:=|$)/.test(field)) continue;
-      const match = /^\s*language\s*=\s*([A-Za-z0-9+_-]+)\s*$/.exec(field);
-      if (!match || languageIndex >= 0) return null;
-      language = match[1];
-      languageIndex = index;
+    optionFields = parseListingOptionFields(source, optionsAt + 1, end - 1);
+    if (!optionFields) return null;
+    fields = optionFields.map(field => field.raw);
+    if (environment === 'lstlisting') {
+      legacy = legacyLanguageFields(optionFields);
+      const direct = directLanguage(optionFields);
+      language = direct.language;
+      dialect = direct.dialect;
+      languageIndex = direct.index;
     }
   }
   const lineEnd = /^[ \t]*(\r?\n)/.exec(source.slice(end));
   if (!lineEnd) return null;
   const from = end + lineEnd[0].length;
-  const close = literalEnvironmentClose(source, environment, from);
-  if (close.unbounded || source.slice(close.end).trim()) return null;
+  const literalTable = options.environmentDefinitions?.literalEnvironments;
+  const close = literalEnvironmentClose(source, environment, from, false, literalTable) ??
+    literalEnvironmentClose(source, environment, from);
+  if (!close || close.unbounded || source.slice(close.end).trim()) return null;
   const compact = close.index === from;
   const to = compact ? from : close.index - (source[close.index - 2] === '\r' ? 2 : 1);
-  return {environment, language, languageIndex, fields, optionsAt, end, from, to, compact, eol:lineEnd[1]};
+  const listing = {environment, language, dialect, languageIndex, fields, optionFields,
+    optionsAt, end, from, to, compact, eol:lineEnd[1],
+    legacyLanguage: legacy.language, legacyValid: legacy.valid,
+    ...(wrapper && {wrapper: wrapper.wrapper}),
+    ...(wrapperListings && {wrapperFields: wrapper.defaultFields}),
+    profile: verbatim ? {kind:'verbatim', star, visibleSpaces:star} : null};
+  if (wrapperVerbatim) {
+    listing.profile = suppliedProfile ?? {
+      kind: 'verbatim', star: false, visibleSpaces: false,
+      environment, wrapper: wrapper.wrapper, provider: wrapper.provider,
+      parameters: wrapper.parameters,
+    };
+    listing.structured = true;
+    listing.caption = null;
+    listing.shortCaption = null;
+    listing.label = null;
+    listing.language = null;
+    listing.dialect = null;
+    listing.unsupported = [];
+    listing.diagnostics = [];
+  } else if (fancy) {
+    const preamble = options.preamble ?? options.environmentDefinitions?.preamble ?? '';
+    const synthetic = builtinFancy && !descriptor &&
+      /\\usepackage\s*(?:\[[^\]]*\])?\s*\{[^}]*\bfancyvrb\b/.test(preamble)
+      ? {kind: 'fancyvrb', baseType: environment.replace(/\*$/, ''),
+        star: environment.endsWith('*'), defaultsRaw: '',
+        provider: {kind: 'package', package: 'fancyvrb'}}
+      : descriptor;
+    listing.profile = resolveFancyvrbProfile({...listing, source}, {
+      preamble,
+      environmentDefinitions: options.environmentDefinitions,
+      colors: options.colors,
+      configuration: options.fancyvrbConfiguration ?? options.configuration,
+      descriptor: synthetic,
+    });
+    listing.structured = listing.profile.structured;
+    listing.caption = null;
+    listing.shortCaption = null;
+    listing.label = null;
+    listing.language = null;
+    listing.dialect = null;
+    listing.unsupported = listing.profile.unsupported;
+    listing.diagnostics = listing.profile.diagnostics ?? [];
+  } else if (!verbatim) {
+    listing.profile = suppliedProfile?.kind === 'lstlisting' ? suppliedProfile
+      : resolveListingProfile({...listing, source}, {
+        preamble: options.preamble ?? options.environmentDefinitions?.preamble ?? '',
+        environmentDefinitions: options.environmentDefinitions,
+        colors: options.colors,
+        fontSizes: options.fontSizes,
+        upquote: options.upquote,
+        configuration: options.configuration,
+      });
+    listing.structured = listing.profile.structured;
+    listing.caption = listing.profile.caption;
+    listing.shortCaption = listing.profile.shortCaption;
+    listing.label = listing.profile.label;
+    listing.dialect = listing.profile.dialect ?? listing.dialect;
+    if (listing.profile.language) listing.language = listing.profile.language;
+    listing.unsupported = listing.profile.unsupported;
+    listing.diagnostics = listing.profile.diagnostics ?? [];
+  } else {
+    listing.structured = true;
+    listing.caption = null;
+    listing.shortCaption = null;
+    listing.label = null;
+    listing.unsupported = [];
+    listing.diagnostics = [];
+  }
+  return listing;
 }
 
-export function serializeListing(source, listing, language, body) {
+function keyOf(field) {
+  return parseListingField(field, 0).key;
+}
+function fieldValuePatch(field, nextValue, forceBraces = false) {
+  const parsed = parseListingField(field, 0);
+  const valueRaw = parsed.valueRaw ?? '';
+  const match = /^(\s*)([\s\S]*?)(\s*)$/.exec(valueRaw);
+  const leading = match?.[1] ?? '';
+  const core = match?.[2] ?? valueRaw;
+  const trailing = match?.[3] ?? '';
+  const wrapped = core.startsWith('{') && groupEnd(core, 0) === core.length;
+  const needsBraces = forceBraces || /[,[\]={}]/.test(nextValue) || /^\s|\s$/.test(nextValue);
+  const nextCore = wrapped || needsBraces ? '{' + nextValue + '}' : nextValue;
+  const prefix = field.slice(0, field.length - valueRaw.length);
+  return prefix + leading + nextCore + trailing;
+}
+function replaceLanguageField(field, language, dialect = null, forceDialectBraces = false) {
+  const parsed = parseListingField(field, 0);
+  const valueRaw = parsed.valueRaw ?? '';
+  const match = /^(\s*)([\s\S]*?)(\s*)$/.exec(valueRaw);
+  const leading = match?.[1] ?? '';
+  const core = match?.[2] ?? valueRaw;
+  const trailing = match?.[3] ?? '';
+  const wrapped = core.startsWith('{') && groupEnd(core, 0) === core.length;
+  const inner = dialect ? '[' + dialect + ']' + language : language;
+  const nextCore = wrapped || (dialect && forceDialectBraces) ? '{' + inner + '}' : inner;
+  const prefix = field.slice(0, field.length - valueRaw.length);
+  return prefix + leading + nextCore + trailing;
+}
+export function serializeListing(source, listing, language, body, attributes = null) {
   const {optionsAt, end, from, to, compact, eol, languageIndex} = listing;
   let options = source.slice(optionsAt, end);
-  if (listing.environment === 'lstlisting' && language !== listing.language && (!language || /^[A-Za-z0-9+_-]+$/.test(language))) {
-    const fields = listing.fields.slice();
-    if (languageIndex >= 0 && language) {
-      fields[languageIndex] = fields[languageIndex].replace(/(=\s*)[A-Za-z0-9+_-]+/, (_, prefix) => prefix + language);
-    } else if (languageIndex >= 0) fields.splice(languageIndex, 1);
-    else if (language) {
-      if (!fields.join('').trim()) fields.length = 0;
-      fields.push('language=' + language);
+  const fields = (listing.fields ?? []).slice();
+  let changed = false;
+  const cleanEmpty = () => {
+    if (!fields.join('').trim()) fields.length = 0;
+  };
+  const originalLanguage = attributes && Object.hasOwn(attributes, 'originalLanguage')
+    ? attributes.originalLanguage : listing.language;
+  const originalDialect = attributes && Object.hasOwn(attributes, 'originalDialect')
+    ? attributes.originalDialect : listing.dialect;
+  const requestedDialect = attributes && Object.hasOwn(attributes, 'dialect')
+    ? attributes.dialect : undefined;
+  const dialectChanged = requestedDialect !== undefined &&
+    String(requestedDialect ?? '') !== String(originalDialect ?? '');
+  const languageChanged = language !== originalLanguage;
+  const languageEditable = listing.environment === 'lstlisting' ||
+    listing.wrapper?.kind === 'listings';
+  if (languageEditable && (languageChanged || dialectChanged) &&
+      (!language || /^[A-Za-z0-9+_-]+$/.test(language))) {
+    const languageFields = fields.flatMap((field, index) => keyOf(field) === 'language' ? [index] : []);
+    const targetLanguage = languageChanged ? language : (language ?? originalLanguage);
+    if (targetLanguage == null) {
+      if (languageFields.length) {
+        for (const index of languageFields.reverse()) fields.splice(index, 1);
+        changed = true;
+      }
+    } else if (/^[A-Za-z0-9+_-]+$/.test(targetLanguage)) {
+      const targetDialect = dialectChanged
+        ? (requestedDialect || null)
+        : (languageChanged && language !== originalLanguage ? null : originalDialect);
+      if (languageFields.length) {
+        const target = languageFields.at(-1);
+        fields[target] = replaceLanguageField(fields[target], targetLanguage, targetDialect || null,
+          dialectChanged);
+      } else {
+        cleanEmpty();
+        fields.push('language=' + (targetDialect
+          ? '{[' + targetDialect + ']' + targetLanguage + '}'
+          : targetLanguage));
+      }
+      changed = true;
     }
-    options = fields.length ? '[' + fields.join(',') + ']' : '';
   }
+  if (attributes) {
+    const originalCaption = Object.hasOwn(attributes, 'originalCaption')
+      ? attributes.originalCaption : listing.caption;
+    const originalLabel = Object.hasOwn(attributes, 'originalLabel')
+      ? attributes.originalLabel : listing.label;
+    const patchKey = (key, original, next) => {
+      if (next === undefined || next === original) return;
+      const indices = fields.flatMap((field, index) => keyOf(field) === key ? [index] : []);
+      if (next == null) {
+        if (!indices.length) return;
+        for (const index of indices.reverse()) fields.splice(index, 1);
+      } else if (indices.length) {
+        fields[indices.at(-1)] = fieldValuePatch(fields[indices.at(-1)], String(next), key === 'caption' || key === 'label');
+      } else {
+        cleanEmpty();
+        fields.push(key + '={' + String(next) + '}');
+      }
+      changed = true;
+    };
+    patchKey('caption', originalCaption, attributes.caption);
+    patchKey('label', originalLabel, attributes.label);
+  }
+  if (changed) options = fields.length ? '[' + fields.join(',') + ']' : '';
   return source.slice(0, optionsAt) + options + source.slice(end, from) + body +
     (compact && body ? eol : '') + source.slice(to) + eol + eol;
 }

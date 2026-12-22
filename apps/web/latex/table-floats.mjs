@@ -1,5 +1,6 @@
-import {sourceStructure} from './source-structure.mjs';
+import {sourceStructure,literalEnvironmentClose} from './source-structure.mjs';
 import {captionCommandAt, labelCommandAt} from './caption-model.mjs';
+import {algorithm2eOptionProfile} from './algorithm2e-profile.mjs';
 
 function skipTrivia(source,index) {
   const trivia=/(?:\s+|%[^\r\n]*(?:\r\n|\r|\n|$))*/y;
@@ -95,10 +96,47 @@ export function floatTypeConfiguration(preamble='',{chapters=false}={}) {
     let entry=types.get(name);
     if(!entry) {
       entry={name,counter:name,extension:null,placement:null,within:null,style:null,
-        captionIntegration:null,declaration:null,order:types.size,opaque:false};
+        captionIntegration:null,declaration:null,provider:null,order:types.size,opaque:false};
       types.set(name,entry);
     }
     return entry;
+  };
+  const applyAlgorithmPackage=(pkg,optionRaw)=>{
+    if(pkg!=='algorithm'&&pkg!=='algorithm2e')return;
+    const options=optionEntries(optionRaw??'').map(entry=>
+      String(entry.value===null?entry.key:entry.key+'='+entry.value).trim()).filter(Boolean);
+    const entry=ensure('algorithm');
+    entry.captionIntegration='float';
+    entry.provider=pkg;
+    entry.placement='htbp';
+    entry.counter=pkg==='algorithm2e'?'algocf':'algorithm';
+    entry.extension='loa';
+    entry.opaque=false;
+    if(pkg==='algorithm'){
+      let style='ruled',within=null,displayName='Algorithm';
+      for(const option of options){
+        if(['plain','ruled','boxed'].includes(option))style=option;
+        else if(['part','chapter','section','subsection','subsubsection'].includes(option))within=option;
+        else if(option==='nothing')within=null;
+        else if(option)displayName=option;
+      }
+      entry.declaration='algorithm';
+      entry.style=style;
+      entry.within=within;
+      entry.displayName=displayName;
+      entry.listName='List of '+displayName+'s';
+      entry.options=options;
+    }else{
+      const profile=algorithm2eOptionProfile(options);
+      entry.declaration='algorithm2e';
+      entry.style=profile.style;
+      entry.within=profile.within;
+      entry.displayName='Algorithm';
+      entry.listName='List of Algorithms';
+      entry.options=options;
+      entry.algorithm2e=profile;
+      entry.opaque=!profile.supported;
+    }
   };
   const braced=(at)=>argument(source,skipTrivia(source,at));
   const bracketed=(at)=>argument(source,skipTrivia(source,at),'[',']');
@@ -113,7 +151,10 @@ export function floatTypeConfiguration(preamble='',{chapters=false}={}) {
       if(list) {
         for(const item of list.value.split(',')) {
           const pkg=item.trim();
-          if(pkg)packages.push(pkg);
+          if(pkg){
+            packages.push(pkg);
+            applyAlgorithmPackage(pkg,options?.value??'');
+          }
         }
         skipUntil=list.end;
       }
@@ -176,6 +217,7 @@ export function floatTypeConfiguration(preamble='',{chapters=false}={}) {
       const entry=ensure(value);
       entry.declaration='newfloat';
       entry.counter=value;
+      entry.provider=signature==='memoir'?'memoir':'float';
       entry.style=currentStyle;
       entry.captionIntegration=signature==='float'?'float':'memoir';
       if(signature==='memoir') {
@@ -209,6 +251,7 @@ export function floatTypeConfiguration(preamble='',{chapters=false}={}) {
       const entry=ensure(value);
       entry.declaration='DeclareFloatingEnvironment';
       entry.counter=value;
+      entry.provider='newfloat';
       entry.captionIntegration='newfloat';
       const values={};
       let opaque=Boolean(options&&!literal(options.value));
@@ -255,6 +298,10 @@ export function floatDescriptor(source,{types=null,sideways=false}={}) {
     if(token.kind==='begin'&&token.value===begin)depth++;
     if(token.kind==='end'&&token.value===end&&--depth===0){closing=token;break;}
   }
+  if(!closing&&(environment==='algorithm'||environment==='algorithm*')){
+    const literal=literalEnvironmentClose(source,environment,opening[0].length);
+    if(literal&&!literal.unbounded)closing={index:literal.index,end:literal.end};
+  }
   if(!closing||source.slice(closing.end).trim())return null;
   let bodyStart=opening[0].length,placement=null,placementFrom=null,placementTo=null;
   let sidecapRelWidth=null,sidecapRelWidthFrom=null,sidecapRelWidthTo=null;
@@ -276,6 +323,7 @@ export function floatDescriptor(source,{types=null,sideways=false}={}) {
   // separate so re-export never injects an argument the author omitted.
   const defaultPlacement=entry?.placement??null;
   const effectivePlacement=placement??defaultPlacement;
+  const algorithmTop=type==='algorithm'&&['ruled','plaintop','algoruled','tworuled','boxruled'].includes(entry?.style);
   const result={source,environment,type,starred,sideways:sidewaysFloat,floatStarred:starred,placement,placementFrom,placementTo,
     defaultPlacement,
     sidecap:sidecapFloat,sidecapEnvironment:sidecapFloat?environment:null,sidecapRelWidth,sidecapRelWidthFrom,sidecapRelWidthTo,
@@ -287,7 +335,7 @@ export function floatDescriptor(source,{types=null,sideways=false}={}) {
     listExtension:entry?.extension??BUILTIN_FLOAT_EXTENSIONS[type]??null,
     fixed:effectivePlacement!=null&&effectivePlacement.includes('H'),
     deferred:!(effectivePlacement!=null&&effectivePlacement.includes('H')),
-    captionPosition:'below',caption:null,shortCaption:null,captionStarred:false,
+    captionPosition:algorithmTop?'above':'below',caption:null,shortCaption:null,captionStarred:false,
     captionCommand:null,captionRange:null,captionBodyRange:null,
     captionShortRange:null,label:null,labelRange:null};
   for(const token of sourceStructure(body)) {
@@ -309,7 +357,7 @@ export function floatDescriptor(source,{types=null,sideways=false}={}) {
       result.shortCaption=parsed.short??null;
       result.captionStarred=!parsed.numbered;
       result.captionCommand=parsed.command;
-      result.captionPosition=parsed.topcaption?'above':'below';
+      if(type!=='algorithm')result.captionPosition=parsed.topcaption?'above':'below';
       result.captionRange={from:bodyStart+token.index,to:bodyStart+parsed.to};
       result.captionBodyRange={from:bodyStart+parsed.bodyRange.from,to:bodyStart+parsed.bodyRange.to};
       result.captionShortRange=parsed.shortRange

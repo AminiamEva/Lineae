@@ -1,0 +1,30 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage{amsmath}
+\newenvironment{source}{%
+  \par\noindent\strut\minipage[t]{0.61\linewidth}
+}{%
+  \endminipage
+}
+\newenvironment{result}{%
+  \hfill\minipage[t]{0.37\linewidth}
+  \vspace{1pt}%
+}{%
+  \endminipage\strut\par
+  \vspace{3pt}%
+}
+\begin{document}
+
+\noindent\textbf{MARKBEFORE}Before.
+
+\begin{source}
+	\texttt{(+ x 1)}\par
+	Source text 中文 English with inline $x^2$ and enough words to wrap inside the source minipage.
+\end{source}
+\begin{result}
+	\texttt{value}\par
+	Result 中文 English $x=1$ line that also wraps inside the result minipage.
+\end{result}
+
+\noindent\textbf{MARKAFTER}After.
+\end{document}

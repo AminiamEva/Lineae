@@ -288,9 +288,9 @@ This optimization stays.\end{english}`;
 });
 
 test('each environment part keeps its own line-breaking prefix',()=>{
-  const source='\\begin{english}\\tolerance=300\r\nFirst paragraph.\r\n\r\n\\hyphenpenalty=100\r\nSecond paragraph.\r\n\\end{english}';
+  const source='\\begin{english}\\tolerance=300\r\nFirst paragraph.\r\n\r\n\\hyphenpenalty=100 \\exhyphenpenalty=75\r\nSecond paragraph.\r\n\\end{english}';
   const node=parse(source,'english');
-  assert.deepEqual(node.attrs.environmentSource.parts.map(p=>p.parameters),[{tolerance:300},{hyphenPenalty:100}]);
+  assert.deepEqual(node.attrs.environmentSource.parts.map(p=>p.parameters),[{tolerance:300},{hyphenPenalty:100,exHyphenPenalty:75}]);
   assert.equal(serialize(node),source);
   node.content[1].content[0].text='Second paragraph edited.';
   assert.equal(serialize(node),source.replace('Second paragraph.','Second paragraph edited.'));

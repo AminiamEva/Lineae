@@ -6,16 +6,18 @@ import {createOutlinePanel} from '../ui/outline-panel.js';
 import { Node } from '@tiptap/core';
 import { t } from '../ui/i18n.mjs';
 import { numberedMathRows } from '../../latex/math-environments.mjs';
-import { usesCtex } from '../../latex/packages.mjs';
+import { usesCtex, referencePackageConfiguration, readOptionList } from '../../latex/packages.mjs';
 import { displayPageNumber } from '../../latex/document-numbering.mjs';
 import {referenceCommand,serializeReference,cleverefConfig,cleverefText,zrefProperty,variorefText,externalDocuments,externalAuxLabels} from '../../latex/reference-commands.mjs';
 import {referenceFilePath} from '../project/reference-paths.mjs';
-import {sourceStructure} from '../../latex/source-structure.mjs';
+import {sourceStructure,groupEnd} from '../../latex/source-structure.mjs';
 import {environmentEnd} from '../../latex/tblr.mjs';
 import {isCjk,isCjkPunctuation,isClosing,isOpening} from '../typesetting/cjk-characters.mjs';
 import {evaluateCjkGlue} from '../typesetting/cjk-glue.mjs';
 import {resolveCjkOptions} from '../typesetting/paragraph-parameters.mjs';
 import {lineLabelTarget} from '../../latex/line-notes.mjs';
+import {renderCaptionPreview} from './caption-preview.js';
+import {layoutScale} from '../typesetting/layout-geometry.js';
 
 function hasNumberedCaption(attrs) {
   if(attrs.caption===null || attrs.caption===undefined)return false;
@@ -29,18 +31,771 @@ function hasNumberedCaption(attrs) {
   return true;
 }
 
-const commandAttributes=()=>({key:{default:''},command:{default:null},sourceCommand:{default:null},starred:{default:false},keys:{default:null},args:{default:null},options:{default:null},link:{default:false},display:{default:null},target:{default:null}});
+const commandAttributes=()=>({key:{default:''},command:{default:null},sourceCommand:{default:null},starred:{default:false},keys:{default:null},args:{default:null},options:{default:null},parenOptions:{default:null},link:{default:false},display:{default:null},target:{default:null}});
 function htmlAttrs(dom,fallback) {
   try{return {...fallback,...JSON.parse(dom.dataset.referenceAttrs??'{}')};}catch{return false;}
 }
 
-export function citationTargets(keys,library) {
+// Handwritten thebibliography entries are the authority for \cite in that
+// document: only an item without an optional label advances enumiv, so default
+// labels count automatic items while explicit labels are printed verbatim.
+// Duplicate keys are ambiguous rather than silently picking one entry.
+export function bibliographyEntries(doc) {
+  const entries=[];
+  const each=fn=>{
+    if(typeof doc?.descendants==='function'){doc.descendants(fn);return;}
+    const walk=node=>{for(const child of node?.content??[]){fn(child,null);walk(child);}};
+    walk(doc);
+  };
+  const citations=new Map();
+  each((node,position)=>{
+    const nodeType=typeof node?.type==='string'?node.type:node?.type?.name;
+    if(nodeType!=='cite'||node.attrs?.command&&node.attrs.command!=='cite')return;
+    const raw=node.attrs?.key??node.attrs?.keys??'';
+    for(const key of String(raw).split(',').map(value=>value.trim()).filter(Boolean)){
+      const list=citations.get(key)??[];
+      list.push(position??null);
+      citations.set(key,list);
+    }
+  });
+  each((node,position)=>{
+    const nodeType=typeof node?.type==='string'?node.type:node?.type?.name;
+    const amsrefs=node.attrs?.listVariant?.kind==='amsrefs';
+    const bibliography=node.attrs?.latexEnvironment==='thebibliography';
+    if(nodeType!=='orderedList'||!(amsrefs||bibliography))return;
+    const saved=node.attrs?.customListSource;
+    if(!Array.isArray(saved?.items))return;
+    const widestLabel=node.attrs?.environmentParameters?.[0]??node.attrs?.listVariant?.widestLabel??null;
+    const occurrences=new Map();
+    const local=[];
+    let automatic=0;
+    saved.items.forEach((record,index)=>{
+      const key=typeof record?.key==='string'?record.key:null;
+      if(!key)return;
+      let entry;
+      if(amsrefs){
+        const label=typeof record.label==='string'?record.label:null;
+        entry={key,label,explicit:label!==null,ordinal:index+1,widestLabel,
+          position:position??null,ambiguous:false,amsrefs:true,entryType:record.type??null,
+          backrefs:(citations.get(key)??[]).slice()};
+      }else{
+        const explicit=record.label??node.content?.[record.index??index]?.attrs?.itemLabel??null;
+        if(explicit===null)automatic++;
+        entry={key,label:explicit??String(automatic),explicit:explicit!==null,ordinal:index+1,widestLabel,
+          position:position??null,ambiguous:false};
+      }
+      occurrences.set(key,(occurrences.get(key)??0)+1);
+      local.push(entry);
+    });
+    for(const entry of local)if((occurrences.get(entry.key)??0)>1){
+      entry.ambiguous=true;entry.label=null;
+    }
+    entries.push(...local);
+  });
+  return entries;
+}
+
+export function citationTargets(keys,library,doc=null) {
   const entries=library?.entriesByKey??new Map((library?.entries??[]).map(entry=>[entry.key,entry]));
   const conflicts=library?.conflicts;
+  const bibliography=doc?bibliographyEntries(doc):[];
+  const byBibKey=new Map(bibliography.map(entry=>[entry.key,entry]));
+  const useBibliography=bibliography.length>0;
   return keys.split(',').map(key=>{
-    key=key.trim();const entry=entries.get(key)??null;
+    key=key.trim();
+    if(useBibliography){
+      const entry=byBibKey.get(key)??null;
+      if(!entry)return {key,entry:null,label:null,status:'missing'};
+      if(entry.ambiguous)return {key,entry:null,label:null,status:'ambiguous'};
+      return {key,entry,label:entry.label,status:'resolved'};
+    }
+    const entry=entries.get(key)??null;
     return {key,entry,status:entry?'resolved':conflicts?.has(key)?'ambiguous':'missing'};
   });
+}
+
+// Index configuration is static analysis only: it reads the provider package,
+// its declared indexes and whether imakeidx was asked to run a tool itself.
+// It never runs makeindex/xindy and never claims sorted or paginated output.
+const IMAKEIDX_OPTIONS = new Set(['xindy', 'texindy', 'truexindy', 'makeindex',
+  'noautomatic', 'nonewpage', 'splitindex', 'original', 'quiet']);
+
+function skipIndexTrivia(source, index) {
+  const trivia = /(?:\s+|%[^\r\n]*(?:\r\n|\r|\n|$))*/y;
+  trivia.lastIndex = index;
+  trivia.exec(source);
+  return trivia.lastIndex;
+}
+
+function indexBraceGroup(source, index) {
+  if (source[index] !== '{') return null;
+  const end = groupEnd(source, index);
+  return end < 0 ? null : {value: source.slice(index + 1, end - 1), end};
+}
+
+function unbracedOptionValue(value) {
+  const text = String(value ?? '').trim();
+  if (text.startsWith('{') && groupEnd(text, 0) === text.length) return text.slice(1, -1).trim();
+  return text;
+}
+
+function parseIndexDeclarations(preamble) {
+  const source = String(preamble ?? '');
+  const records = [];
+  let malformed = null;
+  for (const token of sourceStructure(source)) {
+    if (token.kind === 'invalid') { malformed = 'Invalid index declaration source.'; break; }
+    if (token.kind === 'begin' && token.topLevel && token.value === '\\begin{document}') break;
+    if (token.kind !== 'command' || !token.topLevel) continue;
+    if (token.value !== '\\makeindex' && token.value !== '\\newindex' &&
+        token.value !== '\\renewindex') continue;
+    const command = token.value.slice(1);
+    let cursor = skipIndexTrivia(source, token.end), raw = source.slice(token.index, token.end);
+    let options = null;
+    if (command === 'makeindex' && source[cursor] === '[') {
+      const end = groupEnd(source, cursor);
+      if (end < 0) { malformed = 'Unterminated makeindex options.'; break; }
+      options = readOptionList(source.slice(cursor + 1, end - 1));
+      raw = source.slice(token.index, end);
+      cursor = skipIndexTrivia(source, end);
+    }
+    const args = [];
+    for (let count = 0; count < 4; count += 1) {
+      const argument = indexBraceGroup(source, cursor);
+      if (!argument) break;
+      args.push(argument.value);
+      cursor = skipIndexTrivia(source, argument.end);
+      raw = source.slice(token.index, argument.end);
+    }
+    if (command !== 'makeindex' && args.length !== 4) {
+      malformed = command + ' needs four literal arguments.';
+      break;
+    }
+    records.push({command, raw, args, options});
+  }
+  return {records, malformed};
+}
+
+export function indexConfiguration(preamble = '') {
+  const source = String(preamble ?? '');
+  const packageView = referencePackageConfiguration(source, {engine: 'xelatex'});
+  const providers = packageView.providers.filter(provider => provider.role === 'index');
+  const parsed = parseIndexDeclarations(source);
+  const provider = providers.length === 1 ? providers[0] : null;
+  const unsupported = reason => ({
+    engine: 'xelatex', documentClass: packageView.documentClass,
+    provider: provider?.name ?? null, providers: providers.map(item => item.name),
+    supported: false, reason,
+    automatic: false, declarations: parsed.records,
+    indexes: [],
+    externalTool: {program: null, executed: false, sorted: false, paginated: false},
+  });
+  if (providers.length === 0) return unsupported('No index package is loaded.');
+  if (providers.length > 1) return unsupported('Multiple index packages are loaded; ownership is ambiguous.');
+  if (provider.placeholder || provider.opaque || !provider.executable) {
+    return unsupported('The index package declaration is a placeholder or opaque.');
+  }
+  const packageOptions = (provider.options ?? []).map(option =>
+    String(option.semantic ?? option.key ?? '').toLowerCase());
+  if (provider.name === 'makeidx' || provider.name === 'index') {
+    if (packageOptions.length) return unsupported('The ' + provider.name + ' package takes no options.');
+  } else if (provider.name === 'imakeidx') {
+    const invalid = (provider.options ?? []).some(option => {
+      const key = String(option.key ?? option.semantic ?? '').toLowerCase();
+      const semantic = option.semantic == null ? key : String(option.semantic).toLowerCase();
+      return option.value != null || !IMAKEIDX_OPTIONS.has(key) || !IMAKEIDX_OPTIONS.has(semantic);
+    });
+    if (invalid) return unsupported('Unknown imakeidx package option.');
+  } else return unsupported('Unsupported index provider.');
+  if (parsed.malformed) return unsupported(parsed.malformed);
+  if (provider.name === 'makeidx' && parsed.records.some(record =>
+    record.command !== 'makeindex' || record.options?.length)) {
+    return unsupported('makeidx accepts only plain \\makeindex.');
+  }
+  const indexes = [];
+  for (const record of parsed.records) {
+    if (record.command === 'makeindex') {
+      if (record.options?.length && provider.name !== 'imakeidx') {
+        return unsupported('Only imakeidx accepts makeindex options.');
+      }
+      const get = key => record.options?.find(option =>
+        String(option.key ?? '').toLowerCase() === key)?.value ?? null;
+      const name = unbracedOptionValue(get('name')) || 'default';
+      const title = unbracedOptionValue(get('title')) || 'Index';
+      indexes.push({name, inputExtension: 'idx', outputExtension: 'ind', title,
+        declaration: record.raw});
+    } else {
+      if (provider.name === 'makeidx') return unsupported('makeidx does not define \\newindex.');
+      indexes.push({
+        name: record.args[0].trim(), inputExtension: record.args[1].trim(),
+        outputExtension: record.args[2].trim(), title: record.args[3].trim(),
+        declaration: record.raw,
+      });
+    }
+  }
+  const automatic = provider.name === 'imakeidx' && !packageOptions.includes('noautomatic');
+  const xindy = provider.name === 'imakeidx' &&
+    packageOptions.some(option => ['xindy', 'texindy', 'truexindy'].includes(option));
+  return {
+    engine: 'xelatex', documentClass: packageView.documentClass,
+    provider: provider.name, providers: [provider.name], supported: true,
+    automatic, declarations: parsed.records, indexes,
+    externalTool: {
+      program: xindy ? 'xindy' : 'makeindex',
+      executed: false, sorted: false, paginated: false,
+    },
+  };
+}
+
+export function indexEntries(doc) {
+  const writes = [], blocks = [];
+  const each = visit => {
+    if (typeof doc?.descendants === 'function') { doc.descendants(visit); return; }
+    const walk = node => { for (const child of node?.content ?? []) { visit(child, null); walk(child); } };
+    walk(doc);
+  };
+  each(node => {
+    const type = typeof node?.type === 'string' ? node.type : node?.type?.name;
+    if (type === 'index') {
+      const option = Array.isArray(node.attrs?.options) ? node.attrs.options[0] : null;
+      writes.push({index: String(option ?? 'default'), entry: String(node.attrs?.key ?? ''),
+        command: node.attrs?.command ?? 'index'});
+    } else if (type === 'orderedList' &&
+        (node.attrs?.latexEnvironment === 'theindex' ||
+         node.attrs?.listVariant?.kind === 'theindex')) {
+      const items = Array.isArray(node.attrs?.customListSource?.items)
+        ? node.attrs.customListSource.items : [];
+      blocks.push({
+        entries: items.map((item, index) => ({
+          index: item.index ?? index,
+          entry: String(item.entry ?? ''),
+        })),
+        sorted: false, paginated: false,
+      });
+    }
+  });
+  return {
+    writes, blocks,
+    sorted: false, paginated: false, externalExecuted: false,
+  };
+}
+
+// BibTeX styles whose citation punctuation and author/year behaviour is
+// defined by natbib.sty's \bibstyle@<name> hooks. Other styles stay outside
+// the preview model so their labels and punctuation are not guessed.
+const BIBTEX_STYLES = {
+  plain:{mode:'numeric',open:'[',close:']',separator:', ',aysep:'',yrsep:', '},
+  alpha:{mode:'numeric',open:'[',close:']',separator:', ',aysep:'',yrsep:', '},
+  abbrv:{mode:'numeric',open:'[',close:']',separator:', ',aysep:'',yrsep:', '},
+  unsrt:{mode:'numeric',open:'[',close:']',separator:', ',aysep:'',yrsep:', '},
+  plainnat:{mode:'authoryear',open:'[',close:']',separator:', ',aysep:', ',yrsep:', '},
+  abbrvnat:{mode:'authoryear',open:'[',close:']',separator:', ',aysep:', ',yrsep:', '},
+  unsrtnat:{mode:'authoryear',open:'[',close:']',separator:', ',aysep:', ',yrsep:', '},
+};
+const NATBIB_OPTIONS = new Set(['numbers','authoryear','round','square','curly','comma',
+  'semicolon','colon','nobibstyle','bibstyle','sort','compress','sort&compress']);
+const NATBIB_AUTHOR_STYLES = new Set(['plainnat','abbrvnat','unsrtnat']);
+const CITE_OPTIONS = new Set(['verbose','nospace','space','nobreak','nosort','sort',
+  'nocompress','compress','noadjust','adjust']);
+
+function unsupportedCitation(family,style,reason,provider=null) {
+  return {supported:false,executable:false,family:family??null,style:style??null,
+    placeholder:Boolean(provider?.placeholder),opaque:Boolean(provider?.opaque),
+    reason};
+}
+
+const BIBLATEX_STYLES = new Map([
+  ['numeric', 'numeric'], ['numeric-comp', 'numeric'], ['numeric-verb', 'numeric'],
+  ['alphabetic', 'alphabetic'], ['alphabetic-verb', 'alphabetic'],
+  ['authoryear', 'authoryear'], ['authoryear-comp', 'authoryear'],
+  ['authoryear-ibid', 'authoryear'], ['authoryear-icomp', 'authoryear'],
+  ['authortitle', 'authortitle'], ['authortitle-comp', 'authortitle'],
+  ['authortitle-ibid', 'authortitle'], ['authortitle-icomp', 'authortitle'],
+  ['authortitle-tcomp', 'authortitle'], ['authortitle-terse', 'authortitle'],
+  ['authortitle-ticomp', 'authortitle'],
+  ['verbose', 'authoryear'], ['verbose-ibid', 'authoryear'],
+  ['verbose-inote', 'authoryear'], ['verbose-note', 'authoryear'],
+  ['verbose-trad1', 'authoryear'], ['verbose-trad2', 'authoryear'],
+  ['verbose-trad3', 'authoryear'],
+  ['reading', 'reading'], ['debug', null], ['draft', null],
+]);
+
+const CHICAGO_STYLES = new Map([
+  ['authordate', {style: 'chicago-authordate', edition: 17}],
+  ['notes', {style: 'chicago-notes', edition: 17}],
+  ['authordate-trad', {style: 'chicago-authordate-trad', edition: 17}],
+  ['authordate16', {style: 'chicago-authordate16', edition: 16}],
+  ['notes16', {style: 'chicago-notes16', edition: 16}],
+  ['authordate-trad16', {style: 'chicago-authordate-trad16', edition: 16}],
+]);
+
+function datamodelResource(project, ownerPath, datamodel) {
+  if (!project?.files || typeof datamodel !== 'string' || !datamodel || datamodel === '...')
+    return null;
+  const name = `${datamodel}.dbx`;
+  for (const root of [ownerPath, null]) {
+    const path = referenceFilePath(root, name, 'biblatex-datamodel');
+    if (!path) continue;
+    const file = project.files.get(path);
+    if (file && !file.missing) return path;
+  }
+  return null;
+}
+
+function companionProviderOf(provider, host) {
+  return Boolean(host && provider?.requires?.includes(host.name) &&
+    provider.requiresSatisfied && !provider.conflicts?.includes(host.name));
+}
+
+function biblatexCitation(provider, reason = null, {project = null, ownerPath = null} = {}) {
+  const options = provider?.options ?? [];
+  const optionValues = {};
+  let style = null, styleSource = 'default', styleOption = false;
+  for (const option of options) {
+    const key = String(option.key ?? option.semantic ?? '').trim();
+    if (!key || key === '...') continue;
+    const lower = key.toLowerCase();
+    const value = option.value == null ? null : String(option.value).trim();
+    if (lower === 'style') {
+      styleOption = true;
+      styleSource = 'option';
+      style = value || null;
+    }
+    if (value !== null) optionValues[lower] = value;
+    else optionValues[lower] = true;
+  }
+  if (!styleOption) {
+    style = 'numeric';
+    styleSource = 'default';
+  }
+  const styleKey = style ? String(style).toLowerCase() : null;
+  const styleSupported = Boolean(styleKey && BIBLATEX_STYLES.has(styleKey));
+  const styleMode = styleSupported ? BIBLATEX_STYLES.get(styleKey) : null;
+  const datamodel = Object.hasOwn(optionValues, 'datamodel') ? optionValues.datamodel : null;
+  const datamodelFile = datamodel === null ? null : datamodelResource(project, ownerPath, datamodel);
+  const datamodelSupported = Boolean(datamodelFile);
+  const executable = Boolean(!reason && provider?.executable && provider?.backend &&
+    !provider?.optionClashes?.length && datamodel === null);
+  return {
+    family: 'biblatex', supported: false, formatSupported: false,
+    executable, placeholder: Boolean(provider?.placeholder), opaque: Boolean(provider?.opaque),
+    backend: executable ? provider.backend : null,
+    backendExplicit: Boolean(provider?.backendExplicit),
+    ...(provider?.unsupportedBackend && {unsupportedBackend: provider.unsupportedBackend}),
+    style, styleSource, styleSupported, styleMode, mode: styleMode,
+    ...(datamodel !== null && {datamodel, datamodelSupported, datamodelFile}),
+    optionValues,
+    reason: reason ?? (executable
+      ? (styleSupported ? 'biblatex citation labels are typeset by XeLaTeX and Biber/BibTeX.'
+        : 'Unknown or missing biblatex style.')
+      : datamodel !== null ? (datamodelSupported
+        ? 'Custom biblatex data model resource is recognized; TeX execution is not performed in the browser.'
+        : 'Custom biblatex data model is not executed.')
+        : 'Package declaration is a placeholder, opaque or unsupported.'),
+  };
+}
+
+function chicagoCitation(provider, reason = null, {project = null, ownerPath = null} = {}) {
+  const options = provider?.options ?? [];
+  const optionValues = {};
+  let mode = null, modeOption = false;
+  for (const option of options) {
+    const key = String(option.key ?? option.semantic ?? '').trim();
+    if (!key || key === '...') continue;
+    const lower = key.toLowerCase();
+    const value = option.value == null ? null : String(option.value).trim();
+    if (value !== null) optionValues[lower] = value;
+    else optionValues[lower] = true;
+    if (value === null && CHICAGO_STYLES.has(lower)) {
+      mode = lower;
+      modeOption = true;
+    }
+  }
+  if (!modeOption) mode = 'notes';
+  const mapped = CHICAGO_STYLES.get(mode);
+  let style = mapped.style, styleSource = modeOption ? 'option' : 'default';
+  let styleSupported = true;
+  if (Object.hasOwn(optionValues, 'style')) {
+    style = String(optionValues.style);
+    styleSource = 'option';
+    styleSupported = style === mapped.style;
+  }
+  const styleMode = styleSupported ? mode : null;
+  const datamodel = Object.hasOwn(optionValues, 'datamodel') ? optionValues.datamodel : null;
+  const datamodelFile = datamodel === null ? null : datamodelResource(project, ownerPath, datamodel);
+  const datamodelSupported = Boolean(datamodelFile);
+  const executable = Boolean(!reason && provider?.executable && provider?.backend &&
+    !provider?.optionClashes?.length && styleSupported && datamodel === null);
+  return {
+    family: 'biblatex-chicago', supported: false, formatSupported: false,
+    executable, placeholder: Boolean(provider?.placeholder), opaque: Boolean(provider?.opaque),
+    backend: executable ? provider.backend : null,
+    backendExplicit: Boolean(provider?.backendExplicit),
+    ...(provider?.unsupportedBackend && {unsupportedBackend: provider.unsupportedBackend}),
+    style, styleSource, styleSupported, styleMode, mode: styleMode,
+    edition: styleSupported ? mapped.edition : null,
+    ...(datamodel !== null && {datamodel, datamodelSupported, datamodelFile}),
+    optionValues,
+    reason: reason ?? (executable
+      ? (styleSupported
+        ? 'biblatex-chicago citation labels are typeset by XeLaTeX and Biber; browser formatting is not performed.'
+        : 'Unknown or missing biblatex-chicago style.')
+      : datamodel !== null ? (datamodelSupported
+        ? 'Custom biblatex-chicago data model resource is recognized; TeX execution is not performed in the browser.'
+        : 'Custom biblatex-chicago data model is not executed.')
+        : 'Package declaration is a placeholder, opaque or unsupported.'),
+  };
+}
+
+// Read package options and the traditional BibTeX style without interpreting
+// placeholders, unknown options, conflicting providers or unknown styles.
+export function citationConfiguration(preamble='',{style=null,engine='xelatex',project=null,ownerPath=null}={}) {
+  const view=referencePackageConfiguration(preamble,{engine});
+  const families=view.families?.citation??[];
+  const biblatexProvider=view.byName?.biblatex??null;
+  const chicagoProvider=view.byName?.['biblatex-chicago']??null;
+  if(!families.length&&!biblatexProvider&&!chicagoProvider)return null;
+  const normalizedStyle=typeof style==='string'?(style.trim()||null):style;
+  if(chicagoProvider){
+    const otherProviders=(view.providers??[]).filter(provider=>
+      provider!==chicagoProvider&&['citation','bibliography'].includes(provider.role)&&
+      !companionProviderOf(provider,chicagoProvider));
+    const providerReason=otherProviders.length
+      ? 'biblatex-chicago is loaded together with another citation or bibliography provider.'
+      : chicagoProvider.optionClashes?.length
+        ? 'biblatex-chicago options clash across repeated package loads.' : null;
+    return chicagoCitation(chicagoProvider, providerReason, {project, ownerPath});
+  }
+  if(biblatexProvider){
+    const otherProviders=(view.providers??[]).filter(provider=>
+      provider!==biblatexProvider&&['citation','bibliography'].includes(provider.role)&&
+      !companionProviderOf(provider,biblatexProvider));
+    return biblatexCitation(biblatexProvider, otherProviders.length
+      ? 'biblatex is loaded together with another citation or bibliography provider.'
+      : null, {project, ownerPath});
+  }
+  if(families.length>1)return unsupportedCitation(families[0],normalizedStyle,
+    'Multiple citation packages are loaded.');
+  const family=families[0];
+  if(family!=='cite'&&family!=='natbib')return unsupportedCitation(family,normalizedStyle,
+    'Citation package is outside the classic BibTeX citation model.');
+  if((view.families?.bibliography??[]).length)return unsupportedCitation(family,normalizedStyle,
+    'Another bibliography package owns the citation pipeline.');
+  const provider=view.byName?.[family];
+  if(!provider)return unsupportedCitation(family,normalizedStyle,'Missing package declaration.');
+  if(provider.placeholder||provider.opaque||!provider.executable)
+    return unsupportedCitation(family,normalizedStyle,'Package declaration is a placeholder or opaque.',provider);
+  if(provider.optionClashes?.length)return unsupportedCitation(family,normalizedStyle,
+    'Conflicting repeated package options.',provider);
+  if(normalizedStyle && !BIBTEX_STYLES[normalizedStyle])
+    return unsupportedCitation(family,normalizedStyle,'Unknown bibliography style.',provider);
+  const options=provider.options??[];
+  for(const option of options){
+    const key=String(option.semantic??option.key??'').toLowerCase();
+    if(option.value!=null||key==='...'||key==='')
+      return unsupportedCitation(family,normalizedStyle,'Unsupported package option value.',provider);
+  }
+  if(family==='cite'){
+    let sort=true,compress=true,adjust=true,separator=', ';
+    for(const option of options){
+      const key=String(option.semantic??option.key??'').toLowerCase();
+      if(!CITE_OPTIONS.has(key))
+        return unsupportedCitation(family,normalizedStyle,'Unsupported cite option: '+key,provider);
+      if(key==='nosort')sort=false;
+      else if(key==='sort')sort=true;
+      else if(key==='nocompress')compress=false;
+      else if(key==='compress')compress=true;
+      else if(key==='noadjust')adjust=false;
+      else if(key==='adjust')adjust=true;
+      else if(key==='nospace')separator=',';
+      else if(key==='space')separator=', ';
+    }
+    return {supported:true,executable:true,placeholder:false,opaque:false,
+      family:'cite',mode:'numeric',sort,compress,adjust,open:'[',close:']',
+      separator,noteSeparator:', ',aysep:'',yrsep:', ',style:normalizedStyle};
+  }
+  let numbers=false,open='(',close=')',separator='; ',aysep=', ',yrsep=', ';
+  let sort=false,compress=false,bibstyleActive=true;
+  for(const option of options){
+    const key=String(option.semantic??option.key??'').toLowerCase();
+    if(!NATBIB_OPTIONS.has(key))
+      return unsupportedCitation(family,normalizedStyle,'Unsupported natbib option: '+key,provider);
+    if(key==='numbers'){numbers=true;open='[';close=']';separator=', ';bibstyleActive=false;}
+    else if(key==='authoryear'){numbers=false;open='(';close=')';separator='; ';bibstyleActive=true;}
+    else if(key==='round'){open='(';close=')';bibstyleActive=false;}
+    else if(key==='square'){open='[';close=']';bibstyleActive=false;}
+    else if(key==='curly'){open='{';close='}';bibstyleActive=false;}
+    else if(key==='comma'){separator=', ';bibstyleActive=false;}
+    else if(key==='semicolon'||key==='colon'){separator='; ';bibstyleActive=false;}
+    else if(key==='nobibstyle')bibstyleActive=false;
+    else if(key==='bibstyle')bibstyleActive=true;
+    else if(key==='sort')sort=true;
+    else if(key==='compress')compress=true;
+    else if(key==='sort&compress'){sort=true;compress=true;}
+  }
+  if(normalizedStyle&&bibstyleActive){
+    const resolved=BIBTEX_STYLES[normalizedStyle];
+    numbers=resolved.mode==='numeric';
+    open=resolved.open;close=resolved.close;separator=resolved.separator;
+    aysep=resolved.aysep;yrsep=resolved.yrsep;
+  }
+  return {supported:true,executable:true,placeholder:false,opaque:false,
+    family:'natbib',mode:numbers?'numeric':'authoryear',sort,compress,adjust:null,
+    open,close,separator,noteSeparator:', ',aysep,yrsep,
+    aysepDisplay:aysep,yrsepDisplay:yrsep,style:normalizedStyle};
+}
+
+function normalizedNote(value){
+  return String(value??'').replace(/~/g,' ').trim();
+}
+
+function citationNotes(options){
+  const notes=(options??[]).map(normalizedNote).filter(Boolean);
+  if(!notes.length)return {pre:'',post:''};
+  if(notes.length===1)return {pre:'',post:notes[0]};
+  return {pre:notes[0],post:notes.at(-1)};
+}
+
+function authorNames(entry){
+  const raw=entry?.author??'';
+  if(typeof raw!=='string'||!raw.trim())return [];
+  const names=[];
+  let depth=0,start=0;
+  for(let index=0;index<raw.length;index++){
+    const char=raw[index];
+    if(char==='{')depth++;
+    else if(char==='}')depth=Math.max(0,depth-1);
+    else if(depth===0&&/\s/.test(char)){
+      const match=/^\s+and\s+/i.exec(raw.slice(index));
+      if(match){names.push(raw.slice(start,index));start=index+match[0].length;index=start-1;}
+    }
+  }
+  names.push(raw.slice(start));
+  return names.map(name=>{
+    let value=String(name).trim().replace(/^\{+|\}+$/g,'').trim();
+    if(/^\{[^{}]+\}$/.test(value))return value.slice(1,-1).trim();
+    if(value.includes(','))return value.slice(0,value.indexOf(',')).trim().replace(/^\{+|\}+$/g,'');
+    const tokens=value.split(/\s+/);
+    return tokens.at(-1)?.replace(/^\{+|\}+$/g,'')??'';
+  }).filter(Boolean);
+}
+
+function formattedAuthors(names,full) {
+  if(!names.length)return null;
+  if(names.length===1)return names[0];
+  if(names.length===2)return `${names[0]} and ${names[1]}`;
+  if(full)return `${names.slice(0,-1).join(', ')}, and ${names.at(-1)}`;
+  return `${names[0]} et al.`;
+}
+
+function entryYear(entry){
+  const value=entry?.year??'';
+  const match=String(value).match(/\d{4}/);
+  return match?match[0]:null;
+}
+
+function numericLabels(targets,{bibliographyLabels,numbers}) {
+  let missingData=false;
+  const labels=targets.map(target=>{
+    if(target.status!=='resolved')return '?';
+    if(bibliographyLabels)return target.label!=null?String(target.label):'?';
+    if(!(numbers instanceof Map)){missingData=true;return '?';}
+    if(!numbers.has(target.key))numbers.set(target.key,numbers.size+1);
+    return String(numbers.get(target.key));
+  });
+  return {labels,missingData};
+}
+
+function formatNumericLabels(labels,{sort,compress,separator}) {
+  const items=labels.map((text,index)=>({
+    text,index,value:/^\d+$/.test(text)?Number(text):null,
+  }));
+  if(sort)items.sort((left,right)=>{
+    if(left.value!=null&&right.value!=null)return left.value-right.value;
+    if(left.value!=null)return -1;
+    if(right.value!=null)return 1;
+    return left.index-right.index;
+  });
+  if(!compress)return items.map(item=>item.text).join(separator);
+  const output=[];
+  for(let index=0;index<items.length;){
+    const first=items[index];
+    if(first.value==null){output.push(first.text);index++;continue;}
+    let end=index;
+    while(end+1<items.length&&items[end+1].value!=null&&
+      items[end+1].value===items[end].value+1)end++;
+    if(end-index+1>=3)output.push(`${first.value}\u2013${items[end].value}`);
+    else for(let item=index;item<=end;item++)output.push(items[item].text);
+    index=end+1;
+  }
+  return output.join(separator);
+}
+
+function groupText(open,close,body,pre,post,noteSeparator){
+  const prefix=pre?pre+' ':'';
+  const suffix=post?noteSeparator+post:'';
+  return open+prefix+body+suffix+close;
+}
+
+function authorYearEntry(target,config){
+  if(target.status!=='resolved')return {text:'?'};
+  const author=formattedAuthors(authorNames(target.entry),false);
+  const year=entryYear(target.entry);
+  if(!author||!year)return null;
+  return {author,year,text:author+config.aysep+year};
+}
+
+function formatNatbibCitation(attrs,config,targets,{bibliographyLabels,numbers}) {
+  const command=attrs.command||'cite';
+  const full=Boolean(attrs.starred);
+  const {pre,post}=citationNotes(attrs.options);
+  const numericMode=config.mode==='numeric';
+  const needsMetadata=['citet','Citet','citealt','Citealt','citeauthor','Citeauthor',
+    'citeyear','citeyearpar'].includes(command)||
+    (!numericMode&&['citep','Citep','cite','citealp','Citealp'].includes(command));
+  if(needsMetadata&&config.style&&!NATBIB_AUTHOR_STYLES.has(config.style))return null;
+  const labelled=()=>numericLabels(targets,{bibliographyLabels,numbers});
+  const joinedNumeric=(bracketed)=>{
+    const {labels,missingData}=labelled();
+    if(missingData)return null;
+    const body=formatNumericLabels(labels,config);
+    if(!bracketed)return groupText('', '', body, pre, post, config.noteSeparator);
+    return groupText(config.open,config.close,body,pre,post,config.noteSeparator);
+  };
+  if(command==='citenum'){
+    const {labels,missingData}=labelled();
+    if(missingData)return null;
+    return labels.join(config.separator);
+  }
+  if(numericMode){
+    if(command==='citep'||command==='Citep'||command==='cite')
+      return joinedNumeric(true);
+    if(command==='citealp'||command==='Citealp')
+      return joinedNumeric(false);
+    if(command==='citet'||command==='Citet'||command==='citealt'||command==='Citealt'){
+      const {labels,missingData}=labelled();
+      if(missingData)return null;
+      const paired=targets.map((target,index)=>{
+        if(target.status!=='resolved')return '?';
+        const author=formattedAuthors(authorNames(target.entry),full);
+        if(!author)return '(author?)';
+        if(command==='citet'||command==='Citet'){
+          const inner=labels[index]+(post?config.noteSeparator+post:'');
+          return author+' '+config.open+(pre?pre+' ':'')+inner+config.close;
+        }
+        return author+' '+labels[index]+(post?config.noteSeparator+post:'');
+      });
+      return paired.join(config.separator);
+    }
+    if(command==='citeauthor'||command==='Citeauthor'){
+      const values=targets.map(target=>{
+        if(target.status!=='resolved')return '?';
+        const author=formattedAuthors(authorNames(target.entry),full);
+        return author??null;
+      });
+      if(values.some(value=>value===null))return null;
+      return values.join(config.separator);
+    }
+    if(command==='citeyear'||command==='citeyearpar'){
+      const values=targets.map(target=>target.status==='resolved'?entryYear(target.entry):'?');
+      if(values.some(value=>value===null))return null;
+      const body=values.join(config.separator);
+      return command==='citeyearpar'?groupText(config.open,config.close,body,'','',config.noteSeparator):body;
+    }
+    return null;
+  }
+  // Author-year mode.
+  if(command==='citep'||command==='Citep'){
+    const entries=targets.map(target=>authorYearEntry(target,config));
+    if(entries.some(entry=>entry===null))return null;
+    return groupText(config.open,config.close,entries.map(entry=>entry.text).join(config.separator),
+      pre,post,config.noteSeparator);
+  }
+  if(command==='cite'&&attrs.options?.length){
+    const entries=targets.map(target=>authorYearEntry(target,config));
+    if(entries.some(entry=>entry===null))return null;
+    return groupText(config.open,config.close,entries.map(entry=>entry.text).join(config.separator),
+      pre,post,config.noteSeparator);
+  }
+  if(command==='citet'||command==='Citet'||command==='cite'){
+    const entries=targets.map(target=>{
+      if(target.status!=='resolved')return '?';
+      const author=formattedAuthors(authorNames(target.entry),full);
+      const year=entryYear(target.entry);
+      if(!author||!year)return null;
+      const inner=(pre?pre+' ':'')+year+(post?config.noteSeparator+post:'');
+      return author+' '+config.open+inner+config.close;
+    });
+    if(entries.some(entry=>entry===null))return null;
+    return entries.join(config.separator);
+  }
+  if(command==='citealt'||command==='Citealt'){
+    const entries=targets.map(target=>{
+      if(target.status!=='resolved')return '?';
+      const author=formattedAuthors(authorNames(target.entry),full);
+      const year=entryYear(target.entry);
+      if(!author||!year)return null;
+      return author+' '+(pre?pre+' ':'')+year+(post?config.noteSeparator+post:'');
+    });
+    if(entries.some(entry=>entry===null))return null;
+    return entries.join(config.separator);
+  }
+  if(command==='citealp'||command==='Citealp'){
+    const entries=targets.map(target=>authorYearEntry(target,config));
+    if(entries.some(entry=>entry===null))return null;
+    return groupText('', '', entries.map(entry=>entry.text).join(config.separator),
+      pre,post,config.noteSeparator);
+  }
+  if(command==='citeauthor'||command==='Citeauthor'){
+    const entries=targets.map(target=>{
+      if(target.status!=='resolved')return '?';
+      const author=formattedAuthors(authorNames(target.entry),full);
+      return author??null;
+    });
+    if(entries.some(entry=>entry===null))return null;
+    return entries.join(config.separator);
+  }
+  if(command==='citeyear'||command==='citeyearpar'){
+    const entries=targets.map(target=>target.status==='resolved'?entryYear(target.entry):'?');
+    if(entries.some(entry=>entry===null))return null;
+    const body=entries.join(config.separator);
+    return command==='citeyearpar'?groupText(config.open,config.close,body,'','',config.noteSeparator):body;
+  }
+  return null;
+}
+
+// Citation preview model. It only formats when the package options, style and
+// entry metadata are all known; otherwise callers keep the existing raw-key
+// fallback and the source remains authoritative.
+export function formatCitation(attrs,{preamble='',style=null,library=null,doc=null,numbers=null}={}) {
+  const configuration=citationConfiguration(preamble,{style});
+  if(!configuration?.supported)return null;
+  const rawKeys=attrs.key??'';
+  if(!rawKeys.trim())return null;
+  const bibliography=doc?bibliographyEntries(doc):[];
+  const targets=citationTargets(rawKeys,library,bibliography.length?doc:null);
+  const bibliographyLabels=bibliography.length>0;
+  const unresolved=targets.filter(target=>target.status!=='resolved');
+  const command=attrs.command||'cite';
+  let text=null;
+  if(configuration.family==='cite'){
+    if(command!=='cite')return null;
+    const {labels,missingData}=numericLabels(targets,{bibliographyLabels,numbers});
+    if(missingData)return null;
+    const body=formatNumericLabels(labels,configuration);
+    const note=normalizedNote(attrs.options?.at(-1));
+    text=groupText(configuration.open,configuration.close,body,'',
+      note,configuration.noteSeparator);
+  }else{
+    text=formatNatbibCitation(attrs,configuration,targets,{bibliographyLabels,numbers});
+  }
+  if(text==null)return null;
+  return {
+    family:configuration.family,mode:configuration.mode,text,
+    numbered:configuration.mode==='numeric',
+    adjust:configuration.adjust,
+    configuration,targets,unresolved,
+  };
 }
 
 export const outline=headingOutline;
@@ -152,12 +907,25 @@ export function projectExternalLabels(project,preamble='',ownerPath=null) {
 export function collectReferenceLabels(doc,pageAt,external=[]) {
   const labels=documentNumbers(doc).labels.map(label=>{
     const copy={...label};
-    if(copy.kind==='line'){
+    if(copy.kind==='line'&&!copy.algorithmLine){
       const target=lineLabelTarget(copy.key);
       if(target){copy.number=target.number??null;copy.lineNumber=target.number??null;}
     }
     return copy;
   });
+  for(const entry of bibliographyEntries(doc)){
+    const item={key:entry.key,number:entry.label,title:'',kind:'bibitem',type:'bibitem',
+      anchor:null,position:entry.position,page:null,ambiguous:entry.ambiguous,
+      label:entry.label,bibliography:true,ordinal:entry.ordinal,widestLabel:entry.widestLabel};
+    if(entry.amsrefs){
+      item.amsrefs=true;
+      item.entryType=entry.entryType??null;
+      item.backrefs=(entry.backrefs??[]).map(position=>({
+        position,page:pageAt&&position!=null?pageAt({position})?.text??null:null,
+      }));
+    }
+    labels.push(item);
+  }
   for(const label of labels)label.page=pageAt?pageAt(label)?.text??null:null;
   if(!external.length)return labels;
   const byKey=new Map(labels.map(label=>[label.key,label]));
@@ -434,36 +1202,372 @@ export const Cite = Node.create({
   inline: true,
   atom: true,
   selectable: true,
-  addOptions:()=>({library:null}),
+  addOptions:()=>({library:null,preview:null}),
   addAttributes: commandAttributes,
   parseHTML: () => [{ tag: 'span[data-cite]', getAttrs: dom => htmlAttrs(dom,{key:dom.dataset.cite}) }],
   renderHTML: ({ node }) => ['span', { 'data-cite': node.attrs.key,'data-reference-attrs':JSON.stringify(node.attrs) }, '[' + node.attrs.key + ']'],
   addNodeView() {
-    const library=this.options.library;
+    const library=this.options.library,preview=this.options.preview;
     return ({ node, editor, getPos }) => {
       const dom = document.createElement('span');
       dom.className = 'cite-node';
       dom.contentEditable = 'false';
-      const render = (numbers) => {
+      let lastNumbers=null;
+      const render = (numbers=lastNumbers) => {
+        lastNumbers=numbers;
         dom.dataset.citeView = node.attrs.key;
-        const targets=citationTargets(node.attrs.key,typeof library==='function'?library():library);
+        const doc=editor.state.doc;
+        const bibliography=bibliographyEntries(doc);
+        const resolvedLibrary=typeof library==='function'?library():library;
+        const previewContext=typeof preview==='function'?preview():null;
+        const style=previewContext?.style??null;
+        const preamble=doc.attrs?.layoutPreamble??'';
+        const configuration=citationConfiguration(preamble,{style});
+        const formatted=configuration?.supported?formatCitation(node.attrs,{
+          preamble,style,library:resolvedLibrary,doc,numbers,
+        }):null;
+        const targets=formatted?.targets??citationTargets(node.attrs.key,resolvedLibrary,
+          bibliography.length?doc:null);
         const unresolved=targets.filter(target=>target.status!=='resolved');
-        const numbered=numbers&&(!node.attrs.command||node.attrs.command==='cite');
-        const labels=numbered?targets.map(({key,status})=>{
-          if(status!=='resolved')return '?';
-          if(!numbers.has(key))numbers.set(key,numbers.size+1);
-          return numbers.get(key);
-        }).join(', '):node.attrs.key;
-        const display='['+labels+']';
+        let display,numbered;
+        if(formatted){
+          display=formatted.text;
+          numbered=Boolean(formatted.numbered);
+          dom.dataset.citationModel=formatted.family;
+          dom.dataset.citationMode=formatted.mode;
+          if(formatted.family==='cite')dom.dataset.citeAdjust=String(Boolean(formatted.adjust));
+          else delete dom.dataset.citeAdjust;
+        }else{
+          delete dom.dataset.citationModel;
+          delete dom.dataset.citationMode;
+          delete dom.dataset.citeAdjust;
+          const bibliographyLabels=bibliography.length>0;
+          const blocked=Boolean(configuration&&!configuration.supported);
+          numbered=!blocked&&!bibliographyLabels&&numbers&&(!node.attrs.command||node.attrs.command==='cite');
+          const labels=bibliographyLabels?targets.map(target=>
+            target.status==='resolved'&&target.label!=null?target.label:'?').join(', ')
+            :numbered?targets.map(({key,status})=>{
+            if(status!=='resolved')return '?';
+            if(!numbers.has(key))numbers.set(key,numbers.size+1);
+            return numbers.get(key);
+          }).join(', '):node.attrs.key;
+          display='['+labels+']';
+        }
         if(dom.textContent!==display)dom.textContent=display;
         dom.toggleAttribute('data-numbered-cite',Boolean(numbered));
         dom.dataset.referenceState=unresolved.some(t=>t.status==='ambiguous')?'ambiguous':unresolved.length?'missing':'resolved';
         dom.dataset.missingKeys=JSON.stringify(unresolved.map(t=>t.key));
         dom.classList.toggle('missing',unresolved.length>0);
-        dom.dataset.tooltip=serializeReference(node.attrs,'cite')+targets.filter(t=>t.entry).map(t=>'\n'+[t.entry.author,t.entry.title,t.entry.year].filter(Boolean).join(' 鈥?')).join('');
+        dom.dataset.tooltip=serializeReference(node.attrs,'cite')+targets.filter(t=>t.entry).map(t=>{
+          const metadata=[t.entry.author,t.entry.title,t.entry.year].filter(Boolean).join(' — ');
+          return metadata?'\n'+metadata:'';
+        }).join('');
       };
       render();
       dom.refreshCite=render;
+      dom.addEventListener('mousedown', event => {
+        const position = getPos();
+        if (typeof position !== 'number') return;
+        event.preventDefault();
+        event.stopPropagation();
+        editor.commands.setNodeSelection(position);
+      });
+      return {
+        dom,
+        update(next) {
+          if (next.type !== node.type) return false;
+          node = next;
+          render();
+          return true;
+        },
+        ignoreMutation: () => true,
+      };
+    };
+  },
+});
+
+export const Index = Node.create({
+  name: 'index',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  selectable: true,
+  addAttributes: commandAttributes,
+  parseHTML: () => [{ tag: 'span[data-index-node]', getAttrs: dom => htmlAttrs(dom,{key:dom.dataset.indexNode}) }],
+  renderHTML: ({ node }) => ['span', { 'data-index-node': node.attrs.key,'data-reference-attrs':JSON.stringify(node.attrs) }, '\\index{' + node.attrs.key + '}'],
+  addNodeView() {
+    return ({ node, editor, getPos }) => {
+      const dom = document.createElement('span');
+      dom.className = 'index-node';
+      dom.contentEditable = 'false';
+      const render = () => {
+        dom.dataset.indexView = node.attrs.key;
+        dom.textContent = '\\index{' + node.attrs.key + '}';
+        dom.dataset.tooltip = serializeReference(node.attrs,'index');
+      };
+      render();
+      dom.refreshIndex = render;
+      dom.addEventListener('mousedown', event => {
+        const position = getPos();
+        if (typeof position !== 'number') return;
+        event.preventDefault();
+        event.stopPropagation();
+        editor.commands.setNodeSelection(position);
+      });
+      return {
+        dom,
+        update(next) {
+          if (next.type !== node.type) return false;
+          node = next;
+          render();
+          return true;
+        },
+        ignoreMutation: () => true,
+      };
+    };
+  },
+});
+
+export const Acronym = Node.create({
+  name: 'acronym',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  selectable: true,
+  addAttributes: () => ({...commandAttributes(),provider:{default:null},plural:{default:false},zeroWidth:{default:false}}),
+  parseHTML: () => [{ tag: 'span[data-acronym-node]', getAttrs: dom => htmlAttrs(dom,{key:dom.dataset.acronymNode}) }],
+  renderHTML: ({ node }) => ['span', { 'data-acronym-node': node.attrs.key,'data-reference-attrs':JSON.stringify(node.attrs) }, node.attrs.display ?? ''],
+  addNodeView() {
+    return ({ node, editor, getPos }) => {
+      const dom = document.createElement('span');
+      dom.className = 'acronym-node';
+      dom.contentEditable = 'false';
+      const render = () => {
+        dom.dataset.acronymView = node.attrs.key;
+        dom.dataset.acronymProvider = node.attrs.provider ?? '';
+        dom.textContent = node.attrs.display ?? '';
+        if (node.attrs.sourceCommand) dom.dataset.acronymSource = node.attrs.sourceCommand;
+        else delete dom.dataset.acronymSource;
+        dom.dataset.tooltip = node.attrs.sourceCommand ?? '';
+      };
+      render();
+      dom.addEventListener('mousedown', event => {
+        const position = getPos();
+        if (typeof position !== 'number') return;
+        event.preventDefault();
+        event.stopPropagation();
+        editor.commands.setNodeSelection(position);
+      });
+      return {
+        dom,
+        update(next) {
+          if (next.type !== node.type) return false;
+          node = next;
+          render();
+          return true;
+        },
+        ignoreMutation: () => true,
+      };
+    };
+  },
+});
+
+export const AcronymList = Node.create({
+  name: 'acronymList',
+  group: 'block',
+  atom: true,
+  selectable: true,
+  addAttributes: () => ({source:{default:''},provider:{default:null},widest:{default:null},
+    rows:{default:'[]'},heading:{default:null}}),
+  parseHTML: () => [{ tag: 'div[data-acronym-list-node]', getAttrs: dom => ({
+    source: dom.dataset.acronymListSource ?? '',
+    provider: dom.dataset.acronymListProvider ?? null,
+    widest: dom.dataset.acronymListWidest ?? null,
+    rows: dom.dataset.acronymListRows ?? '[]',
+    heading: dom.dataset.acronymListHeading ?? null,
+  }) }],
+  renderHTML: ({ node }) => ['div', {
+    'data-acronym-list-node': node.attrs.provider ?? '',
+    'data-acronym-list-source': node.attrs.source ?? '',
+    'data-acronym-list-provider': node.attrs.provider ?? '',
+    'data-acronym-list-widest': node.attrs.widest ?? '',
+    'data-acronym-list-rows': node.attrs.rows ?? '[]',
+    'data-acronym-list-heading': node.attrs.heading ?? '',
+  }],
+  addNodeView() {
+    return ({ node, editor, getPos }) => {
+      const dom = document.createElement('div');
+      dom.className = 'acronym-list-node';
+      dom.contentEditable = 'false';
+      const render = () => {
+        let rows = [];
+        try { rows = JSON.parse(node.attrs.rows ?? '[]'); } catch { rows = []; }
+        dom.dataset.acronymListView = node.attrs.provider ?? '';
+        dom.dataset.acronymListProvider = node.attrs.provider ?? '';
+        dom.dataset.acronymListRows = JSON.stringify(rows);
+        dom.dataset.acronymListWidest = node.attrs.widest ?? '';
+        dom.dataset.acronymListSource = node.attrs.source ?? '';
+        dom.dataset.tooltip = node.attrs.source ?? '';
+        dom.replaceChildren();
+        if (node.attrs.heading) {
+          const heading = document.createElement('div');
+          heading.className = 'acronym-list-heading';
+          heading.textContent = 'Acronyms';
+          dom.append(heading);
+        }
+        const list = document.createElement('dl');
+        for (const row of rows) {
+          const term = document.createElement('dt');
+          term.textContent = row.alt ? `${row.short}/${row.alt}` : row.short;
+          const description = document.createElement('dd');
+          description.textContent = row.foreign
+            ? `${row.long} (${row.foreign})` : row.long;
+          list.append(term, description);
+        }
+        dom.append(list);
+      };
+      render();
+      dom.addEventListener('mousedown', event => {
+        const position = getPos();
+        if (typeof position !== 'number') return;
+        event.preventDefault();
+        event.stopPropagation();
+        editor.commands.setNodeSelection(position);
+      });
+      return {
+        dom,
+        update(next) {
+          if (next.type !== node.type) return false;
+          node = next;
+          render();
+          return true;
+        },
+        ignoreMutation: () => true,
+      };
+    };
+  },
+});
+
+export const Glossary = Node.create({
+  name: 'glossary',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  selectable: true,
+  addAttributes: () => ({...commandAttributes(),provider:{default:null},plural:{default:false},zeroWidth:{default:false}}),
+  parseHTML: () => [{ tag: 'span[data-glossary-node]', getAttrs: dom => htmlAttrs(dom,{key:dom.dataset.glossaryNode}) }],
+  renderHTML: ({ node }) => ['span', { 'data-glossary-node': node.attrs.key,'data-reference-attrs':JSON.stringify(node.attrs) }, node.attrs.display ?? ''],
+  addNodeView() {
+    return ({ node, editor, getPos }) => {
+      const dom = document.createElement('span');
+      dom.className = 'glossary-node';
+      dom.contentEditable = 'false';
+      const render = () => {
+        dom.dataset.glossaryView = node.attrs.key;
+        dom.dataset.glossaryProvider = node.attrs.provider ?? '';
+        dom.textContent = node.attrs.display ?? '';
+        if (node.attrs.sourceCommand) dom.dataset.glossarySource = node.attrs.sourceCommand;
+        else delete dom.dataset.glossarySource;
+        dom.dataset.tooltip = node.attrs.sourceCommand ?? '';
+      };
+      render();
+      dom.addEventListener('mousedown', event => {
+        const position = getPos();
+        if (typeof position !== 'number') return;
+        event.preventDefault();
+        event.stopPropagation();
+        editor.commands.setNodeSelection(position);
+      });
+      return {
+        dom,
+        update(next) {
+          if (next.type !== node.type) return false;
+          node = next;
+          render();
+          return true;
+        },
+        ignoreMutation: () => true,
+      };
+    };
+  },
+});
+
+export const GlossaryList = Node.create({
+  name: 'glossaryList',
+  group: 'block',
+  atom: true,
+  selectable: true,
+  addAttributes: () => ({source:{default:''},provider:{default:null},version:{default:null},
+    rows:{default:'[]'},heading:{default:null},title:{default:'Glossary'},
+    numberList:{default:true},postPunctuation:{default:'.'},indexing:{default:'makeindex'},
+    toc:{default:false},environment:{default:'theglossary'},externalToolExecuted:{default:false}}),
+  parseHTML: () => [{ tag: 'div[data-glossary-list-node]', getAttrs: dom => ({
+    source: dom.dataset.glossaryListSource ?? '',
+    provider: dom.dataset.glossaryListProvider ?? null,
+    version: dom.dataset.glossaryListVersion ?? null,
+    rows: dom.dataset.glossaryListRows ?? '[]',
+    heading: dom.dataset.glossaryListHeading ?? null,
+    title: dom.dataset.glossaryListTitle ?? 'Glossary',
+    numberList: dom.dataset.glossaryListNumberList === 'true',
+    postPunctuation: dom.dataset.glossaryListPostPunctuation ?? '.',
+    indexing: dom.dataset.glossaryListIndexing ?? 'makeindex',
+    toc: dom.dataset.glossaryListToc === 'true',
+    environment: dom.dataset.glossaryListEnvironment ?? 'theglossary',
+    externalToolExecuted: false,
+  }) }],
+  renderHTML: ({ node }) => ['div', {
+    'data-glossary-list-node': node.attrs.provider ?? '',
+    'data-glossary-list-source': node.attrs.source ?? '',
+    'data-glossary-list-provider': node.attrs.provider ?? '',
+    'data-glossary-list-version': node.attrs.version ?? '',
+    'data-glossary-list-rows': node.attrs.rows ?? '[]',
+    'data-glossary-list-heading': node.attrs.heading ?? '',
+    'data-glossary-list-title': node.attrs.title ?? 'Glossary',
+    'data-glossary-list-number-list': String(node.attrs.numberList),
+    'data-glossary-list-post-punctuation': node.attrs.postPunctuation ?? '.',
+    'data-glossary-list-indexing': node.attrs.indexing ?? 'makeindex',
+    'data-glossary-list-toc': String(node.attrs.toc),
+    'data-glossary-list-environment': node.attrs.environment ?? 'theglossary',
+  }],
+  addNodeView() {
+    return ({ node, editor, getPos }) => {
+      const dom = document.createElement('div');
+      dom.className = 'glossary-list-node';
+      dom.contentEditable = 'false';
+      const render = () => {
+        let rows = [];
+        try { rows = JSON.parse(node.attrs.rows ?? '[]'); } catch { rows = []; }
+        dom.dataset.glossaryListView = node.attrs.provider ?? '';
+        dom.dataset.glossaryListProvider = node.attrs.provider ?? '';
+        dom.dataset.glossaryListVersion = node.attrs.version ?? '';
+        dom.dataset.glossaryListRows = JSON.stringify(rows);
+        dom.dataset.glossaryListSource = node.attrs.source ?? '';
+        dom.dataset.glossaryListHeading = node.attrs.heading ?? '';
+        dom.dataset.glossaryListTitle = node.attrs.title ?? 'Glossary';
+        dom.dataset.glossaryListNumberList = String(Boolean(node.attrs.numberList));
+        dom.dataset.glossaryListPostPunctuation = node.attrs.postPunctuation ?? '.';
+        dom.dataset.glossaryListIndexing = node.attrs.indexing ?? 'makeindex';
+        dom.dataset.glossaryListToc = String(Boolean(node.attrs.toc));
+        dom.dataset.glossaryListEnvironment = node.attrs.environment ?? 'theglossary';
+        dom.dataset.tooltip = node.attrs.source ?? '';
+        dom.replaceChildren();
+        if (node.attrs.heading) {
+          const heading = document.createElement('div');
+          heading.className = 'glossary-list-heading';
+          heading.textContent = node.attrs.title ?? 'Glossary';
+          dom.append(heading);
+        }
+        const list = document.createElement('dl');
+        for (const row of rows) {
+          const term = document.createElement('dt');
+          term.textContent = row.name ?? row.id ?? '';
+          const description = document.createElement('dd');
+          description.textContent = `${row.description ?? ''}${node.attrs.postPunctuation ?? ''}`;
+          list.append(term, description);
+        }
+        dom.append(list);
+      };
+      render();
       dom.addEventListener('mousedown', event => {
         const position = getPos();
         if (typeof position !== 'number') return;
@@ -530,6 +1634,7 @@ const LIST_CONFIG = {
   toc: { name: 'tableOfContents', command: 'tableofcontents', titleKey: 'contentsname', titleZh: '鐩綍', titleEn: 'Contents' },
   lof: { name: 'listOfFigures', command: 'listoffigures', titleKey: 'listfigurename', titleZh: '鎻掑浘', titleEn: 'List of Figures' },
   lot: { name: 'listOfTables', command: 'listoftables', titleKey: 'listtablename', titleZh: '琛ㄦ牸', titleEn: 'List of Tables' },
+  loa: { name: 'listOfAlgorithms', command: 'listofalgorithms', titleKey: 'listalgorithmname', titleZh: '算法目录', titleEn: 'List of Algorithms' },
 };
 function createList(kind) {
   const config = LIST_CONFIG[kind];
@@ -558,11 +1663,14 @@ function createList(kind) {
       // with just enough measured dot glyphs and clip the remainder.
       const updateLeaders = () => {
         tocMeasureContext ??= document.createElement('canvas').getContext('2d');
+        const xe = editor.view.dom.dataset.paragraphProfile === 'xelatex';
+        const zoom = xe ? layoutScale(dom) || 1 : 1;
         for (const row of rows) {
           const leader = row.leader;
           if (!leader?.isConnected) continue;
           if (leader.dataset.tocLeader !== 'dots') { if (leader.textContent) leader.textContent = ''; continue; }
-          const width = leader.getBoundingClientRect().width;
+          const rect = leader.getBoundingClientRect();
+          const width = rect.width / zoom;
           if (!(width > 0)) {
             if (leader.textContent) leader.textContent = '';
             leader.dataset.tocLeaderSignature = '';
@@ -580,13 +1688,16 @@ function createList(kind) {
             ? Number(leader.dataset.tocAdvanceEm) * fontSize
             : dotWidth + sepEm * fontSize;
           if (!(advance > 0)) continue;
-          // Fill past the right edge and clip there, like TeX \leaders. A full
-          // floor leaves a row-dependent remainder and a ragged right edge.
-          const count = Math.max(2, Math.ceil(width / advance) + 1);
-          const signature = `${count}|${advance.toFixed(3)}|${dot}`;
+          // TeX aligns complete leader boxes to the start of the line.
+          const start = xe ? (rect.left - row.body.parentElement.getBoundingClientRect().left) / zoom : 0;
+          const offset = Math.ceil(start / advance) * advance - start;
+          const count = xe ? Math.max(0, Math.floor((width - offset) / advance)) : Math.ceil(width / advance) + 1;
+          const indent = xe ? offset + (advance - dotWidth) / 2 : 0;
+          const signature = `${count}|${advance.toFixed(3)}|${indent.toFixed(3)}|${dot}`;
           if (leader.dataset.tocLeaderSignature === signature) continue;
           leader.dataset.tocLeaderSignature = signature;
           leader.textContent = dot.repeat(count);
+          leader.style.textIndent = indent + 'px';
           leader.style.letterSpacing = `${advance - dotWidth}px`;
         }
       };
@@ -602,7 +1713,14 @@ function createList(kind) {
           changes.push({row,width});
         }
         for (const {row,width} of changes) {
-          mixTocText(row.element, row.text, width);
+          const fields = row.element.querySelectorAll('math-field');
+          if (!fields.length) mixTocText(row.element, row.text, width);
+          for (const field of fields) {
+            const left = field.previousSibling?.nodeValue?.at(-1);
+            const right = field.nextSibling?.nodeValue?.[0];
+            field.style.marginInlineStart = left && mixesScripts(left,'x') ? width+'px' : '';
+            field.style.marginInlineEnd = right && mixesScripts('x',right) ? width+'px' : '';
+          }
           row.width = width;
           row.mixed = true;
         }
@@ -657,6 +1775,13 @@ function createList(kind) {
         const chinese = resolveChineseProfile({ preamble });
         const cjk = chinese.enabled ? resolveCjkOptions(preamble, chinese) : null;
         const model = buildListModel(editor.state.doc, { kind });
+        if (editor.view.dom.dataset.paragraphProfile === 'xelatex') for (const item of model.entries) {
+          if (item.kind !== 'heading' || item.shortTitle != null || !Number.isInteger(item.position)) continue;
+          const heading = editor.state.doc.nodeAt(item.position);
+          if (heading?.type.name !== 'heading' || !heading.content.content.some(child => child.type.name === 'math')) continue;
+          item.mathTitle = heading.content.content.map(child =>
+            child.type.name === 'math' ? '$' + child.attrs.latex + '$' : child.textContent.replaceAll('$','\\$')).join('');
+        }
         const chapters = Boolean(model.chapters);
         const modelStyle = model.style ?? {};
         const levelSignature = Object.fromEntries(Object.entries(modelStyle.levels ?? {}).map(([name, level]) => [name, {
@@ -670,7 +1795,7 @@ function createList(kind) {
           r: modelStyle.rightMarginCss ?? modelStyle.rightMargin,
           d: modelStyle.dot, s: modelStyle.dotsep, levels: levelSignature,
         });
-        const keys = kind + '|' + styleSignature + '|' + model.entries.map(item => `${item.position}:${item.command}:${item.tocPrefix ?? ''}:${item.displayLabel || item.number}:${item.tocText}:${item.tocDataText ?? ''}:${item.penalty ?? 0}`).join('|');
+        const keys = kind + '|' + styleSignature + '|' + model.entries.map(item => `${item.position}:${item.command}:${item.tocPrefix ?? ''}:${item.displayLabel || item.number}:${item.mathTitle ?? item.tocText}:${item.tocDataText ?? ''}:${item.penalty ?? 0}`).join('|');
         if (keys === currentKeys) {
           // Pagination publishes the settled coordinates after a text edit.
           if (!afterEdit) schedulePages();
@@ -735,7 +1860,8 @@ function createList(kind) {
           body.className = 'toc-entry-body';
           const content = document.createElement('span');
           content.className = 'toc-entry-text';
-          content.textContent = item.tocText ?? item.text;
+          if (item.mathTitle) renderCaptionPreview(content, item.mathTitle);
+          else content.textContent = item.tocText ?? item.text;
           const data = document.createElement('span');
           data.className = 'toc-data';
           data.textContent = item.tocDataText ?? '';
@@ -799,6 +1925,7 @@ function createList(kind) {
 export const TableOfContents = createList('toc');
 export const ListOfFigures = createList('lof');
 export const ListOfTables = createList('lot');
+export const ListOfAlgorithms = createList('loa');
 
 export function refreshReferences(root, editor, afterEdit=false) {
   if(editor){
@@ -838,6 +1965,7 @@ export function refreshReferences(root, editor, afterEdit=false) {
   root.querySelectorAll('[data-ref-view]').forEach(element => element.refreshRef?.());
   const citeNumbers=root.hasAttribute('data-unsrt-citations')?new Map():null;
   root.querySelectorAll('[data-cite-view]').forEach(element => element.refreshCite?.(citeNumbers));
+  root.querySelectorAll('[data-index-view]').forEach(element => element.refreshIndex?.());
   root.querySelectorAll('[data-toc-view]').forEach(element => element.refreshToc?.(afterEdit));
 }
 

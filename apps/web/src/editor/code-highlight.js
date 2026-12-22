@@ -25,6 +25,28 @@ export function codeHighlightPlugin() {
     const result=[];
     doc.descendants((node,pos)=>{
       if(node.type.name!=='codeBlock')return;
+      const profile=node.attrs.listingProfile;
+      const profileLanguage=String(profile?.language??'').toLowerCase();
+      const nodeLanguage=String(node.attrs.language??'').toLowerCase();
+      const listingMatches=!nodeLanguage||!profileLanguage||nodeLanguage===profileLanguage;
+      if(profile?.structured&&listingMatches&&Array.isArray(profile.tokens)){
+        const basic=profile.styles?.basic;
+        for(const token of profile.tokens){
+          if(!['keyword','identifier','comment','string','texcs','directive'].includes(token.type))continue;
+          const style=profile.styles?.[token.styleSlot]??basic;
+          if(!style)continue;
+          const parts=[];
+          if(basic&&style.color!==basic.color)parts.push('color:'+style.color);
+          if(basic&&style.weight!==basic.weight)parts.push('font-weight:'+style.css.fontWeight);
+          if(basic&&style.shape!==basic.shape)parts.push('font-style:'+style.css.fontStyle);
+          if(basic&&style.variant!==basic.variant)parts.push('font-variant:'+style.css.fontVariant);
+          if(basic&&style.sizePt!==basic.sizePt)parts.push('font-size:'+style.css.fontSize);
+          if(style.uppercase)parts.push('text-transform:uppercase');
+          result.push(Decoration.inline(pos+1+token.from,pos+1+token.to,
+            {class:'code-token code-token-'+token.type,style:parts.join(';')}));
+        }
+        return false;
+      }
       const language=codeLanguage(node.attrs.language);
       if(!language||!engine)return false;
       let tokens=cache.get(node);
@@ -32,7 +54,7 @@ export function codeHighlightPlugin() {
       for(const token of tokens)result.push(Decoration.inline(pos+1+token.from,pos+1+token.to,
         {class:'code-token',style:token.style}));
       return false;
-    });
+    });;
     return DecorationSet.create(doc,result);
   }
   return new Plugin({

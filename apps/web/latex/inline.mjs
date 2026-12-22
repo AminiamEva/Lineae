@@ -1,4 +1,6 @@
 import {mathSpan} from './math-delimiters.mjs';
+import {acronymAt} from './acronyms.mjs';
+import {glossaryAt} from './glossaries.mjs';
 export const fontFamilies = { 'Latin Modern Roman': '\\rmfamily', 'Latin Modern Sans': '\\sffamily', monospace: '\\ttfamily' };
 export const lipsumAt=source=>/^\\lipsum(?![A-Za-z])(?:\[([^\]]*)\])?/.exec(source);
 
@@ -377,6 +379,27 @@ export function parseInline(source, depth = 0, options = {}) {
       const comment = rest.match(/^%[^\r\n]*(?:\r\n|\r|\n)?/);
       if (comment) { cursor += comment[0].length; continue; }
 
+      const controlSpace = rest.match(/^\\[ \t]/);
+      if (controlSpace) {
+        nodes.push({latexStyle:{id:depth+':'+cursor,before:'\\',after:'',command:'controlSpace'},children:[' ']});
+        cursor += controlSpace[0].length;
+        continue;
+      }
+
+      const thinSpace = rest.match(/^\\,/);
+      if (thinSpace) {
+        nodes.push({latexStyle:{id:depth+':'+cursor,before:'',after:'',command:'thinSpace'},children:['\u2009']});
+        cursor += thinSpace[0].length;
+        continue;
+      }
+
+      const atCommand = rest.match(/^\\@(?=.)/s);
+      if (atCommand) {
+        nodes.push({latexStyle:{id:depth+':'+cursor,before:'\\@',after:'',command:'at'},children:[rest[2]]});
+        cursor += atCommand[0].length + 1;
+        continue;
+      }
+
       const escaped = rest.match(/^\\([%&_#${}])/);
       if (escaped) { emit(escaped[1]); cursor += escaped[0].length; continue; }
 
@@ -452,18 +475,37 @@ export function parseInline(source, depth = 0, options = {}) {
         continue;
       }
 
+      const acronym = acronymAt(rest, options.acronym);
+      if (acronym) {
+        nodes.push({acronym: acronym.attrs});
+        cursor += acronym.end;
+        continue;
+      }
+
+      const glossary = glossaryAt(rest, options.glossary);
+      if (glossary) {
+        nodes.push({glossary: glossary.attrs});
+        cursor += glossary.end;
+        continue;
+      }
+
       const reference=referenceAt(rest);
-      if(reference && ['ref','cite','label','link'].includes(reference.kind)) {
-        const {kind,key,keys,args,options:refOptions,command,starred,sourceCommand}=reference;
+      if(reference && ['ref','cite','label','link','index'].includes(reference.kind)) {
+        const {kind,key,keys,args,options:refOptions,parenOptions,command,starred,sourceCommand}=reference;
         if(kind==='link'){
           const display=command==='href'?args[1]??args[0]:command==='url'?args[0]:
             command==='hyperref'?args[0]:args[1]??args[0];
           const target=command==='hyperref'?refOptions[0]??'':key;
           nodes.push({ref:key,referenceAttrs:{command,starred,sourceCommand,link:true,
             display:display??'',target,...(refOptions.length&&{options:refOptions})}});
+        }else if(kind==='index'){
+          nodes.push({index:key,referenceAttrs:{command,starred,sourceCommand,
+            ...(refOptions.length&&{options:refOptions})}});
         }else{
           nodes.push({[kind]:key,referenceAttrs:{command,starred,sourceCommand,
-            ...(kind==='ref'&&keys&&{keys}),...(args.length>1&&{args}),...(refOptions.length&&{options:refOptions})},
+            ...(kind==='ref'&&keys&&{keys}),...(args.length>1&&{args}),
+            ...(refOptions.length&&{options:refOptions}),
+            ...(parenOptions?.length&&{parenOptions})},
             ...(command==='eqref'&&{equation:true})});
         }
         cursor+=reference.end;continue;

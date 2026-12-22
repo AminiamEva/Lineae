@@ -1,0 +1,7 @@
+\documentclass{article}
+\usepackage{floatrow,caption}
+\DeclareNewFloatType{textbox}{fileext=lor,name=Text,placement=tp,within=section}
+\begin{document}
+\begin{textbox}\caption{TextBoxCaption}TextBoxBody\end{textbox}
+\begin{textbox*}TextBoxStarBody\end{textbox*}
+\end{document}

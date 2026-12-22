@@ -58,6 +58,7 @@ export function mixedColor(color,context){
 }
 
 export function texColor(spec,context,model=null){
+  if(!context)return null;
   if(model==='named')return context.named?.get(spec.trim())??context.names.get(spec.trim())??null;
   if(model)return context.xcolor||['rgb','gray','cmyk'].includes(model)?numericColor(model,spec):null;
   const [base,...mix]=spec.trim().split('!').map(part=>part.trim());
@@ -77,10 +78,22 @@ export function texColor(spec,context,model=null){
   return color;
 }
 
+function packageOptionList(pkg){
+  return (pkg?.options??[]).flatMap(option=>String(option).split(','))
+    .map(option=>option.trim()).filter(Boolean);
+}
+
 // Color name definitions from the TeX Live 2025 dvipsnam.def, svgnam.def and x11nam.def files.
 export function colorContext(preamble,packages=[]){
-  const xcolor=packages.some(pkg=>['xcolor','xxcolor','tikz','pgf','tcolorbox','nicematrix'].includes(pkg.name));
-  const legacy=packages.find(pkg=>pkg.name==='color');
+  // mdframed always loads the legacy color package and loads xcolor only when
+  // its xcolor key is present (mdframed.sty: \RequirePackage{color} at load
+  // time, \RequirePackage{xcolor} inside the xcolor key). tcolorbox loads TikZ,
+  // which itself loads xcolor. These are actual load relations, not names.
+  const mdframed=packages.find(pkg=>pkg.name==='mdframed');
+  const mdframedXcolor=Boolean(mdframed&&packageOptionList(mdframed)
+    .some(option=>option==='xcolor'||option.startsWith('xcolor=')));
+  const xcolor=mdframedXcolor||packages.some(pkg=>['xcolor','xxcolor','tikz','pgf','tcolorbox','nicematrix'].includes(pkg.name));
+  const legacy=packages.find(pkg=>pkg.name==='color'||pkg.name==='mdframed');
   const colortbl=packages.some(pkg=>pkg.name==='colortbl');
   const pdfrender=packages.some(pkg=>pkg.name==='pdfrender');
   if(!xcolor&&!legacy&&!pdfrender&&!colortbl)return null;

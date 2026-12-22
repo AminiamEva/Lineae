@@ -167,6 +167,22 @@ test('recognizes full text control words without consuming unknown commands', ()
   assert.ok(resolvePackages('',serialize(paragraph)).some(rule=>rule.name==='textcomp'));
 });
 
+test('control spaces stay editable and retain their source spelling', () => {
+  const source=String.raw`A mid-sentence abbreviation etc.\ is followed by a control space.`;
+  const [paragraph]=importBlocks(source);
+  assert.equal(paragraph.type,'paragraph');
+  assert.equal(paragraph.content.map(node=>node.text??'').join(''),source.replace('\\ ',' '));
+  assert.equal(serialize(paragraph).trim(),source);
+});
+
+test('thin spaces and sentence factors stay editable and retain their source spelling', () => {
+  const source=String.raw`Quotes \,this'\,'', initials G\@. and a thin\,space.`;
+  const [paragraph]=importBlocks(source);
+  assert.equal(paragraph.type,'paragraph');
+  assert.equal(paragraph.content.map(node=>node.text??'').join(''),source.replaceAll('\\,','\u2009').replace('\\@',''));
+  assert.equal(serialize(paragraph).trim(),source);
+});
+
 test('keeps wrapfigure and includegraphics textwidth factors independent', () => {
   assert.equal(relativeImageWidth('0.4\\textwidth','0.4\\textwidth'),'100%');
   assert.equal(relativeImageWidth('0.2\\textwidth','0.4\\textwidth'),'50%');

@@ -6,6 +6,9 @@ import {interwordGlue,paragraphParameters,resolveCjkOptions,texDimension} from '
 import {resolveChineseProfile} from '../../latex/chinese-profile.mjs';
 import {columnSpecs} from '../../latex/table-spans.mjs';
 import {wrapParameters,wrapPlacement} from '../../latex/images.mjs';
+import {layoutFancyvrbLineBoxes} from '../../latex/fancyvrb.mjs';
+import {codeListing} from '../../latex/code-listing.mjs';
+import {namedFontSizes,listGeometryFor} from '../../latex/typeset-layout.mjs';
 import {englishHyphenation} from './english-hyphenation.mjs';
 import {TextSelection,Plugin,PluginKey} from '@tiptap/pm/state';
 import {ReplaceStep,StepMap} from '@tiptap/pm/transform';
@@ -25,7 +28,7 @@ const canvas=typeof document==='undefined'?null:document.createElement('canvas')
 const context=canvas?.getContext('2d');
 const graphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'});
 function textPieces(text,runs,metric){
-  const paragraphTokens=metric?/[A-Za-z]+|[^\S\n\u00a0]+|\n|[^]/gu:/---|--|[A-Za-z]+|[^\S\n\u00a0]+|\n|[^]/gu;
+  const paragraphTokens=metric?/[A-Za-z]+|[^\S\n\u00a0]+|\n|[^]/gu:/---|--|``|''|[A-Za-z]+|[^\S\n\u00a0]+|\n|[^]/gu;
   const pieces=[];
   let start=0;
   function ordinary(end){
@@ -35,6 +38,11 @@ function textPieces(text,runs,metric){
     }
   }
   for(const run of runs){
+    if(run.logo){
+      ordinary(run.from);
+      for(let index=run.from;index<run.to;index+=run.logo.length)pieces.push({0:run.logo,index});
+      start=run.to;continue;
+    }
     if(!run.breakable&&!run.explicitSpace)continue;
     ordinary(run.from);
     for(const {segment,index} of graphemes.segment(text.slice(run.from,run.to))){
@@ -70,6 +78,698 @@ function wrapOverhangPx(value,{width=0,em=16,ex=7}={}){
   if(fontUnit)return (fontUnit[1]?Number(fontUnit[1]):1)*(fontUnit[2]==='em'?em:ex);
   return cssLengthPx(text);
 }
+// Controlled literal line boxes for lstlisting. Listings breaks at token
+// boundaries (or only at whitespace with breakatwhitespace), advances tabs to
+// its tabsize stops, applies gobble before styling, and keeps numbers/frames
+// as separate semantic objects for the paginator. The function is pure when a
+// measure callback is supplied, so Node fixtures can check the same geometry
+// the browser and paginator use.
+export function layoutListingLineBoxes(profile, {lineWidthPx = 0, measure = null, captionNumber = 1} = {}) {
+  if (!profile?.displayLines || !profile?.layout) return null;
+  const layout = profile.layout;
+  const pxPerPt = 96 / 72.27;
+  const fontSizePx = (layout.fontSizePt ?? 10) * pxPerPt;
+  const lineHeightPx = (layout.baselinePt ?? (layout.fontSizePt ?? 10) * 1.2) * pxPerPt;
+  const baseWidthPx = (layout.basewidthEm ?? 0.6) * fontSizePx;
+  const fixed = layout.columns === 'fixed';
+  const xleftmarginPx = (Number(layout.xleftmargin) || 0) * pxPerPt;
+  const xrightmarginPx = (Number(layout.xrightmargin) || 0) * pxPerPt;
+  const effectiveLineWidth = layout.linewidth != null
+    ? Math.max(1, layout.linewidth * pxPerPt - xleftmarginPx - xrightmarginPx)
+    : lineWidthPx;
+  const styleFor = slot => profile.styles?.[slot] ?? profile.styles?.basic ?? {
+    family: 'mono', weight: 'normal', shape: 'normal', sizePt: layout.fontSizePt ?? 10,
+  };
+  const measureStyle = style => ({
+    fontStyle: style.shape === 'italic' || style.shape === 'slanted' ? 'italic' : 'normal',
+    fontWeight: style.weight === 'bold' ? '700' : '400',
+    fontSize: (style.sizePt ?? layout.fontSizePt ?? 10) * pxPerPt + 'px',
+    fontFamily: style.family === 'mono' ? 'Latin Modern Mono'
+      : style.family === 'sans' ? 'Latin Modern Sans' : 'Latin Modern Roman',
+  });
+  const widthOf = (text, style) => {
+    if (measure) {
+      try { return Math.max(0, Number(measure(text, measureStyle(style))) || 0); } catch {}
+    }
+    const em = (style.sizePt ?? layout.fontSizePt ?? 10) * pxPerPt;
+    return Array.from(String(text)).reduce((sum, char) =>
+      sum + (/[\u2e80-\u9fff\uf900-\ufaff]/u.test(char) ? em : (style.family === 'mono' ? 0.6 : 0.5) * em), 0);
+  };
+  const nodeText = nodes => (nodes ?? []).map(node => {
+    if (typeof node === 'string') return node;
+    if (node?.math !== undefined) return node.math;
+    if (node?.textCommand) return ' ';
+    if (node?.dateCommand) return node.dateCommand.text;
+    if (node?.latexStyle || node?.tag || node?.attribute || node?.points) return nodeText(node.children);
+    return '';
+  }).join('');
+  const mathWidthEm = latex => {
+    const trimmed = String(latex ?? '').trim();
+    if (!trimmed) return 0.5;
+    if (/^\\hookrightarrow(?![A-Za-z])/.test(trimmed)) return 0.9;
+    if (/^\\(?:rightarrow|leftarrow|gets|mapsto|to)(?![A-Za-z])/.test(trimmed)) return 0.9;
+    if (/^\\(?:leq|geq|neq|le|ge|ne)(?![A-Za-z])/.test(trimmed)) return 0.75;
+    return Math.max(0.5, Math.min(4, trimmed.replace(/\\[A-Za-z]+/g, 'M').replace(/[{}^_\s]/g, '').length * 0.5));
+  };
+  const nodesWidth = (nodes, style) => (nodes ?? []).reduce((sum, node) => {
+    if (typeof node === 'string') return sum + widthOf(node, style);
+    if (node?.math !== undefined) return sum + mathWidthEm(node.math) * (style.sizePt ?? layout.fontSizePt ?? 10) * pxPerPt;
+    if (node?.textCommand) return sum + widthOf(' ', style);
+    if (node?.dateCommand) return sum + widthOf(node.dateCommand.text, style);
+    if (node?.latexStyle || node?.tag || node?.attribute || node?.points)
+      return sum + nodesWidth(node.children, style);
+    return sum;
+  }, 0);
+  const segmentWidth = segment => {
+    const style = styleFor(segment.styleSlot ?? 'basic');
+    if (['tab', 'tab-visible', 'tab-visible-spaces', 'tab-spaces'].includes(segment.kind))
+      return (segment.cells ?? 1) * baseWidthPx;
+    if (segment.kind === 'escape' || segment.kind === 'literate') {
+      const nodes = segment.escape?.nodes ?? segment.literate?.nodes;
+      if (segment.natural){
+        const measured = nodes ? nodesWidth(nodes, style) : widthOf(segment.text, style);
+        return measured || (segment.cells ?? 1) * baseWidthPx;
+      }
+      if (nodes && !fixed) return nodesWidth(nodes, style) || (segment.cells ?? 1) * baseWidthPx;
+      return (segment.cells ?? 1) * baseWidthPx;
+    }
+    if (fixed) return (segment.cells ?? Array.from(segment.text ?? '').length) * baseWidthPx;
+    if (segment.kind === 'space') return widthOf(' ', style);
+    if (segment.kind === 'visible-space') return widthOf(segment.glyph ?? '\u2423', style);
+    return widthOf(segment.text ?? '', style);
+  };
+  const prebreakNodes = layout.prebreakNodes ?? [];
+  const postbreakNodes = layout.postbreakNodes ?? [];
+  const postbreakText = nodeText(postbreakNodes);
+  const prebreakText = nodeText(prebreakNodes);
+  const postbreakWidthPx = postbreakNodes.length ? nodesWidth(postbreakNodes, styleFor('basic')) : 0;
+  const prebreakWidthPx = prebreakNodes.length ? nodesWidth(prebreakNodes, styleFor('basic')) : 0;
+  const captionText = profile.caption ? String(profile.caption) : null;
+  const captionPositions = layout.captionPositions ?? {
+    top: layout.captionPosition !== 'bottom', bottom: layout.captionPosition === 'bottom',
+  };
+  const frameParts = layout.frameParts ?? {top: false, bottom: false, left: false, right: false, shadow: false};
+  const hasFrame = frameParts.top || frameParts.bottom || frameParts.left || frameParts.right || frameParts.shadow;
+  const framePadPx = hasFrame
+    ? ((Number(layout.framesep) || 0) + (Number(layout.framerule) || 0)) * pxPerPt : 0;
+  let caption = null;
+  if (captionText) {
+    const style = profile.captionStyle ?? styleFor('basic');
+    const fontPx = (style.sizePt ?? layout.fontSizePt ?? 10) * pxPerPt;
+    const lineHeightPx = (style.baselinePt ?? (style.sizePt ?? layout.fontSizePt ?? 10) * 1.2) * pxPerPt;
+    const label = 'Listing ' + (Number.isFinite(captionNumber) ? captionNumber : 1) + ': ';
+    const full = label + captionText;
+    const maxWidth = effectiveLineWidth > 0 ? effectiveLineWidth : 0;
+    const wrap = value => {
+      if (!maxWidth) return [value];
+      const pieces = value.match(/[\u2e80-\u9fff\uf900-\ufaff\uac00-\ud7af]|[^\s\u2e80-\u9fff\uf900-\ufaff\uac00-\ud7af]+|\s+/gu) ?? [];
+      const result = [];
+      let current = '';
+      const commit = () => {
+        const line = current.replace(/\s+$/u, '');
+        if (line) result.push(line);
+        current = '';
+      };
+      for (const piece of pieces) {
+        if (/^\s+$/u.test(piece)) {
+          if (current) current += piece;
+          continue;
+        }
+        const candidate = current + piece;
+        if (current.trim() && widthOf(candidate, style) > maxWidth + 0.01) {
+          commit();
+          if (widthOf(piece, style) > maxWidth + 0.01) {
+            for (const char of Array.from(piece)) {
+              const next = current + char;
+              if (current && widthOf(next, style) > maxWidth + 0.01) commit();
+              current += char;
+            }
+          } else current = piece;
+        } else current = candidate;
+      }
+      commit();
+      return result.length ? result : [value];
+    };
+    const lineTexts = wrap(full);
+    const lines = lineTexts.map(text => ({text, widthPx: widthOf(text, style)}));
+    const heightPx = lines.length * lineHeightPx;
+    const framePad = ((Number(layout.framesep) || 0) + (Number(layout.framerule) || 0)) * pxPerPt;
+    const gapPx = Math.max(3 * pxPerPt, framePad);
+    caption = {
+      position: captionPositions.top ? 'top' : 'bottom',
+      positions: {...captionPositions},
+      text: captionText, label, fullText: full, lines, style,
+      lineHeightPx, fontPx, heightPx, gapPx, topPx: 0,
+    };
+  }
+  const lines = [];
+  let topPx = framePadPx +
+    (caption && caption.position === 'top' ? caption.heightPx + caption.gapPx : 0);
+  if (caption && caption.position === 'top') caption.topPx = 0;
+  for (const sourceLine of profile.displayLines) {
+    const sourceSegments = sourceLine.segments ?? [];
+    if (!sourceSegments.length) {
+      lines.push({
+        lineIndex: lines.length, sourceLine: sourceLine.line,
+        from: sourceLine.from, to: sourceLine.to, text: '', segments: [],
+        widthPx: 0, heightPx: lineHeightPx, ascentPx: lineHeightPx * 0.75,
+        topPx, indentPx: 0, continuation: false, breakBefore: false,
+        lineNumber: sourceLine.lineNumber, visibleNumber: sourceLine.visibleNumber,
+        overfull: false, trimmed: [], prebreakNodes: [], postbreakNodes: [],
+        prebreakWidthPx: 0, postbreakWidthPx: 0,
+      });
+      topPx += lineHeightPx;
+      continue;
+    }
+    let leadingCells = 0;
+    for (const segment of sourceSegments) {
+      if (['space', 'tab', 'tab-spaces', 'tab-visible', 'tab-visible-spaces'].includes(segment.kind) ||
+          (segment.kind === 'text' && /^[ \t]+$/.test(segment.text ?? ''))) {
+        leadingCells += segment.cells ?? (segment.kind === 'space' ? 1 : 0);
+      } else break;
+    }
+    const autoIndentPx = layout.keepspaces || layout.showspaces || layout.showtabs
+      ? 0 : leadingCells * baseWidthPx;
+    const continuationIndentPx = 20 * pxPerPt + autoIndentPx;
+    let segmentIndex = 0;
+    let firstVisual = true;
+    const visualLines = [];
+    while (segmentIndex < sourceSegments.length) {
+      const indentPx = firstVisual ? 0 : continuationIndentPx + (postbreakText ? postbreakWidthPx : 0);
+      const available = Math.max(1, effectiveLineWidth - indentPx);
+      let widthPx = 0;
+      let lineSegments = [];
+      const candidates = [];
+      let index = segmentIndex;
+      while (index < sourceSegments.length) {
+        const segment = sourceSegments[index];
+        const nextWidth = segmentWidth(segment);
+        const lastRemaining = index === sourceSegments.length - 1;
+        const breakExtra = layout.breaklines && !lastRemaining && prebreakWidthPx > 0 ? prebreakWidthPx : 0;
+        if (layout.breaklines && lineSegments.length &&
+            widthPx + nextWidth + breakExtra > available + 0.01 && candidates.length) {
+          let chosen = null;
+          for (let candidate = candidates.length - 1; candidate >= 0; candidate--) {
+            if (candidates[candidate].width + prebreakWidthPx <= available + 0.01) {
+              chosen = candidates[candidate]; break;
+            }
+          }
+          chosen ??= candidates[0];
+          if (chosen.index > segmentIndex) {
+            lineSegments = lineSegments.slice(0, chosen.index - segmentIndex);
+            widthPx = chosen.width;
+            index = chosen.index;
+            break;
+          }
+        }
+        lineSegments.push(segment);
+        widthPx += nextWidth;
+        if (layout.breaklines && (segment.breakAfter || segment.whitespaceBreakAfter))
+          candidates.push({index: index + 1, width: widthPx});
+        index += 1;
+      }
+      if (index <= segmentIndex) index = segmentIndex + 1;
+      const trimmed = [];
+      if (layout.breaklines && index < sourceSegments.length) {
+        while (lineSegments.length && (lineSegments.at(-1).kind === 'space' ||
+            lineSegments.at(-1).kind === 'tab')) {
+          const removed = lineSegments.pop();
+          trimmed.push(removed);
+          widthPx -= segmentWidth(removed);
+        }
+      }
+      const continuation = !firstVisual;
+      const from = lineSegments[0]?.from ?? sourceSegments[segmentIndex]?.from ?? sourceLine.from;
+      const lastSegment = lineSegments.at(-1);
+      const to = index < sourceSegments.length
+        ? (sourceSegments[index]?.from ?? lastSegment?.to ?? sourceLine.to)
+        : sourceLine.to;
+      const text = lineSegments.map(segment => segment.text ?? '').join('');
+      visualLines.push({
+        lineIndex: lines.length + visualLines.length,
+        sourceLine: sourceLine.line,
+        from, to, text, segments: lineSegments, trimmed,
+        widthPx, heightPx: lineHeightPx, ascentPx: lineHeightPx * 0.75,
+        topPx: topPx + visualLines.length * lineHeightPx,
+        indentPx, continuation, breakBefore: continuation,
+        lineNumber: sourceLine.lineNumber,
+        visibleNumber: continuation ? null : sourceLine.visibleNumber,
+        overfull: widthPx > available + 0.01,
+        prebreakNodes: index < sourceSegments.length && layout.breaklines ? prebreakNodes : [],
+        postbreakNodes: continuation && layout.breaklines ? postbreakNodes : [],
+        prebreakWidthPx: index < sourceSegments.length && layout.breaklines ? prebreakWidthPx : 0,
+        postbreakWidthPx: continuation && layout.breaklines ? postbreakWidthPx : 0,
+      });
+      segmentIndex = index;
+      firstVisual = false;
+    }
+    lines.push(...visualLines);
+    topPx += visualLines.length * lineHeightPx;
+  }
+  const px = value => (Number(value) || 0) * pxPerPt;
+  topPx += framePadPx;
+  let heightPx = topPx;
+  if (caption && caption.position === 'bottom') {
+    caption.topPx = topPx + caption.gapPx;
+    heightPx = caption.topPx + caption.heightPx;
+  }
+  return {
+    lineWidthPx: effectiveLineWidth, lineHeightPx, fontSizePx, baseWidthPx,
+    continuationIndentPx: 20 * pxPerPt,
+    xleftmarginPx, xrightmarginPx,
+    framesepPx: px(layout.framesep), framerulePx: px(layout.framerule),
+    framePadPx,
+    rulesepPx: px(layout.rulesep), numbersepPx: px(layout.numbersep),
+    frame: layout.frame, frameParts,
+    background: layout.backgroundColor ?? null,
+    numbers: layout.numbers, numberStyle: layout.numberStyle,
+    marginTopPx: 6 * pxPerPt, marginBottomPx: 6 * pxPerPt,
+    caption,
+    lines, heightPx,
+  };
+}
+
+const literalPxPerPt = 96 / 72.27;
+function literalNodeType(node) {
+  return typeof node?.type === 'string' ? node.type : node?.type?.name ?? null;
+}
+function literalNodeSize(node) {
+  if (typeof node?.nodeSize === 'number') return node.nodeSize;
+  if (literalNodeType(node) === 'text') return node.text?.length ?? 0;
+  const children = node?.content?.content ?? node?.content ?? [];
+  return 2 + (Array.isArray(children)
+    ? children.reduce((sum, child) => sum + literalNodeSize(child), 0) : 0);
+}
+function literalChildren(node) {
+  const content = node?.content?.content ?? node?.content ?? [];
+  return Array.isArray(content) ? content : [];
+}
+function literalText(node) {
+  if (typeof node === 'string') return node;
+  if (typeof node?.text === 'string') return node.text;
+  const children = literalChildren(node);
+  if (!children.length) return '';
+  return children.map(literalText).join('');
+}
+function literalMarkNames(node) {
+  return (node?.marks ?? []).map(mark => typeof mark?.type === 'string' ? mark.type : mark?.type?.name).filter(Boolean);
+}
+function literalRunStyle(node) {
+  const names = literalMarkNames(node);
+  const style = {family: 'mono', weight: 'normal', shape: 'normal', sizePt: null};
+  if (names.includes('bold') || names.includes('strong')) style.weight = 'bold';
+  if (names.includes('italic') || names.includes('em')) style.shape = 'italic';
+  if (names.includes('code')) style.family = 'mono';
+  const textStyle = (node?.marks ?? []).find(mark =>
+    (typeof mark?.type === 'string' ? mark.type : mark?.type?.name) === 'textStyle');
+  if (textStyle?.attrs?.fontFamily) {
+    const family = String(textStyle.attrs.fontFamily);
+    style.family = /mono/i.test(family) ? 'mono' : /sans/i.test(family) ? 'sans' : 'roman';
+  }
+  if (textStyle?.attrs?.fontSize) {
+    const size = Number.parseFloat(textStyle.attrs.fontSize);
+    if (Number.isFinite(size)) style.sizePt = size;
+  }
+  return style;
+}
+function literalSizeTable(preamble) {
+  const sizes = namedFontSizes(preamble || '\\documentclass{article}\n');
+  const normalSize = Number(sizes.normalsize ?? 10);
+  const normalBaseline = Number(sizes.baselines?.normalsize ?? normalSize * 1.2);
+  return {sizes, normalSize, normalBaseline};
+}
+function literalSpacingPx(entries, emPx) {
+  let total = 0;
+  for (const entry of entries ?? []) {
+    if (!['vskip', 'vspace'].includes(entry?.kind)) continue;
+    const raw = String(entry.raw ?? '').trim();
+    if (/^-[ \t]*\\baselineskip\b/.test(raw)) continue;
+    const token = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*(sp|pt|pc|in|bp|cm|mm|em|ex)/.exec(raw);
+    if (!token) continue;
+    const px = texDimension(token[0], emPx);
+    if (Number.isFinite(px)) total += px;
+  }
+  return total;
+}
+function refreshedLiteralProfile(node, profile, preamble) {
+  const source = node.attrs?.listingSource;
+  const map = profile?.sourceMap;
+  if (!source || !map || !Number.isInteger(map.bodyFrom) || !Number.isInteger(map.bodyTo)) return profile;
+  const text = node.textContent ?? literalText(node);
+  if (text === source.slice(map.bodyFrom, map.bodyTo)) return profile;
+  const updated = source.slice(0, map.bodyFrom) + text + source.slice(map.bodyTo);
+  try {
+    const parsed = codeListing(updated, {preamble});
+    return parsed?.profile?.kind === profile.kind ? {...profile, ...parsed.profile} : profile;
+  } catch {
+    return profile;
+  }
+}
+// Resolve a supported literal block into the line-box profile shared by the
+// paragraph decorator and the paginator. Unsupported or malformed documents
+// stay on the Raw atom path and never get a structured box profile.
+export function literalBoxProfile(node, context = {}) {
+  const preamble = context.preamble ?? '';
+  const literal = context.literal ?? null;
+  const type = literalNodeType(node);
+  if (type === 'codeBlock') {
+    let profile = node.attrs?.listingProfile ?? null;
+    if (!profile) {
+      const source = node.attrs?.listingSource ?? '';
+      const listing = source ? codeListing(source) : null;
+      if (listing?.profile?.kind === 'verbatim') {
+        profile = {...listing.profile, structured: true,
+          environment: listing.environment ?? /^\\begin\{([^}]+)\}/.exec(source)?.[1] ?? 'verbatim'};
+      }
+    }
+    if (!profile) return null;
+    const text = node.textContent ?? literalText(node);
+    if (profile.kind === 'lstlisting' || profile.kind === 'fancyvrb')
+      profile = refreshedLiteralProfile(node, profile, preamble);
+    if (profile.kind === 'verbatim') {
+      const {sizes, normalSize, normalBaseline} = literalSizeTable(preamble);
+      const wrapper = profile.wrapper ?? null;
+      const fontName = wrapper?.fontSize ?? 'normalsize';
+      const sizePt = Number(sizes[fontName] ?? normalSize);
+      let baselinePt = Number(sizes.baselines?.[fontName] ?? sizePt * 1.2);
+      if (wrapper?.baselineSkip === '\\onelineskip' || wrapper?.baselineSkip === '\\baselineskip')
+        baselinePt = normalBaseline;
+      const emPx = sizePt * literalPxPerPt;
+      let firstIndentPx = 0;
+      if (wrapper?.firstLineIndent === '\\gparindent') {
+        const css = Number.parseFloat(context.paragraphIndent ?? '');
+        if (Number.isFinite(css)) firstIndentPx = css * 96 / 72 * 0.5;
+      } else if (wrapper?.firstLineIndent) {
+        firstIndentPx = texDimension(wrapper.firstLineIndent, emPx) ?? 0;
+      }
+      const normalEmPx = normalSize * literalPxPerPt;
+      const list = listGeometryFor(preamble || '\\documentclass{article}\n', 'xelatex');
+      const listSpace = ((Number.parseFloat(list?.topsep) || 0) +
+        (Number.parseFloat(list?.partopsep) || 0)) * 96 / 72;
+      const environment = profile.environment ??
+        /^\\begin\{([^}]+)\}/.exec(node.attrs?.listingSource ?? '')?.[1] ?? 'verbatim';
+      return {...profile, structured: true, environment, text,
+        layout: {...(profile.layout ?? {}),
+          fontSizePt: sizePt, baselinePt, firstIndentPx,
+          marginTopPx: wrapper ? literalSpacingPx(wrapper.beforeSpacing, normalEmPx) : listSpace,
+          marginBottomPx: wrapper ? literalSpacingPx(wrapper.afterSpacing, normalEmPx) : listSpace,
+          visibleSpace: literal?.visibleSpace ?? '\u2423',
+          visibleTab: literal?.visibleTab !== false,
+          quoteGlyphs: literal?.quoteGlyphs ?? {"'": "'", '`': '`'},
+        }};
+    }
+    if (profile.kind === 'fancyvrb') {
+      const list = listGeometryFor(preamble || '\\documentclass{article}\n', 'xelatex');
+      const listSpace = ((Number.parseFloat(list?.topsep) || 0) +
+        (Number.parseFloat(list?.partopsep) || 0)) * 96 / 72;
+      const margin = profile.literalType === 'BVerbatim' ? 0 : listSpace;
+      const topRule = profile.literalType !== 'BVerbatim' &&
+        ['lines', 'topline'].includes(profile.layout?.frame);
+      const topExtra = topRule
+        ? (Number(profile.layout?.baselinePt) || 12) * 0.5 * 96 / 72.27 : 0;
+      return {...profile, text, layout: {...(profile.layout ?? {}),
+        marginTopPx: margin + topExtra, marginBottomPx: margin}};
+    }
+    if (profile.kind === 'lstlisting') {
+      return {...profile, text};
+    }
+    return null;
+  }
+  if (type === 'blockquote' && (node.attrs?.allttSource || node.attrs?.latexEnvironment === 'alltt')) {
+    const {normalSize, normalBaseline} = literalSizeTable(preamble);
+    const blocks = [];
+    let offset = 0;
+    for (const child of literalChildren(node)) {
+      const kind = literalNodeType(child);
+      const from = offset;
+      offset += literalNodeSize(child);
+      const to = offset;
+      if (kind === 'paragraph') {
+        const runs = [];
+        for (const inline of literalChildren(child)) {
+          const inlineKind = literalNodeType(inline);
+          if (inlineKind === 'text') {
+            const text = inline.text ?? '';
+            if (text) runs.push({text, style: literalRunStyle(inline)});
+          } else if (inlineKind === 'math') {
+            runs.push({text: inline.attrs?.latex ?? '', math: true,
+              style: {...literalRunStyle(inline), family: 'roman'}});
+          } else if (inlineKind === 'hardBreak') {
+            runs.push({text: '\n', break: true, style: {family: 'mono', weight: 'normal', shape: 'normal', sizePt: null}});
+          }
+        }
+        blocks.push({kind: 'paragraph', from, to, text: runs.map(run => run.text).join(''), runs});
+      } else if (kind === 'mathBlock') {
+        blocks.push({kind: 'math', from, to, latex: child.attrs?.latex ?? ''});
+      } else {
+        blocks.push({kind: 'block', from, to, nodeType: kind});
+      }
+    }
+    const list = listGeometryFor(preamble || '\\documentclass{article}\n', 'xelatex');
+    const listSpace = ((Number.parseFloat(list?.topsep) || 0) +
+      (Number.parseFloat(list?.partopsep) || 0)) * 96 / 72;
+    return {
+      kind: 'alltt', structured: true, blocks,
+      source: node.attrs?.allttSource?.source ?? node.textContent ?? '',
+      text: node.textContent ?? literalText(node),
+      layout: {fontSizePt: normalSize, baselinePt: normalBaseline,
+        marginTopPx: listSpace, marginBottomPx: listSpace},
+    };
+  }
+  return null;
+}
+export function layoutVerbatimLineBoxes(profile, {lineWidthPx = 0, measure = null} = {}) {
+  const layout = profile?.layout ?? {};
+  const pxPerPt = 96 / 72.27;
+  const fontSizePt = Number(layout.fontSizePt ?? 10);
+  const baselinePt = Number(layout.baselinePt ?? fontSizePt * 1.2);
+  const fontSizePx = fontSizePt * pxPerPt;
+  const lineHeightPx = baselinePt * pxPerPt;
+  const measureStyle = {
+    fontStyle: 'normal', fontWeight: '400',
+    fontSize: fontSizePx + 'px', fontFamily: 'Latin Modern Mono',
+  };
+  const widthOf = text => {
+    if (measure) {
+      try { return Math.max(0, Number(measure(String(text), measureStyle)) || 0); } catch {}
+    }
+    return Array.from(String(text)).reduce((sum, char) =>
+      sum + (/[\u2e80-\u9fff\uf900-\ufaff\uac00-\ud7af]/u.test(char) ? fontSizePx : 0.525 * fontSizePx), 0);
+  };
+  const visibleSpaces = profile.visibleSpaces ?? profile.star === true;
+  const visibleGlyph = layout.visibleSpace ?? profile.visibleSpace ?? '\u2423';
+  const tabGlyph = visibleSpaces && layout.visibleTab !== false ? visibleGlyph : ' ';
+  const quoteGlyphs = layout.quoteGlyphs ?? profile.quoteGlyphs ?? {};
+  const text = String(profile.text ?? '');
+  const entries = [];
+  if (text) {
+    const newline = /\r\n|\r|\n/g;
+    let start = 0, line = 1, match;
+    while ((match = newline.exec(text))) {
+      entries.push({text: text.slice(start, match.index), from: start, to: match.index, line});
+      start = match.index + match[0].length;
+      line++;
+    }
+    entries.push({text: text.slice(start), from: start, to: text.length, line});
+  }
+  const lines = [];
+  let topPx = 0;
+  for (const entry of entries) {
+    const lineText = entry.text;
+    let trail = lineText.length;
+    while (trail > 0 && (lineText[trail - 1] === ' ' || lineText[trail - 1] === '\t')) trail--;
+    const segments = [];
+    let widthPx = 0;
+    const pushSegment = (kind, from, to, segmentText, extra = {}) => {
+      const segment = {kind, from, to, text: segmentText, ...extra};
+      segments.push(segment);
+      widthPx += extra.widthPx ?? 0;
+    };
+    let index = 0;
+    while (index < trail) {
+      const code = lineText.codePointAt(index);
+      const unit = String.fromCodePoint(code);
+      const length = unit.length;
+      if (unit === ' ' || unit === '\t') {
+        const isTab = unit === '\t';
+        if (isTab) {
+          const glyph = tabGlyph;
+          const width = widthOf(glyph);
+          pushSegment('visible-space', index, index + length, unit,
+            {glyph, widthPx: width, cells: 1});
+        } else if (visibleSpaces) {
+          const width = widthOf(visibleGlyph);
+          pushSegment('visible-space', index, index + length, unit,
+            {glyph: visibleGlyph, widthPx: width, cells: 1});
+        } else {
+          pushSegment('space', index, index + length, unit, {widthPx: widthOf(' '), cells: 1});
+        }
+        index += length;
+        continue;
+      }
+      if ((unit === "'" || unit === '`') && quoteGlyphs[unit] && quoteGlyphs[unit] !== unit) {
+        const glyph = quoteGlyphs[unit];
+        pushSegment('glyph', index, index + length, unit,
+          {glyph, widthPx: widthOf(glyph)});
+        index += length;
+        continue;
+      }
+      let start = index;
+      index += length;
+      while (index < trail) {
+        const nextCode = lineText.codePointAt(index);
+        const nextUnit = String.fromCodePoint(nextCode);
+        if (nextUnit === ' ' || nextUnit === '\t' || nextUnit === "'" || nextUnit === '`') break;
+        if (visibleSpaces && nextUnit === ' ') break;
+        index += nextUnit.length;
+      }
+      const value = lineText.slice(start, index);
+      pushSegment('text', start, index, value, {widthPx: widthOf(value)});
+    }
+    if (trail < lineText.length) {
+      pushSegment('trailing', trail, lineText.length, lineText.slice(trail), {widthPx: 0});
+    }
+    const firstIndentPx = lines.length === 0 ? Math.max(0, Number(layout.firstIndentPx) || 0) : 0;
+    lines.push({
+      lineIndex: lines.length,
+      sourceLine: entry.line,
+      from: entry.from, to: entry.to,
+      text: lineText,
+      segments,
+      widthPx,
+      heightPx: lineHeightPx,
+      ascentPx: lineHeightPx * 0.75,
+      topPx,
+      indentPx: firstIndentPx,
+      continuation: false, breakBefore: false,
+      lineNumber: entry.line, visibleNumber: null,
+      overfull: lineWidthPx > 0 && widthPx > lineWidthPx + 0.01,
+      trimmed: [], prebreakNodes: [], postbreakNodes: [],
+      prebreakWidthPx: 0, postbreakWidthPx: 0,
+      firstIndentPx,
+    });
+    topPx += lineHeightPx;
+  }
+  return {
+    kind: 'verbatim',
+    lineWidthPx, lineHeightPx, fontSizePx,
+    baseWidthPx: widthOf('M'),
+    lines,
+    heightPx: lines.length * lineHeightPx,
+    firstIndentPx: Math.max(0, Number(layout.firstIndentPx) || 0),
+    marginTopPx: Math.max(0, Number(layout.marginTopPx) || 0),
+    marginBottomPx: Math.max(0, Number(layout.marginBottomPx) || 0),
+    frame: 'none',
+    frameParts: {top: false, bottom: false, left: false, right: false, shadow: false},
+    framesepPx: 0, framerulePx: 0, rulesepPx: 0, numbersepPx: 0,
+    background: null, numbers: 'none', numberStyle: null,
+    showspaces: visibleSpaces, showtabs: false,
+    caption: null,
+  };
+}
+export function layoutAllttLineBoxes(profile, {lineWidthPx = 0, measure = null} = {}) {
+  const layout = profile?.layout ?? {};
+  const pxPerPt = 96 / 72.27;
+  const fontSizePt = Number(layout.fontSizePt ?? 10);
+  const baselinePt = Number(layout.baselinePt ?? fontSizePt * 1.2);
+  const fontSizePx = fontSizePt * pxPerPt;
+  const lineHeightPx = baselinePt * pxPerPt;
+  const baseWidthPx = 0.525 * fontSizePx;
+  const styleForRun = run => {
+    const style = run.style ?? {};
+    return {
+      fontStyle: style.shape === 'italic' || style.shape === 'slanted' ? 'italic' : 'normal',
+      fontWeight: style.weight === 'bold' ? '700' : '400',
+      fontSize: ((style.sizePt ?? fontSizePt) * pxPerPt) + 'px',
+      fontFamily: style.family === 'mono' ? 'Latin Modern Mono'
+        : style.family === 'sans' ? 'Latin Modern Sans' : 'Latin Modern Roman',
+    };
+  };
+  const widthOfRun = run => {
+    if (measure) {
+      try { return Math.max(0, Number(measure(run.text ?? '', styleForRun(run))) || 0); } catch {}
+    }
+    if (run.math) return Math.min(4, Math.max(0.5, String(run.text ?? '').length * 0.5)) * fontSizePx;
+    return Array.from(String(run.text ?? '')).reduce((sum, char) =>
+      sum + (/[\u2e80-\u9fff\uf900-\ufaff\uac00-\ud7af]/u.test(char) ? fontSizePx : baseWidthPx), 0);
+  };
+  const lines = [];
+  let topPx = 0;
+  for (const [blockIndex, block] of (profile.blocks ?? []).entries()) {
+    if (block.kind === 'paragraph') {
+      const segments = (block.runs ?? []).map(run => ({
+        ...run, kind: run.break ? 'break' : run.math ? 'math' : 'text', widthPx: widthOfRun(run),
+      }));
+      const widthPx = segments.reduce((sum, segment) => sum + segment.widthPx, 0);
+      lines.push({
+        lineIndex: lines.length, blockIndex,
+        sourceLine: lines.length + 1, from: 0, to: widthPx,
+        text: block.text ?? '', segments, widthPx,
+        heightPx: lineHeightPx, ascentPx: lineHeightPx * 0.75, topPx,
+        indentPx: 0, continuation: false, breakBefore: false,
+        lineNumber: lines.length + 1, visibleNumber: null,
+        overfull: lineWidthPx > 0 && widthPx > lineWidthPx + 0.01,
+        trimmed: [], prebreakNodes: [], postbreakNodes: [],
+        prebreakWidthPx: 0, postbreakWidthPx: 0, kind: 'paragraph',
+      });
+      topPx += lineHeightPx;
+    } else if (block.kind === 'math') {
+      const heightPx = Math.max(lineHeightPx * 2, fontSizePx * 2);
+      lines.push({
+        lineIndex: lines.length, blockIndex,
+        sourceLine: lines.length + 1, from: 0, to: heightPx,
+        text: block.latex ?? '', segments: [], widthPx: lineWidthPx * 0.6,
+        heightPx, ascentPx: heightPx * 0.5, topPx,
+        indentPx: 0, continuation: false, breakBefore: false,
+        lineNumber: lines.length + 1, visibleNumber: null,
+        overfull: false, trimmed: [], prebreakNodes: [], postbreakNodes: [],
+        prebreakWidthPx: 0, postbreakWidthPx: 0, kind: 'math',
+      });
+      topPx += heightPx;
+    } else if (block.kind === 'block') {
+      lines.push({
+        lineIndex: lines.length, blockIndex,
+        sourceLine: lines.length + 1, from: 0, to: lineHeightPx,
+        text: '', segments: [], widthPx: 0,
+        heightPx: lineHeightPx, ascentPx: lineHeightPx * 0.75, topPx,
+        indentPx: 0, continuation: false, breakBefore: false,
+        lineNumber: lines.length + 1, visibleNumber: null,
+        overfull: false, trimmed: [], prebreakNodes: [], postbreakNodes: [],
+        prebreakWidthPx: 0, postbreakWidthPx: 0, kind: 'block',
+      });
+      topPx += lineHeightPx;
+    }
+  }
+  return {
+    kind: 'alltt', lineWidthPx, lineHeightPx, fontSizePx, baseWidthPx,
+    lines, heightPx: topPx,
+    frame: 'none',
+    frameParts: {top: false, bottom: false, left: false, right: false, shadow: false},
+    framesepPx: 0, framerulePx: 0, rulesepPx: 0, numbersepPx: 0,
+    background: null, numbers: 'none', numberStyle: null,
+    caption: null,
+  };
+}
+export function layoutLiteralLineBoxes(profile, {lineWidthPx = 0, measure = null, captionNumber = 1} = {}) {
+  if (!profile) return null;
+  if (profile.kind === 'fancyvrb')
+    return layoutFancyvrbLineBoxes(profile, {lineWidthPx, measure});
+  if (profile.kind === 'lstlisting')
+    return layoutListingLineBoxes(profile, {lineWidthPx, measure, captionNumber});
+  if (profile.kind === 'verbatim')
+    return layoutVerbatimLineBoxes(profile, {lineWidthPx, measure});
+  if (profile.kind === 'alltt')
+    return layoutAllttLineBoxes(profile, {lineWidthPx, measure});
+  return null;
+}
+const literalBoxRegistry = new WeakMap();
+export function literalLineBoxFor(element, doc = null) {
+  const entry = literalBoxRegistry.get(element);
+  if (!entry) return null;
+  if (doc && entry.doc && entry.doc !== doc) return null;
+  return entry;
+}
+
 // lettrine's parshape: the initial occupies the left of the first `lines`
 // baselines, then the indentation grows by `slope` before a final full-width
 // line. Lengths resolve against the paragraph em; the initial's width is
@@ -177,17 +877,20 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
       const latexStack=child.marks?.find(mark=>mark.type.name==='latexStyle')?.attrs?.stack??[];
       const noHyphens=latexStack.some(entry=>entry?.noHyphenate);
       const hyphenBreak=latexStack.some(entry=>entry?.command==='hyp');
+      const atCommand=latexStack.some(entry=>entry?.command==='at');
       const letterSpacing=latexStack.find(entry=>entry?.letterSpacing)?.letterSpacing??null;
       const lettrine=latexStack.find(entry=>entry?.command==='lettrine')?.lettrine??null;
       const align=latexStack.find(entry=>entry?.align)?.align??null;
       const xe=profile.engine==='xelatex';
+      const logo=xe?child.marks?.find(mark=>mark.type.name==='textCommand')?.attrs?.name:null;
+      const repeatedLogo=(logo==='LaTeX'||logo==='TeX')&&Number.isInteger(child.text.length/logo.length)&&child.text===logo.repeat(child.text.length/logo.length)?logo:null;
       const point=editor.view.domAtPos(from,xe||breakable?1:0);let dom=point.node;
       if(xe&&dom.nodeType===1){let rendered=dom.childNodes[point.offset];while(rendered?.nodeType===1&&rendered.classList?.contains('ProseMirror-widget'))rendered=rendered.nextSibling;if(rendered)dom=rendered;}
       if(dom.nodeType===3)dom=dom.parentElement;
-      const owner=dom.closest('.tex-word-glue,.tex-cjk-punctuation')?.parentElement??dom;
+      const owner=dom.closest('.tex-word-glue,.tex-cjk-punctuation,.tex-quote-ligature')?.parentElement??dom;
       if(!styles.has(owner))styles.set(owner,fontMeasurementStyle(getComputedStyle(owner)));
       const runStyle=styles.get(owner);
-      runs.push({from:text.length,to:text.length+child.text.length,breakable,explicitSpace:child.marks?.some(mark=>mark.type.name==='typedSpace'||mark.type.name==='textCommand'&&mark.attrs.name==='space'),style:runStyle,noHyphens,hyphenBreak,letterSpacing,lettrine,align,italic:/italic|oblique/.test(runStyle?.fontStyle??'')});text+=child.text;
+      runs.push({from:text.length,to:text.length+child.text.length,breakable,explicitSpace:child.marks?.some(mark=>mark.type.name==='typedSpace'||mark.type.name==='textCommand'&&mark.attrs.name==='space'),style:runStyle,noHyphens:noHyphens||Boolean(repeatedLogo),logo:repeatedLogo,logoScriptSize:parseFloat(getComputedStyle(owner).getPropertyValue('--tex-script-size')),hyphenBreak,atCommand,letterSpacing,lettrine,align,italic:/italic|oblique/.test(runStyle?.fontStyle??'')});text+=child.text;
     }else if(child.type.name==='hardBreak'){text+='\n';}
     else if(child.isInline){
       const dom=editor.view.nodeDOM(from),math=child.type.name==='math';
@@ -238,7 +941,7 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
     const items=[];const emit=item=>{
       if(profile.engine==='xelatex'&&item.type==='box'&&context&&item.mathWidth==null){
         const offset=item.from-start-1,raw=text.slice(offset,offset+(item.to-item.from));
-        const ink=raw&&!raw.includes('\ufffc')?inkMetrics(raw,styleAt(offset)):null;
+        const ink=raw&&!raw.includes('\ufffc')?inkMetrics(item.quoteLigature??raw,styleAt(offset)):null;
         if(ink){item.inkAsc=ink.a;item.inkDesc=ink.d;}
       }
       items.push(item);
@@ -274,7 +977,7 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
         if(!metric&&atom?.kind==='math'&&cjkChar(pieces[n+1]?.[0]??'')){
           const localEm=parseFloat(local.fontSize)||em;
           const glue=evaluateCjkGlue(options.cjkEcGlue,{space:measure(' ',local),em:localEm,ccwd:localEm,baselineskip:baseline,zijuPx:ziju*localEm});
-          if(glue.width||glue.stretch||glue.shrink){if(profile.engine==='xelatex'?options.cjkEcGlue.tie:!options.ctex||options.cjkEcGlueTouched)emit({type:'penalty',width:0,cost:10000,from:from+atom.size,to:from+atom.size});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from:from+atom.size,to:from+atom.size,cjk:true});}
+          if(glue.width||glue.stretch||glue.shrink){if(profile.engine==='xelatex'?options.cjkEcGlueTouched&&options.cjkEcGlue.tie:!options.ctex||options.cjkEcGlueTouched)emit({type:'penalty',width:0,cost:10000,from:from+atom.size,to:from+atom.size});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from:from+atom.size,to:from+atom.size,cjk:true});}
         }
         continue;
       }
@@ -285,6 +988,11 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
         const extra=spaceFactor>=2000&&!options.frenchSpacing;
         emit({type:'penalty',width:0,cost:10000,from,to:from});
         emit({type:'glue',...interwordGlue({space,em:localEm,skip,factor,extra,profile}),from,to:from+1,spaceWidth:measure(value,local)});
+        continue;
+      }
+      if(profile.engine==='xelatex'&&value==='\u2009'){
+        emit({type:'penalty',width:0,cost:10000,from,to:from});
+        emit({type:'glue',width:em/6,stretch:0,shrink:0,from,to:from+1});
         continue;
       }
       if(/^\s+$/u.test(value)&&value!=='\u00a0'){
@@ -302,10 +1010,10 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
           const glue=evaluateCjkGlue(options.cjkEcGlue,{space:measure(' ',local),em:localEm,ccwd:localEm,baselineskip:baseline,zijuPx:ziju*localEm});
           if(glue.width||glue.stretch||glue.shrink){emit({type:'penalty',width:0,cost:10000,from,to:from});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from,to:from,cjk:true});continue;}
         }
-        const space=measure(' ',local),em=parseFloat(local.fontSize),skip=options.spaceSkip;
+        const space=measure(' ',local),skip=options.spaceSkip;
         const factor = options.frenchSpacing ? 1 : spaceFactor / 1000;
         const extra = spaceFactor >= 2000 && !options.frenchSpacing;
-        emit({type:'glue', ...interwordGlue({space, em, skip, factor, extra, profile}), from, to:from+value.length,spaceWidth:space,explicitSpace:match.explicitSpace});
+        emit({type:'glue', ...interwordGlue({space, em:localEm, skip, factor, extra, profile}), from, to:from+value.length,spaceWidth:space,explicitSpace:match.explicitSpace});
         continue;
       }
       const jfmBox = metric && profile.cjk.box(metric, value, em);
@@ -353,6 +1061,13 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
         if(after)emit({type:'glue',width:after,stretch:0,shrink:afterShrink,from:from+value.length,to:from+value.length,cjk:true});
         // 行尾禁则: an opening punctuation may not end a line.
         if(rules.noBreakAfter&&pieces[n+1]&&!/^\s*$/.test(pieces[n+1][0]))emit({type:'penalty',width:0,cost:10000,from:from+value.length,to:from+value.length});
+      }else if(run?.logo){
+        const script={...local,fontSize:(run.logoScriptSize||em*.7)+'px'};
+        const advance=run.logo==='LaTeX'
+          ?measure('L',local)-.36*em+measure('A',script)-.15*em+
+            measure('T',local)-.1667*em+measure('E',local)-.125*em+measure('X',local)
+          :measure('T',local)-.1667*em+measure('E',local)-.125*em+measure('X',local);
+        emit({type:'box',width:advance,from,to:from+value.length,logo:run.logo});
       }else if(options.hyphenation!=='none'&&!run?.noHyphens&&/^[A-Za-z]{5,}$/.test(value)){
         const exception=options.exceptions.get(value.toLowerCase());
         const parts=exception?exception.map((part,i)=>value.slice(exception.slice(0,i).join('').length,exception.slice(0,i+1).join('').length)):profile.englishHyphenation(value,{leftMin:options.leftHyphenMin,rightMin:options.rightHyphenMin});let position=0;
@@ -360,6 +1075,10 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
           const part=parts[i];emit({type:'box',width:width(value.slice(0,position+part.length),at)-width(value.slice(0,position),at),from:from+position,to:from+position+part.length});position+=part.length;
           if(i<parts.length-1&&position>=options.leftHyphenMin&&value.length-position>=options.rightHyphenMin)emit({type:'penalty',width:measure('-',styleAt(at+position)),cost:options.hyphenPenalty,hyphen:true,from:from+position,to:from+position});
         }
+      }else if(!metric&&(value==='``'||value==="''"||value==='`'||value==="'")){
+        const glyph={'``':'“',"''":'”','`':'‘',"'":'’'}[value];
+        emit({type:'box',width:measure(glyph,local),from,to:from+value.length,quoteLigature:glyph,
+          font:[local.fontStyle,local.fontWeight,local.fontSize,local.fontFamily].join(' ')});
       }else if(!metric&&(value==='--'||value==='---')){
         emit({type:'box',width:measure(value==='--'?'–':'—',local),from,to:from+value.length,dashLigature:true});
         emit({type:'penalty',width:0,cost:0,from:from+value.length,to:from+value.length});
@@ -388,11 +1107,15 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
             ? width(previous + value, at-previous.length) - width(previous, at-previous.length) : width(value,at);
           emit({type:'box',width:advance,from,to:from+value.length});
         }
+        if(profile.engine==='xelatex'&&value==='-')emit({type:'penalty',width:0,
+          cost:options.hyphenationDisabled?10000:(options.exHyphenPenalty??50),
+          hyphen:true,explicit:true,from:from+value.length,to:from+value.length});
         // hyphenat's \hyp keeps the visible '-' and adds a discretionary break
         // after it. A zero-cost penalty is exactly an allowed break with no
         // inserted hyphen glyph.
         if(run?.hyphenBreak)emit({type:'penalty',width:0,cost:0,from:from+value.length,to:from+value.length});
       }
+      if(profile.engine==='xelatex'&&run?.atCommand)spaceFactor=1000;
       updateFactor(value.at(-1));
       const next=pieces[n+1]?.[0];
       if(!metric&&next&&!(isCjkPunctuation(value)&&isCjkPunctuation(next))&&value!=='\u00a0'&&next!=='\u00a0'&&!/\s/.test(next)&&!isClosing(next)&&!isOpening(value)&&(cjkChar(value)||cjkChar(next)||isCjkPunctuation(value)||isCjkPunctuation(next))){
@@ -410,7 +1133,9 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
           if(options.checkSingle&&n+2>lastContent)emit({type:'penalty',width:0,cost:10000,from:from+value.length,to:from+value.length});
         }else if(!refOutgoing&&mixed){
           const glue=evaluateCjkGlue(options.cjkEcGlue,{space:measure(' ',local),em:localEm,ccwd:localEm,baselineskip:baseline,zijuPx:ziju*localEm});
-          const tie=profile.engine==='xelatex'?(nextMath?options.cjkEcGlue.tie:options.cjkEcGlueTouched&&options.cjkEcGlue.tie):!options.ctex||options.cjkEcGlueTouched;
+          // xeCJK declares its default ~ under expl3 syntax, where it is a
+          // breakable space. Only an explicit user tie forbids a line break.
+          const tie=profile.engine==='xelatex'?options.cjkEcGlueTouched&&options.cjkEcGlue.tie:!options.ctex||options.cjkEcGlueTouched;
           if(glue.width||glue.stretch||glue.shrink){if(tie)emit({type:'penalty',width:0,cost:10000,from:from+value.length,to:from+value.length});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from:from+value.length,to:from+value.length,cjk:true});}
         }else if(!refOutgoing&&(valueCjk||isCjkPunctuation(value))&&(nextCjk||isCjkPunctuation(next))){
           const glue=cjkCjkGlue(localEm,local);
@@ -518,7 +1243,8 @@ function layoutXeCaption(dom,options,profile,metric,fontMetrics,zoom=1){
   if(labelCalibration){
     const {space,glue,separator}=labelCalibration,ratio=plan.lines[0].ratio,scale=ratio<0?'shrink':'stretch';
     label.style.wordSpacing=glue.width+ratio*glue[scale]-space+'px';
-    caption.style.setProperty('--caption-label-sep',(separator.width+ratio*separator[scale])+'pt');
+    if(caption.dataset.captionLabelsep==='colon')
+      label.style.marginRight=(separator.width+ratio*separator[scale])*96/72.27+'px';
   }
   const pointAt=position=>{
     let offset=position-1;
@@ -941,7 +1667,9 @@ export function installParagraphLayout(editor,profile){
     // Class-native XeLaTeX documents carry the trusted local line box in the
     // profile; everything else (geometry, ctex, unknown class, LuaLaTeX) keeps
     // the sizes measured from the editable DOM.
-    const frame=profile.engine==='xelatex'?profile.documentStyle(preamble)?.paragraphContext:null;
+    const documentStyle=profile.engine==='xelatex'?profile.documentStyle(preamble):null;
+    const frame=documentStyle?.paragraphContext??null;
+    const literalSettings=documentStyle?.literal??null;
     const classFrame=frame?.frame==='class'?frame:null;
     const chineseProfile=resolveChineseProfile({preamble});
     const declarations=parseCjkClassDeclarations(preamble);
@@ -1058,6 +1786,293 @@ export function installParagraphLayout(editor,profile){
       paragraphs.forEach((p,index)=>p.decorate(shaped[index]));
       paragraphs.length=0;
     }
+    const literalKind=(node,scope)=>{
+      if(node.type.name==='codeBlock'){
+        const savedProfile=node.attrs?.listingProfile??null;
+        if(savedProfile&&['lstlisting','fancyvrb','verbatim'].includes(savedProfile.kind))
+          return {kind:savedProfile.kind==='fancyvrb'?'fancyvrb':savedProfile.kind==='verbatim'?'verbatim':'lstlisting',
+            profile:savedProfile,boxed:true};
+        const saved=String(node.attrs?.listingSource??'').trimStart();
+        if(/^\\begin\{verbatim\*\}/.test(saved))return {kind:'verbatim',star:true,profile:null,boxed:true};
+        if(/^\\begin\{verbatim\}/.test(saved))return {kind:'verbatim',star:false,profile:null,boxed:true};
+        if(/^\\begin\{lstlisting\}/.test(saved))return {kind:'lstlisting',star:false,
+          profile:node.attrs?.listingProfile??null,boxed:true};
+        return null;
+      }
+      if(node.type.name==='paragraph'&&scope.literal==='alltt')return {kind:'alltt',star:false};
+      return null;
+    };
+    const literalFontAt=(position,fallback)=>{
+      let element=fallback;
+      try{
+        const point=editor.view.domAtPos(position,1);
+        let rendered=point.node;
+        if(rendered.nodeType===1){
+          let child=rendered.childNodes[point.offset];
+          while(child?.nodeType===1&&child.classList?.contains('ProseMirror-widget'))child=child.nextSibling;
+          if(child)rendered=child;
+        }
+        if(rendered.nodeType===3)rendered=rendered.parentElement;
+        if(rendered?.nodeType===1)element=rendered;
+      }catch{}
+      const style=getComputedStyle(element);
+      return [style.fontStyle,style.fontWeight,style.fontSize,style.fontFamily].join(' ');
+    };
+    const literalFont = (profile, box) => {
+      const style = profile.kind === 'fancyvrb'
+        ? (profile.basicStyle ?? profile.styles?.basic ?? {})
+        : profile.kind === 'lstlisting'
+        ? (profile.styles?.basic ?? {})
+        : {family: 'mono', weight: 'normal', shape: 'normal',
+          sizePt: profile.layout?.fontSizePt ?? (box?.fontSizePx ?? 10 * 96 / 72.27) * 72.27 / 96};
+      const pxPerPt = 96 / 72.27;
+      const family = style.family === 'mono' ? '"Latin Modern Mono",monospace'
+        : style.family === 'sans' ? '"Latin Modern Sans",sans-serif'
+        : '"Latin Modern Roman",serif';
+      return [
+        style.shape === 'italic' || style.shape === 'slanted' ? 'italic' : 'normal',
+        style.weight === 'bold' ? '700' : '400',
+        ((style.sizePt ?? profile.layout?.fontSizePt ?? 10) * pxPerPt).toFixed(3) + 'px',
+        family,
+      ].join(' ');
+    };
+    const listingNodesDom = (nodes, profile) => {
+      const root = document.createElement('span');
+      root.className = 'tex-listing-escape-content';
+      const append = (parent, list) => {
+        for (const node of list ?? []) {
+          if (typeof node === 'string') {parent.append(node);continue;}
+          if (node?.math !== undefined) {
+            const span = document.createElement('span');
+            span.className = 'tex-listing-escape-math';
+            span.dataset.latex = node.math;
+            const mathml = globalThis.MathLive?.convertLatexToMathMl?.(node.math);
+            if (mathml) span.innerHTML = mathml;
+            else span.textContent = '$' + node.math + '$';
+            parent.append(span);
+            continue;
+          }
+          if (node?.textCommand) {
+            const value = {space: ' ', LaTeX: 'LaTeX', TeX: 'TeX', copyright: '©'}[node.textCommand] ?? '';
+            if (value) parent.append(value);
+            continue;
+          }
+          if (node?.dateCommand) {parent.append(node.dateCommand.text);continue;}
+          if (node?.latexStyle || node?.tag || node?.attribute || node?.points) {
+            const span = document.createElement('span');
+            const tag = node.tag;
+            const before = node.latexStyle?.before ?? '';
+            if (tag === 'strong' || /\\textbf\b/.test(before)) span.style.fontWeight = '700';
+            if (tag === 'em' || /\\textit\b|\\emph\b|\\textsl\b/.test(before)) span.style.fontStyle = 'italic';
+            if (tag === 'code' || /\\texttt\b/.test(before)) span.style.fontFamily = '"Latin Modern Mono",monospace';
+            if (tag === 'u') span.style.textDecoration = 'underline';
+            if (tag === 'strike') span.style.textDecoration = 'line-through';
+            if (tag === 'sup') {span.style.verticalAlign = 'super';span.style.fontSize = '.7em';}
+            if (tag === 'sub') {span.style.verticalAlign = 'sub';span.style.fontSize = '.7em';}
+            if (node.latexStyle?.color) span.style.color = node.latexStyle.color;
+            if (node.attribute === 'size') {
+              const size = {tiny: '5px', scriptsize: '7px', footnotesize: '8px', small: '9px',
+                normalsize: '10px', large: '12px', Large: '14.4px', LARGE: '17.28px',
+                huge: '20.74px', Huge: '24.88px'}[node.value];
+              if (size) span.style.fontSize = size;
+            }
+            if (node.attribute === 'color') span.style.color = node.value;
+            if (node.attribute === 'background') span.style.backgroundColor = node.value;
+            if (node.points) span.style.fontSize = node.points + 'px';
+            append(span, node.children);
+            parent.append(span);
+            continue;
+          }
+        }
+      };
+      append(root, nodes);
+      return root;
+    };
+    const boxWidget = (position, className, build, {side = 1, key = ''} = {}) =>
+      Decoration.widget(position, () => {
+        const span = document.createElement('span');
+        span.className = className;
+        span.contentEditable = 'false';
+        span.setAttribute('aria-hidden', 'true');
+        if (build) build(span);
+        return span;
+      }, {side, key: className + ':' + position + ':' + key, ignoreSelection: true});
+    let literalCaptionCounter = 0;
+    const decorateBoxedLiteral = (node, start, literal, element) => {
+      const rect = element.getBoundingClientRect();
+      const lineWidthPx = element.clientWidth || rect.width / zoom;
+      if (!(lineWidthPx > 0)) return null;
+      const resolvedProfile = literalBoxProfile(node, {
+        preamble: current,
+        literal: literalSettings,
+        paragraphIndent: documentStyle?.paragraphIndent ?? profile?.paragraphIndent ?? '',
+      });
+      const profile = resolvedProfile ?? literal.profile;
+      if (!profile) return null;
+      let captionNumber = 1;
+      if (profile.kind === 'lstlisting' && profile.caption) captionNumber = ++literalCaptionCounter;
+      const measure = (text, style) => fontMetrics.measure(text, style);
+      const box = layoutLiteralLineBoxes(profile, {lineWidthPx, measure, captionNumber});
+      if (!box) return null;
+      literalBoxRegistry.set(element, {doc: editor.state.doc, box, profile, kind: profile.kind, captionNumber});
+      const semantic = {'data-tex-literal-box': profile.kind};
+      if (profile.kind === 'verbatim' || profile.kind === 'fancyvrb') {
+        const environment = profile.environment ??
+          (profile.kind === 'fancyvrb' ? (profile.literalType ?? 'Verbatim') : profile.star ? 'verbatim*' : 'verbatim');
+        semantic['data-tex-literal'] = environment;
+        if (profile.visibleSpaces) semantic['data-tex-visible-spaces'] = 'true';
+      }
+      entries.push(Decoration.node(start, start + node.nodeSize, semantic));
+      const prefix = profile.kind === 'lstlisting' ? 'tex-listing' : 'tex-literal';
+      const font = literalFont(profile, box);
+      const baseWidthPx = box.baseWidthPx;
+      const hide = (from, to, className = prefix + '-hidden') => {
+        if (to > from) entries.push(Decoration.inline(start + 1 + from, start + 1 + to, {class: className}));
+      };
+      for (const range of profile.hiddenRanges ?? []) hide(range.from, range.to);
+      for (const line of box.lines) {
+        for (const trimmed of line.trimmed ?? []) hide(trimmed.from, trimmed.to);
+        const linePosition = start + 1 + line.from;
+        if (line.firstIndentPx > 0.01) {
+          entries.push(boxWidget(linePosition, prefix + '-first-indent', span => {
+            span.style.width = line.firstIndentPx.toFixed(2) + 'px';
+          }, {side: -2.5, key: 'first-indent'}));
+        }
+        for (const segment of line.segments ?? []) {
+          const from = start + 1 + segment.from;
+          const to = start + 1 + segment.to;
+          if (segment.kind === 'visible-space' || segment.kind === 'glyph') {
+            entries.push(Decoration.inline(from, to, {
+              class: 'tex-literal-glyph', 'data-tex-glyph': segment.glyph ?? '␣',
+              style: '--tex-literal-font:' + font,
+            }));
+            continue;
+          }
+          if (segment.kind === 'trailing') {
+            if (to > from) entries.push(Decoration.inline(from, to, {class: 'tex-literal-trailing'}));
+            continue;
+          }
+          if (segment.kind === 'tab' || segment.kind === 'tab-visible' ||
+              segment.kind === 'tab-visible-spaces' || segment.kind === 'tab-spaces') {
+            hide(segment.from, segment.to);
+            const width = segment.widthPx ??
+              (segment.cells ?? 1) * (profile.kind === 'fancyvrb' ? box.baseWidthPx ?? baseWidthPx : baseWidthPx);
+            const className = segment.kind === 'tab-visible' ? prefix + '-tab'
+              : segment.kind === 'tab-visible-spaces' ? prefix + '-tab-spaces'
+              : segment.kind === 'tab-spaces' ? prefix + '-tab-plain' : prefix + '-tab-blank';
+            entries.push(boxWidget(from, className, span => {
+              if (segment.kind === 'tab-visible-spaces' || segment.kind === 'tab-spaces') {
+                span.textContent = (segment.kind === 'tab-visible-spaces' ? '␣' : ' ')
+                  .repeat(segment.cells ?? 1);
+              } else {
+                span.style.width = Math.max(0, width).toFixed(2) + 'px';
+              }
+            }, {side: -1, key: segment.from + ':' + segment.kind}));
+            continue;
+          }
+          if (segment.kind === 'escape' || segment.kind === 'literate') {
+            hide(segment.from, segment.to, segment.kind === 'escape'
+              ? prefix + '-escape-hidden' : prefix + '-literate-hidden');
+            const nodes = segment.escape?.nodes ?? segment.literate?.nodes ?? [];
+            entries.push(boxWidget(from, segment.kind === 'escape'
+              ? prefix + '-escape-rendered' : prefix + '-literate-rendered',
+              span => span.append(listingNodesDom(nodes, profile)),
+              {side: -1, key: segment.from + ':' + segment.kind}));
+          }
+        }
+        if (line.continuation) {
+          const previous = box.lines[line.lineIndex - 1];
+          if (previous?.prebreakNodes?.length) {
+            entries.push(boxWidget(linePosition, prefix + '-prebreak',
+              span => span.append(listingNodesDom(previous.prebreakNodes, profile)),
+              {side: -3, key: 'prebreak:' + line.lineIndex}));
+          }
+          entries.push(boxWidget(linePosition, prefix + '-break', null,
+            {side: -2, key: 'break:' + line.lineIndex}));
+          const indent = Math.max(0, line.indentPx - (line.postbreakWidthPx ?? 0));
+          if (indent > 0.01) {
+            entries.push(boxWidget(linePosition, prefix + '-continuation-indent', span => {
+              span.style.width = indent.toFixed(2) + 'px';
+            }, {side: -1.5, key: 'indent:' + line.lineIndex}));
+          }
+          if (line.postbreakNodes?.length) {
+            entries.push(boxWidget(linePosition, prefix + '-postbreak',
+              span => span.append(listingNodesDom(line.postbreakNodes, profile)),
+              {side: -1, key: 'postbreak:' + line.lineIndex}));
+          }
+        }
+        entries.push(boxWidget(linePosition, prefix + '-line-start', span => {
+          span.dataset.lineIndex = String(line.lineIndex);
+          span.dataset.sourceLine = String(line.sourceLine);
+          span.dataset.lineNumber = String(line.lineNumber ?? '');
+          span.dataset.visibleNumber = line.visibleNumber == null ? '' : String(line.visibleNumber);
+          span.dataset.continuation = line.continuation ? 'true' : 'false';
+        }, {side: 1, key: 'start:' + line.lineIndex}));
+      }
+      const caption = box.caption;
+      signature += '|literal:' + start + ':' + profile.kind + ':' +
+        box.lines.map(line => [line.lineIndex, line.from, line.to, line.text,
+          line.widthPx.toFixed(2), line.topPx.toFixed(2), line.visibleNumber ?? ''].join(',')).join(';') +
+        '|cap:' + (caption ? [caption.topPx.toFixed(2), caption.heightPx.toFixed(2), caption.fullText].join(',') : '');
+      return {box, profile, captionNumber};
+    };
+    const decorateLiteral=(node,start,literal,scope)=>{
+      const saved=literalSettings;
+      if(!saved||!editor.view.nodeDOM(start))return;
+      const element=editor.view.nodeDOM(start);
+      if(literal.boxed){
+        decorateBoxedLiteral(node,start,literal,element);
+        return;
+      }
+      const visibleSpaces=literal.star===true;
+      const quoteOnly=literal.kind==='lstlisting';
+      const quoteGlyphs=saved.quoteGlyphs??{};
+      const codeFont=literal.kind==='alltt'?null:
+        literalFontAt(start+1,element.querySelector?.('code')??element);
+      const addGlyph=(position,glyph,font)=>{
+        entries.push(Decoration.inline(position,position+1,{
+          class:'tex-literal-glyph','data-tex-glyph':glyph,
+          style:'--tex-literal-font:'+font,
+        }));
+      };
+      const decorateText=(text,basePosition,fontAt)=>{
+        let lineStart=0;
+        const flushLine=lineEnd=>{
+          if(lineEnd<=lineStart)return;
+          let trail=lineEnd;
+          while(trail>lineStart&&(text[trail-1]===' '||text[trail-1]==='\t'))trail--;
+          for(let index=lineStart;index<lineEnd;index++){
+            const char=text[index],position=basePosition+index;
+            if(!quoteOnly&&index>=trail){
+              if(char===' '||char==='\t')entries.push(Decoration.inline(position,position+1,{class:'tex-literal-trailing'}));
+              continue;
+            }
+            if(!quoteOnly&&char==='\t'){
+              addGlyph(position,visibleSpaces&&saved.visibleTab!==false?saved.visibleSpace:' ',fontAt(position));
+            }else if(!quoteOnly&&char===' '&&visibleSpaces){
+              addGlyph(position,saved.visibleSpace,fontAt(position));
+            }else if(char==="'"||char==='\x60'){
+              const glyph=quoteGlyphs[char]??char;
+              if(glyph!==char)addGlyph(position,glyph,fontAt(position));
+            }
+          }
+          lineStart=lineEnd;
+        };
+        const newline=/\r\n|\r|\n/g;let match;
+        while((match=newline.exec(text))){flushLine(match.index);lineStart=match.index+match[0].length;}
+        flushLine(text.length);
+      };
+      if(quoteOnly&&!saved.upquote&&quoteGlyphs["'"]==="'")return;
+      let offset=0;
+      node.content.forEach(child=>{
+        const childPosition=start+1+offset;
+        if(child.isText)decorateText(child.text,childPosition,
+          literal.kind==='alltt'?position=>literalFontAt(position,element):()=>codeFont);
+        offset+=child.nodeSize;
+      });
+      signature += '|literal-text:' + start + ':' + literal.kind + ':' +
+        (node.toJSON ? JSON.stringify(node.toJSON()) : node.textContent ?? '');
+    };
     const visit=(node,start,scope={parameters:{}})=>{
       if(node.type.name==='documentImage'){
         const dom=editor.view.nodeDOM(start);
@@ -1073,6 +2088,10 @@ export function installParagraphLayout(editor,profile){
         }
         return false;
       }
+      const literal=literalKind(node,scope);
+      if(literal&&profile.engine==='xelatex')decorateLiteral(node,start,literal,scope);
+      if(scope.literal==='alltt'&&node.type.name==='mathBlock')
+        signature+='|alltt-math:'+start+':'+(node.attrs?.latex??'');
       if(profile.engine==='xelatex'&&pending.length&&['mathBlock','raw','codeBlock'].includes(node.type.name)){
         const block=editor.view.nodeDOM(start);
         const slots=xeWrapInterruptionLines(block);
@@ -1095,6 +2114,8 @@ export function installParagraphLayout(editor,profile){
         }
         return false;
       }
+      if(literal)return false;
+      if(node.attrs?.algorithmLine)return false;
       if(!['paragraph','heading'].includes(node.type.name)||!node.content.size)return;
       const element=editor.view.nodeDOM(start);if(!element?.offsetWidth||getComputedStyle(element).visibility==='hidden')return false;
       const style=getComputedStyle(element);
@@ -1248,6 +2269,7 @@ export function installParagraphLayout(editor,profile){
           return;
         }
         const widthAt=line=>wrapLineWidthAt(line,{elementTop,lineHeight,baseWidth,wraps,zoom});
+        const verseBreakIndent=profile.engine==='xelatex'&&element.closest('blockquote[data-latex-environment="verse"]');
         const wrapOptions=wraps.length?{...scoped,tolerance:9999}:scoped;
         // An in-paragraph \RaggedRight/\Centering declaration is part of the
         // measured shape; the paragraph attr and document default still win at
@@ -1264,7 +2286,7 @@ export function installParagraphLayout(editor,profile){
         const paragraph=native?.paragraphs.get(start);
         const plan=paragraph
           ? nativeProseLinePlan(paragraph,native.pages.get(paragraph.rows[0].page),items)
-          : optimumParagraph(items,line=>naturalTableCell?1e6:widthAt(line)-lineIndent(line),{...wrapOptions,ragged,texFinalPass:profile.texFinalPass,emergencyStretch:scoped.emergency?texDimension(scoped.emergency,parseFloat(style.fontSize)):0});
+          : optimumParagraph(items,(line,afterForced)=>naturalTableCell?1e6:widthAt(line)-(verseBreakIndent&&afterForced?lineIndent(0):lineIndent(line)),{...wrapOptions,ragged,texFinalPass:profile.texFinalPass,emergencyStretch:scoped.emergency?texDimension(scoped.emergency,parseFloat(style.fontSize)):0});
         if(!plan){if(active.length)consume(estimate());return;}
         // The token stream ends with infinite glue and a forced penalty. If the
         // optimizer leaves them on a trailing line with no text, rendering a
@@ -1387,6 +2409,8 @@ export function installParagraphLayout(editor,profile){
             // paragraph strut; inheriting its line-height deepens every such line.
             if(item.punctuation)entries.push(Decoration.inline(item.from,item.to,{class:'tex-cjk-punctuation',style:'font:'+item.font+';line-height:0;margin-left:'+(-item.before)+'px;margin-right:'+(-item.after)+'px'}));
             if(item.dashLigature)entries.push(Decoration.inline(item.from,item.to,{style:'font-feature-settings:"dlig"'}));
+            if(item.quoteLigature)entries.push(Decoration.inline(item.from,item.to,{class:'tex-quote-ligature','data-tex-ligature':item.quoteLigature,
+              style:'font-size:0;--tex-ligature-font:'+item.font}));
             if(item.type!=='glue'||item.stretch>=1e10)continue;
             const adjusted=item.width+(last?0:line.ratio*(line.ratio<0?item.shrink:item.stretch)),size=item.cjk?adjusted:Math.max(0,adjusted);
             if(item.to>item.from)entries.push(Decoration.inline(item.from,item.to,{class:'tex-word-glue',style:'white-space:pre;word-spacing:'+(size/(item.to-item.from)-(item.spaceWidth??spaceWidth))+'px;text-indent:0'}));
@@ -1402,9 +2426,10 @@ export function installParagraphLayout(editor,profile){
                 : 'font-size:0;line-height:0';
               entries.push(Decoration.inline(end.from,end.to,{class:'tex-word-glue',style:styleValue}));
             }
-            if(end.hyphen)entries.push(widget(end.from,'tex-discretionary-hyphen'));
+            if(end.hyphen&&!end.explicit)entries.push(widget(end.from,'tex-discretionary-hyphen'));
             // A visual break is a view decoration, never a hardBreak/source edit.
             if(!end.forced)entries.push(widget(end.to,'tex-paragraph-break'));
+            else if(verseBreakIndent)entries.push(widget(end.to,'tex-interchar-glue',lineIndent(0)));
           }
         }
         signature+='|'+start+':'+baseWidth+':'+effectiveAlignment+':'+
@@ -1423,6 +2448,7 @@ export function installParagraphLayout(editor,profile){
       return part?.parameters?{language:scope.language,parameters:{...scope.parameters,...part.parameters}}:scope;
     };
     const enterScope=(block,scope)=>{
+      if(block.attrs?.allttSource||block.attrs?.latexEnvironment==='alltt')return {...scope,literal:'alltt'};
       const saved=block.attrs?.environmentSource;
       return saved?{language:saved.language??scope.language,parameters:scope.parameters}:scope;
     };
@@ -1446,6 +2472,9 @@ export function installParagraphLayout(editor,profile){
       for(let depth=0;depth<=position.depth;depth++){
         const ancestor=position.node(depth);
         if(ancestor.type.name!=='blockquote')continue;
+        if(ancestor.attrs?.allttSource||ancestor.attrs?.latexEnvironment==='alltt'){
+          scope={...scope,literal:'alltt'};continue;
+        }
         const part=ancestor.attrs?.environmentSource?.parts?.find(part=>position.index(depth)>=part.index&&position.index(depth)<part.index+part.count);
         scope={language:ancestor.attrs?.environmentSource?.language??scope.language,parameters:{...scope.parameters,...part?.parameters}};
       }

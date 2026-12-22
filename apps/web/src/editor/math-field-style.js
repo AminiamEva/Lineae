@@ -27,8 +27,12 @@ export function createFormulaField(editor) {
 // MathLive renders inside a shadow root, so the XeLaTeX Computer Modern faces
 // must be installed in each field rather than inherited from the page.
 const xeFieldStyle = `
-  :host-context([data-paragraph-profile="xelatex"]) .ML__mathit { font-family:"Lineae Math Italic 12","Latin Modern Math"; }
-  :host-context([data-paragraph-profile="xelatex"]) .ML__cmr { font-family:"Lineae Roman 12","Latin Modern Roman 12 ASCII","Latin Modern Math"; }
+  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="12"]) .ML__mathit { font-family:"Lineae Math Italic 12","Latin Modern Math"; }
+  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="12"]) .ML__cmr { font-family:"Lineae Roman 12","Latin Modern Roman 12 ASCII","Latin Modern Math"; }
+  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="10"]) .ML__mathit { font-family:"Lineae Math Italic 10","Lineae Symbol 10","Lineae Extension 10","KaTeX_Math"; }
+  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="10"]) .ML__cmr { font-family:"Lineae Roman 10","Lineae Symbol 10","Lineae Extension 10","KaTeX_Main"; }
+  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="10"]) .ML__msubsup span[style*="font-size: 70%"] .ML__mathit { font-family:"Lineae Math Italic 7","Lineae Symbol 7","Lineae Math Italic 10"; }
+  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="10"]) .ML__msubsup span[style*="font-size: 70%"] .ML__cmr { font-family:"Lineae Roman 7","Lineae Symbol 7","Lineae Roman 10"; }
   :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="12"]) .ML__msubsup span[style*="font-size: 70%"] { font-size:66.666667%!important; }
   :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="12"]) .ML__msubsup span[style*="font-size: 70%"] .ML__mathit { font-family:"Lineae Math Italic 8","Latin Modern Math"; }
   :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="12"]) .ML__msubsup span[style*="font-size: 70%"] .ML__cmr { font-family:"Lineae Roman 8","Latin Modern Roman 12 ASCII","Latin Modern Math"; }
@@ -41,6 +45,14 @@ const xeFieldStyle = `
   :host-context([data-paragraph-profile="xelatex"]) .ML__sqrt-line:before { min-height:.04em; margin-top:-.04em; }
 `;
 const commonFieldStyle = `
+  /* Chromium needs a nonempty editable box to deliver printable input.
+     MathLive clips the keyboard sink so these dimensions do not paint. */
+  .ML__keyboard-sink { min-width:1px; min-height:1px; }
+  /* Script containers use a tall zero-height strut. Chromium hit-tests that
+     empty area, so a superscript can cover the formula on the previous line.
+     Keep the painted glyphs clickable, but not the empty script box. */
+  .ML__msubsup > span, .ML__pstrut { pointer-events:none; }
+  .ML__msubsup > span .ML__mathit, .ML__msubsup > span .ML__cmr { pointer-events:auto; }
   .ML__focused .ML__focusedPromptBox { outline:1px solid currentColor; }
   .ML__text { font-family: inherit; }
   [data-lineae-script-gap] { margin-right:0 !important; }
