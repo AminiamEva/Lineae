@@ -1,4 +1,4 @@
-// Block 3C step 1: factual ownership for exercise/exam environments.
+﻿// Block 3C step 1: factual ownership for exercise/exam environments.
 // A name is granted only by a class/package the document actually loads, or by
 // a definition/theorem read from the document. Similar names (for example the
 // exam class `questions` versus an xsim custom `questions`) never share an
@@ -49,6 +49,48 @@ export const EXERCISE_ENVIRONMENT_INFO = new Map([
   ['lstsolution', [environment('lstsolution', [{kind: 'package', name: 'exsheets-listings'}], {capture: 'verbatim', external: true})]],
 ]);
 
+function stripComments(source) {
+  return String(source ?? '').replace(/(^|[^\\])%[^\r\n]*/g, '$1');
+}
+
+function pairNames(value) {
+  const out = [];
+  for (const match of String(value ?? '').matchAll(/\b(exercise-env|solution-env)\s*=\s*\{?([A-Za-z@*]+)\}?/g))
+    out.push({kind: match[1].startsWith('exercise-env') ? 'exercise' : 'solution', name: match[2]});
+  return out;
+}
+
+// Actual declarations are the only source of custom exercise pairs. Package
+// presence alone never grants `question*`, `answer`, or a custom xsim pair.
+export function exerciseDeclarations(loaded) {
+  const source = stripComments(loaded?.preamble ?? '');
+  const pairs = new Map();
+  const add = (name, entry) => {
+    if (!name) return;
+    const previous = pairs.get(name);
+    if (!previous) pairs.set(name, entry);
+    else pairs.set(name, {...entry, redefinition: previous});
+  };
+  for (const match of source.matchAll(/\\DeclareExerciseType\s*\{([^{}]+)\}\s*\{([^{}]*)\}/g)) {
+    const type = match[1].trim();
+    const names = pairNames(match[2]);
+    const exercise = names.find(item => item.kind === 'exercise')?.name;
+    const solution = names.find(item => item.kind === 'solution')?.name;
+    add(exercise, {provider: 'xsim', kind: 'custom-pair', type, role: 'exercise', solution, source: match[0]});
+    add(solution, {provider: 'xsim', kind: 'custom-pair', type, role: 'solution', exercise, source: match[0]});
+  }
+  for (const match of source.matchAll(/\\(?:New|Renew)QuSolPair\s*\{([^{}]+)\}\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}/g))
+    add(match[1].trim(), {provider: 'exsheets', kind: 'custom-pair', role: 'question',
+      solution: match[2].trim(), source: match[0]});
+  for (const match of source.matchAll(/\\(?:New|Renew)LstQuSolPair\s*\{([^{}]+)\}\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}/g))
+    add(match[1].trim(), {provider: 'exsheets-listings', kind: 'custom-lst-pair', role: 'question',
+      solution: match[2].trim(), capture: 'verbatim', external: true, source: match[0]});
+  for (const match of source.matchAll(/\\(?:New|Renew)association\s*\{([^{}]+)\}\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g))
+    add(match[1].trim(), {provider: 'answers', kind: 'association', target: match[2].trim(),
+      handle: match[3].trim(), capture: 'verbatim', external: true, source: match[0]});
+  return pairs;
+}
+
 function loadedNames(loaded, key) {
   const values = loaded?.[key] ?? [];
   return new Set(values.map(value => typeof value === 'string' ? value : value?.name).filter(Boolean));
@@ -59,11 +101,13 @@ function loadedNames(loaded, key) {
 // over every static provider fact.
 export function exerciseEnvironmentOwner(name, loaded) {
   const entries = EXERCISE_ENVIRONMENT_INFO.get(name);
-  if (!entries) return null;
+  const declared = exerciseDeclarations(loaded).get(name);
+  if (!entries && !declared) return null;
   if (loaded?.definitions?.has?.(name))
     return {name, owner: 'document', definition: loaded.definitions.get(name)};
   if (loaded?.theorems?.has?.(name))
     return {name, owner: 'document', theorem: loaded.theorems.get(name)};
+  if (declared) return {name, owner: 'raw', declared: true, facts: declared};
   const classes = loadedNames(loaded, 'documentClasses');
   const packages = loadedNames(loaded, 'packages');
   const candidates = entries.filter(entry => entry.providers.some(provider =>
@@ -81,3 +125,4 @@ export function exerciseEnvironmentFacts(name, loaded) {
   if (!entries) return null;
   return {name, entries, owner: exerciseEnvironmentOwner(name, loaded), support: 'raw'};
 }
+

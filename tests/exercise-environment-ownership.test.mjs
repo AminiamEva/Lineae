@@ -33,6 +33,19 @@ test('document definitions and theorems win over provider facts', () => {
   assert.equal(exerciseEnvironmentOwner('exer', loaded('\\documentclass{exam}')), null);
 });
 
+test('custom pairs are granted only by their actual declarations', () => {
+  const xsim = loaded('\\usepackage{xsim}\n\\DeclareExerciseType{task}{exercise-env=task, solution-env=tasksol}');
+  assert.equal(exerciseEnvironmentOwner('task', xsim).owner, 'raw');
+  assert.equal(exerciseEnvironmentOwner('tasksol', xsim).owner, 'raw');
+  assert.equal(exerciseEnvironmentOwner('question', xsim).owner, 'unresolved');
+  const exsheets = loaded('\\usepackage{exsheets}\n\\NewQuSolPair{quiz}{quizsolution}');
+  assert.equal(exerciseEnvironmentOwner('quiz', exsheets).owner, 'raw');
+  assert.equal(exerciseEnvironmentOwner('question*', exsheets).owner, 'unresolved');
+  const answers = loaded('\\usepackage{answers}\n\\Newassociation{exercise}{solutions}{ansfile}');
+  assert.equal(exerciseEnvironmentOwner('exercise', answers).owner, 'raw');
+  assert.equal(exerciseEnvironmentOwner('exercise', loaded('\\usepackage{answers}')).owner, 'unresolved');
+});
+
 test('facts keep capture and external-file boundaries explicit', () => {
   const problem = exerciseEnvironmentFacts('defproblem', loaded('\\usepackage{probsoln}'));
   assert.equal(problem.entries[0].capture, 'database');
