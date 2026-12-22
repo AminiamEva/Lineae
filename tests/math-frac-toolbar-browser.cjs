@@ -29,7 +29,7 @@ const server=createServer(async(request,response)=>{
     await page.locator('[data-shortcut="math.frac"]').click();
     await page.waitForTimeout(200);
     const value=await field.evaluate(node=>node.value);
-    assert.ok(value.startsWith('\\sqrt{\\frac'),'fraction must be inside the radical');
+    assert.match(value,/^(?:\\displaystyle\s*)?\\sqrt\{\\frac/,'fraction must be inside the radical');
     assert.doesNotMatch(value,/\\sqrt\{\}[^]*\\frac/,'fraction must not be inserted outside the radical');
     assert.deepEqual(errors,[]);
     console.log('PASS toolbar frac nests inside sqrt');

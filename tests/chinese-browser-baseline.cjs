@@ -166,9 +166,9 @@ async function saveTex(page) {
       cell?.scrollIntoView({ block: 'center' });
       return { hadCaption: Boolean(caption), captionText: caption?.textContent ?? '' };
     });
-    const cellBox = await page.locator('.ProseMirror table td').last().boundingBox();
+    const cellBox = await page.locator('.ProseMirror table tr').last().locator('td').first().boundingBox();
     if (cellBox) {
-      await page.mouse.move(cellBox.x + cellBox.width / 2, cellBox.y + cellBox.height - 2);
+      await page.mouse.move(cellBox.x + 2, cellBox.y + cellBox.height - 2);
       await page.waitForTimeout(250);
       const insert = await page.evaluate(() => {
         const button = document.querySelector('.table-insert-row');

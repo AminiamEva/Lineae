@@ -1,8 +1,8 @@
-import {localizedTitle} from '../ui/localized-control.mjs';
+import {layoutScale} from '../typesetting/layout-geometry.js';
 import { CellSelection } from '@tiptap/pm/tables';
 import { t } from '../ui/i18n.mjs';
 
-export function installTableHoverAddRow(editor, paper) {
+export function installTableHoverAddRow(editor, paper, installMove) {
   const tableButton = document.createElement('button');
   tableButton.type = 'button';
   tableButton.className = 'table-select-handle';
@@ -39,88 +39,95 @@ export function installTableHoverAddRow(editor, paper) {
   columnButton.hidden = true;
   document.body.append(columnButton);
 
-  let rowPosition = null;
-  let columnPosition = null;
   let tableWrapper = null;
-  let hideTimer = 0;
+  let anchor = null;
+  const hideInsert = () => {
+    if (!anchor) return;
+    rowButton.hidden = columnButton.hidden = true;
+    anchor = null;
+  };
   const hide = () => {
-    clearTimeout(hideTimer);
+    if (!tableWrapper) return;
+    hideInsert();
     tableButton.hidden = true;
-    rowButton.hidden = true;
-    columnButton.hidden = true;
     tableWrapper = null;
-    rowPosition = null;
-    columnPosition = null;
   };
-  const scheduleHide = () => {
-    clearTimeout(hideTimer);
-    hideTimer = setTimeout(hide, 160);
-  };
-  const positionIn = cell => {
-    try { return editor.view.posAtDOM(cell, 0); }
-    catch { return null; }
-  };
-
-  paper.addEventListener('mousemove', event => {
-    const wrapper = event.target.closest?.('.tableWrapper');
-    if (wrapper && paper.contains(wrapper)) {
-      clearTimeout(hideTimer);
-      tableWrapper = wrapper;
-      const table = wrapper.querySelector('table');
-      const rect = table.getBoundingClientRect();
-      tableButton.hidden = false;
-      tableButton.style.left = Math.max(4, rect.left - 24) + 'px';
-      tableButton.style.top = (rect.top + 2) + 'px';
-    } else {
-      tableButton.hidden = true;
-      tableWrapper = null;
-    }
-    const cell = event.target.closest?.('td,th');
-    if (!cell || !paper.contains(cell)) { scheduleHide(); return; }
-    clearTimeout(hideTimer);
+  installMove?.(tableButton, () => tableWrapper?.querySelector('table'), hide);
+  const page = paper.closest('.document-page');
+  // Fixed controls use viewport pixels. WebKit can return unzoomed rects
+  // for a zoomed document even though mouse coordinates include the zoom.
+  function viewportScale() {
+    const zoom = Number(page?.style.zoom) || 1;
+    return zoom !== 1 && Math.abs(layoutScale(page) - 1) < .001 ? zoom : 1;
+  }
+  function showHandle(table, scale) {
+    const rect = table.getBoundingClientRect();
+    tableButton.style.left = rect.left * scale - 3 + 'px';
+    tableButton.style.top = rect.top * scale - 3 + 'px';
+    tableButton.hidden = false;
+    return rect;
+  }
+  function showInsert(cell, button, tableRect, scale) {
+    const row = button === rowButton;
     const rect = cell.getBoundingClientRect();
-    const row = cell.parentElement;
-    // Hit testing can round a pointer at the last 2 CSS px of a row into the
-    // next row. Treat that top edge as the bottom edge of the previous row.
-    let target = cell;
-    let rowBottom = rect.bottom;
-    if (row.rowIndex > 0 && event.clientY <= rect.top + 7) {
-      target = row.previousElementSibling.cells[cell.cellIndex];
-      rowBottom = rect.top;
+    anchor = cell;
+    rowButton.hidden = !row;
+    columnButton.hidden = row;
+    button.style.left = (row ? tableRect.left * scale - 14 : rect.right * scale) + 'px';
+    button.style.top = (row ? rect.bottom * scale : tableRect.top * scale - 14) + 'px';
+  }
+  const controller = new AbortController();
+  const {signal} = controller;
+  document.addEventListener('mousemove', event => {
+    if (event.buttons) return;
+    if (event.target === tableButton) return hideInsert();
+    if (event.target === rowButton || event.target === columnButton) return;
+    const x = event.clientX, y = event.clientY;
+    let wrapper = event.target.closest?.('.tableWrapper') ?? tableWrapper;
+    // Allow approaching a boundary from the paper side too. A column
+    // resize grip can receive the pointer instead of the cell underneath.
+    if (!wrapper && (event.target === editor.view.dom || event.target.matches('.table-column-resize'))) {
+      wrapper = document.elementFromPoint(x+7,y-2)?.closest('.tableWrapper') ??
+        document.elementFromPoint(x-2,y+7)?.closest('.tableWrapper');
     }
-
-    if (event.clientY >= rowBottom - 7 && event.clientY <= rowBottom + 3) {
-      const position = positionIn(target);
-      if (position !== null) {
-        rowPosition = position;
-        const table = cell.closest('table').getBoundingClientRect();
-        rowButton.hidden = false;
-        rowButton.style.left = (table.left + table.width / 2) + 'px';
-        rowButton.style.top = (rowBottom + 2) + 'px';
+    const table = wrapper?.querySelector('table');
+    if (!table || !paper.contains(table)) return hide();
+    tableWrapper = wrapper;
+    const scale = viewportScale();
+    const rect = showHandle(table, scale);
+    const dx = x - rect.left * scale, dy = y - rect.top * scale;
+    // The gap between paper and controls must be traversable, including
+    // the diagonal route from the first cell to the move handle.
+    if (dx < -28 || dy < -28 || x > rect.right * scale + 7 || y > rect.bottom * scale + 7) return hide();
+    if (dx <= 7 && dy > 0) {
+      for (const row of table.rows) {
+        const cell = row.cells[0];
+        if (cell && Math.abs(cell.getBoundingClientRect().bottom * scale - y) <= 7)
+          return showInsert(cell, rowButton, rect, scale);
       }
     }
-
-    if (event.clientX >= rect.right - 7 && event.clientX <= rect.right + 3) {
-      const position = positionIn(cell);
-      if (position !== null) {
-        columnPosition = position;
-        columnButton.hidden = false;
-        columnButton.style.left = (rect.right + 2) + 'px';
-        columnButton.style.top = (rect.top + rect.height / 2 - 11) + 'px';
+    if (dy <= 7 && dx > 0 && table.rows.length) {
+      for (const cell of table.rows[0].cells) {
+        if (Math.abs(cell.getBoundingClientRect().right * scale - x) <= 7)
+          return showInsert(cell, columnButton, rect, scale);
       }
     }
-
-    if (rowButton.hidden && columnButton.hidden) scheduleHide();
+    hideInsert();
+  }, {signal});
+  document.addEventListener('mouseleave', hide, {signal});
+  window.addEventListener('scroll', hide, { passive: true, capture: true, signal });
+  window.addEventListener('resize', hide, {signal});
+  editor.on('destroy', () => {
+    controller.abort();
+    tableButton.remove();
+    rowButton.remove();
+    columnButton.remove();
   });
-  paper.addEventListener('mouseleave', scheduleHide);
-  window.addEventListener('scroll', hide, { passive: true });
-  window.addEventListener('resize', hide);
   for (const button of [tableButton, rowButton, columnButton]) {
     button.addEventListener('mousedown', event => event.preventDefault());
-    button.addEventListener('mouseenter', () => clearTimeout(hideTimer));
-    button.addEventListener('mouseleave', scheduleHide);
   }
-  tableButton.addEventListener('click', () => {
+  tableButton.addEventListener('click', event => {
+    if (event.defaultPrevented) return;
     const wrapper = tableWrapper;
     const table = wrapper?.querySelector('table');
     if (!table || !editor.view.dom.contains(table)) return;
@@ -152,17 +159,30 @@ export function installTableHoverAddRow(editor, paper) {
       hide();
     }
   });
-  rowButton.addEventListener('click', () => {
-    if (rowPosition === null) return;
-    editor.commands.setTextSelection(rowPosition);
-    editor.chain().focus(undefined,{scrollIntoView:false}).addRowAfter().run();
-    hide();
-  });
-  columnButton.addEventListener('click', () => {
-    if (columnPosition === null) return;
-    editor.commands.setTextSelection(columnPosition);
-    editor.chain().focus(undefined,{scrollIntoView:false}).addColumnAfter().run();
-    hide();
-  });
+  function insert(button) {
+    const cell = anchor;
+    if (button.hidden || !cell || !editor.view.dom.contains(cell)) return hide();
+    const table = cell.closest('table');
+    const row = cell.parentElement.rowIndex, column = cell.cellIndex;
+    const command = editor.chain().focus(undefined,{scrollIntoView:false})
+      .setTextSelection(editor.view.posAtDOM(cell,0)+1);
+    if (button === rowButton) command.addRowAfter().run();
+    else command.addColumnAfter().run();
+    // Re-resolve the preceding cell after the ProseMirror transaction.
+    // This keeps repeated clicks on the same boundary usable.
+    const update = () => {
+      const next = table.rows[row]?.cells[column];
+      if (!next || !editor.view.dom.contains(table)) return hide();
+      const scale = viewportScale();
+      showInsert(next, button, showHandle(table, scale), scale);
+    };
+    update();
+    const previous = anchor;
+    requestAnimationFrame(() => {
+      if (previous && previous === anchor && !button.hidden) update();
+    });
+  }
+  rowButton.addEventListener('click', () => insert(rowButton));
+  columnButton.addEventListener('click', () => insert(columnButton));
   return hide;
 }

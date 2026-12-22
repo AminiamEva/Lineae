@@ -12,6 +12,7 @@ import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 import { containedMathEdit, mathSourceComments } from './math-align.mjs';
 import {xeMathOptions} from '../typesetting/paragraph-parameters.mjs';
 import {parseEnvironmentDefinitions} from '../../latex/environment-definitions.mjs';
+import {packageMathMacros,physicsMathMacros,scientificFormulaProjection} from '../../latex/package-commands.mjs';
 import {commandArguments,commandParameterSlots} from '../../latex/command-signature.mjs';
 import {sourceStructure} from '../../latex/source-structure.mjs';
 import {textPatch} from './source-boundaries.mjs';
@@ -36,14 +37,20 @@ const projectedIntegralLimits = /(\\(?:i{1,3}nt|oint|idotsint))\\displaylimits(?
 
 let macroPreamble = null;
 let macroCache = {};
-function documentMathMacros(preamble) {
-  if (preamble === macroPreamble) return macroCache;
-  macroPreamble = preamble;
-  macroCache = Object.create(null);
-  const {commandDeclarations,packages}=parseEnvironmentDefinitions(preamble);
-  if(packages.some(pkg=>pkg.name==='bm')) {
-    macroCache.bm={args:1,def:'\\boldsymbol{#1}',captureSelection:false};
-  }
+let physicsOptions=null,siunitx=false;
+function documentMathMacros(preamble,latex) {
+  if (preamble!==macroPreamble) readMathMacros(preamble);
+  if(!physicsOptions)return macroCache;
+  const physics=physicsMathMacros(latex,physicsOptions.declared,physicsOptions);
+  return physics?{...macroCache,...physics}:macroCache;
+}
+function readMathMacros(preamble){
+  macroPreamble=preamble;
+  const {commandDeclarations,packages,commands}=parseEnvironmentDefinitions(preamble);
+  macroCache=packageMathMacros(packages);
+  siunitx=packages.some(pkg=>pkg.name==='siunitx')&&!commands.has('num');
+  physicsOptions=packages.some(pkg=>pkg.name==='physics')
+    ? {declared:commands,siunitx:packages.some(pkg=>pkg.name==='siunitx')} : null;
   for (const command of commandDeclarations) {
     const {name,body,operator,starred,declaration}=command;
     if (/^provide/i.test(declaration)&&Object.hasOwn(macroCache,name))continue;
@@ -56,11 +63,10 @@ function documentMathMacros(preamble) {
     const def=operator?'\\operatorname'+(starred?'*':'')+'{'+body+'}':body;
     macroCache[name] = {args, def, captureSelection: false};
   }
-  return macroCache;
 }
 
 function mathFieldSource(latex, options) {
-  const source = mathEditorSource(latex, options);
+  const source = mathEditorSource(options.numeric?.project(latex)??latex, options);
   return options.intLimits ? source.replace(integralLimits, '\\$1\\displaylimits') : source;
 }
 
@@ -785,6 +791,7 @@ export const MathNode = Node.create({
       field.setAttribute('default-mode',defaultMode);
       const usesXe=()=>editor.options.element.closest('[data-engine]')?.dataset.engine === 'xelatex';
       let baseMacros={};
+      let numberSource,numberPreamble,numeric;
       const configureField=()=>{
         const options={defaultMode,mathVirtualKeyboardPolicy:'manual',popoverPolicy:'off',inlineShortcuts:{},
           smartMode:false,smartSuperscript:false,environmentPopoverPolicy:'off',mathModeSpace:'\\space'};
@@ -800,16 +807,23 @@ export const MathNode = Node.create({
       if(configuredBeforeMount)configureField();
       function mathOptions() {
         const preamble=editor.state.doc.attrs.layoutPreamble??'';
-        return {...(usesXe()?xeMathOptions(preamble):{}),macros:documentMathMacros(preamble)};
+        const macros=documentMathMacros(preamble,node.attrs.latex);
+        if(numberSource!==node.attrs.latex||numberPreamble!==preamble){
+          numberSource=node.attrs.latex;
+          numberPreamble=preamble;
+          numeric=siunitx?scientificFormulaProjection(numberSource):null;
+        }
+        return {...(usesXe()?xeMathOptions(preamble):{}),numeric,macros:numeric?{...macros,...numeric.macros}:macros};
       }
       function editingOptions() {
         const options=mathOptions();
-        return {inline:!node.isBlock, xe:usesXe(), macros:options.macros, intLimits:options.intLimits === true &&
+        return {inline:!node.isBlock, xe:usesXe(), macros:options.macros, numeric:options.numeric, intLimits:options.intLimits === true &&
           !node.attrs.latex.includes('\\displaylimits')};
       }
       function documentValue(value) {
         const options=editingOptions();
-        return mathDocumentSource(options.intLimits?value.replace(projectedIntegralLimits,'$1'):value,node.attrs.latex,options);
+        const source=options.numeric?.restore(value)??value;
+        return mathDocumentSource(options.intLimits?source.replace(projectedIntegralLimits,'$1'):source,node.attrs.latex,options);
       }
       let appliedIntLimits=editingOptions().intLimits;
       let appliedMacros=JSON.stringify(mathOptions().macros);
@@ -910,6 +924,7 @@ export const MathNode = Node.create({
         let value = editedFieldValue(field, node.attrs.latex);
         const options=editingOptions();
         let latex = containedMathLatex(node.attrs.latex, value, field, options) ?? documentValue(value);
+        latex=options.numeric?.restore(latex)??latex;
         if(node.attrs.latex===latex&&Object.keys(options.macros).length){
           const recovered=changedMacroArgument(latex,field,options);
           if(recovered!==undefined){
@@ -989,6 +1004,8 @@ export const MathNode = Node.create({
         const model=field._mathfield?.model;
         const target=event.composedPath().find(element=>element?.dataset?.atomId);
         if (model && target) {
+          const scale=field.lineaePointerScale();
+          const x=event.clientX/scale,y=event.clientY/scale;
           let atom;
           for(let i=0;i<=field.lastOffset;i++) {
             const candidate=model.at(i);
@@ -1001,14 +1018,14 @@ export const MathNode = Node.create({
             const leaves=[...target.querySelectorAll('[data-atom-id]')].filter(leaf=>{
               if(!leaf.textContent.trim() || leaf.querySelector('[data-atom-id]'))return false;
               const r=leaf.getBoundingClientRect();
-              return event.clientX>=r.left && event.clientX<=r.right && event.clientY>=r.top && event.clientY<=r.bottom;
+              return x>=r.left && x<=r.right && y>=r.top && y<=r.bottom;
             });
             if(leaves.length===1){
               const leaf=leaves[0],rect=leaf.getBoundingClientRect();
               for(let offset=0;offset<=field.lastOffset;offset++){
                 const child=model.at(offset);
                 if(String(child?.id)!==leaf.dataset.atomId)continue;
-                const right=event.clientX>=rect.left+rect.width/2;
+                const right=x>=rect.left+rect.width/2;
                 const after=getComputedStyle(leaf).direction==='rtl'?!right:right;
                 const boundary=after?child:child.leftSibling;
                 if(boundary)coveredGlyph={atom:boundary,pointer:event.pointerId,x:event.clientX,y:event.clientY};
@@ -1018,8 +1035,8 @@ export const MathNode = Node.create({
           }
           if(!coveredGlyph && atom?.type==='genfrac') {
             const box=field.shadowRoot?.querySelector('[data-atom-id="'+atom.id+'"]')?.getBoundingClientRect();
-            if(box && Math.abs(event.clientX-box.right)<=Math.max(3,box.height*.1) &&
-                event.clientY>=box.top && event.clientY<=box.bottom) {
+            if(box && Math.abs(x-box.right)<=Math.max(3,box.height*.1) &&
+                y>=box.top && y<=box.bottom) {
               event.preventDefault(); event.stopImmediatePropagation();
               field.focus();
               field.position=model.offsetOf(atom);
@@ -1082,6 +1099,21 @@ export const MathNode = Node.create({
       });
       field.addEventListener('lineae-commit-fences', () => commitUnclosedFences(field));
 
+      for(const type of ['copy','cut'])field.addEventListener(type,event=>{
+        const projection=editingOptions().numeric;
+        const selected=field.selection;
+        if(!projection||!event.clipboardData||selected.ranges.length!==1)return;
+        const [from,to]=selected.ranges[0];
+        if(from===to)return;
+        const value=field.getValue(Math.min(from,to),Math.max(from,to));
+        const latex=projection.restore(value);
+        if(latex===value)return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        event.clipboardData.setData('text/plain',latex);
+        event.clipboardData.setData('application/x-latex',latex);
+        if(type==='cut')field.executeCommand('deleteBackward');
+      },{capture:true});
       field.addEventListener('input', commitField);
       // MathLive's keyboard sink can notify input before its model changes.
       // Commit the completed key before a subsequent command can reverse it.

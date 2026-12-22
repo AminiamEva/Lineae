@@ -1,5 +1,5 @@
 import {createPreviewControls,labelSourceZoom} from './source-presentation.js';
-import { Compartment, EditorState, Facet, RangeSet, StateField, Transaction } from '@codemirror/state';
+import { Compartment, EditorState, Facet, RangeSet, StateEffect, StateField, Transaction } from '@codemirror/state';
 import { Decoration, EditorView, GutterMarker, gutter, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentMore, indentLess, selectAll } from '@codemirror/commands';
 import { acceptCompletion, startCompletion, nextSnippetField, prevSnippetField } from '@codemirror/autocomplete';
@@ -14,6 +14,7 @@ import { undo, redo, undoDepth, redoDepth, isolateHistory } from '@codemirror/co
 import { preserveSourceEndings, sourceEolExtensions, sourceWithEndings } from './source-eol-state.js';
 import { clampFont, FONT_DEFAULT, FONT_MIN, FONT_MAX, installFontWheel } from './editor-font.mjs';
 import {sourceDiagnostics} from './source-diagnostics.mjs';
+import {compileDiagnostics} from './compile-diagnostics.mjs';
 
 class ProblemMarker extends GutterMarker {
   constructor(severity, detail) {
@@ -34,30 +35,53 @@ class ProblemMarker extends GutterMarker {
 
 const showSuggestions = Facet.define({combine:values=>values[0]??true});
 const missingStyle = Facet.define({combine:values=>values[0]??false});
-function documentProblems(state) {
+const setCompilerMarkers = StateEffect.define();
+const severityOrder = ['error','build','warning','badbox','info','suggestion'];
+function compileRange(doc,entry) {
+  if(!Number.isInteger(entry.line) || entry.line<1 || entry.line>doc.lines)return null;
+  const {from,to,text}=doc.line(entry.line);
+  if(entry.command){
+    const matches=[...text.matchAll(/\\[A-Za-z@]+/g)].filter(match=>match[0]===entry.command);
+    if(matches.length===1){
+      const start=from+matches[0].index;
+      return {from:start,to:start+entry.command.length};
+    }
+  }
+  return {from,to};
+}
+function documentProblems(state,compiled=[],local) {
   const {doc}=state;
-  const entries = sourceDiagnostics(doc.toString(),{suggestions:state.facet(showSuggestions),missingLyryxStyle:state.facet(missingStyle)})
+  const entries = local ?? sourceDiagnostics(doc.toString(),{suggestions:state.facet(showSuggestions),missingLyryxStyle:state.facet(missingStyle)})
     .concat(latexSyntaxDiagnostics(state)).sort((a,b)=>a.from-b.from);
+  const marked=entries.slice();
+  for(const entry of compiled){
+    const range=compileRange(doc,entry);
+    if(range)marked.push({...entry,...range});
+  }
   const lines = new Map();
-  for (const entry of entries) {
+  for (const entry of marked) {
     const from = doc.lineAt(entry.from).from;
     const line = lines.get(from) ?? [];
     line.push(entry);
     lines.set(from, line);
   }
   const markers = RangeSet.of([...lines].map(([from, line]) => new ProblemMarker(
-    ['error','warning','info','suggestion'].find(severity=>line.some(entry=>entry.severity===severity)),
+    severityOrder.find(severity=>line.some(entry=>entry.severity===severity)),
     line.map(entry => t(entry.detailZh??entry.detail,entry.detail)).join('\n'),
   ).range(from)), true);
-  return {entries, markers};
+  return {entries, markers, marked, compiled};
 }
 
 const problemsState = StateField.define({
   create: documentProblems,
-  update: (previous, tr) => tr.docChanged || tr.startState.facet(showSuggestions)!==tr.state.facet(showSuggestions) ||
-    tr.startState.facet(missingStyle)!==tr.state.facet(missingStyle)
-    ? documentProblems(tr.state) : previous,
-  provide: field => EditorView.decorations.from(field, ({entries}) => Decoration.set(entries.map(entry =>
+  update(previous,tr) {
+    if(tr.docChanged)return documentProblems(tr.state);
+    const effect=tr.effects.find(item=>item.is(setCompilerMarkers));
+    const recheck=tr.startState.facet(showSuggestions)!==tr.state.facet(showSuggestions) ||
+      tr.startState.facet(missingStyle)!==tr.state.facet(missingStyle);
+    return effect || recheck ? documentProblems(tr.state,effect?.value??previous.compiled,recheck?undefined:previous.entries) : previous;
+  },
+  provide: field => EditorView.decorations.from(field, ({marked}) => Decoration.set(marked.filter(entry=>entry.to>entry.from).map(entry =>
     Decoration.mark({class:'tex-problem-range', attributes:{'data-severity':entry.severity}}).range(entry.from,entry.to),
   ), true)),
 });
@@ -118,7 +142,7 @@ function element(tag, className) {
   return node;
 }
 
-export function createSourceWorkspace({ page, render, metadata, previewRange, sourceRange, onChange = () => {}, onLayout = () => {}, onPreviewZoom = () => {}, getPreferences = () => null, onSourceFontChange = () => {}, onStatusChange = () => {}, onFind, missingLyryxStyle = () => false, configurableKeys = false }) {
+export function createSourceWorkspace({ page, render, metadata, previewRange, sourceRange, openProblemFile, onChange = () => {}, onLayout = () => {}, onPreviewZoom = () => {}, getPreferences = () => null, onSourceFontChange = () => {}, onStatusChange = () => {}, onFind, missingLyryxStyle = () => false, configurableKeys = false }) {
   const lifecycle = new AbortController();
   const panel = element('section', 'tex-workspace');
   panel.hidden = true;
@@ -144,7 +168,19 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
   dockToggle.append(icon('list'));
   const problemsTitle = element('h2', 'tex-problems-title');
   const problemsList = element('ul', 'tex-problems-list');
-  problems.append(problemsTitle, problemsList);
+  const problemTools=element('div','tex-problems-tools');
+  const filter=element('select','tex-problems-filter');
+  const previous=element('button','tex-problem-previous');
+  const next=element('button','tex-problem-next');
+  previous.type=next.type='button';
+  previous.append(icon('chevronUp'));
+  next.append(icon('chevronDown'));
+  problemTools.append(problemsTitle,filter,previous,next);
+  const rawLog=element('details','tex-problems-log');
+  const logTitle=element('summary','tex-problems-log-title');
+  const logText=element('pre','tex-problems-log-text');
+  rawLog.append(logTitle,logText);
+  problems.append(problemTools, problemsList,rawLog);
   problemsDock.append(dockToggle,problems);
   problemsDock.addEventListener('keydown',event=>{
     if(event.key==='Escape'){event.stopPropagation();toggleProblems(false);}
@@ -184,18 +220,76 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
   let shared;
   const suggestions=new Compartment();
   const packages=new Compartment();
-  let renderedProblems, problemsLanguage;
-  const diagnostics = () => view?.state.field(problemsState, false)?.entries ?? null;
-  function toggleProblems(open) {
+  let renderedProblems, problemsLanguage, compiled=[], selectedProblem;
+  const diagnostics = () => panel.hidden ? null : view?.state.field(problemsState, false)?.entries ?? null;
+  function syncCompilerMarkers(){
+    if(panel.hidden)return;
+    const state=view?.state.field(problemsState,false);
+    if(!state)return;
+    const path=metadata().path;
+    const markers=compiled.filter(entry=>entry.file===path && entry.line);
+    if(state.compiled.length || markers.length)view.dispatch({effects:setCompilerMarkers.of(markers)});
+  }
+  function setCompileDiagnostics({items,mainFile,build,snapshot}){
+    if(!items.length && !compiled.length)return;
+    const ambiguous=snapshot?.files?.some(file=>file.path!==mainFile && /\.tex$/i.test(file.path));
+    const hadError=compiled.some(entry=>entry.severity==='error'||entry.severity==='build');
+    compiled=compileDiagnostics(items,{mainFile:ambiguous?null:mainFile,build,tool:build?'rtex':'LuaLaTeX'});
+    // A standalone project fragment is compiled inside an inherited preamble.
+    // Only the lines in its own body belong to the file being edited.
+    if(snapshot?.fragment){
+      const {start,source}=snapshot.fragment;
+      const prefix=start.split(/\r\n?|\n/).length-1;
+      const last=prefix+source.split(/\r\n?|\n/).length;
+      for(const entry of compiled){
+        if(entry.file!==mainFile || !entry.line)continue;
+        if(entry.line<=prefix || entry.line>last){entry.file=undefined;continue;}
+        entry.line-=prefix;
+        if(entry.endLine)entry.endLine=Math.min(last,entry.endLine)-prefix;
+      }
+    }
+    logText.textContent=items.map(item=>{
+      const location=[item.file,item.line].filter(Boolean).join(':');
+      return [location,item.message,item.context,item.diagnosticTail].filter(Boolean).join('\n');
+    }).join('\n\n');
+    rawLog.hidden=!logText.textContent;
+    if(rawLog.hidden)rawLog.open=false;
+    selectedProblem=null;
+    renderedProblems=undefined;
+    // Source edits can invalidate diagnostics inside CodeMirror's update listener.
+    queueMicrotask(syncCompilerMarkers);
+    if(!hadError && compiled.some(entry=>entry.severity==='error'||entry.severity==='build')){
+      filter.value='';
+      toggleProblems(true,false);
+    }else refreshProblems();
+  }
+  rawLog.hidden=true;
+  filter.addEventListener('change',()=>{
+    renderedProblems=undefined;
+    selectedProblem=null;
+    refreshProblems();
+    problems.scrollTop=0;
+  });
+  function stepProblem(delta){
+    const targets=[...problemsList.querySelectorAll('.tex-problem-jump:not([data-unlocated])')];
+    if(!targets.length)return;
+    const current=targets.findIndex(button=>button.getAttribute('aria-current')==='true');
+    const index=current<0?(delta>0?0:targets.length-1):(current+delta+targets.length)%targets.length;
+    targets[index].click();
+  }
+  previous.onclick=()=>stepProblem(-1);
+  next.onclick=()=>stepProblem(1);
+  function toggleProblems(open,moveFocus=true) {
     problemsDock.hidden=!open;
     for(const button of [summary,dockToggle])button.setAttribute('aria-expanded',String(open));
     if(open){
       renderedProblems=undefined;
       refreshProblems();
-      (problemsList.querySelector('.tex-problem-jump') ?? dockToggle).focus();
+      problems.scrollTop=0;
+      if(moveFocus)(problemsList.querySelector('.tex-problem-jump') ?? dockToggle).focus();
     }else{
       problemsList.replaceChildren();
-      if(!summary.hidden)summary.focus();
+      if(moveFocus&&!summary.hidden)summary.focus();
     }
   }
   function updatePackageProblems() {
@@ -206,15 +300,21 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     refreshProblems();
   }
   function refreshProblems() {
-    if(panel.hidden)return;
-    const entries = diagnostics();
+    const local = diagnostics();
     const language = document.documentElement.lang;
-    if (renderedProblems === entries && problemsLanguage === language) return;
-    renderedProblems = entries;
+    if (renderedProblems === local && problemsLanguage === language) return;
+    renderedProblems = local;
     problemsLanguage = language;
-    summary.hidden=false;
-    code.toggleAttribute('data-has-problems',Boolean(entries?.length));
-    const severityNames={error:t('错误','Error'),warning:t('警告','Warning'),info:t('信息','Info'),suggestion:t('建议','Suggestion')};
+    summary.hidden=panel.hidden&&!compiled.length;
+    if(summary.hidden){
+      if(!problemsDock.hidden)toggleProblems(false,false);
+      return;
+    }
+    const entries=compiled.length ? compiled.concat(local??[]).sort((a,b)=>severityOrder.indexOf(a.severity)-severityOrder.indexOf(b.severity)) : local;
+    code.toggleAttribute('data-has-problems',Boolean(local?.length||compiled.some(entry=>entry.file===metadata().path&&entry.line)));
+    const severityNames={error:t('错误','Error'),build:t('构建故障','Build failure'),warning:t('警告','Warning'),badbox:t('排版问题','Bad box'),info:t('信息','Info'),suggestion:t('建议','Suggestion')};
+    const options=[];
+    if(!problemsDock.hidden)options.push(new Option(t('全部','All')+' · '+(entries?.length??0),''));
     const labels=[];
     const totals=[];
     for(const [severity,name] of Object.entries(severityNames)){
@@ -224,9 +324,10 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       badge.dataset.severity=severity;
       const formatted=count.toLocaleString(language||undefined);
       const label=name+' · '+formatted;
+      if(!problemsDock.hidden)options.push(new Option(label,severity));
       labels.push(label);
       badge.title=label;
-      badge.append(icon(severity),formatted);
+      badge.append(icon(({badbox:'layout',build:'settings'})[severity]??severity),formatted);
       totals.push(badge);
     }
     const heading=t('问题','Problems');
@@ -237,6 +338,17 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     dockToggle.title=t('收起问题窗口','Close Problems');
     dockToggle.setAttribute('aria-label',dockToggle.title);
     if(problemsDock.hidden)return;
+    const selected=filter.value;
+    filter.replaceChildren(...options);
+    if(options.length>2&&options.some(option=>option.value===selected))filter.value=selected;
+    filter.hidden=options.length<=2;
+    filter.setAttribute('aria-label',t('筛选问题','Filter problems'));
+    logTitle.textContent=t('编译诊断原文','Raw compiler messages');
+    previous.title=t('上一个问题','Previous problem');
+    next.title=t('下一个问题','Next problem');
+    for(const button of [previous,next])button.setAttribute('aria-label',button.title);
+    const visible=(entries??[]).filter(entry=>!filter.value||entry.severity===filter.value);
+    previous.hidden=next.hidden=visible.filter(entry=>!entry.tool||entry.file&&entry.line).length<2;
     const suggestionsCount = entries?.filter(entry => entry.severity === 'suggestion').length ?? 0;
     problemsTitle.textContent = heading + (suggestionsCount ? ' · ' + t(suggestionsCount+' 个建议', suggestionsCount+(suggestionsCount===1?' suggestion':' suggestions')) : '');
     problems.setAttribute('aria-label', problemsTitle.textContent);
@@ -246,21 +358,45 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       problemsList.replaceChildren(empty);
       return;
     }
-    problemsList.replaceChildren(...(entries ?? []).map(entry => {
+    problemsList.replaceChildren(...visible.map(entry => {
       const row = element('li', 'tex-problem');
       row.dataset.severity = entry.severity;
-      const {number,from} = view.state.doc.lineAt(entry.from);
       const jump = element('button', 'tex-problem-jump');
       jump.type = 'button';
       const kind = severityNames[entry.severity];
       const location = element('span', 'tex-problem-location');
-      location.textContent = kind + ' · ' + t('行','Ln') + ' ' + number + ':' + (entry.from - from + 1);
+      const ln=t('行','Ln')+' ';
+      if(entry.tool){
+        const file=entry.file===metadata().path?metadata().name:entry.file;
+        const range=entry.line?ln+entry.line+(entry.endLine>entry.line?'–'+entry.endLine:''):'';
+        location.textContent=[kind,entry.tool,file,range].filter(Boolean).join(' · ');
+        row.dataset.source='compiler';
+        jump.toggleAttribute('data-unlocated',!entry.file||!entry.line);
+      }else{
+        const {number,from}=view.state.doc.lineAt(entry.from);
+        location.textContent = kind + ' · ' + ln + number + ':' + (entry.from - from + 1);
+      }
+      if(entry===selectedProblem)jump.setAttribute('aria-current','true');
       jump.append(location, document.createTextNode(t(entry.messageZh??entry.message,entry.message) +
-        (entry.environment?' · '+entry.environment:'')));
-      jump.addEventListener('click', () => {
+        (entry.command?' · '+entry.command:entry.environment?' · '+entry.environment:'')));
+      jump.addEventListener('click', async () => {
+        let range=entry;
+        selectedProblem=entry;
+        problemsList.querySelector('[aria-current]')?.removeAttribute('aria-current');
+        jump.setAttribute('aria-current','true');
+        jump.scrollIntoView({block:'nearest'});
+        if(entry.tool){
+          if(!entry.file || !entry.line || !await openProblemFile?.(entry.file) || panel.hidden ||
+              metadata().path!==entry.file || !(range=compileRange(view.state.doc,entry))){
+            jump.toggleAttribute('data-unlocated',true);
+            expand.click();
+            return;
+          }
+          if(selectedProblem!==entry)return;
+        }
         if(previewOnly){previewOnly=false;layout();}
-        view.dispatch({selection:{anchor:entry.from,head:entry.to},
-          effects:EditorView.scrollIntoView(entry.from,{y:'center'})});
+        view.dispatch({selection:{anchor:range.from,head:range.to},
+          effects:EditorView.scrollIntoView(range.from,{y:'center'})});
         focus();
       });
       const detail = element('p', 'tex-problem-detail');
@@ -585,11 +721,18 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       lastRendered = undefined;
       if (session) { view.scrollDOM.scrollTop = session.top; view.scrollDOM.scrollLeft = session.left; }
       updatePackageProblems();
+      syncCompilerMarkers();
       refresh();
       updatePreview();
     },
     mountStatus({metrics,counts,notices}){counts.before(summary);metrics.append(foot);notices.append(message);},
     problemsDock,
+    setCompileDiagnostics,
+    showProblems(){
+      if(summary.hidden)return;
+      filter.value='';
+      toggleProblems(true);
+    },
     setPreviewZoom,
     get hidden() { return panel.hidden; },
     get split() { return expanded; },
@@ -667,6 +810,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       }
       panel.hidden = false;
       replace(text);
+      syncCompilerMarkers();
       page.hidden = true;
       lastRendered = mounted ? text : undefined;
       message.textContent = '';
@@ -682,9 +826,9 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       // Collapsing Split runs layout. Close the workspace before layout can
       // render the outgoing source over the active document.
       panel.hidden = true;
-      summary.hidden = true;
-      if(!problemsDock.hidden)toggleProblems(false);
+      if(!problemsDock.hidden)toggleProblems(false,false);
       renderedProblems=undefined;
+      refreshProblems();
       if (expanded) setExpanded(false);
       foot.hidden=true;
       message.hidden=true;
@@ -711,6 +855,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       divider.setAttribute('aria-label',t('LaTeX / 预览','LaTeX / Preview'));
       previewControls.relocalize();
       if (!panel.hidden) refresh();
+      else refreshProblems();
     },
     error(text) { message.textContent = text; },
   };

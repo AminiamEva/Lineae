@@ -113,7 +113,7 @@ async function check(browser, wrap) {
     await waitStable();
     const beforeHover = await read(page);
     const cellBox = await cell.boundingBox();
-    await page.mouse.move(cellBox.x + cellBox.width - 2, cellBox.y + cellBox.height / 2);
+    await page.mouse.move(cellBox.x + cellBox.width - 2, cellBox.y + 2);
     await page.waitForTimeout(450);
     const afterColumnHover = await read(page);
     assert.ok(Math.abs(afterColumnHover.documentCellTop - beforeHover.documentCellTop) < 3,
@@ -121,7 +121,7 @@ async function check(browser, wrap) {
     assert.equal(afterColumnHover.layouts, beforeHover.layouts,
       `hovering the column control must not repaginate (wrap=${wrap})`);
 
-    await page.mouse.move(cellBox.x + cellBox.width / 2, cellBox.y + cellBox.height - 2);
+    await page.mouse.move(cellBox.x + 2, cellBox.y + cellBox.height - 2);
     await page.waitForTimeout(450);
     const afterRowHover = await read(page);
     assert.ok(Math.abs(afterRowHover.documentCellTop - beforeHover.documentCellTop) < 3,

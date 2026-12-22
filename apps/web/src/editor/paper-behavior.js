@@ -1,6 +1,7 @@
 import {documentNumbers} from '../../latex/document-numbering.mjs';
 import {headingOutline} from '../../latex/heading-numbering.mjs';
 import {textEnvironmentNames} from '../../latex/text-environments.mjs';
+import {framedBoxAttributes} from '../../latex/framed-boxes.mjs';
 import {resolveChineseProfile} from '../../latex/chinese-profile.mjs';
 import {counterProfile} from '../../latex/counter-profile.mjs';
 import {appendixConfiguration,isAppendixEnvironmentNode} from '../../latex/appendix-package.mjs';
@@ -951,6 +952,13 @@ export const PaperBehavior = Extension.create({
           },
           renderHTML:({environmentSource})=>environmentSource?{'data-environment-source':JSON.stringify(environmentSource)}:{},
         },
+        environmentFrame:{
+          default:null,
+          parseHTML:element=>{
+            try{return JSON.parse(element.dataset.environmentFrame??'null');}catch{return null;}
+          },
+          renderHTML:({environmentFrame})=>framedBoxAttributes(environmentFrame),
+        },
         environmentParameters:{
           default:null,
           parseHTML:element=>{
@@ -1391,6 +1399,16 @@ export const PaperBehavior = Extension.create({
           default: 1,
           parseHTML: element => Number(element.dataset.tableScale) || 1,
           renderHTML: attributes => ({ 'data-table-scale': String(attributes.tableScale ?? 1) }),
+        },
+        tableGap: {
+          default: null,
+          parseHTML: element => Number(element.dataset.tableGap) || null,
+          renderHTML: attrs => attrs.tableGap ? { 'data-table-gap': attrs.tableGap } : {},
+        },
+        tableOffset: {
+          default: null,
+          parseHTML: element => element.hasAttribute('data-table-offset') ? Number(element.dataset.tableOffset) : null,
+          renderHTML: attrs => attrs.tableOffset == null ? {} : { 'data-table-offset': attrs.tableOffset },
         },
         captionEnabled: {
           default: false,

@@ -21,7 +21,7 @@ import {appendPageRegionGuides} from '../ui/page-region-guides.mjs';
 import { kernelFloatParameters, floatPageStyleFromSource, planFloatColumn, planPagination, planPageProperties, planTableRows, namedFontSizes, namedTableFontMetrics, listGeometryFor, resolveListLayout, listItemLabelBox, listItemFirstIndent, listLabelText, setspaceBaseline } from '../../latex/typeset-layout.mjs';
 import { footnotePackageConfiguration, assignFootnoteMarks, footnoteAreaLayout, splitFootnoteArea } from '../../latex/footnotes.mjs';
 import { lineNumberPackageConfiguration, marginNotePackageConfiguration, cloneLineState, applyLineNumberEvent, applyMarginNoteEvent, lineNumberCommandAt, marginNoteCommandAt, assignLineNumbers, planMarginNotes, marginNoteSide, marginNoteText, publishLineLabels, readTexLength } from '../../latex/line-notes.mjs';
-import { isColumnBreakSource, multicolumnLengthPx, planMulticolumn, readMulticolumnConfiguration } from '../../latex/multicols.mjs';
+import { columnBreakAt, multicolumnLengthPx, planMulticolumn, readMulticolumnConfiguration } from '../../latex/multicols.mjs';
 import { ancestorListOrdinals, enumitemHierarchy, enumitemModel, listVariantLabel, listVariantMarker, parseEnumitemDeclarations, parseEnumitemOptions, pifontLabelCode } from '../../latex/list-numbering.mjs';
 import { readPageSetup } from '../../latex/geometry.mjs';
 import { setSerializationClass } from './latex-codec.js';
@@ -530,11 +530,7 @@ function multicolumnBreakSource(element) {
   if (!element?.matches?.('[data-raw]')) return null;
   let source = element.dataset.rawSource ?? element.textContent;
   try { source = JSON.parse(source); } catch {}
-  return isColumnBreakSource(source) ? String(source) : null;
-}
-
-function paragraphColumnBreak(element) {
-  return /\\col(?:umn)?break\b/.test(element?.textContent ?? '');
+  return columnBreakAt(String(source).trim());
 }
 
 function measureMulticolumnContent(editor, element, pageRect, zoom) {
@@ -552,7 +548,8 @@ function measureMulticolumnContent(editor, element, pageRect, zoom) {
   };
   for (let index = startIndex; index < children.length; index++) {
     const child = children[index];
-    if (multicolumnBreakSource(child)) { pendingBreak = true; continue; }
+    const columnBreak=multicolumnBreakSource(child);
+    if (columnBreak) { pendingBreak ||= columnBreak.priority===4; continue; }
     if (!child.getClientRects().length) continue;
     if (child.matches('.math-display')) {
       const rect = unscaledRect(child, pageRect, zoom);
@@ -563,6 +560,9 @@ function measureMulticolumnContent(editor, element, pageRect, zoom) {
     }
     if (child.tagName === 'P') {
       const rect = unscaledRect(child, pageRect, zoom);
+      const breakPositions=[...child.querySelectorAll('[data-column-break="4"]')].flatMap(marker=>{
+        try{return [editor.view.posAtDOM(marker,0)];}catch{return [];}
+      });
       let measured = null;
       try { measured = paragraphLines(editor, child,
         {top: rect.top, height: rect.height}, pageRect, zoom); } catch {}
@@ -573,13 +573,15 @@ function measureMulticolumnContent(editor, element, pageRect, zoom) {
             height: lineIndex === measured.length - 1
               ? Math.max(1, rect.top + rect.height - line.top) : line.height}, index,
             false, inkOffset);
+          const next=measured[lineIndex+1]?.position??Infinity;
+          if(breakPositions.some(position=>position>=line.position&&position<next))pendingBreak=true;
         }
       } else {
         let position = rect.top;
         try { position = editor.view.posAtDOM(child, 0); } catch {}
         pushLine({position, top: rect.top, height: Math.max(1, rect.height)}, index);
+        if(breakPositions.length)pendingBreak=true;
       }
-      if (paragraphColumnBreak(child)) pendingBreak = true;
       continue;
     }
     if (child.matches('ul,ol,dl')) {
@@ -1607,7 +1609,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const classSize=engineProfile.engine==='xelatex'?profile.classSize:
       /(?:^|,)\s*12pt\s*(?:,|$)/.test(classOptions)?12:/(?:^|,)\s*11pt\s*(?:,|$)/.test(classOptions)?11:10;
     page.dataset.classSize=String(classSize);
-    setFormulaProfile(editable,engineProfile.engine,classSize);
+    // ctex's default 10.5 big points still use 7pt and 5pt scripts.
+    const mathSize=classSize===10 && parseFloat(profile.fontSize)===10.5 ? 10.5*72.27/72 : classSize;
+    setFormulaProfile(editable,engineProfile.engine,mathSize);
     page.style.setProperty('--table-caption-intextsep',/\\setlength\s*\{\\intextsep\}/.test(preamble)||classSize!==12
       ?'var(--image-intextsep)':engineProfile.engine==='xelatex'?(14*texPx)+'px':'14pt');
     // Standard classes place chapter text on a fixed baseline grid after

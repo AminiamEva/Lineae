@@ -101,3 +101,19 @@ test('math edit in one cell leaves sibling cells byte-identical', () => {
   assert.ok(applied.includes('keep'));
   assert.ok(applied.includes('$y_i$'));
 });
+
+test('nested root indices in a table cell protect inner closing brackets in TeX', () => {
+  const table = String.raw`\begin{tabular}{ll}
+$x$ & $\sqrt[{\sqrt[3]{a}}]{b}$ \\
+\end{tabular}`;
+  const {source, doc} = fullDocument(table);
+  const edited = structuredClone(doc);
+  const slot = '\\placeholder{}';
+  firstMath(edited).attrs.latex = `\\sqrt[\\sqrt[\\sqrt[${slot}]{${slot}}]{${slot}}]{${slot}}`;
+  const written = apply(source,richSourceChanges(sourceProjection(source,doc),edited));
+  const expected = String.raw`\sqrt[{\sqrt[{\sqrt[]{}}]{}}]{}`;
+  assert.equal(written,source.replace('$x$', '$'+expected+'$'));
+  const reopened = {type:'doc',content:parseDocument(written).blocks.flatMap(importBlocks)};
+  assert.equal(firstMath(reopened).attrs.latex,expected);
+  assert.equal(serialize(reopened),serialize(edited));
+});

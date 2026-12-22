@@ -2,7 +2,7 @@
 // the native selection onto the next row without moving the model position.
 const clickedEnds=new WeakMap();
 export function rememberLineEnd(view,end){
-  if(!end?.upstream || !end.endpoint){clickedEnds.delete(view);return;}
+  if(!end?.upstream || !end.endpoint || end.endpoint.node.data[end.endpoint.offset]==='\n'){clickedEnds.delete(view);return;}
   clickedEnds.set(view,{doc:view.state.doc,head:view.state.selection.head,...end.endpoint});
 }
 export function clickedLineEndRect(view){
@@ -51,12 +51,20 @@ export function visualLineEnd(view,block,x,y){
   if(text){
     // Search the clicked text run itself. Its PM position can be shared
     // with layout widgets whose DOM rectangles belong to another line.
+    // Adjacent code lines can overlap by a pixel. Compare against the row centre.
+    const code=model.type.name==='codeBlock';
+    const limit=code?(rect.top+rect.bottom)/2:rect.bottom-1;
     let lo=1,hi=node.length;
     while(lo<hi){
       const mid=Math.ceil((lo+hi)/2);
       range.setStart(node,mid-1);range.setEnd(node,mid);
-      if(range.getBoundingClientRect().top<rect.bottom-1)lo=mid;else hi=mid-1;
+      // WebKit may include the previous row's trailing edge for a newline.
+      const boxes=code && node.data[mid-1]==='\n' && range.getClientRects();
+      const box=boxes?.length?boxes[boxes.length-1]:range.getBoundingClientRect();
+      if(box.top<limit)lo=mid;else hi=mid-1;
     }
+    // A literal line break belongs to this row, but typing must precede it.
+    if(code && node.data[lo-1]==='\n')lo--;
     endpoint={node,offset:lo};
     pos=view.posAtDOM(node,lo);
   }else{

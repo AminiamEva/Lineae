@@ -19,7 +19,7 @@ export function showMacroArguments({source,command,call,commit}){
     const row=document.createElement('div');
     row.className='macro-argument';
     const label=document.createElement('label'),caption=document.createElement('span');
-    caption.textContent=t('参数 ','Argument ')+(index+1);
+    caption.textContent=slot.label?t(...slot.label):t('参数 ','Argument ')+(index+1);
     const value=document.createElement('textarea');
     value.dataset.uiControl='field';
     value.rows=2;

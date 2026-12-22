@@ -1,4 +1,5 @@
-import { createCaretMotion, measurePage } from './caret-motion.js';
+import { createCaretMotion } from './caret-motion.js';
+import {layoutScale} from '../typesetting/layout-geometry.js';
 import {emptyParagraphMarkX,markCenter,paragraphMarkAlignment} from './paragraph-marks.mjs';
 import {nativeEditMetrics,textBoundary} from '../ui/native-edit-metrics.mjs';
 
@@ -245,7 +246,7 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
     caretOrigin=null;
     caretActivity=false;
     rowDirection=undefined;
-    const {pageRect,zoom}=measurePage(page);
+    const pageRect=page.getBoundingClientRect(),zoom=layoutScale(page)||1;
     if (composing) {
       // Save the native caret from the last displayed preedit frame. A final
       // compositionupdate and compositionend can arrive before the next paint.
@@ -355,7 +356,7 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
       marksOverlay.style.display='none';
       return;
     }
-    const {pageRect,zoom}=measurePage(page);
+    const pageRect=page.getBoundingClientRect(),zoom=layoutScale(page)||1;
     const visible=enabled && pageRect.width && pageRect.height;
     marksOverlay.style.display=visible?'':'none';
     if (!visible) {
@@ -397,6 +398,7 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
       return match&&editable.contains(match)?[match]:[];
     };
     for (const block of markedBlocks('p,h1,h2,h3,pre')) {
+      if(block.closest('td,th'))continue;
       if(block.closest('[data-project-region]')&&(!block.getClientRects().length||getComputedStyle(block).visibility==='hidden'))continue;
       const bounds=local(block.getBoundingClientRect());
       if(bounds.bottom<visibleTop || bounds.top>visibleBottom || bounds.right<0 || bounds.left>width)continue;
@@ -439,9 +441,16 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
           endY=center(endPoint);
           if(endPoint && !trailingMargin)endX=(endPoint.x-pageRect.left)/zoom;
         }
+        // A formula can make the first line much taller than line-height.
+        // Its indentation mark belongs beside the formula, not the top bar.
+        const first=block.firstChild?.classList?.contains('ProseMirror-separator')
+          ?block.firstChild.nextSibling:block.firstChild;
+        if(first?.classList?.contains('math-inline')){
+          const field=local((first.querySelector('math-field')??first).getBoundingClientRect());
+          y=(field.top+field.bottom)/2;
+        }
         if(!rect)endX=emptyParagraphMarkX(bounds.left,bounds.right,align,endX);
         const mark=shape('text',{
-          // The caret keeps its screen width when the paper is zoomed out.
           x:endX+Math.max(3,5/zoom),
           y:endY,
           'font-size':lineHeight*.55,

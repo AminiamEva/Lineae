@@ -1,6 +1,6 @@
 import {matchingRasterHit,rasterContains,registeredRasterHits,stagedRasterPath} from './raster-assets.mjs';
 import {nativeFontFace} from './font-collection.mjs';
-import {alignPageCanvas,sizePageCanvas,CSS_PER_SP,SP_PER_BP} from './page-pixels.mjs';
+import {alignPageCanvas,sizePageCanvas,previewEmptyRadical,CSS_PER_SP,SP_PER_BP} from './page-pixels.mjs';
 import {FontStore,Painter,inexactReason} from './upstream/webview/render.ts';
 import {fontKey} from './upstream/src/fontKey.ts';
 import {parseMapFile,parseEncFile,type1Outlines} from './upstream/src/type1.ts';
@@ -13,7 +13,7 @@ import {indentStroke,markCenter} from '../../editor/paragraph-marks.mjs';
 
 // Strict read-only full-page adapter. No browser font fallback or inferred
 // glyph positions: a page is shown only when all its resources are exact.
-export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragraphIndent,onPaint,onFrame,onError,onMathHit,onImageHit,onDrawingHit,onReferenceHit,proseRanges,foldLabel,onExpandFile,canPresent,canWarmParagraph}) {
+export function installNativePages({host,previewEmptyRoots,getFont,getTypeOneFont,getRaster,paragraphIndent,onPaint,onFrame,onError,onMathHit,onImageHit,onDrawingHit,onReferenceHit,proseRanges,foldLabel,onExpandFile,canPresent,canWarmParagraph}) {
   let generation=0,zoom=.75,revision=-1,layoutVersion=-1;
   let fonts=new FontStore();
   const imageResources=new Map(),imageLoads=new Map();
@@ -454,8 +454,8 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
     const {dl}=entry;
     const {width,height,dpr}=pageSize(dl);
     const rows=warm?.pages.get(Number(entry.dom.dataset.nativePage));
-    const previous=entry.painted;
-    if(previous?.dl===dl&&previous.rows===rows&&previous.zoom===zoom&&previous.dpr===dpr)return null;
+    const previous=entry.painted,emptyRoots=previewEmptyRoots?.();
+    if(previous?.dl===dl&&previous.rows===rows&&previous.emptyRoots===emptyRoots&&previous.zoom===zoom&&previous.dpr===dpr)return null;
     const back=entry.back??=document.createElement('canvas');
     sizePageCanvas(back,width,height,dpr);
     const ctx=back.getContext('2d');
@@ -471,21 +471,21 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
     for(const [index,line] of (dl.lines??[]).entries()){
       const replacement=rows?.get(index);
       if(replacement)painter.draw(warm.dl,replacement.line.items,replacement.dx,replacement.dy);
-      else painter.draw(dl,line.items);
+      else painter.draw(dl,emptyRoots?previewEmptyRadical(line,dl.fonts):line.items);
     }
-    return {width,height,dpr,rows,dl,rasterHits};
+    return {width,height,dpr,rows,dl,rasterHits,emptyRoots};
   }
 
   function publishPaint(entry,paint){
     const {canvas,back}=entry;
     if(paint){
-      const {width,height,dpr,rows,dl,rasterHits}=paint;
+      const {width,height,dpr,rows,dl,rasterHits,emptyRoots}=paint;
       sizePageCanvas(canvas,width,height,dpr);
       const front=canvas.getContext('2d');
       front.resetTransform();
       front.drawImage(back,0,0);
       entry.rasterHits=rasterHits;
-      entry.painted={dl,rows,zoom,dpr};
+      entry.painted={dl,rows,zoom,dpr,emptyRoots};
       drawIndentMarks(entry,rows);
     }
     entry.dom.dataset.paintRevision=String(warm?.revision??revision);

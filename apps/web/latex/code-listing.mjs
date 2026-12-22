@@ -1,5 +1,7 @@
 import {groupEnd, literalEnvironmentClose} from './source-structure.mjs';
 
+const languageName = /^[A-Za-z0-9+_.#-]+$/;
+
 // Keep opaque option values intact, including commas inside TeX groups.
 function optionFields(source) {
   const fields = [];
@@ -21,16 +23,16 @@ function optionFields(source) {
 }
 
 export function codeListing(source) {
-  const open = /^\s*\\begin\{(lstlisting|verbatim)\}[ \t]*/.exec(source);
+  const open = /^\s*\\begin\{(lstlisting|minted|verbatim)\}[ \t]*/.exec(source);
   if (!open) return null;
   const environment = open[1], optionsAt = open[0].length;
   let end = optionsAt, fields = [], language = null, languageIndex = -1;
-  if (environment === 'lstlisting' && source[end] === '[') {
+  if (environment !== 'verbatim' && source[end] === '[') {
     end = groupEnd(source, end);
     if (end < 0) return null;
     fields = optionFields(source.slice(optionsAt + 1, end - 1));
     if (!fields) return null;
-    for (const [index, field] of fields.entries()) {
+    for (const [index, field] of (environment === 'lstlisting' ? fields : []).entries()) {
       if (!/^\s*language\s*(?:=|$)/.test(field)) continue;
       const match = /^\s*language\s*=\s*([A-Za-z0-9+_-]+)\s*$/.exec(field);
       if (!match || languageIndex >= 0) return null;
@@ -38,14 +40,24 @@ export function codeListing(source) {
       languageIndex = index;
     }
   }
-  const lineEnd = /^[ \t]*(\r?\n)/.exec(source.slice(end));
+  let languageFrom;
+  if (environment === 'minted') {
+    const start = end + (/^[ \t]*/.exec(source.slice(end))[0].length);
+    const bound = source[start] === '{' ? groupEnd(source, start) : -1;
+    if (bound < 0) return null;
+    languageFrom = start + 1;
+    language = source.slice(languageFrom, bound - 1);
+    if (!languageName.test(language)) return null;
+    end = bound;
+  }
+  const lineEnd = /^[ \t]*(\r\n|\r|\n)/.exec(source.slice(end));
   if (!lineEnd) return null;
   const from = end + lineEnd[0].length;
   const close = literalEnvironmentClose(source, environment, from);
   if (close.unbounded || source.slice(close.end).trim()) return null;
   const compact = close.index === from;
-  const to = compact ? from : close.index - (source[close.index - 2] === '\r' ? 2 : 1);
-  return {environment, language, languageIndex, fields, optionsAt, end, from, to, compact, eol:lineEnd[1]};
+  const to = compact ? from : close.index - (source.slice(close.index-2,close.index)==='\r\n' ? 2 : 1);
+  return {environment, language, languageIndex, languageFrom, fields, optionsAt, end, from, to, compact, eol:lineEnd[1]};
 }
 
 export function serializeListing(source, listing, language, body) {
@@ -61,6 +73,8 @@ export function serializeListing(source, listing, language, body) {
       fields.push('language=' + language);
     }
     options = fields.length ? '[' + fields.join(',') + ']' : '';
+  } else if (listing.environment === 'minted' && language && language !== listing.language && languageName.test(language)) {
+    options = source.slice(optionsAt, listing.languageFrom) + language + '}';
   }
   return source.slice(0, optionsAt) + options + source.slice(end, from) + body +
     (compact && body ? eol : '') + source.slice(to) + eol + eol;

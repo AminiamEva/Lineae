@@ -118,6 +118,43 @@ const source = [
     await page.locator('[data-source-mode=body]').click();
     await waitForStatus('.document-status-words','1 word');
 
+    // Tauri's confirm is asynchronous. On macOS the save sheet cannot open
+    // while the unfinished-formula warning is still attached to the window.
+    await load(latex('$\\displaystyle\\sqrt{\\sqrt{\\placeholder{}}}$'));
+    await editable.locator('math-field').first().waitFor();
+    await page.evaluate(()=>{
+      window.pickerCalls = 0;
+      window.confirm = message => new Promise(resolve=>{
+        window.saveWarning = message;
+        window.chooseSave = resolve;
+      });
+      window.showSaveFilePicker = async()=>{
+        window.pickerCalls++;
+        throw new DOMException('Cancelled','AbortError');
+      };
+    });
+    await revealToolbar(page);
+    await page.locator('[data-group=files]').click();
+    const save = page.locator('[data-document-action=save]');
+    const saving = statusBar.locator('.document-status-save');
+    await save.click();
+    await page.waitForFunction(()=>window.saveWarning?.includes('placeholders'));
+    assert.equal(await page.evaluate(()=>window.pickerCalls),0,'Await the warning before launching the file picker');
+    await save.click();
+    await page.evaluate(()=>window.chooseSave(false));
+    await saving.waitFor({state:'hidden'});
+    assert.equal(await page.evaluate(()=>window.pickerCalls),0,'Cancelling leaves the document untouched');
+    assert.doesNotMatch(await statusBar.locator('#status').innerText(),/Save in progress/);
+    await page.evaluate(()=>{window.confirm=async()=>{throw new Error('Dialog unavailable');};});
+    await save.click();
+    await waitForStatus('#status','Dialog unavailable');
+    await saving.waitFor({state:'hidden'});
+    assert.equal(await page.evaluate(()=>window.pickerCalls),0,'A failed confirmation must never approve a save');
+    await page.evaluate(()=>{window.confirm=async()=>true;});
+    await save.click();
+    await waitForStatus('#status','Save cancelled');
+    await saving.waitFor({state:'hidden'});
+    assert.equal(await page.evaluate(()=>window.pickerCalls),1);
     await page.evaluate(()=>{
       window.showSaveFilePicker=async()=>({
         name:'page-break.tex',
@@ -126,10 +163,7 @@ const source = [
         },
       });
     });
-    await revealToolbar(page);
-    await page.locator('[data-group=files]').click();
     await page.locator('.file-ribbon').getByRole('button',{name:/Save as/i}).click();
-    const saving = statusBar.locator('.document-status-save');
     await saving.waitFor();
     await page.waitForFunction(()=>typeof window.finishSave==='function');
     await page.evaluate(()=>window.finishSave());

@@ -430,6 +430,8 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await require('./code-listing-browser.cjs').rich(browserContext, 'http://127.0.0.1:'+server.address().port);
     await require('./source-workspace.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./source-diagnostics.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
+    await require('./native-trust-cancel.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
+    await require('./compile-problems.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./source-split-reuse.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./source-lts-reconciliation.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./source-lts-heading.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
@@ -497,6 +499,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     assert.equal(await paper.locator('li').count(),2,'Enter on an empty item leaves the list');
     assert.equal(await paper.evaluate(()=>document.querySelector('.ProseMirror').lastElementChild.tagName),'P');
     await page.getByRole('button',{name:'▦',exact:true}).click();
+    await page.locator('.table-size-grid [data-rows="2"][data-cols="2"]').click();
     await page.waitForFunction(()=>document.querySelector('.ProseMirror table')?.dataset.borderMode==='grid');
     assert.equal(await paper.locator('table').first().getAttribute('data-border-mode'),'grid',
       'New tables default to a grid');
@@ -532,7 +535,8 @@ async function verifySelectionGeometry(page, paper, importSource) {
     assert.ok(!(await paper.locator('td').allTextContents())[1].includes('B'));
     await page.getByRole('button',{name:'↷',exact:true}).click();
     assert.ok((await paper.locator('td').allTextContents())[1].includes('B'));
-    await paper.locator('table').hover();
+    // The center of a 2x2 grid is now a column resize target.
+    await paper.locator('table td').first().hover();
     await page.locator('.table-select-handle').waitFor({state:'visible'});
     await page.locator('.table-select-handle').click();
     assert.equal(await page.evaluate(()=>document.querySelector('.ProseMirror').editor.state.selection.constructor.name.includes('CellSelection')),true,
@@ -1368,7 +1372,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await page.waitForFunction(()=>Boolean(document.querySelector('.ProseMirror table')));
     const cell=page.locator('.ProseMirror td').first();
     const cellBox=await cell.boundingBox();
-    await page.mouse.move(cellBox.x+cellBox.width/2,cellBox.y+cellBox.height-2);
+    await page.mouse.move(cellBox.x+2,cellBox.y+cellBox.height-2);
     await page.waitForFunction(()=>{const button=document.querySelector('.table-insert-row');return button&&!button.hidden;});
     const rowsBefore=await page.locator('.ProseMirror table tr').count();
     await page.locator('.table-insert-row').click();
@@ -1376,7 +1380,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
 
     const columnCell=page.locator('.ProseMirror td').first();
     const columnBox=await columnCell.boundingBox();
-    await page.mouse.move(columnBox.x+columnBox.width-2,columnBox.y+columnBox.height/2);
+    await page.mouse.move(columnBox.x+columnBox.width-2,columnBox.y+2);
     await page.waitForFunction(()=>{const button=document.querySelector('.table-insert-column');return button&&!button.hidden;});
     const columnsBefore=await page.locator('.ProseMirror table tr').first().locator('td,th').count();
     await page.locator('.table-insert-column').click();
@@ -1735,7 +1739,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     assert.equal(await page.locator('#project-open').textContent(),'打開工程');
     assert.equal(await page.locator('[data-group=home]').textContent(),'主頁');
     assert.equal(await page.locator('.doc-title').getAttribute('data-placeholder'),'標題');
-    assert.equal(await page.locator('.table-select-handle').getAttribute('aria-label'),'選擇表格');
+    assert.equal(await page.locator('.table-select-handle').getAttribute('aria-label'),'拖動移動表格，單擊選擇整表');
     assert.equal(await page.locator('.document-find [data-action=replace]').getAttribute('aria-label'),'替換');
     assert.equal(await page.locator('.tex-divider').getAttribute('aria-label'),'LaTeX / 預覽');
     await page.getByRole('button',{name:'↶',exact:true}).hover();
@@ -2914,6 +2918,7 @@ A & B \\
     await revealToolbar(page); await page.locator('[data-group=insert]').click();
     for (let level=0;level<4;level++) {
       await page.getByRole('button',{name:'▦',exact:true}).click();
+      await page.locator('.table-size-grid [data-rows="2"][data-cols="2"]').click();
       await page.waitForTimeout(80);
     }
     const tableWidths=await paper.locator('table').evaluateAll(tables=>tables.map(table=>table.getBoundingClientRect().width));

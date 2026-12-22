@@ -1,0 +1,133 @@
+const assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const {createXeReferenceServer}=require('./xe-reference-page.cjs');
+
+const source=String.raw`\documentclass{article}
+\usepackage{mathtools,unicode-math,siunitx,makecell,longtable,xcolor,tcolorbox,mdframed,minted,pgfplots,tikz-cd,chemfig,algorithmicx,algpseudocode}
+\definecolor{accent}{RGB}{43,84,51}
+\begin{document}
+Measured \qty{9.81}{\metre\per\second\squared}; $A+\num{1.25e4}+\num{3.5e-2}+\symbb{R}+\mathclap{z}$.
+
+\begin{tcolorbox}[title=Note,colback=accent!15]
+Text in the box.
+\end{tcolorbox}
+
+\begin{mdframed}[linewidth=1pt]
+Text in the frame.
+\end{mdframed}
+
+\begin{minted}[linenos]{python}
+print("Sample")
+\end{minted}
+
+\begin{tabular}{ll}
+\makecell{Above\\Below} & \textcolor{accent}{Green}\\
+\end{tabular}
+
+\begin{tikzpicture}
+\begin{axis}[width=5cm]
+\addplot coordinates {(0,0) (1,1)};
+\end{axis}
+\end{tikzpicture}
+
+\begin{tikzcd}
+ A \arrow[r,"f"] & B
+\end{tikzcd}
+
+Molecule \chemfig{H-O-H}.
+
+\begin{algorithmic}[1]
+\State $y \gets x$
+\If{$y>0$}
+\State return $y$
+\EndIf
+\end{algorithmic}
+\end{document}
+`;
+
+async function checkSource(page,expected){
+  await page.locator('[data-source-mode=source]').click();
+  const lines=page.locator('.cm-content .cm-line');
+  await lines.first().waitFor();
+  assert.equal((await lines.allTextContents()).join('\n'),expected);
+  await page.locator('[data-source-mode=body]').click();
+}
+async function editModule(page,id,row,field,value){
+  await page.locator('button[data-group=modules]').click();
+  await page.locator('#modules-panel [aria-controls='+id+']').click();
+  const tab=page.locator('dialog#'+id+'[open]');
+  await tab.locator('button.module-row').filter({hasText:row}).first().click();
+  await tab.getByLabel(field,{exact:true}).fill(value);
+  await tab.locator('button[type=submit]').click();
+  assert.equal(await tab.locator('.module-status:not([hidden])').count(),0);
+  await tab.locator('.module-caption button').click();
+}
+async function run(page,engine,url){
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.addInitScript(name=>{
+    const pin=()=>{document.documentElement.dataset.typesettingEngine=name;};
+    if(document.documentElement)pin();
+    else document.addEventListener('readystatechange',pin,{once:true});
+  },engine);
+  await page.goto(url);
+  await page.waitForFunction(name=>document.querySelector('.ProseMirror')?.dataset.paragraphProfile===name,engine);
+  await page.locator('#file').setInputFiles({name:'packages.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
+  await page.locator('blockquote[data-latex-environment=tcolorbox] p').waitFor();
+  await page.locator('blockquote[data-latex-environment=mdframed] p').waitFor();
+  await page.waitForFunction(()=>[...document.querySelectorAll('.ProseMirror td')].some(cell=>cell.textContent.includes('Below')));
+  const quantity=page.locator('.ProseMirror [data-raw-inline]').first();
+  assert.equal(await quantity.innerText(),'9.81 m·s⁻²');
+  await quantity.dblclick();
+  const argumentsWindow=page.locator('dialog#macro-arguments[open]');
+  await argumentsWindow.getByLabel('Number',{exact:true}).fill('9.82');
+  await argumentsWindow.locator('button[type=submit]').click();
+  await argumentsWindow.waitFor({state:'hidden'});
+  assert.equal(await quantity.innerText(),'9.82 m·s⁻²');
+  const original=source.replace('{9.81}','{9.82}');
+  const formula=page.locator('.ProseMirror math-field').first();
+  await formula.waitFor();
+  const math=await formula.evaluate(field=>({expanded:field.getValue('latex-expanded'),errors:field.errors}));
+  assert.deepEqual(math.errors,[]);
+  assert.match(math.expanded,/1\.25\\times10\^(?:4|\{4\})/);
+  assert.match(math.expanded,/3\.5\\times10\^\{-2\}/);
+  await formula.click();
+  await page.keyboard.press('End');
+  await page.keyboard.insertText('+C');
+  await page.waitForFunction(()=>document.querySelector('.math-inline')?.dataset.latex.endsWith('+C'));
+  await checkSource(page,original.replace('\\mathclap{z}$','\\mathclap{z}+C$'));
+  const box=page.locator('blockquote[data-latex-environment=tcolorbox] p');
+  await box.click();
+  await page.keyboard.press('End');
+  await page.keyboard.insertText(' Edited');
+  await page.waitForFunction(()=>document.querySelector('[data-latex-environment=tcolorbox] p')?.textContent.endsWith(' Edited'));
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.waitForFunction(()=>document.querySelector('[data-latex-environment=tcolorbox] p')?.textContent==='Text in the box.');
+  await page.locator('.ProseMirror pre').filter({hasText:'print("Sample")'}).first().click();
+  await page.keyboard.press('End');
+  await page.keyboard.insertText(' # code');
+  await page.waitForFunction(()=>[...document.querySelectorAll('.ProseMirror pre')].some(pre=>pre.textContent.includes('Sample") # code')));
+  await editModule(page,'diagram-manager','\\begin{axis}','Data points (x, y)','(0,0) (1,2)');
+  await editModule(page,'diagram-manager','\\begin{tikzcd}','Node 1, 2','C');
+  await editModule(page,'diagram-manager','H-O-H','Atom 2','S');
+  await editModule(page,'algorithm-manager','\\begin{algorithmic}','Condition','$y>1$');
+  await checkSource(page,original.replace('\\mathclap{z}$','\\mathclap{z}+C$')
+    .replace('print("Sample")','print("Sample") # code').replace('(1,1)','(1,2)')
+    .replace(' & B',' & C').replace('H-O-H','H-S-H').replace('$y>0$','$y>1$'));
+  assert.deepEqual(errors,[]);
+}
+
+(async()=>{
+  const server=createXeReferenceServer();
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  let browser;
+  try{
+    browser=await chromium.launch();
+    for(const engine of ['xelatex','lualatex']){
+      const page=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
+      await run(page,engine,'http://127.0.0.1:'+server.address().port);
+      await page.close();
+      console.log('PASS: '+engine+' package fields, formula edits, undo and exact source');
+    }
+  }finally{await browser?.close();server.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

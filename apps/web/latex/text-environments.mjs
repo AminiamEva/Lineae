@@ -4,6 +4,7 @@ import {applyDeclaration,declarationEnvironments,neutralDeclaration} from './inl
 import {canonicalLanguage} from '../src/typesetting/paragraph-parameters.mjs';
 import {environmentGroupContainer,environmentOwner,environmentDefinitionContainer} from './environment-definitions.mjs';
 import {fullwidthOptions} from './fullwidth.mjs';
+import {framedBoxStyle} from './framed-boxes.mjs';
 import {xeLengthSp} from './geometry.mjs';
 import {supportedMathBody} from './math-environments.mjs';
 import {bodyColorContext,colorHex,mixedColor,texColor} from './colors.mjs';
@@ -94,6 +95,8 @@ const TEXT_ENVIRONMENTS=new Map([
   ['spacing',{arguments:1,provider:'setspace'}],
   ['doublespace',{provider:'setspace'}],
   ['fullwidth',{optional:1,provider:'fullwidth'}],
+  ['tcolorbox',{optional:1,provider:'tcolorbox',frame:true}],
+  ['mdframed',{optional:1,provider:'mdframed',frame:true}],
   ['adjustwidth',{arguments:2,provider:'changepage'}],
   ['adjustwidth*',{arguments:2,provider:'changepage'}],
   // The appendix package's environment is a scope, not a permanent \appendix.
@@ -229,6 +232,7 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
     const classProvided=config.definitionCommand==='KeepFromToc'&&String(documentClass??'').toLowerCase()==='memoir';
     if(!classProvided)return null;
   }
+  if(config.frame&&(!environmentDefinitions||environmentDefinitions.definitions?.has(open[1])))return null;
   const owner=(config.provider||config.definition)&&environmentOwner(open[1],environmentDefinitions);
   if(config.provider&&environmentDefinitions&&!classProvided&&owner.package!==config.provider)return null;
   if(config.definition){
@@ -350,7 +354,7 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
   return close?{name:open[1],language,bodyStart,bodyEnd:close.start,end:close.end,atomic:Boolean(config.atomic),
     rotation,landscape,fill:Boolean(config.definitionFill),
     sidebyside:config.sidebyside??null,verticalRatio:Boolean(config.verticalRatio),
-    fullwidthBox:Boolean(config.fullwidthBox),
+    fullwidthBox:Boolean(config.fullwidthBox),frame:Boolean(config.frame),
     outline:config.outline??null,listTocSuppressor:Boolean(config.listTocSuppressor),
     ...((config.provider||config.atomic||config.color||config.definitionEnvironment||config.definitionCommand||config.outline||config.rotation||config.landscape||config.sidebyside||config.verticalRatio)&&{parameters})}:null;
 }
@@ -460,6 +464,8 @@ export function importTextEnvironment(source,importChildren,{includeQuote=false,
   if(!env || source.slice(env.end).trim() || [...sourceStructure(source)].some(t=>t.kind==='invalid'))return null;
   if(env.name==='spacing'&&!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(env.parameters[0]?.trim()))return null;
   if(env.name==='fullwidth'&&fullwidthOptions(env.parameters[0])===null)return null;
+  const frame=env.frame?framedBoxStyle(env.name,env.parameters[0]??'',colors):null;
+  if(env.frame&&!frame)return null;
   if(env.sidebyside&&articleSideOptions(env.parameters[0])===null)return null;
   if(env.verticalRatio&&!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test((env.parameters[0]??'1').trim()))return null;
   if(env.name.startsWith('adjustwidth')&&(engine!=='xelatex'||!environmentDefinitions||
@@ -539,6 +545,7 @@ export function importTextEnvironment(source,importChildren,{includeQuote=false,
     ? {provider:'exam',before:'\\bigskip',after:'\\nobreak',leftSkip:'0pt',rightSkip:'0pt'}
     : null;
   return {type:'blockquote',attrs:{latexEnvironment:env.name,
+    ...(frame&&{environmentFrame:frame}),
     ...(env.atomic&&{atomicBox:true}),
     ...(sidebyside&&{sidebysideSplit:sidebyside.split}),
     ...(env.rotation&&{boxRotation:true,rotationEnvironment:env.name,
