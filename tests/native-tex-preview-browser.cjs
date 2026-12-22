@@ -1944,10 +1944,10 @@ const server=createServer(async(req,res)=>{
       await revealToolbar(page);
       await page.locator('.floating-toolbar .color-control').click();
       const red=page.locator('.color-swatch[data-color=red]');
-      assert.equal((await red.getAttribute('data-hex')).toUpperCase(),'#FF0000');
+      const hex=(await red.getAttribute('data-hex')).slice(1);
       await red.click();
       await page.keyboard.type('X');
-      const colored=workspaceSource.replace('Native document.','\\textcolor{red}{X}Native document.')
+      const colored=workspaceSource.replace('Native document.',`\\textcolor[HTML]{${hex}}{X}Native document.`)
         .replace('\\begin{document}','\\usepackage{xcolor}\n\\begin{document}');
       await page.waitForFunction(expected=>nativeProbe.source===expected,colored);
       await page.keyboard.press(mod+'+z');

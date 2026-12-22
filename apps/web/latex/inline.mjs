@@ -139,7 +139,7 @@ export const ignoredInlineLayoutAt = source => ignoredPattern.exec(source)?.[0];
 import {referenceAt} from './reference-commands.mjs';
 import {readBreakableWord} from './breakable-word.mjs';
 import {group as balancedGroup,trivia} from './tblr.mjs';
-import {colorHex,inlineColorCommand,mixedColor,paletteColorAt,texColor,xcolorBaseColors} from './colors.mjs';
+import {colorHex,inlineColorCommand,mixedColor,texColor} from './colors.mjs';
 import {dateTimeCommandAt,dateTimePreview} from './date-time.mjs';
 
 const trailingSpace = /^(?:[ \t]+|\r?\n[ \t]*)/;
@@ -654,17 +654,6 @@ export function parseInline(source, depth = 0, options = {}) {
       // not automatic numbering, so the tag is displayed exactly as written.
       const tnote = rest.match(/^\\tnote(?![A-Za-z])\s*\{/);
       const fontCommand = rest.match(/^\\(texttt|textsf|textrm)\{/);
-      const named = !options.colors && paletteColorAt(rest);
-      if(named){
-        const body=balancedGroup(rest,named[0].length);
-        if(!body)return null;
-        const children=parseInline(body.value,depth+1,options);
-        if(!children)return null;
-        nodes.push({attribute:named[1]==='textcolor'?'color':'background',
-          value:xcolorBaseColors[named[2]],colorName:named[2],children});
-        cursor+=body.end;
-        continue;
-      }
       const color = rest.match(/^\\textcolor\[HTML\]\{([0-9a-f]{6})\}\{/i);
       const background = rest.match(/^\\colorbox\[HTML\]\{([0-9a-f]{6})\}\{/i);
       const points = rest.match(/^\{\\fontsize\{([\d.]+)(?:pt)?\}\{([\d.]+)(?:pt)?\}\\selectfont(?:[ \t]|\r?\n[ \t]*)?/);

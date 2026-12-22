@@ -5079,7 +5079,9 @@ function applyTextStyle(attributes){
   if(!target||target.range.endpoints.start!==target.range.endpoints.end)return false;
   const type=state.schema.marks.textStyle,stored=state.storedMarks??[];
   const baseline=target.range.marks??[];
-  const style=type.create(first===last?{...stored.find(mark=>mark.type===type)?.attrs,...attributes}:attributes);
+  const previous=first===last?stored.find(mark=>mark.type===type)?.attrs:null;
+  // The native source-range verifier recognizes HTML color groups for generated text marks.
+  const style=type.create({...previous,...attributes,colorName:null,backgroundColorName:null});
   const [sample]=importBlocks(serialize(state.schema.text('x',[style]).toJSON()));
   const canonical=sample?.content?.[0]?.marks?.find(mark=>mark.type==='textStyle');
   if(first===last){
