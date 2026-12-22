@@ -1,5 +1,32 @@
+// MathLive nests optional root indices with square brackets alone. TeX stops
+// at the first ungrouped ], so protect only indices containing another one.
+function groupRootIndices(latex) {
+  const indices=[], parts=[];
+  let depth=0, cursor=0;
+  for(const match of latex.matchAll(/%[^\r\n]*|\\sqrt\s*\[|\\[\s\S]|[{}\]]/g)){
+    const token=match[0], index=indices.at(-1);
+    if(token==='{')depth++;
+    else if(token==='}')depth--;
+    else if(token.startsWith('\\sqrt')){
+      if(index?.depth===depth)parts[index.open]='{';
+      const start=match.index+token.length;
+      parts.push(latex.slice(cursor,start),'');
+      indices.push({depth,open:parts.length-1});
+      cursor=start;
+    }else if(token===']' && index?.depth===depth){
+      parts.push(latex.slice(cursor,match.index),parts[index.open]?'}]':']');
+      indices.pop();
+      cursor=match.index+1;
+    }
+  }
+  return indices.length?latex:parts.join('')+latex.slice(cursor);
+}
+
 // MathLive placeholders belong to the live field, never to a TeX patch.
-export const withoutPlaceholders = latex => latex.replace(/\\placeholder\{[^{}]*\}/g, '');
+export function withoutPlaceholders(latex) {
+  const clean=latex.replace(/\\placeholder\{[^{}]*\}/g, '');
+  return clean.includes('\\sqrt[')?groupRootIndices(clean):clean;
+}
 // TeX reads two adjacent dollar signs as a display opener. A space inside
 // empty inline dollar math produces no ink and keeps both delimiters editable.
 export function inlineMathBody(latex,delimiter) {

@@ -570,6 +570,10 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
 .table-caption-widget .table-caption-text { display:inline; overflow-wrap:anywhere; }
 .table-caption-widget[data-caption-numbered="true"] { counter-increment:lineae-table; }
 .ProseMirror .math-selected { background:var(--lineae-selected); border-radius:3px; }
+/* The placeholder glyph paints beyond MathLive's strut. Extend only the selection ink. */
+.ProseMirror .math-display.math-selected[data-latex*="\\placeholder{"] {
+  box-shadow:0 -.25em var(--lineae-selected), 0 .15em var(--lineae-selected);
+}
 .ProseMirror { position:relative; }
 .ProseMirror .label-node { position:absolute; right:calc(100% + 8px); padding:0 2px; border-radius:3px; background:transparent; color:var(--lineae-muted); font-size:.72em; opacity:.35; cursor:pointer; user-select:none; white-space:nowrap; }
 .ProseMirror .label-node:hover,.ProseMirror .label-node:focus-within { opacity:.85; background:var(--lineae-hover); }
@@ -1415,6 +1419,11 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .ProseMirror table:is([data-longtable],[data-atomic-tabular]) :is(td,th) { padding-block:0; }
 /* MathLive's inline editing padding must not override the TeX array strut. */
 .document-page :is(.ProseMirror,.longtable-section) table .math-inline math-field { margin-block:-.4em; }
+/* An indexed radical can paint above MathLive's inline box. Let the row grow with it. */
+.document-page .ProseMirror table .math-inline[data-latex*="\\sqrt["] math-field { margin-block:.35em .1em; }
+.ProseMirror table .math-inline .math-drag-handle {
+  left:0!important; width:var(--tabcolsep); font-size:.8em; text-align:center;
+}
 .tableWrapper[data-paper-overflow]::after {
   content:attr(title); position:sticky; bottom:0; display:block; width:max-content; max-width:100%;
   background:var(--lineae-raised); color:var(--lineae-ink); font:12px/1.4 system-ui; pointer-events:none;
