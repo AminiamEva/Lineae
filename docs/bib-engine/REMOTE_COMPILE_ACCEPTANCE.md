@@ -3,10 +3,10 @@
 The acceptance entry point is:
 
 ```text
-node tests/bib/verify-xelatex.mjs --acceptance --out=/tmp/lineae-bib-acceptance
+node tests/bib/verify-xelatex.mjs --acceptance --out=test-results/bib-xelatex-acceptance
 ```
 
-Run it on the authorized `aliyun1` host. It performs the existing
+Run it on an authorized remote host. It performs the existing
 `xelatex -> bibtex/biber -> xelatex -> xelatex` rounds, copies fixtures into an
 isolated output directory, preserves original examples, and writes
 `acceptance-report.json` with tool versions, commands, case results, and the
@@ -28,18 +28,7 @@ authoritative rendering result.
 
 ## Current run status
 
-The remote attempt from this worktree used:
-
-```text
-ssh aliyun1 "uname -a; command -v xelatex; command -v bibtex; command -v biber"
-```
-
-It was blocked before tool discovery with:
-
-```text
-Permission denied (publickey,password).
-root@47.116.178.249: Permission denied (publickey,password).
-```
+The remote attempt stopped at SSH authentication before tool discovery.
 
 Therefore this checkout contains the rerunnable fixtures and entry point, but
 does not claim a remote compile pass or tool versions until the authorized SSH
