@@ -32,7 +32,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       const blank=owner.entry.text==='';
       const row=owner.rows.at(-1),sheet=sheetFor(row.page);
       const element=mountedElement(owner.entry);
-      if(!sheet || sheet.dataset.paintRevision!==String(revision) || !matches(owner,element))continue;
+      if(!sheet || sheet.dataset.paintRevision!==String(revision) || !matches(owner,element) || element.closest('td,th'))continue;
       kept.add(element);
       const style=getComputedStyle(element),size=parseFloat(style.fontSize)*scale;
       const align=paragraphMarkAlignment(element,style);
@@ -269,7 +269,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     marker.style.left=stop.x*100+'%';marker.style.top=stop.y*100+'%';
     marker.style.height=height+'px';marker.style.transform='translateY(-'+rise+'px)';
     const end=paragraph.stops.get(paragraph.entry.text.length);
-    if(end && !paragraphMarks.has(block) && block.matches('p') && page.dataset.formattingMarks==='true'){
+    if(end && !paragraphMarks.has(block) && block.matches('p') && !block.closest('td,th') && page.dataset.formattingMarks==='true'){
       if(!finishMark)finishMark=paragraphEndMarker(page.ownerDocument);
       const last=sheetFor(end.row.page);
       if(last && last.dataset.paintRevision===String(revision)){

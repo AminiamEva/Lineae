@@ -1609,7 +1609,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const classSize=engineProfile.engine==='xelatex'?profile.classSize:
       /(?:^|,)\s*12pt\s*(?:,|$)/.test(classOptions)?12:/(?:^|,)\s*11pt\s*(?:,|$)/.test(classOptions)?11:10;
     page.dataset.classSize=String(classSize);
-    setFormulaProfile(editable,engineProfile.engine,classSize);
+    // ctex's default 10.5 big points still use 7pt and 5pt scripts.
+    const mathSize=classSize===10 && parseFloat(profile.fontSize)===10.5 ? 10.5*72.27/72 : classSize;
+    setFormulaProfile(editable,engineProfile.engine,mathSize);
     page.style.setProperty('--table-caption-intextsep',/\\setlength\s*\{\\intextsep\}/.test(preamble)||classSize!==12
       ?'var(--image-intextsep)':engineProfile.engine==='xelatex'?(14*texPx)+'px':'14pt');
     // Standard classes place chapter text on a fixed baseline grid after

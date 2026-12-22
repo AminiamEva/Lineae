@@ -44,9 +44,9 @@ one & two \\
     await page.locator('input[type=file]').first().setInputFiles({ name: 'caption.tex', mimeType: 'text/plain', buffer: Buffer.from(source) });
     await page.waitForFunction(() => document.querySelector('.ProseMirror table') && document.querySelector('.table-caption-widget'), { timeout: 30000 });
     await page.waitForTimeout(900);
-    const cellBox = await page.locator('.ProseMirror table td').last().boundingBox();
+    const cellBox = await page.locator('.ProseMirror table tr').last().locator('td').first().boundingBox();
     assert.ok(cellBox, 'table cell is visible');
-    await page.mouse.move(cellBox.x + cellBox.width / 2, cellBox.y + cellBox.height - 2);
+    await page.mouse.move(cellBox.x + 2, cellBox.y + cellBox.height - 2);
     await page.waitForTimeout(300);
 
     const result = await page.evaluate(async () => {

@@ -1004,6 +1004,8 @@ export const MathNode = Node.create({
         const model=field._mathfield?.model;
         const target=event.composedPath().find(element=>element?.dataset?.atomId);
         if (model && target) {
+          const scale=field.lineaePointerScale();
+          const x=event.clientX/scale,y=event.clientY/scale;
           let atom;
           for(let i=0;i<=field.lastOffset;i++) {
             const candidate=model.at(i);
@@ -1016,14 +1018,14 @@ export const MathNode = Node.create({
             const leaves=[...target.querySelectorAll('[data-atom-id]')].filter(leaf=>{
               if(!leaf.textContent.trim() || leaf.querySelector('[data-atom-id]'))return false;
               const r=leaf.getBoundingClientRect();
-              return event.clientX>=r.left && event.clientX<=r.right && event.clientY>=r.top && event.clientY<=r.bottom;
+              return x>=r.left && x<=r.right && y>=r.top && y<=r.bottom;
             });
             if(leaves.length===1){
               const leaf=leaves[0],rect=leaf.getBoundingClientRect();
               for(let offset=0;offset<=field.lastOffset;offset++){
                 const child=model.at(offset);
                 if(String(child?.id)!==leaf.dataset.atomId)continue;
-                const right=event.clientX>=rect.left+rect.width/2;
+                const right=x>=rect.left+rect.width/2;
                 const after=getComputedStyle(leaf).direction==='rtl'?!right:right;
                 const boundary=after?child:child.leftSibling;
                 if(boundary)coveredGlyph={atom:boundary,pointer:event.pointerId,x:event.clientX,y:event.clientY};
@@ -1033,8 +1035,8 @@ export const MathNode = Node.create({
           }
           if(!coveredGlyph && atom?.type==='genfrac') {
             const box=field.shadowRoot?.querySelector('[data-atom-id="'+atom.id+'"]')?.getBoundingClientRect();
-            if(box && Math.abs(event.clientX-box.right)<=Math.max(3,box.height*.1) &&
-                event.clientY>=box.top && event.clientY<=box.bottom) {
+            if(box && Math.abs(x-box.right)<=Math.max(3,box.height*.1) &&
+                y>=box.top && y<=box.bottom) {
               event.preventDefault(); event.stopImmediatePropagation();
               field.focus();
               field.position=model.offsetOf(atom);

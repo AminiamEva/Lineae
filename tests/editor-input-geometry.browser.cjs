@@ -45,7 +45,7 @@ async function checkFraction(page,field){
     const e=f.closest('.ProseMirror').editor;
     e.state.doc.descendants((node,pos)=>{if(node.type.name==='mathBlock')e.commands.setNodeSelection(pos);});
   });
-  // Check painted ink, including the part of the placeholder outside its font box.
+  // The painted placeholders must fit the actual selection, without extra shadow.
   const b=await field.boundingBox();
   const png=await page.screenshot({clip:{x:b.x-12,y:b.y-10,width:b.width+24,height:b.height+20}});
   const contained=await page.evaluate(async url=>{
@@ -64,6 +64,70 @@ async function checkFraction(page,field){
     return ink>0;
   },'data:image/png;base64,'+png.toString('base64'));
   assert.ok(contained,'both fraction slots must be inside the green selection');
+}
+
+async function checkInlineMath(page){
+  const tex=String.raw`\documentclass[a4paper]{article}
+\usepackage{amsmath}
+\usepackage[UTF8]{ctex}
+\begin{document}
+$\displaystyle\lim_{h\to3^{+}}\frac23+\sqrt{\sqrt{\sqrt{}}}$
+\end{document}`;
+  await page.locator('#file').setInputFiles({name:'limits.tex',mimeType:'text/plain',buffer:Buffer.from(tex)});
+  const field=page.locator('.math-inline math-field').first();
+  await expect(field.locator('.ML__sqrt-line')).toHaveCount(3);
+  await field.focus();
+  await page.locator('#document-zoom').evaluate(el=>{el.value='128';el.dispatchEvent(new Event('input',{bubbles:true}));});
+  await field.evaluate(async f=>{await document.fonts.ready;});
+  // A saved empty root has no placeholder atom. Its bar must still have
+  // a click target and the click must enter the innermost radicand.
+  const bars=field.locator('.ML__sqrt-line');
+  // Focusing can replace the shadow contents between layout and paint.
+  let inner;
+  await expect.poll(async()=>{
+    inner=await bars.first().boundingBox();
+    const outer=await bars.last().boundingBox();
+    return !!inner && !!outer && inner.width>6 && Math.abs(inner.x+inner.width-outer.x-outer.width)<.2;
+  }).toBe(true);
+  await page.mouse.click(inner.x+inner.width/2,inner.y+6);
+  await page.keyboard.type('x');
+  await expect.poll(()=>field.evaluate(f=>f.value)).toContain(String.raw`\sqrt{\sqrt{\sqrt{x}}}`);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(()=>field.evaluate(f=>f.value)).toContain(String.raw`\sqrt{\sqrt{\sqrt{}}}`);
+
+  await field.evaluate(f=>{
+    f.focus();
+    f.value=String.raw`\displaystyle\lim_{h\to3^{+}}\frac{\placeholder{}}{\placeholder{}}\sqrt{\placeholder{}}`;
+  });
+  await expect(field.locator('.lineae-placeholder')).toHaveCount(3);
+  await field.evaluate(async f=>{await document.fonts.ready;});
+  const metrics=await field.evaluate(f=>{
+    const root=f.shadowRoot;
+    const [lower,base]=root.querySelectorAll('.ML__op-group .ML__center');
+    const center=node=>{const r=node.getBoundingClientRect();return r.left+r.width/2;};
+    return {
+      delta:center(base.querySelector('.ML__cmr'))-center(lower.querySelector('.lineae-script')),
+      drop:parseFloat(lower.style.top)-parseFloat(base.style.top),
+      gap:root.querySelector('.ML__sqrt-sign + .ML__vlist-t .lineae-placeholder').getBoundingClientRect().top-
+        root.querySelector('.ML__sqrt-line').getBoundingClientRect().bottom,
+    };
+  });
+  assert.ok(Math.abs(metrics.delta)<.2,JSON.stringify(metrics));
+  // LuaLaTeX (ctex 10.5bp, scripts 7pt/5pt): baseline difference in sp.
+  assert.ok(Math.abs(metrics.drop-469129/690708)<.01,JSON.stringify(metrics));
+  assert.ok(metrics.gap>1,JSON.stringify(metrics));
+  for(const value of ['h','▢']){
+    await field.evaluate((field,value)=>{
+      const offset=field._mathfield.model.atoms.findIndex(atom=>atom.value===value);
+      field.selection={ranges:[[offset-1,offset]],direction:'forward'};
+    },value);
+    await expect.poll(()=>field.evaluate((f,value)=>{
+      const r=f.shadowRoot,selected=r.querySelector('.ML__selected');
+      if(selected?.textContent!==value)return false;
+      const a=selected.getBoundingClientRect(),b=r.querySelector('.ML__selection')?.getBoundingClientRect();
+      return !!b && ['left','top','bottom','right'].every(edge=>Math.abs(a[edge]-b[edge])<.1);
+    },value)).toBe(true);
+  }
 }
 
 async function checkListing(page){
@@ -86,19 +150,43 @@ async function checkTable(page){
     e.commands.setTextSelection(e.view.posAtDOM(p,0));e.view.focus();
   });
   await page.locator('[data-group=math]').click();
-  for(let i=0;i<3;i++)await page.locator('[data-shortcut="math.indexedRoot"]').click();
+  for(let i=0;i<6;i++)await page.locator('[data-shortcut="math.indexedRoot"]').click();
   const root=page.locator('td math-field');
-  await expect(root.locator('.ML__sqrt-line')).toHaveCount(3);
+  await expect(root.locator('.ML__sqrt-line')).toHaveCount(6);
   await expect.poll(()=>root.evaluate(f=>{
     const cell=f.closest('td').getBoundingClientRect();
     const grip=f.parentElement.querySelector('.math-drag-handle').getBoundingClientRect();
+    const field=f.getBoundingClientRect();
+    const indices=[...f.shadowRoot.querySelectorAll('.ML__sqrt-index')];
+    if(indices.some(index=>index.getBoundingClientRect().right>index.nextElementSibling.getBoundingClientRect().left+.1))return false;
     return grip.left>=cell.left && [...f.shadowRoot.querySelectorAll('.ML__sqrt-line,.ML__cmr')].every(n=>{
-      const b=n.getBoundingClientRect();return b.top>cell.top && b.bottom<cell.bottom;
+      const b=n.getBoundingClientRect();
+      return b.top>cell.top && b.bottom<cell.bottom && b.top>=field.top && b.bottom<=field.bottom;
     });
   })).toBe(true);
   await page.locator('[data-source-mode=source]').click();
   const tex=await page.locator('.tex-code .cm-content').evaluate(el=>el.cmView.view.state.doc.toString());
-  assert.ok(tex.includes(String.raw`\sqrt[{\sqrt[{\sqrt[]{}}]{}}]{}`),tex);
+  assert.ok(tex.includes(String.raw`\sqrt[{\sqrt[{\sqrt[{\sqrt[{\sqrt[{\sqrt[]{}}]{}}]{}}]{}}]{}}]{}`),tex);
+}
+
+async function checkTallRoots(page){
+  const field=page.locator('.math-inline math-field').first();
+  await field.evaluate(f=>{f.focus();f.selection={ranges:[[0,f.lastOffset]],direction:'forward'};});
+  await page.keyboard.press('Backspace');
+  await page.locator('[data-group=math]').click();
+  for(let i=0;i<9;i++)await page.locator('[data-shortcut="math.sqrt"]').click();
+  await expect(field.locator('.ML__sqrt-line')).toHaveCount(9);
+  await page.keyboard.type('3');
+  await expect.poll(()=>field.evaluate(f=>{
+    const digit=[...f.shadowRoot.querySelectorAll('.ML__cmr')].find(n=>n.textContent==='3')?.getBoundingClientRect();
+    return !!digit && [...f.shadowRoot.querySelectorAll('.ML__sqrt-line')].every(n=>{
+      const r=n.getBoundingClientRect();
+      return r.left<=digit.left+.1 && r.right>=digit.right-.1 && r.top<digit.top;
+    });
+  })).toBe(true);
+  await page.locator('[data-source-mode=source]').click();
+  const tex=await page.locator('.tex-code .cm-content').evaluate(el=>el.cmView.view.state.doc.toString());
+  assert.ok(tex.includes('\\sqrt{'.repeat(8)+'\\sqrt3'+'}'.repeat(8)),tex);
 }
 
 (async()=>{
@@ -120,6 +208,9 @@ async function checkTable(page){
     await page.locator('#document-zoom').evaluate(el=>{el.value='128';el.dispatchEvent(new Event('input',{bubbles:true}));});
     await checkFraction(page,field);
     await checkTable(page);
-    console.log('PASS input settings, blank code line, fraction selection and nested table roots');
+    await page.reload({waitUntil:'networkidle'});
+    await checkInlineMath(page);
+    await checkTallRoots(page);
+    console.log('PASS input settings, blank code line, fraction selection, table roots, limit spacing and inline root editing');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
