@@ -201,9 +201,19 @@ export function customEnvironmentOutcome(name, definitions) {
 
 import {exerciseEnvironmentOwner} from './exercise-environments.mjs';
 export function exerciseEnvironmentOutcome(name, loaded) {
-  const result=exerciseEnvironmentOwner(name, loaded);
+  const result = exerciseEnvironmentOwner(name, loaded);
   if (!result) return null;
-  return result.owner === 'document' ? {outcome: 'document', result} :
-    result.owner === 'raw' ? {outcome: 'recognized-raw', result} : {outcome: 'unresolved', result};
+  if (result.owner === 'document') {
+    return {outcome: 'document', result,
+      ...(result.localProvider && {localProvider: result.localProvider}),
+      reason: result.reason ?? 'owned by a document/class/style definition'};
+  }
+  if (result.owner === 'raw') {
+    return {outcome: 'recognized-raw', result,
+      provider: result.provider, facts: result.facts,
+      reason: result.reason ?? 'recognized provider semantics require a dedicated source boundary'};
+  }
+  return {outcome: 'unresolved', result,
+    reason: result.reason ?? 'definition insufficient; the complete source stays Raw'};
 }
 
