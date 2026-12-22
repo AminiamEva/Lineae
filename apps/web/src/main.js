@@ -1,4 +1,5 @@
 import {handleStorageId} from './project/handle-storage.mjs';
+import {joinDocument} from './editor/collaboration.mjs';
 import {fileConflictKind,writeBrowserFile} from './editor/file-write.mjs';
 import {nativeEditorRange,sourceOffsetAtEditorPosition} from './editor/native-text/editor-range.mjs';
 import {canBeginProseFormula,projectMixedDocument,projectTextDocument} from './editor/native-text/projection.mjs';
@@ -885,7 +886,7 @@ function outdentCurrentLine(editor) {
   return true;
 }
 let backticks = null;
-let nativeTexPreview,documentStatus,startPage;
+let nativeTexPreview,documentStatus,startPage,sharedDocument;
 let ctexControl=null;
 function replaceTypedLigatures(view, from, to, text, defaultTransaction) {
   const { autoReplaceLigatures, ligatures } = config.value.editing;
@@ -1507,9 +1508,9 @@ function syncUndoButtons(){
   try{
     const source=!sourceView.hidden;
     const undo=sourceModeCommits.at(-1),redo=sourceModeRedos.at(-1);
-    const canUndo=source ? undo||sourceView.canUndo?.() : editor.can().undo() ||
+    const canUndo=sharedDocument ? sourceView.canUndo() : source ? undo||sourceView.canUndo?.() : editor.can().undo() ||
       undo&&matchesCheckpointDocument(undo,undo.afterDoc,undo.afterPreamble,undo.after);
-    const canRedo=source ? redo||sourceView.canRedo?.() : editor.can().redo() ||
+    const canRedo=sharedDocument ? sourceView.canRedo() : source ? redo||sourceView.canRedo?.() : editor.can().redo() ||
       redo&&matchesCheckpointDocument(redo,redo.beforeDoc,redo.beforePreamble,redo.before);
     undoButton.disabled=!canUndo;
     redoButton.disabled=!canRedo;
@@ -1739,7 +1740,7 @@ const sourceView = createSourceWorkspace({
   onPreviewZoom: value => setZoom(value),
   onChange: () => { syncPending = true; scheduleEngine(); projectExplorer?.changed(); nativeTexPreview?.refresh(); ctexControl?.refresh(); scheduleDesktopTitle(); },
   onLayout: () => { updateSourceButton(); nativeTexPreview?.documentModeChanged?.(); syncViewZoom(); },
-  onStatusChange:()=>documentStatus?.schedule(),
+  onStatusChange:()=>{documentStatus?.schedule();if(sharedDocument)syncUndoButtons();},
   metadata: () => ({name: filename, saved: savedSource}),
 });
 let sourceModeEntry,sourceModeCommits=[],sourceModeRedos=[];
@@ -1796,6 +1797,7 @@ function matchesCheckpointDocument(checkpoint, doc, preamble, expected) {
   return !checkpoint.owner && !projectExplorer?.active && editor.state.doc.eq(doc) && source()===expected;
 }
 function undoDocument() {
+  if(sharedDocument)return sharedHistory('undo');
   if(sourceView.hidden&&!editor.view.composing)editor.view.domObserver.flush();
   const checkpoint=sourceModeCommits.at(-1);
   if(!sourceView.hidden&&!(checkpoint?.owner&&checkpoint.sourceText===sourceView.value)){sourceView.undo();sourceView.flush();return true;}
@@ -1810,6 +1812,7 @@ function undoDocument() {
   const done=applyEditorHistory('undo',activeMath());syncUndoButtons();return done;
 }
 function redoDocument() {
+  if(sharedDocument)return sharedHistory('redo');
   const checkpoint=sourceModeRedos.at(-1);
   if(!sourceView.hidden&&!(checkpoint?.owner&&checkpoint.sourceText===sourceView.value)){sourceView.redo();sourceView.flush();return true;}
   if(checkpoint && matchesCheckpointDocument(checkpoint,checkpoint.beforeDoc,checkpoint.beforePreamble,checkpoint.before)){
@@ -1997,7 +2000,7 @@ const sourceWriteback=new Plugin({
     // blank sheet. That cache does not turn it into an imported document.
     if(documentAuthored && sourceView.hidden && !projectExplorer?.active && !transaction.getMeta('standaloneParagraph'))
       return !syncPending && transaction.before===state.doc;
-    if(sourceView.hidden && !projectExplorer?.active && importedSource!==null && !syncPending && state===editor.state) {
+    if(!sharedDocument && sourceView.hidden && !projectExplorer?.active && importedSource!==null && !syncPending && state===editor.state) {
       const depth=undoDepth(state);
       transaction.setMeta('standaloneHistoryOrigin',{depth,source:importedSource,snapshot:importedSnapshot,
         editOrigin:projection?.text===importedSource?projection.editOrigin:undefined});
@@ -2183,7 +2186,7 @@ editor.on('update', ({transaction}) => {
     const previous=documentParts.start;
     documentParts.start=preamble;
     if(importedSource?.startsWith(previous))importedSource=preamble+importedSource.slice(previous.length);
-    if(projectExplorer?.active||!sourceView.hidden){
+    if(sharedDocument||projectExplorer?.active||!sourceView.hidden){
       const old=sourceView.value;
       if(old.startsWith(previous))sourceView.applyChanges([{from:0,to:previous.length,insert:preamble}]);
     }
@@ -2221,7 +2224,7 @@ function updateImageSpacing(spacing){
   const before=documentParts.start;
   const after=writeImageSpacing(before,spacing);
   if(after===before)return;
-  if(!sourceView.hidden){
+  if(sharedDocument||!sourceView.hidden){
     const current=sourceView.value;
     const preamble=parseDocument(current,{fragment:true})?.start??'';
     sourceView.applyChanges([{from:0,to:preamble.length,insert:after}]);
@@ -2251,7 +2254,7 @@ function tikzLibraries(source) {
 function applyTikzPreamble(after) {
   const before = documentParts.start;
   if (after === before) return;
-  if (!sourceView.hidden) {
+  if (sharedDocument||!sourceView.hidden) {
     const current = sourceView.value;
     const preamble = parseDocument(current, { fragment: true })?.start ?? '';
     sourceView.applyChanges([{ from: 0, to: preamble.length, insert: after }]);
@@ -2334,7 +2337,7 @@ function updateGlobalColumns(count){
   const before=documentParts.start;
   const after=writeGlobalColumns(before,count,activeEngine);
   if(after===before)return;
-  if(!sourceView.hidden){
+  if(sharedDocument||!sourceView.hidden){
     const current=sourceView.value;
     const preamble=parseDocument(current,{fragment:true})?.start??'';
     sourceView.applyChanges([{from:0,to:preamble.length,insert:after}]);
@@ -2481,6 +2484,7 @@ function updateCtexEnabled(enabled) {
     const owner=project.mainFileId, before=project.file(owner).draft;
     const after=setCtexEnabled(before, enabled);
     if (after===before) return;
+    if(sharedDocument)sourceView.applyChanges(textPatch(before,after));
     project.edit(owner, after);
     sourceModeCommits.push({owner,before,after,afterDoc:editor.state.doc,afterPreamble:documentParts.start,sourceText:sourceView.value});
     syncUndoButtons(); sourceModeRedos=[];
@@ -2661,6 +2665,7 @@ function persistCitationState() {
   const metadata = writeBibliographyMetadata(documentParts.start, citationLibrary.exportState({ paths }));
   documentParts.start = metadata;
   if (importedSource) importedSource = writeBibliographyMetadata(importedSource, citationLibrary.exportState({ paths }));
+  if(sharedDocument && sourceView.hidden)sourceView.applyChanges(textPatch(sourceView.value,importedSource));
   refreshReferences(paper);
 }
 function loadCitationPreview(text, parsed) {
@@ -2815,6 +2820,7 @@ function changeEngine(choice) {
 document.addEventListener('compositionstart',()=>{compositionActive=true;},true);
 document.addEventListener('compositionend',()=>{
   compositionActive=false;
+  if(sharedDocument)setTimeout(()=>sharedDocument?.resume(),0);
   scheduleEngine();
   if(autosaveTarget)scheduleDesktopTitle();
 },true);
@@ -2864,7 +2870,7 @@ function load(text, markSaved = true, preserveSourceHistory = false,
   const fullDocument=requireDocumentEnd&&(!fragment||Boolean(documentParts.end));
   const parsed=parseDocument(text,{fragment:fragment&&!fullDocument});
   if(!parsed||(fullDocument&&!parsed.end))throw new Error(t('无法识别文档','Invalid document'));
-  if(markSaved){clearFileConflict();nativeTexPreview?.documentChanged();}
+  if(markSaved){leaveSharedDocument();clearFileConflict();nativeTexPreview?.documentChanged();}
   projectDocument.composition=null;
   const wasApplying = syncApplying; syncApplying = true;
   try {
@@ -2987,7 +2993,7 @@ function setSourceMode(active,{focus=true}={}) {
     // typing from before the user left Document, even on a fast view switch.
     if(!projectExplorer?.active)editor.view.dispatch(closeHistory(editor.state.tr));
     sourceModeDoc=editor.state.doc;
-    sourceModeState=projectExplorer?.active?null:captureStandaloneState();
+    sourceModeState=sharedDocument||projectExplorer?.active?null:captureStandaloneState();
     sourceView.open(sourceModeEntry, true);
     sourceToolbar?.sourceTarget();
   } else {
@@ -3006,7 +3012,7 @@ function setSourceMode(active,{focus=true}={}) {
         restoreRichSourceState(sourceModeState,text);
       if(projectExplorer?.active)projectWorkspace.select('body',projectFileKind);
       projection=sourceProjection(text,editor.getJSON(),{fragment:projectFileKind==='tex'});syncPending=false;
-      if(sourceModeEntry!==undefined && sourceModeEntry!==text){
+      if(!sharedDocument && sourceModeEntry!==undefined && sourceModeEntry!==text){
         sourceModeCommits.push({before:sourceModeEntry,after:text,afterDoc:editor.state.doc,afterPreamble:documentParts.start,
           beforeState:sourceModeState,afterState:sourceModeState?editor.state:null});
         sourceModeRedos=[];
@@ -3066,7 +3072,12 @@ async function ensureCtexBeforeSave(snapshot, {notify=true}={}) {
   if (analysis.enabled || analysis.hasOtherCjkProvider || !hasHanDocumentText(text)) return snapshot;
   if (notify) await noticeDialog({title:CTEX_SAVE_NOTICE});
   snapshot.text=setCtexEnabled(text, true);
-  if (!sourceView.hidden) {
+  if (sharedDocument && sourceView.hidden) {
+    if (sourceView.value===snapshot.original) {
+      sourceView.applyChanges(textPatch(snapshot.original,snapshot.text));
+      refreshSharedDocument();
+    }
+  } else if (!sourceView.hidden) {
     const before=sourceView.value;
     if (!analyzeCtexSource(before).enabled) {
       sourceView.applyChanges(textPatch(before, setCtexEnabled(before, true)));
@@ -6753,6 +6764,7 @@ projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.proble
     ? t('保留当前单文件草稿并新建或打开工程？','Keep the current single-file draft and create or open a project?')
     : t('保留当前单文件草稿并打开工程？','Keep the current single-file draft and open a project?')),
   begin() {
+    leaveSharedDocument();
     nativeTexPreview?.documentChanged();
     projectWorkspace.select('body');
     if (!standaloneSession) standaloneSession = {
@@ -7265,7 +7277,10 @@ async function manageCitations(){
       onChange: persistCitationState,
       onRename: ({ oldKey, newKey }) => {
         const applied = applyCitationRenames(source(), { [oldKey]: newKey });
-        if (applied.count) load(applied.text, false);
+        if (applied.count && sharedDocument){
+          sourceView.applyChanges(textPatch(sourceView.value,applied.text));
+          refreshSharedDocument();
+        }else if(applied.count)load(applied.text,false);
       },
       onInsertCitation: ({ command }) => {
         editor.chain().focus().insertContent(command).run();
@@ -8339,4 +8354,74 @@ if(window.lineaeDesktop){
   }
   desktop.onFinderOpen(openFinderDocuments).then(openFinderDocuments,reportDesktopError);
   scheduleDesktopTitle();
+}
+
+// A shared file has one undo lineage in source coordinates. Rich edits already
+// reach CodeMirror through the verified source patches in sourceWriteback.
+function sharedHistory(command) {
+  if(compositionActive)return true;
+  editor.view.domObserver.flush();
+  sourceView[command]();
+  refreshSharedDocument();
+  return true;
+}
+function refreshSharedDocument() {
+  const text=sourceView.value;
+  syncPending=true;
+  if(sourceView.hidden){
+    try{
+      load(text,false,false,{requireDocumentEnd:true,reconcile:true});
+    }catch(error){
+      // A peer can be halfway through a delimiter. Keep the actual shared
+      // source accessible, without allowing edits against the previous tree.
+      sourceModeEntry=importedSource;
+      sourceModeDoc=editor.state.doc;
+      sourceView.open(text);
+      sourceView.error(error.message);
+      updateSourceButton();
+    }
+  }else sourceView.flush();
+  syncUndoButtons();
+  scheduleEngine();
+  scheduleDesktopTitle();
+}
+function leaveSharedDocument(){
+  if(!sharedDocument)return;
+  sharedDocument.close();
+  sharedDocument=undefined;
+  sourceView.reset(sourceView.value);
+  window.history.replaceState(window.history.state,'',location.pathname+location.search);
+  delete document.body.dataset.collaboration;
+}
+
+const roomKey=location.hash.match(/^#collab=([a-f0-9]{64})$/);
+if(roomKey && location.hostname==='127.0.0.1' && !window.lineaeDesktop){
+  const generation=documentGeneration, initial=currentDocumentText();
+  joinDocument(roomKey[1],{
+    open({name,source:text},session){
+      if(documentGeneration!==generation || currentDocumentText()!==initial || compositionActive ||
+        projectExplorer.active || !sourceView.hidden || replacingDocument)return false;
+      load(text);
+      filename=name;
+      sharedDocument=session;
+      sourceView.reset(text,session);
+      document.body.dataset.collaboration='connected';
+      scheduleEngine();
+      syncUndoButtons();
+      showStatusNotice(document.querySelector('#status'),t('已加入共享文档','Joined shared document'));
+      return true;
+    },
+    busy:()=>compositionActive,
+    apply(changes){
+      if(sourceView.hidden && source()!==sourceView.value)throw new Error('stale');
+      sourceView.applyRemote(changes);
+      refreshSharedDocument();
+    },
+    stopped(overlap){
+      document.body.dataset.collaboration='stopped';
+      reportFileError(new Error(overlap
+        ? t('修改重叠，已停止同步。请另存当前副本。','Conflicting edits. Sync stopped. Save a local copy.')
+        : t('协作连接中断，请另存当前副本。','Sync disconnected. Save a local copy.')));
+    },
+  });
 }

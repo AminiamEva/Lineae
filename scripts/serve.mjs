@@ -28,10 +28,14 @@ const types = {
   '.pdf': 'application/pdf',
 };
 
+const room = process.argv[4] === '--collab'
+  ? await (await import('./collab-room.mjs')).createRoom(process.argv[5])
+  : null;
 const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url, 'http://localhost');
     let pathname = decodeURIComponent(url.pathname);
+    if (room && pathname === '/collab') return await room.handle(request, response);
     if (pathname.endsWith('/')) pathname += 'index.html';
     const file = normalize(join(root, pathname));
     if (file !== root && !file.startsWith(root + sep)) {
@@ -58,5 +62,5 @@ const server = createServer(async (request, response) => {
 });
 
 server.listen(port, '127.0.0.1', () => {
-  console.log(`Serving ${root} at http://127.0.0.1:${port}/`);
+  console.log(`Serving ${root} at http://127.0.0.1:${server.address().port}/${room?.fragment ?? ''}`);
 });
