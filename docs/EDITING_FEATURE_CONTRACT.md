@@ -160,7 +160,7 @@ XeLaTeX rich editing.
 | Small caps (`toggleSmallCaps`, `sc`) | `\textsc{...}`. |
 | Inline code (`toggleCode`) | `\texttt{...}` when exported; the mark carries code protection against text rules. |
 | Superscript / subscript | `\textsuperscript{...}` / `\textsubscript{...}`. |
-| Text color | `textStyle` color applied through the color palette; `auto`/null clears the override. |
+| Text color | `textStyle` color + optional `colorName`; official palette picks serialize `\textcolor{red}{...}`, custom picks `\textcolor[HTML]{RRGGBB}{...}`; background uses the same rule with `\colorbox`; `auto`/null clears both. |
 | Font family / font size | `textStyle` `fontFamily` / `fontSize`; choosing the document default size clears the override (no redundant `\fontsize`). Sizes offered: 8,9,10,11,12,14,16,18,20,24,28,32,36,48,60,72 pt. |
 | Highlight | `textStyle` background; text float toolbar applies `#fff3a3`. |
 | Box / circled | `boxed` / `circled` marks; `\fbox`/`\textcircled` style preservation. |
@@ -467,9 +467,13 @@ Math hoverbar appears only for:
 
 Controls:
 
-- Color swatches (LaTeX base colors + custom color). Wrapping uses
-  `\textcolor{#rrggbb}{...}` in the editor and xcolor `[HTML]`/named form when
-  written to the document.
+- Color swatches (LaTeX base colors + custom color). Official swatches keep the
+  xcolor keyword in source (`\textcolor{red}{...}` / `\colorbox{red}{...}`) and
+  MathLive resolves it to the xcolor RGB through the field `colorMap`.
+  Custom colors use `\textcolor{#rrggbb}{...}` in MathLive and
+  `\textcolor[HTML]{RRGGBB}{...}` in source; `\definecolor`/`\colorlet` names
+  resolve through the same map and stay authored. MathLive never parses the
+  `[HTML]` model, so that projection is required for custom colors.
 - `\boxed` (wrap; click again is not a toggle for box).
 - `\underline` (toggle; second click removes outer underline).
 - Math size style: `displaystyle`, `textstyle`, `scriptstyle`,

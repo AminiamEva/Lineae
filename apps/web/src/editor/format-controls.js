@@ -23,8 +23,8 @@ export function installFormatControls(editor, parent, {isUnavailable = () => fal
       anchor: color,
       value: selectionTypography(editor).color,
       allowAuto: true,
-      onPick: hex => { if (!unavailable()) applyStyle({color:hex}); },
-      onAuto: () => { if (!unavailable()) applyStyle({color:null}); },
+      onPick: (hex, name) => { if (!unavailable()) applyStyle({color:hex, colorName:name ?? null}); },
+      onAuto: () => { if (!unavailable()) applyStyle({color:null, colorName:null}); },
     });
   });
   parent.append(color);

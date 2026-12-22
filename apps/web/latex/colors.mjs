@@ -13,6 +13,21 @@ const extended={
   olive:['cmyk',0,0,1,.5],darkgray:['gray',.25],gray:['gray',.5],lightgray:['gray',.75],
 };
 
+// The xcolor base names exposed by the editor palette. Keep the source
+// spelling when a run uses one of these keys instead of a raw #RRGGBB.
+export const xcolorBaseColors = Object.freeze({
+  red:'#FF0000', orange:'#FF8000', brown:'#BF8040', yellow:'#FFFF00',
+  olive:'#808000', lime:'#BFFF00', green:'#00FF00', teal:'#008080',
+  cyan:'#00FFFF', blue:'#0000FF', violet:'#800080', purple:'#BF0040',
+  magenta:'#FF00FF', pink:'#FFBFBF', black:'#000000', darkgray:'#404040',
+  gray:'#808080', lightgray:'#BFBFBF', white:'#FFFFFF',
+});
+
+export function xcolorBaseName(hex) {
+  const value = String(hex ?? '').toLowerCase();
+  return Object.keys(xcolorBaseColors).find(name => xcolorBaseColors[name].toLowerCase() === value) ?? null;
+}
+
 export function numericColor(model,spec){
   const value=spec.trim();
   if(model==='HTML')return /^[\da-f]{6}$/i.test(value)

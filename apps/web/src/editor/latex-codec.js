@@ -13,6 +13,7 @@ export { importBlock, importBlocks };
 import {serializeSourceFloat} from '../../latex/table-floats.mjs';
 export {parseTableFloat} from '../../latex/table-floats.mjs';
 import {isChapteredClass} from '../../latex/counter-profile.mjs';
+import {xcolorBaseName} from '../../latex/colors.mjs';
 import {serializeTblr,serializeSourceTable} from '../../latex/tblr.mjs';
 import {serializeTextEnvironment} from '../../latex/text-environments.mjs';
 import {serializeTabbing} from '../../latex/tabbing.mjs';
@@ -296,8 +297,16 @@ export function serialize(node, options) {
       if (mark.type === 'boxed') value = '\\fbox{' + value + '}';
       if (mark.type === 'circled') value = '\\textcircled{' + value + '}';
       if (mark.type === 'textStyle') {
-        if (/^#[\da-f]{6}$/i.test(mark.attrs.color ?? '')) value='\\textcolor[HTML]{'+mark.attrs.color.slice(1)+'}{'+value+'}';
-        if (/^#[\da-f]{6}$/i.test(mark.attrs.backgroundColor ?? '')) value='\\colorbox[HTML]{'+mark.attrs.backgroundColor.slice(1)+'}{'+value+'}';
+        if (/^#[\da-f]{6}$/i.test(mark.attrs.color ?? '')) {
+          const name = xcolorBaseName(mark.attrs.color) === mark.attrs.colorName ? mark.attrs.colorName : null;
+          value = (name ? '\\textcolor{' + name + '}' : '\\textcolor[HTML]{' + mark.attrs.color.slice(1) + '}') + '{' + value + '}';
+        }
+        if (/^#[\da-f]{6}$/i.test(mark.attrs.backgroundColor ?? '')) {
+          const name = xcolorBaseName(mark.attrs.backgroundColor) === mark.attrs.backgroundColorName
+            ? mark.attrs.backgroundColorName : null;
+          value = (name ? '\\colorbox{' + name + '}' : '\\colorbox[HTML]{' + mark.attrs.backgroundColor.slice(1) + '}')
+            + '{' + value + '}';
+        }
         const size=Number.parseFloat(mark.attrs.fontSize);
         if(size>=4 && size<=72)value='{\\fontsize{'+size+'}{'+Math.ceil(size*1.2)+'}\\selectfont '+value+'}';
         const family={

@@ -43,8 +43,9 @@ function stripTextcolor(latex) {
 export function setMathColor(latex, color) {
   const stripped = stripTextcolor(latex);
   if (!color) return stripped;
-  // MathLive only renders the CSS form; mathDocumentSource converts it back to
-  // xcolor's [HTML] model when the formula is written to the document.
+  // Named xcolor colors stay named in the source; math-node maps the name to
+  // the xcolor RGB for MathLive. Only arbitrary hex colors need CSS->[HTML]
+  // projection on document write.
   if (/^#[0-9a-f]{6}$/i.test(color)) return `\\textcolor{#${color.slice(1).toLowerCase()}}{${stripped}}`;
   return `\\textcolor{${color}}{${stripped}}`;
 }
@@ -398,11 +399,11 @@ export function installMathFloatToolbar({ editor }) {
       const s = document.createElement('button');
       s.type = 'button'; s.className = 'mft-swatch'; s.dataset.color = c;
       s.style.background = hex;
-      s.title = `${c} ${hex}`; s.setAttribute('aria-label', `\\textcolor[HTML]{${hex.slice(1)}}`);
+      s.title = `${c} ${hex}`; s.setAttribute('aria-label', `\\textcolor{${c}}`);
       s.addEventListener('mousedown', e => e.preventDefault());
       s.addEventListener('click', () => current?.partial
-        ? applySelectionStyle({ color })
-        : applyLatex(l => setMathColor(l, color)));
+        ? applySelectionStyle({ color: c })
+        : applyLatex(l => setMathColor(l, c)));
       grid.append(s);
     }
     const custom = document.createElement('button');
