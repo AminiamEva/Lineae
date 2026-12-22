@@ -27,3 +27,15 @@ test('solutionbox keeps its mandatory size outside the editable body', () => {
   assert.equal(blocks[0].type,'blockquote');
   assert.equal(blocks[0].attrs.environmentSource.source,source);
 });
+
+test('xsim, exsheets and probsoln containers follow their providers', () => {
+  const importWith=(preamble,source)=>importBlocks(source,{engine:'xelatex',documentClass:'article',environmentDefinitions:loadEnvironmentDefinitions(preamble)});
+  const xsim=importWith('\\usepackage{xsim}','\\begin{exercise}\nQuestion\n\\end{exercise}')[0];
+  assert.equal(xsim.type,'blockquote'); assert.equal(xsim.attrs.environmentSource.name,'exercise');
+  const ex=importWith('\\usepackage{exsheets}','\\begin{question}\nQuestion\n\\end{question}')[0];
+  assert.equal(ex.type,'blockquote');
+  const probsoln=importWith('\\usepackage{probsoln}','\\begin{defproblem}{p1}\nProblem\n\\end{defproblem}')[0];
+  assert.equal(probsoln.type,'blockquote');
+  assert.equal(importWith('','\\begin{exercise}\nQ\n\\end{exercise}')[0].type,'raw');
+});
+

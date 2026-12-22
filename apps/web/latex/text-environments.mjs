@@ -91,7 +91,17 @@ const TEXT_ENVIRONMENTS=new Map([
   ['checkboxes',{classes:new Set(['exam','examjh']),classless:false}],
   ['oneparchoices',{classes:new Set(['exam','examjh']),classless:false}],
   ['oneparcheckboxes',{classes:new Set(['exam','examjh']),classless:false}],
-  ['solution',{classes:new Set(['exam','examjh']),classless:false}],
+  ['solution',{exerciseProviders:[{class:'exam'},{class:'examjh'},{package:'xsim'},{package:'exsheets'},{package:'probsoln'}],classless:false}],
+  ['exercise',{exerciseProviders:[{package:'xsim'}],classless:false}],
+  ['question',{exerciseProviders:[{package:'exsheets'}],classless:false}],
+  ['defproblem',{exerciseProviders:[{package:'probsoln'}],classless:false,optional:2,arguments:1}],
+  ['onlyproblem',{exerciseProviders:[{package:'probsoln'}],classless:false}],
+  ['onlysolution',{exerciseProviders:[{package:'probsoln'}],classless:false}],
+  ['exercises',{exerciseProviders:[{package:'bookans'},{package:'answerjh'}],classless:false}],
+  ['ans',{exerciseProviders:[{package:'bookans'},{package:'answerjh'}],classless:false,arguments:1}],
+  ['exparts',{exerciseProviders:[{package:'answerjh'}],classless:false}],
+  ['exparts*',{exerciseProviders:[{package:'answerjh'}],classless:false}],
+  ['sol',{exerciseProviders:[{class:'examjh'}],classless:false}],
   ['TheSolution',{classes:new Set(['exam','examjh']),classless:false}],
   ['solutionbox',{classes:new Set(['exam','examjh']),classless:false,arguments:1}],
   // \list has two mandatory arguments; trivlist has none. Both keep their
@@ -294,6 +304,12 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
       config={optional:1,provider:open[1],frame:true};
   }
   if(!config)return null;
+  if(config.exerciseProviders&&engine==='xelatex'){
+    const classes=new Set((environmentDefinitions?.documentClasses??[]).map(value=>typeof value==='string'?value:value?.name));
+    const packages=new Set((environmentDefinitions?.packages??[]).map(value=>value?.name));
+    const provided=config.exerciseProviders.some(provider=>provider.class?classes.has(provider.class):packages.has(provider.package));
+    if(!provided||environmentDefinitions?.definitions?.has(open[1]))return null;
+  }
   if(!includeQuote&&config.blocksByDefault===false)return null;
   // These three environments have XeLaTeX layout providers only.
   if((config.sidebyside||config.classDefinition)&&engine!=='xelatex')return null;
