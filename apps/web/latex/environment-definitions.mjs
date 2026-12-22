@@ -3594,3 +3594,6 @@ export const AUDIT_ENVIRONMENTS = new Map([
 ]);
 
 export {KERNEL_ENVIRONMENTS, PACKAGE_ENVIRONMENTS, CLASS_ENVIRONMENTS, CLASS_SCOPED_PACKAGES};
+
+export {EXERCISE_ENVIRONMENT_INFO, exerciseEnvironmentOwner, exerciseEnvironmentFacts} from './exercise-environments.mjs';
+

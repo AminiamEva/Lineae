@@ -198,3 +198,12 @@ export function customEnvironmentOutcome(name, definitions) {
   }
   return {id:entry.id, name, outcome:entry.outcome, owner, reason:entry.reason};
 }
+
+import {exerciseEnvironmentOwner} from './exercise-environments.mjs';
+export function exerciseEnvironmentOutcome(name, loaded) {
+  const result=exerciseEnvironmentOwner(name, loaded);
+  if (!result) return null;
+  return result.owner === 'document' ? {outcome: 'document', result} :
+    result.owner === 'raw' ? {outcome: 'recognized-raw', result} : {outcome: 'unresolved', result};
+}
+
