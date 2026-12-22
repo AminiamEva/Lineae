@@ -125,6 +125,26 @@ async function verifyRecentCommandsAndPaper(browser,url){
   assert.ok(frames.some(frame=>frame.state==='document-sheet'));
   assert.ok(frames.some(frame=>frame.state==='document-sheet-placeholder'));
   assert.ok(frames.every(frame=>frame.shadow===baseShadow),'Selecting text or the background preserves the paper shadow across sheet mounts');
+
+  // A stable computed shadow can still flash when the caret changes layers.
+  // Sample the actual top edge, outside both the text and the toolbar.
+  await page.locator('main').evaluate(el=>{el.scrollTop=0;});
+  const first=await sheets.first().boundingBox();
+  const clip={x:Math.round(first.x+first.width/2)-48,y:Math.floor(first.y)-7,width:96,height:6};
+  const edge=()=>page.screenshot({clip});
+  const reference=await edge();
+  const withoutShadow=await page.addStyleTag({content:'.document-sheet {box-shadow:none!important}'});
+  try{
+    assert.ok(!(await edge()).equals(reference),'The sampled strip contains the visible paper shadow');
+  }finally{await withoutShadow.evaluate(el=>el.remove());}
+  const text=await body.getByText('First page',{exact:false}).first().boundingBox();
+  for(const x of [text.x+5,first.x/2,text.x+15,first.x/2]){
+    await page.mouse.move(x,text.y+text.height/2);
+    await page.mouse.down();
+    assert.ok((await edge()).equals(reference),'Paper edge changed on mouse down');
+    await page.mouse.up();
+    assert.ok((await edge()).equals(reference),'Paper edge changed on mouse up');
+  }
  }finally{await page.close();}
 }
 
