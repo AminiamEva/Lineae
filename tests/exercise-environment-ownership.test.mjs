@@ -71,3 +71,14 @@ test('provider options preserve order and placeholders', () => {
   assert.deepEqual(profile.placeholders,['exsheets']);
 });
 
+
+import {exerciseClassProfile} from '../apps/web/latex/exercise-environments.mjs';
+test('exam options resolve in source order', () => {
+  const a=exerciseClassProfile(loaded('\\\\documentclass[answers,12pt,addpoints]{exam}'));
+  assert.equal(a.printAnswers,true); assert.equal(a.addPoints,true); assert.equal(a.size,'12pt');
+  const b=exerciseClassProfile(loaded('\\\\documentclass[answers,noanswers]{exam}'));
+  assert.equal(b.printAnswers,false);
+  const c=exerciseClassProfile(loaded('\\\\documentclass[noanswers,answers]{examjh}'));
+  assert.equal(c.printAnswers,true);
+});
+

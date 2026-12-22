@@ -143,3 +143,22 @@ export function exerciseProviderOptions(loaded) {
     placeholders: packages.filter(item => placeholder(item.optionsRaw)).map(item => item.name),
     unresolved: (loaded?.loadFailures ?? []).map(item => typeof item === 'string' ? item : item?.name).filter(Boolean)};
 }
+export function exerciseClassProfile(loaded) {
+  const profile = exerciseProviderOptions(loaded);
+  const entry = profile.classes.find(item => item.name === 'exam' || item.name === 'examjh');
+  if (!entry) return null;
+  let printAnswers = false;
+  let addPoints = false;
+  let cancelSpace = false;
+  let size = '10pt';
+  for (const option of entry.options) {
+    if (option === 'answers') printAnswers = true;
+    else if (option === 'noanswers') printAnswers = false;
+    else if (option === 'addpoints') addPoints = true;
+    else if (option === 'cancelspace') cancelSpace = true;
+    else if (option === '11pt' || option === '12pt') size = option;
+  }
+  return {className: entry.name, optionsRaw: entry.optionsRaw, options: entry.options,
+    printAnswers, addPoints, cancelSpace, size,
+    counters: ['questions', 'parts', 'subparts', 'subsubparts']};
+}
