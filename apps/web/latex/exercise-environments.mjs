@@ -126,3 +126,20 @@ export function exerciseEnvironmentFacts(name, loaded) {
   return {name, entries, owner: exerciseEnvironmentOwner(name, loaded), support: 'raw'};
 }
 
+export function exerciseProviderOptions(loaded) {
+  const source = stripComments(loaded?.preamble ?? '');
+  const classMatch = /\\documentclass\s*(?:\[([^\]]*)\])?\s*\{([^{}]+)\}/.exec(source);
+  const classes = classMatch ? [{name: classMatch[2].trim(), optionsRaw: classMatch[1] ?? '',
+    options: (classMatch[1] ?? '').split(',').map(value => value.trim()).filter(Boolean)}] : [];
+  const packages = [];
+  for (const match of source.matchAll(/\\usepackage\s*(?:\[([^\]]*)\])?\s*\{([^{}]+)\}/g)) {
+    const names = match[2].split(',').map(value => value.trim()).filter(Boolean);
+    const optionsRaw = match[1] ?? '';
+    for (const name of names) packages.push({name, optionsRaw,
+      options: optionsRaw.split(',').map(value => value.trim()).filter(Boolean)});
+  }
+  const placeholder = value => value === '<options>' || value.includes('<options>');
+  return {classes, packages,
+    placeholders: packages.filter(item => placeholder(item.optionsRaw)).map(item => item.name),
+    unresolved: (loaded?.loadFailures ?? []).map(item => typeof item === 'string' ? item : item?.name).filter(Boolean)};
+}

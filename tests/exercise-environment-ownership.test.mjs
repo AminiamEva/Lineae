@@ -62,3 +62,12 @@ test('custom environment mapping distinguishes recognized Raw from unresolved', 
   assert.equal(exerciseEnvironmentOutcome('exer', loaded('\\documentclass{exam}')), null);
 });
 
+
+import {exerciseProviderOptions} from '../apps/web/latex/exercise-environments.mjs';
+test('provider options preserve order and placeholders', () => {
+  const profile=exerciseProviderOptions(loaded('\\documentclass[12pt,addpoints,answers]{exam}\\usepackage[use-files]{xsim}\\usepackage[<options>]{exsheets}'));
+  assert.deepEqual(profile.classes[0].options,['12pt','addpoints','answers']);
+  assert.deepEqual(profile.packages[0].options,['use-files']);
+  assert.deepEqual(profile.placeholders,['exsheets']);
+});
+
