@@ -650,6 +650,73 @@ export function glossaryVersionCapability(provider) {
   };
 }
 
+// Block 3B: the slide, publisher and CV support packages. Availability is
+// pinned to local TeX Live 2026 evidence (kpsewhich only); the browser never
+// probes an installation and never rewrites a declaration. Installed packages
+// without a modeled semantic stay source-only until a verifier exists.
+const SPECIALIZED_PACKAGE_PROVIDERS = new Map([
+  ['deslides', {role: 'slides', availability: 'unavailable'}],
+  ['present', {role: 'slides', availability: 'unavailable'}],
+  ['presentation', {role: 'slides', availability: 'unavailable'}],
+  ['ibltext', {role: 'document', availability: 'unavailable'}],
+  ['syllabus', {role: 'syllabus', availability: 'unavailable'}],
+  ['fr-fancy', {role: 'float-layout', availability: 'installed'}],
+  ['fr-longtable', {role: 'float-layout', availability: 'installed'}],
+  ['contract', {role: 'legal', availability: 'installed'}],
+  ['authblk', {role: 'author', availability: 'installed'}],
+  ['orcidlink', {role: 'author', availability: 'installed'}],
+]);
+
+function specializedProviderEntry(entry, descriptor, configuration) {
+  const load = entry.loads[0];
+  const options = load.options ?? [];
+  const semanticOptions = load.semanticOptions ?? [];
+  const placeholderOptions = options
+    .filter(option => option.key === '...' || option.semantic === '...' ||
+      /^\.\.\.$/.test(String(option.value ?? '').trim()))
+    .map(option => option.raw.trim());
+  const placeholder = placeholderOptions.length > 0 ||
+    semanticOptions.some(option => option === '...');
+  const opaque = Boolean(load.opaque || entry.opaque);
+  const flags = [
+    ...(placeholder ? ['placeholder'] : []),
+    ...(opaque ? ['opaque'] : []),
+    ...(descriptor.availability === 'unavailable' ? ['unavailable'] : []),
+    ...(descriptor.availability === 'installed' ? ['unimplemented'] : []),
+  ];
+  return {
+    name: entry.name, role: descriptor.role, order: entry.order,
+    availability: descriptor.availability,
+    optionsRaw: load.optionsRaw, from: load.from, to: load.to,
+    options, semanticOptions, placeholder, placeholderOptions, opaque,
+    executable: !placeholder && !opaque,
+    flags, loads: entry.loads,
+    repeatedLoads: configuration.repeatedLoads.filter(repeat => repeat.name === entry.name),
+    optionClashes: configuration.optionClashes.filter(repeat => repeat.name === entry.name),
+  };
+}
+
+export function specializedPackageConfiguration(preamble = '', options = {}) {
+  const configuration = packageConfiguration(preamble, options);
+  const providers = configuration.packages
+    .filter(entry => SPECIALIZED_PACKAGE_PROVIDERS.has(entry.name))
+    .map(entry => specializedProviderEntry(entry, SPECIALIZED_PACKAGE_PROVIDERS.get(entry.name), configuration));
+  const byName = {};
+  const families = {slides: [], 'float-layout': [], legal: [], author: [], document: [], syllabus: []};
+  for (const provider of providers) {
+    byName[provider.name] = provider;
+    if (families[provider.role]) families[provider.role].push(provider.name);
+  }
+  return {
+    engine: configuration.engine,
+    providers, byName, families,
+    placeholders: providers.filter(provider => provider.placeholder)
+      .map(provider => ({name: provider.name, optionsRaw: provider.optionsRaw})),
+    ignoredDeclarations: configuration.ignoredDeclarations
+      .filter(load => SPECIALIZED_PACKAGE_PROVIDERS.has(load.name)),
+  };
+}
+
 const SETSPACE_SPACING_OPTIONS = ['singlespacing', 'onehalfspacing', 'doublespacing'];
 
 // The four packages that change the paragraph frame (parskip, indentfirst,
