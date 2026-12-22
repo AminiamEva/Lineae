@@ -1290,15 +1290,18 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   }
   function renderSheets(count,geometry,plannedHeadings){
     if(count!==sheetCount)ensureSheets(count);
-    const pageRect=page.getBoundingClientRect(),zoom=layoutScale(page);
-    const pitch=geometry?geometry.pageHeight+geometry.pageGap:
-      sheets.firstElementChild.getBoundingClientRect().height/zoom+(parseFloat(getComputedStyle(page).getPropertyValue('--page-gap'))||0);
     const ams=/^(?:amsart|amsbook|amsproc)$/.test(profile.baseClassName);
     const usesMarks=furniture.style==='titleps'||Boolean(furniture.scrMarks)||furniture.style==='fancy'&&[furniture.header,furniture.footer].some(region=>
       Object.values(region).some(slot=>Object.values(slot).some(value=>
         typeof value==='string'&&(value.includes(LEFTMARK_FIELD)||value.includes(RIGHTMARK_FIELD)))));
-    const headings=plannedHeadings??(usesMarks||ams?[...editable.querySelectorAll(furniture.style==='titleps'||furniture.scrMarks?'h1,h2,h3,h4,[data-environment-outline]':'h1,h2,h3,[data-environment-outline]')].map(element=>
-      sheetHeading(element,Math.max(0,Math.floor(unscaledRect(element,pageRect,zoom).top/pitch)))):[]);
+    let headings=plannedHeadings??[];
+    if(!plannedHeadings&&(usesMarks||ams)){
+      const pageRect=page.getBoundingClientRect(),zoom=layoutScale(page);
+      const pitch=geometry?geometry.pageHeight+geometry.pageGap:
+        sheets.firstElementChild.getBoundingClientRect().height/zoom+(parseFloat(getComputedStyle(page).getPropertyValue('--page-gap'))||0);
+      headings=[...editable.querySelectorAll(furniture.style==='titleps'||furniture.scrMarks?'h1,h2,h3,h4,[data-environment-outline]':'h1,h2,h3,[data-environment-outline]')].map(element=>
+        sheetHeading(element,Math.max(0,Math.floor(unscaledRect(element,pageRect,zoom).top/pitch))));
+    }
     const frontmatter=page.dataset.frontmatter==='true';
     const mainStart=page.dataset.mainStart?Number(page.dataset.mainStart):null;
     const backStart=page.dataset.backStart?Number(page.dataset.backStart):null;
@@ -2321,7 +2324,6 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     delete page.dataset.columnShipout;
     page.dataset.paginationMeasuring = '';
     // Measure from the unpaginated geometry so repeated layouts converge.
-    page.style.removeProperty('--editor-min-height');
     // Keep the outer page stack until the new plan is ready. Collapsing it here
     // clamps the viewport scroll while measuring an overflowing tabular.
     clearHeaderClones();
@@ -2457,7 +2459,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       !wraps.length&&children.some(element=>fixedTableCaption(element)||fixedFigure(element))&&
       !/(?:\\intextsep\b|\\(?:above|below)display(?:short)?skip\b)/.test(paragraphPreamble+'\n'+layoutBody);
     // shortcut: reuse only the simple one-column flow, extend when other blocks expose their geometry dependencies.
-    const cacheable=engineProfile.engine==='xelatex'&&!doubleColumn&&!compactPageSpace&&
+    const luaFlow=engineProfile.engine==='lualatex'&&!maketitle&&!profile.titleStyles&&
+      !document.body.classList.contains('native-tex-rich-edit')&&children.length===editor.state.doc.childCount&&
+      children.every(element=>element.matches('p,h1,h2,h3,.page-break,[data-page-break]'));
+    const cacheable=(engineProfile.engine==='xelatex'||luaFlow)&&!doubleColumn&&!compactPageSpace&&
       (page.dataset.globalColumns??'1')==='1'&&
       !document.body.classList.contains('native-tex-hybrid')&&!page.hasAttribute('data-project-folding')&&
       children.every(element=>element.parentElement===editable&&element.matches(
@@ -5707,7 +5712,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     committedProse=Boolean(incremental);
     // Reuse independent, same-height prose in mixed reports. Lua must have
     // finished its verification pass before a paragraph can reuse the plan.
-    const luaProse=engineProfile.engine==='lualatex'&&layoutPass>=2&&!lineInitial.loaded&&
+    const luaProse=engineProfile.engine==='lualatex'&&(layoutPass>=2||reuse)&&!lineInitial.loaded&&
       !document.body.classList.contains('native-tex-rich-edit')&&(page.dataset.globalColumns??'1')==='1';
     if(!incremental&&mode==='pages'&&(luaProse||engineProfile.engine==='xelatex'&&plan.pageCount>1)&&
         !document.body.classList.contains('native-tex-hybrid')&&!page.hasAttribute('data-project-folding')&&
@@ -5749,7 +5754,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     }
     else if(!reuse&&layoutPass===1)schedule(false,background===true);
     // shortcut: reuse independent wraps, extend after proving geometry for overlapping wrap bands.
-    natural=cacheable&&settled&&!paragraphLayout.hasOverlappingWraps()&&!page.hasAttribute('data-pagination-full')
+    natural=cacheable&&(!luaFlow||luaProse)&&settled&&!paragraphLayout.hasOverlappingWraps()&&!page.hasAttribute('data-pagination-full')
       ?{doc,children,blocks,rules:baseRules,width:editable.clientWidth}:null;
     if(!published)restoreScroll();
     lastLayoutDoc = editor.state.doc;
@@ -5860,6 +5865,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   }
   function repaginate() {
     layoutEpoch++;
+    natural=null;
     singleSheet=null;
     incremental=null;
     dirty=[];

@@ -609,6 +609,7 @@ Second.
     assert.equal(sameHeight.work.measured,1);
     const rewrapped=await edit(longer);
     assert.equal(rewrapped.work.full,1,'new line boxes require a fresh page plan');
+    assert.equal(rewrapped.work.measured,1,'reflow must reuse the independent paragraphs on other pages');
     await begin(true,lua);
     compareLayout(sameHeight,await edit('中文 Custom'));
     compareLayout(rewrapped,await edit(longer));

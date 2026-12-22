@@ -17,11 +17,20 @@ function shape(name, attributes = {}) {
 }
 
 function publishMarks(group, next) {
+  if(!group.firstChild){group.append(next);return;}
   let current=group.firstChild;
   for(const mark of [...next.childNodes]){
     const following=current?.nextSibling;
     if(!current)group.append(mark);
-    else if(!mark.isEqualNode(current))current.replaceWith(mark);
+    else if(mark.localName!==current.localName||mark.textContent!==current.textContent)current.replaceWith(mark);
+    else if(!mark.isEqualNode(current)){
+      // Repagination typically changes just y/cy. Keep the SVG nodes mounted.
+      for(const name of current.getAttributeNames())if(!mark.hasAttribute(name))current.removeAttribute(name);
+      for(const name of mark.getAttributeNames()){
+        const value=mark.getAttribute(name);
+        if(current.getAttribute(name)!==value)current.setAttribute(name,value);
+      }
+    }
     current=following;
   }
   while(current){

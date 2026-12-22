@@ -1504,13 +1504,15 @@ function layoutXeTableCaption(caption,options,profile,metric,fontMetrics){
   captionText.style.whiteSpace='nowrap';
   caption.dataset.captionStyle=plan.lines.length===1?'single':'multi';
 }
+// ProseMirror maps the position separately. Only the rendered shape belongs in the key,
+// so an edit earlier in the document leaves unchanged lines mounted.
 function widget(position,classes,width=0){
-  return Decoration.widget(position,()=>{const span=document.createElement('span');span.className=classes;span.contentEditable='false';span.setAttribute('aria-hidden','true');if(width){span.style.width=Math.max(0,width)+'px';if(width<0)span.style.marginLeft=width+'px';}return span;},{side:-1,key:classes+position+':'+width,ignoreSelection:true});
+  return Decoration.widget(position,()=>{const span=document.createElement('span');span.className=classes;span.contentEditable='false';span.setAttribute('aria-hidden','true');if(width){span.style.width=Math.max(0,width)+'px';if(width<0)span.style.marginLeft=width+'px';}return span;},{side:-1,key:classes+':'+width,ignoreSelection:true});
 }
 // side:1 keeps the strut after the previous line's break widget, which shares
 // its position; the margin is in the key because ProseMirror reuses DOM by key.
 function lineStrut(position,ascent,lineNumber){
-  return Decoration.widget(position,()=>{const span=document.createElement('span');span.className='tex-line-strut';span.contentEditable='false';span.setAttribute('aria-hidden','true');span.style.marginTop=ascent.toFixed(2)+'px';return span;},{side:1,key:'strut'+lineNumber+':'+position+':'+ascent.toFixed(2),ignoreSelection:true});
+  return Decoration.widget(position,()=>{const span=document.createElement('span');span.className='tex-line-strut';span.contentEditable='false';span.setAttribute('aria-hidden','true');span.style.marginTop=ascent.toFixed(2)+'px';return span;},{side:1,key:'strut'+lineNumber+':'+ascent.toFixed(2),ignoreSelection:true});
 }
 // TeX's interline glue (TeXbook p.79; LaTeX \lineskiplimit=0pt, \lineskip=1pt):
 // the baseline distance is max(\baselineskip, depth(prev)+height(this)+\lineskip).

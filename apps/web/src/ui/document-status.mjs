@@ -8,11 +8,19 @@ function statistics(text,words,graphemes) {
     for(const segment of words.segment(text))if(segment.isWordLike)wordCount++;
   }else wordCount=text.match(/[\p{L}\p{N}]+/gu)?.length??0;
   const characters=text.replace(/[\r\n]/g,'');
-  let characterCount=0;
+  let characterCount=0,first='',last='';
   if(graphemes){
-    for(const _ of graphemes.segment(characters))characterCount++;
-  }else characterCount=[...characters].length;
-  return {wordCount,characterCount};
+    for(const {segment} of graphemes.segment(characters)){
+      first||=segment;
+      last=segment;
+      characterCount++;
+    }
+  }else for(const point of characters){
+    first||=point;
+    last=point;
+    characterCount++;
+  }
+  return {wordCount,characterCount,first,last};
 }
 
 function visiblePage({viewport,sheets,trimBottom=0,hasFolds=false}) {
@@ -88,13 +96,43 @@ export function installDocumentStatus({editor,sourceView,paper,main,getNative}) 
     });
     return result;
   }
+  // CodeMirror shares immutable Text subtrees across edits. Children are
+  // separated by newlines, so words never straddle two children. Character
+  // counts omit newlines first: recompute a whole subtree if joining its
+  // edges might form one grapheme (combining marks, emoji sequences, ...).
+  function countSource(doc) {
+    const cached=blockStatistics.get(doc);
+    if(cached)return cached;
+    let result;
+    if(doc.children){
+      result={wordCount:0,characterCount:0,first:'',last:''};
+      for(const child of doc.children){
+        const part=countSource(child);
+        if(!part.first)continue;
+        const edge=result.last+part.first;
+        if(result.last&&(graphemeSegmenter
+          ? graphemeSegmenter.segment(edge).containing(result.last.length).index!==result.last.length
+          : [...edge].length!==2)){
+          result=null;
+          break;
+        }
+        result.first||=part.first;
+        result.last=part.last;
+        result.wordCount+=part.wordCount;
+        result.characterCount+=part.characterCount;
+      }
+    }
+    result??=statistics(doc.toString(),wordSegmenter,graphemeSegmenter);
+    blockStatistics.set(doc,result);
+    return result;
+  }
   function renderCounts(code,native) {
     const {doc,selection}=editor.state;
     const fullDocument=code?.doc??doc;
 
     if(countedDoc!==fullDocument){
       countedDoc=fullDocument;
-      total=code?statistics(code.doc.toString(),wordSegmenter,graphemeSegmenter):countDocument(doc);
+      total=code?countSource(code.doc):countDocument(doc);
     }
     let activeText;
     if(code){
