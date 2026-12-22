@@ -102,9 +102,7 @@ function isolateCommands(raw,options,attrs){
   const tail=inlineContent(text.slice(cursor),false,{...options,paragraphEnd:true});
   if(!tail)return null;
   content.push(...tail);
-  const structured=content.some(node=>node.type==='rawInline'&&
-    options.macroCommands?.has(/^\\([A-Za-z]+)/.exec(node.attrs.source)?.[1]));
-  if(!structured&&!content.some(n=>n.type==='text'&&n.text.trim())&&!options.retainInline)return null;
+  if(!content.some(n=>n.type==='text'&&n.text.trim())&&!options.retainInline)return null;
   const paragraph={type:'paragraph',attrs,content};
   if(!proseSpelling(text,serialize(paragraph).slice(0,-2),content))return null;
   return [paragraph];

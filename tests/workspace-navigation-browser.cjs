@@ -316,7 +316,7 @@ async function verifyDocumentModules(browser,url){
   await bibliography.getByRole('button',{name:'Close',exact:true}).click();
   await openFileRibbon(page);
   await page.locator('[data-document-action=save]').click();
-  await page.waitForFunction(async()=>/Revised entry/.test(await (await (await window.bibProject.getFileHandle('refs.bib')).getFile()).text()));
+  await page.locator('#project-explorer > [role=status]').getByText('Saved',{exact:true}).waitFor({state:'attached'});
   assert.equal(await readDisk(),'% Keep project comment\n@misc{project, title={Revised entry}}\n');
  }finally{await page.close();}
 }
