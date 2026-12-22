@@ -8181,7 +8181,9 @@ editor.on('transaction',({transaction})=>{if(transaction.selectionSet)syncImageT
 ribbon.append(tabs,...Object.values(groups));header.append(ribbon);tools.remove();
 installCommandRibbons({insert,format:formatGroup,reference:referenceGroup,math:mathGroup,table:tableGroup,tableStyles});
 sourceToolbar = installSourceToolbar({groups,source:sourceView,rich:paper,heading:headingMenu});
-const toolbarController=installFloatingToolbar({header,ribbon,tabs,sourceView,getAutoHide:()=>sourceView.hidden?config.value.interface.toolbarAutoHide:config.value.interface.sourceToolbarAutoHide});
+const toolbarController=installFloatingToolbar({header,ribbon,tabs,sourceView,
+  room:{open:openAccountRoom,close:closeAccountRoom,active:()=>Boolean(sharedDocument)&&document.body.dataset.collaboration!=='stopped'},
+  getAutoHide:()=>sourceView.hidden?config.value.interface.toolbarAutoHide:config.value.interface.sourceToolbarAutoHide});
 const autosave=toolbarController.desktop?.autosave;
 autosave?.addEventListener('change',async()=>{
   clearTimeout(autosaveTimer);
@@ -8396,19 +8398,48 @@ function leaveSharedDocument(){
   sharedDocument.close();
   sharedDocument=undefined;
   historyControl.remove();
+  historyControl.onclick=null;
   sourceView.reset(sourceView.value);
   window.history.replaceState(window.history.state,'',location.pathname+location.search);
   delete document.body.dataset.collaboration;
 }
 
 const historyControl=document.createElement('button');
+let joiningRoom,accountGeneration=0;
+function closeAccountRoom(){
+  accountGeneration++;
+  joiningRoom?.close();
+  joiningRoom=undefined;
+  if(!sharedDocument)return;
+  const clean=sharedDocument.saved && !compositionActive && currentDocumentText()===sourceView.value;
+  leaveSharedDocument();
+  if(clean)loadNewDocument(DEFAULT_DOCUMENT_SOURCE);
+  else reportFileError(t('共享已断开，请另存本地副本。','Sharing ended. Save a local copy.'));
+}
+async function openAccountRoom(token){
+  const attempt=++accountGeneration;
+  joiningRoom?.close();
+  const approved=await withDocumentReplacement(()=>approveDocumentReplacement());
+  if(!approved || attempt!==accountGeneration)return;
+  if(!sourceView.hidden)setSourceMode(false,{focus:false});
+  if(!sourceView.hidden)return;
+  leaveSharedDocument();
+  joiningRoom=connectRoom(token);
+}
 const roomKey=location.hash.match(/^#collab=([a-f0-9]{64})$/);
-if(roomKey && location.hostname==='127.0.0.1' && !window.lineaeDesktop){
+if(toolbarController.account?.hosted)toolbarController.account.button.click();
+else if(roomKey && location.hostname==='127.0.0.1' && !window.lineaeDesktop)connectRoom(roomKey[1]);
+
+function connectRoom(token){
   const generation=documentGeneration, initial=currentDocumentText();
-  joinDocument(roomKey[1],{
+  return joinDocument(token,{
     open({name,source:text,eol},session){
+      joiningRoom=undefined;
       if(documentGeneration!==generation || currentDocumentText()!==initial || compositionActive ||
         projectExplorer.active || !sourceView.hidden || replacingDocument)return false;
+      fileHandle=null;hasSavedFile=false;standaloneKey=null;standaloneHadBom=false;
+      standaloneChoice='auto';preferenceError='';
+      startPage?.finish();
       let sourceError;
       try {load(text,true,false,{requireDocumentEnd:true});}
       catch(error){
@@ -8421,6 +8452,7 @@ if(roomKey && location.hostname==='127.0.0.1' && !window.lineaeDesktop){
       sourceView.reset(text,{edit:session.edit,eol});
       if(sourceError)openSharedSource(text,sourceError);
       historyControl.onclick=()=>showSharedHistory(session,name,reportFileError);
+      historyControl.disabled=false;
       historyControl.textContent=t('版本历史','Version history');
       documentStatus.notices.prepend(historyControl);
       document.body.dataset.collaboration='connected';
@@ -8449,6 +8481,12 @@ if(roomKey && location.hostname==='127.0.0.1' && !window.lineaeDesktop){
       historyControl.disabled=offline;
     },
     stopped(reason){
+      joiningRoom=undefined;
+      if(reason===401 && toolbarController.account?.hosted){
+        toolbarController.account.expire();
+        toolbarController.account.button.click();
+        return;
+      }
       document.body.dataset.collaboration='stopped';
       historyControl.textContent=t('同步已停止','Sync stopped');
       historyControl.disabled=true;

@@ -31,7 +31,11 @@ def client_boundary(view):
             response["X-Frame-Options"] = "DENY"
             return response
         origin = request.headers.get("Origin")
-        if origin not in settings.CLIENT_ORIGINS or origin not in TEST_ORIGINS:
+        shared = origin and origin == settings.COLLAB_ORIGIN
+        if shared:
+            if request.path not in {"/api/v1/account/login", "/api/v1/account/me", "/api/v1/account/logout"}:
+                return JsonResponse({}, status=404)
+        elif origin not in settings.CLIENT_ORIGINS or origin not in TEST_ORIGINS:
             return JsonResponse({}, status=403)
         if request.method == "OPTIONS":
             response = JsonResponse({})
@@ -82,7 +86,7 @@ def sign_in(request):
         return JsonResponse({}, status=400)
 
     # Bound expensive password checks even for invented usernames. This small
-    # deployment has one worker and one account, so the budget is global.
+    # deployment has one worker, so the budget is global.
     key = f"login:{int(time()) // 60}"
     cache.add(key, 0, 120)
     if cache.incr(key) > 10:
@@ -98,7 +102,8 @@ def authenticated(view):
     def check(request):
         match = re.fullmatch(r"Bearer ([a-z0-9]{32})", request.headers.get("Authorization", ""))
         if not match:
-            return JsonResponse({"github": github_login.enabled()}, status=401)
+            github = request.headers.get("Origin") != settings.COLLAB_ORIGIN and github_login.enabled()
+            return JsonResponse({"github": github}, status=401)
         request.session = SessionStore(session_key=match[1])
         request.user = get_user(request)
         if not request.user.is_authenticated:

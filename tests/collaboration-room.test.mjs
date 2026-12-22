@@ -8,6 +8,38 @@ import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {ChangeSet} from '@codemirror/state';
 import {createRoom} from '../scripts/collab-room.mjs';
+import {roomAccounts} from '../scripts/collab-accounts.mjs';
+
+test('account rooms check writes, history and delayed reads after logout',async t=>{
+  const request=globalThis.fetch;
+  const server=createServer((req,res)=>room.handle(req,res)).listen(0,'127.0.0.1');
+  t.after(()=>{server.close();server.closeAllConnections();});
+  await once(server,'listening');
+  const origin='http://127.0.0.1:'+server.address().port;
+  const room=await createRoom(null,null,'apps/web',roomAccounts(origin));
+  assert.equal(room.fragment,'');
+  const a='Bearer '+'a'.repeat(32),b='Bearer '+'b'.repeat(32);
+  const users=new Set([a,b]);
+  let seen;
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    assert.ok(url.endsWith('/account/me'));
+    const allowed=users.has(options.headers.Authorization);
+    seen?.();
+    return Response.json(allowed?{user:{id:'1'}}:{},{status:allowed?200:401});
+  });
+  const send=(authorization,data)=>request(origin,{method:'POST',headers:{origin,authorization},body:JSON.stringify(data)});
+  assert.equal((await send('Bearer '+'c'.repeat(64),{join:true})).status,401);
+  const {source}=await (await send(a,{join:true})).json();
+  const checked=new Promise(resolve=>seen=resolve);
+  const waiting=send(a,{version:0});
+  await checked;
+  users.delete(a);
+  const edit={version:0,id:randomUUID(),change:ChangeSet.of({from:0,insert:'%'},source.length).toJSON()};
+  for(const action of [edit,{history:true},{revision:0},{restore:0,version:1}])
+    assert.equal((await send(a,action)).status,401);
+  assert.ok((await (await send(b,edit)).json()).accepted);
+  assert.equal((await waiting).status,401);
+});
 
 test('durable edits survive lost acknowledgements, compaction and a storage failure',async t=>{
   const folder=await mkdtemp(join(tmpdir(),'lineae-restart-'));

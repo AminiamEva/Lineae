@@ -19,7 +19,7 @@ async function seed(path) {
     name:path?basename(path):'shared.tex',eol:endings.has('\r\n')?'\r\n':'\n',source}};
 }
 
-export async function createRoom(path, directory, root='apps/web') {
+export async function createRoom(path, directory, root='apps/web', accounts) {
   const storage = directory && openStorage(directory,root);
   const log = [], readers = new Set();
   let doc, version, meta, first, checkpoint, bytes=0;
@@ -78,9 +78,10 @@ export async function createRoom(path, directory, root='apps/web') {
     res.end(JSON.stringify({version, updates:log.slice(base + log.length - version).map(entry=>entry.change)}));
   }
   async function handle(req,res) {
-    const host = '127.0.0.1:' + req.socket.localPort;
-    if (req.method !== 'POST' || req.headers.host !== host || req.headers.origin !== 'http://' + host ||
-        req.headers.authorization !== 'Bearer ' + token) return res.writeHead(403).end();
+    const host = accounts?.host ?? '127.0.0.1:' + req.socket.localPort;
+    if (req.method !== 'POST' || req.headers.host !== host ||
+        req.headers.origin !== (accounts?.origin ?? 'http://' + host) ||
+        (!accounts && req.headers.authorization !== 'Bearer ' + token)) return res.writeHead(403).end();
     res.setHeader('Cache-Control','no-store');
     res.setHeader('Content-Type','application/json');
     let data;
@@ -91,6 +92,8 @@ export async function createRoom(path, directory, root='apps/web') {
         if ((size += chunk.length) > limit * 4) return res.writeHead(413).end();
         chunks.push(chunk);
       }
+      if(accounts && !await accounts.check(req,res))return;
+      if(res.destroyed)return;
       data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
       if (data?.join === true) return res.end(JSON.stringify({
         version, source:sourceAt(version), name, eol, durable:Boolean(storage),
@@ -137,7 +140,12 @@ export async function createRoom(path, directory, root='apps/web') {
       }
       if (readers.size >= 32) return res.writeHead(429).end();
       // A read wakes on the next commit. End idle requests before proxy timeouts.
-      const wake = () => { cleanup(); reply(res,base); };
+      const wake = async () => {
+        cleanup();
+        // Sign-out or account suspension can happen during a long poll.
+        if(accounts && !await accounts.check(req,res))return;
+        if(!res.destroyed)reply(res,base);
+      };
       const timer = setTimeout(wake,25000);
       function cleanup(){clearTimeout(timer);readers.delete(wake);}
       readers.add(wake);
@@ -146,5 +154,5 @@ export async function createRoom(path, directory, root='apps/web') {
       res.writeHead(400).end();
     }
   }
-  return {fragment:'#collab='+token, handle};
+  return {fragment:accounts ? '' : '#collab='+token, handle};
 }

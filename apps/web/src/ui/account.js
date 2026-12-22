@@ -1,12 +1,13 @@
 import {icon} from '../editor/icons.js';
 import {t} from './i18n.mjs';
 
-const origin='http://127.0.0.1:18743';
-
-export function createAccount(signal){
+export function createAccount(signal,room){
   // Never enable sign-in from a URL parameter, a saved preference or a document.
   const desktop=window.lineaeDesktop;
-  if(!desktop?.openAccountLogin)return null;
+  const hosted=!desktop && window.isSecureContext &&
+    document.head.querySelector('meta[name="lineae-room"]')?.content==='account';
+  if(!desktop?.openAccountLogin&&!hosted)return null;
+  const origin=hosted ? location.origin : 'http://127.0.0.1:18743';
   const button=document.createElement('button');
   button.type='button';
   button.className='account-avatar';
@@ -31,6 +32,17 @@ export function createAccount(signal){
   const form=dialog.querySelector('form');
   const [portrait,title,fields,transfer,detail,error,actions]=form.children;
   const [cancel,submit]=actions.children;
+  const join=document.createElement('button');
+  if(hosted){
+    join.type='button';
+    join.dataset.uiControl='button';
+    actions.prepend(join);
+    join.onclick=()=>{
+      if(!session || pending)return;
+      dialog.close();
+      room.open(session.token);
+    };
+  }
   const [username,password]=fields.querySelectorAll('input');
   const github=fields.querySelector('button'),receipt=transfer.querySelector('input');
   // A bearer token belongs to this window only. Never persist it in
@@ -54,6 +66,10 @@ export function createAccount(signal){
     username.previousElementSibling.textContent=t('用户名','Username');
     password.previousElementSibling.textContent=t('密码','Password');
     detail.textContent=user ? (user.admin?t('管理员','Administrator'):t('用户','Member')) : '';
+    if(hosted){
+      join.hidden=!user || room.active();
+      join.textContent=t('打开共享文稿','Open shared document');
+    }
     cancel.textContent=t('关闭','Close');
     submit.textContent=user ? t('退出登录','Sign out') : flow ? t('继续','Continue') : t('登录','Sign in');
   }
@@ -69,6 +85,7 @@ export function createAccount(signal){
   }
   function clear(){
     clearTimeout(expiry);
+    if(hosted && session)room.close();
     session=null;
     form.reset();
     relocalize();
@@ -97,7 +114,7 @@ export function createAccount(signal){
       });
       const data=await response.json();
       if(pending!==controller || !dialog.open)return;
-      if(action==='me')github.hidden=data.github!==true;
+      if(action==='me')github.hidden=hosted || data.github!==true;
       if(action==='github/finish'){
         resetFlow();
         relocalize();
@@ -154,6 +171,7 @@ export function createAccount(signal){
         return;
       }
       dialog.close();
+      if(hosted && action==='login')room.open(session.token);
     }catch{
       if(pending!==controller || !dialog.open)return;
       if(action.startsWith('github/')){
@@ -212,5 +230,5 @@ export function createAccount(signal){
     dialog.remove();
   },{once:true});
   relocalize();
-  return {button,relocalize};
+  return {button,relocalize,hosted,expire};
 }
