@@ -316,6 +316,39 @@ async function verifyDocumentModules(browser,url){
 
   await moduleButton('Definitions').click();
   const definitions=page.getByRole('dialog',{name:'Definitions'});
+  await definitions.getByRole('button',{name:'Theorems',exact:true}).click();
+  const theoremList=definitions.locator('.module-theorem-list');
+  const creation=theoremList.locator('form');
+  const theoremName=creation.getByRole('textbox',{name:'Environment name',exact:true});
+  await theoremName.waitFor();
+  const dialogBounds=await definitions.boundingBox();
+  assert.ok(dialogBounds.width<=742&&dialogBounds.height<=300,'The empty theorem editor fits its form on a wide screen');
+  assert.equal(await definitions.getByRole('searchbox',{name:'Find a theorem'}).count(),0);
+  await page.setViewportSize({width:390,height:650});
+  await theoremName.fill('lemma');
+  await creation.getByRole('textbox',{name:'Printed name',exact:true}).fill('Lemma');
+  await creation.getByRole('combobox',{name:'Numbering',exact:true}).selectOption('within');
+  const counter=creation.getByRole('textbox',{name:'Counter',exact:true});
+  await counter.fill('section');
+  await counter.press('Enter');
+  const lemma=theoremList.getByRole('button',{name:'lemma Lemma',exact:true});
+  await lemma.waitFor();
+  assert.equal(await lemma.evaluate(el=>el===document.activeElement),true,'Saving focuses the created row');
+  await lemma.press('Enter');
+  assert.equal(await theoremName.inputValue(),'lemma');
+  await theoremName.fill('unsaved');
+  await theoremName.press('Escape');
+  await creation.waitFor({state:'hidden'});
+  assert.equal(await lemma.evaluate(el=>el===document.activeElement),true,'Cancel keeps the user on the same row');
+  const define=theoremList.getByRole('button',{name:'Define theorem',exact:true});
+  const addBounds=await define.boundingBox(),dialogTop=(await definitions.boundingBox()).y;
+  await define.press('Enter');
+  const inlineBounds=await creation.boundingBox();
+  assert.ok(Math.abs(addBounds.y-inlineBounds.y)<2,'Creation opens at the location of its trigger');
+  assert.ok(Math.abs((await definitions.boundingBox()).y-dialogTop)<1,'Expanding the form keeps the dialog in place');
+  assert.equal(await theoremName.evaluate(el=>el===document.activeElement),true,'Opening the inline form focuses its first field');
+  await theoremName.press('Escape');
+  await page.setViewportSize(viewport);
   await definitions.getByRole('button',{name:'Colors',exact:true}).click();
   await definitions.getByRole('button',{name:'Define color',exact:true}).click();
   await definitions.getByRole('textbox',{name:'Color name'}).fill('accent');
@@ -350,7 +383,7 @@ async function verifyDocumentModules(browser,url){
   assert.equal(saved,source
     .replace('{amsmath, amssymb}','{amsmath}')
     .replace('{Original title}','{New title}')
-    .replace('\\begin{document}','\\usepackage[margin=2cm]{geometry}\n\\usepackage{xcolor}\n\\definecolor{accent}{HTML}{336699}\n\\begin{document}')
+    .replace('\\begin{document}','\\usepackage[margin=2cm]{geometry}\n\\newtheorem{lemma}{Lemma}[section]\n\\usepackage{xcolor}\n\\definecolor{accent}{HTML}{336699}\n\\begin{document}')
     .replace('{before.png}','{figures/after.png}')
     .replace('Small caps and','\\textsc{Small caps} and')
     .replace('{Ada}','{Emmy}')
