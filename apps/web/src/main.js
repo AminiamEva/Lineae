@@ -182,6 +182,16 @@ import { TikzEditor } from './tikz/controllers/tikzEditor.js';
 import { openTikzStudio } from './ui/tikz-studio.js';
 
 await Promise.all([loadLegacyMath(), window.lineaeDesktop?.prepareTitlebar?.()]);
+// Apply the same policy to transient command/dialog fields and editing hosts.
+// MathLive's actual keyboard sink can be inside its shadow root.
+const inputAttributes={autocorrect:'off',autocapitalize:'off',spellcheck:'false',writingsuggestions:'false'};
+document.addEventListener('focus',event=>{
+  const target=event.composedPath()[0];
+  if(!target.matches?.('input,textarea,[contenteditable]:not([contenteditable="false"])'))return;
+  for(const [name,value] of Object.entries(inputAttributes)){
+    if(target.getAttribute(name)!==value)target.setAttribute(name,value);
+  }
+},true);
 const citationLibrary = createCitationLibrary();
 const projectCitationLibrary = createCitationLibrary();
 let projectCitationInputs = [];
@@ -318,13 +328,7 @@ const LanguageCodeBlock = withoutModShortcuts(CodeBlock).extend({
     return {...this.parent(),listingSource:{default:null,rendered:false,parseHTML:()=>null}};
   },
   addProseMirrorPlugins() {
-    return [...this.parent(), codeHighlightPlugin(), new Plugin({
-      props: {
-        attributes: state => state.selection.$from.parent.type === this.type
-          ? { autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false' }
-          : {},
-      },
-    })];
+    return [...this.parent(), codeHighlightPlugin()];
   },
   renderHTML({ node, HTMLAttributes }) {
     const language = node.attrs.language;
@@ -1273,6 +1277,7 @@ const paperScrollTop=()=>parseFloat(getComputedStyle(paperScrollPane).scrollPadd
 editor=new Editor({
   element:paper,
   editorProps:{
+    attributes:inputAttributes,
     handleKeyDown(view,event){
       return Boolean(projectDocument.composition&&!event.isComposing&&['Backspace','Delete'].includes(event.key)&&
         replaceProjectSelection(view,''));

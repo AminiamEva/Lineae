@@ -440,9 +440,11 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
           if(endPoint && !trailingMargin)endX=(endPoint.x-pageRect.left)/zoom;
         }
         if(!rect)endX=emptyParagraphMarkX(bounds.left,bounds.right,align,endX);
+        // Keep the caret gap where possible, but leave room for ¶ before the cell rule.
+        const cell=block.closest('td,th');
+        const markX=endX+Math.max(3,5/zoom);
         const mark=shape('text',{
-          // The caret keeps its screen width when the paper is zoomed out.
-          x:endX+Math.max(3,5/zoom),
+          x:cell?Math.min(markX,local(cell.getBoundingClientRect()).right-lineHeight*.48):markX,
           y:endY,
           'font-size':lineHeight*.55,
           'font-family':'sans-serif',
