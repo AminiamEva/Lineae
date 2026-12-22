@@ -691,7 +691,7 @@ const server=createServer(async(req,res)=>{
       await page.keyboard.press(mod+'+Shift+6');
       await page.waitForFunction(original=>{
         const source=nativeProbe.source;
-        const table=/\\begin\{tabular\}\{\|l\|l\|\}[\s\S]*?\\end\{tabular\}\r?\n\r?\n/.exec(source);
+        const table=/\{\\centering\r?\n\\begin\{tabular\}\{\|l\|l\|\}[\s\S]*?\\end\{tabular\}\\par\}\r?\n\r?\n/.exec(source);
         return Boolean(table)&&source.slice(0,table.index)+source.slice(table.index+table[0].length)===original;
       },afterLeaving);
       await page.waitForFunction(()=>document.activeElement?.id==='native-tex-input'&&
@@ -2099,7 +2099,7 @@ const server=createServer(async(req,res)=>{
       await page.getByRole('button',{name:'Start typing',exact:true}).click();
       await page.keyboard.press(mod+'+Shift+6');
       await page.waitForFunction(original=>nativeProbe.source!==original&&nativeProbe.source
-        ?.replace(/\\begin\{tabular\}\{\|l\|l\|\}[\s\S]*?\\end\{tabular\}\n/,'')===original&&
+        ?.replace(/\{\\centering\r?\n\\begin\{tabular\}\{\|l\|l\|\}[\s\S]*?\\end\{tabular\}\\par\}\n/,'')===original&&
         document.querySelector('.environment-tag')?.textContent.endsWith('Row 1, column 1'),blank);
       await page.keyboard.press(mod+'+z');
       await page.waitForFunction(expected=>nativeProbe.source===expected,blank);
