@@ -79,20 +79,23 @@
 - 未执行浏览器光标/选区/IME/撤销重做、隐藏解答编辑、延迟/失败/乱序外部结果、最后有效呈现保留等验收。
 - 未完成所有支持环境的原始/重建 XeLaTeX PDF 文本、字形、坐标、分页全面比较。
 
-## 3. 本机验证范围
+## 3. 验证范围
+
+PR：[#214](https://github.com/AminiamEva/Lineae/pull/214)。
 
 已运行并通过：
 
 - `npm run build`
 - 3C 聚焦单元测试：`exercise-environment-ownership`、`exam-questions`、`xsim-environments`、`exsheets-environments`、`probsoln-source`、`qhas-ownership`、`environment-definitions`、`custom-environments`、`source-block-roundtrip`
 - 真实 XeLaTeX PDF/外部文件测试：`exam-questions-pdf`、`xsim-external-files-pdf`、`exsheets-environments-pdf`、`probsoln-conditions-pdf`
+- PR CI：`windows / project` 已运行全量 `node --test tests/*.test.mjs` 并通过；`web / linux`、`windows / editing`、`windows / layout`、`desktop / windows`、homepage/donate/native 浏览器与 geometry 任务全部通过，`CI Gate` 为 success。
+- `Contributor licence check` workflow 在本分支提交上出现 `startup_failure`，未生成 job 或日志；这不是测试失败，也不属于本 PR 的代码路径，需仓库维护者检查该 `pull_request_target` workflow 的仓库配置。
 
 未运行或未完成：
 
-- 全量 `node --test tests/*.test.mjs`（本机曾有大型 `xelatex-2b-acceptance` 超时中断；PR CI 会运行全量数据测试）。
-- 浏览器 history/presentation 测试。
+- 浏览器 3C 专门 history/presentation 测试（见步骤 10、11 的未实现项）。
 - 步骤 7—11 的 Hefferon、answers、qhas 外部流、pythontex/texosquery 授权执行和全部 PDF 对照。
-- 未重启产品服务器；只验证构建产物生成。
+- 未重启产品服务器；只验证构建产物生成和 PR CI。
 
 ## 4. 关键限制
 
