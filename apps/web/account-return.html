@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<title>Lineae</title>
+<main><h1>Lineae</h1><p></p><code></code></main>
+<script type="module">
+const match=/^#([0-9a-f]{64})\.([0-9a-f]{16})(\.cancel)?$/.exec(location.hash);
+history.replaceState(null,'',location.pathname);
+if(match && window.top===window && ['http://127.0.0.1:8000','http://localhost:8000'].includes(location.origin)){
+  const [,state,receipt,cancel]=match;
+  const zh=navigator.language.startsWith('zh');
+  document.querySelector('p').textContent=cancel
+    ? (zh?'登录已取消。':'Sign-in cancelled.')
+    : (zh?'请返回 Lineae。如需验证码，请只在自己的编辑器内输入。':'Return to Lineae. Only enter this code in your own editor if prompted.');
+  if(!cancel)document.querySelector('code').textContent=receipt;
+  const channel=new BroadcastChannel('lineae-login-'+state);
+  channel.postMessage(receipt);
+  channel.close();
+  window.close();
+}
+</script>

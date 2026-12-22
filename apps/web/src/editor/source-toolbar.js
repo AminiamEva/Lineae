@@ -17,7 +17,7 @@ export function installSourceToolbar({groups, source, rich, heading}) {
   function refresh() {
     const active = isSource();
     for (const [name, group] of Object.entries(groups)) {
-      if (name === 'files') continue;
+      if (name === 'files' || name === 'modules') continue;
       group.inert = false;
       const controls = [...group.querySelectorAll('button,input,select')];
       const flyout = ribbonFlyoutFor(group);
@@ -48,7 +48,7 @@ export function installSourceToolbar({groups, source, rich, heading}) {
       key(control) === '↶' ? source.undo() : source.redo(); source.flush(); return;
     }
     if (!isSource()) return;
-    if (owner[0] === 'files' || owner[0] === 'layout') return;
+    if (owner[0] === 'files' || owner[0] === 'layout' || owner[0] === 'modules') return;
     event.preventDefault(); event.stopImmediatePropagation();
     const action = key(control);
     if (action === '↶') source.undo();

@@ -20,7 +20,12 @@ async function record(){
   if(page)result.ipc=await page.evaluate(()=>window.pickerTrace).catch(()=>[]);
   await fs.writeFile(resolve(run,'result.json'),JSON.stringify(result,null,2));
 }
-async function snapshot(){return page.evaluate(()=>({
+async function snapshot(){
+  const state = await fs.readFile(resolve(fixture,'.lineae/project.json'),'utf8').then(JSON.parse,error=>{
+    if (error.code==='ENOENT') return null;
+    throw error;
+  });
+  return {...await page.evaluate(()=>({
   source:document.querySelector('.cm-content')?.textContent??null,
   rich:document.querySelector('.ProseMirror')?.textContent??null,
   filename:document.querySelector('.tex-filename')?.textContent??null,
@@ -28,8 +33,8 @@ async function snapshot(){return page.evaluate(()=>({
   split:document.querySelector('[data-source-mode="split"]')?.getAttribute('aria-pressed'),
   hidden:document.querySelector('#project-explorer').hidden,
   expanded:[...document.querySelectorAll('#project-explorer details[open] > summary')].map(node=>node.textContent),
-  identities:Object.entries(localStorage).filter(([key])=>key.startsWith('lineae:project-state:')),
-}));}
+  })),identities:state?.metadata.files??null};
+}
 async function picker(stage,kind){
   result.stage=stage;await record();
   const count=await page.evaluate(()=>window.pickerTrace.filter(item=>item.command==='open_project').length);

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-title-key="docs.commands.title">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="darkreader-lock">
+<script src="/homepage/src/preferences.js"></script>
+<script src="/homepage/src/locales.js" defer></script>
+<script src="../locales.js" defer></script>
+<script type="module" src="../command-search.mjs"></script>
+<script src="/homepage/src/main.js" defer onerror="document.documentElement.removeAttribute('data-localizing')"></script>
+<style>html[data-localizing] body{visibility:hidden}</style>
+<title>Lineae 支持的 XeLaTeX 命令</title>
+<meta name="description" content="查阅 XeLaTeX 命令、环境和参数的可视化编辑与渲染支持情况。">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://lineae.aminiam.com/docs/supported-commands/">
+<link rel="alternate" hreflang="zh-CN" href="https://lineae.aminiam.com/docs/supported-commands/">
+<link rel="alternate" hreflang="en" href="https://lineae.aminiam.com/en/docs/supported-commands/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lineæ">
+<meta property="og:title" content="Lineae 支持的 XeLaTeX 命令">
+<meta property="og:description" content="查阅 XeLaTeX 命令、环境和参数的可视化编辑与渲染支持情况。">
+<meta property="og:url" content="https://lineae.aminiam.com/docs/supported-commands/">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://lineae.aminiam.com/homepage/assets/overview.png">
+<meta property="og:image:alt" content="Lineae 编辑器正在排版含数学公式的 LaTeX 文档">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Lineae 支持的 XeLaTeX 命令">
+<meta name="twitter:description" content="查阅 XeLaTeX 命令、环境和参数的可视化编辑与渲染支持情况。">
+<meta name="twitter:image" content="https://lineae.aminiam.com/homepage/assets/overview.png">
+<meta name="twitter:image:alt" content="Lineae 编辑器正在排版含数学公式的 LaTeX 文档">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "@id": "https://lineae.aminiam.com/docs/supported-commands/#page",
+  "url": "https://lineae.aminiam.com/docs/supported-commands/",
+  "name": "Lineae 支持的 XeLaTeX 命令",
+  "description": "查阅 XeLaTeX 命令、环境和参数的可视化编辑与渲染支持情况。",
+  "inLanguage": "zh-CN",
+  "isPartOf": {
+    "@id": "https://lineae.aminiam.com/#website"
+  },
+  "about": {
+    "@id": "https://lineae.aminiam.com/homepage/#application"
+  }
+}
+</script>
+<link rel="icon" type="image/png" sizes="256x256" href="../media/lineae-logo.png">
+<link rel="stylesheet" href="/homepage/src/site-chrome.css">
+<link rel="stylesheet" href="/homepage/src/homepage.css">
+<link rel="stylesheet" href="../documentation.css">
+</head>
+<body id="top">
+
+<a class="skip" href="#content" data-i18n="docs.skip">跳到正文</a>
+
+<!-- Documentation header -->
+
+<div class="shell command-catalogue">
+  <main id="content" lang="zh-CN" data-i18n-lang="docs.commands.language">
+    <p><a class="link" href="/docs/#quick-search" data-i18n="docs.commands.back">返回文档快速搜索</a></p>
+    <h1 data-i18n="docs.commands.heading">支持的命令</h1>
+    <p class="lead" data-i18n="docs.commands.scope">XeLaTeX · 命令与参数的支持状态基于已核对的 Lineae 功能。复杂写法、额外宏包选项和自定义定义可能需要在源码中编辑。</p>
+      <div class="command-search" data-command-search="full">
+        <label for="command-query" data-i18n="docs.commands.label">搜索命令或环境</label>
+        <input id="command-query" type="search" autocomplete="off" spellcheck="false" placeholder="\begin{figure}">
+        <select aria-label="支持状态"></select>
+        <p class="command-search-status" role="status"></p>
+        <ul class="command-results"></ul>
+      </div>
+  </main>
+</div>
+
+<footer class="site-foot">
+  <div class="foot-inner">
+    <div>
+      <a class="brand" href="/homepage/" aria-label="Lineæ 主页" data-i18n-aria="docs.homeLabel">
+        <img class="logo-light" src="../media/lineae-new-light.png" alt="Lineæ">
+        <img class="logo-dark" src="../media/lineae-new-dark.png" alt="Lineæ">
+      </a>
+      <p class="foot-tag" data-i18n="foot.tag">Write naturally. Typeset beautifully.</p>
+    </div>
+    <nav class="foot-links" aria-label="页脚导航" data-i18n-aria="docs.footerNav">
+      <a href="https://github.com/AminiamEva/Lineae" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/AminiamEva/Lineae/releases" target="_blank" rel="noopener">Releases</a>
+      <a href="https://github.com/AminiamEva/Lineae/issues" target="_blank" rel="noopener">Issues</a>
+      <a href="https://github.com/AminiamEva/Lineae/blob/main/docs/IMPLEMENTATION_ROADMAP.md" target="_blank" rel="noopener" data-i18n="foot.roadmap">路线图</a>
+      <a href="https://github.com/AminiamEva/Lineae/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener" data-i18n="foot.contrib">参与贡献</a>
+      <a href="/docs/" data-i18n="nav.docs">文档</a>
+      <a href="/donate/" data-i18n="nav.donate">捐献</a>
+      <a href="#top" data-i18n="foot.top">回到顶部 ↑</a>
+    </nav>
+    <p class="foot-fine">
+      <span data-i18n-html="foot.fine1">© 2026 Lineæ contributors · 许可证 <a href="https://github.com/AminiamEva/Lineae/blob/main/LICENSE" target="_blank" rel="noopener">AGPL-3.0-only</a>，第三方组件保留其各自许可证。</span><br>
+      <span data-i18n-html="foot.fine2">电路图编辑器改造自 <a href="https://github.com/Circuit2TikZ/CircuiTikZ-Designer" target="_blank" rel="noopener">CircuiTikZ-Designer</a>；浏览器内 TikZ 预览使用 <a href="https://github.com/jmckalex/mp-tikz-wasm" target="_blank" rel="noopener">mp-tikz-wasm</a>。本页截图素材来自 Lineæ 仓库 <span class="mono">docs/media</span>。</span>
+    </p>
+    <!-- Site registration -->
+  </div>
+</footer>
+
+</body>
+</html>

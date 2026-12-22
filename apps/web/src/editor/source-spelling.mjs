@@ -1,6 +1,6 @@
-import {displayEnvironment} from '../../latex/math-environments.mjs';
+import {displayEnvironment,subequationsParts} from '../../latex/math-environments.mjs';
 import {serialize} from './latex-codec.js';
-import {mathSpan} from '../../latex/math-delimiters.mjs';
+import {mathSpan,withoutPlaceholders} from '../../latex/math-delimiters.mjs';
 import {groupEnd} from '../../latex/source-structure.mjs';
 import {ignoredInlineLayoutAt,footnoteAt,textCommands} from '../../latex/inline.mjs';
 
@@ -82,13 +82,14 @@ export function proseSpelling(raw,target,children=[]) {
 export function mathSpelling(raw,nodes){
   if(nodes.length!==1||nodes[0].type!=='mathBlock')return null;
   const node=nodes[0],source=raw.trim(),open=node.attrs.delimiter??'\\[';
+  const latex=withoutPlaceholders(node.attrs.latex);
   // A source-backed alignment owns its complete environment. Patch only
   // those bytes, including alignat's row separators, comments and arguments.
-  if (!node.attrs.delimiter && displayEnvironment(source) && source === node.attrs.latex.trim()) {
+  if (!node.attrs.delimiter && (displayEnvironment(source)||subequationsParts(source)) && source === latex.trim()) {
     return {math:true,latex:source,start:raw.length-raw.trimStart().length};
   }
   if(open==='equation'||open==='equation*'){
-    const {latex,labelBefore}=node.attrs;
+    const {labelBefore}=node.attrs;
     const labelSource=node.attrs.labelSource??'';
     const prefix='\\begin{'+open+'}'+(labelBefore?labelSource:'');
     const suffix=(labelBefore?'':labelSource)+'\\end{'+open+'}';
@@ -97,7 +98,7 @@ export function mathSpelling(raw,nodes){
   }
   if(!['\\[','$$'].includes(open)||!source.startsWith(open))return null;
   const span=mathSpan(source,0,open);
-  if(!span||span.end!==source.length||span.latex.trim()!==node.attrs.latex.trim())return null;
+  if(!span||span.end!==source.length||span.latex.trim()!==latex.trim())return null;
   return {math:true,latex:span.latex,start:raw.length-raw.trimStart().length+open.length};
 }
 // TeX paragraph commands can end at a non-ASCII character or an empty group.

@@ -142,14 +142,17 @@ async function testFormulaDraft(page){
       await customElements.whenDefined('math-field');
       for(let i=0;i<150 && !field.shadowRoot?.querySelector('.ML__mathit');i++)
         await new Promise(resolve=>requestAnimationFrame(resolve));
+      root.dataset.classSize='10';
       setFormulaProfile(root,'lualatex');
       installMathFieldStyle(field);
-      const italic=field.shadowRoot.querySelector('.ML__mathit');
-      const luaFont=getComputedStyle(italic).fontFamily;
+      const italic=()=>getComputedStyle(field.shadowRoot.querySelector('.ML__mathit')).fontFamily;
+      const luaFont=italic();
       setFormulaProfile(root,'xelatex');
-      const xeFont=getComputedStyle(italic).fontFamily;
-      setFormulaProfile(root,'lualatex');
-      const restoredFont=getComputedStyle(italic).fontFamily;
+      const xeFont=italic();
+      setFormulaProfile(root,'xelatex',12);
+      const largeFont=italic();
+      setFormulaProfile(root,'lualatex',10);
+      const restoredFont=italic();
       await document.fonts.ready;
       const glyphs=shadow=>[...shadow.querySelectorAll('.ML__mathit,.ML__cmr')].filter(n=>!n.childElementCount).map(n=>{
         const rect=n.getBoundingClientRect();return {text:n.textContent,x:rect.left,y:rect.top,width:rect.width,fontSize:getComputedStyle(n).fontSize};
@@ -158,12 +161,14 @@ async function testFormulaDraft(page){
       const [held]=snapshotDraft(block,[{element:sheet,box:sheet.getBoundingClientRect()}],nativeEditMetrics(document));
       field.remove();
       const after=glyphs(held.querySelector('.native-pending-formula').shadowRoot);
-      return {before,after,luaFont,xeFont,restoredFont,fields:held.querySelectorAll('math-field').length};
+      return {before,after,luaFont,xeFont,largeFont,restoredFont,fields:held.querySelectorAll('math-field').length};
     }finally{root.remove();}
   });
   assert.equal(result.fields,0);
-  assert.match(result.xeFont,/Lineae Math Italic/);
-  assert.notEqual(result.luaFont,result.xeFont);
+  // Both engines use cmmi10 for standard 10pt article math.
+  assert.match(result.xeFont,/^"Lineae Math Italic 10"/);
+  assert.equal(result.luaFont,result.xeFont);
+  assert.match(result.largeFont,/^"Lineae Math Italic 12"/);
   assert.equal(result.restoredFont,result.luaFont);
   assert.ok(result.before.length>=3);
   assert.deepEqual(result.before.map(g=>g.text),result.after.map(g=>g.text));

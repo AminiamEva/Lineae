@@ -81,7 +81,9 @@ export function desktopStart({surface,nav,section,action,withIcon,run,templates,
       const line=document.createElement('div');
       line.className='desk-row';
       const button=recentButton(row,index);
-      bind(button,open,()=>run(()=>openRecent(row)));
+      const reopen=()=>run(()=>openRecent(row));
+      if(main.dataset.section==='open')bind(button,open,reopen);
+      else button.onclick=reopen;
       const star=action('favorite-'+index,'',()=>{
         toggleFavorite(row.id);
         if(favorites){renderFiles();starred.focus();return;}
@@ -106,7 +108,7 @@ export function desktopStart({surface,nav,section,action,withIcon,run,templates,
   }
   function show(next){
     templates.invalidate();report();main.dataset.section=next;
-    for(const link of nav.children){
+    for(const link of nav.querySelectorAll('[data-section]')){
       if(link.dataset.section===next)link.setAttribute('aria-current','page');
       else link.removeAttribute('aria-current');
     }

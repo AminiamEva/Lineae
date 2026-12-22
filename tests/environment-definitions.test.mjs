@@ -157,6 +157,35 @@ test('newtheorem declarations record the shared counter and printed title', () =
   assert.deepEqual(command.commands.get('subsect').arity, ['2']);
 });
 
+test('custom command edits preserve comments, optional defaults and the authored document body',async()=>{
+  const {updateCustomCommand}=await import('../apps/web/latex/custom-commands.mjs');
+  const source=[
+    '\\documentclass{article}',
+    '% \\newcommand{\\examplecomment}{Ignore me}',
+    '\\newcommand{\\sample} % [ preceding comment',
+    '    [2][X]{#1:#2}',
+    '\\DeclareMathOperator*{\\image}{im}',
+    '\\renewcommand{\\proofname}{proof}',
+    '\\begin{document}',
+    '$\\image\\sample{Y}$ % keep',
+    '\\end{document}',
+  ].join('\r\n')+'\r\n';
+  const records=parseEnvironmentDefinitions(source).commandDeclarations;
+  assert.deepEqual(records.map(record=>[record.name,record.arity,record.declaration,record.starred]),[
+    ['sample',['2','X'],'newcommand',false],['image',[],'DeclareMathOperator',true],
+    ['proofname',[],'renewcommand',false],
+  ]);
+  const apply=({from,to,insert})=>source.slice(0,from)+insert+source.slice(to);
+  assert.equal(apply(updateCustomCommand(source,{record:records[0],args:3,body:'#2:#3'})),
+    source.replace('[2][X]{#1:#2}','[3][X]{#2:#3}'));
+  assert.equal(apply(updateCustomCommand(source,{record:records[1],body:'Im'})),
+    source.replace('{im}','{Im}'));
+  assert.throws(()=>updateCustomCommand(source,{record:records[0],args:1,body:'#2'}),/replacement/);
+  assert.throws(()=>updateCustomCommand(source,{name:'sample',body:'duplicate'}),/name/);
+  assert.equal(apply(updateCustomCommand(source,{name:'vect',args:1,body:'\\boldsymbol{#1}'})),
+    source.replace('\\begin{document}','\\newcommand{\\vect}[1]{\\boldsymbol{#1}}\r\n\\begin{document}'));
+});
+
 test('step 4 biblatex owns refsection and refsegment only when executable', () => {
   const loaded = loadEnvironmentDefinitions(
     '\\documentclass{article}\n\\usepackage[backend=biber,style=alphabetic,doi=true]{biblatex}\n');

@@ -21,17 +21,25 @@ function fixture(root,legacy,journal) {
  const key='lineae:project-state:v1:'+root;
  if(legacy)storage.setItem(key,JSON.stringify(legacy));
  const adapter={root,list:async()=>Array.from(disk.keys(),path=>({kind:'file',path})),read:async path=>new TextEncoder().encode(disk.get(path)),
- move:async(a,b)=>{disk.set(b,disk.get(a));disk.delete(a);},checkpoint:async s=>{journal=structuredClone(s);},loadState:async()=>journal};
- return {open:(local=storage)=>new Project(adapter,undefined,local).open(),get stored(){return JSON.parse(storage.getItem(key));}};
+ move:async(a,b)=>{disk.set(b,disk.get(a));disk.delete(a);},
+ checkpoint:async state=>{
+   if (journal?.engineRevision > state.engineRevision) {
+     state={...state,engineChoice:journal.engineChoice,engineRevision:journal.engineRevision};
+   }
+   journal=structuredClone(state);
+ },loadState:async()=>journal};
+ return {open:(local=storage)=>new Project(adapter,undefined,local).open(),get journal(){return journal;},values};
 }
 test('only identifiable old projects relying on the default migrate once',async()=>{
  const old=fixture('old',{main:'main.tex',files:{'main.tex':'doc-1','ch.tex':'doc-2'}});
  const emptyNative={main:null,files:{},drafts:[]};
  const local=fixture('local',{main:'main.tex',files:{'main.tex':'doc-1'},engineChoice:'xelatex'},emptyNative);
  assert.equal((await local.open()).engineChoice,'xelatex');
+ const legacyValues = [...old.values];
  const model=await old.open();assert.equal(model.engineChoice,'xelatex');
  model.setEngineChoice('auto');await model.pendingCheckpoint;
- assert.equal(old.stored.engineChoice,'auto');assert.equal((await old.open(null)).engineChoice,'auto');
+ assert.equal(old.journal.engineChoice,'auto');assert.equal((await old.open(null)).engineChoice,'auto');
+ assert.deepEqual([...old.values],legacyValues,'desktop state leaves the legacy storage untouched');
  for(const legacy of [null,{main:null,files:{}},{main:'missing.tex',files:{'missing.tex':'x'}}]){
   assert.equal((await fixture('fresh',legacy).open()).engineChoice,'auto');
  }
@@ -44,6 +52,7 @@ test('root, related drafts, rename and checkpoint retain the project choice',asy
  m.setEngineChoice('lualatex');const r=m.resolveTypesetting('lualatex');
  assert.deepEqual([r.requestedChoice,r.resolvedEngine,r.diagnostics[0].file],['lualatex','lualatex','ch.tex']);
  await m.move('main.tex','book.tex');await m.pendingCheckpoint;
+ assert.equal(f.values.size,0,'desktop drafts and settings exist only in the native checkpoint');
  const reopened=await f.open(null);assert.equal(reopened.engineChoice,'lualatex');
  reopened.restoreDrafts(reopened.diskRecovery);
  assert.equal(reopened.file(reopened.mainFileId).path,'book.tex');

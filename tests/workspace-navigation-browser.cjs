@@ -16,14 +16,321 @@ async function templateCards(container,selector='[data-template-id]'){
  await decodeTemplateCovers(cards);
  return cards.evaluateAll(nodes=>nodes.map(card=>[card.dataset.templateId,card.textContent,card.querySelector('img').getAttribute('src')]));
 }
+async function verifyRecentCommandsAndPaper(browser,url){
+ const page=await browser.newPage({viewport:{width:1280,height:900},locale:'en-US'});
+ const path='/papers/recent-edit.tex';
+ const source=['\\documentclass{article}','\\usepackage{amsmath}','\\DeclareMathOperator{\\rank}{rank}',
+  '\\begin{document}','First page $\\rank A$.',...Array.from({length:8},(_,i)=>'\\newpage\n\nPage '+(i+2)+'.'),
+  '\\end{document}',''].join('\n');
+ try{
+  await page.addInitScript(installMockNativeTex);
+  await page.addInitScript(({path,source})=>{
+   window.__LINEAE_DESKTOP_ENGINE_TOGGLE__=true;
+   const name='recent-edit.tex';
+   localStorage.setItem('lineae:recent-documents:v1',JSON.stringify([{id:'path:'+path,name,path,date:Date.now()}]));
+   window.recentCalls=[];
+   window.showOpenFilePicker=async()=>{recentCalls.push('picker');throw Error('Unexpected file picker');};
+   window.lineaeDesktop={isMac:false,setTitle:async()=>{},onMenuAction:async()=>{},onCloseRequested:async()=>{},
+    onFinderOpen:async()=>{},takeFinderDocument:async()=>null,
+    async openRecentDocument(selected){
+      recentCalls.push(selected);
+      return {file:new File([source],name),handle:{name,nativePath:selected,getFile:async()=>new File([source],name)}};
+    },
+   };
+  },{path,source});
+  await page.goto(url);
+  const start=page.locator('#start-page[open]');
+  const recent=start.locator('[data-start-action=recent-0]');
+  await recent.click();
+  await start.waitFor({state:'hidden'});
+  assert.deepEqual(await page.evaluate(()=>recentCalls),[path]);
+  const body=page.locator('.document-page > .ProseMirror, .document-page .ProseMirror').first();
+  await body.getByText('First page', {exact:false}).first().waitFor();
+
+  const tab=page.locator('.ribbon-tabs').getByRole('button',{name:'Modules',exact:true});
+  await tab.click();
+  assert.equal(await tab.getAttribute('aria-pressed'),'true');
+  const commands=page.locator('#modules-panel').getByRole('button',{name:'Custom Commands'});
+  await commands.click();
+  const module=page.getByRole('dialog',{name:'Custom Commands'});
+  await module.waitFor();
+  assert.equal(await start.count(),0,'Module tools leave the Start page closed');
+  await page.mouse.move(0,0);
+  assert.equal(await commands.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
+  assert.equal(await commands.locator('svg.ui-icon').count(),1);
+  const viewport=page.viewportSize(),windowBounds=await module.boundingBox();
+  assert.ok(windowBounds.x>0&&windowBounds.width<viewport.width&&windowBounds.height<viewport.height);
+  const search=module.getByRole('searchbox');
+  await search.fill('missing');
+  await module.getByText('No matching commands').waitFor();
+  await search.clear();
+  await module.getByRole('button',{name:/\\rank/}).click();
+  const replacement=module.getByRole('textbox',{name:'Replacement'});
+  assert.equal(await replacement.inputValue(),'rank');
+  await replacement.fill('Rank');
+  await module.getByRole('button',{name:'Apply'}).click();
+  assert.equal(await module.locator('[role=status]').isVisible(),false);
+  await module.getByRole('button',{name:'New command'}).click();
+  await module.getByRole('textbox',{name:'Command name'}).fill('vect');
+  await module.getByRole('spinbutton',{name:'Arguments'}).fill('1');
+  await replacement.fill('\\boldsymbol{#1}');
+  await module.getByRole('button',{name:'Apply'}).click();
+  await module.getByRole('button',{name:/\\vect/}).waitFor();
+  await module.getByRole('button',{name:'Remove command'}).click();
+  assert.equal(await module.getByRole('button',{name:/\\vect/}).count(),0);
+  await page.keyboard.press('Escape');
+  await module.waitFor({state:'hidden'});
+  const preamble=()=>body.evaluate(el=>el.editor.state.doc.attrs.layoutPreamble);
+  assert.match(await preamble(),/\\DeclareMathOperator\{\\rank\}\{Rank\}/);
+  await page.waitForFunction(()=>document.querySelector('.ProseMirror math-field')?.shadowRoot?.textContent.includes('Rank'));
+  assert.equal(await body.evaluate(el=>el.editor.commands.undo()),true);
+  assert.match(await preamble(),/\\newcommand\{\\vect\}\[1\]\{\\boldsymbol\{#1\}\}/);
+  assert.equal(await body.evaluate(el=>el.editor.commands.redo()),true);
+  assert.doesNotMatch(await preamble(),/\\newcommand/);
+  await page.locator('[data-source-mode=source]').click();
+  await tab.click();
+  await commands.click();
+  await module.getByRole('button',{name:/\\rank/}).waitFor();
+  await page.setViewportSize({width:390,height:650});
+  await module.getByRole('button',{name:/\\rank/}).click();
+  assert.ok(await module.evaluate(el=>{
+   const list=el.querySelector('.module-list').getBoundingClientRect(),detail=el.querySelector('.module-detail').getBoundingClientRect();
+   return Math.abs(list.x-detail.x)<1&&list.bottom<=detail.top&&el.scrollWidth<=el.clientWidth;
+  }),'A narrow window stacks its list and editor without horizontal overflow');
+  await module.getByRole('button',{name:'Apply'}).click();
+  await module.getByRole('button',{name:'Close',exact:true}).click();
+  await module.waitFor({state:'hidden'});
+  await page.setViewportSize(viewport);
+  await page.locator('[data-source-mode=body]').click();
+  await tab.click();
+  const references=page.locator('#modules-panel').getByRole('button',{name:'Bibliography Manager'});
+  await references.click();
+  const bib=page.getByRole('dialog',{name:'Bibliography Manager'});
+  await bib.getByText('No bibliography files').waitFor();
+  assert.equal(await start.count(),0);
+  const chooser=page.waitForEvent('filechooser');
+  await bib.getByRole('button',{name:'Import files'}).click();
+  await (await chooser).setFiles({name:'test.bib',mimeType:'text/plain',buffer:Buffer.from('% keep me\r\n@book{one, title={Old}, author={Ada}, year={1843}, CustomField={keep}}\r\n')});
+  await bib.getByRole('button',{name:/one Old 1843/}).click();
+  await bib.getByRole('textbox',{name:'title',exact:true}).fill('Updated');
+  await bib.getByRole('button',{name:'Apply'}).click();
+  await bib.getByRole('button',{name:/one Updated 1843/}).waitFor();
+  await bib.getByRole('button',{name:'New entry'}).click();
+  await bib.getByRole('textbox',{name:'Citation key'}).fill('two');
+  await bib.getByRole('textbox',{name:'title',exact:true}).fill('Second');
+  await bib.getByRole('button',{name:'Apply'}).click();
+  await bib.getByRole('button',{name:/two Second/}).waitFor();
+  page.once('dialog',dialog=>dialog.accept());
+  await bib.getByRole('button',{name:'Delete entry'}).click();
+  assert.equal(await bib.getByRole('button',{name:/two Second/}).count(),0);
+  await bib.getByRole('button',{name:'Close',exact:true}).click();
+  await bib.waitFor({state:'hidden'});
+  assert.equal(await body.locator('.cite-node').count(),0,'Managing entries does not insert citations');
+  const bibState=/^% lineae-bib-state: (\S+)/m.exec(await preamble());
+  const bibText=JSON.parse(Buffer.from(bibState[1],'base64').toString()).sources[0].sourceText;
+  assert.equal(bibText,'% keep me\r\n@book{one, title={Updated}, author={Ada}, year={1843}, CustomField={keep}}\r\n');
+  await references.click();
+  await bib.getByRole('button',{name:/one Updated 1843/}).waitFor();
+  await page.keyboard.press('Escape');
+  await bib.waitFor({state:'hidden'});
+  await openFileRibbon(page);
+  await page.locator('#open-start-page').click();
+  assert.equal(await start.getByRole('button',{name:/Custom Commands|Bibliography Manager/}).count(),0);
+  await page.keyboard.press('Escape');
+  await start.waitFor({state:'hidden'});
+
+  assert.equal(await body.getAttribute('data-paragraph-profile'),'xelatex');
+  const sheets=page.locator('.document-sheets > [data-physical-page]');
+  await page.waitForFunction(()=>document.querySelectorAll('.document-sheets > [data-physical-page]').length===9);
+  const distant=sheets.last();
+  await body.evaluate(el=>el.editor.commands.setTextSelection(2));
+  await sheets.first().scrollIntoViewIfNeeded();
+  await page.waitForFunction(()=>document.querySelector('.document-sheets').lastElementChild.classList.contains('document-sheet-placeholder'));
+  const readShadow=sheet=>sheet.evaluate(node=>getComputedStyle(node).boxShadow);
+  const baseShadow=await readShadow(sheets.first());
+  assert.notEqual(baseShadow,'none');
+  await distant.evaluate(sheet=>{
+    const frames=[];
+    window.paperSamples=frames;
+    const sample=()=>{
+      if(window.paperSamples!==frames)return;
+      frames.push({state:sheet.className,shadow:getComputedStyle(sheet).boxShadow});
+      requestAnimationFrame(sample);
+    };
+    sample();
+  });
+  await body.evaluate(el=>{
+    const {editor}=el;
+    editor.commands.setTextSelection(editor.state.doc.content.size-2);
+  });
+  await page.waitForFunction(()=>document.querySelector('.document-sheets').lastElementChild.classList.contains('document-sheet'));
+  await body.getByText('First page', {exact:false}).first().click();
+  const paper=await sheets.first().boundingBox();
+  await page.mouse.click(paper.x/2,Math.max(180,paper.y+50));
+  await page.waitForFunction(()=>document.querySelector('.document-sheets').lastElementChild.classList.contains('document-sheet-placeholder'));
+  const frames=await page.evaluate(()=>{const result=window.paperSamples;window.paperSamples=null;return result;});
+  assert.ok(frames.some(frame=>frame.state==='document-sheet'));
+  assert.ok(frames.some(frame=>frame.state==='document-sheet-placeholder'));
+  assert.ok(frames.every(frame=>frame.shadow===baseShadow),'Selecting text or the background preserves the paper shadow across sheet mounts');
+
+  // A stable computed shadow can still flash when the caret changes layers.
+  // Sample the actual top edge, outside both the text and the toolbar.
+  await page.locator('main').evaluate(el=>{el.scrollTop=0;});
+  const first=await sheets.first().boundingBox();
+  const clip={x:Math.round(first.x+first.width/2)-48,y:Math.floor(first.y)-7,width:96,height:6};
+  const edge=()=>page.screenshot({clip});
+  const reference=await edge();
+  const withoutShadow=await page.addStyleTag({content:'.document-sheet {box-shadow:none!important}'});
+  try{
+    assert.ok(!(await edge()).equals(reference),'The sampled strip contains the visible paper shadow');
+  }finally{await withoutShadow.evaluate(el=>el.remove());}
+  const text=await body.getByText('First page',{exact:false}).first().boundingBox();
+  for(const x of [text.x+5,first.x/2,text.x+15,first.x/2]){
+    await page.mouse.move(x,text.y+text.height/2);
+    await page.mouse.down();
+    assert.ok((await edge()).equals(reference),'Paper edge changed on mouse down');
+    await page.mouse.up();
+    assert.ok((await edge()).equals(reference),'Paper edge changed on mouse up');
+  }
+ }finally{await page.close();}
+}
+
+async function verifyDocumentModules(browser,url){
+ const page=await browser.newPage({viewport:{width:1280,height:820},locale:'en-US'});
+ const source=[
+  '\\documentclass{article}',
+  '\\newcommand{\\norm}[1]{\\left\\lVert #1 \\right\\rVert}',
+  '\\NewDocumentCommand{\\greet}{O{Dr.} m}{#1 #2}',
+  '\\begin{document}',
+  'Small caps and lowercase.',
+  '',
+  'Welcome \\greet [Dr.]{Ada} to the example.',
+  '',
+  'Compare $\\norm{x+y}$ with \\ref{sec:old}.',
+  '',
+  '\\section{A section}\\label{sec:old}',
+  '\\end{document}','',
+ ].join('\n');
+ try{
+  await page.goto(url);
+  const tab=page.locator('.ribbon-tabs').getByRole('button',{name:'Modules',exact:true});
+  await tab.waitFor({state:'attached'});
+  await page.locator('#file').setInputFiles({name:'modules.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
+  const prose=page.locator('.document-page .ProseMirror').first();
+  await prose.getByText('Small caps and lowercase.',{exact:true}).waitFor();
+  const moduleButton=name=>page.locator('#modules-panel').getByRole('button',{name,exact:true});
+  await tab.click();
+  await moduleButton('Package Manager').click();
+  const packages=page.getByRole('dialog',{name:'Package Manager'});
+  await packages.getByRole('searchbox').fill('geometry');
+  await packages.getByRole('button',{name:'geometry Page layout',exact:true}).click();
+  await packages.getByRole('textbox',{name:'Options',exact:true}).fill('margin=2cm');
+  await packages.getByRole('button',{name:'Enable package'}).click();
+  await packages.getByRole('button',{name:/geometry.*usepackage/}).waitFor();
+  await page.keyboard.press('Escape');
+  await packages.waitFor({state:'hidden'});
+
+  const call=prose.locator('[data-raw-inline]').filter({hasText:'\\greet [Dr.]{Ada}'});
+  await call.dblclick();
+  const args=page.getByRole('dialog',{name:'Edit Command Arguments'});
+  await args.getByRole('textbox',{name:'Argument 2',exact:true}).fill('Emmy');
+  await args.getByRole('button',{name:'Apply'}).click();
+  await args.waitFor({state:'hidden'});
+  await prose.locator('[data-raw-inline]').filter({hasText:'\\greet [Dr.]{Emmy}'}).waitFor();
+
+  const formula=prose.locator('math-field').first();
+  await formula.click();
+  const canSelect=await formula.evaluate(field=>{
+   const model=field._mathfield.model;
+   for(let position=1;position<=model.lastOffset;position++){
+    if(model.at(position)?.value!=='y')continue;
+    field.selection={ranges:[[position-1,position]],direction:'forward'};
+    return true;
+   }
+   return false;
+  });
+  assert.equal(canSelect,true,'A macro argument exposes editable math positions');
+  await page.keyboard.insertText('z');
+  await page.waitForFunction(()=>document.querySelector('.math-inline')?.dataset.latex==='\\norm{x+z}');
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.waitForFunction(()=>document.querySelector('.math-inline')?.dataset.latex==='\\norm{x+y}');
+
+  await tab.click();
+  await moduleButton('Labels').click();
+  const labels=page.getByRole('dialog',{name:'Labels',exact:true});
+  await labels.getByRole('button',{name:/sec:old/}).click();
+  await labels.getByText('References in this file: 1').waitFor();
+  await labels.getByRole('textbox',{name:'Label key'}).fill('sec:new');
+  await labels.getByRole('button',{name:'Apply'}).click();
+  await labels.getByRole('button',{name:/sec:new/}).waitFor();
+  await labels.getByRole('button',{name:'Close',exact:true}).click();
+
+  await prose.evaluate(el=>{
+   const editor=el.editor;
+   editor.commands.focus();
+   editor.commands.setTextSelection({from:1,to:11});
+  });
+  await revealToolbar(page);
+  await page.locator('[data-group=format]').click();
+  const sc=page.getByRole('button',{name:'sc',exact:true});
+  await revealRibbonControl(page,'format-text',sc);
+  await sc.click();
+  const caps=prose.locator('[data-smallcaps]');
+  await caps.getByText('Small caps',{exact:true}).waitFor();
+  assert.match(await caps.evaluate(el=>getComputedStyle(el).fontFamily),/Latin Modern Roman Caps/);
+  await page.locator('[data-source-mode=source]').click();
+  const saved=(await page.locator('.cm-content .cm-line').allTextContents()).join('\n');
+  assert.equal(saved,source
+    .replace('\\begin{document}','\\usepackage[margin=2cm]{geometry}\n\\begin{document}')
+    .replace('Small caps and','\\textsc{Small caps} and')
+    .replace('{Ada}','{Emmy}')
+    .replaceAll('sec:old','sec:new'));
+
+  await page.evaluate(async()=>{
+   const storage=await navigator.storage.getDirectory();
+   const directory=await storage.getDirectoryHandle('module-bib-project',{create:true});
+   for(const [name,source] of [
+    ['main.tex','\\documentclass{article}\n\\begin{document}\nA project.\n\\end{document}\n'],
+    ['refs.bib','% Keep project comment\n@misc{project, title={Project entry}}\n'],
+   ]){
+    const file=await directory.getFileHandle(name,{create:true});
+    const write=await file.createWritable();await write.write(source);await write.close();
+   }
+   window.bibProject=directory;
+   window.showDirectoryPicker=async()=>directory;
+  });
+  await openFileRibbon(page);
+  page.once('dialog',dialog=>dialog.accept());
+  await page.locator('#project-open').click();
+  await prose.getByText('A project.',{exact:true}).waitFor();
+  const readDisk=()=>page.evaluate(async()=>(await (await window.bibProject.getFileHandle('refs.bib')).getFile()).text());
+  await tab.click();
+  await moduleButton('Bibliography Manager').click();
+  const bibliography=page.getByRole('dialog',{name:'Bibliography Manager'});
+  assert.equal(await bibliography.getByRole('button',{name:'Import files',exact:true}).count(),0);
+  await bibliography.getByRole('button',{name:/project Project entry/}).click();
+  await bibliography.getByRole('textbox',{name:'title',exact:true}).fill('Revised entry');
+  await bibliography.getByRole('button',{name:'Apply'}).click();
+  await bibliography.getByRole('button',{name:/project Revised entry/}).waitFor();
+  assert.match(await readDisk(),/title=\{Project entry\}/,'Editing a project entry leaves a project draft');
+  await bibliography.getByRole('button',{name:'Close',exact:true}).click();
+  await openFileRibbon(page);
+  await page.locator('[data-document-action=save]').click();
+  await page.locator('#project-explorer > [role=status]').getByText('Saved',{exact:true}).waitFor({state:'attached'});
+  assert.equal(await readDisk(),'% Keep project comment\n@misc{project, title={Revised entry}}\n');
+ }finally{await page.close();}
+}
+
 async function verifyMacStartupCaption(browser,url){
  const page=await browser.newPage({viewport:{width:1280,height:900},locale:'en-US'});
  try{
   const mock=()=>{
    Object.defineProperty(navigator,'platform',{value:'MacIntel'});
+   window.__LINEAE_ACCOUNT_TEST__=true;
    window.writes=[];
    window.themes=[];
    window.__TAURI__={window:{getCurrentWindow:()=>({setTheme:async value=>window.themes.push(value)})},core:{invoke:async (command,args)=>{
+    if(command==='open_account_login')window.loginState=args.state;
     if(command==='pick_save_tex')return '/test.tex';
     if(command==='write_tex')window.writes.push(args);
     if(command==='macos_titlebar_height')return new Promise(resolve=>{window.finishCaptionMeasurement=()=>resolve(46);});
@@ -49,6 +356,55 @@ async function verifyMacStartupCaption(browser,url){
   await start.locator('[data-start-action=blank-tile]').dblclick();
   await start.waitFor({state:'hidden'});
   assert.equal((await page.locator('.desktop-titlebar').boundingBox()).height,46);
+  const account=page.locator('.account-avatar');
+  const dialog=page.locator('#account-dialog');
+  const accountBounds=await account.boundingBox();
+  const guideBounds=await page.locator('.guide-search button').boundingBox();
+  assert.ok(guideBounds.x+guideBounds.width<=accountBounds.x);
+  assert.equal(accountBounds.height,guideBounds.height);
+  const endpoint='http://127.0.0.1:18743/api/v1/account/**';
+  const calls=[];
+  let github=false;
+  await page.route(endpoint,route=>{
+    const req=route.request(),action=req.url().split('/').pop();
+    const headers={'Access-Control-Allow-Origin':new URL(page.url()).origin,
+      'Access-Control-Allow-Headers':'authorization, content-type, x-lineae-test','Access-Control-Allow-Methods':'POST'};
+    if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
+    const active=req.headers().authorization==='Bearer test-session';
+    assert.equal(req.headers()['x-lineae-test'],'desktop');
+    calls.push([action,active]);
+    const user={username:'tester',id:'42',admin:true};
+    if(action==='start')return route.fulfill({headers,json:{state:'a'.repeat(64),ticket:'b'.repeat(64)}});
+    if(action==='finish')assert.deepEqual(req.postDataJSON(),{state:'a'.repeat(64),ticket:'b'.repeat(64),receipt:'c'.repeat(16)});
+    if(action==='login'||action==='finish')return route.fulfill({headers,json:{token:'test-session',expiresIn:3600,user}});
+    return route.fulfill({headers,status:active?200:401,json:active?{user}:{github}});
+  });
+  await account.click();
+  await dialog.locator('input').first().fill('tester');
+  assert.equal(await dialog.getByText('Sign in with GitHub').isVisible(),false);
+  await dialog.locator('[type=password]').fill('placeholder');
+  await dialog.locator('[type=submit]').click();
+  await dialog.waitFor({state:'hidden'});
+  assert.equal(await account.innerText(),'T');
+  await account.click();
+  assert.equal(await dialog.locator('.account-portrait').innerText(),'T');
+  assert.equal(await dialog.locator('h2').innerText(),'tester');
+  await dialog.locator('[type=submit]').click();
+  await dialog.waitFor({state:'hidden'});
+  assert.deepEqual(calls,[['me',false],['login',false],['me',true],['logout',true]]);
+  assert.equal(await account.innerText(),'');
+  github=true;
+  await account.click();
+  await dialog.getByText('Sign in with GitHub').click();
+  await dialog.locator('[autocomplete=one-time-code]').fill('c'.repeat(16));
+  assert.equal(await page.evaluate(()=>window.loginState),'a'.repeat(64));
+  await dialog.locator('[type=submit]').click();
+  await dialog.waitFor({state:'hidden'});
+  assert.equal(await account.innerText(),'T');
+  await account.click();
+  await dialog.locator('[type=submit]').click();
+  await dialog.waitFor({state:'hidden'});
+  await page.unroute(endpoint);
   const autosave=page.locator('.desktop-autosave input');
   assert.equal(await autosave.isChecked(),false);
   await autosave.check();
@@ -92,6 +448,19 @@ async function verifyMacStartupCaption(browser,url){
   });
   await trackBelowToolbar();
   const expandedTrackTop=await scrollTrackTop();
+  const guide=page.locator('#guide-query');
+  await page.locator('.guide-search button').click();
+  await guide.fill('矩阵');
+  assert.equal(await page.locator('#guide-results [data-section=math]').isVisible(),true);
+  await guide.fill('\\frac');
+  const opened=page.waitForEvent('popup');
+  await page.context().route('https://lineae.aminiam.com/**',route=>route.fulfill({body:'Guide'}));
+  await guide.press('Enter');
+  const guidePage=await opened;
+  assert.equal(guidePage.url(),'https://lineae.aminiam.com/en/docs/#math');
+  await guidePage.close();
+  await page.context().unroute('https://lineae.aminiam.com/**');
+  assert.ok(await guide.isHidden());
   assert.equal(await ribbon.locator('.desktop-titlebar').count(),0);
   await page.evaluate(()=>document.fonts.ready);
   const shadowClip=await ribbon.evaluate(element=>{
@@ -146,6 +515,7 @@ async function verifyMacStartupCaption(browser,url){
   await page.evaluate(async()=>{const storage=await navigator.storage.getDirectory();window.folder=await storage.getDirectoryHandle('workspace-navigation',{create:true});window.showDirectoryPicker=async()=>folder;});
   const startPage=page.locator('#start-page');
   assert.equal(await startPage.isVisible(),false,'The browser launches the editor');
+  assert.equal(await page.locator('.account-avatar, #account-dialog').count(),0,'Other web origins cannot sign in');
   const fileRibbon=await openFileRibbon(page);
   assert.equal(await page.locator('dialog[open]').count(),0,'The File tab stays in the editor');
   await fileRibbon.locator('#open-start-page').click();
@@ -221,6 +591,7 @@ async function verifyMacStartupCaption(browser,url){
    let maximized=false;
    window.lineaeDesktop={
     isMac:false,
+    openGuide:async(english,id)=>{window.guideRequest=[english,id];},
     windowControls:{
      minimize:async()=>{window.minimizeRequests++;},
      isMaximized:async()=>maximized,
@@ -323,6 +694,35 @@ async function verifyMacStartupCaption(browser,url){
   assert.equal(await desktop.evaluate(()=>minimizeRequests),1,'Window buttons work on the modal start page');
   const controlBounds=()=>desktop.locator('[data-window-action=close]').boundingBox();
   const startClose=await controlBounds();
+  const docsButton=desktop.locator('.guide-search button');
+  const docsBounds=await docsButton.boundingBox();
+  assert.equal(await desktop.locator('.account-avatar, #account-dialog').count(),0,'Release desktop cannot sign in');
+  assert.ok(docsBounds.x+docsBounds.width<=(await startMinimize.boundingBox()).x);
+  const bookFrames=await docsButton.evaluate(button=>{
+    const root=button.parentElement, field=root.querySelector('.guide-field'), book=field.querySelector('.guide-book');
+    const frames=[];
+    const sample=()=>frames.push([book.getBoundingClientRect().left,field.getBoundingClientRect().left,button.getBoundingClientRect().right]);
+    sample();
+    button.click();
+    return new Promise(resolve=>{
+      const tick=()=>{
+        sample();
+        if(frames.length===25)resolve(frames);
+        else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  });
+  assert.ok(bookFrames[0][0]-bookFrames.at(-1)[0]>150,'The book travels left as the search field grows');
+  assert.ok(new Set(bookFrames.map(frame=>Math.round(frame[0]))).size>3,'Expansion has intermediate visible positions');
+  assert.ok(bookFrames.every(([book,field,right])=>Math.abs(book-field-5)<1&&Math.abs(right-bookFrames[0][2])<1));
+  assert.equal(await docsButton.getAttribute('aria-label'),'Search');
+  await desktop.locator('#guide-query').fill('file tree');
+  await desktop.locator('#guide-results [data-section=sidebar]').waitFor();
+  const selected=await desktop.locator('#guide-results [aria-selected=true]').getAttribute('data-section');
+  await docsButton.click();
+  assert.deepEqual(await desktop.evaluate(()=>window.guideRequest),[true,selected]);
+  assert.ok(await startDialog.isVisible());
   assert.equal(startClose.height,startGeometry.height,'Window controls must fill the Start Page caption');
   assert.equal(startClose.y,0);
   const startBottom=(await startDialog.locator('.start-surface').boundingBox()).y;
@@ -330,6 +730,7 @@ async function verifyMacStartupCaption(browser,url){
   assert.equal(startClose.x+startClose.width,1280);
   await desktop.keyboard.press('Escape');
   assert.deepEqual(await controlBounds(),startClose);
+  assert.deepEqual(await docsButton.boundingBox(),docsBounds);
   assert.equal((await caption.boundingBox()).y,0);
   assert.equal((await desktop.locator('.ribbon > .tools:visible').first().boundingBox()).y,startBottom,
    'The editor commands and Start Page content must begin at the same height');
@@ -537,6 +938,8 @@ async function verifyMacStartupCaption(browser,url){
   assert.ok(await mac.locator('.tikz-studio-close').evaluate(close=>close===close.parentElement.firstElementChild&&getComputedStyle(close,'::before').backgroundColor==='rgb(255, 96, 88)'),'macOS TikZ uses a leading red close control');
   await mac.locator('.tikz-studio-close').click();
   await mac.close();
+  await verifyRecentCommandsAndPaper(browser,url);
+  await verifyDocumentModules(browser,url);
   await verifyMacStartupCaption(browser,url);
   await require('./start-page-browser.cjs')(browser,url);
   assert.deepEqual(errors,[]);console.log('PASS: file ribbon, template picker, project navigation, native startup and browser file chooser');

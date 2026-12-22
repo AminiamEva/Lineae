@@ -563,7 +563,10 @@ const server=createServer(async(req,res)=>{
       await canvas.click({position:{x:6510000*scale,y:6950000*scale}});
       await page.keyboard.insertText('^');
       await page.keyboard.insertText('^');
-      await page.waitForFunction(source=>nativeProbe.source===source,expected.replace('}{cb}','}{\\text{ˆ}cb}'));
+      // The literal caret introduces \text. Undo must remove its new dependency as well.
+      const withText=expected.replace('\\begin{document}','\\usepackage{amsmath}\n\\begin{document}')
+        .replace('}{cb}','}{\\text{ˆ}cb}');
+      await page.waitForFunction(source=>nativeProbe.source===source,withText);
       await page.keyboard.press(mod+'+z');
       await page.waitForFunction(source=>nativeProbe.source===source,expected);
       await page.waitForFunction(()=>nativeProbe.calls.some(call=>call.command==='native_tex_observe_formula'&&
@@ -1663,7 +1666,7 @@ const server=createServer(async(req,res)=>{
       const markedChild='\\textbf{XYZ} child.\n';
       await openMockProject(page,false,mixedProject,markedChild);
       await page.evaluate(()=>{nativeProbe.targetInclude=true;nativeProbe.includeMainText=true;});
-      await page.locator('#native-tex-toggle').click();
+      await page.locator('#native-tex-toggle').press('Enter');
       await page.waitForFunction(()=>document.querySelector('#native-tex-preview').dataset.state==='current');
       await page.locator('#native-tex-target').click();
       await panel.getByText('Click prose on the native page',{exact:false}).waitFor();

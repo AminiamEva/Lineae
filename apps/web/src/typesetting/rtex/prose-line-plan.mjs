@@ -2,14 +2,23 @@ import {CSS_PER_SP} from './page-pixels.mjs';
 
 // Use the same box/glue/penalty indices as the predictive paragraph renderer.
 // A native row boundary inside an unverified shaping cluster has no mapping.
-export function nativeProseLinePlan(paragraph, page, items) {
+export function nativeProseLinePlan(paragraph, pages, items) {
   const {entry, rows, stops} = paragraph;
-  if (!page?.exact || !stops || !rows.length || !(page.dl.page_width > 0)) return null;
+  if (!stops || !rows.length) return null;
+  const frames=rows.map(row=>pages.get(row.page));
+  if(frames.some((frame,i)=>{
+    if(!(frame?.dl.page_width>0 && frame.dl.page_height>0))return true;
+    if(frame.exact)return false;
+    // Page drawing can require the PDF because TikZ emits PDF literals.
+    // A verified source row without opaque operations still has TeX line breaks.
+    const flags=frame.dl.flags;
+    return rows[i].opaqueOperations!==false || !(flags?.literal>0) || Object.keys(flags).length!==1;
+  }))return null;
   const starts = [];
   let previous = null;
   for (const [offset, stop] of stops) {
     if (stop.row === previous) continue;
-    if (stop.row !== rows[starts.length] || stop.row.page !== page.page ||
+    if (stop.row !== rows[starts.length] ||
         !stop.row.glyphs.length || stop.row.rules.length) return null;
     starts.push(offset);
     previous = stop.row;
@@ -45,16 +54,16 @@ export function nativeProseLinePlan(paragraph, page, items) {
       shrink += item.shrink ?? 0;
     }
     if (!hasInk) return null;
-    const delta = (row.right - row.left) * page.dl.page_width * CSS_PER_SP - natural;
+    const delta = (row.right - row.left) * frames[i].dl.page_width * CSS_PER_SP - natural;
     if (!Number.isFinite(delta)) return null;
     const glue = delta < 0 ? shrink : stretch;
     lines.push({start, end, ratio:last || !glue ? 0 : Math.max(-1, delta / glue)});
     start = end + 1;
     while (start < items.length && items[start].type !== 'box') start++;
   }
-  // A single CSS line-height can represent uniform baseline spacing.
-  const steps = rows.slice(1).map((row, i) =>
-    (row.baseline - rows[i].baseline) * page.dl.page_height * CSS_PER_SP);
+  // A page boundary resets the coordinate origin, never the paragraph.
+  const steps = rows.slice(1).flatMap((row,i)=>row.page===rows[i].page
+    ? [(row.baseline-rows[i].baseline)*frames[i].dl.page_height*CSS_PER_SP] : []);
   const lineHeight = steps[0];
   return {lines, lineHeight:lineHeight > 0 && steps.every(step =>
     Math.abs(step - lineHeight) < 1 / 64) ? lineHeight : null};

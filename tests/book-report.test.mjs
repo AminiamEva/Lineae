@@ -68,6 +68,20 @@ test('matter commands retain their complete source spelling',()=>{
  for(const matter of ['front','main','back'])assert.equal(serialize(importBlock('\\'+matter+'matter')).trim(),'\\'+matter+'matter');
 });
 
+test('a local matter macro shadows the standard command under XeLaTeX', () => {
+  setSerializationClass('report');
+  const environmentDefinitions = { commands: new Map([
+    ['backmatter', { name: 'backmatter', kind: 'command', body: '\\setcounter{chapter}{0}' }],
+  ]) };
+  const node = importBlock('\\backmatter', { engine: 'xelatex', environmentDefinitions });
+  assert.equal(node.type, 'counterDirective');
+  assert.equal(node.attrs.latex, '\\backmatter');
+  assert.equal(node.attrs.expanded, '\\setcounter{chapter}{0}');
+  assert.equal(serialize(node), '\\backmatter\n\n');
+  assert.equal(importBlock('\\backmatter').type, 'matterStart');
+  setSerializationClass('article');
+});
+
 test('extbook keeps the full chapter hierarchy, including level-4 subsubsection', () => {
   for (const kind of ['book', 'report', 'extbook']) {
     setHeadingBase('chapter');

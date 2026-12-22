@@ -22,7 +22,9 @@ import {parseTableFloat,sizeCommand} from '../../latex/table-floats.mjs';
 import {markedRuns} from './native-text/prose-runs.mjs';
 import {kernelPictureUnit,pictureLabelChange} from '../../latex/picture.mjs';
 import {colorContext,bodyColorContext} from '../../latex/colors.mjs';
-import {loadEnvironmentDefinitions} from '../../latex/environment-definitions.mjs';
+import {loadEnvironmentDefinitions,staticMacroCommands} from '../../latex/environment-definitions.mjs';
+import {commandArguments} from '../../latex/command-signature.mjs';
+import {packageCommandLabel} from '../../latex/package-commands.mjs';
 import {createAcronymContext} from '../../latex/acronyms.mjs';
 import {createGlossaryContext, finalizeGlossaryLists} from '../../latex/glossaries.mjs';
 
@@ -71,16 +73,23 @@ function isolateCommands(raw,options,attrs){
     if(token.index<cursor || !token.topLevel)continue;
     if(['invalid','begin','end','opaque'].includes(token.kind))return null;
     if(token.kind!=='command' || !/^\\[a-zA-Z]+$/.test(token.value))continue;
-    let end=token.end;
-    if(text[end]==='*')end++;
-    while(text[end]==='['){
-      end=groupEnd(text,end);
-      if(end<0)return null;
-    }
-    if(text[end]!=='{')continue;
-    while(text[end]==='{'){
-      end=groupEnd(text,end);
-      if(end<0)return null;
+    let end=token.end,call;
+    const command=options.macroCommands?.get(token.value.slice(1));
+    if(command){
+      call=commandArguments(text.slice(token.index),command,{requireEnd:false});
+      if(!call?.slots.length)return null;
+      end=token.index+call.end;
+    }else{
+      if(text[end]==='*')end++;
+      while(text[end]==='['){
+        end=groupEnd(text,end);
+        if(end<0)return null;
+      }
+      if(text[end]!=='{')continue;
+      while(text[end]==='{'){
+        end=groupEnd(text,end);
+        if(end<0)return null;
+      }
     }
     const source=text.slice(token.index,end);
     const preview=inlineContent(source,false,options);
@@ -88,14 +97,15 @@ function isolateCommands(raw,options,attrs){
     const left=inlineContent(text.slice(cursor,token.index),false,options);
     if(!left)return null;
     const label=preview?.every(n=>n.type==='text')?preview.map(n=>n.text).join(''):'';
-    content.push(...left,{type:'rawInline',attrs:{source,label:label||source}});
+    const formatted=call?packageCommandLabel(command,call):null;
+    content.push(...left,{type:'rawInline',attrs:{source,label:formatted||label||source}});
     cursor=end;
   }
   if(!cursor)return null;
   const tail=inlineContent(text.slice(cursor),false,{...options,paragraphEnd:true});
   if(!tail)return null;
   content.push(...tail);
-  if(!content.some(n=>n.type==='text'&&n.text.trim()) && !options.retainInline)return null;
+  if(!content.some(n=>n.type==='text'&&n.text.trim())&&!options.retainInline)return null;
   const paragraph={type:'paragraph',attrs,content};
   if(!proseSpelling(text,serialize(paragraph).slice(0,-2),content))return null;
   return [paragraph];
@@ -225,7 +235,7 @@ function projectBlocks(text, doc, options) {
   const parsed = parseDocument(text, options);
   if (!parsed) return null;
   const styled=doc.content.some(function containsStyle(node){
-    return node.attrs?.environmentColor||node.attrs?.paragraphColor||node.attrs?.tblrStyle?.backgroundColor||
+    return node.attrs?.environmentFrame||node.attrs?.environmentColor||node.attrs?.paragraphColor||node.attrs?.tblrStyle?.backgroundColor||
       node.marks?.some(mark=>mark.type==='latexStyle')||
       (node.type==='blockquote'&&node.attrs?.latexEnvironment==='appendices')||
       node.content?.some(containsStyle);
@@ -240,6 +250,7 @@ function projectBlocks(text, doc, options) {
   const acronym=acronymSource?createAcronymContext(text,{preamble:parsed.start,environmentDefinitions:definitions}):null;
   const documentClass=/\\(?:documentclass|LoadClass)(?:\[[^\]]*\])?\{([^{}]+)\}/.exec(parsed.start)?.[1]?.trim().toLowerCase()??null;
   const glossary=glossarySource?createGlossaryContext(text,{preamble:parsed.start,environmentDefinitions:definitions,documentClass}):null;
+  const macroCommands=staticMacroCommands(parsed.start);
   let colors=definitions?colorContext(parsed.start,definitions.packages):null;
   let offset = parsed.start.length, index = 0;
   const blocks = parsed.blocks.map(raw => {
@@ -255,7 +266,7 @@ function projectBlocks(text, doc, options) {
     const protectedInline=protectedCommands(nodes);
     const block = { spelling, from: offset, to: offset + raw.length, index, count, raw, text, colors,
       ...(definitions && {environmentDefinitions: definitions}),
-      ...(protectedInline.length && {protectedInline}),
+      ...(protectedInline.length && {protectedInline,macroCommands}),
       crlf,editable: count > 0 && !protectedInline.length && !nodes.some(node => node.type === 'raw') && (raw.trim() === canonical || crlf || !!spelling),
       tableCells: nodes.length===1 && nodes[0].type==='table' && Boolean(tableCellRanges(raw)),
       tikz: nodes.length===1 && tikzDrawingRanges(raw,nodes[0]).length>0,
@@ -277,6 +288,17 @@ function projectBlocks(text, doc, options) {
     return [{...block,raw,to,editable:placeholder || !block.protectedInline && raw.trim()===serialize(doc.content[block.index]).trim()},
       {raw:block.raw.slice(at),from:to,to:block.to,index:block.index+1,count:0,editable:false,snapshot:'[]'}];
   }),doc);
+  // A split inherits the old source block metadata. Assign each protected
+  // command to the smaller owner that actually contains it.
+  if(blocks.some(block=>block.protectedInline)){
+    for(const block of editableBlocks){
+      const commands=protectedCommands(doc.content.slice(block.index,block.index+block.count));
+      if(commands.length){
+        block.protectedInline=commands;
+        block.editable=false;
+      }else delete block.protectedInline;
+    }
+  }
   index = includeEmptyParagraphs(editableBlocks,index,parsed,text,doc);
   if(options?.emptyPrefix!==undefined&&!text.trim()&&editableBlocks.length===1){editableBlocks[0].emptyPrefix=options.emptyPrefix;editableBlocks[0].emptySuffix=options.emptySuffix;}
   return index === doc.content.length ? { text, blocks:editableBlocks, count: index } : null;
@@ -734,8 +756,7 @@ function mappedProseChanges(block,before,after){
 // After deleting the last surrounding word the same command would normally
 // open as a standalone block. Keep its inline identity while still editing it.
 function verifyParagraphs(block,raw){
-  return block.protectedInline?importEditorBlocks(raw,{colors:block.colors,retainInline:true,
-    protectedInline:block.protectedInline}):
+  return block.protectedInline?importEditorBlocks(raw,{colors:block.colors,retainInline:true,macroCommands:block.macroCommands}):
     importBlocks(raw,{colors:block.colors});
 }
 
@@ -1111,7 +1132,9 @@ export function richSourceChanges(projection, doc, {editProse=false,transaction}
     const prose=!typed&&editProse&&nodes.length===1?mappedProseChanges(block,previous[0],nodes[0]):null;
     const style=nodes.length===1&&previous[0]&&previous[0].type!==nodes[0].type
       ?paragraphWrapperChanges(block,previous[0],nodes[0]):null;
-    const patch = typed ?? prose ?? style ?? structuredChanges(block,previous,nodes) ?? inlineMathRemovalChanges(block,nodes) ?? mathBodyChanges(block,nodes) ?? patchPlainTabular(block,nodes) ?? (block.editable ? patchBlock(block,nodes) :
+    const grouped=editProse&&block.protectedInline&&nodes.length>1
+      ? groupedProseChanges(block,previous,nodes) : null;
+    const patch = typed ?? prose ?? grouped ?? style ?? structuredChanges(block,previous,nodes) ?? inlineMathRemovalChanges(block,nodes) ?? mathBodyChanges(block,nodes) ?? patchPlainTabular(block,nodes) ?? (block.editable ? patchBlock(block,nodes) :
       headingTextChanges(block,nodes)??commentProseChanges(block,nodes)??inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??plainTableChanges(block,nodes)??tableFloatAttrChanges(block,nodes)??tikzFigureChanges(block,nodes)??
       theoremParagraphChanges(block,nodes)??containerProseChanges(block,nodes)??patchIsolatedTables(block,nodes));
     if (!patch) return null;
@@ -1538,7 +1561,7 @@ function tableFloatAttrChanges(block,nodes) {
   if(!previousTail.every(typingGap)||JSON.stringify(previousTail)!==JSON.stringify(nextTail)||
     before?.type!=='table'||after?.type!=='table'||
     JSON.stringify(before.content)!==JSON.stringify(after.content))return null;
-  const float=parseTableFloat(block.raw);
+  const float=parseTableFloat(block.raw,{withNote:true});
   if(!float||float.other)return null;
   const changed=floatAttrKeys.filter(key=>before.attrs[key]!==after.attrs[key]);
   if(!changed.length)return null;
@@ -1677,6 +1700,32 @@ function algorithmicNodeChanges(blockFrom, before, after,
     if (partOffset !== line.to) return null;
   }
   return changes.length ? changes : null;
+}
+
+// Explicit TeX paragraph breaks and adjacent layout commands can share one
+// source block. Use the importer's exact paragraph spans to protect inline
+// atoms while editing the text next to them.
+function groupedProseChanges(block,before,after) {
+  const options={colors:block.colors};
+  const ranges=new Map();
+  const original=importBlocks(block.raw,options,(node,from,to)=>ranges.set(node,{from,to}));
+  const matches=(actual,expected)=>actual.length===expected.length &&
+    actual.every((node,i)=>node.type===expected[i].type && sourceNodeKey(node)===sourceNodeKey(expected[i]));
+  if(!matches(original,before))return null;
+  const changes=[];
+  for(const [i,node] of original.entries()){
+    if(JSON.stringify(before[i])===JSON.stringify(after[i]))continue;
+    const range=ranges.get(node);
+    if(!range||node.type!=='paragraph'||after[i].type!=='paragraph')return null;
+    const region={raw:block.raw.slice(range.from,range.to),text:block.text,from:block.from+range.from,count:1,
+      colors:block.colors,protectedInline:protectedCommands([before[i]])};
+    const edits=typedProseChange(region,before[i],after[i])??mappedProseChanges(region,before[i],after[i]);
+    if(!edits)return null;
+    changes.push(...edits);
+  }
+  const draft=applySourceRanges(block.raw,changes.map(({from,to,insert})=>
+    ({from:from-block.from,to:to-block.from,insert})));
+  return draft!==null && matches(importBlocks(draft,options),after)?changes:null;
 }
 
 function containerProseChanges(block,nodes) {

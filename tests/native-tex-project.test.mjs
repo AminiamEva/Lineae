@@ -153,6 +153,25 @@ test('a standalone snapshot stages only the transitive references already attach
   assert.deepEqual((await nativeAttachedSnapshot(root,[])).files,[]);
 });
 
+test('LuaLaTeX stages attached graphics using its driver and graphicspath',async()=>{
+  const source=String.raw`\documentclass{ctexbook}
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+\begin{document}
+\includegraphics{sphere-octant.png}
+\includegraphics{chart}
+\end{document}
+`;
+  const icon=new Blob([Uint8Array.of(7,8)]);
+  const ignored={size:0,arrayBuffer(){throw Error('unexpected read');}};
+  const attachments=[
+    ['figures/sphere-octant.png',icon],['figures/chart.pdf',icon],
+    ['figures/chart.png',ignored],['other/sphere-octant.png',ignored],
+  ];
+  const snapshot=await nativeAttachedSnapshot(source,attachments,{engine:'lualatex'});
+  assert.deepEqual(snapshot.files.map(file=>file.path),['figures/chart.pdf','figures/sphere-octant.png']);
+  assert.equal(snapshot.source,source);
+});
 test('XeLaTeX stages attached styles without reading external or dynamic package paths',async()=>{
  const source='\\input{chapter/intro}\n\\usepackage{/absolute}\n\\usepackage{\\dynamic}';
  let reads=0;

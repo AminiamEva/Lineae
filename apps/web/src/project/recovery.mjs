@@ -48,7 +48,7 @@ export async function recoveryOffers(versions, storage, root) {
   const skipped = readSkips();
   save(skipped);
   return {
-    versions:[...groups].filter(([digest]) => !skipped.has(digest))
+    versions:[...groups].filter(([digest, versions]) => !skipped.has(digest) && versions.some(version => !version.skipped))
       .map(([digest, versions]) => ({digest, versions})),
     skip(digest) {
       const choices = readSkips();

@@ -15,6 +15,10 @@ mod project;
 mod project;
 #[cfg(target_os = "windows")]
 mod project_checkpoints;
+mod project_storage;
+mod project_state;
+mod project_owners;
+mod recent_files;
 #[cfg(target_os = "macos")]
 mod desktop_menu;
 #[cfg(desktop)]
@@ -23,7 +27,7 @@ mod tex_session;
 #[cfg(all(debug_assertions, target_os = "windows"))]
 mod hybrid_typing_check;
 
-/// Paths the user has explicitly chosen in a native dialog during this session.
+/// Paths authorized by the user's native document actions in this session.
 /// Write commands only accept paths from this set, so the webview cannot touch
 /// arbitrary files on disk.
 #[derive(Default)]
@@ -115,11 +119,58 @@ async fn open_tex(
     let Some(selected) = pick_file(&app, &[TEX_FILTER]).await? else {
         return Ok(None);
     };
-    read_selected_tex(selected, &allowed).map(Some)
+    let opened = read_selected_tex(selected, &allowed)?;
+    remember_recent_tex(&app, Path::new(&opened.path));
+    Ok(Some(opened))
+}
+
+fn remember_recent_tex(app: &AppHandle, path: &Path) {
+    let _ = recent_files::storage(app).and_then(|store| recent_files::remember(&store, path));
+}
+
+#[tauri::command]
+async fn open_recent_tex(
+    app: AppHandle,
+    window: WebviewWindow,
+    allowed: State<'_, AllowedFiles>,
+    path: String,
+    english: bool,
+) -> Result<Option<OpenedFile>, String> {
+    use tauri_plugin_dialog::MessageDialogButtons;
+    let path = PathBuf::from(path);
+    if !path.is_absolute() || !is_tex_document(&path) {
+        return Err("Invalid recent document path".into());
+    }
+    let selected = allowed.0.lock()
+        .map_err(|_| "The file scope is unavailable".to_string())?
+        .contains(&path);
+    if !selected && !recent_files::contains(&recent_files::storage(&app)?, &path)? {
+        // Older releases only kept the row in the webview. Let the user
+        // authorize that exact path once before reading any bytes from it.
+        let (title, question) = if english {
+            ("Open Recent Document", "Allow Lineae to reopen this document?")
+        } else {
+            ("打开最近文档", "允许 Lineae 重新打开这个文档吗？")
+        };
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        app.dialog().message(format!("{question}\n\n{}", path.display()))
+            .title(title).parent(&window).buttons(MessageDialogButtons::YesNo)
+            .show(move |confirmed| { let _ = sender.send(confirmed); });
+        if !receiver.await.map_err(|error| error.to_string())? { return Ok(None); }
+    }
+    if normalize(&path)? != path {
+        return Err("The recent document's location has changed".into());
+    }
+    let opened = read_scoped_tex(path.clone(), &allowed)?;
+    remember_recent_tex(&app, &path);
+    Ok(Some(opened))
 }
 
 fn read_selected_tex(selected: PathBuf, allowed: &AllowedFiles) -> Result<OpenedFile, String> {
-    let path = normalize(&selected)?;
+    read_scoped_tex(normalize(&selected)?, allowed)
+}
+
+fn read_scoped_tex(path: PathBuf, allowed: &AllowedFiles) -> Result<OpenedFile, String> {
     if !path.is_file() {
         return Err("The selected file is unavailable".to_string());
     }
@@ -160,15 +211,21 @@ async fn read_tex(allowed: State<'_, AllowedFiles>, path: String) -> Result<Opti
 
 #[tauri::command]
 async fn take_finder_document(
+    app: AppHandle,
     pending: State<'_, FinderFiles>,
     allowed: State<'_, AllowedFiles>,
 ) -> Result<Option<OpenedFile>, String> {
     let next = pending.0.lock().map_err(|error| error.to_string())?.pop_front();
-    next.map(|selected| read_selected_tex(selected, &allowed)).transpose()
+    let opened = next.map(|selected| read_selected_tex(selected, &allowed)).transpose()?;
+    if let Some(file) = &opened { remember_recent_tex(&app, Path::new(&file.path)); }
+    Ok(opened)
 }
 
 #[tauri::command]
-fn set_document_title(window: WebviewWindow, filename: String, dirty: bool) -> Result<(), String> {
+fn set_document_title(
+    window: WebviewWindow, filename: String, dirty: bool, owner_path: Option<String>,
+    allowed: State<'_, AllowedFiles>, owners: State<'_, project_owners::ProjectOwners>,
+) -> Result<(), String> {
     let name: String = filename.chars().filter(|ch| !ch.is_control()).collect();
     let suffix = if dirty { "*" } else { "" };
     let title = if name.is_empty() {
@@ -176,7 +233,9 @@ fn set_document_title(window: WebviewWindow, filename: String, dirty: bool) -> R
     } else {
         format!("Lineae - {name}{suffix}")
     };
-    window.set_title(&title).map_err(|error| error.to_string())
+    window.set_title(&title).map_err(|error| error.to_string())?;
+    let path = owner_path.as_deref().map(|path| authorized_file(path, &allowed)).transpose()?;
+    owners.set_document(window.label(), path.as_deref())
 }
 
 #[cfg(desktop)]
@@ -233,6 +292,7 @@ async fn pick_save_tex(
 
 #[tauri::command]
 async fn write_tex(
+    app: AppHandle,
     allowed: State<'_, AllowedFiles>,
     path: String,
     contents: String,
@@ -240,9 +300,12 @@ async fn write_tex(
     expect_missing: Option<bool>,
 ) -> Result<(), String> {
     let target = authorized_file(&path, &allowed)?;
+    let recovery = project_storage::data_root(&app)?;
     project::write_standalone(
-        &target, contents.as_bytes(), expected.as_deref().map(str::as_bytes), expect_missing.unwrap_or(false),
-    )
+        &target, contents.as_bytes(), expected.as_deref().map(str::as_bytes), expect_missing.unwrap_or(false), &recovery,
+    )?;
+    remember_recent_tex(&app, &target);
+    Ok(())
 }
 
 fn authorized_file(path: &str, allowed: &AllowedFiles) -> Result<PathBuf, String> {
@@ -392,7 +455,10 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
             response.headers_mut().remove(header::CONTENT_LENGTH);
             *response.body_mut() = bytes.into();
         })
-        .initialization_script(format!("window.__LINEAE_TEX_WINDOW__ = '{owner}';"))
+        .initialization_script(format!(
+            "window.__LINEAE_TEX_WINDOW__ = '{owner}';window.__LINEAE_ACCOUNT_TEST__ = {};",
+            cfg!(feature = "account-test")
+        ))
         .title("Lineae")
         .inner_size(1280.0, 900.0)
         .min_inner_size(960.0, 640.0)
@@ -461,9 +527,11 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         Err(error) => { sessions.retire_window(owner); return Err(error); }
     };
     let handle = app.clone();
+    let label = window.label().to_owned();
     window.on_window_event(move |event| {
         if matches!(event, tauri::WindowEvent::Destroyed) {
             handle.state::<tex_session::NativeTexSessions>().retire_window(owner);
+            handle.state::<project_owners::ProjectOwners>().close_window(&label);
             if let Some(dialog) = handle.get_webview_window("tex-trust") {
                 let _ = dialog.close();
             }
@@ -496,6 +564,55 @@ fn read_clipboard(window: WebviewWindow) -> Result<ClipboardContent, String> {
     })
 }
 
+// The webview may request a guide section, never an arbitrary URL or command.
+#[cfg(desktop)]
+#[tauri::command(async)]
+fn open_guide(window: WebviewWindow, english: bool, section: String) -> Result<(), String> {
+    if window.label() != "main"
+        || section.is_empty()
+        || section.len() > 96
+        || !section.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    {
+        return Err("Invalid documentation section".into());
+    }
+    let language = if english { "en/" } else { "" };
+    open_in_browser(format!("https://lineae.aminiam.com/{language}docs/#{section}"))
+}
+
+#[cfg(all(desktop, feature = "account-test"))]
+#[tauri::command(async)]
+fn open_account_login(window: WebviewWindow, state: String) -> Result<(), String> {
+    if window.label() != "main"
+        || state.len() != 64
+        || !state.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return Err("Invalid sign-in request".into());
+    }
+    open_in_browser(format!(
+        "http://127.0.0.1:18743/api/v1/account/github/authorize/{state}"
+    ))
+}
+
+#[cfg(desktop)]
+fn open_in_browser(url: String) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    let mut opener = {
+        use std::os::windows::process::CommandExt;
+        let mut command = std::process::Command::new("rundll32.exe");
+        command.arg("url.dll,FileProtocolHandler").creation_flags(0x0800_0000);
+        command
+    };
+    #[cfg(target_os = "macos")]
+    let mut opener = std::process::Command::new("/usr/bin/open");
+    #[cfg(target_os = "linux")]
+    let mut opener = std::process::Command::new("xdg-open");
+    let status = opener.arg(url).status().map_err(|error| error.to_string())?;
+    if !status.success() {
+        return Err("Cannot open the browser".into());
+    }
+    Ok(())
+}
+
 pub fn run() {
     #[cfg(target_os = "macos")]
     let documents = FinderFiles::default();
@@ -522,8 +639,13 @@ pub fn run() {
     #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
     let builder = builder
         .manage(project::ProjectRoots::default())
+        .manage(project_owners::ProjectOwners::default())
         .invoke_handler(tauri::generate_handler![
+            open_guide,
+            #[cfg(feature = "account-test")]
+            open_account_login,
             open_tex,
+            open_recent_tex,
             read_tex,
             take_finder_document,
             set_document_title,
@@ -553,6 +675,7 @@ pub fn run() {
             tex_session::native_tex_observe_formula,
             tex_session::native_tex_close,
             project::open_project,
+            project_owners::project_owner,
             project::project_operation
         ]);
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
@@ -610,7 +733,10 @@ pub fn run() {
         #[cfg(not(target_os = "macos"))]
         let _ = &handle;
         match event {
-            tauri::RunEvent::Exit => handle.state::<tex_session::NativeTexSessions>().close_all(),
+            tauri::RunEvent::Exit => {
+                handle.state::<project_owners::ProjectOwners>().close_all();
+                handle.state::<tex_session::NativeTexSessions>().close_all();
+            }
             tauri::RunEvent::ExitRequested { code, api, .. } => {
                 #[cfg(target_os = "macos")]
                 if code.is_none()
@@ -680,25 +806,25 @@ mod standalone_save_tests {
         fs::create_dir(&directory).unwrap();
         let target = directory.join("file.tex");
         let original = b"\xef\xbb\xbfOriginal\r\n";
-        project::write_standalone(&target, original, None, true).unwrap();
+        project::write_standalone(&target, original, None, true, &directory.join("recovery")).unwrap();
         assert_eq!(fs::read(&target).unwrap(), original);
 
         fs::write(&target, b"External edit\n").unwrap();
         assert_eq!(
-            project::write_standalone(&target, b"New file", None, true).unwrap_err(),
+            project::write_standalone(&target, b"New file", None, true, &directory.join("recovery")).unwrap_err(),
             "File changed on disk"
         );
         assert_eq!(
-            project::write_standalone(&target, b"New draft", Some(original), false).unwrap_err(),
+            project::write_standalone(&target, b"New draft", Some(original), false, &directory.join("recovery")).unwrap_err(),
             "File changed on disk"
         );
         assert_eq!(fs::read(&target).unwrap(), b"External edit\n");
-        project::write_standalone(&target, b"New draft\r\n", Some(b"External edit\n"), false).unwrap();
+        project::write_standalone(&target, b"New draft\r\n", Some(b"External edit\n"), false, &directory.join("recovery")).unwrap();
         assert_eq!(fs::read(&target).unwrap(), b"New draft\r\n");
 
         fs::remove_file(&target).unwrap();
         assert_eq!(
-            project::write_standalone(&target, b"New draft", Some(original), false).unwrap_err(),
+            project::write_standalone(&target, b"New draft", Some(original), false, &directory.join("recovery")).unwrap_err(),
             "File changed on disk"
         );
         assert!(!target.exists());

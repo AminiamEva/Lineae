@@ -48,7 +48,7 @@ const origin='https://lineae.test';
     for(const category of ['reports','education','all']){
       await start.locator('[data-category="'+category+'"]').click();
     }
-    const search=start.locator('input[type=search]');
+    const search=start.locator('.start-search input[type=search]');
     await search.fill('XeLaTeX');
     assert.ok(await cards.count()>0);
     await search.clear();

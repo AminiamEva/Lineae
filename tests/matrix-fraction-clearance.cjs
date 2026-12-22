@@ -42,11 +42,12 @@ async function testMatrixFractionClearance(page){
     '\\displaystyle\\begin{matrix}\\frac{3}{\\sqrt6}\\end{matrix}'];
   const source='\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n'+
     formulas.map(value=>'$'+value+'$').join('\n\n')+'\n\\end{document}\n';
+  await page.locator('input#file').setInputFiles({name:'matrix-clearance.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
+  const fields=page.locator('.ProseMirror math-field');
+  await fields.nth(1).waitFor();
   for(const engine of ['lualatex','xelatex']){
     await chooseEngine(page,engine);
-    await page.locator('input#file').setInputFiles({name:'matrix-clearance.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
-    const fields=page.locator('.ProseMirror math-field');
-    await fields.nth(1).waitFor();
+    await page.waitForFunction(engine=>document.querySelector('.document-page')?.dataset.engine===engine,engine);
     await page.evaluate(()=>document.fonts.ready);
     for(let index=0;index<2;index++){
       const field=fields.nth(index),before=await field.evaluate(field=>field.value);

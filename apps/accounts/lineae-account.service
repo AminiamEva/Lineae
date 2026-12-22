@@ -1,0 +1,30 @@
+[Unit]
+Description=Lineae Accounts
+After=network.target
+
+[Service]
+User=lineae-account
+Group=lineae-account
+WorkingDirectory=/opt/lineae-account
+StateDirectory=lineae-account
+StateDirectoryMode=0700
+UMask=0077
+Environment=DJANGO_SETTINGS_MODULE=settings LINEAE_STATE=/var/lib/lineae-account PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/etc/lineae-account.env
+ExecStartPre=/opt/lineae-account/venv/bin/python -m django migrate --noinput
+ExecStart=/opt/lineae-account/venv/bin/gunicorn --bind 127.0.0.1:18743 --workers 1 --threads 2 --limit-request-line 1024 --limit-request-fields 40 --limit-request-field_size 4096 wsgi:application
+Restart=on-failure
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+CapabilityBoundingSet=
+MemoryMax=192M
+
+[Install]
+WantedBy=multi-user.target

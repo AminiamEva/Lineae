@@ -51,7 +51,20 @@ const pageSource = (title, date, documentClass = '\\documentclass{article}') => 
       await page.waitForFunction(expected => document.querySelector('#document-meta .doc-title')?.textContent === expected, title);
       await page.waitForTimeout(300);
       return { text: (await date.textContent()).trim(), visible: await date.isVisible(),
-        fontSize: await date.evaluate(element => parseFloat(getComputedStyle(element).fontSize)) };
+        fontSize: await date.evaluate(element => parseFloat(getComputedStyle(element).fontSize)),
+        boxes: await page.locator('#document-meta > *').evaluateAll(elements=>elements.map(element=>{
+          const box=element.getBoundingClientRect();
+          const style=getComputedStyle(element);
+          const line=document.createElement('span'),baseline=document.createElement('i');
+          line.style.cssText='position:fixed;visibility:hidden;white-space:pre;top:0;left:0;';
+          for(const key of ['fontFamily','fontStyle','fontSize','fontWeight','lineHeight'])line.style[key]=style[key];
+          baseline.style.cssText='display:inline-block;width:0;height:0;vertical-align:baseline';
+          line.append(document.createTextNode(element.textContent.slice(0,64)),baseline);
+          document.body.append(line);
+          const ascent=baseline.getBoundingClientRect().top-line.getBoundingClientRect().top;
+          line.remove();
+          return {top:box.top,bottom:box.bottom,baseline:box.top+ascent};
+        })) };
     };
     const assertFontSize = (actual, expected, label) => {
       assert.ok(Math.abs(actual - expected) < 0.02, `${label}: expected ${expected}px, received ${actual}px`);
@@ -77,6 +90,12 @@ const pageSource = (title, date, documentClass = '\\documentclass{article}') => 
     assert.equal(literal.visible, true, 'literal date is displayed');
     assert.equal(literal.text, '2026.11.22', 'literal date is preserved');
     assertFontSize(literal.fontSize, 12 * 96 / 72.27, '10pt article date uses 12 TeX points');
+    const [literalTitle,literalAuthor,literalDate]=literal.boxes;
+    const texPx=96/72.27;
+    assert.ok(Math.abs((literalAuthor.baseline-literalTitle.baseline)/texPx-29)<.05,
+      '\@maketitle title-to-author baseline glue is 1.5em plus the 14pt baselineskip: '+JSON.stringify(literal.boxes));
+    assert.ok(Math.abs((literalDate.baseline-literalAuthor.baseline)/texPx-23.18)<.2,
+      '\@maketitle author-to-date baseline glue is 1em plus lineskip and the date height: '+JSON.stringify(literal.boxes));
     assert.equal(await dateMark(),'"¶"');
     await date.click();
     await checkSelected('2026.11.22');

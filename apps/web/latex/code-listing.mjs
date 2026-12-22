@@ -5,6 +5,8 @@ import {
 import {fancyvrbEnvironmentDescriptor, directWrapperEnvironmentDescriptor} from './environment-definitions.mjs';
 import {FANCYVRB_ENVIRONMENTS, resolveFancyvrbProfile} from './fancyvrb.mjs';
 
+const languageName = /^[A-Za-z0-9+_.#-]+$/;
+
 function legacyLanguageFields(fields) {
   let index = -1, language = null;
   for (const [fieldIndex, field] of fields.entries()) {
@@ -52,7 +54,9 @@ export function codeListing(source, options = {}) {
   if (wrapper && wrapper.kind !== 'verbatim-wrapper' && wrapper.kind !== 'listings-wrapper') return null;
   const wrapperVerbatim = wrapper?.kind === 'verbatim-wrapper';
   const wrapperListings = wrapper?.kind === 'listings-wrapper';
-  const standard = environment === 'lstlisting' || environment === 'verbatim' || environment === 'verbatim*' ||
+  const minted = environment === 'minted';
+  const standard = environment === 'lstlisting' || environment === 'minted' ||
+    environment === 'verbatim' || environment === 'verbatim*' ||
     wrapperVerbatim || wrapperListings;
   const builtinFancy = FANCYVRB_ENVIRONMENTS.has(environment);
   const descriptor = options.environmentDefinitions
@@ -63,7 +67,7 @@ export function codeListing(source, options = {}) {
   const star = environment === 'verbatim*';
   let end = optionsAt, optionFields = [], fields = [];
   let language = null, dialect = null, languageIndex = -1, legacy = {index: -1, language: null, valid: true};
-  if ((environment === 'lstlisting' || fancy || wrapperListings) && source[end] === '[') {
+  if ((environment === 'lstlisting' || minted || fancy || wrapperListings) && source[end] === '[') {
     end = groupEnd(source, end);
     if (end < 0) return null;
     optionFields = parseListingOptionFields(source, optionsAt + 1, end - 1);
@@ -77,7 +81,17 @@ export function codeListing(source, options = {}) {
       languageIndex = direct.index;
     }
   }
-  const lineEnd = /^[ \t]*(\r?\n)/.exec(source.slice(end));
+  let languageFrom;
+  if (minted) {
+    const start = end + (/^[ \t]*/.exec(source.slice(end))[0].length);
+    const bound = source[start] === '{' ? groupEnd(source, start) : -1;
+    if (bound < 0) return null;
+    languageFrom = start + 1;
+    language = source.slice(languageFrom, bound - 1);
+    if (!languageName.test(language)) return null;
+    end = bound;
+  }
+  const lineEnd = /^[ \t]*(\r\n|\r|\n)/.exec(source.slice(end));
   if (!lineEnd) return null;
   const from = end + lineEnd[0].length;
   const literalTable = options.environmentDefinitions?.literalEnvironments;
@@ -85,8 +99,8 @@ export function codeListing(source, options = {}) {
     literalEnvironmentClose(source, environment, from);
   if (!close || close.unbounded || source.slice(close.end).trim()) return null;
   const compact = close.index === from;
-  const to = compact ? from : close.index - (source[close.index - 2] === '\r' ? 2 : 1);
-  const listing = {environment, language, dialect, languageIndex, fields, optionFields,
+  const to = compact ? from : close.index - (source.slice(close.index - 2, close.index) === '\r\n' ? 2 : 1);
+  const listing = {environment, language, dialect, languageIndex, languageFrom, fields, optionFields,
     optionsAt, end, from, to, compact, eol:lineEnd[1],
     legacyLanguage: legacy.language, legacyValid: legacy.valid,
     ...(wrapper && {wrapper: wrapper.wrapper}),
@@ -129,7 +143,7 @@ export function codeListing(source, options = {}) {
     listing.dialect = null;
     listing.unsupported = listing.profile.unsupported;
     listing.diagnostics = listing.profile.diagnostics ?? [];
-  } else if (!verbatim) {
+  } else if (!verbatim && !minted) {
     listing.profile = suppliedProfile?.kind === 'lstlisting' ? suppliedProfile
       : resolveListingProfile({...listing, source}, {
         preamble: options.preamble ?? options.environmentDefinitions?.preamble ?? '',
@@ -232,6 +246,8 @@ export function serializeListing(source, listing, language, body, attributes = n
       changed = true;
     }
   }
+  const mintedLanguage = listing.environment === 'minted' && language &&
+    language !== originalLanguage && languageName.test(language) ? language : null;
   if (attributes) {
     const originalCaption = Object.hasOwn(attributes, 'originalCaption')
       ? attributes.originalCaption : listing.caption;
@@ -254,7 +270,8 @@ export function serializeListing(source, listing, language, body, attributes = n
     patchKey('caption', originalCaption, attributes.caption);
     patchKey('label', originalLabel, attributes.label);
   }
-  if (changed) options = fields.length ? '[' + fields.join(',') + ']' : '';
+  if (mintedLanguage) options = source.slice(optionsAt, listing.languageFrom) + mintedLanguage + '}';
+  else if (changed) options = fields.length ? '[' + fields.join(',') + ']' : '';
   return source.slice(0, optionsAt) + options + source.slice(end, from) + body +
     (compact && body ? eol : '') + source.slice(to) + eol + eol;
 }

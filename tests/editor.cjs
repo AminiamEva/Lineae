@@ -618,7 +618,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await page.keyboard.insertText('中');
     await page.locator('[data-source-mode="source"]').click();
     const blankDraft=await page.locator('.tex-code .cm-content').evaluate(el=>el.cmView.view.state.doc.toString());
-    assert.match(blankDraft,/\\section\{Last\}\s*\\strut\{\}\\par\s*中\\par\s*\\strut\{\}\\par/);
+    assert.match(blankDraft,/\\section\{Last\}\\par\s*\\strut\{\}\\par\s*中\\par\s*\\strut\{\}\\par/);
     await page.locator('[data-source-mode="body"]').click();
     await page.locator('#file').setInputFiles({name:'blank.tex',mimeType:'text/plain',buffer:Buffer.from(blankDraft)});
     await paper.locator(':scope > p').first().click();
@@ -794,11 +794,14 @@ async function verifySelectionGeometry(page, paper, importSource) {
     assert.equal(await contents.evaluate(button=>document.activeElement===button),true,'Arrow Up starts at the last enabled command');
     await page.keyboard.press('ArrowDown');
     assert.equal(await context.locator('button:not(:disabled)').first().evaluate(button=>document.activeElement===button),true);
+    // Reopen while the first menu is still scaled down, then check the final bounds.
+    await context.evaluate(menu=>{for(const animation of menu.getAnimations()){animation.pause();animation.currentTime=0;}});
     await page.keyboard.press('Escape');
     assert.equal(await context.isVisible(),false);
     await paper.locator(':scope > p').last().evaluate(node=>node.dispatchEvent(
       new MouseEvent('contextmenu',{bubbles:true,button:2,clientX:innerWidth-1,clientY:innerHeight-1})));
     assert.equal(await context.evaluate(menu=>{
+      for(const animation of menu.getAnimations())animation.finish();
       const bounds=menu.getBoundingClientRect();
       return bounds.left>=8&&bounds.top>=8&&bounds.right<=innerWidth-8&&bounds.bottom<=innerHeight-8;
     }),true,'The context menu stays inside the viewport from a corner');
@@ -882,6 +885,9 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await page.waitForTimeout(30);
     for (const key of ['a','_','2']) {
       await page.keyboard.type(key);
+      // Deliver a late input notification for the base while the subscript is empty.
+      if(key==='_')await formula.evaluate(field=>field.dispatchEvent(
+        new InputEvent('input',{bubbles:true,inputType:'insertText',data:'a'})));
       await page.waitForTimeout(30);
     }
     assert.match(await formula.evaluate(field=>field.value),/a_\{?2/);
@@ -1006,6 +1012,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
       'break-spaces','Backspace after Enter restores the TeX line breaks');
 
     await importSource('First $x$ end\n\nDestination');
+    await formula.click();
     await page.locator('.math-drag-handle').hover();
     await page.locator('.math-drag-handle').dragTo(paper.locator(':scope > p').last(),{targetPosition:{x:40,y:10}});
     assert.equal(await formula.count(),1,'Drag moves rather than duplicates formula');
@@ -1573,6 +1580,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     assert.ok(Math.abs(textScript.script/textScript.base-.7)<.05,'Text scripts use the XeTeX script size');
     await importSource('中A中1中');
     await page.waitForFunction(()=>document.querySelector('.ProseMirror p')?.textContent==='中A中1中');
+    await paper.locator('.tex-interchar-glue').first().waitFor({state:'attached'});
     const cjkSpacing=await page.evaluate(()=>{
       const paragraph=document.querySelector('.ProseMirror p');
       const walker=document.createTreeWalker(paragraph,NodeFilter.SHOW_TEXT);
@@ -1782,8 +1790,9 @@ async function verifySelectionGeometry(page, paper, importSource) {
     });
     await page.keyboard.press('ControlOrMeta+e');
     await page.keyboard.press('e');
-    await page.waitForFunction(()=>document.activeElement?.tagName==='MATH-FIELD');
     const chordField=page.locator('math-field');
+    assert.ok(await chordField.evaluate(field=>document.activeElement===field &&
+      field.shadowRoot.activeElement?.matches('[part~="keyboard-sink"]')),'The formula shortcut accepts keyboard input immediately');
     assert.ok(await chordField.evaluate(field=>field.position===field.lastOffset));
     await chordField.evaluate(field=>{field.position=1;});
     const chordZoom=await page.locator('input[type=range]').inputValue();
@@ -2035,6 +2044,7 @@ A & B \\
     });
     const handleGap=handlePlace.fieldLeft-handlePlace.handleRight;
     assert.ok(handleGap>=1&&handleGap<=6,'Inline drag handle sits directly left of the formula: '+JSON.stringify(handlePlace));
+    await page.locator('math-field').click();
     await page.evaluate(()=>{
       const paragraph=document.querySelector('.math-drag-handle').closest('p');
       const sample=()=>{const box=paragraph.getBoundingClientRect();return [box.top,box.height];};

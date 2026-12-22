@@ -58,6 +58,15 @@ source.
   represented explicitly (see §2).
 - Inline MathLive placeholders (`\placeholder{}`) are editing aids and are
   removed from serialized source (see §7).
+- XeLaTeX editing is definition-aware: environment and package ownership is
+  resolved from the document preamble, loaded class/package/style files and
+  project files without executing TeX. Local definitions take precedence over
+  loaded packages, then classes, then the kernel; conditional, grouped,
+  body-only or unavailable declarations do not grant a provider. Unverified
+  constructs stay Raw with complete source bytes (see §§4.1, 4.2, 9.1).
+- XeLaTeX literal and scientific import paths never execute external tools,
+  write files, start workers, cache results or fetch network resources. Such
+  constructs remain whole-block Raw with diagnostics (see §9.5 and §7.4).
 
 ---
 
@@ -208,6 +217,66 @@ surface.
 - Source mode is a separate editor; switching body/source/split preserves the
   authored source and resets rich-text history only where the architecture
   states it does.
+
+### 4.1 Boxes, frames, specialized classes and provider-owned environments (3B/3D)
+
+- Source-backed box containers supported by Block 3D edit their text and
+  display/inline math in place: verified `tcolorbox` boxes (including option
+  combinations and nested content), `tcbraster` cells, `mdframed` frames,
+  `framed`/`shaded`/`shaded*`/`leftbar` (with their supported option library),
+  and document/class-local box definitions that resolve to those providers.
+  Option bytes, environment boundaries, line endings and unrelated source stay
+  unchanged; a local text or math edit patches only its owned range and
+  participates in undo/redo. The same containers work in article, memoir and
+  ctexart when their real provider is loaded.
+- Box ownership requires a loaded package/library, class definition or
+  document-local definition. A package that is merely named, a library that was
+  not loaded, a manual-local style, a placeholder value or an unresolved
+  frame method does not grant a structured box. Unsupported library families
+  (for example execution/externalization, listing/fitting, raster clipping,
+  poster/magazine structures) and other-provider/class-owned environments
+  (ascmac, memoir, floatrow, KOMA-Script, thmtools) stay whole-block Raw unless
+  a verified provider supplies an allowed container; diagnostics record the
+  unresolved owner without guessing.
+- Block 3B specialized document-class behavior is authoritative only for the
+  audited installed classes and verified option combinations (including
+  beamer, IEEEtran, elsarticle, europasscv, revtex4-1, seminar, aastex701,
+  apa6e, letter, llncs, moderncv, powerdot and protocol). Unsupported options,
+  placeholders and unavailable classes fall back to the non-authoritative
+  layout context rather than inventing measured geometry. Specialized package
+  declarations keep their first effective load, verbatim options, ordering,
+  ignored conditional/group declarations, conflicts and opaque option bytes in
+  a read-only provider view; this view does not execute TeX or edit source.
+- Supported 3B source-backed environments import as editable scopes with their
+  header bytes preserved: beamer `frame`, `block`, `alertblock`, `exampleblock`,
+  `columns`, `column` and `beamercolorbox`, plus `letter` (letter/scrlttr2) and
+  `contract`. Beamer overlay specs and title/options are retained on the
+  boundary rather than reconstructed as slide overlays; malformed headers and
+  other 3B environments stay byte-faithful Raw.
+
+### 4.2 Definition-driven wrappers, false-code containers and Raw side effects (3E)
+
+- Direct literal wrappers (`lcode`, `computercode`, `lstcode`, `lstoutput`)
+  become source-backed code containers only when their exact owner definition
+  (package/class/local style plus parameters and instance overrides) resolves.
+  Editing their text patches only the body/wrapper span, keeps CRLF and options,
+  and supports undo/redo. Unsafe extra macros, undefined styles, missing
+  aliases or wrong parameters keep the whole wrapper Raw.
+- Definition-driven text/math containers such as `strings` (math array),
+  `source`/result minipages, `noverb` (ragged-right text with local zero
+  parskip) and `SourceCodeFrame` (addmargin/minipage rules) import as structured
+  or source-backed containers with local text/formula edits and undo/redo.
+  Display/example environments, including `fancyvrb-ex` examples and
+  `SourceCodeFrame` display examples, remain literal and never become active
+  definitions for later blocks.
+- Audited side-effect environments stay whole-block Raw with diagnostics and
+  complete bytes: file-writing, deferred verbatim, external compilation/PDF
+  freezing, externalization, executable PDF JavaScript, external
+  highlighter/Pygments and counter/question-embedding forms. Unresolved names
+  such as `LVerbatim` without a real fancyvrb provider, `Xverbatim`,
+  `programlisting` and `programsp` (including unresolved provider packages)
+  never gain a provider from their names alone. Raw bytes survive neighboring
+  edits, newlines (LF/CRLF), fake end markers and undo/redo without promotion.
 
 ---
 
@@ -430,6 +499,35 @@ Controls:
   row. Placeholder-bearing formulas refuse label editing.
 - `editMath` (`Mod+E E`) edits the adjacent formula; `Mod+J` leaves the
   environment, `Mod+Shift+J` leaves the formula, `Mod+Alt+J` leaves the file.
+- XeLaTeX scientific support is package-, option- and load-order-aware for the
+  audited 3F package matrix. Verified alphabet/script/calligraphic packages
+  (`mathrsfs`, `calrsfs`, `dutchcal`, `mathalpha`/`mathalfa`, `bm`, `dsfont`,
+  `bbold`/`mathbbol`, AMS owners and their audited replacements) use the
+  registered webfont contract; script and calligraphic faces remain separate
+  owners/scales, outer bold groups and authored attachments are preserved, and
+  fixed bold accents/delimiters and compound replacements resolve only from
+  real definitions. Option and preamble spans (including first-load semantics,
+  `mathalfa` forwarding and option clashes) remain byte-identical.
+- Scientific commands that are only source-faithful, including audited symbols
+  from `stmaryrd` option closures, `mathabx`, `MnSymbol`, `yhmath`, `cmll`,
+  `esint`, `latexsym`, `wasysym`, `braket`, `colonequals`, `mleftright`,
+  `extarrows`, `cancel`, `old-arrows`, `upgreek`, `relsize`, `mathdots`,
+  `tensor`, `scalerel`, `nicefrac`, `units`, `faktor`, `steinmetz`,
+  `physics`, `mhchem`, `hpstatement` and `rsphrase`, keep their authored bytes
+  or become Raw inline atoms while adjacent formulas remain editable.
+  `physics` option states, `siunitx` v2/v3 and removed/unknown option
+  diagnostics, cross-package conflicts and load order are reported rather than
+  guessed. `siunitx` `\num` may project to an editable numeric formula only
+  when every authored part verifies as numeric; mixed or unsupported content
+  stays source-faithful Raw. Known raw macro/environment arguments (for example
+  `\qty`/`\SI`) are edited through the macro-arguments dialog, which patches
+  only the selected argument.
+- Unverified scientific display environments such as `mathenv` and
+  `autobreak` stay Raw; executable or diagnostic packages such as `mathtext`,
+  `mathe` and `pbsifont` retain their executable semantics as source-faithful
+  Raw. Unsupported scientific formulas keep their own bytes and do not block
+  editing of neighboring formulas. The 3F definition-aware path is XeLaTeX
+  specific; other engines retain their legacy path.
 
 ---
 
@@ -452,6 +550,34 @@ Controls:
   into plain text.
 - `\input`/`\include` open a project include request; `importconfig`/
   `exportconfig` open the settings import/export file inputs.
+
+### 8.1 Document modules, macro arguments and package/bibliography scopes
+
+- The modules panel exposes package manager, declaration manager, custom
+  commands, diagram manager, algorithm manager and bibliography manager
+  fields. The package manager edits literal options while preserving grouped
+  loads, declaration order and CRLF bytes. Declaration fields keep unrelated
+  TeX verbatim and reject unbalanced replacements; static undelimited
+  definitions and xparse calls expose exact argument ranges; custom environment
+  parameter edits preserve the environment body and closing token. Label
+  changes update literal references while keeping nearby marks and text.
+- Diagram manager fields patch only the selected TeX argument for axis data
+  points, tikz-cd nodes and chemfig atoms; algorithm manager fields patch only
+  the selected algorithmic condition/state. The macro-arguments dialog edits
+  verified raw command/environment arguments (for example `\qty`/`\SI`) and
+  preserves options and surrounding source; unknown calls stay Raw.
+- Source-backed bibliography/reference scopes include `thebibliography`
+  entries, biblatex `refsection`/`refsegment`, amsrefs `bibdiv`/`biblist` and
+  provable `theindex` entries. Local field edits splice only the owned entry
+  and round-trip through history; malformed, placeholder, locally redefined,
+  unknown-macro or unloaded-package scopes stay Raw. Citation/reference
+  commands preserve authored options, stars, spelling and unresolved keys; no
+  BibTeX/Biber execution is performed.
+- Metadata title/author/date use the bounded metadata editor outside body
+  pagination (`\maketitle` remains a layout command); empty/hidden metadata
+  state does not rewrite body source, and edits patch only the metadata
+  declaration. Specialized 3B class profiles and the read-only 3B package
+  provider view are described in §4.1.
 
 ---
 
@@ -478,8 +604,121 @@ Controls:
 - Code block editing dialog: same operations; Enter/Ctrl+Enter confirms, Escape
   first dismisses completion/hints/snippets then cancels; Shift+Tab with no
   indentation moves focus to Cancel.
-- `utils/listing`/`minted`/`tcolorbox` listings are handled by adapters in
-  `latex/listings.mjs`, `code-listing.mjs`, etc.; unsupported forms remain Raw.
+### 9.1 Provider ownership, literal boundaries and Raw safety (3E)
+
+- XeLaTeX literal environments are resolved against real provider definitions
+  (package/class/local definitions and project files) in load order. The
+  editor records provider, parameters, options, begin/end bytes, newline mode
+  and support level. Local definitions win; definitions inside literal/example
+  bodies never leak outward; a fake `\end{...}` inside a body does not truncate
+  the block. Unknown, unresolved, local-conflict or unsafe constructs keep the
+  complete begin/arguments/body/end as lossless Raw; editing nearby text or
+  formulas, undo/redo and re-import leave those bytes fixed.
+- Literal imports preserve LF/CRLF, UTF-8 text, tabs, comments, math markers,
+  percent signs and adversarial literal bodies. Render/import diagnostics are
+  metadata only and never alter source bytes. No literal import path spawns an
+  external highlighter, shell, worker, cache or network request.
+
+### 9.2 Verbatim, upquote and alltt
+
+- `verbatim` and `verbatim*` (P031/E022/E815) are source-backed editable code
+  bodies; `verbatim*` keeps visible-space/star behavior and both preserve the
+  exact begin/end wrapper, body bytes and compact empty form. `upquote`
+  (P1063) selects straight ASCII quote/grave glyphs from package state without
+  rewriting source. Local text edits patch only body bytes and support
+  undo/redo.
+- `alltt` (E365) is structured only for its safe model: ordinary text, font
+  groups/commands and `\(...\)`/`\[...\]` math become editable text/formula
+  content with local body patches and CRLF preservation. Unsafe commands,
+  `\input` or unsupported constructs keep the whole block Raw.
+
+### 9.3 Listings (structured `lstlisting`)
+
+- P044/E044 `lstlisting` is editable when the listings package owns it and
+  options/languages are within the verified profile. Option records preserve
+  raw bytes, groups, duplicates and unknown keys; global `\lstset`, grouped
+  settings, named styles and environment overrides apply in authored order.
+- Supported symbol/dialect handling covers keyword/string/comment/escape
+  tokenization and styling, tabs, spaces, `columns`, `gobble`, `breaklines`,
+  `breakatwhitespace`, `prebreak`/`postbreak`, numbers (`numbers`, `stepnumber`,
+  `firstnumber`, `numberstyle`, `numbersep`), margins, `frame`, `framerule`,
+  background, `caption`/`captionpos`, `label`, `escapechar`, `escapeinside`,
+  `mathescape`, `texcl` and `literate`. Language, caption, label and body edits
+  patch only their target bytes and round-trip through undo/redo.
+- Duplicate/conflicting dialect or language settings, visibly unmodelled or
+  unsupported option values and unknown configuration keep the whole listing
+  Raw. Direct CJK inside `lstlisting` records the real XeLaTeX missing-glyph
+  limitation as diagnostics while preserving source bytes.
+
+### 9.4 fancyvrb and local verbatim definitions
+
+- The fancyvrb provider resolves `Verbatim`, `Verbatim*`, `BVerbatim` and
+  `LVerbatim` (P115/E075/E650/E454/E163) only from an actual fancyvrb load or
+  a document `\DefineVerbatimEnvironment` that proves ownership; a local
+  `MyVerbatim` expands only its own document defaults. Options such as
+  `showspaces`, `showtabs`, `obeytabs`, `tabsize`, `gobble`, line numbers,
+  frame/margins and instance overrides apply in order; body edits, wrapper
+  bytes, case, star, CRLF and history stay exact. Side-effect bases or
+  unresolved `LVerbatim` stay Raw; `fancyvrb-ex` example environments remain
+  literal/Raw.
+- Visual line-box data for verbatim/fancyvrb/listings/alltt/algorithm blocks is
+  described in §9.8.
+
+### 9.5 `minted` and `minted2` stay Raw under XeLaTeX
+
+- **Decision:** under XeLaTeX, `minted` (P079) and `minted2` (P939) never
+  become an editable `codeBlock`. They remain complete lossless Raw placeholders
+  with provider/version/options/language/diagnostics metadata. External
+  Pygments/`pygmentize`/`latexminted`/Python/shell-escape execution cannot be
+  safely reproduced in the browser, so no highlighter, cache, worker or
+  network request is attempted.
+- The Raw placeholder keeps its exact begin/arguments/body/end bytes and CRLF/LF
+  line endings, including fake end markers inside the body. Double-click (or
+  the source-edit command) opens the inline source editor; Ctrl/Cmd+Enter
+  applies, Escape cancels, and apply/undo/redo preserve exact source. The
+  generic minted `codeBlock` adapter is only a non-XeLaTeX/legacy path and is
+  not used by the XeLaTeX definition-aware path.
+
+### 9.6 Algorithms and algorithmicx
+
+- `algorithm` (P037/E167) imports as a source-backed float with placement,
+  caption/short caption, label order, counters, section resets, `\listofalgorithms`
+  entries and links preserved; supported caption/math/body edits patch only
+  their token and undo/redo restores source, counters and LOA state. Unknown
+  body macros stay Raw.
+- Provider-aware `algorithmicx`/`algpseudocode` (P633/P048/P120) imports its line
+  tree with nesting, numbering steps, comments, labels/references, `noend`
+  suppression and Chinese/English/mixed/blank lines. A safe `algnewcommand`
+  subset supports line templates; unknown `\SetKw`/custom macros keep the whole
+  algorithm Raw. `algorithmicx` core does not imply algpseudocode, and the
+  original algorithms-bundle `algorithmic` (E177) stays whole Raw.
+  `algorithm`/`algorithm2e` conflicts follow load ownership while algorithmicx
+  stays independent; local line text/math/comment edits patch minimal bytes and
+  round-trip through history.
+
+### 9.7 algorithm2e
+
+- P349-P353 `algorithm2e` preserves exact option order and provider profiles
+  (including ruled/lined/vlined/noend, `linesnumbered`, `\SetAlgo...` and
+  `\DontPrintSemicolon` overrides in scope). Its lines, blocks, vlines, hooks,
+  comments, caption and numbering import as source-backed objects; caption
+  math/body/comment edits patch only their token while keeping option order,
+  labels and cross-references. Local `SetAlgo` and `DontPrintSemicolon` changes
+  affect subsequent blocks only. Unknown `\SetKw` definitions or custom macros
+  keep the whole algorithm Raw; provider conflicts follow load ownership.
+
+### 9.8 Literal and algorithm line-box layout
+
+- Verbatim, alltt, fancyvrb, listings and algorithm blocks carry line-box
+  layout data for pagination and editing: verbatim keeps spaces, tabs, visible
+  star glyphs, trailing spaces and overfull lines; fancyvrb keeps frame
+  padding/fractions/numbers/margins and atomic BVerbatim boxes; listings keeps
+  captions, frames, spacing, numbers and escape segments; alltt keeps
+  single-line TeX paragraphs, font runs, math escapes and overfull lines;
+  algorithms keep line/block/vline/hook/caption objects intact. Pagination
+  publishes complete visible units and keeps Raw sources byte-stable; the
+  browser layout is checked against real XeLaTeX PDF coordinates where the
+  engine environment is available.
 
 ---
 
@@ -495,7 +734,9 @@ collapse into flyouts at narrow widths, and `Escape`/outside click closes a
 flyout. Toolbar auto-hide is controlled by interface settings.
 
 - **Files**: file page/open/new/save/save-as, project new/open/close, attach
-  asset folder, import/export config; side file ribbon.
+  asset folder, import/export config; side file ribbon. The modules panel opens
+  package manager, declaration manager, custom commands, diagram manager,
+  algorithm manager and bibliography manager (see §8.1).
 - **Home** (built by `home-ribbon.js`; group collapse order is responsive):
   - Clipboard: Paste (Keep source formatting / Merge formatting / Keep text
     only; Paste special is disabled), Cut, Copy, Format painter (single click
@@ -573,6 +814,12 @@ model. MathLive's `\` palette offers math command completion and snippets
 - **Ribbon flyouts**: group toggle opens a floating dialog with the group
   controls; keyboard focus enters the first control; Escape/outside click/
   window resize/scroll closes it.
+- **Macro arguments dialog** (`dialog#macro-arguments`): edits verified raw
+  command/environment arguments (for example `\qty`/`\SI`), preserves options
+  and surrounding source, and submits only changed fields; unknown calls stay
+  Raw. Document module dialogs (package/declaration/custom command/diagram/
+  algorithm/bibliography managers and metadata editor) patch only their owned
+  TeX range (see §8.1).
 - **Dialogs**: text prompt, reference chooser, color palette, delimiter pair
   picker, citation manager, image/TikZ/CircuiTikZ editors, settings panel.
   Escape cancels where documented; Enter submits where documented.
@@ -707,6 +954,25 @@ Run the focused sequence(s), then the existing suites (at minimum):
 10. Native TeX/XeLaTeX paths: formulas, references, citations, captions,
     figures/wrapfigures and tables compile with the then-current oracle; a
     browser approximation or fallback success does not prove native success.
+11. 3B/3D boxes and environments: local text/math edits, undo/redo, option and
+    CRLF preservation in framed/mdframed/tcolorbox/tcbraster; provider priority
+    and library/class/local ownership; Raw boundaries for unsupported boxes,
+    side-effect libraries and other providers; beamer/letter/contract scopes
+    and specialized-class option fallback.
+12. 3E literal/algorithm editing: verbatim/verbatim*/upquote/alltt, structured
+    listings options/token/escape/line edits, fancyvrb provider/local
+    definitions, algorithm/algorithmicx/algpseudocode/algorithm2e and direct
+    wrappers; fake end markers, neighboring edits, undo/redo and Raw byte
+    stability; XeLaTeX `minted`/`minted2` Raw with no external tooling;
+    literal/algorithm line-box pagination.
+13. 3F scientific math: package/option/load-order diagnostics, verified
+    alphabet webfonts and option bytes, unverified inline/display formulas Raw
+    beside editable formulas, `\num` numeric projection, macro-argument
+    patching and cross-package conflicts.
+14. Merged 52-package/document-module behavior: package option edits, custom
+    declarations/xparse environments, label updates, macro arguments,
+    diagram/algorithm fields, bibliography/index scopes, metadata editor and
+    read-only 3B provider views; all preserve unrelated bytes and history.
 
 Useful existing suites (run with the working tree's Node/Playwright/TeX setup):
 
@@ -714,6 +980,12 @@ Useful existing suites (run with the working tree's Node/Playwright/TeX setup):
   `tests/source-block-roundtrip.test.mjs`, `tests/environment-definitions.test.mjs`
 - `tests/math-editing-browser.cjs`, `tests/editor.cjs`,
   `tests/paragraph-layout-browser.cjs`, `tests/stage05-table-math-regression.cjs`
+- `tests/block-3b-*.test.mjs`, `tests/box-3d-*.test.mjs`,
+  `tests/block-3e-step*.test.mjs`, `tests/block-3e-step6-browser.cjs`,
+  `tests/block-3e-step14-browser.cjs`
+- `tests/package-support.test.mjs`, `tests/package-support-browser.cjs`,
+  `tests/document-modules.test.mjs`, `tests/reference-environments.test.mjs`,
+  `tests/xelatex-3f-scientific-symbols.test.mjs`
 - `tests/xelatex-3f-*.test.mjs` and `tests/xelatex-3f-*browser.cjs`
 - image/table/wrapfigure tests discovered under `tests/` for the touched code.
 
@@ -724,6 +996,22 @@ Useful existing suites (run with the working tree's Node/Playwright/TeX setup):
 - The browser layout is not calibrated to XeLaTeX page breaking or arbitrary
   package expansion. Unsupported TeX remains Raw; editing nearby content must
   not alter its bytes.
+- XeLaTeX `minted`/`minted2` are intentionally Raw, not editable code blocks:
+  Pygments/shell-escape/`latexminted`/Python execution is not reproduced. The
+  generic minted code-block adapter is only a non-XeLaTeX/legacy path.
+- 3D unsupported boxes, unloaded libraries, other-provider/class-owned box
+  environments and side-effect/poster/magazine structures remain Raw; source
+  box editing does not emulate TeX layout. 3B unavailable classes and
+  unverified option combinations use non-authoritative fallback layout, and
+  the specialized package provider view is read-only.
+- 3E unknown, unresolved or side-effect literal/algorithm environments remain
+  Raw; `fancyvrb-ex`/display examples are literal and not active definitions.
+  Literal/algorithm line-box rendering in the browser is verified against
+  XeLaTeX PDF where available and is not a full TeX line-breaking engine.
+- 3F unverified scientific formulas and display environments remain Raw
+  source, and executable/diagnostic packages (`mathtext`, `mathe`, `pbsifont`)
+  retain source-faithful semantics; only verified alphabets/webfonts and
+  verified numeric `\num` projections are editable formula content.
 - MathLive is not a complete TeX math parser. Commands without a verified
   font/parse contract remain Raw; standalone scientific symbols from the 3F
   audit are source-preserved but not painted in MathLive.

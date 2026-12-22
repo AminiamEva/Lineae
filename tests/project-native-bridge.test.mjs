@@ -31,6 +31,19 @@ test('native bridge retains Chinese/space root and routes binary moves through s
   await adapter.remove('章节',undefined,removal);
   assert.deepEqual(JSON.parse(new TextDecoder().decode(new Uint8Array(calls.at(-1).args.bytes))),removal);
 });
+test('native project owner starts and closes with the same workspace session',async()=>{
+ const calls=[];
+ const adapter=await bridge(async(command,args)=>{
+  calls.push([command,args]);
+  if(command==='open_project')return 'C:\\project';
+ }).open();
+ assert.equal(calls.length,1,'choosing a folder does not claim it before the editor accepts');
+ await adapter.claimOwner();
+ await adapter.releaseOwner();
+ assert.deepEqual(calls.slice(1).map(([command,{root,session,open}])=>[command,root,session,open]),
+  [['project_owner',adapter.root,adapter.session,true],['project_owner',adapter.root,adapter.session,false]]);
+});
+
 test('native bridge sends directory baseline manifests and preserves committed reconciliation warnings',async()=>{
  let request;
  const response={entries:[],bytes:[],reconciliationRequired:true,warning:'Directory changed during move'};
@@ -71,6 +84,24 @@ test('native file handles read current disk bytes and forward exact write precon
  const writer=await target.createWritable({expectMissing:true});
  await writer.write(original);await writer.close();
  assert.equal(calls.at(-1).args.contents,original);
+});
+
+test('native Recent reopens the exact registered path and returns a writable file handle',async()=>{
+  const path='C:\\文档\\新稿.tex',name='新稿.tex';
+  const calls=[];
+  const api=bridge(async(command,args)=>{
+    calls.push({command,args});
+    if(command==='open_recent_tex')return {path,name,contents:'latest'};
+    if(command==='read_tex')return {path,name,contents:'after reopening'};
+    throw Error(command);
+  },null);
+  const opened=await api.lineaeDesktop.openRecentDocument(path,true);
+  assert.equal(opened.handle.nativePath,path);
+  assert.equal(await opened.file.text(),'latest');
+  assert.equal(await (await opened.handle.getFile()).text(),'after reopening');
+  assert.deepEqual(calls.map(({command,args})=>[command,args.path,args.english]),[
+    ['open_recent_tex',path,true],['read_tex',path,undefined],
+  ]);
 });
 
 test('macOS measures the initial caption before editing and ignores older resize measurements',async()=>{

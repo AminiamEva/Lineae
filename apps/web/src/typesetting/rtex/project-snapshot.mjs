@@ -84,8 +84,8 @@ export async function nativeAttachedSnapshot(source,attachments,{filename='main.
   // internally, even when the file the user opened has a different name.
   const bibliographyPath=filename.split(/[\\/]/).pop().replace(/\.tex$/i,'.bbl');
   if(/\.bbl$/i.test(bibliographyPath)&&known.has(bibliographyPath))pending.push(bibliographyPath);
-  if(engine==='xelatex'&&known.size){
-    pending.push(...attachedPackagePaths(source,mainFile,known));
+  if(engine==='xelatex')pending.push(...attachedPackagePaths(source,mainFile,known));
+  if((engine==='xelatex'||engine==='lualatex')&&known.size){
     // \includegraphics{plot} may name no extension and live under a
     // \graphicspath directory. Stage the file TeX will actually select.
     const graphics=graphicsReferenceConfiguration(source,{engine,ownerPath:mainFile});

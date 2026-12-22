@@ -94,6 +94,9 @@ test('recovery offers a skipped draft again only when its contents change', asyn
   first.skip(first.versions[0].digest);
   assert.equal((await recoveryOffers(versions,storage,'project')).versions.length,0);
   assert.deepEqual(versions[0].drafts,drafts,'skipping leaves the recovery source available');
+  const durable = versions.map(version=>({...version,skipped:true}));
+  assert.equal((await recoveryOffers(durable,null,'project')).versions.length,0);
+  assert.equal((await recoveryOffers([durable[0],versions[1]],null,'project')).versions.length,1);
   assert.equal((await recoveryOffers(versions,storage,'different-project')).versions.length,1);
 
   const changed = [{id:'one',drafts:[{...drafts[0],draft:'New draft\r\n'}]}];

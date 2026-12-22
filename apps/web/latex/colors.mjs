@@ -96,7 +96,8 @@ export function colorContext(preamble,packages=[]){
   const legacy=packages.find(pkg=>pkg.name==='color'||pkg.name==='mdframed');
   const colortbl=packages.some(pkg=>pkg.name==='colortbl');
   const pdfrender=packages.some(pkg=>pkg.name==='pdfrender');
-  if(!xcolor&&!legacy&&!pdfrender&&!colortbl)return null;
+  const frameColors=packages.some(pkg=>pkg.name==='mdframed');
+  if(!xcolor&&!legacy&&!pdfrender&&!colortbl&&!frameColors)return null;
   const options=new Set();
   for(const token of staticCommands(preamble)){
     if(token.value!=='\\PassOptionsToPackage')continue;

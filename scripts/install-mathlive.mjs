@@ -20,14 +20,62 @@ try {
       throw new Error('Review the MathLive integration for this release: '+original);
     source=source.replace(original,replacement);
   }
+  // Keep the box builder's precision until CSS layout. Rounding every
+  // positive and negative kern up to 1/100 em biases long equations.
+  for(const value of ['this._width','this.width']){
+    replaceOnce('Math.ceil('+value+'*100)/100','Math.round('+value+'*1e5)/1e5');
+  }
+  replaceOnce('let r=Math.ceil(100*t)/100;return r===0','let r=Math.round(1e5*t)/1e5;return r===0');
+  // Use LaTeX's optical sizes during box construction, including operator
+  // limits and radicals. CSS-only scaling leaves parent struts unchanged.
+  replaceOnce('get effectiveFontSize(){return Math.max(Un',
+    'get effectiveFontSize(){if(this.size===5&&this.mathstyle.sizeDelta<0&&!this.getRegister("lineaeXeAlphabet")){'+
+    'let pt=this.getRegister("lineaeMathPt");if(pt>10)return Math.max((this.mathstyle.sizeDelta===-3?8:6)/pt,this.minFontScale)}return Math.max(Un');
+  replaceOnce('let a=e.scalingFactor;return this.scale=a',
+    'let a=e.scalingFactor;if(a<1&&e.mathstyle.sizeDelta<0)this.classes+=e.mathstyle.sizeDelta===-3?" lineae-script":" lineae-scriptscript";return this.scale=a');
+  // cmsy8 has different drops from the cmsy7 metrics built into MathLive.
+  replaceOnce('get metrics(){return this.mathstyle.metrics}',
+    'get metrics(){let m=this.mathstyle.metrics;return this.mathstyle.sizeDelta===-3&&this.getRegister("lineaeMathPt")>10?'+
+    '{...m,supDrop:.39583,subDrop:.0625,sup1:.41542,sup2:.35292,sup3:.28472,sub1:.125,sub2:.25,defaultRuleThickness:.045}:m}');
+  // Plain parentheses are characters, unlike extensible delimiters.
+  replaceOnce('this.getFinalBaseElement().type==="mord"',
+    '["mord","mopen","mclose"].includes(this.getFinalBaseElement().type)');
+  // TeX Rule 18 uses the script font for the drop parameters. A lone
+  // integral subscript also backs up by the operator italic correction.
+  replaceOnce('i.height-e.metrics.supDrop*b.scalingFactor','i.height-b.metrics.supDrop*b.scalingFactor');
+  replaceOnce('i.depth+e.metrics.subDrop*b.scalingFactor','i.depth+b.metrics.subDrop*b.scalingFactor');
+  replaceOnce('marginLeft:this.isCharacterBox()?-i.italic:0',
+    'marginLeft:this.isCharacterBox()||this.type==="extensible-symbol"?-i.italic:0');
+  // A grouped LaTeX fraction is an ordinary atom. Inner would insert an
+  // additional thin space before the differential even after an explicit \\,.
+  replaceOnce('type:"inner",classes:"ML__mfrac"',
+    'type:q&&!this.leftDelim&&!this.rightDelim?"ord":"inner",classes:"ML__mfrac"');
+  // Computer Modern italic pair kerns before the math comma and period.
+  // The glyphs are separate spans, so the browser cannot kern them.
+  replaceOnce('if(!a)return;let l=a.type,c=s.isTight',
+    'if(!a)return;if((s.value===","||s.value===".")&&a.classes?.includes("ML__mathit")&&e.getRegister("lineaeMathPt")){'+
+    'let k=/^[VWY]$/.test(a.value)?3:/^[FJPU]$/.test(a.value)?2:/^[CHKMNSTXZfjr]$/.test(a.value)?1:0;'+
+    'if(k)s.setStyle("margin-left",-k*(e.getRegister("lineaeMathPt")===12 ? .0544 : 1/18),"em")}let l=a.type,c=s.isTight');
+  // A script-size radical that fits in the local symbol font stays in
+  // that font. MathLive compares local em with text-sized delimiters.
+  replaceOnce('let s=jf(Za(e),r,a,n),l=new B',
+    'let s=e==="\\\\surd"&&n.isTight&&r<=1&&n.getRegister("lineaeMathPt")?'+
+    '{type:"small",mathstyle:n.mathstyle.sizeDelta===-3?"scriptstyle":"scriptscriptstyle"}:jf(Za(e),r,a,n),l=new B');
+  // TeX reserves one rule thickness above the radical bar as well as
+  // the bar itself. Keep the sign and the bar on the same baseline.
+  replaceOnce(',d.setTop(d.height-i.height-l);let f=this.bind(e,new te({firstBaseline:[{box:new M(i)},l-2*o,{box:s},o]}))',
+    ';let pad=e.isTight&&e.getRegister("lineaeMathPt")?o:0;d.setTop(d.height-i.height-l-pad);'+
+    'let f=this.bind(e,new te({firstBaseline:[{box:new M(i)},l-2*o+pad,{box:s},o+pad]}))');
   // Computer Modern symbol font, fontdimen 8 (num1) at text size.
   // This feeds fraction layout itself, including its struts and nested boxes.
   replaceOnce('num1:[.5,.732,.925]','num1:[.676508,.732,.925]');
-  // XeTeX takes fraction parameters from the fraction's current math style,
+  // TeX takes fraction parameters from the fraction's current math style,
   // not from the smaller numerator/denominator contexts. Its rule thickness
   // is also absolute across styles. Keep upstream layout for every other
   // engine; scriptscript num2 comes from CMEX/CM fontdimen measurements.
-  replaceOnce('i=r.metrics,n=new B','i=r.metrics,q=r.getRegister("lineaeXeFractions")===1,n=new B');
+  // XeLaTeX also marks the verified scientific-math path with lineaeXeFractions.
+  replaceOnce('i=r.metrics,n=new B',
+    'i=r.metrics,q=r.getRegister("lineaeXeFractions")===1||r.getRegister("lineaeMathPt"),n=new B');
   replaceOnce('l=this.hasBarLine?i.defaultRuleThickness:0',
     'l=this.hasBarLine?(q?0.04/r.effectiveFontSize:i.defaultRuleThickness):0');
   replaceOnce('c=n.metrics.num1','c=(q?r:n).metrics.num1');
@@ -114,7 +162,7 @@ try {
   replaceOnce('let d=.5/Pt/e.scalingFactor,h=null',
     'const alphabet=e.getRegister("lineaeXeAlphabet");' +
     'const exactSpace=e.getRegister("lineaeXeFractions")===1&&(alphabet?.nested||alphabet?.operatorLimits);' +
-    'let d=exactSpace ? .5/Pt/e.effectiveFontSize+"em" : .5/Pt/e.scalingFactor,h=null');
+    'let d=exactSpace ? .5/Pt/e.effectiveFontSize+"em" : .5/(e.getRegister("lineaeMathPt")||Pt)/e.effectiveFontSize,h=null');
   // XeTeX leaves the subscript at the uncorrected advance and shifts only
   // the superscript when both attach to a slanted character.
   replaceOnce('o.height=n.height,o.depth=n.depth,this.attachSupsub(e,{base:o,isCharacterBox:i.isCharacterBox(),type:"ignore"})',
@@ -122,8 +170,8 @@ try {
     'e.getRegister("lineaeXeAlphabet")?.sideScripts&&(o.italic=n.italic),' +
     'this.attachSupsub(e,{base:o,isCharacterBox:i.isCharacterBox(),type:"ignore"})');
   replaceOnce('individualShift:[{box:s,shift:u,marginLeft:v},{box:a,shift:-c}]',
-    'individualShift:[{box:s,shift:u,marginLeft:v,marginRight:exactSpace?d:undefined},' +
-    '{box:a,shift:-c,marginLeft:alphabet?.sideScripts?i.italic:undefined,marginRight:exactSpace?d:undefined}]');
+    'individualShift:[{box:s,shift:u,marginLeft:v,marginRight:d},' +
+    '{box:a,shift:-c,marginLeft:alphabet?.sideScripts?i.italic:undefined,marginRight:d}]');
   const operatorCenter='i.right=i.italic;let n=(i.height-i.depth)/2-Pe*e.scalingFactor,o=i.italic;i.setTop(n);let a=i;';
   replaceOnce(operatorCenter,'const exact=lineaeOverprintedOperator(this,e,i)||lineaeApplyAlphabet(this,e,i);' +
     'if(!exact)i.right=i.italic;let n=exact?0:(i.height-i.depth)/2-Pe*e.scalingFactor,o=i.italic;if(!exact)i.setTop(n);let a=i;');
@@ -144,7 +192,8 @@ try {
   // Keep TeX's fractional mu glue for a verified mixed bold expression.
   replaceOnce('var sc=class extends M{constructor(e){super(null,{type:"skip"}),this._width=e}',
     'var sc=class extends M{constructor(e,exact){super(null,{type:"skip"}),this._width=e;this.lineaeExactSpacing=exact}');
-  replaceOnce('Math.ceil(this.width*100)/100}em', '(this.lineaeExactSpacing?this.width:Math.ceil(this.width*100)/100)}em');
+  replaceOnce('Math.round(this.width*1e5)/1e5}em',
+    '(this.lineaeExactSpacing?this.width:Math.round(this.width*1e5)/1e5)}em');
   replaceOnce('function eo(t,e){', 'function eo(t,e,lineaeExact){');
   replaceOnce('eo(t.parent,e);return', 'eo(t.parent,e,lineaeExact);return');
   replaceOnce('r.splice(i,0,new sc(e))', 'r.splice(i,0,new sc(e,lineaeExact))');
@@ -165,6 +214,7 @@ try {
   replaceOnce(dispose,dispose.replace('F.unsubscribe',
     'if(t._globallyFocusedMathfield===this)t._globallyFocusedMathfield=void 0;F.unsubscribe'));
   writeFileSync(file,source);
+  execFileSync(process.execPath,['--check',file]);
   cpSync(runtime,output,{recursive:true});
 } finally {
   rmSync(temporary,{recursive:true,force:true});

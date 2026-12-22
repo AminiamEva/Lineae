@@ -28,7 +28,7 @@ import {importTextEnvironment} from './text-environments.mjs';
 import {bodyColorContext,colorHex,mixedColor,standaloneColorDeclaration,colorContext} from './colors.mjs';
 import {tableStyleParts} from './table-styles.mjs';
 import {namedFontSizes} from './typeset-layout.mjs';
-import {displayEnvironment,scientificMathSourceOnly,supportedDisplayBody,supportedMathBody} from './math-environments.mjs';
+import {displayEnvironment,scientificMathSourceOnly,subequationsParts,supportedDisplayBody,supportedMathBody} from './math-environments.mjs';
 import {environmentOwner,environmentWrapper,environmentListDefinition,literalEnvironmentSafety,algorithmEnvironmentDescriptor,fancyvrbEnvironmentDescriptor,directWrapperEnvironmentDescriptor,BLOCK_3E_DIRECT_WRAPPER_ENVIRONMENTS,literalEnvironmentRecord,mintedRawDiagnostics,block3DExecutionBoundary,definitionEnvironmentDescriptor,block3ESideEffectProfile} from './environment-definitions.mjs';
 import {FANCYVRB_ENVIRONMENTS} from './fancyvrb.mjs';
 import {importTcolorboxRaster} from './tcolorbox-raster.mjs';
@@ -57,6 +57,7 @@ function importedTableCells(row,specs,layout) {
     if(left&&!left.tabcolsep)attrs.paddingLeft='0pt';
     if(right&&!right.tabcolsep)attrs.paddingRight='0pt';
     if(left?.rules)attrs.ruleLeft='true';
+    if(row.ruleTop?.[index])attrs.ruleTop=true;
     if(right?.rules&&end>=specs.length)attrs.ruleRight='true';
     return attrs;
   });
@@ -1335,7 +1336,8 @@ export function inlineContent(text, groups=false, options={}) {
   };
   const parse = (source, state, end = true) => parseInline(source, 0, {
     groups, paragraphEnd: end && options.paragraphEnd, state, base: declaration, colors: options.colors,
-    namedSizes, linespread: namedSizes.linespread,
+    namedSizes, linespread: namedSizes.linespread, preserveBreakSource: options.preserveBreakSource,
+    columnBreaks:options.columnBreaks,
     ...(acronym && {acronym}),
     ...(glossary && {glossary}),
     ...(options.track && {track: options.track}),
@@ -1363,10 +1365,11 @@ export function inlineContent(text, groups=false, options={}) {
     return parts.flatMap(part => {
       if (typeof part === 'string') return part ? [{ type: 'text', text: part, marks }] : [];
       if (part.textCommand) return [{ type: 'text', text: textCommands[part.textCommand], marks: [...marks, { type: 'textCommand', attrs: { name: part.textCommand } }] }];
+      if (part.rawInline) return [{type:'rawInline',attrs:part.rawInline}];
       if (part.dateCommand) return [{ type: 'text', text: part.dateCommand.text, marks: [...marks, { type: 'dateCommand', attrs: { source: part.dateCommand.source } }] }];
       if (part.lipsum !== undefined) return [{ type: 'lipsum', attrs: { range: part.lipsum } }];
       if (part.math !== undefined) {
-        const sourceOnly = scientificMathSourceOnly(part.math, options);
+        const sourceOnly = scientificMathSourceOnly(part.math, options, true);
         if (sourceOnly || options.protectedInline?.length) {
           const [open, close] = part.delimiters[0] === 'math'
             ? ['\\begin{math}', '\\end{math}'] : part.delimiters;
@@ -1400,7 +1403,8 @@ export function inlineContent(text, groups=false, options={}) {
       }
       if (part.label !== undefined) return [{ type: 'label', attrs: { key: part.label, ...part.referenceAttrs } }];
       if (part.index !== undefined) return [{ type: 'index', attrs: { key: part.index, ...part.referenceAttrs } }];
-      if (part.hardBreak) return [{ type: 'hardBreak', ...(marks.some(mark=>mark.type==='latexStyle')&&{marks:marks.filter(mark=>mark.type==='latexStyle')}) }];
+      if (part.hardBreak) return [{type:'hardBreak', ...(part.breakSource&&{attrs:{source:part.breakSource}}),
+        ...(marks.some(mark=>mark.type==='latexStyle')&&{marks:marks.filter(mark=>mark.type==='latexStyle')})}];
       if(part.latexStyle){
         const previous=marks.find(mark=>mark.type==='latexStyle');
         return convert(part.children,[...marks.filter(mark=>mark!==previous),
@@ -2787,7 +2791,7 @@ function importMulticolumn(source,options){
     ...(options.engine==='xelatex'&&{engine:options.engine,
       environmentDefinitions:options.environmentDefinitions}),
   };
-  const importChild=raw=>importBlocks(raw,childOptions);
+  const importChild=raw=>isColumnBreakSource(raw)?[rawNode(raw)]:importBlocks(raw,{...childOptions,columnBreaks:true});
   const prefaceNodes=[];
   if(parsed.preface!=null&&parsed.preface.trim()){
     const preface=parseDocument(parsed.preface,{fragment:true})?.blocks.flatMap(importChild)??[];
@@ -2826,7 +2830,7 @@ function importMulticolumn(source,options){
 // Record fragment boundaries, not a search for each child's spelling: two
 // identical Raw children must still select different source ranges.
 function importTheorem(block,options) {
-  const known=options.engine==='xelatex'&&options.environmentDefinitions?.theorems?.size
+  const known=options.environmentDefinitions?.theorems?.size
     ? new Set([...Object.keys(theoremNames),...options.environmentDefinitions.theorems.keys()])
     : null;
   const theorem=theoremParts(block,known?{kinds:known}:undefined);
@@ -2873,7 +2877,7 @@ export function importBlock(block, options={}) {
     if(executionName&&block3DExecutionBoundary(executionName))return rawNode(block);
   }
   const importChildren=(source,declaration,colors)=>importBlocks(source,{groups:true,documentClass:options.documentClass,environmentDepth:(options.environmentDepth??0)+1,declaration,colors,
-    ...(options.engine==='xelatex'&&{engine:options.engine,environmentDefinitions:options.environmentDefinitions}),
+    engine:options.engine,environmentDefinitions:options.environmentDefinitions,
     ...(options.acronym&&{acronym:options.acronym}),...(options.glossary&&{glossary:options.glossary})});
   const biblatexScope=importBiblatexScope(block,options,importChildren);
   if(biblatexScope)return biblatexScope;
@@ -2914,7 +2918,7 @@ export function importBlock(block, options={}) {
     if (!amsrefsExecutable(options.environmentDefinitions)) return rawNode(block);
     return parseAmsrefsList(text, null, options.environmentDefinitions, 1, options.colors) ?? rawNode(block);
   }
-  if (options.engine === 'xelatex' && text.startsWith('\\begin{thebibliography}')) {
+  if (options.engine && text.startsWith('\\begin{thebibliography}')) {
     if (amsrefsExecutable(options.environmentDefinitions)) {
       return parseAmsrefsList(text, null, options.environmentDefinitions, 1, options.colors) ?? rawNode(block);
     }
@@ -2951,8 +2955,14 @@ export function importBlock(block, options={}) {
   if (text === '\\appendix') return {type:'appendixStart'};
   // \backmatter takes no star (memoir.cls:2761); only front/main matter do.
   const matter = /^\\(frontmatter|mainmatter|backmatter)(\*?)$/.exec(text);
-  if (matter && !(matter[2] && matter[1] === 'backmatter'))
+  if (matter && !(matter[2] && matter[1] === 'backmatter')) {
+    const local = options.engine === 'xelatex' ? options.environmentDefinitions?.commands?.get(matter[1]) : null;
+    const body = local?.body.trim() ?? '';
+    const localDeclaration = body ? counterDeclarationAt(body, 0) : null;
+    if (localDeclaration?.to === body.length)
+      return {type:'counterDirective',attrs:{latex:text,expanded:body}};
     return {type:'matterStart',attrs:{matter:matter[1].replace('matter','')||'main', ...(matter[2] && {starred:true})}};
+  }
   if (text === '\\tableofcontents') return { type: 'tableOfContents' };
   if (text === '\\listoffigures') return { type: 'listOfFigures' };
   if (text === '\\listoftables') return { type: 'listOfTables' };
@@ -2990,6 +3000,8 @@ export function importBlock(block, options={}) {
       ...(projected && {mathWrappers: projected.wrappers}),
       ...(label && {label}), ...(labelSource && {labelSource}), ...(leading && {labelBefore:true}) } };
   }
+  const subequations=subequationsParts(text);
+  if(subequations)return {type:'mathBlock',attrs:{latex:text,display:true}};
   const environment = displayEnvironment(text);
   if (environment) {
     const close = environmentEnd(text, 0, environment);
@@ -3022,7 +3034,7 @@ export function importBlock(block, options={}) {
   if (list) return list;
   if (/^\\begin\{longtable\}/.test(text))
     return importLongtable(block,inlineContent,options.engine,options.environmentDefinitions,
-      options.engine==='xelatex'?options.colors:undefined) ?? rawNode(block);
+      options.colors) ?? rawNode(block);
   if(options.engine==='xelatex'&&/^\s*\\begin\{(?:tabu|longtabu)\}/.test(block)){
     const tabu=importTabu(block,inlineContent,options.engine,options.environmentDefinitions,
       options.colors,floatTypes);
@@ -3030,13 +3042,16 @@ export function importBlock(block, options={}) {
   }
   const tblr=importTblr(block,inlineContent,floatTypes);
   if(tblr)return tblr;
+  const isUnicodeEngine=options.engine==='xelatex'||options.engine==='lualatex';
   const tabularx=importTabularx(block,inlineContent,options.engine,
-    options.engine==='xelatex'?options.environmentDefinitions:undefined,
-    options.engine==='xelatex'?options.colors:undefined,0,floatTypes);
+    isUnicodeEngine?options.environmentDefinitions:undefined,options.colors,0,floatTypes);
   if(tabularx)return tabularx;
-  if(options.engine!=='lualatex'&&options.engine!=='pdflatex'){
+  const luaCellBoxes=options.engine==='lualatex'&&
+    options.environmentDefinitions?.packages?.some(pkg=>pkg.name==='makecell')&&
+    /\\(?:makecell|thead|rothead|gape|Gape)(?![A-Za-z@])/.test(block);
+  if(options.engine!=='lualatex'&&options.engine!=='pdflatex'||luaCellBoxes){
     const extended=importExtendedTabular(block,text=>inlineContent(text,false,{colors:options.colors,acronym:options.acronym,glossary:options.glossary}),options.colors,
-      options.engine==='xelatex'?options.environmentDefinitions:undefined,options.engine==='xelatex',floatTypes);
+      isUnicodeEngine?options.environmentDefinitions:undefined,isUnicodeEngine,floatTypes);
     if(extended)return extended;
   }
   // threeparttable keeps its caption, measured body and notes as one source
@@ -3052,11 +3067,12 @@ export function importBlock(block, options={}) {
   // leaving it Raw is safer than silently treating a row as one table.
   if(floatrow.loaded&&/^\\begin\{(?:table\*?)\}/.test(text)&&/\\begin\{(?:floatrow|subfloatrow)\}/.test(text))
     return rawNode(block);
-  const tableFloat = parseTableFloat(text,{types:floatTypes,sideways:rotating,floatrow});
+  const tableFloat = parseTableFloat(text,{types:floatTypes,sideways:rotating,floatrow,withNote:true});
   if (tableFloat) {
     if (tableFloat.other) return rawNode(block);
     if (tableFloat.caption != null && !inlineContent(tableFloat.caption)) return rawNode(block);
     if (tableFloat.shortCaption != null && !inlineContent(tableFloat.shortCaption)) return rawNode(block);
+    if (tableFloat.note && !inlineContent(tableFloat.note.text)) return rawNode(block);
     const inner = tableFloat.body;
     const start = inner.indexOf('\\begin{tabular}');
     const end = inner.lastIndexOf('\\end{tabular}');
@@ -3071,12 +3087,13 @@ export function importBlock(block, options={}) {
       const ends = tabular.rows[0].rules.includes('\\hline') && tabular.trailing.includes('\\hline');
       const all = ends && tabular.rows.every(row=>row.rules.includes('\\hline'));
       const vertical = tabular.columns.startsWith('|') && tabular.columns.endsWith('|');
-      const borderMode = all && vertical ? 'grid' : all ? 'horizontal'
+      const borderMode = tabular.partialRules ? null : all && vertical ? 'grid' : all ? 'horizontal'
         : ends && vertical ? 'outer' : ends ? 'ends' : null;
       return {
         type: 'table',
         attrs: {
           columns: tabular.columns, booktabs, borderMode,
+          ...(tabular.partialRules && {atomicTabular:true}),
           trailingRules: tabular.trailing,
           columnLayout: JSON.stringify(tabular.columnLayout?.boundaries??[]),
           columnRules: tabular.columnLayout?.boundaries?.some(boundary=>boundary.rules>0||boundary.at) || false,
@@ -3120,6 +3137,7 @@ export function importBlock(block, options={}) {
             close: tableFloat.close,
             prefix: inner.slice(0, start),
             suffix: inner.slice(end + '\\end{tabular}'.length),
+            ...(tableFloat.note && {note:tableFloat.note}),
             tabularLength: end + '\\end{tabular}'.length - start,
             commands: tableFloat.commands,
             placementFrom: tableFloat.placementFrom,
@@ -3146,7 +3164,7 @@ export function importBlock(block, options={}) {
     const ends = table.rows[0].rules.includes('\\hline') && table.trailing.includes('\\hline');
     const all = ends && table.rows.every(row=>row.rules.includes('\\hline'));
     const vertical = table.columns.startsWith('|') && table.columns.endsWith('|');
-    const borderMode = all && vertical ? 'grid' : all ? 'horizontal'
+    const borderMode = table.partialRules ? null : all && vertical ? 'grid' : all ? 'horizontal'
       : ends && vertical ? 'outer' : ends ? 'ends' : null;
     return {
       type: 'table',
@@ -3170,7 +3188,7 @@ export function importBlock(block, options={}) {
   const baselineSpace = /^\\vspace\{([1-9]\d{0,3})\\baselineskip\}$/.exec(inline);
   const blankLine = inline === '\\strut{}' || (baselineSpace && Number(baselineSpace[1]));
   const track = {};
-  const content = blankLine ? [] : inlineContent(inline, options.groups, {...options, paragraphEnd:true, track});
+  const content = blankLine ? [] : inlineContent(inline, options.groups, {...options, paragraphEnd:true, declaration:options.declaration??null, colors:options.colors, acronym:options.acronym, glossary:options.glossary, columnBreaks:options.columnBreaks, track});
   // A block whose only output is source whitespace has no typeset box. Keep
   // indented comment-only blocks Raw instead of creating an empty paragraph.
   if (content && (!content.length || options.engine === 'xelatex' && content.every(node => node.type === 'text' && /^[\t\n\r ]*$/.test(node.text ?? '')))) {
@@ -3242,6 +3260,14 @@ export function structuralCommandAt(source,token,engine,documentClass){
     end:title?.end??(layout?token.index+layout[0].length:overlay?token.index+overlay[0].length:token.end+star.length)};
 }
 
+function listingNode(raw){
+  const source=raw.trim(), listing=codeListing(source);
+  if(!listing)return null;
+  const text=source.slice(listing.from,listing.to);
+  return {type:'codeBlock',attrs:{language:listing.language,listingSource:source},
+    content:text?[{type:'text',text}]:[]};
+}
+
 function importSegment(block,options,recordRange) {
   const inlineParagraph = options.engine === 'xelatex'
     ? importInlineListParagraph(block, options, listConfiguration(options.environmentDefinitions))
@@ -3285,6 +3311,18 @@ function importSegment(block,options,recordRange) {
       append(rawNode(block.slice(start,end)),null,start);
       cursor=end;
       continue;
+    }
+    if(token.kind==='begin' && /^\\begin\{(?:verbatim|lstlisting|minted)\}$/.test(token.value)){
+      const name=token.value.slice(7,-1);
+      const close=literalEnvironmentClose(block,name,token.end);
+      const listing=token.value==='\\begin{minted}'&&!close.unbounded&&(options.environmentDefinitions&&options.engine==='xelatex'?null:listingNode(block.slice(token.index,close.end)));
+      if(listing){
+        appendText(cursor,token.index);
+        append(listing,null,token.index);
+        recordRange?.(listing,token.index,close.end);
+        cursor=close.end;
+        continue;
+      }
     }
     // The scanner keeps nested environments and literal content opaque. Split
     // any top-level environment from the surrounding text, even without a
@@ -3410,7 +3448,7 @@ export function importBlocks(block, options={}, recordRange) {
     return [rendered||rawNode(block)];
   }
   const importChildren=(source,declaration,colors)=>importBlocks(source,{groups:true,documentClass:options.documentClass,environmentDepth:(options.environmentDepth??0)+1,declaration,colors,
-    ...(options.engine==='xelatex'&&{engine:options.engine,environmentDefinitions:options.environmentDefinitions}),
+    engine:options.engine,environmentDefinitions:options.environmentDefinitions,
     ...(options.acronym&&{acronym:options.acronym}),...(options.glossary&&{glossary:options.glossary})});
   const biblatexScope=importBiblatexScope(block,options,importChildren);
   if(biblatexScope)return [biblatexScope];
@@ -3459,6 +3497,10 @@ export function importBlocks(block, options={}, recordRange) {
       (literalName === 'lstlisting' || literalName === 'verbatim' || literalName === 'verbatim*')) {
     const node = literalCodeBlockNode(block, options);
     if (node.type === 'codeBlock') return [node];
+  }
+  if (!literalName && (!options.environmentDefinitions || options.engine !== 'xelatex')) {
+    const listing=listingNode(block);
+    if(listing)return [listing];
   }
   let offset=0;
   return splitParagraphs(block).flatMap(part=>{

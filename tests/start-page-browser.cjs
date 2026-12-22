@@ -112,7 +112,7 @@ module.exports=async function verifyStartPage(browser,url) {
     await category('education').click();
     assert.ok(await tile('math-homework').isVisible());
     await category('all').click();
-    const search=start.locator('input[type=search]');
+    const search=start.locator('.start-search input[type=search]');
     for(const query of ['数学作业','  pRoBLeM   SET  ']){
       await search.fill(query);
       assert.ok(await tile('math-homework').isVisible(),query+': searches template names in both languages');

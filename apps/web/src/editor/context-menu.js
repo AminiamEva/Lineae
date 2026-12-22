@@ -265,7 +265,7 @@ export function installContextMenu(editor, paper, language, reportError) {
   menu.tabIndex = -1;
   menu.hidden = true;
   document.body.append(menu);
-  let activeField = null;
+  let activeField = null, openingAnimation = null;
 
   function close(restoreFocus = false) {
     menu.hidden = true;
@@ -284,7 +284,7 @@ export function installContextMenu(editor, paper, language, reportError) {
   }, true);
   paper.addEventListener('contextmenu', event => {
     if(event.target.closest?.('.inline-block-source'))return;
-    const blockCommands=event.target.closest?.('[data-raw]')?.sourceBlockCommands?.();
+    const blockCommands=event.target.closest?.('[data-raw],[data-raw-inline]')?.sourceBlockCommands?.();
     event.preventDefault();
     event.stopPropagation();
     activeField = event.composedPath().find(element => element?.tagName === 'MATH-FIELD') ?? null;
@@ -349,13 +349,15 @@ export function installContextMenu(editor, paper, language, reportError) {
         menu.append(control);
       }
     }
+    // Reopening during the previous scale animation must measure the full menu.
+    openingAnimation?.cancel();
     menu.hidden = false;
     const bounds = menu.getBoundingClientRect();
     const left = event.clientX + bounds.width + 8 <= window.innerWidth ? event.clientX : event.clientX - bounds.width;
     const top = event.clientY + bounds.height + 8 <= window.innerHeight ? event.clientY : event.clientY - bounds.height;
     menu.style.left = Math.max(8, Math.min(left, window.innerWidth - bounds.width - 8)) + 'px';
     menu.style.top = Math.max(8, Math.min(top, window.innerHeight - bounds.height - 8)) + 'px';
-    popIn(menu, { prefersReducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false });
+    openingAnimation = popIn(menu, { prefersReducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false });
     menu.focus({ preventScroll: true });
   }, true);
   menu.addEventListener('keydown', event => {

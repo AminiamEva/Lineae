@@ -1,6 +1,7 @@
 import {documentNumbers} from '../../latex/document-numbering.mjs';
 import {headingOutline} from '../../latex/heading-numbering.mjs';
 import {textEnvironmentNames} from '../../latex/text-environments.mjs';
+import {framedBoxAttributes} from '../../latex/framed-boxes.mjs';
 import {resolveChineseProfile} from '../../latex/chinese-profile.mjs';
 import {counterProfile} from '../../latex/counter-profile.mjs';
 import {appendixConfiguration,isAppendixEnvironmentNode} from '../../latex/appendix-package.mjs';
@@ -1058,6 +1059,13 @@ export const PaperBehavior = Extension.create({
           },
           renderHTML:({algorithm2eSource})=>algorithm2eSource?{'data-algorithm2e-source':JSON.stringify(algorithm2eSource),'data-algorithm2e':''}:{},
         },
+        environmentFrame:{
+          default:null,
+          parseHTML:element=>{
+            try{return JSON.parse(element.dataset.environmentFrame??'null');}catch{return null;}
+          },
+          renderHTML:({environmentFrame})=>framedBoxAttributes(environmentFrame),
+        },
         environmentParameters:{
           default:null,
           parseHTML:element=>{
@@ -1065,6 +1073,14 @@ export const PaperBehavior = Extension.create({
             catch{return null;}
           },
           renderHTML:({environmentParameters})=>environmentParameters?{'data-environment-parameters':JSON.stringify(environmentParameters)}:{},
+        },
+        sidebysideSplit:{
+          default:null,
+          parseHTML:element=>{
+            const value=element.dataset.sidebysideSplit;
+            return value!==undefined&&/^\d+$/.test(value)?Number(value):null;
+          },
+          renderHTML:({sidebysideSplit})=>Number.isSafeInteger(sidebysideSplit)?{'data-sidebyside-split':String(sidebysideSplit)}:{},
         },
         boxRotation:{
           default:false,
@@ -1644,6 +1660,11 @@ export const PaperBehavior = Extension.create({
           default: null,
           parseHTML: element => element.dataset.paddingRight ?? null,
           renderHTML: attributes => attributes.paddingRight ? { 'data-padding-right': attributes.paddingRight, style: 'padding-right:' + attributes.paddingRight } : {},
+        },
+        ruleTop: {
+          default: false,
+          parseHTML: element => element.hasAttribute('data-cline'),
+          renderHTML: attributes => attributes.ruleTop ? {'data-cline':''} : {},
         },
         ruleLeft: {
           default: false,

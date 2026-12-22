@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCitationLibrary } from '../../apps/web/src/editor/citation-library.js';
+import { formatCitation } from '../../apps/web/src/editor/references.js';
 
 function bib(name, source) {
   return new File([source], name, { type: 'text/plain' });
@@ -69,4 +70,26 @@ test('bibliography editing exposes previews, occurrence-safe removal, and batch 
   const removed = library.removeEntry('refs.bib', 'same', { occurrence: 0 });
   assert.equal(removed.ok, true);
   assert.equal(library.getSource('refs.bib').document.entries.length, 2);
+});
+
+test('citation library entries drive natbib preview formatting without mutating edits', async () => {
+  const library = createCitationLibrary();
+  const source = [
+    '@article{one, author={Ada Lovelace}, title={Notes}, year={1843}}',
+    '@article{zh, author={张三}, title={中文条目}, year={2020}}',
+    '@article{mix, author={张三 and Ada Lovelace}, title={Mixed}, year={2021}}',
+  ].join('\n');
+  await library.addFile(bib('refs.bib', source));
+  const context = {
+    preamble: '\\usepackage[round]{natbib}',
+    style: 'plainnat',
+    library,
+  };
+  assert.equal(formatCitation({ command: 'citep', key: 'one,zh' }, context).text,
+    '(Lovelace, 1843; 张三, 2020)');
+  assert.equal(formatCitation({ command: 'citep', key: 'mix' }, context).text,
+    '(张三 and Lovelace, 2021)');
+  assert.equal(formatCitation({ command: 'citep', key: 'missing' }, context).text, '(?)');
+  assert.equal(library.getSource('refs.bib').sourceText, source);
+  assert.equal(library.entries.length, 3);
 });

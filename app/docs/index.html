@@ -8,6 +8,7 @@
 <script src="/homepage/src/preferences.js"></script>
 <script src="/homepage/src/locales.js" defer></script>
 <script src="./locales.js" defer></script>
+<script type="module" src="./command-search.mjs"></script>
 <script src="/homepage/src/main.js" defer onerror="document.documentElement.removeAttribute('data-localizing')"></script>
 <style>html[data-localizing] body{visibility:hidden}</style>
 <title>Lineae 文档 · 原生 .tex 与可视化编辑</title>
@@ -57,33 +58,13 @@
 
 <header class="site-head">
   <a class="brand" href="/homepage/" aria-label="Lineæ 主页" data-i18n-aria="docs.homeLabel">
-    <img class="logo-light" src="media/lineae-new-light.png" alt="Lineæ">
-    <img class="logo-dark" src="media/lineae-new-dark.png" alt="Lineæ">
+    <img class="logo-light" src="/docs/media/lineae-new-light.png" alt="Lineæ">
+    <img class="logo-dark" src="/docs/media/lineae-new-dark.png" alt="Lineæ">
   </a>
   <nav class="site-nav" id="siteNav" aria-label="主导航" data-i18n-aria="docs.primaryNav">
     <a class="nav-link" href="/donate/" data-i18n="nav.donate">捐献</a>
   </nav>
-  <div class="head-actions">
-    <details class="language-picker" id="languagePicker">
-      <summary class="lang-toggle" id="langToggle" aria-label="显示语言：中文"><span lang="zh-CN">中文</span></summary>
-      <div class="picker-options"></div>
-    </details>
-    <details class="appearance-picker" id="appearancePicker">
-      <summary class="icon-btn" id="themeToggle" aria-label="外观 · 跟随系统">
-        <svg class="ic-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-        <svg class="ic-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
-      </summary>
-      <div class="picker-options">
-        <button type="button" data-appearance="system" data-i18n="ui.system" aria-current="true">跟随系统</button>
-        <button type="button" data-appearance="light" data-i18n="ui.light">浅色</button>
-        <button type="button" data-appearance="dark" data-i18n="ui.dark">深色</button>
-      </div>
-    </details>
-    <a class="icon-btn" href="https://github.com/AminiamEva/Lineae" target="_blank" rel="noopener" aria-label="GitHub" data-i18n-aria="aria.github">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
-    </a>
-    <button class="menu-toggle" id="menuToggle" aria-expanded="false" aria-controls="siteNav" aria-label="打开菜单"><span></span></button>
-  </div>
+  <!-- Site header actions -->
 </header>
 
 <div class="shell">
@@ -91,7 +72,27 @@
     <nav>
       <p class="side-group" data-i18n="docs.startGroup">入门</p>
       <a href="#quick-start"><span data-i18n="docs.guide.2">快速开始</span></a>
+      <a href="#quick-search" data-i18n="docs.commands.quick">快速搜索</a>
+      <p class="side-group" data-i18n="docs.tasks.writing">写作入门</p>
+      <a href="#first-report"><span data-i18n="docs.tasks.first-report.title">第一份实验报告</span></a>
+      <a href="#paragraphs"><span data-i18n="docs.tasks.paragraphs.title">分段、换行与空格</span></a>
+      <a href="#structure"><span data-i18n="docs.tasks.structure.title">标题、目录与附录</span></a>
+      <a href="#lists"><span data-i18n="docs.tasks.lists.title">列表与嵌套</span></a>
+      <a href="#equations"><span data-i18n="docs.tasks.equations.title">分式、矩阵与公式引用</span></a>
+      <p class="side-group" data-i18n="docs.tasks.materials">图表与工程</p>
+      <a href="#tables"><span data-i18n="docs.tasks.tables.title">制作可引用的三线表</span></a>
+      <a href="#figures"><span data-i18n="docs.tasks.figures.title">图片、路径与 TikZ</span></a>
+      <a href="#projects"><span data-i18n="docs.tasks.projects.title">打开工程与拆分章节</span></a>
+      <a href="#bibliography"><span data-i18n="docs.tasks.bibliography.title">添加文献并解决问号</span></a>
+      <a href="#code-listings"><span data-i18n="docs.tasks.code-listings.title">插入程序代码</span></a>
+      <p class="side-group" data-i18n="docs.tasks.workflow">编辑与交付</p>
+      <a href="#source-editing"><span data-i18n="docs.tasks.source-editing.title">修改自定义命令与只读块</span></a>
+      <a href="#problems"><span data-i18n="docs.tasks.problems.title">定位并修复源码问题</span></a>
+      <a href="#save-share"><span data-i18n="docs.tasks.save-share.title">保存、备份和交付</span></a>
+      <a href="#compile"><span data-i18n="docs.tasks.compile.title">选择引擎与导出 PDF</span></a>
+      <a href="#shortcuts"><span data-i18n="docs.tasks.shortcuts.title">快捷键与输入焦点</span></a>
       <p class="side-group" data-i18n="docs.guide.14">界面与交互</p>
+      <a href="#guide-search"><span data-i18n="docs.search.title">搜索使用文档</span></a>
       <a href="#sidebar"><span data-i18n="docs.guide.16">左侧边栏</span></a>
       <a href="#split"><span data-i18n="docs.guide.21">分屏</span></a>
       <a href="#status-bar"><span data-i18n="docs.guide.26">底部栏</span></a>
@@ -143,11 +144,226 @@
       </ol>
     </section>
 
+    <section id="quick-search" lang="zh-CN" data-i18n-lang="docs.commands.language">
+      <h2 data-i18n="docs.commands.quick">快速搜索</h2>
+      <h3 data-i18n="docs.commands.heading">支持的命令</h3>
+      <p><a class="link" href="/docs/supported-commands/" data-i18n="docs.commands.full">查看完整命令清单</a></p>
+      <div class="command-search" data-command-search="quick">
+        <label for="command-query" data-i18n="docs.commands.label">搜索命令或环境</label>
+        <input id="command-query" type="search" autocomplete="off" spellcheck="false" placeholder="\begin{figure}">
+        <p class="command-search-status" role="status"></p>
+        <ul class="command-results"></ul>
+      </div>
+    </section>
+
+    <section>
+      <h2 data-i18n="docs.tasks.writing">写作入门</h2>
+
+      <section id="first-report" data-keywords="示例 入门 sample article amsmath">
+        <h3 data-i18n="docs.tasks.first-report.title">第一份实验报告</h3>
+        <p data-i18n-html="docs.tasks.first-report.1">在空白文档中切到「源码」，全选后粘贴下面的完整文件。已有文稿请先另存副本。示例只用英文字体，便于先确认编译环境。</p>
+        <pre tabindex="0"><code>\documentclass[11pt,a4paper]{article}
+\usepackage{amsmath}
+\title{Measuring speed}
+\author{Lin Chen}
+\date{}
+\begin{document}
+\maketitle
+\section{Method}\label{sec:method}
+We travel $d=120$ metres in $t=15$ seconds.
+\begin{equation}\label{eq:speed}
+  v=\frac{d}{t}
+\end{equation}
+Equation~\eqref{eq:speed} gives $v=8$ m/s.
+\end{document}</code></pre>
+        <p data-i18n-html="docs.tasks.first-report.2">切回「正文」，找到 Method。把 120 改成 150，再把结果 8 改成 10。Lineae 不会代你计算。切到「分栏」，确认两个数都已写入，且 <code>\label{eq:speed}</code> 仍在公式里。</p>
+        <p data-i18n-html="docs.tasks.first-report.3">用「文件 → 另存为」保存为 <code>speed.tex</code>。重新打开它，确认改动还在。编译两次后，正文应引用 (1)。下文代码片段默认放在 <code>\begin{document}</code> 与 <code>\end{document}</code> 之间。</p>
+      </section>
+
+      <section id="paragraphs" data-keywords="回车 空行 缩进 分页 Enter indent \par \newpage">
+        <h3 data-i18n="docs.tasks.paragraphs.title">分段、换行与空格</h3>
+        <p data-i18n-html="docs.tasks.paragraphs.1">在正文里按 <code>Enter</code> 开始新段落。地址或诗句只需要在同一段内换行时，按 <code>Ctrl+Enter</code>（Mac 用 <code>⌘+Enter</code>）。要从下一页开始写，选「插入 → 分页」。</p>
+        <pre tabindex="0"><code>Room 201\\
+North Building\par
+Bring the report.\par
+\strut{}\par
+Meeting starts at 09:00.</code></pre>
+        <p data-i18n-html="docs.tasks.paragraphs.2">上例地址占两行，最后两句之间有一行空白。源码里单个换行通常只分隔单词，连续空白行也不会逐行增加高度。Lineae 用 <code>\strut{}\par</code> 保留可见空行。<code>\\</code> 是两个反斜杠，不要在空段开头连续使用。</p>
+        <p data-i18n-html="docs.tasks.paragraphs.3">普通源码空格可能合并。需要保留的连续空格可能写成 <code>\space{}</code>。<code>Fig.~1</code> 的 <code>~</code> 用来防止断行。段首缩进用 <code>\indent</code> 或 <code>\noindent</code> 控制。按 <code>Ctrl+8</code>（Mac 用 <code>⌘+8</code>）查看空格点、缩进和段尾标记，这些标记不会印在 PDF 上。</p>
+      </section>
+
+      <section id="structure" data-keywords="大纲 章节 标题编号 \section \appendix \tableofcontents">
+        <h3 data-i18n="docs.tasks.structure.title">标题、目录与附录</h3>
+        <p data-i18n-html="docs.tasks.structure.1">把光标放进段落，在「主页」选择标题样式。要恢复正文，选「正文」样式。用左侧大纲检查层级，点标题可以跳转。章节号由文档类管理，手打数字会和自动编号并排出现。</p>
+        <pre tabindex="0"><code>\tableofcontents
+\section{Results}\label{sec:results}
+\subsection{Uncertainty}
+See Appendix~\ref{sec:data}.
+\appendix
+\section{Raw data}\label{sec:data}
+See Section~\ref{sec:results}.</code></pre>
+        <p data-i18n-html="docs.tasks.structure.2">在 <code>article</code> 中，附录的第一个节通常编号为 A。<code>book</code> 和 <code>report</code> 常用 <code>\chapter</code> 作最高层。<code>\appendix</code> 影响后续章节，把它放在正文结束处。增删标题后再次编译，检查目录页码和引用。</p>
+      </section>
+
+      <section id="lists" data-keywords="编号 项目符号 \itemize \enumerate">
+        <h3 data-i18n="docs.tasks.lists.title">列表与嵌套</h3>
+        <p data-i18n-html="docs.tasks.lists.1">在空段键入 <code>1.</code> 再按空格，或在「主页」选择编号。输入第一项后按回车继续。要结束列表，在空列表项再按回车。编号按钮和项目符号按钮可切换列表类型。</p>
+        <pre tabindex="0"><code>\begin{enumerate}
+  \item Prepare the sample.
+  \item Record the readings.
+    \begin{itemize}
+      \item Distance
+      \item Time
+    \end{itemize}
+  \item Calculate the speed.
+\end{enumerate}</code></pre>
+        <p data-i18n-html="docs.tasks.lists.2">上例的两个测量量都属于第 2 项。若编号意外重启，检查中间是否出现了新的 <code>enumerate</code>。遇到 <code>Too deeply nested</code>，先减少嵌套或把小节提为标题，再检查文档类和列表宏包的限制。</p>
+      </section>
+
+      <section id="equations" data-keywords="数学 分母 \eqref \pmatrix \align">
+        <h3 data-i18n="docs.tasks.equations.title">分式、矩阵与公式引用</h3>
+        <p data-i18n-html="docs.tasks.equations.1">在正文键入 <code>$</code> 进入行内公式。在公式里输入 <code>\frac</code> 并选择分式，填写分子，按 <code>Tab</code> 到下一个输入框，<code>Shift+Tab</code> 返回。退出整个公式用 <code>Ctrl+Shift+J</code>（Mac 用 <code>⌘+Shift+J</code>）。在源码中则写出完整的 <code>$...$</code>。</p>
+        <p data-i18n-html="docs.tasks.equations.2">新建行内公式默认使用 <code>\displaystyle</code>。分式或大型运算符可能使这一行变高。公式中按 <code>Ctrl+E</code> 后按 <code>T</code> 可切换样式，Mac 用 <code>⌘+E</code> 后按 <code>T</code>。需要独占一行并引用时，使用带编号的 <code>equation</code>。</p>
+        <pre tabindex="0"><code>\begin{equation}\label{eq:rotation}
+  R=\begin{pmatrix}
+    0 &amp; -1\\
+    1 &amp;  0
+  \end{pmatrix}
+\end{equation}
+See~\eqref{eq:rotation}.</code></pre>
+        <p data-i18n-html="docs.tasks.equations.3">导言区需要 <code>\usepackage{amsmath}</code>。右键矩阵可以增删行列或换括号。源码中 <code>&amp;</code> 分列、<code>\\</code> 分行。若引用显示 <code>??</code>，检查标签是否唯一、大小写是否一致，再编译两次。</p>
+      </section>
+    </section>
+
+    <section>
+      <h2 data-i18n="docs.tasks.materials">图表与工程</h2>
+
+      <section id="tables" data-keywords="表格 \tabular \booktabs \multicolumn">
+        <h3 data-i18n="docs.tasks.tables.title">制作可引用的三线表</h3>
+        <p data-i18n-html="docs.tasks.tables.1">在「插入」中选择表格，点进单元格后切换到「表格」页。先增删行列，再选中相邻单元格合并表头。若只需要三线表，选择 <code>booktabs</code> 样式。下面的例子需要在导言区加入 <code>\usepackage{booktabs}</code>。</p>
+        <pre tabindex="0"><code>\begin{table}[htbp]
+  \centering
+  \caption{Trial results}\label{tab:trials}
+  \begin{tabular}{lrr}
+    \toprule
+    Trial &amp; Distance (m) &amp; Time (s) \\
+    \midrule
+    A &amp; 120 &amp; 15 \\
+    B &amp; 150 &amp; 15 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+See Table~\ref{tab:trials}.</code></pre>
+        <p data-i18n-html="docs.tasks.tables.2"><code>lrr</code> 指定第一列左对齐、后两列右对齐。普通三列行应有两个 <code>&amp;</code>，单元格里的文字连接符写成 <code>\&amp;</code>。<code>\label</code> 放在 <code>\caption</code> 后才能取得表号。表格跑到下一页时，先检查剩余高度和浮动位置选项。</p>
+      </section>
+
+      <section id="figures" data-keywords="插图 图片丢失 \includegraphics figure graphicx">
+        <h3 data-i18n="docs.tasks.figures.title">图片、路径与 TikZ</h3>
+        <p data-i18n-html="docs.tasks.figures.1">在工程根目录建 <code>figures</code> 文件夹，把图片保存为 <code>figures/route.png</code>。打开主文件，从「插入」选择图片。若只打开了单个 <code>.tex</code>，先在「文件」里关联资源目录。选中图片后可调宽度和题注。</p>
+        <p data-i18n-html="docs.tasks.figures.2">导言区加载 <code>\usepackage{graphicx}</code>。下面的宽度取当前行宽的 80%，在双栏文档中能随栏宽变化。编译时从主文件所在目录运行。</p>
+        <pre tabindex="0"><code>\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=.8\linewidth]{figures/route.png}
+  \caption{Test route}\label{fig:route}
+\end{figure}</code></pre>
+        <p data-i18n-html="docs.tasks.figures.3">图片缺失时，核对文件名大小写、扩展名和路径。分享时把图片一起打包。若要画矢量图，可在「插入」中打开 TikZ，编辑后点「插入」。直接使用下例需要 <code>\usepackage{tikz}</code>。</p>
+        <pre tabindex="0"><code>\begin{tikzpicture}
+  \draw[-&gt;] (0,0) node[left]{A} -- (3,0) node[right]{B};
+\end{tikzpicture}</code></pre>
+      </section>
+
+      <section id="projects" data-keywords="Overleaf ZIP 子文件 主文件 \input \include">
+        <h3 data-i18n="docs.tasks.projects.title">打开工程与拆分章节</h3>
+        <p data-i18n-html="docs.tasks.projects.1">从 Overleaf 下载源码 ZIP 后先解压。用「文件 → 打开工程」选择包含主文件的目录。找到含 <code>\documentclass</code> 和 <code>\begin{document}</code> 的入口，在文件树中右键设为主文档。只打开子文件会缺少主文件定义的宏、字体和包。</p>
+        <p data-i18n-html="docs.tasks.projects.2">试建一个只有两个文件的工程。把下面的完整文稿保存为 <code>main.tex</code>。</p>
+        <pre tabindex="0"><code>\documentclass{article}
+\begin{document}
+\section{Method}
+\input{sections/method}
+\section{Results}
+The reading was stable.
+\end{document}</code></pre>
+        <p data-i18n-html="docs.tasks.projects.3">再创建 <code>sections/method.tex</code>，里面只写 <code>We repeated the measurement three times.</code>。从主文件查看时，这句话应在 Method 和 Results 之间。也可以用侧栏的「文件引用」选择子文件和引用方式，已有同一条引用时不要重复添加。</p>
+        <p data-i18n-html="docs.tasks.projects.4">在合成文档中编辑子文件后，按 <code>Ctrl+Alt+J</code>（Mac 用 <code>⌘+Option+J</code>）回到父文件继续写。<code>\input</code> 适合同页接排，<code>\include</code> 通常另起一页。移除引用时保留子文件，确认主文件不再需要它之后再考虑删除文件。</p>
+      </section>
+
+      <section id="bibliography" data-keywords="BibTeX BibLaTeX Biber \cite .bib">
+        <h3 data-i18n="docs.tasks.bibliography.title">添加文献并解决问号</h3>
+        <p data-i18n-html="docs.tasks.bibliography.1">在主文件旁创建 <code>refs.bib</code>，粘贴这一条示例记录。<code>sample2026</code> 是引用键，工程中每条文献应有唯一的键。</p>
+        <pre tabindex="0"><code>@misc{sample2026,
+  author = {Chen, Lin},
+  title  = {Measurement Notes},
+  year   = {2026}
+}</code></pre>
+        <p data-i18n-html="docs.tasks.bibliography.2">在侧栏文献区检查文献库，用「引用」插入引文。采用传统 BibTeX 的文档可在正文中写入下例。若已从工具栏插入引文，只补上缺少的书目命令。</p>
+        <pre tabindex="0"><code>The protocol follows \cite{sample2026}.
+\bibliographystyle{plain}
+\bibliography{refs}</code></pre>
+        <p data-i18n-html="docs.tasks.bibliography.3">主文件为 <code>main.tex</code> 时，外部编译顺序为 <code>xelatex main.tex</code>、<code>bibtex main</code>，再运行两次 <code>xelatex main.tex</code>。使用 LuaLaTeX 时替换排版命令。已有 <code>biblatex</code> 模板若指定 Biber，请保留原模板的 <code>\addbibresource</code> 和 <code>\printbibliography</code>，改用 <code>biber main</code>。</p>
+      </section>
+
+      <section id="code-listings" data-keywords="代码块 Python listings lstlisting">
+        <h3 data-i18n="docs.tasks.code-listings.title">插入程序代码</h3>
+        <p data-i18n-html="docs.tasks.code-listings.1">在正文中用「插入 → 代码块」选择语言，或按 <code>Ctrl+Alt+C</code>（Mac 用 <code>⌘+Option+C</code>）切换代码块。把程序文本粘贴到块内。需要在论文中展示的程序代码放在这里；修改论文的 LaTeX 命令请切到「源码」。</p>
+        <p data-i18n-html="docs.tasks.code-listings.2">导言区加入 <code>\usepackage{listings}</code>。下面的例子在 PDF 中显示两行 Python。修改语言后检查 <code>language</code> 参数。编辑器中的语法着色与编译样式可能不同。</p>
+        <pre tabindex="0"><code>\begin{lstlisting}[language=Python]
+def speed(distance, time):
+    return distance / time
+\end{lstlisting}</code></pre>
+      </section>
+    </section>
+
+    <section>
+      <h2 data-i18n="docs.tasks.workflow">编辑与交付</h2>
+
+      <section id="source-editing" data-keywords="不可编辑 原地编辑 宏 ban raw source">
+        <h3 data-i18n="docs.tasks.source-editing.title">修改自定义命令与只读块</h3>
+        <p data-i18n-html="docs.tasks.source-editing.1">若一块内容能显示却无法放入光标，先看边框旁是否有禁止编辑标记。支持原地编辑的块可以双击展开源码。也可以右键选「原地编辑源码」「在源码中打开」或「在分栏中打开」。</p>
+        <p data-i18n-html="docs.tasks.source-editing.2">例如要把 <code>\custom{Draft}</code> 的文字改成 Final，只替换花括号中的内容。要一次改变所有调用的样式，先在源码中查找 <code>\newcommand{\custom}</code>，确认宏的定义和参数个数。没有原地入口时，在「源码」中搜索原文。</p>
+        <p data-i18n-html="docs.tasks.source-editing.3">若切回正文失败，先复制尚未保存的源码，检查刚改的括号、环境和数学分隔符。保留原来的导言区和自定义命令。某些合法的 TeX 结构只能在源码中维护。</p>
+      </section>
+
+      <section id="problems" data-keywords="诊断 Problems error warning info suggestion 报错">
+        <h3 data-i18n="docs.tasks.problems.title">定位并修复源码问题</h3>
+        <p data-i18n-html="docs.tasks.problems.1">切到「源码」或「分栏」，在底部状态栏点「问题」或诊断计数。即使显示 0，也能打开面板。点一条记录可跳到对应行列并选中相关源码。纯正文模式隐藏此入口。</p>
+        <p data-i18n-html="docs.tasks.problems.2">先处理靠前的错误，再读警告。信息和建议提供上下文或改写选项。例如看到 <code>\begin{itemize}</code> 配上 <code>\end{enumerate}</code>，先确认要哪种列表，再统一两端。一个缺失的结束符可能引出后面多条提示。</p>
+        <p data-i18n-html="docs.tasks.problems.3">源码检查覆盖常见语法。即使显示「未发现问题」，编译仍可能因为本机缺少文件、宏包或字体而失败。遇到这种情况，从编译日志的第一条错误查起。</p>
+      </section>
+
+      <section id="save-share" data-keywords="下载 自动保存 autosave save as zip backup">
+        <h3 data-i18n="docs.tasks.save-share.title">保存、备份和交付</h3>
+        <p data-i18n-html="docs.tasks.save-share.1">第一次保存用「文件 → 另存为」，确认文件名、目录和 <code>.tex</code> 扩展名。之后按 <code>Ctrl+S</code>（Mac 用 <code>⌘+S</code>）。若浏览器以下载方式保存，在下载目录核对最新副本，尤其注意文件名后自动添加的数字。</p>
+        <p data-i18n-html="docs.tasks.save-share.2">macOS 桌面版标题栏的「自动保存」默认关闭。打开时，未命名文档会先要求选择保存位置。遇到外部修改冲突，先另存自己的版本，再和磁盘版本比较，避免覆盖他人的改动。</p>
+        <p data-i18n-html="docs.tasks.save-share.3">只交付阅读版时发送 PDF。需要继续编辑时，用「文件 → 下载项目 .zip」，解压到新目录，检查主文件、子文件、图片、<code>.bib</code> 和自定义 <code>.cls</code>、<code>.sty</code> 是否齐全。从新目录编译一次，可以发现指向自己电脑的绝对路径。</p>
+      </section>
+
+      <section id="compile" data-keywords="XeLaTeX LuaLaTeX rtex 编译失败 字体 中文 ctex PDF export">
+        <h3 data-i18n="docs.tasks.compile.title">选择引擎与导出 PDF</h3>
+        <p data-i18n-html="docs.tasks.compile.1">优先使用模板作者指定的引擎。已有 <code>xeCJK</code> 配置的工程先用 XeLaTeX；依赖 <code>\directlua</code> 的工程用 LuaLaTeX。切换前保存副本。字体、标点间距和断行可能随引擎变化。</p>
+        <p data-i18n-html="docs.tasks.compile.2">桌面版支持切换引擎时，在底部栏选择 LuaLaTeX。确认已安装 LuaLaTeX 和工程需要的宏包。检查来源可信后再允许编译。等待当前修改编译成功，从「文件 → 导出 PDF」保存。若按钮不可用，先检查当前引擎和编译状态。</p>
+        <p data-i18n-html="docs.tasks.compile.3">网页版可下载源码。要在本机编译，进入主文件目录，按模板选择 <code>xelatex main.tex</code> 或 <code>lualatex main.tex</code>，把文件名换成实际入口。核对最终 PDF 的首页、跨页表格、末页和引用。若编译失败，屏幕上的旧预览可能没有最后一次修改。</p>
+        <p data-i18n-html="docs.tasks.compile.4"><code>File … not found</code>：先区分工程资源和系统宏包。缺图片或子文件时检查路径；缺 <code>.sty</code> 时先核对模板附件，再检查 TeX 发行版。中文显示方框时，核对源文件编码、文档类和指定字体是否包含这些汉字。</p>
+      </section>
+
+      <section id="shortcuts" data-keywords="键盘 设置 YAML shortcuts Ctrl Command Tab">
+        <h3 data-i18n="docs.tasks.shortcuts.title">快捷键与输入焦点</h3>
+        <p data-i18n-html="docs.tasks.shortcuts.1">下列是默认键位。<code>Mod</code> 在 Windows 和 Linux 上表示 <code>Ctrl</code>，在 macOS 上表示 <code>⌘</code>。写着「再按」时，先释放前一组键，再按下一个键。如果浏览器占用了快捷键，可使用相应工具栏按钮。</p>
+        <p data-i18n-html="docs.tasks.shortcuts.2">切换视图：按 <code>Mod+E</code>，再按 <code>1</code> 进入正文、<code>2</code> 进入源码、<code>3</code> 进入分栏。<code>Mod+,</code> 打开设置。<code>Mod+0</code> 重置缩放。</p>
+        <p data-i18n-html="docs.tasks.shortcuts.3">正文：<code>Mod+Alt+1</code> 应用一级标题，<code>Mod+Alt+0</code> 恢复正文。按 <code>Mod+E</code> 再按 <code>F</code> 查找正文。<code>Mod+F</code> 在正文中插入独立公式，在公式内插入分式，在源码中打开查找。</p>
+        <p data-i18n-html="docs.tasks.shortcuts.4">源码：<code>Ctrl+Space</code> 请求补全，<code>Mod+H</code> 替换，<code>Tab</code> 和 <code>Shift+Tab</code> 调整缩进。若键入内容落在错误区域，先点击目标段落、公式或源码行，再执行命令。</p>
+      </section>
+    </section>
+
     <section>
       <h2 id="interface" data-i18n="docs.guide.14">界面与交互</h2>
       <p class="lead" data-i18n="docs.guide.15">顶栏之外，还有几处常用界面：左侧边栏、分屏、底部栏，以及选中公式时浮出的工具条和随处可用的右键菜单。</p>
 
-      <section id="sidebar">
+      <section id="guide-search" data-keywords="帮助 help documentation">
+        <h3 data-i18n="docs.search.title">搜索使用文档</h3>
+        <p data-i18n-html="docs.search.body">点击标题栏右侧的书本按钮，用中文、英文或 LaTeX 命令搜索。按方向键选择章节，按 <kbd>Enter</kbd> 在浏览器中打开，按 <kbd>Esc</kbd> 收起搜索框。搜索在本机进行，打开在线手册需要联网。</p>
+      </section>
+
+      <section id="sidebar" data-keywords="文件树 项目 file tree explorer">
         <h3 data-i18n="docs.guide.16">左侧边栏</h3>
         <figure>
           <img src="media/sidebar.png" alt="左侧边栏：文件树列出 main.tex、sections/intro.tex 与 refs.bib，下方是大纲" data-i18n-alt="docs.guide.17">
@@ -315,7 +531,7 @@
         </dl>
       </section>
 
-      <section id="math">
+      <section id="math" data-keywords="公式 分数 根号 equation formula \frac \sqrt \sum \int \begin{matrix}">
         <h3 data-i18n="docs.guide.114">数学</h3>
         <figure>
           <img src="media/ribbon-math.png" alt="「数学」标签页：公式、公式结构、运算符、对齐环境" data-i18n-alt="docs.guide.115">

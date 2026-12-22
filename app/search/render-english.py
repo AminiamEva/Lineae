@@ -4,6 +4,7 @@ from html import escape
 from html.parser import HTMLParser
 from itertools import accumulate
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -62,7 +63,8 @@ class EnglishPage(HTMLParser):
                 attrs["content"] = self.title
             elif name in ("og:image:alt", "twitter:image:alt"):
                 attrs["content"] = self.copy["alt.1"]
-        if tag == "a" and attrs.get("href") in ("/homepage/", "/docs/"):
+        if tag == "a" and attrs.get("href", "").split("#", 1)[0] in (
+                "/homepage/", "/docs/", "/docs/supported-commands/"):
             attrs["href"] = "/en" + attrs["href"]
         if tag in ("link", "script", "img", "source", "video"):
             for field in ("src", "href", "poster"):
@@ -125,7 +127,17 @@ if __name__ == "__main__":
     copy = json.loads(subprocess.check_output([
         "node", "-p", "JSON.stringify({...require('./app/src/main.js'), ...require('./app/docs/locales.js').en})"
     ]))
-    for name in ("homepage", "docs"):
+    actions = Path("app/src/site-actions.html").read_text(encoding="utf-8").strip()
+    for route in ("homepage", "donate", "docs"):
+        target = site / route / "index.html"
+        raw = target.read_text(encoding="utf-8")
+        target.write_text(raw.replace("<!-- Site header actions -->", actions), encoding="utf-8")
+    docs = (site / "docs/index.html").read_text(encoding="utf-8")
+    header = re.search(r'<header class="site-head">.*?</header>', docs, re.S).group()
+    catalogue = site / "docs/supported-commands/index.html"
+    raw = catalogue.read_text(encoding="utf-8")
+    catalogue.write_text(raw.replace("<!-- Documentation header -->", header), encoding="utf-8")
+    for name in ("homepage", "docs", "docs/supported-commands"):
         raw = (site / name / "index.html").read_text(encoding="utf-8")
         page = EnglishPage(raw, f"/{name}/", copy)
         target = site / "en" / name

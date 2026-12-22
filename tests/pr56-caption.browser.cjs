@@ -87,6 +87,7 @@ function captionsIn(page) {
       style: caption.getAttribute('data-caption-style'),
       numbered: caption.getAttribute('data-caption-numbered'),
       value: label?.getAttribute('data-caption-value') ?? null,
+      labelTop: label?.getBoundingClientRect().top,
       plain: clone.textContent,
       math: [...caption.querySelectorAll('math-field')].map(field => String(field.getValue?.() ?? '')),
       lines: tops.length,
@@ -125,6 +126,8 @@ function checkCaption(name, entry, actual) {
   if (entry.explicit) assert.ok(actual.lines >= 2, `${label} explicit \\\\ does not produce two lines (${actual.lines})`);
   if (entry.soft) assert.equal(actual.lines, 1, `${label} source soft newline forced ${actual.lines} lines`);
   if (entry.long) assert.ok(actual.lines >= 2, `${label} long caption stays on one line`);
+  if (entry === RASTER[0]) assert.ok(Math.abs(actual.labelTop - actual.tops[0]) < 10,
+    'The figure number must share the first line with the caption');
   if (entry.starred) assert.equal(actual.numbered, 'false', `${label} starred caption is numbered`);
   if (!entry.empty && actual.style) {
     assert.equal(actual.style, actual.lines > 1 ? 'multi' : 'single', `${label} style ${actual.style} disagrees with ${actual.lines} rendered line(s)`);

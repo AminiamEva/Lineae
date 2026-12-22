@@ -6,23 +6,28 @@ export function compareProseBreaks(frame,view){
     const {entry,stops}=paragraph;
     if(!stops || !entry.text || !view.dom.contains(entry.element))continue;
     paragraphs++;
-    let previousRow=null,first=null,last=null;
+    const positionAt=offset=>entry.position+1+offset;
+    // An upstream caret at a zero-height break widget can land in the
+    // leading, outside either ink rectangle. Compare actual text positions.
+    const before=offset=>{
+      do {offset--;} while(offset>0 && /\s/u.test(entry.text[offset]));
+      return view.coordsAtPos(positionAt(offset),1);
+    };
+    let previousRow=null,first=null;
     for(const [offset,stop] of stops){
       if(stop.row===previousRow)continue;
-      const position=entry.position+1+offset;
-      const start=view.coordsAtPos(position,1);
+      const start=view.coordsAtPos(positionAt(offset),1);
       if(first && offset>0){
-        const end=view.coordsAtPos(position,-1);
+        const end=before(offset);
         if(!overlaps(first,end) || overlaps(end,start)){
           return {paragraphs,lines,difference:{position:entry.position,texLineStart:offset,text:entry.text}};
         }
       }
       first=start;
       previousRow=stop.row;
-      last=position;
       lines++;
     }
-    if(last!==null && !overlaps(first,view.coordsAtPos(entry.position+1+entry.node.content.size,-1))){
+    if(first && !overlaps(first,before(entry.text.length))){
       return {paragraphs,lines,difference:{position:entry.position,extraDomBreak:true,text:entry.text}};
     }
   }

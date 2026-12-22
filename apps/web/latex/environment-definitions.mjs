@@ -1,3 +1,5 @@
+import {documentCommandSignature} from './command-signature.mjs';
+import {packageCommands} from './package-commands.mjs';
 import {
   sourceStructure, groupEnd, staticCommands, literalEnvironmentClose,
   literalEnvironmentOpening, literalCaptureEnvironments, literalEnvironmentInfo,
@@ -37,6 +39,7 @@ const PACKAGE_ENVIRONMENTS = new Map([
   // \let\endtcolorbox); there is no tcolorbox* environment. The block 3D
   // provider table owns this name and its library siblings.
   ['tcolorbox', new Set(['tcolorbox'])],
+  ['mdframed', new Set(['mdframed'])],
   ['multicol', new Set(['multicols', 'multicols*'])],
   ['longtable', new Set(['longtable'])],
   ['tabularx', new Set(['tabularx'])],
@@ -47,6 +50,8 @@ const PACKAGE_ENVIRONMENTS = new Map([
   ['amsthm', new Set(['proof'])],
   ['appendix', new Set(['appendices','subappendices'])],
   ['textpos', new Set(['textblock','textblock*'])],
+  // contract.sty:331 defines the contract environment in the package itself.
+  ['contract', new Set(['contract'])],
   // titling.sty owns titlingpage; memoir reimplements it in the class itself.
   ['titling', new Set(['titlingpage'])],
   ['rotating', new Set(['sideways','turn','rotate','sidewaysfigure','sidewaystable',
@@ -83,6 +88,10 @@ const OPTION_PACKAGE_ENVIRONMENTS = new Map([
 // and packages such as europasscv-bibliography only extend that class context.
 const CLASS_ENVIRONMENTS = new Map([
   ['europasscv', new Set(['europasscv', 'ecvitemize', 'ecvenumerate'])],
+  // beamer defines these in its class files (beamerbaseframecomponents.sty,
+  // beamerbaselocalstructure.sty, beamerbasecolor.sty) whenever the class runs.
+  ['beamer', new Set(['frame', 'block', 'alertblock', 'exampleblock',
+    'columns', 'column', 'beamercolorbox'])],
 ]);
 const CLASS_SCOPED_PACKAGES = new Map([
   ['europasscv-bibliography', 'europasscv'],
@@ -542,6 +551,7 @@ export function parseEnvironmentDefinitions(source, {
   const definitions = new Map();
   const commands = new Map();
   const algorithmCommands = new Map();
+  const commandDeclarations = [];
   const theorems = new Map();
   const floats = new Map();
   const columnTypes = new Map();
@@ -646,17 +656,17 @@ export function parseEnvironmentDefinitions(source, {
       continue;
     }
     if (name === '\\newenvironment' || name === '\\renewenvironment' ||
-        name === '\\provideenvironment' || name === '\\NewDocumentEnvironment' ||
-        name === '\\RenewDocumentEnvironment') {
+        name === '\\provideenvironment' || /^\\(?:New|Renew|Provide|Declare)DocumentEnvironment$/.test(name)) {
       let envCursor = after;
       if (source[envCursor] === '*') envCursor = skipTrivia(source, envCursor + 1);
       const env = braced(source, envCursor);
       if (!env) continue;
-      let cursor = env.end, arity = [], begin = null, end = null, spec = null;
+      let cursor = env.end, arity = [], begin = null, end = null, spec = null, slots;
       if (name.endsWith('DocumentEnvironment')) {
         const specGroup = braced(source, cursor);
         if (!specGroup) continue;
         spec = specGroup.value;
+        slots = documentCommandSignature(spec);
         cursor = specGroup.end;
       } else {
         const options = optionalChain(source, cursor);
@@ -679,11 +689,11 @@ export function parseEnvironmentDefinitions(source, {
       });
       record(envName, {
         name: envName, kind: 'environment', origin,
-        declaration: name.slice(1), arity, begin: begin.value, end: end.value,
+        declaration: name.slice(1), arity, slots, begin: begin.value, end: end.value,
         ...(spec !== null && {spec}),
         ...(literal && {literal: true}),
         ...(classified && {definitionType: classified.definitionType}),
-        source: source.slice(token.index, end.end),
+        source: source.slice(token.index, end.end), from: token.index,
       });
       const info = BLOCK_3E_ENVIRONMENT_INFO.get(envName);
       if (literal) capture.set(envName, {source: 'definition', origin});
@@ -709,7 +719,7 @@ export function parseEnvironmentDefinitions(source, {
         name: envName, kind: 'lstnewenvironment', origin,
         declaration: name.slice(1), arity: options.values,
         begin: begin.value, end: end.value, literal: true,
-        source: source.slice(token.index, end.end),
+        source: source.slice(token.index, end.end), from: token.index,
       });
       capture.set(envName, {source: 'definition', origin});
       continue;
@@ -1021,9 +1031,11 @@ export function parseEnvironmentDefinitions(source, {
       });
       continue;
     }
-    if (/^\\(?:newcommand|renewcommand|providecommand|DeclareRobustCommand)$/.test(name)) {
+    if (/^\\(?:newcommand|renewcommand|providecommand|DeclareRobustCommand|DeclareMathOperator)$/.test(name)) {
       let cursor = after;
-      if (source[cursor] === '*') cursor++;
+      const starred = source[cursor] === '*';
+      const operator = name === '\\DeclareMathOperator';
+      if (starred) cursor++;
       cursor = skipTrivia(source, cursor);
       let target = null;
       if (source[cursor] === '{') {
@@ -1040,14 +1052,18 @@ export function parseEnvironmentDefinitions(source, {
         }
       }
       if (!target) continue;
-      const options = optionalChain(source, cursor, 1);
+      const options = optionalChain(source, cursor, operator ? 0 : 2);
       const body = braced(source, options.index);
       if (!body) continue;
       skipUntil = body.end;
-      commands.set(target, {
+      const command = {
         name: target, kind: 'command', origin, arity: options.values,
-        body: body.value, source: source.slice(token.index, body.end),
-      });
+        declaration: name.slice(1), operator, starred, body: body.value,
+        source: source.slice(token.index, body.end), from: token.index, to: body.end,
+        bodyFrom: body.end - body.value.length - 1, bodyTo: body.end - 1, nameEnd: cursor,
+      };
+      if (token.topLevel) commandDeclarations.push(command);
+      if (name !== '\\providecommand' || !commands.has(target)) commands.set(target, command);
       continue;
     }
     if (name === '\\algnewcommand' || name === '\\algrenewcommand') {
@@ -1091,17 +1107,42 @@ export function parseEnvironmentDefinitions(source, {
       if (body) skipUntil = body.end;
       continue;
     }
-    if (name === '\\def' || name === '\\gdef' || name === '\\edef' || name === '\\xdef') {
-      const target = controlSequence(source, skipTrivia(source, after));
-      if (!target) continue;
-      const body = braced(source, target.end);
-      if (!body) continue;
-      skipUntil = body.end;
-      const match = /^end([A-Za-z@]+)$/.exec(target.value.slice(1));
-      if (match) endDefs.set(match[1], {
-        name: match[1], kind: 'command', origin, body: body.value,
-        source: source.slice(token.index, body.end),
-      });
+    if (/^\\(?:New|Renew|Provide|Declare)DocumentCommand$/.test(name)) {
+      const cursor=skipTrivia(source,after),targetGroup=braced(source,cursor);
+      const target=targetGroup?controlSequence(targetGroup.value.trim(),0):controlSequence(source,cursor);
+      if(!target||targetGroup&&target.end!==targetGroup.value.trim().length)continue;
+      const signature=braced(source,targetGroup?.end??target.end);
+      const body=signature&&braced(source,signature.end);
+      if(!body)continue;
+      skipUntil=body.end;
+      const slots=documentCommandSignature(signature.value);
+      const command={name:target.value.slice(1),kind:'command',origin,declaration:name.slice(1),slots,
+        arity:slots?[String(slots.length)]:[],signature:signature.value,signatureFrom:signature.end-signature.value.length-1,
+        body:body.value,source:source.slice(token.index,body.end),from:token.index,to:body.end,
+        bodyFrom:body.end-body.value.length-1,bodyTo:body.end-1};
+      if(token.topLevel)commandDeclarations.push(command);
+      if(name!=='\\ProvideDocumentCommand'||!commands.has(command.name))commands.set(command.name,command);
+      continue;
+    }
+    if (/^\\[gex]?def$/.test(name)) {
+      const target=controlSequence(source,skipTrivia(source,after));
+      if(!target)continue;
+      const start=skipTrivia(source,target.end);
+      const parameterText=/^(?:\\[^\r\n]|[^\\{%])*/.exec(source.slice(start))[0];
+      const body=braced(source,start+parameterText.length);
+      if(!body)continue;
+      skipUntil=body.end;
+      const simple=/^(?:#[1-9])*$/.test(parameterText)&&
+        Array.from(parameterText).filter((_,index)=>index%2===1).every((parameter,index)=>Number(parameter)===index+1);
+      const count=simple?parameterText.length/2:0;
+      const command={name:target.value.slice(1),kind:'command',origin,declaration:name.slice(1),
+        arity:simple?[String(count)]:[],slots:simple?Array.from({length:count},()=>({kind:'m'})):null,
+        signature:parameterText,body:body.value,source:source.slice(token.index,body.end),from:token.index,to:body.end,
+        bodyFrom:body.end-body.value.length-1,bodyTo:body.end-1};
+      if(token.topLevel)commandDeclarations.push(command);
+      commands.set(command.name,command);
+      const match=/^end([A-Za-z@]+)$/.exec(command.name);
+      if(match&&!parameterText)endDefs.set(match[1],{...command,name:match[1]});
     }
   }
 
@@ -1173,11 +1214,33 @@ export function parseEnvironmentDefinitions(source, {
     const body=braced(source,options.index);
     if(body&&/^[0-9]$/.test(arity))columnTypes.set(column.value,{arity:Number(arity),body:body.value});
   }
-  return {definitions, commands, algorithmCommands, theorems, floats, columnTypes, tabcolsep, extrarowheight, tabularxColumn, longtableCaptionWidth,
+  const staticDefinitions = commandDeclarations.length
+    ? new Set([...staticCommands(source.slice(0,preambleEnd),{definitions:true})].map(token => token.index)) : null;
+  return {definitions, commands, algorithmCommands,
+    commandDeclarations: commandDeclarations.filter(command => staticDefinitions.has(command.from)),
+    theorems, floats, columnTypes, tabcolsep, extrarowheight, tabularxColumn, longtableCaptionWidth,
     tableRegisters,tabuSpacing,cellBoxRedefined,gapedCells,cellGapes,documentClasses,packages,loads,preambleEnd,
     tcolorboxEnvironments,definitionHistory,listingPreamble,listingStyles};
 }
 
+let macroPreamble,macroCommands;
+export function staticMacroCommands(preamble){
+  if(preamble===macroPreamble&&macroCommands)return macroCommands;
+  macroPreamble=preamble;
+  const parsed=parseEnvironmentDefinitions(preamble);
+  macroCommands=packageCommands(parsed.packages);
+  const positions=new Set(parsed.commandDeclarations.map(command=>command.from));
+  for(const [name,command] of parsed.commands){
+    if(positions.has(command.from))macroCommands.set(name,command);
+    else macroCommands.delete(name);
+  }
+  return macroCommands;
+}
+export function staticArgumentEnvironment(preamble,name){
+  const definition=parseEnvironmentDefinitions(preamble).definitions.get(name);
+  if(definition?.kind!=='environment'||definition.from===undefined)return null;
+  return [...staticCommands(preamble)].some(token=>token.index===definition.from)?definition:null;
+}
 function fileCandidates(load) {
   if (load.kind === 'class') return [load.name + '.cls', load.name + '.sty'];
   if (load.kind === 'input') {

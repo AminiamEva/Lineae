@@ -61,8 +61,8 @@ test('TeX dimensions distinguish TeX pt from CSS bp and preserve glue orders',()
  assert.equal(p.tolerance,500);assert.deepEqual(p.spaceSkip,{width:'4pt',stretch:'2pt',shrink:'1pt'});
 });
 test('hyphenation exceptions and minima are explicit layout inputs',()=>{
- const p=paragraphParameters('\\hyphenation{op-ti-mi-za-tion type-set-ting} \\lefthyphenmin=3');
- assert.deepEqual(p.exceptions.get('optimization'),['op','ti','mi','za','tion']);assert.equal(p.leftHyphenMin,3);
+ const p=paragraphParameters('\\hyphenation{op-ti-mi-za-tion type-set-ting} \\lefthyphenmin=3 \\exhyphenpenalty=75');
+ assert.deepEqual(p.exceptions.get('optimization'),['op','ti','mi','za','tion']);assert.equal(p.leftHyphenMin,3);assert.equal(p.exHyphenPenalty,75);
 });
 
 // babel's main language is main=<lang> when present, else the last language

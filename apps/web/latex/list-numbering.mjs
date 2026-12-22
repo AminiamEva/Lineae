@@ -273,6 +273,10 @@ export const LIST_LENGTH_KEYS = new Set([
   'itemindent','rightmargin','listparindent','topsep','partopsep','itemsep','parsep','parskip',
 ]);
 const ADDITIVE_KEYS = new Set(['before','after','first']);
+// enumitem resolves horizontal lengths by replaying key assignments in order.
+const HORIZONTAL_KEYS = new Set([
+  'labelindent','labelindent*','labelwidth','labelsep','labelsep*','leftmargin','itemindent','style',
+]);
 
 function skipSpace(source, index = 0) {
   const pattern = /(?:\s+|%[^\r\n]*(?:\r\n|\r|\n|$))*/y;
@@ -716,7 +720,12 @@ function mergeLists(groups) {
 }
 
 export function enumitemModel(options) {
-  return modelFromOptions(mergeLists([options ?? []]));
+  const list = options ?? [];
+  const model = modelFromOptions(mergeLists([list]));
+  model.lengthSteps = list
+    .filter(option => HORIZONTAL_KEYS.has(option.key))
+    .map(option => ({key: option.key, value: option.value}));
+  return model;
 }
 
 export function parseEnumitemDeclarations(source) {
