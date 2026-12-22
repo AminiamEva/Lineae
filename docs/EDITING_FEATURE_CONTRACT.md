@@ -169,6 +169,10 @@ XeLaTeX rich editing.
 | Clear formatting | Removes all marks; text remains. |
 | Format painter | Copies font/mark stack to another selection. |
 
+In native text editing, palette actions keep the existing HTML form in
+the source for both foreground color and highlights. Source-range verification
+recognizes these generated groups.
+
 Text float toolbar (selection hover) contains, in order: color, font family,
 font size, **Increase font size**, **Decrease font size**, superscript,
 subscript, text highlight (`#fff3a3`), bold, italic, underline, strike,
