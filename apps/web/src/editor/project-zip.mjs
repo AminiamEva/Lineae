@@ -18,7 +18,8 @@ export function safeProjectPath(path) {
 }
 
 const resourceCommands=new Set(['includegraphics','addbibresource','bibliography','input','include',
-  'includepdf','inputminted','lstinputlisting','pgfplotstableread','addplot','addplot3']);
+  'includepdf','includesvg','includeinkscape','externaldocument',
+  'inputminted','lstinputlisting','pgfplotstableread','addplot','addplot3']);
 export function projectDependencies(authored) {
   const source=maskOpaqueSource(authored);
   const dependencies=[];
@@ -53,9 +54,11 @@ export function projectDependencies(authored) {
       let path=raw.trim();
       if(!path)continue;
       if(command==='bibliography'&&!path.endsWith('.bib'))path+='.bib';
+      if(command==='externaldocument')path+='.aux';
       if(!/\.[^/]+$/.test(path)){
         if(command==='input'||command==='include')path+='.tex';
         if(command==='includepdf')path+='.pdf';
+        if(command==='includesvg')path+='.svg';
       }
       dependencies.push(path);
     }

@@ -1,14 +1,18 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {codeListing,serializeListing} from '../apps/web/latex/code-listing.mjs';
+import {parseDocument} from '../apps/web/latex/document.mjs';
+import {exportDocument,resolvePackages} from '../apps/web/latex/packages.mjs';
 import {commandArguments,editCommandArguments} from '../apps/web/latex/command-signature.mjs';
-import {configurationModules,declarationEdit,moduleDeclarations} from '../apps/web/latex/document-modules.mjs';
+import {configurationModules,declarationEdit,moduleDeclarations,packageCatalog} from '../apps/web/latex/document-modules.mjs';
+import {nativeAttachedSnapshot} from '../apps/web/src/typesetting/rtex/project-snapshot.mjs';
 import {loadEnvironmentDefinitions,staticMacroCommands} from '../apps/web/latex/environment-definitions.mjs';
 import {colorContext} from '../apps/web/latex/colors.mjs';
 import {importBlocks} from '../apps/web/latex/blocks.mjs';
 import {scientificFormulaProjection} from '../apps/web/latex/package-commands.mjs';
 import {projectDependencies} from '../apps/web/src/editor/project-zip.mjs';
 import {serialize} from '../apps/web/src/editor/latex-codec.js';
+import {commonPackageSpecimens} from './fixtures/common-package-specimens.mjs';
 
 test('minted keeps opaque code, options and CRLF; XeLaTeX definitions keep Raw',()=>{
   const source='\\begin{minted}[linenos,escapeinside=||]{python}\r\nprint("{%}")\r\n\\end{minted}';
@@ -97,4 +101,60 @@ test('native snapshots include code, plots and external PDF resources while igno
     '\\lstinputlisting{code.c}\n\\addplot+[blue] table[x=a,y=b]{data.csv};\n'+
     '\\begin{minted}{text}\n\\input{not-a-dependency}\n\\end{minted}\n';
   assert.deepEqual(projectDependencies(source),['pic','paper.pdf','examples/hello.py','code.c','data.csv']);
+});
+
+test('the listed common and specialized packages can be found in the package chooser', () => {
+  const requested=Object.keys(commonPackageSpecimens);
+  const known=new Set(packageCatalog.map(({name})=>name));
+  assert.equal(known.size,packageCatalog.length);
+  assert.deepEqual(requested.filter(name=>!known.has(name)),[]);
+});
+
+test('standalone native snapshots include literal SVG and cross-document reference attachments', async () => {
+  const source=[
+    '\\externaldocument[other-]{chapters/version.1}[https://example.invalid/reference.pdf]',
+    '\\includesvg[width=.8\\linewidth]{images/diagram}',
+    '\\includesvg{images/logo.svg}',
+    '\\includeinkscape[width=2cm]{images/overlay.pdf_tex}',
+    '% \\includesvg{unrelated}',
+    '\\verb|\\externaldocument{unrelated}|',
+  ].join('\n');
+  const expected=['chapters/version.1.aux','images/diagram.svg','images/logo.svg','images/overlay.pdf_tex'];
+  assert.deepEqual(projectDependencies(source),expected);
+  const overlay='images/overlay.pdf_tex', image='images/overlay.pdf';
+  const attachments=[...expected,image,'unrelated.svg','unrelated.aux'].map(path=>
+    [path,new File([path===overlay?'\\includegraphics{'+image+'}':'asset'],path)]);
+  for(const engine of ['xelatex','lualatex']){
+    const snapshot=await nativeAttachedSnapshot(source,attachments,{engine});
+    assert.deepEqual(snapshot.files.map(({path})=>path),[...expected,image].sort());
+    assert.equal(snapshot.source,source);
+  }
+});
+
+test('source export respects the dependencies already loaded by pgfplots and xurl', () => {
+  for(const [pkg,body] of [
+    ['pgfplots','\\begin{tikzpicture}\\begin{axis}\\addplot coordinates{(0,0)(1,1)};\\end{axis}\\end{tikzpicture}'],
+    ['xurl','\\url{https://example.invalid/long-address}'],
+  ]){
+    const authoredBody=body+'\r\n';
+    const source=['\\documentclass{article}', '\\usepackage{'+pkg+'} % authored',
+      '\\begin{document}',body,'\\end{document}',''].join('\r\n');
+    assert.equal(exportDocument(parseDocument(source),authoredBody),source);
+  }
+  const preamble='\\usepackage{xurl}';
+  const link='\\href{https://example.invalid/}{Link}';
+  assert.ok(resolvePackages(preamble,link).some(({name})=>name==='hyperref'));
+});
+
+test('the common and specialized package samples retain their authored declarations and body', () => {
+  for(const [name,{before,opt,setup,body}] of Object.entries(commonPackageSpecimens)){
+    const declaration='\\usepackage'+(opt?'['+opt+']':'')+'{'+name+'}';
+    for(const eol of ['\n','\r\n']){
+      const authoredBody=body.replace(/\n/g,eol)+eol;
+      const start=['\\documentclass{article}',before,declaration+' % declared by the author',
+        setup,'\\begin{document}'].filter(Boolean).join(eol)+eol;
+      const source=start+authoredBody+'\\end{document}'+eol;
+      assert.equal(exportDocument(parseDocument(source),authoredBody),source,name);
+    }
+  }
 });

@@ -106,7 +106,7 @@ export async function nativeAttachedSnapshot(source,attachments,{filename='main.
     if(portable.has(key))throw new TypeError('Duplicate attached snapshot path');
     used.add(path);portable.add(key);
     if(files.length>=limits.maxFiles-1)throw new RangeError('Too many attached snapshot files');
-    const tex=/\.tex$/i.test(path);
+    const tex=/\.(?:tex|(?:pdf|eps|ps)_tex)$/i.test(path);
     if(file.size>(tex?limits.maxSourceBytes:limits.maxFileBytes))
       throw new RangeError('Attached file exceeds snapshot limit: '+path);
     total+=file.size;
