@@ -35,6 +35,9 @@ export async function showSharedHistory(session,name,report) {
   const restore=button('恢复','Restore',async()=>{
     const revision=Number(list.value);
     dialog.close();
+    // The native close event is queued. Detach the old action before
+    // mounting the confirmation, including for assistive technology.
+    dialog.remove();
     if(!await confirmDialog({title:t('将此版本恢复为新的共享版本？','Restore this version for everyone?'),
       confirm:t('恢复','Restore'),cancel:t('取消','Cancel')}))return;
     try {await session.restore(revision,base);}
