@@ -1080,6 +1080,12 @@ function indentListItem(editor) {
   editor.view.focus();
   return editor.chain().command(({tr})=>{closeHistory(tr); return true;}).sinkListItem('listItem').run();
 }
+function selectedParagraph(selection) {
+  const {$from,$to}=selection;
+  return selection instanceof TextSelection && !selection.empty && $from.sameParent($to) &&
+    $from.parent.type.name==='paragraph' && ['doc','projectRegion'].includes($from.node(-1).type.name) &&
+    $from.parentOffset===0 && $to.parentOffset===$to.parent.content.size;
+}
 function wholeBlockSelection(selection) {
   if (selection.empty) return false;
   let blocks=0, whole=true;
@@ -1206,6 +1212,17 @@ const Shortcuts = Extension.create({
         if(applyCodeEdit(view,from,to,key)||key==='Tab'||key==='Shift-Tab')return true;
       }
       if(event.ctrlKey||event.metaKey||event.altKey)return false;
+      if(!event.shiftKey && (event.key==='ArrowDown'||event.key==='ArrowUp') &&
+          selectedParagraph(view.state.selection)){
+        // Leave a whole paragraph from its directional edge, even after a backwards drag.
+        const down=event.key==='ArrowDown';
+        const edge=view.state.doc.resolve(down?$to.after():$from.before());
+        const adjacent=down?edge.nodeAfter:edge.nodeBefore;
+        if(adjacent && !['paragraph','heading'].includes(adjacent.type.name))return false;
+        const target=adjacent ? edge.pos+(down?1:-1) : (down?to:from);
+        view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc,target)).scrollIntoView());
+        return true;
+      }
       if(!['#',' '].includes(event.key))return false;
       return typeHybridHeading(view,from,to,event.key);
     },
@@ -2017,6 +2034,14 @@ function applyEditorHistory(command,field) {
 paper.addEventListener('focusin', () => { if (!sourceView.hidden && syncPending) sourceView.flush(); syncUndoButtons(); });
 function splitSpacedParagraph(editor) {
   const {empty,$from}=editor.state.selection;
+  if(!empty && !editor.view.composing && selectedParagraph(editor.state.selection)){
+    // Removing the selected contents already leaves a paragraph. Splitting
+    // that empty paragraph again would create a second, unintended line.
+    const tr=editor.state.tr.deleteSelection();
+    tr.setNodeAttribute($from.before(),'blankLine',true);
+    editor.view.dispatch(closeHistory(tr).scrollIntoView());
+    return true;
+  }
   const supportedEngine=['xelatex','lualatex'].includes(activeEngine);
   if(!empty || !$from.depth || !['doc','projectRegion'].includes($from.node(-1).type.name) ||
      $from.parent.type.name!=='paragraph' || editor.view.composing ||
@@ -8229,7 +8254,7 @@ function syncTableTab(){
   const active=sourceView.hidden&&editor.isActive('table');
   const entered=active&&!lastTableActive;
   lastTableActive=active;
-  tableTab.hidden=!active;
+  tableTab.toggleAttribute('hidden',!active);
   if(active){
     // Auto-open when the caret enters a table, but respect a tab the user
     // explicitly selected while still editing that table.
@@ -8349,8 +8374,8 @@ function syncImageTab(){
   const multi=selectedImages.length>=2 ? selectedImageBlocks() : [];
   const showSubfigure=Boolean(found&&insideSub);
   const showImage=Boolean(subSel)||Boolean(found&&!insideSub)||selectedImages.length>=2;
-  if(subfigureTab)subfigureTab.hidden=!showSubfigure;
-  imageTab.hidden=!showImage;
+  subfigureTab?.toggleAttribute('hidden',!showSubfigure);
+  imageTab.toggleAttribute('hidden',!showImage);
 
   if(showSubfigure){
     subfigurePanel?.setValues(found.node.attrs);

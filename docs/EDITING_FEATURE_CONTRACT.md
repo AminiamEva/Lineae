@@ -115,6 +115,9 @@ source.
 | Sequence | Behavior / source |
 |---|---|
 | Enter in the middle of a paragraph | ProseMirror `splitBlock`; the two paragraphs serialize with a blank line between them. |
+| Enter with the contents of one entire document or project paragraph selected | Replace the selection with one editable blank paragraph (`\strut{}`). Undo restores the content and selection. |
+| Down / Up with a whole paragraph selected in either direction | Move to the start of the next / end of the previous adjacent paragraph or heading. At the document or project region edge, collapse at that edge. Shift continues to extend the selection. |
+| Repeated paste in prose | Use the visible selection even when selectionchange is pending. Each paste advances the caret and is individually undoable. |
 | Enter on an empty top-level paragraph (XeLaTeX/LuaLaTeX or native rich edit) | Splits and sets the left paragraph `blankLine: true`; an empty paragraph with `blankLine: true` serializes as `\strut{}` (otherwise an empty aligned paragraph also gets `\strut{}`). |
 | Enter at the start of an existing paragraph | Same as above: the left half is empty, marked `blankLine: true`, caret moves to the right paragraph. Repeated Enter produces a run of `\strut{}` paragraphs separated by blank lines. |
 | Blank paragraph with baseline spacing | `blankLine: <number>` serializes as `\vspace{<number>\baselineskip}`. |

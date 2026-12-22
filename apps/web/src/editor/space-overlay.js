@@ -598,7 +598,13 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
       const edit=pendingEdit;
       pendingEdit=null;
       if (!composing && !editor.view.composing && caretIntent!=='composition') {
-        if (edit?.doc===transaction.before) {
+        if (transaction.getMeta('uiEvent')==='paste') {
+          // Paste is handled before beforeinput. Keep the custom caret mounted:
+          // toggling inherited caret-color restyles the entire manuscript twice.
+          caretIntent=null;
+          caretOrigin=null;
+          rowDirection=0;
+        } else if (edit?.doc===transaction.before) {
           caretOrigin=edit.origin ?? caretOrigin;
           const now=performance.now();
           editBurst=now-lastEditTransactionAt<120?editBurst+1:1;

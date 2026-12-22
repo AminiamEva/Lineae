@@ -613,9 +613,69 @@ Second.
     await begin(true,lua);
     compareLayout(sameHeight,await edit('中文 Custom'));
     compareLayout(rewrapped,await edit(longer));
+    for(const engine of ['lualatex','xelatex']){
+      await verifyParagraphPaste(page,engine,settled);
+    }
     await page.close();
     await verifySpacing(browser,url);
   }finally{await browser.close();}
+}
+
+async function verifyParagraphPaste(page,engine,settled){
+  const source='% !TEX program = '+engine+'\n\\documentclass{ctexart}\n\\begin{document}\nBefore.\n\n正文\n\nAfter.\n\\end{document}';
+  const root=page.locator('#editor .ProseMirror');
+  const piece='这是一个快速粘贴一个ge',count=14;
+  async function paste(full){
+    await page.locator('.document-page').evaluate((paper,full)=>paper.toggleAttribute('data-pagination-full',full),full);
+    await page.locator('#file').setInputFiles({name:'paste.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
+    await page.waitForFunction(engine=>{
+      const root=document.querySelector('#editor .ProseMirror');
+      return root.dataset.paragraphProfile===engine && root.children[1]?.textContent==='正文';
+    },engine);
+    await settled();
+    const positions=await root.evaluate((root,{piece,count})=>{
+      const {view}=root.editor,block=root.children[1],start=view.posAtDOM(block,0);
+      root.editor.commands.setTextSelection(start);
+      view.focus();
+      // The screen caret moves first. Paste arrives before selectionchange.
+      getSelection().collapse(block,block.childNodes.length);
+      const positions=[];
+      for(let i=0;i<count;i++){
+        const clipboardData=new DataTransfer();
+        clipboardData.setData('text/plain',piece);
+        root.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));
+        positions.push(view.state.selection.head-start);
+      }
+      return positions;
+    },{piece,count});
+    assert.deepEqual(positions,Array.from({length:count},(_,i)=>2+(i+1)*piece.length));
+    const plan=await settled();
+    assert.equal(await root.locator(':scope > p').nth(1).textContent(),'正文'+piece.repeat(count));
+    return plan;
+  }
+  compareLayout(await paste(false),await paste(true));
+  const middle=root.locator(':scope > p').nth(1);
+  await page.keyboard.press('ControlOrMeta+z');
+  assert.equal(await middle.textContent(),'正文'+piece.repeat(count-1));
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  assert.equal(await middle.textContent(),'正文'+piece.repeat(count));
+  const selectBackwards=()=>root.evaluate(root=>{
+    const {view}=root.editor,from=view.state.doc.child(0).nodeSize+1;
+    const to=from+view.state.doc.child(1).content.size;
+    view.dispatch(view.state.tr.setSelection(view.state.selection.constructor.create(view.state.doc,to,from)));
+  });
+  await selectBackwards();
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await root.evaluate(root=>root.editor.state.selection.$head.parent.textContent),'After.');
+  await selectBackwards();
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await root.locator(':scope > p').allTextContents(),['Before.','','After.']);
+  assert.equal(await middle.getAttribute('data-blank-line'),'true');
+  await page.keyboard.press('ControlOrMeta+z');
+  assert.equal(await middle.textContent(),'正文'+piece.repeat(count));
+  await page.locator('[data-source-mode=source]').click();
+  assert.ok((await page.locator('.tex-code .cm-content').textContent()).includes('正文'+piece.repeat(count)));
+  await page.locator('[data-source-mode=body]').click();
 }
 
 async function verifySpacing(browser,url){
