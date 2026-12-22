@@ -1,4 +1,4 @@
-import {sourceStructure,staticCommands} from './source-structure.mjs';
+﻿import {sourceStructure,staticCommands} from './source-structure.mjs';
 import {group,trivia,environmentEnd} from './tblr.mjs';
 import {applyDeclaration,declarationEnvironments,neutralDeclaration} from './inline.mjs';
 import {canonicalLanguage} from '../src/typesetting/paragraph-parameters.mjs';
@@ -80,6 +80,20 @@ const TEXT_ENVIRONMENTS=new Map([
   ['columns',{classes:new Set(['beamer']),classless:false,overlaySpec:true,optional:1}],
   ['column',{classes:new Set(['beamer']),classless:false,overlaySpec:true,optional:1,arguments:1}],
   ['beamercolorbox',{classes:new Set(['beamer']),classless:false,optional:1,arguments:1}],
+  // exam.cls owns these source-backed scopes. The four question levels and
+  // choice/solution containers stay byte-exact; numbering, points and answer
+  // visibility are added by the dedicated exam model, not guessed here.
+  ['questions',{classes:new Set(['exam','examjh']),classless:false}],
+  ['parts',{classes:new Set(['exam','examjh']),classless:false}],
+  ['subparts',{classes:new Set(['exam','examjh']),classless:false}],
+  ['subsubparts',{classes:new Set(['exam','examjh']),classless:false}],
+  ['choices',{classes:new Set(['exam','examjh']),classless:false}],
+  ['checkboxes',{classes:new Set(['exam','examjh']),classless:false}],
+  ['oneparchoices',{classes:new Set(['exam','examjh']),classless:false}],
+  ['oneparcheckboxes',{classes:new Set(['exam','examjh']),classless:false}],
+  ['solution',{classes:new Set(['exam','examjh']),classless:false}],
+  ['TheSolution',{classes:new Set(['exam','examjh']),classless:false}],
+  ['solutionbox',{classes:new Set(['exam','examjh']),classless:false,arguments:1}],
   // \list has two mandatory arguments; trivlist has none. Both keep their
   // source and only the body becomes editable, never a guessed <ul>.
   ['list',{arguments:2}],
@@ -721,3 +735,4 @@ export function serializeTextEnvironment(node,serialize) {
   }
   return edits.reverse().reduce((s,e)=>s.slice(0,e.from)+e.value+s.slice(e.to),saved.source);
 }
+
