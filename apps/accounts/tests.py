@@ -49,6 +49,15 @@ class AccountTests(TestCase):
         self.assertEqual(get_user_model().objects.count(), 1)
         token = self.call("login", self.credentials, origin=origin).json()["token"]
         self.assertEqual(self.call("me", token=token, origin=origin).status_code, 200)
+        member = get_user_model().objects.create_user(username="member")
+        lookup = {"username": member.username}
+        self.assertEqual(self.call("resolve", lookup, token, origin).json(),
+                         {"id": str(member.pk), "username": member.username})
+        self.assertEqual(self.call("resolve", lookup, token, WEB).status_code, 404)
+        self.assertEqual(self.call("resolve", lookup, origin=origin).status_code, 401)
+        member.is_active = False
+        member.save()
+        self.assertEqual(self.call("resolve", lookup, token, origin).status_code, 404)
         self.admin.is_active = False
         self.admin.save()
         self.assertEqual(self.call("me", token=token, origin=origin).status_code, 401)

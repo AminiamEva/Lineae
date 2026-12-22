@@ -133,6 +133,7 @@ try{
   await contains(peer,code,'OnceTwice');
   await d.waitForSelector('body[data-collaboration=connected]',{state:'attached'});
   assert.equal((await d.locator(code).textContent()).match(/Once/g).length,1);
+  await d.locator('.ribbon-tabs [data-group=files]').click();
   await d.getByRole('button',{name:'Version history'}).click();
   await d.locator('#shared-revision option').first().waitFor({state:'attached'});
   await peer.locator(code+' .cm-line').filter({hasText:'Beta.'}).click();

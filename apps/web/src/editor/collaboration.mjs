@@ -23,8 +23,10 @@ export function rebaseSource(local, updates) {
 
 // Serialize writes. If the connection fails, retry exactly the same id and
 // base version. New keystrokes stay separate until that write is accounted for.
-export function joinDocument(token, {open, apply, catchUp, busy, stopped, connection}) {
+export function joinDocument(token, {open, apply, catchUp, busy, stopped, connection,project,file,cursor,receive,dispose}) {
   let pending, reading, resume, version, durable, writing=false, offline=false;
+  const client=project && crypto.randomUUID();
+  let sequence,lastCursor,cursorTimer;
   const lifecycle=new AbortController();
   const signal=lifecycle.signal;
   async function request(data, cancel=signal) {
@@ -36,6 +38,7 @@ export function joinDocument(token, {open, apply, catchUp, busy, stopped, connec
     try{
       const response=await fetch('/collab',{method:'POST',redirect:'error',
         signal:controller.signal,headers:{Authorization:'Bearer '+token,
+          ...(project ? {'X-Lineae-Project':project,'X-Lineae-File':file} : {}),
           'Content-Type':'application/json'},body:JSON.stringify(data)});
       if(!response.ok)throw Object.assign(new Error('sync'),{status:response.status});
       return await response.json();
@@ -81,12 +84,23 @@ export function joinDocument(token, {open, apply, catchUp, busy, stopped, connec
     }
   }
   function close() {
+    if(signal.aborted)return;
+    clearTimeout(cursorTimer);
+    dispose?.();
     lifecycle.abort();
     reading?.abort();
     resume?.();
   }
   const session = {
     close,
+    get version(){return version;},
+    moved(){
+      if(!client || cursorTimer || signal.aborted)return;
+      cursorTimer=setTimeout(()=>{
+        cursorTimer=null;
+        if(reading && lastCursor!==JSON.stringify(cursor()))reading.abort();
+      },100);
+    },
     get unconfirmed(){return writing || Boolean(pending && !pending.empty);},
     get synced(){return !signal.aborted && !offline && !this.unconfirmed;},
     get saved(){return durable && this.synced;},
@@ -109,7 +123,7 @@ export function joinDocument(token, {open, apply, catchUp, busy, stopped, connec
     const initial=await request({join:true});
     version=initial.version;
     durable=initial.durable;
-    if (signal.aborted || !open(initial,session))return;
+    if (signal.aborted || !open(initial,session))return close();
     while (!signal.aborted) {
       if(busy()){
         await new Promise(resolve=>{resume=resolve;});
@@ -121,6 +135,12 @@ export function joinDocument(token, {open, apply, catchUp, busy, stopped, connec
       pending=undefined;
       if(!sent)reading=new AbortController();
       const data=sent ? {version,id:crypto.randomUUID(),change:sent.toJSON()} : {version};
+      if(client&&!sent){
+        data.cursor=cursor();
+        data.client=client;
+        data.sequence=sequence;
+        lastCursor=JSON.stringify(data.cursor);
+      }
       const result=await exchange(data,reading?.signal??signal);
       reading=undefined;
       if(signal.aborted)return;
@@ -147,6 +167,10 @@ export function joinDocument(token, {open, apply, catchUp, busy, stopped, connec
       }
       version=result.version;
       writing=false;
+      if(result.peers){
+        sequence=result.sequence;
+        receive(result);
+      }
     }
   }
   sync().catch(error=>{

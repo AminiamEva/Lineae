@@ -37,6 +37,7 @@ export function installFloatingToolbar({header,ribbon,tabs,sourceView,getAutoHid
   if(!desktop)tabRow.append(guide.root);
   const account=createAccount(lifetime.signal,room);
   if(account)guide.root.after(account.button);
+  if(account?.hosted)account.button.before(account.invite);
   holder.append(ribbon);
   header.append(holder);
 

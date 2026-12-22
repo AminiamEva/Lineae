@@ -33,7 +33,13 @@ export function createAccount(signal,room){
   const [portrait,title,fields,transfer,detail,error,actions]=form.children;
   const [cancel,submit]=actions.children;
   const join=document.createElement('button');
+  const invite=document.createElement('button');
   if(hosted){
+    invite.type='button';
+    invite.className='account-avatar invite-member';
+    invite.append(icon('invite'));
+    invite.setAttribute('aria-haspopup','dialog');
+    invite.onclick=()=>session?room.open(session.token):button.click();
     join.type='button';
     join.dataset.uiControl='button';
     actions.prepend(join);
@@ -67,8 +73,8 @@ export function createAccount(signal,room){
     password.previousElementSibling.textContent=t('密码','Password');
     detail.textContent=user ? (user.admin?t('管理员','Administrator'):t('用户','Member')) : '';
     if(hosted){
-      join.hidden=!user || room.active();
-      join.textContent=t('打开共享文稿','Open shared document');
+      join.hidden=!user;
+      invite.ariaLabel=invite.title=join.textContent=t('邀请协作','Invite collaborators');
     }
     cancel.textContent=t('关闭','Close');
     submit.textContent=user ? t('退出登录','Sign out') : flow ? t('继续','Continue') : t('登录','Sign in');
@@ -230,5 +236,5 @@ export function createAccount(signal,room){
     dialog.remove();
   },{once:true});
   relocalize();
-  return {button,relocalize,hosted,expire};
+  return {button,invite,relocalize,hosted,expire};
 }

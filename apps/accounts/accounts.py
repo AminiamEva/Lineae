@@ -4,7 +4,7 @@ from functools import wraps
 from time import time
 
 from django.conf import settings
-from django.contrib.auth import authenticate, get_user, login, logout
+from django.contrib.auth import authenticate, get_user, get_user_model, login, logout
 from django.contrib.sessions.backends.db import SessionStore
 from django.core.cache import cache
 from django.core.exceptions import RequestDataTooBig
@@ -33,7 +33,8 @@ def client_boundary(view):
         origin = request.headers.get("Origin")
         shared = origin and origin == settings.COLLAB_ORIGIN
         if shared:
-            if request.path not in {"/api/v1/account/login", "/api/v1/account/me", "/api/v1/account/logout"}:
+            if request.path not in {"/api/v1/account/login", "/api/v1/account/me", "/api/v1/account/logout",
+                                    "/api/v1/account/resolve"}:
                 return JsonResponse({}, status=404)
         elif origin not in settings.CLIENT_ORIGINS or origin not in TEST_ORIGINS:
             return JsonResponse({}, status=403)
@@ -121,6 +122,25 @@ def session(request):
 
 @require_POST
 @authenticated
+def resolve_member(request):
+    # Loopback collaboration service only. Never proxy this route to the client.
+    if not settings.COLLAB_ORIGIN or request.headers.get("Origin") != settings.COLLAB_ORIGIN:
+        return JsonResponse({}, status=404)
+    try:
+        name = json.loads(request.body)["username"]
+        if not isinstance(name, str) or not 0 < len(name) <= 150:
+            raise ValueError
+        name.encode()
+    except (ValueError, KeyError, TypeError, RecursionError, RequestDataTooBig):
+        return JsonResponse({}, status=400)
+    user = get_user_model().objects.filter(username=name, is_active=True).first()
+    if not user:
+        return JsonResponse({}, status=404)
+    return JsonResponse({"id": str(user.pk), "username": user.get_username()})
+
+
+@require_POST
+@authenticated
 def sign_out(request):
     logout(request)
     return JsonResponse({})
@@ -133,5 +153,6 @@ urlpatterns = [
     path("api/v1/account/github/finish", github_login.finish, {"issue_session": issue_session}),
     path("api/v1/account/login", sign_in),
     path("api/v1/account/me", session),
+    path("api/v1/account/resolve", resolve_member),
     path("api/v1/account/logout", sign_out),
 ]

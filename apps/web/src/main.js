@@ -1,6 +1,8 @@
 import {handleStorageId} from './project/handle-storage.mjs';
 import {joinDocument} from './editor/collaboration.mjs';
 import {showSharedHistory} from './ui/shared-history.js';
+import {showProjects,localFiles,sharedFiles} from './ui/shared-projects.js';
+import {sharedCursors} from './ui/shared-cursors.js';
 import {fileConflictKind,writeBrowserFile} from './editor/file-write.mjs';
 import {nativeEditorRange,sourceOffsetAtEditorPosition} from './editor/native-text/editor-range.mjs';
 import {canBeginProseFormula,projectMixedDocument,projectTextDocument} from './editor/native-text/projection.mjs';
@@ -907,7 +909,7 @@ function outdentCurrentLine(editor) {
   return true;
 }
 let backticks = null;
-let nativeTexPreview,documentStatus,startPage,sharedDocument;
+let nativeTexPreview,documentStatus,startPage,sharedDocument,sharing;
 let ctexControl=null;
 function replaceTypedLigatures(view, from, to, text, defaultTransaction) {
   const { autoReplaceLigatures, ligatures } = config.value.editing;
@@ -3285,6 +3287,15 @@ function reportSaveConflict(error,name,{copy,reload,retry}){
 async function saveDocument(saveAs=false,{duringReplacement=false,copyOnly=false,automatic=false}={}) {
   if(replacingDocument&&!duringReplacement)return false;
   if(inlineBlockEditor && !inlineBlockEditor.apply())return false;
+  if(sharing?.role==='owner' && !automatic && !saveAs && !copyOnly && document.body.dataset.collaboration==='connected'){
+    try{
+      editor.view.domObserver.flush();
+      const text=currentDocumentText();
+      if(text!==sourceView.value||!await sharing.save(sharedDocument))return false;
+      savedSource=text;
+      return true;
+    }catch(error){reportFileError(error);return false;}
+  }
   if(projectExplorer?.busy)return false;
   if(savingFile){
     if(!automatic)saveProgress.hidden=false;
@@ -3512,7 +3523,7 @@ async function approveDocumentReplacement(ask=true) {
 }
 function currentDocumentText(){return sourceView.hidden?source():sourceView.value;}
 function draftIsSaved(text){
-  if(sharedDocument?.unconfirmed)return false;
+  if(sharedDocument?.unconfirmed||sharing?.unsaved)return false;
   return text===savedSource || (sharedDocument?.saved && text===sourceView.value);
 }
 function useBlankDocumentSource(){
@@ -7863,6 +7874,11 @@ for(const [action,labels,run] of [
     control.setAttribute('aria-controls','start-page');
   }
 }
+const historyControl=groupButton(files,['版本历史','Version history'],()=>{
+  if(sharedDocument)showSharedHistory(sharedDocument,filename,reportFileError);
+});
+historyControl.dataset.documentAction='history';
+historyControl.hidden=true;
 const saveAsControl=groupButton(files,['另存为','Save as'],()=>saveDocument(true));
 saveAsControl.dataset.tool='saveAs';
 const startPageControl=groupButton(files,['启动页','Start page'],()=>startPage?.show());
@@ -8229,7 +8245,7 @@ ribbon.append(tabs,...Object.values(groups));header.append(ribbon);tools.remove(
 installCommandRibbons({insert,format:formatGroup,reference:referenceGroup,math:mathGroup,table:tableGroup,tableStyles});
 sourceToolbar = installSourceToolbar({groups,source:sourceView,rich:paper,heading:headingMenu});
 const toolbarController=installFloatingToolbar({header,ribbon,tabs,sourceView,
-  room:{open:openAccountRoom,close:closeAccountRoom,active:()=>Boolean(sharedDocument)&&document.body.dataset.collaboration!=='stopped'},
+  room:{open:openCollaboration,close:closeAccountRoom},
   getAutoHide:()=>sourceView.hidden?config.value.interface.toolbarAutoHide:config.value.interface.sourceToolbarAutoHide});
 const autosave=toolbarController.desktop?.autosave;
 autosave?.addEventListener('change',async()=>{
@@ -8444,46 +8460,76 @@ function leaveSharedDocument(){
   if(!sharedDocument)return;
   sharedDocument.close();
   sharedDocument=undefined;
-  historyControl.remove();
-  historyControl.onclick=null;
+  sharing=undefined;
+  historyControl.hidden=true;
   sourceView.reset(sourceView.value);
   window.history.replaceState(window.history.state,'',location.pathname+location.search);
   delete document.body.dataset.collaboration;
 }
 
-const historyControl=document.createElement('button');
+function openCollaboration(token){
+  showProjects(token,{
+    active:sharing,report:reportFileError,
+    local:()=>localFiles(projectExplorer.model,filename,currentDocumentText(),standaloneHadBom),
+    open:openAccountRoom,leave:closeAccountRoom,history:()=>historyControl.click(),
+  });
+}
 let joiningRoom,accountGeneration=0;
 function closeAccountRoom(){
+  document.querySelector('#project-sharing')?.close();
   accountGeneration++;
   joiningRoom?.close();
   joiningRoom=undefined;
   if(!sharedDocument)return;
-  const clean=sharedDocument.saved && !compositionActive && currentDocumentText()===sourceView.value;
+  const clean=sharedDocument.saved && !sharing?.unsaved && !compositionActive && currentDocumentText()===sourceView.value;
   leaveSharedDocument();
   if(clean)loadNewDocument(DEFAULT_DOCUMENT_SOURCE);
   else reportFileError(t('共享已断开，请另存本地副本。','Sharing ended. Save a local copy.'));
 }
-async function openAccountRoom(token){
+async function openAccountRoom(token,project,file,uploaded){
   const attempt=++accountGeneration;
   joiningRoom?.close();
-  const approved=await withDocumentReplacement(()=>approveDocumentReplacement());
+  const sameDraft=uploaded&&!projectExplorer.active && uploaded.main===filename &&
+    uploaded.files[0].source===currentDocumentText() &&
+    uploaded.files.length===projectAssets().length+1 &&
+    projectAssets().every(([path,blob],i)=>uploaded.files[i+1].path===path&&uploaded.files[i+1].blob===blob);
+  const approved=await withDocumentReplacement(()=>approveDocumentReplacement(!sameDraft));
   if(!approved || attempt!==accountGeneration)return;
-  if(!sourceView.hidden)setSourceMode(false,{focus:false});
-  if(!sourceView.hidden)return;
   leaveSharedDocument();
-  joiningRoom=connectRoom(token);
+  joiningRoom=connectRoom(token,project,file);
+  return true;
 }
 const roomKey=location.hash.match(/^#collab=([a-f0-9]{64})$/);
 if(toolbarController.account?.hosted)toolbarController.account.button.click();
 else if(roomKey && location.hostname==='127.0.0.1' && !window.lineaeDesktop)connectRoom(roomKey[1]);
 
-function connectRoom(token){
+function connectRoom(token,project,file){
   const generation=documentGeneration, initial=currentDocumentText();
+  let cursors,resources,unlock;
+  function access(role){
+    if(!resources)return;
+    resources.role=role;
+    historyControl.hidden=role==='viewer';
+    if(role==='viewer'&&!unlock){
+      const locked=[...paperScrollPane.children,footer,tabs,...Object.values(groups)].filter(el=>!el.inert);
+      for(const el of locked)el.inert=true;
+      unlock=()=>{for(const el of locked)el.inert=false;unlock=null;};
+    }else if(role!=='viewer')unlock?.();
+  }
   return joinDocument(token,{
-    open({name,source:text,eol},session){
+    project:project?.id,file,
+    cursor:()=>cursors.cursor(),
+    receive({peers,assets,role}){
+      access(role);
+      cursors.receive(peers);
+      resources.receive(assets);
+    },
+    dispose(){cursors?.close();resources?.close();unlock?.();},
+    open({name,source:text,eol,role},session){
       joiningRoom=undefined;
       if(documentGeneration!==generation || currentDocumentText()!==initial || compositionActive ||
-        projectExplorer.active || !sourceView.hidden || replacingDocument)return false;
+        projectExplorer.active || replacingDocument)return false;
+      if(!sourceView.hidden){sourceView.close();updateSourceButton();}
       fileHandle=null;hasSavedFile=false;standaloneKey=null;standaloneHadBom=false;
       standaloneChoice='auto';preferenceError='';
       startPage?.finish();
@@ -8491,6 +8537,7 @@ function connectRoom(token){
       try {load(text,true,false,{requireDocumentEnd:true});}
       catch(error){
         sourceError=error;
+        clearProjectAssets();
         savedSource=text;
         documentGeneration++;
       }
@@ -8498,14 +8545,19 @@ function connectRoom(token){
       sharedDocument=session;
       sourceView.reset(text,{edit:session.edit,eol});
       if(sourceError)openSharedSource(text,sourceError);
-      historyControl.onclick=()=>showSharedHistory(session,name,reportFileError);
+      if(project){
+        cursors=sharedCursors(editor,sourceView,session);
+        resources=sharing=sharedFiles(token,project,file,reportFileError);
+        sharing.saveLocal=()=>resources.save(session);
+        sharing.ready=()=>session.synced&&!resources.unsaved;
+      }
       historyControl.disabled=false;
       historyControl.textContent=t('版本历史','Version history');
-      documentStatus.notices.prepend(historyControl);
+      historyControl.hidden=false;
+      access(role);
       document.body.dataset.collaboration='connected';
       scheduleEngine();
       syncUndoButtons();
-      showStatusNotice(document.querySelector('#status'),t('已加入共享文档','Joined shared document'));
       return true;
     },
     busy:()=>compositionActive,
@@ -8529,6 +8581,13 @@ function connectRoom(token){
     },
     stopped(reason){
       joiningRoom=undefined;
+      if(reason===403 && sharing===resources && resources && !sharedDocument.unconfirmed &&
+          !resources.unsaved && !compositionActive && currentDocumentText()===sourceView.value){
+        leaveSharedDocument();
+        loadNewDocument(DEFAULT_DOCUMENT_SOURCE);
+        reportFileError(t('共享已结束或访问权限已撤销。','Sharing ended or access was revoked.'));
+        return;
+      }
       if(reason===401 && toolbarController.account?.hosted){
         toolbarController.account.expire();
         toolbarController.account.button.click();

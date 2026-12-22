@@ -32,7 +32,8 @@ const hosted = process.argv[4] === '--collab-accounts';
 const accounts = hosted
   ? (await import('./collab-accounts.mjs')).roomAccounts(process.env.LINEAE_COLLAB_ORIGIN)
   : null;
-const room = hosted || process.argv[4] === '--collab'
+const room = hosted ? await (await import('./collab-projects.mjs')).hostProjects(process.env.LINEAE_COLLAB_STATE,root,accounts)
+  : process.argv[4] === '--collab'
   ? await (await import('./collab-room.mjs')).createRoom(process.argv[5],process.env.LINEAE_COLLAB_STATE,root,accounts)
   : null;
 const server = createServer(async (request, response) => {
@@ -40,7 +41,7 @@ const server = createServer(async (request, response) => {
     const url = new URL(request.url, 'http://localhost');
     let pathname = decodeURIComponent(url.pathname);
     if (accounts && pathname.startsWith('/api/')) return await accounts.handle(request,response,pathname);
-    if (room && pathname === '/collab') return await room.handle(request, response);
+    if (room && (pathname === '/collab'||hosted && pathname==='/projects')) return await room.handle(request, response,pathname);
     if (pathname.endsWith('/')) pathname += 'index.html';
     const file = normalize(join(root, pathname));
     if (file !== root && !file.startsWith(root + sep)) {

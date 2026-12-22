@@ -22,7 +22,7 @@ export function roomAccounts(origin) {
     }
     try {
       const {status,data}=await account('me',authorization,'{}');
-      if(status===200 && data.user?.id)return true;
+      if(status===200 && data.user?.id)return data.user;
       res.writeHead(status===401 ? 401 : 503).end();
     }catch{res.writeHead(503).end();}
     return false;
@@ -45,5 +45,10 @@ export function roomAccounts(origin) {
       res.writeHead(status).end(JSON.stringify(data));
     }catch{res.writeHead(503).end('{}');}
   }
-  return {host:url.host,origin,check,handle};
+  async function resolve(req,username){
+    const {status,data}=await account('resolve',req.headers.authorization,JSON.stringify({username}));
+    if(status===200)return data;
+    if(status!==404)throw Error('Account lookup failed');
+  }
+  return {host:url.host,origin,check,handle,resolve};
 }
