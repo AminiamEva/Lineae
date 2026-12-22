@@ -230,7 +230,7 @@ export function moduleDeclarations(preamble,descriptor){
       const atoms=moleculeFields(preamble,values[0].from,values[0].to);
       if(atoms)record.fields.splice(1,1,...atoms);
     }
-    records.push({...record,label,command,source:preamble.slice(record.from,record.to),
+    records.push({...record,label,command,starred:preamble[record.from+command.length+1]==='*',source:preamble.slice(record.from,record.to),
       readOnly:Boolean(group?.some(item=>item.opaque||item.scope!=='document')||
         references&&references.filter(ref=>ref.kind==='label'&&ref.key===label).length!==1),
       references:references?.filter(ref=>ref.kind==='ref'&&
@@ -253,7 +253,7 @@ function wrap(value,kind){
   return result;
 }
 
-export function declarationEdit(preamble,descriptor,{record,command,values,remove=false}){
+export function declarationEdit(preamble,descriptor,{record,command,values,remove=false,starred=record?.starred}){
   if(!record?.environment&&!Object.hasOwn(descriptor.commands,command)||!record&&descriptor.bodyCommands?.has(command))throw new Error('command');
   if(record&&(record.readOnly||preamble.slice(record.from,record.to)!==record.source))throw new Error('stale');
   if(!remove&&/^(?:usepackage|RequirePackage|PassOptionsToPackage)$/.test(command)){
@@ -271,6 +271,10 @@ export function declarationEdit(preamble,descriptor,{record,command,values,remov
     for(const [index,field] of record.fields.entries()){
       const value=values[index];
       if(value===field.value)continue;
+      if(value===null&&field.kind==='optional'){
+        if(!field.missing){insert+=preamble.slice(cursor,field.from-1);cursor=field.to+1;}
+        continue;
+      }
       if(!validateObjectField(field,value))throw new Error('group');
       if(field.kind==='command'&&!/^\\[A-Za-z@]+$/.test(value))throw new Error('name');
       insert+=preamble.slice(cursor,field.from);
@@ -284,12 +288,16 @@ export function declarationEdit(preamble,descriptor,{record,command,values,remov
       cursor=field.to;
     }
     insert+=preamble.slice(cursor,record.to);
+    if(command==='newtheorem'&&starred!==record.starred){
+      const boundary=command.length+1;
+      insert=insert.slice(0,boundary)+(starred?'*':'')+insert.slice(boundary+Number(record.starred));
+    }
     if(record.environment&&environmentEnd(insert,0,record.command)?.end!==insert.length)throw new Error('group');
     return {from:record.from,to:record.to,insert};
   }
   const opener=/^[ \t]*\\begin\{document\}/m.exec(preamble);
   if(!opener)throw new Error('document');
-  const insert='\\'+command+descriptor.commands[command].map((spec,index)=>{
+  const insert='\\'+command+(command==='newtheorem'&&starred?'*':'')+descriptor.commands[command].map((spec,index)=>{
     const value=values[index];
     if(spec.kind==='command'&&!/^\\[A-Za-z@]+$/.test(value))throw new Error('name');
     return spec.kind==='optional'&&!value?'':wrap(value,spec.kind);
