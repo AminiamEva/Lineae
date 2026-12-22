@@ -90,3 +90,48 @@ for (const engine of ['xelatex','lualatex']) {
     }
   });
 }
+
+for (const engine of ['xelatex','lualatex']) {
+  test(engine+' resolves literal package attachments from the Lineae snapshot', async ()=>{
+    const scratch=mkdtempSync(join(tmpdir(),'lineae-native-resource-'));
+    try {
+      const drawing=join(scratch,'drawing');
+      const prepared=join(scratch,'prepared');
+      write(drawing,'asset.tex','\\documentclass{article}\n\\begin{document}Vector illustration.\\end{document}\n');
+      compile(engine,drawing,'asset');
+      const source=[
+        '\\documentclass{article}',
+        '\\usepackage{xr,fancyvrb,svg}',
+        '\\svgpath{{figures/}}',
+        '\\svgsetup{inkscapepath=svgsubdir}',
+        '\\externaldocument[external-]{references/book}',
+        '\\begin{document}',
+        '\\input{sections/example}',
+        '\\VerbatimInput{listings/example.tex}',
+        '\\ifcsname r@external-probe\\endcsname',
+        'External result: \\ref{external-probe}.',
+        '\\else\\PackageError{resource-test}{Missing external label}{}\\fi',
+        '\\end{document}',
+        '',
+      ].join('\n');
+      const pdf='figures/svg-inkscape/example_svg-tex.pdf';
+      const files=[
+        ['sections/example.tex','\\includesvg[inkscape=false]{example}\n'],
+        ['figures/example.svg','<svg xmlns="http://www.w3.org/2000/svg" width="25" height="12"><rect width="25" height="12"/></svg>'],
+        [pdf,readFileSync(join(drawing,'asset.pdf'))],
+        [pdf+'_tex','\\includegraphics[width=25mm]{example_svg-tex.pdf}'],
+        ['listings/example.tex','Literal data: \\input{not-a-dependency}\n'],
+        ['references/book.aux','\\@input{chapter/main.aux}\n'],
+        ['references/chapter/main.aux','\\@input{labels.aux}\n'],
+        ['references/labels.aux','\\newlabel{probe}{{12}{1}}\n'],
+      ];
+      assert.deepEqual((await stage(source,files,prepared,engine)).sort(),files.map(([path])=>path).sort());
+      const recorder=compile(engine,prepared,'main');
+      for (const [path] of files.filter(([path])=>!path.endsWith('.svg')))assert.ok(loaded(recorder,path),path);
+    } finally {
+      const path=resolve(scratch);
+      if (dirname(path)===resolve(tmpdir()) && basename(path).startsWith('lineae-native-resource-'))
+        rmSync(path,{recursive:true,force:true});
+    }
+  });
+}

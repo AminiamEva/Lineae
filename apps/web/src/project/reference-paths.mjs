@@ -198,7 +198,7 @@ function graphicsDeclarationGroups(preamble) {
   return found;
 }
 
-function parseGraphicsPathArgument(raw) {
+export function parseGraphicsPathArgument(raw) {
   const source=stripComments(raw),entries=[];
   let cursor=0;
   while(cursor<source.length){

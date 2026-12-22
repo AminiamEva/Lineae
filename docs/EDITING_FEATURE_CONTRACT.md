@@ -409,6 +409,15 @@ surface.
 
 ---
 
+- Standalone compilation and project ZIP export retain already attached SVG
+  inputs and prepared PDF overlays. They follow literal package options,
+  SVG and graphics search directories, and per-image settings. Included TeX
+  files inherit the main preamble. A full Project can supply resources whose
+  paths are set by TeX macros. Standalone compilation and ZIP export also keep
+  explicitly attached PDF merge inputs, PGF table files, and literal fonts
+  named by preamble declarations. Compilation selects fonts for its engine.
+  The archive retains explicitly attached font files for both engines.
+
 ## 7. Math editing
 
 ### 7.1 Insertion templates
@@ -559,6 +568,10 @@ Controls:
 - `\input`/`\include` open a project include request; `importconfig`/
   `exportconfig` open the settings import/export file inputs.
 
+- When an attached external auxiliary file is selected through `xr`,
+  standalone compilation and project ZIP export also retain its explicit
+  auxiliary includes. Those paths use the directory of the first external file.
+
 ### 8.1 Document modules, macro arguments and package/bibliography scopes
 
 - The modules panel exposes package manager, declaration manager, custom
@@ -671,6 +684,9 @@ Controls:
   literal/Raw.
 - Visual line-box data for verbatim/fancyvrb/listings/alltt/algorithm blocks is
   described in §9.8.
+
+- Standalone compilation and project ZIP export carry explicitly referenced
+  fancyvrb and tcolorbox listing inputs as literal data, including files with a `.tex` suffix.
 
 ### 9.5 `minted` and `minted2` stay Raw under XeLaTeX
 

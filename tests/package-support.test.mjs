@@ -183,3 +183,80 @@ test('standalone native compilation stages selected SVG exports and frozen minte
     assert.deepEqual(alternative.files.map(file=>file.path),expected.filter(path=>!path.startsWith('cache/')));
   }
 });
+
+test('selected macro package resources follow SVG settings and the external aux base', async () => {
+  const source=[
+    '\\documentclass{article}',
+    '\\usepackage[inkscapepath={prepared/}]{svg}',
+    '\\usepackage{xr,fancyvrb}',
+    '\\svgpath{{vector/}}',
+    '\\graphicspath{{fallback/}}',
+    '\\externaldocument[ref-]{book/source}',
+    '\\begin{document}',
+    '\\includesvg[inkscape=false]{head}',
+    '\\svgsetup{inkscapepath=svgsubdir}',
+    '\\includesvg[inkscape=false]{tail}',
+    '\\includeinkscape{prepared/separate.pdf_tex}',
+    '\\VerbatimInput[numbers=left]{notes/source.tex}',
+    '\\BVerbatimInput{notes/box.txt}',
+    '\\LVerbatimInput{notes/left.txt}',
+    '% \\VerbatimInput{notes/hidden.txt}',
+    '\\end{document}',
+  ].join('\r\n');
+  const inputs=new Map([
+    ['vector/head.svg','selected SVG'],
+    ['prepared/head_svg-tex.pdf','prepared PDF'],
+    ['prepared/head_svg-tex.pdf_tex','\\includegraphics{head_svg-tex.pdf}'],
+    ['fallback/tail.svg','fallback SVG'],
+    ['fallback/svg-inkscape/tail_svg-tex.pdf','prepared PDF'],
+    ['fallback/svg-inkscape/tail_svg-tex.pdf_tex','\\includegraphics{tail_svg-tex.pdf}'],
+    ['prepared/separate.pdf_tex','\\includegraphics{separate.pdf}'],
+    ['prepared/separate.pdf','overlay PDF'],
+    ['book/source.aux','\\@input{parts/chapter.aux}\n% \\@input{hidden.aux}\n\\@input{../../outside.aux}'],
+    ['book/parts/chapter.aux','\\@input{shared.aux}\n\\@input{parts/chapter.aux}'],
+    ['book/shared.aux','\\newlabel{sample}{{7}{1}}'],
+    ['notes/source.tex','\\input{ignored}'],
+    ['notes/box.txt','external listing'],
+    ['notes/left.txt','external listing'],
+  ]);
+  const unrelated=['fallback/head.svg','vector/svg-inkscape/head_svg-tex.pdf','outside.aux',
+    'book/hidden.aux','book/parts/shared.aux','notes/hidden.txt','prepared/tail_svg-tex.pdf','ignored.tex'];
+  const attachments=[...inputs,...unrelated.map(path=>[path,'unused'])].map(([path,bytes])=>[path,new File([bytes],path)]);
+  for(const engine of ['xelatex','lualatex']){
+    const snapshot=await nativeAttachedSnapshot(source,attachments,{engine});
+    assert.equal(snapshot.source,source);
+    assert.deepEqual(snapshot.files.map(({path})=>path).sort(),[...inputs.keys()].sort());
+    for(const {path,bytes} of snapshot.files)assert.equal(new TextDecoder().decode(Uint8Array.from(bytes)),inputs.get(path));
+  }
+});
+
+test('literal PDF merges, data files, tcolorbox listings and engine font files use attached inputs', async () => {
+  const source=[
+    '\\documentclass{article}',
+    '\\usepackage{pdfpages,pgfplotstable,tcolorbox,fontspec,unicode-math,iftex}',
+    '\\ifLuaTeX',
+    '\\setmainfont[Path=fonts/,Extension=.otf,BoldFont=*-Bold]{Body}',
+    '\\else',
+    '\\setmainfont[Path={fonts/}]{XeBody.otf}',
+    '\\fi',
+    '\\setmathfont[Path={fonts/}]{Formula.otf}',
+    '\\begin{document}',
+    '\\includepdfmerge{papers/one,{1-2,last},papers/two.pdf,{}}',
+    '\\pgfplotstabletypeset{data/points.csv}',
+    '\\tcbinputlisting{listing only,listing file={listings/example.tex}}',
+    '\\end{document}',
+  ].join('\n');
+  const references=['papers/one.pdf','papers/two.pdf','data/points.csv','listings/example.tex'];
+  assert.deepEqual(projectDependencies(source),references);
+  const inputs=[...references,'fonts/Body.otf','fonts/Body-Bold.otf','fonts/XeBody.otf','fonts/Formula.otf',
+    'fonts/Unused.otf','unreferenced.tex'];
+  const attachments=inputs.map(path=>[path,new File([path.startsWith('listings/')?'\\input{unreferenced}':path],path)]);
+  for(const [engine,fonts] of [
+    ['lualatex',['fonts/Body.otf','fonts/Body-Bold.otf']],
+    ['xelatex',['fonts/XeBody.otf']],
+  ]){
+    const snapshot=await nativeAttachedSnapshot(source,attachments,{engine});
+    assert.equal(snapshot.source,source);
+    assert.deepEqual(snapshot.files.map(({path})=>path).sort(),[...references,...fonts,'fonts/Formula.otf'].sort());
+  }
+});

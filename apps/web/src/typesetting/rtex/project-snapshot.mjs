@@ -1,9 +1,8 @@
 import {projectPath} from '../../project/paths.mjs';
 import {
-  attachedPackagePaths, graphicsReferenceConfiguration, literalGraphicsReferences, referenceFilePath, resolveGraphicsReference,
+  attachedPackagePaths, graphicsReferenceConfiguration, literalGraphicsReferences, resolveGraphicsReference,
 } from '../../project/reference-paths.mjs';
-import {projectResourceReferences} from '../../editor/project-zip.mjs';
-import {packageConfiguration,readOptionList} from '../../../latex/packages.mjs';
+import {documentResourceReferences,readsProjectReferences} from '../../project/resource-references.mjs';
 import {codeListing} from '../../../latex/code-listing.mjs';
 import {parseDocument} from '../../../latex/document.mjs';
 import {groupEnd,sourceStructure} from '../../../latex/source-structure.mjs';
@@ -71,62 +70,6 @@ export function withEmptyWritingPaper(snapshot) {
   return {...snapshot,source:paper,files};
 }
 
-// These files are already-selected inputs. Snapshot preparation does not
-// run the tools which originally generated them.
-function cacheDirectory(value, fallback) {
-  if (value === undefined) return fallback;
-  if (value === null) return null;
-  const literal=value.replace(/^\{([^{}]*)\}$/, '$1').trim();
-  return literal==='.'||literal==='./' ? '' : referenceFilePath(null,literal);
-}
-
-function frozenMintedAttachments(source, known, mainFile) {
-  if (!/\bminted2?\b/.test(source)) return [];
-  const {packages,passedOptions}=packageConfiguration(source,{includeLoadInputs:true});
-  const paths=new Set();
-  for (const pkg of packages) {
-    if (pkg.opaque || !['minted','minted2'].includes(pkg.name)) continue;
-    const forwarded=passedOptions.filter(load=>load.name===pkg.name && load.scope==='document' &&
-      !load.opaque && load.from<pkg.from).flatMap(load=>load.options);
-    const options=[...forwarded,...pkg.effectiveOptions];
-    const frozen=options.findLast(option=>option.key==='frozencache');
-    if (!frozen || (frozen.value!==null && frozen.value!=='true')) continue;
-    const configured=options.findLast(option=>option.key==='cachedir');
-    const dirs=configured ? [cacheDirectory(configured.value)] : ['_minted','_minted-'+mainFile.slice(0,-4)];
-    for (const dir of dirs) {
-      if (dir===null || dir===undefined) continue;
-      const prefix=dir?dir+'/':'';
-      for (const path of known.keys()) {
-        if (path.startsWith(prefix) && /^[a-zA-Z0-9_.-]+\.(?:(?:highlight|style|index)\.minted|pygtex|pygstyle)$/.test(path.slice(prefix.length)))
-          paths.add(path);
-      }
-    }
-  }
-  return paths;
-}
-
-function attachedResourcePaths(source, known, mainFile) {
-  const paths=[];
-  for (const {command,path,options} of projectResourceReferences(source)) {
-    paths.push(path);
-    if (command!=='includesvg') continue;
-    const parsed=readOptionList(options);
-    const directory=parsed.findLast(option=>option.key==='inkscapepath');
-    const format=parsed.findLast(option=>option.key==='inkscapeformat');
-    if (format && format.value!=='pdf' && format.value!=='{pdf}') continue;
-    const dir=cacheDirectory(directory?.value,'svg-inkscape');
-    if (dir===null || ['svgdir','svgsubdir','jobdir','jobsubdir'].includes(dir)) continue;
-    const name=path.split('/').at(-1).replace(/\.svg$/i,'');
-    const prefix=(dir?dir+'/':'')+name+'_svg-';
-    for (const extension of ['raw.pdf','tex.pdf','tex.pdf_tex']) {
-      const cache=prefix+extension;
-      if (known.has(cache)) paths.push(cache);
-    }
-  }
-  paths.push(...frozenMintedAttachments(source,known,mainFile));
-  return paths;
-}
-
 // A standalone document may reference files from the user's attached folder.
 // Stage only dependencies already present as immutable, selected File objects.
 export async function nativeAttachedSnapshot(source,attachments,{filename='main.tex',engine}={}) {
@@ -136,52 +79,65 @@ export async function nativeAttachedSnapshot(source,attachments,{filename='main.
     try{return path!==mainFile&&projectPath(path)===path;}
     catch{return false;}
   }));
-  const pending=known.size?attachedResourcePaths(source,known,mainFile):[];
+  const pending=known.size?[...documentResourceReferences(source,known,{mainFile,engine})]:[];
+  const addPackages=(text,ownerPath)=>{
+    if(engine==='xelatex')for(const path of attachedPackagePaths(text,ownerPath,known))pending.push({path});
+  };
   // An arXiv-style submission may contain the finished bibliography as
   // its only bibliography input. The standalone buffer is called main.tex
   // internally, even when the file the user opened has a different name.
   const bibliographyPath=filename.split(/[\\/]/).pop().replace(/\.tex$/i,'.bbl');
-  if(/\.bbl$/i.test(bibliographyPath)&&known.has(bibliographyPath))pending.push(bibliographyPath);
-  if(engine==='xelatex')pending.push(...attachedPackagePaths(source,mainFile,known));
+  if(/\.bbl$/i.test(bibliographyPath)&&known.has(bibliographyPath))pending.push({path:bibliographyPath});
+  addPackages(source,mainFile);
   if((engine==='xelatex'||engine==='lualatex')&&known.size){
     // \includegraphics{plot} may name no extension and live under a
     // \graphicspath directory. Stage the file TeX will actually select.
     const graphics=graphicsReferenceConfiguration(source,{engine,ownerPath:mainFile});
     for(const reference of literalGraphicsReferences(source)){
       const resolution=resolveGraphicsReference(reference.path,{ownerPath:mainFile,config:graphics,assets:known});
-      if(resolution.status==='resolved')pending.push(resolution.path);
+      if(resolution.status==='resolved')pending.push({path:resolution.path});
     }
   }
   let total=encoder.encode(source).byteLength;
   if(total>limits.maxSourceBytes)throw new RangeError('Document source exceeds snapshot limit');
-  for(let index=0;index<pending.length;index++){
-    const wanted=pending[index].replace(/^\.\//,'');
-    const candidates=known.has(wanted)?[wanted]:
+  const expanded=new Set();
+  let rootPreamble;
+  for(const reference of pending){
+    const {auxiliaryRoot}=reference;
+    const wanted=reference.path.replace(/^\.\//,'');
+    const candidates=known.has(wanted)?[wanted]:auxiliaryRoot!==undefined?[]:
       [...known.keys()].filter(path=>path.replace(/\.[^./]+$/,'')===wanted);
-    if(candidates.length!==1||used.has(candidates[0]))continue;
+    if(candidates.length!==1)continue;
     const path=candidates[0],file=known.get(path);
-    const key=path.toLowerCase();
-    if(portable.has(key))throw new TypeError('Duplicate attached snapshot path');
-    used.add(path);portable.add(key);
-    if(files.length>=limits.maxFiles-1)throw new RangeError('Too many attached snapshot files');
-    const tex=/\.(?:tex|(?:pdf|eps|ps)_tex)$/i.test(path);
-    if(file.size>(tex?limits.maxSourceBytes:limits.maxFileBytes))
-      throw new RangeError('Attached file exceeds snapshot limit: '+path);
-    total+=file.size;
-    if(total>limits.maxTotalBytes)throw new RangeError('Attached snapshot exceeds total byte limit');
+    const scan=readsProjectReferences(reference,path);
+    const visit=scan ? path+'\0'+(auxiliaryRoot??'') : null;
+    if(used.has(path) && (!scan || expanded.has(visit)))continue;
     let resource=cachedAttachments.get(file);
-    if(!resource){
-      const bytes=new Uint8Array(await file.arrayBuffer());
-      if(bytes.byteLength!==file.size)throw new Error('Attached file changed while preparing the snapshot: '+path);
-      resource={bytes:Object.freeze(Array.from(bytes)),digest:await digestHex(bytes)};
-      cachedAttachments.set(file,resource);
+    if(!used.has(path)){
+      const key=path.toLowerCase();
+      if(portable.has(key))throw new TypeError('Duplicate attached snapshot path');
+      used.add(path);portable.add(key);
+      if(files.length>=limits.maxFiles-1)throw new RangeError('Too many attached snapshot files');
+      const tex=/\.(?:tex|(?:pdf|eps|ps)_tex)$/i.test(path);
+      if(file.size>(tex?limits.maxSourceBytes:limits.maxFileBytes))
+        throw new RangeError('Attached file exceeds snapshot limit: '+path);
+      total+=file.size;
+      if(total>limits.maxTotalBytes)throw new RangeError('Attached snapshot exceeds total byte limit');
+      if(!resource){
+        const bytes=new Uint8Array(await file.arrayBuffer());
+        if(bytes.byteLength!==file.size)throw new Error('Attached file changed while preparing the snapshot: '+path);
+        resource={bytes:Object.freeze(Array.from(bytes)),digest:await digestHex(bytes)};
+        cachedAttachments.set(file,resource);
+      }
+      files.push({path,bytes:resource.bytes});
+      manifest.push([path,resource.digest]);
     }
-    files.push({path,bytes:resource.bytes});
-    manifest.push([path,resource.digest]);
-    if(tex){
+    if(scan){
+      expanded.add(visit);
       const child=new TextDecoder().decode(Uint8Array.from(resource.bytes));
-      pending.push(...attachedResourcePaths(child,known,mainFile));
-      if(engine==='xelatex')pending.push(...attachedPackagePaths(child,path,known));
+      const preamble=auxiliaryRoot===undefined ? (rootPreamble??=parseDocument(source)?.start??'') : '';
+      pending.push(...documentResourceReferences(child,known,{mainFile,preamble,engine,auxiliaryRoot}));
+      if(auxiliaryRoot===undefined)addPackages(child,path);
     }
   }
   files.sort((left,right)=>left.path.localeCompare(right.path,'en'));

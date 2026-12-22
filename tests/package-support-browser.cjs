@@ -1,5 +1,8 @@
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
+const {mkdir,mkdtemp,readFile,rm,writeFile}=require('node:fs/promises');
+const {tmpdir}=require('node:os');
+const {basename,dirname,join,resolve}=require('node:path');
 const {createXeReferenceServer}=require('./xe-reference-page.cjs');
 
 const source=String.raw`\documentclass{article}
@@ -151,6 +154,75 @@ async function run(page,engine,url){
   assert.deepEqual(errors,[]);
 }
 
+
+function archiveFiles(bytes){
+  const files=new Map();
+  for(let position=0;position+30<=bytes.length&&bytes.readUInt32LE(position)===0x04034b50;){
+    const size=bytes.readUInt32LE(position+18),nameLength=bytes.readUInt16LE(position+26);
+    const data=position+30+nameLength+bytes.readUInt16LE(position+28);
+    files.set(bytes.toString('utf8',position+30,position+30+nameLength),bytes.subarray(data,data+size));
+    position=data+size;
+  }
+  return files;
+}
+
+async function checkProjectArchive(page){
+  const authored=[
+    '\\documentclass{article}',
+    '\\usepackage[inkscapepath={exports/}]{svg}',
+    '\\usepackage{xr,fancyvrb,fontspec,iftex}',
+    '\\usepackage[frozencache,cachedir=cache]{minted}',
+    '\\ifLuaTeX',
+    '\\setmainfont[Path=fonts/]{ArchiveLua.otf}',
+    '\\else',
+    '\\setmainfont[Path=fonts/]{ArchiveXe.otf}',
+    '\\fi',
+    '\\svgpath{{figures/}}',
+    '\\externaldocument[other-]{references/book}',
+    '\\begin{document}',
+    'Archive package check.',
+    '',
+    '\\input{section/drawing}',
+    '\\VerbatimInput{examples/source.tex}',
+    '\\end{document}',
+    '',
+  ].join('\n');
+  const expected=new Map([
+    ['section/drawing.tex','\\includesvg[inkscape=false]{diagram}\n'],
+    ['figures/diagram.svg','<svg xmlns="http://www.w3.org/2000/svg"/>'],
+    ['exports/diagram_svg-tex.pdf','Prepared PDF bytes'],
+    ['exports/diagram_svg-tex.pdf_tex','\\includegraphics{diagram_svg-tex.pdf}\n'],
+    ['examples/source.tex','\\input{not-a-dependency}\n'],
+    ['references/book.aux','\\@input{parts/child.aux}\n'],
+    ['references/parts/child.aux','\\newlabel{label}{{4}{1}}\n'],
+    ['cache/example.highlight.minted','Frozen highlight bytes'],
+    ['fonts/ArchiveLua.otf','Attached LuaLaTeX font bytes'],
+    ['fonts/ArchiveXe.otf','Attached XeLaTeX font bytes'],
+  ]);
+  const scratch=await mkdtemp(join(tmpdir(),'lineae-package-archive-'));
+  try{
+    for(const [name,contents] of [...expected,['unused.txt','Unused']]){
+      const path=join(scratch,name);
+      await mkdir(dirname(path),{recursive:true});
+      await writeFile(path,contents);
+    }
+    await page.locator('#file').setInputFiles({name:'archive.tex',mimeType:'text/plain',buffer:Buffer.from(authored)});
+    await page.getByText('Archive package check.',{exact:true}).first().waitFor();
+    await page.locator('button[data-group=files]').click();
+    const [picker]=await Promise.all([page.waitForEvent('filechooser'),page.locator('[data-tool=assets]').click()]);
+    await picker.setFiles(scratch);
+    const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#download').click()]);
+    const files=archiveFiles(await readFile(await download.path()));
+    assert.deepEqual([...files.keys()].sort(),['archive.tex',...expected.keys()].sort());
+    assert.equal(files.get('archive.tex').toString(),authored);
+    for(const [name,contents] of expected)assert.equal(files.get(name).toString(),contents,name);
+  }finally{
+    const path=resolve(scratch);
+    if(dirname(path)===resolve(tmpdir())&&basename(path).startsWith('lineae-package-archive-'))
+      await rm(path,{recursive:true,force:true});
+  }
+}
+
 (async()=>{
   const server=createXeReferenceServer();
   await new Promise(done=>server.listen(0,'127.0.0.1',done));
@@ -160,8 +232,9 @@ async function run(page,engine,url){
     for(const engine of ['xelatex','lualatex']){
       const page=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
       await run(page,engine,'http://127.0.0.1:'+server.address().port);
+      await checkProjectArchive(page);
       await page.close();
-      console.log('PASS: '+engine+' package fields, formula edits, undo and exact source');
+      console.log('PASS: '+engine+' package fields, formula edits, undo, exact source and archive attachments');
     }
   }finally{await browser?.close();server.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
