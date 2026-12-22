@@ -59,8 +59,8 @@ const source = `\\documentclass{article}\n\\begin{document}\n\n${before}\n\n\\be
 
     const hoverEdge = async (cell, edge) => {
       const box = await cell.boundingBox();
-      const x = edge === 'row' ? box.x + box.width / 2 : box.x + box.width - 3;
-      const y = edge === 'row' ? box.y + box.height - 3 : box.y + box.height / 2;
+      const x = edge === 'row' ? box.x + 3 : box.x + box.width - 3;
+      const y = edge === 'row' ? box.y + box.height - 3 : box.y + 3;
       await page.mouse.move(x, y);
       await page.waitForSelector(`.${edge === 'row' ? 'table-insert-row' : 'table-insert-column'}:not([hidden])`);
     };
@@ -75,7 +75,7 @@ const source = `\\documentclass{article}\n\\begin{document}\n\n${before}\n\n\\be
     await assertNoScroll(before, 'Hover insert row');
 
     // Hover "+ Column" handle.
-    await hoverEdge(cells.nth(6), 'column');
+    await hoverEdge(cells.first(), 'column');
     before = await scrollY();
     const colsBeforeHoverColumn = await colCount();
     await page.evaluate(() => document.querySelector('.table-insert-column').click());

@@ -101,5 +101,5 @@ export function appendObjectPreview(form,fields,inputs){
       new Map(bonds.map(([atom,input])=>[atom,input.value])),width,height);
   };
   for(const input of [...series,...atoms.map(atom=>atom.input),...bonds.map(([,input])=>input)])input.addEventListener('input',draw);
-  draw();
+  queueMicrotask(()=>{if(canvas.isConnected)draw();});
 }

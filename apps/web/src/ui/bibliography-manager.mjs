@@ -1,270 +1,275 @@
 import {createCitationLibrary} from '../editor/citation-library.js';
-import {icon} from '../editor/icons.js';
-import {getLanguage,localize,t} from './i18n.mjs';
-import {createModuleWindow} from './module-window.mjs';
+import {actions,bar,button,choiceRow,columns,disclosure,element,empty,group,input,local,search,split,status,submit,workspace} from './module-controls.mjs';
+import {t} from './i18n.mjs';
 
-const labels=['文献管理器','Bibliography Manager'];
 const id='bibliography-manager';
+const entryTypes=[
+  ['article',['期刊文章','Journal article']],['book',['图书','Book']],['incollection',['书中章节','Book chapter']],
+  ['inproceedings',['会议论文','Conference paper']],['thesis',['学位论文','Thesis']],['online',['网页','Online source']],
+  ['misc',['其他','Other']],
+];
+const otherTypes=[
+  ['inbook',['书中部分','Part of a book']],['phdthesis',['博士论文','Doctoral thesis']],['mastersthesis',['硕士论文','Master’s thesis']],
+  ['report',['报告','Report']],['techreport',['技术报告','Technical report']],['manual',['手册','Manual']],
+  ['proceedings',['会议论文集','Proceedings']],['unpublished',['未发表','Unpublished']],
+];
+const publication={
+  article:['journaltitle','volume','number','pages'],
+  book:['publisher','location','edition','isbn'],
+  inbook:['booktitle','editor','publisher','pages'],
+  incollection:['booktitle','editor','publisher','pages'],
+  inproceedings:['booktitle','eventtitle','publisher','pages'],
+  thesis:['institution','type'],
+  phdthesis:['school','type'],mastersthesis:['school','type'],
+  techreport:['institution','number'],
+  manual:['organization','edition'],proceedings:['editor','eventtitle','publisher'],
+  report:['institution','number'],
+  online:['organization','urldate'],
+};
+const fieldNames={
+  title:['标题','Title'],author:['作者','Authors'],year:['年份','Year'],date:['出版日期','Date'],
+  journaltitle:['期刊','Journal'],journal:['期刊','Journal'],volume:['卷','Volume'],number:['期或编号','Issue or number'],
+  pages:['页码','Pages'],publisher:['出版社','Publisher'],location:['出版地','Place'],address:['出版地','Place'],
+  edition:['版次','Edition'],isbn:['ISBN','ISBN'],issn:['ISSN','ISSN'],booktitle:['书名或论文集','Book or proceedings'],
+  editor:['编者','Editors'],eventtitle:['会议','Conference'],institution:['机构','Institution'],school:['学校','School'],
+  howpublished:['发布方式','How published'],type:['文献种类','Publication type'],organization:['机构','Organization'],urldate:['访问日期','Access date'],
+  doi:['DOI','DOI'],url:['网址','URL'],keywords:['关键词','Keywords'],abstract:['摘要','Abstract'],note:['备注','Note'],
+};
+const readField=field=>field?.value?.parts?.map(part=>part.value).join(' # ')??'';
 
-export function installBibliographyManager({read,commit}) {
-  const dialog=createModuleWindow(id,labels,'citation');
-  dialog.classList.add('bibliography-window');
-  dialog.insertAdjacentHTML('beforeend',`
-    <div class="module-tools" data-ui-search="compact">
-      <label data-ui-control="search"><input type="search" autofocus data-zh-title="搜索文献" data-en-title="Search references"
-        data-zh-placeholder="搜索键、标题、作者或年份" data-en-placeholder="Search key, title, author, or year"></label>
-      <select data-ui-control="select" data-source data-zh-title="文献文件" data-en-title="Bibliography file"></select>
-      <button type="button" data-ui-control="button" data-import data-zh="导入文件" data-en="Import files"></button>
-      <button type="button" data-ui-control="button" data-import-entries data-zh="导入条目" data-en="Import entries"></button>
-      <button type="button" data-ui-control="button" data-new data-zh="新增条目" data-en="New entry"></button>
-    </div>
-    <div class="module-body" data-ui-control="scrollbar">
-      <div class="module-list" data-ui-control="scrollbar">
-        <div class="module-row module-columns" aria-hidden="true">
-          <span data-zh="引用键" data-en="Citation key"></span>
-          <span data-zh="标题" data-en="Title"></span>
-          <span data-zh="年份" data-en="Year"></span>
-        </div>
-        <div class="module-rows"></div>
-        <details class="bibliography-diagnostics" hidden>
-          <summary data-zh="文献诊断" data-en="Bibliography diagnostics"></summary><ul></ul>
-        </details>
-      </div>
-      <div class="module-detail" data-ui-control="scrollbar">
-        <p class="module-prompt" data-zh="选择要编辑的条目" data-en="Select an entry to edit"></p>
-        <p class="module-status" role="status" hidden></p>
-        <form class="module-form" hidden>
-          <h3></h3>
-          <div class="module-options">
-            <label><span data-zh="引用键" data-en="Citation key"></span>
-              <input name="key" data-ui-control="field" required spellcheck="false"></label>
-            <label><span data-zh="条目类型" data-en="Entry type"></span>
-              <input name="type" data-ui-control="field" required spellcheck="false"></label>
-          </div>
-          <div class="bibliography-fields"></div>
-          <details><summary data-zh="添加字段" data-en="Add field"></summary>
-            <div class="bibliography-fields">
-              <label><span data-zh="字段名" data-en="Field name"></span><input name="fieldName" data-ui-control="field"></label>
-              <label><span data-zh="字段值" data-en="Field value"></span><textarea name="fieldValue" data-ui-control="field"></textarea></label>
-            </div>
-          </details>
-          <div class="module-actions">
-            <button type="button" data-ui-control="button" data-remove data-zh="删除条目" data-en="Delete entry"></button>
-            <button type="submit" data-ui-control="button" data-ui-primary data-zh="应用" data-en="Apply"></button>
-          </div>
-        </form>
-      </div>
-    </div>`);
-  document.body.append(dialog);
-  const find=selector=>dialog.querySelector(selector);
-  const sources=find('[data-source]'),search=find('[type=search]'),rows=find('.module-rows'),add=find('[data-new]');
-  const importFiles=find('[data-import]'),importEntries=find('[data-import-entries]');
-  const form=find('form'),fields=form.querySelector('.bibliography-fields'),status=find('[role=status]'),remove=find('[data-remove]');
-  const prompt=find('.module-prompt'),diagnostics=find('.bibliography-diagnostics');
-  search.before(icon('sourceFind'));
-
-  let context,library,selected,importing=false;
-  function report(message=''){
-    status.textContent=message;
-    status.hidden=!message;
-  }
-  function renderRows(){
-    rows.replaceChildren();
-    const matches=library.search(search.value,{file:sources.value});
-    if(!matches.length){
-      const empty=document.createElement('p');
-      empty.textContent=!sources.value?t('没有可用的 .bib 文件','No bibliography files'):
-        search.value.trim()?t('没有匹配的条目','No matching entries'):t('此文件没有文献条目','No entries in this file');
-      rows.append(empty);
-    }
-    for(const record of matches){
-      const row=document.createElement('button');
-      row.type='button';
-      row.className='module-row';
-      row.setAttribute('aria-pressed',String(record.sourceIndex===selected?.sourceIndex));
-      const key=document.createElement('code'),title=document.createElement('span'),year=document.createElement('span');
-      key.textContent=record.key;
-      title.textContent=record.title||record.type;
-      year.textContent=record.year;
-      row.title=[record.key,record.title,record.author,record.year].filter(Boolean).join(' · ');
-      row.append(key,title,year);
-      row.onclick=()=>edit(record,true);
-      rows.append(row);
-    }
-  }
-  function refresh(path=sources.value){
-    sources.replaceChildren(...library.sources.map(source=>new Option(source.file,source.file)));
-    if(library.getSource(path))sources.value=path;
-    sources.disabled=!sources.value||importing;
-    add.disabled=importEntries.disabled=!sources.value||importing;
-    importFiles.disabled=importing;
-    importFiles.hidden=!context.allowImport;
-    const issues=library.diagnostics(context.texSource);
-    const messages=issues.diagnostics.filter(issue=>issue.file===sources.value).map(issue=>issue.message);
-    for(const item of issues.citations?.missing??[])
-      messages.push(t('正文中缺少文献条目 ','Missing reference ')+item.key);
-    diagnostics.hidden=messages.length===0;
-    diagnostics.querySelector('ul').replaceChildren(...messages.map(message=>{
-      const item=document.createElement('li');
-      item.textContent=message;
-      return item;
-    }));
-    renderRows();
-  }
-  function resetEditor(){
-    selected=null;
-    form.hidden=true;
-    prompt.hidden=!sources.value;
-  }
-  function edit(record,focus=false){
-    selected=record;
-    form.hidden=false;
-    prompt.hidden=true;
-    remove.hidden=!record;
-    form.querySelector('h3').textContent=record?t('编辑条目','Edit entry'):t('新增条目','New entry');
-    form.elements.key.value=record?.key??'';
-    form.elements.type.value=record?.typeRaw??'misc';
-    form.elements.fieldName.value=form.elements.fieldValue.value='';
-    form.querySelector('details').open=false;
-    fields.replaceChildren();
-    for(const field of record?.entry.fields??[{name:'title'},{name:'author'},{name:'year'}]){
-      if(field.unparsed){
-        const raw=document.createElement('pre');
-        raw.textContent=field.raw;
-        fields.append(raw);
-        continue;
-      }
-      const label=document.createElement('label'),name=document.createElement('span'),input=document.createElement('textarea');
-      name.textContent=field.nameRaw??field.name;
-      input.dataset.field=field.name;
-      input.dataset.uiControl='field';
-      input.rows=2;
-      input.value=field.value?.parts?.map(part=>part.value).join(' # ')??'';
-      input.dataset.original=input.value;
-      label.append(name,input);
-      fields.append(label);
-    }
-    report();
-    renderRows();
-    if(focus)form.elements[record?'type':'key'].focus();
-  }
-  function update(operation,previous=library.exportState()){
-    try{
-      const result=operation();
-      if(!result.ok)throw new Error(result.error.message);
-      if(!commit(context,library.exportState()))throw new Error(t('文件已更改，请重新打开文献管理器','The file changed. Reopen Bibliography Manager to continue.'));
-      context=read();
-      report();
-      return true;
-    }catch(error){
-      library.restoreState(previous);
-      report(error.message);
-      return false;
-    }
-  }
-  function write(){
-    const {key,type,fieldName,fieldValue}=form.elements;
-    const patch=Object.create(null);
-    for(const input of fields.querySelectorAll('[data-field]'))
-      if(input.value!==input.dataset.original)patch[input.dataset.field]=input.value;
-    if(fieldName.value.trim())patch[fieldName.value.trim()]=fieldValue.value;
-    const path=sources.value, name=key.value.trim();
-    if(!update(()=>{
-      if(!selected)return library.addEntry(path,{key:name,type:type.value,fields:patch});
-      const options={occurrence:selected.occurrence};
-      const result=library.updateEntry(path,selected.key,{type:type.value,fields:patch},options);
-      if(!result.ok||name===selected.key)return result;
-      return library.renameEntry(path,selected.key,name,options);
-    }))return;
-    const next=library.search('',{file:path}).find(record=>record.key===name&&
-      (name!==selected?.key||record.sourceIndex===selected.sourceIndex));
-    refresh();
-    if(next)edit(next);
-  }
-  function deleteEntry(){
-    const {file,key,occurrence}=selected;
-    const preview=library.previewRemove(file,key,{occurrence});
-    if(!preview.ok){report(preview.error.message);return;}
-    const cited=library.diagnostics(context.texSource).citations?.cited?.includes(key);
-    const impact=(preview.danglingReferences??[]).map(item=>item.entryKey+'.'+item.field);
-    if(cited)impact.push(t('正文引用','document citations'));
-    const message=impact.length
-      ?t('删除后需检查这些引用：','References to check after deletion: ')+impact.join(', ')
-      :t('删除此条目？','Delete this entry?');
-    if(!window.confirm(key+'\n'+message))return;
-    if(!update(()=>library.removeEntry(file,key,{occurrence})))return;
-    resetEditor();
-    refresh();
-    add.focus();
-  }
-  async function importData(event,entriesOnly){
-    const files=Array.from(event.currentTarget.files);
-    event.currentTarget.value='';
-    if(!files.length||importing)return;
-    const request=context,path=sources.value,owner=library;
-    importing=true;
-    refresh();
-    try{
-      if(new Set(files.map(file=>file.name)).size!==files.length)
-        throw new Error(t('不能导入多个同名文献文件','Choose bibliography files with distinct names'));
-      const incoming=createCitationLibrary({registerAssets:false});
-      for(const file of files){
-        if(!/\.bib$/i.test(file.name))throw new Error(t('请选择 .bib 文件','Choose a .bib file'));
-        await incoming.addFile(file);
-      }
-      if(!dialog.open||request!==context)return;
-      if(entriesOnly){
-        const inputs=incoming.entriesForImport(files[0].name);
-        if(!update(()=>library.importEntries(path,inputs)))return;
-      }else{
-        const previous=library.exportState(),newSources=incoming.exportState().sources;
-        if(newSources.some(source=>library.getSource(source.path)))
-          throw new Error(t('已存在同名文献文件','A bibliography file with that name is already open'));
-        if(!update(()=>{
-          library.restoreState({...previous,sources:[...previous.sources,...newSources]});
-          return {ok:true};
-        },previous))return;
-        refresh(newSources.at(-1).path);
-      }
-      resetEditor();
-    }catch(error){
-      if(dialog.open&&request===context)report(error.message);
-    }finally{
-      if(dialog.open&&library===owner){importing=false;refresh();}
-    }
-  }
-
-  sources.onchange=()=>{resetEditor();report();refresh();};
-  search.oninput=renderRows;
-  add.onclick=()=>edit(null,true);
-  remove.onclick=deleteEntry;
-  form.onsubmit=event=>{event.preventDefault();write();};
-  function pickFiles(entriesOnly){
-    const picker=document.createElement('input');
-    picker.type='file';
-    picker.accept='.bib';
-    picker.multiple=!entriesOnly;
-    picker.onchange=event=>void importData(event,entriesOnly);
-    picker.click();
-  }
-  importFiles.onclick=()=>pickFiles(false);
-  importEntries.onclick=()=>pickFiles(true);
-
-  function show(){
-    if(dialog.open)return;
-    context=read();
-    library=createCitationLibrary({registerAssets:false});
+export function installBibliographyManager({read,commit}){
+  return workspace(id,['文献','Bibliography'],'citation',(view,dialog)=>{
+    let context=read(),library=createCitationLibrary({registerAssets:false}),selected,query='',usage,loading=false;
     library.restoreState(context.state);
-    dialog.lang=getLanguage();
-    localize(dialog);
-    search.value='';
-    importing=false;
-    report();
+    const path=input(['文献文件','Bibliography file'],'',{options:[]}),selection=input(['正文引用','Citations'],'all',{options:[
+      ['all',['所有条目','All entries']],['cited',['本文件已引用','Cited in this file']],['unused',['本文件未引用','Uncited in this file']],
+    ]});
+    const find=search(['搜索标题、作者、键或年份','Find title, author, key, or year'],value=>{query=value;draw();});
+    const kind=input(['类型','Type'],'',{options:[['',['所有类型','All types']],...entryTypes]});
+    const side=element('aside','bibliography-index'),list=element('div','module-choice-list'),detail=element('section','bibliography-detail');
+    const issues=element('div','bibliography-diagnostics'),feedback=status();
+    const add=button(['添加文献','Add reference'],()=>chooseType(),{glyph:'add',primary:true});
+    const importFiles=button(['打开 .bib','Open .bib'],()=>pick(false),{glyph:'folderOpen',quiet:true});
+    const append=button(['合并条目','Import into this file'],()=>pick(true),{glyph:'upload',quiet:true});
+    side.append(find,columns(kind.root,selection.root),list,issues);
+    view.append(bar(path.root,importFiles,append,add),feedback.node,split(side,detail));
+    function refresh(file=path.control.value){
+      path.control.replaceChildren(...library.sources.map(source=>new Option(source.file,source.file)));
+      if(library.getSource(file))path.control.value=file;
+      const present=Boolean(path.control.value);
+      path.control.disabled=!present||loading;
+      add.disabled=append.disabled=!present||loading;
+      importFiles.hidden=!context.allowImport;
+      importFiles.disabled=loading;
+      usage=library.diagnostics(context.texSource);
+      draw();
+    }
+    function draw(){
+      const cited=new Set(usage?.citations?.cited??[]);
+      const entries=library.search(query,{file:path.control.value}).filter(entry=>
+        (!kind.control.value||entry.type.toLowerCase()===kind.control.value)&&
+        (selection.control.value==='all'||(selection.control.value==='cited')===cited.has(entry.key)));
+      list.replaceChildren(...entries.map(record=>choiceRow(record.title||record.key,
+        [record.author,record.year,record.key].filter(Boolean).join(' · '),
+        ()=>edit(record),{active:record.sourceIndex===selected?.sourceIndex&&record.file===selected?.file})));
+      if(!entries.length)list.append(empty(!path.control.value?['没有打开的 .bib 文件。','No bibliography file is open.']:
+        ['没有符合条件的条目。','No references match this view.']));
+      const messages=usage?.diagnostics.filter(item=>item.file===path.control.value).map(item=>item.message)??[];
+      for(const item of usage?.citations?.missing??[])messages.push(t('找不到引用键 ','Unresolved citation ')+item.key);
+      issues.replaceChildren();
+      if(messages.length){
+        const nodes=messages.map(message=>element('li','',message));
+        const ul=element('ul');
+        ul.append(...nodes);
+        issues.append(disclosure(t('需检查 '+messages.length+' 项',messages.length+' bibliography issues'),ul));
+      }
+    }
+    function chooseType(){
+      feedback.show();
+      detail.replaceChildren(element('h3','',['选择文献类型','Choose a reference type']));
+      const chooser=element('div','bibliography-type-chooser');
+      for(const [type,label] of entryTypes)chooser.append(button(label,()=>edit(null,type),{quiet:true,glyph:'citation'}));
+      detail.append(chooser);
+    }
+    function edit(record,initial='misc'){
+      selected=record;
+      draw();
+      feedback.show();
+      detail.replaceChildren();
+      if(record===undefined){
+        detail.append(empty(path.control.value?['选择现有文献，或添加条目。','Select a reference or choose Add reference.']:
+          ['请先打开文献文件。','Open a bibliography file to edit its references.']));
+        return;
+      }
+      const form=element('form','module-form'),existing=new Map((record?.entry.fields??[]).filter(field=>!field.unparsed).map(field=>[field.name,field]));
+      const typeOptions=[...entryTypes,...otherTypes];
+      const originalType=record?.typeRaw??initial;
+      if(!typeOptions.some(([type])=>type===originalType))typeOptions.push([originalType,originalType]);
+      typeOptions.push([':custom',['自定义类型','Custom type']]);
+      const type=input(['条目类型','Entry type'],originalType,{options:typeOptions});
+      const customType=input(['自定义类型','Custom type'],'',{code:true});
+      const referenceType=()=>type.control.value===':custom'?customType.control.value.trim():type.control.value;
+      const key=input(['引用键','Citation key'],record?.key??'',{code:true,required:true});
+      const current=element('div','bibliography-entry-summary');
+      current.append(element('h3','module-record-name',record?.title??t('添加文献','Add reference')));
+      if(record){
+        const linked=usage.citations?.cited?.includes(record.key);
+        current.append(element('p','module-note',linked?['本文件已引用此条目','Cited in this file']:record.key));
+      }
+      detail.append(current,form);
+      const panels=element('div','module-stack'),inputs=new Map();
+      const customNames=element('div','module-stack');
+      const addField=button(['添加其他字段','Add another field'],()=>addCustom(),{glyph:'add',quiet:true});
+      form.append(columns(key.root,type.root,customType.root),panels,disclosure(['其他字段','Other fields'],customNames,addField));
+      function field(name){
+        if(inputs.has(name))return inputs.get(name).root;
+        const original=existing.get(name);
+        const writable=(record?.entry.fields??[]).filter(item=>item.name===name).length<=1;
+        const item=input(fieldNames[name]??(original?.nameRaw??name),readField(original),{lines:['title','abstract','note'].includes(name)?2:0,readOnly:!writable});
+        item.original=item.control.value;
+        inputs.set(name,item);
+        return item.root;
+      }
+      function arrange(){
+        const custom=type.control.value===':custom';
+        customType.root.hidden=!(customType.control.required=custom);
+        const activeType=referenceType().toLowerCase();
+        const main=['title','author',existing.has('date')&&!existing.has('year')?'date':'year'];
+        const references=(publication[activeType]??['howpublished']).map(name=>{
+          if(name==='journaltitle'&&existing.has('journal')&&!existing.has('journaltitle'))return 'journal';
+          if(name==='location'&&existing.has('address')&&!existing.has('location'))return 'address';
+          return name;
+        });
+        const links=['doi','url'];
+        panels.replaceChildren(group(['著录信息','Reference'],field(main[0]),columns(...main.slice(1).map(field))),
+          group(['出版信息','Publication'],columns(...references.map(field))),
+          disclosure(['查找与备注','Links and notes'],columns(...links.map(field)),field('keywords'),field('note')));
+        const known=new Set([...main,...references,...links,'keywords','note']);
+        for(const [name,item] of inputs){
+          if(!known.has(name))customNames.append(item.root);
+        }
+        for(const [name] of existing)if(!known.has(name))customNames.append(field(name));
+        if(existing.has('doi')||existing.has('url'))panels.querySelector('details').open=true;
+      }
+      const extra=[];
+      function addCustom(){
+        const name=input(['字段名','Field name'],'',{code:true});
+        const value=input(['字段值','Field value'],'',{code:true,lines:2});
+        const row=element('div','module-custom-field'),entry={name,value};
+        const remove=button(['移除此字段','Remove field'],()=>{
+          extra.splice(extra.indexOf(entry),1);
+          row.remove();
+          addField.focus();
+        },{glyph:'delete',iconOnly:true});
+        row.append(columns(name.root,value.root),remove);
+        customNames.append(row);
+        extra.push(entry);
+        name.control.focus();
+      }
+      type.control.onchange=customType.control.onchange=arrange;
+      arrange();
+      if(record){
+        const unsupported=record.entry.fields.filter(field=>field.unparsed);
+        if(unsupported.length)form.append(disclosure(['保留的 BibTeX 字段','Preserved BibTeX fields'],
+          ...unsupported.map(field=>element('pre','module-source-preview',field.raw))));
+      }
+      const remove=record?button(['删除条目','Delete entry'],()=>removeEntry(record),{glyph:'delete',quiet:true}):null;
+      form.append(actions(...(remove?[remove]:[]),button(record?['保存条目','Save reference']:['保存新条目','Add to bibliography'],null,{type:'submit',primary:true})));
+      submit(form,feedback,()=>{
+        const newKey=key.control.value.trim(),file=path.control.value,patch=Object.create(null);
+        for(const [name,{control,original}] of inputs)if(control.value!==original)patch[name]=control.value;
+        const names=new Set(inputs.keys());
+        for(const item of extra){
+          const name=item.name.control.value.trim().toLowerCase();
+          if(!name&&!item.value.control.value)continue;
+          if(!/^[a-z][a-z0-9_-]*$/.test(name)||names.has(name))throw new Error('name');
+          names.add(name);
+          patch[name]=item.value.control.value;
+        }
+        if(record&&record.key!==newKey&&usage.citations?.cited?.includes(record.key)&&
+           !window.confirm(t('修改后，正文中现有引用仍使用旧键。继续？','Existing in-text citations will still use the old key. Rename the bibliography entry?')))return;
+        if(!update(()=>{
+          if(!record)return library.addEntry(file,{key:newKey,type:referenceType(),fields:patch});
+          const options={occurrence:record.occurrence};
+          const result=library.updateEntry(file,record.key,{type:referenceType(),fields:patch},options);
+          return !result.ok||newKey===record.key?result:library.renameEntry(file,record.key,newKey,options);
+        }))return;
+        refresh(file);
+        edit(library.search('',{file}).find(item=>item.key===newKey&&(newKey!==record?.key||item.sourceIndex===record.sourceIndex)));
+      });
+      if(!record)key.control.focus();
+    }
+    function update(operation,previous=library.exportState()){
+      try{
+        const result=operation();
+        if(!result.ok)throw new Error(result.error.message);
+        if(!commit(context,library.exportState()))throw new Error('stale');
+        context=read();
+        feedback.show();
+        return true;
+      }catch(error){
+        library.restoreState(previous);
+        feedback.show(error);
+        return false;
+      }
+    }
+    function removeEntry(record){
+      const {file,key,occurrence}=record;
+      const intent=library.previewRemove(file,key,{occurrence});
+      if(!intent.ok){feedback.show(intent.error.message);return;}
+      const impact=(intent.danglingReferences??[]).map(item=>item.entryKey+'.'+item.field);
+      if(usage.citations?.cited?.includes(key))impact.push(t('此文件的正文引用','citations in this file'));
+      const prompt=impact.length?t('删除后需检查 ', 'Check these uses after deletion: ')+impact.join(', '):
+        t('删除文献条目？','Delete this reference?');
+      if(!window.confirm(key+'\n'+prompt))return;
+      if(update(()=>library.removeEntry(file,key,{occurrence}))){
+        refresh(file);
+        edit(library.search('',{file})[0]);
+      }
+    }
+    function pick(entriesOnly){
+      const picker=document.createElement('input');
+      picker.type='file';
+      picker.accept='.bib';
+      picker.multiple=!entriesOnly;
+      picker.onchange=()=>void importData([...picker.files],entriesOnly);
+      picker.click();
+    }
+    async function importData(files,entriesOnly){
+      if(!files.length||loading)return;
+      const snapshot=context,target=path.control.value;
+      loading=true;
+      refresh(target);
+      try{
+        const incoming=createCitationLibrary({registerAssets:false});
+        if(new Set(files.map(file=>file.name)).size!==files.length)throw new Error(t('请选择名称不同的文件。','Choose files with distinct names.'));
+        for(const file of files){
+          if(!/\.bib$/i.test(file.name))throw new Error(t('请选择 .bib 文件。','Choose a .bib file.'));
+          await incoming.addFile(file);
+        }
+        if(!dialog.open||!path.root.isConnected||snapshot!==context)return;
+        if(entriesOnly){
+          if(!update(()=>library.importEntries(target,incoming.entriesForImport(files[0].name))))return;
+        }else{
+          const previous=library.exportState(),sources=incoming.exportState().sources;
+          if(sources.some(source=>library.getSource(source.path)))throw new Error(t('已打开同名文件。','A file with that name is already open.'));
+          if(!update(()=>{
+            library.restoreState({...previous,sources:[...previous.sources,...sources]});
+            return {ok:true};
+          },previous))return;
+          refresh(sources.at(-1).path);
+        }
+        edit(library.search('',{file:path.control.value})[0]);
+      }catch(error){
+        if(dialog.open&&path.root.isConnected&&snapshot===context)feedback.show(error);
+      }finally{
+        loading=false;
+        if(dialog.open&&path.root.isConnected)refresh();
+      }
+    }
+    path.control.onchange=()=>{refresh();edit(library.search('',{file:path.control.value})[0]);};
+    kind.control.onchange=selection.control.onchange=draw;
     refresh(context.activePath);
-    resetEditor();
-    dialog.showModal();
-    find('.module-body').scrollTop=0;
-    find('.module-list').scrollTop=0;
-  }
-  return {id,labels,icon:'citation',show};
+    edit(library.search('',{file:path.control.value})[0]);
+  });
 }

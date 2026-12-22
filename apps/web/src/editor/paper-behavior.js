@@ -1614,6 +1614,16 @@ export const PaperBehavior = Extension.create({
           parseHTML: element => Number(element.dataset.tableScale) || 1,
           renderHTML: attributes => ({ 'data-table-scale': String(attributes.tableScale ?? 1) }),
         },
+        tableGap: {
+          default: null,
+          parseHTML: element => Number(element.dataset.tableGap) || null,
+          renderHTML: attrs => attrs.tableGap ? { 'data-table-gap': attrs.tableGap } : {},
+        },
+        tableOffset: {
+          default: null,
+          parseHTML: element => element.hasAttribute('data-table-offset') ? Number(element.dataset.tableOffset) : null,
+          renderHTML: attrs => attrs.tableOffset == null ? {} : { 'data-table-offset': attrs.tableOffset },
+        },
         captionEnabled: {
           default: false,
           parseHTML: element => element.dataset.captionEnabled === 'true',

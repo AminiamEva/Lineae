@@ -26,17 +26,46 @@ try {
     replaceOnce('Math.ceil('+value+'*100)/100','Math.round('+value+'*1e5)/1e5');
   }
   replaceOnce('let r=Math.ceil(100*t)/100;return r===0','let r=Math.round(1e5*t)/1e5;return r===0');
+  // MathLive's atom hit boxes are inset by one viewport pixel (ic). Undo
+  // those offsets for the selection only. Preserve fractional positions
+  // through CSS zoom, even on a field only a few pixels wide.
+  const scale='function lineaeScale(el){return el.getBoundingClientRect().width/parseFloat(getComputedStyle(el).width)||1}';
+  replaceOnce('function nc(t,e,r){',scale+'function nc(t,e,r){');
+  replaceOnce('let c=r.offsetWidth,u=r.getBoundingClientRect().width;return n=Math.floor(u)/c,isNaN(n)&&(n=1),n',
+    'return n=lineaeScale(r)');
+  replaceOnce('o=n.offsetWidth,s=Math.floor(n.getBoundingClientRect().width)/o;s=isNaN(s)?1:s;',
+    's=lineaeScale(n);');
+  replaceOnce('n=e.right-e.left,o=e.bottom-e.top,a=Math.ceil(e.left-i.left+t.field.scrollLeft*r),s=Math.ceil(e.top-i.top)',
+    'n=e.right-e.left+1,o=e.bottom-e.top,a=e.left-i.left+t.field.scrollLeft*r,s=e.top-i.top+1');
+  replaceOnce('Math.ceil(c.right-c.left)}px','c.right-c.left}px');
+  replaceOnce('Math.max(1,Math.ceil(c.bottom-c.top-1))}px','Math.max(1,c.bottom-c.top)}px');
+  // Keep hit-testing and drag tracking in the same coordinates as the
+  // atom rectangles. A WebKit page can report unzoomed DOMRects.
+  replaceOnce('c=e.clientX,u=e.clientY,m=Date.now(),d=r.field',
+    'z=t.host?.lineaePointerScale?.()||1,c=e.clientX/z,u=e.clientY/z,m=Date.now(),d=r.field');
+  replaceOnce('let H=T.clientX,ie=T.clientY,X=Oc(T)', 'let H=T.clientX/z,ie=T.clientY/z,X=Oc(T)');
+  replaceOnce('wo(r,T.clientX,T.clientY,{bias:0})', 'wo(r,H,ie,{bias:0})');
+  // Let the editor draw the default placeholder at the size MathLive
+  // actually reserved for it, independently of the OS fallback font.
+  replaceOnce('r=this.createBox(e),this.caret&&(r.classes+=" ML__placeholder-selected")',
+    'r=this.createBox(e),this.value==="▢"&&(r.classes+=" lineae-placeholder"),this.caret&&(r.classes+=" ML__placeholder-selected")');
   // Use LaTeX's optical sizes during box construction, including operator
   // limits and radicals. CSS-only scaling leaves parent struts unchanged.
   replaceOnce('get effectiveFontSize(){return Math.max(Un',
     'get effectiveFontSize(){if(this.size===5&&this.mathstyle.sizeDelta<0&&!this.getRegister("lineaeXeAlphabet")){'+
-    'let pt=this.getRegister("lineaeMathPt");if(pt>10)return Math.max((this.mathstyle.sizeDelta===-3?8:6)/pt,this.minFontScale)}return Math.max(Un');
+    'let pt=this.getRegister("lineaeMathPt");if(pt>10)return Math.max((this.mathstyle.sizeDelta===-3?(pt<10.95?7:8):(pt<10.95?5:6))/pt,this.minFontScale)}return Math.max(Un');
   replaceOnce('let a=e.scalingFactor;return this.scale=a',
     'let a=e.scalingFactor;if(a<1&&e.mathstyle.sizeDelta<0)this.classes+=e.mathstyle.sizeDelta===-3?" lineae-script":" lineae-scriptscript";return this.scale=a');
   // cmsy8 has different drops from the cmsy7 metrics built into MathLive.
   replaceOnce('get metrics(){return this.mathstyle.metrics}',
-    'get metrics(){let m=this.mathstyle.metrics;return this.mathstyle.sizeDelta===-3&&this.getRegister("lineaeMathPt")>10?'+
+    'get metrics(){let m=this.mathstyle.metrics;return this.mathstyle.sizeDelta===-3&&this.getRegister("lineaeMathPt")>=10.95?'+
     '{...m,supDrop:.39583,subDrop:.0625,sup1:.41542,sup2:.35292,sup3:.28472,sub1:.125,sub2:.25,defaultRuleThickness:.045}:m}');
+  // A plus in a right-hand limit uses cmr5, taller than the text-size
+  // plus. Its height contributes to TeX's lower limit clearance.
+  replaceOnce('let a=e.scalingFactor;if(a<1',
+    'let a=e.scalingFactor;if(e.mathstyle.sizeDelta===-4&&e.getRegister("lineaeMathPt")<10.95&&'+
+    'e.getRegister("lineaeMathPt")&&(this.value==="+"||this.children?.length===1&&this.children[0].value==="+"))'+
+    '{this.height=.666675;this.depth=.166675}if(a<1');
   // Plain parentheses are characters, unlike extensible delimiters.
   replaceOnce('this.getFinalBaseElement().type==="mord"',
     '["mord","mopen","mclose"].includes(this.getFinalBaseElement().type)');
@@ -56,10 +85,19 @@ try {
     'if(!a)return;if((s.value===","||s.value===".")&&a.classes?.includes("ML__mathit")&&e.getRegister("lineaeMathPt")){'+
     'let k=/^[VWY]$/.test(a.value)?3:/^[FJPU]$/.test(a.value)?2:/^[CHKMNSTXZfjr]$/.test(a.value)?1:0;'+
     'if(k)s.setStyle("margin-left",-k*(e.getRegister("lineaeMathPt")===12 ? .0544 : 1/18),"em")}let l=a.type,c=s.isTight');
-  // A script-size radical that fits in the local symbol font stays in
-  // that font. MathLive compares local em with text-sized delimiters.
+  // Reopening a saved formula gives us \sqrt{} instead of a live
+  // placeholder. Keep room for the cursor without changing the atoms.
+  replaceOnce('s.height=o,s.softWidth=i.width;',
+    'if(this.hasEmptyBranch("body")){i.classes+=" lineae-empty-radicand";i.width=.8;i.height=.7;i.depth=.2;i.setStyle("display","inline-block");i.setStyle("min-width",.8,"em")}s.height=o,s.softWidth=i.width;');
+  // A radical's raised index can be taller than its sign. Preserve the
+  // aggregate bounds so the field and its line reserve the whole index.
+  replaceOnce('x.height=d.height,x.depth=d.depth,this.caret&&(x.caret=this.caret)',
+    'this.caret&&(x.caret=this.caret)');
+  // The final quarter-rule of clearance above a script-size radical is
+  // outside its sign. Exclude it when choosing the local one-em glyph,
+  // or a placeholder selects a full-size sign inside a tiny root index.
   replaceOnce('let s=jf(Za(e),r,a,n),l=new B',
-    'let s=e==="\\\\surd"&&n.isTight&&r<=1&&n.getRegister("lineaeMathPt")?'+
+    'let s=e==="\\\\surd"&&n.isTight&&r<=1+n.metrics.defaultRuleThickness/4&&n.getRegister("lineaeMathPt")?'+
     '{type:"small",mathstyle:n.mathstyle.sizeDelta===-3?"scriptstyle":"scriptscriptstyle"}:jf(Za(e),r,a,n),l=new B');
   // TeX reserves one rule thickness above the radical bar as well as
   // the bar itself. Keep the sign and the bar on the same baseline.

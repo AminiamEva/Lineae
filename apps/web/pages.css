@@ -386,7 +386,6 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
 .ProseMirror table[data-border-mode="outer"] { border:var(--table-rule-width) solid currentColor; }
 .ProseMirror table[data-border-mode="horizontal"] :is(td,th) { border-inline:0; border-block-width:var(--table-rule-width); }
 .lineae-multi-selected { background:var(--lineae-selected); }
-.ProseMirror .column-resize-handle { position:absolute; right:-2px; top:0; bottom:0; width:4px; background:var(--lineae-focus); pointer-events:none; }
 .resize-cursor { cursor:col-resize; }
 .ProseMirror .math-display { display:flex; justify-content:center; align-items:center; margin:.6em 0; min-height:1.5em; }
 .ProseMirror { counter-reset:lineae-equation; }
@@ -413,10 +412,20 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
 .ProseMirror .footnote-node { display:inline-block; padding:0 .2em; border-radius:4px; background:var(--lineae-hover); color:var(--lineae-ink); font-size:.72em; vertical-align:super; cursor:pointer; user-select:none; }
 .ProseMirror .marginnote-node { display:inline-block; width:0; height:0; overflow:hidden; vertical-align:baseline; user-select:none; }
 .ProseMirror :is(.cite-node,.footnote-node):hover { background:var(--lineae-selected); }
-.table-select-handle { position:fixed; z-index:20; width:20px; height:26px; border-radius:6px; border:1px solid var(--lineae-border); background:var(--lineae-floating); color:var(--lineae-muted); font:16px/22px sans-serif; cursor:pointer; box-shadow:0 1px 4px var(--lineae-shadow-soft); padding:0; }
+.table-select-handle { position:fixed; z-index:20; width:20px; height:20px; border-radius:6px; border:1px solid var(--lineae-border); background:var(--lineae-floating); color:var(--lineae-muted); font:16px/18px sans-serif; translate:-100% -100%; cursor:grab; padding:0; }
 .table-select-handle:hover { background:var(--lineae-selected); color:var(--lineae-on-selected); }
-.table-insert-row { position:fixed; z-index:20; width:22px; height:22px; border-radius:50%; border:1px solid var(--lineae-focus); background:var(--lineae-raised); color:var(--lineae-on-selected); font:16px/1 sans-serif; cursor:pointer; box-shadow:0 1px 4px var(--lineae-shadow-soft); padding:0; }
-.table-insert-row:hover { background:var(--lineae-hover); }
+.table-insert-row,.table-insert-column {
+  position:fixed; z-index:20; translate:-50% -50%; box-sizing:border-box;
+  width:22px; height:22px; padding:0; border-radius:50%; border:1px solid var(--lineae-focus);
+  background:var(--lineae-raised); color:var(--lineae-on-selected); font-size:0; cursor:pointer;
+}
+:is(.table-insert-row,.table-insert-column)::before,
+:is(.table-insert-row,.table-insert-column)::after {
+  content:""; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+  width:10px; height:2px; border-radius:1px; background:currentColor; pointer-events:none;
+}
+:is(.table-insert-row,.table-insert-column)::after { width:2px; height:10px; }
+:is(.table-insert-row,.table-insert-column):hover { background:var(--lineae-selected); }
 .ProseMirror blockquote { margin:.6em 0; padding-left:1em; border-left:3px solid var(--lineae-divider); }
 .ProseMirror blockquote[data-latex-environment] { border-left:0; padding:0; }
 .ProseMirror blockquote[data-environment-frame] {
@@ -570,15 +579,9 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
 .table-caption-widget .table-caption-text { display:inline; overflow-wrap:anywhere; }
 .table-caption-widget[data-caption-numbered="true"] { counter-increment:lineae-table; }
 .ProseMirror .math-selected { background:var(--lineae-selected); border-radius:3px; }
-/* The placeholder glyph paints beyond MathLive's strut. Extend only the selection ink. */
-.ProseMirror .math-display.math-selected[data-latex*="\\placeholder{"] {
-  box-shadow:0 -.25em var(--lineae-selected), 0 .15em var(--lineae-selected);
-}
 .ProseMirror { position:relative; }
 .ProseMirror .label-node { position:absolute; right:calc(100% + 8px); padding:0 2px; border-radius:3px; background:transparent; color:var(--lineae-muted); font-size:.72em; opacity:.35; cursor:pointer; user-select:none; white-space:nowrap; }
 .ProseMirror .label-node:hover,.ProseMirror .label-node:focus-within { opacity:.85; background:var(--lineae-hover); }
-.table-insert-column { position:fixed; z-index:20; width:22px; height:22px; border-radius:50%; border:1px solid var(--lineae-focus); background:var(--lineae-raised); color:var(--lineae-on-selected); font:16px/1 sans-serif; cursor:pointer; box-shadow:0 1px 4px var(--lineae-shadow-soft); padding:0; }
-.table-insert-column:hover { background:var(--lineae-hover); }
 .editor-dialog-backdrop { position:fixed; inset:0; z-index:1600; display:flex; align-items:center; justify-content:center; background:var(--lineae-scrim); }
 .editor-dialog { width:min(380px,90vw); display:flex; flex-direction:column; gap:10px; padding:16px; border-radius:12px; background:var(--lineae-raised); box-shadow:0 10px 40px var(--lineae-shadow-strong); border:1px solid var(--lineae-border); }
 .editor-dialog label { font-weight:600; }
@@ -785,9 +788,10 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
   .document-status-metrics,.document-status-counts { gap:5px!important; }
   .document-status-metrics:has(.tex-foot:not([hidden])) { max-width:40vw; }
   .document-status-page { padding-inline-end:5px; }
-  :is(.document-status-page,.document-status-words,.document-status-characters) { font-size:0; }
+  /* WebKit reserves tabular digit advances even in the zero-size long label. */
+  :is(.document-status-page,.document-status-words,.document-status-characters) { font-size:0; font-variant-numeric:normal; }
   :is(.document-status-page,.document-status-words,.document-status-characters)::after {
-    content:attr(data-short); font-size:12px;
+    content:attr(data-short); font-size:12px; font-variant-numeric:tabular-nums;
   }
   .document-status .document-zoom { gap:3px; }
   .document-zoom input[type=range] { display:none; }
@@ -1335,6 +1339,17 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .table-option input[type=checkbox] { margin:0; }
 .table-option input[type=number] { width:52px; }
 .table-caption-field input { width:180px; }
+.table-size-picker { position:fixed; z-index:1302; padding:10px; border:1px solid var(--lineae-border); border-radius:9px; background:var(--lineae-raised); color:var(--lineae-ink); font:13px system-ui; }
+.table-size-picker output { display:block; padding:0 3px 7px; font-variant-numeric:tabular-nums; }
+.table-size-grid { display:grid; grid-template-columns:repeat(10,min(23px,8vw,8vh)); touch-action:none; }
+.table-size-grid button { display:grid; width:100%; aspect-ratio:1; padding:2px; border:0; background:transparent; cursor:pointer; }
+.table-size-grid button::before { content:''; border:1px solid var(--lineae-border); border-radius:2px; }
+.table-size-grid button[data-picked]::before { border-color:var(--lineae-focus); background:var(--lineae-selected); }
+.table-size-picker > button { width:100%; margin-top:6px; padding:6px 3px; background:transparent; border:0; border-top:1px solid var(--lineae-divider); color:inherit; text-align:start; font:inherit; cursor:crosshair; }
+.table-size-picker > button:hover { background:var(--lineae-selected); }
+.table-draw-layer { position:fixed; inset:0; z-index:1302; cursor:crosshair; touch-action:none; }
+.table-draw-layer > div[data-size] { position:absolute; color:var(--lineae-focus); border:1px solid currentColor; background-image:linear-gradient(to right,currentColor 1px,transparent 1px),linear-gradient(currentColor 1px,transparent 1px); }
+.table-draw-layer > div::before { content:attr(data-size); position:absolute; bottom:100%; padding:4px; background:var(--lineae-raised); color:var(--lineae-ink); font:12px system-ui; white-space:nowrap; }
 .table-line-controls { position:fixed; z-index:18; pointer-events:none; }
 .table-line-toggle { position:absolute; display:grid; place-items:center; width:15px; height:15px; padding:0; border:1px solid var(--lineae-border); border-radius:3px; background:var(--lineae-hover); color:var(--lineae-on-selected); font:11px/1 monospace; opacity:1; pointer-events:auto; cursor:pointer; transition:opacity .12s ease; }
 .table-line-toggle:hover { background:var(--lineae-hover); }
@@ -1568,7 +1583,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .ProseMirror > .tableWrapper > table[data-float-centered]:not([data-table-align]) { margin-inline:auto; }
 /* A bare tabular starts at the paragraph indent. Floats and explicitly aligned tables own their alignment. */
 .document-page .ProseMirror > .tableWrapper:has(> table[data-atomic-tabular]:not([data-table-align],[data-float-environment],[data-longtable])) { margin-inline:var(--tex-paragraph-indent) auto; }
-.native-tex-hybrid .document-page .ProseMirror > .tableWrapper:has(> table[data-border-mode="grid"]:not([data-table-align],[data-float-environment],[data-longtable],[data-float-centered],[data-caption-enabled],[data-placement],[data-tabularx],[data-tblr])) { margin-inline:var(--tex-paragraph-indent) auto; }
+.document-page .ProseMirror > .tableWrapper:has(> table[data-border-mode="grid"]:not([data-table-align],[data-float-environment],[data-longtable],[data-float-centered],[data-caption-enabled],[data-placement],[data-tabularx],[data-tblr])) { margin-inline:var(--tex-paragraph-indent) auto; }
 /* A caption widget is the existing sibling that marks a table float; a bare
    tabular has none and keeps zero block margin. \textfloatsep/\intextsep/
    \floatsep are the global float lengths already exposed as --image-*
@@ -3353,3 +3368,13 @@ html:not([data-full-desktop-ribbon]) header[data-desktop-chrome] .ribbon > .tool
 .tex-literal-glyph::after{content:attr(data-tex-glyph);font:var(--tex-literal-font);line-height:0;white-space:pre;}
 .tex-literal-trailing{font-size:0;letter-spacing:0;line-height:0;}
 .document-page[data-engine="xelatex"] .ProseMirror [data-raw-comment]{display:none;height:0;min-height:0;margin:0;padding:0;font-size:0;line-height:0;}
+.document-page .ProseMirror table[data-fixed-paragraphs]:not([data-standard-tabular]) { width:var(--paragraph-table); table-layout:fixed; }
+.document-page .ProseMirror table[data-fixed-paragraphs]:not([data-standard-tabular]) > colgroup > col { width:var(--paragraph-column)!important; }
+.document-page .ProseMirror table[data-fixed-paragraphs] :is(td,th) > p { overflow-wrap:anywhere; }
+.table-resize-controls { position:absolute; z-index:10; pointer-events:none; }
+.table-resize-handle,.table-column-resize { position:absolute; pointer-events:auto; touch-action:none; }
+.table-resize-handle { right:-9px; bottom:-9px; width:10px; height:10px; border:1px solid var(--lineae-focus); background:var(--lineae-document-paper); cursor:nwse-resize; }
+.table-column-resize { top:0; height:100%; width:5px; margin-left:-2.5px; cursor:col-resize; }
+.table-resize-guide { position:absolute; top:0; height:100%; border-left:1px solid var(--lineae-focus); }
+.table-resize-guide[data-corner] { border:1px solid var(--lineae-focus); }
+.table-move-guide { position:fixed; z-index:21; pointer-events:none; border:1px dashed var(--lineae-focus); border-top-style:solid; box-sizing:border-box; }

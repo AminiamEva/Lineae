@@ -1,3 +1,5 @@
+import {layoutScale} from '../typesetting/layout-geometry.js';
+
 // A whole document can mount thousands of MathLive fields in one synchronous
 // transaction. Its connected callbacks read styles after writing each shadow
 // tree. Lay out the new fields together before the browser can paint.
@@ -14,8 +16,15 @@ export function mountDocumentFormulas(editor, replaceDocument) {
   }
 }
 
+function pointerScale() {
+  const page = this.closest('.document-page');
+  const zoom = Number(page?.style.zoom) || 1;
+  return zoom !== 1 && Math.abs(layoutScale(page) - 1) < .001 ? zoom : 1;
+}
+
 export function createFormulaField(editor) {
   const field = document.createElement('math-field');
+  field.lineaePointerScale = pointerScale;
   const fields = mountingFields.get(editor);
   if (fields) {
     field.style.display = 'none';
@@ -28,7 +37,7 @@ export function createFormulaField(editor) {
 // Modern for math. Choose a design size once per document, including the
 // script boxes MathLive builds outside a sub/sup stack (limits, fractions).
 function computerModern(size) {
-  const text = size === 12 ? 12 : 10, script = size === 10 ? 7 : 8;
+  const text = size === 12 ? 12 : 10, script = size < 11 ? 7 : 8;
   return `
     /* Keep fractional advances on Linux even at small script sizes.
        MathLive resets text-rendering on the inner formula, below the host. */
@@ -37,15 +46,26 @@ function computerModern(size) {
     .ML__cmr { font-family:"Lineae Roman ${text}","Lineae Symbol 10","Lineae Extension 10","KaTeX_Main"; }
     .lineae-script .ML__mathit { font-family:"Lineae Math Italic ${script}","Lineae Symbol ${script}","KaTeX_Math"; }
     .lineae-script .ML__cmr { font-family:"Lineae Roman ${script}","Lineae Symbol ${script}","KaTeX_Main"; }
-    .lineae-scriptscript .ML__cmr { font-family:"Latin Modern Roman ${size===10?5:6}","KaTeX_Main"; }
+    .lineae-scriptscript .ML__cmr { font-family:"Latin Modern Roman ${size<11?5:6}","KaTeX_Main"; }
     /* Keep the rule flush to the KaTeX sign at its script-font advance. */
     .lineae-script .ML__sqrt-sign > .ML__small-delim:not([style]) {
       display:inline-block; transform-origin:left center;
-      transform:scaleX(${size===10?1.1262:1.0625});
-      margin-right:${size===10 ? .10516 : .05209}em;
+      transform:scaleX(${size<11?1.1262:1.0625});
+      margin-right:${size<11 ? .10516 : .05209}em;
     }
     .ML__frac-line { min-height:0; }
     .ML__frac-line:after { min-height:.04em; margin-top:-.04em; }
+    /* KaTeX Size4 stacks separate glyphs for tall radicals. Subpixel
+       rounding can split both their joins and the cap from the bar.
+       Keep the foot and draw its .702–.742em stem as one continuous rule. */
+    .ML__sqrt-sign > .ML__delim-mult .ML__vlist > span:not(:first-child) { visibility:hidden; }
+    .ML__sqrt-sign:has(> .ML__delim-mult)::before {
+      content:""; position:absolute; left:.702em; top:-.04em; bottom:1.7em;
+      width:.04em; background:currentColor;
+    }
+    .ML__sqrt-sign:has(> .ML__delim-mult) + .ML__vlist-t > .ML__vlist-r > .ML__vlist > span > .ML__sqrt-line:before {
+      margin-left:-.354em; /* 1.056em advance minus .702em */
+    }
     .ML__sqrt-line { height:.04em; }
     .ML__sqrt-line:before { min-height:.04em; margin-top:-.04em; }
   `;
@@ -61,6 +81,24 @@ const commonFieldStyle = `
   .ML__msubsup > span .ML__mathit, .ML__msubsup > span .ML__cmr { pointer-events:auto; }
   .ML__focused .ML__focusedPromptBox { outline:1px solid currentColor; }
   .ML__text { font-family: inherit; }
+  /* The fallback square protrudes above a fraction or radical in WebKit.
+     Match MathLive's .7em ascent and .2em depth with a bounded outline. */
+  .lineae-placeholder {
+    display:inline-block; width:.8em; height:.9em; vertical-align:-.2em;
+    overflow:hidden; text-indent:2em; box-sizing:border-box;
+    border:1px solid currentColor; border-radius:.08em;
+  }
+  /* The negative kern for a digit would pull the check stroke through a
+     placeholder or the radicand of a nested index. */
+  .ML__sqrt-index:has(.ML__sqrt-sign, .lineae-placeholder) { margin-right:0; }
+  .ML__sqrt-index .lineae-placeholder { height:.75em; }
+  /* Keep a reopened empty root clickable without adding a source atom. */
+  .lineae-empty-radicand { position:relative; }
+  :host([data-lineae-editing]) .lineae-empty-radicand::before {
+    content:""; position:absolute; inset:auto 0 -.2em; height:.9em;
+    border:1px solid currentColor; border-radius:.08em; box-sizing:border-box;
+    pointer-events:none; opacity:.55;
+  }
   .lineae-math-clap .ML__rlap > .ML__inner { transform:translateX(-50%); }
   [data-lineae-script-gap] { margin-right:0 !important; }
   [data-lineae-script-sup] { margin-left:var(--lineae-script-gap) !important; }

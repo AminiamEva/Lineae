@@ -4,6 +4,9 @@ import {commandArguments,editCommandArguments} from '../apps/web/latex/command-s
 import {staticArgumentEnvironment,staticMacroCommands} from '../apps/web/latex/environment-definitions.mjs';
 import {updateCustomCommand} from '../apps/web/latex/custom-commands.mjs';
 import {configurationModules,declarationEdit,moduleDeclarations} from '../apps/web/latex/document-modules.mjs';
+import {mergeModuleChanges} from '../apps/web/latex/module-document.mjs';
+import {optionParts,removePackageFromList,writeOptionList} from '../apps/web/latex/module-options.mjs';
+import {referenceIndex,renameReference} from '../apps/web/latex/module-reference-model.mjs';
 
 const moduleFor=id=>configurationModules.find(module=>module.id===id);
 const apply=(source,patch)=>source.slice(0,patch.from)+patch.insert+source.slice(patch.to);
@@ -72,4 +75,45 @@ test('custom environment parameters can change without rewriting the body or clo
   const slots=commandArguments(original,env);
   assert.equal(editCommandArguments(original,env,slots,[{present:false,value:''},{present:true,value:'Proof'}]),
     '\\begin{panel}{Proof}\r\n  Keep both spaces.\r\n\\end{panel}');
+});
+
+test('structured package controls preserve untouched nested options and load group members',()=>{
+  const original='font={\\large, \\bfseries},  margin = 2cm, a4paper';
+  const rows=optionParts(original).map(original=>({...original,original,flag:original.value===null}));
+  rows[1].value='3cm';
+  assert.equal(writeOptionList(rows),'font={\\large, \\bfseries},  margin=3cm, a4paper');
+  assert.throws(()=>writeOptionList([{key:'margin',value:'2cm,other',flag:false}]),/group/);
+  assert.equal(removePackageFromList('amsmath,  amsfonts, amssymb','amsfonts'),'amsmath, amssymb');
+  assert.equal(removePackageFromList('amsmath','amsmath'),null);
+});
+
+test('a cross-reference rename patches ranges and optional links in one operation',()=>{
+  const source=[
+    '\\begin{document}',
+    '\\label{before} \\label{prefix:before}',
+    '\\crefrange{ before }{end} and \\cref{prefix:before, before, end}.',
+    '\\hyperref[before]{Text} % \\ref{before}',
+    '\\verb|\\ref{before}| and \\label{end}',
+    '\\end{document}',
+  ].join('\r\n');
+  const index=referenceIndex(source);
+  assert.equal(index.get('before').labels.length,1);
+  assert.equal(index.get('before').references.length,3);
+  assert.throws(()=>renameReference(source,index,'before','end'),/label/);
+  const change=mergeModuleChanges(source,renameReference(source,index,'before','after'));
+  assert.equal(apply(source,change),source.replace('\\label{before}','\\label{after}')
+    .replace('{ before }','{ after }').replace('prefix:before, before','prefix:before, after')
+    .replace('[before]{Text}','[after]{Text}'));
+});
+
+test('definition controls can create xparse commands and change theorem numbering without rewriting comments',()=>{
+  const source='\\documentclass{article}\r\n\\newtheorem{lemma}{Lemma} % parent\r\n  [section] % keep\r\n'+documentEnd;
+  const module=moduleFor('theorem-manager');
+  const [record]=moduleDeclarations(source,module);
+  const theorem=declarationEdit(source,module,{record,command:'newtheorem',values:['lemma',null,'Lemma',null],starred:true});
+  const command=updateCustomCommand(source,{name:'plain',documentCommand:true,signature:'O{plain} m',body:'#2'});
+  const draft=apply(source,mergeModuleChanges(source,[theorem,command]));
+  assert.equal(draft,source.replace('\\newtheorem','\\newtheorem*').replace('[section]','')
+    .replace(documentEnd,'\\NewDocumentCommand{\\plain}{O{plain} m}{#2}\r\n'+documentEnd));
+  assert.throws(()=>mergeModuleChanges(source,[theorem,{from:theorem.from+1,to:theorem.to,insert:'a'}]),/group/);
 });

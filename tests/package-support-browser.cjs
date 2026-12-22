@@ -52,12 +52,14 @@ async function checkSource(page,expected){
   assert.equal((await lines.allTextContents()).join('\n'),expected);
   await page.locator('[data-source-mode=body]').click();
 }
-async function editModule(page,id,row,field,value){
+async function editObject(page,section,row,values){
   await page.locator('button[data-group=modules]').click();
-  await page.locator('#modules-panel [aria-controls='+id+']').click();
-  const tab=page.locator('dialog#'+id+'[open]');
-  await tab.locator('button.module-row').filter({hasText:row}).first().click();
-  await tab.getByLabel(field,{exact:true}).fill(value);
+  await page.locator('#modules-panel [aria-controls=document-objects]').click();
+  const tab=page.locator('dialog#document-objects[open]');
+  await tab.getByRole('button',{name:section,exact:true}).click();
+  await tab.locator('button.module-choice').filter({hasText:row}).first().click();
+  if(section==='Algorithms')await tab.getByText('Append a statement',{exact:true}).click();
+  for(const [field,value,index=0] of values)await tab.getByLabel(field,{exact:true}).nth(index).fill(value);
   await tab.locator('button[type=submit]').click();
   assert.equal(await tab.locator('.module-status:not([hidden])').count(),0);
   await tab.locator('.module-caption button').click();
@@ -138,13 +140,14 @@ async function run(page,engine,url){
     await page.keyboard.insertText(' # code');
     await page.waitForFunction(()=>[...document.querySelectorAll('.ProseMirror pre')].some(pre=>pre.textContent.includes('Sample") # code')));
   }
-  await editModule(page,'diagram-manager','\\begin{axis}','Data points (x, y)','(0,0) (1,2)');
-  await editModule(page,'diagram-manager','\\begin{tikzcd}','Node 1, 2','C');
-  await editModule(page,'diagram-manager','H-O-H','Atom 2','S');
-  await editModule(page,'algorithm-manager','\\begin{algorithmic}','Condition','$y>1$');
+  await editObject(page,'Diagrams','\\begin{axis}',[['y','2',1]]);
+  await editObject(page,'Diagrams','\\begin{tikzcd}',[['Node 1, 2','C'],['Arrow label','g']]);
+  await editObject(page,'Diagrams','H-O-H',[['Atom 2','S']]);
+  await editObject(page,'Algorithms','\\begin{algorithmic}',[['Condition','$y>1$'],['Statement text','$z \\gets y$']]);
   await checkSource(page,original.replace('\\mathclap{z}$','\\mathclap{z}+C$')
     .replace('print("Sample")','print("Sample") # code').replace('(1,1)','(1,2)')
-    .replace(' & B',' & C').replace('H-O-H','H-S-H').replace('$y>0$','$y>1$'));
+    .replace(' & B',' & C').replace('[r,"f"]','[r,"g"]').replace('H-O-H','H-S-H').replace('$y>0$','$y>1$')
+    .replace('\\end{algorithmic}','\\State $z \\gets y$\n\\end{algorithmic}'));
   assert.deepEqual(errors,[]);
 }
 

@@ -4,7 +4,7 @@ import {groupEnd} from './source-structure.mjs';
 import {trivia} from './tblr.mjs';
 import {commandParameterSlots,documentCommandSignature} from './command-signature.mjs';
 
-export function updateCustomCommand(source,{record=null,name,args=0,body='',operator=false,remove=false,defaultArg,signature}) {
+export function updateCustomCommand(source,{record=null,name,args=0,body='',operator=false,remove=false,defaultArg,signature,documentCommand=false}) {
   const preamble=parseEnvironmentDefinitions(source);
   if (!source.startsWith('\\begin{document}',preamble.preambleEnd)) throw new Error('document');
   if (record && !preamble.commandDeclarations.some(item=>item.from===record.from && item.source===record.source))
@@ -12,13 +12,14 @@ export function updateCustomCommand(source,{record=null,name,args=0,body='',oper
   if (remove && record) return {from:record.from,to:record.to,insert:''};
   if (!record && (!/^[A-Za-z]+$/.test(name) || preamble.commands.has(name))) throw new Error('name');
 
-  const signed=record?.signature!==undefined;
+  const signed=record?.signature!==undefined||!record&&documentCommand;
+  if(!record&&documentCommand)signature??='';
   const changingSignature=signature!==undefined&&signature!==record?.signature;
   const slots=changingSignature?documentCommandSignature(signature):signed?commandParameterSlots(record):null;
   const arity=record?.operator||operator?0:signed?slots?.length:Number(args);
   const optional=defaultArg===undefined?record?.arity[1]:defaultArg;
   if(!Number.isInteger(arity)||arity<0||arity>9||optional!=null&&!arity||
-     changingSignature&&record?.signatureFrom===undefined)throw new Error('arguments');
+     changingSignature&&record&&record.signatureFrom===undefined)throw new Error('arguments');
   if(optional!=null&&groupEnd('['+optional+']',0)!==optional.length+2)throw new Error('arguments');
   if (groupEnd('{'+body+'}',0)!==body.length+2 ||
       [...body.matchAll(/\\[\s\S]|%[^\r\n]*|##|#([1-9])?/g)]
@@ -54,6 +55,8 @@ export function updateCustomCommand(source,{record=null,name,args=0,body='',oper
   const separator=from && !/[\r\n]/.test(source[from-1])?eol:'';
   const ams=operator && !preamble.packages.some(item=>['amsmath','amsopn'].includes(item.name))
     ? '\\usepackage{amsmath}'+eol : '';
-  const declaration=operator?'\\DeclareMathOperator':'\\newcommand';
-  return {from,to:from,insert:separator+ams+declaration+'{\\'+name+'}'+(arity?'['+arity+']':'')+(optional==null?'':'['+optional+']')+'{'+body+'}'+eol};
+  const declaration=operator?'\\DeclareMathOperator':documentCommand?'\\NewDocumentCommand':'\\newcommand';
+  const parameters=documentCommand?'{'+signature+'}':(arity?'['+arity+']':'')+(optional==null?'':'['+optional+']');
+  if(documentCommand&&groupEnd(parameters,0)!==parameters.length)throw new Error('arguments');
+  return {from,to:from,insert:separator+ams+declaration+'{\\'+name+'}'+parameters+'{'+body+'}'+eol};
 }
