@@ -158,3 +158,28 @@ test('the common and specialized package samples retain their authored declarati
     }
   }
 });
+
+test('standalone native compilation stages selected SVG exports and frozen minted inputs', async () => {
+  const source=String.raw`\documentclass{article}
+\PassOptionsToPackage{cachedir={cache/code}}{minted}
+\usepackage[frozencache]{minted}
+\usepackage{svg}
+\begin{document}
+\includesvg[inkscape=false,inkscapelatex=false]{figures/chart}
+\includesvg[inkscape=false,inkscapepath={prepared/}]{figures/logo}
+\end{document}`;
+  const expected=['cache/code/default.style.minted','cache/code/sample.highlight.minted',
+    'cache/code/sample.index.minted','figures/chart.svg','figures/logo.svg',
+    'prepared/logo_svg-tex.pdf','prepared/logo_svg-tex.pdf_tex','svg-inkscape/chart_svg-raw.pdf'];
+  const unrelated=['cache/code/sample.data.minted','alternate/sample.highlight.minted',
+    'unrelated/chart_svg-raw.pdf','svg-inkscape/other_svg-raw.pdf'];
+  const files=[...expected,...unrelated].map(path=>[path,new File(['sample'],path)]);
+  const snapshot=await nativeAttachedSnapshot(source,files,{engine:'lualatex'});
+  assert.equal(snapshot.source,source);
+  assert.deepEqual(snapshot.files.map(file=>file.path),expected);
+  for(const disallowed of [source.replace('frozencache','frozencache=false'),
+    source.replace('cache/code','../cache/code')]){
+    const alternative=await nativeAttachedSnapshot(disallowed,files,{engine:'lualatex'});
+    assert.deepEqual(alternative.files.map(file=>file.path),expected.filter(path=>!path.startsWith('cache/')));
+  }
+});

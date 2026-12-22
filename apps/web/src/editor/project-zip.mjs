@@ -20,9 +20,8 @@ export function safeProjectPath(path) {
 const resourceCommands=new Set(['includegraphics','addbibresource','bibliography','input','include',
   'includepdf','includesvg','includeinkscape','externaldocument',
   'inputminted','lstinputlisting','pgfplotstableread','addplot','addplot3']);
-export function projectDependencies(authored) {
+export function* projectResourceReferences(authored) {
   const source=maskOpaqueSource(authored);
-  const dependencies=[];
   for(const token of sourceStructure(source,{groupMath:false})){
     if(token.kind!=='command')continue;
     const command=token.value.slice(1);
@@ -30,10 +29,12 @@ export function projectDependencies(authored) {
     let at=trivia(source,token.end+(source[token.end]==='*'?1:0));
     const plot=command==='addplot'||command==='addplot3';
     if(plot&&source[at]==='+')at=trivia(source,at+1);
+    let options='';
     if(source[at]==='['){
-      const options=group(source,at,'[',']');
-      if(!options)continue;
-      at=trivia(source,options.end);
+      const argument=group(source,at,'[',']');
+      if(!argument)continue;
+      options=argument.value;
+      at=trivia(source,argument.end);
     }
     if(plot){
       const table=/^table(?![A-Za-z])/.exec(source.slice(at));
@@ -60,10 +61,13 @@ export function projectDependencies(authored) {
         if(command==='includepdf')path+='.pdf';
         if(command==='includesvg')path+='.svg';
       }
-      dependencies.push(path);
+      yield {command,path,options};
     }
   }
-  return dependencies;
+}
+
+export function projectDependencies(authored) {
+  return Array.from(projectResourceReferences(authored),reference=>reference.path);
 }
 
 export async function buildProjectZip(entries) {

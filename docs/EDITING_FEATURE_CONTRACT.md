@@ -682,6 +682,9 @@ Controls:
   applies, Escape cancels, and apply/undo/redo preserve exact source. The
   generic minted `codeBlock` adapter is only a non-XeLaTeX/legacy path and is
   not used by the XeLaTeX definition-aware path.
+- Trusted native compilation can stage already-selected cache files for a
+  literal `frozencache` load. This preserves authored source and limits staging
+  to the package's cache entries inside the attached project paths.
 
 ### 9.6 Algorithms and algorithmicx
 

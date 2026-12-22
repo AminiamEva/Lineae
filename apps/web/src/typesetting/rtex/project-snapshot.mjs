@@ -1,8 +1,9 @@
 import {projectPath} from '../../project/paths.mjs';
 import {
-  attachedPackagePaths, graphicsReferenceConfiguration, literalGraphicsReferences, resolveGraphicsReference,
+  attachedPackagePaths, graphicsReferenceConfiguration, literalGraphicsReferences, referenceFilePath, resolveGraphicsReference,
 } from '../../project/reference-paths.mjs';
-import {projectDependencies} from '../../editor/project-zip.mjs';
+import {projectResourceReferences} from '../../editor/project-zip.mjs';
+import {packageConfiguration,readOptionList} from '../../../latex/packages.mjs';
 import {codeListing} from '../../../latex/code-listing.mjs';
 import {parseDocument} from '../../../latex/document.mjs';
 import {groupEnd,sourceStructure} from '../../../latex/source-structure.mjs';
@@ -70,15 +71,72 @@ export function withEmptyWritingPaper(snapshot) {
   return {...snapshot,source:paper,files};
 }
 
+// These files are already-selected inputs. Snapshot preparation does not
+// run the tools which originally generated them.
+function cacheDirectory(value, fallback) {
+  if (value === undefined) return fallback;
+  if (value === null) return null;
+  const literal=value.replace(/^\{([^{}]*)\}$/, '$1').trim();
+  return literal==='.'||literal==='./' ? '' : referenceFilePath(null,literal);
+}
+
+function frozenMintedAttachments(source, known, mainFile) {
+  if (!/\bminted2?\b/.test(source)) return [];
+  const {packages,passedOptions}=packageConfiguration(source,{includeLoadInputs:true});
+  const paths=new Set();
+  for (const pkg of packages) {
+    if (pkg.opaque || !['minted','minted2'].includes(pkg.name)) continue;
+    const forwarded=passedOptions.filter(load=>load.name===pkg.name && load.scope==='document' &&
+      !load.opaque && load.from<pkg.from).flatMap(load=>load.options);
+    const options=[...forwarded,...pkg.effectiveOptions];
+    const frozen=options.findLast(option=>option.key==='frozencache');
+    if (!frozen || (frozen.value!==null && frozen.value!=='true')) continue;
+    const configured=options.findLast(option=>option.key==='cachedir');
+    const dirs=configured ? [cacheDirectory(configured.value)] : ['_minted','_minted-'+mainFile.slice(0,-4)];
+    for (const dir of dirs) {
+      if (dir===null || dir===undefined) continue;
+      const prefix=dir?dir+'/':'';
+      for (const path of known.keys()) {
+        if (path.startsWith(prefix) && /^[a-zA-Z0-9_.-]+\.(?:(?:highlight|style|index)\.minted|pygtex|pygstyle)$/.test(path.slice(prefix.length)))
+          paths.add(path);
+      }
+    }
+  }
+  return paths;
+}
+
+function attachedResourcePaths(source, known, mainFile) {
+  const paths=[];
+  for (const {command,path,options} of projectResourceReferences(source)) {
+    paths.push(path);
+    if (command!=='includesvg') continue;
+    const parsed=readOptionList(options);
+    const directory=parsed.findLast(option=>option.key==='inkscapepath');
+    const format=parsed.findLast(option=>option.key==='inkscapeformat');
+    if (format && format.value!=='pdf' && format.value!=='{pdf}') continue;
+    const dir=cacheDirectory(directory?.value,'svg-inkscape');
+    if (dir===null || ['svgdir','svgsubdir','jobdir','jobsubdir'].includes(dir)) continue;
+    const name=path.split('/').at(-1).replace(/\.svg$/i,'');
+    const prefix=(dir?dir+'/':'')+name+'_svg-';
+    for (const extension of ['raw.pdf','tex.pdf','tex.pdf_tex']) {
+      const cache=prefix+extension;
+      if (known.has(cache)) paths.push(cache);
+    }
+  }
+  paths.push(...frozenMintedAttachments(source,known,mainFile));
+  return paths;
+}
+
 // A standalone document may reference files from the user's attached folder.
 // Stage only dependencies already present as immutable, selected File objects.
 export async function nativeAttachedSnapshot(source,attachments,{filename='main.tex',engine}={}) {
   const mainFile='main.tex',files=[],manifest=[];
-  const pending=attachments.length?projectDependencies(source):[],used=new Set(),portable=new Set();
+  const used=new Set(),portable=new Set();
   const known=new Map(attachments.filter(([path])=>{
     try{return path!==mainFile&&projectPath(path)===path;}
     catch{return false;}
   }));
+  const pending=known.size?attachedResourcePaths(source,known,mainFile):[];
   // An arXiv-style submission may contain the finished bibliography as
   // its only bibliography input. The standalone buffer is called main.tex
   // internally, even when the file the user opened has a different name.
@@ -122,7 +180,7 @@ export async function nativeAttachedSnapshot(source,attachments,{filename='main.
     manifest.push([path,resource.digest]);
     if(tex){
       const child=new TextDecoder().decode(Uint8Array.from(resource.bytes));
-      pending.push(...projectDependencies(child));
+      pending.push(...attachedResourcePaths(child,known,mainFile));
       if(engine==='xelatex')pending.push(...attachedPackagePaths(child,path,known));
     }
   }

@@ -179,6 +179,18 @@ jobs:
       - name: Install the frozen TeX Live environment
         if: ${{ !inputs.browser_only }}
         run: bash scripts/install-native-tex-ci.sh
+      - name: Verify frozen package resources with real XeLaTeX and LuaLaTeX
+        if: runner.os == 'Linux' && !inputs.browser_only
+        run: |
+          bin="$PWD/.native-tex/texlive/bin/x86_64-linux"
+          export PATH="$bin:$PATH"
+          export TEXMFVAR="$PWD/.native-tex/texlive/texmf-var"
+          export TEXMFCONFIG="$PWD/.native-tex/texlive/texmf-config"
+          export TEXMFHOME="$PWD/.native-tex/texlive/texmf-home"
+          "$bin/tlmgr" option repository "$TL_REPO"
+          "$bin/tlmgr" install minted svg xetex
+          "$bin/fmtutil-sys" --byfmt xelatex
+          node --test tests/native-package-resources.test.mjs
       - name: Check saved numbered equations with LuaLaTeX
         if: runner.os == 'Linux' && !inputs.browser_only
         env:
