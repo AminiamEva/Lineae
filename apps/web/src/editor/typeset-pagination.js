@@ -2204,6 +2204,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       if(work&&layoutEvidence){
         const text=element.textContent,index=[...editable.querySelectorAll('h1,h2,h3')].indexOf(element);
         layoutEvidence.headings[index][0]=text;
+        // Evidence compares whole documents; paint every sheet instead of the
+        // viewport window so cached and full probes cannot observe different
+        // placeholder furniture.
+        renderSheetWindow(true,true);
         layoutEvidence.sheets=furnitureSnapshot();
       }
     }
@@ -5734,6 +5738,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     if(!published)restoreScroll();
     lastLayoutDoc = editor.state.doc;
     if(work){
+      renderSheetWindow(true,true);
       layoutEvidence={
         geometry,blocks:blocks.map(({top,height})=>({top,height})),
         boundaries:virtual.flatMap((item,index)=>item.forceBreak?[[index,item.forceBreak]]:[]),
@@ -5999,7 +6004,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         lastLayoutDoc=editor.state.doc;
         work=page.hasAttribute('data-pagination-probe')?{measured:0,planned:[],full:0,sheets:0,furniture:0}:null;
         renderSheets(sheetCount,layoutEvidence?.geometry);
-        if(work&&layoutEvidence)layoutEvidence.sheets=furnitureSnapshot();
+        if(work&&layoutEvidence){
+          renderSheetWindow(true,true);
+          layoutEvidence.sheets=furnitureSnapshot();
+        }
         probe(layoutEvidence);
         return;
       }
