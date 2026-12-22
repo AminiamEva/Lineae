@@ -12,6 +12,9 @@ import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 import { containedMathEdit, mathSourceComments } from './math-align.mjs';
 import {xeMathOptions} from '../typesetting/paragraph-parameters.mjs';
 import {parseEnvironmentDefinitions} from '../../latex/environment-definitions.mjs';
+import {commandArguments,commandParameterSlots} from '../../latex/command-signature.mjs';
+import {sourceStructure} from '../../latex/source-structure.mjs';
+import {textPatch} from './source-boundaries.mjs';
 
 // Standard LaTeX builds every math style of an indexed radical. The cost
 // multiplies for nested indices; parallel radicals and square roots stay cheap.
@@ -42,10 +45,14 @@ function documentMathMacros(preamble) {
     macroCache.bm={args:1,def:'\\boldsymbol{#1}',captureSelection:false};
   }
   for (const command of commandDeclarations) {
-    const {name,arity,body,operator,starred,declaration}=command;
-    if (declaration==='providecommand' && Object.hasOwn(macroCache,name)) continue;
-    const args = Number(arity[0] ?? 0);
-    if (arity.length > 1 || !Number.isInteger(args) || args < 0 || args > 9) continue;
+    const {name,body,operator,starred,declaration}=command;
+    if (/^provide/i.test(declaration)&&Object.hasOwn(macroCache,name))continue;
+    const slots=commandParameterSlots(command);
+    if(!slots||/^[ex]def$/.test(declaration)||slots.some(slot=>slot.kind!=='m')){
+      delete macroCache[name];
+      continue;
+    }
+    const args=slots.length;
     const def=operator?'\\operatorname'+(starred?'*':'')+'{'+body+'}':body;
     macroCache[name] = {args, def, captureSelection: false};
   }
@@ -72,7 +79,7 @@ function assignFieldValue(field, value, setOptions) {
 // candidate value. The live field cannot be reused because it holds the
 // user's model; and the previous value can no longer be recovered from it.
 let scratchField = null;
-function normalizeWithScratch(latex, options) {
+function normalizeWithScratch(latex, options, format) {
   if (typeof document === 'undefined') return null;
   // MathLive retains an outer alignment environment across replaceAll.
   // Recreate the disposable model so one manuscript cannot normalize the
@@ -100,7 +107,7 @@ function normalizeWithScratch(latex, options) {
   // A newly assigned field returns its verbatim input until the root is
   // edited. Compare the same serialization used by an edited live field.
   if(scratchField._mathfield?.model) scratchField._mathfield.model.root.verbatimLatex=undefined;
-  return scratchField.value;
+  return format?scratchField.getValue(format):scratchField.value;
 }
 
 // Each field remembers the normalized value of its last committed edit, so the
@@ -131,6 +138,43 @@ function containedMathLatex(previous, value, field, options) {
   const checked = normalizeWithScratch(edit.latex, options);
   if ((numberedAlign && checked ? alignmentEditorValue(checked, previous) : checked) !== value) return null;
   return edit.latex;
+}
+
+// MathLive makes macro expansion atoms selectable but serializes the
+// original argument strings. A change to those atoms can leave .value
+// unchanged. Recover it only if one source argument reproduces the edit.
+function changedMacroArgument(previous,field,options){
+  const calls=[];
+  for(const token of sourceStructure(previous,{groupMath:false})){
+    if(token.kind!=='command')continue;
+    const name=token.value.slice(1),macro=options.macros[name];
+    if(!macro?.args)continue;
+    const args=commandArguments(previous.slice(token.index),{name,arity:[String(macro.args)]},{requireEnd:false});
+    if(args)calls.push({from:token.index,slots:args.slots});
+  }
+  if(!calls.length)return undefined;
+  const format='latex-expanded';
+  const expanded=normalizeWithScratch(previous,options,format),current=field.getValue(format);
+  if(expanded===null||expanded===current)return undefined;
+  const [change]=textPatch(expanded,current);
+  let match=null;
+  for(const {from,slots} of calls){
+    for(const slot of slots){
+      if(!slot.value)continue;
+      const old=normalizeWithScratch(slot.value,options,format);
+      if(!old)continue;
+      const start=expanded.indexOf(old);
+      if(start<0||start!==expanded.lastIndexOf(old)||change.from<start||change.to>start+old.length)continue;
+      const edited=old.slice(0,change.from-start)+change.insert+old.slice(change.to-start);
+      const argument=containedMathEdit(slot.value,old,edited,options);
+      if(!argument)continue;
+      const latex=previous.slice(0,from+slot.from)+argument.latex+previous.slice(from+slot.to);
+      if(normalizeWithScratch(latex,options,format)!==current)continue;
+      if(match!==null&&match!==latex)return null;
+      match=latex;
+    }
+  }
+  return match;
 }
 
 let mathPointerField=null;
@@ -863,9 +907,25 @@ export const MathNode = Node.create({
         // ProseMirror may reuse a node view for an equal replacement node.
         // Its object identity is not an editing version; its content is.
         if (!Number.isInteger(position) || !editor.state.doc.nodeAt(position)?.eq(node)) return;
-        const value = editedFieldValue(field, node.attrs.latex);
+        let value = editedFieldValue(field, node.attrs.latex);
         const options=editingOptions();
-        const latex = containedMathLatex(node.attrs.latex, value, field, options) ?? documentValue(value);
+        let latex = containedMathLatex(node.attrs.latex, value, field, options) ?? documentValue(value);
+        if(node.attrs.latex===latex&&Object.keys(options.macros).length){
+          const recovered=changedMacroArgument(latex,field,options);
+          if(recovered!==undefined){
+            const model=field._mathfield.model,{ranges,direction}=field.selection;
+            const paths=ranges.map(range=>range.map(offset=>mathPositionPath(model,offset)));
+            latex=recovered??latex;
+            assignFieldValue(field,mathFieldSource(latex,options),{silenceNotifications:true});
+            const restored=paths.map(range=>range.map(path=>mathOffsetAtPath(field._mathfield.model,path)));
+            if(restored.every(range=>range.every(offset=>offset>=0)))field.selection={ranges:restored,direction};
+            if(recovered===null){
+              const status=document.querySelector('#status');
+              if(status){status.hidden=false;status.textContent=t('无法唯一定位宏参数，请在源码中编辑此公式','The macro argument is ambiguous. Edit this formula in Source.');}
+            }
+            value=editedFieldValue(field,latex);
+          }
+        }
         lastFieldValue = field.value;
         if (node.attrs.latex === latex) return;
         if(latex.includes('\\sqrt[')){
@@ -888,7 +948,7 @@ export const MathNode = Node.create({
       function flushField() {
         // MathLive can deliver its input event on the next animation frame.
         // Transfer the last keystroke before the outer selection moves.
-        if (lastFieldValue !== undefined && lastFieldValue !== field.value) commitField();
+        if(lastFieldValue!==undefined&&(lastFieldValue!==field.value||Object.keys(mathOptions().macros).length))commitField();
       }
       const finish = backward => {
         pointerFocus++;

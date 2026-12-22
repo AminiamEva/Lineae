@@ -13,7 +13,7 @@ import {resolvePackages,resolveTheoremDeclarations} from '../latex/packages.mjs'
 import {referenceAt} from '../latex/reference-commands.mjs';
 import {isBlock1dOpaqueEnvironment,literalEnvironmentClose,plainCommentParagraphs,sourceStructure} from '../latex/source-structure.mjs';
 import {appendicesParagraphs} from '../latex/opaque-layout.mjs';
-import {loadEnvironmentDefinitions} from '../latex/environment-definitions.mjs';
+import {loadEnvironmentDefinitions,staticArgumentEnvironment,staticMacroCommands} from '../latex/environment-definitions.mjs';
 import {createAcronymContext} from '../latex/acronyms.mjs';
 import {createGlossaryContext, finalizeGlossaryLists} from '../latex/glossaries.mjs';
 import {colorContext,bodyColorContext} from '../latex/colors.mjs';
@@ -66,7 +66,12 @@ import { installCommandRibbons, installFileRibbon } from './ui/command-ribbon.js
 import {installHeaderFooterPanel} from './ui/header-footer-panel.js';
 import {installDocumentStatus} from './ui/document-status.mjs';
 import {rememberDocument,resolveRecentDocument} from './ui/recent-documents.mjs';
-import {customCommandsModule} from './ui/custom-commands.mjs';
+import {installCustomCommands} from './ui/custom-commands.mjs';
+import {installBibliographyManager} from './ui/bibliography-manager.mjs';
+import {installDeclarationManager} from './ui/declaration-manager.mjs';
+import {showMacroArguments} from './ui/macro-arguments.mjs';
+import {commandArguments} from '../latex/command-signature.mjs';
+import {configurationModules} from '../latex/document-modules.mjs';
 import {installStartPage} from './ui/start-page.mjs';
 import {BreakableWord,installWordWrapping} from './editor/breakable-word.js';
 import {nativeParagraphIndex} from './editor/native-paragraph-index.js';
@@ -470,7 +475,26 @@ const Raw = Node.create({
       }
       await openNativeSourceBlock(block,mode);
     };
+    const knownCall=()=>{
+      const original=node.attrs.source.trim();
+      const name=/^\\([A-Za-z]+)(?![A-Za-z@])/.exec(original)?.[1];
+      if(!name)return null;
+      const preamble=editor.state.doc.attrs.layoutPreamble??documentParts.start;
+      const environment=/^\\begin\{([^{}]+)\}/.exec(original)?.[1];
+      const command=environment?staticArgumentEnvironment(preamble,environment):staticMacroCommands(preamble).get(name);
+      const call=command&&commandArguments(original,command);
+      return call?.slots.length?{source:original,command,call}:null;
+    };
+    const editArguments=()=>{
+      const known=knownCall();
+      if(!known)return false;
+      const block=locate();
+      if(!block)return false;
+      showMacroArguments({...known,commit:insert=>replaceRawBlock(block,insert)});
+      return true;
+    };
     dom.sourceBlockCommands=()=>dom.querySelector('[data-picture-editable]')?null:[
+      ...(knownCall()?[{id:'edit-macro-arguments',icon:'code',labels:['编辑命令参数','Edit Command Arguments'],run:editArguments}]:[]),
       {id:'edit-block-inline',icon:'code',labels:['原地编辑源码','Edit source inline'],run:expand},
       {id:'open-block-source',icon:'code',labels:['在源码中打开','Open in Source'],run:()=>jump('source')},
       {id:'open-block-split',icon:'split',labels:['在分栏中打开','Open in Split'],run:()=>jump('split')},
@@ -480,7 +504,7 @@ const Raw = Node.create({
       if (event.target.closest('.inline-block-source,button') || dom.querySelector('[data-picture-editable]')) return;
       event.preventDefault();
       event.stopPropagation();
-      expand();
+      if(!editArguments())expand();
     });
     if(!node.isInline)dom.append(proof);
     dom.append(edit);
@@ -2893,8 +2917,9 @@ function load(text, markSaved = true, preserveSourceHistory = false,
     attrs.pageFurniture.clock=previous.pageFurniture.clock;
   let target=richState?.doc;
   if(!target){
+    const macroCommands=staticMacroCommands(context);
     const content=parsed.blocks.flatMap(block=>{
-      const nodes=importEditorBlocks(block,{documentClass,environmentDefinitions,engine:activeEngine,colors,
+      const nodes=importEditorBlocks(block,{documentClass,environmentDefinitions,engine:activeEngine,colors,macroCommands,
         ...(acronymContext&&{acronym:acronymContext}),...(glossaryContext&&{glossary:glossaryContext})});
       colors=bodyColorContext(block,colors);
       return nodes;
@@ -4562,7 +4587,7 @@ installKeybindings(window, {
     if(event.target.closest?.('.metadata-editor'))return {element:event.target,scopes:['global']};
     if(event.target.closest?.('.inline-block-source'))return {element:event.target,scopes:[]};
     if(event.target.closest?.('.save-changes-dialog'))return {element:event.target,scopes:[]};
-    if(startPage?.open)return {element:event.target,scopes:[]};
+    if(startPage?.open||event.target.closest?.('.module-window'))return {element:event.target,scopes:[]};
     if(nativeTexPreview?.hasMathInput?.(event))
       return {element:event.target,nativeMath:true,scopes:['math','editor','system','global']};
     if(nativeTexPreview?.hasTextInput?.(event))
@@ -5524,7 +5549,8 @@ function rawSourceBlockAt(position) {
   const base=(region?.from??0)+block.from;
   if (text.slice(base,base+block.raw.length)!==block.raw) return;
   const options={engine:activeEngine,environmentDefinitions:currentEnvironmentDefinitions,
-    documentClass:documentClassFromSource(doc.attrs.layoutPreamble??''),colors:block.colors};
+    documentClass:documentClassFromSource(doc.attrs.layoutPreamble??''),colors:block.colors,
+    macroCommands:staticMacroCommands(doc.attrs.layoutPreamble??documentParts.start)};
   let offset=base, raw=block.raw, group=block;
   if(node.isInline){
     if(block.count!==1 || at.depth!==depth+1)return;
@@ -6678,7 +6704,7 @@ projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.proble
   hideFind:()=>{documentFind.hide();sourceView.hideFind();},
   outline:documentOutline,preferences:()=>config.value,
   sidebarChanged:(key,open)=>config.updateInterface({sidebar:{[key]:open}}),
-  editIncludes:editIncludeSource,citations:()=>manageCitations(),
+  editIncludes:editIncludeSource,citations:()=>bibliographyManager.show(),
   saveFileIds:()=>{const project=projectExplorer.model;const ids=new Set(projectDocument.composition?projectDocument.composition.regions.map(region=>region.id):[project.activeFileId]);for(const file of project.files.values())if(file.dirty)ids.add(file.id);return [...ids];},
   refreshComposition(){
     if(!sourceView.hidden||projectFileKind!=='tex')return;
@@ -7176,6 +7202,59 @@ groupButton(referenceGroup,'fn',async()=>{
   const value=await askText(t('脚注内容','Footnote text'));
   if(value)editor.chain().focus().insertContent({type:'footnote',attrs:{text:value}}).run();
 });
+function readBibliographyManager(){
+  const project=projectExplorer.model;
+  const text=currentDocumentText();
+  const files=new Map();
+  if(project){
+    for(const file of project.files.values()){
+      if(file.kind!=='bib'||file.missing)continue;
+      files.set(file.path,{id:file.id,draft:file.id===project.activeFileId?text:file.draft});
+    }
+  }
+  const state=project?{sources:[...files].map(([path,file])=>({path,sourceText:file.draft}))}:readBibliographyMetadata(text);
+  return {generation:documentGeneration,project,files,text,state,allowImport:!project&&Boolean(parseDocument(text)?.end),
+    activePath:projectFileKind==='bib'?filename:undefined,
+    texSource:projectFileKind==='bib'?project?.file(project.mainFileId).draft:text};
+}
+function commitBibliographyManager(context,state){
+  const {project,text,files}=context;
+  if(context.generation!==documentGeneration||currentDocumentText()!==text||projectExplorer.model!==project||
+      projectExplorer.busy||editor.view.composing||sourceView.composing)return false;
+  if(!project){
+    if(!context.allowImport)return false;
+    const draft=writeBibliographyMetadata(text,state);
+    if(draft===text)return true;
+    const parsed=parseDocument(draft);
+    if(!parsed?.end||!applyMetadataEdit(text,{draft,preamble:parsed.start,change:textPatch(text,draft)[0]}))return false;
+    citationLibrary.restoreState(state);
+    refreshReferences(paper,editor);
+    return true;
+  }
+  const drafts=new Map();
+  for(const entry of state.sources){
+    const before=files.get(entry.path),file=project.files.get(entry.path);
+    if(!file||file.missing||before?.id!==file.id)return false;
+    const current=file.id===project.activeFileId?text:file.draft;
+    if(current!==before.draft)return false;
+    if(entry.sourceText!==current)drafts.set(file.id,entry.sourceText);
+  }
+  const active=drafts.get(project.activeFileId);
+  drafts.delete(project.activeFileId);
+  project.editDrafts(drafts);
+  if(active!==undefined){
+    sourceView.applyChanges(textPatch(text,active));
+    sourceView.flush();
+  }
+  projectExplorer.changed();
+  if(projectFileKind!=='bib'){
+    const parsed=parseDocument(text,{fragment:true});
+    if(parsed){loadCitationPreview(text,parsed);refreshReferences(paper,editor);}
+  }
+  nativeTexPreview?.refresh();
+  return true;
+}
+
 async function manageCitations(){
   try{
     const documentBefore=editor.state.doc;
@@ -7444,18 +7523,38 @@ for(const control of [...tools.children]) {
   (control.hasAttribute('data-home') || control.tagName==='SELECT' || ['↶','↷','B','I','U','H'].includes(control.textContent)?home:insert).append(control);
 }
 const modulesGroup=document.createElement('div');modulesGroup.className='tools';modulesGroup.id='modules-panel';
-const documentModules=[customCommandsModule({
+const documentModuleSource={
   read:()=>({text:projectFileKind==='bib'?'':currentDocumentText(),generation:documentGeneration}),
-  commit:(context,edited)=>{
-    if(context.generation!==documentGeneration || currentDocumentText()!==context.text ||
-        sourceView.composing || editor.view.composing)return false;
-    return applyMetadataEdit(context.text,edited);
+  commit(context,edited,documentWide=false){
+    if(context.generation!==documentGeneration||currentDocumentText()!==context.text||
+        sourceView.composing||editor.view.composing)return false;
+    if(!documentWide)return applyMetadataEdit(context.text,edited);
+    if(projectDocument.composition)return editIncludeSource(text=>text===context.text?edited.draft:text,projectDocument.composition.rootId);
+    const fromDocument=sourceView.hidden;
+    if(fromDocument)setSourceMode(true,{focus:false});
+    if(sourceView.hidden)return false;
+    const current=sourceView.value===context.text;
+    if(current){sourceView.applyChanges([edited.change]);sourceView.flush();}
+    if(fromDocument)setSourceMode(false,{focus:false});
+    return current&&currentDocumentText()===edited.draft;
   },
-})];
-for(const {id,labels} of documentModules){
-  const control=groupButton(modulesGroup,labels,()=>startPage?.show({section:id}));
+  openSource(context,from,to){
+    if(context.generation!==documentGeneration||currentDocumentText()!==context.text)return;
+    setSourceMode(true);
+    if(!sourceView.hidden)sourceView.select(from,to);
+  },
+};
+const customCommands=installCustomCommands(documentModuleSource);
+const configurationManagers=configurationModules.map(module=>installDeclarationManager(module,documentModuleSource));
+const bibliographyManager=installBibliographyManager({read:readBibliographyManager,commit:commitBibliographyManager});
+for(const {id,labels,icon:glyph,show} of [customCommands,bibliographyManager,...configurationManagers]){
+  const control=groupButton(modulesGroup,labels,show);
+  control.dataset.uiControl='button';
+  control.dataset.uiButton='text';
+  control.classList.add('icon-button');
+  control.prepend(icon(glyph));
   control.setAttribute('aria-haspopup','dialog');
-  control.setAttribute('aria-controls','start-page');
+  control.setAttribute('aria-controls',id);
 }
 const groups={files,home,insert,layout:layoutGroup,table:tableGroup,format:formatGroup,reference:referenceGroup,math:mathGroup,modules:modulesGroup};
 headerFooterPanel=installHeaderFooterPanel({
@@ -8162,7 +8261,6 @@ startPage=installStartPage({
     await openStandalone(file,handle,true,row.id);
   }),
   createDocument:newDocument,
-  modules:documentModules,
   openFile:requestOpenDocument,
   openProject:()=>projectExplorer.openProject(),
   createProject:(template)=>projectExplorer.openProject('create',template),

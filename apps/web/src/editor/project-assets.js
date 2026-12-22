@@ -1,5 +1,8 @@
 import {graphicsAssetFormat, graphicsReferenceConfiguration, resolveGraphicsReference} from '../project/reference-paths.mjs';
 
+import {eolAt} from '../../latex/eol.mjs';
+import {sourceStructure} from '../../latex/source-structure.mjs';
+
 const files = new Map();
 const listeners = new Set();
 const BIB_METADATA_PREFIX = '% lineae-bib-state:';
@@ -58,8 +61,18 @@ function decode(value) {
 export function writeBibliographyMetadata(source, state) {
   const marker = `${BIB_METADATA_PREFIX} ${encode(JSON.stringify(state))}`;
   const line = new RegExp(`^${BIB_METADATA_PREFIX.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}.*(?:\\r?\\n|$)`, 'm');
-  if (line.test(source)) return source.replace(line, marker + '\n');
-  return source.replace(/\\begin\{document\}/, marker + '\n\\begin{document}');
+  const existing=line.exec(source);
+  if(existing)return source.replace(line,marker+eolAt(source,existing.index));
+  for(const token of sourceStructure(source)){
+    if(token.kind!=='begin'||!token.topLevel||token.value!=='\\begin{document}')continue;
+    const from=Math.max(source.lastIndexOf('\n',token.index-1),source.lastIndexOf('\r',token.index-1))+1;
+    const prefix=source.slice(from,token.index);
+    const eol=eolAt(source,token.index);
+    const offset=prefix.trim()?token.index:from;
+    const separator=offset===from?'':eol;
+    return source.slice(0,offset)+separator+marker+eol+source.slice(offset);
+  }
+  return source;
 }
 
 export function readBibliographyMetadata(source) {

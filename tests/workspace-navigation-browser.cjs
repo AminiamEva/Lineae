@@ -52,9 +52,18 @@ async function verifyRecentCommandsAndPaper(browser,url){
   assert.equal(await tab.getAttribute('aria-pressed'),'true');
   const commands=page.locator('#modules-panel').getByRole('button',{name:'Custom Commands'});
   await commands.click();
-  const module=start.locator('.start-module');
-  const startShortcut=start.getByRole('group',{name:'Modules'}).getByRole('button',{name:'Custom Commands'});
-  assert.equal(await startShortcut.getAttribute('aria-current'),'page','The ribbon opens the existing manager directly');
+  const module=page.getByRole('dialog',{name:'Custom Commands'});
+  await module.waitFor();
+  assert.equal(await start.count(),0,'Module tools leave the Start page closed');
+  await page.mouse.move(0,0);
+  assert.equal(await commands.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
+  assert.equal(await commands.locator('svg.ui-icon').count(),1);
+  const viewport=page.viewportSize(),windowBounds=await module.boundingBox();
+  assert.ok(windowBounds.x>0&&windowBounds.width<viewport.width&&windowBounds.height<viewport.height);
+  const search=module.getByRole('searchbox');
+  await search.fill('missing');
+  await module.getByText('No matching commands').waitFor();
+  await search.clear();
   await module.getByRole('button',{name:/\\rank/}).click();
   const replacement=module.getByRole('textbox',{name:'Replacement'});
   assert.equal(await replacement.inputValue(),'rank');
@@ -70,7 +79,7 @@ async function verifyRecentCommandsAndPaper(browser,url){
   await module.getByRole('button',{name:'Remove command'}).click();
   assert.equal(await module.getByRole('button',{name:/\\vect/}).count(),0);
   await page.keyboard.press('Escape');
-  await start.waitFor({state:'hidden'});
+  await module.waitFor({state:'hidden'});
   const preamble=()=>body.evaluate(el=>el.editor.state.doc.attrs.layoutPreamble);
   assert.match(await preamble(),/\\DeclareMathOperator\{\\rank\}\{Rank\}/);
   await page.waitForFunction(()=>document.querySelector('.ProseMirror math-field')?.shadowRoot?.textContent.includes('Rank'));
@@ -82,13 +91,51 @@ async function verifyRecentCommandsAndPaper(browser,url){
   await tab.click();
   await commands.click();
   await module.getByRole('button',{name:/\\rank/}).waitFor();
-  await page.keyboard.press('Escape');
-  await start.waitFor({state:'hidden'});
+  await page.setViewportSize({width:390,height:650});
+  await module.getByRole('button',{name:/\\rank/}).click();
+  assert.ok(await module.evaluate(el=>{
+   const list=el.querySelector('.module-list').getBoundingClientRect(),detail=el.querySelector('.module-detail').getBoundingClientRect();
+   return Math.abs(list.x-detail.x)<1&&list.bottom<=detail.top&&el.scrollWidth<=el.clientWidth;
+  }),'A narrow window stacks its list and editor without horizontal overflow');
+  await module.getByRole('button',{name:'Apply'}).click();
+  await module.getByRole('button',{name:'Close',exact:true}).click();
+  await module.waitFor({state:'hidden'});
+  await page.setViewportSize(viewport);
   await page.locator('[data-source-mode=body]').click();
+  await tab.click();
+  const references=page.locator('#modules-panel').getByRole('button',{name:'Bibliography Manager'});
+  await references.click();
+  const bib=page.getByRole('dialog',{name:'Bibliography Manager'});
+  await bib.getByText('No bibliography files').waitFor();
+  assert.equal(await start.count(),0);
+  const chooser=page.waitForEvent('filechooser');
+  await bib.getByRole('button',{name:'Import files'}).click();
+  await (await chooser).setFiles({name:'test.bib',mimeType:'text/plain',buffer:Buffer.from('% keep me\r\n@book{one, title={Old}, author={Ada}, year={1843}, CustomField={keep}}\r\n')});
+  await bib.getByRole('button',{name:/one Old 1843/}).click();
+  await bib.getByRole('textbox',{name:'title',exact:true}).fill('Updated');
+  await bib.getByRole('button',{name:'Apply'}).click();
+  await bib.getByRole('button',{name:/one Updated 1843/}).waitFor();
+  await bib.getByRole('button',{name:'New entry'}).click();
+  await bib.getByRole('textbox',{name:'Citation key'}).fill('two');
+  await bib.getByRole('textbox',{name:'title',exact:true}).fill('Second');
+  await bib.getByRole('button',{name:'Apply'}).click();
+  await bib.getByRole('button',{name:/two Second/}).waitFor();
+  page.once('dialog',dialog=>dialog.accept());
+  await bib.getByRole('button',{name:'Delete entry'}).click();
+  assert.equal(await bib.getByRole('button',{name:/two Second/}).count(),0);
+  await bib.getByRole('button',{name:'Close',exact:true}).click();
+  await bib.waitFor({state:'hidden'});
+  assert.equal(await body.locator('.cite-node').count(),0,'Managing entries does not insert citations');
+  const bibState=/^% lineae-bib-state: (\S+)/m.exec(await preamble());
+  const bibText=JSON.parse(Buffer.from(bibState[1],'base64').toString()).sources[0].sourceText;
+  assert.equal(bibText,'% keep me\r\n@book{one, title={Updated}, author={Ada}, year={1843}, CustomField={keep}}\r\n');
+  await references.click();
+  await bib.getByRole('button',{name:/one Updated 1843/}).waitFor();
+  await page.keyboard.press('Escape');
+  await bib.waitFor({state:'hidden'});
   await openFileRibbon(page);
   await page.locator('#open-start-page').click();
-  await startShortcut.click();
-  await module.getByRole('button',{name:/\\rank/}).waitFor();
+  assert.equal(await start.getByRole('button',{name:/Custom Commands|Bibliography Manager/}).count(),0);
   await page.keyboard.press('Escape');
   await start.waitFor({state:'hidden'});
 
@@ -145,6 +192,132 @@ async function verifyRecentCommandsAndPaper(browser,url){
     await page.mouse.up();
     assert.ok((await edge()).equals(reference),'Paper edge changed on mouse up');
   }
+ }finally{await page.close();}
+}
+
+async function verifyDocumentModules(browser,url){
+ const page=await browser.newPage({viewport:{width:1280,height:820},locale:'en-US'});
+ const source=[
+  '\\documentclass{article}',
+  '\\newcommand{\\norm}[1]{\\left\\lVert #1 \\right\\rVert}',
+  '\\NewDocumentCommand{\\greet}{O{Dr.} m}{#1 #2}',
+  '\\begin{document}',
+  'Small caps and lowercase.',
+  '',
+  'Welcome \\greet [Dr.]{Ada} to the example.',
+  '',
+  'Compare $\\norm{x+y}$ with \\ref{sec:old}.',
+  '',
+  '\\section{A section}\\label{sec:old}',
+  '\\end{document}','',
+ ].join('\n');
+ try{
+  await page.goto(url);
+  const tab=page.locator('.ribbon-tabs').getByRole('button',{name:'Modules',exact:true});
+  await tab.waitFor({state:'attached'});
+  await page.locator('#file').setInputFiles({name:'modules.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
+  const prose=page.locator('.document-page .ProseMirror').first();
+  await prose.getByText('Small caps and lowercase.',{exact:true}).waitFor();
+  const moduleButton=name=>page.locator('#modules-panel').getByRole('button',{name,exact:true});
+  await tab.click();
+  await moduleButton('Package Manager').click();
+  const packages=page.getByRole('dialog',{name:'Package Manager'});
+  await packages.getByRole('searchbox').fill('geometry');
+  await packages.getByRole('button',{name:'geometry Page layout',exact:true}).click();
+  await packages.getByRole('textbox',{name:'Options',exact:true}).fill('margin=2cm');
+  await packages.getByRole('button',{name:'Enable package'}).click();
+  await packages.getByRole('button',{name:/geometry.*usepackage/}).waitFor();
+  await page.keyboard.press('Escape');
+  await packages.waitFor({state:'hidden'});
+
+  const call=prose.locator('[data-raw-inline]').filter({hasText:'\\greet [Dr.]{Ada}'});
+  await call.dblclick();
+  const args=page.getByRole('dialog',{name:'Edit Command Arguments'});
+  await args.getByRole('textbox',{name:'Argument 2',exact:true}).fill('Emmy');
+  await args.getByRole('button',{name:'Apply'}).click();
+  await args.waitFor({state:'hidden'});
+  await prose.locator('[data-raw-inline]').filter({hasText:'\\greet [Dr.]{Emmy}'}).waitFor();
+
+  const formula=prose.locator('math-field').first();
+  await formula.click();
+  const canSelect=await formula.evaluate(field=>{
+   const model=field._mathfield.model;
+   for(let position=1;position<=model.lastOffset;position++){
+    if(model.at(position)?.value!=='y')continue;
+    field.selection={ranges:[[position-1,position]],direction:'forward'};
+    return true;
+   }
+   return false;
+  });
+  assert.equal(canSelect,true,'A macro argument exposes editable math positions');
+  await page.keyboard.insertText('z');
+  await page.waitForFunction(()=>document.querySelector('.math-inline')?.dataset.latex==='\\norm{x+z}');
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.waitForFunction(()=>document.querySelector('.math-inline')?.dataset.latex==='\\norm{x+y}');
+
+  await tab.click();
+  await moduleButton('Labels').click();
+  const labels=page.getByRole('dialog',{name:'Labels',exact:true});
+  await labels.getByRole('button',{name:/sec:old/}).click();
+  await labels.getByText('References in this file: 1').waitFor();
+  await labels.getByRole('textbox',{name:'Label key'}).fill('sec:new');
+  await labels.getByRole('button',{name:'Apply'}).click();
+  await labels.getByRole('button',{name:/sec:new/}).waitFor();
+  await labels.getByRole('button',{name:'Close',exact:true}).click();
+
+  await prose.evaluate(el=>{
+   const editor=el.editor;
+   editor.commands.focus();
+   editor.commands.setTextSelection({from:1,to:11});
+  });
+  await revealToolbar(page);
+  await page.locator('[data-group=format]').click();
+  const sc=page.getByRole('button',{name:'sc',exact:true});
+  await revealRibbonControl(page,'format-text',sc);
+  await sc.click();
+  const caps=prose.locator('[data-smallcaps]');
+  await caps.getByText('Small caps',{exact:true}).waitFor();
+  assert.match(await caps.evaluate(el=>getComputedStyle(el).fontFamily),/Latin Modern Roman Caps/);
+  await page.locator('[data-source-mode=source]').click();
+  const saved=(await page.locator('.cm-content .cm-line').allTextContents()).join('\n');
+  assert.equal(saved,source
+    .replace('\\begin{document}','\\usepackage[margin=2cm]{geometry}\n\\begin{document}')
+    .replace('Small caps and','\\textsc{Small caps} and')
+    .replace('{Ada}','{Emmy}')
+    .replaceAll('sec:old','sec:new'));
+
+  await page.evaluate(async()=>{
+   const storage=await navigator.storage.getDirectory();
+   const directory=await storage.getDirectoryHandle('module-bib-project',{create:true});
+   for(const [name,source] of [
+    ['main.tex','\\documentclass{article}\n\\begin{document}\nA project.\n\\end{document}\n'],
+    ['refs.bib','% Keep project comment\n@misc{project, title={Project entry}}\n'],
+   ]){
+    const file=await directory.getFileHandle(name,{create:true});
+    const write=await file.createWritable();await write.write(source);await write.close();
+   }
+   window.bibProject=directory;
+   window.showDirectoryPicker=async()=>directory;
+  });
+  await openFileRibbon(page);
+  page.once('dialog',dialog=>dialog.accept());
+  await page.locator('#project-open').click();
+  await prose.getByText('A project.',{exact:true}).waitFor();
+  const readDisk=()=>page.evaluate(async()=>(await (await window.bibProject.getFileHandle('refs.bib')).getFile()).text());
+  await tab.click();
+  await moduleButton('Bibliography Manager').click();
+  const bibliography=page.getByRole('dialog',{name:'Bibliography Manager'});
+  assert.equal(await bibliography.getByRole('button',{name:'Import files',exact:true}).count(),0);
+  await bibliography.getByRole('button',{name:/project Project entry/}).click();
+  await bibliography.getByRole('textbox',{name:'title',exact:true}).fill('Revised entry');
+  await bibliography.getByRole('button',{name:'Apply'}).click();
+  await bibliography.getByRole('button',{name:/project Revised entry/}).waitFor();
+  assert.match(await readDisk(),/title=\{Project entry\}/,'Editing a project entry leaves a project draft');
+  await bibliography.getByRole('button',{name:'Close',exact:true}).click();
+  await openFileRibbon(page);
+  await page.locator('[data-document-action=save]').click();
+  await page.locator('#project-explorer > [role=status]').getByText('Saved',{exact:true}).waitFor({state:'attached'});
+  assert.equal(await readDisk(),'% Keep project comment\n@misc{project, title={Revised entry}}\n');
  }finally{await page.close();}
 }
 
@@ -766,6 +939,7 @@ async function verifyMacStartupCaption(browser,url){
   await mac.locator('.tikz-studio-close').click();
   await mac.close();
   await verifyRecentCommandsAndPaper(browser,url);
+  await verifyDocumentModules(browser,url);
   await verifyMacStartupCaption(browser,url);
   await require('./start-page-browser.cjs')(browser,url);
   assert.deepEqual(errors,[]);console.log('PASS: file ribbon, template picker, project navigation, native startup and browser file chooser');

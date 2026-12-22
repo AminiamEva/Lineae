@@ -1,0 +1,260 @@
+import {groupEnd,sourceStructure,staticCommands} from './source-structure.mjs';
+import {packageDeclarations} from './packages.mjs';
+import {eolAt} from './eol.mjs';
+import {environmentEnd,trivia} from './tblr.mjs';
+import {referenceAt} from './reference-commands.mjs';
+
+const field=(kind,zh,en)=>({kind,label:[zh,en]});
+const name=field('required','名称','Name');
+const value=field('required','值','Value');
+const options=field('optional','选项','Options');
+const signature=field('required','参数签名','Argument signature');
+const count=field('optional','参数个数','Arguments');
+const defaultValue=field('optional','默认值','Default value');
+const code=(zh,en)=>({...field('required',zh,en),long:true});
+const opening=code('起始定义','Opening definition'),closing=code('结束定义','Closing definition');
+const command=field('command','命令名','Command name');
+const heading=field('required','标题','Title');
+
+const packageGroups=[
+  [['数学','Mathematics'],'amsmath amssymb amsthm amsfonts mathtools unicode-math bm mathrsfs siunitx physics'],
+  [['页面','Page layout'],'geometry fancyhdr setspace titlesec multicol'],
+  [['字体与语言','Fonts and languages'],'fontspec ctex babel polyglossia microtype'],
+  [['图片','Figures'],'graphicx float caption subcaption'],
+  [['表格','Tables'],'booktabs array tabularx longtable multirow makecell'],
+  [['绘图','Graphics'],'tikz pgfplots circuitikz tikz-cd chemfig mhchem'],
+  [['引用','References'],'hyperref cleveref biblatex natbib'],
+  [['代码','Code'],'listings minted algorithm2e algorithmicx'],
+  [['其他','Other'],'xcolor enumitem tcolorbox mdframed ulem pdfpages xparse etoolbox'],
+];
+export const packageCatalog=packageGroups.flatMap(([label,names])=>names.split(' ').map(name=>({name,label})));
+
+const module=(id,labels,icon,commands)=>({id,labels,icon,commands});
+const controls={
+  usepackage:[options,field('required','宏包','Packages')],
+  RequirePackage:[options,field('required','宏包','Packages')],
+  PassOptionsToPackage:[field('required','选项','Options'),field('required','宏包','Packages')],
+};
+export const configurationModules=[
+  module('package-manager',['宏包管理器','Package Manager'],'template',controls),
+  module('environment-manager',['自定义环境','Custom Environments'],'code',{
+    newenvironment:[name,count,defaultValue,opening,closing],
+    renewenvironment:[name,count,defaultValue,opening,closing],
+    provideenvironment:[name,count,defaultValue,opening,closing],
+    NewDocumentEnvironment:[name,signature,opening,closing],
+    RenewDocumentEnvironment:[name,signature,opening,closing],
+    ProvideDocumentEnvironment:[name,signature,opening,closing],
+    DeclareDocumentEnvironment:[name,signature,opening,closing],
+    newtcolorbox:[options,name,count,defaultValue,code('定义','Definition')],
+  }),
+  module('theorem-manager',['定理','Theorems'],'font',{
+    newtheorem:[name,field('optional','共用计数器','Shared counter'),field('required','显示名称','Printed name'),field('optional','随其编号','Number within')],
+    theoremstyle:[field('required','样式','Style')],
+    numberwithin:[field('required','计数器','Counter'),field('required','上级计数器','Parent counter')],
+  }),
+  module('color-manager',['颜色','Colors'],'highlight',{
+    definecolor:[name,field('required','颜色模型','Color model'),field('required','颜色值','Color value')],
+    providecolor:[name,field('required','颜色模型','Color model'),field('required','颜色值','Color value')],
+    colorlet:[name,options,field('required','颜色表达式','Color expression')],
+  }),
+  module('register-manager',['长度与计数器','Lengths and Counters'],'subscript',{
+    newlength:[command],setlength:[command,value],addtolength:[command,value],
+    newcounter:[name,field('optional','上级计数器','Parent counter')],setcounter:[name,value],addtocounter:[name,value],
+    counterwithin:[name,field('required','上级计数器','Parent counter')],
+    counterwithout:[name,field('required','上级计数器','Parent counter')],
+  }),
+  module('document-properties',['文档属性','Document Properties'],'sourceFile',{
+    documentclass:[options,field('required','文档类','Document class')],
+    title:[heading],author:[field('required','作者','Author')],date:[field('required','日期','Date')],
+    subtitle:[heading],subject:[field('required','主题','Subject')],keywords:[field('required','关键词','Keywords')],
+    hypersetup:[code('PDF 元数据与链接属性','PDF metadata and link options')],
+  }),
+  module('page-layout-manager',['页面布局','Page Layout'],'layout',{
+    geometry:[code('页面选项','Page options')],setstretch:[field('required','行距倍率','Line spacing')],
+    linespread:[field('required','行距倍率','Line spacing')],pagestyle:[field('required','页面样式','Page style')],
+    setlength:[command,value],
+  }),
+  module('font-manager',['字体','Fonts'],'font',{
+    setmainfont:[options,name,options],setsansfont:[options,name,options],setmonofont:[options,name,options],
+    setmathfont:[options,name,options],setCJKmainfont:[options,name,options],setCJKsansfont:[options,name,options],
+    setCJKmonofont:[options,name,options],defaultfontfeatures:[options,field('required','字体属性','Font features')],
+    newfontfamily:[command,options,name,options],newCJKfontfamily:[command,options,name,options],
+  }),
+  module('heading-styles',['标题样式','Heading Styles'],'styles',{
+    titleformat:[command,field('optional','形状','Shape'),code('格式','Format'),field('required','标签','Label'),
+      field('required','间距','Separation'),code('标题前置内容','Before title'),field('optional','标题后置内容','After title')],
+    titlespacing:[command,field('required','左间距','Left spacing'),field('required','段前','Space before'),
+      field('required','段后','Space after'),field('optional','右间距','Right spacing')],
+  }),
+  module('page-furniture-manager',['页眉与页脚','Headers and Footers'],'layout',{
+    fancyhf:[field('optional','位置','Position'),code('内容','Content')],
+    fancyhead:[field('optional','位置','Position'),code('页眉内容','Header content')],
+    fancyfoot:[field('optional','位置','Position'),code('页脚内容','Footer content')],
+    pagestyle:[field('required','页面样式','Page style')],
+    fancypagestyle:[name,options,code('定义','Definition')],
+  }),
+  {...module('resource-manager',['资源','Resources'],'folderOpen',{
+    graphicspath:[code('图片目录','Graphics directories')],DeclareGraphicsExtensions:[field('required','扩展名','Extensions')],
+    includeonly:[field('required','文件','Files')],addbibresource:[options,field('required','文件','File')],
+    includegraphics:[options,field('required','图片','Image file')],include:[field('required','文件','File')],
+    input:[field('required','文件','File')],includepdf:[options,field('required','文件','File')],
+  }),documentWide:true},
+  {...module('label-manager',['标签','Labels'],'label',{
+    label:[field('required','标签键','Label key')],linelabel:[field('required','标签键','Label key')],
+    zlabel:[field('required','标签键','Label key')],
+  }),documentWide:true},
+  {...module('diagram-manager',['图形与电路','Diagrams and Circuits'],'drawing',{
+    chemfig:[options,code('分子结构','Molecular structure')],
+  }),documentWide:true,environments:new Set(['tikzpicture','circuitikz','tikzcd','axis','semilogxaxis','semilogyaxis','loglogaxis'])},
+  {...module('algorithm-manager',['算法','Algorithms'],'code',{}),documentWide:true,
+    environments:new Set(['algorithm','algorithm*','algorithmic'])},
+];
+
+function findFields(source,token,specs){
+  const fields=[];
+  let end=token.index+token.value.length;
+  if(source[end]==='*')end++;
+  for(const spec of specs){
+    const from=trivia(source,end),first=source[from];
+    if(spec.kind==='command'&&first==='\\'){
+      const match=/^\\[A-Za-z@]+/.exec(source.slice(from));
+      if(!match)return null;
+      end=from+match[0].length;
+      fields.push({...spec,from,to:end,value:match[0],bare:true});
+      continue;
+    }
+    const open=spec.kind==='optional'?'[':'{';
+    if(first!==open){
+      if(spec.kind!=='optional')return null;
+      fields.push({...spec,from:end,to:end,value:'',missing:true});
+      continue;
+    }
+    end=groupEnd(source,from);
+    if(end<0)return null;
+    fields.push({...spec,from:from+1,to:end-1,value:source.slice(from+1,end-1)});
+  }
+  return {from:token.index,to:end,fields};
+}
+
+function literalReferences(source){
+  const references=[];
+  for(const token of sourceStructure(source,{groupMath:false})){
+    if(token.kind!=='command')continue;
+    const reference=referenceAt(source,token.index);
+    if(reference?.kind==='ref'||reference?.kind==='label')references.push(reference);
+  }
+  return references;
+}
+
+function renameLabel(source,record,value){
+  const key=record.label,next=value.trim();
+  if(next===key)return {from:record.from,to:record.to,insert:record.source};
+  if(!/^[^\s\\,{}%#]+$/.test(next))throw new Error('name');
+  const references=literalReferences(source);
+  if(references.some(ref=>ref.kind==='label'&&ref.key===next))throw new Error('label');
+  const updates=references.filter(ref=>ref.keys?ref.keys.split(',').map(key=>key.trim()).includes(key):ref.key===key);
+  if(updates.filter(ref=>ref.kind==='label').length!==1)throw new Error('label');
+  const from=updates[0].keyFrom,to=updates.at(-1).keyTo;
+  let cursor=from,insert='';
+  for(const ref of updates){
+    const raw=source.slice(ref.keyFrom,ref.keyTo);
+    if(raw.includes('%'))throw new Error('group');
+    insert+=source.slice(cursor,ref.keyFrom)+raw.split(',').map(part=>part.trim()===key?part.replace(key,next):part).join(',');
+    cursor=ref.keyTo;
+  }
+  return {from,to,insert};
+}
+export function moduleDeclarations(preamble,descriptor){
+  const records=[];
+  const packages=descriptor.id==='package-manager'?packageDeclarations(preamble):null;
+  const tokens=descriptor.documentWide?sourceStructure(preamble,{groupMath:false}):staticCommands(preamble);
+  const references=descriptor.id==='label-manager'?literalReferences(preamble):null;
+  for(const token of tokens){
+    if(token.kind==='begin'&&descriptor.environments){
+      const name=token.value.slice(7,-1);
+      if(!descriptor.environments.has(name))continue;
+      const close=environmentEnd(preamble,token.index,name);
+      if(!close)continue;
+      const contents=preamble.slice(token.end,close.start);
+      records.push({from:token.index,to:close.end,label:'\\begin{'+name+'}',command:name,environment:true,
+        source:preamble.slice(token.index,close.end),fields:[{...code('内容','Content'),
+          kind:'environment',value:contents,from:token.end,to:close.start}]});
+      continue;
+    }
+    if(token.kind!=='command')continue;
+    const command=token.value.slice(1),spec=descriptor.commands[command];
+    if(!Object.hasOwn(descriptor.commands,command))continue;
+    const record=findFields(preamble,token,spec);
+    if(!record)continue;
+    const group=packages?.filter(item=>item.from===record.from);
+    const values=record.fields.filter(item=>item.kind!=='optional');
+    const label=group?.map(item=>item.name).join(', ')||values[0]?.value.trim()||command;
+    records.push({...record,label,command,source:preamble.slice(record.from,record.to),
+      readOnly:Boolean(group?.some(item=>item.opaque||item.scope!=='document')||
+        references&&references.filter(ref=>ref.kind==='label'&&ref.key===label).length!==1),
+      references:references?.filter(ref=>ref.kind==='ref'&&
+        (ref.keys?ref.keys.split(',').map(key=>key.trim()).includes(label):ref.key===label)).length});
+  }
+  if(packages){
+    for(const item of packages){
+      if(records.some(record=>record.from===item.from))continue;
+      records.push({from:item.from,to:item.to,label:item.name,command:'usepackage',
+        source:preamble.slice(item.from,item.to),fields:[],readOnly:true});
+    }
+    records.sort((a,b)=>a.from-b.from);
+  }
+  return records;
+}
+
+function wrap(value,kind){
+  const result=kind==='optional'?'['+value+']':'{'+value+'}';
+  if(groupEnd(result,0)!==result.length)throw new Error('group');
+  return result;
+}
+
+export function declarationEdit(preamble,descriptor,{record,command,values,remove=false}){
+  if(!record?.environment&&!Object.hasOwn(descriptor.commands,command))throw new Error('command');
+  if(record&&(record.readOnly||preamble.slice(record.from,record.to)!==record.source))throw new Error('stale');
+  if(!remove&&/^(?:usepackage|RequirePackage|PassOptionsToPackage)$/.test(command)){
+    const names=values[1].split(',').map(name=>name.trim());
+    if(names.some(name=>!name||/[{}%\\\s]/.test(name)))throw new Error('name');
+    if(!record&&packageDeclarations(preamble).some(item=>names.includes(item.name)))throw new Error('package');
+  }
+  if(!remove&&/^(?:new|renew|provide)environment$/.test(command)&&values[2]&& !/^[1-9]$/.test(values[1]))
+    throw new Error('group');
+  if(!remove&&command==='newtheorem'&&values[1]&&values[3])throw new Error('group');
+  if(record){
+    if(descriptor.id==='label-manager')return renameLabel(preamble,record,values[0]);
+    if(remove)return {from:record.from,to:record.to,insert:''};
+    if(record.environment){
+      const field=record.fields[0],insert=values[0];
+      const shell=preamble.slice(record.from,field.from)+insert+preamble.slice(field.to,record.to);
+      if(environmentEnd(shell,0,record.command)?.end!==shell.length)throw new Error('group');
+      return {from:field.from,to:field.to,insert};
+    }
+    let insert='',cursor=record.from;
+    for(const [index,field] of record.fields.entries()){
+      const value=values[index];
+      if(value===field.value)continue;
+      if(field.kind==='command'&&!/^\\[A-Za-z@]+$/.test(value))throw new Error('name');
+      insert+=preamble.slice(cursor,field.from);
+      if(field.bare)insert+=value;
+      else if(field.missing)insert+=wrap(value,field.kind);
+      else {
+        wrap(value,field.kind);
+        insert+=value;
+      }
+      cursor=field.to;
+    }
+    insert+=preamble.slice(cursor,record.to);
+    return {from:record.from,to:record.to,insert};
+  }
+  const opener=/^[ \t]*\\begin\{document\}/m.exec(preamble);
+  if(!opener)throw new Error('document');
+  const insert='\\'+command+descriptor.commands[command].map((spec,index)=>{
+    const value=values[index];
+    if(spec.kind==='command'&&!/^\\[A-Za-z@]+$/.test(value))throw new Error('name');
+    return spec.kind==='optional'&&!value?'':wrap(value,spec.kind);
+  }).join('')+eolAt(preamble,opener.index);
+  return {from:opener.index,to:opener.index,insert};
+}

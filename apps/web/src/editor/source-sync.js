@@ -21,7 +21,8 @@ import {parseTableFloat,sizeCommand} from '../../latex/table-floats.mjs';
 import {markedRuns} from './native-text/prose-runs.mjs';
 import {kernelPictureUnit,pictureLabelChange} from '../../latex/picture.mjs';
 import {colorContext,bodyColorContext} from '../../latex/colors.mjs';
-import {loadEnvironmentDefinitions} from '../../latex/environment-definitions.mjs';
+import {loadEnvironmentDefinitions,staticMacroCommands} from '../../latex/environment-definitions.mjs';
+import {commandArguments} from '../../latex/command-signature.mjs';
 import {createAcronymContext} from '../../latex/acronyms.mjs';
 import {createGlossaryContext, finalizeGlossaryLists} from '../../latex/glossaries.mjs';
 
@@ -71,15 +72,22 @@ function isolateCommands(raw,options,attrs){
     if(['invalid','begin','end','opaque'].includes(token.kind))return null;
     if(token.kind!=='command' || !/^\\[a-zA-Z]+$/.test(token.value))continue;
     let end=token.end;
-    if(text[end]==='*')end++;
-    while(text[end]==='['){
-      end=groupEnd(text,end);
-      if(end<0)return null;
-    }
-    if(text[end]!=='{')continue;
-    while(text[end]==='{'){
-      end=groupEnd(text,end);
-      if(end<0)return null;
+    const command=options.macroCommands?.get(token.value.slice(1));
+    if(command){
+      const call=commandArguments(text.slice(token.index),command,{requireEnd:false});
+      if(!call?.slots.length)return null;
+      end=token.index+call.end;
+    }else{
+      if(text[end]==='*')end++;
+      while(text[end]==='['){
+        end=groupEnd(text,end);
+        if(end<0)return null;
+      }
+      if(text[end]!=='{')continue;
+      while(text[end]==='{'){
+        end=groupEnd(text,end);
+        if(end<0)return null;
+      }
     }
     const source=text.slice(token.index,end);
     const preview=inlineContent(source,false,options);
@@ -94,7 +102,7 @@ function isolateCommands(raw,options,attrs){
   const tail=inlineContent(text.slice(cursor),false,{...options,paragraphEnd:true});
   if(!tail)return null;
   content.push(...tail);
-  if(!content.some(n=>n.type==='text'&&n.text.trim()) && !options.retainInline)return null;
+  if(!content.some(n=>n.type==='text'&&n.text.trim())&&!options.retainInline)return null;
   const paragraph={type:'paragraph',attrs,content};
   if(!proseSpelling(text,serialize(paragraph).slice(0,-2),content))return null;
   return [paragraph];
@@ -237,6 +245,7 @@ function projectBlocks(text, doc, options) {
   const acronym=acronymSource?createAcronymContext(text,{preamble:parsed.start,environmentDefinitions:definitions}):null;
   const documentClass=/\\(?:documentclass|LoadClass)(?:\[[^\]]*\])?\{([^{}]+)\}/.exec(parsed.start)?.[1]?.trim().toLowerCase()??null;
   const glossary=glossarySource?createGlossaryContext(text,{preamble:parsed.start,environmentDefinitions:definitions,documentClass}):null;
+  const macroCommands=staticMacroCommands(parsed.start);
   let colors=definitions?colorContext(parsed.start,definitions.packages):null;
   let offset = parsed.start.length, index = 0;
   const blocks = parsed.blocks.map(raw => {
@@ -251,7 +260,7 @@ function projectBlocks(text, doc, options) {
       (nodes.length===1&&nodes[0].type==='table'&&plainTableCells(raw)?{plainTable:true}:null);
     const protectedInline=protectedCommands(nodes);
     const block = { spelling, from: offset, to: offset + raw.length, index, count, raw, text, colors,
-      ...(protectedInline.length && {protectedInline}),
+      ...(protectedInline.length && {protectedInline,macroCommands}),
       crlf,editable: count > 0 && !protectedInline.length && !nodes.some(node => node.type === 'raw') && (raw.trim() === canonical || crlf || !!spelling),
       tableCells: nodes.length===1 && nodes[0].type==='table' && Boolean(tableCellRanges(raw)),
       tikz: nodes.length===1 && tikzDrawingRanges(raw,nodes[0]).length>0,
@@ -741,7 +750,7 @@ function mappedProseChanges(block,before,after){
 // After deleting the last surrounding word the same command would normally
 // open as a standalone block. Keep its inline identity while still editing it.
 function verifyParagraphs(block,raw){
-  return block.protectedInline?importEditorBlocks(raw,{colors:block.colors,retainInline:true}):
+  return block.protectedInline?importEditorBlocks(raw,{colors:block.colors,retainInline:true,macroCommands:block.macroCommands}):
     importBlocks(raw,{colors:block.colors});
 }
 
