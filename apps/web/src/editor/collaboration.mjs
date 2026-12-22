@@ -23,7 +23,7 @@ export function rebaseSource(local, updates) {
 
 // Serialize writes. If the connection fails, retry exactly the same id and
 // base version. New keystrokes stay separate until that write is accounted for.
-export function joinDocument(token, {open, apply, catchUp, busy, stopped, connection,project,file,cursor,receive,dispose}) {
+export function joinDocument(token, {open, apply, catchUp, busy, stopped, connection,project,file,cursor,receive,dispose,onTick}) {
   let pending, reading, resume, version, durable, writing=false, offline=false;
   const client=project && crypto.randomUUID();
   let sequence,lastCursor,cursorTimer;
@@ -167,6 +167,7 @@ export function joinDocument(token, {open, apply, catchUp, busy, stopped, connec
       }
       version=result.version;
       writing=false;
+      onTick?.(result.tick);
       if(result.peers){
         sequence=result.sequence;
         receive(result);

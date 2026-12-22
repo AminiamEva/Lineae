@@ -108,6 +108,10 @@ export function createAccount(signal,room){
     submit.disabled=github.disabled=true;
     error.textContent='';
     try{
+      if(hosted&&action==='logout'){
+        try{await room.flush();}
+        catch(e){error.textContent=e.message;return;}
+      }
       const headers={'Content-Type':'application/json'};
       if(desktop)headers['X-Lineae-Test']='desktop';
       if(session)headers.Authorization='Bearer '+session.token;

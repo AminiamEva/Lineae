@@ -2,6 +2,7 @@ import {t} from './i18n.mjs';
 import {confirmDialog} from '../editor/dialog.js';
 import {buildProjectZip} from '../editor/project-zip.mjs';
 import {projectAssets,rememberAsset,onAssetsChanged} from '../editor/project-assets.js';
+import {hostDirectory,hostWriter} from '../editor/host-directory.mjs';
 
 async function call(token,op,options={}){
   const response=await fetch('/projects',{method:'POST',redirect:'error',credentials:'omit',
@@ -10,7 +11,8 @@ async function call(token,op,options={}){
   if(!response.ok)throw Error(({
     403:t('无权限或工程已过期。','Access denied or project expired.'),
     404:t('请检查用户名。','Check the username.'),
-    409:t('附件重名，请更名。','Attachment name conflict. Rename the file.'),
+    409:op==='end'?t('工程有新改动，请重新保存并结束协作。','The project changed. Save and end sharing again.')
+      :t('附件重名，请更名。','Attachment name conflict. Rename the file.'),
     413:t('工程或附件过大。','Project or attachment too large.'),
     429:t('请先结束一个临时工程。','End a temporary project first.'),
   })[response.status]??t('协作请求失败，请检查文件和连接。','Check the files and connection.'));
@@ -28,7 +30,7 @@ function asset(path,base64){
     gif:'image/gif',avif:'image/avif',pdf:'application/pdf'})[extension]||'application/octet-stream';
   return new File([Uint8Array.from(atob(base64),c=>c.charCodeAt(0))],path.split('/').pop(),{type});
 }
-export function localFiles(project,filename,text,bom){
+export function localFiles(project,filename,text,bom,originalHandle,saved){
   const files=[];
   if(project){
     for(const f of project.files.values()){
@@ -40,7 +42,9 @@ export function localFiles(project,filename,text,bom){
     files.push({path:filename,source:text,bom});
     for(const [path,blob] of projectAssets())files.push({path,blob});
   }
-  return {main:project?project.file(project.mainFileId).path:filename,files};
+  return {main:project?project.file(project.mainFileId).path:filename,files,
+    adapter:project?.adapter,original:project&&new Map([...project.files.values()].map(f=>[f.path,f.bytes])),
+    originalHandle,originalBytes:new TextEncoder().encode((bom?'\uFEFF':'')+saved)};
 }
 
 // Bind to a single authenticated project and file. A late response from a
@@ -49,6 +53,11 @@ export function sharedFiles(token,project,file,report){
   const known=new Map(),pending=new Set();
   let closed=false,failed=false;
   const request=(op,data)=>call(token,op,{project:project.id,...data});
+  const writer=directory=>hostWriter(directory,project.id,data=>request('snapshot',data),error=>
+    report(Error(t('自动保存已暂停。请检查本地文件后重试或下载副本。','Local save paused. Check files and retry or download a copy.')+' '+error.message)));
+  let disk=project.role==='owner' && project.directory
+    ? writer(project.directory)
+    : null;
   function track(work){
     pending.add(work);
     work.catch(error=>{
@@ -65,8 +74,17 @@ export function sharedFiles(token,project,file,report){
   });
   const resources={
     ...project,file,
-    get unsaved(){return pending.size>0||failed;},
-    close(){closed=true;stop();},
+    get disk(){return disk;},
+    async relocate(){
+      const directory=await hostDirectory();
+      if(closed||!disk.paused)return;
+      disk.close();
+      resources.directory=directory;
+      disk=writer(directory);
+      await disk.flush(true);
+    },
+    get unsaved(){return pending.size>0||failed||!!disk?.dirty;},
+    close(){closed=true;stop();disk?.close();},
     receive(paths){
       for(const path of paths){
         if(known.has(path))continue;
@@ -79,7 +97,14 @@ export function sharedFiles(token,project,file,report){
         }));
       }
     },
-    async save(session){
+    async save(session,verify=false){
+      await Promise.all(pending);
+      if(!disk||failed||closed||!session.synced)throw Error(t('请先确认同步完成。','Check sync before saving.'));
+      const tick=await disk.flush(verify);
+      if(closed||!session.synced||resources.unsaved)throw Error(t('文稿已更新，请重新保存。','Document changed. Save again.'));
+      return tick;
+    },
+    async download(session){
       await Promise.all(pending);
       if(closed||failed||!session.synced)throw Error(t('请先确认同步完成。','Check sync before saving.'));
       const {files,assets}=await request('snapshot');
@@ -120,7 +145,7 @@ export function showProjects(token,{active,local,open,leave,history,report}){
     error.textContent='';
     form.inert=true;
     try{await fn();}
-    catch(e){if(dialog.open)error.textContent=e.message;else report(e);}
+    catch(e){if(e.name!=='AbortError'){if(dialog.open)error.textContent=e.message;else report(e);}}
     finally{busy=false;form.inert=false;}
   }
   function add(parent,tag,text){
@@ -138,6 +163,11 @@ export function showProjects(token,{active,local,open,leave,history,report}){
   button(footer,t('关闭','Close'),()=>dialog.close());
   dialog.showModal();
   async function select(p,id,uploaded){
+    if(!dialog.open)return;
+    if(p.role==='owner'){
+      p.directory=uploaded?.directory??(p.id===active?.id?active.directory:null)??await hostDirectory();
+    }
+    if(active?.disk)await active.saveLocal();
     if(!dialog.open)return;
     // The ordinary unsaved-document prompt must not sit behind a modal.
     dialog.close();
@@ -159,16 +189,20 @@ export function showProjects(token,{active,local,open,leave,history,report}){
       }
       const actions=add(current,'div');
       if(p.role!=='viewer')button(actions,t('版本历史','Version history'),()=>{dialog.close();history();});
-      button(actions,t('离开','Leave'),()=>{leave();dialog.close();});
+      button(actions,t('离开','Leave'),async()=>{if(active?.disk)await active.saveLocal();leave();dialog.close();});
       if(p.role==='owner'){
-        button(actions,t('保存到本地','Save locally'),()=>active.saveLocal());
+        add(current,'p',(active.disk.paused?t('自动保存已暂停 · ','Local save paused · '):t('自动保存至 ','Autosaving to '))+active.directory.adapter.handle.name);
+        button(actions,t('立即保存','Save now'),async()=>{await active.saveLocal(true);await refresh();});
+        if(active.disk.paused)button(actions,t('更换保存目录','Change folder'),async()=>{await active.relocate();await refresh();});
+        button(actions,t('下载副本','Download copy'),()=>active.downloadCopy());
         button(actions,t('结束协作','End sharing'),async()=>{
-          if(!active.ready())throw Error(t('请先确认同步完成。','Check sync before ending sharing.'));
           dialog.close();
-          if(!await confirmDialog({title:t('删除服务器上的临时工程和历史？请先保存本地副本。','Delete the temporary project and history? Save a local copy first.'),
+          if(!await confirmDialog({title:t('同步到本地后删除服务器临时工程和历史？','Sync locally and delete the temporary project and history?'),
             confirm:t('结束协作','End sharing'),cancel:t('取消','Cancel')}))return;
+          const saved=await active.saveLocal(true);
           if(!active.ready())throw Error(t('协作状态已改变。','Sharing changed.'));
-          await call(token,'end',{project:p.id});
+          await call(token,'end',{project:p.id,saved});
+          active.disk.forget();
           leave();
         });
         for(const member of p.members){
@@ -188,7 +222,9 @@ export function showProjects(token,{active,local,open,leave,history,report}){
         const details=add(current,'details');
         add(details,'summary',t('将上传的文件','Files to upload')+' ('+localProject.files.length+')');
         for(const f of localProject.files)add(details,'p',f.path);
-        add(current,'p',t('私有工程，最后修改 24 小时后删除。请由发起人保存到本地。','Private. Deleted 24 hours after the last edit. The owner saves locally.'));
+        add(current,'p',localProject.adapter
+          ? t('协作修改将自动写回原工程目录。','Changes save automatically to the original project folder.')
+          : t('邀请时选择本地保存目录，协作修改将自动写入。','Choose a local folder when inviting. Changes save there automatically.'));
       }
       const row=add(current,'div');
       const name=add(row,'input');
@@ -208,6 +244,8 @@ export function showProjects(token,{active,local,open,leave,history,report}){
             return refresh();
           }
           const {main,files}=localProject;
+          if(!localProject.adapter && !window.showDirectoryPicker)throw Error(t('请使用支持目录写入的浏览器发起协作。','Hosting requires a browser with folder write access.'));
+          localProject.directory=await hostDirectory(localProject);
           const upload=[];
           for(const f of files)upload.push(f.blob?{path:f.path,base64:await encode(f.blob)}:f);
           if(!dialog.open)return;

@@ -28,11 +28,16 @@ export async function hostProjects(directory,root,accounts,now=Date.now){
     catch(error){db.exec('ROLLBACK');throw error;}
   }
   const active=new Map();
-  function notify(project,remove=false){
-    for(const [id,file] of active)if(file.project===project){
+  function notify(project,remove=false,except){
+    for(const [id,file] of active)if(file.project===project && id!==except){
       file.room.then(room=>room.notify());
       if(remove)active.delete(id);
     }
+  }
+  // Files have monotonically increasing versions. Assets are immutable and
+  // append-only. Include any future deletion/rename operation in this clock.
+  function clock(project){
+    return query('SELECT sum(version)+(SELECT count(*) FROM assets WHERE project=?) tick FROM files WHERE project=?').get(project,project).tick;
   }
   function clean(){
     // Idle rooms can be reconstructed from the head. Keep them beyond the
@@ -66,6 +71,7 @@ export async function hostProjects(directory,root,accounts,now=Date.now){
   }
   function store(project,id){
     return {
+      clock:()=>clock(project),
       entries(){
         const {version,time,path:name,source,eol}=query('SELECT * FROM files WHERE id=?').get(id);
         return [{version,time,snapshot:{name,source,eol,input:null}}];
@@ -85,6 +91,7 @@ export async function hostProjects(directory,root,accounts,now=Date.now){
           checkSize(project);
           query('UPDATE projects SET expires=? WHERE id=? AND owner IS NOT NULL').run(time+day,project);
         });
+        notify(project,false,id);
       },
     };
   }
@@ -152,10 +159,13 @@ export async function hostProjects(directory,root,accounts,now=Date.now){
     }
     if(access!=='owner')reject(403);
     if(op==='snapshot'){
-      const files=query('SELECT path,source,bom,version,id FROM files WHERE project=?').all(project);
-      const assets=query('SELECT path,bytes FROM assets WHERE project=?').all(project)
-        .map(({path,bytes})=>({path,base64:Buffer.from(bytes).toString('base64')}));
-      return {files,assets};
+      const files=query('SELECT path,bom,version,id FROM files WHERE project=?').all(project);
+      for(const f of files)if(data.versions?.[f.id]!==f.version)
+        f.source=query('SELECT source FROM files WHERE id=?').get(f.id).source;
+      const known=new Set(data.assets??[]);
+      const assets=query('SELECT path FROM assets WHERE project=?').all(project).filter(a=>!known.has(a.path));
+      for(const a of assets)a.base64=Buffer.from(query('SELECT bytes FROM assets WHERE project=? AND path=?').get(project,a.path).bytes).toString('base64');
+      return {files,assets,tick:clock(project)};
     }
     if(op==='revoke'){
       query("DELETE FROM members WHERE project=? AND name=? AND role!='owner'").run(project,username);
@@ -163,6 +173,7 @@ export async function hostProjects(directory,root,accounts,now=Date.now){
       return describe(project,user);
     }
     if(op==='end'){
+      if(data.saved!==clock(project))reject(409);
       query('DELETE FROM projects WHERE id=?').run(project);
       notify(project,true);
       return {};

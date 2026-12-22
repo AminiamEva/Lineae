@@ -7,6 +7,7 @@ import {createServer} from 'node:http';
 import {once} from 'node:events';
 import {randomUUID} from 'node:crypto';
 import {hostProjects} from '../scripts/collab-projects.mjs';
+import {hostWriter} from '../apps/web/src/editor/host-directory.mjs';
 import {ChangeSet} from '@codemirror/state';
 
 test('private project, assets, cursors, bounded history, restart and expiry',async t=>{
@@ -63,10 +64,53 @@ test('private project, assets, cursors, bounded history, restart and expiry',asy
   room.close();
   room=await start();
   assert.equal((await send('a',{join:true},200,true)).source,'a'.repeat(164)+'A');
-  assert.equal((await send('a',{op:'snapshot'})).assets.length,2);
+  const initial=await send('a',{op:'snapshot'});
+  assert.equal(initial.assets.length,2);
+  await send('b',{op:'snapshot'},403);
+  const mainId=file;
+  const owner=await send('a',{...read,version:164},200,true);
+  const waiting=send('a',{...read,version:164,sequence:owner.sequence},200,true);
+  file=info.files.find(f=>f.path==='two.tex').id;
+  await send('b',{version:0,id:randomUUID(),change:ChangeSet.of({from:1,insert:'!'},3).toJSON()},200,true);
+  assert.equal((await waiting).tick,initial.tick+1);
+  await send('a',{op:'end',saved:initial.tick},409);
+  const delta=await send('a',{op:'snapshot',versions:{[mainId]:164},assets:initial.assets.map(a=>a.path)});
+  assert.deepEqual(delta.assets,[]);
+  assert.equal(delta.files.find(f=>f.id===mainId).source,undefined);
+  assert.equal(delta.files.find(f=>f.id===file).source,'X!\r\nY');
+  file=mainId;
   await send('a',{op:'revoke',username:'b'});
   await send('b',{revision:164},403,true);
   time+=86400001;
   await send('a',{op:'snapshot'},403);
   await send('a',{join:true},403,true);
+});
+
+test('host serializes edits during a write, preserves original bytes and refuses external changes',async()=>{
+  const bytes=s=>new TextEncoder().encode(s);
+  const original=bytes('original');
+  let current=original,writes=0;
+  const adapter={
+    async read(){return current;},
+    async write(path,data,expected){
+      assert.deepEqual(current,expected);
+      if(++writes===1)writer.update(2);
+      current=data;
+    },
+  };
+  const directory={adapter,baseline:new Map([['main.tex',original]])};
+  const writer=hostWriter(directory,'test',async()=>{
+    const tick=writes+1;
+    return {tick,assets:[],files:[{id:'main',path:'main.tex',source:tick+'\r\n',bom:true,version:tick}]};
+  },assert.fail);
+  writer.update(1);
+  assert.equal(await writer.flush(),2);
+  assert.deepEqual(current,bytes('\uFEFF2\r\n'));
+  assert.equal(writer.dirty,false);
+  current=bytes('external edit');
+  writer.update(3);
+  await assert.rejects(writer.flush(),/changed on disk/);
+  assert.equal(writer.dirty,true);
+  assert.deepEqual(current,bytes('external edit'));
+  writer.close();
 });

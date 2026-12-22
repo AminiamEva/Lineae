@@ -81,7 +81,7 @@ export async function createRoom(path, directory, root='apps/web', accounts, pro
   }
   function reply(res, base, client, role) {
     if (base < version - log.length) return res.writeHead(409).end();
-    const presence=client ? {sequence,role,assets:projectFile.assets(),peers:[...cursors.values()]
+    const presence=client ? {sequence,role,tick:role==='owner'?projectFile.clock():undefined,assets:projectFile.assets(),peers:[...cursors.values()]
       .filter(peer=>peer.client!==client && peer.version===version && peer.time>Date.now()-35000)} : {};
     res.end(JSON.stringify({version,...presence,updates:log.slice(base + log.length - version).map(entry=>entry.change)}));
   }
@@ -108,6 +108,7 @@ export async function createRoom(path, directory, root='apps/web', accounts, pro
         return res.writeHead(403).end();
       if (data?.join === true) return res.end(JSON.stringify({
         version, source:sourceAt(version), name, eol, durable:Boolean(storage),role:user?.role,
+        tick:user?.role==='owner'?projectFile.clock():undefined,
       }));
       if (data?.history === true) return res.end(JSON.stringify({
         version, entries:projectFile?.history() ?? [first,...log].map(({version,time})=>({version,time})).reverse(),
@@ -151,7 +152,7 @@ export async function createRoom(path, directory, root='apps/web', accounts, pro
         try {storage?.save(entry,next.sliceString(0,next.length,eol));}
         catch {return res.writeHead(507).end();}
         publish(entry,next);
-        res.end(JSON.stringify({version,accepted:true}));
+        res.end(JSON.stringify({version,accepted:true,tick:user?.role==='owner'?projectFile?.clock():undefined}));
         notify();
         if(entry.snapshot) storage?.prune?.(first.version);
         return;

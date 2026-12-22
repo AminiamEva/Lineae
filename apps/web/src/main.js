@@ -3291,7 +3291,8 @@ async function saveDocument(saveAs=false,{duringReplacement=false,copyOnly=false
     try{
       editor.view.domObserver.flush();
       const text=currentDocumentText();
-      if(text!==sourceView.value||!await sharing.save(sharedDocument))return false;
+      if(text!==sourceView.value)return false;
+      await sharing.save(sharedDocument,true);
       savedSource=text;
       return true;
     }catch(error){reportFileError(error);return false;}
@@ -3500,6 +3501,10 @@ async function withDocumentReplacement(action){
 async function approveDocumentReplacement(ask=true) {
   if(inlineBlockEditor && !inlineBlockEditor.apply())return false;
   if(!canLeaveDocument())return false;
+  if(sharing?.disk && sharedDocument.synced && sharing.unsaved){
+    try{await sharing.saveLocal();}
+    catch(error){reportFileError(error);return false;}
+  }
   const question=t('放弃当前文档的未保存修改？','Discard unsaved changes in the current document?');
   if(projectExplorer?.active){
     return projectExplorer.close(()=>!ask||!standaloneSession||standaloneSession.text===standaloneSession.savedSource||confirm(question));
@@ -8245,7 +8250,7 @@ ribbon.append(tabs,...Object.values(groups));header.append(ribbon);tools.remove(
 installCommandRibbons({insert,format:formatGroup,reference:referenceGroup,math:mathGroup,table:tableGroup,tableStyles});
 sourceToolbar = installSourceToolbar({groups,source:sourceView,rich:paper,heading:headingMenu});
 const toolbarController=installFloatingToolbar({header,ribbon,tabs,sourceView,
-  room:{open:openCollaboration,close:closeAccountRoom},
+  room:{open:openCollaboration,close:closeAccountRoom,flush:()=>sharing?.disk?sharing.saveLocal():undefined},
   getAutoHide:()=>sourceView.hidden?config.value.interface.toolbarAutoHide:config.value.interface.sourceToolbarAutoHide});
 const autosave=toolbarController.desktop?.autosave;
 autosave?.addEventListener('change',async()=>{
@@ -8470,7 +8475,7 @@ function leaveSharedDocument(){
 function openCollaboration(token){
   showProjects(token,{
     active:sharing,report:reportFileError,
-    local:()=>localFiles(projectExplorer.model,filename,currentDocumentText(),standaloneHadBom),
+    local:()=>localFiles(projectExplorer.model,filename,currentDocumentText(),standaloneHadBom,fileHandle,savedSource),
     open:openAccountRoom,leave:closeAccountRoom,history:()=>historyControl.click(),
   });
 }
@@ -8519,13 +8524,14 @@ function connectRoom(token,project,file){
   return joinDocument(token,{
     project:project?.id,file,
     cursor:()=>cursors.cursor(),
+    onTick:tick=>resources?.disk?.update(tick),
     receive({peers,assets,role}){
       access(role);
       cursors.receive(peers);
       resources.receive(assets);
     },
     dispose(){cursors?.close();resources?.close();unlock?.();},
-    open({name,source:text,eol,role},session){
+    open({name,source:text,eol,role,tick},session){
       joiningRoom=undefined;
       if(documentGeneration!==generation || currentDocumentText()!==initial || compositionActive ||
         projectExplorer.active || replacingDocument)return false;
@@ -8548,8 +8554,10 @@ function connectRoom(token,project,file){
       if(project){
         cursors=sharedCursors(editor,sourceView,session);
         resources=sharing=sharedFiles(token,project,file,reportFileError);
-        sharing.saveLocal=()=>resources.save(session);
+        sharing.saveLocal=verify=>resources.save(session,verify);
+        sharing.downloadCopy=()=>resources.download(session);
         sharing.ready=()=>session.synced&&!resources.unsaved;
+        resources.disk?.update(tick);
       }
       historyControl.disabled=false;
       historyControl.textContent=t('版本历史','Version history');
