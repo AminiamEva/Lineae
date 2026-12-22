@@ -235,7 +235,7 @@ export function snapshotDraft(block,sheets,measure,baselineShift=0,targets,inclu
   const align=paragraphMarkAlignment(block,style);
   const aligned=align==='center'||align==='right';
   const indent=aligned?0:(parseFloat(style.textIndent)||0)*scale;
-  const showMarks=block.matches('p') && block.closest('.document-page')?.dataset.formattingMarks==='true';
+  const showMarks=block.matches('p') && !block.closest('td,th') && block.closest('.document-page')?.dataset.formattingMarks==='true';
   if(showMarks && !lastEnd && (block.dataset.blankLine==='true'||aligned) && !block.textContent)
     lastEnd={x:emptyParagraphMarkX(x,bounds.right,align,x+indent),y:firstBaseline};
   if(showMarks && lastEnd){

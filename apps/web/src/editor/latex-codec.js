@@ -538,16 +538,20 @@ export function serialize(node, options) {
         const float=serializeSourceFloat(node.attrs,bare);
         if (float) return float;
       }
-      const tabular=serializeTableStyle(bare,node.attrs);
       const hasCaption = node.attrs.captionEnabled || node.attrs.caption!=null;
       const tableEnvironment=node.attrs.floatEnvironment??(node.attrs.sideways?'sidewaystable':'table');
-      if (hasCaption || node.attrs.label || node.attrs.centered || node.attrs.placement)
+      if (hasCaption || node.attrs.label || node.attrs.centered || node.attrs.placement) {
+        // A float already scopes its own centering and row spacing. Keep the
+        // tabular at the top level so the float importer can find it.
+        const tabular=serializeTableStyle(bare,{...node.attrs,align:null,tableGap:null,tableOffset:null,arrayStretch:null});
         return '\\begin{'+tableEnvironment+'}'+(node.attrs.placement?'['+node.attrs.placement+']':'')+'\n'
           +(node.attrs.centered?'\\centering\n':'')
           +(hasCaption?'\\caption{'+(node.attrs.caption??'')+'}\n':'')
           +(node.attrs.label?'\\label{'+node.attrs.label+'}\n':'')
+          +(node.attrs.arrayStretch&&Number(node.attrs.arrayStretch)!==1?'\\renewcommand{\\arraystretch}{'+node.attrs.arrayStretch+'}\n':'')
           +tabular+'\n\\end{'+tableEnvironment+'}\n\n';
-      return tabular+'\n\n';
+      }
+      return serializeTableStyle(bare,node.attrs)+'\n\n';
     }
     case 'tableRow': return (node.content??[]).map(cell => serialize(cell)).join(' & ') + ' \\\\\n';
     case 'tableCell':

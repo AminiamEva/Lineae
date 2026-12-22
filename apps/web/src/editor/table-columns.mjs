@@ -30,3 +30,28 @@ export function changeTableColumns(source,from,to,insert='') {
   for(let i=to-1;i>=from;i--)result=result.slice(0,spans[i].from)+result.slice(spans[i].to);
   return result;
 }
+
+export function paragraphColumnWidths(columns){
+  const specs=(columns??'').replaceAll('|','');
+  if(!/^(?:p\{\d+(?:\.\d+)?pt\})+$/.test(specs))return null;
+  return columnSpecs(specs).map(spec=>parseFloat(spec.width));
+}
+
+// TipTap colwidth values are HTML-only. Reconstruct each physical column from
+// the TeX source, accounting for both tabcolsep lengths and a grid rule.
+export function syncTableColumnWidths(table,columns){
+  const widths=paragraphColumnWidths(columns);
+  if(!widths&&!table.hasAttribute('data-fixed-paragraphs'))return;
+  const cols=table.querySelectorAll(':scope > colgroup > col');
+  const fixed=widths&&widths.length===cols.length;
+  table.toggleAttribute('data-fixed-paragraphs',Boolean(fixed));
+  let total=0;
+  cols.forEach((col,index)=>{
+    if(!fixed)return col.style.removeProperty('--paragraph-column');
+    const width=(widths[index]+12+.4)*96/72.27;
+    col.style.setProperty('--paragraph-column',width+'px');
+    total+=width;
+  });
+  if(fixed)table.style.setProperty('--paragraph-table',total+'px');
+  else table.style.removeProperty('--paragraph-table');
+}

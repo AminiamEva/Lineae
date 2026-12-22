@@ -56,9 +56,11 @@ async function fixture(page,url) {
   });
 }
 
+const documentEnd=process.platform==='darwin'?'Meta+ArrowDown':'Control+End';
+
 async function edit(page,text) {
   await page.locator('[data-source-mode=source]').click();
-  await page.locator('.cm-content').press('Control+End');
+  await page.locator('.cm-content').press(documentEnd);
   await page.keyboard.insertText(text);
 }
 
@@ -111,7 +113,7 @@ async function verify(context,url) {
   await saved(second);
   assert.equal(await second.locator('.tex-filename').textContent(),'copied.tex');
   assert.equal(await disk(second,'copied.tex'),seed+'% second draft');
-  await second.locator('.cm-content').press('Control+End');
+  await second.locator('.cm-content').press(documentEnd);
   await second.keyboard.insertText(' persists');
   assert.match(await second.locator('.cm-content').textContent(),/second draft persists/);
   await second.keyboard.press('Control+s');
@@ -129,7 +131,7 @@ async function verify(context,url) {
   assert.doesNotMatch(await project.locator('.cm-content').textContent(),/project draft/);
   assert.equal(await disk(first),seed+'% first draft');
 
-  await first.locator('.cm-content').press('Control+End');
+  await first.locator('.cm-content').press(documentEnd);
   await first.keyboard.insertText(' still unsaved');
   await first.evaluate(()=>{window.finishWrite=null;window.pauseWrite=true;});
   await first.keyboard.press('Control+s');

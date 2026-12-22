@@ -43,9 +43,12 @@ export function installDocumentStatus({editor,sourceView,paper,main,getNative}) 
 
   const notices=document.createElement('div');
   notices.className='document-status-notices';
-  const compilation=document.createElement('span');
+  const compilation=document.createElement('button');
+  compilation.type='button';
   compilation.className='document-status-compile';
-  compilation.setAttribute('role','status');
+  compilation.setAttribute('aria-live','polite');
+  compilation.setAttribute('aria-controls','source-problems-panel');
+  compilation.addEventListener('click',()=>sourceView.showProblems());
   compilation.hidden=true;
   notices.append(compilation);
 

@@ -30,7 +30,7 @@ import {separateRepeatedOwners} from '../editor/native-surface/repeated-owners.m
 
 // Document editing belongs to ProseMirror. Split proof and the opt-in comparison
 // surface consume native page output from the same project snapshot.
-export function installNativeTexPreview({host,before,primary=false,documentZoom=100,richEditor,reconcileProse,createRichPositionIndex,focusRichPage,focusRichOffset,focusRichMath,titleContext,commitTitle,titleBodyParagraph,isDocumentMode,splitHost,getSource,getSnapshot,isComposing,focusMathSlot,focusImage,listTikzDrawings,editTikzDrawing,openMeasuredDrawing,navigateReference,listSourceBlocks,openSourceBlock,continuationRegion,nativeTextEnvironment,continueNativeTextEnvironment,selectionRegions,foldedFiles,selectText,serializeTextSelection,commitMath,commitText,commitTextLines,commitInlinePaste,commitProjectRange,commitMixedSelection,canStartText,continuePendingProse,initialPageMetrics,onHeaderFooterPaper,commitInitialText,commitInitialMath,commitParagraphBreak,commitParagraphJoin,commitHardBreak,commitNewMath,commitAfterFormulaText,onEnvironmentChange,onStatusChange,onPageFrame,onSourceProof,showTextCommands,history}) {
+export function installNativeTexPreview({host,before,primary=false,documentZoom=100,richEditor,reconcileProse,createRichPositionIndex,focusRichPage,focusRichOffset,focusRichMath,titleContext,commitTitle,titleBodyParagraph,isDocumentMode,splitHost,getSource,getSnapshot,isComposing,focusMathSlot,focusImage,listTikzDrawings,editTikzDrawing,openMeasuredDrawing,navigateReference,listSourceBlocks,openSourceBlock,continuationRegion,nativeTextEnvironment,continueNativeTextEnvironment,selectionRegions,foldedFiles,selectText,serializeTextSelection,commitMath,commitText,commitTextLines,commitInlinePaste,commitProjectRange,commitMixedSelection,canStartText,continuePendingProse,initialPageMetrics,onHeaderFooterPaper,commitInitialText,commitInitialMath,commitParagraphBreak,commitParagraphJoin,commitHardBreak,commitNewMath,commitAfterFormulaText,onEnvironmentChange,onStatusChange,onCompileDiagnostics,onPageFrame,onSourceProof,showTextCommands,history}) {
   const invoke=window.__TAURI__?.core?.invoke;
   if(!invoke) return {refresh(){},documentChanged(){},relocalize(){}};
   const button=document.createElement('button');
@@ -150,7 +150,17 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   let sentSnapshot=null,wantedSnapshot=null,captureAgain=false,capturing=null,pdfRendered=-1;
   let renderedRevision=-1,error='',active=false,terminal=false;
   let mode='canvas',pdfWanted=null,pdfAttempt=null,pdfLayout=null;
-  let captureDiagnostic=null,captureRecovery=null;
+  let pendingDiagnostics=[],captureRecovery=null,hasDiagnostics=false;
+  function publishDiagnostics(items,build=false) {
+    if(!items.length&&!hasDiagnostics)return;
+    hasDiagnostics=items.length>0;
+    const snapshot=build?wantedSnapshot:sentSnapshot;
+    onCompileDiagnostics?.({items,build,mainFile:snapshot?.mainFile,snapshot});
+  }
+  function reportFailure(failure) {
+    publishDiagnostics([{severity:'error',message:String(failure?.message??failure),
+      code:failure?.code,diagnosticTail:failure?.diagnosticTail}],true);
+  }
   let pdfGeometryAvailable=false,recordedVersions=null;
   let unpaintedLayout=null,warmProse=null,publishedProse=null,proseTask=null;
   const recordedPages=new Map();
@@ -935,6 +945,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     renderStatus();syncParagraphFrame();syncPageGuides();onPageFrame?.();
   },onError:failure=>{if(active&&mode==='pdf')fail(failure);}});
   const renderer=installNativePages({host:pages,canPresent,
+    previewEmptyRoots:()=>Boolean(mountedSplit && sentSnapshot?.emptyRoots),
     canWarmParagraph(message){
       if(!overlay || !isDocumentMode())return true;
       const owner=richSources.get(message.versions.source_revision)?.owners?.get(message.par_id);
@@ -1152,6 +1163,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     generation++;captureAgain=false;pollEpoch++;eventOrder.reset();layoutDelivery.reset();liveSession=null;active=false;opening=false;error='';capturing=null;terminal=false;
     clearTimeout(timer);clearTimeout(pollTimer);
     syncPresentation();
+    publishDiagnostics([]);
     const previous=session;session=null;
     resetParagraphFrames();
     wantedSnapshot=null;sentSnapshot=null;wantedSource='';sentSource='';
@@ -1174,7 +1186,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     richComposition=null;
     mirror?.lifetime.abort();mirror=null;
     targetArmed=false;lastTarget=null;clearTimeout(targetTimer);targetTimer=null;
-    captureDiagnostic=null;captureRecovery=null;
+    pendingDiagnostics=[];captureRecovery=null;
     renderer.reset();pdf.reset();mode='canvas';pdfWanted=null;pdfLayout=null;pdfRendered=-1;renderedRevision=-1;renderStatus();
     pdfGeometryAvailable=false;recordedVersions=null;recordedPages.clear();
     delete panel.dataset.fallbackReason;
@@ -1187,13 +1199,14 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     if(['engine_exit','engine_io','timeout','session_closed','stale_session','event_overflow','protocol'].includes(failure?.code))
       terminal=true;
     error=String(failure?.message??failure);
+    reportFailure(failure);
     clearQueuedInput();
     renderStatus();
   }
   // The instrumented pass may exhaust memory on a book or fail in the
   // image backend while ordinary LuaLaTeX compiles the same source bytes.
   // Keep the current paper until PDF.js has prepared the visible replacement.
-  async function recoverCapture(revision,detail){
+  async function recoverCapture(revision,detail,diagnostics){
     if(captureRecovery?.revision===revision || !active || revision!==sourceRevision || !canPresent(revision))return;
     const target={revision,presented:false};
     captureRecovery=target;
@@ -1203,11 +1216,12 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       const bytes=await invoke('native_tex_render_pdf',{sessionId:session,sourceRevision:revision});
       if(!current())return;
       const views=await pdf.show(bytes,revision,current);
-      if(!views||!current())return;
+      if(!current())return;
+      if(!views){publishDiagnostics(diagnostics);return;}
       target.presented=true;
       mode='pdf';pdfWanted=null;pdfGeometryAvailable=false;observation=null;
       renderer.reset({clear:false});
-      renderedRevision=pdfRendered=revision;error='';
+      renderedRevision=pdfRendered=revision;error='';publishDiagnostics([]);
       panel.dataset.fallbackReason=detail;
       syncParagraphFrame();renderStatus();syncPageGuides();onPageFrame?.();
     }catch(problem){
@@ -1215,6 +1229,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       // An unsuccessful clean compile does not grant geometry or replace
       // the original TeX diagnostic with a generic PDF failure.
       if(['timeout','engine_exit','session_closed','engine_io'].includes(problem?.code))fail(problem);
+      else publishDiagnostics(diagnostics);
     }
   }
   async function fallback(failure,revision) {
@@ -1301,7 +1316,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
           sample.route=restarted?'restart':files?'project':result.routed??'unknown';
         }
         if(restarted){
-          captureDiagnostic=null;captureRecovery=null;
+          pendingDiagnostics=[];captureRecovery=null;
           session=result.sessionId;pollEpoch++;eventOrder.reset();layoutDelivery.reset();renderedRevision=-1;pdfRendered=-1;pdfWanted=null;pdfLayout=null;
           mode='canvas';delete panel.dataset.fallbackReason;
           pdfGeometryAvailable=false;recordedVersions=null;recordedPages.clear();
@@ -1329,6 +1344,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       return bibliography?bibliography.compileText(adapted):adapted;
     };
     return {...snapshot,authoredSource:input.source,signature:snapshot.signature??snapshot.source,compileText,compilerKey:lua?.key,
+      emptyRoots:/\\sqrt\s*\{\s*\}/.test(snapshot.source) && !/\\surd\b/.test(snapshot.source),
       compilerSource:compileText(snapshot.source),
       compilerFiles:bibliography?.files??compiled.files};
   }
@@ -1435,6 +1451,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       const snapshot=await readSnapshot();
       if(attempt!==generation)return;
       wantedSnapshot=snapshot;wantedSource=snapshot.source;
+      if(!terminal&&snapshot.signature!==sentSnapshot?.signature)publishDiagnostics([]);
       // Empty Enters, same-content reloads and switching back to Document can
       // remount editor nodes without changing a single byte of TeX. Reuse the
       // existing frame and its span IDs, binding them to the new document.
@@ -1493,21 +1510,22 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   // Protocol events are pushed from the Rust reader. Polling is only a
   // compatibility fallback for hosts without a Tauri event bridge.
   function receiveEvent(event) {
-    // rtex emits the background diagnostic immediately before its versioned
-    // LayoutUpdate. Bind them in protocol order, before buffering an update
-    // that beat its IPC reply. The full diagnostic can exceed the UI excerpt.
-    if(event.event==='Diagnostics' && event.items?.some(item=>item.severity==='error')){
-      captureDiagnostic=event.items.find(item=>item.severity==='error' && (
+    // Background diagnostics have no revision. Attach them to their layout
+    // before the update reply can defer it, even for a successful build.
+    if(event.event==='Diagnostics'){
+      pendingDiagnostics=event.items??[];
+      return;
+    }
+    if(event.event==='LayoutUpdate' && pendingDiagnostics.length){
+      const diagnostics=pendingDiagnostics.concat(event.diagnostics??[]);
+      pendingDiagnostics=[];
+      const captureDiagnostic=event.compile?.state!=='Ok' && diagnostics.find(item=>item.severity==='error' && (
         /background pass: lualatex was killed \(signal: \d+ \(SIGKILL\)\)/i.test(item.message) ||
         /background pass: capture run produced no/i.test(item.message) &&
-          /referenced object has wrong type\s+\w+;\s*should be ximage/i.test(item.message)))?.message??null;
-      if(captureDiagnostic)return;
+          /referenced object has wrong type\s+\w+;\s*should be ximage/i.test(item.message)))?.message;
+      event={...event,diagnostics,captureDiagnostic};
     }
-    if(event.event==='LayoutUpdate'){
-      if(captureDiagnostic && ['Failed','CompiledWithErrors'].includes(event.compile?.state))event={...event,captureDiagnostic};
-      captureDiagnostic=null;
-    }
-    if((singleDom||overlay||event.captureDiagnostic) && updating===generation && event.versions?.source_revision>sourceRevision &&
+    if(updating===generation && event.versions?.source_revision>sourceRevision &&
         ['LayoutUpdate','ParagraphUpdate'].includes(event.event)){
       futureFrames.push(event);
       return;
@@ -1518,16 +1536,22 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     // Successful complete deltas can still be the base of a newer page.
     // An obsolete diagnostic has no such role and must not disable input.
     const eventRevision=event.versions?.source_revision;
-    const diagnostic=event.event==='Diagnostics' || event.status==='error' ||
-      event.event==='LayoutUpdate' && event.compile?.state!=='Ok';
-    if(diagnostic && (eventRevision<sourceRevision || richSources.has(eventRevision)&&!canPresent(eventRevision)))return;
     if(event.event==='SessionFailure'){terminal=true;fail(event.failure);return;}
+    const currentSource=!terminal && eventRevision===sourceRevision && canPresent(eventRevision) &&
+      wantedSnapshot?.signature===sentSnapshot?.signature;
+    const failed=event.status==='error' || event.event==='LayoutUpdate' && event.compile?.state!=='Ok';
+    if(failed&&!currentSource)return;
+    const items=event.diagnostics??[];
+    const firstError=failed && items.find(item=>item.severity==='error')?.message;
+    const reportError=()=>publishDiagnostics(firstError?items:[{severity:'error',message:error},...items]);
     if(event.event==='ParagraphUpdate'&&event.status==='error'){
-      error=event.diagnostics?.map(item=>item.message??String(item)).join('\n').slice(0,2400)||
+      error=firstError?.slice(0,2400)||
         t('LuaLaTeX 增量排版失败；修正源码后重试。','LuaLaTeX incremental compilation failed; correct the source and retry.');
+      reportError();
     } else if(event.event==='LayoutUpdate' || event.event==='ParagraphUpdate') {
       if(event.event==='LayoutUpdate' && recordedVersions && (event.versions.source_revision<recordedVersions.source_revision ||
           event.versions.source_revision===recordedVersions.source_revision && event.versions.layout_version<recordedVersions.layout_version))return;
+      if(currentSource && !failed && (event.event==='LayoutUpdate'||items.length))publishDiagnostics(items);
       if(event.event==='LayoutUpdate'&&event.compile?.state==='Ok'){
         const previous=captureRecovery;
         const resumeCanvas=previous?.presented && eventRevision>=previous.revision;
@@ -1549,9 +1573,11 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       }
       if(event.event==='LayoutUpdate' && event.compile?.state!=='Ok') {
         if(event.captureDiagnostic && captureRecovery?.presented && captureRecovery.revision===eventRevision)return;
-        const detail=event.captureDiagnostic?.slice(-2400)??event.compile?.message??event.diagnostics?.map(item=>item.message).filter(Boolean).join('\n');
-        error=detail||error||t('LuaLaTeX 编译失败。请查看源码或检查 TeX 宏包。','LuaLaTeX compilation failed. Check the source and installed TeX packages.');
-        if(event.captureDiagnostic&&!observingDocument())void recoverCapture(eventRevision,detail);
+        const detail=event.captureDiagnostic?.slice(-2400)??firstError?.slice(0,2400)??event.compile?.message;
+        error=detail||t('LuaLaTeX 编译失败。请查看源码或检查 TeX 宏包。','LuaLaTeX compilation failed. Check the source and installed TeX packages.');
+        // A successful clean PDF recovery needs no Problems panel.
+        if(event.captureDiagnostic&&!observingDocument())void recoverCapture(eventRevision,detail,items);
+        else reportError();
       } else {
         if(observingDocument()){
           if(event.event==='LayoutUpdate')presentSourceOnly(unpaintedLayout,wantedSnapshot);
@@ -1566,8 +1592,6 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
         }else if(mode==='canvas')renderer.accept(event);
         else if(event.event==='LayoutUpdate')void fallback(null,event.versions.source_revision);
       }
-    } else if(event.event==='Diagnostics' && event.items?.some(item=>item.severity==='error')) {
-      error=event.items.filter(item=>item.severity==='error').map(item=>item.message??String(item)).join('\n').slice(0,2400);
     }
   }
   async function start() {
@@ -1593,9 +1617,13 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
         return;
       }
       if(!opened) {
-        if(singleDom){opening=false;fail('LuaLaTeX host unavailable');return;}
+        // A null reply means the trust dialog was dismissed. Keep editing
+        // without a native session and allow an explicit retry via the switch.
         primaryRequested=false;
-        if(engineToggle)selectDesktopEngine(false,{remember:false});
+        if(engineToggle){
+          selectDesktopEngine(false,{remember:false});
+          document.dispatchEvent(new Event('lineae-desktop-engine'));
+        }
         await stop();
         return;
       }
@@ -1608,7 +1636,9 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       if(!engineToggle||singleDom){fail(failure);return;}
       primaryRequested=false;
       selectDesktopEngine(false,{remember:false});
-      await stop();
+      const closing=stop();
+      reportFailure(failure);
+      await closing;
       const message=document.querySelector('#status');
       if(message){
         message.hidden=false;

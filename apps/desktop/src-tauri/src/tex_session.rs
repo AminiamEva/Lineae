@@ -1588,6 +1588,21 @@ fn update_snapshot(
     result.map_err(|problem| lock(&replacement.messages).diagnostic(problem))
 }
 
+const TRUST_PAGE: &str = "assets/trust/index.html";
+
+fn trust_navigation_allowed(url: &tauri::Url, dev_url: Option<&tauri::Url>) -> bool {
+    // Tauri resolves WebviewUrl::App against the configured server in dev mode.
+    if let Some(base) = dev_url {
+        return matches!(base.scheme(), "http" | "https")
+            && matches!(base.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
+            && base.join(TRUST_PAGE).as_ref() == Ok(url);
+    }
+    matches!((url.scheme(), url.host_str()),
+        ("tauri", Some("localhost")) | ("http" | "https", Some("tauri.localhost")))
+        && url.port().is_none()
+        && url.path().strip_prefix('/') == Some(TRUST_PAGE)
+}
+
 // Only the dedicated local window can answer. Never accept approval from the editor.
 async fn confirm_compilation(app: &AppHandle, language: Option<&str>) -> tauri::Result<bool> {
     use tauri::{Manager as _, WebviewUrl, WebviewWindowBuilder, WindowEvent};
@@ -1601,7 +1616,8 @@ async fn confirm_compilation(app: &AppHandle, language: Option<&str>) -> tauri::
     let (sender, receiver) = tokio::sync::oneshot::channel();
     let approved = Arc::new(AtomicBool::new(false));
     let answer = approved.clone();
-    let dialog = WebviewWindowBuilder::new(app, "tex-trust", WebviewUrl::App("assets/trust/index.html".into()))
+    let dev_url = if tauri::is_dev() { app.config().build.dev_url.clone() } else { None };
+    let dialog = WebviewWindowBuilder::new(app, "tex-trust", WebviewUrl::App(TRUST_PAGE.into()))
         .parent(&main)?
         .title("Lineae")
         .inner_size(460.0, 264.0)
@@ -1611,12 +1627,7 @@ async fn confirm_compilation(app: &AppHandle, language: Option<&str>) -> tauri::
         .minimizable(false)
         .maximizable(false)
         .initialization_script(format!("window.trustLocale = '{locale}';"))
-        .on_navigation(|url| {
-            matches!((url.scheme(), url.host_str()),
-                ("tauri", Some("localhost")) | ("http" | "https", Some("tauri.localhost")))
-                && url.port().is_none()
-                && url.path() == "/assets/trust/index.html"
-        })
+        .on_navigation(move |url| trust_navigation_allowed(url, dev_url.as_ref()))
         .on_document_title_changed(move |window, title| {
             match title.as_str() {
                 "Lineae:approve" => answer.store(true, Ordering::Release),
@@ -1855,6 +1866,29 @@ pub async fn native_tex_close(state: State<'_, NativeTexSessions>, session_id: S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trust_dialog_only_loads_the_configured_local_page() {
+        let url = |value: &str| tauri::Url::parse(value).unwrap();
+        let dev = url("http://127.0.0.1:18461/");
+        let page = url("http://127.0.0.1:18461/assets/trust/index.html");
+        assert!(trust_navigation_allowed(&page, Some(&dev)));
+        assert!(!trust_navigation_allowed(&page, None));
+        for other in [
+            "http://127.0.0.1:18462/assets/trust/index.html",
+            "http://127.0.0.1:18461/index.html",
+            "http://127.0.0.1:18461/assets/trust/index.html?other",
+            "https://example.org/assets/trust/index.html",
+        ] {
+            assert!(!trust_navigation_allowed(&url(other), Some(&dev)));
+        }
+        let remote = url("https://example.org/");
+        assert!(!trust_navigation_allowed(&remote.join(TRUST_PAGE).unwrap(), Some(&remote)));
+        for base in ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"] {
+            assert!(trust_navigation_allowed(&url(base).join(TRUST_PAGE).unwrap(), None));
+            assert!(!trust_navigation_allowed(&url(base).join("index.html").unwrap(), None));
+        }
+    }
 
     #[cfg(target_os = "macos")]
     #[test]
