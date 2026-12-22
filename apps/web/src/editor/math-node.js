@@ -17,6 +17,7 @@ import {packageMathMacros,physicsMathMacros,scientificFormulaProjection} from '.
 import {commandArguments,commandParameterSlots} from '../../latex/command-signature.mjs';
 import {sourceStructure} from '../../latex/source-structure.mjs';
 import {textPatch} from './source-boundaries.mjs';
+import {xcolorMaps} from '../../latex/color-map.mjs';
 
 // Standard LaTeX builds every math style of an indexed radical. The cost
 // multiplies for nested indices; parallel radicals and square roots stay cheap.
@@ -794,6 +795,15 @@ export const MathNode = Node.create({
       });
 
       const field = createFormulaField(editor);
+      let fallbackColorMap = null;
+      let fallbackBackgroundColorMap = null;
+      let appliedColorPreamble = null;
+      const colorFieldOptions = preamble => {
+        const maps = xcolorMaps(preamble);
+        const wrap = (fallback, resolve) => name => resolve(name) ?? fallback?.(name);
+        return {colorMap: wrap(fallbackColorMap, maps.resolve),
+          backgroundColorMap: wrap(fallbackBackgroundColorMap, maps.resolve)};
+      };
       field.setAttribute('data-lineae-no-math-menu', '');
       const defaultMode=node.isBlock ? 'math' : 'inline-math';
       field.setAttribute('default-mode',defaultMode);
@@ -829,10 +839,15 @@ export const MathNode = Node.create({
         return true;
       };
       const configureField=()=>{
+        const preamble=editor.state.doc.attrs.layoutPreamble??'';
         const options={defaultMode,mathVirtualKeyboardPolicy:'manual',popoverPolicy:'off',inlineShortcuts:{},
           smartMode:false,smartSuperscript:false,environmentPopoverPolicy:'off',mathModeSpace:'\\space'};
         options.smartFence=false;
         field._setOptions(options);
+        try { fallbackColorMap=field._getOption('colorMap'); } catch {}
+        try { fallbackBackgroundColorMap=field._getOption('backgroundColorMap'); } catch {}
+        appliedColorPreamble=preamble;
+        field._setOptions(colorFieldOptions(preamble));
         baseMacros={...field._getOption('macros')};
         const macros=mathOptions().macros;
         if(Object.keys(macros).length)field._setOptions({macros:{...baseMacros,...macros}});
@@ -884,6 +899,11 @@ export const MathNode = Node.create({
         const alphabetChanged=refreshAlphabet();
         const options=editingOptions();
         const macros=JSON.stringify(options.macros);
+        const preamble=editor.state.doc.attrs.layoutPreamble??'';
+        if (preamble !== appliedColorPreamble) {
+          appliedColorPreamble=preamble;
+          field._setOptions(colorFieldOptions(preamble));
+        }
         if (!alphabetChanged && options.intLimits===appliedIntLimits && macros===appliedMacros) return;
         appliedIntLimits=options.intLimits;
         if(macros!==appliedMacros){

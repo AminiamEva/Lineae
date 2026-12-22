@@ -223,17 +223,22 @@ const TextStyle = Mark.create({
   name:'textStyle',
   addAttributes:()=>({
     color:{default:null,parseHTML:element=>cssColor(element.style.color)},
+    colorName:{default:null,parseHTML:element=>element.dataset.colorName||null},
     backgroundColor:{default:null,parseHTML:element=>cssColor(element.style.backgroundColor)},
+    backgroundColorName:{default:null,parseHTML:element=>element.dataset.backgroundColorName||null},
     fontFamily:{default:null,parseHTML:element=>element.style.fontFamily?.replace(/["']/g,'')||null},
     fontSize:{default:null,parseHTML:element=>cssSize(element.style.fontSize)},
   }),
   parseHTML:()=>[{tag:'span[data-text-style]'}],
   renderHTML:({HTMLAttributes,mark})=>{
     const optical=opticalClass(mark.attrs.fontSize);
+    const {colorName,backgroundColorName,...attributes}=HTMLAttributes;
     return ['span',{
       ...(optical?{'data-tex-size':optical}:{}),
+      ...(colorName?{'data-color-name':colorName}:{}),
+      ...(backgroundColorName?{'data-background-color-name':backgroundColorName}:{}),
       'data-text-style':'',
-      style:Object.entries(HTMLAttributes).filter(([,v])=>v).map(([key,value])=>
+      style:Object.entries(attributes).filter(([,v])=>v).map(([key,value])=>
         key.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())+':'+value).join(';'),
     },0];
   },
