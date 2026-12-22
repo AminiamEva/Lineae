@@ -1,4 +1,5 @@
 import {readGroup} from '../../../latex/table-spans.mjs';
+import {paletteColorAt} from '../../../latex/colors.mjs';
 import {fontFamilies,footnoteAt,ignoredInlineLayoutAt,lipsumAt,textCommands} from '../../../latex/inline.mjs';
 import {referenceAt} from '../../../latex/reference-commands.mjs';
 import {dateTimeCommandAt} from '../../../latex/date-time.mjs';
@@ -107,7 +108,7 @@ export function markedRuns(text,offset=0,marks=[],inline,styles=[],groups,source
       continue;
     }
     const rest=text.slice(cursor);
-    const color=htmlColor.exec(rest);
+    const color=htmlColor.exec(rest)??paletteColorAt(rest);
     const size=/^\{\\fontsize\{\d{1,3}(?:\.\d+)?\}\{\d{1,3}(?:\.\d+)?\}\\selectfont /.exec(rest);
     const declaration=/^\{(\\[A-Za-z]+) /.exec(rest);
     const groupedStyle=size?'size':

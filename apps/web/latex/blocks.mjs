@@ -1418,8 +1418,8 @@ export function inlineContent(text, groups=false, options={}) {
       }
       const attrs = part.points ? { fontSize: part.points + 'pt' } :
         part.attribute === 'size' ? (namedSizes[part.value] === undefined ? null : { fontSize: namedSizes[part.value] + 'pt' }) :
-        part.attribute === 'color' ? { color: part.value } :
-        part.attribute === 'background' ? { backgroundColor: part.value } :
+        part.attribute === 'color' ? { color: part.value, ...(part.colorName&&{colorName:part.colorName}) } :
+        part.attribute === 'background' ? { backgroundColor: part.value, ...(part.colorName&&{backgroundColorName:part.colorName}) } :
         part.attribute === 'face' ? { fontFamily: part.value } : null;
       if (!attrs) throw new Error('Unsupported inline formatting');
       const current=marks.find(mark=>mark.type==='textStyle');

@@ -28,6 +28,13 @@ export function xcolorBaseName(hex) {
   return Object.keys(xcolorBaseColors).find(name => xcolorBaseColors[name].toLowerCase() === value) ?? null;
 }
 
+// Match the exact named wrappers emitted by the palette. User-defined
+// names and compound expressions require the document's color context.
+export function paletteColorAt(source) {
+  const match = /^\\(textcolor|colorbox)\{([a-z]+)\}(?=\{)/.exec(source);
+  return match && Object.hasOwn(xcolorBaseColors, match[2]) ? match : null;
+}
+
 export function numericColor(model,spec){
   const value=spec.trim();
   if(model==='HTML')return /^[\da-f]{6}$/i.test(value)
