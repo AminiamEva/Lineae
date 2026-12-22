@@ -419,6 +419,18 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
 .table-insert-row:hover { background:var(--lineae-hover); }
 .ProseMirror blockquote { margin:.6em 0; padding-left:1em; border-left:3px solid var(--lineae-divider); }
 .ProseMirror blockquote[data-latex-environment] { border-left:0; padding:0; }
+.ProseMirror blockquote[data-environment-frame] {
+  border:var(--frame-width) solid var(--frame-border);
+  border-radius:var(--frame-radius);
+  background:var(--frame-background);
+  padding:.5em .75em;
+}
+.ProseMirror blockquote[data-frame-title]::before {
+  display:block;
+  content:attr(data-frame-title);
+  font-weight:bold;
+  margin-block-end:.25em;
+}
 .ProseMirror blockquote[data-latex-environment="appendices"] { margin:0; }
 .document-page[data-engine="xelatex"] .ProseMirror blockquote[data-tabbing-source] {
   display:flow-root;position:relative;margin:0;

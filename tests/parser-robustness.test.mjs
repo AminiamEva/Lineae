@@ -184,7 +184,7 @@ test('verbatim keeps its original environment, literal body and compact empty fo
     assert.equal(revised,source.includes('\r')?source.replace('  $x$ % literal','python'):
       '\\begin{verbatim}\npython\n\\end{verbatim}');
   }
-  for(const source of ['\\begin{minted}{python}\nx\n\\end{minted}','\\begin{verbatim*}\nx\n\\end{verbatim*}',
+  for(const source of ['\\begin{minted}{\\customLanguage}\nx\n\\end{minted}','\\begin{verbatim*}\nx\n\\end{verbatim*}',
     '\\begin{lstlisting}[language=A,language=B]\nx\n\\end{lstlisting}']){
     const [node]=blocks(source);
     assert.equal(node.type,'raw');

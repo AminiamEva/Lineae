@@ -320,6 +320,7 @@ export function inlineContent(text, groups=false, options={}) {
   const parse = (source, state, end = true) => parseInline(source, 0, {
     groups, paragraphEnd: end && options.paragraphEnd, state, base: declaration, colors: options.colors,
     namedSizes, linespread: namedSizes.linespread, preserveBreakSource: options.preserveBreakSource,
+    columnBreaks:options.columnBreaks,
     ...(acronym && {acronym}),
     ...(glossary && {glossary}),
     ...(options.track && {track: options.track}),
@@ -1765,7 +1766,7 @@ function importMulticolumn(source,options){
     ...(options.engine==='xelatex'&&{engine:options.engine,
       environmentDefinitions:options.environmentDefinitions}),
   };
-  const importChild=raw=>importBlocks(raw,childOptions);
+  const importChild=raw=>isColumnBreakSource(raw)?[rawNode(raw)]:importBlocks(raw,{...childOptions,columnBreaks:true});
   const prefaceNodes=[];
   if(parsed.preface!=null&&parsed.preface.trim()){
     const preface=parseDocument(parsed.preface,{fragment:true})?.blocks.flatMap(importChild)??[];
@@ -1835,7 +1836,7 @@ function importTheorem(block,options) {
 export function importBlock(block, options={}) {
   if((options.environmentDepth??0)>32)return rawNode(block);
   const importChildren=(source,declaration,colors)=>importBlocks(source,{groups:true,documentClass:options.documentClass,environmentDepth:(options.environmentDepth??0)+1,declaration,colors,
-    ...(options.engine==='xelatex'&&{engine:options.engine,environmentDefinitions:options.environmentDefinitions}),
+    engine:options.engine,environmentDefinitions:options.environmentDefinitions,
     ...(options.acronym&&{acronym:options.acronym}),...(options.glossary&&{glossary:options.glossary})});
   const biblatexScope=importBiblatexScope(block,options,importChildren);
   if(biblatexScope)return biblatexScope;
@@ -1977,7 +1978,7 @@ export function importBlock(block, options={}) {
   if (list) return list;
   if (/^\\begin\{longtable\}/.test(text))
     return importLongtable(block,inlineContent,options.engine,options.environmentDefinitions,
-      options.engine==='xelatex'?options.colors:undefined) ?? rawNode(block);
+      options.colors) ?? rawNode(block);
   if(options.engine==='xelatex'&&/^\s*\\begin\{(?:tabu|longtabu)\}/.test(block)){
     const tabu=importTabu(block,inlineContent,options.engine,options.environmentDefinitions,
       options.colors,floatTypes);
@@ -1985,13 +1986,16 @@ export function importBlock(block, options={}) {
   }
   const tblr=importTblr(block,inlineContent,floatTypes);
   if(tblr)return tblr;
+  const isUnicodeEngine=options.engine==='xelatex'||options.engine==='lualatex';
   const tabularx=importTabularx(block,inlineContent,options.engine,
-    options.engine==='xelatex'?options.environmentDefinitions:undefined,
-    options.engine==='xelatex'?options.colors:undefined,0,floatTypes);
+    isUnicodeEngine?options.environmentDefinitions:undefined,options.colors,0,floatTypes);
   if(tabularx)return tabularx;
-  if(options.engine!=='lualatex'&&options.engine!=='pdflatex'){
+  const luaCellBoxes=options.engine==='lualatex'&&
+    options.environmentDefinitions?.packages?.some(pkg=>pkg.name==='makecell')&&
+    /\\(?:makecell|thead|rothead|gape|Gape)(?![A-Za-z@])/.test(block);
+  if(options.engine!=='lualatex'&&options.engine!=='pdflatex'||luaCellBoxes){
     const extended=importExtendedTabular(block,text=>inlineContent(text,false,{colors:options.colors,acronym:options.acronym,glossary:options.glossary}),options.colors,
-      options.engine==='xelatex'?options.environmentDefinitions:undefined,options.engine==='xelatex',floatTypes);
+      isUnicodeEngine?options.environmentDefinitions:undefined,isUnicodeEngine,floatTypes);
     if(extended)return extended;
   }
   // threeparttable keeps its caption, measured body and notes as one source
@@ -2128,7 +2132,7 @@ export function importBlock(block, options={}) {
   const baselineSpace = /^\\vspace\{([1-9]\d{0,3})\\baselineskip\}$/.exec(inline);
   const blankLine = inline === '\\strut{}' || (baselineSpace && Number(baselineSpace[1]));
   const track = {};
-  const content = blankLine ? [] : inlineContent(inline,options.groups,{paragraphEnd:true,declaration:options.declaration??null,track,colors:options.colors,acronym:options.acronym,glossary:options.glossary});
+  const content = blankLine ? [] : inlineContent(inline,options.groups,{paragraphEnd:true,declaration:options.declaration??null,track,colors:options.colors,acronym:options.acronym,glossary:options.glossary,columnBreaks:options.columnBreaks});
   // A block whose only output is source whitespace has no typeset box. Keep
   // indented comment-only blocks Raw instead of creating an empty paragraph.
   if (content && (!content.length || options.engine === 'xelatex' && content.every(node => node.type === 'text' && /^[\t\n\r ]*$/.test(node.text ?? '')))) {
@@ -2252,7 +2256,7 @@ function importSegment(block,options,recordRange) {
       cursor=end;
       continue;
     }
-    if(token.kind==='begin' && /^\\begin\{(?:verbatim|lstlisting)\}$/.test(token.value)){
+    if(token.kind==='begin' && /^\\begin\{(?:verbatim|lstlisting|minted)\}$/.test(token.value)){
       const name=token.value.slice(7,-1);
       const close=literalEnvironmentClose(block,name,token.end);
       const listing=!close.unbounded&&listingNode(block.slice(token.index,close.end));
@@ -2360,7 +2364,7 @@ export function importBlocks(block, options={}, recordRange) {
     return [rendered||rawNode(block)];
   }
   const importChildren=(source,declaration,colors)=>importBlocks(source,{groups:true,documentClass:options.documentClass,environmentDepth:(options.environmentDepth??0)+1,declaration,colors,
-    ...(options.engine==='xelatex'&&{engine:options.engine,environmentDefinitions:options.environmentDefinitions}),
+    engine:options.engine,environmentDefinitions:options.environmentDefinitions,
     ...(options.acronym&&{acronym:options.acronym}),...(options.glossary&&{glossary:options.glossary})});
   const biblatexScope=importBiblatexScope(block,options,importChildren);
   if(biblatexScope)return [biblatexScope];

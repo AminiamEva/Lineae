@@ -1,6 +1,7 @@
 import {documentNumbers} from '../../latex/document-numbering.mjs';
 import {headingOutline} from '../../latex/heading-numbering.mjs';
 import {textEnvironmentNames} from '../../latex/text-environments.mjs';
+import {framedBoxAttributes} from '../../latex/framed-boxes.mjs';
 import {resolveChineseProfile} from '../../latex/chinese-profile.mjs';
 import {counterProfile} from '../../latex/counter-profile.mjs';
 import {appendixConfiguration,isAppendixEnvironmentNode} from '../../latex/appendix-package.mjs';
@@ -950,6 +951,13 @@ export const PaperBehavior = Extension.create({
             try{const saved=JSON.parse(element.dataset.environmentSource??'null');return saved&&typeof saved.source==='string'&&Array.isArray(saved.parts)&&Number.isInteger(saved.count)?saved:null;}catch{return null;}
           },
           renderHTML:({environmentSource})=>environmentSource?{'data-environment-source':JSON.stringify(environmentSource)}:{},
+        },
+        environmentFrame:{
+          default:null,
+          parseHTML:element=>{
+            try{return JSON.parse(element.dataset.environmentFrame??'null');}catch{return null;}
+          },
+          renderHTML:({environmentFrame})=>framedBoxAttributes(environmentFrame),
         },
         environmentParameters:{
           default:null,

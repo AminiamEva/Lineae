@@ -189,6 +189,7 @@ jobs:
           node tests/editor.cjs
           node tests/shortcuts-browser.cjs
           node tests/math-editing-browser.cjs
+          node tests/package-support-browser.cjs
           node tests/shortcut-priority-browser.cjs
 
           node tests/enable-ctex-browser.cjs

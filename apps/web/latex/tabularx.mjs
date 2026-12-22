@@ -1221,7 +1221,7 @@ function tableCellPackages(definitions){
 }
 
 export function importLongtable(source,inline,engine,definitions,colors) {
-  const standard=engine==='xelatex';
+  const standard=engine==='xelatex'||engine==='lualatex';
   const width=definitions?.longtableCaptionWidth;
   const widthPx=width===undefined?4*96:typeof width==='string'?ruleLength(width):null;
   return importSourceTable(source,inline,text=>{

@@ -1,4 +1,6 @@
 import {parseDocument} from '../../latex/document.mjs';
+import {eolAt} from '../../latex/eol.mjs';
+import {appendObjectPreview} from './module-object-preview.mjs';
 import {declarationEdit,moduleDeclarations,packageCatalog} from '../../latex/document-modules.mjs';
 import {packageDeclarations} from '../../latex/packages.mjs';
 import {icon} from '../editor/icons.js';
@@ -42,10 +44,11 @@ export function installDeclarationManager(descriptor,{read,commit,openSource}){
   const remove=find('[data-remove]'),sourceButton=find('[data-source]'),apply=find('[type=submit]');
   const referenceCount=find('[data-reference-count]');
   search.before(icon('sourceFind'));
-  const setChoices=extra=>picker.replaceChildren(...[...new Set([...Object.keys(commands),...(extra?[extra]:[])])]
+  const newCommands=Object.keys(commands).filter(command=>!descriptor.bodyCommands?.has(command));
+  const setChoices=extra=>picker.replaceChildren(...[...new Set([...newCommands,...(extra?[extra]:[])])]
     .map(name=>new Option(commands[name]?'\\'+name:'\\begin{'+name+'}',name)));
 
-  let context,preamble,records,selected;
+  let context,preamble,records,selected,fieldInputs=[];
   function report(message=''){
     status.textContent=message;
     status.hidden=!message;
@@ -54,7 +57,7 @@ export function installDeclarationManager(descriptor,{read,commit,openSource}){
     context=read();
     const parsed=parseDocument(context.text);
     preamble=parsed?.end?(descriptor.documentWide?context.text:parsed.start):'';
-    add.hidden=Boolean(descriptor.documentWide);
+    add.hidden=Boolean(descriptor.documentWide&&!descriptor.allowCreate);
     add.disabled=!preamble;
     records=moduleDeclarations(preamble,descriptor);
   }
@@ -87,23 +90,44 @@ export function installDeclarationManager(descriptor,{read,commit,openSource}){
   }
   function renderFields(command,initial){
     fields.replaceChildren();
-    for(const [index,spec] of (selected?.fields??commands[command]).entries()){
+    const specs=selected?.fields??commands[command];
+    const cells=new Map();
+    const inputs=specs.map((spec,index)=>{
       const label=document.createElement('label'),caption=document.createElement('span');
       caption.textContent=t(...spec.label);
       const input=document.createElement(spec.long?'textarea':'input');
       input.dataset.uiControl='field';
       input.value=spec.value??(index===1&&packages?initial??'':'');
-      input.required=spec.kind!=='optional';
+      input.required=spec.kind!=='optional'&&!spec.allowEmpty;
       input.spellcheck=false;
       label.append(caption,input);
-      fields.append(label);
+      if(spec.grid){
+        const {row,column}=spec.grid,key=row+':'+column;
+        if(!cells.has(key)){
+          const cell=document.createElement('div');
+          cell.className='diagram-editor-cell';
+          cell.style.gridRow=String(row);
+          cell.style.gridColumn=String(column);
+          cells.set(key,cell);
+        }
+        cells.get(key).append(label);
+      }else fields.append(label);
+      return input;
+    });
+    if(cells.size){
+      const grid=document.createElement('div');
+      grid.className='diagram-editor-grid';
+      grid.append(...cells.values());
+      fields.append(grid);
     }
+    appendObjectPreview(fields,specs,inputs);
+    fieldInputs=inputs;
   }
-  function edit(record=null,command=Object.keys(commands)[0],initial){
+  function edit(record=null,command=newCommands[0],initial){
     if(!preamble)return;
     selected=record;
     form.hidden=false;
-    setChoices(record?.environment?command:null);
+    setChoices(record?command:null);
     picker.value=command;
     picker.disabled=Boolean(record);
     remove.hidden=!record||record.readOnly||descriptor.id==='label-manager';
@@ -124,10 +148,15 @@ export function installDeclarationManager(descriptor,{read,commit,openSource}){
   function write(deleting=false){
     try{
       const change=declarationEdit(preamble,descriptor,{record:selected,command:picker.value,
-        values:[...fields.querySelectorAll('input,textarea')].map(input=>input.value),remove:deleting});
+        values:fieldInputs.map((input,index)=>{
+          const old=selected?.fields[index],value=input.value;
+          if(old&&value===old.value.replace(/\r\n|\r/g,'\n'))return old.value;
+          return value.replaceAll('\n',eolAt(preamble,old?.from));
+        }),remove:deleting});
       const draft=context.text.slice(0,change.from)+change.insert+context.text.slice(change.to);
       const parsed=parseDocument(draft);
-      if(!parsed?.end||draft!==context.text&&!commit(context,{draft,change,preamble:parsed.start},descriptor.documentWide))throw new Error('stale');
+      const editsBody=Boolean(descriptor.documentWide&&change.to>parseDocument(context.text).start.length);
+      if(!parsed?.end||draft!==context.text&&!commit(context,{draft,change,preamble:parsed.start},editsBody))throw new Error('stale');
       scan();
       const position=selected?.from??change.from;
       const item=deleting?null:records.find(item=>item.from===position&&item.command===picker.value);

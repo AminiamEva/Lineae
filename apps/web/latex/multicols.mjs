@@ -177,8 +177,19 @@ export function parseMulticolumn(source) {
   };
 }
 
+export function columnBreakAt(source) {
+  const match=/^\\(?:columnbreak|colbreak)(?![A-Za-z@])/.exec(source);
+  if(!match)return null;
+  const at=trivia(source,match[0].length);
+  if(source[at]!=='[')return {end:at,priority:4};
+  const option=group(source,at,'[',']');
+  return option&&/^\s*[0-4]\s*$/.test(option.value)
+    ? {end:option.end,priority:Number(option.value.trim())} : null;
+}
+
 export function isColumnBreakSource(source) {
-  return /^\s*\\(?:columnbreak|colbreak)(?:\[[^\]]*\])?\s*$/.test(String(source ?? ''));
+  const value=String(source??'').trim();
+  return columnBreakAt(value)?.end===value.length;
 }
 
 function serializeMulticolumnBody(node, serialized) {
