@@ -2,6 +2,8 @@
 
 The editable document is a ProseMirror tree hosted by Tiptap. Changes use transactions, which map selections and support undo and redo. Lists, headings, paragraphs and tables use the editor's structural commands.
 
+The [editing feature contract](EDITING_FEATURE_CONTRACT.md) is the regression checklist for editing-kernel changes. It records the implemented operation sequences (whitespace/paragraph serialization, math placeholders, image/wrapfigure resize, hoverbars, ribbon actions and shortcuts) that must not be broken silently.
+
 See the [Parser development guide and syntax support matrix](PARSER.md) for the current working-tree import pipeline, AST adapters, serialization paths, source-fidelity limits and verified tests. Its scope includes uncommitted parser adapters; it is not a released-version compatibility claim.
 
 ## Components
