@@ -77,6 +77,8 @@ jobs:
         run: node tests/image-toolbar-browser.cjs
       - name: Image grouping and subfigure tabs
         run: node tests/image-grouping-browser.cjs
+      - name: Image geometry and view switches
+        run: node tests/image-layout-browser.cjs
       - name: Title date metadata
         run: node tests/maketitle-date-browser.cjs
       - name: xeCJK paragraph reference
@@ -137,6 +139,8 @@ jobs:
         run: node tests/project-composition-browser.cjs
       - name: File tree interaction regressions
         run: node tests/file-tree-browser.cjs
+      - name: Project image assets
+        run: node tests/project-image-browser.cjs
       - name: Project workspace regressions
         run: node tests/project-browser.cjs
       - name: Project session regressions

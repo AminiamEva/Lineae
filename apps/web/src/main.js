@@ -130,6 +130,7 @@ import {
   readBibliographyMetadata,
   rememberAsset,
   resolveImageAsset,
+  setProjectAssets,
   writeBibliographyMetadata,
 } from './editor/project-assets.js';
 import { buildProjectZip, safeProjectPath, projectDependencies } from './editor/project-zip.mjs';
@@ -5625,12 +5626,13 @@ function insertNativeImages(grouped,replacement){
         const {id}=await project.importAsset(path,bytes);
         imported.push({id,path});
       }
+      if(project)setProjectAssets(project);
       if(!current())return;
       const accepted=replacement?replaceNativeRaster(replacement,images[0].path,project):
         insertNativeDocumentBlock(editor.schema.nodeFromJSON(node),latex);
       if(!accepted)return;
       applied=true;
-      if(!project)for(const {path,file} of images)rememberAsset(path,file);
+      if(project)setProjectAssets(project);else for(const {path,file} of images)rememberAsset(path,file);
       nativeTexPreview.refocusTextInput();
     }catch(error){
       sourceView.error(error?.message??String(error));
@@ -5640,6 +5642,7 @@ function insertNativeImages(grouped,replacement){
         try{await project.remove(image.id);}
         catch(error){sourceView.error(error?.message??String(error));}
       }
+      if(project&&projectExplorer?.model===project)setProjectAssets(project);
     }
   },{multiple:grouped});
 }
@@ -6974,6 +6977,7 @@ projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.proble
   },
   open(file) {
     clearFileConflict();
+    setProjectAssets(projectExplorer?.model ?? null);
     documentGeneration++;
     projectFileKind = file.kind;
     returnedDraft = undefined; syncPending = false;
@@ -7006,11 +7010,12 @@ projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.proble
     nativeTexPreview?.refresh();
 
   },
-  opened() { startPage?.finish(); },
+  opened() { setProjectAssets(projectExplorer?.model ?? null);startPage?.finish(); },
   saved(text) { savedSource = text; sourceView.refresh(); },
-  changed() { nativeTexPreview?.refresh();sourceView.updatePackageProblems(); },
+  changed() { setProjectAssets(projectExplorer?.model ?? null);nativeTexPreview?.refresh();sourceView.updatePackageProblems(); },
   error:reportFileError,
   end() {
+    setProjectAssets(null);
     clearFileConflict();
     nativeTexPreview?.documentChanged();
     documentGeneration++;
