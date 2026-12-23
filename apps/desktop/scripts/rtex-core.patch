@@ -319,16 +319,21 @@ index cfd847e..f7c62af 100644
                  if PRELUDE_HEADS.iter().any(|h| has_cs(line, h)) {
                      let n = statement_lines(&lines[i..]);
 diff --git a/crates/rtex-core/src/document/tests.rs b/crates/rtex-core/src/document/tests.rs
-index f6bc2df..694820e 100644
 --- a/crates/rtex-core/src/document/tests.rs
 +++ b/crates/rtex-core/src/document/tests.rs
-@@ -61,6 +61,35 @@ fn input_scanning_and_expansion() {
+@@ -61,6 +61,44 @@ fn input_scanning_and_expansion() {
      assert!(fast_source(&fb, &fb.spans[0], true).ends_with("one.\n{}"));
  }
 
 +#[test]
 +fn resolves_dotted_inputs_like_latex() {
-+    let project = tempfile::tempdir().unwrap();
++    use std::{env, fs, process, time};
++
++    let stamp = time::SystemTime::now().duration_since(time::UNIX_EPOCH).unwrap();
++    let project = env::temp_dir().join(format!(
++        "rtex-dotted-inputs-{}-{}", process::id(), stamp.as_nanos()
++    ));
++    fs::create_dir(&project).unwrap();
 +    let main = "\\input{settings.v2}\n\\include{chapter.rev1}\n\\input{retained.ltx}\n\\input{explicit.tex}";
 +    for (name, text) in [
 +        ("main.tex", main),
@@ -338,9 +343,12 @@ index f6bc2df..694820e 100644
 +        ("retained.ltx", "Supplied bibliography."),
 +        ("explicit.tex.tex", "Wrong explicit extension."),
 +    ] {
-+        std::fs::write(project.path().join(name), text).unwrap();
++        fs::write(project.join(name), text).unwrap();
 +    }
-+    let files = load_project_files(project.path(), "main.tex").unwrap();
++    let files = load_project_files(&project, "main.tex");
++    fs::remove_dir_all(&project).unwrap();
++    let files = files.unwrap();
++
 +    assert_eq!(
 +        files.keys().map(String::as_str).collect::<Vec<_>>(),
 +        vec!["chapter.rev1.tex", "main.tex", "retained.ltx", "settings.v2.tex"],
