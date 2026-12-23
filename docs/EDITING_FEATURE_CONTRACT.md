@@ -214,6 +214,8 @@ surface.
   kinds from `theorem.mjs`), including restatable/starred source metadata.
 - Document metadata commands: title, author, date; `\maketitle` stays a layout
   command.
+- Page setup uses the last literal geometry option affecting each margin. A
+  later uniform margin replaces earlier side-specific values in both engines.
 - `leaveEnvironment` (`Mod+J`), `leaveAllEnvironments` (`Mod+Shift+J`) and
   `leaveFile` (`Mod+Alt+J`) leave the nearest text environment, all nested
   environments, or the current project file.

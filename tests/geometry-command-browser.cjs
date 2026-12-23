@@ -5,6 +5,7 @@ const { createServer } = require('node:http');
 const { readFile } = require('node:fs/promises');
 const { resolve, extname, sep } = require('node:path');
 const assert = require('node:assert/strict');
+const {chooseEngine}=require('./workspace-ui-helpers.cjs');
 
 const root = resolve('apps/web');
 const server = createServer(async (request, response) => {
@@ -26,6 +27,15 @@ Text before
 \item Two
 \end{itemize}
 After
+\end{document}
+`;
+
+const orderedGeometry=String.raw`\documentclass{article}
+\usepackage[letterpaper,top=0.7in,bottom=0.9in,left=0.7in,right=0.7in]{geometry}
+\geometry{margin=0.5in}
+\begin{document}
+\noindent First reference line.\par
+\noindent Second reference line.
 \end{document}
 `;
 
@@ -69,6 +79,21 @@ After
     assert.deepEqual(result.items, ['One', 'Two'], 'list without a preceding blank line imports');
     assert.equal(result.rawHasItemize, false, 'no raw fallback for the list');
     assert.deepEqual(result.paragraphs.slice(0, 3), ['Text before', 'After'], 'surrounding paragraphs are preserved');
+    await chooseEngine(page,'lualatex');
+    await page.waitForFunction(()=>document.querySelector('.ProseMirror')?.dataset.paragraphProfile==='lualatex');
+    await page.locator('#file').setInputFiles({name:'ordered-geometry.tex',mimeType:'text/plain',buffer:Buffer.from(orderedGeometry)});
+    await page.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent==='ordered-geometry.tex');
+    const ordered=await page.evaluate(()=>{
+      const style=getComputedStyle(document.querySelector('.document-page'));
+      return Object.fromEntries(['top','right','bottom','left'].map(side=>{
+        const control=document.querySelector('input[aria-label="'+side[0].toUpperCase()+side.slice(1)+' margin"]');
+        return [side,{value:control.value,rendered:style.getPropertyValue('--page-margin-'+side).trim()}];
+      }));
+    });
+    for(const [side,actual] of Object.entries(ordered)){
+      assert.equal(actual.value,'0.5in','LuaLaTeX reads the last geometry declaration for '+side);
+      near(actual.rendered,48,'LuaLaTeX paper follows the geometry margin for '+side);
+    }
     assert.deepEqual(errors, []);
     console.log('PASS runtime geometry command and blank-line-free environments');
   } finally {
