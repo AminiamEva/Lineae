@@ -269,6 +269,25 @@ test('native multirow keeps neighboring cells and can be split back into ordinar
   assert.equal(apply(expanded,removeTableSourceRow(expanded,1)),merged);
 });
 
+test('source-backed row spans preserve their editable paragraphs and line endings in both engines',()=>{
+  const source=[
+    '\\begin{tabular}{ll}',
+    '\\multirow{2}{*}{alpha\r\n\r\ngamma\n\nlast} & beta \\\\',
+    ' & delta \\\\',
+    '\\end{tabular}',
+  ].join('\r\n');
+  for(const engine of ['xelatex','lualatex']){
+    const [node]=importBlocks(source,{engine});
+    assert.equal(node.attrs.tabularx.source,source);
+    const [cell]=node.content[0].content;
+    assert.equal(cell.attrs.rowspan,2);
+    assert.deepEqual(cell.content.map(paragraph=>paragraph.content[0].text),['alpha','gamma','last']);
+    assert.equal(serialize(node),source);
+    cell.content[1].content[0].text='edited';
+    assert.equal(serialize(node),source.replace('gamma','edited'));
+  }
+});
+
 test('tabularx keeps exact preambles and hidden slots when a row-span cell is merged or split',()=>{
   const source=['\\begin{tabularx}{\\linewidth}{lX}','One  & Two \\\\[3pt]','Three & Four','\\end{tabularx}'].join('\r\n');
   const apply=(value,{from,to,insert})=>value.slice(0,from)+insert+value.slice(to);
