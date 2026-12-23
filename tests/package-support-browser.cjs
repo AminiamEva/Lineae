@@ -283,7 +283,7 @@ async function checkProjectVerbatim(page,engine,url){
   await save(changed);
 }
 
-async function checkCaptionOnly(page,engine,url){
+async function checkCaptionOnly(page,engine,url,topFloat=false){
   await openEngineReference(page,url,engine);
   const original=String.raw`\documentclass{article}
 \usepackage[letterpaper,margin=1in]{geometry}
@@ -301,7 +301,9 @@ Before paragraph.
 After paragraph.
 \end{document}
 `;
-  await page.locator('#file').setInputFiles({name:'caption-only.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const source=topFloat?original.replace('Before paragraph.','\\section{Entry}\nBefore paragraph.')
+    .replace('figure}[H]','figure}[t]'):original;
+  await page.locator('#file').setInputFiles({name:'caption-only.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
   const body=page.locator('.document-page .ProseMirror');
   const figure=body.locator('figure.document-image');
   const caption=figure.locator('.document-caption-text');
@@ -330,13 +332,18 @@ After paragraph.
       sample.remove();
       return live.top+correction;
     };
-    const before=baseline(node.querySelector('p'));
-    return [baseline(node.querySelector('.document-caption-text')),baseline(node.querySelector('p:last-of-type'))]
-      .map(value=>(value-before)*bp);
+    const origin=sheet.getBoundingClientRect().top;
+    return [node.querySelector('p'),node.querySelector('.document-caption-text'),node.querySelector('p:last-of-type')]
+      .map(value=>(baseline(value)-origin)*bp);
   });
-  // Baseline distances from shipout positions in the same XeLaTeX/LuaLaTeX fixture.
-  assert.ok(Math.abs(anchors[0]-31.99)<1,engine+' caption baseline delta '+anchors[0]);
-  assert.ok(Math.abs(anchors[1]-57.952)<1,engine+' following paragraph baseline delta '+anchors[1]);
+  // Baselines from the matching XeLaTeX/LuaLaTeX shipout fixtures.
+  if(topFloat){
+    assert.ok(anchors[1]<anchors[0],engine+' orders a top float before running text');
+    assert.ok(Math.abs(anchors[1]-88.986)<1,engine+' top float baseline '+anchors[1]);
+    return;
+  }
+  assert.ok(Math.abs((anchors[1]-anchors[0])-31.99)<1,engine+' caption baseline distance '+(anchors[1]-anchors[0]));
+  assert.ok(Math.abs((anchors[2]-anchors[0])-57.952)<1,engine+' following paragraph baseline distance '+(anchors[2]-anchors[0]));
   await caption.click();
   await caption.press(process.platform==='darwin'?'Meta+ArrowRight':'End');
   await page.keyboard.insertText(' revised');
@@ -402,6 +409,9 @@ Reference paragraph.
       const captionPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
       try{await checkCaptionOnly(captionPage,engine,'http://127.0.0.1:'+server.address().port);}
       finally{await captionPage.close();}
+      const topFloatPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
+      try{await checkCaptionOnly(topFloatPage,engine,'http://127.0.0.1:'+server.address().port,true);}
+      finally{await topFloatPage.close();}
       const projectPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
       try{await checkProjectVerbatim(projectPage,engine,'http://127.0.0.1:'+server.address().port);}
       finally{await projectPage.close();}

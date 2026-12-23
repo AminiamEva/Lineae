@@ -4573,6 +4573,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           }
           if(element.matches('.document-image[data-float-environment]:not([data-wrap="true"])')){
             items.push({index:firstIndex,height:block.height,kind:'figure',placement:element.dataset.placement,
+              captionOnly:Boolean(element.querySelector(':scope > .document-image-frame[hidden]')),
               span:/^(?:sideways|SC)?figure\*$/.test(element.dataset.floatEnvironment??''),floatPageStyle:figureStyle(element),
               ...dpfloatSource(element.dataset.figureSource??'')});
             covered=index+1;continue;
@@ -4633,16 +4634,18 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           covered=index+1;
         }
       }
-      // Article sections and display math still depend on the 1F keep/penalty
-      // plan; only a clear page asks the output routine to take over.
+      // Preserve the section/display break plan for general floats.
+      // A caption-only float already exposes its complete box to the planner.
       const hasClearBreak=blocks.some(block=>block.forceBreak==='clear'||block.forceBreak==='odd');
       const structuralWithoutClear=!isChapteredClass(profile.baseClassName)&&!hasClearBreak&&
         children.some(element=>element.matches('h1,h2,h3,h4,.math-display'));
-      const hasAlgorithmFloat=items.some(item=>item.kind==='algorithm'&&item.placement!=='H');
+      const deferred=items.filter(item=>item.kind&&item.placement!=='H');
+      const hasAlgorithmFloat=deferred.some(item=>item.kind==='algorithm');
+      const captionFloats=deferred.length>0&&deferred.every(item=>item.captionOnly);
       // [H] boxes already carry their TeX skips in the normal flow. Only
       // deferred floats need to replace the single-column placement plan.
-      if(covered===children.length&&(!structuralWithoutClear||hasAlgorithmFloat)&&
-          (doubleColumn||items.some(item=>item.kind&&item.placement!=='H'))){
+      if(covered===children.length&&(!structuralWithoutClear||hasAlgorithmFloat||captionFloats)&&
+          (doubleColumn||deferred.length)){
         floats=planFloatColumn(items,{...geometry,columns:doubleColumn?2:1},floatParameters);
         if(floats){
           for(const [anchor,wrap] of wrappedFigures){
