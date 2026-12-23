@@ -434,7 +434,9 @@ surface.
 - Standalone compilation and project ZIP export retain already attached SVG
   inputs and prepared PDF overlays. They follow literal package options,
   SVG and graphics search directories, and per-image settings. Included TeX
-  files inherit the main preamble. A full Project can supply resources whose
+  files inherit the main preamble. Literal input names with dotted basenames
+  follow TeX's .tex lookup order and keep their original spelling on save.
+  A full Project can supply resources whose
   paths are set by TeX macros. Standalone compilation and ZIP export also keep
   explicitly attached PDF merge inputs, PGF table files, and literal fonts
   named by preamble declarations. Compilation selects fonts for its engine.

@@ -4,6 +4,7 @@ import {dependencyCommands} from './dependency-commands.mjs';
 
 const relative = value => value.startsWith('./') ? value.slice(2) : value;
 const hasSuffix = value => /\.[^/]+$/.test(value);
+const isTexInput = command => command === 'input' || command === 'include';
 // Normalized project-relative path for a literal reference. With ownerPath the
 // reference resolves against the owning file's directory; without it, the
 // project root. Returns null for absolute paths and .. escapes above the root.
@@ -11,8 +12,9 @@ export function referenceFilePath(ownerPath, value, command) {
   let path = relative(value);
   if (!path || /[\\:\u0000-\u001f{}#%<>]/.test(path) || path.startsWith('/')) return null;
   if (command === 'externaldocument' || command === 'zexternaldocument') path += '.aux';
+  else if (isTexInput(command) && !path.endsWith('.tex')) path += '.tex';
   else if (!hasSuffix(path)) {
-    if (command === 'input' || command === 'include' || command === 'subfile' || command === 'subfiles') path += '.tex';
+    if (command === 'subfile' || command === 'subfiles') path += '.tex';
     if (command === 'bibliography') path += '.bib';
   }
   if (ownerPath) {
@@ -28,10 +30,19 @@ export function referenceFilePath(ownerPath, value, command) {
   path = parts.join('/');
   return path || null;
 }
+// LaTeX tries the .tex form first, even when the basename contains a dot.
+// A literal \input can fall back to the exact resource; \include adds .tex.
+export function referenceFilePaths(ownerPath,value,command) {
+  const primary=referenceFilePath(ownerPath,value,command);
+  if(!primary)return [];
+  const literal=command==='input' ? referenceFilePath(ownerPath,value) : primary;
+  return literal&&literal!==primary ? [primary,literal] : [primary];
+}
+
 export function dependencyMatchesPath(command,value,path) {
+  if (isTexInput(command)) return referenceFilePaths(null,value,command).includes(path);
   const candidate = relative(value);
   if (!hasSuffix(candidate)) {
-    if (command === 'input' || command === 'include') return candidate + '.tex' === path;
     if (command === 'bibliography') return candidate + '.bib' === path;
     if (command === 'includegraphics') return path.replace(/\.[^/.]+$/,'') === candidate;
   }
@@ -39,8 +50,8 @@ export function dependencyMatchesPath(command,value,path) {
 }
 export function dependencySpelling(command,value,path) {
   let spelling = path;
-  if (!hasSuffix(relative(value))) {
-    if ((command === 'input' || command === 'include') && path.endsWith('.tex')) spelling = path.slice(0,-4);
+  if (isTexInput(command) && !value.endsWith('.tex') && path.endsWith('.tex')) spelling = path.slice(0,-4);
+  else if (!hasSuffix(relative(value))) {
     if (command === 'bibliography' && path.endsWith('.bib')) spelling = path.slice(0,-4);
     if (command === 'includegraphics') spelling = path.replace(/\.[^/.]+$/,'');
   }

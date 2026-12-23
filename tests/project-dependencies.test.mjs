@@ -138,3 +138,15 @@ test('resource discovery ignores static false branches and unused macro definiti
   assert.deepEqual(projectDependencies(source),['visible.txt','visible.tex']);
   assert.deepEqual(scanDependencies(source).dependencies.map(({path})=>path),['visible']);
 });
+
+test('dotted TeX inputs agree between the project model and selected compiler assets',async()=>{
+ const {documentResourceReferences}=await import('../apps/web/src/project/resource-references.mjs');
+ const source='\\input{intro.v1} \\include{method.rev2} \\input{as-is.dat} \\input{already.tex}';
+ const filenames=['intro.v1','intro.v1.tex','method.rev2.tex','as-is.dat','already.tex','already.tex.tex'];
+ const files=new Map(filenames.map(path=>[path,{id:path,path}]));
+ const scanned=scanDependencies(source),selected=['intro.v1.tex','method.rev2.tex','as-is.dat','already.tex'];
+ assert.deepEqual(resolveMetadata(files,new Map([['main.tex',scanned]])).map(ref=>ref.targetId),selected);
+ assert.deepEqual(Array.from(documentResourceReferences(source,files),ref=>ref.path),selected);
+ assert.equal(dependencySpelling('input','intro.v1','texts/intro.v2.tex'),'texts/intro.v2');
+ assert.equal(dependencySpelling('input','already.tex','texts/intro.v2.tex'),'texts/intro.v2.tex');
+});
