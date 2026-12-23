@@ -7586,12 +7586,6 @@ function commitBibliographyManager(context,state){
   const active=drafts.get(project.activeFileId);
   drafts.delete(project.activeFileId);
   project.editDrafts(drafts);
-  // Changes made through the bibliography dialog belong to the document
-  // that opened it. Direct edits in an unrelated .bib tab stay independent.
-  for(const id of drafts.keys()){
-    const file=project.file(id);
-    if(file.dirty)file.saveWith=project.activeFileId;
-  }
   if(active!==undefined){
     sourceView.applyChanges(textPatch(text,active));
     sourceView.flush();

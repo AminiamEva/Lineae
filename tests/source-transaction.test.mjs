@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {importBlocks} from '../apps/web/src/editor/latex-codec.js';
-import {sourceProjection,richSourceChanges,structuralProseDraft,standaloneParagraphDraft,prepareSourceTransaction} from '../apps/web/src/editor/source-sync.js';
+import {sourceProjection,richSourceChanges,structuralProseDraft,standaloneParagraphDraft,prepareSourceTransaction,importEditorBlocks,inlineSourceRange} from '../apps/web/src/editor/source-sync.js';
 
 const wrap=body=>'\uFEFF% preamble\r\n\\begin{document}\r\n'+body+'\r\n\\end{document}\r\n';
 const doc=source=>({type:'doc',content:parseDocument(source).blocks.flatMap(importBlocks)});
@@ -58,6 +58,19 @@ test('clearing a paragraph with a comment leaves a writable caret before the com
   assert.equal(cleared?.draft.trim().includes('% note'),true);
   const typed=standaloneParagraphDraft(cleared.draft,cleared.projection,JSON.stringify(empty),empty,doc(wrap('New')),0);
   assert.equal(typed?.draft,cleared.draft.replace('% note','New% note'));
+});
+
+test('a heading keeps its opaque inline command while adjacent words remain writable',()=>{
+  const title='\\section{Left \\custom{fixed} right}';
+  const [heading]=importEditorBlocks(title);
+  assert.equal(heading.type,'heading');
+  assert.equal(heading.content[1].type,'rawInline');
+  const range=inlineSourceRange(title,heading,1);
+  assert.equal(title.slice(range.from,range.to),'\\custom{fixed}');
+  const base=sourceProjection(wrap(title),{type:'doc',content:[heading]});
+  const changed={type:'doc',content:importEditorBlocks(title.replace('right','edited'))};
+  assert.equal(prepareSourceTransaction(base,changed)?.draft,wrap(title.replace('right','edited')));
+  assert.equal(prepareSourceTransaction(base,doc(wrap('\\section{Lost}'))),null);
 });
 
 test('cutting across pages leaves a writable paragraph and keeps surrounding source',()=>{

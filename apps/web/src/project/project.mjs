@@ -118,7 +118,12 @@ export class Project {
       file.dirty=source!==file.saved;
       this.scan(file);
       if(!file.dirty){delete file.writeGroup;delete file.saveWith;}
-      else if(file.writeGroup)linked.add(file.writeGroup);
+      else {
+        // Page setup, bibliography and composed edits can write an owner
+        // other than the document from which the command was invoked.
+        if(file.id!==this.activeFileId)file.saveWith=this.activeFileId;
+        if(file.writeGroup)linked.add(file.writeGroup);
+      }
     }
     if(edits.length>1){
       // Keep this link through later typing, overlapping transactions and

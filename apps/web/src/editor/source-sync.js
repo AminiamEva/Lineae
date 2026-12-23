@@ -50,7 +50,21 @@ export function importEditorBlocks(raw,options={}){
   const nodes=importBlocks(raw,options);
   const [node]=nodes;
   if(nodes.length!==1 || !raw.includes('\\'))return nodes;
-  if(node.type==='raw')return isolateCommands(raw.slice(0,paragraphEnd(raw)),options)??nodes;
+  if(node.type==='raw'){
+    const text=raw.slice(0,paragraphEnd(raw)).trim();
+    const title=headingAt(text,0,null,options.documentClass);
+    if(title?.end===text.length){
+      // Keep a balanced opaque command as an atom inside the title. Derive
+      // numbering and labels from the same importer as ordinary headings.
+      const isolated=isolateCommands(title.title,options);
+      if(!isolated)return nodes;
+      const shell=text.slice(0,title.titleFrom)+text.slice(title.titleFrom+title.title.length);
+      const [heading]=importBlocks(shell,options);
+      if(heading?.type==='heading')return [{...heading,content:isolated[0].content}];
+      return nodes;
+    }
+    return isolateCommands(text,options)??nodes;
+  }
   if(node.type!=='paragraph' || !node.content?.length)return nodes;
   const body=serialize(node).slice(0,-2);
   const text=raw.slice(0,paragraphEnd(raw));
@@ -112,13 +126,19 @@ function isolateCommands(raw,options,attrs){
 }
 
 export function inlineSourceRange(raw,paragraph,index){
+  if(paragraph.type==='heading'){
+    const span=headingAt(raw,raw.length-raw.trimStart().length);
+    if(!span)return null;
+    const range=inlineSourceRange(span.title,{type:'paragraph',content:paragraph.content},index);
+    return range&&{...range,from:span.titleFrom+range.from,to:span.titleFrom+range.to};
+  }
   const mapping=proseSpelling(raw,serialize(paragraph).slice(0,-2),paragraph.content);
   const ordinal=paragraph.content.slice(0,index).filter(child=>child.type!=='text').length;
   return mapping?.protectedRanges.filter(r=>r.atom)[ordinal];
 }
 
 function protectedCommands(nodes){
-  return nodes.flatMap(n=>n.type==='paragraph' ? (n.content??[])
+  return nodes.flatMap(n=>n.type==='paragraph'||n.type==='heading' ? (n.content??[])
     .filter(child=>child.type==='rawInline').map(child=>child.attrs.source) : []);
 }
 
@@ -383,6 +403,7 @@ function standaloneTextChanges(text,projection,snapshot,before,after,index,trans
     b.snapshot===JSON.stringify([previous]) && text.slice(b.from,b.to)===b.raw);
   if(mapped?.protectedInline){
     if(JSON.stringify(mapped.protectedInline)!==JSON.stringify(protectedCommands([next])))return null;
+    if(previous.type==='heading')return headingTextChanges(mapped,[next]);
     return mappedProseChanges(mapped,previous,next);
   }
   if(mapped && transaction){
@@ -1011,6 +1032,7 @@ function preserveComments(text,from,to,insert,comments,offset=0){
 // to replacing just that interval only when *both* directions are provable.
 function ownedBlockChange(projection,doc){
   const {text,blocks}=projection;
+  if([...sourceStructure(text)].some(token=>token.kind==='invalid'))return null;
   const old=blocks.flatMap(block=>JSON.parse(block.snapshot)),next=doc.content;
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   let start=0,end=old.length,until=next.length;
@@ -1264,7 +1286,7 @@ function paragraphWrapperChanges(block,before,after) {
   }else return null;
   const candidate=applySourceRanges(raw,edits);
   if(candidate===null)return null;
-  const [verified,...rest]=importBlocks(candidate,{colors:block.colors});
+  const [verified,...rest]=importEditorBlocks(candidate,{colors:block.colors,macroCommands:block.macroCommands});
   if(rest.length||verified?.type!==after.type||serialize(verified).trim()!==canonical)return null;
   return edits.map(({from,to,insert})=>({from:block.from+from,to:block.from+to,insert}));
 }
@@ -1278,7 +1300,7 @@ function headingTextChanges(block,nodes){
     if(!token.topLevel||token.kind!=='command')continue;
     const span=headingAt(block.raw,token.index);
     if(!span)continue;
-    const command=block.raw.slice(token.index,span.end),[imported]=importBlocks(command);
+    const command=block.raw.slice(token.index,span.end),[imported]=importEditorBlocks(command,{macroCommands:block.macroCommands});
     if(imported?.type==='heading')headings.push({span,command,start:token.index,imported});
   }
   const changes=[];
@@ -1309,7 +1331,7 @@ function headingTextChanges(block,nodes){
     const control=offset===span.title.length && span.title.match(/(?:^|[^\\])(?:\\\\)*\\([A-Za-z]+)$/);
     if(control && /^\p{L}/u.test(insert) && Object.hasOwn(textCommands,control[1]))insert='{}'+insert;
     const updated=block.raw.slice(owner.start,from)+insert+block.raw.slice(to,span.end);
-    const verified=importBlocks(updated);
+    const verified=importEditorBlocks(updated,{macroCommands:block.macroCommands});
     if(verified.length!==1||serialize(verified[0])!==serialize(node))return null;
     changes.push({from:block.from+from,to:block.from+to,insert});
   }
