@@ -869,7 +869,8 @@ body.native-tex-rich-edit main:not(.native-formula-edit) .ProseMirror:has([data-
   font-family:var(--tex-font-family,"Latin Modern Roman"),"FandolSong",serif;
 }
 html:has(body.native-tex-primary-open) { overflow:hidden; }
-.native-tex-hybrid .document-page .ProseMirror[data-native-ctex][data-native-article-sections] > h1 {
+/* The editable native heading follows the size selected by the CTeX preset. */
+body.native-tex-hybrid .document-page .ProseMirror[data-native-ctex][data-native-article-sections] > h1 {
   font-size:var(--native-ctex-section);
 }
 #native-tex-preview[data-primary=true]:not([data-split]) .native-tex-pages { overflow:visible; }
@@ -2872,7 +2873,7 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.invite-member) { padding-
 .document-page .ProseMirror h1[data-heading-command="book"]{position:relative;top:0;margin:0 0 39.8506pt;padding-top:var(--tex-chapter-top-padding,64.7572pt);font-size:24.7871pt;line-height:29.8879pt;font-weight:700;text-align:center;}
 .document-page .ProseMirror h1[data-heading-command="book"]::before{content:none;}
 .document-page .ProseMirror h1[data-heading-command="book"][data-chapter-label]::before{content:attr(data-chapter-label);display:block;margin:0 0 var(--tex-chapter-label-gap,19.9253pt);font-size:var(--tex-chapter-label-size,20.6625pt);line-height:var(--tex-chapter-label-line-height,24.9066pt);}
-.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror > h1[data-heading-command="book"]:not([data-heading-style="true"]){margin:0 0 var(--tex-heading-chapter-after,39.8506pt);padding-top:var(--tex-chapter-top-padding,64.7572pt);font-size:var(--tex-heading-chapter-size,24.7871pt);line-height:var(--tex-heading-chapter-baseline,29.8879pt);text-align:center;}
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) :is(.ProseMirror,.ProseMirror > :where([data-project-region])) > h1[data-heading-command="book"]:not([data-heading-style="true"]){margin:0 0 var(--tex-heading-chapter-after,39.8506pt);padding-top:var(--tex-chapter-top-padding,64.7572pt);font-size:var(--tex-heading-chapter-size,24.7871pt);line-height:var(--tex-heading-chapter-baseline,29.8879pt);text-align:center;}
 /* memoir's article option makes \chapter a \normalfont\Large\bfseries inline
    block with the number on the title line (memoir.cls:3204-3214). */
 .document-page[data-memoir-article="true"] .ProseMirror h1[data-heading-command="chapter"]{margin:3.5ex 0 2.3ex;padding-top:0;font-size:var(--tex-heading-section-size,1.44em);line-height:var(--tex-heading-section-baseline,1.2);}
@@ -2921,32 +2922,32 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.invite-member) { padding-
    before/after skips from the class profile. Only the current heading's local
    box; numbering, openings and page styles stay with the outline hint and the
    engine. */
-.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror > :is(h1,h2,h3,h4)[data-heading-command]:not([data-heading-style="true"]) {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) :is(.ProseMirror,.ProseMirror > :where([data-project-region])) > :is(h1,h2,h3,h4)[data-heading-command]:not([data-heading-style="true"]) {
   font-weight: 700;
   text-indent: 0;
 }
-.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror > :is(h1,h2,h3,h4)[data-heading-command="part"]:not([data-heading-style="true"]) {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) :is(.ProseMirror,.ProseMirror > :where([data-project-region])) > :is(h1,h2,h3,h4)[data-heading-command="part"]:not([data-heading-style="true"]) {
   font-size: var(--tex-heading-part-size, 1.44em);
   line-height: var(--tex-heading-part-baseline, 1.2);
   margin-block: var(--tex-heading-part-before, 4ex) var(--tex-heading-part-after, 3ex);
 }
-.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror > h1[data-heading-command="chapter"]:not([data-heading-style="true"]) {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) :is(.ProseMirror,.ProseMirror > :where([data-project-region])) > h1[data-heading-command="chapter"]:not([data-heading-style="true"]) {
   margin: 0 0 var(--tex-heading-chapter-after, 39.8506pt);
   padding-top: var(--tex-chapter-top-padding, 64.7572pt);
   font-size: var(--tex-heading-chapter-size, 24.7871pt);
   line-height: var(--tex-heading-chapter-baseline, 29.8879pt);
 }
-.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror > :is(h1,h2,h3,h4)[data-heading-command="section"]:not([data-heading-style="true"]) {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) :is(.ProseMirror,.ProseMirror > :where([data-project-region])) > :is(h1,h2,h3,h4)[data-heading-command="section"]:not([data-heading-style="true"]) {
   font-size: var(--tex-heading-section-size, 1.44em);
   line-height: var(--tex-heading-section-baseline, 1.2);
   margin-block: var(--tex-heading-section-before, 3.5ex) var(--tex-heading-section-after, 2.3ex);
 }
-.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror > :is(h1,h2,h3,h4)[data-heading-command="subsection"]:not([data-heading-style="true"]) {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) :is(.ProseMirror,.ProseMirror > :where([data-project-region])) > :is(h1,h2,h3,h4)[data-heading-command="subsection"]:not([data-heading-style="true"]) {
   font-size: var(--tex-heading-subsection-size, 1.2em);
   line-height: var(--tex-heading-subsection-baseline, 1.2);
   margin-block: var(--tex-heading-subsection-before, 3.25ex) var(--tex-heading-subsection-after, 1.5ex);
 }
-.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror > :is(h1,h2,h3,h4)[data-heading-command="subsubsection"]:not([data-heading-style="true"]) {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) :is(.ProseMirror,.ProseMirror > :where([data-project-region])) > :is(h1,h2,h3,h4)[data-heading-command="subsubsection"]:not([data-heading-style="true"]) {
   font-size: var(--tex-heading-subsubsection-size, 1em);
   line-height: var(--tex-heading-subsubsection-baseline, 1.2);
   margin-block: var(--tex-heading-subsubsection-before, 3.25ex) var(--tex-heading-subsubsection-after, 1.5ex);

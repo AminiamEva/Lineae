@@ -3,7 +3,7 @@ const {verifyColumnLayout}=require('./xe-column-floats-browser.cjs');
 const {openEngineReference}=require('./xe-reference-page.cjs');
 
 const article=String.raw`\documentclass[a4paper,12pt]{article}
-\usepackage{algorithm,algpseudocode,fancyvrb,alltt,biblatex,acronym,glossaries}
+\usepackage{algorithm,algpseudocode,fancyvrb,alltt,biblatex,acronym,glossaries,listings,xcolor}
 \DefineVerbatimEnvironment{samplecode}{Verbatim}{fontsize=\small}
 \newglossaryentry{space}{name=space,description={a set with additional structure}}
 \title{Verified article title}
@@ -29,6 +29,14 @@ Text in the reference section.
 \begin{alltt}
 Literal \textbf{bold words}.
 \end{alltt}
+
+\begin{lstlisting}[language=Python]
+def plain(): pass
+\end{lstlisting}
+
+\begin{lstlisting}[language=Python,keywordstyle=\color{red}]
+def styled(): pass
+\end{lstlisting}
 
 \ac{CPU} works in a \gls{space}.
 
@@ -85,6 +93,12 @@ module.exports=async function verifyEnginePresentation(browser,url){
         await visible.waitFor({timeout:8000});
         const box=await visible.boundingBox();
         assert.ok(box&&box.width>0&&box.height>0,engine+' paints '+text);
+      }
+      await page.evaluate(()=>{document.documentElement.style.colorScheme='light';});
+      for(const [text,color] of [['plain','rgb(0, 0, 255)'],['styled','rgb(255, 0, 0)']]){
+        const keyword=editable.locator('pre').filter({hasText:text}).locator('.code-token').filter({hasText:/^def$/});
+        await keyword.waitFor({timeout:8000});
+        assert.equal(await keyword.evaluate(el=>getComputedStyle(el).color),color,engine+' renders '+text+' keywords');
       }
       assert.equal(await sourceText(page),article,engine+' preserves the full source');
 
