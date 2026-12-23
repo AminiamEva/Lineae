@@ -25,7 +25,7 @@ import {savedBoxCommand} from '../latex/text-environments.mjs';
 import {pictureNodeView} from './editor/picture-view.mjs';
 import {insertTableSourceColumn,insertTableSourceRow,mergeTableSourceCells,mergeTableSourceRows,removeTableSourceColumn,removeTableSourceRow,splitTableSourceCell,splitTableSourceRowspan} from '../latex/tabularx.mjs';
 import {editTblrColumn,editTblrRow,mergeTblrCells,mergeTblrRows,splitTblrCell} from '../latex/tblr.mjs';
-import {fitCellTikz,rasterDrawingRanges,tikzDrawingRanges} from '../latex/images.mjs';
+import {fitCellTikz,isCaptionOnlyFigure,rasterDrawingRanges,tikzDrawingRanges} from '../latex/images.mjs';
 import {headingAt} from '../latex/headings.mjs';
 import {desktopEngineToggle,loadLegacyMath,nativeOnlyAcceptance,nativeWorkspaceRequested} from './editor/native-surface/acceptance-mode.mjs';
 import {sameTable} from './editor/native-surface/document-session.mjs';
@@ -8421,7 +8421,7 @@ editor.on('selectionUpdate',syncTableTab);
 editor.on('transaction',({transaction})=>{if(transaction.selectionSet)syncTableTab();});
 function currentImageSelection(){
   const selection=editor.state.selection;
-  return selection instanceof NodeSelection && selection.node.type.name==='documentImage'
+  return selection instanceof NodeSelection&&selection.node.type.name==='documentImage'&&!isCaptionOnlyFigure(selection.node.attrs)
     ? {position:selection.from,node:selection.node} : null;
 }
 function imageBlocksInSelection(){
@@ -8429,7 +8429,8 @@ function imageBlocksInSelection(){
   if(!sourceView.hidden||selection instanceof NodeSelection||selection.empty)return [];
   const blocks=[];
   editor.state.doc.forEach((node,offset)=>{
-    if(node.type.name==='documentImage'&&offset<selection.to&&offset+node.nodeSize>selection.from)blocks.push({node,position:offset});
+    if(node.type.name==='documentImage'&&!isCaptionOnlyFigure(node.attrs)&&offset<selection.to&&offset+node.nodeSize>selection.from)
+      blocks.push({node,position:offset});
   });
   return blocks;
 }

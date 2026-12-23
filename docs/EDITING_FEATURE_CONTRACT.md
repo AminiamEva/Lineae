@@ -372,6 +372,10 @@ surface.
   `imageSource`, `tikzSource`, etc.).
 - Supported wrappers include `figure`, `figure*`, `wrapfigure`, `wraptable`,
   `wrapfloat`, `floatingfigure`, `floatingtable` and float-row/sidecap forms.
+- An ordinary figure containing only a caption and optional alignment or label
+  uses the same float placement, numbering and caption editor. Its source
+  retains the environment, comments, short caption and label. Image controls
+  appear only for this model’s figures that carry a graphic.
 - Source-preserving graphics include `\includegraphics[...]`, `\resizebox`,
   trim/clip options, `\rotatebox`, `\scalebox`, `\parpic`, TikZ drawings and
   `\includesvg`-style forms recognized by `latex/images.mjs`.

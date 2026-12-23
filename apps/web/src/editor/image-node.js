@@ -3,14 +3,16 @@ import { Node, mergeAttributes } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import { t } from '../ui/i18n.mjs';
-import { cellTikzPrefix, fitCellTikz, relativeImageWidth, tikzLooksCircuit, imageBoxGeometry, wrapPlacement, wrapParameters } from '../../latex/images.mjs';
+import { cellTikzPrefix, fitCellTikz, relativeImageWidth, tikzLooksCircuit, imageBoxGeometry, wrapPlacement, wrapParameters, isCaptionOnlyFigure, serializeImage } from '../../latex/images.mjs';
 import { rememberAsset, resolveImageAsset, onAssetsChanged } from './project-assets.js';
 import { renderTikz, getTikzPreamble, openTikzStudio, tikzStagingFromPreamble } from '../ui/tikz-studio.js';
 import { TikzEditor } from '../tikz/controllers/tikzEditor.js';
 import { applyCaptionConfiguration, applySideCaptionLayout, captionMetrics, currentCaptionConfiguration, focusCaptionSource, renderCaptionPreview, calibrateXeCaptionMath } from './caption-preview.js';
 import { sidecapConfiguration, sidecapLayout } from '../../latex/sidecap.mjs';
 import { floatrowConfiguration, floatrowSidecapLayout, floatrowSeparator } from '../../latex/floatrow.mjs';
-import { layoutScale } from '../typesetting/layout-geometry.js';
+import { layoutScale, lineBoxAscent } from '../typesetting/layout-geometry.js';
+import { inkMetrics } from '../typesetting/paragraph-layout.js';
+import { isUnicodeLatex } from '../../latex/packages.mjs';
 import { documentNumbers } from '../../latex/document-numbering.mjs';
 import { subfigureConfiguration, subfigureCaptionConfig } from '../../latex/subfigure-model.mjs';
 
@@ -444,7 +446,8 @@ export const DocumentImage = Node.create({
     try {return {...JSON.parse(element.dataset.imageAttrs??'{}'),path:element.dataset.documentImage};}
     catch {return false;}
   }}],
-  renderText:({node})=>node.attrs.tikzSource??('\\includegraphics{'+node.attrs.path+'}'),
+  renderText:({node})=>isCaptionOnlyFigure(node.attrs)?serializeImage(node.attrs):
+    node.attrs.tikzSource??('\\includegraphics{'+node.attrs.path+'}'),
   renderHTML:({node})=>node.attrs.tikzSource
     ? ['figure',{'data-document-image':'','data-image-attrs':JSON.stringify(node.attrs)},node.attrs.tikzSource]
     : ['figure',{'data-document-image':node.attrs.path,'data-image-attrs':JSON.stringify(node.attrs)},node.attrs.path],
@@ -554,8 +557,20 @@ export const DocumentImage = Node.create({
         }
       });
       const measureCaption = () => {
-        calibrateXeCaptionMath(captionText, editor.view.dom.dataset.paragraphProfile);
+        const engine=editor.view.dom.dataset.paragraphProfile;
+        calibrateXeCaptionMath(captionText,engine);
         applyCaptionStyle(caption,captionLabel,captionText);
+        if(!isCaptionOnlyFigure(node.attrs)||!isUnicodeLatex(engine))return;
+        const text=captionText.textContent;
+        const single=caption.dataset.captionStyle==='single'&&!captionText.childElementCount;
+        if(!text||!single||!caption.getClientRects().length){
+          caption.style.removeProperty('--caption-ink-shift');
+          return;
+        }
+        // A single-line TeX caption ships as an hbox inside the float.
+        const sample=caption.dataset.captionNumbered==='true'?caption.dataset.captionName+' 1 '+text:text;
+        const ink=inkMetrics(sample,getComputedStyle(caption));
+        if(ink)caption.style.setProperty('--caption-ink-shift',(ink.a-lineBoxAscent(caption,sample)).toFixed(4)+'px');
       };
       captionText.addEventListener('input',measureCaption);
       captionText.addEventListener('click',()=>captionText.focus());
@@ -755,7 +770,8 @@ export const DocumentImage = Node.create({
       };
       let renderedSidecap=false;
       const refresh=()=>{
-        const file=resolveImageAsset(node.attrs.path);
+        const captionOnly=isCaptionOnlyFigure(node.attrs);
+        const file=captionOnly?null:resolveImageAsset(node.attrs.path);
         if(file!==previewFile) {
           if(previewURL)URL.revokeObjectURL(previewURL);
           previewURL=null;previewFile=file;image.removeAttribute('src');
@@ -765,6 +781,11 @@ export const DocumentImage = Node.create({
           }
         }
         showResourceState();
+        imageFrame.hidden=captionOnly;
+        if(captionOnly){
+          dom.dataset.resourceState='ready';
+          button.hidden=true;
+        }
         let subIndex=-1,subParent=null;
         try{
           const $pos=editor.state.doc.resolve(getPos());

@@ -121,6 +121,9 @@ main { padding:125px 24px 60px; overflow:auto; }
 .document-image[data-wrap="true"][data-wrap-resolved-side="left"] { margin-inline-end:var(--image-columnsep,10pt); margin-inline-start:0; }
 .document-image img { display:block; max-width:100%; height:auto; }
 .document-image-frame { position:relative; display:block; max-width:100%; }
+.document-image-frame[hidden] { display:none; }
+.document-image:has(> .document-image-frame[hidden]) { display:flow-root; }
+.document-image:has(> .document-image-frame[hidden]) > figcaption { position:relative; inset-block-start:var(--caption-ink-shift,0px); }
 .document-image[data-wrap="true"] .document-image-frame { max-width:none; margin-inline:0 auto; }
 .document-image[data-centered="true"] .document-image-frame { margin-inline:auto; }
 .document-image[data-align="center"] .document-image-frame { margin-inline:auto; }

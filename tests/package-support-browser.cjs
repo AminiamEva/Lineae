@@ -254,8 +254,20 @@ async function checkProjectVerbatim(page,engine,url){
   await page.keyboard.press('End');
   await page.keyboard.insertText(' revised');
   const save=async expected=>{
+    await page.locator('#project-explorer').evaluate(panel=>{
+      window.verbatimSaveComplete=false;
+      const observer=new MutationObserver(records=>{
+        if(panel.getAttribute('aria-busy')==='false'&&records.some(record=>record.oldValue==='true')){
+          observer.disconnect();
+          window.verbatimSaveComplete=true;
+        }
+      });
+      observer.observe(panel,{attributeFilter:['aria-busy'],attributeOldValue:true});
+    });
     await page.keyboard.press('ControlOrMeta+s');
-    await page.waitForFunction(async expected=>await window.readProjectVerbatim('child.tex')===expected,expected);
+    await page.waitForFunction(()=>window.verbatimSaveComplete);
+    assert.equal(await page.locator('#project-explorer > [role=status]').textContent(),'Saved');
+    assert.equal(await page.evaluate(()=>window.readProjectVerbatim('child.tex')),expected);
     assert.equal(await page.evaluate(()=>window.readProjectVerbatim('main.tex')),main);
   };
   const changed=child.replace('{literal-text}','{literal-text} revised');
@@ -264,6 +276,72 @@ async function checkProjectVerbatim(page,engine,url){
   await save(child);
   await page.keyboard.press('ControlOrMeta+y');
   await save(changed);
+}
+
+async function checkCaptionOnly(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const original=String.raw`\documentclass{article}
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage{float}
+\begin{document}
+Before paragraph.
+
+\begin{figure}[H]
+\centering
+% Caption without a graphic
+\caption[Short caption]{Original caption}
+\label{fig:caption}
+\end{figure}
+
+After paragraph.
+\end{document}
+`;
+  await page.locator('#file').setInputFiles({name:'caption-only.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const body=page.locator('.document-page .ProseMirror');
+  const figure=body.locator('figure.document-image');
+  const caption=figure.locator('.document-caption-text');
+  await caption.waitFor();
+  assert.equal(await caption.textContent(),'Original caption',engine);
+  assert.equal(await figure.locator('.document-image-frame').isVisible(),false);
+  assert.equal(await figure.locator('.document-image-locate').isVisible(),false);
+  assert.equal(await figure.getAttribute('data-caption-numbered'),'true');
+  await page.evaluate(()=>document.fonts.ready);
+  await page.waitForFunction(()=>document.querySelector('figure figcaption')?.style.getPropertyValue('--caption-ink-shift'));
+  const anchors=await body.evaluate(node=>{
+    const sheet=document.querySelector('.document-sheet'),width=parseFloat(getComputedStyle(sheet).width);
+    const bp=.75*width/sheet.getBoundingClientRect().width;
+    const baseline=text=>{
+      const range=new Range();
+      range.selectNodeContents(text.firstChild);
+      const live=range.getBoundingClientRect(),style=getComputedStyle(text);
+      const sample=document.createElement('span'),mark=document.createElement('i');
+      sample.style.cssText='position:fixed;top:0;left:0;visibility:hidden;white-space:pre';
+      sample.style.zoom=String(text.currentCSSZoom||1);
+      for(const key of ['fontFamily','fontWeight','fontStyle','fontSize','lineHeight'])sample.style[key]=style[key];
+      mark.style.cssText='display:inline-block;width:0;height:0;vertical-align:baseline';
+      sample.append(text.textContent,mark);document.body.append(sample);
+      range.selectNodeContents(sample.firstChild);
+      const correction=mark.getBoundingClientRect().top-range.getBoundingClientRect().top;
+      sample.remove();
+      return live.top+correction;
+    };
+    const before=baseline(node.querySelector('p'));
+    return [baseline(node.querySelector('.document-caption-text')),baseline(node.querySelector('p:last-of-type'))]
+      .map(value=>(value-before)*bp);
+  });
+  // Baseline distances from shipout positions in the same XeLaTeX/LuaLaTeX fixture.
+  assert.ok(Math.abs(anchors[0]-31.99)<1,engine+' caption baseline delta '+anchors[0]);
+  assert.ok(Math.abs(anchors[1]-57.952)<1,engine+' following paragraph baseline delta '+anchors[1]);
+  await caption.click();
+  await caption.press(process.platform==='darwin'?'Meta+ArrowRight':'End');
+  await page.keyboard.insertText(' revised');
+  await body.getByText('After paragraph.',{exact:true}).click();
+  const expected=original.replace('Original caption','Original caption revised');
+  await checkSource(page,expected);
+  await body.evaluate(node=>node.editor.commands.undo());
+  await checkSource(page,original);
+  await body.evaluate(node=>node.editor.commands.redo());
+  await checkSource(page,expected);
 }
 
 async function checkBodyTitle(page,engine,url){
@@ -316,6 +394,9 @@ Reference paragraph.
       const titlePage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
       try{await checkBodyTitle(titlePage,engine,'http://127.0.0.1:'+server.address().port);}
       finally{await titlePage.close();}
+      const captionPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
+      try{await checkCaptionOnly(captionPage,engine,'http://127.0.0.1:'+server.address().port);}
+      finally{await captionPage.close();}
       const projectPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
       try{await checkProjectVerbatim(projectPage,engine,'http://127.0.0.1:'+server.address().port);}
       finally{await projectPage.close();}
