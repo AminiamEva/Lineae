@@ -1288,6 +1288,23 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     else if(/south/.test(position))element.style.alignItems='end';
     return element;
   }
+  function draftWatermarkElement(mark){
+    const layer=document.createElement('div');
+    layer.className='document-page-background-material';
+    layer.dataset.draftWatermark='';
+    layer.setAttribute('aria-hidden','true');
+    const text=document.createElement('span');
+    text.textContent=mark.text;
+    text.style.fontSize=mark.fontSize===null ? 'calc(var(--page-width, 8.5in) * '+mark.scale/4+')' :
+      (mark.fontSize/65536*96/72.27*mark.scale)+'px';
+    text.style.fontVariantCaps=mark.smallCaps?'small-caps':'normal';
+    text.style.color=mark.color;
+    text.style.whiteSpace='nowrap';
+    text.style.lineHeight='1';
+    text.style.transform='rotate('+(-mark.angle)+'deg)';
+    layer.append(text);
+    return layer;
+  }
   function renderSheets(count,geometry,plannedHeadings){
     if(count!==sheetCount)ensureSheets(count);
     const pageRect=page.getBoundingClientRect(),zoom=layoutScale(page);
@@ -1447,6 +1464,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const amsHead=ams&&!suppress&&(styleFurniture.style==='headings'||styleFurniture.style==='myheadings');
       for(const previous of sheet.querySelectorAll(':scope > :is(.document-page-header,.document-page-footer,.document-page-number,.document-geometry-frame,.document-trim-marks,.document-page-background-material)'))previous.remove();
       if(context.overlay?.background){const material=backgroundMaterialElement();if(material)nodes.push(material);}
+      if(context.overlay?.draftWatermark)nodes.push(draftWatermarkElement(context.overlay.draftWatermark));
       if(profile.geometry?.showFrame&&!profile.geometry.diagnostics.length)nodes.push(geometryFrame(context,profile.geometry));
       // memoir certifies its sheet in pageLayout (memoirRegisters merge), not
       // in profile.geometry; the marks work in sp like the frame viewBox.
@@ -1580,9 +1598,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     amsStaticMarks = /^(?:amsart|amsproc)$/.test(profile.baseClassName)
       ? amsFrontmatter(preamble)?.marks ?? null : null;
     myHeadMarks = furniture.style === 'myheadings' ? explicitMarks(layoutBody) : null;
-    overlayProfile = engineProfile.engine==='xelatex' ? readOverlayProfile(preamble) :
-      {textpos:{loaded:false,absolute:false,overlay:false,grid:null,origin:null},
-        background:{loaded:false,pages:'all',firstpage:false,setup:null},colorContext:null,pageColor:null};
+    overlayProfile = readOverlayProfile(preamble,{engine:engineProfile.engine,body:layoutBody});
     page.dataset.documentClass = profile.baseClassName;
     page.dataset.rawDocumentClass = profile.rawClassName;
     const memoirOptions=profile.rawClassName==='memoir'

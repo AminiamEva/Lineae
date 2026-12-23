@@ -9,15 +9,32 @@ const { readFileSync } = require('node:fs');
 const { resolve, extname, sep } = require('node:path');
 const assert = require('node:assert/strict');
 
+const draftWatermarkSource=String.raw`\documentclass{article}
+\usepackage[letterpaper]{geometry}
+\usepackage{xcolor}
+\usepackage[firstpage]{draftwatermark}
+\SetWatermarkScale{0.4}
+\SetWatermarkAngle{0}
+\SetWatermarkColor[gray]{0.9}
+\SetWatermarkText{\textsc{Proof}}
+\begin{document}
+First page.
+\newpage
+Second page.
+\end{document}
+`;
+
 const root = resolve('apps/web');
 const server = createServer(async (request, response) => {
-  const path = resolve(root, '.' + new URL(request.url, 'http://localhost').pathname.replace(/\/$/, '/index.html'));
+  const url = new URL(request.url, 'http://localhost');
+  const path = resolve(root, '.' + url.pathname.replace(/\/$/, '/index.html'));
   if (!path.startsWith(root + sep)) return response.writeHead(403).end();
   try {
     response.setHeader('Content-Type', { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.wasm': 'application/wasm', '.png': 'image/png', '.svg': 'image/svg+xml', '.otf': 'font/otf', '.woff2': 'font/woff2' }[extname(path)] ?? 'application/octet-stream');
     let body = await readFile(path);
     if (path.endsWith('index.html')) {
-      body = Buffer.from(body.toString('utf8').replace('data-typesetting-engine="auto"', 'data-typesetting-engine="xelatex"'));
+      const engine = url.searchParams.get('engine') === 'lualatex' ? 'lualatex' : 'xelatex';
+      body = Buffer.from(body.toString('utf8').replace('data-typesetting-engine="auto"', 'data-typesetting-engine="'+engine+'"'));
     }
     response.end(body);
   } catch { response.writeHead(404).end(); }
@@ -135,6 +152,39 @@ function overlaySnapshot(page) {
     assert.match(source, /\\noindent MARK-ONE text Edited/);
     assert.match(source, /\\begin\{textblock\}\{6\}\[0,0\]\(1,3\)/);
     assert.match(source, /\\end\{textblock\}/g);
+
+    for(const engine of ['xelatex','lualatex']){
+      const watermarkPage=await browser.newPage({viewport:{width:1400,height:3000},locale:'en-US'});
+      try{
+        await watermarkPage.goto('http://127.0.0.1:'+server.address().port+'/?engine='+engine);
+        await watermarkPage.locator('#file').setInputFiles({
+          name:'draft-watermark-proof.tex',mimeType:'text/plain',buffer:Buffer.from(draftWatermarkSource)
+        });
+        await watermarkPage.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent==='draft-watermark-proof.tex'
+          &&Number(document.querySelector('.document-page')?.dataset.pageCount)===2);
+        await watermarkPage.waitForFunction(profile=>document.querySelector('.ProseMirror')?.dataset.paragraphProfile===profile,engine);
+        const sheet=watermarkPage.locator('.document-sheet[data-physical-page="1"]');
+        const mark=sheet.locator('[data-draft-watermark]');
+        assert.equal(await mark.count(),1,engine+' paints the authored watermark');
+        const metrics=await mark.evaluate(layer=>{
+          const span=layer.firstElementChild;
+          const style=getComputedStyle(span);
+          const sheetRect=layer.parentElement.getBoundingClientRect(),rect=span.getBoundingClientRect();
+          return {text:span.textContent,fontSize:parseFloat(style.fontSize),caps:style.fontVariantCaps,
+            color:style.color,center:(rect.left+rect.right-sheetRect.left-sheetRect.right)/2,
+            hidden:layer.getAttribute('aria-hidden'),
+            engine:document.querySelector('.ProseMirror').dataset.paragraphProfile};
+        });
+        assert.equal(metrics.engine,engine);
+        assert.equal(metrics.text,'Proof');
+        assert.equal(metrics.caps,'small-caps');
+        assert.equal(metrics.color,'rgb(230, 230, 230)');
+        assert.equal(metrics.hidden,'true');
+        assert.ok(Math.abs(metrics.fontSize-81.6)<0.4,engine+' scales from the physical letter paper width');
+        assert.ok(Math.abs(metrics.center)<0.4,engine+' centers the text on the paper');
+        assert.equal(await watermarkPage.locator('[data-draft-watermark]').count(),1,engine+' first physical page only');
+      }finally{await watermarkPage.close();}
+    }
 
     console.log('PASS Step 11 browser: textpos paper coordinates, background pages=some, pagecolor and textblock edits');
   } finally {
