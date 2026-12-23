@@ -21,7 +21,7 @@
 
 ## 2. 项目实际采用的文献体系
 
-调研结论（见 [PHASE_A_RESEARCH.md](PHASE_A_RESEARCH.md)）：
+Lineae 使用的后端和样式包括：
 
 - 项目模板是 `\documentclass{article}` + `amsmath`，**没有声明任何文献后端**；
 - 没有 `\bibliography`、`\addbibresource`、`natbib`、`biblatex`，也没有 `.bib`

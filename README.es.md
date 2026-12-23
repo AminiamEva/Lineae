@@ -133,7 +133,7 @@ Se agradecen los avisos de errores, los ejemplos mínimos que permitan reproduci
 
 ## Licencia
 
-Salvo indicación contraria, Lineae se distribuye bajo [AGPL-3.0-only](LICENSE). Los componentes de terceros conservan sus licencias; véanse los [avisos de terceros](THIRD_PARTY_NOTICES.md).
+Salvo indicación contraria, Lineae se distribuye bajo [AGPL-3.0-only](LICENSE). Los componentes de terceros conservan sus licencias; véanse los [avisos de terceros](apps/web/assets/notices/) y los [textos de las licencias](apps/web/assets/licenses/).
 
 ## Colaboradores
 

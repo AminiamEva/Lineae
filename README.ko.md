@@ -133,7 +133,7 @@ npm start
 
 ## 라이선스
 
-별도 명시가 없는 한 [AGPL-3.0-only](LICENSE)로 배포됩니다. 타사 구성 요소는 각자의 라이선스를 따릅니다. [타사 고지](THIRD_PARTY_NOTICES.md)를 참조하세요.
+별도 명시가 없는 한 [AGPL-3.0-only](LICENSE)로 배포됩니다. 타사 구성 요소는 각자의 라이선스를 따릅니다. [타사 고지](apps/web/assets/notices/)와 [라이선스 전문](apps/web/assets/licenses/)를 참조하세요.
 
 ## 기여자
 

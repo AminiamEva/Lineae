@@ -133,7 +133,7 @@ npm start
 
 ## ライセンス
 
-特記のない限り [AGPL-3.0-only](LICENSE) で公開されます。第三者コンポーネントについては[第三者に関する通知](THIRD_PARTY_NOTICES.md)を参照してください。
+特記のない限り [AGPL-3.0-only](LICENSE) で公開されます。第三者コンポーネントについては[第三者に関する通知](apps/web/assets/notices/)と[ライセンスの本文](apps/web/assets/licenses/)を参照してください。
 
 ## 貢献者
 

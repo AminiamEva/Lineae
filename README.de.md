@@ -133,7 +133,7 @@ Fehlermeldungen, minimale LaTeX-Beispiele zur Reproduktion von Fehlern sowie Ver
 
 ## Lizenz
 
-Sofern nicht anders angegeben, steht Lineae unter [AGPL-3.0-only](LICENSE). Drittkomponenten behalten ihre Lizenzen; siehe [Hinweise zu Drittkomponenten](THIRD_PARTY_NOTICES.md).
+Sofern nicht anders angegeben, steht Lineae unter [AGPL-3.0-only](LICENSE). Drittkomponenten behalten ihre Lizenzen; siehe [Hinweise zu Drittkomponenten](apps/web/assets/notices/) und [Lizenztexte](apps/web/assets/licenses/).
 
 ## Mitwirkende
 
