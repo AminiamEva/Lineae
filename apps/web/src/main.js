@@ -69,7 +69,7 @@ import { buildRibbonGroups } from './ui/ribbon-groups.js';
 import { installCommandRibbons, installFileRibbon } from './ui/command-ribbon.js';
 import {installHeaderFooterPanel} from './ui/header-footer-panel.js';
 import {installDocumentStatus} from './ui/document-status.mjs';
-import {rememberDocument,resolveRecentDocument} from './ui/recent-documents.mjs';
+import {rememberDocument,rememberProject,resolveRecentDocument,resolveRecentProject} from './ui/recent-documents.mjs';
 import {installBibliographyManager} from './ui/bibliography-manager.mjs';
 import {installDefinitionsModule} from './ui/definitions-module.mjs';
 import {installDocumentSetup} from './ui/document-setup-module.mjs';
@@ -134,6 +134,7 @@ import {
   readBibliographyMetadata,
   rememberAsset,
   resolveImageAsset,
+  setProjectAssets,
   writeBibliographyMetadata,
 } from './editor/project-assets.js';
 import { buildProjectZip, safeProjectPath } from './editor/project-zip.mjs';
@@ -5721,12 +5722,14 @@ function insertNativeImages(grouped,replacement){
         const {id}=await project.importAsset(path,bytes);
         imported.push({id,path});
       }
+      if(project)setTimeout(()=>{if(projectExplorer?.model===project)setProjectAssets(project);},0);
       if(!current())return;
       const accepted=replacement?replaceNativeRaster(replacement,images[0].path,project):
         insertNativeDocumentBlock(editor.schema.nodeFromJSON(node),latex);
       if(!accepted)return;
       applied=true;
-      if(!project)for(const {path,file} of images)rememberAsset(path,file);
+      if(project)setTimeout(()=>{if(projectExplorer?.model===project)setProjectAssets(project);},0);
+      else for(const {path,file} of images)rememberAsset(path,file);
       nativeTexPreview.refocusTextInput();
     }catch(error){
       sourceView.error(error?.message??String(error));
@@ -5736,6 +5739,7 @@ function insertNativeImages(grouped,replacement){
         try{await project.remove(image.id);}
         catch(error){sourceView.error(error?.message??String(error));}
       }
+      if(project&&projectExplorer?.model===project)setProjectAssets(project);
     }
   },{multiple:grouped});
 }
@@ -7104,11 +7108,16 @@ projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.proble
     nativeTexPreview?.refresh();
 
   },
-  opened() { startPage?.finish(); },
+  opened(adapter) {
+    setProjectAssets(projectExplorer?.model ?? null);
+    if (adapter?.handle) rememberProject(adapter.handle.name ?? 'Project', adapter.handle, adapter.root);
+    startPage?.finish();
+  },
   saved(text) { savedSource = text; sourceView.refresh(); },
   changed() { nativeTexPreview?.refresh();sourceView.updatePackageProblems(); },
   error:reportFileError,
   end() {
+    setProjectAssets(null);
     clearFileConflict();
     nativeTexPreview?.documentChanged();
     documentGeneration++;
@@ -7140,6 +7149,8 @@ projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.proble
         sourceView.close();
         restoreRichSourceState(previous.richState,previous.text);
       }
+    } else {
+      loadNewDocument(DEFAULT_DOCUMENT_SOURCE);
     }
 
     updateSourceButton();
@@ -8607,10 +8618,15 @@ installContextMenu(editor, paper, language, message => {
   status.textContent = message;
 });
 startPage=installStartPage({
-  openRecent:row=>withDocumentReplacement(async()=>{
-    const {file,handle}=await resolveRecentDocument(row);
-    await openStandalone(file,handle,true,row.id);
-  }),
+  openRecent:row=>{
+    if(row.kind==='project'){
+      return resolveRecentProject(row).then(handle=>projectExplorer.openProject(false,null,handle));
+    }
+    return withDocumentReplacement(async()=>{
+      const {file,handle}=await resolveRecentDocument(row);
+      await openStandalone(file,handle,true,row.id);
+    });
+  },
   createDocument:newDocument,
   openFile:requestOpenDocument,
   openProject:()=>projectExplorer.openProject(),

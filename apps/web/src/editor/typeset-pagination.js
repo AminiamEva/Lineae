@@ -1738,10 +1738,11 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           const sans=values.series==='bold'||titleSize<11?'Latin Modern Sans':titleSize<15.5?'Latin Modern Sans 12':'Latin Modern Sans 17';
           const romanCaps=values.variant==='small-caps'&&!profile.fonts.serif&&family==='rmfamily'&&values.series==='normal';
           const romanSize=titleSize<11?10:titleSize<15||values.series==='bold'||values.shapeFont==='italic'?12:17;
-          const font=family==='sffamily'?stack(profile.fonts.sans??sans,'FandolHei')+',sans-serif':
-            family==='ttfamily'?'var(--tex-mono-font-family),monospace':
-            romanCaps?stack('Latin Modern Roman Caps','FandolSong')+',serif':
-            'var(--tex-optical-'+romanSize+'),var(--tex-cjk-font-family),serif';
+          const cjk= 'var(--tex-heading-cjk-family,var(--tex-cjk-font-family))';
+          const font=family==='sffamily'?stack(profile.fonts.sans??sans)+','+cjk+',sans-serif':
+            family==='ttfamily'?'var(--tex-mono-font-family),'+cjk+',monospace':
+            romanCaps?stack('Latin Modern Roman Caps')+','+cjk+',serif':
+            'var(--tex-optical-'+romanSize+'),'+cjk+',serif';
           if(font)styles.push('font-family:'+font);
           if(values.series==='normal')styles.push('font-weight:400');
           if(values.shapeFont)styles.push('font-style:'+(family==='sffamily'&&values.shapeFont==='italic'?'oblique':values.shapeFont));

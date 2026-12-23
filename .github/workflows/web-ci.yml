@@ -81,10 +81,19 @@ jobs:
         run: node tests/image-toolbar-browser.cjs
       - name: Image grouping and subfigure tabs
         run: node tests/image-grouping-browser.cjs
+      - name: Image geometry and view switches
+        run: node tests/image-layout-browser.cjs
       - name: Title date metadata
         run: node tests/maketitle-date-browser.cjs
       - name: xeCJK paragraph reference
         run: node tests/xecjk-layout-browser.cjs
+      - name: CJK heading faces and font measurements
+        run: |
+          node tests/chinese-heading-face-browser.cjs
+          node tests/chinese-heading-browser.cjs
+          node tests/chinese-book-heading-browser.cjs
+          node tests/pr56-heading.browser.cjs
+          node tests/xe-page-parity-browser.cjs
       - name: Pagination idempotency across modes
         run: node tests/pagination-idempotency-browser.cjs
       - name: Document status counts and compact controls
@@ -134,10 +143,16 @@ jobs:
         run: node tests/project-composition-browser.cjs
       - name: File tree interaction regressions
         run: node tests/file-tree-browser.cjs
+      - name: Project image assets
+        run: node tests/project-image-browser.cjs
       - name: Project workspace regressions
         run: node tests/project-browser.cjs
       - name: Project session regressions
         run: node tests/file-tree-sessions.cjs
+      - name: Start page recents and project close
+        run: |
+          node tests/start-page-browser.cjs
+          node tests/project-recents-browser.cjs
       - uses: actions/upload-artifact@v4
         if: always() && hashFiles('test-results/*.png') != ''
         with:
@@ -186,7 +201,8 @@ jobs:
         run: |
           node --test tests/latex.test.mjs tests/config.test.mjs tests/keybindings.test.mjs \
             tests/ui/i18n.test.mjs tests/typeset-layout.test.mjs tests/release-policy.test.mjs \
-             tests/project-native-bridge.test.mjs
+             tests/project-native-bridge.test.mjs tests/chinese-profile.test.mjs \
+             tests/chinese-layout-profile.test.mjs tests/font-measurement.test.mjs tests/pr56-heading.test.mjs
           node --test tests/native-math-baseline.test.mjs
           node --test tests/bug-*.test.mjs tests/stage05-*.test.mjs tests/stage07-formula-deletion.test.mjs tests/table-selection.test.mjs tests/unknown-env.test.mjs
           bash -n apps/desktop/scripts/publish-preview.sh
@@ -199,6 +215,9 @@ jobs:
           node tests/shortcut-priority-browser.cjs
 
           node tests/enable-ctex-browser.cjs
+          node tests/chinese-heading-face-browser.cjs
+          node tests/chinese-heading-browser.cjs
+          node tests/xe-page-parity-browser.cjs
       - name: Record exact validated frontend
         run: node scripts/ci/web-artifact.mjs record
       - name: Upload validated frontend for Pages
