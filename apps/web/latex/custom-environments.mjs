@@ -198,3 +198,22 @@ export function customEnvironmentOutcome(name, definitions) {
   }
   return {id:entry.id, name, outcome:entry.outcome, owner, reason:entry.reason};
 }
+
+import {exerciseEnvironmentOwner} from './exercise-environments.mjs';
+export function exerciseEnvironmentOutcome(name, loaded) {
+  const result = exerciseEnvironmentOwner(name, loaded);
+  if (!result) return null;
+  if (result.owner === 'document') {
+    return {outcome: 'document', result,
+      ...(result.localProvider && {localProvider: result.localProvider}),
+      reason: result.reason ?? 'owned by a document/class/style definition'};
+  }
+  if (result.owner === 'raw') {
+    return {outcome: 'recognized-raw', result,
+      provider: result.provider, facts: result.facts,
+      reason: result.reason ?? 'recognized provider semantics require a dedicated source boundary'};
+  }
+  return {outcome: 'unresolved', result,
+    reason: result.reason ?? 'definition insufficient; the complete source stays Raw'};
+}
+
