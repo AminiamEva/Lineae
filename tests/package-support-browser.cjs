@@ -3,7 +3,7 @@ const {chromium}=require('playwright');
 const {mkdir,mkdtemp,readFile,rm,writeFile}=require('node:fs/promises');
 const {tmpdir}=require('node:os');
 const {basename,dirname,join,resolve}=require('node:path');
-const {createXeReferenceServer}=require('./xe-reference-page.cjs');
+const {createXeReferenceServer,openEngineReference}=require('./xe-reference-page.cjs');
 
 const source=String.raw`\documentclass{article}
 \usepackage{mathtools,unicode-math,siunitx,makecell,longtable,xcolor,tcolorbox,mdframed,minted,pgfplots,tikz-cd,chemfig,algorithmicx,algpseudocode}
@@ -227,6 +227,42 @@ async function checkProjectArchive(page){
   }
 }
 
+async function checkBodyTitle(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const original=String.raw`\documentclass{article}
+\begin{document}
+\title{Body title}
+\author{Example author}
+\date{}
+\maketitle
+
+Reference paragraph.
+\end{document}
+`;
+  await page.locator('#file').setInputFiles({name:'body-title.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const body=page.locator('.document-page .ProseMirror').filter({hasText:'Reference paragraph.'});
+  await body.getByText('Reference paragraph.',{exact:true}).waitFor();
+  const title=page.locator('#document-meta .doc-title');
+  assert.equal(await title.textContent(),'Body title',engine);
+  await title.click();
+  await title.press(process.platform==='darwin'?'Meta+ArrowRight':'End');
+  await page.keyboard.insertText(' revised');
+  await title.press('Control+Shift+j');
+  const source=async()=>{
+    await page.locator('[data-source-mode=source]').click();
+    const text=(await page.locator('.cm-content .cm-line').allTextContents()).join('\n');
+    await page.locator('[data-source-mode=body]').click();
+    return text;
+  };
+  const edited=original.replace('Body title','Body title revised');
+  assert.equal(await source(),edited,engine+' edits the declaration in place');
+  await body.evaluate(node=>node.editor.commands.undo());
+  assert.equal(await title.textContent(),'Body title');
+  assert.equal(await source(),original,engine+' undo restores the exact source');
+  await body.evaluate(node=>node.editor.commands.redo());
+  assert.equal(await source(),edited,engine+' redo restores only the title edit');
+}
+
 (async()=>{
   const server=createXeReferenceServer();
   await new Promise(done=>server.listen(0,'127.0.0.1',done));
@@ -238,6 +274,9 @@ async function checkProjectArchive(page){
       await run(page,engine,'http://127.0.0.1:'+server.address().port);
       await checkProjectArchive(page);
       await page.close();
+      const titlePage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
+      try{await checkBodyTitle(titlePage,engine,'http://127.0.0.1:'+server.address().port);}
+      finally{await titlePage.close();}
       console.log('PASS: '+engine+' package fields, formula edits, undo, exact source and archive attachments');
     }
   }finally{await browser?.close();server.close();}

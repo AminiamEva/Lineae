@@ -1,3 +1,4 @@
+import {bodyTitleFields} from '../../latex/document-metadata.mjs';
 import {parseDocument} from '../../latex/document.mjs';
 import {eolAt} from '../../latex/eol.mjs';
 import {importEditorBlocks,sourceProjection,prepareSourceTransaction} from '../editor/source-sync.js';
@@ -15,7 +16,7 @@ export function splicePreamble(updated, oldPreamble, preamble) {
 
 export function regionProjection(region,source,doc){
   if(source.trim()||!(region.continuation||region.beforeReference))
-    return sourceProjection(source,doc,{fragment:true});
+    return sourceProjection(source,doc,{fragment:true,bodyTitle:region.bodyTitle});
   const count=(source.match(/\r\n|\r|\n/g)??[]).length;
   const separated=source+region.eol.repeat(Math.max(0,2-count));
   const emptyPrefix=region.continuation?separated:'';
@@ -23,13 +24,14 @@ export function regionProjection(region,source,doc){
   return sourceProjection(source,doc,{fragment:true,emptyPrefix,emptySuffix});
 }
 
-function regionFor(text, from, to, file, key, continuation, beforeReference) {
+function regionFor(text, from, to, file, key, continuation, beforeReference, bodyTitle) {
   const source = text.slice(from,to);
   const document = parseDocument(source,{fragment:true});
-  const nodes = document?.blocks.flatMap(block=>importEditorBlocks(block)) ?? [{type:'raw',attrs:{source}}];
+  const nodes = document?.blocks.flatMap(block=>importEditorBlocks(block,{bodyTitle})) ?? [{type:'raw',attrs:{source}}];
   if (!nodes.length) nodes.push({type:'paragraph'});
   const doc = {type:'doc',content:nodes};
-  const region={key,id:file.id,path:file.path,from,to,doc,continuation,beforeReference,eol:eolAt(text,from)};
+  const region={key,id:file.id,path:file.path,from,to,doc,continuation,beforeReference,eol:eolAt(text,from),
+    ...(bodyTitle&&{bodyTitle})};
   region.projection=regionProjection(region,source,doc);
   return region;
 }
@@ -75,6 +77,7 @@ export function composeProject(project, rootId, {boundariesOnly=false,repeated='
     const document = parseDocument(source,{fragment:true});
     if (!document) { result.issues.push('Invalid TeX: ' + file.path); return; }
     const start = document.start.length;
+    const bodyTitle = !boundariesOnly&&id===rootId?bodyTitleFields(document):null;
     const limit = source.length - document.end.length;
     const commands = subfiles || imports ? [...staticCommands(source.slice(start,limit))] : [];
     const literalStarts = new Set(commands.map(token=>start+token.index));
@@ -82,7 +85,7 @@ export function composeProject(project, rootId, {boundariesOnly=false,repeated='
     const append = (end,beforeReference=false) => {
       const key=String(result.regions.length);
       const region=boundariesOnly?{key,id:file.id,path:file.path,from:position,to:end}:
-        regionFor(source,position,end,file,key,position>start,beforeReference);
+        regionFor(source,position,end,file,key,position>start,beforeReference,position===start?bodyTitle:null);
       if(repeated==='all')region.occurrence=occurrence;
       result.regions.push(region);
       result.content.push({type:'projectRegion',attrs:{regionKey:region.key,path:file.path,trail:[...ancestry].map(parent=>project.file(parent).path)},content:region.doc?.content??[]});

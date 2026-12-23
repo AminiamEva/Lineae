@@ -152,6 +152,12 @@ export function amsPageMarks(className,index,headings,staticMarks){
 export function writeDocumentMetadata(source,key,value) {
   const parts=parseDocument(source);
   if(!parts||!metadataKeys.has(key))return null;
+  const bodyField=bodyTitleFields(parts)?.[key];
+  if(bodyField?.command){
+    const {from,to}=bodyField;
+    return {draft:source.slice(0,from)+value+source.slice(to),preamble:parts.start,
+      addMaketitle:false,change:{from,to,insert:value},bodyField};
+  }
   const current=documentMetadata(parts.start,key);
   const at=parts.start.lastIndexOf('\\begin{document}');
   if(at<0)return null;
@@ -192,12 +198,26 @@ export function writeDocumentMetadata(source,key,value) {
 // A native hit must have one lexical owner. The general metadata reader also
 // serves the source editor and deliberately accepts more TeX than this path.
 export function nativeTitleSource(source) {
-  const parts=parseDocument(source);
+  const model=titleSource(parseDocument(source));
+  return model && {source,...model};
+}
+
+export function bodyTitleFields(parts) {
+  if(!parts?.end)return null;
+  const first=parts.blocks.find(block=>trivia(block,0)<block.length);
+  if(!first||!/^\\(?:title|author|date)(?![A-Za-z@])/.test(first.slice(trivia(first,0))))return null;
+  const providers=titlePageProviders(parts.start);
+  if(providers.titlepages||providers.titling)return null;
+  return titleSource(parts,true)?.fields??null;
+}
+
+function titleSource(parts,allowBody=false) {
   if(!parts?.end)return null;
   const open=parts.start.lastIndexOf('\\begin{document}');
   const preamble=parts.start.slice(0,open),body=parts.blocks.join('');
   const fields={title:null,author:null,date:null};
-  let make=null,article=false;
+  let make=null,article=false,bodyTitle=false;
+  let bodyStart=trivia(body,0);
   for(const [section,offset] of [[preamble,0],[body,parts.start.length]]){
     let depth=0;
     for(const token of sourceStructure(section)){
@@ -211,7 +231,8 @@ export function nativeTitleSource(source) {
       if(/^if/.test(name)){depth++;continue;}
       if(name==='fi'){if(--depth<0)return null;continue;}
       if(!offset && name==='documentclass' && token.topLevel && !depth){
-        article=/^\s*(?:\[[^\]]*\]\s*)?\{(?:article|ctexart)\}/.test(section.slice(token.end));
+        const name=/^\s*(?:\[[^\]]*\]\s*)?\{(article|ctexart)\}/.exec(section.slice(token.end))?.[1];
+        article=name==='article'||(!allowBody&&name==='ctexart');
       }
       // Imported preambles and execution hooks may own any of the fields.
       if((!offset||make===null)&&/^(?:input|include|AtBeginDocument|AddToHook|catcode|csname)$/.test(name))return null;
@@ -220,20 +241,29 @@ export function nativeTitleSource(source) {
       if(!metadataKeys.has(name)&&name!=='maketitle')continue;
       if(depth||!token.topLevel)return null;
       if(name==='maketitle'){
-        if(!offset||make!==null)return null;
+        if(!offset||make!==null||(bodyTitle&&token.index!==bodyStart))return null;
         make=offset+token.index;
       }else{
-        if(offset||fields[name])return null;
+        if(fields[name]||(offset&&(!allowBody||make!==null||token.index!==bodyStart)))return null;
         const at=trivia(section,token.end),arg=group(section,at);
         if(section[at]!=='{'||!arg)return null;
-        fields[name]={value:arg.value,from:at+1,to:arg.end-1};
+        const field={value:arg.value,from:offset+at+1,to:offset+arg.end-1};
+        if(offset){
+          if(literalTitleValue(arg.value)===null&&(name!=='date'||arg.value!=='\\today'))return null;
+          field.command=section.slice(token.index,arg.end);
+          field.commandFrom=offset+token.index;
+          field.commandTo=offset+arg.end;
+          bodyTitle=true;
+          bodyStart=trivia(body,arg.end);
+        }
+        fields[name]=field;
       }
     }
     if(depth)return null;
   }
-  if(!article)return null;
+  if(!article||(allowBody&&!bodyTitle)||(bodyTitle&&make===null))return null;
   const bare=body.replace(/%[^\r\n]*/g,'').trim();
-  return {source,fields,make,empty:!bare,onlyTitle:bare==='\\maketitle'};
+  return {fields,make,empty:!bare,onlyTitle:bare==='\\maketitle'};
 }
 
 export function writeNativeTitleField(model,key,value,createdBlank=false) {

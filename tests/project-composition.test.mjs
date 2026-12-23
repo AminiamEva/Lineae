@@ -23,6 +23,23 @@ test('continuous includes keep source intervals and edits in their own files',()
   assert.equal(projectDocumentEdits(c,{content:doc.content.slice(1)}),null);
 });
 
+test('body title commands stay with the root when an included file uses the same spelling',()=>{
+  const root='\\documentclass{article}\n\\begin{document}\n\\title{Root title}\n\\maketitle\n\n\\input{child}\n\\end{document}\n';
+  const child='\\title{Root title}\n';
+  for(const engine of ['xelatex','lualatex']){
+    const project=fixture([['main.tex',root],['child.tex',child]]);
+    const composition=composeProject(project,'0',{engine});
+    assert.deepEqual(composition.issues,[]);
+    const [owned,included]=composition.regions;
+    assert.deepEqual(owned.doc.content.map(node=>[node.type,node.attrs?.command]),[
+      ['layoutCommand','\\title{Root title}'],['layoutCommand','\\maketitle']
+    ]);
+    assert.equal(included.doc.content[0].type,'raw');
+    assert.equal(owned.projection.text,root.slice(owned.from,owned.to));
+    assert.equal(included.projection.text,child);
+  }
+});
+
 test('XeLaTeX composes only literal, separate subfile bodies and patches their owner',()=>{
   const root='\\documentclass{article}\r\n\\usepackage{subfiles}\r\n\\begin{document}\r\nFirst.\r\n\r\n\\subfile{chapters/a}\r\n\r\nLast.\r\n\\end{document}\r\n';
   const child='\\documentclass[../main]{subfiles}\r\n% Child preamble\r\n\\begin{document}\r\nChild 中文 $a$.\r\n\\end{document}\r\n';

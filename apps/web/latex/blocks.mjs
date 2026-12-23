@@ -3433,8 +3433,11 @@ function headingModeUnchanged(preamble) {
   return !modeCommands.test(preamble.slice(checked));
 }
 
-export function structuralCommandAt(source,token,engine,documentClass){
+export function structuralCommandAt(source,token,engine,documentClass,bodyTitle){
   if(token.kind!=='command')return null;
+  const metadata=bodyTitle?.[token.value.slice(1)]?.command;
+  if(metadata&&source.startsWith(metadata,token.index))
+    return {layout:[metadata],end:token.index+metadata.length};
   // The tokenizer stops at the command name; front-/mainmatter take a star.
   const star=source[token.end]==='*'?'*':'';
   const list=/^\\(tableofcontents|listoffigures|listoftables|listofalgorithms)$/.exec(token.value);
@@ -3604,7 +3607,7 @@ function importSegment(block,options,recordRange) {
     }
     const declaration=counterDeclarationAt(block,token.index);
     if(declaration){appendText(cursor,token.index);append({type:'counterDirective',attrs:{latex:declaration.latex}});cursor=declaration.to;continue;}
-    const command=structuralCommandAt(block,token,options.engine,options.documentClass);
+    const command=structuralCommandAt(block,token,options.engine,options.documentClass,options.bodyTitle);
     if(!command)continue;
     const {toc,title,structural,layout,value,end}=command;
     appendText(cursor,token.index);

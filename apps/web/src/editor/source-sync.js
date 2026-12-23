@@ -4,6 +4,7 @@ import {mathSourceComments} from './math-align.mjs';
 import {containerParagraphRanges,plainContainerParagraphs,plainParagraphText} from './native-text/containers.mjs';
 import {paragraphSpelling,mathSpelling,proseSpelling} from './source-spelling.mjs';
 import {includeEmptyParagraphs,ownsEditedRange,blockWhitespace,splitEditableBoundaries} from './source-boundaries.mjs';
+import {bodyTitleFields} from '../../latex/document-metadata.mjs';
 import { parseDocument } from '../../latex/document.mjs';
 import { eolAt } from '../../latex/eol.mjs';
 import { importBlocks, serialize } from './latex-codec.js';
@@ -280,10 +281,11 @@ function projectBlocks(text, doc, options) {
   const documentClass=/\\(?:documentclass|LoadClass)(?:\[[^\]]*\])?\{([^{}]+)\}/.exec(parsed.start)?.[1]?.trim().toLowerCase()??null;
   const glossary=glossarySource?createGlossaryContext(text,{preamble:parsed.start,environmentDefinitions:definitions,documentClass}):null;
   const macroCommands=staticMacroCommands(parsed.start);
+  const bodyTitle=options?.bodyTitle??bodyTitleFields(parsed);
   let colors=definitions?colorContext(parsed.start,definitions.packages):null;
   let offset = parsed.start.length, index = 0;
   const blocks = parsed.blocks.map(raw => {
-    const count = importBlocks(raw,{colors,environmentDefinitions:definitions??undefined,documentClass,engine:definitions?'xelatex':undefined,...(acronym&&{acronym}),...(glossary&&{glossary})}).length;
+    const count = importBlocks(raw,{colors,bodyTitle,environmentDefinitions:definitions??undefined,documentClass,engine:definitions?'xelatex':undefined,...(acronym&&{acronym}),...(glossary&&{glossary})}).length;
     const nodes = doc.content.slice(index, index + count);
     const canonical = nodes.map(sourceBlock).join('').trim();
     // A canonical multiline block may have been checked out as CRLF.

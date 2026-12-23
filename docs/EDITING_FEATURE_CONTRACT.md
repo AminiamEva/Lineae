@@ -667,7 +667,9 @@ Controls:
 - Metadata title/author/date use the bounded metadata editor outside body
   pagination (`\maketitle` remains a layout command); empty/hidden metadata
   state does not rewrite body source, and edits patch only the metadata
-  declaration. Specialized 3B class profiles and the read-only 3B package
+  declaration. In a stock article, literal title, author and date declarations at
+  the start of the body can be edited in place when they immediately precede
+  `\maketitle`. Specialized 3B class profiles and the read-only 3B package
   provider view are described in §4.1.
 
 ---
