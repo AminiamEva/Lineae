@@ -3,6 +3,33 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { parseDocument, replacePlainDocumentText } from '../apps/web/latex/document.mjs';
 
+test('known BibTeX style declarations reserve no layout block and keep their source',()=>{
+  const style='\\bibliographystyle {unsrt} % retained';
+  const bibliography='\\bibliography{refs}';
+  for(const engine of ['xelatex','lualatex']){
+    for(const paired of [false,true]){
+      const declaration=paired?style+'\r\n'+bibliography:style;
+      const source='\\documentclass{article}\n\\begin{document}\r\nFirst paragraph.\r\n\r\n'+
+        declaration+'\r\n\r\nSecond paragraph.\n\\end{document}\r\n';
+      const parts=parseDocument(source),options={engine};
+      const before={type:'doc',content:parts.blocks.flatMap(block=>importBlocks(block,options))};
+      assert.deepEqual(before.content.map(node=>node.type),paired
+        ?['paragraph','layoutCommand','raw','paragraph']:['paragraph','layoutCommand','paragraph'],engine);
+      assert.equal(before.content[1].attrs.command,style);
+      const after=structuredClone(before);
+      after.content.at(-1).content[0].text='Revised paragraph.';
+      const projection=sourceProjection(source,before,options);
+      const changes=richSourceChanges(projection,after);
+      assert.equal(changes?.length,1,engine);
+      const [{from,to,insert}]=changes;
+      assert.equal(source.slice(0,from)+insert+source.slice(to),source.replace('Second paragraph.','Revised paragraph.'));
+    }
+    assert.equal(importBlocks('\\bibliographystyle{customstyle}',{engine})[0].type,'raw');
+    assert.equal(importBlocks(style+'\r\nAn attached paragraph.',{engine})[0].type,'raw');
+    assert.equal(importBlocks(style,{engine,macroCommands:new Map([['bibliographystyle',{}]])})[0].type,'raw');
+  }
+});
+
 test('plain paragraph edits preserve the full document split and mixed newlines',()=>{
   const source='\\documentclass{article}\n\\begin{document}\r\nEnglish on\r\na second line.\n\nOther 中文.\r\n\\end{document}';
   const parsed=parseDocument(source),from=source.indexOf('second');

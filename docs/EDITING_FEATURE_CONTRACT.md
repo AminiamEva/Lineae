@@ -630,6 +630,9 @@ Controls:
 - `cite` opens the citation library/manager; `cite` commands and bibliography
   resources are scanned without executing BibTeX/Biber. Citation keys,
   `\cite` forms and bibliography style remain authored bytes where unsupported.
+  A standalone declaration for a recognized BibTeX style stays in Source and
+  adds no visual box. The following `\bibliography` remains a separate source
+  block until the bibliography itself can be laid out.
 - `toc`/`tableofcontents` inserts or removes the contents marker/command.
 - `Outline` shows the document outline panel; heading navigation is read-only
   with respect to source.

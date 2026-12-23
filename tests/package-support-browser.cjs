@@ -372,6 +372,37 @@ After paragraph.
   await checkSource(page,expected);
 }
 
+async function checkBibliographyStyle(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const declaration='\\bibliographystyle {unsrt} % Retain this spelling';
+  const original=['\\documentclass{article}','\\begin{document}','First paragraph.','',
+    declaration,'','Second paragraph.','\\end{document}',''].join('\n');
+  await page.locator('#file').setInputFiles({name:'bibliography-style.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const body=page.locator('.document-page .ProseMirror');
+  const style=body.locator('[data-layout-command]');
+  await style.waitFor({state:'attached'});
+  assert.equal(await style.getAttribute('data-layout-command'),declaration,engine);
+  assert.equal(await style.isVisible(),false,engine+' lays out the style without a box');
+  await page.evaluate(()=>document.fonts.ready);
+  const distance=await body.evaluate(node=>{
+    const [first,last]=node.querySelectorAll('p');
+    const sheet=document.querySelector('.document-sheet');
+    const scale=sheet.getBoundingClientRect().width/parseFloat(getComputedStyle(sheet).width);
+    return (last.getBoundingClientRect().top-first.getBoundingClientRect().top)*.75/scale;
+  });
+  assert.ok(Math.abs(distance-11.955)<1,engine+' paragraph spacing around the style '+distance);
+  const last=body.getByText('Second paragraph.',{exact:true});
+  await last.click();
+  await last.press(process.platform==='darwin'?'Meta+ArrowRight':'End');
+  await page.keyboard.insertText(' Revised.');
+  const changed=original.replace('Second paragraph.','Second paragraph. Revised.');
+  await checkSource(page,changed);
+  await body.evaluate(node=>node.editor.commands.undo());
+  await checkSource(page,original);
+  await body.evaluate(node=>node.editor.commands.redo());
+  await checkSource(page,changed);
+}
+
 async function checkPageBreakPriority(page,engine,url){
   await openEngineReference(page,url,engine);
   const original=[
@@ -454,7 +485,11 @@ Reference paragraph.
         finally{await floatPage.close();}
       }
       const breakPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
-      try{await checkPageBreakPriority(breakPage,engine,'http://127.0.0.1:'+server.address().port);}
+      try{
+        const origin='http://127.0.0.1:'+server.address().port;
+        await checkPageBreakPriority(breakPage,engine,origin);
+        await checkBibliographyStyle(breakPage,engine,origin);
+      }
       finally{await breakPage.close();}
       const projectPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
       try{await checkProjectVerbatim(projectPage,engine,'http://127.0.0.1:'+server.address().port);}
