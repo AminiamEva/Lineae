@@ -4449,6 +4449,11 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const breaks=doubleColumn?[...sourceStructure(layoutBody)].filter(token=>
         token.topLevel&&(['\\newpage','\\clearpage','\\cleardoublepage'].includes(token.value)||
           token.value==='\\pagebreak'&&pageBreakAt(layoutBody.slice(token.index))?.forced)):[];
+      const sectionHeading=(element,block)=>/^H[1-3]$/.test(element.tagName)&&
+        block.pageStartAdjustment!==undefined;
+      const sectionColumnNotes=planColumnNotes&&!profile.titleStyles&&children.every((element,index)=>
+        element.matches('p,.page-break,[data-page-break]')||sectionHeading(element,blocks[index]));
+
       let breakIndex=0,forceBreak=null;
       let covered=0;
       const figureStyle=element=>floatPageStyleFromSource(element.dataset.figureSource??'');
@@ -4524,6 +4529,15 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             items.push({index:blockItems[index][0],height:0});
             forceBreak=token?.value==='\\clearpage'?'clear':token?.value==='\\cleardoublepage'?'odd':true;
             covered=index+1;continue;
+          }
+          if(sectionColumnNotes&&sectionHeading(element,block)){
+            const style=getComputedStyle(element);
+            const before=parseFloat(style.marginTop)||0,after=parseFloat(style.marginBottom)||0;
+            items.push({index:blockItems[index][0],height:block.height+after,text:true,forceBreak,before,
+              startInset:block.pageStartAdjustment-origin,keepWithNext:block.keepWithNext});
+            forceBreak=null;
+            covered=index+1;
+            continue;
           }
           if(element.matches('p')){
             const indices=blockItems[index],head=indices[0];
@@ -4702,7 +4716,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       // [H] boxes already carry their TeX skips in the normal flow. Only
       // deferred floats need to replace the single-column placement plan.
       if(covered===children.length&&(!maketitle||titleWithCaptions)&&
-          (!structuralWithoutClear||hasAlgorithmFloat||captionFloats)&&(doubleColumn||deferred.length)){
+          (!structuralWithoutClear||hasAlgorithmFloat||captionFloats||sectionColumnNotes)&&(doubleColumn||deferred.length)){
         if(titleWithCaptions){
           // Article's title occupies the first text column and suppresses its top floats.
           const textTop=(editable.getBoundingClientRect().top-sheets.firstElementChild.getBoundingClientRect().top)/zoom;

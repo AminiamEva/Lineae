@@ -515,14 +515,21 @@ Reference paragraph.
   assert.equal(await source(),edited,engine+' redo restores only the title edit');
 }
 
-async function checkColumnFootnotes(page,engine,url){
+async function checkColumnFootnotes(page,engine,url,sections=false){
   await openEngineReference(page,url,engine);
-  const original=[
-    '\\documentclass[twocolumn]{article}',
-    '\\usepackage[paperwidth=250pt,paperheight=180pt,left=20pt,right=20pt,top=20pt,bottom=20pt]{geometry}',
-    '\\setlength{\\columnsep}{14pt}','\\pagestyle{empty}','\\begin{document}',
+  const body=sections?[
+    '\\noindent Starttext body.\\par','\\section{Left}',
+    '\\noindent Leadalpha\\footnote{Firstfootnote has some words.}.\\par',
+    '\\newpage','\\noindent Starttext body.\\par','\\section{Right}',
+  ]:[
     '\\noindent Leadalpha\\footnote{Firstfootnote has some words.}.\\par',
     ...Array.from({length:13},()=>'\\noindent Mediumnote on a line.\\par'),
+  ];
+  const original=[
+    '\\documentclass[twocolumn]{article}',
+    '\\usepackage[paperwidth=250pt,paperheight='+(sections?202:180)+'pt,left=20pt,right=20pt,top=20pt,bottom=20pt]{geometry}',
+    '\\setlength{\\columnsep}{14pt}','\\pagestyle{empty}','\\begin{document}',
+    ...body,
     '\\noindent Tailbeta\\footnote{Secondfootnote has other words.}.',
     '\\end{document}','',
   ].join('\n');
@@ -531,7 +538,7 @@ async function checkColumnFootnotes(page,engine,url){
     document.querySelector('.document-page')?.dataset.floatConvergence==='stable'&&
     [...document.querySelectorAll('.page-footnotes')].some(layer=>layer.textContent.includes('Secondfootnote')));
   await page.evaluate(()=>document.fonts.ready);
-  const layout=await page.evaluate(()=>{
+  const layout=await page.evaluate(sections=>{
     const paper=document.querySelector('.document-page');
     const sheet=paper.querySelector('.document-sheet');
     const rect=sheet.getBoundingClientRect();
@@ -552,13 +559,22 @@ async function checkColumnFootnotes(page,engine,url){
     };
     return {pages:Number(paper.dataset.pageCount),areas:paper.querySelectorAll('.page-footnotes').length,
       start:position('.ProseMirror p','Leadalpha'),end:position('.ProseMirror p','Tailbeta'),
-      first:position('.page-footnote','Firstfootnote'),second:position('.page-footnote','Secondfootnote')};
-  });
+      first:position('.page-footnote','Firstfootnote'),second:position('.page-footnote','Secondfootnote'),
+      ...(sections&&{top:position('.ProseMirror p','Starttext'),
+        leftHeading:position('.ProseMirror h1','Left'),rightHeading:position('.ProseMirror h1','Right')})};
+  },sections);
   assert.equal(layout.pages,1,engine);
   assert.equal(layout.areas,2,engine);
   // Native Xe and Lua register the same column widths and baselines.
   assert.ok(Math.abs(layout.end.x-131.507)<.2,engine+' places the right column at the authored stride');
-  assert.ok(Math.abs(layout.end.y-layout.start.y-59.776)<.2,engine+' reserves the note before filling the left column');
+  if(sections){
+    assert.ok(Math.abs(layout.leftHeading.x-42.348)<.3&&Math.abs(layout.rightHeading.x-153.930)<.3,
+      engine+' places numbered headings in the intended columns');
+    assert.ok(Math.abs(layout.start.y-layout.top.y-54.793)<.35&&Math.abs(layout.end.y-layout.start.y)<.2,
+      engine+' applies the native baseline spacing around headings in both columns');
+  }else{
+    assert.ok(Math.abs(layout.end.y-layout.start.y-59.776)<.2,engine+' reserves the note before filling the left column');
+  }
   assert.ok(Math.abs(layout.first.x-34.272)<.2&&Math.abs(layout.second.x-145.853)<.2,
     engine+' places the notes below their own columns');
   assert.ok(Math.abs(layout.first.y-layout.second.y)<.2,engine+' aligns the two equally tall note areas');
@@ -597,6 +613,7 @@ async function checkColumnFootnotes(page,engine,url){
         await checkDefaultQuotes(breakPage,engine,origin);
         await checkKernelSigns(breakPage,engine,origin);
         await checkColumnFootnotes(breakPage,engine,origin);
+        await checkColumnFootnotes(breakPage,engine,origin,true);
       }
       finally{await breakPage.close();}
       const projectPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});

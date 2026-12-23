@@ -2490,6 +2490,8 @@ function planDoubleColumnFloats(items,geometry,options={}){
   const makeColumn=()=>({top:[],body:[],bottom:[],topUsed:0,bottomUsed:0,flowHeight:0,
     hFloatHeight:0,topCount:0,bottomCount:0,totalCount:0,typePlace:new Map(),hasFootnotes:false});
   const footnoteCost=(col,height)=>height>0?height+(col.hasFootnotes?0:params.footnoteSep??0):0;
+  const headingSpace=(col,item)=>item.before===undefined?0:
+    col.body.length?item.before:(item.startInset??0);
   const makePage=()=>({index:pageIndex,wideTop:[],wideBottom:[],wideTopUsed:0,wideBottomUsed:0,
     wideHeight:0,wideTopCount:0,wideBottomCount:0,wideAssigned:false,suppressTop:false,
     cols:[makeColumn(),makeColumn()],shipped:[null,null]});
@@ -2533,7 +2535,7 @@ function planDoubleColumnFloats(items,geometry,options={}){
         y+=item.before??params.intextsep;
         place(item,y,index);y+=item.height+(item.after??params.intextsep);
       }else{
-        if(position===0)y+=item.startInset??0;
+        y+=position===0?(item.startInset??0):(item.before??0);
         place(item,y,index);y+=item.height;
       }
     }
@@ -2798,16 +2800,17 @@ function planDoubleColumnFloats(items,geometry,options={}){
     breakColumn();
   }
 
-  const nextFlowHeight=from=>{
-    let total=0;
+  const nextFlow=from=>{
+    let height=0,footnotes=0;
     for(let index=from+1;index<items.length;index++){
       const next=items[index];
       if(next.forceBreak)break;
       if(next.kind&&next.placement!=='H')continue;
-      total+=next.height;
+      height+=next.height+(next.before??0);
+      footnotes+=next.footnoteHeight??0;
       if(!next.keepWithNext)break;
     }
-    return total;
+    return {height,footnotes};
   };
   for(let itemIndex=0;itemIndex<items.length;itemIndex++){
     const item=items[itemIndex];
@@ -2831,19 +2834,20 @@ function planDoubleColumnFloats(items,geometry,options={}){
       }
       continue;
     }
-    const pair=item.keepWithNext?nextFlowHeight(itemIndex):0;
-    const needed=Math.max(item.height+pair,item.minimumRemaining??0);
+    const pair=item.keepWithNext?nextFlow(itemIndex):null;
+    const needed=Math.max(item.height+(pair?.height??0),item.minimumRemaining??0);
     const noteHeight=item.footnoteHeight??0;
+    let col=page.cols[column];
     let guard=0;
-    while(page.cols[column].flowHeight+needed+footnoteCost(page.cols[column],noteHeight)>
-      body-page.wideHeight-page.cols[column].topUsed-page.cols[column].bottomUsed+3){
+    while(col.flowHeight+headingSpace(col,item)+needed+footnoteCost(col,noteHeight+(pair?.footnotes??0))>
+      body-page.wideHeight-col.topUsed-col.bottomUsed+3){
       const before=pageIndex;
       if(!breakColumn())break;
+      col=page.cols[column];
       if(pageIndex===before&&++guard>items.length+2){nonConvergent=true;break;}
     }
-    const col=page.cols[column];
+    col.flowHeight+=item.height+headingSpace(col,item)+footnoteCost(col,noteHeight);
     col.body.push(item);
-    col.flowHeight+=item.height+footnoteCost(col,noteHeight);
     if(noteHeight>0)col.hasFootnotes=true;
   }
   if(pageHasContent())publishPage();
