@@ -795,7 +795,7 @@ function paperFormatting(editor = null) {
           return false;
         },
         keyup(_view,event) {
-          if(event.code==='Backslash')macBackslash=null;
+          if(event.code!=='Backslash')macBackslash=null;
           return false;
         },
         keydown(_view,event) {
