@@ -133,7 +133,7 @@ São bem-vindos relatos de bugs, exemplos mínimos que reproduzam problemas e co
 
 ## Licença
 
-Salvo indicação em contrário, o Lineae é licenciado sob [AGPL-3.0-only](LICENSE). Componentes de terceiros mantêm suas licenças; consulte os [avisos de terceiros](THIRD_PARTY_NOTICES.md).
+Salvo indicação em contrário, o Lineae é licenciado sob [AGPL-3.0-only](LICENSE). Componentes de terceiros mantêm suas licenças; consulte os [avisos de terceiros](apps/web/assets/notices/) e os [textos das licenças](apps/web/assets/licenses/).
 
 ## Colaboradores
 

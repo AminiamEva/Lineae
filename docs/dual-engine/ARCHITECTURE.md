@@ -13,3 +13,7 @@ The footer holds the user's choice. The resolver reads the root source, its reac
 | src/project/project.mjs | Persist project metadata and checkpoints separately from document text. |
 
 The typesetting choice changes measurement and requests layout. Source mode, visual editing and ZIP export share the document's source-preservation paths. Engine selection writes a preference outside the TeX file. TikZ Studio has its own WASM runtime and produces figure previews. The whole-document TeX runner lives under tests/bib/compile. See [reference generation](REFERENCE_GENERATION.md) and [measured scope](ACCURACY_MATRIX.md).
+
+## XeLaTeX incremental pagination
+
+Standalone XeLaTeX documents in Pages reuse line measurements after safe edits. A same-height edit can skip pagination. Explicit page breaks and chapter openings provide segment boundaries. Cross-page tables, dependent floats, two-column layout and changes that affect global numbering or source structure use full pagination. The editor mounts the visible pages and pages containing the selection. Printing restores the complete set of pages.

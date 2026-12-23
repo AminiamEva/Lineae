@@ -20,7 +20,7 @@ Application commands: `\settings` `\outline` `\projectincludes` `\find` `\import
 
 ## Mathematical input
 
-The following 491 names are available in the mathematics insertion menu. For example, `\frac` inserts numerator and denominator fields, `\sqrt` inserts a radical, and `\pmatrix` inserts a parenthesised matrix. `\intbody`, `\leftparen` and `\op` are template shortcuts. The resulting output also depends on the loaded packages and fonts. This list records insertion names; see the [command support audit](tasks/command-support-audit.md) for individual compilation and interaction coverage.
+The following 491 names are available in the mathematics insertion menu. For example, `\frac` inserts numerator and denominator fields, `\sqrt` inserts a radical, and `\pmatrix` inserts a parenthesised matrix. `\intbody`, `\leftparen` and `\op` are template shortcuts. The resulting output also depends on the loaded packages and fonts.
 
 - **A** `\Alpha` `\acute` `\aleph` `\alpha` `\amalg` `\angle` `\approx` `\approxeq` `\arccos` `\arcsin` `\arctan` `\arg` `\ast` `\asymp`
 

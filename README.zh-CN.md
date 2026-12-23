@@ -133,7 +133,7 @@ npm start
 
 ## 许可证
 
-除另有说明外，本项目采用 [AGPL-3.0-only](LICENSE) 许可证。第三方组件适用各自许可证，见[第三方声明](THIRD_PARTY_NOTICES.md)。
+除另有说明外，本项目采用 [AGPL-3.0-only](LICENSE) 许可证。第三方组件适用各自许可证，见[第三方声明](apps/web/assets/notices/)和[许可证文本](apps/web/assets/licenses/)。
 
 ## 贡献者
 

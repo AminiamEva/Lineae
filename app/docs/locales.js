@@ -209,7 +209,7 @@ var documentationLocales = (function () {
     'docs.guide.141': 'Where are documents stored? Are they uploaded?',
     'docs.guide.142': 'The web editor runs in your browser without an account. You can save a file or download a project to your device. Lineae does not provide cloud document storage. When you import a resource by URL, your browser requests that URL.',
     'docs.guide.143': 'Why does the typeset view sometimes differ from the compiled PDF?',
-    'docs.guide.144': 'The renderer is calibrated against XeLaTeX and is still evolving. Complex packages and float positions can differ from the compiled result. See the <a class="link" href="https://github.com/AminiamEva/Lineae/blob/main/docs/dual-engine/ACCURACY_MATRIX.md" target="_blank" rel="noopener">accuracy matrix</a> and <a class="link" href="https://github.com/AminiamEva/Lineae/blob/main/docs/KNOWN_ISSUES.md" target="_blank" rel="noopener">known issues</a>.',
+    'docs.guide.144': 'The renderer is calibrated against XeLaTeX and is still evolving. Complex packages and float positions can differ from the compiled result. See the <a class="link" href="https://github.com/AminiamEva/Lineae/blob/main/docs/dual-engine/ACCURACY_MATRIX.md" target="_blank" rel="noopener">accuracy matrix</a>.',
 
     'docs.commands.language': 'en',
     'docs.commands.title': 'Supported XeLaTeX commands · Lineae',

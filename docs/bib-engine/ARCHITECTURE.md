@@ -233,7 +233,7 @@ tests/bib/
 ```
 
 测试只依赖 Node 标准库与引擎本身，不启动浏览器、不需要构建。运行方式见
-[TEST_REPORT.md](TEST_REPORT.md)。
+[XeLaTeX 渲染一致性说明](XELATEX_CONSISTENCY.md#7-执行方式)。
 
 ## 10. 性能与规模
 

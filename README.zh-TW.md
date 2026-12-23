@@ -133,7 +133,7 @@ npm start
 
 ## 授權
 
-除另有說明外，Lineae 採用 [AGPL-3.0-only](LICENSE)。第三方元件保留各自授權，見[第三方聲明](THIRD_PARTY_NOTICES.md)。
+除另有說明外，Lineae 採用 [AGPL-3.0-only](LICENSE)。第三方元件保留各自授權，見[第三方聲明](apps/web/assets/notices/)與[授權條款](apps/web/assets/licenses/)。
 
 ## 貢獻者
 
