@@ -104,3 +104,257 @@
              }
              bib_ran_on = bib_now;
          }
+diff --git a/crates/rtex-core/src/document/inputs.rs b/crates/rtex-core/src/document/inputs.rs
+index 85d4ba6..7109d90 100644
+--- a/crates/rtex-core/src/document/inputs.rs
++++ b/crates/rtex-core/src/document/inputs.rs
+@@ -4,10 +4,12 @@ use super::segment::*;
+ use super::{FileBuf, IdAllocator, ParaId, SpanKind};
+ use std::ops::Range;
+
+-/// `\input{…}`,`\include{…}` and `\subfile{…}` commands in `text` (outside comments), as
+-/// (byte range of the command, project-relative target with a `.tex` extension). Absolute
+-/// paths, `..`, and names built from macros are skipped.
+-pub(crate) fn find_inputs(text: &str) -> Vec<(Range<usize>, String, &'static str)> {
++/// Literal input commands and their selected project-relative paths. Absolute
++/// paths, parent segments, and names built from macros are skipped.
++fn find_inputs(
++    text: &str,
++    available: impl Fn(&str) -> bool,
++) -> Vec<(Range<usize>, String, &'static str)> {
+     let b = text.as_bytes();
+     let mut out = Vec::new();
+     let mut i = 0;
+@@ -37,7 +39,8 @@ pub(crate) fn find_inputs(text: &str) -> Vec<(Range<usize>, String, &'static str
+                 while j < b.len() && b[j] == b' ' {
+                     j += 1;
+                 }
+-                let (arg, end) = if j < b.len() && b[j] == b'{' {
++                let braced = j < b.len() && b[j] == b'{';
++                let (arg, end) = if braced {
+                     let Some(close) = text[j..].find('}') else {
+                         break;
+                     };
+@@ -55,7 +58,7 @@ pub(crate) fn find_inputs(text: &str) -> Vec<(Range<usize>, String, &'static str
+                     continue;
+                 };
+                 i = end.max(i);
+-                if let Some(t) = normalize_input_target(arg) {
++                if let Some(t) = resolve_input_target(arg, name, braced, &available) {
+                     let kind = match name {
+                         "input" => "input",
+                         "include" => "include",
+@@ -70,30 +73,51 @@ pub(crate) fn find_inputs(text: &str) -> Vec<(Range<usize>, String, &'static str
+     out
+ }
+
+-pub(super) fn normalize_input_target(arg: &str) -> Option<String> {
++fn resolve_input_target(
++    arg: &str,
++    kind: &str,
++    braced: bool,
++    available: &impl Fn(&str) -> bool,
++) -> Option<String> {
+     let t = arg.trim().trim_matches('"');
+     let t = t.strip_prefix("./").unwrap_or(t);
+     if t.is_empty()
+         || t.starts_with('/')
+         || t.contains("..")
+         || t.contains('\\')
++        || t.contains(':')
+         || t.contains('#')
+         || t.contains(',')
+     {
+         return None;
+     }
+     let last = t.rsplit('/').next().unwrap_or(t);
+-    Some(if last.contains('.') {
+-        t.to_string()
++    let latex = braced && matches!(kind, "input" | "include");
++    let has_extension = if latex { t.ends_with(".tex") } else { last.contains('.') };
++    if has_extension {
++        return available(t).then(|| t.to_string());
++    }
++    // The braced LaTeX form tries the .tex name even when the basename has a dot.
++    let tex = format!("{t}.tex");
++    if available(&tex) {
++        Some(tex)
++    } else if latex && kind == "input" && available(t) {
++        Some(t.to_string())
+     } else {
+-        format!("{t}.tex")
+-    })
++        None
++    }
+ }
+
+-/// Files `text` pulls in with `\input`/`\include`/`\subfile`, normalised to project-relative
+-/// paths with a `.tex` extension, in order of appearance.
++/// First candidate for each literal input, in source order.
+ pub fn input_targets(text: &str) -> Vec<String> {
+-    find_inputs(text).into_iter().map(|(_, t, _)| t).collect()
++    input_targets_in(text, |_| true)
++}
++
++pub(crate) fn input_targets_in(text: &str, available: impl Fn(&str) -> bool) -> Vec<String> {
++    find_inputs(text, available)
++        .into_iter()
++        .map(|(_, target, _)| target)
++        .collect()
+ }
+
+ /// Files read with `\input` (not `\include`) by any of `texts`: LaTeX reads the rest of the
+@@ -104,7 +128,7 @@ pub fn inputted_files(
+ ) -> std::collections::BTreeSet<String> {
+     texts
+         .values()
+-        .flat_map(|t| find_inputs(t))
++        .flat_map(|t| find_inputs(t, |target| texts.contains_key(target)))
+         .filter(|(_, _, kind)| *kind == "input" || *kind == "subfile")
+         .map(|(_, t, _)| t)
+         .collect()
+@@ -120,7 +144,8 @@ pub fn load_project_files(
+     let mut files = std::collections::BTreeMap::new();
+     let main_text =
+         std::fs::read_to_string(root.join(main)).with_context(|| format!("reading {main}"))?;
+-    let mut queue = input_targets(&main_text);
++    let available = |target: &str| root.join(target).is_file();
++    let mut queue = input_targets_in(&main_text, available);
+     files.insert(main.to_string(), main_text);
+     while let Some(rel) = queue.pop() {
+         if files.contains_key(&rel) || files.len() > 256 {
+@@ -129,7 +154,7 @@ pub fn load_project_files(
+         let Ok(text) = std::fs::read_to_string(root.join(&rel)) else {
+             continue;
+         };
+-        queue.extend(input_targets(&text));
++        queue.extend(input_targets_in(&text, available));
+         files.insert(rel, text);
+     }
+     Ok(files)
+@@ -141,12 +166,12 @@ pub fn transitive_inputs(
+     files: &std::collections::BTreeMap<String, String>,
+ ) -> std::collections::BTreeSet<String> {
+     let mut seen = std::collections::BTreeSet::new();
+-    let mut queue = input_targets(text);
++    let available = |target: &str| files.contains_key(target);
++    let mut queue = input_targets_in(text, available);
+     while let Some(rel) = queue.pop() {
+-        if !files.contains_key(&rel) || !seen.insert(rel.clone()) {
+-            continue;
++        if seen.insert(rel.clone()) {
++            queue.extend(input_targets_in(&files[&rel], available));
+         }
+-        queue.extend(input_targets(&files[&rel]));
+     }
+     seen
+ }
+@@ -161,7 +186,7 @@ pub fn expand_inputs(text: &str, files: &std::collections::BTreeMap<String, Stri
+         }
+         let mut out = String::with_capacity(text.len());
+         let mut last = 0;
+-        for (range, target, _) in find_inputs(text) {
++        for (range, target, _) in find_inputs(text, |target| files.contains_key(target)) {
+             if let Some(t) = files.get(&target) {
+                 out.push_str(&text[last..range.start]);
+                 out.push_str(&go(t, files, depth + 1));
+diff --git a/crates/rtex-core/src/document/mod.rs b/crates/rtex-core/src/document/mod.rs
+index 66006ff..ebc124d 100644
+--- a/crates/rtex-core/src/document/mod.rs
++++ b/crates/rtex-core/src/document/mod.rs
+@@ -7,7 +7,7 @@ mod segment;
+ #[cfg(test)]
+ mod tests;
+
+-pub(crate) use inputs::find_inputs;
++pub(crate) use inputs::input_targets_in;
+ pub use inputs::{
+     body_setup_statements, expand_inputs, input_targets, inputted_files, load_project_files,
+     transitive_inputs, FileSet,
+diff --git a/crates/rtex-core/src/session/edit.rs b/crates/rtex-core/src/session/edit.rs
+index dcb794b..d9c78fa 100644
+--- a/crates/rtex-core/src/session/edit.rs
++++ b/crates/rtex-core/src/session/edit.rs
+@@ -293,7 +293,11 @@ impl Session {
+         loop {
+             let wanted: Vec<String> = files
+                 .values()
+-                .flat_map(|fb| crate::document::input_targets(&fb.text))
++                .flat_map(|fb| {
++                    crate::document::input_targets_in(&fb.text, |target| {
++                        files.contains_key(target) || self.shared.cfg.project_root.join(target).is_file()
++                    })
++                })
+                 .filter(|t| !files.contains_key(t))
+                 .collect();
+             if wanted.is_empty() || files.len() > 256 {
+@@ -306,12 +310,6 @@ impl Session {
+                 }
+                 let Ok(text) = std::fs::read_to_string(self.shared.cfg.project_root.join(&rel))
+                 else {
+-                    // missing on disk: remember it as empty so we do not retry on every edit;
+-                    // the compiler reports it
+-                    files.insert(
+-                        rel,
+-                        FileBuf::with_rules("", &mut self.shared.ids.lock(), 1, rules.clone()),
+-                    );
+                     continue;
+                 };
+                 let rev = self.shared.source_revision.load(Ordering::SeqCst);
+diff --git a/crates/rtex-core/src/piccache/scan.rs b/crates/rtex-core/src/piccache/scan.rs
+index cfd847e..f7c62af 100644
+--- a/crates/rtex-core/src/piccache/scan.rs
++++ b/crates/rtex-core/src/piccache/scan.rs
+@@ -159,10 +159,8 @@ pub fn scan_pictures(
+                     continue;
+                 }
+                 // files read here come before everything after this line
+-                for (_, target, _) in crate::document::find_inputs(line) {
+-                    if self.texts.contains_key(&target) {
+-                        self.walk(&target, 0);
+-                    }
++                for target in crate::document::input_targets_in(line, |target| self.texts.contains_key(target)) {
++                    self.walk(&target, 0);
+                 }
+                 if PRELUDE_HEADS.iter().any(|h| has_cs(line, h)) {
+                     let n = statement_lines(&lines[i..]);
+diff --git a/crates/rtex-core/src/document/tests.rs b/crates/rtex-core/src/document/tests.rs
+index f6bc2df..694820e 100644
+--- a/crates/rtex-core/src/document/tests.rs
++++ b/crates/rtex-core/src/document/tests.rs
+@@ -61,6 +61,35 @@ fn input_scanning_and_expansion() {
+     assert!(fast_source(&fb, &fb.spans[0], true).ends_with("one.\n{}"));
+ }
+
++#[test]
++fn resolves_dotted_inputs_like_latex() {
++    let project = tempfile::tempdir().unwrap();
++    let main = "\\input{settings.v2}\n\\include{chapter.rev1}\n\\input{retained.ltx}\n\\input{explicit.tex}";
++    for (name, text) in [
++        ("main.tex", main),
++        ("settings.v2", "Wrong settings."),
++        ("settings.v2.tex", "Correct settings."),
++        ("chapter.rev1.tex", "Chapter text."),
++        ("retained.ltx", "Supplied bibliography."),
++        ("explicit.tex.tex", "Wrong explicit extension."),
++    ] {
++        std::fs::write(project.path().join(name), text).unwrap();
++    }
++    let files = load_project_files(project.path(), "main.tex").unwrap();
++    assert_eq!(
++        files.keys().map(String::as_str).collect::<Vec<_>>(),
++        vec!["chapter.rev1.tex", "main.tex", "retained.ltx", "settings.v2.tex"],
++    );
++    assert_eq!(
++        inputted_files(&files).into_iter().collect::<Vec<_>>(),
++        vec!["retained.ltx", "settings.v2.tex"],
++    );
++    assert_eq!(
++        expand_inputs(main, &files),
++        "Correct settings.\n\nChapter text.\n\nSupplied bibliography.\n\n\\input{explicit.tex}",
++    );
++}
++
+ #[test]
+ fn body_setup_statements_come_from_files_the_body_reads() {
+     // defs.tex is read in the preamble only (the server preamble inlines it already),
