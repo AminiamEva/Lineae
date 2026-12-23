@@ -2215,7 +2215,7 @@ function planSingleColumnFloats(items,geometry,options={}){
   const pitch=pageHeight+pageGap;
   const positions=[],columnAt=[],pages=[],floatPages=new Set(),pageStyles={};
   const typePlace=new Map(),trace=[];
-  let deferred=[],pageIndex=0,nonConvergent=false,flushed=false,suppressTop=false;
+  let deferred=[],pageIndex=0,nonConvergent=false,flushed=false,suppressTop=options.suppressTopOnFirstPage===true;
   const itemTotal=items.reduce((sum,item)=>sum+item.height,0);
   const pageLimit=Math.max(4,items.length+2+Math.ceil(itemTotal/body)*2);
   const makePage=()=>({index:pageIndex,top:[],body:[],bottom:[],topUsed:0,bottomUsed:0,

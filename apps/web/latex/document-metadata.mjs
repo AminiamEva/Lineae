@@ -197,8 +197,13 @@ export function writeDocumentMetadata(source,key,value) {
 
 // A native hit must have one lexical owner. The general metadata reader also
 // serves the source editor and deliberately accepts more TeX than this path.
-export function nativeTitleSource(source) {
-  const model=titleSource(parseDocument(source));
+export function nativeTitleSource(source,{allowBody=false}={}) {
+  const parts=parseDocument(source);
+  if(allowBody&&parts){
+    const providers=titlePageProviders(parts.start);
+    if(providers.titlepages||providers.titling)return null;
+  }
+  const model=titleSource(parts,allowBody);
   return model && {source,...model};
 }
 
@@ -261,7 +266,7 @@ function titleSource(parts,allowBody=false) {
     }
     if(depth)return null;
   }
-  if(!article||(allowBody&&!bodyTitle)||(bodyTitle&&make===null))return null;
+  if(!article||(bodyTitle&&make===null))return null;
   const bare=body.replace(/%[^\r\n]*/g,'').trim();
   return {fields,make,empty:!bare,onlyTitle:bare==='\\maketitle'};
 }

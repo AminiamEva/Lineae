@@ -378,7 +378,9 @@ surface.
 - An ordinary figure containing only a caption and optional alignment or label
   uses the same float placement, numbering and caption editor. Its source
   retains the environment, comments, short caption and label. Image controls
-  appear only for this model’s figures that carry a graphic.
+  appear only for this model’s figures that carry a graphic. In the standard
+  single-column `article`, the in-page title occupies space on the first sheet
+  and defers top floats from that sheet.
 - Source-preserving graphics include `\includegraphics[...]`, `\resizebox`,
   trim/clip options, `\rotatebox`, `\scalebox`, `\parpic`, TikZ drawings and
   `\includesvg`-style forms recognized by `latex/images.mjs`.

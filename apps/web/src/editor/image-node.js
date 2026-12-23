@@ -560,17 +560,21 @@ export const DocumentImage = Node.create({
         const engine=editor.view.dom.dataset.paragraphProfile;
         calibrateXeCaptionMath(captionText,engine);
         applyCaptionStyle(caption,captionLabel,captionText);
-        if(!isCaptionOnlyFigure(node.attrs)||!isUnicodeLatex(engine))return;
+        if(!isCaptionOnlyFigure(node.attrs))return;
         const text=captionText.textContent;
-        const single=caption.dataset.captionStyle==='single'&&!captionText.childElementCount;
+        const single=isUnicodeLatex(engine)&&caption.dataset.captionStyle==='single'&&!captionText.childElementCount;
         if(!text||!single||!caption.getClientRects().length){
           caption.style.removeProperty('--caption-ink-shift');
+          caption.style.removeProperty('--caption-ink-height');
           return;
         }
         // A single-line TeX caption ships as an hbox inside the float.
         const sample=caption.dataset.captionNumbered==='true'?caption.dataset.captionName+' 1 '+text:text;
         const ink=inkMetrics(sample,getComputedStyle(caption));
-        if(ink)caption.style.setProperty('--caption-ink-shift',(ink.a-lineBoxAscent(caption,sample)).toFixed(4)+'px');
+        if(ink){
+          caption.style.setProperty('--caption-ink-shift',(ink.a-lineBoxAscent(caption,sample)).toFixed(4)+'px');
+          caption.style.setProperty('--caption-ink-height',(ink.a+ink.d).toFixed(4)+'px');
+        }
       };
       captionText.addEventListener('input',measureCaption);
       captionText.addEventListener('click',()=>captionText.focus());

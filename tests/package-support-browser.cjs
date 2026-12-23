@@ -283,7 +283,7 @@ async function checkProjectVerbatim(page,engine,url){
   await save(changed);
 }
 
-async function checkCaptionOnly(page,engine,url,topFloat=false){
+async function checkCaptionOnly(page,engine,url,placement='fixed'){
   await openEngineReference(page,url,engine);
   const original=String.raw`\documentclass{article}
 \usepackage[letterpaper,margin=1in]{geometry}
@@ -301,8 +301,12 @@ Before paragraph.
 After paragraph.
 \end{document}
 `;
-  const source=topFloat?original.replace('Before paragraph.','\\section{Entry}\nBefore paragraph.')
-    .replace('figure}[H]','figure}[t]'):original;
+  let source=original;
+  if(placement==='top')source=source.replace('Before paragraph.','\\section{Entry}\nBefore paragraph.')
+    .replace('figure}[H]','figure}[t]');
+  if(placement==='titled-bottom')source=source.replace('\\begin{document}',
+    '\\title{Sample title}\n\\author{}\n\\date{}\n\\begin{document}\n\\maketitle')
+    .replace('figure}[H]','figure}[b]');
   await page.locator('#file').setInputFiles({name:'caption-only.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
   const body=page.locator('.document-page .ProseMirror');
   const figure=body.locator('figure.document-image');
@@ -337,9 +341,14 @@ After paragraph.
       .map(value=>(baseline(value)-origin)*bp);
   });
   // Baselines from the matching XeLaTeX/LuaLaTeX shipout fixtures.
-  if(topFloat){
+  if(placement==='top'){
     assert.ok(anchors[1]<anchors[0],engine+' orders a top float before running text');
     assert.ok(Math.abs(anchors[1]-88.986)<1,engine+' top float baseline '+anchors[1]);
+    return;
+  }
+  if(placement==='titled-bottom'){
+    assert.ok(anchors[1]>anchors[2],engine+' orders a bottom float after text on the title sheet');
+    assert.ok(Math.abs(anchors[1]-717.897)<1,engine+' bottom float baseline '+anchors[1]);
     return;
   }
   assert.ok(Math.abs((anchors[1]-anchors[0])-31.99)<1,engine+' caption baseline distance '+(anchors[1]-anchors[0]));
@@ -432,9 +441,11 @@ Reference paragraph.
       const captionPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
       try{await checkCaptionOnly(captionPage,engine,'http://127.0.0.1:'+server.address().port);}
       finally{await captionPage.close();}
-      const topFloatPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
-      try{await checkCaptionOnly(topFloatPage,engine,'http://127.0.0.1:'+server.address().port,true);}
-      finally{await topFloatPage.close();}
+      for(const placement of ['top','titled-bottom']){
+        const floatPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
+        try{await checkCaptionOnly(floatPage,engine,'http://127.0.0.1:'+server.address().port,placement);}
+        finally{await floatPage.close();}
+      }
       const breakPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
       try{await checkPageBreakPriority(breakPage,engine,'http://127.0.0.1:'+server.address().port);}
       finally{await breakPage.close();}

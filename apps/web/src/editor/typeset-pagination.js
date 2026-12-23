@@ -27,7 +27,7 @@ import { readPageSetup } from '../../latex/geometry.mjs';
 import { setSerializationClass } from './latex-codec.js';
 import { pageBreakAt, setHeadingBase, setNamedFontSizes } from '../../latex/blocks.mjs';
 import { readPageFurniture, pageFurnitureText, furnitureSlots, furnitureTextKey, titlepsPageMarks, explicitMarks, scrHeadingMarks, LEFTMARK_FIELD, RIGHTMARK_FIELD } from '../../latex/page-furniture.mjs';
-import { amsFrontmatter, amsPageMarks } from '../../latex/document-metadata.mjs';
+import { amsFrontmatter, amsPageMarks, nativeTitleSource } from '../../latex/document-metadata.mjs';
 import { displayPageNumber } from '../../latex/document-numbering.mjs';
 import { readOverlayProfile,textblockMetrics,overlayEvent,resolvePageOverlays } from '../../latex/page-overlays.mjs';
 import { changedTextblocks } from './changed-textblocks.mjs';
@@ -4399,8 +4399,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
 
     let floats=null;
     floatPageSet=new Set();floatPageStyles={};
+    const inlineArticleTitle=maketitle&&!separateTitlePage&&!doubleColumn&&profile.rawClassName==='article';
     if(kernelLayout&&profile.classSizeAuthoritative&&
-        !maketitle&&children.every(el=>el.parentElement===editable)){
+        (!maketitle||inlineArticleTitle)&&children.every(el=>el.parentElement===editable)){
       const items=[],captions=[],wrappedFigures=new Map();
       const floatParameters=kernelFloatParameters(paragraphPreamble,profile.classSize);
       const origin=(pageRect.top-sheets.firstElementChild.getBoundingClientRect().top)/zoom;
@@ -4576,8 +4577,15 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             }
           }
           if(element.matches('.document-image[data-float-environment]:not([data-wrap="true"])')){
-            items.push({index:firstIndex,height:block.height,kind:'figure',placement:element.dataset.placement,
-              captionOnly:Boolean(element.querySelector(':scope > .document-image-frame[hidden]')),
+            const captionOnly=Boolean(element.querySelector(':scope > .document-image-frame[hidden]'));
+            const caption=captionOnly?element.querySelector(':scope > figcaption'):null;
+            const inkHeight=parseFloat(caption?.style.getPropertyValue('--caption-ink-height'));
+            let height=block.height;
+            if(inkHeight>0&&element.dataset.placement!=='H'){
+              const style=getComputedStyle(caption);
+              height=inkHeight+(parseFloat(style.marginTop)||0)+(parseFloat(style.marginBottom)||0);
+            }
+            items.push({index:firstIndex,height,kind:'figure',placement:element.dataset.placement,captionOnly,
               span:/^(?:sideways|SC)?figure\*$/.test(element.dataset.floatEnvironment??''),floatPageStyle:figureStyle(element),
               ...dpfloatSource(element.dataset.figureSource??'')});
             covered=index+1;continue;
@@ -4646,11 +4654,20 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const deferred=items.filter(item=>item.kind&&item.placement!=='H');
       const hasAlgorithmFloat=deferred.some(item=>item.kind==='algorithm');
       const captionFloats=deferred.length>0&&deferred.every(item=>item.captionOnly);
+      const titleWithCaptions=Boolean(inlineArticleTitle&&captionFloats&&
+        nativeTitleSource(paragraphPreamble+layoutBody+'\n\\end{document}\n',{allowBody:true}));
       // [H] boxes already carry their TeX skips in the normal flow. Only
       // deferred floats need to replace the single-column placement plan.
-      if(covered===children.length&&(!structuralWithoutClear||hasAlgorithmFloat||captionFloats)&&
-          (doubleColumn||deferred.length)){
-        floats=planFloatColumn(items,{...geometry,columns:doubleColumn?2:1},floatParameters);
+      if(covered===children.length&&(!maketitle||titleWithCaptions)&&
+          (!structuralWithoutClear||hasAlgorithmFloat||captionFloats)&&(doubleColumn||deferred.length)){
+        if(titleWithCaptions){
+          // Article's title occupies the first text column and suppresses its top floats.
+          const textTop=(editable.getBoundingClientRect().top-sheets.firstElementChild.getBoundingClientRect().top)/zoom;
+          items.unshift({index:-1,height:Math.max(0,textTop-marginTop),text:true});
+        }
+        floats=planFloatColumn(items,{...geometry,columns:doubleColumn?2:1},{
+          ...floatParameters,suppressTopOnFirstPage:titleWithCaptions,
+        });
         if(floats){
           for(const [anchor,wrap] of wrappedFigures){
             floats.positions[wrap.index]=floats.positions[anchor]+wrap.offset;
