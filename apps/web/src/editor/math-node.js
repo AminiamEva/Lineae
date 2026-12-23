@@ -19,6 +19,16 @@ import {sourceStructure} from '../../latex/source-structure.mjs';
 import {textPatch} from './source-boundaries.mjs';
 import {xcolorMaps} from '../../latex/color-map.mjs';
 
+// Empty style/operator groups are MathLive serialization artifacts with no
+// TeX output. Drop them before writing the atom back to the document.
+function canonicalMathLatex(value){
+  return String(value??'')
+    .replace(/\\displaystyle\s*\{\s*\\displaystyle\s*\}/g,'\\displaystyle ')
+    .replace(/\{\s*\\displaystyle\s*\}/g,'')
+    .replace(/\\mathord\s*\{\s*\}/g,'')
+    .trim();
+}
+
 // Standard LaTeX builds every math style of an indexed radical. The cost
 // multiplies for nested indices; parallel radicals and square roots stay cheap.
 function indexedRootDepth(latex){
@@ -1042,6 +1052,7 @@ export const MathNode = Node.create({
         const options=editingOptions();
         let latex = alphabetSource ?? containedMathLatex(node.attrs.latex, value, field, options) ?? documentValue(value);
         latex=options.numeric?.restore(latex)??latex;
+        latex=canonicalMathLatex(latex);
         if(node.attrs.latex===latex&&Object.keys(options.macros).length){
           const recovered=changedMacroArgument(latex,field,options);
           if(recovered!==undefined){
