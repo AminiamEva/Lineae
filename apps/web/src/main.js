@@ -305,8 +305,10 @@ const PageBreak = Node.create({
   group:'block',
   atom:true,
   selectable:true,
-  parseHTML:()=>[{tag:'div[data-page-break]'}],
-  renderHTML:()=>['div',{'data-page-break':'','class':'page-break'}],
+  addAttributes:()=>({sourceCommand:{default:null}}),
+  parseHTML:()=>[{tag:'div[data-page-break]',getAttrs:element=>({sourceCommand:element.dataset.pageBreakSource??null})}],
+  renderHTML:({node})=>['div',{'data-page-break':'',class:'page-break',
+    ...(node.attrs.sourceCommand&&{'data-page-break-source':node.attrs.sourceCommand})}],
 });
 function withoutModShortcuts(extension) {
   return extension.extend({

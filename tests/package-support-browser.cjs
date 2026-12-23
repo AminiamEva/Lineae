@@ -356,6 +356,29 @@ After paragraph.
   await checkSource(page,expected);
 }
 
+async function checkPageBreakPriority(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const original=[
+    '\\documentclass{article}','\\begin{document}','Before paragraph.','','\\pagebreak[2]','',
+    'After paragraph.','\\end{document}','',
+  ].join('\n');
+  await page.locator('#file').setInputFiles({name:'optional-pagebreak.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const paper=page.locator('.document-page'), body=paper.locator('.ProseMirror');
+  await body.locator('[data-layout-command]').waitFor({state:'attached'});
+  assert.equal(await body.locator('[data-layout-command]').getAttribute('data-layout-command'),'\\pagebreak[2]');
+  assert.equal(await body.locator('[data-page-break]').count(),0);
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.equal(await paper.getAttribute('data-page-count'),'1',engine);
+  await checkSource(page,original);
+  const required=original.replace('[2]','[4]');
+  await page.locator('#file').setInputFiles({name:'mandatory-pagebreak.tex',mimeType:'text/plain',buffer:Buffer.from(required)});
+  const marker=body.locator('[data-page-break]');
+  await marker.waitFor({state:'attached'});
+  assert.equal(await marker.getAttribute('data-page-break-source'),'\\pagebreak[4]');
+  await page.waitForFunction(()=>document.querySelector('.document-page')?.dataset.pageCount==='2');
+  await checkSource(page,required);
+}
+
 async function checkBodyTitle(page,engine,url){
   await openEngineReference(page,url,engine);
   const original=String.raw`\documentclass{article}
@@ -412,6 +435,9 @@ Reference paragraph.
       const topFloatPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
       try{await checkCaptionOnly(topFloatPage,engine,'http://127.0.0.1:'+server.address().port,true);}
       finally{await topFloatPage.close();}
+      const breakPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
+      try{await checkPageBreakPriority(breakPage,engine,'http://127.0.0.1:'+server.address().port);}
+      finally{await breakPage.close();}
       const projectPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
       try{await checkProjectVerbatim(projectPage,engine,'http://127.0.0.1:'+server.address().port);}
       finally{await projectPage.close();}

@@ -9,6 +9,23 @@ import {typesetProfile} from '../apps/web/latex/typeset-layout.mjs';
 import {loadEnvironmentDefinitions} from '../apps/web/latex/environment-definitions.mjs';
 import {serialize} from '../apps/web/src/editor/latex-codec.js';
 
+test('optional and mandatory pagebreak arguments retain their TeX spelling and different boundaries',()=>{
+  for(const engine of ['xelatex','lualatex']){
+    for(const argument of ['', '[0]', ' [ 2 ]', '[3]', '[4]']){
+      const command='\\pagebreak'+argument;
+      const expected=['[0]',' [ 2 ]','[3]'].includes(argument)?'layoutCommand':'pageBreak';
+      const source='First paragraph.\n\n'+command+'\n\nSecond paragraph.\n';
+      const content=parseDocument(source,{fragment:true}).blocks.flatMap(block=>importBlocks(block,{engine}));
+      assert.deepEqual(content.map(node=>node.type),['paragraph',expected,'paragraph'],engine);
+      assert.equal(serialize({type:'doc',content}),source+'\n');
+    }
+    const inline='First \\pagebreak[2] paragraph.';
+    const [protectedBlock]=importBlocks(inline,{engine});
+    assert.equal(protectedBlock.type,'raw',engine);
+    assert.equal(serialize(protectedBlock),inline);
+  }
+});
+
 const geometryReferences=JSON.parse(readFileSync(new URL('./fixtures/xe-geometry-options.json',import.meta.url),'utf8'));
 for(const {id,options,driver,registers,lengths='',error} of geometryReferences.entries){
   test(id+' matches the XeLaTeX geometry registers and round-trips source',()=>{

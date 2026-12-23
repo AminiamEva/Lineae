@@ -25,7 +25,7 @@ import { columnBreakAt, multicolumnLengthPx, planMulticolumn, readMulticolumnCon
 import { ancestorListOrdinals, enumitemHierarchy, enumitemModel, listVariantLabel, listVariantMarker, parseEnumitemDeclarations, parseEnumitemOptions, pifontLabelCode } from '../../latex/list-numbering.mjs';
 import { readPageSetup } from '../../latex/geometry.mjs';
 import { setSerializationClass } from './latex-codec.js';
-import { setHeadingBase, setNamedFontSizes } from '../../latex/blocks.mjs';
+import { pageBreakAt, setHeadingBase, setNamedFontSizes } from '../../latex/blocks.mjs';
 import { readPageFurniture, pageFurnitureText, furnitureSlots, furnitureTextKey, titlepsPageMarks, explicitMarks, scrHeadingMarks, LEFTMARK_FIELD, RIGHTMARK_FIELD } from '../../latex/page-furniture.mjs';
 import { amsFrontmatter, amsPageMarks } from '../../latex/document-metadata.mjs';
 import { displayPageNumber } from '../../latex/document-numbering.mjs';
@@ -342,7 +342,10 @@ function listSourceModes(body) {
     const uncommented = before.replace(/%[^\r\n]*/g, '');
     const blank = /^\s*$/.test(before) ||
       /(?:\r\n|\r|\n)[ \t]*(?:\r\n|\r|\n)[ \t]*$/.test(uncommented);
-    const completed = /\\(?:par|newpage|clearpage|cleardoublepage|pagebreak|begin\{[^{}]+\}|end\{[^{}]+\}|\]|\$\$|(?:section|subsection|subsubsection|chapter|part|paragraph)\*?(?:\[[^\]]*\])?\{[^{}]*\})\s*$/.test(uncommented);
+    const tail=uncommented.slice(uncommented.lastIndexOf('\\pagebreak')).trimEnd();
+    const request=pageBreakAt(tail);
+    const completed=request?.command===tail?request.forced:
+      /\\(?:par|newpage|clearpage|cleardoublepage|begin\{[^{}]+\}|end\{[^{}]+\}|\]|\$\$|(?:section|subsection|subsubsection|chapter|part|paragraph)\*?(?:\[[^\]]*\])?\{[^{}]*\})\s*$/.test(uncommented);
     const queue = queues.get(name) ?? {values: [], index: 0};
     queue.values.push(blank || completed);
     queues.set(name, queue);
@@ -2641,7 +2644,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           const prev=children[index-1];
           const forcedBefore=Boolean(prev&&(
             prev.matches('.page-break,[data-page-break],[data-latex-environment="titlepage"],[data-latex-environment="titlingpage"]')||
-            /^\\(?:newpage|clearpage|cleardoublepage|pagebreak)\b/.test(layoutSource(prev))));
+            /^\\(?:newpage|clearpage|cleardoublepage)\b/.test(layoutSource(prev))||pageBreakAt(layoutSource(prev))?.forced));
           const pageFirst=chaptered||(!hasMeta&&(index===0||forcedBefore));
           const titleLead=L0-A0;
           const selector='.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror > '+blockSelectors[index]+
@@ -4402,7 +4405,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const floatParameters=kernelFloatParameters(paragraphPreamble,profile.classSize);
       const origin=(pageRect.top-sheets.firstElementChild.getBoundingClientRect().top)/zoom;
       const breaks=doubleColumn?[...sourceStructure(layoutBody)].filter(token=>
-        token.topLevel&&['\\newpage','\\clearpage','\\cleardoublepage','\\pagebreak'].includes(token.value)):[];
+        token.topLevel&&(['\\newpage','\\clearpage','\\cleardoublepage'].includes(token.value)||
+          token.value==='\\pagebreak'&&pageBreakAt(layoutBody.slice(token.index))?.forced)):[];
       let breakIndex=0,forceBreak=null;
       let covered=0;
       const figureStyle=element=>floatPageStyleFromSource(element.dataset.figureSource??'');

@@ -208,6 +208,9 @@ surface.
   `Indent/Outdent list item` uses list commands, not plain text spaces.
 - Description list (`desc` / command menu): inserts a description list with an
   editable term and content.
+- Imported `\pagebreak` and `\pagebreak[4]` keep their spelling on the forced
+  break marker. Lower priorities between paragraphs keep the request in the
+  source for TeX to place. Inline requests keep the paragraph accessible in Source.
 - Blockquote, horizontal rule, page break (`\newpage`/marker), appendix marker,
   table of contents/document contents marker.
 - Theorem/definition/remark-style `theoremBlock` environments (registered

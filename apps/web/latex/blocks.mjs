@@ -3027,6 +3027,16 @@ function importTheorem(block,options) {
   return {type:'theoremBlock',attrs,content:content.length?content:[{type:'paragraph'}]};
 }
 
+export function pageBreakAt(source){
+  const head=/^\\pagebreak(?![A-Za-z@*])/.exec(source);
+  if(!head)return null;
+  const suffix=source.slice(head[0].length);
+  const option=/^\s*\[\s*([0-4])\s*\]/.exec(suffix);
+  if(!option&&/^\s*\[/.test(suffix))return null;
+  const command=head[0]+(option?.[0]??'');
+  return {command,forced:!option||option[1]==='4'};
+}
+
 export function importBlock(block, options={}) {
   if((options.environmentDepth??0)>32)return rawNode(block);
   const algorithm=importAlgorithmBlock(block,options);
@@ -3141,7 +3151,10 @@ export function importBlock(block, options={}) {
   if (text === '\\listoffigures') return { type: 'listOfFigures' };
   if (text === '\\listoftables') return { type: 'listOfTables' };
   if (text === '\\listofalgorithms') return { type: 'listOfAlgorithms' };
-  if (/^\\(?:newpage|clearpage|pagebreak)(?:\[[^\]]*\])?$/.test(text)) return { type: 'pageBreak' };
+  const pageBreak=pageBreakAt(text);
+  if(pageBreak?.command===text)return pageBreak.forced
+    ?{type:'pageBreak',attrs:{sourceCommand:text}}:{type:'layoutCommand',attrs:{command:text}};
+  if (/^\\(?:newpage|clearpage)(?:\[[^\]]*\])?$/.test(text)) return { type: 'pageBreak' };
   if (text === '\\hrule') return { type: 'horizontalRule' };
   if (lineNumberCommandAt(text) || marginNoteCommandAt(text))
     return {type: 'layoutCommand', attrs: {command: text}};
@@ -3438,12 +3451,16 @@ export function structuralCommandAt(source,token,engine,documentClass,bodyTitle)
   const metadata=bodyTitle?.[token.value.slice(1)]?.command;
   if(metadata&&source.startsWith(metadata,token.index))
     return {layout:[metadata],end:token.index+metadata.length};
+  if(token.value==='\\pagebreak'){
+    const request=pageBreakAt(source.slice(token.index));
+    return request?.forced?{structural:true,value:request.command,end:token.index+request.command.length}:null;
+  }
   // The tokenizer stops at the command name; front-/mainmatter take a star.
   const star=source[token.end]==='*'?'*':'';
   const list=/^\\(tableofcontents|listoffigures|listoftables|listofalgorithms)$/.exec(token.value);
   const toc=Boolean(list);
   const title=toc?null:headingAt(source,token.index,headingBase,documentClass);
-  const structural=/^\\(?:appendix|frontmatter\*?|mainmatter\*?|backmatter|newpage|clearpage|cleardoublepage|pagebreak|hrule)$/.test(token.value+star);
+  const structural=/^\\(?:appendix|frontmatter\*?|mainmatter\*?|backmatter|newpage|clearpage|cleardoublepage|hrule)$/.test(token.value+star);
   const layout=/^\\(?:pagestyle|thispagestyle)\{[^{}]*\}|^\\(?:maketitle\b|mbox\{\})/.exec(source.slice(token.index));
   // Page-object state changes (pagecolor and background.sty's this-page
   // markers) are block-level like \thispagestyle, not ordinary text.
@@ -3469,6 +3486,18 @@ function listingNode(raw){
 }
 
 function importSegment(block,options,recordRange) {
+  if(block.includes('\\pagebreak')){
+    for(const token of sourceStructure(block)){
+      if(!token.topLevel||token.kind!=='command'||token.value!=='\\pagebreak')continue;
+      const request=pageBreakAt(block.slice(token.index));
+      if(request?.forced)continue;
+      if(request?.command===block.trim())return [importBlock(block,options)];
+      // Inside a paragraph TeX attaches an optional page break to the current line.
+      const node=rawNode(block);
+      recordRange?.(node,0,block.length);
+      return [node];
+    }
+  }
   const inlineParagraph = isUnicodeLatex(options.engine)
     ? importInlineListParagraph(block, options, listConfiguration(options.environmentDefinitions))
     : null;
