@@ -1726,6 +1726,24 @@ export const PaperBehavior = Extension.create({
           parseHTML: element => element.dataset.itemLabel ?? null,
           renderHTML: attributes => attributes.itemLabel == null ? {} : {'data-item-label':attributes.itemLabel},
         },
+        itemCommand: {
+          default: null,
+          keepOnSplit: false,
+          parseHTML: element => element.dataset.itemCommand ?? null,
+          renderHTML: attributes => attributes.itemCommand == null ? {} : {'data-item-command':attributes.itemCommand},
+        },
+        itemPoints: {
+          default: null,
+          keepOnSplit: false,
+          parseHTML: element => element.dataset.itemPoints ?? null,
+          renderHTML: attributes => attributes.itemPoints == null ? {} : {'data-item-points':attributes.itemPoints},
+        },
+        choiceCorrect: {
+          default: false,
+          keepOnSplit: false,
+          parseHTML: element => element.dataset.choiceCorrect === 'true',
+          renderHTML: attributes => attributes.choiceCorrect ? {'data-choice-correct':'true'} : {},
+        },
       },
     }, {
       types: ['orderedList', 'bulletList', 'descriptionList'],

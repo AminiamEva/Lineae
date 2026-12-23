@@ -293,6 +293,18 @@ surface.
 
 - Insert default table: 2×2, no header row, via ribbon `table`, command menu
   `table`, `Mod+Shift+6` (`editor.insertTable`), or `insertTable` command.
+- New grids share the text column width equally across TeX paragraph
+  columns with a 1.5 row stretch. Spaces stay editable and words wrap at
+  the cell edge. More lines increase the row height without adding rows.
+  Drawing a table uses the dragged size. Dragging a divider or corner
+  reserves space for a full-width character where the page allows it.
+- In standard grids, Tab in the last cell adds a row and enters its first
+  cell. Native editing requires a verified last cell and a safe source patch.
+  Default grid column edits redistribute the available width.
+- In a paragraph column, inserting a standalone TikZ Studio drawing fits
+  oversized pictures to the cell without enlarging smaller ones. Load TikZ
+  before its libraries. Reopening keeps the drawing and surrounding text
+  editable. A hard break in prose must not change a drawing's own line breaks.
 - Supported table families: restricted `tabular`, plus `tabularx`, `tblr`,
   `nicematrix` and `longtable` adapters. Source-backed tables retain their
   original source ranges; edits patch only the changed cell/row/column where
@@ -305,6 +317,8 @@ surface.
   rule width.
 - Context menu when inside a table: insert row below, insert column right,
   delete row, delete column, delete table, plus reference/label actions.
+  Resizable grids also offer insert above and left. Unequal paragraph
+  columns can be distributed evenly, including recovery of narrow legacy grids.
 - Hover handles on the paper: clicking the handle at the left of a table
   selects the whole table; the `+` at the row bottom inserts a row below; the
   `+` at the column right inserts a column right. They hide on leave/scroll/
@@ -411,6 +425,15 @@ surface.
   is not ready.
 
 ---
+
+- Standalone compilation and project ZIP export retain already attached SVG
+  inputs and prepared PDF overlays. They follow literal package options,
+  SVG and graphics search directories, and per-image settings. Included TeX
+  files inherit the main preamble. A full Project can supply resources whose
+  paths are set by TeX macros. Standalone compilation and ZIP export also keep
+  explicitly attached PDF merge inputs, PGF table files, and literal fonts
+  named by preamble declarations. Compilation selects fonts for its engine.
+  The archive retains explicitly attached font files for both engines.
 
 ## 7. Math editing
 
@@ -540,6 +563,26 @@ Controls:
   editing of neighboring formulas. The 3F definition-aware path is XeLaTeX
   specific; other engines retain their legacy path.
 
+### 7.5 Editable formula layout
+
+- XeLaTeX and LuaLaTeX use the same classic TeX rules for matrix column
+  gaps, AMS `aligned` rows, multiple integrals and radical sizes. Literal
+  preamble `\setlength` assignments for `\arraycolsep` and `\jot` are
+  read from the active engine branch for preview.
+- An unqualified `unicode-math` setup using Latin Modern Math can paint its
+  fixed glyphs, script alternates and individual vertical variants from the
+  bundled face. Side-script drops follow the selected engine. Other fonts,
+  scoped font overrides and stretch assemblies use the available MathLive
+  preview. The native compilation remains the reference.
+- Box calibration changes the same MathLive drawing used in and out of focus.
+  The editable atoms, caret anchors, undo steps and TeX source are owned by the
+  existing formula editing path. Click a placeholder to fill the corresponding
+  slot, then save or undo and redo through the normal document controls.
+- In a zoomed document, typing or deleting after IME composition and undoing
+  or redoing edits within a visible formula keep the viewport stable. If a
+  focused display formula moves across a page break during layout, keep it
+  at the same screen height within the available scroll range.
+
 ---
 
 ## 8. References, citations, footnotes, index and outline
@@ -561,6 +604,13 @@ Controls:
   into plain text.
 - `\input`/`\include` open a project include request; `importconfig`/
   `exportconfig` open the settings import/export file inputs.
+
+- When an attached external auxiliary file is selected through `xr`,
+  standalone compilation and project ZIP export also retain its explicit
+  auxiliary includes. Those paths use the directory of the first external file.
+  Literal false branches contribute no attachments. A literal filename in a
+  macro definition can select an existing attachment. Other files reached by
+  macro expansion can use the full Project path.
 
 ### 8.1 Document modules, macro arguments and package/bibliography scopes
 
@@ -675,6 +725,9 @@ Controls:
 - Visual line-box data for verbatim/fancyvrb/listings/alltt/algorithm blocks is
   described in §9.8.
 
+- Standalone compilation and project ZIP export carry explicitly referenced
+  fancyvrb and tcolorbox listing inputs as literal data, including files with a `.tex` suffix.
+
 ### 9.5 `minted` and `minted2` stay Raw under XeLaTeX
 
 - **Decision:** under XeLaTeX, `minted` (P079) and `minted2` (P939) never
@@ -689,6 +742,9 @@ Controls:
   applies, Escape cancels, and apply/undo/redo preserve exact source. The
   generic minted `codeBlock` adapter is only a non-XeLaTeX/legacy path and is
   not used by the XeLaTeX definition-aware path.
+- Trusted native compilation can stage already-selected cache files for a
+  literal `frozencache` load. This preserves authored source and limits staging
+  to the package's cache entries inside the attached project paths.
 
 ### 9.6 Algorithms and algorithmicx
 

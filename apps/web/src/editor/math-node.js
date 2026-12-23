@@ -11,6 +11,9 @@ import { createFormulaField, installMathFieldStyle } from './math-field-style.js
 import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 import { containedMathEdit, mathSourceComments } from './math-align.mjs';
 import {xeMathOptions} from '../typesetting/paragraph-parameters.mjs';
+import {layoutScale} from '../typesetting/layout-geometry.js';
+import {mathArrayRegisters, mathFontDeclaration} from '../typesetting/font-measurement.mjs';
+import {loadLatinModernMath} from '../typesetting/open-type-math-preview.mjs';
 import {parseEnvironmentDefinitions} from '../../latex/environment-definitions.mjs';
 import {replaceXeAlphabetArgument, replaceXeAlphabetAtom, verifiedXeAlphabet} from '../../latex/xe-alphabet-fonts.mjs';
 import {packageMathMacros,physicsMathMacros,scientificFormulaProjection} from '../../latex/package-commands.mjs';
@@ -36,6 +39,24 @@ function indexedRootDepth(latex){
 }
 const integralLimits = /(?<!\\)\\(i{1,3}nt|oint|idotsint)(?![A-Za-z]|\s*\\(?:limits|nolimits|displaylimits)(?![A-Za-z]))/g;
 const projectedIntegralLimits = /(\\(?:i{1,3}nt|oint|idotsint))\\displaylimits(?![A-Za-z])/g;
+
+const mathTypesettingProfiles = new WeakMap();
+function mathTypesettingProfile(editor, source, engine) {
+  const cached = mathTypesettingProfiles.get(editor);
+  if (cached?.source === source && cached.engine === engine) return cached;
+  const registers = mathArrayRegisters(source, engine);
+  const declarations = mathFontDeclaration(source, engine);
+  const packages = declarations.filter(declaration => declaration.kind === 'package');
+  const faces = declarations.filter(declaration => declaration.kind === 'face');
+  registers.lineaeUnicodeMath = packages.some(declaration => declaration.name === 'unicode-math');
+  registers.lineaeLuaTypesetting = engine === 'lualatex';
+  const latinModern = registers.lineaeUnicodeMath && packages.length === 1 && !packages[0].options &&
+    (faces.length === 0 || faces.length === 1 && !faces[0].options &&
+      /^(?:Latin Modern Math|latinmodern-math\.otf)$/i.test(faces[0].name));
+  const profile = {source, engine, registers, latinModern};
+  mathTypesettingProfiles.set(editor, profile);
+  return profile;
+}
 
 let macroPreamble = null;
 let macroCache = {};
@@ -807,7 +828,28 @@ export const MathNode = Node.create({
       field.setAttribute('data-lineae-no-math-menu', '');
       const defaultMode=node.isBlock ? 'math' : 'inline-math';
       field.setAttribute('default-mode',defaultMode);
-      const usesXe=()=>editor.options.element.closest('[data-engine]')?.dataset.engine === 'xelatex';
+      const mathEngine=()=>editor.options.element.closest('[data-engine]')?.dataset.engine;
+      const usesXe=()=>mathEngine()==='xelatex';
+      let appliedTypesetting;
+      let appliedArrayColumnSep;
+      function refreshTypesetting(preamble) {
+        const profile = mathTypesettingProfile(editor, preamble, mathEngine());
+        const columnSep = node.attrs.mathArrayColumnSep;
+        if (profile === appliedTypesetting && columnSep === appliedArrayColumnSep) return;
+        appliedTypesetting = profile;
+        appliedArrayColumnSep = columnSep;
+        const local = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+))em$/.exec(columnSep ?? '');
+        const registers = local
+          ? {...profile.registers, arraycolsep: {dimension: Number(local[1]), unit: 'em'}}
+          : profile.registers;
+        field.setLineaeTypesettingRegisters?.(registers);
+        if (profile.latinModern && /^(?:xe|lua)latex$/.test(profile.engine)) {
+          loadLatinModernMath(field.ownerDocument).then(font => {
+            if (font && appliedTypesetting === profile && appliedArrayColumnSep === columnSep)
+              field.setLineaeTypesettingRegisters?.({...registers, lineaeLatinModernMath: font});
+          });
+        }
+      }
       let baseMacros={};
       let numberSource,numberPreamble,numeric;
       let alphabet=null;
@@ -840,6 +882,7 @@ export const MathNode = Node.create({
       };
       const configureField=()=>{
         const preamble=editor.state.doc.attrs.layoutPreamble??'';
+        refreshTypesetting(preamble);
         const options={defaultMode,mathVirtualKeyboardPolicy:'manual',popoverPolicy:'off',inlineShortcuts:{},
           smartMode:false,smartSuperscript:false,environmentPopoverPolicy:'off',mathModeSpace:'\\space'};
         options.smartFence=false;
@@ -900,6 +943,7 @@ export const MathNode = Node.create({
         const options=editingOptions();
         const macros=JSON.stringify(options.macros);
         const preamble=editor.state.doc.attrs.layoutPreamble??'';
+        refreshTypesetting(preamble);
         if (preamble !== appliedColorPreamble) {
           appliedColorPreamble=preamble;
           field._setOptions(colorFieldOptions(preamble));
@@ -1446,6 +1490,17 @@ export const MathNode = Node.create({
         const keyboard = mathfield?.keyboardDelegate;
         if (keyboard) {
           const focusKeyboard = keyboard.focus;
+          const moveKeyboard = keyboard.moveTo;
+          // A composited page contains MathLive's fixed IME input. Convert the
+          // viewport caret coordinates before the browser scrolls to that input.
+          keyboard.moveTo = (x, y) => {
+            const parent = field.shadowRoot?.querySelector('[part~="keyboard-sink"]')?.offsetParent;
+            if (!parent) return moveKeyboard.call(keyboard, x, y);
+            const rect = parent.getBoundingClientRect(), scale = layoutScale(parent) || 1;
+            return moveKeyboard.call(keyboard,
+              (x - rect.left) / scale - parent.clientLeft,
+              (y - rect.top) / scale - parent.clientTop);
+          };
           keyboard.focus = (...args) => {
             if (!leftDuringFocus || field.matches(':focus-within')) return focusKeyboard.apply(keyboard, args);
             leftDuringFocus = false;
@@ -1457,6 +1512,7 @@ export const MathNode = Node.create({
           };
           field.addEventListener('unmount', () => {
             keyboard.focus = focusKeyboard;
+            keyboard.moveTo = moveKeyboard;
             leftDuringFocus = false;
           }, {once:true});
         }

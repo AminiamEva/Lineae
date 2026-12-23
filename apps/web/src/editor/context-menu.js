@@ -1,10 +1,13 @@
 import { DOMSerializer } from '@tiptap/pm/model';
+import { closeHistory } from '@tiptap/pm/history';
+import { isInTable, selectedRect } from '@tiptap/pm/tables';
 import { icon } from './icons.js';
 import { promptDialog, askText } from './dialog.js';
 import { toggleDisplayStyle } from './math-node.js';
 import { startImageCrop, editTikzVisual } from './image-node.js';
 import { tikzLooksCircuit } from '../../latex/images.mjs';
-import { deleteTableKeepingScroll } from './table-utils.js';
+import { deleteTableKeepingScroll, isResizableGrid } from './table-utils.js';
+import { distributeGridColumns } from '../../latex/table-styles.mjs';
 import { popIn } from '../ui/motion.mjs';
 import { localizeText, t } from '../ui/i18n.mjs';
 
@@ -54,6 +57,9 @@ async function copySelection(context, cut) {
 
 function contextCommandGroups(context) {
   const { editor, field, imagePosition = null } = context;
+  const table = !field && isInTable(editor.state) && selectedRect(editor.state).table;
+  const grid = table && isResizableGrid(table.attrs);
+  const columns = grid && distributeGridColumns(table.attrs.columns);
   const imageNode = imagePosition !== null ? editor.state.doc.nodeAt(imagePosition) : null;
   const tikzSource = imageNode?.attrs?.tikzSource ?? null;
   const circuitTikz = Boolean(tikzSource) && (imageNode.attrs.tikzEditor === 'circuit' ||
@@ -238,10 +244,22 @@ function contextCommandGroups(context) {
       },
     },
   ], [
+    { id: 'row-before', labels: ['在上方插入行', 'Insert row above'], visible: grid,
+      run: () => editor.chain().focus(undefined,{scrollIntoView:false}).addRowBefore().run() },
     { id: 'row-after', labels: ['在下方插入行', 'Insert row below'], visible: !field && editor.isActive('table'),
       run: () => editor.chain().focus(undefined,{scrollIntoView:false}).addRowAfter().run() },
+    { id: 'column-before', labels: ['在左侧插入列', 'Insert column left'], visible: grid,
+      run: () => editor.chain().focus(undefined,{scrollIntoView:false}).addColumnBefore().run() },
     { id: 'column-after', labels: ['在右侧插入列', 'Insert column right'], visible: !field && editor.isActive('table'),
       run: () => editor.chain().focus(undefined,{scrollIntoView:false}).addColumnAfter().run() },
+    { id: 'distribute-columns', labels: ['等分列宽', 'Distribute columns'], visible: Boolean(columns),
+      run: () => editor.chain().focus(undefined,{scrollIntoView:false}).command(({state,tr})=>{
+        if(!isInTable(state))return false;
+        const {tableStart,table:current}=selectedRect(state);
+        if(current!==table)return false;
+        closeHistory(tr).setNodeAttribute(tableStart-1,'columns',columns);
+        return true;
+      }).run() },
     { id: 'delete-row', labels: ['删除行', 'Delete row'], visible: !field && editor.isActive('table'),
       run: () => editor.chain().focus(undefined,{scrollIntoView:false}).deleteRow().run() },
     { id: 'delete-column', labels: ['删除列', 'Delete column'], visible: !field && editor.isActive('table'),

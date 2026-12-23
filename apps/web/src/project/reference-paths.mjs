@@ -1,5 +1,6 @@
 import {groupEnd,maskOpaqueSource,sourceStructure,staticCommands} from '../../latex/source-structure.mjs';
 import {declaredPackages,graphicsConfiguration} from '../../latex/packages.mjs';
+import {dependencyCommands} from './dependency-commands.mjs';
 
 const relative = value => value.startsWith('./') ? value.slice(2) : value;
 const hasSuffix = value => /\.[^/]+$/.test(value);
@@ -198,7 +199,7 @@ function graphicsDeclarationGroups(preamble) {
   return found;
 }
 
-function parseGraphicsPathArgument(raw) {
+export function parseGraphicsPathArgument(raw) {
   const source=stripComments(raw),entries=[];
   let cursor=0;
   while(cursor<source.length){
@@ -460,7 +461,7 @@ export function* literalGraphicsReferences(tex) {
   const text=String(tex??'');
   const visible=text.replace(/\\[\\%]|%[^\r\n]*/g,token=>token.startsWith('%')?' '.repeat(token.length):token);
   const source=maskOpaqueSource(visible);
-  for(const token of sourceStructure(source)){
+  for(const token of dependencyCommands(source,{groupMath:true})){
     if(token.kind==='invalid')break;
     if(token.kind!=='command'||(token.value!=='\\includegraphics'&&token.value!=='\\epsfig'))continue;
     let cursor=skipTrivia(source,token.end);
@@ -476,14 +477,14 @@ export function* literalGraphicsReferences(tex) {
     const value=text.slice(cursor+1,end-1);
     if(token.value==='\\includegraphics'){
       if(!value.trim()||/[\\{}#%~\r\n]/.test(value))continue;
-      yield {command:'includegraphics',path:value.trim()};
+      yield {command:'includegraphics',path:value.trim(),...(token.fromDefinition&&{fromDefinition:true})};
       continue;
     }
     const keyval=stripComments(value);
     let file=null;
     for(const match of keyval.matchAll(/(?:^|,)\s*(?:file|figure)\s*=\s*(?:\{([^{}]*)\}|([^,]*))/g))
       file=(match[1]??match[2]??'').trim();
-    if(file&&!/[\\{}#%~\r\n]/.test(file))yield {command:'epsfig',path:file};
+    if(file&&!/[\\{}#%~\r\n]/.test(file))yield {command:'epsfig',path:file,...(token.fromDefinition&&{fromDefinition:true})};
   }
 }
 

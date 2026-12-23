@@ -1,10 +1,11 @@
 import {closeHistory} from '@tiptap/pm/history';
 import {measurePage} from './caret-motion.js';
+import {isResizableGrid} from './table-utils.js';
+import {gridColumns,gridTextWidth,minGridTextWidth} from '../../latex/table-styles.mjs';
 import {layoutScale} from '../typesetting/layout-geometry.js';
 import {t} from '../ui/i18n.mjs';
 
 const pxPerPt=96/72.27;
-const minWidth=18;
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 const px=value=>value+'px';
 
@@ -31,10 +32,7 @@ export function installTableResize(editor){
     const depth=$pos.depth-2;
     if(depth<1||$pos.node(depth).type.name!=='table')return;
     const node=$pos.node(depth),attrs=node.attrs;
-    // Preserve author-defined column modifiers and source-backed environments.
-    if(attrs.borderMode!=='grid'||attrs.tabularx||attrs.tblr||attrs.longtable||attrs.threeparttable||
-       attrs.tabu||attrs.nicematrix||attrs.floatSource||Number(attrs.tableScale)!==1||
-       !/^(?:[|l\s]|p\{\d+(?:\.\d+)?pt\})*$/.test(attrs.columns??''))return;
+    if(!isResizableGrid(attrs))return;
     const scale=layoutScale(page);
     const rect=table.getBoundingClientRect(),sheet=page.getBoundingClientRect();
     // WebKit exposes zero geometry for <col>. Measure a complete row.
@@ -90,14 +88,20 @@ export function installTableResize(editor){
     layer.append(guide);
     const centered=table.dataset.tableAlign==='center';
     const indent=centered?0:parseFloat(getComputedStyle(table.parentElement).marginLeft)||0;
-    const maxWidth=Math.max(width,root.clientWidth-indent);
+    const columnWidth=parseFloat(getComputedStyle(root).getPropertyValue('--tex-column-width'))||root.clientWidth;
+    const maxWidth=Math.max(width,columnWidth-indent);
+    // Reserve at least one full-width character after the two cell paddings
+    // and grid rule. Clamp every width when converting a legacy empty grid.
+    const desired=Math.max(minGridTextWidth,Math.ceil(parseFloat(getComputedStyle(table).fontSize)/pxPerPt+.5));
+    const textMin=clamp(gridTextWidth(maxWidth,widths.length),1,desired);
+    const minWidth=(textMin+12.4)*pxPerPt;
     const stretch=Number(node.attrs.arrayStretch)||1;
     function resize(e){
       const dx=(e.clientX-event.clientX)/zoom,dy=(e.clientY-event.clientY)/zoom;
       const target=widths.slice();
       let arrayStretch=stretch;
       if(column===null){
-        const total=clamp(width+dx,Math.min(width,minWidth*widths.length),maxWidth);
+        const total=clamp(width+dx,minWidth*widths.length,maxWidth);
         const room=widths.map(w=>Math.max(0,w-minWidth));
         const sum=room.reduce((a,b)=>a+b,0);
         target.forEach((_,i)=>{
@@ -124,8 +128,7 @@ export function installTableResize(editor){
       if(Math.abs(dx)<1&&(column!==null||Math.abs(dy)<1))return;
       const tr=closeHistory(editor.state.tr);
       if(Math.abs(dx)>=1){
-        const columns=target.map(w=>'p{'+Math.max(1,w/pxPerPt-12-.4).toFixed(2)+'pt}').join('|');
-        tr.setNodeAttribute(pos,'columns','|'+columns+'|');
+        tr.setNodeAttribute(pos,'columns',gridColumns(target.map(w=>w/pxPerPt-12.4),textMin));
       }
       const next=Number(arrayStretch.toFixed(2));
       if(column===null&&Math.abs(dy)>=1&&next!==stretch)tr.setNodeAttribute(pos,'arrayStretch',next);

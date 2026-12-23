@@ -1,8 +1,8 @@
-import {sourceStructure,staticCommands} from './source-structure.mjs';
+﻿import {sourceStructure,staticCommands} from './source-structure.mjs';
 import {group,trivia,environmentEnd} from './tblr.mjs';
 import {applyDeclaration,declarationEnvironments,neutralDeclaration} from './inline.mjs';
 import {canonicalLanguage} from '../src/typesetting/paragraph-parameters.mjs';
-import {environmentGroupContainer,environmentOwner,environmentDefinitionContainer,environmentWrapper,definitionEnvironmentDescriptor} from './environment-definitions.mjs';
+import {environmentGroupContainer,environmentOwner,environmentDefinitionContainer,environmentWrapper,definitionEnvironmentDescriptor,exerciseEnvironmentOwner} from './environment-definitions.mjs';
 import {fullwidthOptions} from './fullwidth.mjs';
 import {framedBoxStyle} from './framed-boxes.mjs';
 import {xeLengthSp} from './geometry.mjs';
@@ -80,6 +80,30 @@ const TEXT_ENVIRONMENTS=new Map([
   ['columns',{classes:new Set(['beamer']),classless:false,overlaySpec:true,optional:1}],
   ['column',{classes:new Set(['beamer']),classless:false,overlaySpec:true,optional:1,arguments:1}],
   ['beamercolorbox',{classes:new Set(['beamer']),classless:false,optional:1,arguments:1}],
+  // exam.cls owns these source-backed scopes. The four question levels and
+  // choice/solution containers stay byte-exact; numbering, points and answer
+  // visibility are added by the dedicated exam model, not guessed here.
+  ['questions',{classes:new Set(['exam','examjh']),classless:false}],
+  ['parts',{classes:new Set(['exam','examjh']),classless:false}],
+  ['subparts',{classes:new Set(['exam','examjh']),classless:false}],
+  ['subsubparts',{classes:new Set(['exam','examjh']),classless:false}],
+  ['choices',{classes:new Set(['exam','examjh']),classless:false}],
+  ['checkboxes',{classes:new Set(['exam','examjh']),classless:false}],
+  ['oneparchoices',{classes:new Set(['exam','examjh']),classless:false}],
+  ['oneparcheckboxes',{classes:new Set(['exam','examjh']),classless:false}],
+  ['solution',{exerciseProviders:[{class:'exam'},{class:'examjh'},{package:'xsim'},{package:'exsheets'},{package:'probsoln'}],classless:false,optional:1}],
+  ['exercise',{exerciseProviders:[{package:'xsim'}],classless:false,optional:1}],
+  ['question',{exerciseProviders:[{package:'exsheets'}],classless:false,optional:1,optionalBraced:1}],
+  ['defproblem',{exerciseProviders:[{package:'probsoln'}],classless:false,optional:2,arguments:1,postOptional:1}],
+  ['onlyproblem',{exerciseProviders:[{package:'probsoln'}],classless:false,optional:1}],
+  ['onlysolution',{exerciseProviders:[{package:'probsoln'}],classless:false,optional:1}],
+  ['exercises',{exerciseProviders:[{package:'bookans'},{package:'answerjh'}],classless:false}],
+  ['ans',{exerciseProviders:[{package:'bookans'},{package:'answerjh'}],classless:false,arguments:1}],
+  ['exparts',{exerciseProviders:[{package:'answerjh'}],classless:false}],
+  ['exparts*',{exerciseProviders:[{package:'answerjh'}],classless:false}],
+  ['sol',{exerciseProviders:[{class:'examjh'}],classless:false}],
+  ['TheSolution',{classes:new Set(['exam','examjh']),classless:false}],
+  ['solutionbox',{classes:new Set(['exam','examjh']),classless:false,arguments:1}],
   // \list has two mandatory arguments; trivlist has none. Both keep their
   // source and only the body becomes editable, never a guessed <ul>.
   ['list',{arguments:2}],
@@ -279,7 +303,42 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
     if(owner.owner==='package'&&owner.package===open[1])
       config={optional:1,provider:open[1],frame:true};
   }
+  const exerciseOwner=engine==='xelatex'&&environmentDefinitions
+    ? exerciseEnvironmentOwner(open[1],environmentDefinitions) : null;
+  // qhas question/Mquestion are local \NewEnviron definitions. Their body is
+  // ordinary text/math; the tcolorbox wrapper of Mquestion stays an opaque
+  // definition fact and is not rebuilt here.
+  if(exerciseOwner?.localProvider==='qhas'&&['question','Mquestion'].includes(open[1]))
+    config={exerciseDefinition:true,optional:1,arguments:0};
+  // A declared xsim/exsheets/probsoln question pair (or any other exercise
+  // declaration) reuses the same source-backed container. Associations and
+  // verbatim/external bodies stay on their code/Raw paths.
+  if(!config&&exerciseOwner?.owner==='raw'&&exerciseOwner.facts){
+    const fact=exerciseOwner.facts;
+    if(fact.capture!=='verbatim'&&!fact.external)
+      config={exerciseDeclaration:true,optional:fact.optional??0,
+        optionalBraced:fact.required??0,arguments:0};
+  }
   if(!config)return null;
+  // exam question levels are item lists owned by blocks.mjs. The generic text
+  // container must not swallow a malformed or locally redefined instance.
+  if(engine==='xelatex'&&['questions','parts','subparts','subsubparts',
+     'choices','checkboxes','oneparchoices','oneparcheckboxes'].includes(open[1]))return null;
+  if(config.exerciseProviders&&engine==='xelatex'){
+    // A real local definition/theorem owns the name; never apply package
+    // defaults over it. qhas local definitions are handled above as text.
+    if(exerciseOwner?.owner==='document'&&exerciseOwner.localProvider!=='qhas')return null;
+    const classes=new Set((environmentDefinitions?.documentClasses??[]).map(value=>typeof value==='string'?value:value?.name));
+    const packages=new Set((environmentDefinitions?.packages??[]).map(value=>value?.name));
+    const provided=config.exerciseProviders.some(provider=>provider.class?classes.has(provider.class):packages.has(provider.package));
+    if(!provided||environmentDefinitions?.definitions?.has(open[1])){
+      const fact=exerciseOwner?.owner==='raw'?exerciseOwner.facts:null;
+      if(!provided&&fact&&fact.capture!=='verbatim'&&!fact.external)
+        config={exerciseDeclaration:true,optional:fact.optional??0,
+          optionalBraced:fact.required??0,arguments:0};
+      else return null;
+    }
+  }
   if(!includeQuote&&config.blocksByDefault===false)return null;
   // These three environments have XeLaTeX layout providers only.
   if((config.sidebyside||config.classDefinition)&&engine!=='xelatex')return null;
@@ -401,6 +460,16 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
     parameters.push(option.value);
     bodyStart=option.end;
   }
+  // exsheets' point argument is written in braces but may be omitted. It stays
+  // a preserved parameter, not a mandatory argument of the environment.
+  for(let i=0;i<(config.optionalBraced??0);i++){
+    const at=trivia(source,bodyStart);
+    if(source[at]!=='{')break;
+    const option=group(source,at);
+    if(!option)return null;
+    parameters.push(option.value);
+    bodyStart=option.end;
+  }
   if(config.optionalDefaults)
     for(let i=parameters.length;i<config.optionalDefaults.length;i++)parameters.push(config.optionalDefaults[i]);
   const declared=config.definitionEnvironment
@@ -415,6 +484,14 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
     if(!argument)return null;
     parameters.push(argument.value);
     bodyStart=argument.end;
+  }
+  for(let i=0;i<(config.postOptional??0);i++){
+    const at=trivia(source,bodyStart);
+    if(source[at]!=='[')break;
+    const option=group(source,at,'[',']');
+    if(!option)return null;
+    parameters.push(option.value);
+    bodyStart=option.end;
   }
   let boxConfig=config.box??null;
   if(boxConfig?.family==='mdframed'){
@@ -465,12 +542,13 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
     landscape={provider,angle:90,origin:null,noSpace:false,pageRotate:provider==='pdflscape'?90:null};
   }
   return close?{name:open[1],language,bodyStart,bodyEnd:close.start,end:close.end,atomic:Boolean(config.atomic),
+    exerciseOwner,
     rotation,landscape,fill:Boolean(config.definitionFill),
     sidebyside:config.sidebyside??null,verticalRatio:Boolean(config.verticalRatio),
     fullwidthBox:Boolean(config.fullwidthBox),frame:Boolean(config.frame),
     outline:config.outline??null,listTocSuppressor:Boolean(config.listTocSuppressor),
     box:boxConfig,boxSplit,definitionContainer:config.definitionContainer??null,
-    ...((config.provider||config.atomic||config.color||config.definitionEnvironment||config.definitionCommand||config.outline||config.rotation||config.landscape||config.box||config.sidebyside||config.verticalRatio)&&{parameters})}:null;
+    ...((config.provider||config.atomic||config.color||config.definitionEnvironment||config.definitionCommand||config.outline||config.rotation||config.landscape||config.box||config.sidebyside||config.verticalRatio||config.optional||config.optionalBraced||config.arguments||config.postOptional)&&{parameters})}:null;
 }
 
 export function savedBoxRegisters(preamble){
@@ -695,6 +773,14 @@ export function importTextEnvironment(source,importChildren,{includeQuote=false,
     ...(env.boxSplit?.separator&&{boxSeparatorSource:source.slice(
       env.boxSplit.separator.from,env.boxSplit.separator.to),boxLowerIndex:lowerIndex??content.length}),
     environmentSource:{source,name:env.name,...(env.language&&{language:env.language}),
+      ...(env.exerciseOwner&&{exerciseOwner:env.exerciseOwner.owner,
+        ...(env.exerciseOwner.provider&&{exerciseProvider:env.exerciseOwner.provider}),
+        ...(env.exerciseOwner.localProvider&&{exerciseProvider:env.exerciseOwner.localProvider}),
+        ...(env.exerciseOwner.facts&&{exerciseKind:env.exerciseOwner.facts.kind,
+          exerciseRole:env.exerciseOwner.facts.role,
+          capture:env.exerciseOwner.facts.capture,conditional:Boolean(env.exerciseOwner.facts.conditional),
+          external:Boolean(env.exerciseOwner.facts.external),
+          ...(env.exerciseOwner.facts.uses||{})})}),
       ...(sidebyside&&{sidebyside}),...(verticalRatio&&{verticalRatio}),
       ...(fullwidthBox&&{fullwidthBox}),parts,count:content.length}},content};
 }
@@ -721,3 +807,4 @@ export function serializeTextEnvironment(node,serialize) {
   }
   return edits.reverse().reduce((s,e)=>s.slice(0,e.from)+e.value+s.slice(e.to),saved.source);
 }
+
