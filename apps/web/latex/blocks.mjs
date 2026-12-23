@@ -12,7 +12,7 @@ import {
   enumitemModel, parseEnumitemDeclarations, enumitemHierarchy, enumitemShortLabel,
   parseEnumerateTemplate, listConfiguration, mathBulletMarker, pifontSymbolCode,
 } from './list-numbering.mjs';
-import {groupEnd,skipTrivia,sourceStructure,BLOCK_3E_BLOCK_ENVIRONMENTS,BLOCK_3E_ENVIRONMENT_INFO,BLOCK_3E_UNRESOLVED_ENVIRONMENTS,literalEnvironmentClose} from './source-structure.mjs';
+import {groupEnd,skipTrivia,sourceStructure,staticCommands,BLOCK_3E_BLOCK_ENVIRONMENTS,BLOCK_3E_ENVIRONMENT_INFO,BLOCK_3E_UNRESOLVED_ENVIRONMENTS,literalEnvironmentClose} from './source-structure.mjs';
 import {mathSpan} from './math-delimiters.mjs';
 import {parseDocument} from './document.mjs';
 import {headingAt} from './headings.mjs';
@@ -3406,6 +3406,33 @@ function splitParagraphs(block) {
   return parts;
 }
 
+function headingModeUnchanged(preamble) {
+  const modeCommands=/\\(?:leavevmode|subsubsection|@startsection|@afterheading|everypar)\b/;
+  if(!modeCommands.test(preamble))return true;
+  let checked=0;
+  for(const token of staticCommands(preamble)){
+    if(token.value!=='\\patchcmd')continue;
+    const args=[];
+    let end=token.end;
+    while(args.length<5){
+      const from=skipTrivia(preamble,end);
+      const next=preamble[from]==='{'?groupEnd(preamble,from):-1;
+      if(next<0)break;
+      args.push(preamble.slice(from+1,next-1).trim());
+      end=next;
+    }
+    const [target,search,replacement,success,failure]=args;
+    if(target!=='\\@afterheading'||success!==''||failure!=='')continue;
+    // These two literal patches change only page-break penalties at paragraph start.
+    const penaltyOnly=/^\\clubpenalty\s*\\@M$/.test(search) && /^\\clubpenalties\s*2\s*\\@M\s*\\@M$/.test(replacement) ||
+      /^\\clubpenalty\s*\\@clubpenalty$/.test(search) && /^\\clubpenalties\s*1\s*\\@clubpenalty$/.test(replacement);
+    if(!penaltyOnly)continue;
+    if(modeCommands.test(preamble.slice(checked,token.index)))return false;
+    checked=end;
+  }
+  return !modeCommands.test(preamble.slice(checked));
+}
+
 export function structuralCommandAt(source,token,engine,documentClass){
   if(token.kind!=='command')return null;
   // The tokenizer stops at the command name; front-/mainmatter take a star.
@@ -3493,7 +3520,7 @@ function importSegment(block,options,recordRange) {
          prior?.type==='heading'&&prior.attrs.command==='subsubsection'&&
          block.slice(cursor,token.index).trim()==='\\leavevmode'&&
          definitions&&!definitions.packages.some(pkg=>['titlesec','sectsty'].includes(pkg.name))&&
-         !/\\(?:leavevmode|subsubsection|@startsection|@afterheading|everypar)\b/.test(definitions.preamble)&&
+         headingModeUnchanged(definitions.preamble)&&
          environmentOwner(name,definitions).package==='listings'){
         const listing=literalCodeBlockNode(block.slice(token.index,close.end),options);
         if(listing.type==='codeBlock'){

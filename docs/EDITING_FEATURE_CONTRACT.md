@@ -738,6 +738,8 @@ Controls:
   patch only their target bytes and round-trip through undo/redo.
   Stock article subsubsections can be followed by a literal `\leavevmode`
   and `lstlisting`. The mode switch remains in source while the code is editable.
+  Literal `etoolbox` patches that only change page-break penalties at the
+  start of a paragraph preserve this editing behavior.
 - Duplicate/conflicting dialect or language settings, visibly unmodelled or
   unsupported option values and unknown configuration keep the whole listing
   Raw. Direct CJK inside `lstlisting` records the real XeLaTeX missing-glyph

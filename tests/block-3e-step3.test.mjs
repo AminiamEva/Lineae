@@ -536,6 +536,30 @@ test('real XeLaTeX PDF compiles every supported language sample with expected to
   }
 });
 
+test('penalty-only heading patches preserve the adjacent listings source mapping',()=>{
+  const patch=String.raw`\usepackage{etoolbox,listings}
+\makeatletter
+\patchcmd{\@afterheading} % separable argument trivia
+  {\clubpenalty\@M}{\clubpenalties 2 \@M \@M}{}{}
+\patchcmd{\@afterheading}
+  {\clubpenalty\@clubpenalty}{\clubpenalties 1 \@clubpenalty}{}{}
+\makeatother`;
+  const body=String.raw`\subsubsection{Example}
+\leavevmode
+\begin{lstlisting}
+Initial code.
+\end{lstlisting}`;
+  for(const engine of ['xelatex','lualatex']){
+    const importWith=preamble=>importBlocks(body,{engine,documentClass:'article',
+      environmentDefinitions:loadEnvironmentDefinitions('\\documentclass{article}\n'+preamble+'\n\\begin{document}\n',{engine})});
+    const nodes=importWith(patch);
+    assert.deepEqual(nodes.map(node=>node.type),['heading','layoutCommand','codeBlock'],engine);
+    assert.equal(nodes[1].attrs.command,'\\leavevmode');
+    assert.ok(importWith(patch.replace('{}{}',()=>'{\\leavevmode}{}')).some(node=>node.type==='raw'));
+    assert.ok(importWith(patch.replace('\\clubpenalties 2 \\@M \\@M',()=> '\\everypar{}')).some(node=>node.type==='raw'));
+  }
+});
+
 test('after a stock subsubsection, leavevmode keeps the following listings body editable',()=>{
   const preamble='\\documentclass{article}\r\n\\usepackage{listings}\r\n\\begin{document}\r\n';
   const listing=['\\begin{lstlisting}','MarkerLine','\\end{lstlisting}'].join('\r\n');
