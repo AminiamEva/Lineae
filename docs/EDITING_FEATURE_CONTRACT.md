@@ -736,6 +736,8 @@ Controls:
   background, `caption`/`captionpos`, `label`, `escapechar`, `escapeinside`,
   `mathescape`, `texcl` and `literate`. Language, caption, label and body edits
   patch only their target bytes and round-trip through undo/redo.
+  Stock article subsubsections can be followed by a literal `\leavevmode`
+  and `lstlisting`. The mode switch remains in source while the code is editable.
 - Duplicate/conflicting dialect or language settings, visibly unmodelled or
   unsupported option values and unknown configuration keep the whole listing
   Raw. Direct CJK inside `lstlisting` records the real XeLaTeX missing-glyph
