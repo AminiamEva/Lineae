@@ -1,5 +1,6 @@
 import {groupEnd,maskOpaqueSource,sourceStructure,staticCommands} from '../../latex/source-structure.mjs';
 import {declaredPackages,graphicsConfiguration} from '../../latex/packages.mjs';
+import {dependencyCommands} from './dependency-commands.mjs';
 
 const relative = value => value.startsWith('./') ? value.slice(2) : value;
 const hasSuffix = value => /\.[^/]+$/.test(value);
@@ -460,7 +461,7 @@ export function* literalGraphicsReferences(tex) {
   const text=String(tex??'');
   const visible=text.replace(/\\[\\%]|%[^\r\n]*/g,token=>token.startsWith('%')?' '.repeat(token.length):token);
   const source=maskOpaqueSource(visible);
-  for(const token of sourceStructure(source)){
+  for(const token of dependencyCommands(source,{groupMath:true})){
     if(token.kind==='invalid')break;
     if(token.kind!=='command'||(token.value!=='\\includegraphics'&&token.value!=='\\epsfig'))continue;
     let cursor=skipTrivia(source,token.end);

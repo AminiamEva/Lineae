@@ -571,6 +571,8 @@ Controls:
 - When an attached external auxiliary file is selected through `xr`,
   standalone compilation and project ZIP export also retain its explicit
   auxiliary includes. Those paths use the directory of the first external file.
+  Literal false branches and macro definitions do not select attachments.
+  Use the full Project for resources reached by macro expansion.
 
 ### 8.1 Document modules, macro arguments and package/bibliography scopes
 

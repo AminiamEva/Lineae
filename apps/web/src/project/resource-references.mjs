@@ -1,7 +1,8 @@
 import {parseDocument} from '../../latex/document.mjs';
 import {fontspecDeclarations,mathFontDeclaration} from '../../latex/font-declarations.mjs';
 import {packageConfiguration,readOptionList} from '../../latex/packages.mjs';
-import {maskOpaqueSource,sourceStructure,staticCommands} from '../../latex/source-structure.mjs';
+import {maskOpaqueSource,staticCommands} from '../../latex/source-structure.mjs';
+import {dependencyCommands} from './dependency-commands.mjs';
 import {group,trivia} from '../../latex/tblr.mjs';
 import {parseGraphicsPathArgument,referenceFilePath} from './reference-paths.mjs';
 
@@ -11,7 +12,7 @@ const resourceCommands=new Set(['includegraphics','addbibresource','bibliography
   ...literalInputs,'pgfplotstableread','pgfplotstabletypeset','addplot','addplot3']);
 export function* projectResourceReferences(authored) {
   const source=maskOpaqueSource(authored);
-  for(const token of sourceStructure(source,{groupMath:false})){
+  for(const token of dependencyCommands(source)){
     if(token.kind!=='command')continue;
     const command=token.value.slice(1);
     if(!resourceCommands.has(command))continue;
