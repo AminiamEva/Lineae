@@ -855,7 +855,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const {before,doc}=transaction;
     const changes=changedTextblocks(transaction);
     const [position,node]=changes.entries().next().value??[];
-    const original=before.nodeAt(position??0);
+    // Changed textblocks use positions in the updated document. A replacement
+    // can put its first textblock beyond the end of the previous document.
+    const original=position!==undefined&&position<before.content.size?before.nodeAt(position):null;
     const adjacentTitle=node?.type.name==='paragraph'&&profile?.titleStyles&&
       [doc.resolve(position).nodeBefore,doc.nodeAt(position+node.nodeSize)].some(neighbor=>
         neighbor?.type.name==='heading'&&['display','block','hang'].includes(profile.titleStyles.styles[neighbor.attrs.command]?.shape));

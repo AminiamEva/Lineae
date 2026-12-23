@@ -65,6 +65,39 @@ Last paragraph.
       }
       return window.plans.at(-1);
     });
+    const compact=String.raw`\documentclass[a4paper]{article}
+\begin{document}
+Short.
+\end{document}`;
+    const replacement=String.raw`\documentclass[letterpaper]{article}
+\begin{document}
+\mbox{}
+\newpage
+\mbox{}
+\newpage
+\mbox{}
+\newpage
+\mbox{}
+\newpage
+\mbox{}
+\newpage
+A new document.
+\end{document}`;
+    const importFile=async(name,source)=>page.locator('#file').setInputFiles({name,mimeType:'text/plain',buffer:Buffer.from(source)});
+    await importFile('short.tex',compact);
+    await page.locator('.ProseMirror > p').getByText('Short.',{exact:true}).waitFor();
+    await page.waitForFunction(()=>window.plans.length>0);
+    await settled();
+    await importFile('replacement.tex',replacement);
+    await page.locator('.ProseMirror > p').getByText('A new document.',{exact:true}).waitFor();
+    assert.equal(await page.locator('select[aria-label="Paper"]').inputValue(),'letter',
+      'a replaced document publishes its own paper after a later textblock enters the layout');
+
+    await page.close();
+    page=await newPage();
+    await openXeReference(page,url);
+    await observe();
+
     const load=async text=>{
       const before=await page.evaluate(()=>window.plans.length);
       await page.locator('input[type=file]').first().setInputFiles({name:'pagination.tex',mimeType:'text/plain',buffer:Buffer.from(preamble+text+tail)});
