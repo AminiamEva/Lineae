@@ -1,3 +1,5 @@
+import {safeProjectPath} from './project-path.mjs';
+export {safeProjectPath};
 export {projectDependencies} from '../project/resource-references.mjs';
 
 const utf8 = new TextEncoder();
@@ -9,11 +11,6 @@ function crc32(bytes) {
     for(let bit=0;bit<8;bit++) crc=(crc>>>1)^(crc&1?0xedb88320:0);
   }
   return (crc^0xffffffff)>>>0;
-}
-
-export function safeProjectPath(path) {
-  return typeof path==='string' && !/[\\:\u0000-\u001f]/.test(path)
-    && path.split('/').every(part=>part && part!=='.' && part!=='..');
 }
 
 export async function buildProjectZip(entries) {

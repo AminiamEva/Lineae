@@ -26,6 +26,10 @@ jobs:
       - uses: ./.github/actions/web-environment
       - name: Browser regressions
         run: node tests/editor.cjs
+      - name: Shared revision storage and recovery
+        run: node --test tests/collaboration-room.test.mjs tests/collaboration-projects.test.mjs
+      - name: Shared document editing and source undo
+        run: node tests/collaboration-browser.mjs
       - name: Hybrid editor fixes and source writeback
         run: node tests/hybrid-fixes-browser.cjs
       - name: Numbered align browser regressions
