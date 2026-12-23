@@ -733,6 +733,12 @@ function browserStorage() {
 }
 const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
 document.documentElement.toggleAttribute('data-mac-controls',window.lineaeDesktop?.isMac??isMac);
+// Text inputs match :focus-visible even on pointer focus or dialog autofocus.
+document.addEventListener('keydown',event=>{
+  if(event.key==='Tab' && !event.isComposing && !event.metaKey && !event.ctrlKey && !event.altKey)
+    document.documentElement.setAttribute('data-tab-navigation','');
+},true);
+document.addEventListener('pointerdown',()=>document.documentElement.removeAttribute('data-tab-navigation'),true);
 applyControlVariants(document.documentElement);
 const config = createConfigStore(defaultConfigYaml, {
   storage: browserStorage(),
@@ -2123,11 +2129,29 @@ function standaloneParagraphEdit(tr) {
   return inline ? a.index(0) : -1;
 }
 let writebackNotice;
-function refuseStandaloneWriteback() {
+function refuseStandaloneWriteback(reason) {
   const status=document.querySelector('#status');
   if(!status.querySelector('.file-conflict-actions')){
-    writebackNotice=t('该修改无法无损回写，请在源码中编辑；原文已保留。','This edit cannot round-trip safely. Edit the source; original text is preserved.');
+    writebackNotice=reason??t('该修改无法无损回写，请在源码中编辑；原文已保留。','This edit cannot round-trip safely. Edit the source; original text is preserved.');
     showStatusNotice(status,writebackNotice);
+  }
+  return false;
+}
+// A browser selection may cross contenteditable=false nodes. A replacement
+// must not silently consume a command that can only be changed in Source.
+function removesSourceAtom(tr){
+  const atoms=[];
+  const collect=node=>{
+    if(node.type.name==='rawInline'||node.type.name==='raw')atoms.push(node.attrs.source);
+  };
+  for(const [i,step] of tr.steps.entries()){
+    if(!step.slice||step.from===step.to||step.gapFrom!==undefined)continue;
+    tr.docs[i].nodesBetween(step.from,step.to,collect);
+    if(!atoms.length)continue;
+    const removed=atoms.splice(0);
+    step.slice.content.descendants(collect);
+    if(removed.some((source,index)=>source!==atoms[index]))return true;
+    atoms.length=0;
   }
   return false;
 }
@@ -2222,6 +2246,9 @@ const sourceWriteback=new Plugin({
       if(syncPending)sourceView.error(t('源码有待应用的修改，已尝试刷新预览；请重新执行此操作','Source changes are pending. The preview was refreshed; please repeat the action.'));
       return false;
     }
+    if(sourceView.hidden&&!documentAuthored&&!transaction.getMeta('standaloneParagraph')&&
+       !transaction.getMeta('nativeProjectDraft')&&!isHistoryTransaction(transaction)&&removesSourceAtom(transaction))
+      return refuseStandaloneWriteback(t('选区包含只读命令，请在源码中编辑。','Selection includes a read-only command. Edit it in Source.'));
     if(projectDocument.composition){
       const project=projectExplorer.model;
       const verified=transaction.getMeta('nativeProjectDraft');
@@ -3344,21 +3371,31 @@ function withDocumentBom(text) {
   const hadBom=project ? project.file(project.activeFileId).hadBom : standaloneHadBom;
   return hadBom?'\uFEFF'+text:text;
 }
-async function downloadProject(checkPlaceholders=true, snapshot, nameAtSave=filename) {
-  if(checkPlaceholders && !await confirmMathPlaceholders())return;
-  let text=snapshot;
-  if(text===undefined) {
+function downloadBlob(name,blob){
+  const url=URL.createObjectURL(blob);
+  const link=document.createElement('a');link.href=url;link.download=name;link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+async function downloadProject() {
+  if(projectExplorer?.busy || (inlineBlockEditor && !inlineBlockEditor.apply()))return;
+  if(!await confirmMathPlaceholders())return;
+  const status=document.querySelector('#status');
+  try {
+    const project=projectExplorer?.model;
+    if(project){
+      const {main,files}=localFiles(project,filename,currentDocumentText(),standaloneHadBom,fileHandle,savedSource);
+      const entries=files.map(file=>[file.path,file.blob??((file.bom?'\uFEFF':'')+file.source)]);
+      downloadBlob(main.split('/').pop().replace(/\.tex$/i,'')+'.zip',await buildProjectZip(entries));
+      return;
+    }
     const draft=withDocumentBom(sourceView.hidden?source():sourceView.value);
     // An imported/opened file keeps its exact bytes on export. ctex is opt-in
     // for such sources; only documents authored in the editor (no standalone
     // file identity) receive the automatic declaration and notice.
     const imported=Boolean(standaloneKey||fileHandle);
-    text=imported?draft:(await ensureCtexBeforeSave({original:draft,text:draft},{notify:true})).text;
-  }
-  const status=document.querySelector('#status');
-  try {
+    const text=imported?draft:(await ensureCtexBeforeSave({original:draft,text:draft},{notify:true})).text;
     const assets=new Map(projectAssets().filter(([path])=>safeProjectPath(path)));
-    const name=safeProjectPath(nameAtSave)?nameAtSave:'lineae.tex';
+    const name=safeProjectPath(filename)?filename:'lineae.tex';
     const dependencies=[];
     let rootPreamble;
     const addDependencies=(source,ownerPath,auxiliaryRoot,fromDefinition)=>{
@@ -3408,9 +3445,7 @@ async function downloadProject(checkPlaceholders=true, snapshot, nameAtSave=file
       return;
     }
     const zip=await buildProjectZip([[name,text],...[...required].filter(([path])=>path!==name)]);
-    const url=URL.createObjectURL(zip);
-    const a=document.createElement('a');a.href=url;a.download=name.replace(/\.tex$/i,'')+'.zip';a.click();
-    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    downloadBlob(name.replace(/\.tex$/i,'')+'.zip',zip);
   } catch(error) {
     status.hidden=false;status.textContent=error.message;
   }
@@ -3591,7 +3626,6 @@ async function writeDocument(snapshot,saveAs,allowDownload,copyOnly,automatic=fa
       }
       reportFileError(t('保存失败','Save failed')+' · '+reason);
       console.warn(t('保存','Save'),error);
-      if(allowDownload)await downloadProject(false,text,name);
       return false;
     }
     if(!snapshot.isCurrentDocument())return false;
@@ -3612,7 +3646,10 @@ async function writeDocument(snapshot,saveAs,allowDownload,copyOnly,automatic=fa
       t('已保存此前的版本，仍有未保存的更改','Saved snapshot. Newer changes are unsaved.'));
     return true;
   }
-  if(allowDownload)await downloadProject(false,text,name);
+  if(allowDownload){
+    downloadBlob(name,new Blob([text],{type:'text/plain;charset=utf-8'}));
+    showStatusNotice(status,t('已下载副本','Copy downloaded'));
+  }
   else reportFileError(t('此浏览器无法确认本地保存，可下载副本。','This browser cannot confirm a local save. You can download a copy.'));
   return false;
 }
@@ -3696,9 +3733,7 @@ async function saveProjectCopy(project,file){
     if(await isProjectFile(target,project,file.path))throw new Error(chooseAnotherLocation());
     await writeFileHandle(target,text);
   }else{
-    const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
-    const link=document.createElement('a');link.href=url;link.download=name;link.click();
-    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    downloadBlob(name,new Blob([text],{type:'text/plain;charset=utf-8'}));
   }
   showStatusNotice(document.querySelector('#status'),window.showSaveFilePicker?t('已保存副本','Copy saved'):t('已下载副本','Copy downloaded'));
 }
@@ -3819,7 +3854,7 @@ async function pickDocument() {
     return false;
   }
 }
-document.querySelector('#download').addEventListener('click',()=>projectExplorer?.active?projectExplorer.save():downloadProject());
+document.querySelector('#download').addEventListener('click',downloadProject);
 const inputFilePicker=document.querySelector('#file');
 let browsingForFile=false;
 async function requestOpenDocument(){
@@ -7017,7 +7052,7 @@ projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.proble
   outline:documentOutline,preferences:()=>config.value,
   sidebarChanged:(key,open)=>config.updateInterface({sidebar:{[key]:open}}),
   editIncludes:editIncludeSource,citations:()=>bibliographyManager.show(),
-  saveFileIds:()=>{const project=projectExplorer.model;const ids=new Set(projectDocument.composition?projectDocument.composition.regions.map(region=>region.id):[project.activeFileId]);for(const file of project.files.values())if(file.dirty)ids.add(file.id);return [...ids];},
+  saveFileIds:()=>projectDocument.composition?.regions.map(region=>region.id),
   refreshComposition(){
     if(!sourceView.hidden||projectFileKind!=='tex')return;
     const project=projectExplorer.model;

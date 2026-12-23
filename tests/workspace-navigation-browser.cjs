@@ -54,6 +54,11 @@ async function verifyRecentCommandsAndPaper(browser,url){
   await commands.click();
   const module=page.getByRole('dialog',{name:'Definitions'});
   await module.waitFor();
+  assert.equal(await module.evaluate(()=>getComputedStyle(document.activeElement).outlineStyle),'none');
+  await page.keyboard.press('Tab');
+  assert.notEqual(await module.evaluate(()=>getComputedStyle(document.activeElement).outlineStyle),'none');
+  assert.ok(await module.locator('.module-caption button').evaluate(b=>
+    document.documentElement.hasAttribute('data-mac-controls')?b===b.parentElement.firstElementChild:b===b.parentElement.lastElementChild));
   assert.equal(await start.count(),0,'Module tools leave the Start page closed');
   await page.mouse.move(0,0);
   assert.equal(await commands.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
@@ -1061,6 +1066,12 @@ async function verifyMacStartupCaption(browser,url){
   const mac=await browser.newPage();
   await mac.addInitScript(()=>Object.defineProperty(navigator,'platform',{value:'MacIntel'}));
   await mac.goto(url);
+  await mac.locator('button[data-group=modules]').click();
+  await mac.locator('#modules-panel [aria-controls=document-objects]').click();
+  const closeModule=mac.locator('#document-objects .module-caption button');
+  assert.ok(await closeModule.evaluate(b=>b===b.parentElement.firstElementChild&&getComputedStyle(b,'::before').borderRadius==='50%'));
+  await closeModule.click();
+  await mac.locator('button[data-group=home]').click();
   await mac.locator('.rb-find').click();
   assert.ok(await mac.locator('.document-find-close').evaluate(close=>close===close.parentElement.firstElementChild&&getComputedStyle(close,'::before').borderRadius==='50%'),'macOS Find uses a leading circular close control');
   const findPanel=mac.locator('.document-find');

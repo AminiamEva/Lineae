@@ -124,9 +124,9 @@ module.exports = async (context,url) => {
     await open(before);
     await page.evaluate(()=>{window.showSaveFilePicker=undefined;});
     const fallback=page.waitForEvent('download');await content.focus();await page.keyboard.press('ControlOrMeta+s');
-    const zip=await readFile(await (await fallback).path());
-    const start=30+zip.readUInt16LE(26)+zip.readUInt16LE(28);
-    equal(zip.subarray(start,start+zip.readUInt32LE(18)).toString(),expected,'save fallback ZIP formats');
+    const copy=await fallback;
+    equal(copy.suggestedFilename(),'v21.tex','Save downloads only the current file without a picker');
+    equal(await readFile(await copy.path(),'utf8'),expected,'save fallback formats the source copy');
     equal(await read(),before,'fallback download leaves the draft unchanged');
     const cm = () => page.evaluate(() => {
       const {doc,selection}=v21Fixture.EditorView.findFromDOM(document.querySelector('.cm-editor')).state;
@@ -134,6 +134,8 @@ module.exports = async (context,url) => {
     });
     // Exercise Save As, including retry on permission failure, and errors from
     // both writable stages (the native bridge performs its write on close).
+    const unexpectedDownloads=[];
+    page.on('download',file=>unexpectedDownloads.push(file.suggestedFilename()));
     for(const fault of ['cancel','permission','write','close','indent-disabled']){
       await open(before);
       if(fault==='indent-disabled')await setIndentOnSave(page,false);
@@ -152,14 +154,13 @@ module.exports = async (context,url) => {
         };
       },fault);
       await revealToolbar(page);await page.locator('[data-group=files]').click();
-      const downloaded=fault==='cancel'?null:page.waitForEvent('download');
       await page.locator('[data-tool=saveAs]').click();
       await page.waitForFunction(()=>window.v21Fault);
-      if(downloaded)await downloaded;
       equal(await read(),draft,fault+' preserves exact dirty draft');
       equal(await cm(),state,fault+' preserves selection');
       equal(await page.locator('.tex-dirty').isVisible(),true,fault+' retains dirty flag');
       equal(await page.locator('.tex-filename').innerText(),'v21.tex',fault+' retains filename');
+      equal(unexpectedDownloads,[],fault+' must not cause an unsolicited download');
       await content.focus();await page.keyboard.press('ControlOrMeta+z');equal(await read(),before,fault+' preserves previous undo');
       await content.focus();await page.keyboard.press('ControlOrMeta+Shift+z');equal(await read(),draft,fault+' preserves redo');
       if(fault==='indent-disabled')await setIndentOnSave(page,true);

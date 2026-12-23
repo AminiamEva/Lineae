@@ -1584,14 +1584,16 @@ function tableCellContent(text) {
     !attrs.captionEnabled&&!attrs.caption&&!attrs.label))?blocks:null;
 }
 
-function paragraphs(text,record) {
+function paragraphs(text,record,{listItem=false}={}) {
   const nodes=[];
   let from=0;
   function append(to){
     const raw=text.slice(from,to),part=raw.trim();
     if(!part)return;
     const imported=importBlock(part);
-    const node=imported?.type==='paragraph'
+    // A list item starts with a paragraph, but wrapping a mixed selection
+    // can leave subsequent headings in the same item.
+    const node=imported?.type==='paragraph'||(listItem&&nodes.length&&imported?.type==='heading')
       ? imported
       : {type:'paragraph',content:inlineContent(part) ?? undefined};
     record?.(node,nodes.length,from,to);
@@ -1695,7 +1697,7 @@ function itemParts(content,location,customLists,definitions,depth=1) {
   let cursor = 0;
   function append(from,to) {
     const nodes=paragraphs(content.slice(from,to),location&&((node,index,start,end)=>
-      location.record(node,[...location.path,parts.length+index],location.offset+from+start,location.offset+from+end)));
+      location.record(node,[...location.path,parts.length+index],location.offset+from+start,location.offset+from+end)),{listItem:true});
     if(!nodes)return false;
     parts.push(...nodes);
     return true;

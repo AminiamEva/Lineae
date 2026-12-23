@@ -627,6 +627,11 @@ Controls:
 
 ### 8.1 Document modules, macro arguments and package/bibliography scopes
 
+- Module windows share the platform close control. macOS places a red
+  button at the top left. Windows and Linux place an X at the top right.
+  Tab and Shift+Tab show keyboard focus rings. Pointer input clears them
+  without clearing focus or document selections.
+
 - The modules panel exposes package manager, declaration manager, custom
   commands, diagram manager, algorithm manager and bibliography manager
   fields. The package manager edits literal options while preserving grouped
@@ -817,6 +822,11 @@ flyout. Toolbar auto-hide is controlled by interface settings.
   asset folder, import/export config; side file ribbon. The modules panel opens
   package manager, declaration manager, custom commands, diagram manager,
   algorithm manager and bibliography manager (see §8.1).
+  Save writes the current file in place, including related bibliography
+  edits, composed regions and linked cross-file changes. Save all and
+  saving on project close include all dirty files. Without a file picker
+  the browser can download an individual source copy. Failed writes retain
+  the draft. Only explicit project export produces a ZIP.
 - **Project close**: if any project file has unsaved changes, closing prompts
   Save / Don't save / Cancel. Cancel keeps the project open; Save writes dirty
   project files then closes; Don't save closes without writing. After a

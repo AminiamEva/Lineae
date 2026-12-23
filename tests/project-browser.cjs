@@ -153,6 +153,26 @@ async function clickOpenProject(page) {
     await code.click(); await page.keyboard.press('ControlOrMeta+End'); await page.keyboard.insertText('Child draft');
     await page.locator('[data-path="main.tex"]').click();
     assert.match(await code.innerText(), /草稿/);
+    await code.focus();
+    await page.keyboard.press('ControlOrMeta+s');
+    await page.waitForFunction(() => document.querySelector('#project-explorer > [role=status]').textContent.includes('Saved'));
+    const onDisk=await page.evaluate(async()=>{
+      const sections=await testDirectory.getDirectoryHandle('sections');
+      return Promise.all([testDirectory.getFileHandle('main.tex'),sections.getFileHandle('intro.tex')]
+        .map(async handle=>(await (await handle).getFile()).text()));
+    });
+    assert.match(onDisk[0],/草稿/);
+    assert.doesNotMatch(onDisk[1],/Child draft/);
+    await openFileRibbon(page);
+    const archive=page.waitForEvent('download');
+    await page.locator('#download').click();
+    const exported=await readFile(await (await archive).path());
+    assert.equal(exported.readUInt32LE(0),0x04034b50);
+    assert.ok(exported.includes(Buffer.from('sections/intro.tex'))&&exported.includes(Buffer.from('Child draft')));
+    assert.equal(await page.evaluate(async()=>{
+      const sections=await testDirectory.getDirectoryHandle('sections');
+      return (await (await sections.getFileHandle('intro.tex')).getFile()).text();
+    }),onDisk[1],'Explicit ZIP export includes the draft without writing it to disk');
     await page.locator('#project-save').click();
     await page.waitForFunction(() => document.querySelector('#project-explorer > [role=status]').textContent.includes('Saved'));
     const disk = await page.evaluate(async () => (await (await testDirectory.getFileHandle('main.tex')).getFile()).text());
@@ -162,7 +182,7 @@ async function clickOpenProject(page) {
       const handle=await sections.getFileHandle('intro.tex');
       return (await handle.getFile()).text();
     });
-    assert.match(introDisk,/Child draft/,'Ctrl+S saves every dirty project file, not only the active one');
+    assert.match(introDisk,/Child draft/,'Save all writes the remaining project drafts');
     await setIndentOnSave(page,true);
     await page.locator('#project-save').click();
     // Wait for the save transaction to close its writable stream before taking

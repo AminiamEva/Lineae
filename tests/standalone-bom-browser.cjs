@@ -35,6 +35,11 @@ module.exports=async function checkStandaloneBom(context,url){
       const text=await page.evaluate(index=>window.bomWrites[index],index);
       assert.deepEqual(Buffer.from(text),source,'Save As preserves the loaded file byte for byte');
     };
+    await page.evaluate(()=>{window.testPicker=window.showSaveFilePicker;window.showSaveFilePicker=undefined;});
+    const [plain]=await Promise.all([page.waitForEvent('download'),page.keyboard.press('ControlOrMeta+s')]);
+    assert.equal(plain.suggestedFilename(),'bom.tex');
+    assert.deepEqual(await readFile(await plain.path()),source);
+    await page.evaluate(()=>{window.showSaveFilePicker=window.testPicker;});
     await saveCopy(0);
     await open('invalid.tex',Buffer.from([0xff,0xfe,0xff,0x41]));
     await page.waitForFunction(()=>/valid|UTF-8/i.test(document.querySelector('#status')?.textContent??''));
