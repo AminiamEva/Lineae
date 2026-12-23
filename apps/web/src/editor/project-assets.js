@@ -4,30 +4,74 @@ import {eolAt} from '../../latex/eol.mjs';
 import {sourceStructure} from '../../latex/source-structure.mjs';
 
 const files = new Map();
+let projectFiles = null;
+let projectSynced = new Set();
+const projectFileCache = new WeakMap();
 const listeners = new Set();
 const BIB_METADATA_PREFIX = '% lineae-bib-state:';
+const IMAGE_TYPES = {png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',svg:'image/svg+xml'};
 
+function activeFiles() { return projectFiles ?? files; }
+function notify() { for (const listener of listeners) listener(); }
+function sameAssets(left, right) {
+  return left && left.size === right.size && [...right].every(([path, file]) => left.get(path) === file);
+}
 export function rememberAsset(path,file) {
   if (typeof path !== 'string' || !path || !file) return false;
-  files.set(path,file);
-  for(const listener of listeners)listener();
+  activeFiles().set(path,file);
+  notify();
   return true;
 }
-export function projectAssets() { return [...files.entries()]; }
-export function clearProjectAssets() { files.clear();for(const listener of listeners)listener(); }
+export function projectAssets() { return [...activeFiles().entries()]; }
+export function clearProjectAssets() {
+  files.clear();projectFiles = null;projectSynced.clear();
+  notify();
+}
+// The active project owns document images: its files replace standalone
+// attachments while open, and the standalone map returns when the project closes.
+export function setProjectAssets(project) {
+  if (!project) {
+    if (!projectFiles) return;
+    projectFiles = null;projectSynced.clear();
+    notify();
+    return;
+  }
+  const synced = new Map();
+  for (const file of project.files.values()) {
+    if (file.kind !== 'image' || file.missing || !(file.bytes instanceof Uint8Array)) continue;
+    let cached = projectFileCache.get(file);
+    if (!cached || cached.path !== file.path || cached.bytes !== file.bytes) {
+      const name = file.path.split('/').at(-1);
+      const extension = name.includes('.') ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : '';
+      cached = {path:file.path, bytes:file.bytes,
+        file:new File([file.bytes], name, {type:IMAGE_TYPES[extension] ?? ''})};
+      projectFileCache.set(file, cached);
+    }
+    synced.set(file.path, cached.file);
+  }
+  const next = new Map(projectFiles ?? []);
+  for (const path of projectSynced) if (!synced.has(path)) next.delete(path);
+  for (const [path, file] of synced) next.set(path, file);
+  const wasActive = Boolean(projectFiles);
+  projectSynced = new Set(synced.keys());
+  if (wasActive && sameAssets(projectFiles, next)) return;
+  projectFiles = next;
+  notify();
+}
 export function onAssetsChanged(listener) { listeners.add(listener);return ()=>listeners.delete(listener); }
 // Resolve a literal graphics reference against the remembered project assets.
 // Without options this keeps the historic exact/extensionless behaviour used by
 // pickers. Pass a preamble (or a prepared graphics configuration) to apply the
 // document's \graphicspath, extension order and driver rules.
 export function resolveGraphicsAsset(reference, options = {}) {
+  const assets = activeFiles();
   const ownerPath = options.ownerPath ?? null;
   const config = options.config !== undefined ? options.config
     : options.preamble !== undefined
       ? graphicsReferenceConfiguration(options.preamble, {engine: options.engine, ownerPath})
       : null;
-  const resolution = resolveGraphicsReference(reference, {ownerPath, config, assets: files});
-  const file = resolution.path ? files.get(resolution.path) ?? null : null;
+  const resolution = resolveGraphicsReference(reference, {ownerPath, config, assets});
+  const file = resolution.path ? assets.get(resolution.path) ?? null : null;
   const format = resolution.path ? graphicsAssetFormat(resolution.path, {mime: file?.type ?? null, config}) : null;
   let status = resolution.status;
   if (config && format) {

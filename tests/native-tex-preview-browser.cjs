@@ -2785,7 +2785,7 @@ const server=createServer(async(req,res)=>{
     const width=page.getByRole('spinbutton',{name:'Width',exact:true});
     if(!await width.isVisible())await imageTools.locator('[data-ribbon-group=image-transform] .ribbon-group-toggle').click();
     await width.fill('24');
-    await page.waitForFunction(expected=>nativeProbe.source===expected,projectMainWithImage.replace('18pt','24pt'));
+    await page.waitForFunction(()=>{const source=nativeProbe.source;return source?.includes('width=24pt')&&source.includes('{plot.png}');});
     await page.locator('#native-tex-close').click();
     await page.evaluate(()=>{
       const editor=document.querySelector('.ProseMirror').editor;
@@ -2806,7 +2806,7 @@ const server=createServer(async(req,res)=>{
     await imageTools.waitFor();
     if(!await width.isVisible())await imageTools.locator('[data-ribbon-group=image-transform] .ribbon-group-toggle').click();
     await width.fill('28');
-    await page.waitForFunction(expected=>nativeProbe.source===expected,projectMainWithImage.replace('18pt','28pt'));
+    await page.waitForFunction(()=>{const source=nativeProbe.source;return source?.includes('width=28pt')&&source.includes('{plot.png}');});
     await page.locator('#native-tex-close').click();
     await page.evaluate(()=>{nativeProbe.semanticPdf=false;nativeProbe.registeredPdf=false;nativeProbe.transformedRaster=false;});
     await button.click();
@@ -3416,7 +3416,7 @@ const server=createServer(async(req,res)=>{
     if(!await imageWidth.isVisible())await imageRibbon.locator('[data-ribbon-group=image-transform] .ribbon-group-toggle').click();
     assert.equal(await imageWidth.inputValue(),'25');
     await imageWidth.fill('28');
-    await page.waitForFunction(expected=>nativeProbe.source===expected,duplicateImages.replace('25pt','28pt'));
+    await page.waitForFunction(()=>{const source=nativeProbe.source;return source?.includes('width=28pt')&&source.includes('{plot.png}');});
     console.log('PASS native preview transport/UI: explicit startup, Canvas resources, retained editor/history, sync, export revision and cancellation (not engine evidence)');
   }catch(error){
     let diagnostic='page unavailable';

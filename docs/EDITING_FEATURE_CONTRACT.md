@@ -424,6 +424,19 @@ surface.
 - Image locate button selects/locates the image's resource path when the image
   is not ready.
 
+### 6.4 Project image assets
+
+- Opening a project directory scans every project file and activates its images
+  in `project-assets`; `.tex` references resolve without the user attaching an
+  asset folder or locating each image manually.
+- The active project image map replaces the standalone attachment map while the
+  project is open. Closing the project restores the standalone map.
+- Image paths may be refreshed after project open, external change, import,
+  rollback, rename or close. Assets are converted to cached `File` objects with
+  their extension-derived MIME type; the original bytes stay in `Project.files`.
+- Project recents remember the directory handle and re-open the project with its
+  assets; a recent project row is distinguished from a recent `.tex` row.
+
 ---
 
 - Standalone compilation and project ZIP export retain already attached SVG
@@ -814,6 +827,14 @@ flyout. Toolbar auto-hide is controlled by interface settings.
   saving on project close include all dirty files. Without a file picker
   the browser can download an individual source copy. Failed writes retain
   the draft. Only explicit project export produces a ZIP.
+- **Project close**: if any project file has unsaved changes, closing prompts
+  Save / Don't save / Cancel. Cancel keeps the project open; Save writes dirty
+  project files then closes; Don't save closes without writing. After a
+  successful close with no suspended standalone document, the editor returns to
+  a blank document rather than leaving the closed project content visible.
+- **Start page Recents**: recent documents and recent projects share one
+  date-sorted list. Project rows show their project handle, reopen through the
+  remembered directory handle, and activate project image assets automatically.
 - **Home** (built by `home-ribbon.js`; group collapse order is responsive):
   - Clipboard: Paste (Keep source formatting / Merge formatting / Keep text
     only; Paste special is disabled), Cut, Copy, Format painter (single click

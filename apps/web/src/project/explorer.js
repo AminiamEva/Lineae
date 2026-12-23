@@ -121,12 +121,12 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     show(file);
     render();
   }
-  async function open(newOrOpen = false, template = null) {
+  async function open(newOrOpen = false, template = null, providedHandle = null) {
     sessions.ensureIdle();
     if (!sessions.canOpen()) return;
-    if (!window.lineaeProject && !window.showDirectoryPicker) throw new Error(t('当前环境不支持目录读写，请使用桌面应用或支持 File System Access 的浏览器。','This browser cannot write to a directory. Use the desktop app or a browser with File System Access.'));
-    const adapter = window.lineaeProject ? await window.lineaeProject.open()
-      : await DirectoryHandleAdapter.open(await window.showDirectoryPicker({mode:'readwrite'}));
+    if (!providedHandle && !window.lineaeProject && !window.showDirectoryPicker) throw new Error(t('当前环境不支持目录读写，请使用桌面应用或支持 File System Access 的浏览器。','This browser cannot write to a directory. Use the desktop app or a browser with File System Access.'));
+    const adapter = window.lineaeProject && !providedHandle ? await window.lineaeProject.open()
+      : await DirectoryHandleAdapter.open(providedHandle ?? await window.showDirectoryPicker({mode:'readwrite'}));
     if(!newOrOpen&&adapter.root&&adapter.root===project?.adapter.root){sessions.opened(adapter);return;}
     if (!await approveClose()) return;
     const previous = project;
@@ -458,7 +458,7 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
   });
   render();
   return {get model(){return project;},get busy(){return busy;},get active() { return !!project; }, save:options => run(()=>save(options)),openFile:id=>run(()=>activate(id)),
-    openProject:(intent=false,template=null)=>run(()=>open(intent,template),()=>false),
+    openProject:(intent=false,template=null,handle=null)=>run(()=>open(intent,template,handle),()=>false),
     close(beforeCommit) {
       if (busy) { sessions.error(t('请等待当前文件操作完成','Wait for the current file operation'));return false; }
       return run(()=>close(beforeCommit));
