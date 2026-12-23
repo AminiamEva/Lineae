@@ -202,6 +202,8 @@ async function verifyDocumentModules(browser,url){
   '\\documentclass{article}',
   '\\usepackage {amsmath, amssymb} % package comment',
   '\\title{Original title}',
+  '\\usepackage{fontspec}',
+  '\\setsansfont[Ligatures=TeX]{Latin Modern Sans}',
   '\\newcommand{\\norm}[1]{\\left\\lVert #1 \\right\\rVert}',
   '\\NewDocumentCommand{\\greet}{O{Dr.} m}{#1 #2}',
   '\\begin{document}',
@@ -264,7 +266,16 @@ async function verifyDocumentModules(browser,url){
   await packages.getByRole('button',{name:'Load selected package'}).click();
   const geometry=packages.getByRole('button',{name:/^geometry\b/,pressed:true});
   await geometry.waitFor();
-  assert.equal(await packages.getByRole('textbox',{name:'Value',exact:true}).inputValue(),'2cm');
+  const optionValue=packages.getByRole('textbox',{name:'Value',exact:true});
+  assert.equal(await optionValue.inputValue(),'2cm');
+  assert.ok(await optionValue.evaluate(input=>{
+   const row=input.closest('.module-option-row');
+   const heading=row.parentElement.firstElementChild;
+   const column=heading.children[1]?.getBoundingClientRect();
+   const field=input.getBoundingClientRect();
+   const inset=element=>parseFloat(getComputedStyle(element).paddingLeft)+parseFloat(getComputedStyle(element).borderLeftWidth);
+   return heading.textContent==='OptionValue'&&column.bottom<=field.top&&Math.abs(column.left+inset(heading.children[1])-field.left-inset(input))<1;
+  }),'Package options share a single aligned header without losing accessible field names');
   await page.keyboard.press('Escape');
   await packages.waitFor({state:'hidden'});
 
@@ -307,8 +318,36 @@ async function verifyDocumentModules(browser,url){
   const setup=page.getByRole('dialog',{name:'Document Setup'});
   const title=setup.getByRole('textbox',{name:'Title',exact:true});
   assert.equal(await title.inputValue(),'Original title');
+  const metadataFields=setup.locator('label.module-input').filter({has:page.getByRole('textbox',{name:/^(Title|Author|Date)$/})});
+  for(const width of [1280,390]){
+   await page.setViewportSize({...viewport,width});
+   assert.ok(await metadataFields.evaluateAll(fields=>{
+    const bounds=fields.filter(field=>field.offsetWidth).slice(0,3).map(field=>{
+     const [caption,control]=Array.from(field.children,child=>child.getBoundingClientRect());
+     return {caption,control};
+    });
+    return bounds.length===3&&bounds.every(({caption,control})=>caption.right<=control.left
+     &&Math.abs(caption.top+caption.height/2-control.top-control.height/2)<1
+     &&Math.abs(control.left-bounds[0].control.left)<1);
+   }),'Title, author and date line up at '+width+'px');
+  }
+  await page.setViewportSize(viewport);
   await title.fill('New title');
   await setup.getByRole('button',{name:'Save document properties',exact:true}).click();
+  await setup.getByRole('button',{name:'Fonts',exact:true}).click();
+  const fontOptions=setup.getByRole('button',{name:'Font options: Sans serif',exact:true});
+  assert.ok(await fontOptions.evaluate(button=>{
+   const [family,preview,toggle]=Array.from(button.parentElement.children,child=>child.getBoundingClientRect());
+   const center=rect=>rect.top+rect.height/2;
+   return family.right<=preview.left&&preview.right<=toggle.left
+    &&Math.abs(center(family)-center(preview))<1&&Math.abs(center(preview)-center(toggle))<1;
+  }),'The font field, preview and options button sit in one row');
+  await fontOptions.press('Enter');
+  assert.equal(await fontOptions.getAttribute('aria-expanded'),'true');
+  const leading=setup.getByRole('textbox',{name:'Leading options',exact:true});
+  assert.equal(await leading.inputValue(),'Ligatures=TeX');
+  await leading.fill('Ligatures=TeX,Scale=1');
+  await setup.getByRole('button',{name:'Save fonts',exact:true}).click();
   await setup.getByRole('button',{name:'Page',exact:true}).click();
   await setup.getByRole('button',{name:'Adjust page layout',exact:true}).click();
   await page.locator('.ribbon-tabs [data-group=layout][aria-pressed=true]').waitFor();
@@ -316,6 +355,11 @@ async function verifyDocumentModules(browser,url){
 
   await moduleButton('Definitions').click();
   const definitions=page.getByRole('dialog',{name:'Definitions'});
+  const optional=definitions.getByRole('checkbox',{name:'Optional first argument'});
+  assert.ok(await optional.evaluate(input=>{
+   const box=input.getBoundingClientRect(),label=input.nextElementSibling.getBoundingClientRect();
+   return box.width>=13&&box.right<=label.left&&Math.abs(box.top+box.height/2-label.top-label.height/2)<1;
+  }),'The optional-argument checkbox is visible and aligned with its label');
   await definitions.getByRole('button',{name:'Theorems',exact:true}).click();
   const theoremList=definitions.locator('.module-theorem-list');
   const creation=theoremList.locator('form');
@@ -383,6 +427,7 @@ async function verifyDocumentModules(browser,url){
   assert.equal(saved,source
     .replace('{amsmath, amssymb}','{amsmath}')
     .replace('{Original title}','{New title}')
+    .replace('[Ligatures=TeX]','[Ligatures=TeX,Scale=1]')
     .replace('\\begin{document}','\\usepackage[margin=2cm]{geometry}\n\\newtheorem{lemma}{Lemma}[section]\n\\usepackage{xcolor}\n\\definecolor{accent}{HTML}{336699}\n\\begin{document}')
     .replace('{before.png}','{figures/after.png}')
     .replace('Small caps and','\\textsc{Small caps} and')
