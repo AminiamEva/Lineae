@@ -286,7 +286,7 @@ function projectBlocks(text, doc, options) {
   let colors=options?.colors??(definitions?colorContext(parsed.start,definitions.packages):null);
   let offset = parsed.start.length, index = 0;
   const blocks = parsed.blocks.map(raw => {
-    const count = importBlocks(raw,{colors,bodyTitle,environmentDefinitions:definitions??undefined,documentClass,engine,...(acronym&&{acronym}),...(glossary&&{glossary})}).length;
+    const count = importBlocks(raw,{colors,bodyTitle,environmentDefinitions:definitions??undefined,documentClass,engine,macroCommands,...(acronym&&{acronym}),...(glossary&&{glossary})}).length;
     const nodes = doc.content.slice(index, index + count);
     const canonical = nodes.map(sourceBlock).join('').trim();
     // A canonical multiline block may have been checked out as CRLF.

@@ -3658,7 +3658,7 @@ function importSegment(block,options,recordRange) {
 
 export function importBlocks(block, options={}, recordRange) {
   if((options.environmentDepth??0)>32)return [rawNode(block)];
-  const style=isUnicodeLatex(options.engine)
+  const style=(!options.engine||isUnicodeLatex(options.engine))
     ?/^\s*(\\bibliographystyle[ \t]*\{([A-Za-z]+)\}[ \t]*(?:%[^\r\n]*)?)(?=[\r\n]|$)/.exec(block):null;
   if(style&&Object.hasOwn(BIBTEX_STYLES,style[2])&&
       !options.environmentDefinitions?.commands?.has('bibliographystyle')&&

@@ -6,7 +6,7 @@ import { parseDocument, replacePlainDocumentText } from '../apps/web/latex/docum
 test('known BibTeX style declarations reserve no layout block and keep their source',()=>{
   const style='\\bibliographystyle {unsrt} % retained';
   const bibliography='\\bibliography{refs}';
-  for(const engine of ['xelatex','lualatex']){
+  for(const engine of [undefined,'xelatex','lualatex']){
     for(const paired of [false,true]){
       const declaration=paired?style+'\r\n'+bibliography:style;
       const source='\\documentclass{article}\n\\begin{document}\r\nFirst paragraph.\r\n\r\n'+
@@ -26,7 +26,12 @@ test('known BibTeX style declarations reserve no layout block and keep their sou
     }
     assert.equal(importBlocks('\\bibliographystyle{customstyle}',{engine})[0].type,'raw');
     assert.equal(importBlocks(style+'\r\nAn attached paragraph.',{engine})[0].type,'raw');
-    assert.equal(importBlocks(style,{engine,macroCommands:new Map([['bibliographystyle',{}]])})[0].type,'raw');
+    const options={engine,macroCommands:new Map([['bibliographystyle',{}]])};
+    const raw=style+'\r\n'+bibliography;
+    const content=importBlocks(raw,options);
+    assert.deepEqual(content.map(node=>node.type),['raw']);
+    const source='\\documentclass{article}\n\\begin{document}\r\n'+raw+'\n\\end{document}\n';
+    assert.equal(sourceProjection(source,{type:'doc',content},options)?.text,source);
   }
 });
 
