@@ -2842,7 +2842,7 @@ function applyMetadataEdit(before,edited) {
 }
 function persistCitationState() {
   const paths = [...projectResourceReferences(source())]
-    .filter(({command,path})=>['bibliography','addbibresource'].includes(command)&&path.endsWith('.bib'))
+    .filter(({command,path,fromDefinition})=>!fromDefinition&&['bibliography','addbibresource'].includes(command)&&path.endsWith('.bib'))
     .map(({path})=>path);
   const metadata = writeBibliographyMetadata(documentParts.start, citationLibrary.exportState({ paths }));
   documentParts.start = metadata;
@@ -3310,25 +3310,26 @@ async function downloadProject(checkPlaceholders=true, snapshot, nameAtSave=file
     const name=safeProjectPath(nameAtSave)?nameAtSave:'lineae.tex';
     const dependencies=[];
     let rootPreamble;
-    const addDependencies=(source,ownerPath,auxiliaryRoot)=>{
+    const addDependencies=(source,ownerPath,auxiliaryRoot,fromDefinition)=>{
+      const add=reference=>dependencies.push(fromDefinition?{...reference,fromDefinition:true}:reference);
       const graphics=auxiliaryRoot===undefined?[...literalGraphicsReferences(source)]:[];
       const raw=new Set(graphics.map(reference=>reference.path));
       const preamble=ownerPath!==name&&auxiliaryRoot===undefined ? (rootPreamble??=parseDocument(text)?.start??'') : '';
       for(const reference of documentResourceReferences(source,assets,{mainFile:name,preamble,auxiliaryRoot})){
-        if(reference.command!=='includegraphics'||!raw.has(reference.path))dependencies.push(reference);
+        if(reference.command!=='includegraphics'||!raw.has(reference.path))add(reference);
       }
       if(auxiliaryRoot!==undefined)return;
-      if(activeEngine==='xelatex')for(const path of attachedPackagePaths(source,ownerPath,assets))dependencies.push({path});
+      if(activeEngine==='xelatex')for(const path of attachedPackagePaths(source,ownerPath,assets))add({path});
       if(!graphics.length)return;
       const overlay=/\.(?:pdf|eps|ps)_tex$/i.test(ownerPath);
       if(activeEngine!=='xelatex'&&!overlay){
-        for(const {path} of graphics)dependencies.push({path});
+        for(const reference of graphics)add(reference);
         return;
       }
       const config=graphicsReferenceConfiguration(source,{engine:activeEngine,ownerPath});
       for(const reference of graphics){
         const resolution=resolveGraphicsReference(reference.path,{ownerPath,config,assets});
-        dependencies.push({path:resolution.status==='resolved'?resolution.path:reference.path});
+        add({...reference,path:resolution.status==='resolved'?resolution.path:reference.path});
       }
     };
     addDependencies(text,name);
@@ -3336,19 +3337,19 @@ async function downloadProject(checkPlaceholders=true, snapshot, nameAtSave=file
     const missing=new Set();
     const expanded=new Set();
     for(const reference of dependencies){
-      const {auxiliaryRoot}=reference;
+      const {auxiliaryRoot,fromDefinition}=reference;
       const wanted=reference.path.replace(/^\.\//,'');
       const actual=assets.has(wanted)?wanted:auxiliaryRoot===undefined?
         [...assets.keys()].find(key=>key.replace(/\.[^./]+$/,'')===wanted):undefined;
-      if(!actual){missing.add(wanted);continue;}
+      if(!actual){if(!fromDefinition)missing.add(wanted);continue;}
       if(actual===name)continue;
       const file=assets.get(actual);
       required.set(actual,file);
       if(readsProjectReferences(reference,actual)){
-        const visit=actual+'\0'+(auxiliaryRoot??'');
+        const visit=actual+'\0'+(auxiliaryRoot??'')+'\0'+Boolean(fromDefinition);
         if(expanded.has(visit))continue;
         expanded.add(visit);
-        addDependencies(await file.text(),actual,auxiliaryRoot);
+        addDependencies(await file.text(),actual,auxiliaryRoot,fromDefinition);
       }
     }
     if(missing.size) {

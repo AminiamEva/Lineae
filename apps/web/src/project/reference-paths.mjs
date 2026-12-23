@@ -477,14 +477,14 @@ export function* literalGraphicsReferences(tex) {
     const value=text.slice(cursor+1,end-1);
     if(token.value==='\\includegraphics'){
       if(!value.trim()||/[\\{}#%~\r\n]/.test(value))continue;
-      yield {command:'includegraphics',path:value.trim()};
+      yield {command:'includegraphics',path:value.trim(),...(token.fromDefinition&&{fromDefinition:true})};
       continue;
     }
     const keyval=stripComments(value);
     let file=null;
     for(const match of keyval.matchAll(/(?:^|,)\s*(?:file|figure)\s*=\s*(?:\{([^{}]*)\}|([^,]*))/g))
       file=(match[1]??match[2]??'').trim();
-    if(file&&!/[\\{}#%~\r\n]/.test(file))yield {command:'epsfig',path:file};
+    if(file&&!/[\\{}#%~\r\n]/.test(file))yield {command:'epsfig',path:file,...(token.fromDefinition&&{fromDefinition:true})};
   }
 }
 

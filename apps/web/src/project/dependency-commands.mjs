@@ -80,6 +80,10 @@ function skipDefinition(source, i, command) {
   return bodyEnd;
 }
 
+function isDefinitionCommand(command){
+  return defFamily.has(command)||newcommandFamily.has(command)||environmentDefinitions.has(command);
+}
+
 export function skippedDependencyCommand(source,command,end,conditionals) {
   if(command==='iffalse')return skipFalseBranch(source,end,conditionals);
   if(command==='newif'){
@@ -87,20 +91,24 @@ export function skippedDependencyCommand(source,command,end,conditionals) {
     if(definition)conditionals.add(definition[1]);
     return end+(definition?.[0].length??0);
   }
-  if(defFamily.has(command)||newcommandFamily.has(command)||environmentDefinitions.has(command))
-    return skipDefinition(source,end,command);
+  if(isDefinitionCommand(command))return skipDefinition(source,end,command);
   return null;
 }
 
 export function* dependencyCommands(source,{groupMath=false}={}) {
   const conditionals=new Set();
-  let skip=0;
+  let skip=0,definitionEnd=0;
   for(const token of sourceStructure(source,{groupMath})){
     if(token.index<skip)continue;
     if(token.kind==='command'){
-      const end=skippedDependencyCommand(source,token.value.slice(1),token.end,conditionals);
-      if(end!==null){skip=end;continue;}
+      const command=token.value.slice(1);
+      const end=skippedDependencyCommand(source,command,token.end,conditionals);
+      if(end!==null){
+        if(isDefinitionCommand(command))definitionEnd=Math.max(definitionEnd,end);
+        else skip=end;
+        continue;
+      }
     }
-    yield token;
+    yield token.index<definitionEnd ? {...token,fromDefinition:true} : token;
   }
 }

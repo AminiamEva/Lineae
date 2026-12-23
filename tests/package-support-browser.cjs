@@ -179,6 +179,7 @@ async function checkProjectArchive(page){
     '\\fi',
     '\\svgpath{{figures/}}',
     '\\NewDocumentCommand{\\unusedListing}{}{\\VerbatimInput{unreferenced.tex}}',
+    '\\def\\archiveListing{\\VerbatimInput{examples/source.tex}}',
     '\\externaldocument[other-]{references/book}',
     '\\begin{document}',
     'Archive package check.',
@@ -186,7 +187,7 @@ async function checkProjectArchive(page){
     '\\input{section/drawing}',
     '\\iffalse\\tcbinputlisting{listing file={unreachable.txt}}',
     '\\includegraphics{unreachable-image}',
-    '\\else\\VerbatimInput{examples/source.tex}\\fi',
+    '\\else\\archiveListing\\fi',
     '\\end{document}',
     '',
   ].join('\n');

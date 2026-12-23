@@ -37,18 +37,19 @@ export function* projectResourceReferences(authored) {
       }
     }
     const first=group(source,at);
+    const reference={command,options,from:token.index,...(token.fromDefinition&&{fromDefinition:true})};
     if(command==='includepdfmerge' && first){
       for(const {semantic} of readOptionList(first.value)){
         const name=unbrace(semantic);
         if(!name || /[{}\\#%\r\n]/.test(name) || name.split(',').every(isPdfPageRange))continue;
-        yield {command,path:/\.[^/]+$/.test(name)?name:name+'.pdf',options,from:token.index};
+        yield {...reference,path:/\.[^/]+$/.test(name)?name:name+'.pdf'};
       }
       continue;
     }
     if(command==='tcbinputlisting' && first){
       const listing=readOptionList(first.value).findLast(option=>option.key==='listing file')?.value;
       const name=listing==null?'':unbrace(listing);
-      if(name && !/[{}\\#%\r\n]/.test(name))yield {command,path:name,options,from:token.index};
+      if(name && !/[{}\\#%\r\n]/.test(name))yield {...reference,path:name};
       continue;
     }
     const value=command==='inputminted'&&first?group(source,trivia(source,first.end)):first;
@@ -65,13 +66,13 @@ export function* projectResourceReferences(authored) {
         if(command==='includepdf')path+='.pdf';
         if(command==='includesvg')path+='.svg';
       }
-      yield {command,path,options,from:token.index};
+      yield {...reference,path};
     }
   }
 }
 
 export function projectDependencies(authored) {
-  return Array.from(projectResourceReferences(authored),reference=>reference.path);
+  return [...projectResourceReferences(authored)].filter(reference=>!reference.fromDefinition).map(reference=>reference.path);
 }
 
 
@@ -167,7 +168,7 @@ function* svgResources(reference,assets,{svgPaths,graphicsPaths,options}) {
   const prefix=(directory?directory+'/':'')+name+'_svg-';
   for(const extension of ['raw.pdf','tex.pdf','tex.pdf_tex']){
     const prepared=prefix+extension;
-    if(assets.has(prepared))yield {path:prepared};
+    if(assets.has(prepared))yield {path:prepared,fromDefinition:reference.fromDefinition};
   }
 }
 
@@ -251,7 +252,7 @@ export function* documentResourceReferences(source,assets,{mainFile='main.tex',p
       yield reference;
       if(command==='includeinkscape' && /\.(?:pdf|eps|ps)_tex$/i.test(path)){
         const companion=referenceFilePath(null,path.slice(0,-4));
-        if(companion && assets.has(companion))yield {path:companion};
+        if(companion && assets.has(companion))yield {path:companion,fromDefinition:reference.fromDefinition};
       }
     }
   }
