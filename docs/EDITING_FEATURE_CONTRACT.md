@@ -216,6 +216,9 @@ surface.
   command.
 - Page setup uses the last literal geometry option affecting each margin. A
   later uniform margin replaces earlier side-specific values in both engines.
+- On both web profiles, the first generated `\lipsum` line starts at the
+  ordinary text position with the same indentation, including `\noindent`.
+  The command remains one source-backed editing atom.
 - Literal preamble settings for `draftwatermark` draw authored page material
   behind the editor in both engines. `firstpage` refers to the first physical
   sheet. The text and small-cap formatting preserve their original TeX.
