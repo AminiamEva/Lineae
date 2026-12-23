@@ -213,7 +213,7 @@ export function xeGeometryRegisters(preamble, stock) {
   const providersAndGeometry=[...providers,...(inputs.length?[{name:'geometry',from:inputs.at(-1).from}]:[])].sort((a,b)=>a.from-b.from);
   for(const provider of providersAndGeometry){
     if(provider.name==='geometry'){
-      const calculated=geometryRegisters(preamble,page);
+      const calculated=geometryRegisters(preamble,page,false);
       frame={...frame,...calculated};
       page={...page,paper:frame.paper,orientation:frame.orientation,twoside:frame.twoside,...pt(frame)};
       continue;
@@ -265,8 +265,10 @@ export function xeGeometryRegisters(preamble, stock) {
   return frame;
 }
 
+const LENGTH_ASSIGNMENT=/^\s*(?:\{\s*(\\[A-Za-z]+)\s*\}|(\\[A-Za-z]+))\s*\{([^{}]*)\}/;
+
 // Geometry solves the total body before subtracting included furniture.
-function geometryRegisters(preamble, stock) {
+function geometryRegisters(preamble, stock, applyFinalLengths=true) {
   const {packages,inputs}=geometryInputs(preamble);
   if(!packages.length&&!inputs.length)return null;
   const diagnostics=packages.filter(record=>record.opaque&&!record.reason.startsWith('Options are not literal')).map(record=>record.reason);
@@ -328,7 +330,7 @@ function geometryRegisters(preamble, stock) {
         const name=/^\s*(?:\{\s*)?(\\[A-Za-z]+)(?![A-Za-z])/.exec(rest)?.[1];
         if(name)newLengths.add(name);
       }else if(token.value==='\\setlength'||token.value==='\\addtolength'){
-        const assignment=/^\s*(?:\{\s*(\\[A-Za-z]+)\s*\}|(\\[A-Za-z]+))\s*\{([^{}]*)\}/.exec(rest);
+        const assignment=LENGTH_ASSIGNMENT.exec(rest);
         const name=assignment?.[1]??assignment?.[2];
         if(newLengths.has(name)){
           if(token.value==='\\setlength')lengths.set(name,assignment[3].trim());
@@ -410,7 +412,29 @@ function geometryRegisters(preamble, stock) {
     const lines=Math.trunc(height/baseline);
     v.text=topSkip+(lines+(2*(height-lines*baseline)>baseline?1:0))*baseline;
   }
-  if(paperWidth<=0||paperHeight<=0||h.text<=0||v.text<=0)diagnostics.push('Non-positive geometry paper or text box');
+  const finalLengths={headheight:headHeight,headsep:headSep,footskip:footSkip,textheight:v.text};
+  // These assignments change live TeX registers after geometry has solved
+  // the page. They do not rerun the solver or move the top of the header.
+  if(applyFinalLengths&&inputs.length&&/\\(?:setlength|addtolength)\b/.test(preamble)){
+    const lastSetup=inputs.at(-1).from;
+    for(const token of staticCommands(preamble)){
+      if(token.value==='\\endinput')break;
+      if(token.index<=lastSetup||!['\\setlength','\\addtolength'].includes(token.value))continue;
+      const assignment=LENGTH_ASSIGNMENT.exec(preamble.slice(token.end));
+      const name=(assignment?.[1]??assignment?.[2])?.slice(1);
+      if(!Object.hasOwn(finalLengths,name))continue;
+      const amount=xeLengthSp(assignment[3]);
+      if(amount===null){
+        diagnostics.push('Unresolved geometry register '+name);
+        continue;
+      }
+      const next=token.value==='\\addtolength'?finalLengths[name]+amount:amount;
+      if(Math.abs(next)>=2**30)diagnostics.push('Unresolved geometry register '+name);
+      else finalLengths[name]=next;
+    }
+  }
+  if(paperWidth<=0||paperHeight<=0||h.text<=0||finalLengths.textheight<=0)
+    diagnostics.push('Non-positive geometry paper or text box');
   const driverOption=ordered.findLast(option=>/^(?:xetex|pdftex|luatex|dvips|dvipdfm|vtex|none|driver)$/.test(option.key));
   const driver=driverOption?.value??driverOption?.key??'xetex';
   if(!['xetex','pdftex'].includes(driver))diagnostics.push('Unverified geometry driver '+driver);
@@ -418,11 +442,12 @@ function geometryRegisters(preamble, stock) {
   const originOffset=stock.originOffset??0;
   const left=h.start+noteInset+originOffset;
   const evenLeft=twoside?h.end+(includeNotes?(marginparWidth??0)+(marginparSep??0):0)+originOffset:left;
-  const top=v.start+includedHead+originOffset;
+  const top=v.start+includedHead+originOffset+finalLengths.headheight-headHeight+finalLengths.headsep-headSep;
   if(left<0||evenLeft<0||top<0)diagnostics.push('Geometry text origin is outside the paper');
   return {diagnostics,driver,showFrame:flag('showframe'),verbose:flag('verbose'),paper,orientation,twoside,paperWidth,paperHeight,evenLeft,
-    textWidth:h.text,textHeight:v.text,left,right:paperWidth-left-h.text,top,bottom:paperHeight-top-v.text,
-    headHeight,headSep,footSkip,marginparWidth,marginparSep,footnoteSep,columnSep};
+    textWidth:h.text,textHeight:finalLengths.textheight,left,right:paperWidth-left-h.text,top,
+    bottom:paperHeight-top-finalLengths.textheight,headHeight:finalLengths.headheight,
+    headSep:finalLengths.headsep,footSkip:finalLengths.footskip,marginparWidth,marginparSep,footnoteSep,columnSep};
 }
 
 export function writePageSetup(preamble, setup = {}, engine) {
