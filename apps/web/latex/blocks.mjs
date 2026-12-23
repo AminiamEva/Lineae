@@ -1579,7 +1579,9 @@ function splitListItems(body) {
 function tableCellContent(text) {
   if(!text.trim())return [{type:'paragraph',content:[]}];
   const blocks=parseDocument(text,{fragment:true})?.blocks.flatMap(raw=>importBlocks(raw));
-  return blocks?.every(node=>node.type==='paragraph')?blocks:null;
+  return blocks?.every(({type,attrs})=>type==='paragraph'||(
+    type==='documentImage'&&attrs?.tikzSource&&!attrs.figure&&!attrs.wrap&&
+    !attrs.captionEnabled&&!attrs.caption&&!attrs.label))?blocks:null;
 }
 
 function paragraphs(text,record) {

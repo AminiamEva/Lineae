@@ -4,7 +4,7 @@ import {nativeEditorRange,sourceOffsetAtEditorPosition} from './editor/native-te
 import {canBeginProseFormula,projectMixedDocument,projectTextDocument} from './editor/native-text/projection.mjs';
 import {tableCellRanges} from './editor/native-text/table-cells.mjs';
 import {decodeProse} from './editor/native-text/prose-runs.mjs';
-import {tableStyleParts,writeTableStyle} from '../latex/table-styles.mjs';
+import {equalGridColumns,resizeGridColumns,tableStyleParts,writeTableStyle} from '../latex/table-styles.mjs';
 import {nativeMathCommandNames,nativeOperatorBody,projectMath} from './editor/native-math/source.mjs';
 import {nativeMathContext} from './editor/native-math/resolve.mjs';
 import {documentMetadata,literalTitleValue,writeDocumentMetadata,nativeTitleSource,writeNativeTitleField} from '../latex/document-metadata.mjs';
@@ -21,7 +21,7 @@ import {savedBoxCommand} from '../latex/text-environments.mjs';
 import {pictureNodeView} from './editor/picture-view.mjs';
 import {insertTableSourceColumn,insertTableSourceRow,mergeTableSourceCells,mergeTableSourceRows,removeTableSourceColumn,removeTableSourceRow,splitTableSourceCell,splitTableSourceRowspan} from '../latex/tabularx.mjs';
 import {editTblrColumn,editTblrRow,mergeTblrCells,mergeTblrRows,splitTblrCell} from '../latex/tblr.mjs';
-import {rasterDrawingRanges,tikzDrawingRanges} from '../latex/images.mjs';
+import {fitCellTikz,rasterDrawingRanges,tikzDrawingRanges} from '../latex/images.mjs';
 import {headingAt} from '../latex/headings.mjs';
 import {desktopEngineToggle,loadLegacyMath,nativeOnlyAcceptance,nativeWorkspaceRequested} from './editor/native-surface/acceptance-mode.mjs';
 import {sameTable} from './editor/native-surface/document-session.mjs';
@@ -88,7 +88,7 @@ import { installContextMenu } from './editor/context-menu.js';
 import { textCommands } from '../latex/inline.mjs';
 import {createMetadataEditor} from './editor/metadata-editor.js';
 import { markerInput, listMarker } from '../latex/list-numbering.mjs';
-import { closeHistory, isHistoryTransaction, undoDepth } from '@tiptap/pm/history';
+import { closeHistory, isHistoryTransaction, redoNoScroll, undoDepth, undoNoScroll } from '@tiptap/pm/history';
 import { StandaloneSourceHistory } from './editor/standalone-source-history.mjs';
 import { NativeTransitionHistory } from './editor/native-transition-history.mjs';
 import { exitCode } from '@tiptap/pm/commands';
@@ -186,7 +186,7 @@ import { installMacWindowShortcuts } from './ui/macos-window-shortcuts.mjs';
 import {latexCompletion} from './ui/latex-completion.mjs';
 import { getLanguage, localize, normalizeLanguage, setLanguage, t } from './ui/i18n.mjs';
 import { TikzEditor } from './tikz/controllers/tikzEditor.js';
-import { openTikzStudio } from './ui/tikz-studio.js';
+import { openTikzStudio, tikzPreambleAddition } from './ui/tikz-studio.js';
 
 await Promise.all([loadLegacyMath(), window.lineaeDesktop?.prepareTitlebar?.()]);
 // Apply the same policy to transient command/dialog fields and editing hosts.
@@ -912,6 +912,10 @@ class PaperTableView extends Table.options.View {
     }
   }
 }
+const defaultTableStretch=1.5;
+function isDefaultGrid(attrs){
+  return attrs.borderMode==='grid'&&attrs.arrayStretch===defaultTableStretch;
+}
 const HistoryTable = Table.extend({
   // Retain the table wrapper without installing the HTML-only column dragger.
   addNodeView(){
@@ -934,9 +938,15 @@ const HistoryTable = Table.extend({
           rect=selectedRect(props.state);
           if(rect.table.attrs.columns && !rect.table.attrs.tabularx && !rect.table.attrs.longtable && !rect.table.attrs.tblr) {
             const from=name==='addColumnAfter'?rect.right:rect.left;
-            const width=paragraphColumnWidths(rect.table.attrs.columns)?.[rect.left];
-            const insert=width?'p{'+width+'pt}':'l';
-            columns=changeTableColumns(rect.table.attrs.columns,from,name==='deleteColumn'?rect.right:from,name==='deleteColumn'?'':insert);
+            const remove=name==='deleteColumn';
+            const to=remove?rect.right:from;
+            const attrs=rect.table.attrs;
+            if(isDefaultGrid(attrs))columns=resizeGridColumns(attrs.columns,from,to);
+            if(!columns){
+              const width=paragraphColumnWidths(attrs.columns)?.[rect.left];
+              const insert=width?'p{'+width+'pt}':'l';
+              columns=changeTableColumns(attrs.columns,from,to,remove?'':insert);
+            }
             if(columns===null)return false;
           }
         }
@@ -966,15 +976,28 @@ function insertDefaultTable(){return insertSizedTable(2,2);}
 function chooseTableSize(event){
   openTableSizePicker(event,editor.view.dom,nativeTexPreview?.hasNativeTextFocus?.()?insertNativeTableFromProse:insertSizedTable);
 }
+function newTableAttributes(cols,attrs){
+  if(!attrs){
+    const root=editor.view.dom;
+    const style=getComputedStyle(root);
+    // Document pixels stay stable across zoom. A two-column page's editor
+    // spans both columns, while a regular tabular fits one column.
+    const width=parseFloat(style.getPropertyValue('--tex-column-width'))||root.clientWidth;
+    // A densely divided narrow page column may have less than 12pt per
+    // cell. Respect the available measure and the requested column count.
+    attrs={columns:equalGridColumns(width,cols,1),arrayStretch:defaultTableStretch};
+  }
+  return {borderMode:'grid',align:'center',...attrs};
+}
 function insertSizedTable(rows,cols,attrs) {
   if(nativeTexPreview?.hasNativeTextFocus?.())return insertNativeTableFromProse(rows,cols,attrs);
   return editor.chain().focus(undefined,{scrollIntoView:false})
     .insertTable({rows,cols,withHeaderRow:false})
-    .updateAttributes('table',{borderMode:'grid',align:'center',...attrs}).run();
+    .updateAttributes('table',newTableAttributes(cols,attrs)).run();
 }
 function insertNativeTableFromProse(rows=2,cols=2,attrs){
   const table=createTable(editor.schema,rows,cols,false);
-  const grid=table.type.create({...table.attrs,borderMode:'grid',align:'center',...attrs},table.content);
+  const grid=table.type.create({...table.attrs,...newTableAttributes(cols,attrs)},table.content);
   const latex=serialize(grid.toJSON()).trimEnd();
   const [parsed]=importBlocks(latex);
   if(parsed?.type!=='table')return false;
@@ -2008,7 +2031,15 @@ function redoDocument() {
 function applyEditorHistory(command,field) {
   if(!field)return editor.commands[command]();
   field.dispatchEvent(new Event('lineae-before-math-history'));
-  try {return editor.commands[command]();}
+  try {
+    const position=field.closest('[data-math-view]')?.getMathPosition?.();
+    const run=command==='undo'?undoNoScroll:redoNoScroll;
+    return run(editor.state,tr=>{
+      // The outer text selection can be pages away from MathLive's caret.
+      const local=Number.isInteger(position)&&tr.steps.every(step=>step.pos===position&&step.attr==='latex');
+      editor.view.dispatch(local?tr:tr.scrollIntoView());
+    });
+  }
   finally {
     field.dispatchEvent(new Event('lineae-after-math-history'));
     if(!field.isConnected && document.activeElement===document.body)editor.view.focus();
@@ -2423,14 +2454,6 @@ function tikzMacroNames(source) {
   return names;
 }
 
-function tikzLibraries(source) {
-  const names = [];
-  for (const match of source.matchAll(/\\usetikzlibrary(?:\[[^\]]*\])?\{([^{}]+)\}/g)) {
-    names.push(...match[1].split(',').map(item => item.trim()).filter(Boolean));
-  }
-  return names;
-}
-
 function applyTikzPreamble(after) {
   const before = documentParts.start;
   if (after === before) return;
@@ -2450,7 +2473,7 @@ function applyTikzPreamble(after) {
   projectExplorer?.changed();
 }
 
-function insertTikzStudioBlock({ libraries = [], macros = [], declarations = '', body = '' } = {},nativeDocument=null) {
+function insertTikzStudioBlock({ macros = [], declarations = '', body = '' } = {},nativeDocument=null) {
   const failed=()=>({error:t('未能插入图形，请核对正文光标和源码。','The drawing could not be inserted. Check the document caret and source.')});
   if(nativeDocument&&editor.state.doc!==nativeDocument)return failed();
   body = body
@@ -2471,37 +2494,25 @@ function insertTikzStudioBlock({ libraries = [], macros = [], declarations = '',
   }
   if (duplicates.length) return { duplicates: [...new Set(duplicates)] };
 
-  const allLibraries = [...new Set([...tikzLibraries(before), ...libraries])]
-    .sort((a, b) => a.localeCompare(b));
-  const sortedMacros = [...macros].sort((a, b) => a.name.localeCompare(b.name)).map(macro => macro.text.trim());
-  const declarationText = String(declarations || '')
+  const staged = declarations
     .replace(/^\s*\\documentclass(?:\[[^\]]*\])?\{[^{}]+\}[^\n]*(?:\r?\n|$)/gm, '')
     .replace(/\\begin\{document\}/g, '')
-    .replace(/\\end\{document\}/g, '')
-    .replace(/^\s*\\usetikzlibrary(?:\[[^\]]*\])?\{[^{}]*\}[ \t]*$/gm, '')
-    .trim();
-  const preambleAdditions = declarationText ? [declarationText] : sortedMacros;
-  if(nativeDocument){
-    const existing=new Set(tikzLibraries(before));
-    const added=allLibraries.filter(name=>!existing.has(name));
-    const lines=[...(added.length?[`\\usetikzlibrary{${added.join(',')}}`]:[]),...preambleAdditions];
-    return insertNativeDrawing(body,lines)?{ok:true}:failed();
+    .replace(/\\end\{document\}/g, '');
+  const addition = tikzPreambleAddition(before, staged);
+  if (nativeDocument) {
+    return insertNativeDrawing(body, addition ? [addition] : []) ? {ok:true} : failed();
   }
-  const beginAt = before.indexOf('\\begin{document}');
-  if (beginAt >= 0) {
-    let preamble = before.slice(0, beginAt)
-      .replace(/\\usetikzlibrary(?:\[[^\]]*\])?\{[^{}]*\}[ \t]*(?:\r?\n)?/g, '');
-    const additions = [
-      allLibraries.length ? `\\usetikzlibrary{${allLibraries.join(',')}}` : '',
-      ...preambleAdditions,
-    ].filter(Boolean).join('\n');
-    const after = preamble.replace(/\s+$/, '') + (additions ? `\n${additions}` : '') + '\n' + before.slice(beginAt);
-    applyTikzPreamble(after);
-  } else {
-    body = [allLibraries.length ? `\\usetikzlibrary{${allLibraries.join(',')}}` : '', ...preambleAdditions, body]
-      .filter(Boolean).join('\n');
+  const beginAt = before.lastIndexOf('\\begin{document}');
+  if (beginAt >= 0 && addition) {
+    applyTikzPreamble(before.slice(0, beginAt) + addition + eolAt(before, beginAt) + before.slice(beginAt));
+  } else if (beginAt < 0 && addition) {
+    body = addition + '\n' + body;
   }
   if (body.trim()) {
+    if(isInTable(editor.state)){
+      const {table,left,right}=selectedRect(editor.state);
+      if(right===left+1&&paragraphColumnWidths(table.attrs.columns))body=fitCellTikz(body);
+    }
     editor.chain().focus().insertContent({
       type: 'documentImage', attrs: { tikzSource: body.trim(), tikzEditor: 'general', centered: true, align: 'center' },
     }).run();
@@ -4082,6 +4093,8 @@ function focusNativeBlockInsertion(block,source,from,path,fragment,splitIncludes
     return;
   }
   if(block.type.name!=='table')return;
+  // Typing immediately after tabbing through the grid is its own undo step.
+  editor.view.dispatch(closeHistory(editor.state.tr));
   const firstCell=projectMixedDocument(source,{fragment,filePath:path,splitIncludes})?.paragraphs
     .find(({tableCell})=>tableCell?.from16===from);
   if(firstCell)nativeTexPreview.preserveSourceCaret({source,path,offset:firstCell.from16},started,'text');
@@ -5245,7 +5258,7 @@ function addNativeTableAxis(axis){
 }
 function nativePackagePatch(root,body,preambleLines=[]){
   const {start,eol}=parseDocument(root,{fragment:true});
-  const packages=resolvePackages(start,body);
+  const packages=resolvePackages(preambleLines.length ? start+eol+preambleLines.join(eol) : start,body);
   const early=packages.filter(rule=>rule.beforeClass).map(({name})=>'\\RequirePackage{'+name+'}');
   const required=[...packages.filter(rule=>!rule.beforeClass).map(({name})=>'\\usepackage{'+name+'}'),
     ...resolveTheoremDeclarations(start,body),...preambleLines.map(line=>line.replace(/\r?\n/g,eol))];
@@ -5304,6 +5317,11 @@ function editNativeTable(operation,style){
   const verticalMerge=mergeStart&&mergeStart.row!==mergeEnd.row;
   const offsetInTable=caret.docOffset-start;
   const wrappers=structured?null:tableStyleParts(original);
+  const append=operation==='appendRow';
+  // An unobservable cell can also stop native navigation. Only extend a
+  // verified grid when this is the actual last cell in the document model.
+  if(append&&(!wrappers||node.attrs.borderMode!=='grid'||
+    cell.row!==node.childCount-1||cell.column!==node.lastChild.childCount-1))return false;
   const body=wrappers?.body??original,bodyFrom=wrappers?.from??0;
   const caretInBody=offsetInTable-bodyFrom;
   const tabularrayCommands={
@@ -5317,9 +5335,9 @@ function editNativeTable(operation,style){
   };
   const columnTableCommands={
     insertRow:()=>insertTableSourceRow(body,cell.row,caretInBody),
-    insertColumn:()=>insertTableSourceColumn(body,cell.row,cell.column,caretInBody),
+    insertColumn:()=>insertTableSourceColumn(body,cell.row,cell.column,caretInBody,isDefaultGrid(node.attrs)),
     deleteRow:()=>removeTableSourceRow(body,cell.row),
-    deleteColumn:()=>removeTableSourceColumn(body,cell.row,cell.column),
+    deleteColumn:()=>removeTableSourceColumn(body,cell.row,cell.column,isDefaultGrid(node.attrs)),
     splitCell:()=>splitTableSourceCell(body,cell.row,cell.column,caretInBody)??
       splitTableSourceRowspan(body,cell.row,cell.column,caretInBody),
     mergeCells:()=>verticalMerge?mergeTableSourceRows(body,mergeStart.row,mergeEnd.row,mergeColumn):
@@ -5336,7 +5354,7 @@ function editNativeTable(operation,style){
     if(!change||!before||!after)return false;
     patch={...change,offset:after.offset+offsetInTable-before.offset};
   }else{
-    patch=(node.attrs.tblr?tabularrayCommands:columnTableCommands)[operation]();
+    patch=(node.attrs.tblr?tabularrayCommands:columnTableCommands)[append?'insertRow':operation]();
     if(patch&&bodyFrom)patch={...patch,from:patch.from+bodyFrom,to:patch.to+bodyFrom,
       ...(patch.offset!==undefined&&{offset:patch.offset+bodyFrom})};
   }
@@ -5345,9 +5363,15 @@ function editNativeTable(operation,style){
   const replacement=decode(raw);
   if(!replacement||style&&!replacement.eq(node.type.create({...node.attrs,...style},node.content)))return false;
   const tr=state.tr.replaceWith(tableFrom,tableFrom+node.nodeSize,replacement);
-  const rowIndex=Math.min(mergeStart?.row??cell.row,replacement.childCount-1),row=replacement.child(rowIndex);
-  const columnIndex=Math.min(mergeColumn??cell.column,row.childCount-1);
-  let next=tableFrom+4+(mergeRange?row.child(columnIndex).firstChild.content.size:deleting?0:position-at.start(depth+3));
+  const rowIndex=append?cell.row+1:Math.min(mergeStart?.row??cell.row,replacement.childCount-1);
+  if(append){
+    const first=tableCellRanges(raw)?.find(entry=>entry.row===rowIndex&&entry.column===0);
+    if(!first||first.text||replacement.attrs.borderMode!=='grid')return false;
+    patch.offset=first.offset;
+  }
+  const row=replacement.child(rowIndex);
+  const columnIndex=append?0:Math.min(mergeColumn??cell.column,row.childCount-1);
+  let next=tableFrom+4+(mergeRange?row.child(columnIndex).firstChild.content.size:deleting||append?0:position-at.start(depth+3));
   replacement.forEach((before,_position,index)=>{if(index<rowIndex)next+=before.nodeSize;});
   row.forEach((before,_position,index)=>{if(index<columnIndex)next+=before.nodeSize;});
   tr.setSelection(TextSelection.create(tr.doc,next));
@@ -5924,6 +5948,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
   richEditor:editor.view.dom,
   reconcileProse:(doc,frame,pages)=>typesetPagination?.reconcileProse(doc,frame,pages),
   titleContext:nativeTitleContext,commitTitle:commitNativeTitle,
+  appendTableRow:()=>editNativeTable('appendRow'),
   titleBodyParagraph:()=>{
     if(projectExplorer?.active||!nativeTitleContext()?.model?.onlyTitle)return null;
     const {state}=editor;

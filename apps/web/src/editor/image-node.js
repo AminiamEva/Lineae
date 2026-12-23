@@ -3,7 +3,7 @@ import { Node, mergeAttributes } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import { t } from '../ui/i18n.mjs';
-import { relativeImageWidth, tikzLooksCircuit, imageBoxGeometry, wrapPlacement, wrapParameters } from '../../latex/images.mjs';
+import { cellTikzPrefix, fitCellTikz, relativeImageWidth, tikzLooksCircuit, imageBoxGeometry, wrapPlacement, wrapParameters } from '../../latex/images.mjs';
 import { rememberAsset, resolveImageAsset, onAssetsChanged } from './project-assets.js';
 import { renderTikz, getTikzPreamble, openTikzStudio, tikzStagingFromPreamble } from '../ui/tikz-studio.js';
 import { TikzEditor } from '../tikz/controllers/tikzEditor.js';
@@ -86,10 +86,11 @@ export function editTikzVisual(editor, position, commit) {
     const tikz = new TikzEditor({ getTextwidthCm: () => width * 2.54 / 96 });
     tikz.open(code => { if (code) apply(code); }, source);
   } else {
+    const fitted=source.startsWith(cellTikzPrefix)&&source.endsWith('}');
     openTikzStudio({
-      initialBody: source,
+      initialBody: fitted?source.slice(cellTikzPrefix.length,-1):source,
       initialLibraries: tikzStagingFromPreamble(getTikzPreamble()),
-      onInsert: ({body})=>apply(body)?undefined:{error:t('未能写回图形，请保留当前修改并核对源码。','The drawing could not be saved. Your edits are still available here.')},
+      onInsert: ({body})=>apply(fitted?fitCellTikz(body):body)?undefined:{error:t('未能写回图形，请保留当前修改并核对源码。','The drawing could not be saved. Your edits are still available here.')},
     });
   }
   return true;

@@ -11,6 +11,7 @@ import { createFormulaField, installMathFieldStyle } from './math-field-style.js
 import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 import { containedMathEdit, mathSourceComments } from './math-align.mjs';
 import {xeMathOptions} from '../typesetting/paragraph-parameters.mjs';
+import {layoutScale} from '../typesetting/layout-geometry.js';
 import {mathArrayRegisters, mathFontDeclaration} from '../typesetting/font-measurement.mjs';
 import {loadLatinModernMath} from '../typesetting/open-type-math-preview.mjs';
 import {parseEnvironmentDefinitions} from '../../latex/environment-definitions.mjs';
@@ -1489,6 +1490,17 @@ export const MathNode = Node.create({
         const keyboard = mathfield?.keyboardDelegate;
         if (keyboard) {
           const focusKeyboard = keyboard.focus;
+          const moveKeyboard = keyboard.moveTo;
+          // A composited page contains MathLive's fixed IME input. Convert the
+          // viewport caret coordinates before the browser scrolls to that input.
+          keyboard.moveTo = (x, y) => {
+            const parent = field.shadowRoot?.querySelector('[part~="keyboard-sink"]')?.offsetParent;
+            if (!parent) return moveKeyboard.call(keyboard, x, y);
+            const rect = parent.getBoundingClientRect(), scale = layoutScale(parent) || 1;
+            return moveKeyboard.call(keyboard,
+              (x - rect.left) / scale - parent.clientLeft,
+              (y - rect.top) / scale - parent.clientTop);
+          };
           keyboard.focus = (...args) => {
             if (!leftDuringFocus || field.matches(':focus-within')) return focusKeyboard.apply(keyboard, args);
             leftDuringFocus = false;
@@ -1500,6 +1512,7 @@ export const MathNode = Node.create({
           };
           field.addEventListener('unmount', () => {
             keyboard.focus = focusKeyboard;
+            keyboard.moveTo = moveKeyboard;
             leftDuringFocus = false;
           }, {once:true});
         }
