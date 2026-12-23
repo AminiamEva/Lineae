@@ -9,6 +9,7 @@ import {columnSpecs} from '../../latex/table-spans.mjs';
 import {wrapParameters,wrapPlacement} from '../../latex/images.mjs';
 import {layoutFancyvrbLineBoxes} from '../../latex/fancyvrb.mjs';
 import {codeListing} from '../../latex/code-listing.mjs';
+import {textCommands} from '../../latex/inline.mjs';
 import {namedFontSizes,listGeometryFor} from '../../latex/typeset-layout.mjs';
 import {englishHyphenation} from './english-hyphenation.mjs';
 import {TextSelection,Plugin,PluginKey} from '@tiptap/pm/state';
@@ -119,7 +120,7 @@ export function layoutListingLineBoxes(profile, {lineWidthPx = 0, measure = null
   const nodeText = nodes => (nodes ?? []).map(node => {
     if (typeof node === 'string') return node;
     if (node?.math !== undefined) return node.math;
-    if (node?.textCommand) return ' ';
+    if (node?.textCommand) return textCommands[node.textCommand] ?? '';
     if (node?.dateCommand) return node.dateCommand.text;
     if (node?.latexStyle || node?.tag || node?.attribute || node?.points) return nodeText(node.children);
     return '';
@@ -135,7 +136,7 @@ export function layoutListingLineBoxes(profile, {lineWidthPx = 0, measure = null
   const nodesWidth = (nodes, style) => (nodes ?? []).reduce((sum, node) => {
     if (typeof node === 'string') return sum + widthOf(node, style);
     if (node?.math !== undefined) return sum + mathWidthEm(node.math) * (style.sizePt ?? layout.fontSizePt ?? 10) * pxPerPt;
-    if (node?.textCommand) return sum + widthOf(' ', style);
+    if (node?.textCommand) return sum + widthOf(textCommands[node.textCommand] ?? '', style);
     if (node?.dateCommand) return sum + widthOf(node.dateCommand.text, style);
     if (node?.latexStyle || node?.tag || node?.attribute || node?.points)
       return sum + nodesWidth(node.children, style);
@@ -1919,7 +1920,7 @@ export function installParagraphLayout(editor,profile){
             continue;
           }
           if (node?.textCommand) {
-            const value = {space: ' ', LaTeX: 'LaTeX', TeX: 'TeX', copyright: '©'}[node.textCommand] ?? '';
+            const value = textCommands[node.textCommand];
             if (value) parent.append(value);
             continue;
           }

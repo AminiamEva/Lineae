@@ -66,6 +66,51 @@ test('default csquotes keep literal quoted words in editable prose and list item
   }
 });
 
+test('kernel section and paragraph signs keep their literal spelling in prose and lists',()=>{
+  const source='\\documentclass{article}\r\n\\begin{document}\n'+
+    'See \\S~2. Then \\P{}\r\n3.\n\n\\begin{enumerate}\r\n'+
+    '\\item Read \\S\r\n  again.\r\n\\item Leave this item alone.\r\n\\end{enumerate}\n\\end{document}\r\n';
+  const parts=parseDocument(source);
+  for(const engine of ['xelatex','lualatex']){
+    const options={engine,environmentDefinitions:loadEnvironmentDefinitions(parts.start,{engine})};
+    const model={type:'doc',content:parts.blocks.flatMap(block=>importBlocks(block,options))};
+    assert.deepEqual(model.content.map(node=>node.type),['paragraph','orderedList'],engine);
+    const signs=content=>content.flatMap(({text,marks})=>marks?.some(m=>m.type==='textCommand')?[text]:[]);
+    assert.deepEqual(signs(model.content[0].content),['§','¶']);
+    const item=model.content[1].content[0].content[0].content;
+    assert.deepEqual(signs(item),['§']);
+    assert.equal(item.at(-1).text,'again.');
+    const after=structuredClone(model);
+    after.content[0].content[0].text='Find ';
+    after.content[1].content[0].content[0].content[0].text='Review ';
+    const patches=richSourceChanges(sourceProjection(source,model,options),after,{editProse:true});
+    assert.equal(patches?.length,2,engine);
+    const edited=patches.toReversed().reduce((text,{from,to,insert})=>text.slice(0,from)+insert+text.slice(to),source);
+    assert.equal(edited,source.replace('See ','Find ').replace('Read ','Review '));
+    const terminal='\\documentclass{article}\r\n\\begin{document}\nEnd at \\S\r\n\\end{document}\n';
+    const endModel={type:'doc',content:parseDocument(terminal).blocks.flatMap(block=>importBlocks(block,options))};
+    const endProjection=sourceProjection(terminal,endModel,options);
+    const typed=structuredClone(endModel);
+    typed.content[0].content.push({type:'text',text:'word'});
+    const insertion=richSourceChanges(endProjection,typed,{editProse:true});
+    assert.ok(insertion?.length,engine);
+    assert.equal(insertion.toReversed().reduce((text,{from,to,insert})=>text.slice(0,from)+insert+text.slice(to),terminal),
+      terminal.replace('\\S','\\S{}word'));
+    const deleted=structuredClone(endModel);
+    deleted.content[0].content.splice(1);
+    deleted.content[0].content[0].text='End at';
+    const deletion=richSourceChanges(endProjection,deleted,{editProse:true});
+    assert.ok(deletion?.length,engine);
+    assert.equal(deletion.toReversed().reduce((text,{from,to,insert})=>text.slice(0,from)+insert+text.slice(to),terminal),
+      terminal.replace(' \\S',''));
+    const definitions=loadEnvironmentDefinitions('\\renewcommand{\\S}{Different}',{engine});
+    assert.equal(importBlocks('See \\S~2.',{engine,environmentDefinitions:definitions})[0].type,'raw');
+    assert.equal(importBlocks('\\begin{enumerate}\\item See \\S~2.\\end{enumerate}',
+      {engine,environmentDefinitions:definitions})[0].type,'raw');
+    assert.equal(importBlocks('See \\Serial.',options)[0].type,'raw');
+  }
+});
+
 test('plain paragraph edits preserve the full document split and mixed newlines',()=>{
   const source='\\documentclass{article}\n\\begin{document}\r\nEnglish on\r\na second line.\n\nOther 中文.\r\n\\end{document}';
   const parsed=parseDocument(source),from=source.indexOf('second');

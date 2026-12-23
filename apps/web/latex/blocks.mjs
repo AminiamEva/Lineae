@@ -1352,6 +1352,7 @@ export function inlineContent(text, groups=false, options={}) {
     groups, paragraphEnd: end && options.paragraphEnd, state, base: declaration, colors: options.colors,
     namedSizes, linespread: namedSizes.linespread, preserveBreakSource: options.preserveBreakSource,
     columnBreaks:options.columnBreaks,fixedAmericanQuotes:fixedQuotes,
+    definedCommands:options.environmentDefinitions?.commands??options.macroCommands,
     ...(acronym && {acronym}),
     ...(glossary && {glossary}),
     ...(options.track && {track: options.track}),
@@ -1598,18 +1599,19 @@ function tableCellContent(text) {
     !attrs.captionEnabled&&!attrs.caption&&!attrs.label))?blocks:null;
 }
 
-function paragraphs(text,record,{listItem=false,fixedQuotes=false}={}) {
+function paragraphs(text,record,{listItem=false,environmentDefinitions}={}) {
   const nodes=[];
+  const options={environmentDefinitions};
   let from=0;
   function append(to){
     const raw=text.slice(from,to),part=raw.trim();
     if(!part)return;
-    const imported=importBlock(part,{fixedAmericanQuotes:fixedQuotes});
+    const imported=importBlock(part,options);
     // A list item starts with a paragraph, but wrapping a mixed selection
     // can leave subsequent headings in the same item.
     const node=imported?.type==='paragraph'||(listItem&&nodes.length&&imported?.type==='heading')
       ? imported
-      : {type:'paragraph',content:inlineContent(part,false,{fixedAmericanQuotes:fixedQuotes}) ?? undefined};
+      : {type:'paragraph',content:inlineContent(part,false,options) ?? undefined};
     record?.(node,nodes.length,from,to);
     nodes.push(node);
   }
@@ -1707,12 +1709,11 @@ function isListEnvironment(name, customLists, definitions) {
 }
 
 function itemParts(content,location,customLists,definitions,depth=1) {
-  const fixedQuotes=content.includes('\\enquote')&&fixedAmericanQuotes(definitions);
   const parts = [];
   let cursor = 0;
   function append(from,to) {
     const nodes=paragraphs(content.slice(from,to),location&&((node,index,start,end)=>
-      location.record(node,[...location.path,parts.length+index],location.offset+from+start,location.offset+from+end)),{listItem:true,fixedQuotes});
+      location.record(node,[...location.path,parts.length+index],location.offset+from+start,location.offset+from+end)),{listItem:true,environmentDefinitions:definitions});
     if(!nodes)return false;
     parts.push(...nodes);
     return true;
@@ -3217,7 +3218,7 @@ export function importBlock(block, options={}) {
       const backed=importTextEnvironment(block,importChildren,{includeQuote:true,documentClass:options.documentClass,declaration:options.declaration??null,environmentDefinitions:options.environmentDefinitions,colors:options.colors,acronym:options.acronym,glossary:options.glossary});
       if(backed)return backed;
     }
-    const content = paragraphs(quote[1]);
+    const content = paragraphs(quote[1],undefined,{environmentDefinitions:options.environmentDefinitions});
     if (!content) {
       const backed=importTextEnvironment(block,importChildren,{...options,includeQuote:true});
       return backed?.content.some(child=>child.type==='raw')&&backed.content.some(child=>child.type!=='raw')

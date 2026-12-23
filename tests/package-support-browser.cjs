@@ -397,6 +397,34 @@ async function checkDefaultQuotes(page,engine,url){
   await checkSource(page,edited);
 }
 
+async function checkKernelSigns(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const original=[
+    '\\documentclass{article}','\\begin{document}','End at \\S','','\\begin{enumerate}',
+    '\\item Read \\P{} below.','\\item Leave the next item untouched.',
+    '\\end{enumerate}','\\end{document}','',
+  ].join('\n');
+  await page.locator('#file').setInputFiles({name:'kernel-signs.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const body=page.locator('.document-page .ProseMirror');
+  const end=body.locator('p').filter({hasText:'End at §'});
+  await end.waitFor();
+  assert.equal(await body.locator('ol li p').first().textContent(),'Read ¶ below.',engine);
+  await end.click();
+  await body.press(process.platform==='darwin'?'Meta+ArrowRight':'End');
+  await page.keyboard.insertText('word');
+  const edited=original.replace('\\S','\\S{}word');
+  await checkSource(page,edited);
+  await body.evaluate(node=>node.editor.commands.undo());
+  await checkSource(page,original);
+  await body.evaluate(node=>node.editor.commands.redo());
+  await checkSource(page,edited);
+  await end.click();
+  await body.press(process.platform==='darwin'?'Meta+ArrowRight':'End');
+  for(let i=0;i<4;i++)await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Backspace');
+  await checkSource(page,original.replace('\\S','word'));
+}
+
 async function checkBibliographyStyle(page,engine,url){
   await openEngineReference(page,url,engine);
   const declaration='\\bibliographystyle {unsrt} % Retain this spelling';
@@ -515,6 +543,7 @@ Reference paragraph.
         await checkPageBreakPriority(breakPage,engine,origin);
         await checkBibliographyStyle(breakPage,engine,origin);
         await checkDefaultQuotes(breakPage,engine,origin);
+        await checkKernelSigns(breakPage,engine,origin);
       }
       finally{await breakPage.close();}
       const projectPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
