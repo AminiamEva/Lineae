@@ -3,7 +3,7 @@ import {documentModule} from '../../latex/module-document.mjs';
 import {packageDeclarations} from '../../latex/packages.mjs';
 import {removePackageFromList} from '../../latex/module-options.mjs';
 import {optionEditor} from './module-option-editor.mjs';
-import {actions,bar,button,choiceRow,element,empty,group,input,local,search,split,status,submit,workspace} from './module-controls.mjs';
+import {actions,bar,button,choiceRow,columns,element,empty,group,input,local,search,split,status,submit,workspace} from './module-controls.mjs';
 import {t} from './i18n.mjs';
 
 const id='package-manager';
@@ -131,7 +131,7 @@ export function installPackageManager(bridge){
       };
       category.control.onchange=draw;
       form.append(element('h3','module-record-name',['加载到导言区','Load into the preamble']),
-        bar(name.root,category.root),catalog,slot,feedback.node,
+        columns(name.root,category.root),catalog,slot,feedback.node,
         actions(button(['取消','Cancel'],()=>showLoad(rows[0]),{quiet:true}),
           button(['加载所选宏包','Load selected package'],null,{type:'submit',primary:true})));
       submit(form,feedback,()=>{
