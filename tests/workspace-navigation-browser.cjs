@@ -1088,6 +1088,7 @@ async function verifyMacStartupCaption(browser,url){
   await mac.close();
   await verifyRecentCommandsAndPaper(browser,url);
   await verifyDocumentModules(browser,url);
+  await require('./engine-presentation-browser.cjs')(browser,url);
   await verifyMacStartupCaption(browser,url);
   await require('./start-page-browser.cjs')(browser,url);
   assert.deepEqual(errors,[]);console.log('PASS: file ribbon, template picker, project navigation, native startup and browser file chooser');

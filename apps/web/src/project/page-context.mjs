@@ -1,9 +1,10 @@
 import {parseDocument} from '../../latex/document.mjs';
+import {isUnicodeLatex} from '../../latex/packages.mjs';
 import {sourceStructure} from '../../latex/source-structure.mjs';
 import {referenceFilePath} from './reference-paths.mjs';
 
 export function projectPageContext(project,current,engine='xelatex'){
-  if(engine==='xelatex'){
+  if(isUnicodeLatex(engine)){
     const declaration=[...sourceStructure(current)].find(token=>token.topLevel && token.value==='\\documentclass');
     const local=declaration && /^\\documentclass\s*(?:\[([^\]]*)\])?\s*\{(subfiles|standalone)\}/.exec(current.slice(declaration.index));
     if(local?.[2]==='standalone')return {preamble:current};

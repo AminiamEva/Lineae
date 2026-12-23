@@ -226,9 +226,9 @@ export function counterProfile(preamble='',engine){
     if(chapters)formats.chapter='\\arabic{chapter}';
     resets.equation=resets.figure=resets.table=null;
   }
-  const stockXe=engine==='xelatex'&&/^(?:report|book|extbook)$/.test(className);
+  const stockClass=(engine==='xelatex'||engine==='lualatex')&&/^(?:report|book|extbook)$/.test(className);
   const openRight=ams ? chapters&&!options.includes('openany')
-    : stockXe ? !options.includes('openany')&&(options.includes('openright')||/book$/.test(className))
+    : stockClass ? !options.includes('openany')&&(options.includes('openright')||/book$/.test(className))
     : options.includes('openright')||((Boolean(classDefaults.openRight)||/book$/.test(className))&&!options.includes('openany'));
   // Standard report/book default to twoside; article stays oneside. The probe
   // shows scrbook, memoir and both tufte classes are twoside by default.

@@ -2446,15 +2446,18 @@ test('step 13 environments open only under their real definition ownership',()=>
     '  \\vspace*{\\stretch{2}}%')],'[2]'),'mismatched local definition');
   for(const option of ['[abc]','[-1]','[1,2]','[\\mylen]'])assert.ok(!vpNode('memoir',[],option),option);
 
-  const luaChildren=source=>importBlocks(source,{engine:'lualatex'});
-  for(const [body,documentClass] of [[fwBody,'exam'],
-    ['\\begin{vplace}[2]\nBody.\n\\end{vplace}','memoir']])
-    assert.equal(importTextEnvironment(body,luaChildren,{includeQuote:true,documentClass,
-      environmentDefinitions:loadEnvironmentDefinitions(''),engine:'lualatex'}),null,
-    'lualatex keeps '+documentClass+' Raw');
-  assert.equal(importTextEnvironment(sideBody,luaChildren,{includeQuote:true,documentClass:'article',
-    environmentDefinitions:loadEnvironmentDefinitions(step13SidePreamble),engine:'lualatex'}),null,
-    'lualatex keeps articleside Raw');
+  for(const [body,documentClass,preamble,name] of [
+    [fwBody,'exam','','EnvFullwidth'],
+    ['\\begin{vplace}[2]\nBody.\n\\end{vplace}','memoir','','vplace'],
+    [sideBody,'article',step13SidePreamble,'articleside'],
+  ]){
+    const engine='lualatex';
+    const environmentDefinitions=loadEnvironmentDefinitions('\\documentclass{'+documentClass+'}\n'+preamble,{engine});
+    const options={includeQuote:true,documentClass,environmentDefinitions,engine};
+    const node=importTextEnvironment(body,source=>importBlocks(source,options),options);
+    assert.equal(node?.attrs.latexEnvironment,name);
+    assert.equal(serialize(node),body,name+' retains its authored wrapper');
+  }
 });
 
 test('step 13 fixtures and corpus samples round-trip with safe edits',()=>{

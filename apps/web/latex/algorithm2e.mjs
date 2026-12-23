@@ -1,3 +1,4 @@
+import {isUnicodeLatex} from './packages.mjs';
 import {sourceStructure, groupEnd} from './source-structure.mjs';
 import {algorithm2eOptionProfile} from './algorithm2e-profile.mjs';
 
@@ -944,7 +945,7 @@ function parseAlgorithm2e(source, options, inline) {
 }
 
 export function importAlgorithm2eBlock(source, options, inline) {
-  if (options.engine && options.engine !== 'xelatex') return null;
+  if (options.engine && !isUnicodeLatex(options.engine)) return null;
   const text = String(source ?? '');
   if (!text.trim()) return null;
   const result = parseAlgorithm2e(text, options ?? {}, inline);

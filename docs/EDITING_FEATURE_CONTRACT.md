@@ -58,7 +58,7 @@ source.
   represented explicitly (see §2).
 - Inline MathLive placeholders (`\placeholder{}`) are editing aids and are
   removed from serialized source (see §7).
-- XeLaTeX editing is definition-aware: environment and package ownership is
+- XeLaTeX and LuaLaTeX editing is definition-aware: environment and package ownership is
   resolved from the document preamble, loaded class/package/style files and
   project files without executing TeX. Local definitions take precedence over
   loaded packages, then classes, then the kernel; conditional, grouped,
@@ -680,7 +680,7 @@ Controls:
   indentation moves focus to Cancel.
 ### 9.1 Provider ownership, literal boundaries and Raw safety (3E)
 
-- XeLaTeX literal environments are resolved against real provider definitions
+- XeLaTeX and LuaLaTeX literal environments are resolved against real provider definitions
   (package/class/local definitions and project files) in load order. The
   editor records provider, parameters, options, begin/end bytes, newline mode
   and support level. Local definitions win; definitions inside literal/example

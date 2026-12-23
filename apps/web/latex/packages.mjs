@@ -4,6 +4,10 @@ import { sourceStructure, groupEnd, BLOCK_3E_ENVIRONMENT_INFO } from './source-s
 import { hyperrefDriver } from './reference-commands.mjs';
 import { listingsConfiguration } from './listings.mjs';
 
+export function isUnicodeLatex(engine) {
+  return engine === 'xelatex' || engine === 'lualatex';
+}
+
 // Each rule describes a feature emitted by the editor or recognized in source.
 // Dependencies are added only when that feature appears in the document body.
 const dependencies = [
