@@ -3,6 +3,7 @@ const {chromium}=require('playwright');
 const {mkdir,mkdtemp,readFile,rm,writeFile}=require('node:fs/promises');
 const {tmpdir}=require('node:os');
 const {basename,dirname,join,resolve}=require('node:path');
+const {setIndentOnSave}=require('./workspace-ui-helpers.cjs');
 const {createXeReferenceServer,openEngineReference}=require('./xe-reference-page.cjs');
 
 const source=String.raw`\documentclass{article}
@@ -227,6 +228,44 @@ async function checkProjectArchive(page){
   }
 }
 
+async function checkProjectVerbatim(page,engine,url){
+  await openEngineReference(page,url,engine);
+  await setIndentOnSave(page,false);
+  const main='\\documentclass{article}\n\\usepackage{fancyvrb}\n'+
+    '\\DefineVerbatimEnvironment{samplecode}{Verbatim}{fontsize=\\small}\n'+
+    '\\begin{document}\n\\input{child}\n\\end{document}\n';
+  const child='\\begin{samplecode}\r\n\\input{literal-text}\r\n\\end{samplecode}\r\n';
+  await page.evaluate(async files=>{
+    const store=await navigator.storage.getDirectory();
+    const folder=await store.getDirectoryHandle('project-verbatim',{create:true});
+    for(const [name,text] of files){
+      const handle=await folder.getFileHandle(name,{create:true}),writer=await handle.createWritable();
+      await writer.write(text);await writer.close();
+    }
+    window.showDirectoryPicker=async()=>folder;
+    window.readProjectVerbatim=async name=>(await (await folder.getFileHandle(name)).getFile()).text();
+  },[['main.tex',main],['child.tex',child]]);
+  await page.evaluate(()=>document.querySelector('#project-open').click());
+  const code=page.locator('[data-file-path="child.tex"] pre code');
+  await code.waitFor();
+  assert.equal(await page.locator('.document-page .ProseMirror').getAttribute('data-paragraph-profile'),engine);
+  assert.equal(await code.textContent(),'\\input{literal-text}');
+  await code.click();
+  await page.keyboard.press('End');
+  await page.keyboard.insertText(' revised');
+  const save=async expected=>{
+    await page.keyboard.press('ControlOrMeta+s');
+    await page.waitForFunction(async expected=>await window.readProjectVerbatim('child.tex')===expected,expected);
+    assert.equal(await page.evaluate(()=>window.readProjectVerbatim('main.tex')),main);
+  };
+  const changed=child.replace('{literal-text}','{literal-text} revised');
+  await save(changed);
+  await page.keyboard.press('ControlOrMeta+z');
+  await save(child);
+  await page.keyboard.press('ControlOrMeta+y');
+  await save(changed);
+}
+
 async function checkBodyTitle(page,engine,url){
   await openEngineReference(page,url,engine);
   const original=String.raw`\documentclass{article}
@@ -277,7 +316,10 @@ Reference paragraph.
       const titlePage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
       try{await checkBodyTitle(titlePage,engine,'http://127.0.0.1:'+server.address().port);}
       finally{await titlePage.close();}
-      console.log('PASS: '+engine+' package fields, formula edits, undo, exact source and archive attachments');
+      const projectPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
+      try{await checkProjectVerbatim(projectPage,engine,'http://127.0.0.1:'+server.address().port);}
+      finally{await projectPage.close();}
+      console.log('PASS: '+engine+' package fields, formula edits, exact source and history, archive attachments and included verbatim');
     }
   }finally{await browser?.close();server.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

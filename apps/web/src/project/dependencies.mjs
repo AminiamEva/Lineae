@@ -3,7 +3,7 @@ import {skippedDependencyCommand} from './dependency-commands.mjs';
 import {literalEnvironmentClose,maskOpaqueSource} from '../../latex/source-structure.mjs';
 export {dependencyMatchesPath,dependencySpelling} from './reference-paths.mjs';
 // Literal-command metadata only. Macro-generated paths and TeX execution remain unresolved.
-export function scanDependencies(source,{subfiles=false}={}) {
+export function scanDependencies(source,{subfiles=false,literalEnvironments}={}) {
   source = maskOpaqueSource(source);
   const dependencies = []; let document = false;
   const conditionals = new Set();
@@ -24,7 +24,7 @@ export function scanDependencies(source,{subfiles=false}={}) {
     while(i<source.length && depth){if(source[i]==='\\'){i+=2;continue;}if(source[i]==='{')depth++;if(source[i]==='}')depth--;if(depth)i++;}
     const value=source.slice(argumentFrom,i);i++;
     if(command==='begin'){
-      const close=literalEnvironmentClose(source,value,i);
+      const close=literalEnvironmentClose(source,value,i,false,literalEnvironments);
       if(close){i=close.end;continue;}
     }
     if(command==='documentclass')document=true;

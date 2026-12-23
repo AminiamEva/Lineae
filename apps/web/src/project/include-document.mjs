@@ -1,5 +1,9 @@
 import {bodyTitleFields} from '../../latex/document-metadata.mjs';
 import {parseDocument} from '../../latex/document.mjs';
+import {loadEnvironmentDefinitions,staticMacroCommands} from '../../latex/environment-definitions.mjs';
+import {colorContext,bodyColorContext} from '../../latex/colors.mjs';
+import {isUnicodeLatex} from '../../latex/packages.mjs';
+import {documentClassFromSource} from '../ui/style-presets.mjs';
 import {eolAt} from '../../latex/eol.mjs';
 import {importEditorBlocks,sourceProjection,prepareSourceTransaction} from '../editor/source-sync.js';
 import {includeEdges,referenceTarget} from './include-operations.mjs';
@@ -14,26 +18,51 @@ export function splicePreamble(updated, oldPreamble, preamble) {
   return updated?.startsWith(oldPreamble) ? preamble + updated.slice(oldPreamble.length) : updated;
 }
 
+function projectResource(project,path){
+  const file=project.files.get(path);
+  return file&&!file.missing ? file.draft??file.bytes??null : null;
+}
+
+export function projectImportContextCurrent(context,project){
+  return !context||[...context.resources].every(([path,value])=>projectResource(project,path)===value);
+}
+
+function rootImportContext(project,preamble,engine,previous){
+  if(!preamble||!isUnicodeLatex(engine))return null;
+  if(previous?.preamble===preamble&&previous.options.engine===engine&&projectImportContextCurrent(previous,project))return previous;
+  const resources=new Map();
+  const environmentDefinitions=loadEnvironmentDefinitions(preamble,{engine,readFile:path=>{
+    const value=projectResource(project,path);
+    resources.set(path,value);
+    return value===null||typeof value==='string'?value:new TextDecoder('utf-8',{fatal:true}).decode(value);
+  }});
+  const options={engine,environmentDefinitions,documentClass:documentClassFromSource(preamble),
+    macroCommands:staticMacroCommands(preamble),colors:colorContext(preamble,environmentDefinitions.packages)};
+  return {preamble,resources,options};
+}
+
 export function regionProjection(region,source,doc){
+  const options={...region.importOptions,fragment:true,bodyTitle:region.bodyTitle};
   if(source.trim()||!(region.continuation||region.beforeReference))
-    return sourceProjection(source,doc,{fragment:true,bodyTitle:region.bodyTitle});
+    return sourceProjection(source,doc,options);
   const count=(source.match(/\r\n|\r|\n/g)??[]).length;
   const separated=source+region.eol.repeat(Math.max(0,2-count));
   const emptyPrefix=region.continuation?separated:'';
   const emptySuffix=region.beforeReference?(region.continuation?region.eol.repeat(2):separated):region.eol;
-  return sourceProjection(source,doc,{fragment:true,emptyPrefix,emptySuffix});
+  return sourceProjection(source,doc,{...options,emptyPrefix,emptySuffix});
 }
 
-function regionFor(text, from, to, file, key, continuation, beforeReference, bodyTitle) {
-  const source = text.slice(from,to);
-  const document = parseDocument(source,{fragment:true});
-  const nodes = document?.blocks.flatMap(block=>importEditorBlocks(block,{bodyTitle})) ?? [{type:'raw',attrs:{source}}];
-  if (!nodes.length) nodes.push({type:'paragraph'});
-  const doc = {type:'doc',content:nodes};
-  const region={key,id:file.id,path:file.path,from,to,doc,continuation,beforeReference,eol:eolAt(text,from),
-    ...(bodyTitle&&{bodyTitle})};
-  region.projection=regionProjection(region,source,doc);
-  return region;
+function populateRegion(region,source){
+  const document=parseDocument(source,{fragment:true});
+  let colors=region.importOptions?.colors;
+  const nodes=document?.blocks.flatMap(block=>{
+    const nodes=importEditorBlocks(block,{...region.importOptions,colors,bodyTitle:region.bodyTitle});
+    colors=bodyColorContext(block,colors);
+    return nodes;
+  })??[{type:'raw',attrs:{source}}];
+  if(!nodes.length)nodes.push({type:'paragraph'});
+  region.doc={type:'doc',content:nodes};
+  region.projection=regionProjection(region,source,region.doc);
 }
 
 const importCommands=/^\\(sub)?(?:import|inputfrom)$/;
@@ -49,13 +78,18 @@ function importedReferences(source, commands, offset) {
   });
 }
 
-export function composeProject(project, rootId, {boundariesOnly=false,repeated='reject',engine}={}) {
-  const result = {rootId,repeated,engine,hasRepeated:false,repeatedFiles:new Set(),bindings:[],regions:[],sources:new Map(),issues:[],content:[]};
+export function composeProject(project, rootId, {boundariesOnly=false,repeated='reject',engine,previousImportContext}={}) {
+  const root=project.file(rootId);
+  const rootDocument=parseDocument(root.draft,{fragment:true});
+  const preamble=rootDocument?.start;
+  const importContext=rootImportContext(project,preamble,engine,previousImportContext);
+  const importOptions=importContext?.options;
+  const literalEnvironments=importOptions?.environmentDefinitions.literalEnvironments;
+  const result = {rootId,repeated,engine,importContext,hasRepeated:false,repeatedFiles:new Set(),bindings:[],regions:[],sources:new Map(),issues:[],content:[]};
   const included = new Map();
   let expanded=0;
-  const preamble=engine==='xelatex' ? parseDocument(project.file(rootId).draft,{fragment:true})?.start : '';
   // shortcut: cover the stock subfiles loader, check its import context before handling custom loaders or subfileinclude.
-  const packages = preamble ? [...staticCommands(preamble)].filter(token=>token.value==='\\usepackage') : [];
+  const packages = engine==='xelatex'&&preamble ? [...staticCommands(preamble)].filter(token=>token.value==='\\usepackage') : [];
   const uses = name => packages.some(({end})=>new RegExp('^\\s*\\{'+name+'\\}').test(preamble.slice(end)));
   const subfiles=uses('subfiles'), imports=uses('import');
   function visit(id, ancestry, importOwner) {
@@ -74,24 +108,25 @@ export function composeProject(project, rootId, {boundariesOnly=false,repeated='
     included.set(id,occurrence+1);
     const source = file.draft;
     result.sources.set(id,source);
-    const document = parseDocument(source,{fragment:true});
+    const document=id===rootId?rootDocument:parseDocument(source,{fragment:true});
     if (!document) { result.issues.push('Invalid TeX: ' + file.path); return; }
     const start = document.start.length;
-    const bodyTitle = !boundariesOnly&&id===rootId?bodyTitleFields(document):null;
+    const bodyTitle=id===rootId?bodyTitleFields(document):null;
     const limit = source.length - document.end.length;
     const commands = subfiles || imports ? [...staticCommands(source.slice(start,limit))] : [];
     const literalStarts = new Set(commands.map(token=>start+token.index));
     let position = start;
     const append = (end,beforeReference=false) => {
       const key=String(result.regions.length);
-      const region=boundariesOnly?{key,id:file.id,path:file.path,from:position,to:end}:
-        regionFor(source,position,end,file,key,position>start,beforeReference,position===start?bodyTitle:null);
+      const region={key,id:file.id,path:file.path,from:position,to:end,continuation:position>start,
+        beforeReference,eol:eolAt(source,position),importOptions,bodyTitle:position===start?bodyTitle:null};
+      if(!boundariesOnly)populateRegion(region,source.slice(position,end));
       if(repeated==='all')region.occurrence=occurrence;
       result.regions.push(region);
       result.content.push({type:'projectRegion',attrs:{regionKey:region.key,path:file.path,trail:[...ancestry].map(parent=>project.file(parent).path)},content:region.doc?.content??[]});
     };
     const nextAncestry = new Set(ancestry).add(id);
-    const references=includeEdges(source,{subfiles});
+    const references=includeEdges(source,{subfiles,literalEnvironments});
     if(imports)references.push(...importedReferences(source.slice(start,limit),commands,start));
     for (const reference of references.sort((left,right)=>left.start-right.start)) {
       const end = reference.end ?? reference.to + 1;

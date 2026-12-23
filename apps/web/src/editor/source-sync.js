@@ -278,14 +278,15 @@ function projectBlocks(text, doc, options) {
   const algorithmSource=/\\begin\{algorithm\*?\}|\\begin\{algorithmic\}|\\listofalgorithms(?![A-Za-z])|\\usepackage(?:\[[^\]]*\])?\{[^}]*\b(?:algorithmicx|algpseudocode|algorithmic)\b|\\algnewcommand(?![A-Za-z])/.test(text);
   const definitions=options?.environmentDefinitions ?? (styled||acronymSource||glossarySource||listingSource||algorithmSource?loadEnvironmentDefinitions(parsed.start,options?.readFile?{readFile:options.readFile}:undefined):null);
   const acronym=acronymSource?createAcronymContext(text,{preamble:parsed.start,environmentDefinitions:definitions}):null;
-  const documentClass=/\\(?:documentclass|LoadClass)(?:\[[^\]]*\])?\{([^{}]+)\}/.exec(parsed.start)?.[1]?.trim().toLowerCase()??null;
+  const documentClass=options?.documentClass??/\\(?:documentclass|LoadClass)(?:\[[^\]]*\])?\{([^{}]+)\}/.exec(parsed.start)?.[1]?.trim().toLowerCase()??null;
   const glossary=glossarySource?createGlossaryContext(text,{preamble:parsed.start,environmentDefinitions:definitions,documentClass}):null;
-  const macroCommands=staticMacroCommands(parsed.start);
+  const macroCommands=options?.macroCommands??staticMacroCommands(parsed.start);
   const bodyTitle=options?.bodyTitle??bodyTitleFields(parsed);
-  let colors=definitions?colorContext(parsed.start,definitions.packages):null;
+  const engine=options?.engine??(definitions?'xelatex':undefined);
+  let colors=options?.colors??(definitions?colorContext(parsed.start,definitions.packages):null);
   let offset = parsed.start.length, index = 0;
   const blocks = parsed.blocks.map(raw => {
-    const count = importBlocks(raw,{colors,bodyTitle,environmentDefinitions:definitions??undefined,documentClass,engine:definitions?'xelatex':undefined,...(acronym&&{acronym}),...(glossary&&{glossary})}).length;
+    const count = importBlocks(raw,{colors,bodyTitle,environmentDefinitions:definitions??undefined,documentClass,engine,...(acronym&&{acronym}),...(glossary&&{glossary})}).length;
     const nodes = doc.content.slice(index, index + count);
     const canonical = nodes.map(sourceBlock).join('').trim();
     // A canonical multiline block may have been checked out as CRLF.

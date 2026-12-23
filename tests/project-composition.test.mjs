@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {composeProject,projectDocumentEdits,splicePreamble} from '../apps/web/src/project/include-document.mjs';
 import {ProjectDocumentSession} from '../apps/web/src/project/document-session.mjs';
+import {loadEnvironmentDefinitions} from '../apps/web/latex/environment-definitions.mjs';
+import {importEditorBlocks} from '../apps/web/src/editor/source-sync.js';
 import {Schema} from '@tiptap/pm/model';
 function fixture(entries){
   const files=new Map(entries.map(([path,draft],i)=>[path,{id:String(i),path,draft,kind:'tex'}]));
@@ -37,6 +39,33 @@ test('body title commands stay with the root when an included file uses the same
     assert.equal(included.doc.content[0].type,'raw');
     assert.equal(owned.projection.text,root.slice(owned.from,owned.to));
     assert.equal(included.projection.text,child);
+  }
+});
+
+test('project regions inherit the root definition of a literal verbatim environment',()=>{
+  const preamble='\\documentclass{article}\n\\usepackage{fancyvrb}\n\\DefineVerbatimEnvironment{samplecode}{Verbatim}{fontsize=\\small}\n';
+  const root=preamble+'\\begin{document}\n\\input{child}\n\\end{document}\n';
+  const child='\\begin{samplecode}\n\\input{literal-text}\n\\end{samplecode}\n';
+  for(const engine of ['xelatex','lualatex']){
+    const environmentDefinitions=loadEnvironmentDefinitions(preamble,{engine});
+    assert.equal(importEditorBlocks(child,{environmentDefinitions,engine})[0].type,'codeBlock');
+    const project=fixture([['main.tex',root],['child.tex',child]]);
+    const session=new ProjectDocumentSession();
+    const composition=session.compose(project,'0',{engine});
+    session.hydrate(composition,{content:composition.content});
+    assert.deepEqual(composition.issues,[],engine);
+    const index=composition.regions.findIndex(region=>region.path==='child.tex');
+    const region=composition.regions[index];
+    assert.equal(region.doc.content[0].type,'codeBlock',engine);
+    const doc=structuredClone({content:composition.content});
+    doc.content[index].content[0].content[0].text='Edited code.';
+    const changes=projectDocumentEdits(composition,doc);
+    assert.equal(changes?.get('0'),root);
+    const edited=child.replace('\\input{literal-text}','Edited code.');
+    assert.equal(changes?.get('1'),edited);
+    project.file('1').draft=edited;
+    assert.ok(session.rebase(session.compose(project,'0',{engine,boundariesOnly:true}),doc));
+    assert.equal(session.changes({content:composition.content})?.get('1'),child);
   }
 });
 

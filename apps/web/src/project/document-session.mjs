@@ -1,14 +1,17 @@
 import {referenceTarget} from './include-operations.mjs';
 import {TextSelection} from '@tiptap/pm/state';
 import {Transform} from '@tiptap/pm/transform';
-import {composeProject,projectDocumentEdits,regionProjection} from './include-document.mjs';
+import {composeProject,projectDocumentEdits,projectImportContextCurrent,regionProjection} from './include-document.mjs';
 
 export class ProjectDocumentSession {
   #composition = null;
   #history = new WeakMap();
   get composition() { return this.#composition; }
   set composition(value) { this.#composition = value; }
-  compose(project, id, options) { return composeProject(project,id,options); }
+  compose(project, id, options) {
+    const previousImportContext=this.#composition?.rootId===id?this.#composition.importContext:null;
+    return composeProject(project,id,{...options,previousImportContext});
+  }
   clear() { this.#composition = null; }
   hydrate(composition, document) {
     for (const [index, region] of composition.regions.entries()) {
@@ -21,13 +24,12 @@ export class ProjectDocumentSession {
   }
   rebase(composition, document) {
     const current=this.#composition;
-    if(!current||!composition||composition.rootId!==current.rootId||
+    if(!current||!composition||composition.rootId!==current.rootId||composition.importContext!==current.importContext||
       composition.regions.length!==document.content.length||composition.regions.length!==current.regions.length)return false;
     for(const [index,region] of composition.regions.entries()){
       const node=document.content[index],before=current.regions[index];
       if(node.type!=='projectRegion'||region.key!==node.attrs.regionKey||region.id!==before.id||
         region.path!==node.attrs.path)return false;
-      Object.assign(region,{continuation:before.continuation,beforeReference:before.beforeReference,eol:before.eol});
     }
     this.hydrate(composition,document);
     return true;
@@ -36,7 +38,7 @@ export class ProjectDocumentSession {
   // indices: a newly inserted nested include shifts every following key.
   refresh(project,state) {
     const current=this.#composition;
-    const next=composeProject(project,current.rootId,{repeated:current.repeated,engine:current.engine});
+    const next=this.compose(project,current.rootId,{repeated:current.repeated,engine:current.engine});
     if(next.issues.length)return {issues:next.issues};
     const {doc,tr,selection}=state;
     const positions=[];
@@ -59,7 +61,8 @@ export class ProjectDocumentSession {
       let node=state.schema.nodeFromJSON(next.content[i]);
       if(old>last){
         const before=current.regions[old];
-        if(current.sources.get(before.id).slice(before.from,before.to)===next.sources.get(region.id).slice(region.from,region.to))
+        if(current.importContext===next.importContext&&
+          current.sources.get(before.id).slice(before.from,before.to)===next.sources.get(region.id).slice(region.from,region.to))
           node=node.copy(doc.child(old).content);
         anchors.push([old,i]);last=old;
       }
@@ -126,7 +129,7 @@ export class ProjectDocumentSession {
     return mirror;
   }
   current(project,composition=this.#composition) {
-    return composition && composition.bindings.every(({reference,owner,id})=>
+    return composition&&projectImportContextCurrent(composition.importContext,project)&&composition.bindings.every(({reference,owner,id})=>
       referenceTarget(project,reference,owner)?.id===id) && composition.regions.every(({id,path})=>{
       const file=project.files.get(path);
       return file?.id===id&&!file.missing&&file.draft===composition.sources.get(id);
@@ -155,7 +158,7 @@ export class ProjectDocumentSession {
     // Lookup by file identity for edits; resolve include edges by path, exactly
     // as in the live project (a sibling may shadow a root-level basename).
     const paths=new Map([...files.values()].map(file=>[file.path,file]));
-    const next=composeProject({files:paths,file:id=>files.get(id)},current.rootId,{repeated:current.repeated,engine:current.engine});
+    const next=this.compose({files:paths,file:id=>files.get(id)},current.rootId,{repeated:current.repeated,engine:current.engine});
     if(next.regions.length!==current.regions.length||next.regions.length!==document.childCount||
       JSON.stringify(next.issues)!==JSON.stringify(current.issues))return null;
     for(const [index,region] of next.regions.entries()){
