@@ -104,11 +104,159 @@
              }
              bib_ran_on = bib_now;
          }
+diff --git a/crates/rtex-core/src/document/lex.rs b/crates/rtex-core/src/document/lex.rs
+--- a/crates/rtex-core/src/document/lex.rs
++++ b/crates/rtex-core/src/document/lex.rs
+@@ -1,4 +1,15 @@
+ //! Source-text helpers for segmentation: comments, verbatim, commands, environments.
++
++use std::borrow::Cow;
++
++fn escaped_control(line: &str, index: usize) -> bool {
++    let preceding_slashes = line.as_bytes()[..index]
++        .iter()
++        .rev()
++        .take_while(|&&byte| byte == b'\\')
++        .count();
++    preceding_slashes % 2 != 0
++}
+
+ /// Strip an unescaped `%` comment from a source line.
+ pub fn strip_comment(line: &str) -> &str {
+@@ -35,7 +46,12 @@
+     let mut b = line.as_bytes().to_vec();
+     let mut i = 0;
+     while let Some(k) = line[i..].find("\\verb") {
+-        let mut j = i + k + "\\verb".len();
++        let start = i + k;
++        let mut j = start + "\\verb".len();
++        if escaped_control(line, start) {
++            i = j;
++            continue;
++        }
+         if j < b.len() && b[j].is_ascii_alphabetic() {
+             // a longer control word (\verbatim)
+             i = j;
+@@ -61,22 +77,59 @@
+     String::from_utf8(b).unwrap_or_else(|_| line.to_string())
+ }
+
+-/// Byte offset of the first `marker` (`\begin{document}`, `\end{document}`) that TeX reads as
+-/// a command: not in a `%` comment, a `\verb` or the body of a verbatim-like environment (a
+-/// chapter that shows a whole document in `verbatim`, a `\verb|\end{document}|`).
++/// Byte offset of the first marker that TeX reads as a command.
+ pub(crate) fn find_command(text: &str, marker: &str) -> Option<usize> {
+-    // the first verbatim-like `\begin{env}` in `vis`: (offset, env, length of the \begin)
+-    fn verbatim_begin(vis: &str) -> Option<(usize, String, usize)> {
++    find_visible(text, is_verbatim_env, |offset, visible| {
++        visible.find(marker).map(|relative| offset + relative)
++    })
++}
++
++/// Preserve source byte offsets while excluding kernel verbatim from the input graph.
++/// Package environments can enable executable escapes, so a name such as Verbatim
++/// or lstlisting alone does not prove that their contents are literal.
++pub(super) fn mask_input_literals(text: &str) -> Cow<'_, str> {
++    if !text.contains("\\verb") && !text.contains("\\begin{verbatim") {
++        return Cow::Borrowed(text);
++    }
++    let mut masked = vec![b' '; text.len()];
++    for (index, byte) in text.bytes().enumerate() {
++        if matches!(byte, b'\r' | b'\n') {
++            masked[index] = byte;
++        }
++    }
++    let _ = find_visible(
++        text,
++        |name| matches!(name, "verbatim" | "verbatim*"),
++        |offset, visible| {
++            masked[offset..offset + visible.len()].copy_from_slice(visible.as_bytes());
++            None
++        },
++    );
++    Cow::Owned(String::from_utf8(masked).expect("visible spans preserve UTF-8"))
++}
++
++fn find_visible(
++    text: &str,
++    is_literal: impl Fn(&str) -> bool,
++    mut find: impl FnMut(usize, &str) -> Option<usize>,
++) -> Option<usize> {
++    fn verbatim_begin(
++        vis: &str,
++        is_literal: &impl Fn(&str) -> bool,
++    ) -> Option<(usize, String, usize)> {
+         let mut from = 0;
+         while let Some(k) = vis[from..].find("\\begin{") {
+             let at = from + k;
+             let name_start = at + "\\begin{".len();
++            from = name_start;
++            if escaped_control(vis, at) {
++                continue;
++            }
+             let close = vis[name_start..].find('}')?;
+             let env = &vis[name_start..name_start + close];
+-            if is_verbatim_env(env) {
++            if is_literal(env) {
+                 return Some((at, env.to_string(), name_start + close + 1 - at));
+             }
+-            from = name_start;
+         }
+         None
+     }
+@@ -85,8 +138,6 @@
+     for line in text.split_inclusive('\n') {
+         let start = off;
+         off += line.len();
+-        // a cursor over the raw line: outside verbatim bodies the line is read as TeX reads it
+-        // (no comments, no \verb arguments); inside one only its \end{env} counts
+         let mut pos = 0;
+         loop {
+             if let Some(env) = verb_env.take() {
+@@ -99,18 +150,24 @@
+                     }
+                 }
+             }
+-            let visible = blank_verb(&line[pos..]);
+-            let visible = strip_comment(&visible);
+-            let m = visible.find(marker);
+-            match (m, verbatim_begin(visible)) {
+-                (Some(mk), Some((bk, _, _))) if mk < bk => return Some(start + pos + mk),
+-                (Some(mk), None) => return Some(start + pos + mk),
+-                (_, Some((bk, env, blen))) => {
+-                    pos += bk + blen;
+-                    verb_env = Some(env);
+-                }
+-                (None, None) => break,
++            let raw = &line[pos..];
++            let blank;
++            let visible = if raw.contains("\\verb") {
++                blank = blank_verb(raw);
++                strip_comment(&blank)
++            } else {
++                strip_comment(raw)
++            };
++            let opening = verbatim_begin(visible, &is_literal);
++            let limit = opening.as_ref().map_or(visible.len(), |(index, _, _)| *index);
++            if let Some(found) = find(start + pos, &visible[..limit]) {
++                return Some(found);
+             }
++            let Some((index, env, length)) = opening else {
++                break;
++            };
++            pos += index + length;
++            verb_env = Some(env);
+         }
+     }
+     None
 diff --git a/crates/rtex-core/src/document/inputs.rs b/crates/rtex-core/src/document/inputs.rs
-index 85d4ba6..7109d90 100644
 --- a/crates/rtex-core/src/document/inputs.rs
 +++ b/crates/rtex-core/src/document/inputs.rs
-@@ -4,10 +4,12 @@ use super::segment::*;
+@@ -1,14 +1,18 @@
+ //! `\\input`, `\\include` and `\\subfile`: which files a text pulls in, loading them, and inlining them.
+
++use super::lex::mask_input_literals;
+ use super::segment::*;
  use super::{FileBuf, IdAllocator, ParaId, SpanKind};
  use std::ops::Range;
 
@@ -116,16 +264,19 @@ index 85d4ba6..7109d90 100644
 -/// (byte range of the command, project-relative target with a `.tex` extension). Absolute
 -/// paths, `..`, and names built from macros are skipped.
 -pub(crate) fn find_inputs(text: &str) -> Vec<(Range<usize>, String, &'static str)> {
+-    let b = text.as_bytes();
 +/// Literal input commands and their selected project-relative paths. Absolute
 +/// paths, parent segments, and names built from macros are skipped.
 +fn find_inputs(
 +    text: &str,
 +    available: impl Fn(&str) -> bool,
 +) -> Vec<(Range<usize>, String, &'static str)> {
-     let b = text.as_bytes();
++    let lexical = mask_input_literals(text);
++    let b = lexical.as_bytes();
      let mut out = Vec::new();
      let mut i = 0;
-@@ -37,7 +39,8 @@ pub(crate) fn find_inputs(text: &str) -> Vec<(Range<usize>, String, &'static str
+     while i < b.len() {
+@@ -37,7 +41,8 @@
                  while j < b.len() && b[j] == b' ' {
                      j += 1;
                  }
@@ -135,7 +286,7 @@ index 85d4ba6..7109d90 100644
                      let Some(close) = text[j..].find('}') else {
                          break;
                      };
-@@ -55,7 +58,7 @@ pub(crate) fn find_inputs(text: &str) -> Vec<(Range<usize>, String, &'static str
+@@ -55,7 +60,7 @@
                      continue;
                  };
                  i = end.max(i);
@@ -144,7 +295,7 @@ index 85d4ba6..7109d90 100644
                      let kind = match name {
                          "input" => "input",
                          "include" => "include",
-@@ -70,30 +73,51 @@ pub(crate) fn find_inputs(text: &str) -> Vec<(Range<usize>, String, &'static str
+@@ -70,30 +75,51 @@
      out
  }
 
@@ -184,12 +335,14 @@ index 85d4ba6..7109d90 100644
      } else {
 -        format!("{t}.tex")
 -    })
-+        None
-+    }
- }
-
+-}
+-
 -/// Files `text` pulls in with `\input`/`\include`/`\subfile`, normalised to project-relative
 -/// paths with a `.tex` extension, in order of appearance.
++        None
++    }
++}
++
 +/// First candidate for each literal input, in source order.
  pub fn input_targets(text: &str) -> Vec<String> {
 -    find_inputs(text).into_iter().map(|(_, t, _)| t).collect()
@@ -204,7 +357,7 @@ index 85d4ba6..7109d90 100644
  }
 
  /// Files read with `\input` (not `\include`) by any of `texts`: LaTeX reads the rest of the
-@@ -104,7 +128,7 @@ pub fn inputted_files(
+@@ -104,7 +130,7 @@
  ) -> std::collections::BTreeSet<String> {
      texts
          .values()
@@ -213,7 +366,7 @@ index 85d4ba6..7109d90 100644
          .filter(|(_, _, kind)| *kind == "input" || *kind == "subfile")
          .map(|(_, t, _)| t)
          .collect()
-@@ -120,7 +144,8 @@ pub fn load_project_files(
+@@ -120,7 +146,8 @@
      let mut files = std::collections::BTreeMap::new();
      let main_text =
          std::fs::read_to_string(root.join(main)).with_context(|| format!("reading {main}"))?;
@@ -223,7 +376,7 @@ index 85d4ba6..7109d90 100644
      files.insert(main.to_string(), main_text);
      while let Some(rel) = queue.pop() {
          if files.contains_key(&rel) || files.len() > 256 {
-@@ -129,7 +154,7 @@ pub fn load_project_files(
+@@ -129,7 +156,7 @@
          let Ok(text) = std::fs::read_to_string(root.join(&rel)) else {
              continue;
          };
@@ -232,7 +385,7 @@ index 85d4ba6..7109d90 100644
          files.insert(rel, text);
      }
      Ok(files)
-@@ -141,12 +166,12 @@ pub fn transitive_inputs(
+@@ -141,12 +168,12 @@
      files: &std::collections::BTreeMap<String, String>,
  ) -> std::collections::BTreeSet<String> {
      let mut seen = std::collections::BTreeSet::new();
@@ -242,14 +395,15 @@ index 85d4ba6..7109d90 100644
      while let Some(rel) = queue.pop() {
 -        if !files.contains_key(&rel) || !seen.insert(rel.clone()) {
 -            continue;
+-        }
+-        queue.extend(input_targets(&files[&rel]));
 +        if seen.insert(rel.clone()) {
 +            queue.extend(input_targets_in(&files[&rel], available));
-         }
--        queue.extend(input_targets(&files[&rel]));
++        }
      }
      seen
  }
-@@ -161,7 +186,7 @@ pub fn expand_inputs(text: &str, files: &std::collections::BTreeMap<String, Stri
+@@ -161,7 +188,7 @@
          }
          let mut out = String::with_capacity(text.len());
          let mut last = 0;
@@ -321,10 +475,12 @@ index cfd847e..f7c62af 100644
 diff --git a/crates/rtex-core/src/document/tests.rs b/crates/rtex-core/src/document/tests.rs
 --- a/crates/rtex-core/src/document/tests.rs
 +++ b/crates/rtex-core/src/document/tests.rs
-@@ -61,6 +61,44 @@ fn input_scanning_and_expansion() {
+@@ -59,6 +59,72 @@
+     );
+     assert_eq!(fb.spans[0].kind, SpanKind::Env);
      assert!(fast_source(&fb, &fb.spans[0], true).ends_with("one.\n{}"));
- }
-
++}
++
 +#[test]
 +fn resolves_dotted_inputs_like_latex() {
 +    use std::{env, fs, process, time};
@@ -363,6 +519,32 @@ diff --git a/crates/rtex-core/src/document/tests.rs b/crates/rtex-core/src/docum
 +    );
 +}
 +
++#[test]
++fn input_graph_ignores_kernel_verbatim_and_preserves_real_inputs() {
++    let text = concat!(
++        "中文 \\verb|\\input{literal-inline}| \\input{live}\r\n",
++        "\\begin{verbatim*}\r\n\\input{literal-block}\r\n\\end{verbatim*}\r\n",
++        "Line break \\\\verb|\\input{after-line-break}|\r\n",
++        "% \\input{comment}\r\n",
++    );
++    let files = std::collections::BTreeMap::from([
++        ("literal-inline.tex".to_owned(), "Wrong inline".to_owned()),
++        ("literal-block.tex".to_owned(), "Wrong block".to_owned()),
++        ("live.tex".to_owned(), "Included".to_owned()),
++        ("after-line-break.tex".to_owned(), "Still included".to_owned()),
++    ]);
++    assert_eq!(input_targets(text), vec!["live.tex", "after-line-break.tex"]);
++    assert_eq!(
++        expand_inputs(text, &files),
++        text.replace("\\input{live}", "Included\n")
++            .replace("\\input{after-line-break}", "Still included\n")
++    );
++    assert_eq!(
++        input_targets(r"\begin{Verbatim}[commandchars=\\\{\}]
++\input{package-escape}
++\end{Verbatim}"),
++        vec!["package-escape.tex"]
++    );
+ }
+
  #[test]
- fn body_setup_statements_come_from_files_the_body_reads() {
-     // defs.tex is read in the preamble only (the server preamble inlines it already),
