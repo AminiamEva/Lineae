@@ -1932,6 +1932,13 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   };
   // Paragraph-spacing fields stay non-enumerable so existing profile snapshots
   // keep their exact shape, as the named-size maps already do.
+  const headMetrics = ownedRegisters
+    ? {headHeight: pt(ownedRegisters.headHeight), headSep: pt(ownedRegisters.headSep)}
+    : geometryClass ?? (CLASS_GROUPS[baseClassName] === 'ams' ? {headHeight: 8, headSep: 14} : null);
+  if (headMetrics) Object.defineProperties(pageLayout, {
+    headHeight: {value: headMetrics.headHeight},
+    headSep: {value: headMetrics.headSep},
+  });
   const parskipWidth = lineSpacing.parskip?.width ?? 0;
   Object.defineProperties(profile, {
     parskip: {value: parskipWidth > 0 ? `${parskipWidth.toFixed(4)}px` : '0pt'},
