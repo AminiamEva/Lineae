@@ -537,6 +537,22 @@ Controls:
   editing of neighboring formulas. The 3F definition-aware path is XeLaTeX
   specific; other engines retain their legacy path.
 
+### 7.5 Editable formula layout
+
+- XeLaTeX and LuaLaTeX use the same classic TeX rules for matrix column
+  gaps, AMS `aligned` rows, multiple integrals and radical sizes. Literal
+  preamble `\setlength` assignments for `\arraycolsep` and `\jot` are
+  read from the active engine branch for preview.
+- An unqualified `unicode-math` setup using Latin Modern Math can paint its
+  fixed glyphs, script alternates and individual vertical variants from the
+  bundled face. Side-script drops follow the selected engine. Other fonts,
+  scoped font overrides and stretch assemblies use the available MathLive
+  preview. The native compilation remains the reference.
+- Box calibration changes the same MathLive drawing used in and out of focus.
+  The editable atoms, caret anchors, undo steps and TeX source are owned by the
+  existing formula editing path. Click a placeholder to fill the corresponding
+  slot, then save or undo and redo through the normal document controls.
+
 ---
 
 ## 8. References, citations, footnotes, index and outline
