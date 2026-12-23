@@ -2332,14 +2332,22 @@ mod tests {
         let table_source = concat!(
             "\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n",
             "\\begin{tabular}{lc}\n & \\textbf{Entry} $\\frac{a}{}$ \\\\\nRow & Value\n\\end{tabular}\n\n",
-            "\\includegraphics[width=18pt]{figures/preview.png}\n\\end{document}\n"
+            "\\includegraphics[width=18pt]{figures/preview.png}\\quad",
+            "\\includegraphics[width=21pt]{figures/second.png}\\quad",
+            "\\includegraphics[width=15pt]{figures/preview.png}\n\\end{document}\n"
         );
         let table = Session::create_snapshot(Snapshot::new(
             table_source, "main.tex".into(),
-            vec![NativeTexFile {
-                path: "figures/preview.png".into(),
-                bytes: include_bytes!("../icons/32x32.png").to_vec(),
-            }],
+            vec![
+                NativeTexFile {
+                    path: "figures/preview.png".into(),
+                    bytes: include_bytes!("../icons/32x32.png").to_vec(),
+                },
+                NativeTexFile {
+                    path: "figures/second.png".into(),
+                    bytes: include_bytes!("../icons/128x128.png").to_vec(),
+                },
+            ],
         ).unwrap()).unwrap();
         let table_info = table.start().unwrap();
         let raw_table = wait_layout(&table, table_info.source_revision);
@@ -2361,11 +2369,24 @@ mod tests {
         assert!(observed_page["dl"]["math_owners"]["fields"].as_array().is_some_and(|fields|
             fields.iter().any(|field| field["owner"] == 93 && field["role"] == "den" && field["empty"] == true)),
             "missing a formula field next to marked prose in the same cell");
-        let image_entries = |page: &Value| page["dl"]["images_info"].as_object().unwrap().values()
-            .map(|entry| entry["file"].as_str().unwrap().replace('\\', "/"))
-            .collect::<Vec<_>>();
+        let image_entries = |page: &Value| {
+            let dl = &page["dl"];
+            let lines = dl["lines"].as_array().unwrap().iter()
+                .flat_map(|line| line["items"].as_array().unwrap());
+            let images = dl["images_info"].as_object().unwrap();
+            let mut placements = dl["other"].as_array().unwrap().iter().chain(lines)
+                .filter(|item| item[0] == "i")
+                .map(|item| {
+                    let x = item[2].as_i64().unwrap();
+                    let index = item[1].as_u64().unwrap().to_string();
+                    let file = images[&index]["file"].as_str().unwrap();
+                    (x, file.rsplit(['/', '\\']).next().unwrap().to_owned())
+                }).collect::<Vec<_>>();
+            placements.sort_by_key(|(x, _)| *x);
+            placements.into_iter().map(|(_, file)| file).collect::<Vec<_>>()
+        };
         for page in [raw_page, observed_page] {
-            assert!(image_entries(page).iter().any(|file| file.ends_with("figures/preview.png")));
+            assert_eq!(image_entries(page), ["preview.png", "second.png", "preview.png"]);
         }
         let drawing_without_markers = |page: &Value| {
             let dl = &page["dl"];

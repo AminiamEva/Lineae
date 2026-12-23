@@ -24,6 +24,53 @@ diff --git a/tex/rtex-dl.lua b/tex/rtex-dl.lua
    local w, h, d = getwhd(box)
    vlist_out(st, box, ox, oy)
    for k, v in pairs(opts.flags or {}) do st.flags[k] = v end
+diff --git a/tex/rtex-capture.lua b/tex/rtex-capture.lua
+--- a/tex/rtex-capture.lua
++++ b/tex/rtex-capture.lua
+@@ -419,15 +419,22 @@
+   end)
+-  return C._rule_index or objnum
++  return C._rule_index
+ end
+ function C.box_image_index(b)
+   local box = tex.box[b]
+   if not box then return nil end
+   for n in node.traverse_id(node.id("rule"), box.head) do
+     if n.subtype == 2 and n.index then return n.index end
+   end
+   return nil
+ end
+-function C.image(index, file, page, pages)
+-  index = C.image_rule_index(index)
++function C.image(file, page, hash, last_object, last_pages)
++  -- The LuaTeX driver keeps the requested image's object in its per-file cache.
++  local driver_image = token.get_macro(file .. " image" .. hash)
++  local object = driver_image and tonumber(driver_image:match("^\\useimageresource%s+(%d+)%s*$"))
++  if not object then return end
++  local index = C.image_rule_index(object)
++  if not index then return end
++  local prior = C.images[tostring(index)]
++  local pages = object == last_object and last_pages or (prior and prior.pages)
+   C.images[tostring(index)] = { index = index, file = file, page = tonumber(page) or 1, pages = pages }
+ end
+diff --git a/tex/latex/rtex-capture.sty b/tex/latex/rtex-capture.sty
+--- a/tex/latex/rtex-capture.sty
++++ b/tex/latex/rtex-capture.sty
+@@ -56,7 +56,11 @@
+ % Map image resource indices to files so IMAGE display-list items can name their source.
+ \AddToHook{package/graphicx/after}{%
+   \AddToHook{cmd/Gin@setfile/after}{%
+-    \directlua{rtex_capture.image(\number\lastsavedimageresourceindex,
+-      "\luaescapestring{\Gin@base\Gin@ext}", "\luaescapestring{\Gin@page}",
+-      \number\lastsavedimageresourcepages)}}}
++    \ifGin@draft\else
++      \ifcsname Gin@attr@hash\endcsname
++        \directlua{rtex_capture.image("\luaescapestring{\Gin@base\Gin@ext}",
++          "\luaescapestring{\Gin@page}", "\luaescapestring{\Gin@attr@hash}",
++          \number\lastsavedimageresourceindex, \number\lastsavedimageresourcepages)}%
++      \fi
++    \fi}}
+ \endinput
 --- a/crates/rtex-core/src/eligibility/scan_envs.rs
 +++ b/crates/rtex-core/src/eligibility/scan_envs.rs
 @@ -14,6 +14,13 @@
