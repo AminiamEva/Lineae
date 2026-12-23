@@ -290,6 +290,18 @@ surface.
 
 - Insert default table: 2×2, no header row, via ribbon `table`, command menu
   `table`, `Mod+Shift+6` (`editor.insertTable`), or `insertTable` command.
+- New grids share the text column width equally across TeX paragraph
+  columns with a 1.5 row stretch. Spaces stay editable and words wrap at
+  the cell edge. More lines increase the row height without adding rows.
+  Drawing a table uses the dragged size. Dragging a divider or corner
+  reserves space for a full-width character where the page allows it.
+- In standard grids, Tab in the last cell adds a row and enters its first
+  cell. Native editing requires a verified last cell and a safe source patch.
+  Default grid column edits redistribute the available width.
+- In a paragraph column, inserting a standalone TikZ Studio drawing fits
+  oversized pictures to the cell without enlarging smaller ones. Load TikZ
+  before its libraries. Reopening keeps the drawing and surrounding text
+  editable. A hard break in prose must not change a drawing's own line breaks.
 - Supported table families: restricted `tabular`, plus `tabularx`, `tblr`,
   `nicematrix` and `longtable` adapters. Source-backed tables retain their
   original source ranges; edits patch only the changed cell/row/column where
@@ -302,6 +314,8 @@ surface.
   rule width.
 - Context menu when inside a table: insert row below, insert column right,
   delete row, delete column, delete table, plus reference/label actions.
+  Resizable grids also offer insert above and left. Unequal paragraph
+  columns can be distributed evenly, including recovery of narrow legacy grids.
 - Hover handles on the paper: clicking the handle at the left of a table
   selects the whole table; the `+` at the row bottom inserts a row below; the
   `+` at the column right inserts a column right. They hide on leave/scroll/
@@ -552,6 +566,10 @@ Controls:
   The editable atoms, caret anchors, undo steps and TeX source are owned by the
   existing formula editing path. Click a placeholder to fill the corresponding
   slot, then save or undo and redo through the normal document controls.
+- In a zoomed document, typing or deleting after IME composition and undoing
+  or redoing edits within a visible formula keep the viewport stable. If a
+  focused display formula moves across a page break during layout, keep it
+  at the same screen height within the available scroll range.
 
 ---
 

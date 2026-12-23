@@ -2285,7 +2285,24 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // visible position and put it back before the next paint.
     const preserveScrollX = viewport.scrollLeft;
     const preserveScrollY = viewport.scrollTop;
+    // A small change in formula height can move the entire display across a
+    // page break. Keep the visible, focused field at its previous screen Y.
+    const field = document.activeElement;
+    let anchor;
+    if (mode === 'pages' && field?.matches('.math-display math-field') && editable.contains(field)) {
+      const top = field.getBoundingClientRect().top, scale = field.lineaePointerScale();
+      const bounds = viewport.getBoundingClientRect();
+      if (top * scale >= bounds.top && top * scale < bounds.bottom)
+        anchor = {top, scale, sheet:paperIndex(top)};
+    }
     const restoreScroll = () => {
+      if (anchor && document.activeElement === field) {
+        const top = field.getBoundingClientRect().top;
+        if (paperIndex(top) !== anchor.sheet) {
+          viewport.scrollTo(preserveScrollX, viewport.scrollTop + (top - anchor.top) * anchor.scale);
+          return;
+        }
+      }
       // A shorter sheet can clamp a positive offset, but cannot clamp zero.
       // Reading scrollTop after publishing the new plan would synchronously
       // lay out every page again on the very first frame of a manuscript.

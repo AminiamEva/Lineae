@@ -67,7 +67,7 @@ async function verify(browserType,url){
     await page.locator('[data-source-mode=split]').click();
     const source=page.locator('.tex-code .cm-content').first();
     const readSource=()=>source.evaluate(el=>el.cmView.view.state.doc.toString());
-    assert.ok((await readSource()).includes('\\begin{tabular}{|l|l|l|l|l|}'));
+    assert.match(await readSource(),/\\begin\{tabular\}\{\|(?:p\{[\d.]+pt\}\|){5}\}/);
     await page.locator('[data-source-mode=body]').click();
     await paper.evaluate(el=>el.editor.commands.undo());
     assert.equal(await table.count(),0);
@@ -173,6 +173,55 @@ async function verify(browserType,url){
     const newFrame=await paper.boundingBox();
     assert.ok(Math.abs((reopened.x-newFrame.x)-(moved.x-frame.x))<2&&
       Math.abs((reopened.y-newFrame.y)-(moved.y-frame.y))<2,JSON.stringify({moved,reopened,frame,newFrame}));
+    await load('\\documentclass{article}\n\\usepackage[UTF8]{ctex}\n\\begin{document}\nTyping here\n\\end{document}');
+    await paper.getByText('Typing here').first().click();
+    await page.keyboard.press(process.platform==='darwin'?'Meta+ArrowRight':'End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ControlOrMeta+Shift+6');
+    await table.waitFor();
+    const sizes=()=>table.evaluate(t=>({
+      page:t.closest('.ProseMirror').clientWidth,width:t.offsetWidth,
+      cells:[...t.rows[0].cells].map(c=>c.offsetWidth),
+      rows:[...t.rows].map(r=>r.offsetHeight),
+    }));
+    const initial=await sizes();
+    assert.ok(Math.abs(initial.width-initial.page)<2,JSON.stringify(initial));
+    assert.equal(initial.cells.length,2);
+    assert.ok(Math.abs(initial.cells[0]-initial.cells[1])<=1);
+    assert.equal(initial.rows.length,2);
+    assert.ok(initial.rows[0]>20);
+    const phrase='These words stay in one cell and wrap naturally when they reach its edge.';
+    await page.keyboard.type('These words');
+    assert.deepEqual(await sizes(),initial,'ordinary spaces do not force line breaks');
+    await page.keyboard.type(phrase.slice('These words'.length));
+    const grown=await sizes();
+    assert.ok(grown.rows[0]>initial.rows[0]);
+    assert.deepEqual(grown.cells,initial.cells);
+    assert.equal(grown.rows[1],initial.rows[1]);
+    await page.keyboard.press('Tab');
+    const chinese='中文内容写到列边界时自动折行，所在行随文字增加而增高。'.repeat(3);
+    await page.keyboard.insertText(chinese);
+    assert.ok((await sizes()).rows[0]>grown.rows[0]);
+    assert.deepEqual((await sizes()).cells,initial.cells);
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('D');
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('E');
+    const expected=[phrase,chinese,'','D','E',''];
+    assert.deepEqual(await table.locator('td').allTextContents(),expected);
+    const filled=await sizes();
+    await page.locator('[data-source-mode=split]').click();
+    const wrapped=await readSource();
+    assert.ok(wrapped.includes(phrase)&&wrapped.includes(chinese));
+    assert.equal(wrapped.match(/\\hline/g).length,4);
+    assert.doesNotMatch(wrapped,/\\newline/);
+    await page.locator('[data-source-mode=body]').click();
+    await load(wrapped.replace('Typing here','Reopened grid'));
+    await paper.getByText('Reopened grid').first().waitFor();
+    assert.deepEqual(await table.locator('td').allTextContents(),expected);
+    assert.deepEqual(await sizes(),filled,'reopening preserves the wrapping grid');
+
     assert.deepEqual(errors,[]);
     console.log('PASS',browserType.name(),'table grid, draw, resize, move, split, reload, edit and undo');
   }finally{await browser.close();}

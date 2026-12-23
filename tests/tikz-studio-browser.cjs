@@ -96,6 +96,9 @@ assert.equal((await readDrawing()).tikzEditor,'general','general TikZ uses the s
 assert.doesNotMatch(inserted, /\\documentclass|\\begin\{document\}|\\end\{document\}/);
 assert.doesNotMatch(inserted, /\\usepackage|\\usetikzlibrary|\\newcommand/);
 assert.match(inserted, /\\begin\{tikzpicture\}/);
+const preamble=await page.locator('.ProseMirror').evaluate(element=>element.editor.state.doc.attrs.layoutPreamble);
+assert.ok(preamble.includes(knotLibraries),'TikZ package, libraries and user macro stay in declaration order');
+assert.equal(preamble.match(/\\usepackage\{tikz\}/g)?.length,1);
 await page.locator('.document-image-tikz svg').waitFor({state:'visible',timeout:120000});
 await page.locator('.document-image-tikz').first().dblclick();
 await page.locator('.tikz-studio-window').waitFor({state:'visible'});

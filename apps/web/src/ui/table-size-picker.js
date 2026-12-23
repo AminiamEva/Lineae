@@ -1,4 +1,5 @@
 import {measurePage} from '../editor/caret-motion.js';
+import {equalGridColumns} from '../../latex/table-styles.mjs';
 import {t} from './i18n.mjs';
 import {installRovingFocus} from './keyboard-nav.mjs';
 
@@ -131,10 +132,8 @@ function drawTable(paper,insert){
       const {width,height,rows,cols}=measure(e);
       close();
       if(width<28||height<line)return;
-      // Standard tabular uses two 6pt separations per column and .4pt rules.
-      const points=(width*72.27/96-.4*(cols+1))/cols-12;
       const stretch=Math.max(1,(height-.4*(rows+1)*96/72.27)/(line*rows));
-      insert(rows,cols,{columns:(`p{${points.toFixed(2)}pt}`).repeat(cols),arrayStretch:Number(stretch.toFixed(2))});
+      insert(rows,cols,{columns:equalGridColumns(width,cols),arrayStretch:Number(stretch.toFixed(2))});
     };
   },{once:true});
 }

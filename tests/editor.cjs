@@ -555,7 +555,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     const source=await page.locator('.tex-code .cm-content').innerText();
     assert.match(source,/\\begin\{tabular\}/);
     assert.match(source,/\\hline/,'New tables export their grid rules');
-    assert.match(source,/\|l\|/,'New tables export vertical rules');
+    assert.match(source,/\|p\{[\d.]+pt\}\|/,'New tables export wrapping columns with vertical rules');
     await page.locator('[data-source-mode="body"]').click();
     assert.ok(await paper.locator('table').count());
     await paper.locator('p').last().click();

@@ -60,7 +60,12 @@ function styledInline(children,depth=0){
 // runs the re-import would re-attribute to the separator (that drift made a
 // canonical document stop being a parse fixpoint).
 function canonicalChild(parent,child,index,children) {
-  let value = inlineSource(children,index);
+  // Only a paragraph break node needs the cell-safe command. A literal
+  // double backslash inside a drawing or formula belongs to that environment.
+  const cellBreaks=child.type==='paragraph'&&['tableCell','tableHeader'].includes(parent.type)&&
+    child.content?.some(node=>node.type==='hardBreak');
+  let value = cellBreaks ? serialize({...child,content:child.content.map(node=>
+    node.type==='hardBreak'?{...node,attrs:{source:'\\newline '}}:node)}) : inlineSource(children,index);
   // These containers trim TeX separators around each item/cell. Protect
   // literal paragraph-end spaces without rewriting ordinary source paragraphs.
   if (child.type==='paragraph' && ['listItem','descriptionItem','tableCell','tableHeader'].includes(parent.type) &&
@@ -600,10 +605,7 @@ export function serialize(node, options) {
     case 'tableRow': return (node.content??[]).map(cell => serialize(cell)).join(' & ') + ' \\\\\n';
     case 'tableCell':
     case 'tableHeader': {
-      // A hard break inside a cell is a cell line break: `\\` there would end
-      // the table row, so use the \newline command the import accepts back.
-      const value = content.trim().replace(/\\\\\n/g,'\\newline ');
-      return wrapCell(value,node.attrs.colspan??1,node.attrs.rowspan??1,node.attrs.align);
+      return wrapCell(content.trim(),node.attrs.colspan??1,node.attrs.rowspan??1,node.attrs.align);
     }
     default: return content;
   }
