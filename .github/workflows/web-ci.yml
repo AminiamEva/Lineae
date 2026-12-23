@@ -81,6 +81,13 @@ jobs:
         run: node tests/maketitle-date-browser.cjs
       - name: xeCJK paragraph reference
         run: node tests/xecjk-layout-browser.cjs
+      - name: CJK heading faces and font measurements
+        run: |
+          node tests/chinese-heading-face-browser.cjs
+          node tests/chinese-heading-browser.cjs
+          node tests/chinese-book-heading-browser.cjs
+          node tests/pr56-heading.browser.cjs
+          node tests/xe-page-parity-browser.cjs
       - name: Pagination idempotency across modes
         run: node tests/pagination-idempotency-browser.cjs
       - name: Document status counts and compact controls
@@ -182,7 +189,8 @@ jobs:
         run: |
           node --test tests/latex.test.mjs tests/config.test.mjs tests/keybindings.test.mjs \
             tests/ui/i18n.test.mjs tests/typeset-layout.test.mjs tests/release-policy.test.mjs \
-             tests/project-native-bridge.test.mjs
+             tests/project-native-bridge.test.mjs tests/chinese-profile.test.mjs \
+             tests/chinese-layout-profile.test.mjs tests/font-measurement.test.mjs tests/pr56-heading.test.mjs
           node --test tests/native-math-baseline.test.mjs
           node --test tests/bug-*.test.mjs tests/stage05-*.test.mjs tests/stage07-formula-deletion.test.mjs tests/table-selection.test.mjs tests/unknown-env.test.mjs
           bash -n apps/desktop/scripts/publish-preview.sh
@@ -195,6 +203,9 @@ jobs:
           node tests/shortcut-priority-browser.cjs
 
           node tests/enable-ctex-browser.cjs
+          node tests/chinese-heading-face-browser.cjs
+          node tests/chinese-heading-browser.cjs
+          node tests/xe-page-parity-browser.cjs
       - name: Record exact validated frontend
         run: node scripts/ci/web-artifact.mjs record
       - name: Upload validated frontend for Pages
