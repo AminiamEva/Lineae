@@ -5626,13 +5626,14 @@ function insertNativeImages(grouped,replacement){
         const {id}=await project.importAsset(path,bytes);
         imported.push({id,path});
       }
-      if(project)setProjectAssets(project);
+      if(project)setTimeout(()=>{if(projectExplorer?.model===project)setProjectAssets(project);},0);
       if(!current())return;
       const accepted=replacement?replaceNativeRaster(replacement,images[0].path,project):
         insertNativeDocumentBlock(editor.schema.nodeFromJSON(node),latex);
       if(!accepted)return;
       applied=true;
-      if(project)setProjectAssets(project);else for(const {path,file} of images)rememberAsset(path,file);
+      if(project)setTimeout(()=>{if(projectExplorer?.model===project)setProjectAssets(project);},0);
+      else for(const {path,file} of images)rememberAsset(path,file);
       nativeTexPreview.refocusTextInput();
     }catch(error){
       sourceView.error(error?.message??String(error));
@@ -6977,7 +6978,6 @@ projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.proble
   },
   open(file) {
     clearFileConflict();
-    setProjectAssets(projectExplorer?.model ?? null);
     documentGeneration++;
     projectFileKind = file.kind;
     returnedDraft = undefined; syncPending = false;
@@ -7016,7 +7016,7 @@ projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.proble
     startPage?.finish();
   },
   saved(text) { savedSource = text; sourceView.refresh(); },
-  changed() { setProjectAssets(projectExplorer?.model ?? null);nativeTexPreview?.refresh();sourceView.updatePackageProblems(); },
+  changed() { nativeTexPreview?.refresh();sourceView.updatePackageProblems(); },
   error:reportFileError,
   end() {
     setProjectAssets(null);
