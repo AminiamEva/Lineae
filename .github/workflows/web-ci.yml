@@ -145,6 +145,10 @@ jobs:
         run: node tests/project-browser.cjs
       - name: Project session regressions
         run: node tests/file-tree-sessions.cjs
+      - name: Start page recents and project close
+        run: |
+          node tests/start-page-browser.cjs
+          node tests/project-recents-browser.cjs
       - uses: actions/upload-artifact@v4
         if: always() && hashFiles('test-results/*.png') != ''
         with:
