@@ -306,6 +306,7 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
   }
   const exerciseOwner=isUnicodeLatex(engine)&&environmentDefinitions
     ? exerciseEnvironmentOwner(open[1],environmentDefinitions) : null;
+  if(exerciseOwner?.packageIssue)return null;
   // qhas question/Mquestion are local \NewEnviron definitions. Their body is
   // ordinary text/math; the tcolorbox wrapper of Mquestion stays an opaque
   // definition fact and is not rebuilt here.

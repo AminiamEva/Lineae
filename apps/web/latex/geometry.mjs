@@ -2,6 +2,7 @@ import {eolAt} from './eol.mjs';
 import {packageDeclarations,readOptionList} from './packages.mjs';
 import {groupEnd,staticCommands} from './source-structure.mjs';
 import {classPageRegisters} from './typearea.mjs';
+import {examClassProfile} from './exam-class.mjs';
 
 export const PAGE_PAPERS = Object.freeze({
   a3: { width: '297mm', height: '420mm' },
@@ -134,7 +135,8 @@ export function readPageSetup(preamble = '', engine) {
     [...parseOptions(match?.[1]), ...parseOptions(command?.value)];
   const geometryPresent = declarationInputs?Boolean(declarationInputs.inputs.length):Boolean(match || command);
   const options = geometryPresent ? geometryOptions : classOptions;
-  const layoutOptions = [...classOptions, ...geometryOptions];
+  const exam = authoredLayout ? examClassProfile(classDeclaration?.[2], classOptions) : null;
+  const layoutOptions = [...(exam ? [exam.pageLayout.paper + 'paper'] : classOptions), ...geometryOptions];
   const standard = authoredLayout && !geometryPresent && /^(?:article|report|book|extarticle|extbook|amsart|amsbook|amsproc)$/.test(classDeclaration?.[2]);
   const ams = standard && /^ams(?:art|book|proc)$/.test(classDeclaration?.[2]);
   const paperOption = ams
@@ -150,13 +152,20 @@ export function readPageSetup(preamble = '', engine) {
   // article defaults. A class paper outside PAGE_PAPERS (tufte b5) carries its
   // own custom size.
   if (authoredLayout && !geometryPresent) {
+    const mm = pt => (pt * 25.4 / 72.27).toFixed(3) + 'mm';
+    if (exam) {
+      const {paperHeight,textHeight,topMargin,rightMargin,leftMargin} = exam.pageLayout;
+      return {paper, orientation, margin: 'custom', margins: {
+        top: mm(topMargin), right: mm(rightMargin),
+        bottom: mm(paperHeight - textHeight - topMargin), left: mm(leftMargin),
+      }};
+    }
     const registers = classPageRegisters(preamble);
     const custom = registers?.paper === 'custom' ? registers.customSize : null;
     if (registers && !registers.diagnostics.length && (PAGE_PAPERS[registers.paper] || custom)) {
-      const mm = sp => (sp / 65536 * 25.4 / 72.27).toFixed(3) + 'mm';
       return { paper: registers.paper, orientation: registers.orientation, margin: 'custom',
-        margins: { top: mm(registers.top), right: mm(registers.right),
-          bottom: mm(registers.bottom), left: mm(registers.left) },
+        margins: { top: mm(registers.top / 65536), right: mm(registers.right / 65536),
+          bottom: mm(registers.bottom / 65536), left: mm(registers.left / 65536) },
         ...(custom && { customSize: custom }) };
     }
   }

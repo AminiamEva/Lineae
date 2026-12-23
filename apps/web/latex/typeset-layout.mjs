@@ -1497,7 +1497,7 @@ const FRAME_CLASSES = new Set(['article', 'report', 'book', 'minimal', 'extartic
   'scrartcl', 'scrreprt', 'scrbook', 'scrguide', 'memoir', 'scrlttr2',
   'artikel3', 'mwrep', 'tufte-book', 'tufte-handout', 'amsart', 'amsbook', 'amsproc',
   'beamer', 'ieeetran', 'elsarticle', 'europasscv', 'moderncv', 'revtex4-1', 'letter',
-  'llncs', 'aastex701', 'apa6e', 'powerdot', 'protocol', 'seminar']);
+  'llncs', 'aastex701', 'apa6e', 'powerdot', 'protocol', 'seminar', 'exam']);
 function paragraphContext(preamble, declaration, rawClassName, classSizeAuthoritative, pageLayout, indent, baseline) {
   const source = texDeclarations(preamble);
   const geometry = /\\usepackage(?:\[[^\]]*\])?\{[^}]*\bgeometry\b[^}]*\}/.test(source) || /\\geometry\s*\{/.test(source);
@@ -1936,7 +1936,8 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   // keep their exact shape, as the named-size maps already do.
   const headMetrics = ownedRegisters
     ? {headHeight: pt(ownedRegisters.headHeight), headSep: pt(ownedRegisters.headSep)}
-    : geometryClass ?? (CLASS_GROUPS[baseClassName] === 'ams' ? {headHeight: 8, headSep: 14} : null);
+    : (rawClassName === 'exam' && specialized?.geometry) ||
+      (geometryClass ?? (CLASS_GROUPS[baseClassName] === 'ams' ? {headHeight: 8, headSep: 14} : null));
   if (headMetrics) Object.defineProperties(pageLayout, {
     headHeight: {value: headMetrics.headHeight},
     headSep: {value: headMetrics.headSep},

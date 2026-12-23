@@ -11,7 +11,7 @@
 - `custom-environments.mjs` 区分 `document`、`recognized-raw`、`unresolved`。
 - `counter-profile.mjs` 只登记 exercise 提供者身份和原始选项。
 - D/P/E 覆盖清单固定为 19/18/48；`tests/exercise-environment-ownership.test.mjs` 校验 ID、选项拼写、placeholder、相对类读取失败和同名提供者隔离。
-- P784 的 `<options>` 仍是字面 placeholder；P1064 `usualjh` 缺失时保持未解析，不伪造配置。
+- 练习宏包的导入使用首次生效的加载声明。占位参数、非字面参数、仅在条件或组内加载的声明和真正的 LaTeX 选项冲突会保留精确源码。后续加载只要求已生效的选项时，仍可原位编辑。
 
 ### exam/examjh（步骤 2、步骤 3）
 
@@ -19,7 +19,8 @@
 - `\CorrectChoice`/`\correctchoice` 与 `\choice` 在四种选择环境中分别保存；`solution` 的可选空间、`TheSolution`、`solutionbox` 分别保存。
 - `documentNumbers` 已重放四级编号、标签和可计算的 exam 分值总计，并对无法计算的分值保留原拼写、标记未解析。
 - exam/examjh 选项按源码顺序解析 `answers`/`noanswers`、`addpoints`、`cancelspace`、字号；D132 相对类只有实际文件可读时才开放结构。
-- 测试：`tests/exam-questions.test.mjs`、`tests/exam-questions-pdf.test.mjs`；后者在本机 XeLaTeX 上验证题号、层级、分值、ref、`answers`/`noanswers`、`cancelspace`、`solutionbox` 和四种选择环境布局。
+- `exam` 2.704 的 Letter/A4、10/11/12 pt、单双栏和双面布局按原生寄存器生成。页面设置使用相同参数，显式 `geometry` 选项优先。未知类选项和未验证的本地变体沿用显示回退。
+- `tests/block-3c-classes.test.mjs` 用原生测量值验证 XeLaTeX 和 LuaLaTeX 的编辑排版。题号、分值、答案和选项布局由现有 `exam-questions` 源码及 PDF 测试验证。
 
 ### xsim / exsheets / probsoln / qhas（部分）
 
