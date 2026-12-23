@@ -63,6 +63,28 @@ test('XeLaTeX geometry distinguishes the total body, text box and furniture',()=
   assert.equal(pageLayout.textHeight,geometry.textHeight/65536);
 });
 
+
+test('literal page registers set after geometry affect the final body and furniture',()=>{
+  const setup='\\documentclass{article}\r\n\\usepackage[margin=1in]{geometry}\r\n';
+  const adjustments='\\setlength{\\headheight}{2.2cm}\r\n\\addtolength\\textheight{-1.62cm}\r\n';
+  const original=typesetProfile(setup,undefined,'xelatex').geometry;
+  const adjusted=typesetProfile(setup+adjustments,undefined,'xelatex').geometry;
+  assert.deepEqual(adjusted.diagnostics,[]);
+  // Independent TeX Live runs put the first line 50.407 bp lower and the
+  // final textheight at 604.33669 pt, without moving the top of the head.
+  const bp=sp=>sp/65536*72/72.27;
+  assert.ok(Math.abs(bp(adjusted.top-original.top)-50.407)<.002);
+  assert.ok(Math.abs(adjusted.textHeight/65536-604.33669)<.002);
+  assert.equal(adjusted.top-adjusted.headHeight-adjusted.headSep,
+    original.top-original.headHeight-original.headSep);
+  assert.equal(adjusted.bottom,adjusted.paperHeight-adjusted.top-adjusted.textHeight);
+  const runtime=typesetProfile(setup+adjustments+'\\geometry{margin=1in}\r\n',undefined,'xelatex').geometry;
+  assert.equal(runtime.top,original.top);
+  assert.equal(runtime.textHeight,original.textHeight);
+  const authored=setup+adjustments+'\\begin{document}\r\n';
+  assert.equal(writePageSetup(authored,readPageSetup(authored,'xelatex'),'xelatex'),authored);
+});
+
 test('XeLaTeX geometry derives asymmetric margins from an explicit text box',()=>{
   const source='\\documentclass[twoside,twocolumn]{article}\n'+
     '\\usepackage[a4paper,textwidth=125mm,textheight=185mm,includehead,headheight=14pt,'+
