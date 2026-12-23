@@ -1,5 +1,8 @@
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
+const {mkdir,mkdtemp,readFile,rm,writeFile}=require('node:fs/promises');
+const {tmpdir}=require('node:os');
+const {basename,dirname,join,resolve}=require('node:path');
 const {createXeReferenceServer}=require('./xe-reference-page.cjs');
 
 const source=String.raw`\documentclass{article}
@@ -52,12 +55,14 @@ async function checkSource(page,expected){
   assert.equal((await lines.allTextContents()).join('\n'),expected);
   await page.locator('[data-source-mode=body]').click();
 }
-async function editModule(page,id,row,field,value){
+async function editObject(page,section,row,values){
   await page.locator('button[data-group=modules]').click();
-  await page.locator('#modules-panel [aria-controls='+id+']').click();
-  const tab=page.locator('dialog#'+id+'[open]');
-  await tab.locator('button.module-row').filter({hasText:row}).first().click();
-  await tab.getByLabel(field,{exact:true}).fill(value);
+  await page.locator('#modules-panel [aria-controls=document-objects]').click();
+  const tab=page.locator('dialog#document-objects[open]');
+  await tab.getByRole('button',{name:section,exact:true}).click();
+  await tab.locator('button.module-choice').filter({hasText:row}).first().click();
+  if(section==='Algorithms')await tab.getByText('Append a statement',{exact:true}).click();
+  for(const [field,value,index=0] of values)await tab.getByLabel(field,{exact:true}).nth(index).fill(value);
   await tab.locator('button[type=submit]').click();
   assert.equal(await tab.locator('.module-status:not([hidden])').count(),0);
   await tab.locator('.module-caption button').click();
@@ -103,18 +108,123 @@ async function run(page,engine,url){
   await page.waitForFunction(()=>document.querySelector('[data-latex-environment=tcolorbox] p')?.textContent.endsWith(' Edited'));
   await page.keyboard.press('ControlOrMeta+z');
   await page.waitForFunction(()=>document.querySelector('[data-latex-environment=tcolorbox] p')?.textContent==='Text in the box.');
-  await page.locator('.ProseMirror pre').filter({hasText:'print("Sample")'}).first().click();
-  await page.keyboard.press('End');
-  await page.keyboard.insertText(' # code');
-  await page.waitForFunction(()=>[...document.querySelectorAll('.ProseMirror pre')].some(pre=>pre.textContent.includes('Sample") # code')));
-  await editModule(page,'diagram-manager','\\begin{axis}','Data points (x, y)','(0,0) (1,2)');
-  await editModule(page,'diagram-manager','\\begin{tikzcd}','Node 1, 2','C');
-  await editModule(page,'diagram-manager','H-O-H','Atom 2','S');
-  await editModule(page,'algorithm-manager','\\begin{algorithmic}','Condition','$y>1$');
+  if(engine==='xelatex'){
+    const raw=page.locator('.ProseMirror pre[data-raw]').filter({hasText:'print("Sample")'}).first();
+    await raw.waitFor();
+    const rawInfo=await raw.evaluate(pre=>({
+      whiteSpace:getComputedStyle(pre).whiteSpace,
+      placeholder:pre.hasAttribute('data-tex-raw-placeholder'),
+      literal:pre.hasAttribute('data-tex-literal'),
+      listing:pre.hasAttribute('data-tex-listing'),
+      source:JSON.parse(pre.getAttribute('data-raw-source')),
+    }));
+    assert.equal(rawInfo.whiteSpace,'pre-wrap');
+    assert.equal(rawInfo.placeholder,true);
+    assert.equal(rawInfo.literal,false);
+    assert.equal(rawInfo.listing,false);
+    assert.equal(rawInfo.source,'\\begin{minted}[linenos]{python}\nprint("Sample")\n\\end{minted}');
+    const types=await page.locator('.ProseMirror').evaluate(element=>
+      element.editor.getJSON().content.map(node=>node.type));
+    assert.equal(types.includes('codeBlock'),false,'XeLaTeX minted must stay Raw');
+    assert.ok(types.includes('raw'));
+    await raw.dblclick();
+    const input=raw.locator('.cm-content');
+    await input.waitFor({state:'visible'});
+    await input.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    const rawEdited=rawInfo.source.replace('print("Sample")','print("Sample") # code');
+    await page.keyboard.insertText(rawEdited);
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await page.waitForFunction(expected=>[...document.querySelectorAll('.ProseMirror pre[data-raw]')]
+      .some(pre=>{try{return JSON.parse(pre.getAttribute('data-raw-source'))===expected;}catch{return false;}}),rawEdited);
+  }else{
+    await page.locator('.ProseMirror pre').filter({hasText:'print("Sample")'}).first().click();
+    await page.keyboard.press('End');
+    await page.keyboard.insertText(' # code');
+    await page.waitForFunction(()=>[...document.querySelectorAll('.ProseMirror pre')].some(pre=>pre.textContent.includes('Sample") # code')));
+  }
+  await editObject(page,'Diagrams','\\begin{axis}',[['y','2',1]]);
+  await editObject(page,'Diagrams','\\begin{tikzcd}',[['Node 1, 2','C'],['Arrow label','g']]);
+  await editObject(page,'Diagrams','H-O-H',[['Atom 2','S']]);
+  await editObject(page,'Algorithms','\\begin{algorithmic}',[['Condition','$y>1$'],['Statement text','$z \\gets y$']]);
   await checkSource(page,original.replace('\\mathclap{z}$','\\mathclap{z}+C$')
     .replace('print("Sample")','print("Sample") # code').replace('(1,1)','(1,2)')
-    .replace(' & B',' & C').replace('H-O-H','H-S-H').replace('$y>0$','$y>1$'));
+    .replace(' & B',' & C').replace('[r,"f"]','[r,"g"]').replace('H-O-H','H-S-H').replace('$y>0$','$y>1$')
+    .replace('\\end{algorithmic}','\\State $z \\gets y$\n\\end{algorithmic}'));
   assert.deepEqual(errors,[]);
+}
+
+
+function archiveFiles(bytes){
+  const files=new Map();
+  for(let position=0;position+30<=bytes.length&&bytes.readUInt32LE(position)===0x04034b50;){
+    const size=bytes.readUInt32LE(position+18),nameLength=bytes.readUInt16LE(position+26);
+    const data=position+30+nameLength+bytes.readUInt16LE(position+28);
+    files.set(bytes.toString('utf8',position+30,position+30+nameLength),bytes.subarray(data,data+size));
+    position=data+size;
+  }
+  return files;
+}
+
+async function checkProjectArchive(page){
+  const authored=[
+    '\\documentclass{article}',
+    '\\usepackage[inkscapepath={exports/}]{svg}',
+    '\\usepackage{xr,fancyvrb,fontspec,iftex}',
+    '\\usepackage[frozencache,cachedir=cache]{minted}',
+    '\\ifLuaTeX',
+    '\\setmainfont[Path=fonts/]{ArchiveLua.otf}',
+    '\\else',
+    '\\setmainfont[Path=fonts/]{ArchiveXe.otf}',
+    '\\fi',
+    '\\svgpath{{figures/}}',
+    '\\NewDocumentCommand{\\unusedListing}{}{\\VerbatimInput{unreferenced.tex}}',
+    '\\def\\archiveListing{\\VerbatimInput{examples/source.tex}}',
+    '\\externaldocument[other-]{references/book}',
+    '\\begin{document}',
+    'Archive package check.',
+    '',
+    '\\input{section/drawing}',
+    '\\iffalse\\tcbinputlisting{listing file={unreachable.txt}}',
+    '\\includegraphics{unreachable-image}',
+    '\\else\\archiveListing\\fi',
+    '\\end{document}',
+    '',
+  ].join('\n');
+  const expected=new Map([
+    ['section/drawing.tex','\\includesvg[inkscape=false]{diagram}\n'],
+    ['figures/diagram.svg','<svg xmlns="http://www.w3.org/2000/svg"/>'],
+    ['exports/diagram_svg-tex.pdf','Prepared PDF bytes'],
+    ['exports/diagram_svg-tex.pdf_tex','\\includegraphics{diagram_svg-tex.pdf}\n'],
+    ['examples/source.tex','\\input{not-a-dependency}\n'],
+    ['references/book.aux','\\@input{parts/child.aux}\n'],
+    ['references/parts/child.aux','\\newlabel{label}{{4}{1}}\n'],
+    ['cache/example.highlight.minted','Frozen highlight bytes'],
+    ['fonts/ArchiveLua.otf','Attached LuaLaTeX font bytes'],
+    ['fonts/ArchiveXe.otf','Attached XeLaTeX font bytes'],
+  ]);
+  const scratch=await mkdtemp(join(tmpdir(),'lineae-package-archive-'));
+  try{
+    for(const [name,contents] of [...expected,['unused.txt','Unused']]){
+      const path=join(scratch,name);
+      await mkdir(dirname(path),{recursive:true});
+      await writeFile(path,contents);
+    }
+    await page.locator('#file').setInputFiles({name:'archive.tex',mimeType:'text/plain',buffer:Buffer.from(authored)});
+    await page.getByText('Archive package check.',{exact:true}).first().waitFor();
+    await page.locator('button[data-group=files]').click();
+    const [picker]=await Promise.all([page.waitForEvent('filechooser'),page.locator('[data-tool=assets]').click()]);
+    await picker.setFiles(scratch);
+    const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#download').click()]);
+    const files=archiveFiles(await readFile(await download.path()));
+    assert.deepEqual([...files.keys()].sort(),['archive.tex',...expected.keys()].sort());
+    assert.equal(files.get('archive.tex').toString(),authored);
+    for(const [name,contents] of expected)assert.equal(files.get(name).toString(),contents,name);
+  }finally{
+    const path=resolve(scratch);
+    if(dirname(path)===resolve(tmpdir())&&basename(path).startsWith('lineae-package-archive-'))
+      await rm(path,{recursive:true,force:true});
+  }
 }
 
 (async()=>{
@@ -126,8 +236,9 @@ async function run(page,engine,url){
     for(const engine of ['xelatex','lualatex']){
       const page=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
       await run(page,engine,'http://127.0.0.1:'+server.address().port);
+      await checkProjectArchive(page);
       await page.close();
-      console.log('PASS: '+engine+' package fields, formula edits, undo and exact source');
+      console.log('PASS: '+engine+' package fields, formula edits, undo, exact source and archive attachments');
     }
   }finally{await browser?.close();server.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

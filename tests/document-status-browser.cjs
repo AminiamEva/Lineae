@@ -48,8 +48,11 @@ const source = [
     assert.equal(await characterLabel.textContent(),'23 characters');
     await page.locator('main').evaluate(main=>{main.scrollTop=0;});
     await waitForStatus('.document-status-page','Page 1 of 2');
+    const countText=await wordLabel.evaluateHandle(label=>label.firstChild);
     await page.locator('main').evaluate(main=>{main.scrollTop=main.scrollHeight;});
     await waitForStatus('.document-status-page','Page 2 of 2');
+    assert.ok(await countText.evaluate(text=>text.isConnected),'scrolling should leave word counts intact');
+    await countText.dispose();
     await editable.locator('p').first().click();
     await page.keyboard.press(process.platform==='darwin'?'Meta+ArrowLeft':'Home');
     await page.keyboard.press(process.platform==='darwin'?'Meta+Shift+ArrowRight':'Shift+End');
@@ -115,6 +118,20 @@ const source = [
     await pageLabel.waitFor({state:'hidden'});
     await waitForStatus('.document-status-words','7 words');
     assert.equal(await wordLabel.evaluate(node=>node.parentElement.title),'LaTeX source statistics');
+    // A combining mark can join the preceding character when statistics
+    // strip newlines, even across CodeMirror Text storage boundaries.
+    const sourceEditor=page.locator('.tex-code .cm-content');
+    const initial=await sourceEditor.evaluate(el=>el.cmView.view.state.doc.toString());
+    const replaceCode=text=>sourceEditor.evaluate((el,text)=>{
+      const view=el.cmView.view;
+      view.dispatch({changes:{from:0,to:view.state.doc.length,insert:text},selection:{anchor:0}});
+    },text);
+    await replaceCode('e'+'\n\u0301e'.repeat(128));
+    await waitForStatus('.document-status-characters','129 characters');
+    await sourceEditor.evaluate(el=>el.cmView.view.dispatch({changes:{from:1,insert:'x'}}));
+    await waitForStatus('.document-status-characters','130 characters');
+    await replaceCode(initial);
+    await waitForStatus('.document-status-words','7 words');
     await page.locator('[data-source-mode=body]').click();
     await waitForStatus('.document-status-words','1 word');
 

@@ -1,0 +1,300 @@
+import {documentModule} from '../../latex/module-document.mjs';
+import {moduleEnvironmentEnd} from '../../latex/document-modules.mjs';
+import {eolAt} from '../../latex/eol.mjs';
+import {optionParts} from '../../latex/module-options.mjs';
+import {packageDeclarations} from '../../latex/packages.mjs';
+import {optionEditor} from './module-option-editor.mjs';
+import {plotTable} from './module-plot-table.mjs';
+import {appendObjectPreview} from './module-object-preview.mjs';
+import {actions,bar,button,choiceRow,columns,disclosure,element,empty,group,input,search,split,status,submit,tabs,workspace} from './module-controls.mjs';
+import {t} from './i18n.mjs';
+
+const sections=[
+  ['diagram-manager',['图表与绘图','Diagrams'],'drawing'],
+  ['figure-settings',['图表题注','Captions'],'figure'],
+  ['algorithm-manager',['算法','Algorithms'],'code'],
+  ['frame-manager',['文本框','Boxes'],'borders'],
+  ['scientific-manager',['单位与反应式','Units & reactions'],'subscript'],
+];
+
+function ordinary(field,label=field.label,overrides={}){
+  const {root,control}=input(label,field.value,{
+    code:true,lines:field.long?3:0,required:field.kind!=='optional'&&!field.allowEmpty,...overrides,
+  });
+  return {root,control,read:()=>control.value};
+}
+function options(field,choices=[]){
+  return optionEditor(field.value,field.label,{choices});
+}
+
+function arrow(field){
+  const parts=optionParts(field.value);
+  const directions=['r','l','u','d','ur','ul','dr','dl','rr','ll','uu','dd'];
+  const direction=parts?.find(part=>directions.includes(part.key)&&part.value===null);
+  const caption=parts?.find(part=>/^"[^"]*"$/.test(part.key)&&part.value===null);
+  if(field.value.trim()&&!direction)return ordinary(field);
+  const heading=field.kind==='new-arrow'?['添加箭头','Add an arrow']:['箭头','Arrow'];
+  const toward=input(['方向','Direction'],direction?.key??'',{options:[
+    ['',field.kind==='new-arrow'?['无','None']:['方向','Direction']],
+    ...directions.map(key=>[key,key]),
+  ]});
+  const value=input(['标注','Arrow label'],caption?.key.slice(1,-1)??'',{code:true});
+  value.root.hidden=!toward.control.value;
+  toward.control.onchange=()=>{value.root.hidden=!toward.control.value;};
+  const root=disclosure(heading,toward.root,value.root);
+  root.open=Boolean(direction);
+  return {root,read(){
+    if(!toward.control.value)return field.value;
+    if(value.control.value.includes('"'))throw new Error('group');
+    const tail=parts?.filter(part=>part!==direction&&part!==caption&&part.raw.trim()).map(part=>part.raw)??[];
+    if(toward.control.value===direction?.key&&value.control.value===(caption?.key.slice(1,-1)??''))return field.value;
+    return [toward.control.value,...(value.control.value?['"'+value.control.value+'"']:[]),...tail].join(',');
+  }};
+}
+
+function tabulateDiagram(fields,controls){
+  const grid=element('div','diagram-editor-grid'),cells=new Map();
+  for(const [index,field] of fields.entries()){
+    if(!field.grid)continue;
+    const {row,column}=field.grid,key=row+':'+column;
+    if(!cells.has(key)){
+      const cell=element('div','diagram-editor-cell');
+      cell.style.gridRow=String(row);
+      cell.style.gridColumn=String(column);
+      cells.set(key,cell);
+    }
+    cells.get(key).append(controls[index].root);
+  }
+  grid.append(...cells.values());
+  return grid;
+}
+
+function drawingPanel(form,record){
+  const {command,fields}=record;
+  if(command==='tikzcd'&&fields.some(field=>field.grid)){
+    const controls=fields.map(field=>field.diagramArrow?arrow(field):field.diagramNode?ordinary(field):options(field));
+    form.append(group(['节点与连接','Nodes and connections'],tabulateDiagram(fields,controls)),
+      disclosure(['图的整体选项','Diagram options'],controls[0].root));
+    return controls;
+  }
+  if(/axis$/.test(command)&&fields.some(field=>field.coordinates)){
+    const controls=fields.map(field=>field.coordinates?plotTable(field.value):field.kind==='optional'?options(field):ordinary(field));
+    appendObjectPreview(form,fields,controls.map(item=>item.control));
+    form.append(disclosure(['坐标轴与网格','Axes and grid'],controls[0].root));
+    for(let index=1,series=1;index<fields.length;index+=2,series++){
+      form.append(group(['曲线 '+series,'Series '+series],controls[index+1].root,
+        disclosure(['曲线样式','Series style'],controls[index].root)));
+    }
+    return controls;
+  }
+  if(command==='chemfig'&&fields.some(field=>field.molecule)){
+    const controls=fields.map(field=>field.bond!==undefined?ordinary(field,field.label,
+      {options:[['-',['单键','Single']],['=',['双键','Double']],['~',['三键','Triple']]]}):ordinary(field));
+    appendObjectPreview(form,fields,controls.map(item=>item.control));
+    form.append(group(['原子与连接键','Atoms and bonds'],columns(...controls.slice(1).map(item=>item.root))),
+      disclosure(['分子绘制选项','Molecule options'],controls[0].root));
+    return controls;
+  }
+  const controls=fields.map(field=>field.kind==='optional'?options(field):ordinary(field));
+  form.append(...controls.map(item=>item.root));
+  return controls;
+}
+
+function algorithmPanel(form,session,record){
+  const controls=record.fields.map(field=>ordinary(field)),steps=element('ol','module-algorithm-steps');
+  for(const [index,item] of controls.slice(1).entries()){
+    const field=record.fields[index+1],row=element('li');
+    if(field.statement)row.append(element('code','module-step-command','\\'+field.statement));
+    row.append(item.root);
+    steps.append(row);
+  }
+  if(steps.childElementCount)form.append(group(['算法语句','Pseudocode'],steps));
+  const config=controls[0].root;
+  if(record.fields[0].kind==='environment')form.append(config);
+  else form.append(disclosure(['算法选项','Algorithm options'],config));
+  let append;
+  if(record.command==='algorithmic'&&record.fields.some(field=>field.statement==='State')){
+    const added=input(['语句内容','Statement text'],'',{code:true});
+    form.append(disclosure(['添加语句','Append a statement'],added.root));
+    append=change=>{
+      const statement=added.control.value.trim();
+      if(!statement)return change;
+      const env=moduleEnvironmentEnd(change.insert,0,record.command);
+      if(!env||/[\r\n]|\\(?:end|begin)\{/.test(statement))throw new Error('group');
+      const eol=eolAt(session.text,record.from);
+      const before=change.insert.slice(0,env.start);
+      return {...change,insert:before+(/[\r\n]$/.test(before)?'':eol)+'\\State '+statement+eol+change.insert.slice(env.start)};
+    };
+  }
+  return {controls,append};
+}
+
+function framePanel(form,record){
+  const framed=record.command==='mdframed'||record.command==='mdfsetup';
+  const keys=framed?[
+    ['frametitle',['标题','Title'],'{}'],['linewidth',['线宽','Rule width'],'1pt'],['linecolor',['边线颜色','Border color'],'black'],
+    ['backgroundcolor',['背景颜色','Fill color'],'white'],
+  ]:[
+    ['title',['标题','Title'],'{}'],['boxrule',['线宽','Rule width'],'1pt'],['colframe',['边线颜色','Border color'],'black'],
+    ['colback',['背景颜色','Fill color'],'white'],['breakable',['允许跨页','Breakable']],
+  ];
+  if(record.fields[0].kind==='environment'){
+    const source=ordinary(record.fields[0]);
+    form.append(source.root);
+    return [source];
+  }
+  const style=options(record.fields[0],keys);
+  form.append(group(['边框、颜色和标题','Border, fill, and title'],style.root));
+  return [style,...record.fields.slice(1).map(field=>({read:()=>field.value}))];
+}
+
+function captionPanel(form,record){
+  if(record.command==='caption'||record.command==='subcaption'){
+    const [short,caption]=record.fields;
+    const full=ordinary(caption,['正文题注','Full caption'],{lines:4,required:false});
+    const brief=ordinary(short,['图表目录中的短题注','Short caption for the list'],{lines:0});
+    form.append(full.root,brief.root);
+    return [brief,full];
+  }
+  if(record.command==='captionsetup'){
+    const choiceValues=[...new Set(['figure','table','subfigure',record.fields[0].value].filter(Boolean))];
+    const target=ordinary(record.fields[0],['作用对象','Applies to'],{options:[
+      ['', ['所有题注','All captions']],...choiceValues.map(item=>[item,item]),
+    ]});
+    const style=options(record.fields[1],[
+      ['labelfont',['标签字体','Label font'],'bf'],['labelsep',['标签分隔符','Label separator'],'colon'],
+      ['font',['题注字号','Caption size'],'small'],['position',['题注位置','Caption position'],'bottom'],
+    ]);
+    form.append(target.root,style.root);
+    return [target,style];
+  }
+  const controls=record.fields.map(field=>ordinary(field));
+  form.append(columns(...controls.map(item=>item.root)));
+  return controls;
+}
+
+function scientificPanel(form,record){
+  if(record.command==='sisetup'){
+    const settings=options(record.fields[0],[
+      ['per-mode',['组合单位的除法形式','Compound unit format'],'symbol'],
+      ['round-mode',['舍入方式','Rounding mode'],'places'],['round-precision',['舍入精度','Rounding precision'],'2'],
+      ['output-decimal-marker',['小数分隔符','Decimal marker'],'{.}'],
+    ]);
+    form.append(settings.root);
+    return [settings];
+  }
+  const fields=record.fields.map(field=>field.kind==='optional'?options(field):ordinary(field));
+  form.append(group(['数值、单位或反应式','Values, units, or reactions'],columns(...fields.filter((_,index)=>
+    record.fields[index].kind!=='optional').map(item=>item.root))));
+  for(const [index,field] of record.fields.entries())if(field.kind==='optional')form.append(disclosure(['格式选项','Formatting options'],fields[index].root));
+  return fields;
+}
+
+const defaults={
+  'figure-settings':['caption','captionsetup',['设置题注默认格式','Set caption defaults'],captionPanel],
+  'scientific-manager':['siunitx','sisetup',['设置单位默认格式','Set unit defaults'],scientificPanel],
+};
+
+const renderers={
+  'diagram-manager':drawingPanel,'figure-settings':captionPanel,'frame-manager':framePanel,'scientific-manager':scientificPanel,
+};
+const snippet=value=>value?.trim().replace(/\s+/g,' ').slice(0,56);
+function titleOf(record){
+  if(record.command==='chemfig')return snippet(record.label)||'\\chemfig';
+  if(record.command==='caption'||record.command==='subcaption')return snippet(record.fields[1].value)||'\\'+record.command;
+  if(!record.environment)return snippet(record.label)||'\\'+record.command;
+  return '\\begin{'+record.command+'}';
+}
+
+function objects(view,session,id,glyph,drawingAction){
+  const side=element('aside'),detail=element('section','module-object-detail'),list=element('div','module-choice-list');
+  let records=session.records(id),current,query='';
+  const filter=search(['搜索对象或内容','Find an object or its text'],value=>{query=value;draw();});
+  const setup=defaults[id],define=setup&&session.full?button(setup[2],editDefaults,{quiet:true,glyph:'settings'}):null;
+  side.append(filter,...(define?[define]:[]),list);
+  view.append(split(side,detail));
+  function editDefaults(){
+    const [pkg,command,label,renderer]=setup;
+    const form=element('form','module-form'),feedback=status();
+    const body={value:'',kind:'required',label:['默认选项','Default options']};
+    const fields=command==='sisetup'?[body]:[{value:'',kind:'optional',label:['作用对象','Applies to']},body];
+    current=null;
+    draw();
+    const controls=renderer(form,{command,fields});
+    form.append(feedback.node,actions(button(label,null,{type:'submit',primary:true})));
+    detail.replaceChildren(form);
+    submit(form,feedback,()=>{
+      const values=controls.map(item=>item.read());
+      if(!values.at(-1).trim()){
+        feedback.show(['请添加至少一个选项。','Add at least one option.']);
+        return;
+      }
+      const load=packageDeclarations(session.preamble).some(item=>item.name===pkg&&!item.opaque)?null:
+        session.change('package-manager',null,['',pkg],'usepackage');
+      session.apply(load,session.change(id,null,values,command));
+      records=session.records(id);
+      select(records.find(record=>record.command===command));
+    });
+  }
+  function draw(){
+    if(define)define.hidden=records.some(record=>record.command===setup[1]);
+    const items=records.filter(record=>[record.command,record.label,record.source].some(value=>value.toLowerCase().includes(query)));
+    list.replaceChildren(...items.map(record=>{
+      const {line}=session.location(record.from);
+      return choiceRow(titleOf(record),t('第 '+line+' 行','Line '+line),
+        ()=>select(record),{active:record===current,glyph});
+    }));
+    if(!items.length)list.append(empty(['此视图没有对象。','No objects in this view.']));
+  }
+  function select(record){
+    current=record;
+    draw();
+    detail.replaceChildren();
+    if(!record){
+      detail.append(empty(['这个文件中没有可编辑的对象。','There are no editable objects of this type in this file.']));
+      return;
+    }
+    const jump=button(['定位源码','Go to source'],()=>session.jump(record.from,record.to),{glyph:'code',quiet:true});
+    const ribbon=bar(element('h3','module-record-name',titleOf(record)),jump);
+    const openDrawing=['tikzpicture','circuitikz'].includes(record.command)&&drawingAction(record);
+    if(openDrawing)
+      ribbon.insertBefore(button(['打开绘图画布','Open drawing canvas'],openDrawing,{glyph:'drawing',quiet:true}),jump);
+    detail.append(ribbon);
+    const form=element('form','module-form'),feedback=status();
+    detail.append(form);
+    let controls,append;
+    if(id==='algorithm-manager')({controls,append}=algorithmPanel(form,session,record));
+    else controls=renderers[id](form,record);
+    form.append(feedback.node,actions(button(['应用','Apply'],null,{type:'submit',primary:true})));
+    submit(form,feedback,()=>{
+      const change=session.change(id,record,controls.map(item=>item.read()));
+      session.apply(append?append(change):change);
+      records=session.records(id);
+      select(records.find(item=>item.command===record.command&&item.from===record.from)??records[0]);
+    });
+  }
+  const structured=record=>id==='diagram-manager'?record.fields.some(field=>field.grid||field.coordinates||field.molecule):
+    id==='algorithm-manager'&&record.command==='algorithmic';
+  select(records.find(structured)??records[0]);
+}
+
+export function installObjectManager(bridge){
+  return workspace('document-objects',['对象','Objects'],'drawing',(view,dialog)=>{
+    const session=documentModule(bridge,dialog);
+    if(!session.editable){
+      view.append(empty(['打开 TeX 文档以编辑对象。','Open a TeX file to edit its objects.']));
+      return;
+    }
+    const first=sections.find(([id])=>session.records(id).length)?.[0]??sections[0][0];
+    const editor=tabs(['对象类型','Object type'],sections,first,(id,panel)=>objects(panel,session,id,
+      sections.find(([key])=>key===id)[2],record=>{
+        const request=bridge.read();
+        if(request.text!==session.text||!bridge.hasDrawing?.(request,record))return;
+        return ()=>{
+          dialog.close();
+          if(!bridge.openDrawing(request,record))bridge.openSource(request,record.from,record.to);
+        };
+      }));
+    view.append(editor.nav,editor.panel);
+  });
+}

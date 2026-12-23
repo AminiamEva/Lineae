@@ -1,6 +1,7 @@
 import {codeListing,serializeListing} from '../../latex/code-listing.mjs';
+import {fancyvrbListing} from '../../latex/fancyvrb.mjs';
 import {richTableRow,wrapCell} from '../../latex/table-spans.mjs';
-import { importBlock, importBlocks } from '../../latex/blocks.mjs';
+import { importBlock, importBlocks, serializeAllttBlock, restoreDefinitionMathEnvironments } from '../../latex/blocks.mjs';
 import { listLabel, bulletLabel, bulletMarker } from '../../latex/list-numbering.mjs';
 import { escapeText, textCommands, serializeFootnote } from '../../latex/inline.mjs';
 import {breakableWordSource} from '../../latex/breakable-word.mjs';
@@ -12,6 +13,7 @@ export { importBlock, importBlocks };
 import {serializeSourceFloat} from '../../latex/table-floats.mjs';
 export {parseTableFloat} from '../../latex/table-floats.mjs';
 import {isChapteredClass} from '../../latex/counter-profile.mjs';
+import {xcolorBaseName} from '../../latex/colors.mjs';
 import {serializeTblr,serializeSourceTable} from '../../latex/tblr.mjs';
 import {serializeTextEnvironment} from '../../latex/text-environments.mjs';
 import {serializeTabbing} from '../../latex/tabbing.mjs';
@@ -19,6 +21,8 @@ import {CUSTOM_LIST_ENVIRONMENTS,serializeCustomList} from '../../latex/custom-l
 import {serializeTableStyle} from '../../latex/table-styles.mjs';
 import {theoremOpening} from '../../latex/theorem.mjs';
 import {serializeMulticolumn} from '../../latex/multicols.mjs';
+import {serializeAlgorithmicBlock} from '../../latex/algorithmic.mjs';
+import {serializeAlgorithm2eBlock} from '../../latex/algorithm2e.mjs';
 
 let serializationClass = 'article';
 export function setSerializationClass(name) { serializationClass = (name || 'article').toLowerCase(); }
@@ -56,7 +60,12 @@ function styledInline(children,depth=0){
 // runs the re-import would re-attribute to the separator (that drift made a
 // canonical document stop being a parse fixpoint).
 function canonicalChild(parent,child,index,children) {
-  let value = inlineSource(children,index);
+  // Only a paragraph break node needs the cell-safe command. A literal
+  // double backslash inside a drawing or formula belongs to that environment.
+  const cellBreaks=child.type==='paragraph'&&['tableCell','tableHeader'].includes(parent.type)&&
+    child.content?.some(node=>node.type==='hardBreak');
+  let value = cellBreaks ? serialize({...child,content:child.content.map(node=>
+    node.type==='hardBreak'?{...node,attrs:{source:'\\newline '}}:node)}) : inlineSource(children,index);
   // These containers trim TeX separators around each item/cell. Protect
   // literal paragraph-end spaces without rewriting ordinary source paragraphs.
   if (child.type==='paragraph' && ['listItem','descriptionItem','tableCell','tableHeader'].includes(parent.type) &&
@@ -93,14 +102,18 @@ function canonicalChild(parent,child,index,children) {
   const crlf = /\r\n/.test(body);
   return body + (crlf ? '\r\n\r\n' : '\n\n');
 }
+function listItemCommand(item) {
+  const command = item.attrs?.itemCommand ?? '\\item';
+  const optional = item.attrs?.itemPoints != null ? item.attrs.itemPoints : item.attrs?.itemLabel;
+  return command + (optional == null ? '' : '[' + optional + ']') + ' ';
+}
 function listItemBody(item, serialize) {
   const text = serialize(item);
   if (item.type === 'descriptionItem') {
     const prefix = '\\item[' + (item.attrs?.term ?? '') + '] ';
     return text.startsWith(prefix) ? text.slice(prefix.length) : text;
   }
-  const label = item.attrs?.itemLabel;
-  const prefix = '\\item' + (label == null ? '' : '[' + label + ']') + ' ';
+  const prefix = listItemCommand(item);
   return text.startsWith(prefix) ? text.slice(prefix.length) : text;
 }
 
@@ -293,8 +306,16 @@ export function serialize(node, options) {
       if (mark.type === 'boxed') value = '\\fbox{' + value + '}';
       if (mark.type === 'circled') value = '\\textcircled{' + value + '}';
       if (mark.type === 'textStyle') {
-        if (/^#[\da-f]{6}$/i.test(mark.attrs.color ?? '')) value='\\textcolor[HTML]{'+mark.attrs.color.slice(1)+'}{'+value+'}';
-        if (/^#[\da-f]{6}$/i.test(mark.attrs.backgroundColor ?? '')) value='\\colorbox[HTML]{'+mark.attrs.backgroundColor.slice(1)+'}{'+value+'}';
+        if (/^#[\da-f]{6}$/i.test(mark.attrs.color ?? '')) {
+          const name = xcolorBaseName(mark.attrs.color) === mark.attrs.colorName ? mark.attrs.colorName : null;
+          value = (name ? '\\textcolor{' + name + '}' : '\\textcolor[HTML]{' + mark.attrs.color.slice(1) + '}') + '{' + value + '}';
+        }
+        if (/^#[\da-f]{6}$/i.test(mark.attrs.backgroundColor ?? '')) {
+          const name = xcolorBaseName(mark.attrs.backgroundColor) === mark.attrs.backgroundColorName
+            ? mark.attrs.backgroundColorName : null;
+          value = (name ? '\\colorbox{' + name + '}' : '\\colorbox[HTML]{' + mark.attrs.backgroundColor.slice(1) + '}')
+            + '{' + value + '}';
+        }
         const size=Number.parseFloat(mark.attrs.fontSize);
         if(size>=4 && size<=72)value='{\\fontsize{'+size+'}{'+Math.ceil(size*1.2)+'}\\selectfont '+value+'}';
         const family={
@@ -329,8 +350,23 @@ export function serialize(node, options) {
     case 'codeBlock': {
       const language=node.attrs?.language;
       const saved=node.attrs?.listingSource;
-      const listing=saved && codeListing(saved);
-      if(listing) return serializeListing(saved,listing,language??null,(node.content??[]).map(child=>child.text??'').join(''));
+      const savedProfile=node.attrs?.listingProfile;
+      const listing=saved && (savedProfile?.kind === 'fancyvrb'
+        ? fancyvrbListing(saved, savedProfile.environment)
+        : codeListing(saved, savedProfile?.wrapper ? {profile: savedProfile} : undefined));
+      if(listing){
+        const profile=node.attrs?.listingProfile;
+        const attributes=profile?{
+          caption:node.attrs?.caption??null,
+          label:node.attrs?.label??null,
+          dialect:node.attrs?.dialect??null,
+          originalCaption:profile.caption??null,
+          originalLabel:profile.label??null,
+          originalLanguage:profile.language??listing.language??null,
+          originalDialect:profile.dialect??listing.dialect??null,
+        }:null;
+        return serializeListing(saved,listing,language??null,(node.content??[]).map(child=>child.text??'').join(''),attributes);
+      }
       if(language==='tikz') return (node.content??[]).map(child=>child.text??'').join('')+'\n\n';
       const option=/^[A-Za-z0-9+_-]+$/.test(language??'') ? '[language='+language+']' : '';
       return '\\begin{lstlisting}'+option+'\n'+(node.content??[]).map(child=>child.text??'').join('')+'\n\\end{lstlisting}\n\n';
@@ -377,6 +413,7 @@ export function serialize(node, options) {
     case 'tableOfContents': return '\\tableofcontents\n\n';
     case 'listOfFigures': return '\\listoffigures\n\n';
     case 'listOfTables': return '\\listoftables\n\n';
+    case 'listOfAlgorithms': return '\\listofalgorithms\n\n';
     case 'pageBreak': return '\\newpage\n\n';
     case 'multiColumn': {
       const saved=serializeMulticolumn(node,serialize);
@@ -384,8 +421,14 @@ export function serialize(node, options) {
       const environment=node.attrs.starred?'multicols*':'multicols';
       return '\\begin{'+environment+'}{'+(node.attrs.count??2)+'}\n'+content+'\\end{'+environment+'}\n\n';
     }
-    case 'blockquote': return node.attrs?.tabbingSource
+    case 'blockquote': return node.attrs?.algorithmicSource
+      ? serializeAlgorithmicBlock(node,serialize)??node.attrs.algorithmicSource.source
+      : node.attrs?.algorithm2eSource
+      ? serializeAlgorithm2eBlock(node,serialize)??node.attrs.algorithm2eSource.source
+      : node.attrs?.tabbingSource
       ? serializeTabbing(node,serialize)??node.attrs.tabbingSource.source
+      : node.attrs?.allttSource
+      ? serializeAllttBlock(node)??node.attrs.allttSource.source
       : node.attrs?.environmentSource
       ? serializeTextEnvironment(node,serialize)??node.attrs.environmentSource.source
       : '\\begin{quote}\n' + content + '\\end{quote}\n\n';
@@ -435,7 +478,9 @@ export function serialize(node, options) {
         ? content.replace(/\n\n(?=\\begin\{)/, '\n')
         : content;
       const label=node.attrs?.itemLabel;
-      return '\\item' + (label==null?'':'['+label+']') + ' ' + body.trim() + '\n';
+      const points=node.attrs?.itemPoints;
+      return (node.attrs?.itemCommand ?? '\\item') +
+        (points!=null?'['+points+']':label==null?'':'['+label+']') + ' ' + body.trim() + '\n';
     }
     case 'descriptionList': {
       const source = serializeSourceList(node, serialize);
@@ -449,7 +494,11 @@ export function serialize(node, options) {
     }
     case 'descriptionItem': return '\\item[' + node.attrs.term + '] ' + content.trim() + '\n';
     case 'mathBlock': {
-      const latex = withoutPlaceholders(node.attrs.latex);
+      const rawLatex = withoutPlaceholders(node.attrs.latex);
+      const latex = node.attrs.mathWrappers?.length
+        ? restoreDefinitionMathEnvironments(rawLatex, node.attrs.mathWrappers) ?? rawLatex
+        : rawLatex;
+      if (node.attrs.mathWrapperRoot) return latex + '\n\n';
       const delimiter = node.attrs.delimiter;
       if (delimiter === '$$') return '$$' + latex + '$$\n\n';
       if (delimiter === 'equation' || delimiter === 'equation*' || delimiter === 'displaymath') {
@@ -556,10 +605,7 @@ export function serialize(node, options) {
     case 'tableRow': return (node.content??[]).map(cell => serialize(cell)).join(' & ') + ' \\\\\n';
     case 'tableCell':
     case 'tableHeader': {
-      // A hard break inside a cell is a cell line break: `\\` there would end
-      // the table row, so use the \newline command the import accepts back.
-      const value = content.trim().replace(/\\\\\n/g,'\\newline ');
-      return wrapCell(value,node.attrs.colspan??1,node.attrs.rowspan??1,node.attrs.align);
+      return wrapCell(content.trim(),node.attrs.colspan??1,node.attrs.rowspan??1,node.attrs.align);
     }
     default: return content;
   }

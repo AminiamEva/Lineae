@@ -907,7 +907,7 @@ export function projectExternalLabels(project,preamble='',ownerPath=null) {
 export function collectReferenceLabels(doc,pageAt,external=[]) {
   const labels=documentNumbers(doc).labels.map(label=>{
     const copy={...label};
-    if(copy.kind==='line'){
+    if(copy.kind==='line'&&!copy.algorithmLine){
       const target=lineLabelTarget(copy.key);
       if(target){copy.number=target.number??null;copy.lineNumber=target.number??null;}
     }
@@ -1634,6 +1634,7 @@ const LIST_CONFIG = {
   toc: { name: 'tableOfContents', command: 'tableofcontents', titleKey: 'contentsname', titleZh: '鐩綍', titleEn: 'Contents' },
   lof: { name: 'listOfFigures', command: 'listoffigures', titleKey: 'listfigurename', titleZh: '鎻掑浘', titleEn: 'List of Figures' },
   lot: { name: 'listOfTables', command: 'listoftables', titleKey: 'listtablename', titleZh: '琛ㄦ牸', titleEn: 'List of Tables' },
+  loa: { name: 'listOfAlgorithms', command: 'listofalgorithms', titleKey: 'listalgorithmname', titleZh: '算法目录', titleEn: 'List of Algorithms' },
 };
 function createList(kind) {
   const config = LIST_CONFIG[kind];
@@ -1928,6 +1929,7 @@ function createList(kind) {
 export const TableOfContents = createList('toc');
 export const ListOfFigures = createList('lof');
 export const ListOfTables = createList('lot');
+export const ListOfAlgorithms = createList('loa');
 
 export function refreshReferences(root, editor, afterEdit=false) {
   if(editor){

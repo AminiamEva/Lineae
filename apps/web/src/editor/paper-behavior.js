@@ -204,6 +204,31 @@ function createCaptionWidget(caption,number,placement,preamble='') {
   };
 }
 
+function createAlgorithmCaptionWidget(name='Algorithm'){
+  const element=document.createElement('span');
+  element.className='document-caption-label algorithm-caption-label';
+  element.dataset.captionName=name;
+  element.style.marginRight='.5em';
+  let currentName=name,currentNumber='';
+  const update=(number,nextName=name)=>{
+    currentNumber=number==null?'':String(number);
+    currentName=nextName||'Algorithm';
+    element.dataset.captionName=currentName;
+    element.dataset.captionValue=currentNumber;
+    element.textContent=currentNumber?`${currentName} ${currentNumber}:`:`${currentName}:`;
+  };
+  update('');
+  return {dom:element,update,destroy(){}};
+}
+
+function algorithmLineWidget(className,text){
+  const element=document.createElement('span');
+  element.className=className;
+  element.contentEditable='false';
+  element.textContent=text;
+  return element;
+}
+
 // Rebuilds the caption decoration set from the current doc while reusing the
 // stable-key widget DOM. Only the decoration position is recomputed; the
 // cached widget decides internally whether its text/number must be updated.
@@ -211,7 +236,60 @@ function captionState(doc,widgets){
   const decorations=[],seen=new Map(),used=new Set();
   const preamble=doc.attrs?.layoutPreamble??'';
   const numbers=documentNumbers(doc).objects;
-  doc.descendants((node,position)=>{
+  doc.descendants((node,position,parent)=>{
+    if(node.type.name==='paragraph'&&node.attrs?.algorithmLine){
+      const line=node.attrs.algorithmLine;
+      const offsets=[0];
+      let total=0;
+      if(node.content?.forEach)node.content.forEach(child=>{
+        total+=child.nodeSize;
+        offsets.push(total);
+      });
+      const offsetAt=index=>offsets[Math.min(Math.max(0,index),offsets.length-1)]??total;
+      const marker=document.createElement('span');
+      marker.className='algorithm-line-marker';
+      marker.contentEditable='false';
+      if(line.showNumber&&line.number!=null)
+        marker.append(algorithmLineWidget('algorithm-line-number',
+          parent?.attrs?.algorithm2eSource?String(line.number):String(line.number)+':'));
+      if(line.prefix)
+        marker.append(algorithmLineWidget(line.prefixStyle==='comment'?'algorithm-line-comment-prefix':'algorithm-line-keyword',line.prefix));
+      if(marker.childNodes.length)
+        decorations.push(Decoration.widget(position+1,()=>marker,{side:-1}));
+      for(const insert of line.inserts??[]){
+        if(!insert?.text)continue;
+        const widget=algorithmLineWidget('algorithm-line-keyword',insert.text);
+        decorations.push(Decoration.widget(position+1+offsetAt(insert.nodeIndex),
+          ()=>widget,{side:-1}));
+      }
+      for(const index of line.commentIndexes??[]){
+        const widget=algorithmLineWidget('algorithm-line-comment-marker','\u25b7 ');
+        decorations.push(Decoration.widget(position+1+offsetAt(index),()=>widget,{side:-1}));
+      }
+      if(line.suffix){
+        const widget=algorithmLineWidget('algorithm-line-comment-suffix',line.suffix);
+        decorations.push(Decoration.widget(position+1+total,()=>widget,{side:1}));
+      }
+      return false;
+    }
+    if(node.type.name==='blockquote'&&String(node.attrs.latexEnvironment??'').startsWith('algorithm')){
+      let captionOffset=null;
+      node.forEach((child,offset)=>{
+        if(captionOffset===null&&child.type.name==='paragraph'&&child.attrs.algorithmCaption)captionOffset=offset;
+      });
+      if(captionOffset===null)return;
+      const number=numbers.get(position)?.number;
+      const numberText=number==null?'':String(number);
+      const identity=numberText?`numbered:${numberText}`:'unnumbered';
+      const base=`algorithm-caption:${identity}`;
+      const occurrence=seen.get(base)||0;seen.set(base,occurrence+1);
+      const key=`${base}:${occurrence}`;used.add(key);
+      let widget=widgets.get(key);
+      if(!widget){widget=createAlgorithmCaptionWidget(node.attrs.captionName??'Algorithm');widgets.set(key,widget);}
+      widget.update(numberText,node.attrs.captionName??'Algorithm');
+      decorations.push(Decoration.widget(position+1+captionOffset+1,widget.dom,{side:-1}));
+      return;
+    }
     if(node.type.name!=='table'||!(node.attrs.captionEnabled||node.attrs.caption))return;
     const number=numbers.get(position)?.number;
     const numberText=number==null?'':String(number);
@@ -645,6 +723,16 @@ function paperFormatting(editor = null) {
           else if (session && view.state.selection.from !== session.from + session.preedit.length) session=null;
           return false;
         },
+        paste(view,event) {
+          // A paste can arrive before selectionchange (including via the
+          // context menu). Read the live range before PM parses the slice.
+          if(event.target===view.dom && view.editable && view.hasFocus() &&
+              !composing && !view.composing && view.state.selection instanceof TextSelection){
+            view.domObserver.forceFlush();
+            view.domObserver.flush();
+          }
+          return false;
+        },
         beforeinput(view,event) {
           if(event.target!==view.dom)return false;
           if (composing && session && !preeditDOM && event.inputType==='insertCompositionText') holdPreeditDOM(view);
@@ -904,6 +992,9 @@ function formattingMarks(doc, preamble = '') {
       }
     }
     if (node.type.name === 'codeBlock') {
+      if (/^\\begin\{verbatim\*?\}/.test(String(node.attrs.listingSource ?? '').trimStart())) return false;
+      const literalProfile = node.attrs.listingProfile;
+      if (literalProfile && ['fancyvrb', 'verbatim', 'lstlisting'].includes(literalProfile.kind)) return false;
       if (node.attrs.language === 'tikz-general') {
         decorations.push(Decoration.widget(position, () => generalTikzPreviewWidget(node.textContent, preamble, () => openTikzStudio({
           initialLibraries: tikzStagingFromPreamble(preamble),
@@ -942,8 +1033,20 @@ export const PaperBehavior = Extension.create({
       attributes:{
         latexEnvironment:{
           default:null,
-          parseHTML:element=>textEnvironmentNames().includes(element.dataset.latexEnvironment)?element.dataset.latexEnvironment:null,
+          parseHTML:element=>element.dataset.latexEnvironment==='alltt'?'alltt':
+            /^(?:algorithm\*?|algorithmic|algorithm2e)$/.test(element.dataset.latexEnvironment??'')?element.dataset.latexEnvironment:
+            textEnvironmentNames().includes(element.dataset.latexEnvironment)?element.dataset.latexEnvironment:null,
           renderHTML:({latexEnvironment})=>latexEnvironment?{'data-latex-environment':latexEnvironment}:{},
+        },
+        allttSource:{
+          default:null,
+          parseHTML:element=>{
+            try{
+              const saved=JSON.parse(element.dataset.allttSource??'null');
+              return saved&&typeof saved.source==='string'&&Array.isArray(saved.parts)&&Number.isInteger(saved.count)?saved:null;
+            }catch{return null;}
+          },
+          renderHTML:({allttSource})=>allttSource?{'data-alltt-source':JSON.stringify(allttSource),'data-alltt':''}:{},
         },
         environmentSource:{
           default:null,
@@ -951,6 +1054,20 @@ export const PaperBehavior = Extension.create({
             try{const saved=JSON.parse(element.dataset.environmentSource??'null');return saved&&typeof saved.source==='string'&&Array.isArray(saved.parts)&&Number.isInteger(saved.count)?saved:null;}catch{return null;}
           },
           renderHTML:({environmentSource})=>environmentSource?{'data-environment-source':JSON.stringify(environmentSource)}:{},
+        },
+        algorithmicSource:{
+          default:null,
+          parseHTML:element=>{
+            try{const saved=JSON.parse(element.dataset.algorithmicSource??'null');return saved&&typeof saved.source==='string'&&Array.isArray(saved.lines)&&Number.isInteger(saved.count)?saved:null;}catch{return null;}
+          },
+          renderHTML:({algorithmicSource})=>algorithmicSource?{'data-algorithmic-source':JSON.stringify(algorithmicSource),'data-algorithmic':''}:{},
+        },
+        algorithm2eSource:{
+          default:null,
+          parseHTML:element=>{
+            try{const saved=JSON.parse(element.dataset.algorithm2eSource??'null');return saved&&typeof saved.source==='string'&&Array.isArray(saved.lines)&&Number.isInteger(saved.count)?saved:null;}catch{return null;}
+          },
+          renderHTML:({algorithm2eSource})=>algorithm2eSource?{'data-algorithm2e-source':JSON.stringify(algorithm2eSource),'data-algorithm2e':''}:{},
         },
         environmentFrame:{
           default:null,
@@ -1057,8 +1174,115 @@ export const PaperBehavior = Extension.create({
           },
       },
     },{
+      types:['blockquote'],
+      attributes:{
+        placement:{default:null,parseHTML:element=>element.dataset.placement??null,
+          renderHTML:attributes=>attributes.placement!=null?{'data-placement':attributes.placement}:{}},
+        caption:{default:null,parseHTML:element=>element.dataset.caption??null,
+          renderHTML:attributes=>attributes.caption!=null?{'data-caption':attributes.caption}:{}},
+        shortCaption:{default:null,parseHTML:element=>element.dataset.shortCaption??null,
+          renderHTML:attributes=>attributes.shortCaption!=null?{'data-short-caption':attributes.shortCaption}:{}},
+        captionStarred:{default:false,parseHTML:element=>element.dataset.captionStarred==='true',
+          renderHTML:attributes=>attributes.captionStarred?{'data-caption-starred':'true'}:{}},
+        captionCommand:{default:null,parseHTML:element=>element.dataset.captionCommand??null,
+          renderHTML:attributes=>attributes.captionCommand?{'data-caption-command':attributes.captionCommand}:{}},
+        captionPosition:{default:'below',parseHTML:element=>element.dataset.captionPosition??'below',
+          renderHTML:attributes=>({'data-caption-position':attributes.captionPosition??'below'})},
+        label:{default:null,parseHTML:element=>element.dataset.label??null,
+          renderHTML:attributes=>attributes.label?{'data-label':attributes.label}:{}},
+        labelBeforeCaption:{default:false,parseHTML:element=>element.dataset.labelBeforeCaption==='true',
+          renderHTML:attributes=>attributes.labelBeforeCaption?{'data-label-before-caption':'true'}:{}},
+        labels:{default:null,parseHTML:element=>{try{
+            const value=JSON.parse(element.dataset.labels??'null');
+            return Array.isArray(value)?value:null;
+          }catch{return null;}},
+          renderHTML:attributes=>attributes.labels?{'data-labels':JSON.stringify(attributes.labels)}:{}},
+        continuedFloat:{default:false,parseHTML:element=>element.dataset.continuedFloat==='true',
+          renderHTML:attributes=>attributes.continuedFloat?{'data-continued-float':'true'}:{}},
+        floatType:{default:null,parseHTML:element=>element.dataset.floatType??null,
+          renderHTML:attributes=>attributes.floatType?{'data-float-type':attributes.floatType}:{}},
+        floatEnvironment:{default:null,parseHTML:element=>element.dataset.floatEnvironment??null,
+          renderHTML:attributes=>attributes.floatEnvironment?{'data-float-environment':attributes.floatEnvironment}:{}},
+        floatStarred:{default:false,parseHTML:element=>element.dataset.floatStarred==='true',
+          renderHTML:attributes=>attributes.floatStarred?{'data-float-starred':'true'}:{}},
+        counter:{default:null,parseHTML:element=>element.dataset.counter??null,
+          renderHTML:attributes=>attributes.counter?{'data-counter':attributes.counter}:{}},
+        listExtension:{default:null,parseHTML:element=>element.dataset.listExtension??null,
+          renderHTML:attributes=>attributes.listExtension?{'data-list-extension':attributes.listExtension}:{}},
+        defaultPlacement:{default:null,parseHTML:element=>element.dataset.defaultPlacement??null,
+          renderHTML:attributes=>attributes.defaultPlacement!=null?{'data-default-placement':attributes.defaultPlacement}:{}},
+        fixed:{default:false,parseHTML:element=>element.dataset.fixed==='true',
+          renderHTML:attributes=>attributes.fixed?{'data-fixed':'true'}:{}},
+        deferred:{default:false,parseHTML:element=>element.dataset.deferred==='true',
+          renderHTML:attributes=>attributes.deferred?{'data-deferred':'true'}:{}},
+        floatProvider:{default:null,parseHTML:element=>element.dataset.floatProvider??null,
+          renderHTML:attributes=>attributes.floatProvider?{'data-float-provider':attributes.floatProvider}:{}},
+        algorithmStyle:{default:null,parseHTML:element=>element.dataset.algorithmStyle??null,
+          renderHTML:attributes=>attributes.algorithmStyle?{'data-algorithm-style':attributes.algorithmStyle}:{}},
+        algorithmBlockStyle:{default:null,parseHTML:element=>element.dataset.algorithmBlockStyle??null,
+          renderHTML:attributes=>attributes.algorithmBlockStyle?{'data-algorithm-block-style':attributes.algorithmBlockStyle}:{}},
+        algorithmEndStyle:{default:null,parseHTML:element=>element.dataset.algorithmEndStyle??null,
+          renderHTML:attributes=>attributes.algorithmEndStyle?{'data-algorithm-end-style':attributes.algorithmEndStyle}:{}},
+        algorithmLinesNumbered:{default:false,parseHTML:element=>element.dataset.algorithmLinesNumbered==='true',
+          renderHTML:attributes=>attributes.algorithmLinesNumbered?{'data-algorithm-lines-numbered':'true'}:{}},
+        algorithmSemicolon:{default:true,parseHTML:element=>element.dataset.algorithmSemicolon!=='false',
+          renderHTML:attributes=>attributes.algorithmSemicolon===false?{'data-algorithm-semicolon':'false'}:{}},
+        algorithmCaptionRules:{default:null,parseHTML:element=>{try{return JSON.parse(element.dataset.algorithmCaptionRules??'null');}catch{return null;}},
+          renderHTML:attributes=>attributes.algorithmCaptionRules?{'data-algorithm-caption-rules':JSON.stringify(attributes.algorithmCaptionRules)}:{}},
+        captionName:{default:null,parseHTML:element=>element.dataset.captionName??null,
+          renderHTML:attributes=>attributes.captionName?{'data-caption-name':attributes.captionName}:{}},
+        listName:{default:null,parseHTML:element=>element.dataset.listName??null,
+          renderHTML:attributes=>attributes.listName?{'data-list-name':attributes.listName}:{}},
+      },
+    },{
       types: ['paragraph'],
       attributes: {
+          algorithmCaption:{default:false,parseHTML:element=>element.dataset.algorithmCaption==='true',
+            renderHTML:attributes=>attributes.algorithmCaption?{'data-algorithm-caption':'true'}:{}},
+          algorithmLine:{
+            default:null,
+            parseHTML:element=>{
+              try {
+                const value=JSON.parse(element.dataset.algorithmLine??'null');
+                return value&&typeof value==='object'&&typeof value.kind==='string'?value:null;
+              }catch{return null;}
+            },
+            renderHTML:attributes=>{
+              const line=attributes.algorithmLine;
+              if(!line)return {};
+              const styles=[];
+              if(line.depth)styles.push(`margin-left:calc(${line.depth} * 1.5em)`);
+              const layers=[],sizes=[],positions=[];
+              const xAt=depth=>`calc(${depth} * 1.5em + .5em)`;
+              for(const depth of line.vlines??[]){
+                layers.push('linear-gradient(currentColor,currentColor)');
+                sizes.push('0.5px 100%');
+                positions.push(xAt(depth)+' 0');
+              }
+              for(const depth of line.hooks??[]){
+                layers.push('linear-gradient(currentColor,currentColor)');
+                sizes.push('.5em 0.5px');
+                positions.push(xAt(depth)+' calc(100% - 0.5px)');
+              }
+              if(layers.length){
+                styles.push('background-image:'+layers.join(','));
+                styles.push('background-size:'+sizes.join(','));
+                styles.push('background-position:'+positions.join(','));
+                styles.push('background-repeat:no-repeat');
+              }
+              return {
+                'data-algorithm-line':JSON.stringify(line),
+                'data-algorithm-kind':line.kind,
+                'data-algorithm-depth':String(line.depth??0),
+                ...(line.number!=null&&line.showNumber?{'data-algorithm-number':String(line.number)}:{}),
+                ...(line.suppressed?{'data-algorithm-suppressed':'true'}:{}),
+                ...(line.block?.role?{'data-algorithm-block-role':line.block.role}:{}),
+                ...(line.vlines?.length?{'data-algorithm-vlines':line.vlines.join(',')}:{}),
+                ...(line.hooks?.length?{'data-algorithm-hooks':line.hooks.join(',')}:{}),
+                ...(styles.length?{style:styles.join(';')}:{}),
+              };
+            },
+          },
           paragraphColor:{
             default:null,
             parseHTML:element=>/^#[\da-f]{6}$/i.test(element.dataset.paragraphColor??'')?element.dataset.paragraphColor:null,
@@ -1501,6 +1725,24 @@ export const PaperBehavior = Extension.create({
           keepOnSplit: false,
           parseHTML: element => element.dataset.itemLabel ?? null,
           renderHTML: attributes => attributes.itemLabel == null ? {} : {'data-item-label':attributes.itemLabel},
+        },
+        itemCommand: {
+          default: null,
+          keepOnSplit: false,
+          parseHTML: element => element.dataset.itemCommand ?? null,
+          renderHTML: attributes => attributes.itemCommand == null ? {} : {'data-item-command':attributes.itemCommand},
+        },
+        itemPoints: {
+          default: null,
+          keepOnSplit: false,
+          parseHTML: element => element.dataset.itemPoints ?? null,
+          renderHTML: attributes => attributes.itemPoints == null ? {} : {'data-item-points':attributes.itemPoints},
+        },
+        choiceCorrect: {
+          default: false,
+          keepOnSplit: false,
+          parseHTML: element => element.dataset.choiceCorrect === 'true',
+          renderHTML: attributes => attributes.choiceCorrect ? {'data-choice-correct':'true'} : {},
         },
       },
     }, {

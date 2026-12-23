@@ -555,7 +555,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     const source=await page.locator('.tex-code .cm-content').innerText();
     assert.match(source,/\\begin\{tabular\}/);
     assert.match(source,/\\hline/,'New tables export their grid rules');
-    assert.match(source,/\|l\|/,'New tables export vertical rules');
+    assert.match(source,/\|p\{[\d.]+pt\}\|/,'New tables export wrapping columns with vertical rules');
     await page.locator('[data-source-mode="body"]').click();
     assert.ok(await paper.locator('table').count());
     await paper.locator('p').last().click();
@@ -1221,7 +1221,9 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await page.waitForTimeout(20);
     assert.equal(await caretInList(),false,'Ctrl+Shift+J leaves every enclosing list');
 
-    await importSource('\\begin{lstlisting}\ncode\n\\end{lstlisting}');
+    // lstlisting now requires a verified listings provider; verbatim still
+    // owns the editable literal code-block path without a package declaration.
+    await importSource('\\begin{verbatim}\ncode\n\\end{verbatim}');
     await page.waitForFunction(()=>Boolean(document.querySelector('.ProseMirror pre code')));
     await paper.locator('pre code').click();
     await page.keyboard.press('ControlOrMeta+End');
@@ -1627,7 +1629,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     });
     assert.ok(Math.abs(mathScript-.7)<.02,'Math scripts use the XeTeX script size');
     await importSource('$x_{n_k}$');
-    await page.waitForFunction(()=>document.querySelector('math-field')?.value==='x_{n_k}');
+    await page.waitForFunction(()=>document.querySelector('math-field')?.value==='x_{n_{k}}');
     const nestedScript=await page.evaluate(()=>{
       const field=document.querySelector('math-field');
       const spans=[...field.shadowRoot.querySelectorAll('.ML__content span')].filter(element=>element.textContent&&!element.children.length);

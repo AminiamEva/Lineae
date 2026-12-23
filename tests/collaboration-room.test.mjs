@@ -10,6 +10,10 @@ import {ChangeSet} from '@codemirror/state';
 import {createRoom} from '../scripts/collab-room.mjs';
 import {roomAccounts} from '../scripts/collab-accounts.mjs';
 
+test('the public editor cannot host account rooms',()=>{
+  assert.throws(()=>roomAccounts('https://lineae.aminiam.com'),/private test server/);
+});
+
 test('account rooms check writes, history and delayed reads after logout',async t=>{
   const request=globalThis.fetch;
   const server=createServer((req,res)=>room.handle(req,res)).listen(0,'127.0.0.1');

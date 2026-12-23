@@ -2,6 +2,7 @@
 // service remains on loopback and is authoritative for every room request.
 export function roomAccounts(origin) {
   const url=new URL(origin);
+  if(url.hostname==='lineae.aminiam.com')throw Error('Use a private test server for collaboration');
   if(url.origin!==origin || !(url.protocol==='https:' ||
       (url.protocol==='http:' && url.hostname==='127.0.0.1')))
     throw Error('Use an exact HTTPS origin or a loopback test origin');

@@ -31,6 +31,8 @@ def client_boundary(view):
             response["X-Frame-Options"] = "DENY"
             return response
         origin = request.headers.get("Origin")
+        if origin == "https://lineae.aminiam.com":
+            return JsonResponse({}, status=403)
         shared = origin and origin == settings.COLLAB_ORIGIN
         if shared:
             if request.path not in {"/api/v1/account/login", "/api/v1/account/me", "/api/v1/account/logout",

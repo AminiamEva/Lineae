@@ -3,6 +3,7 @@ import {t} from './i18n.mjs';
 
 export function createAccount(signal,room){
   // Never enable sign-in from a URL parameter, a saved preference or a document.
+  if(location.hostname==='lineae.aminiam.com')return null;
   const desktop=window.lineaeDesktop;
   const hosted=!desktop && window.isSecureContext &&
     document.head.querySelector('meta[name="lineae-room"]')?.content==='account';

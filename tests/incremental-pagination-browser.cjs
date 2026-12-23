@@ -18,14 +18,16 @@ function compareLayout(actual,expected){
 async function verifyPagination(url='http://127.0.0.1:8000/'){
   const browser=await chromium.launch();
   try{
-    const page=await browser.newPage({viewport:{width:1440,height:1050}});
-    await openXeReference(page,url);
-    await page.evaluate(()=>{
+    const newPage=()=>browser.newPage({viewport:{width:1440,height:1050}});
+    let page=await newPage();
+    const observe=()=>page.evaluate(()=>{
       const paper=document.querySelector('.document-page');
       paper.dataset.paginationProbe='';
       window.plans=[];
       paper.addEventListener('lineae-pagination-probe',event=>window.plans.push(event.detail));
     });
+    await openXeReference(page,url);
+    await observe();
     const preamble=String.raw`\documentclass[openright]{book}
 \usepackage{amsmath,fancyhdr}
 \pagestyle{fancy}
@@ -93,12 +95,12 @@ Ordinary paragraph.
 
 Later paragraph.
 \end{document}`;
-    const begin=async full=>{
+    const begin=async (full,source=prose)=>{
       await page.locator('.document-page').evaluate((element,full)=>{
         element.toggleAttribute('data-pagination-full',full);
         window.plans=[];
       },full);
-      await page.locator('input[type=file]').first().setInputFiles({name:'prose.tex',mimeType:'text/plain',buffer:Buffer.from(prose)});
+      await page.locator('input[type=file]').first().setInputFiles({name:'prose.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
       await page.waitForFunction(()=>window.plans.filter(plan=>plan.pageCount===3).length>=2);
       await settled();
     };
@@ -594,8 +596,86 @@ Second.
     const reference=await settled();
     compareLayout({...longPlan,sheets:[]},{...reference,sheets:[]});
     await page.close();
+
+    page=await newPage();
+    await page.goto(url);
+    await page.waitForSelector('.ProseMirror[data-paragraph-profile]',{state:'attached'});
+    await observe();
+    const lua='% !TEX program = lualatex\n'+prose.replace('{article}','{ctexart}').replace('Early paragraph.', '首段 $x^2$ text.');
+    await begin(false,lua);
+    assert.equal(await page.locator('.ProseMirror').first().getAttribute('data-paragraph-profile'),'lualatex');
+    const sameHeight=await edit('中文 Custom');
+    assert.equal(sameHeight.work.full,0);
+    assert.equal(sameHeight.work.measured,1);
+    const rewrapped=await edit(longer);
+    assert.equal(rewrapped.work.full,1,'new line boxes require a fresh page plan');
+    assert.equal(rewrapped.work.measured,1,'reflow must reuse the independent paragraphs on other pages');
+    await begin(true,lua);
+    compareLayout(sameHeight,await edit('中文 Custom'));
+    compareLayout(rewrapped,await edit(longer));
+    for(const engine of ['lualatex','xelatex']){
+      await verifyParagraphPaste(page,engine,settled);
+    }
+    await page.close();
     await verifySpacing(browser,url);
   }finally{await browser.close();}
+}
+
+async function verifyParagraphPaste(page,engine,settled){
+  const source='% !TEX program = '+engine+'\n\\documentclass{ctexart}\n\\begin{document}\nBefore.\n\n正文\n\nAfter.\n\\end{document}';
+  const root=page.locator('#editor .ProseMirror');
+  const piece='这是一个快速粘贴一个ge',count=14;
+  async function paste(full){
+    await page.locator('.document-page').evaluate((paper,full)=>paper.toggleAttribute('data-pagination-full',full),full);
+    await page.locator('#file').setInputFiles({name:'paste.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
+    await page.waitForFunction(engine=>{
+      const root=document.querySelector('#editor .ProseMirror');
+      return root.dataset.paragraphProfile===engine && root.children[1]?.textContent==='正文';
+    },engine);
+    await settled();
+    const positions=await root.evaluate((root,{piece,count})=>{
+      const {view}=root.editor,block=root.children[1],start=view.posAtDOM(block,0);
+      root.editor.commands.setTextSelection(start);
+      view.focus();
+      // The screen caret moves first. Paste arrives before selectionchange.
+      getSelection().collapse(block,block.childNodes.length);
+      const positions=[];
+      for(let i=0;i<count;i++){
+        const clipboardData=new DataTransfer();
+        clipboardData.setData('text/plain',piece);
+        root.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));
+        positions.push(view.state.selection.head-start);
+      }
+      return positions;
+    },{piece,count});
+    assert.deepEqual(positions,Array.from({length:count},(_,i)=>2+(i+1)*piece.length));
+    const plan=await settled();
+    assert.equal(await root.locator(':scope > p').nth(1).textContent(),'正文'+piece.repeat(count));
+    return plan;
+  }
+  compareLayout(await paste(false),await paste(true));
+  const middle=root.locator(':scope > p').nth(1);
+  await page.keyboard.press('ControlOrMeta+z');
+  assert.equal(await middle.textContent(),'正文'+piece.repeat(count-1));
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  assert.equal(await middle.textContent(),'正文'+piece.repeat(count));
+  const selectBackwards=()=>root.evaluate(root=>{
+    const {view}=root.editor,from=view.state.doc.child(0).nodeSize+1;
+    const to=from+view.state.doc.child(1).content.size;
+    view.dispatch(view.state.tr.setSelection(view.state.selection.constructor.create(view.state.doc,to,from)));
+  });
+  await selectBackwards();
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await root.evaluate(root=>root.editor.state.selection.$head.parent.textContent),'After.');
+  await selectBackwards();
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await root.locator(':scope > p').allTextContents(),['Before.','','After.']);
+  assert.equal(await middle.getAttribute('data-blank-line'),'true');
+  await page.keyboard.press('ControlOrMeta+z');
+  assert.equal(await middle.textContent(),'正文'+piece.repeat(count));
+  await page.locator('[data-source-mode=source]').click();
+  assert.ok((await page.locator('.tex-code .cm-content').textContent()).includes('正文'+piece.repeat(count)));
+  await page.locator('[data-source-mode=body]').click();
 }
 
 async function verifySpacing(browser,url){

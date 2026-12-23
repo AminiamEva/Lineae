@@ -40,6 +40,11 @@ class AccountTests(TestCase):
         self.assertFalse(self.call("me").json()["github"])
         self.assertEqual(self.call("github/start").status_code, 404)
 
+    @override_settings(COLLAB_ORIGIN=PUBLIC)
+    def test_public_site_cannot_be_enabled_as_a_room(self):
+        for action in ("login", "me", "resolve"):
+            self.assertEqual(self.call(action, self.credentials, origin=PUBLIC).status_code, 403)
+
     @override_settings(COLLAB_ORIGIN="https://room.test")
     def test_room_requires_existing_active_account(self):
         origin = "https://room.test"

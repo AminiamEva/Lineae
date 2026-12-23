@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {importBlocks,serialize} from '../apps/web/src/editor/latex-codec.js';
+import {fitCellTikz} from '../apps/web/latex/images.mjs';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {sourceProjection,richSourceChanges} from '../apps/web/src/editor/source-sync.js';
 
@@ -41,6 +42,35 @@ const editVariants = [
   ['spaced dollar cell', '\\begin{tabular}{ll}\n$ \\frac{1}{2} $ & b \\\\\n\\end{tabular}'],
 ];
 
+test('a cell with Chinese prose and a standalone TikZ drawing stays editable on reopen',()=>{
+  const drawing=String.raw`\begin{tikzpicture}[scale=1]
+  \node[align=center] {First\\
+Second};
+  \draw[->, thick] (0,0) -- (2,1) node[right] {$x^2$};
+\end{tikzpicture}`;
+  const fitted=fitCellTikz(drawing);
+  assert.match(fitted,/^\\resizebox\{[^{}]*\\linewidth/);
+  assert.equal(fitCellTikz(fitted),fitted);
+  assert.equal(fitCellTikz(drawing+'\n'+drawing),drawing+'\n'+drawing);
+  for(const picture of [drawing,fitted]){
+    const grid='{\\centering\n{\\renewcommand{\\arraystretch}{1.5}\n'+
+      '\\begin{tabular}{|p{120pt}|p{120pt}|}\n\\hline\n试一下这个表格扩展\n\n'+picture+' & B \\\\\n\\hline\n\\end{tabular}\n}\\par}';
+    const {source,doc,body}=fullDocument(grid);
+    const [table]=doc.content;
+    assert.equal(table.type,'table');
+    const [text,image]=table.content[0].content[0].content;
+    assert.equal(text.content[0].text,'试一下这个表格扩展');
+    assert.equal(image.type,'documentImage');
+    assert.equal(image.attrs.tikzSource,picture);
+    assert.equal(serialize(doc),body);
+    const projection=sourceProjection(source,doc);
+    image.attrs.tikzSource=picture.replace('First','Updated');
+    const saved=apply(source,richSourceChanges(projection,doc));
+    assert.equal(saved,source.replace('First','Updated'));
+    assert.deepEqual(parseDocument(saved).blocks.flatMap(importBlocks),doc.content);
+  }
+});
+
 for (const [name, table] of editVariants) {
   test(`math edit in ${name} cell patches the source byte-exactly`, () => {
     const {source, parsed, doc, body} = fullDocument(table);
@@ -72,6 +102,8 @@ for (const [name, table] of editVariants) {
 }
 
 const rawVariants = [
+  ['floating TikZ', '\\begin{tabular}{p{120pt}}\n\\begin{figure}\\begin{tikzpicture}\\draw (0,0)--(1,0);\\end{tikzpicture}\\caption{Plot}\\end{figure} \\\\\n\\end{tabular}'],
+  ['unverified graphic', '\\begin{tabular}{p{120pt}}\n\\includegraphics{plot.png} \\\\\n\\end{tabular}'],
   ['substack', '\\begin{tabular}{l}\n$\\substack{a\\\\b}$ & x \\\\\n\\end{tabular}'],
   ['cases', '\\begin{tabular}{l}\n$\\begin{cases}a&b\\\\c&d\\end{cases}$ & x \\\\\n\\end{tabular}'],
   ['aligned with &', '\\begin{tabular}{l}\n$\\begin{aligned}a&=b\\end{aligned}$ & x \\\\\n\\end{tabular}'],

@@ -1,13 +1,213 @@
 import {mathSpan} from './math-delimiters.mjs';
-const literalEnvironments = new Set(['verbatim', 'verbatim*', 'lstlisting', 'minted']);
+
+export const BLOCK_3E_ENVIRONMENT_INFO = new Map([
+  ['verbatim', {capture: 'literal', kernel: true, packages: ['verbatim'], required: 0, optional: 0}],
+  ['verbatim*', {capture: 'literal', kernel: true, packages: ['verbatim'], required: 0, optional: 0}],
+  ['lstlisting', {capture: 'literal', packages: ['listings'], required: 0, optional: 1}],
+  // minted captures a verbatim body after its optional key-values and required
+  // language argument. The argument line is not body, and the closing marker
+  // must start at column zero as in fvextra's VerbatimBuffer (trailing spaces
+  // are allowed), so an indented or prefixed marker inside code cannot truncate.
+  ['minted', {capture: 'literal', packages: ['minted', 'minted2'], required: 1, optional: 1,
+    strictEnd: true, argumentLine: true}],
+  ['Verbatim', {capture: 'literal', packages: ['fancyvrb'], required: 0, optional: 1}],
+  ['Verbatim*', {capture: 'literal', packages: ['fancyvrb'], required: 0, optional: 1}],
+  ['BVerbatim', {capture: 'literal', packages: ['fancyvrb'], required: 0, optional: 1}],
+  ['LVerbatim', {capture: 'literal', packages: ['fancyvrb'], required: 0, optional: 0, fallback: true}],
+  ['VerbatimOut', {capture: 'literal', packages: ['fancyvrb'], required: 1, optional: 1}],
+  ['SaveVerbatim', {capture: 'literal', packages: ['fancyvrb'], required: 1, optional: 1}],
+  ['Example', {capture: 'literal', packages: ['fancyvrb-ex'], required: 0, optional: 1}],
+  ['CenterExample', {capture: 'literal', packages: ['fancyvrb-ex'], required: 0, optional: 1}],
+  ['SideBySideExample', {capture: 'literal', packages: ['fancyvrb-ex'], required: 0, optional: 1}],
+  ['PCenterExample', {capture: 'literal', packages: ['fancyvrb-ex'], required: 0, optional: 1}],
+  ['PSideBySideExample', {capture: 'literal', packages: ['fancyvrb-ex'], required: 0, optional: 1}],
+  ['alltt', {capture: 'literal', packages: ['alltt'], required: 0, optional: 0}],
+  ['lstquestion', {capture: 'literal', packages: ['exsheets-listings'], required: 0, optional: 1}],
+  ['insDLJS', {capture: 'literal', packages: ['insdljs'], required: 2, optional: 1, fallback: true}],
+  ['tcbverbatimwrite', {capture: 'literal', packages: ['tcolorbox'], required: 1, optional: 0}],
+  ['lcode', {capture: 'literal', required: 0, optional: 0}],
+  ['computercode', {capture: 'literal', required: 0, optional: 0}],
+  ['lstcode', {capture: 'literal', classes: ['scrguide'], required: 0, optional: 1}],
+  ['lstoutput', {capture: 'literal', classes: ['scrguide'], required: 0, optional: 1}],
+  ['sourcecode', {capture: 'literal', classes: ['xsim-manual', 'cnltx-doc'], required: 0, optional: 0}],
+  ['strings', {capture: 'opaque', required: 1, optional: 0}],
+  ['source', {capture: 'opaque', required: 0, optional: 0}],
+  ['noverb', {capture: 'opaque', required: 0, optional: 0}],
+  ['algorithm', {capture: 'opaque', packages: ['algorithm', 'algorithm2e'], required: 0, optional: 1}],
+  ['algorithmic', {capture: 'opaque', packages: ['algorithmicx', 'algpseudocode', 'algorithmic'], required: 0, optional: 1}],
+  ['fulldocumentlisting', {capture: 'literal', required: 1, optional: 0}],
+  ['MyVerbatim', {capture: 'literal', required: 0, optional: 1, fallback: true}],
+  ['Xverbatim', {capture: 'literal', required: 1, optional: 0, fallback: true}],
+  ['code', {capture: 'literal', required: 0, optional: 1, fallback: true}],
+  ['exmyownlisting', {capture: 'literal', required: 2, optional: 1, fallback: true}],
+  ['myjava', {capture: 'literal', required: 0, optional: 0, fallback: true}],
+  ['myverbatim', {capture: 'literal', required: 0, optional: 0, fallback: true}],
+  ['programlisting', {capture: 'literal', required: 0, optional: 0, fallback: true}],
+  ['SourceCodeFrame', {capture: 'opaque', required: 0, optional: 0, fallback: true}],
+]);
+export const BLOCK_3E_BLOCK_ENVIRONMENTS = new Set(BLOCK_3E_ENVIRONMENT_INFO.keys());
+
+// Block 3E step 13: environments whose corpus occurrences have no proven owner.
+// They keep their complete begin/body/end as an opaque source boundary even if
+// another document defines a same-name environment; the loaded document must
+// supply a real provider before any standard package step may claim them.
+export const BLOCK_3E_UNRESOLVED_ENVIRONMENTS = new Set([
+  'LVerbatim', 'Xverbatim', 'programlisting',
+]);
+
+// Block 3E step 12: environments whose real definitions write files,
+// externalize examples, defer verbatim storage, start external tools/Pygments,
+// freeze an externally compiled PDF, or embed executable PDF JavaScript. They
+// are captured as complete Raw boundaries driven by their definition/provider.
+export const BLOCK_3E_SIDE_EFFECT_ENVIRONMENTS = new Set([
+  'VerbatimOut', 'SaveVerbatim', 'sourcecode', 'fulldocumentlisting', 'code',
+  'exmyownlisting', 'insDLJS', 'lstquestion', 'myjava', 'myverbatim',
+  'Example', 'CenterExample', 'SideBySideExample',
+  'PCenterExample', 'PSideBySideExample',
+]);
+
+const buildProviderMap = field => {
+  const map = new Map();
+  for (const [name, info] of BLOCK_3E_ENVIRONMENT_INFO) {
+    for (const provider of info[field] ?? []) {
+      if (!map.has(provider)) map.set(provider, new Set());
+      map.get(provider).add(name);
+    }
+  }
+  return map;
+};
+export const BLOCK_3E_PACKAGE_ENVIRONMENTS = buildProviderMap('packages');
+export const BLOCK_3E_CLASS_ENVIRONMENTS = buildProviderMap('classes');
+
+export function literalEnvironmentInfo(name) {
+  return BLOCK_3E_ENVIRONMENT_INFO.get(name) ?? null;
+}
+
+const defaultLiteralEnvironments = new Map(BLOCK_3E_ENVIRONMENT_INFO);
+defaultLiteralEnvironments.set('MyVerbatim*', {
+  capture: 'literal', required: 0, optional: 1, fallback: true,
+});
+defaultLiteralEnvironments.set('algorithm*', {
+  capture: 'opaque', packages: ['algorithm', 'algorithm2e'], required: 0, optional: 1,
+});
+
+function activePackageNames(loaded) {
+  const packages = loaded?.packages ?? [];
+  const configuration = loaded?.packageConfiguration;
+  let names;
+  if (!Array.isArray(configuration?.packages)) names = packages.map(pkg => pkg.name);
+  else {
+    const effective = new Set(configuration.packages.map(entry => entry.name));
+    names = packages
+      .filter(pkg => (pkg.origin && pkg.origin !== 'document') || effective.has(pkg.name))
+      .map(pkg => pkg.name);
+  }
+  const active = new Set(names);
+  if (active.has('fancyvrb-ex')) active.add('fancyvrb');
+  return active;
+}
+
+export function literalCaptureEnvironments(loaded) {
+  if (loaded == null) return new Map(defaultLiteralEnvironments);
+  const definitions = loaded.definitions ?? new Map();
+  const packages = activePackageNames(loaded);
+  const classes = new Set((loaded.documentClasses ?? [])
+    .map(entry => String(entry.name ?? '').trim().toLowerCase())
+    .filter(Boolean));
+  const table = new Map();
+  for (const [name, info] of BLOCK_3E_ENVIRONMENT_INFO) {
+    const sideEffect = BLOCK_3E_SIDE_EFFECT_ENVIRONMENTS.has(name);
+    const definition = definitions.get?.(name);
+    if (definition) {
+      // A same-name local definition does not make an unresolved audit
+      // environment safe to tokenize; keep its whole body opaque.
+      if (info.capture === 'opaque' || definition.literal === true || sideEffect ||
+          BLOCK_3E_UNRESOLVED_ENVIRONMENTS.has(name)) {
+        table.set(name, sideEffect ? {...info, sideEffect: true} : info);
+      }
+      continue;
+    }
+    const active = info.kernel === true || (info.packages ?? []).some(pkg => packages.has(pkg)) ||
+      (info.classes ?? []).some(cls => classes.has(cls));
+    if (active || info.fallback === true || sideEffect) {
+      table.set(name, sideEffect ? {...info, sideEffect: true} : info);
+    }
+  }
+  if ((packages.has('algorithm') || packages.has('algorithm2e')) && !definitions.get?.('algorithm*')) {
+    table.set('algorithm*', {capture: 'opaque', packages: ['algorithm', 'algorithm2e'], required: 0, optional: 1});
+  }
+  for (const [name, definition] of definitions) {
+    if (!table.has(name) && definition?.literal === true) {
+      table.set(name, {capture: 'literal', required: 0, optional: 0, definition: true});
+    }
+  }
+  return table;
+}
+
 const opaqueLiteral = new Set(['comment', 'filecontents', 'filecontents*']);
 const protectedEnvironments = new Set(['preamble','latexonly','htmlonly','thisone','countedcomment',
   'notthisone','conditional','redcomment','allversions*']);
+const defaultLiteralActive = new Map(defaultLiteralEnvironments);
+// Block 3E step 11 environments are non-literal structures once their real
+// definition is read (math array, minipage, flushleft text). Keep them in the
+// capture record table, but let the lexer see their inner boundaries so the
+// definition-driven importers can parse them instead of treating the whole
+// body as one opaque literal.
+for (const name of ['strings', 'source', 'noverb', 'SourceCodeFrame',
+  'Example', 'CenterExample', 'SideBySideExample', 'PCenterExample', 'PSideBySideExample']) {
+  defaultLiteralActive.delete(name);
+}
 
 export const isBlock1dOpaqueEnvironment = name => opaqueLiteral.has(name) || protectedEnvironments.has(name);
 
-export function literalEnvironmentClose(source, name, from, namedComment=false) {
-  if (!literalEnvironments.has(name) && !opaqueLiteral.has(name) && !namedComment) return null;
+// Parse the opening argument list on its own line(s) for environments whose
+// verbatim scanner only starts after the arguments are read. Whitespace and
+// comments between arguments are allowed as TeX allows; every argument's raw
+// spelling is kept so callers never rewrite a language name or key list.
+export function literalEnvironmentOpening(source, start, name, info = literalEnvironmentInfo(name)) {
+  const marker = '\\begin{' + name + '}';
+  if (!source.startsWith(marker, start)) return null;
+  let cursor = start + marker.length;
+  const args = [];
+  const optionalLimit = Number.isInteger(info?.optional) ? info.optional : 0;
+  const requiredLimit = Number.isInteger(info?.required) ? info.required : 0;
+  let optionalUsed = 0, requiredUsed = 0;
+  for (;;) {
+    const next = skipTrivia(source, cursor);
+    const char = source[next];
+    if (char === '[' && optionalUsed < optionalLimit && requiredUsed === 0) {
+      const end = groupEnd(source, next);
+      if (end < 0) return {marker, markerEnd: start + marker.length, arguments: args,
+        cursor, bodyStart: null, unterminated: true};
+      const raw = source.slice(next, end);
+      args.push({kind: 'optional', raw, value: raw.slice(1, -1)});
+      cursor = end;
+      optionalUsed++;
+      continue;
+    }
+    if (char === '{' && requiredUsed < requiredLimit) {
+      const end = groupEnd(source, next);
+      if (end < 0) return {marker, markerEnd: start + marker.length, arguments: args,
+        cursor, bodyStart: null, unterminated: true};
+      const raw = source.slice(next, end);
+      args.push({kind: 'required', raw, value: raw.slice(1, -1)});
+      cursor = end;
+      requiredUsed++;
+      continue;
+    }
+    break;
+  }
+  const lineEnd = /^[ \t]*(?:%[^\r\n]*)?(?:\r\n|\r|\n)/.exec(source.slice(cursor));
+  return {
+    marker, markerEnd: start + marker.length, arguments: args, cursor,
+    bodyStart: lineEnd ? cursor + lineEnd[0].length : null,
+    ...(lineEnd ? {lineEnd: lineEnd[0]} : {}),
+  };
+}
+
+export function literalEnvironmentClose(source, name, from, namedComment=false, literalEnvironments) {
+  const literalTable = literalEnvironments ?? defaultLiteralActive;
+  if (!literalTable.has(name) && !opaqueLiteral.has(name) && !namedComment) return null;
   const unbounded = {index: source.length, end: source.length, unbounded: true};
   if (name.startsWith('filecontents')) {
     let filename = skipTrivia(source, from);
@@ -25,9 +225,15 @@ export function literalEnvironmentClose(source, name, from, namedComment=false) 
     return {index, end: suffix < 0 ? source.length : index+suffix};
   }
   // comment compares the entire closing line rather than looking for a substring.
+  // Strict verbatim providers (minted/minted2) likewise require the marker at
+  // column zero, while allowing the horizontal padding fvextra accepts after it.
   const strict = name === 'comment' || namedComment;
-  const padding = strict ? '' : '[ \\t]*';
-  const close = new RegExp('^' + padding + '\\\\end\\{' + name.replace('*', '\\*') + '\\}' + padding + '(?=\\r|\\n|$)', 'gm');
+  const strictEnd = literalTable.get?.(name)?.strictEnd === true ||
+    literalEnvironmentInfo(name)?.strictEnd === true;
+  const leading = strict || strictEnd ? '' : '[ \\t]*';
+  const trailing = strict ? '' : '[ \\t]*';
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const close = new RegExp('^' + leading + '\\\\end\\{' + escaped + '\\}' + trailing + '(?=\\r|\\n|$)', 'gm');
   close.lastIndex = from;
   const match = close.exec(source);
   return match ? {index: match.index, end: close.lastIndex} : unbounded;
@@ -101,7 +307,7 @@ export function standardOpaquePresentation(preamble, body) {
   return modes.size ? modes : null;
 }
 
-function skipTrivia(source, index) {
+export function skipTrivia(source, index) {
   const pattern = /(?:\s+|%[^\r\n]*(?:\r\n|\r|\n|$))*/y;
   pattern.lastIndex = index;
   pattern.exec(source);
@@ -201,7 +407,8 @@ export function definitionEnd(source, index) {
 
 // Lexical boundaries only: never expand macros or interpret unknown syntax.
 // A mismatched delimiter protects the remaining source instead of guessing a close.
-export function* sourceStructure(source, {groupMath = true, commentEnvironments} = {}) {
+export function* sourceStructure(source, {groupMath = true, commentEnvironments, literalEnvironments} = {}) {
+  const literalTable = literalEnvironments ?? defaultLiteralActive;
   // Breaks are guarded so a single \r\n can never backtrack into \r + \n and
   // masquerade as a two-break blank line.
   const pattern = /%[^\r\n]*|\\(begin|end)\{([^{}\r\n]+)\}|\\verb\*?(?![A-Za-z])([^\sA-Za-z])|\\[A-Za-z]+|\\[\s\S]|\$\$|\$|[{}]|(?:\r\n|\r(?!\n)|\n)[ \t]*(?:\r\n|\r(?!\n)|\n)(?:[ \t]*(?:\r\n|\r(?!\n)|\n))*/gu;
@@ -210,10 +417,9 @@ export function* sourceStructure(source, {groupMath = true, commentEnvironments}
   while ((match = pattern.exec(source))) {
     const value = match[0], index = match.index;
     const literal = environments.at(-1);
-    if (literalEnvironments.has(literal)) {
-      // Listing contents are literal, including comments, braces and fake ends.
+    if (literalTable.has(literal)) {
       const from = Math.max(source.lastIndexOf('\n',index-1), source.lastIndexOf('\r',index-1)) + 1;
-      const end = literalEnvironmentClose(source, literal, from);
+      const end = literalEnvironmentClose(source, literal, from, false, literalTable);
       if (end.unbounded) break;
       pattern.lastIndex = end.end;
       environments.pop();
@@ -256,9 +462,21 @@ export function* sourceStructure(source, {groupMath = true, commentEnvironments}
       kind = match[1];
       const namedComment=commentEnvironments?.has(match[2]);
       if (kind === 'begin' && (opaqueLiteral.has(match[2]) || namedComment)) {
-        const close = literalEnvironmentClose(source, match[2], pattern.lastIndex,namedComment);
+        const close = literalEnvironmentClose(source, match[2], pattern.lastIndex,namedComment,literalTable);
         pattern.lastIndex = close.end;
         yield {kind: 'opaque', value, name: match[2], index, end: close.end, unbounded: Boolean(close.unbounded), topLevel};
+        continue;
+      }
+      const literalInfo = kind === 'begin' ? literalTable.get(match[2]) : null;
+      if (literalInfo?.argumentLine === true || literalInfo?.strictEnd === true) {
+        // Advance past the argument line before searching for the closing
+        // marker so a fake \end inside multi-line options cannot truncate.
+        const opening = literalEnvironmentOpening(source, index, match[2], literalInfo);
+        yield {index, end: pattern.lastIndex, value, kind, topLevel: topLevel && !broken};
+        if (!opening || opening.bodyStart == null) { broken = true; break; }
+        const close = literalEnvironmentClose(source, match[2], opening.bodyStart, false, literalTable);
+        if (close.unbounded) { broken = true; break; }
+        pattern.lastIndex = close.end;
         continue;
       }
       if (kind === 'begin') environments.push(match[2]);

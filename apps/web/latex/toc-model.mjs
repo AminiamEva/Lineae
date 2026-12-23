@@ -19,8 +19,8 @@ const DEPTH = { book: -2, part: -1, chapter: 0, section: 1, subsection: 2, subsu
 // Figure/table list levels follow the standard \l@figure / \l@table dotted
 // depth. Sub-levels are only meaningful when a package (tocloft/subfig) defines
 // them, but keeping the names lets \addcontentsline{lof}{subfigure} be modelled.
-const FLOAT_DEPTH = { figure: 1, table: 1, subfigure: 2, subtable: 2 };
-const LIST_FILES = new Set(['toc', 'lof', 'lot']);
+const FLOAT_DEPTH = { figure: 1, table: 1, algorithm: 1, subfigure: 2, subtable: 2 };
+const LIST_FILES = new Set(['toc', 'lof', 'lot', 'loa']);
 
 function readGroup(text, start) {
   if (text[start] !== '{') return null;
@@ -106,13 +106,14 @@ function readAddToContents(source) {
 function defaultDepth(profile, kind) {
   if (kind === 'toc') return profile.tocdepth;
   if (kind === 'lof') return profile.lofdepth ?? 1;
-  return profile.lotdepth ?? 1;
+  if (kind === 'lot') return profile.lotdepth ?? 1;
+  return profile.loadepth ?? 1;
 }
 
 function readDepthDirective(latex) {
   const limits = {};
-  const match = /\\setcounter\s*\{(tocdepth|lofdepth|lotdepth)\}\s*\{(-?\d+)\}/.exec(String(latex ?? ''));
-  if (match) limits[{ tocdepth: 'toc', lofdepth: 'lof', lotdepth: 'lot' }[match[1]]] = Number(match[2]);
+  const match = /\\setcounter\s*\{(tocdepth|lofdepth|lotdepth|loadepth)\}\s*\{(-?\d+)\}/.exec(String(latex ?? ''));
+  if (match) limits[{ tocdepth: 'toc', lofdepth: 'lof', lotdepth: 'lot', loadepth: 'loa' }[match[1]]] = Number(match[2]);
   return limits;
 }
 
@@ -607,7 +608,7 @@ export function readTocData(source) {
     const file = match[1].trim();
     const group = readGroup(text, match.index + match[0].length - 1);
     if (!group) continue;
-    if (file === 'toc' || file === 'lof' || file === 'lot') records.push({ file, value: group.value });
+    if (file === 'toc' || file === 'lof' || file === 'lot' || file === 'loa') records.push({ file, value: group.value });
   }
   const add = /\\addtocontents\s*\{([^{}]*)\}\s*\{/g;
   for (const match of text.matchAll(add)) {
@@ -615,7 +616,7 @@ export function readTocData(source) {
     const group = readGroup(text, match.index + match[0].length - 1);
     if (!group) continue;
     const set = /\\settocdata\s*\{([\s\S]*?)\}/.exec(group.value);
-    if (set && (file === 'toc' || file === 'lof' || file === 'lot')) records.push({ file, value: set[1] });
+    if (set && (file === 'toc' || file === 'lof' || file === 'lot' || file === 'loa')) records.push({ file, value: set[1] });
   }
   return records;
 }
@@ -634,9 +635,35 @@ function captionShortFromSource(source) {
   return null;
 }
 
+function algorithmCaptionText(node) {
+  const attrs = node.attrs ?? {};
+  if (!/^algorithm\*?$/.test(String(attrs.latexEnvironment ?? ''))) return null;
+  const children = [];
+  if (typeof node.forEach === 'function') node.forEach(child => children.push(child));
+  else if (Array.isArray(node.content)) children.push(...node.content);
+  for (const child of children) {
+    if ((child.type?.name ?? child.type) !== 'paragraph' || !child.attrs?.algorithmCaption) continue;
+    const parts = [];
+    const walk = current => {
+      const name = current.type?.name ?? current.type;
+      if (name === 'text' || current.isText) { parts.push(current.text ?? ''); return; }
+      if (name === 'math' && current.attrs?.latex != null) { parts.push('$' + current.attrs.latex + '$'); return; }
+      if (name === 'hardBreak') { parts.push('\\\\'); return; }
+      const nested = [];
+      if (typeof current.forEach === 'function') current.forEach(item => nested.push(item));
+      else if (Array.isArray(current.content)) nested.push(...current.content);
+      for (const item of nested) walk(item);
+    };
+    walk(child);
+    return parts.join('');
+  }
+  return attrs.caption ?? null;
+}
+
 function captionForNode(node) {
   const attrs = node.attrs ?? {};
-  const long = attrs.caption ?? '';
+  const algorithm = algorithmCaptionText(node);
+  const long = algorithm !== null ? algorithm : (attrs.caption ?? '');
   const short = attrs.captionShort ?? attrs.shortCaption ?? captionShortFromSource(attrs.figureSource) ?? null;
   return { long, short };
 }
@@ -708,9 +735,10 @@ export function buildListModel(doc, { kind = 'toc', outline } = {}) {
     toc: profile.tocdepth ?? defaultDepth(profile, 'toc'),
     lof: profile.lofdepthExplicit ? profile.lofdepth : (subfigures.lofdepth ?? profile.lofdepth ?? 1),
     lot: profile.lotdepthExplicit ? profile.lotdepth : (subfigures.lotdepth ?? profile.lotdepth ?? 1),
+    loa: 1,
   };
   const numbers = kind === 'toc' ? null : documentNumbers(doc);
-  const floatKind = kind === 'lof' ? 'figure' : kind === 'lot' ? 'table' : null;
+  const floatKind = kind === 'lof' ? 'figure' : kind === 'lot' ? 'table' : kind === 'loa' ? 'algorithm' : null;
   // A declared type owns its counter but may share figure/table's list file;
   // the list is selected by extension, never by the environment name alone.
   const floatTypes = kind === 'toc' ? null
@@ -801,7 +829,7 @@ export function buildListModel(doc, { kind = 'toc', outline } = {}) {
     }
     if (kind === 'toc' && /^memoir$/i.test(String(chinese.rawClassName ?? '')) &&
         (node.type.name === 'tableOfContents' || node.type.name === 'listOfFigures' ||
-         node.type.name === 'listOfTables')) {
+         node.type.name === 'listOfTables' || node.type.name === 'listOfAlgorithms')) {
       // memoir's unstarred \tableofcontents/\listof... write their own titles
       // into the main TOC; \begin{KeepFromToc} suppresses that local side
       // effect only (memoir.cls:7071-7135).
@@ -813,7 +841,10 @@ export function buildListModel(doc, { kind = 'toc', outline } = {}) {
         const title = node.type.name === 'tableOfContents'
           ? chinese.names.contentsname
           : node.type.name === 'listOfFigures'
-            ? chinese.names.listfigurename : chinese.names.listtablename;
+            ? chinese.names.listfigurename
+            : node.type.name === 'listOfAlgorithms'
+              ? (chinese.names.listalgorithmname ?? 'List of Algorithms')
+              : chinese.names.listtablename;
         automatic.push({
           explicit:false, kind:'list', command:primary, depth:DEPTH[primary],
           level:hierarchy.indexOf(primary)+1, number:'', displayLabel:'',
@@ -972,6 +1003,7 @@ export function buildListModel(doc, { kind = 'toc', outline } = {}) {
     tocdepth: limits.toc,
     lofdepth: limits.lof,
     lotdepth: limits.lot,
+    loadepth: limits.loa,
   };
 }
 
@@ -1017,6 +1049,10 @@ export function buildLofModel(doc, options = {}) {
 
 export function buildLotModel(doc, options = {}) {
   return buildListModel(doc, { ...options, kind: 'lot' });
+}
+
+export function buildLoaModel(doc, options = {}) {
+  return buildListModel(doc, { ...options, kind: 'loa' });
 }
 
 export function pageIndexAtSourcePosition(view, position) {

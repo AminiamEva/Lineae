@@ -1,0 +1,36 @@
+\documentclass{ctexart}
+\usepackage{xcolor,framed}
+\usepackage{mdframed}
+\usepackage[raster]{tcolorbox}
+\definecolor{shadecolor}{gray}{0.9}
+\begin{document}
+\noindent PlainNoIndent.
+
+\begin{shaded}
+	FramedEnglish 中文 inline \(a^2\).
+\end{shaded}
+
+\begin{mdframed}[roundcorner=5pt,skipabove=10pt,skipbelow=10pt]
+	MdfEnglish 中文 inline \(b^2\).
+\end{mdframed}
+
+\begin{tcolorbox}[colback=red!5!white,colframe=blue!75!black,boxrule=1pt]
+	TcbEnglish 中文 inline \(c^2\).
+	\tcblower
+	TcbLower 中文 display:
+	\[
+		x+y=z
+	\]
+\end{tcolorbox}
+
+\begin{tcbraster}[raster columns=2,raster column skip=2mm]
+	\begin{tcolorbox}[colback=green!5!white]
+		RasterA English 中文.
+	\end{tcolorbox}
+	\begin{tcolorbox}[colback=yellow!5!white]
+		RasterB English 中文.
+	\end{tcolorbox}
+\end{tcbraster}
+
+PlainAfter.
+\end{document}

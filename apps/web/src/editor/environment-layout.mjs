@@ -51,6 +51,17 @@ export function updateSavedBoxes(editable,preamble){
   }
 }
 
+// A box may only receive layout rules from complete, verified geometry. Until
+// the owning step provides it, the last valid presentation is kept and no
+// approximate width, border or padding is emitted.
+export function verifiedBoxGeometry(element){
+  if(element.dataset.boxContainer!=='true')return null;
+  try{
+    const value=JSON.parse(element.dataset.boxGeometry??'null');
+    return value&&typeof value==='object'&&value.verified===true?value:null;
+  }catch{return null;}
+}
+
 export function localEnvironmentRules(editable,preamble,profile){
   const containers=editable.querySelectorAll('[data-environment-parameters],[data-latex-environment="tightcenter"]');
   if(!containers.length)return '';
@@ -71,6 +82,69 @@ export function localEnvironmentRules(editable,preamble,profile){
       (raw?'[data-environment-parameters="'+CSS.escape(raw)+'"]':'')+
       (split!==null?'[data-sidebyside-split="'+split+'"]':'');
     if(rules.has(selector))continue;
+    if(element.dataset.boxContainer==='true'){
+      // Verified box geometry is consumed here. No partial box is styled as if
+      // it were complete.
+      const geometry=verifiedBoxGeometry(element);
+      if(!geometry)continue;
+      const sp=value=>Number(value)*96/72.27/65536;
+      if(geometry.kind==='framed'){
+        const sep=sp(geometry.frameSepSp), rule=sp(geometry.frameRuleSp);
+        const outerAbove=sp(geometry.outerAboveSp), outerBelow=sp(geometry.outerBelowSp);
+        if(geometry.horizontal==='bleed'){
+          rules.set(selector,'box-sizing:content-box;width:auto;margin-inline:-'+sep+'px;'+
+            'margin-block:'+outerAbove+'px '+outerBelow+'px;padding:'+sep+'px;'+
+            'background-color:'+geometry.background);
+        }else if(geometry.horizontal==='inset'){
+          rules.set(selector,'box-sizing:border-box;width:100%;'+
+            'margin-block:'+outerAbove+'px '+outerBelow+'px;padding:'+sep+'px;'+
+            'background-color:'+geometry.background);
+        }else if(geometry.horizontal==='leftbar'){
+          rules.set(selector,'box-sizing:border-box;width:100%;'+
+            'margin-block:'+outerAbove+'px '+outerBelow+'px;'+
+            'padding-left:'+sp(geometry.leftGapSp)+'px;'+
+            'border-left:'+sp(geometry.leftRuleSp)+'px solid currentColor');
+        }
+      }else if(geometry.kind==='mdframed'){
+        const line=sp(geometry.lineWidthSp);
+        const border=side=>geometry.lines?.[side]?line+'px':0;
+        rules.set(selector,'box-sizing:border-box;width:100%;'+
+          'margin-block:'+sp(geometry.skipAboveSp)+'px '+sp(geometry.skipBelowSp)+'px;'+
+          'margin-inline:'+sp(geometry.outerLeftSp)+'px '+sp(geometry.outerRightSp)+'px;'+
+          'padding:'+sp(geometry.innerTopSp)+'px '+sp(geometry.innerRightSp)+'px '+
+          sp(geometry.innerBottomSp)+'px '+sp(geometry.innerLeftSp)+'px;'+
+          'border-top:'+border('top')+' solid '+geometry.lineColor+';'+
+          'border-right:'+border('right')+' solid '+geometry.lineColor+';'+
+          'border-bottom:'+border('bottom')+' solid '+geometry.lineColor+';'+
+          'border-left:'+border('left')+' solid '+geometry.lineColor+';'+
+          'border-radius:'+sp(geometry.roundCornerAppliedSp??0)+'px;'+
+          'background-color:'+geometry.backgroundColor);
+      }else if(geometry.kind==='tcolorbox'){
+        const rule=side=>sp(geometry.rules?.[side]??geometry.boxRuleSp);
+        const width=geometry.widthMode==='literal'&&geometry.widthSp!=null
+          ? sp(geometry.widthSp)+'px':'100%';
+        rules.set(selector,'box-sizing:border-box;width:'+width+';'+
+          'margin-block:'+sp(geometry.beforeSkipSp)+'px '+sp(geometry.afterSkipSp)+'px;'+
+          'padding:'+sp(geometry.topSp+geometry.boxSepSp)+'px '+
+          sp(geometry.rightSp+geometry.boxSepSp)+'px '+
+          sp(geometry.bottomSp+geometry.boxSepSp)+'px '+
+          sp(geometry.leftSp+geometry.boxSepSp)+'px;'+
+          'border-style:solid;border-color:'+geometry.colFrame+';'+
+          'border-width:'+rule('top')+'px '+rule('right')+'px '+
+          rule('bottom')+'px '+rule('left')+'px;'+
+          'border-radius:'+sp(geometry.arcSp)+'px;'+
+          'background-color:'+geometry.colBack+';color:'+geometry.colUpper);
+      }else if(geometry.kind==='raster'){
+        rules.set(selector,'display:grid;box-sizing:border-box;'+
+          'grid-template-columns:repeat('+geometry.columns+',minmax(0,1fr));'+
+          'column-gap:'+sp(geometry.columnSkipSp)+'px;'+
+          'row-gap:'+sp(geometry.rowSkipSp)+'px;'+
+          'padding-inline:'+sp(geometry.leftSkipSp)+'px '+sp(geometry.rightSkipSp)+'px;'+
+          'margin-block:'+sp(geometry.beforeSkipSp)+'px '+sp(geometry.afterSkipSp)+'px;'+
+          'align-items:start');
+      }
+      continue;
+    }
     if(name==='spacing'||name==='doublespace'){
       const factor=name==='spacing'?Number(params[0]):({11:1.618,12:1.655}[profile.classSize]??1.667);
       const baseline=setspaceBaseline(preamble,profile,factor);

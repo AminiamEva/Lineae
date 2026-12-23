@@ -182,6 +182,41 @@ test('ordinary tabular axis edits preserve CRLF, rules, spans and noncanonical c
   assert.equal(removeTableSourceColumn(source.replace('\\hline','\\cline{1-2}'),1,0),null);
 });
 
+test('editing a paragraph grid keeps rules, text, caret and the overall width',()=>{
+  const source=['\\begin{tabular}{|p{148.50pt}|p{148.50pt}|}','\\hline','A & B \\\\',
+    '\\hline','C & D \\\\','\\hline','\\end{tabular}'].join('\r\n');
+  const apply=(text,{from,to,insert})=>text.slice(0,from)+insert+text.slice(to);
+  for(const index of [-1,0,1]){
+    const added=apply(source,insertTableSourceRow(source,index));
+    assert.equal(added.match(/\\hline/g).length,4);
+    assert.equal(importBlocks(added)[0].content.length,3);
+    assert.equal(apply(added,removeTableSourceRow(added,index+1)),source);
+  }
+  const legacy=source.replaceAll('p{148.50pt}','l');
+  const extended=apply(legacy,insertTableSourceRow(legacy,1));
+  assert.equal(importBlocks(extended)[0].attrs.borderMode,'grid');
+  assert.equal(apply(extended,removeTableSourceRow(extended,2)),legacy);
+  const at=source.indexOf('D');
+  const patch=insertTableSourceColumn(source,1,0,at,true);
+  const wider=apply(source,patch);
+  assert.equal(wider[patch.offset],'D');
+  const [grid]=importBlocks(wider);
+  assert.match(grid.attrs.columns,/^\|(?:p\{[\d.]+pt\}\|){3}$/);
+  const width=spec=>[...spec.matchAll(/([\d.]+)pt/g)].reduce((sum,m)=>sum+Number(m[1])+12.4,0);
+  assert.ok(Math.abs(width(grid.attrs.columns)-width(source))<.03);
+  const removed=apply(wider,removeTableSourceColumn(wider,1,1,true));
+  assert.match(importBlocks(removed)[0].attrs.columns,/^\|(?:p\{[\d.]+pt\}\|){2}$/);
+  assert.equal(removed.slice(removed.indexOf('\r\n')),source.slice(source.indexOf('\r\n')));
+});
+
+test('a line break at the end of a cell stays inside the cell on reload',()=>{
+  const [grid]=importBlocks('\\begin{tabular}{p{80pt}p{80pt}}\nA & B \\\\\n\\end{tabular}');
+  grid.content[0].content[0].content[0].content.push({type:'hardBreak'});
+  const [restored]=importBlocks(serialize(grid));
+  assert.equal(restored.content.length,1);
+  assert.equal(restored.content[0].content[0].content[0].content.at(-1).type,'hardBreak');
+});
+
 test('single-column tables expose empty rows for native insertion and deletion',()=>{
   for(const declaration of ['\\begin{tabular}{l}','\\begin{tabularx}{\\textwidth}{X}']){
     const environment=declaration.includes('tabularx')?'tabularx':'tabular';

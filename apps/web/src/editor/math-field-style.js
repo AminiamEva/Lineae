@@ -74,6 +74,11 @@ const commonFieldStyle = `
   /* Chromium needs a nonempty editable box to deliver printable input.
      MathLive clips the keyboard sink so these dimensions do not paint. */
   .ML__keyboard-sink { min-width:1px; min-height:1px; }
+  /* Script containers use a tall zero-height strut. Chromium hit-tests that
+     empty area, so a superscript can cover the formula on the previous line.
+     Keep the painted glyphs clickable, but not the empty script box. */
+  .ML__msubsup > span, .ML__pstrut { pointer-events:none; }
+  .ML__msubsup > span .ML__mathit, .ML__msubsup > span .ML__cmr { pointer-events:auto; }
   .ML__focused .ML__focusedPromptBox { outline:1px solid currentColor; }
   .ML__text { font-family: inherit; }
   /* The fallback square protrudes above a fraction or radical in WebKit.
@@ -136,20 +141,9 @@ const commonFieldStyle = `
     box-shadow: 0 0 0 1px var(--lineae-selected-edge) inset;
   }
 `;
-// MathLive switches from a 5/6 em radical to a full em at size 1.
-// Lua's first display radical keeps the smaller advance. Preserve the
-// taller sign and join its right edge to the fraction-width rule.
-const luaFieldStyle = `
-  .ML__sqrt-sign:has(> .ML__delim-size1) {
-    display:inline-block;
-    transform-origin:left center;
-    transform:scaleX(calc(5 / 6));
-    margin-right:calc(-1em / 6);
-  }
-`;
 function fieldRules(engine, size) {
   if(engine!=='xelatex' && engine!=='lualatex')return commonFieldStyle;
-  return commonFieldStyle + computerModern(size) + (engine==='lualatex'?luaFieldStyle:'');
+  return commonFieldStyle + computerModern(size);
 }
 
 // TeX appends the italic correction to an ordinary atom before a superscript

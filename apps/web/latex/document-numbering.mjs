@@ -1,6 +1,47 @@
 import {sourceStructure} from './source-structure.mjs';
 import {environmentEnd} from './tblr.mjs';
-function hasNumberedCaption(attrs) {
+function nodeChildren(node) {
+  if(typeof node?.forEach==='function') {
+    const children=[];
+    node.forEach((child,offset)=>children.push({node:child,offset}));
+    return children;
+  }
+  if(Array.isArray(node?.content)) return node.content.map((child,offset)=>({node:child,offset}));
+  return [];
+}
+
+function algorithmCaptionFromNode(node) {
+  const attrs = node?.attrs ?? {};
+  if (!(node?.type?.name === 'blockquote' && /^algorithm\*?$/.test(String(attrs.latexEnvironment ?? '')))) return null;
+  for (const {node: child} of nodeChildren(node)) {
+    if ((child.type?.name ?? child.type) !== 'paragraph' || !child.attrs?.algorithmCaption) continue;
+    const parts = [];
+    const walk = current => {
+      const name = current.type?.name ?? current.type;
+      if (name === 'text' || current.isText) { parts.push(current.text ?? ''); return; }
+      if (name === 'math' && current.attrs?.latex != null) { parts.push('$' + current.attrs.latex + '$'); return; }
+      if (name === 'hardBreak') { parts.push('\\\\'); return; }
+      for (const {node: nested} of nodeChildren(current)) walk(nested);
+    };
+    walk(child);
+    return parts.join('');
+  }
+  return attrs.caption ?? null;
+}
+
+function algorithmHasCaption(node) {
+  for (const {node: child} of nodeChildren(node)) {
+    if ((child?.type?.name ?? child?.type) === 'paragraph' && child.attrs?.algorithmCaption) return true;
+  }
+  return node?.attrs?.caption != null;
+}
+
+function hasNumberedCaption(node) {
+  const attrs = node?.attrs ?? node ?? {};
+  if (attrs.latexEnvironment && /^algorithm\*?$/.test(String(attrs.latexEnvironment))) {
+    if (!algorithmHasCaption(node)) return false;
+    return attrs.captionNumbered !== false && attrs.captionStarred !== true;
+  }
   if(attrs.caption===null || attrs.caption===undefined)return false;
   const source=attrs.figureSource??attrs.tblr?.source??attrs.tabularx?.source;
   const opening=typeof source==='string'?/^\s*\\begin\{((?:figure|table|sidewaysfigure|sidewaystable)\*?)\}/.exec(source):null;
@@ -35,12 +76,14 @@ function childrenOf(node) {
 function floatKindFor(node) {
   if(node.type?.name==='table') return node.attrs?.floatType??node.attrs?.floatKind??'table';
   if(['documentImage','subfigures'].includes(node.type?.name)) return node.attrs?.floatType??node.attrs?.floatKind??'figure';
+  if(node.type?.name==='blockquote'&&/^algorithm\*?$/.test(String(node.attrs?.latexEnvironment??'')))
+    return node.attrs?.floatType??'algorithm';
   return null;
 }
 
 function continuedFloat(node) {
   if(node.attrs?.continuedFloat===true) return true;
-  const source=node.attrs?.figureSource??node.attrs?.floatSource?.body??node.attrs?.source??'';
+  const source=node.attrs?.figureSource??node.attrs?.floatSource?.body??node.attrs?.environmentSource?.source??node.attrs?.source??'';
   return /(^|[^A-Za-z])\\ContinuedFloat(?![A-Za-z])/.test(String(source??''));
 }
 
@@ -89,6 +132,29 @@ function listStartValue(node){
   return 1;
 }
 
+// exam.cls points are a half-integer counter (numbers and \half). A value the
+// model cannot evaluate is reported, not replaced with zero.
+function examPointValue(raw){
+  const text=String(raw??'').trim();
+  if(!text)return {value:0,raw:text,resolved:true};
+  let rest=text.replace(/\s+/g,''),value=0;
+  const token=/\d+(?:\.\d+)?|\\half/g;
+  let consumed='';
+  for(const match of rest.matchAll(token)){
+    consumed+=match[0];
+    value+=match[0]==='\\half'?0.5:Number(match[0]);
+  }
+  return consumed===rest?{value,raw:text,resolved:true}:{value:null,raw:text,resolved:false};
+}
+const EXAM_COUNTERS=['question','partno','subpart','subsubpart'];
+const EXAM_GREEK=['α','β','γ','δ','ε','ζ','η','θ','ι','κ','λ','μ','ν','ξ','o','π','ρ','σ','τ','υ','φ','χ','ψ','ω'];
+function examItemNumber(level,counters){
+  if(level===0)return String(counters.question??0);
+  if(level===1)return itemCounterText('alph',counters.partno??0);
+  if(level===2)return itemCounterText('roman',counters.subpart??0);
+  return EXAM_GREEK[(counters.subsubpart??0)-1]??String(counters.subsubpart??0);
+}
+
 // \qedhere moves the mark into the last math or list line; the tail symbol
 // must then stay off. It can live in a math block's source or in prose.
 function hasQedhere(node){
@@ -106,7 +172,10 @@ export function documentNumbers(doc){
  const preamble=doc.attrs?.layoutPreamble??'';
  const profile=counterProfile(preamble),headings=new Map(headingOutline(doc).map(item=>[item.position,item]));
  profile.proofName=resolveChineseProfile({preamble}).names.proofname??null;
- const counters=Object.assign({chapter:0,section:0,subsection:0,subsubsection:0,equation:0,figure:0,table:0},profile.initialCounters??{}),objects=new Map(),labels=[],subAssignments=new WeakMap();let appendix=false;
+ const counters=Object.assign({chapter:0,section:0,subsection:0,subsubsection:0,equation:0,figure:0,table:0,
+   question:0,partno:0,subpart:0,subsubpart:0,GlobalQCounter:0,QCounter:0},profile.initialCounters??{}),objects=new Map(),labels=[],subAssignments=new WeakMap();let appendix=false,algorithmOrdinal=0;
+ const examPoints={total:0,resolved:true,answers:[],questions:[]};
+ const examChoices=[];
  const floatTypes=Object.fromEntries(floatTypeConfiguration(preamble,{chapters:profile.chapters}).types);
  for(const [name,declaration] of Object.entries(floatTypes)){
   if(declaration.opaque)continue;
@@ -173,13 +242,40 @@ export function documentNumbers(doc){
    const variant=node.attrs?.listVariant;
    const ref=node.attrs?.enumitem?.ref??null;
    const pifont=variant?.kind==='pifont'?variant:null;
-   const ordered=node.type.name==='orderedList'&&(ref?.template!=null||Boolean(pifont?.auto));
-   listScopes.push({node,ordered,template:ref?.template??null,
+   const exam=variant?.kind==='exam'?variant:null;
+   const examChoicesVariant=variant?.kind==='exam-choices'?variant:null;
+   const ordered=node.type.name==='orderedList'&&(ref?.template!=null||Boolean(pifont?.auto)||Boolean(exam));
+   // exam's \list ... \usecounter{...} resets its counter when the scope opens.
+   if(exam&&EXAM_COUNTERS.includes(exam.counter))counters[exam.counter]=0;
+   listScopes.push({node,ordered,template:ref?.template??null,exam,
+     examChoices:examChoicesVariant,
      ordinal:listStartValue(node)-1,pifont,
      start:position+1,end:position+1+node.content.size});
   }else if((node.type.name==='listItem'||node.type.name==='descriptionItem')&&parent){
    const state=listScopes[listScopes.length-1];
-   if(state&&state.node===parent&&state.ordered&&node.attrs?.itemLabel==null){
+   if(state&&state.node===parent&&state.examChoices&&node.attrs?.itemLabel==null){
+    examChoices.push({mode:state.examChoices.mode,
+      command:node.attrs?.itemCommand??'\\choice',
+      correct:node.attrs?.choiceCorrect===true,position});
+   }else if(state&&state.node===parent&&state.exam&&node.attrs?.itemLabel==null){
+    const level=Number(state.exam.level)||0;
+    const counter=state.exam.counter??EXAM_COUNTERS[level];
+    counters[counter]=(counters[counter]??0)+1;
+    // \question resets nothing by itself; the nested list scopes reset their
+    // own counters via \usecounter when they open. A new part resets the
+    // smaller levels only if the author opens the corresponding scope.
+    const number=examItemNumber(level,counters);
+    const points=examPointValue(node.attrs?.itemPoints);
+    if(!points.resolved)examPoints.resolved=false;
+    if(points.resolved)examPoints.total+=points.value;
+    const recordPoints={points:points.value,pointsRaw:points.raw,pointsResolved:points.resolved};
+    examPoints.answers.push({level,number,...recordPoints});
+    if(level===0)examPoints.questions.push({number,...recordPoints});
+    current=record({number,title:'',kind:'exam-item',type:['question','part','subpart','subsubpart'][level],
+      anchor:number?`${['question','part','subpart','subsubpart'][level]}.${
+        level===0?number:[counters.question,counters.partno,counters.subpart,counters.subsubpart].slice(0,level+1).join('.')}`:null,
+      position,...recordPoints});
+   }else if(state&&state.node===parent&&state.ordered&&node.attrs?.itemLabel==null){
     // \item[explicit] prints the given label without stepping the counter.
     state.ordinal++;
     if(state.pifont){
@@ -191,6 +287,18 @@ export function documentNumbers(doc){
      current=record({number,title:'',kind:'item',type:'item',position,
        anchor:number?`item.${number}`:null});
     }
+   }
+  }
+  if(node.type.name==='blockquote'){
+   const saved=node.attrs?.environmentSource;
+   if(saved?.exerciseProvider==='qhas'&&['question','Mquestion'].includes(saved.name)){
+    counters.GlobalQCounter=(counters.GlobalQCounter??0)+1;
+    counters.QCounter=(counters.QCounter??0)+1;
+    const prefix=formatCounter('subsection',counters,profile,appendix);
+    const global=prefix?prefix+'.'+counters.GlobalQCounter:String(counters.GlobalQCounter);
+    current=record({number:String(counters.QCounter),title:'',kind:'exam-item',type:'question',
+      anchor:'q:'+global,position});
+    add('q:'+global,current);
    }
   }
   if(node.type.name==='counterDirective'){const declaration=counterDeclarationAt(node.attrs.expanded??node.attrs.latex,0);if(declaration)applyCounterDeclaration(profile,counters,declaration);return false;}
@@ -207,6 +315,8 @@ export function documentNumbers(doc){
   }
   const heading=headings.get(position);
   if(heading){
+   // qhas.sty resets both question counters at every subsection.
+   if(heading.command==='subsection'){counters.GlobalQCounter=0;counters.QCounter=0;}
    if(heading.number){
     const changed=new Set([heading.command,...({chapter:['section','subsection','subsubsection'],section:['subsection','subsubsection'],subsection:['subsubsection']}[heading.command]??[])]);
     Object.assign(counters,heading.counters);
@@ -288,7 +398,10 @@ export function documentNumbers(doc){
    }
    const kind=floatKindFor(node);
    if(kind&&parent?.type.name!=='subfigures'){
-    const numbered=hasNumberedCaption(node.attrs)&&node.attrs.captionNumbered!==false&&node.attrs.captionStarred!==true;
+    const algorithm=kind==='algorithm'&&node.type?.name==='blockquote';
+    const previous=current;
+    const caption=algorithm?algorithmCaptionFromNode(node):null;
+    const numbered=hasNumberedCaption(node)&&node.attrs.captionNumbered!==false&&node.attrs.captionStarred!==true;
     const continued=continuedFloat(node);
     let number=null;
     const declaration=floatTypes[kind];
@@ -299,8 +412,19 @@ export function documentNumbers(doc){
      if(!continued&&!longtable)counters[counter]=(counters[counter]??0)+1;
      number=formatCounter(counter,{...counters},profile,appendix);
     }
-    current=record({number,title:node.attrs.caption??node.attrs.path??'',kind,type:kind,anchor:number?`${kind}.${number}`:null,position});
-    if(numbered)objects.set(position,current);add(node.attrs.label,current);
+    const algorithmAnchorKind=algorithm&&node.attrs?.floatProvider==='algorithm2e'?'algocf':kind;
+    if(algorithm)algorithmOrdinal+=1;
+    current=record({number,title:algorithm?(caption??node.attrs.caption??''):(node.attrs.caption??node.attrs.path??''),kind,type:kind,anchor:number?`${algorithmAnchorKind}.${number}`:null,position,...(algorithm&&{ordinal:algorithmOrdinal})});
+    if(numbered)objects.set(position,current);
+    if(algorithm){
+     const labels=Array.isArray(node.attrs.labels)&&node.attrs.labels.length
+       ? node.attrs.labels
+       : (node.attrs.label?[{key:node.attrs.label,beforeCaption:node.attrs.labelBeforeCaption===true}]:[]);
+     for(const entry of labels){
+      const target=entry.beforeCaption||!numbered?previous:current;
+      add(entry.key,target&&target.kind!=='label'?{...target,position}:target);
+     }
+    }else add(node.attrs.label,current);
     if(node.type.name==='subfigures'){
      if(node.attrs?.floatRow&&node.attrs?.floatRowIndependent){
       // floatrow (not subfloatrow) puts independent floats in one row: every
@@ -353,13 +477,67 @@ export function documentNumbers(doc){
     add(node.attrs?.label,childObject);
     return false;
    }
-   if(node.type.name==='label'&&position>=mutedUntil){
+   if(node.type.name==='blockquote'&&node.attrs?.algorithm2eSource){
+    const lines=node.attrs.algorithm2eSource.lines??[];
+    const algorithmRecord=current?.kind==='algorithm'?current:null;
+    nodeChildren(node).forEach((entry,index)=>{
+      const meta=lines[index];
+      if(!meta)return;
+      const lineNumber=meta.labelNumber==null?null:Number(meta.labelNumber);
+      const linePosition=position+1+entry.offset;
+      const lineAnchor=lineNumber==null?algorithmRecord?.anchor??null:
+        (algorithmRecord?.ordinal?`AlgoLine.${algorithmRecord.ordinal}.${lineNumber}`:
+          algorithmRecord?.anchor??null);
+      const lineRecord=record({
+        number:lineNumber==null?null:String(lineNumber),
+        title:meta.kind??'',kind:'line',type:'line',position:linePosition,
+        lineNumber,algorithmLine:true,
+        anchor:lineAnchor,
+      });
+      for(const key of meta.labels??[]){
+        add(key,lineNumber==null&&algorithmRecord?{...algorithmRecord,position:linePosition}:{...lineRecord});
+      }
+    });
+    return false;
+  }
+  if(node.type.name==='blockquote'&&node.attrs?.algorithmicSource){
+    const lines=node.attrs.algorithmicSource.lines??[];
+    const algorithmRecord=current?.kind==='algorithm'?current:null;
+    nodeChildren(node).forEach((entry,index)=>{
+      const meta=lines[index];
+      if(!meta)return;
+      const lineNumber=meta.labelNumber==null?null:Number(meta.labelNumber);
+      const linePosition=position+1+entry.offset;
+      const lineRecord=record({
+        number:lineNumber==null?null:String(lineNumber),
+        title:meta.kind??'',kind:'line',type:'line',position:linePosition,
+        lineNumber,algorithmLine:true,
+        anchor:algorithmRecord?.anchor??null,
+      });
+      const visit=child=>{
+        const type=child?.type?.name??child?.type;
+        if(type==='label'&&child.attrs?.key!=null){
+          add(child.attrs.key,{...lineRecord});
+          return;
+        }
+        if(typeof child?.forEach==='function'){
+          child.forEach(nested=>visit(nested));
+        }else if(Array.isArray(child?.content)){
+          child.content.forEach(visit);
+        }
+      };
+      visit(entry.node);
+    });
+    return false;
+  }
+  if(node.type.name==='label'&&position>=mutedUntil&&
+     !(parent?.type?.name==='paragraph'&&parent.attrs?.algorithmLine)){
      if(node.attrs?.command==='linelabel')
        add(node.attrs.key,record({number:null,title:'',kind:'line',type:'line',position}));
      else add(node.attrs.key,current.kind==='label'?{...current,position}:current);
    }
  });
- const result={profile,headings,objects,labels};cache.set(doc,result);return result;
+ const result={profile,headings,objects,labels,examPoints,examChoices};cache.set(doc,result);return result;
 }
 
 // Page numbering for book/report: frontmatter roman, mainmatter arabic restart.

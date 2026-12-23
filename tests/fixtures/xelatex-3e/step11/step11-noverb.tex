@@ -1,0 +1,24 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\newenvironment*{noverb}{%
+  \flushleft
+  \vskip\parskip
+  \parskip=0pt\relax
+}{%
+  \endflushleft
+}
+\begin{document}
+\setlength{\parskip}{8pt}
+
+\noindent\textbf{MARKOUTER1}First outer paragraph with enough text to occupy its own line and show the outer paragraph skip.
+\par
+\noindent\textbf{MARKOUTER2}Second outer paragraph after the outer parskip.
+
+\begin{noverb}
+	\noindent\textbf{MARKNOVERB}这是一段中文与 English mixed text that is deliberately long so that it wraps with ragged right edges and stays left aligned in this flushleft environment.
+	\par
+	第二段中文 mixed English text with another paragraph that also wraps and follows the local parskip reset without adding outer paragraph spacing.
+\end{noverb}
+
+\noindent\textbf{MARKAFTER}After.
+\end{document}

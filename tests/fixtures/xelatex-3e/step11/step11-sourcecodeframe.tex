@@ -1,0 +1,22 @@
+\documentclass{scrartcl}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\newenvironment{SourceCodeFrame}{%
+  \begin{addmargin*}[1em]{-1em}%
+    \begin{minipage}{\linewidth}%
+      \rule{\linewidth}{2pt}%
+}{%
+      \rule[.25\baselineskip]{\linewidth}{2pt}%
+    \end{minipage}%
+  \end{addmargin*}%
+}
+\begin{document}
+
+\noindent\textbf{MARKBEFORE}Before frame.
+
+\begin{SourceCodeFrame}
+	\textbf{MARKFRAME}Frame text 中文 English with inline $a^2+b^2=c^2$ inside the minipage.
+	Second line inside the frame.
+\end{SourceCodeFrame}
+
+\noindent\textbf{MARKAFTER}After frame.
+\end{document}

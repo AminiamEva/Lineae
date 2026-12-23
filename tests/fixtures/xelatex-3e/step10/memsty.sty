@@ -1,0 +1,21 @@
+\ProvidesPackage{memsty}
+% \zeroseps sets list before/after skips to minimum values
+\newcommand*{\@zeroseps}{\setlength{\topsep}{\z@}
+                        \setlength{\partopsep}{\z@}
+                        \setlength{\parskip}{\z@}}
+\newlength{\gparindent} \setlength{\gparindent}{\parindent}
+\setlength{\gparindent}{0.5\parindent}
+% now we can do the new environment. This has no extra before/after
+% spacing.
+% \LMnote{2010/06/09}{Experimenting with a bit of space before and
+% after, looks a bit better}
+\newenvironment{lcode}{\@zeroseps
+  \nopagebreak
+  \vskip0.4em plus 0.1em minus 0.2em
+  \renewcommand{\verbatim@startline}{\verbatim@line{\hskip\gparindent}}
+  \small\setlength{\baselineskip}{\onelineskip}\verbatim}%
+  {\endverbatim
+    \vspace{-\baselineskip}
+  \vskip0.6em plus 0.1em minus 0.2em
+   \noindent}
+

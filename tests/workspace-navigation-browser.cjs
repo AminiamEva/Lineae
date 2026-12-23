@@ -50,9 +50,9 @@ async function verifyRecentCommandsAndPaper(browser,url){
   const tab=page.locator('.ribbon-tabs').getByRole('button',{name:'Modules',exact:true});
   await tab.click();
   assert.equal(await tab.getAttribute('aria-pressed'),'true');
-  const commands=page.locator('#modules-panel').getByRole('button',{name:'Custom Commands'});
+  const commands=page.locator('#modules-panel').getByRole('button',{name:'Definitions'});
   await commands.click();
-  const module=page.getByRole('dialog',{name:'Custom Commands'});
+  const module=page.getByRole('dialog',{name:'Definitions'});
   await module.waitFor();
   assert.equal(await start.count(),0,'Module tools leave the Start page closed');
   await page.mouse.move(0,0);
@@ -70,7 +70,7 @@ async function verifyRecentCommandsAndPaper(browser,url){
   await replacement.fill('Rank');
   await module.getByRole('button',{name:'Apply'}).click();
   assert.equal(await module.locator('[role=status]').isVisible(),false);
-  await module.getByRole('button',{name:'New command'}).click();
+  await module.getByRole('button',{name:'Define command'}).click();
   await module.getByRole('textbox',{name:'Command name'}).fill('vect');
   await module.getByRole('spinbutton',{name:'Arguments'}).fill('1');
   await replacement.fill('\\boldsymbol{#1}');
@@ -94,7 +94,7 @@ async function verifyRecentCommandsAndPaper(browser,url){
   await page.setViewportSize({width:390,height:650});
   await module.getByRole('button',{name:/\\rank/}).click();
   assert.ok(await module.evaluate(el=>{
-   const list=el.querySelector('.module-list').getBoundingClientRect(),detail=el.querySelector('.module-detail').getBoundingClientRect();
+   const list=el.querySelector('.module-side').getBoundingClientRect(),detail=el.querySelector('.module-detail-pane').getBoundingClientRect();
    return Math.abs(list.x-detail.x)<1&&list.bottom<=detail.top&&el.scrollWidth<=el.clientWidth;
   }),'A narrow window stacks its list and editor without horizontal overflow');
   await module.getByRole('button',{name:'Apply'}).click();
@@ -103,26 +103,27 @@ async function verifyRecentCommandsAndPaper(browser,url){
   await page.setViewportSize(viewport);
   await page.locator('[data-source-mode=body]').click();
   await tab.click();
-  const references=page.locator('#modules-panel').getByRole('button',{name:'Bibliography Manager'});
+  const references=page.locator('#modules-panel').getByRole('button',{name:'Bibliography'});
   await references.click();
-  const bib=page.getByRole('dialog',{name:'Bibliography Manager'});
-  await bib.getByText('No bibliography files').waitFor();
+  const bib=page.getByRole('dialog',{name:'Bibliography'});
+  await bib.getByText('No bibliography file is open.').waitFor();
   assert.equal(await start.count(),0);
   const chooser=page.waitForEvent('filechooser');
-  await bib.getByRole('button',{name:'Import files'}).click();
+  await bib.getByRole('button',{name:'Open .bib'}).click();
   await (await chooser).setFiles({name:'test.bib',mimeType:'text/plain',buffer:Buffer.from('% keep me\r\n@book{one, title={Old}, author={Ada}, year={1843}, CustomField={keep}}\r\n')});
-  await bib.getByRole('button',{name:/one Old 1843/}).click();
-  await bib.getByRole('textbox',{name:'title',exact:true}).fill('Updated');
-  await bib.getByRole('button',{name:'Apply'}).click();
-  await bib.getByRole('button',{name:/one Updated 1843/}).waitFor();
-  await bib.getByRole('button',{name:'New entry'}).click();
+  await bib.getByRole('button',{name:/Old.*1843.*one/}).click();
+  await bib.getByRole('textbox',{name:'Title',exact:true}).fill('Updated');
+  await bib.getByRole('button',{name:'Save reference'}).click();
+  await bib.getByRole('button',{name:/Updated.*1843.*one/}).waitFor();
+  await bib.getByRole('button',{name:'Add reference'}).click();
+  await bib.getByRole('button',{name:'Other',exact:true}).click();
   await bib.getByRole('textbox',{name:'Citation key'}).fill('two');
-  await bib.getByRole('textbox',{name:'title',exact:true}).fill('Second');
-  await bib.getByRole('button',{name:'Apply'}).click();
-  await bib.getByRole('button',{name:/two Second/}).waitFor();
+  await bib.getByRole('textbox',{name:'Title',exact:true}).fill('Second');
+  await bib.getByRole('button',{name:'Add to bibliography'}).click();
+  await bib.getByRole('button',{name:/Second.*two/}).waitFor();
   page.once('dialog',dialog=>dialog.accept());
   await bib.getByRole('button',{name:'Delete entry'}).click();
-  assert.equal(await bib.getByRole('button',{name:/two Second/}).count(),0);
+  assert.equal(await bib.getByRole('button',{name:/Second.*two/}).count(),0);
   await bib.getByRole('button',{name:'Close',exact:true}).click();
   await bib.waitFor({state:'hidden'});
   assert.equal(await body.locator('.cite-node').count(),0,'Managing entries does not insert citations');
@@ -130,12 +131,12 @@ async function verifyRecentCommandsAndPaper(browser,url){
   const bibText=JSON.parse(Buffer.from(bibState[1],'base64').toString()).sources[0].sourceText;
   assert.equal(bibText,'% keep me\r\n@book{one, title={Updated}, author={Ada}, year={1843}, CustomField={keep}}\r\n');
   await references.click();
-  await bib.getByRole('button',{name:/one Updated 1843/}).waitFor();
+  await bib.getByRole('button',{name:/Updated.*1843.*one/}).waitFor();
   await page.keyboard.press('Escape');
   await bib.waitFor({state:'hidden'});
   await openFileRibbon(page);
   await page.locator('#open-start-page').click();
-  assert.equal(await start.getByRole('button',{name:/Custom Commands|Bibliography Manager/}).count(),0);
+  assert.equal(await start.getByRole('button',{name:/Definitions|Bibliography/}).count(),0);
   await page.keyboard.press('Escape');
   await start.waitFor({state:'hidden'});
 
@@ -199,6 +200,8 @@ async function verifyDocumentModules(browser,url){
  const page=await browser.newPage({viewport:{width:1280,height:820},locale:'en-US'});
  const source=[
   '\\documentclass{article}',
+  '\\usepackage {amsmath, amssymb} % package comment',
+  '\\title{Original title}',
   '\\newcommand{\\norm}[1]{\\left\\lVert #1 \\right\\rVert}',
   '\\NewDocumentCommand{\\greet}{O{Dr.} m}{#1 #2}',
   '\\begin{document}',
@@ -209,6 +212,7 @@ async function verifyDocumentModules(browser,url){
   'Compare $\\norm{x+y}$ with \\ref{sec:old}.',
   '',
   '\\section{A section}\\label{sec:old}',
+  '\\includegraphics[width=3cm]{before.png} % asset comment',
   '\\end{document}','',
  ].join('\n');
  try{
@@ -220,13 +224,47 @@ async function verifyDocumentModules(browser,url){
   await prose.getByText('Small caps and lowercase.',{exact:true}).waitFor();
   const moduleButton=name=>page.locator('#modules-panel').getByRole('button',{name,exact:true});
   await tab.click();
-  await moduleButton('Package Manager').click();
-  const packages=page.getByRole('dialog',{name:'Package Manager'});
-  await packages.getByRole('searchbox').fill('geometry');
-  await packages.getByRole('button',{name:'geometry Page layout',exact:true}).click();
-  await packages.getByRole('textbox',{name:'Options',exact:true}).fill('margin=2cm');
-  await packages.getByRole('button',{name:'Enable package'}).click();
-  await packages.getByRole('button',{name:/geometry.*usepackage/}).waitFor();
+  await moduleButton('Packages').click();
+  const packages=page.getByRole('dialog',{name:'Packages'});
+  const packageSearch=packages.getByRole('searchbox',{name:'Find loaded packages'});
+  const viewport=page.viewportSize();
+  const searchStyle=await page.evaluate(()=>document.documentElement.getAttribute('data-ui-search'));
+  for(const [width,style] of [[viewport.width,'compact'],[390,'capsule'],[360,'icon'],[360,'underline']]){
+   await page.setViewportSize({...viewport,width});
+   await page.evaluate(style=>document.documentElement.dataset.uiSearch=style,style);
+   assert.ok(await packageSearch.evaluate(input=>{
+    const field=input.closest('[data-ui-control=search]');
+    const icon=field.querySelector('svg').getBoundingClientRect();
+    const outer=field.getBoundingClientRect(),text=input.getBoundingClientRect();
+    return icon.width>0&&icon.height>0&&icon.left>=outer.left&&icon.top>=outer.top&&icon.bottom<=outer.bottom&&
+      icon.right<=text.left&&text.right<=outer.right&&
+      Math.abs(icon.top+icon.height/2-text.top-text.height/2)<1;
+   }),'The search icon stays inside the package field at '+width+'px with the '+style+' variant');
+  }
+  await page.evaluate(style=>{
+   if(style===null)document.documentElement.removeAttribute('data-ui-search');
+   else document.documentElement.dataset.uiSearch=style;
+  },searchStyle);
+  await page.setViewportSize(viewport);
+  await packageSearch.fill('amssymb');
+  assert.equal(await packages.getByRole('button',{name:/^amsmath\b/}).count(),0);
+  await packageSearch.clear();
+  await packages.getByRole('button',{name:/^amssymb\b/}).click();
+  await packages.getByRole('button',{name:'Remove package'}).click();
+  assert.equal(await packages.getByRole('button',{name:/^amssymb\b/}).count(),0);
+  await packages.getByRole('button',{name:/^amsmath\b/}).waitFor();
+  await packages.getByRole('button',{name:'Load package',exact:true}).click();
+  await packages.getByRole('textbox',{name:'Package name'}).fill('geometry');
+  await packages.getByRole('button',{name:'geometry',exact:true}).click();
+  await packages.getByRole('combobox',{name:'Common options'}).selectOption('margin');
+  await packages.getByRole('textbox',{name:'Value',exact:true}).fill('2cm');
+  await packages.getByRole('button',{name:'Edit TeX options'}).click();
+  assert.equal(await packages.getByRole('textbox',{name:'Load options',exact:true}).inputValue(),'margin=2cm');
+  await packages.getByRole('button',{name:'Use option rows'}).click();
+  await packages.getByRole('button',{name:'Load selected package'}).click();
+  const geometry=packages.getByRole('button',{name:/^geometry\b/,pressed:true});
+  await geometry.waitFor();
+  assert.equal(await packages.getByRole('textbox',{name:'Value',exact:true}).inputValue(),'2cm');
   await page.keyboard.press('Escape');
   await packages.waitFor({state:'hidden'});
 
@@ -256,14 +294,76 @@ async function verifyDocumentModules(browser,url){
   await page.waitForFunction(()=>document.querySelector('.math-inline')?.dataset.latex==='\\norm{x+y}');
 
   await tab.click();
-  await moduleButton('Labels').click();
-  const labels=page.getByRole('dialog',{name:'Labels',exact:true});
-  await labels.getByRole('button',{name:/sec:old/}).click();
-  await labels.getByText('References in this file: 1').waitFor();
+  await moduleButton('Cross-references').click();
+  const labels=page.getByRole('dialog',{name:'Cross-references',exact:true});
+  await labels.getByRole('button',{name:/^sec:old\b/}).click();
+  await labels.getByText('1 reference').waitFor();
   await labels.getByRole('textbox',{name:'Label key'}).fill('sec:new');
-  await labels.getByRole('button',{name:'Apply'}).click();
-  await labels.getByRole('button',{name:/sec:new/}).waitFor();
+  await labels.getByRole('button',{name:'Rename and update references'}).click();
+  await labels.getByRole('button',{name:/^sec:new\b/}).waitFor();
   await labels.getByRole('button',{name:'Close',exact:true}).click();
+
+  await moduleButton('Document Setup').click();
+  const setup=page.getByRole('dialog',{name:'Document Setup'});
+  const title=setup.getByRole('textbox',{name:'Title',exact:true});
+  assert.equal(await title.inputValue(),'Original title');
+  await title.fill('New title');
+  await setup.getByRole('button',{name:'Save document properties',exact:true}).click();
+  await setup.getByRole('button',{name:'Page',exact:true}).click();
+  await setup.getByRole('button',{name:'Adjust page layout',exact:true}).click();
+  await page.locator('.ribbon-tabs [data-group=layout][aria-pressed=true]').waitFor();
+  await tab.click();
+
+  await moduleButton('Definitions').click();
+  const definitions=page.getByRole('dialog',{name:'Definitions'});
+  await definitions.getByRole('button',{name:'Theorems',exact:true}).click();
+  const theoremList=definitions.locator('.module-theorem-list');
+  const creation=theoremList.locator('form');
+  const theoremName=creation.getByRole('textbox',{name:'Environment name',exact:true});
+  await theoremName.waitFor();
+  const dialogBounds=await definitions.boundingBox();
+  assert.ok(dialogBounds.width<=742&&dialogBounds.height<=300,'The empty theorem editor fits its form on a wide screen');
+  assert.equal(await definitions.getByRole('searchbox',{name:'Find a theorem'}).count(),0);
+  await page.setViewportSize({width:390,height:650});
+  await theoremName.fill('lemma');
+  await creation.getByRole('textbox',{name:'Printed name',exact:true}).fill('Lemma');
+  await creation.getByRole('combobox',{name:'Numbering',exact:true}).selectOption('within');
+  const counter=creation.getByRole('textbox',{name:'Counter',exact:true});
+  await counter.fill('section');
+  await counter.press('Enter');
+  const lemma=theoremList.getByRole('button',{name:'lemma Lemma',exact:true});
+  await lemma.waitFor();
+  assert.equal(await lemma.evaluate(el=>el===document.activeElement),true,'Saving focuses the created row');
+  await lemma.press('Enter');
+  assert.equal(await theoremName.inputValue(),'lemma');
+  await theoremName.fill('unsaved');
+  await theoremName.press('Escape');
+  await creation.waitFor({state:'hidden'});
+  assert.equal(await lemma.evaluate(el=>el===document.activeElement),true,'Cancel keeps the user on the same row');
+  const define=theoremList.getByRole('button',{name:'Define theorem',exact:true});
+  const addBounds=await define.boundingBox(),dialogTop=(await definitions.boundingBox()).y;
+  await define.press('Enter');
+  const inlineBounds=await creation.boundingBox();
+  assert.ok(Math.abs(addBounds.y-inlineBounds.y)<2,'Creation opens at the location of its trigger');
+  assert.ok(Math.abs((await definitions.boundingBox()).y-dialogTop)<1,'Expanding the form keeps the dialog in place');
+  assert.equal(await theoremName.evaluate(el=>el===document.activeElement),true,'Opening the inline form focuses its first field');
+  await theoremName.press('Escape');
+  await page.setViewportSize(viewport);
+  await definitions.getByRole('button',{name:'Colors',exact:true}).click();
+  await definitions.getByRole('button',{name:'Define color',exact:true}).click();
+  await definitions.getByRole('textbox',{name:'Color name'}).fill('accent');
+  await definitions.getByRole('textbox',{name:'Color value'}).fill('336699');
+  await definitions.getByRole('button',{name:'Apply',exact:true}).click();
+  await definitions.getByRole('button',{name:/^accent\b/}).waitFor();
+  await definitions.getByRole('button',{name:'Close',exact:true}).click();
+
+  await moduleButton('Resource Links').click();
+  const resources=page.getByRole('dialog',{name:'Resource Links'});
+  await resources.getByRole('button',{name:/^before\.png/}).click();
+  await resources.getByRole('textbox',{name:'Replace with'}).fill('figures/after.png');
+  await resources.getByRole('button',{name:'Replace path'}).click();
+  await resources.getByRole('button',{name:/^figures\/after\.png/}).waitFor();
+  await resources.getByRole('button',{name:'Close',exact:true}).click();
 
   await prose.evaluate(el=>{
    const editor=el.editor;
@@ -281,7 +381,10 @@ async function verifyDocumentModules(browser,url){
   await page.locator('[data-source-mode=source]').click();
   const saved=(await page.locator('.cm-content .cm-line').allTextContents()).join('\n');
   assert.equal(saved,source
-    .replace('\\begin{document}','\\usepackage[margin=2cm]{geometry}\n\\begin{document}')
+    .replace('{amsmath, amssymb}','{amsmath}')
+    .replace('{Original title}','{New title}')
+    .replace('\\begin{document}','\\usepackage[margin=2cm]{geometry}\n\\newtheorem{lemma}{Lemma}[section]\n\\usepackage{xcolor}\n\\definecolor{accent}{HTML}{336699}\n\\begin{document}')
+    .replace('{before.png}','{figures/after.png}')
     .replace('Small caps and','\\textsc{Small caps} and')
     .replace('{Ada}','{Emmy}')
     .replaceAll('sec:old','sec:new'));
@@ -305,13 +408,13 @@ async function verifyDocumentModules(browser,url){
   await prose.getByText('A project.',{exact:true}).waitFor();
   const readDisk=()=>page.evaluate(async()=>(await (await window.bibProject.getFileHandle('refs.bib')).getFile()).text());
   await tab.click();
-  await moduleButton('Bibliography Manager').click();
-  const bibliography=page.getByRole('dialog',{name:'Bibliography Manager'});
-  assert.equal(await bibliography.getByRole('button',{name:'Import files',exact:true}).count(),0);
-  await bibliography.getByRole('button',{name:/project Project entry/}).click();
-  await bibliography.getByRole('textbox',{name:'title',exact:true}).fill('Revised entry');
-  await bibliography.getByRole('button',{name:'Apply'}).click();
-  await bibliography.getByRole('button',{name:/project Revised entry/}).waitFor();
+  await moduleButton('Bibliography').click();
+  const bibliography=page.getByRole('dialog',{name:'Bibliography'});
+  assert.equal(await bibliography.getByRole('button',{name:'Open .bib',exact:true}).count(),0);
+  await bibliography.getByRole('button',{name:/Project entry.*project/}).click();
+  await bibliography.getByRole('textbox',{name:'Title',exact:true}).fill('Revised entry');
+  await bibliography.getByRole('button',{name:'Save reference'}).click();
+  await bibliography.getByRole('button',{name:/Revised entry.*project/}).waitFor();
   assert.match(await readDisk(),/title=\{Project entry\}/,'Editing a project entry leaves a project draft');
   await bibliography.getByRole('button',{name:'Close',exact:true}).click();
   await openFileRibbon(page);

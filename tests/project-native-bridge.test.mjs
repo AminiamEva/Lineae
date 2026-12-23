@@ -119,6 +119,10 @@ test('macOS measures the initial caption before editing and ignores older resize
   assert.deepEqual(writes,[['--desktop-titlebar-height','48px']]);
   await window.lineaeDesktop.setTitle('draft.tex',false);
   assert.equal(sizes.length,0,'Renaming leaves the initial caption in place');
+  const fullscreen=listeners.resize();
+  sizes.shift()(0);await fullscreen;
+  assert.deepEqual(writes,[['--desktop-titlebar-height','48px']],
+    'Full screen keeps the last caption height while AppKit owns the window buttons');
   const earlier=listeners.resize();
   const resized=listeners.resize();
   assert.equal(sizes.length,2);

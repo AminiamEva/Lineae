@@ -1,0 +1,22 @@
+\documentclass{ctexart}
+\usepackage[raster]{tcolorbox}
+\begin{document}
+\noindent PlainNoIndent.
+
+\begin{tcbraster}[raster columns=2,raster column skip=3mm,raster equal skip=2mm]
+	\begin{tcolorbox}[colback=red!5!white]
+		RasterA English 中文 \(a^2\).
+	\end{tcolorbox}
+	\begin{tcolorbox}[colback=blue!5!white]
+		RasterB English 中文 \(b^2\).
+	\end{tcolorbox}
+	\begin{tcolorbox}[colback=green!5!white]
+		RasterC English 中文 \(c^2\).
+	\end{tcolorbox}
+	\begin{tcolorbox}[colback=yellow!5!white]
+		RasterD English 中文 \(d^2\).
+	\end{tcolorbox}
+\end{tcbraster}
+
+PlainAfter.
+\end{document}

@@ -1,7 +1,6 @@
-import {maskOpaqueSource,sourceStructure} from '../../latex/source-structure.mjs';
-import {group,trivia} from '../../latex/tblr.mjs';
 import {safeProjectPath} from './project-path.mjs';
 export {safeProjectPath};
+export {projectDependencies} from '../project/resource-references.mjs';
 
 const utf8 = new TextEncoder();
 
@@ -12,52 +11,6 @@ function crc32(bytes) {
     for(let bit=0;bit<8;bit++) crc=(crc>>>1)^(crc&1?0xedb88320:0);
   }
   return (crc^0xffffffff)>>>0;
-}
-
-const resourceCommands=new Set(['includegraphics','addbibresource','bibliography','input','include',
-  'includepdf','inputminted','lstinputlisting','pgfplotstableread','addplot','addplot3']);
-export function projectDependencies(authored) {
-  const source=maskOpaqueSource(authored);
-  const dependencies=[];
-  for(const token of sourceStructure(source,{groupMath:false})){
-    if(token.kind!=='command')continue;
-    const command=token.value.slice(1);
-    if(!resourceCommands.has(command))continue;
-    let at=trivia(source,token.end+(source[token.end]==='*'?1:0));
-    const plot=command==='addplot'||command==='addplot3';
-    if(plot&&source[at]==='+')at=trivia(source,at+1);
-    if(source[at]==='['){
-      const options=group(source,at,'[',']');
-      if(!options)continue;
-      at=trivia(source,options.end);
-    }
-    if(plot){
-      const table=/^table(?![A-Za-z])/.exec(source.slice(at));
-      if(!table)continue;
-      at=trivia(source,at+table[0].length);
-      if(source[at]==='['){
-        const options=group(source,at,'[',']');
-        if(!options)continue;
-        at=trivia(source,options.end);
-      }
-    }
-    const first=group(source,at);
-    const value=command==='inputminted'&&first?group(source,trivia(source,first.end)):first;
-    if(!value||/[{}\\%\r\n]/.test(value.value))continue;
-    if((plot||command==='pgfplotstableread')&&!/\.[A-Za-z0-9]+$/.test(value.value.trim()))continue;
-    const names=command==='bibliography'?value.value.split(','):[value.value];
-    for(const raw of names){
-      let path=raw.trim();
-      if(!path)continue;
-      if(command==='bibliography'&&!path.endsWith('.bib'))path+='.bib';
-      if(!/\.[^/]+$/.test(path)){
-        if(command==='input'||command==='include')path+='.tex';
-        if(command==='includepdf')path+='.pdf';
-      }
-      dependencies.push(path);
-    }
-  }
-  return dependencies;
 }
 
 export async function buildProjectZip(entries) {

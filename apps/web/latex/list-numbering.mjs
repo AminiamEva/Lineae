@@ -227,6 +227,15 @@ export function mathBulletMarker(template) {
   return MATH_BULLET_GLYPHS.get('\\' + match[1]) ?? null;
 }
 
+const EXAM_GREEK = ['α','β','γ','δ','ε','ζ','η','θ','ι','κ','λ','μ','ν','ξ','o','π','ρ','σ','τ','υ','φ','χ','ψ','ω'];
+function examLabel(level, ordinal) {
+  const n = Math.max(1, Math.trunc(Number(ordinal) || 1));
+  if (level === 0) return n + '.';
+  if (level === 1) return '(' + formatLabelCounter('lower-alpha', n) + ')';
+  if (level === 2) return formatLabelCounter('lower-roman', n) + '.';
+  return (EXAM_GREEK[n - 1] ?? String(n)) + ')';
+}
+
 // A labelled TeX item does not advance enumerate's counter. Enumeration
 // and bullet depths are independent when the two environments alternate.
 export function listPresentation(list, depth, {ancestors = []} = {}) {
@@ -243,6 +252,18 @@ export function listPresentation(list, depth, {ancestors = []} = {}) {
   return Array.from({length:list.childCount},(_,index)=>{
     if(list.child(index).attrs?.itemLabel!=null)return null;
     if(!ordered)return {'data-list-bullet':bullet,style:'--lineae-marker:attr(data-list-bullet)'};
+    if (variant?.kind === 'exam') {
+      const text = examLabel(Number(variant.level) || 0, ordinal++);
+      return {style:'--lineae-marker:'+JSON.stringify(text+' ')};
+    }
+    if (variant?.kind === 'exam-choices') {
+      const index = ordinal++;
+      const letter = formatLabelCounter('upper-alpha', index);
+      const text = /checkbox/i.test(variant.mode ?? '')
+        ? (list.child(index - 1).attrs?.choiceCorrect ? '☑' : '☐')
+        : variant.inline ? '(' + letter + ')' : letter + '.';
+      return {style:'--lineae-marker:'+JSON.stringify(text+' ')};
+    }
     const text=variant?.labelTemplate || !explicitLabel
       ? listVariantLabel({variant,depth,ordinal,ancestors}) : null;
     if(text!=null){

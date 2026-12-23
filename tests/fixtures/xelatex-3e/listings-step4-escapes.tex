@@ -1,0 +1,47 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage{listings}
+\usepackage{xcolor}
+\lstset{basicstyle=\ttfamily\small}
+\begin{document}
+
+\textbf{MARKESCAPE}
+
+\begin{lstlisting}[escapeinside={(*@}{@*)}]
+x = 1 (*@ $a^2+\alpha$ \textbf{Hi} @*) 中文
+\end{lstlisting}
+
+\textbf{MARKCHAR}
+
+\begin{lstlisting}[escapechar=\%]
+calc %$x+y$% end
+\end{lstlisting}
+
+\textbf{MARKMATH}
+
+\begin{lstlisting}[mathescape=true,language=Python]
+y = $a+b$
+# note $z^2$
+\end{lstlisting}
+
+\textbf{MARKCL}
+
+\begin{lstlisting}[texcl=true,language=Python]
+# \upshape comment $x^2+1$ 中文
+print(1)
+\end{lstlisting}
+
+\textbf{MARKLIT}
+
+\begin{lstlisting}[literate={<=}{{$\leq$}}1 {>=}{{$\geq$}}1 {:=}{{$\gets$}}2]
+if a <= b >= c
+x := 1
+\end{lstlisting}
+
+\textbf{MARKMATHCJK}
+
+\begin{lstlisting}[mathescape=true]
+中文 $x^2$ mixed Latin
+\end{lstlisting}
+
+\end{document}

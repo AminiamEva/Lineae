@@ -54,8 +54,9 @@ const server = createServer(async (request, response) => {
       return;
     }
     let body = await readFile(file);
-    if(accounts && file===join(root,'index.html')){
-      body=body.toString('utf8').replace('<head>','<head><meta name="lineae-room" content="account">');
+    if(room && file===join(root,'index.html')){
+      const mode=accounts?'account':'link';
+      body=body.toString('utf8').replace('<head>',`<head><meta name="lineae-room" content="${mode}">`);
       response.setHeader('Content-Security-Policy',"frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
       response.setHeader('Referrer-Policy','no-referrer');
     }

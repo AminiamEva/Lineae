@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fontspecDeclarations, createFontMeasurement, fontResolution, mathFontDeclaration, mathFontContract, xeMathLayout12, xeMathWidth12} from '../apps/web/src/typesetting/font-measurement.mjs';
+import {fontspecDeclarations, createFontMeasurement, fontResolution, mathArrayRegisters, mathFontDeclaration, mathFontContract, xeMathLayout12, xeMathWidth12} from '../apps/web/src/typesetting/font-measurement.mjs';
 
 const xe={engine:'xelatex',version:1}, lua={engine:'lualatex',version:1};
 const style={font:'13px "Latin Modern Roman"', fontFamily:'"Latin Modern Roman"', letterSpacing:'normal'};
@@ -96,7 +96,7 @@ test('math font contract resolves registered faces and keeps mathspec separate',
   assert.deepEqual({package:plain.package,options:plain.options,face:plain.face,status:plain.status},
     {package:'unicode-math',options:'',face:'Latin Modern Math',status:'loaded'});
   assert.ok(plain.diagnostics.some(d=>d.key==='math:package'&&d.value==='unicode-math'&&/MATH table/.test(d.reason)));
-  assert.ok(plain.diagnostics.some(d=>d.key==='math:face'&&d.value==='Latin Modern Math'&&/paint stack/.test(d.reason)));
+  assert.ok(plain.diagnostics.some(d=>d.key==='math:face'&&d.value==='Latin Modern Math'&&/measured editor formula/.test(d.reason)));
   // P1062 keeps the raw option text; slash and nabla are not redefined.
   const p1062=mathFontContract('\\usepackage[slash-delimiter=ascii,nabla=literal]{unicode-math}','xelatex',[lm]);
   assert.equal(p1062.options,'slash-delimiter=ascii,nabla=literal');
@@ -281,4 +281,22 @@ test('select resolves the profile contract and face status invalidates cached wi
   assert.equal(calls.filter(text=>text===office).length,3);
   // A profile without the font contract keeps the plain measurement API.
   assert.equal(metrics.select(xe,tex),null);
+});
+test('math array lengths follow literal preamble assignments in the active engine branch', () => {
+  const source = [
+    '\\setlength{\\arraycolsep}{4pt}',
+    '\\ifXeTeX',
+    '\\setlength{\\arraycolsep}{2.5pt}',
+    '\\else',
+    '\\setlength{\\jot}{0pt}',
+    '\\fi',
+    '\\newcommand{\\change}{\\setlength{\\arraycolsep}{6pt}}',
+    '\\setlength{\\arraycolsep}{\\baselineskip}',
+    '\\begin{document}',
+    '\\setlength{\\arraycolsep}{7pt}',
+  ].join('\n');
+  assert.deepEqual(mathArrayRegisters(source.replace('\\setlength{\\arraycolsep}{\\baselineskip}', ''), 'xelatex'),
+    {arraycolsep: {dimension: 2.5, unit: 'pt'}});
+  assert.deepEqual(mathArrayRegisters(source, 'xelatex'), {});
+  assert.deepEqual(mathArrayRegisters(source, 'lualatex'), {jot: {dimension: 0, unit: 'pt'}});
 });

@@ -11,11 +11,16 @@ import { createFormulaField, installMathFieldStyle } from './math-field-style.js
 import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 import { containedMathEdit, mathSourceComments } from './math-align.mjs';
 import {xeMathOptions} from '../typesetting/paragraph-parameters.mjs';
+import {layoutScale} from '../typesetting/layout-geometry.js';
+import {mathArrayRegisters, mathFontDeclaration} from '../typesetting/font-measurement.mjs';
+import {loadLatinModernMath} from '../typesetting/open-type-math-preview.mjs';
 import {parseEnvironmentDefinitions} from '../../latex/environment-definitions.mjs';
+import {replaceXeAlphabetArgument, replaceXeAlphabetAtom, verifiedXeAlphabet} from '../../latex/xe-alphabet-fonts.mjs';
 import {packageMathMacros,physicsMathMacros,scientificFormulaProjection} from '../../latex/package-commands.mjs';
 import {commandArguments,commandParameterSlots} from '../../latex/command-signature.mjs';
 import {sourceStructure} from '../../latex/source-structure.mjs';
 import {textPatch} from './source-boundaries.mjs';
+import {xcolorMaps} from '../../latex/color-map.mjs';
 
 // Standard LaTeX builds every math style of an indexed radical. The cost
 // multiplies for nested indices; parallel radicals and square roots stay cheap.
@@ -34,6 +39,24 @@ function indexedRootDepth(latex){
 }
 const integralLimits = /(?<!\\)\\(i{1,3}nt|oint|idotsint)(?![A-Za-z]|\s*\\(?:limits|nolimits|displaylimits)(?![A-Za-z]))/g;
 const projectedIntegralLimits = /(\\(?:i{1,3}nt|oint|idotsint))\\displaylimits(?![A-Za-z])/g;
+
+const mathTypesettingProfiles = new WeakMap();
+function mathTypesettingProfile(editor, source, engine) {
+  const cached = mathTypesettingProfiles.get(editor);
+  if (cached?.source === source && cached.engine === engine) return cached;
+  const registers = mathArrayRegisters(source, engine);
+  const declarations = mathFontDeclaration(source, engine);
+  const packages = declarations.filter(declaration => declaration.kind === 'package');
+  const faces = declarations.filter(declaration => declaration.kind === 'face');
+  registers.lineaeUnicodeMath = packages.some(declaration => declaration.name === 'unicode-math');
+  registers.lineaeLuaTypesetting = engine === 'lualatex';
+  const latinModern = registers.lineaeUnicodeMath && packages.length === 1 && !packages[0].options &&
+    (faces.length === 0 || faces.length === 1 && !faces[0].options &&
+      /^(?:Latin Modern Math|latinmodern-math\.otf)$/i.test(faces[0].name));
+  const profile = {source, engine, registers, latinModern};
+  mathTypesettingProfiles.set(editor, profile);
+  return profile;
+}
 
 let macroPreamble = null;
 let macroCache = {};
@@ -66,7 +89,14 @@ function readMathMacros(preamble){
 }
 
 function mathFieldSource(latex, options) {
-  const source = mathEditorSource(options.numeric?.project(latex)??latex, options);
+  const alphabet = options.alphabet;
+  const projected = options.numeric?.project(latex) ?? latex;
+  let source = mathEditorSource(alphabet?.aliasProjection ?? projected, options);
+  if (alphabet?.compound) {
+    source = source.replace(/\\(?:bm|boldsymbol|hm|heavysymbol)(?![A-Za-z])/g, '\\mathnormal');
+  } else if (alphabet && !alphabet.aliasProjection && alphabet.command !== alphabet.editorCommand) {
+    source = source.replace(new RegExp('\\\\' + alphabet.command + '(?![A-Za-z])'), '\\' + alphabet.editorCommand);
+  }
   return options.intLimits ? source.replace(integralLimits, '\\$1\\displaylimits') : source;
 }
 
@@ -786,20 +816,97 @@ export const MathNode = Node.create({
       });
 
       const field = createFormulaField(editor);
+      let fallbackColorMap = null;
+      let fallbackBackgroundColorMap = null;
+      let appliedColorPreamble = null;
+      const colorFieldOptions = preamble => {
+        const maps = xcolorMaps(preamble);
+        const wrap = (fallback, resolve) => name => resolve(name) ?? fallback?.(name);
+        return {colorMap: wrap(fallbackColorMap, maps.resolve),
+          backgroundColorMap: wrap(fallbackBackgroundColorMap, maps.resolve)};
+      };
       field.setAttribute('data-lineae-no-math-menu', '');
       const defaultMode=node.isBlock ? 'math' : 'inline-math';
       field.setAttribute('default-mode',defaultMode);
-      const usesXe=()=>editor.options.element.closest('[data-engine]')?.dataset.engine === 'xelatex';
+      const mathEngine=()=>editor.options.element.closest('[data-engine]')?.dataset.engine;
+      const usesXe=()=>mathEngine()==='xelatex';
+      let appliedTypesetting;
+      let appliedArrayColumnSep;
+      function refreshTypesetting(preamble) {
+        const profile = mathTypesettingProfile(editor, preamble, mathEngine());
+        const columnSep = node.attrs.mathArrayColumnSep;
+        if (profile === appliedTypesetting && columnSep === appliedArrayColumnSep) return;
+        appliedTypesetting = profile;
+        appliedArrayColumnSep = columnSep;
+        const local = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+))em$/.exec(columnSep ?? '');
+        const registers = local
+          ? {...profile.registers, arraycolsep: {dimension: Number(local[1]), unit: 'em'}}
+          : profile.registers;
+        field.setLineaeTypesettingRegisters?.(registers);
+        if (profile.latinModern && /^(?:xe|lua)latex$/.test(profile.engine)) {
+          loadLatinModernMath(field.ownerDocument).then(font => {
+            if (font && appliedTypesetting === profile && appliedArrayColumnSep === columnSep)
+              field.setLineaeTypesettingRegisters?.({...registers, lineaeLatinModernMath: font});
+          });
+        }
+      }
       let baseMacros={};
       let numberSource,numberPreamble,numeric;
+      let alphabet=null;
+      const refreshAlphabet=()=>{
+        const preamble=editor.state.doc.attrs.layoutPreamble??'';
+        const next=usesXe() ? verifiedXeAlphabet(node.attrs.latex,preamble) : null;
+        if(next?.name===alphabet?.name && next?.command===alphabet?.command &&
+          next?.adjacent===alphabet?.adjacent && next?.nested===alphabet?.nested &&
+          next?.mixed===alphabet?.mixed && next?.style===alphabet?.style && next?.operatorLimits===alphabet?.operatorLimits &&
+          next?.inkScale===alphabet?.inkScale && next?.compound===alphabet?.compound &&
+          next?.sideScripts===alphabet?.sideScripts &&
+          next?.accent?.glyph===alphabet?.accent?.glyph && next?.accent?.name===alphabet?.accent?.name &&
+          next?.accent?.scale===alphabet?.accent?.scale && next?.accent?.shift===alphabet?.accent?.shift &&
+          next?.accent?.overlap===alphabet?.accent?.overlap &&
+          next?.scriptFont?.name===alphabet?.scriptFont?.name &&
+          next?.aliasProjection===alphabet?.aliasProjection)return false;
+        alphabet=next;
+        field.toggleAttribute('read-only', Boolean(alphabet?.aliasProjection));
+        const registers={...field._getOption('registers'),lineaeXeAlphabet:alphabet ?? undefined};
+        if(usesXe()){
+          registers.lineaeXeFractions=1;
+          registers.fboxsep??={dimension:3};
+          registers.fboxrule??={dimension:.4};
+          registers.thinmuskip={glue:{dimension:3,unit:'mu'}};
+          registers.medmuskip={glue:{dimension:4,unit:'mu'}};
+          registers.thickmuskip={glue:{dimension:5,unit:'mu'}};
+        }
+        field._setOptions({registers});
+        return true;
+      };
       const configureField=()=>{
+        const preamble=editor.state.doc.attrs.layoutPreamble??'';
+        refreshTypesetting(preamble);
         const options={defaultMode,mathVirtualKeyboardPolicy:'manual',popoverPolicy:'off',inlineShortcuts:{},
           smartMode:false,smartSuperscript:false,environmentPopoverPolicy:'off',mathModeSpace:'\\space'};
         options.smartFence=false;
         field._setOptions(options);
+        try { fallbackColorMap=field._getOption('colorMap'); } catch {}
+        try { fallbackBackgroundColorMap=field._getOption('backgroundColorMap'); } catch {}
+        appliedColorPreamble=preamble;
+        field._setOptions(colorFieldOptions(preamble));
         baseMacros={...field._getOption('macros')};
         const macros=mathOptions().macros;
         if(Object.keys(macros).length)field._setOptions({macros:{...baseMacros,...macros}});
+        if(usesXe())refreshAlphabet();
+        const registers={...field._getOption('registers')};
+        if(usesXe()){
+          registers.lineaeXeFractions=1;
+          // Prior to connection the register map is empty. Supply the class
+          // defaults for framed math and the three TeX inter-atom skips.
+          registers.fboxsep??={dimension:3};
+          registers.fboxrule??={dimension:.4};
+          registers.thinmuskip={glue:{dimension:3,unit:'mu'}};
+          registers.medmuskip={glue:{dimension:4,unit:'mu'}};
+          registers.thickmuskip={glue:{dimension:5,unit:'mu'}};
+        }else delete registers.lineaeXeFractions;
+        field._setOptions({registers});
       };
       // MathLive accepts its initial options before connection. Applying them
       // to a mounted field serializes and reparses an already shaped formula.
@@ -817,20 +924,31 @@ export const MathNode = Node.create({
       }
       function editingOptions() {
         const options=mathOptions();
-        return {inline:!node.isBlock, xe:usesXe(), macros:options.macros, numeric:options.numeric, intLimits:options.intLimits === true &&
+        return {inline:!node.isBlock, xe:usesXe(), macros:options.macros, numeric:options.numeric, alphabet, intLimits:options.intLimits === true &&
           !node.attrs.latex.includes('\\displaylimits')};
       }
       function documentValue(value) {
         const options=editingOptions();
-        const source=options.numeric?.restore(value)??value;
+        let source=options.numeric?.restore(value)??value;
+        if (alphabet && alphabet.command !== alphabet.editorCommand) {
+          source = source.replace(new RegExp('\\\\' + alphabet.editorCommand + '(?![A-Za-z])'),
+            '\\' + alphabet.command);
+        }
         return mathDocumentSource(options.intLimits?source.replace(projectedIntegralLimits,'$1'):source,node.attrs.latex,options);
       }
       let appliedIntLimits=editingOptions().intLimits;
       let appliedMacros=JSON.stringify(mathOptions().macros);
       function refreshMathOptions() {
+        const alphabetChanged=refreshAlphabet();
         const options=editingOptions();
         const macros=JSON.stringify(options.macros);
-        if (options.intLimits===appliedIntLimits && macros===appliedMacros) return;
+        const preamble=editor.state.doc.attrs.layoutPreamble??'';
+        refreshTypesetting(preamble);
+        if (preamble !== appliedColorPreamble) {
+          appliedColorPreamble=preamble;
+          field._setOptions(colorFieldOptions(preamble));
+        }
+        if (!alphabetChanged && options.intLimits===appliedIntLimits && macros===appliedMacros) return;
         appliedIntLimits=options.intLimits;
         if(macros!==appliedMacros){
           appliedMacros=macros;
@@ -916,14 +1034,57 @@ export const MathNode = Node.create({
       let scriptCleanupQueued = false;
       let lastFieldValue;
       function commitField() {
-        if (!field.isConnected || !field._mathfield) return;
+        if (!field.isConnected || !field._mathfield || alphabet?.aliasProjection) return;
         const position = getPos();
         // ProseMirror may reuse a node view for an equal replacement node.
         // Its object identity is not an editing version; its content is.
         if (!Number.isInteger(position) || !editor.state.doc.nodeAt(position)?.eq(node)) return;
         let value = editedFieldValue(field, node.attrs.latex);
+        let alphabetSource = null;
+        // Replacing all selected glyphs can drop MathLive's variant.
+        // A contiguous replacement still belongs to the author's command.
+        if (alphabet) {
+          const preamble = editor.state.doc.attrs.layoutPreamble;
+          const wrapper = alphabet.wrapped ? alphabet.command : undefined;
+          let proposed;
+          let supported;
+          if (alphabet.adjacent || alphabet.nested || alphabet.operatorLimits || alphabet.compound || alphabet.accent) {
+            proposed = containedMathLatex(node.attrs.latex, value, field, editingOptions());
+            supported = proposed && verifiedXeAlphabet(proposed, preamble);
+            if (!supported) proposed = replaceXeAlphabetAtom(node.attrs.latex, value, wrapper);
+          } else {
+            let projected = value.trim();
+            if (alphabet.style) {
+              // MathLive can serialize a localized style as {\scriptstyle B}.
+              const content = projected.startsWith('{') && projected.endsWith('}')
+                ? projected.slice(1, -1).trimStart() : projected;
+              if (content.startsWith(alphabet.style) && !/[A-Za-z]/.test(content[alphabet.style.length] ?? ''))
+                projected = content.slice(alphabet.style.length).trim();
+            }
+            const letters = alphabet.mixed ? projected.replace(/\\mathnormal\{([^{}]+)\}/g, '$1') :
+              new RegExp('^\\\\' + alphabet.editorCommand + '\\{([^{}]+)\\}$').exec(projected)?.[1] ?? projected;
+            proposed = replaceXeAlphabetArgument(node.attrs.latex, letters, wrapper);
+          }
+          supported ||= proposed && verifiedXeAlphabet(proposed, preamble);
+          alphabetSource = supported ? proposed : node.attrs.latex;
+          const shown = mathFieldSource(alphabetSource, editingOptions());
+          if (field.value !== shown) {
+            assignFieldValue(field, shown, {silenceNotifications:true});
+            field.position = field.lastOffset;
+            value = editedFieldValue(field, node.attrs.latex);
+          }
+          if (!supported) {
+            lastFieldValue = field.value;
+            const status = document.querySelector('#status');
+            if (status) {
+              status.hidden = false;
+              status.textContent = t('此公式的这项更改需要在源码中完成。', 'Make this formula change in Source.');
+            }
+            return;
+          }
+        }
         const options=editingOptions();
-        let latex = containedMathLatex(node.attrs.latex, value, field, options) ?? documentValue(value);
+        let latex = alphabetSource ?? containedMathLatex(node.attrs.latex, value, field, options) ?? documentValue(value);
         latex=options.numeric?.restore(latex)??latex;
         if(node.attrs.latex===latex&&Object.keys(options.macros).length){
           const recovered=changedMacroArgument(latex,field,options);
@@ -1329,6 +1490,17 @@ export const MathNode = Node.create({
         const keyboard = mathfield?.keyboardDelegate;
         if (keyboard) {
           const focusKeyboard = keyboard.focus;
+          const moveKeyboard = keyboard.moveTo;
+          // A composited page contains MathLive's fixed IME input. Convert the
+          // viewport caret coordinates before the browser scrolls to that input.
+          keyboard.moveTo = (x, y) => {
+            const parent = field.shadowRoot?.querySelector('[part~="keyboard-sink"]')?.offsetParent;
+            if (!parent) return moveKeyboard.call(keyboard, x, y);
+            const rect = parent.getBoundingClientRect(), scale = layoutScale(parent) || 1;
+            return moveKeyboard.call(keyboard,
+              (x - rect.left) / scale - parent.clientLeft,
+              (y - rect.top) / scale - parent.clientTop);
+          };
           keyboard.focus = (...args) => {
             if (!leftDuringFocus || field.matches(':focus-within')) return focusKeyboard.apply(keyboard, args);
             leftDuringFocus = false;
@@ -1340,6 +1512,7 @@ export const MathNode = Node.create({
           };
           field.addEventListener('unmount', () => {
             keyboard.focus = focusKeyboard;
+            keyboard.moveTo = moveKeyboard;
             leftDuringFocus = false;
           }, {once:true});
         }
@@ -1434,7 +1607,9 @@ export const MathNode = Node.create({
 export const MathBlock = MathNode.extend({
   name: 'mathBlock',
   addAttributes() {
-    return {...this.parent(), labelSource:{default:null,rendered:false}, labelBefore:{default:false,rendered:false}};
+    return {...this.parent(), labelSource:{default:null,rendered:false}, labelBefore:{default:false,rendered:false},
+      mathWrappers:{default:null,rendered:false}, mathWrapperRoot:{default:null,rendered:false},
+      mathArrayColumnSep:{default:null,rendered:false}};
   },
   group: 'block',
   inline: false,

@@ -1,0 +1,54 @@
+\documentclass{article}
+\usepackage{listings}
+\usepackage{xcolor}
+\definecolor{kwcolor}{RGB}{0,0,180}
+\definecolor{cmcolor}{RGB}{0,128,0}
+\definecolor{stcolor}{RGB}{180,0,0}
+\lstset{basicstyle=\ttfamily\small,keywordstyle=\bfseries\color{kwcolor},commentstyle=\color{cmcolor}\itshape,stringstyle=\color{stcolor},showstringspaces=false}
+\begin{document}
+\begin{lstlisting}[language=Python]
+def Foo(x):
+    # line comment
+    return "a \" b"
+\end{lstlisting}
+\begin{lstlisting}[language={[3]Python}]
+def Bar(x):
+    return f"mixed {x}" # line comment
+\end{lstlisting}
+\begin{lstlisting}[language={[ANSI]C}]
+#include <stdio.h>
+int Main = 1; // line comment
+char *s = "a \" b"; /* block comment */
+\end{lstlisting}
+\begin{lstlisting}[language={[ISO]C++}]
+class Widget { public: // line comment
+  const char *s = "a \" b"; /* block comment */
+};
+\end{lstlisting}
+\begin{lstlisting}[language={[11]C++}]
+auto F() -> decltype(auto) { return nullptr; }
+\end{lstlisting}
+\begin{lstlisting}[language=Java]
+public class Main { // line comment
+  String s = "a \" b"; /* block comment */
+}
+\end{lstlisting}
+\begin{lstlisting}[language=SQL]
+select INT, Name from T -- line comment
+/* block comment */ where s = 'a''b';
+\end{lstlisting}
+\begin{lstlisting}[language=sh]
+# line comment
+echo "a \" b"
+\end{lstlisting}
+\begin{lstlisting}[language=bash]
+# line comment
+local X="Mixed Case"; function Foo() { return 0; }
+\end{lstlisting}
+\begin{lstlisting}[language=TeX]
+\section{Mixed Case} % line comment
+\end{lstlisting}
+\begin{lstlisting}[language={[LaTeX]TeX}]
+\begin{document}\section{Mixed Case}\end{document}
+\end{lstlisting}
+\end{document}

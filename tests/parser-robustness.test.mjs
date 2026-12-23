@@ -176,15 +176,18 @@ test('editing listing language preserves independent options, literal content an
 
 test('verbatim keeps its original environment, literal body and compact empty form',()=>{
   for(const source of ['\\begin{verbatim}\r\n  $x$ % literal\r\n  \\end{verbatim}',
-    '\\begin{verbatim}\n\\end{verbatim}']){
+    '\\begin{verbatim}\n\\end{verbatim}',
+    '\\begin{verbatim*}\r\n  $x$ % literal\r\n  \\end{verbatim*}',
+    '\\begin{verbatim*}\n\\end{verbatim*}']){
     const [node]=blocks(source);
     assert.equal(node.type,'codeBlock');
     assert.equal(serialize(node).trimEnd(),source);
     const revised=serialize({...node,content:[{type:'text',text:'python'}]}).trimEnd();
+    const environment=source.startsWith('\\begin{verbatim*}')?'verbatim*':'verbatim';
     assert.equal(revised,source.includes('\r')?source.replace('  $x$ % literal','python'):
-      '\\begin{verbatim}\npython\n\\end{verbatim}');
+      '\\begin{'+environment+'}\npython\n\\end{'+environment+'}');
   }
-  for(const source of ['\\begin{minted}{\\customLanguage}\nx\n\\end{minted}','\\begin{verbatim*}\nx\n\\end{verbatim*}',
+  for(const source of ['\\begin{minted}{\\customLanguage}\nx\n\\end{minted}',
     '\\begin{lstlisting}[language=A,language=B]\nx\n\\end{lstlisting}']){
     const [node]=blocks(source);
     assert.equal(node.type,'raw');

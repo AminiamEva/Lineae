@@ -106,6 +106,20 @@ test('list labels use XeLaTeX-safe commands', () => {
   assert.ok(packages.includes('zhnumber'));
 });
 
+test('named xcolor text runs keep the keyword in source', () => {
+  const node={type:'paragraph',content:[{type:'text',text:'R',marks:[
+    {type:'textStyle',attrs:{color:'#FF0000',colorName:'red'}},
+    {type:'textStyle',attrs:{backgroundColor:'#FFFF00',backgroundColorName:'yellow'}},
+  ]}]};
+  const output=serialize(node);
+  assert.match(output,/\\textcolor\{red\}\{/);
+  assert.match(output,/\\colorbox\{yellow\}\{/);
+  const custom={type:'paragraph',content:[{type:'text',text:'C',marks:[
+    {type:'textStyle',attrs:{color:'#123456'}},
+  ]}]};
+  assert.match(serialize(custom),/\\textcolor\[HTML\]\{123456\}\{C\}/i);
+});
+
 test('font marks round-trip XeLaTeX commands', () => {
   const node={type:'paragraph',content:[{type:'text',text:'X',marks:[
     {type:'circled'},
@@ -502,6 +516,9 @@ test('math colors use the MathLive #hex form and store xcolor HTML', () => {
   assert.equal(editing, '\\textcolor{#ff8000}{x}+\\textcolor{#00ff00}{y}');
   assert.equal(mathDocumentSource(editing, source),
     '\\textcolor[HTML]{FF8000}{x}+\\textcolor[HTML]{00FF00}{y}');
+  const named = '\\textcolor{red}{x}+\\color{orange}y';
+  assert.equal(mathEditorSource(named), named);
+  assert.equal(mathDocumentSource(mathEditorSource(named), named), named);
 });
 
 test('alignment row edits preserve untouched tags, comments and literal row spacing', () => {
