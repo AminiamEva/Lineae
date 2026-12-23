@@ -3485,6 +3485,25 @@ function importSegment(block,options,recordRange) {
     if(token.kind==='begin' && /^\\begin\{(?:verbatim|lstlisting|minted)\}$/.test(token.value)){
       const name=token.value.slice(7,-1);
       const close=literalEnvironmentClose(block,name,token.end);
+      // After the stock article subsubsection, listings consumes this mode
+      // switch without a separate line. Away from the heading it can add one.
+      const definitions=options.environmentDefinitions;
+      const prior=nodes.at(-1);
+      if(name==='lstlisting'&&close&&!close.unbounded&&options.documentClass==='article'&&
+         prior?.type==='heading'&&prior.attrs.command==='subsubsection'&&
+         block.slice(cursor,token.index).trim()==='\\leavevmode'&&
+         definitions&&!definitions.packages.some(pkg=>['titlesec','sectsty'].includes(pkg.name))&&
+         !/\\(?:leavevmode|subsubsection|@startsection|@afterheading|everypar)\b/.test(definitions.preamble)&&
+         environmentOwner(name,definitions).package==='listings'){
+        const listing=literalCodeBlockNode(block.slice(token.index,close.end),options);
+        if(listing.type==='codeBlock'){
+          append({type:'layoutCommand',attrs:{command:'\\leavevmode'}},null,cursor);
+          append(listing,null,token.index);
+          recordRange?.(listing,token.index,close.end);
+          cursor=close.end;
+          continue;
+        }
+      }
       const listing=token.value==='\\begin{minted}'&&!close.unbounded&&(options.environmentDefinitions&&options.engine==='xelatex'?null:listingNode(block.slice(token.index,close.end)));
       if(listing){
         appendText(cursor,token.index);
