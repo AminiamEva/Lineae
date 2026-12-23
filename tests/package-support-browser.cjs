@@ -515,6 +515,57 @@ Reference paragraph.
   assert.equal(await source(),edited,engine+' redo restores only the title edit');
 }
 
+async function checkColumnFootnotes(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const original=[
+    '\\documentclass[twocolumn]{article}',
+    '\\usepackage[paperwidth=250pt,paperheight=180pt,left=20pt,right=20pt,top=20pt,bottom=20pt]{geometry}',
+    '\\setlength{\\columnsep}{14pt}','\\pagestyle{empty}','\\begin{document}',
+    '\\noindent Leadalpha\\footnote{Firstfootnote has some words.}.\\par',
+    ...Array.from({length:13},()=>'\\noindent Mediumnote on a line.\\par'),
+    '\\noindent Tailbeta\\footnote{Secondfootnote has other words.}.',
+    '\\end{document}','',
+  ].join('\n');
+  await page.locator('#file').setInputFiles({name:'column-footnotes.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  await page.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent==='column-footnotes.tex'&&
+    document.querySelector('.document-page')?.dataset.floatConvergence==='stable'&&
+    [...document.querySelectorAll('.page-footnotes')].some(layer=>layer.textContent.includes('Secondfootnote')));
+  await page.evaluate(()=>document.fonts.ready);
+  const layout=await page.evaluate(()=>{
+    const paper=document.querySelector('.document-page');
+    const sheet=paper.querySelector('.document-sheet');
+    const rect=sheet.getBoundingClientRect();
+    const scale=.75*parseFloat(getComputedStyle(sheet).width)/rect.width;
+    const position=(selector,word)=>{
+      const nodes=[...paper.querySelectorAll(selector)];
+      const node=nodes.find(el=>el.textContent.includes(word));
+      const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
+      for(let text=walker.nextNode();text;text=walker.nextNode()){
+        const index=text.data.indexOf(word);
+        if(index<0)continue;
+        const range=document.createRange();
+        range.setStart(text,index);range.setEnd(text,index+word.length);
+        const box=range.getBoundingClientRect();
+        return {x:(box.left-rect.left)*scale,y:(box.top-rect.top)*scale,width:box.width*scale};
+      }
+      throw new Error('Missing fixture word');
+    };
+    return {pages:Number(paper.dataset.pageCount),areas:paper.querySelectorAll('.page-footnotes').length,
+      start:position('.ProseMirror p','Leadalpha'),end:position('.ProseMirror p','Tailbeta'),
+      first:position('.page-footnote','Firstfootnote'),second:position('.page-footnote','Secondfootnote')};
+  });
+  assert.equal(layout.pages,1,engine);
+  assert.equal(layout.areas,2,engine);
+  // Native Xe and Lua register the same column widths and baselines.
+  assert.ok(Math.abs(layout.end.x-131.507)<.2,engine+' places the right column at the authored stride');
+  assert.ok(Math.abs(layout.end.y-layout.start.y-59.776)<.2,engine+' reserves the note before filling the left column');
+  assert.ok(Math.abs(layout.first.x-34.272)<.2&&Math.abs(layout.second.x-145.853)<.2,
+    engine+' places the notes below their own columns');
+  assert.ok(Math.abs(layout.first.y-layout.second.y)<.2,engine+' aligns the two equally tall note areas');
+  assert.ok(Math.abs(layout.first.width-48.371)<.2,engine+' uses the footnotesize optical font');
+  await checkSource(page,original);
+}
+
 (async()=>{
   const server=createXeReferenceServer();
   await new Promise(done=>server.listen(0,'127.0.0.1',done));
@@ -544,6 +595,7 @@ Reference paragraph.
         await checkBibliographyStyle(breakPage,engine,origin);
         await checkDefaultQuotes(breakPage,engine,origin);
         await checkKernelSigns(breakPage,engine,origin);
+        await checkColumnFootnotes(breakPage,engine,origin);
       }
       finally{await breakPage.close();}
       const projectPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});

@@ -52,6 +52,17 @@ test('the trace option stays in the preamble on export and is diagnostics only',
   assert.match(exported,/^Text\.$/m);
 });
 
+test('footnote insertions reduce capacity only in their own column',()=>{
+  const sheet={pageHeight:120,pageGap:20,marginTop:10,marginBottom:10,columns:2};
+  const content=[text(0,24,{footnoteHeight:20}),text(1,24),text(2,24),text(3,24),text(4,24)];
+  const plan=planFloatColumn(content,sheet,{footnoteSep:8});
+  assert.equal(plan.pageCount,1);
+  assert.deepEqual(plan.columnAt,[0,0,0,1,1]);
+  assert.deepEqual(plan.positions,[10,34,58,10,34]);
+  assert.equal(plan.pages[0].columns[0].footnoteBottom,110);
+  assert.ok(!Object.hasOwn(plan.pages[0].columns[1],'footnoteBottom'));
+});
+
 test('P1013 stfloats enables the page-wide bottom spanning queue only when loaded',()=>{
   const items=[
     text(0,15,{forceBreak:true}),text(1,15,{forceBreak:true}),

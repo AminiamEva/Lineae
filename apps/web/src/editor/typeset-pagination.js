@@ -4212,7 +4212,11 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const footnoteSizes = namedFontSizes(paragraphPreamble);
     const footnoteFontPx = (footnoteSizes.footnotesize ?? 9) * 96 / 72.27;
     const footnoteBaselinePx = (footnoteSizes.baselines?.footnotesize ?? 11) * 96 / 72.27;
-    const footnoteFamily = getComputedStyle(editable).fontFamily || 'serif';
+    const stockColumnNotes=doubleColumn&&profile.rawClassName==='article'&&
+      !footnoteConfig.loaded&&!footnotePackages.dblfnote.loaded&&
+      !/\\(?:footnoterule|@makefntext)(?![A-Za-z@])/.test(paragraphPreamble);
+    const opticalFootnotes=stockColumnNotes?getComputedStyle(page).getPropertyValue('--tex-table-footnotesize-family').trim():'';
+    const footnoteFamily = opticalFootnotes || getComputedStyle(editable).fontFamily || 'serif';
     const footnoteCanvas = document.createElement('canvas').getContext('2d');
     const measureFootnote = (text, style) => {
       if (!footnoteCanvas) return String(text ?? '').length * (style?.fontSize ?? footnoteFontPx) * .5;
@@ -4226,6 +4230,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       hang: footnoteConfig.hang, flushmargin: footnoteConfig.flushmargin,
       footnotemargin: footnoteConfig.footnotemargin, para: footnoteConfig.para,
       columns: footnotePackages.dblfnote.loaded && !footnotePackages.dblfnote.trySingle ? 2 : 1,
+      ...(stockColumnNotes&&{firstLineIndent:1.8*footnoteFontPx}),
       columnsep: footnoteFontPx,
     };
     const footnoteEntries = [];
@@ -4276,6 +4281,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         : [layout.height];
       footnoteAreas.set(key, {chunks, layout, notes});
     }
+    const planColumnNotes=stockColumnNotes&&footnoteEntries.length>0&&
+      footnoteEntries.every(entry=>children[entry.blockIndex]?.matches('p'))&&
+      [...footnoteAreas.values()].every(area=>area.chunks.length===1);
     const footnoteFields = (blockIndex, lineIndex) => {
       const area = footnoteAreas.get(blockIndex + ':' + lineIndex);
       return area ? {footnoteSplit: area.chunks} : null;
@@ -4523,7 +4531,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             baseline=parseFloat(style.lineHeight);
             for(const [lineIndex,line] of indices.entries()){
               const naturalBaseline=block.top+firstAscent+lineIndex*baseline;
+              const noteHeight=planColumnNotes?virtual[line].footnoteSplit?.[0]:0;
               items.push({index:line,height:virtual[line].height,text:true,forceBreak:line===head&&forceBreak,
+                ...(noteHeight>0&&{footnoteHeight:noteHeight}),
                 startInset:topSkip-origin-(naturalBaseline-virtual[line].top)});
             }
             forceBreak=null;
@@ -4695,8 +4705,11 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           const textTop=(editable.getBoundingClientRect().top-sheets.firstElementChild.getBoundingClientRect().top)/zoom;
           items.unshift({index:-1,height:Math.max(0,textTop-marginTop),text:true});
         }
+        const pageRegisters=profile.geometry;
+        const documentFootnoteSkip=pageRegisters&&!pageRegisters.diagnostics.length?pageRegisters.footnoteSep:null;
         floats=planFloatColumn(items,{...geometry,columns:doubleColumn?2:1},{
           ...floatParameters,suppressTopOnFirstPage:titleWithCaptions,
+          ...(planColumnNotes&&documentFootnoteSkip!=null&&{footnoteSep:documentFootnoteSkip/65536*96/72.27}),
         });
         if(floats){
           for(const [anchor,wrap] of wrappedFigures){
@@ -5172,14 +5185,19 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // Paint the page footnote area from the same marks and metrics the plan
     // reserved. The layer sits at the bottom of the text block of its page.
     if(footnoteEntries.length){
+      const useColumnNotes=Boolean(planColumnNotes&&floats);
+      const columns=useColumnNotes?2:1;
       const itemFor=entry=>blockItems[entry.blockIndex]?.[entry.lineIndex]??blockItems[entry.blockIndex]?.[0]??0;
-      const pageOf=entry=>{
+      const placementOf=entry=>{
         const itemIndex=itemFor(entry),item=virtual[itemIndex];
-        if(!item)return 0;
+        if(useColumnNotes&&Number.isFinite(floats.positions[itemIndex])){
+          return {page:sheetIndex(floats.positions[itemIndex]),column:floats.columnAt[itemIndex]??0};
+        }
+        if(!item)return {page:0,column:0};
         const offset=plan.translations?.[itemIndex]??translations[entry.blockIndex]??0;
-        return Math.min(plan.pageCount-1,Math.max(0,Math.floor((item.top+offset+.01)/pitch)));
+        return {page:sheetIndex(item.top+offset),column:0};
       };
-      const ordered=footnoteEntries.map(entry=>({...entry,page:pageOf(entry)}))
+      const ordered=footnoteEntries.map(entry=>({...entry,...placementOf(entry)}))
         .sort((a,b)=>a.page-b.page||a.blockIndex-b.blockIndex||a.pos-b.pos);
       const marked=assignFootnoteMarks(ordered,footnoteConfig);
       // Publish the actual mark (perpage reset, symbol*, multiple separator) on
@@ -5192,34 +5210,47 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       }
       const pageNotes=new Map();
       for(const note of marked){
-        if(!pageNotes.has(note.page))pageNotes.set(note.page,[]);
-        pageNotes.get(note.page).push(note);
+        const slot=note.page*columns+note.column;
+        if(!pageNotes.has(slot))pageNotes.set(slot,[]);
+        pageNotes.get(slot).push(note);
       }
       const editableRect=editable.getBoundingClientRect();
       const layerLeft=(editableRect.left-pageRect.left)/zoom;
       const layerWidth=editableRect.width/zoom;
       const ruleHeight=Math.max(1,footnoteBaselinePx*.1)+footnoteBaselinePx*.3;
-      const paintLayer=(pageIndex,lines)=>{
+      const ruleAboveBaseline=.7*footnoteBaselinePx+3*96/72.27;
+      let columnAscent=null;
+      const paintLayer=(slot,lines)=>{
         if(!lines.length)return;
+        const pageIndex=Math.floor(slot/columns),column=slot%columns;
         const areaHeight=lines.length*footnoteBaselinePx;
-        const top=pageIndex*pitch+pageHeight-marginBottom-areaHeight;
+        const bottom=useColumnNotes?floats.pages[pageIndex]?.columns?.[column]?.footnoteBottom:null;
+        const bodyBottom=bottom??pageIndex*pitch+pageHeight-marginBottom;
+        const top=bodyBottom-areaHeight+(useColumnNotes?footnoteBaselinePx-ruleAboveBaseline:0);
+        const left=layerLeft+(useColumnNotes?columnX(column,pageIndex):0);
         const layer=document.createElement('div');
         layer.className='page-footnotes';
         layer.setAttribute('aria-hidden','true');
-        layer.style.cssText='position:absolute;left:'+layerLeft.toFixed(3)+'px;width:'+
+        layer.style.cssText='position:absolute;left:'+left.toFixed(3)+'px;width:'+
           layerWidth.toFixed(3)+'px;top:'+displayLength(top,top-compactOffset(top))+
           ';height:'+(ruleHeight+areaHeight).toFixed(3)+
           'px;font-size:'+footnoteFontPx.toFixed(3)+'px;line-height:'+footnoteBaselinePx.toFixed(3)+
           'px;pointer-events:none;';
+        if(useColumnNotes)layer.style.fontFamily=footnoteFamily;
         const rule=document.createElement('div');
         rule.style.cssText='position:absolute;left:0;top:0;border-top:0.4pt solid currentColor;width:40%';
         layer.append(rule);
+        page.append(layer);
+        if(useColumnNotes)columnAscent??=lineBoxAscent(layer,'A');
+        const rowTop=useColumnNotes?ruleAboveBaseline-columnAscent:ruleHeight;
         for(const [index,line] of lines.entries()){
           const row=document.createElement('div');
           row.className='page-footnote';
           row.style.position='absolute';
-          row.style.top=(ruleHeight+index*footnoteBaselinePx).toFixed(3)+'px';
-          if(footnoteConfig.hang){
+          row.style.top=(rowTop+index*footnoteBaselinePx).toFixed(3)+'px';
+          if(useColumnNotes){
+            row.style.left=line.x.toFixed(3)+'px';
+          }else if(footnoteConfig.hang){
             row.style.left='0';
             row.style.width='100%';
             row.style.paddingLeft=Math.max(0,line.x).toFixed(3)+'px';
@@ -5230,7 +5261,11 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             const mark=document.createElement('sup');
             mark.textContent=line.mark;
             mark.style.marginInlineEnd=(footnoteFontPx*.3).toFixed(3)+'px';
-            if(footnoteConfig.hang){
+            if(useColumnNotes){
+              mark.style.position='absolute';
+              mark.style.right='100%';
+              mark.style.marginInlineEnd='0';
+            }else if(footnoteConfig.hang){
               mark.style.position='absolute';
               mark.style.left='0';
               mark.style.marginInlineEnd='0';
@@ -5240,16 +5275,13 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           row.append(document.createTextNode(line.text));
           layer.append(row);
         }
-        page.append(layer);
         headerClones.push(layer);
       };
-      // A note that does not fit continues on following pages, mirroring the
-      // \vsplit of \footins; the continuation is painted before that page's
-      // own notes.
+      // Carry an insertion's remaining lines into the next output column.
       const continuation=new Map();
-      for(let pageIndex=0; pageIndex<plan.pageCount; pageIndex++){
-        const carried=continuation.get(pageIndex)??[];
-        const notes=pageNotes.get(pageIndex)??[];
+      for(let slot=0; slot<plan.pageCount*columns; slot++){
+        const carried=continuation.get(slot)??[];
+        const notes=pageNotes.get(slot)??[];
         if(!carried.length&&!notes.length)continue;
         let own=[];
         if(notes.length){
@@ -5258,12 +5290,12 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           const layout=footnoteAreaLayout(notes,{...footnoteAreaOptions,maxHeight:remaining});
           own=layout.chunks[0]??[];
           for(let chunk=1;chunk<layout.chunks.length;chunk++){
-            const target=pageIndex+chunk;
+            const target=slot+chunk;
             if(!continuation.has(target))continuation.set(target,[]);
             continuation.get(target).push(...layout.chunks[chunk]);
           }
         }
-        paintLayer(pageIndex,[...carried,...own]);
+        paintLayer(slot,[...carried,...own]);
       }
     }
     const marginInitial = marginNotePackageConfiguration(paragraphPreamble, {emPt: classSize});

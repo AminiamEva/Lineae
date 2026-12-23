@@ -10,6 +10,8 @@ import { isUnicodeLatex, packageConfiguration, paragraphPackageConfiguration } f
 import { listMarkerCSS } from './list-numbering.mjs';
 import { specializedClassProfile } from './specialized-classes.mjs';
 
+const STOCK_FOOTNOTE_SKIP = {10:9,11:10,12:10.8};
+
 function cssPoints(texPoints) {
   return `${(texPoints * TEX_POINT_SCALE).toFixed(4)}pt`;
 }
@@ -1809,7 +1811,7 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     const marginparSep=pageLayout.twocolumn?10:book?7:effectiveClassSize===10?11:10;
     const outside=(pageLayout.paperWidth-pageLayout.textWidth)*(pageLayout.twoside?.6:.5);
     const marginparWidth=Math.trunc(Math.min(2*IN,outside-marginparSep-(pageLayout.twoside?.4:.8)*IN));
-    classFurniture={marginparSep,marginparWidth,footnoteSep:({10:9,11:10,12:10.8})[effectiveClassSize]};
+    classFurniture={marginparSep,marginparWidth,footnoteSep:STOCK_FOOTNOTE_SKIP[effectiveClassSize]};
     // sidecap's margincaption and wide options allocate into this register.
     Object.defineProperty(pageLayout,'marginparWidth',{value:marginparWidth,enumerable:false,configurable:true,writable:true});
     Object.defineProperty(pageLayout,'marginparSep',{value:marginparSep,enumerable:false,configurable:true,writable:true});
@@ -2486,7 +2488,8 @@ function planDoubleColumnFloats(items,geometry,options={}){
   const spanKey=item=>item.span?item.kind+'*':item.kind;
   const styleOf=list=>{let style=null;for(const item of list)if(item.floatPageStyle)style=item.floatPageStyle;return style;};
   const makeColumn=()=>({top:[],body:[],bottom:[],topUsed:0,bottomUsed:0,flowHeight:0,
-    hFloatHeight:0,topCount:0,bottomCount:0,totalCount:0,typePlace:new Map()});
+    hFloatHeight:0,topCount:0,bottomCount:0,totalCount:0,typePlace:new Map(),hasFootnotes:false});
+  const footnoteCost=(col,height)=>height>0?height+(col.hasFootnotes?0:params.footnoteSep??0):0;
   const makePage=()=>({index:pageIndex,wideTop:[],wideBottom:[],wideTopUsed:0,wideBottomUsed:0,
     wideHeight:0,wideTopCount:0,wideBottomCount:0,wideAssigned:false,suppressTop:false,
     cols:[makeColumn(),makeColumn()],shipped:[null,null]});
@@ -2539,7 +2542,8 @@ function planDoubleColumnFloats(items,geometry,options={}){
     for(const item of col.bottom){place(item,y,index);y+=item.height+params.floatsep;}
     page.shipped[index]={top:col.top.map(item=>item.index),body:col.body.map(item=>item.index),
       text:col.body.filter(item=>!item.float).map(item=>item.index),
-      bottom:col.bottom.map(item=>item.index),all:[...col.top,...col.body,...col.bottom]};
+      bottom:col.bottom.map(item=>item.index),all:[...col.top,...col.body,...col.bottom],
+      ...(col.hasFootnotes&&{footnoteBottom:bottomBase-col.bottomUsed})};
   }
 
   function publishPage(){
@@ -2555,7 +2559,8 @@ function planDoubleColumnFloats(items,geometry,options={}){
     if(!pageHasContent())return false;
     pages.push({index:pageIndex,top,body:columns.flatMap(entry=>entry.body),text,bottom,
       wideTop:page.wideTop.map(item=>item.index),wideBottom:page.wideBottom.map(item=>item.index),
-      columns:columns.map((entry,index)=>({index,top:entry.top,body:entry.body,text:entry.text,bottom:entry.bottom})),
+      columns:columns.map((entry,index)=>({index,top:entry.top,body:entry.body,text:entry.text,bottom:entry.bottom,
+        ...(entry.footnoteBottom!==undefined&&{footnoteBottom:entry.footnoteBottom})})),
       floatPage,textHeight:columns.reduce((sum,entry)=>sum+entry.body.length,0),
       topHeight:page.wideTopUsed,wideHeight:page.wideHeight,bottomHeight:page.wideBottomUsed});
     if(floatPage){
@@ -2828,14 +2833,18 @@ function planDoubleColumnFloats(items,geometry,options={}){
     }
     const pair=item.keepWithNext?nextFlowHeight(itemIndex):0;
     const needed=Math.max(item.height+pair,item.minimumRemaining??0);
+    const noteHeight=item.footnoteHeight??0;
     let guard=0;
-    while(page.cols[column].flowHeight+needed>
+    while(page.cols[column].flowHeight+needed+footnoteCost(page.cols[column],noteHeight)>
       body-page.wideHeight-page.cols[column].topUsed-page.cols[column].bottomUsed+3){
       const before=pageIndex;
       if(!breakColumn())break;
       if(pageIndex===before&&++guard>items.length+2){nonConvergent=true;break;}
     }
-    page.cols[column].body.push(item);page.cols[column].flowHeight+=item.height;
+    const col=page.cols[column];
+    col.body.push(item);
+    col.flowHeight+=item.height+footnoteCost(col,noteHeight);
+    if(noteHeight>0)col.hasFootnotes=true;
   }
   if(pageHasContent())publishPage();
   flushDeferred();
@@ -2850,6 +2859,7 @@ function planDoubleColumnFloats(items,geometry,options={}){
 export function kernelFloatParameters(preamble,classSize=10){
   const pt=96/72.27;
   const result=classSize===12?{floatsep:14*pt,intextsep:14*pt,dblfloatsep:14*pt,floatPageSep:10*pt}:{};
+  result.footnoteSep=(STOCK_FOOTNOTE_SKIP[classSize]??STOCK_FOOTNOTE_SKIP[10])*pt;
   for(const token of staticCommands(preamble)){
     const argumentsAt=token.index+token.value.length;
     if(token.value==='\\setcounter'){
