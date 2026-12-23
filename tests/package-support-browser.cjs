@@ -518,9 +518,9 @@ Reference paragraph.
 async function checkColumnFootnotes(page,engine,url,sections=false){
   await openEngineReference(page,url,engine);
   const body=sections?[
-    '\\noindent Starttext body.\\par','\\section{Left}',
+    '\\noindent Starttext starts the sheet.\\par','\\section{Left}',
     '\\noindent Leadalpha\\footnote{Firstfootnote has some words.}.\\par',
-    '\\newpage','\\noindent Starttext body.\\par','\\section{Right}',
+    '\\newpage','\\noindent Starttext starts the column.\\par','\\section{Right}',
   ]:[
     '\\noindent Leadalpha\\footnote{Firstfootnote has some words.}.\\par',
     ...Array.from({length:13},()=>'\\noindent Mediumnote on a line.\\par'),
@@ -570,7 +570,7 @@ async function checkColumnFootnotes(page,engine,url,sections=false){
   if(sections){
     assert.ok(Math.abs(layout.leftHeading.x-42.348)<.3&&Math.abs(layout.rightHeading.x-153.930)<.3,
       engine+' places numbered headings in the intended columns');
-    assert.ok(Math.abs(layout.start.y-layout.top.y-54.793)<.35&&Math.abs(layout.end.y-layout.start.y)<.2,
+    assert.ok(Math.abs(layout.start.y-layout.top.y-66.748)<.35&&Math.abs(layout.end.y-layout.start.y)<.2,
       engine+' applies the native baseline spacing around headings in both columns');
   }else{
     assert.ok(Math.abs(layout.end.y-layout.start.y-59.776)<.2,engine+' reserves the note before filling the left column');
