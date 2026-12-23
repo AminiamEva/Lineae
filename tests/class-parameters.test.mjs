@@ -9,19 +9,20 @@ import {sourceProjection, richSourceChanges} from '../apps/web/src/editor/source
 import {writeGlobalColumns} from '../apps/web/latex/columns.mjs';
 import {readPageSetup} from '../apps/web/latex/geometry.mjs';
 
-test('XeLaTeX uses stock class declaration order for conflicting page options',()=>{
+test('XeLaTeX and LuaLaTeX use stock class declaration order for conflicting page options',()=>{
   const options='legalpaper,a4paper,landscape,portrait,twocolumn,onecolumn,twoside,oneside,openany,openright';
   const source='\\documentclass['+options+']{book}';
-  const {pageLayout,classOptionsRaw}=typesetProfile(source);
-  assert.equal(classOptionsRaw,options);
-  assert.equal(pageLayout.paper,'legal');
-  assert.equal(pageLayout.orientation,'landscape');
-  assert.equal(pageLayout.twocolumn,true);
-  assert.equal(pageLayout.twoside,true);
-  assert.equal(counterProfile(source,'xelatex').openRight,false);
-  assert.equal(readPageSetup(source,'xelatex').paper,'legal');
-  assert.equal(readPageSetup(source,'xelatex').orientation,'landscape');
-  assert.equal(readPageSetup(source,'lualatex').paper,'a4');
+  for(const engine of ['xelatex','lualatex']){
+    const {pageLayout,classOptionsRaw}=typesetProfile(source,undefined,engine);
+    assert.equal(classOptionsRaw,options);
+    assert.equal(pageLayout.paper,'legal');
+    assert.equal(pageLayout.orientation,'landscape');
+    assert.equal(pageLayout.twocolumn,true);
+    assert.equal(pageLayout.twoside,true);
+    assert.equal(counterProfile(source,engine).openRight,false);
+    assert.equal(readPageSetup(source,engine).paper,'legal');
+    assert.equal(readPageSetup(source,engine).orientation,'landscape');
+  }
 });
 
 // ID, class, verbatim option slice (null when the corpus line has no [...]),

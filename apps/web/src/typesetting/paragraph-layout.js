@@ -1,3 +1,4 @@
+import {isUnicodeLatex} from '../../latex/packages.mjs';
 import {createFontMeasurement,fontMeasurementStyle,mathFontContract,xeMathLayout12,xeMathWidth12,xeSmallMathUnitWidth} from './font-measurement.mjs';
 import {layoutScale,lineBoxAscent} from './layout-geometry.js';
 import {fandolPairs} from './fandol-pairs.mjs';
@@ -1728,10 +1729,10 @@ export function installParagraphLayout(editor,profile){
       compositionStyle.remove();
     }
     fontMetrics.select(profile,preamble);
-    // Class-native XeLaTeX documents carry the trusted local line box in the
-    // profile; everything else (geometry, ctex, unknown class, LuaLaTeX) keeps
-    // the sizes measured from the editable DOM.
-    const documentStyle=profile.engine==='xelatex'?profile.documentStyle(preamble):null;
+    // A verified class contributes its local line box. Other paragraphs use
+    // the editable DOM dimensions and the current engine's own font metrics.
+    const kernelLayout=isUnicodeLatex(profile.engine);
+    const documentStyle=kernelLayout?profile.documentStyle(preamble):null;
     const frame=documentStyle?.paragraphContext??null;
     const literalSettings=documentStyle?.literal??null;
     const classFrame=frame?.frame==='class'?frame:null;
@@ -2141,7 +2142,7 @@ export function installParagraphLayout(editor,profile){
     const visit=(node,start,scope={parameters:{}})=>{
       if(node.type.name==='documentImage'){
         const dom=editor.view.nodeDOM(start);
-        if(dom&&profile.engine==='xelatex'&&!node.attrs.wrap){
+        if(dom&&kernelLayout&&!node.attrs.wrap){
           const caption=dom.querySelector(':scope > figcaption');
           layoutCaption(caption,caption?.querySelector(':scope > .document-caption-text'),
             caption?.querySelector(':scope > .document-caption-label'),()=>layoutXeCaption(dom,{...options},profile,metric,fontMetrics,zoom));
@@ -2154,10 +2155,10 @@ export function installParagraphLayout(editor,profile){
         return false;
       }
       const literal=literalKind(node,scope);
-      if(literal&&profile.engine==='xelatex')decorateLiteral(node,start,literal,scope);
+      if(literal&&kernelLayout)decorateLiteral(node,start,literal,scope);
       if(scope.literal==='alltt'&&node.type.name==='mathBlock')
         signature+='|alltt-math:'+start+':'+(node.attrs?.latex??'');
-      if(profile.engine==='xelatex'&&pending.length&&['mathBlock','raw','codeBlock'].includes(node.type.name)){
+      if(kernelLayout&&pending.length&&['mathBlock','raw','codeBlock'].includes(node.type.name)){
         const block=editor.view.nodeDOM(start);
         const slots=xeWrapInterruptionLines(block);
         if(slots){
@@ -2198,7 +2199,7 @@ export function installParagraphLayout(editor,profile){
       const boxRect=inlineTheorem?container.getBoundingClientRect():elementRect;
       const leftInset=parseFloat(boxStyle.paddingLeft)+parseFloat(boxStyle.borderLeftWidth);
       const rightInset=parseFloat(boxStyle.paddingRight)+parseFloat(boxStyle.borderRightWidth);
-      const titleShape=profile.engine==='xelatex'&&node.type.name==='heading'&&style.getPropertyValue('--tex-title-shape');
+      const titleShape=kernelLayout&&node.type.name==='heading'&&style.getPropertyValue('--tex-title-shape');
       const baseWidth=(topLevel&&!titleShape?cssLengthPx(classFrame.lineWidth):0)||boxRect.width/zoom-leftInset-rightInset;
       const displayContinuation=profile.engine==='xelatex'&&node.attrs.afterDisplay&&editor.state.doc.resolve(start).nodeBefore?.type.name==='mathBlock';
       // List item paragraphs take their first-line indent from the resolved
@@ -2279,7 +2280,7 @@ export function installParagraphLayout(editor,profile){
       const table=cell?.closest('table');
       // The legacy column scanner does not understand X; use the verified
       // tabularx preamble so its ordinary l/c/r cells stay in horizontal mode.
-      const sourceSpecs=profile.engine==='xelatex'&&table?.lineaeTabularx?.specs;
+      const sourceSpecs=kernelLayout&&table?.lineaeTabularx?.specs;
       const specs=sourceSpecs||(table?.dataset.columns?columnSpecs(table.dataset.columns):null);
       const column=cell?[...cell.parentElement.cells].slice(0,cell.cellIndex).reduce((sum,sibling)=>sum+sibling.colSpan,0):-1;
       const naturalTableCell=cell?.colSpan===1&&specs?.[column]?.width===null&&
@@ -2334,13 +2335,13 @@ export function installParagraphLayout(editor,profile){
           return;
         }
         const widthAt=line=>wrapLineWidthAt(line,{elementTop,lineHeight,baseWidth,wraps,zoom});
-        const verseBreakIndent=profile.engine==='xelatex'&&element.closest('blockquote[data-latex-environment="verse"]');
+        const verseBreakIndent=kernelLayout&&element.closest('blockquote[data-latex-environment="verse"]');
         const wrapOptions=wraps.length?{...scoped,tolerance:9999}:scoped;
         // An in-paragraph \RaggedRight/\Centering declaration is part of the
         // measured shape; the paragraph attr and document default still win at
         // the call sites that set them earlier.
         const effectiveAlignment=node.attrs?.align??declaredAlign??alignment;
-        const ragged=(profile.engine==='xelatex'&&isHeading&&style.getPropertyValue('--tex-title-ragged')==='1')||
+        const ragged=(kernelLayout&&isHeading&&style.getPropertyValue('--tex-title-ragged')==='1')||
           (!isHeading&&!inTable&&effectiveAlignment!=='justify');
         const lettrineLayout=lettrineMeta?lettrineParshape(lettrineMeta,
           scoped.inlinePackages?.lettrine?.defaults??{},
@@ -2568,7 +2569,7 @@ export function installParagraphLayout(editor,profile){
     previousDepth=null;
     walk(editor.state.doc,-1,{parameters:{}});
     flushParagraphs();
-    if(profile.engine==='xelatex')for(const caption of editor.view.dom.querySelectorAll('.table-caption-widget')){
+    if(kernelLayout)for(const caption of editor.view.dom.querySelectorAll('.table-caption-widget')){
       layoutCaption(caption,caption.querySelector(':scope > .table-caption-text'),
         caption.querySelector(':scope > .table-caption-label'),()=>layoutXeTableCaption(caption,{...options},profile,metric,fontMetrics));
     }

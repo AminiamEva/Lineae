@@ -1,4 +1,6 @@
 import {sourceStructure} from './source-structure.mjs';
+import {parseDocument} from './document.mjs';
+import {eolOf} from './eol.mjs';
 import {inlineMathBody,mathSpan} from './math-delimiters.mjs';
 import {supportedMathBody} from './math-environments.mjs';
 import {parseTableFloat} from './table-floats.mjs';
@@ -516,9 +518,15 @@ export function importSourceTable(source,inline,parse,name,environment=name,nest
     const cells=[];
     for(const cell of row) {
       const parts=cell.parts??[cell];
-      const values=parts.map(part=>cell.dash?[]:cell.nested?nestedTable?.(part.text):
-        cell.math?supportedMathBody(part.text)?[{type:'math',attrs:{latex:part.text,display:false,delimiter:'$'}}]:null:
-        cellInline(part.text,inline));
+      const values=parts.flatMap(part=>{
+        if(cell.dash)return [[]];
+        if(cell.nested)return [nestedTable?.(part.text)];
+        if(cell.math)return [supportedMathBody(part.text)?[{type:'math',attrs:{latex:part.text,display:false,delimiter:'$'}}]:null];
+        const paragraphs=!cell.parts&&/[\r\n]/.test(part.text)
+          ? parseDocument(part.text,{fragment:true}).blocks.filter(block=>block.trim())
+          : [part.text];
+        return (paragraphs.length?paragraphs:['']).map(text=>cellInline(text,inline));
+      });
       if(values.some(value=>!value))return null;
       const node={type:'tableCell',attrs:cell.attrs,
         content:values.map(value=>cell.nested?value:{type:'paragraph',content:value})};
@@ -538,6 +546,21 @@ export function importSourceTable(source,inline,parse,name,environment=name,nest
 // covered slots, comments and untouched line endings never get regenerated.
 export function serializeTblr(node,serialize) {
   return serializeSourceTable(node,serialize,'tblr');
+}
+
+function restoreCellParagraphSpacing(source,original,current,serialize) {
+  const blocks=parseDocument(source,{fragment:true}).blocks;
+  const paragraphs=blocks.filter(block=>block.trim());
+  const before=original.map(node=>serialize(node).trim());
+  if(paragraphs.length!==before.length||
+     !paragraphs.every((text,index)=>text.trim()===before[index]))return null;
+  const after=current.map(node=>serialize(node).trim());
+  if(after.length!==before.length){
+    const endings=new Set(source.match(/\r\n|\r|\n/g));
+    return endings.size===1?after.join(eolOf(source).repeat(2)):null;
+  }
+  let index=0;
+  return blocks.map(block=>block.trim()?block.replace(block.trim(),()=>after[index++]):block).join('');
 }
 
 export function serializeSourceTable(node,serialize,name) {
@@ -560,13 +583,17 @@ export function serializeSourceTable(node,serialize,name) {
         const value=inlineMathBody(content[0].attrs.latex,'$').trim();
         return supportedMathBody(value)?value:null;
       };
-      const value=text(original.parts?[cell.content[index]]:cell.content);
-      const before=text(original.parts?[original.content[index]]:original.content);
+      let value=text(original.parts?[cell.content[index]]:cell.content);
+      let before=text(original.parts?[original.content[index]]:original.content);
       if(value===null||before===null)return null;
       if(value===before)continue;
       if(part.protected || !Number.isInteger(part.from) || !Number.isInteger(part.to) ||
           part.from<0 || part.to<part.from || part.to>saved.source.length)return null;
       const raw=saved.source.slice(part.from,part.to);
+      if(raw!==before&&!original.parts&&!original.math&&original.content.length>1){
+        const spaced=restoreCellParagraphSpacing(raw,original.content,cell.content,serialize);
+        if(spaced!==null){before=raw;value=spaced;}
+      }
       if(raw!==before) {
         // An exact end-of-text insertion can retain known invisible TeX.
         // Other non-canonical spellings have no verified mapping.

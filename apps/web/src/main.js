@@ -13,7 +13,7 @@ import {nativeMathCommandNames,nativeOperatorBody,projectMath} from './editor/na
 import {nativeMathContext} from './editor/native-math/resolve.mjs';
 import {documentMetadata,literalTitleValue,writeDocumentMetadata,nativeTitleSource,writeNativeTitleField} from '../latex/document-metadata.mjs';
 import {expandDateTimeMacros,normalizeClock,readDateTimeProfile,setDateTimeProfile} from '../latex/date-time.mjs';
-import {resolvePackages,resolveTheoremDeclarations} from '../latex/packages.mjs';
+import {isUnicodeLatex,resolvePackages,resolveTheoremDeclarations} from '../latex/packages.mjs';
 import {referenceAt} from '../latex/reference-commands.mjs';
 import {isBlock1dOpaqueEnvironment,literalEnvironmentClose,plainCommentParagraphs,sourceStructure} from '../latex/source-structure.mjs';
 import {appendicesParagraphs} from '../latex/opaque-layout.mjs';
@@ -2628,7 +2628,8 @@ function applyPageSetup(){
   const layoutPreamble=context.preamble;
   if(context.status)documentPage.dataset.projectLayoutContext=context.status;
   else delete documentPage.dataset.projectLayoutContext;
-  if(layoutPreamble!==documentParts.start||activeEngine==='xelatex')pageSetup=readPageSetup(layoutPreamble,activeEngine);
+  if(layoutPreamble!==documentParts.start||isUnicodeLatex(activeEngine))
+    pageSetup=readPageSetup(layoutPreamble,activeEngine);
   documentPage.dataset.indentFirst=String(new RegExp("\\\\usepackage(?:\\[[^\\]]*\\])?\\{[^}]*\\bindentfirst\\b[^}]*\\}").test(layoutPreamble));
   const imageSpacing=readImageSpacing(layoutPreamble);
   const spacingCss=value=>String(value??'').match(/-?\d+(?:\.\d+)?(?:pt|mm|cm|in)/)?.[0]??'0pt';
@@ -2955,7 +2956,7 @@ function loadCitationPreview(text, parsed) {
   const commands=[...sourceStructure(body)];
   const styleToken=commands.find(token=>token.topLevel&&token.value==='\\bibliographystyle');
   const style=styleToken?(/^\s*\{([^{}]*)\}/.exec(body.slice(styleToken.end))?.[1].trim()||null):null;
-  const context=projectFileKind==='tex'&&activeEngine==='xelatex'
+  const context=projectFileKind==='tex'&&isUnicodeLatex(activeEngine)
     ? projectLayoutPreamble(projectExplorer?.model,parsed.start,activeEngine) : parsed.start;
   const citation=citationConfiguration(context,{style,project,ownerPath:main?.path??active?.path??null});
   const blocked=Boolean(citation&&!citation.supported);
@@ -3140,7 +3141,7 @@ function load(text, markSaved = true, preserveSourceHistory = false,
   // The book/report heading mapping must be active before blocks are imported;
   // applyProfile() runs later, during pagination, which is too late for the
   // initial \chapter -> heading conversion.
-  const context = projectFileKind==='tex' && activeEngine==='xelatex'
+  const context = projectFileKind==='tex' && isUnicodeLatex(activeEngine)
     ? projectLayoutPreamble(projectExplorer?.model,parsed.start,activeEngine) : parsed.start;
   const documentClass = documentClassFromSource(context);
   setSerializationClass(documentClass);
@@ -3163,9 +3164,9 @@ function load(text, markSaved = true, preserveSourceHistory = false,
     },
   }):{packages:[],definitions:new Map(),commands:new Map(),theorems:new Map()};
   currentEnvironmentDefinitions=environmentDefinitions;
-  const acronymContext=activeEngine==='xelatex'
+  const acronymContext=isUnicodeLatex(activeEngine)
     ? createAcronymContext(text,{preamble:context,environmentDefinitions}) : null;
-  const glossaryContext=activeEngine==='xelatex'
+  const glossaryContext=isUnicodeLatex(activeEngine)
     ? createGlossaryContext(text,{preamble:context,environmentDefinitions,documentClass}) : null;
   registerTheoremKinds(environmentDefinitions.theorems);
   let colors=activeEngine==='pdflatex'?null:colorContext(context,environmentDefinitions.packages);

@@ -4,6 +4,7 @@ import {group,trivia,clean,environmentEnd,delimiters,importSourceTable,tableShap
 import {parseTableFloat,parseThreeparttable} from './table-floats.mjs';
 import {parseTable,parseColumnLayout} from './tables.mjs';
 import {environmentOwner} from './environment-definitions.mjs';
+import {isUnicodeLatex} from './packages.mjs';
 import {wrapCell,readGroup} from './table-spans.mjs';
 import {tableColorAt,colorHex,texColor} from './colors.mjs';
 import {xeLengthSp} from './geometry.mjs';
@@ -1627,11 +1628,11 @@ export function importTabularx(source,inline,engine,definitions={},colors,depth=
   if(depth>16)return null;
   const {columnTypes,tabcolsep,tabularxColumn}=definitions;
   return importSourceTable(source,inline,text=>{
-    const standard=engine==='xelatex';
+    const standard=isUnicodeLatex(engine);
     const xColumn=standard?(tabularxColumn===undefined?'p':/^([pmb])\s*\{\s*#1\s*\}$/.exec(clean(tabularxColumn??''))?.[1]):undefined;
     const separation=tabcolsep===undefined?undefined:typeof tabcolsep==='string'?xeLengthSp(tabcolsep):null;
     if(standard&&(!xColumn||separation===null||separation<0))return null;
-    const table=parseTabularx(text,{standard,xColumn,colors,repeats:engine!=='lualatex'&&engine!=='pdflatex',columnTypes,
+    const table=parseTabularx(text,{standard,xColumn,colors,repeats:engine!=='pdflatex',columnTypes,
       ...tableCellPackages(definitions),
       tabcolsep:separation===undefined?undefined:separation*96/(65536*72.27)});
     if(standard&&table&&(table.unsupported.length||depth&&!Object.hasOwn(table.metadata.target,'px')))return null;
@@ -1693,7 +1694,7 @@ export function importExtendedTabular(source,inline,colors,definitions={},xe=fal
 // body width. The whole container stays one source projection so the notes and
 // wrapper bytes are never dropped.
 export function importThreeparttable(source,inline,engine,definitions={},colors,floatTypes=null) {
-  if(engine!=='xelatex')return null;
+  if(!isUnicodeLatex(engine))return null;
   const owner=environmentOwner('threeparttable',definitions);
   if(owner.owner!=='package'||owner.package!=='threeparttable')return null;
   const packageEntry=definitions.packages.find(entry=>entry.name==='threeparttable');

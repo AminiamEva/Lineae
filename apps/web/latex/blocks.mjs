@@ -1,3 +1,4 @@
+import {isUnicodeLatex} from './packages.mjs';
 import {codeListing} from './code-listing.mjs';
 import {counterDeclarationAt} from './counter-declarations.mjs';
 import {importedCellAttributes} from './table-spans.mjs';
@@ -72,10 +73,10 @@ function block3eLiteralName(source) {
 function literalCodeBlockAllowed(name, options) {
   const definitions = options.environmentDefinitions;
   if (!definitions) {
-    if (options.engine !== 'xelatex') return true;
+    if (!isUnicodeLatex(options.engine)) return true;
     return name === 'verbatim' || name === 'verbatim*' || name === 'lstlisting';
   }
-  if (options.engine !== 'xelatex') {
+  if (!isUnicodeLatex(options.engine)) {
     return name === 'verbatim' || name === 'verbatim*' || name === 'lstlisting';
   }
   const owner = environmentOwner(name, definitions);
@@ -96,7 +97,7 @@ function literalCodeBlockAllowed(name, options) {
 }
 
 function allttBlockAllowed(options) {
-  if (options.engine && options.engine !== 'xelatex') return false;
+  if (options.engine && !isUnicodeLatex(options.engine)) return false;
   if (!options.environmentDefinitions) return true;
   const owner = environmentOwner('alltt', options.environmentDefinitions);
   return owner.owner === 'package' && owner.package === 'alltt';
@@ -191,8 +192,8 @@ function algorithmSnapshot(node) {
 
 function algorithmEnvironmentInfo(name, options) {
   const definitions = options.environmentDefinitions;
-  if (options.engine && options.engine !== 'xelatex') return null;
-  if (options.engine === 'xelatex' && !definitions) return null;
+  if (options.engine && !isUnicodeLatex(options.engine)) return null;
+  if (isUnicodeLatex(options.engine) && !definitions) return null;
   let descriptor = null;
   if (definitions) {
     descriptor = algorithmEnvironmentDescriptor(name, definitions);
@@ -239,7 +240,7 @@ function importAlgorithmBlock(block, options = {}) {
   if (!open) return null;
   const name = open[1];
   const info = algorithmEnvironmentInfo(name, options);
-  if (!info) return options.engine && options.engine !== 'xelatex' ? null : rawNode(block);
+  if (!info) return options.engine && !isUnicodeLatex(options.engine) ? null : rawNode(block);
   const header = algorithmHeader(source, start, name);
   const close = algorithmCloseSpan(source, start, name);
   if (!header || !close) return null;
@@ -442,8 +443,8 @@ function listingContext(options) {
 }
 function literalCodeBlockNode(block, options) {
   const source = block.trim();
-  const strict = options.engine === 'xelatex' ||
-    ((options.engine !== 'lualatex' && options.engine !== 'pdflatex') &&
+  const strict = isUnicodeLatex(options.engine) ||
+    (options.engine !== 'pdflatex' &&
       Boolean(options.environmentDefinitions?.preamble));
   const listing = codeListing(source, strict ? listingContext(options) : {});
   if (!listing) return rawNode(block);
@@ -555,7 +556,7 @@ export function projectDefinitionMathEnvironments(source, definitions) {
 }
 
 function importDefinitionMathArray(block, options) {
-  if (options.engine !== 'xelatex' || !options.environmentDefinitions) return null;
+  if (!isUnicodeLatex(options.engine) || !options.environmentDefinitions) return null;
   const source = block.trim();
   const open = /^\s*\\begin\{([^{}\r\n]+)\}/.exec(source);
   if (!open) return null;
@@ -637,7 +638,7 @@ function block3eLiteralDispatch(block, options) {
     if (!literalCodeBlockAllowed(name, options)) return rawNode(block);
     return literalCodeBlockNode(block, options);
   }
-  if (options.engine === 'xelatex' && options.environmentDefinitions) {
+  if (isUnicodeLatex(options.engine) && options.environmentDefinitions) {
     const definition = definitionEnvironmentDescriptor(name, options.environmentDefinitions);
     if (definition?.definitionType === 'math-array') {
       return importDefinitionMathArray(block, options) ?? rawNode(block);
@@ -1068,7 +1069,7 @@ export function serializeAllttBlock(node) {
 // source table whose cells stay math nodes. Only the documented
 // \begin{array}[pos]<delim>{preamble}<delim> shape is accepted.
 function delarrayMathNode(source,options){
-  if(options.engine!=='xelatex'||!source.includes('\\begin{array}'))return null;
+  if(!isUnicodeLatex(options.engine)||!source.includes('\\begin{array}'))return null;
   const definitions=options.environmentDefinitions;
   if(!(definitions?.packages??[]).some(pkg=>pkg.name==='delarray'))return null;
   const text=source.trim();
@@ -1152,7 +1153,7 @@ function sourceOnlyAcronym(source) {
 }
 
 function importAcronymList(source, options) {
-  if (options.engine && options.engine !== 'xelatex') return null;
+  if (options.engine && !isUnicodeLatex(options.engine)) return null;
   const environment = isAcronymEnvironmentSource(source, options);
   if (environment) return environment;
   return isAcroPrintSource(source, options);
@@ -1163,7 +1164,7 @@ function sourceOnlyGlossary(source) {
 }
 
 function importGlossaryList(source, options) {
-  if (options.engine && options.engine !== 'xelatex') return null;
+  if (options.engine && !isUnicodeLatex(options.engine)) return null;
   const list = isGlossaryPrintSource(source, options);
   if (list) options.glossary?.listNodes?.push(list);
   return list;
@@ -1175,7 +1176,7 @@ function importGlossaryList(source, options) {
 // generated macro, custom class, local redefinition or unprovable entry stays
 // byte-faithful Raw; no page numbers or sort order are invented here.
 function importTheIndex(source, options) {
-  if (options.engine !== 'xelatex' || !options.environmentDefinitions) return null;
+  if (!isUnicodeLatex(options.engine) || !options.environmentDefinitions) return null;
   const start = source.length - source.trimStart().length;
   const open = /^\\begin\{theindex\}/.exec(source.slice(start));
   if (!open) return null;
@@ -1244,7 +1245,8 @@ function importTheIndex(source, options) {
 // Only an executable biblatex package (or a project definition outside the
 // scope names) can grant these environments; everything else stays Raw.
 const BIBLATEX_SCOPE_ENVIRONMENTS = new Set(['refsection', 'refsegment']);
-function importBiblatexScope(source, options, importChildren) {  if (options.engine !== 'xelatex' || !options.environmentDefinitions) return null;
+function importBiblatexScope(source, options, importChildren) {
+  if (!isUnicodeLatex(options.engine) || !options.environmentDefinitions) return null;
   const start = source.length - source.trimStart().length;
   const open = /^\\begin\{([^{}\r\n]+)\}/.exec(source.slice(start));
   if (!open || !BIBLATEX_SCOPE_ENVIRONMENTS.has(open[1])) return null;
@@ -2654,7 +2656,7 @@ function parseAmsrefsList(text, customLists, definitions, depth = 1, colors = nu
 }
 
 function importAmsrefsDiv(source, options, importChildren) {
-  if (options.engine !== 'xelatex' || !options.environmentDefinitions) return null;
+  if (!isUnicodeLatex(options.engine) || !options.environmentDefinitions) return null;
   const start = source.length - source.trimStart().length;
   const open = /^\\begin\{bibdiv}/.exec(source.slice(start));
   if (!open) return null;
@@ -2943,7 +2945,7 @@ function snapshotMulticolumnNode(node){
 function importMulticolumn(source,options){
   const parsed=parseMulticolumn(source);
   if(!parsed)return null;
-  if(options.engine==='xelatex'&&options.environmentDefinitions){
+  if(isUnicodeLatex(options.engine)&&options.environmentDefinitions){
     const packages=options.environmentDefinitions.packages??[];
     const definitions=options.environmentDefinitions.definitions;
     if(!packages.some(pkg=>pkg.name==='multicol')&&!definitions?.has(parsed.name))return null;
@@ -2955,7 +2957,7 @@ function importMulticolumn(source,options){
     environmentDepth:(options.environmentDepth??0)+1,
     declaration:options.declaration,
     colors:options.colors,
-    ...(options.engine==='xelatex'&&{engine:options.engine,
+    ...(isUnicodeLatex(options.engine)&&{engine:options.engine,
       environmentDefinitions:options.environmentDefinitions}),
   };
   const importChild=raw=>isColumnBreakSource(raw)?[rawNode(raw)]:importBlocks(raw,{...childOptions,columnBreaks:true});
@@ -3029,7 +3031,7 @@ export function importBlock(block, options={}) {
   if((options.environmentDepth??0)>32)return rawNode(block);
   const algorithm=importAlgorithmBlock(block,options);
   if(algorithm)return algorithm;
-  if(options.engine==='xelatex'){
+  if(isUnicodeLatex(options.engine)){
     const algorithmic=importAlgorithmicBlock(block,options,
       (text,groups,extra)=>inlineContent(text,groups,extra));
     if(algorithmic)return algorithmic;
@@ -3039,7 +3041,7 @@ export function importBlock(block, options={}) {
   // Block 3D execution boundaries: listing capture, file output, external
   // compilation and fitting remain exact Raw source. No browser edit or
   // preview may start an external command.
-  if(options.engine==='xelatex'){
+  if(isUnicodeLatex(options.engine)){
     const executionName=/^\\begin\{([^{}]+)\}/.exec(block)?.[1];
     if(executionName&&block3DExecutionBoundary(executionName))return rawNode(block);
   }
@@ -3056,29 +3058,29 @@ export function importBlock(block, options={}) {
   if(acronymList)return acronymList;
   const glossaryList=importGlossaryList(block,options);
   if(glossaryList)return glossaryList;
-  if(options.engine==='xelatex'&&sourceOnlyReferenceEnvironment(block))return rawNode(block);
-  if((options.engine==='xelatex'||!options.engine)&&sourceOnlyAcronym(block))return rawNode(block);
-  if((options.engine==='xelatex'||!options.engine)&&sourceOnlyGlossary(block))return rawNode(block);
-  if(options.engine==='xelatex'&&/^\s*\\begin\{tcbraster\}/.test(block)){
+  if(isUnicodeLatex(options.engine)&&sourceOnlyReferenceEnvironment(block))return rawNode(block);
+  if((isUnicodeLatex(options.engine)||!options.engine)&&sourceOnlyAcronym(block))return rawNode(block);
+  if((isUnicodeLatex(options.engine)||!options.engine)&&sourceOnlyGlossary(block))return rawNode(block);
+  if(isUnicodeLatex(options.engine)&&/^\s*\\begin\{tcbraster\}/.test(block)){
     return importTcolorboxRaster(block,importChildren,options)??rawNode(block);
   }
-  if(options.engine==='xelatex'){
+  if(isUnicodeLatex(options.engine)){
     const examList=parseExamListBlock(block.trim(),null,options.environmentDefinitions,1) ??
       parseExamChoiceBlock(block.trim(),null,options.environmentDefinitions,1);
     if(examList)return examList;
   }
   const textEnvironment=importTextEnvironment(block,importChildren,options);
   if(textEnvironment)return textEnvironment;
-  if(options.engine==='xelatex'&&options.environmentDefinitions){
+  if(isUnicodeLatex(options.engine)&&options.environmentDefinitions){
     const definitionName=block3eLiteralName(block);
     const definition=definitionName&&definitionEnvironmentDescriptor(definitionName,options.environmentDefinitions);
     if(definition&&['minipage','paragraph','box'].includes(definition.definitionType))return rawNode(block);
   }
-  if(options.engine==='xelatex'&&rawBlock3DEnvironment(block))return rawNode(block);
+  if(isUnicodeLatex(options.engine)&&rawBlock3DEnvironment(block))return rawNode(block);
   const theorem=importTheorem(block,options);
   if(theorem)return theorem;
-  if(options.engine==='xelatex'&&locallyDefinedEnvironment(block,options.environmentDefinitions))return rawNode(block);
-  if(options.engine==='xelatex'&&/^\s*\\begin\{tabbing\}/.test(block))
+  if(isUnicodeLatex(options.engine)&&locallyDefinedEnvironment(block,options.environmentDefinitions))return rawNode(block);
+  if(isUnicodeLatex(options.engine)&&/^\s*\\begin\{tabbing\}/.test(block))
     return options.environmentDefinitions?.definitions?.has('tabbing')?rawNode(block):
       importTabbing(block,text=>inlineContent(text,false,{colors:options.colors,acronym:options.acronym,glossary:options.glossary}),options.environmentDefinitions)??rawNode(block);
   const replay=replayParts(block);
@@ -3086,7 +3088,7 @@ export function importBlock(block, options={}) {
   const wrapped = unwrapParagraphWrappers(block);
   const text = wrapped.text;
   if (!text) return null;
-  if (options.engine === 'xelatex' && (text.startsWith('\\begin{biblist}') || text.startsWith('\\begin{biblist*}'))) {
+  if (isUnicodeLatex(options.engine) && (text.startsWith('\\begin{biblist}') || text.startsWith('\\begin{biblist*}'))) {
     if (!amsrefsExecutable(options.environmentDefinitions)) return rawNode(block);
     return parseAmsrefsList(text, null, options.environmentDefinitions, 1, options.colors) ?? rawNode(block);
   }
@@ -3098,21 +3100,21 @@ export function importBlock(block, options={}) {
     return parseBibliographyBlock(text, null, customLists, options.environmentDefinitions, 1) ?? rawNode(block);
   }
   if(standaloneColorDeclaration(text,options.colors))return {type:'layoutCommand',attrs:{command:text}};
-  const floatTypes=options.engine==='xelatex'?declaredFloatTypes(options.environmentDefinitions):null;
-  if(options.engine==='xelatex'&&/\\begin\{desctabular\}/.test(text)){
+  const floatTypes=isUnicodeLatex(options.engine)?declaredFloatTypes(options.environmentDefinitions):null;
+  if(isUnicodeLatex(options.engine)&&/\\begin\{desctabular\}/.test(text)){
     const table=importDesctabular(block,value=>inlineContent(value,false,{colors:options.colors,acronym:options.acronym,glossary:options.glossary}),
       options.environmentDefinitions,options.colors,floatTypes);
     if(table)return table;
   }
-  if(options.engine==='xelatex'&&/\\begin\{(?:[pBbVv]?Nice(?:Array|Matrix)|NiceTabularX?)\}/.test(text)){
+  if(isUnicodeLatex(options.engine)&&/\\begin\{(?:[pBbVv]?Nice(?:Array|Matrix)|NiceTabularX?)\}/.test(text)){
     const imported=importNiceMatrix(block,value=>inlineContent(value,false,{colors:options.colors,acronym:options.acronym,glossary:options.glossary}),
       options.environmentDefinitions,options.colors,floatTypes);
     if(imported)return imported;
   }
   const rotating=Boolean((options.environmentDefinitions?.packages??[]).some(entry=>entry.name==='rotating'));
-  const sidecap=options.engine==='xelatex'
+  const sidecap=isUnicodeLatex(options.engine)
     ? sidecapConfiguration('',{packages:options.environmentDefinitions?.packages??null}) : {loaded:false};
-  const floatrow=options.engine==='xelatex'
+  const floatrow=isUnicodeLatex(options.engine)
     ? floatrowConfiguration('',{packages:options.environmentDefinitions?.packages??null,
       source:options.environmentDefinitions?.preamble??null}) : {loaded:false};
   // SCfigure/SCtable exist only while sidecap is loaded. A local definition of
@@ -3128,7 +3130,7 @@ export function importBlock(block, options={}) {
   // \backmatter takes no star (memoir.cls:2761); only front/main matter do.
   const matter = /^\\(frontmatter|mainmatter|backmatter)(\*?)$/.exec(text);
   if (matter && !(matter[2] && matter[1] === 'backmatter')) {
-    const local = options.engine === 'xelatex' ? options.environmentDefinitions?.commands?.get(matter[1]) : null;
+    const local = isUnicodeLatex(options.engine) ? options.environmentDefinitions?.commands?.get(matter[1]) : null;
     const body = local?.body.trim() ?? '';
     const localDeclaration = body ? counterDeclarationAt(body, 0) : null;
     if (localDeclaration?.to === body.length)
@@ -3161,7 +3163,7 @@ export function importBlock(block, options={}) {
     // unedited equation serializes byte-identically.
     const sourceLatex = trailing ? math[1].slice(0,trailing.index).trimEnd()
       : leading ? math[1].slice(leading.index + leading[0].length) : math[1];
-    const projected = options.engine === 'xelatex'
+    const projected = isUnicodeLatex(options.engine)
       ? projectDefinitionMathEnvironments(sourceLatex, options.environmentDefinitions) : null;
     const latex = projected?.latex ?? sourceLatex;
     if (!supportedMathBody(latex) || scientificMathSourceOnly(latex, options)) return rawNode(block);
@@ -3197,31 +3199,28 @@ export function importBlock(block, options={}) {
     }
     return { type: 'blockquote', content: content.length ? content : [{ type: 'paragraph' }] };
   }
-  const inlineParagraph = options.engine === 'xelatex'
+  const inlineParagraph = isUnicodeLatex(options.engine)
     ? importInlineListParagraph(block, options, listConfiguration(options.environmentDefinitions))
     : null;
   if (inlineParagraph) return inlineParagraph;
-  const customLists=options.engine==='xelatex'&&options.environmentDefinitions?CUSTOM_LIST_ENVIRONMENTS:null;
+  const customLists=isUnicodeLatex(options.engine)&&options.environmentDefinitions?CUSTOM_LIST_ENVIRONMENTS:null;
   const list = parseAnyListBlock(text,null,customLists,options.environmentDefinitions,1);
   if (list) return list;
   if (/^\\begin\{longtable\}/.test(text))
     return importLongtable(block,inlineContent,options.engine,options.environmentDefinitions,
       options.colors) ?? rawNode(block);
-  if(options.engine==='xelatex'&&/^\s*\\begin\{(?:tabu|longtabu)\}/.test(block)){
+  if(isUnicodeLatex(options.engine)&&/^\s*\\begin\{(?:tabu|longtabu)\}/.test(block)){
     const tabu=importTabu(block,inlineContent,options.engine,options.environmentDefinitions,
       options.colors,floatTypes);
     return tabu??rawNode(block);
   }
   const tblr=importTblr(block,inlineContent,floatTypes);
   if(tblr)return tblr;
-  const isUnicodeEngine=options.engine==='xelatex'||options.engine==='lualatex';
+  const isUnicodeEngine=isUnicodeLatex(options.engine);
   const tabularx=importTabularx(block,inlineContent,options.engine,
     isUnicodeEngine?options.environmentDefinitions:undefined,options.colors,0,floatTypes);
   if(tabularx)return tabularx;
-  const luaCellBoxes=options.engine==='lualatex'&&
-    options.environmentDefinitions?.packages?.some(pkg=>pkg.name==='makecell')&&
-    /\\(?:makecell|thead|rothead|gape|Gape)(?![A-Za-z@])/.test(block);
-  if(options.engine!=='lualatex'&&options.engine!=='pdflatex'||luaCellBoxes){
+  if(options.engine!=='pdflatex'){
     const extended=importExtendedTabular(block,text=>inlineContent(text,false,{colors:options.colors,acronym:options.acronym,glossary:options.glossary}),options.colors,
       isUnicodeEngine?options.environmentDefinitions:undefined,isUnicodeEngine,floatTypes);
     if(extended)return extended;
@@ -3229,7 +3228,7 @@ export function importBlock(block, options={}) {
   // threeparttable keeps its caption, measured body and notes as one source
   // projection. An unrecognised structure, or a missing/redefined package,
   // keeps the whole container Raw instead of exposing only the inner tabular.
-  if(options.engine==='xelatex'&&/\\begin\{threeparttable\}/.test(text)){
+  if(isUnicodeLatex(options.engine)&&/\\begin\{threeparttable\}/.test(text)){
     const threeparttable=importThreeparttable(block,inlineContent,options.engine,
       options.environmentDefinitions,options.colors,floatTypes);
     return threeparttable??rawNode(block);
@@ -3363,7 +3362,7 @@ export function importBlock(block, options={}) {
   const content = blankLine ? [] : inlineContent(inline, options.groups, {...options, paragraphEnd:true, declaration:options.declaration??null, colors:options.colors, acronym:options.acronym, glossary:options.glossary, columnBreaks:options.columnBreaks, track});
   // A block whose only output is source whitespace has no typeset box. Keep
   // indented comment-only blocks Raw instead of creating an empty paragraph.
-  if (content && (!content.length || options.engine === 'xelatex' && content.every(node => node.type === 'text' && /^[\t\n\r ]*$/.test(node.text ?? '')))) {
+  if (content && (!content.length || isUnicodeLatex(options.engine) && content.every(node => node.type === 'text' && /^[\t\n\r ]*$/.test(node.text ?? '')))) {
     if (/%/.test(text)) return rawNode(block);
     // Declaration-only lines produce no output in TeX. Keep their bytes as an
     // invisible layout command instead of an empty paragraph. \noindent still
@@ -3418,9 +3417,8 @@ export function structuralCommandAt(source,token,engine,documentClass){
   const layout=/^\\(?:pagestyle|thispagestyle)\{[^{}]*\}|^\\(?:maketitle\b|mbox\{\})/.exec(source.slice(token.index));
   // Page-object state changes (pagecolor and background.sty's this-page
   // markers) are block-level like \thispagestyle, not ordinary text.
-  const overlay=engine==='lualatex'?null:
-    /^(?:\\pagecolor\{[^{}]*\}|\\nopagecolor(?![A-Za-z])|\\BgThispage(?![A-Za-z])|\\NoBgThispage(?![A-Za-z]))/.exec(source.slice(token.index));
-  const lineControl=engine==='xelatex'?/^\\(?:linenumbers|nolinenumbers|runninglinenumbers|pagewiselinenumbers|leftlinenumbers|rightlinenumbers|switchlinenumbers|runningpagewiselinenumbers|realpagewiselinenumbers|linenumberdisplaymath|nolinenumberdisplaymath)(?![A-Za-z])\s*\*?(?:\s*\[[^\]]*\])?|^\\(?:resetlinenumber|firstlinenumber|modulolinenumbers)(?![A-Za-z])\s*\*?(?:\s*(?:\[[^\]]*\]|\{[^{}]*\}))?|^\\(?:reversemarginpar|normalmarginpar|marginnotevadjust)(?![A-Za-z])\s*(?:\{[^{}]*\})?/.exec(source.slice(token.index)):null;
+  const overlay=/^(?:\\pagecolor\{[^{}]*\}|\\nopagecolor(?![A-Za-z])|\\BgThispage(?![A-Za-z])|\\NoBgThispage(?![A-Za-z]))/.exec(source.slice(token.index));
+  const lineControl=isUnicodeLatex(engine)?/^\\(?:linenumbers|nolinenumbers|runninglinenumbers|pagewiselinenumbers|leftlinenumbers|rightlinenumbers|switchlinenumbers|runningpagewiselinenumbers|realpagewiselinenumbers|linenumberdisplaymath|nolinenumberdisplaymath)(?![A-Za-z])\s*\*?(?:\s*\[[^\]]*\])?|^\\(?:resetlinenumber|firstlinenumber|modulolinenumbers)(?![A-Za-z])\s*\*?(?:\s*(?:\[[^\]]*\]|\{[^{}]*\}))?|^\\(?:reversemarginpar|normalmarginpar|marginnotevadjust)(?![A-Za-z])\s*(?:\{[^{}]*\})?/.exec(source.slice(token.index)):null;
   if(lineControl){
     const command=lineControl[0].trim();
     if(lineNumberCommandAt(command)||marginNoteCommandAt(command))
@@ -3441,7 +3439,7 @@ function listingNode(raw){
 }
 
 function importSegment(block,options,recordRange) {
-  const inlineParagraph = options.engine === 'xelatex'
+  const inlineParagraph = isUnicodeLatex(options.engine)
     ? importInlineListParagraph(block, options, listConfiguration(options.environmentDefinitions))
     : null;
   if (inlineParagraph) {
@@ -3521,7 +3519,7 @@ function importSegment(block,options,recordRange) {
       const end=closing.end+(block.slice(closing.end).match(/^\s*/)?.[0].length??0);
       const imported=importBlock(block.slice(start,end),options);
       append(imported,imported?.type==='mathBlock'?closing.end:null,start);
-      if(options.engine==='xelatex'&&imported?.type==='blockquote'&&/^(quote|quotation|verse)$/.test(environment))
+      if(isUnicodeLatex(options.engine)&&imported?.type==='blockquote'&&/^(quote|quotation|verse)$/.test(environment))
         listEnd=closing.end;
       if(imported&&!imported.attrs?.environmentSource&&imported.type!=='raw')recordRange?.(imported,start,end);
       cursor=trivia(block,end);
@@ -3536,7 +3534,7 @@ function importSegment(block,options,recordRange) {
     }
     if (token.kind==='displayMath') {
       appendText(cursor,token.index);
-      const projected=options.engine==='xelatex'
+      const projected=isUnicodeLatex(options.engine)
         ?projectDefinitionMathEnvironments(token.latex,options.environmentDefinitions):null;
       const checked=projected?.latex??token.latex;
       if (scientificMathSourceOnly(checked, options)) {
@@ -3551,7 +3549,7 @@ function importSegment(block,options,recordRange) {
           ...(projected&&{mathWrappers:projected.wrappers})}},token.end);
       else {
         const source=block.slice(token.index,token.end);
-        const imported=options.engine==='xelatex'&&importNiceMatrix(source,inlineContent,
+        const imported=isUnicodeLatex(options.engine)&&importNiceMatrix(source,inlineContent,
           options.environmentDefinitions,options.colors);
         append(imported||rawNode(source),imported?token.end:null,token.index);
       }
@@ -3604,18 +3602,18 @@ export function importBlocks(block, options={}, recordRange) {
     return [{type: 'layoutCommand', attrs: {command: leadingControl[1]}},
       ...importBlocks(leadingControl[2], options)];
   }
-  if(options.engine==='xelatex'&&/^\s*\\begin\{(?:tabu|longtabu)\}/.test(block)){
+  if(isUnicodeLatex(options.engine)&&/^\s*\\begin\{(?:tabu|longtabu)\}/.test(block)){
     const tabu=importBlock(block,options);
     if(tabu?.type==='table')return [tabu];
   }
   if (Array.from(sourceStructure(block)).some(token => token.kind === 'invalid')) return [rawNode(block)];
   if(xtabDeclaration.test(block.trimStart())&&xtabSourceAt(block)){
-    const rendered=options.engine==='xelatex'&&importXtabular(block,text=>inlineContent(text,false,{colors:options.colors,acronym:options.acronym,glossary:options.glossary}),
+    const rendered=isUnicodeLatex(options.engine)&&importXtabular(block,text=>inlineContent(text,false,{colors:options.colors,acronym:options.acronym,glossary:options.glossary}),
       options.environmentDefinitions,options.colors);
     return [rendered||rawNode(block)];
   }
   if(/^\s*\\noindent\s*\\begin\{desctabular\}/.test(block)){
-    const rendered=options.engine==='xelatex'&&importDesctabular(block,text=>inlineContent(text,false,{colors:options.colors,acronym:options.acronym,glossary:options.glossary}),
+    const rendered=isUnicodeLatex(options.engine)&&importDesctabular(block,text=>inlineContent(text,false,{colors:options.colors,acronym:options.acronym,glossary:options.glossary}),
       options.environmentDefinitions,options.colors);
     return [rendered||rawNode(block)];
   }
@@ -3632,26 +3630,26 @@ export function importBlocks(block, options={}, recordRange) {
   if(acronymList)return [acronymList];
   const glossaryList=importGlossaryList(block,options);
   if(glossaryList)return [glossaryList];
-  if(options.engine==='xelatex'&&sourceOnlyReferenceEnvironment(block))return [rawNode(block)];
-  if((options.engine==='xelatex'||!options.engine)&&sourceOnlyAcronym(block))return [rawNode(block)];
-  if((options.engine==='xelatex'||!options.engine)&&sourceOnlyGlossary(block))return [rawNode(block)];
-  if(options.engine!=='lualatex'&&options.engine!=='pdflatex'&&/^\s*\\noindent(?![A-Za-z])/.test(block)){
-    const floatTypes=options.engine==='xelatex'?declaredFloatTypes(options.environmentDefinitions):null;
+  if(isUnicodeLatex(options.engine)&&sourceOnlyReferenceEnvironment(block))return [rawNode(block)];
+  if((isUnicodeLatex(options.engine)||!options.engine)&&sourceOnlyAcronym(block))return [rawNode(block)];
+  if((isUnicodeLatex(options.engine)||!options.engine)&&sourceOnlyGlossary(block))return [rawNode(block)];
+  if(options.engine!=='pdflatex'&&/^\s*\\noindent(?![A-Za-z])/.test(block)){
+    const floatTypes=isUnicodeLatex(options.engine)?declaredFloatTypes(options.environmentDefinitions):null;
     const table=importExtendedTabular(block,text=>inlineContent(text,false,{colors:options.colors,acronym:options.acronym,glossary:options.glossary}),options.colors,
-      options.engine==='xelatex'?options.environmentDefinitions:undefined,options.engine==='xelatex',floatTypes);
+      isUnicodeLatex(options.engine)?options.environmentDefinitions:undefined,isUnicodeLatex(options.engine),floatTypes);
     if(table)return [table];
   }
-  if(options.engine==='xelatex'&&/^\s*\\begin\{tcbraster\}/.test(block)){
+  if(isUnicodeLatex(options.engine)&&/^\s*\\begin\{tcbraster\}/.test(block)){
     return [importTcolorboxRaster(block,importChildren,options)??rawNode(block)];
   }
-  if(options.engine==='xelatex'){
+  if(isUnicodeLatex(options.engine)){
     const examList=parseExamListBlock(block.trim(),null,options.environmentDefinitions,1) ??
       parseExamChoiceBlock(block.trim(),null,options.environmentDefinitions,1);
     if(examList)return [examList];
   }
   const textEnvironment=importTextEnvironment(block,importChildren,options);
   if(textEnvironment)return [textEnvironment];
-  if(options.engine==='xelatex'&&rawBlock3DEnvironment(block))return [rawNode(block)];
+  if(isUnicodeLatex(options.engine)&&rawBlock3DEnvironment(block))return [rawNode(block)];
   const theorem=importTheorem(block,options);
   if(theorem)return [theorem];
   const styled=tableStyleParts(block);
@@ -3675,7 +3673,7 @@ export function importBlocks(block, options={}, recordRange) {
     const node = literalCodeBlockNode(block, options);
     if (node.type === 'codeBlock') return [node];
   }
-  if (!literalName && (!options.environmentDefinitions || options.engine !== 'xelatex')) {
+  if (!literalName && (!options.environmentDefinitions || !isUnicodeLatex(options.engine))) {
     const listing=listingNode(block);
     if(listing)return [listing];
   }

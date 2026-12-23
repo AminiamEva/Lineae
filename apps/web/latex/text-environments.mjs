@@ -3,6 +3,7 @@ import {group,trivia,environmentEnd} from './tblr.mjs';
 import {applyDeclaration,declarationEnvironments,neutralDeclaration} from './inline.mjs';
 import {canonicalLanguage} from '../src/typesetting/paragraph-parameters.mjs';
 import {environmentGroupContainer,environmentOwner,environmentDefinitionContainer,environmentWrapper,definitionEnvironmentDescriptor,exerciseEnvironmentOwner} from './environment-definitions.mjs';
+import {isUnicodeLatex} from './packages.mjs';
 import {fullwidthOptions} from './fullwidth.mjs';
 import {framedBoxStyle} from './framed-boxes.mjs';
 import {xeLengthSp} from './geometry.mjs';
@@ -285,16 +286,16 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
   // A document/class/style definition that only opens a local group around its
   // body (LyryxMathStyle's enumialphparenastyle, for example) uses the same
   // source-backed container. It is not treated as a list or a package alias.
-  if(!config&&engine==='xelatex'&&environmentGroupContainer(open[1],environmentDefinitions))
+  if(!config&&isUnicodeLatex(engine)&&environmentGroupContainer(open[1],environmentDefinitions))
     config={definitionGroup:true};
-  if(!config&&engine==='xelatex'&&environmentDefinitionContainer(open[1],environmentDefinitions))
+  if(!config&&isUnicodeLatex(engine)&&environmentDefinitionContainer(open[1],environmentDefinitions))
     config={definitionFill:true};
-  if(!config&&engine==='xelatex'&&environmentDefinitions){
+  if(!config&&isUnicodeLatex(engine)&&environmentDefinitions){
     const definition=definitionEnvironmentDescriptor(open[1],environmentDefinitions);
     if(definition&&['minipage','paragraph','box'].includes(definition.definitionType))
       config={definitionContainer:definition,optional:0,arguments:0,atomic:Boolean(definition.atomic)};
   }
-  if(!config&&engine==='xelatex'){
+  if(!config&&isUnicodeLatex(engine)){
     const box=boxEnvironmentAdmission(open[1],environmentDefinitions,{colors});
     if(box)config={box,optional:box.optional??0};
   }
@@ -303,7 +304,7 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
     if(owner.owner==='package'&&owner.package===open[1])
       config={optional:1,provider:open[1],frame:true};
   }
-  const exerciseOwner=engine==='xelatex'&&environmentDefinitions
+  const exerciseOwner=isUnicodeLatex(engine)&&environmentDefinitions
     ? exerciseEnvironmentOwner(open[1],environmentDefinitions) : null;
   // qhas question/Mquestion are local \NewEnviron definitions. Their body is
   // ordinary text/math; the tcolorbox wrapper of Mquestion stays an opaque
@@ -322,9 +323,9 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
   if(!config)return null;
   // exam question levels are item lists owned by blocks.mjs. The generic text
   // container must not swallow a malformed or locally redefined instance.
-  if(engine==='xelatex'&&['questions','parts','subparts','subsubparts',
+  if(isUnicodeLatex(engine)&&['questions','parts','subparts','subsubparts',
      'choices','checkboxes','oneparchoices','oneparcheckboxes'].includes(open[1]))return null;
-  if(config.exerciseProviders&&engine==='xelatex'){
+  if(config.exerciseProviders&&isUnicodeLatex(engine)){
     // A real local definition/theorem owns the name; never apply package
     // defaults over it. qhas local definitions are handled above as text.
     if(exerciseOwner?.owner==='document'&&exerciseOwner.localProvider!=='qhas')return null;
@@ -340,8 +341,8 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
     }
   }
   if(!includeQuote&&config.blocksByDefault===false)return null;
-  // These three environments have XeLaTeX layout providers only.
-  if((config.sidebyside||config.classDefinition)&&engine!=='xelatex')return null;
+  // These environments need the Unicode engines' class layout.
+  if((config.sidebyside||config.classDefinition)&&!isUnicodeLatex(engine))return null;
   if(config.providerPackages){
     // Provider-aware: titlingpage is only importable when the preamble loads
     // titling, the class provides it (memoir), or the project defines it.
@@ -408,7 +409,7 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
   if(config.textpos){
     // Page-object overlays belong to the XeLaTeX page audit; other engines
     // keep the construct Raw instead of growing a second layout path.
-    if(engine!=='xelatex')return null;
+    if(!isUnicodeLatex(engine))return null;
     // textpos.sty: \begin{textblock}{hsize}[hdir,vdir](hpos,vpos)
     // The package only takes the block out of the flow when both absolute and
     // overlay are selected; otherwise the construct keeps its source as Raw.
@@ -665,7 +666,7 @@ export function importTextEnvironment(source,importChildren,{includeQuote=false,
   if(env.frame&&!frame)return null;
   if(env.sidebyside&&articleSideOptions(env.parameters[0])===null)return null;
   if(env.verticalRatio&&!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test((env.parameters[0]??'1').trim()))return null;
-  if(env.name.startsWith('adjustwidth')&&(engine!=='xelatex'||!environmentDefinitions||
+  if(env.name.startsWith('adjustwidth')&&(!isUnicodeLatex(engine)||!environmentDefinitions||
       env.parameters.some(value=>value.trim()&&xeLengthSp(value)===null)))return null;
   const step=declarationEnvironments.get(env.name);
   const childDeclaration=step?applyDeclaration(declaration??neutralDeclaration(),step):declaration;
