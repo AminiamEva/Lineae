@@ -97,6 +97,7 @@ h4{font-size:18px;line-height:1.5;font-weight:700;margin:30px 0 8px}
 p{margin:0 0 14px}
 strong{font-weight:700}
 .lead{font-size:19px}
+.entry-lead{margin-bottom:4px}
 a.link{color:var(--lineae-accent-ink);text-decoration:underline;text-underline-offset:2px}
 a.link:hover{text-decoration-thickness:2px}
 code,kbd{
@@ -156,10 +157,35 @@ dl.ref dd b{font-weight:700}
   border-top:1px dashed var(--line);padding-top:12px;margin-top:6px;
 }
 
+/* tables */
+.table-scroll{
+  margin:16px 0 20px;overflow-x:auto;
+  border:1px solid var(--line);border-radius:8px;
+}
+table.ref-table{
+  width:100%;border-collapse:collapse;
+  font-size:15px;line-height:1.55;
+}
+table.ref-table th,table.ref-table td{
+  padding:10px 13px;text-align:left;vertical-align:top;
+}
+table.ref-table thead th{
+  font-size:13px;letter-spacing:.04em;color:var(--ink-3);
+  background:var(--lineae-hover);font-weight:700;
+}
+table.ref-table tbody td{border-top:1px solid var(--line)}
+table.ref-table td code,table.ref-table th code{overflow-wrap:anywhere}
+
+.see-also{margin-top:2px;font-size:15.5px;overflow-wrap:anywhere}
+
 /* faq */
 .faq h3{margin-top:34px}
 .faq h3:first-of-type{margin-top:22px}
 .faq p{margin-bottom:8px}
+#faq dl.ref{display:block;margin-top:18px}
+#faq dl.ref dt{font-size:16px;letter-spacing:0;line-height:1.45;padding-top:18px}
+#faq dl.ref dt:first-child{padding-top:0}
+#faq dl.ref dd{margin-top:4px}
 
 
 
