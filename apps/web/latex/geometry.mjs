@@ -106,7 +106,7 @@ function geometryCommand(preamble) {
 
 // Keep package-load options and later setup commands in source order. A
 // conditional or macro-valued declaration stays in Source until TeX evaluates it.
-function xeGeometryInputs(preamble) {
+function geometryInputs(preamble) {
   const packages=packageDeclarations(preamble).filter(record=>record.name==='geometry');
   const inputs=packages.filter(record=>!record.opaque||record.reason.startsWith('Options are not literal')).map(record=>({
     from:record.from, options:record.optionsRaw===null?[]:readOptionList(record.optionsRaw,record.optionsFrom),
@@ -122,24 +122,21 @@ function xeGeometryInputs(preamble) {
 }
 
 export function readPageSetup(preamble = '', engine) {
-  const match = /\\usepackage(?:\[([^\]]*)\])?\{geometry\}/.exec(preamble);
-  const command = geometryCommand(preamble);
-  const parseOptions = value => splitGeometryOptions(String(value ?? '')).map(option => option.trim()).filter(Boolean);
   const classDeclaration = /\\documentclass\s*(?:\[([^\]]*)\])?\s*\{([^{}]+)\}/.exec(preamble);
-  const classOptions = parseOptions(classDeclaration?.[1]);
-  const xeInputs=engine==='xelatex'?xeGeometryInputs(preamble):null;
-  const xeOptions=xeInputs?.inputs.flatMap(input=>input.options);
-  const geometryOptions = xeInputs?xeOptions.map(option=>option.semantic).filter(Boolean):
-    [...parseOptions(match?.[1]), ...parseOptions(command?.value)];
-  const geometryPresent = xeInputs?Boolean(xeInputs.inputs.length):Boolean(match || command);
-  const options = geometryPresent ? geometryOptions : classOptions;
+  const classRecords = readOptionList(classDeclaration?.[1] ?? '');
+  const classOptions = classRecords.map(option => option.semantic).filter(Boolean);
+  const {inputs} = geometryInputs(preamble);
+  const geometryRecords = inputs.flatMap(input => input.options);
+  const geometryOptions = geometryRecords.map(option => option.semantic).filter(Boolean);
+  const geometryPresent = inputs.length > 0;
+  const options = geometryPresent ? geometryRecords : classRecords;
   const layoutOptions = [...classOptions, ...geometryOptions];
   const standard = engine==='xelatex' && !geometryPresent && /^(?:article|report|book|extarticle|extbook|amsart|amsbook|amsproc)$/.test(classDeclaration?.[2]);
   const ams = standard && /^ams(?:art|book|proc)$/.test(classDeclaration?.[2]);
   const paperOption = ams
     ? (classOptions.includes('letterpaper') || !classOptions.includes('a4paper') ? 'letterpaper' : 'a4paper')
     : standard ? standardClassPaper(classOptions)
-    : layoutOptions.findLast(option => /^(?:a4|a5|letter|legal)paper$/.test(option)||xeInputs&&option==='a3paper');
+    : layoutOptions.findLast(option => /^(?:a4|a5|letter|legal)paper$/.test(option)||(engine==='xelatex'&&option==='a3paper'));
   const paper = paperOption?.replace('paper', '') ?? 'letter';
   const orientation = (standard ? classOptions.find(option=>option==='landscape')
     : layoutOptions.findLast(option => /^(?:landscape|portrait)$/.test(option))) ?? 'portrait';
@@ -172,34 +169,19 @@ export function readPageSetup(preamble = '', engine) {
   }
   const defaults = geometryPresent ? geometryDefaultMargins({...size,...customSize}, orientation) : Object.fromEntries(
     SIDES.map(side => [side, FALLBACK_MARGIN]));
-  // Package options are applied first and \geometry{...} last; use the final
-  // declaration for each key.
-  const optionValue = name => {
-    const pattern = new RegExp('^' + name + '\\s*=\\s*');
-    for (let index = options.length - 1; index >= 0; index--) {
-      if (pattern.test(options[index])) return options[index].replace(pattern, '');
-    }
-    return undefined;
-  };
-  const uniform = optionValue('margin');
-  const hmargin = optionValue('hmargin');
-  const vmargin = optionValue('vmargin');
+  // An option updates all the margins it names. A later uniform margin
+  // therefore overrides an earlier explicit side as well as an earlier margin.
+  const aliases = {left:['inner','lmargin'],right:['outer','rmargin'],top:['tmargin'],bottom:['bmargin']};
   const margins = Object.fromEntries(SIDES.map(side => {
     const horizontal = side === 'left' || side === 'right';
-    if(xeInputs){
-      const aliases={left:['inner','lmargin'],right:['outer','rmargin'],top:['tmargin'],bottom:['bmargin']};
-      const keys=[side,...aliases[side],horizontal?'hmargin':'vmargin','margin'];
-      const record=xeOptions.findLast(option=>keys.includes(option.key)&&option.value!==null);
-      if(!record)return [side,defaults[side]];
-      const pair=readOptionList(record.value.replace(/^\{([\s\S]*)\}$/,'$1')).map(item=>item.semantic);
-      const second=record.key==='margin'?!horizontal:record.key==='hmargin'?side==='right':
-        record.key==='vmargin'&&side==='bottom';
-      return [side,(second?pair[1]??pair[0]:pair[0]).replace(/\s+(?=[A-Za-z])/g,'')];
-    }
-    return [side, optionValue(side)
-      ?? (horizontal ? hmargin : vmargin)
-      ?? uniform
-      ?? defaults[side]];
+    const keys = [side, ...aliases[side], horizontal ? 'hmargin' : 'vmargin', 'margin'];
+    const record = options.findLast(option => keys.includes(option.key) && option.value !== null);
+    if (!record) return [side, defaults[side]];
+    const pair = readOptionList(record.value.replace(/^\{([\s\S]*)\}$/,'$1')).map(option => option.semantic);
+    const second = record.key === 'margin' ? !horizontal : record.key === 'hmargin' ? side === 'right' :
+      record.key === 'vmargin' && side === 'bottom';
+    const value = second ? pair[1] ?? pair[0] : pair[0];
+    return [side, (value ?? '').replace(/\s+(?=[A-Za-z])/g,'')];
   }));
   const normalized = Object.fromEntries(SIDES.map(side => [side, normalizeMargin(margins[side])]));
   return { paper, orientation, margin: commonMargin(normalized), margins: normalized, ...(Object.keys(customSize).length && {customSize}) };
@@ -221,7 +203,7 @@ export function xeLengthSp(value) {
 }
 
 export function xeGeometryRegisters(preamble, stock) {
-  const {inputs}=xeGeometryInputs(preamble);
+  const {inputs}=geometryInputs(preamble);
   const providers=packageDeclarations(preamble).filter(record=>['fullpage','vmargin','a4'].includes(record.name)&&!record.opaque);
   if(!providers.length)return geometryRegisters(preamble,stock);
   let page=stock,frame=null;
@@ -285,7 +267,7 @@ export function xeGeometryRegisters(preamble, stock) {
 
 // Geometry solves the total body before subtracting included furniture.
 function geometryRegisters(preamble, stock) {
-  const {packages,inputs}=xeGeometryInputs(preamble);
+  const {packages,inputs}=geometryInputs(preamble);
   if(!packages.length&&!inputs.length)return null;
   const diagnostics=packages.filter(record=>record.opaque&&!record.reason.startsWith('Options are not literal')).map(record=>record.reason);
   if(!packages.length)diagnostics.push('Geometry setup has no literal geometry provider');
@@ -454,7 +436,7 @@ export function writePageSetup(preamble, setup = {}, engine) {
     if(changes.length===SIDES.length&&commonMargin(wanted.margins)!=='custom')edits.push('margin='+wanted.margins.top);
     else for(const side of changes)edits.push(side+'='+wanted.margins[side]);
     if(!edits.length)return preamble;
-    const {packages,inputs}=xeGeometryInputs(preamble);
+    const {packages,inputs}=geometryInputs(preamble);
     if(packages.length&&!inputs.length)return preamble;
     const tokens=inputs.at(-1)?.options??[];
     const patches=[];
