@@ -1,3 +1,29 @@
+diff --git a/tex/rtex-dl.lua b/tex/rtex-dl.lua
+--- a/tex/rtex-dl.lua
++++ b/tex/rtex-dl.lua
+@@ -295,9 +295,9 @@
+ -- Shipped page box straight to binary display-list bytes (a page list). `attr_par`/`attr_line`
+--- identify tagged lines. Origin: page top-left; the box is offset by (1in + \hoffset,
+--- 1in + \voffset) like the PDF backend does. `opts`: the traversal options (`attr_unit`,
++-- identify tagged lines. Origin: page top-left, with the PDF origin and TeX offsets in force
++-- at this shipout. `opts`: the traversal options (`attr_unit`,
+ -- `is_insert`, `attr_pic`, `pic_images`), `row_of(unit, par, line, x, y, w, h, d)` giving a
+ -- unit line's row, `flags` to add to the page's own, and `images` (IMAGE_INFO records).
+ -- Returns bytes, the pictures seen (`note_pic`) and the page height.
+ function M.page_binary(boxnode, attr_par, attr_line, page_no, opts)
+   local box = todirect(boxnode)
+   opts.attr_par, opts.attr_line = attr_par, attr_line
+@@ -304,7 +304,7 @@
+   local st = new_state_bin(opts)
+-  local one_inch = 4736286  -- 72.27pt in sp
+-  local ox = one_inch + tex.hoffset
+-  local oy = one_inch + tex.voffset
++  local horigin, vorigin = pdf.getorigin()
++  local ox = horigin + tex.hoffset
++  local oy = vorigin + tex.voffset
+   local w, h, d = getwhd(box)
+   vlist_out(st, box, ox, oy)
+   for k, v in pairs(opts.flags or {}) do st.flags[k] = v end
 --- a/crates/rtex-core/src/eligibility/scan_envs.rs
 +++ b/crates/rtex-core/src/eligibility/scan_envs.rs
 @@ -14,6 +14,13 @@

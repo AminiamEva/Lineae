@@ -2026,6 +2026,36 @@ mod tests {
 
     #[test]
     #[ignore = "requires the pinned real rtex / LuaLaTeX CI toolchain"]
+    fn real_native_layout_respects_each_shipout_origin() {
+        let source = concat!(
+            "\\documentclass{article}\n\\pagestyle{empty}\n\\begin{document}\n",
+            "\\pdfvariable horigin=24pt\\pdfvariable vorigin=36pt\\relax\n",
+            "\\noindent\\rule{17pt}{11pt}\\par\\newpage\n",
+            "\\pdfvariable horigin=48pt\\pdfvariable vorigin=54pt\\relax\n",
+            "\\noindent\\rule{17pt}{11pt}\\par\n\\end{document}\n",
+        );
+        let session = Session::create(source).unwrap();
+        let info = session.start().expect("a document with per-page PDF origins must start");
+        let pages = session.observe_formula(info.source_revision, source, Vec::new())
+            .expect("both pages must converge in the real capture");
+        assert_eq!(pages.len(), 2);
+        let rule_origin = |page: &Value| {
+            let dl = &page["dl"];
+            let items = dl["lines"].as_array().unwrap().iter()
+                .flat_map(|line| line["items"].as_array().unwrap());
+            let rule = dl["other"].as_array().unwrap().iter().chain(items)
+                .find(|item| item[0] == "r" && item[3] == 17 * 65536 && item[4] == 11 * 65536)
+                .expect("the rectangle keeps its authored size");
+            (rule[1].as_i64().unwrap(), rule[2].as_i64().unwrap())
+        };
+        let (first_x, first_y) = rule_origin(&pages[0]);
+        let (second_x, second_y) = rule_origin(&pages[1]);
+        assert_eq!((second_x - first_x, second_y - first_y), (24 * 65536, 18 * 65536));
+        session.terminate();
+    }
+
+    #[test]
+    #[ignore = "requires the pinned real rtex / LuaLaTeX CI toolchain"]
     fn real_native_large_layout_reaches_the_last_page_and_converges() {
         let sentence = "The five boxing wizards jump quickly. Pack my box with five dozen liquor jugs.";
         let line = format!("\\hbox{{{sentence}}}\n");
