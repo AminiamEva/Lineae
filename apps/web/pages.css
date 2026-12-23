@@ -1298,6 +1298,9 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
   text-align:center;
   pointer-events:none;
 }
+/* Measure natural height without invalidating an inherited property on every descendant. */
+.document-page[data-pagination-measuring] > #editor,
+.document-page[data-pagination-measuring] .ProseMirror { min-height:1.2em; }
 .document-page[data-pagination-measuring] .pagination-line-break { display:none; }
 .document-page[data-pagination-measuring] .pagination-line-shift { position:static!important; }
 .document-page .ProseMirror :is(p,li,td,th) { text-align:justify; hyphens:auto; }

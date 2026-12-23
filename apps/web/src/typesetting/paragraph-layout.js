@@ -11,7 +11,7 @@ import {codeListing} from '../../latex/code-listing.mjs';
 import {namedFontSizes,listGeometryFor} from '../../latex/typeset-layout.mjs';
 import {englishHyphenation} from './english-hyphenation.mjs';
 import {TextSelection,Plugin,PluginKey} from '@tiptap/pm/state';
-import {ReplaceStep,StepMap} from '@tiptap/pm/transform';
+import {Mapping,ReplaceStep,StepMap} from '@tiptap/pm/transform';
 import {Decoration,DecorationSet} from '@tiptap/pm/view';
 import {optimumParagraph} from './optimum-paragraph.mjs';
 import {containsCjk,isCjk,isCjkPunctuation,isMiddlePunct,isOpening,isClosing,parseCjkClassDeclarations} from './cjk-characters.mjs';
@@ -1504,13 +1504,23 @@ function layoutXeTableCaption(caption,options,profile,metric,fontMetrics){
   captionText.style.whiteSpace='nowrap';
   caption.dataset.captionStyle=plan.lines.length===1?'single':'multi';
 }
+// Invalidate a complete measured block in one pass. DecorationSet.remove
+// compares each expired CJK glue widget with every remaining widget. Mapping
+// an equal-size replacement drops the block's decorations without moving its
+// neighbours. This mapping applies only to the layout set, never to the doc.
+function clearBlockLayout(set,doc,ranges){
+  return set.map(new Mapping([new StepMap(ranges)]),doc);
+}
+
+// ProseMirror maps the position separately. Only the rendered shape belongs in the key,
+// so an edit earlier in the document leaves unchanged lines mounted.
 function widget(position,classes,width=0){
-  return Decoration.widget(position,()=>{const span=document.createElement('span');span.className=classes;span.contentEditable='false';span.setAttribute('aria-hidden','true');if(width){span.style.width=Math.max(0,width)+'px';if(width<0)span.style.marginLeft=width+'px';}return span;},{side:-1,key:classes+position+':'+width,ignoreSelection:true});
+  return Decoration.widget(position,()=>{const span=document.createElement('span');span.className=classes;span.contentEditable='false';span.setAttribute('aria-hidden','true');if(width){span.style.width=Math.max(0,width)+'px';if(width<0)span.style.marginLeft=width+'px';}return span;},{side:-1,key:classes+':'+width,ignoreSelection:true});
 }
 // side:1 keeps the strut after the previous line's break widget, which shares
 // its position; the margin is in the key because ProseMirror reuses DOM by key.
 function lineStrut(position,ascent,lineNumber){
-  return Decoration.widget(position,()=>{const span=document.createElement('span');span.className='tex-line-strut';span.contentEditable='false';span.setAttribute('aria-hidden','true');span.style.marginTop=ascent.toFixed(2)+'px';return span;},{side:1,key:'strut'+lineNumber+':'+position+':'+ascent.toFixed(2),ignoreSelection:true});
+  return Decoration.widget(position,()=>{const span=document.createElement('span');span.className='tex-line-strut';span.contentEditable='false';span.setAttribute('aria-hidden','true');span.style.marginTop=ascent.toFixed(2)+'px';return span;},{side:1,key:'strut'+lineNumber+':'+ascent.toFixed(2),ignoreSelection:true});
 }
 // TeX's interline glue (TeXbook p.79; LaTeX \lineskiplimit=0pt, \lineskip=1pt):
 // the baseline distance is max(\baselineskip, depth(prev)+height(this)+\lineskip).
@@ -1655,14 +1665,17 @@ export function installParagraphLayout(editor,profile){
     }
     // A computed break belongs to the text that was measured. Mapping it
     // through a split can hide the first character of the new line until idle.
-    const expired=[];
-    for(const [pos,node] of changedTextblocks(tr)){
+    const ranges=[];
+    for(const [pos,node] of [...changedTextblocks(tr)].sort(([a],[b])=>a-b)){
       if(!native&&node.type.name!=='paragraph')continue;
-      const end=pos+node.nodeSize;
-      expired.push(...mapped.find(pos,end).filter(d=>d.from>=pos && d.to<=end));
+      if(ranges.length && ranges.at(-3)+ranges.at(-2)===pos){
+        ranges[ranges.length-2]+=node.nodeSize;
+        ranges[ranges.length-1]+=node.nodeSize;
+      }else ranges.push(pos,node.nodeSize,node.nodeSize);
     }
-    if(expired.length)lastSignature='';
-    return mapped.remove(expired);
+    if(!ranges.length)return mapped;
+    lastSignature='';
+    return clearBlockLayout(mapped,tr.doc,ranges);
   }},props:{decorations:visibleDecorations,handleKeyDown(view,event){
     if(event.isComposing||event.ctrlKey||event.metaKey||event.altKey||!['ArrowUp','ArrowDown'].includes(event.key)||event.target.closest?.('math-field')||!view.dom.querySelector('[data-tex-paragraph]')){if(!['Shift','Control','Alt','Meta'].includes(event.key))preferredX=null;return false;}
     const selection=view.state.selection;if(!selection.$head.parent.isTextblock)return false;
@@ -2540,9 +2553,8 @@ export function installParagraphLayout(editor,profile){
       previousDepth=precedingDepth(editor.view.nodeDOM(paragraphPosition));
       visit(node,paragraphPosition,scope);
       if(previousWrap&&!sameWrap)return false;
-      const end=paragraphPosition+node.nodeSize,previous=key.getState(editor.state);
-      const replaced=previous.find(paragraphPosition,end).filter(d=>d.from>=paragraphPosition&&d.to<=end);
-      const next=previous.remove(replaced).add(doc,entries);
+      const previous=key.getState(editor.state);
+      const next=clearBlockLayout(previous,doc,[paragraphPosition,node.nodeSize,node.nodeSize]).add(doc,entries);
       lastSignature='';
       if(!next.eq(previous)){
         running=true;

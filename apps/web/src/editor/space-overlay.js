@@ -17,11 +17,20 @@ function shape(name, attributes = {}) {
 }
 
 function publishMarks(group, next) {
+  if(!group.firstChild){group.append(next);return;}
   let current=group.firstChild;
   for(const mark of [...next.childNodes]){
     const following=current?.nextSibling;
     if(!current)group.append(mark);
-    else if(!mark.isEqualNode(current))current.replaceWith(mark);
+    else if(mark.localName!==current.localName||mark.textContent!==current.textContent)current.replaceWith(mark);
+    else if(!mark.isEqualNode(current)){
+      // Repagination typically changes just y/cy. Keep the SVG nodes mounted.
+      for(const name of current.getAttributeNames())if(!mark.hasAttribute(name))current.removeAttribute(name);
+      for(const name of mark.getAttributeNames()){
+        const value=mark.getAttribute(name);
+        if(current.getAttribute(name)!==value)current.setAttribute(name,value);
+      }
+    }
     current=following;
   }
   while(current){
@@ -589,7 +598,13 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
       const edit=pendingEdit;
       pendingEdit=null;
       if (!composing && !editor.view.composing && caretIntent!=='composition') {
-        if (edit?.doc===transaction.before) {
+        if (transaction.getMeta('uiEvent')==='paste') {
+          // Paste is handled before beforeinput. Keep the custom caret mounted:
+          // toggling inherited caret-color restyles the entire manuscript twice.
+          caretIntent=null;
+          caretOrigin=null;
+          rowDirection=0;
+        } else if (edit?.doc===transaction.before) {
           caretOrigin=edit.origin ?? caretOrigin;
           const now=performance.now();
           editBurst=now-lastEditTransactionAt<120?editBurst+1:1;

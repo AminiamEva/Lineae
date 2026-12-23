@@ -101,7 +101,10 @@ const fixture = name => readFileSync(resolve(__dirname, 'fixtures/xelatex-2c', n
       }));
       return columns.size >= 2;
     }, null, {timeout: 30_000});
-    const columns = await page.locator('.page-line-number').evaluateAll(nodes => {
+    // Collect and measure the same published layer. A second pagination pass
+    // can detach the locator's handles before evaluateAll reads their bounds.
+    const columns = await page.evaluate(() => {
+      const nodes = [...document.querySelectorAll('.page-line-number')];
       const range = document.createRange();
       return [...new Set(nodes.map(node => {
         range.selectNodeContents(node);

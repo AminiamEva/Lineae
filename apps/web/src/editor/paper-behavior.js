@@ -723,6 +723,16 @@ function paperFormatting(editor = null) {
           else if (session && view.state.selection.from !== session.from + session.preedit.length) session=null;
           return false;
         },
+        paste(view,event) {
+          // A paste can arrive before selectionchange (including via the
+          // context menu). Read the live range before PM parses the slice.
+          if(event.target===view.dom && view.editable && view.hasFocus() &&
+              !composing && !view.composing && view.state.selection instanceof TextSelection){
+            view.domObserver.forceFlush();
+            view.domObserver.flush();
+          }
+          return false;
+        },
         beforeinput(view,event) {
           if(event.target!==view.dom)return false;
           if (composing && session && !preeditDOM && event.inputType==='insertCompositionText') holdPreeditDOM(view);
