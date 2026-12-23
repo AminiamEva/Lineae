@@ -216,6 +216,9 @@ surface.
   command.
 - Page setup uses the last literal geometry option affecting each margin. A
   later uniform margin replaces earlier side-specific values in both engines.
+- Literal preamble settings for `draftwatermark` draw authored page material
+  behind the editor in both engines. `firstpage` refers to the first physical
+  sheet. The text and small-cap formatting preserve their original TeX.
 - `leaveEnvironment` (`Mod+J`), `leaveAllEnvironments` (`Mod+Shift+J`) and
   `leaveFile` (`Mod+Alt+J`) leave the nearest text environment, all nested
   environments, or the current project file.
