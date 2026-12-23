@@ -13,6 +13,7 @@ import {
 import {parseEnumitemDeclarations} from './list-numbering.mjs';
 import {algorithm2eOptionProfile} from './algorithm2e-profile.mjs';
 import {parseListingOptionFields, normalizeName as normalizeListingName} from './listings.mjs';
+import {exerciseEnvironmentOwner as resolveExerciseEnvironment} from './exercise-environments.mjs';
 
 // Kernel environments are the ones LaTeX2e defines itself. A preamble
 // \newenvironment/\renewenvironment of the same name still owns its meaning;
@@ -479,6 +480,34 @@ function xparseVerbatimSpec(spec) {
   return false;
 }
 
+// xsim's \DeclareExerciseType takes a literal type name and a key=value list.
+// Only the literal environment names and named keys are recorded; the complete
+// key list stays raw because it contains arbitrary TeX templates.
+function exerciseTypeFields(sourceText, start) {
+  const group = braced(sourceText, start);
+  if (!group) return null;
+  const keys = {};
+  const clean = value => String(value ?? '').trim().replace(/^\{|\}$/g, '').trim();
+  let depth = 0, from = 0;
+  const pieces = [];
+  for (let i = 0; i <= group.value.length; i++) {
+    const char = group.value[i];
+    if (char === '\\') { i++; continue; }
+    if (char === '{' || char === '[') depth++;
+    else if (char === '}' || char === ']') depth = Math.max(0, depth - 1);
+    else if ((char === ',' || i === group.value.length) && depth === 0) {
+      pieces.push(group.value.slice(from, i));
+      from = i + 1;
+    }
+  }
+  for (const piece of pieces) {
+    const match = /^\s*([A-Za-z0-9-]+)\s*=\s*([\s\S]*?)\s*$/.exec(piece);
+    if (!match) continue;
+    keys[match[1]] = clean(match[2]);
+  }
+  return {keysRaw: group.value, keys, end: group.end};
+}
+
 function literalDefinitionKind(begin, end) {
   const opens = /\\(?:verbatim|tcbverbatimwrite|XSIMfilewritestart|XSIMgobblechars)(?![A-Za-z@])|\\begin\{(?:verbatim\*?|minted)\}/.test(begin);
   const closes = /\\(?:endverbatim|endtcbverbatimwrite|XSIMfilewritestop)(?![A-Za-z@])|\\end\{(?:verbatim\*?|minted)\}/.test(end);
@@ -564,6 +593,7 @@ export function parseEnvironmentDefinitions(source, {
   const packages = [];
   const loads = [];
   const definitionHistory = [];
+  const exerciseDeclarations = [];
   let listingPreamble = '';
   const listingStyles = new Map();
   const capture = new Map(BLOCK_3E_ENVIRONMENT_INFO);
@@ -634,6 +664,157 @@ export function parseEnvironmentDefinitions(source, {
         });
         skipUntil = target.end;
       }
+      continue;
+    }
+    if (name === '\\NewEnviron' || name === '\\RenewEnviron' || name === '\\NewEnviron*') {
+      // environ.sty stores the whole body in \BODY. qhas.sty declares its
+      // question/Mquestion and verbatim stream environments this way. Record
+      // the literal begin code only; no body expansion is attempted here.
+      let cursor = after;
+      if (source[cursor] === '*') cursor = skipTrivia(source, cursor + 1);
+      const env = braced(source, cursor);
+      if (!env) continue;
+      const options = optionalChain(source, env.end, 2);
+      const begin = braced(source, options.index);
+      if (!begin) continue;
+      let end = braced(source, begin.end);
+      const endAt = end ? end.end : begin.end;
+      if (!end) end = {value: ''};
+      skipUntil = endAt;
+      const envName = env.value.trim();
+      if (!validEnvironmentName(envName)) continue;
+      record(envName, {
+        name: envName, kind: 'environment', origin, declaration: name.replace(/^\\/, ''),
+        arity: options.values, begin: begin.value, end: end.value,
+        ...(name.endsWith('*') && {star: true}),
+        source: source.slice(token.index, endAt), from: token.index,
+      });
+      if (name.includes('*')) record(envName + '*', {
+        name: envName + '*', kind: 'environment', origin, declaration: name.replace(/^\\/, ''),
+        arity: options.values, begin: begin.value, end: end.value, star: true,
+        source: source.slice(token.index, endAt), from: token.index,
+      });
+      continue;
+    }
+    if (name === '\\DeclareExerciseType') {
+      const type = braced(source, after);
+      const fields = type && exerciseTypeFields(source, type.end);
+      if (!type || !fields) continue;
+      skipUntil = fields.end;
+      const typeName = type.value.trim();
+      if (!validEnvironmentName(typeName)) continue;
+      exerciseDeclarations.push({
+        kind: 'exercise-type', provider: 'xsim', origin, declaration: 'DeclareExerciseType',
+        type: typeName, keysRaw: fields.keysRaw, keys: fields.keys,
+        exerciseEnv: fields.keys['exercise-env']?.trim() || null,
+        solutionEnv: fields.keys['solution-env']?.trim() || null,
+        source: source.slice(token.index, fields.end),
+      });
+      continue;
+    }
+    if (name === '\\NewQuSolPair' || name === '\\RenewQuSolPair') {
+      const question = braced(source, after);
+      if (!question) continue;
+      let cursor = question.end;
+      const questionOptions = optionalChain(source, cursor, 2);
+      cursor = questionOptions.index;
+      const solution = braced(source, cursor);
+      if (!solution) continue;
+      const solutionOptions = optionalChain(source, solution.end, 2);
+      skipUntil = solutionOptions.index;
+      exerciseDeclarations.push({
+        kind: 'qu-sol-pair', provider: 'exsheets', origin,
+        declaration: name.slice(1), role: 'question',
+        exerciseEnv: question.value.trim(), solutionEnv: solution.value.trim(),
+        questionOptions: questionOptions.values, solutionOptions: solutionOptions.values,
+        source: source.slice(token.index, solutionOptions.index),
+      });
+      continue;
+    }
+    if (name === '\\NewLstQuSolPair' || name === '\\RenewLstQuSolPair') {
+      let cursor = after;
+      const bothOptions = optionalChain(source, cursor, 1);
+      cursor = bothOptions.index;
+      const exerciseEnv = braced(source, cursor);
+      if (!exerciseEnv) continue;
+      const exerciseRef = braced(source, exerciseEnv.end);
+      if (!exerciseRef) continue;
+      const exerciseOptions = optionalChain(source, exerciseRef.end, 1);
+      cursor = exerciseOptions.index;
+      const solutionEnv = braced(source, cursor);
+      if (!solutionEnv) continue;
+      const solutionRef = braced(source, solutionEnv.end);
+      if (!solutionRef) continue;
+      const solutionOptions = optionalChain(source, solutionRef.end, 1);
+      skipUntil = solutionOptions.index;
+      exerciseDeclarations.push({
+        kind: 'lst-qu-sol-pair', provider: 'exsheets-listings', origin,
+        declaration: name.slice(1), role: 'question',
+        exerciseEnv: exerciseEnv.value.trim(), exerciseRef: exerciseRef.value.trim(),
+        solutionEnv: solutionEnv.value.trim(), solutionRef: solutionRef.value.trim(),
+        bothOptions: bothOptions.values, exerciseOptions: exerciseOptions.values,
+        solutionOptions: solutionOptions.values,
+        source: source.slice(token.index, solutionOptions.index),
+      });
+      continue;
+    }
+    if (name === '\\Newassociation' || name === '\\Renewassociation') {
+      const env = braced(source, after);
+      const target = env && braced(source, env.end);
+      const handle = target && braced(source, target.end);
+      if (!handle) continue;
+      skipUntil = handle.end;
+      exerciseDeclarations.push({
+        kind: 'association', provider: 'answers', origin,
+        declaration: name.slice(1), association: env.value.trim(),
+        target: target.value.trim(), handle: handle.value.trim(),
+        source: source.slice(token.index, handle.end),
+      });
+      continue;
+    }
+    if (name === '\\NewTasksEnvironment' || name === '\\RenewTasksEnvironment' ||
+        name === '\\NewTasks' || name === '\\RenewTasks') {
+      let cursor = after;
+      if (source[cursor] === '*') cursor = skipTrivia(source, cursor + 1);
+      const options = optionalChain(source, cursor, 1);
+      cursor = options.index;
+      const env = braced(source, cursor);
+      if (!env) continue;
+      let item = '\\task';
+      let itemArg = null;
+      let defaultCount = null;
+      if (name.endsWith('Environment')) {
+        const at = skipTrivia(source, env.end);
+        const itemGroup = source[at] === '{' ? braced(source, at) : null;
+        if (itemGroup) {
+          item = itemGroup.value.trim();
+          cursor = itemGroup.end;
+        } else {
+          const optionsGroup = optionalChain(source, at, 1);
+          if (optionsGroup.values.length && source[optionsGroup.index] === '{') {
+            const group = braced(source, optionsGroup.index);
+            if (group) { item = group.value.trim(); cursor = group.end; }
+          }
+        }
+        const countAt = skipTrivia(source, cursor);
+        if (source[countAt] === '(') {
+          const countEnd = source.indexOf(')', countAt + 1);
+          if (countEnd > countAt) {
+            defaultCount = source.slice(countAt + 1, countEnd).trim();
+            cursor = countEnd + 1;
+          }
+        }
+      } else {
+        const itemGroup = braced(source, env.end);
+        if (itemGroup) { item = itemGroup.value.trim(); itemArg = true; }
+      }
+      skipUntil = cursor;
+      exerciseDeclarations.push({
+        kind: 'tasks-environment', provider: 'tasks', origin,
+        declaration: name.slice(1), environment: env.value.trim(),
+        itemCommand: item, defaultCount, options: options.values,
+        source: source.slice(token.index, cursor),
+      });
       continue;
     }
     if (name === '\\newlist' || name === '\\renewlist') {
@@ -1220,7 +1401,7 @@ export function parseEnvironmentDefinitions(source, {
     commandDeclarations: commandDeclarations.filter(command => staticDefinitions.has(command.from)),
     theorems, floats, columnTypes, tabcolsep, extrarowheight, tabularxColumn, longtableCaptionWidth,
     tableRegisters,tabuSpacing,cellBoxRedefined,gapedCells,cellGapes,documentClasses,packages,loads,preambleEnd,
-    tcolorboxEnvironments,definitionHistory,listingPreamble,listingStyles};
+    tcolorboxEnvironments,definitionHistory,listingPreamble,listingStyles,exerciseDeclarations};
 }
 
 let macroPreamble,macroCommands;
@@ -1257,6 +1438,7 @@ export function loadEnvironmentDefinitions(source, {readFile = null, maxDepth = 
     columnTypes:new Map(), tableRegisters:{}, documentClasses: [], packages: [], files: [],
     loadFailures: [],
     tcolorboxEnvironments: new Set(), definitionHistory: [], listingPreamble: '', listingStyles: new Map(),
+    exerciseDeclarations: [],
     enumitem: {setlists: [], lists: new Map(), setlistdepth: null},
     packageConfiguration: packageConfiguration(source, {engine}),
     graphics: graphicsConfigurations(source, {engine})};
@@ -1284,6 +1466,8 @@ export function loadEnvironmentDefinitions(source, {readFile = null, maxDepth = 
       merged.definitions.set(name, entry);
     }
     for (const entry of parsed.definitionHistory ?? []) merged.definitionHistory.push({...entry, origin: entry.origin ?? origin});
+    for (const entry of parsed.exerciseDeclarations ?? [])
+      merged.exerciseDeclarations.push({...entry, origin: entry.origin ?? origin});
     for (const [name, entry] of parsed.commands) {
       if (origin !== 'document' && merged.commands.get(name)?.origin === 'document') continue;
       merged.commands.set(name, entry);
@@ -1520,6 +1704,25 @@ export function environmentOwner(name, loaded) {
       return {name, owner: 'package', package: 'algorithmic'};
     }
     return {name, owner: 'unresolved'};
+  }
+  // Block 3C ownership is factual: an actual document/class/package provider
+  // or declaration must prove the name. Similar names never fall through to a
+  // generic kernel/package table.
+  const exercise = resolveExerciseEnvironment(name, loaded);
+  if (exercise) {
+    if (exercise.owner === 'document' || exercise.owner === 'unresolved') return exercise;
+    const provider = exercise.facts?.provider;
+    const providerName = typeof provider === 'string' ? provider : provider?.name;
+    const providerKind = typeof provider === 'string'
+      ? (['exam', 'examjh'].includes(provider) ? 'class' : 'package')
+      : provider?.kind;
+    if (providerKind === 'class')
+      return {name, owner: 'class', className: providerName, exercise: exercise.facts};
+    if (providerKind === 'package')
+      return {name, owner: 'package', package: providerName, exercise: exercise.facts};
+    if (providerKind === 'local')
+      return {name, owner: 'unresolved', reason: exercise.reason, exercise: exercise.facts};
+    return exercise;
   }
   // Block 3D has its own provider map: tcolorbox libraries, manual-local
   // styles and class providers are gated by what the document loads. These
@@ -3594,3 +3797,10 @@ export const AUDIT_ENVIRONMENTS = new Map([
 ]);
 
 export {KERNEL_ENVIRONMENTS, PACKAGE_ENVIRONMENTS, CLASS_ENVIRONMENTS, CLASS_SCOPED_PACKAGES};
+
+export {
+  EXERCISE_ENVIRONMENT_INFO, exerciseEnvironmentOwner, exerciseEnvironmentFacts,
+  exerciseProviderOptions, exerciseClassProfile, exercisePackageProfile,
+  exerciseDeclarations, EXERCISE_D_ROWS, EXERCISE_P_ROWS, EXERCISE_E_ROWS,
+} from './exercise-environments.mjs';
+

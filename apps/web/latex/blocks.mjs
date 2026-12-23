@@ -29,7 +29,7 @@ import {bodyColorContext,colorHex,mixedColor,standaloneColorDeclaration,colorCon
 import {tableStyleParts} from './table-styles.mjs';
 import {namedFontSizes} from './typeset-layout.mjs';
 import {displayEnvironment,scientificMathSourceOnly,subequationsParts,supportedDisplayBody,supportedMathBody} from './math-environments.mjs';
-import {environmentOwner,environmentWrapper,environmentListDefinition,literalEnvironmentSafety,algorithmEnvironmentDescriptor,fancyvrbEnvironmentDescriptor,directWrapperEnvironmentDescriptor,BLOCK_3E_DIRECT_WRAPPER_ENVIRONMENTS,literalEnvironmentRecord,mintedRawDiagnostics,block3DExecutionBoundary,definitionEnvironmentDescriptor,block3ESideEffectProfile} from './environment-definitions.mjs';
+import {environmentOwner,environmentWrapper,environmentListDefinition,literalEnvironmentSafety,algorithmEnvironmentDescriptor,fancyvrbEnvironmentDescriptor,directWrapperEnvironmentDescriptor,BLOCK_3E_DIRECT_WRAPPER_ENVIRONMENTS,literalEnvironmentRecord,mintedRawDiagnostics,block3DExecutionBoundary,definitionEnvironmentDescriptor,block3ESideEffectProfile,exerciseClassProfile} from './environment-definitions.mjs';
 import {FANCYVRB_ENVIRONMENTS} from './fancyvrb.mjs';
 import {importTcolorboxRaster} from './tcolorbox-raster.mjs';
 import {sidecapConfiguration} from './sidecap.mjs';
@@ -1675,6 +1675,8 @@ function inlineListEnvironment(name, definitions) {
 }
 
 function isListEnvironment(name, customLists, definitions) {
+  if (examEnvironmentAllowed(name, definitions)) return true;
+  if (examChoiceAllowed(name, definitions)) return true;
   const model = environmentListDefinition(name, definitions);
   if (model) return model.kind === 'list' || model.kind === 'inline-list';
   if (LIST_ENVIRONMENTS.has(name)) return true;
@@ -2266,8 +2268,169 @@ function parseDefinitionListBlock(text,location,customLists,definitions,depth=1)
   return {type: model.type, attrs, content};
 }
 
+const EXAM_LEVELS = new Map([
+  ['questions', {level: 0, itemCommand: '\\question', counter: 'question'}],
+  ['parts', {level: 1, itemCommand: '\\part', counter: 'partno'}],
+  ['subparts', {level: 2, itemCommand: '\\subpart', counter: 'subpart'}],
+  ['subsubparts', {level: 3, itemCommand: '\\subsubpart', counter: 'subsubpart'}],
+]);
+
+function examEnvironmentAllowed(name, definitions) {
+  if (!EXAM_LEVELS.has(name)) return null;
+  if (!definitions || definitions.definitions?.has(name)) return null;
+  const profile = exerciseClassProfile(definitions);
+  if (!profile || !['exam', 'examjh'].includes(profile.baseClassName)) return null;
+  // A relative class is only admitted after its actual file was read.
+  if (profile.relativeClassName && !profile.classFileRead) return null;
+  return profile;
+}
+
+// exam.cls questions/parts/subparts/subsubparts are list scopes with their
+// own item command. Each item body reuses the ordinary paragraph/math importer;
+// nested exam scopes are parsed recursively through parseAnyListBlock.
+function parseExamListBlock(text, location, definitions, depth = 1) {
+  const open = /^\\begin\{([^{}\r\n]+)\}/.exec(text);
+  if (!open) return null;
+  const environment = open[1];
+  const meta = EXAM_LEVELS.get(environment);
+  if (!meta) return null;
+  const profile = examEnvironmentAllowed(environment, definitions);
+  if (!profile) return null;
+  const close = '\\end{' + environment + '}';
+  const end = text.lastIndexOf(close);
+  if (end < open[0].length || text.slice(end + close.length).trim()) return null;
+  const body = text.slice(open[0].length, end);
+  const items = [];
+  let current = null;
+  for (const token of sourceStructure(body)) {
+    if (!token.topLevel || token.kind !== 'command' || token.value !== meta.itemCommand) continue;
+    if (!current && body.slice(0, token.index).trim()) return null;
+    if (current) { items.push({...current, to: token.index}); current = null; }
+    let cursor = token.end;
+    let points = null;
+    const at = trivia(body, cursor);
+    if (body[at] === '[') {
+      const optionEnd = groupEnd(body, at);
+      if (optionEnd < 0) return null;
+      points = body.slice(at + 1, optionEnd - 1);
+      cursor = optionEnd;
+    }
+    current = {from: cursor, commandEnd: token.end, points};
+  }
+  if (!current) return null;
+  items.push({...current, to: body.length});
+  if (!items.length) return null;
+  const content = [], records = [];
+  for (const item of items) {
+    const from = open[0].length + item.from;
+    const to = open[0].length + item.to;
+    const bodyText = text.slice(from, to);
+    const parts = itemParts(bodyText, location && {
+      ...location, offset: location.offset + from,
+      path: [...location.path, content.length],
+    }, null, definitions, depth);
+    if (!parts) return null;
+    const node = {type: 'listItem',
+      attrs: {itemCommand: meta.itemCommand, ...(item.points != null && {itemPoints: item.points})},
+      content: parts};
+    records.push({from, to, index: content.length, count: 1, nodes: [compactSnapshot(node)]});
+    content.push(node);
+  }
+  if (!content.length) return null;
+  return {
+    type: 'orderedList',
+    attrs: {
+      latexEnvironment: environment,
+      examProvider: profile.baseClassName,
+      listVariant: {kind: 'exam', level: meta.level, environment, itemCommand: meta.itemCommand,
+        counter: meta.counter},
+      customListSource: {source: text, items: records, count: content.length},
+    },
+    content,
+  };
+}
+
+const EXAM_CHOICES = new Map([
+  ['choices', {mode: 'choices'}],
+  ['checkboxes', {mode: 'checkboxes'}],
+  ['oneparchoices', {mode: 'oneparchoices'}],
+  ['oneparcheckboxes', {mode: 'oneparcheckboxes'}],
+]);
+const EXAM_CHOICE_COMMANDS = new Set(['\\choice', '\\CorrectChoice', '\\correctchoice']);
+
+function examChoiceAllowed(name, definitions) {
+  if (!EXAM_CHOICES.has(name)) return null;
+  if (!definitions || definitions.definitions?.has(name)) return null;
+  const profile = exerciseClassProfile(definitions);
+  if (!profile || !['exam', 'examjh'].includes(profile.baseClassName)) return null;
+  if (profile.relativeClassName && !profile.classFileRead) return null;
+  return profile;
+}
+
+function parseExamChoiceBlock(text, location, definitions, depth = 1) {
+  const open = /^\\begin\{([^{}\r\n]+)\}/.exec(text);
+  if (!open) return null;
+  const environment = open[1];
+  const meta = EXAM_CHOICES.get(environment);
+  if (!meta || !examChoiceAllowed(environment, definitions)) return null;
+  const close = '\\end{' + environment + '}';
+  const end = text.lastIndexOf(close);
+  if (end < open[0].length || text.slice(end + close.length).trim()) return null;
+  const body = text.slice(open[0].length, end);
+  const items = [];
+  let current = null;
+  for (const token of sourceStructure(body)) {
+    if (!token.topLevel || token.kind !== 'command' || !EXAM_CHOICE_COMMANDS.has(token.value)) continue;
+    if (!current && body.slice(0, token.index).trim()) return null;
+    if (current) { items.push({...current, to: token.index}); current = null; }
+    const at = trivia(body, token.end);
+    let label = null, cursor = token.end;
+    if (body[at] === '[') {
+      const labelEnd = groupEnd(body, at);
+      if (labelEnd < 0) return null;
+      label = body.slice(at + 1, labelEnd - 1);
+      cursor = labelEnd;
+    }
+    current = {from: cursor, command: token.value, label,
+      correct: token.value === '\\CorrectChoice' || token.value === '\\correctchoice'};
+  }
+  if (!current) return null;
+  items.push({...current, to: body.length});
+  if (!items.length) return null;
+  const content = [], records = [];
+  for (const item of items) {
+    const from = open[0].length + item.from;
+    const to = open[0].length + item.to;
+    const parts = itemParts(text.slice(from, to), location && {
+      ...location, offset: location.offset + from, path: [...location.path, content.length],
+    }, null, definitions, depth);
+    if (!parts) return null;
+    const node = {type: 'listItem', attrs: {
+      itemCommand: item.command,
+      ...(item.label != null && {itemLabel: item.label}),
+      ...(item.correct && {choiceCorrect: true}),
+    }, content: parts};
+    records.push({from, to, index: content.length, count: 1, nodes: [compactSnapshot(node)]});
+    content.push(node);
+  }
+  if (!content.length) return null;
+  return {
+    type: 'orderedList',
+    attrs: {
+      latexEnvironment: environment,
+      examProvider: 'exam',
+      listVariant: {kind: 'exam-choices', mode: meta.mode, environment,
+        inline: meta.mode.startsWith('onepar')},
+      customListSource: {source: text, items: records, count: content.length},
+    },
+    content,
+  };
+}
+
 function parseAnyListBlock(text,location,customLists,definitions,depth=1) {
-  return parseListBlock(text,location,customLists,definitions,depth) ??
+  return parseExamListBlock(text, location, definitions, depth) ??
+    parseExamChoiceBlock(text, location, definitions, depth) ??
+    parseListBlock(text,location,customLists,definitions,depth) ??
     parsePackageListBlock(text,location,customLists,definitions,depth) ??
     parsePifontListBlock(text,location,customLists,definitions,depth) ??
     parseDefinitionListBlock(text,location,customLists,definitions,depth) ??
@@ -2895,6 +3058,11 @@ export function importBlock(block, options={}) {
   if(options.engine==='xelatex'&&/^\s*\\begin\{tcbraster\}/.test(block)){
     return importTcolorboxRaster(block,importChildren,options)??rawNode(block);
   }
+  if(options.engine==='xelatex'){
+    const examList=parseExamListBlock(block.trim(),null,options.environmentDefinitions,1) ??
+      parseExamChoiceBlock(block.trim(),null,options.environmentDefinitions,1);
+    if(examList)return examList;
+  }
   const textEnvironment=importTextEnvironment(block,importChildren,options);
   if(textEnvironment)return textEnvironment;
   if(options.engine==='xelatex'&&options.environmentDefinitions){
@@ -3471,6 +3639,11 @@ export function importBlocks(block, options={}, recordRange) {
   }
   if(options.engine==='xelatex'&&/^\s*\\begin\{tcbraster\}/.test(block)){
     return [importTcolorboxRaster(block,importChildren,options)??rawNode(block)];
+  }
+  if(options.engine==='xelatex'){
+    const examList=parseExamListBlock(block.trim(),null,options.environmentDefinitions,1) ??
+      parseExamChoiceBlock(block.trim(),null,options.environmentDefinitions,1);
+    if(examList)return [examList];
   }
   const textEnvironment=importTextEnvironment(block,importChildren,options);
   if(textEnvironment)return [textEnvironment];

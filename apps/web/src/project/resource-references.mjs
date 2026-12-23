@@ -1,5 +1,5 @@
 import {parseDocument} from '../../latex/document.mjs';
-import {fontspecDeclarations,mathFontDeclaration} from '../../latex/font-declarations.mjs';
+import {fontspecDeclarations,mathFontDeclaration} from '../typesetting/font-measurement.mjs';
 import {packageConfiguration,readOptionList} from '../../latex/packages.mjs';
 import {maskOpaqueSource,staticCommands} from '../../latex/source-structure.mjs';
 import {dependencyCommands} from './dependency-commands.mjs';

@@ -97,14 +97,18 @@ function canonicalChild(parent,child,index,children) {
   const crlf = /\r\n/.test(body);
   return body + (crlf ? '\r\n\r\n' : '\n\n');
 }
+function listItemCommand(item) {
+  const command = item.attrs?.itemCommand ?? '\\item';
+  const optional = item.attrs?.itemPoints != null ? item.attrs.itemPoints : item.attrs?.itemLabel;
+  return command + (optional == null ? '' : '[' + optional + ']') + ' ';
+}
 function listItemBody(item, serialize) {
   const text = serialize(item);
   if (item.type === 'descriptionItem') {
     const prefix = '\\item[' + (item.attrs?.term ?? '') + '] ';
     return text.startsWith(prefix) ? text.slice(prefix.length) : text;
   }
-  const label = item.attrs?.itemLabel;
-  const prefix = '\\item' + (label == null ? '' : '[' + label + ']') + ' ';
+  const prefix = listItemCommand(item);
   return text.startsWith(prefix) ? text.slice(prefix.length) : text;
 }
 
@@ -469,7 +473,9 @@ export function serialize(node, options) {
         ? content.replace(/\n\n(?=\\begin\{)/, '\n')
         : content;
       const label=node.attrs?.itemLabel;
-      return '\\item' + (label==null?'':'['+label+']') + ' ' + body.trim() + '\n';
+      const points=node.attrs?.itemPoints;
+      return (node.attrs?.itemCommand ?? '\\item') +
+        (points!=null?'['+points+']':label==null?'':'['+label+']') + ' ' + body.trim() + '\n';
     }
     case 'descriptionList': {
       const source = serializeSourceList(node, serialize);
