@@ -2850,6 +2850,8 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.invite-member) { padding-
 .ProseMirror [data-layout-command]{display:none;height:0;min-height:0;margin:0;padding:0;font-size:0;line-height:0;}
 .document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror [data-raw-comment]{display:none;height:0;min-height:0;margin:0;padding:0;font-size:0;line-height:0;}
 .lipsum-content{display:block;}
+/* The editing separator before generated prose must not create an anonymous line. */
+.ProseMirror-separator:has(+ .lipsum-content > .lipsum-paragraph){position:absolute;}
 .lipsum-paragraph{display:block;margin:0 0 .8em;white-space:normal;text-align:justify;hyphens:auto;}
 .lipsum-paragraph:last-child{margin-bottom:0;}
 .ProseMirror [data-appendix-start]::before{content:'\\appendix';position:absolute;right:calc(100% + 28px);font:9px/1.2 system-ui;color:var(--lineae-muted);white-space:nowrap;}
