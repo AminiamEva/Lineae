@@ -27,7 +27,7 @@ import { readPageSetup } from '../../latex/geometry.mjs';
 import { setSerializationClass } from './latex-codec.js';
 import { pageBreakAt, setHeadingBase, setNamedFontSizes } from '../../latex/blocks.mjs';
 import { readPageFurniture, pageFurnitureText, furnitureSlots, furnitureTextKey, titlepsPageMarks, explicitMarks, scrHeadingMarks, LEFTMARK_FIELD, RIGHTMARK_FIELD } from '../../latex/page-furniture.mjs';
-import { amsFrontmatter, amsPageMarks, nativeTitleSource } from '../../latex/document-metadata.mjs';
+import { amsFrontmatter, amsPageMarks, literalTitleValue, nativeTitleSource } from '../../latex/document-metadata.mjs';
 import { displayPageNumber } from '../../latex/document-numbering.mjs';
 import { readOverlayProfile,textblockMetrics,overlayEvent,resolvePageOverlays } from '../../latex/page-overlays.mjs';
 import { changedTextblocks } from './changed-textblocks.mjs';
@@ -2393,6 +2393,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // their own page, independent of that option.
     const separateTitlePage=firstTitlePage||(Boolean(maketitle)&&Boolean(profile.titlepageEnabled));
     const baseRules=[];
+    let titleBodyAdjustment=null;
     if(kernelLayout&&!profile.fonts.serif&&editable.querySelector('table [data-smallcaps]'))
       baseRules.push('.document-page .ProseMirror table [data-smallcaps]{font-family:"Latin Modern Roman Caps",var(--tex-cjk-font-family),serif;font-variant:normal!important}');
     if(kernelLayout&&maketitle&&!profile.titlepageEnabled&&
@@ -2416,10 +2417,22 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           return measured?{a:measured.a/texPx,d:measured.d/texPx}:{a:0,d:0};
         };
         if(single(title)&&single(author)){
+          const paragraph=children[0];
+          const center=listBaseGeometry?.depths?.[0];
+          const plainBody=paragraph?.matches('p')&&!paragraph.childElementCount&&Boolean(paragraph.textContent.trim());
+          const titleSource=plainBody&&center&&!profile.parskipPx&&!profile.setspace?.loaded&&sizes.linespread===1&&
+            !packageDeclarations(paragraphPreamble).some(pkg=>pkg.name==='authblk')
+            ?nativeTitleSource(paragraphPreamble+layoutBody+'\n\\end{document}\n',{allowBody:true}):null;
+          const stockTitle=titleSource?.make!=null&&Object.values(titleSource.fields).every(
+            field=>field?.value==='\\today'||literalTitleValue(field?.value)!==null)&&
+            (Object.values(titleSource.fields).some(field=>field?.commandFrom!==undefined)||
+             !layoutBody.slice(0,titleSource.make-paragraphPreamble.length).replace(/%[^\r\n]*/g,'').trim());
           const authorInk=ink(author);
           const titleD=Math.max(ink(title).d,0);
-          const authorH=Math.max(authorInk.a,.7*sizes.baselines.large);
-          const authorD=Math.max(authorInk.d,.3*sizes.baselines.large);
+          // A truly empty tabular contributes a zero-sized line in article.cls.
+          const hasAuthorBox=!stockTitle||Boolean(author.textContent.trim());
+          const authorH=hasAuthorBox?Math.max(authorInk.a,.7*sizes.baselines.large):0;
+          const authorD=hasAuthorBox?Math.max(authorInk.d,.3*sizes.baselines.large):0;
           const authorGlue=sizes.baselines.large-titleD-authorH<0
             ?.5*sizes.large:sizes.baselines.large-titleD-authorH;
           const titleToAuthor=titleD+1.5*sizes.normalsize+authorGlue+authorH;
@@ -2427,7 +2440,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           baseRules.push('.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) > #document-meta .doc-author{margin-top:'+
             (titleToAuthor*texPx+lineBoxAscent(title)-parseFloat(titleStyle.lineHeight)-
               lineBoxAscent(author)).toFixed(4)+'px}');
-          if(date?.textContent.trim()&&single(date)){
+          const dateText=date?.textContent.trim();
+          const singleDate=Boolean(dateText&&single(date));
+          if(singleDate){
             const dateH=Math.max(ink(date).a,0);
             const dateGlue=sizes.baselines.normalsize-authorD-dateH<0
               ?1:sizes.baselines.normalsize-authorD-dateH;
@@ -2435,6 +2450,12 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             baseRules.push('.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) > #document-meta .doc-date{margin-top:'+
               (authorToDate*texPx-parseFloat(authorStyle.lineHeight)-lineBoxAscent(date)+
                 lineBoxAscent(author)).toFixed(4)+'px}');
+          }
+          if(stockTitle&&(!dateText||singleDate)){
+            // Leaving center adds the list skips, then \@maketitle adds 1.5em.
+            // The first normal paragraph still receives interline glue.
+            titleBodyAdjustment={meta,paragraph,lastLine:singleDate?date:author,
+              gap:center.topsep+center.partopsep+(1.5*sizes.normalsize+sizes.baselines.normalsize)*texPx};
           }
         }
       }
@@ -2904,6 +2925,15 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       }
     }
     setPaginationRules(baseRules.join('\n'));
+    if(titleBodyAdjustment){
+      const {meta,paragraph,lastLine,gap}=titleBodyAdjustment;
+      const zoom=layoutScale(page);
+      const currentGap=(paragraph.getBoundingClientRect().top-lastLine.getBoundingClientRect().top)/zoom+
+        lineBoxAscent(paragraph)-lineBoxAscent(lastLine);
+      const margin=parseFloat(getComputedStyle(meta).marginBottom)+gap-currentGap;
+      baseRules.push('.document-page > #document-meta{margin-bottom:'+margin.toFixed(4)+'px}');
+      setPaginationRules(baseRules.join('\n'));
+    }
     if(tocMetaAdjustment){
       const {meta,title,date,selector,expectedGap}=tocMetaAdjustment;
       const zoom=layoutScale(page);

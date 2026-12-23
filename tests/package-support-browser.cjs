@@ -304,9 +304,13 @@ After paragraph.
   let source=original;
   if(placement==='top')source=source.replace('Before paragraph.','\\section{Entry}\nBefore paragraph.')
     .replace('figure}[H]','figure}[t]');
-  if(placement==='titled-bottom')source=source.replace('\\begin{document}',
-    '\\title{Sample title}\n\\author{}\n\\date{}\n\\begin{document}\n\\maketitle')
-    .replace('figure}[H]','figure}[b]');
+  const titled=placement==='titled-bottom'||placement==='titled-dated-bottom';
+  if(titled){
+    const date=placement==='titled-dated-bottom'?'Dateword':'';
+    source=source.replace('\\begin{document}',
+      '\\title{Sample title}\n\\author{}\n\\date{'+date+'}\n\\begin{document}\n\\maketitle')
+      .replace('figure}[H]','figure}[b]');
+  }
   await page.locator('#file').setInputFiles({name:'caption-only.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
   const body=page.locator('.document-page .ProseMirror');
   const figure=body.locator('figure.document-image');
@@ -346,9 +350,12 @@ After paragraph.
     assert.ok(Math.abs(anchors[1]-88.986)<1,engine+' top float baseline '+anchors[1]);
     return;
   }
-  if(placement==='titled-bottom'){
+  if(titled){
     assert.ok(anchors[1]>anchors[2],engine+' orders a bottom float after text on the title sheet');
     assert.ok(Math.abs(anchors[1]-717.897)<1,engine+' bottom float baseline '+anchors[1]);
+    const [first,last]=placement==='titled-dated-bottom'?[211.477,223.432]:[189.559,201.514];
+    assert.ok(Math.abs(anchors[0]-first)<1,engine+' first baseline after the title '+anchors[0]);
+    assert.ok(Math.abs(anchors[2]-last)<1,engine+' second baseline after the title '+anchors[2]);
     return;
   }
   assert.ok(Math.abs((anchors[1]-anchors[0])-31.99)<1,engine+' caption baseline distance '+(anchors[1]-anchors[0]));
@@ -441,7 +448,7 @@ Reference paragraph.
       const captionPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
       try{await checkCaptionOnly(captionPage,engine,'http://127.0.0.1:'+server.address().port);}
       finally{await captionPage.close();}
-      for(const placement of ['top','titled-bottom']){
+      for(const placement of ['top','titled-bottom','titled-dated-bottom']){
         const floatPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
         try{await checkCaptionOnly(floatPage,engine,'http://127.0.0.1:'+server.address().port,placement);}
         finally{await floatPage.close();}
