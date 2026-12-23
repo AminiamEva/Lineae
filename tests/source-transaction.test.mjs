@@ -37,6 +37,29 @@ test('a new wrapper and its next edits reuse the same authored paragraph and del
   assert.equal(projection.text,original);
   change(original.replace('changed','again'));
 });
+test('a structural edit transfers only the selected owners and keeps the next edit writable',()=>{
+  const source=wrap('\\unknown{keep}\r\n\r\nOne \\emph{word}\r\n\r\nTwo % note');
+  const list=wrap('\\unknown{keep}\r\n\r\n\\begin{itemize}\r\n\\item One \\emph{word}\r\n\\item Two % note\r\n\\end{itemize}');
+  const converted=prepareSourceTransaction(sourceProjection(source,doc(source)),doc(list));
+  assert.equal(converted?.draft,list);
+  assert.equal(apply(source,converted.changes),list);
+  const edited=list.replace('word','edited');
+  assert.equal(prepareSourceTransaction(converted.projection,doc(edited))?.draft,edited);
+  const mixed=wrap('One\r\n\r\n\\section{Title}\r\n\r\nTwo');
+  const replacement=prepareSourceTransaction(sourceProjection(mixed,doc(mixed)),doc(wrap('New')));
+  assert.equal(replacement?.draft,wrap('New'));
+  assert.equal(prepareSourceTransaction(sourceProjection(source,doc(source)),doc(wrap('New'))),null);
+});
+
+test('clearing a paragraph with a comment leaves a writable caret before the comment',()=>{
+  const source=wrap('One % note\r\n\r\nTwo');
+  const empty={type:'doc',content:[{type:'paragraph'}]};
+  const cleared=prepareSourceTransaction(sourceProjection(source,doc(source)),empty);
+  assert.equal(cleared?.draft.trim().includes('% note'),true);
+  const typed=standaloneParagraphDraft(cleared.draft,cleared.projection,JSON.stringify(empty),empty,doc(wrap('New')),0);
+  assert.equal(typed?.draft,cleared.draft.replace('% note','New% note'));
+});
+
 test('cutting across pages leaves a writable paragraph and keeps surrounding source',()=>{
   const source=wrap('A\r\n\r\n\\newpage\r\n\r\nB');
   const empty={type:'doc',content:[{type:'paragraph'}]};

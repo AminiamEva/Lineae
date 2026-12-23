@@ -1,4 +1,5 @@
 import {icon} from '../editor/icons.js';
+import {placeWindowClose} from './window-controls.mjs';
 
 export function createModuleWindow(id,labels,glyph) {
   const dialog=document.createElement('dialog');
@@ -23,6 +24,7 @@ export function createModuleWindow(id,labels,glyph) {
   close.append(icon('close'));
   close.onclick=()=>dialog.close();
   caption.append(heading,close);
+  placeWindowClose(close);
   dialog.append(caption);
   return dialog;
 }

@@ -161,7 +161,7 @@ button,.open { border-radius:var(--ui-button-radius,9px); }
   padding-inline:9px;
   font:12px/1.4 system-ui,sans-serif;
 }
-:where([data-ui-search=compact]) [data-ui-control=search]:focus-within {
+html[data-tab-navigation] :where([data-ui-search=compact]) [data-ui-control=search]:focus-within {
   outline:2px solid var(--ui-search-focus,var(--lineae-focus));
 }
 :where([data-ui-search=compact]) [data-ui-control=search] > .ui-icon {
@@ -707,6 +707,10 @@ html[data-mac-controls] .mac-window-close::before {
 html[data-mac-controls] .mac-window-close:is(:hover,:focus-visible)::after {
   content:""; position:absolute; inset:9px; background:linear-gradient(45deg,transparent 42%,#67211e 42% 58%,transparent 58%),linear-gradient(-45deg,transparent 42%,#67211e 42% 58%,transparent 58%);
 }
-html[data-mac-controls] .document-find-close svg { visibility:hidden; }
+html[data-mac-controls] .mac-window-close svg { visibility:hidden; }
+html[data-mac-controls] .module-caption { justify-content:flex-start; }
+html:not([data-tab-navigation]) :is(button,select,input,textarea,summary,[tabindex]):focus:not(.ProseMirror-selectednode) {
+  outline:none !important;
+}
 html[data-mac-controls] .cm-search button[name=close] { left:4px; right:auto; }
 html[data-mac-controls] .cm-search { padding-left:26px; }

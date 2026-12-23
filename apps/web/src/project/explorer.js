@@ -109,7 +109,7 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     sessions.ensureIdle();
     capture();
     if(!unchanged())return false;
-    return choice==='discard'||Boolean(await save());
+    return choice==='discard'||Boolean(await save({all:true}));
   }
   async function activate(id) {
     sessions.ensureIdle();
@@ -193,13 +193,22 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     if(previous)await releaseOwner(previous);
     return seeded;
   }
-  async function save({automatic=false}={}) {
+  async function save({automatic=false,all=false}={}) {
+    sessions.ensureIdle();
     const snapshot=await sessions.prepareSave({automatic});
     if(!snapshot)return;
     sessions.clearFileConflict();
     const file = project.file(project.activeFileId);
     project.edit(file.id,snapshot.original);
-    const saveIds=sessions.saveFileIds?.()??[file.id];
+    const saveIds=new Set([file.id,...(sessions.saveFileIds?.()??[])]);
+    for(const target of project.files.values()){
+      if(target.dirty&&target.saveWith===file.id)saveIds.add(target.id);
+    }
+    // Include both sides of a cross-file transaction, even after switching views.
+    const groups=new Set([...saveIds].map(id=>project.file(id).writeGroup).filter(Boolean));
+    for(const target of project.files.values()){
+      if(target.dirty&&(all||groups.has(target.writeGroup)))saveIds.add(target.id);
+    }
     const snapshots=new Map();
     if(file.dirty||file.missing||file.externalChanged||snapshot.text!==file.saved)snapshots.set(file.id,snapshot.text);
     for(const id of saveIds){
@@ -216,7 +225,7 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
       snapshot.commit();
     }
     capture();
-    const pending=[...project.files.values()].some(target=>target.dirty);
+    const pending=[...project.files.values()].some(target=>target.dirty&&(all||saveIds.has(target.id)||snapshots.has(target.id)));
     message.textContent=failures.length
       ? (saved.size?t('已保存；部分草稿仍未写入','Saved; some drafts were retained'):t('有草稿仍未写入','Some drafts were retained'))+
         ' · '+failures.map(({file,error})=>`${file.path} · ${error.message}`).join(' · ')
@@ -229,11 +238,11 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
       sessions.reportSaveConflict(error,file.path,{
         copy:forFile(()=>{capture();return sessions.saveProjectCopy(current,file);}),
         reload:forFile(()=>reloadFile(file.id)),
-        retry:forFile(save),
+        retry:forFile(()=>save({all})),
       });
     }else if(failures.length)sessions.error(message.textContent);
     render();
-    return !failures.length&&!dirty();
+    return !failures.length&&!pending;
   }
   async function close(beforeCommit) {
     sessions.ensureIdle();
@@ -383,7 +392,7 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
   }
   button(filePanel ?? footer,['打开工程','Open project'],()=>open(false),'project-open');
   button(filePanel ?? footer,['新建工程','New project'],()=>open('create'),'project-new');
-  button(actions,['保存','Save'],save,'project-save');
+  button(actions,['全部保存','Save all'],()=>save({all:true}),'project-save');
   button(actions,['关闭工程','Close project'],close,'project-close');
   const emptyState=document.createElement('div');emptyState.className='project-empty';
   button(emptyState,['新建/打开工程','New/Open project'],()=>open(true),'project-new-empty');

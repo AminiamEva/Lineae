@@ -117,7 +117,7 @@ export class Project {
       file.revision=(file.revision??0)+1;
       file.dirty=source!==file.saved;
       this.scan(file);
-      if(!file.dirty)delete file.writeGroup;
+      if(!file.dirty){delete file.writeGroup;delete file.saveWith;}
       else if(file.writeGroup)linked.add(file.writeGroup);
     }
     if(edits.length>1){
@@ -318,7 +318,7 @@ export class Project {
     file.bytes = bytes;
     file.saved = draft;
     file.dirty = file.draft !== draft;
-    if(!file.dirty)delete file.writeGroup;
+    if(!file.dirty){delete file.writeGroup;delete file.saveWith;}
     this.checkpoint();
   }
   get tree() { return directoryTree(this.files.values(), this.directories); }
@@ -348,6 +348,7 @@ export class Project {
     const text = decode(bytes);
     if((file.revision ?? 0)!==revision)throw new Error('Draft changed while reloading; kept your edits');
     delete file.writeGroup;
+    delete file.saveWith;
     Object.assign(file,{bytes, saved:text, draft:text, dirty:false, session:null, missing:false, externalChanged:false, hadBom:hasBom(bytes)});
     this.scan(file); this.resolveDependencies();
     this.checkpoint();
