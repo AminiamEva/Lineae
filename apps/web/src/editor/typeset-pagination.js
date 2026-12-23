@@ -4218,6 +4218,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const opticalFootnotes=stockColumnNotes?getComputedStyle(page).getPropertyValue('--tex-table-footnotesize-family').trim():'';
     const footnoteFamily = opticalFootnotes || getComputedStyle(editable).fontFamily || 'serif';
     const footnoteCanvas = document.createElement('canvas').getContext('2d');
+    // Match TeX's fractional advances when measuring and painting small notes.
+    if (stockColumnNotes && footnoteCanvas) footnoteCanvas.textRendering = 'geometricPrecision';
+
     const measureFootnote = (text, style) => {
       if (!footnoteCanvas) return String(text ?? '').length * (style?.fontSize ?? footnoteFontPx) * .5;
       footnoteCanvas.font = (style?.fontSize ?? footnoteFontPx) + 'px ' + footnoteFamily;
@@ -5236,7 +5239,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           ';height:'+(ruleHeight+areaHeight).toFixed(3)+
           'px;font-size:'+footnoteFontPx.toFixed(3)+'px;line-height:'+footnoteBaselinePx.toFixed(3)+
           'px;pointer-events:none;';
-        if(useColumnNotes)layer.style.fontFamily=footnoteFamily;
+        if (useColumnNotes) {
+          layer.style.fontFamily = footnoteFamily;
+          layer.style.textRendering = 'geometricPrecision';
+        }
         const rule=document.createElement('div');
         rule.style.cssText='position:absolute;left:0;top:0;border-top:0.4pt solid currentColor;width:40%';
         layer.append(rule);

@@ -562,7 +562,8 @@ async function checkColumnFootnotes(page,engine,url){
   assert.ok(Math.abs(layout.first.x-34.272)<.2&&Math.abs(layout.second.x-145.853)<.2,
     engine+' places the notes below their own columns');
   assert.ok(Math.abs(layout.first.y-layout.second.y)<.2,engine+' aligns the two equally tall note areas');
-  assert.ok(Math.abs(layout.first.width-48.371)<.2,engine+' uses the footnotesize optical font');
+  assert.ok(Math.abs(layout.first.width-48.371)<.2,
+    engine+' matches the native footnote word width, measured '+layout.first.width.toFixed(3)+' bp');
   await checkSource(page,original);
 }
 
