@@ -40,6 +40,34 @@ class AccountTests(TestCase):
         self.assertFalse(self.call("me").json()["github"])
         self.assertEqual(self.call("github/start").status_code, 404)
 
+    @override_settings(COLLAB_ORIGIN=PUBLIC)
+    def test_public_site_cannot_be_enabled_as_a_room(self):
+        for action in ("login", "me", "resolve"):
+            self.assertEqual(self.call(action, self.credentials, origin=PUBLIC).status_code, 403)
+
+    @override_settings(COLLAB_ORIGIN="https://room.test")
+    def test_room_requires_existing_active_account(self):
+        origin = "https://room.test"
+        for route in ("register", "signup", "github/start"):
+            self.assertEqual(self.call(route, self.credentials, origin=origin).status_code, 404)
+        self.assertEqual(self.call("login", {**self.credentials, "username": "unknown"}, origin=origin).status_code, 401)
+        self.assertEqual(get_user_model().objects.count(), 1)
+        token = self.call("login", self.credentials, origin=origin).json()["token"]
+        self.assertEqual(self.call("me", token=token, origin=origin).status_code, 200)
+        member = get_user_model().objects.create_user(username="member")
+        lookup = {"username": member.username}
+        self.assertEqual(self.call("resolve", lookup, token, origin).json(),
+                         {"id": str(member.pk), "username": member.username})
+        self.assertEqual(self.call("resolve", lookup, token, WEB).status_code, 404)
+        self.assertEqual(self.call("resolve", lookup, origin=origin).status_code, 401)
+        member.is_active = False
+        member.save()
+        self.assertEqual(self.call("resolve", lookup, token, origin).status_code, 404)
+        self.admin.is_active = False
+        self.admin.save()
+        self.assertEqual(self.call("me", token=token, origin=origin).status_code, 401)
+        self.assertEqual(self.call("login", self.credentials, origin=origin).status_code, 401)
+
     def test_session(self):
         self.assertEqual(self.call("register", self.credentials).status_code, 404)
         self.assertEqual(self.call("login", self.credentials, origin="https://other.test").status_code, 403)

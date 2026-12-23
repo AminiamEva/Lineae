@@ -2,6 +2,8 @@
 // classes: each entry records the size metrics and the class page registers
 // that the class sets itself. Options outside an allow-list keep the display
 // fallback so an unverified class option never poses as a class layout.
+import { EXAM_CLASS, examClassProfile, examOptionSupported } from './exam-class.mjs';
+
 const IN = 72.27;
 const CM = IN / 2.54;
 const round5 = value => Math.round(value * 1e5) / 1e5;
@@ -452,6 +454,7 @@ function seminarProfile(options) {
 }
 
 const SPECIALIZED = {
+  [EXAM_CLASS]: { allowed: examOptionSupported, profile: options => examClassProfile(EXAM_CLASS, options) },
   beamer: { allowed: option => BEAMER_BARE.has(option) || /^(?:aspectratio|hyperref|xcolor|usepdftitle)\s*=/i.test(option), profile: beamerProfile },
   ieeetran: { allowed: option => IEEE_OPTIONS.has(option), profile: ieeeTranProfile },
   elsarticle: { allowed: option => ELS_OPTIONS.has(option), profile: elsarticleProfile },

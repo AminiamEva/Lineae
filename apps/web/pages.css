@@ -175,7 +175,7 @@ main { padding:125px 24px 60px; overflow:auto; }
 .document-page[data-caption-language="zh"] .document-image figcaption[data-caption-numbered="true"] .document-caption-label::before { content:"图 " counter(lineae-figure) attr(data-caption-label-delim, ":"); }
 .document-image .document-caption-text { display:inline; overflow-wrap:anywhere; }
 /* Once TeX supplies the line breaks, keep the label on the first line too. */
-.document-page[data-engine="xelatex"] figcaption:has(> .document-caption-text > [data-tex-caption-box]) { white-space:nowrap; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) figcaption:has(> .document-caption-text > [data-tex-caption-box]) { white-space:nowrap; }
 .toc-entry-text math-field { min-width:0; pointer-events:none; }
 .toc-entry-text math-field,
 .document-caption-text math-field,
@@ -261,8 +261,8 @@ main { padding:125px 24px 60px; overflow:auto; }
 [data-text-command="LaTeX"],[data-text-command="TeX"] { position:relative; white-space:nowrap; }
 .tex-logo-a { position:relative; top:-.32em; font-size:.72em; line-height:0; text-transform:uppercase; margin-inline:-.23em -.1em; }
 .tex-logo-e { position:relative; top:.21em; text-transform:uppercase; margin-inline:-.14em -.09em; }
-.document-page[data-engine="xelatex"] .tex-logo-a { font-size:var(--tex-script-size,.7em); margin-inline:-.514285714em -.214285714em; }
-.document-page[data-engine="xelatex"] .tex-logo-e { top:.5ex; margin-inline:-.1667em -.125em; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .tex-logo-a { font-size:var(--tex-script-size,.7em); margin-inline:-.514285714em -.214285714em; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .tex-logo-e { top:.5ex; margin-inline:-.1667em -.125em; }
 .ProseMirror h1 { font-size:1.7em; }
 .ProseMirror h2 { font-size:1.4em; }
 /* Lists reserve the TeX text column. \itemindent shifts only the first line of
@@ -372,13 +372,13 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
 .ProseMirror .selectedCell { background:var(--lineae-selection); }
 .ProseMirror table[data-border-mode="grid"] :is(td,th) { border-width:var(--table-rule-width); }
 .ProseMirror :is(td,th)[data-tblr-style] { font-weight:var(--tblr-font-weight,inherit); font-style:var(--tblr-font-style,inherit); }
-.document-page[data-engine="xelatex"] .ProseMirror table[data-standard-tabular] :is(td,th) { box-sizing:content-box; }
-.document-page[data-engine="xelatex"] .ProseMirror [data-tex-collect-box="fbox"] > p {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror table[data-standard-tabular] :is(td,th) { box-sizing:content-box; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror [data-tex-collect-box="fbox"] > p {
   display:inline-block;
   border:calc(.4 * 1in / 72.27) solid currentColor;
   padding:calc(3 * 1in / 72.27);
 }
-.document-page[data-engine="xelatex"] .ProseMirror table[data-standard-tabular] :is(td,th)[data-tblr-style*='"whiteSpace":"nowrap"'] > p {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror table[data-standard-tabular] :is(td,th)[data-tblr-style*='"whiteSpace":"nowrap"'] > p {
   contain:inline-size;
   white-space:nowrap;
 }
@@ -441,21 +441,21 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
   margin-block-end:.25em;
 }
 .ProseMirror blockquote[data-latex-environment="appendices"] { margin:0; }
-.document-page[data-engine="xelatex"] .ProseMirror blockquote[data-tabbing-source] {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote[data-tabbing-source] {
   display:flow-root;position:relative;margin:0;
 }
-.document-page[data-engine="xelatex"] .ProseMirror blockquote[data-tabbing-row] {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote[data-tabbing-row] {
   position:relative;margin:0;padding:0;border:0;
   min-height:var(--tabbing-row-height,var(--tex-line-height));
 }
-.document-page[data-engine="xelatex"] .ProseMirror blockquote[data-tabbing-hidden] {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote[data-tabbing-hidden] {
   position:absolute;visibility:hidden;pointer-events:none;min-height:0;
 }
-.document-page[data-engine="xelatex"] .ProseMirror blockquote[data-tabbing-row] > p {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote[data-tabbing-row] > p {
   display:block;width:max-content;max-width:none;white-space:nowrap;
   position:absolute;margin:0;text-indent:0;text-align:left;
 }
-.document-page[data-engine="xelatex"] .ProseMirror blockquote[data-tabbing-row] .math-inline math-field {margin-block:-.4em;}
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote[data-tabbing-row] .math-inline math-field {margin-block:-.4em;}
 /* \appendixpage: chapter classes use a part-like page title, article classes a
    part-like in-flow heading. Both print \appendixpagename, not \appendixtocname. */
 .ProseMirror blockquote[data-appendix-page-title]:not([data-appendix-page-mode="chapter"])::before {
@@ -481,10 +481,10 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
 .ProseMirror blockquote[data-latex-environment="heading"] { margin-block:0 .5em; }
 .ProseMirror blockquote[data-latex-environment="subsect"]::before { content:"Subsection " attr(data-environment-heading); display:block; font-weight:700; }
 .ProseMirror blockquote[data-latex-environment="subsec"]::before { content:attr(data-environment-heading) "."; display:block; font-style:italic; }
-.document-page[data-engine="xelatex"] .ProseMirror blockquote:is([data-latex-environment="spacing"],[data-latex-environment="doublespace"],[data-latex-environment="fullwidth"],[data-latex-environment="center*"],[data-latex-environment="tightcenter"]) { margin:0; }
-.document-page[data-engine="xelatex"] .ProseMirror blockquote:is([data-latex-environment="spacing"],[data-latex-environment="doublespace"],[data-latex-environment="fullwidth"]) > p[data-indent="true"] { text-indent:var(--tex-paragraph-indent); }
-.document-page[data-engine="xelatex"] .ProseMirror blockquote[data-latex-environment="fullwidth"] > p:first-child { text-indent:0; }
-.document-page[data-engine="xelatex"] .ProseMirror blockquote[data-environment-color] { margin:0; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote:is([data-latex-environment="spacing"],[data-latex-environment="doublespace"],[data-latex-environment="fullwidth"],[data-latex-environment="center*"],[data-latex-environment="tightcenter"]) { margin:0; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote:is([data-latex-environment="spacing"],[data-latex-environment="doublespace"],[data-latex-environment="fullwidth"]) > p[data-indent="true"] { text-indent:var(--tex-paragraph-indent); }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote[data-latex-environment="fullwidth"] > p:first-child { text-indent:0; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote[data-environment-color] { margin:0; }
 /* A definition that only adds \vspace*{\fill} at both ends (memoir midpage).
    The content occupies at least one text block and is centred in it. */
 .ProseMirror blockquote[data-environment-fill="true"] {
@@ -503,19 +503,19 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
 .ProseMirror blockquote[data-latex-environment="vplace"]::before { flex-grow:var(--vplace-before,1); }
 .ProseMirror blockquote[data-latex-environment="vplace"]::after { flex-grow:var(--vplace-after,1); }
 .ProseMirror blockquote[data-latex-environment="vplace"] > * { flex:0 0 auto; }
-.document-page[data-engine="xelatex"] .ProseMirror > blockquote[data-latex-environment="vplace"] {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror > blockquote[data-latex-environment="vplace"] {
   min-block-size:calc(var(--page-height,297mm) - var(--page-margin-top,22mm) - var(--page-margin-bottom,22mm));
 }
-.document-page[data-engine="xelatex"] .ProseMirror blockquote:is([data-latex-environment="articleside"],[data-latex-environment="EnvFullwidth"]) { break-inside:avoid; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote:is([data-latex-environment="articleside"],[data-latex-environment="EnvFullwidth"]) { break-inside:avoid; }
 .ProseMirror blockquote[data-latex-environment="quote"],
 .ProseMirror blockquote[data-latex-environment="quotation"] { margin-inline:2.5em; }
 .ProseMirror blockquote[data-latex-environment="quotation"] > p { text-indent:var(--tex-paragraph-indent); }
 .ProseMirror blockquote[data-latex-environment="quote"] > p { text-indent:0; }
 /* Plain blockquotes serialize as the LaTeX quote environment. */
-.document-page[data-engine="xelatex"] .ProseMirror blockquote:not([data-latex-environment],[data-tabbing-source],[data-tabbing-row],[data-appendix-page-title]) {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote:not([data-latex-environment],[data-tabbing-source],[data-tabbing-row],[data-appendix-page-title]) {
   border:0; padding:0; margin-inline:var(--list-leftmargin-1,2.5em);
 }
-.document-page[data-engine="xelatex"] .ProseMirror blockquote:not([data-latex-environment],[data-tabbing-source],[data-tabbing-row],[data-appendix-page-title]) > p { text-indent:0; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote:not([data-latex-environment],[data-tabbing-source],[data-tabbing-row],[data-appendix-page-title]) > p { text-indent:0; }
 /* article verse: \leftmargin 1.5em, \itemindent -1.5em, \parindent 0. */
 .ProseMirror blockquote[data-latex-environment="verse"] > p,
 .ProseMirror blockquote[data-latex-environment="altverse"] > p,
@@ -524,11 +524,11 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
   padding-inline-start:1.5em;
   text-indent:-1.5em;
 }
-.document-page[data-engine="xelatex"] .ProseMirror blockquote[data-latex-environment="verse"] > p {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote[data-latex-environment="verse"] > p {
   margin-inline:4em 2.5em;
   padding-inline-start:0;
 }
-.document-page[data-engine="xelatex"] .ProseMirror blockquote[data-latex-environment="verse"] > p + p {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote[data-latex-environment="verse"] > p + p {
   margin-block-start:var(--list-parsep-1);
 }
 .ProseMirror blockquote[data-latex-environment="flushleft"],
@@ -606,11 +606,11 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
 .citation-panel [data-state="error"] { color:var(--lineae-error); }
 .editor-dialog-actions { display:flex; justify-content:flex-end; gap:8px; }
 #document-meta { margin:2em 0 1.5em; display:flex; flex-direction:column; align-items:center; text-align:center; gap:1.5em; }
-.document-page[data-engine="xelatex"] #document-meta { row-gap:0; }
-.document-page[data-engine="xelatex"][data-document-class="article"] #document-meta .doc-title { font-family:var(--tex-optical-17),var(--tex-cjk-font-family),serif; }
-.document-page[data-engine="xelatex"][data-document-class="article"] #document-meta :is(.doc-author,.doc-date) { font-family:var(--tex-optical-12),var(--tex-cjk-font-family),serif; }
-.document-page[data-engine="xelatex"] #document-meta .doc-author { margin-top:calc(1.5 * var(--tex-font-size)); }
-.document-page[data-engine="xelatex"] #document-meta .doc-date { margin-top:var(--tex-font-size); }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) #document-meta { row-gap:0; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"])[data-document-class="article"] #document-meta .doc-title { font-family:var(--tex-optical-17),var(--tex-cjk-font-family),serif; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"])[data-document-class="article"] #document-meta :is(.doc-author,.doc-date) { font-family:var(--tex-optical-12),var(--tex-cjk-font-family),serif; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) #document-meta .doc-author { margin-top:calc(1.5 * var(--tex-font-size)); }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) #document-meta .doc-date { margin-top:var(--tex-font-size); }
 #document-meta .doc-title { font-size:var(--tex-meta-title-size,1.728em); font-weight:400; line-height:1.2; min-height:1.2em; }
 #document-meta .doc-author { font-size:var(--tex-meta-author-size,1.2em); opacity:1; line-height:1.2; min-height:1.2em; }
 #document-meta :is(.doc-title,.doc-author) { white-space:pre-wrap; }
@@ -676,8 +676,8 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
   margin:0 0 0 .15em;
 }
 .ProseMirror .toc-leader[data-toc-leader="none"] { display:none; }
-.document-page[data-engine="xelatex"] .toc-entry[data-toc-page-numbers="true"] { padding-right:0; }
-.document-page[data-engine="xelatex"] .toc-leader[data-toc-leader="dots"] { margin-left:0; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .toc-entry[data-toc-page-numbers="true"] { padding-right:0; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .toc-leader[data-toc-leader="dots"] { margin-left:0; }
 .ProseMirror .toc-leader[data-toc-leader="rule"] {
   align-self:center;
   height:0;
@@ -715,7 +715,7 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
 .ProseMirror [data-savebox-declaration],
 .ProseMirror [data-savebox-visible] > [data-savebox-source],
 .ProseMirror [data-kernel-savebox]:not([data-savebox-visible]) > [data-savebox-preview] { display:none; }
-.document-page[data-engine="xelatex"] .ProseMirror > pre[data-savebox-visible] {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror > pre[data-savebox-visible] {
   font:inherit; margin:0 0 0 var(--tex-paragraph-indent); padding:0; background:none; white-space:nowrap;
 }
 .ProseMirror pre[data-xelatex-opaque="include"]:has([data-comment-preview]) { margin:0; padding:0; background:none; font:inherit; white-space:normal; }
@@ -723,16 +723,16 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
 .ProseMirror [data-xelatex-opaque="include"] [data-comment-preview],
 .ProseMirror [data-xelatex-opaque="include"] [data-comment-preview] > span { display:block; text-indent:var(--tex-paragraph-indent); }
 .ProseMirror [data-opaque-status],
-.document-page[data-engine="xelatex"] .ProseMirror [data-opaque-source] { display:none; }
-.document-page[data-engine="xelatex"] .ProseMirror [data-opaque-status] { display:inline; }
-.document-page[data-engine="xelatex"] .ProseMirror [data-opaque-positioned] { position:relative; box-sizing:border-box; margin:0; padding:0; }
-.document-page[data-engine="xelatex"] .ProseMirror [data-opaque-positioned] [data-opaque-status] { position:absolute; inset:.3em auto auto .6em; }
-.document-page[data-engine="xelatex"] .ProseMirror [data-opaque-positioned] [data-opaque-unavailable] { display:none; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror [data-opaque-source] { display:none; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror [data-opaque-status] { display:inline; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror [data-opaque-positioned] { position:relative; box-sizing:border-box; margin:0; padding:0; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror [data-opaque-positioned] [data-opaque-status] { position:absolute; inset:.3em auto auto .6em; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror [data-opaque-positioned] [data-opaque-unavailable] { display:none; }
 .ProseMirror [data-appendices-preview] { display:none; }
-.document-page[data-engine="xelatex"] .ProseMirror pre[data-opaque-positioned] { font:inherit; background:none; white-space:normal; }
-.document-page[data-engine="xelatex"] .ProseMirror pre[data-opaque-positioned] [data-opaque-status] { display:none; }
-.document-page[data-engine="xelatex"] .ProseMirror [data-opaque-positioned] [data-appendices-preview] { display:block; padding-block-start:var(--appendices-space); }
-.document-page[data-engine="xelatex"] .ProseMirror [data-opaque-positioned] [data-appendices-preview] > span { display:block; text-indent:var(--tex-paragraph-indent); }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror pre[data-opaque-positioned] { font:inherit; background:none; white-space:normal; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror pre[data-opaque-positioned] [data-opaque-status] { display:none; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror [data-opaque-positioned] [data-appendices-preview] { display:block; padding-block-start:var(--appendices-space); }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror [data-opaque-positioned] [data-appendices-preview] > span { display:block; text-indent:var(--tex-paragraph-indent); }
 .document-status {
   position:fixed;
   inset:auto 6px var(--document-status-offset);
@@ -869,7 +869,8 @@ body.native-tex-rich-edit main:not(.native-formula-edit) .ProseMirror:has([data-
   font-family:var(--tex-font-family,"Latin Modern Roman"),"FandolSong",serif;
 }
 html:has(body.native-tex-primary-open) { overflow:hidden; }
-.native-tex-hybrid .document-page .ProseMirror[data-native-ctex][data-native-article-sections] > h1 {
+/* The editable native heading follows the size selected by the CTeX preset. */
+body.native-tex-hybrid .document-page .ProseMirror[data-native-ctex][data-native-article-sections] > h1 {
   font-size:var(--native-ctex-section);
 }
 #native-tex-preview[data-primary=true]:not([data-split]) .native-tex-pages { overflow:visible; }
@@ -1131,7 +1132,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
   font-variant-caps:normal!important;
 }
 @font-face { font-family:"Latin Modern Mono"; src:url("./assets/fonts/latin-modern/lmmono10-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
-@font-face { font-family:"Latin Modern Math"; src:url("./vendor/mp-tikz-wasm/bundles/otf-fonts/files/fonts/opentype/public/lm-math/latinmodern-math.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; }
+@font-face { font-family:"Latin Modern Math"; src:url("./assets/fonts/latin-modern-math/latinmodern-math.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; }
 @font-face { font-family:"Lineae Math Italic 12"; src:url("./assets/fonts/computer-modern/lineae-math-italic-12.otf") format("opentype"); font-style:italic; font-weight:400; font-display:swap; }
 @font-face { font-family:"Lineae Math Italic 10"; src:url("./assets/fonts/computer-modern/lineae-math-italic-10.otf") format("opentype"); font-style:italic; font-weight:400; font-display:swap; }
 @font-face { font-family:"Lineae Math Italic 8"; src:url("./assets/fonts/computer-modern/lineae-math-italic-8.otf") format("opentype"); font-style:italic; font-weight:400; font-display:swap; }
@@ -1149,9 +1150,8 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
    symbol font; the Lineae subsets omit < > so fall back to the same design. */
 @font-face { font-family:"Latin Modern Roman 12 ASCII"; src:url("./assets/fonts/latin-modern/lmroman12-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0020-007E; }
 
-/* XeLaTeX picks the Latin Modern optical size face from the requested size
-   (eu1lmr.fd); --tex-optical-* is only set for xelatex pages, and a missing
-   var makes the whole declaration inherit, leaving other engines untouched. */
+/* XeLaTeX and LuaLaTeX pick the Latin Modern optical face for the requested
+   size. Other profiles inherit when --tex-optical-* is unset. */
 [data-tex-size="5"] { font-family:var(--tex-optical-5),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
 [data-tex-size="6"] { font-family:var(--tex-optical-6),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
 [data-tex-size="7"] { font-family:var(--tex-optical-7),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
@@ -1298,22 +1298,25 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
   text-align:center;
   pointer-events:none;
 }
+/* Measure natural height without invalidating an inherited property on every descendant. */
+.document-page[data-pagination-measuring] > #editor,
+.document-page[data-pagination-measuring] .ProseMirror { min-height:1.2em; }
 .document-page[data-pagination-measuring] .pagination-line-break { display:none; }
 .document-page[data-pagination-measuring] .pagination-line-shift { position:static!important; }
 .document-page .ProseMirror :is(p,li,td,th) { text-align:justify; hyphens:auto; }
 .document-page .ProseMirror p { margin:var(--tex-parskip) 0; }
 .document-page[data-engine="xelatex"] .ProseMirror p:not([data-tex-paragraph]) { white-space:normal; }
-.document-page[data-engine="xelatex"] .ProseMirror p[data-baseline-space]:is(:empty,:has(>br.ProseMirror-trailingBreak:only-child)) {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror p[data-baseline-space]:is(:empty,:has(>br.ProseMirror-trailingBreak:only-child)) {
   margin:0;
   line-height:calc(var(--tex-line-height) * var(--baseline-space));
 }
 .document-page .ProseMirror > p[data-indent="true"] { text-indent:var(--tex-paragraph-indent); }
-.document-page[data-engine="xelatex"] .ProseMirror blockquote + p[data-after-trivlist="true"]:not([data-explicit-indent="true"]) { text-indent:0; }
-.document-page[data-engine="xelatex"] .ProseMirror blockquote[data-latex-environment="em"] > p[data-indent="true"] { text-indent:var(--tex-paragraph-indent); }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote + p[data-after-trivlist="true"]:not([data-explicit-indent="true"]) { text-indent:0; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote[data-latex-environment="em"] > p[data-indent="true"] { text-indent:var(--tex-paragraph-indent); }
 .document-page .ProseMirror [data-multicol] > :is(p,[data-latex-environment="multicol-preface"]) p[data-indent="true"],
 .document-page .ProseMirror [data-multicol] > p[data-indent="true"] { text-indent:var(--tex-paragraph-indent); }
 .document-page .ProseMirror > :is(h1,h2,h3) + p[data-indent="true"],
-.document-page[data-engine="xelatex"] .ProseMirror > :is(h1,h2,h3) + [data-raw-comment] + p[data-indent="true"],
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror > :is(h1,h2,h3) + [data-raw-comment] + p[data-indent="true"],
 .document-page .ProseMirror :is(td,th,[data-theorem]) p { text-indent:0; }
 
 .document-page .ProseMirror h1 { margin:3.5ex 0 2.3ex; font:700 1.44em/1.2 var(--tex-heading-font-family,"Latin Modern Roman 12","Latin Modern Roman"),var(--tex-cjk-font-family,"FandolSong"),serif; }
@@ -1360,42 +1363,42 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .ProseMirror :is(td,th) > p:not([data-align]) { text-align:inherit; }
 .document-page .ProseMirror > :is(table,.tableWrapper) { margin-inline-start:var(--tex-paragraph-indent); }
 .document-page .ProseMirror > .tableWrapper:has(> table[data-table-align="center"]) { margin-inline:auto; }
-.document-page[data-engine="xelatex"] .ProseMirror blockquote[data-latex-environment="center"] > .tableWrapper { margin-inline:auto; }
-.document-page[data-engine="xelatex"] .ProseMirror blockquote table[data-atomic-tabular]:not([data-tex-rule-rows],[data-booktabs]) tr[data-hline] > :is(td,th) {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote[data-latex-environment="center"] > .tableWrapper { margin-inline:auto; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote table[data-atomic-tabular]:not([data-tex-rule-rows],[data-booktabs]) tr[data-hline] > :is(td,th) {
   padding-top:var(--arrayrulewidth);
   background:linear-gradient(currentColor,currentColor) top / 100% var(--arrayrulewidth) no-repeat;
 }
 .document-page .ProseMirror > .tableWrapper:has(> table[data-table-align="right"]) { margin-inline-start:auto; margin-inline-end:0; }
 .document-page .ProseMirror > .tableWrapper:has(> table[data-table-align="left"]) { margin-inline-start:var(--tex-paragraph-indent); margin-inline-end:auto; }
-.document-page[data-engine="xelatex"] .ProseMirror > .tableWrapper:has(> table[data-longtable][data-table-align="left"]) {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror > .tableWrapper:has(> table[data-longtable][data-table-align="left"]) {
   margin-inline-start:0;
 }
-.document-page[data-engine="xelatex"] .ProseMirror table[data-tex-longtable-state] {max-width:none;}
-.document-page[data-engine="xelatex"] .ProseMirror table[data-tex-longtable-state] :is(td,th) {box-sizing:content-box;}
-.document-page[data-engine="xelatex"] .ProseMirror table[data-tex-longtable-state="fit"] {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror table[data-tex-longtable-state] {max-width:none;}
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror table[data-tex-longtable-state] :is(td,th) {box-sizing:content-box;}
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror table[data-tex-longtable-state="fit"] {
   table-layout:fixed!important;width:var(--tex-longtable-width)!important;
 }
-.document-page[data-engine="xelatex"] .ProseMirror table[data-tex-longtable-state="measure"] :is(td,th)[colspan]:not([colspan="1"]),
-.document-page[data-engine="xelatex"] .ProseMirror table[data-tex-longtable-state="measure"] tr[data-longtable-caption] > td {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror table[data-tex-longtable-state="measure"] :is(td,th)[colspan]:not([colspan="1"]),
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror table[data-tex-longtable-state="measure"] tr[data-longtable-caption] > td {
   width:0!important;
 }
-.document-page[data-engine="xelatex"] .ProseMirror table[data-tex-longtable-state="measure"] :is(td,th)[colspan]:not([colspan="1"]) > p,
-.document-page[data-engine="xelatex"] .ProseMirror table[data-tex-longtable-state="measure"] tr[data-longtable-caption] p {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror table[data-tex-longtable-state="measure"] :is(td,th)[colspan]:not([colspan="1"]) > p,
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror table[data-tex-longtable-state="measure"] tr[data-longtable-caption] p {
   inline-size:0!important;contain:inline-size;white-space:nowrap;
 }
-.document-page[data-engine="xelatex"] .ProseMirror table[data-tex-longtable-state="measure"] td[colspan] math-field {max-width:none;}
-.document-page[data-engine="xelatex"] .ProseMirror table[data-tex-longtable-state]:not([data-tex-longtable-state="measure"]) tr[data-longtable-kill] {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror table[data-tex-longtable-state="measure"] td[colspan] math-field {max-width:none;}
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror table[data-tex-longtable-state]:not([data-tex-longtable-state="measure"]) tr[data-longtable-kill] {
   display:none;
 }
-.document-page[data-engine="xelatex"] :is(table[data-tex-longtable-state="fit"],.longtable-section table) tr[data-longtable-caption] > td {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) :is(table[data-tex-longtable-state="fit"],.longtable-section table) tr[data-longtable-caption] > td {
   padding-inline:0;padding-bottom:calc(var(--tex-line-height) - .3 * var(--tex-line-height));
 }
-.document-page[data-engine="xelatex"] :is(table[data-tex-longtable-state="fit"],.longtable-section table) tr[data-longtable-caption] p {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) :is(table[data-tex-longtable-state="fit"],.longtable-section table) tr[data-longtable-caption] p {
   width:var(--tex-longtable-caption-width,384px);
   margin-inline:calc((100% - var(--tex-longtable-caption-width,384px)) / 2);
   text-align:center;
 }
-.document-page[data-engine="xelatex"] table[data-xtabular] tr[data-longtable-caption] > td {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) table[data-xtabular] tr[data-longtable-caption] > td {
   position:relative;height:var(--xtab-caption-height,var(--tex-line-height));padding-block:0;
 }
 .document-page .page-line-numbers,
@@ -1403,34 +1406,34 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .page-line-number { font-family:"Latin Modern Sans",sans-serif; }
 .document-page .page-margin-note { color:inherit; }
 
-.document-page[data-engine="xelatex"] table[data-xtabular] .footnote-node {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) table[data-xtabular] .footnote-node {
   color:inherit;background:transparent;padding:0;border-radius:0;font-size:0;
   position:relative;width:calc(.5 * var(--tex-table-scriptsize-size,.58rem));height:0;
   vertical-align:baseline;line-height:0;
 }
-.document-page[data-engine="xelatex"] table[data-xtabular] .footnote-node[data-minipage-mark]::after {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) table[data-xtabular] .footnote-node[data-minipage-mark]::after {
   content:attr(data-minipage-mark);font-size:var(--tex-table-scriptsize-size,.58rem);
   position:absolute;bottom:.2em;left:0;font-style:italic;line-height:1;
 }
-.document-page[data-engine="xelatex"] .xtab-footnotes {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .xtab-footnotes {
   position:absolute;pointer-events:none;z-index:1;
   padding-top:calc(9 * 1in / 72.27);
   font:var(--tex-table-footnotesize-size)/var(--tex-table-footnotesize-line-height)
     var(--tex-table-footnotesize-family),var(--tex-cjk-font-family,"Songti SC",SimSun),serif;
 }
-.document-page[data-engine="xelatex"] .xtab-footnotes::before {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .xtab-footnotes::before {
   content:"";position:absolute;display:block;top:calc(6 * 1in / 72.27);width:40%;
   height:calc(.4 * 1in / 72.27);background:currentColor;
 }
-.document-page[data-engine="xelatex"] .xtab-footnotes sup {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .xtab-footnotes sup {
   display:inline-block;width:1.8em;text-align:right;font-size:inherit;
   vertical-align:.3em;transform:scale(.72);transform-origin:right center;
 }
-.document-page[data-engine="xelatex"] :is(table[data-tex-longtable-state="fit"],.longtable-section table)[data-xtabular] tr[data-longtable-caption] p {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) :is(table[data-tex-longtable-state="fit"],.longtable-section table)[data-xtabular] tr[data-longtable-caption] p {
   position:absolute;inset-inline-start:0;top:var(--xtab-caption-shift,0px);margin-inline:0;
 }
 .document-page .ProseMirror > .tableWrapper:has(>table[data-longtable]):not(:first-child) { margin-block-start:calc(12 * 1in / 72.27 + var(--lt-depth-adjust,0px)); }
-.document-page[data-engine="xelatex"] .ProseMirror > .tableWrapper:has(>table[data-xtabular]):not(:first-child) {margin-block-start:0;}
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror > .tableWrapper:has(>table[data-xtabular]):not(:first-child) {margin-block-start:0;}
 .document-page .ProseMirror table:is([data-longtable],[data-atomic-tabular]) :is(td,th) { padding-block:0; }
 /* MathLive's inline editing padding must not override the TeX array strut. */
 .document-page :is(.ProseMirror,.longtable-section) table .math-inline math-field { margin-block:-.4em; }
@@ -1445,7 +1448,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 }
 .document-page .ProseMirror .tableWrapper { width:max-content; max-width:100%; }
 .document-page .ProseMirror .tableWrapper:has(> table[data-tabularx]) { width:100%; }
-.document-page[data-engine="xelatex"] .ProseMirror .tableWrapper:has(> table[data-delarray-display]) { width:max-content; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror .tableWrapper:has(> table[data-delarray-display]) { width:max-content; }
 .document-page .ProseMirror .tableWrapper:has(> table[data-threeparttable]) { width:max-content; max-width:100%; }
 .document-page .ProseMirror .tableWrapper > .lineae-threeparttable-notes {
   display:block;
@@ -1479,44 +1482,44 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
   display:inline;
 }
 .lineae-threeparttable-notes[data-threeparttable-layout="para"] .lineae-threeparttable-note + .lineae-threeparttable-note { margin-left:.4em; }
-.document-page[data-engine="xelatex"] .ProseMirror .tableWrapper:has(> table[data-tabularx-trial]) { width:max-content;max-width:none; }
-.document-page[data-engine="xelatex"] .ProseMirror table[data-tabu] :is(td,th) { padding-top:0;padding-bottom:0; }
-.document-page[data-engine="xelatex"] .ProseMirror table[data-tabularx-trial] {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror .tableWrapper:has(> table[data-tabularx-trial]) { width:max-content;max-width:none; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror table[data-tabu] :is(td,th) { padding-top:0;padding-bottom:0; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror table[data-tabularx-trial] {
   table-layout:auto!important;width:max-content!important;min-width:0!important;max-width:none;
 }
-.document-page[data-engine="xelatex"] .ProseMirror table[data-tabularx-trial] :is(td,th)[style*="--tabularx-x-weight"] > :is(p,.tableWrapper) {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror table[data-tabularx-trial] :is(td,th)[style*="--tabularx-x-weight"] > :is(p,.tableWrapper) {
   inline-size:var(--tex-multirow-width,calc(var(--tabularx-x-weight) * var(--tabularx-trial-width)));contain:inline-size;
 }
-.document-page[data-engine="xelatex"] .ProseMirror table[data-tabularx-trial] :is(td,th)[data-tex-multirow][style*="--tabularx-x-weight"] {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror table[data-tabularx-trial] :is(td,th)[data-tex-multirow][style*="--tabularx-x-weight"] {
   box-sizing:content-box;width:calc(var(--tabularx-x-weight) * var(--tabularx-trial-width));
 }
-.document-page[data-engine="xelatex"] .ProseMirror :is(td,th)[data-tex-multirow] {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror :is(td,th)[data-tex-multirow] {
   vertical-align:top!important;
 }
-.document-page[data-engine="xelatex"] .ProseMirror :is(td,th)[data-tex-multirow] > p {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror :is(td,th)[data-tex-multirow] > p {
   transform:translateY(calc(var(--tex-multirow-shift,0px) + var(--tex-multirow-page-shift,0px)));
 }
-.document-page[data-engine="xelatex"] .ProseMirror table :is(td,th)[data-tex-multirow][style*="--tex-multirow-width"] > p {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror table :is(td,th)[data-tex-multirow][style*="--tex-multirow-width"] > p {
   inline-size:var(--tex-multirow-width);text-align:left;
 }
-.document-page[data-engine="xelatex"] .ProseMirror table[data-longtable]:is([data-tex-rule-rows],:has([data-tex-multirow])) :is(td,th) {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror table[data-longtable]:is([data-tex-rule-rows],:has([data-tex-multirow])) :is(td,th) {
   box-sizing:content-box;
 }
-.document-page[data-engine="xelatex"] .ProseMirror :is(td,th)[style*="--tex-dash-width"] > p::before {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror :is(td,th)[style*="--tex-dash-width"] > p::before {
   content:"";display:inline-block;width:var(--tex-dash-width);height:var(--tex-dash-height);
   vertical-align:var(--tex-dash-raise);background:var(--tex-dash-background,transparent);
 }
-.document-page[data-engine="xelatex"] .ProseMirror :is(td,th)[style*="--tex-array-left"] {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror :is(td,th)[style*="--tex-array-left"] {
   padding-left:calc(var(--tex-array-padding-left,var(--tabcolsep)) + var(--tex-array-left));
   padding-right:calc(var(--tex-array-padding-right,var(--tabcolsep)) + var(--tex-array-right));
 }
-.document-page[data-engine="xelatex"] .ProseMirror :is(td,th)[style*="--tex-array-left"]::after {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror :is(td,th)[style*="--tex-array-left"]::after {
   content:"";position:absolute;inset:var(--tex-table-rule-space,0px) 0 0;pointer-events:none;
   background:linear-gradient(var(--tex-array-ink,currentColor),var(--tex-array-ink,currentColor)) left / var(--tex-array-left) 100% no-repeat,
     linear-gradient(var(--tex-array-ink,currentColor),var(--tex-array-ink,currentColor)) right / var(--tex-array-right) 100% no-repeat;
 }
-.document-page[data-engine="xelatex"] :is(td,th)[style*="--tex-panel-fill"]{isolation:isolate;position:relative;}
-.document-page[data-engine="xelatex"] :is(td,th)[style*="--tex-panel-fill"]::before {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) :is(td,th)[style*="--tex-panel-fill"]{isolation:isolate;position:relative;}
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) :is(td,th)[style*="--tex-panel-fill"]::before {
   content:"";position:absolute;pointer-events:none;z-index:-1;
   top:calc(var(--tex-table-rule-space,0px) + var(--tex-table-rule-top,0px) + var(--tex-table-page-padding,0px));
   bottom:var(--tex-table-rule-bottom,0px);
@@ -1524,58 +1527,58 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
   right:calc(var(--tex-array-padding-right,var(--tabcolsep)) + var(--tex-array-right,0px) - var(--tex-panel-right));
   background:var(--tex-panel-fill);
 }
-.document-page[data-engine="xelatex"] :is(td,th)[data-tex-span-panels] {isolation:isolate;position:relative;}
-.document-page[data-engine="xelatex"] :is(td,th)[data-tex-span-panels]::before {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) :is(td,th)[data-tex-span-panels] {isolation:isolate;position:relative;}
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) :is(td,th)[data-tex-span-panels]::before {
   content:"";position:absolute;inset:0 auto 0 var(--tex-span-panel-left,0px);
   width:var(--tex-span-panel-width,0px);z-index:-1;pointer-events:none;
   background:var(--tex-span-panels,none);
 }
-.document-page[data-engine="xelatex"] .ProseMirror :is(td,th)[data-tex-cell-box] > p {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror :is(td,th)[data-tex-cell-box] > p {
   width:var(--tex-cellbox-width,var(--tex-cellbox-natural-width,auto));margin-inline:auto;
   text-align:var(--tex-cellbox-align,center);
 }
-.document-page[data-engine="xelatex"] .ProseMirror :is(td,th)[data-tex-diagonal] {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror :is(td,th)[data-tex-diagonal] {
   position:relative;min-width:var(--tex-diagonal-width,0px);
 }
-.document-page[data-engine="xelatex"] .ProseMirror :is(td,th)[data-tex-diagonal] > p {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror :is(td,th)[data-tex-diagonal] > p {
   width:max-content;white-space:nowrap;min-width:var(--tex-diagonal-width,0px);
 }
-.document-page[data-engine="xelatex"] .ProseMirror :is(td,th)[data-tex-diagonal] > p:first-child::after {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror :is(td,th)[data-tex-diagonal] > p:first-child::after {
   content:"";position:absolute;pointer-events:none;
   left:var(--tex-diagonal-image-x,0px);top:var(--tex-diagonal-image-y,0px);
   width:var(--tex-diagonal-image-width,0px);height:var(--tex-diagonal-image-height,0px);
   background:var(--tex-diagonal-image,none) center / 100% 100% no-repeat;
 }
-.document-page[data-engine="xelatex"] .ProseMirror :is(td,th)[data-tex-cell-box-align="left"] > p {margin-inline:0 auto;}
-.document-page[data-engine="xelatex"] .ProseMirror :is(td,th)[data-tex-cell-box-align="right"] > p {margin-inline:auto 0;}
-.document-page[data-engine="xelatex"] .ProseMirror :is(td,th)[data-tex-cell-box-rotated]:not([style*="--tex-cellbox-width"]) > p {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror :is(td,th)[data-tex-cell-box-align="left"] > p {margin-inline:0 auto;}
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror :is(td,th)[data-tex-cell-box-align="right"] > p {margin-inline:auto 0;}
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror :is(td,th)[data-tex-cell-box-rotated]:not([style*="--tex-cellbox-width"]) > p {
   width:max-content;white-space:nowrap;
 }
-.document-page[data-engine="xelatex"] .ProseMirror :is(td,th)[data-tex-cell-box-at] > p:last-child::after {content:"@";}
-.document-page[data-engine="xelatex"] .ProseMirror :is(td,th)[data-tex-cell-box-font="footnotesize"] > p {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror :is(td,th)[data-tex-cell-box-at] > p:last-child::after {content:"@";}
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror :is(td,th)[data-tex-cell-box-font="footnotesize"] > p {
   font-size:var(--tex-table-footnotesize-size);
   line-height:var(--tex-table-footnotesize-line-height);
   font-family:var(--tex-table-footnotesize-family),var(--tex-cjk-font-family,"Songti SC",SimSun),serif;
 }
-.document-page[data-engine="xelatex"] table[data-tex-rule-rows] tr {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) table[data-tex-rule-rows] tr {
   background:var(--tex-table-rule-top-paint,none),var(--tex-table-rule-bottom-paint,none);
 }
-.document-page[data-engine="xelatex"] .longtable-dash-paint {position:absolute;pointer-events:none;z-index:1;}
-.document-page[data-engine="xelatex"] .ProseMirror table[data-nicematrix] td[data-nice-block] {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .longtable-dash-paint {position:absolute;pointer-events:none;z-index:1;}
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror table[data-nicematrix] td[data-nice-block] {
   color:var(--nice-block-ink,inherit);position:relative;vertical-align:middle!important;
 }
-.document-page[data-engine="xelatex"] .ProseMirror table[data-nicematrix] td[data-nice-block="top"] {vertical-align:top!important;}
-.document-page[data-engine="xelatex"] .ProseMirror table[data-nicematrix] td[data-nice-block="bottom"] {vertical-align:bottom!important;}
-.document-page[data-engine="xelatex"] .ProseMirror table[data-nicematrix] td[data-nice-block-overlay] > p {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror table[data-nicematrix] td[data-nice-block="top"] {vertical-align:top!important;}
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror table[data-nicematrix] td[data-nice-block="bottom"] {vertical-align:bottom!important;}
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror table[data-nicematrix] td[data-nice-block-overlay] > p {
   position:absolute!important;top:50%!important;inset-inline:0;transform:translateY(-50%);white-space:nowrap;
 }
-.document-page[data-engine="xelatex"] .ProseMirror table[data-nicematrix] td[data-nice-block-overlay][data-nice-block="top"] > p {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror table[data-nicematrix] td[data-nice-block-overlay][data-nice-block="top"] > p {
   top:0!important;transform:none;
 }
-.document-page[data-engine="xelatex"] .ProseMirror table[data-nicematrix] td[data-nice-block-overlay][data-nice-block="bottom"] > p {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror table[data-nicematrix] td[data-nice-block-overlay][data-nice-block="bottom"] > p {
   top:auto!important;bottom:0;transform:none;
 }
-.document-page[data-engine="xelatex"] table[data-tex-rule-rows] tr > :is(td,th) {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) table[data-tex-rule-rows] tr > :is(td,th) {
   padding-top:calc(var(--tex-table-rule-top,0px) + var(--tex-table-page-padding,0px));
   padding-bottom:var(--tex-table-rule-bottom,0px);
 }
@@ -1597,20 +1600,20 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .ProseMirror > .tableWrapper + .table-caption-widget + .tableWrapper { margin-block-start:0; }
 .document-page .ProseMirror > .tableWrapper + .table-caption-widget:has(+ .tableWrapper) { margin-block-start:calc(var(--image-floatsep,12pt) + var(--caption-above-skip,10pt)); }
 .document-page .ProseMirror > .tableWrapper:has(+ .table-caption-widget) { margin-block-end:var(--image-floatsep,12pt); }
-.document-page[data-engine="xelatex"] .ProseMirror > .table-caption-widget:has(+ .tableWrapper > table[data-threeparttable-standalone]) {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror > .table-caption-widget:has(+ .tableWrapper > table[data-threeparttable-standalone]) {
   margin-block:0 calc(.2 * var(--tex-line-height) + 1in / 72.27);
 }
-.document-page[data-engine="xelatex"] .ProseMirror > .tableWrapper:has(> table[data-longtable]:not([data-xtabular])) + .table-caption-widget:has(+ .tableWrapper > table[data-threeparttable-standalone][data-threeparttable-position="t"]) {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror > .tableWrapper:has(> table[data-longtable]:not([data-xtabular])) + .table-caption-widget:has(+ .tableWrapper > table[data-threeparttable-standalone][data-threeparttable-position="t"]) {
   /* The preceding table contributes LTpost and the following vtop has zero ascent. */
   margin-block-start:calc(12in / 72.27 + var(--tex-line-height));
 }
-.document-page[data-engine="xelatex"] .ProseMirror > .table-caption-widget[data-caption-style="single"]:has(+ .tableWrapper > table[data-threeparttable-standalone]) {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror > .table-caption-widget[data-caption-style="single"]:has(+ .tableWrapper > table[data-threeparttable-standalone]) {
   height:var(--tex-line-height);
 }
-.document-page[data-engine="xelatex"] .ProseMirror > .table-caption-widget + .tableWrapper:has(> table[data-threeparttable-standalone]) {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror > .table-caption-widget + .tableWrapper:has(> table[data-threeparttable-standalone]) {
   margin-block-end:calc(1in / 72.27);
 }
-.document-page[data-engine="xelatex"] .ProseMirror table[data-threeparttable-standalone] + .lineae-threeparttable-notes { margin-block-start:0; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror table[data-threeparttable-standalone] + .lineae-threeparttable-notes { margin-block-start:0; }
 .document-page { --caption-above-skip:10pt; --caption-below-skip:0pt; }
 .document-page .ProseMirror > .tableWrapper > table { min-width:0!important; }
 .document-page .ProseMirror > .tableWrapper col { width:auto!important; min-width:0!important; }
@@ -1631,13 +1634,13 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .ProseMirror table[data-table-scale] { transform:scale(var(--table-scale,1)); transform-origin:top center; }
 .document-page .ProseMirror table[data-array-stretch] :is(td,th,:is(td,th) p) { line-height:calc(var(--table-line-height,var(--tex-line-height)) * var(--table-array-stretch,1)); }
 .document-page .ProseMirror table[data-table-font-size] { font-size:var(--table-font-size,inherit); }
-.document-page[data-engine="xelatex"] .ProseMirror table[data-table-font-size]:not([data-table-font-size=""]) {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror table[data-table-font-size]:not([data-table-font-size=""]) {
   font-family:var(--table-latin-family,var(--tex-font-family)),var(--tex-cjk-font-family,"Songti SC",SimSun),serif;
 }
 /* booktabs stores these lengths when the package is loaded, outside the table's size declaration. */
 @property --tex-booktabs-ex { syntax:"<length>"; inherits:true; initial-value:0px; }
-.document-page[data-engine="xelatex"] .ProseMirror { --tex-booktabs-ex:1ex; }
-.document-page[data-engine="xelatex"] .ProseMirror table[data-booktabs][data-table-font-size]:not([data-table-font-size=""]) {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror { --tex-booktabs-ex:1ex; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror table[data-booktabs][data-table-font-size]:not([data-table-font-size=""]) {
   --booktabs-heavy:calc(.08 * var(--tex-font-size));
   --booktabs-light:calc(.05 * var(--tex-font-size));
   --booktabs-above:calc(.4 * var(--tex-booktabs-ex));
@@ -1709,7 +1712,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .ProseMirror code,.document-page .ProseMirror pre { font-family:var(--tex-mono-font-family,"Latin Modern Mono"),monospace; }
 .document-page .ProseMirror pre[data-tex-wrap-code] { display:flow-root; }
 /* The editing chip's padding and font line box widen/raise justified lines; XeLaTeX line boxes use only the class metrics. */
-.document-page[data-engine="xelatex"] .ProseMirror code:not(pre code) { padding:0; line-height:0; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror code:not(pre code) { padding:0; line-height:0; }
 
 /* Header/footer contextual tab ------------------------------------------ */
 .header-footer-tools {
@@ -2392,6 +2395,24 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.account-avatar) { padding
 .ribbon-tab-row > .guide-search { position:absolute; right:0; }
 .ribbon-tab-row > .guide-search:has(+ .account-avatar) { right:32px; }
 .ribbon-tab-row > .account-avatar { position:absolute; right:0; }
+.ribbon-tab-row > .account-avatar.invite-member { right:32px; }
+.ribbon-tab-row > .guide-search:has(+ .invite-member) { right:64px; }
+header:not([data-desktop-chrome]) .ribbon-tab-row:has(.invite-member) { padding-inline:96px; }
+#project-sharing { width:min(460px,90vw); max-height:80vh; overflow:auto; }
+#project-sharing form, #project-sharing section { display:grid; gap:9px; }
+#project-sharing form { gap:15px; }
+#project-sharing :is(h2,p) { margin:0; overflow-wrap:anywhere; }
+#project-sharing h2 { font-size:17px; }
+#project-sharing p { color:var(--lineae-muted); font-size:13px; }
+#project-sharing [role=alert] { color:var(--lineae-error); }
+#project-sharing div { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+#project-sharing :is(input,span) { flex:1; min-width:90px; overflow-wrap:anywhere; }
+#project-sharing button { overflow-wrap:anywhere; }
+#project-sharing button[aria-current] { background:var(--lineae-selected); }
+.shared-caret { position:fixed; z-index:4; pointer-events:none; border-left:2px solid var(--peer-color); }
+.shared-caret span { position:absolute; bottom:100%; left:-2px; padding:1px 4px; color:white;
+  background:var(--peer-color); border-radius:3px 3px 3px 0; font:11px/1.4 system-ui;
+  max-width:120px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
 .desktop-titlebar-end > :is(.guide-search,.account-avatar) { margin-right:6px; }
 :is(header,#start-page) button.account-avatar {
   app-region:no-drag; display:grid; place-items:center; border:0; padding:0; flex:none;
@@ -2827,7 +2848,7 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.account-avatar) { padding
 .ProseMirror [data-appendix-start]{position:relative;height:0;min-height:0;margin:0;padding:0;font-size:0;line-height:0;}
 .ProseMirror [data-matter-start]{display:none;height:0;min-height:0;margin:0;padding:0;font-size:0;line-height:0;}
 .ProseMirror [data-layout-command]{display:none;height:0;min-height:0;margin:0;padding:0;font-size:0;line-height:0;}
-.document-page[data-engine="xelatex"] .ProseMirror [data-raw-comment]{display:none;height:0;min-height:0;margin:0;padding:0;font-size:0;line-height:0;}
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror [data-raw-comment]{display:none;height:0;min-height:0;margin:0;padding:0;font-size:0;line-height:0;}
 .lipsum-content{display:block;}
 .lipsum-paragraph{display:block;margin:0 0 .8em;white-space:normal;text-align:justify;hyphens:auto;}
 .lipsum-paragraph:last-child{margin-bottom:0;}
@@ -2852,7 +2873,7 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.account-avatar) { padding
 .document-page .ProseMirror h1[data-heading-command="book"]{position:relative;top:0;margin:0 0 39.8506pt;padding-top:var(--tex-chapter-top-padding,64.7572pt);font-size:24.7871pt;line-height:29.8879pt;font-weight:700;text-align:center;}
 .document-page .ProseMirror h1[data-heading-command="book"]::before{content:none;}
 .document-page .ProseMirror h1[data-heading-command="book"][data-chapter-label]::before{content:attr(data-chapter-label);display:block;margin:0 0 var(--tex-chapter-label-gap,19.9253pt);font-size:var(--tex-chapter-label-size,20.6625pt);line-height:var(--tex-chapter-label-line-height,24.9066pt);}
-.document-page[data-engine="xelatex"] .ProseMirror > h1[data-heading-command="book"]:not([data-heading-style="true"]){margin:0 0 var(--tex-heading-chapter-after,39.8506pt);padding-top:var(--tex-chapter-top-padding,64.7572pt);font-size:var(--tex-heading-chapter-size,24.7871pt);line-height:var(--tex-heading-chapter-baseline,29.8879pt);text-align:center;}
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) :is(.ProseMirror,.ProseMirror > :where([data-project-region])) > h1[data-heading-command="book"]:not([data-heading-style="true"]){margin:0 0 var(--tex-heading-chapter-after,39.8506pt);padding-top:var(--tex-chapter-top-padding,64.7572pt);font-size:var(--tex-heading-chapter-size,24.7871pt);line-height:var(--tex-heading-chapter-baseline,29.8879pt);text-align:center;}
 /* memoir's article option makes \chapter a \normalfont\Large\bfseries inline
    block with the number on the title line (memoir.cls:3204-3214). */
 .document-page[data-memoir-article="true"] .ProseMirror h1[data-heading-command="chapter"]{margin:3.5ex 0 2.3ex;padding-top:0;font-size:var(--tex-heading-section-size,1.44em);line-height:var(--tex-heading-section-baseline,1.2);}
@@ -2901,90 +2922,90 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.account-avatar) { padding
    before/after skips from the class profile. Only the current heading's local
    box; numbering, openings and page styles stay with the outline hint and the
    engine. */
-.document-page[data-engine="xelatex"] .ProseMirror > :is(h1,h2,h3,h4)[data-heading-command]:not([data-heading-style="true"]) {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) :is(.ProseMirror,.ProseMirror > :where([data-project-region])) > :is(h1,h2,h3,h4)[data-heading-command]:not([data-heading-style="true"]) {
   font-weight: 700;
   text-indent: 0;
 }
-.document-page[data-engine="xelatex"] .ProseMirror > :is(h1,h2,h3,h4)[data-heading-command="part"]:not([data-heading-style="true"]) {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) :is(.ProseMirror,.ProseMirror > :where([data-project-region])) > :is(h1,h2,h3,h4)[data-heading-command="part"]:not([data-heading-style="true"]) {
   font-size: var(--tex-heading-part-size, 1.44em);
   line-height: var(--tex-heading-part-baseline, 1.2);
   margin-block: var(--tex-heading-part-before, 4ex) var(--tex-heading-part-after, 3ex);
 }
-.document-page[data-engine="xelatex"] .ProseMirror > h1[data-heading-command="chapter"]:not([data-heading-style="true"]) {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) :is(.ProseMirror,.ProseMirror > :where([data-project-region])) > h1[data-heading-command="chapter"]:not([data-heading-style="true"]) {
   margin: 0 0 var(--tex-heading-chapter-after, 39.8506pt);
   padding-top: var(--tex-chapter-top-padding, 64.7572pt);
   font-size: var(--tex-heading-chapter-size, 24.7871pt);
   line-height: var(--tex-heading-chapter-baseline, 29.8879pt);
 }
-.document-page[data-engine="xelatex"] .ProseMirror > :is(h1,h2,h3,h4)[data-heading-command="section"]:not([data-heading-style="true"]) {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) :is(.ProseMirror,.ProseMirror > :where([data-project-region])) > :is(h1,h2,h3,h4)[data-heading-command="section"]:not([data-heading-style="true"]) {
   font-size: var(--tex-heading-section-size, 1.44em);
   line-height: var(--tex-heading-section-baseline, 1.2);
   margin-block: var(--tex-heading-section-before, 3.5ex) var(--tex-heading-section-after, 2.3ex);
 }
-.document-page[data-engine="xelatex"] .ProseMirror > :is(h1,h2,h3,h4)[data-heading-command="subsection"]:not([data-heading-style="true"]) {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) :is(.ProseMirror,.ProseMirror > :where([data-project-region])) > :is(h1,h2,h3,h4)[data-heading-command="subsection"]:not([data-heading-style="true"]) {
   font-size: var(--tex-heading-subsection-size, 1.2em);
   line-height: var(--tex-heading-subsection-baseline, 1.2);
   margin-block: var(--tex-heading-subsection-before, 3.25ex) var(--tex-heading-subsection-after, 1.5ex);
 }
-.document-page[data-engine="xelatex"] .ProseMirror > :is(h1,h2,h3,h4)[data-heading-command="subsubsection"]:not([data-heading-style="true"]) {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) :is(.ProseMirror,.ProseMirror > :where([data-project-region])) > :is(h1,h2,h3,h4)[data-heading-command="subsubsection"]:not([data-heading-style="true"]) {
   font-size: var(--tex-heading-subsubsection-size, 1em);
   line-height: var(--tex-heading-subsubsection-baseline, 1.2);
   margin-block: var(--tex-heading-subsubsection-before, 3.25ex) var(--tex-heading-subsubsection-after, 1.5ex);
 }
 /* TeX discards glue above the first box of a page. */
-.document-page[data-engine="xelatex"] .ProseMirror > :where(h1,h2,h3,h4)[data-heading-command]:not([data-heading-style="true"]):first-child {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror > :where(h1,h2,h3,h4)[data-heading-command]:not([data-heading-style="true"]):first-child {
   margin-top: 0;
 }
 .document-page .ProseMirror :is(h1,h2,h3)[data-after-indent="true"] + p[data-indent="true"]:not([data-explicit-indent="true"]),
-.document-page[data-engine="xelatex"] .ProseMirror :is(h1,h2,h3)[data-after-indent="true"] + [data-raw-comment] + p[data-indent="true"]:not([data-explicit-indent="true"]) { text-indent: var(--tex-paragraph-indent) !important; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror :is(h1,h2,h3)[data-after-indent="true"] + [data-raw-comment] + p[data-indent="true"]:not([data-explicit-indent="true"]) { text-indent: var(--tex-paragraph-indent) !important; }
 .document-page .ProseMirror :is(h1,h2,h3)[data-after-indent="false"] + p[data-indent="true"]:not([data-explicit-indent="true"]),
-.document-page[data-engine="xelatex"] .ProseMirror :is(h1,h2,h3)[data-after-indent="false"] + [data-raw-comment] + p[data-indent="true"]:not([data-explicit-indent="true"]) { text-indent: 0 !important; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror :is(h1,h2,h3)[data-after-indent="false"] + [data-raw-comment] + p[data-indent="true"]:not([data-explicit-indent="true"]) { text-indent: 0 !important; }
 /* XeLaTeX class abstract: quotation (onecolumn \small), \section* (twocolumn)
    and the titlepage branch. Sizes and skips come from the class profile; the
    page break, page style and numbering stay with XeLaTeX. */
-.document-page[data-engine="xelatex"][data-abstract-kind] .ProseMirror blockquote[data-latex-environment="abstract"] { margin-inline:0; margin-block:var(--tex-abstract-before,0) var(--tex-abstract-after,0); }
-.document-page[data-engine="xelatex"][data-abstract-kind] .ProseMirror blockquote[data-latex-environment="abstract"]::before {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"])[data-abstract-kind] .ProseMirror blockquote[data-latex-environment="abstract"] { margin-inline:0; margin-block:var(--tex-abstract-before,0) var(--tex-abstract-after,0); }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"])[data-abstract-kind] .ProseMirror blockquote[data-latex-environment="abstract"]::before {
   display:block; content:attr(data-abstract-name); font-weight:700;
   text-align:var(--tex-abstract-title-align,center);
   font-size:var(--tex-abstract-title-size,1em); line-height:var(--tex-abstract-title-baseline,normal);
   margin:0 0 var(--tex-abstract-title-gap,0);
 }
-.document-page[data-engine="xelatex"][data-abstract-kind] .ProseMirror blockquote[data-latex-environment="abstract"] > p {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"])[data-abstract-kind] .ProseMirror blockquote[data-latex-environment="abstract"] > p {
   margin:0; font-size:var(--tex-abstract-size,1em); line-height:var(--tex-abstract-baseline,normal);
   margin-inline:var(--tex-abstract-margin,0);
 }
-.document-page[data-engine="xelatex"][data-abstract-kind] .ProseMirror blockquote[data-latex-environment="abstract"] > p[data-indent="true"] { text-indent:var(--tex-abstract-parindent,0); }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"])[data-abstract-kind] .ProseMirror blockquote[data-latex-environment="abstract"] > p[data-indent="true"] { text-indent:var(--tex-abstract-parindent,0); }
 /* \section* leaves \@afterindentfalse: the following paragraph is not indented. */
-.document-page[data-engine="xelatex"][data-abstract-kind="section"] .ProseMirror blockquote[data-latex-environment="abstract"] > p:first-child:not([data-explicit-indent="true"]) { text-indent:0; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"])[data-abstract-kind="section"] .ProseMirror blockquote[data-latex-environment="abstract"] > p:first-child:not([data-explicit-indent="true"]) { text-indent:0; }
 /* The titlepage branch's centered title list ends with \@noparlist: its first
    body paragraph is not indented either. */
-.document-page[data-engine="xelatex"][data-abstract-kind="titlepage"] .ProseMirror blockquote[data-latex-environment="abstract"] > p:first-child:not([data-explicit-indent="true"]) { text-indent:0; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"])[data-abstract-kind="titlepage"] .ProseMirror blockquote[data-latex-environment="abstract"] > p:first-child:not([data-explicit-indent="true"]) { text-indent:0; }
 /* amsclass \Small abstract: 3pc margins, run-in \scshape "Abstract." label.
    The label stays a block in the browser; TeX runs it into the first line. */
-.document-page[data-engine="xelatex"][data-abstract-kind="ams"] .ProseMirror blockquote[data-latex-environment="abstract"] { margin-inline:var(--tex-abstract-margin,0); }
-.document-page[data-engine="xelatex"][data-abstract-kind="ams"] .ProseMirror blockquote[data-latex-environment="abstract"]::before {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"])[data-abstract-kind="ams"] .ProseMirror blockquote[data-latex-environment="abstract"] { margin-inline:var(--tex-abstract-margin,0); }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"])[data-abstract-kind="ams"] .ProseMirror blockquote[data-latex-environment="abstract"]::before {
   content:attr(data-abstract-name) "."; font-weight:400; font-variant:small-caps;
   text-align:left; margin:0 0 .2em;
 }
-.document-page[data-engine="xelatex"][data-abstract-kind="ams"] .ProseMirror blockquote[data-latex-environment="abstract"] > p { margin-inline:0; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"])[data-abstract-kind="ams"] .ProseMirror blockquote[data-latex-environment="abstract"] > p { margin-inline:0; }
 /* Standard titlepage environment: ordinary body paragraphs on the full text
    width; \newpage, \thispagestyle{empty} and \setcounter stay with XeLaTeX. */
-.document-page[data-engine="xelatex"] .ProseMirror blockquote[data-latex-environment="titlepage"] { margin:0; }
-.document-page[data-engine="xelatex"] .ProseMirror blockquote[data-latex-environment="titlepage"] > p[data-indent="true"] { text-indent:var(--tex-paragraph-indent); }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote[data-latex-environment="titlepage"] { margin:0; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote[data-latex-environment="titlepage"] > p[data-indent="true"] { text-indent:var(--tex-paragraph-indent); }
 /* Standard titlepage and titling's titlingpage: ordinary body paragraphs on
    the full text width; \newpage, \thispagestyle{empty} and \setcounter stay
    with XeLaTeX. The environment name is never rewritten into the other. */
-.document-page[data-engine="xelatex"] .ProseMirror blockquote:is([data-latex-environment="titlepage"],[data-latex-environment="titlingpage"]) { margin:0; }
-.document-page[data-engine="xelatex"] .ProseMirror blockquote:is([data-latex-environment="titlepage"],[data-latex-environment="titlingpage"]) > p[data-indent="true"] { text-indent:var(--tex-paragraph-indent); }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote:is([data-latex-environment="titlepage"],[data-latex-environment="titlingpage"]) { margin:0; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote:is([data-latex-environment="titlepage"],[data-latex-environment="titlingpage"]) > p[data-indent="true"] { text-indent:var(--tex-paragraph-indent); }
 /* fleqn starts the current display at the class \mathindent; leqno moves the
    number to the left margin. Only these local display parameters change: the
    equation counter and references stay with XeLaTeX. */
-.document-page[data-engine="xelatex"][data-display-math-align="left"] .ProseMirror .math-display { justify-content:flex-start; padding-inline-start:var(--tex-math-indent,2.5em); }
-.document-page[data-engine="xelatex"][data-display-math-align="left"] .ProseMirror .math-display math-field::part(container) { padding-inline-start:0; }
-.document-page[data-engine="xelatex"][data-display-math-align="left"] .ProseMirror .math-display[data-numbered="true"] { padding-inline-end:3em; }
-.document-page[data-engine="xelatex"][data-display-math-align="left"][data-display-math-number-side="left"] .ProseMirror .math-display[data-numbered="true"] { padding-inline-end:0; }
-.document-page[data-engine="xelatex"][data-display-math-number-side="left"] .ProseMirror .math-equation-numbers { left:.4em; right:auto; }
-.document-page[data-engine="xelatex"][data-display-math-number-side="left"] .ProseMirror .math-equation-numbers > span { place-items:center start; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"])[data-display-math-align="left"] .ProseMirror .math-display { justify-content:flex-start; padding-inline-start:var(--tex-math-indent,2.5em); }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"])[data-display-math-align="left"] .ProseMirror .math-display math-field::part(container) { padding-inline-start:0; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"])[data-display-math-align="left"] .ProseMirror .math-display[data-numbered="true"] { padding-inline-end:3em; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"])[data-display-math-align="left"][data-display-math-number-side="left"] .ProseMirror .math-display[data-numbered="true"] { padding-inline-end:0; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"])[data-display-math-number-side="left"] .ProseMirror .math-equation-numbers { left:.4em; right:auto; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"])[data-display-math-number-side="left"] .ProseMirror .math-equation-numbers > span { place-items:center start; }
 @font-face{font-family:"FandolSong";font-style:normal;font-weight:400;src:url("./assets/fonts/fandol/FandolSong-Regular.woff2") format("woff2");font-display:swap;ascent-override:112.7%;descent-override:29%;line-gap-override:0%;}
 @font-face{font-family:"FandolSong";font-style:normal;font-weight:700;src:url("./assets/fonts/fandol/FandolSong-Bold.woff2") format("woff2");font-display:swap;ascent-override:113.3%;descent-override:29.5%;line-gap-override:0%;}
 @font-face{font-family:"FandolHei";font-style:normal;font-weight:400;src:url("./assets/fonts/fandol/FandolHei-Regular.otf") format("opentype");font-display:swap;ascent-override:112.7%;descent-override:29%;line-gap-override:0%;}
@@ -3195,9 +3216,9 @@ html:not([data-full-desktop-ribbon]) header[data-desktop-chrome] .ribbon > .tool
   user-select:none; pointer-events:none; white-space:pre; line-height:0; vertical-align:baseline;
 }
 .ProseMirror p[data-algorithm-line] > br.ProseMirror-trailingBreak { font-size:0; line-height:0; }
-.document-page[data-engine="xelatex"] .ProseMirror p[data-algorithm-line] .math-inline math-field,
-.document-page[data-engine="xelatex"] .ProseMirror blockquote[data-latex-environment^="algorithm"] > p[data-algorithm-caption] .math-inline math-field { margin-block:-.35em; }
-.document-page[data-engine="xelatex"] .ProseMirror p[data-algorithm-line] .math-inline { line-height:inherit; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror p[data-algorithm-line] .math-inline math-field,
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote[data-latex-environment^="algorithm"] > p[data-algorithm-caption] .math-inline math-field { margin-block:-.35em; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror p[data-algorithm-line] .math-inline { line-height:inherit; }
 .ProseMirror .algorithm-line-number { font-size:.8em; font-weight:400; margin-right:0; }
 .ProseMirror blockquote[data-float-provider="algorithm2e"] .algorithm-line-number { font-size:.7em; font-weight:700; }
 .ProseMirror .algorithm-line-keyword { font-weight:700; }
@@ -3258,14 +3279,14 @@ html:not([data-full-desktop-ribbon]) header[data-desktop-chrome] .ribbon > .tool
 .document-page .page-literal-caption .tex-literal-caption-math math { font-size:1em; }
 /* Verbatim and alltt: TeX keeps every source line, preserves leading and
    internal spaces, drops trailing spaces and lets long lines overfull. */
-.document-page[data-engine="xelatex"] .ProseMirror pre[data-tex-literal] {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror pre[data-tex-literal] {
   margin:0; padding:0; border:0; border-radius:0; background:transparent;
   white-space:pre; overflow:visible; text-autospace:no-autospace;
   font-family:var(--tex-mono-font-family,"Latin Modern Mono"),monospace;
   font-size:var(--tex-font-size); line-height:var(--tex-line-height);
   tab-size:1; font-variant-ligatures:none;
 }
-.document-page[data-engine="xelatex"] .ProseMirror pre[data-tex-literal] > code {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror pre[data-tex-literal] > code {
   margin:0; padding:0; border:0; border-radius:0; background:transparent;
   font:inherit; line-height:inherit; white-space:inherit; color:inherit;
 }
@@ -3273,19 +3294,19 @@ html:not([data-full-desktop-ribbon]) header[data-desktop-chrome] .ribbon > .tool
 .ProseMirror pre[data-tex-raw-placeholder] { white-space:pre-wrap; background:var(--lineae-hover); font:12px/1.5 monospace; padding:.5em; }
 /* Listings consumes its own space/tab/break/escape semantics; the paragraph
    breaker is not applied to its token stream. */
-.document-page[data-engine="xelatex"] .ProseMirror pre[data-tex-listing] {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror pre[data-tex-listing] {
   position:relative; margin-block:0; padding:0; border:0; border-radius:0;
   background:transparent; white-space:pre; overflow:visible; text-autospace:no-autospace;
   tab-size:1; font-variant-ligatures:none;
 }
-.document-page[data-engine="xelatex"] .ProseMirror pre[data-tex-listing] > code {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror pre[data-tex-listing] > code {
   display:block; margin:0; padding:0; border:0; border-radius:0; background:transparent;
   font:inherit; line-height:inherit; white-space:inherit; color:inherit;
 }
-.document-page[data-engine="xelatex"] .ProseMirror pre[data-tex-listing] .tex-listing-hidden,
-.document-page[data-engine="xelatex"] .ProseMirror pre[data-tex-listing] .tex-listing-gobbled,
-.document-page[data-engine="xelatex"] .ProseMirror pre[data-tex-listing] .tex-listing-escape-hidden,
-.document-page[data-engine="xelatex"] .ProseMirror pre[data-tex-listing] .tex-listing-literate-hidden {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror pre[data-tex-listing] .tex-listing-hidden,
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror pre[data-tex-listing] .tex-listing-gobbled,
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror pre[data-tex-listing] .tex-listing-escape-hidden,
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror pre[data-tex-listing] .tex-listing-literate-hidden {
   font-size:0!important; letter-spacing:0!important; line-height:0!important;
   white-space:normal!important; tab-size:0!important; word-spacing:0!important;
 }
@@ -3300,10 +3321,10 @@ html:not([data-full-desktop-ribbon]) header[data-desktop-chrome] .ribbon > .tool
 .tex-listing-escape-math { display:inline-block; vertical-align:baseline; line-height:inherit; }
 .tex-listing-tab,
 .tex-literal-tab { display:inline-block; box-sizing:border-box; height:.3ex; vertical-align:baseline; border:1px solid currentColor; border-bottom:0; pointer-events:none; }
-.document-page[data-engine="xelatex"] .ProseMirror .tex-literal-tab {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror .tex-literal-tab {
   position:relative; height:0; border:0; overflow:visible;
 }
-.document-page[data-engine="xelatex"] .ProseMirror .tex-literal-tab::after {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror .tex-literal-tab::after {
   content:"\2212\27E9"; position:absolute; right:0; bottom:0;
   font:400 .5em/1 "Latin Modern Mono",monospace; white-space:pre;
 }
@@ -3321,10 +3342,10 @@ html:not([data-full-desktop-ribbon]) header[data-desktop-chrome] .ribbon > .tool
 .tex-literal-postbreak,
 .tex-literal-escape-rendered,
 .tex-literal-literate-rendered { display:inline-block; white-space:pre; vertical-align:baseline; pointer-events:none; line-height:0; }
-.document-page[data-engine="xelatex"] .ProseMirror pre[data-tex-literal] .tex-literal-hidden,
-.document-page[data-engine="xelatex"] .ProseMirror pre[data-tex-literal] .tex-literal-gobbled,
-.document-page[data-engine="xelatex"] .ProseMirror pre[data-tex-literal] .tex-literal-escape-hidden,
-.document-page[data-engine="xelatex"] .ProseMirror pre[data-tex-literal] .tex-literal-literate-hidden {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror pre[data-tex-literal] .tex-literal-hidden,
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror pre[data-tex-literal] .tex-literal-gobbled,
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror pre[data-tex-literal] .tex-literal-escape-hidden,
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror pre[data-tex-literal] .tex-literal-literate-hidden {
   font-size:0!important; letter-spacing:0!important; line-height:0!important;
   white-space:normal!important; tab-size:0!important; word-spacing:0!important;
 }
@@ -3349,14 +3370,14 @@ html:not([data-full-desktop-ribbon]) header[data-desktop-chrome] .ribbon > .tool
   top:0; color:var(--tex-listing-number-color,#000); font:var(--tex-listing-number-font,inherit); white-space:pre;
   pointer-events:none;
 }
-.document-page[data-engine="xelatex"] .ProseMirror blockquote[data-alltt] {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote[data-alltt] {
   margin:0; padding:0; border:0;
   font-family:var(--tex-mono-font-family,"Latin Modern Mono"),monospace;
   font-size:var(--tex-font-size); line-height:var(--tex-line-height);
   tab-size:1; white-space:pre; overflow:visible; text-align:left; hyphens:none;
   text-autospace:no-autospace;
 }
-.document-page[data-engine="xelatex"] .ProseMirror blockquote[data-alltt] > p {
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote[data-alltt] > p {
   margin:0; padding:0; text-indent:0; text-align:left; hyphens:none;
   white-space:pre; overflow:visible; min-height:var(--tex-line-height);
   height:var(--tex-line-height);
@@ -3367,7 +3388,7 @@ html:not([data-full-desktop-ribbon]) header[data-desktop-chrome] .ribbon > .tool
 .tex-literal-glyph{font-size:0;line-height:0;}
 .tex-literal-glyph::after{content:attr(data-tex-glyph);font:var(--tex-literal-font);line-height:0;white-space:pre;}
 .tex-literal-trailing{font-size:0;letter-spacing:0;line-height:0;}
-.document-page[data-engine="xelatex"] .ProseMirror [data-raw-comment]{display:none;height:0;min-height:0;margin:0;padding:0;font-size:0;line-height:0;}
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror [data-raw-comment]{display:none;height:0;min-height:0;margin:0;padding:0;font-size:0;line-height:0;}
 .document-page .ProseMirror table[data-fixed-paragraphs]:not([data-standard-tabular]) { width:var(--paragraph-table); table-layout:fixed; }
 .document-page .ProseMirror table[data-fixed-paragraphs]:not([data-standard-tabular]) > colgroup > col { width:var(--paragraph-column)!important; }
 .document-page .ProseMirror table[data-fixed-paragraphs] :is(td,th) > p { overflow-wrap:anywhere; }

@@ -18,8 +18,9 @@ export function customListDefinitionVerified(name, definitions) {
 }
 
 function itemBody(item, serialize) {
-  const label = item.attrs?.itemLabel;
-  const prefix = '\\item' + (label == null ? '' : '[' + label + ']') + ' ';
+  const command = item.attrs?.itemCommand ?? '\\item';
+  const optional = item.attrs?.itemPoints != null ? item.attrs.itemPoints : item.attrs?.itemLabel;
+  const prefix = command + (optional == null ? '' : '[' + optional + ']') + ' ';
   const text = serialize(item);
   return text.startsWith(prefix) ? text.slice(prefix.length) : text;
 }

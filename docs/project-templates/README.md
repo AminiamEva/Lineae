@@ -2,7 +2,7 @@
 
 File → Templates and Start → New from template open the same library. The back button returns to the invoking surface. Add files inside an existing project still offers only insertable standalone documents. The library combines the projects listed in `apps/web/templates/projects/catalog.json` with two legacy XeLaTeX files defined in `apps/web/src/ui/tex-templates.mjs`. Only projects belong to the CC0 source directory. The two legacy files have no independently verified template licence.
 
-See the [sample index](index.md), [acceptance record](acceptance.md), [engine observations](engine-observations.md) and [file review](review.json). The review records the original snapshot, project versions, input and preview SHA-256 hashes, preview pages and observed edits. Recheck modified files before releasing a new version.
+See the [file review](review.json). The review records the original snapshot, project versions, input and preview SHA-256 hashes, preview pages and observed edits. Recheck modified files before releasing a new version.
 
 ## Browsing
 
@@ -27,8 +27,6 @@ Use `--originals` to generate or check only the original-language versions while
 Generation requires Node, TeX Live with latexmk and the template's packages and bibliography tools, Poppler's pdftoppm, and Python 3 with Pillow WebP support (`PYTHON` can select the interpreter). Auxiliary files are created in a temporary directory. Commit the changed PNGs, WebPs and thumbnail index together. `npm run templates:thumbnails -- --check` verifies source and asset hashes without needing TeX, Python or Poppler. An intact PNG can repair a missing tile without recompilation. The first run can reuse original project PNGs whose sources and image bytes match the published review.
 
 ## Third-party review
-
-The [upstream survey](candidates.md) covers 24 earlier leads. [Gallery metadata](discovery.json) covers 300 additional unique gallery pages. Each gallery entry records the displayed author, title, link, platform tag, licence label and next review step. The records are leads only. Neither document is copied into a user project.
 
 1. Find the original author and repository, pin a release or commit, archive the exact licence evidence and record the review date and reviewer.
 2. Check every source, style, example, dataset, font, image and preview separately. Record the basis for commercial use, changes, redistribution and user reuse. Resolve marks and personal rights independently. Withhold unresolved entries.

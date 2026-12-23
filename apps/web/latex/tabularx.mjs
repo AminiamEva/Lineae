@@ -1,8 +1,10 @@
+import {resizeGridColumns} from './table-styles.mjs';
 import {sourceStructure} from './source-structure.mjs';
 import {group,trivia,clean,environmentEnd,delimiters,importSourceTable,tableShape} from './tblr.mjs';
 import {parseTableFloat,parseThreeparttable} from './table-floats.mjs';
 import {parseTable,parseColumnLayout} from './tables.mjs';
 import {environmentOwner} from './environment-definitions.mjs';
+import {isUnicodeLatex} from './packages.mjs';
 import {wrapCell,readGroup} from './table-spans.mjs';
 import {tableColorAt,colorHex,texColor} from './colors.mjs';
 import {xeLengthSp} from './geometry.mjs';
@@ -1349,6 +1351,14 @@ function changeTableSourceRows({table,start,parse},index,remove,edit,offset){
   return patch;
 }
 
+// An editor grid has a rule at every row and column boundary. Leave
+// custom rule layouts and other table families under their source owner's control.
+function editorGrid(table){
+  const {preamble,rules}=table.metadata;
+  return table.source.startsWith('\\begin{tabular}')&&/^\|(?:(?:l\|)+|(?:p\{\d+(?:\.\d+)?pt\}\|)+)$/.test(preamble)&&
+    rules.length===table.rows.length+1&&rules.every((rule,i)=>rule.name==='hline'&&rule.boundary===i);
+}
+
 export function insertTableSourceRow(source,index,offset) {
   const location=columnTableSource(source,{allowMultirow:true,trackRowSpans:true});
   if(!location)return null;
@@ -1356,17 +1366,18 @@ export function insertTableSourceRow(source,index,offset) {
   if(!edge&&index!==-1)return null;
   const eol=table.source.includes('\r\n')?'\r\n':'\n';
   const row=' & '.repeat(columns-1)+'\\\\';
+  const rule=editorGrid(table)?'\\hline'+eol:'';
   if(index===-1){
     const from=table.rowEnds[0]?.start;
     if(from===undefined)return null;
     const pad=/[ \t]*$/.exec(table.source.slice(0,from))[0];
-    return changeTableSourceRows(location,index,false,{from,to:from,insert:row+eol+pad},offset);
+    return changeTableSourceRows(location,index,false,{from,to:from,insert:row+eol+rule+pad},offset);
   }
-  const {from}=edge,insert=(edge.terminated?'':' \\\\')+eol+row;
+  const {from}=edge,insert=(edge.terminated?'':' \\\\')+eol+rule+row;
   return changeTableSourceRows(location,index,false,{from,to:from,insert},offset);
 }
 
-export function insertTableSourceColumn(source,row,column,offset){
+export function insertTableSourceColumn(source,row,column,offset,redistribute=false){
   const location=columnTableSource(source,{allowMultirow:true,trackRowSpans:true});
   if(!location)return null;
   const {table}=location,target=table.rows[row]?.[column];
@@ -1380,7 +1391,7 @@ export function insertTableSourceColumn(source,row,column,offset){
       if(!Number.isInteger(at))return null;
       edits.push({from:at,to:at,insert:' & '});
     }
-    return changeTableSourceColumns(location,edits,1,offset);
+    return changeTableSourceColumns(location,edits,1,offset,redistribute);
   }
   if(!target)return null;
   const boundary=target.column+target.attrs.colspan;
@@ -1396,10 +1407,22 @@ export function insertTableSourceColumn(source,row,column,offset){
       edits.push({from:cell.sourceEnd,to:cell.sourceEnd,insert:' & '});
     }
   }
-  return changeTableSourceColumns(location,edits,1,offset);
+  return changeTableSourceColumns(location,edits,1,offset,redistribute);
 }
 
-function changeTableSourceColumns({table,start,parse},edits,count,offset){
+function changeTableSourceColumns({table,start,parse},edits,count,offset,redistribute){
+  if(editorGrid(table)){
+    const edit=edits[0];
+    const from=count<0?table.columnStarts.indexOf(edit.from):table.columnEnds.indexOf(edit.from)+1;
+    const columns=redistribute&&resizeGridColumns(table.metadata.preamble,from,count<0?from+1:from);
+    if(columns)edits[0]={from:table.columnStarts[0]-1,to:table.columnEnds.at(-1)+1,insert:columns};
+    else if(count<0)edit.to++; // Remove the column's trailing rule too.
+    else{
+      const index=Math.max(0,from-1);
+      const spec=table.metadata.specs[index].source;
+      edit.insert=edit.from===table.columnStarts[0]?spec+'|':'|'+spec;
+    }
+  }
   const from=edits[0].from,to=edits.at(-1).to;
   const insert=edits.toReversed().reduce((value,change)=>
     value.slice(0,change.from-from)+change.insert+value.slice(change.to-from),table.source.slice(from,to));
@@ -1411,7 +1434,7 @@ function changeTableSourceColumns({table,start,parse},edits,count,offset){
   return {from:start+from,to:start+to,insert,offset:nextOffset};
 }
 
-export function removeTableSourceColumn(source,row,column){
+export function removeTableSourceColumn(source,row,column,redistribute=false){
   const location=columnTableSource(source,{allowMultirow:true,trackRowSpans:true});
   if(!location)return null;
   const {table}=location,target=table.rows[row]?.[column];
@@ -1437,7 +1460,7 @@ export function removeTableSourceColumn(source,row,column){
       }else edits.push({from,to,insert:''});
     }
   }
-  return changeTableSourceColumns(location,edits,-1);
+  return changeTableSourceColumns(location,edits,-1,undefined,redistribute);
 }
 
 export function removeTableSourceRow(source,index){
@@ -1448,7 +1471,13 @@ export function removeTableSourceRow(source,index){
   const raw=table.source,lineStart=Math.max(raw.lastIndexOf('\n',edge.start-1),raw.lastIndexOf('\r',edge.start-1))+1;
   const newline=/^[ \t]*(?:\r\n|\r|\n)/.exec(raw.slice(edge.from));
   const wholeLine=newline&&!raw.slice(lineStart,edge.start).trim();
-  const from=wholeLine?lineStart:edge.start,to=edge.from+(wholeLine?newline[0].length:0);
+  let from=wholeLine?lineStart:edge.start;
+  const to=edge.from+(wholeLine?newline[0].length:0);
+  if(editorGrid(table)){
+    const rule=/\\hline\s*$/.exec(raw.slice(0,from));
+    if(!rule)return null;
+    from=rule.index;
+  }
   return changeTableSourceRows(location,index,true,{from,to,insert:''});
 }
 
@@ -1599,11 +1628,11 @@ export function importTabularx(source,inline,engine,definitions={},colors,depth=
   if(depth>16)return null;
   const {columnTypes,tabcolsep,tabularxColumn}=definitions;
   return importSourceTable(source,inline,text=>{
-    const standard=engine==='xelatex';
+    const standard=isUnicodeLatex(engine);
     const xColumn=standard?(tabularxColumn===undefined?'p':/^([pmb])\s*\{\s*#1\s*\}$/.exec(clean(tabularxColumn??''))?.[1]):undefined;
     const separation=tabcolsep===undefined?undefined:typeof tabcolsep==='string'?xeLengthSp(tabcolsep):null;
     if(standard&&(!xColumn||separation===null||separation<0))return null;
-    const table=parseTabularx(text,{standard,xColumn,colors,repeats:engine!=='lualatex'&&engine!=='pdflatex',columnTypes,
+    const table=parseTabularx(text,{standard,xColumn,colors,repeats:engine!=='pdflatex',columnTypes,
       ...tableCellPackages(definitions),
       tabcolsep:separation===undefined?undefined:separation*96/(65536*72.27)});
     if(standard&&table&&(table.unsupported.length||depth&&!Object.hasOwn(table.metadata.target,'px')))return null;
@@ -1665,7 +1694,7 @@ export function importExtendedTabular(source,inline,colors,definitions={},xe=fal
 // body width. The whole container stays one source projection so the notes and
 // wrapper bytes are never dropped.
 export function importThreeparttable(source,inline,engine,definitions={},colors,floatTypes=null) {
-  if(engine!=='xelatex')return null;
+  if(!isUnicodeLatex(engine))return null;
   const owner=environmentOwner('threeparttable',definitions);
   if(owner.owner!=='package'||owner.package!=='threeparttable')return null;
   const packageEntry=definitions.packages.find(entry=>entry.name==='threeparttable');

@@ -49,7 +49,7 @@ account_python -m django test tests --noinput
 
 ## 连接
 
-- 所有网页（含本机测试网页）暂时隐藏登录入口。服务端保留本机测试来源配置，供后续联调。
+- 普通静态网页（含 GitHub Pages）隐藏登录入口。独立的[协作内测站](../../docs/collaboration.md)由服务器显式启用，使用预先创建的本地账号，仅开放登录、身份查询和退出。它不提供注册或 GitHub 授权。
 - 在常规桌面构建命令中显式追加 `--features account-test`，或使用 Windows desktop checks 手动构建的
   `account_test` 选项，才会生成带登录入口的测试桌面版。此选项默认关闭，不能用于正式发布。
 - 测试客户端固定连接 `127.0.0.1:18743`。远端部署时，先校验主机密钥，再在客户端运行

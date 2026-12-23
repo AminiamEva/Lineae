@@ -3,7 +3,7 @@ import {commandParameterSlots,documentCommandSignature} from '../../latex/comman
 import {updateCustomCommand} from '../../latex/custom-commands.mjs';
 import {fieldText} from '../../latex/module-document.mjs';
 import {maskOpaqueSource,sourceStructure} from '../../latex/source-structure.mjs';
-import {actions,bar,button,choiceRow,columns,disclosure,element,empty,group,input,search,split,status,submit} from './module-controls.mjs';
+import {actions,bar,button,choiceRow,disclosure,element,empty,group,input,search,split,status,submit} from './module-controls.mjs';
 import {t} from './i18n.mjs';
 
 export function renderCommands(view,session){
@@ -58,6 +58,7 @@ export function renderCommands(view,session){
       {code:true,readOnly:!!record&&record.signatureFrom===undefined,placeholder:'O{default} m'});
     const optional=input(['首个参数的默认值','Default first argument'],record?.arity[1]??'',{code:true});
     const hasDefault=element('label','module-check');
+    hasDefault.dataset.uiControl='checkbox';
     const check=element('input');
     check.type='checkbox';
     check.checked=record?.arity.length>1;
@@ -65,8 +66,8 @@ export function renderCommands(view,session){
     const body=input(['定义','Replacement'],record?.body??'',{lines:5,code:true});
     const sample=element('code','module-syntax'),expanded=element('pre','module-source-preview');
     const preview=disclosure(['调用示例','Try an invocation'],sample,expanded);
-    const fields=group(['参数','Parameters'],columns(count.root,signature.root),hasDefault,optional.root);
-    form.append(columns(name.root,kind.root),fields,body.root,preview,feedback.node);
+    const fields=group(['参数','Parameters'],count.root,signature.root,hasDefault,optional.root);
+    form.append(name.root,kind.root,fields,body.root,preview,feedback.node);
     const jump=record?button(['定位定义','Go to definition'],()=>session.jump(record.from,record.to),{glyph:'code',quiet:true}):null;
     const remove=record?button(['删除命令','Remove command'],()=>{
       const count=uses.get('\\'+record.name)?.length??0;

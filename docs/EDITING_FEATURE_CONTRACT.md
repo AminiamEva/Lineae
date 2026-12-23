@@ -58,7 +58,7 @@ source.
   represented explicitly (see §2).
 - Inline MathLive placeholders (`\placeholder{}`) are editing aids and are
   removed from serialized source (see §7).
-- XeLaTeX editing is definition-aware: environment and package ownership is
+- XeLaTeX and LuaLaTeX editing is definition-aware: environment and package ownership is
   resolved from the document preamble, loaded class/package/style files and
   project files without executing TeX. Local definitions take precedence over
   loaded packages, then classes, then the kernel; conditional, grouped,
@@ -115,6 +115,9 @@ source.
 | Sequence | Behavior / source |
 |---|---|
 | Enter in the middle of a paragraph | ProseMirror `splitBlock`; the two paragraphs serialize with a blank line between them. |
+| Enter with the contents of one entire document or project paragraph selected | Replace the selection with one editable blank paragraph (`\strut{}`). Undo restores the content and selection. |
+| Down / Up with a whole paragraph selected in either direction | Move to the start of the next / end of the previous adjacent paragraph or heading. At the document or project region edge, collapse at that edge. Shift continues to extend the selection. |
+| Repeated paste in prose | Use the visible selection even when selectionchange is pending. Each paste advances the caret and is individually undoable. |
 | Enter on an empty top-level paragraph (XeLaTeX/LuaLaTeX or native rich edit) | Splits and sets the left paragraph `blankLine: true`; an empty paragraph with `blankLine: true` serializes as `\strut{}` (otherwise an empty aligned paragraph also gets `\strut{}`). |
 | Enter at the start of an existing paragraph | Same as above: the left half is empty, marked `blankLine: true`, caret moves to the right paragraph. Repeated Enter produces a run of `\strut{}` paragraphs separated by blank lines. |
 | Blank paragraph with baseline spacing | `blankLine: <number>` serializes as `\vspace{<number>\baselineskip}`. |
@@ -290,6 +293,18 @@ surface.
 
 - Insert default table: 2×2, no header row, via ribbon `table`, command menu
   `table`, `Mod+Shift+6` (`editor.insertTable`), or `insertTable` command.
+- New grids share the text column width equally across TeX paragraph
+  columns with a 1.5 row stretch. Spaces stay editable and words wrap at
+  the cell edge. More lines increase the row height without adding rows.
+  Drawing a table uses the dragged size. Dragging a divider or corner
+  reserves space for a full-width character where the page allows it.
+- In standard grids, Tab in the last cell adds a row and enters its first
+  cell. Native editing requires a verified last cell and a safe source patch.
+  Default grid column edits redistribute the available width.
+- In a paragraph column, inserting a standalone TikZ Studio drawing fits
+  oversized pictures to the cell without enlarging smaller ones. Load TikZ
+  before its libraries. Reopening keeps the drawing and surrounding text
+  editable. A hard break in prose must not change a drawing's own line breaks.
 - Supported table families: restricted `tabular`, plus `tabularx`, `tblr`,
   `nicematrix` and `longtable` adapters. Source-backed tables retain their
   original source ranges; edits patch only the changed cell/row/column where
@@ -302,6 +317,8 @@ surface.
   rule width.
 - Context menu when inside a table: insert row below, insert column right,
   delete row, delete column, delete table, plus reference/label actions.
+  Resizable grids also offer insert above and left. Unequal paragraph
+  columns can be distributed evenly, including recovery of narrow legacy grids.
 - Hover handles on the paper: clicking the handle at the left of a table
   selects the whole table; the `+` at the row bottom inserts a row below; the
   `+` at the column right inserts a column right. They hide on leave/scroll/
@@ -421,6 +438,15 @@ surface.
   assets; a recent project row is distinguished from a recent `.tex` row.
 
 ---
+
+- Standalone compilation and project ZIP export retain already attached SVG
+  inputs and prepared PDF overlays. They follow literal package options,
+  SVG and graphics search directories, and per-image settings. Included TeX
+  files inherit the main preamble. A full Project can supply resources whose
+  paths are set by TeX macros. Standalone compilation and ZIP export also keep
+  explicitly attached PDF merge inputs, PGF table files, and literal fonts
+  named by preamble declarations. Compilation selects fonts for its engine.
+  The archive retains explicitly attached font files for both engines.
 
 ## 7. Math editing
 
@@ -550,6 +576,26 @@ Controls:
   editing of neighboring formulas. The 3F definition-aware path is XeLaTeX
   specific; other engines retain their legacy path.
 
+### 7.5 Editable formula layout
+
+- XeLaTeX and LuaLaTeX use the same classic TeX rules for matrix column
+  gaps, AMS `aligned` rows, multiple integrals and radical sizes. Literal
+  preamble `\setlength` assignments for `\arraycolsep` and `\jot` are
+  read from the active engine branch for preview.
+- An unqualified `unicode-math` setup using Latin Modern Math can paint its
+  fixed glyphs, script alternates and individual vertical variants from the
+  bundled face. Side-script drops follow the selected engine. Other fonts,
+  scoped font overrides and stretch assemblies use the available MathLive
+  preview. The native compilation remains the reference.
+- Box calibration changes the same MathLive drawing used in and out of focus.
+  The editable atoms, caret anchors, undo steps and TeX source are owned by the
+  existing formula editing path. Click a placeholder to fill the corresponding
+  slot, then save or undo and redo through the normal document controls.
+- In a zoomed document, typing or deleting after IME composition and undoing
+  or redoing edits within a visible formula keep the viewport stable. If a
+  focused display formula moves across a page break during layout, keep it
+  at the same screen height within the available scroll range.
+
 ---
 
 ## 8. References, citations, footnotes, index and outline
@@ -572,7 +618,19 @@ Controls:
 - `\input`/`\include` open a project include request; `importconfig`/
   `exportconfig` open the settings import/export file inputs.
 
+- When an attached external auxiliary file is selected through `xr`,
+  standalone compilation and project ZIP export also retain its explicit
+  auxiliary includes. Those paths use the directory of the first external file.
+  Literal false branches contribute no attachments. A literal filename in a
+  macro definition can select an existing attachment. Other files reached by
+  macro expansion can use the full Project path.
+
 ### 8.1 Document modules, macro arguments and package/bibliography scopes
+
+- Module windows share the platform close control. macOS places a red
+  button at the top left. Windows and Linux place an X at the top right.
+  Tab and Shift+Tab show keyboard focus rings. Pointer input clears them
+  without clearing focus or document selections.
 
 - The modules panel exposes package manager, declaration manager, custom
   commands, diagram manager, algorithm manager and bibliography manager
@@ -627,7 +685,7 @@ Controls:
   indentation moves focus to Cancel.
 ### 9.1 Provider ownership, literal boundaries and Raw safety (3E)
 
-- XeLaTeX literal environments are resolved against real provider definitions
+- XeLaTeX and LuaLaTeX literal environments are resolved against real provider definitions
   (package/class/local definitions and project files) in load order. The
   editor records provider, parameters, options, begin/end bytes, newline mode
   and support level. Local definitions win; definitions inside literal/example
@@ -685,6 +743,9 @@ Controls:
 - Visual line-box data for verbatim/fancyvrb/listings/alltt/algorithm blocks is
   described in §9.8.
 
+- Standalone compilation and project ZIP export carry explicitly referenced
+  fancyvrb and tcolorbox listing inputs as literal data, including files with a `.tex` suffix.
+
 ### 9.5 `minted` and `minted2` stay Raw under XeLaTeX
 
 - **Decision:** under XeLaTeX, `minted` (P079) and `minted2` (P939) never
@@ -699,6 +760,9 @@ Controls:
   applies, Escape cancels, and apply/undo/redo preserve exact source. The
   generic minted `codeBlock` adapter is only a non-XeLaTeX/legacy path and is
   not used by the XeLaTeX definition-aware path.
+- Trusted native compilation can stage already-selected cache files for a
+  literal `frozencache` load. This preserves authored source and limits staging
+  to the package's cache entries inside the attached project paths.
 
 ### 9.6 Algorithms and algorithmicx
 
@@ -758,6 +822,11 @@ flyout. Toolbar auto-hide is controlled by interface settings.
   asset folder, import/export config; side file ribbon. The modules panel opens
   package manager, declaration manager, custom commands, diagram manager,
   algorithm manager and bibliography manager (see §8.1).
+  Save writes the current file in place, including related bibliography
+  edits, composed regions and linked cross-file changes. Save all and
+  saving on project close include all dirty files. Without a file picker
+  the browser can download an individual source copy. Failed writes retain
+  the draft. Only explicit project export produces a ZIP.
 - **Project close**: if any project file has unsaved changes, closing prompts
   Save / Don't save / Cancel. Cancel keeps the project open; Save writes dirty
   project files then closes; Don't save closes without writing. After a

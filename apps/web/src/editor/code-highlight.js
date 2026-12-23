@@ -29,7 +29,11 @@ export function codeHighlightPlugin() {
       const profileLanguage=String(profile?.language??'').toLowerCase();
       const nodeLanguage=String(node.attrs.language??'').toLowerCase();
       const listingMatches=!nodeLanguage||!profileLanguage||nodeLanguage===profileLanguage;
-      if(profile?.structured&&listingMatches&&Array.isArray(profile.tokens)){
+      const language=codeLanguage(node.attrs.language);
+      // Keep the live editor grammar for plain listings. TeX-authored styles
+      // and token definitions still take precedence when the listing uses them.
+      if(profile?.structured&&listingMatches&&Array.isArray(profile.tokens)&&
+          (!profile.useEditorHighlighting||!language)){
         const basic=profile.styles?.basic;
         for(const token of profile.tokens){
           if(!['keyword','identifier','comment','string','texcs','directive'].includes(token.type))continue;
@@ -47,7 +51,6 @@ export function codeHighlightPlugin() {
         }
         return false;
       }
-      const language=codeLanguage(node.attrs.language);
       if(!language||!engine)return false;
       let tokens=cache.get(node);
       if(!tokens){tokens=engine.highlightCode(node.textContent,language);cache.set(node,tokens);}

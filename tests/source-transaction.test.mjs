@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {importBlocks} from '../apps/web/src/editor/latex-codec.js';
-import {sourceProjection,richSourceChanges,structuralProseDraft,standaloneParagraphDraft,prepareSourceTransaction} from '../apps/web/src/editor/source-sync.js';
+import {sourceProjection,richSourceChanges,structuralProseDraft,standaloneParagraphDraft,prepareSourceTransaction,importEditorBlocks,inlineSourceRange} from '../apps/web/src/editor/source-sync.js';
 
 const wrap=body=>'\uFEFF% preamble\r\n\\begin{document}\r\n'+body+'\r\n\\end{document}\r\n';
 const doc=source=>({type:'doc',content:parseDocument(source).blocks.flatMap(importBlocks)});
@@ -37,6 +37,42 @@ test('a new wrapper and its next edits reuse the same authored paragraph and del
   assert.equal(projection.text,original);
   change(original.replace('changed','again'));
 });
+test('a structural edit transfers only the selected owners and keeps the next edit writable',()=>{
+  const source=wrap('\\unknown{keep}\r\n\r\nOne \\emph{word}\r\n\r\nTwo % note');
+  const list=wrap('\\unknown{keep}\r\n\r\n\\begin{itemize}\r\n\\item One \\emph{word}\r\n\\item Two % note\r\n\\end{itemize}');
+  const converted=prepareSourceTransaction(sourceProjection(source,doc(source)),doc(list));
+  assert.equal(converted?.draft,list);
+  assert.equal(apply(source,converted.changes),list);
+  const edited=list.replace('word','edited');
+  assert.equal(prepareSourceTransaction(converted.projection,doc(edited))?.draft,edited);
+  const mixed=wrap('One\r\n\r\n\\section{Title}\r\n\r\nTwo');
+  const replacement=prepareSourceTransaction(sourceProjection(mixed,doc(mixed)),doc(wrap('New')));
+  assert.equal(replacement?.draft,wrap('New'));
+  assert.equal(prepareSourceTransaction(sourceProjection(source,doc(source)),doc(wrap('New'))),null);
+});
+
+test('clearing a paragraph with a comment leaves a writable caret before the comment',()=>{
+  const source=wrap('One % note\r\n\r\nTwo');
+  const empty={type:'doc',content:[{type:'paragraph'}]};
+  const cleared=prepareSourceTransaction(sourceProjection(source,doc(source)),empty);
+  assert.equal(cleared?.draft.trim().includes('% note'),true);
+  const typed=standaloneParagraphDraft(cleared.draft,cleared.projection,JSON.stringify(empty),empty,doc(wrap('New')),0);
+  assert.equal(typed?.draft,cleared.draft.replace('% note','New% note'));
+});
+
+test('a heading keeps its opaque inline command while adjacent words remain writable',()=>{
+  const title='\\section{Left \\custom{fixed} right}';
+  const [heading]=importEditorBlocks(title);
+  assert.equal(heading.type,'heading');
+  assert.equal(heading.content[1].type,'rawInline');
+  const range=inlineSourceRange(title,heading,1);
+  assert.equal(title.slice(range.from,range.to),'\\custom{fixed}');
+  const base=sourceProjection(wrap(title),{type:'doc',content:[heading]});
+  const changed={type:'doc',content:importEditorBlocks(title.replace('right','edited'))};
+  assert.equal(prepareSourceTransaction(base,changed)?.draft,wrap(title.replace('right','edited')));
+  assert.equal(prepareSourceTransaction(base,doc(wrap('\\section{Lost}'))),null);
+});
+
 test('cutting across pages leaves a writable paragraph and keeps surrounding source',()=>{
   const source=wrap('A\r\n\r\n\\newpage\r\n\r\nB');
   const empty={type:'doc',content:[{type:'paragraph'}]};

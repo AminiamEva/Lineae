@@ -4,7 +4,7 @@ import {createGuideSearch} from './guide-search.js';
 import {createAccount} from './account.js';
 import {t} from './i18n.mjs';
 
-export function installFloatingToolbar({header,ribbon,tabs,sourceView,getAutoHide}) {
+export function installFloatingToolbar({header,ribbon,tabs,sourceView,getAutoHide,room}) {
   const holder = document.createElement('div');
   holder.className = 'floating-toolbar';
   const button = document.createElement('button');
@@ -35,8 +35,9 @@ export function installFloatingToolbar({header,ribbon,tabs,sourceView,getAutoHid
     ? mountDesktopTitlebar(header,tabRow,window.lineaeDesktop,lifetime.signal,guide)
     : null;
   if(!desktop)tabRow.append(guide.root);
-  const account=createAccount(lifetime.signal);
+  const account=createAccount(lifetime.signal,room);
   if(account)guide.root.after(account.button);
+  if(account?.hosted)account.button.before(account.invite);
   holder.append(ribbon);
   header.append(holder);
 
@@ -127,5 +128,5 @@ export function installFloatingToolbar({header,ribbon,tabs,sourceView,getAutoHid
   // Importing preferences is an explicit reset, so the remembered choices go too.
   function refresh() { remembered.clear(); collapse(getAutoHide()); }
   function relocalize() { label(); guide.relocalize(); account?.relocalize(); desktop?.relocalize?.(); }
-  return {button,show,destroy,refresh,relocalize,desktop};
+  return {button,show,destroy,refresh,relocalize,desktop,account};
 }

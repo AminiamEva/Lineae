@@ -133,7 +133,7 @@ Les signalements de bugs, les exemples minimaux permettant de les reproduire et 
 
 ## Licence
 
-Sauf indication contraire, Lineae est distribué sous [AGPL-3.0-only](LICENSE). Les composants tiers conservent leurs licences ; voir les [mentions relatives aux composants tiers](THIRD_PARTY_NOTICES.md).
+Sauf indication contraire, Lineae est distribué sous [AGPL-3.0-only](LICENSE). Les composants tiers conservent leurs licences ; voir les [mentions relatives aux composants tiers](apps/web/assets/notices/) et les [textes des licences](apps/web/assets/licenses/).
 
 ## Contributeurs
 

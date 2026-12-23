@@ -140,7 +140,7 @@ test('titlesec keeps spacing, shape, label and explicit title code separate',()=
   assert.equal(headingParameters.subsection.shape,'runin');
   assert.equal(headingParameters.subsection.family,'rmfamily');
   assert.equal(headingParameters.subsubsection.before,'1ex');
-  assert.equal(typesetProfile(source,undefined,'lualatex').titleStyles,undefined);
+  assert.deepEqual(typesetProfile(source,undefined,'lualatex').titleStyles,titleStyles);
 });
 
 test('titlesec medium keeps the class part size and titlelabel preserves counters',()=>{

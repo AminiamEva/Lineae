@@ -1,6 +1,6 @@
 import {sourceStructure, groupEnd} from './source-structure.mjs';
 import {group, trivia, environmentEnd} from './tblr.mjs';
-import {referencePackageConfiguration} from './packages.mjs';
+import {isUnicodeLatex,referencePackageConfiguration} from './packages.mjs';
 import {environmentOwner} from './environment-definitions.mjs';
 
 const ACRONYM_COMMANDS = new Map([
@@ -349,7 +349,7 @@ export function createAcronymContext(source, {preamble = null, environmentDefini
   const text = String(source ?? '');
   const pre = preamble === null ? text : String(preamble ?? '');
   const state = {valid: true, diagnostics: []};
-  const configuration = referencePackageConfiguration(pre, {engine: 'xelatex'});
+  const configuration = referencePackageConfiguration(pre, {engine: environmentDefinitions?.packageConfiguration?.engine});
   const acronymProvider = configuration.byName.acronym ?? null;
   const acroProvider = configuration.byName.acro ?? null;
   const usable = provider => Boolean(provider && !provider.placeholder && !provider.opaque &&
@@ -581,7 +581,7 @@ export function isAcronymEnvironmentSource(source, options) {
   if (!/^\\begin\{acronym\}/.test(trimmed.slice(start))) return null;
   const context = options?.acronym;
   if (!context?.valid || context.provider !== 'acronym' ||
-      (options.engine && options.engine !== 'xelatex')) return null;
+      (options.engine && !isUnicodeLatex(options.engine))) return null;
   if (!options.environmentDefinitions) return null;
   const owner = environmentOwner('acronym', options.environmentDefinitions);
   if (owner.owner !== 'package' || owner.package !== 'acronym') return null;
@@ -601,7 +601,7 @@ export function isAcroPrintSource(source, options) {
   if (text !== '\\printacronyms') return null;
   const context = options?.acronym;
   if (!context?.valid || context.provider !== 'acro' ||
-      (options.engine && options.engine !== 'xelatex')) return null;
+      (options.engine && !isUnicodeLatex(options.engine))) return null;
   const minimal = context.config.minimal;
   const rows = [...context.entries.values()]
     .filter(entry => (context.usage.get(entry.id) ?? 0) > minimal)

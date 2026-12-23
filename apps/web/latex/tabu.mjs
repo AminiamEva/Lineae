@@ -1,3 +1,4 @@
+import {isUnicodeLatex} from './packages.mjs';
 import {parseColumnTable} from './tabularx.mjs';
 import {importSourceTable} from './tblr.mjs';
 import {xeLengthSp} from './geometry.mjs';
@@ -24,7 +25,7 @@ function spacingPixels(spacing){
 // `spread`/`longtabu` with X columns fail to compile (Missing } / Dimension too
 // large). Those constructs stay Raw instead of showing an unverified preview.
 export function importTabu(source,inline,engine,definitions={},colors,floatTypes=null){
-  if(engine!=='xelatex')return null;
+  if(!isUnicodeLatex(engine))return null;
   const packageEntry=(definitions.packages??[]).find(entry=>entry.name==='tabu');
   if(!packageEntry||packageEntry.options?.length)return null;
   const environment=/^\s*\\begin\{(tabu|longtabu)\}/.exec(source)?.[1];

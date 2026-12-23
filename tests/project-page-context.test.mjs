@@ -50,6 +50,7 @@ test('1D standalone retains its declarations but uses the default article paragr
   assert.equal(projectLayoutPreamble({activeFileId:'child',mainFileId:'main'},source),source,id);
   assert.equal(typesetProfile(source).baseClassName,'article',id);
   assert.equal(typesetProfile(source).rawClassName,'standalone',id);
-  assert.equal(typesetProfile(source,undefined,'lualatex').baseClassName,'standalone',id);
+  assert.equal(projectLayoutPreamble({activeFileId:'child',mainFileId:'main'},source,'lualatex'),source,id);
+  assert.equal(typesetProfile(source,undefined,'lualatex').baseClassName,'article',id);
  }
 });

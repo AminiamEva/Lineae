@@ -43,6 +43,24 @@ module.exports = async (context, url) => {
     const code=page.locator('.tex-code .cm-content');
     await code.click();
     await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.insertText(authored.replace('replacement','Intro'));
+    await page.locator('[data-source-mode=body]').click();
+    await body.locator('p').last().click();
+    await page.keyboard.press(lineEnd);
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('1. first');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('nested');
+    for(let i=0;i<3;i++)await page.keyboard.press('Enter');
+    await page.keyboard.insertText('Tail');
+    assert.equal(await body.locator('ol ol').count(),1);
+    assert.equal(await body.locator(':scope > p').nth(-2).textContent(),'');
+    assert.equal(await body.locator('p').last().textContent(),'Tail');
+    await page.locator('[data-source-mode=source]').click();
+    assert.match(await code.innerText(),/\\end\{enumerate\}\s*\\strut\{\}\\par\s*Tail/);
+    await code.click();
+    await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.insertText(authored.replace('replacement','\\mbox{protected}\n\nEditable'));
     await page.locator('[data-source-mode=body]').click();
     assert.equal(await body.locator('[data-raw]').first().getAttribute('contenteditable'),'false');
@@ -212,9 +230,10 @@ module.exports = async (context, url) => {
         close:async()=>{throw Error('test: disk unavailable');}
       })});
     });
-    const download=page.waitForEvent('download');
+    const downloads=[];
+    page.on('download',file=>downloads.push(file.suggestedFilename()));
     await page.keyboard.press('ControlOrMeta+s');
-    await download;
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('disk unavailable'));
     const expected=original.replace('Target.','Target.Q');
     assert.equal(await page.evaluate(()=>window.paraWritten),expected);
     assert.equal(await target.innerText(),'Target.Q');
@@ -237,6 +256,7 @@ module.exports = async (context, url) => {
     await page.locator('.tex-actions button').nth(2).click();
     assert.equal(await page.evaluate(()=>window.paraCopied),expected.replace('Target.Q','Target.Q新'));
     assert.equal(await page.locator('.tex-dirty').isVisible(),true);
+    assert.deepEqual(downloads,[],'A failed disk write must not export a ZIP or another copy');
   } finally {
     await page.close();
     await rm(dir,{recursive:true,force:true});

@@ -1,6 +1,6 @@
 import {sourceStructure} from './source-structure.mjs';
 import {group, trivia} from './tblr.mjs';
-import {referencePackageConfiguration} from './packages.mjs';
+import {isUnicodeLatex,referencePackageConfiguration} from './packages.mjs';
 import {environmentOwner} from './environment-definitions.mjs';
 import {acronymPlainText} from './acronyms.mjs';
 
@@ -390,7 +390,7 @@ function parseDeclarations(source, context, state) {
 export function createGlossaryContext(source, {preamble = null, environmentDefinitions = null, documentClass = null} = {}) {
   const text = String(source ?? '');
   const pre = preamble === null ? text : String(preamble ?? '');
-  const configuration = referencePackageConfiguration(pre, {engine: 'xelatex'});
+  const configuration = referencePackageConfiguration(pre, {engine: environmentDefinitions?.packageConfiguration?.engine});
   const base = configuration.byName.glossaries ?? null;
   const extra = configuration.byName['glossaries-extra'] ?? null;
   const usable = provider => Boolean(provider && !provider.placeholder && !provider.opaque &&
@@ -643,7 +643,7 @@ export function isGlossaryPrintSource(source, options) {
   const context = options?.glossary;
   if (!context?.valid || !context.provider || !context.declared) return null;
   if (context.externalContent) return null;
-  if (options.engine && options.engine !== 'xelatex') return null;
+  if (options.engine && !isUnicodeLatex(options.engine)) return null;
   const parsed = parsePrintCommand(String(source ?? ''));
   if (!parsed) return null;
   return {type: 'glossaryList', attrs: {

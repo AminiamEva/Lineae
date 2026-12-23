@@ -4,7 +4,8 @@ import { SnapController, SnapPoint, PX_PER_CM } from '../apps/web/src/tikz/contr
 import * as comp from '../apps/web/src/tikz/components/components.js';
 import { parseLibrary, BASIC_COMPONENTS, GROUP_LABELS } from '../apps/web/src/tikz/components/symbols-meta.js';
 import { exportTikz } from '../apps/web/src/tikz/controllers/exportController.js';
-import { tikzStagingFromPreamble } from '../apps/web/src/ui/tikz-studio.js';
+import { tikzPreambleAddition, tikzStagingFromPreamble } from '../apps/web/src/ui/tikz-studio.js';
+import { exportPreamble } from '../apps/web/latex/packages.mjs';
 import { readFileSync } from 'node:fs';
 
 const FIXTURE = `<svg xmlns="http://www.w3.org/2000/svg"><metadata><component type="node" display="Ground" tikzName="ground" group="Grounds and supply voltages" class=" ground">
@@ -161,4 +162,32 @@ test('TikZ staging filters document-only packages and layout commands', () => {
   const staging = tikzStagingFromPreamble(preamble);
   assert.match(staging, /\\usepackage\{pgfplots\}/);
   assert.doesNotMatch(staging, /geometry|ctex|fancyhdr|pagestyle|fancyfoot/);
+});
+
+test('TikZ insertion loads the package before the sample library exactly once, including on CRLF export', () => {
+  const eol = '\r\n', begin = '\\begin{document}' + eol;
+  const before = '\\documentclass{article}' + eol + '% \\usepackage{tikz} \\usetikzlibrary{arrows.meta}' + eol;
+  const sample = '\\usetikzlibrary{arrows.meta}';
+  const expected = '\\usepackage{tikz}' + eol + sample;
+  for (const staged of [sample, '\\usepackage{tikz}\n' + sample]) {
+    const addition = tikzPreambleAddition(before + begin, staged);
+    const start = before + addition + eol + begin;
+    const saved = exportPreamble({start, eol}, '\\begin{tikzpicture}\\end{tikzpicture}');
+    assert.equal(saved, before + expected + eol + begin);
+    assert.equal(tikzPreambleAddition(saved, staged), '');
+  }
+});
+
+test('TikZ insertion respects existing providers, custom declarations and scoped library calls', () => {
+  const unrelated = '\\usepackage{amsmath}\n\\newcommand{\\example}{\\usetikzlibrary{arrows.meta}}';
+  assert.equal(tikzPreambleAddition('\\documentclass{article}\n\\begin{document}\n', unrelated), unrelated);
+  assert.equal(tikzPreambleAddition('', '\\usetikzlibrary{calc}'), '\\usetikzlibrary{calc}');
+  for (const provider of ['\\RequirePackage{amsmath,tikz}', '\\usepackage[american]{circuitikz}']) {
+    const before = provider + '\n\\usetikzlibrary{calc, positioning} % keep\n' +
+      '\\newcommand{\\example}{\\usetikzlibrary{arrows.meta}}\n\\begin{document}\n';
+    const staged = '\\usepackage{tikz}\n\\usetikzlibrary{calc,arrows.meta,positioning,calc}\n' +
+      '\\tikzset{edge/.style={->}}\n\\newcommand{\\demo}{\\usetikzlibrary{calc}}';
+    assert.equal(tikzPreambleAddition(before, staged),
+      '\\usetikzlibrary{arrows.meta}\n\\tikzset{edge/.style={->}}\n\\newcommand{\\demo}{\\usetikzlibrary{calc}}');
+  }
 });

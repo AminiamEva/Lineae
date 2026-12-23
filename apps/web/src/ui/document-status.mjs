@@ -8,11 +8,19 @@ function statistics(text,words,graphemes) {
     for(const segment of words.segment(text))if(segment.isWordLike)wordCount++;
   }else wordCount=text.match(/[\p{L}\p{N}]+/gu)?.length??0;
   const characters=text.replace(/[\r\n]/g,'');
-  let characterCount=0;
+  let characterCount=0,first='',last='';
   if(graphemes){
-    for(const _ of graphemes.segment(characters))characterCount++;
-  }else characterCount=[...characters].length;
-  return {wordCount,characterCount};
+    for(const {segment} of graphemes.segment(characters)){
+      first||=segment;
+      last=segment;
+      characterCount++;
+    }
+  }else for(const point of characters){
+    first||=point;
+    last=point;
+    characterCount++;
+  }
+  return {wordCount,characterCount,first,last};
 }
 
 function visiblePage({viewport,sheets,trimBottom=0,hasFolds=false}) {
@@ -88,26 +96,43 @@ export function installDocumentStatus({editor,sourceView,paper,main,getNative}) 
     });
     return result;
   }
-  function render() {
-    frame=0;
-    if(language!==getLanguage()){
-      language=getLanguage();
-      numberFormat=new Intl.NumberFormat(language);
-      wordSegmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter(language,{granularity:'word'}):null;
-      graphemeSegmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter(language,{granularity:'grapheme'}):null;
-      countedDoc=undefined;
-      selectionText=undefined;
-      blockStatistics=new WeakMap();
-      updateCompilation();
+  // CodeMirror shares immutable Text subtrees across edits. Children are
+  // separated by newlines, so words never straddle two children. Character
+  // counts omit newlines first: recompute a whole subtree if joining its
+  // edges might form one grapheme (combining marks, emoji sequences, ...).
+  function countSource(doc) {
+    const cached=blockStatistics.get(doc);
+    if(cached)return cached;
+    let result;
+    if(doc.children){
+      result={wordCount:0,characterCount:0,first:'',last:''};
+      for(const child of doc.children){
+        const part=countSource(child);
+        if(!part.first)continue;
+        const edge=result.last+part.first;
+        if(result.last&&(graphemeSegmenter
+          ? graphemeSegmenter.segment(edge).containing(result.last.length).index!==result.last.length
+          : [...edge].length!==2)){
+          result=null;
+          break;
+        }
+        result.first||=part.first;
+        result.last=part.last;
+        result.wordCount+=part.wordCount;
+        result.characterCount+=part.characterCount;
+      }
     }
-    const code=!sourceView.hidden?sourceView.editorView?.state:null;
-    const native=getNative();
+    result??=statistics(doc.toString(),wordSegmenter,graphemeSegmenter);
+    blockStatistics.set(doc,result);
+    return result;
+  }
+  function renderCounts(code,native) {
     const {doc,selection}=editor.state;
     const fullDocument=code?.doc??doc;
 
     if(countedDoc!==fullDocument){
       countedDoc=fullDocument;
-      total=code?statistics(code.doc.toString(),wordSegmenter,graphemeSegmenter):countDocument(doc);
+      total=code?countSource(code.doc):countDocument(doc);
     }
     let activeText;
     if(code){
@@ -134,28 +159,55 @@ export function installDocumentStatus({editor,sourceView,paper,main,getNative}) 
     characters.dataset.short=t(charLabel,formattedCharacters+' chars');
     characters.setAttribute('aria-label',activeText===undefined?charLabel:t('已选 '+charLabel,charLabel+' selected'));
     counts.title=code?t('LaTeX 源码统计','LaTeX source statistics'):t('正文统计','Document text statistics');
+  }
 
+  let countsDirty=true;
+  function render() {
+    frame=0;
+    if(language!==getLanguage()){
+      language=getLanguage();
+      numberFormat=new Intl.NumberFormat(language);
+      wordSegmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter(language,{granularity:'word'}):null;
+      graphemeSegmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter(language,{granularity:'grapheme'}):null;
+      countedDoc=undefined;
+      selectionText=undefined;
+      blockStatistics=new WeakMap();
+      updateCompilation();
+      countsDirty=true;
+    }
+    const code=!sourceView.hidden?sourceView.editorView?.state:null;
+    const native=getNative();
     const nativePages=native?.statusPages?.();
     // The stack retains a geometry slot per physical page, including unmounted paper surfaces.
     const sheetSlots=paper.querySelector('.document-sheets')?.children??[];
     const surface=nativePages??(!paper.hidden&&(!code||sourceView.split)&&paper.dataset.pagination==='pages'?
       {viewport:code?sourceView.previewHost:main,sheets:sheetSlots,hasFolds:Boolean(paper.dataset.skippedPages)}:null);
     const current=surface&&visiblePage(surface);
-    page.hidden=!current;
+    const hidden=!current;
+    if(page.hidden!==hidden)page.hidden=hidden;
     if(current){
       const n=numberFormat.format(current.number),total=numberFormat.format(current.total);
-      page.textContent=t('第 '+n+' 页，共 '+total+' 页','Page '+n+' of '+total);
-      page.dataset.short=n+'/'+total;
+      const label=t('第 '+n+' 页，共 '+total+' 页','Page '+n+' of '+total);
+      if(page.textContent!==label)page.textContent=label;
+      if(page.dataset.short!==n+'/'+total)page.dataset.short=n+'/'+total;
+    }
+    if(countsDirty){
+      countsDirty=false;
+      renderCounts(code,native);
     }
   }
-  function schedule() {
+  function schedulePage() {
     if(!frame)frame=requestAnimationFrame(render);
+  }
+  function schedule() {
+    countsDirty=true;
+    schedulePage();
   }
   const update=({transaction})=>{if(transaction.docChanged||transaction.selectionSet)schedule();};
   editor.on('transaction',update);
   window.addEventListener('lineae-layout',schedule);
   window.addEventListener('resize',schedule);
-  document.addEventListener('scroll',schedule,{capture:true,passive:true});
+  document.addEventListener('scroll',schedulePage,{capture:true,passive:true});
   schedule();
   return {metrics,counts,notices,schedule,compileStatus};
 }

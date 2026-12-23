@@ -9,6 +9,7 @@ if len(SECRET_KEY) < 50:
 
 ALLOWED_HOSTS = os.environ.get("LINEAE_HOSTS", "127.0.0.1 localhost").split()
 CLIENT_ORIGINS = os.environ.get("LINEAE_ORIGINS", "").split()
+COLLAB_ORIGIN = os.environ.get("LINEAE_COLLAB_ORIGIN", "")
 GITHUB_CLIENT_ID = os.environ.get("LINEAE_GITHUB_CLIENT_ID", "")
 GITHUB_CLIENT_SECRET = os.environ.get("LINEAE_GITHUB_CLIENT_SECRET", "")
 GITHUB_BINDINGS = json.loads(os.environ.get("LINEAE_GITHUB_BINDINGS", "{}"))

@@ -2,7 +2,7 @@ import {projectPath} from '../../project/paths.mjs';
 import {
   attachedPackagePaths, graphicsReferenceConfiguration, literalGraphicsReferences, resolveGraphicsReference,
 } from '../../project/reference-paths.mjs';
-import {projectDependencies} from '../../editor/project-zip.mjs';
+import {documentResourceReferences,readsProjectReferences} from '../../project/resource-references.mjs';
 import {codeListing} from '../../../latex/code-listing.mjs';
 import {parseDocument} from '../../../latex/document.mjs';
 import {groupEnd,sourceStructure} from '../../../latex/source-structure.mjs';
@@ -74,56 +74,70 @@ export function withEmptyWritingPaper(snapshot) {
 // Stage only dependencies already present as immutable, selected File objects.
 export async function nativeAttachedSnapshot(source,attachments,{filename='main.tex',engine}={}) {
   const mainFile='main.tex',files=[],manifest=[];
-  const pending=attachments.length?projectDependencies(source):[],used=new Set(),portable=new Set();
+  const used=new Set(),portable=new Set();
   const known=new Map(attachments.filter(([path])=>{
     try{return path!==mainFile&&projectPath(path)===path;}
     catch{return false;}
   }));
+  const pending=known.size?[...documentResourceReferences(source,known,{mainFile,engine})]:[];
+  const addPackages=(text,ownerPath)=>{
+    if(engine==='xelatex')for(const path of attachedPackagePaths(text,ownerPath,known))pending.push({path});
+  };
   // An arXiv-style submission may contain the finished bibliography as
   // its only bibliography input. The standalone buffer is called main.tex
   // internally, even when the file the user opened has a different name.
   const bibliographyPath=filename.split(/[\\/]/).pop().replace(/\.tex$/i,'.bbl');
-  if(/\.bbl$/i.test(bibliographyPath)&&known.has(bibliographyPath))pending.push(bibliographyPath);
-  if(engine==='xelatex')pending.push(...attachedPackagePaths(source,mainFile,known));
+  if(/\.bbl$/i.test(bibliographyPath)&&known.has(bibliographyPath))pending.push({path:bibliographyPath});
+  addPackages(source,mainFile);
   if((engine==='xelatex'||engine==='lualatex')&&known.size){
     // \includegraphics{plot} may name no extension and live under a
     // \graphicspath directory. Stage the file TeX will actually select.
     const graphics=graphicsReferenceConfiguration(source,{engine,ownerPath:mainFile});
     for(const reference of literalGraphicsReferences(source)){
       const resolution=resolveGraphicsReference(reference.path,{ownerPath:mainFile,config:graphics,assets:known});
-      if(resolution.status==='resolved')pending.push(resolution.path);
+      if(resolution.status==='resolved')pending.push({path:resolution.path});
     }
   }
   let total=encoder.encode(source).byteLength;
   if(total>limits.maxSourceBytes)throw new RangeError('Document source exceeds snapshot limit');
-  for(let index=0;index<pending.length;index++){
-    const wanted=pending[index].replace(/^\.\//,'');
-    const candidates=known.has(wanted)?[wanted]:
+  const expanded=new Set();
+  let rootPreamble;
+  for(const reference of pending){
+    const {auxiliaryRoot}=reference;
+    const wanted=reference.path.replace(/^\.\//,'');
+    const candidates=known.has(wanted)?[wanted]:auxiliaryRoot!==undefined?[]:
       [...known.keys()].filter(path=>path.replace(/\.[^./]+$/,'')===wanted);
-    if(candidates.length!==1||used.has(candidates[0]))continue;
+    if(candidates.length!==1)continue;
     const path=candidates[0],file=known.get(path);
-    const key=path.toLowerCase();
-    if(portable.has(key))throw new TypeError('Duplicate attached snapshot path');
-    used.add(path);portable.add(key);
-    if(files.length>=limits.maxFiles-1)throw new RangeError('Too many attached snapshot files');
-    const tex=/\.tex$/i.test(path);
-    if(file.size>(tex?limits.maxSourceBytes:limits.maxFileBytes))
-      throw new RangeError('Attached file exceeds snapshot limit: '+path);
-    total+=file.size;
-    if(total>limits.maxTotalBytes)throw new RangeError('Attached snapshot exceeds total byte limit');
+    const scan=readsProjectReferences(reference,path);
+    const visit=scan ? path+'\0'+(auxiliaryRoot??'') : null;
+    if(used.has(path) && (!scan || expanded.has(visit)))continue;
     let resource=cachedAttachments.get(file);
-    if(!resource){
-      const bytes=new Uint8Array(await file.arrayBuffer());
-      if(bytes.byteLength!==file.size)throw new Error('Attached file changed while preparing the snapshot: '+path);
-      resource={bytes:Object.freeze(Array.from(bytes)),digest:await digestHex(bytes)};
-      cachedAttachments.set(file,resource);
+    if(!used.has(path)){
+      const key=path.toLowerCase();
+      if(portable.has(key))throw new TypeError('Duplicate attached snapshot path');
+      used.add(path);portable.add(key);
+      if(files.length>=limits.maxFiles-1)throw new RangeError('Too many attached snapshot files');
+      const tex=/\.(?:tex|(?:pdf|eps|ps)_tex)$/i.test(path);
+      if(file.size>(tex?limits.maxSourceBytes:limits.maxFileBytes))
+        throw new RangeError('Attached file exceeds snapshot limit: '+path);
+      total+=file.size;
+      if(total>limits.maxTotalBytes)throw new RangeError('Attached snapshot exceeds total byte limit');
+      if(!resource){
+        const bytes=new Uint8Array(await file.arrayBuffer());
+        if(bytes.byteLength!==file.size)throw new Error('Attached file changed while preparing the snapshot: '+path);
+        resource={bytes:Object.freeze(Array.from(bytes)),digest:await digestHex(bytes)};
+        cachedAttachments.set(file,resource);
+      }
+      files.push({path,bytes:resource.bytes});
+      manifest.push([path,resource.digest]);
     }
-    files.push({path,bytes:resource.bytes});
-    manifest.push([path,resource.digest]);
-    if(tex){
+    if(scan){
+      expanded.add(visit);
       const child=new TextDecoder().decode(Uint8Array.from(resource.bytes));
-      pending.push(...projectDependencies(child));
-      if(engine==='xelatex')pending.push(...attachedPackagePaths(child,path,known));
+      const preamble=auxiliaryRoot===undefined ? (rootPreamble??=parseDocument(source)?.start??'') : '';
+      pending.push(...documentResourceReferences(child,known,{mainFile,preamble,engine,auxiliaryRoot}));
+      if(auxiliaryRoot===undefined)addPackages(child,path);
     }
   }
   files.sort((left,right)=>left.path.localeCompare(right.path,'en'));

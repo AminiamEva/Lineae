@@ -27,7 +27,8 @@ function layoutSpans(raw) {
 export function readGlobalColumns(preamble = '', engine) {
   const match = classMatch(preamble);
   const spans = layoutSpans(match?.[2] ?? '');
-  const standard = engine==='xelatex' && /^(?:article|report|book|extarticle|extbook)$/.test(match?.[4]);
+  const standard = (engine==='xelatex'||engine==='lualatex') &&
+    /^(?:article|report|book|extarticle|extbook|exam)$/.test(match?.[4]);
   return (standard ? spans.some(span=>span.text==='twocolumn') : spans.at(-1)?.text==='twocolumn') ? 2 : 1;
 }
 export function writeGlobalColumns(preamble = '', count = 1, engine) {

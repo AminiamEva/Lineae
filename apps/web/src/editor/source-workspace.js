@@ -1,5 +1,5 @@
 import {createPreviewControls,labelSourceZoom} from './source-presentation.js';
-import { Compartment, EditorState, Facet, RangeSet, StateEffect, StateField } from '@codemirror/state';
+import { Compartment, EditorState, Facet, RangeSet, StateEffect, StateField, Transaction } from '@codemirror/state';
 import { Decoration, EditorView, GutterMarker, gutter, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentMore, indentLess, selectAll } from '@codemirror/commands';
 import { acceptCompletion, startCompletion, nextSnippetField, prevSnippetField } from '@codemirror/autocomplete';
@@ -10,7 +10,7 @@ import { tags } from '@lezer/highlight';
 import { icon } from './icons.js';
 import { t } from '../ui/i18n.mjs';
 import { latexAssist, insertLatexSnippet, latexSyntaxDiagnostics } from './latex-assist.js';
-import { undo, redo, isolateHistory } from '@codemirror/commands';
+import { undo, redo, undoDepth, redoDepth, isolateHistory } from '@codemirror/commands';
 import { preserveSourceEndings, sourceEolExtensions, sourceWithEndings } from './source-eol-state.js';
 import { clampFont, FONT_DEFAULT, FONT_MIN, FONT_MAX, installFontWheel } from './editor-font.mjs';
 import {sourceDiagnostics} from './source-diagnostics.mjs';
@@ -217,6 +217,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     }, {}));
   }
   let view, original, timer, scrollTop = 0, scrollLeft = 0;
+  let shared;
   const suggestions=new Compartment();
   const packages=new Compartment();
   let renderedProblems, problemsLanguage, compiled=[], selectedProblem;
@@ -523,7 +524,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
   function value() {
     if (!view) return '';
     if (original !== undefined) return original;
-    return sourceWithEndings(view.state);
+    return shared ? view.state.doc.toString().replaceAll('\n',shared.eol) : sourceWithEndings(view.state);
   }
   function refresh() {
     const { name, saved } = metadata();
@@ -662,6 +663,8 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
             original = undefined;
             message.textContent = '';
             clearTimeout(timer);
+            if (shared && !update.transactions.some(tr=>tr.annotation(Transaction.remote)))
+              shared.edit(update.changes);
             if (!receiving) { onChange(value()); timer = setTimeout(updatePreview, 240); }
           }
           if (update.docChanged || update.selectionSet) {
@@ -769,6 +772,15 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     flush: updatePreview,
     insertLatexSnippet(spec) { if(view) insertLatexSnippet(view, spec); },
     undo() { if(view) undo(view); }, redo() { if(view) redo(view); },
+    canUndo() { return view && undoDepth(view.state)>0; },
+    canRedo() { return view && redoDepth(view.state)>0; },
+    applyRemote(changes) {
+      receiving = true;
+      try {
+        view.dispatch({changes,annotations:[Transaction.remote.of(true),Transaction.addToHistory.of(false)]});
+        lastRendered = undefined;
+      } finally { receiving = false; }
+    },
     applyChanges(changes) {
       const current = value();
       const offset = n => current.slice(0,n).replace(/\r\n?/g,"\n").length;
@@ -823,7 +835,11 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       document.body.classList.remove('source-workspace-visible');
       restorePage();
     },
-    reset(text) { if (!lifecycle.signal.aborted) { lastRendered = text; replace(text, true); } },
+    reset(text,session) {
+      // A collaborator may join while the entire draft is a single line.
+      shared = session && {edit:session.edit,eol:session.eol ?? (text.includes('\r\n')?'\r\n':'\n')};
+      if (!lifecycle.signal.aborted) { lastRendered = text; replace(text, true); }
+    },
     select(from, to) {
       const offset = pos => value().slice(0,pos).replace(/\r\n?/g,'\n').length;
       view.dispatch({selection:{anchor:offset(from), head:offset(to)},scrollIntoView:true});

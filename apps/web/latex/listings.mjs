@@ -2224,8 +2224,11 @@ export function resolveListingProfile(listing, options = {}) {
   const escapeinside = configuredEscape?.kind === 'escapeinside'
     ? {open: configuredEscape.open, close: configuredEscape.close} : null;
   const fixedAdvance = columnAdvance;
+  const useEditorHighlighting = !listing.wrapper && config.declarations.length === 0 &&
+    envFields.every(field => !field.key || (field.key === 'language' && !parseLanguageText(field.valueRaw)?.dialect));
   const profile = {
     kind: 'lstlisting',
+    useEditorHighlighting,
     star: false,
     visibleSpaces: layoutOptions.showspaces,
     structured: unsupported.length === 0 && escapeResult.ok &&

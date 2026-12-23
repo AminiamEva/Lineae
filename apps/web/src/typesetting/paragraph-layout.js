@@ -1,3 +1,4 @@
+import {isUnicodeLatex} from '../../latex/packages.mjs';
 import {createFontMeasurement,fontMeasurementStyle,mathFontContract,xeMathLayout12,xeMathWidth12,xeSmallMathUnitWidth} from './font-measurement.mjs';
 import {layoutScale,lineBoxAscent} from './layout-geometry.js';
 import {fandolPairs} from './fandol-pairs.mjs';
@@ -11,7 +12,7 @@ import {codeListing} from '../../latex/code-listing.mjs';
 import {namedFontSizes,listGeometryFor} from '../../latex/typeset-layout.mjs';
 import {englishHyphenation} from './english-hyphenation.mjs';
 import {TextSelection,Plugin,PluginKey} from '@tiptap/pm/state';
-import {ReplaceStep,StepMap} from '@tiptap/pm/transform';
+import {Mapping,ReplaceStep,StepMap} from '@tiptap/pm/transform';
 import {Decoration,DecorationSet} from '@tiptap/pm/view';
 import {optimumParagraph} from './optimum-paragraph.mjs';
 import {containsCjk,isCjk,isCjkPunctuation,isMiddlePunct,isOpening,isClosing,parseCjkClassDeclarations} from './cjk-characters.mjs';
@@ -1504,13 +1505,23 @@ function layoutXeTableCaption(caption,options,profile,metric,fontMetrics){
   captionText.style.whiteSpace='nowrap';
   caption.dataset.captionStyle=plan.lines.length===1?'single':'multi';
 }
+// Invalidate a complete measured block in one pass. DecorationSet.remove
+// compares each expired CJK glue widget with every remaining widget. Mapping
+// an equal-size replacement drops the block's decorations without moving its
+// neighbours. This mapping applies only to the layout set, never to the doc.
+function clearBlockLayout(set,doc,ranges){
+  return set.map(new Mapping([new StepMap(ranges)]),doc);
+}
+
+// ProseMirror maps the position separately. Only the rendered shape belongs in the key,
+// so an edit earlier in the document leaves unchanged lines mounted.
 function widget(position,classes,width=0){
-  return Decoration.widget(position,()=>{const span=document.createElement('span');span.className=classes;span.contentEditable='false';span.setAttribute('aria-hidden','true');if(width){span.style.width=Math.max(0,width)+'px';if(width<0)span.style.marginLeft=width+'px';}return span;},{side:-1,key:classes+position+':'+width,ignoreSelection:true});
+  return Decoration.widget(position,()=>{const span=document.createElement('span');span.className=classes;span.contentEditable='false';span.setAttribute('aria-hidden','true');if(width){span.style.width=Math.max(0,width)+'px';if(width<0)span.style.marginLeft=width+'px';}return span;},{side:-1,key:classes+':'+width,ignoreSelection:true});
 }
 // side:1 keeps the strut after the previous line's break widget, which shares
 // its position; the margin is in the key because ProseMirror reuses DOM by key.
 function lineStrut(position,ascent,lineNumber){
-  return Decoration.widget(position,()=>{const span=document.createElement('span');span.className='tex-line-strut';span.contentEditable='false';span.setAttribute('aria-hidden','true');span.style.marginTop=ascent.toFixed(2)+'px';return span;},{side:1,key:'strut'+lineNumber+':'+position+':'+ascent.toFixed(2),ignoreSelection:true});
+  return Decoration.widget(position,()=>{const span=document.createElement('span');span.className='tex-line-strut';span.contentEditable='false';span.setAttribute('aria-hidden','true');span.style.marginTop=ascent.toFixed(2)+'px';return span;},{side:1,key:'strut'+lineNumber+':'+ascent.toFixed(2),ignoreSelection:true});
 }
 // TeX's interline glue (TeXbook p.79; LaTeX \lineskiplimit=0pt, \lineskip=1pt):
 // the baseline distance is max(\baselineskip, depth(prev)+height(this)+\lineskip).
@@ -1655,14 +1666,17 @@ export function installParagraphLayout(editor,profile){
     }
     // A computed break belongs to the text that was measured. Mapping it
     // through a split can hide the first character of the new line until idle.
-    const expired=[];
-    for(const [pos,node] of changedTextblocks(tr)){
+    const ranges=[];
+    for(const [pos,node] of [...changedTextblocks(tr)].sort(([a],[b])=>a-b)){
       if(!native&&node.type.name!=='paragraph')continue;
-      const end=pos+node.nodeSize;
-      expired.push(...mapped.find(pos,end).filter(d=>d.from>=pos && d.to<=end));
+      if(ranges.length && ranges.at(-3)+ranges.at(-2)===pos){
+        ranges[ranges.length-2]+=node.nodeSize;
+        ranges[ranges.length-1]+=node.nodeSize;
+      }else ranges.push(pos,node.nodeSize,node.nodeSize);
     }
-    if(expired.length)lastSignature='';
-    return mapped.remove(expired);
+    if(!ranges.length)return mapped;
+    lastSignature='';
+    return clearBlockLayout(mapped,tr.doc,ranges);
   }},props:{decorations:visibleDecorations,handleKeyDown(view,event){
     if(event.isComposing||event.ctrlKey||event.metaKey||event.altKey||!['ArrowUp','ArrowDown'].includes(event.key)||event.target.closest?.('math-field')||!view.dom.querySelector('[data-tex-paragraph]')){if(!['Shift','Control','Alt','Meta'].includes(event.key))preferredX=null;return false;}
     const selection=view.state.selection;if(!selection.$head.parent.isTextblock)return false;
@@ -1715,10 +1729,10 @@ export function installParagraphLayout(editor,profile){
       compositionStyle.remove();
     }
     fontMetrics.select(profile,preamble);
-    // Class-native XeLaTeX documents carry the trusted local line box in the
-    // profile; everything else (geometry, ctex, unknown class, LuaLaTeX) keeps
-    // the sizes measured from the editable DOM.
-    const documentStyle=profile.engine==='xelatex'?profile.documentStyle(preamble):null;
+    // A verified class contributes its local line box. Other paragraphs use
+    // the editable DOM dimensions and the current engine's own font metrics.
+    const kernelLayout=isUnicodeLatex(profile.engine);
+    const documentStyle=kernelLayout?profile.documentStyle(preamble):null;
     const frame=documentStyle?.paragraphContext??null;
     const literalSettings=documentStyle?.literal??null;
     const classFrame=frame?.frame==='class'?frame:null;
@@ -2128,7 +2142,7 @@ export function installParagraphLayout(editor,profile){
     const visit=(node,start,scope={parameters:{}})=>{
       if(node.type.name==='documentImage'){
         const dom=editor.view.nodeDOM(start);
-        if(dom&&profile.engine==='xelatex'&&!node.attrs.wrap){
+        if(dom&&kernelLayout&&!node.attrs.wrap){
           const caption=dom.querySelector(':scope > figcaption');
           layoutCaption(caption,caption?.querySelector(':scope > .document-caption-text'),
             caption?.querySelector(':scope > .document-caption-label'),()=>layoutXeCaption(dom,{...options},profile,metric,fontMetrics,zoom));
@@ -2141,10 +2155,10 @@ export function installParagraphLayout(editor,profile){
         return false;
       }
       const literal=literalKind(node,scope);
-      if(literal&&profile.engine==='xelatex')decorateLiteral(node,start,literal,scope);
+      if(literal&&kernelLayout)decorateLiteral(node,start,literal,scope);
       if(scope.literal==='alltt'&&node.type.name==='mathBlock')
         signature+='|alltt-math:'+start+':'+(node.attrs?.latex??'');
-      if(profile.engine==='xelatex'&&pending.length&&['mathBlock','raw','codeBlock'].includes(node.type.name)){
+      if(kernelLayout&&pending.length&&['mathBlock','raw','codeBlock'].includes(node.type.name)){
         const block=editor.view.nodeDOM(start);
         const slots=xeWrapInterruptionLines(block);
         if(slots){
@@ -2185,7 +2199,7 @@ export function installParagraphLayout(editor,profile){
       const boxRect=inlineTheorem?container.getBoundingClientRect():elementRect;
       const leftInset=parseFloat(boxStyle.paddingLeft)+parseFloat(boxStyle.borderLeftWidth);
       const rightInset=parseFloat(boxStyle.paddingRight)+parseFloat(boxStyle.borderRightWidth);
-      const titleShape=profile.engine==='xelatex'&&node.type.name==='heading'&&style.getPropertyValue('--tex-title-shape');
+      const titleShape=kernelLayout&&node.type.name==='heading'&&style.getPropertyValue('--tex-title-shape');
       const baseWidth=(topLevel&&!titleShape?cssLengthPx(classFrame.lineWidth):0)||boxRect.width/zoom-leftInset-rightInset;
       const displayContinuation=profile.engine==='xelatex'&&node.attrs.afterDisplay&&editor.state.doc.resolve(start).nodeBefore?.type.name==='mathBlock';
       // List item paragraphs take their first-line indent from the resolved
@@ -2266,7 +2280,7 @@ export function installParagraphLayout(editor,profile){
       const table=cell?.closest('table');
       // The legacy column scanner does not understand X; use the verified
       // tabularx preamble so its ordinary l/c/r cells stay in horizontal mode.
-      const sourceSpecs=profile.engine==='xelatex'&&table?.lineaeTabularx?.specs;
+      const sourceSpecs=kernelLayout&&table?.lineaeTabularx?.specs;
       const specs=sourceSpecs||(table?.dataset.columns?columnSpecs(table.dataset.columns):null);
       const column=cell?[...cell.parentElement.cells].slice(0,cell.cellIndex).reduce((sum,sibling)=>sum+sibling.colSpan,0):-1;
       const naturalTableCell=cell?.colSpan===1&&specs?.[column]?.width===null&&
@@ -2321,13 +2335,13 @@ export function installParagraphLayout(editor,profile){
           return;
         }
         const widthAt=line=>wrapLineWidthAt(line,{elementTop,lineHeight,baseWidth,wraps,zoom});
-        const verseBreakIndent=profile.engine==='xelatex'&&element.closest('blockquote[data-latex-environment="verse"]');
+        const verseBreakIndent=kernelLayout&&element.closest('blockquote[data-latex-environment="verse"]');
         const wrapOptions=wraps.length?{...scoped,tolerance:9999}:scoped;
         // An in-paragraph \RaggedRight/\Centering declaration is part of the
         // measured shape; the paragraph attr and document default still win at
         // the call sites that set them earlier.
         const effectiveAlignment=node.attrs?.align??declaredAlign??alignment;
-        const ragged=(profile.engine==='xelatex'&&isHeading&&style.getPropertyValue('--tex-title-ragged')==='1')||
+        const ragged=(kernelLayout&&isHeading&&style.getPropertyValue('--tex-title-ragged')==='1')||
           (!isHeading&&!inTable&&effectiveAlignment!=='justify');
         const lettrineLayout=lettrineMeta?lettrineParshape(lettrineMeta,
           scoped.inlinePackages?.lettrine?.defaults??{},
@@ -2540,9 +2554,8 @@ export function installParagraphLayout(editor,profile){
       previousDepth=precedingDepth(editor.view.nodeDOM(paragraphPosition));
       visit(node,paragraphPosition,scope);
       if(previousWrap&&!sameWrap)return false;
-      const end=paragraphPosition+node.nodeSize,previous=key.getState(editor.state);
-      const replaced=previous.find(paragraphPosition,end).filter(d=>d.from>=paragraphPosition&&d.to<=end);
-      const next=previous.remove(replaced).add(doc,entries);
+      const previous=key.getState(editor.state);
+      const next=clearBlockLayout(previous,doc,[paragraphPosition,node.nodeSize,node.nodeSize]).add(doc,entries);
       lastSignature='';
       if(!next.eq(previous)){
         running=true;
@@ -2556,7 +2569,7 @@ export function installParagraphLayout(editor,profile){
     previousDepth=null;
     walk(editor.state.doc,-1,{parameters:{}});
     flushParagraphs();
-    if(profile.engine==='xelatex')for(const caption of editor.view.dom.querySelectorAll('.table-caption-widget')){
+    if(kernelLayout)for(const caption of editor.view.dom.querySelectorAll('.table-caption-widget')){
       layoutCaption(caption,caption.querySelector(':scope > .table-caption-text'),
         caption.querySelector(':scope > .table-caption-label'),()=>layoutXeTableCaption(caption,{...options},profile,metric,fontMetrics));
     }

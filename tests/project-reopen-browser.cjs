@@ -41,7 +41,14 @@ const server=createServer(async(req,res)=>{
   await mkdir('test-results',{recursive:true});await page.screenshot({path:'test-results/project-source-selection.png'});
   await page.locator('[data-source-mode=body]').click();await append(' Returned');
   await page.keyboard.press('ControlOrMeta+s');await page.waitForFunction(()=>document.querySelector('#project-explorer>[role=status]').textContent==='Saved');
-  await page.locator('#project-close').click();await revealToolbar(page);await page.locator('[data-group=files]').click();await page.locator('#project-open').click();await append(' Reopened');
+  const readSingle=()=>page.evaluate(async()=>(await(await folder.getFileHandle('single.tex')).getFile()).text());
+  const single=await page.evaluate(()=>original.replace('\\section{标题}\r\n\r\n','\\section{标题}\r\n'));
+  assert.equal(await readSingle(),single,'Saving main.tex keeps the independent single.tex draft off disk');
+  await page.locator('#project-close').click();
+  await page.locator('.save-changes-dialog[open] [data-save-choice=save]').click();
+  await page.locator('#project-close').waitFor({state:'hidden'});
+  assert.equal(await readSingle(),single.replace('Hello World','Hello World Single'),'Save on close writes the remaining draft');
+  await revealToolbar(page);await page.locator('[data-group=files]').click();await page.locator('#project-open').click();await append(' Reopened');
   for(const width of [1440,900,600]){
    await page.setViewportSize({width,height:900});await revealToolbar(page);
    const boxes=await page.evaluate(()=>{

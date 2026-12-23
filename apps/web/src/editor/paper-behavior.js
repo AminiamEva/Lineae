@@ -723,6 +723,16 @@ function paperFormatting(editor = null) {
           else if (session && view.state.selection.from !== session.from + session.preedit.length) session=null;
           return false;
         },
+        paste(view,event) {
+          // A paste can arrive before selectionchange (including via the
+          // context menu). Read the live range before PM parses the slice.
+          if(event.target===view.dom && view.editable && view.hasFocus() &&
+              !composing && !view.composing && view.state.selection instanceof TextSelection){
+            view.domObserver.forceFlush();
+            view.domObserver.flush();
+          }
+          return false;
+        },
         beforeinput(view,event) {
           if(event.target!==view.dom)return false;
           if (composing && session && !preeditDOM && event.inputType==='insertCompositionText') holdPreeditDOM(view);
@@ -1715,6 +1725,24 @@ export const PaperBehavior = Extension.create({
           keepOnSplit: false,
           parseHTML: element => element.dataset.itemLabel ?? null,
           renderHTML: attributes => attributes.itemLabel == null ? {} : {'data-item-label':attributes.itemLabel},
+        },
+        itemCommand: {
+          default: null,
+          keepOnSplit: false,
+          parseHTML: element => element.dataset.itemCommand ?? null,
+          renderHTML: attributes => attributes.itemCommand == null ? {} : {'data-item-command':attributes.itemCommand},
+        },
+        itemPoints: {
+          default: null,
+          keepOnSplit: false,
+          parseHTML: element => element.dataset.itemPoints ?? null,
+          renderHTML: attributes => attributes.itemPoints == null ? {} : {'data-item-points':attributes.itemPoints},
+        },
+        choiceCorrect: {
+          default: false,
+          keepOnSplit: false,
+          parseHTML: element => element.dataset.choiceCorrect === 'true',
+          renderHTML: attributes => attributes.choiceCorrect ? {'data-choice-correct':'true'} : {},
         },
       },
     }, {

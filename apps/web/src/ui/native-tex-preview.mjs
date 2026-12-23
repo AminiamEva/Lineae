@@ -30,7 +30,7 @@ import {separateRepeatedOwners} from '../editor/native-surface/repeated-owners.m
 
 // Document editing belongs to ProseMirror. Split proof and the opt-in comparison
 // surface consume native page output from the same project snapshot.
-export function installNativeTexPreview({host,before,primary=false,documentZoom=100,richEditor,reconcileProse,createRichPositionIndex,focusRichPage,focusRichOffset,focusRichMath,titleContext,commitTitle,titleBodyParagraph,isDocumentMode,splitHost,getSource,getSnapshot,isComposing,focusMathSlot,focusImage,listTikzDrawings,editTikzDrawing,openMeasuredDrawing,navigateReference,listSourceBlocks,openSourceBlock,continuationRegion,nativeTextEnvironment,continueNativeTextEnvironment,selectionRegions,foldedFiles,selectText,serializeTextSelection,commitMath,commitText,commitTextLines,commitInlinePaste,commitProjectRange,commitMixedSelection,canStartText,continuePendingProse,initialPageMetrics,onHeaderFooterPaper,commitInitialText,commitInitialMath,commitParagraphBreak,commitParagraphJoin,commitHardBreak,commitNewMath,commitAfterFormulaText,onEnvironmentChange,onStatusChange,onCompileDiagnostics,onPageFrame,onSourceProof,showTextCommands,history}) {
+export function installNativeTexPreview({host,before,primary=false,documentZoom=100,richEditor,reconcileProse,createRichPositionIndex,focusRichPage,focusRichOffset,focusRichMath,titleContext,commitTitle,titleBodyParagraph,isDocumentMode,splitHost,getSource,getSnapshot,isComposing,focusMathSlot,focusImage,listTikzDrawings,editTikzDrawing,openMeasuredDrawing,navigateReference,listSourceBlocks,openSourceBlock,continuationRegion,nativeTextEnvironment,continueNativeTextEnvironment,selectionRegions,foldedFiles,selectText,serializeTextSelection,commitMath,commitText,commitTextLines,commitInlinePaste,commitProjectRange,commitMixedSelection,canStartText,continuePendingProse,initialPageMetrics,onHeaderFooterPaper,commitInitialText,commitInitialMath,commitParagraphBreak,commitParagraphJoin,commitHardBreak,appendTableRow,commitNewMath,commitAfterFormulaText,onEnvironmentChange,onStatusChange,onCompileDiagnostics,onPageFrame,onSourceProof,showTextCommands,history}) {
   const invoke=window.__TAURI__?.core?.invoke;
   if(!invoke) return {refresh(){},documentChanged(){},relocalize(){}};
   const button=document.createElement('button');
@@ -626,6 +626,16 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       else queuedInput.push(action);
       return true;
     }
+    // Replay Tab in order with text still awaiting native measurement.
+    if(action.tableTab){
+      if(!current()||!observation||!surface.caret?.paragraph?.tableCell)return false;
+      const backward=action.tableTab==='previous';
+      if(!nativeDocument.moveTableCell(backward))
+        return !backward&&surface.anchor===surface.caret&&appendTableRow?.();
+      paintSurfaceSelection(true);
+      positionInput(true);
+      return true;
+    }
     if(action.lineBreak)return submitLineBreak(action);
     if(startingText()&&action.insert==='\\'&&!action.paste){
       showTextCommands?.(input);
@@ -856,10 +866,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     if(event.key==='Tab'&&!mod&&!event.altKey&&surface.caret?.kind==='text'){
       event.preventDefault();
       if(surface.caret.paragraph.tableCell){
-        if(current()&&observation&&!pendingEdit&&nativeDocument.moveTableCell(event.shiftKey)){
-          paintSurfaceSelection(true);
-          positionInput(true);
-        }
+        submitInput({tableTab:event.shiftKey?'previous':'next'});
       }else if(event.shiftKey){
         if(current()&&observation&&!pendingEdit){
           const edit=surface.erase(true,{indent:true});
