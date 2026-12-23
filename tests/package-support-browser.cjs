@@ -234,7 +234,8 @@ async function checkProjectVerbatim(page,engine,url){
   const main='\\documentclass{article}\n\\usepackage{fancyvrb}\n'+
     '\\DefineVerbatimEnvironment{samplecode}{Verbatim}{fontsize=\\small}\n'+
     '\\begin{document}\n\\input{child}\n\\end{document}\n';
-  const child='\\begin{samplecode}\r\n\\input{literal-text}\r\n\\end{samplecode}\r\n';
+  const child='\\input{listing}\r\n';
+  const listing='\\begin{samplecode}\r\n\\input{literal-text}\r\n\\end{samplecode}\r\n';
   await page.evaluate(async files=>{
     const store=await navigator.storage.getDirectory();
     const folder=await store.getDirectoryHandle('project-verbatim',{create:true});
@@ -244,9 +245,12 @@ async function checkProjectVerbatim(page,engine,url){
     }
     window.showDirectoryPicker=async()=>folder;
     window.readProjectVerbatim=async name=>(await (await folder.getFileHandle(name)).getFile()).text();
-  },[['main.tex',main],['child.tex',child]]);
+  },[['main.tex',main],['child.tex',child],['listing.tex',listing]]);
   await page.evaluate(()=>document.querySelector('#project-open').click());
-  const code=page.locator('[data-file-path="child.tex"] pre code');
+  const code=page.locator('[data-file-path="listing.tex"] pre code');
+  await code.waitFor();
+  await page.evaluate(()=>document.querySelector('.project-file[data-path="child.tex"]').click());
+  await page.locator('.project-file[data-path="child.tex"][aria-current=true]').waitFor({state:'attached'});
   await code.waitFor();
   assert.equal(await page.locator('.document-page .ProseMirror').getAttribute('data-paragraph-profile'),engine);
   assert.equal(await code.textContent(),'\\input{literal-text}');
@@ -267,13 +271,14 @@ async function checkProjectVerbatim(page,engine,url){
     await page.keyboard.press('ControlOrMeta+s');
     await page.waitForFunction(()=>window.verbatimSaveComplete);
     assert.equal(await page.locator('#project-explorer > [role=status]').textContent(),'Saved');
-    assert.equal(await page.evaluate(()=>window.readProjectVerbatim('child.tex')),expected);
+    assert.equal(await page.evaluate(()=>window.readProjectVerbatim('listing.tex')),expected);
+    assert.equal(await page.evaluate(()=>window.readProjectVerbatim('child.tex')),child);
     assert.equal(await page.evaluate(()=>window.readProjectVerbatim('main.tex')),main);
   };
-  const changed=child.replace('{literal-text}','{literal-text} revised');
+  const changed=listing.replace('{literal-text}','{literal-text} revised');
   await save(changed);
   await page.keyboard.press('ControlOrMeta+z');
-  await save(child);
+  await save(listing);
   await page.keyboard.press('ControlOrMeta+y');
   await save(changed);
 }

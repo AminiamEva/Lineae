@@ -8,6 +8,7 @@ import {eolAt} from '../../latex/eol.mjs';
 import {importEditorBlocks,sourceProjection,prepareSourceTransaction} from '../editor/source-sync.js';
 import {includeEdges,referenceTarget} from './include-operations.mjs';
 import {staticCommands} from '../../latex/source-structure.mjs';
+import {projectPageContext} from './page-context.mjs';
 import {referenceFilePath} from './reference-paths.mjs';
 
 // Replace the preamble of a computed draft with a rewritten one. The draft was
@@ -27,10 +28,19 @@ export function projectImportContextCurrent(context,project){
   return !context||[...context.resources].every(([path,value])=>projectResource(project,path)===value);
 }
 
-function rootImportContext(project,preamble,engine,previous){
-  if(!preamble||!isUnicodeLatex(engine))return null;
-  if(previous?.preamble===preamble&&previous.options.engine===engine&&projectImportContextCurrent(previous,project))return previous;
+function rootImportContext(project,rootId,sourcePreamble,engine,previous){
+  if(!isUnicodeLatex(engine))return null;
+  const mainFileId=project.mainFileId??rootId;
+  if(previous?.sourcePreamble===sourcePreamble&&previous.engine===engine&&previous.mainFileId===mainFileId&&
+    projectImportContextCurrent(previous,project))return previous;
+  const {preamble,inheritedPath}=projectPageContext({
+    mainFileId,activeFileId:rootId,files:project.files,file:id=>project.file(id),
+  },sourcePreamble,engine);
+  if(!preamble&&!inheritedPath)return null;
   const resources=new Map();
+  if(inheritedPath)resources.set(inheritedPath,projectResource(project,inheritedPath));
+  const context={sourcePreamble,engine,mainFileId,resources};
+  if(!preamble)return context;
   const environmentDefinitions=loadEnvironmentDefinitions(preamble,{engine,readFile:path=>{
     const value=projectResource(project,path);
     resources.set(path,value);
@@ -38,7 +48,7 @@ function rootImportContext(project,preamble,engine,previous){
   }});
   const options={engine,environmentDefinitions,documentClass:documentClassFromSource(preamble),
     macroCommands:staticMacroCommands(preamble),colors:colorContext(preamble,environmentDefinitions.packages)};
-  return {preamble,resources,options};
+  return {...context,options};
 }
 
 export function regionProjection(region,source,doc){
@@ -81,8 +91,8 @@ function importedReferences(source, commands, offset) {
 export function composeProject(project, rootId, {boundariesOnly=false,repeated='reject',engine,previousImportContext}={}) {
   const root=project.file(rootId);
   const rootDocument=parseDocument(root.draft,{fragment:true});
-  const preamble=rootDocument?.start;
-  const importContext=rootImportContext(project,preamble,engine,previousImportContext);
+  const preamble=rootDocument?.start??'';
+  const importContext=rootImportContext(project,rootId,preamble,engine,previousImportContext);
   const importOptions=importContext?.options;
   const literalEnvironments=importOptions?.environmentDefinitions.literalEnvironments;
   const result = {rootId,repeated,engine,importContext,hasRepeated:false,repeatedFiles:new Set(),bindings:[],regions:[],sources:new Map(),issues:[],content:[]};

@@ -69,6 +69,30 @@ test('project regions inherit the root definition of a literal verbatim environm
   }
 });
 
+test('composition opened from a fragment keeps the live master package context',()=>{
+  const definition='\\DefineVerbatimEnvironment{samplecode}{Verbatim}{fontsize=\\small}\n';
+  const master='\\documentclass{article}\n\\usepackage{fancyvrb}\n'+definition+
+    '\\begin{document}\n\\input{child}\n\\end{document}\n';
+  const child='\\input{leaf}\n';
+  const leaf='\\begin{samplecode}\nSample.\n\\end{samplecode}\n';
+  for(const engine of ['xelatex','lualatex']){
+    const project=fixture([['main.tex',master],['child.tex',child],['leaf.tex',leaf]]);
+    project.mainFileId='0';
+    project.activeFileId='1';
+    const session=new ProjectDocumentSession();
+    const start=session.compose(project,'1',{engine});
+    session.hydrate(start,{content:start.content});
+    const listing=composition=>composition.regions.find(region=>region.id==='2').doc.content[0];
+    assert.equal(listing(start).type,'codeBlock',engine);
+    assert.ok(session.current(project));
+    project.file('0').draft=master.replace(definition,'');
+    assert.equal(session.current(project),false);
+    assert.equal(listing(session.compose(project,'1',{engine})).type,'raw',engine);
+    assert.equal(project.file('1').draft,child);
+    assert.equal(project.file('2').draft,leaf);
+  }
+});
+
 test('XeLaTeX composes only literal, separate subfile bodies and patches their owner',()=>{
   const root='\\documentclass{article}\r\n\\usepackage{subfiles}\r\n\\begin{document}\r\nFirst.\r\n\r\n\\subfile{chapters/a}\r\n\r\nLast.\r\n\\end{document}\r\n';
   const child='\\documentclass[../main]{subfiles}\r\n% Child preamble\r\n\\begin{document}\r\nChild 中文 $a$.\r\n\\end{document}\r\n';

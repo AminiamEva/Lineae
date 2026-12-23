@@ -158,7 +158,8 @@ export class ProjectDocumentSession {
     // Lookup by file identity for edits; resolve include edges by path, exactly
     // as in the live project (a sibling may shadow a root-level basename).
     const paths=new Map([...files.values()].map(file=>[file.path,file]));
-    const next=this.compose({files:paths,file:id=>files.get(id)},current.rootId,{repeated:current.repeated,engine:current.engine});
+    const next=this.compose({files:paths,file:id=>files.get(id),mainFileId:project.mainFileId},
+      current.rootId,{repeated:current.repeated,engine:current.engine});
     if(next.regions.length!==current.regions.length||next.regions.length!==document.childCount||
       JSON.stringify(next.issues)!==JSON.stringify(current.issues))return null;
     for(const [index,region] of next.regions.entries()){

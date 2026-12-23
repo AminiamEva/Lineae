@@ -762,9 +762,10 @@ Controls:
   bytes, case, star, CRLF and history stay exact. Side-effect bases or
   unresolved `LVerbatim` stay Raw; `fancyvrb-ex` example environments remain
   literal/Raw.
-- The composed Project body reads the entry file’s preamble definitions for
-  included listings. Edits and history keep the wrapper and literal body in the
-  included file. An `\input` written inside the listing stays literal text.
+- Included listings in the composed Project body use the active document’s
+  effective preamble, including definitions inherited from its main document.
+  Edits and history keep the wrapper and literal body in the included file.
+  An `\input` written inside the listing stays literal text.
 - Visual line-box data for verbatim/fancyvrb/listings/alltt/algorithm blocks is
   described in §9.8.
 
