@@ -141,20 +141,9 @@ const commonFieldStyle = `
     box-shadow: 0 0 0 1px var(--lineae-selected-edge) inset;
   }
 `;
-// MathLive switches from a 5/6 em radical to a full em at size 1.
-// Lua's first display radical keeps the smaller advance. Preserve the
-// taller sign and join its right edge to the fraction-width rule.
-const luaFieldStyle = `
-  .ML__sqrt-sign:has(> .ML__delim-size1) {
-    display:inline-block;
-    transform-origin:left center;
-    transform:scaleX(calc(5 / 6));
-    margin-right:calc(-1em / 6);
-  }
-`;
 function fieldRules(engine, size) {
   if(engine!=='xelatex' && engine!=='lualatex')return commonFieldStyle;
-  return commonFieldStyle + computerModern(size) + (engine==='lualatex'?luaFieldStyle:'');
+  return commonFieldStyle + computerModern(size);
 }
 
 // TeX appends the italic correction to an ordinary atom before a superscript

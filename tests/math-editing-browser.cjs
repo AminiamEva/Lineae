@@ -152,6 +152,7 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
     await require('./matrix-fraction-clearance.cjs').testMatrixFractionClearance(page);
     if(process.env.LINEAE_TEST_NATIVE_PREVIEW!=='1') {
       await checkFormulaBoxes(page);
+      await require('./math-tex-rendering.cjs').checkTexMathRendering(page,mod);
       await page.evaluate(()=>{
         const fixture=document.createElement('div');
         fixture.id='formula-focus-fixture';

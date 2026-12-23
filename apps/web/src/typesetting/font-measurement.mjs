@@ -1,5 +1,6 @@
 import {groupEnd, sourceStructure} from '../../latex/source-structure.mjs';
 import {scientificPackageConfiguration} from '../../latex/packages.mjs';
+import {xeLengthSp} from '../../latex/geometry.mjs';
 
 const declarations = new Set(['setmainfont','setsansfont','setmonofont','setCJKmainfont','setCJKsansfont','setCJKmonofont','setmainjfont','defaultfontfeatures','fontspec']);
 // Declarations that also name a family: \setCJKfamilyfont{family}[opts]{font},
@@ -138,6 +139,21 @@ export function mathFontDeclaration(source, engine) {
   return result;
 }
 
+export function mathArrayRegisters(source, engine) {
+  const registers = {};
+  for (const {command, end} of activeCommands(source, engine)) {
+    if (command !== 'setlength') continue;
+    const register = argumentAt(source, end, '{');
+    if (register?.text !== '\\arraycolsep' && register?.text !== '\\jot') continue;
+    const value = argumentAt(source, register.end, '{');
+    const length = xeLengthSp(value?.text ?? '');
+    const name = register.text.slice(1);
+    if (length === null) delete registers[name];
+    else registers[name] = {dimension: length / 65536, unit: 'pt'};
+  }
+  return registers;
+}
+
 const impliedMathFace = new Map([['unicode-math','Latin Modern Math'],['stix2','STIX Two Math']]);
 
 // The browser cannot read MATH tables (italic correction, script scale), so a
@@ -176,7 +192,7 @@ export function mathFontContract(source, engine, faces = []) {
       : candidates.length ? 'unloaded' : 'missing';
   }
   if (status === 'loaded') diagnostics.push({key:'math:face', value:face,
-    reason:'the declared math face is registered but not painted; widths stay those of the editor paint stack'});
+    reason:'the declared math face is registered; paragraph estimates use the measured editor formula'});
   else if (status === 'unloaded') diagnostics.push({key:'math:face', value:face,
     reason:'the declared math face has not finished loading; widths stay provisional'});
   else if (status === 'missing') diagnostics.push({key:'math:face', value:face,
