@@ -1,3 +1,4 @@
+import {classDeclaration} from './counter-profile.mjs';
 import {eolAt} from './eol.mjs';
 import {packageDeclarations,readOptionList} from './packages.mjs';
 import {groupEnd,staticCommands} from './source-structure.mjs';
@@ -122,8 +123,8 @@ function geometryInputs(preamble) {
 }
 
 export function readPageSetup(preamble = '', engine) {
-  const classDeclaration = /\\documentclass\s*(?:\[([^\]]*)\])?\s*\{([^{}]+)\}/.exec(preamble);
-  const classRecords = readOptionList(classDeclaration?.[1] ?? '');
+  const {rawClassName, classOptionsRaw} = classDeclaration(preamble);
+  const classRecords = readOptionList(classOptionsRaw ?? '');
   const authoredLayout=engine==='xelatex'||engine==='lualatex';
   const classOptions = classRecords.map(option => option.semantic).filter(Boolean);
   const {inputs} = geometryInputs(preamble);
@@ -132,8 +133,8 @@ export function readPageSetup(preamble = '', engine) {
   const geometryPresent = inputs.length > 0;
   const options = geometryPresent ? geometryRecords : classRecords;
   const layoutOptions = [...classOptions, ...geometryOptions];
-  const standard = authoredLayout && !geometryPresent && /^(?:article|report|book|extarticle|extbook|amsart|amsbook|amsproc)$/.test(classDeclaration?.[2]);
-  const ams = standard && /^ams(?:art|book|proc)$/.test(classDeclaration?.[2]);
+  const standard = authoredLayout && !geometryPresent && /^(?:article|report|book|extarticle|extbook|amsart|amsbook|amsproc)$/.test(rawClassName);
+  const ams = standard && /^ams(?:art|book|proc)$/.test(rawClassName);
   const paperOption = ams
     ? (classOptions.includes('letterpaper') || !classOptions.includes('a4paper') ? 'letterpaper' : 'a4paper')
     : standard ? standardClassPaper(classOptions)
@@ -146,7 +147,8 @@ export function readPageSetup(preamble = '', engine) {
   // layout, so report them as the authored page setup instead of the native
   // article defaults. A class paper outside PAGE_PAPERS (tufte b5) carries its
   // own custom size.
-  if (authoredLayout && !geometryPresent) {
+  const sectionedKoma = /^(?:scrartcl|scrreprt|scrbook)$/.test(rawClassName);
+  if (!geometryPresent && (authoredLayout || sectionedKoma)) {
     const registers = classPageRegisters(preamble);
     const custom = registers?.paper === 'custom' ? registers.customSize : null;
     if (registers && !registers.diagnostics.length && (PAGE_PAPERS[registers.paper] || custom)) {

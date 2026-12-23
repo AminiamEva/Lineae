@@ -310,6 +310,18 @@ test('step 3 authored page setup reports the derived class margins',()=>{
     '\\documentclass[paper=6in:9in,10pt,twoside]{scrbook}','xelatex').paper,'letter');
 });
 
+test('sectioned KOMA uses the authored typearea registers in both native profiles',()=>{
+  for(const name of ['scrartcl','scrreprt','scrbook']){
+    for(const [options,paper] of [['','a4'],['[paper=letter]','letter']]){
+      const preamble='% \\documentclass{article}\n\\documentclass'+options+'{'+name+'}';
+      const xe=readPageSetup(preamble,'xelatex');
+      assert.equal(xe.paper,paper,name+options);
+      assert.deepEqual(readPageSetup(preamble,'lualatex'),xe,name+options);
+      assert.deepEqual(readPageSetup(preamble),xe,name+options);
+    }
+  }
+});
+
 test('step 3 exporting an untouched derived page setup inserts no geometry',()=>{
   for(const [id,source] of Object.entries(layoutFixture.rows))
     assert.equal(writePageSetup(source,readPageSetup(source,'xelatex'),'xelatex'),source,id);

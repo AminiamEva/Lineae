@@ -113,6 +113,26 @@ const orderedGeometry=String.raw`\documentclass{article}
       assert.ok(Math.abs(adjusted-stock-50.407*96/72)<.2,
         engine+' positions the first body line using the final geometry registers');
     }
+    const koma=String.raw`\documentclass{scrartcl}
+\begin{document}
+\noindent Reference paragraph.
+\end{document}
+`;
+    await measureBody('koma-paper.tex',koma);
+    for(const engine of ['xelatex','lualatex']){
+      await chooseEngine(page,engine);
+      await page.waitForFunction(engine=>document.querySelector('.ProseMirror')?.dataset.paragraphProfile===engine,engine);
+      const measured=await page.evaluate(()=>{
+        const sheet=document.querySelector('.document-sheet').getBoundingClientRect();
+        const paragraph=document.querySelector('.ProseMirror > p');
+        return {width:sheet.width,height:sheet.height,left:paragraph.getBoundingClientRect().left-sheet.left,
+          paper:document.querySelector('select[aria-label="Paper"]').value};
+      });
+      assert.equal(measured.paper,'a4',engine+' KOMA paper control');
+      assert.ok(Math.abs(measured.width-595.276*96/72)<.1,engine+' KOMA physical paper width');
+      assert.ok(Math.abs(measured.height-841.89*96/72)<.1,engine+' KOMA physical paper height');
+      assert.ok(Math.abs(measured.left-89.291*96/72)<.1,engine+' KOMA first-page text origin');
+    }
     assert.deepEqual(errors, []);
     console.log('PASS runtime geometry command and blank-line-free environments');
   } finally {
