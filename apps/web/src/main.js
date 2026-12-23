@@ -132,7 +132,8 @@ import {
   resolveImageAsset,
   writeBibliographyMetadata,
 } from './editor/project-assets.js';
-import { buildProjectZip, safeProjectPath, projectDependencies } from './editor/project-zip.mjs';
+import { buildProjectZip, safeProjectPath } from './editor/project-zip.mjs';
+import { documentResourceReferences, projectResourceReferences, readsProjectReferences } from './project/resource-references.mjs';
 import {
   attachedPackagePaths, graphicsReferenceConfiguration, literalGraphicsReferences, referenceFilePath, resolveGraphicsReference,
 } from './project/reference-paths.mjs';
@@ -2851,7 +2852,9 @@ function applyMetadataEdit(before,edited) {
   return Boolean(projected&&dispatchNativeParagraphChange(state,tr,before,edited.draft,edited.change,projected));
 }
 function persistCitationState() {
-  const paths = projectDependencies(source()).filter(path => path.endsWith('.bib'));
+  const paths = [...projectResourceReferences(source())]
+    .filter(({command,path,fromDefinition})=>!fromDefinition&&['bibliography','addbibresource'].includes(command)&&path.endsWith('.bib'))
+    .map(({path})=>path);
   const metadata = writeBibliographyMetadata(documentParts.start, citationLibrary.exportState({ paths }));
   documentParts.start = metadata;
   if (importedSource) importedSource = writeBibliographyMetadata(importedSource, citationLibrary.exportState({ paths }));
@@ -3315,43 +3318,55 @@ async function downloadProject(checkPlaceholders=true, snapshot, nameAtSave=file
   const status=document.querySelector('#status');
   try {
     const assets=new Map(projectAssets().filter(([path])=>safeProjectPath(path)));
-    // \includegraphics arguments are resolved through the graphics rules instead
-    // of being treated as literal ZIP paths; the raw spelling is dropped so a
-    // resolved file is not also reported missing.
-    const dependencies=new Set();
-    const addGraphicsDependencies=(source,ownerPath)=>{
-      const references=[...literalGraphicsReferences(source)];
-      const raw=new Set(references.map(reference=>reference.path));
-      for(const dependency of projectDependencies(source))if(!raw.has(dependency))dependencies.add(dependency);
-      if(!references.length)return;
-      if(activeEngine!=='xelatex'){for(const reference of references)dependencies.add(reference.path);return;}
-      const graphics=graphicsReferenceConfiguration(source,{engine:activeEngine,ownerPath});
-      for(const reference of references){
-        const resolution=resolveGraphicsReference(reference.path,{ownerPath,config:graphics,assets});
-        dependencies.add(resolution.status==='resolved'?resolution.path:reference.path);
+    const name=safeProjectPath(nameAtSave)?nameAtSave:'lineae.tex';
+    const dependencies=[];
+    let rootPreamble;
+    const addDependencies=(source,ownerPath,auxiliaryRoot,fromDefinition)=>{
+      const add=reference=>dependencies.push(fromDefinition?{...reference,fromDefinition:true}:reference);
+      const graphics=auxiliaryRoot===undefined?[...literalGraphicsReferences(source)]:[];
+      const raw=new Set(graphics.map(reference=>reference.path));
+      const preamble=ownerPath!==name&&auxiliaryRoot===undefined ? (rootPreamble??=parseDocument(text)?.start??'') : '';
+      for(const reference of documentResourceReferences(source,assets,{mainFile:name,preamble,auxiliaryRoot})){
+        if(reference.command!=='includegraphics'||!raw.has(reference.path))add(reference);
+      }
+      if(auxiliaryRoot!==undefined)return;
+      if(activeEngine==='xelatex')for(const path of attachedPackagePaths(source,ownerPath,assets))add({path});
+      if(!graphics.length)return;
+      const overlay=/\.(?:pdf|eps|ps)_tex$/i.test(ownerPath);
+      if(activeEngine!=='xelatex'&&!overlay){
+        for(const reference of graphics)add(reference);
+        return;
+      }
+      const config=graphicsReferenceConfiguration(source,{engine:activeEngine,ownerPath});
+      for(const reference of graphics){
+        const resolution=resolveGraphicsReference(reference.path,{ownerPath,config,assets});
+        add({...reference,path:resolution.status==='resolved'?resolution.path:reference.path});
       }
     };
-    addGraphicsDependencies(text,nameAtSave);
-    if(activeEngine==='xelatex')for(const path of attachedPackagePaths(text,nameAtSave,assets))dependencies.add(path);
+    addDependencies(text,name);
     const required=new Map();
-    const missing=[];
-    for(const path of dependencies) {
-      const actual=assets.has(path)?path:[...assets.keys()].find(key=>key.replace(/\.[^.\/]+$/,'')===path);
-      if(!actual) {missing.push(path);continue;}
-      if(required.has(actual) || actual===nameAtSave)continue;
+    const missing=new Set();
+    const expanded=new Set();
+    for(const reference of dependencies){
+      const {auxiliaryRoot,fromDefinition}=reference;
+      const wanted=reference.path.replace(/^\.\//,'');
+      const actual=assets.has(wanted)?wanted:auxiliaryRoot===undefined?
+        [...assets.keys()].find(key=>key.replace(/\.[^./]+$/,'')===wanted):undefined;
+      if(!actual){if(!fromDefinition)missing.add(wanted);continue;}
+      if(actual===name)continue;
       const file=assets.get(actual);
       required.set(actual,file);
-      if(actual.endsWith('.tex')){
-        const child=await file.text();
-        addGraphicsDependencies(child,actual);
-        if(activeEngine==='xelatex')for(const dependency of attachedPackagePaths(child,actual,assets))dependencies.add(dependency);
+      if(readsProjectReferences(reference,actual)){
+        const visit=actual+'\0'+(auxiliaryRoot??'')+'\0'+Boolean(fromDefinition);
+        if(expanded.has(visit))continue;
+        expanded.add(visit);
+        addDependencies(await file.text(),actual,auxiliaryRoot,fromDefinition);
       }
     }
-    if(missing.length) {
-      status.hidden=false;status.textContent=t('缺少项目资源','Missing project assets')+': '+missing.join(', ');
+    if(missing.size) {
+      status.hidden=false;status.textContent=t('缺少项目资源','Missing project assets')+': '+[...missing].join(', ');
       return;
     }
-    const name=safeProjectPath(nameAtSave)?nameAtSave:'lineae.tex';
     const zip=await buildProjectZip([[name,text],...[...required].filter(([path])=>path!==name)]);
     const url=URL.createObjectURL(zip);
     const a=document.createElement('a');a.href=url;a.download=name.replace(/\.tex$/i,'')+'.zip';a.click();
