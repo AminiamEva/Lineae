@@ -102,6 +102,19 @@ test('literal page registers set after geometry affect the final body and furnit
   assert.equal(writePageSetup(authored,readPageSetup(authored,'xelatex'),'xelatex'),authored);
 });
 
+test('literal column separation after geometry sets the active column stride',()=>{
+  const setup='\\documentclass[twocolumn]{article}\r\n\\usepackage[margin=10mm,columnsep=18pt]{geometry}\r\n';
+  const adjustments='\\setlength{\\columnsep}{12pt}\r\n\\addtolength\\columnsep{2pt}\r\n';
+  for(const engine of ['xelatex','lualatex']){
+    const {geometry,pageLayout}=typesetProfile(setup+adjustments,undefined,engine);
+    assert.deepEqual(geometry.diagnostics,[]);
+    assert.equal(geometry.columnSep,14*65536,engine);
+    assert.equal(pageLayout.columnWidth,(geometry.textWidth-geometry.columnSep)/131072,engine);
+    const reset=typesetProfile(setup+adjustments+'\\geometry{columnsep=18pt}\r\n',undefined,engine);
+    assert.equal(reset.geometry.columnSep,18*65536,engine);
+  }
+});
+
 test('XeLaTeX geometry derives asymmetric margins from an explicit text box',()=>{
   const source='\\documentclass[twoside,twocolumn]{article}\n'+
     '\\usepackage[a4paper,textwidth=125mm,textheight=185mm,includehead,headheight=14pt,'+

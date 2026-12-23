@@ -415,7 +415,7 @@ function geometryRegisters(preamble, stock, applyFinalLengths=true) {
     const lines=Math.trunc(height/baseline);
     v.text=topSkip+(lines+(2*(height-lines*baseline)>baseline?1:0))*baseline;
   }
-  const finalLengths={headheight:headHeight,headsep:headSep,footskip:footSkip,textheight:v.text};
+  const finalLengths={headheight:headHeight,headsep:headSep,footskip:footSkip,textheight:v.text,columnsep:columnSep};
   // These assignments change live TeX registers after geometry has solved
   // the page. They do not rerun the solver or move the top of the header.
   if(applyFinalLengths&&inputs.length&&/\\(?:setlength|addtolength)\b/.test(preamble)){
@@ -450,7 +450,7 @@ function geometryRegisters(preamble, stock, applyFinalLengths=true) {
   return {diagnostics,driver,showFrame:flag('showframe'),verbose:flag('verbose'),paper,orientation,twoside,paperWidth,paperHeight,evenLeft,
     textWidth:h.text,textHeight:finalLengths.textheight,left,right:paperWidth-left-h.text,top,
     bottom:paperHeight-top-finalLengths.textheight,headHeight:finalLengths.headheight,
-    headSep:finalLengths.headsep,footSkip:finalLengths.footskip,marginparWidth,marginparSep,footnoteSep,columnSep};
+    headSep:finalLengths.headsep,footSkip:finalLengths.footskip,marginparWidth,marginparSep,footnoteSep,columnSep:finalLengths.columnsep};
 }
 
 export function writePageSetup(preamble, setup = {}, engine) {
