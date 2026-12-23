@@ -1363,7 +1363,8 @@ test('step 9 memoir matter, \\book, article and appendices match the class numbe
     [['Contents',''],['Preface',''],['First','1'],['One','1.1'],['Notes','']]);
   const numbers=documentNumbers(matter.doc);
   assert.deepEqual([...numbers.objects.values()].map(object=>[object.kind,object.number]),
-    [['table','1.1']]);
+    [['figure','1.1'],['table','1.1']]);
+  assert.equal(numbers.labels.find(label=>label.key==='fig:a')?.number,'1.1');
   assert.equal(numbers.labels.find(label=>label.key==='tab:a')?.number,'1.1');
 
   // Starred matter keeps the heading counters at secnumdepth -10 and does not
