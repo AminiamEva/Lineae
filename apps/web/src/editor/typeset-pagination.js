@@ -1508,6 +1508,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     if (!classFrame&&!geometryFrame) {
       if (displayFrame) frameValues(displayFrame);
       page.style.removeProperty('--page-header-top');
+      page.style.removeProperty('--page-header-number-top');
       page.style.removeProperty('--page-footer-bottom');
       page.style.removeProperty('--page-head-height');
       page.style.removeProperty('--page-head-sep');
@@ -1527,11 +1528,16 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const bottom = layout.paper === null ? layout.topMargin : layout.paperHeight - layout.topMargin - layout.textHeight;
     const footerBaseline = geometryFrame ? (geometry.bottom-geometry.footSkip)/65536
       : Number.isFinite(layout.footSkip) ? bottom - layout.footSkip : NaN;
+    const headHeight = geometryFrame ? geometry.headHeight/65536 : layout.headHeight;
+    const headSep = geometryFrame ? geometry.headSep/65536 : layout.headSep;
+    const headerBaseline = Number.isFinite(headSep)
+      ? (geometryFrame ? geometry.top/65536 : layout.topMargin) - headSep : NaN;
+    const pageNumberAscent = lineBoxAscent(page,'1');
     // The footer element is anchored by its line box; the page number sits on
     // the baseline, one line-box descent above that box's bottom edge.
     const footerLineHeight = parseFloat(getComputedStyle(page).lineHeight);
     const footerDescent = Number.isFinite(footerLineHeight)
-      ? Math.max(0, footerLineHeight - lineBoxAscent(page)) : 0;
+      ? Math.max(0, footerLineHeight - pageNumberAscent) : 0;
     frameValues({
       'page-width': px(width),
       'page-height': px(height),
@@ -1539,9 +1545,11 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       'page-margin-right': px(Math.max(0, width - layout.leftMargin - contentWidth)),
       'page-margin-bottom': px(Math.max(0, bottom)),
       'page-margin-left': px(layout.leftMargin),
-      'page-head-height': geometryFrame?px(geometry.headHeight/65536):'',
-      'page-head-sep': geometryFrame?px(geometry.headSep/65536):'',
+      'page-head-height': Number.isFinite(headHeight)?px(headHeight):'',
+      'page-head-sep': Number.isFinite(headSep)?px(headSep):'',
       'page-header-top': geometryFrame?px((geometry.top-geometry.headSep-geometry.headHeight)/65536):'',
+      'page-header-number-top': Number.isFinite(headerBaseline)
+        ? (headerBaseline*texPx-pageNumberAscent).toFixed(4)+'px' : '',
       'page-footer-bottom': Number.isFinite(footerBaseline)
         ? (footerBaseline*texPx-footerDescent).toFixed(4)+'px' : '',
       'tex-text-width': pxOrEmpty(layout.textWidth),
@@ -2104,7 +2112,11 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       {B:baseLine,lineskip:1,limit:0};
     let gapBefore=null;
     if(!previous){
-      gapBefore=null;
+      // A class-level display at the very top still starts below \topskip.
+      // amsmath alignment environments add \abovedisplayskip and \openup\jot
+      // before their first row; ordinary equation/\[ displays only \topskip.
+      const topSkipPx=(profile.classSize??10)*texPx;
+      gapBefore=isEnv?(openup?topSkipPx+paramsAbove*stretch+toPx(openup):topSkipPx):null;
     }else if(isHeading){
       const domPrev=xeTextBox(previous),ink=xeInkBox(previous),style=getComputedStyle(previous);
       const parskipExtra=['section','subsection','subsubsection'].includes(previous.dataset.headingCommand)?
@@ -2653,9 +2665,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         const effectiveAfter=(parseFloat(style.marginBottom)||0)+parskipExtra;
         const headingLead=lineLead(element);
         const following=children[index+1];
-        // \@startsection skips its before-skip while \if@nobreak is true.
-        const adjacentSection=profile.rawClassName==='article'&&!profile.titleStyles&&element.tagName==='H1'&&
-          children[index-1]?.tagName==='H1';
+        // \@startsection skips its before-skip while \if@nobreak is true,
+        // including when another heading immediately precedes this one.
+        const adjacentSection=!profile.titleStyles&&/^H[1-3]$/.test(element.tagName)&&
+          /^H[1-3]$/.test(children[index-1]?.tagName??'');
         if(adjacentSection)baseRules.push(selector+'{margin-top:0}');
         if(following&&!profile.titleStyles&&following.matches('p,ul,ol,dl,.toc-block')){
           const followingLead=firstLineLead(following);
@@ -3191,7 +3204,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         }
         const initialDisplay=context.initialDisplay;
         const expectedStart=initialDisplay?topSkip+(placement.legacyAbove??0):
-          index?(placement.gapBefore!==null?placement.gapBefore:placement.legacyAbove):null;
+          placement.gapBefore!==null?placement.gapBefore:
+          index?placement.legacyAbove:null;
         const expectedEnd=placement.gapAfter!==null?placement.gapAfter:placement.legacyBelow;
         element.style.marginBlockStart=expectedStart===null?'':expectedStart+'px';
         element.style.marginBlockEnd=expectedEnd===null?'':expectedEnd+'px';
@@ -4537,6 +4551,13 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             covered=index+1;continue;
           }
           if(indices.length>1){
+            const paragraphStyle=element.matches('p')?getComputedStyle(element):null;
+            let paragraphAscent=0;
+            if(paragraphStyle){
+              const key=[paragraphStyle.fontFamily,paragraphStyle.fontSize,paragraphStyle.lineHeight].join(' ');
+              if(!textAscents.has(key))textAscents.set(key,lineBoxAscent(element));
+              paragraphAscent=textAscents.get(key);
+            }
             for(const [lineIndex,line] of indices.entries()){
               const entry=virtual[line];
               let height=entry.height;
@@ -4545,12 +4566,21 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
                 const nextTop=nextLine!==undefined?virtual[nextLine].top:block.top+block.height;
                 height=Math.max(height,nextTop-entry.top);
               }
-              items.push({index:line,height,text:true,startInset:0,
+              items.push({index:line,height,text:true,
+                startInset:paragraphStyle&&lineIndex===0
+                  ?topSkip-origin-(block.top+paragraphAscent-entry.top):0,
                 keepWithNext:entry.keepWithNext,keepWithPrevious:entry.keepWithPrevious,
                 minimumRemaining:Math.max(entry.minimumRemaining??0,wrappedFigures.get(line)?.bottom??0)});
             }
           }else{
-            items.push({index:firstIndex,height:block.height??virtual[firstIndex]?.height??0,text:true,
+            const paragraphStyle=element.matches('p')?getComputedStyle(element):null;
+            let startInset=0;
+            if(paragraphStyle){
+              const key=[paragraphStyle.fontFamily,paragraphStyle.fontSize,paragraphStyle.lineHeight].join(' ');
+              if(!textAscents.has(key))textAscents.set(key,lineBoxAscent(element));
+              startInset=topSkip-origin-(block.top+textAscents.get(key)-virtual[firstIndex].top);
+            }
+            items.push({index:firstIndex,height:block.height??virtual[firstIndex]?.height??0,text:true,startInset,
               keepWithNext:block.keepWithNext,keepWithPrevious:block.keepWithPrevious,
               minimumRemaining:Math.max(block.minimumRemaining??0,wrappedFigures.get(firstIndex)?.bottom??0)});
           }

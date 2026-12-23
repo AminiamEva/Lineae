@@ -203,6 +203,11 @@ function measureScriptSpacing(root, writes) {
 // Read all script/line metrics against the same layout before changing any of
 // them. A single-field edit still settles before the browser paints.
 const pending = new Map();
+const ALIGNMENT_ENVIRONMENT = /\\(?:begin|end)\{(?:align|alignat|flalign|gather|multline|aligned|alignedat|gathered|split)\*?\}/;
+function alignmentEnvironment(field) {
+  const latex = field.closest('.math-display')?.dataset.latex ?? field.value ?? '';
+  return ALIGNMENT_ENVIRONMENT.test(latex);
+}
 function scheduleMetrics(field, matchLineHeight = false) {
   if (!pending.size) queueMicrotask(flushMetrics);
   pending.set(field, matchLineHeight || pending.get(field) || false);
@@ -211,12 +216,16 @@ function flushMetrics() {
   const writes = [];
   for (const [field, matchLineHeight] of pending) {
     if (!field.isConnected || !field.shadowRoot) continue;
-    if (matchLineHeight && field._mathfield) {
+    if ((matchLineHeight || field.closest('.math-display')) && field._mathfield) {
       const style = getComputedStyle(field);
       const size = parseFloat(style.fontSize), height = parseFloat(style.lineHeight);
       if (size > 0 && height > 0) {
         const baseline = height / size;
         if (field.registers.baselineSkip !== baseline) writes.push(() => { field.registers.baselineSkip = baseline; });
+        if (alignmentEnvironment(field)) {
+          const stretch = (height + 3 * 96 / 72.27) / height;
+          if (field.registers.arraystretch !== stretch) writes.push(() => { field.registers.arraystretch = stretch; });
+        }
       }
     }
     measureScriptSpacing(field.shadowRoot, writes);
