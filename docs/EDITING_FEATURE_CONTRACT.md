@@ -633,6 +633,9 @@ Controls:
   A standalone declaration for a recognized BibTeX style stays in Source and
   adds no visual box. The following `\bibliography` remains a separate source
   block until the bibliography itself can be laid out.
+- With the default `csquotes` style, a literal ASCII word in `\enquote` or
+  `\enquote*` keeps its authored command in Source and renders with the
+  corresponding quotation marks, including within standard lists.
 - `toc`/`tableofcontents` inserts or removes the contents marker/command.
 - `Outline` shows the document outline panel; heading navigation is read-only
   with respect to source.

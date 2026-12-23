@@ -372,6 +372,31 @@ After paragraph.
   await checkSource(page,expected);
 }
 
+async function checkDefaultQuotes(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const original=[
+    '\\documentclass{article}','\\usepackage{csquotes}','\\begin{document}',
+    'See \\enquote {Example} there.','','\\begin{enumerate}',
+    '\\item Read \\enquote*{Second} below.','\\item One more item.',
+    '\\end{enumerate}','\\end{document}','',
+  ].join('\n');
+  await page.locator('#file').setInputFiles({name:'default-quotes.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const body=page.locator('.document-page .ProseMirror');
+  const label=body.locator('[data-raw-inline-label]');
+  await label.last().waitFor();
+  assert.deepEqual(await label.allTextContents(),['“Example”','‘Second’'],engine);
+  const item=body.locator('ol li p').first();
+  await item.click();
+  await item.press(process.platform==='darwin'?'Meta+ArrowRight':'End');
+  await page.keyboard.insertText(' Revised.');
+  const edited=original.replace('below.','below. Revised.');
+  await checkSource(page,edited);
+  await body.evaluate(node=>node.editor.commands.undo());
+  await checkSource(page,original);
+  await body.evaluate(node=>node.editor.commands.redo());
+  await checkSource(page,edited);
+}
+
 async function checkBibliographyStyle(page,engine,url){
   await openEngineReference(page,url,engine);
   const declaration='\\bibliographystyle {unsrt} % Retain this spelling';
@@ -489,6 +514,7 @@ Reference paragraph.
         const origin='http://127.0.0.1:'+server.address().port;
         await checkPageBreakPriority(breakPage,engine,origin);
         await checkBibliographyStyle(breakPage,engine,origin);
+        await checkDefaultQuotes(breakPage,engine,origin);
       }
       finally{await breakPage.close();}
       const projectPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});

@@ -511,6 +511,14 @@ export function parseInline(source, depth = 0, options = {}) {
         continue;
       }
 
+      const quotation=options.fixedAmericanQuotes&&/^\\enquote[ \t]*(\*?)[ \t]*\{([A-Za-z0-9]+)\}/.exec(rest);
+      if(quotation){
+        const label=quotation[1]?'‘'+quotation[2]+'’':'“'+quotation[2]+'”';
+        emit({rawInline:{source:quotation[0],label}});
+        cursor+=quotation[0].length;
+        continue;
+      }
+
       const marginNote = marginNoteAt(rest);
       if (marginNote) {
         emit({marginNote});

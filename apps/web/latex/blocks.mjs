@@ -1327,8 +1327,17 @@ function declaredFloatTypes(definitions) {
 // rewriting their spelling or whitespace would lose a TeX-visible declaration.
 const opaqueOverlayCommand = text => /^\\(?:backgroundsetup|SetBg[A-Za-z]*|TP[A-Za-z]*|textblock[A-Za-z]*|newpagecolor|restorepagecolor|backgroundpagecolor)(?![A-Za-z])/.test(text);
 
+function fixedAmericanQuotes(definitions){
+  const providers=definitions?.packages?.filter(({name})=>name==='csquotes');
+  return providers?.length===1&&!providers[0].opaque&&!providers[0].options.length&&
+    !definitions.commands.has('enquote')&&
+    !/\\(?:setquotestyle|DeclareQuoteStyle|DeclareQuoteAlias|ExecuteQuoteOptions|MakeAutoQuote|MakeOuterQuote|MakeInnerQuote)(?![A-Za-z@])/
+      .test(definitions.preamble);
+}
+
 export function inlineContent(text, groups=false, options={}) {
   const declaration = options.declaration ?? null;
+  const fixedQuotes=options.fixedAmericanQuotes??(text.includes('\\enquote')&&fixedAmericanQuotes(options.environmentDefinitions));
   const acronym = options.acronym ?? null;
   const glossary = options.glossary ?? null;
   const acronymSnapshot = acronym?.snapshot?.();
@@ -1340,7 +1349,7 @@ export function inlineContent(text, groups=false, options={}) {
   const parse = (source, state, end = true) => parseInline(source, 0, {
     groups, paragraphEnd: end && options.paragraphEnd, state, base: declaration, colors: options.colors,
     namedSizes, linespread: namedSizes.linespread, preserveBreakSource: options.preserveBreakSource,
-    columnBreaks:options.columnBreaks,
+    columnBreaks:options.columnBreaks,fixedAmericanQuotes:fixedQuotes,
     ...(acronym && {acronym}),
     ...(glossary && {glossary}),
     ...(options.track && {track: options.track}),
@@ -1587,18 +1596,18 @@ function tableCellContent(text) {
     !attrs.captionEnabled&&!attrs.caption&&!attrs.label))?blocks:null;
 }
 
-function paragraphs(text,record,{listItem=false}={}) {
+function paragraphs(text,record,{listItem=false,fixedQuotes=false}={}) {
   const nodes=[];
   let from=0;
   function append(to){
     const raw=text.slice(from,to),part=raw.trim();
     if(!part)return;
-    const imported=importBlock(part);
+    const imported=importBlock(part,{fixedAmericanQuotes:fixedQuotes});
     // A list item starts with a paragraph, but wrapping a mixed selection
     // can leave subsequent headings in the same item.
     const node=imported?.type==='paragraph'||(listItem&&nodes.length&&imported?.type==='heading')
       ? imported
-      : {type:'paragraph',content:inlineContent(part) ?? undefined};
+      : {type:'paragraph',content:inlineContent(part,false,{fixedAmericanQuotes:fixedQuotes}) ?? undefined};
     record?.(node,nodes.length,from,to);
     nodes.push(node);
   }
@@ -1696,11 +1705,12 @@ function isListEnvironment(name, customLists, definitions) {
 }
 
 function itemParts(content,location,customLists,definitions,depth=1) {
+  const fixedQuotes=content.includes('\\enquote')&&fixedAmericanQuotes(definitions);
   const parts = [];
   let cursor = 0;
   function append(from,to) {
     const nodes=paragraphs(content.slice(from,to),location&&((node,index,start,end)=>
-      location.record(node,[...location.path,parts.length+index],location.offset+from+start,location.offset+from+end)),{listItem:true});
+      location.record(node,[...location.path,parts.length+index],location.offset+from+start,location.offset+from+end)),{listItem:true,fixedQuotes});
     if(!nodes)return false;
     parts.push(...nodes);
     return true;

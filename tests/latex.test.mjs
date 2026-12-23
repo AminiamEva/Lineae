@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { loadEnvironmentDefinitions } from '../apps/web/latex/environment-definitions.mjs';
 import { parseDocument, replacePlainDocumentText } from '../apps/web/latex/document.mjs';
 
 test('known BibTeX style declarations reserve no layout block and keep their source',()=>{
@@ -32,6 +33,33 @@ test('known BibTeX style declarations reserve no layout block and keep their sou
     assert.deepEqual(content.map(node=>node.type),['raw']);
     const source='\\documentclass{article}\n\\begin{document}\r\n'+raw+'\n\\end{document}\n';
     assert.equal(sourceProjection(source,{type:'doc',content},options)?.text,source);
+  }
+});
+
+test('default csquotes keep literal quoted words in editable prose and list items',()=>{
+  const source='\\documentclass{article}\r\n\\usepackage{csquotes}\n\\begin{document}\r\n'+
+    'See \\enquote {Example} there.\r\n\r\n\\begin{enumerate}\r\n'+
+    '\\item Read \\enquote*{Second} below.\r\n\\item Leave this item alone.\r\n\\end{enumerate}\n\\end{document}\r\n';
+  for(const engine of ['xelatex','lualatex']){
+    const parts=parseDocument(source);
+    const environmentDefinitions=loadEnvironmentDefinitions(parts.start,{engine});
+    const options={engine,environmentDefinitions};
+    const model={type:'doc',content:parts.blocks.flatMap(block=>importBlocks(block,options))};
+    assert.deepEqual(model.content.map(node=>node.type),['paragraph','orderedList'],engine);
+    const phrase=model.content[0].content;
+    const item=model.content[1].content[0].content[0].content;
+    assert.deepEqual(phrase.find(n=>n.type==='rawInline')?.attrs,{source:'\\enquote {Example}',label:'“Example”'});
+    assert.deepEqual(item.find(n=>n.type==='rawInline')?.attrs,{source:'\\enquote*{Second}',label:'‘Second’'});
+    const after=structuredClone(model);
+    after.content[0].content[0].text='Find ';
+    after.content[1].content[0].content[0].content[0].text='Review ';
+    const patches=richSourceChanges(sourceProjection(source,model,options),after,{editProse:true});
+    assert.equal(patches?.length,2,engine);
+    const edited=patches.toReversed().reduce((text,{from,to,insert})=>text.slice(0,from)+insert+text.slice(to),source);
+    assert.equal(edited,source.replace('See ','Find ').replace('Read ','Review '));
+    assert.equal(importBlocks('Before \\enquote{two words}.',options)[0].type,'raw');
+    const alternate=loadEnvironmentDefinitions(parts.start.replace('{csquotes}','[style=british]{csquotes}'),{engine});
+    assert.equal(importBlocks('See \\enquote{Example} there.',{engine,environmentDefinitions:alternate})[0].type,'raw');
   }
 });
 
