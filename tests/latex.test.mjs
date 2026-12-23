@@ -59,6 +59,9 @@ test('default csquotes keep literal quoted words in editable prose and list item
     assert.equal(edited,source.replace('See ','Find ').replace('Read ','Review '));
     assert.equal(importBlocks('Before \\enquote{two words}.',options)[0].type,'raw');
     const alternate=loadEnvironmentDefinitions(parts.start.replace('{csquotes}','[style=british]{csquotes}'),{engine});
+    const localized=loadEnvironmentDefinitions(parts.start.replace('\\usepackage{csquotes}',
+      '\\usepackage[ngerman]{babel}\n\\usepackage{csquotes}'),{engine});
+    assert.equal(importBlocks('See \\enquote{Example} there.',{engine,environmentDefinitions:localized})[0].type,'raw');
     assert.equal(importBlocks('See \\enquote{Example} there.',{engine,environmentDefinitions:alternate})[0].type,'raw');
   }
 });

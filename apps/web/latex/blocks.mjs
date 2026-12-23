@@ -1328,9 +1328,11 @@ function declaredFloatTypes(definitions) {
 const opaqueOverlayCommand = text => /^\\(?:backgroundsetup|SetBg[A-Za-z]*|TP[A-Za-z]*|textblock[A-Za-z]*|newpagecolor|restorepagecolor|backgroundpagecolor)(?![A-Za-z])/.test(text);
 
 function fixedAmericanQuotes(definitions){
-  const providers=definitions?.packages?.filter(({name})=>name==='csquotes');
-  return providers?.length===1&&!providers[0].opaque&&!providers[0].options.length&&
-    !definitions.commands.has('enquote')&&
+  const packages=definitions?.packages;
+  const providers=packages?.filter(({name})=>name==='csquotes');
+  return providers?.length===1&&!providers[0].opaque&&providers[0].options?.length===0&&
+    !packages.some(({name})=>name==='babel'||name==='polyglossia')&&
+    !definitions.commands?.has('enquote')&&
     !/\\(?:setquotestyle|DeclareQuoteStyle|DeclareQuoteAlias|ExecuteQuoteOptions|MakeAutoQuote|MakeOuterQuote|MakeInnerQuote)(?![A-Za-z@])/
       .test(definitions.preamble);
 }
