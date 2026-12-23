@@ -306,7 +306,8 @@ function loadedClasses(loaded) {
 }
 
 function loadedPackages(loaded) {
-  return (loaded?.packages ?? []).map(entry => String(entry?.name ?? entry ?? '').trim()).filter(Boolean);
+  const names = (loaded?.packages ?? []).map(entry => String(entry?.name ?? entry ?? '').trim());
+  return [...new Set(names.filter(Boolean))];
 }
 
 function declarationRecords(loaded) {
@@ -341,14 +342,34 @@ function declarationRecords(loaded) {
 }
 
 function packageOptionFlags(loaded, packageName) {
-  const record = (loaded?.packages ?? []).find(entry => entry?.name === packageName);
-  const options = (record?.options ?? []).map(String);
+  const declared = loaded?.packageConfiguration?.packages.find(entry => entry.name === packageName);
+  const record = loaded?.packages?.find(entry => entry?.name === packageName);
+  const options = declared?.effectiveOptionKeys ?? (record?.options ?? []).map(String);
   return {
     useFiles: options.includes('use-files'),
     noFiles: options.includes('no-files'),
     clearAux: options.includes('clear-aux'),
     placeholder: options.some(option => option.includes('<options>')),
   };
+}
+
+function packageSourceState(loaded, name) {
+  const configuration = loaded?.packageConfiguration;
+  if (!configuration) return null;
+  const entry = configuration.packages.find(item => item.name === name);
+  const ignoredLoads = configuration.ignoredDeclarations.filter(load => load.name === name);
+  const repeatedLoads = configuration.repeatedLoads.filter(repeat => repeat.name === name);
+  const placeholderOptions = (entry?.options ?? []).filter(option =>
+    [option.key, option.value].some(value => /^(?:\.\.\.|<options>)$/.test(String(value ?? '').trim())));
+  const opaque = Boolean(entry?.loads.some(load => load.opaque));
+  const clashes = repeatedLoads.filter(repeat => repeat.latexClash);
+  const transitive = !entry && loaded.packages.some(pkg => pkg.name === name && pkg.origin && pkg.origin !== 'document');
+  const issue = placeholderOptions.length ? 'placeholder options'
+    : opaque ? 'nonliteral options'
+    : clashes.length ? 'conflicting package options'
+    : !entry && !transitive && ignoredLoads.length ? 'package load outside document scope'
+    : null;
+  return {entry, ignoredLoads, repeatedLoads, placeholderOptions, opaque, clashes, issue};
 }
 
 function recordForName(record) {
@@ -481,10 +502,7 @@ function providerOrder(loaded) {
     const name = String(entry?.name ?? entry ?? '').trim().toLowerCase();
     if (name) order.set('class:' + name, index++);
   }
-  for (const entry of loaded?.packages ?? []) {
-    const name = String(entry?.name ?? entry ?? '').trim();
-    if (name) order.set('package:' + name, index++);
-  }
+  for (const name of loadedPackages(loaded)) order.set('package:' + name, index++);
   return order;
 }
 
@@ -526,14 +544,17 @@ export function exerciseEnvironmentOwner(name, loaded) {
   const theorem = loaded?.theorems?.get(name);
   if (theorem) return {name, owner: 'document', theorem};
 
-  if (declared) return {name, owner: 'raw', provider: declared.provider, declared: true, facts: declared,
-    reason: `${declared.provider} declaration owns this environment`};
-
-  const candidates = staticCandidates(name, loaded);
-  if (candidates.length) {
-    const {entry} = candidates[candidates.length - 1];
-    return {name, owner: 'raw', provider: entry.provider.name, facts: entry,
-      candidates: candidates.map(candidate => candidate.entry)};
+  const candidates = declared ? [] : staticCandidates(name, loaded);
+  const entry = declared ?? candidates.at(-1)?.entry;
+  if (entry) {
+    const provider = declared ? declared.provider : entry.provider.name;
+    if (declared || entry.provider.kind === 'package') {
+      const packageIssue = packageSourceState(loaded, provider)?.issue;
+      if (packageIssue) return {name, owner: 'unresolved', provider, packageIssue, reason: packageIssue};
+    }
+    return {name, owner: 'raw', provider, facts: entry,
+      ...(declared ? {declared: true, reason: `${provider} declaration owns this environment`}
+        : {candidates: candidates.map(candidate => candidate.entry)})};
   }
   const missingDeclaration = entries.filter(entry => entry.requiresDeclaration && !entry.requiresDefinition);
   return {name, owner: 'unresolved', candidates: entries,
@@ -558,7 +579,7 @@ function profileOptions(loaded) {
   });
   const packageEntries = profile.packages.filter(item =>
     ['xsim', 'exsheets', 'exsheets-listings', 'probsoln', 'answers', 'bookans',
-      'answerjh', 'qhas', 'xsimverb', 'tasks', 'texosquery', 'usualjh', 'lab'].includes(item.name));
+      'answerjh', 'bookjh', 'qhas', 'xsimverb', 'tasks', 'texosquery', 'usualjh', 'lab'].includes(item.name));
   return {profile, classEntry, packageEntries};
 }
 
@@ -594,14 +615,36 @@ export function exerciseClassProfile(loaded) {
     counters: ['question', 'partno', 'subpart', 'subsubpart']};
 }
 
-// Package identity and original options only. Counter/point semantics belong
-// to the later semantic steps.
+// These are observations from the 3C TeX Live 2026 reference, not local
+// installation checks. A project can supply its own package definitions.
+const EXERCISE_REFERENCE_AVAILABILITY = new Map([
+  ...['xsim', 'probsoln', 'exsheets', 'exsheets-listings', 'xsimverb', 'answers', 'texosquery']
+    .map(name => [name, 'installed']),
+  ...['qhas', 'answerjh', 'bookans', 'bookjh', 'usualjh']
+    .map(name => [name, 'unavailable']),
+]);
+
 export function exercisePackageProfile(loaded) {
   const {packageEntries} = profileOptions(loaded);
-  return packageEntries.map(entry => ({
-    name: entry.name, optionsRaw: entry.optionsRaw, options: entry.options,
-    placeholder: entry.optionsRaw.includes('<options>'),
-    flags: packageOptionFlags(loaded, entry.name),
-    ...(entry.origin && {origin: entry.origin}),
-  }));
+  const names = new Set();
+  return packageEntries.flatMap(entry => {
+    const {name} = entry;
+    if (names.has(name)) return [];
+    names.add(name);
+    const state = packageSourceState(loaded, name);
+    const declared = state?.entry;
+    return [{
+      name, role: name === 'texosquery' ? 'utility' : 'exercise',
+      referenceAvailability: EXERCISE_REFERENCE_AVAILABILITY.get(name) ?? null,
+      optionsRaw: declared ? declared.optionsRaw : entry.optionsRaw,
+      options: declared?.effectiveOptionKeys ?? entry.options,
+      placeholder: Boolean(state?.placeholderOptions.length || entry.optionsRaw.includes('<options>')),
+      flags: packageOptionFlags(loaded, name),
+      ...(entry.origin && {origin: entry.origin}),
+      ...(declared && {from: declared.from, to: declared.to}),
+      loads: declared?.loads ?? [], ignoredLoads: state?.ignoredLoads ?? [],
+      repeatedLoads: state?.repeatedLoads ?? [], latexOptionClashes: state?.clashes ?? [],
+      opaque: state?.opaque ?? false, issue: state?.issue ?? null,
+    }];
+  });
 }
