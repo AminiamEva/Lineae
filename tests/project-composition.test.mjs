@@ -282,3 +282,28 @@ test('project revisions recheck nested include ownership and reject obsolete dra
   session.clear();
   assert.equal(session.current(project,cached),false);
 });
+
+test('dotted input names compose the TeX file before a sibling resource and keep authored bytes',()=>{
+  const root='\\documentclass{article}\r\n\\begin{document}\r\n\\input{intro.v1}\r\n\\include{method.rev2}\r\n\\end{document}\r\n';
+  const project=fixture([
+    ['main.tex',root],['intro.v1','Resource bytes.'],['intro.v1.tex','Introduction.\r\n'],
+    ['method.rev2.tex','Method.\r\n'],['method.rev2.tex.tex','Different file.\r\n'],
+  ]);
+  project.files.get('intro.v1').kind='resource';
+  for(const engine of ['xelatex','lualatex']){
+    const composition=composeProject(project,'0',{engine});
+    assert.deepEqual(composition.issues,[]);
+    assert.deepEqual(composition.regions.map(region=>region.path),
+      ['main.tex','intro.v1.tex','main.tex','method.rev2.tex','main.tex']);
+    const doc=structuredClone({content:composition.content});
+    doc.content[1].content[0].content[0].text='Revised introduction.';
+    const restored=projectDocumentEdits(composition,{content:composition.content});
+    assert.equal(restored.get('0'),root);
+    assert.equal(restored.get('2'),'Introduction.\r\n');
+    const changes=projectDocumentEdits(composition,doc);
+    assert.equal(changes.get('0'),root);
+    assert.equal(changes.get('2'),'Revised introduction.\r\n');
+    assert.equal(changes.get('3'),'Method.\r\n');
+    assert.equal(changes.has('1'),false);
+  }
+});
