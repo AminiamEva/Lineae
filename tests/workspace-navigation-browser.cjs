@@ -1082,6 +1082,18 @@ async function verifyMacStartupCaption(browser,url){
   assert.ok(await closeModule.evaluate(b=>b===b.parentElement.firstElementChild&&getComputedStyle(b,'::before').borderRadius==='50%'));
   await closeModule.click();
   await mac.locator('button[data-group=home]').click();
+  const paste=mac.locator('.rb-large-wrap');
+  const pasteOptions=await revealRibbonControl(mac,'clipboard',paste.getByRole('button',{name:'More options'}));
+  const pasteMenu=paste.locator('.ribbon-menu');
+  const pasteBox=await paste.boundingBox(),optionsBox=await pasteOptions.boundingBox();
+  const caretBox=await pasteOptions.locator('svg').boundingBox();
+  assert.ok(Math.abs(caretBox.x+caretBox.width/2-pasteBox.x-pasteBox.width/2)<.5);
+  for(const distance of [2,pasteBox.width-2]){
+    await mac.mouse.click(pasteBox.x+distance,optionsBox.y+optionsBox.height/2);
+    await pasteMenu.getByRole('menuitem',{name:'Keep text only'}).waitFor();
+    await pasteOptions.click();
+    await pasteMenu.waitFor({state:'hidden'});
+  }
   await mac.locator('.rb-find').click();
   assert.ok(await mac.locator('.document-find-close').evaluate(close=>close===close.parentElement.firstElementChild&&getComputedStyle(close,'::before').borderRadius==='50%'),'macOS Find uses a leading circular close control');
   const findPanel=mac.locator('.document-find');

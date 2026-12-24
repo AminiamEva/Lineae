@@ -936,9 +936,10 @@ flyout. Toolbar auto-hide is controlled by interface settings.
   chosen source into the project directory under that name; project templates
   keep their project-creation flow.
 - **Home** (built by `home-ribbon.js`; group collapse order is responsive):
-  - Clipboard: Paste (Keep source formatting / Merge formatting / Keep text
-    only; Paste special is disabled), Cut, Copy, Format painter (single click
-    applies once, double-click keeps applying, Escape cancels), Undo, Redo.
+  - Clipboard: the upper Paste button keeps source formatting. The full-width
+    strip below it opens Keep source formatting, Merge formatting and Keep
+    text only. Paste special is disabled. Cut, Copy, Format painter (single
+    click applies once, double-click keeps applying, Escape cancels), Undo, Redo.
   - Font: font family, font size, color; Bold/Italic; Underline choices
     (single, double, wavy); Strikethrough (single; double disabled);
     Subscript/Superscript; Clear formatting; Text highlight choices (none,
