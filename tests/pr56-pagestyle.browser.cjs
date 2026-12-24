@@ -176,6 +176,8 @@ Page two.
     await openFurniture();
     assert.equal(await header.getAttribute('aria-checked'),'false');
     assert.equal(await footer.getAttribute('aria-checked'),'true');
+    await page.mouse.move(0,0);
+    assert.equal(await footer.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
     for (const control of [header,footer]) {
       const geometry=await control.evaluate(el=>{
         const button=getComputedStyle(el),track=getComputedStyle(el,'::before'),thumb=getComputedStyle(el,'::after');

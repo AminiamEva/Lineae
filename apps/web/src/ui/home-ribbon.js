@@ -157,7 +157,7 @@ function splitControl(parent, main, items) {
 function largeSplitControl(parent, main, items) {
   const wrapper = document.createElement('span');
   wrapper.className = 'rb-large-wrap';
-  const caret = caretButton('rb-caret rb-caret-corner');
+  const caret = caretButton('rb-caret rb-caret-bottom');
   wrapper.append(main,caret);
   parent.append(wrapper);
   attachMenu(wrapper,caret,items,{align:'start'});
