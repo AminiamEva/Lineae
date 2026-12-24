@@ -44,7 +44,7 @@ function measureWrapText(el){
 
 
 async function checkWrapPages(browser,origin,engine,{lead=0,split=false,repeats=4,side='r',facing=false,
-    forbidWidow=false,figurePage,figureSide='right',words:lineLengths}) {
+    forbidWidow=false,figurePage,figureSide='right',words:lineLengths,image=false},png) {
   const page=await browser.newPage({viewport:{width:1450,height:1000}});
   const sentence='The fox and the dog run past the rock by the pond and rest in the sun while the owl sits on the low oak and the red cat waits in the shade';
   const paragraphs=split?['Openingbody '+sentence+'.','Nextbody '+Array(5).fill(sentence).join(' ')+'.']:
@@ -52,10 +52,12 @@ async function checkWrapPages(browser,origin,engine,{lead=0,split=false,repeats=
   const sourceLines=[
     '\\documentclass[10pt'+(facing?',twoside':'')+']{article}',
     '\\usepackage[paperwidth=300pt,paperheight=150pt,margin=20pt,nohead,nofoot]{geometry}',
-    '\\usepackage{wrapfig}','\\pagestyle{empty}',...(forbidWidow?['\\widowpenalty=10000']:[]),'\\begin{document}',
+    image?'\\usepackage{wrapfig,graphicx}':'\\usepackage{wrapfig}','\\pagestyle{empty}',...(forbidWidow?['\\widowpenalty=10000']:[]),'\\begin{document}',
     ...(facing?['\\noindent Initialsheet.','\\newpage','']:[]),
     ...Array.from({length:lead},()=>['\\noindent Leadword.','']).flat(),
-    '\\begin{wrapfigure}[6]{'+side+'}{82pt}','\\rule{82pt}{42pt}','\\end{wrapfigure}',
+    '\\begin{wrapfigure}[6]{'+side+'}{82pt}',
+    ...(image?['\\includegraphics[width=82pt,height=42pt]{plot.png}','\\caption{Frame}']:['\\rule{82pt}{42pt}']),
+    '\\end{wrapfigure}',
     ...paragraphs.flatMap(paragraph=>['\\noindent '+paragraph,'']),
     '\\noindent Endbody.','\\end{document}','',
   ];
@@ -64,6 +66,12 @@ async function checkWrapPages(browser,origin,engine,{lead=0,split=false,repeats=
     await page.locator('#file').setInputFiles({
       name:'wrap-'+(split?'across-paragraphs':lead)+'.tex',mimeType:'text/plain',buffer:Buffer.from(sourceLines.join('\n')),
     });
+    if(image){
+      const figure=page.locator('figure[data-wrap="true"]');
+      const [chooser]=await Promise.all([page.waitForEvent('filechooser'),figure.getByRole('button',{name:/plot\.png/}).click()]);
+      await chooser.setFiles({name:'plot.png',mimeType:'image/png',buffer:png});
+      await figure.locator('img').waitFor({state:'visible'});
+    }
     await page.locator('p[data-tex-paragraph]').filter({hasText:'Openingbody'}).waitFor();
     const actual=await page.evaluate(async()=>{
       await document.fonts.ready;
@@ -91,14 +99,14 @@ async function checkWrapPages(browser,origin,engine,{lead=0,split=false,repeats=
           }
         }
       }
-      const rule=doc.querySelector('.document-fixed-rule').getBoundingClientRect();
-      const index=physicalPage(rule),sheet=sheets[index];
-      const figureSide=sheet&&(rule.left+rule.right<sheet.left+sheet.right)?'left':'right';
+      const graphic=doc.querySelector('figure[data-wrap="true"] :is(.document-fixed-rule,img)').getBoundingClientRect();
+      const index=physicalPage(graphic),sheet=sheets[index];
+      const figureSide=sheet&&(graphic.left+graphic.right<sheet.left+sheet.right)?'left':'right';
       return {figurePage:index+1,figureSide,words:body.map(lines=>[...lines].sort((a,b)=>a[0]-b[0]).map(([,words])=>words))};
     });
     const words=[...(facing?['Initialsheet.']:[]),...Array(lead).fill('Leadword.'),...paragraphs.join(' ').split(' '),'Endbody.'];
     const expected=lineLengths.map(page=>page.map(count=>words.splice(0,count)));
-    const label=[engine,split?'across paragraphs':side+' after '+lead+' lines',facing?'even page':'',
+    const label=[engine,image?'image':'rule',split?'across paragraphs':side+' after '+lead+' lines',facing?'even page':'',
       forbidWidow?'widows forbidden':''].join(' ').trim();
     assert.deepEqual(words,[]);
     assert.equal(actual.figurePage,figurePage,label);
@@ -413,6 +421,9 @@ async function checkResize(page, figure, side, wrapped=true) {
     for(const engine of ['xelatex','lualatex']){
       for(const reference of wrapReferences)
         await checkWrapPages(browser,origin,engine,reference);
+      // Both compilers give the same line groups with the captioned graphic.
+      for(const reference of wrapReferences.slice(0,2))
+        await checkWrapPages(browser,origin,engine,{...reference,image:true},png);
     }
     console.log('PASS wrapfigure line counts, anchoring and exact page-boundary line groups');
   } finally {

@@ -4369,16 +4369,20 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         const explicitHead=preceding?.matches('.page-break,[data-page-break]');
         if(!explicitHead&&!preceding?.matches('p'))continue;
         const rule=element.querySelector(':scope > .document-fixed-rule');
-        const ruleHeight=rule?.getBoundingClientRect().height/zoom;
-        if(!(ruleHeight>topSkip))continue;
+        const image=rule?null:element.querySelector(':scope > .document-image-frame img');
+        if(!rule&&(!image?.naturalWidth||explicitHead||element.dataset.captionPosition==='above'))continue;
+        const graphicHeight=(rule??image).getBoundingClientRect().height/zoom;
+        if(!(graphicHeight>topSkip))continue;
         const item=virtual[blockItems[index][0]],previous=virtual[blockItems[index-1].at(-1)];
         const next=children[index+1],anchor=virtual[blockItems[index+1][0]];
         const baseline=parseFloat(getComputedStyle(next).lineHeight);
         const style=getComputedStyle(element),em=parseFloat(style.fontSize);
         const sep=texDimension(style.getPropertyValue('--image-intextsep').trim(),em);
         if(!(baseline>0)||!Number.isFinite(sep))continue;
-        const correction=em+(explicitHead?0:sep)-(parseFloat(style.marginBlockStart)||0);
-        const required=ruleHeight-correction+1.5*baseline+2*sep;
+        const correction=rule?em+(explicitHead?0:sep)-(parseFloat(style.marginBlockStart)||0):texDimension('1.4ex',em);
+        const required=graphicHeight-correction+1.5*baseline+2*sep;
+        // A tall image alone can reach the break threshold even before its caption.
+        if(image&&required<2.5*baseline)continue;
         // A fixed wrap box has zero page depth. wrapfig forces a break
         // only when the box does not fit and the page can stretch to the end.
         item.height=0;
