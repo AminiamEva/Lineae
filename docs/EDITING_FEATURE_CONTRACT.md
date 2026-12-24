@@ -221,6 +221,10 @@ surface.
   heading numbering according to the nearest applicable node.
 - Find (`Mod+e f` / `Mod+F` in context) opens the document find panel with
   replace, match navigation and highlight; it does not rewrite unrelated blocks.
+  Figure, subfigure and table caption source text is searched with the body;
+  navigating to a caption scrolls to it and, on an explicit next/previous,
+  focuses and selects the caption text. Replace updates the caption attribute
+  and keeps the caption source-backed.
 - Source mode is a separate editor; switching body/source/split preserves the
   authored source and resets rich-text history only where the architecture
   states it does.
@@ -338,7 +342,9 @@ surface.
 ### 5.2 Table panel/float and captions
 
 - Table caption and label are edited through the ribbon; captions stay inside
-  the table float. Longtable captions/headers are handled by the longtable
+  the table float. Imported table captions set `captionEnabled` just like
+  authored captions, so the ribbon caption toggle and prompt recognize and
+  round-trip them. Longtable captions/headers are handled by the longtable
   adapter.
 - Image/table caption editing patches only the caption span; caption removal
   and centering toggle delete only the affected source.
@@ -857,6 +863,11 @@ flyout. Toolbar auto-hide is controlled by interface settings.
 - **Start page Recents**: recent documents and recent projects share one
   date-sorted list. Project rows show their project handle, reopen through the
   remembered directory handle, and activate project image assets automatically.
+- **Template library sharing**: the start page library and the project sidebar's
+  *New file → From TeX template* entry use the same page. In an open project the
+  library lists single-file templates only, defaults the filename input to the
+  template's filename, keeps it editable, and writes the chosen source into the
+  project directory under that name.
 - **Home** (built by `home-ribbon.js`; group collapse order is responsive):
   - Clipboard: Paste (Keep source formatting / Merge formatting / Keep text
     only; Paste special is disabled), Cut, Copy, Format painter (single click

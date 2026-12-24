@@ -253,6 +253,7 @@ main { padding:125px 24px 60px; overflow:auto; }
 .document-find-option:focus-visible { outline:2px solid var(--lineae-focus); outline-offset:1px; }
 .find-match { background:var(--lineae-selected); border-radius:2px; }
 .find-current { background:var(--lineae-brand); color:var(--lineae-on-brand); }
+.find-caption-current { background:var(--lineae-brand); color:var(--lineae-on-brand); border-radius:2px; }
 .delimiter-input { position:fixed; z-index:20; display:grid; grid-template-columns:1fr 1fr; gap:5px; width:min(290px,calc(100vw - 16px)); padding:6px; border-radius:9px; background:var(--lineae-raised); box-shadow:0 2px 10px var(--lineae-shadow-soft); }
 .delimiter-input input { width:100%; min-width:0; border:1px solid transparent; border-radius:5px; color:inherit; background:var(--lineae-control); padding:4px 6px; }
 .delimiter-input input + input { background:var(--lineae-hover); }

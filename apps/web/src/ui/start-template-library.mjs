@@ -39,14 +39,15 @@ function selectBox(label,options,value,change) {
   return select;
 }
 
-export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=>false,run,createDocument,createProject}) {
+export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=>false,run,createDocument,createProject,includeProjects=true,defaultFilename=()=>'lineae.tex'}) {
   const histories={viewed:[],used:[]};
   const files=listTexTemplates().map(item=>({...item,kind:'file'}));
-  let projects=[],loaded=false,serial=0;
+  let projects=[],loaded=!includeProjects,serial=0;
+  let showProjects=includeProjects,defaultName=defaultFilename;
   let category,query,criteria,sort,history,selected,fromFeature,scrollTop,filtersOpen,advancedOpen;
   let featureOffset,facetOffset;
   let filterButton,filters,search,grid,panel,navigation,title,feedback,facets,featured,results;
-  const entries=()=>[...files,...projects];
+  const entries=()=>[...files,...(showProjects?projects:[])];
   const label=item=>t(item.name.zh,item.name.en);
   function button(text,onClick) {
     const node=document.createElement('button');
@@ -149,7 +150,9 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
     field('language',['语言','Language'],languages);
     field('paper',['纸张','Paper'],TEMPLATE_PAPERS);
     field('layout',['版式','Layout'],TEMPLATE_LAYOUTS);
-    field('kind',['模板类型','Template type'],{file:['单文件','Single file'],project:['工程','Project']},true);
+    field('kind',['模板类型','Template type'],showProjects
+      ?{file:['单文件','Single file'],project:['工程','Project']}
+      :{file:['单文件','Single file']},true);
     field('engine',['编译引擎','Engine'],{lualatex:['LuaLaTeX'],xelatex:['XeLaTeX']},true);
     field('license',['许可','License'],{'CC0-1.0':['CC0-1.0'],unverified:['未核实','Unverified']},true);
     advanced.before(button(t('清空筛选','Reset filters'),clearFilters));
@@ -235,6 +238,7 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
     }
   }
   async function loadProjects(version) {
+    if (!showProjects) {projects=[];loaded=true;return;}
     const data=await listProjectTemplates();
     if(version!==serial)return;
     projects=data.map(item=>({...item,kind:'project',cover:item.preview}));
@@ -358,7 +362,7 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
     remember(histories.viewed,item.id);
     detailItem=item;
     edition=templateEdition(item,criteria.language || undefined);
-    draftName='lineae.tex';
+    draftName=defaultName(item) || 'lineae.tex';
     detail();
   }
   function normalizedName(value) {
@@ -477,5 +481,11 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
     }
     if(isText&&selection[0]!==null)document.activeElement.setSelectionRange(...selection);
   }
-  return {show,gallery,choose,stepBack,relocalize,invalidate:()=>{serial++;returnToGallery=null;visibleCovers?.disconnect();}};
+  function configure({includeProjects:next,defaultFilename:nextDefault}={}) {
+    if(next!==undefined&&Boolean(next)!==showProjects){
+      showProjects=Boolean(next);projects=[];loaded=!showProjects;serial++;
+    }
+    if(nextDefault)defaultName=nextDefault;
+  }
+  return {show,gallery,choose,stepBack,relocalize,configure,invalidate:()=>{serial++;returnToGallery=null;visibleCovers?.disconnect();}};
 }

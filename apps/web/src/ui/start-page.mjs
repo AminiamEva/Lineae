@@ -36,6 +36,9 @@ export function installStartPage({createDocument,openFile,openRecent,openProject
   let busy=false;
   let languagePending=false;
   let libraryOrigin=null;
+  let projectTemplateMode=false;
+  let documentCreate=createDocument;
+  let projectCreate=createProject;
 
   function report(message='') {
     status.textContent=message;
@@ -103,25 +106,34 @@ export function installStartPage({createDocument,openFile,openRecent,openProject
     surface.querySelector('[data-start-action="'+key+'"]')?.focus();
   }
   const templates=installStartTemplateLibrary({
-    surface,mount,run,createDocument,createProject,
-    home:leaveLibrary,backToEditor:()=>libraryOrigin===null,
+    surface,mount,run,
+    createDocument:(...args)=>documentCreate(...args),
+    createProject:(...args)=>projectCreate(...args),
+    home:leaveLibrary,backToEditor:()=>projectTemplateMode||libraryOrigin===null,
   });
   function openLibrary(event) {
     libraryOrigin=event.currentTarget.dataset.startAction;
     templates.show();
   }
   function leaveLibrary() {
+    if(projectTemplateMode){finish();return;}
     if(libraryOrigin===null)return finish();
     home(libraryOrigin==='library-new'?'new':'home');
     focusAction(libraryOrigin);
   }
-  function show({initial=false,library=false}={}) {
+  function show({initial=false,library=false,templateTarget=null}={}) {
     if(dialog.open)return;
     dialog.lang=getLanguage();
     dialog.toggleAttribute('data-cold-start',initial);
     languagePending=false;
     setBusy(false);
     libraryOrigin=null;
+    projectTemplateMode=Boolean(templateTarget);
+    documentCreate=templateTarget?.createDocument??createDocument;
+    projectCreate=templateTarget?.createProject??createProject;
+    templates.configure(templateTarget
+      ? {includeProjects:false,defaultFilename:template=>template.filename||'lineae.tex'}
+      : {includeProjects:true,defaultFilename:()=>'lineae.tex'});
     if(library)surface.replaceChildren();
     else home();
     dialog.showModal();
@@ -135,6 +147,9 @@ export function installStartPage({createDocument,openFile,openRecent,openProject
     templates.invalidate();
     dialog.close();
     setBusy(false);
+    projectTemplateMode=false;
+    documentCreate=createDocument;
+    projectCreate=createProject;
     onClose?.();
   }
   function back() {

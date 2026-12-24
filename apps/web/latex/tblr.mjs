@@ -492,7 +492,7 @@ export function importTblr(source,inline,floatTypes=null) {
 
 // Both adapters use the same source projection and existing Table nodes.
 export function importSourceTable(source,inline,parse,name,environment=name,nestedTable,floatTypes=null) {
-  let parsed=parse(source),offset=0,float;
+  let parsed=parse(source),offset=0,float,floatTabularStart=0,floatTabularEnd=0;
   if(!parsed) {
     float=parseTableFloat(source,{types:floatTypes});if(!float)return null;
     const starts=[...sourceStructure(float.body)].filter(t=>t.kind==='begin'&&t.topLevel);
@@ -500,17 +500,24 @@ export function importSourceTable(source,inline,parse,name,environment=name,nest
     if(starts.length!==1||starts[0].value!=='\\begin{'+environment+'}')return null;
     const end=environmentEnd(float.body,starts[0].index,environment);if(!end)return null;
     parsed=parse(float.body.slice(starts[0].index,end.end));if(!parsed)return null;
+    floatTabularStart=starts[0].index;floatTabularEnd=end.end;
     offset=float.open.length+starts[0].index;
   }
   // The tblr adapter keeps caption metadata on the float, while the longtable
   // adapter supplies it from its own parser. Never assume the latter shape.
   const metadata=parsed.metadata??{};
   const caption=metadata.caption;
+  const hasCaption=float?.caption!=null||Boolean(caption);
   const attrs={columns:parsed.columns,booktabs:parsed.booktabs??false,borderMode:null,borderWidth:null,
     caption:float?.caption??caption?.title??null,label:float?.label??caption?.label??null,placement:float?.placement??null,centered:float?.centered??false,
     align:['longtable','xtabular'].includes(metadata.environment)?({l:'left',r:'right',c:'center'})[metadata.position?.trim()]??null:
       (metadata.environment==='array'||name==='nicematrix'&&metadata.display)?'center':null,
-    ...(caption&&{captionEnabled:true,captionStarred:caption.starred,shortCaption:caption.short}),
+    ...(hasCaption&&{
+      captionEnabled:true,
+      ...(float&&{captionPosition:float.captionPosition,captionStarred:Boolean(float.captionStarred),
+        shortCaption:float.shortCaption??null}),
+      ...(caption&&{captionStarred:caption.starred,shortCaption:caption.short}),
+    }),
     ...(float&&float.floatType!=='table'&&{floatType:float.floatType,floatEnvironment:float.environment,
       counter:float.counter,listExtension:float.listExtension,fixed:float.fixed,deferred:float.deferred})};
   const saved=[],content=[];
@@ -539,7 +546,18 @@ export function importSourceTable(source,inline,parse,name,environment=name,nest
     const rowDirectives=metadata.rowDirectives?.[index];
     content.push({type:'tableRow',...(rowDirectives&&{attrs:{longtableRow:rowDirectives}}),content:cells});
   }
-  return {type:'table',attrs:{...attrs,[name]:{...metadata,source,unsupported:parsed.unsupported,cells:saved,rows:content.map(r=>r.content.length),shape:tableShape(attrs)}},content};
+  return {type:'table',attrs:{...attrs,[name]:{...metadata,source,unsupported:parsed.unsupported,cells:saved,rows:content.map(r=>r.content.length),shape:tableShape(attrs),
+    ...(float&&{floatSource:{
+      open:float.open,body:float.body,close:float.close,
+      prefix:float.body.slice(0,floatTabularStart),
+      tabularLength:floatTabularEnd-floatTabularStart,
+      commands:float.commands,placementFrom:float.placementFrom,placementTo:float.placementTo,
+      original:{
+        caption:float.caption??null,shortCaption:float.shortCaption??null,
+        captionStarred:Boolean(float.captionStarred),captionCommand:float.captionCommand??null,
+        label:float.label??null,placement:float.placement??null,centered:Boolean(float.centered),
+      },
+    }})}},content};
 }
 
 // Editing supported cell contents patches original slices. Settings, wrappers,
@@ -565,10 +583,13 @@ function restoreCellParagraphSpacing(source,original,current,serialize) {
 
 export function serializeSourceTable(node,serialize,name) {
   const saved=node.attrs?.[name];if(!saved)return null;
-  // threeparttable's caption/label source ranges are patched separately, so the
-  // shape comparison must use the imported values rather than the edited attrs.
+  // Float wrapper attrs are patched separately from cells, so compare the
+  // tabular shape against the imported values while allowing those edits.
+  const originalFloat=saved.floatSource?.original;
   const shapeAttrs=saved.captionSource?{...node.attrs,caption:saved.captionSource.title,
-    label:saved.labelSource?saved.labelSource.value:node.attrs.label}:node.attrs;
+    label:saved.labelSource?saved.labelSource.value:node.attrs.label}:
+    originalFloat?{...node.attrs,caption:originalFloat.caption,label:originalFloat.label,
+      placement:originalFloat.placement,centered:originalFloat.centered}:node.attrs;
   if(tableShape(shapeAttrs)!==saved.shape||JSON.stringify(node.content.map(row=>row.content?.length??0))!==JSON.stringify(saved.rows))return null;
   const cells=node.content.flatMap(row=>row.content??[]),edits=[];
   for(let i=0;i<cells.length;i++) {
@@ -623,6 +644,44 @@ export function serializeSourceTable(node,serialize,name) {
       value:node.attrs.caption??''});
   if(saved.labelSource&&(node.attrs.label??'')!==saved.labelSource.value)
     edits.push({from:saved.labelSource.from,to:saved.labelSource.to,value:node.attrs.label??''});
+  if(saved.floatSource){
+    const sourceFloat=saved.floatSource, attrs=node.attrs;
+    const caption=attrs.caption??null, short=attrs.shortCaption||null;
+    const captionCommand=attrs.captionEnabled||caption!==null||short!==null
+      ?(attrs.captionCommand==='\\topcaption'?'\\topcaption':'\\caption')+
+        (attrs.captionCommand!=='\\topcaption'&&attrs.captionStarred?'*':'')+
+        (short?'['+short+']':'')+'{'+(caption??'')+'}' : null;
+    const offset=sourceFloat.open.length;
+    const has=command=>sourceFloat.commands.some(entry=>entry.command===command);
+    for(const command of sourceFloat.commands){
+      const raw=sourceFloat.body.slice(command.from,command.to);
+      const tail=/[\r\n][ \t]*$/.exec(raw)?.[0]??'';
+      let text=null;
+      if(command.command==='caption')text=captionCommand===null?'':captionCommand+tail;
+      else if(command.command==='label')text=attrs.label?'\\label{'+attrs.label+'}'+tail:'';
+      else if(command.command==='centering')text=attrs.centered?'\\centering'+tail:'';
+      if(text!==null&&text!==raw)
+        edits.push({from:offset+command.from,to:offset+command.to,value:text});
+    }
+    const additions=[];
+    if(attrs.centered&&!has('centering'))additions.push('\\centering\n');
+    if(captionCommand!==null&&!has('caption'))additions.push(captionCommand+'\n');
+    if(attrs.label&&!has('label'))additions.push('\\label{'+attrs.label+'}\n');
+    if(additions.length){
+      const at=offset+sourceFloat.prefix.length;
+      edits.push({from:at,to:at,value:additions.join('')});
+    }
+    const placement=attrs.placement??null;
+    if(sourceFloat.placementFrom!=null&&sourceFloat.placementTo!=null){
+      const raw=saved.source.slice(sourceFloat.placementFrom,sourceFloat.placementTo);
+      const text=placement==null?'':'['+placement+']';
+      if(raw!==text)edits.push({from:sourceFloat.placementFrom,to:sourceFloat.placementTo,value:text});
+    }else if(placement!=null){
+      const match=/^\s*\\begin\{[^{}]+\}/.exec(sourceFloat.open);
+      const at=match?.[0].length??0;
+      edits.push({from:at,to:at,value:'['+placement+']'});
+    }
+  }
   edits.sort((a,b)=>a.from-b.from);
   if(edits.some((edit,i)=>i>0&&edit.from<edits[i-1].to))return null;
   return edits.reverse().reduce((text,e)=>text.slice(0,e.from)+e.value+text.slice(e.to),saved.source);

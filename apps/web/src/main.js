@@ -1674,7 +1674,7 @@ function syncTableAttributes() {
     table.dataset.arrayStretch=String(node.attrs.arrayStretch??1);
     table.dataset.tableScale=String(node.attrs.tableScale??1);
     table.dataset.tableFontSize=node.attrs.fontSize??'';
-    if(node.attrs.captionEnabled)table.dataset.captionEnabled='true';
+    if(node.attrs.captionEnabled||node.attrs.caption!=null)table.dataset.captionEnabled='true';
     else delete table.dataset.captionEnabled;
     table.style.setProperty('--table-line-width',node.attrs.ruleWidth??node.attrs.borderWidth??'0.4pt');
     table.style.setProperty('--table-array-stretch',String(node.attrs.arrayStretch??1));
@@ -1712,6 +1712,7 @@ installTableResize(editor);
 installImageDrop(editor,paper);
 const documentFind = installDocumentFind(editor,{reveal:revealNativeSearchResult,
   scroll:scrollDocumentMatch,focusDocument:()=>nativeTexPreview?.focusInput?.(),
+  revealCaption:revealCaptionMatch,
   onShow:()=>{sourceView.hideFind();projectExplorer?.hidePanels();}});
 const documentOutline = installDocumentOutline(editor);
 const tools=document.querySelector('#insert');
@@ -7023,6 +7024,49 @@ function nativeSourceBlockAt(position){
   const trail=region?doc.child(resolved.index(0)).attrs.trail:undefined;
   return {raw:block.raw,path,trail,source:text,from:base+block.from,to:base+block.to};
 }
+function revealCaptionMatch(match,{focus=true}={}){
+  if(!sourceView.hidden)return false;
+  const {caption}=match;
+  const dom=editor.view.nodeDOM(caption.position);
+  if(!dom)return false;
+  if(caption.kind==='table'){
+    let candidate=dom.previousElementSibling;
+    while(candidate&&!candidate.matches?.('.table-caption-widget'))candidate=candidate.previousElementSibling;
+    const text=candidate?.querySelector('.table-caption-text');
+    if(text){
+      text.classList.add('find-caption-current');
+      setTimeout(()=>text.classList.remove('find-caption-current'),1200);
+      text.scrollIntoView({block:'center',inline:'nearest'});
+      return true;
+    }
+    scrollDocumentMatch({from:caption.position});
+    return true;
+  }
+  const selector=caption.kind==='subfigures'
+    ? ':scope > .document-subfigures-caption .document-caption-text'
+    : ':scope > figcaption .document-caption-text';
+  const target=dom.querySelector(selector)??dom.querySelector('.document-caption-text');
+  if(!target)return false;
+  if(focus){
+    target.focus();
+    const text=target.textContent??'';
+    const start=Math.max(0,Math.min(text.length,caption.index));
+    const end=Math.min(text.length,start+match.text.length);
+    const node=target.firstChild;
+    if(node?.nodeType===3){
+      const range=document.createRange();
+      range.setStart(node,start);
+      range.setEnd(node,end);
+      const selection=window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    }
+  }
+  target.classList.add('find-caption-current');
+  setTimeout(()=>target.classList.remove('find-caption-current'),1200);
+  target.scrollIntoView({block:'center',inline:'nearest'});
+  return true;
+}
 function revealNativeSearchResult({from,to}){
   const paragraphs=nativeTexPreview?.nativeParagraphs?.();
   if(!paragraphs?.length)return false;
@@ -7372,7 +7416,13 @@ groupButton(tableGroup,'booktabs',()=>{if(editor.isActive('table'))editor.chain(
 groupButton(tableGroup,['题注','Caption'],async()=>{
   if(!editor.isActive('table'))return;
   const value=await askText(t('表格题注（LaTeX）','Table caption (LaTeX)'),editor.getAttributes('table').caption??'');
-  if(value!==null)editor.chain().focus(undefined,{scrollIntoView:false}).updateAttributes('table',{caption:value||null,centered:true,placement:editor.getAttributes('table').placement??'htbp'}).run();
+  if(value!==null){
+    const caption=value||null;
+    editor.chain().focus(undefined,{scrollIntoView:false}).updateAttributes('table',{
+      caption,captionEnabled:Boolean(caption),centered:true,
+      placement:editor.getAttributes('table').placement??'htbp',
+    }).run();
+  }
 });
 groupButton(tableGroup,'label',async()=>{
   if(!editor.isActive('table'))return;
@@ -7475,7 +7525,7 @@ function updateTableAttributes(patch,focus=true){
 function syncTableControls(){
   const attrs=editor.isActive('table')?editor.getAttributes('table'):null;
   const disabled=!attrs;
-  tableCaptionEnabled.checked=Boolean(attrs?.captionEnabled??(attrs?.caption!=null));
+  tableCaptionEnabled.checked=Boolean(attrs&&(attrs.captionEnabled||attrs.caption!=null));
   tableCaptionInput.disabled=disabled||!tableCaptionEnabled.checked;
   if(document.activeElement!==tableCaptionInput)tableCaptionInput.value=attrs?.caption??'';
   tableLeftRule.checked=Boolean(attrs?.leftRule);
@@ -8714,6 +8764,17 @@ startPage=installStartPage({
     nativeTexPreview.documentModeChanged?.();
     updateDesktopTitle();
   },
+});
+document.addEventListener('lineae-open-template-library',event=>{
+  const base=event.detail?.base??'';
+  if(!projectExplorer?.active){startPage.show({library:true});return;}
+  startPage.show({library:true,templateTarget:{
+    createDocument:async(source,name)=>{
+      await projectExplorer.createDocument(base,name,source);
+      startPage.finish();
+      return true;
+    },
+  }});
 });
 
 if(window.lineaeDesktop)startPage.show({initial:true});
