@@ -152,8 +152,75 @@ export const ignoredInlineLayoutAt = source => ignoredPattern.exec(source)?.[0];
 import {referenceAt} from './reference-commands.mjs';
 import {readBreakableWord} from './breakable-word.mjs';
 import {group as balancedGroup,trivia} from './tblr.mjs';
-import {colorHex,inlineColorCommand,mixedColor,texColor} from './colors.mjs';
+import {colorHex,inlineColorCommand,mixedColor,texColor,xcolorBaseColors,xcolorBaseName} from './colors.mjs';
 import {dateTimeCommandAt,dateTimePreview} from './date-time.mjs';
+
+function highlightColorNumber(name,context){
+  const key=name.trim().toLowerCase();
+  if(xcolorBaseColors[key])return xcolorBaseColors[key];
+  if(!context)return null;
+  const color=texColor(name,context);
+  return color?colorHex(color):null;
+}
+
+export function highlightAt(source,context=null){
+  const text=String(source??'');
+  if(text[0]==='{'){
+    const outer=balancedGroup(text,0);
+    if(!outer)return null;
+    const content=outer.value;
+    let cursor=trivia(content,0),definedName=null,color=null,colorName=null;
+    let command=/^\\definecolor(?![A-Za-z])/.exec(content.slice(cursor));
+    if(command){
+      let at=trivia(content,cursor+command[0].length);
+      const name=balancedGroup(content,at);
+      if(!name)return null;
+      at=trivia(content,name.end);
+      const model=balancedGroup(content,at);
+      if(!model)return null;
+      at=trivia(content,model.end);
+      const spec=balancedGroup(content,at);
+      if(!spec||!/^[\w-]+$/.test(name.value.trim()))return null;
+      const modelName=model.value.trim();
+      color=modelName.toUpperCase()==='HTML'&&/^[0-9a-f]{6}$/i.test(spec.value.trim())
+        ? '#'+spec.value.trim()
+        : (()=>{const parsed=texColor(spec.value,context,modelName);return parsed?colorHex(parsed):null;})();
+      if(!color)return null;
+      definedName=name.value.trim();
+      cursor=trivia(content,spec.end);
+    }
+    command=/^\\sethlcolor(?![A-Za-z])/.exec(content.slice(cursor));
+    if(!command)return null;
+    let at=trivia(content,cursor+command[0].length);
+    const name=balancedGroup(content,at);
+    if(!name||!/^[\w-]+$/.test(name.value.trim()))return null;
+    const requested=name.value.trim();
+    if(definedName){
+      if(requested!==definedName)return null;
+    }else{
+      color=highlightColorNumber(requested,context);
+      if(!color)return null;
+      colorName=xcolorBaseName(color)===requested.toLowerCase()?requested.toLowerCase():null;
+    }
+    at=trivia(content,name.end);
+    command=/^\\hl(?![A-Za-z])/.exec(content.slice(at));
+    if(!command)return null;
+    at=trivia(content,at+command[0].length);
+    if(content[at]!=='{')return null;
+    const body=balancedGroup(content,at);
+    if(!body||trivia(content,body.end)!==content.length)return null;
+    return {color,colorName,definedName,command:'soul',body:body.value,
+      bodyStart:at+2,bodyEnd:1+body.end-1,end:outer.end,close:'}}'};
+  }
+  const head=/^\\hl(?![A-Za-z])[ \t]*/.exec(text);
+  if(!head)return null;
+  const at=head[0].length;
+  if(text[at]!=='{')return null;
+  const body=balancedGroup(text,at);
+  if(!body)return null;
+  return {color:'#ffff00',colorName:null,definedName:null,command:'soul-bare',body:body.value,
+    bodyStart:at+1,bodyEnd:body.end-1,end:body.end,close:'}'};
+}
 
 const trailingSpace = /^(?:[ \t]+|\r?\n[ \t]*)/;
 const sizeDeclarationPattern = /^\\(tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)(?![A-Za-z])/;
@@ -442,6 +509,15 @@ export function parseInline(source, depth = 0, options = {}) {
       const rest = source.slice(cursor);
       const word=readBreakableWord(rest);
       if(word){emit({tag:'breakableWord',children:[word.text]});cursor+=word.end;continue;}
+      const highlight=highlightAt(rest,options.colors);
+      if(highlight){
+        const children=parseInline(highlight.body,depth+1,options);
+        if(!children?.length)return null;
+        nodes.push({highlight:{color:highlight.color,name:highlight.colorName,
+          definedName:highlight.definedName,command:highlight.command},children});
+        cursor+=highlight.end;
+        continue;
+      }
       const scoped=options.colors&&rest[0]==='{'&&balancedGroup(rest,0);
       const parsedStyle=options.colors&&inlineColorCommand(scoped?scoped.value:rest);
       if(parsedStyle&&(!scoped||parsedStyle.command==='color'&&parsedStyle.end===scoped.value.length)&&
@@ -773,7 +849,7 @@ export function parseInline(source, depth = 0, options = {}) {
       const strikethrough = rest.match(/^\\(xout)\{/);
       const noHyphens = rest.match(/^\\nohyphens\{/);
       const textnhtt = rest.match(/^\\textnhtt\{/);
-      const soul = rest.match(/^\\(hl|st|ul|so|caps)\{/);
+      const soul = rest.match(/^\\(st|ul|so|caps)\{/);
       const embracPair = rest.match(/^\\(embparen|embbracket)\{/);
       const circled = rest.match(/^\\textcircled\{/);
       const plain = rest.match(plainPattern);
@@ -876,8 +952,6 @@ export function parseInline(source, depth = 0, options = {}) {
           marked = [{tag:'textsc',children}];
           Object.assign(meta,{decoration:'smallcaps',
             letterSpacing:{letter:0.028,inner:0.37,outer:0.37}});
-        } else if (command === 'hl') {
-          Object.assign(meta,{decoration:'highlight',backgroundColor:'#ffff00'});
         } else if (command === 'so') {
           Object.assign(meta,{letterSpacing:{letter:0.25,inner:0.65,outer:0.55}});
         }

@@ -1055,6 +1055,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .color-popover-auto { display:flex; align-items:center; gap:6px; padding:4px 6px; border:0; border-radius:5px; background:transparent; color:inherit; cursor:pointer; font-size:12px; }
 .color-popover-auto:hover { background:var(--lineae-hover); }
 .color-auto-chip { width:16px; height:16px; border-radius:3px; border:1px solid var(--lineae-border); background:var(--lineae-ink); }
+.color-auto-chip[data-clear] { background:linear-gradient(135deg,transparent 43%,var(--lineae-muted) 43%,var(--lineae-muted) 57%,transparent 57%); }
 .color-swatch:hover { outline:2px solid var(--lineae-focus); outline-offset:1px; }
 .color-swatch.is-active { outline:2px solid var(--lineae-focus); outline-offset:1px; }
 .color-popover-custom { padding:4px 6px; border:0; border-radius:5px; background:transparent; color:inherit; cursor:pointer; font-size:12px; text-align:left; }

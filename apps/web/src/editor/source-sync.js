@@ -696,7 +696,7 @@ function scopedProseChange(block,before,parts){
   const left=scopes(from),right=scopes(to);
   let common=0;
   if(parts.length===1)while(common<left.length&&left[common]===right[common])common++;
-  const close='}'.repeat(left.length-common),open=right.slice(common).map(g=>g.open).join('');
+  const close=left.slice(common).reverse().map(g=>g.close??'}').join(''),open=right.slice(common).map(g=>g.open).join('');
   const replacement=parts.length===2?eolAt(block.text??block.raw,block.text?block.from+from:from).repeat(2)
     :edit.insert?serialize({type:'text',text:edit.insert}):'';
   const insert=close+replacement+open;

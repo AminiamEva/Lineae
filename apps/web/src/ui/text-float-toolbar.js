@@ -30,7 +30,7 @@ export function installTextFloatToolbar({ editor, actions = {}, applyStyle, isUn
     }
     control.append(icon(iconName));
     control.addEventListener('mousedown', event => event.preventDefault());
-    control.addEventListener('click', event => { event.preventDefault(); action(); });
+    control.addEventListener('click', event => { event.preventDefault(); action(event); });
     return control;
   };
 
@@ -46,7 +46,7 @@ export function installTextFloatToolbar({ editor, actions = {}, applyStyle, isUn
     bar.append(makeButton('fontShrink', '减小字号', 'Decrease font size', () => actions.fontShrink?.()));
     bar.append(makeButton('superscript', '上标', 'Superscript', () => actions.superscript?.(), 'superscript'));
     bar.append(makeButton('subscript', '下标', 'Subscript', () => actions.subscript?.(), 'subscript'));
-    bar.append(makeButton('highlight', '文本突出显示', 'Text highlight', () => actions.highlight?.('#fff3a3'), 'highlight'));
+    bar.append(makeButton('highlight', '文本突出显示', 'Text highlight', event => actions.highlight?.(event), 'highlight'));
     bar.append(makeButton('bold', '加粗', 'Bold', () => actions.bold?.(), 'bold'));
     bar.append(makeButton('italic', '倾斜', 'Italic', () => actions.italic?.(), 'italic'));
     bar.append(makeButton('underline', '下划线', 'Underline', () => actions.underline?.(), 'underline'));

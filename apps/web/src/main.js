@@ -98,6 +98,7 @@ import { NativeTransitionHistory } from './editor/native-transition-history.mjs'
 import { exitCode } from '@tiptap/pm/commands';
 import { mathFontStyles, applyMathFont } from './editor/math-formatting.js';
 import { installFormatControls } from './editor/format-controls.js';
+import { openColorPalette } from './ui/color-palette.js';
 import { selectionTypography } from './editor/selection-typography.js';
 import { createClipboard } from './editor/clipboard.js';
 import { installFormatPainter } from './editor/format-painter.js';
@@ -235,17 +236,21 @@ const TextStyle = Mark.create({
     colorName:{default:null,parseHTML:element=>element.dataset.colorName||null},
     backgroundColor:{default:null,parseHTML:element=>cssColor(element.style.backgroundColor)},
     backgroundColorName:{default:null,parseHTML:element=>element.dataset.backgroundColorName||null},
+    backgroundColorCommand:{default:null,parseHTML:element=>element.dataset.backgroundColorCommand||null},
+    backgroundColorDefinedName:{default:null,parseHTML:element=>element.dataset.backgroundColorDefinedName||null},
     fontFamily:{default:null,parseHTML:element=>element.style.fontFamily?.replace(/["']/g,'')||null},
     fontSize:{default:null,parseHTML:element=>cssSize(element.style.fontSize)},
   }),
   parseHTML:()=>[{tag:'span[data-text-style]'}],
   renderHTML:({HTMLAttributes,mark})=>{
     const optical=opticalClass(mark.attrs.fontSize);
-    const {colorName,backgroundColorName,...attributes}=HTMLAttributes;
+    const {colorName,backgroundColorName,backgroundColorCommand,backgroundColorDefinedName,...attributes}=HTMLAttributes;
     return ['span',{
       ...(optical?{'data-tex-size':optical}:{}),
       ...(colorName?{'data-color-name':colorName}:{}),
       ...(backgroundColorName?{'data-background-color-name':backgroundColorName}:{}),
+      ...(backgroundColorCommand?{'data-background-color-command':backgroundColorCommand}:{}),
+      ...(backgroundColorDefinedName?{'data-background-color-defined-name':backgroundColorDefinedName}:{}),
       'data-text-style':'',
       style:Object.entries(attributes).filter(([,v])=>v).map(([key,value])=>
         key.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())+':'+value).join(';'),
@@ -2343,8 +2348,9 @@ const sourceWriteback=new Plugin({
         prepared.projection=sourceProjection(prepared.draft,after);
         if(!prepared.projection)return refuseStandaloneWriteback();
       }
-    }else if(standalone && index<0 && !isHistoryTransaction(transaction) &&
-       prepared.changes.some(c=>c.insert.includes('\\'))){
+    }else if(standalone && !isHistoryTransaction(transaction) &&
+       ((index<0 && prepared.changes.some(c=>c.insert.includes('\\'))) ||
+        prepared.changes.some(c=>/\\(?:sethlcolor|hl|definecolor)\b/.test(c.insert)))){
       const from=transaction.before.content.findDiffStart(transaction.doc.content);
       const to=transaction.before.content.findDiffEnd(transaction.doc.content).b;
       const changed=[];
@@ -5278,7 +5284,15 @@ function joinNativeListItems(first,last,from,to){
   return commitNativeContainerDraft(state,tr,left,first.paragraph,{from,to,insert:''},from);
 }
 function applyTextStyle(attributes){
-  if(!nativeParagraphFormattingActive())return editor.chain().focus().setMark('textStyle',attributes).run();
+  if(!nativeParagraphFormattingActive()){
+    const current=editor.getAttributes('textStyle');
+    const next={...current,...attributes};
+    const kept=['color','colorName','backgroundColor','backgroundColorName',
+      'backgroundColorCommand','backgroundColorDefinedName','fontFamily','fontSize']
+      .some(key=>next[key]!==null&&next[key]!==undefined&&next[key]!=='');
+    const chain=editor.chain().focus();
+    return (kept?chain.setMark('textStyle',attributes):chain.unsetMark('textStyle')).run();
+  }
   const stops=nativeTexPreview.verifiedTextRange();
   if(!stops||!nativeTexPreview.useTextSelection())return false;
   const [first,last]=stops,{paragraph}=first,{state}=editor;
@@ -5288,8 +5302,11 @@ function applyTextStyle(attributes){
   const type=state.schema.marks.textStyle,stored=state.storedMarks??[];
   const baseline=target.range.marks??[];
   const previous=first===last?stored.find(mark=>mark.type===type)?.attrs:null;
+  const command=attributes.backgroundColorCommand??previous?.backgroundColorCommand;
+  const soul=command==='soul'||command==='soul-bare';
   // The native source-range verifier recognizes HTML color groups for generated text marks.
-  const style=type.create({...previous,...attributes,colorName:null,backgroundColorName:null});
+  const style=type.create({...previous,...attributes,colorName:null,
+    ...(soul?{}:{backgroundColorName:null,backgroundColorDefinedName:null})});
   const [sample]=importBlocks(serialize(state.schema.text('x',[style]).toJSON()));
   const canonical=sample?.content?.[0]?.marks?.find(mark=>mark.type==='textStyle');
   if(first===last){
@@ -5458,13 +5475,26 @@ function nativePackagePatch(root,body,preambleLines=[]){
   const required=[...packages.filter(rule=>!rule.beforeClass).map(({name})=>'\\usepackage{'+name+'}'),
     ...resolveTheoremDeclarations(start,body),...preambleLines.map(line=>line.replace(/\r?\n/g,eol))];
   if(!early.length&&!required.length)return null;
-  const begin=start.lastIndexOf('\\begin{document}');
-  if(begin<0)return false;
-  const classStart=early.length?start.search(/^[ \t]*\\documentclass\b/m):begin;
-  if(classStart<0)return false;
-  const from=early.length?classStart:begin,to=required.length?begin:classStart;
-  const first=early.length?early.join(eol)+eol:'',last=required.length?required.join(eol)+eol:'';
-  return {from,to,insert:first+start.slice(from,to)+last,delta:first.length+last.length};
+  let next=start;
+  if(early.length){
+    const classStart=next.search(/^[ \t]*\\documentclass\b/m);
+    if(classStart<0)return false;
+    next=next.slice(0,classStart)+early.join(eol)+eol+next.slice(classStart);
+  }
+  const soulLoad=/(^|\r?\n)([ \t]*\\usepackage\s*(?:\[[^\]\r\n]*\])?\s*\{[^{}\r\n]*\bsoul\b[^{}\r\n]*\}[^\r\n]*)/;
+  const xcolor='\\usepackage{xcolor}';
+  if(required.includes(xcolor)&&soulLoad.test(next)){
+    next=next.replace(soulLoad,(_,lead,declaration)=>lead+xcolor+eol+declaration);
+    required.splice(required.indexOf(xcolor),1);
+  }
+  if(required.length){
+    const begin=next.lastIndexOf('\\begin{document}');
+    if(begin<0)return false;
+    next=next.slice(0,begin)+required.join(eol)+eol+next.slice(begin);
+  }
+  if(next===start)return null;
+  const [patch]=textPatch(start,next);
+  return {...patch,delta:next.length-start.length};
 }
 function editNativeTable(operation,style){
   const started=performance.now();
@@ -8319,6 +8349,21 @@ function applyNativeFormatPainter({marks,textStyle,paragraph:attributes}){
   const projected=sourceProjection(draft,tr.doc.toJSON(),{fragment:projectFileKind==='tex'});
   return Boolean(projected&&dispatchNativeParagraphChange(state,tr,source,draft,change,projected));
 }
+function openHighlightPalette(anchor){
+  if(activeMath())return;
+  const current=editor.getAttributes('textStyle');
+  openColorPalette({
+    anchor,
+    value:current.backgroundColor??'',
+    allowAuto:true,
+    autoLabel:['无突出显示','No highlight'],
+    autoTitle:['移除突出显示','Remove highlight'],
+    onPick:(hex,name)=>applyTextStyle({backgroundColor:hex,backgroundColorName:name??null,
+      backgroundColorCommand:'soul',backgroundColorDefinedName:null}),
+    onAuto:()=>applyTextStyle({backgroundColor:null,backgroundColorName:null,
+      backgroundColorCommand:null,backgroundColorDefinedName:null}),
+  });
+}
 const homeActions={
   copy:()=>clipboard.copy().catch(reportClipboardError),
   cut:()=>clipboard.cut().catch(reportClipboardError),
@@ -8337,7 +8382,7 @@ const homeActions={
   characterBorder:textOnly(withNativeTextCommand('toggleBox',()=>spaceOverlay.toggleBox())),
   fontGrow:textOnly(()=>changeFontSize(1)),
   fontShrink:textOnly(()=>changeFontSize(-1)),
-  highlight:textOnly(color=>applyTextStyle({backgroundColor:color??null})),
+  highlight:textOnly(event=>openHighlightPalette(event?.currentTarget??event?.target)),
   circled:textOnly(withNativeTextCommand('toggleCircled',()=>editor.chain().focus().toggleMark('circled').run())),
   bullets:withNativeTextCommand('toggleBulletList',()=>editor.chain().focus().toggleBulletList().run()),
   numbering:withNativeTextCommand('toggleOrderedList',()=>editor.chain().focus().toggleOrderedList().run()),
