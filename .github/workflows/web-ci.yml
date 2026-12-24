@@ -157,6 +157,8 @@ jobs:
         run: node tests/caption-search-browser.cjs
       - name: Shared template library
         run: node tests/template-sharing-browser.cjs
+      - name: Report bibliography pagination
+        run: node tests/report-pagination-browser.cjs
       - name: Project workspace regressions
         run: node tests/project-browser.cjs
       - name: Project session regressions
@@ -246,6 +248,12 @@ jobs:
       - name: Table caption import round trip
         if: inputs.editor_regressions
         run: node tests/table-caption-import-browser.cjs
+      - name: Wrapfigure constructs
+        if: inputs.editor_regressions
+        run: node tests/wrapfigure-constructs-browser.cjs
+      - name: Report bibliography pagination
+        if: inputs.editor_regressions
+        run: node tests/report-pagination-browser.cjs
       - name: Record exact validated frontend
         run: node scripts/ci/web-artifact.mjs record
       - name: Upload validated frontend for Pages

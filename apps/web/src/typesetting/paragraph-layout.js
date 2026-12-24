@@ -1848,11 +1848,30 @@ export function installParagraphLayout(editor,profile){
       wrap.dom.style.minHeight='';
       wrap.dom.style.marginBlockStart=marginTop.toFixed(2)+'px';
       wrap.dom.style.marginBlockEnd=marginBottom.toFixed(2)+'px';
-      // wrapfig.sty shortens floor((box depth + 2\intextsep)/\baselineskip)
-      // lines. Its box includes the caption and has no extra baseline terms.
-      const guess=wrap.attrs.rule
-        ? Math.floor((ruleDepth+(topRule?1:2)*intextsep)/lineHeight+2.6)-1
-        : Math.max(1,Math.floor((wrap.dom.offsetHeight+2*intextsep)/lineHeight+1e-6));
+      // wrapfig.sty: \WF@size = box depth + 1.5\baselineskip + 2\intextsep,
+      // then +1.1\baselineskip divided by \baselineskip gives
+      // "shortened lines + 1". A tall first box is re-vtop'd with -1.4ex, so
+      // its box depth is the content height minus that skip. The caption's
+      // last-line depth is part of the TeX box but not the editor line box.
+      let guess;
+      if(wrap.attrs.rule){
+        guess=Math.floor((ruleDepth+(topRule?1:2)*intextsep)/lineHeight+2.6)-1;
+      }else{
+        const style=getComputedStyle(wrap.dom);
+        context.font=style.fontSize+' '+style.fontFamily;
+        const correction=1.4*context.measureText('x').actualBoundingBoxAscent;
+        const caption=wrap.dom.querySelector(':scope > figcaption');
+        let captionDepth=0;
+        if(caption){
+          const text=caption.querySelector(':scope > .document-caption-text');
+          const node=text?.textContent.trim()?text:caption;
+          const ink=inkMetrics(node.textContent,getComputedStyle(node));
+          captionDepth=ink?.d??0;
+        }
+        const boxDepth=wrap.dom.offsetHeight+captionDepth-correction;
+        guess=Math.floor((boxDepth+(wrap.position===0?1:2)*intextsep)/lineHeight+2.6)-1;
+      }
+      guess=Math.max(1,guess);
       // An explicit optional line count is authoritative in wrapfig, even when
       // the figure itself is shorter or taller than the guessed band.
       const explicit=Number(wrap.attrs.wrapLines);
