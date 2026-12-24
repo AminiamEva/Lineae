@@ -22,17 +22,19 @@ function groupCommands(panel, definitions, primary, extra = []) {
 
 export function installCommandRibbons({insert, format, reference, math, table, tableStyles}) {
   groupCommands(insert, [
-    ['insert-page','页面与文字','Pages & text','sourceFile',['New page','Code block','itemize','enumerate']],
+    ['insert-page','页面','Pages','sourceFile',['New page','Appendix']],
     ['insert-table','表格','Tables','table',['▦','＋ Row','＋ Column']],
     ['insert-illustration','插图','Illustrations','image',['Figure','Subfigure','TikZ','CircuiTikZ']],
+    ['insert-text','文字与列表','Text & lists','numberedList',['Code block','itemize','enumerate']],
     ['insert-equation','公式','Equations','equation',['$','$$']],
+    ['insert-theorems','定理与证明','Theorems & proofs','booktabs',['Theorem','Proof','Definition','Lemma']],
   ], 'insert-page');
 
   groupCommands(format, [
-    ['format-text','文字','Text','font',['B','I','U','S','Clear formatting','code','x²','x₂','sc','box','¶']],
+    ['format-text','文字','Text','font',['B','I','U','S','Clear formatting','code','x²','x₂','sc','box']],
     ['format-paragraph','段落','Paragraph','paragraph',['Align left','Center','Align right','Justify','quote','hr']],
     ['format-lists','列表','Lists','numberedList',['desc','1.','Cycle marker','Indent list item','Outdent list item','a.','A.','I.','甲','•']],
-    ['format-marks','排版标志','Typesetting marks','title',['\\LaTeX','\\TeX']],
+    ['format-marks','排版标志','Typesetting marks','title',['\\LaTeX','\\TeX','¶']],
   ], 'format-text');
 
   groupCommands(reference, [
@@ -43,10 +45,12 @@ export function installCommandRibbons({insert, format, reference, math, table, t
   ], 'reference-links');
 
   groupCommands(math, [
-    ['math-equations','公式','Equations','equation',['$','$$','equation','equation label','Math line break','Exit formula']],
+    ['math-equations','公式','Equations','equation',['$','$$','equation','equation label']],
     ['math-structures','公式结构','Structures','frac',['frac','sqrt','ⁿ√','\\left','\\right','Literal fence','matrix','cases']],
     ['math-operators','运算符','Operators','sum',['sum','int','\\prod','\\iint','\\iiint','\\oint','\\oiint']],
-    ['math-alignment','对齐环境','Alignment','align',['align','align*']],
+    ['math-alignment','对齐环境','Alignment','align',['align','align*','gather','multline']],
+    ['math-alphabets','数学字体与样式','Math fonts & style','font',['mathbb','mathcal','mathscr','mathfrak','Display style']],
+    ['math-edit','编辑','Editing','paragraph',['Math line break','Exit formula']],
   ], 'math-structures');
 
   groupCommands(table, [

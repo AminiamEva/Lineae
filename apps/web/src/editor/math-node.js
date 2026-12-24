@@ -787,7 +787,9 @@ export const MathNode = Node.create({
   renderHTML: ({ node }) => ['span', { 'data-math': '', 'data-latex': node.attrs.latex,
     'data-math-delimiter':node.attrs.delimiter,'data-math-display':String(node.attrs.display) }, node.attrs.latex],
   // Plain-text clipboard output keeps the source so formulas survive a copy.
-  renderText: ({ node }) => node.attrs.display ? '\\[' + node.attrs.latex + '\\]' : '$' + inlineMathBody(node.attrs.latex,'$') + '$',
+  renderText: ({ node }) => /^\\ensuremath[ \t]*\{$/.test(node.attrs.delimiter)
+    ? node.attrs.delimiter + node.attrs.latex + '}'
+    : node.attrs.display ? '\\[' + node.attrs.latex + '\\]' : '$' + inlineMathBody(node.attrs.latex,'$') + '$',
   addNodeView() {
     return ({ node, editor, getPos }) => {
       const dom = document.createElement(node.isBlock ? 'div' : 'span');

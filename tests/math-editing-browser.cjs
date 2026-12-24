@@ -151,6 +151,22 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
     await page.waitForFunction(() => Boolean(document.querySelector('.ProseMirror')?.editor));
     await require('./matrix-fraction-clearance.cjs').testMatrixFractionClearance(page);
     if(process.env.LINEAE_TEST_NATIVE_PREVIEW!=='1') {
+      const proseMath='\\documentclass{article}\n\\newcommand{\\vx}[1]{\\ensuremath{\\vec{#1}}}\n'+
+        '\\begin{document}\nValue \\ensuremath {x^2} and \\vx{a}.\n\nA \\alpha+\\beta end.\n\\end{document}';
+      await page.locator('#file').setInputFiles({name:'prose-math.tex',mimeType:'text/plain',buffer:Buffer.from(proseMath)});
+      const previews=page.locator('.ProseMirror [data-raw-inline] math-field');
+      await previews.nth(1).waitFor();
+      assert.deepEqual(await previews.evaluateAll(fields=>fields.map(f=>[f.value,f.readOnly,f.inert])),
+        [['\\vec{a}',true,true],['\\alpha+\\beta',true,true]]);
+      const ensured=page.locator('.ProseMirror [data-math] math-field').first();
+      await ensured.click();
+      await page.keyboard.press('End');
+      await page.keyboard.type('q');
+      await page.keyboard.press('ArrowRight');
+      await page.locator('[data-source-mode=source]').click();
+      assert.equal(await page.locator('.tex-code .cm-content').evaluate(e=>e.cmView.view.state.doc.toString()),
+        proseMath.replace('x^2','x^2q'));
+      await page.locator('[data-source-mode=body]').click();
       await checkFormulaBoxes(page);
       await require('./math-tex-rendering.cjs').checkTexMathRendering(page,mod);
       await page.evaluate(()=>{

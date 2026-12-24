@@ -6,6 +6,7 @@ import {paragraphSpelling,mathSpelling,proseSpelling} from './source-spelling.mj
 import {includeEmptyParagraphs,ownsEditedRange,blockWhitespace,splitEditableBoundaries} from './source-boundaries.mjs';
 import {bodyTitleFields} from '../../latex/document-metadata.mjs';
 import { parseDocument } from '../../latex/document.mjs';
+import {parseMulticolumn,isColumnBreakSource,columnHeaderEdits} from '../../latex/multicols.mjs';
 import { eolAt } from '../../latex/eol.mjs';
 import { importBlocks, serialize } from './latex-codec.js';
 import {serializeTblr,serializeSourceTable,environmentEnd} from '../../latex/tblr.mjs';
@@ -13,7 +14,7 @@ import {serializeTabbing} from '../../latex/tabbing.mjs';
 import {groupEnd,sourceStructure} from '../../latex/source-structure.mjs';
 import {inlineContent,restoreDefinitionMathEnvironments,definitionMathWrapperSpans} from '../../latex/blocks.mjs';
 import {headingAt} from '../../latex/headings.mjs';
-import {textCommands,ignoredInlineLayoutAt} from '../../latex/inline.mjs';
+import {ensureMathAt,textCommands,ignoredInlineLayoutAt} from '../../latex/inline.mjs';
 import {inlineMathBody,withoutPlaceholders} from '../../latex/math-delimiters.mjs';
 import {serializeSourceFigure,tikzDrawingRanges} from '../../latex/images.mjs';
 import {serializeTextEnvironment} from '../../latex/text-environments.mjs';
@@ -618,7 +619,7 @@ function anchoredProseChanges(block,before,after,tr,verified=false){
     if(original.length!==1||paragraphKey(original[0])!==paragraphKey(before))return null;
   }
   const raw=block.raw,leading=raw.length-raw.trimStart().length;
-  const inline=new Map([...sourceStructure(raw)].filter(t=>t.kind==='inlineMath').map(t=>[t.index,t]));
+  const inline=new Map(inlineMathTokens(raw).map(t=>[t.index,t]));
   const runs=markedRuns(raw.trim(),leading,[],inline,[],null,[]);
   if(!runs||runs.some(run=>run.type==='dateCommand'))return null;
   let offset=0;
@@ -1116,6 +1117,101 @@ export function prepareSourceTransaction(projection,doc,{transaction,fragment=fa
   }
 }
 
+// Keep the original spelling of unrelated objects when a paragraph is
+// split inside a section. Offsets here belong to the current source, not
+// the possibly older multicolumnSource attached to the editor node.
+function columnBodyChanges(block,prev,next){
+  if(!prev || prev.type!=='multiColumn'||next?.type!==prev.type||block.count!==1)return null;
+  const parsed=parseMulticolumn(block.raw);
+  if(!parsed)return null;
+  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  if(same(prev.content,next.content)){
+    return columnHeaderEdits(parsed,next.attrs).map(({from,to,value})=>
+      ({from:block.from+from,to:block.from+to,insert:value}));
+  }
+  if(!same(prev.attrs,next.attrs))return null;
+  const data=importBlocks(block.raw)[0]?.attrs?.multicolumnSource;
+  if(!data||data.nodeCount!==prev.content.length)return null;
+  let i=0,end=prev.content.length,until=next.content.length;
+  while(i<end&&i<until&&same(prev.content[i],next.content[i]))i++;
+  while(end>i&&until>i&&same(prev.content[end-1],next.content[until-1])){end--;until--;}
+  // At the start or end of a paragraph, splitting leaves one complete
+  // paragraph unchanged. Anchor the insertion to that original paragraph.
+  if(i===end){
+    if(prev.content[i-1]?.type==='paragraph')i--;
+    else if(prev.content[i]?.type==='paragraph'){end++;until++;}
+    else return null;
+  }
+  const first=data.parts.find(p=>p.index===i);
+  const last=data.parts.find(p=>p.index+p.count===end);
+  if(!first||!last)return null;
+  const old=prev.content.slice(i,end),added=next.content.slice(i,until);
+  const raw=block.raw.slice(first.from,last.to);
+  const from=block.from+first.from;
+  const eol=eolAt(block.raw,first.from);
+  const spell=nodes=>nodes.map(n=>serialize(n).trim()).join(eol+eol);
+  if(spell(old)!==raw.trim()||!same(protectedCommands(old),protectedCommands(added)))return null;
+  const insert=spell(added);
+  const check=importBlocks(block.raw.slice(0,first.from)+raw.replace(raw.trim(),()=>insert)+block.raw.slice(last.to))[0];
+  if(check?.type!=='multiColumn'||check.content.length!==next.content.length||
+      spell(check.content.slice(i,until))!==insert)return null;
+  return minimalChange(raw.trim(),insert,from+blockWhitespace(raw)[0].length);
+}
+
+// A column command changes section boundaries only. Splice the original
+// block ranges, including comments and table/figure spellings, verbatim.
+function columnChanges(projection,doc){
+  const {blocks,text}=projection;
+  const before=blocks.flatMap(block=>JSON.parse(block.snapshot));
+  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const changes=[];
+  let index=0;
+  for(let i=0;i<doc.content.length;i++){
+    const node=doc.content[i];
+    const prev=before[index];
+    if(!prev)return null;
+    if(same(node,prev)){index++;continue;}
+    if(node.type!=='multiColumn' && prev?.type!=='multiColumn')return null;
+    const first=blocks.find(b=>b.index===index && b.count);
+    if(!first)return null;
+    const eol=eolAt(text,first.from);
+    const name=node.attrs?.starred?'multicols*':'multicols';
+    if(prev.type==='multiColumn'){
+      const parsed=parseMulticolumn(first.raw);
+      if(!parsed||first.count!==1)return null;
+      if(node.type==='multiColumn'){
+        if(!same(prev.content,node.content))return null;
+        changes.push(...columnBodyChanges(first,prev,node));
+        index++;continue;
+      }
+      if(parsed.preface!==null)return null;
+      const content=prev.content.filter(n=>n.type!=='raw'||!isColumnBreakSource(n.attrs.source));
+      if(!content.length||!same(content,doc.content.slice(i,i+content.length)))return null;
+      const body=parseDocument(parsed.body,{fragment:true});
+      if(!body)return null;
+      const insert=body.blocks.filter((b,j)=>!isColumnBreakSource(b) &&
+        !(!b.trim() && isColumnBreakSource(body.blocks[j-1]))).join('').trim();
+      changes.push({from:first.from+parsed.openFrom,to:first.from+parsed.closeTo,insert});
+      index++;i+=content.length-1;
+      continue;
+    }
+    const count=node.content?.length;
+    if(!count||!same(node.content,before.slice(index,index+count)))return null;
+    const last=blocks.find(b=>b.count && b.index+b.count===index+count);
+    if(!last)return null;
+    const from=first.from+blockWhitespace(first.raw)[0].length;
+    const to=last.to-blockWhitespace(last.raw)[1].length;
+    if(to<=from)return null;
+    const body=text.slice(from,to);
+    const insert='\\begin{'+name+'}{'+node.attrs.count+'}'+eol+body+eol+'\\end{'+name+'}';
+    const [wrapped]=importBlocks(insert);
+    if(wrapped?.type!=='multiColumn'||wrapped.content.length!==count)return null;
+    changes.push({from,to,insert});
+    index+=count;
+  }
+  return index===before.length && changes.length ? changes:null;
+}
+
 export function richSourceChanges(projection, doc, {editProse=false,transaction}={}) {
   if (!projection) return null;
   // A structural edit may move a command to the next paragraph. Only a
@@ -1124,6 +1220,11 @@ export function richSourceChanges(projection, doc, {editProse=false,transaction}
      JSON.stringify(projection.blocks.flatMap(b=>b.protectedInline??[]))!==JSON.stringify(protectedCommands(doc.content)))return null;
   if(projection.editOrigin?.snapshot===JSON.stringify(doc))
     return minimalChange(projection.text,projection.editOrigin.text,0);
+  if(transaction?.getMeta?.('lineae-columns') || !transaction && (doc.content.some(n=>n.type==='multiColumn') ||
+      projection.blocks.some(b=>b.raw.includes('\\begin{multicols')))){
+    const columns=columnChanges(projection,doc);
+    if(columns)return columns;
+  }
   if (doc.content.length !== projection.count) {
     const before = projection.blocks.flatMap(block => JSON.parse(block.snapshot));
     if(editProse){
@@ -1201,6 +1302,8 @@ export function richSourceChanges(projection, doc, {editProse=false,transaction}
     const previous=JSON.parse(block.snapshot);
     const [spacing]=previous;
     const [nextSpacing]=nodes;
+    const section=columnBodyChanges(block,spacing,nextSpacing);
+    if(section){changes.push(...section);continue;}
     if(spacing?.type==='paragraph'&&!spacing.content?.length&&typeof spacing.attrs?.blankLine==='number'&&
         nextSpacing?.type==='paragraph'&&!nextSpacing.content?.length&&typeof nextSpacing.attrs?.blankLine==='number'&&
         JSON.stringify(previous)===JSON.stringify([
@@ -2088,8 +2191,21 @@ function mathBodyChanges(block,nodes) {
   return minimalChange(body,latex,block.from+spelling.start+leading.length);
 }
 
+function inlineMathTokens(raw) {
+  const tokens=[];
+  for(const token of sourceStructure(raw)){
+    if(tokens.length&&token.index<tokens.at(-1).end)continue;
+    if(token.kind==='inlineMath')tokens.push(token);
+    else if(token.value==='\\ensuremath'){
+      const math=ensureMathAt(raw.slice(token.index));
+      if(math)tokens.push({...math,index:token.index,end:token.index+math.end});
+    }
+  }
+  return tokens;
+}
+
 function editableInlineMathTokens(block, paragraph) {
-  const tokens = [...sourceStructure(block.raw)].filter(token => token.kind === 'inlineMath');
+  const tokens=inlineMathTokens(block.raw);
   if (!block.protectedInline) return tokens;
   const spelling = proseSpelling(block.raw, serialize(paragraph).slice(0, -2), paragraph.content);
   if (!spelling) return [];
@@ -2148,7 +2264,7 @@ function markedInlineProseChanges(block,nodes) {
   const [before]=JSON.parse(block.snapshot),[after]=nodes;
   if(block.count!==1||nodes.length!==1||before?.type!=='paragraph'||after?.type!=='paragraph'||
     !before.content?.length||before.content.length!==after.content?.length)return null;
-  const inline=new Map([...sourceStructure(block.raw)].filter(token=>token.kind==='inlineMath').map(token=>[token.index,token]));
+  const inline=new Map(inlineMathTokens(block.raw).map(token=>[token.index,token]));
   const leading=block.raw.length-block.raw.trimStart().length;
   const parts=markedRuns(block.raw.trim(),leading,[],inline);
   if(parts?.length!==before.content.length||!parts.some(part=>part.kind!=='text'||part.marks?.length))return null;

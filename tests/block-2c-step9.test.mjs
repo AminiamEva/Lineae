@@ -8,7 +8,7 @@ import {join, resolve} from 'node:path';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {exportDocument} from '../apps/web/latex/packages.mjs';
 import {loadEnvironmentDefinitions} from '../apps/web/latex/environment-definitions.mjs';
-import {isColumnBreakSource, parseMulticolumn, planMulticolumn, readMulticolumnConfiguration} from '../apps/web/latex/multicols.mjs';
+import {isColumnBreakSource, parseMulticolumn, planMulticolumn, readMulticolumnConfiguration,writeColumnLength} from '../apps/web/latex/multicols.mjs';
 import {importBlocks, serialize} from '../apps/web/src/editor/latex-codec.js';
 
 const FIXTURES = resolve('tests/fixtures/xelatex-2c');
@@ -122,6 +122,25 @@ test('the multicol package knobs are read in source order', () => {
 // Output routine.
 
 const line = (height = 10, extra = {}) => ({height, ...extra});
+
+test('a mid-page column start shortens only the first stride, even after hundreds of blocks',()=>{
+  const plan=planMulticolumn({lines:Array.from({length:640},()=>line()),columns:3,
+    firstColumnTop:300,firstPageCapacity:200,pageCapacity:450,firstPageStride:350,pageStride:600});
+  assert.equal(plan.placements.length,640);
+  assert.deepEqual(plan.pages.map(page=>plan.placements[page.columns[0].start].y),[300,650,1250,1850,2450,3050]);
+});
+
+test('changing section properties keeps the original optional arguments, comments and line endings',()=>{
+  const text='\\begin{multicols}% {99}\r\n{ 2 }[Preface][7cm]\r\nBody.\r\n\\end{multicols}';
+  const node=importOne(text);
+  node.attrs.count=4;
+  node.attrs.starred=true;
+  assert.equal(serialize(node),text.replaceAll('multicols','multicols*').replace('{ 2 }','{ 4 }'));
+  const start='% keep this\r\n\\begin{document}\r\n';
+  const changed=writeColumnLength(writeColumnLength(start,'columnsep',10),'columnseprule',.4);
+  assert.equal(writeColumnLength(changed,'columnsep',14),
+    '% keep this\r\n\\setlength{\\columnsep}{14pt}\r\n\\setlength{\\columnseprule}{0.4pt}\r\n\\begin{document}\r\n');
+});
 
 test('multicols* fills the first columns before the next page', () => {
   const lines = Array.from({length: 7}, () => line(10));

@@ -1,4 +1,100 @@
 import { Node } from '@tiptap/core';
+import {TextSelection} from '@tiptap/pm/state';
+import {closeHistory} from '@tiptap/pm/history';
+import {isColumnBreakSource,readMulticolumnConfiguration} from '../../latex/multicols.mjs';
+
+// Floating figures and tables are discarded by TeX inside multicols.
+// End the section before them and start another after the full-width block.
+function spansColumns(node,view,pos,width) {
+  const a=node.attrs;
+  switch(node.type.name){
+    case 'table':
+      return !!(a.floatSource||a.caption||a.label||a.centered||a.placement||a.longtable) ||
+        view.nodeDOM(pos)?.querySelector('table')?.scrollWidth>width;
+    case 'mathBlock':
+      return view.nodeDOM(pos)?.querySelector('math-field')?.scrollWidth>width;
+    case 'documentImage': {
+      if(a.figure||a.wrap||a.figureSource)return true;
+      if(/\\(?:linewidth|columnwidth)$/.test(a.width))return false;
+      const graphic=view.nodeDOM(pos)?.querySelector('img,svg');
+      return graphic?.clientWidth>width;
+    }
+    case 'raw':case 'pageBreak':case 'subfigures':case 'projectRegion':return true;
+    default:return false;
+  }
+}
+
+export function setColumnSelection(editor,count,starred) {
+  if(!Number.isInteger(count)||count<1||count>20)return false;
+  const {state,view}=editor;
+  const {doc,selection,schema}=state;
+  const {$from,$to}=selection;
+  const first=$from.index(0);
+  let end=$to.indexAfter(0);
+  if(!selection.empty && $to.depth===1 && !$to.parentOffset && end>first+1)end--;
+  const tr=closeHistory(state.tr).setMeta('lineae-columns',true);
+  const type=schema.nodes.multiColumn;
+  const sep=readMulticolumnConfiguration(doc.attrs.layoutPreamble).px.columnsep;
+  const width=(view.dom.clientWidth-(count-1)*sep)/count;
+  if(count>1 && width<1)return false;
+  const positions=[];
+  const fullWidth=new Set();
+  doc.forEach((node,pos,index)=>{
+    if(index<first||index>=end)return;
+    positions[index]=pos;
+    if(count>1&&spansColumns(node,view,pos,width))fullWidth.add(index);
+  });
+  // Work backwards so every range is expressed in the original document.
+  // ProseMirror maps both ends of the selection through wraps and lifts.
+  for(let i=end-1;i>=first;){
+    const node=doc.child(i);
+    const at=positions[i];
+    if(node.type===type){
+      if(count===1){
+        if(node.firstChild.attrs.latexEnvironment==='multicol-preface')return false;
+        const range=tr.doc.resolve(at+1).blockRange(tr.doc.resolve(at+node.nodeSize-1));
+        if(!range)return false;
+        tr.lift(range,0);
+        node.forEach((child,offset)=>{
+          if(child.type.name==='raw' && isColumnBreakSource(child.attrs.source)){
+            const pos=tr.mapping.map(at+1+offset);
+            tr.delete(pos,pos+child.nodeSize);
+          }
+        });
+      }else{
+        if(count!==node.attrs.count)tr.setNodeAttribute(at,'count',count);
+        if(starred!==node.attrs.starred)tr.setNodeAttribute(at,'starred',starred);
+      }
+      i--;continue;
+    }
+    if(count===1||fullWidth.has(i)){i--;continue;}
+    const until=at+node.nodeSize;
+    while(i>first && doc.child(i-1).type!==type && !fullWidth.has(i-1))i--;
+    const range=tr.doc.resolve(positions[i]).blockRange(tr.doc.resolve(until));
+    if(!range)return false;
+    tr.wrap(range,[{type,attrs:{count,starred}}]);
+    i--;
+  }
+  if(!tr.docChanged)return false;
+  view.dispatch(tr.scrollIntoView());
+  view.focus();
+  return view.state.doc===tr.doc;
+}
+
+export function insertColumnBreak(editor) {
+  const {state,view}=editor;
+  const {$from,empty}=state.selection;
+  if(!empty||$from.depth!==2||$from.node(1).type.name!=='multiColumn'||$from.parent.type.name!=='paragraph')return false;
+  const tr=closeHistory(state.tr).split($from.pos);
+  const pos=$from.pos+1;
+  if(!$from.parentOffset)tr.setNodeAttribute($from.before(),'blankLine',true);
+  if($from.parentOffset===$from.parent.content.size)tr.setNodeAttribute(pos,'blankLine',true);
+  tr.insert(pos,state.schema.nodes.raw.create({source:'\\columnbreak'}));
+  tr.setSelection(TextSelection.create(tr.doc,pos+2));
+  view.dispatch(tr.scrollIntoView());
+  view.focus();
+  return view.state.doc===tr.doc;
+}
 
 const parseSource = element => {
   try {
@@ -15,6 +111,9 @@ const parseInteger = element => {
 
 export const MultiColumn = Node.create({
   name: 'multiColumn',
+  addKeyboardShortcuts() {
+    return {'Mod-Shift-Enter':()=>insertColumnBreak(this.editor)};
+  },
   group: 'block',
   content: 'block+',
   defining: true,

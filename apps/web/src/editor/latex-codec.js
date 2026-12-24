@@ -520,6 +520,7 @@ export function serialize(node, options) {
       const latex = canonicalMathLatex(withoutPlaceholders(node.attrs.latex));
       const prefix=node.attrs.breakBefore?'\\newline\n':'';
       if (node.attrs.delimiter === 'math') return prefix + '\\begin{math}' + latex + '\\end{math}';
+      if (/^\\ensuremath[ \t]*\{$/.test(node.attrs.delimiter)) return prefix + node.attrs.delimiter + latex + '}';
       if (node.attrs.delimiter === '\\(') return prefix + '\\(' + latex + '\\)';
       return prefix + (node.attrs.display ? '\\[' + latex + '\\]' : '$' + inlineMathBody(latex,'$') + '$');
     }

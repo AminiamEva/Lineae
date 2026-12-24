@@ -514,6 +514,13 @@ surface.
 
 ## 7. Math editing
 
+In imported prose, a balanced `\ensuremath{…}` opens as editable inline
+math. Editing preserves the command and spacing before its opening brace.
+Single-step math macros and recognized bare math commands or scripted
+expressions use read-only inline previews. Edit their original spelling in
+Source. A preview never adds delimiters to the file or guarantees that
+unwrapped math compiles. Literal commands such as `\verb` keep their text.
+
 ### 7.1 Insertion templates
 
 `\placeholder{}` is the editing-aid token used in these templates; it is
@@ -908,6 +915,25 @@ Controls:
 ---
 
 ## 10. Top ribbon and command menu
+
+### Column sections
+
+- In Document, Layout → Columns → Apply to selection formats the touched
+  top-level blocks. With a caret it formats the current block or changes
+  the existing section. Select 2–20 equal columns, toggle last-page
+  balancing, or choose 1 to unwrap a section and remove its standalone
+  column breaks. Imported sections with optional prefaces require Source
+  for unwrapping. Column gap and separator thickness are document lengths
+  in TeX points. Global one/two-column class options remain separate.
+- Within a section paragraph, Column break or Mod+Shift+Enter splits at
+  the caret. Type into the next column, undo, redo and switch to Source.
+  Preserve the adjacent math and table source and emit a standalone
+  \columnbreak. Test at both ends and in the middle of a paragraph.
+- Keep floating objects and page breaks outside newly wrapped sections.
+  Small fixed tables, display math and drawings can flow with the text.
+  Check a partial first page followed by at least two full pages. The
+  first-page offset must not accumulate. Imported TeX may still contain
+  overwide objects. Never rescale their source silently.
 
 ### 10.1 Ribbon pages/groups
 

@@ -1272,7 +1272,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
   content:"Page break";
   position:absolute;
   inset-inline:0;
-  top:-.55em;
+  top:.35em;
   border-top:1px dashed var(--lineae-border);
   color:var(--lineae-muted);
   font:9px/1.2 sans-serif;
@@ -1679,6 +1679,11 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .ProseMirror [data-theorem]::before { margin-inline-end:.5em; }
 .document-page .ProseMirror [data-theorem-body~="italic"] { font-style:italic; }
 .document-page .ProseMirror [data-theorem] > p:first-child { display:inline; }
+/* Keep the run-in heading with the line already broken to its available
+   width. A fractional overflow at the boundary otherwise wraps the whole
+   paragraph, making the next pass measure a zero-width heading. */
+.document-page .ProseMirror [data-theorem]:has(> p:first-child[data-tex-paragraph]) { white-space:nowrap; }
+:where(.document-page .ProseMirror [data-theorem]:has(> p:first-child[data-tex-paragraph]) > :not(:first-child)) { white-space:pre-wrap; }
 .document-page .ProseMirror [data-theorem]::before { font-style:normal; }
 .document-page .ProseMirror [data-theorem] math-field { font-style:normal; }
 .document-page .ProseMirror [data-theorem-head]::before { font-weight:400; font-style:normal; }
@@ -1914,8 +1919,9 @@ header .floating-toolbar>.ribbon[data-ribbon-page] {
 .home-ribbon .ribbon-group[data-ribbon-group="paragraph"] { width:max-content; max-width:100%; }
 .home-ribbon .ribbon-group[data-ribbon-group="styles"] { width:230px; max-width:100%; }
 .home-ribbon .ribbon-group[data-ribbon-group="editing"] { width:80px; max-width:100%; }
+.home-ribbon { --collapsed-group-width:44px; }
 .home-ribbon .ribbon-group.is-collapsed {
-  width:84px!important;
+  width:var(--collapsed-group-width)!important;
   min-height:78px;
   padding-inline:4px;
   overflow:hidden;
@@ -2546,9 +2552,6 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.invite-member) { padding-
   background:transparent;
   white-space:nowrap;
 }
-.ribbon[data-ribbon-page] > .grouped-ribbon > .ribbon-group.is-collapsed:not(.is-compact) { width:var(--collapsed-group-width)!important; }
-.grouped-ribbon { --collapsed-group-width:70px; }
-.grouped-ribbon.file-ribbon { --collapsed-group-width:48px; }
 .file-ribbon > .ribbon-group.is-collapsed { overflow:clip; }
 .file-ribbon [data-ribbon-group=file-document] .ribbon-command-grid { grid-template-rows:repeat(2,auto); }
 .file-ribbon .ribbon-command-grid button { min-height:28px; gap:4px; }
@@ -3110,6 +3113,17 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.invite-member) { padding-
 .ProseMirror [data-literal-command=strut] { display:inline-block; width:0; height:var(--tex-strut-height); }
 [data-formatting-marks=true] .ProseMirror :where([data-raw-inline]:not([data-literal-command])) { outline:1px dotted var(--lineae-divider); }
 [data-formatting-marks=true] .ProseMirror [data-raw-inline] > .lua-atom-edit { display:inline-block; position:relative; z-index:1; width:.85em; margin-inline-start:-.85em; transform:translateY(-85%); cursor:pointer; padding:0; border:0; background:transparent; color:GrayText; }
+/* The paragraph breaker measures a source-only label as one atom. Its
+   width must not depend on breaks from the previous justification pass. */
+[data-raw-inline]:not([data-literal-command]) > [data-raw-inline-label]:not(:empty) {
+  display:inline-block;
+  inline-size:max-content;
+  max-inline-size:100%;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+[data-raw-inline-label] > math-field { display:inline-block; vertical-align:baseline; pointer-events:none; padding:0; }
+[data-raw-inline-label] > math-field::part(container) { padding:0; }
 [data-raw-inline] > .lua-atom-edit svg { display:inline-block; width:.85em; height:.85em; }
 .ProseMirror [data-raw]:has(> .lua-atom-proof):not(:has([data-picture-editable])) { position:relative; }
 [data-lua-document] [data-raw][data-proof-ready] > :not(.lua-atom-proof,.lua-atom-edit,.inline-block-source) { display:none; }
@@ -3152,9 +3166,6 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.invite-member) { padding-
   margin-block-end:var(--lua-display-below);
 }
 
-/* Home groups fold against their actual panel width. */
-.home-ribbon[data-ribbon-page=home] { --collapsed-group-width:44px; }
-.home-ribbon[data-ribbon-page=home] .ribbon-group.is-collapsed:not(.is-compact) { width:var(--collapsed-group-width)!important; }
 html:not([data-full-desktop-ribbon]) header[data-desktop-chrome] .ribbon > .tools { max-width:1320px; margin-inline:auto; }
 
 /* VS Code token colors follow the local surface's color scheme. */
