@@ -486,6 +486,14 @@ stripped from exported source.
   `\leftrightarrow→\updownarrow`); `Shift+Tab` does not rotate.
 - `Enter` (`math.enterLine`) inserts a display-math line break in the current
   matrix/aligned row.
+  In a plain display, Backspace at the start of a line or Delete at the end
+  of the preceding line rejoins content split with Enter during editing.
+  Authored arrays retain their cell boundaries and empty-row deletion rules.
+- A new inline formula applies its default style without duplicating a
+  pending fence. Typing `[a]` or `|x|` produces one pair.
+- From prose, unmodified vertical arrows cross adjacent formula paragraphs
+  and standalone display blocks one at a time. Within a formula, MathLive
+  handles movement between slots.
 - `Backspace`/`Delete` (`math.eraseObject`) delete one character in the
   direction of the key. At the boundary of a fraction, root, matrix, integral
   body, or other structure, the first press selects the current structure; the
@@ -535,6 +543,10 @@ Controls:
   smallmatrix`, copy LaTeX.
 
 ### 7.4 Source fidelity and formulas
+
+- Missing `\mathbb` and `\mathscr` providers are reported in Source. When
+  generating a preamble, add `amsfonts` or `mathrsfs` only where needed.
+  Preserve known alternative alphabet providers and custom definitions.
 
 - MathLive `\placeholder{}` is removed in output; empty placeholder cells in a
   matrix/alignment do not leak into `.tex`.

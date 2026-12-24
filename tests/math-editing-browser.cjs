@@ -253,6 +253,21 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
         return [s.width===s.height,parseFloat(s.width)>0,s.animationName];
       }));
     assert.deepEqual(hints,[[true,true,'none']]);
+    for(const key of ['Backspace','Delete']){
+      await reset('ab');
+      await field.evaluate(field=>{field.position=1;});
+      await page.keyboard.press('Enter');
+      const split=normalized((await state()).value);
+      assert.equal(split,'\\begin{gathered}a\\\\b\\end{gathered}');
+      if(key==='Delete')await page.keyboard.press('ArrowLeft');
+      await page.keyboard.press(key);
+      assert.equal((await state()).value,'ab');
+      assert.equal((await state()).position,1);
+      await page.keyboard.press(mod+'+z');
+      assert.equal(normalized((await state()).value),split);
+      await page.keyboard.press(mod+'+y');
+      assert.equal((await state()).value,'ab');
+    }
     // Removing the middle row must not promote a cell boundary to the array.
     for (const backward of [false, true]) {
       await reset('\\begin{gathered}abc\\\\def\\\\ghi\\end{gathered}');
@@ -571,6 +586,26 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
     const openTex=(name,tex)=>page.locator('input[type=file]').setInputFiles({
       name:name+'.tex',mimeType:'text/plain',buffer:Buffer.from(tex),
     });
+    await openTex('formula-lines','\\documentclass{article}\n\\begin{document}\nAlpha\n\n$\\displaystyle\\frac{1}{n}$\n\nBeta\n\n\\[x\\]\n\nGamma\n\\end{document}');
+    const prose=page.locator('.ProseMirror').first();
+    for(const engine of ['xelatex','lualatex']){
+      await chooseEngine(page,engine);
+      await prose.locator('p').first().click();
+      await page.keyboard.press('Home');
+      for(const [key,rows] of [['ArrowDown',[1,2,3,4]],['ArrowUp',[3,2,1,0]]]){
+        for(const row of rows){
+          await page.keyboard.press(key);
+          assert.equal(await prose.evaluate(el=>el.editor.state.selection.$from.index(0)),row,engine+' '+key);
+        }
+      }
+    }
+    await page.keyboard.press('End');
+    await page.keyboard.press(mod+'+Shift+f');
+    await page.keyboard.type('[a]');
+    const inserted=prose.locator('p').first().locator('math-field');
+    assert.equal(normalized(await inserted.evaluate(el=>el.value)),'\\displaystyle\\left\\lbracka\\right\\rbrack');
+    await page.goto(origin+'/',{waitUntil:'domcontentloaded'});
+    await page.waitForFunction(()=>customElements.get('math-field')&&document.querySelector('.document-page')?.dataset.engine==='xelatex');
     const alignment='\\begin{alignat}{1}\r\na&=b\\label{first}\\\\*[6pt]\r\n'+
       'x&=d\\notag % edited row comment\r\n\\\\\r\ne&=f\\tag*{Last}% untouched comment\r\n\\end{alignat}';
     await openTex('xe-alignment','\\documentclass{article}\n\\usepackage[leqno,intlimits]{amsmath}\n\\begin{document}\n'+

@@ -1,5 +1,6 @@
 import {sourceStructure} from '../../latex/source-structure.mjs';
 import {parseDocument} from '../../latex/document.mjs';
+import {missingMathAlphabets} from '../../latex/packages.mjs';
 import {packageReferenceIssue,packageReferences} from '../project/reference-paths.mjs';
 import {CUSTOM_LIST_ENVIRONMENTS,customListDefinitionVerified} from '../../latex/custom-lists.mjs';
 
@@ -73,6 +74,19 @@ function step14Diagnostics(source, environmentDefinitions) {
 
 export function sourceDiagnostics(source, {suggestions=true, missingLyryxStyle=false, environmentDefinitions=null} = {}) {
   const diagnostics = [];
+  if(/\\math(?:bb|scr)\b/.test(source)){
+    const doc=parseDocument(source);
+    if(doc?.start && doc.end){
+      const body=source.slice(doc.start.length,source.length-doc.end.length);
+      for(const {name,command,from,to} of missingMathAlphabets(doc.start,body)){
+        diagnostics.push({from:doc.start.length+from,to:doc.start.length+to,
+          severity:'warning',code:'math-alphabet-package',
+          message:command+' needs a math alphabet',messageZh:command+' 缺少数学字体声明',
+          detail:'Add \\usepackage{'+name+'} unless another package or class provides '+command+'.',
+          detailZh:'如文档类或其他宏包未定义 '+command+'，请在导言区添加 \\usepackage{'+name+'}。'});
+      }
+    }
+  }
   for (const {path,from,to} of packageReferences(source)) {
     const code=path==='import'?'unsupported-import':packageReferenceIssue(path);
     if(code) diagnostics.push({from,to,code,severity:'warning',
