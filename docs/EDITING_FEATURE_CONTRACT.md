@@ -384,6 +384,10 @@ surface.
 - Source-preserving graphics include `\includegraphics[...]`, `\resizebox`,
   trim/clip options, `\rotatebox`, `\scalebox`, `\parpic`, TikZ drawings and
   `\includesvg`-style forms recognized by `latex/images.mjs`.
+- For a literal preamble `\graphicspath` in a standalone file or the active
+  Project master, the preview uses TeX's directory order for supplied
+  attachments, including graphics in normal `\input` children. Source edits
+  retain the authored graphics argument.
 - Missing resource: node remains in the document, shows a loading/error/
   unsupported state, and keeps its path/source; it is never silently deleted.
 

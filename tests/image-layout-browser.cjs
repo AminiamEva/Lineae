@@ -3,8 +3,85 @@ const { createServer } = require('node:http');
 const { readFile } = require('node:fs/promises');
 const { resolve, extname, sep } = require('node:path');
 const assert = require('node:assert/strict');
+const {openEngineReference}=require('./xe-reference-page.cjs');
+const {revealToolbar,setIndentOnSave}=require('./workspace-ui-helpers.cjs');
 const root=resolve('apps/web');
 const server=createServer(async(req,res)=>{const pn=new URL(req.url,'http://localhost').pathname.replace(/\/$/,'/index.html');const p=resolve(root,'.'+pn);if(!p.startsWith(root+sep))return res.writeHead(403).end();try{res.setHeader('Content-Type',{'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml'}[extname(p)]??'application/octet-stream');res.end(await readFile(p));}catch{res.writeHead(404).end();}});
+
+async function checkProjectGraphicspath(browser,origin,engine) {
+  const page=await browser.newPage({viewport:{width:1440,height:1000},locale:'en-US'});
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  const inOrder='\\graphicspath{{wide/}{small/}}';
+  const main=['\\documentclass{article}','\\usepackage{graphicx}',inOrder,
+    '\\begin{document}','\\input{parts/figure}','\\end{document}',''].join('\r\n');
+  const child='% keep comment and path\r\n\\includegraphics[width=18pt]{plot}\r\n';
+  const reordered=main.replace(inOrder,'\\graphicspath{{small/}{wide/}}');
+  try{
+    await openEngineReference(page,origin,engine);
+    const assets=await Promise.all([['wide',128],['small',32]].map(async([directory,size])=>
+      [directory,Array.from(await readFile('apps/desktop/src-tauri/icons/'+size+'x'+size+'.png'))]));
+    await page.evaluate(async({main,child,assets})=>{
+      const folder=await (await navigator.storage.getDirectory()).getDirectoryHandle('graphicspath-order',{create:true});
+      const write=async(parent,name,bytes)=>{
+        const writer=await(await parent.getFileHandle(name,{create:true})).createWritable();
+        await writer.write(bytes);
+        await writer.close();
+      };
+      await write(folder,'main.tex',main);
+      await write(await folder.getDirectoryHandle('parts',{create:true}),'figure.tex',child);
+      for(const [name,data] of assets)
+        await write(await folder.getDirectoryHandle(name,{create:true}),'plot.png',Uint8Array.from(data));
+      window.showDirectoryPicker=async()=>folder;
+      window.readGraphicspathSources=async()=>Promise.all([
+        folder.getFileHandle('main.tex'),folder.getDirectoryHandle('parts').then(parts=>parts.getFileHandle('figure.tex')),
+      ].map(handle=>handle.then(file=>file.getFile()).then(file=>file.text())));
+    },{main,child,assets});
+    const open=async()=>{
+      await revealToolbar(page);
+      await page.locator('[data-group=files]').click();
+      await page.locator('#project-open').click();
+    };
+    const checkImage=width=>page.waitForFunction(width=>{
+      const figure=document.querySelector('[data-file-path="parts/figure.tex"] figure.document-image');
+      const image=figure?.querySelector('img');
+      return figure?.dataset.resourceState==='ready' && image?.alt==='plot' && image.naturalWidth===width;
+    },width);
+    await open();
+    await checkImage(128);
+    await setIndentOnSave(page,false);
+
+    const source=page.locator('[data-source-mode=source]'),body=page.locator('[data-source-mode=body]');
+    await source.click();
+    await page.locator('.tex-code .cm-content').click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.insertText(reordered);
+    await body.click();
+    await checkImage(32);
+    await source.click();
+    await page.locator('.tex-code .cm-content').click();
+    await page.keyboard.press('ControlOrMeta+z');
+    await body.click();
+    await checkImage(128);
+    await source.click();
+    await page.locator('.tex-code .cm-content').click();
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await body.click();
+    await checkImage(32);
+
+    await page.keyboard.press('ControlOrMeta+s');
+    await page.waitForFunction(()=>document.querySelector('#project-explorer>[role=status]')?.textContent==='Saved');
+    assert.deepEqual(await page.evaluate(()=>window.readGraphicspathSources()),[reordered,child]);
+    await page.locator('#project-close').click();
+    await page.locator('#project-close').waitFor({state:'hidden'});
+    await open();
+    await checkImage(32);
+    assert.deepEqual(errors,[]);
+  }finally{
+    await page.close();
+  }
+}
+
 (async()=>{await new Promise(d=>server.listen(0,'127.0.0.1',d));const browser=await chromium.launch({headless:true});try{const page=await browser.newPage({viewport:{width:1440,height:1000},locale:'en-US'});const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(`http://127.0.0.1:${server.address().port}`,{waitUntil:'networkidle'});await page.waitForTimeout(700);
 const body=String.raw`\section{Images}
 Before the figure.
@@ -62,5 +139,7 @@ await page.waitForFunction(()=>document.querySelector('.document-image img')?.al
 assert.equal(await editor.evaluate(element=>element.editor.commands.redo()),true);
 await page.waitForFunction(()=>document.querySelector('.document-image img')?.alt==='a-2.png');
 assert.deepEqual(errors,[]);
-console.log('PASS image geometry, view switches and replacement history');
+for(const engine of ['xelatex','lualatex'])
+  await checkProjectGraphicspath(browser,'http://127.0.0.1:'+server.address().port,engine);
+console.log('PASS image geometry, replacement history and project graphics paths in Xe and Lua profiles');
 }finally{await browser.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;server.close();});

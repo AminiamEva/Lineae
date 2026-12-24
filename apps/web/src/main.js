@@ -133,6 +133,7 @@ import {
   projectAssets,
   readBibliographyMetadata,
   rememberAsset,
+  resolveGraphicsAsset,
   resolveImageAsset,
   setProjectAssets,
   writeBibliographyMetadata,
@@ -1508,7 +1509,7 @@ editor=new Editor({
     scrollThreshold:{get top(){return paperScrollTop();},right:0,bottom:0,left:0},
     scrollMargin:{get top(){return paperScrollTop()+5;},right:5,bottom:5,left:5},
   },
-  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,DateCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable,TableRow,TableCell,TableHeader,TblrSource,TabularxSource,NiceMatrixSource,TabbingSource,Raw,RawInline,DocumentImage,TheoremBlock,TheoremReplay,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:()=>projectCitationLookup??citationLibrary,preview:()=>({style:paper.dataset.citationStyle||null})}),Footnote,MarginNote,Label,Index,Acronym,AcronymList,Glossary,GlossaryList,Subfigures,TableOfContents,ListOfFigures,ListOfTables,ListOfAlgorithms,Shortcuts],
+  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,DateCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable,TableRow,TableCell,TableHeader,TblrSource,TabularxSource,NiceMatrixSource,TabbingSource,Raw,RawInline,DocumentImage.configure({resolveAsset:resolveRenderedGraphic}),TheoremBlock,TheoremReplay,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:()=>projectCitationLookup??citationLibrary,preview:()=>({style:paper.dataset.citationStyle||null})}),Footnote,MarginNote,Label,Index,Acronym,AcronymList,Glossary,GlossaryList,Subfigures,TableOfContents,ListOfFigures,ListOfTables,ListOfAlgorithms,Shortcuts],
   content:'<p></p>',
 });
 const codeAssistOptions={
@@ -2631,6 +2632,31 @@ function updateNativeLayout(transform){
   const projected=sourceProjection(draft,tr.doc.toJSON(),{fragment});
   if(projected)dispatchNativeParagraphChange(state,tr,before,draft,change,projected);
 }
+let renderedGraphics;
+function resolveRenderedGraphic(reference,preamble) {
+  if(!preamble?.includes('\\graphicspath') || !isUnicodeLatex(activeEngine))
+    return resolveGraphicsAsset(reference);
+  const project=projectExplorer?.model;
+  // The composed main document and its inclusions share a compilation
+  // directory. A detached editor view can have a different compiler entry.
+  if(project&&project.activeFileId!==project.mainFileId)return resolveGraphicsAsset(reference);
+  const ownerPath=project?.file(project.mainFileId)?.path??null,engine=activeEngine;
+  if(renderedGraphics?.preamble!==preamble || renderedGraphics?.engine!==engine || renderedGraphics?.ownerPath!==ownerPath)
+    renderedGraphics={preamble,engine,ownerPath,config:graphicsReferenceConfiguration(preamble,{ownerPath,engine})};
+  const {config}=renderedGraphics;
+  if(!config.graphicspath?.length || !config.supported || config.extensionsDynamic || config.rulesDynamic)
+    return resolveGraphicsAsset(reference);
+  const asset=resolveGraphicsAsset(reference,{ownerPath,config,
+    hasProjectAsset:project && (path=>{
+      const file=project.files.get(path);
+      return Boolean(file && !file.missing);
+    }),
+  });
+  // A declared rule can require a different input file or a conversion.
+  return asset.path && (asset.status!=='resolved' || asset.rule?.driverDefault===false)
+    ? {...asset,file:null} : asset;
+}
+
 function applyPageSetup(){
   const context=projectFileKind==='tex'?projectPageContext(projectExplorer?.model,documentParts.start,activeEngine):{preamble:documentParts.start};
   const layoutPreamble=context.preamble;

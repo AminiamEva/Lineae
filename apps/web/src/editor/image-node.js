@@ -4,7 +4,7 @@ import { TextSelection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import { t } from '../ui/i18n.mjs';
 import { cellTikzPrefix, fitCellTikz, relativeImageWidth, tikzLooksCircuit, imageBoxGeometry, wrapPlacement, wrapParameters, isCaptionOnlyFigure, serializeImage } from '../../latex/images.mjs';
-import { rememberAsset, resolveImageAsset, onAssetsChanged } from './project-assets.js';
+import { rememberAsset, resolveGraphicsAsset, resolveImageAsset, onAssetsChanged } from './project-assets.js';
 import { renderTikz, getTikzPreamble, openTikzStudio, tikzStagingFromPreamble } from '../ui/tikz-studio.js';
 import { TikzEditor } from '../tikz/controllers/tikzEditor.js';
 import { applyCaptionConfiguration, applySideCaptionLayout, captionMetrics, currentCaptionConfiguration, focusCaptionSource, renderCaptionPreview, calibrateXeCaptionMath } from './caption-preview.js';
@@ -411,6 +411,7 @@ function cssDimension(value) {
 
 export const DocumentImage = Node.create({
   name:'documentImage', group:'block', atom:true, draggable:true,
+  addOptions:()=>({resolveAsset:path=>resolveGraphicsAsset(path)}),
   addAttributes:()=>({
     rule:{default:null},ruleSource:{default:null},figureSource:{default:null},graphicsSource:{default:null},imageSource:{default:null},epsfig:{default:false},path:{default:''},tikzSource:{default:null},tikzEditor:{default:null},width:{default:null},height:{default:null},totalheight:{default:null},scale:{default:null},pos:{default:'c'},
     angle:{default:null},origin:{default:null},keepAspect:{default:null},keepaspectratio:{default:null},
@@ -487,7 +488,7 @@ export const DocumentImage = Node.create({
       const image=document.createElement('img');
       const resourceStatus=document.createElement('div');
       resourceStatus.setAttribute('role','status');
-      let previewFile=null,previewURL=null,resourceState='missing',destroyed=false;
+      let previewAsset=null,previewURL=null,resourceState='missing',destroyed=false;
       const imageFrame=document.createElement('div');
       imageFrame.className='document-image-frame';
       const tikzPreview=document.createElement('div');
@@ -772,18 +773,22 @@ export const DocumentImage = Node.create({
         const label=labels[resourceState];
         if(label)localizedLabel(resourceStatus,label[0]+node.attrs.path,label[1]+node.attrs.path);
       };
+      const refreshResource=captionOnly=>{
+        const asset=captionOnly?null:this.options.resolveAsset(node.attrs.path,editor.state.doc.attrs.layoutPreamble??'');
+        const file=asset?.file, key=file??asset?.path??null;
+        if(key===previewAsset)return;
+        if(previewURL)URL.revokeObjectURL(previewURL);
+        previewURL=null;previewAsset=key;image.removeAttribute('src');
+        resourceState=key?'unsupported':'missing';
+        if(file && (rasterTypes.has(file.type) || ((!file.type || file.type==='application/octet-stream') && /\.(png|jpe?g|webp|gif|avif)$/i.test(file.name??node.attrs.path)))) {
+          previewURL=URL.createObjectURL(file);resourceState='loading';image.src=previewURL;
+        }
+        showResourceState();
+      };
       let renderedSidecap=false;
       const refresh=()=>{
         const captionOnly=isCaptionOnlyFigure(node.attrs);
-        const file=captionOnly?null:resolveImageAsset(node.attrs.path);
-        if(file!==previewFile) {
-          if(previewURL)URL.revokeObjectURL(previewURL);
-          previewURL=null;previewFile=file;image.removeAttribute('src');
-          resourceState=file?'unsupported':'missing';
-          if(file && (rasterTypes.has(file.type) || ((!file.type || file.type==='application/octet-stream') && /\.(png|jpe?g|webp|gif|avif)$/i.test(file.name??node.attrs.path)))) {
-            previewURL=URL.createObjectURL(file);resourceState='loading';image.src=previewURL;
-          }
-        }
+        refreshResource(captionOnly);
         showResourceState();
         imageFrame.hidden=captionOnly;
         if(captionOnly){
@@ -1072,7 +1077,7 @@ export const DocumentImage = Node.create({
         if(path!==node.attrs.path){update({path},node);return;}
         if(previewURL)URL.revokeObjectURL(previewURL);
         previewURL=URL.createObjectURL(file);
-        previewFile=file;
+        previewAsset=file;
         image.src=previewURL;
         resourceState='loading';
         showResourceState();
@@ -1145,13 +1150,14 @@ export const DocumentImage = Node.create({
         });
       });
       layoutObserver.observe(dom);
-      const relayoutSidecap=()=>{
+      const relayout=event=>{
         if(destroyed||!dom.isConnected)return;
         if(node.attrs.sidecap||renderedSidecap)refresh();
+        else if(event.detail?.scope!=='paragraph'&&!node.attrs.tikzSource)refreshResource(isCaptionOnlyFigure(node.attrs));
       };
-      window.addEventListener('lineae-layout',relayoutSidecap);
+      window.addEventListener('lineae-layout',relayout);
       refresh();
-      return {dom,stopEvent:event=>button.contains(event.target)||caption.contains(event.target)||cropLayer.contains(event.target)||resizeHandles.some(handle=>handle.contains(event.target)),update(next){if(next.type!==node.type)return false;node=next;refresh();return true;},destroy(){captionObserver.disconnect();layoutObserver.disconnect();window.removeEventListener('lineae-layout',relayoutSidecap);if(layoutFrame)cancelAnimationFrame(layoutFrame);destroyed=true;cancelResize?.();document.removeEventListener('keydown',cropKeydown,true);unsubscribe();if(previewURL)URL.revokeObjectURL(previewURL);}};
+      return {dom,stopEvent:event=>button.contains(event.target)||caption.contains(event.target)||cropLayer.contains(event.target)||resizeHandles.some(handle=>handle.contains(event.target)),update(next){if(next.type!==node.type)return false;node=next;refresh();return true;},destroy(){captionObserver.disconnect();layoutObserver.disconnect();window.removeEventListener('lineae-layout',relayout);if(layoutFrame)cancelAnimationFrame(layoutFrame);destroyed=true;cancelResize?.();document.removeEventListener('keydown',cropKeydown,true);unsubscribe();if(previewURL)URL.revokeObjectURL(previewURL);}};
     };
   },
 });
