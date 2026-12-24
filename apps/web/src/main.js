@@ -52,7 +52,6 @@ import {ProjectDocumentSession} from './project/document-session.mjs';
 import {splicePreamble} from './project/include-document.mjs';
 import {installFloatingToolbar} from './ui/floating-toolbar.js';
 import {applyControlVariants} from './ui/components.mjs';
-import {installSelectMenus} from './ui/select-menu.mjs';
 import {installShortcutPriority} from './ui/shortcut-priority.mjs';
 import {installNativeTexPreview} from './ui/native-tex-preview.mjs';
 import {visualLineEnd,rememberLineEnd} from './editor/visual-line-end.mjs';
@@ -745,7 +744,6 @@ document.addEventListener('keydown',event=>{
 },true);
 document.addEventListener('pointerdown',()=>document.documentElement.removeAttribute('data-tab-navigation'),true);
 applyControlVariants(document.documentElement);
-installSelectMenus();
 const config = createConfigStore(defaultConfigYaml, {
   storage: browserStorage(),
   isMac,
