@@ -414,6 +414,11 @@ surface.
   Changing width in the panel when wrap is on and width exceeds wrap width also
   updates `wrapWidth` to match; wrap width is likewise clamped to at most
   `1\textwidth`.
+- Without an explicit line count, the wrapped band follows `wrapfig.sty`
+  (`floor((box depth + 2.6\baselineskip + \intextsep terms)/\baselineskip) - 1`,
+  with the box depth = rendered image + caption ink depth - `1.4ex`). A display
+  formula consumes three wrap slots and a code block one; subsequent paragraphs
+  stay narrowed until the band ends.
 - **Crop & appearance**: crop button, border checkbox/width(`0.2pt`,`0.4pt`,
   `0.8pt`,`1pt`)/color, background color. TikZ mode disables replace/crop.
 - **Global image spacing**: `textfloatsep`, `intextsep`, `floatsep` values
@@ -619,6 +624,9 @@ Controls:
 - `cite` opens the citation library/manager; `cite` commands and bibliography
   resources are scanned without executing BibTeX/Biber. Citation keys,
   `\cite` forms and bibliography style remain authored bytes where unsupported.
+- In chaptered classes (report/book and equivalents) the standard
+  `thebibliography` environment begins on a new sheet like `\chapter*`; article
+  classes keep it in flow. Its entries stay editable and source-backed.
 - `toc`/`tableofcontents` inserts or removes the contents marker/command.
 - `Outline` shows the document outline panel; heading navigation is read-only
   with respect to source.
