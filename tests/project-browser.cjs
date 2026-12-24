@@ -57,6 +57,12 @@ async function clickOpenProject(page) {
     await showFilePanel(page);
     await page.locator('#project-new').click();
     await page.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent==='main.tex');
+    assert.equal(await page.locator('#project-explorer #project-save, #project-explorer #project-close, #project-explorer .project-actions').count(),0,
+      'The project sidebar has no duplicate Save all or Close project buttons');
+    assert.equal(await page.locator('.file-ribbon #project-save').isVisible(),true,
+      'Save all is in the Files ribbon while a project is open');
+    assert.equal(await page.locator('.file-ribbon #project-close').isVisible(),true,
+      'Close document remains available in the Files ribbon');
     assert.match(await page.evaluate(async()=>(await (await newProjectDirectory.getFileHandle('main.tex')).getFile()).text()),/\\documentclass(?:\[a4paper\])?\{article\}[\s\S]*\\begin\{document\}/);
     await page.locator('[data-source-mode="split"]').click();
     const splitPage=page.locator('.tex-preview .document-page');
@@ -100,13 +106,13 @@ async function clickOpenProject(page) {
     const savedMain=()=>page.evaluate(async()=>(await (await newProjectDirectory.getFileHandle('main.tex')).getFile()).text());
     const beforeClose=await savedMain();
     const confirmation=page.locator('.save-changes-dialog[open]');
-    await page.locator('#project-close').click();
+    await openFileRibbon(page); await page.locator('#project-close').click();
     await confirmation.locator('[data-save-choice=cancel]').click();
     await page.waitForFunction(()=>document.querySelector('#project-explorer').getAttribute('aria-busy')==='false');
     assert.equal(await page.locator('#project-explorer').isVisible(),true,'Cancelling the async close keeps the project open');
     assert.match(await draft.innerText(),/Async close probe/);
     assert.equal(await savedMain(),beforeClose);
-    await page.locator('#project-close').click();
+    await openFileRibbon(page); await page.locator('#project-close').click();
     await confirmation.locator('[data-save-choice=discard]').click();
     await page.evaluate(()=>window.projectPickerTarget=window.testDirectory);
     await page.locator('#project-toggle').click();
@@ -173,7 +179,7 @@ async function clickOpenProject(page) {
       const sections=await testDirectory.getDirectoryHandle('sections');
       return (await (await sections.getFileHandle('intro.tex')).getFile()).text();
     }),onDisk[1],'Explicit ZIP export includes the draft without writing it to disk');
-    await page.locator('#project-save').click();
+    await openFileRibbon(page); await page.locator('#project-save').click();
     await page.waitForFunction(() => document.querySelector('#project-explorer > [role=status]').textContent.includes('Saved'));
     const disk = await page.evaluate(async () => (await (await testDirectory.getFileHandle('main.tex')).getFile()).text());
     assert.equal(disk, '\\documentclass{article}\r\n\\begin{document}\nMain text.\r\n\\end{document}\r\n% 草稿');
@@ -184,7 +190,7 @@ async function clickOpenProject(page) {
     });
     assert.match(introDisk,/Child draft/,'Save all writes the remaining project drafts');
     await setIndentOnSave(page,true);
-    await page.locator('#project-save').click();
+    await openFileRibbon(page); await page.locator('#project-save').click();
     // Wait for the save transaction to close its writable stream before taking
     // an OPFS File snapshot. Polling disk contents during commit can invalidate
     // that snapshot on Windows Chromium and produce NotReadableError.
@@ -196,12 +202,12 @@ async function clickOpenProject(page) {
     await setIndentOnSave(page,false);
     await page.evaluate(async () => { const w = await (await testDirectory.getFileHandle('main.tex')).createWritable(); await w.write('external'); await w.close(); });
     await code.click(); await page.keyboard.press('ControlOrMeta+End'); await page.keyboard.insertText(' conflict draft');
-    await page.locator('#project-save').click();
+    await openFileRibbon(page); await page.locator('#project-save').click();
     await page.waitForFunction(() => document.querySelector('#project-explorer > [role=status]').textContent.includes('changed on disk'));
     assert.equal(await page.evaluate(async () => (await (await testDirectory.getFileHandle('main.tex')).getFile()).text()), 'external');
     await page.locator('[data-path="sections/intro.tex"]').click();
     assert.match(await code.innerText(), /Child draft/);
-    await page.locator('#project-save').click();
+    await openFileRibbon(page); await page.locator('#project-save').click();
     await mkdir('test-results/phase1',{recursive:true});
     await page.screenshot({path:'test-results/phase1/split-desktop.png'});
     for (const width of [900,600,390]) {
@@ -231,12 +237,12 @@ async function clickOpenProject(page) {
     await page.locator('[data-path="refs.bib"]').click();
     assert.match(await code.innerText(), /@book/);
     await code.click(); await page.keyboard.press('ControlOrMeta+End'); await page.keyboard.insertText('% bib edit');
-    await page.locator('#project-save').click();
+    await openFileRibbon(page); await page.locator('#project-save').click();
     await page.waitForFunction(() => document.querySelector('#project-explorer > [role=status]').textContent.includes('Saved'));
     assert.match(await page.evaluate(async () => (await (await testDirectory.getFileHandle('refs.bib')).getFile()).text()), /bib edit/);
     assert.match(await page.locator('#project-explorer > [role=status]').textContent(), /drafts were retained.*main\.tex/);
     assert.equal(await page.evaluate(async () => (await (await testDirectory.getFileHandle('main.tex')).getFile()).text()),'external');
-    await page.locator('#project-close').click();
+    await openFileRibbon(page); await page.locator('#project-close').click();
     await confirmation.locator('[data-save-choice=discard]').click();
     await clickOpenProject(page);
     await page.waitForFunction(() => document.querySelector('.cm-content').textContent.includes('external'));
@@ -328,12 +334,12 @@ async function clickOpenProject(page) {
     await page.locator('[data-path="sections/renamed.tex"]').click({button:'right'});
     await contextMenu.getByRole('menuitem',{name:/^(移动|Move)$/}).click();
     await page.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent.includes('destination/moved.tex'));
-    await page.locator('#project-save').click();
+    await openFileRibbon(page); await page.locator('#project-save').click();
     await page.waitForFunction(()=>document.querySelector('#project-explorer > [role=status]').textContent.includes('Saved'));
     assert.equal(await readFile(resolve(diskRoot,'destination/moved.tex'),'utf8'),'Method.\r\nUnsaved 中文');
     await page.locator('[data-path="paper.tex"]').click();
     assert.match(await code.innerText(),/\\input\{destination\/moved\}/);
-    await page.locator('#project-save').click();
+    await openFileRibbon(page); await page.locator('#project-save').click();
     await page.waitForFunction(()=>document.querySelector('#project-explorer > [role=status]').textContent.includes('Saved'));
     assert.match(await readFile(resolve(diskRoot,'paper.tex'),'utf8'),/\\input\{destination\/moved\}/);
     await assert.rejects(readFile(resolve(diskRoot,'sections/method.tex')),{code:'ENOENT'});
@@ -347,7 +353,7 @@ async function clickOpenProject(page) {
     await page.waitForFunction(()=>document.activeElement?.closest('.cm-content'),'Source editor retains keyboard focus after moving a referenced file');
     await page.keyboard.press('ControlOrMeta+z');assert.match(await code.innerText(),/\\input\{destination\/moved\}/);
     await page.keyboard.press('ControlOrMeta+y');await page.waitForFunction(()=>document.querySelector('.cm-content')?.textContent.includes('destination/final'),null,{timeout:4000});assert.match(await code.innerText(),/\\input\{destination\/final\}/);
-    await page.locator('#project-save').click();
+    await openFileRibbon(page); await page.locator('#project-save').click();
     await page.waitForFunction(()=>document.querySelector('#project-explorer > [role=status]').textContent.includes('Saved'));
     assert.match(await readFile(resolve(diskRoot,'paper.tex'),'utf8'),/\\input\{destination\/final\}/);
     await page.locator('[data-path="destination/final.tex"]').click();
@@ -369,12 +375,12 @@ async function clickOpenProject(page) {
     await page.locator('#project-explorer summary').filter({hasText:'destination'}).click();
     await page.locator('[data-path="destination/final.tex"]').click();
     assert.match(await code.innerText(),/Recovered draft/);
-    await page.locator('#project-save').click();
+    await openFileRibbon(page); await page.locator('#project-save').click();
     await page.waitForFunction(()=>document.querySelector('#project-explorer > [role=status]').textContent.includes('changed on disk'));
     assert.equal(await readFile(resolve(diskRoot,'destination/final.tex'),'utf8'),'external after interruption');
     assert.deepEqual((await readdir(diskRoot)).filter(name=>name.startsWith('~$')||name.startsWith('.lineae')),['.lineae']);
     assert.deepEqual((await readdir(information)).sort(),['project.json','~$Lineae.lock']);
-    await page.locator('#project-close').click();
+    await openFileRibbon(page); await page.locator('#project-close').click();
     await confirmation.locator('[data-save-choice=discard]').click();
     await page.waitForFunction(()=>window.nativeOwnerClosed());
     await assert.rejects(stat(ownerPath),{code:'ENOENT'});

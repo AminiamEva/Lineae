@@ -127,6 +127,41 @@ async function measure(page) {
       assert.ok(result.inside > 20, `${name}: the paragraph wraps beside the figure`);
       assert.deepEqual(result.overlapping, [], `${name}: no wrapped line enters the figure's column`);
     }
+    await page.evaluate(() => {
+      const zoom = document.querySelector('#zoom') ?? document.querySelector('.document-zoom input[type=range]') ?? document.querySelector('input[type=range]');
+      zoom.value = '140';
+      zoom.dispatchEvent(new Event('input', {bubbles: true}));
+    });
+    await page.waitForTimeout(250);
+    await page.locator('input[type=file]').setInputFiles({
+      name: 'wrap-zoom-140.tex', mimeType: 'text/plain', buffer: Buffer.from(variants.inline.source),
+    });
+    const zoomFigure = page.locator('figure.document-image[data-wrap="true"]');
+    await zoomFigure.waitFor();
+    const zoomChooser = page.waitForEvent('filechooser');
+    await zoomFigure.getByRole('button', {name: /plot\.png/}).click();
+    await (await zoomChooser).setFiles({name: 'plot.png', mimeType: 'image/png', buffer: png});
+    await zoomFigure.locator('img').waitFor({state: 'visible'});
+    await page.waitForFunction(() => document.querySelector('.document-page[data-float-convergence="stable"]'), null, {timeout: 15000}).catch(() => {});
+    await page.waitForTimeout(500);
+    const zoomed = await page.evaluate(() => {
+      const figure = document.querySelector('figure.document-image[data-wrap="true"]');
+      const frame = figure.querySelector('.document-image-frame');
+      const image = figure.querySelector('img');
+      const editor = figure.closest('.ProseMirror');
+      return {
+        editor: editor.getBoundingClientRect().width,
+        figure: figure.getBoundingClientRect().width,
+        frame: frame.getBoundingClientRect().width,
+        image: image.getBoundingClientRect().width,
+        zoom: document.querySelector('.document-page').style.zoom,
+      };
+    });
+    assert.equal(zoomed.zoom, '1.4');
+    assert.ok(Math.abs(zoomed.image / zoomed.editor - 0.42) < 0.01,
+      `zoomed wrapped image keeps its authored width: ${JSON.stringify(zoomed)}`);
+    assert.ok(Math.abs(zoomed.image - zoomed.frame) < 0.5 && Math.abs(zoomed.frame - zoomed.figure) < 1,
+      `zoomed wrapped image fills the wrapfigure box: ${JSON.stringify(zoomed)}`);
     assert.deepEqual(errors, []);
     console.log('PASS wrapfigure inline, \\displaystyle, equation and code block share the wrapped band');
   } finally {
