@@ -79,7 +79,7 @@ import {installReferenceManager} from './ui/reference-manager.mjs';
 import {installResourceManager} from './ui/resource-manager.mjs';
 import {showMacroArguments} from './ui/macro-arguments.mjs';
 import {commandArguments} from '../latex/command-signature.mjs';
-import {columnBreakAt} from '../latex/multicols.mjs';
+import {columnBreakAt,isColumnBreakSource,readMulticolumnConfiguration,writeColumnLength} from '../latex/multicols.mjs';
 import {installStartPage} from './ui/start-page.mjs';
 import {BreakableWord,installWordWrapping} from './editor/breakable-word.js';
 import {nativeParagraphIndex} from './editor/native-paragraph-index.js';
@@ -124,7 +124,7 @@ import { installDocumentFind } from './editor/find.js';
 import { DocumentImage, Subfigures, chooseImageFile, availableImagePath, fittedImageAttributes, insertLocalImage, insertSubfigures, insertSubfigureImage, replaceLocalImage, startImageCrop, installImageDrop, editTikzVisual } from './editor/image-node.js';
 import { installImagePanel } from './ui/image-panel.js';
 import { installSubfigurePanel } from './ui/subfigure-panel.js';
-import { MultiColumn } from './editor/multi-column.js';
+import { MultiColumn, setColumnSelection, insertColumnBreak } from './editor/multi-column.js';
 import { readGlobalColumns, writeGlobalColumns } from '../latex/columns.mjs';
 import { readImageSpacing, writeImageSpacing, IMAGE_SPACING_DEFAULTS, imageWidthPattern } from '../latex/images.mjs';
 import {
@@ -2145,6 +2145,7 @@ function refuseStandaloneWriteback(reason) {
 function removesSourceAtom(tr){
   const atoms=[];
   const collect=node=>{
+    if(tr.getMeta('lineae-columns') && node.type.name==='raw' && isColumnBreakSource(node.attrs.source))return;
     if(node.type.name==='rawInline'||node.type.name==='raw')atoms.push(node.attrs.source);
   };
   for(const [i,step] of tr.steps.entries()){
@@ -2482,6 +2483,7 @@ let homeRibbon;
 let imagePanel;
 let imageSelection = null;
 let pagePaper,pageOrientation,pageMarginPreset,pageMarginTop,pageMarginRight,pageMarginBottom,pageMarginLeft,layoutColumns,layoutLocalColumns;
+const columnLengths=new Map();
 function applyFurnitureState(state){
   if(sourceView.hidden){
     updateNativeLayout(preamble=>writePageFurniture(preamble,state,activeEngine));
@@ -2674,6 +2676,12 @@ function applyPageSetup(){
   documentPage.dataset.chapterNameFirst=chinese.chapter.first;
   documentPage.dataset.chapterNameLast=chinese.chapter.last;
   if(layoutColumns)layoutColumns.value=String(globalColumns);
+  if(columnLengths.size){
+    const {px}=readMulticolumnConfiguration(layoutPreamble);
+    for(const [name,input] of columnLengths){
+      if(input!==document.activeElement)input.value=String(Math.round(px[name]*72.27/96*100)/100);
+    }
+  }
   const metrics=pageMetrics(pageSetup);
   documentPage.style.setProperty('--page-width',metrics.width);
   documentPage.style.setProperty('--page-height',metrics.height);
@@ -4645,23 +4653,9 @@ function indentSelectedParagraph(direction) {
   }
   return setParagraphIndent(editor,direction > 0);
 }
-function insertMultiColumn(count=2) {
-  if(nativeParagraphFormattingActive())return runNativeTextStructure('wrapIn','multiColumn',{count});
-  const {from,to}=editor.state.selection;
-  const doc=editor.state.doc;
-  let start,end;
-  try {
-    start=doc.resolve(from).before(1);
-    end=doc.resolve(to).after(1);
-  } catch {
-    return false;
-  }
-  if(end<=start)return false;
-  const content=doc.slice(start,end).content;
-  const node=content.size
-    ? editor.schema.nodes.multiColumn.create({count},content)
-    : editor.schema.nodes.multiColumn.create({count},[editor.schema.nodes.paragraph.create()]);
-  return editor.chain().focus().insertContentAt({from:start,to:end},node).run();
+function insertMultiColumn(count=2,starred=false) {
+  if(nativeParagraphFormattingActive())return count>1 && runNativeTextStructure('wrapIn','multiColumn',{count,starred});
+  return setColumnSelection(editor,count,starred);
 }
 function updateSelectedImageAttrs(patch){
   const selection=editor.state.selection;
@@ -7243,7 +7237,45 @@ layoutColumns.setAttribute('aria-label',t('全局分栏','Global columns'));
 layoutColumns.append(new Option(t('1 栏','1 column'),'1'),new Option(t('2 栏（twocolumn）','2 columns (twocolumn)'),'2'));
 layoutLocalColumns=document.createElement('select');
 layoutLocalColumns.setAttribute('aria-label',t('局部分栏','Local columns'));
-for(const value of ['2','3','4'])layoutLocalColumns.append(new Option(t(value+' 栏',value+' columns'),value));
+for(let value=1;value<=20;value++)layoutLocalColumns.append(new Option(t(value+' 栏',value===1?'1 column':value+' columns'),value));
+layoutLocalColumns.value='2';
+let currentColumnArea=null;
+function columnLengthField(name,label,value,max){
+  const field=document.createElement('label');
+  field.className='layout-field';
+  const input=document.createElement('input');
+  input.type='number';
+  input.min='0';input.max=String(max);input.step='any';input.value=String(value);
+  input.style.width='54px';
+  input.setAttribute('aria-label',label);
+  input.addEventListener('change',()=>{
+    if(!input.value||!input.reportValidity())return;
+    const transform=preamble=>writeColumnLength(preamble,name,input.valueAsNumber);
+    if(sourceView.hidden)return updateNativeLayout(transform);
+    sourceView.flush();
+    const start=parseDocument(sourceView.value,{fragment:true})?.start;
+    if(!start)return;
+    sourceView.applyChanges(textPatch(start,transform(start)));
+    sourceView.flush();
+  });
+  columnLengths.set(name,input);
+  field.append(label,input,'pt');
+  return field;
+}
+const gapField=columnLengthField('columnsep',t('栏间距','Gap'),10,72);
+const ruleField=columnLengthField('columnseprule',t('分隔线','Rule'),0,5);
+const balanceColumns=document.createElement('input');
+balanceColumns.type='checkbox';
+balanceColumns.checked=true;
+const balanceField=document.createElement('label');
+balanceField.className='layout-field';
+balanceField.append(balanceColumns,t('末页平衡','Balance last page'));
+const breakColumn=document.createElement('button');
+breakColumn.type='button';
+breakColumn.textContent=t('分栏符','Column break');
+breakColumn.disabled=true;
+breakColumn.addEventListener('mousedown',event=>event.preventDefault());
+breakColumn.addEventListener('click',()=>insertColumnBreak(editor));
 const insertColumnsButton=document.createElement('button');
 insertColumnsButton.type='button';
 insertColumnsButton.textContent=t('应用到选区','Apply to selection');
@@ -7294,11 +7326,19 @@ layoutParagraphControls.append(layoutBefore,layoutAfter);
 buildRibbonGroups(layoutGroup,[
   {id:'layout-page-setup',zh:'页面设置',en:'Page setup',iconName:'layout',body:layoutPageSetupControls},
   {id:'layout-margins',zh:'自定义边距',en:'Custom margins',iconName:'ruler',body:layoutMarginControls},
-  {id:'layout-columns',zh:'分栏',en:'Columns',iconName:'columns',body:layoutControls(columnsField,localColumnsField)},
+  {id:'layout-columns',zh:'分栏',en:'Columns',iconName:'columns',body:layoutControls(columnsField,localColumnsField,gapField,ruleField,balanceField,breakColumn)},
   {id:'layout-paragraph',zh:'段落',en:'Paragraph',iconName:'paragraph',body:layoutParagraphControls},
 ],['layout-paragraph','layout-columns','layout-margins','layout-page-setup']);
 syncLayoutParagraph=()=>{
   if(!layoutBefore||!layoutAfter)return;
+  const {$from,empty}=editor.state.selection;
+  const area=$from.depth && $from.node(1).type.name==='multiColumn'?$from.node(1):null;
+  breakColumn.disabled=!area||!empty||$from.depth!==2||$from.parent.type.name!=='paragraph';
+  if(area!==currentColumnArea){
+    currentColumnArea=area;
+    layoutLocalColumns.value=String(area?.attrs.count??2);
+    balanceColumns.checked=!area?.attrs.starred;
+  }
   const attrs=editor.getAttributes('paragraph');
   layoutBefore.value=attrs.spaceBefore??'0pt';
   layoutAfter.value=attrs.spaceAfter??'0pt';
@@ -7306,7 +7346,8 @@ syncLayoutParagraph=()=>{
 pagePaper.addEventListener('change',()=>updatePageSetup({paper:pagePaper.value}));
 pageOrientation.addEventListener('change',()=>updatePageSetup({orientation:pageOrientation.value}));
 layoutColumns.addEventListener('change',()=>updateGlobalColumns(layoutColumns.value));
-insertColumnsButton.addEventListener('click',()=>insertMultiColumn(Number(layoutLocalColumns.value)||2));
+insertColumnsButton.addEventListener('mousedown',event=>event.preventDefault());
+insertColumnsButton.addEventListener('click',()=>insertMultiColumn(Number(layoutLocalColumns.value)||2,!balanceColumns.checked));
 pageMarginPreset.addEventListener('change',()=>{
   if(MARGIN_PRESETS[pageMarginPreset.value])updatePageSetup({margin:MARGIN_PRESETS[pageMarginPreset.value]});
 });

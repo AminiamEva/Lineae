@@ -573,7 +573,21 @@ function measureMulticolumnContent(editor, element, pageRect, zoom) {
   const children = [...element.children];
   const startIndex = preface ? 1 : 0;
   const pushLine = (line, childIndex, blockLevel = false, inkOffset = 0) => {
-    lines.push({...line, breakBefore: pendingBreak, childIndex,
+    // Preserve the measured space between blocks, including collapsed list
+    // and display margins. TeX discards this glue at the head of a column.
+    const prev=lines.at(-1);
+    let gap=prev && prev.childIndex!==childIndex
+      ? Math.max(0,line.top-prev.top-prev.height) : 0;
+    if(gap && line.listLine && !element.hasAttribute('data-multicol-starred')){
+      // A balanced split can consume the shrink of the standard first-level
+      // list's topsep + partopsep (size10/11/12.clo). Leave custom skips alone.
+      const pt=96/72.27;
+      const size=Math.round(parseFloat(getComputedStyle(element).fontSize)/pt);
+      const skip=({10:[10,5],11:[12,6],12:[13,8]})[size];
+      const margin=parseFloat(getComputedStyle(children[childIndex]).marginTop);
+      if(skip && Math.abs(margin-skip[0]*pt)<.1)gap=Math.max(0,gap-skip[1]*pt);
+    }
+    lines.push({...line, gap, breakBefore: pendingBreak, childIndex,
       blockLevel, inkOffset, position: line.position ?? null});
     pendingBreak = false;
   };
@@ -591,6 +605,11 @@ function measureMulticolumnContent(editor, element, pageRect, zoom) {
     }
     if (child.tagName === 'P') {
       const rect = unscaledRect(child, pageRect, zoom);
+      if(!child.textContent && child.querySelector('br.ProseMirror-trailingBreak:only-child')){
+        // An empty paragraph has no inline span to carry a line shift.
+        pushLine({position:editor.view.posAtDOM(child,0),top:rect.top,height:rect.height},index,true);
+        continue;
+      }
       const breakPositions=[...child.querySelectorAll('[data-column-break="4"]')].flatMap(marker=>{
         try{return [editor.view.posAtDOM(marker,0)];}catch{return [];}
       });
@@ -2457,8 +2476,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       multicolBlocks.set(element,{index,count,columnWidth,config,
         starred:element.hasAttribute('data-multicol-starred'),override});
       baseRules.push(multicolSelector(index)+'{--multicol-text-width:'+multicolTextWidth+
-        'px;--multicol-column-width:'+columnWidth+'px;width:'+columnWidth+
-        'px;max-width:none;margin-inline-end:0}');
+        'px;--multicol-column-width:'+columnWidth+'px;box-sizing:content-box;width:'+columnWidth+
+        'px;padding-right:'+(multicolTextWidth-columnWidth)+'px;max-width:none;margin-inline-end:0}');
     });
     const wraps=children.filter(element=>element.matches('.document-image[data-wrap="true"]'));
     const fixedTableCaption=element=>element?.matches('.table-caption-widget[data-placement="H"]') &&
@@ -4077,9 +4096,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           const firstColumnTop=targetTop+columnTopRel;
           const firstPageCapacity=Math.max(0,targetPage*multicolPitch+pageHeight-marginBottom-firstColumnTop);
           const offsetFromBody=firstColumnTop-(targetPage*multicolPitch+marginTop);
-          const pageStride=multicolPitch-offsetFromBody;
           const plan=planMulticolumn({lines:measured.lines,columns:state.count,blockTop:targetTop,
-            firstColumnTop,firstPageCapacity,pageCapacity:bodyHeight,pageStride,
+            firstColumnTop,firstPageCapacity,pageCapacity:bodyHeight,
+            firstPageStride:multicolPitch-offsetFromBody,pageStride:multicolPitch,
             columnWidth:state.columnWidth,columnSep:cfg.px.columnsep,
             balance:!state.starred});
           const pageBodyBottom=targetPage*multicolPitch+pageHeight-marginBottom;
@@ -4132,10 +4151,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         const shifts=[];
         for(const placement of plan.placements){
           const line=measured.lines[placement.index];
-          if(!line||!Number.isInteger(line.position))continue;
-          const from=line.position;
-          const to=measured.lines[placement.index+1]?.position??editor.state.doc.resolve(from).end();
-          if(!(to>from))continue;
+          if(!line)continue;
           const y=placement.y-(line.top-block.top);
           const x=placement.x;
           if(Math.abs(x)<.01&&Math.abs(y)<.01)continue;
@@ -4143,7 +4159,12 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           if(placement.blockLevel){
             baseRules.push(multicolSelector(index)+' > :nth-child('+(placement.childIndex+1)+
               '){position:relative;left:'+x+'px;top:'+y+'px}');
-          }else shifts.push({position:from,to,shift:{x,y,compact}});
+          }else if(Number.isInteger(line.position)){
+            const from=line.position;
+            const end=editor.state.doc.resolve(from).end();
+            const to=Math.min(end,measured.lines[placement.index+1]?.position??end);
+            if(to>from)shifts.push({position:from,to,shift:{x,y,compact}});
+          }
         }
         block.multicolumn={plan,shifts,targetTop:state.targetTop,naturalTop:block.top,state,measured,
           config:state.config??multicolConfig};

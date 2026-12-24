@@ -129,6 +129,24 @@ export function readMulticolumnConfiguration(preamble = '', {emPx} = {}) {
   return {...raw, ...numbers, px, emPx: em, exPx};
 }
 
+// Override computed lengths after package setup, without modifying lengths
+// inside custom commands, environments or commented-out declarations.
+export function writeColumnLength(preamble, name, pt) {
+  if (!['columnsep','columnseprule'].includes(name) || !Number.isFinite(pt) || pt<0) return preamble;
+  const at=preamble.lastIndexOf('\\begin{document}');
+  if(at<0)return preamble;
+  const eol=preamble.includes('\r\n')?'\r\n':'\n';
+  const command='\\setlength{\\'+name+'}{'+pt+'pt}';
+  const before=preamble.slice(0,at);
+  const suffix=before.match(/(?:^|\n)((?:\\setlength\{\\columnsep(?:rule)?\}\{[\d.]+pt\}\r?\n)+)$/)?.[1]??'';
+  const lines=suffix.split(eol).filter(Boolean);
+  const i=lines.findLastIndex(line=>line.startsWith('\\setlength{\\'+name+'}'));
+  if(i<0)lines.push(command);
+  else lines[i]=command;
+  const prefix=before.slice(0,before.length-suffix.length);
+  return prefix+(prefix&&!prefix.endsWith('\n')?eol:'')+lines.join(eol)+eol+preamble.slice(at);
+}
+
 // The environment text is the source of record.  Keep the original offsets so
 // serialization can splice only an edited body block.
 export function parseMulticolumn(source) {
@@ -140,7 +158,8 @@ export function parseMulticolumn(source) {
   if (!open) return null;
   const name = open[1];
   let cursor = open[0].length;
-  const countGroup = group(text, trivia(text, cursor));
+  const countStart = trivia(text, cursor);
+  const countGroup = group(text, countStart);
   if (!countGroup || !/^\s*\d+\s*$/.test(countGroup.value)) return null;
   const count = Number(countGroup.value.trim());
   if (!Number.isSafeInteger(count) || count < 1) return null;
@@ -169,12 +188,27 @@ export function parseMulticolumn(source) {
   const body = text.slice(cursor, close.start);
   return {
     name, count, starred: name.endsWith('*'), preface, premulticolsOverride,
+    countFrom: leading + countStart + 1, countTo: leading + countGroup.end - 1,
     prefaceFrom, prefaceTo,
     body, bodyFrom: leading + cursor,
     openFrom: leading, openTo: leading + cursor,
     closeFrom: leading + close.start, closeTo: leading + close.end,
     source: raw,
   };
+}
+
+export function columnHeaderEdits(parsed, {count, starred}) {
+  const edits = [];
+  if (count !== parsed.count) {
+    const {countFrom:from, countTo:to} = parsed;
+    edits.push({from,to,value:parsed.source.slice(from,to).replace(/\d+/, String(count))});
+  }
+  if (Boolean(starred) !== parsed.starred) {
+    const name = starred ? 'multicols*' : 'multicols';
+    edits.push({from:parsed.openFrom, to:parsed.openFrom+parsed.name.length+8, value:'\\begin{'+name+'}'},
+      {from:parsed.closeFrom, to:parsed.closeTo, value:'\\end{'+name+'}'});
+  }
+  return edits;
 }
 
 export function columnBreakAt(source) {
@@ -207,7 +241,9 @@ export function serializeMulticolumn(node, serialized) {
   const count = node.attrs?.count ?? saved?.count ?? 2;
   if (saved?.source && Number.isInteger(node.content?.length) &&
       node.content.length === saved.nodeCount) {
-    const edits = [];
+    const parsed = parseMulticolumn(saved.source);
+    if (!parsed) return null;
+    const edits = columnHeaderEdits(parsed,{count,starred:node.attrs.starred});
     const body = serializeMulticolumnBody(node, serialized);
     if (saved.prefaceFrom != null && saved.prefaceTo != null && body.preface) {
       const current = (node.content[0]?.content ?? []).map(serialized).join('').trim();
@@ -230,7 +266,7 @@ export function serializeMulticolumn(node, serialized) {
       edits.push({from: part.from, to: part.to, value: leading + after + trailing});
     }
     if (edits.length) {
-      return edits.reverse().reduce((source, edit) =>
+      return edits.sort((a,b)=>b.from-a.from).reduce((source, edit) =>
         source.slice(0, edit.from) + edit.value + source.slice(edit.to), saved.source);
     }
     return saved.source;
@@ -241,7 +277,8 @@ export function serializeMulticolumn(node, serialized) {
   const third = saved?.premulticolsOverride != null && saved.premulticolsOverride !== ''
     ? '[' + saved.premulticolsOverride + ']' : '';
   return '\\begin{' + environment + '}{' + count + '}' + preface + third + '\n' +
-    body.body.map(serialized).join('').trimEnd() + '\n\\end{' + environment + '}\n\n';
+    body.body.map(child=>child.type==='raw' && isColumnBreakSource(child.attrs.source)
+      ? child.attrs.source.trim()+'\n\n' : serialized(child)).join('').trimEnd() + '\n\\end{' + environment + '}\n\n';
 }
 
 // Split a page's line boxes into columns.  A forced break always starts a new
@@ -255,10 +292,11 @@ export function fillMulticolumnColumns(lines, start, count, capacity) {
     while (index < lines.length) {
       const line = lines[index];
       if (line.breakBefore && entries.length) break;
-      let groupHeight = line.height;
+      const gap=entries.length ? line.gap || 0 : 0;
+      let groupHeight = line.height + gap;
       if (line.keepWithNext) {
         for (let next = index + 1; next < lines.length; next++) {
-          groupHeight += lines[next].height;
+          groupHeight += lines[next].height + (lines[next].gap || 0);
           if (!lines[next].keepWithNext) break;
         }
       }
@@ -266,7 +304,7 @@ export function fillMulticolumnColumns(lines, start, count, capacity) {
       const groupWillNotFit = entries.length > 0 && groupHeight > capacity + EPSILON;
       if (wouldOverflow || groupWillNotFit) break;
       entries.push(index);
-      height += line.height;
+      height += line.height + gap;
       index++;
     }
     if (!entries.length && index < lines.length) {
@@ -323,11 +361,12 @@ function smallestBalancedCapacity(lines, count, maximum) {
 //   balance            false for multicols*, true for multicols
 export function planMulticolumn({
   lines = [], columns = 2, blockTop = 0, firstColumnTop = 0,
-  firstPageCapacity = 0, pageCapacity = 0, pageStride = 0,
+  firstPageCapacity = 0, pageCapacity = 0, pageStride = 0, firstPageStride = pageStride,
   columnWidth = 0, columnSep = 0, balance = true,
 } = {}) {
   const count = Math.max(1, Math.floor(Number(columns) || 1));
   const list = lines.map((line, index) => ({
+    gap: Math.max(0,Number(line.gap)||0),
     index, height: Math.max(0, Number(line.height) || 0),
     breakBefore: Boolean(line.breakBefore), keepWithNext: Boolean(line.keepWithNext),
     childIndex: line.childIndex ?? null, blockLevel: Boolean(line.blockLevel),
@@ -374,13 +413,14 @@ export function planMulticolumn({
   const rules = [];
   let maximumBottom = firstColumnTop - blockTop;
   for (const page of pages) {
-    const columnTop = firstColumnTop + page.index * pageStride;
+    const columnTop = firstColumnTop + (page.index ? firstPageStride + (page.index - 1) * pageStride : 0);
     const heights = [];
     for (const [columnIndex, column] of page.columns.entries()) {
       const inkOffset = Number(list[column.lines[0]]?.inkOffset) || 0;
       let top = columnTop + inkOffset;
       for (const lineIndex of column.lines) {
         const line = list[lineIndex];
+        if(lineIndex!==column.lines[0])top+=line.gap;
         placements.push({
           index: lineIndex, page: page.index, column: columnIndex,
           x: columnIndex * (columnWidth + columnSep),
