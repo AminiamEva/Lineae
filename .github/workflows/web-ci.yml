@@ -278,5 +278,6 @@ jobs:
             apps/web/
             ci-web-manifest.json
           if-no-files-found: error
+          include-hidden-files: true
           retention-days: 7
     if: inputs.linux
