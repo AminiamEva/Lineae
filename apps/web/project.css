@@ -13,6 +13,25 @@ body:is(.project-visible,.project-search-visible) {--sidebar-width:var(--project
 body:is(.project-visible,.project-search-visible) main {margin-left:var(--sidebar-width)}
 body:is(.project-visible,.project-search-visible) .tex-workspace {left:var(--sidebar-width);width:auto}
 .document-status {z-index:12}
+.project-file-view:not([hidden]) {display:grid;}
+.project-file-view {position:fixed;inset:var(--tex-toolbar-bottom,110px) 0 var(--document-status-clearance) var(--sidebar-width,0px);z-index:10;grid-template-rows:auto auto minmax(0,1fr);background:var(--lineae-workspace);color:var(--lineae-ink);}
+.project-file-view-open #native-tex-preview {visibility:hidden;}
+.project-file-heading {grid-row:1;display:flex;align-items:center;min-width:0;gap:7px;min-height:36px;padding:3px 12px;border-block:1px solid var(--lineae-divider);background:var(--lineae-raised);}
+.project-file-heading > .ui-icon {flex:none;width:16px;height:16px;color:var(--lineae-muted);}
+.project-file-view-name {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 12px system-ui;}
+.project-file-view-actions,.project-pdf-pager:not([hidden]) {display:flex;align-items:center;gap:3px;flex:none;}
+.project-file-view-actions {margin-inline-start:auto;}
+.project-pdf-page {min-width:42px;text-align:center;font:12px system-ui;font-variant-numeric:tabular-nums;}
+.project-file-view-status {grid-row:2;margin:0;padding:6px 14px;font:12px system-ui;background:var(--lineae-panel);}
+.project-file-view-content {grid-row:3;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;}
+.project-file-view:not([data-kind=source]) .project-file-view-content {padding:14px;text-align:center;}
+.project-preview-image,.project-file-view canvas {max-width:100%;height:auto;}
+.project-file-view canvas {background:white;color:#111;box-shadow:0 2px 10px var(--lineae-shadow-soft);}
+.project-file-view[data-kind=image] .project-file-view-content:has(img) {display:grid;place-items:center;}
+.project-preview-image {max-height:100%;object-fit:contain;}
+.project-file-view[data-kind=source] .project-file-view-content {background:var(--lineae-panel);}
+.project-file-view-content .cm-editor {height:100%;text-align:start;font-size:var(--tex-font-size,16px);}
+@media print {.project-file-view{display:none!important;}}
 @media(prefers-reduced-motion:no-preference) {
   body > main,.tex-workspace {transition:margin-left .15s ease,left .15s ease}
   :is(#project-explorer,#project-search,.document-find):not([hidden]) {

@@ -15,6 +15,8 @@ mod project;
 mod project;
 #[cfg(target_os = "windows")]
 mod project_checkpoints;
+#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+mod project_file_open;
 mod project_storage;
 mod project_state;
 mod project_owners;
@@ -675,6 +677,7 @@ pub fn run() {
             tex_session::native_tex_observe_formula,
             tex_session::native_tex_close,
             project::open_project,
+            project_file_open::open_project_file,
             project_owners::project_owner,
             project::project_operation
         ]);
