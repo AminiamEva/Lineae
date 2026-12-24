@@ -43,6 +43,37 @@ function sourceBlock(node){
   return serialize(node);
 }
 
+function displayBlockBody(node,eol){
+  const raw=serialize(node).slice(0,-2);
+  if(node.type!=='mathBlock'||node.attrs?.delimiter&&node.attrs.delimiter!=='\\[')return raw;
+  return raw.startsWith('\\[')&&raw.endsWith('\\]')
+    ?'\\['+eol+raw.slice(2,-2)+eol+'\\]' : raw;
+}
+
+function mixedBlockBody(nodes,eol){
+  const parts=nodes.map(node=>node.type==='mathBlock'?displayBlockBody(node,eol):sourceBlock(node).slice(0,-2));
+  let body='';
+  for(let i=0;i<parts.length;i++){
+    if(i){
+      const previous=nodes[i-1],current=nodes[i];
+      body+=previous.type==='mathBlock'?eol+eol:current.type==='mathBlock'?eol:eol+eol;
+    }
+    body+=parts[i];
+  }
+  return body;
+}
+
+function displayGapChange(block,nodes,text){
+  if(!block.typingGap||nodes.length!==1||nodes[0].type!=='mathBlock')return null;
+  const eol=eolAt(text,block.from),prefix=block.emptyPrefix??'',suffix=block.emptySuffix??'';
+  let from=block.from;
+  const before=text.slice(0,from);
+  if(!prefix&&before.endsWith(eol+eol)&&!before.slice(0,-eol.length*2).trimEnd().endsWith('\\par')){
+    from-=eol.length;
+  }
+  return [{from,to:block.to,insert:prefix+displayBlockBody(nodes[0],eol)+suffix}];
+}
+
 // A visible text run need not have a writable TeX range. Keep the existing
 // rendering of such paragraphs, but expose the source editor from the start.
 // Containers, formula atoms and tables have their own partial edit maps.
@@ -1187,6 +1218,8 @@ export function richSourceChanges(projection, doc, {editProse=false,transaction}
       return owner?paragraphSplitChange(projection,owner,before[first],doc.content.slice(first,newEnd)):null;
     }
     const nodes=doc.content.slice(block.index,block.index+block.count+doc.content.length-before.length);
+    const gap=displayGapChange(block,nodes,projection.text);
+    if(gap)return gap;
     const split=paragraphSplitChange(projection,block,before[block.index],nodes);
     if(split)return split;
     return patchBlock(block,nodes);
@@ -1217,6 +1250,8 @@ export function richSourceChanges(projection, doc, {editProse=false,transaction}
       changes.push({...change,from:block.from+offset+change.from,to:block.from+offset+change.to});
       continue;
     }
+    const gap=displayGapChange(block,nodes,projection.text);
+    if(gap){changes.push(...gap);continue;}
     const anchored=editProse&&nodes.length===1?anchoredProseChanges(block,previous[0],nodes[0],transaction):null;
     if(anchored){changes.push(...anchored);continue;}
     const typed=editProse && !block.editable && nodes.length===1
@@ -1459,11 +1494,7 @@ function paragraphSplitChange(projection,block,original,parts,explicit=false) {
   let replacement;
   if(splitByDisplay){
     const [before,display,after]=parts;
-    let body=serialize(display).slice(0,-2);
-    if(body.startsWith('\\[')&&body.endsWith('\\]')){
-      const inner=body.slice(2,-2);
-      body='\\['+eol+inner+eol+'\\]';
-    }
+    const body=displayBlockBody(display,eol);
     const head=serialize(before).slice(0,-2),tail=serialize(after).slice(0,-2);
     replacement=(head?head+eol:'')+body+(tail?eol+eol+tail:'');
   }else{
@@ -2280,14 +2311,17 @@ function patchBlock(block,nodes) {
       return patchSpelling(block,serialize(nodes[0]).slice(0,-2),block.spelling);
     }
     let [leading,trailing] = block.emptyPrefix!==undefined&&!block.raw.trim()?[block.emptyPrefix,block.emptySuffix??'']:blockWhitespace(block.raw);
+    const editEol=block.crlf||leading.includes('\r\n')||trailing.includes('\r\n')?'\r\n':'\n';
     // Imported graphics can end at the closing brace. After ungrouping
     // each image must import as its own block, just like a new image.
     const body = nodes.length>1 && nodes.every(node=>node.type==='documentImage')
       ? nodes.map(node=>sourceBlock(node).trim()).join('\n\n')
+      : nodes.some(node=>node.type==='mathBlock')?mixedBlockBody(nodes,editEol)
       : nodes.map(sourceBlock).join('').trim();
     // Prove the new block also round-trips through the existing importer.
     const parsed = parseDocument('\\begin{document}\n' + body + '\n\\end{document}\n');
-    const expected=nodes.filter(node=>!node.attrs?.indentLevel||!typingGap(node)).map(sourceBlock).join('').trim();
+    const expected=nodes.filter(node=>!node.attrs?.indentLevel||!typingGap(node))
+      .map(node=>node.type==='mathBlock'?displayBlockBody(node,editEol)+'\n\n':sourceBlock(node)).join('').trim();
     if(!parsed)return null;
     const imported=parsed.blocks.flatMap(raw=>importBlocks(raw,{colors:block.colors}));
     if(imported.map(serialize).join('').trim()!==expected){
