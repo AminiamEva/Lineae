@@ -1,746 +1,2489 @@
 {
   "assets/templates/book-xetex.png": {
-    "source": "443fc0116de712dd85189d3067b36ce4377a9bc9cdd2b188f54ef0709673d0cd",
+    "source": "f3cf38bee9bd81781682b85469fb3e13d168b41501895af9ce9ef6e0ff1f971a",
     "preview": "60cd3894f3ad6d942fb9a476053fa47193365346114129d9f18d357935cd8e69",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "36617c037dbe5af1aadac5f790a9fde3ea12c8e66239ceb06548b739e0c0f39d"
+    "thumbnail": "36617c037dbe5af1aadac5f790a9fde3ea12c8e66239ceb06548b739e0c0f39d",
+    "pages": [
+      {
+        "preview": "assets/templates/book-xetex.png",
+        "hash": "60cd3894f3ad6d942fb9a476053fa47193365346114129d9f18d357935cd8e69",
+        "thumbnail": "36617c037dbe5af1aadac5f790a9fde3ea12c8e66239ceb06548b739e0c0f39d"
+      },
+      {
+        "preview": "assets/templates/book-xetex-p2.webp",
+        "hash": "d84aafebcef4c9ab0fe37b3834c1772bfa82cbcb49c18e4b87f8e55bd618850a",
+        "thumbnail": "9a32ac166986d3675d795843226a97e9dfcbfca61c75f14aacc1d401c974d994"
+      },
+      {
+        "preview": "assets/templates/book-xetex-p3.webp",
+        "hash": "fb2ced265b4bdc22f5189895e8b59f27735340f02e743baf9c1c0343633b62a2",
+        "thumbnail": "230b1387b4c67b2e0857a3b8972885805c1f9e6239997b047cf9de73c74c33a8"
+      },
+      {
+        "preview": "assets/templates/book-xetex-p4.webp",
+        "hash": "28dcd98c69e85bf391b697205a792c9792f40bf616070b37d235ab3500f7ae1a",
+        "thumbnail": "1dea460e042bad23c5b2944a86de89bb0d9fc5834064bae6216215d14282da70"
+      },
+      {
+        "preview": "assets/templates/book-xetex-p5.webp",
+        "hash": "5faa90a937391ab897be5c6d326da28b4ec0452ec04c2e446eb7057a99f8f637",
+        "thumbnail": "14b80dc4decd830ee06d5769ceb7d102037d1e8f6d0e1a8809d53c7b4a73b0b4"
+      },
+      {
+        "preview": "assets/templates/book-xetex-p6.webp",
+        "hash": "0f5c16a5e96b3fb85c7940423f0e42ab52537796d0b95eced9e6f72d63abc501",
+        "thumbnail": "719036fd00e20c30ddbfc20d246d0d9e21a7800fdb62495ec3d14337e30933ae"
+      },
+      {
+        "preview": "assets/templates/book-xetex-p7.webp",
+        "hash": "5bd5b084b610068209d73fe7e1fe037acdff9dd59986be50c93bffab74b9619a",
+        "thumbnail": "74d6d3ce269b3fa99c276749fa6be3bb99fa548a6539ab84e008d3d9d5f4ddcd"
+      },
+      {
+        "preview": "assets/templates/book-xetex-p8.webp",
+        "hash": "788086c3d3c8562ab6f8bfe32179070470977a07d10f31fdd3d2c6c5ad42a343",
+        "thumbnail": "179a2c1ec5af840d37116a788abbbd3314555612f7fb9bac87e14bb307580c7a"
+      }
+    ]
   },
   "assets/templates/editions/en/academic-paper-zh.png": {
-    "source": "9b7815969c6ded74121e4a2e07953db82c961b25e53f090755fabb6b4a9ec6cd",
+    "source": "c0a8a22621d4ffd24be06051661e358783d4a861678f7b6d004d6a1f2a17d13b",
     "preview": "936f546ace786a54dae5bfe67668b395ffcf1139a28bd02d97a74316a267e6a8",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "3d4de789a0ebac3bd5a3a5e03b160fd46cee62a54d04bf20ed431da6a472934c"
+    "thumbnail": "3d4de789a0ebac3bd5a3a5e03b160fd46cee62a54d04bf20ed431da6a472934c",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/academic-paper-zh.png",
+        "hash": "936f546ace786a54dae5bfe67668b395ffcf1139a28bd02d97a74316a267e6a8",
+        "thumbnail": "3d4de789a0ebac3bd5a3a5e03b160fd46cee62a54d04bf20ed431da6a472934c"
+      },
+      {
+        "preview": "assets/templates/editions/en/academic-paper-zh-p2.webp",
+        "hash": "2fd888304e8db1dbaa50c860175a455745adc515413c02e1367e4fe319eddc46",
+        "thumbnail": "dc72f88a37a07af3e1e98d0cf35fc8bef3982242ec2bb4a324d6d8a70812eba6"
+      }
+    ]
   },
   "assets/templates/editions/en/analytical-chemistry-data-zh.png": {
-    "source": "e459d6c782f6823f8622fd02e4b657dc25899ca13d0dad5d4c0feda8659946cc",
+    "source": "1c555780be8bf3abf21f2a0c51f20422b535895d638437cad0a00f968b6ec586",
     "preview": "966664db8f1b96ef64c1b07bf8e9844221f3d632e0571bd0e8485c3882fb372a",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "3599d8fbb457ab1a460ad74b7396594af28eddd81a7cdcd5fc499105ecf7651c"
+    "thumbnail": "3599d8fbb457ab1a460ad74b7396594af28eddd81a7cdcd5fc499105ecf7651c",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/analytical-chemistry-data-zh.png",
+        "hash": "966664db8f1b96ef64c1b07bf8e9844221f3d632e0571bd0e8485c3882fb372a",
+        "thumbnail": "3599d8fbb457ab1a460ad74b7396594af28eddd81a7cdcd5fc499105ecf7651c"
+      }
+    ]
   },
   "assets/templates/editions/en/bachelor-thesis-zh.png": {
-    "source": "3c1a84f430aaa10ea131759b61719a79b5e0c59a16c39e52db52fda01a9f020c",
+    "source": "8e2a1f1a9c3f64272d852b3fdfac3095b245c5cfb4f78041d8516c5127e8d41c",
     "preview": "a9b9392d0a8fe48e76f2b11c8b056a4f9a417179466d412e09f6a062592f8db6",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "fc0382217ad2eb76b5daf1ae2407135ced22d28473d8ce2469a455a2b18377a3"
+    "thumbnail": "fc0382217ad2eb76b5daf1ae2407135ced22d28473d8ce2469a455a2b18377a3",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/bachelor-thesis-zh.png",
+        "hash": "a9b9392d0a8fe48e76f2b11c8b056a4f9a417179466d412e09f6a062592f8db6",
+        "thumbnail": "fc0382217ad2eb76b5daf1ae2407135ced22d28473d8ce2469a455a2b18377a3"
+      },
+      {
+        "preview": "assets/templates/editions/en/bachelor-thesis-zh-p2.webp",
+        "hash": "f8254f5b83a4e708db6a6e5f453af69f9d141e178070149bb2a7c72091259051",
+        "thumbnail": "5c4ee3a58e254f1be238d80633f453bffbad8f950067375d7f07456d75d73349"
+      },
+      {
+        "preview": "assets/templates/editions/en/bachelor-thesis-zh-p3.webp",
+        "hash": "8f6ef8d0d10fa6919ce25165d2f8c7e7bb7522991f263171a5b92ffe972e914f",
+        "thumbnail": "d99a9864c3d901bc0e115b6aa95a87ea5016aa7cf95af1dc738922570f0131a5"
+      },
+      {
+        "preview": "assets/templates/editions/en/bachelor-thesis-zh-p4.webp",
+        "hash": "2fbce9723e0789d180570bcb1cd934b1a2933293fc33b4677f7463e1dfc1dea6",
+        "thumbnail": "ab9d6ff87a22bc63ba5c86e2a3059ce8214d9be4d507ee4811ee51890e61a9f1"
+      },
+      {
+        "preview": "assets/templates/editions/en/bachelor-thesis-zh-p5.webp",
+        "hash": "a1d14e325d6f343b694c65123b0a7cd5c0b25dc2a23c10fb6c95cc04db47a125",
+        "thumbnail": "a312267c158b4cd962eda9df6dc769bbf6a7e82c00bfebf92f7fa0ba1e7d794a"
+      }
+    ]
   },
   "assets/templates/editions/en/business-plan-zh.png": {
-    "source": "0d58fd8aba964f7639723e3e8eec91bfb9b227197b3827ce4a57af94455edc7e",
+    "source": "11ca55e7ae5b3e06ea9f38963159c92b668ba42e547edd4c0f0b04c223912ba1",
     "preview": "2684446accaa794748685e2d3e95a0e43f822f82795d3037f6642fbdcd6f2d97",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "ae356ccca5ed9c3701440f5a20a938f1362201860bc2aae387588ea533977907"
+    "thumbnail": "ae356ccca5ed9c3701440f5a20a938f1362201860bc2aae387588ea533977907",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/business-plan-zh.png",
+        "hash": "2684446accaa794748685e2d3e95a0e43f822f82795d3037f6642fbdcd6f2d97",
+        "thumbnail": "ae356ccca5ed9c3701440f5a20a938f1362201860bc2aae387588ea533977907"
+      },
+      {
+        "preview": "assets/templates/editions/en/business-plan-zh-p2.webp",
+        "hash": "bf7c3261ef7756233f415c34aba5dc8296fddc257220bb9dad71d96103c1d93c",
+        "thumbnail": "f0d210ef505ed684eee51a5d302719f9d68430df03493e1a4d81f6911a6166d4"
+      }
+    ]
   },
   "assets/templates/editions/en/calculus-notes-zh.png": {
-    "source": "008f5eff3dccf6244b531a95a6d567bd922afb9e93c1668b121df08fdd826788",
+    "source": "f2034013129ea17a8a61b96b4693d9f69198ca0461b813ede1b8d13b27a78fab",
     "preview": "d281dc037ce760dc0b0767c22c1c769504096aea013bb6c85ac6b40fbf862203",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "364234e2213bf7137288b0cbe78e0380d3bf1fd894e09c32d469cc05da1fcab4"
+    "thumbnail": "364234e2213bf7137288b0cbe78e0380d3bf1fd894e09c32d469cc05da1fcab4",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/calculus-notes-zh.png",
+        "hash": "d281dc037ce760dc0b0767c22c1c769504096aea013bb6c85ac6b40fbf862203",
+        "thumbnail": "364234e2213bf7137288b0cbe78e0380d3bf1fd894e09c32d469cc05da1fcab4"
+      },
+      {
+        "preview": "assets/templates/editions/en/calculus-notes-zh-p2.webp",
+        "hash": "ca753fc2102ebdee0ab1e12d69a7713b7255fbd6b97d2a5d5a17a815244c1e0d",
+        "thumbnail": "dbef867df5370530110e5e43a627729f7c22c0ec78649eb70e7263cee32ddd6c"
+      }
+    ]
   },
   "assets/templates/editions/en/circuit-lab-zh.png": {
-    "source": "1bcc1e720b1639ea8483cba14e96003dba4e22d85272e2d80eebcf48c971c877",
+    "source": "11fcafbd6129ba2562e3fefb28e82fa00e26918b5ec0f3fb5a8c33affec4060f",
     "preview": "9bb428d7342f5d17fcf39333e18005e50667739520bc29b98dd58bc87ee08f1d",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "3129f5186c837d9fc36d9cdcb3bfc3da92455373b5d964ed781cf8550f4bc480"
+    "thumbnail": "3129f5186c837d9fc36d9cdcb3bfc3da92455373b5d964ed781cf8550f4bc480",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/circuit-lab-zh.png",
+        "hash": "9bb428d7342f5d17fcf39333e18005e50667739520bc29b98dd58bc87ee08f1d",
+        "thumbnail": "3129f5186c837d9fc36d9cdcb3bfc3da92455373b5d964ed781cf8550f4bc480"
+      },
+      {
+        "preview": "assets/templates/editions/en/circuit-lab-zh-p2.webp",
+        "hash": "de8d85d6e33bc28910292cf3a0fd46beb3686d41b66b60b4e23d8e1b9bdc1438",
+        "thumbnail": "fc50d297cba1dc06bc602952e044ef44ad6c68789959911a31d30c722a6b549b"
+      }
+    ]
   },
   "assets/templates/editions/en/communication-signal-lab-zh.png": {
-    "source": "a710a342a0e38ee12dceddfa01031d3438ef253844323547e2e2913c45b95371",
+    "source": "d63909127fcdaa243c019203dfd986c1b38f162fa5de9e5ee43ef171260cff9c",
     "preview": "bf44772cdb29a790ed282a1c538bd3690777685a4c2cbd234ac5044f02331ff8",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "60da829a640c4e8468ac4f0bf20d08aceddc29e2ff258faec4f0d6b1913cc8ce"
+    "thumbnail": "60da829a640c4e8468ac4f0bf20d08aceddc29e2ff258faec4f0d6b1913cc8ce",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/communication-signal-lab-zh.png",
+        "hash": "bf44772cdb29a790ed282a1c538bd3690777685a4c2cbd234ac5044f02331ff8",
+        "thumbnail": "60da829a640c4e8468ac4f0bf20d08aceddc29e2ff258faec4f0d6b1913cc8ce"
+      }
+    ]
   },
   "assets/templates/editions/en/course-exam-zh.png": {
-    "source": "0bfe0e389f20b5e7a215235b37918483be61229a5c06d728c1eda38d7ba25ac3",
+    "source": "b10d3ce0a91ca3a8b8aeaa35eeec32b5d83d3919a6c25def052497db185cccf1",
     "preview": "6c3017c87c6bafcdabcb154ddb5af581ecd6aa4a2f3957cb8147dcc2d5f112f6",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "6c2715f025818f6f65ee7525d417df15c4812ea66e853169b78cc182b3f6ba65"
+    "thumbnail": "6c2715f025818f6f65ee7525d417df15c4812ea66e853169b78cc182b3f6ba65",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/course-exam-zh.png",
+        "hash": "6c3017c87c6bafcdabcb154ddb5af581ecd6aa4a2f3957cb8147dcc2d5f112f6",
+        "thumbnail": "6c2715f025818f6f65ee7525d417df15c4812ea66e853169b78cc182b3f6ba65"
+      },
+      {
+        "preview": "assets/templates/editions/en/course-exam-zh-p2.webp",
+        "hash": "672f8ff0b06f48a4d9405975b77b98078449a2c69299c496573253c619e53d0c",
+        "thumbnail": "85a17c02fdf68c9e2d8d3b274eea673e8c6764a1f5f1c822a8040f38ff112083"
+      },
+      {
+        "preview": "assets/templates/editions/en/course-exam-zh-p3.webp",
+        "hash": "e7b18bbb3368d1a1808fd9246282ae5bdab5b03332d1173b78064a451b396960",
+        "thumbnail": "4af455c976051687537b31939d6251c988e3202577ef464ec729c6d3ac1edb82"
+      }
+    ]
   },
   "assets/templates/editions/en/course-textbook-zh.png": {
-    "source": "dd75756c0807f0e13c763008b32c3c5b29b58fab0a05e8ee91bd724cf804b730",
+    "source": "612cf11ee0bc56e95b68410812769ec1ffce20a21c47449499d704d8a4eece75",
     "preview": "e963eeefbdcfddcda53b590ce3476c19003faa20c9c12858a11008ee3ea1fabb",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "c35ebf1cf807250de862af4a5f3fb57179da8d9e08283275730625b07fc4f928"
+    "thumbnail": "c35ebf1cf807250de862af4a5f3fb57179da8d9e08283275730625b07fc4f928",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/course-textbook-zh.png",
+        "hash": "e963eeefbdcfddcda53b590ce3476c19003faa20c9c12858a11008ee3ea1fabb",
+        "thumbnail": "c35ebf1cf807250de862af4a5f3fb57179da8d9e08283275730625b07fc4f928"
+      },
+      {
+        "preview": "assets/templates/editions/en/course-textbook-zh-p2.webp",
+        "hash": "5722a15036e9c9677efa6efa4aa4ee9f004db8cd0a2b8332b4cf59c31b91430b",
+        "thumbnail": "8c9150f691800e4efd8fc92755c5c8ce0ecad2f86bf9785bff0d952beb012389"
+      },
+      {
+        "preview": "assets/templates/editions/en/course-textbook-zh-p3.webp",
+        "hash": "ef98e900217d73230567418cd0cfe7eec20a771fb069b6fb62855c88cb70848c",
+        "thumbnail": "33eca652f97129832d372c8d9b97e3424476b6956b0785e85162a71cbd22fd31"
+      },
+      {
+        "preview": "assets/templates/editions/en/course-textbook-zh-p4.webp",
+        "hash": "3be104c6f7841f841c77a3e81d1401423dd3cb5733ec9e2d7d303542d935dae5",
+        "thumbnail": "8a038fd74cdd22bc90ced3d9d83c7f83a6f3eef7a038c9564ae18f234994485e"
+      }
+    ]
   },
   "assets/templates/editions/en/cover-letter-zh.png": {
-    "source": "340c98d159d45d231ca668f3093ff64d943dcb13f96302524c786655dfdf58ae",
+    "source": "1647647dc7fa8099c652bfaa6636e509d0048abbd2cf7b681be8d2303cc419e1",
     "preview": "e042bbf9a6c483daa893abc51a64b8edc5e9776f74b63ab44e462228fe106898",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "0fdd30f79ad3d8c35f64bbb3bbc5a27a430ebe0095fa0e10078f14bef153031d"
+    "thumbnail": "0fdd30f79ad3d8c35f64bbb3bbc5a27a430ebe0095fa0e10078f14bef153031d",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/cover-letter-zh.png",
+        "hash": "e042bbf9a6c483daa893abc51a64b8edc5e9776f74b63ab44e462228fe106898",
+        "thumbnail": "0fdd30f79ad3d8c35f64bbb3bbc5a27a430ebe0095fa0e10078f14bef153031d"
+      }
+    ]
   },
   "assets/templates/editions/en/critical-reading-zh.png": {
-    "source": "597742785f955ac382569e9255b1321f814e443a87b99bc66c7a1fbcefc55e0c",
+    "source": "700f0fa37a3d9ba5ec4b4d507d5818e41733c6f55811857ed3a3f0b260e98cfa",
     "preview": "5e18ed609b6de1cdf77ed40191c5d4433f13de16af264c1b9fb45f7b2578a953",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "e916eb7283233ea63318c811ab3574f4c57fbf31c6a5d21b15620231c8fe6b74"
+    "thumbnail": "e916eb7283233ea63318c811ab3574f4c57fbf31c6a5d21b15620231c8fe6b74",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/critical-reading-zh.png",
+        "hash": "5e18ed609b6de1cdf77ed40191c5d4433f13de16af264c1b9fb45f7b2578a953",
+        "thumbnail": "e916eb7283233ea63318c811ab3574f4c57fbf31c6a5d21b15620231c8fe6b74"
+      }
+    ]
   },
   "assets/templates/editions/en/demand-challenge-zh.png": {
-    "source": "ecfb1a023de2d050149c4ba8980bec74482a04c590efb7dab9afa5784302d872",
+    "source": "01bc26605cb3461172c534d00d87a434759d44c81be19988d47bc342ad04e9c0",
     "preview": "5ad0a4501624ac4b700d803ed512e45f7011a5aab70e096cb186c1790ea1aeb9",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "521b3e407352ea901b27a736ef665ba8ee2a91630aa0c94083dc7c94267ee76b"
+    "thumbnail": "521b3e407352ea901b27a736ef665ba8ee2a91630aa0c94083dc7c94267ee76b",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/demand-challenge-zh.png",
+        "hash": "5ad0a4501624ac4b700d803ed512e45f7011a5aab70e096cb186c1790ea1aeb9",
+        "thumbnail": "521b3e407352ea901b27a736ef665ba8ee2a91630aa0c94083dc7c94267ee76b"
+      },
+      {
+        "preview": "assets/templates/editions/en/demand-challenge-zh-p2.webp",
+        "hash": "29f35e3b758d1f0321c4b11fb88d124ca6a094a45b6358451e5fb3466c4bd176",
+        "thumbnail": "3761f59cc8e680cec5a5631cd9afde2b5a538628b47937581bf0ff0706ec7127"
+      }
+    ]
   },
   "assets/templates/editions/en/design-thesis-zh.png": {
-    "source": "c34bc599fa7e88006de236f8c7bfbab23283f509b1fb0b92a2d10b8675547aca",
+    "source": "d34641e5a720bc3e42097dfd00ad4cba919c23be0e9510146cf019957e4e3aeb",
     "preview": "bcaa9cf701b3e87705aa8de8f02bd78b39c1a737c109b4fdb75f70cdec55bd5a",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "de9e2d9f7eb2ac2b301edb3b1076b7d454a862bcadc84422feeed65409d427c3"
+    "thumbnail": "de9e2d9f7eb2ac2b301edb3b1076b7d454a862bcadc84422feeed65409d427c3",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/design-thesis-zh.png",
+        "hash": "bcaa9cf701b3e87705aa8de8f02bd78b39c1a737c109b4fdb75f70cdec55bd5a",
+        "thumbnail": "de9e2d9f7eb2ac2b301edb3b1076b7d454a862bcadc84422feeed65409d427c3"
+      },
+      {
+        "preview": "assets/templates/editions/en/design-thesis-zh-p2.webp",
+        "hash": "ad2a06bba9ea96547070ddb16a3ebc5bc04fc333fb5640263dfe872090d07bb7",
+        "thumbnail": "5b3b36eb0f8e13498fbb684c1455e1e4c7d64b7bba83458f4870b45d0beb74e5"
+      },
+      {
+        "preview": "assets/templates/editions/en/design-thesis-zh-p3.webp",
+        "hash": "f6c7b0c08bcbdd1f9b2e9eba4b215cf91a6f04d2eb64fd123699e208e84508b2",
+        "thumbnail": "5deb577089e21fc41e9ef8a387c4985d4d55e547fa2ff024d98ca1f746ebcb43"
+      },
+      {
+        "preview": "assets/templates/editions/en/design-thesis-zh-p4.webp",
+        "hash": "523dd3741aea418a34171f28f8103e5751b235f9226087e7182f9fd8f4b4429e",
+        "thumbnail": "ced0dea9c1c155017b5af86c07713801f3ff4408fffe3efbddb8412f580ead18"
+      },
+      {
+        "preview": "assets/templates/editions/en/design-thesis-zh-p5.webp",
+        "hash": "b84f5a9bb1c0d79b2a5b6c924bfdb3642603527f1dbe917a6c4f2cd11b0e0082",
+        "thumbnail": "d410ca02d9ab7e545f8f1237c6a542506df93234ffe0756cac39323dbf7a8f94"
+      }
+    ]
   },
   "assets/templates/editions/en/digital-logic-lab-zh.png": {
-    "source": "5d7f99c7ac496005523d89362ac6e1912989fb0ccebe1106c7b3bfb50c1c50b1",
+    "source": "f202d93f9a3a81bfa996b3a8067d0e5caade8e63fc3e24f669f17e3be7fd17e1",
     "preview": "2cd7ff14c0f901ff682d1580cb660505f0b79389f64bfcd68d208486eb4c7a8d",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "9eec8f441d1cfd5bc27e4483c6b465200a65260adb36613fd1b92465c52707fc"
+    "thumbnail": "9eec8f441d1cfd5bc27e4483c6b465200a65260adb36613fd1b92465c52707fc",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/digital-logic-lab-zh.png",
+        "hash": "2cd7ff14c0f901ff682d1580cb660505f0b79389f64bfcd68d208486eb4c7a8d",
+        "thumbnail": "9eec8f441d1cfd5bc27e4483c6b465200a65260adb36613fd1b92465c52707fc"
+      }
+    ]
   },
   "assets/templates/editions/en/discrete-proofs-zh.png": {
-    "source": "edf436025a9f18ae9d7fbf905feaccb72633de276311502450e0634a92754fbe",
+    "source": "02e757909835533378ef6c81425875729d1b7cf497221b7cf8d4fbb436f3b047",
     "preview": "198df0fdfd95d7d5be76594604c1cafae1d520a4695dfe9d3cd030df9bf9019d",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "840830e361b1d481b6c46b95499007ea6dcfa50b69a4429e940ef6ba96f988b8"
+    "thumbnail": "840830e361b1d481b6c46b95499007ea6dcfa50b69a4429e940ef6ba96f988b8",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/discrete-proofs-zh.png",
+        "hash": "198df0fdfd95d7d5be76594604c1cafae1d520a4695dfe9d3cd030df9bf9019d",
+        "thumbnail": "840830e361b1d481b6c46b95499007ea6dcfa50b69a4429e940ef6ba96f988b8"
+      }
+    ]
   },
   "assets/templates/editions/en/doctoral-thesis-zh.png": {
-    "source": "118a3ebfa9241950c68f73c00d1d6c41796395e3a5e34836e57ae6e55ef863d3",
+    "source": "413c3d7e454ba7eed97405bce082c9458c3c00c19cc5703382c547c6ddbe464a",
     "preview": "45dd55b413ed5de7e82c6e7ce280213ed8160a668e642f2624e45298103da99c",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "f23af8d782f0de2fec79ad581c92dd2cd4383bfa56b38a17bb8f74101f6ebab8"
+    "thumbnail": "f23af8d782f0de2fec79ad581c92dd2cd4383bfa56b38a17bb8f74101f6ebab8",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/doctoral-thesis-zh.png",
+        "hash": "45dd55b413ed5de7e82c6e7ce280213ed8160a668e642f2624e45298103da99c",
+        "thumbnail": "f23af8d782f0de2fec79ad581c92dd2cd4383bfa56b38a17bb8f74101f6ebab8"
+      },
+      {
+        "preview": "assets/templates/editions/en/doctoral-thesis-zh-p2.webp",
+        "hash": "1aeeef2a9e8e30add6bb7a898342f29e785e0380fe720db1e38f08d42856c99f",
+        "thumbnail": "199e10d3c65de9edf460ff1294d29d8ed7838e5e97befaff3ba1045e320314a0"
+      },
+      {
+        "preview": "assets/templates/editions/en/doctoral-thesis-zh-p3.webp",
+        "hash": "d0696c7d597951639643c43ad5a5af465e68f8e74c05fe2992b4165758825820",
+        "thumbnail": "b35969a23123398671a0cfae61fdb92f11166aa48492313fdb19231efdc66220"
+      },
+      {
+        "preview": "assets/templates/editions/en/doctoral-thesis-zh-p4.webp",
+        "hash": "35485d7db2aa044ff7b161c15ca53cafa047c5e925b71fb6388812e096c360c8",
+        "thumbnail": "f186a3d4234bcde3a9fd0fae01ea35986bfd1bd76183ad1c32bf733086fa8b11"
+      },
+      {
+        "preview": "assets/templates/editions/en/doctoral-thesis-zh-p5.webp",
+        "hash": "7277c3517aff79e6f3302723392d8b661eeebfc0204ce2b465f2618024c1ef1b",
+        "thumbnail": "d6c283e4331c84e7ae264205cebd6bef61cf0eb24ad3703054e34ec85368d596"
+      },
+      {
+        "preview": "assets/templates/editions/en/doctoral-thesis-zh-p6.webp",
+        "hash": "3041af2c961ba03fdad0580dada3dbfadd5e83fce6b897feb5fa0216245e16f4",
+        "thumbnail": "024f66c36b9edf65a2254821d667c4ef7426c875623148c8d076a9c55ac5f9ed"
+      },
+      {
+        "preview": "assets/templates/editions/en/doctoral-thesis-zh-p7.webp",
+        "hash": "ce9ead5668fee957d6b8c6cdd1ff75edbeac7cb6db46558c98701d13a1855aec",
+        "thumbnail": "067e1a455e07c42952e462c89210288c6cb008abbb556cc8f6568f061025033d"
+      }
+    ]
   },
   "assets/templates/editions/en/electronic-design-contest-zh.png": {
-    "source": "d8abcf7773c6d2a7a4f3e1e8cfbe1b08a7e7143709d816e2770cf0ddd78115f3",
+    "source": "3fdde56ac250040678201e7db79334d519e21063ceceabfa0716bcfcda8f99f0",
     "preview": "99e95b7380815536048366d293dda662ef3e5c5c2d70a2da1e776520b0cfc1f1",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "2b069968fef521526a6ee83dc8b15f8b7d6530f93a450da038495d5e9db9615a"
+    "thumbnail": "2b069968fef521526a6ee83dc8b15f8b7d6530f93a450da038495d5e9db9615a",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/electronic-design-contest-zh.png",
+        "hash": "99e95b7380815536048366d293dda662ef3e5c5c2d70a2da1e776520b0cfc1f1",
+        "thumbnail": "2b069968fef521526a6ee83dc8b15f8b7d6530f93a450da038495d5e9db9615a"
+      },
+      {
+        "preview": "assets/templates/editions/en/electronic-design-contest-zh-p2.webp",
+        "hash": "35f143178866f535a8ddc4e93a5a40b3dc3e6a024c7a1df53f819d580782d405",
+        "thumbnail": "af86ec342f6f075c2fe71e62251be3ea52e43382cb0fbebe7f28464a366b7619"
+      }
+    ]
   },
   "assets/templates/editions/en/engineering-design-report-zh.png": {
-    "source": "99b84a0387addfa15f1be428128f859e7d8da90398058a100ef05bf5b29bdc02",
+    "source": "e20fae289bdcba0b74d0c80677c299893fe8a1fff713232c13c8de9bb5381f9c",
     "preview": "620902123a9974e3e4a6ca26a53e83bc8bb513293d19dc0c91e34389ac67388e",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "b0c2a9983615495940bb137840d2aafac6024cb54c10628b722349661d77f279"
+    "thumbnail": "b0c2a9983615495940bb137840d2aafac6024cb54c10628b722349661d77f279",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/engineering-design-report-zh.png",
+        "hash": "620902123a9974e3e4a6ca26a53e83bc8bb513293d19dc0c91e34389ac67388e",
+        "thumbnail": "b0c2a9983615495940bb137840d2aafac6024cb54c10628b722349661d77f279"
+      },
+      {
+        "preview": "assets/templates/editions/en/engineering-design-report-zh-p2.webp",
+        "hash": "d6d1dc06010e83d44c39d62fd46b5f771e1232f20525e0fb066592f9b30353e4",
+        "thumbnail": "65084ee41af43a4e030467544cd8a64368e2cee6046b85cbf81522cd87b1c3c3"
+      }
+    ]
   },
   "assets/templates/editions/en/essay-collection-zh.png": {
-    "source": "e344f2c2375c844624c31198302f6b68375d089e3fbcfd1e56a5a1273e024b7f",
-    "preview": "54e657ece2196040d5067367cc76ed0bff49c4c82794ba0c23e24e38bfeb4bd8",
+    "source": "37cd7497c8992a85bc6844ebb8342f5a60a31ce22f7145a4ad7640152c3edd7f",
+    "preview": "5efe19ce35039a5d62b1598b264a30723116f992f38a4971f05b8744bed8c1fa",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "c97ecc20da063c9c4a86fa82fe43947eb1f0d8bfa486cf84d75c0a963ef7efe9"
+    "thumbnail": "8536ddcccc28a6599c4f6632ec9a63b8145bb8b23ee3e0397a9628b762cf94fb",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/essay-collection-zh.png",
+        "hash": "5efe19ce35039a5d62b1598b264a30723116f992f38a4971f05b8744bed8c1fa",
+        "thumbnail": "8536ddcccc28a6599c4f6632ec9a63b8145bb8b23ee3e0397a9628b762cf94fb"
+      },
+      {
+        "preview": "assets/templates/editions/en/essay-collection-zh-p2.webp",
+        "hash": "086c4f8cca17a4e2103efe495d721d2f9723ab5e37b984dd148df88e40d6255c",
+        "thumbnail": "89f156596cb76ee3ebef4e46b85d4dde190c318f3b3e8018369288dc6fad9033"
+      },
+      {
+        "preview": "assets/templates/editions/en/essay-collection-zh-p3.webp",
+        "hash": "65ca8511fcdda8c3350fa63f5fb753910e7e4911dc8f5c20d853c8743e4eec8f",
+        "thumbnail": "12ebeeee118a954706ab80412ec7a1fc861a94aa5bede64313700a0030cc568d"
+      },
+      {
+        "preview": "assets/templates/editions/en/essay-collection-zh-p4.webp",
+        "hash": "05b39a9910e74d69572b635d6d9fc858421a5b1125f278086311de94a44a15ff",
+        "thumbnail": "1b82bc6dac91a14d9149b19bfc7670a5807a4004170154b0e80a8cff8b83d648"
+      },
+      {
+        "preview": "assets/templates/editions/en/essay-collection-zh-p5.webp",
+        "hash": "913abd228d7ac095c0739360362a65c9402b611d89e2137e38977cc8dc6131c9",
+        "thumbnail": "2a6b504009593716554bcfbc01e7eae6ead3cd3410bd3373f289e9c561a78e26"
+      },
+      {
+        "preview": "assets/templates/editions/en/essay-collection-zh-p6.webp",
+        "hash": "fcfe05df6ea5f827e9cc0a4211e9c39d799482b8502ec456c84700c941a7a036",
+        "thumbnail": "33bdc8657fe0af0a218d3f4dec8b3460de0f37c4d1bf11174383f9d0a264f5c9"
+      }
+    ]
   },
   "assets/templates/editions/en/graph-coursebook-zh.png": {
-    "source": "21f385ce9d892f584c02169c89c35aec49de3d158a6d711c4ad5132ef1085301",
+    "source": "d0ff64183cb0cacd051706e12651a446655f867f2f3bbaab349377f87c1635fc",
     "preview": "15fdfb842bb3d1a4ae7dabeccc0884226905e2b883c1fb0c3a048b501db6f5fc",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "c6860fbf1c88eae7396e28fb4b59830c0fb8837ea259009a2ec017bdf444fe13"
+    "thumbnail": "c6860fbf1c88eae7396e28fb4b59830c0fb8837ea259009a2ec017bdf444fe13",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/graph-coursebook-zh.png",
+        "hash": "15fdfb842bb3d1a4ae7dabeccc0884226905e2b883c1fb0c3a048b501db6f5fc",
+        "thumbnail": "c6860fbf1c88eae7396e28fb4b59830c0fb8837ea259009a2ec017bdf444fe13"
+      },
+      {
+        "preview": "assets/templates/editions/en/graph-coursebook-zh-p2.webp",
+        "hash": "8225b373ba0381cf6eda8e09a45c1f274c33449d8e6c04f2ed0c8ee0d996f289",
+        "thumbnail": "0d33d74769d9070faabdf47a99a4aa8b4b148dc9f55af230860c7edbb9ef4997"
+      }
+    ]
   },
   "assets/templates/editions/en/linear-algebra-exercises-zh.png": {
-    "source": "b8915e0c23ce2084c50929ebcfd2ff44124a5a8074713c0e26ddb40e48ed4d49",
+    "source": "b712514faa17319701641a9b4d29542c3c25d615a3e91212d0f082f4097ae725",
     "preview": "9d3209102951ef977648957660d62155de2b7ae45fd5a239bd51d28c42d996b9",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "e502a1b4bdd35ec989fcd02179844b71049a518d80c5641de4bfcb162dacb07a"
+    "thumbnail": "e502a1b4bdd35ec989fcd02179844b71049a518d80c5641de4bfcb162dacb07a",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/linear-algebra-exercises-zh.png",
+        "hash": "9d3209102951ef977648957660d62155de2b7ae45fd5a239bd51d28c42d996b9",
+        "thumbnail": "e502a1b4bdd35ec989fcd02179844b71049a518d80c5641de4bfcb162dacb07a"
+      },
+      {
+        "preview": "assets/templates/editions/en/linear-algebra-exercises-zh-p2.webp",
+        "hash": "09f85e99b499e0114764a9b33e4da628524a4af9706c29e18dac54b2c0a69cb6",
+        "thumbnail": "94a67293c341f719c4c54443a6caff1bd3fa75394f0c715e486c27150911bf97"
+      }
+    ]
   },
   "assets/templates/editions/en/master-thesis-zh.png": {
-    "source": "fdddcf481d4f717dbccc82157bc5ac0b919e3d5376caee497d8f9601e75768bc",
+    "source": "6166465dfdd1692026938e2c0e9d7123b62ed9e156737c4acc1b39953821290d",
     "preview": "c7b4a3221d3c6db19724c294591cc1cc1c6d8d5a493bf6cd26f94c0a197445da",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "4490cdca2c6e1fd91f926f886b6924fd5b5bbf9ca55936fda48b1c96a33f5025"
+    "thumbnail": "4490cdca2c6e1fd91f926f886b6924fd5b5bbf9ca55936fda48b1c96a33f5025",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/master-thesis-zh.png",
+        "hash": "c7b4a3221d3c6db19724c294591cc1cc1c6d8d5a493bf6cd26f94c0a197445da",
+        "thumbnail": "4490cdca2c6e1fd91f926f886b6924fd5b5bbf9ca55936fda48b1c96a33f5025"
+      },
+      {
+        "preview": "assets/templates/editions/en/master-thesis-zh-p2.webp",
+        "hash": "c834f9a4230e596f4c0028990d1c1ff136bb5b08db9c919fe2ecac87bfb003b7",
+        "thumbnail": "c338fc0cd9b5449a97a7d5f29d6c961a1aed0ad861c43a206b8c40cbb7f70056"
+      },
+      {
+        "preview": "assets/templates/editions/en/master-thesis-zh-p3.webp",
+        "hash": "527690df8c42556e028acac555f7c4938f5de2bc88372eee3924f3d766017d4b",
+        "thumbnail": "836b9e648669d4983db559eea7964c87563283a49fe9ac91ae5716221d70352b"
+      },
+      {
+        "preview": "assets/templates/editions/en/master-thesis-zh-p4.webp",
+        "hash": "bac978878da1a078ab672c7034efff68689062edfa28658b37901d6099baed52",
+        "thumbnail": "1152628fb1ebf4aaf380d2a749f7e8304ee8d8f673f2ffd04be6f240721c87be"
+      },
+      {
+        "preview": "assets/templates/editions/en/master-thesis-zh-p5.webp",
+        "hash": "897ce88214a5824428292dbade4965cf1d9b9047b9fbc946a8e6eddbaa3b8737",
+        "thumbnail": "2363fe60cad4ed9cd46602f9938453ed3d5af7bd65c062ba1e2f619f1610bedb"
+      },
+      {
+        "preview": "assets/templates/editions/en/master-thesis-zh-p6.webp",
+        "hash": "9c629b43e2d2d8d6144673752c26318fedbef6d160dde2ede3b351f285175836",
+        "thumbnail": "328555e8b4354b0224b0e78c0ca84c97e8112c8585f896cf5587ef4215e470da"
+      },
+      {
+        "preview": "assets/templates/editions/en/master-thesis-zh-p7.webp",
+        "hash": "c64add60957b33f08fcc5075a90cfb9d35b770e0efad774254036939803abc38",
+        "thumbnail": "cde68983689ae492985272b2664b0e963736a43007a25ec7ca52091f48ae7ec8"
+      },
+      {
+        "preview": "assets/templates/editions/en/master-thesis-zh-p8.webp",
+        "hash": "cad28d514192e402e8b2ea4159e58238495ebf813bf2bc71d5f30a3e43801f86",
+        "thumbnail": "c36cab5a4edbb1847e68c2fa5357e030a2bc0a25efff2d96e65fd93f9d9800e8"
+      }
+    ]
   },
   "assets/templates/editions/en/math-homework.png": {
-    "source": "6cc372cb7dafaae87e9562270d172a211faab8caf98eca2047f3f1f0239733a0",
+    "source": "4aba04d79a56629c38e2c9da1bd2b66e1cf0e7d5380f117a214db2d18c4d27b9",
     "preview": "35ee9d13aa0de859a4188a6ec2c166a9fcbcad4859a7270ac0306c6eac269433",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "91667f8741d2aa57234b655453b7b541df36431f2bc9292a5ee48a6e895c6057"
+    "thumbnail": "91667f8741d2aa57234b655453b7b541df36431f2bc9292a5ee48a6e895c6057",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/math-homework.png",
+        "hash": "35ee9d13aa0de859a4188a6ec2c166a9fcbcad4859a7270ac0306c6eac269433",
+        "thumbnail": "91667f8741d2aa57234b655453b7b541df36431f2bc9292a5ee48a6e895c6057"
+      },
+      {
+        "preview": "assets/templates/editions/en/math-homework-p2.webp",
+        "hash": "5c05b962f0f3df7584faf425d986d3962b7959e3fcfef5f34422120f83e8711c",
+        "thumbnail": "e023c411102dfb6724744c98bf4375226eb21c206a20c5192c5d3403c7a656df"
+      }
+    ]
   },
   "assets/templates/editions/en/meeting-minutes-zh.png": {
-    "source": "bb6aa5bc9f9416115a74f0349a00fa892a124989d2bdf14b4297cad339adaf57",
+    "source": "8e056337b1fe026b86179ca2cc56c841898968d8a42f3f7828f5b990b75cf2a9",
     "preview": "022e976a5de5d9933e11404118793a6a125db880357087d42f92f5b5fd17af33",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "fc40af64178c75542099f7a1c0d14ae0560fbf61e0026135a39a8373e39e9782"
+    "thumbnail": "fc40af64178c75542099f7a1c0d14ae0560fbf61e0026135a39a8373e39e9782",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/meeting-minutes-zh.png",
+        "hash": "022e976a5de5d9933e11404118793a6a125db880357087d42f92f5b5fd17af33",
+        "thumbnail": "fc40af64178c75542099f7a1c0d14ae0560fbf61e0026135a39a8373e39e9782"
+      }
+    ]
   },
   "assets/templates/editions/en/method-replication-zh.png": {
-    "source": "ebcf550b6cea0d51be3605314475b518fe34d43eadc0917d77590b7749ca4889",
+    "source": "d4763eb25c4be6ab82dfe904e2519fb52e6d912df5dc095ab84947ed0d77438b",
     "preview": "3e328a933cc87c5b953712415a4e6986456b4ec86b2ad83e271d388a8c500851",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "514718201de9015a2ef6d974cc5627f1d83a8c90bde17167d1f711d8b3c1e19b"
+    "thumbnail": "514718201de9015a2ef6d974cc5627f1d83a8c90bde17167d1f711d8b3c1e19b",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/method-replication-zh.png",
+        "hash": "3e328a933cc87c5b953712415a4e6986456b4ec86b2ad83e271d388a8c500851",
+        "thumbnail": "514718201de9015a2ef6d974cc5627f1d83a8c90bde17167d1f711d8b3c1e19b"
+      }
+    ]
   },
   "assets/templates/editions/en/modeling-paper-zh.png": {
-    "source": "0750684eb17625a62681a4d6b545041f67a9bfec3c9e87494f306a9c8f434171",
-    "preview": "1d7bd34a40c9238e67761bc62abbc25f44f901f8d938c1ee6de7f7faca115d21",
+    "source": "e992174e22e294a90dc279acddb6e05c72e46ba91b988072aebfdebf902100a2",
+    "preview": "014f846c2c47492ee61eed8d7f1d166bf913e46d2c73fb9360603db139f8f322",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "22b5726bd5f015c0c4e7e5c8a7487e736fae6d5ba6041ec01ad35b77bf26b9ff"
+    "thumbnail": "96236c85fcbb110fc896ac17555fca94b716b700cdd981713b20d2230006488f",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/modeling-paper-zh.png",
+        "hash": "014f846c2c47492ee61eed8d7f1d166bf913e46d2c73fb9360603db139f8f322",
+        "thumbnail": "96236c85fcbb110fc896ac17555fca94b716b700cdd981713b20d2230006488f"
+      },
+      {
+        "preview": "assets/templates/editions/en/modeling-paper-zh-p2.webp",
+        "hash": "1f0a1fd9d75a57bf3cc4cdd8ab9e942174946293351ff1c2e0801e76cf40fa3a",
+        "thumbnail": "64ce65e662b449d5298ddfd6d09b6d28c42b9cfe0f44fe0f9852fb8f94e07ec1"
+      },
+      {
+        "preview": "assets/templates/editions/en/modeling-paper-zh-p3.webp",
+        "hash": "b910ae8b5de4d9b14c1780413df39ffec566e4dfb7542f02ceb6ae504604164c",
+        "thumbnail": "964257a10411bacd622f5add0d43fd6088e50e3dd6754654a32937c198576193"
+      }
+    ]
   },
   "assets/templates/editions/en/narrative-review-zh.png": {
-    "source": "34a6cdfe56ca4f67207fb1921cff0384abbb316a86a4a6337db8faca0ad11075",
+    "source": "1ac45c96c703f8b0df4e6ee318ce1ce83bf461b659837ba804a00e546d55a475",
     "preview": "9b0a547ebcf5e8feaf0f3aad39ae3ed3eafdc2ab7f19db402aaa3825e1800d54",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "bce99ccf0fba5b535a5ecc1cee6c45acf2ed30bbd44fa66a40539fd7c8dba1bf"
+    "thumbnail": "bce99ccf0fba5b535a5ecc1cee6c45acf2ed30bbd44fa66a40539fd7c8dba1bf",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/narrative-review-zh.png",
+        "hash": "9b0a547ebcf5e8feaf0f3aad39ae3ed3eafdc2ab7f19db402aaa3825e1800d54",
+        "thumbnail": "bce99ccf0fba5b535a5ecc1cee6c45acf2ed30bbd44fa66a40539fd7c8dba1bf"
+      },
+      {
+        "preview": "assets/templates/editions/en/narrative-review-zh-p2.webp",
+        "hash": "33c539fb403fe314ecbe6e53db132b1bdf35701761d9159358a2d617ffa0b4f7",
+        "thumbnail": "4a12f7542627119a06ce68f17878c6043234d401bdcd839f3bc6125597bd11a5"
+      }
+    ]
   },
   "assets/templates/editions/en/novel-zh.png": {
-    "source": "c7969373065ed0f2bd97233818beebd20b5c0780940a9c6da93fd6b28f447b97",
+    "source": "34454bfa6fd766093a3c6fc6fe08ad8931cdca6b4e553e0e74c7c8adecebe4d8",
     "preview": "3854ecc8a2c0da9fe784d5f3829e6c291c439ccf2a9b90e52bb2d4dbbd97ff9b",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "487d48c2057ae5f5d20a993d98bed9e3351f1228e75e723c45513d6cc62327e0"
+    "thumbnail": "487d48c2057ae5f5d20a993d98bed9e3351f1228e75e723c45513d6cc62327e0",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/novel-zh.png",
+        "hash": "3854ecc8a2c0da9fe784d5f3829e6c291c439ccf2a9b90e52bb2d4dbbd97ff9b",
+        "thumbnail": "487d48c2057ae5f5d20a993d98bed9e3351f1228e75e723c45513d6cc62327e0"
+      },
+      {
+        "preview": "assets/templates/editions/en/novel-zh-p2.webp",
+        "hash": "8b4be71221ae6f49c97a9b5ea2b60d286c4ce830a7df56114db460bcf938f10d",
+        "thumbnail": "01e587626b9316666a7d7424c26703584eb9f24f256706721c0f17a52e790c3f"
+      },
+      {
+        "preview": "assets/templates/editions/en/novel-zh-p3.webp",
+        "hash": "f2ea4c41e49dc75c8ed76f5a04a69fedac9eb81a6313267fdc31c7bb855d4100",
+        "thumbnail": "e9aca92e0f0661a5fc7ed5dd734c16f1176a4786e6b96d17abbe4034b9a6b748"
+      }
+    ]
   },
   "assets/templates/editions/en/paired-study-zh.png": {
-    "source": "b54edf952436a0ba08a69be10f60078f20d4ee3f159680b4ae6b7a83be99d419",
+    "source": "0ecf0fd4d4002019afb5976fb28258e06c752aa27d5155ca0f6bc64bb32ee4fc",
     "preview": "0d33f59bacb1a0d4364e0cefda4a3e78a5c52315b233f74bcab3311fd9ac4d8d",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "c6f1d75ae129a6d70e27e7c059044b8ee62f126b81d816e53fc1178aac20f045"
+    "thumbnail": "c6f1d75ae129a6d70e27e7c059044b8ee62f126b81d816e53fc1178aac20f045",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/paired-study-zh.png",
+        "hash": "0d33f59bacb1a0d4364e0cefda4a3e78a5c52315b233f74bcab3311fd9ac4d8d",
+        "thumbnail": "c6f1d75ae129a6d70e27e7c059044b8ee62f126b81d816e53fc1178aac20f045"
+      },
+      {
+        "preview": "assets/templates/editions/en/paired-study-zh-p2.webp",
+        "hash": "6b319b1e2765883517f45262d26680b01ce648e9dad4c85152ad134581f302c4",
+        "thumbnail": "0677798848b2349fe967d04e4f3bfc148115714da54d83b19d52364729eefe92"
+      }
+    ]
   },
   "assets/templates/editions/en/physics-homework-zh.png": {
-    "source": "0b3c44f11eec475d2060aa39a019836c470d5fe54c2e639d4fa5476b18e2bbee",
+    "source": "122e6ba928fa74e279f9477fe09daea73fa1c06821f87a593088f7a8e3c7d71b",
     "preview": "1a3f8d8d61598769bdff1cd19b0e0ab80a88403ddfa269dfca9b61423aa51646",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "b1d92e05e1e88c9059dd37be2a16069f35b8fe1804900041edd723bf74780230"
+    "thumbnail": "b1d92e05e1e88c9059dd37be2a16069f35b8fe1804900041edd723bf74780230",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/physics-homework-zh.png",
+        "hash": "1a3f8d8d61598769bdff1cd19b0e0ab80a88403ddfa269dfca9b61423aa51646",
+        "thumbnail": "b1d92e05e1e88c9059dd37be2a16069f35b8fe1804900041edd723bf74780230"
+      }
+    ]
   },
   "assets/templates/editions/en/physics-lab-zh.png": {
-    "source": "18256bcdb64e712331eee6c123e054cccffa6c16a3fc4b2177bbc39b8853919c",
+    "source": "d675ee8c9fdfbaf3f90bef7a269a1f2f9eba0cf8a4d73b031b38a8bad5342fb3",
     "preview": "071fceb3d6c13b1eb02ebe5c637b973196bb6aefed81ca1d91ca4a0abf6e374f",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "644af7d94c2d30c97b2f5ea5a88b13c6343ace91f534dd226afc17ac0c5a6d86"
+    "thumbnail": "644af7d94c2d30c97b2f5ea5a88b13c6343ace91f534dd226afc17ac0c5a6d86",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/physics-lab-zh.png",
+        "hash": "071fceb3d6c13b1eb02ebe5c637b973196bb6aefed81ca1d91ca4a0abf6e374f",
+        "thumbnail": "644af7d94c2d30c97b2f5ea5a88b13c6343ace91f534dd226afc17ac0c5a6d86"
+      },
+      {
+        "preview": "assets/templates/editions/en/physics-lab-zh-p2.webp",
+        "hash": "1e6d6dbb4a3c0fab2430df7132ae95c78ff065161a0145cb2d72f738f34ce174",
+        "thumbnail": "b557335bc1e1a4f082b4b92cafabf29f0604e962b326954019dd75bf87d1161e"
+      }
+    ]
   },
   "assets/templates/editions/en/programming-homework-zh.png": {
-    "source": "3c2ee59c5d0f5f5d03a851bab692d18c14b9117b5c55127b5d28c98a0388e517",
+    "source": "e5a001f06ce6936b1892dd649d9ab3d346a6a21b21e90a096b05b2260ae8cf9a",
     "preview": "7fe09ba81a5b3fa929d56f873fe542b92bfdf071845c19f7b20c5bfb7b25f62c",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "25ed3a47e4f5404e371a265315902e8747dc4faa2cd00e1a8197bf93e653a932"
+    "thumbnail": "25ed3a47e4f5404e371a265315902e8747dc4faa2cd00e1a8197bf93e653a932",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/programming-homework-zh.png",
+        "hash": "7fe09ba81a5b3fa929d56f873fe542b92bfdf071845c19f7b20c5bfb7b25f62c",
+        "thumbnail": "25ed3a47e4f5404e371a265315902e8747dc4faa2cd00e1a8197bf93e653a932"
+      }
+    ]
   },
   "assets/templates/editions/en/project-proposal-zh.png": {
-    "source": "d7c85818b67fc6368f0bb926ccf78ef9c8c1119271f64045f3bb2792686b8880",
+    "source": "15081aa06b5347e4fe947218d4dea63e7d0c6fca51c90ede04dea689615b23a9",
     "preview": "efcef31970dad7016ec52ab5e3a34b479f28fdf469ed6bf11867041c7f22ee6d",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "9155abd3fe3f54daf53033a640f1e70e0dbcc30d41a357d42efb4465be46379a"
+    "thumbnail": "9155abd3fe3f54daf53033a640f1e70e0dbcc30d41a357d42efb4465be46379a",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/project-proposal-zh.png",
+        "hash": "efcef31970dad7016ec52ab5e3a34b479f28fdf469ed6bf11867041c7f22ee6d",
+        "thumbnail": "9155abd3fe3f54daf53033a640f1e70e0dbcc30d41a357d42efb4465be46379a"
+      }
+    ]
   },
   "assets/templates/editions/en/quiz-answer-sheet-zh.png": {
-    "source": "e8bf88de896a9a3b21f4e57b16bc8eab2429408cb56fe58b0500a49e124e0ea3",
+    "source": "b050ba6eb5951e66badec537b217fb8ab00253aa0fa3f859a3b081c1240ecfab",
     "preview": "65c85c950f7f2225256e5d90bf5589c6bed719de4fe416023306ad048bc7f66b",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "3342762a43f2500dffeae7848041428773c0f2b6f50982596e00ed02b0de0e32"
+    "thumbnail": "3342762a43f2500dffeae7848041428773c0f2b6f50982596e00ed02b0de0e32",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/quiz-answer-sheet-zh.png",
+        "hash": "65c85c950f7f2225256e5d90bf5589c6bed719de4fe416023306ad048bc7f66b",
+        "thumbnail": "3342762a43f2500dffeae7848041428773c0f2b6f50982596e00ed02b0de0e32"
+      }
+    ]
   },
   "assets/templates/editions/en/reading-protocol-zh.png": {
-    "source": "dbdef6da3932d3a132115d3e207f62a19c97937706913622a39ffcdf2b209d6f",
+    "source": "302ee77dcbccdcf7f4c22d844322c72e6786019e7395b41c09ed25b2cdfb1915",
     "preview": "def97acf86adbdd6b8087a8368ee8e5a8188fbac14dd7d9ac7088aeb60619993",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "604c9ea4d759b3119a6e6c61ea2f08081e5542f4511af8066ba99f0557880b0d"
+    "thumbnail": "604c9ea4d759b3119a6e6c61ea2f08081e5542f4511af8066ba99f0557880b0d",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/reading-protocol-zh.png",
+        "hash": "def97acf86adbdd6b8087a8368ee8e5a8188fbac14dd7d9ac7088aeb60619993",
+        "thumbnail": "604c9ea4d759b3119a6e6c61ea2f08081e5542f4511af8066ba99f0557880b0d"
+      }
+    ]
   },
   "assets/templates/editions/en/research-internship-zh.png": {
-    "source": "691ffec823f31ed0a9d282726e27e3dde2c8f7de3e351770358310858bd568ff",
+    "source": "cc8fd909084975ef96501b33e986981f0efee71493c70dde013fec1c955ae89f",
     "preview": "4b9e41966adffb2488d152ab4088a0e025f45fd93491fb8a2c37c551a86296a9",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "05322a51df347aa43ea92f66ea230e27249b58a266a3de65f7a1f87f8c91ed8f"
+    "thumbnail": "05322a51df347aa43ea92f66ea230e27249b58a266a3de65f7a1f87f8c91ed8f",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/research-internship-zh.png",
+        "hash": "4b9e41966adffb2488d152ab4088a0e025f45fd93491fb8a2c37c551a86296a9",
+        "thumbnail": "05322a51df347aa43ea92f66ea230e27249b58a266a3de65f7a1f87f8c91ed8f"
+      }
+    ]
   },
   "assets/templates/editions/en/research-proposal-zh.png": {
-    "source": "0b05a2acc4d5a64b2a30be3f28be6ae93a1579796116f5665f36a9c9449a0883",
+    "source": "654fdeca3729b218bab2a0e21f27b70e8d9127167a148d53de20bac5fd25f6fa",
     "preview": "331cc9041cd5671f9bc655177633676c8e004c4aa62f81e2d82fe2f4af397128",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "1777f3274239522a085d8bc9394334f8139c2a3605c4f7496b4a4de9588fb295"
+    "thumbnail": "1777f3274239522a085d8bc9394334f8139c2a3605c4f7496b4a4de9588fb295",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/research-proposal-zh.png",
+        "hash": "331cc9041cd5671f9bc655177633676c8e004c4aa62f81e2d82fe2f4af397128",
+        "thumbnail": "1777f3274239522a085d8bc9394334f8139c2a3605c4f7496b4a4de9588fb295"
+      },
+      {
+        "preview": "assets/templates/editions/en/research-proposal-zh-p2.webp",
+        "hash": "e0230b61b4eee1d0367429e68fbef2f90ccac150ad259fd18557aadf95d013ea",
+        "thumbnail": "b3117fc2fc2ca99508ab2ea068be9f476cac373e85e45876c63105ca489bc734"
+      },
+      {
+        "preview": "assets/templates/editions/en/research-proposal-zh-p3.webp",
+        "hash": "d4057e516e249c77a7bcdba61304fed2afac0c95184e4f7565bba2623bb33d8e",
+        "thumbnail": "6f6c0de16042c3781c3f6032604d2086a2539519404a197744044d2b56d5b4b3"
+      },
+      {
+        "preview": "assets/templates/editions/en/research-proposal-zh-p4.webp",
+        "hash": "b8ffaf6aca4cfb5e41d63fc4fb31dc27cb775eb4359ef52894977ee093169ddb",
+        "thumbnail": "aeacd93770d29a754a08f7646ef5fc428eda6cb87fca6998ae0534c1360b8759"
+      }
+    ]
   },
   "assets/templates/editions/en/research-weekly-zh.png": {
-    "source": "bd3082c4d05526e6c21f2e66e8e09f1a2125d2856df4913bddb615e5b3fd140e",
+    "source": "9aa674e356cc7b7890601204a2bb651b7d49c911d6e73a9a148a9fdede000684",
     "preview": "e7d7d4e291e6d21daf105db83d59cedea224d6ab1cfbce452a619a3450548047",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "8fe26f93235b637ac79515227f2745b39518e56b57e5fea6d36e13c68d9ddd92"
+    "thumbnail": "8fe26f93235b637ac79515227f2745b39518e56b57e5fea6d36e13c68d9ddd92",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/research-weekly-zh.png",
+        "hash": "e7d7d4e291e6d21daf105db83d59cedea224d6ab1cfbce452a619a3450548047",
+        "thumbnail": "8fe26f93235b637ac79515227f2745b39518e56b57e5fea6d36e13c68d9ddd92"
+      }
+    ]
   },
   "assets/templates/editions/en/resume-zh.png": {
-    "source": "9c2118e04cdb0b4233dc0cacae18ca229dd13c6f5fd4e936d8697a8de06b5710",
+    "source": "b377538ca799d27b0b91adb1d329a3ab6f31ecbfdea367baa09a18a5e69ff6e6",
     "preview": "66d888d73b392a9d667aef9836e1c3ec99e529a7bac5294d40c9da9c094083ff",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "f89cca3117deb328561c167f28ee56a3b78355052e7f496cfb090fafe92b43d7"
+    "thumbnail": "f89cca3117deb328561c167f28ee56a3b78355052e7f496cfb090fafe92b43d7",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/resume-zh.png",
+        "hash": "66d888d73b392a9d667aef9836e1c3ec99e529a7bac5294d40c9da9c094083ff",
+        "thumbnail": "f89cca3117deb328561c167f28ee56a3b78355052e7f496cfb090fafe92b43d7"
+      }
+    ]
   },
   "assets/templates/editions/en/sediment-closeout-zh.png": {
-    "source": "f784bbdae50096302a6c4dc46c6aa3208264d68783c4e4192184f494869b4d95",
+    "source": "ebabe1953666a8f7f3521eb82885dc19a0eb8e1ee40c86766e08c4e6fbee7be4",
     "preview": "e2aba0f4c576d62504c85ac1850ee8a6ac24e937f44fc69f9bc46f32967a3b7b",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "0158d2a4c6ae6962e3f821dde489b38bc1fecc8959d3efdf91dfdae5980143b3"
+    "thumbnail": "0158d2a4c6ae6962e3f821dde489b38bc1fecc8959d3efdf91dfdae5980143b3",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/sediment-closeout-zh.png",
+        "hash": "e2aba0f4c576d62504c85ac1850ee8a6ac24e937f44fc69f9bc46f32967a3b7b",
+        "thumbnail": "0158d2a4c6ae6962e3f821dde489b38bc1fecc8959d3efdf91dfdae5980143b3"
+      }
+    ]
   },
   "assets/templates/editions/en/software-performance-benchmark-zh.png": {
-    "source": "f20abb45707f5df1cb7ce10afbf1558b766d47f00f2767fe0929efe77124818e",
+    "source": "6df90f6895db304837ab8f81f5f283f7be8fe1ae4271bf342594bdf67352a31b",
     "preview": "0ce9e003a24379d6a6022d013402a39665fe50f6de138b8960704f067532865c",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "f46a42e7838c688b2268a352b56365f5debb785515a51c916b54906b84c3590a"
+    "thumbnail": "f46a42e7838c688b2268a352b56365f5debb785515a51c916b54906b84c3590a",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/software-performance-benchmark-zh.png",
+        "hash": "0ce9e003a24379d6a6022d013402a39665fe50f6de138b8960704f067532865c",
+        "thumbnail": "f46a42e7838c688b2268a352b56365f5debb785515a51c916b54906b84c3590a"
+      }
+    ]
   },
   "assets/templates/editions/en/startup-competition-plan-zh.png": {
-    "source": "a1d5c14e0270ee9201a6701dea6d0553efd3dfc127b2d8e1dbd84fd21e36f3c1",
+    "source": "5f1154ddaea581aeb7c4683503c7bf2a071551b2f6ed3c172d4ed822091d5b74",
     "preview": "28413a2eee824b0599d9d89860977c05a4603f1728467480b57d9c125c8f005c",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "7a502def4afaaeeb6c920af3fafc5033a911135fa28fe7ecdfb4730030fc3ad4"
+    "thumbnail": "7a502def4afaaeeb6c920af3fafc5033a911135fa28fe7ecdfb4730030fc3ad4",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/startup-competition-plan-zh.png",
+        "hash": "28413a2eee824b0599d9d89860977c05a4603f1728467480b57d9c125c8f005c",
+        "thumbnail": "7a502def4afaaeeb6c920af3fafc5033a911135fa28fe7ecdfb4730030fc3ad4"
+      },
+      {
+        "preview": "assets/templates/editions/en/startup-competition-plan-zh-p2.webp",
+        "hash": "a4f6def786f53b1e94409d27ba1cf5ea5b9aabeed80c35c513011927f788c0fe",
+        "thumbnail": "6b28fd8c7b2897ccff44a336b8c1f198e79cb8d0fcbc985805d788e01554840e"
+      }
+    ]
   },
   "assets/templates/editions/en/technical-manual-zh.png": {
-    "source": "307a26a26511cd4c6ecbd1a4da6d64dd0f1c9740808b6a51149b14c5b25ea635",
+    "source": "b98efd12c4766b4636ed63926a4b4d8b5cd57d016b9cb3bda16e5dc05a8c83c8",
     "preview": "b2702e650b7e57ed95718a89b92e36e277329beb0e3b331bd206c1cd737d4cf5",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "4baf26246b525dd778c739b1b4f84ff8e49c27c99151fa64de090eb7bb1e0f79"
+    "thumbnail": "4baf26246b525dd778c739b1b4f84ff8e49c27c99151fa64de090eb7bb1e0f79",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/technical-manual-zh.png",
+        "hash": "b2702e650b7e57ed95718a89b92e36e277329beb0e3b331bd206c1cd737d4cf5",
+        "thumbnail": "4baf26246b525dd778c739b1b4f84ff8e49c27c99151fa64de090eb7bb1e0f79"
+      },
+      {
+        "preview": "assets/templates/editions/en/technical-manual-zh-p2.webp",
+        "hash": "f91a00fc9c38c74e04f23b775710f7b4489c4d63d684a936c5c134225ce4c376",
+        "thumbnail": "c741c775aba262778a041f2835bb888ca36e8d0184dff95324cfb9ed75d16a4d"
+      },
+      {
+        "preview": "assets/templates/editions/en/technical-manual-zh-p3.webp",
+        "hash": "a08101d91982f886041bc55908abbe154ba89ac37cf453e0c43987f2da9abe6f",
+        "thumbnail": "f98284cda352ea3410e073ede11631f6d9f167b7b5ab55b99cb3ed315bf7c015"
+      },
+      {
+        "preview": "assets/templates/editions/en/technical-manual-zh-p4.webp",
+        "hash": "c3b1b49f7d6392b1ceb91691c0d6840dc8df8f75571205c8124ad7aac501f910",
+        "thumbnail": "5b1245afc84643dd2b6d73cefeab3fe9675b44f96c26e87632dee8c1e505adda"
+      },
+      {
+        "preview": "assets/templates/editions/en/technical-manual-zh-p5.webp",
+        "hash": "f35c679985644b4a61eb9a4c9c035a1ce8805128b2b8c6056ff3262d0fb6f32a",
+        "thumbnail": "c6dff90c8aba447f5db2b47c94e00a2a06fdfcbdae5d6cc1c32f60f8d2d1e7ab"
+      },
+      {
+        "preview": "assets/templates/editions/en/technical-manual-zh-p6.webp",
+        "hash": "72f215330ab03cae0803cbd3bfeb1d2f48496485bd1a9c1cf7f6fd2f9bcd573b",
+        "thumbnail": "c5af70297e2448315d967d4e9ffa6201dcc765a5301a4a5eb04f6097ad8b5e3c"
+      },
+      {
+        "preview": "assets/templates/editions/en/technical-manual-zh-p7.webp",
+        "hash": "8b16baaefb5fa0aa07347cb5222f8630f01418f297d5cf1be3bf350e9c6c3947",
+        "thumbnail": "3b4ae7926f53042d96c46c0d107d9b973a31deb31ceda07489d136a7bed7a3e3"
+      },
+      {
+        "preview": "assets/templates/editions/en/technical-manual-zh-p8.webp",
+        "hash": "3d6734bc01639461eb2f8131f47d40963c432c590da8fdd9f2b1c8369f303f15",
+        "thumbnail": "0d417ffd898ec678f4618460b04cb4d1813006b3ed04efffc2937250cd68689f"
+      },
+      {
+        "preview": "assets/templates/editions/en/technical-manual-zh-p9.webp",
+        "hash": "ffa56a84f6554ded2e3aa9d51d33eab104c5daa8bf4a36ae416c649e077cd704",
+        "thumbnail": "b8ccb6bd67da7f22b2f2878c9aa167ba2ef3fed5736c3648bb3ad4149b506552"
+      }
+    ]
   },
   "assets/templates/editions/en/thesis-multifile.png": {
-    "source": "b35a610c132de60479e07bf4ab03571e5528b172d5f1e715833871bf4750e0be",
+    "source": "d5b746acfb6fb6ba9fa9aa9c80a86e9af73010d63265f7801785f6cd61a00d49",
     "preview": "b87ea2f330d76064c7c3b550d6750cb7727df94cd71b475f24d88b6c22f48b50",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "be676957a3b6b494be86c3f155a7a89790701b7d0805267395cf96b341b11a80"
+    "thumbnail": "be676957a3b6b494be86c3f155a7a89790701b7d0805267395cf96b341b11a80",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/thesis-multifile.png",
+        "hash": "b87ea2f330d76064c7c3b550d6750cb7727df94cd71b475f24d88b6c22f48b50",
+        "thumbnail": "be676957a3b6b494be86c3f155a7a89790701b7d0805267395cf96b341b11a80"
+      },
+      {
+        "preview": "assets/templates/editions/en/thesis-multifile-p2.webp",
+        "hash": "576d5c45b518e1e2092681bd5bbe3940f20bcd4078ff0d394fc1f2b668bb7ae8",
+        "thumbnail": "c386f8e22c4a6427265fe4857e15772dd0659d713786c4407d99eaa4b26a0b17"
+      },
+      {
+        "preview": "assets/templates/editions/en/thesis-multifile-p3.webp",
+        "hash": "27800454c9e0a7b1d50fdb4d721aac4f4ad8b607c36df4df4ae5cda33c758b78",
+        "thumbnail": "76242525e5d938837b3be596ccd61128202ad3bebe47e38929b1a2dc4f70d923"
+      },
+      {
+        "preview": "assets/templates/editions/en/thesis-multifile-p4.webp",
+        "hash": "ea7dd475948fa4f3d558024d89b7dee449f2e0eb18d94cc74c254cc9fd74002d",
+        "thumbnail": "724b0b240528a466923155cb992df357aebe2420c1b78a677bdab352f8806cd4"
+      },
+      {
+        "preview": "assets/templates/editions/en/thesis-multifile-p5.webp",
+        "hash": "01daba9bb4ad3835712573bad548004b4e44779df397213b6b9469307cec7269",
+        "thumbnail": "e72a5585ed6361329191de57ec9ebaaac12798bf6a67f342a11e17429f62ba68"
+      },
+      {
+        "preview": "assets/templates/editions/en/thesis-multifile-p6.webp",
+        "hash": "512f46aa4d63d9728e8823765b78ee8603c245c2d4f9ebb8a3adf84dc17934f1",
+        "thumbnail": "60180904b8970a898c590d9f999388eca417a78f4ef4a3d36adcc36cc2da7585"
+      },
+      {
+        "preview": "assets/templates/editions/en/thesis-multifile-p7.webp",
+        "hash": "8e632b24b449acbb816bf2cecde84f3d83d41b3d82857a8c24956a77733516c3",
+        "thumbnail": "f34242c5b92779f372809e3e1a848aa8212322f144f823bf031014ffcfa2d756"
+      },
+      {
+        "preview": "assets/templates/editions/en/thesis-multifile-p8.webp",
+        "hash": "7f18ba60b29884941b066537fa5e0dad898102220628ee1b95e5c6f5afe3e2e4",
+        "thumbnail": "f1122a9dec7aae959de415f3584a830b7e2f00df725c37eb8ccdeaabb2c26de0"
+      }
+    ]
   },
   "assets/templates/editions/en/thesis-proposal-zh.png": {
-    "source": "af8a9b183cc8efaf47f7232bf5672794eee375ae33a0aa29ed79455d5bd98acb",
+    "source": "d7dec7aa11ca279fc5e0d19bf653b095fecb4f3adafd1f2676550b002644d815",
     "preview": "5aa0a3e8ca9f96858d2832e48809a675a733b1cd6691579aa576b1b19d9557c0",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "d63e75bb123dfc01cb308ad740351ee9ac62ca1f04e3d60c4468949b26b4e9ae"
+    "thumbnail": "d63e75bb123dfc01cb308ad740351ee9ac62ca1f04e3d60c4468949b26b4e9ae",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/thesis-proposal-zh.png",
+        "hash": "5aa0a3e8ca9f96858d2832e48809a675a733b1cd6691579aa576b1b19d9557c0",
+        "thumbnail": "d63e75bb123dfc01cb308ad740351ee9ac62ca1f04e3d60c4468949b26b4e9ae"
+      },
+      {
+        "preview": "assets/templates/editions/en/thesis-proposal-zh-p2.webp",
+        "hash": "0e57ff93fd17759f7231ef8e8d0122490267939d8fb4164a15e2332a47e22a01",
+        "thumbnail": "483ece29e5aa6eda4bb03e2da356fc2ad14bf52e1abd122c614adbf14ae8f5a9"
+      },
+      {
+        "preview": "assets/templates/editions/en/thesis-proposal-zh-p3.webp",
+        "hash": "a41a0f921b4f057d3a6b6b1d5dcc78ca182205e9f374736731d3f922dcac544f",
+        "thumbnail": "18c9e1c9f11c9ddc459a8f0704167aba03203ff0c60fadd8640079666b98f4e7"
+      }
+    ]
   },
   "assets/templates/editions/en/worked-solutions-zh.png": {
-    "source": "aeaba9d87dee707265cef88edbf25c0b1f1ca74e95cf795103f91efe3ebc8815",
+    "source": "5c43f4dfbb138c5495250688a15c1928b4b9dc8ad0c97783c13434ba2fe5b9b1",
     "preview": "e7a72c639bbfa88a751c920ced95b5141bd29282f1ad3da3028eb7cf778110fe",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "8dbe1967ac1f9b369f28d43d3790a496e44fc93bb7d83ce5f57c8018f2a037d1"
+    "thumbnail": "8dbe1967ac1f9b369f28d43d3790a496e44fc93bb7d83ce5f57c8018f2a037d1",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/en/worked-solutions-zh.png",
+        "hash": "e7a72c639bbfa88a751c920ced95b5141bd29282f1ad3da3028eb7cf778110fe",
+        "thumbnail": "8dbe1967ac1f9b369f28d43d3790a496e44fc93bb7d83ce5f57c8018f2a037d1"
+      },
+      {
+        "preview": "assets/templates/editions/en/worked-solutions-zh-p2.webp",
+        "hash": "6981f35a4d6a16fde4cd3aee5edac8aaa1c782a10bbc841e56d7249551aeb978",
+        "thumbnail": "78172f00b71ced211023eaa35100ddd074e91bcb9821bcd9952aae3b676ae0db"
+      }
+    ]
   },
   "assets/templates/editions/zh/academic-cv-en.png": {
-    "source": "d3b452de0dc542105436875cc1639021e24f8b34045af9e9525f1d793f785bbe",
+    "source": "19042fbccc39866f0a6e3a633e666d1871cb31798f53d64bd248f15d8efb84ff",
     "preview": "47a985787817cc98d654468c2362a960dd52cce0457048a512f4df27995ec4d4",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "d06fd368af36cb536ec7a169ecbafdbafea4645c659e8d04a4aae8fe9a9e4698"
+    "thumbnail": "d06fd368af36cb536ec7a169ecbafdbafea4645c659e8d04a4aae8fe9a9e4698",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/zh/academic-cv-en.png",
+        "hash": "47a985787817cc98d654468c2362a960dd52cce0457048a512f4df27995ec4d4",
+        "thumbnail": "d06fd368af36cb536ec7a169ecbafdbafea4645c659e8d04a4aae8fe9a9e4698"
+      },
+      {
+        "preview": "assets/templates/editions/zh/academic-cv-en-p2.webp",
+        "hash": "84c8decd4bee4218525f00be1e153458099e80f1e3da9b1a661081263e466b62",
+        "thumbnail": "23c95cb85b5bf1e063f020215eec32c198354830c4f5087f9eae67d993c35770"
+      },
+      {
+        "preview": "assets/templates/editions/zh/academic-cv-en-p3.webp",
+        "hash": "214e1183df7ae5ecf9b242e1b262bcb127758a7adb8ff9765386d3ef1735cb94",
+        "thumbnail": "9ce6efe40a751504e01a80e4ed65b7acf7d898e468549aae7d8e64035a5d1dd8"
+      }
+    ]
   },
   "assets/templates/editions/zh/archive-preprint-en.png": {
-    "source": "b40ce7447fb6d19d3467180804c616c2e8612fffbba486a35d95c7e4c2c80395",
+    "source": "5531e5b39b621f060557a7bf63578c5a054e00c8cd5cb21fda65a4319f198aa5",
     "preview": "7cabab05c5d7b70b276c6f1fd5922a71c27f5fc5e20ae56ef0eee783b297f7c7",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "eb632f401b35fb1cf46a1d220c8a52b39b9be3ce73e7cd598ec966a156a47c0e"
+    "thumbnail": "eb632f401b35fb1cf46a1d220c8a52b39b9be3ce73e7cd598ec966a156a47c0e",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/zh/archive-preprint-en.png",
+        "hash": "7cabab05c5d7b70b276c6f1fd5922a71c27f5fc5e20ae56ef0eee783b297f7c7",
+        "thumbnail": "eb632f401b35fb1cf46a1d220c8a52b39b9be3ce73e7cd598ec966a156a47c0e"
+      },
+      {
+        "preview": "assets/templates/editions/zh/archive-preprint-en-p2.webp",
+        "hash": "0b623384c98a40ac9e8c6c4812ae2a25c97e9cc1204e36292fa907bc56035368",
+        "thumbnail": "4c85b023cc3f57a34a56651eb5314ae3b3d169ebe7e4b8dc0debd1d26331888d"
+      }
+    ]
   },
   "assets/templates/editions/zh/book-xetex.png": {
-    "source": "be94544f2de8d85583f5b2c9e643feb8de5e8675d42de5fac051c65c3faad290",
+    "source": "d34743a2ca496122553c347bbafc2e35087a92c6a2cca00b9bd5f7d176aa711b",
     "preview": "d7b38f30a164a5aad7343166ccc5c7499473c98cc8020e0bb73e147f1251c563",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "e444a497471e98e380c1c34f584cb1e1215b54002751c9f6406768f02f131709"
+    "thumbnail": "e444a497471e98e380c1c34f584cb1e1215b54002751c9f6406768f02f131709",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/zh/book-xetex.png",
+        "hash": "d7b38f30a164a5aad7343166ccc5c7499473c98cc8020e0bb73e147f1251c563",
+        "thumbnail": "e444a497471e98e380c1c34f584cb1e1215b54002751c9f6406768f02f131709"
+      },
+      {
+        "preview": "assets/templates/editions/zh/book-xetex-p2.webp",
+        "hash": "2b5da3a070cc95311a80395adc996b5cbb9716c53329f76ac4b33b7694fe7c4e",
+        "thumbnail": "0733e313384d48a1f27c166249a9b76100764f13c40fc0025146a693bd478dde"
+      },
+      {
+        "preview": "assets/templates/editions/zh/book-xetex-p3.webp",
+        "hash": "20116507635016fe147da2b9fe1cddfbd35827f7d1105bada56712c1d999274f",
+        "thumbnail": "174bc2fd210b71635e0e0682dd1a363daad329c20d220f697bf73fc74a8ff50c"
+      },
+      {
+        "preview": "assets/templates/editions/zh/book-xetex-p4.webp",
+        "hash": "684e0fcf6cde09291d6008593322937d8c7a5add47c88e4efe5a4a4a652ce0a0",
+        "thumbnail": "f6a13108052b9eabda7fc4bfbb19c778359498615b3d04d8c9bbe7aaab282a79"
+      },
+      {
+        "preview": "assets/templates/editions/zh/book-xetex-p5.webp",
+        "hash": "a6891dbdb310e69ba420c77ef745be5438ba7326f14cc98177b8e59bf38c98bc",
+        "thumbnail": "2139a43b2d94a144298a9671fb0f49b045d90ba8d0789c9e4e3f0536c8b50a75"
+      },
+      {
+        "preview": "assets/templates/editions/zh/book-xetex-p6.webp",
+        "hash": "cbc94cda7dacc7c915861e2f0bc320958d8f960edb509083bac2ee05bf61d4a4",
+        "thumbnail": "2ed48fc93de1eb939dc212bd9817e657f7d3ab4db27adc02a0e3174dfc77d0ed"
+      },
+      {
+        "preview": "assets/templates/editions/zh/book-xetex-p7.webp",
+        "hash": "e3521a502afc26bf1ee625675814e6a40a6e7b4b9cc2f33c62b234a03404db1e",
+        "thumbnail": "88ff45db4597d8ed0ba3a67d07a7ff7b2f273818526c33579d48b86345fb7ef4"
+      },
+      {
+        "preview": "assets/templates/editions/zh/book-xetex-p8.webp",
+        "hash": "8686cba2481c8a98265021010fb5ba8afce894574be86084deab4ec9adc3cf98",
+        "thumbnail": "1ec317186ce6f1bd615342442e457a7212d5aa3b2cf17c5ccb9f57c654cdbe1f"
+      }
+    ]
   },
   "assets/templates/editions/zh/combinatorics-note-en.png": {
-    "source": "0fbdb60508dbd90ce6aeb75167df7a5ebf2eaa829a8962a0b77f9ff6d0de0f13",
+    "source": "26a44cc2fbbeff0283c7040f9a17e118e51a7b542348e0f669d03c9fbc7c42ca",
     "preview": "772f51693738e241ddad1d4b51c1185d0fbb52c053af268f3f43ff923f8efbe7",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "851e375251de0ec183df59fb0644fcda582c1b2f137e47b817c019b851871687"
+    "thumbnail": "851e375251de0ec183df59fb0644fcda582c1b2f137e47b817c019b851871687",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/zh/combinatorics-note-en.png",
+        "hash": "772f51693738e241ddad1d4b51c1185d0fbb52c053af268f3f43ff923f8efbe7",
+        "thumbnail": "851e375251de0ec183df59fb0644fcda582c1b2f137e47b817c019b851871687"
+      }
+    ]
   },
   "assets/templates/editions/zh/cs-lab-report.png": {
-    "source": "c744f9f1328f2d31d1bae705bf51721b992f76003234fc535f551a046fc5f991",
+    "source": "9069f45cff6b78029f8f5c25533674ca709c01f1d04cbda8e0c2339c5bb7e564",
     "preview": "d8dd62683b5a4a717e8afcdbc2e3eea5e91a622489519b34e2f826c2a951abb0",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "cc19b66a7867ef7ba3df207ccd569dc4e9b86d0b30252a64cb25627783dd99eb"
+    "thumbnail": "cc19b66a7867ef7ba3df207ccd569dc4e9b86d0b30252a64cb25627783dd99eb",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/zh/cs-lab-report.png",
+        "hash": "d8dd62683b5a4a717e8afcdbc2e3eea5e91a622489519b34e2f826c2a951abb0",
+        "thumbnail": "cc19b66a7867ef7ba3df207ccd569dc4e9b86d0b30252a64cb25627783dd99eb"
+      },
+      {
+        "preview": "assets/templates/editions/zh/cs-lab-report-p2.webp",
+        "hash": "0d5db1a338a06b5e1b4c4f577a6404d9fb8ef8039cb8136dfba6b7594506c0df",
+        "thumbnail": "2bbdff6dea08045e078972448d0981d61de3643135398d274320963fbb1ab1a9"
+      },
+      {
+        "preview": "assets/templates/editions/zh/cs-lab-report-p3.webp",
+        "hash": "6dfa40c28272a63baaa9583cc84f174d41ddfa6714e2ebc9ba707466862699fa",
+        "thumbnail": "319e71b7c99c2655ad128ba29d57c0370c00531dccc14a6f5c40b1c02a4384dc"
+      }
+    ]
   },
   "assets/templates/editions/zh/extended-abstract-en.png": {
-    "source": "f458001577c4dfb7ba033b97260351a88f36c9213f5770742b1734511cde6a41",
+    "source": "61ce2f96fb05017bb61ed8bbd7116f1df15d3334e3e714a568fc18b4ede23734",
     "preview": "da6b24407972676609996d016a86a19ef2f45f4346f40b81e0ca8a71cc574386",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "25554d31d6a81989c96571b308d44b1d7e237c62d3f1306fe2508448fe2a3641"
+    "thumbnail": "25554d31d6a81989c96571b308d44b1d7e237c62d3f1306fe2508448fe2a3641",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/zh/extended-abstract-en.png",
+        "hash": "da6b24407972676609996d016a86a19ef2f45f4346f40b81e0ca8a71cc574386",
+        "thumbnail": "25554d31d6a81989c96571b308d44b1d7e237c62d3f1306fe2508448fe2a3641"
+      }
+    ]
   },
   "assets/templates/editions/zh/formal-letter-en.png": {
-    "source": "bcbbffee32de6b3660fbb65762505fe73d852b306c62fde0827069b33e849788",
+    "source": "c8e44fc223c0f0ff772c16f20789250962fad356e0242cfb93a4f722752dbebc",
     "preview": "c137df973837e2eda4a41a4804b53b9bedc2bc56e7ddd01960088896e352e2f2",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "9b6b8d33efcc8a3ccb42ca5ffc2de0b036cd3d38992550c7f196cb02573d7ef3"
+    "thumbnail": "9b6b8d33efcc8a3ccb42ca5ffc2de0b036cd3d38992550c7f196cb02573d7ef3",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/zh/formal-letter-en.png",
+        "hash": "c137df973837e2eda4a41a4804b53b9bedc2bc56e7ddd01960088896e352e2f2",
+        "thumbnail": "9b6b8d33efcc8a3ccb42ca5ffc2de0b036cd3d38992550c7f196cb02573d7ef3"
+      }
+    ]
   },
   "assets/templates/editions/zh/illuminance-data-en.png": {
-    "source": "49e24f60e92ef3589803a47326cd2b3e7b374e64fb99a402f67b3b923b00418a",
+    "source": "4db3f2bcb88eb9e2a54ac242a0ea214875a7ee7803e374229491a9e4b6415c89",
     "preview": "b31b5d14b9df7fe69e83a02b248872f414bbd7dec551d22269c6bcc1e7aba92e",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "2041d9e0c473475f3eefe69a09216d181814f9e65dca9cf0d52ef6cc890cbb32"
+    "thumbnail": "2041d9e0c473475f3eefe69a09216d181814f9e65dca9cf0d52ef6cc890cbb32",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/zh/illuminance-data-en.png",
+        "hash": "b31b5d14b9df7fe69e83a02b248872f414bbd7dec551d22269c6bcc1e7aba92e",
+        "thumbnail": "2041d9e0c473475f3eefe69a09216d181814f9e65dca9cf0d52ef6cc890cbb32"
+      },
+      {
+        "preview": "assets/templates/editions/zh/illuminance-data-en-p2.webp",
+        "hash": "60e92a356f2ad7512c240c80601228857482f0a5aea7a768ab7ec6c8d5c8c8f3",
+        "thumbnail": "2aa466847a7d1c55ffa7fc1a2ab94e63a846bcd27145835947ea142da2fcfdb6"
+      }
+    ]
   },
   "assets/templates/editions/zh/job-resume-en.png": {
-    "source": "faf78d16b34abe82e9d5c611c85a6ced0c0baaad827ada4f42003420f43d7140",
+    "source": "7fd5f1a45ed5f3a748f047d33375975dabe6bde2714bc52715b9f731a4e06479",
     "preview": "8d46413222dbf172191643c4b8ca119e7366b353f50b13db67765352baed19be",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "ae84b71c150127a0944b594235f11a996348de643c5f0ac7c5daf971e6eb77d1"
+    "thumbnail": "ae84b71c150127a0944b594235f11a996348de643c5f0ac7c5daf971e6eb77d1",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/zh/job-resume-en.png",
+        "hash": "8d46413222dbf172191643c4b8ca119e7366b353f50b13db67765352baed19be",
+        "thumbnail": "ae84b71c150127a0944b594235f11a996348de643c5f0ac7c5daf971e6eb77d1"
+      }
+    ]
   },
   "assets/templates/editions/zh/modeling-contest-en.png": {
-    "source": "a5cda973f00b4863e0628ad4c4eaa98196c97c957abe5f143f4b22a793d39345",
+    "source": "602ae70c57b0a3deb9bd3e81daba695c6811e06edd2f1a96fd1cb8c964cb1141",
     "preview": "b33aa30063524f5cb031c12d40867d9e6bc422e4efbe5b9586d25e0682fc4b09",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "f052975266288d6482163be464b9e44b412cab1d2bdeb46b43a09783b29989af"
+    "thumbnail": "f052975266288d6482163be464b9e44b412cab1d2bdeb46b43a09783b29989af",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/zh/modeling-contest-en.png",
+        "hash": "b33aa30063524f5cb031c12d40867d9e6bc422e4efbe5b9586d25e0682fc4b09",
+        "thumbnail": "f052975266288d6482163be464b9e44b412cab1d2bdeb46b43a09783b29989af"
+      },
+      {
+        "preview": "assets/templates/editions/zh/modeling-contest-en-p2.webp",
+        "hash": "a1663f7e19978b157c385f9f0e2dada5f309cd44a161031c1ddada94f6928134",
+        "thumbnail": "1c53215c573524defb4eb518a39e80f28fc1f2f86463ccf8a001b4b4e1002c18"
+      },
+      {
+        "preview": "assets/templates/editions/zh/modeling-contest-en-p3.webp",
+        "hash": "fe384bb81574e811e303294d9c4684656bfcc1abdedec8cc57cc91d35160c8cd",
+        "thumbnail": "31e1e3021dbeffc36d0dd850968f5be15b671d8ea32a205e5c850119d63fe24a"
+      }
+    ]
   },
   "assets/templates/editions/zh/personal-statement-en.png": {
-    "source": "8bfa8fe1129ce06e8732e468027f0188352301e1a3d8ba3fa4105ef1726a3bb3",
+    "source": "9e4cd081d8c9047b1494e1f327996433074cda3cd6e7b412bb583a85a529add3",
     "preview": "fbfd212e8023b05ad6bdf29696191e7636939e31902b02c0a33f8bcb582c7dba",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "f0fc6bc6549de0daf540f95cf5eb76f065f92b974276df68d0e7e57fb733a3a0"
+    "thumbnail": "f0fc6bc6549de0daf540f95cf5eb76f065f92b974276df68d0e7e57fb733a3a0",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/zh/personal-statement-en.png",
+        "hash": "fbfd212e8023b05ad6bdf29696191e7636939e31902b02c0a33f8bcb582c7dba",
+        "thumbnail": "f0fc6bc6549de0daf540f95cf5eb76f065f92b974276df68d0e7e57fb733a3a0"
+      }
+    ]
   },
   "assets/templates/editions/zh/reading-practice-en.png": {
-    "source": "33db58bc14250eb5e010774abd52509f8ccba362774fc753d9f4d7c509e15292",
+    "source": "51b357d360c98b56395ab64f60e23b47464b49aa09fec1342d436d041c84a10d",
     "preview": "fc6d0a309351e5beb9e86114e4e616bac2e57784fd13c3f7db28d90e7f98a945",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "d6b024eee669a9abc6ad29c102e74122155248feec0b6fcbd485433cc02f8f10"
+    "thumbnail": "d6b024eee669a9abc6ad29c102e74122155248feec0b6fcbd485433cc02f8f10",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/zh/reading-practice-en.png",
+        "hash": "fc6d0a309351e5beb9e86114e4e616bac2e57784fd13c3f7db28d90e7f98a945",
+        "thumbnail": "d6b024eee669a9abc6ad29c102e74122155248feec0b6fcbd485433cc02f8f10"
+      },
+      {
+        "preview": "assets/templates/editions/zh/reading-practice-en-p2.webp",
+        "hash": "f30c0de048eb5f6cce55a7d141d620a2f9c83e60b05c08550eb254f541eef8cc",
+        "thumbnail": "9bef43dd4a7128ff917d7fd2e65f29ff05785f17ed0afe6cff78a22151d2178e"
+      }
+    ]
   },
   "assets/templates/editions/zh/report-xetex.png": {
-    "source": "177901d0d3bbd6d46d06cf672a83373fbd149fe25e509527e0c71ac118a97d47",
+    "source": "6d352f1b0c021e38b2c870a6aa025986825bde30aff61c65a666e038ff14c04a",
     "preview": "bdc8bff458c19f02d509ebd93ede713aa32c886827b04cfe4c12d9b024ce2773",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "833bd7ee1e1aeedf7b6e3ec9b6b17adb602d520a049c553e088b4d07e186dea7"
+    "thumbnail": "833bd7ee1e1aeedf7b6e3ec9b6b17adb602d520a049c553e088b4d07e186dea7",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/zh/report-xetex.png",
+        "hash": "bdc8bff458c19f02d509ebd93ede713aa32c886827b04cfe4c12d9b024ce2773",
+        "thumbnail": "833bd7ee1e1aeedf7b6e3ec9b6b17adb602d520a049c553e088b4d07e186dea7"
+      },
+      {
+        "preview": "assets/templates/editions/zh/report-xetex-p2.webp",
+        "hash": "7122b0efdfdc4a6ed1e43e9b31d19c4466e084988b448cdf719a22270e059d10",
+        "thumbnail": "c6cfe7d6c70d78447b0fbc028e6b3076f8c97da421818b6b0c170b79615370bc"
+      },
+      {
+        "preview": "assets/templates/editions/zh/report-xetex-p3.webp",
+        "hash": "fd338aa531a470e2d47f082b9bacd4bff74c6324e53b7b1dc79e23c75392fc21",
+        "thumbnail": "036e6118c1d6b0f3771a9f50b959008569decb1961214909f9f054e419d3b5c4"
+      },
+      {
+        "preview": "assets/templates/editions/zh/report-xetex-p4.webp",
+        "hash": "2e17709e1a25a67f01687902e54dadab91081e976293e6462d6bfdb23c263f4c",
+        "thumbnail": "bb6f964d70a382b0755016ef17ee689ffedc92ec1dad7812059f643e66ce7882"
+      },
+      {
+        "preview": "assets/templates/editions/zh/report-xetex-p5.webp",
+        "hash": "7e73aa15decc39ab7b8a63e6f8bb5f966f2fbb5e7f34b6386dc97c2264029989",
+        "thumbnail": "0fc8150fc8fafb76d9a62dcaf112c66013bfbbfaa590c23e8a9f8b6cec620508"
+      },
+      {
+        "preview": "assets/templates/editions/zh/report-xetex-p6.webp",
+        "hash": "3f01c0b8873a2c35fe81df9d9c804788bed277833d5cdb7bf995bd8b08f1db7f",
+        "thumbnail": "a24879e875afdab9411ba9455a542e6480609cd6c61659a324b1f751037f5f5a"
+      }
+    ]
   },
   "assets/templates/editions/zh/research-technical-report-en.png": {
-    "source": "ff6cc086ccfd81b04a150e91bc6a0eb91e064475dbe85d388f1093f41d4a8e3e",
+    "source": "875f5a7eff5b3fa5bca7340f3cba6e83c4d53176eeb33320ac445dd2552e29b3",
     "preview": "60dbff74cbbe7d92992cd18166e1ab9c8f3f8e50accdde1a0abf8c5697ff3c0e",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "b9690e3b723bd5e94ee8e5c17f0fc8305efdb1c7960c94fd7c30b5f68755dcc9"
+    "thumbnail": "b9690e3b723bd5e94ee8e5c17f0fc8305efdb1c7960c94fd7c30b5f68755dcc9",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/zh/research-technical-report-en.png",
+        "hash": "60dbff74cbbe7d92992cd18166e1ab9c8f3f8e50accdde1a0abf8c5697ff3c0e",
+        "thumbnail": "b9690e3b723bd5e94ee8e5c17f0fc8305efdb1c7960c94fd7c30b5f68755dcc9"
+      }
+    ]
   },
   "assets/templates/editions/zh/senior-thesis-en.png": {
-    "source": "d248d4d330b9b5be7f0ec826ce1788bab9a9703c68d69b980335f1cb80baa277",
+    "source": "1956989492b047db70524a0f617d3fa7279571cac41e856a7aba4e76faedb9e9",
     "preview": "f866e331e1be29f20959b12f370b9587c1a8a3d9e7af81eb0f28351bc82ccfba",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "e2cd3c528b61f7aa47f6588ae496d774e856c021668c3aad1f4fff74739e8002"
+    "thumbnail": "e2cd3c528b61f7aa47f6588ae496d774e856c021668c3aad1f4fff74739e8002",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/zh/senior-thesis-en.png",
+        "hash": "f866e331e1be29f20959b12f370b9587c1a8a3d9e7af81eb0f28351bc82ccfba",
+        "thumbnail": "e2cd3c528b61f7aa47f6588ae496d774e856c021668c3aad1f4fff74739e8002"
+      },
+      {
+        "preview": "assets/templates/editions/zh/senior-thesis-en-p2.webp",
+        "hash": "364c2f53b98847b6d4c51a83145b272df5817aa0967241a5e4b123a817b9cbff",
+        "thumbnail": "9f3284d2b6bdfbec2b90c5e36f494abdb93b745a2deeca0a9ebec6ebc74c5951"
+      },
+      {
+        "preview": "assets/templates/editions/zh/senior-thesis-en-p3.webp",
+        "hash": "0cb6537923704cea0611203d7e556961c848d457abbdff1c846a5d8b796f2bef",
+        "thumbnail": "76e70c9015563c9dc4e91a3bc836cdc4af2d95c5ca9e66124d2aa52ea302b126"
+      },
+      {
+        "preview": "assets/templates/editions/zh/senior-thesis-en-p4.webp",
+        "hash": "07dc796c1382b653afc20d561a3c0abbe20739e0a45756f2565d5edccca13f7c",
+        "thumbnail": "412756772cf754d8b2c1e99c1f0734571e731a6ee722ac3e41a8e281ea4e42f6"
+      },
+      {
+        "preview": "assets/templates/editions/zh/senior-thesis-en-p5.webp",
+        "hash": "5526b9ceb738683b96bb1b97e8b73733b8961d9df7f44ffa6b77eca0c903a8af",
+        "thumbnail": "2e5a11beb3e8cd9bcbe43399e7b543ba7f7e8cbdd128a2fe3f793bd477321c87"
+      }
+    ]
   },
   "assets/templates/editions/zh/twocolumn-paper-en.png": {
-    "source": "5141decd35d4b49e35f72b287798983de0c060126ae349573ecf1a77f7b6f175",
+    "source": "8fd1d86c96d5a9a4ad1e15fea97b376a2e629a83c5b68cfd6ffe3e7adc2928c1",
     "preview": "f3690be594e7150cdda23637b2522cc329516cd36b2b8b19f8e00fc16556bfb1",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "65d9579a2b8dd26091a06a9371a46ecfe770f8f44760e9470826a550b55d7f95"
+    "thumbnail": "65d9579a2b8dd26091a06a9371a46ecfe770f8f44760e9470826a550b55d7f95",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/zh/twocolumn-paper-en.png",
+        "hash": "f3690be594e7150cdda23637b2522cc329516cd36b2b8b19f8e00fc16556bfb1",
+        "thumbnail": "65d9579a2b8dd26091a06a9371a46ecfe770f8f44760e9470826a550b55d7f95"
+      },
+      {
+        "preview": "assets/templates/editions/zh/twocolumn-paper-en-p2.webp",
+        "hash": "4c40bc860b3d8d36dabe3cb16713b5d4b8bf9e7662e4b043c9e149de4da62d85",
+        "thumbnail": "70001d046914f849d8d55b56f843f5f7d07300088da1d173cf51a306221595bb"
+      }
+    ]
   },
   "assets/templates/projects/academic-cv-en.png": {
-    "source": "d0961b87cb8d06b3556521fafd2cf656d22a6ebf3f118356b613cdf8a69c6aee",
-    "preview": "a69e39ca2dfc9d345bf772f4a108487e27e62c4c6ef434c8d61fdc82dff8bb69",
+    "source": "5dabaf0375b000c13a3769f7cdc5860ef340b8a5d9d66f734e8e48c152e1d95a",
+    "preview": "71ecfc2d3b593223f827c0e345f1d861c094ef6843977e80256f06a686ff4d3c",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "912d14f94ce6b71d6f38d217dd3e5aea175042fe389567e1937c61613c28bec8"
+    "thumbnail": "fca15f1db3c9dab669a24d89f49bf50ff9b982f1e902f39dfa344a93e8be93b9",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/academic-cv-en.png",
+        "hash": "71ecfc2d3b593223f827c0e345f1d861c094ef6843977e80256f06a686ff4d3c",
+        "thumbnail": "fca15f1db3c9dab669a24d89f49bf50ff9b982f1e902f39dfa344a93e8be93b9"
+      },
+      {
+        "preview": "assets/templates/projects/academic-cv-en-p2.webp",
+        "hash": "95249f5eea364f0634f8e8e1c0179766d209a83e7213fb8a69d7e65b64262ec0",
+        "thumbnail": "2785ccd09c52b4f4d6be4191dced18ba169385f0c6d8c71ad8c2910ed874191a"
+      }
+    ]
   },
   "assets/templates/projects/academic-paper-zh.png": {
-    "source": "3b1ca63962191db329a60bbd7f4e999541dabcb86eda9660ae0af0d3b1fcd85e",
-    "preview": "97abe9e38e9388a99bb07cf2c8d44f03e74c72b429b39716a6f024de1865c1ac",
+    "source": "4f3d6dd67be607019aa0ba99f773b5c3e9bf9492c3a0c7de7f03cbf445f104fd",
+    "preview": "96c4357f7c00c7b3a4ec21e6309c4bf8c92d8a32bf5c3f341c02dd78295d3d0e",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "a6bfddd904d60a5ed1e4a4eb382f268b659a40f9bf831f7eb1646212d2d304dd"
+    "thumbnail": "78fcf82adb71a1e81cbd0c56baf4e665d9f10f955ef48536a011e20decfd2d17",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/academic-paper-zh.png",
+        "hash": "96c4357f7c00c7b3a4ec21e6309c4bf8c92d8a32bf5c3f341c02dd78295d3d0e",
+        "thumbnail": "78fcf82adb71a1e81cbd0c56baf4e665d9f10f955ef48536a011e20decfd2d17"
+      },
+      {
+        "preview": "assets/templates/projects/academic-paper-zh-p2.webp",
+        "hash": "77744465fe615d0dacb381108234b09ac64ca37e9c0bdd328025c147672d1a50",
+        "thumbnail": "baa8c71e5c1ce91f5971207a8e415655694fa9acad767e42d3d86f402be34967"
+      },
+      {
+        "preview": "assets/templates/projects/academic-paper-zh-p3.webp",
+        "hash": "b2d59aaba592066617997682ebe555fcd385c348f85825d873217aaa580be742",
+        "thumbnail": "c22f2f15efd09d2020e5d70a9673097d63aa739675206062de40ec744f144ceb"
+      }
+    ]
   },
   "assets/templates/projects/analytical-chemistry-data-zh.png": {
-    "source": "f62462c494c210590f699630053a76dc3c566a1021e4eb224faee0f7db85cc2b",
-    "preview": "a3e6c0b4d1bb6505cf9144fe74ddf1197c1f9b5ee234e1282e337d981ab23df2",
+    "source": "47a768ac36efc39dae724f5dc1af0e274e9042cbde8ecda92d11b002735f2635",
+    "preview": "cbb93112d5039a407c7ab67712ef17b6b6258b1e5dd483706da58b017ca6daaa",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "3dae478879303c849d12389db54f613e95d26f42fe97f110fa9df53a0904ff41"
+    "thumbnail": "fcf572441a1205523eac1957b37362ff5f71ebca5f7a018db672cdc748c30f54",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/analytical-chemistry-data-zh.png",
+        "hash": "cbb93112d5039a407c7ab67712ef17b6b6258b1e5dd483706da58b017ca6daaa",
+        "thumbnail": "fcf572441a1205523eac1957b37362ff5f71ebca5f7a018db672cdc748c30f54"
+      }
+    ]
   },
   "assets/templates/projects/archive-preprint-en.png": {
-    "source": "0fca704df2c35dc2d77f5bfa388d6ea60505c69c5a3a91ca3084417b512f3172",
-    "preview": "3d001c4040d55a8e87332cc121862cc152a6c65e52a557a92ef7709f62c5f618",
+    "source": "b574b4d82e295d9e586c618c1ca3e5e2b96868dbf78cf143e6319b0ada50a4c7",
+    "preview": "c0025ba8ddc3e436b1e6eff545bdcdf0addb9916a15a4f695fd08752f5f48b42",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "0d3552b08097511d06768050518328e95fc106dd044a6a7af4afacaf89fc974c"
+    "thumbnail": "ddc820c9f27a81af23c887e41a17617f45f8f9512c4b3da8e0e7996b1e794022",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/archive-preprint-en.png",
+        "hash": "c0025ba8ddc3e436b1e6eff545bdcdf0addb9916a15a4f695fd08752f5f48b42",
+        "thumbnail": "ddc820c9f27a81af23c887e41a17617f45f8f9512c4b3da8e0e7996b1e794022"
+      }
+    ]
   },
   "assets/templates/projects/bachelor-thesis-zh.png": {
-    "source": "8fa337fbdaf89a4932c3a3b89b3ff7f70e237beb2ed9f292a28c6233197fdbc1",
+    "source": "4ff36f9d2e1c752c347ec463b68f16a9979f9f10360e4f49fc0818c2c34518aa",
     "preview": "c8ce2709b4890b333f8bd6549499747aaf072775411a64edb0f13009aa0ce500",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "c2bffa4eecbab6de7e849f6b11a0d6152dbb1a0767881e8b626e6a4f0f08ab86"
+    "thumbnail": "c2bffa4eecbab6de7e849f6b11a0d6152dbb1a0767881e8b626e6a4f0f08ab86",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/bachelor-thesis-zh.png",
+        "hash": "c8ce2709b4890b333f8bd6549499747aaf072775411a64edb0f13009aa0ce500",
+        "thumbnail": "c2bffa4eecbab6de7e849f6b11a0d6152dbb1a0767881e8b626e6a4f0f08ab86"
+      },
+      {
+        "preview": "assets/templates/projects/bachelor-thesis-zh-p2.webp",
+        "hash": "11e79067966a47d49ea2d8723ffb918b33996e17209d777f6e0b836648677830",
+        "thumbnail": "413fb1d0278028ceb67fc0a7999177692a82ffd5a0275c91419a65dd425e3f4e"
+      },
+      {
+        "preview": "assets/templates/projects/bachelor-thesis-zh-p3.webp",
+        "hash": "bc6d9855d53bc3246cfb13e156defa18588943289a147e020fe75df50bd39cfd",
+        "thumbnail": "2a2301d05a35299bdec17a5361420191e4ad19bffb7bb544c0e8948c0bc3f2d0"
+      },
+      {
+        "preview": "assets/templates/projects/bachelor-thesis-zh-p4.webp",
+        "hash": "0d3355370eb3e10e1fd4bc7f1bafe624c722e614012c68dc4ffb8b30f8acba3c",
+        "thumbnail": "05518f3ce9daec3d958fed132157a4d33b5a42dd932dd6ce6d09d4a7f17694b8"
+      },
+      {
+        "preview": "assets/templates/projects/bachelor-thesis-zh-p5.webp",
+        "hash": "d45ab21e074087b6c8e3be6306d646365cd560c5cb9ae4e2d10a2341cbe91ffd",
+        "thumbnail": "656dfca0635fba5b88bd8d8672e4d03ced9e0c7dca06e870d177e352e0de79f4"
+      }
+    ]
   },
   "assets/templates/projects/business-plan-zh.png": {
-    "source": "971013aa8e371bdaba27465f5f499d1b5b6d380f363c7f437e0cd2944320fe4c",
-    "preview": "f95035ae8e25d812f7bf83449229d3a9ed824f81e73145d0e4e51245b2f2b7ca",
+    "source": "da5e6b16e2fdd4cdeaaf625b196a456644d65b2f40c10552fa31daa8dea49f25",
+    "preview": "76ef1c437ddaa9f63084725f6673259941c03fb6deb651ce67704617b361a6d3",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "38cd4bc24ba38c584722d18b55f070989cb91a135b480b635e565d8080058dd6"
+    "thumbnail": "775cb7cb00203b175cdd56f51022e7a2b6021bc42e8df590b4afba4bd65a1f12",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/business-plan-zh.png",
+        "hash": "76ef1c437ddaa9f63084725f6673259941c03fb6deb651ce67704617b361a6d3",
+        "thumbnail": "775cb7cb00203b175cdd56f51022e7a2b6021bc42e8df590b4afba4bd65a1f12"
+      },
+      {
+        "preview": "assets/templates/projects/business-plan-zh-p2.webp",
+        "hash": "b64260f939ce9b1c918890ce27f2d2b927204978b795957b324d9a77b9623aca",
+        "thumbnail": "fae1991ed6afff1e940b293e0c19a36e8454ea1c0bb3538bfc1f726a746f5850"
+      }
+    ]
   },
   "assets/templates/projects/calculus-notes-zh.png": {
-    "source": "de3b3d0a7b783769b1ca252404ac130417c041c59297a23048b1f52398771579",
-    "preview": "7850e54b2e2fb01598b1fd6e5614eef0bc4e81389e3fb034924cadb83865c577",
+    "source": "f5c6a470d5293ca119ca717d2b1bc4c9e45439c5c0434592ca6142dab66ef0a4",
+    "preview": "628530cf41e4fccb5e234a607fe1c111abcf0967914d0f3a2fc539829d451f0c",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "036ca6f3f4828b6d411ed7db54b08639619943aa461d7a4fcde9254056baa633"
+    "thumbnail": "9ec8cbda3e60e9dfdd7e7a5ef25fbf9d420dc37110b59c89c79df6e74041193f",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/calculus-notes-zh.png",
+        "hash": "628530cf41e4fccb5e234a607fe1c111abcf0967914d0f3a2fc539829d451f0c",
+        "thumbnail": "9ec8cbda3e60e9dfdd7e7a5ef25fbf9d420dc37110b59c89c79df6e74041193f"
+      },
+      {
+        "preview": "assets/templates/projects/calculus-notes-zh-p2.webp",
+        "hash": "000e82a98057688247d07082e09f4dd7f46dfd82f7e42f3bf829d786b250e52c",
+        "thumbnail": "dcbbfc919c8c55164a3d339346c4d4f2398019fe336fb7e341a16c73fb92bac5"
+      }
+    ]
   },
   "assets/templates/projects/circuit-lab-zh.png": {
-    "source": "920c38ad05d2f33debb8f69a830591dd62030d1cbfae53b92375ec5a5cb734f4",
-    "preview": "f6e76c626682c16f4fb861c8795718676d135560480e0468bccef2c2f29333a1",
+    "source": "f7e42b7e76d19030d1d736584e45ebfc937c13e3c83e6258f504ce0ff71ed121",
+    "preview": "cd05370511a7f91cc705eeee2b09c732f5c1beb2556bcd60d960aa93101a1b6c",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "a8bcfd81b9f91cdd7165ccdae097af22d1776f00a6c782ea68a4ac6c07a5693f"
+    "thumbnail": "70c2743c4313874894158b9a67cf47bc970341c5d4bdaf283c2dd8129357cd3d",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/circuit-lab-zh.png",
+        "hash": "cd05370511a7f91cc705eeee2b09c732f5c1beb2556bcd60d960aa93101a1b6c",
+        "thumbnail": "70c2743c4313874894158b9a67cf47bc970341c5d4bdaf283c2dd8129357cd3d"
+      },
+      {
+        "preview": "assets/templates/projects/circuit-lab-zh-p2.webp",
+        "hash": "2769d22e69d83f3baea6ce050d51e5b648b952feae33a48bf28314fdc8b7a609",
+        "thumbnail": "2566234453debacf4985aeabe4a452298fc8563b7114c680c5852ec870f45e99"
+      }
+    ]
   },
   "assets/templates/projects/combinatorics-note-en.png": {
-    "source": "2d614b9a90c2b83227f56c11dc143d2fb3a1f70451182f54176938b88d1455f2",
-    "preview": "c1f41010cde571d218ef0b0fad3dc54c4b0f7d4ae6c5cc6d780ec433bbe7b504",
+    "source": "7117a2cee2cc0d26255ea9b524e0e048bd0b59d0bf156211e40ae59d8c460c04",
+    "preview": "fcb2e648cfe443b9b70b77e0ed0f42b7b826b8685831d3801de968458ab48317",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "de769041724cf1ce24b431ebd93863d43c12063afd26ec52b15dfbbeb8e11d2e"
+    "thumbnail": "c21d8f26903a80138fa0223bd909852ad5f6a944ffd4e67e8453564353ec0865",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/combinatorics-note-en.png",
+        "hash": "fcb2e648cfe443b9b70b77e0ed0f42b7b826b8685831d3801de968458ab48317",
+        "thumbnail": "c21d8f26903a80138fa0223bd909852ad5f6a944ffd4e67e8453564353ec0865"
+      }
+    ]
   },
   "assets/templates/projects/communication-signal-lab-zh.png": {
-    "source": "29c0176202879828a8edab4b3bab56b587eaf66424ad98245441ba42f12cfbe4",
-    "preview": "84c5cad6b17beeaa8456699dafcaf41085e37691df0e1d7f2df8c19663622eb1",
+    "source": "7439d0d63377dfed0d008709c532bf777dde10b0134cf28e8422f37a5e612d29",
+    "preview": "edb80a0d30fbdcbb42db219621e4f75c458cc7be3346a977c38da0c0a22edf54",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "064c05ac7a4548de130751b45c81f1ce6b50bac86354cb33fd5a60b81d3f5071"
+    "thumbnail": "7991ede34edabd9c41a33d836e4408f51f2f804538ede99a37de86d98f3ec793",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/communication-signal-lab-zh.png",
+        "hash": "edb80a0d30fbdcbb42db219621e4f75c458cc7be3346a977c38da0c0a22edf54",
+        "thumbnail": "7991ede34edabd9c41a33d836e4408f51f2f804538ede99a37de86d98f3ec793"
+      }
+    ]
   },
   "assets/templates/projects/course-exam-zh.png": {
-    "source": "2d918282b71320e12d3c899251676af92168b89ebde6b9c2a7d3a5268be9f5be",
-    "preview": "f8b57a30e25be770714753cc600e881503412b0cb2837aed3590f3c28c5006ac",
+    "source": "5e75f8b0d74a9de0c7787c5290019de07f4ff32905b7593266dda05d83cf8454",
+    "preview": "a1d6180572266558c44deefb77e2e78d79f3c7aa9a19ad2f952b5ec1bc283d0e",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "0c8025247048e78ca5132c02e5cc36952a4e419e4fb8e107c9a1ae816d45a5f6"
+    "thumbnail": "57b6ac04614c0567e8fe3bb2481c43e2a4f020635939613f444aa40956740fbc",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/course-exam-zh.png",
+        "hash": "a1d6180572266558c44deefb77e2e78d79f3c7aa9a19ad2f952b5ec1bc283d0e",
+        "thumbnail": "57b6ac04614c0567e8fe3bb2481c43e2a4f020635939613f444aa40956740fbc"
+      },
+      {
+        "preview": "assets/templates/projects/course-exam-zh-p2.webp",
+        "hash": "7e3e57a2063e714af3812180040b6d88a3cdfb634b1120f8fe6ed35762b1fa34",
+        "thumbnail": "8574fec8935e6011b73412c534b348144fd321c32b6d03f3fb7a87818f18e65a"
+      },
+      {
+        "preview": "assets/templates/projects/course-exam-zh-p3.webp",
+        "hash": "5bedde7b6dbfda0a8fb549bdab846c00a35358dc50c1fc6d3dbb8c59a3ae84cd",
+        "thumbnail": "1ffcd92adba5b94ab2343aad99f3d519912b365a7c061d36207fe6cd62a3b4f4"
+      }
+    ]
   },
   "assets/templates/projects/course-textbook-zh.png": {
-    "source": "d48278e7d6f06f250151cb4e9bc104cca4ff733dc284cfdd1afae5fcd5021d04",
-    "preview": "ff54bf808b4068338d5d69f1d12cf43e91873b97a29aec615a5a3b6536c47e3b",
+    "source": "9fddf03f345b756a4c10892ba3dd172b9d6598dc3a7510e13c27caf8bc461752",
+    "preview": "a2a5e2ddad617f126460817dc5d6bfb038c95d1c4bb0d3dc02647edbf2dd4c9c",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "7a83ebf15dd5f2c7b2d1d9aca79c527bd181f0b9075caf2fee5830a13b124436"
+    "thumbnail": "1abc2049da9aaefcc6c04c7328c9b81c41df67f4d287ee09bb5b0271f7d25c1d",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/course-textbook-zh.png",
+        "hash": "a2a5e2ddad617f126460817dc5d6bfb038c95d1c4bb0d3dc02647edbf2dd4c9c",
+        "thumbnail": "1abc2049da9aaefcc6c04c7328c9b81c41df67f4d287ee09bb5b0271f7d25c1d"
+      },
+      {
+        "preview": "assets/templates/projects/course-textbook-zh-p2.webp",
+        "hash": "1e4afd9f527fdb848cf856878ea85e7485867f26542b3965c4899954c68bc914",
+        "thumbnail": "4e3bd6d2af18eb91cb2562bf6fd94bef73354afa46c09fb36755381c35466f35"
+      },
+      {
+        "preview": "assets/templates/projects/course-textbook-zh-p3.webp",
+        "hash": "f548dde0bc21471c5abf836465266d15bc1f46147aafa8957238c93cca866be2",
+        "thumbnail": "7ac337a78768a55f025902ce57a7184365a45e5ea6a038ce2c9df9f39e92adbe"
+      },
+      {
+        "preview": "assets/templates/projects/course-textbook-zh-p4.webp",
+        "hash": "8ed3846d5c13e05a4d2fde3ea533969a0982ecc5a6054c7279fa3207153938de",
+        "thumbnail": "388b5f6f207406d5dc6786493240111c1a6b4125065d7fbe21b542e6c6e4e3a4"
+      }
+    ]
   },
   "assets/templates/projects/cover-letter-zh.png": {
-    "source": "8e6d4a0d011a434dccfbbbbdeb0da05c3485023a29fb36caa996f9066e81b609",
-    "preview": "13ce672090afa65f8037b12d096a8903c0dd43c28a86992abd5b0e532f019849",
+    "source": "ef84a2929b899760316a7e74af14846c7ff300aa84070c498a9efcadfae26bac",
+    "preview": "3ac3a791cc1d3e7faa95dbe84b5a919aec1b234f39dabc8330594a7cc0094256",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "8a9e916ab7d2c902ad1bd243b94a01f1e80bf2ff2d4be18a397740f0d62d3ba1"
+    "thumbnail": "2841b1d6a512864d07e55a3eee443b687fc8d3ffc7fc0db1b8ab7ee2dcd4ea3d",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/cover-letter-zh.png",
+        "hash": "3ac3a791cc1d3e7faa95dbe84b5a919aec1b234f39dabc8330594a7cc0094256",
+        "thumbnail": "2841b1d6a512864d07e55a3eee443b687fc8d3ffc7fc0db1b8ab7ee2dcd4ea3d"
+      }
+    ]
   },
   "assets/templates/projects/critical-reading-zh.png": {
-    "source": "93a6b7eaec427ecb1ec4d73852508a0370b737c404517182a638fc749ee6be6c",
-    "preview": "6564b56b7547c965bda819439ee46f11e0cb84e19a8b0109c6f403239b1c419b",
+    "source": "48a2c3a21930d4cd5b0ae2b08a27a299e3f5a06430156eed604a6d5b5a72af8b",
+    "preview": "1a10c2b2249ec475b3dc614895211357808b4ad1818787c4f122e60b9b3e13e5",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "8d523d61f1c103c632c0d21938085ea49a91303c4db66c1815600655c156428c"
+    "thumbnail": "35e2054c90ecbffb516fb469fb714eb1ee8580abedf7c5594e4bbc8cdbe299a0",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/critical-reading-zh.png",
+        "hash": "1a10c2b2249ec475b3dc614895211357808b4ad1818787c4f122e60b9b3e13e5",
+        "thumbnail": "35e2054c90ecbffb516fb469fb714eb1ee8580abedf7c5594e4bbc8cdbe299a0"
+      }
+    ]
   },
   "assets/templates/projects/cs-lab-report.png": {
-    "source": "86fcb5c0478b4d385ef2795add39f14b9771294bc6f5e5fac68158da4f989dcc",
-    "preview": "96c4316715bfba615fb3603185a2aed1540dbfce6b656001fc1a27d553a92b20",
+    "source": "ddc490aeb8bb0680cd7ec4e1f0e761a9c46a11aac156bd827d9077b36e531269",
+    "preview": "30f4918d8453dc31c87a0e878e15e79af76c295dd1b192858682234ad16e6969",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "f8299c2e55f31a7d48785e421d673797ebd103956a125c0c6b00ab1e1724e452"
+    "thumbnail": "a984c99ef00ecbf9eed75d86187342eff3486810fd3bb35fa3a7112c074cb8ee",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/cs-lab-report.png",
+        "hash": "30f4918d8453dc31c87a0e878e15e79af76c295dd1b192858682234ad16e6969",
+        "thumbnail": "a984c99ef00ecbf9eed75d86187342eff3486810fd3bb35fa3a7112c074cb8ee"
+      },
+      {
+        "preview": "assets/templates/projects/cs-lab-report-p2.webp",
+        "hash": "97a845d98d466c4993c7dd485d0de230c2d32cbad7bd040dadfe87dd1d301327",
+        "thumbnail": "dd071783d3736c3e980e4db409c327835fb11c0e738e9cbec422c6caac22ff62"
+      },
+      {
+        "preview": "assets/templates/projects/cs-lab-report-p3.webp",
+        "hash": "550ae9fe9531de1776b0e91abecc7278cbe651fe801ac3818443fa05742a3671",
+        "thumbnail": "511c3ac4e857a08257853350f830d6e24ebd3d619e2b44c53c9d555b46477d7c"
+      }
+    ]
   },
   "assets/templates/projects/demand-challenge-zh.png": {
-    "source": "e4df1d4d2393cb13417ec62930db39d603189033b48d6e2474713eec0da9e65f",
-    "preview": "66ce87cb1ad2314b5bc3b8abcccc8149f3e164ce407f399e5b8f3ba860f3c599",
+    "source": "c831ffa82df56a983d34934c4b107f900c8f3dcfc69456b1dfcb908b64ca4cba",
+    "preview": "63a89f10caf64bbe06c860808d1099356168aac5b13b89be6aa98130698ad318",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "075b37b596153aa1499ec3471d93b908bb1a3f271c21fce2fb5bfb4e6b3674f8"
+    "thumbnail": "b491d25a9d71beeb45b9f343a7db90d27af661f1245e3e342141413c5a50e2e2",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/demand-challenge-zh.png",
+        "hash": "63a89f10caf64bbe06c860808d1099356168aac5b13b89be6aa98130698ad318",
+        "thumbnail": "b491d25a9d71beeb45b9f343a7db90d27af661f1245e3e342141413c5a50e2e2"
+      }
+    ]
   },
   "assets/templates/projects/design-thesis-zh.png": {
-    "source": "6355524f08cd358c8989fcde3bbbb3a84b0605f252202e91cb125c55ef0ef691",
-    "preview": "de7f6abb540f860ff606faa8edb436aad68721cb2b8e2f406342d518a90a3f1d",
+    "source": "eddca26ad8d5ea97404a1ae72bc06f4d2d8d7782ba2d982d31ab3ed66c8adf8b",
+    "preview": "3f8d53a00a2916b4ae33d72cf29fd77e659a5f6eec298f26c0aef46a1da7db48",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "6b18237d16d310e5fe4343e130e3fdf8acc93c9232500dace59f1e3ea7787301"
+    "thumbnail": "ccbe506a5eeec2b5e639b72c8c51aa18a4295b211fb20f0e6d68de8fef7bf255",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/design-thesis-zh.png",
+        "hash": "3f8d53a00a2916b4ae33d72cf29fd77e659a5f6eec298f26c0aef46a1da7db48",
+        "thumbnail": "ccbe506a5eeec2b5e639b72c8c51aa18a4295b211fb20f0e6d68de8fef7bf255"
+      },
+      {
+        "preview": "assets/templates/projects/design-thesis-zh-p2.webp",
+        "hash": "222dd860a0777590dc8bfbc5d559f6e33a2b388dd03b1d98218471f125cabb7a",
+        "thumbnail": "6b18237d16d310e5fe4343e130e3fdf8acc93c9232500dace59f1e3ea7787301"
+      },
+      {
+        "preview": "assets/templates/projects/design-thesis-zh-p3.webp",
+        "hash": "18f071c32f68371048858ce3aa20952d26aff0aaaaa16c001b136b24bb0824a4",
+        "thumbnail": "e7777f8276cc555b1e5e81996a9fe3c859708e272bba26848a7b76ee5c9dea4f"
+      },
+      {
+        "preview": "assets/templates/projects/design-thesis-zh-p4.webp",
+        "hash": "0445c674a395eba6db7ce83bcddba467d8a0ebc69459c88da611a90ae0c35d04",
+        "thumbnail": "269c99db42a781a085c10107cf7ce239b89519f90116eb3de960ad5042b151ec"
+      },
+      {
+        "preview": "assets/templates/projects/design-thesis-zh-p5.webp",
+        "hash": "94b769aa5d78ab405e5d474a1101aa2cd3ceebafe99698c90a47a9f4d0803e57",
+        "thumbnail": "0b175d1b2b9a7d3a961b00a3f138aea84edfc125b740863759b65fcf2c3030a8"
+      }
+    ]
   },
   "assets/templates/projects/digital-logic-lab-zh.png": {
-    "source": "74cb59be892d25bfdcfc7160f594a05c016bd31b035c83f059e26d799baa7bfd",
-    "preview": "8638dc0adaa2421184c9d3a77f663991b9331c5b46ca736850d00ee43a7a2586",
+    "source": "4621f42f2ae5e63fa56b6b294b428ee730c805d7b952fc42799b0d1b26a88f16",
+    "preview": "e2fa167d93d3778f8655bd5ae9aa76b96822465879020d019efc01cbbcc47521",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "fd0adef9835f49f6bf6a084e616f93b4e74f4fc9ef87791767d2cb2d6cd7f7b6"
+    "thumbnail": "dc66d30d3e344bf2b1ead2594722d4a986301f236f329a18d653c1b60ac142e6",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/digital-logic-lab-zh.png",
+        "hash": "e2fa167d93d3778f8655bd5ae9aa76b96822465879020d019efc01cbbcc47521",
+        "thumbnail": "dc66d30d3e344bf2b1ead2594722d4a986301f236f329a18d653c1b60ac142e6"
+      }
+    ]
   },
   "assets/templates/projects/discrete-proofs-zh.png": {
-    "source": "b7a88791cf87e7910c4e0626bc505a51c2875931da57b176cf313138c3026822",
-    "preview": "60994a41b66745533c2150411ad5999545543326e5e5f12778660ef61487f165",
+    "source": "2ff551faf81beb231c9be0238d9405cdcf332ace75aaabc4709048c21866be2e",
+    "preview": "febda7e6d0621f9d83a683d905ce29326d56c32e92e7beb24fb08ae2c4af0192",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "103abde515bab540309e8468a2ce6da9cd51aa081091522e6acb7f71e6cc0073"
+    "thumbnail": "53705dc00960553a5b5dff6c9d621b6c20e4dd8bf4d87ec65fcf5df2ee05c0e8",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/discrete-proofs-zh.png",
+        "hash": "febda7e6d0621f9d83a683d905ce29326d56c32e92e7beb24fb08ae2c4af0192",
+        "thumbnail": "53705dc00960553a5b5dff6c9d621b6c20e4dd8bf4d87ec65fcf5df2ee05c0e8"
+      }
+    ]
   },
   "assets/templates/projects/doctoral-thesis-zh.png": {
-    "source": "4abae8c4561ab714c4fee27805a77b2df5c7845be1f65642b901316335d8e43c",
+    "source": "2eb6fe4fb2e86facb88641ae113e3ad12130a5d586b77bef7eb0fc45e1600130",
     "preview": "bbfb0411ea00fdc9b6a6213e8210c0deceddb6a2c4394c031de0d3784a90b9de",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "e48a0056c68629a1b990eb255afefd1c9b02cf0f74c674ddcb84211dbaefce02"
+    "thumbnail": "e48a0056c68629a1b990eb255afefd1c9b02cf0f74c674ddcb84211dbaefce02",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/doctoral-thesis-zh.png",
+        "hash": "bbfb0411ea00fdc9b6a6213e8210c0deceddb6a2c4394c031de0d3784a90b9de",
+        "thumbnail": "e48a0056c68629a1b990eb255afefd1c9b02cf0f74c674ddcb84211dbaefce02"
+      },
+      {
+        "preview": "assets/templates/projects/doctoral-thesis-zh-p2.webp",
+        "hash": "a87daa47a655d50888606f98e536892709f07b3919bb9e4b06af803f9b365ce6",
+        "thumbnail": "f43fd6f469f9bf7bd81db79f70bbc95e4cc91bfb1537343b6c83d0a0a14ae898"
+      },
+      {
+        "preview": "assets/templates/projects/doctoral-thesis-zh-p3.webp",
+        "hash": "475570d21a24797195c58b77550e49e9b6c57fb9c8d9ab8d421a3e253b9f5ddb",
+        "thumbnail": "ab896bf2c28cb4c086bf509618301ed0bcc916114c120eef231af8c6a4f7b51f"
+      },
+      {
+        "preview": "assets/templates/projects/doctoral-thesis-zh-p4.webp",
+        "hash": "1fe8059de82871266159a972da768fd3a8070becddb9da7de2e4f1764643789b",
+        "thumbnail": "2a4ae8403d9033f3b59acaabe8f96f3a2ef87913481da7a26cca4fbde330b670"
+      },
+      {
+        "preview": "assets/templates/projects/doctoral-thesis-zh-p5.webp",
+        "hash": "ab179fcd9be6d5ae0afa71f0b11e9a3da62cea9014be6fe89817229fb45bf146",
+        "thumbnail": "09a4db1e057f63909f30fc78d7c11defc9daed2afa2126a7e0bf272a640a6e37"
+      },
+      {
+        "preview": "assets/templates/projects/doctoral-thesis-zh-p6.webp",
+        "hash": "ebedec2a4de437911d7f2866145eff63fd7dafa73aa8ea0a2421c5bf68dab06b",
+        "thumbnail": "ac74622a639a224c491ea22c1bb16a5cff61d3996689844e272a87c136a5d25b"
+      },
+      {
+        "preview": "assets/templates/projects/doctoral-thesis-zh-p7.webp",
+        "hash": "c3c9ffbdbd9345d1858222fd4c304e03efa28c0b98cc155c3241d2e740391aba",
+        "thumbnail": "fa5ca1d3f7f841cfebfbb6a3841a05c56e16fe01ce7b030714c73ba23cb50bdd"
+      }
+    ]
   },
   "assets/templates/projects/electronic-design-contest-zh.png": {
-    "source": "6b38d4c149a1a1e6d623951b660840340d468d6c0933db653824bbb43e3cb74d",
-    "preview": "dcb0a2b861d115906ca884619954b84681ba25988d54bdf430febdf983b4ac54",
+    "source": "4c6b557a05ebfed82dad65c3da6c6a56439fe59450787992f26c4e171d382897",
+    "preview": "9e358d0242905a3f8b51c08f3b0027e551930f2ade270890dfb7566bd0f36bda",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "5f8f227acd6ae2f1445b026da20b8a1f6966752b84740560a5c31be8a4b80b03"
+    "thumbnail": "0210c51c01a6fc9bb7b44f6d42761f0964eeca32bd83da0291e55d6b34b89436",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/electronic-design-contest-zh.png",
+        "hash": "9e358d0242905a3f8b51c08f3b0027e551930f2ade270890dfb7566bd0f36bda",
+        "thumbnail": "0210c51c01a6fc9bb7b44f6d42761f0964eeca32bd83da0291e55d6b34b89436"
+      },
+      {
+        "preview": "assets/templates/projects/electronic-design-contest-zh-p2.webp",
+        "hash": "a91832fbaf4f8babb1eeab4818267c0a5c74ca11fd0cd6d1ec2418dab84c4a81",
+        "thumbnail": "7341e9039628fc6992bb439837da541097f7f35ef47e94b7dceb037c3d5acce2"
+      }
+    ]
   },
   "assets/templates/projects/engineering-design-report-zh.png": {
-    "source": "78d4b0498d5fc433624650860d4ae61abc23c9b74de5388e3cfc540520bc260b",
-    "preview": "835254120c00279bba6cb4778da2fe29803f449af3c5c6fc7b0ed4d70a6a66cf",
+    "source": "9d77cc57d202383ba37facfe9f027d0ed48754f7e113cbe9d49e8c2bad9e7ea3",
+    "preview": "935ceb6695071b3f0825f7ad1f57704edcc07a5e944fd23c9e8e13f4b06020f3",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "2d46a744d40c1c457b981faf43a8aa7e1e85e7fb6ea69ae3253222111fb8fb2c"
+    "thumbnail": "3007699b6f823b2ea41ab429fbff5bd327d04f036817e279163ec0e5a522da34",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/engineering-design-report-zh.png",
+        "hash": "935ceb6695071b3f0825f7ad1f57704edcc07a5e944fd23c9e8e13f4b06020f3",
+        "thumbnail": "3007699b6f823b2ea41ab429fbff5bd327d04f036817e279163ec0e5a522da34"
+      }
+    ]
   },
   "assets/templates/projects/essay-collection-zh.png": {
-    "source": "fbc37dd8da0b2c42878dfb6206e99faa56d1613207234254f58a82e627980b4a",
-    "preview": "f9f04ce2d294a628c86a313037bca5ea8a071887a4aa584c5960849a01480742",
+    "source": "d03a9d8a92bfa2f4465a3e6f082baf4ba2bd0714810325764861bf4652e4c9c0",
+    "preview": "2ec89f88c282012b1ca35db838d108283291babb056fb56c889bffc266363459",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "a26ea2eba3de6877cd947619f5b9e7225216e18155359d7760e0e88cfefc9693"
+    "thumbnail": "a7697b883dd0c9e2dffe961907601d54587704494156a56d9ef4e561aed65476",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/essay-collection-zh.png",
+        "hash": "2ec89f88c282012b1ca35db838d108283291babb056fb56c889bffc266363459",
+        "thumbnail": "a7697b883dd0c9e2dffe961907601d54587704494156a56d9ef4e561aed65476"
+      },
+      {
+        "preview": "assets/templates/projects/essay-collection-zh-p2.webp",
+        "hash": "7d1456148e1c8ffdb4d6f4739c6a0fea81401f049fd58d7e6637487a20ed16d0",
+        "thumbnail": "3ee347d72f49a6eea95c393708235c7d7be4b07f2dadb2627f21c08d45aeadaf"
+      },
+      {
+        "preview": "assets/templates/projects/essay-collection-zh-p3.webp",
+        "hash": "71c513a17dd02ec99a2cfca6668b366369030713b3153c981b11589e2ea6972b",
+        "thumbnail": "b29916cb4bdd7cf9cb39d9cadce6ee3e6804d8658c2c179c4c489860a84f0961"
+      },
+      {
+        "preview": "assets/templates/projects/essay-collection-zh-p4.webp",
+        "hash": "621f7d8f962203387eec37d437e3673c79fdbf8b8550080d87bb16134a451ea5",
+        "thumbnail": "59a90cc32c3b96e421a69c3c64f53eac66230445127d17a06d8f443f9bdf2a07"
+      }
+    ]
   },
   "assets/templates/projects/extended-abstract-en.png": {
-    "source": "53ec252466bec5d5b6a8dac6cecaa04c67663629dcb201fc175bad784ca90e1a",
-    "preview": "e71077c2bbe28ec919cd909205e073a978b4df2e75bbdbe4bea613270cf7b468",
+    "source": "9a8817f79a396f9975335bf55652fe5ea3a114318e7dbd17381e15e7e4be17ea",
+    "preview": "8fe4df4e75412c518db864f4ae19bf739032ea348de6c047153927996dfa7492",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "5c7d3a6bd7806a69bed7863e7b9b7a60c8bccbe35f9f36e27f664a8110c9e705"
+    "thumbnail": "8575b47fcf4c7646302665992e42532eb10a5ba48d0bf68ff3e0af3db9c776f7",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/extended-abstract-en.png",
+        "hash": "8fe4df4e75412c518db864f4ae19bf739032ea348de6c047153927996dfa7492",
+        "thumbnail": "8575b47fcf4c7646302665992e42532eb10a5ba48d0bf68ff3e0af3db9c776f7"
+      }
+    ]
   },
   "assets/templates/projects/formal-letter-en.png": {
-    "source": "ae3b0a9c5c568b70a00ceec85112f212b4cb15e58904d328bdc08087ca750d71",
-    "preview": "1eeb9fd57c816c7a273e25d901449cf3e24354cf1385b494de149365a7db21a8",
+    "source": "38ceae1b2b0efa46ad8cc676a979fb3829cd87f0b1002f2f1f94d85b5a3a0076",
+    "preview": "29fad875f7e29d60deb25737b21d449667e67db16010fc4ab215e2347e907f49",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "68febab5d1c2ee6458c6091b15a859b5b6174d861f935353beacc6e4269dc759"
+    "thumbnail": "fa6433179079e1374ec8cd961a3ecdfe176c0a536d8751669ed25ce8c203a76d",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/formal-letter-en.png",
+        "hash": "29fad875f7e29d60deb25737b21d449667e67db16010fc4ab215e2347e907f49",
+        "thumbnail": "fa6433179079e1374ec8cd961a3ecdfe176c0a536d8751669ed25ce8c203a76d"
+      }
+    ]
   },
   "assets/templates/projects/graph-coursebook-zh.png": {
-    "source": "a08c307fea8d1b00caaf58d88961602b8c43be4a41b2f44f4666506a5e00b10e",
-    "preview": "694140514c06c882915122baa1ccb15513f8881dc722e674b6cd561b5dabf282",
+    "source": "9ba454de52f1132c3893d1d85b0e6234b9c514b869ca62c3431214b3be4ecc33",
+    "preview": "a6ec7be481ddb4397ab2c7a0dfa982f4440789ca8cc215adcc002aef6bf5c4be",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "2b24023b3a8b57678563e9d765b6b2c6cf9a7afc30fab95b3a6c060baaf5076a"
+    "thumbnail": "4dbc9bc6a9b3bd8428b4b52d88a03ece789742c51db0fd0c2d830a0d517b2228",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/graph-coursebook-zh.png",
+        "hash": "a6ec7be481ddb4397ab2c7a0dfa982f4440789ca8cc215adcc002aef6bf5c4be",
+        "thumbnail": "4dbc9bc6a9b3bd8428b4b52d88a03ece789742c51db0fd0c2d830a0d517b2228"
+      },
+      {
+        "preview": "assets/templates/projects/graph-coursebook-zh-p2.webp",
+        "hash": "e4b0f364c7f3122354440be57ef0ebc8ac452edbbd171aff97547284253b8f50",
+        "thumbnail": "1ad729a50c2e596525105de0c507d12198ef2d28038f9f3c35c1fb72b98faeb9"
+      }
+    ]
   },
   "assets/templates/projects/illuminance-data-en.png": {
-    "source": "233088b94cc37da597fdb339e61ea583c7c124861867f4e46c1307eee05d1ebe",
-    "preview": "0a9e440259555e7b84b3c3d9924a6521b692f9386da61bd078b9033966768018",
+    "source": "f38c56f93d8ef36927398209c6c2099560694da750a3eb1516335cc338d9a7cb",
+    "preview": "cb88d186cb80be6bc0e02a56d89c985ddc31a4ccef24a73109af691bb527d89a",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "2b753660510ecc61685827f9366f7c25220e5d5c933be0f07c80f1919069e6d2"
+    "thumbnail": "0c9c2b5f8e1fbd886d56f27efa8cc8f5fc8e7c287e23aceb3ab121b2e6e33ab7",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/illuminance-data-en.png",
+        "hash": "cb88d186cb80be6bc0e02a56d89c985ddc31a4ccef24a73109af691bb527d89a",
+        "thumbnail": "0c9c2b5f8e1fbd886d56f27efa8cc8f5fc8e7c287e23aceb3ab121b2e6e33ab7"
+      }
+    ]
   },
   "assets/templates/projects/job-resume-en.png": {
-    "source": "f9b59ac853dca9f006490464edf6368c6d290f21e0779c50e597d1a91def132b",
-    "preview": "3593a4b09c69aff224cd19fe93b08e6cfe785f9950869f61a71a3a8ff3b42d47",
+    "source": "488c2bad1af02edfa30ae98e232fb53e455e44e11b8df91d841e936036e23520",
+    "preview": "8167cc5608e7e2b0297e4aec97d276fe73f190eacc99fa48fb596e13ce3bf211",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "5e972772a6e20e75c86e19d6d19b9a265a4c9730305c11abf3a3a11609cf2320"
+    "thumbnail": "5bb989c26b963305fbf1f986c9d2389480fa7b66eae4ce0ac7712f0e38439571",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/job-resume-en.png",
+        "hash": "8167cc5608e7e2b0297e4aec97d276fe73f190eacc99fa48fb596e13ce3bf211",
+        "thumbnail": "5bb989c26b963305fbf1f986c9d2389480fa7b66eae4ce0ac7712f0e38439571"
+      }
+    ]
   },
   "assets/templates/projects/linear-algebra-exercises-zh.png": {
-    "source": "6e2692c652508010f666636302d61631d2007c1b57b0b9680e56c93bb51aab78",
-    "preview": "2262ac68c5efc4b128ba4809ab38d45519f1e79f6ac3ea9bae1ddcabdc1a6121",
+    "source": "fe22aab153a6c6ba09da68048fc6861845f7e5cd4b09eac250cbcd35e465b236",
+    "preview": "6f0f1115f63deaf669c3262d87f8041d996044e7c89971013bddbc1ca4ee7994",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "39b008c7efbddb68a9cfce5ff8dde5459999da4b336f48f79a65f82a71c14540"
+    "thumbnail": "4a8d73ded136641b489e27e47714f8e60123237e379c52311cf9ccef40f95925",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/linear-algebra-exercises-zh.png",
+        "hash": "6f0f1115f63deaf669c3262d87f8041d996044e7c89971013bddbc1ca4ee7994",
+        "thumbnail": "4a8d73ded136641b489e27e47714f8e60123237e379c52311cf9ccef40f95925"
+      },
+      {
+        "preview": "assets/templates/projects/linear-algebra-exercises-zh-p2.webp",
+        "hash": "1430b05c1acd9964dcc7ee2ce41f0b5b5371963b787ae1e15939ce13f2d07a78",
+        "thumbnail": "1fdf8e3ec381e30bbb49fcdf9086e1bb5a1101e14dddbf8dbc74f1b34fb60c1f"
+      }
+    ]
   },
   "assets/templates/projects/master-thesis-zh.png": {
-    "source": "07aab749fea2b303bc9097c5129b52dfe011cec935c2183992edf9b6de186f29",
+    "source": "6a0996b024b7d2717b512f28bb8f3df64bd8cea736ad33c15dd46598a8cc04c5",
     "preview": "2d8b6bdb50dfc67b8fa786f913c3ec7f7cfedd07af48a10f4230208f15cf2cc2",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "b0a9799ff967203b83e65bc400d5cc15949c4547def18a36ac5ffe9f3ef87acd"
+    "thumbnail": "b0a9799ff967203b83e65bc400d5cc15949c4547def18a36ac5ffe9f3ef87acd",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/master-thesis-zh.png",
+        "hash": "2d8b6bdb50dfc67b8fa786f913c3ec7f7cfedd07af48a10f4230208f15cf2cc2",
+        "thumbnail": "b0a9799ff967203b83e65bc400d5cc15949c4547def18a36ac5ffe9f3ef87acd"
+      },
+      {
+        "preview": "assets/templates/projects/master-thesis-zh-p2.webp",
+        "hash": "be41917c377e0f03cd82db8f22993e412fe6b08e2a1fc05bf22df81efe791f48",
+        "thumbnail": "00f92fcd9a6208a65875921d52d4e9dee589a7f6f5aff36a45a9a8d12697ca5a"
+      },
+      {
+        "preview": "assets/templates/projects/master-thesis-zh-p3.webp",
+        "hash": "a927c69021b3aa600d6ab39fe7d4ffb2fc3d8984bc2edf578cb632c7db49a7a5",
+        "thumbnail": "2918e2bf83346ab4f4a5f1b93a8c01b47518823c3176dabe27dd3cf4954b2644"
+      },
+      {
+        "preview": "assets/templates/projects/master-thesis-zh-p4.webp",
+        "hash": "a446c6c5ab41f9434ff141b481f88e263dd4c8c95fb0e30e00468c7a6db351a6",
+        "thumbnail": "1c9a721fcc762a5aa1808ac1d2d4a6d72a619639bf99f97678a96fd382b8176e"
+      },
+      {
+        "preview": "assets/templates/projects/master-thesis-zh-p5.webp",
+        "hash": "9f4c04f4237238740fd8cda043024309dcabf7edd3db4b76a1f4dd19aead11e4",
+        "thumbnail": "b197c0e7159e2b167a22b4d9accdaa20bb70b9b240c57992fddf4ed5ac67b509"
+      },
+      {
+        "preview": "assets/templates/projects/master-thesis-zh-p6.webp",
+        "hash": "183b22a674e86f606fabbeb7983a38c740e8654f651c1a841d13c1fc10c793c7",
+        "thumbnail": "1f3e5e79ac4cc5b83b6bbff471bf2fb49704f1f1607446c72266bbe80a79888d"
+      },
+      {
+        "preview": "assets/templates/projects/master-thesis-zh-p7.webp",
+        "hash": "db1b01f4efd3590fef1cc3a2960c264e2f83e678b2affd9f2cc61fa5a2698725",
+        "thumbnail": "d16cfea7d8a5365f3b08c91256af07fd56408102f0d698af75340bc3c946e62d"
+      }
+    ]
   },
   "assets/templates/projects/math-homework.png": {
-    "source": "679a1bd6aa68503be69b77c46e6718f09ca5115509ded2b1838c82410e030de4",
-    "preview": "1bfdb1e3ebf768894629fb32b8f3d5f0f45237f3a10caae72bc08481c3c26fe9",
+    "source": "65e140ce3c409b5375ba7983ef0cac451f82a11bf68f87e2875129b792bb5434",
+    "preview": "d237671006e86bdc6b6575e393147c943d4d55a8e8af5a0307bd3d7e3449c545",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "aa7c30af2c677777f7d534fa51a3ed985ded756f52534020b9834cd9a5948c0a"
+    "thumbnail": "871c06d33b59a40b06c1cbd01b6fe1b5aef795e3b20d1b5a301fe90402b29989",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/math-homework.png",
+        "hash": "d237671006e86bdc6b6575e393147c943d4d55a8e8af5a0307bd3d7e3449c545",
+        "thumbnail": "871c06d33b59a40b06c1cbd01b6fe1b5aef795e3b20d1b5a301fe90402b29989"
+      },
+      {
+        "preview": "assets/templates/projects/math-homework-p2.webp",
+        "hash": "ad4258c8d88aaf3d36e0f55885ab08edf4fae69c15c48dc24991adf42e0e049a",
+        "thumbnail": "bc490f204b5aaf21b0a148b2a71aeb9f9ce9589c9d3bd141df6a00936e05d8f3"
+      }
+    ]
   },
   "assets/templates/projects/meeting-minutes-zh.png": {
-    "source": "99993b363f25d51465ca170207187b8af8eda21acdfd241cec84fbc607b1161b",
-    "preview": "42447a2de05080aac4d1dfcf6291e9fe341a8c9bbcdaeca51a62a4de71b5a937",
+    "source": "6f5ca1fda39fee6e611b61bbe59d3d856f6afff7181330b4be45c47e9d4f1c72",
+    "preview": "61b8d637b99628639a64089c5ce9bf0695ed79cb09b0b7b2e1af1a1a68b82f97",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "64ea46c9bf65b9c14bab1cfc5018ad35168e8c2f0079189c35c08ba95d0f541c"
+    "thumbnail": "56225d3fc9bee56171663b8a65028fa2f96d5f02f002ea11bdeb73b3f6fe7097",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/meeting-minutes-zh.png",
+        "hash": "61b8d637b99628639a64089c5ce9bf0695ed79cb09b0b7b2e1af1a1a68b82f97",
+        "thumbnail": "56225d3fc9bee56171663b8a65028fa2f96d5f02f002ea11bdeb73b3f6fe7097"
+      }
+    ]
   },
   "assets/templates/projects/method-replication-zh.png": {
-    "source": "683c5b5a26583427783a8e7497464672c1297c89f60305ed7e5297095414a0e1",
-    "preview": "25d9c3a6d11bbd970a667b975ee58dff688d2c4851bb6b63e56f21b42b1a0d92",
+    "source": "f25f513f6a4e8ef1be4f2eb2000be01391c583c4e7caae7e22387d057aa77495",
+    "preview": "30fd28d75371f2d7e428a5e4a8588008acdcbc6643838c7263f0dc13448407d9",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "dd61c2110d928422cdb35d2ea88af90de577c478828dea55b3519defbb8b6c90"
+    "thumbnail": "39fa99bfea3bac6b3ec4f8d03a5dd3cb73755077b4ecbe0a6483540fde170839",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/method-replication-zh.png",
+        "hash": "30fd28d75371f2d7e428a5e4a8588008acdcbc6643838c7263f0dc13448407d9",
+        "thumbnail": "39fa99bfea3bac6b3ec4f8d03a5dd3cb73755077b4ecbe0a6483540fde170839"
+      }
+    ]
   },
   "assets/templates/projects/modeling-contest-en.png": {
-    "source": "0e488f6fb208beec7a36dbd757e0458262aa6a39c1f45b0e1b4d49eeabb1f0b9",
-    "preview": "70f00b52a64129def33c5bbf56a35dacdf01c30ec9edaeccd059ce724505d3ce",
+    "source": "99c3b8c0692b09dffe5993ba647ab6b3eb3065a1dbbd48fd1d1fd9a72f8f9868",
+    "preview": "ccb4d45038e71c54c24347af40bfe43450d7f512c089b431a3040ff0efa0ecc3",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "c5fdb06e92ccf49adfd2859888c262bc2280442f8303d8ea8c8143a2701bfb18"
+    "thumbnail": "a1146a3d8eb4da10901b79ea06dc9cfadb1d96af3632cd7e1e228f620dda79b8",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/modeling-contest-en.png",
+        "hash": "ccb4d45038e71c54c24347af40bfe43450d7f512c089b431a3040ff0efa0ecc3",
+        "thumbnail": "a1146a3d8eb4da10901b79ea06dc9cfadb1d96af3632cd7e1e228f620dda79b8"
+      },
+      {
+        "preview": "assets/templates/projects/modeling-contest-en-p2.webp",
+        "hash": "3a8f614f2fe88224653ee10e37670b3440cb97ce4f38ed97c804277226a8ae00",
+        "thumbnail": "b2b62f668c1615368f998d4653220401f019296537d229200a405df710da87f9"
+      },
+      {
+        "preview": "assets/templates/projects/modeling-contest-en-p3.webp",
+        "hash": "ca072947c12c619682163358fe319da5c1f1056798c18b898a8c7e4f6fd3bf98",
+        "thumbnail": "51a06ea76811e74156bfde7ce7ebdd925db4b93e67f9f2cd426eb0e4ccf194b1"
+      }
+    ]
   },
   "assets/templates/projects/modeling-paper-zh.png": {
-    "source": "5c5a682274155c8e8e8e42c43070098582fc264dcfd3175a9f4d2d17d91aa59c",
-    "preview": "923e77734ef38f575312af3c7b066a1723ccb336b0530207cd64d09093980dbf",
+    "source": "39749a972f9548aa973bef5b2e7d7bd4f3898d9928fe31910f92e23ed5111aeb",
+    "preview": "59e869624e6020587763b1acb3b0040131e19f77593f6410e519f4083ffee385",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "eef3fd704896c420f94179a6d0fda9ed164d135f277f9a3f0cf497a9ea9eba20"
+    "thumbnail": "71c435c125e4d27cb02986e6ba7bbdd1ae60daf4638b0d29a14033cf1fe16b4f",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/modeling-paper-zh.png",
+        "hash": "59e869624e6020587763b1acb3b0040131e19f77593f6410e519f4083ffee385",
+        "thumbnail": "71c435c125e4d27cb02986e6ba7bbdd1ae60daf4638b0d29a14033cf1fe16b4f"
+      },
+      {
+        "preview": "assets/templates/projects/modeling-paper-zh-p2.webp",
+        "hash": "aad343e4e8b289ed8b98e789835661b9fa6949bcff768ac2d5b7cc03a61ba243",
+        "thumbnail": "92331780f88c0c2c42f36e835bc36373b6a0ff425d13c1a484cc282fefb01abd"
+      },
+      {
+        "preview": "assets/templates/projects/modeling-paper-zh-p3.webp",
+        "hash": "4b3f6901fd7047e67dec8f20f2d8182cd96ff06ab1d4b240cb439d262ff0133a",
+        "thumbnail": "9f3e05830490ed591db73130c40bc53def51c7909724d91976eaa08a3f409283"
+      }
+    ]
   },
   "assets/templates/projects/narrative-review-zh.png": {
-    "source": "c30e126241a899c474d7a053038cccfc06ad975e73b002efeb5b8d737894cf33",
-    "preview": "63c61e253544b5a613902e14e361f1fa54e5cc20ae4194fcbcfe6cb2f57c5dbf",
+    "source": "3af13669a5599a3df4143eb5902bb469a559c065cc0c49aea0f7fe7f2a4ed23f",
+    "preview": "df2425eb693385831c2758b08608a60cbae65595b8564dbf9cd794081a0cd426",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "0f6e784f19bc064ab68620300e4b0cea3344df89ff9323d16e911246a152d340"
+    "thumbnail": "e38878db5d721f28d424835604efc5c8b89aa7add1eece6e1cb082a605e703c9",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/narrative-review-zh.png",
+        "hash": "df2425eb693385831c2758b08608a60cbae65595b8564dbf9cd794081a0cd426",
+        "thumbnail": "e38878db5d721f28d424835604efc5c8b89aa7add1eece6e1cb082a605e703c9"
+      }
+    ]
   },
   "assets/templates/projects/novel-zh.png": {
-    "source": "5aa6f45837a4c8102b270dc6c64a957e9df64792aa7967e172b21bbcff93cd48",
-    "preview": "9a8674b1d1852fdb506d89beb37442f80aae0ce1f2b2287e50e19d9f7f89b651",
+    "source": "7d7761bbc78f94ecb3a2308bbe9acdf95e75f702b1a4184816e618bce46a5133",
+    "preview": "d8458e4d4934f370250fb35fced09f7b4b4b39060b716b6af15755c36524614f",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "76c175219255f80199083501b761d14a49fb7bf5c4e1ee4c772a580c2319beae"
+    "thumbnail": "8707f706dfec2bfc56a6753df44327cfefaedf052485e27a7dbb3258392b43b4",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/novel-zh.png",
+        "hash": "d8458e4d4934f370250fb35fced09f7b4b4b39060b716b6af15755c36524614f",
+        "thumbnail": "8707f706dfec2bfc56a6753df44327cfefaedf052485e27a7dbb3258392b43b4"
+      },
+      {
+        "preview": "assets/templates/projects/novel-zh-p2.webp",
+        "hash": "771196d30073f2dd21b0f9ad3dc03b66e8e77c7d96957d324eda10fb1fedb455",
+        "thumbnail": "f612d475b79d53c104026ebaa10df360277b6e3fd3114cbc207c73caf4e4a1f0"
+      },
+      {
+        "preview": "assets/templates/projects/novel-zh-p3.webp",
+        "hash": "36d73cfe50e691cde1c83ca5571bb5a8f576337cf29f06e782b8644f565cfd83",
+        "thumbnail": "34fd4fd38626c84c640da187ff667485098cedd421d9b2fc68f85001538079c4"
+      }
+    ]
   },
   "assets/templates/projects/paired-study-zh.png": {
-    "source": "6b8fcce6ce586c67581c582ca5e7debc060f3c5a66197e5fcda88e27a6ed4e38",
-    "preview": "599ce0567629043708ef3cfa55375aedd7f0294b9a995aa5574b54e622f8ce66",
+    "source": "3fe6f7c8ab518c6a92df24908b928e25947c78a644a1c4facb9ef3c4ea1fe0c7",
+    "preview": "5b2da679e2ae91912f5488ea1421e1d970e1a1f7602e319bd2740e4eb3656d41",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "4d73dba9d3e3c3993f62457d3737484525e03b4924a210b261ad0bf2dd5a29a7"
+    "thumbnail": "7a6bf2e2fbd1d4f3e9f2d81de2fa785aa9b07346b238d1e9f9c48ac4c167d6d4",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/paired-study-zh.png",
+        "hash": "5b2da679e2ae91912f5488ea1421e1d970e1a1f7602e319bd2740e4eb3656d41",
+        "thumbnail": "7a6bf2e2fbd1d4f3e9f2d81de2fa785aa9b07346b238d1e9f9c48ac4c167d6d4"
+      }
+    ]
   },
   "assets/templates/projects/personal-statement-en.png": {
-    "source": "031a279a374d1d051d7dc1856145e7e1777b07f1da4f193deca0f79a7c796cf6",
-    "preview": "1719de16de64164ff77311e76d1091b392d82de16fa8e7295b9b45f151728b13",
+    "source": "7571047524cdc3c649716ca66387f099e5f51c3b85ace2ee16bd8646c2a0c6c8",
+    "preview": "bde283911f7e2a56aed22175c1efa5f391af1420c2e71d245a5c1c0eab0b9d2d",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "cc81d6a719340cd700f9079abd4bd9492b5bfe26b20b42a7df209ac74ccfec95"
+    "thumbnail": "18c28b7746a65bd9995c2bbdfbbcefa11bc73a37a85836960cc884e0bb910a8f",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/personal-statement-en.png",
+        "hash": "bde283911f7e2a56aed22175c1efa5f391af1420c2e71d245a5c1c0eab0b9d2d",
+        "thumbnail": "18c28b7746a65bd9995c2bbdfbbcefa11bc73a37a85836960cc884e0bb910a8f"
+      }
+    ]
   },
   "assets/templates/projects/physics-homework-zh.png": {
-    "source": "e1d72930ae883ef31ee71e79effbfe627e739251d419ad1538bbc84db3437fc4",
-    "preview": "d690b6f6d53704b69ad735a0414bf058ec967ea9448acca93f3552acceac67b2",
+    "source": "f4c72aab526273be4aec7dd737fcefa6141c7e5b916ed3f884c5dfd1ab5d7e32",
+    "preview": "00f5b4857654ccf07fd540ba70f4d22bdc15f33d6f0768d9de45daeb18ba3284",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "368fdbd29458da2d137f96e02a46a7c001f5c42a9227d0cb1f207b7b09cd8557"
+    "thumbnail": "c4a9c5856e20a451903d3aa6350b560c301c6a42aeeed881613a8b2de7cdb861",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/physics-homework-zh.png",
+        "hash": "00f5b4857654ccf07fd540ba70f4d22bdc15f33d6f0768d9de45daeb18ba3284",
+        "thumbnail": "c4a9c5856e20a451903d3aa6350b560c301c6a42aeeed881613a8b2de7cdb861"
+      }
+    ]
   },
   "assets/templates/projects/physics-lab-zh.png": {
-    "source": "921fd61c6be7201fb46979828da250b08411bc7b9241e6cf34e0ce89ff1e24bd",
-    "preview": "b7bf95144e1ebe8a57b331da86071fdaef53451607a778b50cf162be93628996",
+    "source": "04d3abc6eefec003b7c3c33975ed4d78e96179efeefe072a6c624cbf18b916ae",
+    "preview": "d5dba1a2bbd5acb5ba06b1730ba4c75e9a41e207fc8f67389620b3b67723ec4c",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "03fbfb81916f559ac27d0252cab3e7ea5bdf396aa8595333dfd4b05fbaf42e0c"
+    "thumbnail": "bf256a06f11c93ea8d8c26e069cc2b79225aa52343ef07236bd478b823b8da57",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/physics-lab-zh.png",
+        "hash": "d5dba1a2bbd5acb5ba06b1730ba4c75e9a41e207fc8f67389620b3b67723ec4c",
+        "thumbnail": "bf256a06f11c93ea8d8c26e069cc2b79225aa52343ef07236bd478b823b8da57"
+      },
+      {
+        "preview": "assets/templates/projects/physics-lab-zh-p2.webp",
+        "hash": "b0bf8ad98565312596ecab783afe04876e8a7d99c1dcc254bd1e7169396ab364",
+        "thumbnail": "9d3a9cf67746e447c944e556746a8375f3946a6ff19b6f8c8ad05f9a3d1c659a"
+      }
+    ]
   },
   "assets/templates/projects/programming-homework-zh.png": {
-    "source": "a1a2f639060629aafdd22deefa06ceb83be79b33240fab8bbe1cf7595aa85d4f",
-    "preview": "7bd2d96d6382454733c1a4ae540dbb7f47aae4f8d99c21a70fbd120ec8584b40",
+    "source": "eb9fef8f33912eac0dc540d9941de17b3f1121088dc812583c0f51190452c5a0",
+    "preview": "15ac21536dd5aceaf5462fe2627a3d98292a590c3777d2e47fc8f18e63aa1e70",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "19b3f946cf4f522efd985b51d25c8cde7fbd7f2c7bfd26b76f42c0d95684c588"
+    "thumbnail": "6b2e287b27e86c7315c5d40278f9f0286523df050f66a3002dde49693dc7cef4",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/programming-homework-zh.png",
+        "hash": "15ac21536dd5aceaf5462fe2627a3d98292a590c3777d2e47fc8f18e63aa1e70",
+        "thumbnail": "6b2e287b27e86c7315c5d40278f9f0286523df050f66a3002dde49693dc7cef4"
+      }
+    ]
   },
   "assets/templates/projects/project-proposal-zh.png": {
-    "source": "a8dfe18b500e64ab03be69d760bb2fe99ab3ae8167c891172c5ce879212485b3",
-    "preview": "7d280535eabfa4c4ed0c71bffb49fc118a6ab5fd80ce1197a7f6534c68b89775",
+    "source": "f8bef8ae0d0865f9cf111e17290258509183424f091823eb087482e7a5fd2a46",
+    "preview": "25af47d6e59913da01a979d07e9119235618b5b1bc0f39b10a425e0677dce18c",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "2492e969db444a51dc6aa17e2906486f1f09fb5da9f15c38aea9738e7c1dc00b"
+    "thumbnail": "ff29805900391781b28339f04e0e2396b8a514d633dac9a3b35cdc99e930fa52",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/project-proposal-zh.png",
+        "hash": "25af47d6e59913da01a979d07e9119235618b5b1bc0f39b10a425e0677dce18c",
+        "thumbnail": "ff29805900391781b28339f04e0e2396b8a514d633dac9a3b35cdc99e930fa52"
+      }
+    ]
   },
   "assets/templates/projects/quiz-answer-sheet-zh.png": {
-    "source": "a2c8930ef7bbd8f4b5a49ed076c49ec2f9dbc566eb31db5eff194d5ac61d7597",
-    "preview": "9068e30ad048884302fccd1fe39980dfd76afb1e4f53bab93b0cdf5798a6559e",
+    "source": "3a356d95e0210e496792e5ff0c7c60ab42971f39cd32c153d90c6e49c2c4be0d",
+    "preview": "849a0b4e42ead1ecc54a5a39210dd57f775529bc863c55f5fee5687600838f53",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "8c5c16ef21f369e22db4f252f318fcb4aa4188114b26f9cda4cd0a5471f40410"
+    "thumbnail": "b334d32097c4e030ab59924e5a95d4a9be2da8718673df05170c153e9ed49aac",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/quiz-answer-sheet-zh.png",
+        "hash": "849a0b4e42ead1ecc54a5a39210dd57f775529bc863c55f5fee5687600838f53",
+        "thumbnail": "b334d32097c4e030ab59924e5a95d4a9be2da8718673df05170c153e9ed49aac"
+      }
+    ]
   },
   "assets/templates/projects/reading-practice-en.png": {
-    "source": "97bc8ab1addb31c819fa07c1d70716adad8e92ad3c92e7da6083f6454c602a58",
-    "preview": "f09f4ca189a005f6dcf03d11dcbff0eec3bb732f56348ec9f92b1c2bc6c3af4b",
+    "source": "5f9b5252704a271adcdabd2a3209b5c92f43c6a99201db04f4725f54d7928e84",
+    "preview": "ece3a10240801156118f2c57bac09797367503c3c2275319e48f90d716d79d29",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "3ec17c8944fcb9fdc564775f6abd6a3ee90b84c1ab327208c8268c14e638025b"
+    "thumbnail": "139d04b25800491e6399f117a250d1af85b3ae84e9c4110dd3725d96760e695f",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/reading-practice-en.png",
+        "hash": "ece3a10240801156118f2c57bac09797367503c3c2275319e48f90d716d79d29",
+        "thumbnail": "139d04b25800491e6399f117a250d1af85b3ae84e9c4110dd3725d96760e695f"
+      },
+      {
+        "preview": "assets/templates/projects/reading-practice-en-p2.webp",
+        "hash": "4aa06a28136ebb51c5f93d49ef51b940252c18dc4d52b1ca2cdb598bd350e1b8",
+        "thumbnail": "52cf0ae373126699ce7557da9a6e62d52b3e9867a47a33f4d48a364c81b946e6"
+      }
+    ]
   },
   "assets/templates/projects/reading-protocol-zh.png": {
-    "source": "9bab7d9908a36e0ea0e120a13fe5e3ff6a4e136307997a2a16a18e44b506c603",
-    "preview": "8468853ecbbb467ef824a7b50efc91668e19ac4083a6650978d5100dea7c9c6f",
+    "source": "4663a43bbe34c0fa4015e755d19d8426cc1450e867e2db61fde1dfc1911efd70",
+    "preview": "203bcca806315e59d9e0cdce8565b517b3d2125b78119948f05ea00bd4ddce78",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "88dc0f2d03c5ea83024c112f54d47e6d595567bf492ec6c70fbe6023ef3e5305"
+    "thumbnail": "aea44f2816cd0609c284e7030012c22fa3b29ec953c3b24b2385db3d379931a6",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/reading-protocol-zh.png",
+        "hash": "203bcca806315e59d9e0cdce8565b517b3d2125b78119948f05ea00bd4ddce78",
+        "thumbnail": "aea44f2816cd0609c284e7030012c22fa3b29ec953c3b24b2385db3d379931a6"
+      }
+    ]
   },
   "assets/templates/projects/research-internship-zh.png": {
-    "source": "e9586deb0c81d819b1afa4d04cf6b358cd93055b6963a21eafba73da6b272712",
-    "preview": "2a1a7e2f2ef6ac759efa1e7bad08ef33b337f67066e3dbdf38360fd46cc039a6",
+    "source": "8dc5a2917e0b5a066968abba5fc483341529aa95527e6fd2ec99c2af5ebfeda5",
+    "preview": "b24da67dbbab0fa0910be295e5878612947ad994f4d21cee4fbd0bb5146d3049",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "686fa65a77d5c99b60bbc24c466ef95ff5571f97ed3760bc300776771f087248"
+    "thumbnail": "f9b66fedd83528f1d701761e6ea16a3ec594a288d0fb3e5400290188a8a17e3c",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/research-internship-zh.png",
+        "hash": "b24da67dbbab0fa0910be295e5878612947ad994f4d21cee4fbd0bb5146d3049",
+        "thumbnail": "f9b66fedd83528f1d701761e6ea16a3ec594a288d0fb3e5400290188a8a17e3c"
+      }
+    ]
   },
   "assets/templates/projects/research-proposal-zh.png": {
-    "source": "ca7b04e469152b9053114536d37888206bcd1fd71a4fe0bf31046087c4c9b224",
-    "preview": "e254ca2e0fe2248a92ed377ed692c532a01785461b16489606614758cb28cd73",
+    "source": "7bf79f0f51c911bc2604960766791b59becf5832500f936c336ed23818336dcc",
+    "preview": "7544a0f08844401c065fc203f26c496dbb695bbf181bd19bd6f9d72fb4e3d514",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "44dbd25cbceb26959909f5d5c85c99723a7e4dbfe440ed84fba89257fb5ad823"
+    "thumbnail": "6d46aafe2bacefdabbc40762e126b43777fc83595873dd3d12516b54b9644729",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/research-proposal-zh.png",
+        "hash": "7544a0f08844401c065fc203f26c496dbb695bbf181bd19bd6f9d72fb4e3d514",
+        "thumbnail": "6d46aafe2bacefdabbc40762e126b43777fc83595873dd3d12516b54b9644729"
+      },
+      {
+        "preview": "assets/templates/projects/research-proposal-zh-p2.webp",
+        "hash": "6afc15b782da6ac216d7182c057457ca8af025448099cc7cd3fdabb568257aaa",
+        "thumbnail": "bf0bd3af44d6051f2fd7dc63f021f14ebb2292bd35695369b363c6811edd7b46"
+      }
+    ]
   },
   "assets/templates/projects/research-technical-report-en.png": {
-    "source": "139393e7c824f4bbe6cf66084b1a59e0dacdd4ec480f4846d6527f4c37c82d87",
-    "preview": "173d5478eee732688b8d8dd272376325221ac1dbbffcf735fbbc2a291c9eb155",
+    "source": "d4fd80b2220a82a9d2638081a9d6293a3d5762220b94356b8452c5fbe8e0e1ff",
+    "preview": "a86f1d6d974b2101233a2aa49549097028558886b9ebe7ddeba74abd18ae717d",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "f31199522ab1baa171257dc5541a5af8cfa105b7c02ca6e940f8bd6fc2c60129"
+    "thumbnail": "1bef3dd45631b8dec6c64fe6311bc1e9a43f3030fdae36e96d6248f6fed67e51",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/research-technical-report-en.png",
+        "hash": "a86f1d6d974b2101233a2aa49549097028558886b9ebe7ddeba74abd18ae717d",
+        "thumbnail": "1bef3dd45631b8dec6c64fe6311bc1e9a43f3030fdae36e96d6248f6fed67e51"
+      }
+    ]
   },
   "assets/templates/projects/research-weekly-zh.png": {
-    "source": "02d26f47f4eb27cf6f85a7c0a0a6b19eb37b0ee3a3c750b478259d16f884cc5d",
-    "preview": "95af5ccdb030f3d425888892fc7c91bf0d79149fb5ac9fa8fb669b390ca0ce25",
+    "source": "cc6335c9ce16be1fd505a0c19f588a7f6d3414db0ddb1014b00bd9873a4042fb",
+    "preview": "75c2e269fa1c5adaa0442688625ff10aa33b9704fdb1067382e188e4b821124f",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "31c39f58917dfeacae936c39f67a7dfa9913642efade6551947c377beaac1e86"
+    "thumbnail": "d81b4e842eefbb99cca70181afc25573f51619b636622e0c1f358980348a79ae",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/research-weekly-zh.png",
+        "hash": "75c2e269fa1c5adaa0442688625ff10aa33b9704fdb1067382e188e4b821124f",
+        "thumbnail": "d81b4e842eefbb99cca70181afc25573f51619b636622e0c1f358980348a79ae"
+      }
+    ]
   },
   "assets/templates/projects/resume-zh.png": {
-    "source": "ed56f18ebc9ee90398529d9586259b9b8b3aa3d92b0e04ee4fb1cf718bae96a5",
-    "preview": "ac468dc738a209785cc4ca3263b09b0c8a1c5657cb1364f0438443124512e373",
+    "source": "5e3c604dd0be32bdb2fcb92bc8629f5d422c92175a3b1012753e21f4ba30699c",
+    "preview": "c903df7f43755a6fb591daf9123b5f314f63c41f0902c1ab972197c35f05f5c9",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "e908d8002f1598fcb9e00c8b65d0be5f5390542d34c406d1b549cd0053a7dc33"
+    "thumbnail": "4a0b5b72e8bee75d98330b6cdf155cf11a98a7028b5ff5bae97d5677b3ecf194",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/resume-zh.png",
+        "hash": "c903df7f43755a6fb591daf9123b5f314f63c41f0902c1ab972197c35f05f5c9",
+        "thumbnail": "4a0b5b72e8bee75d98330b6cdf155cf11a98a7028b5ff5bae97d5677b3ecf194"
+      }
+    ]
   },
   "assets/templates/projects/sediment-closeout-zh.png": {
-    "source": "034c3da38d12fbf1430a4466211bb8b5abcb5787e13e3e24cc175bc63f465289",
-    "preview": "e63e4e19f08e0113f093f7a8d00c687433970dc618baf3788adada0350a0dde9",
+    "source": "a65c3a0c285de0bb4a99b3604d5f19feb7e334cf6848db348c3c2763ed963d06",
+    "preview": "d0c4f6aada75a46a61184ff874e24f866974b06491cf339c577c3c6c559f47cf",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "da69c58a30c63e5b826c703541e6b496a6f221f65c2f1fa1a0d86f3107ac21e7"
+    "thumbnail": "ea25f2ec21c8ccd67790486bafb27669d835f33ccbc4da1d5ccaa2c927e78c89",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/sediment-closeout-zh.png",
+        "hash": "d0c4f6aada75a46a61184ff874e24f866974b06491cf339c577c3c6c559f47cf",
+        "thumbnail": "ea25f2ec21c8ccd67790486bafb27669d835f33ccbc4da1d5ccaa2c927e78c89"
+      }
+    ]
   },
   "assets/templates/projects/senior-thesis-en.png": {
-    "source": "2c9eaaf30d040d1200bfa8acc2b265160ac40645dbc73dcd0696a01c8c9ea1cc",
-    "preview": "9c4f773360b8e318efaa9dda8b8f5a1d0a162e0f96a739a6a22220e4e91f86f6",
+    "source": "4e2a8e94041dbd5ec24062e8262e742546ecb53d3a6b622b7b1f362f510daa3d",
+    "preview": "a53e3a8974b1f5f0b575553b6a9f59c425849cdc622743e42dae0db7e9f1b1bd",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "93236090158acda35bc3aeeb76123df80cfa59eee092ed27f1b218b46b973ccc"
+    "thumbnail": "a8f47063159e1eb83745481a209bd4ffb39891f018ce8201ad753eeed96478f5",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/senior-thesis-en.png",
+        "hash": "a53e3a8974b1f5f0b575553b6a9f59c425849cdc622743e42dae0db7e9f1b1bd",
+        "thumbnail": "a8f47063159e1eb83745481a209bd4ffb39891f018ce8201ad753eeed96478f5"
+      },
+      {
+        "preview": "assets/templates/projects/senior-thesis-en-p2.webp",
+        "hash": "5392751cce1c21c3a6182435089962dc13712edb32912d82dd0d16c630f99e39",
+        "thumbnail": "342c3f0d008472bf3a5eb5758a5cced5411bd0308bb43aabe55a49ac77256276"
+      },
+      {
+        "preview": "assets/templates/projects/senior-thesis-en-p3.webp",
+        "hash": "f6b4937ba048f691f1e4ea8d87cc102a886ef869239cfff33a8aabc5cfa2d538",
+        "thumbnail": "e14cfe12b4c55d49e5ba5756f87e91c11228bca417d01e9798defeb5caad3ef9"
+      },
+      {
+        "preview": "assets/templates/projects/senior-thesis-en-p4.webp",
+        "hash": "811ec9fa907fb41c3aefc10f611052fe34b58a5106b432de0f0fe605505913aa",
+        "thumbnail": "d31faa02b80538f9eb0bb7645d7fedb4066d0eb2eec1c8a5fc6a9389b03f7377"
+      },
+      {
+        "preview": "assets/templates/projects/senior-thesis-en-p5.webp",
+        "hash": "0e8cdf7611709c453d95b46a839d58f0be2f498a0681d6c8efc5c9e85fc5c86c",
+        "thumbnail": "ab38b9a433d170cba24c2387c9039789db5504a106fb14e313751c4172924773"
+      }
+    ]
   },
   "assets/templates/projects/software-performance-benchmark-zh.png": {
-    "source": "78a72013fb7e484c33b92b87f6671081ac29f66543cf88b5a7163526ecb68a66",
-    "preview": "771aa3cc7d66f5c636b880ca70388f416da2436351c434d7cc5280467f513575",
+    "source": "2c0b942184479cc862422d9969ad51f1b241cd89c306e04f556c974721905a24",
+    "preview": "93c4bb12f7fd5bc33053ea9e08911bb0d6a827fbe09df8654c1d399da8aa230d",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "3acf7ec02dfeb5872ec26eca811a7f66c69fe6933af24b4e37a04fd91e6d66a7"
+    "thumbnail": "db2605087899e82730d9bfe8b175e28283747e68912031b0182f2ed84c10d33d",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/software-performance-benchmark-zh.png",
+        "hash": "93c4bb12f7fd5bc33053ea9e08911bb0d6a827fbe09df8654c1d399da8aa230d",
+        "thumbnail": "db2605087899e82730d9bfe8b175e28283747e68912031b0182f2ed84c10d33d"
+      }
+    ]
   },
   "assets/templates/projects/startup-competition-plan-zh.png": {
-    "source": "6cfca5b58d2b93254598290339b160f708a4864f49a025e8d2496d9fb7859749",
-    "preview": "40881190e3fa50de052538b3e7da497951b7454e436ac5d357831369ac8a3232",
+    "source": "ee75adbb8714fe22a1ec4c5f25990ee309be121a06a4cff8e4c1ffb342a109d6",
+    "preview": "76ecaf9f5c334b066098d1c631ffadd086f80380872a06f2d5354f4c7b2f3a62",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "ce397ffc7d704de6a492a5cebde6676db86b7b93ff8bc60f3061b3c93d06ea72"
+    "thumbnail": "592e078a1d0c2dfd486f219625efb26464d080afb3e7242747e19251e135ad38",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/startup-competition-plan-zh.png",
+        "hash": "76ecaf9f5c334b066098d1c631ffadd086f80380872a06f2d5354f4c7b2f3a62",
+        "thumbnail": "592e078a1d0c2dfd486f219625efb26464d080afb3e7242747e19251e135ad38"
+      },
+      {
+        "preview": "assets/templates/projects/startup-competition-plan-zh-p2.webp",
+        "hash": "93cc796150b40c9b5623a5e86fe7536336d7df42cdb80ffbff0c2c6735d527ef",
+        "thumbnail": "40ab986b3ee4260d1b91d7960329b1eedbe47cf3971d9c685ddf226eeecda4b2"
+      }
+    ]
   },
   "assets/templates/projects/technical-manual-zh.png": {
-    "source": "9374be014dcd12aa4f328e896fb156c008b58dc9516a4f758d559781fdc4fe54",
-    "preview": "0b8c6512b4f516a1890be1340a2833ab2974761ccc2964b8e03425d31066b6a2",
+    "source": "f4e035a5accf56da1bc7a52e73affc5bb712f116eb74973b63c5ea3050881919",
+    "preview": "d4358fbf8f7128c3aa46d6caf32a8cd7b637e219a8b7caf66601a6df447213d1",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "a51c89935ab58d0f02514496606b2240ec465ac6322eb400bedc6679d3b92e30"
+    "thumbnail": "07454f4db94f0751ee5ed076639f7b22cd6573e4bcabec9a37b07659229242d8",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/technical-manual-zh.png",
+        "hash": "d4358fbf8f7128c3aa46d6caf32a8cd7b637e219a8b7caf66601a6df447213d1",
+        "thumbnail": "07454f4db94f0751ee5ed076639f7b22cd6573e4bcabec9a37b07659229242d8"
+      },
+      {
+        "preview": "assets/templates/projects/technical-manual-zh-p2.webp",
+        "hash": "1872dc93412b79eacf94054635dc9f6c523fe030c3c0dec0a09698f741bcc107",
+        "thumbnail": "5bdacb6ab380764a93884a326e40aaf0647147a1c32b00cf8613bc9df82e9f0e"
+      },
+      {
+        "preview": "assets/templates/projects/technical-manual-zh-p3.webp",
+        "hash": "626bfba91a8cbddefca228e35d4f9ac6a28c57dedbf143527ccf88dd4ae517f3",
+        "thumbnail": "e714ab0e3567128f745ab066b70058fd2b284ebf7ed0c4fd3c189245a4c91a62"
+      },
+      {
+        "preview": "assets/templates/projects/technical-manual-zh-p4.webp",
+        "hash": "5b076050ac98dfbe23a839a7a30be12c794583a04735c3257042ead353252191",
+        "thumbnail": "cf12361386ed21634e2fe0d7441017a79e43baa4820a967f5b3a8bbef7d48559"
+      },
+      {
+        "preview": "assets/templates/projects/technical-manual-zh-p5.webp",
+        "hash": "6c491cf1ff1fcad0fbd215f99554389e6d255196b46c44ee267b6eebedbeb66d",
+        "thumbnail": "c6a9b99050f6f9c096368a6a42a2984fb24de0afb62f793df5d3e668a267abc7"
+      }
+    ]
   },
   "assets/templates/projects/thesis-multifile.png": {
-    "source": "d719edafcff307f5afff3237cbe3b8f54f34704eeaf152dccb1a1674c2cff6d9",
-    "preview": "f2c27f1b163ce7601ea131a4b0018ce7c965bbf0862e89c6678878e683c937a0",
+    "source": "ff90db21d742b2982ebb1b5f44e1af151a795d6615b5011762d6c7d4b2028ff7",
+    "preview": "742e42caaceb685de18f2af68da1bf8a1008ee2e47c5a9ece1430003958c19c6",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "550e5ed735c3f7c1fc0822c3385f11179a8bc6956c45965bddc9a9ac2fff6de9"
+    "thumbnail": "49116b945e232c09eddc90d613c3782573bd4fdefa5e03bd230d8e9fc057cdbc",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/thesis-multifile.png",
+        "hash": "742e42caaceb685de18f2af68da1bf8a1008ee2e47c5a9ece1430003958c19c6",
+        "thumbnail": "49116b945e232c09eddc90d613c3782573bd4fdefa5e03bd230d8e9fc057cdbc"
+      },
+      {
+        "preview": "assets/templates/projects/thesis-multifile-p2.webp",
+        "hash": "e7baed9a09ba3b6d52718558f3ce874f9dc4b708c61cb80ff403ca361a47959b",
+        "thumbnail": "b52c3f2861b978f0dfd4eca69f141883fac7da0d56f0379ad64da7c4284639a9"
+      },
+      {
+        "preview": "assets/templates/projects/thesis-multifile-p3.webp",
+        "hash": "8c3b5b6074a175812ce82007f3530768bef5609cdacadf6e3b0a556dc0b4f241",
+        "thumbnail": "ce994956af8d1f085aa4670747f7d54f431276d412e74012de67dba198786b81"
+      },
+      {
+        "preview": "assets/templates/projects/thesis-multifile-p4.webp",
+        "hash": "63c3dd3afa77a1472db0f8cfe00d456b02f49ed1f7af66f1e49ca7f0f0a6da60",
+        "thumbnail": "660423d00cc3e9a67af4b0e9f5adc6adad04d77a5dae53086e468dff7d41de98"
+      },
+      {
+        "preview": "assets/templates/projects/thesis-multifile-p5.webp",
+        "hash": "bab8a6d5cff86f4b06e09f09e79546b13fecf24c2c77f58584c324dd39eec46b",
+        "thumbnail": "277aec8def49d0ae2971d59830d89c6c250371528991e344b7b9b2ce5903a40b"
+      },
+      {
+        "preview": "assets/templates/projects/thesis-multifile-p6.webp",
+        "hash": "e19233985de98ff5dbc45dcdcec20085b91e37e4c9087ce9861d48d349e68894",
+        "thumbnail": "5d93fbc8ba0e57589fab0744d110d6dfbc122cbc57c0a54ec95fccb771847499"
+      },
+      {
+        "preview": "assets/templates/projects/thesis-multifile-p7.webp",
+        "hash": "733bfc745e83236b44a02172a170a6aa8b849c29e90ff721396c4d2c56889959",
+        "thumbnail": "40b12756cf123e8c00095bce6af3fde295d14bcc673e3bac4f6add2594c23deb"
+      },
+      {
+        "preview": "assets/templates/projects/thesis-multifile-p8.webp",
+        "hash": "9e2809155a923e3f149fe81fd2b546699dcd44298e9f1f71e79da40e9f8f563c",
+        "thumbnail": "0f61b6daa184b090ea05e92a78209b0ac77347ed35ea5214ea6cd7b57e82ef0e"
+      }
+    ]
   },
   "assets/templates/projects/thesis-proposal-zh.png": {
-    "source": "95f776b9bb00788fda7412b554974eaf237b0dde22fc4ef63c22eb102a54d50a",
-    "preview": "8e8958a6731584eb4a1e974bd9c85ad634b3c1f37846bcaffd8eba45eaed384c",
+    "source": "3b44156dbcccc1c905d945a31dad7ab85ea161d33958ec832d3c0e2ae3d378e5",
+    "preview": "53c2d80bc6e3d3fda56f242c43948accbc06b178d4c95abec28a1068cb683161",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "507032773c4002bf1fb394715459f3c21bae9939a4628a7448abbabde3142d22"
+    "thumbnail": "aca1497924fe83b80d7f44d174628b2787735139d2154e89a69038d172ec52a5",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/thesis-proposal-zh.png",
+        "hash": "53c2d80bc6e3d3fda56f242c43948accbc06b178d4c95abec28a1068cb683161",
+        "thumbnail": "aca1497924fe83b80d7f44d174628b2787735139d2154e89a69038d172ec52a5"
+      },
+      {
+        "preview": "assets/templates/projects/thesis-proposal-zh-p2.webp",
+        "hash": "1f53812dcd5d417349fcd50e3ba4d089721b77c497c80a93efe85c3b499fcdf4",
+        "thumbnail": "a15db6ca571b8dd71fbd13895738064b4a8c024ab209f56c5691708d5c59fe69"
+      }
+    ]
   },
   "assets/templates/projects/twocolumn-paper-en.png": {
-    "source": "92595903ce7c8b385406513b6a9128413e0f4aa4caf6ec6ad827cc23e312c813",
-    "preview": "10438efa87949591d87ae9c9e7b03cf4753570fd25347c5ad5603bb5bd19ef36",
+    "source": "f97ef510b8247712542c1e02a801e641076bb4954d624824c6695423a7d96b8a",
+    "preview": "5c1c2fe38a463b5135cea13468b6266f7a445faea77e1c4e1ba303d5c96c8098",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "5b5e26955085dc801adcf1331a96bdcf140b30d331675ec5d04cc7ad50033a5d"
+    "thumbnail": "5fd771c33ce24dda93f30d7b79d78fd300bf7ece3bfb6b27210d89d8ea8120db",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/twocolumn-paper-en.png",
+        "hash": "5c1c2fe38a463b5135cea13468b6266f7a445faea77e1c4e1ba303d5c96c8098",
+        "thumbnail": "5fd771c33ce24dda93f30d7b79d78fd300bf7ece3bfb6b27210d89d8ea8120db"
+      }
+    ]
   },
   "assets/templates/projects/worked-solutions-zh.png": {
-    "source": "3a01178f8af8e13f1d8c40ba483820088c399552084c047719c536bad6bf230b",
-    "preview": "46d9c0defb0a312b1131e6ddacdaaf211616085762f51ed66c8e68df8ab4573a",
+    "source": "769776f3f7973b12701c06b8e84b78f35cab6655456bb6679af830ab4cbb1a7a",
+    "preview": "23ecd456e809706fa4a9f9ff0705dbbac565fbd400b1c1b5184e3200ce99b467",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "95e9f0d6e73a6e66403cccfd8a858ae344b24d28ff2444ecd58799c67903327a"
+    "thumbnail": "0daf0aa8901092c104dae5f1e60445eab16a50f0996825fa5a7067da50baa734",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/worked-solutions-zh.png",
+        "hash": "23ecd456e809706fa4a9f9ff0705dbbac565fbd400b1c1b5184e3200ce99b467",
+        "thumbnail": "0daf0aa8901092c104dae5f1e60445eab16a50f0996825fa5a7067da50baa734"
+      },
+      {
+        "preview": "assets/templates/projects/worked-solutions-zh-p2.webp",
+        "hash": "6de8bd72a23c9e4edf4df2a7fbeb2b0cec2a2397935bde5411a66d96673ef1d9",
+        "thumbnail": "e4b7873405cb8b029bd20850d42f479d0f41a4ef95d5f24b60a042a8a7d1179f"
+      }
+    ]
   },
   "assets/templates/report-xetex.png": {
-    "source": "93d29620e3709de96566a6a396e91993caa61c0d6bc42a337d7e1b22916f75e7",
+    "source": "5fa3c503472bd2375ee8bb4a41c68a9f78c3138215fc4714e38c985d94da3091",
     "preview": "d43c13da7ba8bb1d3ca2321c4870d03500efc7abfb81f6134b4b322c8ce41c51",
     "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
-    "thumbnail": "031c429c0c2897585ee3b3c624916a60b21ff50de244fda7e13d790d3e023ddf"
+    "thumbnail": "031c429c0c2897585ee3b3c624916a60b21ff50de244fda7e13d790d3e023ddf",
+    "pages": [
+      {
+        "preview": "assets/templates/report-xetex.png",
+        "hash": "d43c13da7ba8bb1d3ca2321c4870d03500efc7abfb81f6134b4b322c8ce41c51",
+        "thumbnail": "031c429c0c2897585ee3b3c624916a60b21ff50de244fda7e13d790d3e023ddf"
+      },
+      {
+        "preview": "assets/templates/report-xetex-p2.webp",
+        "hash": "7bedf4ad9ee05e3c8096b0f4c173c41234fe7461c8265733d08f24bf98f5eb4f",
+        "thumbnail": "c3d1e7f8410081dd9810fae743429a2922c6944a71059b2dcd759730278a050e"
+      },
+      {
+        "preview": "assets/templates/report-xetex-p3.webp",
+        "hash": "b3905812cc3f86b66373f89109e0c910d68bc303e40d79228d5ce830798ffcc9",
+        "thumbnail": "30e86a688e397c026316d6950b39beff52854328873830ccefd4dece3fa32907"
+      },
+      {
+        "preview": "assets/templates/report-xetex-p4.webp",
+        "hash": "c711790c72b463be2b69a4a368c945da27687cd1c227ade9b51235594ca40b9a",
+        "thumbnail": "9df78c923144d6d507d9de7d07fad586ee95d23aa45ce22e41fd11165ccde929"
+      },
+      {
+        "preview": "assets/templates/report-xetex-p5.webp",
+        "hash": "99bf8a32263e674c1dd952be866a6bfa608df8d5d18b42575f206ce8f8f152bc",
+        "thumbnail": "f9dd6535a17e2408322127a79cf71823faa88df839c31f1d38652e4158e7c048"
+      },
+      {
+        "preview": "assets/templates/report-xetex-p6.webp",
+        "hash": "6a125918c26aa6cd25b7e1a01419b744b2c072cd4d7ee452b9ce021267b1dcbd",
+        "thumbnail": "0f3f120fd326cd78e604ed1fb5dd0cb4d4d1e36ad5d66b065a47174337f10856"
+      }
+    ]
   }
 }

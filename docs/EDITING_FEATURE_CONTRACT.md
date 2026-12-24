@@ -924,7 +924,8 @@ flyout. Toolbar auto-hide is controlled by interface settings.
   including project templates. In an open project, single-file templates default
   the filename input to the template's filename, keep it editable, and write the
   chosen source into the project directory under that name; project templates
-  keep their project-creation flow.
+  keep their project-creation flow. Template details and enlarged previews show
+  every rendered page in a horizontal scrolling strip.
 - **Home** (built by `home-ribbon.js`; group collapse order is responsive):
   - Clipboard: Paste (Keep source formatting / Merge formatting / Keep text
     only; Paste special is disabled), Cut, Copy, Format painter (single click
@@ -932,8 +933,9 @@ flyout. Toolbar auto-hide is controlled by interface settings.
   - Font: font family, font size, color; Bold/Italic; Underline choices
     (single, double, wavy); Strikethrough (single; double disabled);
     Subscript/Superscript; Clear formatting; Text highlight choices (none,
-    yellow `#fff3a3`, light green, light blue, light pink); Enclosed character;
-    Character border (`\fbox`); Increase/Decrease font size.
+    yellow `#fff3a3`, light green, light blue, light pink); Character border
+    (`\fbox`); Increase/Decrease font size. The ruled-out Enclosed character
+    button is not exposed; authored `\textcircled` marks still round-trip.
   - Paragraph: alignment left/center/right/justify; Bullets with complete list
     of styles (filled/hollow/square/dash/asterisk markers), Numbering
     (decimal, lower/upper alpha, lower/upper Roman, heavenly stems, Chinese
