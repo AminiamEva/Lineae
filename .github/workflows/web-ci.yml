@@ -151,6 +151,8 @@ jobs:
         run: node tests/project-image-browser.cjs
       - name: Project figure graphicspath placement
         run: node tests/project-figure-graphicspath-browser.cjs
+      - name: Report bibliography pagination
+        run: node tests/report-pagination-browser.cjs
       - name: Project workspace regressions
         run: node tests/project-browser.cjs
       - name: Project session regressions
@@ -231,6 +233,12 @@ jobs:
       - name: Project figure graphicspath placement
         if: inputs.editor_regressions
         run: node tests/project-figure-graphicspath-browser.cjs
+      - name: Wrapfigure constructs
+        if: inputs.editor_regressions
+        run: node tests/wrapfigure-constructs-browser.cjs
+      - name: Report bibliography pagination
+        if: inputs.editor_regressions
+        run: node tests/report-pagination-browser.cjs
       - name: Record exact validated frontend
         run: node scripts/ci/web-artifact.mjs record
       - name: Upload validated frontend for Pages
