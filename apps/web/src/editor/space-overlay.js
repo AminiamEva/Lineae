@@ -705,8 +705,12 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
   // observable from the page subtree.
   window.addEventListener('lineae-layout',event=>{
     if(event.detail?.scope!=='paragraph')measured=new WeakMap();
-    if(!document.body.classList.contains('native-tex-rich-edit')){scheduleLayout();return;}
-    cancelAnimationFrame(marksFrame);drawMarks();scheduleCaret();
+    // A split changes the page stylesheet after the input frame may have
+    // measured the old offsets. Publish both overlays with the new geometry.
+    cancelAnimationFrame(marksFrame);
+    cancelAnimationFrame(caretFrame);
+    drawMarks();
+    drawCaret();
   },{signal});
   paper.addEventListener('load',invalidateLayout,{capture:true,signal});
   document.fonts?.addEventListener('loadingdone',invalidateLayout,{signal});

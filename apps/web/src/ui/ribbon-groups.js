@@ -136,7 +136,7 @@ export function installResponsiveGroups(panel, states, priority = [...states].re
     }
     if (!fullWidths && !measure()) return;
     const available = availableWidth();
-    const collapsedWidth = parseFloat(getComputedStyle(panel).getPropertyValue('--collapsed-group-width')) || 84;
+    const collapsedWidth = parseFloat(getComputedStyle(panel).getPropertyValue('--collapsed-group-width'));
     const collapsed = new Set();
     let total = [...fullWidths.values()].reduce((sum, value) => sum + value, 0);
     const collapseOrder = typeof priority === "function" ? priority() : priority;

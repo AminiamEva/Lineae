@@ -31,6 +31,16 @@ const server=createServer(async(request,response)=>{
     const value=await field.evaluate(node=>node.value);
     assert.match(value,/^(?:\\displaystyle\s*)?\\sqrt\{\\frac/,'fraction must be inside the radical');
     assert.doesNotMatch(value,/\\sqrt\{\}[^]*\\frac/,'fraction must not be inserted outside the radical');
+    await page.setViewportSize({width:360,height:800});
+    for(const tab of ['insert','format','layout','math']){
+      await page.locator('[data-group='+tab+']').click();
+      await page.waitForFunction(()=>{
+        const groups=[...document.querySelectorAll('.ribbon-group.is-collapsed')].filter(n=>n.offsetWidth);
+        return groups.length && groups.every(n=>n.offsetWidth===44 && n.getBoundingClientRect().right<=innerWidth);
+      });
+    }
+    await page.locator('[data-ribbon-group=math-alphabets] .ribbon-group-toggle').click();
+    assert.ok(await page.locator('.ribbon-flyout [data-source-action=mathbb]').isVisible());
     assert.deepEqual(errors,[]);
     console.log('PASS toolbar frac nests inside sqrt');
   }finally{await browser.close();server.close();}

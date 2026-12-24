@@ -406,6 +406,26 @@ async function checkPunctuationEndMarks(page) {
  });
  await lua.goto(page.url());
  await checkMixedTyping(lua,'lualatex');
+ const digits='0123456789'.repeat(32);
+ const longNumber='\\documentclass{article}\n\\begin{document}\n'+
+   'Words before an identifier. '.repeat(6)+digits+'\n\n\\newpage\n\nTail\n\\end{document}';
+ await lua.locator('#file').setInputFiles({name:'digits.tex',mimeType:'text/plain',buffer:Buffer.from(longNumber)});
+ await lua.locator('.ProseMirror .page-break').waitFor({state:'attached'});
+ await lua.waitForFunction(()=>document.querySelector('.document-page').dataset.pageCount==='2');
+ const first=lua.locator('.ProseMirror p').first();
+ assert.ok(await first.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'long numbers stay reachable');
+ await first.evaluate(el=>{
+   el.parentElement.editor.commands.focus(el.textContent.length+1);
+   window.breakMarks=[];
+   window.addEventListener('lineae-layout',()=>{
+     const edge=el.parentElement.querySelector('.page-break').getBoundingClientRect().top;
+     const marks=[...document.querySelectorAll('.space-overlay text')].filter(m=>m.textContent==='¶');
+     window.breakMarks.push(marks.filter(m=>m.getBoundingClientRect().top<edge+100).length);
+   });
+ });
+ await lua.keyboard.press('Enter');
+ await lua.waitForFunction(()=>window.breakMarks.length>0);
+ assert.equal(await lua.evaluate(()=>window.breakMarks.at(-1)),2,'next sheet marks stay on their sheet');
  await lua.close();
  const paragraph='A source-preserving abstract with enough words to wrap on the page. '.repeat(4)+'The last word. ';
  const source=['\\documentclass{article}','\\begin{document}','\\begin{abstract}',paragraph,'% keep this note',

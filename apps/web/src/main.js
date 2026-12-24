@@ -7814,13 +7814,28 @@ groupButton(mathGroup,'matrix',()=>runNativeMathToolbarCommand('matrix',()=>inse
 groupButton(mathGroup,'cases',()=>runNativeMathToolbarCommand('cases',insertCases));
 groupButton(mathGroup,'align',structureCommands.align);
 groupButton(mathGroup,'align*',structureCommands['align*']);
+for(const name of ['gather','multline'])groupButton(mathGroup,name,structureCommands[name]);
+for(const [command,sample] of [['mathbb','ℝ'],['mathcal','𝒜'],['mathscr','ℱ'],['mathfrak','𝔤']]){
+  const button=groupButton(mathGroup,sample,()=>{
+    if(!nativeTexPreview.hasNativeMathFocus?.())completionActions(activeMath())[command]();
+  },command);
+  button.title='\\'+command;
+  button.setAttribute('aria-label',button.title);
+}
+groupButton(mathGroup,['行间样式','Display style'],()=>runNativeMathToolbarCommand('toggleDisplayStyle',
+  ()=>completionActions(activeMath()).displaystyle()),'displaystyle');
 
 const header=document.querySelector('header');
 const ribbon=document.createElement('div');ribbon.className='ribbon';
 const tabs=document.createElement('nav');tabs.className='ribbon-tabs';
 const home=document.createElement('div');home.className='tools';
 const insert=document.createElement('div');insert.className='tools';
-groupButton(insert,['分页','New page'],()=>nativeTexPreview.hasNativeTextFocus?.()?insertNativePageBreak():structureCommands.newpage());
+groupButton(insert,['分页','New page'],()=>nativeTexPreview.hasNativeTextFocus?.()?insertNativePageBreak():structureCommands.newpage(),'newpage');
+groupButton(insert,['附录','Appendix'],()=>nativeParagraphFormattingActive()?insertNativeDirective('appendixStart'):structureCommands.appendix(),'appendix');
+for(const [kind,zh] of [['theorem','定理'],['proof','证明'],['definition','定义'],['lemma','引理']]){
+  groupButton(insert,[zh,theoremNames[kind]],()=>nativeParagraphFormattingActive()
+    ?runNativeTextStructure('wrapIn','theoremBlock',{kind}):structureCommands[kind](),kind);
+}
 groupButton(insert,['图片','Figure'],()=>insertDocumentImage(),'figure');
 groupButton(insert,['子图','Subfigure'],()=>nativeParagraphFormattingActive()?insertNativeImages(true):insertSubfigures(editor));
 const codeLanguageButton=groupButton(insert,['代码块','Code block'],editCodeBlockLanguage);
