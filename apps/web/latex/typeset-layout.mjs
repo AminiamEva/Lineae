@@ -3017,8 +3017,8 @@ export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginB
     const overflow=groupBottom+pageFootnote+ownFootnote-bodyBottom-tolerance-(block.hang??0);
     const available=shrink+(index>pageStartIndex?(block.shrinkBefore??0):0);
     const reduction=elastic&&overflow>0&&overflow<=available?overflow:0;
-    const wrapBreak=block.wrapBreak&&top+block.wrapBreak.at+pageFootnote>bodyBottom;
-    let wrapOffset=0;
+    const wrapBreak=Number.isFinite(block.wrapBreak?.at)&&top+block.wrapBreak.at+pageFootnote>bodyBottom;
+    let wrapOffset=block.forceBreak?(block.wrapBreak?.offset??0):0;
     if ((canMove || block.atomicTable) && top > bodyTop + tolerance && (wrapBreak||overflow>0&&!reduction)) {
       // A wrap box at the top of its new page omits the leading intextsep.
       if(wrapBreak)wrapOffset=block.wrapBreak.offset;

@@ -43,17 +43,19 @@ function measureWrapText(el){
 }
 
 
-async function checkWrapPages(browser,origin,engine,{lead=0,split=false,figurePage,words:lineLengths}) {
+async function checkWrapPages(browser,origin,engine,{lead=0,split=false,repeats=4,side='r',facing=false,
+    forbidWidow=false,figurePage,figureSide='right',words:lineLengths}) {
   const page=await browser.newPage({viewport:{width:1450,height:1000}});
   const sentence='The fox and the dog run past the rock by the pond and rest in the sun while the owl sits on the low oak and the red cat waits in the shade';
   const paragraphs=split?['Openingbody '+sentence+'.','Nextbody '+Array(5).fill(sentence).join(' ')+'.']:
-    ['Openingbody '+Array(4).fill(sentence).join(' ')+'.'];
+    ['Openingbody '+Array(repeats).fill(sentence).join(' ')+'.'];
   const sourceLines=[
-    '\\documentclass[10pt]{article}',
+    '\\documentclass[10pt'+(facing?',twoside':'')+']{article}',
     '\\usepackage[paperwidth=300pt,paperheight=150pt,margin=20pt,nohead,nofoot]{geometry}',
-    '\\usepackage{wrapfig}','\\pagestyle{empty}','\\begin{document}',
+    '\\usepackage{wrapfig}','\\pagestyle{empty}',...(forbidWidow?['\\widowpenalty=10000']:[]),'\\begin{document}',
+    ...(facing?['\\noindent Initialsheet.','\\newpage','']:[]),
     ...Array.from({length:lead},()=>['\\noindent Leadword.','']).flat(),
-    '\\begin{wrapfigure}[6]{r}{82pt}','\\rule{82pt}{42pt}','\\end{wrapfigure}',
+    '\\begin{wrapfigure}[6]{'+side+'}{82pt}','\\rule{82pt}{42pt}','\\end{wrapfigure}',
     ...paragraphs.flatMap(paragraph=>['\\noindent '+paragraph,'']),
     '\\noindent Endbody.','\\end{document}','',
   ];
@@ -90,13 +92,17 @@ async function checkWrapPages(browser,origin,engine,{lead=0,split=false,figurePa
         }
       }
       const rule=doc.querySelector('.document-fixed-rule').getBoundingClientRect();
-      return {figurePage:physicalPage(rule)+1,words:body.map(lines=>[...lines].sort((a,b)=>a[0]-b[0]).map(([,words])=>words))};
+      const index=physicalPage(rule),sheet=sheets[index];
+      const figureSide=sheet&&(rule.left+rule.right<sheet.left+sheet.right)?'left':'right';
+      return {figurePage:index+1,figureSide,words:body.map(lines=>[...lines].sort((a,b)=>a[0]-b[0]).map(([,words])=>words))};
     });
-    const words=[...Array(lead).fill('Leadword.'),...paragraphs.join(' ').split(' '),'Endbody.'];
+    const words=[...(facing?['Initialsheet.']:[]),...Array(lead).fill('Leadword.'),...paragraphs.join(' ').split(' '),'Endbody.'];
     const expected=lineLengths.map(page=>page.map(count=>words.splice(0,count)));
-    const label=engine+(split?' wrap across paragraphs':' wrap after '+lead+' preceding lines');
+    const label=[engine,split?'across paragraphs':side+' after '+lead+' lines',facing?'even page':'',
+      forbidWidow?'widows forbidden':''].join(' ').trim();
     assert.deepEqual(words,[]);
     assert.equal(actual.figurePage,figurePage,label);
+    assert.equal(actual.figureSide,figureSide,label);
     assert.deepEqual(actual.words,expected,label);
   }finally{
     await page.close();
@@ -108,6 +114,10 @@ const wrapReferences=[
   {lead:5,figurePage:1,words:[[1,1,1,1,1,7,9,9,9],[9,9,15,14,15,14,14,9,1]]},
   {lead:7,figurePage:2,words:[[1,1,1,1,1,1,1],[7,9,9,9,9,9,15,14,15],[14,14,9,1]]},
   {split:true,figurePage:1,words:[[7,9,9,9,8,9,14,14,14],[14,14,14,14,14,14,14,9,1]]},
+  {facing:true,side:'i',repeats:3,figurePage:2,words:[[1],[7,9,9,9,9,9,15,14,15],[4,1]]},
+  {facing:true,side:'o',repeats:3,figurePage:2,figureSide:'left',words:[[1],[7,9,9,9,9,9,15,14,15],[4,1]]},
+  {side:'i',repeats:3,figurePage:1,figureSide:'left',words:[[7,9,9,9,9,9,15,14,15],[4,1]]},
+  {side:'i',repeats:3,forbidWidow:true,figurePage:1,figureSide:'left',words:[[7,9,9,9,9,9,15,14],[15,4,1]]},
 ];
 
 async function checkResize(page, figure, side, wrapped=true) {

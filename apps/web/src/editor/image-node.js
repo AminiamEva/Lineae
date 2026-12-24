@@ -477,7 +477,7 @@ export const DocumentImage = Node.create({
         const wrapConfig=/[pv]/i.test(wrapSide??'')?wrapParameters(editor.state.doc.attrs?.layoutPreamble??''):null;
         const page=editor.view.dom.closest('.document-page');
         const resolved=wrapPlacement(wrapSide,{twoside:page?.dataset.twoside==='true',
-          oddPage:true,floatfltDefault:wrapConfig?.floatfltDefault??'vflt'});
+          oddPage:dom.dataset.wrapPageParity!=='even',floatfltDefault:wrapConfig?.floatfltDefault??'vflt'});
         dom.dataset.wrap='true';
         dom.dataset.wrapKind=node.attrs.wrapKind??'wrapfigure';
         dom.dataset.wrapSide=wrapSide??'r';
