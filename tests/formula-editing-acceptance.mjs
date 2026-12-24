@@ -64,7 +64,7 @@ async function fast(i,display){
   checkField(end,0,'x+z');
   const original=await readFile(path.join(root,fixture('english')),'utf8');
   const eol=original.includes('\r\n')?'\r\n':'\n';
-  const inserted=display?eol+eol+'\\[x+z\\]'+eol+eol:'$\\displaystyle x+z$';
+  const inserted=display?eol+'\\['+eol+'x+z'+eol+'\\]'+eol+eol:'$\\displaystyle x+z$';
   await saved(end,0,tex=>{
     assert.equal(tex,original.replace('Alpha beta gamma','Alpha beta'+inserted+' gamma'),'only the inserted formula changes source bytes');
   });
