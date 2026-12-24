@@ -493,6 +493,18 @@ async function checkPunctuationEndMarks(page) {
    assert.ok(Math.abs(gap)<1 && Math.abs(settledGap)<1,'marker follows the blank line');
    assert.ok(Math.abs(tail-settledTail)<1,'no transient next-sheet ink');
  }
+ // The leading edge of a backwards selection must move with the highlight,
+ // including when the direction reverses on a run of empty paragraphs.
+ for(const [key,count] of [['Up',1],['Up',2],['Up',3],['Down',2],['Down',1]]){
+   await lua.keyboard.press('Shift+Arrow'+key);
+   await lua.waitForFunction(n=>document.querySelectorAll('.document-selection > span').length===n,count);
+   const distance=await lua.evaluate(()=>{
+     const caret=document.querySelector('.document-caret').getBoundingClientRect();
+     const row=document.querySelector('.document-selection > span').getBoundingClientRect();
+     return Math.abs(caret.top-row.top);
+   });
+   assert.ok(distance<1,'blank line selection and caret disagree by '+distance+'px');
+ }
  await lua.close();
  const paragraph='A source-preserving abstract with enough words to wrap on the page. '.repeat(4)+'The last word. ';
  const source=['\\documentclass{article}','\\begin{document}','\\begin{abstract}',paragraph,'% keep this note',
