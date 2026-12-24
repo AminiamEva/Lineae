@@ -490,6 +490,11 @@ stripped from exported source.
 | Literal fence (`Mod+E Shift+P`) | Arms the next paired delimiter/fence as literal (no `\left`/`\right` growth). |
 | Formula label | Ribbon `equation label`: edits `\label{...}` for `equation` or one row of aligned environments; disabled while placeholders remain. |
 
+New `\[...\]` display math is injected into source with `\[` and `\]` on
+their own lines and the formula between them, without an extra blank line
+before `\[`; source writeback keeps that multiline layout when the formula is
+edited.
+
 ### 7.2 Placeholder and slot navigation
 
 - Placeholders are `placeholder` atoms in the MathLive model. Empty placeholders

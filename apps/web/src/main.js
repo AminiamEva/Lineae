@@ -6400,7 +6400,8 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
     const {node,open,close,initial}=prepared;
     const from=document.start.length;
     const eol=!document.end&&from===original.length?'':eolAt(original,from);
-    const insert=open+text+close+eol;
+    const bracketDisplay=display&&open==='\\['&&close==='\\]';
+    const insert=bracketDisplay?open+eol+text+eol+close+eol:open+text+close+eol;
     let draft=original.slice(0,from)+insert+original.slice(from),change={from,to:from,insert};
     const dependency=nativePackagePatch(original,text);
     if(dependency===false)return null;
@@ -6417,7 +6418,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
     const project=projectExplorer?.model;
     const path=project?.file(project.activeFileId).path;
     return dispatchNativeParagraphChange(state,tr,original,draft,change,projected)
-      ?{source:draft,offset:from+shift+open.length+initial,path}:null;
+      ?{source:draft,offset:from+shift+open.length+(bracketDisplay?eol.length:0)+initial,path}:null;
   },
   commitInitialText:(text,region,continuing=false)=>{
     if(region){
@@ -6614,8 +6615,21 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
     if(display){
       const head=first.local===0;
       const eol=paragraph.source.includes('\r\n')?'\r\n':'\n';
-      prefix=(head?'':eol+eol)+open;
-      suffix=close+(head?eol+eol:'');
+      if(open==='\\['&&close==='\\]'){
+        const before=paragraph.source.slice(0,first.docOffset),after=paragraph.source.slice(last.docOffset);
+        const lead=head||/(?:\r\n|\r|\n)$/.test(before)?'':eol;
+        let existing=0;
+        for(let at=0;at<after.length;){
+          if(after.startsWith('\r\n',at)){existing++;at+=2;}
+          else if(after[at]==='\n'||after[at]==='\r'){existing++;at++;}
+          else break;
+        }
+        prefix=lead+open+eol;
+        suffix=eol+close+eol.repeat(Math.max(0,2-existing));
+      }else{
+        prefix=(head?'':eol+eol)+open;
+        suffix=close+(head?eol+eol:'');
+      }
       const at=head?range.match.offset:range.match.offset+range.match.node.nodeSize;
       tr.insert(at,math);
       tr.setSelection(NodeSelection.create(tr.doc,at));

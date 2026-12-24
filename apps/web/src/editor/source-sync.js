@@ -1456,7 +1456,19 @@ function paragraphSplitChange(projection,block,original,parts,explicit=false) {
   let previous=serialize(original).slice(0,-2);
   if(!previous.trim())return null;
   const eol=eolAt(projection.text,block.from);
-  let replacement=parts.map(node=>serialize(node).slice(0,-2)).join((!explicit||splitByDisplay?'':'\\par')+eol+eol);
+  let replacement;
+  if(splitByDisplay){
+    const [before,display,after]=parts;
+    let body=serialize(display).slice(0,-2);
+    if(body.startsWith('\\[')&&body.endsWith('\\]')){
+      const inner=body.slice(2,-2);
+      body='\\['+eol+inner+eol+'\\]';
+    }
+    const head=serialize(before).slice(0,-2),tail=serialize(after).slice(0,-2);
+    replacement=(head?head+eol:'')+body+(tail?eol+eol+tail:'');
+  }else{
+    replacement=parts.map(node=>serialize(node).slice(0,-2)).join((!explicit?'':'\\par')+eol+eol);
+  }
   const spelling=block.spelling;
   if(spelling?.unicode && spelling.canonicalBody===previous)return patchSpelling(block,replacement,spelling);
   if(spelling?.canonical && previous.startsWith(spelling.canonical) && replacement.startsWith(spelling.canonical)){
@@ -2060,7 +2072,12 @@ function mathBodyChanges(block,nodes) {
   }
   const spelling=mathSpelling(block.raw,[before]);
   if(!spelling)return null;
-  const [leading,trailing]=blockWhitespace(spelling.latex);
+  let [leading,trailing]=blockWhitespace(spelling.latex);
+  if(!spelling.latex.trim()&&/[\r\n]/.test(spelling.latex)){
+    const last=[...spelling.latex.matchAll(/\r\n|\r(?!\n)|\n/g)].at(-1);
+    leading=spelling.latex.slice(0,last.index);
+    trailing=spelling.latex.slice(last.index);
+  }
   const body=spelling.latex.slice(leading.length,spelling.latex.length-trailing.length);
   const clean=withoutPlaceholders(after.attrs.latex);
   const latex=mathSourceComments(clean)?clean:clean.trim();

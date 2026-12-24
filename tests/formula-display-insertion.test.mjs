@@ -15,7 +15,12 @@ for (const eol of ['\n', '\r\n']) test('inserting a display preserves the source
   const patch=richSourceChanges(sourceProjection(source,original),doc);
   assert.ok(patch);
   const split=apply(source,patch);
-  assert.equal(split,source.replace('Second text','Second '+eol+eol+'\\[\\]'+eol+eol+'text'));
+  assert.equal(split,source.replace('Second text','Second '+eol+'\\['+eol+eol+'\\]'+eol+eol+'text'));
+  const edited=structuredClone(doc);
+  edited.content[2].attrs.latex='x';
+  const bodyPatch=richSourceChanges(sourceProjection(split,doc),edited);
+  assert.ok(bodyPatch);
+  assert.equal(apply(split,bodyPatch),split.replace('\\['+eol+eol+'\\]','\\['+eol+'x'+eol+'\\]'),'editing keeps the multiline display layout');
   const next=structuredClone(doc);
   next.content[3].content[0].text='正文 text paragraph. ';
   const written=standaloneParagraphDraft(split,sourceProjection(split,doc),JSON.stringify(doc),doc,next,3);
