@@ -466,7 +466,12 @@ surface.
   subfigure**; a subfigure group enables **Ungroup** and disables per-image
   layout/replace in group mode.
 - Captions are editable in place; the caption observer keeps the preview and
-  source span synchronized without rewriting unrelated bytes.
+  source span synchronized without rewriting unrelated bytes. An enabled caption
+  with empty text shows only its number (`Figure 1` / `图 1`, no delimiter or
+  placeholder); clicking its label enters editing and reveals the configured
+  delimiter with the `Caption` / `题注` placeholder; leaving empty restores the
+  number-only display. This applies to image figures and the subfigure group,
+  including the caption package delimiter and resolved-number forms.
 - Image locate button selects/locates the image's resource path when the image
   is not ready.
 

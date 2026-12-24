@@ -131,9 +131,10 @@ async function dragSelectAll(page) {
     const enableCaption=page.getByRole('checkbox',{name:'Enable caption',exact:true,includeHidden:true});
     await revealRibbonControl(page,'image-layout',enableCaption);
     await enableCaption.check();
+    const mainCaptionLabel=page.locator('.document-subfigures-caption .document-caption-label');
     const mainCaption=page.locator('.document-subfigures-caption .document-caption-text');
+    await mainCaptionLabel.click();
     await mainCaption.waitFor({ state:'visible' });
-    await mainCaption.click();
     await mainCaption.type('uohut');
     await page.keyboard.press('Enter');
     await page.waitForTimeout(200);
