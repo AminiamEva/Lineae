@@ -38,6 +38,10 @@ jobs:
         run: |
           node tests/math-editing-browser.cjs
           node tests/xelatex-3f-browser.cjs
+      - name: Command menu dismissal
+        run: node tests/command-menu-escape-browser.cjs
+      - name: Text background writeback
+        run: node tests/highlight-writeback-browser.cjs
       - name: Platform shortcuts and YAML native bindings
         run: node tests/shortcuts-browser.cjs
       - name: Fullscreen shortcut priority regressions

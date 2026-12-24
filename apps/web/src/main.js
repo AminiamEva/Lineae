@@ -2119,13 +2119,16 @@ function standaloneParagraphEdit(tr) {
   if(!a.sameParent(before.resolve(oldEnd))||!b.sameParent(doc.resolve(newEnd)))return -1;
   const removed=a.parent.content.cut(a.parentOffset,oldEnd-a.start()).content;
   const inserted=b.parent.content.cut(b.parentOffset,newEnd-b.start()).content;
-  if(a.parent.textContent===b.parent.textContent &&
-     ![...removed,...inserted].some(node=>node.type.name==='hardBreak'))return -1;
   const priorRuns=a.parent.content.content;
+  const safeNewMark=mark=>mark.type.name==='textStyle'&&
+    (/^#[\da-f]{6}$/i.test(mark.attrs?.color??'')||/^#[\da-f]{6}$/i.test(mark.attrs?.backgroundColor??''));
+  if(a.parent.textContent===b.parent.textContent &&
+     ![...removed,...inserted].some(node=>node.type.name==='hardBreak') &&
+     ![...inserted].some(node=>node.marks?.some(safeNewMark)))return -1;
   const inline = removed.every(node=>node.isText||['math','hardBreak'].includes(node.type.name)) &&
     inserted.every(node=>['math','hardBreak'].includes(node.type.name)||(node.isText &&
       (!node.marks.length || priorRuns.some(run=>run.sameMarkup(node)) ||
-        node.marks.every(mark=>['breakableWord','typedSpace'].includes(mark.type.name)))));
+        node.marks.every(mark=>['breakableWord','typedSpace'].includes(mark.type.name)||safeNewMark(mark)))));
   return inline ? a.index(0) : -1;
 }
 let writebackNotice;
