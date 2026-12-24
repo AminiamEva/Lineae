@@ -4302,11 +4302,20 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const area = footnoteAreas.get(blockIndex + ':' + lineIndex);
       return area ? {footnoteSplit: area.chunks} : null;
     };
+    const finiteWidowPenalty=kernelLayout&&profile.rawClassName==='article'&&!doubleColumn&&
+      !maketitle&&!footnoteEntries.length&&
+      !/\\(?:widowpenalties|interlinepenalties|parskip|topskip)\b|\\widowpenalty\s*=?\s*[+]?\d{5,}\b/.test(paragraphPreamble+'\n'+layoutBody);
     const virtual = [];
     const blockItems = blocks.map((block, blockIndex) => {
       const items = [];
       if (block.lines) {
         const keepFirstPair=!allowClub || block.lines.length<=3 || blocks[blockIndex-1]?.keepWithNext;
+        const previous=children[blockIndex-1],beforeWrap=children[blockIndex-2];
+        // The first wrapped paragraph starts without page stretch. TeX can
+        // break before its last line when the widow penalty is finite.
+        const allowWidow=finiteWidowPenalty&&children[blockIndex].matches('p')&&
+          previous?.matches('.document-image[data-wrap-kind="wrapfigure"][data-wrap-movable="false"]:has(> .document-fixed-rule)')&&
+          (!beforeWrap||beforeWrap.matches('.page-break,[data-page-break]'));
         block.lines.forEach((line, lineIndex) => {
           const lastLine=lineIndex===block.lines.length-1;
           const penalties=block.list?.penalties;
@@ -4328,7 +4337,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             keepWithNext: block.tabbing?line.keepWithNext:block.list
               ? Boolean(line.keepWithNext) || (!lastLine && line.itemEnd && itemPenalty>=10000) ||
                 (lastLine && endPenalty>=10000)
-              : (lineIndex === 0 && keepFirstPair) || lineIndex === block.lines.length - 2,
+              : (lineIndex === 0 && keepFirstPair) || (!allowWidow&&lineIndex === block.lines.length - 2),
             keepWithPrevious: block.list
               ? Boolean(line.keepWithPrevious) || (line.itemStart && lineIndex > 0 && itemPenalty>=10000) ||
                 (lineIndex === 0 && beginPenalty>=10000)
@@ -4355,6 +4364,39 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       }
       return items;
     });
+    if(kernelLayout&&!doubleColumn&&profile.rawClassName==='article'&&!footnoteEntries.length){
+      for(const [index,element] of children.entries()){
+        if(!element.matches('.document-image[data-wrap-kind="wrapfigure"][data-wrap-movable="false"]')||
+           !children[index+1]?.matches('p'))continue;
+        const preceding=children[index-1];
+        const explicitHead=preceding?.matches('.page-break,[data-page-break]');
+        if(!explicitHead&&!preceding?.matches('p'))continue;
+        const rule=element.querySelector(':scope > .document-fixed-rule');
+        const image=rule?null:element.querySelector(':scope > .document-image-frame img');
+        if(!rule&&(!image?.naturalWidth||explicitHead||element.dataset.captionPosition==='above'))continue;
+        const graphicHeight=(rule??image).getBoundingClientRect().height/zoom;
+        if(!(graphicHeight>topSkip))continue;
+        const item=virtual[blockItems[index][0]],previous=virtual[blockItems[index-1].at(-1)];
+        const next=children[index+1],anchor=virtual[blockItems[index+1][0]];
+        const baseline=parseFloat(getComputedStyle(next).lineHeight);
+        const style=getComputedStyle(element),em=parseFloat(style.fontSize);
+        const sep=texDimension(style.getPropertyValue('--image-intextsep').trim(),em);
+        if(!(baseline>0)||!Number.isFinite(sep))continue;
+        const correction=rule?em+(explicitHead?0:sep)-(parseFloat(style.marginBlockStart)||0):texDimension('1.4ex',em);
+        const required=graphicHeight-correction+1.5*baseline+2*sep;
+        // A tall image alone can reach the break threshold even before its caption.
+        if(image&&required<2.5*baseline)continue;
+        // A fixed wrap box has zero page depth. wrapfig forces a break
+        // only when the box does not fit and the page can stretch to the end.
+        item.height=0;
+        const anchorBaseline=anchor.top+lineBoxAscent(next);
+        item.wrapBreak={
+          at:explicitHead?null:previous.top+lineBoxAscent(preceding)-item.top+Math.min(required,2.5*baseline),
+          offset:anchorBaseline-item.top-correction,
+        };
+        item.pageStartAdjustment=item.top-anchorBaseline+topSkip;
+      }
+    }
     // Give a terminal page break a layout target without adding editable content.
     if (children.at(-1)?.matches('.page-break, [data-page-break]')) {
       virtual.push({ top: blocks.at(-1).top, height: 0, forceBreak: true });
@@ -5202,6 +5244,22 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     if(resetAt>1)page.dataset.pageReset=String(resetAt);
     else delete page.dataset.pageReset;
     sizeSheets();
+    if(kernelLayout&&profile.pageLayout.twoside&&!doubleColumn&&!paragraphLayout.hasOverlappingWraps()){
+      let sideChanged=false;
+      for(const element of wraps){
+        if(!/^(inside|outside)$/.test(element.dataset.wrapLogicalSide))continue;
+        const index=children.indexOf(element);
+        const display=displayPageNumber(blockPage[index],{frontmatter,mainStart:mainStartPage,
+          pageOffset:Number(page.dataset.pageOffset||0),pageReset:Number(page.dataset.pageReset||0)});
+        const parity=display.value%2?'odd':'even';
+        if((element.dataset.wrapPageParity??'odd')===parity)continue;
+        element.dataset.wrapPageParity=parity;
+        sideChanged=true;
+      }
+      // Facing sides share the same line widths. Refresh horizontal placement
+      // from the finished page plan before the browser paints the new sheets.
+      if(sideChanged)paragraphLayout.layout(paragraphPreamble);
+    }
     editedPage=null;
     editedViewport=null;
     pendingPages=null;
