@@ -1837,12 +1837,12 @@ export function installParagraphLayout(editor,profile){
         marginTop=firstBaseline-correction+(topRule?0:intextsep);
       }
       const image=wrap.dom.querySelector('img');
-      if(!wrap.attrs.rule && wrap.position>0 && image?.naturalHeight && !wrap.attrs.caption){
+      if(!wrap.attrs.rule && wrap.position>0 && image?.naturalHeight && wrap.attrs.captionPosition!=='above'){
         // wrapfig aligns its tall vtop to the text baseline with a -1.4ex skip.
         const style=getComputedStyle(paragraph);
         context.font='1000px '+style.fontFamily;
         const correction=1.4*context.measureText('x').actualBoundingBoxAscent*parseFloat(style.fontSize)/1000;
-        if(image.getBoundingClientRect().height>parseFloat(style.fontSize))
+        if(image.getBoundingClientRect().height/zoom>parseFloat(style.fontSize))
           marginTop=lineBoxAscent(paragraph)-correction+intextsep;
       }
       // The bottom margin is spacing only; it must not add another narrowed line.

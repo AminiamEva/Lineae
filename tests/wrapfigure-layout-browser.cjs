@@ -54,7 +54,7 @@ function measureWrapText(el){
 
 
 async function checkWrapPages(browser,origin,engine,{lead=0,split=false,repeats=4,side='r',facing=false,
-    forbidWidow=false,figurePage,figureSide='right',words:lineLengths,image=false},png) {
+    forbidWidow=false,figurePage,figureSide='right',figureTopBp,words:lineLengths,image=false},png) {
   const page=await browser.newPage({viewport:{width:1450,height:1000}});
   const sentence='The fox and the dog run past the rock by the pond and rest in the sun while the owl sits on the low oak and the red cat waits in the shade';
   const paragraphs=split?['Openingbody '+sentence+'.','Nextbody '+Array(5).fill(sentence).join(' ')+'.']:
@@ -112,7 +112,8 @@ async function checkWrapPages(browser,origin,engine,{lead=0,split=false,repeats=
       const graphic=doc.querySelector('figure[data-wrap="true"] :is(.document-fixed-rule,img)').getBoundingClientRect();
       const index=physicalPage(graphic),sheet=sheets[index];
       const figureSide=sheet&&(graphic.left+graphic.right<sheet.left+sheet.right)?'left':'right';
-      return {figurePage:index+1,figureSide,words:body.map(lines=>[...lines].sort((a,b)=>a[0]-b[0]).map(([,words])=>words))};
+      const figureTopBp=sheet?(graphic.top-sheet.top)*.75:null;
+      return {figurePage:index+1,figureSide,figureTopBp,words:body.map(lines=>[...lines].sort((a,b)=>a[0]-b[0]).map(([,words])=>words))};
     });
     const words=[...(facing?['Initialsheet.']:[]),...Array(lead).fill('Leadword.'),...paragraphs.join(' ').split(' '),'Endbody.'];
     const expected=lineLengths.map(page=>page.map(count=>words.splice(0,count)));
@@ -121,6 +122,8 @@ async function checkWrapPages(browser,origin,engine,{lead=0,split=false,repeats=
     assert.deepEqual(words,[]);
     assert.equal(actual.figurePage,figurePage,label);
     assert.equal(actual.figureSide,figureSide,label);
+    if(figureTopBp!==undefined)
+      assert.ok(Math.abs(actual.figureTopBp-figureTopBp)<.6,`${label} image top ${actual.figureTopBp} instead of ${figureTopBp} bp`);
     assert.deepEqual(actual.words,expected,label);
   }finally{
     await page.close();
@@ -524,9 +527,9 @@ ${paragraph}
     for(const engine of ['xelatex','lualatex']){
       for(const reference of wrapReferences)
         await checkWrapPages(browser,origin,engine,reference);
-      // Both compilers give the same line groups with the captioned graphic.
-      for(const reference of wrapReferences.slice(0,2))
-        await checkWrapPages(browser,origin,engine,{...reference,image:true},png);
+      // Both compilers agree on the line groups and image top to the raster resolution.
+      for(const [reference,figureTopBp] of [[wrapReferences[0],95.5],[wrapReferences[1],23.5]])
+        await checkWrapPages(browser,origin,engine,{...reference,image:true,figureTopBp},png);
     }
     console.log('PASS wrapfigure line counts, anchoring and exact page-boundary line groups');
   } finally {
