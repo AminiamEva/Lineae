@@ -235,8 +235,11 @@ function parseFloatOptions(source,cursor,sidecap) {
   return {relWidth,relWidthRange,placement,placementRange,cursor,placementEnd};
 }
 
-// A single-image float is editable using the existing image node. Every other
-// construct stays Raw: never flatten subfigures or silently drop unknown code.
+export function isCaptionOnlyFigure(attrs){
+  return Boolean(attrs.figure&&attrs.figureSource&&attrs.path===''&&!attrs.tikzSource&&!attrs.rule);
+}
+
+// The existing float node owns one image or a caption by itself.
 function figureParts(source,types=null,{sideways=false}={}) {
   const float=floatOpening(source,types,{sideways});
   const opening=float?.opening;
@@ -317,8 +320,12 @@ function figureParts(source,types=null,{sideways=false}={}) {
     }
     cursor=trivia(source,cursor);
   }
-  if(cursor!==closing.start || !spans.path)return null;
-  if(commands.caption&&commands.caption.from<commands.path.from)attrs.captionPosition='above';
+  if(cursor!==closing.start)return null;
+  if(!spans.path){
+    if(!attrs.captionEnabled||float.base!=='figure'||float.sideways||float.sidecap)return null;
+    attrs.path='';
+  }
+  if(commands.caption&&commands.path&&commands.caption.from<commands.path.from)attrs.captionPosition='above';
   if(attrs.captionCommand==='\\topcaption')attrs.captionPosition='above';
   return {attrs,spans,commands,graphicsEnd,close:closing.start,placementEnd};
 }

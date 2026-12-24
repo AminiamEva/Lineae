@@ -1,9 +1,9 @@
-import {dependencyRanges,referenceFilePath} from './reference-paths.mjs';
+import {dependencyRanges,referenceFilePaths} from './reference-paths.mjs';
 import {skippedDependencyCommand} from './dependency-commands.mjs';
 import {literalEnvironmentClose,maskOpaqueSource} from '../../latex/source-structure.mjs';
 export {dependencyMatchesPath,dependencySpelling} from './reference-paths.mjs';
 // Literal-command metadata only. Macro-generated paths and TeX execution remain unresolved.
-export function scanDependencies(source,{subfiles=false}={}) {
+export function scanDependencies(source,{subfiles=false,literalEnvironments}={}) {
   source = maskOpaqueSource(source);
   const dependencies = []; let document = false;
   const conditionals = new Set();
@@ -24,7 +24,7 @@ export function scanDependencies(source,{subfiles=false}={}) {
     while(i<source.length && depth){if(source[i]==='\\'){i+=2;continue;}if(source[i]==='{')depth++;if(source[i]==='}')depth--;if(depth)i++;}
     const value=source.slice(argumentFrom,i);i++;
     if(command==='begin'){
-      const close=literalEnvironmentClose(source,value,i);
+      const close=literalEnvironmentClose(source,value,i,false,literalEnvironments);
       if(close){i=close.end;continue;}
     }
     if(command==='documentclass')document=true;
@@ -45,9 +45,10 @@ export function resolveMetadata(files, scans) {
       const ownerPath=typeof owner?.path==='string'?owner.path:String(fileId);
       let target=null, resolution='project-root-literal';
       for(const [root,label] of [[ownerPath,'file-relative-literal'],[null,'project-root-literal']]){
-        const path=referenceFilePath(root,raw.path,raw.command);
-        if(!path) continue;
-        const candidate=files.get(path) ?? (raw.command==='includegraphics'?[...files.values()].find(file=>file.path?.replace(/\.[^/.]+$/,'')===path):null);
+        const paths=referenceFilePaths(root,raw.path,raw.command);
+        const candidate=paths.map(path=>files.get(path)).find(file=>file&&!file.missing) ??
+          (raw.command==='includegraphics'&&paths.length
+            ? [...files.values()].find(file=>file.path?.replace(/\.[^/.]+$/,'')===paths[0]) : null);
         if(candidate && !candidate.missing){target=candidate;resolution=label;break;}
       }
       dependency.targetId=target?target.id:null;dependency.status=target?'resolved':'missing';

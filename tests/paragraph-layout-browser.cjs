@@ -80,6 +80,46 @@ async function checkMixedTyping(page,engine) {
  assert.deepEqual(switched,{same:true,layouts:0});
 }
 
+
+async function checkLipsumFirstLine(page,engine) {
+ const source=body=>[
+  '\\documentclass{article}','\\usepackage[margin=0.5in]{geometry}','\\usepackage{lipsum}',
+  '\\begin{document}',body,'','Follow-on sentence.','\\end{document}',
+ ].join('\n');
+ const load=async(name,text,selector)=>{
+  await page.locator('#file').setInputFiles({name,mimeType:'text/plain',buffer:Buffer.from(text)});
+  await page.waitForFunction(name=>document.querySelector('.tex-filename')?.textContent===name,name);
+  await page.evaluate(()=>document.fonts.ready);
+  return page.locator(selector).first().evaluate(node=>{
+   const text=document.createTreeWalker(node,NodeFilter.SHOW_TEXT).nextNode();
+   const range=document.createRange();range.setStart(text,0);range.setEnd(text,1);
+   const ink=range.getBoundingClientRect(),sheet=document.querySelector('.document-sheet').getBoundingClientRect();
+   return [ink.left-sheet.left,ink.top-sheet.top];
+  });
+ };
+ for(const indentation of ['\\noindent','\\indent']){
+  const plain=await load('lipsum-reference.tex',source(indentation+' Lorem ipsum.'),
+   '.document-page .ProseMirror p');
+  const tex=source(indentation+'\\lipsum[1]');
+  const generated=await load('lipsum-proof.tex',tex,'.document-page .ProseMirror .lipsum-paragraph');
+  assert.ok(generated.every((value,axis)=>Math.abs(value-plain[axis])<0.5),
+   engine+' places the first generated glyph on the same line as ordinary prose');
+  const following=page.locator('.document-page .ProseMirror p').filter({hasText:'Follow-on sentence.'});
+  await following.evaluate(node=>{
+   const editor=node.closest('.ProseMirror').editor;
+   editor.commands.setTextSelection(editor.state.doc.content.size-1);
+   editor.view.focus();
+  });
+  await page.keyboard.insertText(' Tail');
+  assert.equal(await following.textContent(),'Follow-on sentence. Tail');
+  await page.keyboard.press('ControlOrMeta+z');
+  assert.equal(await following.textContent(),'Follow-on sentence.');
+  await page.locator('[data-source-mode=source]').click();
+  assert.equal(await page.locator('.tex-code .cm-content').evaluate(node=>node.cmView.view.state.doc.toString()),tex);
+  await page.locator('[data-source-mode=body]').click();
+ }
+}
+
 async function checkOrdinarySpaces(page) {
  const source='\\documentclass{ctexart}\n\\begin{document}\n发\n\n发\n\n  \n\nAB 左~右\n\\end{document}\n';
  await page.locator('#file').setInputFiles({name:'ordinary-spaces.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
@@ -361,6 +401,7 @@ async function checkPunctuationEndMarks(page) {
  const sourceText=fixture.source;await page.evaluate(()=>{const editor=document.querySelector('.ProseMirror').editor;editor.view.focus();editor.commands.setTextSelection(editor.state.doc.content.size-1);});await page.keyboard.insertText(' sample');await page.waitForFunction(()=>document.querySelector('.ProseMirror').editor.state.doc.textContent.endsWith(' sample'),null,{timeout:4000});await page.keyboard.press('ControlOrMeta+z');
  await page.locator('[data-source-mode=source]').click();assert.equal((await code.innerText()).trimEnd(),sourceText.trimEnd(),'View layout and undo preserve source text');await page.locator('[data-source-mode=body]').click();
  }
+ await checkLipsumFirstLine(page,'xelatex');
  await checkMixedTyping(page,'xelatex');
  await checkOrdinarySpaces(page);
  const entered='\\documentclass{ctexart}\n\\begin{document}\n\\section{测试}\n\nABC\n\\end{document}\n';
@@ -405,6 +446,7 @@ async function checkPunctuationEndMarks(page) {
   else document.addEventListener('readystatechange',pin,{once:true});
  });
  await lua.goto(page.url());
+ await checkLipsumFirstLine(lua,'lualatex');
  await checkMixedTyping(lua,'lualatex');
  await lua.close();
  const paragraph='A source-preserving abstract with enough words to wrap on the page. '.repeat(4)+'The last word. ';

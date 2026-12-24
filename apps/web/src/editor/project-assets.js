@@ -79,7 +79,8 @@ export function resolveGraphicsAsset(reference, options = {}) {
     : options.preamble !== undefined
       ? graphicsReferenceConfiguration(options.preamble, {engine: options.engine, ownerPath})
       : null;
-  const resolution = resolveGraphicsReference(reference, {ownerPath, config, assets});
+  const candidates = options.hasProjectAsset ? path => assets.has(path) || options.hasProjectAsset(path) : assets;
+  const resolution = resolveGraphicsReference(reference, {ownerPath, config, assets:candidates});
   const file = resolution.path ? assets.get(resolution.path) ?? null : null;
   const format = resolution.path ? graphicsAssetFormat(resolution.path, {mime: file?.type ?? null, config}) : null;
   let status = resolution.status;

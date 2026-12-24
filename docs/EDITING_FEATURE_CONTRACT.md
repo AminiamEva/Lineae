@@ -208,12 +208,25 @@ surface.
   `Indent/Outdent list item` uses list commands, not plain text spaces.
 - Description list (`desc` / command menu): inserts a description list with an
   editable term and content.
+- Imported `\pagebreak` and `\pagebreak[4]` keep their spelling on the forced
+  break marker. Lower priorities between paragraphs keep the request in the
+  source for TeX to place. Inline requests keep the paragraph accessible in Source.
 - Blockquote, horizontal rule, page break (`\newpage`/marker), appendix marker,
   table of contents/document contents marker.
 - Theorem/definition/remark-style `theoremBlock` environments (registered
   kinds from `theorem.mjs`), including restatable/starred source metadata.
 - Document metadata commands: title, author, date; `\maketitle` stays a layout
   command.
+- Page setup uses the last literal geometry option affecting each margin. A
+  later uniform margin replaces earlier side-specific values in both engines.
+  Literal page length assignments after the final geometry setup determine the
+  text height and the position of body and footer relative to the header.
+- On both web profiles, the first generated `\lipsum` line starts at the
+  ordinary text position with the same indentation, including `\noindent`.
+  The command remains one source-backed editing atom.
+- Literal preamble settings for `draftwatermark` draw authored page material
+  behind the editor in both engines. `firstpage` refers to the first physical
+  sheet. The text and small-cap formatting preserve their original TeX.
 - `leaveEnvironment` (`Mod+J`), `leaveAllEnvironments` (`Mod+Shift+J`) and
   `leaveFile` (`Mod+Alt+J`) leave the nearest text environment, all nested
   environments, or the current project file.
@@ -368,9 +381,19 @@ surface.
   `imageSource`, `tikzSource`, etc.).
 - Supported wrappers include `figure`, `figure*`, `wrapfigure`, `wraptable`,
   `wrapfloat`, `floatingfigure`, `floatingtable` and float-row/sidecap forms.
+- An ordinary figure containing only a caption and optional alignment or label
+  uses the same float placement, numbering and caption editor. Its source
+  retains the environment, comments, short caption and label. Image controls
+  appear only for this model’s figures that carry a graphic. In the standard
+  single-column `article`, the in-page title occupies space on the first sheet
+  and defers top floats from that sheet.
 - Source-preserving graphics include `\includegraphics[...]`, `\resizebox`,
   trim/clip options, `\rotatebox`, `\scalebox`, `\parpic`, TikZ drawings and
   `\includesvg`-style forms recognized by `latex/images.mjs`.
+- For a literal preamble `\graphicspath` in a standalone file or the active
+  Project master, the preview uses TeX's directory order for supplied
+  attachments, including graphics in normal `\input` children. Source edits
+  retain the authored graphics argument.
 - Missing resource: node remains in the document, shows a loading/error/
   unsupported state, and keeps its path/source; it is never silently deleted.
 
@@ -463,7 +486,9 @@ surface.
 - Standalone compilation and project ZIP export retain already attached SVG
   inputs and prepared PDF overlays. They follow literal package options,
   SVG and graphics search directories, and per-image settings. Included TeX
-  files inherit the main preamble. A full Project can supply resources whose
+  files inherit the main preamble. Literal input names with dotted basenames
+  follow TeX's .tex lookup order and keep their original spelling on save.
+  A full Project can supply resources whose
   paths are set by TeX macros. Standalone compilation and ZIP export also keep
   explicitly attached PDF merge inputs, PGF table files, and literal fonts
   named by preamble declarations. Compilation selects fonts for its engine.
@@ -647,9 +672,15 @@ Controls:
 - `cite` opens the citation library/manager; `cite` commands and bibliography
   resources are scanned without executing BibTeX/Biber. Citation keys,
   `\cite` forms and bibliography style remain authored bytes where unsupported.
+  A standalone declaration for a recognized BibTeX style stays in Source and
+  adds no visual box. The following `\bibliography` remains a separate source
+  block until the bibliography itself can be laid out.
 - In chaptered classes (report/book and equivalents) the standard
-  `thebibliography` environment begins on a new sheet like `\chapter*`; article
+  `thebibliography` environment begins on a new sheet like `\chapter*`. Article
   classes keep it in flow. Its entries stay editable and source-backed.
+- With the default `csquotes` style in a document without a language package,
+  a literal ASCII word in `\enquote` or `\enquote*` keeps its authored command
+  in Source and renders with the corresponding marks, including within lists.
 - `toc`/`tableofcontents` inserts or removes the contents marker/command.
 - `Outline` shows the document outline panel; heading navigation is read-only
   with respect to source.
@@ -696,7 +727,9 @@ Controls:
 - Metadata title/author/date use the bounded metadata editor outside body
   pagination (`\maketitle` remains a layout command); empty/hidden metadata
   state does not rewrite body source, and edits patch only the metadata
-  declaration. Specialized 3B class profiles and the read-only 3B package
+  declaration. In a stock article, literal title, author and date declarations at
+  the start of the body can be edited in place when they immediately precede
+  `\maketitle`. Specialized 3B class profiles and the read-only 3B package
   provider view are described in §4.1.
 
 ---
@@ -765,6 +798,10 @@ Controls:
   background, `caption`/`captionpos`, `label`, `escapechar`, `escapeinside`,
   `mathescape`, `texcl` and `literate`. Language, caption, label and body edits
   patch only their target bytes and round-trip through undo/redo.
+  Stock article subsubsections can be followed by a literal `\leavevmode`
+  and `lstlisting`. The mode switch remains in source while the code is editable.
+  Literal `etoolbox` patches that only change page-break penalties at the
+  start of a paragraph preserve this editing behavior.
 - Duplicate/conflicting dialect or language settings, visibly unmodelled or
   unsupported option values and unknown configuration keep the whole listing
   Raw. Direct CJK inside `lstlisting` records the real XeLaTeX missing-glyph
@@ -781,6 +818,10 @@ Controls:
   bytes, case, star, CRLF and history stay exact. Side-effect bases or
   unresolved `LVerbatim` stay Raw; `fancyvrb-ex` example environments remain
   literal/Raw.
+- Included listings in the composed Project body use the active document’s
+  effective preamble, including definitions inherited from its main document.
+  Edits and history keep the wrapper and literal body in the included file.
+  An `\input` written inside the listing stays literal text.
 - Visual line-box data for verbatim/fancyvrb/listings/alltt/algorithm blocks is
   described in §9.8.
 

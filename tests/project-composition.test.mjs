@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {composeProject,projectDocumentEdits,splicePreamble} from '../apps/web/src/project/include-document.mjs';
 import {ProjectDocumentSession} from '../apps/web/src/project/document-session.mjs';
+import {loadEnvironmentDefinitions} from '../apps/web/latex/environment-definitions.mjs';
+import {importEditorBlocks} from '../apps/web/src/editor/source-sync.js';
 import {Schema} from '@tiptap/pm/model';
 function fixture(entries){
   const files=new Map(entries.map(([path,draft],i)=>[path,{id:String(i),path,draft,kind:'tex'}]));
@@ -21,6 +23,91 @@ test('continuous includes keep source intervals and edits in their own files',()
   assert.equal(changes.get('0'),root);
   assert.equal(changes.get('1'),'Edited.\n');
   assert.equal(projectDocumentEdits(c,{content:doc.content.slice(1)}),null);
+});
+
+test('paragraph text after an adjacent heading and footnote writes only to the included file',()=>{
+  const main='\\documentclass[twocolumn]{article}\n\\begin{document}\nOpening.\\par\n\\input{child}\n\\end{document}\n';
+  const child='\\clearpage\r\n\\noindent Early source.\\par\r\n\\section{Short}\r\n'+
+    '\\noindent Tail\\footnote{Saved spelling.}.\r\n';
+  for(const engine of ['xelatex','lualatex']){
+    const composition=composeProject(fixture([['main.tex',main],['child.tex',child]]),'0',{engine});
+    const index=composition.regions.findIndex(region=>region.path==='child.tex');
+    const doc=structuredClone({content:composition.content});
+    const paragraph=doc.content[index].content.at(-1);
+    assert.equal(paragraph.content[1].type,'footnote');
+    paragraph.content.at(-1).text+=' Revised.';
+    const edited=projectDocumentEdits(composition,doc);
+    assert.equal(edited?.get('0'),main,engine);
+    assert.equal(edited?.get('1'),child.replace('}.\r\n','}. Revised.\r\n'),engine);
+  }
+});
+
+test('body title commands stay with the root when an included file uses the same spelling',()=>{
+  const root='\\documentclass{article}\n\\begin{document}\n\\title{Root title}\n\\maketitle\n\n\\input{child}\n\\end{document}\n';
+  const child='\\title{Root title}\n';
+  for(const engine of ['xelatex','lualatex']){
+    const project=fixture([['main.tex',root],['child.tex',child]]);
+    const composition=composeProject(project,'0',{engine});
+    assert.deepEqual(composition.issues,[]);
+    const [owned,included]=composition.regions;
+    assert.deepEqual(owned.doc.content.map(node=>[node.type,node.attrs?.command]),[
+      ['layoutCommand','\\title{Root title}'],['layoutCommand','\\maketitle']
+    ]);
+    assert.equal(included.doc.content[0].type,'raw');
+    assert.equal(owned.projection.text,root.slice(owned.from,owned.to));
+    assert.equal(included.projection.text,child);
+  }
+});
+
+test('project regions inherit the root definition of a literal verbatim environment',()=>{
+  const preamble='\\documentclass{article}\n\\usepackage{fancyvrb}\n\\DefineVerbatimEnvironment{samplecode}{Verbatim}{fontsize=\\small}\n';
+  const root=preamble+'\\begin{document}\n\\input{child}\n\\end{document}\n';
+  const child='\\begin{samplecode}\n\\input{literal-text}\n\\end{samplecode}\n';
+  for(const engine of ['xelatex','lualatex']){
+    const environmentDefinitions=loadEnvironmentDefinitions(preamble,{engine});
+    assert.equal(importEditorBlocks(child,{environmentDefinitions,engine})[0].type,'codeBlock');
+    const project=fixture([['main.tex',root],['child.tex',child]]);
+    const session=new ProjectDocumentSession();
+    const composition=session.compose(project,'0',{engine});
+    session.hydrate(composition,{content:composition.content});
+    assert.deepEqual(composition.issues,[],engine);
+    const index=composition.regions.findIndex(region=>region.path==='child.tex');
+    const region=composition.regions[index];
+    assert.equal(region.doc.content[0].type,'codeBlock',engine);
+    const doc=structuredClone({content:composition.content});
+    doc.content[index].content[0].content[0].text='Edited code.';
+    const changes=projectDocumentEdits(composition,doc);
+    assert.equal(changes?.get('0'),root);
+    const edited=child.replace('\\input{literal-text}','Edited code.');
+    assert.equal(changes?.get('1'),edited);
+    project.file('1').draft=edited;
+    assert.ok(session.rebase(session.compose(project,'0',{engine,boundariesOnly:true}),doc));
+    assert.equal(session.changes({content:composition.content})?.get('1'),child);
+  }
+});
+
+test('composition opened from a fragment keeps the live master package context',()=>{
+  const definition='\\DefineVerbatimEnvironment{samplecode}{Verbatim}{fontsize=\\small}\n';
+  const master='\\documentclass{article}\n\\usepackage{fancyvrb}\n'+definition+
+    '\\begin{document}\n\\input{child}\n\\end{document}\n';
+  const child='\\input{leaf}\n';
+  const leaf='\\begin{samplecode}\nSample.\n\\end{samplecode}\n';
+  for(const engine of ['xelatex','lualatex']){
+    const project=fixture([['main.tex',master],['child.tex',child],['leaf.tex',leaf]]);
+    project.mainFileId='0';
+    project.activeFileId='1';
+    const session=new ProjectDocumentSession();
+    const start=session.compose(project,'1',{engine});
+    session.hydrate(start,{content:start.content});
+    const listing=composition=>composition.regions.find(region=>region.id==='2').doc.content[0];
+    assert.equal(listing(start).type,'codeBlock',engine);
+    assert.ok(session.current(project));
+    project.file('0').draft=master.replace(definition,'');
+    assert.equal(session.current(project),false);
+    assert.equal(listing(session.compose(project,'1',{engine})).type,'raw',engine);
+    assert.equal(project.file('1').draft,child);
+    assert.equal(project.file('2').draft,leaf);
+  }
 });
 
 test('XeLaTeX composes only literal, separate subfile bodies and patches their owner',()=>{
@@ -281,4 +368,29 @@ test('project revisions recheck nested include ownership and reject obsolete dra
   assert.equal(session.prepare(project,fallback),null);
   session.clear();
   assert.equal(session.current(project,cached),false);
+});
+
+test('dotted input names compose the TeX file before a sibling resource and keep authored bytes',()=>{
+  const root='\\documentclass{article}\r\n\\begin{document}\r\n\\input{intro.v1}\r\n\\include{method.rev2}\r\n\\end{document}\r\n';
+  const project=fixture([
+    ['main.tex',root],['intro.v1','Resource bytes.'],['intro.v1.tex','Introduction.\r\n'],
+    ['method.rev2.tex','Method.\r\n'],['method.rev2.tex.tex','Different file.\r\n'],
+  ]);
+  project.files.get('intro.v1').kind='resource';
+  for(const engine of ['xelatex','lualatex']){
+    const composition=composeProject(project,'0',{engine});
+    assert.deepEqual(composition.issues,[]);
+    assert.deepEqual(composition.regions.map(region=>region.path),
+      ['main.tex','intro.v1.tex','main.tex','method.rev2.tex','main.tex']);
+    const doc=structuredClone({content:composition.content});
+    doc.content[1].content[0].content[0].text='Revised introduction.';
+    const restored=projectDocumentEdits(composition,{content:composition.content});
+    assert.equal(restored.get('0'),root);
+    assert.equal(restored.get('2'),'Introduction.\r\n');
+    const changes=projectDocumentEdits(composition,doc);
+    assert.equal(changes.get('0'),root);
+    assert.equal(changes.get('2'),'Revised introduction.\r\n');
+    assert.equal(changes.get('3'),'Method.\r\n');
+    assert.equal(changes.has('1'),false);
+  }
 });

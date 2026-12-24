@@ -56,7 +56,7 @@ function movedInput(project,previous,owner,oldOwner,reference) {
   const candidates=local?[relative,target.path]:[target.path,relative];
   for(const candidate of candidates){
     const spelling=dependencySpelling(reference.command,reference.path,candidate);
-    // A renamed basename may itself have a dot and now need an explicit .tex.
+    // Check the live binding before choosing a spelling for the renamed file.
     for(const path of [spelling,candidate]){
       if(!referenceFilePath(owner,path,reference.command))continue;
       if(referenceTarget(project,{...reference,path},owner)?.id===target.id)return path;

@@ -1,6 +1,7 @@
-import {staticCommands} from './source-structure.mjs';
+import {maskOpaqueSource,staticCommands} from './source-structure.mjs';
 import {group,trivia} from './tblr.mjs';
 import {loadEnvironmentDefinitions} from './environment-definitions.mjs';
+import {isUnicodeLatex} from './packages.mjs';
 import {xeLengthSp} from './geometry.mjs';
 import {colorContext,texColor,colorHex} from './colors.mjs';
 
@@ -173,8 +174,59 @@ function lastPageColor(source, context) {
   return color;
 }
 
-export function readOverlayProfile(preamble) {
+function readDraftWatermark(source, engine, body) {
+  if (!source.includes('draftwatermark')) return null;
+  const packages = loadEnvironmentDefinitions(source, {engine}).packages;
+  const provider = packages.find(pkg => pkg.name === 'draftwatermark');
+  if (!provider || /\\(?:SetWatermark[A-Za-z]+|DraftwatermarkOptions)\b/.test(maskOpaqueSource(body))) return null;
+
+  const state = {text:'DRAFT', scale:1, angle:45, color:'0.8', colorModel:'gray', fontSize:null, firstPage:false};
+  for (const option of provider.options.flatMap(value => splitTopLevel(value))) {
+    const [key, value = 'true'] = option.split('=').map(part => part.trim());
+    if (key === 'firstpage' && /^(?:true|false)$/.test(value)) state.firstPage = value === 'true';
+    else if (key) return null;
+  }
+  for (const token of staticCommands(source)) {
+    const command = token.value;
+    if (command === '\\DraftwatermarkOptions') return null;
+    if (!command.startsWith('\\SetWatermark')) continue;
+    let at = trivia(source, token.end);
+    if (command === '\\SetWatermarkColor') {
+      const model = group(source, at, '[', ']');
+      state.colorModel = model ? model.value.trim() : null;
+      if (model) at = trivia(source, model.end);
+    }
+    const argument = group(source, at);
+    if (!argument) return null;
+    const value = argument.value.trim();
+    if (command === '\\SetWatermarkText') state.text = value;
+    else if (command === '\\SetWatermarkScale') state.scale = literalNumber(value);
+    else if (command === '\\SetWatermarkAngle') state.angle = literalNumber(value);
+    else if (command === '\\SetWatermarkColor') state.color = value;
+    else if (command === '\\SetWatermarkFontSize') {
+      state.fontSize = xeLengthSp(value);
+      if (!(state.fontSize > 0)) return null;
+    } else return null;
+  }
+  if (!(Number.isFinite(state.scale) && state.scale > 0 && Number.isFinite(state.angle))) return null;
+
+  const caps = /^\\textsc\s*(?=\{)/.exec(state.text);
+  const styled = caps && group(state.text, caps[0].length);
+  if (caps && styled?.end !== state.text.length) return null;
+  const text = (styled ? styled.value : state.text).trim().replace(/\s+/g, ' ');
+  if (!text || /[\\{}%$#_^&]/.test(text)) return null;
+  const context = colorContext(source, [...packages, {name:'color', options:[]}]);
+  const color = colorHex(texColor(state.color, context, state.colorModel));
+  if (!color) return null;
+  return {text, smallCaps:Boolean(caps), color, angle:state.angle, scale:state.scale,
+    fontSize:state.fontSize, firstPage:state.firstPage};
+}
+
+export function readOverlayProfile(preamble,{engine='xelatex',body=''}={}) {
   const source = String(preamble ?? '');
+  const draftWatermark = readDraftWatermark(source, engine, body);
+  if (!isUnicodeLatex(engine)) return {textpos:{loaded:false,absolute:false,overlay:false,grid:null,origin:null},
+    background:{loaded:false,pages:'all',firstpage:false,setup:null},colorContext:null,pageColor:null,draftWatermark};
   const textpos = readTextpos(source);
   const background = parseBackground(source);
   const packages = [...loadEnvironmentDefinitions(source).packages];
@@ -200,6 +252,7 @@ export function readOverlayProfile(preamble) {
   return {
     textpos,
     background: {...background, color:backgroundColor},
+    draftWatermark,
     colorContext: context,
     pageColor: lastPageColor(source, context) ?? optionColor('pagecolor'),
     nopageColor: optionColor('nopagecolor'),
@@ -280,9 +333,11 @@ export function overlayEvent(command, colorContext) {
 // at shipout; background markers are per page because background.sty uses an
 // everypage/thispage hook.
 export function resolvePageOverlays(profile, events, pageCount) {
-  const pages = Array.from({length:Math.max(0, pageCount)}, () => ({
+  const pages = Array.from({length:Math.max(0, pageCount)}, (_,index) => ({
     color:profile.pageColor ?? null,
     background:Boolean(profile.background?.loaded && profile.background.pages === 'all'),
+    ...(profile.draftWatermark && (!profile.draftWatermark.firstPage || index===0) &&
+      {draftWatermark:profile.draftWatermark}),
   }));
   if (profile.background?.loaded && profile.background.firstpage && pages.length) pages[0].background = true;
   const ordered = (events ?? []).map((event, order) => ({...event, order}))
