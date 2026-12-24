@@ -25,6 +25,32 @@ function parseStroke(stroke, isMac) {
   return [...modifiers.filter(part => held.includes(part)), key].join('+');
 }
 
+export function shortcutSequence(shortcut, isMac) {
+  const [first, second, ...extra] = shortcut.trim().split(/\s+/).map(stroke => parseStroke(stroke, isMac));
+  if (extra.length || second === 'escape') throw new Error('Invalid shortcut: ' + shortcut);
+  return {first, second};
+}
+
+function overlaps(left, right) {
+  return left.first === right.first && (!left.second || !right.second || left.second === right.second);
+}
+
+export const shortcutContexts = Object.freeze({
+  body: ['table', 'paragraph', 'editor', 'system', 'global'],
+  nativeTable: ['table', 'editor', 'system', 'global'],
+  nativeParagraph: ['paragraph', 'editor', 'system', 'global'],
+  nativeMath: ['math', 'editor', 'system', 'global'],
+  math: ['math', 'system', 'global'],
+  source: ['source', 'system', 'global'],
+});
+
+export function shortcutConflicts(bindings, scope, sequence) {
+  const contexts = Object.values(shortcutContexts).filter(scopes => scopes.includes(scope));
+  const entries = other => (bindings.scopes.get(other) ?? []).filter(entry => overlaps(entry, sequence));
+  const shared = [...new Set(contexts.flat())].filter(other => other !== scope).flatMap(entries);
+  return {conflict: entries(scope)[0] ?? null, shared};
+}
+
 export function compileKeybindings(config, { isMac = false } = {}) {
   const { chordTimeoutMs = 1500, ...sections } = config;
   const scopes = new Map();
@@ -34,13 +60,8 @@ export function compileKeybindings(config, { isMac = false } = {}) {
       if (value === null) continue;
       for (const shortcut of Array.isArray(value) ? value : [value]) {
         if (typeof shortcut !== 'string') throw new Error(`Invalid shortcut for ${scope}.${command}`);
-        const strokes = shortcut.trim().split(/\s+/).map(stroke => parseStroke(stroke, isMac));
-        const [first, second] = strokes;
-        if (strokes.length > 2 || second === 'escape') {
-          throw new Error(`Invalid shortcut for ${scope}.${command}: ${shortcut}`);
-        }
-        const conflict = entries.find(entry => entry.first === first &&
-          (!second || !entry.second || entry.second === second));
+        const {first, second} = shortcutSequence(shortcut, isMac);
+        const conflict = entries.find(entry => overlaps(entry, {first, second}));
         if (conflict?.command === command && conflict.first === first && conflict.second === second) continue;
         if (conflict) throw new Error(`Conflicting shortcuts in ${scope}: ${conflict.command}, ${command}`);
         entries.push({ scope, command, first, second });
@@ -72,6 +93,16 @@ function releasedPrefixModifiers(first, stroke) {
   const parts = stroke.split('+');
   const key = parts.pop();
   return [...parts.filter(part => !prefix.includes(part)), key].join('+');
+}
+
+export function recordedShortcutStroke(event, isMac, prefix) {
+  if (event.repeat || event.isComposing || event.keyCode === 229 ||
+      event.getModifierState?.('AltGraph') || modifiers.includes(canonicalKey(event.key))) return null;
+  let stroke = eventStroke(event);
+  if (prefix) stroke = releasedPrefixModifiers(parseStroke(prefix, isMac), stroke);
+  try { parseStroke(stroke, isMac); } catch { return null; }
+  return stroke.split('+').map((part, index, parts) =>
+    index < parts.length - 1 && part === (isMac ? 'meta' : 'ctrl') ? 'mod' : part).join('+');
 }
 
 export function installKeybindings(target, { getBindings, getContext, run, nativeBindings }) {

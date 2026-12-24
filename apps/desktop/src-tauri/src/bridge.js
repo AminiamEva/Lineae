@@ -156,6 +156,7 @@
       skipRecovery:version=>operation('skip_checkpoint',null,version.id,null,version.expected),
       list:async () => (await operation('list')).entries,
       read:async path => new Uint8Array((await operation('read',path)).bytes),
+      openExternal:path=>projectInvoke('open_project_file',{root,path}),
       write:(path,bytes,expected) => operation('write',path,null,Array.from(bytes),expected && Array.from(expected)),
       create:(path,bytes) => operation('create',path,null,Array.from(bytes)),
       mkdir:path => operation('mkdir',path),

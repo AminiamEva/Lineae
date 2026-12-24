@@ -55,6 +55,15 @@ keybindings:
     newProject: [mod+shift+n, ctrl+shift+n]
     openProject: [mod+shift+o, ctrl+shift+o]
     toggleFiles: mod+p
+    saveAll: null
+    closeProject: null
+    refreshProject: null
+    searchProject: null
+    editProjectIncludes: null
+    showOutline: null
+    managePackages: null
+    manageDefinitions: null
+    manageBibliography: null
     documentMode: mod+e 1
     sourceMode: mod+e 2
     splitMode: mod+e 3
@@ -90,6 +99,8 @@ keybindings:
     toggleItalic: null
     toggleStrike: null
     toggleUnderline: null
+    toggleSmallCaps: null
+    clearFormatting: null
     toggleCode: null
     toggleCodeBlock: mod+alt+c
     toggleBlockquote: null

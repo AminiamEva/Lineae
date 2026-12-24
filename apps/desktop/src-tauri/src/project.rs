@@ -141,6 +141,22 @@ fn scoped(root: &Path, path: &str) -> Result<PathBuf, String> {
     }
     Ok(resolved)
 }
+pub(super) fn external_file(roots: &ProjectRoots, root: &str, path: &str) -> Result<PathBuf, String> {
+    let root = Path::new(root);
+    if !roots.0.lock().map_err(|e| e.to_string())?.contains(root) {
+        return Err("Project was not selected through a native dialog".into());
+    }
+    let resolved = scoped(root, path)?;
+    let requested = path.split('/').fold(root.to_path_buf(), |base, part| base.join(part));
+    if resolved != requested {
+        return Err("Cannot open a linked project file".into());
+    }
+    if !std::fs::symlink_metadata(&resolved).map_err(|e| e.to_string())?.is_file() {
+        return Err("Not a regular project file".into());
+    }
+    Ok(resolved)
+}
+
 fn list(root: &Path, directory: &Path, entries: &mut Vec<Entry>) -> Result<(), String> {
     for item in std::fs::read_dir(directory).map_err(|e| e.to_string())? {
         let item = item.map_err(|e| e.to_string())?;
@@ -1185,6 +1201,24 @@ mod tests {
         );
         assert!(!root.join("stolen.tex").exists());
     }
+    #[test]
+    fn native_open_checks_project_scope_and_regular_files() {
+        let (roots, root) = fixture();
+        let nested = root.join("drafts");
+        std::fs::create_dir(&nested).unwrap();
+        let doc = nested.join("报告.DOCX");
+        std::fs::write(&doc, b"word fixture").unwrap();
+        let selected = root.to_str().unwrap();
+        assert_eq!(external_file(&roots, selected, "drafts/报告.DOCX").unwrap(), doc);
+        for path in ["drafts", "../escape.docx", ".lineae/file.pdf", "missing.docx"] {
+            assert!(external_file(&roots, selected, path).is_err(), "{path}");
+        }
+        assert!(external_file(&ProjectRoots::default(), selected, "drafts/报告.DOCX").is_err());
+        std::fs::remove_file(doc).unwrap();
+        std::fs::remove_dir(nested).unwrap();
+        std::fs::remove_dir(root).unwrap();
+    }
+
     #[test]
     fn scope_conflicts_and_invalid_payload_preserve_disk() {
         let (roots, root) = fixture();

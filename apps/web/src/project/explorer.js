@@ -9,13 +9,14 @@ import {installProjectTree} from './tree-view.js';
 import {Project, DirectoryHandleAdapter} from './project.mjs';
 import {localize, t} from '../ui/i18n.mjs';
 import {projectPath} from './paths.mjs';
+import {projectFilePresentation} from './file-presentation.mjs';
 import {recoveryOffers} from './recovery.mjs';
 import {icon} from '../editor/icons.js';
 import {installGlobalSearch} from './global-search.js';
 import {openAddFilesDialog} from './add-files.js';
 import {fileConflictKind} from '../editor/file-write.mjs';
 
-export function installProjectExplorer({footer, problemsDock, filePanel, sessions}) {
+export function installProjectExplorer({footer, problemsDock, filePanel, sessions, fileView}) {
   let project = null, busy = false, switching = false;
   const expanded = new Set();
 
@@ -87,6 +88,7 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     finally { busy = false; panel.setAttribute('aria-busy','false'); render(); sessions.changed?.(); }
   }
   function show(file) {
+    fileView.close();
     switching = true;
     try { sessions.open(file); } finally { switching = false; }
   }
@@ -110,12 +112,38 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     if(!unchanged())return false;
     return choice==='discard'||Boolean(await save({all:true}));
   }
+  function showResource(file,presentation) {
+    const {adapter} = project, path = file.path;
+    const read = () => adapter.read(path);
+    const openNative = presentation.kind!=='source' && adapter.openExternal ? () => adapter.openExternal(path) : null;
+    if (presentation.kind!=='external') return fileView.show(file,presentation,{read,openNative});
+    if (openNative) return openNative();
+    return read().then(bytes => {
+      const url = URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
+      const download = document.createElement('a');
+      download.href = url;
+      download.download = path.split('/').at(-1);
+      download.click();
+      setTimeout(()=>URL.revokeObjectURL(url),0);
+    });
+  }
+  function dismissPreview(focus = false) {
+    if (!fileView.close()) return;
+    render();
+    if (focus) {
+      const active = !panel.hidden && tree.querySelector('.project-file[aria-current=true]');
+      if (active) active.focus(); else sessions.focusDocument();
+    }
+  }
   async function activate(id) {
     sessions.ensureIdle();
     capture();
     const file = project.file(id);
-    if (file.draft === null) { message.textContent = t('资源文件','Resource') + ': ' + file.path; return; }
-    if (id === project.activeFileId) return;
+    if (file.draft === null) {
+      if (file.missing) throw new Error(t('文件在磁盘上已缺失','File is missing on disk'));
+      return showResource(file,projectFilePresentation(file.path));
+    }
+    if (id === project.activeFileId) { dismissPreview(); return; }
     project.activate(id);
     show(file);
     render();
@@ -249,6 +277,7 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     const closing=project;
     clearDraftCheckpoint(closing);
     project = null; switching = true;
+    fileView.close();
     try { sessions.end(); } finally { switching = false; }
     search?.hide(false);
     visible(false); render();
@@ -348,7 +377,9 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     sessions.ensureIdle(); capture();
     const active = project.file(project.activeFileId);
     const result = await project.refresh();
+    const preview = fileView.selection;
     if (result.changed.includes(active.id)) show(active);else sessions.refreshComposition?.();
+    if (preview && result.changed.includes(preview.id)) showResource(preview,projectFilePresentation(preview.path));
     message.textContent = result.errors.length ? result.errors.map(item=>`${item.path}: ${item.message}`).join('\n')
       : (result.missing.length || [...project.files.values()].some(file=>file.missing)) ? t('磁盘中有文件缺失；已保留编辑内容','Missing files; editor content retained')
       : (result.conflicts.length || [...project.files.values()].some(file=>file.externalChanged)) ? t('磁盘文件已改变；已保留草稿，请核对后重新加载','Files changed on disk; drafts retained, review before reloading')
@@ -436,13 +467,17 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     const pending=project.dependencies.filter(item=>item.status==='pending');
     diagnostics.textContent=t('依赖','Deps')+' '+project.dependencies.length+' · '+t('缺失','Missing')+' '+missing.length+' · '+t('待定','Pending')+' '+pending.length;
     diagnostics.title=missing.map(item=>item.path).join('\n');
-    treeView.render(project);
+    const selected = fileView.selection;
+    if (selected && (selected.missing || project.files.get(selected.path)!==selected)) fileView.close();
+    treeView.render(project,fileView.selection?.id);
   }
   window.addEventListener('beforeunload', event => {
     if (dirty()) { event.preventDefault(); event.returnValue = ''; }
   });
   render();
-  return {get model(){return project;},get busy(){return busy;},get active() { return !!project; }, save:options => run(()=>save(options)),openFile:id=>run(()=>activate(id)),
+  return {get model(){return project;},get busy(){return busy;},get active() { return !!project; },
+    get previewKind(){return fileView.kind;},dismissPreview,focusPreview:()=>fileView.focus(),
+    save:options => run(()=>save(options)),openFile:id=>run(()=>activate(id)),
     createDocument:(base,name,source)=>run(()=>createTextFile(base,name,source),
       ()=>{throw new Error(message.textContent||t('无法创建文件','Unable to create the file'));}),
     openProject:(intent=false,template=null,handle=null)=>run(()=>open(intent,template,handle),()=>false),
@@ -455,6 +490,8 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
       if (search.isOpen()) search.hide(false);
       if (!panel.hidden) visible(false);
     },
+    refresh:()=>run(refreshTree),
+    showSearch:()=>search.show(),
     showIncludes(){visible(true);sections.includes.section.open=true;includes.show();},
     showOutline(){visible(true);sections.outline.section.open=true;sessions.outline.show();},
     relocalize() {
@@ -464,6 +501,7 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
       toggle.title = t('显示/隐藏项目文件','Toggle project files');
       toggle.setAttribute('aria-label', toggle.title);
       search.relocalize();
+      fileView.relocalize();
       localize(panel);
       treeView.invalidate();
       render();

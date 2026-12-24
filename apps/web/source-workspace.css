@@ -221,9 +221,21 @@ header .floating-toolbar #layout-panel input {box-sizing:border-box;min-width:0;
 .document-outline-list p {margin:8px;opacity:.7;}
 /* Settings uses form controls backed by the YAML schema. */
 :root:has(.settings-panel[open]) {overflow:hidden;overscroll-behavior:none;}
-.settings-panel {overflow:hidden auto;overscroll-behavior:none;box-sizing:border-box;width:min(720px,calc(100vw - 24px));max-height:86dvh;border:1px solid var(--lineae-border);border-radius:18px;padding:20px;background:var(--lineae-raised);color:inherit;box-shadow:0 16px 70px var(--lineae-shadow-strong);}
+.settings-panel {overflow:hidden;overscroll-behavior:none;box-sizing:border-box;width:min(800px,calc(100vw - 24px));height:min(700px,calc(100dvh - 42px));max-height:none;border:1px solid var(--lineae-border);border-radius:16px;padding:0;background:var(--lineae-raised);color:inherit;box-shadow:0 16px 70px var(--lineae-shadow-strong);}
+.settings-panel[open] {display:grid;grid-template-rows:auto minmax(0,1fr);}
+.settings-panel > form {display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0;}
+.settings-workspace {display:grid;grid-template-columns:minmax(106px,156px) minmax(0,1fr);min-height:0;border-block-start:1px solid var(--lineae-divider);}
+.settings-nav,.settings-fields {min-height:0;overflow:auto;overscroll-behavior:contain;}
+.settings-nav {display:flex;flex-direction:column;gap:2px;padding:10px 7px;border-inline-end:1px solid var(--lineae-divider);}
+.settings-nav button {border:0;background:transparent;color:inherit;border-radius:6px;padding:6px 8px;text-align:start;font:500 12px/1.3 system-ui;}
+.settings-nav button:hover {background:var(--lineae-hover);}
+.settings-nav button[aria-current=true] {background:var(--lineae-selected);color:var(--lineae-on-selected);}
+.settings-fields {position:relative;padding:4px 14px 14px;}
+.settings-footer {border-block-start:1px solid var(--lineae-divider);padding:7px 13px;}
+.settings-footer > p {margin:0 0 4px;}
+.settings-footer > p:empty {display:none;}
 .settings-panel::backdrop {background:var(--lineae-scrim);backdrop-filter:blur(3px);}
-.settings-panel h2 {margin:0 0 14px;font:600 18px system-ui;}
+.settings-panel h2 {margin:0;padding:11px 15px;font:600 16px system-ui;}
 .settings-panel details {margin:7px 0;border:1px solid var(--lineae-divider);border-radius:8px;padding:8px;}
 .settings-panel summary {cursor:pointer;font:600 12px system-ui;padding:2px;}
 .setting-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(90px,46%);gap:12px;align-items:center;margin:8px 0;font:12px system-ui;}
@@ -236,9 +248,32 @@ header .floating-toolbar #layout-panel input {box-sizing:border-box;min-width:0;
 #engine-resolution, #engine-diagnostics, #default-engine-help {display:block;margin:4px 0 10px;font:12px/1.45 system-ui;overflow-wrap:anywhere;}
 #engine-diagnostics {padding-inline-start:1.4em;}
 #engine-diagnostics[hidden] {display:none;}
-@media (max-width:420px) { .settings-actions {flex-wrap:wrap;} }
+.shortcut-row {display:grid;grid-template-columns:minmax(92px,1fr) minmax(0,2fr);align-items:center;min-height:29px;gap:6px;padding:2px 0;border-block-end:1px solid var(--lineae-divider);font:12px system-ui;}
+.shortcut-row:last-child {border-block-end:0;}
+.shortcut-name {overflow-wrap:anywhere;}
+.shortcut-controls {display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;min-width:0;gap:3px;}
+.shortcut-controls button[data-ui-control] {min-height:23px;min-width:23px;height:auto;padding:2px 4px;gap:4px;}
+.shortcut-controls button[data-shortcut-edit] {display:inline-flex;width:auto;align-items:center;}
+.shortcut-controls svg {width:13px;height:13px;}
+.shortcut-keys,.shortcut-stroke {display:inline-flex;align-items:center;gap:2px;}
+.shortcut-keys {flex-wrap:wrap;justify-content:center;}
+.shortcut-stroke kbd {min-width:16px;box-sizing:border-box;padding:1px 3px;border:1px solid var(--lineae-divider);border-radius:4px;background:var(--lineae-field);color:inherit;text-align:center;font:500 11px/1.2 system-ui;white-space:nowrap;}
+.shortcut-then {padding-inline:1px;color:var(--lineae-muted);}
+.shortcut-controls .shortcut-capture {min-width:min(100%,116px);font-size:11px;}
+.shortcut-capture[aria-invalid=true] {outline:1px solid var(--lineae-error);outline-offset:-1px;}
+.shortcut-status {flex-basis:100%;text-align:end;font-size:11px;color:var(--lineae-muted);overflow-wrap:anywhere;}
+.shortcut-status:empty {display:none;}
+.shortcut-status[data-conflict=true] {color:var(--lineae-error);}
+@media (max-width:520px) {
+  .settings-workspace {grid-template-columns:101px minmax(0,1fr);}
+  .settings-fields {padding-inline:7px;}
+  .shortcut-row {grid-template-columns:minmax(64px,1fr) minmax(0,1.75fr);}
+}
+@media (max-width:360px) { .settings-actions {flex-wrap:wrap;} }
 .settings-panel textarea {box-sizing:border-box;width:100%;font:12px/1.5 Consolas,monospace;margin-top:8px;}
-.settings-actions {position:sticky;bottom:-20px;display:flex;gap:8px;justify-content:flex-end;padding:12px 0;background:var(--lineae-raised);}
+.settings-actions {display:flex;gap:4px;align-items:center;}
+.settings-actions #settings-close {margin-inline-start:auto;}
+.settings-panel .settings-actions button {min-height:25px;padding:3px 8px;font:500 12px/1.3 system-ui;}
 .settings-panel [role=alert] {color:var(--lineae-error);font-size:12px;}
 @media (max-width:540px) {
   .document-status .tex-modes button {font-size:0;}

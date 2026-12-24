@@ -48,6 +48,42 @@ const server=createServer(async(req,res)=>{
         await page.waitForFunction(()=>localStorage.getItem('lineae.config')?.includes('alt+f9'));
         await page.locator('#settings-close').click();
       };
+      const settings=page.locator('#settings-panel'), fields=settings.locator('.settings-fields');
+      await page.locator('#settings-open').click();
+      await settings.locator('.settings-nav').getByRole('button',{name:'Keyboard shortcuts',exact:true}).click();
+      assert.equal(await settings.locator('[data-settings-group=keybindings]').getAttribute('open'),'');
+      assert.equal(await settings.locator('[data-settings-group="keybindings.global"]').getAttribute('open'),'');
+      const beforeFooter=await settings.locator('.settings-actions').boundingBox();
+      await fields.evaluate(node=>{node.scrollTop=node.scrollHeight});
+      assert.deepEqual(await settings.locator('.settings-actions').boundingBox(),beforeFooter,'settings actions remain fixed while fields scroll');
+      assert.equal(await settings.locator('.settings-actions button:visible').count(),4);
+      await settings.locator('.settings-nav').getByRole('button',{name:'Keyboard shortcuts',exact:true}).click();
+
+      const save=settings.locator('[data-setting="keybindings.global.save"]');
+      assert.ok((await save.locator('kbd').allTextContents()).includes(mac?'⌘':'Ctrl'));
+      assert.equal(await save.locator('kbd').filter({hasText:/^Mod$/i}).count(),0);
+      const outline=settings.locator('[data-setting="keybindings.global.showOutline"]');
+      await outline.locator('[data-shortcut-add]').click();
+      await page.keyboard.press(mod+'+p');
+      assert.match(await outline.locator('.shortcut-status').textContent(),/Conflicts with Toggle file tree/);
+      assert.equal(await outline.locator('[data-shortcut-capture]').getAttribute('aria-invalid'),'true');
+      await page.keyboard.press('Escape');
+      assert.equal(await settings.isVisible(),true,'Cancel recording leaves settings open');
+      assert.equal(await page.locator('#project-explorer').isVisible(),false,'Recording does not trigger the incumbent shortcut');
+
+      await outline.locator('[data-shortcut-add]').click();
+      await page.keyboard.press(mod+'+e');
+      await page.keyboard.press('k');
+      assert.equal(await outline.locator('[data-shortcut-capture]').getAttribute('aria-invalid'),'false');
+      await page.keyboard.press('Enter');
+      assert.match(await settings.locator('[data-settings-yaml]').inputValue(),/showOutline: mod\+e k/);
+      await page.locator('#settings-apply').click();
+      await page.locator('#settings-close').click();
+      await paper.click();
+      await chord('k');
+      assert.equal(await page.locator('#project-explorer').isVisible(),true,'A newly exposed shortcut runs the existing outline action');
+      await page.locator('#project-toggle').click();
+
       await load('Backtick');
       await paper.click();await page.keyboard.press('End');
       await page.keyboard.type('`');

@@ -19,6 +19,8 @@ const paths = {
   settings:'M4 8h4m5 0h7M4 16h8m5 0h3 M13 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Zm4 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z',
   fileTree:'M5 6v10a2 2 0 0 0 2 2h4M5 10h6M15 10h6m-6 8h6M5 2.5a1.75 1.75 0 1 1 0 3.5 1.75 1.75 0 0 1 0-3.5Zm8 5.75a1.75 1.75 0 1 1 0 3.5 1.75 1.75 0 0 1 0-3.5Zm0 8a1.75 1.75 0 1 1 0 3.5 1.75 1.75 0 0 1 0-3.5Z',
 
+  keyboard:'M3 6h18v12H3z M6.5 9.5h1m3 0h1m3 0h1m3 0h.5M6.5 13h1m3 0h1m3 0h1m3 0h.5M9 15.5h6',
+  check:'m5 12 4 4L19 6',
   sourceFile:'M5 3h9l5 5v13H5z M14 3v6h5 M8 13h8 M8 16h5',
   sourceFind:'M16 16l5 5 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
   sourceExpand:'M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5',

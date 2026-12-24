@@ -1,6 +1,7 @@
 import {engineFields} from './engine-panel.js';
 import {t} from './i18n.mjs';
-import {toYaml} from '../editor/config.mjs';
+import {mergeConfig,parseYaml,toYaml} from '../editor/config.mjs';
+import {createShortcutSettings} from './settings-shortcuts.js';
 import {MARGIN_PRESETS} from '../../latex/geometry.mjs';
 import {settingsProposal,layoutProposal} from './settings-values.mjs';
 
@@ -27,6 +28,7 @@ const LABELS = {
   sidebar:['侧栏分区','Sidebar sections'], files:['文件树','File tree'], includes:['文件引用','File includes'],
   outline:['大纲','Outline'], citations:['文献','Citations'], global:['全局','Global'], editor:['编辑器','Editor'],
   paragraph:['段落','Paragraph'], table:['表格','Table'], math:['公式','Math'],
+  source:['源码','Source'], system:['剪贴板','Clipboard'],
 };
 const labelFor = key => LABELS[key] ? t(...LABELS[key]) : key;
 function labeledRow(name, control) {
@@ -47,25 +49,47 @@ function section(name) {
   const details = document.createElement('details');
   const heading = document.createElement('summary');
   heading.textContent = name;
+  details.open = true;
   details.append(heading);
   return details;
 }
 
-export function installSettingsPanel({config,ctexControl,shortcutPriority,onApply,onImport,onExport,getDocument,applyDocument,getEngine,applyEngine,onClose}) {
+export function installSettingsPanel({config,isMac,isWindows,ctexControl,shortcutPriority,onApply,onImport,onExport,getDocument,applyDocument,getEngine,applyEngine,onClose}) {
   const dialog = document.createElement('dialog');
   dialog.id = 'settings-panel';
   dialog.className = 'settings-panel';
   const heading = document.createElement('h2');
+  heading.id = 'settings-title';
+  dialog.setAttribute('aria-labelledby',heading.id);
   const form = document.createElement('form');
+  const workspace = document.createElement('div');
+  workspace.className = 'settings-workspace';
+  const navigation = document.createElement('nav');
+  navigation.className = 'settings-nav';
   const fields = document.createElement('div');
+  fields.className = 'settings-fields';
+  const footer = document.createElement('div');
+  footer.className = 'settings-footer';
   const error = document.createElement('p');
   error.setAttribute('role','alert');
   const actions = document.createElement('div');
   actions.className = 'settings-actions';
+  let destinations = [];
+  function select(target) {
+    for (const {group,button} of destinations) button.setAttribute('aria-current',String(group===target));
+  }
+  fields.addEventListener('scroll',() => {
+    const cursor = fields.scrollTop + 18;
+    const bottom = fields.scrollHeight > fields.clientHeight &&
+      fields.scrollTop + fields.clientHeight >= fields.scrollHeight - 2;
+    const match = bottom ? destinations.at(-1) : destinations.findLast(({group})=>group.offsetTop<=cursor);
+    select((match ?? destinations[0])?.group);
+  });
   const makeButton = (id,type,action) => {
     const button = document.createElement('button');
     button.id = id;
     button.type = type;
+    button.dataset.uiControl = 'button';
     if (action) button.addEventListener('click',action);
     actions.append(button);
     return button;
@@ -82,7 +106,10 @@ export function installSettingsPanel({config,ctexControl,shortcutPriority,onAppl
   },{passive:false});
   const closeButton = makeButton('settings-close','button',close);
   const applyButton = makeButton('settings-apply','submit');
-  form.append(fields,error,actions);
+  applyButton.dataset.uiPrimary = '';
+  workspace.append(navigation,fields);
+  footer.append(error,actions);
+  form.append(workspace,footer);
   dialog.append(heading,form);
   document.body.append(dialog);
   let engine;
@@ -91,6 +118,11 @@ export function installSettingsPanel({config,ctexControl,shortcutPriority,onAppl
   let originalLayout = null;
   let yaml;
   let yamlChanged = false;
+  let shortcuts;
+  function proposal() {
+    const base = yamlChanged ? parseYaml(yaml.value) : settingsProposal(config.value,controls);
+    return mergeConfig(base,{keybindings:shortcuts.patch});
+  }
 
   function inputFor(path, value) {
     const id = path.join('.');
@@ -120,13 +152,17 @@ export function installSettingsPanel({config,ctexControl,shortcutPriority,onAppl
       if (value && typeof value === 'object' && !Array.isArray(value)) {
         const group = section(labelFor(key));
         group.dataset.settingsGroup = currentPath.join('.');
-        group.open = !path.length;
+        if (key === 'keybindings' && !path.length) {
+          group.append(shortcutPriority.button,shortcutPriority.message,
+            labeledRow(labelFor('chordTimeoutMs'),inputFor([...currentPath,'chordTimeoutMs'],value.chordTimeoutMs)),
+            ...shortcuts.sections);
+          parent.append(group);
+          continue;
+        }
         configFields(value,group,currentPath);
         if (group.dataset.settingsGroup === 'typesetting') {
           engine = engineFields(group,group.querySelector('[data-setting="typesetting.defaultEngine"]'),getEngine);
           group.querySelector('summary').after(labeledRow(t('CTeX 中文排版','CTeX Chinese typesetting'),ctexControl.input));
-        } else if (group.dataset.settingsGroup === 'keybindings') {
-          group.querySelector('summary').after(shortcutPriority.button,shortcutPriority.message);
         }
         parent.append(group);
       } else parent.append(labeledRow(labelFor(key),inputFor(currentPath,value)));
@@ -164,6 +200,7 @@ export function installSettingsPanel({config,ctexControl,shortcutPriority,onAppl
     fields.append(group);
   }
   function render() {
+    const scroll = dialog.open ? fields.scrollTop : 0;
     heading.textContent = t('设置','Settings');
     importButton.textContent = t('导入 YAML','Import YAML');
     exportButton.textContent = t('导出 YAML','Export YAML');
@@ -172,12 +209,17 @@ export function installSettingsPanel({config,ctexControl,shortcutPriority,onAppl
     controls = [];
     fields.replaceChildren();
     error.textContent = '';
+    navigation.setAttribute('aria-label',t('设置分类','Settings categories'));
+    shortcuts = createShortcutSettings(config.value.keybindings,{
+      isMac,isWindows,scopeLabel:labelFor,
+      onChange() { if (!yamlChanged) yaml.value = toYaml(proposal()); },
+    });
     configFields(config.value,fields);
     ctexControl.refresh();
     originalLayout = getDocument?.() ?? null;
     layoutControls = null;
     if (originalLayout) documentFields(originalLayout);
-    const advanced = section(t('完整 YAML（规则与高级设置）','Full YAML (rules and advanced settings)'));
+    const advanced = section(t('高级 YAML','Advanced YAML'));
     yaml = document.createElement('textarea');
     yaml.dataset.settingsYaml = '';
     yaml.rows = 16;
@@ -186,14 +228,31 @@ export function installSettingsPanel({config,ctexControl,shortcutPriority,onAppl
     yaml.addEventListener('input',() => { yamlChanged = true; });
     advanced.append(yaml);
     fields.append(advanced);
+    destinations = [...fields.children].map((group,index) => {
+      group.id = 'settings-section-' + (group.dataset.settingsGroup ?? index);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = group.querySelector('summary').textContent;
+      button.setAttribute('aria-controls',group.id);
+      button.onclick = () => {
+        group.open = true;
+        fields.scrollTop = group.offsetTop - 10;
+        select(group);
+      };
+      return {group,button};
+    });
+    navigation.replaceChildren(...destinations.map(item=>item.button));
+    fields.scrollTop = scroll;
+    select(destinations.findLast(({group})=>group.offsetTop<=scroll+18)?.group ?? destinations[0]?.group);
   }
   form.addEventListener('submit',event => {
     event.preventDefault();
     try {
+      if (!shortcuts.commit()) return;
       const layout = layoutProposal(originalLayout,layoutControls);
-      const proposal = yamlChanged ? yaml.value : toYaml(settingsProposal(config.value,controls));
-      const configChanged = yamlChanged || proposal !== toYaml(config.value);
-      if (configChanged) config.importYaml(proposal);
+      const profile = toYaml(proposal());
+      const configChanged = yamlChanged || profile !== toYaml(config.value);
+      if (configChanged) config.importYaml(profile);
       if (engine.choice !== undefined) applyEngine(engine.choice);
       if (layout) applyDocument(layout);
       if (configChanged) onApply();
