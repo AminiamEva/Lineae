@@ -75,7 +75,8 @@ async function checkProjectGraphicspath(browser,origin,engine) {
     await page.waitForFunction(()=>document.querySelector('#project-explorer>[role=status]')?.textContent==='Saved');
     assert.deepEqual(await page.evaluate(()=>window.readGraphicspathSources()),[reordered,child]);
     await page.locator('#project-close').click();
-    await page.locator('#project-close').waitFor({state:'hidden'});
+    await page.waitForFunction(() => document.querySelector('#project-save')?.hidden &&
+      !document.querySelector('[data-file-path="parts/figure.tex"]'));
     await open();
     await checkImage(32);
     assert.deepEqual(errors,[]);
