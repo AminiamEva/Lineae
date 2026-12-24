@@ -1,7 +1,7 @@
 // All positions are in the same coordinate system as the supplied font size.
 // unit is one unzoomed CSS pixel in that system (DOM, page pixels or TeX sp).
 export function markCenter(baseline,fontSize) {
-  return baseline-.32*fontSize;
+  return baseline-.25*fontSize;
 }
 
 export function paragraphMarkAlignment(block,style) {

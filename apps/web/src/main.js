@@ -135,13 +135,14 @@ import {
   rememberAsset,
   resolveGraphicsAsset,
   resolveImageAsset,
+  setProjectAssetPersister,
   setProjectAssets,
   writeBibliographyMetadata,
 } from './editor/project-assets.js';
 import { buildProjectZip, safeProjectPath } from './editor/project-zip.mjs';
 import { documentResourceReferences, projectResourceReferences, readsProjectReferences } from './project/resource-references.mjs';
 import {
-  attachedPackagePaths, graphicsReferenceConfiguration, literalGraphicsReferences, referenceFilePath, resolveGraphicsReference,
+  attachedPackagePaths, graphicsOutputDirectory, graphicsReferenceConfiguration, literalGraphicsReferences, referenceFilePath, resolveGraphicsReference,
 } from './project/reference-paths.mjs';
 import { scanDependencies } from './project/dependencies.mjs';
 import { isTheoremKind, registerTheoremKinds, theoremKindTitle, theoremNames, setTheoremSource, setRestatableSource } from '../latex/theorem.mjs';
@@ -1676,7 +1677,7 @@ function syncTableAttributes() {
     table.dataset.arrayStretch=String(node.attrs.arrayStretch??1);
     table.dataset.tableScale=String(node.attrs.tableScale??1);
     table.dataset.tableFontSize=node.attrs.fontSize??'';
-    if(node.attrs.captionEnabled)table.dataset.captionEnabled='true';
+    if(node.attrs.captionEnabled||node.attrs.caption!=null)table.dataset.captionEnabled='true';
     else delete table.dataset.captionEnabled;
     table.style.setProperty('--table-line-width',node.attrs.ruleWidth??node.attrs.borderWidth??'0.4pt');
     table.style.setProperty('--table-array-stretch',String(node.attrs.arrayStretch??1));
@@ -1714,6 +1715,7 @@ installTableResize(editor);
 installImageDrop(editor,paper);
 const documentFind = installDocumentFind(editor,{reveal:revealNativeSearchResult,
   scroll:scrollDocumentMatch,focusDocument:()=>nativeTexPreview?.focusInput?.(),
+  revealCaption:revealCaptionMatch,
   onShow:()=>{sourceView.hideFind();projectExplorer?.hidePanels();}});
 const documentOutline = installDocumentOutline(editor);
 const tools=document.querySelector('#insert');
@@ -2122,13 +2124,16 @@ function standaloneParagraphEdit(tr) {
   if(!a.sameParent(before.resolve(oldEnd))||!b.sameParent(doc.resolve(newEnd)))return -1;
   const removed=a.parent.content.cut(a.parentOffset,oldEnd-a.start()).content;
   const inserted=b.parent.content.cut(b.parentOffset,newEnd-b.start()).content;
-  if(a.parent.textContent===b.parent.textContent &&
-     ![...removed,...inserted].some(node=>node.type.name==='hardBreak'))return -1;
   const priorRuns=a.parent.content.content;
+  const safeNewMark=mark=>mark.type.name==='textStyle'&&
+    (/^#[\da-f]{6}$/i.test(mark.attrs?.color??'')||/^#[\da-f]{6}$/i.test(mark.attrs?.backgroundColor??''));
+  if(a.parent.textContent===b.parent.textContent &&
+     ![...removed,...inserted].some(node=>node.type.name==='hardBreak') &&
+     ![...inserted].some(node=>node.marks?.some(safeNewMark)))return -1;
   const inline = removed.every(node=>node.isText||['math','hardBreak'].includes(node.type.name)) &&
     inserted.every(node=>['math','hardBreak'].includes(node.type.name)||(node.isText &&
       (!node.marks.length || priorRuns.some(run=>run.sameMarkup(node)) ||
-        node.marks.every(mark=>['breakableWord','typedSpace'].includes(mark.type.name)))));
+        node.marks.every(mark=>['breakableWord','typedSpace'].includes(mark.type.name)||safeNewMark(mark)))));
   return inline ? a.index(0) : -1;
 }
 let writebackNotice;
@@ -5772,6 +5777,38 @@ function insertNativeDrawing(source,preambleLines){
   if(result)nativeTexPreview.refocusTextInput();
   return result;
 }
+function projectFigureDirectory(project){
+  if(!project)return '';
+  const ownerPath=project.file(project.mainFileId)?.path??null;
+  return graphicsOutputDirectory(projectLayoutPreamble(project,documentParts.start,activeEngine),{ownerPath});
+}
+async function ensureProjectDirectory(project,directory){
+  if(!directory)return;
+  let prefix='';
+  for(const part of directory.split('/')){
+    if(!part)continue;
+    prefix=prefix?prefix+'/'+part:part;
+    if(project.directories.includes(prefix)||project.files.has(prefix))continue;
+    await project.mkdir(prefix);
+  }
+}
+// Inserted figures belong on disk inside the project, not only in the
+// in-memory asset map. Place the file in the .tex \graphicspath directory (the
+// first literal entry, else the project root) and give the node the stored path.
+async function persistProjectImage(file,previousPath){
+  const project=projectExplorer?.model;
+  if(!project)return null;
+  const directory=projectFigureDirectory(project);
+  const occupied=new Set([...project.files.keys(),...project.directories].map(path=>path.toLowerCase()));
+  const path=availableImagePath(file,previousPath,name=>occupied.has(name.toLowerCase()),directory);
+  await ensureProjectDirectory(project,directory);
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  await project.importAsset(path,bytes);
+  if(projectExplorer?.model!==project)return null;
+  setProjectAssets(project);
+  return path;
+}
+setProjectAssetPersister(persistProjectImage);
 function insertDocumentImage(native=nativeParagraphFormattingActive()){
   if(!native)return insertLocalImage(editor);
   return insertNativeImages(false);
@@ -5789,10 +5826,11 @@ function insertNativeImages(grouped,replacement){
     const imported=[];
     let applied=false;
     try{
+      const directory=projectFigureDirectory(project);
       const occupied=new Set(project?[...project.files.keys(),...project.directories].map(path=>path.toLowerCase()):[]);
       const images=files.map(file=>{
         const path=availableImagePath(file,replacement?.imagePath,
-          name=>occupied.has(name.toLowerCase())||!project&&Boolean(resolveImageAsset(name)));
+          name=>occupied.has(name.toLowerCase())||!project&&Boolean(resolveImageAsset(name)),directory);
         occupied.add(path.toLowerCase());
         return {file,path};
       });
@@ -5803,6 +5841,7 @@ function insertNativeImages(grouped,replacement){
       const latex=serialize((grouped?subfigures.create(null,nodes):nodes[0]).toJSON()).trimEnd();
       const [node,...rest]=importBlocks(latex);
       if(node?.type!==(grouped?'subfigures':'documentImage')||rest.length)return;
+      if(project)await ensureProjectDirectory(project,directory);
       if(project)for(const {path,file} of images){
         const bytes=new Uint8Array(await file.arrayBuffer());
         if(!current())return;
@@ -6412,7 +6451,8 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
     const {node,open,close,initial}=prepared;
     const from=document.start.length;
     const eol=!document.end&&from===original.length?'':eolAt(original,from);
-    const insert=open+text+close+eol;
+    const bracketDisplay=display&&open==='\\['&&close==='\\]';
+    const insert=bracketDisplay?open+eol+text+eol+close+eol:open+text+close+eol;
     let draft=original.slice(0,from)+insert+original.slice(from),change={from,to:from,insert};
     const dependency=nativePackagePatch(original,text);
     if(dependency===false)return null;
@@ -6429,7 +6469,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
     const project=projectExplorer?.model;
     const path=project?.file(project.activeFileId).path;
     return dispatchNativeParagraphChange(state,tr,original,draft,change,projected)
-      ?{source:draft,offset:from+shift+open.length+initial,path}:null;
+      ?{source:draft,offset:from+shift+open.length+(bracketDisplay?eol.length:0)+initial,path}:null;
   },
   commitInitialText:(text,region,continuing=false)=>{
     if(region){
@@ -6626,8 +6666,21 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
     if(display){
       const head=first.local===0;
       const eol=paragraph.source.includes('\r\n')?'\r\n':'\n';
-      prefix=(head?'':eol+eol)+open;
-      suffix=close+(head?eol+eol:'');
+      if(open==='\\['&&close==='\\]'){
+        const before=paragraph.source.slice(0,first.docOffset),after=paragraph.source.slice(last.docOffset);
+        const lead=head||/(?:\r\n|\r|\n)$/.test(before)?'':eol;
+        let existing=0;
+        for(let at=0;at<after.length;){
+          if(after.startsWith('\r\n',at)){existing++;at+=2;}
+          else if(after[at]==='\n'||after[at]==='\r'){existing++;at++;}
+          else break;
+        }
+        prefix=lead+open+eol;
+        suffix=eol+close+eol.repeat(Math.max(0,2-existing));
+      }else{
+        prefix=(head?'':eol+eol)+open;
+        suffix=close+(head?eol+eol:'');
+      }
       const at=head?range.match.offset:range.match.offset+range.match.node.nodeSize;
       tr.insert(at,math);
       tr.setSelection(NodeSelection.create(tr.doc,at));
@@ -7036,6 +7089,49 @@ function nativeSourceBlockAt(position){
   const trail=region?doc.child(resolved.index(0)).attrs.trail:undefined;
   return {raw:block.raw,path,trail,source:text,from:base+block.from,to:base+block.to};
 }
+function revealCaptionMatch(match,{focus=true}={}){
+  if(!sourceView.hidden)return false;
+  const {caption}=match;
+  const dom=editor.view.nodeDOM(caption.position);
+  if(!dom)return false;
+  if(caption.kind==='table'){
+    let candidate=dom.previousElementSibling;
+    while(candidate&&!candidate.matches?.('.table-caption-widget'))candidate=candidate.previousElementSibling;
+    const text=candidate?.querySelector('.table-caption-text');
+    if(text){
+      text.classList.add('find-caption-current');
+      setTimeout(()=>text.classList.remove('find-caption-current'),1200);
+      text.scrollIntoView({block:'center',inline:'nearest'});
+      return true;
+    }
+    scrollDocumentMatch({from:caption.position});
+    return true;
+  }
+  const selector=caption.kind==='subfigures'
+    ? ':scope > .document-subfigures-caption .document-caption-text'
+    : ':scope > figcaption .document-caption-text';
+  const target=dom.querySelector(selector)??dom.querySelector('.document-caption-text');
+  if(!target)return false;
+  if(focus){
+    target.focus();
+    const text=target.textContent??'';
+    const start=Math.max(0,Math.min(text.length,caption.index));
+    const end=Math.min(text.length,start+match.text.length);
+    const node=target.firstChild;
+    if(node?.nodeType===3){
+      const range=document.createRange();
+      range.setStart(node,start);
+      range.setEnd(node,end);
+      const selection=window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    }
+  }
+  target.classList.add('find-caption-current');
+  setTimeout(()=>target.classList.remove('find-caption-current'),1200);
+  target.scrollIntoView({block:'center',inline:'nearest'});
+  return true;
+}
 function revealNativeSearchResult({from,to}){
   const paragraphs=nativeTexPreview?.nativeParagraphs?.();
   if(!paragraphs?.length)return false;
@@ -7385,7 +7481,13 @@ groupButton(tableGroup,'booktabs',()=>{if(editor.isActive('table'))editor.chain(
 groupButton(tableGroup,['题注','Caption'],async()=>{
   if(!editor.isActive('table'))return;
   const value=await askText(t('表格题注（LaTeX）','Table caption (LaTeX)'),editor.getAttributes('table').caption??'');
-  if(value!==null)editor.chain().focus(undefined,{scrollIntoView:false}).updateAttributes('table',{caption:value||null,centered:true,placement:editor.getAttributes('table').placement??'htbp'}).run();
+  if(value!==null){
+    const caption=value||null;
+    editor.chain().focus(undefined,{scrollIntoView:false}).updateAttributes('table',{
+      caption,captionEnabled:Boolean(caption),centered:true,
+      placement:editor.getAttributes('table').placement??'htbp',
+    }).run();
+  }
 });
 groupButton(tableGroup,'label',async()=>{
   if(!editor.isActive('table'))return;
@@ -7488,7 +7590,7 @@ function updateTableAttributes(patch,focus=true){
 function syncTableControls(){
   const attrs=editor.isActive('table')?editor.getAttributes('table'):null;
   const disabled=!attrs;
-  tableCaptionEnabled.checked=Boolean(attrs?.captionEnabled??(attrs?.caption!=null));
+  tableCaptionEnabled.checked=Boolean(attrs&&(attrs.captionEnabled||attrs.caption!=null));
   tableCaptionInput.disabled=disabled||!tableCaptionEnabled.checked;
   if(document.activeElement!==tableCaptionInput)tableCaptionInput.value=attrs?.caption??'';
   tableLeftRule.checked=Boolean(attrs?.leftRule);
@@ -8728,6 +8830,17 @@ startPage=installStartPage({
     nativeTexPreview.documentModeChanged?.();
     updateDesktopTitle();
   },
+});
+document.addEventListener('lineae-open-template-library',event=>{
+  const base=event.detail?.base??'';
+  if(!projectExplorer?.active){startPage.show({library:true});return;}
+  startPage.show({library:true,templateTarget:{
+    createDocument:async(source,name)=>{
+      await projectExplorer.createDocument(base,name,source);
+      startPage.finish();
+      return true;
+    },
+  }});
 });
 
 if(window.lineaeDesktop)startPage.show({initial:true});

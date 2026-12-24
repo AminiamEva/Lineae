@@ -234,6 +234,10 @@ surface.
   heading numbering according to the nearest applicable node.
 - Find (`Mod+e f` / `Mod+F` in context) opens the document find panel with
   replace, match navigation and highlight; it does not rewrite unrelated blocks.
+  Figure, subfigure and table caption source text is searched with the body;
+  navigating to a caption scrolls to it and, on an explicit next/previous,
+  focuses and selects the caption text. Replace updates the caption attribute
+  and keeps the caption source-backed.
 - Source mode is a separate editor; switching body/source/split preserves the
   authored source and resets rich-text history only where the architecture
   states it does.
@@ -351,7 +355,9 @@ surface.
 ### 5.2 Table panel/float and captions
 
 - Table caption and label are edited through the ribbon; captions stay inside
-  the table float. Longtable captions/headers are handled by the longtable
+  the table float. Imported table captions set `captionEnabled` just like
+  authored captions, so the ribbon caption toggle and prompt recognize and
+  round-trip them. Longtable captions/headers are handled by the longtable
   adapter.
 - Image/table caption editing patches only the caption span; caption removal
   and centering toggle delete only the affected source.
@@ -421,7 +427,9 @@ surface.
 - Image panel **Transform**: width/height number+unit (`\textwidth`,
   `\linewidth`, `cm`, `mm`, `pt`), scale percent (10–200), rotation angle
   (-360–360), rotation origin (`c,l,r,t,b,lt,lb,rt,rb`), keep aspect ratio,
-  flip horizontal/vertical.
+  flip horizontal/vertical. Width edits are clamped to at most the text width
+  (`1\textwidth` for relative units); values typed into width or height that
+  would derive a wider box are limited the same way.
   - Keep aspect ratio links width/height/scale using natural pixel dimensions;
     changing width updates height and scale, changing height updates width and
     scale, changing scale updates both dimensions. `100%` clears the scale
@@ -429,10 +437,17 @@ surface.
 - **Layout & caption**: figure float checkbox, placement (`default [tbp]`,
   `h`, `t`, `b`, `p`, `H`), alignment (center/default/left/right), caption
   enabled, numbered caption, caption position below/above, label; wrap enabled,
-  center-in-wrap (`\centering`), wrap side (`r,l,i,o`), wrap width, overhang,
-  wrapped lines. Wrap detail controls are disabled while wrap is off.
+  center-in-wrap (`\centering`; the control label omits the command text), wrap
+  side (`r,l,i,o`), wrap width number+unit with the same units as width/height,
+  overhang, wrapped lines. Wrap detail controls are disabled while wrap is off.
   Changing width in the panel when wrap is on and width exceeds wrap width also
-  updates `wrapWidth` to match.
+  updates `wrapWidth` to match; wrap width is likewise clamped to at most
+  `1\textwidth`.
+- Without an explicit line count, the wrapped band follows `wrapfig.sty`
+  (`floor((box depth + 2.6\baselineskip + \intextsep terms)/\baselineskip) - 1`,
+  with the box depth = rendered image + caption ink depth - `1.4ex`). A display
+  formula consumes three wrap slots and a code block one; subsequent paragraphs
+  stay narrowed until the band ends.
 - **Crop & appearance**: crop button, border checkbox/width(`0.2pt`,`0.4pt`,
   `0.8pt`,`1pt`)/color, background color. TikZ mode disables replace/crop.
 - **Global image spacing**: `textfloatsep`, `intextsep`, `floatsep` values
@@ -457,6 +472,12 @@ surface.
 - Image paths may be refreshed after project open, external change, import,
   rollback, rename or close. Assets are converted to cached `File` objects with
   their extension-derived MIME type; the original bytes stay in `Project.files`.
+- Inserting an external raster (toolbar insert, paste or drop) while a project
+  is open writes the bytes to the project directory. The target is the first
+  literal `\graphicspath` entry of the owning `.tex` (resolved relative to the
+  main file); without a usable entry it is the project root. Missing directories
+  are created, a colliding name gains a `-N` suffix, and the image node/reference
+  stores that project-relative path.
 - Project recents remember the directory handle and re-open the project with its
   assets; a recent project row is distinguished from a recent `.tex` row.
 
@@ -499,6 +520,11 @@ stripped from exported source.
 | Literal fence (`Mod+E Shift+P`) | Arms the next paired delimiter/fence as literal (no `\left`/`\right` growth). |
 | Formula label | Ribbon `equation label`: edits `\label{...}` for `equation` or one row of aligned environments; disabled while placeholders remain. |
 
+New `\[...\]` display math is injected into source with `\[` and `\]` on
+their own lines and the formula between them, without an extra blank line
+before `\[`; source writeback keeps that multiline layout when the formula is
+edited.
+
 ### 7.2 Placeholder and slot navigation
 
 - Placeholders are `placeholder` atoms in the MathLive model. Empty placeholders
@@ -511,6 +537,14 @@ stripped from exported source.
   `\leftrightarrow→\updownarrow`); `Shift+Tab` does not rotate.
 - `Enter` (`math.enterLine`) inserts a display-math line break in the current
   matrix/aligned row.
+  In a plain display, Backspace at the start of a line or Delete at the end
+  of the preceding line rejoins content split with Enter during editing.
+  Authored arrays retain their cell boundaries and empty-row deletion rules.
+- A new inline formula applies its default style without duplicating a
+  pending fence. Typing `[a]` or `|x|` produces one pair.
+- From prose, unmodified vertical arrows cross adjacent formula paragraphs
+  and standalone display blocks one at a time. Within a formula, MathLive
+  handles movement between slots.
 - `Backspace`/`Delete` (`math.eraseObject`) delete one character in the
   direction of the key. At the boundary of a fraction, root, matrix, integral
   body, or other structure, the first press selects the current structure; the
@@ -560,6 +594,10 @@ Controls:
   smallmatrix`, copy LaTeX.
 
 ### 7.4 Source fidelity and formulas
+
+- Missing `\mathbb` and `\mathscr` providers are reported in Source. When
+  generating a preamble, add `amsfonts` or `mathrsfs` only where needed.
+  Preserve known alternative alphabet providers and custom definitions.
 
 - MathLive `\placeholder{}` is removed in output; empty placeholder cells in a
   matrix/alignment do not leak into `.tex`.
@@ -637,6 +675,9 @@ Controls:
   A standalone declaration for a recognized BibTeX style stays in Source and
   adds no visual box. The following `\bibliography` remains a separate source
   block until the bibliography itself can be laid out.
+- In chaptered classes (report/book and equivalents) the standard
+  `thebibliography` environment begins on a new sheet like `\chapter*`. Article
+  classes keep it in flow. Its entries stay editable and source-backed.
 - With the default `csquotes` style in a document without a language package,
   a literal ASCII word in `\enquote` or `\enquote*` keeps its authored command
   in Source and renders with the corresponding marks, including within lists.
@@ -876,6 +917,11 @@ flyout. Toolbar auto-hide is controlled by interface settings.
 - **Start page Recents**: recent documents and recent projects share one
   date-sorted list. Project rows show their project handle, reopen through the
   remembered directory handle, and activate project image assets automatically.
+- **Template library sharing**: the start page library and the project sidebar's
+  *New file → From TeX template* entry use the same page. In an open project the
+  library lists single-file templates only, defaults the filename input to the
+  template's filename, keeps it editable, and writes the chosen source into the
+  project directory under that name.
 - **Home** (built by `home-ribbon.js`; group collapse order is responsive):
   - Clipboard: Paste (Keep source formatting / Merge formatting / Keep text
     only; Paste special is disabled), Cut, Copy, Format painter (single click

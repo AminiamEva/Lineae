@@ -3302,6 +3302,7 @@ export function importBlock(block, options={}) {
           arrayStretch: Number.isFinite(arrayStretch) && arrayStretch !== 1 ? arrayStretch : null,
           fontSize: tableFloat.fontSize,
           caption: tableFloat.caption,
+          captionEnabled: tableFloat.caption != null,
           shortCaption: tableFloat.shortCaption,
           captionStarred: tableFloat.captionStarred,
           captionCommand: tableFloat.captionCommand,

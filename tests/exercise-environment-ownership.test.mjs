@@ -229,3 +229,48 @@ test('declarations are extracted with their literal source bytes', () => {
   for (const declaration of parsed.exerciseDeclarations)
     assert.ok(text.includes(declaration.source), declaration.kind);
 });
+
+test('ambiguous exercise package declarations leave the body in exact source', () => {
+  for (const [preamble, name, header, issue] of [
+    ['\\usepackage{probsoln}\n\\usepackage[usedefaultargs]{probsoln}', 'defproblem', '{task}', 'conflicting package options'],
+    ['\\usepackage[x=\\csname y\\endcsname]{xsim}', 'exercise', '', 'nonliteral options'],
+    ['\\usepackage[<options>]{exsheets}', 'question', '{3}', 'placeholder options'],
+    ['\\usepackage[mode=...]{xsim}', 'exercise', '', 'placeholder options'],
+    ['\\ifdraft\\usepackage{xsim}\\fi', 'exercise', '', 'package load outside document scope'],
+    ['{\\usepackage{xsim}}', 'exercise', '', 'package load outside document scope'],
+  ]) {
+    const body = '\\begin{' + name + '}' + header + '\nA body $x+y$. % keep\n\\end{' + name + '}';
+    for (const engine of ['xelatex', 'lualatex']) {
+      const definitions = loaded(preamble, {engine});
+      const [provider] = exercisePackageProfile(definitions);
+      assert.equal(provider.issue, issue, preamble);
+      assert.equal(environmentOwner(name, definitions).owner, 'unresolved', preamble);
+      const [node] = importBlocks(body, {engine, documentClass: 'article', environmentDefinitions: definitions});
+      assert.equal(node.type, 'raw', preamble);
+      assert.equal(serialize(node), body);
+    }
+  }
+});
+
+test('a repeat with a subset of options preserves the first load, editability and source', () => {
+  const preamble = '\\usepackage [ usedefaultargs ] {probsoln}\n\\usepackage{probsoln}';
+  const definitions = loaded(preamble);
+  const [provider] = exercisePackageProfile(definitions);
+  assert.equal(preamble.slice(provider.from, provider.to), '\\usepackage [ usedefaultargs ] {probsoln}');
+  assert.equal(provider.optionsRaw, ' usedefaultargs ');
+  assert.equal(provider.repeatedLoads.length, 1);
+  assert.equal(provider.latexOptionClashes.length, 0);
+  assert.equal(provider.issue, null);
+  const body = '\\begin{defproblem}{task}\nA body $x+y$.\n\\end{defproblem}';
+  const [node] = importBlocks(body, {engine: 'xelatex', documentClass: 'article', environmentDefinitions: definitions});
+  assert.equal(node.type, 'blockquote');
+  assert.equal(serialize(node), body);
+
+  const duplicate = '\\usepackage{xsim}\\usepackage{exsheets}\\usepackage{xsim}';
+  assert.equal(owner(duplicate, 'solution').provider, 'exsheets');
+  const conditional = exercisePackageProfile(loaded('\\ifdraft\\usepackage{xsim}\\fi'))[0];
+  assert.equal(conditional.ignoredLoads[0].scope, 'conditional');
+  const reference = exercisePackageProfile(loaded('\\usepackage{texosquery,bookjh}'));
+  assert.equal(reference[0].role, 'utility');
+  assert.equal(reference[1].referenceAvailability, 'unavailable');
+});

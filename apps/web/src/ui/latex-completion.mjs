@@ -139,19 +139,30 @@ export function latexCompletion() {
   });
   filter.addEventListener('input',search);
   filter.addEventListener('keydown',event=>{
-    if(!session || event.isComposing || event.keyCode===229)return;
+    if(!session)return;
+    if(event.key==='Escape'){
+      event.preventDefault();
+      close(true);
+      return;
+    }
+    if(event.isComposing || event.keyCode===229)return;
     switch(event.key){
       case '\\':
         if(filter.value || event.ctrlKey || event.altKey || event.metaKey)return;
         event.preventDefault();choose(session.literal);break;
-      case 'Escape':
-        event.preventDefault();close(true);break;
       case 'Enter':case 'Tab':
         event.preventDefault();choose(session.actions[matches[selected]]);break;
       case 'ArrowDown':case 'ArrowUp':
         event.preventDefault();highlight(selected+(event.key==='ArrowDown'?1:-1));break;
     }
   });
+  document.addEventListener('keydown',event=>{
+    if(event.key!=='Escape'||!session||event.defaultPrevented)return;
+    if(event.target instanceof Element&&event.target.closest('dialog[open],.editor-dialog'))return;
+    event.preventDefault();
+    event.stopPropagation();
+    close(true);
+  },true);
   return {localize,open(owner){
     close();
     session=owner;names=Object.keys(owner.actions);

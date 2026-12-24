@@ -24,6 +24,13 @@ import {serializeMulticolumn} from '../../latex/multicols.mjs';
 import {serializeAlgorithmicBlock} from '../../latex/algorithmic.mjs';
 import {serializeAlgorithm2eBlock} from '../../latex/algorithm2e.mjs';
 
+function canonicalMathLatex(value){
+  return String(value??'')
+    .replace(/\\displaystyle\s*\{\s*\\displaystyle\s*\}/g,'\\displaystyle ')
+    .replace(/\{\s*\\displaystyle\s*\}/g,'')
+    .replace(/\\mathord\s*\{\s*\}/g,'');
+}
+
 let serializationClass = 'article';
 export function setSerializationClass(name) { serializationClass = (name || 'article').toLowerCase(); }
 // Containers whose children are blocks: a block's own serialization ends with
@@ -494,7 +501,7 @@ export function serialize(node, options) {
     }
     case 'descriptionItem': return '\\item[' + node.attrs.term + '] ' + content.trim() + '\n';
     case 'mathBlock': {
-      const rawLatex = withoutPlaceholders(node.attrs.latex);
+      const rawLatex = canonicalMathLatex(withoutPlaceholders(node.attrs.latex));
       const latex = node.attrs.mathWrappers?.length
         ? restoreDefinitionMathEnvironments(rawLatex, node.attrs.mathWrappers) ?? rawLatex
         : rawLatex;
@@ -510,7 +517,7 @@ export function serialize(node, options) {
         ? alignmentLabel(latex,node.attrs.labelRow,node.attrs.label) + '\n\n' : '\\[' + latex + '\\]\n\n';
     }
     case 'math': {
-      const latex = withoutPlaceholders(node.attrs.latex);
+      const latex = canonicalMathLatex(withoutPlaceholders(node.attrs.latex));
       const prefix=node.attrs.breakBefore?'\\newline\n':'';
       if (node.attrs.delimiter === 'math') return prefix + '\\begin{math}' + latex + '\\end{math}';
       if (node.attrs.delimiter === '\\(') return prefix + '\\(' + latex + '\\)';

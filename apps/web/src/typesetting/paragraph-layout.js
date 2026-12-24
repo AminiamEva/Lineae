@@ -12,7 +12,7 @@ import {codeListing} from '../../latex/code-listing.mjs';
 import {textCommands} from '../../latex/inline.mjs';
 import {namedFontSizes,listGeometryFor} from '../../latex/typeset-layout.mjs';
 import {englishHyphenation} from './english-hyphenation.mjs';
-import {TextSelection,Plugin,PluginKey} from '@tiptap/pm/state';
+import {NodeSelection,TextSelection,Plugin,PluginKey} from '@tiptap/pm/state';
 import {Mapping,ReplaceStep,StepMap} from '@tiptap/pm/transform';
 import {Decoration,DecorationSet} from '@tiptap/pm/view';
 import {optimumParagraph} from './optimum-paragraph.mjs';
@@ -1563,6 +1563,36 @@ export function mergeProseDecorations(doc,predicted,{ranges,entries}){
   // DecorationSet.add consumes its input; later predictions reuse this proof.
   return predicted.remove(removed).add(doc,entries.slice());
 }
+// Chromium can jump past several blocks when a line has no text caret
+// rectangle. Use the adjacent block only at a formula paragraph boundary.
+function moveFormulaLine(view,down,caret,x) {
+  const {doc,selection,tr}=view.state;
+  const {$from}=selection;
+  const display=selection instanceof NodeSelection && selection.node.type.name==='mathBlock';
+  if(!display && (!selection.empty || !$from.parent.isTextblock || $from.depth!==1))return false;
+  const boundary=display ? (down?selection.to:selection.from) : (down?$from.after():$from.before());
+  const edge=doc.resolve(boundary);
+  const next=down?edge.nodeAfter:edge.nodeBefore;
+  const hasMath=n=>n?.type.name==='paragraph' && hasInlineMath(n);
+  const alone=display || ($from.parent.childCount===1 && hasMath($from.parent));
+  if(!next || (!display && !hasMath($from.parent) && !hasMath(next) && next.type.name!=='mathBlock'))return false;
+  if(!display && !['paragraph','heading'].includes($from.parent.type.name))return false;
+  const start=down?boundary:boundary-next.nodeSize;
+  if(!alone){
+    const last=view.coordsAtPos(down?$from.end():$from.start(),down?-1:1);
+    if(last.top>=caret.bottom || last.bottom<=caret.top)return false;
+  }
+  let target;
+  if(next.type.name==='mathBlock')target=NodeSelection.create(doc,start);
+  else if(['paragraph','heading'].includes(next.type.name)){
+    const from=start+1,to=from+next.content.size;
+    const line=view.coordsAtPos(down?from:to,down?1:-1);
+    const hit=view.posAtCoords({left:x,top:(line.top+line.bottom)/2});
+    target=TextSelection.create(doc,hit && hit.pos>=from && hit.pos<=to?hit.pos:down?from:to);
+  }else return false;
+  view.dispatch(tr.setSelection(target).scrollIntoView());
+  return true;
+}
 export function installParagraphLayout(editor,profile){
   const fontMetrics=createFontMeasurement(context,globalThis.document?.fonts,globalThis.document);
   const {measure}=fontMetrics;
@@ -1679,11 +1709,17 @@ export function installParagraphLayout(editor,profile){
     lastSignature='';
     return clearBlockLayout(mapped,tr.doc,ranges);
   }},props:{decorations:visibleDecorations,handleKeyDown(view,event){
-    if(event.isComposing||event.ctrlKey||event.metaKey||event.altKey||!['ArrowUp','ArrowDown'].includes(event.key)||event.target.closest?.('math-field')||!view.dom.querySelector('[data-tex-paragraph]')){if(!['Shift','Control','Alt','Meta'].includes(event.key))preferredX=null;return false;}
-    const selection=view.state.selection;if(!selection.$head.parent.isTextblock)return false;
+    if(event.isComposing||event.ctrlKey||event.metaKey||event.altKey||!['ArrowUp','ArrowDown'].includes(event.key)||event.target.closest?.('math-field')){if(!['Shift','Control','Alt','Meta'].includes(event.key))preferredX=null;return false;}
+    const selection=view.state.selection;
+    if(!selection.$head.parent.isTextblock && selection.node?.type.name!=='mathBlock')return false;
     const direction=event.key==='ArrowUp'?-1:1,origin=view.coordsAtPos(selection.head,1);
     preferredX??=origin.left;
     const singleColumn=(view.dom.closest('.document-page')?.dataset.globalColumns??'1')==='1';
+    if(singleColumn && !event.shiftKey && moveFormulaLine(view,direction>0,origin,preferredX))return true;
+    if(!selection.$head.parent.isTextblock || !view.dom.querySelector('[data-tex-paragraph]')){
+      preferredX=null;
+      return false;
+    }
     function measureBlock(node,start){
       const element=view.nodeDOM(start),bounds=element?.getBoundingClientRect();
       if(!bounds?.height||getComputedStyle(element).visibility==='hidden')return null;
@@ -1813,11 +1849,30 @@ export function installParagraphLayout(editor,profile){
       wrap.dom.style.minHeight='';
       wrap.dom.style.marginBlockStart=marginTop.toFixed(2)+'px';
       wrap.dom.style.marginBlockEnd=marginBottom.toFixed(2)+'px';
-      // wrapfig.sty shortens floor((box depth + 2\intextsep)/\baselineskip)
-      // lines. Its box includes the caption and has no extra baseline terms.
-      const guess=wrap.attrs.rule
-        ? Math.floor((ruleDepth+(topRule?1:2)*intextsep)/lineHeight+2.6)-1
-        : Math.max(1,Math.floor((wrap.dom.offsetHeight+2*intextsep)/lineHeight+1e-6));
+      // wrapfig.sty: \WF@size = box depth + 1.5\baselineskip + 2\intextsep,
+      // then +1.1\baselineskip divided by \baselineskip gives
+      // "shortened lines + 1". A tall first box is re-vtop'd with -1.4ex, so
+      // its box depth is the content height minus that skip. The caption's
+      // last-line depth is part of the TeX box but not the editor line box.
+      let guess;
+      if(wrap.attrs.rule){
+        guess=Math.floor((ruleDepth+(topRule?1:2)*intextsep)/lineHeight+2.6)-1;
+      }else{
+        const style=getComputedStyle(wrap.dom);
+        context.font=style.fontSize+' '+style.fontFamily;
+        const correction=1.4*context.measureText('x').actualBoundingBoxAscent;
+        const caption=wrap.dom.querySelector(':scope > figcaption');
+        let captionDepth=0;
+        if(caption){
+          const text=caption.querySelector(':scope > .document-caption-text');
+          const node=text?.textContent.trim()?text:caption;
+          const ink=inkMetrics(node.textContent,getComputedStyle(node));
+          captionDepth=ink?.d??0;
+        }
+        const boxDepth=wrap.dom.offsetHeight+captionDepth-correction;
+        guess=Math.floor((boxDepth+(wrap.position===0?1:2)*intextsep)/lineHeight+2.6)-1;
+      }
+      guess=Math.max(1,guess);
       // An explicit optional line count is authoritative in wrapfig, even when
       // the figure itself is shorter or taller than the guessed band.
       const explicit=Number(wrap.attrs.wrapLines);

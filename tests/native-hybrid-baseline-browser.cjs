@@ -848,7 +848,7 @@ async function testDesktopDocument(browser, origin, initial) {
       await expect.poll(()=>paintedSourceAfter(before),{timeout:60000}).toContain('后续');
       const dl=published.pages[1].dl,box=await sheet.locator('canvas').boundingBox();
       const glyph=c=>dl.lines.flatMap(l=>l.items).find(i=>i[0]==='g' && i[2]===c.codePointAt(0));
-      assert.ok(bodyMark && Math.abs(bodyMark.y-(box.height*glyph('后')[5]/dl.page_height-0.32*14*1.44))<=2,
+      assert.ok(bodyMark && Math.abs(bodyMark.y-(box.height*glyph('后')[5]/dl.page_height-0.25*14*1.44))<=2,
         'The paragraph indent stays aligned after the heading is typeset');
       for(const [c,point] of [['题',draft],['后',bodyDraft]]){
         const g=glyph(c);assert.ok(g);

@@ -2,6 +2,24 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {sourceDiagnostics} from '../apps/web/src/editor/source-diagnostics.mjs';
+import {exportPreamble} from '../apps/web/latex/packages.mjs';
+
+test('math alphabet warnings point at actual uses and agree with exported providers',()=>{
+  const start='\\documentclass{article}\r\n\\begin{document}\r\n';
+  const body='% \\mathbb{A}\r\n\\verb|\\mathscr{B}| $\\mathbb{R}$ \\[\\mathscr{F}\\]\r\n';
+  const end='\\end{document}';
+  const source=start+body+end;
+  assert.deepEqual(sourceDiagnostics(source).map(d=>source.slice(d.from,d.to)),['\\mathbb','\\mathscr']);
+  const exported=exportPreamble({start,eol:'\r\n'},body);
+  assert.equal(exported,start.replace('\\begin','\\usepackage{amsfonts}\r\n\\usepackage{mathrsfs}\r\n\\begin'));
+  assert.deepEqual(sourceDiagnostics(exported+body+end),[]);
+  for(const provider of ['\\usepackage{amssymb,mathrsfs}','\\usepackage{unicode-math}',
+    '\\usepackage[bb=ams,scr=rsfs]{mathalpha}','\\newcommand{\\mathbb}[1]{#1}\\newcommand{\\mathscr}[1]{#1}']){
+    const preamble=start.replace('\\begin',provider+'\r\n\\begin');
+    assert.equal(exportPreamble({start:preamble,eol:'\r\n'},body),preamble);
+  }
+  assert.deepEqual(sourceDiagnostics(start+'% \\mathbb{A}\n\\verb|\\mathscr{B}|'+end),[]);
+});
 
 test('opaque math environments report warnings at their opener in both LF and CRLF',()=>{
   const fixture=readFileSync(new URL('./native-math/fixtures/xelatex-source-fallback.tex',import.meta.url),'utf8');

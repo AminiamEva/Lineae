@@ -2085,7 +2085,7 @@ const server=createServer(async(req,res)=>{
       await page.keyboard.type('$$');
       await panel.getByText('Type a display formula',{exact:true}).waitFor();
       await page.keyboard.insertText('\\frac{a}{}');
-      const initialFormula=blank.replace('\\begin{document}\n','\\begin{document}\n\\[\\frac{a}{}\\]\n');
+      const initialFormula=blank.replace('\\begin{document}\n','\\begin{document}\n\\[\n\\frac{a}{}\n\\]\n');
       await page.waitForFunction(expected=>nativeProbe.source===expected,initialFormula);
       await panel.getByText('Click the empty numerator or denominator',{exact:false}).waitFor();
       await page.keyboard.type('$$');
@@ -2202,7 +2202,7 @@ const server=createServer(async(req,res)=>{
       await page.keyboard.insertText('$');
       await page.keyboard.insertText('$');
       await page.keyboard.insertText('x');
-      await page.waitForFunction(expected=>nativeProbe.source===expected,split.replace('Beta','\\[x\\]\n\nBeta'));
+      await page.waitForFunction(expected=>nativeProbe.source===expected,split.replace('Beta','\\[\nx\n\\]\n\nBeta'));
       const unsorted=blank.replace('\n\n\\end{document}','\nZed.\n\n\nAlpha.\n\\end{document}');
       await page.locator('input#file').setInputFiles({name:'sort.tex',mimeType:'text/plain',buffer:Buffer.from(unsorted)});
       await page.waitForFunction(expected=>nativeProbe.source===expected,unsorted);

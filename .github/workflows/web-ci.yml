@@ -38,6 +38,10 @@ jobs:
         run: |
           node tests/math-editing-browser.cjs
           node tests/xelatex-3f-browser.cjs
+      - name: Command menu dismissal
+        run: node tests/command-menu-escape-browser.cjs
+      - name: Text background writeback
+        run: node tests/highlight-writeback-browser.cjs
       - name: Platform shortcuts and YAML native bindings
         run: node tests/shortcuts-browser.cjs
       - name: Fullscreen shortcut priority regressions
@@ -77,6 +81,8 @@ jobs:
         run: node tests/table-reflow-browser.cjs
       - name: Table pagination stays stable across selection
         run: node tests/table-pagination-selection-browser.cjs
+      - name: Table caption import round trip
+        run: node tests/table-caption-import-browser.cjs
       - name: Image crop, sizing and wrap centering
         run: node tests/image-toolbar-browser.cjs
       - name: Image grouping and subfigure tabs
@@ -145,6 +151,14 @@ jobs:
         run: node tests/file-tree-browser.cjs
       - name: Project image assets
         run: node tests/project-image-browser.cjs
+      - name: Project figure graphicspath placement
+        run: node tests/project-figure-graphicspath-browser.cjs
+      - name: Caption search and navigation
+        run: node tests/caption-search-browser.cjs
+      - name: Shared template library
+        run: node tests/template-sharing-browser.cjs
+      - name: Report bibliography pagination
+        run: node tests/report-pagination-browser.cjs
       - name: Project workspace regressions
         run: node tests/project-browser.cjs
       - name: Project session regressions
@@ -202,7 +216,8 @@ jobs:
           node --test tests/latex.test.mjs tests/config.test.mjs tests/keybindings.test.mjs \
             tests/ui/i18n.test.mjs tests/typeset-layout.test.mjs tests/release-policy.test.mjs \
              tests/project-native-bridge.test.mjs tests/chinese-profile.test.mjs \
-             tests/chinese-layout-profile.test.mjs tests/font-measurement.test.mjs tests/pr56-heading.test.mjs
+             tests/chinese-layout-profile.test.mjs tests/font-measurement.test.mjs tests/pr56-heading.test.mjs \
+             tests/graphics-output-directory.test.mjs tests/wrapfigure-source.test.mjs
           node --test tests/native-math-baseline.test.mjs
           node --test tests/bug-*.test.mjs tests/stage05-*.test.mjs tests/stage07-formula-deletion.test.mjs tests/table-selection.test.mjs tests/unknown-env.test.mjs
           bash -n apps/desktop/scripts/publish-preview.sh
@@ -218,6 +233,27 @@ jobs:
           node tests/chinese-heading-face-browser.cjs
           node tests/chinese-heading-browser.cjs
           node tests/xe-page-parity-browser.cjs
+      - name: Wrapfigure layout parity
+        if: inputs.editor_regressions
+        run: WRAPFIGURE_PORTABLE=1 node tests/wrapfigure-layout-browser.cjs
+      - name: Project figure graphicspath placement
+        if: inputs.editor_regressions
+        run: node tests/project-figure-graphicspath-browser.cjs
+      - name: Caption search and navigation
+        if: inputs.editor_regressions
+        run: node tests/caption-search-browser.cjs
+      - name: Shared template library
+        if: inputs.editor_regressions
+        run: node tests/template-sharing-browser.cjs
+      - name: Table caption import round trip
+        if: inputs.editor_regressions
+        run: node tests/table-caption-import-browser.cjs
+      - name: Wrapfigure constructs
+        if: inputs.editor_regressions
+        run: node tests/wrapfigure-constructs-browser.cjs
+      - name: Report bibliography pagination
+        if: inputs.editor_regressions
+        run: node tests/report-pagination-browser.cjs
       - name: Record exact validated frontend
         run: node scripts/ci/web-artifact.mjs record
       - name: Upload validated frontend for Pages

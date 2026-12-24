@@ -764,7 +764,7 @@ export function serializeSourceFloat(attrs, tabular) {
   const has = command => saved.commands.some(entry => entry.command === command);
   for (const command of saved.commands) {
     const raw = saved.body.slice(command.from, command.to);
-    const tail = /[\r\n][ \t]*$/.exec(raw)?.[0] ?? '';
+    const tail = /(\r\n|\r(?!\n)|\n)[ \t]*$/.exec(raw)?.[0] ?? '';
     let text = null;
     if (command.command === 'caption') text = caption === null ? '' : caption + tail;
     else if (command.command === 'label') text = attrs.label ? '\\label{' + attrs.label + '}' + tail : '';

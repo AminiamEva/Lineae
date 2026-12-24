@@ -4066,6 +4066,12 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         // only stock/ctex/koma TOC atoms clear their first page.
         if(!memoir&&element.matches('.toc-block')&&blocks[index]&&hasPreceding(index))
           blocks[index].forceBreak=chapterBreak;
+        // The standard thebibliography environment starts with \chapter* (hence
+        // \cleardoublepage) in report/book classes, unlike article's \section*.
+        if(element.matches('[data-latex-environment="thebibliography"]')){
+          if(hasPreceding(index))blocks[index].forceBreak=chapterBreak;
+          return;
+        }
         if(element.dataset.headingCommand==='book'){
           // \book starts its own sheet and \bookpageend ends it; both pad to
           // an odd page only under openright twoside (memoir.cls:2793-2877).

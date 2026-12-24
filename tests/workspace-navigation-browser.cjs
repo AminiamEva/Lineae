@@ -717,16 +717,21 @@ async function verifyMacStartupCaption(browser,url){
   assert.equal(await page.locator('.project-file[data-path="chapter.tex"]').count(),1);
   await page.locator('.project-tree').click({button:'right'});await page.getByRole('menuitem',{name:/^(新建文件|New file)$/}).click();
   await page.locator('[data-add-files-tab=template]').click();
-  const addFiles=page.locator('.add-files-dialog');
-  assert.deepEqual((await templateCards(addFiles)).map(([id,,cover])=>[id,cover]),[
-    ['report-xetex','assets/templates/report-xetex.png'],['book-xetex','assets/templates/book-xetex.png'],
-  ],'File templates remain available when adding a file');
-  await addFiles.getByRole('combobox',{name:'Document language'}).selectOption('zh');
-  assert.equal(await addFiles.locator('[data-template-id=report-xetex] img').getAttribute('src'),'assets/templates/editions/zh/report-xetex.png');
-  await addFiles.locator('[data-template-id=report-xetex]').click();
-  await page.locator('.project-file[data-path="report.tex"]').waitFor();
+  const templateLibrary=page.locator('#start-page');
+  await templateLibrary.waitFor();
+  assert.deepEqual((await templateLibrary.locator('[data-kind]').evaluateAll(nodes=>nodes.map(node=>node.dataset.kind))).filter(kind=>kind==='project'),[],
+    'Adding a file to a project shares the start-page template library without project templates');
+  assert.ok(await templateLibrary.locator('[data-template-id=report-xetex]').isVisible());
+  await templateLibrary.locator('[data-template-id=report-xetex]').click();
+  const templateName=templateLibrary.locator('.start-name input');
+  assert.equal(await templateName.inputValue(),'report.tex','The template filename is the editable default');
+  assert.equal(await templateName.isEditable(),true,'Template import exposes an editable filename');
+  await templateLibrary.getByRole('combobox',{name:'Document language'}).selectOption('zh');
+  await templateName.fill('renamed-report.tex');
+  await templateLibrary.locator('[data-create-template]').click();
+  await page.locator('.project-file[data-path="renamed-report.tex"]').waitFor();
   const report=await readFile(resolve(root,'templates/editions/zh/report-xetex/bare-report-xetex.tex'),'utf8');
-  assert.equal(await page.evaluate(async()=>(await (await folder.getFileHandle('report.tex')).getFile()).text()),report);
+  assert.equal(await page.evaluate(async()=>(await (await folder.getFileHandle('renamed-report.tex')).getFile()).text()),report);
   await page.locator('#sidebar-includes>summary').click();await page.locator('#settings-open').click();
   assert.equal(await page.locator('[data-setting="interface.sidebar.includes"]').isChecked(),false,'Section state is stored in YAML');await page.locator('#settings-close').click();
   const ribbonBox=await page.locator('.floating-toolbar').boundingBox(),sidebarBox=await page.locator('#project-explorer').boundingBox();
@@ -1063,7 +1068,7 @@ async function verifyMacStartupCaption(browser,url){
   await fallback.locator('.ProseMirror').getByText('Browser file selection',{exact:true}).waitFor();
   assert.equal(await fallback.locator('input[type=file]').count(),1,'The editor reuses the local file chooser');
   await fallback.close();
-  const mac=await browser.newPage();
+  const mac=await browser.newPage({locale:'en-US'});
   await mac.addInitScript(()=>Object.defineProperty(navigator,'platform',{value:'MacIntel'}));
   await mac.goto(url);
   await mac.locator('button[data-group=modules]').click();

@@ -375,6 +375,9 @@ function deleteMathRange(field, range, backward) {
   return true;
 }
 
+// Only plain display formulas split with Enter own editable line breaks.
+// Authored arrays and alignment cells have structural boundaries instead.
+const splitDisplays=new WeakSet();
 function eraseMathObject(field, backward) {
   const model=field._mathfield?.model;
   if (!model || emptyMath(field.value)) return false;
@@ -403,6 +406,26 @@ function eraseMathObject(field, backward) {
       model.deferNotifications({content:true,selection:true,type:inputType},()=>{
         array.removeRow(row);
         field.position=model.offsetOf(destination);
+      });
+      field._mathfield.snapshot();
+    } else if (splitDisplays.has(array) && array.colCount===1 &&
+        (backward ? row>0 : row+1<array.rowCount)) {
+      const upper=backward?row-1:row;
+      const left=array.getCell(upper,0),right=array.getCell(upper+1,0);
+      const inputType=backward?'deleteContentBackward':'deleteContentForward';
+      if (!model.contentWillChange({inputType})) return true;
+      model.deferNotifications({content:true,selection:true,type:inputType},()=>{
+        const joined=[...left.slice(1),...right.slice(1)];
+        array.removeRow(upper+1);
+        if(array.rowCount===1){
+          const parent=array.parent,previous=array.leftSibling;
+          parent.removeChild(array);
+          parent.addChildrenAfter(joined,previous);
+          field.position=model.offsetOf(left.length>1?left.at(-1):previous);
+        }else{
+          array.setCell(upper,0,joined);
+          field.position=model.offsetOf(array.getCell(upper,0)[left.length-1]);
+        }
       });
       field._mathfield.snapshot();
     } else {
@@ -588,9 +611,15 @@ function editedFieldValue(field, previous) {
   // MathLive may deliver one input notification after multiple typed letters.
   // The style creates an extra outer atom. Keep the same editable positions
   // inside it so the next Backspace deletes the letter beside the caret.
-  assignFieldValue(field,'\\displaystyle ' + value,{silenceNotifications:true});
+  // MathLive replaceAll misses empty fences and reparsing a pending closer
+  // makes it explicit. Move the existing atoms under the style, once.
+  const children=oldModel.root.body.slice(1);
+  oldModel.root.setChildren([],'body');
+  assignFieldValue(field,'\\displaystyle{}',{silenceNotifications:true});
   const model = field._mathfield.model;
   const wrapper = model.root.body.find(atom => atom.command === '\\displaystyle');
+  (wrapper ?? model.root).setChildren(children,'body');
+  model.root.verbatimLatex='\\displaystyle ' + value;
   const parent = wrapper ? mathPositionPath(model, model.offsetOf(wrapper)) : [];
   const endOfBody = model.offsetOf((wrapper ?? model.root).body.at(-1));
   const ranges = paths.map(range => range.map(path => {
@@ -698,6 +727,8 @@ function addDisplayLine(field) {
   for(let i=0;i<=field.lastOffset;i++) {
     const atom=updated?.at(i);
     if(atom?.type==='first' && Array.isArray(atom.parentBranch) && atom.parentBranch[0]===1) {
+      if(atom.parent.parent===updated.root && atom.parent.environmentName==='gathered')
+        splitDisplays.add(atom.parent);
       field.position=i; break;
     }
   }
@@ -973,6 +1004,7 @@ export const MathNode = Node.create({
         if(!same)return;
         const {ranges,direction}=field.selection;
         historySelections.set(node.attrs.latex,{paths:ranges.map(range=>range.map(offset=>mathPositionPath(model,offset))),direction,
+          splitDisplay:splitDisplays.has(model.root.body[1]),
           ...(numberedAlign?{value:field.value}:{})});
         if(historySelections.size>64)historySelections.delete(historySelections.keys().next().value);
       }
@@ -986,6 +1018,8 @@ export const MathNode = Node.create({
         try {
           const model=field._mathfield?.model;
           if(field.isConnected&&selection&&model){
+            if(selection.splitDisplay && model.root.body[1]?.environmentName==='gathered')
+              splitDisplays.add(model.root.body[1]);
             const ranges=selection.paths.map(path=>path.map(endpoint=>mathOffsetAtPath(model,endpoint)));
             if(ranges.every(range=>range.every(offset=>offset>=0&&offset<=field.lastOffset))){
               field.selection={ranges,direction:selection.direction};

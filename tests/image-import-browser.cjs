@@ -189,7 +189,7 @@ const server=createXeReferenceServer();
       const [prefix,suffix]=source.split('{portrait.png}');
       assert.ok(suffix,action+' stores the original asset path');
       if(action==='middle')assert.ok(prefix.includes('Left')&&suffix.includes('续写Right'));
-      else if(action==='display')assert.match(suffix,/\\\[x\\\]\s+tail/);
+      else if(action==='display')assert.match(suffix,/\\\[\s*x\s*\\\]\s+tail/);
       else if(action==='inline')assert.match(suffix,/正文[^]*\$[^$]*x\$tail/);
       else if(action==='code')assert.match(suffix,/\\begin\{lstlisting\}\[language=Python\]\s+pass\s+\\end\{lstlisting\}/);
       else assert.ok(suffix.includes('续写'));
