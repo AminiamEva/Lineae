@@ -185,7 +185,7 @@ fn parent(root: &Dir, path: &str) -> Result<(Dir, String), String> {
     Ok((directory, name))
 }
 
-fn read_file(directory: &Dir, name: &str) -> Result<(File, Vec<u8>), String> {
+fn open_regular_file(directory: &Dir, name: &str) -> Result<File, String> {
     let fd = fs::openat(
         directory,
         name,
@@ -193,10 +193,15 @@ fn read_file(directory: &Dir, name: &str) -> Result<(File, Vec<u8>), String> {
         Mode::empty(),
     )
     .map_err(error)?;
-    let mut file = File::from(fd);
+    let file = File::from(fd);
     if !file.metadata().map_err(error)?.is_file() {
         return Err("Not a regular project file".into());
     }
+    Ok(file)
+}
+
+fn read_file(directory: &Dir, name: &str) -> Result<(File, Vec<u8>), String> {
+    let mut file = open_regular_file(directory, name)?;
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes).map_err(error)?;
     Ok((file, bytes))
@@ -809,6 +814,24 @@ pub async fn open_project(
     Ok(Some(key))
 }
 
+pub(super) fn external_file(roots: &ProjectRoots, root: &str, path: &str) -> Result<PathBuf, String> {
+    use std::os::unix::fs::MetadataExt as _;
+    let project = Path::new(root);
+    let roots = roots.0.lock().map_err(error)?;
+    let root = roots.get(project).ok_or("Project was not selected through a native dialog")?;
+    let (directory, name) = parent(root, path)?;
+    let held = open_regular_file(&directory, &name)?.metadata().map_err(error)?;
+    let target = project.join(path);
+    let named = std::fs::symlink_metadata(&target).map_err(error)?;
+    // Document handlers take a pathname. Confirm it names the regular file
+    // reached through the directory capability when preparing the handoff.
+    if !named.is_file() || (held.dev(), held.ino()) != (named.dev(), named.ino())
+        || target.canonicalize().map_err(error)? != target {
+        return Err("Cannot open a linked project file".into());
+    }
+    Ok(target)
+}
+
 #[tauri::command]
 pub fn project_operation(
     app: AppHandle,
@@ -905,6 +928,27 @@ mod tests {
             path.map(str::to_owned), target.map(str::to_owned),
             bytes.map(<[u8]>::to_vec), expected.map(<[u8]>::to_vec),
         )
+    }
+
+    #[test]
+    fn native_open_checks_project_scope_and_regular_files() {
+        let (roots, root) = fixture();
+        let nested = root.join("drafts");
+        std::fs::create_dir(&nested).unwrap();
+        let doc = nested.join("报告.DOCX");
+        std::fs::write(&doc, b"word fixture").unwrap();
+        let link = nested.join("linked.docx");
+        std::os::unix::fs::symlink(&doc, &link).unwrap();
+        let selected = root.to_str().unwrap();
+        assert_eq!(external_file(&roots, selected, "drafts/报告.DOCX").unwrap(), doc);
+        for path in ["drafts", "../escape.docx", ".lineae/file.pdf", "drafts/linked.docx"] {
+            assert!(external_file(&roots, selected, path).is_err(), "{path}");
+        }
+        assert!(external_file(&ProjectRoots::default(), selected, "drafts/报告.DOCX").is_err());
+        std::fs::remove_file(link).unwrap();
+        std::fs::remove_file(doc).unwrap();
+        std::fs::remove_dir(nested).unwrap();
+        std::fs::remove_dir(root).unwrap();
     }
 
     #[test]

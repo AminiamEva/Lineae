@@ -1,4 +1,4 @@
-const { chromium } = require('playwright');
+﻿const { chromium } = require('playwright');
 const { createServer } = require('node:http');
 const { readFile } = require('node:fs/promises');
 const { resolve, extname, sep } = require('node:path');
@@ -136,7 +136,7 @@ async function checkImportedCircuit(browser, url) {
 
     // Path: VCO default endpoints, then box variant adds four side pins.
     await place('Block diagram', 'VCO', .35, .60);
-    assert.equal(await page.locator('.tikz-layer-items circle[fill="#ffb020"]').count(), 2, 'path has two adjustment endpoints');
+    assert.equal(await page.locator('.tikz-layer-items circle[fill="var(--lineae-logo-light)"]').count(), 2, 'path has two adjustment endpoints');
     assert.equal(await page.locator('.tikz-layer-items circle').count(), 2, 'VCO default has only START/END');
     await page.locator('.tikz-options input[type=checkbox]').check();
     await page.waitForTimeout(250);
@@ -144,13 +144,13 @@ async function checkImportedCircuit(browser, url) {
 
     // Basic adjustment points: rectangle has four corners; open has two ends.
     await place('Basic', 'Rectangle', .70, .20);
-    assert.equal(await page.locator('.tikz-layer-items circle[fill="#ffb020"]').count(), 4, 'rectangle exposes four corners');
+    assert.equal(await page.locator('.tikz-layer-items circle[fill="var(--lineae-logo-light)"]').count(), 4, 'rectangle exposes four corners');
     await place('Basic', 'Open', .70, .40);
-    assert.equal(await page.locator('.tikz-layer-items circle[fill="#ffb020"]').count(), 2, 'open exposes both ends');
+    assert.equal(await page.locator('.tikz-layer-items circle[fill="var(--lineae-logo-light)"]').count(), 2, 'open exposes both ends');
 
     // Path: resistor endpoints produce leads when dragged apart.
     await place('Resistive bipoles', 'Resistor (american)', .55, .60);
-    const endpoints = page.locator('.tikz-layer-items circle[fill="#ffb020"]');
+    const endpoints = page.locator('.tikz-layer-items circle[fill="var(--lineae-logo-light)"]');
     assert.equal(await endpoints.count(), 2);
     const right = await endpoints.nth(1).boundingBox();
     await page.mouse.move(right.x + right.width / 2, right.y + right.height / 2);

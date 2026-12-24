@@ -185,7 +185,7 @@ module.exports=async function verifyStartPage(browser,url) {
     await edition.selectOption('zh');
     assert.equal(await name.inputValue(),'中文 report');
     await start.locator('[data-enlarge]').click();
-    assert.match(await start.locator('.start-large-preview img').getAttribute('src'),/editions\/zh\/report-xetex\.png$/);
+    assert.match(await start.locator('.start-large-preview-pages > img').first().getAttribute('src'),/editions\/zh\/report-xetex\.png$/);
     await page.keyboard.press('Escape');
     assert.equal(await name.inputValue(),'中文 report');
     await page.keyboard.press('Escape');

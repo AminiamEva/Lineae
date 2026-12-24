@@ -2093,14 +2093,16 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
   border-radius:0 4px 4px 0;
 }
 .home-ribbon .rb-caret .ui-icon { width:10px; height:10px; }
-.home-ribbon .rb-large-wrap { position:relative; display:inline-flex; }
-.home-ribbon .rb-caret-corner {
-  position:absolute;
-  right:0;
-  bottom:0;
-  width:15px;
-  min-width:15px;
-  height:15px;
+.home-ribbon .rb-large-wrap { position:relative; display:inline-flex; flex-direction:column; }
+.home-ribbon .rb-large-wrap > .rb-large {
+  min-height:44px;
+  padding-block:3px 2px!important;
+  border-radius:5px 5px 0 0;
+}
+.home-ribbon .rb-caret-bottom {
+  width:auto;
+  height:14px;
+  border-radius:0 0 5px 5px;
 }
 .home-ribbon .rb-font-controls {
   display:flex;
@@ -2512,6 +2514,10 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.invite-member) { padding-
 .ribbon[data-ribbon-page] .tools button:is([aria-pressed="true"],[aria-expanded="true"],.hf-switch[aria-checked="true"]) {
   background:var(--lineae-selected);
   color:var(--lineae-on-selected);
+}
+.ribbon[data-ribbon-page] .tools.header-footer-tools button:is([aria-pressed="true"],[aria-expanded="true"],.hf-switch[aria-checked="true"]) {
+  background:transparent;
+  color:inherit;
 }
 .ribbon[data-ribbon-page] > .tools select:hover:where(:not(:disabled)) {
   background:var(--lineae-hover);

@@ -19,6 +19,16 @@ const sentence = 'The quick brown fox jumps over the lazy dog while the typesett
 const paragraph = sentence.repeat(26);
 const source = (side, lines, overhang, caption = false) => `\\documentclass{article}\\usepackage{wrapfig}\\usepackage{graphicx}\n\\begin{document}\n\\begin{wrapfigure}${lines}{${side}}${overhang}{0.2\\linewidth}\n\\includegraphics[width=\\linewidth]{plot.png}\n${caption ? '\\caption{Wrapped figure}\n' : ''}\\end{wrapfigure}\n${paragraph}\n\\end{document}\n`;
 
+async function readSource(page){
+  await page.locator('[data-source-mode="source"]').click();
+  const content=page.locator('.tex-code .cm-content');
+  await content.waitFor({state:'visible'});
+  const text=await content.evaluate(el=>el.cmView.view.state.doc.toString());
+  await page.locator('[data-source-mode="body"]').click();
+  await page.locator('figure.document-image').first().waitFor({state:'attached'});
+  return text;
+}
+
 function measureWrapText(el){
   const figure=el.parentElement.querySelector('figure').getBoundingClientRect();
   const paragraph=el.getBoundingClientRect();
@@ -303,6 +313,95 @@ async function checkResize(page, figure, side, wrapped=true) {
       }
       if (lines && !overhang) await checkResize(page, figure, side);
     }
+    const syncedSource=`\\documentclass[a4paper]{article}
+\\usepackage[margin=2.2cm]{geometry}
+\\usepackage{graphicx}
+\\usepackage{wrapfig}
+\\begin{document}
+\\begin{wrapfigure}{r}{0.420\\textwidth}
+  \\centering
+  \\includegraphics[width=0.420\\textwidth]{plot.png}
+  \\caption{good}
+\\end{wrapfigure}
+${paragraph}
+\\end{document}
+`;
+    await page.locator('input#file').setInputFiles({name:'wrap-width-sync.tex',mimeType:'text/plain',buffer:Buffer.from(syncedSource)});
+    let syncedFigure=page.locator('figure.document-image[data-wrap="true"]');
+    await syncedFigure.waitFor();
+    let syncedChooser=page.waitForEvent('filechooser');
+    await syncedFigure.getByRole('button',{name:/plot\.png/}).click();
+    await (await syncedChooser).setFiles({name:'plot.png',mimeType:'image/png',buffer:png});
+    await syncedFigure.locator('img').waitFor({state:'visible'});
+    await page.waitForTimeout(500);
+    const beforeSource=await readSource(page);
+    assert.equal((beforeSource.match(/0\.420\\textwidth/g)??[]).length,2,'both authored widths start at 0.420');
+    const beforeSync=await page.evaluate(()=>{
+      const figure=document.querySelector('figure.document-image[data-wrap="true"]');
+      const editor=figure.closest('.ProseMirror');
+      const range=document.createRange();
+      range.selectNodeContents(editor.querySelector('p'));
+      return {
+        editorWidth:editor.getBoundingClientRect().width,
+        frameWidth:figure.querySelector('.document-image-frame').getBoundingClientRect().width,
+        text:[...range.getClientRects()].map(({left,top,width})=>[left,top,width]),
+      };
+    });
+    syncedFigure=page.locator('figure.document-image[data-wrap="true"]');
+    const syncedHandle=syncedFigure.locator('[data-resize-dir="w"]');
+    await syncedFigure.hover();
+    const syncedBox=await syncedHandle.boundingBox();
+    const move=(0.543*beforeSync.editorWidth-beforeSync.frameWidth);
+    await page.mouse.move(syncedBox.x+syncedBox.width/2,syncedBox.y+syncedBox.height/2);
+    await page.mouse.down();
+    await page.mouse.move(syncedBox.x+syncedBox.width/2-move,syncedBox.y+syncedBox.height/2,{steps:6});
+    await page.mouse.up();
+    await page.waitForFunction(previous=>{
+      const range=document.createRange();
+      range.selectNodeContents(document.querySelector('.ProseMirror p'));
+      return JSON.stringify([...range.getClientRects()].map(({left,top,width})=>[left,top,width]))!==previous;
+    },JSON.stringify(beforeSync.text));
+    const afterSync=await page.evaluate(()=>{
+      const figure=document.querySelector('figure.document-image[data-wrap="true"]');
+      const editor=figure.closest('.ProseMirror');
+      const node=editor.editor.getJSON().content.find(item=>item.type==='documentImage');
+      return {
+        editorWidth:editor.getBoundingClientRect().width,
+        figureWidth:figure.getBoundingClientRect().width,
+        frameWidth:figure.querySelector('.document-image-frame').getBoundingClientRect().width,
+        imageWidth:figure.querySelector('img').getBoundingClientRect().width,
+        width:node.attrs.width,wrapWidth:node.attrs.wrapWidth,
+      };
+    });
+    const factor=Number.parseFloat(afterSync.width);
+    assert.ok(Math.abs(factor-0.543)<0.002,'drag commits the requested wrap width');
+    assert.equal(afterSync.wrapWidth,afterSync.width,'wrapfigure and inner figure width stay synchronized');
+    assert.ok(Math.abs(afterSync.figureWidth-beforeSync.frameWidth-move)<1.5,'rendered wrapfigure follows the committed width');
+    assert.ok(Math.abs(afterSync.figureWidth/afterSync.editorWidth-factor)<0.003,'page geometry matches the authored factor');
+    assert.ok(Math.abs(afterSync.imageWidth-afterSync.frameWidth)<0.5,'image fills the resized wrap box');
+    const afterSource=await readSource(page);
+    assert.equal(afterSource,beforeSource.replaceAll('0.420\\textwidth',afterSync.width),
+      'source patches both environment and includegraphics widths without touching other bytes');
+    const reloaded=afterSource;
+    await page.locator('input#file').setInputFiles({name:'wrap-width-sync-roundtrip.tex',mimeType:'text/plain',buffer:Buffer.from(reloaded)});
+    syncedFigure=page.locator('figure.document-image[data-wrap="true"]');
+    await syncedFigure.waitFor();
+    syncedChooser=page.waitForEvent('filechooser');
+    await syncedFigure.getByRole('button',{name:/plot\.png/}).click();
+    await (await syncedChooser).setFiles({name:'plot.png',mimeType:'image/png',buffer:png});
+    await syncedFigure.locator('img').waitFor({state:'visible'});
+    await page.waitForTimeout(500);
+    const roundTrip=await page.evaluate(()=>{
+      const figure=document.querySelector('figure.document-image[data-wrap="true"]');
+      const editor=figure.closest('.ProseMirror');
+      const node=editor.editor.getJSON().content.find(item=>item.type==='documentImage');
+      return {width:node.attrs.width,wrapWidth:node.attrs.wrapWidth,
+        figureWidth:figure.getBoundingClientRect().width};
+    });
+    assert.equal(roundTrip.width,afterSync.width,'reloaded source keeps the synced width');
+    assert.equal(roundTrip.wrapWidth,afterSync.wrapWidth,'reloaded source keeps the synced wrap width');
+    assert.ok(Math.abs(roundTrip.figureWidth-afterSync.figureWidth)<1,'reloaded source renders the same size');
+    assert.equal(await readSource(page),reloaded,'export stays a fixed point after reload');
     const ordinary=`\\documentclass{article}\\usepackage{graphicx}\n\\begin{document}\n\\begin{figure}[h]\n\\includegraphics[width=0.2\\linewidth]{plot.png}\n\\end{figure}\n\n${paragraph}\n\\end{document}`;
     await page.locator('input[type=file]').setInputFiles({name:'ordinary.tex',mimeType:'text/plain',buffer:Buffer.from(ordinary)});
     const figure=page.locator('figure.document-image[data-wrap="false"]');

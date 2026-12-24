@@ -109,6 +109,7 @@ import { MathGlue } from './editor/math-glue.js';
 import { Ref, Label, Index, Acronym, AcronymList, Glossary, GlossaryList, Cite, Footnote, MarginNote, TableOfContents, ListOfFigures, ListOfTables, ListOfAlgorithms, refreshReferences, collectReferenceLabels, projectExternalLabels, installDocumentOutline, citationConfiguration } from './editor/references.js';
 import { createCitationLibrary, openCitationPanel } from './editor/citation-library.js';
 import { installProjectExplorer } from './project/explorer.js';
+import {installProjectFileView} from './project/file-view.js';
 import { applyCitationRenames } from '../bib/index.mjs';
 import { chooseReference } from './editor/reference-index.js';
 import { installTableMove } from './editor/table-move.js';
@@ -117,7 +118,7 @@ import { installTableHoverAddRow } from './editor/table-hover.js';
 import {openTableSizePicker} from './ui/table-size-picker.js';
 import { deleteTableKeepingScroll } from './editor/table-utils.js';
 import { createConfigStore } from './editor/config.mjs';
-import { compileKeybindings, installKeybindings } from './editor/keybindings.mjs';
+import { compileKeybindings, installKeybindings, shortcutContexts } from './editor/keybindings.mjs';
 import defaultConfigYaml from '../config.yaml';
 import { askText, confirmDialog, noticeDialog, promptDialog, saveChangesDialog } from './editor/dialog.js';
 import { installDocumentFind } from './editor/find.js';
@@ -735,8 +736,10 @@ const DescriptionItem = Node.create({
 function browserStorage() {
   try { return window.localStorage; } catch { return null; }
 }
-const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
-document.documentElement.toggleAttribute('data-mac-controls',window.lineaeDesktop?.isMac??isMac);
+const platform = navigator.platform || navigator.userAgentData?.platform || '';
+const isMac = window.lineaeDesktop?.isMac ?? /Mac|iPhone|iPad|iPod/i.test(platform);
+const isWindows = /^win/i.test(platform);
+document.documentElement.toggleAttribute('data-mac-controls',isMac);
 // Text inputs match :focus-visible even on pointer focus or dialog autofocus.
 document.addEventListener('keydown',event=>{
   if(event.key==='Tab' && !event.isComposing && !event.metaKey && !event.ctrlKey && !event.altKey)
@@ -4462,7 +4465,17 @@ const [bodyButton,sourceButton,splitButton] = ['body','source','split'].map(mode
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.sourceMode = mode;
-  button.onclick = () => { if (projectFileKind === 'bib' && mode !== 'source') return; const fromDocument = sourceView.hidden; setSourceMode(mode !== 'body'); if (mode !== 'body') sourceView.setSplit(mode === 'split', { preserveDocumentScroll: fromDocument && mode === 'split' }); if(projectExplorer?.active)projectWorkspace.select(mode,projectFileKind); };
+  button.onclick = () => {
+    if (projectExplorer?.previewKind) {
+      if (mode==='source' && projectExplorer.previewKind==='source') { projectExplorer.focusPreview(); return; }
+      projectExplorer.dismissPreview();
+    }
+    if (projectFileKind==='bib' && mode!=='source') return;
+    const fromDocument = sourceView.hidden;
+    setSourceMode(mode!=='body');
+    if (mode!=='body') sourceView.setSplit(mode==='split',{preserveDocumentScroll:fromDocument && mode==='split'});
+    if (projectExplorer?.active) projectWorkspace.select(mode,projectFileKind);
+  };
   modes.append(button);
   return button;
 });
@@ -4475,20 +4488,21 @@ modes.addEventListener('keydown', event => {
   buttons[next].click(); buttons[next].focus();
 });
 function updateSourceButton() {
+  const preview = projectExplorer?.previewKind;
   if(sourceView.hidden)documentPage.inert=false;
   for (const [key, group] of Object.entries(groups)) {
-    if (key !== 'files') group.inert = false;
+    if (key !== 'files') group.inert = Boolean(preview);
   }
   modes.setAttribute('aria-label', t('编辑模式','Editing mode'));
   bodyButton.textContent = t('正文','Document');
   sourceButton.textContent = t('源码','Source');
   bodyButton.dataset.short = t('正文','Doc');
   sourceButton.dataset.short = t('源码','Src');
-  bodyButton.setAttribute('aria-pressed',String(sourceView.hidden));
-  sourceButton.setAttribute('aria-pressed',String(!sourceView.hidden && !sourceView.split));
+  bodyButton.setAttribute('aria-pressed',String(!preview && sourceView.hidden));
+  sourceButton.setAttribute('aria-pressed',String(preview ? preview==='source' : !sourceView.hidden && !sourceView.split));
   splitButton.textContent = t('分栏','Split');
   splitButton.dataset.short = t('分栏','Split');
-  splitButton.setAttribute('aria-pressed',String(!sourceView.hidden && sourceView.split));
+  splitButton.setAttribute('aria-pressed',String(!preview && !sourceView.hidden && sourceView.split));
   sourceToolbar?.refresh();
   metaBar.inert = !sourceView.hidden;
   sourceView.refresh();
@@ -4830,6 +4844,15 @@ const shortcutActions = {
     newProject: () => document.querySelector('#project-new')?.click(),
     openProject: () => document.querySelector('#project-open')?.click(),
     toggleFiles: () => document.querySelector('#project-toggle')?.click(),
+    saveAll: (_context,event) => projectExplorer?.active ? (event.repeat || projectExplorer.save({all:true})) : false,
+    closeProject: (_context,event) => projectExplorer?.active ? (event.repeat || projectExplorer.close()) : false,
+    refreshProject: () => projectExplorer?.active ? projectExplorer.refresh() : false,
+    searchProject: () => projectExplorer?.active ? projectExplorer.showSearch() : false,
+    editProjectIncludes: () => projectExplorer?.active ? projectExplorer.showIncludes() : false,
+    showOutline: () => projectExplorer.showOutline(),
+    managePackages: () => modulesGroup.querySelector('[aria-controls=package-manager]').click(),
+    manageDefinitions: () => modulesGroup.querySelector('[aria-controls=custom-commands]').click(),
+    manageBibliography: () => modulesGroup.querySelector('[aria-controls=bibliography-manager]').click(),
     documentMode: () => bodyButton.click(),
     sourceMode: () => sourceButton.click(),
     splitMode: () => splitButton.click(),
@@ -4971,38 +4994,41 @@ installKeybindings(window, {
   getBindings: () => config.bindings,
   nativeBindings,
   getContext(event) {
+    if(event.target.closest?.('.settings-panel'))return {element:event.target,scopes:[]};
+    if(event.target.closest?.('#project-file-view'))return {element:event.target,projectPreview:true,scopes:['global']};
     if(event.target.closest?.('.metadata-editor'))return {element:event.target,scopes:['global']};
     if(event.target.closest?.('.inline-block-source'))return {element:event.target,scopes:[]};
     if(event.target.closest?.('.save-changes-dialog'))return {element:event.target,scopes:[]};
     if(startPage?.open||event.target.closest?.('.module-window'))return {element:event.target,scopes:[]};
     if(nativeTexPreview?.hasMathInput?.(event))
-      return {element:event.target,nativeMath:true,scopes:['math','editor','system','global']};
+      return {element:event.target,nativeMath:true,scopes:shortcutContexts.nativeMath};
     if(nativeTexPreview?.hasTextInput?.(event))
       return {element:event.target,nativeText:true,
-        scopes:nativeTexPreview.inTableCell()?['table','editor','system','global']:['paragraph','editor','system','global']};
+        scopes:nativeTexPreview.inTableCell()?shortcutContexts.nativeTable:shortcutContexts.nativeParagraph};
     if (event.target.closest?.('.tex-code .cm-content'))
-      return {element:sourceView.editorView?.contentDOM,source:true,scopes:['source','system','global']};
+      return {element:sourceView.editorView?.contentDOM,source:true,scopes:shortcutContexts.source};
     if (event.target.closest?.('.tex-code'))return {element:event.target,scopes:['global'],only:'save'};
     // Let the pane's local font handler own these keys before the global
     // capture-phase router can turn them into whole-document zoom actions.
     if (event.target.closest?.('.tex-preview') && (event.ctrlKey || event.metaKey) &&
         !event.altKey && ['+', '=', '-', '0'].includes(event.key)) return {element:event.target,scopes:[]};
     const field = event.composedPath().find(node => node?.tagName === 'MATH-FIELD');
-    if (field && paper.contains(field)) return { element:field, field, scopes:['math','system','global'] };
+    if (field && paper.contains(field)) return { element:field, field, scopes:shortcutContexts.math };
     if (documentFind.panel.contains(event.target)) return { element:documentFind.panel, scopes:['editor'], only:'find' };
     // A dialog or project mutation can leave focus on the body while Source mode
     // is still the visible editing surface. Keep its shortcuts available.
     if (!sourceView.hidden && document.activeElement === document.body)
-      return { element:sourceView.editorView?.contentDOM ?? document.body, source:true, scopes:['source','system','global'] };
+      return { element:sourceView.editorView?.contentDOM ?? document.body, source:true, scopes:shortcutContexts.source };
     if (!editor.view.hasFocus()) return { element:document.activeElement, scopes:['global'] };
     if (editor.view.composing) return { element:editor.view.dom, scopes:[] };
     editor.view.domObserver.flush();
-    const scopes = ['editor','system','global'];
-    if (editor.isActive('paragraph')) scopes.unshift('paragraph');
-    if (editor.isActive('table')) scopes.unshift('table');
+    const scopes = shortcutContexts.body.filter(scope =>
+      scope!=='table'&&scope!=='paragraph' || editor.isActive(scope));
     return { element:editor.view.dom, scopes };
   },
   run({scope,command},context,event) {
+    if(context.projectPreview && !['documentMode','sourceMode','splitMode','settings','toggleFiles',
+      'searchProject','saveAll','closeProject','refreshProject','showOutline','editProjectIncludes'].includes(command))return false;
     if((context.nativeText||context.nativeMath)&&scope==='editor'&&command==='find'){
       documentFind.show();return true;
     }
@@ -7194,7 +7220,23 @@ documentOutline.panel.addEventListener('lineae-outline-file-navigate',event=>{
 installProjectNavigation({outline:documentOutline.panel,paper,sourceView,editor,getProjection:()=>projection,appendInclude,editIncludeSource});
 const projectWorkspace=new ProjectWorkspaceState();
 let standaloneSession;
-projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.problemsDock, filePanel:document.querySelector('header .tools'), sessions:{
+let suspendedPaperInert;
+const projectFileView=installProjectFileView({
+  onChange() {
+    if (projectFileView.kind) {
+      suspendedPaperInert ??= paperScrollPane.inert;
+      paperScrollPane.inert = true;
+    } else if (suspendedPaperInert!==undefined) {
+      paperScrollPane.inert = suspendedPaperInert;
+      suspendedPaperInert = undefined;
+    }
+    document.body.classList.toggle('project-file-view-open',Boolean(projectFileView.kind));
+    updateSourceButton();
+  },
+  onClose:()=>projectExplorer.dismissPreview(true),
+});
+projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.problemsDock, filePanel:document.querySelector('header .tools'), fileView:projectFileView, sessions:{
+  focusDocument:()=>sourceView.hidden ? editor.commands.focus() : sourceView.focus(),
   engineChanged:()=>{scheduleEngine();scheduleDesktopTitle();},
   prepareSave:prepareExplicitSave,
   hideFind:()=>{documentFind.hide();sourceView.hideFind();},
@@ -8283,9 +8325,8 @@ function syncHomeToolbar() {
   pressed(homeRibbon.refs.subscript,editor.isActive('subscript'));
   pressed(homeRibbon.refs.superscript,editor.isActive('superscript'));
   pressed(homeRibbon.refs.highlight,Boolean(editor.getAttributes('textStyle').backgroundColor));
-  pressed(homeRibbon.refs.circled,editor.isActive('circled'));
   const textBlocked=Boolean(activeMath());
-  for (const name of ['bold','italic','underline','strike','subscript','superscript','clearFormatting','characterBorder','highlight','circled','fontGrow','fontShrink']) {
+  for (const name of ['bold','italic','underline','strike','subscript','superscript','clearFormatting','characterBorder','highlight','fontGrow','fontShrink']) {
     if (homeRibbon.refs[name]) homeRibbon.refs[name].disabled=textBlocked;
   }
   pressed(homeRibbon.refs.bullets,editor.isActive('bulletList'));
@@ -8749,7 +8790,7 @@ function restoreSettingsFocus() {
   if (sourceView.editorView?.hasFocus) sourceView.focus();
   else if (editor.view.hasFocus()) editor.view.focus();
 }
-settingsPanel=installSettingsPanel({config,ctexControl,shortcutPriority,onClose:restoreSettingsFocus,getEngine:engineSettingsState,applyEngine:changeEngine,onApply:applyImportedPreferences,onImport:()=>importConfig.click(),onExport:()=>exportConfig.click(),getDocument:()=>{sourceView.flush();return documentParts.start?structuredClone(pageSetup):null;},applyDocument:updatePageSetup});
+settingsPanel=installSettingsPanel({config,isMac,isWindows,ctexControl,shortcutPriority,onClose:restoreSettingsFocus,getEngine:engineSettingsState,applyEngine:changeEngine,onApply:applyImportedPreferences,onImport:()=>importConfig.click(),onExport:()=>exportConfig.click(),getDocument:()=>{sourceView.flush();return documentParts.start?structuredClone(pageSetup):null;},applyDocument:updatePageSetup});
 scheduleEngine();
 const settingsButton=document.createElement('button');settingsButton.id='settings-open';settingsButton.type='button';settingsButton.append(icon('settings'));settingsButton.onclick=()=>settingsPanel.show();
 const narrowStatus=matchMedia('(max-width:540px)');

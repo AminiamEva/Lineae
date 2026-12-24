@@ -180,14 +180,17 @@ for (const entry of figures.cases.filter(sourceBackedFigure)) {
   });
 }
 
-test('wrapfigure authoring falls back to Source instead of a canonical rewrite', () => {
+test('wrapfigure edits patch only their source spans', () => {
   const entry = figures.cases.find(candidate => candidate.id === 'figure-wrapfigure');
   const ctx = documentOf(entry.source, definitionsFor(entry));
   assert.ok(ctx.projection);
   const next = structuredClone(ctx.doc);
   next.content[0].attrs.caption = 'Wrap edited';
-  assert.equal(richSourceChanges(ctx.projection, next), null,
-    'an unproven wrap wrapper is not rewritten');
+  const edits = richSourceChanges(ctx.projection, next);
+  assert.ok(edits?.length, 'wrapfigure caption is patched locally');
+  assert.equal(apply(ctx.text, edits),
+    ctx.text.replace('Wrapped 中文 English', 'Wrap edited'),
+    'only the caption body changes');
   const node = single(entry);
   assert.equal(node.attrs.wrap, true);
   assert.equal(node.attrs.caption, 'Wrapped 中文 English');

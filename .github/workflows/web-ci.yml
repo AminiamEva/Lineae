@@ -71,7 +71,7 @@ jobs:
         run: node tests/book-styles-browser.cjs
       - name: XeLaTeX paragraph reference
         run: node tests/paragraph-layout-browser.cjs
-      - name: Wrapfigure alignment
+      - name: Wrapfigure alignment, drag sync and source round trip
         run: node tests/wrapfigure-layout-browser.cjs
       - name: Table row/column insert keeps scroll
         run: node tests/table-scroll-browser.cjs
@@ -202,6 +202,13 @@ jobs:
       - name: Package the formula editor for browser tests
         run: |
           npm run vendor:mathlive
+      - name: Package the TikZ WebAssembly runtime
+        run: |
+          npm run vendor:tikz
+          test -s apps/web/vendor/mp-tikz-wasm/index.js
+          test -s apps/web/vendor/mp-tikz-wasm/worker.js
+          test -s apps/web/vendor/mp-tikz-wasm/bundles/hot.json
+          test -s apps/web/vendor/mp-tikz-wasm/ghostscript/gs.wasm
       - uses: actions/cache@v4
         if: inputs.editor_regressions
         with:
@@ -217,7 +224,8 @@ jobs:
             tests/ui/i18n.test.mjs tests/typeset-layout.test.mjs tests/release-policy.test.mjs \
              tests/project-native-bridge.test.mjs tests/chinese-profile.test.mjs \
              tests/chinese-layout-profile.test.mjs tests/font-measurement.test.mjs tests/pr56-heading.test.mjs \
-             tests/graphics-output-directory.test.mjs tests/wrapfigure-source.test.mjs
+             tests/graphics-output-directory.test.mjs tests/wrapfigure-source.test.mjs \
+             tests/tikz-export.test.mjs tests/tikz-labels.test.mjs
           node --test tests/native-math-baseline.test.mjs
           node --test tests/bug-*.test.mjs tests/stage05-*.test.mjs tests/stage07-formula-deletion.test.mjs tests/table-selection.test.mjs tests/unknown-env.test.mjs
           bash -n apps/desktop/scripts/publish-preview.sh
@@ -233,7 +241,7 @@ jobs:
           node tests/chinese-heading-face-browser.cjs
           node tests/chinese-heading-browser.cjs
           node tests/xe-page-parity-browser.cjs
-      - name: Wrapfigure layout parity
+      - name: Wrapfigure layout parity, drag sync and source round trip
         if: inputs.editor_regressions
         run: WRAPFIGURE_PORTABLE=1 node tests/wrapfigure-layout-browser.cjs
       - name: Project figure graphicspath placement
@@ -254,6 +262,11 @@ jobs:
       - name: Report bibliography pagination
         if: inputs.editor_regressions
         run: node tests/report-pagination-browser.cjs
+      - name: General TikZ studio and CircuiTikZ editor
+        if: inputs.editor_regressions
+        run: |
+          node tests/tikz-studio-browser.cjs
+          node tests/tikz-editor-browser.cjs
       - name: Record exact validated frontend
         run: node scripts/ci/web-artifact.mjs record
       - name: Upload validated frontend for Pages
@@ -265,5 +278,6 @@ jobs:
             apps/web/
             ci-web-manifest.json
           if-no-files-found: error
+          include-hidden-files: true
           retention-days: 7
     if: inputs.linux

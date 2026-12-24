@@ -124,6 +124,7 @@ test('Pages requests an exact frontend artifact from validation before deploymen
  const upload=frontend.jobs.linux.steps.find(step=>step.with?.name===download.with.name);
  assert.equal(download.with.name,'web-pages-${{ github.sha }}-${{ github.run_attempt }}');
  assert.ok(upload.uses.startsWith('actions/upload-artifact@'));
+ assert.equal(upload.with['include-hidden-files'],true);
  assert.deepEqual(frontend.on.workflow_call.inputs.pages_artifact,{type:'boolean',default:false});
  assert.equal(upload.if,'inputs.pages_artifact');
  assert.equal(pages.jobs.web.with.pages_artifact,true);
