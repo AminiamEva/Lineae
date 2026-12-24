@@ -71,7 +71,7 @@ jobs:
         run: node tests/book-styles-browser.cjs
       - name: XeLaTeX paragraph reference
         run: node tests/paragraph-layout-browser.cjs
-      - name: Wrapfigure alignment
+      - name: Wrapfigure alignment, drag sync and source round trip
         run: node tests/wrapfigure-layout-browser.cjs
       - name: Table row/column insert keeps scroll
         run: node tests/table-scroll-browser.cjs
@@ -241,7 +241,7 @@ jobs:
           node tests/chinese-heading-face-browser.cjs
           node tests/chinese-heading-browser.cjs
           node tests/xe-page-parity-browser.cjs
-      - name: Wrapfigure layout parity
+      - name: Wrapfigure layout parity, drag sync and source round trip
         if: inputs.editor_regressions
         run: WRAPFIGURE_PORTABLE=1 node tests/wrapfigure-layout-browser.cjs
       - name: Project figure graphicspath placement

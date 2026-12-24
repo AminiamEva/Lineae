@@ -381,6 +381,9 @@ surface.
   `imageSource`, `tikzSource`, etc.).
 - Supported wrappers include `figure`, `figure*`, `wrapfigure`, `wraptable`,
   `wrapfloat`, `floatingfigure`, `floatingtable` and float-row/sidecap forms.
+  Wrap environments keep their authored bytes (`figureSource`); supported edits
+  patch only the environment arguments, inner image expression, alignment,
+  caption and label spans, preserving comments, indentation and line endings.
 - An ordinary figure containing only a caption and optional alignment or label
   uses the same float placement, numbering and caption editor. Its source
   retains the environment, comments, short caption and label. Image controls
@@ -416,6 +419,11 @@ surface.
   (`left` for `l`, otherwise `right`), the preview keeps that anchor fixed,
   and **both** `width` and `wrapWidth` are committed to the same value;
   `height` is cleared. This is the wrapfigure ↔ inner image size synchronization.
+  The commit writes the new factor to both the wrap environment width and the
+  inner `\includegraphics` width in source, reflows the wrapped band, survives
+  source reload/export without drift, and leaves all other source bytes
+  unchanged. Edits whose source patch cannot be verified leave the source and
+  document unchanged instead of updating only the UI.
 - For a non-wrapped centered/right image the preview anchors at center/right;
   left otherwise.
 
@@ -1125,9 +1133,11 @@ Run the focused sequence(s), then the existing suites (at minimum):
    add/delete/merge/split/header, booktabs/alignment/caption/label,
    tabularx/tblr/nicematrix/longtable local patches, Tab/Shift+Tab.
 5. Images/wrapfigures: drag each of the 8 handles; vertical-only drag; clamp
-   bounds; cancel; wrap drag syncs `width` and `wrapWidth`; wrap side/anchor;
-   crop apply/cancel; keep-aspect width/height/scale; figure placement/caption/
-   label; spacing; subfigure group/ungroup; missing resource retention.
+   bounds; cancel; wrap drag syncs `width` and `wrapWidth`, reflows the wrapped
+   band and patches both source widths locally; wrap side/anchor; source reload/
+   export round trip; crop apply/cancel; keep-aspect width/height/scale; figure
+   placement/caption/label; spacing; subfigure group/ungroup; missing resource
+   retention.
 6. Math: every insertion template above; placeholder navigation; arrow Tab
    rotation; Backspace/Delete structure selection; arrow enter/exit; palette;
    display style; literal fence; delimiters; matrix context menu; hoverbar
@@ -1212,6 +1222,7 @@ Useful existing suites (run with the working tree's Node/Playwright/TeX setup):
   verified against the text-import path; the 3F tests cover their math/`\text`
   occurrences and source preservation.
 - Image/wrapfigure drag is a browser preview plus source attribute commit; it
+  patches the exact authored width arguments and reflows the editor band, but
   does not emulate TeX line breaking. The final placement must be checked with
   the native compiler.
 - Native-only toolbar actions (native TeX preview range) intentionally fall

@@ -396,10 +396,187 @@ function figurePartsFlexible(source,types=null,{sideways=false}={}) {
   return {attrs,spans,commands,close:closing.start,placementEnd};
 }
 
+function wrapSourceParts(source,types=null) {
+  const wrap=wrapEnvironmentParts(source);
+  if(!wrap)return null;
+  const floatType=wrap.kind==='wrapfloat'?wrap.floatType:
+    wrap.kind==='wraptable'||wrap.kind==='floatingtable'?'table':'figure';
+  if(wrap.kind==='wrapfloat'&&!['figure','table'].includes(floatType)&&!floatTypesHas(types,floatType))return null;
+  const placement=wrapPlacement(wrap.position);
+  const baseAttrs=()=>({wrap:true,wrapKind:wrap.kind,wrapSide:wrap.position,wrapPosition:wrap.position,
+    wrapLogicalSide:placement.logical,
+    wrapMovable:wrap.kind==='floatingfigure'||wrap.kind==='floatingtable'?true:placement.movable,
+    wrapWidth:wrap.width,wrapOverhang:wrap.overhang,wrapLines:wrap.lines,
+    ...(wrap.kind==='wrapfloat'&&{wrapFloatType:floatType,floatType,floatEnvironment:'wrapfloat'}),
+    ...(wrap.kind!=='wrapfloat'&&floatType!=='figure'&&{floatType,floatEnvironment:wrap.kind})});
+  const inner=wrap.body,innerFrom=wrap.bodyFrom;
+  const imageMatch=/\\includegraphics(?:\[[^\]]*\])?\{[^{}\\\r\n%]+\}/.exec(inner);
+  if(!imageMatch)return null;
+  const scan=scanFloatCommands(inner);
+  if(!scan)return null;
+  const imageExpression=removeRanges(inner,[scan.captionRange,scan.labelRange,...scan.alignmentRanges]).trim();
+  const image=parseImageMarkup(imageExpression)??parseImageMarkup(imageMatch[0]);
+  if(!image)return null;
+  const imageSource=image.attrs.imageSource??imageExpression;
+  const imageAt=inner.indexOf(imageSource);
+  if(imageAt<0||inner.indexOf(imageSource,imageAt+1)>=0)return null;
+  const caption=scan.caption,alignment=alignmentFrom(scan,inner);
+  const attrs={...image.attrs,...baseAttrs(),figure:false,centered:alignment==='center',align:alignment,
+    caption:caption?.value??null,captionEnabled:Boolean(caption),
+    captionNumbered:caption?caption.numbered:true,captionShort:caption?.short??null,
+    captionCommand:caption?.command??null,
+    captionPosition:caption?.topcaption||(scan.captionRange&&scan.captionRange.from<imageAt)?'above':'below',
+    label:scan.label?.value??null,border:false,borderWidth:'0.4pt',borderColor:'#000000',
+    background:null,flipH:false,flipV:false,cropLeft:null,cropBottom:null,cropRight:null,cropTop:null};
+  const spans={},commands={};
+  spans.wrapWidth=wrap.ranges.width;
+  spans.position=wrap.ranges.position;
+  spans.positionInsert=wrap.ranges.positionInsert;
+  if(wrap.ranges.lines)spans.lines=wrap.ranges.lines;
+  if(wrap.ranges.overhang)spans.overhang=wrap.ranges.overhang;
+  spans.linesFull=wrap.ranges.linesFull;
+  spans.overhangFull=wrap.ranges.overhangFull;
+  spans.image={from:innerFrom+imageAt,to:innerFrom+imageAt+imageSource.length};
+  commands.image=spans.image;
+  spans.path=spans.image;commands.path=commands.image;
+  if(scan.captionRange){
+    spans.caption={from:innerFrom+scan.caption.bodyRange.from,to:innerFrom+scan.caption.bodyRange.to};
+    commands.caption={from:innerFrom+scan.captionRange.from,to:innerFrom+scan.captionRange.to};
+    spans.captionInsert={from:innerFrom+scan.caption.argStart,to:innerFrom+scan.caption.argStart};
+  }
+  if(scan.caption?.shortRange)
+    spans.captionShort={from:innerFrom+scan.caption.shortRange.from,to:innerFrom+scan.caption.shortRange.to};
+  if(scan.label){
+    spans.label={from:innerFrom+scan.label.argRange.from,to:innerFrom+scan.label.argRange.to};
+    commands.label={from:innerFrom+scan.labelRange.from,to:innerFrom+scan.labelRange.to};
+  }
+  const alignRange=scan.alignmentRanges[0];
+  if(alignRange){
+    spans.align={from:innerFrom+alignRange.from,to:innerFrom+alignRange.to};
+    commands.align=spans.align;
+  }
+  return {attrs,spans,commands,wrap,close:wrap.close,placementEnd:innerFrom};
+}
+
+function serializeSourceWrapFigure(attrs) {
+  const source=attrs.figureSource;
+  const parsed=wrapSourceParts(source,attrs.floatType?new Set([attrs.floatType]):null);
+  if(!parsed||!attrs.wrap)return null;
+  if((attrs.wrapKind??'wrapfigure')!==parsed.attrs.wrapKind)return null;
+  if((attrs.wrapFloatType??attrs.floatType??null)!==(parsed.attrs.wrapFloatType??parsed.attrs.floatType??null))return null;
+  if((attrs.captionPosition&&attrs.captionPosition!==parsed.attrs.captionPosition)||
+     (attrs.captionCommand!==undefined&&attrs.captionCommand!==parsed.attrs.captionCommand)||
+     (attrs.captionNumbered!==undefined&&attrs.captionNumbered!==parsed.attrs.captionNumbered))return null;
+  const caption=attrs.captionEnabled===false?null:
+    attrs.captionEnabled===true&&(attrs.caption===null||attrs.caption===undefined)?'':
+    (attrs.caption??null);
+  const target={...attrs,align:attrs.align??(attrs.centered?'center':null),caption};
+  const edits=[],eol=source.includes('\r\n')?'\r\n':'\n';
+  const alignment={center:'\\centering',right:'\\raggedleft',left:'\\raggedright'};
+  const floating=parsed.wrap.kind==='floatingfigure'||parsed.wrap.kind==='floatingtable';
+  const lines=target.wrapLines===null||target.wrapLines===undefined||target.wrapLines===''
+    ?null:String(target.wrapLines).trim();
+  if(lines!==null&&!/^\d+$/.test(lines))return null;
+  if(floating&&lines!==null)return null;
+  if(lines!==(parsed.attrs.wrapLines??null)){
+    if(lines===null){
+      if(!parsed.spans.linesFull)return null;
+      edits.push({...parsed.spans.linesFull,value:''});
+    }else if(parsed.spans.lines){
+      edits.push({...parsed.spans.lines,value:lines});
+    }else if(parsed.spans.position){
+      const at=parsed.spans.position.from-1;
+      edits.push({from:at,to:at,value:'['+lines+']'});
+    }else return null;
+  }
+  const side=String(target.wrapSide??target.wrapPosition??'r').trim();
+  if(side!==parsed.attrs.wrapSide){
+    const pattern=floating?FLOATFLT_POSITION_CODES:WRAP_POSITION_CODES;
+    if(!pattern.test(side))return null;
+    if(parsed.spans.position)edits.push({...parsed.spans.position,value:side});
+    else if(parsed.spans.positionInsert)
+      edits.push({from:parsed.spans.positionInsert.from,to:parsed.spans.positionInsert.to,
+        value:'['+side+']'});
+    else return null;
+  }else if(floating&&!parsed.spans.position&&parsed.spans.positionInsert){
+    edits.push({from:parsed.spans.positionInsert.from,to:parsed.spans.positionInsert.to,
+      value:'['+side+']'});
+  }
+  const overhang=target.wrapOverhang?.trim()||null;
+  if(floating&&overhang!==null)return null;
+  if(overhang!==(parsed.attrs.wrapOverhang??null)){
+    if(overhang===null){
+      if(!parsed.spans.overhangFull)return null;
+      edits.push({...parsed.spans.overhangFull,value:''});
+    }else if(!wrapLength(overhang))return null;
+    else if(parsed.spans.overhang)edits.push({...parsed.spans.overhang,value:overhang});
+    else if(parsed.spans.wrapWidth){
+      const at=parsed.spans.wrapWidth.from-1;
+      edits.push({from:at,to:at,value:'['+overhang+']'});
+    }else return null;
+  }
+  if((target.wrapWidth??null)!==(parsed.attrs.wrapWidth??null)){
+    const value=String(target.wrapWidth??'').trim();
+    if(!wrapLength(value)||!parsed.spans.wrapWidth)return null;
+    edits.push({...parsed.spans.wrapWidth,value});
+  }
+  if(parsed.spans.image&&parsed.attrs.imageSource!==undefined){
+    const image=serializeImageExpression(parsed.attrs.imageSource,{...attrs,path:attrs.path});
+    if(image===null)return null;
+    if(image!==parsed.attrs.imageSource)edits.push({...parsed.spans.image,value:image});
+  }else if(attrs.path!==parsed.attrs.path)return null;
+  const commandAt=(at,text)=>{
+    const line=/(?:^|\r?\n)([ \t]*)$/.exec(source.slice(0,at)),pad=line?.[1]??'';
+    return line
+      ?{from:at,to:at,value:text+eol+pad}
+      :{from:at,to:at,value:eol+pad+text+eol+pad};
+  };
+  const captionInserting=!parsed.spans.caption&&target.caption!==null;
+  const shortTitle=target.captionShort??null;
+  if(shortTitle!==(parsed.attrs.captionShort??null)){
+    if(shortTitle!==null&&typeof shortTitle!=='string')return null;
+    if(parsed.spans.captionShort){
+      edits.push({...parsed.spans.captionShort,value:shortTitle===null?'':'['+shortTitle+']'});
+    }else if(parsed.spans.captionInsert){
+      if(shortTitle!==null)
+        edits.push({from:parsed.spans.captionInsert.from,to:parsed.spans.captionInsert.from,
+          value:'['+shortTitle+']'});
+    }else if(!captionInserting&&shortTitle!==null)return null;
+  }
+  for(const key of ['caption','label','align']){
+    const value=target[key]??null;
+    if(value===parsed.attrs[key])continue;
+    if(value!==null&&typeof value!=='string')return null;
+    if(key==='align'&&value!==null&&!alignment[value])return null;
+    if(parsed.spans[key]){
+      edits.push({...((value===null)?parsed.commands[key]:parsed.spans[key]),
+        value:value===null?'':key==='align'?alignment[value]:value});
+    }else if(value!==null){
+      const text=key==='align'?alignment[value]:
+        key==='caption'?'\\caption'+(captionInserting&&shortTitle!==null&&!parsed.spans.captionShort
+          ?'['+shortTitle+']':'')+'{'+value+'}':
+        '\\'+key+'{'+value+'}';
+      edits.push(commandAt(key==='align'?(parsed.spans.image?.from??parsed.close):parsed.close,text));
+    }
+  }
+  const result=edits.sort((a,b)=>b.from-a.from).reduce((text,edit)=>
+    text.slice(0,edit.from)+edit.value+text.slice(edit.to),source);
+  const check=wrapSourceParts(result,attrs.floatType?new Set([attrs.floatType]):null);
+  if(!check)return null;
+  const keys=['wrap','wrapKind','wrapFloatType','wrapSide','wrapWidth','wrapOverhang','wrapLines',
+    'caption','captionEnabled','captionNumbered','captionShort',
+    'label','path','width','height','totalheight','scale','angle','origin','keepAspect',
+    'flipH','flipV','border','borderWidth','borderColor','background',
+    'cropLeft','cropBottom','cropRight','cropTop','align','centered'];
+  if(keys.some(key=>Object.hasOwn(target,key)&&(check.attrs[key]??null)!==(target[key]??null)))return null;
+  return result;
+}
+
 // Patch only known arguments; comments, indentation, optional captions and EOLs
 // outside those arguments remain exact. null means the rich edit is unsafe.
 export function serializeSourceFigure(attrs) {
   const source=attrs.figureSource;
+  if(attrs.wrap)return serializeSourceWrapFigure(attrs);
   const types=attrs.floatType?new Set([attrs.floatType]):null;
   const sideways=Boolean(attrs.sideways)||/\\begin\{sideways(?:figure|table)\*?\}/.test(String(source??''));
   const parsed=typeof source==='string'
@@ -2055,47 +2232,66 @@ function wrapEnvironmentParts(text) {
   let cursor=trivia(text,opening[0].length);
   const optional=()=>{
     if(text[cursor]!=='[')return null;
+    const start=cursor;
     const argument=parameterGroup(text,cursor,'[',']');
     if(!argument)return null;
     cursor=trivia(text,argument.end);
-    return argument.value;
+    return {value:argument.value,range:{from:start+1,to:argument.end-1},
+      full:{from:start,to:argument.end}};
   };
   const required=()=>{
+    const start=cursor;
     const argument=parameterGroup(text,cursor,'{','}');
     if(!argument)return null;
     cursor=trivia(text,argument.end);
-    return argument.value;
+    return {value:argument.value,range:{from:start+1,to:argument.end-1},
+      full:{from:start,to:argument.end}};
   };
-  const spec={kind:name,floatType:null,lines:null,position:null,overhang:null,width:null};
+  const spec={kind:name,floatType:null,lines:null,position:null,overhang:null,width:null,
+    ranges:{}};
   if(name==='wrapfloat'){
     const type=required();
-    if(type===null||!/^[A-Za-z@][A-Za-z0-9@*._-]*$/.test(type.trim()))return null;
-    spec.floatType=type.trim();
+    if(type===null||!/^[A-Za-z@][A-Za-z0-9@*._-]*$/.test(type.value.trim()))return null;
+    spec.floatType=type.value.trim();
+    spec.ranges.type=type.range;
   }
   if(name==='floatingfigure'||name==='floatingtable'){
-    spec.position=(optional()??'v').trim();
+    const position=optional();
+    spec.position=(position?.value??'v').trim();
     if(!FLOATFLT_POSITION_CODES.test(spec.position))return null;
+    if(position)spec.ranges.position=position.range;
+    else spec.ranges.positionInsert={from:opening[0].length,to:opening[0].length};
     const width=required();
     if(width===null)return null;
-    spec.width=width.trim();
+    spec.width=width.value.trim();
+    spec.ranges.width=width.range;
   }else{
     const lines=optional();
     if(lines!==null){
-      if(!/^\d+$/.test(lines.trim()))return null;
-      spec.lines=lines.trim();
+      if(!/^\d+$/.test(lines.value.trim()))return null;
+      spec.lines=lines.value.trim();
+      spec.ranges.lines=lines.range;
+      spec.ranges.linesFull=lines.full;
     }
     const position=required();
-    if(position===null||!WRAP_POSITION_CODES.test(position.trim()))return null;
-    spec.position=position.trim();
+    if(position===null||!WRAP_POSITION_CODES.test(position.value.trim()))return null;
+    spec.position=position.value.trim();
+    spec.ranges.position=position.range;
     const overhang=optional();
-    if(overhang!==null)spec.overhang=overhang.trim();
+    if(overhang!==null){
+      spec.overhang=overhang.value.trim();
+      spec.ranges.overhang=overhang.range;
+      spec.ranges.overhangFull=overhang.full;
+    }
     const width=required();
     if(width===null)return null;
-    spec.width=width.trim();
+    spec.width=width.value.trim();
+    spec.ranges.width=width.range;
   }
   if(!wrapLength(spec.width))return null;
   spec.body=text.slice(cursor,closing.start);
   spec.bodyFrom=cursor;
+  spec.close=closing.start;
   return spec;
 }
 
@@ -2191,11 +2387,12 @@ export function parseImageBlock(source,verify=true,options={}) {
     if (!image) return null;
     const caption = scan.caption;
     const alignment = alignmentFrom(scan,inner);
-    const node = {...image,attrs:{...image.attrs,...baseAttrs(),figure:false,centered:alignment==='center',align:alignment,caption:caption?.value??null,
+    const node = {...image,attrs:{...image.attrs,...baseAttrs(),figure:false,centered:alignment==='center',align:alignment,
+      caption:caption?.value??null,
       captionEnabled:Boolean(caption),captionNumbered:caption? caption.numbered:true,captionShort:caption?.short??null,
       captionCommand:caption?.command??null,
       captionPosition:caption?.topcaption||(scan.captionRange&&scan.captionRange.from<inner.indexOf(imageMatch[0]))?'above':'below',
-      label:scan.label?.value??null}};
+      label:scan.label?.value??null,figureSource:source}};
     return verify&&!reproducible(node,types)?null:node;
   }
   const parpic=parseParpicBlock(source);
