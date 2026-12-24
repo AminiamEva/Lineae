@@ -14,7 +14,7 @@ import {serializeTabbing} from '../../latex/tabbing.mjs';
 import {groupEnd,sourceStructure} from '../../latex/source-structure.mjs';
 import {inlineContent,restoreDefinitionMathEnvironments,definitionMathWrapperSpans} from '../../latex/blocks.mjs';
 import {headingAt} from '../../latex/headings.mjs';
-import {textCommands,ignoredInlineLayoutAt} from '../../latex/inline.mjs';
+import {ensureMathAt,textCommands,ignoredInlineLayoutAt} from '../../latex/inline.mjs';
 import {inlineMathBody,withoutPlaceholders} from '../../latex/math-delimiters.mjs';
 import {serializeSourceFigure,tikzDrawingRanges} from '../../latex/images.mjs';
 import {serializeTextEnvironment} from '../../latex/text-environments.mjs';
@@ -619,7 +619,7 @@ function anchoredProseChanges(block,before,after,tr,verified=false){
     if(original.length!==1||paragraphKey(original[0])!==paragraphKey(before))return null;
   }
   const raw=block.raw,leading=raw.length-raw.trimStart().length;
-  const inline=new Map([...sourceStructure(raw)].filter(t=>t.kind==='inlineMath').map(t=>[t.index,t]));
+  const inline=new Map(inlineMathTokens(raw).map(t=>[t.index,t]));
   const runs=markedRuns(raw.trim(),leading,[],inline,[],null,[]);
   if(!runs||runs.some(run=>run.type==='dateCommand'))return null;
   let offset=0;
@@ -2191,8 +2191,21 @@ function mathBodyChanges(block,nodes) {
   return minimalChange(body,latex,block.from+spelling.start+leading.length);
 }
 
+function inlineMathTokens(raw) {
+  const tokens=[];
+  for(const token of sourceStructure(raw)){
+    if(tokens.length&&token.index<tokens.at(-1).end)continue;
+    if(token.kind==='inlineMath')tokens.push(token);
+    else if(token.value==='\\ensuremath'){
+      const math=ensureMathAt(raw.slice(token.index));
+      if(math)tokens.push({...math,index:token.index,end:token.index+math.end});
+    }
+  }
+  return tokens;
+}
+
 function editableInlineMathTokens(block, paragraph) {
-  const tokens = [...sourceStructure(block.raw)].filter(token => token.kind === 'inlineMath');
+  const tokens=inlineMathTokens(block.raw);
   if (!block.protectedInline) return tokens;
   const spelling = proseSpelling(block.raw, serialize(paragraph).slice(0, -2), paragraph.content);
   if (!spelling) return [];
@@ -2251,7 +2264,7 @@ function markedInlineProseChanges(block,nodes) {
   const [before]=JSON.parse(block.snapshot),[after]=nodes;
   if(block.count!==1||nodes.length!==1||before?.type!=='paragraph'||after?.type!=='paragraph'||
     !before.content?.length||before.content.length!==after.content?.length)return null;
-  const inline=new Map([...sourceStructure(block.raw)].filter(token=>token.kind==='inlineMath').map(token=>[token.index,token]));
+  const inline=new Map(inlineMathTokens(block.raw).map(token=>[token.index,token]));
   const leading=block.raw.length-block.raw.trimStart().length;
   const parts=markedRuns(block.raw.trim(),leading,[],inline);
   if(parts?.length!==before.content.length||!parts.some(part=>part.kind!=='text'||part.marks?.length))return null;

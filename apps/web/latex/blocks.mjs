@@ -1351,7 +1351,10 @@ export function inlineContent(text, groups=false, options={}) {
   const parse = (source, state, end = true) => parseInline(source, 0, {
     groups, paragraphEnd: end && options.paragraphEnd, state, base: declaration, colors: options.colors,
     namedSizes, linespread: namedSizes.linespread, preserveBreakSource: options.preserveBreakSource,
-    columnBreaks:options.columnBreaks,fixedAmericanQuotes:fixedQuotes,
+    columnBreaks:options.columnBreaks,fixedAmericanQuotes:fixedQuotes,previewBareMath:true,
+    // Without a preamble, a_b can be literal text from the underscore package.
+    previewSubscripts:text.includes('_') && (options.documentClass || options.environmentDefinitions || text.includes('_{')) &&
+      !options.environmentDefinitions?.packages?.some(pkg=>pkg.name==='underscore'),
     definedCommands:options.environmentDefinitions?.commands??options.macroCommands,
     ...(acronym && {acronym}),
     ...(glossary && {glossary}),

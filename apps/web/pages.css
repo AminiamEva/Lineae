@@ -3116,6 +3116,8 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.invite-member) { padding-
   white-space:pre-wrap;
   overflow-wrap:anywhere;
 }
+[data-raw-inline-label] > math-field { display:inline-block; vertical-align:baseline; pointer-events:none; padding:0; }
+[data-raw-inline-label] > math-field::part(container) { padding:0; }
 [data-raw-inline] > .lua-atom-edit svg { display:inline-block; width:.85em; height:.85em; }
 .ProseMirror [data-raw]:has(> .lua-atom-proof):not(:has([data-picture-editable])) { position:relative; }
 [data-lua-document] [data-raw][data-proof-ready] > :not(.lua-atom-proof,.lua-atom-edit,.inline-block-source) { display:none; }

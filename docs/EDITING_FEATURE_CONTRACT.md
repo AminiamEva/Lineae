@@ -506,6 +506,13 @@ surface.
 
 ## 7. Math editing
 
+In imported prose, a balanced `\ensuremath{…}` opens as editable inline
+math. Editing preserves the command and spacing before its opening brace.
+Single-step math macros and recognized bare math commands or scripted
+expressions use read-only inline previews. Edit their original spelling in
+Source. A preview never adds delimiters to the file or guarantees that
+unwrapped math compiles. Literal commands such as `\verb` keep their text.
+
 ### 7.1 Insertion templates
 
 `\placeholder{}` is the editing-aid token used in these templates; it is

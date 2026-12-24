@@ -41,7 +41,7 @@ import {createCompositionController} from './project/composition-controller.js';
 import {applicationCommandActions} from './editor/application-commands.js';
 import {captureRichSession,restoreRichSession,copyModeHistory,readModeHistory} from './project/rich-session.js';
 import {applyCaptionConfiguration, renderCaptionPreview, setDocumentCaptionConfiguration} from './editor/caption-preview.js';
-import {mountDocumentFormulas} from './editor/math-field-style.js';
+import {createFormulaField,installMathFieldStyle,mountDocumentFormulas} from './editor/math-field-style.js';
 import {reconcileSourceDocument} from './editor/source-reconcile.mjs';
 import {changePageLayout,mergePageLayout,PageLayoutHistory,textPatch} from './editor/page-layout-history.js';
 import {indentationAttributes,setParagraphIndent,paragraphHasIndent} from './editor/paragraph-format.js';
@@ -593,6 +593,16 @@ const Raw = Node.create({
     if(node.isInline)source.dataset.rawInlineLabel='';
     // Preserve the direct children used by the existing specialized renderers.
     for(const child of [...dom.childNodes])if(child.nodeType===3){child.before(source);source.append(child);}
+    const preview=node.isInline && node.attrs.mathPreview;
+    if(preview && !nativeOnlyAcceptance()){
+      const field=createFormulaField(props.editor);
+      field.readOnly=true;
+      field.tabIndex=-1;
+      field.inert=true;
+      field.value=preview;
+      field.addEventListener('mount',()=>installMathFieldStyle(field,{matchLineHeight:true}));
+      source.replaceChildren(field);
+    }
     proof.className='lua-atom-proof';
     const edit=document.createElement('button');
     edit.type='button';edit.className='lua-atom-edit';edit.append(icon('ban'));
@@ -717,7 +727,7 @@ const Raw = Node.create({
 });
 const RawInline = Raw.extend({
   name:'rawInline',inline:true,group:'inline',
-  addAttributes:()=>({source:{default:''},label:{default:''}}),
+  addAttributes:()=>({source:{default:''},label:{default:''},mathPreview:{default:null}}),
   parseHTML:()=>[],
   renderHTML:({node})=>['span',{'data-raw-inline':'',contenteditable:'false','aria-readonly':'true'},node.attrs.source],
   renderText:({node})=>node.attrs.source,
