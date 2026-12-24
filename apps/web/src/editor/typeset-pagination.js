@@ -1810,11 +1810,16 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     }
     headingStyle.textContent=titleRules.join('\n');
     // The class supplies the abstract's local font and paragraph geometry.
-    const abstractFields=['size','baseline','parindent','margin','title-size','title-baseline','title-gap','before','after','title-align'];
+    const abstractFields=['size','baseline','parindent','margin','title-size','title-baseline','title-gap','before','after','title-align','font-family'];
     for(const field of abstractFields)page.style.removeProperty(`--tex-abstract-${field}`);
     const abstract=kernelLayout?profile.abstractLayout:null;
     if(abstract){
       page.dataset.abstractKind=abstract.kind;
+      // In the class quotation, \small selects its own Roman design size.
+      // Use the established optical stack so explicit font choices still win.
+      if(abstract.kind==='quotation'&&[7,8,9].includes(abstract.size))
+        page.style.setProperty('--tex-abstract-font-family',
+          'var(--tex-optical-'+abstract.size+'),var(--tex-cjk-font-family),serif');
       page.style.setProperty('--tex-abstract-size',cssPt(abstract.size));
       page.style.setProperty('--tex-abstract-baseline',cssPt(abstract.baseline));
       page.style.setProperty('--tex-abstract-parindent',cssPt(abstract.parindent));

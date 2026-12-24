@@ -2953,7 +2953,7 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.invite-member) { padding-
 /* XeLaTeX class abstract: quotation (onecolumn \small), \section* (twocolumn)
    and the titlepage branch. Sizes and skips come from the class profile; the
    page break, page style and numbering stay with XeLaTeX. */
-.document-page:is([data-engine="xelatex"],[data-engine="lualatex"])[data-abstract-kind] .ProseMirror blockquote[data-latex-environment="abstract"] { margin-inline:0; margin-block:var(--tex-abstract-before,0) var(--tex-abstract-after,0); }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"])[data-abstract-kind] .ProseMirror blockquote[data-latex-environment="abstract"] { margin-inline:0; margin-block:var(--tex-abstract-before,0) var(--tex-abstract-after,0); font-family:var(--tex-abstract-font-family,inherit); }
 .document-page:is([data-engine="xelatex"],[data-engine="lualatex"])[data-abstract-kind] .ProseMirror blockquote[data-latex-environment="abstract"]::before {
   display:block; content:attr(data-abstract-name); font-weight:700;
   text-align:var(--tex-abstract-title-align,center);
