@@ -248,8 +248,7 @@ fn validate_project_path(path: &str) -> Result<(), NativeTexError> {
             return Err(error("project_path", format!("Unsupported project path component in '{path}'.")));
         }
     }
-    if components[0].eq_ignore_ascii_case("build")
-        || components[0].eq_ignore_ascii_case("export.pdf")
+    if components[0].eq_ignore_ascii_case("export.pdf")
         || components[0].to_ascii_lowercase().starts_with("lineae-")
     {
         return Err(error("project_path", "Project path collides with native session output."));
@@ -675,6 +674,12 @@ struct Session {
 }
 
 impl Session {
+    fn build_dir(&self) -> PathBuf {
+        // Keep compiler output in the reserved lineae-* namespace so the
+        // snapshot can carry a project's own build/ dependencies unchanged.
+        self.root.join("lineae-build")
+    }
+
     #[cfg(test)]
     fn create(source: &str) -> Result<Arc<Self>, NativeTexError> {
         Self::create_snapshot(Snapshot::new(source, "main.tex".into(), Vec::new())?)
@@ -856,7 +861,7 @@ impl Session {
                         let decoded = if line.len() > MAX_LAYOUT {
                             Err(error("protocol_limit", "rtex layout exceeded 256 MiB."))
                         } else if line.len() > LINE_LIMIT {
-                            lock(&session.layout_packets).stage(&session.root.join("build"), event_sequence + 1, &line, &mut resources)
+                            lock(&session.layout_packets).stage(&session.build_dir(), event_sequence + 1, &line, &mut resources)
                         } else {
                             serde_json::from_slice::<Value>(&line)
                                 .map(|message| (message, line.len()))
@@ -985,7 +990,7 @@ impl Session {
         if !kpse.is_file() || (!kpse.with_file_name("initexmf.exe").is_file() && std::env::var_os("TEXMFCACHE").is_none()) {
             return Ok(None);
         }
-        let private = self.root.join("build").join("font-cache");
+        let private = self.build_dir().join("font-cache");
         let Some(private_path) = private.to_str().filter(|path| !path.contains(';')) else { return Ok(None) };
         // MiKTeX leaves an unknown variable as its literal name. Ask the same
         // distribution as the compiler; nesting $TEXMFVAR inside an environment
@@ -1032,7 +1037,7 @@ impl Session {
         // the TeX box. A stroke or shadow may extend beyond that box. Draw
         // the original vectors on the registered page, keeping its edit map.
         command.args(["serve", "--no-picture-cache", "--project"]).arg(&self.root)
-            .arg(format!("--main={main_file}")).arg("--build").arg(self.root.join("build"))
+            .arg(format!("--main={main_file}")).arg("--build").arg(self.build_dir())
             .args(["--eligibility", "allowlist", "--compile-timeout-ms", "30000", "--pass-timeout-ms", "60000"])
             .stdin(Stdio::piped());
         if owners {
@@ -1271,7 +1276,7 @@ impl Session {
         if lock(&self.messages).revision != Some(revision) {
             return Err(error("revision_mismatch", "The source changed while choosing an export destination. Export again."));
         }
-        let output = self.root.join("build").join("lineae-export.pdf");
+        let output = self.build_dir().join("lineae-export.pdf");
         match std::fs::remove_file(&output) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -1314,7 +1319,7 @@ impl Session {
         let canonical = |path: &Path| path.canonicalize()
             .map_err(|e| error("pdf_missing", format!("Native PDF resource is unavailable: {e}")));
         let root = canonical(&self.root)?;
-        let build = canonical(&self.root.join("build"))?;
+        let build = canonical(&self.build_dir())?;
         let path = canonical(path)?;
         if build == root || !build.starts_with(&root) || !path.starts_with(&build) {
             return Err(error("pdf_resource", "Native PDF resource escaped the session build directory."));
@@ -2332,15 +2337,15 @@ mod tests {
         let table_source = concat!(
             "\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n",
             "\\begin{tabular}{lc}\n & \\textbf{Entry} $\\frac{a}{}$ \\\\\nRow & Value\n\\end{tabular}\n\n",
-            "\\includegraphics[width=18pt]{figures/preview.png}\\quad",
+            "\\includegraphics[width=18pt]{build/preview.png}\\quad",
             "\\includegraphics[width=21pt]{figures/second.png}\\quad",
-            "\\includegraphics[width=15pt]{figures/preview.png}\n\\end{document}\n"
+            "\\includegraphics[width=15pt]{build/preview.png}\n\\end{document}\n"
         );
         let table = Session::create_snapshot(Snapshot::new(
             table_source, "main.tex".into(),
             vec![
                 NativeTexFile {
-                    path: "figures/preview.png".into(),
+                    path: "build/preview.png".into(),
                     bytes: include_bytes!("../icons/32x32.png").to_vec(),
                 },
                 NativeTexFile {
@@ -2757,7 +2762,7 @@ mod tests {
         for path in [
             "/absolute.tex", "../escape.tex", "dir/../escape.tex", "dir//file.tex",
             "C:/escape.tex", "dir\\file.tex", ".git/config", "dir/.hidden",
-            "build/asset.pdf", "export.pdf", "lineae-private/file", "NUL.tex",
+            "Lineae-BUILD/asset.pdf", "export.pdf", "lineae-private/file", "NUL.tex",
             "dir/aux.txt", "file.tex.", "file.tex ", "dir/COM1.log", "dir/a:b",
             "CONIN$", "dir/COM¹.txt", "dir/LPT².log", "con .tex",
         ] {
@@ -2783,24 +2788,24 @@ mod tests {
     fn snapshot_stages_binary_assets_and_authoritative_main_without_original_paths() {
         let snapshot = Snapshot::new("authoritative main", "chapters/document.tex".into(), vec![
             NativeTexFile { path: "chapters/document.tex".into(), bytes: vec![0, 255] },
-            NativeTexFile { path: "assets/data.bin".into(), bytes: vec![0, 255, 128, 13, 10] },
+            NativeTexFile { path: "build/data.bin".into(), bytes: vec![0, 255, 128, 13, 10] },
             NativeTexFile { path: "local.sty".into(), bytes: b"raw unsaved style".to_vec() },
         ]).unwrap();
         let mut changed_main = snapshot.clone();
         changed_main.files.insert(snapshot.main_file.clone(), b"next main".to_vec());
         assert!(snapshot.dependencies_equal(&changed_main));
-        changed_main.files.insert("assets/data.bin".into(), vec![1]);
+        changed_main.files.insert("build/data.bin".into(), vec![1]);
         assert!(!snapshot.dependencies_equal(&changed_main));
         let session = Session::create_snapshot(snapshot).unwrap();
         assert_eq!(std::fs::read_to_string(session.root.join("chapters/document.tex")).unwrap(), "authoritative main");
-        assert_eq!(std::fs::read(session.root.join("assets/data.bin")).unwrap(), vec![0, 255, 128, 13, 10]);
-        assert!(!std::fs::symlink_metadata(session.root.join("assets/data.bin")).unwrap().file_type().is_symlink());
+        assert_eq!(std::fs::read(session.root.join("build/data.bin")).unwrap(), vec![0, 255, 128, 13, 10]);
+        assert!(!std::fs::symlink_metadata(session.root.join("build/data.bin")).unwrap().file_type().is_symlink());
     }
 
     #[test]
     fn pdf_registry_requires_current_exact_provenance_and_build_containment() {
         let session = Session::create("raw").unwrap();
-        let build = session.root.join("build");
+        let build = session.build_dir();
         std::fs::create_dir(&build).unwrap();
         let pdf = build.join("layout-7.pdf");
         std::fs::write(&pdf, b"%PDF-unit-test-only").unwrap();
@@ -2814,7 +2819,8 @@ mod tests {
         assert_eq!(session.pdf(3, 7).unwrap(), b"%PDF-unit-test-only");
         assert_eq!(session.pdf(2, 7).unwrap_err().code, "revision_mismatch");
         assert_eq!(session.pdf(3, 6).unwrap_err().code, "revision_mismatch");
-        let outside = session.root.join("outside.pdf");
+        let outside = session.root.join("build").join("asset.pdf");
+        std::fs::create_dir(outside.parent().unwrap()).unwrap();
         std::fs::write(&outside, b"%PDF-unit-test-only").unwrap();
         lock(&session.messages).receive(json!({"event": "LayoutUpdate",
             "versions": {"source_revision": 3, "layout_version": 8},
@@ -2838,8 +2844,8 @@ mod tests {
         let other = Session::create("another project").unwrap();
         let outside = other.root.join("outside.pdf");
         std::fs::write(&outside, b"%PDF-unit-test-only").unwrap();
-        std::fs::create_dir(session.root.join("build")).unwrap();
-        let link = session.root.join("build").join("link.pdf");
+        std::fs::create_dir(session.build_dir()).unwrap();
+        let link = session.build_dir().join("link.pdf");
         std::os::unix::fs::symlink(outside, &link).unwrap();
         assert_eq!(session.read_pdf(&link).unwrap_err().code, "pdf_resource");
     }
