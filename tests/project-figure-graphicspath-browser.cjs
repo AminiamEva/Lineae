@@ -47,7 +47,12 @@ async function runProject(browser, url, {name, source, imageName, expectedPath, 
     window.showDirectoryPicker = async () => dir;
   }, {name, source, pixel: pixel.toString('base64'), imageName});
   await page.locator('#project-open').click();
-  await page.waitForFunction(() => document.querySelector('.document-page') && document.querySelector('.ProseMirror'));
+  await page.waitForFunction(() => {
+    const tree = document.querySelector('.project-tree');
+    const listed = tree && [...tree.querySelectorAll('[data-file-id]')].some(node => node.textContent.includes('main.tex'));
+    const text = document.querySelector('.ProseMirror')?.textContent ?? '';
+    return listed && text.includes('Body text before the figure.');
+  }, null, {timeout: 20000});
   await page.evaluate(({imageName}) => {
     const paper = document.querySelector('.ProseMirror');
     const rect = paper.getBoundingClientRect();
@@ -90,4 +95,4 @@ async function runProject(browser, url, {name, source, imageName, expectedPath, 
     await browser.close();
     server.close();
   }
-})().catch(error => { console.error(error); process.exitCode = 1; server.close(); });
+})().catch(error => { console.error(error); process.exitCode = 1; });

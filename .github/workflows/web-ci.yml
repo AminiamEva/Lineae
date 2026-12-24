@@ -227,7 +227,7 @@ jobs:
           node tests/xe-page-parity-browser.cjs
       - name: Wrapfigure layout parity
         if: inputs.editor_regressions
-        run: node tests/wrapfigure-layout-browser.cjs
+        run: WRAPFIGURE_PORTABLE=1 node tests/wrapfigure-layout-browser.cjs
       - name: Project figure graphicspath placement
         if: inputs.editor_regressions
         run: node tests/project-figure-graphicspath-browser.cjs
