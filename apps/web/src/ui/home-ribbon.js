@@ -458,9 +458,8 @@ export function buildHomeRibbon(panel,{actions = {},documentClass = 'article'} =
   const colorSlot = document.createElement('span');
   colorSlot.className = 'rb-color-slot';
   fontActions.append(colorSlot);
-  refs.circled = button({iconName:'circledChar',zh:'带圈字符',en:'Enclosed character',hintZh:'给字符添加圆圈',hintEn:'Enclose the character in a circle',action:run('circled')});
   refs.characterBorder = button({iconName:'charBorder',zh:'字符边框',en:'Character border',hintZh:'给选区文字加边框（\\fbox）',hintEn:'Put a border around the selected text (\\fbox)',action:run('characterBorder'),sourceAction:'box'});
-  fontActions.append(refs.characterBorder,refs.circled);
+  fontActions.append(refs.characterBorder);
   const sizeTools = fontControlsRow;
   sizeTools.classList.add('rb-size-tools');
   refs.fontGrow = button({iconName:'fontGrow',zh:'增大字号',en:'Increase font size',hintZh:'按步长增大字号',hintEn:'Increase the font size by one step',action:run('fontGrow')});

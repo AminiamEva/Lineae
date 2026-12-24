@@ -8324,9 +8324,8 @@ function syncHomeToolbar() {
   pressed(homeRibbon.refs.subscript,editor.isActive('subscript'));
   pressed(homeRibbon.refs.superscript,editor.isActive('superscript'));
   pressed(homeRibbon.refs.highlight,Boolean(editor.getAttributes('textStyle').backgroundColor));
-  pressed(homeRibbon.refs.circled,editor.isActive('circled'));
   const textBlocked=Boolean(activeMath());
-  for (const name of ['bold','italic','underline','strike','subscript','superscript','clearFormatting','characterBorder','highlight','circled','fontGrow','fontShrink']) {
+  for (const name of ['bold','italic','underline','strike','subscript','superscript','clearFormatting','characterBorder','highlight','fontGrow','fontShrink']) {
     if (homeRibbon.refs[name]) homeRibbon.refs[name].disabled=textBlocked;
   }
   pressed(homeRibbon.refs.bullets,editor.isActive('bulletList'));
