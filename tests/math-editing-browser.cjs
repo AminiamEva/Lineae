@@ -594,9 +594,16 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
     assert.equal(await align.evaluate(field=>field.parentElement.dataset.latex),alignment.replace('x&','y&'));
 
     await openTex('xe-boxed','\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\[\\boxed{x+y}\\]\n\\end{document}\n');
-    const box=page.locator('.math-display math-field .ML__box').first();
-    await box.waitFor();
-    assert.ok(await box.evaluate(el=>parseFloat(getComputedStyle(el).borderTopWidth)>0),
+    // MathLive can replace its inner DOM between resolving a locator and
+    // reading its style. Sample the first rendered box in the live field.
+    const box=await page.waitForFunction(()=>{
+      const field=document.querySelector('.math-display math-field');
+      if(field?.value!=='\\boxed{x+y}')return null;
+      const rule=field.shadowRoot?.querySelector('.ML__box');
+      return rule?.getBoundingClientRect().height
+        ? {width:parseFloat(getComputedStyle(rule).borderTopWidth)} : null;
+    });
+    assert.ok((await box.jsonValue()).width>0,
       'The Xe fraction override must preserve the visible amsmath box rule');
     const mixed=await readFile('tests/fixtures/chinese/math-mixed.tex','utf8');
     for(const [name,size] of [['article',10],['report',11],['book',12]]){
