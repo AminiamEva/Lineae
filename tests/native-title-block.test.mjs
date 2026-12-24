@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {literalTitleValue,nativeTitleSource,writeNativeTitleField} from '../apps/web/latex/document-metadata.mjs';
+import {literalTitleValue,nativeTitleSource,writeDocumentMetadata,writeNativeTitleField} from '../apps/web/latex/document-metadata.mjs';
 import {measuredTitleBoxes} from '../apps/web/src/ui/native-title-block.mjs';
 import {escapeText} from '../apps/web/latex/inline.mjs';
 import {DEFAULT_DOCUMENT_SOURCE} from '../apps/web/src/editor/default-document.mjs';
@@ -32,6 +32,15 @@ test('BOM, local CRLF, commented metadata, body, and TeX date spelling survive e
   assert.equal(apply(source,'date','Dec 4'),source.replace('\\today','Dec 4'));
   assert.equal(nativeTitleSource(source).fields.author,null);
 });
+test('title edits preserve a literal declaration at the beginning of the body',()=>{
+  const source=doc('% authoring note','\\title % keep this annotation\r\n {Initial}\\author{Example}\r\n\\date{}\r\n\\maketitle\r\n\r\nBody.');
+  const edit=writeDocumentMetadata(source,'title','Revised');
+  assert.equal(edit.draft,source.replace('{Initial}','{Revised}'));
+  assert.equal(edit.change.from,source.indexOf('Initial'));
+  assert.equal(edit.change.insert,'Revised');
+  assert.equal(edit.addMaketitle,false);
+});
+
 test('ambiguous metadata, conditional declarations and indirect sources stay untouched',()=>{
   for(const preamble of ['\\iffalse\\date{inactive}\\fi','\\ifdefined\\foo\\title{a}\\else\\title{b}\\fi',
     '\\title{one}\\title{two}','\\author[short]{long}','\\input{other}',

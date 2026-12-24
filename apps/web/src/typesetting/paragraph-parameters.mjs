@@ -1,5 +1,7 @@
 import {sourceStructure,staticCommands} from '../../latex/source-structure.mjs';
 import {inlinePackageConfiguration,paragraphPackageConfiguration} from '../../latex/packages.mjs';
+import {classDeclaration} from '../../latex/counter-profile.mjs';
+import {namedFontSizes} from '../../latex/typeset-layout.mjs';
 import {KAI_MING_PUNCT,LONG_PUNCT,MIDDLE_PUNCT} from './cjk-characters.mjs';
 
 export function usesCtex(preamble, commands = [...sourceStructure(preamble)].filter(t => t.topLevel && t.kind === 'command')) {
@@ -274,15 +276,35 @@ const PARAGRAPH_DEFAULTS={pretolerance:100,tolerance:200,linePenalty:10,hyphenPe
 // keeps assignments in \def bodies, conditionals and package options out.
 export function paragraphParameters(source,base=null,staticOnly=false){
  const text=stripComments(source);
- const starts=staticOnly?new Set([...staticCommands(text)].map(token=>token.index)):null;
- const matches=pattern=>[...text.matchAll(pattern)].filter(match=>!starts||starts.has(match.index));
- const read=name=>{const match=matches(new RegExp('\\\\'+name+'\\s*(?:=\\s*)?(-?\\d+)\\b','g')).at(-1);return match?Number(match[1]):undefined;};
+ const commands=staticOnly||/\\(?:documentclass|sloppy|fussy)\b/.test(text)?[...staticCommands(text)]:[];
+ const starts=new Set(commands.map(token=>token.index));
+ const matches=(pattern,after=null)=>[...text.matchAll(pattern)].filter(match=>
+  (after===null||match.index>after)&&((!staticOnly&&after===null)||starts.has(match.index)));
+ const read=(name,after=null)=>{
+  const match=matches(new RegExp('\\\\'+name+'\\s*(?:=\\s*)?(-?\\d+)\\b','g'),after).at(-1);
+  return match?Number(match[1]):undefined;
+ };
  const dimension='-?(?:\\d*\\.)?\\d+\\s*(?:sp|pt|pc|in|bp|cm|mm|em|ex)';
- const glue=name=>{const assignment=new RegExp('\\\\'+name+'\\s*(?:=\\s*)?('+dimension+')(?:\\s+plus\\s+('+dimension+'))?(?:\\s+minus\\s+('+dimension+'))?','g');const match=matches(assignment).at(-1);return match?{width:match[1],stretch:match[2]??'0pt',shrink:match[3]??'0pt'}:undefined;};
+ const glue=name=>{
+  const assignment=new RegExp('\\\\'+name+'\\s*(?:=\\s*)?('+dimension+')(?:\\s+plus\\s+('+dimension+'))?(?:\\s+minus\\s+('+dimension+'))?','g');
+  const match=matches(assignment).at(-1);
+  return match?{width:match[1],stretch:match[2]??'0pt',shrink:match[3]??'0pt'}:undefined;
+ };
+ // The stock classes run \sloppy while processing the twocolumn class option.
+ const classToken=commands.find(token=>token.value==='\\documentclass');
+ const declared=classToken&&classDeclaration(text.slice(classToken.index));
+ const twoColumnDefault=declared?.options.includes('twocolumn')&&/^(?:article|report|book)$/.test(declared.rawClassName);
+ const mode=commands.findLast(token=>token.value==='\\sloppy'||token.value==='\\fussy'||(twoColumnDefault&&token===classToken));
+ const fussy=mode?.value==='\\fussy',afterMode=mode?.index??null;
  const exceptions=new Map(base?.exceptions??[]);for(const match of matches(/\\hyphenation\s*\{([^}]*)\}/g))for(const entry of match[1].trim().split(/\s+/))exceptions.set(entry.replaceAll('-','').toLowerCase(),entry.split('-'));
  const spacing=matches(/\\(nonfrenchspacing|frenchspacing)\b/g).at(-1)?.[1];
  const value=(key,found)=>found!==undefined?found:base?.[key]!==undefined?base[key]:PARAGRAPH_DEFAULTS[key];
- const emergencyGlue=glue('emergencystretch');
+ let modeEmergency=fussy?'0pt':'3em';
+ if(mode&&mode===classToken){
+  // The class evaluates this dimension once in its initial normal-size font.
+  const declaration='\\documentclass['+declared.classOptionsRaw+']{'+declared.rawClassName+'}';
+  modeEmergency=(3*namedFontSizes(declaration).normalsize).toFixed(5)+'pt';
+ }
  // parskip rewrites \parfillskip before the first paragraph. A later explicit
  // \parfillskip assignment wins; otherwise the package leaves 0pt plus 1fil
  // (no parfill), 30pt plus 1fil (bare parfill) or the given width.
@@ -303,10 +325,14 @@ export function paragraphParameters(source,base=null,staticOnly=false){
     resolvedInline.lettrine.loaded;
   const inlinePackages=inlineLoaded||!base?.inlinePackages?resolvedInline:base.inlinePackages;
   const result={...(base??{})};
- for(const [key,name] of Object.entries({pretolerance:'pretolerance',tolerance:'tolerance',linePenalty:'linepenalty',hyphenPenalty:'hyphenpenalty',exHyphenPenalty:'exhyphenpenalty',adjDemerits:'adjdemerits',doubleHyphenDemerits:'doublehyphendemerits',finalHyphenDemerits:'finalhyphendemerits',leftHyphenMin:'lefthyphenmin',rightHyphenMin:'righthyphenmin'}))result[key]=value(key,read(name));
+ for(const [key,name] of Object.entries({pretolerance:'pretolerance',linePenalty:'linepenalty',hyphenPenalty:'hyphenpenalty',exHyphenPenalty:'exhyphenpenalty',adjDemerits:'adjdemerits',doubleHyphenDemerits:'doublehyphendemerits',finalHyphenDemerits:'finalhyphendemerits',leftHyphenMin:'lefthyphenmin',rightHyphenMin:'righthyphenmin'}))result[key]=value(key,read(name));
+ result.tolerance=read('tolerance',afterMode)??(mode?(fussy?PARAGRAPH_DEFAULTS.tolerance:9999):value('tolerance'));
  result.frenchSpacing=spacing===undefined?value('frenchSpacing',undefined):spacing==='frenchspacing';
  result.spaceSkip=value('spaceSkip',glue('spaceskip'));
- result.emergency=value('emergency',emergencyGlue?.width);
+ const emergencyPattern=new RegExp('\\\\(?:emergencystretch\\s*(?:=\\s*)?('+dimension+')|'+
+  'setlength\\s*\\{\\s*\\\\emergencystretch\\s*\\}\\s*\\{\\s*('+dimension+')\\s*\\})','g');
+ const emergency=matches(emergencyPattern,afterMode).at(-1);
+ result.emergency=emergency?.[1]??emergency?.[2]??(mode?modeEmergency:value('emergency'));
   result.parfillskip=parfillskip;
   result.exceptions=exceptions;
   result.inlinePackages=inlinePackages;

@@ -100,6 +100,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
     const widthNumber = page.locator('.image-tools .image-line input').nth(0);
     const heightNumber = page.locator('.image-tools .image-line input').nth(1);
     const scale = page.locator('.image-tools input[aria-label="Scale"]');
+    assert.ok(await widthNumber.evaluate(element => element.getBoundingClientRect().width) >= 53, 'dimension number inputs are 10px wider');
     assert.equal(await page.getByLabel('Keep aspect ratio').isChecked(), true);
     await widthNumber.fill('0.6');
     await widthNumber.dispatchEvent('input');
@@ -116,7 +117,26 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
     assert.equal(await widthNumber.inputValue(), await heightNumber.inputValue(), 'scale 100% restores the natural size in both dimensions');
     assert.ok(Number(await widthNumber.inputValue()) > 0);
 
-    // Wrap text exposes the \centering control immediately after it.
+    // Relative widths cannot exceed the full text width and remain editable.
+    const widthUnit = page.locator('.image-tools .image-line select').nth(0);
+    const imageAttrs = () => page.locator('.ProseMirror').evaluate(element => element.editor.getJSON().content.find(node => node.type === 'documentImage').attrs);
+    await widthUnit.selectOption('\\textwidth');
+    await widthNumber.fill('5');
+    await widthNumber.dispatchEvent('input');
+    assert.equal(await widthNumber.inputValue(), '1');
+    assert.equal((await imageAttrs()).width, '1\\textwidth', 'width above 1\\textwidth is clamped');
+    await widthNumber.fill('0.25');
+    await widthNumber.dispatchEvent('input');
+    assert.equal((await imageAttrs()).width, '0.25\\textwidth', 'a smaller width can still be entered');
+    await widthNumber.fill('0.2');
+    await widthNumber.dispatchEvent('input');
+    await widthNumber.click();
+    await page.keyboard.press('End');
+    await page.keyboard.type('5');
+    assert.equal(await widthNumber.inputValue(), '0.25', 'typing appends without the live update resetting the focused field');
+    assert.equal((await imageAttrs()).width, '0.25\\textwidth');
+
+    // Wrap text exposes the centered control immediately after it.
     const wrapText = page.getByLabel('Wrap text');
     const centerWrap = page.getByLabel('Center in wrap');
     for (const label of ['Center in wrap','Wrap side','Wrap width','Overhang','Wrapped lines']) {
@@ -134,6 +154,23 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
     assert.equal(wrapAttrs.wrap, true);
     assert.equal(wrapAttrs.centered, true);
     assert.equal(wrapAttrs.align, 'center');
+    const wrapNumber = page.getByLabel('Wrap width', { exact: true });
+    const wrapUnit = page.getByLabel('Wrap width unit', { exact: true });
+    assert.equal(await centerWrap.evaluate(element => element.closest('label').textContent), 'Center in wrap', 'wrap centering label omits the serialized command');
+    assert.equal(await wrapNumber.evaluate(element => element.type), 'number', 'wrap width uses the shared number input');
+    assert.equal(await wrapNumber.evaluate(element => element.getBoundingClientRect().width), 54, 'wrap width input uses the wider dimension size');
+    assert.equal(await wrapUnit.inputValue(), '\\textwidth');
+    await wrapNumber.fill('0.5');
+    await wrapNumber.dispatchEvent('input');
+    assert.equal((await imageAttrs()).wrapWidth, '0.5\\textwidth');
+    await wrapNumber.fill('5');
+    await wrapNumber.dispatchEvent('input');
+    assert.equal(await wrapNumber.inputValue(), '1');
+    assert.equal((await imageAttrs()).wrapWidth, '1\\textwidth', 'wrap width above 1\\textwidth is clamped');
+    await wrapUnit.selectOption('cm');
+    await wrapNumber.fill('4');
+    await wrapNumber.dispatchEvent('input');
+    assert.equal((await imageAttrs()).wrapWidth, '4cm', 'wrap width keeps its unit separate');
     const gaps = await imageNode.evaluate(figure => {
       const outer = figure.getBoundingClientRect();
       const frame = figure.querySelector('.document-image-frame').getBoundingClientRect();

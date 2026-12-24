@@ -2,7 +2,7 @@ import {displayEnvironment,subequationsParts} from '../../latex/math-environment
 import {serialize} from './latex-codec.js';
 import {mathSpan,withoutPlaceholders} from '../../latex/math-delimiters.mjs';
 import {groupEnd} from '../../latex/source-structure.mjs';
-import {ignoredInlineLayoutAt,footnoteAt,textCommands} from '../../latex/inline.mjs';
+import {ignoredInlineLayoutAt,footnoteAt,textCommandAt} from '../../latex/inline.mjs';
 
 // Map only source tokens whose rendered spelling can be checked against the
 // entire old paragraph. Offsets inside a rewritten TeX token have no owner.
@@ -17,6 +17,7 @@ export function proseSpelling(raw,target,children=[]) {
   while((match=tokens.exec(raw))){
     const {index}=match;
     let token=match[0],end=tokens.lastIndex;
+    const textCommand=token[0]==='\\'&&textCommandAt(raw.slice(index));
     let value=token;
     // Preserve formulas, references and other unchanged inline nodes verbatim.
     // Their contents can use the same commands as prose with different meaning.
@@ -43,12 +44,12 @@ export function proseSpelling(raw,target,children=[]) {
     }else if(/^\\(?:noindent|indent)(?![A-Za-z])/.test(token) &&
              !normalized.trim() && target.startsWith(token.match(/^\\[A-Za-z]+/)[0]+' ')){
       value=token.match(/^\\[A-Za-z]+/)[0]+' ';
-    }else if(token[0]==='\\' && Object.hasOwn(textCommands,token.slice(1))){
+    }else if(textCommand){
       // The importer records a textCommand mark and the codec adds {} even
       // when the author used delimiter space or punctuation. Own that
       // delimiter with the command, never with the next editable word.
       value=token+'{}';
-      token+=/^(?:\{\}|[ \t]+)/.exec(raw.slice(end))?.[0]??'';
+      token=textCommand[0];
       end=tokens.lastIndex=index+token.length;
     }else if(token[0]==='\\' && ignoredInlineLayoutAt(token)){
       const ignored=ignoredInlineLayoutAt(raw.slice(index));

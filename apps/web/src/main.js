@@ -11,7 +11,7 @@ import {decodeProse} from './editor/native-text/prose-runs.mjs';
 import {equalGridColumns,resizeGridColumns,tableStyleParts,writeTableStyle} from '../latex/table-styles.mjs';
 import {nativeMathCommandNames,nativeOperatorBody,projectMath} from './editor/native-math/source.mjs';
 import {nativeMathContext} from './editor/native-math/resolve.mjs';
-import {documentMetadata,literalTitleValue,writeDocumentMetadata,nativeTitleSource,writeNativeTitleField} from '../latex/document-metadata.mjs';
+import {bodyTitleFields,documentMetadata,literalTitleValue,writeDocumentMetadata,nativeTitleSource,writeNativeTitleField} from '../latex/document-metadata.mjs';
 import {expandDateTimeMacros,normalizeClock,readDateTimeProfile,setDateTimeProfile} from '../latex/date-time.mjs';
 import {isUnicodeLatex,resolvePackages,resolveTheoremDeclarations} from '../latex/packages.mjs';
 import {referenceAt} from '../latex/reference-commands.mjs';
@@ -25,7 +25,7 @@ import {savedBoxCommand} from '../latex/text-environments.mjs';
 import {pictureNodeView} from './editor/picture-view.mjs';
 import {insertTableSourceColumn,insertTableSourceRow,mergeTableSourceCells,mergeTableSourceRows,removeTableSourceColumn,removeTableSourceRow,splitTableSourceCell,splitTableSourceRowspan} from '../latex/tabularx.mjs';
 import {editTblrColumn,editTblrRow,mergeTblrCells,mergeTblrRows,splitTblrCell} from '../latex/tblr.mjs';
-import {fitCellTikz,rasterDrawingRanges,tikzDrawingRanges} from '../latex/images.mjs';
+import {fitCellTikz,isCaptionOnlyFigure,rasterDrawingRanges,tikzDrawingRanges} from '../latex/images.mjs';
 import {headingAt} from '../latex/headings.mjs';
 import {desktopEngineToggle,loadLegacyMath,nativeOnlyAcceptance,nativeWorkspaceRequested} from './editor/native-surface/acceptance-mode.mjs';
 import {sameTable} from './editor/native-surface/document-session.mjs';
@@ -133,14 +133,16 @@ import {
   projectAssets,
   readBibliographyMetadata,
   rememberAsset,
+  resolveGraphicsAsset,
   resolveImageAsset,
+  setProjectAssetPersister,
   setProjectAssets,
   writeBibliographyMetadata,
 } from './editor/project-assets.js';
 import { buildProjectZip, safeProjectPath } from './editor/project-zip.mjs';
 import { documentResourceReferences, projectResourceReferences, readsProjectReferences } from './project/resource-references.mjs';
 import {
-  attachedPackagePaths, graphicsReferenceConfiguration, literalGraphicsReferences, referenceFilePath, resolveGraphicsReference,
+  attachedPackagePaths, graphicsOutputDirectory, graphicsReferenceConfiguration, literalGraphicsReferences, referenceFilePath, resolveGraphicsReference,
 } from './project/reference-paths.mjs';
 import { scanDependencies } from './project/dependencies.mjs';
 import { isTheoremKind, registerTheoremKinds, theoremKindTitle, theoremNames, setTheoremSource, setRestatableSource } from '../latex/theorem.mjs';
@@ -305,8 +307,10 @@ const PageBreak = Node.create({
   group:'block',
   atom:true,
   selectable:true,
-  parseHTML:()=>[{tag:'div[data-page-break]'}],
-  renderHTML:()=>['div',{'data-page-break':'','class':'page-break'}],
+  addAttributes:()=>({sourceCommand:{default:null}}),
+  parseHTML:()=>[{tag:'div[data-page-break]',getAttrs:element=>({sourceCommand:element.dataset.pageBreakSource??null})}],
+  renderHTML:({node})=>['div',{'data-page-break':'',class:'page-break',
+    ...(node.attrs.sourceCommand&&{'data-page-break-source':node.attrs.sourceCommand})}],
 });
 function withoutModShortcuts(extension) {
   return extension.extend({
@@ -1506,7 +1510,7 @@ editor=new Editor({
     scrollThreshold:{get top(){return paperScrollTop();},right:0,bottom:0,left:0},
     scrollMargin:{get top(){return paperScrollTop()+5;},right:5,bottom:5,left:5},
   },
-  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,DateCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable,TableRow,TableCell,TableHeader,TblrSource,TabularxSource,NiceMatrixSource,TabbingSource,Raw,RawInline,DocumentImage,TheoremBlock,TheoremReplay,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:()=>projectCitationLookup??citationLibrary,preview:()=>({style:paper.dataset.citationStyle||null})}),Footnote,MarginNote,Label,Index,Acronym,AcronymList,Glossary,GlossaryList,Subfigures,TableOfContents,ListOfFigures,ListOfTables,ListOfAlgorithms,Shortcuts],
+  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,DateCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable,TableRow,TableCell,TableHeader,TblrSource,TabularxSource,NiceMatrixSource,TabbingSource,Raw,RawInline,DocumentImage.configure({resolveAsset:resolveRenderedGraphic}),TheoremBlock,TheoremReplay,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:()=>projectCitationLookup??citationLibrary,preview:()=>({style:paper.dataset.citationStyle||null})}),Footnote,MarginNote,Label,Index,Acronym,AcronymList,Glossary,GlossaryList,Subfigures,TableOfContents,ListOfFigures,ListOfTables,ListOfAlgorithms,Shortcuts],
   content:'<p></p>',
 });
 const codeAssistOptions={
@@ -1673,7 +1677,7 @@ function syncTableAttributes() {
     table.dataset.arrayStretch=String(node.attrs.arrayStretch??1);
     table.dataset.tableScale=String(node.attrs.tableScale??1);
     table.dataset.tableFontSize=node.attrs.fontSize??'';
-    if(node.attrs.captionEnabled)table.dataset.captionEnabled='true';
+    if(node.attrs.captionEnabled||node.attrs.caption!=null)table.dataset.captionEnabled='true';
     else delete table.dataset.captionEnabled;
     table.style.setProperty('--table-line-width',node.attrs.ruleWidth??node.attrs.borderWidth??'0.4pt');
     table.style.setProperty('--table-array-stretch',String(node.attrs.arrayStretch??1));
@@ -1711,6 +1715,7 @@ installTableResize(editor);
 installImageDrop(editor,paper);
 const documentFind = installDocumentFind(editor,{reveal:revealNativeSearchResult,
   scroll:scrollDocumentMatch,focusDocument:()=>nativeTexPreview?.focusInput?.(),
+  revealCaption:revealCaptionMatch,
   onShow:()=>{sourceView.hideFind();projectExplorer?.hidePanels();}});
 const documentOutline = installDocumentOutline(editor);
 const tools=document.querySelector('#insert');
@@ -2406,7 +2411,13 @@ editor.on('update', ({transaction}) => {
     projection=paragraph.projection;
     if(projectExplorer?.active)projectExplorer.changed();
     if(!sourceView.hidden)sourceView.error('');
-    if(documentParts.start!==previousPreamble){
+    const bodyTitleChanged=transaction.steps.some((step,index)=>{
+      const before=transaction.docs[index], position=step.from;
+      if(!Number.isInteger(position)||position<0||position>=before.content.size)return false;
+      const node=before.nodeAt(position);
+      return node?.type.name==='layoutCommand'&&/^\\(?:title|author|date)(?![A-Za-z@])/.test(node.attrs.command);
+    });
+    if(bodyTitleChanged||documentParts.start!==previousPreamble){
       renderMeta();
       if(transaction.doc.attrs.layoutPreamble!==transaction.before.attrs.layoutPreamble){
         pageSetup=readPageSetup(documentParts.start);applyPageSetup();
@@ -2628,6 +2639,31 @@ function updateNativeLayout(transform){
   const projected=sourceProjection(draft,tr.doc.toJSON(),{fragment});
   if(projected)dispatchNativeParagraphChange(state,tr,before,draft,change,projected);
 }
+let renderedGraphics;
+function resolveRenderedGraphic(reference,preamble) {
+  if(!preamble?.includes('\\graphicspath') || !isUnicodeLatex(activeEngine))
+    return resolveGraphicsAsset(reference);
+  const project=projectExplorer?.model;
+  // The composed main document and its inclusions share a compilation
+  // directory. A detached editor view can have a different compiler entry.
+  if(project&&project.activeFileId!==project.mainFileId)return resolveGraphicsAsset(reference);
+  const ownerPath=project?.file(project.mainFileId)?.path??null,engine=activeEngine;
+  if(renderedGraphics?.preamble!==preamble || renderedGraphics?.engine!==engine || renderedGraphics?.ownerPath!==ownerPath)
+    renderedGraphics={preamble,engine,ownerPath,config:graphicsReferenceConfiguration(preamble,{ownerPath,engine})};
+  const {config}=renderedGraphics;
+  if(!config.graphicspath?.length || !config.supported || config.extensionsDynamic || config.rulesDynamic)
+    return resolveGraphicsAsset(reference);
+  const asset=resolveGraphicsAsset(reference,{ownerPath,config,
+    hasProjectAsset:project && (path=>{
+      const file=project.files.get(path);
+      return Boolean(file && !file.missing);
+    }),
+  });
+  // A declared rule can require a different input file or a conversion.
+  return asset.path && (asset.status!=='resolved' || asset.rule?.driverDefault===false)
+    ? {...asset,file:null} : asset;
+}
+
 function applyPageSetup(){
   const context=projectFileKind==='tex'?projectPageContext(projectExplorer?.model,documentParts.start,activeEngine):{preamble:documentParts.start};
   const layoutPreamble=context.preamble;
@@ -2830,8 +2866,11 @@ let documentAuthored=true;
 let importedSource=null;
 let importedSnapshot=null;
 let verifiedRichSource=null;
+function metadataField(key,bodyTitle=bodyTitleFields(documentParts)) {
+  return bodyTitle?.[key]??documentMetadata(documentParts.start,key);
+}
 function readMeta(key) {
-  return documentMetadata(documentParts.start,key)?.value??'';
+  return metadataField(key)?.value??'';
 }
 let blankTitleGeneration=-1,titleContextCache=null;
 function nativeTitleContext(){
@@ -2864,7 +2903,7 @@ async function editMetadata(key,label) {
   if(field && sourceView.hidden && !nativeTexPreview?.hasNativeTextFocus?.() && (!field.isEditable || !plain)){
     if(field.isEditable){field.commands.selectAll();field.view.focus();}
     else{
-      const range=documentMetadata(documentParts.start,key);
+      const range=metadataField(key);
       setSourceMode(true);
       if(range)sourceView.select(range.from,range.to);
     }
@@ -2877,7 +2916,7 @@ async function editMetadata(key,label) {
   const focus=document.activeElement;
   const value=await askText(label,initial);
   if(generation!==documentGeneration)return;
-  if(value!==null&&(value!==current||(key==='date'&&!documentMetadata(documentParts.start,key))))writeMeta(key,value);
+  if(value!==null&&(value!==current||(key==='date'&&!metadataField(key))))writeMeta(key,value);
   if(key==='date'&&document.activeElement===document.body){
     if(focus===metaDate&&!metaDate.hidden)metaDate.focus({preventScroll:true});
     else if(sourceView.hidden)editor.view.focus();
@@ -2903,6 +2942,18 @@ function applyMetadataEdit(before,edited) {
     editor.view.dispatch(editor.state.tr.setDocAttribute('layoutPreamble',documentParts.start).setMeta('addToHistory',false));
   const {state}=editor;
   const tr=state.tr.setDocAttribute('layoutPreamble',edited.preamble);
+  if(edited.bodyField){
+    const {command,commandFrom,commandTo}=edited.bodyField;
+    const owners=[];
+    state.doc.forEach((node,pos)=>{
+      if(node.type.name==='layoutCommand'&&node.attrs.command===command)owners.push({node,pos});
+    });
+    if(owners.length!==1)return false;
+    const [{node,pos}]=owners;
+    const {from,to,insert}=edited.change;
+    const updated=before.slice(commandFrom,from)+insert+before.slice(to,commandTo);
+    tr.setNodeMarkup(pos,null,{...node.attrs,command:updated});
+  }
   if(edited.addMaketitle){
     let position=0;
     if(edited.maketitleAfterAbstract){
@@ -3009,10 +3060,11 @@ function metaDisplay(raw){
   return nodes.some(node=>node.type==='raw')?raw:nodes.map(text).join('');
 }
 function renderMeta() {
-  const title=readMeta('title');
+  const bodyTitle=bodyTitleFields(documentParts);
+  const title=metadataField('title',bodyTitle)?.value??'';
   metadataEditors.title.setSource(title,documentGeneration,documentParts.start);
-  metadataEditors.author.setSource(readMeta('author'),documentGeneration,documentParts.start);
-  const rawDate=documentMetadata(documentParts.start,'date')?.value??(title?'\\today':'');
+  metadataEditors.author.setSource(metadataField('author',bodyTitle)?.value??'',documentGeneration,documentParts.start);
+  const rawDate=metadataField('date',bodyTitle)?.value??(title?'\\today':'');
   const expandedDate=expandDateTimeMacros(rawDate,dateTimeProfile(),normalizeClock());
   const dynamic=expandedDate!==rawDate;
   const date=(literalTitleValue(expandedDate)??expandedDate).trim();
@@ -3190,8 +3242,9 @@ function load(text, markSaved = true, preserveSourceHistory = false,
   let target=richState?.doc;
   if(!target){
     const macroCommands=staticMacroCommands(context);
+    const bodyTitle=bodyTitleFields(parsed);
     const content=parsed.blocks.flatMap(block=>{
-      const nodes=importEditorBlocks(block,{documentClass,environmentDefinitions,engine:activeEngine,colors,macroCommands,
+      const nodes=importEditorBlocks(block,{documentClass,environmentDefinitions,engine:activeEngine,colors,macroCommands,bodyTitle,
         ...(acronymContext&&{acronym:acronymContext}),...(glossaryContext&&{glossary:glossaryContext})});
       colors=bodyColorContext(block,colors);
       return nodes;
@@ -5718,6 +5771,38 @@ function insertNativeDrawing(source,preambleLines){
   if(result)nativeTexPreview.refocusTextInput();
   return result;
 }
+function projectFigureDirectory(project){
+  if(!project)return '';
+  const ownerPath=project.file(project.mainFileId)?.path??null;
+  return graphicsOutputDirectory(projectLayoutPreamble(project,documentParts.start,activeEngine),{ownerPath});
+}
+async function ensureProjectDirectory(project,directory){
+  if(!directory)return;
+  let prefix='';
+  for(const part of directory.split('/')){
+    if(!part)continue;
+    prefix=prefix?prefix+'/'+part:part;
+    if(project.directories.includes(prefix)||project.files.has(prefix))continue;
+    await project.mkdir(prefix);
+  }
+}
+// Inserted figures belong on disk inside the project, not only in the
+// in-memory asset map. Place the file in the .tex \graphicspath directory (the
+// first literal entry, else the project root) and give the node the stored path.
+async function persistProjectImage(file,previousPath){
+  const project=projectExplorer?.model;
+  if(!project)return null;
+  const directory=projectFigureDirectory(project);
+  const occupied=new Set([...project.files.keys(),...project.directories].map(path=>path.toLowerCase()));
+  const path=availableImagePath(file,previousPath,name=>occupied.has(name.toLowerCase()),directory);
+  await ensureProjectDirectory(project,directory);
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  await project.importAsset(path,bytes);
+  if(projectExplorer?.model!==project)return null;
+  setProjectAssets(project);
+  return path;
+}
+setProjectAssetPersister(persistProjectImage);
 function insertDocumentImage(native=nativeParagraphFormattingActive()){
   if(!native)return insertLocalImage(editor);
   return insertNativeImages(false);
@@ -5735,10 +5820,11 @@ function insertNativeImages(grouped,replacement){
     const imported=[];
     let applied=false;
     try{
+      const directory=projectFigureDirectory(project);
       const occupied=new Set(project?[...project.files.keys(),...project.directories].map(path=>path.toLowerCase()):[]);
       const images=files.map(file=>{
         const path=availableImagePath(file,replacement?.imagePath,
-          name=>occupied.has(name.toLowerCase())||!project&&Boolean(resolveImageAsset(name)));
+          name=>occupied.has(name.toLowerCase())||!project&&Boolean(resolveImageAsset(name)),directory);
         occupied.add(path.toLowerCase());
         return {file,path};
       });
@@ -5749,6 +5835,7 @@ function insertNativeImages(grouped,replacement){
       const latex=serialize((grouped?subfigures.create(null,nodes):nodes[0]).toJSON()).trimEnd();
       const [node,...rest]=importBlocks(latex);
       if(node?.type!==(grouped?'subfigures':'documentImage')||rest.length)return;
+      if(project)await ensureProjectDirectory(project,directory);
       if(project)for(const {path,file} of images){
         const bytes=new Uint8Array(await file.arrayBuffer());
         if(!current())return;
@@ -6358,7 +6445,8 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
     const {node,open,close,initial}=prepared;
     const from=document.start.length;
     const eol=!document.end&&from===original.length?'':eolAt(original,from);
-    const insert=open+text+close+eol;
+    const bracketDisplay=display&&open==='\\['&&close==='\\]';
+    const insert=bracketDisplay?open+eol+text+eol+close+eol:open+text+close+eol;
     let draft=original.slice(0,from)+insert+original.slice(from),change={from,to:from,insert};
     const dependency=nativePackagePatch(original,text);
     if(dependency===false)return null;
@@ -6375,7 +6463,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
     const project=projectExplorer?.model;
     const path=project?.file(project.activeFileId).path;
     return dispatchNativeParagraphChange(state,tr,original,draft,change,projected)
-      ?{source:draft,offset:from+shift+open.length+initial,path}:null;
+      ?{source:draft,offset:from+shift+open.length+(bracketDisplay?eol.length:0)+initial,path}:null;
   },
   commitInitialText:(text,region,continuing=false)=>{
     if(region){
@@ -6572,8 +6660,21 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
     if(display){
       const head=first.local===0;
       const eol=paragraph.source.includes('\r\n')?'\r\n':'\n';
-      prefix=(head?'':eol+eol)+open;
-      suffix=close+(head?eol+eol:'');
+      if(open==='\\['&&close==='\\]'){
+        const before=paragraph.source.slice(0,first.docOffset),after=paragraph.source.slice(last.docOffset);
+        const lead=head||/(?:\r\n|\r|\n)$/.test(before)?'':eol;
+        let existing=0;
+        for(let at=0;at<after.length;){
+          if(after.startsWith('\r\n',at)){existing++;at+=2;}
+          else if(after[at]==='\n'||after[at]==='\r'){existing++;at++;}
+          else break;
+        }
+        prefix=lead+open+eol;
+        suffix=eol+close+eol.repeat(Math.max(0,2-existing));
+      }else{
+        prefix=(head?'':eol+eol)+open;
+        suffix=close+(head?eol+eol:'');
+      }
       const at=head?range.match.offset:range.match.offset+range.match.node.nodeSize;
       tr.insert(at,math);
       tr.setSelection(NodeSelection.create(tr.doc,at));
@@ -6982,6 +7083,49 @@ function nativeSourceBlockAt(position){
   const trail=region?doc.child(resolved.index(0)).attrs.trail:undefined;
   return {raw:block.raw,path,trail,source:text,from:base+block.from,to:base+block.to};
 }
+function revealCaptionMatch(match,{focus=true}={}){
+  if(!sourceView.hidden)return false;
+  const {caption}=match;
+  const dom=editor.view.nodeDOM(caption.position);
+  if(!dom)return false;
+  if(caption.kind==='table'){
+    let candidate=dom.previousElementSibling;
+    while(candidate&&!candidate.matches?.('.table-caption-widget'))candidate=candidate.previousElementSibling;
+    const text=candidate?.querySelector('.table-caption-text');
+    if(text){
+      text.classList.add('find-caption-current');
+      setTimeout(()=>text.classList.remove('find-caption-current'),1200);
+      text.scrollIntoView({block:'center',inline:'nearest'});
+      return true;
+    }
+    scrollDocumentMatch({from:caption.position});
+    return true;
+  }
+  const selector=caption.kind==='subfigures'
+    ? ':scope > .document-subfigures-caption .document-caption-text'
+    : ':scope > figcaption .document-caption-text';
+  const target=dom.querySelector(selector)??dom.querySelector('.document-caption-text');
+  if(!target)return false;
+  if(focus){
+    target.focus();
+    const text=target.textContent??'';
+    const start=Math.max(0,Math.min(text.length,caption.index));
+    const end=Math.min(text.length,start+match.text.length);
+    const node=target.firstChild;
+    if(node?.nodeType===3){
+      const range=document.createRange();
+      range.setStart(node,start);
+      range.setEnd(node,end);
+      const selection=window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    }
+  }
+  target.classList.add('find-caption-current');
+  setTimeout(()=>target.classList.remove('find-caption-current'),1200);
+  target.scrollIntoView({block:'center',inline:'nearest'});
+  return true;
+}
 function revealNativeSearchResult({from,to}){
   const paragraphs=nativeTexPreview?.nativeParagraphs?.();
   if(!paragraphs?.length)return false;
@@ -7378,7 +7522,13 @@ groupButton(tableGroup,'booktabs',()=>{if(editor.isActive('table'))editor.chain(
 groupButton(tableGroup,['题注','Caption'],async()=>{
   if(!editor.isActive('table'))return;
   const value=await askText(t('表格题注（LaTeX）','Table caption (LaTeX)'),editor.getAttributes('table').caption??'');
-  if(value!==null)editor.chain().focus(undefined,{scrollIntoView:false}).updateAttributes('table',{caption:value||null,centered:true,placement:editor.getAttributes('table').placement??'htbp'}).run();
+  if(value!==null){
+    const caption=value||null;
+    editor.chain().focus(undefined,{scrollIntoView:false}).updateAttributes('table',{
+      caption,captionEnabled:Boolean(caption),centered:true,
+      placement:editor.getAttributes('table').placement??'htbp',
+    }).run();
+  }
 });
 groupButton(tableGroup,'label',async()=>{
   if(!editor.isActive('table'))return;
@@ -7481,7 +7631,7 @@ function updateTableAttributes(patch,focus=true){
 function syncTableControls(){
   const attrs=editor.isActive('table')?editor.getAttributes('table'):null;
   const disabled=!attrs;
-  tableCaptionEnabled.checked=Boolean(attrs?.captionEnabled??(attrs?.caption!=null));
+  tableCaptionEnabled.checked=Boolean(attrs&&(attrs.captionEnabled||attrs.caption!=null));
   tableCaptionInput.disabled=disabled||!tableCaptionEnabled.checked;
   if(document.activeElement!==tableCaptionInput)tableCaptionInput.value=attrs?.caption??'';
   tableLeftRule.checked=Boolean(attrs?.leftRule);
@@ -8457,7 +8607,7 @@ editor.on('selectionUpdate',syncTableTab);
 editor.on('transaction',({transaction})=>{if(transaction.selectionSet)syncTableTab();});
 function currentImageSelection(){
   const selection=editor.state.selection;
-  return selection instanceof NodeSelection && selection.node.type.name==='documentImage'
+  return selection instanceof NodeSelection&&selection.node.type.name==='documentImage'&&!isCaptionOnlyFigure(selection.node.attrs)
     ? {position:selection.from,node:selection.node} : null;
 }
 function imageBlocksInSelection(){
@@ -8465,7 +8615,8 @@ function imageBlocksInSelection(){
   if(!sourceView.hidden||selection instanceof NodeSelection||selection.empty)return [];
   const blocks=[];
   editor.state.doc.forEach((node,offset)=>{
-    if(node.type.name==='documentImage'&&offset<selection.to&&offset+node.nodeSize>selection.from)blocks.push({node,position:offset});
+    if(node.type.name==='documentImage'&&!isCaptionOnlyFigure(node.attrs)&&offset<selection.to&&offset+node.nodeSize>selection.from)
+      blocks.push({node,position:offset});
   });
   return blocks;
 }
@@ -8735,6 +8886,17 @@ startPage=installStartPage({
     nativeTexPreview.documentModeChanged?.();
     updateDesktopTitle();
   },
+});
+document.addEventListener('lineae-open-template-library',event=>{
+  const base=event.detail?.base??'';
+  if(!projectExplorer?.active){startPage.show({library:true});return;}
+  startPage.show({library:true,templateTarget:{
+    createDocument:async(source,name)=>{
+      await projectExplorer.createDocument(base,name,source);
+      startPage.finish();
+      return true;
+    },
+  }});
 });
 
 if(window.lineaeDesktop)startPage.show({initial:true});

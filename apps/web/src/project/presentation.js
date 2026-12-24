@@ -45,13 +45,16 @@ export function installProjectPresentation({editor,page,getComposition,requestLa
       root=composition.rootId;rootProject=getProject();folded.clear();broadcast();
     }
     const rect=page.getBoundingClientRect(),zoom=rect.width/page.offsetWidth||1;
+    const columnShipout=page.hasAttribute('data-column-shipout');
     const {elements,selectors}=documentLayoutBlocks(editor.view.dom);
     const regions=new Map(composition.regions.map(region=>[region.key,region]));
     const boxes=elements.map((element,index)=>{
       const bounds=element.getBoundingClientRect();
       const wrapper=element.closest('[data-project-region]');
       const node=wrapper?Array.from(editor.state.doc.content.content).find(node=>node.attrs.regionKey===wrapper.dataset.projectRegion):null;
-      return {element,selector:selectors[index],path:wrapper?.dataset.filePath,trail:node?.attrs.trail??[],from:(bounds.top-rect.top)/zoom,to:(bounds.bottom-rect.top)/zoom,region:regions.get(wrapper?.dataset.projectRegion)};
+      return {element,selector:selectors[index],path:wrapper?.dataset.filePath,trail:node?.attrs.trail??[],
+        from:(bounds.top-rect.top)/zoom,to:(bounds.bottom-rect.top)/zoom,region:regions.get(wrapper?.dataset.projectRegion),
+        ...(columnShipout&&{left:(bounds.left-rect.left)/zoom,right:(rect.right-bounds.right)/zoom})};
     });
     const ranges=[];
     for(const path of folded){
@@ -94,16 +97,22 @@ export function installProjectPresentation({editor,page,getComposition,requestLa
       const own=boxes.filter(box=>box.region?.key===region.key);
       const node=editor.state.doc.child(index);
       if([...folded].some(path=>node.attrs.path===path||node.attrs.trail?.includes(path)))continue;
-      const previous=boxes.findLast(box=>Number(box.region?.key)<index);
+      const previous=boxes.findLast(box=>Number(box.region?.key)<index&&(!columnShipout||box.to>box.from));
       if(!own.length&&!region.continuation&&region.path===composition.regions[0]?.path)continue;
-      let contentTop=own[0]?.from??previous?.to??Number.parseFloat(computed.paddingTop);
+      // A zero-height break can still sit in the previous column or page.
+      const content=columnShipout?own.find(box=>box.to>box.from):own[0];
+      const firstBox=content??previous;
+      let contentTop=content?.from??previous?.to??Number.parseFloat(computed.paddingTop);
       const pitch=pageHeight+(Number.parseFloat(computed.getPropertyValue('--page-gap'))||0);
       const inPage=contentTop%pitch;
       if(!own.length&&inPage>=pageHeight-Number.parseFloat(computed.paddingBottom)-8)contentTop=(Math.floor(contentTop/pitch)+1)*pitch+Number.parseFloat(computed.paddingTop);
       const top=contentTop-plan.shift(contentTop);
       emptyAnchors.set(region.key,top-documentTop);
       if(index>0&&composition.regions[index-1].path!==region.path){
-        const separator=document.createElement('div');separator.className='project-file-separator';separator.setAttribute('role','separator');separator.setAttribute('aria-label',region.path);separator.dataset.targetRegion=region.key;separator.dataset.sourcePath=region.path;separator.dataset.boundaryKind=region.continuation?'return':'enter';separator.style.cssText='left:'+marginLeft+'px;right:'+marginRight+'px;top:'+(top-2)+'px';layer.append(separator);
+        const left=firstBox?.left??marginLeft,right=firstBox?.right??marginRight;
+        const separator=document.createElement('div');separator.className='project-file-separator';separator.setAttribute('role','separator');separator.setAttribute('aria-label',region.path);separator.dataset.targetRegion=region.key;separator.dataset.sourcePath=region.path;separator.dataset.boundaryKind=region.continuation?'return':'enter';
+        separator.style.cssText='left:'+left+'px;right:'+right+'px;top:'+(top-2)+'px';
+        layer.append(separator);
       }
       const badge=document.createElement('span');
       badge.className='project-source-badge';badge.dataset.sourcePath=region.path;badge.dataset.regionKey=region.key;

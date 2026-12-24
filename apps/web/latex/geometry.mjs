@@ -1,3 +1,4 @@
+import {classDeclaration} from './counter-profile.mjs';
 import {eolAt} from './eol.mjs';
 import {packageDeclarations,readOptionList} from './packages.mjs';
 import {groupEnd,staticCommands} from './source-structure.mjs';
@@ -107,7 +108,7 @@ function geometryCommand(preamble) {
 
 // Keep package-load options and later setup commands in source order. A
 // conditional or macro-valued declaration stays in Source until TeX evaluates it.
-function xeGeometryInputs(preamble) {
+function geometryInputs(preamble) {
   const packages=packageDeclarations(preamble).filter(record=>record.name==='geometry');
   const inputs=packages.filter(record=>!record.opaque||record.reason.startsWith('Options are not literal')).map(record=>({
     from:record.from, options:record.optionsRaw===null?[]:readOptionList(record.optionsRaw,record.optionsFrom),
@@ -123,26 +124,23 @@ function xeGeometryInputs(preamble) {
 }
 
 export function readPageSetup(preamble = '', engine) {
-  const match = /\\usepackage(?:\[([^\]]*)\])?\{geometry\}/.exec(preamble);
-  const command = geometryCommand(preamble);
-  const parseOptions = value => splitGeometryOptions(String(value ?? '')).map(option => option.trim()).filter(Boolean);
-  const classDeclaration = /\\documentclass\s*(?:\[([^\]]*)\])?\s*\{([^{}]+)\}/.exec(preamble);
-  const classOptions = parseOptions(classDeclaration?.[1]);
+  const {rawClassName, classOptionsRaw} = classDeclaration(preamble);
+  const classRecords = readOptionList(classOptionsRaw ?? '');
   const authoredLayout=engine==='xelatex'||engine==='lualatex';
-  const declarationInputs=authoredLayout?xeGeometryInputs(preamble):null;
-  const declaredOptions=declarationInputs?.inputs.flatMap(input=>input.options);
-  const geometryOptions = declarationInputs?declaredOptions.map(option=>option.semantic).filter(Boolean):
-    [...parseOptions(match?.[1]), ...parseOptions(command?.value)];
-  const geometryPresent = declarationInputs?Boolean(declarationInputs.inputs.length):Boolean(match || command);
-  const options = geometryPresent ? geometryOptions : classOptions;
-  const exam = authoredLayout ? examClassProfile(classDeclaration?.[2], classOptions) : null;
+  const classOptions = classRecords.map(option => option.semantic).filter(Boolean);
+  const {inputs} = geometryInputs(preamble);
+  const geometryRecords = inputs.flatMap(input => input.options);
+  const geometryOptions = geometryRecords.map(option => option.semantic).filter(Boolean);
+  const geometryPresent = inputs.length > 0;
+  const options = geometryPresent ? geometryRecords : classRecords;
+  const exam = authoredLayout ? examClassProfile(rawClassName, classOptions) : null;
   const layoutOptions = [...(exam ? [exam.pageLayout.paper + 'paper'] : classOptions), ...geometryOptions];
-  const standard = authoredLayout && !geometryPresent && /^(?:article|report|book|extarticle|extbook|amsart|amsbook|amsproc)$/.test(classDeclaration?.[2]);
-  const ams = standard && /^ams(?:art|book|proc)$/.test(classDeclaration?.[2]);
+  const standard = authoredLayout && !geometryPresent && /^(?:article|report|book|extarticle|extbook|amsart|amsbook|amsproc)$/.test(rawClassName);
+  const ams = standard && /^ams(?:art|book|proc)$/.test(rawClassName);
   const paperOption = ams
     ? (classOptions.includes('letterpaper') || !classOptions.includes('a4paper') ? 'letterpaper' : 'a4paper')
     : standard ? standardClassPaper(classOptions)
-    : layoutOptions.findLast(option => /^(?:a4|a5|letter|legal)paper$/.test(option)||declarationInputs&&option==='a3paper');
+    : layoutOptions.findLast(option => /^(?:a4|a5|letter|legal)paper$/.test(option)||(authoredLayout&&option==='a3paper'));
   const paper = paperOption?.replace('paper', '') ?? 'letter';
   const orientation = (standard ? classOptions.find(option=>option==='landscape')
     : layoutOptions.findLast(option => /^(?:landscape|portrait)$/.test(option))) ?? 'portrait';
@@ -151,7 +149,8 @@ export function readPageSetup(preamble = '', engine) {
   // layout, so report them as the authored page setup instead of the native
   // article defaults. A class paper outside PAGE_PAPERS (tufte b5) carries its
   // own custom size.
-  if (authoredLayout && !geometryPresent) {
+  const sectionedKoma = /^(?:scrartcl|scrreprt|scrbook)$/.test(rawClassName);
+  if (!geometryPresent && (authoredLayout || sectionedKoma)) {
     const mm = pt => (pt * 25.4 / 72.27).toFixed(3) + 'mm';
     if (exam) {
       const {paperHeight,textHeight,topMargin,rightMargin,leftMargin} = exam.pageLayout;
@@ -182,34 +181,19 @@ export function readPageSetup(preamble = '', engine) {
   }
   const defaults = geometryPresent ? geometryDefaultMargins({...size,...customSize}, orientation) : Object.fromEntries(
     SIDES.map(side => [side, FALLBACK_MARGIN]));
-  // Package options are applied first and \geometry{...} last; use the final
-  // declaration for each key.
-  const optionValue = name => {
-    const pattern = new RegExp('^' + name + '\\s*=\\s*');
-    for (let index = options.length - 1; index >= 0; index--) {
-      if (pattern.test(options[index])) return options[index].replace(pattern, '');
-    }
-    return undefined;
-  };
-  const uniform = optionValue('margin');
-  const hmargin = optionValue('hmargin');
-  const vmargin = optionValue('vmargin');
+  // An option updates all the margins it names. A later uniform margin
+  // therefore overrides an earlier explicit side as well as an earlier margin.
+  const aliases = {left:['inner','lmargin'],right:['outer','rmargin'],top:['tmargin'],bottom:['bmargin']};
   const margins = Object.fromEntries(SIDES.map(side => {
     const horizontal = side === 'left' || side === 'right';
-    if(declarationInputs){
-      const aliases={left:['inner','lmargin'],right:['outer','rmargin'],top:['tmargin'],bottom:['bmargin']};
-      const keys=[side,...aliases[side],horizontal?'hmargin':'vmargin','margin'];
-      const record=declaredOptions.findLast(option=>keys.includes(option.key)&&option.value!==null);
-      if(!record)return [side,defaults[side]];
-      const pair=readOptionList(record.value.replace(/^\{([\s\S]*)\}$/,'$1')).map(item=>item.semantic);
-      const second=record.key==='margin'?!horizontal:record.key==='hmargin'?side==='right':
-        record.key==='vmargin'&&side==='bottom';
-      return [side,(second?pair[1]??pair[0]:pair[0]).replace(/\s+(?=[A-Za-z])/g,'')];
-    }
-    return [side, optionValue(side)
-      ?? (horizontal ? hmargin : vmargin)
-      ?? uniform
-      ?? defaults[side]];
+    const keys = [side, ...aliases[side], horizontal ? 'hmargin' : 'vmargin', 'margin'];
+    const record = options.findLast(option => keys.includes(option.key) && option.value !== null);
+    if (!record) return [side, defaults[side]];
+    const pair = readOptionList(record.value.replace(/^\{([\s\S]*)\}$/,'$1')).map(option => option.semantic);
+    const second = record.key === 'margin' ? !horizontal : record.key === 'hmargin' ? side === 'right' :
+      record.key === 'vmargin' && side === 'bottom';
+    const value = second ? pair[1] ?? pair[0] : pair[0];
+    return [side, (value ?? '').replace(/\s+(?=[A-Za-z])/g,'')];
   }));
   const normalized = Object.fromEntries(SIDES.map(side => [side, normalizeMargin(margins[side])]));
   return { paper, orientation, margin: commonMargin(normalized), margins: normalized, ...(Object.keys(customSize).length && {customSize}) };
@@ -231,7 +215,7 @@ export function xeLengthSp(value) {
 }
 
 export function xeGeometryRegisters(preamble, stock) {
-  const {inputs}=xeGeometryInputs(preamble);
+  const {inputs}=geometryInputs(preamble);
   const providers=packageDeclarations(preamble).filter(record=>['fullpage','vmargin','a4'].includes(record.name)&&!record.opaque);
   if(!providers.length)return geometryRegisters(preamble,stock);
   let page=stock,frame=null;
@@ -241,7 +225,7 @@ export function xeGeometryRegisters(preamble, stock) {
   const providersAndGeometry=[...providers,...(inputs.length?[{name:'geometry',from:inputs.at(-1).from}]:[])].sort((a,b)=>a.from-b.from);
   for(const provider of providersAndGeometry){
     if(provider.name==='geometry'){
-      const calculated=geometryRegisters(preamble,page);
+      const calculated=geometryRegisters(preamble,page,false);
       frame={...frame,...calculated};
       page={...page,paper:frame.paper,orientation:frame.orientation,twoside:frame.twoside,...pt(frame)};
       continue;
@@ -293,9 +277,11 @@ export function xeGeometryRegisters(preamble, stock) {
   return frame;
 }
 
+const LENGTH_ASSIGNMENT=/^\s*(?:\{\s*(\\[A-Za-z]+)\s*\}|(\\[A-Za-z]+))\s*\{([^{}]*)\}/;
+
 // Geometry solves the total body before subtracting included furniture.
-function geometryRegisters(preamble, stock) {
-  const {packages,inputs}=xeGeometryInputs(preamble);
+function geometryRegisters(preamble, stock, applyFinalLengths=true) {
+  const {packages,inputs}=geometryInputs(preamble);
   if(!packages.length&&!inputs.length)return null;
   const diagnostics=packages.filter(record=>record.opaque&&!record.reason.startsWith('Options are not literal')).map(record=>record.reason);
   if(!packages.length)diagnostics.push('Geometry setup has no literal geometry provider');
@@ -356,7 +342,7 @@ function geometryRegisters(preamble, stock) {
         const name=/^\s*(?:\{\s*)?(\\[A-Za-z]+)(?![A-Za-z])/.exec(rest)?.[1];
         if(name)newLengths.add(name);
       }else if(token.value==='\\setlength'||token.value==='\\addtolength'){
-        const assignment=/^\s*(?:\{\s*(\\[A-Za-z]+)\s*\}|(\\[A-Za-z]+))\s*\{([^{}]*)\}/.exec(rest);
+        const assignment=LENGTH_ASSIGNMENT.exec(rest);
         const name=assignment?.[1]??assignment?.[2];
         if(newLengths.has(name)){
           if(token.value==='\\setlength')lengths.set(name,assignment[3].trim());
@@ -438,7 +424,29 @@ function geometryRegisters(preamble, stock) {
     const lines=Math.trunc(height/baseline);
     v.text=topSkip+(lines+(2*(height-lines*baseline)>baseline?1:0))*baseline;
   }
-  if(paperWidth<=0||paperHeight<=0||h.text<=0||v.text<=0)diagnostics.push('Non-positive geometry paper or text box');
+  const finalLengths={headheight:headHeight,headsep:headSep,footskip:footSkip,textheight:v.text,columnsep:columnSep};
+  // These assignments change live TeX registers after geometry has solved
+  // the page. They do not rerun the solver or move the top of the header.
+  if(applyFinalLengths&&inputs.length&&/\\(?:setlength|addtolength)\b/.test(preamble)){
+    const lastSetup=inputs.at(-1).from;
+    for(const token of staticCommands(preamble)){
+      if(token.value==='\\endinput')break;
+      if(token.index<=lastSetup||!['\\setlength','\\addtolength'].includes(token.value))continue;
+      const assignment=LENGTH_ASSIGNMENT.exec(preamble.slice(token.end));
+      const name=(assignment?.[1]??assignment?.[2])?.slice(1);
+      if(!Object.hasOwn(finalLengths,name))continue;
+      const amount=xeLengthSp(assignment[3]);
+      if(amount===null){
+        diagnostics.push('Unresolved geometry register '+name);
+        continue;
+      }
+      const next=token.value==='\\addtolength'?finalLengths[name]+amount:amount;
+      if(Math.abs(next)>=2**30)diagnostics.push('Unresolved geometry register '+name);
+      else finalLengths[name]=next;
+    }
+  }
+  if(paperWidth<=0||paperHeight<=0||h.text<=0||finalLengths.textheight<=0)
+    diagnostics.push('Non-positive geometry paper or text box');
   const driverOption=ordered.findLast(option=>/^(?:xetex|pdftex|luatex|dvips|dvipdfm|vtex|none|driver)$/.test(option.key));
   const driver=driverOption?.value??driverOption?.key??'xetex';
   if(!['xetex','pdftex'].includes(driver))diagnostics.push('Unverified geometry driver '+driver);
@@ -446,11 +454,12 @@ function geometryRegisters(preamble, stock) {
   const originOffset=stock.originOffset??0;
   const left=h.start+noteInset+originOffset;
   const evenLeft=twoside?h.end+(includeNotes?(marginparWidth??0)+(marginparSep??0):0)+originOffset:left;
-  const top=v.start+includedHead+originOffset;
+  const top=v.start+includedHead+originOffset+finalLengths.headheight-headHeight+finalLengths.headsep-headSep;
   if(left<0||evenLeft<0||top<0)diagnostics.push('Geometry text origin is outside the paper');
   return {diagnostics,driver,showFrame:flag('showframe'),verbose:flag('verbose'),paper,orientation,twoside,paperWidth,paperHeight,evenLeft,
-    textWidth:h.text,textHeight:v.text,left,right:paperWidth-left-h.text,top,bottom:paperHeight-top-v.text,
-    headHeight,headSep,footSkip,marginparWidth,marginparSep,footnoteSep,columnSep};
+    textWidth:h.text,textHeight:finalLengths.textheight,left,right:paperWidth-left-h.text,top,
+    bottom:paperHeight-top-finalLengths.textheight,headHeight:finalLengths.headheight,
+    headSep:finalLengths.headsep,footSkip:finalLengths.footskip,marginparWidth,marginparSep,footnoteSep,columnSep:finalLengths.columnsep};
 }
 
 export function writePageSetup(preamble, setup = {}, engine) {
@@ -464,7 +473,7 @@ export function writePageSetup(preamble, setup = {}, engine) {
     if(changes.length===SIDES.length&&commonMargin(wanted.margins)!=='custom')edits.push('margin='+wanted.margins.top);
     else for(const side of changes)edits.push(side+'='+wanted.margins[side]);
     if(!edits.length)return preamble;
-    const {packages,inputs}=xeGeometryInputs(preamble);
+    const {packages,inputs}=geometryInputs(preamble);
     if(packages.length&&!inputs.length)return preamble;
     const tokens=inputs.at(-1)?.options??[];
     const patches=[];

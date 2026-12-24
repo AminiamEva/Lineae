@@ -2085,7 +2085,7 @@ const server=createServer(async(req,res)=>{
       await page.keyboard.type('$$');
       await panel.getByText('Type a display formula',{exact:true}).waitFor();
       await page.keyboard.insertText('\\frac{a}{}');
-      const initialFormula=blank.replace('\\begin{document}\n','\\begin{document}\n\\[\\frac{a}{}\\]\n');
+      const initialFormula=blank.replace('\\begin{document}\n','\\begin{document}\n\\[\n\\frac{a}{}\n\\]\n');
       await page.waitForFunction(expected=>nativeProbe.source===expected,initialFormula);
       await panel.getByText('Click the empty numerator or denominator',{exact:false}).waitFor();
       await page.keyboard.type('$$');
@@ -2202,7 +2202,7 @@ const server=createServer(async(req,res)=>{
       await page.keyboard.insertText('$');
       await page.keyboard.insertText('$');
       await page.keyboard.insertText('x');
-      await page.waitForFunction(expected=>nativeProbe.source===expected,split.replace('Beta','\\[x\\]\n\nBeta'));
+      await page.waitForFunction(expected=>nativeProbe.source===expected,split.replace('Beta','\\[\nx\n\\]\n\nBeta'));
       const unsorted=blank.replace('\n\n\\end{document}','\nZed.\n\n\nAlpha.\n\\end{document}');
       await page.locator('input#file').setInputFiles({name:'sort.tex',mimeType:'text/plain',buffer:Buffer.from(unsorted)});
       await page.waitForFunction(expected=>nativeProbe.source===expected,unsorted);
@@ -2787,6 +2787,24 @@ const server=createServer(async(req,res)=>{
     await width.fill('24');
     await page.waitForFunction(()=>{const source=nativeProbe.source;return source?.includes('width=24pt')&&source.includes('{plot.png}');});
     await page.locator('#native-tex-close').click();
+    await page.evaluate(()=>{
+      const p=nativeProbe,layout=p.layout;
+      p.restoreRasterLayout=()=>{p.layout=layout;p.registeredPdf=false;};
+      p.registeredPdf=true;
+      p.layout=()=>{
+        const frame=layout();
+        const {dl}=frame.pages_changed[0];
+        dl.images_info['3']=dl.images_info['1'];
+        dl.other.find(item=>item[0]==='i')[1]=2;
+        return frame;
+      };
+    });
+    await button.click();
+    await page.waitForFunction(()=>document.querySelector('#native-tex-preview').dataset.state==='current');
+    assert.equal(await panel.getAttribute('data-renderer'),'pdf',
+      'a native raster without a matching resource uses its registered PDF');
+    await page.locator('#native-tex-close').click();
+    await page.evaluate(()=>nativeProbe.restoreRasterLayout());
     await page.evaluate(()=>{
       const editor=document.querySelector('.ProseMirror').editor;
       let textPosition;

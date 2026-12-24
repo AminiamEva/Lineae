@@ -2,8 +2,6 @@ import {placeWindowClose} from '../ui/window-controls.mjs';
 import { t } from '../ui/i18n.mjs';
 import { popIn } from '../ui/motion.mjs';
 import { icon } from '../editor/icons.js';
-import {documentLanguageSelect,templateEdition,templateLanguages} from '../ui/template-editions.mjs';
-import { texTemplateCard } from '../ui/tex-templates.mjs';
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
@@ -12,8 +10,6 @@ export function openAddFilesDialog({
   createTextFile,
   uploadFile,
   importUrl,
-  createFromTemplate,
-  templates = [],
 } = {}) {
   return new Promise(resolve => {
     const backdrop = document.createElement('div');
@@ -59,10 +55,16 @@ export function openAddFilesDialog({
       const text = document.createElement('span');
       text.textContent = label;
       button.append(text);
-      button.addEventListener('click', () => selectTab(name));
+      button.addEventListener('click', () => name === 'template' ? openTemplateLibrary() : selectTab(name));
       tabs[name] = button;
       rail.append(button);
       return button;
+    }
+
+    function openTemplateLibrary() {
+      if (busy) return;
+      finish(false);
+      queueMicrotask(() => document.dispatchEvent(new CustomEvent('lineae-open-template-library', {detail: {base}})));
     }
 
     function makePanel(name) {
@@ -150,28 +152,6 @@ export function openAddFilesDialog({
     );
     urlPanel.append(urlLabel, urlInput, urlNameLabel, urlNameInput, urlHelp);
 
-    const templatePanel = makePanel('template');
-    const templateGrid = document.createElement('div');
-    templateGrid.className = 'add-files-templates';
-    let templateLanguage;
-    if (!templates.length) {
-      const empty = document.createElement('p');
-      empty.className = 'add-files-empty';
-      empty.textContent = t('暂无可用模板。', 'No templates are available.');
-      templatePanel.append(empty);
-    } else {
-      const codes=[...new Set(templates.flatMap(templateLanguages))];
-      templateLanguage=documentLanguageSelect(codes,templateEdition(templates[0]).language);
-      const label=document.createElement('label');
-      label.className='add-files-label';
-      label.append(t('文档语言','Document language'),templateLanguage);
-      const render=()=>templateGrid.replaceChildren(...templates.filter(template=>templateLanguages(template).includes(templateLanguage.value))
-        .map(template=>texTemplateCard(template,submitTemplate,templateLanguage.value)));
-      templateLanguage.onchange=render;
-      render();
-      templatePanel.append(label,templateGrid);
-    }
-
     const error = document.createElement('p');
     error.className = 'add-files-error';
     error.setAttribute('role', 'alert');
@@ -213,13 +193,9 @@ export function openAddFilesDialog({
       create.disabled = value;
       cancel.disabled = value;
       for (const tab of Object.values(tabs)) tab.disabled = value;
-      if (templateLanguage) templateLanguage.disabled = value;
-      for (const card of templateGrid.children) card.disabled = value;
     }
 
     function updateCreateState() {
-      const templateMode = active === 'template';
-      create.hidden = templateMode;
       if (active === 'new') create.disabled = busy || !nameInput.value.trim();
       else if (active === 'upload') create.disabled = busy || !selectedUpload;
       else if (active === 'url') create.disabled = busy || !urlInput.value.trim();
@@ -304,19 +280,6 @@ export function openAddFilesDialog({
           setBusy(false);
           showError(failure?.message || t('无法从链接导入文件', 'Unable to import the file from the URL'));
         }
-      }
-    }
-
-    async function submitTemplate(template,language) {
-      if (busy) return;
-      setBusy(true);
-      clearError();
-      try {
-        await createFromTemplate(base, template,language);
-        finish(true);
-      } catch (failure) {
-        setBusy(false);
-        showError(failure?.message || t('无法导入模板', 'Unable to import the template'));
       }
     }
 

@@ -25,9 +25,9 @@ import { columnBreakAt, multicolumnLengthPx, planMulticolumn, readMulticolumnCon
 import { ancestorListOrdinals, enumitemHierarchy, enumitemModel, listVariantLabel, listVariantMarker, parseEnumitemDeclarations, parseEnumitemOptions, pifontLabelCode } from '../../latex/list-numbering.mjs';
 import { readPageSetup } from '../../latex/geometry.mjs';
 import { setSerializationClass } from './latex-codec.js';
-import { setHeadingBase, setNamedFontSizes } from '../../latex/blocks.mjs';
+import { pageBreakAt, setHeadingBase, setNamedFontSizes } from '../../latex/blocks.mjs';
 import { readPageFurniture, pageFurnitureText, furnitureSlots, furnitureTextKey, titlepsPageMarks, explicitMarks, scrHeadingMarks, LEFTMARK_FIELD, RIGHTMARK_FIELD } from '../../latex/page-furniture.mjs';
-import { amsFrontmatter, amsPageMarks } from '../../latex/document-metadata.mjs';
+import { amsFrontmatter, amsPageMarks, literalTitleValue, nativeTitleSource } from '../../latex/document-metadata.mjs';
 import { displayPageNumber } from '../../latex/document-numbering.mjs';
 import { readOverlayProfile,textblockMetrics,overlayEvent,resolvePageOverlays } from '../../latex/page-overlays.mjs';
 import { changedTextblocks } from './changed-textblocks.mjs';
@@ -342,7 +342,10 @@ function listSourceModes(body) {
     const uncommented = before.replace(/%[^\r\n]*/g, '');
     const blank = /^\s*$/.test(before) ||
       /(?:\r\n|\r|\n)[ \t]*(?:\r\n|\r|\n)[ \t]*$/.test(uncommented);
-    const completed = /\\(?:par|newpage|clearpage|cleardoublepage|pagebreak|begin\{[^{}]+\}|end\{[^{}]+\}|\]|\$\$|(?:section|subsection|subsubsection|chapter|part|paragraph)\*?(?:\[[^\]]*\])?\{[^{}]*\})\s*$/.test(uncommented);
+    const tail=uncommented.slice(uncommented.lastIndexOf('\\pagebreak')).trimEnd();
+    const request=pageBreakAt(tail);
+    const completed=request?.command===tail?request.forced:
+      /\\(?:par|newpage|clearpage|cleardoublepage|begin\{[^{}]+\}|end\{[^{}]+\}|\]|\$\$|(?:section|subsection|subsubsection|chapter|part|paragraph)\*?(?:\[[^\]]*\])?\{[^{}]*\})\s*$/.test(uncommented);
     const queue = queues.get(name) ?? {values: [], index: 0};
     queue.values.push(blank || completed);
     queues.set(name, queue);
@@ -874,7 +877,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const {before,doc}=transaction;
     const changes=changedTextblocks(transaction);
     const [position,node]=changes.entries().next().value??[];
-    const original=before.nodeAt(position??0);
+    // Changed textblocks use positions in the updated document. A replacement
+    // can put its first textblock beyond the end of the previous document.
+    const original=position!==undefined&&position<before.content.size?before.nodeAt(position):null;
     const adjacentTitle=node?.type.name==='paragraph'&&profile?.titleStyles&&
       [doc.resolve(position).nodeBefore,doc.nodeAt(position+node.nodeSize)].some(neighbor=>
         neighbor?.type.name==='heading'&&['display','block','hang'].includes(profile.titleStyles.styles[neighbor.attrs.command]?.shape));
@@ -1307,6 +1312,23 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     else if(/south/.test(position))element.style.alignItems='end';
     return element;
   }
+  function draftWatermarkElement(mark){
+    const layer=document.createElement('div');
+    layer.className='document-page-background-material';
+    layer.dataset.draftWatermark='';
+    layer.setAttribute('aria-hidden','true');
+    const text=document.createElement('span');
+    text.textContent=mark.text;
+    text.style.fontSize=mark.fontSize===null ? 'calc(var(--page-width, 8.5in) * '+mark.scale/4+')' :
+      (mark.fontSize/65536*96/72.27*mark.scale)+'px';
+    text.style.fontVariantCaps=mark.smallCaps?'small-caps':'normal';
+    text.style.color=mark.color;
+    text.style.whiteSpace='nowrap';
+    text.style.lineHeight='1';
+    text.style.transform='rotate('+(-mark.angle)+'deg)';
+    layer.append(text);
+    return layer;
+  }
   function renderSheets(count,geometry,plannedHeadings){
     if(count!==sheetCount)ensureSheets(count);
     const pageRect=page.getBoundingClientRect(),zoom=layoutScale(page);
@@ -1466,6 +1488,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const amsHead=ams&&!suppress&&(styleFurniture.style==='headings'||styleFurniture.style==='myheadings');
       for(const previous of sheet.querySelectorAll(':scope > :is(.document-page-header,.document-page-footer,.document-page-number,.document-geometry-frame,.document-trim-marks,.document-page-background-material)'))previous.remove();
       if(context.overlay?.background){const material=backgroundMaterialElement();if(material)nodes.push(material);}
+      if(context.overlay?.draftWatermark)nodes.push(draftWatermarkElement(context.overlay.draftWatermark));
       if(profile.geometry?.showFrame&&!profile.geometry.diagnostics.length)nodes.push(geometryFrame(context,profile.geometry));
       // memoir certifies its sheet in pageLayout (memoirRegisters merge), not
       // in profile.geometry; the marks work in sp like the frame viewBox.
@@ -1598,9 +1621,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     amsStaticMarks = /^(?:amsart|amsproc)$/.test(profile.baseClassName)
       ? amsFrontmatter(preamble)?.marks ?? null : null;
     myHeadMarks = furniture.style === 'myheadings' ? explicitMarks(layoutBody) : null;
-    overlayProfile = kernelLayout ? readOverlayProfile(preamble) :
-      {textpos:{loaded:false,absolute:false,overlay:false,grid:null,origin:null},
-        background:{loaded:false,pages:'all',firstpage:false,setup:null},colorContext:null,pageColor:null};
+    overlayProfile = readOverlayProfile(preamble,{engine:engineProfile.engine,body:layoutBody});
     page.dataset.documentClass = profile.baseClassName;
     page.dataset.rawDocumentClass = profile.rawClassName;
     const memoirOptions=profile.rawClassName==='memoir'
@@ -2391,6 +2412,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // their own page, independent of that option.
     const separateTitlePage=firstTitlePage||(Boolean(maketitle)&&Boolean(profile.titlepageEnabled));
     const baseRules=[];
+    let titleBodyAdjustment=null;
     if(kernelLayout&&!profile.fonts.serif&&editable.querySelector('table [data-smallcaps]'))
       baseRules.push('.document-page .ProseMirror table [data-smallcaps]{font-family:"Latin Modern Roman Caps",var(--tex-cjk-font-family),serif;font-variant:normal!important}');
     if(kernelLayout&&maketitle&&!profile.titlepageEnabled&&
@@ -2414,10 +2436,22 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           return measured?{a:measured.a/texPx,d:measured.d/texPx}:{a:0,d:0};
         };
         if(single(title)&&single(author)){
+          const paragraph=children[0];
+          const center=listBaseGeometry?.depths?.[0];
+          const plainBody=paragraph?.matches('p')&&!paragraph.childElementCount&&Boolean(paragraph.textContent.trim());
+          const titleSource=plainBody&&center&&!profile.parskipPx&&!profile.setspace?.loaded&&sizes.linespread===1&&
+            !packageDeclarations(paragraphPreamble).some(pkg=>pkg.name==='authblk')
+            ?nativeTitleSource(paragraphPreamble+layoutBody+'\n\\end{document}\n',{allowBody:true}):null;
+          const stockTitle=titleSource?.make!=null&&Object.values(titleSource.fields).every(
+            field=>field?.value==='\\today'||literalTitleValue(field?.value)!==null)&&
+            (Object.values(titleSource.fields).some(field=>field?.commandFrom!==undefined)||
+             !layoutBody.slice(0,titleSource.make-paragraphPreamble.length).replace(/%[^\r\n]*/g,'').trim());
           const authorInk=ink(author);
           const titleD=Math.max(ink(title).d,0);
-          const authorH=Math.max(authorInk.a,.7*sizes.baselines.large);
-          const authorD=Math.max(authorInk.d,.3*sizes.baselines.large);
+          // A truly empty tabular contributes a zero-sized line in article.cls.
+          const hasAuthorBox=!stockTitle||Boolean(author.textContent.trim());
+          const authorH=hasAuthorBox?Math.max(authorInk.a,.7*sizes.baselines.large):0;
+          const authorD=hasAuthorBox?Math.max(authorInk.d,.3*sizes.baselines.large):0;
           const authorGlue=sizes.baselines.large-titleD-authorH<0
             ?.5*sizes.large:sizes.baselines.large-titleD-authorH;
           const titleToAuthor=titleD+1.5*sizes.normalsize+authorGlue+authorH;
@@ -2425,7 +2459,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           baseRules.push('.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) > #document-meta .doc-author{margin-top:'+
             (titleToAuthor*texPx+lineBoxAscent(title)-parseFloat(titleStyle.lineHeight)-
               lineBoxAscent(author)).toFixed(4)+'px}');
-          if(date?.textContent.trim()&&single(date)){
+          const dateText=date?.textContent.trim();
+          const singleDate=Boolean(dateText&&single(date));
+          if(singleDate){
             const dateH=Math.max(ink(date).a,0);
             const dateGlue=sizes.baselines.normalsize-authorD-dateH<0
               ?1:sizes.baselines.normalsize-authorD-dateH;
@@ -2433,6 +2469,12 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             baseRules.push('.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) > #document-meta .doc-date{margin-top:'+
               (authorToDate*texPx-parseFloat(authorStyle.lineHeight)-lineBoxAscent(date)+
                 lineBoxAscent(author)).toFixed(4)+'px}');
+          }
+          if(stockTitle&&(!dateText||singleDate)){
+            // Leaving center adds the list skips, then \@maketitle adds 1.5em.
+            // The first normal paragraph still receives interline glue.
+            titleBodyAdjustment={meta,paragraph,lastLine:singleDate?date:author,
+              gap:center.topsep+center.partopsep+(1.5*sizes.normalsize+sizes.baselines.normalsize)*texPx};
           }
         }
       }
@@ -2642,7 +2684,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           const prev=children[index-1];
           const forcedBefore=Boolean(prev&&(
             prev.matches('.page-break,[data-page-break],[data-latex-environment="titlepage"],[data-latex-environment="titlingpage"]')||
-            /^\\(?:newpage|clearpage|cleardoublepage|pagebreak)\b/.test(layoutSource(prev))));
+            /^\\(?:newpage|clearpage|cleardoublepage)\b/.test(layoutSource(prev))||pageBreakAt(layoutSource(prev))?.forced));
           const pageFirst=chaptered||(!hasMeta&&(index===0||forcedBefore));
           const titleLead=L0-A0;
           const selector='.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror > '+blockSelectors[index]+
@@ -2902,6 +2944,15 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       }
     }
     setPaginationRules(baseRules.join('\n'));
+    if(titleBodyAdjustment){
+      const {meta,paragraph,lastLine,gap}=titleBodyAdjustment;
+      const zoom=layoutScale(page);
+      const currentGap=(paragraph.getBoundingClientRect().top-lastLine.getBoundingClientRect().top)/zoom+
+        lineBoxAscent(paragraph)-lineBoxAscent(lastLine);
+      const margin=parseFloat(getComputedStyle(meta).marginBottom)+gap-currentGap;
+      baseRules.push('.document-page > #document-meta{margin-bottom:'+margin.toFixed(4)+'px}');
+      setPaginationRules(baseRules.join('\n'));
+    }
     if(tocMetaAdjustment){
       const {meta,title,date,selector,expectedGap}=tocMetaAdjustment;
       const zoom=layoutScale(page);
@@ -3963,7 +4014,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         }
         if(blocks[index+1])blocks[index+1].forceBreak=true;
       }
-      if (element.matches('.page-break, [data-page-break]') && blocks[index + 1]) blocks[index + 1].forceBreak = true;
+      if(element.matches('.page-break,[data-page-break]')&&blocks[index+1]){
+        blocks[index+1].forceBreak=/^\\clearpage\b/.test(element.dataset.pageBreakSource)?'clear':true;
+      }
       if(!element.matches('[data-raw],[data-layout-command]')||!blocks[index+1])return;
       let command=element.dataset.layoutCommand??element.textContent;
       if(element.dataset.rawSource){
@@ -4032,6 +4085,12 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         // only stock/ctex/koma TOC atoms clear their first page.
         if(!memoir&&element.matches('.toc-block')&&blocks[index]&&hasPreceding(index))
           blocks[index].forceBreak=chapterBreak;
+        // The standard thebibliography environment starts with \chapter* (hence
+        // \cleardoublepage) in report/book classes, unlike article's \section*.
+        if(element.matches('[data-latex-environment="thebibliography"]')){
+          if(hasPreceding(index))blocks[index].forceBreak=chapterBreak;
+          return;
+        }
         if(element.dataset.headingCommand==='book'){
           // \book starts its own sheet and \bookpageend ends it; both pad to
           // an odd page only under openright twoside (memoir.cls:2793-2877).
@@ -4182,8 +4241,15 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const footnoteSizes = namedFontSizes(paragraphPreamble);
     const footnoteFontPx = (footnoteSizes.footnotesize ?? 9) * 96 / 72.27;
     const footnoteBaselinePx = (footnoteSizes.baselines?.footnotesize ?? 11) * 96 / 72.27;
-    const footnoteFamily = getComputedStyle(editable).fontFamily || 'serif';
+    const stockColumnNotes=doubleColumn&&profile.rawClassName==='article'&&
+      !footnoteConfig.loaded&&!footnotePackages.dblfnote.loaded&&
+      !/\\(?:footnoterule|@makefntext)(?![A-Za-z@])/.test(paragraphPreamble);
+    const opticalFootnotes=stockColumnNotes?getComputedStyle(page).getPropertyValue('--tex-table-footnotesize-family').trim():'';
+    const footnoteFamily = opticalFootnotes || getComputedStyle(editable).fontFamily || 'serif';
     const footnoteCanvas = document.createElement('canvas').getContext('2d');
+    // Match TeX's fractional advances when measuring and painting small notes.
+    if (stockColumnNotes && footnoteCanvas) footnoteCanvas.textRendering = 'geometricPrecision';
+
     const measureFootnote = (text, style) => {
       if (!footnoteCanvas) return String(text ?? '').length * (style?.fontSize ?? footnoteFontPx) * .5;
       footnoteCanvas.font = (style?.fontSize ?? footnoteFontPx) + 'px ' + footnoteFamily;
@@ -4196,6 +4262,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       hang: footnoteConfig.hang, flushmargin: footnoteConfig.flushmargin,
       footnotemargin: footnoteConfig.footnotemargin, para: footnoteConfig.para,
       columns: footnotePackages.dblfnote.loaded && !footnotePackages.dblfnote.trySingle ? 2 : 1,
+      ...(stockColumnNotes&&{firstLineIndent:1.8*footnoteFontPx}),
       columnsep: footnoteFontPx,
     };
     const footnoteEntries = [];
@@ -4246,6 +4313,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         : [layout.height];
       footnoteAreas.set(key, {chunks, layout, notes});
     }
+    const planColumnNotes=stockColumnNotes&&footnoteEntries.length>0&&
+      footnoteEntries.every(entry=>children[entry.blockIndex]?.matches('p'))&&
+      [...footnoteAreas.values()].every(area=>area.chunks.length===1);
     const footnoteFields = (blockIndex, lineIndex) => {
       const area = footnoteAreas.get(blockIndex + ':' + lineIndex);
       return area ? {footnoteSplit: area.chunks} : null;
@@ -4399,14 +4469,19 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
 
     let floats=null;
     floatPageSet=new Set();floatPageStyles={};
+    const inlineArticleTitle=maketitle&&!separateTitlePage&&!doubleColumn&&profile.rawClassName==='article';
+    const sectionHeading=(element,block)=>/^H[1-3]$/.test(element.tagName)&&
+      block.pageStartAdjustment!==undefined;
+    const sectionColumnNotes=planColumnNotes&&!profile.titleStyles&&children.every((element,index)=>
+      element.matches('p,.page-break,[data-page-break]')||sectionHeading(element,blocks[index]));
+    const projectColumnNotes=sectionColumnNotes&&!editable.querySelector('[data-layout-command]')&&
+      children.every(({parentElement:parent})=>parent?.parentElement===editable&&parent.hasAttribute('data-project-region'));
     if(kernelLayout&&profile.classSizeAuthoritative&&
-        !maketitle&&children.every(el=>el.parentElement===editable)){
+        (!maketitle||inlineArticleTitle)&&(projectColumnNotes||children.every(el=>el.parentElement===editable))){
       const items=[],captions=[],wrappedFigures=new Map();
       const floatParameters=kernelFloatParameters(paragraphPreamble,profile.classSize);
       const origin=(pageRect.top-sheets.firstElementChild.getBoundingClientRect().top)/zoom;
-      const breaks=doubleColumn?[...sourceStructure(layoutBody)].filter(token=>
-        token.topLevel&&['\\newpage','\\clearpage','\\cleardoublepage','\\pagebreak'].includes(token.value)):[];
-      let breakIndex=0,forceBreak=null;
+      let forceBreak=null;
       let covered=0;
       const figureStyle=element=>floatPageStyleFromSource(element.dataset.figureSource??'');
       const tableStyle=table=>{
@@ -4477,10 +4552,18 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             covered=index+1;continue;
           }
           if(element.matches('.page-break,[data-page-break]')){
-            const token=breaks[breakIndex++];
             items.push({index:blockItems[index][0],height:0});
-            forceBreak=token?.value==='\\clearpage'?'clear':token?.value==='\\cleardoublepage'?'odd':true;
+            forceBreak=blocks[index+1]?.forceBreak??true;
             covered=index+1;continue;
+          }
+          if(sectionColumnNotes&&sectionHeading(element,block)){
+            const style=getComputedStyle(element);
+            const before=parseFloat(style.marginTop)||0,after=parseFloat(style.marginBottom)||0;
+            items.push({index:blockItems[index][0],height:block.height+after,text:true,forceBreak,before,
+              startInset:block.pageStartAdjustment-origin,keepWithNext:block.keepWithNext});
+            forceBreak=null;
+            covered=index+1;
+            continue;
           }
           if(element.matches('p')){
             const indices=blockItems[index],head=indices[0];
@@ -4491,7 +4574,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             baseline=parseFloat(style.lineHeight);
             for(const [lineIndex,line] of indices.entries()){
               const naturalBaseline=block.top+firstAscent+lineIndex*baseline;
+              const noteHeight=planColumnNotes?virtual[line].footnoteSplit?.[0]:0;
               items.push({index:line,height:virtual[line].height,text:true,forceBreak:line===head&&forceBreak,
+                ...(noteHeight>0&&{footnoteHeight:noteHeight}),
                 startInset:topSkip-origin-(naturalBaseline-virtual[line].top)});
             }
             forceBreak=null;
@@ -4575,7 +4660,15 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             }
           }
           if(element.matches('.document-image[data-float-environment]:not([data-wrap="true"])')){
-            items.push({index:firstIndex,height:block.height,kind:'figure',placement:element.dataset.placement,
+            const captionOnly=Boolean(element.querySelector(':scope > .document-image-frame[hidden]'));
+            const caption=captionOnly?element.querySelector(':scope > figcaption'):null;
+            const inkHeight=parseFloat(caption?.style.getPropertyValue('--caption-ink-height'));
+            let height=block.height;
+            if(inkHeight>0&&element.dataset.placement!=='H'){
+              const style=getComputedStyle(caption);
+              height=inkHeight+(parseFloat(style.marginTop)||0)+(parseFloat(style.marginBottom)||0);
+            }
+            items.push({index:firstIndex,height,kind:'figure',placement:element.dataset.placement,captionOnly,
               span:/^(?:sideways|SC)?figure\*$/.test(element.dataset.floatEnvironment??''),floatPageStyle:figureStyle(element),
               ...dpfloatSource(element.dataset.figureSource??'')});
             covered=index+1;continue;
@@ -4636,17 +4729,31 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           covered=index+1;
         }
       }
-      // Article sections and display math still depend on the 1F keep/penalty
-      // plan; only a clear page asks the output routine to take over.
+      // Preserve the section/display break plan for general floats.
+      // A caption-only float already exposes its complete box to the planner.
       const hasClearBreak=blocks.some(block=>block.forceBreak==='clear'||block.forceBreak==='odd');
       const structuralWithoutClear=!isChapteredClass(profile.baseClassName)&&!hasClearBreak&&
         children.some(element=>element.matches('h1,h2,h3,h4,.math-display'));
-      const hasAlgorithmFloat=items.some(item=>item.kind==='algorithm'&&item.placement!=='H');
+      const deferred=items.filter(item=>item.kind&&item.placement!=='H');
+      const hasAlgorithmFloat=deferred.some(item=>item.kind==='algorithm');
+      const captionFloats=deferred.length>0&&deferred.every(item=>item.captionOnly);
+      const titleWithCaptions=Boolean(inlineArticleTitle&&captionFloats&&
+        nativeTitleSource(paragraphPreamble+layoutBody+'\n\\end{document}\n',{allowBody:true}));
       // [H] boxes already carry their TeX skips in the normal flow. Only
       // deferred floats need to replace the single-column placement plan.
-      if(covered===children.length&&(!structuralWithoutClear||hasAlgorithmFloat)&&
-          (doubleColumn||items.some(item=>item.kind&&item.placement!=='H'))){
-        floats=planFloatColumn(items,{...geometry,columns:doubleColumn?2:1},floatParameters);
+      if(covered===children.length&&(!maketitle||titleWithCaptions)&&
+          (!structuralWithoutClear||hasAlgorithmFloat||captionFloats||sectionColumnNotes)&&(doubleColumn||deferred.length)){
+        if(titleWithCaptions){
+          // Article's title occupies the first text column and suppresses its top floats.
+          const textTop=(editable.getBoundingClientRect().top-sheets.firstElementChild.getBoundingClientRect().top)/zoom;
+          items.unshift({index:-1,height:Math.max(0,textTop-marginTop),text:true});
+        }
+        const pageRegisters=profile.geometry;
+        const documentFootnoteSkip=pageRegisters&&!pageRegisters.diagnostics.length?pageRegisters.footnoteSep:null;
+        floats=planFloatColumn(items,{...geometry,columns:doubleColumn?2:1},{
+          ...floatParameters,suppressTopOnFirstPage:titleWithCaptions,
+          ...(planColumnNotes&&documentFootnoteSkip!=null&&{footnoteSep:documentFootnoteSkip/65536*96/72.27}),
+        });
         if(floats){
           for(const [anchor,wrap] of wrappedFigures){
             floats.positions[wrap.index]=floats.positions[anchor]+wrap.offset;
@@ -5121,14 +5228,19 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // Paint the page footnote area from the same marks and metrics the plan
     // reserved. The layer sits at the bottom of the text block of its page.
     if(footnoteEntries.length){
+      const useColumnNotes=Boolean(planColumnNotes&&floats);
+      const columns=useColumnNotes?2:1;
       const itemFor=entry=>blockItems[entry.blockIndex]?.[entry.lineIndex]??blockItems[entry.blockIndex]?.[0]??0;
-      const pageOf=entry=>{
+      const placementOf=entry=>{
         const itemIndex=itemFor(entry),item=virtual[itemIndex];
-        if(!item)return 0;
+        if(useColumnNotes&&Number.isFinite(floats.positions[itemIndex])){
+          return {page:sheetIndex(floats.positions[itemIndex]),column:floats.columnAt[itemIndex]??0};
+        }
+        if(!item)return {page:0,column:0};
         const offset=plan.translations?.[itemIndex]??translations[entry.blockIndex]??0;
-        return Math.min(plan.pageCount-1,Math.max(0,Math.floor((item.top+offset+.01)/pitch)));
+        return {page:sheetIndex(item.top+offset),column:0};
       };
-      const ordered=footnoteEntries.map(entry=>({...entry,page:pageOf(entry)}))
+      const ordered=footnoteEntries.map(entry=>({...entry,...placementOf(entry)}))
         .sort((a,b)=>a.page-b.page||a.blockIndex-b.blockIndex||a.pos-b.pos);
       const marked=assignFootnoteMarks(ordered,footnoteConfig);
       // Publish the actual mark (perpage reset, symbol*, multiple separator) on
@@ -5141,34 +5253,50 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       }
       const pageNotes=new Map();
       for(const note of marked){
-        if(!pageNotes.has(note.page))pageNotes.set(note.page,[]);
-        pageNotes.get(note.page).push(note);
+        const slot=note.page*columns+note.column;
+        if(!pageNotes.has(slot))pageNotes.set(slot,[]);
+        pageNotes.get(slot).push(note);
       }
       const editableRect=editable.getBoundingClientRect();
       const layerLeft=(editableRect.left-pageRect.left)/zoom;
       const layerWidth=editableRect.width/zoom;
       const ruleHeight=Math.max(1,footnoteBaselinePx*.1)+footnoteBaselinePx*.3;
-      const paintLayer=(pageIndex,lines)=>{
+      const ruleAboveBaseline=.7*footnoteBaselinePx+3*96/72.27;
+      let columnAscent=null;
+      const paintLayer=(slot,lines)=>{
         if(!lines.length)return;
+        const pageIndex=Math.floor(slot/columns),column=slot%columns;
         const areaHeight=lines.length*footnoteBaselinePx;
-        const top=pageIndex*pitch+pageHeight-marginBottom-areaHeight;
+        const bottom=useColumnNotes?floats.pages[pageIndex]?.columns?.[column]?.footnoteBottom:null;
+        const bodyBottom=bottom??pageIndex*pitch+pageHeight-marginBottom;
+        const top=bodyBottom-areaHeight+(useColumnNotes?footnoteBaselinePx-ruleAboveBaseline:0);
+        const left=layerLeft+(useColumnNotes?columnX(column,pageIndex):0);
         const layer=document.createElement('div');
         layer.className='page-footnotes';
         layer.setAttribute('aria-hidden','true');
-        layer.style.cssText='position:absolute;left:'+layerLeft.toFixed(3)+'px;width:'+
+        layer.style.cssText='position:absolute;left:'+left.toFixed(3)+'px;width:'+
           layerWidth.toFixed(3)+'px;top:'+displayLength(top,top-compactOffset(top))+
           ';height:'+(ruleHeight+areaHeight).toFixed(3)+
           'px;font-size:'+footnoteFontPx.toFixed(3)+'px;line-height:'+footnoteBaselinePx.toFixed(3)+
           'px;pointer-events:none;';
+        if (useColumnNotes) {
+          layer.style.fontFamily = footnoteFamily;
+          layer.style.textRendering = 'geometricPrecision';
+        }
         const rule=document.createElement('div');
         rule.style.cssText='position:absolute;left:0;top:0;border-top:0.4pt solid currentColor;width:40%';
         layer.append(rule);
+        page.append(layer);
+        if(useColumnNotes)columnAscent??=lineBoxAscent(layer,'A');
+        const rowTop=useColumnNotes?ruleAboveBaseline-columnAscent:ruleHeight;
         for(const [index,line] of lines.entries()){
           const row=document.createElement('div');
           row.className='page-footnote';
           row.style.position='absolute';
-          row.style.top=(ruleHeight+index*footnoteBaselinePx).toFixed(3)+'px';
-          if(footnoteConfig.hang){
+          row.style.top=(rowTop+index*footnoteBaselinePx).toFixed(3)+'px';
+          if(useColumnNotes){
+            row.style.left=line.x.toFixed(3)+'px';
+          }else if(footnoteConfig.hang){
             row.style.left='0';
             row.style.width='100%';
             row.style.paddingLeft=Math.max(0,line.x).toFixed(3)+'px';
@@ -5179,7 +5307,11 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             const mark=document.createElement('sup');
             mark.textContent=line.mark;
             mark.style.marginInlineEnd=(footnoteFontPx*.3).toFixed(3)+'px';
-            if(footnoteConfig.hang){
+            if(useColumnNotes){
+              mark.style.position='absolute';
+              mark.style.right='100%';
+              mark.style.marginInlineEnd='0';
+            }else if(footnoteConfig.hang){
               mark.style.position='absolute';
               mark.style.left='0';
               mark.style.marginInlineEnd='0';
@@ -5189,16 +5321,13 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           row.append(document.createTextNode(line.text));
           layer.append(row);
         }
-        page.append(layer);
         headerClones.push(layer);
       };
-      // A note that does not fit continues on following pages, mirroring the
-      // \vsplit of \footins; the continuation is painted before that page's
-      // own notes.
+      // Carry an insertion's remaining lines into the next output column.
       const continuation=new Map();
-      for(let pageIndex=0; pageIndex<plan.pageCount; pageIndex++){
-        const carried=continuation.get(pageIndex)??[];
-        const notes=pageNotes.get(pageIndex)??[];
+      for(let slot=0; slot<plan.pageCount*columns; slot++){
+        const carried=continuation.get(slot)??[];
+        const notes=pageNotes.get(slot)??[];
         if(!carried.length&&!notes.length)continue;
         let own=[];
         if(notes.length){
@@ -5207,12 +5336,12 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           const layout=footnoteAreaLayout(notes,{...footnoteAreaOptions,maxHeight:remaining});
           own=layout.chunks[0]??[];
           for(let chunk=1;chunk<layout.chunks.length;chunk++){
-            const target=pageIndex+chunk;
+            const target=slot+chunk;
             if(!continuation.has(target))continuation.set(target,[]);
             continuation.get(target).push(...layout.chunks[chunk]);
           }
         }
-        paintLayer(pageIndex,[...carried,...own]);
+        paintLayer(slot,[...carried,...own]);
       }
     }
     const marginInitial = marginNotePackageConfiguration(paragraphPreamble, {emPt: classSize});

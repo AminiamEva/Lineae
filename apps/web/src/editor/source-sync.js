@@ -4,6 +4,7 @@ import {mathSourceComments} from './math-align.mjs';
 import {containerParagraphRanges,plainContainerParagraphs,plainParagraphText} from './native-text/containers.mjs';
 import {paragraphSpelling,mathSpelling,proseSpelling} from './source-spelling.mjs';
 import {includeEmptyParagraphs,ownsEditedRange,blockWhitespace,splitEditableBoundaries} from './source-boundaries.mjs';
+import {bodyTitleFields} from '../../latex/document-metadata.mjs';
 import { parseDocument } from '../../latex/document.mjs';
 import {parseMulticolumn,isColumnBreakSource,columnHeaderEdits} from '../../latex/multicols.mjs';
 import { eolAt } from '../../latex/eol.mjs';
@@ -278,13 +279,15 @@ function projectBlocks(text, doc, options) {
   const algorithmSource=/\\begin\{algorithm\*?\}|\\begin\{algorithmic\}|\\listofalgorithms(?![A-Za-z])|\\usepackage(?:\[[^\]]*\])?\{[^}]*\b(?:algorithmicx|algpseudocode|algorithmic)\b|\\algnewcommand(?![A-Za-z])/.test(text);
   const definitions=options?.environmentDefinitions ?? (styled||acronymSource||glossarySource||listingSource||algorithmSource?loadEnvironmentDefinitions(parsed.start,options?.readFile?{readFile:options.readFile}:undefined):null);
   const acronym=acronymSource?createAcronymContext(text,{preamble:parsed.start,environmentDefinitions:definitions}):null;
-  const documentClass=/\\(?:documentclass|LoadClass)(?:\[[^\]]*\])?\{([^{}]+)\}/.exec(parsed.start)?.[1]?.trim().toLowerCase()??null;
+  const documentClass=options?.documentClass??/\\(?:documentclass|LoadClass)(?:\[[^\]]*\])?\{([^{}]+)\}/.exec(parsed.start)?.[1]?.trim().toLowerCase()??null;
   const glossary=glossarySource?createGlossaryContext(text,{preamble:parsed.start,environmentDefinitions:definitions,documentClass}):null;
-  const macroCommands=staticMacroCommands(parsed.start);
-  let colors=definitions?colorContext(parsed.start,definitions.packages):null;
+  const macroCommands=options?.macroCommands??staticMacroCommands(parsed.start);
+  const bodyTitle=options?.bodyTitle??bodyTitleFields(parsed);
+  const engine=options?.engine??(definitions?'xelatex':undefined);
+  let colors=options?.colors??(definitions?colorContext(parsed.start,definitions.packages):null);
   let offset = parsed.start.length, index = 0;
   const blocks = parsed.blocks.map(raw => {
-    const count = importBlocks(raw,{colors,environmentDefinitions:definitions??undefined,documentClass,engine:definitions?'xelatex':undefined,...(acronym&&{acronym}),...(glossary&&{glossary})}).length;
+    const count = importBlocks(raw,{colors,bodyTitle,environmentDefinitions:definitions??undefined,documentClass,engine,macroCommands,...(acronym&&{acronym}),...(glossary&&{glossary})}).length;
     const nodes = doc.content.slice(index, index + count);
     const canonical = nodes.map(sourceBlock).join('').trim();
     // A canonical multiline block may have been checked out as CRLF.
@@ -1327,7 +1330,7 @@ export function richSourceChanges(projection, doc, {editProse=false,transaction}
     const prose=!typed&&editProse&&nodes.length===1?mappedProseChanges(block,previous[0],nodes[0]):null;
     const style=nodes.length===1&&previous[0]&&previous[0].type!==nodes[0].type
       ?paragraphWrapperChanges(block,previous[0],nodes[0]):null;
-    const grouped=editProse&&block.protectedInline&&nodes.length>1
+    const grouped=editProse&&nodes.length>1
       ? groupedProseChanges(block,previous,nodes) : null;
     const patch = typed ?? prose ?? grouped ?? style ?? structuredChanges(block,previous,nodes) ?? inlineMathRemovalChanges(block,nodes) ?? mathBodyChanges(block,nodes) ?? patchPlainTabular(block,nodes) ?? (block.editable ? patchBlock(block,nodes) :
       headingTextChanges(block,nodes)??commentProseChanges(block,nodes)??inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??plainTableChanges(block,nodes)??tableFloatAttrChanges(block,nodes)??tikzFigureChanges(block,nodes)??
@@ -1559,7 +1562,19 @@ function paragraphSplitChange(projection,block,original,parts,explicit=false) {
   let previous=serialize(original).slice(0,-2);
   if(!previous.trim())return null;
   const eol=eolAt(projection.text,block.from);
-  let replacement=parts.map(node=>serialize(node).slice(0,-2)).join((!explicit||splitByDisplay?'':'\\par')+eol+eol);
+  let replacement;
+  if(splitByDisplay){
+    const [before,display,after]=parts;
+    let body=serialize(display).slice(0,-2);
+    if(body.startsWith('\\[')&&body.endsWith('\\]')){
+      const inner=body.slice(2,-2);
+      body='\\['+eol+inner+eol+'\\]';
+    }
+    const head=serialize(before).slice(0,-2),tail=serialize(after).slice(0,-2);
+    replacement=(head?head+eol:'')+body+(tail?eol+eol+tail:'');
+  }else{
+    replacement=parts.map(node=>serialize(node).slice(0,-2)).join((!explicit?'':'\\par')+eol+eol);
+  }
   const spelling=block.spelling;
   if(spelling?.unicode && spelling.canonicalBody===previous)return patchSpelling(block,replacement,spelling);
   if(spelling?.canonical && previous.startsWith(spelling.canonical) && replacement.startsWith(spelling.canonical)){
@@ -1905,7 +1920,8 @@ function algorithmicNodeChanges(blockFrom, before, after,
 // source block. Use the importer's exact paragraph spans to protect inline
 // atoms while editing the text next to them.
 function groupedProseChanges(block,before,after) {
-  const options={colors:block.colors};
+  const options={colors:block.colors,environmentDefinitions:block.environmentDefinitions,
+    engine:block.environmentDefinitions?.packageConfiguration?.engine,macroCommands:block.macroCommands};
   const ranges=new Map();
   const original=importBlocks(block.raw,options,(node,from,to)=>ranges.set(node,{from,to}));
   const matches=(actual,expected)=>actual.length===expected.length &&
@@ -2163,7 +2179,12 @@ function mathBodyChanges(block,nodes) {
   }
   const spelling=mathSpelling(block.raw,[before]);
   if(!spelling)return null;
-  const [leading,trailing]=blockWhitespace(spelling.latex);
+  let [leading,trailing]=blockWhitespace(spelling.latex);
+  if(!spelling.latex.trim()&&/[\r\n]/.test(spelling.latex)){
+    const last=[...spelling.latex.matchAll(/\r\n|\r(?!\n)|\n/g)].at(-1);
+    leading=spelling.latex.slice(0,last.index);
+    trailing=spelling.latex.slice(last.index);
+  }
   const body=spelling.latex.slice(leading.length,spelling.latex.length-trailing.length);
   const clean=withoutPlaceholders(after.attrs.latex);
   const latex=mathSourceComments(clean)?clean:clean.trim();

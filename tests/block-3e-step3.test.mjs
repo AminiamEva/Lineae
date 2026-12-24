@@ -535,3 +535,53 @@ test('real XeLaTeX PDF compiles every supported language sample with expected to
     if (result?.root) rmSync(result.root, {recursive: true, force: true});
   }
 });
+
+test('penalty-only heading patches preserve the adjacent listings source mapping',()=>{
+  const patch=String.raw`\usepackage{etoolbox,listings}
+\makeatletter
+\patchcmd{\@afterheading} % separable argument trivia
+  {\clubpenalty\@M}{\clubpenalties 2 \@M \@M}{}{}
+\patchcmd{\@afterheading}
+  {\clubpenalty\@clubpenalty}{\clubpenalties 1 \@clubpenalty}{}{}
+\makeatother`;
+  const body=String.raw`\subsubsection{Example}
+\leavevmode
+\begin{lstlisting}
+Initial code.
+\end{lstlisting}`;
+  for(const engine of ['xelatex','lualatex']){
+    const importWith=preamble=>importBlocks(body,{engine,documentClass:'article',
+      environmentDefinitions:loadEnvironmentDefinitions('\\documentclass{article}\n'+preamble+'\n\\begin{document}\n',{engine})});
+    const nodes=importWith(patch);
+    assert.deepEqual(nodes.map(node=>node.type),['heading','layoutCommand','codeBlock'],engine);
+    assert.equal(nodes[1].attrs.command,'\\leavevmode');
+    assert.ok(importWith(patch.replace('{}{}',()=>'{\\leavevmode}{}')).some(node=>node.type==='raw'));
+    assert.ok(importWith(patch.replace('\\clubpenalties 2 \\@M \\@M',()=> '\\everypar{}')).some(node=>node.type==='raw'));
+  }
+});
+
+test('after a stock subsubsection, leavevmode keeps the following listings body editable',()=>{
+  const preamble='\\documentclass{article}\r\n\\usepackage{listings}\r\n\\begin{document}\r\n';
+  const listing=['\\begin{lstlisting}','MarkerLine','\\end{lstlisting}'].join('\r\n');
+  const body=['\\subsubsection{Proof}','\\leavevmode',listing].join('\r\n');
+  const source=preamble+body+'\r\n\\end{document}\r\n';
+  for(const engine of ['xelatex','lualatex']){
+    const definitions=loadEnvironmentDefinitions(preamble,{engine});
+    const options={engine,documentClass:'article',environmentDefinitions:definitions};
+    const content=importBlocks(body,options);
+    assert.deepEqual(content.map(node=>node.type),['heading','layoutCommand','codeBlock']);
+    assert.equal(content[1].attrs.command,'\\leavevmode');
+    const doc={type:'doc',content};
+    const projection=sourceProjection(source,doc);
+    assert.ok(projection);
+    const edited=structuredClone(doc);
+    edited.content[2].content[0].text='ChangedLine';
+    const changes=richSourceChanges(projection,edited);
+    assert.ok(changes);
+    const draft=changes.reduceRight((text,{from,to,insert})=>text.slice(0,from)+insert+text.slice(to),source);
+    assert.equal(draft,source.replace('MarkerLine','ChangedLine'));
+    assert.equal(importBlocks('\\leavevmode\r\n'+listing,options)[0].type,'raw');
+    const shaped=loadEnvironmentDefinitions(preamble.replace('\\begin{document}','\\usepackage{titlesec}\r\n\\begin{document}'),{engine});
+    assert.ok(importBlocks(body,{...options,environmentDefinitions:shaped}).some(node=>node.type==='raw'));
+  }
+});

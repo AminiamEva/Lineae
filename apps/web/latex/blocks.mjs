@@ -1,3 +1,4 @@
+import {BIBTEX_STYLES} from '../bib/tex-citations.mjs';
 import {isUnicodeLatex} from './packages.mjs';
 import {codeListing} from './code-listing.mjs';
 import {counterDeclarationAt} from './counter-declarations.mjs';
@@ -12,7 +13,7 @@ import {
   enumitemModel, parseEnumitemDeclarations, enumitemHierarchy, enumitemShortLabel,
   parseEnumerateTemplate, listConfiguration, mathBulletMarker, pifontSymbolCode,
 } from './list-numbering.mjs';
-import {groupEnd,skipTrivia,sourceStructure,BLOCK_3E_BLOCK_ENVIRONMENTS,BLOCK_3E_ENVIRONMENT_INFO,BLOCK_3E_UNRESOLVED_ENVIRONMENTS,literalEnvironmentClose} from './source-structure.mjs';
+import {groupEnd,skipTrivia,sourceStructure,staticCommands,BLOCK_3E_BLOCK_ENVIRONMENTS,BLOCK_3E_ENVIRONMENT_INFO,BLOCK_3E_UNRESOLVED_ENVIRONMENTS,literalEnvironmentClose} from './source-structure.mjs';
 import {mathSpan} from './math-delimiters.mjs';
 import {parseDocument} from './document.mjs';
 import {headingAt} from './headings.mjs';
@@ -1326,8 +1327,19 @@ function declaredFloatTypes(definitions) {
 // rewriting their spelling or whitespace would lose a TeX-visible declaration.
 const opaqueOverlayCommand = text => /^\\(?:backgroundsetup|SetBg[A-Za-z]*|TP[A-Za-z]*|textblock[A-Za-z]*|newpagecolor|restorepagecolor|backgroundpagecolor)(?![A-Za-z])/.test(text);
 
+function fixedAmericanQuotes(definitions){
+  const packages=definitions?.packages;
+  const providers=packages?.filter(({name})=>name==='csquotes');
+  return providers?.length===1&&!providers[0].opaque&&providers[0].options?.length===0&&
+    !packages.some(({name})=>name==='babel'||name==='polyglossia')&&
+    !definitions.commands?.has('enquote')&&
+    !/\\(?:setquotestyle|DeclareQuoteStyle|DeclareQuoteAlias|ExecuteQuoteOptions|MakeAutoQuote|MakeOuterQuote|MakeInnerQuote)(?![A-Za-z@])/
+      .test(definitions.preamble);
+}
+
 export function inlineContent(text, groups=false, options={}) {
   const declaration = options.declaration ?? null;
+  const fixedQuotes=options.fixedAmericanQuotes??(text.includes('\\enquote')&&fixedAmericanQuotes(options.environmentDefinitions));
   const acronym = options.acronym ?? null;
   const glossary = options.glossary ?? null;
   const acronymSnapshot = acronym?.snapshot?.();
@@ -1339,7 +1351,8 @@ export function inlineContent(text, groups=false, options={}) {
   const parse = (source, state, end = true) => parseInline(source, 0, {
     groups, paragraphEnd: end && options.paragraphEnd, state, base: declaration, colors: options.colors,
     namedSizes, linespread: namedSizes.linespread, preserveBreakSource: options.preserveBreakSource,
-    columnBreaks:options.columnBreaks,
+    columnBreaks:options.columnBreaks,fixedAmericanQuotes:fixedQuotes,
+    definedCommands:options.environmentDefinitions?.commands??options.macroCommands,
     ...(acronym && {acronym}),
     ...(glossary && {glossary}),
     ...(options.track && {track: options.track}),
@@ -1586,18 +1599,19 @@ function tableCellContent(text) {
     !attrs.captionEnabled&&!attrs.caption&&!attrs.label))?blocks:null;
 }
 
-function paragraphs(text,record,{listItem=false}={}) {
+function paragraphs(text,record,{listItem=false,environmentDefinitions}={}) {
   const nodes=[];
+  const options={environmentDefinitions};
   let from=0;
   function append(to){
     const raw=text.slice(from,to),part=raw.trim();
     if(!part)return;
-    const imported=importBlock(part);
+    const imported=importBlock(part,options);
     // A list item starts with a paragraph, but wrapping a mixed selection
     // can leave subsequent headings in the same item.
     const node=imported?.type==='paragraph'||(listItem&&nodes.length&&imported?.type==='heading')
       ? imported
-      : {type:'paragraph',content:inlineContent(part) ?? undefined};
+      : {type:'paragraph',content:inlineContent(part,false,options) ?? undefined};
     record?.(node,nodes.length,from,to);
     nodes.push(node);
   }
@@ -1699,7 +1713,7 @@ function itemParts(content,location,customLists,definitions,depth=1) {
   let cursor = 0;
   function append(from,to) {
     const nodes=paragraphs(content.slice(from,to),location&&((node,index,start,end)=>
-      location.record(node,[...location.path,parts.length+index],location.offset+from+start,location.offset+from+end)),{listItem:true});
+      location.record(node,[...location.path,parts.length+index],location.offset+from+start,location.offset+from+end)),{listItem:true,environmentDefinitions:definitions});
     if(!nodes)return false;
     parts.push(...nodes);
     return true;
@@ -3027,6 +3041,16 @@ function importTheorem(block,options) {
   return {type:'theoremBlock',attrs,content:content.length?content:[{type:'paragraph'}]};
 }
 
+export function pageBreakAt(source){
+  const head=/^\\pagebreak(?![A-Za-z@*])/.exec(source);
+  if(!head)return null;
+  const suffix=source.slice(head[0].length);
+  const option=/^\s*\[\s*([0-4])\s*\]/.exec(suffix);
+  if(!option&&/^\s*\[/.test(suffix))return null;
+  const command=head[0]+(option?.[0]??'');
+  return {command,forced:!option||option[1]==='4'};
+}
+
 export function importBlock(block, options={}) {
   if((options.environmentDepth??0)>32)return rawNode(block);
   const algorithm=importAlgorithmBlock(block,options);
@@ -3141,7 +3165,12 @@ export function importBlock(block, options={}) {
   if (text === '\\listoffigures') return { type: 'listOfFigures' };
   if (text === '\\listoftables') return { type: 'listOfTables' };
   if (text === '\\listofalgorithms') return { type: 'listOfAlgorithms' };
-  if (/^\\(?:newpage|clearpage|pagebreak)(?:\[[^\]]*\])?$/.test(text)) return { type: 'pageBreak' };
+  const pageBreak=pageBreakAt(text);
+  if(pageBreak?.command===text)return pageBreak.forced
+    ?{type:'pageBreak',attrs:{sourceCommand:text}}:{type:'layoutCommand',attrs:{command:text}};
+  if (text==='\\newpage') return {type:'pageBreak'};
+  if (/^\\(?:newpage|clearpage)(?:\[[^\]]*\])?$/.test(text))
+    return {type:'pageBreak',attrs:{sourceCommand:text}};
   if (text === '\\hrule') return { type: 'horizontalRule' };
   if (lineNumberCommandAt(text) || marginNoteCommandAt(text))
     return {type: 'layoutCommand', attrs: {command: text}};
@@ -3191,7 +3220,7 @@ export function importBlock(block, options={}) {
       const backed=importTextEnvironment(block,importChildren,{includeQuote:true,documentClass:options.documentClass,declaration:options.declaration??null,environmentDefinitions:options.environmentDefinitions,colors:options.colors,acronym:options.acronym,glossary:options.glossary});
       if(backed)return backed;
     }
-    const content = paragraphs(quote[1]);
+    const content = paragraphs(quote[1],undefined,{environmentDefinitions:options.environmentDefinitions});
     if (!content) {
       const backed=importTextEnvironment(block,importChildren,{...options,includeQuote:true});
       return backed?.content.some(child=>child.type==='raw')&&backed.content.some(child=>child.type!=='raw')
@@ -3273,6 +3302,7 @@ export function importBlock(block, options={}) {
           arrayStretch: Number.isFinite(arrayStretch) && arrayStretch !== 1 ? arrayStretch : null,
           fontSize: tableFloat.fontSize,
           caption: tableFloat.caption,
+          captionEnabled: tableFloat.caption != null,
           shortCaption: tableFloat.shortCaption,
           captionStarred: tableFloat.captionStarred,
           captionCommand: tableFloat.captionCommand,
@@ -3406,14 +3436,48 @@ function splitParagraphs(block) {
   return parts;
 }
 
-export function structuralCommandAt(source,token,engine,documentClass){
+function headingModeUnchanged(preamble) {
+  const modeCommands=/\\(?:leavevmode|subsubsection|@startsection|@afterheading|everypar)\b/;
+  if(!modeCommands.test(preamble))return true;
+  let checked=0;
+  for(const token of staticCommands(preamble)){
+    if(token.value!=='\\patchcmd')continue;
+    const args=[];
+    let end=token.end;
+    while(args.length<5){
+      const from=skipTrivia(preamble,end);
+      const next=preamble[from]==='{'?groupEnd(preamble,from):-1;
+      if(next<0)break;
+      args.push(preamble.slice(from+1,next-1).trim());
+      end=next;
+    }
+    const [target,search,replacement,success,failure]=args;
+    if(target!=='\\@afterheading'||success!==''||failure!=='')continue;
+    // These two literal patches change only page-break penalties at paragraph start.
+    const penaltyOnly=/^\\clubpenalty\s*\\@M$/.test(search) && /^\\clubpenalties\s*2\s*\\@M\s*\\@M$/.test(replacement) ||
+      /^\\clubpenalty\s*\\@clubpenalty$/.test(search) && /^\\clubpenalties\s*1\s*\\@clubpenalty$/.test(replacement);
+    if(!penaltyOnly)continue;
+    if(modeCommands.test(preamble.slice(checked,token.index)))return false;
+    checked=end;
+  }
+  return !modeCommands.test(preamble.slice(checked));
+}
+
+export function structuralCommandAt(source,token,engine,documentClass,bodyTitle){
   if(token.kind!=='command')return null;
+  const metadata=bodyTitle?.[token.value.slice(1)]?.command;
+  if(metadata&&source.startsWith(metadata,token.index))
+    return {layout:[metadata],end:token.index+metadata.length};
+  if(token.value==='\\pagebreak'){
+    const request=pageBreakAt(source.slice(token.index));
+    return request?.forced?{structural:true,value:request.command,end:token.index+request.command.length}:null;
+  }
   // The tokenizer stops at the command name; front-/mainmatter take a star.
   const star=source[token.end]==='*'?'*':'';
   const list=/^\\(tableofcontents|listoffigures|listoftables|listofalgorithms)$/.exec(token.value);
   const toc=Boolean(list);
   const title=toc?null:headingAt(source,token.index,headingBase,documentClass);
-  const structural=/^\\(?:appendix|frontmatter\*?|mainmatter\*?|backmatter|newpage|clearpage|cleardoublepage|pagebreak|hrule)$/.test(token.value+star);
+  const structural=/^\\(?:appendix|frontmatter\*?|mainmatter\*?|backmatter|newpage|clearpage|cleardoublepage|hrule)$/.test(token.value+star);
   const layout=/^\\(?:pagestyle|thispagestyle)\{[^{}]*\}|^\\(?:maketitle\b|mbox\{\})/.exec(source.slice(token.index));
   // Page-object state changes (pagecolor and background.sty's this-page
   // markers) are block-level like \thispagestyle, not ordinary text.
@@ -3439,6 +3503,18 @@ function listingNode(raw){
 }
 
 function importSegment(block,options,recordRange) {
+  if(block.includes('\\pagebreak')){
+    for(const token of sourceStructure(block)){
+      if(!token.topLevel||token.kind!=='command'||token.value!=='\\pagebreak')continue;
+      const request=pageBreakAt(block.slice(token.index));
+      if(request?.forced)continue;
+      if(request?.command===block.trim())return [importBlock(block,options)];
+      // Inside a paragraph TeX attaches an optional page break to the current line.
+      const node=rawNode(block);
+      recordRange?.(node,0,block.length);
+      return [node];
+    }
+  }
   const inlineParagraph = isUnicodeLatex(options.engine)
     ? importInlineListParagraph(block, options, listConfiguration(options.environmentDefinitions))
     : null;
@@ -3485,6 +3561,25 @@ function importSegment(block,options,recordRange) {
     if(token.kind==='begin' && /^\\begin\{(?:verbatim|lstlisting|minted)\}$/.test(token.value)){
       const name=token.value.slice(7,-1);
       const close=literalEnvironmentClose(block,name,token.end);
+      // After the stock article subsubsection, listings consumes this mode
+      // switch without a separate line. Away from the heading it can add one.
+      const definitions=options.environmentDefinitions;
+      const prior=nodes.at(-1);
+      if(name==='lstlisting'&&close&&!close.unbounded&&options.documentClass==='article'&&
+         prior?.type==='heading'&&prior.attrs.command==='subsubsection'&&
+         block.slice(cursor,token.index).trim()==='\\leavevmode'&&
+         definitions&&!definitions.packages.some(pkg=>['titlesec','sectsty'].includes(pkg.name))&&
+         headingModeUnchanged(definitions.preamble)&&
+         environmentOwner(name,definitions).package==='listings'){
+        const listing=literalCodeBlockNode(block.slice(token.index,close.end),options);
+        if(listing.type==='codeBlock'){
+          append({type:'layoutCommand',attrs:{command:'\\leavevmode'}},null,cursor);
+          append(listing,null,token.index);
+          recordRange?.(listing,token.index,close.end);
+          cursor=close.end;
+          continue;
+        }
+      }
       const listing=token.value==='\\begin{minted}'&&!close.unbounded&&(options.environmentDefinitions&&options.engine==='xelatex'?null:listingNode(block.slice(token.index,close.end)));
       if(listing){
         appendText(cursor,token.index);
@@ -3558,7 +3653,7 @@ function importSegment(block,options,recordRange) {
     }
     const declaration=counterDeclarationAt(block,token.index);
     if(declaration){appendText(cursor,token.index);append({type:'counterDirective',attrs:{latex:declaration.latex}});cursor=declaration.to;continue;}
-    const command=structuralCommandAt(block,token,options.engine,options.documentClass);
+    const command=structuralCommandAt(block,token,options.engine,options.documentClass,options.bodyTitle);
     if(!command)continue;
     const {toc,title,structural,layout,value,end}=command;
     appendText(cursor,token.index);
@@ -3579,6 +3674,24 @@ function importSegment(block,options,recordRange) {
 
 export function importBlocks(block, options={}, recordRange) {
   if((options.environmentDepth??0)>32)return [rawNode(block)];
+  const style=(!options.engine||isUnicodeLatex(options.engine))
+    ?/^\s*(\\bibliographystyle[ \t]*\{([A-Za-z]+)\}[ \t]*(?:%[^\r\n]*)?)(?=[\r\n]|$)/.exec(block):null;
+  if(style&&Object.hasOwn(BIBTEX_STYLES,style[2])&&
+      !options.environmentDefinitions?.commands?.has('bibliographystyle')&&
+      !options.macroCommands?.has('bibliographystyle')&&
+      !options.environmentDefinitions?.packages?.some(({name})=>name==='biblatex'||name==='biblatex-chicago')){
+    // The kernel writes the style to the aux file without adding a box.
+    // Keep a following bibliography as its own source-backed block.
+    const following=block.slice(style[0].length).trimStart();
+    if(!following||/^\\bibliography[ \t]*\{[^{}\\\r\n]+\}[ \t]*(?:%[^\r\n]*)?\s*$/.test(following)){
+      const node={type:'layoutCommand',attrs:{command:style[1]}};
+      recordRange?.(node,style[0].length-style[1].length,style[0].length);
+      if(!following)return [node];
+      const bibliography=rawNode(following);
+      recordRange?.(bibliography,block.length-following.length,block.length);
+      return [node,bibliography];
+    }
+  }
   if(/^\s*\\begin\{algorithm\*?\}/.test(block)){
     const algorithm=importAlgorithmBlock(block,options);
     if(algorithm)return [algorithm];

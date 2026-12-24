@@ -6,6 +6,7 @@ import {sourceStructure} from '../../latex/source-structure.mjs';
 const files = new Map();
 let projectFiles = null;
 let projectSynced = new Set();
+let projectAssetPersister = null;
 const projectFileCache = new WeakMap();
 const listeners = new Set();
 const BIB_METADATA_PREFIX = '% lineae-bib-state:';
@@ -59,6 +60,14 @@ export function setProjectAssets(project) {
   notify();
 }
 export function onAssetsChanged(listener) { listeners.add(listener);return ()=>listeners.delete(listener); }
+// The project owns image files on disk. While a project is active, inserted
+// figures must be written into its directory tree instead of living only in the
+// in-memory attachment map, so the saved .tex reference resolves after reload.
+export function setProjectAssetPersister(persister) { projectAssetPersister = persister; }
+export async function persistProjectAsset(file, previousPath) {
+  if (!projectFiles || !projectAssetPersister) return null;
+  return projectAssetPersister(file, previousPath);
+}
 // Resolve a literal graphics reference against the remembered project assets.
 // Without options this keeps the historic exact/extensionless behaviour used by
 // pickers. Pass a preamble (or a prepared graphics configuration) to apply the
@@ -70,7 +79,8 @@ export function resolveGraphicsAsset(reference, options = {}) {
     : options.preamble !== undefined
       ? graphicsReferenceConfiguration(options.preamble, {engine: options.engine, ownerPath})
       : null;
-  const resolution = resolveGraphicsReference(reference, {ownerPath, config, assets});
+  const candidates = options.hasProjectAsset ? path => assets.has(path) || options.hasProjectAsset(path) : assets;
+  const resolution = resolveGraphicsReference(reference, {ownerPath, config, assets:candidates});
   const file = resolution.path ? assets.get(resolution.path) ?? null : null;
   const format = resolution.path ? graphicsAssetFormat(resolution.path, {mime: file?.type ?? null, config}) : null;
   let status = resolution.status;

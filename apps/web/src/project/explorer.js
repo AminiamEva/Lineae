@@ -13,7 +13,6 @@ import {recoveryOffers} from './recovery.mjs';
 import {icon} from '../editor/icons.js';
 import {installGlobalSearch} from './global-search.js';
 import {openAddFilesDialog} from './add-files.js';
-import {listTexTemplates} from '../ui/tex-templates.mjs';
 import {fileConflictKind} from '../editor/file-write.mjs';
 
 export function installProjectExplorer({footer, problemsDock, filePanel, sessions}) {
@@ -314,22 +313,8 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     const targetName=String(name||fallback||'download.tex').split(/[\\/]/).pop();
     return importBytes(base,targetName,bytes);
   }
-  async function createTemplateFile(base,template,language){
-    const source=await template.loadSource(language);
-    const exists=name=>{const target=projectPath(name,base);return project.files.has(target)||project.directories.includes(target);};
-    let name=template.filename;
-    if(exists(name)){
-      const dot=name.lastIndexOf('.');
-      const stem=dot<0?name:name.slice(0,dot), extension=dot<0?'':name.slice(dot);
-      let index=2;
-      while(exists(`${stem}-${index}${extension}`))index+=1;
-      name=`${stem}-${index}${extension}`;
-    }
-    return createTextFile(base,name,source);
-  }
   const createFile=(base='')=>openAddFilesDialog({
     base,createTextFile,uploadFile:uploadProjectFile,importUrl:importProjectUrl,
-    createFromTemplate:createTemplateFile,templates:listTexTemplates(),
   });
   const createDirectory=(base='')=>createEntry(base,true);
   async function relocate(path, move) {
@@ -458,6 +443,8 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
   });
   render();
   return {get model(){return project;},get busy(){return busy;},get active() { return !!project; }, save:options => run(()=>save(options)),openFile:id=>run(()=>activate(id)),
+    createDocument:(base,name,source)=>run(()=>createTextFile(base,name,source),
+      ()=>{throw new Error(message.textContent||t('无法创建文件','Unable to create the file'));}),
     openProject:(intent=false,template=null,handle=null)=>run(()=>open(intent,template,handle),()=>false),
     close(beforeCommit) {
       if (busy) { sessions.error(t('请等待当前文件操作完成','Wait for the current file operation'));return false; }

@@ -3,14 +3,16 @@ import { Node, mergeAttributes } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import { t } from '../ui/i18n.mjs';
-import { cellTikzPrefix, fitCellTikz, relativeImageWidth, tikzLooksCircuit, imageBoxGeometry, wrapPlacement, wrapParameters } from '../../latex/images.mjs';
-import { rememberAsset, resolveImageAsset, onAssetsChanged } from './project-assets.js';
+import { cellTikzPrefix, fitCellTikz, relativeImageWidth, tikzLooksCircuit, imageBoxGeometry, wrapPlacement, wrapParameters, isCaptionOnlyFigure, serializeImage } from '../../latex/images.mjs';
+import { rememberAsset, resolveGraphicsAsset, resolveImageAsset, onAssetsChanged, persistProjectAsset } from './project-assets.js';
 import { renderTikz, getTikzPreamble, openTikzStudio, tikzStagingFromPreamble } from '../ui/tikz-studio.js';
 import { TikzEditor } from '../tikz/controllers/tikzEditor.js';
 import { applyCaptionConfiguration, applySideCaptionLayout, captionMetrics, currentCaptionConfiguration, focusCaptionSource, renderCaptionPreview, calibrateXeCaptionMath } from './caption-preview.js';
 import { sidecapConfiguration, sidecapLayout } from '../../latex/sidecap.mjs';
 import { floatrowConfiguration, floatrowSidecapLayout, floatrowSeparator } from '../../latex/floatrow.mjs';
-import { layoutScale } from '../typesetting/layout-geometry.js';
+import { layoutScale, lineBoxAscent } from '../typesetting/layout-geometry.js';
+import { inkMetrics } from '../typesetting/paragraph-layout.js';
+import { isUnicodeLatex } from '../../latex/packages.mjs';
 import { documentNumbers } from '../../latex/document-numbering.mjs';
 import { subfigureConfiguration, subfigureCaptionConfig } from '../../latex/subfigure-model.mjs';
 
@@ -96,20 +98,24 @@ export function editTikzVisual(editor, position, commit) {
   return true;
 }
 
-export function availableImagePath(file,previousPath,isOccupied=resolveImageAsset){
-  let path = file.name;
-  if (path === previousPath || path.replace(/\.[^.]+$/,'') === previousPath || isOccupied(path)) {
-    const dot = path.lastIndexOf('.');
-    const stem = dot > 0 ? path.slice(0,dot) : path;
-    const extension = dot > 0 ? path.slice(dot) : '';
+export function availableImagePath(file,previousPath,isOccupied=resolveImageAsset,directory=''){
+  const prefix=directory?directory.replace(/\/+$/,'')+'/':'';
+  const join=name=>prefix+name;
+  let name=file.name;
+  if (join(name) === previousPath || join(name.replace(/\.[^.]+$/,'')) === previousPath || isOccupied(join(name))) {
+    const dot = name.lastIndexOf('.');
+    const stem = dot > 0 ? name.slice(0,dot) : name;
+    const extension = dot > 0 ? name.slice(dot) : '';
     let version = 2;
-    do { path = stem + '-' + version++ + extension; }
-    while (path === previousPath || isOccupied(path));
+    do { name = stem + '-' + version++ + extension; }
+    while (join(name) === previousPath || isOccupied(join(name)));
   }
-  return path;
+  return join(name);
 }
-function registerImage(file, previousPath) {
-  const path=availableImagePath(file,previousPath);
+async function registerImage(file, previousPath, fallbackName) {
+  const persisted=await persistProjectAsset(file,previousPath);
+  if(persisted)return persisted;
+  const path=fallbackName??availableImagePath(file,previousPath);
   remember(path,file);
   return path;
 }
@@ -202,11 +208,12 @@ export function installImageDrop(editor, paper) {
       fittedImageAttributes(editor,file,{position:index===0?range.from:undefined})));
     if(editor.isDestroyed||editor.state.doc!==documentBefore)return;
     const extensions={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif','image/avif':'avif'};
-    const content=files.map((file,index)=>{
-      const path='clipboard-'+crypto.randomUUID()+'.'+extensions[file.type];
-      remember(path,file);
-      return {type:'documentImage',attrs:{path,...sizes[index]}};
-    });
+    const content=[];
+    for(const [index,file] of files.entries()){
+      const named=new File([file],'clipboard-'+crypto.randomUUID()+'.'+extensions[file.type],{type:file.type});
+      content.push({type:'documentImage',attrs:{path:await registerImage(named),...sizes[index]}});
+    }
+    if(editor.isDestroyed||editor.state.doc!==documentBefore)return;
     insertImages(editor,range,content);
   },true);
   paper.addEventListener('dragover',event=>{
@@ -221,7 +228,9 @@ export function installImageDrop(editor, paper) {
     const sizes=await Promise.all(files.map((file,index)=>
       fittedImageAttributes(editor,file,{position:index===0?position:undefined})));
     if(editor.isDestroyed||editor.state.doc!==documentBefore)return;
-    const content=files.map((file,index)=>({type:'documentImage',attrs:{path:registerImage(file),...sizes[index]}}));
+    const content=[];
+    for(const [index,file] of files.entries())content.push({type:'documentImage',attrs:{path:await registerImage(file),...sizes[index]}});
+    if(editor.isDestroyed||editor.state.doc!==documentBefore)return;
     insertImages(editor,position,content);
   },true);
 }
@@ -234,7 +243,8 @@ export function insertLocalImage(editor) {
     if (!/^[\p{L}\p{N}_. -]+$/u.test(file.name)) return;
     const size=await fittedImageAttributes(editor,file,{position:range.from});
     if(editor.isDestroyed||editor.state.doc!==documentBefore)return;
-    const path = registerImage(file);
+    const path = await registerImage(file);
+    if(editor.isDestroyed||editor.state.doc!==documentBefore)return;
     insertImages(editor,range,[{type:'documentImage',attrs:{path,...size}}]);
   });
 }
@@ -242,9 +252,10 @@ export function insertLocalImage(editor) {
 export function replaceLocalImage(editor, position) {
   const node = editor.state.doc.nodeAt(position);
   if (node?.type.name !== 'documentImage') return;
-  chooseImageFile(file => {
+  chooseImageFile(async file => {
     if (!/^[\p{L}\p{N}_. -]+$/u.test(file.name) || editor.state.doc.nodeAt(position) !== node) return;
-    const path = registerImage(file,node.attrs.path);
+    const path = await registerImage(file,node.attrs.path);
+    if(editor.state.doc.nodeAt(position)!==node)return;
     editor.view.dispatch(closeHistory(editor.state.tr).setNodeMarkup(position,undefined,{...node.attrs,path}));
   });
 }
@@ -277,9 +288,10 @@ export function insertSubfigureImage(editor) {
   if(position===null)return false;
   const node=editor.state.doc.nodeAt(position);
   if(node?.type.name!=='subfigures')return false;
-  chooseImageFile(file=>{
+  chooseImageFile(async file=>{
     if(!/^[\p{L}\p{N}_. -]+$/u.test(file.name)||editor.state.doc.nodeAt(position)!==node)return;
-    const path=registerImage(file);
+    const path=await registerImage(file);
+    if(editor.state.doc.nodeAt(position)!==node)return;
     const child=editor.schema.nodes.documentImage.create({figure:false,centered:true,align:'center',wrap:false,width:'0.48\\textwidth',pos:'c',captionEnabled:false,caption:null,path});
     const next=node.type.create(node.attrs,[...node.content.content,child]);
     editor.view.dispatch(closeHistory(editor.state.tr).replaceWith(position,position+node.nodeSize,next));
@@ -409,6 +421,7 @@ function cssDimension(value) {
 
 export const DocumentImage = Node.create({
   name:'documentImage', group:'block', atom:true, draggable:true,
+  addOptions:()=>({resolveAsset:path=>resolveGraphicsAsset(path)}),
   addAttributes:()=>({
     rule:{default:null},ruleSource:{default:null},figureSource:{default:null},graphicsSource:{default:null},imageSource:{default:null},epsfig:{default:false},path:{default:''},tikzSource:{default:null},tikzEditor:{default:null},width:{default:null},height:{default:null},totalheight:{default:null},scale:{default:null},pos:{default:'c'},
     angle:{default:null},origin:{default:null},keepAspect:{default:null},keepaspectratio:{default:null},
@@ -444,7 +457,8 @@ export const DocumentImage = Node.create({
     try {return {...JSON.parse(element.dataset.imageAttrs??'{}'),path:element.dataset.documentImage};}
     catch {return false;}
   }}],
-  renderText:({node})=>node.attrs.tikzSource??('\\includegraphics{'+node.attrs.path+'}'),
+  renderText:({node})=>isCaptionOnlyFigure(node.attrs)?serializeImage(node.attrs):
+    node.attrs.tikzSource??('\\includegraphics{'+node.attrs.path+'}'),
   renderHTML:({node})=>node.attrs.tikzSource
     ? ['figure',{'data-document-image':'','data-image-attrs':JSON.stringify(node.attrs)},node.attrs.tikzSource]
     : ['figure',{'data-document-image':node.attrs.path,'data-image-attrs':JSON.stringify(node.attrs)},node.attrs.path],
@@ -484,7 +498,7 @@ export const DocumentImage = Node.create({
       const image=document.createElement('img');
       const resourceStatus=document.createElement('div');
       resourceStatus.setAttribute('role','status');
-      let previewFile=null,previewURL=null,resourceState='missing',destroyed=false;
+      let previewAsset=null,previewURL=null,resourceState='missing',destroyed=false;
       const imageFrame=document.createElement('div');
       imageFrame.className='document-image-frame';
       const tikzPreview=document.createElement('div');
@@ -554,8 +568,24 @@ export const DocumentImage = Node.create({
         }
       });
       const measureCaption = () => {
-        calibrateXeCaptionMath(captionText, editor.view.dom.dataset.paragraphProfile);
+        const engine=editor.view.dom.dataset.paragraphProfile;
+        calibrateXeCaptionMath(captionText,engine);
         applyCaptionStyle(caption,captionLabel,captionText);
+        if(!isCaptionOnlyFigure(node.attrs))return;
+        const text=captionText.textContent;
+        const single=isUnicodeLatex(engine)&&caption.dataset.captionStyle==='single'&&!captionText.childElementCount;
+        if(!text||!single||!caption.getClientRects().length){
+          caption.style.removeProperty('--caption-ink-shift');
+          caption.style.removeProperty('--caption-ink-height');
+          return;
+        }
+        // A single-line TeX caption ships as an hbox inside the float.
+        const sample=caption.dataset.captionNumbered==='true'?caption.dataset.captionName+' 1 '+text:text;
+        const ink=inkMetrics(sample,getComputedStyle(caption));
+        if(ink){
+          caption.style.setProperty('--caption-ink-shift',(ink.a-lineBoxAscent(caption,sample)).toFixed(4)+'px');
+          caption.style.setProperty('--caption-ink-height',(ink.a+ink.d).toFixed(4)+'px');
+        }
       };
       captionText.addEventListener('input',measureCaption);
       captionText.addEventListener('click',()=>captionText.focus());
@@ -753,18 +783,28 @@ export const DocumentImage = Node.create({
         const label=labels[resourceState];
         if(label)localizedLabel(resourceStatus,label[0]+node.attrs.path,label[1]+node.attrs.path);
       };
-      let renderedSidecap=false;
-      const refresh=()=>{
-        const file=resolveImageAsset(node.attrs.path);
-        if(file!==previewFile) {
-          if(previewURL)URL.revokeObjectURL(previewURL);
-          previewURL=null;previewFile=file;image.removeAttribute('src');
-          resourceState=file?'unsupported':'missing';
-          if(file && (rasterTypes.has(file.type) || ((!file.type || file.type==='application/octet-stream') && /\.(png|jpe?g|webp|gif|avif)$/i.test(file.name??node.attrs.path)))) {
-            previewURL=URL.createObjectURL(file);resourceState='loading';image.src=previewURL;
-          }
+      const refreshResource=captionOnly=>{
+        const asset=captionOnly?null:this.options.resolveAsset(node.attrs.path,editor.state.doc.attrs.layoutPreamble??'');
+        const file=asset?.file, key=file??asset?.path??null;
+        if(key===previewAsset)return;
+        if(previewURL)URL.revokeObjectURL(previewURL);
+        previewURL=null;previewAsset=key;image.removeAttribute('src');
+        resourceState=key?'unsupported':'missing';
+        if(file && (rasterTypes.has(file.type) || ((!file.type || file.type==='application/octet-stream') && /\.(png|jpe?g|webp|gif|avif)$/i.test(file.name??node.attrs.path)))) {
+          previewURL=URL.createObjectURL(file);resourceState='loading';image.src=previewURL;
         }
         showResourceState();
+      };
+      let renderedSidecap=false;
+      const refresh=()=>{
+        const captionOnly=isCaptionOnlyFigure(node.attrs);
+        refreshResource(captionOnly);
+        showResourceState();
+        imageFrame.hidden=captionOnly;
+        if(captionOnly){
+          dom.dataset.resourceState='ready';
+          button.hidden=true;
+        }
         let subIndex=-1,subParent=null;
         try{
           const $pos=editor.state.doc.resolve(getPos());
@@ -1047,7 +1087,7 @@ export const DocumentImage = Node.create({
         if(path!==node.attrs.path){update({path},node);return;}
         if(previewURL)URL.revokeObjectURL(previewURL);
         previewURL=URL.createObjectURL(file);
-        previewFile=file;
+        previewAsset=file;
         image.src=previewURL;
         resourceState='loading';
         showResourceState();
@@ -1120,13 +1160,14 @@ export const DocumentImage = Node.create({
         });
       });
       layoutObserver.observe(dom);
-      const relayoutSidecap=()=>{
+      const relayout=event=>{
         if(destroyed||!dom.isConnected)return;
         if(node.attrs.sidecap||renderedSidecap)refresh();
+        else if(event.detail?.scope!=='paragraph'&&!node.attrs.tikzSource)refreshResource(isCaptionOnlyFigure(node.attrs));
       };
-      window.addEventListener('lineae-layout',relayoutSidecap);
+      window.addEventListener('lineae-layout',relayout);
       refresh();
-      return {dom,stopEvent:event=>button.contains(event.target)||caption.contains(event.target)||cropLayer.contains(event.target)||resizeHandles.some(handle=>handle.contains(event.target)),update(next){if(next.type!==node.type)return false;node=next;refresh();return true;},destroy(){captionObserver.disconnect();layoutObserver.disconnect();window.removeEventListener('lineae-layout',relayoutSidecap);if(layoutFrame)cancelAnimationFrame(layoutFrame);destroyed=true;cancelResize?.();document.removeEventListener('keydown',cropKeydown,true);unsubscribe();if(previewURL)URL.revokeObjectURL(previewURL);}};
+      return {dom,stopEvent:event=>button.contains(event.target)||caption.contains(event.target)||cropLayer.contains(event.target)||resizeHandles.some(handle=>handle.contains(event.target)),update(next){if(next.type!==node.type)return false;node=next;refresh();return true;},destroy(){captionObserver.disconnect();layoutObserver.disconnect();window.removeEventListener('lineae-layout',relayout);if(layoutFrame)cancelAnimationFrame(layoutFrame);destroyed=true;cancelResize?.();document.removeEventListener('keydown',cropKeydown,true);unsubscribe();if(previewURL)URL.revokeObjectURL(previewURL);}};
     };
   },
 });
