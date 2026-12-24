@@ -54,31 +54,8 @@ button:active { transform:scale(.97); }
 .ribbon-tabs button { background:transparent; }
 .ribbon-tabs [aria-pressed=true] { color:var(--lineae-on-brand); background:var(--lineae-brand); }
 select { max-width:115px; background:var(--lineae-field); }
-select :is(option,optgroup) { background:var(--lineae-field); color:inherit; }
-:root[data-theme="dark"] select:where(:not([multiple],[size])) :is(option,optgroup) {
-  background:var(--lineae-raised); color:var(--lineae-ink);
-}
-:root[data-theme="dark"] select:where(:not([multiple],[size])) :is(option,optgroup):disabled {
-  color:var(--lineae-muted);
-}
-@supports (appearance:base-select) and selector(::picker(select)) {
-  :root[data-theme="dark"] select:where(:not([multiple],[size])) {
-    appearance:base-select; white-space:nowrap; column-gap:2px;
-  }
-  :root[data-theme="dark"] select:where(:not([multiple],[size]))::picker-icon {
-    flex:none; align-self:center; font-size:.8em;
-  }
-  :root[data-theme="dark"] select:where(:not([multiple],[size]))::picker(select) {
-    appearance:base-select; border:1px solid var(--lineae-border); border-radius:8px;
-    background:var(--lineae-raised); color:var(--lineae-ink);
-  }
-  :root[data-theme="dark"] select:where(:not([multiple],[size])):open option:enabled:is(:hover,:focus-visible) {
-    background:var(--lineae-hover);
-  }
-  :root[data-theme="dark"] select:where(:not([multiple],[size])):open option:enabled:checked {
-    background:var(--lineae-selected); color:var(--lineae-on-selected);
-  }
-}
+select :is(option,optgroup) { background:var(--lineae-raised); color:var(--lineae-ink); }
+select :is(option,optgroup):disabled { color:var(--lineae-muted); }
 .open { position:relative; overflow:hidden; }
 .open input { position:absolute; inset:0; width:100%; opacity:0; cursor:pointer; }
 main { padding:125px 24px 60px; overflow:auto; }
@@ -121,6 +98,9 @@ main { padding:125px 24px 60px; overflow:auto; }
 .document-image[data-wrap="true"][data-wrap-resolved-side="left"] { margin-inline-end:var(--image-columnsep,10pt); margin-inline-start:0; }
 .document-image img { display:block; max-width:100%; height:auto; }
 .document-image-frame { position:relative; display:block; max-width:100%; }
+.document-image-frame[hidden] { display:none; }
+.document-image:has(> .document-image-frame[hidden]) { display:flow-root; }
+.document-image:has(> .document-image-frame[hidden]) > figcaption { position:relative; inset-block-start:var(--caption-ink-shift,0px); }
 .document-image[data-wrap="true"] .document-image-frame { max-width:none; margin-inline:0 auto; }
 .document-image[data-centered="true"] .document-image-frame { margin-inline:auto; }
 .document-image[data-align="center"] .document-image-frame { margin-inline:auto; }
@@ -2852,6 +2832,8 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.invite-member) { padding-
 .ProseMirror [data-layout-command]{display:none;height:0;min-height:0;margin:0;padding:0;font-size:0;line-height:0;}
 .document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror [data-raw-comment]{display:none;height:0;min-height:0;margin:0;padding:0;font-size:0;line-height:0;}
 .lipsum-content{display:block;}
+/* The editing separator before generated prose must not create an anonymous line. */
+.ProseMirror-separator:has(+ .lipsum-content > .lipsum-paragraph){position:absolute;}
 .lipsum-paragraph{display:block;margin:0 0 .8em;white-space:normal;text-align:justify;hyphens:auto;}
 .lipsum-paragraph:last-child{margin-bottom:0;}
 .ProseMirror [data-appendix-start]::before{content:'\\appendix';position:absolute;right:calc(100% + 28px);font:9px/1.2 system-ui;color:var(--lineae-muted);white-space:nowrap;}

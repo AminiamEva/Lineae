@@ -1,7 +1,115 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { loadEnvironmentDefinitions } from '../apps/web/latex/environment-definitions.mjs';
 import { parseDocument, replacePlainDocumentText } from '../apps/web/latex/document.mjs';
+
+test('known BibTeX style declarations reserve no layout block and keep their source',()=>{
+  const style='\\bibliographystyle {unsrt} % retained';
+  const bibliography='\\bibliography{refs}';
+  for(const engine of [undefined,'xelatex','lualatex']){
+    for(const paired of [false,true]){
+      const declaration=paired?style+'\r\n'+bibliography:style;
+      const source='\\documentclass{article}\n\\begin{document}\r\nFirst paragraph.\r\n\r\n'+
+        declaration+'\r\n\r\nSecond paragraph.\n\\end{document}\r\n';
+      const parts=parseDocument(source),options={engine};
+      const before={type:'doc',content:parts.blocks.flatMap(block=>importBlocks(block,options))};
+      assert.deepEqual(before.content.map(node=>node.type),paired
+        ?['paragraph','layoutCommand','raw','paragraph']:['paragraph','layoutCommand','paragraph'],engine);
+      assert.equal(before.content[1].attrs.command,style);
+      const after=structuredClone(before);
+      after.content.at(-1).content[0].text='Revised paragraph.';
+      const projection=sourceProjection(source,before,options);
+      const changes=richSourceChanges(projection,after);
+      assert.equal(changes?.length,1,engine);
+      const [{from,to,insert}]=changes;
+      assert.equal(source.slice(0,from)+insert+source.slice(to),source.replace('Second paragraph.','Revised paragraph.'));
+    }
+    assert.equal(importBlocks('\\bibliographystyle{customstyle}',{engine})[0].type,'raw');
+    assert.equal(importBlocks(style+'\r\nAn attached paragraph.',{engine})[0].type,'raw');
+    const options={engine,macroCommands:new Map([['bibliographystyle',{}]])};
+    const raw=style+'\r\n'+bibliography;
+    const content=importBlocks(raw,options);
+    assert.deepEqual(content.map(node=>node.type),['raw']);
+    const source='\\documentclass{article}\n\\begin{document}\r\n'+raw+'\n\\end{document}\n';
+    assert.equal(sourceProjection(source,{type:'doc',content},options)?.text,source);
+  }
+});
+
+test('default csquotes keep literal quoted words in editable prose and list items',()=>{
+  const source='\\documentclass{article}\r\n\\usepackage{csquotes}\n\\begin{document}\r\n'+
+    'See \\enquote {Example} there.\r\n\r\n\\begin{enumerate}\r\n'+
+    '\\item Read \\enquote*{Second} below.\r\n\\item Leave this item alone.\r\n\\end{enumerate}\n\\end{document}\r\n';
+  for(const engine of ['xelatex','lualatex']){
+    const parts=parseDocument(source);
+    const environmentDefinitions=loadEnvironmentDefinitions(parts.start,{engine});
+    const options={engine,environmentDefinitions};
+    const model={type:'doc',content:parts.blocks.flatMap(block=>importBlocks(block,options))};
+    assert.deepEqual(model.content.map(node=>node.type),['paragraph','orderedList'],engine);
+    const phrase=model.content[0].content;
+    const item=model.content[1].content[0].content[0].content;
+    assert.deepEqual(phrase.find(n=>n.type==='rawInline')?.attrs,{source:'\\enquote {Example}',label:'“Example”'});
+    assert.deepEqual(item.find(n=>n.type==='rawInline')?.attrs,{source:'\\enquote*{Second}',label:'‘Second’'});
+    const after=structuredClone(model);
+    after.content[0].content[0].text='Find ';
+    after.content[1].content[0].content[0].content[0].text='Review ';
+    const patches=richSourceChanges(sourceProjection(source,model,options),after,{editProse:true});
+    assert.equal(patches?.length,2,engine);
+    const edited=patches.toReversed().reduce((text,{from,to,insert})=>text.slice(0,from)+insert+text.slice(to),source);
+    assert.equal(edited,source.replace('See ','Find ').replace('Read ','Review '));
+    assert.equal(importBlocks('Before \\enquote{two words}.',options)[0].type,'raw');
+    const alternate=loadEnvironmentDefinitions(parts.start.replace('{csquotes}','[style=british]{csquotes}'),{engine});
+    const localized=loadEnvironmentDefinitions(parts.start.replace('\\usepackage{csquotes}',
+      '\\usepackage[ngerman]{babel}\n\\usepackage{csquotes}'),{engine});
+    assert.equal(importBlocks('See \\enquote{Example} there.',{engine,environmentDefinitions:localized})[0].type,'raw');
+    assert.equal(importBlocks('See \\enquote{Example} there.',{engine,environmentDefinitions:alternate})[0].type,'raw');
+  }
+});
+
+test('kernel section and paragraph signs keep their literal spelling in prose and lists',()=>{
+  const source='\\documentclass{article}\r\n\\begin{document}\n'+
+    'See \\S~2. Then \\P{}\r\n3.\n\n\\begin{enumerate}\r\n'+
+    '\\item Read \\S\r\n  again.\r\n\\item Leave this item alone.\r\n\\end{enumerate}\n\\end{document}\r\n';
+  const parts=parseDocument(source);
+  for(const engine of ['xelatex','lualatex']){
+    const options={engine,environmentDefinitions:loadEnvironmentDefinitions(parts.start,{engine})};
+    const model={type:'doc',content:parts.blocks.flatMap(block=>importBlocks(block,options))};
+    assert.deepEqual(model.content.map(node=>node.type),['paragraph','orderedList'],engine);
+    const signs=content=>content.flatMap(({text,marks})=>marks?.some(m=>m.type==='textCommand')?[text]:[]);
+    assert.deepEqual(signs(model.content[0].content),['§','¶']);
+    const item=model.content[1].content[0].content[0].content;
+    assert.deepEqual(signs(item),['§']);
+    assert.equal(item.at(-1).text,'again.');
+    const after=structuredClone(model);
+    after.content[0].content[0].text='Find ';
+    after.content[1].content[0].content[0].content[0].text='Review ';
+    const patches=richSourceChanges(sourceProjection(source,model,options),after,{editProse:true});
+    assert.equal(patches?.length,2,engine);
+    const edited=patches.toReversed().reduce((text,{from,to,insert})=>text.slice(0,from)+insert+text.slice(to),source);
+    assert.equal(edited,source.replace('See ','Find ').replace('Read ','Review '));
+    const terminal='\\documentclass{article}\r\n\\begin{document}\nEnd at \\S\r\n\\end{document}\n';
+    const endModel={type:'doc',content:parseDocument(terminal).blocks.flatMap(block=>importBlocks(block,options))};
+    const endProjection=sourceProjection(terminal,endModel,options);
+    const typed=structuredClone(endModel);
+    typed.content[0].content.push({type:'text',text:'word'});
+    const insertion=richSourceChanges(endProjection,typed,{editProse:true});
+    assert.ok(insertion?.length,engine);
+    assert.equal(insertion.toReversed().reduce((text,{from,to,insert})=>text.slice(0,from)+insert+text.slice(to),terminal),
+      terminal.replace('\\S','\\S{}word'));
+    const deleted=structuredClone(endModel);
+    deleted.content[0].content.splice(1);
+    deleted.content[0].content[0].text='End at';
+    const deletion=richSourceChanges(endProjection,deleted,{editProse:true});
+    assert.ok(deletion?.length,engine);
+    assert.equal(deletion.toReversed().reduce((text,{from,to,insert})=>text.slice(0,from)+insert+text.slice(to),terminal),
+      terminal.replace(' \\S',''));
+    const definitions=loadEnvironmentDefinitions('\\renewcommand{\\S}{Different}',{engine});
+    assert.equal(importBlocks('See \\S~2.',{engine,environmentDefinitions:definitions})[0].type,'raw');
+    assert.equal(importBlocks('\\begin{enumerate}\\item See \\S~2.\\end{enumerate}',
+      {engine,environmentDefinitions:definitions})[0].type,'raw');
+    assert.equal(importBlocks('See \\Serial.',options)[0].type,'raw');
+  }
+});
 
 test('plain paragraph edits preserve the full document split and mixed newlines',()=>{
   const source='\\documentclass{article}\n\\begin{document}\r\nEnglish on\r\na second line.\n\nOther 中文.\r\n\\end{document}';

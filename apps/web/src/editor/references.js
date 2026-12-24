@@ -1,4 +1,5 @@
-﻿import {documentNumbers} from '../../latex/document-numbering.mjs';
+﻿import { BIBTEX_STYLES } from '../../bib/tex-citations.mjs';
+import {documentNumbers} from '../../latex/document-numbering.mjs';
 import {headingOutline} from '../../latex/heading-numbering.mjs';
 import {buildListModel,pageIndexAtSourcePosition} from '../../latex/toc-model.mjs';
 import {resolveChineseProfile} from '../../latex/chinese-profile.mjs';
@@ -280,18 +281,6 @@ export function indexEntries(doc) {
   };
 }
 
-// BibTeX styles whose citation punctuation and author/year behaviour is
-// defined by natbib.sty's \bibstyle@<name> hooks. Other styles stay outside
-// the preview model so their labels and punctuation are not guessed.
-const BIBTEX_STYLES = {
-  plain:{mode:'numeric',open:'[',close:']',separator:', ',aysep:'',yrsep:', '},
-  alpha:{mode:'numeric',open:'[',close:']',separator:', ',aysep:'',yrsep:', '},
-  abbrv:{mode:'numeric',open:'[',close:']',separator:', ',aysep:'',yrsep:', '},
-  unsrt:{mode:'numeric',open:'[',close:']',separator:', ',aysep:'',yrsep:', '},
-  plainnat:{mode:'authoryear',open:'[',close:']',separator:', ',aysep:', ',yrsep:', '},
-  abbrvnat:{mode:'authoryear',open:'[',close:']',separator:', ',aysep:', ',yrsep:', '},
-  unsrtnat:{mode:'authoryear',open:'[',close:']',separator:', ',aysep:', ',yrsep:', '},
-};
 const NATBIB_OPTIONS = new Set(['numbers','authoryear','round','square','curly','comma',
   'semicolon','colon','nobibstyle','bibstyle','sort','compress','sort&compress']);
 const NATBIB_AUTHOR_STYLES = new Set(['plainnat','abbrvnat','unsrtnat']);

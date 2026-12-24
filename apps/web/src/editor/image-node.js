@@ -3,14 +3,16 @@ import { Node, mergeAttributes } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import { t } from '../ui/i18n.mjs';
-import { cellTikzPrefix, fitCellTikz, relativeImageWidth, tikzLooksCircuit, imageBoxGeometry, wrapPlacement, wrapParameters } from '../../latex/images.mjs';
-import { rememberAsset, resolveImageAsset, onAssetsChanged, persistProjectAsset } from './project-assets.js';
+import { cellTikzPrefix, fitCellTikz, relativeImageWidth, tikzLooksCircuit, imageBoxGeometry, wrapPlacement, wrapParameters, isCaptionOnlyFigure, serializeImage } from '../../latex/images.mjs';
+import { rememberAsset, resolveGraphicsAsset, resolveImageAsset, onAssetsChanged, persistProjectAsset } from './project-assets.js';
 import { renderTikz, getTikzPreamble, openTikzStudio, tikzStagingFromPreamble } from '../ui/tikz-studio.js';
 import { TikzEditor } from '../tikz/controllers/tikzEditor.js';
 import { applyCaptionConfiguration, applySideCaptionLayout, captionMetrics, currentCaptionConfiguration, focusCaptionSource, renderCaptionPreview, calibrateXeCaptionMath } from './caption-preview.js';
 import { sidecapConfiguration, sidecapLayout } from '../../latex/sidecap.mjs';
 import { floatrowConfiguration, floatrowSidecapLayout, floatrowSeparator } from '../../latex/floatrow.mjs';
-import { layoutScale } from '../typesetting/layout-geometry.js';
+import { layoutScale, lineBoxAscent } from '../typesetting/layout-geometry.js';
+import { inkMetrics } from '../typesetting/paragraph-layout.js';
+import { isUnicodeLatex } from '../../latex/packages.mjs';
 import { documentNumbers } from '../../latex/document-numbering.mjs';
 import { subfigureConfiguration, subfigureCaptionConfig } from '../../latex/subfigure-model.mjs';
 
@@ -419,6 +421,7 @@ function cssDimension(value) {
 
 export const DocumentImage = Node.create({
   name:'documentImage', group:'block', atom:true, draggable:true,
+  addOptions:()=>({resolveAsset:path=>resolveGraphicsAsset(path)}),
   addAttributes:()=>({
     rule:{default:null},ruleSource:{default:null},figureSource:{default:null},graphicsSource:{default:null},imageSource:{default:null},epsfig:{default:false},path:{default:''},tikzSource:{default:null},tikzEditor:{default:null},width:{default:null},height:{default:null},totalheight:{default:null},scale:{default:null},pos:{default:'c'},
     angle:{default:null},origin:{default:null},keepAspect:{default:null},keepaspectratio:{default:null},
@@ -454,7 +457,8 @@ export const DocumentImage = Node.create({
     try {return {...JSON.parse(element.dataset.imageAttrs??'{}'),path:element.dataset.documentImage};}
     catch {return false;}
   }}],
-  renderText:({node})=>node.attrs.tikzSource??('\\includegraphics{'+node.attrs.path+'}'),
+  renderText:({node})=>isCaptionOnlyFigure(node.attrs)?serializeImage(node.attrs):
+    node.attrs.tikzSource??('\\includegraphics{'+node.attrs.path+'}'),
   renderHTML:({node})=>node.attrs.tikzSource
     ? ['figure',{'data-document-image':'','data-image-attrs':JSON.stringify(node.attrs)},node.attrs.tikzSource]
     : ['figure',{'data-document-image':node.attrs.path,'data-image-attrs':JSON.stringify(node.attrs)},node.attrs.path],
@@ -494,7 +498,7 @@ export const DocumentImage = Node.create({
       const image=document.createElement('img');
       const resourceStatus=document.createElement('div');
       resourceStatus.setAttribute('role','status');
-      let previewFile=null,previewURL=null,resourceState='missing',destroyed=false;
+      let previewAsset=null,previewURL=null,resourceState='missing',destroyed=false;
       const imageFrame=document.createElement('div');
       imageFrame.className='document-image-frame';
       const tikzPreview=document.createElement('div');
@@ -564,8 +568,24 @@ export const DocumentImage = Node.create({
         }
       });
       const measureCaption = () => {
-        calibrateXeCaptionMath(captionText, editor.view.dom.dataset.paragraphProfile);
+        const engine=editor.view.dom.dataset.paragraphProfile;
+        calibrateXeCaptionMath(captionText,engine);
         applyCaptionStyle(caption,captionLabel,captionText);
+        if(!isCaptionOnlyFigure(node.attrs))return;
+        const text=captionText.textContent;
+        const single=isUnicodeLatex(engine)&&caption.dataset.captionStyle==='single'&&!captionText.childElementCount;
+        if(!text||!single||!caption.getClientRects().length){
+          caption.style.removeProperty('--caption-ink-shift');
+          caption.style.removeProperty('--caption-ink-height');
+          return;
+        }
+        // A single-line TeX caption ships as an hbox inside the float.
+        const sample=caption.dataset.captionNumbered==='true'?caption.dataset.captionName+' 1 '+text:text;
+        const ink=inkMetrics(sample,getComputedStyle(caption));
+        if(ink){
+          caption.style.setProperty('--caption-ink-shift',(ink.a-lineBoxAscent(caption,sample)).toFixed(4)+'px');
+          caption.style.setProperty('--caption-ink-height',(ink.a+ink.d).toFixed(4)+'px');
+        }
       };
       captionText.addEventListener('input',measureCaption);
       captionText.addEventListener('click',()=>captionText.focus());
@@ -763,18 +783,28 @@ export const DocumentImage = Node.create({
         const label=labels[resourceState];
         if(label)localizedLabel(resourceStatus,label[0]+node.attrs.path,label[1]+node.attrs.path);
       };
-      let renderedSidecap=false;
-      const refresh=()=>{
-        const file=resolveImageAsset(node.attrs.path);
-        if(file!==previewFile) {
-          if(previewURL)URL.revokeObjectURL(previewURL);
-          previewURL=null;previewFile=file;image.removeAttribute('src');
-          resourceState=file?'unsupported':'missing';
-          if(file && (rasterTypes.has(file.type) || ((!file.type || file.type==='application/octet-stream') && /\.(png|jpe?g|webp|gif|avif)$/i.test(file.name??node.attrs.path)))) {
-            previewURL=URL.createObjectURL(file);resourceState='loading';image.src=previewURL;
-          }
+      const refreshResource=captionOnly=>{
+        const asset=captionOnly?null:this.options.resolveAsset(node.attrs.path,editor.state.doc.attrs.layoutPreamble??'');
+        const file=asset?.file, key=file??asset?.path??null;
+        if(key===previewAsset)return;
+        if(previewURL)URL.revokeObjectURL(previewURL);
+        previewURL=null;previewAsset=key;image.removeAttribute('src');
+        resourceState=key?'unsupported':'missing';
+        if(file && (rasterTypes.has(file.type) || ((!file.type || file.type==='application/octet-stream') && /\.(png|jpe?g|webp|gif|avif)$/i.test(file.name??node.attrs.path)))) {
+          previewURL=URL.createObjectURL(file);resourceState='loading';image.src=previewURL;
         }
         showResourceState();
+      };
+      let renderedSidecap=false;
+      const refresh=()=>{
+        const captionOnly=isCaptionOnlyFigure(node.attrs);
+        refreshResource(captionOnly);
+        showResourceState();
+        imageFrame.hidden=captionOnly;
+        if(captionOnly){
+          dom.dataset.resourceState='ready';
+          button.hidden=true;
+        }
         let subIndex=-1,subParent=null;
         try{
           const $pos=editor.state.doc.resolve(getPos());
@@ -908,12 +938,12 @@ export const DocumentImage = Node.create({
         // pixel size. It is never read back from a CSS transform rectangle.
         const layoutZoom=layoutScale(dom)||1;
         const viewStyle=getComputedStyle(editor.view.dom);
-        const textwidth=editor.view.dom.clientWidth/layoutZoom||1;
-        const lineWidth=(node.attrs.wrap||subIndex>=0)?(dom.clientWidth/layoutZoom||textwidth):textwidth;
-        const fontSize=(Number.parseFloat(viewStyle.fontSize)||16)/layoutZoom;
+        const textwidth=editor.view.dom.clientWidth||1;
+        const lineWidth=(node.attrs.wrap||subIndex>=0)?(dom.clientWidth||textwidth):textwidth;
+        const fontSize=Number.parseFloat(viewStyle.fontSize)||16;
         const geometryContext={
           textwidth,linewidth:lineWidth,columnwidth:lineWidth,
-          baselineskip:(Number.parseFloat(viewStyle.lineHeight)||fontSize*1.2)/layoutZoom,
+          baselineskip:Number.parseFloat(viewStyle.lineHeight)||fontSize*1.2,
           ex:fontSize*0.43,em:fontSize,
         };
         const intrinsic={width:image.naturalWidth||0,height:image.naturalHeight||0};
@@ -1010,7 +1040,7 @@ export const DocumentImage = Node.create({
             const number=Number.parseFloat(value);
             return Number.isFinite(number)?number:null;
           };
-          const editorWidth=editor.view.dom.clientWidth/layoutZoom||1;
+          const editorWidth=editor.view.dom.clientWidth||1;
           const columnWidth=readPx('--tex-column-width')??editorWidth;
           const textWidth=readPx('--tex-text-width')??editorWidth;
           const marginparWidth=readPx('--tex-marginpar-width')??0;
@@ -1025,8 +1055,8 @@ export const DocumentImage = Node.create({
               twoside:page?.dataset.twoside==='true',oddPage,
               textWidth,columnWidth,marginparWidth,marginparSep,objectWidth,
               relWidth:node.attrs.sidecapRelWidth,
-              em:(Number.parseFloat(viewStyle.fontSize)||16)/layoutZoom,
-              columnsep:readPx('--tex-columnsep')??(Number.parseFloat(viewStyle.fontSize)||16)/layoutZoom,
+              em:Number.parseFloat(viewStyle.fontSize)||16,
+              columnsep:readPx('--tex-columnsep')??(Number.parseFloat(viewStyle.fontSize)||16),
             })
             :sidecapLayout(sidecapConfiguration(preamble),{
               twoside:page?.dataset.twoside==='true',oddPage,starred:Boolean(node.attrs.floatStarred)||
@@ -1057,7 +1087,7 @@ export const DocumentImage = Node.create({
         if(path!==node.attrs.path){update({path},node);return;}
         if(previewURL)URL.revokeObjectURL(previewURL);
         previewURL=URL.createObjectURL(file);
-        previewFile=file;
+        previewAsset=file;
         image.src=previewURL;
         resourceState='loading';
         showResourceState();
@@ -1130,13 +1160,14 @@ export const DocumentImage = Node.create({
         });
       });
       layoutObserver.observe(dom);
-      const relayoutSidecap=()=>{
+      const relayout=event=>{
         if(destroyed||!dom.isConnected)return;
         if(node.attrs.sidecap||renderedSidecap)refresh();
+        else if(event.detail?.scope!=='paragraph'&&!node.attrs.tikzSource)refreshResource(isCaptionOnlyFigure(node.attrs));
       };
-      window.addEventListener('lineae-layout',relayoutSidecap);
+      window.addEventListener('lineae-layout',relayout);
       refresh();
-      return {dom,stopEvent:event=>button.contains(event.target)||caption.contains(event.target)||cropLayer.contains(event.target)||resizeHandles.some(handle=>handle.contains(event.target)),update(next){if(next.type!==node.type)return false;node=next;refresh();return true;},destroy(){captionObserver.disconnect();layoutObserver.disconnect();window.removeEventListener('lineae-layout',relayoutSidecap);if(layoutFrame)cancelAnimationFrame(layoutFrame);destroyed=true;cancelResize?.();document.removeEventListener('keydown',cropKeydown,true);unsubscribe();if(previewURL)URL.revokeObjectURL(previewURL);}};
+      return {dom,stopEvent:event=>button.contains(event.target)||caption.contains(event.target)||cropLayer.contains(event.target)||resizeHandles.some(handle=>handle.contains(event.target)),update(next){if(next.type!==node.type)return false;node=next;refresh();return true;},destroy(){captionObserver.disconnect();layoutObserver.disconnect();window.removeEventListener('lineae-layout',relayout);if(layoutFrame)cancelAnimationFrame(layoutFrame);destroyed=true;cancelResize?.();document.removeEventListener('keydown',cropKeydown,true);unsubscribe();if(previewURL)URL.revokeObjectURL(previewURL);}};
     };
   },
 });

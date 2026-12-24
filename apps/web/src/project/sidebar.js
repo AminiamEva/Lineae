@@ -2,8 +2,8 @@ import {sidebarSection} from '../ui/sidebar-section.js';
 import {localize} from '../ui/i18n.mjs';
 import {installIncludePanel} from './include-panel.js';
 
-export function createProjectSidebar({panel,title,actions,message,tree,diagnostics,sessions,getProject,openFile,show}) {
-  panel.append(title,actions,message);
+export function createProjectSidebar({panel,title,message,tree,diagnostics,sessions,getProject,openFile,show}) {
+  panel.append(title,message);
   const state = {
     getState:() => sessions.preferences().interface.sidebar,
     onToggle:(key,open) => sessions.sidebarChanged(key,open),

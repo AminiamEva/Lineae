@@ -1,5 +1,5 @@
 import {readGroup} from '../../../latex/table-spans.mjs';
-import {fontFamilies,footnoteAt,ignoredInlineLayoutAt,lipsumAt,textCommands} from '../../../latex/inline.mjs';
+import {fontFamilies,footnoteAt,ignoredInlineLayoutAt,lipsumAt,textCommandAt,textCommands} from '../../../latex/inline.mjs';
 import {referenceAt} from '../../../latex/reference-commands.mjs';
 import {dateTimeCommandAt} from '../../../latex/date-time.mjs';
 
@@ -47,8 +47,8 @@ export function markedRuns(text,offset=0,marks=[],inline,styles=[],groups,source
       const rest=text.slice(cursor);
       const hidden=/^%[^\r\n]*(?:\r\n?|\n|$)/.exec(rest)?.[0]??ignoredInlineLayoutAt(rest);
       if(hidden){sourceOnly.push({from:start,to:start+hidden.length});cursor+=hidden.length;continue;}
-      const literal=rest[0]==='\\'&&/^\\([A-Za-z]+)(?:\{\}|[ \t]+)?/.exec(rest);
-      if(literal&&Object.hasOwn(textCommands,literal[1])){
+      const literal=textCommandAt(rest);
+      if(literal){
         const width=textCommands[literal[1]].length;
         runs.push({kind:'literal',from16:start,to16:start+literal[0].length,width});
         cursor+=literal[0].length;

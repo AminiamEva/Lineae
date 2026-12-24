@@ -5,6 +5,7 @@ const { createServer } = require('node:http');
 const { readFile } = require('node:fs/promises');
 const { resolve, extname, sep } = require('node:path');
 const assert = require('node:assert/strict');
+const {chooseEngine}=require('./workspace-ui-helpers.cjs');
 
 const root = resolve('apps/web');
 const server = createServer(async (request, response) => {
@@ -26,6 +27,15 @@ Text before
 \item Two
 \end{itemize}
 After
+\end{document}
+`;
+
+const orderedGeometry=String.raw`\documentclass{article}
+\usepackage[letterpaper,top=0.7in,bottom=0.9in,left=0.7in,right=0.7in]{geometry}
+\geometry{margin=0.5in}
+\begin{document}
+\noindent First reference line.\par
+\noindent Second reference line.
 \end{document}
 `;
 
@@ -69,6 +79,60 @@ After
     assert.deepEqual(result.items, ['One', 'Two'], 'list without a preceding blank line imports');
     assert.equal(result.rawHasItemize, false, 'no raw fallback for the list');
     assert.deepEqual(result.paragraphs.slice(0, 3), ['Text before', 'After'], 'surrounding paragraphs are preserved');
+    await chooseEngine(page,'lualatex');
+    await page.waitForFunction(()=>document.querySelector('.ProseMirror')?.dataset.paragraphProfile==='lualatex');
+    await page.locator('#file').setInputFiles({name:'ordered-geometry.tex',mimeType:'text/plain',buffer:Buffer.from(orderedGeometry)});
+    await page.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent==='ordered-geometry.tex');
+    const ordered=await page.evaluate(()=>{
+      const style=getComputedStyle(document.querySelector('.document-page'));
+      return Object.fromEntries(['top','right','bottom','left'].map(side=>{
+        const control=document.querySelector('input[aria-label="'+side[0].toUpperCase()+side.slice(1)+' margin"]');
+        return [side,{value:control.value,rendered:style.getPropertyValue('--page-margin-'+side).trim()}];
+      }));
+    });
+    for(const [side,actual] of Object.entries(ordered)){
+      assert.equal(actual.value,'0.5in','LuaLaTeX reads the last geometry declaration for '+side);
+      near(actual.rendered,48,'LuaLaTeX paper follows the geometry margin for '+side);
+    }
+    const withRegisters=orderedGeometry.replace('\\begin{document}',
+      '\\setlength{\\headheight}{2.2cm}\n\\addtolength\\textheight{-1.62cm}\n\\begin{document}');
+    const measureBody=async(name,tex)=>{
+      await page.locator('#file').setInputFiles({name,mimeType:'text/plain',buffer:Buffer.from(tex)});
+      await page.waitForFunction(name=>document.querySelector('.tex-filename')?.textContent===name,name);
+      await page.evaluate(()=>document.fonts.ready);
+      return page.locator('.ProseMirror p').first().evaluate(node=>{
+        const sheet=document.querySelector('.document-sheet').getBoundingClientRect();
+        return node.getBoundingClientRect().top-sheet.top;
+      });
+    };
+    for(const engine of ['xelatex','lualatex']){
+      await chooseEngine(page,engine);
+      await page.waitForFunction(engine=>document.querySelector('.ProseMirror')?.dataset.paragraphProfile===engine,engine);
+      const stock=await measureBody('geometry-stock.tex',orderedGeometry);
+      const adjusted=await measureBody('geometry-registers.tex',withRegisters);
+      assert.ok(Math.abs(adjusted-stock-50.407*96/72)<.2,
+        engine+' positions the first body line using the final geometry registers');
+    }
+    const koma=String.raw`\documentclass{scrartcl}
+\begin{document}
+\noindent Reference paragraph.
+\end{document}
+`;
+    await measureBody('koma-paper.tex',koma);
+    for(const engine of ['xelatex','lualatex']){
+      await chooseEngine(page,engine);
+      await page.waitForFunction(engine=>document.querySelector('.ProseMirror')?.dataset.paragraphProfile===engine,engine);
+      const measured=await page.evaluate(()=>{
+        const sheet=document.querySelector('.document-sheet').getBoundingClientRect();
+        const paragraph=document.querySelector('.ProseMirror > p');
+        return {width:sheet.width,height:sheet.height,left:paragraph.getBoundingClientRect().left-sheet.left,
+          paper:document.querySelector('select[aria-label="Paper"]').value};
+      });
+      assert.equal(measured.paper,'a4',engine+' KOMA paper control');
+      assert.ok(Math.abs(measured.width-595.276*96/72)<.1,engine+' KOMA physical paper width');
+      assert.ok(Math.abs(measured.height-841.89*96/72)<.1,engine+' KOMA physical paper height');
+      assert.ok(Math.abs(measured.left-89.291*96/72)<.1,engine+' KOMA first-page text origin');
+    }
     assert.deepEqual(errors, []);
     console.log('PASS runtime geometry command and blank-line-free environments');
   } finally {

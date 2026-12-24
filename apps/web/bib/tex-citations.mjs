@@ -135,6 +135,17 @@ function splitKeys(source, contentStart, contentEnd) {
 
 const CITATION_COMMAND = /\\([A-Za-z]*[Cc]ite[A-Za-z]*)(\*?)(?![A-Za-z])/g;
 const BIBLIOGRAPHY_COMMAND = /\\bibliography\s*\{([^{}]*)\}/g;
+// Styles with citation punctuation and author/year behaviour known to the editor.
+export const BIBTEX_STYLES = {
+  plain:{mode:'numeric',open:'[',close:']',separator:', ',aysep:'',yrsep:', '},
+  alpha:{mode:'numeric',open:'[',close:']',separator:', ',aysep:'',yrsep:', '},
+  abbrv:{mode:'numeric',open:'[',close:']',separator:', ',aysep:'',yrsep:', '},
+  unsrt:{mode:'numeric',open:'[',close:']',separator:', ',aysep:'',yrsep:', '},
+  plainnat:{mode:'authoryear',open:'[',close:']',separator:', ',aysep:', ',yrsep:', '},
+  abbrvnat:{mode:'authoryear',open:'[',close:']',separator:', ',aysep:', ',yrsep:', '},
+  unsrtnat:{mode:'authoryear',open:'[',close:']',separator:', ',aysep:', ',yrsep:', '},
+};
+
 const STYLE_COMMAND = /\\bibliographystyle\s*\{([^{}]*)\}/g;
 const RESOURCE_COMMAND = /\\(addbibresource|addglobalbib|addsectionbib)(?![A-Za-z])/g;
 const PRINT_COMMAND = /\\(printbibliography|printbibheading|bibbysection|bibbysegment|bibbycategory)(?![A-Za-z])/g;

@@ -90,7 +90,7 @@ function canonicalChild(parent,child,index,children) {
   if (child.type === 'paragraph') {
     value = value.replace(/^[ \t]+/, '').replace(/([ \t]+)(\r?\n(?:\r?\n)?)$/, '$2');
   }
-  if(child.attrs?.environmentSource||child.attrs?.multicolumnSource){
+  if(child.attrs?.environmentSource||child.attrs?.multicolumnSource||child.attrs?.figureSource){
     const body=value.trimEnd();
     const eol=/\r\n|\r|\n/.exec(body)?.[0]??'\n';
     return body+eol+eol;
@@ -421,7 +421,7 @@ export function serialize(node, options) {
     case 'listOfFigures': return '\\listoffigures\n\n';
     case 'listOfTables': return '\\listoftables\n\n';
     case 'listOfAlgorithms': return '\\listofalgorithms\n\n';
-    case 'pageBreak': return '\\newpage\n\n';
+    case 'pageBreak': return (node.attrs?.sourceCommand??'\\newpage')+'\n\n';
     case 'multiColumn': {
       const saved=serializeMulticolumn(node,serialize);
       if(saved!==null)return saved;

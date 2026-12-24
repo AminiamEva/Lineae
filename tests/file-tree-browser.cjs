@@ -200,7 +200,7 @@ async function chooseProject(page) {
       release();
       await page.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent.includes('chapters/renamed.tex'));
       assert.match(await code.innerText(),/before move during move/);
-      await page.locator('#project-save').click();
+      await openFileRibbon(page); await page.locator('#project-save').click();
       await page.waitForFunction(()=>/Saved|已保存/.test(document.querySelector('#project-explorer > [role=status]').textContent));
       assert.match(await fs.readFile(local('chapters/renamed.tex'),'utf8'),/before move during move/);
       await assert.rejects(fs.stat(local('sections/method.tex')),{code:'ENOENT'});
@@ -217,7 +217,7 @@ async function chooseProject(page) {
       await page.locator('#project-explorer summary').filter({hasText:/^chapters$/}).click();
       assert.equal(await page.locator('#project-explorer summary').filter({hasText:/^中文 章节$/}).evaluate(node=>node.parentElement.open),true);
       assert.match(await code.innerText(),/中文草稿/);
-      await page.locator('#project-save').click();
+      await openFileRibbon(page); await page.locator('#project-save').click();
       await page.waitForFunction(()=>/Saved|已保存/.test(document.querySelector('#project-explorer > [role=status]').textContent));
       assert.equal(await fs.readFile(local('chapters/中文 章节/研究方法.tex'),'utf8'),'研究方法。\r\n 中文草稿');
     });
@@ -230,7 +230,7 @@ async function chooseProject(page) {
       await page.locator('[data-path="added externally.tex"]').waitFor();
       assert.match(await page.locator('[data-path="main.tex"]').getAttribute('title'),/Missing|磁盘文件缺失/);
       assert.match(await code.innerText(),/retained/);
-      await page.locator('#project-save').click();
+      await openFileRibbon(page); await page.locator('#project-save').click();
       await page.waitForFunction(()=>/missing on disk|ENOENT/.test(document.querySelector('#project-explorer > [role=status]').textContent));
       await assert.rejects(fs.stat(local('main.tex')),{code:'ENOENT'});
       await fs.rename(local('external-main.tex'),local('main.tex'));
@@ -341,7 +341,7 @@ async function chooseProject(page) {
       assert.match(await page.locator('[data-path="chapters/moved sections/experiment.tex"]').getAttribute('title'),/Changed on disk/);
       assert.equal(await page.locator('[data-path="chapters/moved sections/late-added.tex"]').count(),1);
       assert.match(await page.locator('#project-explorer > [role=status]').innerText(),/concurrent|changed|变/);
-      await page.locator('#project-save').click();
+      await openFileRibbon(page); await page.locator('#project-save').click();
       await page.waitForFunction(()=>/changed on disk|conflict/i.test(document.querySelector('#project-explorer > [role=status]').textContent));
       assert.equal(await fs.readFile(local('chapters/moved sections/experiment.tex'),'utf8'),'Concurrent external revision\r\n');
       await assert.rejects(fs.stat(local('sections')),{code:'ENOENT'});

@@ -148,6 +148,7 @@ body:has(.tex-workspace:not([hidden])) {overflow:hidden}
 .tex-indent-setting input {margin:0}
 .tex-foot .tex-format {margin-left:0}
 .tex-modes {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:210px;gap:2px;box-sizing:border-box}
+@media(min-width:541px){:root:lang(zh) .document-status .tex-modes {width:162px}}
 .document-status .tex-modes button {display:flex;justify-content:center;align-items:center;min-width:0;min-height:19px;padding:1px 4px;white-space:nowrap}
 .document-status .tex-modes button:hover:not([aria-pressed=true]) {background:var(--lineae-hover)}
 .document-status .tex-modes button:focus-visible {outline:2px solid var(--lineae-focus);outline-offset:1px}
@@ -253,8 +254,21 @@ header .floating-toolbar #layout-panel input {box-sizing:border-box;min-width:0;
 .shortcut-name {overflow-wrap:anywhere;}
 .shortcut-controls {display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;min-width:0;gap:3px;}
 .shortcut-controls button[data-ui-control] {min-height:23px;min-width:23px;height:auto;padding:2px 4px;gap:4px;}
+.shortcut-values {display:flex;flex:1 1 0;flex-wrap:wrap;justify-content:flex-end;align-items:center;min-width:0;gap:3px;}
+.shortcut-alias {display:inline-flex;align-items:center;gap:3px;}
+.shortcut-option {position:relative;display:inline-flex;align-items:center;}
 .shortcut-controls button[data-shortcut-edit] {display:inline-flex;width:auto;align-items:center;}
 .shortcut-controls svg {width:13px;height:13px;}
+.shortcut-separator {color:var(--lineae-muted);}
+.shortcut-controls button.shortcut-remove {
+  position:absolute;z-index:1;top:-4px;inset-inline-end:-4px;min-width:15px;min-height:15px;width:15px;height:15px;
+  padding:1px;border-radius:50%;background:var(--lineae-raised);box-shadow:0 0 0 1px var(--lineae-divider);
+  opacity:0;pointer-events:none;
+}
+.shortcut-controls[data-mac-shortcuts] button.shortcut-remove {inset-inline-end:auto;inset-inline-start:-4px;}
+.shortcut-controls .shortcut-remove svg {width:10px;height:10px;}
+.shortcut-option:is(:hover,:focus-within) .shortcut-remove {opacity:1;pointer-events:auto;}
+@media (hover:none) {.shortcut-controls button.shortcut-remove {opacity:1;pointer-events:auto;}}
 .shortcut-keys,.shortcut-stroke {display:inline-flex;align-items:center;gap:2px;}
 .shortcut-keys {flex-wrap:wrap;justify-content:center;}
 .shortcut-stroke kbd {min-width:16px;box-sizing:border-box;padding:1px 3px;border:1px solid var(--lineae-divider);border-radius:4px;background:var(--lineae-field);color:inherit;text-align:center;font:500 11px/1.2 system-ui;white-space:nowrap;}

@@ -62,6 +62,14 @@ const server=createServer(async(req,res)=>{
       const save=settings.locator('[data-setting="keybindings.global.save"]');
       assert.ok((await save.locator('kbd').allTextContents()).includes(mac?'⌘':'Ctrl'));
       assert.equal(await save.locator('kbd').filter({hasText:/^Mod$/i}).count(),0);
+      const alternatives=settings.locator('[data-setting="keybindings.global.saveAs"]');
+      assert.equal(await alternatives.locator('.shortcut-separator').count(),
+        await alternatives.locator('[data-shortcut-edit]').count()-1);
+      assert.ok((await alternatives.locator('.shortcut-separator').allTextContents()).every(text=>text==='/'));
+      assert.equal(await alternatives.locator('[data-shortcut-edit] svg').count(),0,'A binding is represented by its keycaps');
+      const lastBinding=await alternatives.locator('.shortcut-option').last().boundingBox();
+      const addButton=await alternatives.locator('[data-shortcut-add]').boundingBox();
+      assert.ok(lastBinding.x+lastBinding.width<=addButton.x,'Add is placed to the right of the bindings');
       const outline=settings.locator('[data-setting="keybindings.global.showOutline"]');
       await outline.locator('[data-shortcut-add]').click();
       await page.keyboard.press(mod+'+p');
@@ -83,6 +91,24 @@ const server=createServer(async(req,res)=>{
       await chord('k');
       assert.equal(await page.locator('#project-explorer').isVisible(),true,'A newly exposed shortcut runs the existing outline action');
       await page.locator('#project-toggle').click();
+      await page.locator('#settings-open').click();
+      await settings.locator('.settings-nav').getByRole('button',{name:'Keyboard shortcuts',exact:true}).click();
+      const binding=outline.locator('[data-shortcut-edit]');
+      const remove=outline.locator('.shortcut-remove');
+      assert.equal(await remove.evaluate(node=>getComputedStyle(node).opacity),'0');
+      await binding.locator('kbd').first().click();
+      assert.equal(await outline.locator('[data-shortcut-capture]').isVisible(),true);
+      await page.keyboard.press('Escape');
+      await binding.hover();
+      assert.equal(await remove.evaluate(node=>getComputedStyle(node).opacity),'1');
+      const keyBounds=await binding.boundingBox(), removeBounds=await remove.boundingBox();
+      assert.ok(removeBounds.y<keyBounds.y);
+      assert.equal(removeBounds.x<keyBounds.x,mac,'Delete appears in the platform corner');
+      await remove.click();
+      assert.equal(await outline.locator('[data-shortcut-edit]').count(),0);
+      assert.match(await settings.locator('[data-settings-yaml]').inputValue(),/showOutline: null/);
+      await page.locator('#settings-apply').click();
+      await page.locator('#settings-close').click();
 
       await load('Backtick');
       await paper.click();await page.keyboard.press('End');

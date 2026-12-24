@@ -9,6 +9,31 @@ import {typesetProfile} from '../apps/web/latex/typeset-layout.mjs';
 import {loadEnvironmentDefinitions} from '../apps/web/latex/environment-definitions.mjs';
 import {serialize} from '../apps/web/src/editor/latex-codec.js';
 
+test('optional and mandatory pagebreak arguments retain their TeX spelling and different boundaries',()=>{
+  for(const engine of ['xelatex','lualatex']){
+    for(const argument of ['', '[0]', ' [ 2 ]', '[3]', '[4]']){
+      const command='\\pagebreak'+argument;
+      const expected=['[0]',' [ 2 ]','[3]'].includes(argument)?'layoutCommand':'pageBreak';
+      const source='First paragraph.\n\n'+command+'\n\nSecond paragraph.\n';
+      const content=parseDocument(source,{fragment:true}).blocks.flatMap(block=>importBlocks(block,{engine}));
+      assert.deepEqual(content.map(node=>node.type),['paragraph',expected,'paragraph'],engine);
+      assert.equal(serialize({type:'doc',content}),source+'\n');
+    }
+    const inline='First \\pagebreak[2] paragraph.';
+    const [protectedBlock]=importBlocks(inline,{engine});
+    assert.equal(protectedBlock.type,'raw',engine);
+    assert.equal(serialize(protectedBlock),inline);
+  }
+});
+
+test('a clearpage node retains its authored command through serialization',()=>{
+  for(const engine of ['xelatex','lualatex']){
+    const [node]=importBlocks('\\clearpage',{engine});
+    assert.equal(node.type,'pageBreak');
+    assert.equal(serialize(node),'\\clearpage\n\n');
+  }
+});
+
 const geometryReferences=JSON.parse(readFileSync(new URL('./fixtures/xe-geometry-options.json',import.meta.url),'utf8'));
 for(const {id,options,driver,registers,lengths='',error} of geometryReferences.entries){
   test(id+' matches the XeLaTeX geometry registers and round-trips source',()=>{
@@ -61,6 +86,41 @@ test('XeLaTeX geometry distinguishes the total body, text box and furniture',()=
   for(const [name,sp] of Object.entries(reference))assert.ok(Math.abs(geometry[name]-sp)<=16,name);
   assert.equal(pageLayout.columnWidth,(geometry.textWidth-geometry.columnSep)/131072);
   assert.equal(pageLayout.textHeight,geometry.textHeight/65536);
+});
+
+
+test('literal page registers set after geometry affect the final body and furniture',()=>{
+  const setup='\\documentclass{article}\r\n\\usepackage[margin=1in]{geometry}\r\n';
+  const adjustments='\\setlength{\\headheight}{2.2cm}\r\n\\addtolength\\textheight{-1.62cm}\r\n';
+  const original=typesetProfile(setup,undefined,'xelatex').geometry;
+  const adjusted=typesetProfile(setup+adjustments,undefined,'xelatex').geometry;
+  assert.deepEqual(adjusted.diagnostics,[]);
+  // Independent TeX Live runs put the first line 50.407 bp lower and the
+  // final textheight at 604.33669 pt, without moving the top of the head.
+  const bp=sp=>sp/65536*72/72.27;
+  assert.ok(Math.abs(bp(adjusted.top-original.top)-50.407)<.002);
+  assert.ok(Math.abs(adjusted.textHeight/65536-604.33669)<.002);
+  assert.equal(adjusted.top-adjusted.headHeight-adjusted.headSep,
+    original.top-original.headHeight-original.headSep);
+  assert.equal(adjusted.bottom,adjusted.paperHeight-adjusted.top-adjusted.textHeight);
+  const runtime=typesetProfile(setup+adjustments+'\\geometry{margin=1in}\r\n',undefined,'xelatex').geometry;
+  assert.equal(runtime.top,original.top);
+  assert.equal(runtime.textHeight,original.textHeight);
+  const authored=setup+adjustments+'\\begin{document}\r\n';
+  assert.equal(writePageSetup(authored,readPageSetup(authored,'xelatex'),'xelatex'),authored);
+});
+
+test('literal column separation after geometry sets the active column stride',()=>{
+  const setup='\\documentclass[twocolumn]{article}\r\n\\usepackage[margin=10mm,columnsep=18pt]{geometry}\r\n';
+  const adjustments='\\setlength{\\columnsep}{12pt}\r\n\\addtolength\\columnsep{2pt}\r\n';
+  for(const engine of ['xelatex','lualatex']){
+    const {geometry,pageLayout}=typesetProfile(setup+adjustments,undefined,engine);
+    assert.deepEqual(geometry.diagnostics,[]);
+    assert.equal(geometry.columnSep,14*65536,engine);
+    assert.equal(pageLayout.columnWidth,(geometry.textWidth-geometry.columnSep)/131072,engine);
+    const reset=typesetProfile(setup+adjustments+'\\geometry{columnsep=18pt}\r\n',undefined,engine);
+    assert.equal(reset.geometry.columnSep,18*65536,engine);
+  }
 });
 
 test('XeLaTeX geometry derives asymmetric margins from an explicit text box',()=>{

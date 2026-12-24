@@ -136,14 +136,14 @@ function defaultMeasure(text, style) {
   return String(text ?? '').length * (style?.fontSize ?? 9) * 0.5;
 }
 
-function wrapText(text, width, measure, style) {
+function wrapText(text, width, measure, style, firstWidth = width) {
   const words = String(text ?? '').split(/(\s+)/).filter(Boolean);
   const lines = [];
   let line = '';
   for (const word of words) {
     if (!line && /^\s+$/.test(word)) continue;
     const candidate = line + word;
-    if (line && measure(candidate, style) > width) {
+    if (line && measure(candidate, style) > (lines.length ? width : firstWidth)) {
       lines.push(line.trimEnd());
       line = /^\s+$/.test(word) ? '' : word;
     } else line = candidate;
@@ -176,6 +176,7 @@ export function footnoteAreaLayout(notes, {
   maxHeight = Infinity,
   columns = 1,
   columnsep = fontSize,
+  firstLineIndent = null,
 } = {}) {
   const style = {fontSize};
   const em = fontSize;
@@ -258,12 +259,13 @@ export function footnoteAreaLayout(notes, {
       });
     }
   } else {
+    const firstWidth = firstLineIndent===null ? available : Math.max(1, textWidth-firstLineIndent);
     for (const note of notes) {
       const text = String(note.text ?? '');
-      const bodyLines = wrapText(text, available, measure, style);
+      const bodyLines = wrapText(text, available, measure, style, firstWidth);
       const start = lines.length;
       for (const [index, body] of bodyLines.entries()) {
-        const x = bodyIndent;
+        const x = index===0 ? firstLineIndent??bodyIndent : bodyIndent;
         lines.push({
           mark: index === 0 ? note.mark : '',
           text: body,
@@ -274,7 +276,7 @@ export function footnoteAreaLayout(notes, {
       }
       noteBoxes.push({
         mark: note.mark, text: note.text, from: start, lines: bodyLines.length,
-        x: bodyIndent, markX: hang ? (bodyIndent > 0 ? 0 : -markWidth) : firstIndent,
+        x: firstLineIndent??bodyIndent, markX: hang ? (bodyIndent > 0 ? 0 : -markWidth) : firstIndent,
         y: start * baseline, baseline: (start + 1) * baseline,
         height: bodyLines.length * baseline,
       });

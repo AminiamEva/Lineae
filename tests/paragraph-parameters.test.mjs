@@ -55,6 +55,27 @@ test('XeLaTeX uses only direct paragraph registers outside definitions and condi
  assert.deepEqual(paragraphParameters(source).spaceSkip,{width:'4pt',stretch:'2pt',shrink:'1pt'});
 });
 
+test('stock two-column classes use the LaTeX paragraph defaults in declaration order',()=>{
+ for(const engine of ['xelatex','lualatex']){
+  const parameters=getTypesettingProfile(engine).paragraphParameters;
+  const article='\\documentclass[twocolumn]{article}';
+  const book='\\documentclass[11pt,twocolumn]{book}';
+  const report='\\documentclass[12pt,twocolumn]{report}';
+  for(const [source,stretch] of [[article,30],[book,32.85],[report,36]]){
+   const layout=parameters(source);
+   assert.deepEqual([layout.pretolerance,layout.tolerance],[100,9999]);
+   assert.equal(Number.parseFloat(layout.emergency),stretch);
+  }
+  const layout=source=>{const p=parameters(source);return [p.tolerance,p.emergency];};
+  assert.deepEqual(layout('\\documentclass{article}'),[200,undefined]);
+  assert.deepEqual(layout(article+'\\n\\fussy'),[200,'0pt']);
+  assert.deepEqual(layout(article+'\\n\\tolerance=550 \\setlength{\\emergencystretch}{5pt}'),[550,'5pt']);
+  assert.deepEqual(layout(article+'\\n\\setlength{\\emergencystretch}{5pt}\\emergencystretch=4pt'),[9999,'4pt']);
+  assert.deepEqual(layout(article+'\\n\\tolerance=550 \\emergencystretch=5pt \\sloppy'),[9999,'3em']);
+  assert.equal(layout(article+'\\n\\newcommand{\\local}{\\fussy}\\iftrue\\fussy\\fi')[0],9999);
+ }
+});
+
 test('TeX dimensions distinguish TeX pt from CSS bp and preserve glue orders',()=>{
  assert.equal(texDimension('1in'),96);assert.equal(texDimension('72.27pt'),96);assert.equal(texDimension('72bp'),96);assert.equal(texDimension('2em',14),28);
  const p=paragraphParameters('\\spaceskip=4pt plus 2pt minus 1pt\n\\tolerance=500\n% \\tolerance=1');

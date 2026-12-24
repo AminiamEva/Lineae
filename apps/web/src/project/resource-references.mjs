@@ -4,13 +4,13 @@ import {packageConfiguration,readOptionList} from '../../latex/packages.mjs';
 import {maskOpaqueSource,staticCommands} from '../../latex/source-structure.mjs';
 import {dependencyCommands} from './dependency-commands.mjs';
 import {group,trivia} from '../../latex/tblr.mjs';
-import {parseGraphicsPathArgument,referenceFilePath} from './reference-paths.mjs';
+import {parseGraphicsPathArgument,referenceFilePath,referenceFilePaths} from './reference-paths.mjs';
 
 const literalInputs=new Set(['inputminted','lstinputlisting','VerbatimInput','BVerbatimInput','LVerbatimInput','tcbinputlisting']);
 const resourceCommands=new Set(['includegraphics','addbibresource','bibliography','input','include',
   'includepdf','includepdfmerge','includesvg','includeinkscape','externaldocument',
   ...literalInputs,'pgfplotstableread','pgfplotstabletypeset','addplot','addplot3']);
-export function* projectResourceReferences(authored) {
+export function* projectResourceReferences(authored,assets) {
   const source=maskOpaqueSource(authored);
   for(const token of dependencyCommands(source)){
     if(token.kind!=='command')continue;
@@ -61,8 +61,10 @@ export function* projectResourceReferences(authored) {
       if(!path)continue;
       if(command==='bibliography'&&!path.endsWith('.bib'))path+='.bib';
       if(command==='externaldocument')path+='.aux';
-      if(!/\.[^/]+$/.test(path)){
-        if(command==='input'||command==='include')path+='.tex';
+      if(command==='input'||command==='include'){
+        const resolved=assets&&referenceFilePaths(null,path,command).find(candidate=>assets.has(candidate));
+        path=resolved??(/\.[^/]+$/.test(path)?path:path+'.tex');
+      }else if(!/\.[^/]+$/.test(path)){
         if(command==='includepdf')path+='.pdf';
         if(command==='includesvg')path+='.svg';
       }
@@ -226,7 +228,7 @@ export function* documentResourceReferences(source,assets,{mainFile='main.tex',p
     }
     return;
   }
-  const references=[...projectResourceReferences(source)];
+  const references=[...projectResourceReferences(source,assets)];
   const hasSvg=references.some(reference=>reference.command==='includesvg');
   const hasMinted=/\bminted2?\b/.test(source);
   const configuration=hasSvg||hasMinted ? packageConfiguration(preamble||source,{includeLoadInputs:true}) : null;

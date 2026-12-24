@@ -80,8 +80,8 @@ export function createShortcutSettings(config, {isMac, isWindows, scopeLabel, on
     const {row, id} = recording;
     recording = null;
     render(row);
-    if (focus) (Array.from(row.controls.children).find(item => item.dataset.bindingId === id) ??
-      row.controls.querySelector('button'))?.focus();
+    if (focus) (Array.from(row.controls.querySelectorAll('[data-binding-id]')).find(item => item.dataset.bindingId === id) ??
+      row.controls.querySelector('[data-shortcut-add]'))?.focus();
   }
 
   function start(row, id, originals) {
@@ -107,14 +107,8 @@ export function createShortcutSettings(config, {isMac, isWindows, scopeLabel, on
     };
     const keep = button(t('使用快捷键','Use shortcut'),apply,{glyph:'check',iconOnly:true});
     const cancel = button(t('取消录制','Cancel recording'),()=>stop(true),{glyph:'close',iconOnly:true});
-    const remove = button(t('移除此快捷键','Remove shortcut'),()=>{
-      update(row,remaining);
-      stop(true);
-    },{glyph:'delete',iconOnly:true});
     keep.disabled = true;
-    row.controls.replaceChildren(capture,keep,cancel);
-    if (originals.length) row.controls.append(remove);
-    row.controls.append(status);
+    row.controls.replaceChildren(capture,keep,cancel,status);
     recording = {row,id,apply,capture,strokes};
 
     function showCandidate() {
@@ -159,21 +153,38 @@ export function createShortcutSettings(config, {isMac, isWindows, scopeLabel, on
       if (groups.has(id)) groups.get(id).values.push(shortcut);
       else groups.set(id,{sequence,values:[shortcut]});
     }
-    row.controls.replaceChildren();
+    const list = element('span','shortcut-values');
     for (const [id,{sequence,values}] of groups) {
       const {caps,label} = format(sequence);
-      const control = button(t('修改快捷键','Edit shortcut'),()=>start(row,id,values),{glyph:'keyboard',iconOnly:true});
+      const alias = element('span','shortcut-alias');
+      if (list.childElementCount) {
+        const separator = element('span','shortcut-separator','/');
+        separator.ariaHidden = 'true';
+        alias.append(separator);
+      }
+      const option = element('span','shortcut-option');
+      const control = button('',()=>start(row,id,values),{quiet:true});
       control.dataset.bindingId = id;
       control.dataset.shortcutEdit = '';
       control.ariaLabel = t('修改快捷键','Edit shortcut') + ' · ' + row.label + ' · ' + label;
       control.append(caps);
-      row.controls.append(control);
+      const remove = button(t('移除此快捷键','Remove shortcut'),()=>{
+        stop();
+        update(row,asList(working[row.scope][row.command]).filter(shortcut=>!values.includes(shortcut)));
+        render(row);
+        row.controls.querySelector('[data-shortcut-add]').focus();
+      },{glyph:'close',iconOnly:true});
+      remove.className = 'shortcut-remove';
+      remove.ariaLabel = t('移除此快捷键','Remove shortcut') + ' · ' + row.label + ' · ' + label;
+      option.append(control,remove);
+      alias.append(option);
+      list.append(alias);
     }
-    const add = button(t('添加快捷键','Add shortcut'),()=>start(row,'',[]),{glyph:groups.size?'add':'keyboard',iconOnly:true});
+    const add = button(t('添加快捷键','Add shortcut'),()=>start(row,'',[]),{glyph:'add',iconOnly:true});
     add.dataset.bindingId = '';
     add.dataset.shortcutAdd = '';
     add.ariaLabel = t('添加快捷键','Add shortcut') + ' · ' + row.label;
-    row.controls.append(add);
+    row.controls.replaceChildren(list,add);
   }
 
   const sections = Object.entries(working).filter(([scope])=>scope!=='chordTimeoutMs').map(([scope,commands]) => {
@@ -184,6 +195,7 @@ export function createShortcutSettings(config, {isMac, isWindows, scopeLabel, on
     for (const command of Object.keys(commands)) {
       const label = commandLabel(command);
       const controls = element('div','shortcut-controls');
+      controls.toggleAttribute('data-mac-shortcuts',isMac);
       const root = element('div','shortcut-row');
       const id = 'shortcut-' + scope + '-' + command;
       root.dataset.setting = 'keybindings.' + scope + '.' + command;

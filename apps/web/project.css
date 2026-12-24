@@ -1,8 +1,6 @@
 #project-explorer {position:fixed;left:0;top:var(--tex-toolbar-bottom,125px);bottom:var(--document-status-clearance);padding:12px;box-sizing:border-box;overflow:auto;z-index:11;background:var(--lineae-panel);border-right:1px solid var(--lineae-divider);font-size:12px}
 #project-explorer[hidden] {display:none}
 #project-explorer strong {display:block;overflow-wrap:anywhere;margin-bottom:12px}
-.project-actions {display:flex;gap:5px;flex-wrap:wrap;margin-bottom:12px}
-.project-actions button {font-size:11px;padding:4px 6px}
 .project-file {display:flex;align-items:center;gap:6px;text-align:left;width:100%;padding:5px 7px;background:transparent;border-radius:5px;overflow:hidden;white-space:nowrap}
 .project-file[aria-current=true] {background:var(--lineae-selected);color:var(--lineae-on-selected)}
 .project-file-icon {display:inline-grid;place-items:center;flex:none;width:17px;height:17px;color:var(--lineae-muted)}
@@ -59,9 +57,7 @@ body:is(.project-visible,.project-search-visible) .tex-workspace {left:var(--sid
 .project-empty button:hover {background:var(--lineae-hover);}
 #project-new {white-space:nowrap;flex-shrink:0;}
 #project-explorer {top:0;padding-top:76px;}
-#project-explorer>strong {padding-right:62px;min-height:24px;line-height:24px;margin-bottom:4px;}
-#project-explorer>.project-actions {position:absolute;top:76px;right:8px;gap:2px;margin:0;}
-#project-explorer>.project-actions button {font-size:10px;padding:3px 4px;}
+#project-explorer>strong {min-height:24px;line-height:24px;margin-bottom:4px;}
 body.project-visible header {z-index:13;}
 .document-status {z-index:12;}
 .project-context-menu {position:fixed;z-index:70;display:flex;flex-direction:column;min-width:168px;max-width:min(260px,calc(100vw - 12px));padding:4px;border:1px solid var(--lineae-border);border-radius:9px;background:var(--lineae-floating);box-shadow:0 8px 28px var(--lineae-shadow-strong);backdrop-filter:blur(16px);}
@@ -101,9 +97,6 @@ body.project-visible header {z-index:13;}
 .document-page .ProseMirror>[data-project-region]>.math-display:first-child {margin-top:0;}
 @media(max-width:600px) {
   #project-explorer {padding:66px 6px 6px;}
-  #project-explorer>.project-actions {top:66px;}
-  #project-explorer>strong {padding-right:0;}
-  .project-actions button {max-width:56px;overflow:hidden;}
   .document-status {gap:3px;}
   .document-status button {white-space:nowrap;flex-shrink:0;}
   .document-status span {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
@@ -241,7 +234,6 @@ body.project-search-visible header {z-index:13;}
 
 /* Keep the navigation panel below the measured toolbar on either platform. */
 #project-search,#project-explorer { top:calc(var(--tex-toolbar-bottom,106px) - 4px); bottom:calc(var(--document-status-clearance) - 2px); left:5px; width:calc(var(--project-rail-width) - 10px); padding:9px; border:1px solid var(--lineae-divider); border-radius:10px; }
-#project-explorer>.project-actions { top:9px; }
 html[data-full-web-ribbon] header:not([data-desktop-chrome]) { inset-inline:5px; }
 html[data-full-web-ribbon] header:not([data-desktop-chrome]) .floating-toolbar { width:100%; max-width:none; transform:none; }
 html[data-full-web-ribbon] header:not([data-desktop-chrome]) .floating-toolbar>.ribbon[data-ribbon-page] { width:100%; max-width:none; }

@@ -155,7 +155,7 @@ mod tests {
         let raw = serde_json::to_vec(&frame).unwrap();
         assert!(raw.len() > super::super::LINE_LIMIT);
         let mut resources = vec![];
-        let (header, cost) = packets.stage(&session.root.join("build"), 17, &raw, &mut resources).unwrap();
+        let (header, cost) = packets.stage(&session.build_dir(), 17, &raw, &mut resources).unwrap();
         assert!(cost < 1024);
         assert_eq!(header["versions"], frame["versions"]);
         assert_eq!(header["placements"], frame["placements"]);
@@ -176,6 +176,6 @@ mod tests {
         packets.take_pages(17, |page| { observed.push(page); Ok(()) }).unwrap();
         assert_eq!(Value::Array(observed), pages);
         assert!(packets.read(17, 0, 0).is_err());
-        assert!(!session.root.join("build/lineae-layout-17.json").exists());
+        assert!(!session.build_dir().join("lineae-layout-17.json").exists());
     }
 }

@@ -226,3 +226,14 @@ X
   const pages=resolvePageOverlays(profile,[{kind:'nopagecolor',page:1,color:null}],2);
   assert.deepEqual(pages.map(page=>page.color),['#ff8a80','#808080']);
 });
+
+test('draftwatermark projects only literal preamble settings',()=>{
+  const preamble='\\documentclass{article}\n\\usepackage[firstpage]{draftwatermark}\n';
+  const literal=preamble+'\\SetWatermarkText{\\textsc{Proof}}\n';
+  for(const engine of ['xelatex','lualatex']){
+    const profile=readOverlayProfile(literal,{engine});
+    assert.deepEqual(resolvePageOverlays(profile,[],2).map(page=>page.draftWatermark?.text),['Proof',undefined]);
+    assert.equal(readOverlayProfile(literal,{engine,body:'\\SetWatermarkScale{0.7}'}).draftWatermark,null);
+    assert.equal(readOverlayProfile(preamble+'\\SetWatermarkText{\\customstamp}',{engine}).draftWatermark,null);
+  }
+});

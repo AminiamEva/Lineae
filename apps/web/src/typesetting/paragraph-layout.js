@@ -9,6 +9,7 @@ import {columnSpecs} from '../../latex/table-spans.mjs';
 import {wrapParameters,wrapPlacement} from '../../latex/images.mjs';
 import {layoutFancyvrbLineBoxes} from '../../latex/fancyvrb.mjs';
 import {codeListing} from '../../latex/code-listing.mjs';
+import {textCommands} from '../../latex/inline.mjs';
 import {namedFontSizes,listGeometryFor} from '../../latex/typeset-layout.mjs';
 import {englishHyphenation} from './english-hyphenation.mjs';
 import {NodeSelection,TextSelection,Plugin,PluginKey} from '@tiptap/pm/state';
@@ -119,7 +120,7 @@ export function layoutListingLineBoxes(profile, {lineWidthPx = 0, measure = null
   const nodeText = nodes => (nodes ?? []).map(node => {
     if (typeof node === 'string') return node;
     if (node?.math !== undefined) return node.math;
-    if (node?.textCommand) return ' ';
+    if (node?.textCommand) return textCommands[node.textCommand] ?? '';
     if (node?.dateCommand) return node.dateCommand.text;
     if (node?.latexStyle || node?.tag || node?.attribute || node?.points) return nodeText(node.children);
     return '';
@@ -135,7 +136,7 @@ export function layoutListingLineBoxes(profile, {lineWidthPx = 0, measure = null
   const nodesWidth = (nodes, style) => (nodes ?? []).reduce((sum, node) => {
     if (typeof node === 'string') return sum + widthOf(node, style);
     if (node?.math !== undefined) return sum + mathWidthEm(node.math) * (style.sizePt ?? layout.fontSizePt ?? 10) * pxPerPt;
-    if (node?.textCommand) return sum + widthOf(' ', style);
+    if (node?.textCommand) return sum + widthOf(textCommands[node.textCommand] ?? '', style);
     if (node?.dateCommand) return sum + widthOf(node.dateCommand.text, style);
     if (node?.latexStyle || node?.tag || node?.attribute || node?.points)
       return sum + nodesWidth(node.children, style);
@@ -1974,7 +1975,7 @@ export function installParagraphLayout(editor,profile){
             continue;
           }
           if (node?.textCommand) {
-            const value = {space: ' ', LaTeX: 'LaTeX', TeX: 'TeX', copyright: '©'}[node.textCommand] ?? '';
+            const value = textCommands[node.textCommand];
             if (value) parent.append(value);
             continue;
           }
@@ -2451,7 +2452,8 @@ export function installParagraphLayout(editor,profile){
           return {extras:interlineExtras(ink,{lineHeight:lineHeightLayout,lineskip:96/72.27,firstDepth}),probe:containsCjk(node.textContent)?'中':'x',lines:ink};
         })():null;
         if(vertical?.lines.length){previousDepth=vertical.lines.at(-1).depth;blockDepths.set(element,previousDepth);}
-        if(!paragraph && plan.lines.length===1&&!containsCjk(node.textContent)&&!items.some(item=>item.smallWidth!=null)&&!items.some(item=>item.mathFieldDepth!==undefined)){
+        if(!paragraph&&plan.lines.length===1&&plan.lines[0].ratio>=0&&!containsCjk(node.textContent)&&
+            !items.some(item=>item.smallWidth!=null)&&!items.some(item=>item.mathFieldDepth!==undefined)){
           for(const item of items)ligature(item);
           if(active.length)consume(1);
           return;
@@ -2511,6 +2513,8 @@ export function installParagraphLayout(editor,profile){
         let strutSignature='';
         for(const [lineNumber,line] of plan.lines.entries()){
           const last=lineNumber===plan.lines.length-1;
+          // \parfillskip takes the final line's stretch. Its ordinary glue can still shrink.
+          const ratio=last?Math.min(0,line.ratio):line.ratio;
           if(lettrineLayout&&lineNumber>0&&lineNumber<lettrineLayout.shaped){
             const indent=lettrineLayout.indentAt(lineNumber);
             if(indent>0.5){
@@ -2526,12 +2530,12 @@ export function installParagraphLayout(editor,profile){
           }
           for(let index=line.start;index<line.end;index++){
             const item=items[index];
-            if(item.mathWidth!==null&&item.mathWidth!==undefined)resizeMathSpacing(editor.view.nodeDOM(item.from)?.querySelector('math-field'),last?0:line.ratio);
+            if(item.mathWidth!==null&&item.mathWidth!==undefined)resizeMathSpacing(editor.view.nodeDOM(item.from)?.querySelector('math-field'),ratio);
             if(item.mathFieldDepth!==undefined&&vertical)constrainMathDescent(editor.view.nodeDOM(item.from)?.querySelector('math-field'),item,lineHeightLayout-naturalLineAscent(element,vertical.probe));
             if(item.simpleMath||item.mathWidth!==null&&item.mathWidth!==undefined){
               // TeX keeps inline math as nodes in the paragraph list, so its
               // internal atom glue is part of the line's stretch and shrink.
-              const mathWidth=item.mathWidth===null||item.mathWidth===undefined?item.mathWidth:item.mathWidth+(last?0:line.ratio*(line.ratio<0?item.shrink:item.stretch));
+              const mathWidth=item.mathWidth===null||item.mathWidth===undefined?item.mathWidth:item.mathWidth+ratio*(ratio<0?item.shrink:item.stretch);
               entries.push(Decoration.node(item.from,item.to,{...(item.simpleMath?{class:'tex-simple-math'}:{}),...(mathWidth!==null&&mathWidth!==undefined?{style:'width:'+mathWidth+'px'}:{})}));
             }
             // The CJK punctuation font splits ascent/descent differently from the
@@ -2539,7 +2543,7 @@ export function installParagraphLayout(editor,profile){
             if(item.punctuation)entries.push(Decoration.inline(item.from,item.to,{class:'tex-cjk-punctuation',style:'font:'+item.font+';line-height:0;margin-left:'+(-item.before)+'px;margin-right:'+(-item.after)+'px'}));
             ligature(item);
             if(item.type!=='glue'||item.stretch>=1e10)continue;
-            const adjusted=item.width+(last?0:line.ratio*(line.ratio<0?item.shrink:item.stretch)),size=item.cjk?adjusted:Math.max(0,adjusted);
+            const adjusted=item.width+ratio*(ratio<0?item.shrink:item.stretch),size=item.cjk?adjusted:Math.max(0,adjusted);
             if(item.to>item.from)entries.push(Decoration.inline(item.from,item.to,{class:'tex-word-glue',style:'white-space:pre;word-spacing:'+(size/(item.to-item.from)-(item.spaceWidth??spaceWidth))+'px;text-indent:0'}));
             else if(size)entries.push(widget(item.from,'tex-interchar-glue',size));
           }

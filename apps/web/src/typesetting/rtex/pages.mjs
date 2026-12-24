@@ -385,7 +385,11 @@ export function installNativePages({host,previewEmptyRoots,getFont,getTypeOneFon
     }
     if(!current())return;
     const checkItems=items=>{
-      for(const item of items)if(!['g','r','c','m','M','i'].includes(item[0]))throw new Error('Unsupported native drawing operation: '+item[0]);
+      for(const item of items){
+        if(!['g','r','c','m','M','i'].includes(item[0]))throw new Error('Unsupported native drawing operation: '+item[0]);
+        if(item[0]==='i'&&!Object.hasOwn(dl.images_info??{},item[1]))
+          throw new Error('Native image requires a matching raster resource');
+      }
     };
     checkItems(dl.other??[]);
     for(const line of dl.lines??[]){

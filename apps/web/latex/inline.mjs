@@ -17,6 +17,7 @@ const textSymbols = {
   textcent: '¢', textsterling: '£', textyen: '¥', texteuro: '€',
   textdagger: '†', textdaggerdbl: '‡', textperthousand: '‰', textnumero: '№',
   textlangle: '⟨', textrangle: '⟩', guillemotleft: '«', guillemotright: '»',
+  S: '§', P: '¶',
 };
 const simpleCommands = { space: ' ', LaTeX: 'LaTeX', TeX: 'TeX', copyright: '©', ldots: '…', dots: '…' };
 export const textCommands = Object.freeze({ ...textSymbols, ...simpleCommands });
@@ -28,6 +29,16 @@ export const escapeText = text => text.replace(/[\u00A0\\{}%$&#_^~§¶•…–�
   '™': '\\texttrademark{}', '©': '\\copyright{}',
 }[char] ?? '\\' + char));
 const textCommandPattern = /^\\([A-Za-z]+)(?:\{\}|[ \t]+)?/;
+export function textCommandAt(source) {
+  if(source[0]!=='\\')return null;
+  const command=textCommandPattern.exec(source);
+  if(command?.[1]==='S'||command?.[1]==='P'){
+    // A control word consumes a continued physical line's delimiter. Leave
+    // the last line ending to the enclosing paragraph's source boundary.
+    return /^\\([SP])(?![\p{L}@])(?:\{\}|[ \t]*(?:(?:\r\n|\r|\n)[ \t]*(?=[^ \t\r\n]))?)/u.exec(source);
+  }
+  return command&&Object.hasOwn(textCommands,command[1])?command:null;
+}
 const plainPattern = /^\\(textup|textmd|textnormal|mbox|hbox)\{/;
 const stylePattern = /^\\(textsc|fbox)\{/;
 const scriptPattern = /^\\(textsuperscript|textsubscript)\{/;
@@ -440,8 +451,9 @@ export function parseInline(source, depth = 0, options = {}) {
       const escaped = rest.match(/^\\([%&_#${}])/);
       if (escaped) { emit(escaped[1]); cursor += escaped[0].length; continue; }
 
-      const command = rest.match(textCommandPattern);
-      if (command && Object.hasOwn(textCommands,command[1])) {
+      const command = textCommandAt(rest);
+      if (command) {
+        if((command[1]==='S'||command[1]==='P')&&options.definedCommands?.has(command[1]))return null;
         emit({textCommand:command[1]}); cursor+=command[0].length; continue;
       }
 
@@ -508,6 +520,14 @@ export function parseInline(source, depth = 0, options = {}) {
           ...(footnote.command !== 'footnote' && {footnoteCommand: footnote.command}),
         });
         cursor += footnote.end;
+        continue;
+      }
+
+      const quotation=options.fixedAmericanQuotes&&/^\\enquote[ \t]*(\*?)[ \t]*\{([A-Za-z0-9]+)\}/.exec(rest);
+      if(quotation){
+        const label=quotation[1]?'‘'+quotation[2]+'’':'“'+quotation[2]+'”';
+        emit({rawInline:{source:quotation[0],label}});
+        cursor+=quotation[0].length;
         continue;
       }
 

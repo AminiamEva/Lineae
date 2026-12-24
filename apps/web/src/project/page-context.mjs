@@ -23,12 +23,14 @@ export function projectPageContext(project,current,engine='xelatex'){
         return {preamble:current,status:'unresolved-context'};
       }
       const inherited=parent.slice(0,parent.lastIndexOf('\\begin{document}'));
-      return {preamble:current.slice(0,declaration.index)+inherited+current.slice(declaration.index+local[0].length)};
+      return {preamble:current.slice(0,declaration.index)+inherited+current.slice(declaration.index+local[0].length),
+        inheritedPath:path};
     }
   }
   if(!project||project.activeFileId===project.mainFileId)return {preamble:current};
   const master=project.file(project.mainFileId);
-  return {preamble:master?.draft!==undefined ? parseDocument(master.draft,{fragment:true})?.start??current : current};
+  const inherited=master?.draft!==undefined ? parseDocument(master.draft,{fragment:true})?.start : undefined;
+  return inherited===undefined?{preamble:current}:{preamble:inherited,inheritedPath:master.path};
 }
 
 export function projectLayoutPreamble(project,current,engine) {

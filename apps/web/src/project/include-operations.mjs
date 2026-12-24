@@ -1,5 +1,5 @@
 import {scanDependencies,dependencyMatchesPath} from './dependencies.mjs';
-import {referenceFilePath} from './reference-paths.mjs';
+import {referenceFilePath,referenceFilePaths} from './reference-paths.mjs';
 import {parseDocument} from '../../latex/document.mjs';
 
 const referenceKinds = new Set(['input','include']);
@@ -18,13 +18,12 @@ export function referenceTarget(project, reference, ownerPath) {
     return file?.kind==='tex'&&!file.missing?file:undefined;
   }
   // Nested files resolve relative to their own directory first, then the root.
-  const paths = ownerPath
-    ? [referenceFilePath(ownerPath, reference.path, reference.command), referenceFilePath(null, reference.path, reference.command)]
-    : [referenceFilePath(null, reference.path, reference.command)];
-  for (const path of paths) {
-    if (!path) continue;
-    const file = project.files.get(path);
-    if (file && file.kind === 'tex' && !file.missing) return file;
+  const owners=ownerPath?[ownerPath,null]:[null];
+  for (const owner of owners) {
+    for (const path of referenceFilePaths(owner,reference.path,reference.command)) {
+      const file=project.files.get(path);
+      if (file&&!file.missing) return file.kind==='tex'?file:undefined;
+    }
   }
   return Array.from(project.files.values()).find(file => file.kind === 'tex' && dependencyMatchesPath(reference.command, reference.path, file.path));
 }

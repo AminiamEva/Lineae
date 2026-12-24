@@ -33,6 +33,24 @@ test('figure metadata order and starred caption preserve original bytes',()=>{
   const source=String.raw`\begin{figure}[H]\caption*{A {nested} caption}\label{f}\includegraphics{a.png}\raggedleft\end{figure}`;
   const node=parse(source);assert.equal(node.attrs.align,'right');assert.equal(node.attrs.caption,'A {nested} caption');assert.equal(serialize(node),source);
 });
+test('caption-only figures are editable and preserve the float and label',()=>{
+  const figure='\\begin{figure}[t]\r\n% keep the float comment\r\n\\centering\r\n'+
+    '\\caption[Short]{Original \\emph{caption}}\r\n\\label{fig:caption}\r\n\\end{figure}';
+  const source=wrap(figure);
+  for(const engine of ['xelatex','lualatex']){
+    const document={type:'doc',content:parseDocument(source).blocks.flatMap(block=>importBlocks(block,{engine}))};
+    const node=document.content.find(block=>block.type==='documentImage');
+    assert.ok(node,engine);
+    assert.equal(node.attrs.path,'');
+    assert.equal(node.attrs.captionShort,'Short');
+    assert.equal(node.attrs.label,'fig:caption');
+    assert.equal(serialize(node),figure);
+    const projection=sourceProjection(source,document,{engine});
+    node.attrs.caption='Updated \\emph{caption}';
+    const changes=richSourceChanges(projection,document);
+    assert.equal(apply(source,changes),source.replace('Original','Updated'));
+  }
+});
 test('unsupported and malformed figures stay Raw without interpreting nested images',()=>{
   for(const source of [
     String.raw`\begin{figure}\begin{minipage}{.5\linewidth}\includegraphics{a.png}\end{minipage}\end{figure}`,
