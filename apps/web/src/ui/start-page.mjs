@@ -132,8 +132,8 @@ export function installStartPage({createDocument,openFile,openRecent,openProject
     documentCreate=templateTarget?.createDocument??createDocument;
     projectCreate=templateTarget?.createProject??createProject;
     templates.configure(templateTarget
-      ? {includeProjects:false,defaultFilename:template=>template.filename||'lineae.tex'}
-      : {includeProjects:true,defaultFilename:()=>'lineae.tex'});
+      ? {defaultFilename:template=>template.filename||'lineae.tex'}
+      : {defaultFilename:()=>'lineae.tex'});
     if(library)surface.replaceChildren();
     else home();
     dialog.showModal();

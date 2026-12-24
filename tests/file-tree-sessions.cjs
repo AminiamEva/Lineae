@@ -1,4 +1,4 @@
-const {revealToolbar,setIndentOnSave,createTreeEntry}=require('./workspace-ui-helpers.cjs');
+const {revealToolbar,setIndentOnSave,createTreeEntry,openFileRibbon}=require('./workspace-ui-helpers.cjs');
 const {chromium} = require('playwright');
 const {createServer} = require('node:http');
 const {readFile, mkdir} = require('node:fs/promises');
@@ -53,7 +53,7 @@ async function openProject(page) {
     const bodyBefore = await rich.innerText();
     const selectionBefore = await rich.evaluate(node => node.editor.state.selection.toJSON());
     await openProject(page);
-    await page.locator('#project-close').click();
+    await openFileRibbon(page); await page.locator('#project-close').click();
     await page.screenshot({path:resolve(evidence, 'standalone-body-return.png')});
     assert.equal(await page.locator('[data-source-mode="body"]').getAttribute('aria-pressed'), 'true', 'Closing a project restores the previous Body mode');
     assert.equal(await rich.innerText(), bodyBefore);
@@ -72,7 +72,7 @@ async function openProject(page) {
     const sourceBefore = await code.innerText();
     await openProject(page);
     assert.equal(await page.locator('[data-source-mode="body"]').getAttribute('aria-pressed'), 'true', 'Opening a project always starts in Document');
-    await page.locator('#project-close').click();
+    await openFileRibbon(page); await page.locator('#project-close').click();
     assert.equal(await page.locator('[data-source-mode="split"]').getAttribute('aria-pressed'), 'true', 'Standalone Split mode is restored');
     assert.equal(await code.innerText(), sourceBefore);
     assert.equal(await page.locator('.tex-position').innerText(), positionBefore, 'CodeMirror cursor is restored');
@@ -93,7 +93,7 @@ async function openProject(page) {
     assert.equal(await page.locator('.document-page .ProseMirror').textContent(),'Project main.',
       'Entering a project does not render a pending standalone draft over its main document');
     if(!await page.locator('#project-explorer').isVisible())await page.locator('#project-toggle').click();
-    await page.locator('#project-close').click();
+    await openFileRibbon(page); await page.locator('#project-close').click();
     await page.waitForFunction(() => document.querySelector('.tex-filename')?.textContent === 'standalone.tex');
     assert.match(await page.locator('.tex-preview .ProseMirror').innerText(), /Pending source edit/, 'Returning to Split renders source edits whose preview was pending at project open');
     passed++; console.log('PASS: pending source projection is current after returning from a project');
@@ -104,7 +104,7 @@ async function openProject(page) {
     await code.click(); await page.keyboard.press('ControlOrMeta+Home');
     await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('End');
     await page.keyboard.insertText(' Saved source edit');
-    await page.evaluate(() => document.querySelector('#project-save').click());
+    await openFileRibbon(page); await page.evaluate(() => document.querySelector('#project-save').click());
     await page.waitForFunction(() => /Saved|已保存/.test(document.querySelector('#project-explorer > [role="status"]').textContent));
     await page.waitForFunction(() => document.querySelector('.tex-preview .ProseMirror').textContent.includes('Saved source edit'), null, {timeout:3000});
     passed++; console.log('PASS: saving before the pending preview render preserves source-to-Split synchronization');

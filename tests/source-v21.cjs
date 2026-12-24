@@ -1,4 +1,4 @@
-const {revealToolbar,setIndentOnSave,createTreeEntry}=require('./workspace-ui-helpers.cjs');
+const {revealToolbar,setIndentOnSave,createTreeEntry,openFileRibbon}=require('./workspace-ui-helpers.cjs');
 const assert = require('node:assert/strict');
 const {build} = require('esbuild');
 const {mkdir,writeFile,readFile} = require('node:fs/promises');
@@ -227,7 +227,7 @@ module.exports = async (context,url) => {
     await page.locator('#project-open').click();
     await page.locator('.project-file[aria-current=true]').waitFor({state:'attached'});
     await page.locator('[data-source-mode=source]').click();
-    await page.locator('#project-save').click();
+    await openFileRibbon(page); await page.locator('#project-save').click();
     await page.waitForFunction(()=>document.querySelector('#project-explorer').getAttribute('aria-busy')==='false');
     const stored=await page.evaluate(async()=>{
       const handle=await (await window.showDirectoryPicker()).getFileHandle('main.tex');
