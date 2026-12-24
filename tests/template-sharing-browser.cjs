@@ -1,6 +1,6 @@
-// "New file → From TeX templates" must open the shared start-page template
-// library, offer only single-file templates in a project, and let the user edit
-// the filename before the file is written into the project.
+// "New file → From TeX templates" must open the same start-page template
+// library, including project templates, and let the user edit the filename
+// before the file is written into the project.
 const {chromium} = require('playwright');
 const {createXeReferenceServer, openXeReference} = require('./xe-reference-page.cjs');
 const {openFileRibbon} = require('./workspace-ui-helpers.cjs');
@@ -39,9 +39,9 @@ const {resolve} = require('node:path');
     await library.waitFor();
     assert.equal(await page.locator('.add-files-dialog').count(), 0,
       'the add-files dialog hands template import to the shared page');
-    assert.equal((await library.locator('[data-kind]').evaluateAll(nodes => nodes.map(node => node.dataset.kind)))
-      .filter(kind => kind === 'project').length, 0,
-    'project templates are not offered when adding a file to a project');
+    assert.ok((await library.locator('[data-kind]').evaluateAll(nodes => nodes.map(node => node.dataset.kind)))
+      .filter(kind => kind === 'project').length > 0,
+    'project templates use the same shared start-page library');
     assert.ok(await library.locator('[data-template-id=report-xetex]').isVisible(),
       'single-file templates use the start-page library');
 

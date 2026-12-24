@@ -943,12 +943,12 @@ export const DocumentImage = Node.create({
         // pixel size. It is never read back from a CSS transform rectangle.
         const layoutZoom=layoutScale(dom)||1;
         const viewStyle=getComputedStyle(editor.view.dom);
-        const textwidth=editor.view.dom.clientWidth/layoutZoom||1;
-        const lineWidth=(node.attrs.wrap||subIndex>=0)?(dom.clientWidth/layoutZoom||textwidth):textwidth;
-        const fontSize=(Number.parseFloat(viewStyle.fontSize)||16)/layoutZoom;
+        const textwidth=editor.view.dom.clientWidth||1;
+        const lineWidth=(node.attrs.wrap||subIndex>=0)?(dom.clientWidth||textwidth):textwidth;
+        const fontSize=Number.parseFloat(viewStyle.fontSize)||16;
         const geometryContext={
           textwidth,linewidth:lineWidth,columnwidth:lineWidth,
-          baselineskip:(Number.parseFloat(viewStyle.lineHeight)||fontSize*1.2)/layoutZoom,
+          baselineskip:Number.parseFloat(viewStyle.lineHeight)||fontSize*1.2,
           ex:fontSize*0.43,em:fontSize,
         };
         const intrinsic={width:image.naturalWidth||0,height:image.naturalHeight||0};
@@ -1045,7 +1045,7 @@ export const DocumentImage = Node.create({
             const number=Number.parseFloat(value);
             return Number.isFinite(number)?number:null;
           };
-          const editorWidth=editor.view.dom.clientWidth/layoutZoom||1;
+          const editorWidth=editor.view.dom.clientWidth||1;
           const columnWidth=readPx('--tex-column-width')??editorWidth;
           const textWidth=readPx('--tex-text-width')??editorWidth;
           const marginparWidth=readPx('--tex-marginpar-width')??0;
@@ -1060,8 +1060,8 @@ export const DocumentImage = Node.create({
               twoside:page?.dataset.twoside==='true',oddPage,
               textWidth,columnWidth,marginparWidth,marginparSep,objectWidth,
               relWidth:node.attrs.sidecapRelWidth,
-              em:(Number.parseFloat(viewStyle.fontSize)||16)/layoutZoom,
-              columnsep:readPx('--tex-columnsep')??(Number.parseFloat(viewStyle.fontSize)||16)/layoutZoom,
+              em:Number.parseFloat(viewStyle.fontSize)||16,
+              columnsep:readPx('--tex-columnsep')??(Number.parseFloat(viewStyle.fontSize)||16),
             })
             :sidecapLayout(sidecapConfiguration(preamble),{
               twoside:page?.dataset.twoside==='true',oddPage,starred:Boolean(node.attrs.floatStarred)||

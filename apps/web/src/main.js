@@ -3581,7 +3581,7 @@ function reportSaveConflict(error,name,{copy,reload,retry}){
   }
   status.append(actions);
 }
-async function saveDocument(saveAs=false,{duringReplacement=false,copyOnly=false,automatic=false}={}) {
+async function saveDocument(saveAs=false,{duringReplacement=false,copyOnly=false,automatic=false,all=false}={}) {
   if(replacingDocument&&!duringReplacement)return false;
   if(inlineBlockEditor && !inlineBlockEditor.apply())return false;
   if(sharing?.role==='owner' && !automatic && !saveAs && !copyOnly && document.body.dataset.collaboration==='connected'){
@@ -3607,7 +3607,7 @@ async function saveDocument(saveAs=false,{duringReplacement=false,copyOnly=false
     const projectSave=projectExplorer?.active&&!saveAs;
     const snapshot=projectSave?null:await prepareExplicitSave({automatic});
     if(!projectSave&&!snapshot)return false;
-    if(projectSave)return await projectExplorer.save({automatic});
+    if(projectSave)return await projectExplorer.save({automatic,all});
     return await writeDocument(snapshot,saveAs,!duringReplacement&&!automatic,copyOnly,automatic);
   }finally{
     savingFile=false;
@@ -7296,6 +7296,7 @@ projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.proble
     setProjectAssets(projectExplorer?.model ?? null);
     if (adapter?.handle) rememberProject(adapter.handle.name ?? 'Project', adapter.handle, adapter.root);
     startPage?.finish();
+    updateFileTools();
   },
   saved(text) { savedSource = text; sourceView.refresh(); },
   changed() { nativeTexPreview?.refresh();sourceView.updatePackageProblems(); },
@@ -7338,6 +7339,7 @@ projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.proble
     }
 
     updateSourceButton();
+    updateFileTools();
   },
 }});
 projectPresentation=installProjectPresentation({editor,page:documentPage,getProject:()=>projectExplorer.model,openMain:()=>projectExplorer.openFile(projectExplorer.model.mainFileId),getComposition:()=>projectDocument.composition,requestLayout:()=>typesetPagination?.refresh(),ensureDocument:()=>{if(!sourceView.hidden)setSourceMode(false);showProjectComposition();}});
@@ -8328,14 +8330,21 @@ const exportConfig=groupButton(files,['导出 YAML','Export YAML'],()=>{
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 });
 exportConfig.hidden=true;
+let saveAllControl;
 for(const [action,labels,run] of [
   ['new',['新建文档','New document'],()=>newDocument()],
   ['templates',['模板','Templates'],()=>startPage.show({library:true})],
   ['save',['保存','Save'],()=>saveDocument()],
+  ['saveAll',['全部保存','Save all'],()=>saveDocument(false,{all:true})],
   ['close',['关闭文档','Close document'],()=>closeDocument()],
 ]){
   const control=groupButton(files,labels,run);
   control.dataset.documentAction=action;
+  if(action==='saveAll'){
+    saveAllControl=control;
+    control.id='project-save';
+  }
+  if(action==='close')control.id='project-close';
   if(action==='templates'){
     control.setAttribute('aria-haspopup','dialog');
     control.setAttribute('aria-controls','start-page');
@@ -8360,6 +8369,7 @@ const fileGroups=installFileRibbon(files);
 let releaseFileNavigation;
 function updateFileTools() {
   const order=config.value.interface.toolbar;
+  saveAllControl.hidden=!projectExplorer?.active;
   for (const [name,control] of configurableFileTools) control.hidden=name==='language'||!order.includes(name);
   for (const name of order) {
     const control=configurableFileTools.get(name);
