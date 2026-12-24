@@ -1821,6 +1821,46 @@ export function listPackageConfiguration(input = []) {
 // amsart/amsbook/amsproc already contain amsthm; adding it again is redundant.
 const AMS_CLASS=/\\(?:documentclass|LoadClass)\s*(?:\[[^\]]*\])?\s*\{(?:amsart|amsbook|amsproc)\}/;
 
+// Share the command positions with Source diagnostics. Do not infer a
+// dependency from comments, literal examples or a user's own definition.
+export function missingMathAlphabets(preamble,body,existing=declaredPackages(preamble)){
+  if(!/\\math(?:bb|scr)\b/.test(body) || existing.has('unicode-math'))return [];
+  const declared=withoutComments(preamble);
+  const missing=new Map();
+  if(!AMS_CLASS.test(declared) && ![...MATHBB_OWNER_PACKAGES,'newtxmath','newpxmath'].some(name=>existing.has(name)))
+    missing.set('\\mathbb','amsfonts');
+  // Euler scripts can rebind the same alphabet through class or package
+  // options. Preserve their authored choice instead of changing the face.
+  if(!['mathrsfs','eucal','euscript'].some(name=>existing.has(name)))missing.set('\\mathscr','mathrsfs');
+  for(const command of missing.keys()){
+    if(declared.includes(command))missing.delete(command);
+  }
+  for(const pkg of ['mathalpha','mathalfa']){
+    if(!existing.has(pkg))continue;
+    for(const {key} of packageOptions(preamble,pkg)){
+      if(key==='bb')missing.delete('\\mathbb');
+      if(key==='scr')missing.delete('\\mathscr');
+    }
+  }
+  const matches=[];
+  function scan(text,base){
+    for(const token of sourceStructure(text)){
+      if(!missing.size)break;
+      if(token.kind==='definition'){
+        const name=/^\\\w+\*?\s*\{?\s*(\\math(?:bb|scr))\b/.exec(text.slice(token.index,token.end))?.[1];
+        missing.delete(name);
+      }else if(token.kind==='inlineMath'||token.kind==='displayMath'){
+        scan(token.latex,base+token.index+token.delimiter.length);
+      }else if(token.kind==='command' && missing.has(token.value)){
+        matches.push({name:missing.get(token.value),command:token.value,from:base+token.index,to:base+token.end});
+        missing.delete(token.value);
+      }
+    }
+  }
+  if(missing.size)scan(body,0);
+  return matches;
+}
+
 export function resolvePackages(preamble, body, { chineseTypesetting=false } = {}) {
   const existing = declaredPackages(preamble);
   const source = withoutComments(body);
@@ -1833,6 +1873,7 @@ export function resolvePackages(preamble, body, { chineseTypesetting=false } = {
     const alternative = rule.satisfies?.some(name => existing.has(name));
     return !alternative || Boolean(rule.onlyUrl?.test(source));
   });
+  for(const {name} of missingMathAlphabets(preamble,body,existing))required.push({name});
   const cleanPreamble=withoutComments(preamble);
   const ctexAnalysis=analyzeCtexSource(preamble || '');
   if (chineseTypesetting && !ctexAnalysis.enabled && !ctexAnalysis.hasOtherCjkProvider &&
