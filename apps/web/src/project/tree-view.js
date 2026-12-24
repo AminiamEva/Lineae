@@ -30,7 +30,7 @@ function fileIcon(kind) {
 export function installProjectTree({tree,panel,expanded,activate,run}){
   let signature='';const buttons=new Map();
   function clear(empty){tree.replaceChildren(empty);buttons.clear();signature='';}
-  function render(project){
+  function render(project,selected=project.activeFileId){
     const next=JSON.stringify([project.directories,[...project.files.values()].map(file=>[file.id,file.path,file.kind])]);
     if(next!==signature){
       const focusKey=tree.contains(document.activeElement)?document.activeElement.dataset.focusKey:null,scroll=panel.scrollTop;
@@ -57,7 +57,7 @@ export function installProjectTree({tree,panel,expanded,activate,run}){
       const button=buttons.get(file.id);if(!button)continue;
       const label=file.path.split('/').at(-1)+(file.dirty?' ●':'')+(file.missing||file.externalChanged?' ⚠':'');
       if(button.nameNode&&button.nameNode.textContent!==label)button.nameNode.textContent=label;
-      button.setAttribute('aria-current',String(file.id===project.activeFileId));
+      button.setAttribute('aria-current',String(file.id===selected));
       button.setAttribute('aria-label',file.path+(file.missing?' · '+t('磁盘文件缺失','Missing on disk'):file.externalChanged?' · '+t('磁盘文件已改变','Changed on disk'):''));
       button.title=file.path+(file.missing?' · '+t('磁盘文件缺失','Missing on disk'):file.externalChanged?' · '+t('磁盘文件已改变','Changed on disk'):'');
     }

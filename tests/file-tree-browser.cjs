@@ -14,6 +14,26 @@ const server = createServer(async(req,res) => {
   try { res.setHeader('Content-Type', {'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css'}[path.extname(target)] || 'application/octet-stream'); res.end(await fs.readFile(target)); }
   catch { res.writeHead(404).end(); }
 });
+function previewPdf() {
+  const stream = value => '<< /Length '+value.length+' >>\nstream\n'+value+'\nendstream';
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 120 100] /Resources <<>> /Contents 5 0 R >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 120 100] /Resources <<>> /Contents 6 0 R >>',
+    stream('1 0 0 rg 0 0 120 100 re f'),
+    stream('0 1 0 rg 0 0 120 100 re f'),
+  ];
+  let text = '%PDF-1.4\n';
+  const positions = objects.map((object,index) => {
+    const offset=text.length;
+    text += (index+1)+' 0 obj\n'+object+'\nendobj\n';
+    return String(offset).padStart(10,'0')+' 00000 n \n';
+  });
+  const xref = text.length;
+  return text+'xref\n0 7\n0000000000 65535 f \n'+positions.join('')+
+    'trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+}
 async function chooseProject(page) {
   const ribbon=await openFileRibbon(page);
   await ribbon.locator('#project-open').click();
@@ -23,21 +43,32 @@ async function chooseProject(page) {
   const root = await fs.mkdtemp(path.join(output,'FileTree-Test 中文 '));
   for(const dir of ['sections/deep','chapters','figures','empty-folder','第一章','图片 资源']) await fs.mkdir(path.join(root,dir),{recursive:true});
   const fixtures = {'main.tex':'\\documentclass{article}\r\n\\begin{document}\nMain text.\r\n\\end{document}\r\n','sections/introduction.tex':'Introduction.\n','sections/method.tex':'Method.\r\n','sections/experiment.tex':'Experiment.\n','sections/deep/nested.tex':'Nested.\n','chapters/appendix.tex':'Appendix.\n','references.bib':'@book{key,title={中文}}\r\n','主文件.tex':'Chinese main.\n','第一章/研究方法.tex':'研究方法。\r\n','图片 资源/实验图片.png':'image bytes','figures/figure1.png':'image bytes','figures/figure2.pdf':'%PDF-test'};
+  Object.assign(fixtures,{
+    'figures/preview.PNG':Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jG1sAAAAASUVORK5CYII=','base64'),
+    'figures/two-page.pdf':previewPdf(),
+    'main.toc':'\\contentsline {section}{First}{1}\r\n',
+    'notes.txt':'<strong>Notes in plain text</strong>\r\n',
+    'report.DOCX':'word fixture',
+    'layout.ai':'illustrator fixture',
+    'drawing.ps':'postscript fixture',
+    'layout.psd':'photoshop fixture',
+  });
   for(const [name,text] of Object.entries(fixtures)) await fs.writeFile(path.join(root,name),text);
   await new Promise(done=>server.listen(0,'127.0.0.1',done));
   const browser=await chromium.launch({headless:true,executablePath:process.env.LINEAE_CHROMIUM_EXECUTABLE});
   const page=await browser.newPage({viewport:{width:1440,height:900},locale:'en-US'});
-  const errors=[],results=[];page.on('pageerror',error=>errors.push(error.message));
-  let gate,release,gateOperation='move',entered,afterMove;
+  const errors=[],results=[],external=[];page.on('pageerror',error=>errors.push(error.message));
+  let gate,release,gateOperation='move',gatePath,entered,afterMove;
   const local=name=>{const target=path.resolve(root,name);assert.ok(target.startsWith(root+path.sep));return target;};
   await page.exposeFunction('diskOperation',async(op,a,b,bytes)=>{
-    if(op===gateOperation && gate){const waiting=gate;gate=null;entered?.();await waiting;}
+    if(op===gateOperation && gate && (!gatePath || a===gatePath)){const waiting=gate;gate=null;entered?.();await waiting;}
     if(op==='list'){
       const entries=[];
       async function visit(prefix=''){for(const entry of await fs.readdir(path.join(root,prefix),{withFileTypes:true})){const name=prefix?prefix+'/'+entry.name:entry.name;entries.push({path:name,kind:entry.isDirectory()?'directory':'file'});if(entry.isDirectory())await visit(name);}}
       await visit();return entries;
     }
     if(op==='read')return Array.from(await fs.readFile(local(a)));
+    if(op==='external'){external.push(a);return;}
     if(op==='write'){await fs.writeFile(local(a),Buffer.from(bytes));return;}
     if(op==='create'){await fs.writeFile(local(a),Buffer.from(bytes),{flag:'wx'});return;}
     if(op==='mkdir'){await fs.mkdir(local(a));return;}
@@ -46,7 +77,9 @@ async function chooseProject(page) {
     throw Error(op);
   });
   await page.addInitScript(()=>{window.lineaeProject={async open(){return {name:'FileTree-Test 中文',root:'file-tree-test',
-    list:()=>window.diskOperation('list'),read:async p=>new Uint8Array(await window.diskOperation('read',p)),
+    list:()=>window.diskOperation('list'),
+    read:async p=>{const bytes=await window.diskOperation('read',p);window.lastProjectRead=p;return new Uint8Array(bytes);},
+    openExternal:p=>window.diskOperation('external',p),
     write:(p,bytes)=>window.diskOperation('write',p,null,Array.from(bytes)),create:(p,bytes)=>window.diskOperation('create',p,null,Array.from(bytes)),
     mkdir:p=>window.diskOperation('mkdir',p),remove:p=>window.diskOperation('remove',p),move:(a,b)=>window.diskOperation('move',a,b)};}};});
   try {
@@ -81,6 +114,65 @@ async function chooseProject(page) {
     });
     const sections=page.locator('#project-explorer summary').filter({hasText:/sections$/});
     await sections.click();
+    await check('project assets preview, inspect raw source and hand off native files',async()=>{
+      const preview=page.locator('#project-file-view'), raw=preview.locator('.cm-content');
+      const sourceMode=page.locator('[data-source-mode=source]');
+      const draft=page.locator('.tex-workspace .cm-content');
+      await draft.click();await page.keyboard.press('Control+End');
+      await page.keyboard.insertText('% unsaved before preview');
+      await page.locator('[data-path="main.toc"]').click();
+      await raw.waitFor();
+      assert.equal(await sourceMode.getAttribute('aria-pressed'),'true');
+      assert.equal(await raw.getAttribute('aria-readonly'),'true');
+      assert.match(await raw.innerText(),/contentsline \{section\}\{First\}\{1\}/);
+      await page.keyboard.insertText('not written');
+      assert.doesNotMatch(await raw.innerText(),/not written/);
+      await page.locator('[data-path="notes.txt"]').click();
+      await raw.getByText('<strong>Notes in plain text</strong>',{exact:true}).waitFor();
+      assert.equal(await raw.locator('strong').count(),0,'HTML is shown as literal source');
+      await page.keyboard.press('Escape');
+      await preview.waitFor({state:'hidden'});
+      assert.equal(await sourceMode.getAttribute('aria-pressed'),'true','closing file preview restores the existing source workspace');
+
+      await page.locator('#project-explorer summary').filter({hasText:/^figures$/}).click();
+      const image=page.locator('[data-path="figures/preview.PNG"]');
+      await image.click();
+      assert.equal(await preview.locator('img').evaluate(node=>node.naturalWidth),1);
+      await page.locator('[data-path="figures/two-page.pdf"]').click();
+      const first=preview.locator('canvas[data-pdf-page="1"]');
+      await first.waitFor();
+      const pixel=canvas=>Array.from(canvas.getContext('2d').getImageData(20,20,1,1).data);
+      assert.deepEqual(await first.evaluate(pixel),[255,0,0,255]);
+      await preview.getByRole('button',{name:'Next page'}).click();
+      const second=preview.locator('canvas[data-pdf-page="2"]');
+      await second.waitFor();
+      assert.deepEqual(await second.evaluate(pixel),[0,255,0,255]);
+
+      gateOperation='read'; gatePath='figures/preview.PNG';
+      const waiting=new Promise(done=>{entered=done});
+      gate=new Promise(done=>{release=done});
+      await image.click();
+      await waiting;
+      await page.locator('[data-path="notes.txt"]').click();
+      await raw.getByText('<strong>Notes in plain text</strong>',{exact:true}).waitFor();
+      release();
+      await page.waitForFunction(()=>window.lastProjectRead==='figures/preview.PNG');
+      assert.equal(await raw.isVisible(),true,'an earlier asset read cannot replace the newer file view');
+      gateOperation='move'; gatePath=undefined; entered=undefined;
+      await page.locator('[data-path="main.tex"]').click();
+      await preview.waitFor({state:'hidden'});
+      assert.match(await draft.innerText(),/unsaved before preview/);
+      await draft.click();await page.keyboard.press('Control+z');
+      assert.doesNotMatch(await draft.innerText(),/unsaved before preview/);
+
+      for(const path of ['report.DOCX','layout.ai','drawing.ps','layout.psd']){
+        await page.locator('.project-file[data-path="'+path+'"]').click();
+        await page.waitForFunction(()=>document.querySelector('#project-explorer').getAttribute('aria-busy')==='false');
+      }
+      assert.deepEqual(external,['report.DOCX','layout.ai','drawing.ps','layout.psd']);
+      assert.equal(await page.locator('.project-file[aria-current=true]').getAttribute('data-path'),'main.tex');
+      assert.equal(await fs.readFile(local('main.toc'),'utf8'),fixtures['main.toc']);
+    });
     await check('typing retains tree nodes, expansion and CodeMirror instance',async()=>{
       await page.evaluate(()=>{window.treeSummary=document.querySelector('#project-explorer summary');window.codeDOM=document.querySelector('.cm-editor');});
       await code.click();await page.keyboard.press('Control+End');await page.keyboard.insertText('% draft');

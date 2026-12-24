@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createConfigStore} from '../apps/web/src/editor/config.mjs';
-import {compileKeybindings,installKeybindings} from '../apps/web/src/editor/keybindings.mjs';
+import {compileKeybindings,installKeybindings,recordedShortcutStroke,shortcutConflicts,shortcutSequence} from '../apps/web/src/editor/keybindings.mjs';
 import {keyboardLockCodes} from '../apps/web/src/ui/shortcut-priority.mjs';
 
 const defaults=readFileSync('apps/web/config.yaml','utf8');
@@ -98,6 +98,29 @@ test('disabled native keys are blocked only in their editor context; native clip
   assert.ok(keyboard(target,'c','KeyC',{ctrlKey:true}).defaultPrevented);
   scopes=['global'];
   assert.equal(keyboard(target,'c','KeyC',{ctrlKey:true}).defaultPrevented,false);
+});
+
+test('shortcut assignment checks the same normalized keys and chord prefixes as dispatch',()=>{
+  const config={global:{save:'mod+s'},source:{find:'mod+f',action:'mod+e f'},editor:{find:'mod+f'}};
+  for (const isMac of [false,true]) {
+    const bindings=compileKeybindings(config,{isMac});
+    const modifier=isMac?'command':'control';
+    assert.equal(shortcutConflicts(bindings,'global',shortcutSequence(modifier+'+s',isMac)).conflict.command,'save');
+    assert.equal(shortcutConflicts(bindings,'source',shortcutSequence(modifier+'+e',isMac)).conflict.command,'action');
+    assert.equal(shortcutConflicts(bindings,'source',shortcutSequence('mod+e x',isMac)).conflict,null);
+    const contextual=shortcutConflicts(bindings,'source',shortcutSequence(modifier+'+s',isMac));
+    assert.equal(contextual.conflict,null);
+    assert.deepEqual(contextual.shared.map(entry=>entry.scope),['global']);
+    assert.deepEqual(shortcutConflicts(bindings,'source',shortcutSequence('mod+f',isMac)).shared,[]);
+  }
+});
+
+test('recording preserves platform primary modifiers and handles held chord prefixes',()=>{
+  const event={key:'E',code:'KeyE',metaKey:true,shiftKey:true};
+  assert.equal(recordedShortcutStroke(event,true),'shift+mod+e');
+  assert.equal(recordedShortcutStroke({key:'e',code:'KeyE',ctrlKey:true},false),'mod+e');
+  assert.equal(recordedShortcutStroke({key:'X',code:'KeyX',ctrlKey:true,shiftKey:true},false,'mod+e'),'shift+x');
+  assert.equal(recordedShortcutStroke({key:'X',code:'KeyX',isComposing:true},false),null);
 });
 
 test('physical Minus and Option-modified letters match the configured macOS shortcuts',()=>{
