@@ -26,6 +26,14 @@ test('optional and mandatory pagebreak arguments retain their TeX spelling and d
   }
 });
 
+test('a clearpage node retains its authored command through serialization',()=>{
+  for(const engine of ['xelatex','lualatex']){
+    const [node]=importBlocks('\\clearpage',{engine});
+    assert.equal(node.type,'pageBreak');
+    assert.equal(serialize(node),'\\clearpage\n\n');
+  }
+});
+
 const geometryReferences=JSON.parse(readFileSync(new URL('./fixtures/xe-geometry-options.json',import.meta.url),'utf8'));
 for(const {id,options,driver,registers,lengths='',error} of geometryReferences.entries){
   test(id+' matches the XeLaTeX geometry registers and round-trips source',()=>{

@@ -25,6 +25,23 @@ test('continuous includes keep source intervals and edits in their own files',()
   assert.equal(projectDocumentEdits(c,{content:doc.content.slice(1)}),null);
 });
 
+test('paragraph text after an adjacent heading and footnote writes only to the included file',()=>{
+  const main='\\documentclass[twocolumn]{article}\n\\begin{document}\nOpening.\\par\n\\input{child}\n\\end{document}\n';
+  const child='\\clearpage\r\n\\noindent Early source.\\par\r\n\\section{Short}\r\n'+
+    '\\noindent Tail\\footnote{Saved spelling.}.\r\n';
+  for(const engine of ['xelatex','lualatex']){
+    const composition=composeProject(fixture([['main.tex',main],['child.tex',child]]),'0',{engine});
+    const index=composition.regions.findIndex(region=>region.path==='child.tex');
+    const doc=structuredClone({content:composition.content});
+    const paragraph=doc.content[index].content.at(-1);
+    assert.equal(paragraph.content[1].type,'footnote');
+    paragraph.content.at(-1).text+=' Revised.';
+    const edited=projectDocumentEdits(composition,doc);
+    assert.equal(edited?.get('0'),main,engine);
+    assert.equal(edited?.get('1'),child.replace('}.\r\n','}. Revised.\r\n'),engine);
+  }
+});
+
 test('body title commands stay with the root when an included file uses the same spelling',()=>{
   const root='\\documentclass{article}\n\\begin{document}\n\\title{Root title}\n\\maketitle\n\n\\input{child}\n\\end{document}\n';
   const child='\\title{Root title}\n';

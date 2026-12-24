@@ -1227,7 +1227,7 @@ export function richSourceChanges(projection, doc, {editProse=false,transaction}
     const prose=!typed&&editProse&&nodes.length===1?mappedProseChanges(block,previous[0],nodes[0]):null;
     const style=nodes.length===1&&previous[0]&&previous[0].type!==nodes[0].type
       ?paragraphWrapperChanges(block,previous[0],nodes[0]):null;
-    const grouped=editProse&&block.protectedInline&&nodes.length>1
+    const grouped=editProse&&nodes.length>1
       ? groupedProseChanges(block,previous,nodes) : null;
     const patch = typed ?? prose ?? grouped ?? style ?? structuredChanges(block,previous,nodes) ?? inlineMathRemovalChanges(block,nodes) ?? mathBodyChanges(block,nodes) ?? patchPlainTabular(block,nodes) ?? (block.editable ? patchBlock(block,nodes) :
       headingTextChanges(block,nodes)??commentProseChanges(block,nodes)??inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??plainTableChanges(block,nodes)??tableFloatAttrChanges(block,nodes)??tikzFigureChanges(block,nodes)??
@@ -1805,7 +1805,8 @@ function algorithmicNodeChanges(blockFrom, before, after,
 // source block. Use the importer's exact paragraph spans to protect inline
 // atoms while editing the text next to them.
 function groupedProseChanges(block,before,after) {
-  const options={colors:block.colors};
+  const options={colors:block.colors,environmentDefinitions:block.environmentDefinitions,
+    engine:block.environmentDefinitions?.packageConfiguration?.engine,macroCommands:block.macroCommands};
   const ranges=new Map();
   const original=importBlocks(block.raw,options,(node,from,to)=>ranges.set(node,{from,to}));
   const matches=(actual,expected)=>actual.length===expected.length &&

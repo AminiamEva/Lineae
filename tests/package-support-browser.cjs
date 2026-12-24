@@ -515,7 +515,7 @@ Reference paragraph.
   assert.equal(await source(),edited,engine+' redo restores only the title edit');
 }
 
-async function checkColumnFootnotes(page,engine,url,sections=false){
+async function checkColumnFootnotes(page,engine,url,sections=false,projectBreak=null){
   await openEngineReference(page,url,engine);
   const body=sections?[
     '\\noindent Starttext starts the sheet.\\par','\\section{Left}',
@@ -533,16 +533,44 @@ async function checkColumnFootnotes(page,engine,url,sections=false){
     '\\noindent Tailbeta\\footnote{Secondfootnote has other words.}.',
     '\\end{document}','',
   ].join('\n');
-  await page.locator('#file').setInputFiles({name:'column-footnotes.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
-  await page.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent==='column-footnotes.tex'&&
-    document.querySelector('.document-page')?.dataset.floatConvergence==='stable'&&
+  let main,child;
+  if(projectBreak){
+    await setIndentOnSave(page,false);
+    const from=original.indexOf('\\newpage');
+    main=original.slice(0,from)+'\\input{child}\n\\end{document}\n';
+    child=original.slice(from,original.indexOf('\\end{document}',from))
+      .replace('\\newpage',projectBreak).replaceAll('\n','\r\n');
+    await page.evaluate(async({main,child})=>{
+      const storage=await navigator.storage.getDirectory();
+      const folder=await storage.getDirectoryHandle('column-footnotes',{create:true});
+      for(const [name,source] of [['main.tex',main],['child.tex',child]]){
+        const writer=await (await folder.getFileHandle(name,{create:true})).createWritable();
+        await writer.write(source);
+        await writer.close();
+      }
+      window.showDirectoryPicker=async()=>folder;
+      window.readColumnSource=async name=>(await (await folder.getFileHandle(name)).getFile()).text();
+      document.querySelector('#project-open').click();
+    },{main,child});
+    await page.locator('.project-file[data-path="main.tex"][aria-current=true]').waitFor({state:'attached'});
+    await page.locator('[data-file-path="child.tex"] h1').waitFor({state:'attached'});
+  }else{
+    await page.locator('#file').setInputFiles({name:'column-footnotes.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+    await page.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent==='column-footnotes.tex');
+  }
+  await page.waitForFunction(()=>document.querySelector('.document-page')?.dataset.floatConvergence==='stable'&&
     [...document.querySelectorAll('.page-footnotes')].some(layer=>layer.textContent.includes('Secondfootnote')));
   await page.evaluate(()=>document.fonts.ready);
-  const layout=await page.evaluate(sections=>{
+  const layout=await page.evaluate(({sections,projectBreak})=>{
     const paper=document.querySelector('.document-page');
-    const sheet=paper.querySelector('.document-sheet');
-    const rect=sheet.getBoundingClientRect();
-    const scale=.75*parseFloat(getComputedStyle(sheet).width)/rect.width;
+    const sheets=[...paper.querySelectorAll('.document-sheet')];
+    const rects=sheets.map(sheet=>sheet.getBoundingClientRect());
+    const scale=.75*parseFloat(getComputedStyle(sheets[0]).width)/rects[0].width;
+    const measure=box=>{
+      const page=rects.findIndex(rect=>rect.top<=box.top&&box.top<rect.bottom);
+      const rect=rects[page];
+      return {page,x:(box.left-rect.left)*scale,y:(box.top-rect.top)*scale,width:box.width*scale};
+    };
     const position=(selector,word)=>{
       const nodes=[...paper.querySelectorAll(selector)];
       const node=nodes.find(el=>el.textContent.includes(word));
@@ -553,7 +581,7 @@ async function checkColumnFootnotes(page,engine,url,sections=false){
         const range=document.createRange();
         range.setStart(text,index);range.setEnd(text,index+word.length);
         const box=range.getBoundingClientRect();
-        return {x:(box.left-rect.left)*scale,y:(box.top-rect.top)*scale,width:box.width*scale};
+        return measure(box);
       }
       throw new Error('Missing fixture word');
     };
@@ -561,26 +589,64 @@ async function checkColumnFootnotes(page,engine,url,sections=false){
       start:position('.ProseMirror p','Leadalpha'),end:position('.ProseMirror p','Tailbeta'),
       first:position('.page-footnote','Firstfootnote'),second:position('.page-footnote','Secondfootnote'),
       ...(sections&&{top:position('.ProseMirror p','Starttext'),
-        leftHeading:position('.ProseMirror h1','Left'),rightHeading:position('.ProseMirror h1','Right')})};
-  },sections);
-  assert.equal(layout.pages,1,engine);
+        leftHeading:position('.ProseMirror h1','Left'),rightHeading:position('.ProseMirror h1','Right')}),
+      ...(projectBreak&&{boundary:measure(paper.querySelector('.project-file-separator[data-source-path="child.tex"]').getBoundingClientRect()),
+        childTop:measure(paper.querySelector('[data-file-path="child.tex"] p').getBoundingClientRect())})};
+  },{sections,projectBreak});
+  const clearsPage=projectBreak==='\\clearpage';
+  assert.equal(layout.pages,clearsPage?2:1,engine);
+  assert.equal(layout.end.page,clearsPage?1:0,engine);
   assert.equal(layout.areas,2,engine);
   // Native Xe and Lua register the same column widths and baselines.
-  assert.ok(Math.abs(layout.end.x-131.507)<.2,engine+' places the right column at the authored stride');
+  assert.ok(Math.abs(layout.end.x-(clearsPage?19.925:131.507))<.2,engine+' places the right column at the authored stride');
   if(sections){
-    assert.ok(Math.abs(layout.leftHeading.x-42.348)<.3&&Math.abs(layout.rightHeading.x-153.930)<.3,
+    assert.ok(Math.abs(layout.leftHeading.x-42.348)<.3&&Math.abs(layout.rightHeading.x-(clearsPage?42.348:153.930))<.3,
       engine+' places numbered headings in the intended columns');
     assert.ok(Math.abs(layout.start.y-layout.top.y-66.748)<.35&&Math.abs(layout.end.y-layout.start.y)<.2,
       engine+' applies the native baseline spacing around headings in both columns');
   }else{
     assert.ok(Math.abs(layout.end.y-layout.start.y-59.776)<.2,engine+' reserves the note before filling the left column');
   }
-  assert.ok(Math.abs(layout.first.x-34.272)<.2&&Math.abs(layout.second.x-145.853)<.2,
+  assert.ok(Math.abs(layout.first.x-34.272)<.2&&Math.abs(layout.second.x-(clearsPage?34.272:145.853))<.2,
     engine+' places the notes below their own columns');
   assert.ok(Math.abs(layout.first.y-layout.second.y)<.2,engine+' aligns the two equally tall note areas');
   assert.ok(Math.abs(layout.first.width-48.371)<.2,
     engine+' matches the native footnote word width, measured '+layout.first.width.toFixed(3)+' bp');
-  await checkSource(page,original);
+  if(!projectBreak){
+    await checkSource(page,original);
+    return;
+  }
+  assert.equal(layout.boundary.page,layout.end.page,engine+' positions the child boundary on the child page');
+  assert.ok(Math.abs(layout.boundary.x-layout.childTop.x)<.25&&
+    Math.abs(layout.boundary.width-layout.childTop.width)<.25&&
+    Math.abs(layout.boundary.y-layout.childTop.y+1.5)<.25,engine+' aligns the boundary to the actual column');
+  const editor=page.locator('.document-page .ProseMirror');
+  const paragraph=editor.locator('[data-file-path="child.tex"] p').filter({hasText:'Tailbeta'});
+  await paragraph.click();
+  await editor.press(process.platform==='darwin'?'Meta+ArrowRight':'End');
+  const save=async expected=>{
+    await page.locator('#project-explorer').evaluate(panel=>{
+      window.columnSaveComplete=false;
+      const observer=new MutationObserver(records=>{
+        if(panel.getAttribute('aria-busy')==='false'&&records.some(record=>record.oldValue==='true')){
+          observer.disconnect();
+          window.columnSaveComplete=true;
+        }
+      });
+      observer.observe(panel,{attributeFilter:['aria-busy'],attributeOldValue:true});
+    });
+    await page.keyboard.press('ControlOrMeta+s');
+    await page.waitForFunction(()=>window.columnSaveComplete);
+    assert.equal(await page.evaluate(()=>window.readColumnSource('child.tex')),expected);
+    assert.equal(await page.evaluate(()=>window.readColumnSource('main.tex')),main);
+  };
+  await page.keyboard.insertText(' Revised.');
+  const revised=child.replace('words.}.','words.}. Revised.');
+  await save(revised);
+  await editor.evaluate(node=>node.editor.commands.undo());
+  await save(child);
+  await editor.evaluate(node=>node.editor.commands.redo());
+  await save(revised);
 }
 
 (async()=>{
@@ -614,6 +680,8 @@ async function checkColumnFootnotes(page,engine,url,sections=false){
         await checkKernelSigns(breakPage,engine,origin);
         await checkColumnFootnotes(breakPage,engine,origin);
         await checkColumnFootnotes(breakPage,engine,origin,true);
+        await checkColumnFootnotes(breakPage,engine,origin,true,'\\newpage');
+        await checkColumnFootnotes(breakPage,engine,origin,true,'\\clearpage');
       }
       finally{await breakPage.close();}
       const projectPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});

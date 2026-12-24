@@ -3168,7 +3168,9 @@ export function importBlock(block, options={}) {
   const pageBreak=pageBreakAt(text);
   if(pageBreak?.command===text)return pageBreak.forced
     ?{type:'pageBreak',attrs:{sourceCommand:text}}:{type:'layoutCommand',attrs:{command:text}};
-  if (/^\\(?:newpage|clearpage)(?:\[[^\]]*\])?$/.test(text)) return { type: 'pageBreak' };
+  if (text==='\\newpage') return {type:'pageBreak'};
+  if (/^\\(?:newpage|clearpage)(?:\[[^\]]*\])?$/.test(text))
+    return {type:'pageBreak',attrs:{sourceCommand:text}};
   if (text === '\\hrule') return { type: 'horizontalRule' };
   if (lineNumberCommandAt(text) || marginNoteCommandAt(text))
     return {type: 'layoutCommand', attrs: {command: text}};

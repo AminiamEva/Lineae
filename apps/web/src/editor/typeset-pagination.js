@@ -3995,7 +3995,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         }
         if(blocks[index+1])blocks[index+1].forceBreak=true;
       }
-      if (element.matches('.page-break, [data-page-break]') && blocks[index + 1]) blocks[index + 1].forceBreak = true;
+      if(element.matches('.page-break,[data-page-break]')&&blocks[index+1]){
+        blocks[index+1].forceBreak=/^\\clearpage\b/.test(element.dataset.pageBreakSource)?'clear':true;
+      }
       if(!element.matches('[data-raw],[data-layout-command]')||!blocks[index+1])return;
       let command=element.dataset.layoutCommand??element.textContent;
       if(element.dataset.rawSource){
@@ -4441,20 +4443,18 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     let floats=null;
     floatPageSet=new Set();floatPageStyles={};
     const inlineArticleTitle=maketitle&&!separateTitlePage&&!doubleColumn&&profile.rawClassName==='article';
+    const sectionHeading=(element,block)=>/^H[1-3]$/.test(element.tagName)&&
+      block.pageStartAdjustment!==undefined;
+    const sectionColumnNotes=planColumnNotes&&!profile.titleStyles&&children.every((element,index)=>
+      element.matches('p,.page-break,[data-page-break]')||sectionHeading(element,blocks[index]));
+    const projectColumnNotes=sectionColumnNotes&&!editable.querySelector('[data-layout-command]')&&
+      children.every(({parentElement:parent})=>parent?.parentElement===editable&&parent.hasAttribute('data-project-region'));
     if(kernelLayout&&profile.classSizeAuthoritative&&
-        (!maketitle||inlineArticleTitle)&&children.every(el=>el.parentElement===editable)){
+        (!maketitle||inlineArticleTitle)&&(projectColumnNotes||children.every(el=>el.parentElement===editable))){
       const items=[],captions=[],wrappedFigures=new Map();
       const floatParameters=kernelFloatParameters(paragraphPreamble,profile.classSize);
       const origin=(pageRect.top-sheets.firstElementChild.getBoundingClientRect().top)/zoom;
-      const breaks=doubleColumn?[...sourceStructure(layoutBody)].filter(token=>
-        token.topLevel&&(['\\newpage','\\clearpage','\\cleardoublepage'].includes(token.value)||
-          token.value==='\\pagebreak'&&pageBreakAt(layoutBody.slice(token.index))?.forced)):[];
-      const sectionHeading=(element,block)=>/^H[1-3]$/.test(element.tagName)&&
-        block.pageStartAdjustment!==undefined;
-      const sectionColumnNotes=planColumnNotes&&!profile.titleStyles&&children.every((element,index)=>
-        element.matches('p,.page-break,[data-page-break]')||sectionHeading(element,blocks[index]));
-
-      let breakIndex=0,forceBreak=null;
+      let forceBreak=null;
       let covered=0;
       const figureStyle=element=>floatPageStyleFromSource(element.dataset.figureSource??'');
       const tableStyle=table=>{
@@ -4525,9 +4525,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             covered=index+1;continue;
           }
           if(element.matches('.page-break,[data-page-break]')){
-            const token=breaks[breakIndex++];
             items.push({index:blockItems[index][0],height:0});
-            forceBreak=token?.value==='\\clearpage'?'clear':token?.value==='\\cleardoublepage'?'odd':true;
+            forceBreak=blocks[index+1]?.forceBreak??true;
             covered=index+1;continue;
           }
           if(sectionColumnNotes&&sectionHeading(element,block)){
