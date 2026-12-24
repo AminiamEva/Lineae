@@ -468,6 +468,31 @@ async function checkPunctuationEndMarks(page) {
  await lua.keyboard.press('Enter');
  await lua.waitForFunction(()=>window.breakMarks.length>0);
  assert.equal(await lua.evaluate(()=>window.breakMarks.at(-1)),2,'next sheet marks stay on their sheet');
+ // Enter during an animation frame leaves no additional frame before paint.
+ // The old nth-child translation must never land on the page break.
+ const samples=await lua.locator('.ProseMirror').first().evaluate(async el=>{
+   const frame=()=>new Promise(requestAnimationFrame);
+   const sample=()=>{
+     const marker=el.querySelector('.page-break');
+     return [marker.getBoundingClientRect().top-marker.previousElementSibling.getBoundingClientRect().bottom,
+       marker.nextElementSibling.getBoundingClientRect().top-el.getBoundingClientRect().top];
+   };
+   const result=[];
+   for(let i=0;i<3;i++){
+     await frame();
+     el.editor.commands.keyboardShortcut('Enter');
+     await frame();
+     const first=sample();
+     await frame();
+     result.push([first,sample()]);
+   }
+   return [el.querySelectorAll('p').length,result];
+ });
+ assert.equal(samples[0],6);
+ for(const [[gap,tail],[settledGap,settledTail]] of samples[1]){
+   assert.ok(Math.abs(gap)<1 && Math.abs(settledGap)<1,'marker follows the blank line');
+   assert.ok(Math.abs(tail-settledTail)<1,'no transient next-sheet ink');
+ }
  await lua.close();
  const paragraph='A source-preserving abstract with enough words to wrap on the page. '.repeat(4)+'The last word. ';
  const source=['\\documentclass{article}','\\begin{document}','\\begin{abstract}',paragraph,'% keep this note',

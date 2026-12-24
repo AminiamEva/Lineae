@@ -3803,7 +3803,11 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         !after.querySelector('table[data-longtable]'));
       const block = {
         top: rect.top,
-        height: element.tagName === 'P' && !element.textContent ? 0 : rect.height,
+        // An interior blank line occupies a real line box. Measuring only its
+        // top can strand a zero-height page break alone on the next sheet.
+        height: !after && element.matches('p:not([data-blank-line])') &&
+          element.firstElementChild?.matches('br.ProseMirror-trailingBreak:only-child') &&
+          !element.textContent ? 0 : rect.height,
         keepWithNext: /^H[1-3]$/.test(element.tagName) || captionGroup ||
           element.dataset.latexEnvironment==='EnvFullwidth',
         minimumRemaining: ['section','subsection','subsubsection'].includes(element.dataset.headingCommand)&&profile.titleStyles?.bottomTitleSpace
@@ -6135,8 +6139,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   const childResize = new ResizeObserver(onResize);
   for (const child of editable.children) childResize.observe(child,borderBox);
   const mutations = new MutationObserver(records => {
+    let movedBreak=false;
     for(const record of records){
       if(record.target!==editable||record.type!=='childList')continue;
+      if(record.nextSibling?.matches?.('[data-page-break]'))movedBreak=true;
       for(const child of record.removedNodes)if(child.nodeType===1)childResize.unobserve(child);
       for(const child of record.addedNodes)if(child.nodeType===1)childResize.observe(child,borderBox);
     }
@@ -6147,6 +6153,19 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     if (editor.state.doc !== lastLayoutDoc) {
       settled = false;
       layoutPass = 0;
+      // A split/join just before a manual break changes the ordinal of the
+      // first translated paragraph. A frame with the old nth-child rules
+      // would move the marker and expose next-page ink on this sheet.
+      if(movedBreak && mode==='pages' && lastLayoutDoc &&
+          lastLayoutDoc.childCount!==editor.state.doc.childCount &&
+          !composingText && !editor.view.composing && typingPosition===null){
+        cancelAnimationFrame(frame);
+        clearTimeout(quietTimer);
+        if(idleLayout!==null){window.cancelIdleCallback(idleLayout);idleLayout=null;}
+        working=null;
+        layout();
+        return;
+      }
       schedule();
     }
   });
