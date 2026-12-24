@@ -46,12 +46,12 @@ const source=String.raw`\documentclass{article}
     await page.locator('.cm-content').click();
     await page.keyboard.press('ControlOrMeta+End');
     await page.keyboard.insertText('% unsaved');
-    await page.locator('#project-close').click();
+    await openFileRibbon(page); await page.locator('#project-close').click();
     const dialog=page.locator('.save-changes-dialog[open]');
     await dialog.waitFor();
     await dialog.locator('[data-save-choice=cancel]').click();
     assert.equal(await page.locator('#project-explorer').isVisible(),true);
-    await page.locator('#project-close').click();
+    await openFileRibbon(page); await page.locator('#project-close').click();
     await page.locator('.save-changes-dialog[open] [data-save-choice=discard]').click();
     await page.waitForFunction(()=>!document.querySelector('#project-explorer')?.offsetParent);
     assert.ok(!(await page.locator('.ProseMirror').innerText()).includes('Project'),'closing a project returns to a blank document');

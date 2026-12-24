@@ -23,7 +23,6 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
   panel.id = 'project-explorer'; panel.hidden = true;
   panel.setAttribute('aria-label', t('项目文件','Project files'));
   const title = document.createElement('strong');
-  const actions = document.createElement('div'); actions.className = 'project-actions';
   const tree = document.createElement('div'); tree.className = 'project-tree';
   const treeView=installProjectTree({tree,panel,expanded,activate,run});
   const diagnostics = document.createElement('p');diagnostics.className='project-diagnostics';
@@ -33,7 +32,7 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
   contextMenu.setAttribute('role','menu');contextMenu.setAttribute('aria-label',t('文件操作','File actions'));contextMenu.hidden = true;
   const menu=installProjectContextMenu({contextMenu,panel,run});
   const closeContextMenu=menu.close,contextAction=menu.action,contextSeparator=menu.separator;
-  const sidebar=createProjectSidebar({panel,title,actions,message,tree,diagnostics,sessions,
+  const sidebar=createProjectSidebar({panel,title,message,tree,diagnostics,sessions,
     getProject:()=>project,openFile:id=>run(()=>activate(id)),show:visible});
   const {sections,includes}=sidebar;
   document.body.append(panel,contextMenu);
@@ -377,8 +376,6 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
   }
   button(filePanel ?? footer,['打开工程','Open project'],()=>open(false),'project-open');
   button(filePanel ?? footer,['新建工程','New project'],()=>open('create'),'project-new');
-  button(actions,['全部保存','Save all'],()=>save({all:true}),'project-save');
-  button(actions,['关闭工程','Close project'],close,'project-close');
   const emptyState=document.createElement('div');emptyState.className='project-empty';
   button(emptyState,['新建/打开工程','New/Open project'],()=>open(true),'project-new-empty');
   function showContextMenu(event) {
@@ -427,7 +424,6 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     sessions.engineChanged?.();
     sidebar.render();
     panel.dataset.state=project?'open':'empty';
-    actions.hidden = !project;
     if (!project) {
       closeContextMenu();treeView.clear(emptyState);localize(emptyState);
       treeView.invalidate();title.textContent=t('项目','Project');diagnostics.textContent='';return;

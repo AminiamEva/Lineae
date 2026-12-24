@@ -1,4 +1,4 @@
-const {revealToolbar,setIndentOnSave,createTreeEntry}=require('./workspace-ui-helpers.cjs');
+const {revealToolbar,setIndentOnSave,createTreeEntry,openFileRibbon}=require('./workspace-ui-helpers.cjs');
 const {chromium}=require('playwright');
 const {createServer}=require('node:http');
 const {readFile,mkdir}=require('node:fs/promises');
@@ -44,9 +44,9 @@ const server=createServer(async(req,res)=>{
   const readSingle=()=>page.evaluate(async()=>(await(await folder.getFileHandle('single.tex')).getFile()).text());
   const single=await page.evaluate(()=>original.replace('\\section{标题}\r\n\r\n','\\section{标题}\r\n'));
   assert.equal(await readSingle(),single,'Saving main.tex keeps the independent single.tex draft off disk');
-  await page.locator('#project-close').click();
+  await openFileRibbon(page); await page.locator('#project-close').click();
   await page.locator('.save-changes-dialog[open] [data-save-choice=save]').click();
-  await page.locator('#project-close').waitFor({state:'hidden'});
+  await page.locator('#project-explorer').waitFor({state:'hidden'});
   assert.equal(await readSingle(),single.replace('Hello World','Hello World Single'),'Save on close writes the remaining draft');
   await revealToolbar(page);await page.locator('[data-group=files]').click();await page.locator('#project-open').click();await append(' Reopened');
   for(const width of [1440,900,600]){

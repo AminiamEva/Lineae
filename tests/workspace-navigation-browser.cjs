@@ -719,8 +719,8 @@ async function verifyMacStartupCaption(browser,url){
   await page.locator('[data-add-files-tab=template]').click();
   const templateLibrary=page.locator('#start-page');
   await templateLibrary.waitFor();
-  assert.deepEqual((await templateLibrary.locator('[data-kind]').evaluateAll(nodes=>nodes.map(node=>node.dataset.kind))).filter(kind=>kind==='project'),[],
-    'Adding a file to a project shares the start-page template library without project templates');
+  assert.ok((await templateLibrary.locator('[data-kind]').evaluateAll(nodes=>nodes.map(node=>node.dataset.kind))).filter(kind=>kind==='project').length>0,
+    'Adding a file to a project shares the full start-page template library');
   assert.ok(await templateLibrary.locator('[data-template-id=report-xetex]').isVisible());
   await templateLibrary.locator('[data-template-id=report-xetex]').click();
   const templateName=templateLibrary.locator('.start-name input');

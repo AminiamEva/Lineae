@@ -919,15 +919,17 @@ enables them). Tabs switch pages; the ribbon can collapse (`Mod+Alt+R`), groups
 collapse into flyouts at narrow widths, and `Escape`/outside click closes a
 flyout. Toolbar auto-hide is controlled by interface settings.
 
-- **Files**: file page/open/new/save/save-as, project new/open/close, attach
-  asset folder, import/export config; side file ribbon. The modules panel opens
-  package manager, declaration manager, custom commands, diagram manager,
-  algorithm manager and bibliography manager (see §8.1).
-  Save writes the current file in place, including related bibliography
-  edits, composed regions and linked cross-file changes. Save all and
-  saving on project close include all dirty files. Without a file picker
-  the browser can download an individual source copy. Failed writes retain
-  the draft. Only explicit project export produces a ZIP.
+- **Files**: file page/open/new/save/save-as/save-all, project new/open,
+  close document/project, attach asset folder, import/export config; side file
+  ribbon. The modules panel opens package manager, declaration manager, custom
+  commands, diagram manager, algorithm manager and bibliography manager
+  (see §8.1). Save writes the current file in place, including related
+  bibliography edits, composed regions and linked cross-file changes. Save all
+  appears in the Files ribbon while a project is open; it and saving on project
+  close include all dirty files. The project sidebar has no duplicate Save all
+  or Close project buttons; Close document closes the open project. Without a
+  file picker the browser can download an individual source copy. Failed writes
+  retain the draft. Only explicit project export produces a ZIP.
 - **Project close**: if any project file has unsaved changes, closing prompts
   Save / Don't save / Cancel. Cancel keeps the project open; Save writes dirty
   project files then closes; Don't save closes without writing. After a
@@ -937,10 +939,11 @@ flyout. Toolbar auto-hide is controlled by interface settings.
   date-sorted list. Project rows show their project handle, reopen through the
   remembered directory handle, and activate project image assets automatically.
 - **Template library sharing**: the start page library and the project sidebar's
-  *New file → From TeX template* entry use the same page. In an open project the
-  library lists single-file templates only, defaults the filename input to the
-  template's filename, keeps it editable, and writes the chosen source into the
-  project directory under that name.
+  *New file → From TeX template* entry use the same page and template entries,
+  including project templates. In an open project, single-file templates default
+  the filename input to the template's filename, keep it editable, and write the
+  chosen source into the project directory under that name; project templates
+  keep their project-creation flow.
 - **Home** (built by `home-ribbon.js`; group collapse order is responsive):
   - Clipboard: Paste (Keep source formatting / Merge formatting / Keep text
     only; Paste special is disabled), Cut, Copy, Format painter (single click
