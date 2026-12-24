@@ -6,6 +6,15 @@ import {floatrowConfiguration, floatrowSeparator} from './floatrow.mjs';
 
 export const imageWidthPattern = /^(?:(?:\d+(?:\.\d+)?|\.\d+)?\\(?:linewidth|textwidth|columnwidth)|(?:\d+(?:\.\d+)?|\.\d+)(?:cm|mm|pt|in))$/;
 
+// graphicx measures the finished picture, including labels. Only shrink it
+// when it exceeds the paragraph cell, even if that cell is resized later.
+export const cellTikzPrefix='\\resizebox{\\ifdim\\width>\\linewidth\\linewidth\\else\\width\\fi}{!}{';
+export function fitCellTikz(source){
+  const [drawing]=tikzDrawingRanges(source);
+  return drawing&&!drawing.scaled&&drawing.from===0&&drawing.to===source.length
+    ?cellTikzPrefix+source+'}':source;
+}
+
 function scaledTikzEnd(source,afterCommand){
   const width=group(source,trivia(source,afterCommand));
   const height=width&&group(source,trivia(source,width.end));

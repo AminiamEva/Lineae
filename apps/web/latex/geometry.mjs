@@ -2,6 +2,7 @@ import {eolAt} from './eol.mjs';
 import {packageDeclarations,readOptionList} from './packages.mjs';
 import {groupEnd,staticCommands} from './source-structure.mjs';
 import {classPageRegisters} from './typearea.mjs';
+import {examClassProfile} from './exam-class.mjs';
 
 export const PAGE_PAPERS = Object.freeze({
   a3: { width: '297mm', height: '420mm' },
@@ -127,19 +128,21 @@ export function readPageSetup(preamble = '', engine) {
   const parseOptions = value => splitGeometryOptions(String(value ?? '')).map(option => option.trim()).filter(Boolean);
   const classDeclaration = /\\documentclass\s*(?:\[([^\]]*)\])?\s*\{([^{}]+)\}/.exec(preamble);
   const classOptions = parseOptions(classDeclaration?.[1]);
-  const xeInputs=engine==='xelatex'?xeGeometryInputs(preamble):null;
-  const xeOptions=xeInputs?.inputs.flatMap(input=>input.options);
-  const geometryOptions = xeInputs?xeOptions.map(option=>option.semantic).filter(Boolean):
+  const authoredLayout=engine==='xelatex'||engine==='lualatex';
+  const declarationInputs=authoredLayout?xeGeometryInputs(preamble):null;
+  const declaredOptions=declarationInputs?.inputs.flatMap(input=>input.options);
+  const geometryOptions = declarationInputs?declaredOptions.map(option=>option.semantic).filter(Boolean):
     [...parseOptions(match?.[1]), ...parseOptions(command?.value)];
-  const geometryPresent = xeInputs?Boolean(xeInputs.inputs.length):Boolean(match || command);
+  const geometryPresent = declarationInputs?Boolean(declarationInputs.inputs.length):Boolean(match || command);
   const options = geometryPresent ? geometryOptions : classOptions;
-  const layoutOptions = [...classOptions, ...geometryOptions];
-  const standard = engine==='xelatex' && !geometryPresent && /^(?:article|report|book|extarticle|extbook|amsart|amsbook|amsproc)$/.test(classDeclaration?.[2]);
+  const exam = authoredLayout ? examClassProfile(classDeclaration?.[2], classOptions) : null;
+  const layoutOptions = [...(exam ? [exam.pageLayout.paper + 'paper'] : classOptions), ...geometryOptions];
+  const standard = authoredLayout && !geometryPresent && /^(?:article|report|book|extarticle|extbook|amsart|amsbook|amsproc)$/.test(classDeclaration?.[2]);
   const ams = standard && /^ams(?:art|book|proc)$/.test(classDeclaration?.[2]);
   const paperOption = ams
     ? (classOptions.includes('letterpaper') || !classOptions.includes('a4paper') ? 'letterpaper' : 'a4paper')
     : standard ? standardClassPaper(classOptions)
-    : layoutOptions.findLast(option => /^(?:a4|a5|letter|legal)paper$/.test(option)||xeInputs&&option==='a3paper');
+    : layoutOptions.findLast(option => /^(?:a4|a5|letter|legal)paper$/.test(option)||declarationInputs&&option==='a3paper');
   const paper = paperOption?.replace('paper', '') ?? 'letter';
   const orientation = (standard ? classOptions.find(option=>option==='landscape')
     : layoutOptions.findLast(option => /^(?:landscape|portrait)$/.test(option))) ?? 'portrait';
@@ -148,14 +151,21 @@ export function readPageSetup(preamble = '', engine) {
   // layout, so report them as the authored page setup instead of the native
   // article defaults. A class paper outside PAGE_PAPERS (tufte b5) carries its
   // own custom size.
-  if (engine === 'xelatex' && !geometryPresent) {
+  if (authoredLayout && !geometryPresent) {
+    const mm = pt => (pt * 25.4 / 72.27).toFixed(3) + 'mm';
+    if (exam) {
+      const {paperHeight,textHeight,topMargin,rightMargin,leftMargin} = exam.pageLayout;
+      return {paper, orientation, margin: 'custom', margins: {
+        top: mm(topMargin), right: mm(rightMargin),
+        bottom: mm(paperHeight - textHeight - topMargin), left: mm(leftMargin),
+      }};
+    }
     const registers = classPageRegisters(preamble);
     const custom = registers?.paper === 'custom' ? registers.customSize : null;
     if (registers && !registers.diagnostics.length && (PAGE_PAPERS[registers.paper] || custom)) {
-      const mm = sp => (sp / 65536 * 25.4 / 72.27).toFixed(3) + 'mm';
       return { paper: registers.paper, orientation: registers.orientation, margin: 'custom',
-        margins: { top: mm(registers.top), right: mm(registers.right),
-          bottom: mm(registers.bottom), left: mm(registers.left) },
+        margins: { top: mm(registers.top / 65536), right: mm(registers.right / 65536),
+          bottom: mm(registers.bottom / 65536), left: mm(registers.left / 65536) },
         ...(custom && { customSize: custom }) };
     }
   }
@@ -186,10 +196,10 @@ export function readPageSetup(preamble = '', engine) {
   const vmargin = optionValue('vmargin');
   const margins = Object.fromEntries(SIDES.map(side => {
     const horizontal = side === 'left' || side === 'right';
-    if(xeInputs){
+    if(declarationInputs){
       const aliases={left:['inner','lmargin'],right:['outer','rmargin'],top:['tmargin'],bottom:['bmargin']};
       const keys=[side,...aliases[side],horizontal?'hmargin':'vmargin','margin'];
-      const record=xeOptions.findLast(option=>keys.includes(option.key)&&option.value!==null);
+      const record=declaredOptions.findLast(option=>keys.includes(option.key)&&option.value!==null);
       if(!record)return [side,defaults[side]];
       const pair=readOptionList(record.value.replace(/^\{([\s\S]*)\}$/,'$1')).map(item=>item.semantic);
       const second=record.key==='margin'?!horizontal:record.key==='hmargin'?side==='right':

@@ -259,7 +259,7 @@ const EXPECTED_RAW = new Set([
 // The XeLaTeX corpus uses the same definition-aware path as the editor.
 // The remaining fixtures exercise the engine-neutral fallback.
 function corpusNodes(label, parsed) {
-  if (!/^(?:chinese|xelatex-(?:2c|3[def]))\//.test(label) && label !== 'xelatex-extabular.tex')
+  if (!/^(?:chinese|xelatex-(?:2c|3[cdef]))\//.test(label) && label !== 'xelatex-extabular.tex')
     return parsed.blocks.flatMap(raw => importBlocks(raw));
   const environmentDefinitions = loadEnvironmentDefinitions(parsed.start);
   let colors = colorContext(parsed.start, environmentDefinitions.packages);

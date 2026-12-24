@@ -28,10 +28,20 @@ const types = {
   '.pdf': 'application/pdf',
 };
 
+const hosted = process.argv[4] === '--collab-accounts';
+const accounts = hosted
+  ? (await import('./collab-accounts.mjs')).roomAccounts(process.env.LINEAE_COLLAB_ORIGIN)
+  : null;
+const room = hosted ? await (await import('./collab-projects.mjs')).hostProjects(process.env.LINEAE_COLLAB_STATE,root,accounts)
+  : process.argv[4] === '--collab'
+  ? await (await import('./collab-room.mjs')).createRoom(process.argv[5],process.env.LINEAE_COLLAB_STATE,root,accounts)
+  : null;
 const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url, 'http://localhost');
     let pathname = decodeURIComponent(url.pathname);
+    if (accounts && pathname.startsWith('/api/')) return await accounts.handle(request,response,pathname);
+    if (room && (pathname === '/collab'||hosted && pathname==='/projects')) return await room.handle(request, response,pathname);
     if (pathname.endsWith('/')) pathname += 'index.html';
     const file = normalize(join(root, pathname));
     if (file !== root && !file.startsWith(root + sep)) {
@@ -43,7 +53,13 @@ const server = createServer(async (request, response) => {
       response.writeHead(301, {location: pathname + '/'}).end();
       return;
     }
-    const body = await readFile(file);
+    let body = await readFile(file);
+    if(room && file===join(root,'index.html')){
+      const mode=accounts?'account':'link';
+      body=body.toString('utf8').replace('<head>',`<head><meta name="lineae-room" content="${mode}">`);
+      response.setHeader('Content-Security-Policy',"frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+      response.setHeader('Referrer-Policy','no-referrer');
+    }
     response.writeHead(200, {
       'content-type': types[extname(file).toLowerCase()] ?? 'application/octet-stream',
       'cache-control': /^\/assets\/templates\/thumbnails\/[a-f0-9]{64}\.webp$/.test(pathname)
@@ -58,5 +74,5 @@ const server = createServer(async (request, response) => {
 });
 
 server.listen(port, '127.0.0.1', () => {
-  console.log(`Serving ${root} at http://127.0.0.1:${port}/`);
+  console.log(`Serving ${root} at http://127.0.0.1:${server.address().port}/${room?.fragment ?? ''}`);
 });

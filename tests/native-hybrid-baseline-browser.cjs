@@ -1,4 +1,4 @@
-const assert=require('node:assert/strict');
+﻿const assert=require('node:assert/strict');
 const {spawn,execFileSync}=require('node:child_process');
 const {once}=require('node:events');
 const fs=require('node:fs/promises');
@@ -11,7 +11,7 @@ const {expect}=require('playwright/test');
 
 const paragraph='Office first, multiple words and \\textbf{bold words}, followed by enough ordinary text to occupy several lines. ';
 const raw=['\\section{Caption}','rj','rj','2','','','','2',paragraph.repeat(13),'\\newpage','rj'];
-const source=['\\documentclass{article}','% UTF-8 source offsets: 中文𠮷','\\usepackage{fontspec}','\\directlua{luaotfload.add_fallback("lineaehybrid",{"file:FandolSong-Regular.otf:mode=node;"})}',
+const source=['\\documentclass{article}','% UTF-8 source offsets: 涓枃馉','\\usepackage{fontspec}','\\directlua{luaotfload.add_fallback("lineaehybrid",{"file:FandolSong-Regular.otf:mode=node;"})}',
   '\\setmainfont[RawFeature={fallback=lineaehybrid}]{Latin Modern Roman}','\\usepackage[paperwidth=5in,paperheight=4in,margin=.65in]{geometry}',
   '\\begin{document}',raw.join('\r\n\r\n'),'\\end{document}',''].join('\r\n');
 
@@ -65,9 +65,9 @@ async function testDraftPixels(page){
     Object.assign(block.style,{position:'absolute',left:'29px',top:'37px',width:'186px',font:'16px/24px serif',
       textAlign:'justify',whiteSpace:'pre-wrap',margin:'0'});
     block.append('A quick brown fox jumps over the lazy dog. ');
-    const strong=document.createElement('strong');strong.textContent='First 中文';
+    const strong=document.createElement('strong');strong.textContent='First 涓枃';
     const em=document.createElement('em');em.textContent=' next words stay here.';
-    block.append(strong,em,document.createElement('br'),'最后一行的字完整保留。');
+    block.append(strong,em,document.createElement('br'),'鏈€鍚庝竴琛岀殑瀛楀畬鏁翠繚鐣欍€?);
     section.append(block);
     const sheets=[0,78].map(top=>{
       const element=document.createElement('div');
@@ -93,7 +93,7 @@ async function testDraftPixels(page){
     const ink=snapshotDraft(block,sheets.map(element=>({element,box:element.getBoundingClientRect()})),nativeEditMetrics(document));
     const after=characters(ink);
     for(const group of ink)group.remove();
-    block.textContent=('两端对齐的长段落，“中文和 Office” 都要保持字距。 ').repeat(45);
+    block.textContent=('涓ょ瀵归綈鐨勯暱娈佃惤锛屸€滀腑鏂囧拰 Office鈥?閮借淇濇寔瀛楄窛銆?').repeat(45);
     block.style.width='510px';
     block.style.textIndent='2em';
     const plain=characters([block]);
@@ -312,9 +312,9 @@ async function testDesktopDocument(browser, origin, initial) {
       await expect(hit('title')).toBeVisible();await expect(hit('author')).toBeVisible();
       await hit('title').click();await inField('title');
       await field.dispatchEvent('compositionstart',{data:''});
-      await field.fill('候选');
+      await field.fill('鍊欓€?);
       await field.dispatchEvent('keydown',{key:'Enter',isComposing:true,keyCode:229});
-      await field.dispatchEvent('compositionend',{data:'候选'});
+      await field.dispatchEvent('compositionend',{data:'鍊欓€?});
       await field.dispatchEvent('keydown',{key:'Enter'});
       await inField('title');
       await field.dispatchEvent('keyup',{key:'Enter'});
@@ -325,20 +325,20 @@ async function testDesktopDocument(browser, origin, initial) {
       await expect(hit('date')).toHaveCount(0);
       assert.match(liveSource,/\\title\{\}/);
       assert.equal(liveSource.match(/\\maketitle\b/g).length,1);
-      await hit('title').click();await field.fill('标题 Title');
+      await hit('title').click();await field.fill('鏍囬 Title');
       let release;
       holdUpdate=new Promise(done=>{release=done;});
       try{
         await field.press('Enter');await expect(field).toBeFocused();await expect(field).toHaveValue('First author');
-        await field.fill('草稿 Author');
+        await field.fill('鑽夌 Author');
       }finally{holdUpdate=null;release();}
-      await expect.poll(()=>liveSource,{timeout:30000}).toContain('\\title{标题 Title}');
-      await expect(field).toBeFocused();await expect(field).toHaveValue('草稿 Author');
+      await expect.poll(()=>liveSource,{timeout:30000}).toContain('\\title{鏍囬 Title}');
+      await expect(field).toBeFocused();await expect(field).toHaveValue('鑽夌 Author');
       await field.press('Escape');
       await hit('author').click();await expect(field).toHaveValue('First author');
       await field.fill('');await field.press('Enter');
       await expect.poll(()=>liveSource,{timeout:30000}).toContain('\\author{}');
-      await expect(hit('author')).toHaveText(/作者|Author/,{timeout:30000});
+      await expect(hit('author')).toHaveText(/浣滆€厊Author/,{timeout:30000});
       await page.locator('.ribbon-tabs [data-group=reference]').click();
       await page.locator('[data-source-action=date]').click();await checkDateDefault();
       await dateField.press('Enter');
@@ -350,7 +350,7 @@ async function testDesktopDocument(browser, origin, initial) {
       await dateField.fill('2026 QA');await dateField.press('Enter');
       await expect.poll(()=>liveSource,{timeout:30000}).toContain('\\date{2026 QA}');
       await expect(hit('date')).toBeVisible({timeout:30000});
-      await hit('title').click();await expect(field).toHaveValue('标题 Title');
+      await hit('title').click();await expect(field).toHaveValue('鏍囬 Title');
       await field.press('Enter');await expect(field).toBeFocused();await expect(field).toHaveValue('');
       await field.press('Enter');await expect(field).toBeHidden();
       const bounds=await sheet.boundingBox(),dateBox=await hit('date').boundingBox();
@@ -372,7 +372,7 @@ async function testDesktopDocument(browser, origin, initial) {
       await expect.poll(()=>liveSource,{timeout:30000}).toBe(saved);
       await expect(hit('title')).toBeVisible({timeout:30000});
       await hit('title').click();await field.fill('');await field.press('Enter');await field.press('Escape');
-      await expect(hit('title')).toHaveText(/标题|Title/,{timeout:30000});
+      await expect(hit('title')).toHaveText(/鏍囬|Title/,{timeout:30000});
       await doc.press('ControlOrMeta+z');
       await expect.poll(()=>liveSource,{timeout:30000}).toBe(saved);
       for(const name of ['title','author','date','maketitle'])assert.equal(saved.match(new RegExp('\\\\'+name+'\\b','g')).length,1);
@@ -409,7 +409,7 @@ async function testDesktopDocument(browser, origin, initial) {
       await page.locator('.ribbon-tabs [data-group=home]').click();
       const marks=page.locator('.rb-marks');
       if(await marks.getAttribute('aria-pressed')!=='true')await marks.click();
-      assert.match(await hit('date').evaluate(el=>getComputedStyle(el,'::after').content),/today ¶/);
+      assert.match(await hit('date').evaluate(el=>getComputedStyle(el,'::after').content),/today 露/);
       await hit('date').click();await checkDateDefault();await dateField.press('Enter');
       await page.locator('[data-source-mode=source]').click();
       assert.match(await page.locator('.cm-content').innerText(),/\\date\{ \\today \}/);
@@ -544,16 +544,16 @@ async function testDesktopDocument(browser, origin, initial) {
     const cdp=await page.context().newCDPSession(page);
     await cdp.send('Input.imeSetComposition',{text:'zhong',selectionStart:5,selectionEnd:5});
     assert.ok(await doc.evaluate(el=>el.textContent.includes('rjzhong')&&!document.querySelector('main.native-ink-confirmed')&&el===document.activeElement));
-    await cdp.send('Input.insertText',{text:'中'});
+    await cdp.send('Input.insertText',{text:'涓?});
     await page.keyboard.type('x');
-    assert.equal(await doc.evaluate(el=>el.editor.state.selection.$from.parent.textContent),'rj中x');
+    assert.equal(await doc.evaluate(el=>el.editor.state.selection.$from.parent.textContent),'rj涓瓁');
     await page.waitForFunction(()=>document.querySelector('main.native-ink-confirmed') &&
-      document.querySelector('.ProseMirror').editor.state.selection.$from.parent.textContent==='rj中x',null,{timeout:60000});
+      document.querySelector('.ProseMirror').editor.state.selection.$from.parent.textContent==='rj涓瓁',null,{timeout:60000});
     assert.ok(Object.values(published.pages).some(p=>p.dl.lines.some(l=>l.items.some(it=>it[0]==='g'&&it[2]===0x4e2d))),
       'The committed Han character reaches real LuaLaTeX ink before the next edit');
     assert.equal(liveSource.split('\\begin{document}')[0],source.split('\\begin{document}')[0],
       'Typing Chinese keeps the authored fallback font and the source offsets used to select its glyphs');
-    assert.equal((liveSource.match(/rj中x/g)||[]).length,1,
+    assert.equal((liveSource.match(/rj涓瓁/g)||[]).length,1,
       'BUG-02 commits the Chinese input exactly once to the compiler source');
     if(process.env.LINEAE_BUG_EVIDENCE_DIR){
       await page.screenshot({path:join(process.env.LINEAE_BUG_EVIDENCE_DIR,'bug02-confirmed.png')});
@@ -615,14 +615,14 @@ async function testDesktopDocument(browser, origin, initial) {
       await page.keyboard.type('X');
       await cdp.send('Input.imeSetComposition',{text:'zhong',selectionStart:5,selectionEnd:5});
       assert.ok(await doc.evaluate(el=>el.textContent.includes('Xzhong beta')&&el===document.activeElement));
-      await cdp.send('Input.insertText',{text:'中'});
+      await cdp.send('Input.insertText',{text:'涓?});
       await page.keyboard.type('Y');
       const at=await doc.evaluate(el=>{
         const head=el.editor.state.selection.$head;
         return [head.parent.textBetween(0,head.parentOffset),head.parent.textBetween(head.parentOffset,head.parent.content.size),
           head.parent.textContent,el.editor.state.doc.child(head.index(0)-1).textContent];
       });
-      assert.deepEqual(at,['X中Y',' beta','X中Y beta','rj! alpha']);
+      assert.deepEqual(at,['X涓璝',' beta','X涓璝 beta','rj! alpha']);
       const held=page.locator('.native-pending-prose').filter({hasText:'rj! alpha'});
       await held.waitFor();
       const row=await held.locator('span').filter({hasText:'rj!'}).first().boundingBox();
@@ -630,8 +630,8 @@ async function testDesktopDocument(browser, origin, initial) {
     }finally{holdUpdate=null;release();}
     await page.waitForFunction(()=>document.querySelector('main.native-ink-confirmed') &&
       !document.querySelector('.native-pending-prose') &&
-      document.querySelector('.ProseMirror').editor.state.selection.$head.parent.textContent==='X中Y beta',null,{timeout:60000});
-    assert.match(liveSource,/rj! alpha\\par\s+X中Y beta/);
+      document.querySelector('.ProseMirror').editor.state.selection.$head.parent.textContent==='X涓璝 beta',null,{timeout:60000});
+    assert.match(liveSource,/rj! alpha\\par\s+X涓璝 beta/);
     const beforeUndo=liveSource;
     const typedRevision=revision;
     let undos=0;
@@ -647,7 +647,7 @@ async function testDesktopDocument(browser, origin, initial) {
     for(let i=0;i<undos;i++)await page.keyboard.press('ControlOrMeta+Shift+z');
     await expect.poll(()=>paintedSourceAfter(undoneRevision),{timeout:60000,
       message:'Redo restores the same split paragraph and exact source bytes'}).toBe(beforeUndo);
-    assert.ok(await doc.evaluate(el=>el.editor.state.doc.textContent.includes('X中Y beta')));
+    assert.ok(await doc.evaluate(el=>el.editor.state.doc.textContent.includes('X涓璝 beta')));
     assert.equal(liveSource,beforeUndo,'Redo must recover the same split paragraph and exact TeX bytes');
     const wrapped='alpha beta\r\n  gamma \\emph{two words} end';
     const file=['\\documentclass{article}','\\usepackage[fontset=fandol]{ctex}','\\begin{document}',
@@ -672,18 +672,18 @@ async function testDesktopDocument(browser, origin, initial) {
         file.replace('alpha beta','alpha\\par\r\n\r\n beta'));
     await page.keyboard.type('X');
     await cdp.send('Input.imeSetComposition',{text:'zhong',selectionStart:5,selectionEnd:5});
-    await cdp.send('Input.insertText',{text:'中'});await page.keyboard.type('Y');
+    await cdp.send('Input.insertText',{text:'涓?});await page.keyboard.type('Y');
     await page.waitForFunction(()=>document.querySelector('main.native-ink-confirmed') &&
-      document.querySelector('.ProseMirror').editor.state.selection.$head.parent.textContent==='X中Y beta gamma two words end',null,{timeout:60000});
-    assert.equal(liveSource,file.replace('alpha beta','alpha\\par\r\n\r\nX中Y beta'),'Physical source lines and original emphasis survive a typed split');
+      document.querySelector('.ProseMirror').editor.state.selection.$head.parent.textContent==='X涓璝 beta gamma two words end',null,{timeout:60000});
+    assert.equal(liveSource,file.replace('alpha beta','alpha\\par\r\n\r\nX涓璝 beta'),'Physical source lines and original emphasis survive a typed split');
     await page.keyboard.press('End');
     await page.keyboard.press('Shift+Home');
     assert.deepEqual(await doc.evaluate(el=>{
       const { $anchor,$head }=el.editor.state.selection;
       return [$anchor.parentOffset,$head.parentOffset,$head.parent.textContent];
-    }),['X中Y beta gamma two words end'.length,0,'X中Y beta gamma two words end']);
+    }),['X涓璝 beta gamma two words end'.length,0,'X涓璝 beta gamma two words end']);
     const headingSource=file.replace('\\begin{document}', '\\usepackage[margin=2.2cm]{geometry}\r\n\\usepackage{indentfirst}\r\n\\begin{document}')
-      .replace(wrapped+'\r\n\r\nneighbor','\\section{这是标题}');
+      .replace(wrapped+'\r\n\r\nneighbor','\\section{杩欐槸鏍囬}');
     const beforeHeading=revision;
     await page.locator('input#file').setInputFiles({name:'heading.tex',mimeType:'text/plain',buffer:Buffer.from(headingSource)});
     await expect.poll(()=>paintedSourceAfter(beforeHeading),{timeout:60000}).toBe(headingSource);
@@ -691,7 +691,7 @@ async function testDesktopDocument(browser, origin, initial) {
       zoom.value='144';zoom.dispatchEvent(new Event('input',{bubbles:true}));
     });
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-    const title=await paperPoint('\\section{这是标题}');
+    const title=await paperPoint('\\section{杩欐槸鏍囬}');
     await page.mouse.click(title.x,title.y);
     await page.keyboard.press('End');
     async function glyphPositions(){
@@ -710,7 +710,7 @@ async function testDesktopDocument(browser, origin, initial) {
       });
     }
     const displacement=[];
-    for(const phrase of ['这是段落','但是呢','你仍然存在字符跳跃']){
+    for(const phrase of ['杩欐槸娈佃惤','浣嗘槸鍛?,'浣犱粛鐒跺瓨鍦ㄥ瓧绗﹁烦璺?]){
       const before=revision;
       let resume;
       holdUpdate=new Promise(resolve=>{resume=resolve;});
@@ -795,9 +795,9 @@ async function testDesktopDocument(browser, origin, initial) {
       try{
         if(!confirmEmpty)await page.keyboard.type('#');
         await cdp.send('Input.imeSetComposition',{text:'biaoti',selectionStart:6,selectionEnd:6});
-        await cdp.send('Input.insertText',{text:'这是标题'});
+        await cdp.send('Input.insertText',{text:'杩欐槸鏍囬'});
         await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
-        assert.equal(await doc.locator('h1').innerText(),'这是标题');
+        assert.equal(await doc.locator('h1').innerText(),'杩欐槸鏍囬');
         draftTitle=await doc.locator('h1').evaluate(async heading=>{
           const {textBoundary}=await import('/src/ui/native-edit-metrics.mjs');
           const view=heading.closest('.ProseMirror').editor.view;
@@ -814,10 +814,10 @@ async function testDesktopDocument(browser, origin, initial) {
           }finally{probe.remove();view.domObserver.start();}
         });
       }finally{holdUpdate=null;resumeHeading();}
-      await expect.poll(()=>paintedSourceAfter(beforeTitle),{timeout:60000}).toContain('\\section{这是标题}');
+      await expect.poll(()=>paintedSourceAfter(beforeTitle),{timeout:60000}).toContain('\\section{杩欐槸鏍囬}');
       const headingDL=published.pages[0]?.dl??Object.values(published.pages)[0].dl;
-      const titleGlyphs=headingDL.lines.flatMap(l=>l.items).filter(g=>g[0]==='g' && '这是标题'.includes(String.fromCodePoint(g[2])));
-      assert.equal(titleGlyphs.map(g=>String.fromCodePoint(g[2])).join(''),'这是标题');
+      const titleGlyphs=headingDL.lines.flatMap(l=>l.items).filter(g=>g[0]==='g' && '杩欐槸鏍囬'.includes(String.fromCodePoint(g[2])));
+      assert.equal(titleGlyphs.map(g=>String.fromCodePoint(g[2])).join(''),'杩欐槸鏍囬');
       const titleBox=await sheet.locator('canvas').boundingBox();
       const titleDrift={x:Math.max(...titleGlyphs.map((g,i)=>Math.abs(draftTitle[i].x-titleBox.width*g[4]/headingDL.page_width))),
         y:Math.max(...titleGlyphs.map((g,i)=>Math.abs(draftTitle[i].y-titleBox.height*g[5]/headingDL.page_height)))};
@@ -827,8 +827,8 @@ async function testDesktopDocument(browser, origin, initial) {
     }
     async function headingAfterProse(){
       await freshPage();
-      await page.keyboard.insertText('正文');
-      await expect.poll(()=>liveSource,{timeout:60000}).toContain('正文');
+      await page.keyboard.insertText('姝ｆ枃');
+      await expect.poll(()=>liveSource,{timeout:60000}).toContain('姝ｆ枃');
       await page.waitForFunction(()=>document.querySelector('main.native-ink-confirmed'));
       const before=revision;
       let resume,draft,bodyDraft,bodyMark;
@@ -836,24 +836,24 @@ async function testDesktopDocument(browser, origin, initial) {
       try{
         await page.keyboard.press('Enter');
         await page.keyboard.type('#');
-        await page.keyboard.insertText('题目');
+        await page.keyboard.insertText('棰樼洰');
         await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
         draft=(await glyphPositions()).glyphs[0];
         await page.keyboard.press('Enter');
-        await page.keyboard.insertText('后续');
+        await page.keyboard.insertText('鍚庣画');
         await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
         const body=await glyphPositions();
         bodyDraft=body.glyphs[0];bodyMark=body.indent;
       }finally{holdUpdate=null;resume();}
-      await expect.poll(()=>paintedSourceAfter(before),{timeout:60000}).toContain('后续');
+      await expect.poll(()=>paintedSourceAfter(before),{timeout:60000}).toContain('鍚庣画');
       const dl=published.pages[1].dl,box=await sheet.locator('canvas').boundingBox();
       const glyph=c=>dl.lines.flatMap(l=>l.items).find(i=>i[0]==='g' && i[2]===c.codePointAt(0));
-      assert.ok(bodyMark && Math.abs(bodyMark.y-(box.height*glyph('后')[5]/dl.page_height-0.32*14*1.44))<=2,
+      assert.ok(bodyMark && Math.abs(bodyMark.y-(box.height*glyph('鍚?)[5]/dl.page_height-0.25*14*1.44))<=2,
         'The paragraph indent stays aligned after the heading is typeset');
-      for(const [c,point] of [['题',draft],['后',bodyDraft]]){
+      for(const [c,point] of [['棰?,draft],['鍚?,bodyDraft]]){
         const g=glyph(c);assert.ok(g);
         const dx=point.x-box.width*g[4]/dl.page_width,dy=point.y-box.height*g[5]/dl.page_height;
-        console.log('Heading following prose',c,{dx,dy,bodyMark,baseline:box.height*g[5]/dl.page_height,first:box.height*glyph('正')[5]/dl.page_height});
+        console.log('Heading following prose',c,{dx,dy,bodyMark,baseline:box.height*g[5]/dl.page_height,first:box.height*glyph('姝?)[5]/dl.page_height});
         assert.ok(Math.abs(dx)<=2 && Math.abs(dy)<=2,JSON.stringify({c,dx,dy}));
       }
     }
@@ -862,9 +862,9 @@ async function testDesktopDocument(browser, origin, initial) {
     await firstChineseHeading(true);
     await freshPage();
     const beforeEmptyLine=revision;
-    await page.keyboard.insertText('中文');
+    await page.keyboard.insertText('涓枃');
     await page.keyboard.press('Enter');
-    await expect.poll(()=>paintedSourceAfter(beforeEmptyLine),{timeout:60000}).toContain('中文');
+    await expect.poll(()=>paintedSourceAfter(beforeEmptyLine),{timeout:60000}).toContain('涓枃');
     const emptyLine=doc.locator(':scope > p').nth(1);
     await page.locator('#document-zoom').focus();
     const emptyCaret=await emptyLine.evaluate(p=>{
@@ -881,8 +881,8 @@ async function testDesktopDocument(browser, origin, initial) {
       return view.state.selection.empty&&view.state.selection.from===view.posAtDOM(p,0);
     }),'Clicking the existing empty line restores its insertion point before composition starts');
     await cdp.send('Input.imeSetComposition',{text:'zhongwen',selectionStart:8,selectionEnd:8});
-    await cdp.send('Input.insertText',{text:'中文'});
-    assert.deepEqual(await doc.locator(':scope > p').allTextContents(),['中文','中文']);
+    await cdp.send('Input.insertText',{text:'涓枃'});
+    assert.deepEqual(await doc.locator(':scope > p').allTextContents(),['涓枃','涓枃']);
     await freshPage();
     const beforeMath=revision;
     let proceed,activeMath,retainedMath,firstMath;
@@ -928,7 +928,7 @@ async function testDesktopDocument(browser, origin, initial) {
       await expect.poll(()=>mathPoint('.native-pending-formula')).not.toBeNull();
       retainedMath=await mathPoint('.native-pending-formula');
       assert.equal(await page.locator('.native-pending-prose math-field').count(),0);
-      assert.doesNotMatch(await page.locator('.native-pending-prose').first().textContent(),/⠿/);
+      assert.doesNotMatch(await page.locator('.native-pending-prose').first().textContent(),/鉅?);
     }finally{holdUpdate=null;proceed();}
     await expect.poll(()=>paintedSourceAfter(beforeMath),{timeout:60000}).toContain('x+1');
     const mathDL=Object.values(published.pages)[0].dl;
@@ -946,7 +946,7 @@ async function testDesktopDocument(browser, origin, initial) {
       retained=await checked.points(page.locator('.native-pending-formula').last());
     }finally{holdUpdate=null;proceed();}
     await expect.poll(()=>paintedSourceAfter(beforeCommands),{timeout:60000}).toContain('After');
-    assert.ok(liveSource.includes('\\section{标题}') && liveSource.includes('\\textbf{Bold}') &&
+    assert.ok(liveSource.includes('\\section{鏍囬}') && liveSource.includes('\\textbf{Bold}') &&
       liveSource.includes('\\sqrt{x}') && liveSource.includes('\\frac{a}{b}'),liveSource);
     const fractionDL=published.pages[1].dl, bounds=await sheet.locator('canvas').boundingBox();
     const fractionRow=fractionDL.lines.find(line=>line.items.some(i=>i[0]==='r') &&
@@ -1142,23 +1142,23 @@ async function testDesktopDocument(browser, origin, initial) {
     holdUpdate=new Promise(done=>{finishItem=done;});
     try{
       await page.keyboard.press('Enter');
-      await page.keyboard.insertText('坏');
+      await page.keyboard.insertText('鍧?);
       await page.keyboard.press('Enter');
-      await page.keyboard.insertText('好');
-      const retained=sheet.locator('.native-pending-prose').filter({hasText:'坏'});
+      await page.keyboard.insertText('濂?);
+      const retained=sheet.locator('.native-pending-prose').filter({hasText:'鍧?});
       await expect(retained).toHaveCount(1);
       await expect(retained.locator('.native-pending-list-marker')).toHaveCount(1);
-      assert.equal(await doc.evaluate(e=>e.editor.state.selection.$head.parent.textContent),'好');
-      const box=await retained.locator('span').filter({hasText:/^坏$/}).first().boundingBox();
+      assert.equal(await doc.evaluate(e=>e.editor.state.selection.$head.parent.textContent),'濂?);
+      const box=await retained.locator('span').filter({hasText:/^鍧?/}).first().boundingBox();
       await page.mouse.click(listBox.x+listBox.width*.96,box.y+box.height/2);
       await page.keyboard.type('!');
-      assert.equal(await doc.evaluate(e=>e.editor.state.selection.$head.parent.textContent),'坏!',
+      assert.equal(await doc.evaluate(e=>e.editor.state.selection.$head.parent.textContent),'鍧?',
         'Clicking past retained Chinese text returns to that row and appends there');
     }finally{holdUpdate=null;finishItem();}
-    await expect.poll(()=>paintedSourceAfter(beforeRapidItems),{timeout:60000}).toContain('好');
-    await expect(sheet.locator('.native-pending-prose').filter({hasText:'坏'})).toHaveCount(0);
+    await expect.poll(()=>paintedSourceAfter(beforeRapidItems),{timeout:60000}).toContain('濂?);
+    await expect(sheet.locator('.native-pending-prose').filter({hasText:'鍧?})).toHaveCount(0);
     async function checkWrappedLineClicks(){
-      const beforeWrap=revision, value='甲乙丙丁'.repeat(60);
+      const beforeWrap=revision, value='鐢蹭箼涓欎竵'.repeat(60);
       const source=['\\documentclass{article}','\\usepackage[fontset=fandol]{ctex}','\\begin{document}',value,'','After.','\\end{document}',''].join('\n');
       await page.locator('input#file').setInputFiles({name:'wrap.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
       await expect.poll(()=>paintedSourceAfter(beforeWrap),{timeout:60000}).toContain(value);
@@ -1172,7 +1172,7 @@ async function testDesktopDocument(browser, origin, initial) {
       assert.equal(await doc.evaluate(e=>e.editor.state.selection.$head.parent.textContent),value.slice(0,count)+'!'+value.slice(count));
       console.log('Lua confirmed soft-wrap insertion',count);
       await page.locator('#native-tex-toggle').click();
-      const para=doc.locator('p').filter({hasText:'甲乙'}).first();
+      const para=doc.locator('p').filter({hasText:'鐢蹭箼'}).first();
       const point=await para.evaluate(p=>{
         const walker=document.createTreeWalker(p,NodeFilter.SHOW_TEXT);const rects=[];const range=document.createRange();
         for(let n;(n=walker.nextNode());){for(let i=0;i<n.length;i++){

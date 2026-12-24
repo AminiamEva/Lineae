@@ -2446,15 +2446,18 @@ test('step 13 environments open only under their real definition ownership',()=>
     '  \\vspace*{\\stretch{2}}%')],'[2]'),'mismatched local definition');
   for(const option of ['[abc]','[-1]','[1,2]','[\\mylen]'])assert.ok(!vpNode('memoir',[],option),option);
 
-  const luaChildren=source=>importBlocks(source,{engine:'lualatex'});
-  for(const [body,documentClass] of [[fwBody,'exam'],
-    ['\\begin{vplace}[2]\nBody.\n\\end{vplace}','memoir']])
-    assert.equal(importTextEnvironment(body,luaChildren,{includeQuote:true,documentClass,
-      environmentDefinitions:loadEnvironmentDefinitions(''),engine:'lualatex'}),null,
-    'lualatex keeps '+documentClass+' Raw');
-  assert.equal(importTextEnvironment(sideBody,luaChildren,{includeQuote:true,documentClass:'article',
-    environmentDefinitions:loadEnvironmentDefinitions(step13SidePreamble),engine:'lualatex'}),null,
-    'lualatex keeps articleside Raw');
+  for(const [body,documentClass,preamble,name] of [
+    [fwBody,'exam','','EnvFullwidth'],
+    ['\\begin{vplace}[2]\nBody.\n\\end{vplace}','memoir','','vplace'],
+    [sideBody,'article',step13SidePreamble,'articleside'],
+  ]){
+    const engine='lualatex';
+    const environmentDefinitions=loadEnvironmentDefinitions('\\documentclass{'+documentClass+'}\n'+preamble,{engine});
+    const options={includeQuote:true,documentClass,environmentDefinitions,engine};
+    const node=importTextEnvironment(body,source=>importBlocks(source,options),options);
+    assert.equal(node?.attrs.latexEnvironment,name);
+    assert.equal(serialize(node),body,name+' retains its authored wrapper');
+  }
 });
 
 test('step 13 fixtures and corpus samples round-trip with safe edits',()=>{
@@ -2465,7 +2468,7 @@ test('step 13 fixtures and corpus samples round-trip with safe edits',()=>{
     assert.equal(parsed.start+parsed.blocks.join('')+parsed.end,source,file+' parse round-trip');
     for(const node of step9Import(source).nodes){
       if(node.type==='raw')assert.equal(serialize(node),node.attrs.source,file+' raw bytes');
-      if(node.attrs?.latexEnvironment){
+      if(node.attrs?.latexEnvironment && node.attrs.environmentSource){
         assert.equal(serialize(node),node.attrs.environmentSource.source,file+' env bytes');
         assert.equal(serializeTextEnvironment(node,serialize),
           node.attrs.environmentSource.source,file+' untouched edit');
@@ -2508,11 +2511,12 @@ test('step 13 fixtures and corpus samples round-trip with safe edits',()=>{
 
   const fwSource=readFileSync(fixture('step13-envfullwidth.tex'),'utf8');
   const fwImport=step9Import(fwSource);
-  const fwListRaw=fwImport.nodes.find(node=>node.type==='raw'&&
-    node.attrs.source.includes('\\begin{questions}'));
-  assert.ok(fwListRaw,'exam list stays Raw');
-  assert.ok(fwListRaw.attrs.source.includes('\\begin{EnvFullwidth}'));
-  assert.ok(fwListRaw.attrs.source.includes('FWLIST'));
+  const fwExamList=fwImport.nodes.find(node=>node.type==='orderedList'&&
+    node.attrs?.latexEnvironment==='questions');
+  assert.ok(fwExamList,'exam list stays a source-backed exam scope');
+  const fwExamSource=serialize(fwExamList);
+  assert.ok(fwExamSource.includes('\\begin{EnvFullwidth}'));
+  assert.ok(fwExamSource.includes('FWLIST'));
   const fwBoxes=fwImport.nodes.filter(node=>node.attrs?.latexEnvironment==='EnvFullwidth');
   assert.equal(fwBoxes.length,2,'top-level EnvFullwidth boxes');
   const fwEdit=structuredClone(fwBoxes[0]);

@@ -120,3 +120,21 @@ test('project and export scans agree on protected environment boundaries', async
  assert.deepEqual(scanDependencies(mismatched).dependencies,[]);
  assert.deepEqual(projectDependencies(mismatched),[]);
 });
+
+test('resource discovery ignores static false branches and unused macro definitions', async () => {
+  const {projectDependencies}=await import('../apps/web/src/editor/project-zip.mjs');
+  const source=[
+    '\\newif\\ifdraft',
+    '\\NewDocumentCommand{\\example}{}{\\VerbatimInput{unused.txt}}',
+    '\\iffalse',
+    '\\ifdraft\\input{nested}\\fi',
+    '\\tcbinputlisting{listing file={unreachable.txt}}',
+    '\\includegraphics{unreachable}',
+    '\\else',
+    '\\VerbatimInput{visible.txt}',
+    '\\input{visible}',
+    '\\fi',
+  ].join('\r\n');
+  assert.deepEqual(projectDependencies(source),['visible.txt','visible.tex']);
+  assert.deepEqual(scanDependencies(source).dependencies.map(({path})=>path),['visible']);
+});

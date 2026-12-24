@@ -1,5 +1,6 @@
 import {sourceStructure, groupEnd} from './source-structure.mjs';
 import {algorithmicEnvironmentDescriptor} from './environment-definitions.mjs';
+import {isUnicodeLatex} from './packages.mjs';
 
 const DOUBLE_BACKSLASH = '\\' + '\\';
 
@@ -541,7 +542,7 @@ function importAlgorithmic(source, options, inline) {
 }
 
 export function importAlgorithmicBlock(source, options, inline) {
-  if (options.engine && options.engine !== 'xelatex') return null;
+  if (options.engine && !isUnicodeLatex(options.engine)) return null;
   if (!options.environmentDefinitions) return null;
   const block = String(source ?? '');
   const start = block.length - block.trimStart().length;

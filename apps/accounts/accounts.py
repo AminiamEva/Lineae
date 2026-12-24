@@ -4,7 +4,7 @@ from functools import wraps
 from time import time
 
 from django.conf import settings
-from django.contrib.auth import authenticate, get_user, login, logout
+from django.contrib.auth import authenticate, get_user, get_user_model, login, logout
 from django.contrib.sessions.backends.db import SessionStore
 from django.core.cache import cache
 from django.core.exceptions import RequestDataTooBig
@@ -31,7 +31,14 @@ def client_boundary(view):
             response["X-Frame-Options"] = "DENY"
             return response
         origin = request.headers.get("Origin")
-        if origin not in settings.CLIENT_ORIGINS or origin not in TEST_ORIGINS:
+        if origin == "https://lineae.aminiam.com":
+            return JsonResponse({}, status=403)
+        shared = origin and origin == settings.COLLAB_ORIGIN
+        if shared:
+            if request.path not in {"/api/v1/account/login", "/api/v1/account/me", "/api/v1/account/logout",
+                                    "/api/v1/account/resolve"}:
+                return JsonResponse({}, status=404)
+        elif origin not in settings.CLIENT_ORIGINS or origin not in TEST_ORIGINS:
             return JsonResponse({}, status=403)
         if request.method == "OPTIONS":
             response = JsonResponse({})
@@ -82,7 +89,7 @@ def sign_in(request):
         return JsonResponse({}, status=400)
 
     # Bound expensive password checks even for invented usernames. This small
-    # deployment has one worker and one account, so the budget is global.
+    # deployment has one worker, so the budget is global.
     key = f"login:{int(time()) // 60}"
     cache.add(key, 0, 120)
     if cache.incr(key) > 10:
@@ -98,7 +105,8 @@ def authenticated(view):
     def check(request):
         match = re.fullmatch(r"Bearer ([a-z0-9]{32})", request.headers.get("Authorization", ""))
         if not match:
-            return JsonResponse({"github": github_login.enabled()}, status=401)
+            github = request.headers.get("Origin") != settings.COLLAB_ORIGIN and github_login.enabled()
+            return JsonResponse({"github": github}, status=401)
         request.session = SessionStore(session_key=match[1])
         request.user = get_user(request)
         if not request.user.is_authenticated:
@@ -116,6 +124,25 @@ def session(request):
 
 @require_POST
 @authenticated
+def resolve_member(request):
+    # Loopback collaboration service only. Never proxy this route to the client.
+    if not settings.COLLAB_ORIGIN or request.headers.get("Origin") != settings.COLLAB_ORIGIN:
+        return JsonResponse({}, status=404)
+    try:
+        name = json.loads(request.body)["username"]
+        if not isinstance(name, str) or not 0 < len(name) <= 150:
+            raise ValueError
+        name.encode()
+    except (ValueError, KeyError, TypeError, RecursionError, RequestDataTooBig):
+        return JsonResponse({}, status=400)
+    user = get_user_model().objects.filter(username=name, is_active=True).first()
+    if not user:
+        return JsonResponse({}, status=404)
+    return JsonResponse({"id": str(user.pk), "username": user.get_username()})
+
+
+@require_POST
+@authenticated
 def sign_out(request):
     logout(request)
     return JsonResponse({})
@@ -128,5 +155,6 @@ urlpatterns = [
     path("api/v1/account/github/finish", github_login.finish, {"issue_session": issue_session}),
     path("api/v1/account/login", sign_in),
     path("api/v1/account/me", session),
+    path("api/v1/account/resolve", resolve_member),
     path("api/v1/account/logout", sign_out),
 ]

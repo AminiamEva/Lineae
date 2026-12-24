@@ -4,6 +4,10 @@ import { sourceStructure, groupEnd, BLOCK_3E_ENVIRONMENT_INFO } from './source-s
 import { hyperrefDriver } from './reference-commands.mjs';
 import { listingsConfiguration } from './listings.mjs';
 
+export function isUnicodeLatex(engine) {
+  return engine === 'xelatex' || engine === 'lualatex';
+}
+
 // Each rule describes a feature emitted by the editor or recognized in source.
 // Dependencies are added only when that feature appears in the document body.
 const dependencies = [
@@ -19,7 +23,7 @@ const dependencies = [
   { name: 'zhnumber', pattern: /\\(?:chinese|zhnum|zhnumber)\b/ },
   { name: 'graphicx', pattern: /\\(?:includegraphics|scalebox|resizebox)\b/ },
   { name: 'subcaption', pattern: /\\(?:begin\{subfigure\}|subref\b|subcaptionbox\b)/ },
-  { name: 'tikz', pattern: /\\begin\{tikzpicture\}/, satisfies: ['circuitikz'] },
+  { name: 'tikz', pattern: /\\begin\{tikzpicture\}/, satisfies: ['circuitikz', 'pgfplots'] },
   { name: 'circuitikz', pattern: /\\(?:begin\{circuitikz\}|(?:node|to)\[[^\]]*(?:ground|rground|sground|nground|vcc|vee|ocirc|diamondpole)\b)/ },
   { name: 'multicol', pattern: /\\begin\{multicols\*?\}/ },
   { name: 'adjustbox', pattern: /\\adjustbox\b/ },
@@ -30,7 +34,7 @@ const dependencies = [
   { name: 'listings', pattern: /\\begin\{lstlisting\}/ },
   { name: 'lipsum', pattern: /\\lipsum\b/ },
   { name: 'textcomp', pattern: /\\(?:textdegree|textcelsius|textmu|textohm|textcent|textyen|texteuro|textperthousand|textnumero)\b/ },
-  { name: 'hyperref', pattern: /\\(?:href|url|hyperref|autoref|nameref|Nameref|hyperlink|hypertarget)\b/, satisfies: ['url'], onlyUrl: /\\(?:href|hyperref|autoref|nameref|Nameref|hyperlink|hypertarget)\b/ },
+  { name: 'hyperref', pattern: /\\(?:href|url|hyperref|autoref|nameref|Nameref|hyperlink|hypertarget)\b/, satisfies: ['url', 'xurl'], onlyUrl: /\\(?:href|hyperref|autoref|nameref|Nameref|hyperlink|hypertarget)\b/ },
   { name: 'cleveref', pattern: /\\(?:cref|Cref|crefrange|Crefrange|cpageref|Cpageref|labelcref|labelcpageref|namecref)\b/ },
   { name: 'varioref', pattern: /\\(?:vref|Vref|vpageref|Vpageref)\b/ },
   { name: 'fancyref', pattern: /\\(?:fref|Fref)\b/ },

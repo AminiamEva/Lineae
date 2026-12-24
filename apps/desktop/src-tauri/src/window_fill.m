@@ -85,11 +85,13 @@ bool lineae_window_motion_pending(NSWindow *window) {
 }
 
 double lineae_macos_titlebar_height(NSView *webview) {
-    NSButton *button = [webview.window standardWindowButton:NSWindowCloseButton];
-    if (!button) {
-        return 0;
-    }
-    [webview.window.contentView.superview layoutSubtreeIfNeeded];
+    NSWindow *window = webview.window;
+    // AppKit moves the traffic lights to a separate window in full screen.
+    // Return no measurement so the bridge keeps the last windowed height.
+    if (!window || (window.styleMask & NSWindowStyleMaskFullScreen)) return 0;
+    [window.contentView.superview layoutSubtreeIfNeeded];
+    NSButton *button = [window standardWindowButton:NSWindowCloseButton];
+    if (button.window != window) return 0;
     NSRect contentFrame = [webview convertRect:webview.bounds toView:nil];
     NSRect buttonFrame = [button convertRect:button.bounds toView:nil];
     return 2 * (NSMaxY(contentFrame) - NSMidY(buttonFrame));

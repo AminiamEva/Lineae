@@ -152,6 +152,7 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
     await require('./matrix-fraction-clearance.cjs').testMatrixFractionClearance(page);
     if(process.env.LINEAE_TEST_NATIVE_PREVIEW!=='1') {
       await checkFormulaBoxes(page);
+      await require('./math-tex-rendering.cjs').checkTexMathRendering(page,mod);
       await page.evaluate(()=>{
         const fixture=document.createElement('div');
         fixture.id='formula-focus-fixture';
@@ -642,6 +643,8 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
     await page.locator('[data-source-mode="source"]').click();
     const body=await page.locator('.cm-content').textContent();
     assert.match(body,/\\item\[\$\\sigma\$:\] Third\.X/);
+    if(process.env.LINEAE_TEST_NATIVE_PREVIEW!=='1')
+      await require('./math-scroll.cjs').checkMathScroll(browser,origin,mod);
     assert.deepEqual(errors, []);
     console.log('PASS: exact bidirectional math editing, safe multiline deletion, nested structures, row hints, toolbar view memory');
     if(process.env.LINEAE_TEST_NATIVE_PREVIEW==='1')

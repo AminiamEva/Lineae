@@ -598,10 +598,11 @@ export function parseTableFloat(source,{types=null,sideways=false,withNote=false
     sidecap:descriptor.sidecap,sidecapEnvironment:descriptor.sidecapEnvironment,
     sidecapRelWidth:descriptor.sidecapRelWidth,sidecapVpos:descriptor.sidecapVpos,
     sidecapRelWidthFrom:descriptor.sidecapRelWidthFrom,sidecapRelWidthTo:descriptor.sidecapRelWidthTo};
-  let cursor=0;
+  let cursor=0, tabularAt=null, captionAt=null;
   for(const token of sourceStructure(body)) {
     if(!token.topLevel)continue;
     if(/^\\begin\{(?:tabular\*?|tabularx|tblr)\}$/.test(token.value)){
+      tabularAt??=token.index;
       if(withNote && token.value==='\\begin{tabular}'){
         const tabular=environmentBounds(body,token.index,'tabular');
         const note=tabular&&ordinaryTableNote(body,tabular.end);
@@ -674,6 +675,7 @@ export function parseTableFloat(source,{types=null,sideways=false,withNote=false
             .replace(/\\renewcommand\s*\{\\arraystretch\}\s*\{[^{}]*\}|\\setlength\s*\{\\arraystretch\}\s*\{[^{}]*\}/g,'')
             .replace(/[{}]/g,'').trim();
           if(!leftover) {
+            tabularAt??=token.index;
             // An arraystretch command inside the group is the canonical
             // serializeTableStyle spelling; record it so attr edits patch
             // it in place instead of inserting a duplicate.
@@ -722,6 +724,7 @@ export function parseTableFloat(source,{types=null,sideways=false,withNote=false
     result.commands.push({command:'caption',from:token.index,to:parsed.to+tail.length});
     cursor=parsed.to;
     if(result.caption===null) {
+      captionAt=token.index;
       result.caption=parsed.body;
       result.shortCaption=parsed.short;
       result.captionStarred=!parsed.numbered;
@@ -729,6 +732,7 @@ export function parseTableFloat(source,{types=null,sideways=false,withNote=false
       result.captionPosition=parsed.topcaption?'above':'below';
     }
   }
+  if(captionAt!==null&&tabularAt!==null&&captionAt<tabularAt)result.captionPosition='above';
   return result;
 }
 

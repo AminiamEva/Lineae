@@ -3,6 +3,7 @@ import { chineseNumber } from './chinese-numbering.mjs';
 import { counterDeclarationAt, applyCounterDeclaration } from './counter-declarations.mjs';
 import { theoremEnvironments, theoremStyles, proofSymbol } from './theorem.mjs';
 import { isSpecializedClass, specializedOptionSupported } from './specialized-classes.mjs';
+import { exerciseProviderOptions, exerciseClassProfile } from './exercise-environments.mjs';
 // The one chapter capability for import, serialization, style cards, heading
 // base and local layout. ctex classes map to their base class before use.
 // memoir keeps \chapter with its article option (memoir.cls:2989), scrguide
@@ -225,9 +226,9 @@ export function counterProfile(preamble='',engine){
     if(chapters)formats.chapter='\\arabic{chapter}';
     resets.equation=resets.figure=resets.table=null;
   }
-  const stockXe=engine==='xelatex'&&/^(?:report|book|extbook)$/.test(className);
+  const stockClass=(engine==='xelatex'||engine==='lualatex')&&/^(?:report|book|extbook)$/.test(className);
   const openRight=ams ? chapters&&!options.includes('openany')
-    : stockXe ? !options.includes('openany')&&(options.includes('openright')||/book$/.test(className))
+    : stockClass ? !options.includes('openany')&&(options.includes('openright')||/book$/.test(className))
     : options.includes('openright')||((Boolean(classDefaults.openRight)||/book$/.test(className))&&!options.includes('openany'));
   // Standard report/book default to twoside; article stays oneside. The probe
   // shows scrbook, memoir and both tufte classes are twoside by default.
@@ -305,6 +306,70 @@ export function counterProfile(preamble='',engine){
     profile[name]=value;
     if(direct&&/^(?:lofdepth|lotdepth)$/.test(name))profile[name+'Explicit']=true;
     if(!direct&&/^(?:maxsecnumdepth|setsecnumdepth)$/.test(match[3]))profile.maxsecnumdepth=value;
+  }
+  // Block 3C step 1: identity and original options only. Exam/xsim/exsheets/
+  // probsoln counters and points are added by the owning semantic steps.
+  const exerciseProviderFacts = exerciseProviderOptions({preamble});
+  const exerciseClasses = exerciseProviderFacts.classes.filter(entry => {
+    const base = entry.name.replace(/\\/g, '/').split('/').pop();
+    return base === 'exam' || base === 'examjh' || base === 'answers' || base === 'lab';
+  });
+  const exercisePackages = exerciseProviderFacts.packages.filter(entry =>
+    ['xsim', 'xsimverb', 'exsheets', 'exsheets-listings', 'probsoln', 'answers',
+      'bookans', 'answerjh', 'qhas', 'tasks', 'texosquery', 'usualjh'].includes(entry.name));
+  if (exerciseClasses.length || exercisePackages.length) {
+    profile.exerciseProviders = {
+      classes: exerciseClasses.map(entry => ({name: entry.name, optionsRaw: entry.optionsRaw,
+        options: [...entry.options]})),
+      packages: exercisePackages.map(entry => ({name: entry.name, optionsRaw: entry.optionsRaw,
+        options: [...entry.options]})),
+      placeholders: [...exerciseProviderFacts.placeholders],
+    };
+  }
+  const exam = exerciseClassProfile({preamble});
+  if (exam) {
+    profile.exam = {
+      className: exam.className, baseClassName: exam.baseClassName,
+      classFileResolved: exam.classFileResolved, classFileRead: exam.classFileRead,
+      optionsRaw: exam.optionsRaw, options: [...exam.options],
+      printAnswers: exam.printAnswers, addPoints: exam.addPoints,
+      cancelSpace: exam.cancelSpace, size: exam.size,
+      counters: ['question', 'partno', 'subpart', 'subsubpart'],
+      formats: {question: '\\arabic{question}', partno: '\\alph{partno}',
+        subpart: '\\roman{subpart}', subsubpart: '\\greeknum{subsubpart}'},
+    };
+    profile.formats.question = profile.exam.formats.question;
+    profile.formats.partno = profile.exam.formats.partno;
+    profile.formats.subpart = profile.exam.formats.subpart;
+    profile.formats.subsubpart = profile.exam.formats.subsubpart;
+  }
+  const packageByName = name => exerciseProviderFacts.packages.find(item => item.name === name);
+  const xsim = packageByName('xsim');
+  if (xsim) {
+    const options = [...xsim.options];
+    profile.xsim = {optionsRaw: xsim.optionsRaw, options,
+      useFiles: options.includes('use-files'), noFiles: options.includes('no-files'),
+      clearAux: options.includes('clear-aux'),
+      defaultPrint: {exercise: true, solution: false},
+      defaultFiles: !options.includes('use-files')};
+  }
+  const exsheets = packageByName('exsheets');
+  if (exsheets) {
+    const options = [...exsheets.options];
+    profile.exsheets = {optionsRaw: exsheets.optionsRaw, options,
+      placeholder: options.some(option => option.includes('<options>')),
+      useRef: options.includes('use-ref'),
+      defaultPrint: {question: true, solution: false},
+      use: true};
+  }
+  const probsoln = packageByName('probsoln');
+  if (probsoln) {
+    const options = [...probsoln.options];
+    let showanswers = false;
+    for (const match of source.matchAll(/\\(showanswers|hideanswers)(?![A-Za-z@])/g))
+      showanswers = match[1] === 'showanswers';
+    profile.probsoln = {optionsRaw: probsoln.optionsRaw, options,
+      showanswers, usedefaultargs: options.includes('usedefaultargs')};
   }
   return profile;
 }

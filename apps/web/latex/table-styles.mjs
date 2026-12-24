@@ -1,5 +1,51 @@
 import {readGroup} from './table-spans.mjs';
 
+// A grid includes two 6pt tabcolseps per column and one more .4pt rule
+// than columns. TeX's p width describes only the text inside each cell.
+export const minGridTextWidth=12;
+export function gridColumns(widths,minimum=minGridTextWidth){
+  return '|'+widths.map(points=>'p{'+Math.max(minimum,points).toFixed(2)+'pt}|').join('');
+}
+
+export function gridTextWidth(widthPx,cols){
+  return (widthPx*72.27/96-.4)/cols-12.4;
+}
+
+export function equalGridColumns(widthPx,cols,minimum=minGridTextWidth){
+  return gridColumns(Array(cols).fill(gridTextWidth(widthPx,cols)),minimum);
+}
+
+const sum=widths=>widths.reduce((total,width)=>total+width,0);
+function gridWidths(columns){
+  if(!/^\|(?:p\{\d+(?:\.\d+)?pt\}\|)+$/.test(columns))return null;
+  const widths=columns.slice(1,-1).split('|').map(spec=>parseFloat(spec.slice(2)));
+  return widths.every(width=>width>=1&&Number.isFinite(width))?widths:null;
+}
+
+export function distributeGridColumns(columns){
+  const widths=gridWidths(columns);
+  if(!widths||widths.length<2||widths.every(width=>width>=minGridTextWidth&&width===widths[0]))return null;
+  return gridColumns(widths.fill(sum(widths)/widths.length));
+}
+
+// Keep the table width and the proportions of manually adjusted columns.
+// Limit automatic resizing to the plain preamble produced by the editor.
+export function resizeGridColumns(columns,from,to){
+  if(!/^\|(?:p\{\d+\.\d{2}pt\}\|)+$/.test(columns))return null;
+  const widths=gridWidths(columns);
+  if(!widths||from<0||to<from||to>widths.length)return null;
+  const total=sum(widths),count=widths.length;
+  if(from===to)widths.splice(from,0,total/count);
+  else widths.splice(from,to-from);
+  if(!widths.length)return null;
+  const adjusted=total+12.4*(count-widths.length);
+  const minimum=Math.max(1,Math.min(minGridTextWidth,adjusted/widths.length));
+  const remaining=Math.max(0,adjusted-minimum*widths.length);
+  const room=widths.map(width=>Math.max(0,width-minimum));
+  const available=sum(room);
+  return gridColumns(room.map(space=>minimum+remaining*(available?space/available:1/widths.length)),minimum);
+}
+
 const alignment={centering:'center',raggedleft:'right',raggedright:'left'};
 const wrappers=[
   {key:'tableGap',prefix:/^\{\s*\\vspace\*\{(\d+(?:\.\d+)?)pt\}\s*/,number:true},

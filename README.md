@@ -140,7 +140,7 @@ Bug reports, small reproducible LaTeX examples, documentation improvements and c
 
 ## Licence
 
-Lineae is licensed under the [GNU Affero General Public License v3.0 only](LICENSE), unless otherwise indicated. Third-party components retain their respective licences. See [Third-party notices](THIRD_PARTY_NOTICES.md).
+Lineae is licensed under the [GNU Affero General Public License v3.0 only](LICENSE), unless otherwise indicated. Third-party components retain their respective licences. See [Third-party notices](apps/web/assets/notices/) and [bundled licence texts](apps/web/assets/licenses/).
 
 ## Contributors
 

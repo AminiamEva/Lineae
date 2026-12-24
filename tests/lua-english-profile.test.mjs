@@ -21,6 +21,17 @@ test('Lua fontspec kern and liga select the same display and metric features', (
   assert.deepEqual(style('\\ifXeTeX\\setmainfont[Kerning=Off]{Other}\\fi\\setmainfont{Latin Modern Roman}'), {kerning:'normal',ligatures:'normal'});
 });
 
+test('Lua reads the active fontspec families and CJK font declaration', () => {
+  const fonts=lua.documentStyle([
+    '\\ifXeTeX\\setsansfont{Inactive}\\else\\setsansfont{Latin Modern Sans}\\fi',
+    '\\setmainjfont[BoldFont={FandolHei}]{FandolSong}',
+  ].join('\n')).fonts;
+  assert.equal(fonts.sans,'Latin Modern Sans');
+  assert.equal(fonts.cjk,'FandolSong');
+  assert.equal(fonts.shapes.cjk.bold,'FandolHei');
+  assert.equal(fonts.source.cjk,'setmainjfont');
+});
+
 test('explicit spaceskip keeps the measured Latin Modern sentence extra under Lua', async () => {
   const {interwordGlue} = await import('../apps/web/src/typesetting/paragraph-parameters.mjs');
   const em = 10*96/72.27;

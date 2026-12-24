@@ -315,7 +315,7 @@ export function readPageFurniture(preamble = '', body = '', engine) {
   // body decides, matching typesetProfile.
   const profile = typesetProfile(source,undefined,engine);
   const style = profile.pageStyle;
-  const custom=engine==='xelatex'&&titlepsStyle(source,style,profile);
+  const custom=(engine==='xelatex'||engine==='lualatex')&&titlepsStyle(source,style,profile);
   if(custom)Object.assign(state,custom);
   else state.style = style === 'lineaeSection' ? 'fancy' : style;
   state.emptyPage = hasPackage(source,'emptypage');

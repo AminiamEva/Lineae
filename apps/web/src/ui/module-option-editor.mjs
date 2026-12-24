@@ -15,12 +15,17 @@ export function optionEditor(value,label,{choices=[],placeholder=[]}={}){
     return {root,read:()=>raw.control.value};
   }
   const list=element('div','module-option-list');
+  const optionLabel=['选项','Option'],valueLabel=['值','Value'];
+  const heading=element('div','module-option-row module-option-head');
+  heading.setAttribute('aria-hidden','true');
+  heading.append(element('span','',optionLabel),element('span','',valueLabel));
   const tabs=element('div','module-option-actions');
   const add=button(['添加选项','Add option'],()=>append(),{glyph:'add',quiet:true});
   const presets=choices.length?input(['常用选项','Common options'],'',{options:[
     ['', ['常用选项','Common options']],...choices.map(([key,label])=>[key,label]),
   ]}):null;
   if(presets){
+    presets.root.firstElementChild.classList.add('module-visually-hidden');
     presets.control.onchange=()=>{
       const choice=choices.find(([key])=>key===presets.control.value);
       if(choice){
@@ -36,8 +41,9 @@ export function optionEditor(value,label,{choices=[],placeholder=[]}={}){
   root.append(list,tabs);
   function append(original,key=original?.key??'',setting=original?.value??null,focus=true){
     const item=element('div','module-option-row');
-    const name=input(['选项','Option'],key,{code:true});
-    const field=input(['值','Value'],setting??'',{code:true,placeholder});
+    const name=input(optionLabel,key,{code:true});
+    const field=input(valueLabel,setting??'',{code:true,placeholder});
+    for(const slot of [name,field])slot.root.firstElementChild.classList.add('module-visually-hidden');
     const row={original,name,field};
     const remove=button(['移除此选项','Remove option'],()=>{
       rows.splice(rows.indexOf(row),1);
@@ -52,7 +58,7 @@ export function optionEditor(value,label,{choices=[],placeholder=[]}={}){
   let originalSource=value;
   function populate(parts){
     rows.length=0;
-    list.replaceChildren();
+    list.replaceChildren(heading);
     if(originalSource.trim())for(const option of parts)append(option,option.key,option.value,false);
   }
   populate(options);

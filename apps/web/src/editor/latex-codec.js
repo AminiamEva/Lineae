@@ -24,6 +24,13 @@ import {serializeMulticolumn} from '../../latex/multicols.mjs';
 import {serializeAlgorithmicBlock} from '../../latex/algorithmic.mjs';
 import {serializeAlgorithm2eBlock} from '../../latex/algorithm2e.mjs';
 
+function canonicalMathLatex(value){
+  return String(value??'')
+    .replace(/\\displaystyle\s*\{\s*\\displaystyle\s*\}/g,'\\displaystyle ')
+    .replace(/\{\s*\\displaystyle\s*\}/g,'')
+    .replace(/\\mathord\s*\{\s*\}/g,'');
+}
+
 let serializationClass = 'article';
 export function setSerializationClass(name) { serializationClass = (name || 'article').toLowerCase(); }
 // Containers whose children are blocks: a block's own serialization ends with
@@ -60,7 +67,12 @@ function styledInline(children,depth=0){
 // runs the re-import would re-attribute to the separator (that drift made a
 // canonical document stop being a parse fixpoint).
 function canonicalChild(parent,child,index,children) {
-  let value = inlineSource(children,index);
+  // Only a paragraph break node needs the cell-safe command. A literal
+  // double backslash inside a drawing or formula belongs to that environment.
+  const cellBreaks=child.type==='paragraph'&&['tableCell','tableHeader'].includes(parent.type)&&
+    child.content?.some(node=>node.type==='hardBreak');
+  let value = cellBreaks ? serialize({...child,content:child.content.map(node=>
+    node.type==='hardBreak'?{...node,attrs:{source:'\\newline '}}:node)}) : inlineSource(children,index);
   // These containers trim TeX separators around each item/cell. Protect
   // literal paragraph-end spaces without rewriting ordinary source paragraphs.
   if (child.type==='paragraph' && ['listItem','descriptionItem','tableCell','tableHeader'].includes(parent.type) &&
@@ -97,14 +109,18 @@ function canonicalChild(parent,child,index,children) {
   const crlf = /\r\n/.test(body);
   return body + (crlf ? '\r\n\r\n' : '\n\n');
 }
+function listItemCommand(item) {
+  const command = item.attrs?.itemCommand ?? '\\item';
+  const optional = item.attrs?.itemPoints != null ? item.attrs.itemPoints : item.attrs?.itemLabel;
+  return command + (optional == null ? '' : '[' + optional + ']') + ' ';
+}
 function listItemBody(item, serialize) {
   const text = serialize(item);
   if (item.type === 'descriptionItem') {
     const prefix = '\\item[' + (item.attrs?.term ?? '') + '] ';
     return text.startsWith(prefix) ? text.slice(prefix.length) : text;
   }
-  const label = item.attrs?.itemLabel;
-  const prefix = '\\item' + (label == null ? '' : '[' + label + ']') + ' ';
+  const prefix = listItemCommand(item);
   return text.startsWith(prefix) ? text.slice(prefix.length) : text;
 }
 
@@ -469,7 +485,9 @@ export function serialize(node, options) {
         ? content.replace(/\n\n(?=\\begin\{)/, '\n')
         : content;
       const label=node.attrs?.itemLabel;
-      return '\\item' + (label==null?'':'['+label+']') + ' ' + body.trim() + '\n';
+      const points=node.attrs?.itemPoints;
+      return (node.attrs?.itemCommand ?? '\\item') +
+        (points!=null?'['+points+']':label==null?'':'['+label+']') + ' ' + body.trim() + '\n';
     }
     case 'descriptionList': {
       const source = serializeSourceList(node, serialize);
@@ -483,7 +501,7 @@ export function serialize(node, options) {
     }
     case 'descriptionItem': return '\\item[' + node.attrs.term + '] ' + content.trim() + '\n';
     case 'mathBlock': {
-      const rawLatex = withoutPlaceholders(node.attrs.latex);
+      const rawLatex = canonicalMathLatex(withoutPlaceholders(node.attrs.latex));
       const latex = node.attrs.mathWrappers?.length
         ? restoreDefinitionMathEnvironments(rawLatex, node.attrs.mathWrappers) ?? rawLatex
         : rawLatex;
@@ -499,7 +517,7 @@ export function serialize(node, options) {
         ? alignmentLabel(latex,node.attrs.labelRow,node.attrs.label) + '\n\n' : '\\[' + latex + '\\]\n\n';
     }
     case 'math': {
-      const latex = withoutPlaceholders(node.attrs.latex);
+      const latex = canonicalMathLatex(withoutPlaceholders(node.attrs.latex));
       const prefix=node.attrs.breakBefore?'\\newline\n':'';
       if (node.attrs.delimiter === 'math') return prefix + '\\begin{math}' + latex + '\\end{math}';
       if (node.attrs.delimiter === '\\(') return prefix + '\\(' + latex + '\\)';
@@ -594,10 +612,7 @@ export function serialize(node, options) {
     case 'tableRow': return (node.content??[]).map(cell => serialize(cell)).join(' & ') + ' \\\\\n';
     case 'tableCell':
     case 'tableHeader': {
-      // A hard break inside a cell is a cell line break: `\\` there would end
-      // the table row, so use the \newline command the import accepts back.
-      const value = content.trim().replace(/\\\\\n/g,'\\newline ');
-      return wrapCell(value,node.attrs.colspan??1,node.attrs.rowspan??1,node.attrs.align);
+      return wrapCell(content.trim(),node.attrs.colspan??1,node.attrs.rowspan??1,node.attrs.align);
     }
     default: return content;
   }

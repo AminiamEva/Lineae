@@ -4,6 +4,7 @@
     "templates:thumbnails": "node scripts/template-thumbnails.mjs",
     "build": "esbuild code-highlighter=apps/web/src/editor/code-highlighter.mjs editor=apps/web/src/main.js native-tex-projection=apps/web/src/editor/native-text/observation-worker.mjs --bundle --format=esm --loader:.yaml=text --loader:.html=text --out-extension:.js=.mjs --outdir=apps/web",
     "start": "node scripts/serve.mjs apps/web 8000",
+    "collab": "node scripts/serve.mjs apps/web 0 --collab",
     "vendor:tikz": "node scripts/install-mp-tikz-wasm.mjs",
     "vendor:mathlive": "node scripts/install-mathlive.mjs",
     "test:chinese": "node tests/chinese-xelatex.spec.mjs && node --test tests/chinese-baseline.test.mjs && node tests/chinese-browser-baseline.cjs",

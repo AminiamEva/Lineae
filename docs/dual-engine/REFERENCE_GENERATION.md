@@ -12,6 +12,8 @@ node tests/bib/verify-xelatex.mjs
 node tests/bib/verify-xelatex.mjs --engine=lualatex
 ```
 
-The generator stores main.tex, PDF, command logs, node probes and coordinates by case and engine. Leave the generated directory tree together when running Chromium. The historical TeX Live 2023 Xe evidence and the independent Phase C Debian references are separate datasets. Generate new outputs elsewhere. On provisioned Linux, tests/tex-reference/verify.sh also checks old hashes, smoke tests and frozen comparisons.
+The generator stores main.tex, PDF, command logs, node probes and coordinates by case and engine. Leave the generated directory tree together when running Chromium. The historical TeX Live 2023 Xe evidence and the independent Debian references are separate datasets. Generate new outputs elsewhere. On provisioned Linux, tests/tex-reference/verify.sh also checks old hashes, smoke tests and frozen comparisons.
 
 The page origin for Poppler boxes is top left. Multiply PDF bp by 96/72 for CSS px, or TeX pt by 96/72.27. Compare the span between corresponding text boundaries. For vertical position, compare PDF text origins against browser baselines relative to each paragraph's first line. An absolute page origin, a glyph ink edge, a rule edge and a baseline require separate measurements. See [acceptance matrix](ACCURACY_MATRIX.md).
+
+For grouped regression logs, run `bash docs/dual-engine/run-baseline.sh layout /absolute/evidence` from the repository checkout. The runner also accepts `node`, `project`, `source`, `editor`, `tikz`, `native`, and `bib`.

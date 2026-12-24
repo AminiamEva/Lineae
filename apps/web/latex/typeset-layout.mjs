@@ -6,7 +6,7 @@ import { staticCommands } from './source-structure.mjs';
 import { standardClassPaper, xeGeometryRegisters } from './geometry.mjs';
 import { classPageRegisters } from './typearea.mjs';
 import { xeHeadingStyles } from './headings.mjs';
-import { packageConfiguration, paragraphPackageConfiguration } from './packages.mjs';
+import { isUnicodeLatex, packageConfiguration, paragraphPackageConfiguration } from './packages.mjs';
 import { listMarkerCSS } from './list-numbering.mjs';
 import { specializedClassProfile } from './specialized-classes.mjs';
 
@@ -174,7 +174,7 @@ function readFonts(preamble, options, activeFonts, engine) {
   let serif = null, sans = null, mono = null, cjk = null, cjkSans = null, cjkMono = null;
   let cjkFeatures = {}, latinFeatures = null;
   if (activeFonts) {
-    // LuaLaTeX: luaDocumentStyle supplies the active engine branch.
+    // A caller can supply the resolved font names.
     const family = command => fontFamily(activeFonts[command]);
     cjkFeatures = fontOptions(preamble, 'setCJKmainfont');
     Object.assign(shapes.cjk, shapeFamilies(cjkFeatures));
@@ -189,17 +189,18 @@ function readFonts(preamble, options, activeFonts, engine) {
     source.mono = mono ? 'setmonofont' : null;
     source.cjk = cjk ? 'setCJKmainfont' : fontset ? 'fontset' : cjkFallback ? 'ctex-default' : null;
   } else {
-    // XeLaTeX keeps the last literal declaration per role in source order;
+    // Use the last active literal declaration for each font role.
     // the scanner already dropped inactive engine branches and local groups.
-    const records = fontspecDeclarations(preamble, engine === 'pdflatex' ? 'pdflatex' : 'xelatex');
-    const role = command => {
-      const record = records.filter(entry => entry.command === command).at(-1);
+    const records = fontspecDeclarations(preamble, engine);
+    const role = (...commands) => {
+      const record = records.findLast(entry => commands.includes(entry.command));
       if (!record) return null;
       const declared = parseFontOptions(record.options);
-      return {family: fontFamily(record.name), ...shapeFamilies(declared), scale: numericScale(declared.Scale), options: declared};
+      return {command: record.command, family: fontFamily(record.name), ...shapeFamilies(declared), scale: numericScale(declared.Scale), options: declared};
     };
     const main = role('setmainfont'), sansRole = role('setsansfont'), monoRole = role('setmonofont');
-    const cjkMain = role('setCJKmainfont'), cjkSansRole = role('setCJKsansfont'), cjkMonoRole = role('setCJKmonofont');
+    const cjkMain = engine === 'lualatex' ? role('setCJKmainfont', 'setmainjfont') : role('setCJKmainfont');
+    const cjkSansRole = role('setCJKsansfont'), cjkMonoRole = role('setCJKmonofont');
     serif = main?.family ?? null;
     sans = sansRole?.family ?? null;
     mono = monoRole?.family ?? null;
@@ -218,12 +219,12 @@ function readFonts(preamble, options, activeFonts, engine) {
     source.serif = main ? 'setmainfont' : null;
     source.sans = sansRole ? 'setsansfont' : null;
     source.mono = monoRole ? 'setmonofont' : null;
-    source.cjk = cjkMain ? 'setCJKmainfont' : fontset ? 'fontset' : cjkFallback ? 'ctex-default' : null;
-    latinFeatures = engine === 'xelatex' ? latinFeaturesFor(records) : null;
+    source.cjk = cjkMain?.command ?? (fontset ? 'fontset' : cjkFallback ? 'ctex-default' : null);
+    latinFeatures = isUnicodeLatex(engine) ? latinFeaturesFor(records) : null;
     // pdfLaTeX uses \usepackage{fontpackage} instead of fontspec. XeLaTeX
     // keeps every such package as a parameter: its faces are Type1 or
     // commercial and cannot repaint the browser stack.
-    if (engine !== 'xelatex' && !serif && !mono && !cjk) {
+    if (engine === 'pdflatex' && !serif && !mono && !cjk) {
       // Detect packages and map them to CSS font families.
       // Strip comments and %-escaped percent signs before matching.
       const clean = preamble.replace(/(?<!\\)%.*/g, '').replace(/\\%/g, '%');
@@ -1496,7 +1497,7 @@ const FRAME_CLASSES = new Set(['article', 'report', 'book', 'minimal', 'extartic
   'scrartcl', 'scrreprt', 'scrbook', 'scrguide', 'memoir', 'scrlttr2',
   'artikel3', 'mwrep', 'tufte-book', 'tufte-handout', 'amsart', 'amsbook', 'amsproc',
   'beamer', 'ieeetran', 'elsarticle', 'europasscv', 'moderncv', 'revtex4-1', 'letter',
-  'llncs', 'aastex701', 'apa6e', 'powerdot', 'protocol', 'seminar']);
+  'llncs', 'aastex701', 'apa6e', 'powerdot', 'protocol', 'seminar', 'exam']);
 function paragraphContext(preamble, declaration, rawClassName, classSizeAuthoritative, pageLayout, indent, baseline) {
   const source = texDeclarations(preamble);
   const geometry = /\\usepackage(?:\[[^\]]*\])?\{[^}]*\bgeometry\b[^}]*\}/.test(source) || /\\geometry\s*\{/.test(source);
@@ -1639,14 +1640,14 @@ export function namedTableFontMetrics(preamble, classSize) {
 }
 
 function literalProfile(preamble, engine) {
-  if (engine !== 'xelatex' && engine !== 'pdflatex') return null;
+  if (!isUnicodeLatex(engine) && engine !== 'pdflatex') return null;
   const configuration = packageConfiguration(preamble, {engine});
   const packages = configuration.packages;
   const upquote = packages.some(entry => entry.name === 'upquote' &&
     !entry.opaque && !entry.loads?.some(load => load.opaque));
   const fontenc = packages.filter(entry => entry.name === 'fontenc').at(-1);
   const encodings = fontenc?.loads?.[0]?.semanticOptions ?? [];
-  const fontEncoding = String(encodings.at(-1) ?? (engine === 'xelatex' ? 'TU' : 'OT1')).trim().toUpperCase();
+  const fontEncoding = String(encodings.at(-1) ?? (isUnicodeLatex(engine) ? 'TU' : 'OT1')).trim().toUpperCase();
   const legacy = fontEncoding === 'T1' || fontEncoding === 'OT1';
   const quoteGlyphs = legacy && !upquote
     ? { "'": '\u2019', '`': '\u2018' }
@@ -1667,9 +1668,10 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const rawClassName = declaration.present ? declaration.rawClassName.toLowerCase() : 'article';
   const className = rawClassName;
   const engine = engineOverride || 'xelatex';
+  const classLayout = isUnicodeLatex(engine);
   const chinese = resolveChineseProfile({ preamble });
   // standalone.cls loads article unless a different base is explicitly requested.
-  const standalone = (!engineOverride || engineOverride==='xelatex') && rawClassName==='standalone' &&
+  const standalone = classLayout && rawClassName==='standalone' &&
     !options.some(option=>/^class\s*=/.test(option));
   const baseClassName = standalone ? 'article' : chinese.enabled ? chinese.baseClassName : rawClassName;
   const fonts = readFonts(preamble, options, activeFonts, engine);
@@ -1688,11 +1690,11 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   };
   const sizes = CLASS_SIZES[classGroup] ?? [];
   // The stock classes use unstarred \ProcessOptions, which runs declarations in class order.
-  const stockXe = (!engineOverride || engineOverride==='xelatex') && Boolean(CLASS_GROUPS[rawClassName]);
-  const specialized = declaration.present && engine === 'xelatex' && !classGroup && !chinese.enabled
+  const stockOptions = classLayout && Boolean(CLASS_GROUPS[rawClassName]);
+  const specialized = declaration.present && classLayout && !classGroup && !chinese.enabled
     ? specializedClassProfile(rawClassName, options) : null;
   const classSize = specialized ? specialized.size : (koma || letter ? options.map(sizeOption).findLast(size=>sizes.includes(size))
-    : stockXe ? sizes.findLast(size=>options.includes(size+'pt'))
+    : stockOptions ? sizes.findLast(size=>options.includes(size+'pt'))
     : options.map(sizeOption).findLast(size=>sizes.includes(size))) ?? null;
   const effectiveClassSize = specialized ? specialized.size : classSize ?? (koma ? 11 : letter ? 12 : 10);
   // An unknown class or a size-like option the class does not implement leaves
@@ -1709,7 +1711,7 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const zihao = chinese.zihao == null ? null : String(chinese.zihao).trim();
   const zihaoFalse = zihao !== null && /^(?:false|none)$/i.test(zihao);
   const zihaoSize = zihao && !zihaoFalse && chinese.zihaoExplicit ? ZIHAO_TEX[zihao] ?? null : null;
-  const staticFonts = !engineOverride || engineOverride === 'xelatex' ? staticFontDeclarations(preamble) : null;
+  const staticFonts = classLayout ? staticFontDeclarations(preamble) : null;
   const chineseScheme = chinese.scheme === 'chinese';
   const spacingDesignBaseline = staticFonts?.font?.baseline ??
     (zihaoSize !== null ? zihaoSize * 1.2 : standardBaseline);
@@ -1759,7 +1761,7 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   // The class files set \parindent to 1em of the class normalsize when
   // twocolumn is active; the ctex scheme computes its own indent later.
   const twocolumn = specialized ? specialized.pageLayout.twocolumn
-    : stockXe ? options.includes('twocolumn')
+    : stockOptions ? options.includes('twocolumn')
     : options.findLast(option=>/^(?:onecolumn|twocolumn)$/.test(option))==='twocolumn';
   if (twocolumn && !chinese.enabled && classGroup && classGroup !== 'minimal' && !specialized) indent = metrics.normal;
   // KOMA-Script sets \parindent to 1em of \normalsize for every class size,
@@ -1780,14 +1782,14 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const pageStyleCommand = [...preamble.matchAll(/\\pagestyle\s*\{([^}]*)\}/g)].at(-1);
   const headings = classGroup && classGroup !== 'minimal' && !letter
     ? headingParameters(baseClassName, metrics, komaText) : null;
-  const titleStyles=engine==='xelatex'&&headings?xeHeadingStyles(preamble,headings,metrics):null;
+  const titleStyles=classLayout&&headings?xeHeadingStyles(preamble,headings,metrics):null;
   const pageLayout = specialized ? { ...specialized.pageLayout, authoritative: classSizeAuthoritative }
-    : classPageLayout(baseClassName, effectiveClassSize, metrics, options, classSizeAuthoritative, stockXe,twocolumn);
+    : classPageLayout(baseClassName, effectiveClassSize, metrics, options, classSizeAuthoritative, stockOptions,twocolumn);
   const geometryClass=specialized ? null : classPageMetrics(baseClassName,effectiveClassSize);
   // KOMA, letter, memoir, NTG, mw and tufte classes own their page furniture;
   // geometry.sty inherits it instead of the standard-class stock registers.
   const ownsPage = ['koma','letter','memoir','ntg','mw','tufte'].includes(classGroup);
-  const classRegisters = engine==='xelatex'&&classSizeAuthoritative&&ownsPage
+  const classRegisters = classLayout&&classSizeAuthoritative&&ownsPage
     ? classPageRegisters(preamble) : null;
   const ownedRegisters = classRegisters&&!classRegisters.diagnostics.length ? classRegisters : null;
   const pt=value=>value/65536;
@@ -1812,7 +1814,7 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     Object.defineProperty(pageLayout,'marginparWidth',{value:marginparWidth,enumerable:false,configurable:true,writable:true});
     Object.defineProperty(pageLayout,'marginparSep',{value:marginparSep,enumerable:false,configurable:true,writable:true});
   }
-  const geometry=engine==='xelatex'&&classSizeAuthoritative&&(geometryClass||ownedRegisters||specialized)&&
+  const geometry=classLayout&&classSizeAuthoritative&&(geometryClass||ownedRegisters||specialized)&&
     xeGeometryRegisters(preamble,{
       ...pageLayout,
       ...(ownedRegisters
@@ -1838,7 +1840,7 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   // when no geometry provider does; their derived registers replace the
   // display page layout. A model that cannot certify the class layout keeps
   // the display fallback.
-  if(engine==='xelatex'&&classSizeAuthoritative&&!geometry&&!specialized){
+  if(classLayout&&classSizeAuthoritative&&!geometry&&!specialized){
     if(ownedRegisters){}
     else{
       const registers = classRegisters ?? classPageRegisters(preamble);
@@ -1847,14 +1849,14 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
         classGroup==='ntg'||classGroup==='mw'||classGroup==='tufte') classSizeAuthoritative=false;
     }
   }
-  if(engine==='xelatex'&&classSizeAuthoritative&&pageLayout.footSkip===undefined&&classGroup!=='minimal'){
+  if(classLayout&&classSizeAuthoritative&&pageLayout.footSkip===undefined&&classGroup!=='minimal'){
     const footSkip=ownedRegisters?pt(ownedRegisters.footSkip):
       geometry?.footSkip!==undefined?pt(geometry.footSkip):geometryClass?.footSkip;
     if(Number.isFinite(footSkip))pageLayout.footSkip=footSkip;
   }
   const twoside = pageLayout.twoside;
   const abstract = classSizeAuthoritative
-    ? abstractLayout(baseClassName, effectiveClassSize, metrics, size, options, pageLayout.twocolumn, linespread, indent, headings, stockXe)
+    ? abstractLayout(baseClassName, effectiveClassSize, metrics, size, options, pageLayout.twocolumn, linespread, indent, headings, stockOptions)
     : null;
   // amsclass executes \ExecuteOptions{leqno,...}; reqno is the only switch off.
   const mathOptions = classGroup === 'ams' && !options.includes('leqno') && !options.includes('reqno')
@@ -1903,7 +1905,7 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     // title block; report/book/extbook and an explicit titlepage option do not.
     // KOMA classes resolve their own default (scrartcl false, others true).
     titlepageEnabled: classSizeAuthoritative
-      ? (scrextendTitlepage(preamble) ?? (komaText ? komaText.titlepage : resolvedTitlepageOption(baseClassName, options, stockXe))) : false,
+      ? (scrextendTitlepage(preamble) ?? (komaText ? komaText.titlepage : resolvedTitlepageOption(baseClassName, options, stockOptions))) : false,
     // KOMA parskip modes replace the first-line indent with inter-paragraph
     // glue: half = .5\baselineskip, full = \baselineskip of the class size.
     ...(komaText && komaText.parskip !== 'off'
@@ -1934,7 +1936,8 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   // keep their exact shape, as the named-size maps already do.
   const headMetrics = ownedRegisters
     ? {headHeight: pt(ownedRegisters.headHeight), headSep: pt(ownedRegisters.headSep)}
-    : geometryClass ?? (CLASS_GROUPS[baseClassName] === 'ams' ? {headHeight: 8, headSep: 14} : null);
+    : (rawClassName === 'exam' && specialized?.geometry) ||
+      (geometryClass ?? (CLASS_GROUPS[baseClassName] === 'ams' ? {headHeight: 8, headSep: 14} : null));
   if (headMetrics) Object.defineProperties(pageLayout, {
     headHeight: {value: headMetrics.headHeight},
     headSep: {value: headMetrics.headSep},

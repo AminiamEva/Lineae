@@ -30,7 +30,7 @@ function propertiesPane(panel,session,redraw){
   const className=input(['文档类','Document class'],value(klass,1),{code:true,required:!!klass,readOnly:!klass});
   const classOptions=optionEditor(value(klass),['文档类选项','Class options']);
   const fields=[
-    ['title',['标题','Title'],2],['author',['作者','Author'],2],['date',['日期','Date'],0],
+    ['title',['标题','Title'],1],['author',['作者','Author'],1],['date',['日期','Date'],0],
     ['subtitle',['副标题','Subtitle'],0],['subject',['主题','Subject'],0],['keywords',['关键词','Keywords'],0],
   ].map(([name,label,lines])=>{
     const record=last(session,properties,name);
@@ -41,10 +41,10 @@ function propertiesPane(panel,session,redraw){
     ['pdftitle',['PDF 标题','PDF title'],'{}'],['pdfauthor',['PDF 作者','PDF author'],'{}'],
     ['pdfsubject',['PDF 主题','PDF subject'],'{}'],['pdfkeywords',['PDF 关键词','PDF keywords'],'{}'],
   ]});
-  const metadata=group(['标题信息','Title information'],fields[0].root,columns(fields[1].root,fields[2].root),
+  const metadata=group(['标题信息','Title information'],...fields.slice(0,3).map(field=>field.root),
     disclosure(['更多文档属性','More properties'],...fields.slice(3).map(field=>field.root)));
   applyForm(panel,session,redraw,[metadata,
-    group(['文档类','Document class'],className.root,disclosure(['文档类选项','Class options'],classOptions.root)),
+    group(['文档格式','Document format'],className.root,disclosure(['文档类选项','Class options'],classOptions.root)),
     ...(hyper||loaded(session,'hyperref')?[disclosure(['PDF 元数据与链接','PDF metadata and links'],pdf.root)]:[])],()=>{
     const changes=fields.map(field=>setting(session,properties,field.name,[field.control.value],field.record));
     if(klass)changes.push(session.change(properties,klass,[classOptions.read(),className.control.value]));
@@ -71,7 +71,17 @@ function fontPane(panel,session,redraw){
     family.control.oninput=update;
     update();
     const row=element('div','module-font-row');
-    row.append(bar(family.root,preview),disclosure(['字体选项','Font options'],columns(before.root,after.root)));
+    const options=element('div','module-form module-font-options');
+    options.id='module-font-options-'+command;
+    options.hidden=true;
+    options.append(before.root,after.root);
+    const toggle=button(['字体选项 · '+label[0],'Font options: '+label[1]],()=>{
+      options.hidden=!options.hidden;
+      toggle.setAttribute('aria-expanded',String(!options.hidden));
+    },{glyph:'settings',iconOnly:true});
+    toggle.setAttribute('aria-expanded','false');
+    toggle.setAttribute('aria-controls',options.id);
+    row.append(family.root,preview,toggle,options);
     return {command,record,family,before,after,row};
   });
   const globals=last(session,fonts,'defaultfontfeatures');

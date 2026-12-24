@@ -18,14 +18,15 @@ const command=field('command','命令名','Command name');
 const heading=field('required','标题','Title');
 
 const packageGroups=[
-  [['数学','Mathematics'],'amsmath amssymb amsthm amsfonts mathtools unicode-math bm mathrsfs siunitx physics'],
-  [['页面','Page layout'],'geometry fancyhdr setspace titlesec multicol'],
-  [['字体与语言','Fonts and languages'],'fontspec ctex babel polyglossia microtype'],
-  [['图片','Figures'],'graphicx float caption subcaption'],
-  [['表格','Tables'],'booktabs array tabularx longtable multirow makecell'],
+  [['数学','Mathematics'],'amsmath amssymb amsthm amsfonts mathtools unicode-math bm mathrsfs siunitx physics empheq thmtools'],
+  [['页面','Page layout'],'geometry fancyhdr setspace titlesec multicol tocloft footmisc parskip'],
+  [['字体与语言','Fonts and languages'],'fontspec ctex babel polyglossia microtype xeCJK fontenc'],
+  [['图片','Figures'],'graphicx float caption subcaption wrapfig svg adjustbox'],
+  [['表格','Tables'],'booktabs array tabularx longtable multirow makecell threeparttable colortbl xltabular tabularray'],
   [['绘图','Graphics'],'tikz pgfplots circuitikz tikz-cd chemfig mhchem'],
-  [['引用','References'],'hyperref cleveref biblatex natbib'],
-  [['代码','Code'],'listings minted algorithm2e algorithmicx'],
+  [['引用','References'],'hyperref cleveref biblatex natbib xurl bookmark xr csquotes cite'],
+  [['代码','Code'],'listings minted algorithm2e algorithmicx algorithm algpseudocode fancyvrb'],
+  [['长文档','Long documents'],'makeidx appendix imakeidx glossaries nomencl'],
   [['其他','Other'],'xcolor enumitem tcolorbox mdframed ulem pdfpages xparse etoolbox'],
 ];
 export const packageCatalog=packageGroups.flatMap(([label,names])=>names.split(' ').map(name=>({name,label})));

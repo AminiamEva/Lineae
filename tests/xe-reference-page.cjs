@@ -15,16 +15,19 @@ function createXeReferenceServer() {
     } catch { response.writeHead(404).end(); }
   });
 }
-async function openXeReference(page,url,options) {
-  await page.addInitScript(() => {
-    const pin = () => {document.documentElement.dataset.typesettingEngine = 'xelatex';};
+async function openEngineReference(page,url,engine,options) {
+  await page.addInitScript(engine => {
+    const pin = () => {document.documentElement.dataset.typesettingEngine = engine;};
     if (document.documentElement) pin();
     else document.addEventListener('readystatechange',pin,{once:true});
-  });
+  },engine);
   const response = await page.goto(url,options);
   const view = page.locator('.ProseMirror[data-paragraph-profile]').first();
   await view.waitFor({state:'attached'});
-  assert.equal(await view.getAttribute('data-paragraph-profile'),'xelatex');
+  assert.equal(await view.getAttribute('data-paragraph-profile'),engine);
   return response;
 }
-module.exports = {openXeReference,createXeReferenceServer};
+function openXeReference(page,url,options) {
+  return openEngineReference(page,url,'xelatex',options);
+}
+module.exports = {openXeReference,openEngineReference,createXeReferenceServer};

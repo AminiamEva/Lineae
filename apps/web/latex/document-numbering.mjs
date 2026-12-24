@@ -132,6 +132,29 @@ function listStartValue(node){
   return 1;
 }
 
+// exam.cls points are a half-integer counter (numbers and \half). A value the
+// model cannot evaluate is reported, not replaced with zero.
+function examPointValue(raw){
+  const text=String(raw??'').trim();
+  if(!text)return {value:0,raw:text,resolved:true};
+  let rest=text.replace(/\s+/g,''),value=0;
+  const token=/\d+(?:\.\d+)?|\\half/g;
+  let consumed='';
+  for(const match of rest.matchAll(token)){
+    consumed+=match[0];
+    value+=match[0]==='\\half'?0.5:Number(match[0]);
+  }
+  return consumed===rest?{value,raw:text,resolved:true}:{value:null,raw:text,resolved:false};
+}
+const EXAM_COUNTERS=['question','partno','subpart','subsubpart'];
+const EXAM_GREEK=['α','β','γ','δ','ε','ζ','η','θ','ι','κ','λ','μ','ν','ξ','o','π','ρ','σ','τ','υ','φ','χ','ψ','ω'];
+function examItemNumber(level,counters){
+  if(level===0)return String(counters.question??0);
+  if(level===1)return itemCounterText('alph',counters.partno??0);
+  if(level===2)return itemCounterText('roman',counters.subpart??0);
+  return EXAM_GREEK[(counters.subsubpart??0)-1]??String(counters.subsubpart??0);
+}
+
 // \qedhere moves the mark into the last math or list line; the tail symbol
 // must then stay off. It can live in a math block's source or in prose.
 function hasQedhere(node){
@@ -149,7 +172,10 @@ export function documentNumbers(doc){
  const preamble=doc.attrs?.layoutPreamble??'';
  const profile=counterProfile(preamble),headings=new Map(headingOutline(doc).map(item=>[item.position,item]));
  profile.proofName=resolveChineseProfile({preamble}).names.proofname??null;
- const counters=Object.assign({chapter:0,section:0,subsection:0,subsubsection:0,equation:0,figure:0,table:0},profile.initialCounters??{}),objects=new Map(),labels=[],subAssignments=new WeakMap();let appendix=false,algorithmOrdinal=0;
+ const counters=Object.assign({chapter:0,section:0,subsection:0,subsubsection:0,equation:0,figure:0,table:0,
+   question:0,partno:0,subpart:0,subsubpart:0,GlobalQCounter:0,QCounter:0},profile.initialCounters??{}),objects=new Map(),labels=[],subAssignments=new WeakMap();let appendix=false,algorithmOrdinal=0;
+ const examPoints={total:0,resolved:true,answers:[],questions:[]};
+ const examChoices=[];
  const floatTypes=Object.fromEntries(floatTypeConfiguration(preamble,{chapters:profile.chapters}).types);
  for(const [name,declaration] of Object.entries(floatTypes)){
   if(declaration.opaque)continue;
@@ -216,13 +242,40 @@ export function documentNumbers(doc){
    const variant=node.attrs?.listVariant;
    const ref=node.attrs?.enumitem?.ref??null;
    const pifont=variant?.kind==='pifont'?variant:null;
-   const ordered=node.type.name==='orderedList'&&(ref?.template!=null||Boolean(pifont?.auto));
-   listScopes.push({node,ordered,template:ref?.template??null,
+   const exam=variant?.kind==='exam'?variant:null;
+   const examChoicesVariant=variant?.kind==='exam-choices'?variant:null;
+   const ordered=node.type.name==='orderedList'&&(ref?.template!=null||Boolean(pifont?.auto)||Boolean(exam));
+   // exam's \list ... \usecounter{...} resets its counter when the scope opens.
+   if(exam&&EXAM_COUNTERS.includes(exam.counter))counters[exam.counter]=0;
+   listScopes.push({node,ordered,template:ref?.template??null,exam,
+     examChoices:examChoicesVariant,
      ordinal:listStartValue(node)-1,pifont,
      start:position+1,end:position+1+node.content.size});
   }else if((node.type.name==='listItem'||node.type.name==='descriptionItem')&&parent){
    const state=listScopes[listScopes.length-1];
-   if(state&&state.node===parent&&state.ordered&&node.attrs?.itemLabel==null){
+   if(state&&state.node===parent&&state.examChoices&&node.attrs?.itemLabel==null){
+    examChoices.push({mode:state.examChoices.mode,
+      command:node.attrs?.itemCommand??'\\choice',
+      correct:node.attrs?.choiceCorrect===true,position});
+   }else if(state&&state.node===parent&&state.exam&&node.attrs?.itemLabel==null){
+    const level=Number(state.exam.level)||0;
+    const counter=state.exam.counter??EXAM_COUNTERS[level];
+    counters[counter]=(counters[counter]??0)+1;
+    // \question resets nothing by itself; the nested list scopes reset their
+    // own counters via \usecounter when they open. A new part resets the
+    // smaller levels only if the author opens the corresponding scope.
+    const number=examItemNumber(level,counters);
+    const points=examPointValue(node.attrs?.itemPoints);
+    if(!points.resolved)examPoints.resolved=false;
+    if(points.resolved)examPoints.total+=points.value;
+    const recordPoints={points:points.value,pointsRaw:points.raw,pointsResolved:points.resolved};
+    examPoints.answers.push({level,number,...recordPoints});
+    if(level===0)examPoints.questions.push({number,...recordPoints});
+    current=record({number,title:'',kind:'exam-item',type:['question','part','subpart','subsubpart'][level],
+      anchor:number?`${['question','part','subpart','subsubpart'][level]}.${
+        level===0?number:[counters.question,counters.partno,counters.subpart,counters.subsubpart].slice(0,level+1).join('.')}`:null,
+      position,...recordPoints});
+   }else if(state&&state.node===parent&&state.ordered&&node.attrs?.itemLabel==null){
     // \item[explicit] prints the given label without stepping the counter.
     state.ordinal++;
     if(state.pifont){
@@ -234,6 +287,18 @@ export function documentNumbers(doc){
      current=record({number,title:'',kind:'item',type:'item',position,
        anchor:number?`item.${number}`:null});
     }
+   }
+  }
+  if(node.type.name==='blockquote'){
+   const saved=node.attrs?.environmentSource;
+   if(saved?.exerciseProvider==='qhas'&&['question','Mquestion'].includes(saved.name)){
+    counters.GlobalQCounter=(counters.GlobalQCounter??0)+1;
+    counters.QCounter=(counters.QCounter??0)+1;
+    const prefix=formatCounter('subsection',counters,profile,appendix);
+    const global=prefix?prefix+'.'+counters.GlobalQCounter:String(counters.GlobalQCounter);
+    current=record({number:String(counters.QCounter),title:'',kind:'exam-item',type:'question',
+      anchor:'q:'+global,position});
+    add('q:'+global,current);
    }
   }
   if(node.type.name==='counterDirective'){const declaration=counterDeclarationAt(node.attrs.expanded??node.attrs.latex,0);if(declaration)applyCounterDeclaration(profile,counters,declaration);return false;}
@@ -250,6 +315,8 @@ export function documentNumbers(doc){
   }
   const heading=headings.get(position);
   if(heading){
+   // qhas.sty resets both question counters at every subsection.
+   if(heading.command==='subsection'){counters.GlobalQCounter=0;counters.QCounter=0;}
    if(heading.number){
     const changed=new Set([heading.command,...({chapter:['section','subsection','subsubsection'],section:['subsection','subsubsection'],subsection:['subsubsection']}[heading.command]??[])]);
     Object.assign(counters,heading.counters);
@@ -470,7 +537,7 @@ export function documentNumbers(doc){
      else add(node.attrs.key,current.kind==='label'?{...current,position}:current);
    }
  });
- const result={profile,headings,objects,labels};cache.set(doc,result);return result;
+ const result={profile,headings,objects,labels,examPoints,examChoices};cache.set(doc,result);return result;
 }
 
 // Page numbering for book/report: frontmatter roman, mainmatter arabic restart.

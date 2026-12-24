@@ -1,0 +1,255 @@
+// Representative authored uses of the common and specialized packages.
+export const commonPackageSpecimens = {
+  "amsmath": {
+    "body": "\\begin{align}a&=1\\\\b&=2\\end{align}"
+  },
+  "amssymb": {
+    "body": "$\\varnothing\\subseteq\\mathbb{N}$"
+  },
+  "amsthm": {
+    "setup": "\\newtheorem{claim}{Claim}",
+    "body": "\\begin{claim}A claim.\\end{claim}\\begin{proof}A proof.\\end{proof}"
+  },
+  "mathtools": {
+    "body": "\\[a\\coloneqq\\begin{dcases}x&x>0\\\\0&x=0\\end{dcases}\\]"
+  },
+  "bm": {
+    "body": "$\\bm{\\alpha}_i+\\bm{x}$"
+  },
+  "empheq": {
+    "body": "\\begin{empheq}[box=\\fbox]{align}a&=1\\\\b&=2\\end{empheq}"
+  },
+  "thmtools": {
+    "before": "\\usepackage{amsthm}",
+    "setup": "\\declaretheorem[name=Claim]{claim}",
+    "body": "\\begin{claim}A numbered claim.\\end{claim}"
+  },
+  "mathrsfs": {
+    "body": "$\\mathscr{A}\\neq\\mathcal{A}$"
+  },
+  "geometry": {
+    "opt": "margin=24mm",
+    "body": "A wider measure after the margin settings."
+  },
+  "fancyhdr": {
+    "setup": "\\pagestyle{fancy}\\fancyhead[L]{Sample header}",
+    "body": "Page with a configured header."
+  },
+  "enumitem": {
+    "body": "\\begin{enumerate}[label=\\alph*)]\\item First\\item Second\\end{enumerate}"
+  },
+  "setspace": {
+    "body": "\\begin{spacing}{1.5}Spaced paragraph.\\par Another paragraph.\\end{spacing}"
+  },
+  "microtype": {
+    "opt": "protrusion=true",
+    "body": "Punctuation reaches an optical margin."
+  },
+  "xcolor": {
+    "opt": "dvipsnames",
+    "body": "\\textcolor{RoyalBlue}{Blue text} and \\colorbox{yellow!30}{background}."
+  },
+  "titlesec": {
+    "setup": "\\titleformat{\\section}{\\large\\bfseries}{\\thesection}{1em}{}",
+    "body": "\\section{Styled heading}Body text."
+  },
+  "tocloft": {
+    "setup": "\\setlength{\\cftsecindent}{12pt}",
+    "body": "\\tableofcontents\\section{Listed heading}Body text."
+  },
+  "multicol": {
+    "body": "\\begin{multicols}{2}First column.\\columnbreak Second column.\\end{multicols}"
+  },
+  "footmisc": {
+    "opt": "hang",
+    "body": "Text with a footnote.\\footnote{A hanging note wraps to another line when it needs additional space.}"
+  },
+  "parskip": {
+    "opt": "skip=8pt",
+    "body": "First paragraph.\n\nSecond paragraph."
+  },
+  "graphicx": {
+    "body": "\\includegraphics[width=25mm]{probe-asset.pdf}"
+  },
+  "float": {
+    "body": "\\begin{figure}[H]\\centering\\rule{18mm}{5mm}\\caption{A fixed drawing}\\end{figure}"
+  },
+  "caption": {
+    "setup": "\\captionsetup{labelfont=bf}",
+    "body": "\\begin{figure}\\rule{18mm}{5mm}\\caption{Formatted legend}\\end{figure}"
+  },
+  "subcaption": {
+    "body": "\\begin{figure}\\begin{subfigure}{.4\\linewidth}\\rule{15mm}{4mm}\\caption{Left}\\end{subfigure}\\begin{subfigure}{.4\\linewidth}\\rule{15mm}{4mm}\\caption{Right}\\end{subfigure}\\caption{Pair}\\end{figure}"
+  },
+  "tikz": {
+    "body": "\\begin{tikzpicture}\\draw[blue] (0,0) rectangle (1.2,.5);\\end{tikzpicture}"
+  },
+  "pgfplots": {
+    "setup": "\\pgfplotsset{compat=1.18}",
+    "body": "\\begin{tikzpicture}\\begin{axis}[width=55mm,height=40mm]\\addplot coordinates{(0,0)(1,2)(2,3)};\\end{axis}\\end{tikzpicture}"
+  },
+  "wrapfig": {
+    "before": "\\usepackage{graphicx}",
+    "body": "\\begin{wrapfigure}{r}{25mm}\\includegraphics[width=22mm]{probe-asset.pdf}\\end{wrapfigure}Text flows around the selected image. More text wraps to show the width beside the picture."
+  },
+  "pdfpages": {
+    "body": "\\includepdf[pages=1]{probe-asset.pdf}"
+  },
+  "svg": {
+    "body": "\\includesvg[inkscape=false,inkscapelatex=false,width=25mm]{probe}"
+  },
+  "adjustbox": {
+    "body": "\\adjustbox{max width=30mm,frame}{A framed and sized line of text.}"
+  },
+  "booktabs": {
+    "body": "\\begin{tabular}{lr}\\toprule Label & Value\\\\\\midrule Item & 7\\\\\\bottomrule\\end{tabular}"
+  },
+  "array": {
+    "body": "\\begin{tabular}{>{\\bfseries}m{25mm}r}Name & 7\\\\Other & 8\\end{tabular}"
+  },
+  "tabularx": {
+    "body": "\\begin{tabularx}{.85\\linewidth}{Xr}A flexible column & 7\\\\Another entry & 12\\end{tabularx}"
+  },
+  "longtable": {
+    "body": "\\begin{longtable}{lr}Name & Value\\\\\\endfirsthead Name & Value\\\\\\endhead Item & 7\\\\Other & 9\\end{longtable}"
+  },
+  "multirow": {
+    "body": "\\begin{tabular}{ll}\\multirow{2}{*}{Group} & First\\\\ & Second\\end{tabular}"
+  },
+  "makecell": {
+    "body": "\\begin{tabular}{lr}\\makecell{First\\\\Second} & 7\\end{tabular}"
+  },
+  "threeparttable": {
+    "body": "\\begin{threeparttable}\\caption{Table with a note}\\begin{tabular}{lr}Item\\tnote{a} & 7\\end{tabular}\\begin{tablenotes}\\item[a] Details.\\end{tablenotes}\\end{threeparttable}"
+  },
+  "colortbl": {
+    "body": "\\begin{tabular}{lr}\\rowcolor[gray]{.85}Caption & 1\\\\Plain & 2\\end{tabular}"
+  },
+  "xltabular": {
+    "body": "\\begin{xltabular}{.85\\linewidth}{Xr}Name & Value\\\\\\endhead Flexible long table & 7\\end{xltabular}"
+  },
+  "tabularray": {
+    "body": "\\begin{tblr}{colspec={Xr},row{1}={font=\\bfseries}}Name & Value\\\\Flexible cell & 7\\end{tblr}"
+  },
+  "hyperref": {
+    "opt": "hidelinks",
+    "body": "\\section{Target}\\label{sec:target}See \\autoref{sec:target}. \\href{https://example.invalid/}{Link}."
+  },
+  "cleveref": {
+    "before": "\\usepackage{hyperref}",
+    "body": "\\section{Target}\\label{sec:target}See \\cref{sec:target}."
+  },
+  "biblatex": {
+    "opt": "backend=biber",
+    "setup": "\\addbibresource{samples.bib}",
+    "body": "See \\autocite{sample}.\\printbibliography"
+  },
+  "natbib": {
+    "body": "\\citet{sample} and \\citep{sample}.\\begin{thebibliography}{1}\\bibitem[Example(2025)]{sample} Ada Example. \\emph{Sample article}. 2025.\\end{thebibliography}"
+  },
+  "xurl": {
+    "body": "\\url{https://example.invalid/verylongidentifier000000000000000000000000000000000000000000000000000000}"
+  },
+  "bookmark": {
+    "before": "\\usepackage{hyperref}",
+    "body": "\\hypertarget{target}{Bookmark content.}\\bookmark[dest=target,level=1]{Example bookmark}"
+  },
+  "xr": {
+    "setup": "\\externaldocument[remote-]{other}",
+    "body": "See Equation \\ref{remote-eq}."
+  },
+  "csquotes": {
+    "before": "\\usepackage[english]{babel}",
+    "body": "\\enquote{Outer quote with \\enquote{an inner quote}.}"
+  },
+  "cite": {
+    "body": "A cluster \\cite{c,a,b}.\\begin{thebibliography}{3}\\bibitem{a} Sample A.\\bibitem{b} Sample B.\\bibitem{c} Sample C.\\end{thebibliography}"
+  },
+  "ctex": {
+    "opt": "fontset=fandol",
+    "body": "中文段落。English and 中文。"
+  },
+  "babel": {
+    "opt": "english",
+    "body": "\\selectlanguage{english}\\foreignlanguage{english}{Language-scoped text.}"
+  },
+  "fontspec": {
+    "setup": "\\setmainfont{lmroman10-regular.otf}",
+    "body": "Latin Modern in a chosen OpenType font."
+  },
+  "xeCJK": {
+    "setup": "\\setCJKmainfont{FandolSong-Regular.otf}",
+    "body": "中文间距与标点。English 混排。"
+  },
+  "polyglossia": {
+    "setup": "\\setmainlanguage{english}",
+    "body": "\\textenglish{Language-scoped text.}"
+  },
+  "unicode-math": {
+    "setup": "\\setmathfont{latinmodern-math.otf}",
+    "body": "$\\symbb{R}\\ni\\symbf{x}$"
+  },
+  "fontenc": {
+    "opt": "T1",
+    "body": "Legacy font encoding supports \\'{e}."
+  },
+  "listings": {
+    "body": "\\begin{lstlisting}[language=Python,numbers=left]\nprint('package probe')\n\\end{lstlisting}"
+  },
+  "algorithm": {
+    "body": "\\begin{algorithm}\\caption{Small procedure}\\label{alg:sample}Procedure body.\\end{algorithm}"
+  },
+  "algpseudocode": {
+    "body": "\\begin{algorithmic}[1]\\State $x\\gets 1$\\If{$x>0$}\\State $x\\gets x+1$\\EndIf\\end{algorithmic}"
+  },
+  "minted": {
+    "body": "\\begin{minted}{python}\nprint('package probe')\n\\end{minted}"
+  },
+  "algorithm2e": {
+    "opt": "ruled",
+    "body": "\\begin{algorithm}\\KwData{An input value}\\KwResult{An output value}Set $x$ to 1\\;\\caption{Small procedure}\\end{algorithm}"
+  },
+  "fancyvrb": {
+    "body": "\\begin{Verbatim}[numbers=left]\n    indent % retain this character\n\\end{Verbatim}"
+  },
+  "tcolorbox": {
+    "body": "\\begin{tcolorbox}[title=Sample box,colback=blue!5]Box content.\\end{tcolorbox}"
+  },
+  "siunitx": {
+    "body": "Speed is \\qty{2.5}{\\metre\\per\\second}."
+  },
+  "mhchem": {
+    "opt": "version=4",
+    "body": "\\ce{2H2 + O2 -> 2H2O}"
+  },
+  "chemfig": {
+    "body": "\\chemfig{H-O-H}"
+  },
+  "circuitikz": {
+    "body": "\\begin{circuitikz}\\draw (0,0) to[R,l=$R$] (2,0);\\end{circuitikz}"
+  },
+  "tikz-cd": {
+    "body": "\\begin{tikzcd}A\\arrow[r,\"f\"] & B\\end{tikzcd}"
+  },
+  "makeidx": {
+    "setup": "\\makeindex",
+    "body": "Indexed sample\\index{sample}.\\printindex"
+  },
+  "appendix": {
+    "opt": "toc,title",
+    "body": "\\begin{appendices}\\section{Supplement}Additional detail.\\end{appendices}"
+  },
+  "imakeidx": {
+    "opt": "noautomatic",
+    "setup": "\\makeindex[name=terms,title={Terms}]",
+    "body": "Indexed sample\\index[terms]{sample}.\\printindex[terms]"
+  },
+  "glossaries": {
+    "setup": "\\makenoidxglossaries\\newglossaryentry{sample}{name={sample},description={an example}}",
+    "body": "\\gls{sample} expands on first use. \\printnoidxglossaries"
+  },
+  "nomencl": {
+    "setup": "\\makenomenclature",
+    "body": "A length $L$.\\nomenclature{$L$}{Length}\\printnomenclature"
+  }
+};

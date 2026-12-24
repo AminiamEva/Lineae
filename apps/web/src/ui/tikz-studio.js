@@ -1,5 +1,8 @@
 import {placeWindowClose} from './window-controls.mjs';
 import {tikzRuntime} from '../typesetting/engine-resolution.mjs';
+import {eolOf} from '../../latex/eol.mjs';
+import {packageDeclarations} from '../../latex/packages.mjs';
+import {staticCommands} from '../../latex/source-structure.mjs';
 // General TikZ studio: code left, real TeX/TikZ SVG right.  The renderer is
 // mp-tikz-wasm (LGPL-3.0-or-later), loaded lazily from a local vendor copy.
 import { t } from './i18n.mjs';
@@ -269,6 +272,45 @@ export function tikzStagingFromPreamble(preamble = '') {
     .replace(/\\begin\{document\}/g, '')
     .replace(/\\end\{document\}/g, '');
   return splitTikzFragment(cleaned).blocks.map(filterStagingBlock).filter(Boolean).join('\n');
+}
+
+// Only edit the incoming declarations. Existing library commands can be
+// interleaved with styles, comments or macros that must stay in place.
+export function tikzPreambleAddition(before, declarations) {
+  if (!declarations.trim()) return '';
+  const eol = eolOf(before);
+  const loaded = source => packageDeclarations(source).some(pkg =>
+    pkg.scope === 'document' && (pkg.name === 'tikz' || pkg.name === 'circuitikz'));
+  const libraries = new Set();
+  let needsTikz = false;
+  function filterLibraries(source, incoming = false) {
+    let result = '', cursor = 0;
+    for (const {value, index, end} of staticCommands(source)) {
+      if (incoming && /^\\(?:usetikzlibrary|usegdlibrary|tikz\w*)$/.test(value)) needsTikz = true;
+      if (value !== '\\usetikzlibrary') continue;
+      const match = /^\s*\{([a-zA-Z0-9.,\s_-]+)\}/.exec(source.slice(end));
+      if (!match) continue;
+      const names = match[1].split(',').map(name => name.trim()).filter(Boolean);
+      const added = [...new Set(names)].filter(name => !libraries.has(name));
+      for (const name of added) libraries.add(name);
+      if (added.length === names.length) continue;
+      result += source.slice(cursor, index);
+      if (added.length) result += '\\usetikzlibrary{' + added.join(',') + '}';
+      cursor = end + match[0].length;
+    }
+    return result + source.slice(cursor);
+  }
+  filterLibraries(before);
+  let staged = filterLibraries(declarations, true);
+  if (loaded(before)) {
+    for (const {scope,from,to} of packageDeclarations(staged,{includeLoadInputs:true}).reverse()) {
+      if (scope === 'document' && /^\\(?:usepackage|RequirePackage)\s*\{\s*tikz\s*\}$/.test(staged.slice(from,to)))
+        staged = staged.slice(0,from) + staged.slice(to);
+    }
+  } else if (before && needsTikz && !loaded(staged)) {
+    staged = '\\usepackage{tikz}' + eol + staged;
+  }
+  return staged.trim().replace(/\r?\n/g, eol);
 }
 
 export function openTikzStudio({ onInsert, initialLibraries, initialBody } = {}) {
