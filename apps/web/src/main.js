@@ -3151,7 +3151,7 @@ function reportCjkPrecision(family) {
 }
 if(!nativeOnlyAcceptance())typesetPagination=installTypesetPagination(documentPage,paper,metaBar,editor,getTypesettingProfile(activeEngine),reportCjkPrecision);
 typesetPagination?.setTableContinuation(config.value.interface.continuedTables);
-window.addEventListener('lineae-image-layout',()=>{typesetPagination?.refresh();syncImageTab?.();});
+window.addEventListener('lineae-image-layout',()=>{typesetPagination?.refresh();syncImageTab?.({activateRibbon:false});});
 function source() {
   if(projectDocument.composition)return projectExplorer.model.file(projectDocument.composition.rootId).draft;
   if(verifiedRichSource?.doc===editor.state.doc&&verifiedRichSource.text===importedSource)return importedSource;
@@ -8698,7 +8698,7 @@ function updateSelectedSubfigureAttrs(patch){
   const updated=editor.state.doc.nodeAt(selection.from);
   subfigurePanel?.setValues(updated?.type.name==='documentImage'?updated.attrs:null);
 }
-function syncImageTab(){
+function syncImageTab({activateRibbon=true}={}){
   if(!imageTab)return;
   const found=sourceView.hidden ? currentImageSelection() : null;
   imageSelection=found?.position??null;
@@ -8714,7 +8714,7 @@ function syncImageTab(){
   if(showSubfigure){
     subfigurePanel?.setValues(found.node.attrs);
     imagePanel.setGroupMode(false);
-    if(ribbon.dataset.ribbonPage!=='subfigure'&&ribbon.dataset.ribbonPage!=='headerFooter')selectGroup('subfigure');
+    if(activateRibbon&&ribbon.dataset.ribbonPage!=='subfigure'&&ribbon.dataset.ribbonPage!=='headerFooter')selectGroup('subfigure');
     return;
   }
   subfigurePanel?.setValues(null);
@@ -8726,7 +8726,7 @@ function syncImageTab(){
     imagePanel.setPath(t(subSel.childCount+' 张子图',subSel.childCount+' subfigures'));
     imagePanel.setGroupMode(true);
     imagePanel.setGroupState('ungroup');
-    if(ribbon.dataset.ribbonPage!=='image' && ribbon.dataset.ribbonPage!=='headerFooter')selectGroup('image');
+    if(activateRibbon&&ribbon.dataset.ribbonPage!=='image' && ribbon.dataset.ribbonPage!=='headerFooter')selectGroup('image');
     return;
   }
 
@@ -8747,15 +8747,15 @@ function syncImageTab(){
       textWidth,
     });
     imagePanel.setGroupState('none');
-    if(ribbon.dataset.ribbonPage!=='image' && ribbon.dataset.ribbonPage!=='headerFooter')selectGroup('image');
+    if(activateRibbon&&ribbon.dataset.ribbonPage!=='image' && ribbon.dataset.ribbonPage!=='headerFooter')selectGroup('image');
   }else if(selectedImages.length>=2){
     imagePanel.setMultiSelection(selectedImages.length);
     imagePanel.setGroupState(multi.length>=2?'group':'none');
-    if(ribbon.dataset.ribbonPage!=='image' && ribbon.dataset.ribbonPage!=='headerFooter')selectGroup('image');
+    if(activateRibbon&&ribbon.dataset.ribbonPage!=='image' && ribbon.dataset.ribbonPage!=='headerFooter')selectGroup('image');
   }else{
     imagePanel.setMultiSelection(0);
     imagePanel.setGroupState('none');
-    if(ribbon.dataset.ribbonPage==='image'||ribbon.dataset.ribbonPage==='subfigure')selectGroup('home');
+    if(activateRibbon&&(ribbon.dataset.ribbonPage==='image'||ribbon.dataset.ribbonPage==='subfigure'))selectGroup('home');
   }
 }
 editor.on('selectionUpdate',syncImageTab);
