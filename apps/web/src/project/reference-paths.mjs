@@ -294,6 +294,20 @@ export function graphicsReferenceConfiguration(preamble='',{engine='xelatex',own
   };
 }
 
+// Directory a newly inserted figure belongs to. The first literal
+// \graphicspath entry (relative to the owning file) wins, mirroring the order
+// TeX searches; without a usable entry the project root is used. A dynamic
+// declaration is not guessed: its figures stay at the root.
+export function graphicsOutputDirectory(preamble='',{ownerPath=null}={}) {
+  const config=graphicsReferenceConfiguration(preamble,{ownerPath});
+  if(!config.graphicspath?.length)return '';
+  for(const entry of config.graphicspath){
+    const directory=projectGraphicsDirectory(entry,ownerPath);
+    if(directory!==null)return directory;
+  }
+  return '';
+}
+
 function assetExists(assets,path) {
   if(typeof assets==='function')return Boolean(assets(path));
   if(assets instanceof Map||assets instanceof Set)return assets.has(path);

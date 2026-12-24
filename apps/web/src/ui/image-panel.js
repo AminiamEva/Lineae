@@ -133,17 +133,16 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
   const wrapCenteringField=document.createElement('label');wrapCenteringField.className='image-check';
   const wrapCentering=document.createElement('input');wrapCentering.type='checkbox';
   wrapCentering.setAttribute('aria-label',t('环绕内居中','Center in wrap'));
-  const wrapCenteringCaption=document.createElement('span');labelText(wrapCenteringCaption,'环绕内居中\\centering','Center in wrap \\centering');
+  const wrapCenteringCaption=document.createElement('span');labelText(wrapCenteringCaption,'环绕内居中','Center in wrap');
   wrapCenteringField.append(wrapCentering,wrapCenteringCaption);
   const wrapSideField=document.createElement('label');wrapSideField.className='image-field';
   const wrapSideCaption=document.createElement('span');labelText(wrapSideCaption,'环绕方向','Wrap side');
   const wrapSide=document.createElement('select');wrapSide.setAttribute('aria-label',t('环绕方向','Wrap side'));
   wrapSide.append(new Option(t('右侧','Right'),'r'),new Option(t('左侧','Left'),'l'),new Option(t('内侧','Inside'),'i'),new Option(t('外侧','Outside'),'o'));
   wrapSideField.append(wrapSideCaption,wrapSide);
-  const wrapWidthField=document.createElement('label');wrapWidthField.className='image-field';
-  const wrapWidthCaption=document.createElement('span');labelText(wrapWidthCaption,'环绕宽度','Wrap width');
-  const wrapWidth=document.createElement('input');wrapWidth.type='text';wrapWidth.value='0.4\\textwidth';wrapWidth.setAttribute('aria-label',t('环绕宽度','Wrap width'));
-  wrapWidthField.append(wrapWidthCaption,wrapWidth);
+  const wrapWidth=numberUnit('环绕宽度','Wrap width');
+  const wrapWidthField=wrapWidth.field;
+  wrapWidthField.classList.add('image-wrap-width');
   const wrapOverhangField=document.createElement('label');wrapOverhangField.className='image-field';
   const wrapOverhangCaption=document.createElement('span');labelText(wrapOverhangCaption,'伸出量','Overhang');
   const wrapOverhang=document.createElement('input');wrapOverhang.type='text';wrapOverhang.placeholder='0pt';wrapOverhang.setAttribute('aria-label',t('伸出量','Overhang'));
@@ -225,7 +224,7 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
   let multiCount=0,groupingState='none';
   const ribbonGroups=buildRibbonGroups(panel,[
     {id:'image-transform',zh:'基础变换',en:'Transform',iconName:'image',width:330,body:basicRows},
-    {id:'image-layout',zh:'布局与题注',en:'Layout & caption',iconName:'layout',width:560,body:layoutRows},
+    {id:'image-layout',zh:'布局与题注',en:'Layout & caption',iconName:'layout',width:614,body:layoutRows},
     {id:'image-appearance',zh:'裁剪与外观',en:'Crop & appearance',iconName:'settings',width:300,body:appearanceGrid},
     {id:'image-spacing',zh:'全局图片间距',en:'Global image spacing',iconName:'paragraph',width:220,body:spacingBody},
     {id:'image-grouping',zh:'子图',en:'Subfigure',iconName:'image',width:190,body:groupingBody},
@@ -237,8 +236,9 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
   });
   const groupingGroups=ribbonGroups.filter(state=>state.id!=='image-grouping');
   const perImageGroups=ribbonGroups.filter(state=>state.id==='image-transform'||state.id==='image-appearance');
-  const wrapControls=[wrapEnabled,wrapCentering,wrapSide,wrapWidth,wrapOverhang,wrapLines];
-  const wrapDetails=[wrapCentering,wrapSide,wrapWidth,wrapOverhang,wrapLines];
+  const wrapWidthControls=[wrapWidth.number,wrapWidth.unit];
+  const wrapControls=[wrapEnabled,wrapCentering,wrapSide,...wrapWidthControls,wrapOverhang,wrapLines];
+  const wrapDetails=[wrapCentering,wrapSide,...wrapWidthControls,wrapOverhang,wrapLines];
   function setGroupMode(enabled){
     const changed=groupMode!==Boolean(enabled);
     groupMode=Boolean(enabled);
@@ -282,19 +282,25 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
   setGroupState('none');
 
   function setPath(value){path.textContent=value||'';}
+  function assignDimension(control,value){
+    const parsed=dimensions(value);
+    if(document.activeElement!==control.number)control.number.value=parsed.number;
+    control.unit.value=parsed.unit;
+    syncUnitMax(control);
+  }
   function setDimensions(widthValue,wrapValue){
-    const w=dimensions(widthValue);
-    width.number.value=w.number;
-    width.unit.value=w.unit;
-    if(wrapValue!==undefined)wrapWidth.value=wrapValue;
+    assignDimension(width,widthValue);
+    if(wrapValue!==undefined)assignDimension(wrapWidth,wrapValue);
   }
   let metrics={naturalWidth:0,naturalHeight:0,textWidth:0};
   const cmToPx=37.7952755906;
+  const relativeUnits=new Set(['\\textwidth','\\linewidth','\\columnwidth']);
+  function syncUnitMax(control){control.number.max=relativeUnits.has(control.unit.value)?'1':'';}
   function pxFromValue(number,unit){
     if(number==='')return null;
     const value=Number(number);
     if(!Number.isFinite(value))return null;
-    if(unit==='\\textwidth'||unit==='\\linewidth'||unit==='\\columnwidth')return metrics.textWidth?value*metrics.textWidth:null;
+    if(relativeUnits.has(unit))return metrics.textWidth?value*metrics.textWidth:null;
     if(unit==='cm')return value*cmToPx;
     if(unit==='mm')return value*cmToPx/10;
     if(unit==='pt')return value*96/72.27;
@@ -304,7 +310,7 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
   function valueFromPx(px,unit){
     if(!(px>0))return '';
     let value;
-    if(unit==='\\textwidth'||unit==='\\linewidth'||unit==='\\columnwidth'){
+    if(relativeUnits.has(unit)){
       if(!metrics.textWidth)return '';
       value=px/metrics.textWidth;
     }else if(unit==='cm')value=px/cmToPx;
@@ -314,6 +320,22 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
     else return '';
     return String(Math.round(value*1000)/1000);
   }
+  function widthLimit(unit){
+    if(relativeUnits.has(unit))return 1;
+    if(!(metrics.textWidth>0))return Infinity;
+    if(unit==='cm')return metrics.textWidth/cmToPx;
+    if(unit==='mm')return metrics.textWidth*10/cmToPx;
+    if(unit==='pt')return metrics.textWidth*72.27/96;
+    if(unit==='in')return metrics.textWidth/96;
+    return Infinity;
+  }
+  function clampWidthNumber(number,unit){
+    const value=Number(number);
+    if(!Number.isFinite(value))return number;
+    const limit=widthLimit(unit);
+    if(value<=limit+1e-9)return number;
+    return String(Math.floor(limit*1000)/1000);
+  }
   function syncAspect(changed){
     if(!keep.checked)return null;
     const {naturalWidth,naturalHeight}=metrics;
@@ -321,19 +343,40 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
     if(changed==='scale'){
       const percent=Number(scale.value);
       if(!(percent>0))return null;
-      const widthValue=valueFromPx(naturalWidth*percent/100,width.unit.value);
-      const heightValue=valueFromPx(naturalHeight*percent/100,height.unit.value);
-      if(widthValue===''||heightValue==='')return null;
+      let widthPx=naturalWidth*percent/100;
+      let widthValue=valueFromPx(widthPx,width.unit.value);
+      if(widthValue==='')return null;
+      const clamped=clampWidthNumber(widthValue,width.unit.value);
+      let effectivePercent=percent===100?null:String(percent/100);
+      if(clamped!==widthValue){
+        widthValue=clamped;
+        widthPx=pxFromValue(widthValue,width.unit.value);
+        if(!(widthPx>0))return null;
+        const percentValue=Math.round(widthPx/naturalWidth*100);
+        scale.value=String(percentValue);scaleOutput.textContent=scale.value+'%';
+        effectivePercent=percentValue===100?null:String(percentValue/100);
+      }
+      const heightValue=valueFromPx(widthPx/(naturalWidth/naturalHeight),height.unit.value);
+      if(heightValue==='')return null;
       width.number.value=widthValue;height.number.value=heightValue;
-      return {width:widthValue+width.unit.value,height:heightValue+height.unit.value,scale:percent===100?null:String(percent/100)};
+      return {width:widthValue+width.unit.value,height:heightValue+height.unit.value,scale:effectivePercent};
     }
     const aspect=naturalWidth/naturalHeight;
     if(changed==='height'){
       const heightPx=pxFromValue(height.number.value,height.unit.value);
       if(!(heightPx>0))return null;
-      const widthPx=heightPx*aspect;
-      const widthValue=valueFromPx(widthPx,width.unit.value);
+      let widthPx=heightPx*aspect;
+      let widthValue=valueFromPx(widthPx,width.unit.value);
       if(widthValue==='')return null;
+      const clamped=clampWidthNumber(widthValue,width.unit.value);
+      if(clamped!==widthValue){
+        widthValue=clamped;
+        widthPx=pxFromValue(widthValue,width.unit.value);
+        if(!(widthPx>0))return null;
+        const heightValue=valueFromPx(widthPx/aspect,height.unit.value);
+        if(heightValue==='')return null;
+        height.number.value=heightValue;
+      }
       const percent=Math.round(widthPx/naturalWidth*100);
       width.number.value=widthValue;
       scale.value=String(percent);scaleOutput.textContent=scale.value+'%';
@@ -353,9 +396,8 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
     attrs=next;
     if(!next)return;
     setPath(next.path);
-    const w=dimensions(next.width), h=dimensions(next.height);
-    width.number.value=w.number;width.unit.value=w.unit;
-    height.number.value=h.number;height.unit.value=h.unit;
+    assignDimension(width,next.width);
+    assignDimension(height,next.height);
     scale.value=next.scale?String(Math.round(Number(next.scale)*100)):'100';scaleOutput.textContent=scale.value+'%';
     angle.value=next.angle??'';
     origin.value=next.origin??'c';
@@ -376,7 +418,7 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
     wrapCentering.checked=Boolean(next.centered||next.align==='center');
     for(const control of wrapDetails)control.disabled=!next.wrap;
     wrapSide.value=next.wrapSide??'r';
-    wrapWidth.value=next.wrapWidth??'0.4\\textwidth';
+    assignDimension(wrapWidth,next.wrapWidth??'0.4\\textwidth');
     wrapOverhang.value=next.wrapOverhang??'';
     wrapLines.value=next.wrapLines??'';
     border.checked=Boolean(next.border);
@@ -400,20 +442,36 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
     // shortcut: without text width metrics only same-unit values are comparable
     return w.unit===r.unit&&Number(w.number)>Number(r.number);
   }
+  function wrapWidthValue(){
+    return wrapWidth.number.value===''?'':wrapWidth.number.value+wrapWidth.unit.value;
+  }
   function updateDimension(which){
-    const number=which==='width'?width.number:height.number;
-    const unit=which==='width'?width.unit:height.unit;
+    const control=which==='width'?width:height;
+    const number=control.number, unit=control.unit;
+    syncUnitMax(control);
     if(number.value===''){update({[which]:null});return;}
+    if(which==='width'){
+      const clamped=clampWidthNumber(number.value,unit.value);
+      if(clamped!==number.value)number.value=clamped;
+    }
     const synced=syncAspect(which);
     const patch=synced??{[which]:number.value+unit.value};
-    if(which==='width'&&attrs?.wrap&&patch.width&&exceedsWrapWidth(patch.width,wrapWidth.value)){
+    if(which==='width'&&attrs?.wrap&&patch.width&&exceedsWrapWidth(patch.width,wrapWidthValue())){
       patch.wrapWidth=patch.width;
-      wrapWidth.value=patch.width;
+      assignDimension(wrapWidth,patch.width);
     }
     update(patch);
   }
+  function updateWrapWidth(){
+    syncUnitMax(wrapWidth);
+    if(wrapWidth.number.value==='')return;
+    const clamped=clampWidthNumber(wrapWidth.number.value,wrapWidth.unit.value);
+    if(clamped!==wrapWidth.number.value)wrapWidth.number.value=clamped;
+    update({wrapWidth:wrapWidthValue()});
+  }
   width.number.addEventListener('input',()=>updateDimension('width'));width.unit.addEventListener('change',()=>updateDimension('width'));
   height.number.addEventListener('input',()=>updateDimension('height'));height.unit.addEventListener('change',()=>updateDimension('height'));
+  wrapWidth.number.addEventListener('input',updateWrapWidth);wrapWidth.unit.addEventListener('change',updateWrapWidth);
   scale.addEventListener('input',()=>{
     scaleOutput.textContent=scale.value+'%';
     if(scale.value===''){update({scale:null});return;}
@@ -445,7 +503,6 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
   });
   wrapCentering.addEventListener('change',()=>update({centered:wrapCentering.checked,align:wrapCentering.checked?'center':null}));
   wrapSide.addEventListener('change',()=>update({wrapSide:wrapSide.value}));
-  wrapWidth.addEventListener('change',()=>{if(wrapWidth.value.trim())update({wrapWidth:wrapWidth.value.trim()});});
   wrapOverhang.addEventListener('change',()=>update({wrapOverhang:wrapOverhang.value.trim()||null}));
   wrapLines.addEventListener('change',()=>update({wrapLines:wrapLines.value||null}));
   border.addEventListener('change',()=>update({border:border.checked}));
