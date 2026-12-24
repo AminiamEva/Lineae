@@ -1,15 +1,35 @@
 // report/book classes print the standard thebibliography with \chapter*, so it
-// must clear to a new sheet like XeLaTeX. tests/fixtures/report-bibliography
-// compiles to 6 sheets with the reference list on sheet 6 (XeLaTeX 2025,
-// TeX Live frozen reference).
+// must clear to a new sheet like XeLaTeX. This source compiles to 6 sheets with
+// the reference list on sheet 6 (XeLaTeX 2025, TeX Live frozen reference).
 const {openXeReference, createXeReferenceServer} = require('./xe-reference-page.cjs');
 const {revealToolbar} = require('./workspace-ui-helpers.cjs');
 const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
-const {readFileSync} = require('node:fs');
-const {resolve} = require('node:path');
 
-const source = readFileSync(resolve(__dirname, 'fixtures/report-bibliography/report.tex'), 'utf8');
+const source = String.raw`\documentclass[12pt]{report}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{wrapfig}
+\title{Report Title}
+\author{Author Name}
+\date{\today}
+\begin{document}
+\maketitle
+\begin{abstract}
+The abstract of the report goes here.
+\end{abstract}
+\tableofcontents
+\chapter{Introduction}
+\section{Background}
+Body text with inline math $e^{i\pi}+1=0$.
+\chapter{Methods}
+\section{Setup}
+A short paragraph before the reference list.
+\begin{thebibliography}{9}
+\bibitem{ref1} A. Author, \emph{Title}, Journal, Year.
+\end{thebibliography}
+\end{document}
+`;
 const expectedPages = 6;
 const expectedBibliographyPage = 6;
 const expectedMethodsPage = 5;
