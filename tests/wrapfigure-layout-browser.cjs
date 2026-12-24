@@ -1,4 +1,4 @@
-const {openXeReference}=require('./xe-reference-page.cjs');
+const {openXeReference,openEngineReference}=require('./xe-reference-page.cjs');
 const { revealToolbar } = require('./workspace-ui-helpers.cjs');
 const { chromium } = require('playwright');
 const { createServer } = require('node:http');
@@ -41,6 +41,70 @@ function measureWrapText(el){
   }
   return {lines:[...lines.values()],left:figure.left,right:figure.right,origin:paragraph.left};
 }
+
+
+async function checkFixedWrapPages(browser,origin,engine,lead,reference) {
+  const page=await browser.newPage({viewport:{width:1450,height:1000}});
+  const sentence='The fox and the dog run past the rock by the pond and rest in the sun while the owl sits on the low oak and the red cat waits in the shade';
+  const paragraph='Openingbody '+Array(4).fill(sentence).join(' ')+'.';
+  const sourceLines=[
+    '\\documentclass[10pt]{article}',
+    '\\usepackage[paperwidth=300pt,paperheight=150pt,margin=20pt,nohead,nofoot]{geometry}',
+    '\\usepackage{wrapfig}','\\pagestyle{empty}','\\begin{document}',
+    ...Array.from({length:lead},()=>['\\noindent Leadword.','']).flat(),
+    '\\begin{wrapfigure}[6]{r}{82pt}','\\rule{82pt}{42pt}','\\end{wrapfigure}',
+    '\\noindent '+paragraph,'','\\noindent Endbody.','\\end{document}','',
+  ];
+  try{
+    await openEngineReference(page,origin,engine);
+    await page.locator('#file').setInputFiles({
+      name:'fixed-wrap-'+lead+'.tex',mimeType:'text/plain',buffer:Buffer.from(sourceLines.join('\n')),
+    });
+    await page.locator('p[data-tex-paragraph]').filter({hasText:'Openingbody'}).waitFor();
+    const actual=await page.evaluate(async()=>{
+      await document.fonts.ready;
+      await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+      const doc=document.querySelector('.document-page');
+      const sheets=[...doc.querySelectorAll('.document-sheets > *')].map(sheet=>sheet.getBoundingClientRect());
+      const physicalPage=box=>sheets.findIndex(sheet=>box.top+.5>=sheet.top&&box.top+.5<sheet.bottom);
+      const body=sheets.map(()=>new Map());
+      for(const paragraph of doc.querySelectorAll('.ProseMirror p')){
+        const walker=document.createTreeWalker(paragraph,NodeFilter.SHOW_TEXT);
+        const range=document.createRange();
+        while(walker.nextNode()){
+          const node=walker.currentNode;
+          if(node.parentElement.closest('.ProseMirror-widget,[contenteditable=false]'))continue;
+          for(const match of node.data.matchAll(/\S+/g)){
+            range.setStart(node,match.index);
+            range.setEnd(node,match.index+match[0].length);
+            const box=range.getBoundingClientRect(),index=physicalPage(box);
+            if(!box.width)continue;
+            if(index<0)throw new Error('Wrapped text has a line outside the physical pages');
+            const y=Math.round(box.top*4)/4;
+            const words=body[index].get(y)??[];
+            words.push(match[0]);
+            body[index].set(y,words);
+          }
+        }
+      }
+      const rule=doc.querySelector('.document-fixed-rule').getBoundingClientRect();
+      return {figurePage:physicalPage(rule)+1,words:body.map(lines=>[...lines].sort((a,b)=>a[0]-b[0]).map(([,words])=>words))};
+    });
+    const words=[...Array(lead).fill('Leadword.'),...paragraph.split(' '),'Endbody.'];
+    const expected=reference.words.map(page=>page.map(count=>words.splice(0,count)));
+    assert.deepEqual(words,[]);
+    assert.equal(actual.figurePage,reference.figurePage,engine+' wrap box with '+lead+' preceding lines');
+    assert.deepEqual(actual.words,expected,engine+' exact lines and pages with '+lead+' preceding lines');
+  }finally{
+    await page.close();
+  }
+}
+
+const fixedWrapReferences=[
+  // Both native XeLaTeX and LuaLaTeX report these line groups in pdftotext -bbox-layout.
+  [5,{figurePage:1,words:[[1,1,1,1,1,7,9,9,9],[9,9,15,14,15,14,14,9,1]]}],
+  [7,{figurePage:2,words:[[1,1,1,1,1,1,1],[7,9,9,9,9,9,15,14,15],[14,14,9,1]]}],
+];
 
 async function checkResize(page, figure, side, wrapped=true) {
   const edge = side === 'r' ? 'right' : 'left';
@@ -331,7 +395,12 @@ async function checkResize(page, figure, side, wrapped=true) {
       await page.locator('.document-sheet').first().evaluate(sheet=>getComputedStyle(sheet).backgroundColor));
     }
     assert.deepEqual(errors, []);
-    console.log('PASS wrapfigure line count, narrowing and float anchoring');
+    const origin='http://127.0.0.1:'+server.address().port;
+    for(const engine of ['xelatex','lualatex']){
+      for(const [lead,reference] of fixedWrapReferences)
+        await checkFixedWrapPages(browser,origin,engine,lead,reference);
+    }
+    console.log('PASS wrapfigure line counts, anchoring and exact page-boundary line groups');
   } finally {
     await browser.close();
     server.close();

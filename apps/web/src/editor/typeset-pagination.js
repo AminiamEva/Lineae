@@ -4352,6 +4352,33 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       }
       return items;
     });
+    if(kernelLayout&&!doubleColumn&&profile.rawClassName==='article'&&!footnoteEntries.length){
+      for(const [index,element] of children.entries()){
+        if(!element.matches('.document-image[data-wrap-kind="wrapfigure"][data-wrap-movable="false"]')||
+           !children[index-1]?.matches('p')||!children[index+1]?.matches('p'))continue;
+        const rule=element.querySelector(':scope > .document-fixed-rule');
+        const ruleHeight=rule?.getBoundingClientRect().height/zoom;
+        if(!(ruleHeight>topSkip))continue;
+        const item=virtual[blockItems[index][0]],previous=virtual[blockItems[index-1].at(-1)];
+        const next=children[index+1],anchor=virtual[blockItems[index+1][0]];
+        const baseline=parseFloat(getComputedStyle(next).lineHeight);
+        const style=getComputedStyle(element),em=parseFloat(style.fontSize);
+        const sep=texDimension(style.getPropertyValue('--image-intextsep').trim(),em);
+        if(!(baseline>0)||!Number.isFinite(sep))continue;
+        const correction=em+sep-(parseFloat(style.marginBlockStart)||0);
+        const required=ruleHeight-correction+1.5*baseline+2*sep;
+        const previousBaseline=previous.top+lineBoxAscent(children[index-1]);
+        // A fixed wrap box has zero page depth. wrapfig forces a break
+        // only when the box does not fit and the page can stretch to the end.
+        item.height=0;
+        const anchorBaseline=anchor.top+lineBoxAscent(next);
+        item.wrapBreak={
+          at:previousBaseline-item.top+Math.min(required,2.5*baseline),
+          offset:anchorBaseline-item.top-correction,
+        };
+        item.pageStartAdjustment=item.top-anchorBaseline+topSkip;
+      }
+    }
     // Give a terminal page break a layout target without adding editable content.
     if (children.at(-1)?.matches('.page-break, [data-page-break]')) {
       virtual.push({ top: blocks.at(-1).top, height: 0, forceBreak: true });
