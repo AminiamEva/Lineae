@@ -3,7 +3,7 @@ import { Node, mergeAttributes } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import { t } from '../ui/i18n.mjs';
-import { cellTikzPrefix, fitCellTikz, relativeImageWidth, tikzLooksCircuit, imageBoxGeometry, wrapPlacement, wrapParameters, isCaptionOnlyFigure, serializeImage } from '../../latex/images.mjs';
+import { cellTikzPrefix, fitCellTikz, relativeImageWidth, tikzLooksCircuit, imageBoxGeometry, texLengthToPx, wrapPlacement, wrapParameters, isCaptionOnlyFigure, serializeImage } from '../../latex/images.mjs';
 import { rememberAsset, resolveGraphicsAsset, resolveImageAsset, onAssetsChanged, persistProjectAsset } from './project-assets.js';
 import { renderTikz, getTikzPreamble, openTikzStudio, tikzStagingFromPreamble } from '../ui/tikz-studio.js';
 import { TikzEditor } from '../tikz/controllers/tikzEditor.js';
@@ -419,6 +419,11 @@ function cssDimension(value) {
   return match[2].startsWith('\\') ? Number(match[1]||1)*100+'%' : value;
 }
 
+function wrapCssWidth(value) {
+  const pixels=texLengthToPx(value);
+  return pixels===null?cssDimension(value):pixels+'px';
+}
+
 export const DocumentImage = Node.create({
   name:'documentImage', group:'block', atom:true, draggable:true,
   addOptions:()=>({resolveAsset:path=>resolveGraphicsAsset(path)}),
@@ -485,7 +490,7 @@ export const DocumentImage = Node.create({
         if(node.attrs.wrapLines!==null&&node.attrs.wrapLines!==undefined&&node.attrs.wrapLines!=='')
           dom.dataset.wrapLinesExplicit=String(node.attrs.wrapLines);
         dom.style.float=resolved.side;
-        dom.style.width=cssDimension(wrapWidth);
+        dom.style.width=wrapCssWidth(wrapWidth);
         const rect=document.createElement('span');
         const length=value=>value.endsWith('bp')?parseFloat(value)*96/72+'px':
           value.endsWith('pt')?parseFloat(value)*96/72.27+'px':value;
@@ -916,7 +921,7 @@ export const DocumentImage = Node.create({
           // zero-wide box.
           const zeroWidth=/^\s*0*(?:\.0*)?\s*(?:pt|bp|cm|mm|in|px)\s*$/.test(node.attrs.wrapWidth??'');
           dom.style.float=wrapSide.side;
-          dom.style.width=zeroWidth?'':cssDimension(node.attrs.wrapWidth||'0.4\\textwidth');
+          dom.style.width=zeroWidth?'':wrapCssWidth(node.attrs.wrapWidth||'0.4\\textwidth');
           dom.style.margin='';
         }else{
           dom.style.float='';dom.style.width='';dom.style.margin='';

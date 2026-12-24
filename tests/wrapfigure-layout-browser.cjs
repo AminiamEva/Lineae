@@ -43,22 +43,24 @@ function measureWrapText(el){
 }
 
 
-async function checkFixedWrapPages(browser,origin,engine,lead,reference) {
+async function checkWrapPages(browser,origin,engine,{lead=0,split=false,figurePage,words:lineLengths}) {
   const page=await browser.newPage({viewport:{width:1450,height:1000}});
   const sentence='The fox and the dog run past the rock by the pond and rest in the sun while the owl sits on the low oak and the red cat waits in the shade';
-  const paragraph='Openingbody '+Array(4).fill(sentence).join(' ')+'.';
+  const paragraphs=split?['Openingbody '+sentence+'.','Nextbody '+Array(5).fill(sentence).join(' ')+'.']:
+    ['Openingbody '+Array(4).fill(sentence).join(' ')+'.'];
   const sourceLines=[
     '\\documentclass[10pt]{article}',
     '\\usepackage[paperwidth=300pt,paperheight=150pt,margin=20pt,nohead,nofoot]{geometry}',
     '\\usepackage{wrapfig}','\\pagestyle{empty}','\\begin{document}',
     ...Array.from({length:lead},()=>['\\noindent Leadword.','']).flat(),
     '\\begin{wrapfigure}[6]{r}{82pt}','\\rule{82pt}{42pt}','\\end{wrapfigure}',
-    '\\noindent '+paragraph,'','\\noindent Endbody.','\\end{document}','',
+    ...paragraphs.flatMap(paragraph=>['\\noindent '+paragraph,'']),
+    '\\noindent Endbody.','\\end{document}','',
   ];
   try{
     await openEngineReference(page,origin,engine);
     await page.locator('#file').setInputFiles({
-      name:'fixed-wrap-'+lead+'.tex',mimeType:'text/plain',buffer:Buffer.from(sourceLines.join('\n')),
+      name:'wrap-'+(split?'across-paragraphs':lead)+'.tex',mimeType:'text/plain',buffer:Buffer.from(sourceLines.join('\n')),
     });
     await page.locator('p[data-tex-paragraph]').filter({hasText:'Openingbody'}).waitFor();
     const actual=await page.evaluate(async()=>{
@@ -90,20 +92,22 @@ async function checkFixedWrapPages(browser,origin,engine,lead,reference) {
       const rule=doc.querySelector('.document-fixed-rule').getBoundingClientRect();
       return {figurePage:physicalPage(rule)+1,words:body.map(lines=>[...lines].sort((a,b)=>a[0]-b[0]).map(([,words])=>words))};
     });
-    const words=[...Array(lead).fill('Leadword.'),...paragraph.split(' '),'Endbody.'];
-    const expected=reference.words.map(page=>page.map(count=>words.splice(0,count)));
+    const words=[...Array(lead).fill('Leadword.'),...paragraphs.join(' ').split(' '),'Endbody.'];
+    const expected=lineLengths.map(page=>page.map(count=>words.splice(0,count)));
+    const label=engine+(split?' wrap across paragraphs':' wrap after '+lead+' preceding lines');
     assert.deepEqual(words,[]);
-    assert.equal(actual.figurePage,reference.figurePage,engine+' wrap box with '+lead+' preceding lines');
-    assert.deepEqual(actual.words,expected,engine+' exact lines and pages with '+lead+' preceding lines');
+    assert.equal(actual.figurePage,figurePage,label);
+    assert.deepEqual(actual.words,expected,label);
   }finally{
     await page.close();
   }
 }
 
-const fixedWrapReferences=[
+const wrapReferences=[
   // Both native XeLaTeX and LuaLaTeX report these line groups in pdftotext -bbox-layout.
-  [5,{figurePage:1,words:[[1,1,1,1,1,7,9,9,9],[9,9,15,14,15,14,14,9,1]]}],
-  [7,{figurePage:2,words:[[1,1,1,1,1,1,1],[7,9,9,9,9,9,15,14,15],[14,14,9,1]]}],
+  {lead:5,figurePage:1,words:[[1,1,1,1,1,7,9,9,9],[9,9,15,14,15,14,14,9,1]]},
+  {lead:7,figurePage:2,words:[[1,1,1,1,1,1,1],[7,9,9,9,9,9,15,14,15],[14,14,9,1]]},
+  {split:true,figurePage:1,words:[[7,9,9,9,8,9,14,14,14],[14,14,14,14,14,14,14,9,1]]},
 ];
 
 async function checkResize(page, figure, side, wrapped=true) {
@@ -397,8 +401,8 @@ async function checkResize(page, figure, side, wrapped=true) {
     assert.deepEqual(errors, []);
     const origin='http://127.0.0.1:'+server.address().port;
     for(const engine of ['xelatex','lualatex']){
-      for(const [lead,reference] of fixedWrapReferences)
-        await checkFixedWrapPages(browser,origin,engine,lead,reference);
+      for(const reference of wrapReferences)
+        await checkWrapPages(browser,origin,engine,reference);
     }
     console.log('PASS wrapfigure line counts, anchoring and exact page-boundary line groups');
   } finally {

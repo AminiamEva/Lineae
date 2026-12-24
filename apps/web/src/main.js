@@ -126,7 +126,7 @@ import { installImagePanel } from './ui/image-panel.js';
 import { installSubfigurePanel } from './ui/subfigure-panel.js';
 import { MultiColumn } from './editor/multi-column.js';
 import { readGlobalColumns, writeGlobalColumns } from '../latex/columns.mjs';
-import { readImageSpacing, writeImageSpacing, IMAGE_SPACING_DEFAULTS, imageWidthPattern } from '../latex/images.mjs';
+import { readImageSpacing, writeImageSpacing, IMAGE_SPACING_DEFAULTS, imageWidthPattern, texLengthToPx } from '../latex/images.mjs';
 import {
   clearProjectAssets,
   onAssetsChanged,
@@ -2675,7 +2675,8 @@ function applyPageSetup(){
   documentPage.style.setProperty('--image-textfloatsep',spacingCss(imageSpacing.textfloatsep));
   documentPage.style.setProperty('--image-intextsep',spacingCss(imageSpacing.intextsep));
   documentPage.style.setProperty('--image-floatsep',spacingCss(imageSpacing.floatsep));
-  documentPage.style.setProperty('--image-columnsep',spacingCss(imageSpacing.columnsep));
+  const columnsep=texLengthToPx(imageSpacing.columnsep);
+  documentPage.style.setProperty('--image-columnsep',columnsep===null?spacingCss(imageSpacing.columnsep):columnsep+'px');
   imagePanel?.setSpacing?.(imageSpacing);
   const globalColumns=readGlobalColumns(layoutPreamble,activeEngine);
   documentPage.dataset.globalColumns=String(globalColumns);

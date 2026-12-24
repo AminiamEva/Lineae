@@ -6,7 +6,7 @@ import {fandolPunctuation} from './fandol-punctuation.mjs';
 import {interwordGlue,paragraphParameters,resolveCjkOptions,texDimension} from './paragraph-parameters.mjs';
 import {resolveChineseProfile} from '../../latex/chinese-profile.mjs';
 import {columnSpecs} from '../../latex/table-spans.mjs';
-import {wrapParameters,wrapPlacement} from '../../latex/images.mjs';
+import {texLengthToPx,wrapParameters,wrapPlacement} from '../../latex/images.mjs';
 import {layoutFancyvrbLineBoxes} from '../../latex/fancyvrb.mjs';
 import {codeListing} from '../../latex/code-listing.mjs';
 import {textCommands} from '../../latex/inline.mjs';
@@ -78,7 +78,7 @@ function wrapOverhangPx(value,{width=0,em=16,ex=7}={}){
   if(widthUnit)return (widthUnit[1]?Number(widthUnit[1]):1)*width;
   const fontUnit=/^(\d*(?:\.\d+)?)\s*(em|ex)$/.exec(text);
   if(fontUnit)return (fontUnit[1]?Number(fontUnit[1]):1)*(fontUnit[2]==='em'?em:ex);
-  return cssLengthPx(text);
+  return texLengthToPx(text)??cssLengthPx(text);
 }
 // Controlled literal line boxes for lstlisting. Listings breaks at token
 // boundaries (or only at whitespace with breakatwhitespace), advances tabs to
@@ -2317,7 +2317,8 @@ export function installParagraphLayout(editor,profile){
           ?image.dataset.wrapResolvedSide:placement.side;
         const resolved=side==='left'?'l':'r';
         const localEm=parseFloat(style.fontSize)||16;
-        const widthValue=wrapWidthPx(wrap.attrs.wrapWidth,baseWidth,{em:localEm,ex:localEm*.43});
+        const widthValue=texLengthToPx(wrap.attrs.wrapWidth)??
+          wrapWidthPx(wrap.attrs.wrapWidth,baseWidth,{em:localEm,ex:localEm*.43});
         // A 0pt width selects the figure's own width (wrapfig manual).
         const width=widthValue||image.getBoundingClientRect().width/zoom;
         const columnsep=parseFloat(/^l$/.test(resolved)?imageStyle.marginInlineEnd:imageStyle.marginInlineStart)||0;
