@@ -655,7 +655,7 @@ export function serializeSourceTable(node,serialize,name) {
     const has=command=>sourceFloat.commands.some(entry=>entry.command===command);
     for(const command of sourceFloat.commands){
       const raw=sourceFloat.body.slice(command.from,command.to);
-      const tail=/[\r\n][ \t]*$/.exec(raw)?.[0]??'';
+      const tail=/(\r\n|\r(?!\n)|\n)[ \t]*$/.exec(raw)?.[0]??'';
       let text=null;
       if(command.command==='caption')text=captionCommand===null?'':captionCommand+tail;
       else if(command.command==='label')text=attrs.label?'\\label{'+attrs.label+'}'+tail:'';
