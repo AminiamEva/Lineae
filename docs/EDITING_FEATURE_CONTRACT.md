@@ -986,7 +986,9 @@ Bindings are in `apps/web/config.yaml`, compiled by `keybindings.mjs`.
 `mod` = Command on macOS, Control on Windows. A two-part shortcut is written
 as `first second`; the first stroke can stay held or be released within
 `chordTimeoutMs` (1500 ms). Settings displays the platform keys and records
-shortcuts directly. Conflicting bindings and chord prefixes in the same scope
+shortcuts directly. The settings sidebar navigates between expanded sections,
+and the footer actions stay visible while the content scrolls. Conflicting
+bindings and chord prefixes in the same scope
 are rejected, and assignments shared by active scopes are reported. YAML uses
 the same validation. `null` disables an application command while leaving
 operating-system and MathLive native fallback handling available.
