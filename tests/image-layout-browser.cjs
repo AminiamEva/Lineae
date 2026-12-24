@@ -16,7 +16,8 @@ async function checkProjectGraphicspath(browser,origin,engine) {
   const main=['\\documentclass{article}','\\usepackage{graphicx}',inOrder,
     '\\begin{document}','\\input{parts/figure}','\\end{document}',''].join('\r\n');
   const child='% keep comment and path\r\n\\includegraphics[width=18pt]{plot}\r\n';
-  const reordered=main.replace(inOrder,'\\graphicspath{{small/}{wide/}}');
+  const reorderedPath='\\graphicspath{{small/}{wide/}}';
+  const reordered=main.replace(inOrder,reorderedPath);
   try{
     await openEngineReference(page,origin,engine);
     const assets=await Promise.all([['wide',128],['small',32]].map(async([directory,size])=>
@@ -53,9 +54,10 @@ async function checkProjectGraphicspath(browser,origin,engine) {
 
     const source=page.locator('[data-source-mode=source]'),body=page.locator('[data-source-mode=body]');
     await source.click();
-    await page.locator('.tex-code .cm-content').click();
-    await page.keyboard.press('ControlOrMeta+a');
-    await page.keyboard.insertText(reordered);
+    await page.locator('.tex-code .cm-line').filter({hasText:inOrder}).click();
+    await page.keyboard.press(process.platform==='darwin'?'Meta+ArrowLeft':'Home');
+    await page.keyboard.press(process.platform==='darwin'?'Meta+Shift+ArrowRight':'Shift+End');
+    await page.keyboard.insertText(reorderedPath);
     await body.click();
     await checkImage(32);
     await source.click();
