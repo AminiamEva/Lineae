@@ -175,17 +175,31 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
       img.src=cover;
     }
   }
-  function preview(edition,loading='eager') {
+  function editionPages(edition) {
+    const pages=thumbnails[edition.cover]?.pages;
+    return Array.isArray(pages)&&pages.length?pages.map(page=>page.preview):[edition.cover];
+  }
+  function preview(edition,loading='eager',{alt='',defer=false,onError}={}) {
     const img=document.createElement('img');
-    img.loading=loading;img.decoding='async';img.alt='';
-    if(loading==='lazy')img.dataset.cover=edition.cover;
+    img.loading=loading;img.decoding='async';img.alt=alt;
+    if(defer)img.dataset.cover=edition.cover;
     else img.src=edition.cover;
     img.addEventListener('error',()=>{
       const fallback=document.createElement('span');fallback.className='start-no-image';
       fallback.textContent=t('预览不可用','Preview unavailable');
-      img.replaceWith(fallback);
+      img.replaceWith(fallback);onError?.();
     },{once:true});
     return img;
+  }
+  function previewTrack(container,pages,item,{loading='lazy',onFirstError}={}) {
+    container.dataset.pages=String(pages.length);
+    pages.forEach((path,index)=>{
+      const alt=pages.length>1?`${label(item)} ${index+1}/${pages.length}`:label(item);
+      container.append(preview({cover:path},index===0?'eager':loading,{
+        alt,onError:index===0&&onFirstError?onFirstError:undefined,
+      }));
+    });
+    return container;
   }
   function tile(item,pick=false) {
     const card=button('',()=>choose(item,pick));
@@ -195,7 +209,7 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
     if(item.id===selected&&pick===fromFeature)card.dataset.selected='';
     const frame=document.createElement('span');
     const edition=templateEdition(item,criteria.language || undefined);
-    frame.className='start-cover';frame.append(preview(edition,'lazy'));
+    frame.className='start-cover';frame.append(preview(edition,'lazy',{defer:true}));
     visibleCovers.observe(frame);
     const caption=document.createElement('span'),name=document.createElement('span'),lang=document.createElement('small');
     caption.className='start-caption';
@@ -380,11 +394,11 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
     const back=button(t('模板库','Templates'),()=>stepBack());
     back.dataset.detailBack='';back.prepend(icon('chevronLeft'));find('.start-detail-nav').append(back);
     const frame=find('.start-preview');
-    const img=preview(edition);
     const zoom=button(t('放大预览','Enlarge preview'),()=>enlarge(item));
     zoom.dataset.enlarge='';
-    img.addEventListener('error',()=>{zoom.hidden=true;},{once:true});
-    frame.append(img,zoom);
+    const pages=document.createElement('div');pages.className='start-preview-pages';
+    previewTrack(pages,editionPages(edition),item,{onFirstError:()=>{zoom.hidden=true;}});
+    frame.append(pages,zoom);
     find('h1').textContent=label(item);
     function showText(selector,text) {
       if(!text)return;
@@ -452,8 +466,9 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
     viewer.className='start-large-preview';
     const close=button(t('关闭放大预览','Close enlarged preview'),()=>detail({focus:'zoom'}));
     close.prepend(icon('chevronLeft'));
-    const image=preview(edition);image.alt=label(item);
-    viewer.append(close,image);surface.append(viewer);close.focus();
+    const pages=document.createElement('div');pages.className='start-large-preview-pages';
+    previewTrack(pages,editionPages(edition),item);
+    viewer.append(close,pages);surface.append(viewer);close.focus();
   }
   function stepBack() {
     if(closeFilter(true))return true;

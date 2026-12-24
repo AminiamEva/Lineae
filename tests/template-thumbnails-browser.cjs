@@ -66,28 +66,39 @@ const origin='https://lineae.test';
     assert.ok(!requests.some(path=>path.startsWith('/assets/templates/') && path.endsWith('.png')),
       'browsing must not fetch full-size detail images');
     await cards.last().click();
-    await start.locator('.start-preview img').evaluate(img=>img.decode());
+    const detailPages=start.locator('.start-preview-pages');
+    const detailCount=await detailPages.locator('img').count();
+    assert.ok(detailCount>1,'multi-page templates expose every page in the detail preview');
+    await detailPages.locator('img').evaluateAll(images=>Promise.all(images.map(img=>img.decode())));
+    assert.ok(await detailPages.evaluate(el=>el.scrollWidth>el.clientWidth),'the detail preview scrolls horizontally');
     await start.locator('[data-enlarge]').click();
-    await start.locator('.start-large-preview img').evaluate(img=>img.decode());
+    const largePages=start.locator('.start-large-preview-pages');
+    assert.equal(await largePages.locator('img').count(),detailCount,'the enlarged preview keeps every page');
+    await largePages.locator('img').evaluateAll(images=>Promise.all(images.map(img=>img.decode())));
+    assert.ok(await largePages.evaluate(el=>el.scrollWidth>el.clientWidth),'the enlarged preview scrolls horizontally');
     assert.ok(!requests.some(path=>/\.(?:tex|sty|bib|pdf)$/.test(path)),'browsing must not load template source or PDFs');
     const calls=await page.evaluate(()=>nativeProbe.calls.map(({command})=>command));
     assert.deepEqual(calls.filter(command=>/native_tex_(?:open|update)|compile|typeset/.test(command)),[]);
-    // Decode all shipped language variants, including those outside the selected interface language.
-    for(const [cover,{thumbnail}] of Object.entries(index)){
-      await page.evaluate(async({cover,thumbnail})=>{
-        const [full,small]=await Promise.all([cover,'assets/templates/thumbnails/'+thumbnail+'.webp'].map(async path=>{
-          const response=await fetch(path);
-          if(!response.ok)throw Error(path+' '+response.status);
-          const bitmap=await createImageBitmap(await response.blob());
-          const dimensions={width:bitmap.width,height:bitmap.height};
-          bitmap.close();
-          return dimensions;
-        }));
-        if(Math.max(small.width,small.height)!==512 ||
-            Math.abs(small.width-full.width*small.height/full.height)>2)throw Error(cover+' page proportions');
-      },{cover,thumbnail});
+    // Decode all shipped language variants and pages, including those outside the selected interface language.
+    let pageCount=0;
+    for(const [cover,{pages}] of Object.entries(index)){
+      for(const {preview,thumbnail} of pages){
+        pageCount++;
+        await page.evaluate(async({cover,preview,thumbnail})=>{
+          const [full,small]=await Promise.all([preview,'assets/templates/thumbnails/'+thumbnail+'.webp'].map(async path=>{
+            const response=await fetch(path);
+            if(!response.ok)throw Error(path+' '+response.status);
+            const bitmap=await createImageBitmap(await response.blob());
+            const dimensions={width:bitmap.width,height:bitmap.height};
+            bitmap.close();
+            return dimensions;
+          }));
+          if(Math.max(small.width,small.height)!==512 ||
+              Math.abs(small.width-full.width*small.height/full.height)>2)throw Error(cover+' page proportions');
+        },{cover,preview,thumbnail});
+      }
     }
     assert.deepEqual(failures,[]);
-    console.log(visibleVersions.length+' template cards, '+Object.keys(index).length+' offline preview pairs, zero thumbnail compilation calls');
+    console.log(visibleVersions.length+' template cards, '+pageCount+' offline preview pairs across '+Object.keys(index).length+' editions, zero thumbnail compilation calls');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

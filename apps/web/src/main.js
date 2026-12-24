@@ -52,6 +52,7 @@ import {ProjectDocumentSession} from './project/document-session.mjs';
 import {splicePreamble} from './project/include-document.mjs';
 import {installFloatingToolbar} from './ui/floating-toolbar.js';
 import {applyControlVariants} from './ui/components.mjs';
+import {installSelectMenus} from './ui/select-menu.mjs';
 import {installShortcutPriority} from './ui/shortcut-priority.mjs';
 import {installNativeTexPreview} from './ui/native-tex-preview.mjs';
 import {visualLineEnd,rememberLineEnd} from './editor/visual-line-end.mjs';
@@ -741,6 +742,7 @@ document.addEventListener('keydown',event=>{
 },true);
 document.addEventListener('pointerdown',()=>document.documentElement.removeAttribute('data-tab-navigation'),true);
 applyControlVariants(document.documentElement);
+installSelectMenus();
 const config = createConfigStore(defaultConfigYaml, {
   storage: browserStorage(),
   isMac,
@@ -8231,9 +8233,8 @@ function syncHomeToolbar() {
   pressed(homeRibbon.refs.subscript,editor.isActive('subscript'));
   pressed(homeRibbon.refs.superscript,editor.isActive('superscript'));
   pressed(homeRibbon.refs.highlight,Boolean(editor.getAttributes('textStyle').backgroundColor));
-  pressed(homeRibbon.refs.circled,editor.isActive('circled'));
   const textBlocked=Boolean(activeMath());
-  for (const name of ['bold','italic','underline','strike','subscript','superscript','clearFormatting','characterBorder','highlight','circled','fontGrow','fontShrink']) {
+  for (const name of ['bold','italic','underline','strike','subscript','superscript','clearFormatting','characterBorder','highlight','fontGrow','fontShrink']) {
     if (homeRibbon.refs[name]) homeRibbon.refs[name].disabled=textBlocked;
   }
   pressed(homeRibbon.refs.bullets,editor.isActive('bulletList'));

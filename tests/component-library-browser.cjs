@@ -120,6 +120,8 @@ async function verifyMotion(page,group,target) {
     assert.deepEqual(mismatches,[],'The real editor uses the first variant of each control');
     await page.locator('.ribbon-tabs[data-pill]').waitFor();
     const toolbar=page.locator('header .ribbon');
+    assert.equal(await toolbar.getByRole('button',{name:'Enclosed character',exact:true}).count(),0,
+      'The ruled-out Enclosed character button is not exposed');
     const edgedButtons=await toolbar.locator('button:visible').evaluateAll(buttons=>buttons.filter(button=>{
       const style=getComputedStyle(button);
       return style.boxShadow!=='none' || ['Top','Right','Bottom','Left'].some(side=>
