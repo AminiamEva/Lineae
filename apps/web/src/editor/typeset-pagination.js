@@ -659,9 +659,7 @@ function publishWrapLineWidths(children, blockItems, virtual, editable, zoom, en
       ?element.getBoundingClientRect().width/zoom
       :texDimension(widthValue,em);
     if(!width||width<=0)width=element.getBoundingClientRect().width/zoom;
-    const overhangText=element.dataset.wrapOverhang??'';
-    const widthUnit=/^(\d*(?:\.\d+)?)\s*\\width$/.exec(overhangText.trim());
-    const overhang=widthUnit?Number(widthUnit[1]||1)*width:texDimension(overhangText,em)||0;
+    const overhang=parseFloat(style.getPropertyValue('--image-wrap-overhang'))||0;
     const side=element.dataset.wrapResolvedSide==='left'?'left':'right';
     const columnsep=parseFloat(side==='left'?style.marginInlineEnd:style.marginInlineStart)||0;
     const reduction=Math.max(0,width+columnsep-overhang);

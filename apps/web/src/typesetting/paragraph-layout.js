@@ -78,7 +78,7 @@ function wrapOverhangPx(value,{width=0,em=16,ex=7}={}){
   if(widthUnit)return (widthUnit[1]?Number(widthUnit[1]):1)*width;
   const fontUnit=/^(\d*(?:\.\d+)?)\s*(em|ex)$/.exec(text);
   if(fontUnit)return (fontUnit[1]?Number(fontUnit[1]):1)*(fontUnit[2]==='em'?em:ex);
-  return cssLengthPx(text);
+  return texDimension(text,em) ?? cssLengthPx(text);
 }
 // Controlled literal line boxes for lstlisting. Listings breaks at token
 // boundaries (or only at whitespace with breakatwhitespace), advances tabs to
@@ -2206,7 +2206,16 @@ export function installParagraphLayout(editor,profile){
         if(node.attrs.wrap&&dom){
           flushParagraphs();
           if(pending.length)overlappingWraps=true;
-          pending.push({dom,attrs:node.attrs,position:start,remaining:null});
+          let overhang=0;
+          if(node.attrs.wrapOverhang){
+            const em=parseFloat(getComputedStyle(dom).fontSize)||16;
+            const width=dom.getBoundingClientRect().width/zoom;
+            overhang=wrapOverhangPx(node.attrs.wrapOverhang,{width,em,ex:em*.43});
+          }
+          const outset=overhang?overhang+'px':'';
+          if(dom.style.getPropertyValue('--image-wrap-overhang')!==outset)
+            dom.style.setProperty('--image-wrap-overhang',outset);
+          pending.push({dom,attrs:node.attrs,position:start,remaining:null,overhang});
         }
         return false;
       }
@@ -2321,7 +2330,7 @@ export function installParagraphLayout(editor,profile){
         // A 0pt width selects the figure's own width (wrapfig manual).
         const width=widthValue||image.getBoundingClientRect().width/zoom;
         const columnsep=parseFloat(/^l$/.test(resolved)?imageStyle.marginInlineEnd:imageStyle.marginInlineStart)||0;
-        const overhang=wrapOverhangPx(wrap.attrs.wrapOverhang,{width,em:localEm,ex:localEm*.43});
+        const overhang=wrap.overhang;
         image.dataset.wrapLogicalSide=placement.logical;
         image.dataset.wrapResolvedSide=side;
         return {rect:{top:elementTop,bottom:elementTop+wrap.remaining*lineHeight,width},width,side:resolved,

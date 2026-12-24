@@ -120,6 +120,7 @@ async function checkResize(page, figure, side, wrapped=true) {
       { side: 'r', lines: '', overhang: '' },
       { side: 'r', lines: '', overhang: '', caption: true },
       { side: 'r', lines: '[12]', overhang: '[10pt]' },
+      { side: 'l', lines: '[12]', overhang: '[10pt]' },
     ]) {
       const label = `${side}-${lines ? 'explicit' : 'computed'}-${caption ? 'caption' : overhang ? 'overhang' : 'plain'}`;
       await page.locator('input[type=file]').setInputFiles({ name: `wrap-${label}.tex`, mimeType: 'text/plain', buffer: Buffer.from(source(side, lines, overhang, caption)) });
@@ -162,6 +163,7 @@ async function checkResize(page, figure, side, wrapped=true) {
           }
         }
         const figureRect = figure.getBoundingClientRect();
+        const textArea = figure.closest('.ProseMirror').getBoundingClientRect();
         const figureStyle = getComputedStyle(figure);
         const overhangText = (figure.dataset.wrapOverhang || '').trim();
         const overhangMatch = /^([\d.]+)(pt|cm|mm|in)$/.exec(overhangText);
@@ -173,6 +175,7 @@ async function checkResize(page, figure, side, wrapped=true) {
           lineHeight,
           intextsep: intextsepPx,
           overhang: overhangPx,
+          outset: side === 'l' ? textArea.left - figureRect.left : figureRect.right - textArea.right,
           figure: {
             left: figureRect.left,
             right: figureRect.right,
@@ -194,22 +197,23 @@ async function checkResize(page, figure, side, wrapped=true) {
         if (side === 'r') assert.ok(before.right > data.figure.left, 'The line above the float uses the full width');
         else assert.ok(before.x < data.figure.right, 'The line above the float uses the full width');
       }
+      assert.ok(Math.abs(data.outset - data.overhang) < .6, `${label} moves the figure by its overhang: ${data.outset} vs ${data.overhang}`);
       for (let index = data.start; index < data.start + data.n; index++) {
         const line = data.lines[index];
         if (side === 'r') {
-          const target = data.figure.left - data.figure.columnsep + data.overhang;
+          const target = data.figure.left - data.figure.columnsep;
           assert.ok(line.right <= target + 1.5, `${label} right wrap narrows line ${index}: ${line.right} vs ${target}`);
         } else {
-          const target = data.figure.right + data.figure.columnsep - data.overhang;
+          const target = data.figure.right + data.figure.columnsep;
           assert.ok(line.x >= target - 1.5, `${label} left wrap narrows line ${index}: ${line.x} vs ${target}`);
         }
       }
       if (data.overhang) {
         if (side === 'r') {
-          const limit = data.figure.left - data.figure.columnsep + data.overhang - 3;
+          const limit = data.figure.left - data.figure.columnsep - 3;
           assert.ok(data.lines.slice(data.start, data.start + data.n).some(line => line.right >= limit), `${label} overhang widens the text area`);
         } else {
-          const limit = data.figure.right + data.figure.columnsep - data.overhang + 3;
+          const limit = data.figure.right + data.figure.columnsep + 3;
           assert.ok(data.lines.slice(data.start, data.start + data.n).some(line => line.x <= limit), `${label} overhang widens the text area`);
         }
       }
