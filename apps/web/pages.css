@@ -1871,8 +1871,9 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .image-tools input[type=color] { width:26px; height:23px; padding:1px; }
 .image-tools .image-field { flex-direction:row; align-items:center; gap:3px; }
 .image-tools .image-field > span:first-child { white-space:nowrap; }
-.image-tools .image-line input { width:44px; }
+.image-tools .image-line input { width:54px; }
 .image-tools .image-line select { width:70px; }
+.image-tools .image-wrap-width { flex-shrink:0; }
 .image-tools .image-grid { align-items:center; gap:4px 6px; }
 .image-rows { display:flex; flex-direction:column; gap:4px; }
 .image-rows .image-grid { flex-wrap:nowrap; }

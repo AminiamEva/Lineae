@@ -134,13 +134,14 @@ import {
   readBibliographyMetadata,
   rememberAsset,
   resolveImageAsset,
+  setProjectAssetPersister,
   setProjectAssets,
   writeBibliographyMetadata,
 } from './editor/project-assets.js';
 import { buildProjectZip, safeProjectPath } from './editor/project-zip.mjs';
 import { documentResourceReferences, projectResourceReferences, readsProjectReferences } from './project/resource-references.mjs';
 import {
-  attachedPackagePaths, graphicsReferenceConfiguration, literalGraphicsReferences, referenceFilePath, resolveGraphicsReference,
+  attachedPackagePaths, graphicsOutputDirectory, graphicsReferenceConfiguration, literalGraphicsReferences, referenceFilePath, resolveGraphicsReference,
 } from './project/reference-paths.mjs';
 import { scanDependencies } from './project/dependencies.mjs';
 import { isTheoremKind, registerTheoremKinds, theoremKindTitle, theoremNames, setTheoremSource, setRestatableSource } from '../latex/theorem.mjs';
@@ -5724,6 +5725,38 @@ function insertNativeDrawing(source,preambleLines){
   if(result)nativeTexPreview.refocusTextInput();
   return result;
 }
+function projectFigureDirectory(project){
+  if(!project)return '';
+  const ownerPath=project.file(project.mainFileId)?.path??null;
+  return graphicsOutputDirectory(projectLayoutPreamble(project,documentParts.start,activeEngine),{ownerPath});
+}
+async function ensureProjectDirectory(project,directory){
+  if(!directory)return;
+  let prefix='';
+  for(const part of directory.split('/')){
+    if(!part)continue;
+    prefix=prefix?prefix+'/'+part:part;
+    if(project.directories.includes(prefix)||project.files.has(prefix))continue;
+    await project.mkdir(prefix);
+  }
+}
+// Inserted figures belong on disk inside the project, not only in the
+// in-memory asset map. Place the file in the .tex \graphicspath directory (the
+// first literal entry, else the project root) and give the node the stored path.
+async function persistProjectImage(file,previousPath){
+  const project=projectExplorer?.model;
+  if(!project)return null;
+  const directory=projectFigureDirectory(project);
+  const occupied=new Set([...project.files.keys(),...project.directories].map(path=>path.toLowerCase()));
+  const path=availableImagePath(file,previousPath,name=>occupied.has(name.toLowerCase()),directory);
+  await ensureProjectDirectory(project,directory);
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  await project.importAsset(path,bytes);
+  if(projectExplorer?.model!==project)return null;
+  setProjectAssets(project);
+  return path;
+}
+setProjectAssetPersister(persistProjectImage);
 function insertDocumentImage(native=nativeParagraphFormattingActive()){
   if(!native)return insertLocalImage(editor);
   return insertNativeImages(false);
@@ -5741,10 +5774,11 @@ function insertNativeImages(grouped,replacement){
     const imported=[];
     let applied=false;
     try{
+      const directory=projectFigureDirectory(project);
       const occupied=new Set(project?[...project.files.keys(),...project.directories].map(path=>path.toLowerCase()):[]);
       const images=files.map(file=>{
         const path=availableImagePath(file,replacement?.imagePath,
-          name=>occupied.has(name.toLowerCase())||!project&&Boolean(resolveImageAsset(name)));
+          name=>occupied.has(name.toLowerCase())||!project&&Boolean(resolveImageAsset(name)),directory);
         occupied.add(path.toLowerCase());
         return {file,path};
       });
@@ -5755,6 +5789,7 @@ function insertNativeImages(grouped,replacement){
       const latex=serialize((grouped?subfigures.create(null,nodes):nodes[0]).toJSON()).trimEnd();
       const [node,...rest]=importBlocks(latex);
       if(node?.type!==(grouped?'subfigures':'documentImage')||rest.length)return;
+      if(project)await ensureProjectDirectory(project,directory);
       if(project)for(const {path,file} of images){
         const bytes=new Uint8Array(await file.arrayBuffer());
         if(!current())return;

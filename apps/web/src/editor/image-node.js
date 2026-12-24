@@ -4,7 +4,7 @@ import { TextSelection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import { t } from '../ui/i18n.mjs';
 import { cellTikzPrefix, fitCellTikz, relativeImageWidth, tikzLooksCircuit, imageBoxGeometry, wrapPlacement, wrapParameters } from '../../latex/images.mjs';
-import { rememberAsset, resolveImageAsset, onAssetsChanged } from './project-assets.js';
+import { rememberAsset, resolveImageAsset, onAssetsChanged, persistProjectAsset } from './project-assets.js';
 import { renderTikz, getTikzPreamble, openTikzStudio, tikzStagingFromPreamble } from '../ui/tikz-studio.js';
 import { TikzEditor } from '../tikz/controllers/tikzEditor.js';
 import { applyCaptionConfiguration, applySideCaptionLayout, captionMetrics, currentCaptionConfiguration, focusCaptionSource, renderCaptionPreview, calibrateXeCaptionMath } from './caption-preview.js';
@@ -96,20 +96,24 @@ export function editTikzVisual(editor, position, commit) {
   return true;
 }
 
-export function availableImagePath(file,previousPath,isOccupied=resolveImageAsset){
-  let path = file.name;
-  if (path === previousPath || path.replace(/\.[^.]+$/,'') === previousPath || isOccupied(path)) {
-    const dot = path.lastIndexOf('.');
-    const stem = dot > 0 ? path.slice(0,dot) : path;
-    const extension = dot > 0 ? path.slice(dot) : '';
+export function availableImagePath(file,previousPath,isOccupied=resolveImageAsset,directory=''){
+  const prefix=directory?directory.replace(/\/+$/,'')+'/':'';
+  const join=name=>prefix+name;
+  let name=file.name;
+  if (join(name) === previousPath || join(name.replace(/\.[^.]+$/,'')) === previousPath || isOccupied(join(name))) {
+    const dot = name.lastIndexOf('.');
+    const stem = dot > 0 ? name.slice(0,dot) : name;
+    const extension = dot > 0 ? name.slice(dot) : '';
     let version = 2;
-    do { path = stem + '-' + version++ + extension; }
-    while (path === previousPath || isOccupied(path));
+    do { name = stem + '-' + version++ + extension; }
+    while (join(name) === previousPath || isOccupied(join(name)));
   }
-  return path;
+  return join(name);
 }
-function registerImage(file, previousPath) {
-  const path=availableImagePath(file,previousPath);
+async function registerImage(file, previousPath, fallbackName) {
+  const persisted=await persistProjectAsset(file,previousPath);
+  if(persisted)return persisted;
+  const path=fallbackName??availableImagePath(file,previousPath);
   remember(path,file);
   return path;
 }
@@ -202,11 +206,12 @@ export function installImageDrop(editor, paper) {
       fittedImageAttributes(editor,file,{position:index===0?range.from:undefined})));
     if(editor.isDestroyed||editor.state.doc!==documentBefore)return;
     const extensions={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif','image/avif':'avif'};
-    const content=files.map((file,index)=>{
-      const path='clipboard-'+crypto.randomUUID()+'.'+extensions[file.type];
-      remember(path,file);
-      return {type:'documentImage',attrs:{path,...sizes[index]}};
-    });
+    const content=[];
+    for(const [index,file] of files.entries()){
+      const named=new File([file],'clipboard-'+crypto.randomUUID()+'.'+extensions[file.type],{type:file.type});
+      content.push({type:'documentImage',attrs:{path:await registerImage(named),...sizes[index]}});
+    }
+    if(editor.isDestroyed||editor.state.doc!==documentBefore)return;
     insertImages(editor,range,content);
   },true);
   paper.addEventListener('dragover',event=>{
@@ -221,7 +226,9 @@ export function installImageDrop(editor, paper) {
     const sizes=await Promise.all(files.map((file,index)=>
       fittedImageAttributes(editor,file,{position:index===0?position:undefined})));
     if(editor.isDestroyed||editor.state.doc!==documentBefore)return;
-    const content=files.map((file,index)=>({type:'documentImage',attrs:{path:registerImage(file),...sizes[index]}}));
+    const content=[];
+    for(const [index,file] of files.entries())content.push({type:'documentImage',attrs:{path:await registerImage(file),...sizes[index]}});
+    if(editor.isDestroyed||editor.state.doc!==documentBefore)return;
     insertImages(editor,position,content);
   },true);
 }
@@ -234,7 +241,8 @@ export function insertLocalImage(editor) {
     if (!/^[\p{L}\p{N}_. -]+$/u.test(file.name)) return;
     const size=await fittedImageAttributes(editor,file,{position:range.from});
     if(editor.isDestroyed||editor.state.doc!==documentBefore)return;
-    const path = registerImage(file);
+    const path = await registerImage(file);
+    if(editor.isDestroyed||editor.state.doc!==documentBefore)return;
     insertImages(editor,range,[{type:'documentImage',attrs:{path,...size}}]);
   });
 }
@@ -242,9 +250,10 @@ export function insertLocalImage(editor) {
 export function replaceLocalImage(editor, position) {
   const node = editor.state.doc.nodeAt(position);
   if (node?.type.name !== 'documentImage') return;
-  chooseImageFile(file => {
+  chooseImageFile(async file => {
     if (!/^[\p{L}\p{N}_. -]+$/u.test(file.name) || editor.state.doc.nodeAt(position) !== node) return;
-    const path = registerImage(file,node.attrs.path);
+    const path = await registerImage(file,node.attrs.path);
+    if(editor.state.doc.nodeAt(position)!==node)return;
     editor.view.dispatch(closeHistory(editor.state.tr).setNodeMarkup(position,undefined,{...node.attrs,path}));
   });
 }
@@ -277,9 +286,10 @@ export function insertSubfigureImage(editor) {
   if(position===null)return false;
   const node=editor.state.doc.nodeAt(position);
   if(node?.type.name!=='subfigures')return false;
-  chooseImageFile(file=>{
+  chooseImageFile(async file=>{
     if(!/^[\p{L}\p{N}_. -]+$/u.test(file.name)||editor.state.doc.nodeAt(position)!==node)return;
-    const path=registerImage(file);
+    const path=await registerImage(file);
+    if(editor.state.doc.nodeAt(position)!==node)return;
     const child=editor.schema.nodes.documentImage.create({figure:false,centered:true,align:'center',wrap:false,width:'0.48\\textwidth',pos:'c',captionEnabled:false,caption:null,path});
     const next=node.type.create(node.attrs,[...node.content.content,child]);
     editor.view.dispatch(closeHistory(editor.state.tr).replaceWith(position,position+node.nodeSize,next));

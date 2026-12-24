@@ -398,7 +398,9 @@ surface.
 - Image panel **Transform**: width/height number+unit (`\textwidth`,
   `\linewidth`, `cm`, `mm`, `pt`), scale percent (10–200), rotation angle
   (-360–360), rotation origin (`c,l,r,t,b,lt,lb,rt,rb`), keep aspect ratio,
-  flip horizontal/vertical.
+  flip horizontal/vertical. Width edits are clamped to at most the text width
+  (`1\textwidth` for relative units); values typed into width or height that
+  would derive a wider box are limited the same way.
   - Keep aspect ratio links width/height/scale using natural pixel dimensions;
     changing width updates height and scale, changing height updates width and
     scale, changing scale updates both dimensions. `100%` clears the scale
@@ -406,10 +408,12 @@ surface.
 - **Layout & caption**: figure float checkbox, placement (`default [tbp]`,
   `h`, `t`, `b`, `p`, `H`), alignment (center/default/left/right), caption
   enabled, numbered caption, caption position below/above, label; wrap enabled,
-  center-in-wrap (`\centering`), wrap side (`r,l,i,o`), wrap width, overhang,
-  wrapped lines. Wrap detail controls are disabled while wrap is off.
+  center-in-wrap (`\centering`; the control label omits the command text), wrap
+  side (`r,l,i,o`), wrap width number+unit with the same units as width/height,
+  overhang, wrapped lines. Wrap detail controls are disabled while wrap is off.
   Changing width in the panel when wrap is on and width exceeds wrap width also
-  updates `wrapWidth` to match.
+  updates `wrapWidth` to match; wrap width is likewise clamped to at most
+  `1\textwidth`.
 - **Crop & appearance**: crop button, border checkbox/width(`0.2pt`,`0.4pt`,
   `0.8pt`,`1pt`)/color, background color. TikZ mode disables replace/crop.
 - **Global image spacing**: `textfloatsep`, `intextsep`, `floatsep` values
@@ -434,6 +438,12 @@ surface.
 - Image paths may be refreshed after project open, external change, import,
   rollback, rename or close. Assets are converted to cached `File` objects with
   their extension-derived MIME type; the original bytes stay in `Project.files`.
+- Inserting an external raster (toolbar insert, paste or drop) while a project
+  is open writes the bytes to the project directory. The target is the first
+  literal `\graphicspath` entry of the owning `.tex` (resolved relative to the
+  main file); without a usable entry it is the project root. Missing directories
+  are created, a colliding name gains a `-N` suffix, and the image node/reference
+  stores that project-relative path.
 - Project recents remember the directory handle and re-open the project with its
   assets; a recent project row is distinguished from a recent `.tex` row.
 

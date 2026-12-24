@@ -149,6 +149,8 @@ jobs:
         run: node tests/file-tree-browser.cjs
       - name: Project image assets
         run: node tests/project-image-browser.cjs
+      - name: Project figure graphicspath placement
+        run: node tests/project-figure-graphicspath-browser.cjs
       - name: Project workspace regressions
         run: node tests/project-browser.cjs
       - name: Project session regressions
@@ -206,7 +208,8 @@ jobs:
           node --test tests/latex.test.mjs tests/config.test.mjs tests/keybindings.test.mjs \
             tests/ui/i18n.test.mjs tests/typeset-layout.test.mjs tests/release-policy.test.mjs \
              tests/project-native-bridge.test.mjs tests/chinese-profile.test.mjs \
-             tests/chinese-layout-profile.test.mjs tests/font-measurement.test.mjs tests/pr56-heading.test.mjs
+             tests/chinese-layout-profile.test.mjs tests/font-measurement.test.mjs tests/pr56-heading.test.mjs \
+             tests/graphics-output-directory.test.mjs tests/wrapfigure-source.test.mjs
           node --test tests/native-math-baseline.test.mjs
           node --test tests/bug-*.test.mjs tests/stage05-*.test.mjs tests/stage07-formula-deletion.test.mjs tests/table-selection.test.mjs tests/unknown-env.test.mjs
           bash -n apps/desktop/scripts/publish-preview.sh
@@ -222,6 +225,12 @@ jobs:
           node tests/chinese-heading-face-browser.cjs
           node tests/chinese-heading-browser.cjs
           node tests/xe-page-parity-browser.cjs
+      - name: Wrapfigure layout parity
+        if: inputs.editor_regressions
+        run: WRAPFIGURE_PORTABLE=1 node tests/wrapfigure-layout-browser.cjs
+      - name: Project figure graphicspath placement
+        if: inputs.editor_regressions
+        run: node tests/project-figure-graphicspath-browser.cjs
       - name: Record exact validated frontend
         run: node scripts/ci/web-artifact.mjs record
       - name: Upload validated frontend for Pages
