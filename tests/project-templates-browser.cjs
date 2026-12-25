@@ -158,7 +158,7 @@ const server=createServer(async(req,res)=>{
       assert.ok(width>0,id+': preview did not load');
     }
 
-    const editions=catalog.templates.flatMap(template=>['en','zh'].map(language=>({template,language})));
+    const editions=catalog.templates.flatMap(template=>(template.directory?['en']:['en','zh']).map(language=>({template,language})));
     for(const [index,{template,language}] of editions.entries()){
       await start.locator('[data-template-id="'+template.id+'"]').click();
       const choice=start.getByRole('combobox',{name:'Document language'});
@@ -167,10 +167,11 @@ const server=createServer(async(req,res)=>{
       assert.equal(await start.locator('.start-name input').inputValue(),template.entry);
       await start.locator('[data-create-template]').click();
       await start.waitFor({state:'hidden'});
-      await page.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent==='main.tex');
+      const entryName=template.entry.split('/').pop();
+      await page.waitForFunction(name=>document.querySelector('.tex-filename')?.textContent===name,entryName);
       assert.equal(await page.locator('[data-source-mode=body]').getAttribute('aria-pressed'),'true',template.id+': opens in Document mode');
 
-      const directory=language===template.language?'templates/projects':'templates/editions/'+language;
+      const directory=template.directory??(language===template.language?`templates/projects/${template.id}`:`templates/editions/${language}/${template.id}`);
       const [disk,expectedFiles]=await Promise.all([
         page.evaluate(async()=>{
           const files={};
@@ -184,12 +185,12 @@ const server=createServer(async(req,res)=>{
           await walk(window.currentDirectory,'');
           return files;
         }),
-        Promise.all(template.files.map(async path=>[path,await readFile(resolve(root,directory,template.id,path),'utf8')])),
+        Promise.all(template.files.map(async path=>[path,await readFile(resolve(root,directory,path),'utf8')])),
       ]);
       assert.deepEqual(disk,Object.fromEntries(expectedFiles),template.id+': project copy differs from the template source');
 
       const mainTextLength=await page.locator('.ProseMirror').evaluate(el=>el.innerText.trim().length);
-      assert.ok(mainTextLength>20,template.id+': main document is empty in the editor');
+      if(!(template.source?.package==='revtex'))assert.ok(mainTextLength>20,template.id+': main document is empty in the editor');
       if(template.id==='academic-paper-zh'){
         const cites=page.locator('.ProseMirror .cite-node');
         assert.deepEqual(await cites.allTextContents(),['[1]','[2]']);

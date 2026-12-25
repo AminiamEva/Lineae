@@ -17,7 +17,7 @@ export function templateEdition(item,preferred=isChinese()?'zh':'en') {
   return {
     language: item.language,
     cover: item.cover ?? item.preview,
-    directory: item.entry ? `templates/projects/${item.id}` : 'templates',
+    directory: item.directory ?? (item.entry ? `templates/projects/${item.id}` : 'templates'),
   };
 }
 
