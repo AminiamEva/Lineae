@@ -1,7 +1,7 @@
 import {applicationCompletionOptions} from './application-commands.js';
 import { Prec, StateEffect, StateField } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
-import {definitionEnd, literalArgumentEnd, literalEnvironmentClose} from '../../latex/source-structure.mjs';
+import {definitionEnd, groupEnd, literalArgumentEnd, literalEnvironmentClose, skipTrivia} from '../../latex/source-structure.mjs';
 import { autocompletion, completionKeymap, acceptCompletion, snippetCompletion, snippet,
   nextSnippetField, prevSnippetField, closeBrackets, closeBracketsKeymap, startCompletion } from '@codemirror/autocomplete';
 import { indentMore, indentLess, isolateHistory, invertedEffects } from '@codemirror/commands';
@@ -16,13 +16,67 @@ export function commentAt(line) {
   return -1;
 }
 
+const requiredBrace = new Set([
+  'begin','end','label','ref','eqref','pageref','cite','citep','citet','citeauthor','citeyear',
+  'usepackage','RequirePackage','documentclass','input','include','includegraphics','bibliography',
+  'addbibresource','section','subsection','subsubsection','chapter','part','paragraph','subparagraph',
+  'caption','textbf','textit','emph','texttt','textrm','textsf','underline',
+]);
+
+function syntaxDiagnostic(from, to, severity, code, message, messageZh, detail, detailZh, extra = {}) {
+  return {from, to, severity, code, source:'latex', message, messageZh, detail, detailZh, ...extra};
+}
+
+function environmentDefinitionEnd(text, to) {
+  let cursor = skipTrivia(text, to + (text[to] === '*' ? 1 : 0));
+  if (text[cursor] !== '{') return -1;
+  cursor = groupEnd(text, cursor);
+  if (cursor < 0) return -1;
+  cursor = skipTrivia(text, cursor);
+  for (let option = 0; option < 2 && text[cursor] === '['; option++) {
+    cursor = groupEnd(text, cursor);
+    if (cursor < 0) return -1;
+    cursor = skipTrivia(text, cursor);
+  }
+  if (text[cursor] !== '{') return -1;
+  cursor = groupEnd(text, cursor);
+  if (cursor < 0) return -1;
+  cursor = skipTrivia(text, cursor);
+  return text[cursor] === '{' ? groupEnd(text, cursor) : -1;
+}
+
+function texDefinitionEnd(text, to) {
+  let cursor = skipTrivia(text, to);
+  const name = /^\\(?:[A-Za-z@]+|[\s\S])/.exec(text.slice(cursor));
+  if (!name) return -1;
+  cursor += name[0].length;
+  while (cursor < text.length && text[cursor] !== '{') {
+    if (text[cursor] === '%') {
+      while (cursor < text.length && text[cursor] !== '\n' && text[cursor] !== '\r') cursor++;
+    } else cursor++;
+  }
+  return text[cursor] === '{' ? groupEnd(text, cursor) : -1;
+}
+
+function missingRequiredArgument(text, command, to) {
+  if (!requiredBrace.has(command)) return null;
+  let cursor = to;
+  if (text[cursor] === '*') cursor++;
+  cursor = skipTrivia(text, cursor);
+  if (cursor >= text.length || text[cursor] === '{' || text[cursor] === '[') return null;
+  if (text[cursor] === '\n' || text[cursor] === '\r' || text[cursor] === '%') return null;
+  return {from: to, to: cursor};
+}
+
 export function scanLatex(text) {
   const groups = [], environments = [], math = [], folds = [], diagnostics = [], literals = [];
   const labels = new Set();
   const pattern = /%[^\r\n]*|\\(?:begin|end)[ \t]*\{([^{}\r\n]+)\}|\\label\{([\w:./-]+)\}|\\verb\*?(?![a-zA-Z])([^\s])|\\[a-zA-Z@]+|\\[\s\S]|[{}$]/g;
-  function unmatched(from, to, token) {
-    diagnostics.push({from,to,severity:'error',message:'Unmatched '+token,messageZh:'没有匹配的起始符 '+token,
-      detail:'Check the opening delimiter in this file.',detailZh:'请检查本文件中对应的起始符。'});
+  function unmatched(from, to, token, extra = {}) {
+    diagnostics.push(syntaxDiagnostic(from, to, 'error', extra.code ?? 'unmatched-delimiter',
+      extra.message ?? 'Unmatched '+token, extra.messageZh ?? '没有匹配的起始符 '+token,
+      extra.detail ?? 'Check the opening delimiter in this file.',
+      extra.detailZh ?? '请检查本文件中对应的起始符。', extra.related ? {related: extra.related} : {}));
   }
   let match;
   while ((match = pattern.exec(text))) {
@@ -34,8 +88,9 @@ export function scanLatex(text) {
       const closed = text[end] === match[3];
       pattern.lastIndex = closed ? end+1 : end;
       literals.push({from,to:pattern.lastIndex});
-      if (!closed) diagnostics.push({from,to,severity:'error',message:'Unterminated \\verb',messageZh:'\\verb 未闭合',
-        detail:'Repeat the delimiter on the same line.',detailZh:'请在同一行用相同的分隔符结束。'});
+      if (!closed) diagnostics.push(syntaxDiagnostic(from, to, 'error', 'unterminated-verb',
+        'Unterminated \\verb', '\\verb 未闭合',
+        'Repeat the delimiter on the same line.', '请在同一行用相同的分隔符结束。'));
       continue;
     }
     if (value === '\\url' || value === '\\href') {
@@ -48,9 +103,26 @@ export function scanLatex(text) {
       if (end >= 0) pattern.lastIndex = end;
       continue;
     }
+    if (/^\\(?:newenvironment|renewenvironment)$/.test(value)) {
+      const end = environmentDefinitionEnd(text, to);
+      if (end >= 0) {
+        literals.push({from, to: end});
+        pattern.lastIndex = end;
+      }
+      continue;
+    }
+    if (/^\\(?:def|gdef|edef|xdef)$/.test(value)) {
+      const end = texDefinitionEnd(text, to);
+      if (end >= 0) {
+        literals.push({from, to: end});
+        pattern.lastIndex = end;
+      }
+      continue;
+    }
     if (match[2]) {
-      if (labels.has(match[2])) diagnostics.push({from,to,severity:'warning',message:'Repeated label '+match[2],
-        messageZh:'标签重复 '+match[2],detail:'This label already appears in this file.',detailZh:'本文件中已经出现过这个标签。'});
+      if (labels.has(match[2])) diagnostics.push(syntaxDiagnostic(from, to, 'warning', 'repeated-label',
+        'Repeated label '+match[2], '标签重复 '+match[2],
+        'This label already appears in this file.', '本文件中已经出现过这个标签。'));
       labels.add(match[2]);
       continue;
     }
@@ -72,12 +144,40 @@ export function scanLatex(text) {
           tail.exec(text);
           const start = tail.lastIndex;
           const ignored = /^[^\s%]+/.exec(text.slice(start));
-          if (ignored) diagnostics.push({from:start,to:start+ignored[0].length,severity:'info',
-            message:'Text after \\end{document}',messageZh:'文档结束后还有内容',
-            detail:'LaTeX stops reading at \\end{document}.',detailZh:'LaTeX 在 \\end{document} 处停止读取。'});
+          if (ignored) diagnostics.push(syntaxDiagnostic(start, start+ignored[0].length, 'info', 'after-document',
+            'Text after \\end{document}', '文档结束后还有内容',
+            'LaTeX stops reading at \\end{document}.', 'LaTeX 在 \\end{document} 处停止读取。'));
           break;
         }
-      } else unmatched(from,to,value);
+      } else {
+        const openIndex = environments.findLastIndex(env => env.name === name);
+        if (openIndex >= 0) {
+          while (environments.length - 1 > openIndex) {
+            const inner = environments.pop();
+            unmatched(from, to, value, {
+              code: 'environment-mismatch',
+              message: 'Environment '+inner.name+' ended by \\end{'+name+'}',
+              messageZh: '环境 '+inner.name+' 被 \\end{'+name+'} 结束',
+              detail: 'The opening \\begin{'+inner.name+'} does not match this \\end{'+name+'}.',
+              detailZh: '起始的 \\begin{'+inner.name+'} 与此处的 \\end{'+name+'} 不匹配。',
+              related: [{from: inner.from, to: inner.to, message: '\\begin{'+inner.name+'}'}],
+            });
+          }
+          folds.push({from: environments.pop().to, to: from});
+        } else {
+          const current = environments.at(-1);
+          unmatched(from, to, value, current ? {
+            code: 'environment-mismatch',
+            message: 'Environment '+current.name+' ended by '+value,
+            messageZh: '环境 '+current.name+' 被 '+value+' 结束',
+            detail: 'The opening \\begin{'+current.name+'} does not match this closing command.',
+            detailZh: '起始环境与此处的结束命令不匹配。',
+            related: [{from: current.from, to: current.to, message: '\\begin{'+current.name+'}'}],
+          } : {code: 'unmatched-end'});
+          // Keep the open environment when a matching closer still appears later.
+          if (current && text.indexOf('\\end{'+current.name+'}', to) < 0) environments.pop();
+        }
+      }
     } else if (value === '{') groups.push({from,to,name:value});
     else if (value === '}' && !groups.pop()) unmatched(from,to,value);
     else if (value === '$') {
@@ -93,11 +193,16 @@ export function scanLatex(text) {
     else if (value === '\\)' || value === '\\]') {
       if (math.at(-1)?.name === (value === '\\)' ? '\\(' : '\\[')) math.pop();
       else unmatched(from,to,value);
+    } else if (value[0] === '\\' && /[A-Za-z@]/.test(value[1] ?? '')) {
+      const missing = missingRequiredArgument(text, value.slice(1), to);
+      if (missing) diagnostics.push(syntaxDiagnostic(from, missing.to, 'error', 'missing-argument',
+        value+' is missing a required argument', value+' 缺少必要参数',
+        'Add the required braced argument.', '请补上必需的花括号参数。'));
     }
   }
-  for (const {from,to,name} of [...groups,...environments,...math]) diagnostics.push({from,to,severity:'error',
-    message:'Unclosed '+name,messageZh:'未闭合 '+name,
-    detail:'Check the closing delimiter in this file.',detailZh:'请检查本文件中对应的结束符。'});
+  for (const {from,to,name} of [...groups,...environments,...math]) diagnostics.push(syntaxDiagnostic(
+    from, to, 'error', 'unclosed-delimiter', 'Unclosed '+name, '未闭合 '+name,
+    'Check the closing delimiter in this file.', '请检查本文件中对应的结束符。'));
   return {folds,diagnostics,literals,errors:diagnostics.filter(entry=>entry.severity==='error')};
 }
 

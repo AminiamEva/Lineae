@@ -25,10 +25,16 @@ module.exports=async function(context,url) {
     await status.click();
     await panel.waitFor();
     assert.ok(await panel.evaluate(node=>{
-      const dock=node.parentElement;
+      const dock=document.querySelector('.tex-problems-dock');
+      const code=document.querySelector('.tex-code');
+      const status=document.querySelector('.document-status');
       return dock.previousElementSibling.id==='project-toggle' && dock.nextElementSibling.id==='project-search-toggle' &&
-        node.getBoundingClientRect().bottom<=dock.getBoundingClientRect().top;
+        code.contains(node) && node.getBoundingClientRect().bottom<=status.getBoundingClientRect().top+1;
     }));
+    await page.locator('.tex-problems-close').click();
+    await panel.waitFor({state:'hidden'});
+    await status.click();
+    await panel.waitFor();
     await page.keyboard.press('Escape');
     await panel.waitFor({state:'hidden'});
     assert.ok(await status.evaluate(button=>button===document.activeElement));

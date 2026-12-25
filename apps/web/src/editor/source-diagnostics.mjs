@@ -3,6 +3,8 @@ import {parseDocument} from '../../latex/document.mjs';
 import {missingMathAlphabets} from '../../latex/packages.mjs';
 import {packageReferenceIssue,packageReferences} from '../project/reference-paths.mjs';
 import {CUSTOM_LIST_ENVIRONMENTS,customListDefinitionVerified} from '../../latex/custom-lists.mjs';
+import {scanLatex} from './latex-assist.js';
+import {projectDiagnostics} from './project-diagnostics.mjs';
 
 import {environmentAlternatives as alternatives} from '../../latex/supported-commands.mjs';
 
@@ -172,4 +174,17 @@ export function sourceDiagnostics(source, {suggestions=true, missingLyryxStyle=f
   }
   scan(source, 0);
   return diagnostics.concat(spacingEntries,audit,macroAudit).sort((a,b)=>a.from-b.from);
+}
+
+export function collectSourceDiagnostics(source, options = {}) {
+  const syntax = scanLatex(source).diagnostics;
+  const support = sourceDiagnostics(source, options).map(entry => ({source:'lineae', ...entry}));
+  const project = options.project ? projectDiagnostics(source, options.project) : [];
+  const seen = new Set();
+  return [...syntax, ...support, ...project].filter(entry => {
+    const key = [entry.severity, entry.from, entry.to, entry.code ?? entry.message].join(':');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).sort((a,b)=>a.from-b.from || a.to-b.to);
 }

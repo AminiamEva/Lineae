@@ -1138,7 +1138,8 @@ can also be assigned in Settings or YAML. They are unbound by default.
 
 `find` (Mod+F), `replace` (Mod+H), `undo`/`redo`, `zoomIn`/`zoomOut`/
 `zoomReset`, `indent` (Tab), `outdent` (Shift+Tab), `complete`
-(Ctrl+Space).
+(Ctrl+Space), `toggleProblems` (Mod/Ctrl+Shift+M), `nextProblem` (F8),
+`previousProblem` (Shift+F8). Problems stay hidden in Document mode.
 
 ### System scope
 

@@ -1954,6 +1954,7 @@ function missingLyryxStyle() {
     ? ![...files.values()].some(file=>!file.missing&&style(file.path))
     : !projectAssets().some(([path])=>style(path));
 }
+let projectDiagnosticsContext=null;
 const sourceView = createSourceWorkspace({
   configurableKeys: true,
   onFind:()=>{documentFind.hide();projectExplorer?.hidePanels();},
@@ -1973,6 +1974,13 @@ const sourceView = createSourceWorkspace({
   },
   getPreferences:()=>config.value,
   missingLyryxStyle,
+  getProjectContext:()=>{
+    const project=projectExplorer?.model;
+    if(!project)return null;
+    const path=project.file(project.activeFileId)?.path ?? filename;
+    if(projectDiagnosticsContext?.files===project.files && projectDiagnosticsContext.path===path)return projectDiagnosticsContext;
+    return projectDiagnosticsContext={path,files:project.files};
+  },
   onSourceFontChange:value=>{if(config.value.interface.sourceFontSize!==value)config.updateInterface({sourceFontSize:value});},
   render: text => {
     if (projectFileKind === 'bib') return;

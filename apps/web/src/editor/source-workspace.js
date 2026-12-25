@@ -1,6 +1,6 @@
 import {createPreviewControls,labelSourceZoom} from './source-presentation.js';
 import { Compartment, EditorState, Facet, RangeSet, StateEffect, StateField, Transaction } from '@codemirror/state';
-import { Decoration, EditorView, GutterMarker, gutter, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from '@codemirror/view';
+import { Decoration, EditorView, GutterMarker, gutter, hoverTooltip, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentMore, indentLess, selectAll } from '@codemirror/commands';
 import { acceptCompletion, startCompletion, nextSnippetField, prevSnippetField } from '@codemirror/autocomplete';
 import { StreamLanguage, HighlightStyle, syntaxHighlighting, bracketMatching, indentOnInput } from '@codemirror/language';
@@ -9,12 +9,13 @@ import { search, searchKeymap, openSearchPanel, closeSearchPanel } from '@codemi
 import { tags } from '@lezer/highlight';
 import { icon } from './icons.js';
 import { t } from '../ui/i18n.mjs';
-import { latexAssist, insertLatexSnippet, latexSyntaxDiagnostics } from './latex-assist.js';
+import { latexAssist, insertLatexSnippet } from './latex-assist.js';
 import { undo, redo, undoDepth, redoDepth, isolateHistory } from '@codemirror/commands';
 import { preserveSourceEndings, sourceEolExtensions, sourceWithEndings } from './source-eol-state.js';
 import { clampFont, FONT_DEFAULT, FONT_MIN, FONT_MAX, installFontWheel } from './editor-font.mjs';
-import {sourceDiagnostics} from './source-diagnostics.mjs';
+import {collectSourceDiagnostics} from './source-diagnostics.mjs';
 import {compileDiagnostics} from './compile-diagnostics.mjs';
+import {placeWindowClose} from '../ui/window-controls.mjs';
 
 class ProblemMarker extends GutterMarker {
   constructor(severity, detail) {
@@ -37,6 +38,7 @@ const showSuggestions = Facet.define({combine:values=>values[0]??true});
 const missingStyle = Facet.define({combine:values=>values[0]??false});
 const setCompilerMarkers = StateEffect.define();
 const severityOrder = ['error','build','warning','badbox','info','suggestion'];
+const severityNames = () => ({error:t('错误','Error'),build:t('构建故障','Build failure'),warning:t('警告','Warning'),badbox:t('排版问题','Bad box'),info:t('信息','Info'),suggestion:t('建议','Suggestion')});
 function compileRange(doc,entry) {
   if(!Number.isInteger(entry.line) || entry.line<1 || entry.line>doc.lines)return null;
   const {from,to,text}=doc.line(entry.line);
@@ -49,13 +51,19 @@ function compileRange(doc,entry) {
   }
   return {from,to};
 }
+const projectDiagnostics = Facet.define({combine:values=>values[0]??null});
 function documentProblems(state,compiled=[],local) {
   const {doc}=state;
-  const entries = local ?? sourceDiagnostics(doc.toString(),{suggestions:state.facet(showSuggestions),missingLyryxStyle:state.facet(missingStyle)})
-    .concat(latexSyntaxDiagnostics(state)).sort((a,b)=>a.from-b.from);
+  const entries = local ?? collectSourceDiagnostics(doc.toString(),{
+    suggestions:state.facet(showSuggestions),
+    missingLyryxStyle:state.facet(missingStyle),
+    project:state.facet(projectDiagnostics),
+  });
   const marked=entries.slice();
   for(const entry of compiled){
-    const range=compileRange(doc,entry);
+    const range=Number.isInteger(entry.from)&&Number.isInteger(entry.to)&&entry.to>=entry.from
+      ? {from:Math.min(entry.from,doc.length),to:Math.min(Math.max(entry.to,entry.from),doc.length)}
+      : compileRange(doc,entry);
     if(range)marked.push({...entry,...range});
   }
   const lines = new Map();
@@ -75,10 +83,18 @@ function documentProblems(state,compiled=[],local) {
 const problemsState = StateField.define({
   create: documentProblems,
   update(previous,tr) {
-    if(tr.docChanged)return documentProblems(tr.state);
+    if(tr.docChanged){
+      const compiled=previous.compiled.map(entry=>Number.isInteger(entry.from)?{
+        ...entry,
+        from:tr.changes.mapPos(entry.from,1),
+        to:tr.changes.mapPos(entry.to??entry.from,-1),
+      }:entry);
+      return documentProblems(tr.state,compiled);
+    }
     const effect=tr.effects.find(item=>item.is(setCompilerMarkers));
     const recheck=tr.startState.facet(showSuggestions)!==tr.state.facet(showSuggestions) ||
-      tr.startState.facet(missingStyle)!==tr.state.facet(missingStyle);
+      tr.startState.facet(missingStyle)!==tr.state.facet(missingStyle) ||
+      tr.startState.facet(projectDiagnostics)!==tr.state.facet(projectDiagnostics);
     return effect || recheck ? documentProblems(tr.state,effect?.value??previous.compiled,recheck?undefined:previous.entries) : previous;
   },
   provide: field => EditorView.decorations.from(field, ({marked}) => Decoration.set(marked.filter(entry=>entry.to>entry.from).map(entry =>
@@ -89,6 +105,66 @@ const problemsGutter = gutter({
   class: 'cm-tex-problems',
   markers: view => view.state.field(problemsState).markers,
 });
+const problemHover = hoverTooltip((view, pos) => {
+  const marked = view.state.field(problemsState, false)?.marked ?? [];
+  const hits = marked.filter(entry => entry.from <= pos && pos <= entry.to)
+    .sort((a, b) => severityOrder.indexOf(a.severity) - severityOrder.indexOf(b.severity));
+  if (!hits.length) return null;
+  const entry = hits[0];
+  return {
+    pos: entry.from,
+    end: entry.to,
+    above: true,
+    create() {
+      const dom = document.createElement('div');
+      dom.className = 'tex-problem-tooltip';
+      const title = document.createElement('strong');
+      title.textContent = t(entry.messageZh ?? entry.message, entry.message);
+      const meta = document.createElement('div');
+      meta.className = 'tex-problem-tooltip-meta';
+      meta.textContent = [entry.source ?? entry.tool ?? 'latex', entry.code].filter(Boolean).join(' · ');
+      const detail = document.createElement('p');
+      detail.textContent = t(entry.detailZh ?? entry.detail ?? '', entry.detail ?? '');
+      dom.append(title, meta, detail);
+      const action = quickFixFor(view, entry);
+      if (action) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = action.label;
+        button.addEventListener('mousedown', event => event.preventDefault());
+        button.addEventListener('click', () => action.run());
+        dom.append(button);
+      }
+      return {dom};
+    },
+  };
+});
+function closerFor(name) {
+  return ({'{':'}','$':'$','$$':'$$','\\[':'\\]','\\(':'\\)'})[name] ?? '';
+}
+function quickFixFor(view, entry) {
+  if (entry.code === 'environment-mismatch' && entry.related?.[0]) {
+    const opened = /\\begin\{([^{}]+)\}/.exec(view.state.doc.sliceString(entry.related[0].from, entry.related[0].to))?.[1];
+    const current = /\\end\{([^{}]+)\}/.exec(view.state.doc.sliceString(entry.from, entry.to));
+    if (opened && current) return {
+      label: t('改为 \\end{'+opened+'}', 'Change to \\end{'+opened+'}'),
+      run() {
+        view.dispatch({changes:{from:entry.from, to:entry.to, insert:'\\end{'+opened+'}'}, userEvent:'input.fix'});
+      },
+    };
+  }
+  if (entry.code === 'unclosed-delimiter') {
+    const closer = closerFor(view.state.doc.sliceString(entry.from, entry.to));
+    if (closer) return {
+      label: t('补上 '+closer, 'Insert '+closer),
+      run() {
+        const line = view.state.doc.lineAt(entry.from);
+        view.dispatch({changes:{from:line.to, insert:closer}, userEvent:'input.fix'});
+      },
+    };
+  }
+  return null;
+}
 
 const latex = StreamLanguage.define({
   ...stex,
@@ -142,7 +218,7 @@ function element(tag, className) {
   return node;
 }
 
-export function createSourceWorkspace({ page, render, metadata, previewRange, sourceRange, openProblemFile, onChange = () => {}, onLayout = () => {}, onPreviewZoom = () => {}, getPreferences = () => null, onSourceFontChange = () => {}, onStatusChange = () => {}, onFind, missingLyryxStyle = () => false, configurableKeys = false }) {
+export function createSourceWorkspace({ page, render, metadata, previewRange, sourceRange, openProblemFile, onChange = () => {}, onLayout = () => {}, onPreviewZoom = () => {}, getPreferences = () => null, onSourceFontChange = () => {}, onStatusChange = () => {}, onFind, missingLyryxStyle = () => false, getProjectContext = () => null, configurableKeys = false }) {
   const lifecycle = new AbortController();
   const panel = element('section', 'tex-workspace');
   panel.hidden = true;
@@ -155,37 +231,59 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
   const codeEditor = element('div', 'tex-code-editor');
   const problems = element('section', 'tex-problems');
   problems.id = 'source-problems-panel';
+  problems.hidden = true;
   const problemsDock = element('div','tex-problems-dock');
   const dockToggle = element('button','tex-problems-toggle');
   const summary = element('button','document-status-problems');
-  summary.hidden = problemsDock.hidden = true;
+  const problemsResize = element('div','tex-problems-resize');
+  problemsResize.tabIndex = 0;
+  problemsResize.setAttribute('role','separator');
+  problemsResize.setAttribute('aria-orientation','horizontal');
+  const problemsClose = element('button','tex-problems-close');
+  problemsClose.type = 'button';
+  problemsClose.append(icon('close'));
+  summary.hidden = problemsDock.hidden = dockToggle.hidden = true;
   for (const button of [summary,dockToggle]) {
     button.type = 'button';
     button.setAttribute('aria-controls',problems.id);
     button.setAttribute('aria-expanded','false');
-    button.addEventListener('click',()=>toggleProblems(problemsDock.hidden));
+    button.addEventListener('click',()=>toggleProblems(problems.hidden));
   }
   dockToggle.append(icon('list'));
   const problemsTitle = element('h2', 'tex-problems-title');
   const problemsList = element('ul', 'tex-problems-list');
   const problemTools=element('div','tex-problems-tools');
   const filter=element('select','tex-problems-filter');
+  const problemSearch=element('input','tex-problems-search');
+  problemSearch.type = 'search';
   const previous=element('button','tex-problem-previous');
   const next=element('button','tex-problem-next');
   previous.type=next.type='button';
   previous.append(icon('chevronUp'));
   next.append(icon('chevronDown'));
-  problemTools.append(problemsTitle,filter,previous,next);
+  problemTools.append(problemsTitle,filter,problemSearch,previous,next,problemsClose);
+  placeWindowClose(problemsClose);
   const rawLog=element('details','tex-problems-log');
   const logTitle=element('summary','tex-problems-log-title');
   const logText=element('pre','tex-problems-log-text');
   rawLog.append(logTitle,logText);
-  problems.append(problemTools, problemsList,rawLog);
-  problemsDock.append(dockToggle,problems);
-  problemsDock.addEventListener('keydown',event=>{
+  problems.append(problemsResize, problemTools, problemsList,rawLog);
+  problemsDock.append(dockToggle);
+  problems.addEventListener('keydown',event=>{
     if(event.key==='Escape'){event.stopPropagation();toggleProblems(false);}
+    if(event.key==='Enter' && event.target.closest?.('.tex-problem-jump')) return;
+    if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+      const targets=[...problemsList.querySelectorAll('.tex-problem-jump')];
+      if(!targets.length)return;
+      event.preventDefault();
+      const current=targets.findIndex(button=>button===document.activeElement || button.getAttribute('aria-current')==='true');
+      const nextIndex=Math.max(0,Math.min(targets.length-1,(current<0?0:current)+(event.key==='ArrowDown'?1:-1)));
+      targets[nextIndex].focus();
+    }
   });
-  code.append(codeEditor);
+  problemsClose.addEventListener('click',()=>{toggleProblems(false);focus();});
+  code.append(codeEditor, problems);
+  codeEditor.addEventListener('compositionend',()=>refresh(),{signal:lifecycle.signal});
   const divider = element('div', 'tex-divider');
   const preview = element('div', 'tex-preview');
   preview.tabIndex = 0;
@@ -220,14 +318,39 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
   let shared;
   const suggestions=new Compartment();
   const packages=new Compartment();
-  let renderedProblems, problemsLanguage, compiled=[], selectedProblem;
+  const projectFacet=new Compartment();
+  let renderedProblems, problemsLanguage, compiled=[], selectedProblem, problemsWanted=false, problemsHeight=180;
+  try { problemsHeight = Math.max(96, Number(localStorage.getItem('lineae.problemsHeight')) || 180); } catch {}
   const diagnostics = () => panel.hidden ? null : view?.state.field(problemsState, false)?.entries ?? null;
+  function applyProblemsHeight(next) {
+    problemsHeight = Math.max(96, Math.min(Math.round(next), Math.max(120, (panel.clientHeight || 480) - 120)));
+    problems.style.setProperty('--tex-problems-height', problemsHeight + 'px');
+    try { localStorage.setItem('lineae.problemsHeight', String(problemsHeight)); } catch {}
+    view?.requestMeasure();
+  }
+  applyProblemsHeight(problemsHeight);
+  problemsResize.addEventListener('pointerdown', event => {
+    problemsResize.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  problemsResize.addEventListener('pointermove', event => {
+    if (!problemsResize.hasPointerCapture(event.pointerId)) return;
+    applyProblemsHeight(problems.getBoundingClientRect().bottom - event.clientY);
+  });
+  problemsResize.addEventListener('keydown', event => {
+    if (!['ArrowUp','ArrowDown','Home','End'].includes(event.key)) return;
+    event.preventDefault();
+    applyProblemsHeight(event.key === 'Home' ? 96 : event.key === 'End' ? 420 : problemsHeight + (event.key === 'ArrowUp' ? 16 : -16));
+  });
   function syncCompilerMarkers(){
     if(panel.hidden)return;
     const state=view?.state.field(problemsState,false);
     if(!state)return;
     const path=metadata().path;
-    const markers=compiled.filter(entry=>entry.file===path && entry.line);
+    const markers=compiled.filter(entry=>entry.file===path && entry.line).map(entry=>{
+      const range=compileRange(view.state.doc,entry);
+      return range?{...entry,...range}:entry;
+    });
     if(state.compiled.length || markers.length)view.dispatch({effects:setCompilerMarkers.of(markers)});
   }
   function setCompileDiagnostics({items,mainFile,build,snapshot}){
@@ -260,7 +383,8 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     queueMicrotask(syncCompilerMarkers);
     if(!hadError && compiled.some(entry=>entry.severity==='error'||entry.severity==='build')){
       filter.value='';
-      toggleProblems(true,false);
+      if(panel.hidden)problemsWanted=true;
+      else toggleProblems(true,false);
     }else refreshProblems();
   }
   rawLog.hidden=true;
@@ -268,7 +392,10 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     renderedProblems=undefined;
     selectedProblem=null;
     refreshProblems();
-    problems.scrollTop=0;
+  });
+  problemSearch.addEventListener('input',()=>{
+    renderedProblems=undefined;
+    refreshProblems();
   });
   function stepProblem(delta){
     const targets=[...problemsList.querySelectorAll('.tex-problem-jump:not([data-unlocated])')];
@@ -279,18 +406,24 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
   }
   previous.onclick=()=>stepProblem(-1);
   next.onclick=()=>stepProblem(1);
+  function jumpProblem(delta) {
+    if (panel.hidden) return;
+    if (problems.hidden) toggleProblems(true, false);
+    stepProblem(delta);
+  }
   function toggleProblems(open,moveFocus=true) {
-    problemsDock.hidden=!open;
+    if(panel.hidden)open=false;
+    problems.hidden=!open;
+    problemsWanted=open;
     for(const button of [summary,dockToggle])button.setAttribute('aria-expanded',String(open));
     if(open){
       renderedProblems=undefined;
       refreshProblems();
-      problems.scrollTop=0;
-      if(moveFocus)(problemsList.querySelector('.tex-problem-jump') ?? dockToggle).focus();
+      if(moveFocus)(problemsList.querySelector('.tex-problem-jump') ?? problemsClose).focus();
     }else{
-      problemsList.replaceChildren();
       if(moveFocus&&!summary.hidden)summary.focus();
     }
+    view?.requestMeasure();
   }
   function updatePackageProblems() {
     if(!view)return;
@@ -299,32 +432,48 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     view.dispatch({effects:packages.reconfigure(missingStyle.of(missing))});
     refreshProblems();
   }
+  function updateProjectProblems() {
+    if(!view || /\.bib$/i.test(metadata().name))return;
+    const next=getProjectContext();
+    if(view.state.facet(projectDiagnostics)===next)return;
+    view.dispatch({effects:projectFacet.reconfigure(projectDiagnostics.of(next))});
+    renderedProblems=undefined;
+    refreshProblems();
+  }
   function refreshProblems() {
     const local = diagnostics();
     const language = document.documentElement.lang;
     if (renderedProblems === local && problemsLanguage === language) return;
     renderedProblems = local;
     problemsLanguage = language;
-    summary.hidden=panel.hidden&&!compiled.length;
-    if(summary.hidden){
-      if(!problemsDock.hidden)toggleProblems(false,false);
+    summary.hidden=dockToggle.hidden=problemsDock.hidden=panel.hidden;
+    if(panel.hidden){
+      if(!problems.hidden)toggleProblems(false,false);
       return;
     }
-    const entries=compiled.length ? compiled.concat(local??[]).sort((a,b)=>severityOrder.indexOf(a.severity)-severityOrder.indexOf(b.severity)) : local;
+    const compileKeys=new Set(compiled.flatMap(entry=>{
+      const match=/(?:Reference|Citation) [`'](.+?)'/.exec(entry.message);
+      return match?[match[1]]:[];
+    }));
+    const uniqueLocal=(local??[]).filter(entry=>!(
+      (entry.code==='undefined-reference'||entry.code==='undefined-citation') &&
+      compileKeys.has((/ (\S+)$/.exec(entry.message)??[])[1])
+    ));
+    const entries=compiled.length ? compiled.concat(uniqueLocal).sort((a,b)=>severityOrder.indexOf(a.severity)-severityOrder.indexOf(b.severity)) : local;
     code.toggleAttribute('data-has-problems',Boolean(local?.length||compiled.some(entry=>entry.file===metadata().path&&entry.line)));
-    const severityNames={error:t('错误','Error'),build:t('构建故障','Build failure'),warning:t('警告','Warning'),badbox:t('排版问题','Bad box'),info:t('信息','Info'),suggestion:t('建议','Suggestion')};
+    const names=severityNames();
     const options=[];
-    if(!problemsDock.hidden)options.push(new Option(t('全部','All')+' · '+(entries?.length??0),''));
+    if(!problems.hidden)options.push(new Option(t('全部','All')+' · '+(entries?.length??0),''));
     const labels=[];
     const totals=[];
-    for(const [severity,name] of Object.entries(severityNames)){
+    for(const [severity,name] of Object.entries(names)){
       const count=entries?.filter(entry=>entry.severity===severity).length ?? 0;
       if(!count)continue;
       const badge=element('span','tex-problem-count');
       badge.dataset.severity=severity;
       const formatted=count.toLocaleString(language||undefined);
       const label=name+' · '+formatted;
-      if(!problemsDock.hidden)options.push(new Option(label,severity));
+      if(!problems.hidden)options.push(new Option(label,severity));
       labels.push(label);
       badge.title=label;
       badge.append(icon(({badbox:'layout',build:'settings'})[severity]??severity),formatted);
@@ -335,35 +484,72 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     summary.replaceChildren(entries && !entries.length ? heading+' 0' : heading,...totals);
     summary.title=heading+' · '+(labels.join(', ') || emptyLabel);
     summary.setAttribute('aria-label',summary.title);
-    dockToggle.title=t('收起问题窗口','Close Problems');
+    dockToggle.title=t('问题','Problems');
     dockToggle.setAttribute('aria-label',dockToggle.title);
-    if(problemsDock.hidden)return;
+    problemsClose.title=t('关闭问题面板','Close Problems');
+    problemsClose.setAttribute('aria-label',problemsClose.title);
+    problemsResize.setAttribute('aria-label',t('调整问题面板高度','Resize Problems'));
+    if(problems.hidden)return;
     const selected=filter.value;
     filter.replaceChildren(...options);
     if(options.length>2&&options.some(option=>option.value===selected))filter.value=selected;
     filter.hidden=options.length<=2;
     filter.setAttribute('aria-label',t('筛选问题','Filter problems'));
+    problemSearch.placeholder=t('筛选','Filter');
+    problemSearch.setAttribute('aria-label',t('筛选问题','Filter problems'));
     logTitle.textContent=t('编译诊断原文','Raw compiler messages');
     previous.title=t('上一个问题','Previous problem');
     next.title=t('下一个问题','Next problem');
     for(const button of [previous,next])button.setAttribute('aria-label',button.title);
-    const visible=(entries??[]).filter(entry=>!filter.value||entry.severity===filter.value);
+    const query=problemSearch.value.trim().toLowerCase();
+    const visible=(entries??[]).filter(entry=>(!filter.value||entry.severity===filter.value) &&
+      (!query || [entry.message,entry.messageZh,entry.file,entry.code].filter(Boolean).join(' ').toLowerCase().includes(query)));
     previous.hidden=next.hidden=visible.filter(entry=>!entry.tool||entry.file&&entry.line).length<2;
-    const suggestionsCount = entries?.filter(entry => entry.severity === 'suggestion').length ?? 0;
-    problemsTitle.textContent = heading + (suggestionsCount ? ' · ' + t(suggestionsCount+' 个建议', suggestionsCount+(suggestionsCount===1?' suggestion':' suggestions')) : '');
+    problemsTitle.textContent = heading + (entries?.length ? ' · ' + entries.length : '');
     problems.setAttribute('aria-label', problemsTitle.textContent);
+    const scroll=problemsList.scrollTop;
     if(!entries?.length){
       const empty=element('li','tex-problems-empty');
       empty.textContent=emptyLabel;
       problemsList.replaceChildren(empty);
       return;
     }
-    problemsList.replaceChildren(...visible.map(entry => {
+    const groups=new Map();
+    for(const entry of visible){
+      const file=entry.file || metadata().path || metadata().name;
+      const list=groups.get(file)??[];
+      list.push(entry);
+      groups.set(file,list);
+    }
+    const rows=[];
+    for(const [file, items] of groups){
+      if(groups.size>1){
+        const group=element('li','tex-problems-group');
+        const toggle=element('button','tex-problems-group-toggle');
+        toggle.type='button';
+        toggle.append(icon('chevronDown'), document.createTextNode(file + ' · ' + items.length));
+        toggle.setAttribute('aria-expanded','true');
+        toggle.addEventListener('click',()=>{
+          const collapsed=toggle.getAttribute('aria-expanded')==='true';
+          toggle.setAttribute('aria-expanded',String(!collapsed));
+          for(const row of problemsList.querySelectorAll('.tex-problem[data-file="'+CSS.escape(file)+'"]')) row.hidden=collapsed;
+        });
+        group.append(toggle);
+        rows.push(group);
+      }
+      for(const entry of items) rows.push(problemRow(entry));
+    }
+    problemsList.replaceChildren(...rows);
+    problemsList.scrollTop=scroll;
+    view?.requestMeasure();
+  }
+  function problemRow(entry) {
       const row = element('li', 'tex-problem');
       row.dataset.severity = entry.severity;
+      row.dataset.file = entry.file || metadata().path || metadata().name;
       const jump = element('button', 'tex-problem-jump');
       jump.type = 'button';
-      const kind = severityNames[entry.severity];
+      const kind = severityNames()[entry.severity];
       const location = element('span', 'tex-problem-location');
       const ln=t('行','Ln')+' ';
       if(entry.tool){
@@ -414,8 +600,6 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       });
       row.append(expand, jump, detail);
       return row;
-    }));
-    view?.requestMeasure();
   }
   function syncInterfaceLanguage() {
     if (!view) return;
@@ -530,6 +714,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     const { name, saved } = metadata();
     filename.textContent = name;
     if (panel.hidden || !view) return;
+    updateProjectProblems();
     refreshProblems();
     preview.setAttribute('aria-label', t('文档预览','Document preview'));
     if (savedText !== saved) {
@@ -645,10 +830,11 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
         language.of(phrases()),
         suggestions.of(showSuggestions.of(getPreferences()?.interface.suggestions??true)),
         packages.of(missingStyle.of(missingLyryxStyle())),
-        ...(/\.bib$/i.test(metadata().name) ? [] : [problemsState, problemsGutter]),
+        projectFacet.of(projectDiagnostics.of(getProjectContext())),
         lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(), drawSelection(),
         EditorState.allowMultipleSelections.of(true), history(), search({top:true}),
         indentOnInput(), bracketMatching(), latex, syntaxHighlighting(highlight), latexAssist({configurableKeys}),
+        ...(/\.bib$/i.test(metadata().name) ? [] : [problemsState, problemsGutter, problemHover]),
         ...(!configurableKeys?[keymap.of([
           {key:'Mod-=',run:()=>zoom(fontSize+1)},{key:'Mod-+',run:()=>zoom(fontSize+1)},
           {key:'Mod--',run:()=>zoom(fontSize-1)},{key:'Mod-0',run:()=>zoom(FONT_DEFAULT)},
@@ -668,7 +854,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
             if (!receiving) { onChange(value()); timer = setTimeout(updatePreview, 240); }
           }
           if (update.docChanged || update.selectionSet) {
-            refresh();
+            if (!update.view.composing) refresh();
             if (expanded && !receiving) followSourceCursor();
           }
         }),
@@ -721,6 +907,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       lastRendered = undefined;
       if (session) { view.scrollDOM.scrollTop = session.top; view.scrollDOM.scrollLeft = session.left; }
       updatePackageProblems();
+      updateProjectProblems();
       syncCompilerMarkers();
       refresh();
       updatePreview();
@@ -729,8 +916,9 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     problemsDock,
     setCompileDiagnostics,
     showProblems(){
-      if(summary.hidden)return;
+      if(panel.hidden)return;
       filter.value='';
+      problemSearch.value='';
       toggleProblems(true);
     },
     setPreviewZoom,
@@ -740,6 +928,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     get composing() { return view?.composing ?? false; },
     get editorView() { return view; },
     updatePackageProblems,
+    updateProjectProblems,
     get indentOnSave() { return indentOnSave(); },
     configure(){
       const preferences=getPreferences()?.interface;
@@ -765,6 +954,9 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
         case 'outdent': return prevSnippetField(view)||indentLess(view);
         case 'complete': return startCompletion(view);
         case 'selectAll': return selectAll(view);
+        case 'toggleProblems': toggleProblems(problems.hidden); return true;
+        case 'nextProblem': jumpProblem(1); return true;
+        case 'previousProblem': jumpProblem(-1); return true;
         default: return false;
       }
     },
@@ -810,7 +1002,9 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       }
       panel.hidden = false;
       replace(text);
+      updateProjectProblems();
       syncCompilerMarkers();
+      if (problemsWanted) toggleProblems(true, false);
       page.hidden = true;
       lastRendered = mounted ? text : undefined;
       message.textContent = '';
@@ -826,7 +1020,8 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       // Collapsing Split runs layout. Close the workspace before layout can
       // render the outgoing source over the active document.
       panel.hidden = true;
-      if(!problemsDock.hidden)toggleProblems(false,false);
+      problemsWanted = !problems.hidden;
+      if(!problems.hidden)toggleProblems(false,false);
       renderedProblems=undefined;
       refreshProblems();
       if (expanded) setExpanded(false);

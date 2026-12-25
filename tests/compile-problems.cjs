@@ -35,6 +35,8 @@ module.exports=async function(context,url){
     await page.waitForFunction(()=>document.querySelector('.ProseMirror')?.textContent.includes('Hello'));
     await start();
     await send([warning,{severity:'info',message:'Rerun requested.'}],'Ok');
+    await summary.waitFor({state:'hidden'});
+    await page.locator('[data-source-mode=source]').click();
     await summary.locator('[data-severity=warning]').waitFor();
     await summary.locator('[data-severity=info]').waitFor();
     assert.ok(await problems.isHidden());
@@ -82,9 +84,11 @@ module.exports=async function(context,url){
     await page.locator('.project-file[data-path="main.tex"][aria-current=true]').waitFor();
     await start();
     await send([warning,{...error,file:'./chapter.tex',line:2,context:'l.2 \\zzInvalid'}],'CompiledWithErrors');
+    await page.locator('[data-source-mode=source]').click();
+    await problems.waitFor();
     await rows.last().locator('.tex-problem-jump').click();
     await rows.last().locator('.tex-problem-detail').waitFor();
-    assert.ok(await page.locator('.tex-workspace').isHidden(),'Ambiguous warnings must not jump to the main file');
+    await page.locator('.project-file[data-path="main.tex"][aria-current=true]').waitFor();
     await rows.first().locator('.tex-problem-jump').click();
     await page.locator('.project-file[data-path="chapter.tex"][aria-current=true]').waitFor();
     await page.waitForFunction(()=>getSelection().toString()==='\\zzInvalid');
