@@ -1,6 +1,6 @@
 import {codeListing,serializeListing} from '../../latex/code-listing.mjs';
 import {fancyvrbListing} from '../../latex/fancyvrb.mjs';
-import {richTableRow,wrapCell} from '../../latex/table-spans.mjs';
+import {firstRowFormats,richTableRow,wrapCell} from '../../latex/table-spans.mjs';
 import { importBlock, importBlocks, serializeAllttBlock, restoreDefinitionMathEnvironments } from '../../latex/blocks.mjs';
 import { listLabel, bulletLabel, bulletMarker } from '../../latex/list-numbering.mjs';
 import { escapeText, textCommands, serializeFootnote } from '../../latex/inline.mjs';
@@ -10,7 +10,7 @@ import {serializeReference,serializeHeadingLabel} from '../../latex/reference-co
 import { alignmentLabel, displayEnvironment, subequationsParts } from '../../latex/math-environments.mjs';
 import {inlineMathBody,withoutPlaceholders} from '../../latex/math-delimiters.mjs';
 export { importBlock, importBlocks };
-import {serializeSourceFloat} from '../../latex/table-floats.mjs';
+import {serializeSourceFloat,sizeCommand} from '../../latex/table-floats.mjs';
 export {parseTableFloat} from '../../latex/table-floats.mjs';
 import {isChapteredClass} from '../../latex/counter-profile.mjs';
 import {xcolorBaseName} from '../../latex/colors.mjs';
@@ -585,10 +585,14 @@ export function serialize(node, options) {
       // explicit non-'none' value suppresses the booktabs path.
       const customRules = !border && (node.attrs.topRule || node.attrs.bottomRule ||
         (node.attrs.midRuleMode !== undefined && node.attrs.midRuleMode !== 'none'));
+      // An imported table can intentionally omit any of the three rules.
+      const storedRules = !border && !customRules && node.attrs.booktabs &&
+        (node.attrs.horizontalRuleMode==='explicit'||node.attrs.trailingRules?.length||node.content.some(row=>row.attrs?.rules?.length));
+      const defaultRules = !border && !customRules && node.attrs.booktabs && !storedRules;
       const ruleName = rule => /^\\([A-Za-z]+)/.exec(String(rule).trim())?.[1] ?? String(rule).trim();
       node.content.forEach((row, index) => {
         const leading = border === 'grid' || border === 'horizontal' || ((border==='outer'||border==='ends') && index===0) ? '\\hline'
-          : !border && !customRules && node.attrs.booktabs && index === 0 ? '\\toprule'
+          : defaultRules && index === 0 ? '\\toprule'
             : customRules && index === 0 && node.attrs.topRule ? '\\toprule' : null;
         if (leading) body += leading + '\n';
         // Rules between authored rows are not re-derived by the border,
@@ -598,21 +602,22 @@ export function serialize(node, options) {
         for (const rule of row.attrs?.rules ?? []) {
           const name = ruleName(rule);
           if (generated === name) continue;
-          if (!border && !customRules && node.attrs.booktabs && ['toprule','midrule','bottomrule'].includes(name)) continue;
           if (customRules && ['toprule','midrule','bottomrule'].includes(name)) continue;
           body += rule + '\n';
         }
-        body += richTableRow(row,occupied,serialize);
+        body += richTableRow(row,occupied,serialize,index===0&&node.attrs.verticalFirstRow===false?firstRowFormats(columns):null);
         const mid = node.attrs.midRuleMode;
-        if (!border && !customRules && node.attrs.booktabs && index === 0 && node.content.length > 1) body += '\\midrule\n';
+        if (defaultRules && index === 0 && node.content.length > 1) body += '\\midrule\n';
         if (customRules && index < node.content.length - 1 && (mid === 'all' || (mid === 'first' && index === 0))) body += '\\midrule\n';
       });
       if (border && border!=='none') body += '\\hline\n';
-      if (!border && !customRules && node.attrs.booktabs) body += '\\bottomrule\n';
+      if (defaultRules) body += '\\bottomrule\n';
+      if (storedRules) for (const rule of node.attrs.trailingRules??[]) body += rule+'\n';
       if (customRules && node.attrs.bottomRule) body += '\\bottomrule\n';
       const bare='\\begin{tabular}{'+columns+'}\n'+body+'\\end{tabular}';
+      const floatTabular=()=>serializeTableStyle(bare,{borderWidth:node.attrs.borderWidth,tableScale:node.attrs.tableScale});
       if (node.attrs.floatSource) {
-        const float=serializeSourceFloat(node.attrs,bare);
+        const float=serializeSourceFloat(node.attrs,floatTabular());
         if (float) return float;
       }
       const hasCaption = node.attrs.captionEnabled || node.attrs.caption!=null;
@@ -620,13 +625,13 @@ export function serialize(node, options) {
       if (hasCaption || node.attrs.label || node.attrs.centered || node.attrs.placement) {
         // A float already scopes its own centering and row spacing. Keep the
         // tabular at the top level so the float importer can find it.
-        const tabular=serializeTableStyle(bare,{...node.attrs,align:null,tableGap:null,tableOffset:null,arrayStretch:null});
+        const size=sizeCommand(node.attrs.fontSize);
         return '\\begin{'+tableEnvironment+'}'+(node.attrs.placement?'['+node.attrs.placement+']':'')+'\n'
           +(node.attrs.centered?'\\centering\n':'')
           +(hasCaption?'\\caption{'+(node.attrs.caption??'')+'}\n':'')
           +(node.attrs.label?'\\label{'+node.attrs.label+'}\n':'')
           +(node.attrs.arrayStretch&&Number(node.attrs.arrayStretch)!==1?'\\renewcommand{\\arraystretch}{'+node.attrs.arrayStretch+'}\n':'')
-          +tabular+'\n\\end{'+tableEnvironment+'}\n\n';
+          +(size?size+'\n':'')+floatTabular()+'\n\\end{'+tableEnvironment+'}\n\n';
       }
       return serializeTableStyle(bare,node.attrs)+'\n\n';
     }

@@ -3290,6 +3290,8 @@ export function importBlock(block, options={}) {
     const end = inner.lastIndexOf('\\end{tabular}');
     const tabular = start >= 0 && end > start ? parseTable(inner.slice(start, end + '\\end{tabular}'.length)) : null;
     if (tabular) {
+      const styleStart=tableFloat.tableStyle?.from??start;
+      const styleEnd=tableFloat.tableStyle?.to??(end+'\\end{tabular}'.length);
       const stretch = /\\renewcommand\s*\{\\arraystretch\}\s*\{([^{}]+)\}/.exec(inner) ??
         /\\setlength\s*\{\\arraystretch\}\s*\{([^{}]+)\}/.exec(inner);
       const arrayStretch = stretch ? Number.parseFloat(stretch[1]) : null;
@@ -3306,12 +3308,14 @@ export function importBlock(block, options={}) {
         attrs: {
           columns: tabular.columns, booktabs, borderMode,
           ...(tabular.partialRules && {atomicTabular:true}),
+          ...(tabular.rows[0].omitVertical&&{verticalFirstRow:false}),
           trailingRules: tabular.trailing,
           columnLayout: JSON.stringify(tabular.columnLayout?.boundaries??[]),
           columnRules: tabular.columnLayout?.boundaries?.some(boundary=>boundary.rules>0||boundary.at) || false,
           // An authored `\arraystretch{1}` is the default the serializer omits;
           // folding it to null keeps canonical re-imports node-identical.
           arrayStretch: Number.isFinite(arrayStretch) && arrayStretch !== 1 ? arrayStretch : null,
+          ...tableFloat.tableStyle?.attrs,
           fontSize: tableFloat.fontSize,
           caption: tableFloat.caption,
           captionEnabled: tableFloat.caption != null,
@@ -3348,10 +3352,10 @@ export function importBlock(block, options={}) {
             open: tableFloat.open,
             body: tableFloat.body,
             close: tableFloat.close,
-            prefix: inner.slice(0, start),
-            suffix: inner.slice(end + '\\end{tabular}'.length),
+            prefix: inner.slice(0, styleStart),
+            suffix: inner.slice(styleEnd),
             ...(tableFloat.note && {note:tableFloat.note}),
-            tabularLength: end + '\\end{tabular}'.length - start,
+            tabularLength: styleEnd - styleStart,
             commands: tableFloat.commands,
             placementFrom: tableFloat.placementFrom,
             placementTo: tableFloat.placementTo,
@@ -3382,6 +3386,7 @@ export function importBlock(block, options={}) {
     return {
       type: 'table',
       attrs: { atomicTabular:true, columns: table.columns, booktabs, borderMode,
+        ...(table.rows[0].omitVertical&&{verticalFirstRow:false}),
         trailingRules: table.trailing,
         columnLayout: JSON.stringify(table.columnLayout?.boundaries??[]),
         columnRules: table.columnLayout?.boundaries?.some(boundary=>boundary.rules>0||boundary.at) || false },
