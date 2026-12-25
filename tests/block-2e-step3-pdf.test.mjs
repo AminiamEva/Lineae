@@ -5,6 +5,7 @@ import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {imageBoxGeometry, parseImageBlock} from '../apps/web/latex/images.mjs';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
 
 const haveXeLaTeX = (() => {
   try { execFileSync('xelatex', ['--version'], {stdio: 'ignore'}); return true; }
@@ -127,7 +128,7 @@ ${body}
           `${variant.key} ${label}: TeX ${expected}, model ${actual}`);
       }
     }
-    run('pdftotext', ['-bbox', 'main.pdf', 'main.xhtml'], root);
+    run(pdftotextBinary(), ['-bbox', 'main.pdf', 'main.xhtml'], root);
     const pages = parseBbox(readFileSync(join(root, 'main.xhtml'), 'utf8'));
     const measured = [];
     for (const [index, variant] of variants.entries()) {

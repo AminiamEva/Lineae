@@ -4,20 +4,28 @@ import {execFileSync} from 'node:child_process';
 import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
 
 const have=command=>{
-  try{execFileSync(process.platform==='win32'?'where':'which',[command],{stdio:'ignore'});return true;}
+  try{
+    if(/[\\/]/.test(command)||command.endsWith('.exe')){
+      execFileSync(command,['-v'],{stdio:'ignore'});
+      return true;
+    }
+    execFileSync(process.platform==='win32'?'where':'which',[command],{stdio:'ignore'});
+    return true;
+  }
   catch{return false;}
 };
 const haveXeLaTeX=have('xelatex');
-const haveBbox=have('pdftotext');
+const haveBbox=have(pdftotextBinary());
 const skip=haveXeLaTeX&&haveBbox?false:'xelatex/pdftotext not available';
 const run=(command,args,cwd)=>execFileSync(command,args,{
   cwd,encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:120_000,maxBuffer:32*1024*1024,
 });
 
 function bboxPages(pdf,cwd){
-  run('pdftotext',['-bbox','-enc','UTF-8',pdf,pdf.replace(/\.pdf$/,'.xhtml')],cwd);
+  run(pdftotextBinary(),['-bbox','-enc','UTF-8',pdf,pdf.replace(/\.pdf$/,'.xhtml')],cwd);
   const xhtml=readFileSync(join(cwd,pdf.replace(/\.pdf$/,'.xhtml')),'utf8');
   return [...xhtml.matchAll(/<page\b([^>]*)>([\s\S]*?)<\/page>/g)].map(match=>{
     const pageAttrs=Object.fromEntries([...match[1].matchAll(/([A-Za-z]+)="([^"]*)"/g)]
@@ -120,7 +128,7 @@ test('P1013 stfloats places a bottom spanning float on the text page while the k
     assert.equal(stBody.page,stCaption.page,'stfloats keeps body text and the bottom spanning float on one page');
     assert.ok(stCaption.y>stfloats.pages[stCaption.page].height*.6,'the spanning caption sits in the lower part of the page');
     assert.equal(labelPage(stfloats.aux,'fig:widebottom'),stCaption.page+1);
-    const stText=run('pdftotext',['stfloats.pdf','-'],root).replace(/\s+/g,' ');
+    const stText=run(pdftotextBinary(),['stfloats.pdf','-'],root).replace(/\s+/g,' ');
     assert.match(stText,new RegExp('See 1 on page '+(stCaption.page+1)));
 
     const kernel=compile(root,'kernel',spanningDocument(''));
@@ -129,7 +137,7 @@ test('P1013 stfloats places a bottom spanning float on the text page while the k
     assert.notEqual(kBody.page,kCaption.page,'without stfloats [b] cannot stay on the text page');
     assert.equal(labelPage(kernel.aux,'fig:widebottom'),kCaption.page+1);
     assert.equal(kCaption.page+1,stCaption.page+2,'the kernel reaches the float one page later');
-    const kText=run('pdftotext',['kernel.pdf','-'],root).replace(/\s+/g,' ');
+    const kText=run(pdftotextBinary(),['kernel.pdf','-'],root).replace(/\s+/g,' ');
     assert.match(kText,new RegExp('See 1 on page '+(kCaption.page+1)));
   }finally{rmSync(root,{recursive:true,force:true});}
 });
@@ -140,7 +148,7 @@ test('P766 dblfloatfix is a merged alternative to stfloats and the combination i
     const fix=compile(root,'dblfix',spanningDocument('\\usepackage{dblfloatfix}'));
     const caption=word(fix.pages,'WIDEBOTTOM');
     assert.equal(labelPage(fix.aux,'fig:widebottom'),caption.page+1);
-    const text=run('pdftotext',['dblfix.pdf','-'],root).replace(/\s+/g,' ');
+    const text=run(pdftotextBinary(),['dblfix.pdf','-'],root).replace(/\s+/g,' ');
     assert.match(text,new RegExp('See 1 on page '+(caption.page+1)));
 
     compileFailure(root,'both',spanningDocument('\\usepackage{stfloats}\n\\usepackage{dblfloatfix}'),
@@ -175,7 +183,7 @@ After fewer. See \ref{fig:fewer} on page \pageref{fig:fewer}.
     const after=word(fewer.pages,'After');
     assert.equal(labelPage(fewer.aux,'fig:fewer'),caption.page+1);
     assert.equal(caption.page,after.page,'fewerfloatpages redistributes the float onto the text page');
-    const text=run('pdftotext',['fewer.pdf','-'],root).replace(/\s+/g,' ');
+    const text=run(pdftotextBinary(),['fewer.pdf','-'],root).replace(/\s+/g,' ');
     assert.match(text,new RegExp('See 1 on page '+(caption.page+1)));
 
     const kernel=compile(root,'fewerkernel',source(''));
@@ -254,7 +262,7 @@ After the spread. See \pageref{fig:leftfull} and \pageref{fig:rightfull}.
     assert.equal(right.page,left.page+1,'fullpage follows on the facing odd page');
     assert.equal(labelPage(result.aux,'fig:leftfull'),left.page+1);
     assert.equal(labelPage(result.aux,'fig:rightfull'),right.page+1);
-    const text=run('pdftotext',['dpfloat.pdf','-'],root).replace(/\s+/g,' ');
+    const text=run(pdftotextBinary(),['dpfloat.pdf','-'],root).replace(/\s+/g,' ');
     assert.match(text,new RegExp('See '+(left.page+1)+' and '+(right.page+1)));
   }finally{rmSync(root,{recursive:true,force:true});}
 });
@@ -294,7 +302,7 @@ After the floats. \ref{fig:topspan} on page \pageref{fig:topspan}; \ref{fig:bots
     assert.equal(bottomLabel,bottom.page+1);
     assert.equal(listPage(result.lof,'TOPSPAN'),topLabel);
     assert.equal(listPage(result.lof,'BOTSPAN'),bottomLabel);
-    const text=run('pdftotext',['reconverge.pdf','-'],root).replace(/\s+/g,' ');
+    const text=run(pdftotextBinary(),['reconverge.pdf','-'],root).replace(/\s+/g,' ');
     assert.match(text,new RegExp('1 on page '+topLabel+'; 2 on page '+bottomLabel));
   }finally{rmSync(root,{recursive:true,force:true});}
 });

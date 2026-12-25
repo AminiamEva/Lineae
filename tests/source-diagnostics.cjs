@@ -102,5 +102,47 @@ module.exports=async function(context,url) {
     await panel.locator('[data-severity=error]').waitFor({state:'detached'});
     await panel.locator('[data-severity=info] .tex-problem-jump').click();
     assert.equal(await page.evaluate(()=>getSelection().toString()),'unused');
+
+    await input.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.insertText('\\documentclass{article}\n\\begin{document}\n\\sectoin{A}\n\\begin{tabular}{ll}\nA & B & C\\\\\n\\end{tabular}\n\\end{document}\n');
+    await panel.locator('.tex-problem').filter({hasText:'Unknown command'}).waitFor();
+    await panel.locator('.tex-problem').filter({hasText:'Extra alignment tab'}).waitFor();
+
+    const client=await page.context().newCDPSession(page);
+    await input.click();
+    await page.keyboard.press('ControlOrMeta+End');
+    await client.send('Input.imeSetComposition',{text:'ni',selectionStart:2,selectionEnd:2});
+    await client.send('Input.insertText',{text:'你'});
+    await page.waitForFunction(()=>document.querySelector('.tex-code .cm-content')?.textContent.includes('你'));
+    await panel.locator('.tex-problem').filter({hasText:'Unknown command'}).waitFor();
+
+    const hiDpi=await context.browser().newContext({
+      locale:'en-US',viewport:{width:1280,height:800},deviceScaleFactor:2,
+    });
+    const sharp=await hiDpi.newPage();
+    try{
+      await sharp.goto(url);
+      await sharp.waitForFunction(()=>document.querySelector('.ProseMirror')?.editor);
+      await sharp.locator('input[type=file]').setInputFiles({
+        name:'hidpi.tex',mimeType:'text/plain',
+        buffer:Buffer.from('\\documentclass{article}\n\\begin{document}\n\\sectoin{A}\n\\end{document}\n'),
+      });
+      await sharp.locator('[data-source-mode=source]').click();
+      const sharpStatus=sharp.locator('.document-status-problems');
+      await sharpStatus.waitFor();
+      await sharpStatus.click();
+      const sharpPanel=sharp.locator('.tex-problems');
+      await sharpPanel.waitFor();
+      assert.ok(await sharpPanel.evaluate(node=>{
+        const dock=document.querySelector('.tex-problems-dock');
+        const code=document.querySelector('.tex-code');
+        return dock && code.contains(node) && node.getBoundingClientRect().height>=96;
+      }));
+      await sharpPanel.locator('.tex-problem').filter({hasText:'Unknown command'}).waitFor();
+    } finally {
+      await sharp.close();
+      await hiDpi.close();
+    }
   } finally { await page.close(); }
 };

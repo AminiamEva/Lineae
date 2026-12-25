@@ -104,3 +104,38 @@ test('package, engine, and circular include diagnostics stay high confidence',()
   ]);
   assert.equal(projectDiagnostics(cycleMain,{path:'main.tex',files}).some(entry=>entry.code==='circular-include'),true);
 });
+
+test('unknown commands are reported only when the class and packages are fully known',()=>{
+  const known='\\documentclass{article}\n\\begin{document}\n\\section{A}\n\\end{document}\n';
+  assert.equal(collectSourceDiagnostics(known).some(entry=>entry.code==='unknown-command'),false);
+  const unknown='\\documentclass{article}\n\\begin{document}\n\\sectoin{A}\n\\end{document}\n';
+  const hit=collectSourceDiagnostics(unknown).find(entry=>entry.code==='unknown-command');
+  assert.equal(unknown.slice(hit.from,hit.to),'\\sectoin');
+  const custom='\\documentclass{article}\n\\newcommand{\\hello}{Hi}\n\\begin{document}\n\\hello\n\\end{document}\n';
+  assert.equal(collectSourceDiagnostics(custom).some(entry=>entry.code==='unknown-command'),false);
+  const packaged='\\documentclass{article}\n\\usepackage{tikz}\n\\begin{document}\n\\tikzfoo\n\\end{document}\n';
+  assert.equal(collectSourceDiagnostics(packaged).some(entry=>entry.code==='unknown-command'),false);
+  const ams='\\documentclass{article}\n\\usepackage{amssymb}\n\\begin{document}\n$\\mathbb{R}$\n\\end{document}\n';
+  assert.equal(collectSourceDiagnostics(ams).some(entry=>entry.code==='unknown-command'),false);
+  const defined='\\documentclass{article}\n\\newcommand{\\foo}{\\notacommand}\n\\begin{document}\nHi\n\\end{document}\n';
+  assert.equal(collectSourceDiagnostics(defined).some(entry=>entry.code==='unknown-command'),false);
+  const booktabs='\\documentclass{article}\n\\begin{document}\n\\toprule\n\\end{document}\n';
+  assert.equal(collectSourceDiagnostics(booktabs).some(entry=>entry.code==='unknown-command'),true);
+  const ruled='\\documentclass{article}\n\\usepackage{booktabs}\n\\begin{document}\n\\toprule\n\\end{document}\n';
+  assert.equal(collectSourceDiagnostics(ruled).some(entry=>entry.code==='unknown-command'),false);
+  const expl='\\documentclass{article}\n\\begin{document}\n\\ExplSyntaxOn\n\\foo:n\n\\ExplSyntaxOff\n\\end{document}\n';
+  assert.equal(collectSourceDiagnostics(expl).some(entry=>entry.code==='unknown-command'),false);
+});
+
+test('table and matrix column counts flag only reliable mismatches',()=>{
+  const extra='\\begin{tabular}{ll}\nA & B & C\\\\\n\\end{tabular}\n';
+  assert.equal(collectSourceDiagnostics(extra).some(entry=>entry.code==='extra-alignment-tab'),true);
+  const ok='\\begin{tabular}{ll}\nA & B\\\\\nC & D\\\\\n\\end{tabular}\n';
+  assert.equal(collectSourceDiagnostics(ok).some(entry=>entry.code==='extra-alignment-tab'),false);
+  const multi='\\begin{tabular}{ll}\n\\multicolumn{2}{c}{A}\\\\\n\\end{tabular}\n';
+  assert.equal(collectSourceDiagnostics(multi).some(entry=>entry.code==='extra-alignment-tab'),false);
+  const matrix='\\begin{pmatrix}\na & b\\\\\nc\n\\end{pmatrix}\n';
+  assert.equal(collectSourceDiagnostics(matrix).some(entry=>entry.code==='matrix-column-mismatch'),true);
+  const custom='\\newcolumntype{L}{l}\n\\begin{tabular}{LL}\nA & B & C\\\\\n\\end{tabular}\n';
+  assert.equal(collectSourceDiagnostics(custom).some(entry=>entry.code==='extra-alignment-tab'),false);
+});

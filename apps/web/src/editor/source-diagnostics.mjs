@@ -5,6 +5,8 @@ import {packageReferenceIssue,packageReferences} from '../project/reference-path
 import {CUSTOM_LIST_ENVIRONMENTS,customListDefinitionVerified} from '../../latex/custom-lists.mjs';
 import {scanLatex} from './latex-assist.js';
 import {projectDiagnostics} from './project-diagnostics.mjs';
+import {unknownCommandDiagnostics} from './unknown-commands.mjs';
+import {tableDiagnostics} from './table-diagnostics.mjs';
 
 import {environmentAlternatives as alternatives} from '../../latex/supported-commands.mjs';
 
@@ -222,15 +224,30 @@ export function sourceDiagnostics(source, {suggestions=true, missingLyryxStyle=f
   return diagnostics.concat(spacingEntries,audit,macroAudit).sort((a,b)=>a.from-b.from);
 }
 
+let lastCollect = null;
+function collectOptionsKey(options) {
+  return [
+    options.suggestions !== false, Boolean(options.missingLyryxStyle), options.engine ?? '',
+    options.project?.path ?? '', options.project?.files?.size ?? 0,
+  ].join(':');
+}
+
 export function collectSourceDiagnostics(source, options = {}) {
-  const syntax = scanLatex(source).diagnostics;
+  const key = collectOptionsKey(options);
+  if (!options.project && lastCollect && lastCollect.source === source && lastCollect.key === key) return lastCollect.result;
+  const scan = scanLatex(source, lastCollect?.scan);
+  const syntax = scan.diagnostics;
   const support = sourceDiagnostics(source, options).map(entry => ({source:'lineae', ...entry}));
+  const unknown = unknownCommandDiagnostics(source, {...options, literals: scan.literals});
+  const tables = tableDiagnostics(source);
   const project = options.project ? projectDiagnostics(source, options.project) : [];
   const seen = new Set();
-  return [...syntax, ...support, ...project].filter(entry => {
-    const key = [entry.severity, entry.from, entry.to, entry.code ?? entry.message].join(':');
-    if (seen.has(key)) return false;
-    seen.add(key);
+  const result = [...syntax, ...support, ...unknown, ...tables, ...project].filter(entry => {
+    const entryKey = [entry.severity, entry.from, entry.to, entry.code ?? entry.message].join(':');
+    if (seen.has(entryKey)) return false;
+    seen.add(entryKey);
     return true;
   }).sort((a,b)=>a.from-b.from || a.to-b.to);
+  lastCollect = {source, key, scan, result};
+  return result;
 }

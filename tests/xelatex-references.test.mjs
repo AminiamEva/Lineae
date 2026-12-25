@@ -9,6 +9,7 @@ import {externalAuxLabels} from '../apps/web/latex/reference-commands.mjs';
 import {hyperrefConfiguration} from '../apps/web/latex/packages.mjs';
 import {importBlocks,serialize} from '../apps/web/src/editor/latex-codec.js';
 import {bibliographyEntries,citationTargets} from '../apps/web/src/editor/references.js';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
 
 const fixtures=dirname(fileURLToPath(import.meta.url));
 const source=name=>join(fixtures,'fixtures','xelatex-references',name);
@@ -16,17 +17,14 @@ const haveXeLaTeX=()=>{
   try{execFileSync('xelatex',['--version'],{stdio:'ignore'});return true;}catch{return false;}
 };
 const havePdftotext=()=>{
-  try{execFileSync('pdftotext',['-v'],{stdio:'ignore'});return true;}catch{return false;}
+  try{execFileSync(pdftotextBinary(),['-v'],{stdio:'ignore'});return true;}catch{return false;}
 };
 function bboxPdftotext(){
-  const candidates=[process.env.LINEAE_PDFTOTEXT,'C:/texlive/2025/bin/windows/pdftotext',
-    '/c/texlive/2025/bin/windows/pdftotext','pdftotext'].filter(Boolean);
-  for(const command of candidates){
-    const probe=spawnSync(command,['-v'],{encoding:'utf8'});
-    const output=(probe.stdout??'')+(probe.stderr??'');
-    if(probe.status===0&&/Poppler|version 2[0-9]\./i.test(output))return command;
-  }
-  return null;
+  const command=pdftotextBinary();
+  const probe=spawnSync(command,['-v'],{encoding:'utf8'});
+  const output=(probe.stdout??'')+(probe.stderr??'');
+  if((probe.status===0||probe.status===99)&&/Poppler|version 2[0-9]\./i.test(output))return command;
+  return havePdftotext()?command:null;
 }
 function compile(directory,name,runs=2){
   for(let index=0;index<runs;index++){
@@ -36,7 +34,7 @@ function compile(directory,name,runs=2){
   }
 }
 function pdfText(directory,name){
-  return execFileSync('pdftotext',[name.replace(/\.tex$/,'.pdf'),'-'],{cwd:directory,encoding:'utf8'});
+  return execFileSync(pdftotextBinary(),[name.replace(/\.tex$/,'.pdf'),'-'],{cwd:directory,encoding:'utf8'});
 }
 function compileResult(directory,name,runs=1){
   let result;
@@ -217,7 +215,7 @@ Numeric \cite{alpha}; explicit \cite{beta}; multi \cite{alpha,gamma}; missing \c
     for(const expected of ['中文引用','与英文','及混排','[4, 显式]','中文条目','显式标签条目',
       '中英 mixed 条目','默认标签','[1] 中文条目','[2] English entry'])
       assert.ok(chineseFlat.includes(expected),'PDF missing '+expected);
-    const fonts=spawnSync('pdffonts',['chinese.pdf'],{cwd:directory,encoding:'utf8'});
+    const fonts=spawnSync(popplerBinary('pdffonts'),['chinese.pdf'],{cwd:directory,encoding:'utf8'});
     if(fonts.status===0)assert.match(fonts.stdout,/fandol|song|simsun/i);
     const bboxTool=bboxPdftotext();
     if(bboxTool){

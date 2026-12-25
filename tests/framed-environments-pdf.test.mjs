@@ -8,6 +8,7 @@ import {parseDocument} from '../apps/web/latex/document.mjs';
 import {loadEnvironmentDefinitions} from '../apps/web/latex/environment-definitions.mjs';
 import {colorContext} from '../apps/web/latex/colors.mjs';
 import {importBlocks, serialize} from '../apps/web/src/editor/latex-codec.js';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
 
 const fixture = readFileSync(new URL('./fixtures/xelatex-3d/framed/framed.tex', import.meta.url), 'utf8');
 
@@ -17,6 +18,7 @@ const texBin = (() => {
   } catch { return null; }
 })();
 const tool = name => {
+  if (name === 'pdftotext' || name === 'pdffonts' || name === 'pdfinfo') return popplerBinary(name);
   const candidate = texBin ? join(texBin, process.platform === 'win32' ? name + '.exe' : name) : null;
   return candidate && existsSync(candidate) ? candidate : name;
 };
@@ -47,17 +49,20 @@ function compile(name, source) {
         xMin: Number(xMin), yMin: Number(yMin), xMax: Number(xMax), yMax: Number(yMax), text,
       }));
     const svg = readFileSync(join(dir, name + '.svg'), 'utf8');
-    const fills = [...svg.matchAll(/fill:rgb\(([\d.]+)%,([\d.]+)%,([\d.]+)%\)[^"]*" d="([^"]+)"/g)]
-      .map(match => {
-        const coords = [...match[4].matchAll(/(-?[\d.]+)\s+(-?[\d.]+)/g)]
-          .map(([, x, y]) => [Number(x), Number(y)]);
-        if (!coords.length) return null;
-        return {
-          r: Number(match[1]) / 100, g: Number(match[2]) / 100, b: Number(match[3]) / 100,
-          xMin: Math.min(...coords.map(([x]) => x)), xMax: Math.max(...coords.map(([x]) => x)),
-          yMin: Math.min(...coords.map(([, y]) => y)), yMax: Math.max(...coords.map(([, y]) => y)),
-        };
-      }).filter(Boolean);
+    const fills = [...svg.matchAll(/<path\b([^>]*)\/?>/g)].map(match => {
+      const attrs = Object.fromEntries([...match[1].matchAll(/([^\s=]+)="([^"]*)"/g)].map(item => [item[1], item[2]]));
+      const paint = /fill:rgb\(([\d.]+)%,\s*([\d.]+)%,\s*([\d.]+)%\)/.exec(attrs.style ?? '')
+        || /rgb\(([\d.]+)%,\s*([\d.]+)%,\s*([\d.]+)%\)/.exec(attrs.fill ?? '');
+      if (!paint || !attrs.d || attrs.fill === 'none') return null;
+      const coords = [...attrs.d.matchAll(/(-?[\d.]+)\s+(-?[\d.]+)/g)]
+        .map(([, x, y]) => [Number(x), Number(y)]);
+      if (!coords.length) return null;
+      return {
+        r: Number(paint[1]) / 100, g: Number(paint[2]) / 100, b: Number(paint[3]) / 100,
+        xMin: Math.min(...coords.map(([x]) => x)), xMax: Math.max(...coords.map(([x]) => x)),
+        yMin: Math.min(...coords.map(([, y]) => y)), yMax: Math.max(...coords.map(([, y]) => y)),
+      };
+    }).filter(Boolean);
     const text = readFileSync(join(dir, name + '.txt'), 'utf8');
     return {words, fills, svg, text, pages: text.split('\f').length - 1};
   } finally {
@@ -100,7 +105,7 @@ test('XeLaTeX PDF: shaded bleeds by FrameSep, shaded* insets, and leftbar keeps 
   // A vertical rule is painted by the leftbar FrameCommand. pdftocairo emits it
   // as a stroked path with the 3pt line width (no other 3pt rule exists in the
   // fixture).
-  assert.match(output.svg, /stroke-width:2\.9\d*[^"]*stroke-linecap/,
+  assert.match(output.svg, /stroke-width(?::|=")2\.9\d*/,
     'leftbar 3pt vertical rule is visible');
 });
 

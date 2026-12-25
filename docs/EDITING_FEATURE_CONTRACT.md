@@ -1144,6 +1144,13 @@ can also be assigned in Settings or YAML. They are unbound by default.
 `previousProblem` (Shift+F8). Source and Split keep a Problems entry even
 when the file has no diagnostics. The Problems panel docks under the source
 editor and can be resized. Problems stay hidden in Document mode.
+High-confidence unknown commands and environments are reported only when the
+document class and every loaded package are fully known. Commands inside
+definition bodies, and documents that switch on expl3 syntax, stay silent.
+Extra table cells and inconsistent matrix rows are reported when the column
+specification can be parsed. Unmodified diagnostic regions are reused after a
+local edit. A full source replacement still matches a full rescan, including
+environment folds.
 
 ### System scope
 

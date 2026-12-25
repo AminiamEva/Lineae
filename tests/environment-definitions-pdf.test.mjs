@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {importBlocks, serialize} from '../apps/web/src/editor/latex-codec.js';
 import {richSourceChanges, sourceProjection} from '../apps/web/src/editor/source-sync.js';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -20,6 +21,7 @@ const texBin = (() => {
   } catch { return null; }
 })();
 const tool = name => {
+  if (name === 'pdftotext' || name === 'pdffonts' || name === 'pdfinfo') return popplerBinary(name);
   const candidate = texBin ? join(texBin, process.platform === 'win32' ? name + '.exe' : name) : null;
   return candidate && existsSync(candidate) ? candidate : name;
 };
