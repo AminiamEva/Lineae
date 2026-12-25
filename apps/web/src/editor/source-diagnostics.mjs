@@ -1,8 +1,10 @@
 import {sourceStructure} from '../../latex/source-structure.mjs';
 import {parseDocument} from '../../latex/document.mjs';
-import {missingMathAlphabets} from '../../latex/packages.mjs';
+import {missingMathAlphabets, packageConfiguration} from '../../latex/packages.mjs';
 import {packageReferenceIssue,packageReferences} from '../project/reference-paths.mjs';
 import {CUSTOM_LIST_ENVIRONMENTS,customListDefinitionVerified} from '../../latex/custom-lists.mjs';
+import {scanLatex} from './latex-assist.js';
+import {projectDiagnostics} from './project-diagnostics.mjs';
 
 import {environmentAlternatives as alternatives} from '../../latex/supported-commands.mjs';
 
@@ -90,8 +92,54 @@ function macroEnvironmentDiagnostics(source){
   return diagnostics;
 }
 
-export function sourceDiagnostics(source, {suggestions=true, missingLyryxStyle=false, environmentDefinitions=null} = {}) {
+const unicodePackages = new Set(['fontspec', 'unicode-math', 'xecjk', 'xeCJK']);
+
+function packageLoadDiagnostics(source, engine) {
   const diagnostics = [];
+  const preamble = parseDocument(source)?.start ?? source;
+  const configuration = packageConfiguration(preamble, {engine: engine || 'xelatex'});
+  for (const repeat of configuration.repeatedLoads) {
+    diagnostics.push({
+      from: repeat.position, to: repeat.position + 1, severity: repeat.latexClash ? 'warning' : 'info',
+      code: repeat.latexClash ? 'package-option-clash' : 'duplicate-package',
+      message: repeat.latexClash ? 'Option clash for package ' + repeat.name : 'Package ' + repeat.name + ' already loaded',
+      messageZh: repeat.latexClash ? '宏包 ' + repeat.name + ' 的选项冲突' : '宏包 ' + repeat.name + ' 已加载',
+      detail: repeat.latexClash
+        ? 'LaTeX keeps the options from the first load of this package.'
+        : 'A later identical or subset load has no effect.',
+      detailZh: repeat.latexClash
+        ? 'LaTeX 会保留该宏包第一次加载时的选项。'
+        : '再次加载相同或更少的选项不会生效。',
+    });
+  }
+  if (engine === 'pdflatex') {
+    for (const pkg of configuration.packages) {
+      if (!unicodePackages.has(pkg.name)) continue;
+      diagnostics.push({
+        from: pkg.from, to: pkg.to, severity: 'error', code: 'engine-package',
+        message: pkg.name + ' requires XeLaTeX or LuaLaTeX',
+        messageZh: pkg.name + ' 需要 XeLaTeX 或 LuaLaTeX',
+        detail: 'This package cannot be used with pdfLaTeX.',
+        detailZh: '该宏包不能用于 pdfLaTeX。',
+      });
+    }
+  } else if (engine === 'xelatex' || engine === 'lualatex') {
+    for (const pkg of configuration.packages) {
+      if (pkg.name !== 'inputenc') continue;
+      diagnostics.push({
+        from: pkg.from, to: pkg.to, severity: 'warning', code: 'engine-package',
+        message: 'inputenc is unnecessary with ' + engine,
+        messageZh: engine + ' 不需要 inputenc',
+        detail: 'Unicode engines already read UTF-8 source.',
+        detailZh: 'Unicode 引擎本身就会按 UTF-8 读取源码。',
+      });
+    }
+  }
+  return diagnostics;
+}
+
+export function sourceDiagnostics(source, {suggestions=true, missingLyryxStyle=false, environmentDefinitions=null, engine=null} = {}) {
+  const diagnostics = packageLoadDiagnostics(source, engine);
   const macroAudit=macroEnvironmentDiagnostics(source);
   if(/\\math(?:bb|scr)\b/.test(source)){
     const doc=parseDocument(source);
@@ -172,4 +220,17 @@ export function sourceDiagnostics(source, {suggestions=true, missingLyryxStyle=f
   }
   scan(source, 0);
   return diagnostics.concat(spacingEntries,audit,macroAudit).sort((a,b)=>a.from-b.from);
+}
+
+export function collectSourceDiagnostics(source, options = {}) {
+  const syntax = scanLatex(source).diagnostics;
+  const support = sourceDiagnostics(source, options).map(entry => ({source:'lineae', ...entry}));
+  const project = options.project ? projectDiagnostics(source, options.project) : [];
+  const seen = new Set();
+  return [...syntax, ...support, ...project].filter(entry => {
+    const key = [entry.severity, entry.from, entry.to, entry.code ?? entry.message].join(':');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).sort((a,b)=>a.from-b.from || a.to-b.to);
 }

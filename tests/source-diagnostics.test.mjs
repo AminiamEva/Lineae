@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {sourceDiagnostics} from '../apps/web/src/editor/source-diagnostics.mjs';
+import {sourceDiagnostics,collectSourceDiagnostics} from '../apps/web/src/editor/source-diagnostics.mjs';
+import {projectDiagnostics} from '../apps/web/src/editor/project-diagnostics.mjs';
 import {exportPreamble} from '../apps/web/latex/packages.mjs';
 
 test('math alphabet warnings point at actual uses and agree with exported providers',()=>{
@@ -75,4 +76,31 @@ test('paragraph spacing is a dismissible suggestion in the same diagnostics stre
   assert.deepEqual(diagnostics.map(entry=>entry.severity),['suggestion','warning']);
   assert.equal(source.slice(diagnostics[0].from,diagnostics[0].to),spacer);
   assert.deepEqual(sourceDiagnostics(source,{suggestions:false}),[diagnostics[1]]);
+});
+
+test('project diagnostics stay silent without a project and report missing files when the project is known',()=>{
+  const source='\\input{chapters/intro}\nSee \\ref{sec:missing}.\n';
+  assert.deepEqual(projectDiagnostics(source),[]);
+  assert.equal(collectSourceDiagnostics(source).some(entry=>entry.code==='missing-resource'),false);
+  const files=new Map([['main.tex',{path:'main.tex',kind:'tex',draft:source}]]);
+  const entries=projectDiagnostics(source,{path:'main.tex',files});
+  assert.deepEqual(entries.map(entry=>entry.code),['missing-resource','undefined-reference']);
+  assert.equal(source.slice(entries[0].from,entries[0].to),'chapters/intro');
+});
+
+test('package, engine, and circular include diagnostics stay high confidence',()=>{
+  const duplicate='\\documentclass{article}\n\\usepackage{amsmath}\n\\usepackage{amsmath}\n\\begin{document}\nX\n\\end{document}\n';
+  assert.equal(sourceDiagnostics(duplicate).some(entry=>entry.code==='duplicate-package'),true);
+  const clash='\\documentclass{article}\n\\usepackage[draft]{graphicx}\n\\usepackage[final]{graphicx}\n\\begin{document}\nX\n\\end{document}\n';
+  assert.equal(sourceDiagnostics(clash).some(entry=>entry.code==='package-option-clash'),true);
+  const unicode='\\documentclass{article}\n\\usepackage{fontspec}\n\\begin{document}\nX\n\\end{document}\n';
+  assert.equal(sourceDiagnostics(unicode,{engine:'pdflatex'}).some(entry=>entry.code==='engine-package'),true);
+  assert.equal(sourceDiagnostics(unicode,{engine:'xelatex'}).some(entry=>entry.code==='engine-package'),false);
+  const cycleMain='\\documentclass{article}\n\\begin{document}\n\\input{child}\n\\end{document}\n';
+  const cycleChild='\\input{main}\n';
+  const files=new Map([
+    ['main.tex',{path:'main.tex',kind:'tex',draft:cycleMain}],
+    ['child.tex',{path:'child.tex',kind:'tex',draft:cycleChild}],
+  ]);
+  assert.equal(projectDiagnostics(cycleMain,{path:'main.tex',files}).some(entry=>entry.code==='circular-include'),true);
 });
