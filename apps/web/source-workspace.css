@@ -31,7 +31,7 @@
 .tex-problem-count .ui-icon {width:14px;height:14px}
 .tex-problems-dock {position:relative;flex:none}
 .tex-problems-dock[hidden],.document-status-problems[hidden],.tex-problems[hidden],.tex-problems-toggle[hidden] {display:none}
-.tex-problems-toggle {display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--lineae-muted)}
+.tex-problems-toggle {display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:7px;background:transparent;color:var(--lineae-muted)}
 .tex-problems-toggle:hover,.tex-problems-toggle[aria-expanded=true] {background:var(--lineae-hover);color:var(--lineae-ink)}
 .tex-problems-toggle .ui-icon {width:16px;height:16px}
 .tex-problems {flex:none;display:flex;flex-direction:column;height:var(--tex-problems-height,180px);min-height:96px;max-height:min(52dvh,28rem);overflow:hidden;background:var(--lineae-raised);color:var(--lineae-ink);border-top:1px solid var(--lineae-divider);font:13px/1.45 system-ui,sans-serif;white-space:normal}

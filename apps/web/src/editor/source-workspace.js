@@ -52,12 +52,19 @@ function compileRange(doc,entry) {
   return {from,to};
 }
 const projectDiagnostics = Facet.define({combine:values=>values[0]??null});
+const engineFacet = Facet.define({combine:values=>values[0]??null});
+const recheckProblems = StateEffect.define();
+function mapDiagnostic(entry, tr) {
+  if (!Number.isInteger(entry.from)) return entry;
+  return {...entry, from: tr.changes.mapPos(entry.from, 1), to: tr.changes.mapPos(entry.to ?? entry.from, -1)};
+}
 function documentProblems(state,compiled=[],local) {
   const {doc}=state;
   const entries = local ?? collectSourceDiagnostics(doc.toString(),{
     suggestions:state.facet(showSuggestions),
     missingLyryxStyle:state.facet(missingStyle),
     project:state.facet(projectDiagnostics),
+    engine:state.facet(engineFacet),
   });
   const marked=entries.slice();
   for(const entry of compiled){
@@ -84,17 +91,17 @@ const problemsState = StateField.define({
   create: documentProblems,
   update(previous,tr) {
     if(tr.docChanged){
-      const compiled=previous.compiled.map(entry=>Number.isInteger(entry.from)?{
-        ...entry,
-        from:tr.changes.mapPos(entry.from,1),
-        to:tr.changes.mapPos(entry.to??entry.from,-1),
-      }:entry);
+      const compiled=previous.compiled.map(entry=>mapDiagnostic(entry, tr));
+      if (tr.isUserEvent('input.type.compose') || tr.isUserEvent('input.type.compose.start'))
+        return documentProblems(tr.state, compiled, previous.entries.map(entry=>mapDiagnostic(entry, tr)));
       return documentProblems(tr.state,compiled);
     }
     const effect=tr.effects.find(item=>item.is(setCompilerMarkers));
-    const recheck=tr.startState.facet(showSuggestions)!==tr.state.facet(showSuggestions) ||
+    const recheck=tr.effects.some(item=>item.is(recheckProblems)) ||
+      tr.startState.facet(showSuggestions)!==tr.state.facet(showSuggestions) ||
       tr.startState.facet(missingStyle)!==tr.state.facet(missingStyle) ||
-      tr.startState.facet(projectDiagnostics)!==tr.state.facet(projectDiagnostics);
+      tr.startState.facet(projectDiagnostics)!==tr.state.facet(projectDiagnostics) ||
+      tr.startState.facet(engineFacet)!==tr.state.facet(engineFacet);
     return effect || recheck ? documentProblems(tr.state,effect?.value??previous.compiled,recheck?undefined:previous.entries) : previous;
   },
   provide: field => EditorView.decorations.from(field, ({marked}) => Decoration.set(marked.filter(entry=>entry.to>entry.from).map(entry =>
@@ -163,6 +170,22 @@ function quickFixFor(view, entry) {
       },
     };
   }
+  if (entry.code === 'missing-argument') return {
+    label: t('补上 {}', 'Insert {}'),
+    run() {
+      view.dispatch({changes:{from:entry.to, insert:'{}'}, userEvent:'input.fix'});
+    },
+  };
+  if (entry.code === 'math-alphabet-package') {
+    const name = /\\usepackage\{([^}]+)\}/.exec(entry.detail ?? '')?.[1];
+    const begin = view.state.doc.toString().indexOf('\\begin{document}');
+    if (name && begin >= 0) return {
+      label: t('添加 \\usepackage{'+name+'}', 'Add \\usepackage{'+name+'}'),
+      run() {
+        view.dispatch({changes:{from:begin, insert:'\\usepackage{'+name+'}\n'}, userEvent:'input.fix'});
+      },
+    };
+  }
   return null;
 }
 
@@ -218,7 +241,7 @@ function element(tag, className) {
   return node;
 }
 
-export function createSourceWorkspace({ page, render, metadata, previewRange, sourceRange, openProblemFile, onChange = () => {}, onLayout = () => {}, onPreviewZoom = () => {}, getPreferences = () => null, onSourceFontChange = () => {}, onStatusChange = () => {}, onFind, missingLyryxStyle = () => false, getProjectContext = () => null, configurableKeys = false }) {
+export function createSourceWorkspace({ page, render, metadata, previewRange, sourceRange, openProblemFile, onChange = () => {}, onLayout = () => {}, onPreviewZoom = () => {}, getPreferences = () => null, onSourceFontChange = () => {}, onStatusChange = () => {}, onFind, missingLyryxStyle = () => false, getProjectContext = () => null, getEngine = () => null, configurableKeys = false }) {
   const lifecycle = new AbortController();
   const panel = element('section', 'tex-workspace');
   panel.hidden = true;
@@ -283,7 +306,10 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
   });
   problemsClose.addEventListener('click',()=>{toggleProblems(false);focus();});
   code.append(codeEditor, problems);
-  codeEditor.addEventListener('compositionend',()=>refresh(),{signal:lifecycle.signal});
+  codeEditor.addEventListener('compositionend',()=>{
+    refresh();
+    if (view && !/\.bib$/i.test(metadata().name)) view.dispatch({effects:recheckProblems.of(true)});
+  },{signal:lifecycle.signal});
   const divider = element('div', 'tex-divider');
   const preview = element('div', 'tex-preview');
   preview.tabIndex = 0;
@@ -319,6 +345,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
   const suggestions=new Compartment();
   const packages=new Compartment();
   const projectFacet=new Compartment();
+  const engineCompartment=new Compartment();
   let renderedProblems, problemsLanguage, compiled=[], selectedProblem, problemsWanted=false, problemsHeight=180;
   try { problemsHeight = Math.max(96, Number(localStorage.getItem('lineae.problemsHeight')) || 180); } catch {}
   const diagnostics = () => panel.hidden ? null : view?.state.field(problemsState, false)?.entries ?? null;
@@ -437,6 +464,14 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     const next=getProjectContext();
     if(view.state.facet(projectDiagnostics)===next)return;
     view.dispatch({effects:projectFacet.reconfigure(projectDiagnostics.of(next))});
+    renderedProblems=undefined;
+    refreshProblems();
+  }
+  function updateEngineProblems() {
+    if(!view || /\.bib$/i.test(metadata().name))return;
+    const next=getEngine();
+    if(view.state.facet(engineFacet)===next)return;
+    view.dispatch({effects:engineCompartment.reconfigure(engineFacet.of(next))});
     renderedProblems=undefined;
     refreshProblems();
   }
@@ -715,6 +750,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     filename.textContent = name;
     if (panel.hidden || !view) return;
     updateProjectProblems();
+    updateEngineProblems();
     refreshProblems();
     preview.setAttribute('aria-label', t('文档预览','Document preview'));
     if (savedText !== saved) {
@@ -831,6 +867,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
         suggestions.of(showSuggestions.of(getPreferences()?.interface.suggestions??true)),
         packages.of(missingStyle.of(missingLyryxStyle())),
         projectFacet.of(projectDiagnostics.of(getProjectContext())),
+        engineCompartment.of(engineFacet.of(getEngine())),
         lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(), drawSelection(),
         EditorState.allowMultipleSelections.of(true), history(), search({top:true}),
         indentOnInput(), bracketMatching(), latex, syntaxHighlighting(highlight), latexAssist({configurableKeys}),
@@ -908,6 +945,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       if (session) { view.scrollDOM.scrollTop = session.top; view.scrollDOM.scrollLeft = session.left; }
       updatePackageProblems();
       updateProjectProblems();
+      updateEngineProblems();
       syncCompilerMarkers();
       refresh();
       updatePreview();
@@ -915,6 +953,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     mountStatus({metrics,counts,notices}){counts.before(summary);metrics.append(foot);notices.append(message);},
     problemsDock,
     setCompileDiagnostics,
+    updateEngineProblems,
     showProblems(){
       if(panel.hidden)return;
       filter.value='';
@@ -1003,6 +1042,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       panel.hidden = false;
       replace(text);
       updateProjectProblems();
+      updateEngineProblems();
       syncCompilerMarkers();
       if (problemsWanted) toggleProblems(true, false);
       page.hidden = true;

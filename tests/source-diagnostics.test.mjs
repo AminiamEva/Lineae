@@ -87,3 +87,20 @@ test('project diagnostics stay silent without a project and report missing files
   assert.deepEqual(entries.map(entry=>entry.code),['missing-resource','undefined-reference']);
   assert.equal(source.slice(entries[0].from,entries[0].to),'chapters/intro');
 });
+
+test('package, engine, and circular include diagnostics stay high confidence',()=>{
+  const duplicate='\\documentclass{article}\n\\usepackage{amsmath}\n\\usepackage{amsmath}\n\\begin{document}\nX\n\\end{document}\n';
+  assert.equal(sourceDiagnostics(duplicate).some(entry=>entry.code==='duplicate-package'),true);
+  const clash='\\documentclass{article}\n\\usepackage[draft]{graphicx}\n\\usepackage[final]{graphicx}\n\\begin{document}\nX\n\\end{document}\n';
+  assert.equal(sourceDiagnostics(clash).some(entry=>entry.code==='package-option-clash'),true);
+  const unicode='\\documentclass{article}\n\\usepackage{fontspec}\n\\begin{document}\nX\n\\end{document}\n';
+  assert.equal(sourceDiagnostics(unicode,{engine:'pdflatex'}).some(entry=>entry.code==='engine-package'),true);
+  assert.equal(sourceDiagnostics(unicode,{engine:'xelatex'}).some(entry=>entry.code==='engine-package'),false);
+  const cycleMain='\\documentclass{article}\n\\begin{document}\n\\input{child}\n\\end{document}\n';
+  const cycleChild='\\input{main}\n';
+  const files=new Map([
+    ['main.tex',{path:'main.tex',kind:'tex',draft:cycleMain}],
+    ['child.tex',{path:'child.tex',kind:'tex',draft:cycleChild}],
+  ]);
+  assert.equal(projectDiagnostics(cycleMain,{path:'main.tex',files}).some(entry=>entry.code==='circular-include'),true);
+});

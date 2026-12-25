@@ -96,5 +96,45 @@ export function projectDiagnostics(source, {path = 'main.tex', files = null} = {
         'No matching bibliography entry was found in the project.', '工程中没有对应的文献条目。'));
     }
   }
+  const graph = includeGraph(files, path, source);
+  for (const edge of graph.get(path) ?? []) {
+    if (!reaches(graph, edge.target, path)) continue;
+    diagnostics.push(diagnostic(edge.from, edge.to, 'error', 'circular-include',
+      'Circular include of ' + edge.path, '循环引用 ' + edge.path,
+      'This input chain eventually includes the current file again.',
+      '这条引用链最终又回到了当前文件。'));
+  }
   return diagnostics;
+}
+
+function fileText(file, currentPath, currentSource) {
+  return file.path === currentPath ? currentSource : file.draft ?? file.saved ?? '';
+}
+
+function includeGraph(files, currentPath, currentSource) {
+  const graph = new Map();
+  const scans = new Map();
+  for (const file of files.values()) {
+    if (file.missing || (file.kind !== 'tex' && !/\.tex$/i.test(file.path))) continue;
+    scans.set(file.path, scanDependencies(fileText(file, currentPath, currentSource)));
+  }
+  const resolved = resolveMetadata(files, scans);
+  for (const dependency of resolved) {
+    if (dependency.status !== 'resolved' || !['input', 'include'].includes(dependency.command)) continue;
+    const owner = files.get(dependency.fileId) ?? [...files.values()].find(file => file.id === dependency.fileId);
+    const ownerPath = owner?.path ?? dependency.fileId;
+    const target = [...files.values()].find(file => file.id === dependency.targetId)?.path;
+    if (!target) continue;
+    const list = graph.get(ownerPath) ?? [];
+    list.push({target, path: dependency.path, from: dependency.from, to: dependency.to});
+    graph.set(ownerPath, list);
+  }
+  return graph;
+}
+
+function reaches(graph, from, goal, seen = new Set()) {
+  if (from === goal) return true;
+  if (seen.has(from)) return false;
+  seen.add(from);
+  return (graph.get(from) ?? []).some(edge => reaches(graph, edge.target, goal, seen));
 }

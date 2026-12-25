@@ -1139,7 +1139,9 @@ can also be assigned in Settings or YAML. They are unbound by default.
 `find` (Mod+F), `replace` (Mod+H), `undo`/`redo`, `zoomIn`/`zoomOut`/
 `zoomReset`, `indent` (Tab), `outdent` (Shift+Tab), `complete`
 (Ctrl+Space), `toggleProblems` (Mod/Ctrl+Shift+M), `nextProblem` (F8),
-`previousProblem` (Shift+F8). Problems stay hidden in Document mode.
+`previousProblem` (Shift+F8). Source and Split keep a Problems entry even
+when the file has no diagnostics. The Problems panel docks under the source
+editor and can be resized. Problems stay hidden in Document mode.
 
 ### System scope
 

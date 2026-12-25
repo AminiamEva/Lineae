@@ -76,6 +76,13 @@ test('nested environments fold and mismatches are diagnosed; literal bodies are 
   assert.deepEqual(scanLatex('\\newenvironment{example}\n  {\\begin{quote}}\n  {\\end{quote}}\n').errors,[]);
   assert.deepEqual(scanLatex('\\verb|{unbalanced $ text|\n').errors,[]);
   assert.equal(scanLatex('\\label sec:one\n').errors[0].code,'missing-argument');
+  assert.equal(scanLatex('\\section[Introduction\n').errors[0].code,'unclosed-optional');
+  assert.equal(scanLatex('\\begin{document}\n\\item x\n\\end{document}\n').errors[0].code,'misplaced-item');
+  assert.equal(scanLatex('\\begin{document}\nA & B\n\\end{document}\n').errors[0].code,'misplaced-alignment');
+  assert.deepEqual(scanLatex('\\begin{document}\n\\begin{itemize}\\item x\\end{itemize}\n\\begin{tabular}{c}A & B\\end{tabular}\n\\end{document}\n').errors,[]);
+  assert.equal(scanLatex('\\begin{equation}\n$x$\n\\end{equation}\n').errors[0].code,'math-nesting');
+  assert.equal(scanLatex('\\begin{document}\n\\begin{document}\n\\end{document}\n').errors[0].code,'duplicate-document');
+  assert.equal(scanLatex('{\\bf bold}').diagnostics[0].code,'deprecated-command');
   assert.equal(commentAt('\\% text % comment'),8);
 });
 test('syntax diagnostics point to live tokens and leave literal examples alone',()=>{

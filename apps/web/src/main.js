@@ -1981,6 +1981,7 @@ const sourceView = createSourceWorkspace({
     if(projectDiagnosticsContext?.files===project.files && projectDiagnosticsContext.path===path)return projectDiagnosticsContext;
     return projectDiagnosticsContext={path,files:project.files};
   },
+  getEngine:()=>activeEngine,
   onSourceFontChange:value=>{if(config.value.interface.sourceFontSize!==value)config.updateInterface({sourceFontSize:value});},
   render: text => {
     if (projectFileKind === 'bib') return;
@@ -3131,6 +3132,7 @@ function refreshEngine() {
   if (activeEngine!==resolved) {
     activeEngine=resolved;
     sourceView.updatePackageProblems();
+    sourceView.updateEngineProblems();
     typesetPagination?.setEngine(activeEngine?getTypesettingProfile(activeEngine):null);
     if(projectFileKind==='tex' && /\\documentclass\s*(?:\[[^\]]*\])?\s*\{(?:subfiles|standalone)\}/.test(documentParts.start))applyPageSetup();
   }

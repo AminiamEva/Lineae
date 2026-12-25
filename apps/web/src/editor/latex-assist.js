@@ -22,6 +22,20 @@ const requiredBrace = new Set([
   'addbibresource','section','subsection','subsubsection','chapter','part','paragraph','subparagraph',
   'caption','textbf','textit','emph','texttt','textrm','textsf','underline',
 ]);
+const displayMathEnvironments = new Set([
+  'equation','equation*','align','align*','alignat','alignat*','flalign','flalign*',
+  'gather','gather*','multline','multline*','displaymath','eqnarray','eqnarray*',
+]);
+const alignmentEnvironments = new Set([
+  'align','align*','alignat','alignat*','flalign','flalign*','eqnarray','eqnarray*',
+  'aligned','alignedat','split','cases','dcases','array',
+  'tabular','tabular*','tabularx','matrix','pmatrix','bmatrix','Bmatrix','vmatrix','Vmatrix','smallmatrix',
+]);
+const listEnvironments = new Set(['itemize','enumerate','description','list','trivlist']);
+const deprecatedFonts = new Map([
+  ['bf','\\textbf'],['it','\\textit'],['rm','\\textrm'],['sf','\\textsf'],
+  ['tt','\\texttt'],['sc','\\textsc'],['sl','\\textsl'],
+]);
 
 function syntaxDiagnostic(from, to, severity, code, message, messageZh, detail, detailZh, extra = {}) {
   return {from, to, severity, code, source:'latex', message, messageZh, detail, detailZh, ...extra};
@@ -68,10 +82,41 @@ function missingRequiredArgument(text, command, to) {
   return {from: to, to: cursor};
 }
 
+function unclosedOptionalArgument(text, command, to) {
+  if (!requiredBrace.has(command)) return null;
+  let cursor = to;
+  if (text[cursor] === '*') cursor++;
+  cursor = skipTrivia(text, cursor);
+  if (text[cursor] !== '[') return null;
+  let depth = 0;
+  for (let index = cursor; index < text.length; index++) {
+    const char = text[index];
+    if (char === '\\') { index++; continue; }
+    if (char === '[') depth++;
+    else if (char === ']') {
+      depth--;
+      if (!depth) return null;
+    } else if (char === '{' && depth === 1) return {from: cursor, to: index};
+  }
+  return {from: cursor, to: text.length};
+}
+
+function insideKnown(environments, allowed) {
+  return environments.some(env => allowed.has(env.name));
+}
+
+function insideUnknown(environments) {
+  return environments.some(env => env.name !== 'document' &&
+    !alignmentEnvironments.has(env.name) && !listEnvironments.has(env.name) &&
+    !displayMathEnvironments.has(env.name) &&
+    !['figure','figure*','table','table*','center','quote','quotation','verse','abstract','minipage','document'].includes(env.name));
+}
+
 export function scanLatex(text) {
   const groups = [], environments = [], math = [], folds = [], diagnostics = [], literals = [];
   const labels = new Set();
-  const pattern = /%[^\r\n]*|\\(?:begin|end)[ \t]*\{([^{}\r\n]+)\}|\\label\{([\w:./-]+)\}|\\verb\*?(?![a-zA-Z])([^\s])|\\[a-zA-Z@]+|\\[\s\S]|[{}$]/g;
+  const pattern = /%[^\r\n]*|\\(?:begin|end)[ \t]*\{([^{}\r\n]+)\}|\\label\{([\w:./-]+)\}|\\verb\*?(?![a-zA-Z])([^\s])|\\[a-zA-Z@]+|\\[\s\S]|[{}$&]/g;
+  let documentBegins = 0;
   function unmatched(from, to, token, extra = {}) {
     diagnostics.push(syntaxDiagnostic(from, to, 'error', extra.code ?? 'unmatched-delimiter',
       extra.message ?? 'Unmatched '+token, extra.messageZh ?? '没有匹配的起始符 '+token,
@@ -135,6 +180,14 @@ export function scanLatex(text) {
           pattern.lastIndex = close.end;
           if (!close.unbounded) { folds.push({from:to,to:close.index}); continue; }
         }
+        if (name === 'document' && ++documentBegins > 1) diagnostics.push(syntaxDiagnostic(
+          from, to, 'error', 'duplicate-document',
+          'Duplicate \\begin{document}', '重复的 \\begin{document}',
+          'A file can start the document body only once.', '一个文件只能开始一次正文。'));
+        if (math.length && displayMathEnvironments.has(name)) diagnostics.push(syntaxDiagnostic(
+          from, to, 'error', 'math-nesting',
+          'Display math environment inside inline math', '行内数学中出现了显示数学环境',
+          'Close the current math mode before starting this environment.', '请先结束当前数学模式，再开始该环境。'));
         environments.push({name,from,to});
       } else if (environments.at(-1)?.name === name) {
         folds.push({from:environments.pop().to,to:from});
@@ -180,7 +233,18 @@ export function scanLatex(text) {
       }
     } else if (value === '{') groups.push({from,to,name:value});
     else if (value === '}' && !groups.pop()) unmatched(from,to,value);
-    else if (value === '$') {
+    else if (value === '&') {
+      if (!insideUnknown(environments) && !insideKnown(environments, alignmentEnvironments))
+        diagnostics.push(syntaxDiagnostic(from, to, 'error', 'misplaced-alignment',
+          'Misplaced alignment tab character &', '对齐符 & 出现在错误位置',
+          'Use & only inside a tabular, matrix, or alignment environment.',
+          '请仅在表格、矩阵或对齐环境中使用 &。'));
+    } else if (value === '$') {
+      const env = environments.at(-1)?.name;
+      if (displayMathEnvironments.has(env)) diagnostics.push(syntaxDiagnostic(
+        from, to, 'error', 'math-nesting',
+        'Inline math inside a display math environment', '显示数学环境中出现了行内数学',
+        'Display math environments are already in math mode.', '显示数学环境本身已经处于数学模式。'));
       const open = math.at(-1);
       if (open?.name === '$') math.pop();
       else {
@@ -189,12 +253,32 @@ export function scanLatex(text) {
         if (display && open?.name === '$$') math.pop();
         else math.push({from,to:pattern.lastIndex,name:display?'$$':'$'});
       }
-    } else if (value === '\\(' || value === '\\[') math.push({from,to,name:value});
+    } else if (value === '\\(' || value === '\\[') {
+      if (math.length) diagnostics.push(syntaxDiagnostic(
+        from, to, 'error', 'math-nesting',
+        'Nested math delimiter', '数学定界符发生嵌套',
+        'Close the current math mode before opening another.', '请先结束当前数学模式，再打开新的数学模式。'));
+      math.push({from,to,name:value});
+    }
     else if (value === '\\)' || value === '\\]') {
       if (math.at(-1)?.name === (value === '\\)' ? '\\(' : '\\[')) math.pop();
       else unmatched(from,to,value);
     } else if (value[0] === '\\' && /[A-Za-z@]/.test(value[1] ?? '')) {
-      const missing = missingRequiredArgument(text, value.slice(1), to);
+      const command = value.slice(1);
+      if (command === 'item' && !insideUnknown(environments) && !insideKnown(environments, listEnvironments))
+        diagnostics.push(syntaxDiagnostic(from, to, 'error', 'misplaced-item',
+          '\\item outside a list environment', '\\item 不在列表环境中',
+          'Use \\item inside itemize, enumerate, or description.',
+          '请在 itemize、enumerate 或 description 中使用 \\item。'));
+      const replacement = deprecatedFonts.get(command);
+      if (replacement) diagnostics.push(syntaxDiagnostic(from, to, 'suggestion', 'deprecated-command',
+        value+' is deprecated', value+' 已废弃',
+        'Use '+replacement+' instead.', '请改用 '+replacement+'。', {command: value}));
+      const optional = unclosedOptionalArgument(text, command, to);
+      if (optional) diagnostics.push(syntaxDiagnostic(optional.from, optional.to, 'error', 'unclosed-optional',
+        value+' has an unclosed optional argument', value+' 的可选参数未闭合',
+        'Close the optional argument with ].', '请用 ] 结束可选参数。'));
+      const missing = missingRequiredArgument(text, command, to);
       if (missing) diagnostics.push(syntaxDiagnostic(from, missing.to, 'error', 'missing-argument',
         value+' is missing a required argument', value+' 缺少必要参数',
         'Add the required braced argument.', '请补上必需的花括号参数。'));
