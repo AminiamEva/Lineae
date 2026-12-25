@@ -16,10 +16,12 @@ import {importBlocks} from '../apps/web/latex/blocks.mjs';
 import {serialize} from '../apps/web/src/editor/latex-codec.js';
 import {readDateTimeProfile,expandDateTimeMacros,normalizeClock} from '../apps/web/latex/date-time.mjs';
 import {readPageFurniture,writePageFurniture} from '../apps/web/latex/page-furniture.mjs';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
 
 const here=dirname(fileURLToPath(import.meta.url));
 const texBin=(()=>{try{return execFileSync('kpsewhich',['--var-value','SELFAUTOLOC'],{encoding:'utf8'}).trim()||null;}catch{return null;}})();
 const tool=name=>{
+  if(name==='pdftotext'||name==='pdffonts'||name==='pdfinfo')return popplerBinary(name);
   const candidate=texBin?join(texBin,process.platform==='win32'?name+'.exe':name):null;
   return candidate&&existsSync(candidate)?candidate:name;
 };

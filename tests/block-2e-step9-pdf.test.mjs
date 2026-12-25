@@ -4,6 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {copyFileSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
 
 const have=command=>{
   try{execFileSync(process.platform==='win32'?'where':'which',[command],{stdio:'ignore'});return true;}
@@ -123,7 +124,7 @@ After the wrap. See \ref{fig:rightwrap} on page \pageref{fig:rightwrap}.
     assert.equal(labelPage(result.aux,'fig:rightwrap'),1);
     const afterWord=findWord(result.pages,'After');
     assert.equal(afterWord.page,1);
-    const text=run('pdftotext',['wrapfig.pdf','-'],root).replace(/\s+/g,' ');
+    const text=run(pdftotextBinary(),['wrapfig.pdf','-'],root).replace(/\s+/g,' ');
     assert.match(text,/See 1 on page 1/);
   }finally{rmSync(root,{recursive:true,force:true});}
 });
@@ -155,7 +156,7 @@ See \ref{fig:laterwrap} on page \pageref{fig:laterwrap}.
     const columnsep=10*72/72.27;
     for(const line of unique.slice(0,6))
       assert.ok(line.bbox[0]>=image.x1+columnsep-1,'the second-page band keeps the left indentation');
-    const text=run('pdftotext',['wrappage.pdf','-'],root).replace(/\s+/g,' ');
+    const text=run(pdftotextBinary(),['wrappage.pdf','-'],root).replace(/\s+/g,' ');
     assert.match(text,/See 1 on page 2/);
   }finally{rmSync(root,{recursive:true,force:true});}
 });
@@ -209,7 +210,7 @@ More text. See \ref{fig:rightflt} on page \pageref{fig:rightflt}.
     assert.ok(alpha.some(line=>line.bbox[2]<=image.x0-10+1),'at least one line is shortened by the figure plus gutter');
     assert.ok(alpha.some(line=>line.bbox[2]>image.x0),'a later line returns to the full measure');
     assert.equal(labelPage(result.aux,'fig:rightflt'),1);
-    const text=run('pdftotext',['floatflt.pdf','-'],root).replace(/\s+/g,' ');
+    const text=run(pdftotextBinary(),['floatflt.pdf','-'],root).replace(/\s+/g,' ');
     assert.match(text,/See 1 on page 1/);
   }finally{rmSync(root,{recursive:true,force:true});}
 });

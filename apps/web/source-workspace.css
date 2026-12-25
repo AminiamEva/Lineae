@@ -27,13 +27,29 @@
 .document-status-problems [data-severity=info] {color:var(--lineae-syntax-property)}
 .document-status-problems [data-severity=suggestion] {color:var(--lineae-suggestion)}
 .document-status .document-status-problems:not([hidden]),.tex-problem-count {display:inline-flex;align-items:center;gap:4px}
+html .document-status button.document-status-problems {
+  background:transparent;box-shadow:none;color:inherit;
+}
+html .document-status button.document-status-problems:hover,
+html .document-status button.document-status-problems[aria-expanded=true] {
+  background:var(--lineae-hover);box-shadow:none;
+}
+.document-status-problems .ui-icon {width:14px;height:14px}
 .document-status-problems:not([hidden]) + .document-status-counts {border-inline-start:1px solid var(--lineae-divider);padding-inline-start:6px}
 .tex-problem-count .ui-icon {width:14px;height:14px}
 .tex-problems-dock {position:relative;flex:none}
 .tex-problems-dock[hidden],.document-status-problems[hidden],.tex-problems[hidden],.tex-problems-toggle[hidden] {display:none}
-.tex-problems-toggle {display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:7px;background:transparent;color:var(--lineae-muted)}
-.tex-problems-toggle:hover,.tex-problems-toggle[aria-expanded=true] {background:var(--lineae-hover);color:var(--lineae-ink)}
+html .document-status button.tex-problems-toggle {
+  display:inline-flex;align-items:center;justify-content:center;gap:4px;
+  min-width:24px;height:24px;padding:0 4px;border:0;border-radius:7px;
+  background:transparent;box-shadow:none;color:var(--lineae-muted);
+}
+html .document-status button.tex-problems-toggle:hover,
+html .document-status button.tex-problems-toggle[aria-expanded=true] {
+  background:var(--lineae-hover);box-shadow:none;color:var(--lineae-ink);
+}
 .tex-problems-toggle .ui-icon {width:16px;height:16px}
+.tex-problems-toggle .tex-problem-count .ui-icon {width:13px;height:13px}
 .tex-problems {flex:none;display:flex;flex-direction:column;height:var(--tex-problems-height,180px);min-height:96px;max-height:min(52dvh,28rem);overflow:hidden;background:var(--lineae-raised);color:var(--lineae-ink);border-top:1px solid var(--lineae-divider);font:13px/1.45 system-ui,sans-serif;white-space:normal}
 .tex-problems-resize {flex:none;height:6px;cursor:row-resize;touch-action:none;background:transparent}
 .tex-problems-resize:hover,.tex-problems-resize:focus-visible {background:var(--lineae-hover)}
@@ -79,8 +95,10 @@
 .tex-problem-detail {grid-column:2;margin:2px 4px 9px;padding-inline-start:9px;border-inline-start:2px solid var(--problem-color);overflow-wrap:anywhere}
 .tex-code[data-has-problems] .cm-tex-problems {min-width:13px}
 .tex-problem-dot {--problem-color:var(--lineae-warning);display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--problem-color);vertical-align:middle}
+.tex-problem-dot[data-severity=warning] {--problem-color:var(--lineae-warning)}
 .tex-code .tex-problem-range {text-decoration:underline wavy var(--lineae-warning);text-underline-offset:3px}
 .tex-code .tex-problem-range[data-severity=error] {text-decoration-color:var(--lineae-error)}
+.tex-code .tex-problem-range[data-severity=warning] {text-decoration-color:var(--lineae-warning)}
 .tex-code .tex-problem-range[data-severity=badbox] {text-decoration-color:var(--lineae-syntax-command)}
 .tex-code .tex-problem-range[data-severity=info] {text-decoration-color:var(--lineae-syntax-property)}
 .tex-code .tex-problem-range[data-severity=suggestion] {text-decoration-color:var(--lineae-suggestion)}

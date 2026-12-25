@@ -112,18 +112,127 @@ function insideUnknown(environments) {
     !['figure','figure*','table','table*','center','quote','quotation','verse','abstract','minipage','document'].includes(env.name));
 }
 
-export function scanLatex(text) {
-  const groups = [], environments = [], math = [], folds = [], diagnostics = [], literals = [];
-  const labels = new Set();
-  const pattern = /%[^\r\n]*|\\(?:begin|end)[ \t]*\{([^{}\r\n]+)\}|\\label\{([\w:./-]+)\}|\\verb\*?(?![a-zA-Z])([^\s])|\\[a-zA-Z@]+|\\[\s\S]|[{}$&]/g;
-  let documentBegins = 0;
+function changeRange(previous, next) {
+  let start = 0;
+  const limit = Math.min(previous.length, next.length);
+  while (start < limit && previous[start] === next[start]) start++;
+  let previousEnd = previous.length, nextEnd = next.length;
+  while (previousEnd > start && nextEnd > start && previous[previousEnd - 1] === next[nextEnd - 1]) {
+    previousEnd--;
+    nextEnd--;
+  }
+  return {start, previousEnd, nextEnd, delta: next.length - previous.length};
+}
+
+function stableCheckpoint(groups, environments, math) {
+  return !groups.length && !math.length &&
+    (environments.length === 0 || (environments.length === 1 && environments[0].name === 'document'));
+}
+
+// \begin, \end, \label and the literal/definition commands are one token only
+// after their argument is consumed. A checkpoint immediately after the command
+// name would resume inside that argument and miss the opener.
+function incompleteLookahead(text, pos) {
+  const before = text.slice(0, pos);
+  return /\\(?:begin|end)[ \t]*$/.test(before)
+    || /\\(?:label|verb\*?|url|href)$/.test(before)
+    || /\\(?:newcommand|renewcommand|providecommand|newenvironment|renewenvironment|def|gdef|edef|xdef)$/.test(before);
+}
+
+const latexScanPattern = () => /%[^\r\n]*|\\(?:begin|end)[ \t]*\{([^{}\r\n]+)\}|\\label\{([\w:./-]+)\}|\\verb\*?(?![a-zA-Z])([^\s])|\\[a-zA-Z@]+|\\[\s\S]|[{}$&]/g;
+
+function tokenSpans(text) {
+  const pattern = latexScanPattern();
+  const spans = [];
+  let match;
+  while ((match = pattern.exec(text))) {
+    const value = match[0], from = match.index, to = from + value.length;
+    if (value[0] === '%') {
+      spans.push({from, to});
+      continue;
+    }
+    if (match[3]) {
+      let end = to;
+      while (end < text.length && text[end] !== match[3] && text[end] !== '\n' && text[end] !== '\r') end++;
+      pattern.lastIndex = text[end] === match[3] ? end + 1 : end;
+      spans.push({from, to: pattern.lastIndex});
+      continue;
+    }
+    if (value === '\\url' || value === '\\href') {
+      const end = literalArgumentEnd(text, to);
+      if (end >= 0) pattern.lastIndex = end;
+      spans.push({from, to: pattern.lastIndex});
+      continue;
+    }
+    if (/^\\(?:newcommand|renewcommand|providecommand)$/.test(value)) {
+      const end = definitionEnd(text, to);
+      if (end >= 0) pattern.lastIndex = end;
+      spans.push({from, to: pattern.lastIndex});
+      continue;
+    }
+    if (/^\\(?:newenvironment|renewenvironment)$/.test(value)) {
+      const end = environmentDefinitionEnd(text, to);
+      if (end >= 0) pattern.lastIndex = end;
+      spans.push({from, to: pattern.lastIndex});
+      continue;
+    }
+    if (/^\\(?:def|gdef|edef|xdef)$/.test(value)) {
+      const end = texDefinitionEnd(text, to);
+      if (end >= 0) pattern.lastIndex = end;
+      spans.push({from, to: pattern.lastIndex});
+      continue;
+    }
+    if (value === '$' && text[to] === '$') pattern.lastIndex++;
+    spans.push({from, to: pattern.lastIndex});
+  }
+  return spans;
+}
+
+function insideToken(spans, pos) {
+  return spans.some(span => span.from < pos && pos < span.to);
+}
+
+function rewindCheckpoint(checkpoints, text, previousText, pos) {
+  const spans = tokenSpans(text).concat(tokenSpans(previousText));
+  let current = pos;
+  while (current > 0 && insideToken(spans, current)) {
+    const hit = spans.find(span => span.from < current && current < span.to);
+    const earlier = [...checkpoints].reverse().find(item => item.pos <= hit.from && item.pos < current);
+    if (!earlier) return checkpoints.find(item => item.pos === 0) ?? null;
+    current = earlier.pos;
+  }
+  return [...checkpoints].reverse().find(item => item.pos <= current) ?? null;
+}
+
+function shiftEntry(entry, delta) {
+  const next = {...entry, from: entry.from + delta, to: entry.to + delta};
+  if (entry.related) next.related = entry.related.map(item => ({...item, from: item.from + delta, to: item.to + delta}));
+  return next;
+}
+
+function scanLatexBody(text, resume = null) {
+  const groups = resume?.groups ? resume.groups.map(item => ({...item})) : [];
+  const environments = resume?.environments ? resume.environments.map(item => ({...item})) : [];
+  const math = resume?.math ? resume.math.map(item => ({...item})) : [];
+  const folds = resume?.folds ? resume.folds.map(item => ({...item})) : [];
+  const diagnostics = resume?.diagnostics ? resume.diagnostics.map(item => ({...item})) : [];
+  const literals = resume?.literals ? resume.literals.map(item => ({...item})) : [];
+  const labels = new Set(resume?.labels ?? []);
+  const checkpoints = resume?.checkpoints ? resume.checkpoints.map(item => ({...item, labels: [...item.labels]})) : [{
+    pos: 0, documentBegins: 0, labels: [], groups: 0, environments: 0, math: 0, environmentStack: [],
+  }];
+  const pattern = latexScanPattern();
+  if (resume?.offset) pattern.lastIndex = resume.offset;
+  let documentBegins = resume?.documentBegins ?? 0;
+  const stopAt = resume?.stopAt ?? null;
+  const stopState = resume?.stopState ?? null;
   function unmatched(from, to, token, extra = {}) {
     diagnostics.push(syntaxDiagnostic(from, to, 'error', extra.code ?? 'unmatched-delimiter',
       extra.message ?? 'Unmatched '+token, extra.messageZh ?? '没有匹配的起始符 '+token,
       extra.detail ?? 'Check the opening delimiter in this file.',
       extra.detailZh ?? '请检查本文件中对应的起始符。', extra.related ? {related: extra.related} : {}));
   }
-  let match;
+  let match, stopped = false;
   while ((match = pattern.exec(text))) {
     const value = match[0], from = match.index, to = from + value.length;
     if (value[0] === '%') continue;
@@ -283,16 +392,106 @@ export function scanLatex(text) {
         value+' is missing a required argument', value+' 缺少必要参数',
         'Add the required braced argument.', '请补上必需的花括号参数。'));
     }
+    if (stableCheckpoint(groups, environments, math) && !incompleteLookahead(text, pattern.lastIndex)) {
+      checkpoints.push({
+        pos: pattern.lastIndex, documentBegins, labels: [...labels],
+        groups: groups.length, environments: environments.length, math: math.length,
+        environmentStack: environments.map(item => ({...item})),
+      });
+    }
+    if (stopAt != null && pattern.lastIndex >= stopAt && stopState &&
+        groups.length === stopState.groups && environments.length === stopState.environments &&
+        math.length === stopState.math && documentBegins === stopState.documentBegins &&
+        labels.size === stopState.labels.length && stopState.labels.every(label => labels.has(label))) {
+      stopped = true;
+      break;
+    }
   }
-  for (const {from,to,name} of [...groups,...environments,...math]) diagnostics.push(syntaxDiagnostic(
-    from, to, 'error', 'unclosed-delimiter', 'Unclosed '+name, '未闭合 '+name,
-    'Check the closing delimiter in this file.', '请检查本文件中对应的结束符。'));
-  return {folds,diagnostics,literals,errors:diagnostics.filter(entry=>entry.severity==='error')};
+  if (!stopped) {
+    for (const {from,to,name} of [...groups,...environments,...math]) diagnostics.push(syntaxDiagnostic(
+      from, to, 'error', 'unclosed-delimiter', 'Unclosed '+name, '未闭合 '+name,
+      'Check the closing delimiter in this file.', '请检查本文件中对应的结束符。'));
+  }
+  return {
+    folds, diagnostics, literals, checkpoints, text, stopped,
+    errors: diagnostics.filter(entry => entry.severity === 'error'),
+  };
+}
+
+function scanLatexIncremental(text, previous) {
+  if (!previous?.text || !previous.checkpoints?.length) return null;
+  const change = changeRange(previous.text, text);
+  const selected = [...previous.checkpoints].reverse().find(item =>
+    item.pos <= change.start && !incompleteLookahead(previous.text, item.pos) && !incompleteLookahead(text, item.pos));
+  const checkpoint = selected && rewindCheckpoint(previous.checkpoints, text, previous.text, selected.pos);
+  if (!checkpoint) return null;
+  const prefix = {
+    groups: [], environments: (checkpoint.environmentStack ?? []).map(item => ({...item})),
+    math: [], folds: previous.folds.filter(item => item.to <= checkpoint.pos),
+    diagnostics: previous.diagnostics.filter(item => item.to <= checkpoint.pos),
+    literals: previous.literals.filter(item => item.to <= checkpoint.pos),
+    labels: checkpoint.labels, documentBegins: checkpoint.documentBegins,
+    checkpoints: previous.checkpoints.filter(item => item.pos <= checkpoint.pos),
+    offset: checkpoint.pos,
+  };
+  let previousEnd = change.previousEnd;
+  for (const span of tokenSpans(previous.text)) {
+    if (span.from < previousEnd && previousEnd < span.to) previousEnd = span.to;
+  }
+  const later = previous.checkpoints.find(item =>
+    item.pos >= previousEnd && !incompleteLookahead(previous.text, item.pos)
+    && !insideToken(tokenSpans(previous.text), item.pos));
+  const scanned = scanLatexBody(text, later ? {
+    ...prefix,
+    stopAt: later.pos + change.delta,
+    stopState: later,
+  } : prefix);
+  if (!scanned.stopped) {
+    return {
+      folds: scanned.folds, diagnostics: scanned.diagnostics, literals: scanned.literals,
+      checkpoints: scanned.checkpoints, text,
+      errors: scanned.diagnostics.filter(entry => entry.severity === 'error'),
+    };
+  }
+  const delta = change.delta;
+  const reuseTail = (entries, scannedEntries) => {
+    const seen = new Set(scannedEntries.map(entry => entry.from + ':' + entry.to + ':' + (entry.code ?? '')));
+    const next = scannedEntries.slice();
+    for (const entry of entries) {
+      if (entry.from >= later.pos) {
+        const shifted = shiftEntry(entry, delta);
+        const key = shifted.from + ':' + shifted.to + ':' + (shifted.code ?? '');
+        if (!seen.has(key)) next.push(shifted);
+      } else if (entry.to > later.pos) {
+        const spanned = {...entry, to: entry.to + delta};
+        const key = spanned.from + ':' + spanned.to + ':' + (spanned.code ?? '');
+        if (!seen.has(key)) next.push(spanned);
+      }
+    }
+    return next;
+  };
+  const diagnostics = reuseTail(previous.diagnostics, scanned.diagnostics);
+  return {
+    folds: reuseTail(previous.folds, scanned.folds),
+    diagnostics,
+    literals: reuseTail(previous.literals, scanned.literals),
+    checkpoints: [
+      ...scanned.checkpoints,
+      ...previous.checkpoints.filter(item => item.pos > later.pos).map(item => ({...item, pos: item.pos + delta, labels: [...item.labels]})),
+    ],
+    text,
+    errors: diagnostics.filter(entry => entry.severity === 'error'),
+  };
+}
+
+export function scanLatex(text, previous = null) {
+  if (previous?.text === text && previous.checkpoints) return previous;
+  return scanLatexIncremental(text, previous) ?? scanLatexBody(text);
 }
 
 const structure = StateField.define({
   create: state => scanLatex(state.doc.toString()),
-  update: (value, tr) => tr.docChanged ? scanLatex(tr.newDoc.toString()) : value,
+  update: (value, tr) => tr.docChanged ? scanLatex(tr.newDoc.toString(), value) : value,
 });
 
 export const latexSyntaxDiagnostics = state => state.field(structure).diagnostics;

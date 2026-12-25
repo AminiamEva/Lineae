@@ -105,6 +105,33 @@ test('syntax diagnostics point to live tokens and leave literal examples alone',
   assert.deepEqual(scanLatex('\\begin{document} $$a$$ \\(x\\) \\end{document}\n% note\n').diagnostics,[]);
   assert.deepEqual(scanLatex('$x').errors.map(e=>e.from),[0]);
 });
+test('incremental scan matches a full rescan after local edits',()=>{
+  const original='\\begin{document}\nHello world.\n\\begin{itemize}\n\\item A\n\\end{itemize}\n\\end{document}\n';
+  const first=scanLatex(original);
+  const edited=original.replace('Hello world.','Hello brave world.');
+  const incremental=scanLatex(edited, first);
+  const full=scanLatex(edited);
+  assert.deepEqual(incremental.diagnostics, full.diagnostics);
+  assert.deepEqual(incremental.folds, full.folds);
+  const broken=edited.replace('\\end{itemize}','\\end{enumerate}');
+  assert.deepEqual(scanLatex(broken, incremental).diagnostics, scanLatex(broken).diagnostics);
+  const braced=broken.replace('Hello brave world.','Hello {brave world.');
+  assert.deepEqual(scanLatex(braced, scanLatex(broken)).diagnostics, scanLatex(braced).diagnostics);
+  let typed=scanLatex('');
+  for(const char of '\\begin{ite') typed=scanLatex((typed.text??'')+char, typed);
+  const completed='\\begin{itemize}\n    \n\\end{itemize}';
+  assert.deepEqual(scanLatex(completed, typed).folds, scanLatex(completed).folds);
+  assert.deepEqual(scanLatex(completed, typed).diagnostics, scanLatex(completed).diagnostics);
+  const replacements=['\\begin{align}','\\begin{align}\n    \n\\end{align}','\\begin{enum}','\\begin{enum}\n\\end{enum}',
+    '\\begin{enumerate}\n    \n\\end{enumerate}','\\begin{itemize}\n    \\item x','\\begin{itemize}\n    \\item x\n\\end{itemize}'];
+  let previous=scanLatex('');
+  for(const text of replacements){
+    const incremental=scanLatex(text, previous), full=scanLatex(text);
+    assert.deepEqual(incremental.folds, full.folds, text);
+    assert.deepEqual(incremental.diagnostics, full.diagnostics, text);
+    previous=incremental;
+  }
+});
 function complete(text) {
   const state=EditorState.create({doc:text,extensions:latexAssist()});
   return latexCompletion(new CompletionContext(state,text.length,false));

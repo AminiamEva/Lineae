@@ -4,16 +4,21 @@ import {execFileSync} from 'node:child_process';
 import {existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
 
 const have = command => {
   try {
+    if (/[\\/]/.test(command) || command.endsWith('.exe')) {
+      execFileSync(command, ['-v'], {stdio: 'ignore'});
+      return true;
+    }
     execFileSync(process.platform === 'win32' ? 'where' : 'which', [command], {stdio: 'ignore'});
     return true;
   } catch { return false; }
 };
 const haveXeLaTeX = have('xelatex');
-const haveBbox = have('pdftotext');
-const haveFonts = have('pdffonts');
+const haveBbox = have(pdftotextBinary());
+const haveFonts = have(popplerBinary('pdffonts'));
 const haveCairo = have('pdftocairo');
 const run = (command, args, cwd) => execFileSync(command, args, {
   cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000,
@@ -81,7 +86,7 @@ TOPROW & value \\
 }
 
 function bboxPages(pdf, cwd) {
-  run('pdftotext', ['-bbox', '-enc', 'UTF-8', pdf, pdf.replace(/\.pdf$/, '.xhtml')], cwd);
+  run(pdftotextBinary(), ['-bbox', '-enc', 'UTF-8', pdf, pdf.replace(/\.pdf$/, '.xhtml')], cwd);
   const xhtml = readFileSync(join(cwd, pdf.replace(/\.pdf$/, '.xhtml')), 'utf8');
   return [...xhtml.matchAll(/<page\b([^>]*)>([\s\S]*?)<\/page>/g)].map(match => {
     const words = [];
@@ -140,7 +145,7 @@ test('XeLaTeX caption options, single/multi-line, languages and topcaption agree
       const mixedText = mixedRows.map(rowText).join(' ');
       assert.match(mixedText, /中文/, `${name} Chinese caption text`);
       assert.match(mixedText, /English/, `${name} mixed caption text`);
-      const fonts = run('pdffonts', [`${name}.pdf`], root);
+      const fonts = run(popplerBinary('pdffonts'), [`${name}.pdf`], root);
 
       if (variant.id === 'P391') {
         assert.ok(shortRows.length >= 2, 'newline separator keeps the label on its own line');
@@ -200,7 +205,7 @@ test('XeLaTeX caption options, single/multi-line, languages and topcaption agree
         const svgFile = readdirSync(root).find(file => file.startsWith(`${name}-page`) && file.endsWith('.svg'));
         assert.ok(svgFile, `${name} svg output`);
         const svg = readFileSync(join(root, svgFile), 'utf8');
-        const fills = [...svg.matchAll(/(?:fill|stroke):\s*(?:rgb|rgba)\(([^)]+)\)/g)].map(match => match[1]);
+        const fills = [...svg.matchAll(/(?:fill|stroke)(?::\s*|=")(?:rgb|rgba)\(([^)]+)\)/g)].map(match => match[1]);
         const red = fills.some(value => {
           const percent = value.includes('%');
           const parts = value.split(',').map(part => Number.parseFloat(part));

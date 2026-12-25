@@ -8,13 +8,14 @@ import {fileURLToPath} from 'node:url';
 import {importBlocks} from '../apps/web/latex/blocks.mjs';
 import {serialize} from '../apps/web/src/editor/latex-codec.js';
 import {loadEnvironmentDefinitions} from '../apps/web/latex/environment-definitions.mjs';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = readFileSync(join(here, 'fixtures', 'xelatex-3c', 'exam', 'basic.tex'), 'utf8');
 const available = (() => {
   try {
     execFileSync('xelatex', ['--version'], {stdio: 'ignore'});
-    execFileSync('pdftotext', ['-v'], {stdio: 'ignore'});
+    execFileSync(pdftotextBinary(), ['-v'], {stdio: 'ignore'});
     return true;
   } catch { return false; }
 })();
@@ -29,7 +30,7 @@ function compile(name, source) {
       });
     const pdf = join(dir, name + '.pdf');
     assert.ok(existsSync(pdf), 'XeLaTeX produced a PDF');
-    return execFileSync('pdftotext', ['-enc', 'UTF-8', pdf, '-'], {
+    return execFileSync(pdftotextBinary(), ['-enc', 'UTF-8', pdf, '-'], {
       cwd: dir, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024,
     }).replace(/\s+/g, ' ').trim();
   } finally {
@@ -47,7 +48,7 @@ function compileWords(name, source) {
       });
     const pdf = join(dir, name + '.pdf');
     const xhtml = join(dir, 'words.xhtml');
-    execFileSync('pdftotext', ['-bbox', pdf, xhtml], {
+    execFileSync(pdftotextBinary(), ['-bbox', pdf, xhtml], {
       cwd: dir, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024,
     });
     return [...readFileSync(xhtml, 'utf8').matchAll(
