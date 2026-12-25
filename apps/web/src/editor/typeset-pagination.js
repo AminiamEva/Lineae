@@ -229,13 +229,14 @@ function paragraphLines(editor, element, block, pageRect, zoom, measureAscent = 
   const bottom = block.top + block.height;
   const firstTop = topAt(from);
   if (!Number.isFinite(firstTop) || firstTop > bottom + 1) return null;
+  const lastPosition = Math.max(from, to - 1);
   const starts = [{ position:from, top:firstTop }];
   let cursor = from;
-  while (cursor < to) {
+  while (cursor < lastPosition) {
     const currentTop = starts.at(-1).top;
-    let high = Math.min(to, cursor + 16);
-    while (high < to && topAt(high) <= currentTop + advance) {
-      high = Math.min(to, cursor + (high - cursor) * 2);
+    let high = Math.min(lastPosition, cursor + 16);
+    while (high < lastPosition && topAt(high) <= currentTop + advance) {
+      high = Math.min(lastPosition, cursor + (high - cursor) * 2);
     }
     if (topAt(high) <= currentTop + advance) break;
     let low = cursor + 1;

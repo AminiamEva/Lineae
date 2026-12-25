@@ -421,6 +421,85 @@ ${paragraph}
       for(const line of shape.lines.slice(0,short))assert.ok(line.left>=shape.right,JSON.stringify(shape));
     }
 
+    // The reported wrapfigure edge case: a tall 0.529\textwidth image wraps
+    // through a paragraph ending in the short line "tudin.", a CJK paragraph,
+    // a display interruption, and a paragraph ending in the short line "ante.".
+    // Dropping the short final line from the line plan moved two wrapped lines
+    // to page 2 and broke XeLaTeX page parity.
+    const edgeSource=await readFile('tests/fixtures/wrapfigure-edge.tex','utf8');
+    const edgePng=Buffer.from(await page.evaluate(()=>{
+      const canvas=document.createElement('canvas');canvas.width=48;canvas.height=64;
+      return canvas.toDataURL('image/png').split(',')[1];
+    }),'base64');
+    await page.locator('input#file').setInputFiles({name:'wrapfigure-edge.tex',mimeType:'text/plain',buffer:Buffer.from(edgeSource)});
+    const edgeFigure=page.locator('figure.document-image[data-wrap="true"]');
+    await edgeFigure.waitFor();
+    const edgeChooser=page.waitForEvent('filechooser');
+    await edgeFigure.getByRole('button',{name:/plot\.png/}).click();
+    await (await edgeChooser).setFiles({name:'plot.png',mimeType:'image/png',buffer:edgePng});
+    await edgeFigure.locator('img').waitFor({state:'visible'});
+    await page.waitForFunction(()=>document.querySelector('.document-page')?.dataset.pageCount==='2',null,{timeout:10000}).catch(()=>{});
+    await page.waitForTimeout(500);
+    const edge=await page.evaluate(()=>{
+      const pageEl=document.querySelector('.document-page');
+      const base=pageEl.getBoundingClientRect().top;
+      const sheets=[...document.querySelectorAll('.document-sheet')].map(sheet=>{
+        const rect=sheet.getBoundingClientRect();
+        return {top:rect.top-base,bottom:rect.bottom-base};
+      });
+      const figure=pageEl.querySelector('figure.document-image[data-wrap="true"]');
+      const figureRect=figure.getBoundingClientRect();
+      const style=getComputedStyle(figure);
+      const limit=figureRect.left-(parseFloat(style.marginInlineStart)||0);
+      const rowsOf=element=>{
+        const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);
+        const range=document.createRange(),rows=new Map();
+        while(walker.nextNode()){
+          const node=walker.currentNode;
+          for(let index=0;index<node.length;index+=1){
+            const character=node.textContent[index];
+            if(!character)continue;
+            range.setStart(node,index);range.setEnd(node,index+1);
+            const rect=[...range.getClientRects()].find(candidate=>candidate.width>0);
+            if(!rect)continue;
+            const top=Math.round((rect.top-base)*2)/2;
+            const row=rows.get(top)??{top,left:Infinity,right:-Infinity,text:'',
+              page:sheets.findIndex(sheet=>top>=sheet.top&&top<=sheet.bottom)};
+            row.left=Math.min(row.left,rect.left);row.right=Math.max(row.right,rect.right);
+            row.text+=character;rows.set(top,row);
+          }
+        }
+        return [...rows.values()].sort((a,b)=>a.top-b.top)
+          .map(row=>({...row,text:row.text.replace(/\s+/g,'')}));
+      };
+      const firstDisplay=pageEl.querySelector('.math-display');
+      return {
+        wrapLines:Number(figure.dataset.wrapLines),
+        sheets:sheets.length,
+        limit,
+        wrapped:rowsOf(figure.nextElementSibling),
+        after:rowsOf(firstDisplay?.nextElementSibling),
+        displays:[...pageEl.querySelectorAll('.math-display')].map(node=>{
+          const rect=node.getBoundingClientRect();return {left:rect.left,right:rect.right};
+        }),
+      };
+    });
+    assert.equal(edge.wrapLines,32,'the tall 0.529\\textwidth wrapfigure spans 32 lines');
+    assert.equal(edge.sheets,2,'the edge fixture paginates into two sheets');
+    assert.equal(edge.wrapped.length,14,'the wrapped paragraph counts its short final line');
+    assert.equal(edge.wrapped.at(-1).text,'tudin.');
+    for(const row of edge.wrapped)
+      assert.ok(row.right<=edge.limit+1.5,`wrapped line stays beside the figure: ${JSON.stringify(row)}`);
+    assert.equal(edge.after.length,14,'the post-display paragraph counts its short final line');
+    const tique=edge.after.findIndex(row=>row.text.includes('tique,aliquamaugueid'));
+    assert.equal(tique,11,'the short final line pairs with the preceding wrapped line');
+    assert.equal(edge.after[tique].page,0,'the short final line no longer pushes preceding lines to page 2');
+    assert.ok(edge.after[12].text.includes('sedmifaucibus,imperdiet'),'the thirteenth line starts page 2');
+    assert.equal(edge.after[12].page,1);
+    assert.equal(edge.after[13].text,'ante.');
+    assert.equal(edge.after[13].page,1);
+    assert.ok(edge.displays[1].right-edge.displays[1].left>500,'the final display uses the full page width');
+
     const longDocument='\\documentclass{article}\n\\begin{document}\n'+
       Array.from({length:10},(_,index)=>'Content on page '+(index+1)).join('\n\\newpage\n')+'\n\\end{document}';
     await page.locator('input#file').setInputFiles({name:'virtual-sheets.tex',mimeType:'text/plain',buffer:Buffer.from(longDocument)});
