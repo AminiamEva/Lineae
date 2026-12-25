@@ -215,7 +215,7 @@ function claimSpaceLine(blocks,text,spaces,start,end,index,snapshot,knownFrom) {
   const block=blocks[i];
   blocks.splice(i,1,
     {...block,to:from,raw:text.slice(block.from,from)},
-    {from,to,raw:spaces,index,count:1,editable:true,snapshot},
+    {from,to,raw:spaces,index,count:1,editable:true,eol:eolAt(text,from),snapshot},
     {...block,from:to,raw:text.slice(to,block.to)});
   return from;
 }
@@ -281,7 +281,7 @@ export function sourceProjection(text, doc, options) {
     const spacing=eolAt(text,next)+eolAt(text,next);
     const emptyPrefix=/(?:\r?\n)[ \t]*(?:\r?\n)[ \t]*$/.test(text.slice(0,next))?'':spacing;
     const emptySuffix=/^[ \t]*(?:\r?\n)[ \t]*(?:\r?\n)/.test(text.slice(next))?'':spacing;
-    blocks.push({emptyPrefix,emptySuffix,index,count:1,raw:'',from:next,to:next,editable:true,typingGap:true,text,snapshot});
+    blocks.push({emptyPrefix,emptySuffix,index,count:1,raw:'',from:next,to:next,editable:true,typingGap:true,text,eol:eolAt(text,next),snapshot});
   }
   blocks.sort((a,b)=>a.from-b.from || a.index-b.index || a.to-b.to);
   return {text,blocks,count:doc.content.length};
@@ -2444,7 +2444,7 @@ function patchBlock(block,nodes) {
       ? nodes.map(node=>sourceBlock(node).trim()).join('\n\n')
       : mixed ? mixedBlockBody(nodes,editEol)
       : nodes.map(sourceBlock).join('').trim();
-    if(block.raw===''&&body&&!trailing&&!block.emptySuffix&&!body.endsWith(editEol))trailing=editEol;
+    if(block.raw===''&&body&&!trailing&&block.emptyPrefix===undefined&&!block.emptySuffix&&!body.endsWith(editEol))trailing=editEol;
     // Prove the new block also round-trips through the existing importer.
     const parsed = parseDocument('\\begin{document}\n' + body + '\n\\end{document}\n');
     const expected=mixed
