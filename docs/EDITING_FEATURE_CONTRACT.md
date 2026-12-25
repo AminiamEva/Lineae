@@ -192,8 +192,10 @@ surface.
 
 ## 4. Paragraph and block operations
 
-- Paragraph alignment: left / center / right / justify. Center/right paragraphs
-  with the caret at offset 0 convert back to left on Backspace.
+- Paragraph alignment: left / center / right / justify. Unspecified paragraphs
+  use LaTeX's default justification and the Home toolbar shows Justify active.
+  Center/right paragraphs with the caret at offset 0 convert back to left on
+  Backspace.
 - Indent: `indent` sets `\indent`; `noindent` sets `\noindent`; `toggleIndent`
   (`Mod+I`/`Ctrl+I`) toggles the current paragraph or selected whole
   paragraphs. Toolbar indent decrease/increase adjust the paragraph indent
