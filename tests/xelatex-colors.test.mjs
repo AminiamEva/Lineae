@@ -9,6 +9,7 @@ import {colorContext,colorHex,mixedColor,texColor,bodyColorContext} from '../app
 import {importBlocks,serialize} from '../apps/web/src/editor/latex-codec.js';
 import {sourceProjection,richSourceChanges} from '../apps/web/src/editor/source-sync.js';
 import {resolvePackages} from '../apps/web/latex/packages.mjs';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
 
 const setup=preamble=>{
   const environmentDefinitions=loadEnvironmentDefinitions(preamble);
@@ -102,7 +103,7 @@ const has=(command,args)=>spawnSync(command,args,{stdio:'ignore'}).status===0;
 const latex=has('xelatex',['--version'])&&['ctex','pdfrender','xcolor','colortbl','xxcolor','pgf']
   .every(name=>has('kpsewhich',[name+'.sty']));
 test('XeLaTeX PDF reference preserves pdfrender layout in all eight modes', {
-  skip:!latex||!has('pdftotext',['-v']),
+  skip:!latex||!has(pdftotextBinary(),['-v']),
 },()=>{
   const directory=resolve('test-results');
   mkdirSync(directory,{recursive:true});
@@ -116,7 +117,7 @@ test('XeLaTeX PDF reference preserves pdfrender layout in all eight modes', {
     const name=usePackage?'pdfrender':'control';
     writeFileSync(join(cwd,name+'.tex'),preamble+(usePackage?'\\usepackage{pdfrender}\n':'')+'\\begin{document}\n'+body+'\n\\end{document}\n');
     execFileSync('xelatex',['-interaction=nonstopmode','-halt-on-error',name+'.tex'],{cwd});
-    execFileSync('pdftotext',['-bbox',name+'.pdf',name+'.html'],{cwd});
+    execFileSync(pdftotextBinary(),['-bbox',name+'.pdf',name+'.html'],{cwd});
   }
   const words=name=>readFileSync(join(cwd,name+'.html'),'utf8').match(/<word [^>]+>[^<]*<\/word>/g);
   assert.ok(words('control').some(word=>word.includes('Mixed')));

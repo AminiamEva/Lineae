@@ -1,4 +1,4 @@
-const {openXeReference}=require('./xe-reference-page.cjs');
+const {openXeReference,openEngineReference}=require('./xe-reference-page.cjs');
 const { revealToolbar } = require('./workspace-ui-helpers.cjs');
 const { chromium } = require('playwright');
 const { createServer } = require('node:http');
@@ -51,6 +51,152 @@ function measureWrapText(el){
   }
   return {lines:[...lines.values()],left:figure.left,right:figure.right,origin:paragraph.left};
 }
+
+
+async function checkWrapPages(browser,origin,engine,{lead=0,split=false,repeats=4,side='r',facing=false,
+    forbidWidow=false,figurePage,figureSide='right',figureTopBp,words:lineLengths,image=false,explicit=true,
+    captionBaselineBp,firstLineRightBp,exerciseEditing=false},png) {
+  const page=await browser.newPage({viewport:{width:1450,height:1000}});
+  const sentence='The fox and the dog run past the rock by the pond and rest in the sun while the owl sits on the low oak and the red cat waits in the shade';
+  const paragraphs=split?['Openingbody '+sentence+'.','Nextbody '+Array(5).fill(sentence).join(' ')+'.']:
+    ['Openingbody '+Array(repeats).fill(sentence).join(' ')+'.'];
+  const sourceLines=[
+    '\\documentclass[10pt'+(facing?',twoside':'')+']{article}',
+    '\\usepackage[paperwidth=300pt,paperheight=150pt,margin=20pt,nohead,nofoot]{geometry}',
+    image?'\\usepackage{wrapfig,graphicx}':'\\usepackage{wrapfig}','\\pagestyle{empty}',...(forbidWidow?['\\widowpenalty=10000']:[]),'\\begin{document}',
+    ...(facing?['\\noindent Initialsheet.','\\newpage','']:[]),
+    ...Array.from({length:lead},()=>['\\noindent Leadword.','']).flat(),
+    '\\begin{wrapfigure}'+(explicit?'[6]':'')+'{'+side+'}{82pt}',
+    ...(image?['\\includegraphics[width=82pt,height=42pt]{plot.png}','\\caption{Frame}']:['\\rule{82pt}{42pt}']),
+    '\\end{wrapfigure}',
+    ...paragraphs.flatMap(paragraph=>['\\noindent '+paragraph,'']),
+    '\\noindent Endbody.','\\end{document}','',
+  ];
+  try{
+    await openEngineReference(page,origin,engine);
+    await page.locator('#file').setInputFiles({
+      name:'wrap-'+(split?'across-paragraphs':lead)+'.tex',mimeType:'text/plain',buffer:Buffer.from(sourceLines.join('\n')),
+    });
+    if(image){
+      const figure=page.locator('figure[data-wrap="true"]');
+      const [chooser]=await Promise.all([page.waitForEvent('filechooser'),figure.getByRole('button',{name:/plot\.png/}).click()]);
+      await chooser.setFiles({name:'plot.png',mimeType:'image/png',buffer:png});
+      await figure.locator('img').waitFor({state:'visible'});
+    }
+    await page.locator('p[data-tex-paragraph]').filter({hasText:'Openingbody'}).waitFor();
+    const actual=await page.evaluate(async()=>{
+      await document.fonts.ready;
+      await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+      const doc=document.querySelector('.document-page');
+      const sheets=[...doc.querySelectorAll('.document-sheets > *')].map(sheet=>sheet.getBoundingClientRect());
+      const physicalPage=box=>sheets.findIndex(sheet=>box.top+.5>=sheet.top&&box.top+.5<sheet.bottom);
+      const body=sheets.map(()=>new Map()),rightEdges=sheets.map(()=>new Map());
+      for(const paragraph of doc.querySelectorAll('.ProseMirror p')){
+        const walker=document.createTreeWalker(paragraph,NodeFilter.SHOW_TEXT);
+        const range=document.createRange();
+        while(walker.nextNode()){
+          const node=walker.currentNode;
+          if(node.parentElement.closest('.ProseMirror-widget,[contenteditable=false]'))continue;
+          for(const match of node.data.matchAll(/\S+/g)){
+            range.setStart(node,match.index);
+            range.setEnd(node,match.index+match[0].length);
+            const box=range.getBoundingClientRect(),index=physicalPage(box);
+            if(!box.width)continue;
+            if(index<0)throw new Error('Wrapped text has a line outside the physical pages');
+            const y=Math.round(box.top*4)/4;
+            const words=body[index].get(y)??[];
+            words.push(match[0]);
+            body[index].set(y,words);
+            rightEdges[index].set(y,Math.max(rightEdges[index].get(y)??-Infinity,box.right));
+          }
+        }
+      }
+      const graphic=doc.querySelector('figure[data-wrap="true"] :is(.document-fixed-rule,img)').getBoundingClientRect();
+      const index=physicalPage(graphic),sheet=sheets[index];
+      const figureSide=sheet&&(graphic.left+graphic.right<sheet.left+sheet.right)?'left':'right';
+      const figureTopBp=sheet?(graphic.top-sheet.top)*.75:null;
+      const caption=doc.querySelector('figure[data-wrap="true"] figcaption:not([hidden])');
+      let captionBaselineBp;
+      if(sheet&&caption){
+        const probe=document.createElement('span'),baseline=document.createElement('i');
+        const style=getComputedStyle(caption);
+        probe.style.cssText='position:fixed;visibility:hidden;white-space:pre';
+        for(const key of ['fontFamily','fontStyle','fontSize','fontWeight','lineHeight'])probe.style[key]=style[key];
+        baseline.style.cssText='display:inline-block;width:0;height:0;vertical-align:baseline';
+        probe.append(document.createTextNode(caption.textContent),baseline);
+        document.body.append(probe);
+        const ascent=baseline.getBoundingClientRect().top-probe.getBoundingClientRect().top;
+        probe.remove();
+        captionBaselineBp=(caption.getBoundingClientRect().top+ascent-sheet.top)*.75;
+      }
+      const firstLine=sheet&&[...rightEdges[index]].sort((a,b)=>a[0]-b[0])[0];
+      return {figurePage:index+1,figureSide,figureTopBp,captionBaselineBp,
+        firstLineRightBp:firstLine?(firstLine[1]-sheet.left)*.75:null,
+        words:body.map(lines=>[...lines].sort((a,b)=>a[0]-b[0]).map(([,words])=>words))};
+    });
+    const words=[...(facing?['Initialsheet.']:[]),...Array(lead).fill('Leadword.'),...paragraphs.join(' ').split(' '),'Endbody.'];
+    const expected=lineLengths.map(page=>page.map(count=>words.splice(0,count)));
+    const label=[engine,image?'image':'rule',split?'across paragraphs':side+' after '+lead+' lines',facing?'even page':'',
+      forbidWidow?'widows forbidden':''].join(' ').trim();
+    assert.deepEqual(words,[]);
+    assert.equal(actual.figurePage,figurePage,label);
+    assert.equal(actual.figureSide,figureSide,label);
+    if(figureTopBp!==undefined)
+      assert.ok(Math.abs(actual.figureTopBp-figureTopBp)<.6,`${label} image top ${actual.figureTopBp} instead of ${figureTopBp} bp`);
+    if(captionBaselineBp!==undefined)
+      assert.ok(Math.abs(actual.captionBaselineBp-captionBaselineBp)<.6,`${label} caption baseline ${actual.captionBaselineBp} instead of ${captionBaselineBp} bp`);
+    if(firstLineRightBp!==undefined)
+      assert.ok(Math.abs(actual.firstLineRightBp-firstLineRightBp)<.6,`${label} right edge ${actual.firstLineRightBp} instead of ${firstLineRightBp} bp`);
+    assert.deepEqual(actual.words,expected,label);
+    if(exerciseEditing){
+      const figure=await page.locator('figure[data-wrap="true"]').elementHandle();
+      const ending=page.locator('.ProseMirror p').filter({hasText:'Endbody.'});
+      await ending.click();
+      await page.keyboard.press('End');
+      await page.keyboard.insertText(' Done');
+      await ending.filter({hasText:'Endbody. Done'}).waitFor();
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+      assert.ok(await figure.evaluate(node=>node===document.querySelector('figure[data-wrap="true"]')&&
+        node.closest('.ProseMirror')===document.activeElement),`${label} keeps one figure node and the editor focus`);
+      await page.keyboard.press('ControlOrMeta+z');
+      await page.waitForFunction(()=>[...document.querySelectorAll('.ProseMirror p')]
+        .some(p=>p.textContent==='Endbody.'));
+    }
+    if(/[LROI]/.test(side))assert.equal(await readSource(page),sourceLines.join('\n'),`${label} source bytes`);
+  }finally{
+    await page.close();
+  }
+}
+
+const wrapReferences=[
+  // Both native XeLaTeX and LuaLaTeX report these line groups in pdftotext -bbox-layout.
+  {lead:5,figurePage:1,words:[[1,1,1,1,1,7,9,9,9],[9,9,15,14,15,14,14,9,1]]},
+  {lead:7,figurePage:2,words:[[1,1,1,1,1,1,1],[7,9,9,9,9,9,15,14,15],[14,14,9,1]]},
+  {split:true,figurePage:1,words:[[7,9,9,9,8,9,14,14,14],[14,14,14,14,14,14,14,9,1]]},
+  {facing:true,side:'i',repeats:3,figurePage:2,words:[[1],[7,9,9,9,9,9,15,14,15],[4,1]]},
+  {facing:true,side:'o',repeats:3,figurePage:2,figureSide:'left',words:[[1],[7,9,9,9,9,9,15,14,15],[4,1]]},
+  {side:'i',repeats:3,figurePage:1,figureSide:'left',words:[[7,9,9,9,9,9,15,14,15],[4,1]]},
+  {side:'i',repeats:3,forbidWidow:true,figurePage:1,figureSide:'left',words:[[7,9,9,9,9,9,15,14],[15,4,1]]},
+];
+
+// Native XeLaTeX and LuaLaTeX agree on these page and line boundaries.
+const movableWrapReferences=[
+  {split:true,side:'R',figurePage:1,figureTopBp:23.79,words:wrapReferences[2].words},
+  {lead:9,side:'R',figurePage:2,figureTopBp:23.79,
+    words:[[1,1,1,1,1,1,1,1,1],...wrapReferences[1].words.slice(1)]},
+  ...['R','L'].map(side=>({lead:6,split:true,side,figurePage:2,figureTopBp:23.79,
+    figureSide:side==='L'?'left':'right',captionBaselineBp:87.638,firstLineRightBp:side==='L'?278.953:187.297,
+    exerciseEditing:side==='R',
+    words:[[1,1,1,1,1,1,12,14,8],[8,9,9,9,9,9,14,14,15],[14,14,14,14,14,1]]})),
+  {lead:6,split:true,side:'R',explicit:false,figurePage:2,figureTopBp:23.79,
+    words:[[1,1,1,1,1,1,12,14,8],[8,9,9,9,9,9,10,14,14],[14,14,14,14,15,4,1]]},
+  {lead:1,split:true,side:'R',figurePage:3,figureSide:'left',figureTopBp:23.79,
+    words:[[1,12,14,8,12,14,14,14,14],[14,14,14,14,14,14,14,1],[]]},
+  {lead:5,split:true,side:'R',figurePage:3,figureSide:'left',figureTopBp:68.43,
+    words:[[1,1,1,1,1,12,14,8,12],[14,14,14,14,14,14,14,14,14],[14,14,1]]},
+  ...['I','O'].map(side=>({split:true,facing:true,side,figurePage:2,figureTopBp:23.79,
+    figureSide:side==='O'?'left':'right',words:[[1],...wrapReferences[2].words]})),
+];
 
 async function checkResize(page, figure, side, wrapped=true) {
   const edge = side === 'r' ? 'right' : 'left';
@@ -120,6 +266,7 @@ async function checkResize(page, figure, side, wrapped=true) {
       { side: 'r', lines: '', overhang: '' },
       { side: 'r', lines: '', overhang: '', caption: true },
       { side: 'r', lines: '[12]', overhang: '[10pt]' },
+      { side: 'l', lines: '[12]', overhang: '[10pt]' },
     ]) {
       const label = `${side}-${lines ? 'explicit' : 'computed'}-${caption ? 'caption' : overhang ? 'overhang' : 'plain'}`;
       await page.locator('input[type=file]').setInputFiles({ name: `wrap-${label}.tex`, mimeType: 'text/plain', buffer: Buffer.from(source(side, lines, overhang, caption)) });
@@ -162,6 +309,7 @@ async function checkResize(page, figure, side, wrapped=true) {
           }
         }
         const figureRect = figure.getBoundingClientRect();
+        const textArea = figure.closest('.ProseMirror').getBoundingClientRect();
         const figureStyle = getComputedStyle(figure);
         const overhangText = (figure.dataset.wrapOverhang || '').trim();
         const overhangMatch = /^([\d.]+)(pt|cm|mm|in)$/.exec(overhangText);
@@ -173,6 +321,7 @@ async function checkResize(page, figure, side, wrapped=true) {
           lineHeight,
           intextsep: intextsepPx,
           overhang: overhangPx,
+          outset: side === 'l' ? textArea.left - figureRect.left : figureRect.right - textArea.right,
           figure: {
             left: figureRect.left,
             right: figureRect.right,
@@ -194,22 +343,23 @@ async function checkResize(page, figure, side, wrapped=true) {
         if (side === 'r') assert.ok(before.right > data.figure.left, 'The line above the float uses the full width');
         else assert.ok(before.x < data.figure.right, 'The line above the float uses the full width');
       }
+      assert.ok(Math.abs(data.outset - data.overhang) < .6, `${label} moves the figure by its overhang: ${data.outset} vs ${data.overhang}`);
       for (let index = data.start; index < data.start + data.n; index++) {
         const line = data.lines[index];
         if (side === 'r') {
-          const target = data.figure.left - data.figure.columnsep + data.overhang;
+          const target = data.figure.left - data.figure.columnsep;
           assert.ok(line.right <= target + 1.5, `${label} right wrap narrows line ${index}: ${line.right} vs ${target}`);
         } else {
-          const target = data.figure.right + data.figure.columnsep - data.overhang;
+          const target = data.figure.right + data.figure.columnsep;
           assert.ok(line.x >= target - 1.5, `${label} left wrap narrows line ${index}: ${line.x} vs ${target}`);
         }
       }
       if (data.overhang) {
         if (side === 'r') {
-          const limit = data.figure.left - data.figure.columnsep + data.overhang - 3;
+          const limit = data.figure.left - data.figure.columnsep - 3;
           assert.ok(data.lines.slice(data.start, data.start + data.n).some(line => line.right >= limit), `${label} overhang widens the text area`);
         } else {
-          const limit = data.figure.right + data.figure.columnsep - data.overhang + 3;
+          const limit = data.figure.right + data.figure.columnsep + 3;
           assert.ok(data.lines.slice(data.start, data.start + data.n).some(line => line.x <= limit), `${label} overhang widens the text area`);
         }
       }
@@ -421,6 +571,85 @@ ${paragraph}
       for(const line of shape.lines.slice(0,short))assert.ok(line.left>=shape.right,JSON.stringify(shape));
     }
 
+    // The reported wrapfigure edge case: a tall 0.529\textwidth image wraps
+    // through a paragraph ending in the short line "tudin.", a CJK paragraph,
+    // a display interruption, and a paragraph ending in the short line "ante.".
+    // Dropping the short final line from the line plan moved two wrapped lines
+    // to page 2 and broke XeLaTeX page parity.
+    const edgeSource=await readFile('tests/fixtures/wrapfigure-edge.tex','utf8');
+    const edgePng=Buffer.from(await page.evaluate(()=>{
+      const canvas=document.createElement('canvas');canvas.width=48;canvas.height=64;
+      return canvas.toDataURL('image/png').split(',')[1];
+    }),'base64');
+    await page.locator('input#file').setInputFiles({name:'wrapfigure-edge.tex',mimeType:'text/plain',buffer:Buffer.from(edgeSource)});
+    const edgeFigure=page.locator('figure.document-image[data-wrap="true"]');
+    await edgeFigure.waitFor();
+    const edgeChooser=page.waitForEvent('filechooser');
+    await edgeFigure.getByRole('button',{name:/plot\.png/}).click();
+    await (await edgeChooser).setFiles({name:'plot.png',mimeType:'image/png',buffer:edgePng});
+    await edgeFigure.locator('img').waitFor({state:'visible'});
+    await page.waitForFunction(()=>document.querySelector('.document-page')?.dataset.pageCount==='2',null,{timeout:10000}).catch(()=>{});
+    await page.waitForTimeout(500);
+    const edge=await page.evaluate(()=>{
+      const pageEl=document.querySelector('.document-page');
+      const base=pageEl.getBoundingClientRect().top;
+      const sheets=[...document.querySelectorAll('.document-sheet')].map(sheet=>{
+        const rect=sheet.getBoundingClientRect();
+        return {top:rect.top-base,bottom:rect.bottom-base};
+      });
+      const figure=pageEl.querySelector('figure.document-image[data-wrap="true"]');
+      const figureRect=figure.getBoundingClientRect();
+      const style=getComputedStyle(figure);
+      const limit=figureRect.left-(parseFloat(style.marginInlineStart)||0);
+      const rowsOf=element=>{
+        const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);
+        const range=document.createRange(),rows=new Map();
+        while(walker.nextNode()){
+          const node=walker.currentNode;
+          for(let index=0;index<node.length;index+=1){
+            const character=node.textContent[index];
+            if(!character)continue;
+            range.setStart(node,index);range.setEnd(node,index+1);
+            const rect=[...range.getClientRects()].find(candidate=>candidate.width>0);
+            if(!rect)continue;
+            const top=Math.round((rect.top-base)*2)/2;
+            const row=rows.get(top)??{top,left:Infinity,right:-Infinity,text:'',
+              page:sheets.findIndex(sheet=>top>=sheet.top&&top<=sheet.bottom)};
+            row.left=Math.min(row.left,rect.left);row.right=Math.max(row.right,rect.right);
+            row.text+=character;rows.set(top,row);
+          }
+        }
+        return [...rows.values()].sort((a,b)=>a.top-b.top)
+          .map(row=>({...row,text:row.text.replace(/\s+/g,'')}));
+      };
+      const firstDisplay=pageEl.querySelector('.math-display');
+      return {
+        wrapLines:Number(figure.dataset.wrapLines),
+        sheets:sheets.length,
+        limit,
+        wrapped:rowsOf(figure.nextElementSibling),
+        after:rowsOf(firstDisplay?.nextElementSibling),
+        displays:[...pageEl.querySelectorAll('.math-display')].map(node=>{
+          const rect=node.getBoundingClientRect();return {left:rect.left,right:rect.right};
+        }),
+      };
+    });
+    assert.equal(edge.wrapLines,32,'the tall 0.529\\textwidth wrapfigure spans 32 lines');
+    assert.equal(edge.sheets,2,'the edge fixture paginates into two sheets');
+    assert.equal(edge.wrapped.length,14,'the wrapped paragraph counts its short final line');
+    assert.equal(edge.wrapped.at(-1).text,'tudin.');
+    for(const row of edge.wrapped)
+      assert.ok(row.right<=edge.limit+1.5,`wrapped line stays beside the figure: ${JSON.stringify(row)}`);
+    assert.equal(edge.after.length,14,'the post-display paragraph counts its short final line');
+    const tique=edge.after.findIndex(row=>row.text.includes('tique,aliquamaugueid'));
+    assert.equal(tique,11,'the short final line pairs with the preceding wrapped line');
+    assert.equal(edge.after[tique].page,0,'the short final line no longer pushes preceding lines to page 2');
+    assert.ok(edge.after[12].text.includes('sedmifaucibus,imperdiet'),'the thirteenth line starts page 2');
+    assert.equal(edge.after[12].page,1);
+    assert.equal(edge.after[13].text,'ante.');
+    assert.equal(edge.after[13].page,1);
+    assert.ok(edge.displays[1].right-edge.displays[1].left>500,'the final display uses the full page width');
+
     const longDocument='\\documentclass{article}\n\\begin{document}\n'+
       Array.from({length:10},(_,index)=>'Content on page '+(index+1)).join('\n\\newpage\n')+'\n\\end{document}';
     await page.locator('input#file').setInputFiles({name:'virtual-sheets.tex',mimeType:'text/plain',buffer:Buffer.from(longDocument)});
@@ -430,7 +659,17 @@ ${paragraph}
       await page.locator('.document-sheet').first().evaluate(sheet=>getComputedStyle(sheet).backgroundColor));
     }
     assert.deepEqual(errors, []);
-    console.log('PASS wrapfigure line count, narrowing and float anchoring');
+    const origin='http://127.0.0.1:'+server.address().port;
+    for(const engine of ['xelatex','lualatex']){
+      for(const reference of wrapReferences)
+        await checkWrapPages(browser,origin,engine,reference);
+      // Both compilers agree on the line groups and image top to the raster resolution.
+      for(const [reference,figureTopBp] of [[wrapReferences[0],95.5],[wrapReferences[1],23.5]])
+        await checkWrapPages(browser,origin,engine,{...reference,image:true,figureTopBp},png);
+      for(const reference of movableWrapReferences)
+        await checkWrapPages(browser,origin,engine,{...reference,image:true},png);
+    }
+    console.log('PASS wrapfigure line counts, anchoring and exact page-boundary line groups');
   } finally {
     await browser.close();
     server.close();

@@ -126,7 +126,14 @@ function typeareaLayout(state, div) {
   return { mpw, oddsidemargin, evensidemargin, topmargin, textWidth, textHeight };
 }
 
-export function typeareaRegisters(preamble = '') {
+function ignoresDeprecatedKomaOptions(version) {
+  const match = /^(\d+)\.(\d+)(?:\.(\d+))?/.exec(String(version ?? ''));
+  if (!match) return false;
+  const major = Number(match[1]), minor = Number(match[2]), patch = Number(match[3] ?? 0);
+  return major > 3 || (major === 3 && minor > 49) || (major === 3 && minor === 49 && patch >= 3);
+}
+
+export function typeareaRegisters(preamble = '', options = {}) {
   const declaration = classDeclaration(preamble);
   if (!declaration.present) return null;
   const raw = declaration.rawClassName.toLowerCase();
@@ -138,6 +145,7 @@ export function typeareaRegisters(preamble = '') {
   // KOMA classes load typearea themselves.
   if (packageTokens === null) return null;
   if (!koma && !packageDeclarations(preamble).some(record => record.name === 'typearea')) return null;
+  const ignoreDeprecated = ignoresDeprecatedKomaOptions(options.komaVersion);
   const style = {
     // The 3.22+ orientation keys re-normalize on every paper key, so only the
     // final flag and the portrait base size matter.
@@ -163,7 +171,11 @@ export function typeareaRegisters(preamble = '') {
     key(token) {
       const lower = token.toLowerCase();
       let match;
-      if ((match = /^(9|10|11|12)pt$/.exec(token))) this.fontSize = Number(match[1]);
+      if ((match = /^(9|10|11|12)pt$/.exec(token))) {
+        // 10/11/12pt stay standard options. 9pt is deprecated and ignored
+        // unless version=first; komaVersion >= 3.49.3 uses that last level.
+        if (!(ignoreDeprecated && match[1] === '9')) this.fontSize = Number(match[1]);
+      }
       else if ((match = /^fontsize\s*=\s*(\d+(?:\.\d+)?)\s*pt$/.exec(lower))) {
         if (/^(?:9|10|11|12)$/.test(match[1])) this.fontSize = Number(match[1]);
         else this.diagnostics.push(`Unverified typearea font size ${token}`);
@@ -181,13 +193,19 @@ export function typeareaRegisters(preamble = '') {
       else if (/^onecolumn$/.test(lower)) this.twocolumn = false;
       else if (/^twocolumn$/.test(lower)) this.twocolumn = true;
       else if ((match = /^div\s*=\s*(.+)$/.exec(lower))) this.setDiv(match[1]);
-      else if ((match = /^div(calc|classic|\d+)$/.exec(lower))) this.setDiv(match[1]);
+      else if ((match = /^div(calc|classic|\d+)$/.exec(lower))) {
+        // KOMA-Script 3.49.3 warns and ignores DIV15/DIVcalc instead of
+        // translating them to the key-value form.
+        if (!ignoreDeprecated) this.setDiv(match[1]);
+      }
       else if ((match = /^bcor\s*=\s*(.+)$/.exec(lower))) {
         const sp = spScan(match[1]);
         if (sp === null) this.diagnostics.push(`Unverified typearea BCOR ${token}`);
         else this.bcor = sp;
       }
-      else if ((match = /^bcor(.+)$/.exec(lower)) && spScan(match[1]) !== null) this.bcor = spScan(match[1]);
+      else if ((match = /^bcor(.+)$/.exec(lower)) && spScan(match[1]) !== null) {
+        if (!ignoreDeprecated) this.bcor = spScan(match[1]);
+      }
       else if ((match = /^headlines\s*=\s*([\d.]+)$/.exec(lower))) this.setFurniture('hh', 'lines', Number(match[1]));
       else if ((match = /^footlines\s*=\s*([\d.]+)$/.exec(lower))) this.setFurniture('fh', 'lines', Number(match[1]));
       else if ((match = /^headheight\s*=\s*(.+)$/.exec(lower))) {
@@ -281,6 +299,7 @@ export function typeareaRegisters(preamble = '') {
     topmargin: layout.topmargin,
     headHeight: style.headHeight, headSep: style.headSep, footSkip: style.footSkip,
     marginparwidth: layout.mpw, marginparsep: 841489, columnSep: COLUMNSEP,
+    fontSize: style.fontSize,
     diagnostics: [],
   };
 }
@@ -563,7 +582,7 @@ export function scrguideRegisters(preamble = '') {
   };
 }
 
-export function classPageRegisters(preamble = '') {
+export function classPageRegisters(preamble = '', options = {}) {
   return ntgRegisters(preamble) ?? mwRegisters(preamble) ?? tufteRegisters(preamble) ??
-    scrguideRegisters(preamble) ?? memoirRegisters(preamble) ?? typeareaRegisters(preamble);
+    scrguideRegisters(preamble) ?? memoirRegisters(preamble) ?? typeareaRegisters(preamble, options);
 }

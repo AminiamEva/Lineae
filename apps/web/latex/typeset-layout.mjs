@@ -760,7 +760,10 @@ function headingParameters(baseClassName, metrics, komaText) {
     part: chaptered ? style('Huge', null, null) : style('huge', '4ex', '3ex'),
     // \@makechapterhead prints "Chapter N" at \huge, then the title at \Huge.
     ...(chaptered ? { chapter: { ...style('Huge', '50pt', '40pt'), labelSize: metrics.huge, labelBaseline: metrics.hugeBaseline } } : {}),
-    section: style('Large', '3.5ex', '2.3ex'),
+    section: baseClassName==='amsart'
+      ? {...style('normal',round5(.7*metrics.baseline)+'pt',round5(.5*metrics.baseline)+'pt'),
+        series:'normal',variant:'small-caps',align:'center',label:'\\thesection.',labelSep:'.5em',afterIndent:true}
+      : style('Large', '3.5ex', '2.3ex'),
     subsection: style('large', '3.25ex', '1.5ex'),
     subsubsection: style('normal', '3.25ex', '1.5ex'),
   };
@@ -3017,7 +3020,11 @@ export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginB
     const overflow=groupBottom+pageFootnote+ownFootnote-bodyBottom-tolerance-(block.hang??0);
     const available=shrink+(index>pageStartIndex?(block.shrinkBefore??0):0);
     const reduction=elastic&&overflow>0&&overflow<=available?overflow:0;
-    if ((canMove || block.atomicTable) && top > bodyTop + tolerance && overflow>0&&!reduction) {
+    const wrapBreak=Number.isFinite(block.wrapBreak?.at)&&top+block.wrapBreak.at+pageFootnote>bodyBottom;
+    let wrapOffset=block.forceBreak?(block.wrapBreak?.offset??0):0;
+    if ((canMove || block.atomicTable) && top > bodyTop + tolerance && (wrapBreak||overflow>0&&!reduction)) {
+      // A wrap box at the top of its new page omits the leading intextsep.
+      if(wrapBreak)wrapOffset=block.wrapBreak.offset;
       // Move a keep-with-previous chain as a unit when it fits on the next
       // page. This covers display formulas and the first two lines of a
       // paragraph without changing the editable document.
@@ -3034,7 +3041,8 @@ export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginB
         }
       }
       pageIndex++;
-      bodyTop = pageIndex * pitch + (blocks[breakIndex].pageStartAdjustment??0) + marginTop;
+      const wrapStartAdjustment = wrapBreak && breakIndex===index ? block.wrapBreak.pageStartAdjustment : undefined;
+      bodyTop = pageIndex * pitch + (wrapStartAdjustment??blocks[breakIndex].pageStartAdjustment??0) + marginTop;
       bodyBottom = pageIndex * pitch + pageHeight - marginBottom;
       const space = bodyTop - anchorTop;
       translation += space;
@@ -3051,7 +3059,7 @@ export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginB
     }
 
     if(block.minimumRemaining)fragmentStart=pageIndex;
-    translations[index] = translation;
+    translations[index] = translation + wrapOffset;
     if(elastic){
       if(index>pageStartIndex)shrink+=block.shrinkBefore??0;
       allocation[index]={page:pageIndex,shrink,reduction};

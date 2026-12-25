@@ -1305,40 +1305,47 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     const attempt=generation;
     updating=attempt;renderStatus();
     try {
-      while(active && attempt===generation && wantedSnapshot?.signature!==sentSnapshot?.signature) {
+      while(active && attempt===generation && !terminal && wantedSnapshot?.signature!==sentSnapshot?.signature) {
         const snapshot=wantedSnapshot;
         const changedEntry=snapshot.mainFile!==sentSnapshot.mainFile;
         const files=!changedEntry&&snapshot.compilerKey===sentSnapshot.compilerKey&&snapshot.dependencySignature===sentSnapshot.dependencySignature?undefined:snapshot.compilerFiles;
         const sample=pendingLatency;
-        const result=await invoke('native_tex_update',{sessionId:session,source:snapshot.compilerSource,files,
-          mainFile:changedEntry?snapshot.mainFile:undefined,spanPaths:spanPaths(snapshot)});
-        if(attempt!==generation){
-          if(result.sessionId)await invoke('native_tex_close',{sessionId:result.sessionId}).catch(()=>{});
-          return;
+        try {
+          const result=await invoke('native_tex_update',{sessionId:session,source:snapshot.compilerSource,files,
+            mainFile:changedEntry?snapshot.mainFile:undefined,spanPaths:spanPaths(snapshot)});
+          if(attempt!==generation){
+            if(result.sessionId)await invoke('native_tex_close',{sessionId:result.sessionId}).catch(()=>{});
+            return;
+          }
+          const restarted=result.sessionId&&result.sessionId!==session;
+          if(sample&&sample===pendingLatency){
+            sample.signature=snapshot.signature;
+            sample.revision=result.sourceRevision;
+            sample.route=restarted?'restart':files?'project':result.routed??'unknown';
+          }
+          if(restarted){
+            pendingDiagnostics=[];captureRecovery=null;
+            session=result.sessionId;pollEpoch++;eventOrder.reset();layoutDelivery.reset();renderedRevision=-1;pdfRendered=-1;pdfWanted=null;pdfLayout=null;
+            mode='canvas';delete panel.dataset.fallbackReason;
+            pdfGeometryAvailable=false;recordedVersions=null;recordedPages.clear();
+            renderer.reset({clear:false});pdf.reset({clear:false});resetParagraphFrames(true);
+            void poll(attempt,pollEpoch);
+          }
+          if(observation&&snapshot.signature!==sentSnapshot.signature){
+            observation=null;targetStatus.textContent='';
+          }
+          sentSource=snapshot.source;sentSnapshot=snapshot;sourceRevision=result.sourceRevision;recordSource(result,snapshot);error='';
+          while(futureFrames.length && futureFrames[0].versions.source_revision<=sourceRevision)applyEvent(futureFrames.shift());
+          if(composing())break;
+        } catch(failure) {
+          if(attempt!==generation)return;
+          fail(failure);
+          // A held empty display-math snapshot can fail to compile. Keep the
+          // later committed equation moving instead of stranding the preview.
+          if(terminal || wantedSnapshot?.signature===snapshot.signature)break;
         }
-        const restarted=result.sessionId&&result.sessionId!==session;
-        if(sample&&sample===pendingLatency){
-          sample.signature=snapshot.signature;
-          sample.revision=result.sourceRevision;
-          sample.route=restarted?'restart':files?'project':result.routed??'unknown';
-        }
-        if(restarted){
-          pendingDiagnostics=[];captureRecovery=null;
-          session=result.sessionId;pollEpoch++;eventOrder.reset();layoutDelivery.reset();renderedRevision=-1;pdfRendered=-1;pdfWanted=null;pdfLayout=null;
-          mode='canvas';delete panel.dataset.fallbackReason;
-          pdfGeometryAvailable=false;recordedVersions=null;recordedPages.clear();
-          renderer.reset({clear:false});pdf.reset({clear:false});resetParagraphFrames(true);
-          void poll(attempt,pollEpoch);
-        }
-        if(observation&&snapshot.signature!==sentSnapshot.signature){
-          observation=null;targetStatus.textContent='';
-        }
-        sentSource=snapshot.source;sentSnapshot=snapshot;sourceRevision=result.sourceRevision;recordSource(result,snapshot);error='';
-        while(futureFrames.length && futureFrames[0].versions.source_revision<=sourceRevision)applyEvent(futureFrames.shift());
-        if(composing())break;
       }
-    } catch(failure) {if(attempt===generation)fail(failure);}
-    finally {if(updating===attempt)updating=null;if(attempt===generation)renderStatus();}
+    } finally {if(updating===attempt)updating=null;if(attempt===generation)renderStatus();}
   }
   async function readSnapshot() {
     const input=getSnapshot?await getSnapshot():{source:getSource(),mainFile:'main.tex'};

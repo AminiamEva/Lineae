@@ -168,6 +168,9 @@ keybindings:
     indent: tab
     outdent: shift+tab
     complete: ctrl+space
+    toggleProblems: [mod+shift+m, ctrl+shift+m]
+    nextProblem: f8
+    previousProblem: shift+f8
   system:
     copy: mod+c
     cut: mod+x

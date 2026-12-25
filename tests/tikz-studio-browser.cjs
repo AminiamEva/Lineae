@@ -113,8 +113,20 @@ await page.locator('.tikz-studio-insert').click();
 await page.waitForTimeout(500);
 assert.equal(await page.locator('.document-image-tikz').count(),1,'the picture stays one image node');
 assert.match((await readDrawing()).tikzSource, /-- \(2,0\)/);
-// inserting the same macro again must highlight its block and keep the dialog open.
-await page.locator('.ribbon-tabs [data-group=insert]').click();await page.getByRole('button',{name:'TikZ',exact:true}).click();await page.locator('.tikz-studio-window').waitFor({state:'visible'});await libraries.fill(knotLibraries);await code.fill(knotPicture);await page.waitForTimeout(1000);await page.locator('.tikz-studio-insert').click();await page.waitForTimeout(500);
+// Reopening Insert while the edited image is selected must survive a late layout update.
+await page.locator('.ProseMirror').evaluate(element=>{
+  const editor=element.editor;
+  let position=null;
+  editor.state.doc.forEach((node,offset)=>{if(node.type.name==='documentImage')position=offset;});
+  if(position===null)throw new Error('Expected the edited TikZ image');
+  editor.commands.setNodeSelection(position);
+});
+await page.locator('.ribbon-tabs [data-group=image][aria-pressed=true]').waitFor();
+await page.locator('.ribbon-tabs [data-group=insert]').click();
+await page.evaluate(()=>window.dispatchEvent(new Event('lineae-image-layout')));
+assert.equal(await page.locator('.ribbon').getAttribute('data-ribbon-page'),'insert');
+// Inserting the same macro again must highlight its block and keep the dialog open.
+await page.getByRole('button',{name:'TikZ',exact:true}).click();await page.locator('.tikz-studio-window').waitFor({state:'visible'});await libraries.fill(knotLibraries);await code.fill(knotPicture);await page.waitForTimeout(1000);await page.locator('.tikz-studio-insert').click();await page.waitForTimeout(500);
 assert.match(await page.locator('.tikz-studio-status').innerText(), /Already defined: motif/);
 assert.ok(await page.locator('.tikz-studio-highlight-line.duplicate').count()>0,'duplicate macro lines are highlighted');
 assert.equal(await page.locator('.tikz-studio-window').count(),1,'dialog remains open after duplicate');

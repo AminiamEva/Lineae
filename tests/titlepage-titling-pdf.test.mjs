@@ -10,10 +10,12 @@ import {existsSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {dirname,join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
 
 const here=dirname(fileURLToPath(import.meta.url));
 const texBin=(()=>{try{return execFileSync('kpsewhich',['--var-value','SELFAUTOLOC'],{encoding:'utf8'}).trim()||null;}catch{return null;}})();
 const tool=name=>{
+  if(name==='pdftotext'||name==='pdffonts'||name==='pdfinfo')return popplerBinary(name);
   const candidate=texBin?join(texBin,process.platform==='win32'?name+'.exe':name):null;
   return candidate&&existsSync(candidate)?candidate:name;
 };

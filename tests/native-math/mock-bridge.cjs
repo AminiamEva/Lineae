@@ -81,6 +81,10 @@ module.exports=function installMockNativeTex() {
         p.holdUpdate=false;
         await new Promise(resolve=>{p.releaseUpdate=resolve;});
       }
+      if(p.rejectNextUpdate){
+        p.rejectNextUpdate=false;
+        throw {code:'compile',message:'Native preview unavailable: {"state":"CompiledWithErrors","count":5}'};
+      }
       if(p.restartNext||args.mainFile&&p.mainFile!==args.mainFile){
         p.restartNext=false;p.session++;p.revision=0;p.events=[];
       }

@@ -61,6 +61,8 @@ async function clickOpenProject(page) {
       'The project sidebar has no duplicate Save all or Close project buttons');
     assert.equal(await page.locator('.file-ribbon #project-save').isVisible(),true,
       'Save all is in the Files ribbon while a project is open');
+    assert.equal(await page.locator('.file-ribbon #project-save svg').count(),1,
+      'Save all uses the same save icon as Save');
     assert.equal(await page.locator('.file-ribbon #project-close').isVisible(),true,
       'Close document remains available in the Files ribbon');
     assert.match(await page.evaluate(async()=>(await (await newProjectDirectory.getFileHandle('main.tex')).getFile()).text()),/\\documentclass(?:\[a4paper\])?\{article\}[\s\S]*\\begin\{document\}/);

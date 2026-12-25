@@ -192,8 +192,10 @@ surface.
 
 ## 4. Paragraph and block operations
 
-- Paragraph alignment: left / center / right / justify. Center/right paragraphs
-  with the caret at offset 0 convert back to left on Backspace.
+- Paragraph alignment: left / center / right / justify. Unspecified paragraphs
+  use LaTeX's default justification and the Home toolbar shows Justify active.
+  Center/right paragraphs with the caret at offset 0 convert back to left on
+  Backspace.
 - Indent: `indent` sets `\indent`; `noindent` sets `\noindent`; `toggleIndent`
   (`Mod+I`/`Ctrl+I`) toggles the current paragraph or selected whole
   paragraphs. Toolbar indent decrease/increase adjust the paragraph indent
@@ -314,14 +316,23 @@ surface.
 
 - Insert default table: 2×2, no header row, via ribbon `table`, command menu
   `table`, `Mod+Shift+6` (`editor.insertTable`), or `insertTable` command.
-- New grids share the text column width equally across TeX paragraph
-  columns with a 1.5 row stretch. Spaces stay editable and words wrap at
-  the cell edge. More lines increase the row height without adding rows.
-  Drawing a table uses the dragged size. Dragging a divider or corner
-  reserves space for a full-width character where the page allows it.
-- In standard grids, Tab in the last cell adds a row and enters its first
-  cell. Native editing requires a verified last cell and a safe source patch.
-  Default grid column edits redistribute the available width.
+  Creating a table opens the Table ribbon; later cell edits stay on the
+  current ribbon page. The Table tab remains available while a table is
+  active.
+- New tables use `{c…c}` columns, 1.5 row stretch, top and bottom rules,
+  first-row vertical rules, and a middle rule below the first row. The
+  Table ribbon **适应页宽** / **Fit page width** option writes explicit
+  `p{…pt}` widths that share the text column, keeping each column’s
+  current `l`/`c`/`r` alignment. Drawing a table uses the dragged size.
+  Dragging a divider or corner reserves space for a full-width character
+  where the page allows it.
+- In standard grids and default tables, Tab in the last cell adds a row
+  and enters its first cell. Native editing requires a verified last cell
+  and a safe source patch. Fit-page and grid column edits redistribute the
+  available width.
+- Hover `+` insert-row and insert-column update both the document model
+  and the `.tex` source, including source-backed booktabs tables, and the
+  result round-trips through source view.
 - In a paragraph column, inserting a standalone TikZ Studio drawing fits
   oversized pictures to the cell without enlarging smaller ones. Load TikZ
   before its libraries. Reopening keeps the drawing and surrounding text
@@ -349,7 +360,11 @@ surface.
   `Mod+E` sequences; a missing native table adapter falls back to Tiptap table
   commands.
 - Aligning text inside a normal cell follows the cell/table rules; selecting
-  the whole table sets table alignment rather than cell alignment.
+  the whole table sets table alignment rather than cell alignment. Home
+  left/center/right on a selected cell rewrites that column’s `l`/`c`/`r`
+  in the tabular preamble, for example `{|llll|}` becomes `{|clll|}`.
+  Paragraph columns keep their `p{…}` width and take a matching
+  `>{\centering\arraybackslash}`-style prefix.
 - `tableSelection` supports cell/range selection; merged cells preserve
   `colspan`/`rowspan` and source-verified column templates.
 - Table source serialization must keep column specifications, rules, merged
@@ -388,6 +403,11 @@ surface.
   Wrap environments keep their authored bytes (`figureSource`); supported edits
   patch only the environment arguments, inner image expression, alignment,
   caption and label spans, preserving comments, indentation and line endings.
+- In the standard single-column `article` with one movable `wrapfigure` and
+  ordinary prose, the page view tries eligible paragraph starts in order.
+  Text before the chosen start keeps its full width. A box still pending at
+  the end of the document is placed after the text. The editable figure and
+  its authored placement stay at their original source position.
 - An ordinary figure containing only a caption and optional alignment or label
   uses the same float placement, numbering and caption editor. Its source
   retains the environment, comments, short caption and label. Image controls
@@ -764,7 +784,9 @@ Controls:
 - Metadata title/author/date use the bounded metadata editor outside body
   pagination (`\maketitle` remains a layout command); empty/hidden metadata
   state does not rewrite body source, and edits patch only the metadata
-  declaration. In a stock article, literal title, author and date declarations at
+  declaration. An AMS preamble's optional short title or author stays intact
+  when the editor displays or changes the corresponding full field. In a stock
+  article, literal title, author and date declarations at
   the start of the body can be edited in place when they immediately precede
   `\maketitle`. Specialized 3B class profiles and the read-only 3B package
   provider view are described in §4.1.
@@ -1009,7 +1031,10 @@ flyout. Toolbar auto-hide is controlled by interface settings.
   layout controls; `buildRibbonGroups` definitions in `main.js` around the
   layout panel.
 - **Table**: insert table, continue table, add/delete row/column, delete table,
-  merge/split, booktabs, caption, label, borders, rule width, alignment.
+  merge/split, booktabs, caption, label, borders, rule width, fit page width,
+  alignment. Border controls read left to right as top rule, bottom rule,
+  first-row vertical rules, middle rule, line width, then left, middle and
+  right vertical rules. There is no line-style control.
 - **Format**: bold, italic, underline, strike, clear formatting, code, quote,
   horizontal rule, superscript, subscript, smallcaps, box, `\LaTeX`, `\TeX`,
   formatting marks, description list, list styles (decimal, lower-alpha,
@@ -1026,6 +1051,8 @@ flyout. Toolbar auto-hide is controlled by interface settings.
   widths/arrangement).
 - **Header/Footer**: page furniture panel (header/footer text, page number,
   rules, odd/even, first page, title/maketitle) — see `header-footer-panel.js`.
+  Leave the page with `Escape`, a click in the document body, or another ribbon
+  tab. The ribbon has no dedicated Close Header & Footer button.
 - Ribbon buttons with `data-shortcut` show shortcut hints and route through
   the same actions as keybindings. Native TeX preview buttons that require a
   verified native range fall back or stay disabled; toolbar actions must not
@@ -1141,7 +1168,19 @@ can also be assigned in Settings or YAML. They are unbound by default.
 
 `find` (Mod+F), `replace` (Mod+H), `undo`/`redo`, `zoomIn`/`zoomOut`/
 `zoomReset`, `indent` (Tab), `outdent` (Shift+Tab), `complete`
-(Ctrl+Space).
+(Ctrl+Space), `toggleProblems` (Mod/Ctrl+Shift+M), `nextProblem` (F8),
+`previousProblem` (Shift+F8). Source and Split keep a Problems entry even
+when the file has no diagnostics. The status and dock entries use a Problems
+icon, stay unfilled while the panel is closed, and show error, warning, and
+info counts. The Problems panel docks under the source editor and can be
+resized. Problems stay hidden in Document mode.
+High-confidence unknown commands and environments are reported only when the
+document class and every loaded package are fully known. Commands inside
+definition bodies, and documents that switch on expl3 syntax, stay silent.
+Extra table cells and inconsistent matrix rows are reported when the column
+specification can be parsed. Unmodified diagnostic regions are reused after a
+local edit. A full source replacement still matches a full rescan, including
+environment folds.
 
 ### System scope
 

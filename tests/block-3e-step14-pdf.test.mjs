@@ -10,18 +10,25 @@ import {importBlocks} from '../apps/web/src/editor/latex-codec.js';
 import {
   layoutLiteralLineBoxes, literalBoxProfile,
 } from '../apps/web/src/typesetting/paragraph-layout.js';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
 
 const have = command => {
-  try { execFileSync(process.platform === 'win32' ? 'where' : 'which', [command], {stdio: 'ignore'}); return true; }
-  catch { return false; }
+  try {
+    if (/[\\/]/.test(command) || command.endsWith('.exe')) {
+      execFileSync(command, ['-v'], {stdio: 'ignore'});
+      return true;
+    }
+    execFileSync(process.platform === 'win32' ? 'where' : 'which', [command], {stdio: 'ignore'});
+    return true;
+  } catch { return false; }
 };
 const havePyMuPDF = () => {
   try { execFileSync('python', ['-c', 'import pymupdf'], {stdio: 'ignore'}); return true; }
   catch { return false; }
 };
 const skip = !have('xelatex') ? 'xelatex not available'
-  : !have('pdffonts') ? 'pdffonts not available'
-  : !have('pdftotext') ? 'pdftotext not available'
+  : !have(popplerBinary('pdffonts')) ? 'pdffonts not available'
+  : !have(pdftotextBinary()) ? 'pdftotext not available'
   : !havePyMuPDF() ? 'PyMuPDF not available' : false;
 const env = {...process.env, PYTHONIOENCODING: 'utf-8'};
 const run = (command, args, cwd) => execFileSync(command, args, {
@@ -90,8 +97,8 @@ function compile(root, name, source, {passes = 1} = {}) {
   assert.doesNotMatch(log, /^! /m, `${name} XeLaTeX error\n${log.slice(-3000)}`);
   writeFileSync(join(root, 'probe.py'), probeSource);
   const pdf = JSON.parse(run('python', ['probe.py', root, name], root));
-  const fonts = run('pdffonts', [join(root, `${name}.pdf`)], root);
-  const bbox = run('pdftotext', ['-bbox-layout', join(root, `${name}.pdf`), '-'], root);
+  const fonts = run(popplerBinary('pdffonts'), [join(root, `${name}.pdf`)], root);
+  const bbox = run(pdftotextBinary(), ['-bbox-layout', join(root, `${name}.pdf`), '-'], root);
   const bboxPages = [...bbox.matchAll(/<page width="([\d.]+)" height="([\d.]+)">([\s\S]*?)<\/page>/g)].map(match => ({
     width: Number(match[1]), height: Number(match[2]),
     words: [...match[3].matchAll(/<word xMin="([\d.-]+)" yMin="([\d.-]+)" xMax="([\d.-]+)" yMax="([\d.-]+)">([\s\S]*?)<\/word>/g)]

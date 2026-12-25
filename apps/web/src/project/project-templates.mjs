@@ -19,11 +19,15 @@ import {t} from '../ui/i18n.mjs';
  * @property {{zh:string,en:string}} description
  * @property {string[]} tags
  * @property {string} language
- * @property {string[]} translations
+ * @property {string[]} [translations]
  * @property {'lualatex'|'xelatex'} engine
  * @property {string} entry
  * @property {string} version
  * @property {string} license
+ * @property {string} [licenseUrl]
+ * @property {{author:string,package:string,version:string,file:string,url:string,copyright:string,modified:boolean}} [source]
+ * @property {string} [directory] Source directory for third-party templates.
+ * @property {string} [officialClass] Publisher document class used by this template.
  * @property {string[]} dependencies
  * @property {string[]} files
  * @property {string} preview

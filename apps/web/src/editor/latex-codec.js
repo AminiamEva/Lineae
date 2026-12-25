@@ -19,6 +19,7 @@ import {serializeTextEnvironment} from '../../latex/text-environments.mjs';
 import {serializeTabbing} from '../../latex/tabbing.mjs';
 import {CUSTOM_LIST_ENVIRONMENTS,serializeCustomList} from '../../latex/custom-lists.mjs';
 import {serializeTableStyle} from '../../latex/table-styles.mjs';
+import {serializedColumnSpec} from './table-columns.mjs';
 import {theoremOpening} from '../../latex/theorem.mjs';
 import {serializeMulticolumn} from '../../latex/multicols.mjs';
 import {serializeAlgorithmicBlock} from '../../latex/algorithmic.mjs';
@@ -577,12 +578,8 @@ export function serialize(node, options) {
       const columnCount=(node.content[0]?.content??[]).reduce((total,cell)=>total+(cell.attrs.colspan??1),0)||1;
       const occupied=Array(columnCount).fill(0);
       const border = node.attrs.borderMode;
-      columns = columns.replace(/\|/g,'');
-      if (border === 'outer' || border === 'grid') columns='|'+columns;
-      if (border === 'outer' || border === 'grid' || node.attrs.rightRule) columns=columns+'|';
-      if (border === 'grid') columns=columns.replace(/([pmb]\{[^{}]*\}|[lcr])(?!\|)/g,'$1|').replace(/\|\|/g,'|');
-      if (node.attrs.leftRule && !columns.startsWith('|')) columns='|'+columns;
-      if (node.attrs.middleVerticalRule) columns=columns.replace(/([lcr])(?=[lcr])/g,'$1|');
+      columns=serializedColumnSpec(columns,{border,leftRule:node.attrs.leftRule,rightRule:node.attrs.rightRule,
+        middleVerticalRule:node.attrs.middleVerticalRule});
       let body = '';
       // An absent midRuleMode is not a custom-rule editor choice: only an
       // explicit non-'none' value suppresses the booktabs path.

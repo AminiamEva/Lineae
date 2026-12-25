@@ -4,22 +4,27 @@ import {execFileSync} from 'node:child_process';
 import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
 
 const have = command => {
   try {
+    if (/[\\/]/.test(command) || command.endsWith('.exe')) {
+      execFileSync(command, ['-v'], {stdio: 'ignore'});
+      return true;
+    }
     execFileSync(process.platform === 'win32' ? 'where' : 'which', [command], {stdio: 'ignore'});
     return true;
   } catch { return false; }
 };
 const haveXeLaTeX = have('xelatex');
-const haveBbox = have('pdftotext');
+const haveBbox = have(pdftotextBinary());
 const run = (command, args, cwd) => execFileSync(command, args, {
   cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000,
   maxBuffer: 32 * 1024 * 1024,
 });
 
 function bboxPages(pdf, cwd) {
-  run('pdftotext', ['-bbox', '-enc', 'UTF-8', pdf, pdf.replace(/\.pdf$/, '.xhtml')], cwd);
+  run(pdftotextBinary(), ['-bbox', '-enc', 'UTF-8', pdf, pdf.replace(/\.pdf$/, '.xhtml')], cwd);
   const xhtml = readFileSync(join(cwd, pdf.replace(/\.pdf$/, '.xhtml')), 'utf8');
   return [...xhtml.matchAll(/<page\b([^>]*)>([\s\S]*?)<\/page>/g)].map(match => {
     const words = [];
@@ -122,7 +127,7 @@ After refs: \ref{fig:one} on \pageref{fig:one}; \ref{fig:two} on \pageref{fig:tw
       'second float page uses the empty float page style');
     assert.equal(pages[two].words.some(word => word.text === String(two + 1)), true,
       'the text page after the floats still shows its number');
-    const text = run('pdftotext', ['floatpages.pdf', '-'], root).replace(/\s+/g, ' ');
+    const text = run(pdftotextBinary(), ['floatpages.pdf', '-'], root).replace(/\s+/g, ' ');
     assert.match(text, new RegExp('After refs: 1 on ' + one + '; 2 on ' + two));
   } finally {
     rmSync(root, {recursive: true, force: true});

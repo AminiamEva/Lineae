@@ -1,0 +1,8 @@
+Upstream files: cas-sc-template.tex, cas-refs.bib
+Source: CTAN package els-cas-templates 2.4 (2024-05-04)
+URL: https://ctan.org/pkg/els-cas-templates
+Copyright 2019-2024 Elsevier Ltd
+Licence: LPPL-1.3c (LaTeX Project Public License 1.3c or later)
+Licence text: https://ctan.org/license/lppl1.3c
+Modifications: none. Lineae added this NOTICE.txt file only.
+This template requires the els-cas-templates class and bibliography styles from the user's TeX distribution.

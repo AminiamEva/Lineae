@@ -2,6 +2,7 @@ import {spawnSync} from 'node:child_process';
 import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {popplerBinary} from '../../poppler-bin.mjs';
 
 export function withXeLaTeXOracle(verify) {
   const cwd = mkdtempSync(join(tmpdir(), 'lineae-xe-3f-'));
@@ -22,8 +23,8 @@ export function withXeLaTeXOracle(verify) {
         const {status, stdout} = result;
         return {status, stdout, log: readFileSync(join(cwd, name + '.log'), 'utf8')};
       },
-      fonts: name => command('pdffonts', [name + '.pdf']),
-      bounds: name => command('pdftotext', ['-bbox-layout', '-enc', 'UTF-8', name + '.pdf', '-']),
+      fonts: name => command(popplerBinary('pdffonts'), [name + '.pdf']),
+      bounds: name => command(popplerBinary('pdftotext'), ['-bbox-layout', '-enc', 'UTF-8', name + '.pdf', '-']),
       outlines: name => command('pdftocairo', ['-svg', '-f', '1', '-l', '1', name + '.pdf', '-']),
     });
   } finally {

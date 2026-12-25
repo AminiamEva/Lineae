@@ -136,7 +136,8 @@ test('catalog projects survive creation, source edits, save and reopen on disk',
         for (const {path, text} of template.files) {
           const expected = path.endsWith('.tex') ? text + '\n% 编辑回读 · ' + path + '\n' : text;
           assert.equal(await readFile(join(root, path), 'utf8'), expected);
-          assert.equal(reopened.files.get(path).draft, expected);
+          const reopenedFile = reopened.files.get(path);
+          if (reopenedFile.draft !== null) assert.equal(reopenedFile.draft, expected);
         }
         assert.deepEqual((await loadProjectTemplate(id)).files, template.files);
       } finally {

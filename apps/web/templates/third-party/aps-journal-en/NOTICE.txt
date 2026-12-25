@@ -1,0 +1,8 @@
+Upstream file: apstemplate.tex
+Source: CTAN package revtex 4.2f, sample/aps/apstemplate.tex
+URL: https://ctan.org/pkg/revtex
+Copyright 1999-2022 American Physical Society
+Licence: LPPL-1.3c (LaTeX Project Public License 1.3c)
+Licence text: https://ctan.org/license/lppl1.3c
+Modifications: none to the upstream template. Lineae added this NOTICE.txt file and the placeholder '.bib' files so the upstream bibliography reference resolves.
+This template requires the revtex4-2 class from the user's TeX distribution.

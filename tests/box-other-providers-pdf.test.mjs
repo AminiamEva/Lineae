@@ -4,6 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
 
 const fixture = name => readFileSync(
   new URL(`./fixtures/xelatex-3d/other-providers/${name}`, import.meta.url), 'utf8');
@@ -11,7 +12,7 @@ const has = (command, args) => {
   try { execFileSync(command, args, {stdio: 'ignore'}); return true; }
   catch (error) { return error.code !== 'ENOENT' && error.code !== 'EACCES'; }
 };
-const available = has('xelatex', ['--version']) && has('pdftotext', ['-v']);
+const available = has('xelatex', ['--version']) && has(pdftotextBinary(), ['-v']);
 function compile(name, source) {
   const dir = mkdtempSync(join(tmpdir(), 'lineae-3d-other-pdf-'));
   try {
@@ -22,7 +23,7 @@ function compile(name, source) {
     });
     const pdf = join(dir, name + '.pdf');
     assert.ok(existsSync(pdf), name + '.pdf');
-    execFileSync('pdftotext', ['-layout', pdf, join(dir, name + '.txt')], {encoding: 'utf8'});
+    execFileSync(pdftotextBinary(), ['-layout', pdf, join(dir, name + '.txt')], {encoding: 'utf8'});
     return readFileSync(join(dir, name + '.txt'), 'utf8');
   } finally {
     rmSync(dir, {recursive: true, force: true});

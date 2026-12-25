@@ -20,6 +20,7 @@ export function templateFilter(query,kind='all',options={}) {
     if(options.license&&options.license!==(item.license??'unverified'))return false;
     if(!terms.length)return true;
     const haystack=normalize([item.name.zh,item.name.en,item.category,item.engine,
+      item.officialClass,item.source?.author,item.source?.package,item.source?.file,
       TEMPLATE_CATEGORIES[item.category],TEMPLATE_SUBCATEGORIES[item.subcategory],
       TEMPLATE_LAYOUTS[item.layout],TEMPLATE_PAPERS[item.paper],...templateLanguages(item).map(code=>languages[code]),
       ...(item.scenes??[]).map(id=>TEMPLATE_SCENES[id]),...(item.tags??[]),

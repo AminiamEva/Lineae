@@ -4,23 +4,28 @@ import {execFileSync} from 'node:child_process';
 import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
 
 const have = command => {
   try {
+    if (/[\\/]/.test(command) || command.endsWith('.exe')) {
+      execFileSync(command, ['-v'], {stdio: 'ignore'});
+      return true;
+    }
     execFileSync(process.platform === 'win32' ? 'where' : 'which', [command], {stdio: 'ignore'});
     return true;
   } catch { return false; }
 };
 const haveXeLaTeX = have('xelatex');
-const haveBbox = have('pdftotext');
-const haveFonts = have('pdffonts');
+const haveBbox = have(pdftotextBinary());
+const haveFonts = have(popplerBinary('pdffonts'));
 const run = (command, args, cwd) => execFileSync(command, args, {
   cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000,
   maxBuffer: 32 * 1024 * 1024,
 });
 
 function bboxPages(pdf, cwd) {
-  run('pdftotext', ['-bbox', '-enc', 'UTF-8', pdf, pdf.replace(/\.pdf$/, '.xhtml')], cwd);
+  run(pdftotextBinary(), ['-bbox', '-enc', 'UTF-8', pdf, pdf.replace(/\.pdf$/, '.xhtml')], cwd);
   const xhtml = readFileSync(join(cwd, pdf.replace(/\.pdf$/, '.xhtml')), 'utf8');
   return [...xhtml.matchAll(/<page\b([^>]*)>([\s\S]*?)<\/page>/g)].map(match => {
     const words = [];
@@ -133,7 +138,7 @@ test('XeLaTeX subcaption/subfig/subfigure counters, subrefs, lists and continued
     assert.match(caption.aux, /\\newlabel\{fig:a\}\{\{1a\}\{1\}/);
     assert.match(caption.aux, /\\newlabel\{sub@fig:a\}\{\{a\}\{1\}/);
     assert.match(caption.aux, /\\newlabel\{fig:g\}\{\{1\}\{1\}/);
-    const captionText = run('pdftotext', ['subcaption.pdf', '-'], root);
+    const captionText = run(pdftotextBinary(), ['subcaption.pdf', '-'], root);
     assert.match(captionText, /a=1a sub=a page=1 main=1/);
 
     const legacy = compile(root, 'legacy', legacySource('hang'));
@@ -141,7 +146,7 @@ test('XeLaTeX subcaption/subfig/subfigure counters, subrefs, lists and continued
     assert.match(legacy.aux, /\\newlabel\{sub@fig:a\}\{\{\(a\)\}\{1\}/);
     const legacyLof = readFileSync(join(root, 'legacy.lof'), 'utf8');
     assert.match(legacyLof, /\\contentsline \{subfigure\}\{\\numberline \{\(a\)\}\{.*中文短标题/);
-    const legacyText = run('pdftotext', ['legacy.pdf', '-'], root);
+    const legacyText = run(pdftotextBinary(), ['legacy.pdf', '-'], root);
     assert.match(legacyText, /Sub=\(a\) Ref=1\(a\) Page=1/);
     assert.match(legacyText, /\(a\)\s+中文短标题/);
     const legacyRows = bboxPages('legacy.pdf', root).flatMap(rows);
@@ -154,7 +159,7 @@ test('XeLaTeX subcaption/subfig/subfigure counters, subrefs, lists and continued
     assert.match(subfig.aux, /\\newlabel\{fig:a\}\{\{1a\}\{1\}/);
     assert.match(subfig.aux, /\\newlabel\{sub@fig:a\}\{\{\(a\)\}\{a\}/);
     assert.match(subfig.aux, /\\newlabel\{fig:b\}\{\{1b\}\{1\}/);
-    const subfigText = run('pdftotext', ['subfig.pdf', '-'], root);
+    const subfigText = run(pdftotextBinary(), ['subfig.pdf', '-'], root);
     assert.match(subfigText, /Sub=\(a\) Substar=a Ref=1a Page=1 Main=1/);
     const defaultLof = readFileSync(join(root, 'subfig.lof'), 'utf8');
     assert.match(defaultLof, /\\contentsline \{subfigure\}\{\\numberline \{\(a\)\}\{.*中文短标题/);
@@ -162,11 +167,11 @@ test('XeLaTeX subcaption/subfig/subfigure counters, subrefs, lists and continued
 
     const hidden = compile(root, 'captionfalse', subfigSource('caption=false'));
     assert.match(hidden.aux, /\\newlabel\{sub@fig:a\}\{\{\(a\)\}\{a\}/);
-    assert.match(run('pdftotext', ['captionfalse.pdf', '-'], root), /Sub=\(a\)/);
+    assert.match(run(pdftotextBinary(), ['captionfalse.pdf', '-'], root), /Sub=\(a\)/);
 
     const altsf = compile(root, 'altsf', subfigSource('config=altsf'));
     assert.match(altsf.aux, /\\newlabel\{sub@fig:a\}\{\{\(a\)\}\{a\}/);
-    assert.match(run('pdftotext', ['altsf.pdf', '-'], root), /Sub=\(a\)/);
+    assert.match(run(pdftotextBinary(), ['altsf.pdf', '-'], root), /Sub=\(a\)/);
 
     const continued = compile(root, 'continued', subfigSource('lofdepth,lotdepth', { lists: true, continued: true }));
     assert.match(continued.aux, /\\newlabel\{fig:c\}\{\{1c\}\{1\}/);
@@ -175,7 +180,7 @@ test('XeLaTeX subcaption/subfig/subfigure counters, subrefs, lists and continued
     const continuedLof = readFileSync(join(root, 'continued.lof'), 'utf8');
     assert.equal((continuedLof.match(/\\contentsline \{subfigure\}/g) ?? []).length, 4);
     assert.equal((continuedLof.match(/\\contentsline \{figure\}/g) ?? []).length, 2);
-    const continuedText = run('pdftotext', ['continued.pdf', '-'], root);
+    const continuedText = run(pdftotextBinary(), ['continued.pdf', '-'], root);
     assert.equal((continuedText.match(/\(a\)/g) ?? []).length >= 1, true);
 
     const options = [
@@ -191,7 +196,7 @@ test('XeLaTeX subcaption/subfig/subfigure counters, subrefs, lists and continued
     for (const [id, option] of options) {
       const result = compile(root, id, subfigSource(option, { lists: id === 'P1026' || id === 'P1027' }));
       assert.match(result.aux, /\\newlabel\{sub@fig:a\}\{\{\(a\)\}\{a\}/, `${id} subref label`);
-      const text = run('pdftotext', [`${id}.pdf`, '-'], root);
+      const text = run(pdftotextBinary(), [`${id}.pdf`, '-'], root);
       assert.match(text, /Sub=\(a\)/, `${id} subref`);
       if (id === 'P1026' || id === 'P1027') {
         const lof = readFileSync(join(root, `${id}.lof`), 'utf8');
@@ -201,7 +206,7 @@ test('XeLaTeX subcaption/subfig/subfigure counters, subrefs, lists and continued
     }
 
     if (haveFonts) {
-      const p1026Fonts = run('pdffonts', ['P1026.pdf'], root);
+      const p1026Fonts = run(popplerBinary('pdffonts'), ['P1026.pdf'], root);
       assert.match(p1026Fonts, /(?:Bold|Medi|Black)/i, 'P1026 bold sub-label/text');
       assert.match(p1026Fonts, /(?:Italic|Oblique|Slant)/i, 'P1026 italic sub-caption text');
     }

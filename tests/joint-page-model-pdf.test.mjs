@@ -17,6 +17,8 @@ import {parseDocument} from '../apps/web/latex/document.mjs';
 import {importBlocks} from '../apps/web/latex/blocks.mjs';
 import {typesetProfile} from '../apps/web/latex/typeset-layout.mjs';
 import {buildTocModel,buildLofModel,buildLotModel} from '../apps/web/latex/toc-model.mjs';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
+import {withTocloftTaggingFirstaid} from './tocloft-tagging.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -25,6 +27,7 @@ const probe = join(root, 'tests', 'fixtures', 'joint-pdf-probe.py');
 
 const texBin = (() => { try { return execFileSync('kpsewhich', ['--var-value', 'SELFAUTOLOC'], {encoding:'utf8'}).trim() || null; } catch { return null; } })();
 const tool = name => {
+  if (name === 'pdftotext' || name === 'pdffonts' || name === 'pdfinfo') return popplerBinary(name);
   const candidate = texBin ? join(texBin, process.platform === 'win32' ? name + '.exe' : name) : null;
   return candidate && existsSync(candidate) ? candidate : name;
 };
@@ -142,7 +145,7 @@ test('XeLaTeX joint matrix: stable aux/lists, real page objects and front-end mo
     for (const [index, spec] of limited.entries()) {
       const id = spec.id;
       const source = jointDocument(spec);
-      writeFileSync(join(dir, id + '.tex'), source);
+      writeFileSync(join(dir, id + '.tex'), withTocloftTaggingFirstaid(source));
       let state = null, stable = false, logTail = '';
       for (let pass = 1; pass <= 4; pass++) {
         try {

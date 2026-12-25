@@ -55,11 +55,12 @@ async function openMockProject(page,raster=false,main=raster?projectMainWithImag
 }
 
 const root=resolve('apps/web');
-function assertGridWidths(source){
-  const widths=[...source.matchAll(/p\{([\d.]+)pt\}/g)].map(match=>Number(match[1]));
-  assert.equal(widths.length,2);
-  assert.equal(widths[0],widths[1]);
-  assert.ok(widths[0]>70,'A hidden editor must not shrink native columns to the minimum');
+function assertDefaultTable(source){
+  assert.match(source,/\\usepackage\{booktabs\}/);
+  assert.match(source,/\\begin\{tabular\}\{cc\}/);
+  assert.match(source,/\\toprule/);
+  assert.match(source,/\\midrule/);
+  assert.match(source,/\\bottomrule/);
 }
 let nativeEvidence;
 const server=createServer(async(req,res)=>{
@@ -240,6 +241,19 @@ const server=createServer(async(req,res)=>{
         await desktopPage.waitForFunction(()=>!document.querySelector('#native-tex-toggle').disabled);
         await desktopPage.keyboard.insertText(' More.');
         await desktopPage.waitForFunction(()=>nativeProbe.source.includes('First paragraph. More.'));
+        await desktopPage.evaluate(()=>{nativeProbe.holdUpdate=true;nativeProbe.releaseUpdate=null;nativeProbe.rejectNextUpdate=true;});
+        await desktopPage.keyboard.type('Q');
+        await desktopPage.waitForFunction(()=>typeof nativeProbe.releaseUpdate==='function'&&
+          document.querySelector('.document-page .ProseMirror')?.textContent.includes('More.Q'));
+        await desktopPage.keyboard.type('R');
+        await desktopPage.waitForFunction(()=>
+          document.querySelector('.document-page .ProseMirror')?.textContent.includes('More.QR'));
+        await desktopPage.evaluate(()=>nativeProbe.releaseUpdate());
+        await desktopPage.waitForFunction(()=>nativeProbe.source.includes('First paragraph. More.QR'));
+        await desktopPage.keyboard.press('Backspace');
+        await desktopPage.keyboard.press('Backspace');
+        await desktopPage.waitForFunction(()=>nativeProbe.source.includes('First paragraph. More.')&&
+          !nativeProbe.source.includes('More.Q'));
         // Typing must update the paragraph every frame without repaginating the
         // hidden rich document once per key. The trailing pass must still run.
         const burst=await rich.evaluate(async el=>{
@@ -696,14 +710,16 @@ const server=createServer(async(req,res)=>{
       await canvas.click({position:{x:6550000*scale,y:9250000*scale}});
       await page.keyboard.press(mod+'+Shift+6');
       await page.waitForFunction(original=>{
-        const source=nativeProbe.source;
-        const table=/\{\\centering\r?\n\{\\renewcommand\{\\arraystretch\}\{1\.5\}\r?\n\\begin\{tabular\}\{\|(?:p\{[\d.]+pt\}\|){2}\}[\s\S]*?\\end\{tabular\}\r?\n\}\\par\}\r?\n\r?\n/.exec(source);
-        return Boolean(table)&&source.slice(0,table.index)+source.slice(table.index+table[0].length)===original;
+        const table=/\{\\centering\r?\n\{\\renewcommand\{\\arraystretch\}\{1\.5\}\r?\n\\begin\{tabular\}\{cc\}[\s\S]*?\\end\{tabular\}\r?\n\}\\par\}\r?\n\r?\n/.exec(nativeProbe.source??'');
+        if(!table)return false;
+        const rest=(nativeProbe.source.slice(0,table.index)+nativeProbe.source.slice(table.index+table[0].length))
+          .replace(/\\usepackage\{booktabs\}\r?\n/,'');
+        return rest===original;
       },afterLeaving);
       await page.waitForFunction(()=>document.activeElement?.id==='native-tex-input'&&
         document.querySelector('.environment-tag')?.textContent.endsWith('Row 1, column 1'));
       const insertedGrid=await page.evaluate(()=>nativeProbe.source);
-      assertGridWidths(insertedGrid);
+      assertDefaultTable(insertedGrid);
       for(let index=0;index<3;index++)await page.keyboard.press('Tab');
       // Tab and the next character can arrive before the previous edit is measured.
       await page.evaluate(()=>{nativeProbe.holdUpdate=true;nativeProbe.releaseUpdate=null;});
@@ -2100,7 +2116,7 @@ const server=createServer(async(req,res)=>{
       await page.keyboard.press(mod+'+e');
       await page.keyboard.press('Shift+c');
       const casesSource=blank.replace('\\begin{document}\n',
-        '\\usepackage{amsmath}\n\\begin{document}\n\\[\\begin{cases}&\\\\&\\end{cases}\\]\n');
+        '\\usepackage{amsmath}\n\\begin{document}\n\\[\n\\begin{cases}&\\\\&\\end{cases}\n\\]\n');
       await page.waitForFunction(expected=>nativeProbe.source===expected&&
         document.querySelector('.environment-tag')?.textContent.endsWith('Row 1, column 1'),casesSource);
       await page.keyboard.press(mod+'+z');
@@ -2123,10 +2139,14 @@ const server=createServer(async(req,res)=>{
       await page.waitForFunction(expected=>nativeProbe.source===expected,blank);
       await page.getByRole('button',{name:'Start typing',exact:true}).click();
       await page.keyboard.press(mod+'+Shift+6');
-      await page.waitForFunction(original=>nativeProbe.source!==original&&nativeProbe.source
-        ?.replace(/\{\\centering\r?\n\{\\renewcommand\{\\arraystretch\}\{1\.5\}\r?\n\\begin\{tabular\}\{\|(?:p\{[\d.]+pt\}\|){2}\}[\s\S]*?\\end\{tabular\}\r?\n\}\\par\}\n/,'')===original&&
-        document.querySelector('.environment-tag')?.textContent.endsWith('Row 1, column 1'),blank);
-      assertGridWidths(await page.evaluate(()=>nativeProbe.source));
+      await page.waitForFunction(original=>{
+        const source=nativeProbe.source??'';
+        const table=/\{\\centering\r?\n\{\\renewcommand\{\\arraystretch\}\{1\.5\}\r?\n\\begin\{tabular\}\{cc\}[\s\S]*?\\end\{tabular\}\r?\n\}\\par\}\n/.exec(source);
+        if(!table||!document.querySelector('.environment-tag')?.textContent.endsWith('Row 1, column 1'))return false;
+        return (source.slice(0,table.index)+source.slice(table.index+table[0].length))
+          .replace(/\\usepackage\{booktabs\}\r?\n/,'')===original;
+      },blank);
+      assertDefaultTable(await page.evaluate(()=>nativeProbe.source));
       await page.keyboard.press(mod+'+z');
       await page.waitForFunction(expected=>nativeProbe.source===expected,blank);
       await page.getByRole('button',{name:'Start typing',exact:true}).click();
@@ -2372,6 +2392,28 @@ const server=createServer(async(req,res)=>{
       await page.keyboard.press(mod+'+z');
       await projectDrafts(inlineInclude,'Child');
       await page.locator('#native-tex-close').click();
+      for(const eol of ['\n','\r\n']){
+        await page.goto('http://127.0.0.1:'+server.address().port+'/?native-only-acceptance=1',{waitUntil:'networkidle'});
+        const prose=['\\documentclass{article}','\\begin{document}','Alpha beta.','','Omega.','\\end{document}',''].join(eol);
+        await page.locator('input#file').setInputFiles({name:'native-display.tex',mimeType:'text/plain',buffer:Buffer.from(prose)});
+        await page.waitForFunction(()=>document.querySelector('.ProseMirror')?.textContent.includes('Alpha beta.'));
+        await page.locator('#native-tex-toggle').click();
+        await page.waitForFunction(()=>document.querySelector('#native-tex-preview').dataset.state==='current');
+        await page.locator('#native-tex-target').click();
+        await panel.getByText(/Click (?:text|prose) on the native page/).waitFor();
+        await page.locator('#native-tex-edit').click();
+        await canvas.click({position:{x:6550000*scale,y:9250000*scale}});
+        await page.keyboard.press('End');
+        await revealToolbar(page);await page.locator('[data-group=math]').click();
+        await page.locator('.ribbon .tools:not([hidden]) [data-source-action="cases"]').click();
+        const expected=prose.replace('\\begin{document}','\\usepackage{amsmath}'+eol+'\\begin{document}')
+          .replace('Alpha beta.'+eol+eol+'Omega.','Alpha beta.'+eol+'\\['+eol+
+            '\\begin{cases}&\\\\&\\end{cases}'+eol+'\\]'+eol+eol+'Omega.');
+        await page.waitForFunction(expected=>nativeProbe.source===expected&&
+          document.querySelector('.environment-tag')?.textContent.endsWith('Row 1, column 1'),expected);
+        assert.equal(await page.evaluate(()=>nativeProbe.source),expected,
+          'native display injection keeps delimiters multiline without an extra preceding blank line '+JSON.stringify(eol));
+      }
       await page.goto('http://127.0.0.1:'+server.address().port+'/?native-workspace=1',{waitUntil:'networkidle'});
       await page.getByRole('button',{name:'Native document',exact:true}).waitFor();
       assert.equal(await page.evaluate(()=>customElements.get('math-field')),undefined);

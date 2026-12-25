@@ -111,6 +111,42 @@ const {createXeReferenceServer,openXeReference}=require('./xe-reference-page.cjs
     await title.click({position:{x:1,y:1}});await title.press(textEnd);await page.keyboard.type(' end');
     await title.press('Control+Shift+j');await page.locator('[data-source-mode=source]').click();
     assert.equal(await readSource(),spaced.replace('$x\\quad y$','$x\\quad y$ end'));
+    await page.locator('[data-source-mode=body]').click();
+    const ams=[
+      '\\documentclass[11pt,a4paper]{amsart}','\\usepackage[margin=2.5cm]{geometry}',
+      '\\usepackage[T1]{fontenc}','\\usepackage{lmodern}',
+      '\\title[Brief]{A model with a stable title}','\\author[A. B.]{Ada Byron}',
+      '\\begin{document}','\\begin{abstract}','This is a short abstract.','\\end{abstract}',
+      '\\maketitle','\\section{Introduction}','Body text.','\\end{document}','',
+    ].join('\n');
+    await page.locator('input[type=file]').setInputFiles({name:'ams-short-title.tex',mimeType:'text/plain',buffer:Buffer.from(ams)});
+    await page.waitForFunction(()=>document.querySelector('.doc-title').textContent==='A model with a stable title'&&
+      document.querySelector('p[data-tex-ams-abstract-label]')&&document.fonts.status==='loaded');
+    assert.equal(await author.textContent(),'Ada Byron');
+    assert.equal(await page.locator('.doc-date').isVisible(),false);
+    const baselines=await page.evaluate(async()=>{
+      await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+      const sheet=document.querySelector('.document-sheet').getBoundingClientRect();
+      return ['.doc-title','.doc-author','p[data-tex-ams-abstract-label]','.ProseMirror h1',
+        '.ProseMirror > p'].map(selector=>{
+        const target=document.querySelector(selector),style=getComputedStyle(target);
+        const line=document.createElement('span'),marker=document.createElement('i');
+        line.style.cssText='position:fixed;visibility:hidden;white-space:pre;top:0;left:0';
+        for(const key of ['fontFamily','fontWeight','fontSize','fontStyle','lineHeight','textTransform'])line.style[key]=style[key];
+        marker.style.cssText='display:inline-block;width:0;height:0;vertical-align:baseline';
+        line.append(document.createTextNode(target.textContent),marker);
+        document.body.append(line);
+        const ascent=marker.getBoundingClientRect().top-line.getBoundingClientRect().top;
+        line.remove();
+        return (target.getBoundingClientRect().top+ascent-sheet.top)*.75;
+      });
+    });
+    // Independently compiled XeLaTeX and LuaLaTeX yield these baselines in bp.
+    for(const [index,expected] of [112.709,142.597,170.617,215.474,234.901].entries()){
+      assert.ok(Math.abs(baselines[index]-expected)<.8,`AMS baseline ${baselines[index]} instead of ${expected} bp`);
+    }
+    await page.locator('[data-source-mode=source]').click();
+    assert.equal(await readSource(),ams);
     console.log('PASS '+engine.name()+': title/author commands, math reediting, IME/text, literal characters, undo/redo, source preservation and body commands');
     assert.deepEqual(errors,[]);
   }finally{await browser.close();server.close();}

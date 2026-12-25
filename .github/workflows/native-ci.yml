@@ -88,6 +88,9 @@ jobs:
       - name: Math editing with native mock
         if: ${{ !cancelled() && steps.frontend.outcome == 'success' }}
         run: LINEAE_TEST_NATIVE_PREVIEW=1 node tests/math-editing-browser.cjs
+      - name: Source diagnostics, IME, and high DPI
+        if: ${{ !cancelled() && steps.frontend.outcome == 'success' }}
+        run: node tests/source-diagnostics-browser.cjs
   geometry:
     strategy:
       fail-fast: false

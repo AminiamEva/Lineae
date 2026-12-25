@@ -8,10 +8,10 @@ import {nativeEditorRange,sourceOffsetAtEditorPosition} from './editor/native-te
 import {canBeginProseFormula,projectMixedDocument,projectTextDocument} from './editor/native-text/projection.mjs';
 import {tableCellRanges} from './editor/native-text/table-cells.mjs';
 import {decodeProse} from './editor/native-text/prose-runs.mjs';
-import {equalGridColumns,resizeGridColumns,tableStyleParts,writeTableStyle} from '../latex/table-styles.mjs';
+import {resizeGridColumns,tableStyleParts,writeTableStyle} from '../latex/table-styles.mjs';
 import {nativeMathCommandNames,nativeOperatorBody,projectMath} from './editor/native-math/source.mjs';
 import {nativeMathContext} from './editor/native-math/resolve.mjs';
-import {bodyTitleFields,documentMetadata,literalTitleValue,writeDocumentMetadata,nativeTitleSource,writeNativeTitleField} from '../latex/document-metadata.mjs';
+import {amsClassName,bodyTitleFields,documentMetadata,literalTitleValue,writeDocumentMetadata,nativeTitleSource,writeNativeTitleField} from '../latex/document-metadata.mjs';
 import {expandDateTimeMacros,normalizeClock,readDateTimeProfile,setDateTimeProfile} from '../latex/date-time.mjs';
 import {isUnicodeLatex,resolvePackages,resolveTheoremDeclarations} from '../latex/packages.mjs';
 import {referenceAt} from '../latex/reference-commands.mjs';
@@ -23,7 +23,7 @@ import {createGlossaryContext, finalizeGlossaryLists} from '../latex/glossaries.
 import {colorContext,bodyColorContext} from '../latex/colors.mjs';
 import {savedBoxCommand} from '../latex/text-environments.mjs';
 import {pictureNodeView} from './editor/picture-view.mjs';
-import {insertTableSourceColumn,insertTableSourceRow,mergeTableSourceCells,mergeTableSourceRows,removeTableSourceColumn,removeTableSourceRow,splitTableSourceCell,splitTableSourceRowspan} from '../latex/tabularx.mjs';
+import {insertTableSourceColumn,insertTableSourceRow,mergeTableSourceCells,mergeTableSourceRows,removeTableSourceColumn,removeTableSourceRow,replaceTableSourcePreamble,splitTableSourceCell,splitTableSourceRowspan} from '../latex/tabularx.mjs';
 import {editTblrColumn,editTblrRow,mergeTblrCells,mergeTblrRows,splitTblrCell} from '../latex/tblr.mjs';
 import {fitCellTikz,isCaptionOnlyFigure,rasterDrawingRanges,tikzDrawingRanges} from '../latex/images.mjs';
 import {headingAt} from '../latex/headings.mjs';
@@ -128,7 +128,7 @@ import { installImagePanel } from './ui/image-panel.js';
 import { installSubfigurePanel } from './ui/subfigure-panel.js';
 import { MultiColumn, setColumnSelection, insertColumnBreak } from './editor/multi-column.js';
 import { readGlobalColumns, writeGlobalColumns } from '../latex/columns.mjs';
-import { readImageSpacing, writeImageSpacing, IMAGE_SPACING_DEFAULTS, imageWidthPattern } from '../latex/images.mjs';
+import { readImageSpacing, writeImageSpacing, IMAGE_SPACING_DEFAULTS, imageWidthPattern, texLengthToPx } from '../latex/images.mjs';
 import {
   clearProjectAssets,
   onAssetsChanged,
@@ -178,7 +178,7 @@ import { Plugin, Selection, NodeSelection, TextSelection } from '@tiptap/pm/stat
 import {canSplit} from '@tiptap/pm/transform';
 import { DOMParser as ProseMirrorParser, DOMSerializer, Fragment } from '@tiptap/pm/model';
 import { CellSelection, selectedRect, isInTable } from '@tiptap/pm/tables';
-import {changeTableColumns,paragraphColumnWidths,syncTableColumnWidths} from './editor/table-columns.mjs';
+import {alignTableColumn,changeTableColumns,fitPageTableColumns,insertedColumnToken,paragraphColumnWidths,paragraphColumns,syncTableColumnWidths} from './editor/table-columns.mjs';
 import {preserveReleasedCellSelection,prepareTabularSpan} from './editor/table-selection.mjs';
 import {columnSpecs} from '../latex/table-spans.mjs';
 import {parseColumnLayout} from '../latex/tables.mjs';
@@ -956,7 +956,71 @@ class PaperTableView extends Table.options.View {
 }
 const defaultTableStretch=1.5;
 function isDefaultGrid(attrs){
-  return attrs.borderMode==='grid'&&attrs.arrayStretch===defaultTableStretch;
+  return attrs.arrayStretch===defaultTableStretch&&(attrs.borderMode==='grid'||Boolean(paragraphColumnWidths(attrs.columns)));
+}
+function isEditorDefaultTable(attrs){
+  return attrs.arrayStretch===defaultTableStretch&&(attrs.borderMode==='grid'||attrs.booktabs||attrs.topRule&&attrs.bottomRule);
+}
+function tableColumnWidth(){
+  const root=editor.view.dom,style=getComputedStyle(root);
+  return parseFloat(style.getPropertyValue('--tex-column-width'))||root.clientWidth;
+}
+function sourceBackedTable(attrs){
+  return Boolean(attrs?.tabularx||attrs?.tblr||attrs?.longtable);
+}
+function applyTableSource(props,tablePos,table,nextSource,row,column){
+  const [parsed,...rest]=importBlocks(nextSource);
+  if(rest.length||parsed?.type!=='table')return false;
+  if(!props.dispatch)return true;
+  const replacement=props.state.schema.nodeFromJSON(parsed);
+  const tr=props.state.tr.replaceWith(tablePos,tablePos+table.nodeSize,replacement);
+  const rowIndex=Math.max(0,Math.min(row,replacement.childCount-1));
+  const target=replacement.child(rowIndex);
+  const columnIndex=Math.max(0,Math.min(column,target.childCount-1));
+  let next=tablePos+2;
+  replacement.forEach((before,_position,index)=>{if(index<rowIndex)next+=before.nodeSize;});
+  target.forEach((before,_position,index)=>{if(index<columnIndex)next+=before.nodeSize;});
+  tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(next+1,tr.doc.content.size))));
+  props.dispatch(closeHistory(tr));
+  return true;
+}
+function editSourceBackedTable(name,props){
+  if(!isInTable(props.state))return false;
+  const rect=selectedRect(props.state),table=rect.table,attrs=table.attrs;
+  if(!sourceBackedTable(attrs))return undefined;
+  const raw=serialize(table.toJSON()).trim();
+  const redistribute=isDefaultGrid(attrs);
+  let patch=null,row=rect.top,column=rect.left;
+  if(attrs.tblr){
+    if(name==='addRowAfter')patch=editTblrRow(raw,rect.bottom-1,false);
+    else if(name==='addRowBefore')patch=editTblrRow(raw,rect.top,false);
+    else if(name==='deleteRow')patch=editTblrRow(raw,rect.top,true);
+    else if(name==='addColumnAfter')patch=editTblrColumn(raw,rect.top,rect.right-1);
+    else if(name==='addColumnBefore')patch=editTblrColumn(raw,rect.top,rect.left);
+    else if(name==='deleteColumn')patch=editTblrColumn(raw,rect.top,rect.left,undefined,true);
+    else return undefined;
+    if(name==='addRowAfter')row=rect.bottom;
+    if(name==='addColumnAfter')column=rect.right;
+  }else{
+    if(name==='addRowAfter'){patch=insertTableSourceRow(raw,rect.bottom-1);row=rect.bottom;}
+    else if(name==='addRowBefore')patch=insertTableSourceRow(raw,rect.top-1);
+    else if(name==='deleteRow')patch=removeTableSourceRow(raw,rect.top);
+    else if(name==='addColumnAfter'){patch=insertTableSourceColumn(raw,rect.top,rect.right-1,undefined,redistribute);column=rect.right;}
+    else if(name==='addColumnBefore')patch=insertTableSourceColumn(raw,rect.top,rect.left===0?-1:rect.left-1,undefined,redistribute);
+    else if(name==='deleteColumn')patch=removeTableSourceColumn(raw,rect.top,rect.left,redistribute);
+    else return undefined;
+  }
+  if(!patch)return false;
+  return applyTableSource(props,rect.tableStart-1,table,raw.slice(0,patch.from)+patch.insert+raw.slice(patch.to),row,column);
+}
+function rewriteSourceBackedColumns(table,columns){
+  if(!sourceBackedTable(table.attrs)||table.attrs.tblr||table.attrs.longtable)return null;
+  const raw=serialize(table.toJSON()).trim();
+  const patch=replaceTableSourcePreamble(raw,columns);
+  if(!patch)return null;
+  const next=raw.slice(0,patch.from)+patch.insert+raw.slice(patch.to);
+  const [parsed,...rest]=importBlocks(next);
+  return rest.length||parsed?.type!=='table'?null:parsed;
 }
 const HistoryTable = Table.extend({
   // Retain the table wrapper without installing the HTML-only column dragger.
@@ -975,6 +1039,10 @@ const HistoryTable = Table.extend({
       commands[name]=(...args)=>props=>{
         if(name!=='deleteTable'&&name!=='insertTable'&&isInTable(props.state)&&selectedRect(props.state).table.attrs.nicematrix)
           return false;
+        if(['addColumnBefore','addColumnAfter','deleteColumn','addRowBefore','addRowAfter','deleteRow'].includes(name)){
+          const sourced=editSourceBackedTable(name,props);
+          if(sourced!==undefined)return sourced;
+        }
         let columns,rect;
         if(isInTable(props.state) && ['addColumnBefore','addColumnAfter','deleteColumn'].includes(name)) {
           rect=selectedRect(props.state);
@@ -983,10 +1051,16 @@ const HistoryTable = Table.extend({
             const remove=name==='deleteColumn';
             const to=remove?rect.right:from;
             const attrs=rect.table.attrs;
-            if(isDefaultGrid(attrs))columns=resizeGridColumns(attrs.columns,from,to);
+            if(isDefaultGrid(attrs))columns=resizeGridColumns(attrs.columns,from,to)
+              ??(paragraphColumnWidths(attrs.columns)&&paragraphColumns((()=>{
+                const widths=paragraphColumnWidths(attrs.columns);
+                if(from===to)widths.splice(from,0,widths[Math.max(0,from-1)]??widths[0]);
+                else widths.splice(from,to-from);
+                return widths;
+              })(),{rules:attrs.columns.includes('|')}));
             if(!columns){
               const width=paragraphColumnWidths(attrs.columns)?.[rect.left];
-              const insert=width?'p{'+width+'pt}':'l';
+              const insert=width?'p{'+width.toFixed(2)+'pt}':insertedColumnToken(attrs.columns,from);
               columns=changeTableColumns(attrs.columns,from,to,remove?'':insert);
             }
             if(columns===null)return false;
@@ -1019,35 +1093,95 @@ function chooseTableSize(event){
   openTableSizePicker(event,editor.view.dom,nativeTexPreview?.hasNativeTextFocus?.()?insertNativeTableFromProse:insertSizedTable);
 }
 function newTableAttributes(cols,attrs){
-  if(!attrs){
-    const root=editor.view.dom;
-    const style=getComputedStyle(root);
-    // Document pixels stay stable across zoom. A two-column page's editor
-    // spans both columns, while a regular tabular fits one column.
-    const width=parseFloat(style.getPropertyValue('--tex-column-width'))||root.clientWidth;
-    // A densely divided narrow page column may have less than 12pt per
-    // cell. Respect the available measure and the requested column count.
-    attrs={columns:equalGridColumns(width,cols,1),arrayStretch:defaultTableStretch};
-  }
-  return {borderMode:'grid',align:'center',...attrs};
+  if(attrs)return {borderMode:'grid',align:'center',...attrs};
+  return {borderMode:null,align:'center',columns:'c'.repeat(cols),arrayStretch:defaultTableStretch,
+    booktabs:true,trailingRules:['\\bottomrule'],verticalFirstRow:true};
+}
+function alignNewTableCells(tr,columns){
+  const specs=columnSpecs(columns??'');
+  if(!specs||!isInTable({selection:tr.selection,doc:tr.doc}))return false;
+  const {table,tableStart}=selectedRect({selection:tr.selection,doc:tr.doc});
+  let changed=false;
+  table.forEach((row,rowOffset)=>{
+    let column=0,pos=tableStart+rowOffset+1;
+    row.forEach(cell=>{
+      const align=specs[column]?.align;
+      if(align&&cell.attrs.align!==align){
+        tr.setNodeMarkup(pos,undefined,{...cell.attrs,align});
+        changed=true;
+      }
+      column+=cell.attrs.colspan??1;
+      pos+=cell.nodeSize;
+    });
+  });
+  return changed;
+}
+function applyDefaultBooktabsRows(tr){
+  if(!isInTable({selection:tr.selection,doc:tr.doc}))return;
+  const {table,tableStart}=selectedRect({selection:tr.selection,doc:tr.doc});
+  if(!table.attrs.booktabs)return;
+  table.forEach((row,rowOffset,index)=>{
+    const rules=index===0?['\\toprule']:index===1?['\\midrule']:[];
+    if(JSON.stringify(row.attrs.rules??[])!==JSON.stringify(rules))
+      tr.setNodeMarkup(tableStart+rowOffset,undefined,{...row.attrs,rules});
+  });
+}
+function inferredTableRules(table){
+  const attrs=table?.attrs??{};
+  if(attrs.topRule||attrs.bottomRule||attrs.midRuleMode&&attrs.midRuleMode!=='none'||!attrs.booktabs)
+    return {top:Boolean(attrs.topRule),bottom:Boolean(attrs.bottomRule),mid:attrs.midRuleMode??'none'};
+  const rows=[];
+  table.forEach(row=>rows.push(row.attrs.rules??[]));
+  const has=(rules,name)=>(rules??[]).some(rule=>String(rule).includes(name));
+  const later=rows.slice(1);
+  const midCount=later.filter(rules=>has(rules,'midrule')).length;
+  return {
+    top:has(rows[0],'toprule'),
+    bottom:has(attrs.trailingRules,'bottomrule')||has(rows.at(-1),'bottomrule'),
+    mid:midCount===0?'none':midCount===1&&has(rows[1],'midrule')?'first':'all',
+  };
+}
+function openCreatedTableTab(){
+  tableTabPinned=false;
+  selectGroup('table');
 }
 function insertSizedTable(rows,cols,attrs) {
   if(nativeTexPreview?.hasNativeTextFocus?.())return insertNativeTableFromProse(rows,cols,attrs);
-  return editor.chain().focus(undefined,{scrollIntoView:false})
+  const attributes=newTableAttributes(cols,attrs);
+  const inserted=editor.chain().focus(undefined,{scrollIntoView:false})
     .insertTable({rows,cols,withHeaderRow:false})
-    .updateAttributes('table',newTableAttributes(cols,attrs)).run();
+    .updateAttributes('table',attributes)
+    .command(({tr})=>{alignNewTableCells(tr,attributes.columns);applyDefaultBooktabsRows(tr);return true;})
+    .run();
+  if(inserted)openCreatedTableTab();
+  return inserted;
 }
 function insertNativeTableFromProse(rows=2,cols=2,attrs){
   const table=createTable(editor.schema,rows,cols,false);
-  const grid=table.type.create({...table.attrs,...newTableAttributes(cols,attrs)},table.content);
+  const attributes=newTableAttributes(cols,attrs);
+  const tableRows=[];
+  table.forEach((row,offset,index)=>tableRows.push(attributes.booktabs?row.type.create({
+    ...row.attrs,rules:index===0?['\\toprule']:index===1?['\\midrule']:[],
+  },row.content):row));
+  const grid=table.type.create({...table.attrs,...attributes},tableRows);
   const latex=serialize(grid.toJSON()).trimEnd();
   const [parsed]=importBlocks(latex);
   if(parsed?.type!=='table')return false;
   const block=editor.schema.nodeFromJSON(parsed);
-  return insertNativeDocumentBlock(block,latex);
+  const inserted=insertNativeDocumentBlock(block,latex);
+  if(inserted)openCreatedTableTab();
+  return inserted;
 }
 function insertNativeDocumentBlock(block,latex,preambleLines){
   return canStartNativeText()?insertNativeInitialBlock(block,latex,preambleLines):insertNativeProseBlock(block,latex,preambleLines);
+}
+function nativeBracketDisplay(block,source){
+  return block.type.name==='mathBlock'&&(!block.attrs.delimiter||block.attrs.delimiter==='\\[')&&
+    source.startsWith('\\[')&&source.endsWith('\\]');
+}
+function nativeBlockSource(block,latex,eol){
+  const source=latex.replaceAll('\n',eol);
+  return nativeBracketDisplay(block,source)?'\\['+eol+source.slice(2,-2)+eol+'\\]':source;
 }
 function insertNativeInitialBlock(block,latex,preambleLines){
   const started=performance.now(),{state}=editor;
@@ -1055,7 +1189,7 @@ function insertNativeInitialBlock(block,latex,preambleLines){
   const document=parseDocument(sourceBefore,{fragment});
   const from=document.start.length;
   const eol=eolAt(sourceBefore,from);
-  const insert=latex.replaceAll('\n',eol)+(document.end?eol:'');
+  const insert=nativeBlockSource(block,latex,eol)+(document.end?eol:'');
   let draft=sourceBefore.slice(0,from)+insert+sourceBefore.slice(from),change={from,to:from,insert};
   const dependency=nativePackagePatch(sourceBefore,latex,preambleLines);
   if(dependency===false)return false;
@@ -1964,6 +2098,7 @@ function missingLyryxStyle() {
     ? ![...files.values()].some(file=>!file.missing&&style(file.path))
     : !projectAssets().some(([path])=>style(path));
 }
+let projectDiagnosticsContext=null;
 const sourceView = createSourceWorkspace({
   configurableKeys: true,
   onFind:()=>{documentFind.hide();projectExplorer?.hidePanels();},
@@ -1983,6 +2118,14 @@ const sourceView = createSourceWorkspace({
   },
   getPreferences:()=>config.value,
   missingLyryxStyle,
+  getProjectContext:()=>{
+    const project=projectExplorer?.model;
+    if(!project)return null;
+    const path=project.file(project.activeFileId)?.path ?? filename;
+    if(projectDiagnosticsContext?.files===project.files && projectDiagnosticsContext.path===path)return projectDiagnosticsContext;
+    return projectDiagnosticsContext={path,files:project.files};
+  },
+  getEngine:()=>activeEngine,
   onSourceFontChange:value=>{if(config.value.interface.sourceFontSize!==value)config.updateInterface({sourceFontSize:value});},
   render: text => {
     if (projectFileKind === 'bib') return;
@@ -2706,7 +2849,8 @@ function applyPageSetup(){
   documentPage.style.setProperty('--image-textfloatsep',spacingCss(imageSpacing.textfloatsep));
   documentPage.style.setProperty('--image-intextsep',spacingCss(imageSpacing.intextsep));
   documentPage.style.setProperty('--image-floatsep',spacingCss(imageSpacing.floatsep));
-  documentPage.style.setProperty('--image-columnsep',spacingCss(imageSpacing.columnsep));
+  const columnsep=texLengthToPx(imageSpacing.columnsep);
+  documentPage.style.setProperty('--image-columnsep',columnsep===null?spacingCss(imageSpacing.columnsep):columnsep+'px');
   imagePanel?.setSpacing?.(imageSpacing);
   const globalColumns=readGlobalColumns(layoutPreamble,activeEngine);
   documentPage.dataset.globalColumns=String(globalColumns);
@@ -3093,7 +3237,8 @@ function renderMeta() {
   const title=metadataField('title',bodyTitle)?.value??'';
   metadataEditors.title.setSource(title,documentGeneration,documentParts.start);
   metadataEditors.author.setSource(metadataField('author',bodyTitle)?.value??'',documentGeneration,documentParts.start);
-  const rawDate=metadataField('date',bodyTitle)?.value??(title?'\\today':'');
+  const defaultDate=title&&!/^ams(?:art|book|proc)$/.test(amsClassName(documentParts.start))?'\\today':'';
+  const rawDate=metadataField('date',bodyTitle)?.value??defaultDate;
   const expandedDate=expandDateTimeMacros(rawDate,dateTimeProfile(),normalizeClock());
   const dynamic=expandedDate!==rawDate;
   const date=(literalTitleValue(expandedDate)??expandedDate).trim();
@@ -3133,6 +3278,7 @@ function refreshEngine() {
   if (activeEngine!==resolved) {
     activeEngine=resolved;
     sourceView.updatePackageProblems();
+    sourceView.updateEngineProblems();
     typesetPagination?.setEngine(activeEngine?getTypesettingProfile(activeEngine):null);
     if(projectFileKind==='tex' && /\\documentclass\s*(?:\[[^\]]*\])?\s*\{(?:subfiles|standalone)\}/.test(documentParts.start))applyPageSetup();
   }
@@ -3184,7 +3330,7 @@ function reportCjkPrecision(family) {
 }
 if(!nativeOnlyAcceptance())typesetPagination=installTypesetPagination(documentPage,paper,metaBar,editor,getTypesettingProfile(activeEngine),reportCjkPrecision);
 typesetPagination?.setTableContinuation(config.value.interface.continuedTables);
-window.addEventListener('lineae-image-layout',()=>{typesetPagination?.refresh();syncImageTab?.(false);});
+window.addEventListener('lineae-image-layout',()=>{typesetPagination?.refresh();syncImageTab?.({activateRibbon:false});});
 function source() {
   if(projectDocument.composition)return projectExplorer.model.file(projectDocument.composition.rootId).draft;
   if(verifiedRichSource?.doc===editor.state.doc&&verifiedRichSource.text===importedSource)return importedSource;
@@ -4257,8 +4403,9 @@ function insertNativeProseBlock(block,latex,preambleLines){
   const blockEnd=paragraph.from16+paragraph.text.length;
   const from=!left.size?paragraph.from16:collapsed&&!right.size?blockEnd:first.docOffset;
   const to=collapsed?from:right.size?last.docOffset:blockEnd;
-  const prefix=left.size?eol+eol:'';
-  const insert=prefix+latex.replaceAll('\n',eol)+(right.size?eol+eol:'');
+  const body=nativeBlockSource(block,latex,eol);
+  const prefix=left.size?eol.repeat(nativeBracketDisplay(block,body)?1:2):'';
+  const insert=prefix+body+(right.size?eol+eol:'');
   let draft=source.slice(0,from)+insert+source.slice(to),shift=0,change={from,to,insert};
   const rootId=target.composition?.rootId;
   const root=rootId&&rootId!==target.file.id?target.project.file(rootId).draft:source;
@@ -4278,8 +4425,13 @@ function insertNativeProseBlock(block,latex,preambleLines){
     const owner=projection?.blocks.find(entry=>entry.index===target.range.match.index&&entry.count===1&&
       entry.from<=from&&entry.to>=to);
     if(!owner)return false;
-    const revised=parseDocument(draft.slice(owner.from,owner.to+draft.length-source.length),{fragment:true})?.blocks.flatMap(importBlocks);
-    if(revised?.length!==nodes.length||revised.some((value,index)=>!state.schema.nodeFromJSON(value).eq(nodes[index])))return false;
+    // A multiline bracket display owns delimiter-edge EOLs, not MathLive
+    // content. Its complete projection below proves the new block and its
+    // neighbors; other blocks retain the direct fragment-node comparison.
+    if(!nativeBracketDisplay(block,body)){
+      const revised=parseDocument(draft.slice(owner.from,owner.to+draft.length-source.length),{fragment:true})?.blocks.flatMap(importBlocks);
+      if(revised?.length!==nodes.length||revised.some((value,index)=>!state.schema.nodeFromJSON(value).eq(nodes[index])))return false;
+    }
     if(dependency){
       shift=dependency.delta;
       draft=draft.slice(0,dependency.from)+dependency.insert+draft.slice(dependency.to);
@@ -4295,7 +4447,8 @@ function focusNativeBlockInsertion(block,source,from,path,fragment,splitIncludes
   if(block.type.name==='mathBlock'){
     const math=projectMath(block.attrs.latex);
     const firstCell=math.slots.find(slot=>slot.role==='cell'&&!slot.raw.length);
-    const opening=displayEnvironment(block.attrs.latex)?0:2;
+    const bracket=/^\\\[(?:\r\n|\r|\n)?/.exec(source.slice(from))?.[0];
+    const opening=displayEnvironment(block.attrs.latex)?0:bracket?.length??2;
     if(firstCell)nativeTexPreview.preserveSourceCaret({source,path,offset:from+opening+firstCell.from16},started,'math');
     return;
   }
@@ -4711,6 +4864,17 @@ function updateSelectedParagraphs(attributes) {
   editor.view.focus();
   return true;
 }
+function setTableColumnAlignment(align){
+  if(!isInTable(editor.state)||!['left','center','right'].includes(align))return false;
+  const rect=selectedRect(editor.state);
+  if(rect.right-rect.left!==1&&!(editor.state.selection instanceof CellSelection&&rect.left+1===rect.right))
+    return false;
+  const columns=alignTableColumn(tableColumnPreamble(rect.table),rect.left,align);
+  if(!columns)return false;
+  const changed=setTableColumns(columns,{preserveAlign:true,columnAlign:{index:rect.left,align}});
+  editor.view.focus();
+  return changed;
+}
 function setParagraphAlignment(align) {
   const { selection }=editor.state;
   if (align==='justify' && (editor.isActive('table') ||
@@ -4725,8 +4889,7 @@ function setParagraphAlignment(align) {
   if (editor.isActive('table')) {
     if(selection.isRowSelection?.()&&selection.isColSelection?.())
       return editor.chain().focus(undefined,{scrollIntoView:false}).updateAttributes('table',{align,tableOffset:null}).run();
-    const type=editor.isActive('tableHeader')?'tableHeader':'tableCell';
-    return editor.chain().focus(undefined,{scrollIntoView:false}).updateAttributes(type,{align}).run();
+    return setTableColumnAlignment(align);
   }
   if (selection instanceof NodeSelection && selection.node.type.name==='documentImage') {
     editor.view.dispatch(editor.state.tr.setNodeMarkup(selection.from,undefined,{
@@ -5562,7 +5725,7 @@ function editNativeTable(operation,style){
   const append=operation==='appendRow';
   // An unobservable cell can also stop native navigation. Only extend a
   // verified grid when this is the actual last cell in the document model.
-  if(append&&(!wrappers||node.attrs.borderMode!=='grid'||
+  if(append&&(!wrappers||!isEditorDefaultTable(node.attrs)||
     cell.row!==node.childCount-1||cell.column!==node.lastChild.childCount-1))return false;
   const body=wrappers?.body??original,bodyFrom=wrappers?.from??0;
   const caretInBody=offsetInTable-bodyFrom;
@@ -5608,7 +5771,7 @@ function editNativeTable(operation,style){
   const rowIndex=append?cell.row+1:Math.min(mergeStart?.row??cell.row,replacement.childCount-1);
   if(append){
     const first=tableCellRanges(raw)?.find(entry=>entry.row===rowIndex&&entry.column===0);
-    if(!first||first.text||replacement.attrs.borderMode!=='grid')return false;
+    if(!first||first.text||!isEditorDefaultTable(replacement.attrs))return false;
     patch.offset=first.offset;
   }
   const row=replacement.child(rowIndex);
@@ -7684,23 +7847,20 @@ const tableMiddleVerticalRule=document.createElement('input');tableMiddleVertica
 const tableVerticalFirstRow=document.createElement('input');tableVerticalFirstRow.type='checkbox';
 const tableTopRule=document.createElement('input');tableTopRule.type='checkbox';
 const tableBottomRule=document.createElement('input');tableBottomRule.type='checkbox';
-const tableRuleStyle=document.createElement('select');
-for(const [value,label] of [['solid','实线'],['dashed','虚线'],['dotted','点线'],['double','双线']])tableRuleStyle.append(new Option(t(label,value),value));
 const tableRuleWidth=document.createElement('select');
 for(const value of ['0.2pt','0.4pt','0.8pt','1pt'])tableRuleWidth.append(new Option(value,value));
 const tableMidRule=document.createElement('select');
 tableMidRule.append(new Option(t('无','None'),'none'),new Option(t('首行下方','After first row'),'first'),new Option(t('所有行下方','All rows'),'all'));
-const tableRuleGrid=document.createElement('div');tableRuleGrid.className='table-options-grid';
+const tableRuleGrid=document.createElement('div');tableRuleGrid.className='table-options-grid table-rule-grid';
 tableRuleGrid.append(
-  tableOption(t('左竖线','Left rule'),tableLeftRule),
-  tableOption(t('右竖线','Right rule'),tableRightRule),
-  tableOption(t('中间竖线','Middle vertical rule'),tableMiddleVerticalRule),
-  tableOption(t('竖线含首行','Rules in first row'),tableVerticalFirstRow),
   tableOption(t('上边线','Top rule'),tableTopRule),
   tableOption(t('下边线','Bottom rule'),tableBottomRule),
+  tableOption(t('竖线含首行','Rules in first row'),tableVerticalFirstRow),
   tableOption(t('中间线','Middle rule'),tableMidRule),
-  tableOption(t('线型','Line style'),tableRuleStyle),
   tableOption(t('线宽','Line width'),tableRuleWidth),
+  tableOption(t('左竖线','Left rule'),tableLeftRule),
+  tableOption(t('中间竖线','Middle vertical rule'),tableMiddleVerticalRule),
+  tableOption(t('右竖线','Right rule'),tableRightRule),
 );
 tableRuleSection.append(tableRuleGrid);
 const tableStretchSection=tableSection('table-size','大小与间距','Size & spacing','ruler');
@@ -7708,13 +7868,109 @@ const tableArrayStretch=document.createElement('input');tableArrayStretch.type='
 const tableFontSize=document.createElement('select');
 for(const [value,label] of [['','默认'],['small','small'],['footnotesize','footnotesize'],['scriptsize','scriptsize'],['10pt','10pt'],['9pt','9pt']])tableFontSize.append(new Option(t(label,value),value));
 const tableScale=document.createElement('input');tableScale.type='number';tableScale.min='0.3';tableScale.max='1.5';tableScale.step='0.05';tableScale.value='1';
+const tableFitPage=document.createElement('input');tableFitPage.type='checkbox';
 const tableStretchGrid=document.createElement('div');tableStretchGrid.className='table-options-grid';
 tableStretchGrid.append(
   tableOption(t('行距','Row stretch'),tableArrayStretch),
   tableOption(t('字号','Font size'),tableFontSize),
   tableOption(t('缩放','Scale'),tableScale),
+  tableOption(t('适应页宽','Fit page width'),tableFitPage),
 );
 tableStretchSection.append(tableStretchGrid);
+function canonicalTableSource(node){
+  const json=node.toJSON();
+  return serialize({...json,attrs:{...json.attrs,tabularx:null,tblr:null,longtable:null}}).trim();
+}
+function tableColumnPreamble(table){
+  return table.attrs.tabularx?.preamble??table.attrs.columns??'';
+}
+function tableJSONWithColumns(table,columns){
+  const json=table.toJSON(),specs=columnSpecs(columns);
+  json.attrs={...json.attrs,columns};
+  json.content=json.content.map(row=>{
+    let column=0;
+    return {...row,content:row.content.map(cell=>{
+      const align=specs?.[column]?.align;
+      const next=align&&(cell.attrs.colspan??1)===1?{...cell,attrs:{...cell.attrs,align}}:cell;
+      column+=cell.attrs.colspan??1;
+      return next;
+    })};
+  });
+  return json;
+}
+function importedTableFromJSON(json){
+  const [parsed,...rest]=importBlocks(serialize(json).trim());
+  return !rest.length&&parsed?.type==='table'?parsed:null;
+}
+function replaceActiveTableNode(parsed){
+  if(!parsed||parsed.type!=='table'||!isInTable(editor.state))return false;
+  const rect=selectedRect(editor.state),tablePos=rect.tableStart-1;
+  const replacement=editor.schema.nodeFromJSON(parsed);
+  const tr=editor.state.tr.replaceWith(tablePos,tablePos+rect.table.nodeSize,replacement);
+  const rowIndex=Math.max(0,Math.min(rect.top,replacement.childCount-1));
+  const target=replacement.child(rowIndex);
+  const columnIndex=Math.max(0,Math.min(rect.left,target.childCount-1));
+  let next=tablePos+2;
+  replacement.forEach((before,_position,index)=>{if(index<rowIndex)next+=before.nodeSize;});
+  target.forEach((before,_position,index)=>{if(index<columnIndex)next+=before.nodeSize;});
+  tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(next+1,tr.doc.content.size))));
+  editor.view.dispatch(closeHistory(tr));
+  return true;
+}
+function rewriteCanonicalSourceTable(){
+  if(!isInTable(editor.state))return false;
+  const table=selectedRect(editor.state).table;
+  if(!table.attrs.tabularx)return false;
+  const [parsed,...rest]=importBlocks(canonicalTableSource(table));
+  return !rest.length&&replaceActiveTableNode(parsed);
+}
+function setTableColumns(columns,{preserveAlign=false,columnAlign=null}={}){
+  if(!columns||!isInTable(editor.state))return false;
+  const table=selectedRect(editor.state).table;
+  if(sourceBackedTable(table.attrs)){
+    const parsed=rewriteSourceBackedColumns(table,columns);
+    return parsed?replaceActiveTableNode(parsed):false;
+  }
+  const imported=importedTableFromJSON(tableJSONWithColumns(table,columns));
+  if(imported&&sourceBackedTable(imported.attrs)&&!paragraphColumnWidths(columns))
+    return replaceActiveTableNode(imported);
+  const rect=selectedRect(editor.state);
+  const tr=editor.state.tr.setNodeAttribute(rect.tableStart-1,'columns',columns);
+  const specs=columnSpecs(columns);
+  table.forEach((row,rowOffset)=>{
+    let column=0,pos=rect.tableStart+rowOffset+1;
+    row.forEach(cell=>{
+      const align=columnAlign&&column===columnAlign.index?columnAlign.align
+        :!preserveAlign?specs?.[column]?.align:null;
+      if(align&&cell.attrs.colspan===1&&cell.attrs.align!==align)
+        tr.setNodeMarkup(pos,undefined,{...cell.attrs,align});
+      column+=cell.attrs.colspan??1;pos+=cell.nodeSize;
+    });
+  });
+  editor.view.dispatch(closeHistory(tr));
+  return isInTable(editor.state)&&tableColumnPreamble(selectedRect(editor.state).table)===columns;
+}
+function tableColumnAligns(table){
+  const aligns=[];
+  table.firstChild?.forEach(cell=>{
+    const align=cell.attrs.align??'center';
+    for(let span=cell.attrs.colspan??1;span>0;span--)aligns.push(align);
+  });
+  return aligns;
+}
+function setTableFitPage(enabled){
+  if(!isInTable(editor.state))return false;
+  const table=selectedRect(editor.state).table;
+  const aligns=tableColumnAligns(table);
+  const count=aligns.length||table.firstChild?.childCount||1;
+  const letter=align=>({left:'l',center:'c',right:'r'}[align]??'c');
+  if(enabled){
+    const widths=paragraphColumnWidths(fitPageTableColumns(tableColumnWidth(),count,1))??Array(count).fill(12);
+    const prefix={left:'',center:'>{\\centering\\arraybackslash}',right:'>{\\raggedleft\\arraybackslash}'};
+    return setTableColumns(widths.map((width,index)=>(prefix[aligns[index]]??'')+'p{'+Number(width).toFixed(2)+'pt}').join(''),{preserveAlign:true});
+  }
+  return setTableColumns(aligns.map(letter).join('')||'c'.repeat(count));
+}
 function updateTableAttributes(patch,focus=true){
   if(Object.keys(patch).length===1&&['fontSize','arrayStretch','tableScale'].some(key=>Object.hasOwn(patch,key))&&
     (nativeTexPreview?.focusedCaret?.()||nativeWorkspaceRequested()&&nativeTexPreview?.verifiedCaret?.(true)))
@@ -7724,9 +7980,12 @@ function updateTableAttributes(patch,focus=true){
   if(editor.isActive('table')){
     const current=editor.getAttributes('table');
     if(Object.entries(patch).every(([key,value])=>current[key]===value))return;
+    const table=selectedRect(editor.state).table;
+    const canonical=table.attrs.tabularx&&serialize(table.toJSON()).trim()===canonicalTableSource(table);
     const chain=editor.chain();
     if(focus)chain.focus(undefined,{scrollIntoView:false}).command(({tr})=>Boolean(closeHistory(tr)));
     chain.updateAttributes('table',patch).run();
+    if(canonical)rewriteCanonicalSourceTable();
   }
 }
 function syncTableControls(){
@@ -7739,14 +7998,16 @@ function syncTableControls(){
   tableRightRule.checked=Boolean(attrs?.rightRule);
   tableMiddleVerticalRule.checked=Boolean(attrs?.middleVerticalRule);
   tableVerticalFirstRow.checked=attrs?.verticalFirstRow!==false;
-  tableTopRule.checked=Boolean(attrs?.topRule);
-  tableBottomRule.checked=Boolean(attrs?.bottomRule);
-  tableMidRule.value=attrs?.midRuleMode??'none';
-  tableRuleStyle.value=attrs?.ruleStyle??'solid';
+  const rules=attrs&&isInTable(editor.state)?inferredTableRules(selectedRect(editor.state).table):{top:false,bottom:false,mid:'none'};
+  tableTopRule.checked=rules.top;
+  tableBottomRule.checked=rules.bottom;
+  tableMidRule.value=rules.mid;
   tableRuleWidth.value=attrs?.ruleWidth??(attrs?.borderWidth??'0.4pt');
   tableArrayStretch.value=attrs?.arrayStretch??'1';
   tableFontSize.value=attrs?.fontSize??'';
   tableScale.value=attrs?.tableScale??'1';
+  tableFitPage.checked=Boolean(paragraphColumnWidths(attrs?.columns));
+  tableFitPage.disabled=disabled;
 }
 tableCaptionEnabled.addEventListener('change',()=>updateTableAttributes({captionEnabled:tableCaptionEnabled.checked,caption:tableCaptionEnabled.checked?(editor.getAttributes('table').caption??''):null,centered:true,placement:editor.getAttributes('table').placement??'htbp'}));
 tableCaptionInput.addEventListener('input',()=>{if(editor.isActive('table'))updateTableAttributes({caption:tableCaptionInput.value,captionEnabled:true,centered:true},false);});
@@ -7754,11 +8015,11 @@ tableCaptionInput.addEventListener('focus',()=>editor.view.dispatch(closeHistory
 tableCaptionInput.addEventListener('blur',()=>editor.view.dispatch(closeHistory(editor.state.tr)));
 for(const [control,key] of [[tableLeftRule,'leftRule'],[tableRightRule,'rightRule'],[tableMiddleVerticalRule,'middleVerticalRule'],[tableVerticalFirstRow,'verticalFirstRow'],[tableTopRule,'topRule'],[tableBottomRule,'bottomRule']])control.addEventListener('change',()=>updateTableAttributes({[key]:control.checked}));
 tableMidRule.addEventListener('change',()=>updateTableAttributes({midRuleMode:tableMidRule.value}));
-tableRuleStyle.addEventListener('change',()=>updateTableAttributes({ruleStyle:tableRuleStyle.value}));
 tableRuleWidth.addEventListener('change',()=>updateTableAttributes({ruleWidth:tableRuleWidth.value}));
 tableArrayStretch.addEventListener('change',()=>updateTableAttributes({arrayStretch:Number(tableArrayStretch.value)||1}));
 tableFontSize.addEventListener('change',()=>updateTableAttributes({fontSize:tableFontSize.value||null}));
 tableScale.addEventListener('change',()=>updateTableAttributes({tableScale:Number(tableScale.value)||1}));
+tableFitPage.addEventListener('change',()=>setTableFitPage(tableFitPage.checked));
 editor.on('transaction',syncTableControls);editor.on('selectionUpdate',syncTableControls);syncTableControls();
 groupButton(formatGroup,'B',withNativeTextCommand('toggleBold',()=>editor.chain().focus().toggleBold().run()));
 for (const [align,label] of [['left',['左对齐','Align left']],['right',['右对齐','Align right']],['center',['居中','Center']]]) {
@@ -8261,7 +8522,6 @@ const groups={files,home,insert,layout:layoutGroup,table:tableGroup,format:forma
 headerFooterPanel=installHeaderFooterPanel({
   readState:()=>readPageFurniture(projectFileKind==='tex'?projectLayoutPreamble(projectExplorer?.model,documentParts.start,activeEngine):documentParts.start),
   onChange:applyFurnitureState,
-  onClose:()=>closeHeaderFooter(),
 });
 headerFooterPanel.refresh();
 imagePanel=installImagePanel({
@@ -8459,7 +8719,7 @@ function syncHomeToolbar() {
   pressed(homeRibbon.refs.bullets,editor.isActive('bulletList'));
   pressed(homeRibbon.refs.numbering,editor.isActive('orderedList'));
   pressed(homeRibbon.refs.formattingMarks,config.value.interface.formattingMarks);
-  const align=editor.getAttributes('paragraph').align??'left';
+  const align=editor.getAttributes('paragraph').align??'justify';
   for (const key of ['left','center','right','justify']) pressed(homeRibbon.refs.align[key],align===key);
   pressed(homeRibbon.refs.shading,Boolean(editor.getAttributes('paragraph').shading));
   pressed(homeRibbon.refs.border,Boolean(editor.getAttributes('paragraph').border));
@@ -8716,11 +8976,8 @@ function syncTableTab(){
   lastTableActive=active;
   tableTab.toggleAttribute('hidden',!active);
   if(active){
-    // Auto-open when the caret enters a table, but respect a tab the user
-    // explicitly selected while still editing that table.
     if(entered)tableTabPinned=false;
     syncTableControls();
-    if(!tableTabPinned&&ribbon.dataset.ribbonPage!=='table'&&ribbon.dataset.ribbonPage!=='headerFooter')selectGroup('table');
   }else{
     tableTabPinned=false;
     if(ribbon.dataset.ribbonPage==='table')selectGroup('home');
@@ -8825,7 +9082,7 @@ function updateSelectedSubfigureAttrs(patch){
   const updated=editor.state.doc.nodeAt(selection.from);
   subfigurePanel?.setValues(updated?.type.name==='documentImage'?updated.attrs:null);
 }
-function syncImageTab(autoSelect=true){
+function syncImageTab({activateRibbon=true}={}){
   if(!imageTab)return;
   const found=sourceView.hidden ? currentImageSelection() : null;
   imageSelection=found?.position??null;
@@ -8841,7 +9098,7 @@ function syncImageTab(autoSelect=true){
   if(showSubfigure){
     subfigurePanel?.setValues(found.node.attrs);
     imagePanel.setGroupMode(false);
-    if(autoSelect&&ribbon.dataset.ribbonPage!=='subfigure'&&ribbon.dataset.ribbonPage!=='headerFooter')selectGroup('subfigure');
+    if(activateRibbon&&ribbon.dataset.ribbonPage!=='subfigure'&&ribbon.dataset.ribbonPage!=='headerFooter')selectGroup('subfigure');
     return;
   }
   subfigurePanel?.setValues(null);
@@ -8853,7 +9110,7 @@ function syncImageTab(autoSelect=true){
     imagePanel.setPath(t(subSel.childCount+' 张子图',subSel.childCount+' subfigures'));
     imagePanel.setGroupMode(true);
     imagePanel.setGroupState('ungroup');
-    if(autoSelect&&ribbon.dataset.ribbonPage!=='image' && ribbon.dataset.ribbonPage!=='headerFooter')selectGroup('image');
+    if(activateRibbon&&ribbon.dataset.ribbonPage!=='image' && ribbon.dataset.ribbonPage!=='headerFooter')selectGroup('image');
     return;
   }
 
@@ -8874,15 +9131,15 @@ function syncImageTab(autoSelect=true){
       textWidth,
     });
     imagePanel.setGroupState('none');
-    if(autoSelect&&ribbon.dataset.ribbonPage!=='image' && ribbon.dataset.ribbonPage!=='headerFooter')selectGroup('image');
+    if(activateRibbon&&ribbon.dataset.ribbonPage!=='image' && ribbon.dataset.ribbonPage!=='headerFooter')selectGroup('image');
   }else if(selectedImages.length>=2){
     imagePanel.setMultiSelection(selectedImages.length);
     imagePanel.setGroupState(multi.length>=2?'group':'none');
-    if(autoSelect&&ribbon.dataset.ribbonPage!=='image' && ribbon.dataset.ribbonPage!=='headerFooter')selectGroup('image');
+    if(activateRibbon&&ribbon.dataset.ribbonPage!=='image' && ribbon.dataset.ribbonPage!=='headerFooter')selectGroup('image');
   }else{
     imagePanel.setMultiSelection(0);
     imagePanel.setGroupState('none');
-    if(ribbon.dataset.ribbonPage==='image'||ribbon.dataset.ribbonPage==='subfigure')selectGroup('home');
+    if(activateRibbon&&(ribbon.dataset.ribbonPage==='image'||ribbon.dataset.ribbonPage==='subfigure'))selectGroup('home');
   }
 }
 editor.on('selectionUpdate',syncImageTab);

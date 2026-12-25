@@ -10,3 +10,6 @@ domain under CC0 1.0 Universal:
 Each template declares the same licence in its catalog entry under "license".
 LaTeX packages, classes and fonts used when compiling a template are part of the
 user's TeX distribution and keep their own licences; none of them are bundled here.
+Third-party templates are stored separately under `apps/web/templates/third-party`
+and carry their own licence notices and source metadata; this CC0 dedication does
+not apply to them.

@@ -67,7 +67,7 @@ async function verify(browserType,url){
     await page.locator('[data-source-mode=split]').click();
     const source=page.locator('.tex-code .cm-content').first();
     const readSource=()=>source.evaluate(el=>el.cmView.view.state.doc.toString());
-    assert.match(await readSource(),/\\begin\{tabular\}\{\|(?:p\{[\d.]+pt\}\|){5}\}/);
+    assert.match(await readSource(),/\\begin\{tabular\}\{ccccc\}/);
     await page.locator('[data-source-mode=body]').click();
     await paper.evaluate(el=>el.editor.commands.undo());
     assert.equal(await table.count(),0);
@@ -184,6 +184,21 @@ async function verify(browserType,url){
       cells:[...t.rows[0].cells].map(c=>c.offsetWidth),
       rows:[...t.rows].map(r=>r.offsetHeight),
     }));
+    const contentSized=await sizes();
+    assert.ok(contentSized.width<contentSized.page-20,JSON.stringify(contentSized));
+    await page.locator('[data-source-mode=split]').click();
+    assert.match(await readSource(),/\\begin\{tabular\}\{cc\}/);
+    await page.locator('[data-source-mode=body]').click();
+    await table.locator('td').first().click();
+    await revealToolbar(page);
+    await page.locator('.ribbon-tabs [data-group=table]').click();
+    const fitPage=page.getByLabel(/适应页宽|Fit page width/);
+    if(!await fitPage.isVisible()){
+      await page.locator('.ribbon-group.is-collapsed').filter({has:fitPage}).locator('.ribbon-group-toggle').click();
+      await fitPage.waitFor({state:'visible'});
+    }
+    await fitPage.check();
+    await table.locator('td').first().click();
     const initial=await sizes();
     assert.ok(Math.abs(initial.width-initial.page)<2,JSON.stringify(initial));
     assert.equal(initial.cells.length,2);
@@ -214,7 +229,8 @@ async function verify(browserType,url){
     await page.locator('[data-source-mode=split]').click();
     const wrapped=await readSource();
     assert.ok(wrapped.includes(phrase)&&wrapped.includes(chinese));
-    assert.equal(wrapped.match(/\\hline/g).length,4);
+    assert.match(wrapped,/\\begin\{tabular\}\{(?:>\{\\centering\\arraybackslash\})?p\{[\d.]+pt\}(?:>\{\\centering\\arraybackslash\})?p\{[\d.]+pt\}\}/);
+    assert.match(wrapped,/\\toprule/);
     assert.doesNotMatch(wrapped,/\\newline/);
     await page.locator('[data-source-mode=body]').click();
     await load(wrapped.replace('Typing here','Reopened grid'));
