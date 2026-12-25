@@ -209,6 +209,35 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
     });
     assert.ok(Math.abs(gaps[0] - gaps[1]) < 1.5, `Wrap centering balances the side gaps: ${gaps}`);
 
+    const ruleSource = '\\documentclass{article}\n\n\\begin{document}\ntext\n\\begin{figure}[h]\n\\centering\\rule{4cm}{4cm}\n\\end{figure}\ntext\n\\end{document}\n';
+    await page.locator('input[type=file]').setInputFiles({
+      name: 'rule-figure.tex', mimeType: 'text/plain', buffer: Buffer.from(ruleSource),
+    });
+    const ruleFigure = page.locator('figure.document-image');
+    await ruleFigure.waitFor();
+    assert.equal(await page.locator('.ProseMirror [data-raw]').count(), 0,
+      'a fixed rule figure is rendered instead of falling back to raw source');
+    const ruleBox = ruleFigure.locator('.document-fixed-rule');
+    await ruleBox.waitFor({state: 'visible'});
+    const rule = await ruleBox.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      return {width: rect.width, height: rect.height, background: getComputedStyle(element).backgroundColor};
+    });
+    assert.ok(rule.width > 100 && Math.abs(rule.width - rule.height) < 1, `a 4cm rule renders square: ${JSON.stringify(rule)}`);
+    assert.notEqual(rule.background, 'rgba(0, 0, 0, 0)', 'the rule is painted');
+    assert.equal(await ruleFigure.getAttribute('data-figure'), 'true');
+    assert.equal(await ruleFigure.getAttribute('data-placement'), 'h');
+    assert.equal(await ruleFigure.getAttribute('data-align'), 'center');
+    const ruleGaps = await ruleFigure.evaluate(figure => {
+      const outer = figure.getBoundingClientRect();
+      const frame = figure.querySelector('.document-image-frame').getBoundingClientRect();
+      return [frame.left - outer.left, outer.right - frame.right];
+    });
+    assert.ok(Math.abs(ruleGaps[0] - ruleGaps[1]) < 1.5, `the centered rule figure balances its side gaps: ${ruleGaps}`);
+    await page.locator('[data-source-mode="source"]').click();
+    const keptRuleSource = await page.locator('.tex-code .cm-content').evaluate(element => element.cmView.view.state.doc.toString());
+    assert.equal(keptRuleSource, ruleSource, 'the rule figure source round-trips byte for byte');
+
     assert.deepEqual(errors, []);
     console.log('PASS image caption, crop and aspect-ratio toolbar');
   } finally {

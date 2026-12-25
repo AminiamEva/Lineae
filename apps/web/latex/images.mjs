@@ -980,8 +980,15 @@ function unwrapImage(source) {
   return {text,attrs};
 }
 
+const RULE_DIMENSION=/^\d+(?:\.\d+)?(?:mm|cm|in|pt|bp)$/;
 function parseImageMarkup(source) {
   const original=String(source??'').trim();
+  const rule=/^\\rule\s*\{([^{}]+)\}\{([^{}]+)\}$/.exec(original);
+  if(rule){
+    const width=rule[1].trim(),height=rule[2].trim();
+    if(RULE_DIMENSION.test(width)&&RULE_DIMENSION.test(height))
+      return {type:'documentImage',attrs:{path:'',rule:{width,height},ruleSource:original}};
+  }
   const {text:wrapped,attrs:outer} = unwrapImage(original);
   const epsfig=parseEpsfigMarkup(wrapped);
   if(epsfig)return Object.keys(outer).length?null:{...epsfig,attrs:{...epsfig.attrs,...outer}};
@@ -2652,7 +2659,7 @@ export function serializeSubfigures(attrs, children) {
 }
 
 export function serializeImage(attrs) {
-  if(attrs.rule && attrs.ruleSource)return attrs.ruleSource;
+  if(attrs.rule && attrs.ruleSource && !attrs.figureSource)return attrs.ruleSource;
   if(attrs.parpicSource)return attrs.parpicSource;
   if(attrs.sidecapProvider==='floatrow' && typeof attrs.besideOriginal==='string' &&
       attrs.besideOriginal===besideSnapshot(attrs)) return attrs.figureSource;
