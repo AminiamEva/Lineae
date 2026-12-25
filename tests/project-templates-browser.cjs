@@ -40,7 +40,7 @@ async function openTemplates(page){
 }
 
 const server=createServer(async(req,res)=>{
-  const path=resolve(root,'.'+new URL(req.url,'http://localhost').pathname.replace(/\/$/,'/index.html'));
+  const path=resolve(root,'.'+decodeURIComponent(new URL(req.url,'http://localhost').pathname).replace(/\/$/,'/index.html'));
   if(!path.startsWith(root+sep))return res.writeHead(403).end();
   try{
     res.setHeader('Content-Type',{'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.svg':'image/svg+xml','.json':'application/json','.tex':'text/plain','.bib':'text/plain'}[extname(path)]??'application/octet-stream');
