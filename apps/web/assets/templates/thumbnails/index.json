@@ -2537,5 +2537,128 @@
         "thumbnail": "0f3f120fd326cd78e604ed1fb5dd0cb4d4d1e36ad5d66b065a47174337f10856"
       }
     ]
+  },
+  "assets/templates/third-party/aip-journal-en.png": {
+    "source": "bcc3526f98c936db074349153413d55c59d847f0f7f25567bc28de520a8b5b14",
+    "preview": "5524f22b646669dcf877f18ef6c5a8ec55f10a6de15da8861be840dc4c5ae5cb",
+    "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
+    "thumbnail": "8228fc9ea1509d29d7224a8de885c9bd44aa5a6254ee8f6f84b37d40217daa00",
+    "pages": [
+      {
+        "preview": "assets/templates/third-party/aip-journal-en.png",
+        "hash": "5524f22b646669dcf877f18ef6c5a8ec55f10a6de15da8861be840dc4c5ae5cb",
+        "thumbnail": "8228fc9ea1509d29d7224a8de885c9bd44aa5a6254ee8f6f84b37d40217daa00"
+      },
+      {
+        "preview": "assets/templates/third-party/aip-journal-en-p2.webp",
+        "hash": "0bc090acf8c17f902db6a3d4caa4c31e50eeca10f21a7e136d48ba60ade3a873",
+        "thumbnail": "c5040e177f610e6e7e9593576d09f77c41daa740ebee8dce8268f112da3750b4"
+      }
+    ]
+  },
+  "assets/templates/third-party/aps-journal-en.png": {
+    "source": "c1df9ad41d3d4133869b2fd9046b9e364565e14ad7db84110d53cb8fa0313200",
+    "preview": "efa9b0f2ab5c300586a93fe3bf631cd7904483a035611ec3f9a572d828180422",
+    "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
+    "thumbnail": "e9f6c2cd6adbab15a72eeb77306381fce7f4e75eac6b8f088b432e6ee2459a76",
+    "pages": [
+      {
+        "preview": "assets/templates/third-party/aps-journal-en.png",
+        "hash": "efa9b0f2ab5c300586a93fe3bf631cd7904483a035611ec3f9a572d828180422",
+        "thumbnail": "e9f6c2cd6adbab15a72eeb77306381fce7f4e75eac6b8f088b432e6ee2459a76"
+      }
+    ]
+  },
+  "assets/templates/third-party/elsevier-cas-dc-en.png": {
+    "source": "628db12764472932d9dd15ececcb0ff798a66209384631596612eec73a74fe0a",
+    "preview": "0d08a8ecbc081a8997964e342086e9c3cfa5d9a9a7f65e00e8331c40b4d057aa",
+    "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
+    "thumbnail": "c0d967d83575cafb37c071d296434ff623bfc3f99154e60884ddb2e2512131a5",
+    "pages": [
+      {
+        "preview": "assets/templates/third-party/elsevier-cas-dc-en.png",
+        "hash": "0d08a8ecbc081a8997964e342086e9c3cfa5d9a9a7f65e00e8331c40b4d057aa",
+        "thumbnail": "c0d967d83575cafb37c071d296434ff623bfc3f99154e60884ddb2e2512131a5"
+      },
+      {
+        "preview": "assets/templates/third-party/elsevier-cas-dc-en-p2.webp",
+        "hash": "feea25f8f79af693b87ebea8170582693a88aa75809b714950d3ab37bc2b3532",
+        "thumbnail": "5490f34bd74a7af63989c4fdcce9df03f351833dd51c0b2bedc3c6b61c932502"
+      },
+      {
+        "preview": "assets/templates/third-party/elsevier-cas-dc-en-p3.webp",
+        "hash": "7244b189e46ef107098513a3a9fc198bcdbe91e07ea19aa9744ef142b25c1ec0",
+        "thumbnail": "6c7280ec2790a4eab2f236cb9023bacad96de6aaf4ca5b47c4b88652b134dd24"
+      }
+    ]
+  },
+  "assets/templates/third-party/elsevier-cas-sc-en.png": {
+    "source": "2f05b5d0d88b4468a664f75953e6ca8c975213137f98280893abb9a6e956962f",
+    "preview": "9219405a6f5f3c9ef0835c5a2c46a66fc195c142f844668136e6b024900b4e5c",
+    "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
+    "thumbnail": "5811815d394aa0689b9ee51beb68676d99b7cbd8ac4e04cd2f591f149cd930b1",
+    "pages": [
+      {
+        "preview": "assets/templates/third-party/elsevier-cas-sc-en.png",
+        "hash": "9219405a6f5f3c9ef0835c5a2c46a66fc195c142f844668136e6b024900b4e5c",
+        "thumbnail": "5811815d394aa0689b9ee51beb68676d99b7cbd8ac4e04cd2f591f149cd930b1"
+      },
+      {
+        "preview": "assets/templates/third-party/elsevier-cas-sc-en-p2.webp",
+        "hash": "245670c5cbd28fee6945a3edfa976c3cebd405a4f17a6a0e689383ddcc92cc76",
+        "thumbnail": "9545ccaa6c3e0600143ba4d8819546ddc6d27489f6e96c0068c9c04583bf42db"
+      },
+      {
+        "preview": "assets/templates/third-party/elsevier-cas-sc-en-p3.webp",
+        "hash": "ece2dbd1eb1a75d9af06978d5ad2f88e3cb2306a42b6adb5337a1f2c8c40ea6c",
+        "thumbnail": "3fa62a6f0931b3a30e786bf782cd7440c144cf18d8f720313a676cd9ab0d1da0"
+      },
+      {
+        "preview": "assets/templates/third-party/elsevier-cas-sc-en-p4.webp",
+        "hash": "054034d30fe6a535314c59137f2162f2ca7be9d17e6b4aa9cbf62c0ae34e3bd7",
+        "thumbnail": "c681d700971516333371dc915076ea3db20b03bc3a2702bc2462aba0b428d3a8"
+      }
+    ]
+  },
+  "assets/templates/third-party/elsevier-journal-en.png": {
+    "source": "ee77c4def269763f06bad0c0a3519d1f0e24c9635d7edf0ee5dab584e305a334",
+    "preview": "09ba8480c3b70fa44474aa00689a516f3f676e01042f4c2e289c73b028094880",
+    "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
+    "thumbnail": "610bb2d22dd85950427dccc93ac2e884bb1a075dad302a09e01aae01e2dea2ef",
+    "pages": [
+      {
+        "preview": "assets/templates/third-party/elsevier-journal-en.png",
+        "hash": "09ba8480c3b70fa44474aa00689a516f3f676e01042f4c2e289c73b028094880",
+        "thumbnail": "610bb2d22dd85950427dccc93ac2e884bb1a075dad302a09e01aae01e2dea2ef"
+      },
+      {
+        "preview": "assets/templates/third-party/elsevier-journal-en-p2.webp",
+        "hash": "47867c4658d2a132ce6b08e8b97dbb2d183fd13c20826c0d243500dc10408648",
+        "thumbnail": "f3944d9d7d5e6797e146e514b024f8fcfc65b68bff7835fe35f9eeb1b7074b19"
+      },
+      {
+        "preview": "assets/templates/third-party/elsevier-journal-en-p3.webp",
+        "hash": "3a26b8a9023fcc09256e7169bf670f04385b6f1b99eb2f7cc739cc7621db6bdd",
+        "thumbnail": "7f67b885a7a8e045cbf9a929529662c8ef8837675e0dde60ffba6d089d212035"
+      },
+      {
+        "preview": "assets/templates/third-party/elsevier-journal-en-p4.webp",
+        "hash": "1f2fd0513accbb254a4e98308b306917a1c76831423e5a2ccfa0a3b61d1432a8",
+        "thumbnail": "53207c678d416d2753b90b66b8626a0f8b76e31fdebf845b37d39f321dd47867"
+      }
+    ]
+  },
+  "assets/templates/third-party/ieee-journal-en.png": {
+    "source": "93a368c92a1db9c8c83bf4ef368f0d8e1f8ad68f03a71574ef8218ec8f5a74d4",
+    "preview": "bf60f584db79cfae7abed82c253c1a6ffe43d26964bf0578d8ef7af9ebbae830",
+    "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
+    "thumbnail": "049bca9f7f5f43a10aa53a7b46aac50483e8bb7c4d417492ba5ef9dba2962ed6",
+    "pages": [
+      {
+        "preview": "assets/templates/third-party/ieee-journal-en.png",
+        "hash": "bf60f584db79cfae7abed82c253c1a6ffe43d26964bf0578d8ef7af9ebbae830",
+        "thumbnail": "049bca9f7f5f43a10aa53a7b46aac50483e8bb7c4d417492ba5ef9dba2962ed6"
+      }
+    ]
   }
 }

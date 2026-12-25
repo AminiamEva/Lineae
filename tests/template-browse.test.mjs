@@ -11,7 +11,7 @@ const entries=[...listTexTemplates().map(t=>({...t,kind:'file'})),...catalog.tem
 const ids=options=>browseTemplates(entries,options).map(t=>t.id);
 
 test('journal submissions can be found by official class and language',()=>{
-  assert.deepEqual(ids({query:'elsarticle 投稿',filters:{language:'zh'}}),['elsevier-journal-en']);
+  assert.deepEqual(ids({query:'elsarticle 投稿',filters:{language:'en'}}),['elsevier-journal-en']);
   assert.deepEqual(ids({query:'IEEEtran journal',filters:{language:'en'}}),['ieee-journal-en']);
 });
 
