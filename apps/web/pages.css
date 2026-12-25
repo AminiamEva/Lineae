@@ -1799,7 +1799,6 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .page-region-guide[data-region="footer"]::after { content:"Footer"; inset-block-end:100%; }
 :lang(zh) > .page-region-guide[data-region="header"]::after { content:"页眉"; }
 :lang(zh) > .page-region-guide[data-region="footer"]::after { content:"页脚"; }
-.ribbon .hf-close { align-self:center; white-space:nowrap; }
 @media print {
   .document-page-gap,.page-region-guide { display:none!important; }
   .document-page.header-footer-mode .ProseMirror { opacity:1; }

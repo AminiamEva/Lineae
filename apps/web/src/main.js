@@ -8244,7 +8244,6 @@ const groups={files,home,insert,layout:layoutGroup,table:tableGroup,format:forma
 headerFooterPanel=installHeaderFooterPanel({
   readState:()=>readPageFurniture(projectFileKind==='tex'?projectLayoutPreamble(projectExplorer?.model,documentParts.start,activeEngine):documentParts.start),
   onChange:applyFurnitureState,
-  onClose:()=>closeHeaderFooter(),
 });
 headerFooterPanel.refresh();
 imagePanel=installImagePanel({

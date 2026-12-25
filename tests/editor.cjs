@@ -2663,8 +2663,13 @@ A & B \\
     assert.deepEqual(chrome,{collapseInside:true,modesFit:true,environmentClipped:'inset(50%)'});
     await page.locator('[data-group=headerFooter]').click();
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.equal(await page.locator('.hf-close').count(),0,
+      'Header & Footer has no dedicated close button');
     assert.equal(await page.evaluate(()=>Boolean(document.activeElement.closest('.hf-cell'))),false,
       'Opening Header & Footer leaves header and footer fields unfocused');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.ribbon').getAttribute('data-ribbon-page'),'home',
+      'Escape leaves Header & Footer');
     await page.emulateMedia({reducedMotion:'no-preference'});
     const layoutFrames=await page.evaluate(async()=>{
       document.querySelector('[data-group="layout"]').click();
