@@ -128,7 +128,7 @@ import { installImagePanel } from './ui/image-panel.js';
 import { installSubfigurePanel } from './ui/subfigure-panel.js';
 import { MultiColumn, setColumnSelection, insertColumnBreak } from './editor/multi-column.js';
 import { readGlobalColumns, writeGlobalColumns } from '../latex/columns.mjs';
-import { readImageSpacing, writeImageSpacing, IMAGE_SPACING_DEFAULTS, imageWidthPattern } from '../latex/images.mjs';
+import { readImageSpacing, writeImageSpacing, IMAGE_SPACING_DEFAULTS, imageWidthPattern, texLengthToPx } from '../latex/images.mjs';
 import {
   clearProjectAssets,
   onAssetsChanged,
@@ -2715,7 +2715,8 @@ function applyPageSetup(){
   documentPage.style.setProperty('--image-textfloatsep',spacingCss(imageSpacing.textfloatsep));
   documentPage.style.setProperty('--image-intextsep',spacingCss(imageSpacing.intextsep));
   documentPage.style.setProperty('--image-floatsep',spacingCss(imageSpacing.floatsep));
-  documentPage.style.setProperty('--image-columnsep',spacingCss(imageSpacing.columnsep));
+  const columnsep=texLengthToPx(imageSpacing.columnsep);
+  documentPage.style.setProperty('--image-columnsep',columnsep===null?spacingCss(imageSpacing.columnsep):columnsep+'px');
   imagePanel?.setSpacing?.(imageSpacing);
   const globalColumns=readGlobalColumns(layoutPreamble,activeEngine);
   documentPage.dataset.globalColumns=String(globalColumns);
@@ -3194,7 +3195,7 @@ function reportCjkPrecision(family) {
 }
 if(!nativeOnlyAcceptance())typesetPagination=installTypesetPagination(documentPage,paper,metaBar,editor,getTypesettingProfile(activeEngine),reportCjkPrecision);
 typesetPagination?.setTableContinuation(config.value.interface.continuedTables);
-window.addEventListener('lineae-image-layout',()=>{typesetPagination?.refresh();syncImageTab?.(false);});
+window.addEventListener('lineae-image-layout',()=>{typesetPagination?.refresh();syncImageTab?.({activateRibbon:false});});
 function source() {
   if(projectDocument.composition)return projectExplorer.model.file(projectDocument.composition.rootId).draft;
   if(verifiedRichSource?.doc===editor.state.doc&&verifiedRichSource.text===importedSource)return importedSource;
@@ -8834,7 +8835,7 @@ function updateSelectedSubfigureAttrs(patch){
   const updated=editor.state.doc.nodeAt(selection.from);
   subfigurePanel?.setValues(updated?.type.name==='documentImage'?updated.attrs:null);
 }
-function syncImageTab(autoSelect=true){
+function syncImageTab({activateRibbon=true}={}){
   if(!imageTab)return;
   const found=sourceView.hidden ? currentImageSelection() : null;
   imageSelection=found?.position??null;
@@ -8850,7 +8851,7 @@ function syncImageTab(autoSelect=true){
   if(showSubfigure){
     subfigurePanel?.setValues(found.node.attrs);
     imagePanel.setGroupMode(false);
-    if(autoSelect&&ribbon.dataset.ribbonPage!=='subfigure'&&ribbon.dataset.ribbonPage!=='headerFooter')selectGroup('subfigure');
+    if(activateRibbon&&ribbon.dataset.ribbonPage!=='subfigure'&&ribbon.dataset.ribbonPage!=='headerFooter')selectGroup('subfigure');
     return;
   }
   subfigurePanel?.setValues(null);
@@ -8862,7 +8863,7 @@ function syncImageTab(autoSelect=true){
     imagePanel.setPath(t(subSel.childCount+' 张子图',subSel.childCount+' subfigures'));
     imagePanel.setGroupMode(true);
     imagePanel.setGroupState('ungroup');
-    if(autoSelect&&ribbon.dataset.ribbonPage!=='image' && ribbon.dataset.ribbonPage!=='headerFooter')selectGroup('image');
+    if(activateRibbon&&ribbon.dataset.ribbonPage!=='image' && ribbon.dataset.ribbonPage!=='headerFooter')selectGroup('image');
     return;
   }
 
@@ -8883,15 +8884,15 @@ function syncImageTab(autoSelect=true){
       textWidth,
     });
     imagePanel.setGroupState('none');
-    if(autoSelect&&ribbon.dataset.ribbonPage!=='image' && ribbon.dataset.ribbonPage!=='headerFooter')selectGroup('image');
+    if(activateRibbon&&ribbon.dataset.ribbonPage!=='image' && ribbon.dataset.ribbonPage!=='headerFooter')selectGroup('image');
   }else if(selectedImages.length>=2){
     imagePanel.setMultiSelection(selectedImages.length);
     imagePanel.setGroupState(multi.length>=2?'group':'none');
-    if(autoSelect&&ribbon.dataset.ribbonPage!=='image' && ribbon.dataset.ribbonPage!=='headerFooter')selectGroup('image');
+    if(activateRibbon&&ribbon.dataset.ribbonPage!=='image' && ribbon.dataset.ribbonPage!=='headerFooter')selectGroup('image');
   }else{
     imagePanel.setMultiSelection(0);
     imagePanel.setGroupState('none');
-    if(ribbon.dataset.ribbonPage==='image'||ribbon.dataset.ribbonPage==='subfigure')selectGroup('home');
+    if(activateRibbon&&(ribbon.dataset.ribbonPage==='image'||ribbon.dataset.ribbonPage==='subfigure'))selectGroup('home');
   }
 }
 editor.on('selectionUpdate',syncImageTab);

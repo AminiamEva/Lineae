@@ -501,7 +501,11 @@ export function createFontMeasurement(context, fontFaces = [], document = null) 
         [fontFeatureSettings,fontVariantLigatures,fontVariationSettings].some(value => value && value !== 'normal'))) {
       const probe=document.createElement('span');
       probe.style.cssText='display:inline-block;white-space:pre;width:max-content;padding:0;border:0;letter-spacing:0;word-spacing:0;';
-      Object.assign(probe.style,{font,fontFeatureSettings,fontKerning,fontVariantLigatures,fontVariationSettings,textRendering:textRendering||'auto'});
+      // Some Chromium rasterizers round each glyph to an integer with auto
+      // rendering. Measure Lua's explicit features with fractional advances.
+      const probeRendering=lastEngine==='lualatex'&&(!textRendering||textRendering==='auto')
+        ?'geometricPrecision':textRendering||'auto';
+      Object.assign(probe.style,{font,fontFeatureSettings,fontKerning,fontVariantLigatures,fontVariationSettings,textRendering:probeRendering});
       // LayoutUnit rounds to 1/64 CSS px. Retain subpixel OpenType advances
       // before summing many shaped fragments at the target optical size.
       const scale = fontVariationSettings === 'normal' && fixedLatinFace ? 64 : 1;

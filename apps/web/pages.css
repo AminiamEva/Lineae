@@ -94,8 +94,8 @@ main { padding:125px 24px 60px; overflow:auto; }
 .document-image[data-figure="true"] + .document-image[data-figure="true"] { margin-block-start:var(--image-floatsep,12pt); }
 .document-image[data-wrap="true"]:is([data-wrap-side="r"],[data-wrap-side="R"],[data-wrap-side="i"],[data-wrap-side="I"],[data-wrap-side="o"],[data-wrap-side="O"]) { margin-inline-start:var(--image-columnsep,10pt); }
 .document-image[data-wrap="true"]:is([data-wrap-side="l"],[data-wrap-side="L"]) { margin-inline-end:var(--image-columnsep,10pt); }
-.document-image[data-wrap="true"][data-wrap-resolved-side="right"] { margin-inline-start:var(--image-columnsep,10pt); margin-inline-end:0; }
-.document-image[data-wrap="true"][data-wrap-resolved-side="left"] { margin-inline-end:var(--image-columnsep,10pt); margin-inline-start:0; }
+.document-image[data-wrap="true"][data-wrap-resolved-side="right"] { margin-inline-start:var(--image-columnsep,10pt); margin-inline-end:calc(-1 * var(--image-wrap-overhang,0px)); }
+.document-image[data-wrap="true"][data-wrap-resolved-side="left"] { margin-inline-end:var(--image-columnsep,10pt); margin-inline-start:calc(-1 * var(--image-wrap-overhang,0px)); }
 .document-image img { display:block; max-width:100%; height:auto; }
 .document-image-frame { position:relative; display:block; max-width:100%; }
 .document-image-frame[hidden] { display:none; }
@@ -2966,7 +2966,7 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.invite-member) { padding-
 /* XeLaTeX class abstract: quotation (onecolumn \small), \section* (twocolumn)
    and the titlepage branch. Sizes and skips come from the class profile; the
    page break, page style and numbering stay with XeLaTeX. */
-.document-page:is([data-engine="xelatex"],[data-engine="lualatex"])[data-abstract-kind] .ProseMirror blockquote[data-latex-environment="abstract"] { margin-inline:0; margin-block:var(--tex-abstract-before,0) var(--tex-abstract-after,0); }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"])[data-abstract-kind] .ProseMirror blockquote[data-latex-environment="abstract"] { margin-inline:0; margin-block:var(--tex-abstract-before,0) var(--tex-abstract-after,0); font-family:var(--tex-abstract-font-family,inherit); }
 .document-page:is([data-engine="xelatex"],[data-engine="lualatex"])[data-abstract-kind] .ProseMirror blockquote[data-latex-environment="abstract"]::before {
   display:block; content:attr(data-abstract-name); font-weight:700;
   text-align:var(--tex-abstract-title-align,center);

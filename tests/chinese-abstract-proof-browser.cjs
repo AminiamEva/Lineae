@@ -43,6 +43,7 @@ async function read(page) {
     return {
       abstractName: abstract?.dataset.abstractName ?? null,
       abstractBefore: abstract ? getComputedStyle(abstract, '::before').content : null,
+      abstractFont: abstract?.querySelector('p') ? getComputedStyle(abstract.querySelector('p')).fontFamily : '',
       proofName: proof?.dataset.theoremHeading ?? null,
       proofBefore: proof ? getComputedStyle(proof, '::before').content : null,
     };
@@ -76,6 +77,7 @@ async function read(page) {
     assert.equal(english.abstractName, 'Abstract');
     assert.equal(english.proofName, 'Proof.');
     assert.ok(english.abstractBefore.includes('Abstract'));
+    assert.match(english.abstractFont, /Latin Modern Roman 9/, 'The 9pt quotation uses its Roman design font');
     assert.ok(english.proofBefore.includes('Proof'));
 
     assert.deepEqual(errors, []);

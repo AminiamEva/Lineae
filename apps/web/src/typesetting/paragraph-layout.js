@@ -6,7 +6,7 @@ import {fandolPunctuation} from './fandol-punctuation.mjs';
 import {interwordGlue,paragraphParameters,resolveCjkOptions,texDimension} from './paragraph-parameters.mjs';
 import {resolveChineseProfile} from '../../latex/chinese-profile.mjs';
 import {columnSpecs} from '../../latex/table-spans.mjs';
-import {wrapParameters,wrapPlacement} from '../../latex/images.mjs';
+import {texLengthToPx,wrapParameters,wrapPlacement} from '../../latex/images.mjs';
 import {layoutFancyvrbLineBoxes} from '../../latex/fancyvrb.mjs';
 import {codeListing} from '../../latex/code-listing.mjs';
 import {textCommands} from '../../latex/inline.mjs';
@@ -78,7 +78,7 @@ function wrapOverhangPx(value,{width=0,em=16,ex=7}={}){
   if(widthUnit)return (widthUnit[1]?Number(widthUnit[1]):1)*width;
   const fontUnit=/^(\d*(?:\.\d+)?)\s*(em|ex)$/.exec(text);
   if(fontUnit)return (fontUnit[1]?Number(fontUnit[1]):1)*(fontUnit[2]==='em'?em:ex);
-  return cssLengthPx(text);
+  return texLengthToPx(text)??cssLengthPx(text);
 }
 // Controlled literal line boxes for lstlisting. Listings breaks at token
 // boundaries (or only at whitespace with breakatwhitespace), advances tabs to
@@ -1806,7 +1806,7 @@ export function installParagraphLayout(editor,profile){
     if(profile.engine==='xelatex'&&/SimSun/i.test(family??''))options.punctuationPairs={'）。':{width:-.5,stretch:.5,shrink:.703125/12}};
     const metric = profile.cjk.assess?.(preamble, family).metric;
     const wrapDefaults=wrapParameters(preamble);
-    const twosideDocument=Boolean(profile.pageLayout?.twoside);
+    const twosideDocument=Boolean(documentStyle?.pageLayout?.twoside);
     const pending=[];
     let previousDepth=null;
     const previousWrap=previousNode&&wrapContexts.get(previousNode);
@@ -1835,7 +1835,8 @@ export function installParagraphLayout(editor,profile){
     function anchorWrap(wrap,lineHeight,paragraph){
       // Keep the float's natural box.  Any line it partially overlaps is still
       // a wrapped line in TeX, so round up instead of trimming the float band.
-      const topRule=wrap.attrs.rule && wrap.position===0;
+      const topRule=wrap.attrs.rule&&(wrap.position===0||
+        wrap.dom.previousElementSibling?.matches('.page-break,[data-page-break]'));
       // wrapfig drops the top intextsep at the head of a page. A tall
       // first box is lowered from the first baseline by its -1.4ex vskip.
       let marginTop=intextsep+lineHeight*.5;
@@ -1849,12 +1850,12 @@ export function installParagraphLayout(editor,profile){
         marginTop=firstBaseline-correction+(topRule?0:intextsep);
       }
       const image=wrap.dom.querySelector('img');
-      if(!wrap.attrs.rule && wrap.position>0 && image?.naturalHeight && !wrap.attrs.caption){
+      if(!wrap.attrs.rule && wrap.position>0 && image?.naturalHeight && wrap.attrs.captionPosition!=='above'){
         // wrapfig aligns its tall vtop to the text baseline with a -1.4ex skip.
         const style=getComputedStyle(paragraph);
         context.font='1000px '+style.fontFamily;
         const correction=1.4*context.measureText('x').actualBoundingBoxAscent*parseFloat(style.fontSize)/1000;
-        if(image.getBoundingClientRect().height>parseFloat(style.fontSize))
+        if(image.getBoundingClientRect().height/zoom>parseFloat(style.fontSize))
           marginTop=lineBoxAscent(paragraph)-correction+intextsep;
       }
       // The bottom margin is spacing only; it must not add another narrowed line.
@@ -2219,7 +2220,23 @@ export function installParagraphLayout(editor,profile){
         if(node.attrs.wrap&&dom){
           flushParagraphs();
           if(pending.length)overlappingWraps=true;
-          pending.push({dom,attrs:node.attrs,position:start,remaining:null});
+          const placement=wrapPlacement(node.attrs.wrapSide,{twoside:twosideDocument,
+            oddPage:dom.dataset.wrapPageParity!=='even',floatfltDefault:wrapDefaults.floatfltDefault});
+          dom.dataset.wrapLogicalSide=placement.logical;
+          if(dom.dataset.wrapResolvedSide!==placement.side){
+            dom.dataset.wrapResolvedSide=placement.side;
+            dom.style.float=placement.side;
+          }
+          let overhang=0;
+          if(node.attrs.wrapOverhang){
+            const em=parseFloat(getComputedStyle(dom).fontSize)||16;
+            const width=dom.getBoundingClientRect().width/zoom;
+            overhang=wrapOverhangPx(node.attrs.wrapOverhang,{width,em,ex:em*.43});
+          }
+          const outset=overhang?overhang+'px':'';
+          if(dom.style.getPropertyValue('--image-wrap-overhang')!==outset)
+            dom.style.setProperty('--image-wrap-overhang',outset);
+          pending.push({dom,attrs:node.attrs,position:start,remaining:null,overhang});
         }
         return false;
       }
@@ -2322,21 +2339,15 @@ export function installParagraphLayout(editor,profile){
       // TeX narrows the first n lines after the figure, even across paragraphs.
       const wraps=active.map(wrap=>{
         const image=wrap.dom,imageStyle=getComputedStyle(image);
-        const placement=wrapPlacement(wrap.attrs.wrapSide,{twoside:twosideDocument,
-          oddPage:image.dataset.wrapPageParity!=='even',floatfltDefault:wrapDefaults.floatfltDefault});
-        // The NodeView records the resolved side for the first/odd page; a
-        // caller may supply wrapPageParity once a later page is known.
-        const side=image.dataset.wrapResolvedSide==='left'||image.dataset.wrapResolvedSide==='right'
-          ?image.dataset.wrapResolvedSide:placement.side;
+        const side=image.dataset.wrapResolvedSide;
         const resolved=side==='left'?'l':'r';
         const localEm=parseFloat(style.fontSize)||16;
-        const widthValue=wrapWidthPx(wrap.attrs.wrapWidth,baseWidth,{em:localEm,ex:localEm*.43});
+        const widthValue=texLengthToPx(wrap.attrs.wrapWidth)??
+          wrapWidthPx(wrap.attrs.wrapWidth,baseWidth,{em:localEm,ex:localEm*.43});
         // A 0pt width selects the figure's own width (wrapfig manual).
         const width=widthValue||image.getBoundingClientRect().width/zoom;
         const columnsep=parseFloat(/^l$/.test(resolved)?imageStyle.marginInlineEnd:imageStyle.marginInlineStart)||0;
-        const overhang=wrapOverhangPx(wrap.attrs.wrapOverhang,{width,em:localEm,ex:localEm*.43});
-        image.dataset.wrapLogicalSide=placement.logical;
-        image.dataset.wrapResolvedSide=side;
+        const overhang=wrap.overhang;
         return {rect:{top:elementTop,bottom:elementTop+wrap.remaining*lineHeight,width},width,side:resolved,
           logicalSide:side,columnsep,overhang,remaining:wrap.remaining,marginTop:wrap.marginTop??0,marginBottom:wrap.marginBottom??0};
       });
