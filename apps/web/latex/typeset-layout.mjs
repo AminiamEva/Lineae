@@ -760,7 +760,10 @@ function headingParameters(baseClassName, metrics, komaText) {
     part: chaptered ? style('Huge', null, null) : style('huge', '4ex', '3ex'),
     // \@makechapterhead prints "Chapter N" at \huge, then the title at \Huge.
     ...(chaptered ? { chapter: { ...style('Huge', '50pt', '40pt'), labelSize: metrics.huge, labelBaseline: metrics.hugeBaseline } } : {}),
-    section: style('Large', '3.5ex', '2.3ex'),
+    section: baseClassName==='amsart'
+      ? {...style('normal',round5(.7*metrics.baseline)+'pt',round5(.5*metrics.baseline)+'pt'),
+        series:'normal',variant:'small-caps',align:'center',label:'\\thesection.',labelSep:'.5em',afterIndent:true}
+      : style('Large', '3.5ex', '2.3ex'),
     subsection: style('large', '3.25ex', '1.5ex'),
     subsubsection: style('normal', '3.25ex', '1.5ex'),
   };
@@ -3038,7 +3041,8 @@ export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginB
         }
       }
       pageIndex++;
-      bodyTop = pageIndex * pitch + (blocks[breakIndex].pageStartAdjustment??0) + marginTop;
+      const wrapStartAdjustment = wrapBreak && breakIndex===index ? block.wrapBreak.pageStartAdjustment : undefined;
+      bodyTop = pageIndex * pitch + (wrapStartAdjustment??blocks[breakIndex].pageStartAdjustment??0) + marginTop;
       bodyBottom = pageIndex * pitch + pageHeight - marginBottom;
       const space = bodyTop - anchorTop;
       translation += space;

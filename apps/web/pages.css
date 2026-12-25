@@ -2991,6 +2991,16 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.invite-member) { padding-
   text-align:left; margin:0 0 .2em;
 }
 .document-page:is([data-engine="xelatex"],[data-engine="lualatex"])[data-abstract-kind="ams"] .ProseMirror blockquote[data-latex-environment="abstract"] > p { margin-inline:0; }
+.document-page[data-abstract-kind="ams"] .ProseMirror blockquote[data-latex-environment="abstract"]:has(> p[data-tex-ams-abstract-label])::before { display:none; }
+.document-page[data-abstract-kind="ams"] .ProseMirror p[data-tex-ams-abstract-label]::before {
+  content:attr(data-tex-ams-abstract-label);
+  display:inline-block;
+  inline-size:var(--tex-ams-abstract-label-width);
+  font-family:"Latin Modern Roman Caps",serif;
+  font-weight:400;
+  text-indent:0;
+  white-space:nowrap;
+}
 /* Standard titlepage environment: ordinary body paragraphs on the full text
    width; \newpage, \thispagestyle{empty} and \setcounter stay with XeLaTeX. */
 .document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote[data-latex-environment="titlepage"] { margin:0; }

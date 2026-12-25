@@ -1,7 +1,7 @@
 // 2A-3a: amsclass ordered front matter, abstract layout, \maketitle order.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {amsClassName, amsFrontmatter, amsPageMarks, writeDocumentMetadata} from '../apps/web/latex/document-metadata.mjs';
+import {amsClassName, amsFrontmatter, amsPageMarks, documentMetadata, writeDocumentMetadata} from '../apps/web/latex/document-metadata.mjs';
 import {typesetProfile} from '../apps/web/latex/typeset-layout.mjs';
 import {importBlocks} from '../apps/web/src/editor/latex-codec.js';
 
@@ -45,6 +45,16 @@ test('amsclass front matter keeps order, spans and author ownership', () => {
   // \author appends to \shortauthors only when one is given.
   assert.equal(front.shortAuthors, 'SA');
   assert.deepEqual(front.marks, {left: 'SA', right: 'SHORT'});
+});
+
+test('editing the full AMS title and author preserves their short forms', () => {
+  const source='\\documentclass{amsart}\n\\title[Short {]} title]{Original title}\n\\author[A. B.]{Ada Byron}\n'+
+    '\\begin{document}\n\\maketitle\nBody.\n\\end{document}\n';
+  assert.equal(documentMetadata(source,'title').value,'Original title');
+  assert.equal(documentMetadata(source,'author').value,'Ada Byron');
+  const title=writeDocumentMetadata(source,'title','Revised title').draft;
+  assert.equal(title,source.replace('{Original title}','{Revised title}'));
+  assert.equal(writeDocumentMetadata(title,'author','Ada Lovelace').draft,title.replace('{Ada Byron}','{Ada Lovelace}'));
 });
 
 test('marks follow \maketitle: both sides uppercase, no short name falls back to the title', () => {
