@@ -91,6 +91,7 @@ test('arrayStretch add, change and remove patch only the renewcommand span', () 
   assert.equal(ctx.doc.content[0].attrs.arrayStretch, 1.5);
   const span = {from: ctx.text.indexOf('\\renewcommand'), to: ctx.text.indexOf('\\renewcommand') + '\\renewcommand{\\arraystretch}{1.5}\n'.length};
   assert.deepEqual(edit(ctx, a => { a.arrayStretch = 1.8; }), [{...span, insert: '\\renewcommand{\\arraystretch}{1.8}\n'}]);
+  assert.deepEqual(edit(ctx, a => { a.arrayStretch = 1; }), [{...span, insert: ''}]);
   assert.deepEqual(edit(ctx, a => { a.arrayStretch = null; }), [{...span, insert: ''}]);
   const plain = setup(FLOAT);
   assert.deepEqual(edit(plain, a => { a.arrayStretch = 2; }),
@@ -187,6 +188,7 @@ test('canonical group-wrapped arraystretch form patches in place', () => {
   const spanEnd = spanStart + '\\renewcommand{\\arraystretch}{0.7}\n'.length;
   assert.deepEqual(edit(ctx, a => { a.arrayStretch = 1.2; }),
     [{from: spanStart, to: spanEnd, insert: '\\renewcommand{\\arraystretch}{1.2}\n'}]);
+  assert.deepEqual(edit(ctx, a => { a.arrayStretch = 1; }), [{from: spanStart, to: spanEnd, insert: ''}]);
   assert.deepEqual(edit(ctx, a => { a.arrayStretch = null; }), [{from: spanStart, to: spanEnd, insert: ''}]);
   assert.deepEqual(edit(ctx, a => { a.caption = 'T2'; }),
     [{from: ctx.text.indexOf('\\caption'), to: ctx.text.indexOf('\\caption') + '\\caption{T}\n'.length, insert: '\\caption{T2}\n'}]);

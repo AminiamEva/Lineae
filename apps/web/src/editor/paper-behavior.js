@@ -344,7 +344,7 @@ function skipColumnGroup(columns,start){
   }
   return columns.length;
 }
-function columnBoundaries(columns){
+export function columnBoundaries(columns){
   const boundaries=[];let depth=0,rules=0,pending=null,index=0,i=0;
   while(i<columns.length){
     const char=columns[i];
@@ -368,7 +368,7 @@ function hasLineRule(rules){
 function ruleForBoundary(boundary,count){
   return boundary===0?'\\toprule':boundary===count?'\\bottomrule':'\\midrule';
 }
-function setColumnRule(columns,boundary,on){
+export function setColumnRule(columns,boundary,on){
   const entry=columnBoundaries(columns)[boundary];
   if(!entry)return columns;
   if(on)return entry.rules>0?columns:columns.slice(0,entry.position)+'|'+columns.slice(entry.position);
@@ -392,8 +392,10 @@ function effectiveHorizontalRules(table,rows){
   if(attrs.horizontalRuleMode!=='explicit'&&attrs.booktabs&&!attrs.borderMode&&
       !attrs.topRule&&!attrs.bottomRule&&attrs.midRuleMode==='none'){
     const stored=result.some(hasLineRule);
-    add(0,'\\toprule');add(result.length-1,'\\bottomrule');
-    if(!stored&&result.length>2)add(1,'\\midrule');
+    if(!stored){
+      add(0,'\\toprule');add(result.length-1,'\\bottomrule');
+      if(result.length>2)add(1,'\\midrule');
+    }
   }
   return result;
 }

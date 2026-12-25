@@ -17,6 +17,7 @@ const dependencies = [
   { name: 'xcolor', pattern: /\\(?:textcolor|colorbox|fcolorbox|definecolor|colorlet|sethlcolor|hl)\b/, satisfies:['xxcolor','tikz','pgf','tcolorbox'] },
   { name: 'soul', pattern: /\\(?:hl|st|ul|so|caps|sethlcolor)\b/ },
   { name: 'ragged2e', pattern: /\\justifying\b/ },
+  { name: 'array', pattern: /\\arraybackslash\b/, satisfies: ['tabularx'] },
   { name: 'booktabs', pattern: /\\(?:toprule|midrule|bottomrule|cmidrule)\b/ },
   { name: 'multirow', pattern: /\\multirow\b/ },
   { name: 'enumitem', pattern: /\\begin\{(?:itemize|enumerate)\}\[/, satisfies: ['enumerate'] },

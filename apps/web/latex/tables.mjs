@@ -1,4 +1,4 @@
-import {columnSpecs,placeRow,serializeSpanningRow} from './table-spans.mjs';
+import {columnSpecs,firstRowFormats,placeRow,serializeSpanningRow} from './table-spans.mjs';
 import {delimiters} from './tblr.mjs';
 
 function parseColumns(spec) {
@@ -132,7 +132,11 @@ export function parseTable(source) {
     if (ranges.length && ranges.some(range=>!cells.some(cell=>cell.column===range.from) ||
         !cells.some(cell=>cell.column+cell.colspan===range.to))) return null;
     partialRules ||= ranges.length>0;
+    const formats=!rows.length&&text.startsWith('\\multicolumn{1}')&&firstRowFormats(columns);
+    const omitVertical=!!formats&&parts.length===formats.length&&parts.every((part,i)=>
+      part.trimStart().startsWith('\\multicolumn{1}{'+formats[i]+'}{'));
     rows.push({
+      ...(omitVertical&&{omitVertical:true}),
       cells: cells.map(cell => cell.text),
       offsets: cells.map(cell => {
         const offset=offsets[cell.sourceIndex]+cell.offset;
@@ -144,7 +148,7 @@ export function parseTable(source) {
       spans: cells.map(cell => cell.colspan),
       rowspans: cells.map(cell => cell.rowspan),
       columnIndexes: cells.map(cell => cell.column),
-      aligns: cells.map(cell => cell.align),
+      aligns: cells.map(cell => omitVertical?specs[cell.column].align:cell.align),
       rules: trailing.splice(0),
     });
   }
@@ -157,6 +161,10 @@ export function serializeTable({ columns, specs, rows, trailing }, eol) {
   for (const row of rows) {
     lines.push(...row.rules);
     const cells=serializeSpanningRow(row,specs);
+    if(row.omitVertical){
+      const formats=firstRowFormats(columns);
+      if(formats)cells.forEach((cell,i)=>cells[i]='\\multicolumn{1}{'+formats[i]+'}{'+cell+'}');
+    }
     lines.push(cells.join(' & ') + ' \\\\');
   }
   lines.push(...trailing, '\\end{tabular}');

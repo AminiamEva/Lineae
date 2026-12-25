@@ -1,4 +1,5 @@
 import {sourceStructure,literalEnvironmentClose} from './source-structure.mjs';
+import {tableStyleParts,serializeTableStyle} from './table-styles.mjs';
 import {captionCommandAt, labelCommandAt} from './caption-model.mjs';
 import {algorithm2eOptionProfile} from './algorithm2e-profile.mjs';
 
@@ -662,6 +663,24 @@ export function parseTableFloat(source,{types=null,sideways=false,withNote=false
       result.other++;
       continue;
     }
+    // Only claim the exact width/scale wrappers emitted by the editor.
+    // Keep all surrounding float commands and comments in their original spans.
+    if(token.value==='{'||token.value==='\\scalebox'){
+      const factor=token.value==='\\scalebox'?argument(body,token.end):null;
+      const group=argument(body,factor?.end??token.index);
+      if(group){
+        const raw=body.slice(token.index,group.end);
+        const style=tableStyleParts(raw);
+        if(style&&Object.keys(style.attrs).every(key=>key==='borderWidth'||key==='tableScale')&&
+          serializeTableStyle(style.body,style.attrs,raw.includes('\r\n')?'\r\n':'\n')===raw){
+          if(tabularAt!=null)return null;
+          tabularAt=token.index;
+          result.tableStyle={from:token.index,to:group.end,attrs:style.attrs};
+          cursor=group.end;
+          continue;
+        }
+      }
+    }
     if(token.kind!=='command') {
       if(token.kind==='group'&&token.value==='{') {
         // A group wrapping the tabular (the canonical serializeTableStyle
@@ -774,7 +793,7 @@ export function serializeSourceFloat(attrs, tabular) {
         ? '' : '\\renewcommand{\\arraystretch}{' + attrs.arrayStretch + '}' + tail;
     else if (command.command === 'size') {
       const size = sizeCommand(attrs.fontSize);
-      text = size === null ? null : (attrs.fontSize ? size + tail : '');
+      text = !attrs.fontSize ? '' : size === null ? null : size + tail;
     }
     if (text !== null && text !== raw) edits.push({from: command.from, to: command.to, text});
   }

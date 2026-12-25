@@ -89,12 +89,19 @@ export function serializeSpanningRow(row,specs){
   });
   return values;
 }
-export function richTableRow(row,occupied,serialize){
+// A one-column override suppresses vertical rules without changing the
+// alignment or paragraph width of editor-generated columns.
+export function firstRowFormats(columns){
+  const formats=columns.match(/(?:>\{[^{}]*\})?(?:[lcr]|[pmb]\{[^{}]*\})/g);
+  return formats?.join('')===columns.replace(/[|\s]/g,'')?formats:null;
+}
+export function richTableRow(row,occupied,serialize,formats){
   const values=[];let column=0;
   for(const cell of row.content??[]){
     while(column<occupied.length&&occupied[column]){values.push('');occupied[column++]--;}
-    values.push(serialize(cell));
     const span=cell.attrs?.colspan??1,rows=cell.attrs?.rowspan??1;
+    const value=serialize(cell);
+    values.push(span===1&&formats?.[column]?'\\multicolumn{1}{'+formats[column]+'}{'+value+'}':value);
     for(let delta=0;delta<span;delta++)occupied[column+delta]=rows-1;
     column+=span;
   }

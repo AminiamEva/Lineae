@@ -710,7 +710,7 @@ const server=createServer(async(req,res)=>{
       await canvas.click({position:{x:6550000*scale,y:9250000*scale}});
       await page.keyboard.press(mod+'+Shift+6');
       await page.waitForFunction(original=>{
-        const table=/\{\\centering\r?\n\{\\renewcommand\{\\arraystretch\}\{1\.5\}\r?\n\\begin\{tabular\}\{cc\}[\s\S]*?\\end\{tabular\}\r?\n\}\\par\}\r?\n\r?\n/.exec(nativeProbe.source??'');
+        const table=/\{\\centering\r?\n\\begin\{tabular\}\{cc\}[\s\S]*?\\end\{tabular\}\\par\}\r?\n\r?\n/.exec(nativeProbe.source??'');
         if(!table)return false;
         const rest=(nativeProbe.source.slice(0,table.index)+nativeProbe.source.slice(table.index+table[0].length))
           .replace(/\\usepackage\{booktabs\}\r?\n/,'');
@@ -2141,7 +2141,7 @@ const server=createServer(async(req,res)=>{
       await page.keyboard.press(mod+'+Shift+6');
       await page.waitForFunction(original=>{
         const source=nativeProbe.source??'';
-        const table=/\{\\centering\r?\n\{\\renewcommand\{\\arraystretch\}\{1\.5\}\r?\n\\begin\{tabular\}\{cc\}[\s\S]*?\\end\{tabular\}\r?\n\}\\par\}\n/.exec(source);
+        const table=/\{\\centering\r?\n\\begin\{tabular\}\{cc\}[\s\S]*?\\end\{tabular\}\\par\}\n/.exec(source);
         if(!table||!document.querySelector('.environment-tag')?.textContent.endsWith('Row 1, column 1'))return false;
         return (source.slice(0,table.index)+source.slice(table.index+table[0].length))
           .replace(/\\usepackage\{booktabs\}\r?\n/,'')===original;

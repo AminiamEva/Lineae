@@ -50,6 +50,86 @@ async function sourceOf(page){
   return text;
 }
 
+async function checkShortTables(page,load){
+  const table=page.locator('.ProseMirror table');
+  for(const rows of [1,2]){
+    await load('\\documentclass{article}\n\\begin{document}\nText\n\\end{document}');
+    await page.locator('.ProseMirror p').first().click();
+    await revealToolbar(page);
+    await page.locator('[data-group=insert]').click();
+    await page.getByRole('button',{name:'▦',exact:true}).click();
+    await page.locator('.table-size-grid [data-rows="'+rows+'"][data-cols="3"]').click();
+    await table.waitFor();
+    await page.mouse.move(0,0);
+    // Count painted horizontal strokes. DOM attributes alone missed a background
+    // on the last row overwriting the preceding top or middle rule.
+    const png=await table.screenshot({caret:'hide'});
+    const strokes=await page.evaluate(async data=>{
+      const bitmap=await createImageBitmap(await (await fetch('data:image/png;base64,'+data)).blob());
+      const {width,height}=bitmap;
+      const ctx=new OffscreenCanvas(width,height).getContext('2d');
+      ctx.drawImage(bitmap,0,0);
+      const pixels=ctx.getImageData(0,0,width,height).data;
+      const lines=[];
+      let previous=false;
+      for(let y=0;y<height;y++){
+        let dark=0;
+        for(let x=0;x<width;x++)if(pixels[4*(y*width+x)]<160)dark++;
+        if(dark>width*.7&&!previous)lines.push(y);
+        previous=dark>width*.7;
+      }
+      return lines;
+    },png.toString('base64'));
+    assert.equal(strokes.length,rows+1,'painted rules at '+strokes);
+    const src=await sourceOf(page);
+    assert.doesNotMatch(src,/\\arraystretch/);
+    assert.match(src,/\\toprule[\s\S]*\\bottomrule/);
+    assert.equal(src.includes('\\midrule'),rows===2);
+  }
+  await table.locator('td').first().click();
+  await page.keyboard.type('Sample');
+  const change=async(label,value)=>{
+    await table.locator('td').first().click();
+    await page.locator('.ribbon-tabs [data-group=table]').click();
+    const field=(label==='启用表格题注'?page:page.locator('.table-options-grid')).getByLabel(label,{exact:true});
+    if(typeof value==='boolean')await field.setChecked(value);
+    else if(await field.evaluate(el=>el.tagName==='SELECT'))await field.selectOption(value);
+    else {await field.fill(value);await field.blur();}
+    const src=await sourceOf(page);
+    await load(src);
+    await table.locator('td').first().click();
+    assert.equal(await table.locator('td').count(),6,label);
+    assert.equal(await table.locator('td').first().textContent(),'Sample',label);
+    assert.equal(typeof value==='boolean'?await field.isChecked():await field.inputValue(),value,label);
+    return src;
+  };
+  for(const [label,rule] of [['上边线','\\toprule'],['下边线','\\bottomrule']]){
+    assert.ok(!(await change(label,false)).includes(rule));
+    assert.ok((await change(label,true)).includes(rule));
+  }
+  assert.doesNotMatch(await change('中间线','none'),/\\midrule/);
+  assert.match(await change('中间线','first'),/\\midrule/);
+  for(const label of ['左竖线','中间竖线','右竖线'])await change(label,true);
+  assert.match(await change('竖线含首行',false),/\\multicolumn/);
+  const fitted=await change('适应页宽',true);
+  assert.match(fitted,/\\begin\{tabular\}\{\|>/);
+  assert.match(await change('适应页宽',false),/\{\|c\|c\|c\|\}/);
+  assert.doesNotMatch(await change('竖线含首行',true),/\\multicolumn/);
+  for(const label of ['左竖线','中间竖线','右竖线'])await change(label,false);
+  assert.match(await change('行距','1.5'),/\\arraystretch\}\{1\.5\}/);
+  assert.doesNotMatch(await change('行距','1'),/\\arraystretch/);
+  assert.match(await change('适应页宽',true),/\\usepackage\{array\}/);
+  await change('适应页宽',false);
+  await change('启用表格题注',true);
+  await change('启用表格题注',false);
+  await change('线宽','0.8pt');
+  await change('字号','small');
+  assert.match(await change('缩放','0.8'),/\\scalebox\{0.8\}/);
+  await change('缩放','1');
+  await change('字号','');
+  await change('线宽','0.4pt');
+}
+
 async function hoverInsert(page,edge){
   const cell=page.locator('.ProseMirror table td').first();
   const box=await cell.boundingBox();
@@ -67,7 +147,9 @@ async function hoverInsert(page,edge){
     const page=await browser.newPage({viewport:{width:1600,height:960},locale:'zh-CN'});
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
+    const bundle=page.waitForResponse(response=>new URL(response.url()).pathname==='/editor.mjs');
     await page.goto('http://127.0.0.1:'+server.address().port,{waitUntil:'networkidle'});
+    assert.ok((await (await bundle).body()).equals(await readFile(resolve(root,'editor.mjs'))));
     const load=text=>page.locator('input[type=file]').first().setInputFiles({name:'table.tex',mimeType:'text/plain',buffer:Buffer.from(text)});
 
     await load('\\documentclass{article}\n\\begin{document}\nText\n\\end{document}');
@@ -149,6 +231,7 @@ async function hoverInsert(page,edge){
     await page.getByRole('button',{name:'居中',exact:true}).click();
     assert.match(await sourceOf(page),/\\begin\{tabular\}\{\|clll\|\}/);
 
+    await checkShortTables(page,load);
     assert.deepEqual(errors,[]);
     console.log('PASS table editing defaults, hover insert, fit page and column alignment');
   }finally{

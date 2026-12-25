@@ -319,7 +319,7 @@ surface.
   Creating a table opens the Table ribbon; later cell edits stay on the
   current ribbon page. The Table tab remains available while a table is
   active.
-- New tables use `{c…c}` columns, 1.5 row stretch, top and bottom rules,
+- New tables use `{c…c}` columns, unit row stretch (omit \arraystretch at 1), top and bottom rules,
   first-row vertical rules, and a middle rule below the first row. The
   Table ribbon **适应页宽** / **Fit page width** option writes explicit
   `p{…pt}` widths that share the text column, keeping each column’s

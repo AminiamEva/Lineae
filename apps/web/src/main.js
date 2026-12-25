@@ -103,7 +103,7 @@ import { selectionTypography } from './editor/selection-typography.js';
 import { createClipboard } from './editor/clipboard.js';
 import { installFormatPainter } from './editor/format-painter.js';
 import { decorateToolbar, applyToolbarDescriptions, icon } from './editor/icons.js';
-import { PaperBehavior } from './editor/paper-behavior.js';
+import { PaperBehavior, columnBoundaries, setColumnRule } from './editor/paper-behavior.js';
 import { MathNode, MathBlock, configureMathFences, focusInsertedOperator, focusMathKeyboard, insertFormula, isMathOperatorWithBody, mathEnvironment, mathPositionPath, mathOffsetAtPath, toggleDisplayStyle } from './editor/math-node.js';
 import {loadXeAlphabetFonts} from '../latex/xe-alphabet-fonts.mjs';
 import { MathGlue } from './editor/math-glue.js';
@@ -954,12 +954,16 @@ class PaperTableView extends Table.options.View {
     }
   }
 }
-const defaultTableStretch=1.5;
+const defaultTableStretch=1;
+// Tables created before the default changed used a 1.5 strut.
+function hasDefaultTableStretch(attrs){
+  return (attrs.arrayStretch??1)===defaultTableStretch||attrs.arrayStretch===1.5;
+}
 function isDefaultGrid(attrs){
-  return attrs.arrayStretch===defaultTableStretch&&(attrs.borderMode==='grid'||Boolean(paragraphColumnWidths(attrs.columns)));
+  return hasDefaultTableStretch(attrs)&&(attrs.borderMode==='grid'||Boolean(paragraphColumnWidths(attrs.columns)));
 }
 function isEditorDefaultTable(attrs){
-  return attrs.arrayStretch===defaultTableStretch&&(attrs.borderMode==='grid'||attrs.booktabs||attrs.topRule&&attrs.bottomRule);
+  return hasDefaultTableStretch(attrs)&&(attrs.borderMode==='grid'||attrs.booktabs||attrs.topRule&&attrs.bottomRule);
 }
 function tableColumnWidth(){
   const root=editor.view.dom,style=getComputedStyle(root);
@@ -1132,7 +1136,7 @@ function inferredTableRules(table){
     return {top:Boolean(attrs.topRule),bottom:Boolean(attrs.bottomRule),mid:attrs.midRuleMode??'none'};
   const rows=[];
   table.forEach(row=>rows.push(row.attrs.rules??[]));
-  const has=(rules,name)=>(rules??[]).some(rule=>String(rule).includes(name));
+  const has=(rules,name)=>(rules??[]).some(rule=>String(rule)==='\\'+name);
   const later=rows.slice(1);
   const midCount=later.filter(rules=>has(rules,'midrule')).length;
   return {
@@ -1855,6 +1859,7 @@ function syncTableAttributes() {
     if(node.attrs.columnRules)table.dataset.columnRules='true';
     else delete table.dataset.columnRules;
     if(node.attrs.horizontalRuleMode)table.dataset.horizontalRuleMode=node.attrs.horizontalRuleMode;
+    else if(node.attrs.booktabs&&(node.attrs.trailingRules?.length||node.attrs.atomicTabular||node.attrs.floatSource))table.dataset.horizontalRuleMode='stored';
     else delete table.dataset.horizontalRuleMode;
     const trailingRule=(node.attrs.trailingRules??[]).find(rule=>/^\\?(toprule|midrule|bottomrule|hline)$/.test(String(rule)));
     if(trailingRule)table.dataset.trailingRule=String(trailingRule).replace(/^\\/,'');
@@ -7964,19 +7969,61 @@ function setTableFitPage(enabled){
   const aligns=tableColumnAligns(table);
   const count=aligns.length||table.firstChild?.childCount||1;
   const letter=align=>({left:'l',center:'c',right:'r'}[align]??'c');
+  const boundaries=columnBoundaries(tableColumnPreamble(table));
+  const keepRules=columns=>columns.map((col,i)=>'|'.repeat(boundaries[i]?.rules??0)+col).join('')+
+    '|'.repeat(boundaries[count]?.rules??0);
   if(enabled){
     const widths=paragraphColumnWidths(fitPageTableColumns(tableColumnWidth(),count,1))??Array(count).fill(12);
     const prefix={left:'',center:'>{\\centering\\arraybackslash}',right:'>{\\raggedleft\\arraybackslash}'};
-    return setTableColumns(widths.map((width,index)=>(prefix[aligns[index]]??'')+'p{'+Number(width).toFixed(2)+'pt}').join(''),{preserveAlign:true});
+    return setTableColumns(keepRules(widths.map((width,index)=>(prefix[aligns[index]]??'')+'p{'+Number(width).toFixed(2)+'pt}')),{preserveAlign:true});
   }
-  return setTableColumns(aligns.map(letter).join('')||'c'.repeat(count));
+  return setTableColumns(keepRules(aligns.map(letter))||'c'.repeat(count));
+}
+function updateTableRules(table,patch){
+  // ProseMirror shares attributes with toJSON(). Copy only records we edit.
+  const json=table.toJSON();
+  const attrs=json.attrs={...json.attrs};
+  if(attrs.tabularx){
+    if(serialize(json).trim()!==canonicalTableSource(table))return false;
+    attrs.tabularx=null;
+  }
+  const vertical=['leftRule','middleVerticalRule','rightRule'].find(key=>key in patch);
+  if(vertical){
+    attrs.columns||='l'.repeat(table.firstChild.childCount);
+    const last=columnBoundaries(attrs.columns).length-1;
+    const from=vertical==='leftRule'?0:vertical==='rightRule'?last:1;
+    const to=vertical==='middleVerticalRule'?last-1:from;
+    for(let i=from;i<=to;i++)attrs.columns=setColumnRule(attrs.columns,i,patch[vertical]);
+  }else{
+    const rules=inferredTableRules(table);
+    const top=patch.topRule??rules.top,bottom=patch.bottomRule??rules.bottom;
+    const mid=patch.midRuleMode??rules.mid;
+    const setRule=(list,name,on)=>{
+      if(!on)return (list??[]).filter(rule=>rule!==name);
+      return list?.includes(name)?list:[...(list??[]),name];
+    };
+    json.content.forEach((row,index)=>{
+      row.attrs={...row.attrs};
+      if(index===0)row.attrs.rules=setRule(row.attrs.rules,'\\toprule',top);
+      else if('midRuleMode' in patch)row.attrs.rules=setRule(row.attrs.rules,'\\midrule',mid==='all'||mid==='first'&&index===1);
+    });
+    attrs.trailingRules=setRule(attrs.trailingRules,'\\bottomrule',bottom);
+    attrs.booktabs=top||bottom||mid!=='none';
+  }
+  const parsed=importedTableFromJSON(json);
+  if(!parsed||serialize(parsed).trim()!==serialize(json).trim())return false;
+  return replaceActiveTableNode(parsed);
 }
 function updateTableAttributes(patch,focus=true){
   if(Object.keys(patch).length===1&&['fontSize','arrayStretch','tableScale'].some(key=>Object.hasOwn(patch,key))&&
     (nativeTexPreview?.focusedCaret?.()||nativeWorkspaceRequested()&&nativeTexPreview?.verifiedCaret?.(true)))
     return editNativeTable('style',patch);
-  const lineKeys=['leftRule','rightRule','middleVerticalRule','verticalFirstRow','topRule','bottomRule','midRuleMode','ruleStyle','ruleWidth'];
-  if(Object.keys(patch).some(key=>lineKeys.includes(key)))patch={...patch,borderMode:null,booktabs:false,horizontalRuleMode:null};
+  const lineKeys=['leftRule','rightRule','middleVerticalRule','topRule','bottomRule','midRuleMode'];
+  if(isInTable(editor.state)&&lineKeys.some(key=>key in patch)){
+    const table=selectedRect(editor.state).table;
+    if(!table.attrs.borderMode&&!table.attrs.tblr&&!table.attrs.longtable)return updateTableRules(table,patch);
+    patch={...patch,borderMode:null,booktabs:false,horizontalRuleMode:null};
+  }
   if(editor.isActive('table')){
     const current=editor.getAttributes('table');
     if(Object.entries(patch).every(([key,value])=>current[key]===value))return;
@@ -7994,9 +8041,10 @@ function syncTableControls(){
   tableCaptionEnabled.checked=Boolean(attrs&&(attrs.captionEnabled||attrs.caption!=null));
   tableCaptionInput.disabled=disabled||!tableCaptionEnabled.checked;
   if(document.activeElement!==tableCaptionInput)tableCaptionInput.value=attrs?.caption??'';
-  tableLeftRule.checked=Boolean(attrs?.leftRule);
-  tableRightRule.checked=Boolean(attrs?.rightRule);
-  tableMiddleVerticalRule.checked=Boolean(attrs?.middleVerticalRule);
+  const boundaries=columnBoundaries(attrs?.columns??'');
+  tableLeftRule.checked=Boolean(attrs?.leftRule||boundaries[0].rules);
+  tableRightRule.checked=Boolean(attrs?.rightRule||boundaries.at(-1).rules);
+  tableMiddleVerticalRule.checked=Boolean(attrs?.middleVerticalRule||boundaries.length>2&&boundaries.slice(1,-1).every(item=>item.rules));
   tableVerticalFirstRow.checked=attrs?.verticalFirstRow!==false;
   const rules=attrs&&isInTable(editor.state)?inferredTableRules(selectedRect(editor.state).table):{top:false,bottom:false,mid:'none'};
   tableTopRule.checked=rules.top;
@@ -8015,7 +8063,7 @@ tableCaptionInput.addEventListener('focus',()=>editor.view.dispatch(closeHistory
 tableCaptionInput.addEventListener('blur',()=>editor.view.dispatch(closeHistory(editor.state.tr)));
 for(const [control,key] of [[tableLeftRule,'leftRule'],[tableRightRule,'rightRule'],[tableMiddleVerticalRule,'middleVerticalRule'],[tableVerticalFirstRow,'verticalFirstRow'],[tableTopRule,'topRule'],[tableBottomRule,'bottomRule']])control.addEventListener('change',()=>updateTableAttributes({[key]:control.checked}));
 tableMidRule.addEventListener('change',()=>updateTableAttributes({midRuleMode:tableMidRule.value}));
-tableRuleWidth.addEventListener('change',()=>updateTableAttributes({ruleWidth:tableRuleWidth.value}));
+tableRuleWidth.addEventListener('change',()=>updateTableAttributes({borderWidth:tableRuleWidth.value}));
 tableArrayStretch.addEventListener('change',()=>updateTableAttributes({arrayStretch:Number(tableArrayStretch.value)||1}));
 tableFontSize.addEventListener('change',()=>updateTableAttributes({fontSize:tableFontSize.value||null}));
 tableScale.addEventListener('change',()=>updateTableAttributes({tableScale:Number(tableScale.value)||1}));

@@ -1827,7 +1827,7 @@ function tableFloatAttrChanges(block,nodes) {
   const caption=floatCaptionSource(after.attrs,eolAtHere(Math.max(bodyStart-1,0)));
   const label=after.attrs.label!=null?'\\label{'+after.attrs.label+'}'+eolAtHere(Math.max(bodyStart-1,0)):null;
   const centering=after.attrs.centered?'\\centering'+eolAtHere(Math.max(bodyStart-1,0)):null;
-  const stretch=Number.isFinite(after.attrs.arrayStretch)
+  const stretch=Number.isFinite(after.attrs.arrayStretch)&&after.attrs.arrayStretch!==1
     ?'\\renewcommand{\\arraystretch}{'+after.attrs.arrayStretch+'}'+eolAtHere(Math.max(bodyStart-1,0)):null;
   const sizeText=sizeCommand(after.attrs.fontSize);
   const size=sizeText!=null?sizeText+eolAtHere(Math.max(bodyStart-1,0)):null;
@@ -1859,7 +1859,7 @@ function tableFloatAttrChanges(block,nodes) {
   // A new size declaration goes immediately before the tabular so the caption
   // keeps its own font, matching the imported spelling.
   replace('size',size,bodyStart+float.body.indexOf('\\begin{tabular}'));
-  replace('arraystretch',stretch);
+  if(changed.includes('arrayStretch'))replace('arraystretch',stretch);
   replace('caption',caption);
   replace('label',label);
   for(const [at,list] of inserts)edits.push({from:at,to:at,insert:list.join('')});
