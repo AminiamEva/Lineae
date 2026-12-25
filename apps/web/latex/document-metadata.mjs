@@ -21,10 +21,12 @@ export function literalTitleValue(raw=''){
 
 export function documentMetadata(preamble,key) {
   if(!metadataKeys.has(key))return null;
+  const shortForm=key!=='date'&&AMS_CLASS.test(amsClassName(preamble));
   let result=null;
   for(const token of sourceStructure(preamble)){
     if(!token.topLevel||token.kind!=='command'||token.value!=='\\'+key)continue;
-    const open=trivia(preamble,token.end);
+    const optional=shortForm?optionalGroup(preamble,token.end):null;
+    const open=trivia(preamble,optional?.end??token.end);
     const argument=group(preamble,open);
     if(argument)result={from:open+1,to:argument.end-1,value:argument.value};
   }

@@ -1771,7 +1771,7 @@ export function installParagraphLayout(editor,profile){
     if(target!==undefined)view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc,event.shiftKey?selection.anchor:target,target)).scrollIntoView());
     return true;
   }}}));
-  function layout(preamble=current,paragraphPosition=null,work=null,previousNode=null,{native=null,spacingOnly=false}={}){
+  function layout(preamble=current,paragraphPosition=null,work=null,previousNode=null,{native=null,spacingOnly=false,movableWrap=null}={}){
     current=preamble;if(!profile||running||editor.view.composing)return;
     if(composingParagraph&&!composingText&&(paragraphPosition===null||
         editor.view.nodeDOM(paragraphPosition)===composingParagraph||!composingParagraph.isConnected)){
@@ -1869,7 +1869,10 @@ export function installParagraphLayout(editor,profile){
       // its box depth is the content height minus that skip. The caption's
       // last-line depth is part of the TeX box but not the editor line box.
       let guess;
-      if(wrap.attrs.rule){
+      if(wrap.anchor){
+        const {depth,sep,atHead}=movableWrap;
+        guess=Math.floor((depth+(atHead?1:2)*sep)/lineHeight+2.6)-1;
+      }else if(wrap.attrs.rule){
         guess=Math.floor((ruleDepth+(topRule?1:2)*intextsep)/lineHeight+2.6)-1;
       }else{
         const style=getComputedStyle(wrap.dom);
@@ -2220,8 +2223,10 @@ export function installParagraphLayout(editor,profile){
         if(node.attrs.wrap&&dom){
           flushParagraphs();
           if(pending.length)overlappingWraps=true;
+          const oddPage=dom===movableWrap?.figure&&movableWrap.anchor
+            ? movableWrap.physicalPage%2===0 : dom.dataset.wrapPageParity!=='even';
           const placement=wrapPlacement(node.attrs.wrapSide,{twoside:twosideDocument,
-            oddPage:dom.dataset.wrapPageParity!=='even',floatfltDefault:wrapDefaults.floatfltDefault});
+            oddPage,floatfltDefault:wrapDefaults.floatfltDefault});
           dom.dataset.wrapLogicalSide=placement.logical;
           if(dom.dataset.wrapResolvedSide!==placement.side){
             dom.dataset.wrapResolvedSide=placement.side;
@@ -2236,7 +2241,9 @@ export function installParagraphLayout(editor,profile){
           const outset=overhang?overhang+'px':'';
           if(dom.style.getPropertyValue('--image-wrap-overhang')!==outset)
             dom.style.setProperty('--image-wrap-overhang',outset);
-          pending.push({dom,attrs:node.attrs,position:start,remaining:null,overhang});
+          if(dom!==movableWrap?.figure||movableWrap.anchor)
+            pending.push({dom,attrs:node.attrs,position:start,remaining:null,overhang,
+              anchor:dom===movableWrap?.figure?movableWrap.anchor:null});
         }
         return false;
       }
@@ -2330,7 +2337,8 @@ export function installParagraphLayout(editor,profile){
         wrap.afterInterruption=false;
         if(!wrap.remaining)pending.splice(index,1);
       }
-      const active=pending.filter(wrap=>wrap.remaining===null||wrap.remaining>0);
+      const active=pending.filter(wrap=>wrap.remaining>0||
+        wrap.remaining===null&&(!wrap.anchor||wrap.anchor===element));
       const incoming=active.map(wrap=>({...wrap}));
       if(active.length)wrappedParagraphs.add(node);
       for(const wrap of active){
@@ -2348,7 +2356,7 @@ export function installParagraphLayout(editor,profile){
         const width=widthValue||image.getBoundingClientRect().width/zoom;
         const columnsep=parseFloat(/^l$/.test(resolved)?imageStyle.marginInlineEnd:imageStyle.marginInlineStart)||0;
         const overhang=wrap.overhang;
-        return {rect:{top:elementTop,bottom:elementTop+wrap.remaining*lineHeight,width},width,side:resolved,
+        return {rect:{top:elementTop,bottom:elementTop+wrap.remaining*lineHeight,width},width,side:resolved,anchor:wrap.anchor,
           logicalSide:side,columnsep,overhang,remaining:wrap.remaining,marginTop:wrap.marginTop??0,marginBottom:wrap.marginBottom??0};
       });
       const consume=lines=>{
@@ -2423,12 +2431,20 @@ export function installParagraphLayout(editor,profile){
         const effectiveAlignment=node.attrs?.align??declaredAlign??alignment;
         const ragged=(kernelLayout&&isHeading&&style.getPropertyValue('--tex-title-ragged')==='1')||
           (!isHeading&&!inTable&&effectiveAlignment!=='justify');
+        const abstract=element.parentElement;
+        const amsLabel=page?.dataset.abstractKind==='ams'&&!documentStyle?.fonts?.serif&&
+          abstract.matches('blockquote[data-latex-environment="abstract"]')&&
+          element===abstract.querySelector(':scope > p')&&abstract.dataset.abstractName
+          ? abstract.dataset.abstractName+'.' : '';
+        const amsLabelWidth=amsLabel?fontMetrics.measure(amsLabel,{
+          ...paragraphFont,font:'',fontFamily:'"Latin Modern Roman Caps",'+paragraphFont.fontFamily,
+        })+5*96/72.27:0;
         const lettrineLayout=lettrineMeta?lettrineParshape(lettrineMeta,
           scoped.inlinePackages?.lettrine?.defaults??{},
           {measure,font:paragraphFont,em:parseFloat(paragraphFont.fontSize)||16,
             baseline:lineHeightLayout}):null;
         const lineIndent=line=>lettrineLayout?lettrineLayout.indentAt(line):
-          (line===0?(effectiveAlignment==='justify'?indent:0):0);
+          (line===0?amsLabelWidth+(effectiveAlignment==='justify'?indent:0):0);
         const paragraph=native?.paragraphs.get(start);
         const plan=paragraph
           ? nativeProseLinePlan(paragraph,native.pages,items)
@@ -2487,13 +2503,14 @@ export function installParagraphLayout(editor,profile){
           return {extras:interlineExtras(ink,{lineHeight:lineHeightLayout,lineskip:96/72.27,firstDepth}),probe:containsCjk(node.textContent)?'中':'x',lines:ink};
         })():null;
         if(vertical?.lines.length){previousDepth=vertical.lines.at(-1).depth;blockDepths.set(element,previousDepth);}
-        if(!paragraph&&plan.lines.length===1&&plan.lines[0].ratio>=0&&!containsCjk(node.textContent)&&
+        if(!paragraph&&!amsLabel&&plan.lines.length===1&&plan.lines[0].ratio>=0&&!containsCjk(node.textContent)&&
             !items.some(item=>item.smallWidth!=null)&&!items.some(item=>item.mathFieldDepth!==undefined)){
           for(const item of items)ligature(item);
           if(active.length)consume(1);
           return;
         }
         const nodeStyle=[];
+        if(amsLabel)nodeStyle.push('--tex-ams-abstract-label-width:'+amsLabelWidth+'px');
         if(displayContinuation)nodeStyle.push('text-indent:0');
         if(paragraph&&plan.lineHeight)nodeStyle.push('line-height:'+plan.lineHeight+'px');
         if(lettrineLayout){
@@ -2502,6 +2519,7 @@ export function installParagraphLayout(editor,profile){
           nodeStyle.push('text-align:'+effectiveAlignment,'text-indent:0');
         }
         entries.push(Decoration.node(start,start+node.nodeSize,{'data-tex-paragraph':'true','data-tex-engine':profile.engine,
+          ...(amsLabel?{'data-tex-ams-abstract-label':amsLabel}:{}),
           ...(!isHeading&&!inTable&&effectiveAlignment!=='justify'?{'data-tex-align':effectiveAlignment}:{}),
           ...(lettrineLayout?{'data-tex-lettrine':'true'}:{}),
           ...(nodeStyle.length?{style:nodeStyle.join(';')}:{})}));
@@ -2550,6 +2568,12 @@ export function installParagraphLayout(editor,profile){
           const last=lineNumber===plan.lines.length-1;
           // \parfillskip takes the final line's stretch. Its ordinary glue can still shrink.
           const ratio=last?Math.min(0,line.ratio):line.ratio;
+          const leftWrap=wraps.find(wrap=>wrap.anchor&&wrap.side==='l'&&lineNumber<wrap.remaining);
+          if(leftWrap){
+            const first=items[line.start];
+            const position=first.type==='glue'?first.to:first.from;
+            entries.push(widget(position,'tex-interchar-glue',leftWrap.width+leftWrap.columnsep-leftWrap.overhang));
+          }
           if(lettrineLayout&&lineNumber>0&&lineNumber<lettrineLayout.shaped){
             const indent=lettrineLayout.indentAt(lineNumber);
             if(indent>0.5){
@@ -2598,7 +2622,7 @@ export function installParagraphLayout(editor,profile){
             else if(verseBreakIndent)entries.push(widget(end.to,'tex-interchar-glue',lineIndent(0)));
           }
         }
-        signature+='|'+start+':'+baseWidth+':'+effectiveAlignment+':'+
+        signature+='|'+start+':'+baseWidth+':'+effectiveAlignment+':'+amsLabel+':'+amsLabelWidth+':'+
           (lettrineLayout?[lettrineLayout.initial,lettrineLayout.lines,lettrineLayout.shaped,
             lettrineLayout.capWidth.toFixed(2),lettrineLayout.firstIndent.toFixed(2)].join(','):'')+':'+
           wraps.map(w=>w.remaining+','+w.width.toFixed(1)+','+w.columnsep.toFixed(1)+','+w.overhang.toFixed(1)+','+w.side+','+w.marginTop.toFixed(2)+','+w.marginBottom.toFixed(2)).join(';')+':'+items.map(item=>item.punctuation && metric ? [item.width,item.before,item.after,item.font].join('/') : item.width.toFixed(3)).join(',')+':'+plan.lines.map(line=>line.end+','+line.ratio.toFixed(5)).join(';')+'|'+strutSignature;

@@ -390,6 +390,11 @@ surface.
   Wrap environments keep their authored bytes (`figureSource`); supported edits
   patch only the environment arguments, inner image expression, alignment,
   caption and label spans, preserving comments, indentation and line endings.
+- In the standard single-column `article` with one movable `wrapfigure` and
+  ordinary prose, the page view tries eligible paragraph starts in order.
+  Text before the chosen start keeps its full width. A box still pending at
+  the end of the document is placed after the text. The editable figure and
+  its authored placement stay at their original source position.
 - An ordinary figure containing only a caption and optional alignment or label
   uses the same float placement, numbering and caption editor. Its source
   retains the environment, comments, short caption and label. Image controls
@@ -766,7 +771,9 @@ Controls:
 - Metadata title/author/date use the bounded metadata editor outside body
   pagination (`\maketitle` remains a layout command); empty/hidden metadata
   state does not rewrite body source, and edits patch only the metadata
-  declaration. In a stock article, literal title, author and date declarations at
+  declaration. An AMS preamble's optional short title or author stays intact
+  when the editor displays or changes the corresponding full field. In a stock
+  article, literal title, author and date declarations at
   the start of the body can be edited in place when they immediately precede
   `\maketitle`. Specialized 3B class profiles and the read-only 3B package
   provider view are described in §4.1.

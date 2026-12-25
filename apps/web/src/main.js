@@ -11,7 +11,7 @@ import {decodeProse} from './editor/native-text/prose-runs.mjs';
 import {equalGridColumns,resizeGridColumns,tableStyleParts,writeTableStyle} from '../latex/table-styles.mjs';
 import {nativeMathCommandNames,nativeOperatorBody,projectMath} from './editor/native-math/source.mjs';
 import {nativeMathContext} from './editor/native-math/resolve.mjs';
-import {bodyTitleFields,documentMetadata,literalTitleValue,writeDocumentMetadata,nativeTitleSource,writeNativeTitleField} from '../latex/document-metadata.mjs';
+import {amsClassName,bodyTitleFields,documentMetadata,literalTitleValue,writeDocumentMetadata,nativeTitleSource,writeNativeTitleField} from '../latex/document-metadata.mjs';
 import {expandDateTimeMacros,normalizeClock,readDateTimeProfile,setDateTimeProfile} from '../latex/date-time.mjs';
 import {isUnicodeLatex,resolvePackages,resolveTheoremDeclarations} from '../latex/packages.mjs';
 import {referenceAt} from '../latex/reference-commands.mjs';
@@ -3103,7 +3103,8 @@ function renderMeta() {
   const title=metadataField('title',bodyTitle)?.value??'';
   metadataEditors.title.setSource(title,documentGeneration,documentParts.start);
   metadataEditors.author.setSource(metadataField('author',bodyTitle)?.value??'',documentGeneration,documentParts.start);
-  const rawDate=metadataField('date',bodyTitle)?.value??(title?'\\today':'');
+  const defaultDate=title&&!/^ams(?:art|book|proc)$/.test(amsClassName(documentParts.start))?'\\today':'';
+  const rawDate=metadataField('date',bodyTitle)?.value??defaultDate;
   const expandedDate=expandDateTimeMacros(rawDate,dateTimeProfile(),normalizeClock());
   const dynamic=expandedDate!==rawDate;
   const date=(literalTitleValue(expandedDate)??expandedDate).trim();
