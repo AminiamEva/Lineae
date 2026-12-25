@@ -18,6 +18,7 @@ import {listTexTemplates} from '../apps/web/src/ui/tex-templates.mjs';
 
 const web = fileURLToPath(new URL('../apps/web/', import.meta.url));
 const projects = join(web, 'templates/projects');
+const thirdParty = join(web, 'templates/third-party');
 const catalog = JSON.parse(readFileSync(join(projects, 'catalog.json'), 'utf8'));
 const singleFiles = listTexTemplates();
 const engines = new Set(['lualatex', 'xelatex']);
@@ -88,8 +89,12 @@ function checkPreview(path, prefix) {
   assert.equal(png.toString('ascii', png.length - 8, png.length - 4), 'IEND', path);
 }
 
+function templateDirectory(template) {
+  return template.directory ?? `templates/projects/${template.id}`;
+}
+
 function projectSources(template) {
-  const directory = join(projects, template.id);
+  const directory = join(web, templateDirectory(template));
   assert.ok(lstatSync(directory).isDirectory(), `missing project source directory: ${template.id}`);
   assert.deepEqual([...template.files].sort(), filesUnder(directory).sort(), 'catalog file list drifted');
   const sources = new Map();
@@ -97,14 +102,14 @@ function projectSources(template) {
     checkPath(path);
     // The template loader copies UTF-8 text. No built artifacts, fonts or binary assets.
     assert.match(path, /\.(?:tex|bib|sty|cls|bst|csv|tsv|txt|md)$/i, `unexpected source type: ${path}`);
-    const text = decoder.decode(readAsset(`templates/projects/${template.id}/${path}`));
+    const text = decoder.decode(readAsset(`${templateDirectory(template)}/${path}`));
     assert.ok(!text.includes('\0'), `binary data in text asset: ${path}`);
     sources.set(path, text);
   }
   return sources;
 }
 
-function checkProseEdits(sources, id) {
+function checkProseEdits(sources, id, requireProse = true) {
   let checked = 0;
   for (const [path, source] of sources) {
     if (!path.endsWith('.tex')) continue;
@@ -133,7 +138,7 @@ function checkProseEdits(sources, id) {
       checked++;
     }
   }
-  assert.ok(checked, id + ': expected at least one editable prose paragraph');
+  assert.ok(checked || !requireProse, id + ': expected at least one editable prose paragraph');
 }
 
 function checkSources(entry, engine, sources) {
@@ -154,7 +159,9 @@ function checkSources(entry, engine, sources) {
     if (!/\.(?:tex|sty|cls)$/i.test(path)) continue;
     for (const reference of projectDependencies(text)) {
       const name = reference.replace(/^\.\//, '');
-      assert.ok(sources.has(name), `${path} refers to missing project resource: ${reference}`);
+      if (!sources.has(name) && !/^example-image(?:-[a-z])?$/i.test(name)) {
+        assert.fail(`${path} refers to missing project resource: ${reference}`);
+      }
     }
     for (const {path: name} of packageReferences(text)) {
       if (!sources.has(name + '.sty')) packages.add(name);
@@ -178,7 +185,15 @@ test('catalog lists every project directory once and template IDs are unique', (
   assert.equal(new Set(ids).size, ids.length, 'duplicate template id');
   const directories = readdirSync(projects, {withFileTypes: true})
     .filter(entry => entry.isDirectory()).map(entry => entry.name);
-  assert.deepEqual(catalog.templates.map(template => template.id).sort(), directories.sort());
+  const original = catalog.templates.filter(template => !template.directory);
+  const imported = catalog.templates.filter(template => template.directory);
+  assert.deepEqual(original.map(template => template.id).sort(), directories.sort());
+  const importedDirectories = readdirSync(thirdParty, {withFileTypes: true})
+    .filter(entry => entry.isDirectory()).map(entry => entry.name);
+  assert.deepEqual(imported.map(template => template.id).sort(), importedDirectories.sort());
+  for (const template of imported) {
+    assert.equal(template.directory, `templates/third-party/${template.id}`);
+  }
   const license = decoder.decode(readAsset('templates/projects/LICENSE'));
   assert.match(license, /written for Lineae/i, 'project sources require an originality declaration');
   assert.match(license, /CC0[ -]1\.0/i, 'missing CC0 dedication');
@@ -239,18 +254,34 @@ for (const template of catalog.templates) {
     checkMetadata(template);
     if (template.language === 'zh') assert.match(template.name.zh, /\p{Script=Han}/u);
     assert.match(template.version, /^\d+\.\d+\.\d+$/);
-    assert.equal(template.license, 'CC0-1.0', 'license differs from project sources dedication');
+    const imported = Boolean(template.directory);
+    if (imported) {
+      assert.ok(['LPPL-1.3', 'LPPL-1.3c', 'CC-BY-4.0'].includes(template.license), 'unsupported third-party license');
+      assert.ok(template.licenseUrl?.startsWith('https://ctan.org/license/'), 'third-party template requires a license URL');
+      assert.ok(template.source?.author && template.source.package && template.source.version && template.source.file &&
+        template.source.url && template.source.copyright, 'third-party template requires complete source metadata');
+      assert.equal(template.source.modified, false, 'third-party template source must be unmodified');
+      assert.equal(template.translations, undefined, 'third-party templates are not rewritten as translations');
+    } else {
+      assert.equal(template.license, 'CC0-1.0', 'license differs from project sources dedication');
+    }
     assert.equal(template.compatibility?.native, 'verified');
     assert.ok(['full', 'partial', 'unverified'].includes(template.compatibility?.browser));
     checkLocalized(template.compatibility.note, 'compatibility.note');
-    checkPreview(template.preview, 'assets/templates/projects/');
+    checkPreview(template.preview, imported ? 'assets/templates/third-party/' : 'assets/templates/projects/');
 
     const sources = projectSources(template);
-    checkProseEdits(sources, template.id);
+    checkProseEdits(sources, template.id, !imported);
     const packages = checkSources(template.entry, template.engine, sources);
-    const entryComments = sources.get(template.entry).split(/\r?\n/).filter(line => /^\s*%/.test(line)).join('\n');
-    assert.match(entryComments, /Lineae/i, 'entry requires a Lineae source credit');
-    assert.ok(entryComments.includes(template.license), 'entry requires its declared license');
+    if (imported) {
+      const notice = sources.get('NOTICE.txt');
+      assert.ok(notice && notice.includes(template.license) && notice.includes(template.source.url),
+        'third-party template requires a NOTICE.txt with its licence and source URL');
+    } else {
+      const entryComments = sources.get(template.entry).split(/\r?\n/).filter(line => /^\s*%/.test(line)).join('\n');
+      assert.match(entryComments, /Lineae/i, 'entry requires a Lineae source credit');
+      assert.ok(entryComments.includes(template.license), 'entry requires its declared license');
+    }
     assert.deepEqual([...template.dependencies].sort(), [...packages].sort(), 'package/class metadata drifted');
     await testNative(t, template.engine, template.entry, sources);
   });
@@ -277,10 +308,12 @@ test('both editions load their own preview and self-contained sources', async t 
   const {templateEdition,templateLanguages} = await import('../apps/web/src/ui/template-editions.mjs');
   t.mock.method(globalThis, 'fetch', async path => new Response(readAsset(path)));
   for (const template of [...catalog.templates,...singleFiles]) {
-    assert.deepEqual(templateLanguages(template).sort(), ['en','zh'], template.id);
-    const [language] = template.translations;
+    const imported = Boolean(template.directory);
+    const expectedLanguages = imported ? [template.language] : ['en','zh'];
+    assert.deepEqual(templateLanguages(template).sort(), expectedLanguages.sort(), template.id);
+    const [language] = imported ? [template.language] : template.translations;
     const edition = templateEdition(template,language);
-    checkPreview(edition.cover, 'assets/templates/editions/');
+    checkPreview(edition.cover, imported ? 'assets/templates/third-party/' : 'assets/templates/editions/');
     let sources;
     if (template.entry) {
       const project = await loadProjectTemplate(template.id,language);
@@ -294,9 +327,9 @@ test('both editions load their own preview and self-contained sources', async t 
     }
     const entry = template.entry ?? template.filename;
     const text = sources.get(entry);
-    assert.notEqual(text, template.entry ? projectSources(template).get(entry) : await template.loadSource());
+    if (!imported) assert.notEqual(text, template.entry ? projectSources(template).get(entry) : await template.loadSource());
     checkSources(entry,template.engine,sources);
-    checkProseEdits(sources,template.id+'/'+language);
+    checkProseEdits(sources,template.id+'/'+language,!imported);
     if (compile) await t.test(template.id+'/'+language, async subtest => testNative(subtest,template.engine,entry,sources));
   }
 });

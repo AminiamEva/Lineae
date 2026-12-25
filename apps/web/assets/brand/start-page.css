@@ -177,7 +177,13 @@
 #start-page .start-caption:has(.start-official-class) { flex-wrap: wrap; }
 #start-page .start-caption:has(.start-official-class) .start-tile-name { flex: 1 1 min-content; overflow-wrap: break-word; }
 #start-page .start-caption small:has(.start-official-class) { margin-inline-start: auto; text-align: end; }
-#start-page .start-official-class { display: block; color: var(--lineae-accent-ink); font-weight: 500; }
+#start-page .start-official-class {
+  display: block; width: fit-content; margin: 3px 0 0 auto; padding: 1px 6px; border-radius: 999px;
+  background: color-mix(in srgb, var(--lineae-suggestion) 18%, transparent);
+  color: var(--lineae-suggestion);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lineae-suggestion) 45%, transparent);
+  font-weight: 600; line-height: 1.45; white-space: nowrap;
+}
 #start-page .start-library-empty { grid-column: 1/-1; color: var(--lineae-muted); }
 #start-page .start-load { margin-top: 12px; overflow-wrap: anywhere; }
 #start-page .start-library-empty button, #start-page .start-load button { color: var(--lineae-accent-ink); text-decoration: underline; }

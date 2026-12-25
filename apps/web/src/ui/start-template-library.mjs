@@ -152,7 +152,7 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
     field('layout',['版式','Layout'],TEMPLATE_LAYOUTS);
     field('kind',['模板类型','Template type'],{file:['单文件','Single file'],project:['工程','Project']},true);
     field('engine',['编译引擎','Engine'],{lualatex:['LuaLaTeX'],xelatex:['XeLaTeX']},true);
-    field('license',['许可','License'],{'CC0-1.0':['CC0-1.0'],unverified:['未核实','Unverified']},true);
+    field('license',['许可','License'],{'CC0-1.0':['CC0-1.0'],'LPPL-1.3':['LPPL-1.3'],'LPPL-1.3c':['LPPL-1.3c'],unverified:['未核实','Unverified']},true);
     advanced.before(button(t('清空筛选','Reset filters'),clearFilters));
     filters.hidden=!filtersOpen;
     filterButton.setAttribute('aria-expanded',String(filtersOpen));
@@ -433,8 +433,19 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
     row(t('页面','Page'),t(...TEMPLATE_PAPERS[item.paper])+' · '+t(...TEMPLATE_LAYOUTS[item.layout]));
     row(t('使用场景','Uses'),item.scenes.map(id=>t(...TEMPLATE_SCENES[id])).join(t('、',', ')));
     row(t('文件数','Files'),project?item.files.length:1);
-    row(t('许可证','License'),item.license??t('未核实','Unverified'));
-    if(project)row(t('作者与来源','Author and source'),t('Lineae 原创','Lineae original'));
+    const license=document.createElement(item.licenseUrl?'a':'span');
+    license.textContent=item.license??t('未核实','Unverified');
+    if(item.licenseUrl){license.href=item.licenseUrl;license.target='_blank';license.rel='noopener noreferrer';}
+    row(t('许可证','License'),license);
+    if(project){
+      if(item.source){
+        const source=document.createElement('a');
+        source.href=item.source.url;source.target='_blank';source.rel='noopener noreferrer';
+        source.textContent=`${item.source.author} · ${item.source.package} ${item.source.version}`;
+        source.title=item.source.file;
+        row(t('作者与来源','Author and source'),source);
+      }else row(t('作者与来源','Author and source'),t('Lineae 原创','Lineae original'));
+    }
     const name=find('.start-name input'),error=find('.start-name-error');
     name.readOnly=project;
     name.value=project?item.entry:draftName;
