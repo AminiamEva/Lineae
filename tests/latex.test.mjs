@@ -611,6 +611,31 @@ test('imports a figure whose image is wrapped in a center environment', () => {
   assert.equal(again.attrs.caption, '测量面板示例');
 });
 
+test('renders a fixed rule inside a figure and preserves caption edits', () => {
+  const source = ['\\begin{figure}[h]', '\\centering\\rule{4cm}{4cm}', '\\end{figure}'].join('\n');
+  const [node] = importBlocks(source);
+  assert.equal(node.type, 'documentImage');
+  assert.deepEqual(node.attrs.rule, {width: '4cm', height: '4cm'});
+  assert.equal(node.attrs.figure, true);
+  assert.equal(node.attrs.placement, 'h');
+  assert.equal(node.attrs.centered, true);
+  assert.equal(node.attrs.align, 'center');
+  assert.equal(node.attrs.path, '');
+  assert.equal(serialize(node).trim(), source);
+  const captioned = [
+    '\\begin{figure}[htbp]', '\\centering\\rule{3cm}{1cm}',
+    '\\caption{Box}', '\\label{fig:box}', '\\end{figure}',
+  ].join('\n');
+  const [box] = importBlocks(captioned);
+  assert.equal(box.type, 'documentImage');
+  assert.equal(box.attrs.caption, 'Box');
+  assert.equal(box.attrs.label, 'fig:box');
+  assert.equal(serialize(box).trim(), captioned);
+  const edited = structuredClone(box);
+  edited.attrs.caption = 'Changed';
+  assert.equal(serialize(edited), captioned.replace('{Box}', '{Changed}'));
+});
+
 test('parses extended math environments as math blocks', () => {
   for (const environment of [
     ['alignat', '\\begin{alignat}{2}\na&=b & c&=d\n\\end{alignat}'],

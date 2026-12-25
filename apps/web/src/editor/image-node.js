@@ -440,6 +440,11 @@ function wrapCssWidth(value) {
   return pixels===null?cssDimension(value):pixels+'px';
 }
 
+function ruleCssLength(value) {
+  const pixels=texLengthToPx(value);
+  return pixels===null?cssDimension(value):pixels+'px';
+}
+
 export const DocumentImage = Node.create({
   name:'documentImage', group:'block', atom:true, draggable:true,
   addOptions:()=>({resolveAsset:path=>resolveGraphicsAsset(path)}),
@@ -488,7 +493,7 @@ export const DocumentImage = Node.create({
       const dom=document.createElement('figure');
       dom.className='document-image';
       dom.contentEditable='false';
-      if(node.attrs.rule){
+      if(node.attrs.rule&&node.attrs.wrap){
         const {rule,wrapSide,wrapWidth}=node.attrs;
         const wrapConfig=/[pv]/i.test(wrapSide??'')?wrapParameters(editor.state.doc.attrs?.layoutPreamble??''):null;
         const page=editor.view.dom.closest('.document-page');
@@ -522,8 +527,14 @@ export const DocumentImage = Node.create({
       let previewAsset=null,previewURL=null,resourceState='missing',destroyed=false;
       const imageFrame=document.createElement('div');
       imageFrame.className='document-image-frame';
+      const ruleRect=node.attrs.rule?document.createElement('span'):null;
+      if(ruleRect){
+        ruleRect.className='document-fixed-rule';
+        ruleRect.hidden=true;
+      }
       const tikzPreview=document.createElement('div');
       tikzPreview.className='document-image-tikz';
+      if(ruleRect)imageFrame.append(ruleRect);
       imageFrame.append(image,tikzPreview);
       let tikzRendered=null,tikzToken=0;
       tikzPreview.addEventListener('dblclick',event=>{
@@ -804,6 +815,12 @@ export const DocumentImage = Node.create({
 
       const showResourceState=()=>{
         dom.dataset.resourceState=resourceState;
+        if(node.attrs.rule){
+          image.hidden=true;
+          button.hidden=true;
+          resourceStatus.hidden=true;
+          return;
+        }
         image.hidden=resourceState!=='ready';
         button.hidden=resourceState==='ready';
         resourceStatus.hidden=resourceState==='ready'||resourceState==='missing';
@@ -813,6 +830,11 @@ export const DocumentImage = Node.create({
         if(label)localizedLabel(resourceStatus,label[0]+node.attrs.path,label[1]+node.attrs.path);
       };
       const refreshResource=captionOnly=>{
+        if(node.attrs.rule){
+          if(previewURL)URL.revokeObjectURL(previewURL);
+          previewURL=null;previewAsset=null;image.removeAttribute('src');resourceState='ready';
+          return;
+        }
         const asset=captionOnly?null:this.options.resolveAsset(node.attrs.path,editor.state.doc.attrs.layoutPreamble??'');
         const file=asset?.file, key=file??asset?.path??null;
         if(key===previewAsset)return;
@@ -1063,6 +1085,17 @@ export const DocumentImage = Node.create({
         }
         dom.style.border=node.attrs.border ? `${node.attrs.borderWidth||'0.4pt'} solid ${node.attrs.borderColor||'#000000'}` : '';
         dom.style.background=node.attrs.background||'';
+        if(node.attrs.rule&&ruleRect){
+          const width=ruleCssLength(node.attrs.rule.width),height=ruleCssLength(node.attrs.rule.height);
+          dom.dataset.rule='true';
+          ruleRect.hidden=false;
+          ruleRect.style.width=width;ruleRect.style.height=height;
+          imageFrame.style.width=width;imageFrame.style.height=height;imageFrame.style.overflow='visible';
+          image.hidden=true;button.hidden=true;resourceStatus.hidden=true;
+        }else{
+          delete dom.dataset.rule;
+          if(ruleRect)ruleRect.hidden=true;
+        }
         if(!node.attrs.sidecap&&captionPosition==='above') dom.insertBefore(caption,imageFrame);
         else dom.append(caption);
         if(node.attrs.sidecap){
