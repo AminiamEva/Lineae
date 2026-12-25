@@ -1023,6 +1023,8 @@ flyout. Toolbar auto-hide is controlled by interface settings.
   widths/arrangement).
 - **Header/Footer**: page furniture panel (header/footer text, page number,
   rules, odd/even, first page, title/maketitle) — see `header-footer-panel.js`.
+  Leave the page with `Escape`, a click in the document body, or another ribbon
+  tab. The ribbon has no dedicated Close Header & Footer button.
 - Ribbon buttons with `data-shortcut` show shortcut hints and route through
   the same actions as keybindings. Native TeX preview buttons that require a
   verified native range fall back or stay disabled; toolbar actions must not

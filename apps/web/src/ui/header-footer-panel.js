@@ -29,7 +29,7 @@ function stateValue(value) {
     .replace(/\\rightmark\b/g, RIGHTMARK_FIELD);
 }
 
-export function installHeaderFooterPanel({readState, onChange, onClose}) {
+export function installHeaderFooterPanel({readState, onChange}) {
   const panel = document.createElement('div');
   panel.className = 'tools header-footer-tools';
   panel.hidden = true;
@@ -140,18 +140,12 @@ export function installHeaderFooterPanel({readState, onChange, onClose}) {
   const options = document.createElement('div');
   options.className = 'hf-options';
   options.append(switches,scope);
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.className = 'hf-close';
-  label(close,'关闭页眉页脚','Close Header & Footer');
-  close.addEventListener('click',onClose);
   buildRibbonGroups(panel,[
     {id:'hf-options',zh:'页眉页脚设置',en:'Header & footer options',iconName:'layout',body:options},
     {id:'hf-content',zh:'页眉与页脚内容',en:'Header & footer content',iconName:'sourceFile',width:540,body:grid},
     {id:'hf-fields',zh:'动态字段',en:'Dynamic fields',iconName:'title',body:fields},
     {id:'hf-rules',zh:'分隔线',en:'Rules',iconName:'hr',body:rules},
   ],['hf-rules','hf-fields','hf-options','hf-content']);
-  panel.append(close);
 
   let state = null;
   let active = false;
