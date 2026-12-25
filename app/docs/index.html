@@ -619,22 +619,53 @@ def speed(distance, time):
 
 <script>
 (function(){
-  if(!('IntersectionObserver' in window))return;
+  var side=document.querySelector('.side');
   var links=Array.prototype.slice.call(document.querySelectorAll('.side nav a'));
   var sections=links.map(function(a){return document.getElementById(a.getAttribute('href').slice(1));});
-  function setActive(link){
-    for(var i=0;i<links.length;i++)links[i].removeAttribute('aria-current');
-    if(link)link.setAttribute('aria-current','true');
+  var active=null;
+  var ticking=false;
+  function reveal(link){
+    if(!side||!link||side.scrollHeight<=side.clientHeight+1)return;
+    var sideBox=side.getBoundingClientRect();
+    var linkBox=link.getBoundingClientRect();
+    var pad=8;
+    if(linkBox.top<sideBox.top+pad)side.scrollTop-=sideBox.top+pad-linkBox.top;
+    else if(linkBox.bottom>sideBox.bottom-pad)side.scrollTop+=linkBox.bottom-(sideBox.bottom-pad);
   }
-  var observer=new IntersectionObserver(function(){
+  function setActive(link){
+    if(link===active){
+      if(link)reveal(link);
+      return;
+    }
+    if(active)active.removeAttribute('aria-current');
+    active=link||null;
+    if(active){
+      active.setAttribute('aria-current','true');
+      reveal(active);
+    }
+  }
+  function currentLink(){
     var index=0;
     for(var i=0;i<sections.length;i++){
       if(sections[i]&&sections[i].getBoundingClientRect().top<=90)index=i;
     }
     if(window.innerHeight+window.scrollY>=document.documentElement.scrollHeight-2)index=sections.length-1;
-    setActive(links[index]);
-  },{rootMargin:'-70px 0px -55% 0px'});
-  sections.forEach(function(el){if(el)observer.observe(el);});
+    return links[index]||null;
+  }
+  function update(){
+    ticking=false;
+    setActive(currentLink());
+  }
+  function requestUpdate(){
+    if(ticking)return;
+    ticking=true;
+    requestAnimationFrame(update);
+  }
+  window.addEventListener('scroll',requestUpdate,{passive:true});
+  window.addEventListener('resize',requestUpdate);
+  window.addEventListener('hashchange',requestUpdate);
+  window.addEventListener('load',requestUpdate);
+  update();
 })();
 </script>
 </body>

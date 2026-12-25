@@ -8,12 +8,13 @@ import {parseDocument} from '../apps/web/latex/document.mjs';
 import {loadEnvironmentDefinitions} from '../apps/web/latex/environment-definitions.mjs';
 import {bodyColorContext,colorContext} from '../apps/web/latex/colors.mjs';
 import {importBlocks,serialize} from '../apps/web/src/editor/latex-codec.js';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
 
 const fixtures=resolve('tests/fixtures/chinese');
 const have=(command,args)=>{
   try{execFileSync(command,args,{stdio:'ignore'});return true;}catch{return false;}
 };
-const ready=have('xelatex',['--version'])&&have('pdftotext',['-v']);
+const ready=have('xelatex',['--version'])&&have(pdftotextBinary(),['-v']);
 const run=(command,args,cwd)=>execFileSync(command,args,{cwd,encoding:'utf8',
   stdio:['ignore','pipe','pipe'],timeout:120000,maxBuffer:32*1024*1024});
 const decodeXml=text=>String(text).replace(/&lt;/g,'<').replace(/&gt;/g,'>')
@@ -61,7 +62,7 @@ test('XeLaTeX threeparttable caption, body and notes share one measured width',{
   try{
     const source=readFileSync(join(fixtures,'block-2d-threeparttable.tex'),'utf8');
     const pdf=compile(root,'threeparttable',source);
-    run('pdftotext',['-bbox',pdf,join(root,'threeparttable.xhtml')],root);
+    run(pdftotextBinary(),['-bbox',pdf,join(root,'threeparttable.xhtml')],root);
     const pages=parseBbox(readFileSync(join(root,'threeparttable.xhtml'),'utf8'));
     assert.equal(pages.length,1);
     const words=pages[0].words;
@@ -107,7 +108,7 @@ test('XeLaTeX threeparttable caption, body and notes share one measured width',{
     assert.ok(edited);
     const full=source.replace(table.attrs.threeparttable.source,edited);
     const editedPdf=compile(root,'threeparttable-edited',full);
-    run('pdftotext',['-bbox',editedPdf,join(root,'edited.xhtml')],root);
+    run(pdftotextBinary(),['-bbox',editedPdf,join(root,'edited.xhtml')],root);
     const editedWords=parseBbox(readFileSync(join(root,'edited.xhtml'),'utf8'))[0].words;
     const editedCell=find(editedWords,'改过的单元格');
     const editedNote=find(editedWords,'改过的注释');
@@ -124,7 +125,7 @@ test('XeLaTeX threeparttable tabularx target width bounds caption and notes',{
   try{
     const source=readFileSync(join(fixtures,'block-2d-threeparttable-tabularx.tex'),'utf8');
     const pdf=compile(root,'threeparttable-tabularx',source);
-    run('pdftotext',['-bbox',pdf,join(root,'tabularx.xhtml')],root);
+    run(pdftotextBinary(),['-bbox',pdf,join(root,'tabularx.xhtml')],root);
     const words=parseBbox(readFileSync(join(root,'tabularx.xhtml'),'utf8'))[0].words;
     const caption=find(words,'Table');
     const cell=find(words,'中文单元格');

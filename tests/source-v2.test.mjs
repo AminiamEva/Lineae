@@ -67,7 +67,22 @@ test('nested environments fold and mismatches are diagnosed; literal bodies are 
   const result=scanLatex('\\begin{document}\n\\begin{itemize}\n\\item {x}\n\\end{itemize}\n\\end{document}');
   assert.equal(result.folds.length,2);assert.deepEqual(result.errors,[]);
   assert.ok(scanLatex('\\begin{align}\nx').errors.length);
+  const mismatch=scanLatex('\\begin{equation}\nx = \\frac{1}{2}\n\\end{align}\n').errors;
+  assert.equal(mismatch.length,1);
+  assert.equal(mismatch[0].code,'environment-mismatch');
+  assert.equal(mismatch[0].related[0].from,0);
+  assert.deepEqual(scanLatex('\\begin{itemize}\n\\item a\n\\end{enumerate}\n\\end{itemize}\n').errors.map(entry=>entry.code),['environment-mismatch']);
   assert.deepEqual(scanLatex('\\begin{verbatim}\n{ % \\begin{x}\n\\end{verbatim}').errors,[]);
+  assert.deepEqual(scanLatex('\\newenvironment{example}\n  {\\begin{quote}}\n  {\\end{quote}}\n').errors,[]);
+  assert.deepEqual(scanLatex('\\verb|{unbalanced $ text|\n').errors,[]);
+  assert.equal(scanLatex('\\label sec:one\n').errors[0].code,'missing-argument');
+  assert.equal(scanLatex('\\section[Introduction\n').errors[0].code,'unclosed-optional');
+  assert.equal(scanLatex('\\begin{document}\n\\item x\n\\end{document}\n').errors[0].code,'misplaced-item');
+  assert.equal(scanLatex('\\begin{document}\nA & B\n\\end{document}\n').errors[0].code,'misplaced-alignment');
+  assert.deepEqual(scanLatex('\\begin{document}\n\\begin{itemize}\\item x\\end{itemize}\n\\begin{tabular}{c}A & B\\end{tabular}\n\\end{document}\n').errors,[]);
+  assert.equal(scanLatex('\\begin{equation}\n$x$\n\\end{equation}\n').errors[0].code,'math-nesting');
+  assert.equal(scanLatex('\\begin{document}\n\\begin{document}\n\\end{document}\n').errors[0].code,'duplicate-document');
+  assert.equal(scanLatex('{\\bf bold}').diagnostics[0].code,'deprecated-command');
   assert.equal(commentAt('\\% text % comment'),8);
 });
 test('syntax diagnostics point to live tokens and leave literal examples alone',()=>{
@@ -89,6 +104,33 @@ test('syntax diagnostics point to live tokens and leave literal examples alone',
   assert.equal(entries[0].from,text.lastIndexOf('\\label{x}'));
   assert.deepEqual(scanLatex('\\begin{document} $$a$$ \\(x\\) \\end{document}\n% note\n').diagnostics,[]);
   assert.deepEqual(scanLatex('$x').errors.map(e=>e.from),[0]);
+});
+test('incremental scan matches a full rescan after local edits',()=>{
+  const original='\\begin{document}\nHello world.\n\\begin{itemize}\n\\item A\n\\end{itemize}\n\\end{document}\n';
+  const first=scanLatex(original);
+  const edited=original.replace('Hello world.','Hello brave world.');
+  const incremental=scanLatex(edited, first);
+  const full=scanLatex(edited);
+  assert.deepEqual(incremental.diagnostics, full.diagnostics);
+  assert.deepEqual(incremental.folds, full.folds);
+  const broken=edited.replace('\\end{itemize}','\\end{enumerate}');
+  assert.deepEqual(scanLatex(broken, incremental).diagnostics, scanLatex(broken).diagnostics);
+  const braced=broken.replace('Hello brave world.','Hello {brave world.');
+  assert.deepEqual(scanLatex(braced, scanLatex(broken)).diagnostics, scanLatex(braced).diagnostics);
+  let typed=scanLatex('');
+  for(const char of '\\begin{ite') typed=scanLatex((typed.text??'')+char, typed);
+  const completed='\\begin{itemize}\n    \n\\end{itemize}';
+  assert.deepEqual(scanLatex(completed, typed).folds, scanLatex(completed).folds);
+  assert.deepEqual(scanLatex(completed, typed).diagnostics, scanLatex(completed).diagnostics);
+  const replacements=['\\begin{align}','\\begin{align}\n    \n\\end{align}','\\begin{enum}','\\begin{enum}\n\\end{enum}',
+    '\\begin{enumerate}\n    \n\\end{enumerate}','\\begin{itemize}\n    \\item x','\\begin{itemize}\n    \\item x\n\\end{itemize}'];
+  let previous=scanLatex('');
+  for(const text of replacements){
+    const incremental=scanLatex(text, previous), full=scanLatex(text);
+    assert.deepEqual(incremental.folds, full.folds, text);
+    assert.deepEqual(incremental.diagnostics, full.diagnostics, text);
+    previous=incremental;
+  }
 });
 function complete(text) {
   const state=EditorState.create({doc:text,extensions:latexAssist()});

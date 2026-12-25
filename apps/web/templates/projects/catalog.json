@@ -65,6 +65,117 @@
       ]
     },
     {
+      "id": "elsevier-journal-en",
+      "name": {
+        "zh": "Elsevier 期刊投稿",
+        "en": "Elsevier Journal"
+      },
+      "category": "papers",
+      "description": {
+        "zh": "使用 elsarticle 单栏预印本格式，含作者单位、摘要、关键词、测量数据表与参考文献。",
+        "en": "Single-column elsarticle preprint with affiliations, abstract, keywords, measurements and references."
+      },
+      "language": "en",
+      "engine": "xelatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "officialClass": "elsarticle",
+      "dependencies": [
+        "elsarticle"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/elsevier-journal-en.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "partial",
+        "note": {
+          "zh": "使用 XeLaTeX 编译，需安装 elsarticle。请在源码模式修改作者信息，并在编译后的 PDF 中核对版式。",
+          "en": "Compile with XeLaTeX and elsarticle installed. Edit author details in Source and check the layout in the compiled PDF."
+        }
+      },
+      "tags": [
+        "期刊",
+        "投稿",
+        "论文",
+        "journal",
+        "submission",
+        "official class",
+        "官方文档类",
+        "爱思唯尔",
+        "preprint",
+        "预印本"
+      ],
+      "subcategory": "journal-conference-preprints",
+      "scenes": [
+        "research",
+        "publishing"
+      ],
+      "paper": "a4",
+      "layout": "single",
+      "translations": [
+        "zh"
+      ]
+    },
+    {
+      "id": "ieee-journal-en",
+      "name": {
+        "zh": "IEEE 期刊投稿",
+        "en": "IEEE Journal"
+      },
+      "category": "papers",
+      "description": {
+        "zh": "使用 IEEEtran 期刊双栏格式，含作者脚注、摘要、索引词、编号公式与参考文献。",
+        "en": "Two-column IEEEtran journal article with an author footnote, abstract, index terms, numbered equation and references."
+      },
+      "language": "en",
+      "engine": "xelatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "officialClass": "IEEEtran",
+      "dependencies": [
+        "IEEEtran",
+        "fontspec"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/ieee-journal-en.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "partial",
+        "note": {
+          "zh": "使用 XeLaTeX 编译，需安装 IEEEtran 和 TeX Gyre Termes 字体。请在源码模式修改作者脚注，并在编译后的 PDF 中核对双栏版式。",
+          "en": "Compile with XeLaTeX, IEEEtran and TeX Gyre Termes. Edit the author footnote in Source and check both columns in the compiled PDF."
+        }
+      },
+      "tags": [
+        "期刊",
+        "投稿",
+        "论文",
+        "journal",
+        "submission",
+        "official class",
+        "官方文档类",
+        "Transactions",
+        "双栏",
+        "two-column"
+      ],
+      "subcategory": "journal-conference-preprints",
+      "scenes": [
+        "research",
+        "publishing"
+      ],
+      "paper": "letter",
+      "layout": "double",
+      "translations": [
+        "zh"
+      ]
+    },
+    {
       "id": "cs-lab-report",
       "name": {
         "zh": "计算机实验报告",

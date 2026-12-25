@@ -37,27 +37,27 @@ export function setSerializationClass(name) { serializationClass = (name || 'art
 // the blank line before the next block (or the environment's trailer), but
 // source-backed spans exclude it, so the parent restores it when missing.
 const BLOCK_PARENTS = new Set(['doc','multiColumn','blockquote','theoremBlock','listItem']);
-function inlineSource(children,index){
+function inlineSource(children,index,options){
   const child=children[index];
   if(child.marks?.some(mark=>mark.type==='typedSpace') && child.text===' '){
     const left=children[index-1]?.text??'',right=children[index+1]?.text??'';
     // Keep a literal separator where ordinary source whitespace survives.
     // A pair of CJK glyphs can discard that separator under CJKspace=false.
     if(/[A-Za-z0-9]$/.test(left)&&/^\S/u.test(right) || /\S$/u.test(left)&&/^[A-Za-z0-9]/.test(right)){
-      return serialize({...child,marks:child.marks.filter(mark=>mark.type!=='typedSpace')});
+      return serialize({...child,marks:child.marks.filter(mark=>mark.type!=='typedSpace')},options);
     }
   }
-  return serialize(child);
+  return serialize(child,options);
 }
-function styledInline(children,depth=0){
+function styledInline(children,depth=0,options){
   let source='';
   for(let index=0;index<children.length;){
     const style=children[index].marks?.find(mark=>mark.type==='latexStyle')?.attrs.stack?.[depth];
-    if(!style){source+=inlineSource(children,index++);continue;}
+    if(!style){source+=inlineSource(children,index++,options);continue;}
     const id=JSON.stringify(style);
     let end=index+1;
     while(end<children.length&&JSON.stringify(children[end].marks?.find(mark=>mark.type==='latexStyle')?.attrs.stack?.[depth])===id)end++;
-    source+=style.before+styledInline(children.slice(index,end),depth+1)+style.after;
+    source+=style.before+styledInline(children.slice(index,end),depth+1,options)+style.after;
     index=end;
   }
   return source;
@@ -66,13 +66,13 @@ function styledInline(children,depth=0){
 // EOLs at block boundaries: a Raw child keeps its inner bytes but not edge
 // runs the re-import would re-attribute to the separator (that drift made a
 // canonical document stop being a parse fixpoint).
-function canonicalChild(parent,child,index,children) {
+function canonicalChild(parent,child,index,children,options) {
   // Only a paragraph break node needs the cell-safe command. A literal
   // double backslash inside a drawing or formula belongs to that environment.
   const cellBreaks=child.type==='paragraph'&&['tableCell','tableHeader'].includes(parent.type)&&
     child.content?.some(node=>node.type==='hardBreak');
   let value = cellBreaks ? serialize({...child,content:child.content.map(node=>
-    node.type==='hardBreak'?{...node,attrs:{source:'\\newline '}}:node)}) : inlineSource(children,index);
+    node.type==='hardBreak'?{...node,attrs:{source:'\\newline '}}:node)},options) : inlineSource(children,index,options);
   // These containers trim TeX separators around each item/cell. Protect
   // literal paragraph-end spaces without rewriting ordinary source paragraphs.
   if (child.type==='paragraph' && ['listItem','descriptionItem','tableCell','tableHeader'].includes(parent.type) &&
@@ -269,9 +269,9 @@ export function paragraphTerminator(value) {
 
 export function serialize(node, options) {
   const content = (node.content??[]).some(child=>child.marks?.some(mark=>mark.type==='latexStyle'))
-    ? styledInline(node.content)
+    ? styledInline(node.content,0,options)
     : (node.content ?? []).map((child,index,children) => {
-    const value=canonicalChild(node,child,index,children);
+    const value=canonicalChild(node,child,index,children,options);
     if(options?.explicitParagraphs && node.type==='doc' && child.type==='paragraph' &&
         children[index+1]?.type==='paragraph')return paragraphTerminator(value);
     return value;
@@ -313,16 +313,36 @@ export function serialize(node, options) {
       if (mark.type === 'boxed') value = '\\fbox{' + value + '}';
       if (mark.type === 'circled') value = '\\textcircled{' + value + '}';
       if (mark.type === 'textStyle') {
+        const backgroundColor = mark.attrs.backgroundColor ?? '';
+        const backgroundValid = /^#[\da-f]{6}$/i.test(backgroundColor);
+        const soul = mark.attrs.backgroundColorCommand === 'soul' || mark.attrs.backgroundColorCommand === 'soul-bare';
+        let styled = value;
+        if (soul && backgroundValid) {
+          const name = xcolorBaseName(backgroundColor) === mark.attrs.backgroundColorName
+            ? mark.attrs.backgroundColorName : null;
+          if (mark.attrs.backgroundColorCommand === 'soul-bare' &&
+              backgroundColor.toLowerCase() === '#ffff00' && !mark.attrs.backgroundColorDefinedName)
+            styled = '\\hl{' + styled + '}';
+          else if (name)
+            styled = '{\\sethlcolor{' + name + '}\\hl{' + styled + '}}';
+          else {
+            const defined = mark.attrs.backgroundColorDefinedName || 'lineaehl';
+            styled = '{\\definecolor{' + defined + '}{HTML}{' + backgroundColor.slice(1) +
+              '}\\sethlcolor{' + defined + '}\\hl{' + styled + '}}';
+          }
+        }
         if (/^#[\da-f]{6}$/i.test(mark.attrs.color ?? '')) {
           const name = xcolorBaseName(mark.attrs.color) === mark.attrs.colorName ? mark.attrs.colorName : null;
-          value = (name ? '\\textcolor{' + name + '}' : '\\textcolor[HTML]{' + mark.attrs.color.slice(1) + '}') + '{' + value + '}';
+          styled = (name ? '\\textcolor{' + name + '}' : '\\textcolor[HTML]{' + mark.attrs.color.slice(1) + '}')
+            + '{' + styled + '}';
         }
-        if (/^#[\da-f]{6}$/i.test(mark.attrs.backgroundColor ?? '')) {
-          const name = xcolorBaseName(mark.attrs.backgroundColor) === mark.attrs.backgroundColorName
+        if (backgroundValid && !soul) {
+          const name = xcolorBaseName(backgroundColor) === mark.attrs.backgroundColorName
             ? mark.attrs.backgroundColorName : null;
-          value = (name ? '\\colorbox{' + name + '}' : '\\colorbox[HTML]{' + mark.attrs.backgroundColor.slice(1) + '}')
-            + '{' + value + '}';
+          styled = (name ? '\\colorbox{' + name + '}' : '\\colorbox[HTML]{' + backgroundColor.slice(1) + '}')
+            + '{' + styled + '}';
         }
+        value = styled;
         const size=Number.parseFloat(mark.attrs.fontSize);
         if(size>=4 && size<=72)value='{\\fontsize{'+size+'}{'+Math.ceil(size*1.2)+'}\\selectfont '+value+'}';
         const family={
@@ -513,13 +533,17 @@ export function serialize(node, options) {
         const body = labelRun ? (node.attrs.labelBefore ? labelRun + latex : latex + labelRun) : latex;
         return '\\begin{' + delimiter + '}' + body + '\\end{' + delimiter + '}\n\n';
       }
-      return !delimiter && (displayEnvironment(latex) || subequationsParts(latex))
-        ? alignmentLabel(latex,node.attrs.labelRow,node.attrs.label) + '\n\n' : '\\[' + latex + '\\]\n\n';
+      if(!delimiter && (displayEnvironment(latex) || subequationsParts(latex)))
+        return alignmentLabel(latex,node.attrs.labelRow,node.attrs.label) + '\n\n';
+      return options?.multilineDisplay
+        ? '\\[\n' + latex + '\n\\]\n\n'
+        : '\\[' + latex + '\\]\n\n';
     }
     case 'math': {
       const latex = canonicalMathLatex(withoutPlaceholders(node.attrs.latex));
       const prefix=node.attrs.breakBefore?'\\newline\n':'';
       if (node.attrs.delimiter === 'math') return prefix + '\\begin{math}' + latex + '\\end{math}';
+      if (/^\\ensuremath[ \t]*\{$/.test(node.attrs.delimiter)) return prefix + node.attrs.delimiter + latex + '}';
       if (node.attrs.delimiter === '\\(') return prefix + '\\(' + latex + '\\)';
       return prefix + (node.attrs.display ? '\\[' + latex + '\\]' : '$' + inlineMathBody(latex,'$') + '$');
     }

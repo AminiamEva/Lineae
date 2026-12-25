@@ -9,6 +9,7 @@ import {loadEnvironmentDefinitions} from '../apps/web/latex/environment-definiti
 import {colorContext} from '../apps/web/latex/colors.mjs';
 import {importBlocks, serialize} from '../apps/web/src/editor/latex-codec.js';
 import {richSourceChanges, sourceProjection} from '../apps/web/src/editor/source-sync.js';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
 
 const fixture = readFileSync(
   new URL('./fixtures/xelatex-3d/acceptance/all-supported.tex', import.meta.url), 'utf8');
@@ -16,7 +17,7 @@ const has = (command, args) => {
   try { execFileSync(command, args, {stdio: 'ignore'}); return true; }
   catch (error) { return error.code !== 'ENOENT' && error.code !== 'EACCES'; }
 };
-const available = has('xelatex', ['--version']) && has('pdftotext', ['-v']);
+const available = has('xelatex', ['--version']) && has(pdftotextBinary(), ['-v']);
 function compile(name, source) {
   const dir = mkdtempSync(join(tmpdir(), 'lineae-3d-accept-'));
   try {
@@ -27,7 +28,7 @@ function compile(name, source) {
     });
     const pdf = join(dir, name + '.pdf');
     assert.ok(existsSync(pdf), name + '.pdf');
-    execFileSync('pdftotext', ['-bbox', pdf, join(dir, name + '.xhtml')], {encoding: 'utf8'});
+    execFileSync(pdftotextBinary(), ['-bbox', pdf, join(dir, name + '.xhtml')], {encoding: 'utf8'});
     const xhtml = readFileSync(join(dir, name + '.xhtml'), 'utf8');
     return [...xhtml.matchAll(
       /<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]*)<\/word>/g)]

@@ -1681,6 +1681,19 @@ export function installParagraphLayout(editor,profile){
     // The formula edit changes no document positions. Keeping the line decorations
     // until remeasurement prevents ProseMirror from remounting its active field.
     if(tr.getMeta('lineae-math-field-input')||tr.mapping.maps.every(map=>map===StepMap.empty))return mapped;
+    // Appending text cannot invalidate a break inside the preceding run.
+    // Keep those breaks until the new plan replaces them, including when
+    // word wrapping adds a mark in the same input transaction.
+    const first=tr.steps[0];
+    if(profile.engine==='lualatex' && first instanceof ReplaceStep && first.from===first.to &&
+        first.slice.content.content.every(node=>node.isText) &&
+        tr.mapping.maps.every((map,i)=>!i||map===StepMap.empty)){
+      const at=tr.before.resolve(first.from);
+      if(at.parent.type.name==='paragraph' && at.pos===at.end()){
+        lastSignature='';
+        return mapped;
+      }
+    }
     // Retain measured lines for text deletions and text edits beside MathLive.
     // The next layout can replace all line geometry together.
     if(tr.steps.length===1){
@@ -2421,6 +2434,17 @@ export function installParagraphLayout(editor,profile){
           ? nativeProseLinePlan(paragraph,native.pages,items)
           : optimumParagraph(items,(line,afterForced)=>naturalTableCell?1e6:widthAt(line)-(verseBreakIndent&&afterForced?lineIndent(0):lineIndent(line)),{...wrapOptions,ragged,texFinalPass:profile.texFinalPass,emergencyStretch:scoped.emergency?texDimension(scoped.emergency,parseFloat(style.fontSize)):0});
         if(!plan){if(active.length)consume(estimate());return;}
+        // TeX may ship an unavoidable overfull line. Keep unbreakable text
+        // reachable in the editor without adding breaks to imported source.
+        if(!paragraph && profile.texFinalPass && !naturalTableCell && plan.lines.some(line=>{
+          if(line.natural<=line.width || line.ratio!==-1)return false;
+          let excess=line.natural-line.width;
+          for(let i=line.start;i<line.end;i++)excess-=items[i].shrink??0;
+          return excess>1;
+        })){
+          if(active.length)consume(estimate());
+          return;
+        }
         // The token stream ends with infinite glue and a forced penalty. If the
         // optimizer leaves them on a trailing line with no text, rendering a
         // break widget there makes ProseMirror append a separator/trailing <br>,

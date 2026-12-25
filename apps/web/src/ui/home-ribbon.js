@@ -447,14 +447,9 @@ export function buildHomeRibbon(panel,{actions = {},documentClass = 'article'} =
   fontActions.append(refs.subscript,refs.superscript);
   refs.clearFormatting = button({iconName:'clearFormat',zh:'清除格式',en:'Clear formatting',hintZh:'清除选区上的字符格式',hintEn:'Clear character formatting from the selection',action:run('clearFormatting')});
   fontActions.append(refs.clearFormatting);
-  const highlight = button({iconName:'highlight',zh:'文本突出显示',en:'Text highlight',hintZh:'给选区添加荧光笔底色',hintEn:'Apply a highlighter colour to the selection',action:run('highlight') ? () => run('highlight')('yellow') : undefined});
-  refs.highlight = splitControl(fontActions,highlight,[
-    {zh:'无突出显示',en:'No highlight',action:run('highlight') ? () => run('highlight')(null) : undefined},
-    {zh:'黄色',en:'Yellow',action:run('highlight') ? () => run('highlight')('#fff3a3') : undefined},
-    {zh:'浅绿',en:'Light green',action:run('highlight') ? () => run('highlight')('#b8f2c9') : undefined},
-    {zh:'浅蓝',en:'Light blue',action:run('highlight') ? () => run('highlight')('#bfe4ff') : undefined},
-    {zh:'浅粉',en:'Light pink',action:run('highlight') ? () => run('highlight')('#ffd1dc') : undefined},
-  ]);
+  const highlight = button({iconName:'highlight',zh:'文本突出显示',en:'Text highlight',hintZh:'给选区添加荧光笔底色',hintEn:'Apply a highlighter colour to the selection',action:run('highlight') ? event => run('highlight')(event) : undefined});
+  refs.highlight = highlight;
+  fontActions.append(highlight);
   const colorSlot = document.createElement('span');
   colorSlot.className = 'rb-color-slot';
   fontActions.append(colorSlot);

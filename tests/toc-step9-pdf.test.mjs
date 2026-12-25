@@ -13,6 +13,8 @@ import { fileURLToPath } from 'node:url';
 import { parseDocument } from '../apps/web/latex/document.mjs';
 import { importBlocks } from '../apps/web/latex/blocks.mjs';
 import { buildTocModel, buildLofModel, buildLotModel } from '../apps/web/latex/toc-model.mjs';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
+import {withTocloftTaggingFirstaid} from './tocloft-tagging.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -28,6 +30,7 @@ const texBin = (() => {
   } catch { return null; }
 })();
 const tool = name => {
+  if (name === 'pdftotext' || name === 'pdffonts' || name === 'pdfinfo') return popplerBinary(name);
   const candidate = texBin ? join(texBin, process.platform === 'win32' ? name + '.exe' : name) : null;
   return candidate && existsSync(candidate) ? candidate : name;
 };
@@ -243,7 +246,7 @@ test('XeLaTeX reference: tocloft per-list dotsep, no page numbers and no leader'
 }, () => {
   const dir = mkdtempSync(join(tmpdir(), 'lineae-step9-tocloft-'));
   try {
-    writeFileSync(join(dir, 'main.tex'), readFileSync(fixtures.tocloft));
+    writeFileSync(join(dir, 'main.tex'), withTocloftTaggingFirstaid(readFileSync(fixtures.tocloft, 'utf8')));
     copyFileSync(logo, join(dir, 'logo.png'));
     const hashes = [];
     for (let pass = 1; pass <= 3; pass++) {

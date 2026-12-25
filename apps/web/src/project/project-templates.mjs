@@ -24,6 +24,7 @@ import {t} from '../ui/i18n.mjs';
  * @property {string} entry
  * @property {string} version
  * @property {string} license
+ * @property {string} [officialClass] Publisher-approved document class used by this original example.
  * @property {string[]} dependencies
  * @property {string[]} files
  * @property {string} preview

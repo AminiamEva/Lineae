@@ -196,7 +196,13 @@ export function createCaretMotion(view, page) {
     const layoutStable = lastZoom === null || lastZoom === zoom;
     // During a typing burst, retarget the short glide from the painted caret.
     const editDuration = composition ? 115 : rapidEdit ? 45 : 100;
-    const timing = animated && layoutStable && intent && (moves || pulse || (selectionChanged && (lastZoom === zoom || from))) ? {
+    // A selected blank line is painted as a single narrow band. Gliding
+    // independently from that band leaves the caret on the previous row,
+    // especially when reversing a drag or shrinking through the anchor.
+    const blankEndpoint = !editing && selectionChanged &&
+      native?.focusNode?.firstElementChild?.matches('br.ProseMirror-trailingBreak:only-child') &&
+      !native.focusNode.textContent;
+    const timing = animated && layoutStable && intent && !blankEndpoint && (moves || pulse || (selectionChanged && (lastZoom === zoom || from))) ? {
       duration: editing ? editDuration : Math.min(150, 105 + distance * .12),
       easing: editing ? EDIT_EASING : MOVE_EASING,
       fill: 'backwards',

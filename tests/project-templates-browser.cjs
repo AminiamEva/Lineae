@@ -107,6 +107,13 @@ const server=createServer(async(req,res)=>{
     await start.locator('[data-start-action=library]').click();
     assert.equal(await start.locator('h1').textContent(),'Template library');
     await templates.first().waitFor();
+    const badgeFor=id=>start.locator('[data-template-id="'+id+'"] .start-caption small .start-official-class');
+    for(const [id,cls] of [['elsevier-journal-en','elsarticle'],['ieee-journal-en','IEEEtran']]){
+      const badge=badgeFor(id);
+      assert.equal(await badge.textContent(),'Official class');
+      assert.equal(await badge.getAttribute('title'),cls);
+    }
+    assert.equal(await badgeFor('academic-paper-zh').count(),0);
     for(const scheme of ['dark','light']){
       await applySystemAppearance(page,scheme);
       await checkWordmark(start,scheme);

@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -34,6 +35,7 @@ const texBin = (() => {
   } catch { return null; }
 })();
 function tool(name) {
+  if (name === 'pdftotext' || name === 'pdffonts' || name === 'pdfinfo') return popplerBinary(name);
   const candidate = texBin ? join(texBin, process.platform === 'win32' ? `${name}.exe` : name) : null;
   return candidate && existsSync(candidate) ? candidate : name;
 }
@@ -75,7 +77,21 @@ function decodeXml(text) {
 }
 
 function attributes(source) {
-  return Object.fromEntries([...source.matchAll(/([A-Za-z]+)="([^"]*)"/g)].map(match => [match[1], match[2]]));
+  return Object.fromEntries([...source.matchAll(/([^\s=]+)="([^"]*)"/g)].map(match => [match[1], match[2]]));
+}
+function fillNone(attrs) {
+  return attrs.fill === 'none' || /fill:none/.test(attrs.style || '');
+}
+function strokeWidth(attrs) {
+  return Number(attrs['stroke-width'] ?? /stroke-width:([\d.]+)/.exec(attrs.style || '')?.[1] ?? 0);
+}
+function strokeColor(attrs) {
+  const color = attrs.stroke ?? /stroke:(rgb\([^)]*\))/.exec(attrs.style)?.[1] ?? null;
+  return color ? color.replace(/\s+/g, '') : null;
+}
+function fillInk(attrs) {
+  return /fill:rgb\(([\d.]+)%,([\d.]+)%,([\d.]+)%\)/.exec(attrs.style ?? '')
+    || /rgb\(([\d.]+)%,\s*([\d.]+)%,\s*([\d.]+)%\)/.exec(attrs.fill ?? '');
 }
 
 function groupLines(words) {
@@ -287,7 +303,7 @@ function parseRules(pdf, pageCount, outDir, name, panels, diagonals) {
     for (const match of svg.matchAll(/<path\b([^>]*)\/>/g)) {
       const attrs = attributes(match[1]);
       if(panels&&!attrs.transform&&attrs.d){
-        const ink=/fill:rgb\(([\d.]+)%,([\d.]+)%,([\d.]+)%\)/.exec(attrs.style??'');
+        const ink=fillInk(attrs);
         const points=/^M\s+([\d.]+)\s+([\d.]+)\s+L\s+([\d.]+)\s+([\d.]+)\s+L\s+([\d.]+)\s+([\d.]+)\s+L\s+([\d.]+)\s+([\d.]+)\s+Z/.exec(attrs.d.trim());
         if(ink&&points){
           const [x1,y1,x2,y2,x3,y3,x4,y4]=points.slice(1).map(Number);
@@ -297,7 +313,7 @@ function parseRules(pdf, pageCount, outDir, name, panels, diagonals) {
           }
         }
       }
-      if (!/fill:none/.test(attrs.style || '') || !attrs.d || !attrs.transform) continue;
+      if (!fillNone(attrs) || !attrs.d || !attrs.transform) continue;
       const matrix = /matrix\(([^)]+)\)/.exec(attrs.transform);
       const d = /^M\s+(-?[\d.]+)\s+(-?[\d.]+)\s+L\s+(-?[\d.]+)\s+(-?[\d.]+)$/.exec(attrs.d.trim());
       if (!matrix || !d) continue;
@@ -308,11 +324,11 @@ function parseRules(pdf, pageCount, outDir, name, panels, diagonals) {
       const xLine = a * x1 + c * y1 + e;
       const xLine2 = a * x2 + c * y2 + e;
       const yLine2 = b * x2 + d0 * y2 + f;
-      const width=Number(/stroke-width:([\d.]+)/.exec(attrs.style || '')?.[1] || 0)*Math.abs(a);
+      const width=strokeWidth(attrs)*Math.abs(a);
       const dashedTable=/^block-2d-(?:arydshln|combinations)/.test(name);
       if (Math.abs(yLine-yLine2) > (dashedTable?.001:1)) {
         if(diagonals)diagonalPaths.push({x:xLine,y:yLine,x2:xLine2,y2:yLine2,width,
-          color:(/stroke:(rgb\([^)]*\))/.exec(attrs.style)?.[1]??null)});
+          color:strokeColor(attrs)});
         continue;
       }
       rules.push({
@@ -320,7 +336,7 @@ function parseRules(pdf, pageCount, outDir, name, panels, diagonals) {
         xMax: Number(Math.max(xLine, xLine2).toFixed(3)),
         y: Number(yLine.toFixed(3)),
         width: Number(width.toFixed(3)),
-        ...(panels&&{color:(/stroke:(rgb\([^)]*\))/.exec(attrs.style)?.[1]??null)}),
+        ...(panels&&{color:strokeColor(attrs)}),
       });
     }
     if(name==='block-2d-slashbox'){
@@ -427,7 +443,7 @@ function main() {
     console.error('xelatex not found; install a fixed TeX Live with ctex/xeCJK.');
     process.exit(1);
   }
-  if (!hasCommand('pdftotext', ['-v'])) {
+  if (!hasCommand(pdftotextBinary(), ['-v'])) {
     console.error('pdftotext not found; install poppler-utils.');
     process.exit(1);
   }

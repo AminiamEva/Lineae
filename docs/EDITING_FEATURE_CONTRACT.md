@@ -163,23 +163,27 @@ XeLaTeX rich editing.
 | Small caps (`toggleSmallCaps`, `sc`) | `\textsc{...}`. |
 | Inline code (`toggleCode`) | `\texttt{...}` when exported; the mark carries code protection against text rules. |
 | Superscript / subscript | `\textsuperscript{...}` / `\textsubscript{...}`. |
-| Text color | `textStyle` color + optional `colorName`; official palette picks serialize `\textcolor{red}{...}`, custom picks `\textcolor[HTML]{RRGGBB}{...}`; background uses the same rule with `\colorbox`; `auto`/null clears both. |
+| Text color | `textStyle` color + optional `colorName`; official palette picks serialize `\textcolor{red}{...}`, custom picks `\textcolor[HTML]{RRGGBB}{...}`; `auto`/null clears both. |
 | Font family / font size | `textStyle` `fontFamily` / `fontSize`; choosing the document default size clears the override (no redundant `\fontsize`). Sizes offered: 8,9,10,11,12,14,16,18,20,24,28,32,36,48,60,72 pt. |
-| Highlight | `textStyle` background; text float toolbar applies `#fff3a3`. |
+| Highlight | Selection-only `textStyle` background using soul `\hl`: named xcolor palette picks serialize `{\sethlcolor{name}\hl{...}}`, custom picks serialize `{\definecolor{lineaehl}{HTML}{RRGGBB}\sethlcolor{lineaehl}\hl{...}}`, and each highlight sets its own color; authored bare `\hl{...}` keeps its default and source; legacy `\colorbox` backgrounds remain source-preserved. The highlight control reuses the font-color xcolor palette; automatic dependencies add `xcolor` before `soul`. |
 | Box / circled | `boxed` / `circled` marks; `\fbox`/`\textcircled` style preservation. |
 | Breakable word | `breakableWord` mark; serialized with the assigned break points. |
 | Spaces / hyphen / logos | `typedSpace` → `\space{}`; `textCommand` for `\LaTeX{}`, `\TeX{}`, spacing and symbol commands; `dateCommand` preserves the authored date command; `\hyp{}` owns its representation. |
 | Clear formatting | Removes all marks; text remains. |
 | Format painter | Copies font/mark stack to another selection. |
 
-In native text editing, palette actions keep the existing HTML form in
-the source for both foreground color and highlights. Source-range verification
-recognizes these generated groups.
+In native text editing, foreground palette actions keep the existing HTML form
+in the source; highlight actions keep the named or defined soul form. Combined
+foreground and highlight wraps `\textcolor{...}{{\sethlcolor{...}\hl{...}}}` so
+soul does not receive the textcolor command as its argument. Source-range
+verification recognizes these generated groups, and diagnostics warn when a
+`\newcommand`/`\renewcommand` definition body contains an environment, because
+macro-defined environments break interactive editing and may cause editor lag.
 
 Text float toolbar (selection hover) contains, in order: color, font family,
 font size, **Increase font size**, **Decrease font size**, superscript,
-subscript, text highlight (`#fff3a3`), bold, italic, underline, strike,
-bullets, numbering, clear formatting. It is shown only for a non-empty,
+subscript, text highlight (opens the shared xcolor palette), bold, italic,
+underline, strike, bullets, numbering, clear formatting. It is shown only for a non-empty,
 non-node text selection when the pointer is over the selection or the toolbar
 is focused; it hides on click outside, Escape, scroll, blur, or an unavailable
 surface.
@@ -466,7 +470,12 @@ surface.
   subfigure**; a subfigure group enables **Ungroup** and disables per-image
   layout/replace in group mode.
 - Captions are editable in place; the caption observer keeps the preview and
-  source span synchronized without rewriting unrelated bytes.
+  source span synchronized without rewriting unrelated bytes. An enabled caption
+  with empty text shows only its number (`Figure 1` / `图 1`, no delimiter or
+  placeholder); clicking its label enters editing and reveals the configured
+  delimiter with the `Caption` / `题注` placeholder; leaving empty restores the
+  number-only display. This applies to image figures and the subfigure group,
+  including the caption package delimiter and resolved-number forms.
 - Image locate button selects/locates the image's resource path when the image
   is not ready.
 
@@ -514,6 +523,13 @@ surface.
 
 ## 7. Math editing
 
+In imported prose, a balanced `\ensuremath{…}` opens as editable inline
+math. Editing preserves the command and spacing before its opening brace.
+Single-step math macros and recognized bare math commands or scripted
+expressions use read-only inline previews. Edit their original spelling in
+Source. A preview never adds delimiters to the file or guarantees that
+unwrapped math compiles. Literal commands such as `\verb` keep their text.
+
 ### 7.1 Insertion templates
 
 `\placeholder{}` is the editing-aid token used in these templates; it is
@@ -541,6 +557,9 @@ stripped from exported source.
 New `\[...\]` display math is injected into source with `\[` and `\]` on
 their own lines and the formula between them, without an extra blank line
 before `\[`; source writeback keeps that multiline layout when the formula is
+edited. Replacing an empty paragraph or inserting into an empty document keeps
+the same multiline block and does not add duplicate blank lines. Insertion is
+ignored while an isolated field such as a figure or table caption is being
 edited.
 
 ### 7.2 Placeholder and slot navigation
@@ -909,6 +928,25 @@ Controls:
 
 ## 10. Top ribbon and command menu
 
+### Column sections
+
+- In Document, Layout → Columns → Apply to selection formats the touched
+  top-level blocks. With a caret it formats the current block or changes
+  the existing section. Select 2–20 equal columns, toggle last-page
+  balancing, or choose 1 to unwrap a section and remove its standalone
+  column breaks. Imported sections with optional prefaces require Source
+  for unwrapping. Column gap and separator thickness are document lengths
+  in TeX points. Global one/two-column class options remain separate.
+- Within a section paragraph, Column break or Mod+Shift+Enter splits at
+  the caret. Type into the next column, undo, redo and switch to Source.
+  Preserve the adjacent math and table source and emit a standalone
+  \columnbreak. Test at both ends and in the middle of a paragraph.
+- Keep floating objects and page breaks outside newly wrapped sections.
+  Small fixed tables, display math and drawings can flow with the text.
+  Check a partial first page followed by at least two full pages. The
+  first-page offset must not accumulate. Imported TeX may still contain
+  overwide objects. Never rescale their source silently.
+
 ### 10.1 Ribbon pages/groups
 
 The top ribbon has pages: **Files**, **Home**, **Insert**, **Layout**,
@@ -951,10 +989,11 @@ flyout. Toolbar auto-hide is controlled by interface settings.
     click applies once, double-click keeps applying, Escape cancels), Undo, Redo.
   - Font: font family, font size, color; Bold/Italic; Underline choices
     (single, double, wavy); Strikethrough (single; double disabled);
-    Subscript/Superscript; Clear formatting; Text highlight choices (none,
-    yellow `#fff3a3`, light green, light blue, light pink); Character border
-    (`\fbox`); Increase/Decrease font size. The ruled-out Enclosed character
-    button is not exposed; authored `\textcircled` marks still round-trip.
+    Subscript/Superscript; Clear formatting; Text highlight (opens the shared
+    xcolor palette with No highlight, palette colors and custom color);
+    Character border (`\fbox`); Increase/Decrease font size. The ruled-out
+    Enclosed character button is not exposed; authored `\textcircled` marks
+    still round-trip.
   - Paragraph: alignment left/center/right/justify; Bullets with complete list
     of styles (filled/hollow/square/dash/asterisk markers), Numbering
     (decimal, lower/upper alpha, lower/upper Roman, heavenly stems, Chinese
@@ -987,6 +1026,8 @@ flyout. Toolbar auto-hide is controlled by interface settings.
   widths/arrangement).
 - **Header/Footer**: page furniture panel (header/footer text, page number,
   rules, odd/even, first page, title/maketitle) — see `header-footer-panel.js`.
+  Leave the page with `Escape`, a click in the document body, or another ribbon
+  tab. The ribbon has no dedicated Close Header & Footer button.
 - Ribbon buttons with `data-shortcut` show shortcut hints and route through
   the same actions as keybindings. Native TeX preview buttons that require a
   verified native range fall back or stay disabled; toolbar actions must not
@@ -1102,7 +1143,19 @@ can also be assigned in Settings or YAML. They are unbound by default.
 
 `find` (Mod+F), `replace` (Mod+H), `undo`/`redo`, `zoomIn`/`zoomOut`/
 `zoomReset`, `indent` (Tab), `outdent` (Shift+Tab), `complete`
-(Ctrl+Space).
+(Ctrl+Space), `toggleProblems` (Mod/Ctrl+Shift+M), `nextProblem` (F8),
+`previousProblem` (Shift+F8). Source and Split keep a Problems entry even
+when the file has no diagnostics. The status and dock entries use a Problems
+icon, stay unfilled while the panel is closed, and show error, warning, and
+info counts. The Problems panel docks under the source editor and can be
+resized. Problems stay hidden in Document mode.
+High-confidence unknown commands and environments are reported only when the
+document class and every loaded package are fully known. Commands inside
+definition bodies, and documents that switch on expl3 syntax, stay silent.
+Extra table cells and inconsistent matrix rows are reported when the column
+specification can be parsed. Unmodified diagnostic regions are reused after a
+local edit. A full source replacement still matches a full rescan, including
+environment folds.
 
 ### System scope
 

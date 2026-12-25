@@ -175,6 +175,57 @@ function compile(root,name,text){
       assert.doesNotMatch(await columnParagraph.innerText(),/omega\.X/);
       console.log('PASS block-2c-step9 browser columns, balance, rules, preface, edit/undo');
 
+      const sample=String.raw`\documentclass{article}
+\begin{document}
+First
+
+\[x=y\]
+
+\begin{tabular}{cc}
+a&b\\c&d
+\end{tabular}
+
+\begin{figure}[ht]
+\centering\rule{3cm}{1cm}
+\caption{Wide}
+\end{figure}
+
+Last
+\end{document}`;
+      await page.locator('#file').setInputFiles({name:'objects.tex',mimeType:'text/plain',buffer:Buffer.from(sample)});
+      const pm=page.locator('.ProseMirror').first();
+      await pm.getByText('First',{exact:true}).first().waitFor();
+      await pm.evaluate(el=>el.editor.commands.selectAll());
+      await page.locator('[data-group=layout]').click();
+      const apply=page.getByRole('button',{name:'Apply to selection'});
+      async function format(count){
+        if(!await apply.isVisible())await page.locator('[data-ribbon-group=layout-columns] .ribbon-group-toggle').click();
+        await page.getByRole('combobox',{name:'Local columns'}).selectOption(String(count));
+        await apply.click();
+      }
+      await format(2);
+      await format(3);
+      assert.equal(await pm.locator(':scope > [data-multicol="3"]').count(),2);
+      assert.equal(await pm.locator('[data-multicol] [data-multicol]').count(),0);
+      assert.equal(await pm.locator('[data-multicol] table').count(),1);
+      assert.equal(await pm.locator('[data-multicol] .math-display').count(),1);
+      await pm.evaluate(el=>{el.editor.commands.setTextSelection(7);el.editor.view.focus();});
+      for(const value of ['Beta','Gamma']){
+        await page.keyboard.press('ControlOrMeta+Shift+Enter');
+        await page.keyboard.insertText(value);
+      }
+      await format(1);
+      assert.equal(await pm.locator('[data-multicol]').count(),1);
+      await page.keyboard.press('ControlOrMeta+z');
+      assert.equal(await pm.locator('[data-multicol]').count(),2);
+      await page.locator('[data-source-mode=source]').click();
+      const result=await page.locator('.tex-code .cm-content').evaluate(el=>el.cmView.view.state.doc.toString());
+      assert.equal(result.match(/\\columnbreak/g)?.length,2);
+      assert.match(result,/First\s+\\columnbreak\s+Beta\s+\\columnbreak\s+Gamma/);
+      assert.ok(result.includes(sample.slice(sample.indexOf('\\['),sample.indexOf('\\end{tabular}')+13)));
+      assert.match(result,/\\end\{multicols\}\s+\\begin\{figure\}[\s\S]*\\end\{figure\}\s+\\begin\{multicols\}/);
+      await page.locator('[data-source-mode=body]').click();
+
       let ctexart=false;
       try{execFileSync('kpsewhich',['ctexart.cls'],{stdio:'ignore'});ctexart=true;}catch{}
       if(ctexart){

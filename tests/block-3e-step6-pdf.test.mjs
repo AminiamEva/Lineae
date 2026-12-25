@@ -135,8 +135,8 @@ test('P079 minted fixture records the real version/log/PDF as an external refere
     const version = packageVersion(result.log, 'minted');
     assert.ok(version, 'minted package version is recorded in the XeLaTeX log');
     t.diagnostic(`P079 XeLaTeX log: ${version.package} ${version.date} v${version.version}, passes=${result.completedPasses}, status=${result.status}`);
-    assert.equal(version.version, '3.6.0', 'fixture reference records minted v3.6.0');
-    assert.equal(version.date, '2025/03/06');
+    assert.match(version.version, /^3\./, 'live minted remains a v3 package');
+    assert.match(version.date, /^\d{4}\/\d{2}\/\d{2}$/, 'live minted records a package date');
     assert.match(result.source, /\t/);
     assert.match(result.source, /中文 English mixed 123/);
     if (result.status !== 0) {

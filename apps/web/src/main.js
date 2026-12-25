@@ -41,7 +41,7 @@ import {createCompositionController} from './project/composition-controller.js';
 import {applicationCommandActions} from './editor/application-commands.js';
 import {captureRichSession,restoreRichSession,copyModeHistory,readModeHistory} from './project/rich-session.js';
 import {applyCaptionConfiguration, renderCaptionPreview, setDocumentCaptionConfiguration} from './editor/caption-preview.js';
-import {mountDocumentFormulas} from './editor/math-field-style.js';
+import {createFormulaField,installMathFieldStyle,mountDocumentFormulas} from './editor/math-field-style.js';
 import {reconcileSourceDocument} from './editor/source-reconcile.mjs';
 import {changePageLayout,mergePageLayout,PageLayoutHistory,textPatch} from './editor/page-layout-history.js';
 import {indentationAttributes,setParagraphIndent,paragraphHasIndent} from './editor/paragraph-format.js';
@@ -79,7 +79,7 @@ import {installReferenceManager} from './ui/reference-manager.mjs';
 import {installResourceManager} from './ui/resource-manager.mjs';
 import {showMacroArguments} from './ui/macro-arguments.mjs';
 import {commandArguments} from '../latex/command-signature.mjs';
-import {columnBreakAt} from '../latex/multicols.mjs';
+import {columnBreakAt,isColumnBreakSource,readMulticolumnConfiguration,writeColumnLength} from '../latex/multicols.mjs';
 import {installStartPage} from './ui/start-page.mjs';
 import {BreakableWord,installWordWrapping} from './editor/breakable-word.js';
 import {nativeParagraphIndex} from './editor/native-paragraph-index.js';
@@ -98,6 +98,7 @@ import { NativeTransitionHistory } from './editor/native-transition-history.mjs'
 import { exitCode } from '@tiptap/pm/commands';
 import { mathFontStyles, applyMathFont } from './editor/math-formatting.js';
 import { installFormatControls } from './editor/format-controls.js';
+import { openColorPalette } from './ui/color-palette.js';
 import { selectionTypography } from './editor/selection-typography.js';
 import { createClipboard } from './editor/clipboard.js';
 import { installFormatPainter } from './editor/format-painter.js';
@@ -125,7 +126,7 @@ import { installDocumentFind } from './editor/find.js';
 import { DocumentImage, Subfigures, chooseImageFile, availableImagePath, fittedImageAttributes, insertLocalImage, insertSubfigures, insertSubfigureImage, replaceLocalImage, startImageCrop, installImageDrop, editTikzVisual } from './editor/image-node.js';
 import { installImagePanel } from './ui/image-panel.js';
 import { installSubfigurePanel } from './ui/subfigure-panel.js';
-import { MultiColumn } from './editor/multi-column.js';
+import { MultiColumn, setColumnSelection, insertColumnBreak } from './editor/multi-column.js';
 import { readGlobalColumns, writeGlobalColumns } from '../latex/columns.mjs';
 import { readImageSpacing, writeImageSpacing, IMAGE_SPACING_DEFAULTS, imageWidthPattern, texLengthToPx } from '../latex/images.mjs';
 import {
@@ -235,17 +236,21 @@ const TextStyle = Mark.create({
     colorName:{default:null,parseHTML:element=>element.dataset.colorName||null},
     backgroundColor:{default:null,parseHTML:element=>cssColor(element.style.backgroundColor)},
     backgroundColorName:{default:null,parseHTML:element=>element.dataset.backgroundColorName||null},
+    backgroundColorCommand:{default:null,parseHTML:element=>element.dataset.backgroundColorCommand||null},
+    backgroundColorDefinedName:{default:null,parseHTML:element=>element.dataset.backgroundColorDefinedName||null},
     fontFamily:{default:null,parseHTML:element=>element.style.fontFamily?.replace(/["']/g,'')||null},
     fontSize:{default:null,parseHTML:element=>cssSize(element.style.fontSize)},
   }),
   parseHTML:()=>[{tag:'span[data-text-style]'}],
   renderHTML:({HTMLAttributes,mark})=>{
     const optical=opticalClass(mark.attrs.fontSize);
-    const {colorName,backgroundColorName,...attributes}=HTMLAttributes;
+    const {colorName,backgroundColorName,backgroundColorCommand,backgroundColorDefinedName,...attributes}=HTMLAttributes;
     return ['span',{
       ...(optical?{'data-tex-size':optical}:{}),
       ...(colorName?{'data-color-name':colorName}:{}),
       ...(backgroundColorName?{'data-background-color-name':backgroundColorName}:{}),
+      ...(backgroundColorCommand?{'data-background-color-command':backgroundColorCommand}:{}),
+      ...(backgroundColorDefinedName?{'data-background-color-defined-name':backgroundColorDefinedName}:{}),
       'data-text-style':'',
       style:Object.entries(attributes).filter(([,v])=>v).map(([key,value])=>
         key.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())+':'+value).join(';'),
@@ -593,6 +598,16 @@ const Raw = Node.create({
     if(node.isInline)source.dataset.rawInlineLabel='';
     // Preserve the direct children used by the existing specialized renderers.
     for(const child of [...dom.childNodes])if(child.nodeType===3){child.before(source);source.append(child);}
+    const preview=node.isInline && node.attrs.mathPreview;
+    if(preview && !nativeOnlyAcceptance()){
+      const field=createFormulaField(props.editor);
+      field.readOnly=true;
+      field.tabIndex=-1;
+      field.inert=true;
+      field.value=preview;
+      field.addEventListener('mount',()=>installMathFieldStyle(field,{matchLineHeight:true}));
+      source.replaceChildren(field);
+    }
     proof.className='lua-atom-proof';
     const edit=document.createElement('button');
     edit.type='button';edit.className='lua-atom-edit';edit.append(icon('ban'));
@@ -717,7 +732,7 @@ const Raw = Node.create({
 });
 const RawInline = Raw.extend({
   name:'rawInline',inline:true,group:'inline',
-  addAttributes:()=>({source:{default:''},label:{default:''}}),
+  addAttributes:()=>({source:{default:''},label:{default:''},mathPreview:{default:null}}),
   parseHTML:()=>[],
   renderHTML:({node})=>['span',{'data-raw-inline':'',contenteditable:'false','aria-readonly':'true'},node.attrs.source],
   renderText:({node})=>node.attrs.source,
@@ -795,7 +810,15 @@ function prepareInlineStyle(field){
   field.setValue('\\displaystyle ',{silenceNotifications:true});
   field.position=1;
 }
+function mathInsertionBlocked(){
+  const active=document.activeElement;
+  if(!active||active===document.body)return false;
+  return Boolean(active.closest?.('.document-caption-text,.document-caption-label,.table-caption-text,.metadata-editor')||
+    active.matches?.('input,textarea,select')&&active.id!=='native-tex-input'||
+    active.isContentEditable&&!active.closest?.('.ProseMirror'));
+}
 function insertMath(display = false, latex = '') {
+  if(mathInsertionBlocked())return false;
   if(nativeTexPreview?.hasNativeTextFocus?.()){
     const template=latex.replaceAll('\\mathord{\\placeholder{}}','{}').replaceAll('\\placeholder{}','');
     return nativeTexPreview.startFormula(display,undefined,template);
@@ -1052,10 +1075,12 @@ function insertNativeInitialBlock(block,latex,preambleLines){
   return true;
 }
 function insertEquation() {
+  if(mathInsertionBlocked())return false;
   if(nativeTexPreview?.hasNativeTextFocus?.())return nativeTexPreview.startFormula(true,'equation');
   insertFormula(editor, true, '', undefined, field => insertLiveMath(field, '\\placeholder{}'), { delimiter:'equation' });
 }
 function insertCases(){
+  if(mathInsertionBlocked())return false;
   if(nativeParagraphFormattingActive()){
     const latex='\\begin{cases}&\\\\&\\end{cases}';
     const formula=newNativeMath(latex,true);
@@ -1939,6 +1964,7 @@ function missingLyryxStyle() {
     ? ![...files.values()].some(file=>!file.missing&&style(file.path))
     : !projectAssets().some(([path])=>style(path));
 }
+let projectDiagnosticsContext=null;
 const sourceView = createSourceWorkspace({
   configurableKeys: true,
   onFind:()=>{documentFind.hide();projectExplorer?.hidePanels();},
@@ -1958,6 +1984,14 @@ const sourceView = createSourceWorkspace({
   },
   getPreferences:()=>config.value,
   missingLyryxStyle,
+  getProjectContext:()=>{
+    const project=projectExplorer?.model;
+    if(!project)return null;
+    const path=project.file(project.activeFileId)?.path ?? filename;
+    if(projectDiagnosticsContext?.files===project.files && projectDiagnosticsContext.path===path)return projectDiagnosticsContext;
+    return projectDiagnosticsContext={path,files:project.files};
+  },
+  getEngine:()=>activeEngine,
   onSourceFontChange:value=>{if(config.value.interface.sourceFontSize!==value)config.updateInterface({sourceFontSize:value});},
   render: text => {
     if (projectFileKind === 'bib') return;
@@ -2153,6 +2187,7 @@ function refuseStandaloneWriteback(reason) {
 function removesSourceAtom(tr){
   const atoms=[];
   const collect=node=>{
+    if(tr.getMeta('lineae-columns') && node.type.name==='raw' && isColumnBreakSource(node.attrs.source))return;
     if(node.type.name==='rawInline'||node.type.name==='raw')atoms.push(node.attrs.source);
   };
   for(const [i,step] of tr.steps.entries()){
@@ -2332,8 +2367,9 @@ const sourceWriteback=new Plugin({
         prepared.projection=sourceProjection(prepared.draft,after);
         if(!prepared.projection)return refuseStandaloneWriteback();
       }
-    }else if(standalone && index<0 && !isHistoryTransaction(transaction) &&
-       prepared.changes.some(c=>c.insert.includes('\\'))){
+    }else if(standalone && !isHistoryTransaction(transaction) &&
+       ((index<0 && prepared.changes.some(c=>c.insert.includes('\\'))) ||
+        prepared.changes.some(c=>/\\(?:sethlcolor|hl|definecolor)\b/.test(c.insert)))){
       const from=transaction.before.content.findDiffStart(transaction.doc.content);
       const to=transaction.before.content.findDiffEnd(transaction.doc.content).b;
       const changed=[];
@@ -2496,6 +2532,7 @@ let homeRibbon;
 let imagePanel;
 let imageSelection = null;
 let pagePaper,pageOrientation,pageMarginPreset,pageMarginTop,pageMarginRight,pageMarginBottom,pageMarginLeft,layoutColumns,layoutLocalColumns;
+const columnLengths=new Map();
 function applyFurnitureState(state){
   if(sourceView.hidden){
     updateNativeLayout(preamble=>writePageFurniture(preamble,state,activeEngine));
@@ -2714,6 +2751,12 @@ function applyPageSetup(){
   documentPage.dataset.chapterNameFirst=chinese.chapter.first;
   documentPage.dataset.chapterNameLast=chinese.chapter.last;
   if(layoutColumns)layoutColumns.value=String(globalColumns);
+  if(columnLengths.size){
+    const {px}=readMulticolumnConfiguration(layoutPreamble);
+    for(const [name,input] of columnLengths){
+      if(input!==document.activeElement)input.value=String(Math.round(px[name]*72.27/96*100)/100);
+    }
+  }
   const metrics=pageMetrics(pageSetup);
   documentPage.style.setProperty('--page-width',metrics.width);
   documentPage.style.setProperty('--page-height',metrics.height);
@@ -3100,6 +3143,7 @@ function refreshEngine() {
   if (activeEngine!==resolved) {
     activeEngine=resolved;
     sourceView.updatePackageProblems();
+    sourceView.updateEngineProblems();
     typesetPagination?.setEngine(activeEngine?getTypesettingProfile(activeEngine):null);
     if(projectFileKind==='tex' && /\\documentclass\s*(?:\[[^\]]*\])?\s*\{(?:subfiles|standalone)\}/.test(documentParts.start))applyPageSetup();
   }
@@ -3164,7 +3208,9 @@ function source() {
     const local=standaloneInlineInsertionSource(projection,JSON.parse(importedSnapshot),document);
     if(local!==null)return local;
   }
-  return exportDocument(documentParts,serialize(document,{explicitParagraphs:true}),{chineseTypesetting:true});
+  const content=document.content.filter((node,index,nodes)=>
+    !(index===nodes.length-1&&node.type==='paragraph'&&!node.content?.length&&nodes[index-1]?.type==='mathBlock'));
+  return exportDocument(documentParts,serialize({...document,content},{explicitParagraphs:true,multilineDisplay:true}),{chineseTypesetting:true});
 }
 savedSource=source();
 function identifyImportedBoxes(node) {
@@ -4015,7 +4061,10 @@ const structureCommands = {
   table: () => insertDefaultTable(),
   inline: () => insertMath(),
   equation: insertEquation,
-  'equation*': () => insertFormula(editor,true,'',undefined,undefined,{delimiter:'equation*'}),
+  'equation*': () => {
+    if(mathInsertionBlocked())return false;
+    return insertFormula(editor,true,'',undefined,undefined,{delimiter:'equation*'});
+  },
   smallmatrix: () => insertMath(false, '\\begin{smallmatrix}\\placeholder{}\\end{smallmatrix}'),
   quote: () => editor.chain().focus().toggleBlockquote().run(),
   hrule: () => editor.chain().focus().setHorizontalRule().run(),
@@ -4145,7 +4194,7 @@ function insertFormulaCommand(latex,field) {
     return value;
   });
   if(field)insertLiveMath(field,fragment);
-  else insertMath(false,fragment);
+  else if(!mathInsertionBlocked())insertMath(false,fragment);
 }
 async function chooseMathDelimiters(field, rightFirst = false) {
   const selection = field && structuredClone(field.selection);
@@ -4346,6 +4395,7 @@ function completionActions(completionField,completionNative) {
     if (completionField.closest('.math-display')) actions.newline = () => completionField.dispatchEvent(new Event('lineae-math-newline'));
   }
   for(const name of Object.keys(mathFontStyles)) actions[name]=()=>{
+    if(!completionField?.isConnected&&mathInsertionBlocked())return false;
     editor.view.dispatch(closeHistory(editor.state.tr));
     if(completionField?.isConnected) applyMathFont(completionField,name);
     else insertFormula(editor,false,'',undefined,field=>{
@@ -4355,6 +4405,7 @@ function completionActions(completionField,completionNative) {
     });
   };
   actions.displaystyle=()=>{
+    if(!completionField?.isConnected&&mathInsertionBlocked())return false;
     editor.view.dispatch(closeHistory(editor.state.tr));
     if(completionField?.isConnected) toggleDisplayStyle(completionField);
     else insertFormula(editor,false,'',undefined,field=>toggleDisplayStyle(field));
@@ -4713,23 +4764,9 @@ function indentSelectedParagraph(direction) {
   }
   return setParagraphIndent(editor,direction > 0);
 }
-function insertMultiColumn(count=2) {
-  if(nativeParagraphFormattingActive())return runNativeTextStructure('wrapIn','multiColumn',{count});
-  const {from,to}=editor.state.selection;
-  const doc=editor.state.doc;
-  let start,end;
-  try {
-    start=doc.resolve(from).before(1);
-    end=doc.resolve(to).after(1);
-  } catch {
-    return false;
-  }
-  if(end<=start)return false;
-  const content=doc.slice(start,end).content;
-  const node=content.size
-    ? editor.schema.nodes.multiColumn.create({count},content)
-    : editor.schema.nodes.multiColumn.create({count},[editor.schema.nodes.paragraph.create()]);
-  return editor.chain().focus().insertContentAt({from:start,to:end},node).run();
+function insertMultiColumn(count=2,starred=false) {
+  if(nativeParagraphFormattingActive())return count>1 && runNativeTextStructure('wrapIn','multiColumn',{count,starred});
+  return setColumnSelection(editor,count,starred);
 }
 function updateSelectedImageAttrs(patch){
   const selection=editor.state.selection;
@@ -5275,7 +5312,15 @@ function joinNativeListItems(first,last,from,to){
   return commitNativeContainerDraft(state,tr,left,first.paragraph,{from,to,insert:''},from);
 }
 function applyTextStyle(attributes){
-  if(!nativeParagraphFormattingActive())return editor.chain().focus().setMark('textStyle',attributes).run();
+  if(!nativeParagraphFormattingActive()){
+    const current=editor.getAttributes('textStyle');
+    const next={...current,...attributes};
+    const kept=['color','colorName','backgroundColor','backgroundColorName',
+      'backgroundColorCommand','backgroundColorDefinedName','fontFamily','fontSize']
+      .some(key=>next[key]!==null&&next[key]!==undefined&&next[key]!=='');
+    const chain=editor.chain().focus();
+    return (kept?chain.setMark('textStyle',attributes):chain.unsetMark('textStyle')).run();
+  }
   const stops=nativeTexPreview.verifiedTextRange();
   if(!stops||!nativeTexPreview.useTextSelection())return false;
   const [first,last]=stops,{paragraph}=first,{state}=editor;
@@ -5285,8 +5330,11 @@ function applyTextStyle(attributes){
   const type=state.schema.marks.textStyle,stored=state.storedMarks??[];
   const baseline=target.range.marks??[];
   const previous=first===last?stored.find(mark=>mark.type===type)?.attrs:null;
+  const command=attributes.backgroundColorCommand??previous?.backgroundColorCommand;
+  const soul=command==='soul'||command==='soul-bare';
   // The native source-range verifier recognizes HTML color groups for generated text marks.
-  const style=type.create({...previous,...attributes,colorName:null,backgroundColorName:null});
+  const style=type.create({...previous,...attributes,colorName:null,
+    ...(soul?{}:{backgroundColorName:null,backgroundColorDefinedName:null})});
   const [sample]=importBlocks(serialize(state.schema.text('x',[style]).toJSON()));
   const canonical=sample?.content?.[0]?.marks?.find(mark=>mark.type==='textStyle');
   if(first===last){
@@ -5455,13 +5503,26 @@ function nativePackagePatch(root,body,preambleLines=[]){
   const required=[...packages.filter(rule=>!rule.beforeClass).map(({name})=>'\\usepackage{'+name+'}'),
     ...resolveTheoremDeclarations(start,body),...preambleLines.map(line=>line.replace(/\r?\n/g,eol))];
   if(!early.length&&!required.length)return null;
-  const begin=start.lastIndexOf('\\begin{document}');
-  if(begin<0)return false;
-  const classStart=early.length?start.search(/^[ \t]*\\documentclass\b/m):begin;
-  if(classStart<0)return false;
-  const from=early.length?classStart:begin,to=required.length?begin:classStart;
-  const first=early.length?early.join(eol)+eol:'',last=required.length?required.join(eol)+eol:'';
-  return {from,to,insert:first+start.slice(from,to)+last,delta:first.length+last.length};
+  let next=start;
+  if(early.length){
+    const classStart=next.search(/^[ \t]*\\documentclass\b/m);
+    if(classStart<0)return false;
+    next=next.slice(0,classStart)+early.join(eol)+eol+next.slice(classStart);
+  }
+  const soulLoad=/(^|\r?\n)([ \t]*\\usepackage\s*(?:\[[^\]\r\n]*\])?\s*\{[^{}\r\n]*\bsoul\b[^{}\r\n]*\}[^\r\n]*)/;
+  const xcolor='\\usepackage{xcolor}';
+  if(required.includes(xcolor)&&soulLoad.test(next)){
+    next=next.replace(soulLoad,(_,lead,declaration)=>lead+xcolor+eol+declaration);
+    required.splice(required.indexOf(xcolor),1);
+  }
+  if(required.length){
+    const begin=next.lastIndexOf('\\begin{document}');
+    if(begin<0)return false;
+    next=next.slice(0,begin)+required.join(eol)+eol+next.slice(begin);
+  }
+  if(next===start)return null;
+  const [patch]=textPatch(start,next);
+  return {...patch,delta:next.length-start.length};
 }
 function editNativeTable(operation,style){
   const started=performance.now();
@@ -7432,7 +7493,45 @@ layoutColumns.setAttribute('aria-label',t('全局分栏','Global columns'));
 layoutColumns.append(new Option(t('1 栏','1 column'),'1'),new Option(t('2 栏（twocolumn）','2 columns (twocolumn)'),'2'));
 layoutLocalColumns=document.createElement('select');
 layoutLocalColumns.setAttribute('aria-label',t('局部分栏','Local columns'));
-for(const value of ['2','3','4'])layoutLocalColumns.append(new Option(t(value+' 栏',value+' columns'),value));
+for(let value=1;value<=20;value++)layoutLocalColumns.append(new Option(t(value+' 栏',value===1?'1 column':value+' columns'),value));
+layoutLocalColumns.value='2';
+let currentColumnArea=null;
+function columnLengthField(name,label,value,max){
+  const field=document.createElement('label');
+  field.className='layout-field';
+  const input=document.createElement('input');
+  input.type='number';
+  input.min='0';input.max=String(max);input.step='any';input.value=String(value);
+  input.style.width='54px';
+  input.setAttribute('aria-label',label);
+  input.addEventListener('change',()=>{
+    if(!input.value||!input.reportValidity())return;
+    const transform=preamble=>writeColumnLength(preamble,name,input.valueAsNumber);
+    if(sourceView.hidden)return updateNativeLayout(transform);
+    sourceView.flush();
+    const start=parseDocument(sourceView.value,{fragment:true})?.start;
+    if(!start)return;
+    sourceView.applyChanges(textPatch(start,transform(start)));
+    sourceView.flush();
+  });
+  columnLengths.set(name,input);
+  field.append(label,input,'pt');
+  return field;
+}
+const gapField=columnLengthField('columnsep',t('栏间距','Gap'),10,72);
+const ruleField=columnLengthField('columnseprule',t('分隔线','Rule'),0,5);
+const balanceColumns=document.createElement('input');
+balanceColumns.type='checkbox';
+balanceColumns.checked=true;
+const balanceField=document.createElement('label');
+balanceField.className='layout-field';
+balanceField.append(balanceColumns,t('末页平衡','Balance last page'));
+const breakColumn=document.createElement('button');
+breakColumn.type='button';
+breakColumn.textContent=t('分栏符','Column break');
+breakColumn.disabled=true;
+breakColumn.addEventListener('mousedown',event=>event.preventDefault());
+breakColumn.addEventListener('click',()=>insertColumnBreak(editor));
 const insertColumnsButton=document.createElement('button');
 insertColumnsButton.type='button';
 insertColumnsButton.textContent=t('应用到选区','Apply to selection');
@@ -7483,11 +7582,19 @@ layoutParagraphControls.append(layoutBefore,layoutAfter);
 buildRibbonGroups(layoutGroup,[
   {id:'layout-page-setup',zh:'页面设置',en:'Page setup',iconName:'layout',body:layoutPageSetupControls},
   {id:'layout-margins',zh:'自定义边距',en:'Custom margins',iconName:'ruler',body:layoutMarginControls},
-  {id:'layout-columns',zh:'分栏',en:'Columns',iconName:'columns',body:layoutControls(columnsField,localColumnsField)},
+  {id:'layout-columns',zh:'分栏',en:'Columns',iconName:'columns',body:layoutControls(columnsField,localColumnsField,gapField,ruleField,balanceField,breakColumn)},
   {id:'layout-paragraph',zh:'段落',en:'Paragraph',iconName:'paragraph',body:layoutParagraphControls},
 ],['layout-paragraph','layout-columns','layout-margins','layout-page-setup']);
 syncLayoutParagraph=()=>{
   if(!layoutBefore||!layoutAfter)return;
+  const {$from,empty}=editor.state.selection;
+  const area=$from.depth && $from.node(1).type.name==='multiColumn'?$from.node(1):null;
+  breakColumn.disabled=!area||!empty||$from.depth!==2||$from.parent.type.name!=='paragraph';
+  if(area!==currentColumnArea){
+    currentColumnArea=area;
+    layoutLocalColumns.value=String(area?.attrs.count??2);
+    balanceColumns.checked=!area?.attrs.starred;
+  }
   const attrs=editor.getAttributes('paragraph');
   layoutBefore.value=attrs.spaceBefore??'0pt';
   layoutAfter.value=attrs.spaceAfter??'0pt';
@@ -7495,7 +7602,8 @@ syncLayoutParagraph=()=>{
 pagePaper.addEventListener('change',()=>updatePageSetup({paper:pagePaper.value}));
 pageOrientation.addEventListener('change',()=>updatePageSetup({orientation:pageOrientation.value}));
 layoutColumns.addEventListener('change',()=>updateGlobalColumns(layoutColumns.value));
-insertColumnsButton.addEventListener('click',()=>insertMultiColumn(Number(layoutLocalColumns.value)||2));
+insertColumnsButton.addEventListener('mousedown',event=>event.preventDefault());
+insertColumnsButton.addEventListener('click',()=>insertMultiColumn(Number(layoutLocalColumns.value)||2,!balanceColumns.checked));
 pageMarginPreset.addEventListener('change',()=>{
   if(MARGIN_PRESETS[pageMarginPreset.value])updatePageSetup({margin:MARGIN_PRESETS[pageMarginPreset.value]});
 });
@@ -8009,13 +8117,28 @@ groupButton(mathGroup,'matrix',()=>runNativeMathToolbarCommand('matrix',()=>inse
 groupButton(mathGroup,'cases',()=>runNativeMathToolbarCommand('cases',insertCases));
 groupButton(mathGroup,'align',structureCommands.align);
 groupButton(mathGroup,'align*',structureCommands['align*']);
+for(const name of ['gather','multline'])groupButton(mathGroup,name,structureCommands[name]);
+for(const [command,sample] of [['mathbb','ℝ'],['mathcal','𝒜'],['mathscr','ℱ'],['mathfrak','𝔤']]){
+  const button=groupButton(mathGroup,sample,()=>{
+    if(!nativeTexPreview.hasNativeMathFocus?.())completionActions(activeMath())[command]();
+  },command);
+  button.title='\\'+command;
+  button.setAttribute('aria-label',button.title);
+}
+groupButton(mathGroup,['行间样式','Display style'],()=>runNativeMathToolbarCommand('toggleDisplayStyle',
+  ()=>completionActions(activeMath()).displaystyle()),'displaystyle');
 
 const header=document.querySelector('header');
 const ribbon=document.createElement('div');ribbon.className='ribbon';
 const tabs=document.createElement('nav');tabs.className='ribbon-tabs';
 const home=document.createElement('div');home.className='tools';
 const insert=document.createElement('div');insert.className='tools';
-groupButton(insert,['分页','New page'],()=>nativeTexPreview.hasNativeTextFocus?.()?insertNativePageBreak():structureCommands.newpage());
+groupButton(insert,['分页','New page'],()=>nativeTexPreview.hasNativeTextFocus?.()?insertNativePageBreak():structureCommands.newpage(),'newpage');
+groupButton(insert,['附录','Appendix'],()=>nativeParagraphFormattingActive()?insertNativeDirective('appendixStart'):structureCommands.appendix(),'appendix');
+for(const [kind,zh] of [['theorem','定理'],['proof','证明'],['definition','定义'],['lemma','引理']]){
+  groupButton(insert,[zh,theoremNames[kind]],()=>nativeParagraphFormattingActive()
+    ?runNativeTextStructure('wrapIn','theoremBlock',{kind}):structureCommands[kind](),kind);
+}
 groupButton(insert,['图片','Figure'],()=>insertDocumentImage(),'figure');
 groupButton(insert,['子图','Subfigure'],()=>nativeParagraphFormattingActive()?insertNativeImages(true):insertSubfigures(editor));
 const codeLanguageButton=groupButton(insert,['代码块','Code block'],editCodeBlockLanguage);
@@ -8149,7 +8272,6 @@ const groups={files,home,insert,layout:layoutGroup,table:tableGroup,format:forma
 headerFooterPanel=installHeaderFooterPanel({
   readState:()=>readPageFurniture(projectFileKind==='tex'?projectLayoutPreamble(projectExplorer?.model,documentParts.start,activeEngine):documentParts.start),
   onChange:applyFurnitureState,
-  onClose:()=>closeHeaderFooter(),
 });
 headerFooterPanel.refresh();
 imagePanel=installImagePanel({
@@ -8254,6 +8376,21 @@ function applyNativeFormatPainter({marks,textStyle,paragraph:attributes}){
   const projected=sourceProjection(draft,tr.doc.toJSON(),{fragment:projectFileKind==='tex'});
   return Boolean(projected&&dispatchNativeParagraphChange(state,tr,source,draft,change,projected));
 }
+function openHighlightPalette(anchor){
+  if(activeMath())return;
+  const current=editor.getAttributes('textStyle');
+  openColorPalette({
+    anchor,
+    value:current.backgroundColor??'',
+    allowAuto:true,
+    autoLabel:['无突出显示','No highlight'],
+    autoTitle:['移除突出显示','Remove highlight'],
+    onPick:(hex,name)=>applyTextStyle({backgroundColor:hex,backgroundColorName:name??null,
+      backgroundColorCommand:'soul',backgroundColorDefinedName:null}),
+    onAuto:()=>applyTextStyle({backgroundColor:null,backgroundColorName:null,
+      backgroundColorCommand:null,backgroundColorDefinedName:null}),
+  });
+}
 const homeActions={
   copy:()=>clipboard.copy().catch(reportClipboardError),
   cut:()=>clipboard.cut().catch(reportClipboardError),
@@ -8272,7 +8409,7 @@ const homeActions={
   characterBorder:textOnly(withNativeTextCommand('toggleBox',()=>spaceOverlay.toggleBox())),
   fontGrow:textOnly(()=>changeFontSize(1)),
   fontShrink:textOnly(()=>changeFontSize(-1)),
-  highlight:textOnly(color=>applyTextStyle({backgroundColor:color??null})),
+  highlight:textOnly(event=>openHighlightPalette(event?.currentTarget??event?.target)),
   circled:textOnly(withNativeTextCommand('toggleCircled',()=>editor.chain().focus().toggleMark('circled').run())),
   bullets:withNativeTextCommand('toggleBulletList',()=>editor.chain().focus().toggleBulletList().run()),
   numbering:withNativeTextCommand('toggleOrderedList',()=>editor.chain().focus().toggleOrderedList().run()),

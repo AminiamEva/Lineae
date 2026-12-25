@@ -1,4 +1,6 @@
 import {mathSpan} from './math-delimiters.mjs';
+import {mathCommandCatalog} from './command-catalog.mjs';
+import {commandArguments} from './command-signature.mjs';
 import {acronymAt} from './acronyms.mjs';
 import {glossaryAt} from './glossaries.mjs';
 import {columnBreakAt} from './multicols.mjs';
@@ -150,8 +152,75 @@ export const ignoredInlineLayoutAt = source => ignoredPattern.exec(source)?.[0];
 import {referenceAt} from './reference-commands.mjs';
 import {readBreakableWord} from './breakable-word.mjs';
 import {group as balancedGroup,trivia} from './tblr.mjs';
-import {colorHex,inlineColorCommand,mixedColor,texColor} from './colors.mjs';
+import {colorHex,inlineColorCommand,mixedColor,texColor,xcolorBaseColors,xcolorBaseName} from './colors.mjs';
 import {dateTimeCommandAt,dateTimePreview} from './date-time.mjs';
+
+function highlightColorNumber(name,context){
+  const key=name.trim().toLowerCase();
+  if(xcolorBaseColors[key])return xcolorBaseColors[key];
+  if(!context)return null;
+  const color=texColor(name,context);
+  return color?colorHex(color):null;
+}
+
+export function highlightAt(source,context=null){
+  const text=String(source??'');
+  if(text[0]==='{'){
+    const outer=balancedGroup(text,0);
+    if(!outer)return null;
+    const content=outer.value;
+    let cursor=trivia(content,0),definedName=null,color=null,colorName=null;
+    let command=/^\\definecolor(?![A-Za-z])/.exec(content.slice(cursor));
+    if(command){
+      let at=trivia(content,cursor+command[0].length);
+      const name=balancedGroup(content,at);
+      if(!name)return null;
+      at=trivia(content,name.end);
+      const model=balancedGroup(content,at);
+      if(!model)return null;
+      at=trivia(content,model.end);
+      const spec=balancedGroup(content,at);
+      if(!spec||!/^[\w-]+$/.test(name.value.trim()))return null;
+      const modelName=model.value.trim();
+      color=modelName.toUpperCase()==='HTML'&&/^[0-9a-f]{6}$/i.test(spec.value.trim())
+        ? '#'+spec.value.trim()
+        : (()=>{const parsed=texColor(spec.value,context,modelName);return parsed?colorHex(parsed):null;})();
+      if(!color)return null;
+      definedName=name.value.trim();
+      cursor=trivia(content,spec.end);
+    }
+    command=/^\\sethlcolor(?![A-Za-z])/.exec(content.slice(cursor));
+    if(!command)return null;
+    let at=trivia(content,cursor+command[0].length);
+    const name=balancedGroup(content,at);
+    if(!name||!/^[\w-]+$/.test(name.value.trim()))return null;
+    const requested=name.value.trim();
+    if(definedName){
+      if(requested!==definedName)return null;
+    }else{
+      color=highlightColorNumber(requested,context);
+      if(!color)return null;
+      colorName=xcolorBaseName(color)===requested.toLowerCase()?requested.toLowerCase():null;
+    }
+    at=trivia(content,name.end);
+    command=/^\\hl(?![A-Za-z])/.exec(content.slice(at));
+    if(!command)return null;
+    at=trivia(content,at+command[0].length);
+    if(content[at]!=='{')return null;
+    const body=balancedGroup(content,at);
+    if(!body||trivia(content,body.end)!==content.length)return null;
+    return {color,colorName,definedName,command:'soul',body:body.value,
+      bodyStart:at+2,bodyEnd:1+body.end-1,end:outer.end,close:'}}'};
+  }
+  const head=/^\\hl(?![A-Za-z])[ \t]*/.exec(text);
+  if(!head)return null;
+  const at=head[0].length;
+  if(text[at]!=='{')return null;
+  const body=balancedGroup(text,at);
+  if(!body)return null;
+  return {color:'#ffff00',colorName:null,definedName:null,command:'soul-bare',body:body.value,
+    bodyStart:at+1,bodyEnd:body.end-1,end:body.end,close:'}'};
+}
 
 const trailingSpace = /^(?:[ \t]+|\r?\n[ \t]*)/;
 const sizeDeclarationPattern = /^\\(tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)(?![A-Za-z])/;
@@ -322,6 +391,95 @@ function decorate(node, axes) {
   return value;
 }
 
+export function ensureMathAt(source){
+  const open=/^\\ensuremath[ \t]*\{/.exec(source)?.[0];
+  const body=open&&balancedGroup(source,open.length-1);
+  return body&&{delimiter:open,end:body.end,latex:body.value};
+}
+
+const mathSymbols=new Set(mathCommandCatalog.map(item=>item.name).concat(
+  'sum prod coprod int iint iiint oint infty partial nabla pm mp times div cdot cdots ldots dots le ge ne forall exists neg land lor perp angle ell hbar zeta eta iota kappa omicron upsilon Upsilon varrho varsigma varkappa circ bullet otimes oplus'.split(' ')));
+const mathArgument=/^(?:sqrt|mathbb|mathcal|mathscr|mathfrak|mathrm|mathbf|mathit|mathsf|mathtt|operatorname|overline|vec|hat|bar|dot|ddot|tilde|widehat|widetilde)$/;
+
+// Expand only the arguments of a single, statically declared math wrapper.
+// The raw atom still owns the macro call and its exact argument spelling.
+function mathMacro(source,defined){
+  const name=/^\\([A-Za-z]+)/.exec(source)?.[1];
+  const command=name&&defined?.get?.(name);
+  if(!command?.body || !Array.isArray(command.arity))return null;
+  const body=command.body.trim();
+  const math=ensureMathAt(body)??(body.startsWith('$')?mathSpan(body,0,'$'):
+    body.startsWith('\\(')?mathSpan(body,0,'\\('):null);
+  if(!math||math.end!==body.length||/\\#|##|#(?![1-9])/.test(math.latex))return null;
+  const call=commandArguments(source,command,{requireEnd:false});
+  if(!call||call.slots.some(slot=>!slot.present&&slot.defaultValue===undefined))return null;
+  const values=call.slots.map(slot=>slot.present?slot.value:slot.defaultValue);
+  if([...math.latex.matchAll(/#(\d)/g)].some(match=>match[1]>values.length))return null;
+  const latex=math.latex.replace(/#(\d)/g,(_,n)=>values[n-1]);
+  const end=!call.slots.length&&source.startsWith('{}',call.end)?call.end+2:call.end;
+  return mathPreview(source.slice(0,end),latex);
+}
+
+function mathPreview(source,latex=source){
+  return {source,label:source,mathPreview:latex};
+}
+
+// Keep connected operands in one field so MathLive can space binary operators.
+// The first atom must establish math syntax. Never consume a following word.
+function bareExpression(source,defined){
+  const first=bareMathAtom(source,defined);
+  if(!first)return null;
+  let end=first.length;
+  while(/[+=*/<>-]/.test(source[end]??'')){
+    const tail=source.slice(end+1);
+    const next=bareMathAtom(tail,defined)??/^(?:\d+|[A-Za-z])(?![\w^])/.exec(tail)?.[0];
+    if(!next)break;
+    end+=1+next.length;
+  }
+  return source.slice(0,end);
+}
+
+// Recovery only. A math-only command in prose is not valid LaTeX.
+// Isolate complete atoms for a read-only preview, never infer math mode
+// from prose punctuation or absorb neighbouring words into the command.
+function bareMathAtom(source,defined) {
+  const command=/^\\([a-zA-Z]+)(?![a-zA-Z@])/.exec(source);
+  const scripted=/^(?:[A-Za-z0-9]=[A-Za-z0-9]{1,3}|[A-Za-z0-9])(?=[_^])/.exec(source);
+  if(!scripted&&(!command||defined?.has(command[1])))return null;
+  const name=command?.[1];
+  const args=/^(?:[dt]?frac|[dt]?binom|overset|underset)$/.test(name)?2:mathArgument.test(name)?1:0;
+  if(!scripted&&!args&&!mathSymbols.has(name))return null;
+  let at=(scripted??command)[0].length;
+  if(name==='sqrt')at=trivia(source,at);
+  if(name==='sqrt'&&source[at]==='['){
+    const index=balancedGroup(source,at,'[',']');
+    if(!index)return null;
+    at=index.end;
+  }
+  for(let i=0;i<args;i++){
+    const group=balancedGroup(source,trivia(source,at));
+    if(!group)return null;
+    at=group.end;
+  }
+  if(!args&&!scripted&&source.startsWith('{}',at))at+=2;
+  if(!args&&source[at]==='{'&&mathCommandCatalog.some(item=>item.category==='operator'&&item.name===name)){
+    const argument=balancedGroup(source,at);
+    if(!argument)return null;
+    at=argument.end;
+  }
+  const firstScript=source[at];
+  for(let i=0;i<2&&/[_^]/.test(source[at]??'');i++){
+    if(i&&source[at]===firstScript)return null;
+    const begin=at+1;
+    const group=balancedGroup(source,begin);
+    const token=/^(?:\\[A-Za-z]+|[A-Za-z0-9])/.exec(source.slice(begin));
+    if(!group&&!token)return null;
+    at=group?.end??begin+token[0].length;
+  }
+  if(scripted&&/[a-zA-Z0-9]/.test(source[at]??''))return null;
+  return source.slice(0,at);
+}
+
 export function parseInline(source, depth = 0, options = {}) {
   if (depth > 40) return null;
   const namedSizes = options.namedSizes ?? null;
@@ -351,6 +509,15 @@ export function parseInline(source, depth = 0, options = {}) {
       const rest = source.slice(cursor);
       const word=readBreakableWord(rest);
       if(word){emit({tag:'breakableWord',children:[word.text]});cursor+=word.end;continue;}
+      const highlight=highlightAt(rest,options.colors);
+      if(highlight){
+        const children=parseInline(highlight.body,depth+1,options);
+        if(!children?.length)return null;
+        nodes.push({highlight:{color:highlight.color,name:highlight.colorName,
+          definedName:highlight.definedName,command:highlight.command},children});
+        cursor+=highlight.end;
+        continue;
+      }
       const scoped=options.colors&&rest[0]==='{'&&balancedGroup(rest,0);
       const parsedStyle=options.colors&&inlineColorCommand(scoped?scoped.value:rest);
       if(parsedStyle&&(!scoped||parsedStyle.command==='color'&&parsedStyle.end===scoped.value.length)&&
@@ -501,7 +668,25 @@ export function parseInline(source, depth = 0, options = {}) {
         continue;
       }
 
+      const ensured=ensureMathAt(rest);
+      if(ensured&&!options.definedCommands?.has('ensuremath')){
+        emit({math:ensured.latex,delimiters:[ensured.delimiter,'}']});
+        cursor+=ensured.end;
+        continue;
+      }
       const text = rest.match(/^[^\\{}%$&#_^~\r\n]+/);
+      if(options.previewBareMath && text && (rest[text[0].length]==='^'||
+          options.previewSubscripts && rest[text[0].length]==='_')){
+        const base=/(?:^|[^A-Za-z0-9])([A-Za-z0-9]=[A-Za-z0-9]{1,3}|[A-Za-z0-9])$/.exec(text[0])?.[1];
+        const prefix=base&&text[0].slice(0,-base.length);
+        const atom=base&&bareExpression(rest.slice(prefix.length),options.definedCommands);
+        if(atom){
+          if(prefix)emit(prefix);
+          emit({rawInline:mathPreview(atom)});
+          cursor+=prefix.length+atom.length;
+          continue;
+        }
+      }
       const parens=rest.startsWith('\\(') && mathSpan(rest,0,'\\(');
       const math = rest.match(/^\$((?:\\[^\r\n]|[^\\$\r\n])+)\$/) ??
         (parens?[rest.slice(0,parens.end),parens.latex]:null);
@@ -664,7 +849,7 @@ export function parseInline(source, depth = 0, options = {}) {
       const strikethrough = rest.match(/^\\(xout)\{/);
       const noHyphens = rest.match(/^\\nohyphens\{/);
       const textnhtt = rest.match(/^\\textnhtt\{/);
-      const soul = rest.match(/^\\(hl|st|ul|so|caps)\{/);
+      const soul = rest.match(/^\\(st|ul|so|caps)\{/);
       const embracPair = rest.match(/^\\(embparen|embbracket)\{/);
       const circled = rest.match(/^\\textcircled\{/);
       const plain = rest.match(plainPattern);
@@ -681,7 +866,19 @@ export function parseInline(source, depth = 0, options = {}) {
       const groupStep = group ? declarationStep(rest.slice(1)) : null;
       if (!emphasis && !underline && !strikethrough && !noHyphens && !textnhtt && !soul &&
           !embracPair && !circled && !plain && !style && !script && !tnote && !fontCommand &&
-          !color && !background && !groupStep && !points) return null;
+          !color && !background && !groupStep && !points) {
+        const macro=options.previewBareMath&&mathMacro(rest,options.definedCommands);
+        if(macro){
+          emit({rawInline:macro});
+          cursor+=macro.source.length;
+          continue;
+        }
+        const atom=options.previewBareMath&&bareExpression(rest,options.definedCommands);
+        if(!atom)return null;
+        emit({rawInline:mathPreview(atom)});
+        cursor+=atom.length;
+        continue;
+      }
       const start = points ? points[0].length : groupStep ? 1 + groupStep.end
         : (emphasis ?? underline ?? strikethrough ?? noHyphens ?? textnhtt ?? soul ??
           embracPair ?? circled ?? plain ?? style ?? script ?? tnote ?? fontCommand ??
@@ -755,8 +952,6 @@ export function parseInline(source, depth = 0, options = {}) {
           marked = [{tag:'textsc',children}];
           Object.assign(meta,{decoration:'smallcaps',
             letterSpacing:{letter:0.028,inner:0.37,outer:0.37}});
-        } else if (command === 'hl') {
-          Object.assign(meta,{decoration:'highlight',backgroundColor:'#ffff00'});
         } else if (command === 'so') {
           Object.assign(meta,{letterSpacing:{letter:0.25,inner:0.65,outer:0.55}});
         }

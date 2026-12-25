@@ -4,11 +4,12 @@ import {execFileSync} from 'node:child_process';
 import {existsSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
 
 const available = (() => {
   try {
     execFileSync('xelatex', ['--version'], {stdio: 'ignore'});
-    execFileSync('pdftotext', ['-v'], {stdio: 'ignore'});
+    execFileSync(pdftotextBinary(), ['-v'], {stdio: 'ignore'});
     return true;
   } catch { return false; }
 })();
@@ -23,7 +24,7 @@ function compile(name, source) {
       });
     const pdf = join(dir, name + '.pdf');
     assert.ok(existsSync(pdf), 'XeLaTeX produced a PDF');
-    return execFileSync('pdftotext', ['-enc', 'UTF-8', pdf, '-'], {
+    return execFileSync(pdftotextBinary(), ['-enc', 'UTF-8', pdf, '-'], {
       cwd: dir, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024,
     }).replace(/\s+/g, ' ').trim();
   } finally {
