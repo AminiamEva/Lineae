@@ -1584,6 +1584,36 @@ function splitListOptions(raw, environment = 'enumerate', config = {}) {
   return result;
 }
 
+const LIST_LENGTH_PARAMETERS = new Set([
+  'labelwidth','labelsep','leftmargin','itemindent','rightmargin',
+  'listparindent','topsep','partopsep','itemsep','parsep','parskip',
+]);
+
+// The kernel accepts literal list-length assignments after \begin and before
+// the first \item. Keep those declarations in the source-backed wrapper while
+// exposing their values to the same layout model as enumitem's length keys.
+function listLengthDeclarations(source) {
+  const options = [];
+  let cursor = 0;
+  for (;;) {
+    const start = skipTrivia(source, cursor);
+    const command = /^\\setlength(?![A-Za-z@])/.exec(source.slice(start));
+    if (!command) break;
+    const targetStart = skipTrivia(source, start + command[0].length);
+    const targetEnd = source[targetStart] === '{' ? groupEnd(source, targetStart) : -1;
+    if (targetEnd < 0) break;
+    const name = /^\\([A-Za-z]+)$/.exec(source.slice(targetStart + 1, targetEnd - 1).trim())?.[1];
+    if (!LIST_LENGTH_PARAMETERS.has(name)) break;
+    const valueStart = skipTrivia(source, targetEnd);
+    const valueEnd = source[valueStart] === '{' ? groupEnd(source, valueStart) : -1;
+    if (valueEnd < 0) break;
+    options.push({key: name, value: source.slice(valueStart + 1, valueEnd - 1).trim(),
+      raw: source.slice(start, valueEnd)});
+    cursor = valueEnd;
+  }
+  return {end: cursor, options};
+}
+
 function splitListItems(body) {
   const items = [];
   let item;
@@ -1810,8 +1840,9 @@ function enumitemDeclarationsFor(definitions) {
 }
 
 function listOptionAttrs(environment, options, definitions, depth, forceModel = false, inline = false,
-    hierarchyName = environment) {
+    hierarchyName = environment, lengthDeclarations = []) {
   const attrs = {};
+  const localOptions = [...options.options, ...lengthDeclarations];
   const extra = [...options.extra];
   if (inline) attrs.inline = true;
   if (options.labelStyle) attrs.labelStyle = options.labelStyle;
@@ -1833,8 +1864,8 @@ function listOptionAttrs(environment, options, definitions, depth, forceModel = 
   const sourceNeeded = options.source != null &&
     options.source.trim() !== canonicalListOptions(environment, options);
   if (sourceNeeded || forceModel || hierarchy.length) {
-    attrs.enumitem = enumitemModel([...hierarchy, ...options.options]);
-    attrs.enumitemLocal = enumitemModel(options.options);
+    attrs.enumitem = enumitemModel([...hierarchy, ...localOptions]);
+    attrs.enumitemLocal = enumitemModel(localOptions);
     if (sourceNeeded || forceModel) {
       attrs.listOptions = options.options;
       if (options.source != null) attrs.listOptionsSource = options.source;
@@ -1879,9 +1910,11 @@ function parseListBlock(text,location,customLists,definitions,depth=1) {
   }
   const options = splitListOptions(option, env, optionConfig);
   if (!options) return null;
+  const declarations = listLengthDeclarations(text.slice(header, end));
+  header += declarations.end;
   const items = splitListItems(text.slice(header, end));
   if (!items) return null;
-  const sourceBacked = inline || listNeedsSourceBacking(env, options, inline);
+  const sourceBacked = inline || declarations.options.length > 0 || listNeedsSourceBacking(env, options, inline);
   const content = [], records = [];
   for (const item of items) {
     const from=header+item.from;
@@ -1895,7 +1928,8 @@ function parseListBlock(text,location,customLists,definitions,depth=1) {
     content.push(node);
   }
   if (!content.length) return null;
-  const attrs = listOptionAttrs(env, options, definitions, depth, sourceBacked, inline);
+  const attrs = listOptionAttrs(env, options, definitions, depth, sourceBacked, inline,
+    env, declarations.options);
   if (inline) attrs.listEnvironment = listEnvironment;
   // paralist redefines the plain enumerate/itemize environments unless
   // oldenum/olditem was requested. Its global label, alignment and length
