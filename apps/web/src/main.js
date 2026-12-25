@@ -1175,13 +1175,21 @@ function insertNativeTableFromProse(rows=2,cols=2,attrs){
 function insertNativeDocumentBlock(block,latex,preambleLines){
   return canStartNativeText()?insertNativeInitialBlock(block,latex,preambleLines):insertNativeProseBlock(block,latex,preambleLines);
 }
+function nativeBracketDisplay(block,source){
+  return block.type.name==='mathBlock'&&(!block.attrs.delimiter||block.attrs.delimiter==='\\[')&&
+    source.startsWith('\\[')&&source.endsWith('\\]');
+}
+function nativeBlockSource(block,latex,eol){
+  const source=latex.replaceAll('\n',eol);
+  return nativeBracketDisplay(block,source)?'\\['+eol+source.slice(2,-2)+eol+'\\]':source;
+}
 function insertNativeInitialBlock(block,latex,preambleLines){
   const started=performance.now(),{state}=editor;
   const sourceBefore=source(),fragment=projectFileKind==='tex';
   const document=parseDocument(sourceBefore,{fragment});
   const from=document.start.length;
   const eol=eolAt(sourceBefore,from);
-  const insert=latex.replaceAll('\n',eol)+(document.end?eol:'');
+  const insert=nativeBlockSource(block,latex,eol)+(document.end?eol:'');
   let draft=sourceBefore.slice(0,from)+insert+sourceBefore.slice(from),change={from,to:from,insert};
   const dependency=nativePackagePatch(sourceBefore,latex,preambleLines);
   if(dependency===false)return false;
@@ -4395,8 +4403,9 @@ function insertNativeProseBlock(block,latex,preambleLines){
   const blockEnd=paragraph.from16+paragraph.text.length;
   const from=!left.size?paragraph.from16:collapsed&&!right.size?blockEnd:first.docOffset;
   const to=collapsed?from:right.size?last.docOffset:blockEnd;
-  const prefix=left.size?eol+eol:'';
-  const insert=prefix+latex.replaceAll('\n',eol)+(right.size?eol+eol:'');
+  const body=nativeBlockSource(block,latex,eol);
+  const prefix=left.size?eol.repeat(nativeBracketDisplay(block,body)?1:2):'';
+  const insert=prefix+body+(right.size?eol+eol:'');
   let draft=source.slice(0,from)+insert+source.slice(to),shift=0,change={from,to,insert};
   const rootId=target.composition?.rootId;
   const root=rootId&&rootId!==target.file.id?target.project.file(rootId).draft:source;
@@ -4416,8 +4425,13 @@ function insertNativeProseBlock(block,latex,preambleLines){
     const owner=projection?.blocks.find(entry=>entry.index===target.range.match.index&&entry.count===1&&
       entry.from<=from&&entry.to>=to);
     if(!owner)return false;
-    const revised=parseDocument(draft.slice(owner.from,owner.to+draft.length-source.length),{fragment:true})?.blocks.flatMap(importBlocks);
-    if(revised?.length!==nodes.length||revised.some((value,index)=>!state.schema.nodeFromJSON(value).eq(nodes[index])))return false;
+    // A multiline bracket display owns delimiter-edge EOLs, not MathLive
+    // content. Its complete projection below proves the new block and its
+    // neighbors; other blocks retain the direct fragment-node comparison.
+    if(!nativeBracketDisplay(block,body)){
+      const revised=parseDocument(draft.slice(owner.from,owner.to+draft.length-source.length),{fragment:true})?.blocks.flatMap(importBlocks);
+      if(revised?.length!==nodes.length||revised.some((value,index)=>!state.schema.nodeFromJSON(value).eq(nodes[index])))return false;
+    }
     if(dependency){
       shift=dependency.delta;
       draft=draft.slice(0,dependency.from)+dependency.insert+draft.slice(dependency.to);
@@ -4433,7 +4447,8 @@ function focusNativeBlockInsertion(block,source,from,path,fragment,splitIncludes
   if(block.type.name==='mathBlock'){
     const math=projectMath(block.attrs.latex);
     const firstCell=math.slots.find(slot=>slot.role==='cell'&&!slot.raw.length);
-    const opening=displayEnvironment(block.attrs.latex)?0:2;
+    const bracket=/^\\\[(?:\r\n|\r|\n)?/.exec(source.slice(from))?.[0];
+    const opening=displayEnvironment(block.attrs.latex)?0:bracket?.length??2;
     if(firstCell)nativeTexPreview.preserveSourceCaret({source,path,offset:from+opening+firstCell.from16},started,'math');
     return;
   }

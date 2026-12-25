@@ -2116,7 +2116,7 @@ const server=createServer(async(req,res)=>{
       await page.keyboard.press(mod+'+e');
       await page.keyboard.press('Shift+c');
       const casesSource=blank.replace('\\begin{document}\n',
-        '\\usepackage{amsmath}\n\\begin{document}\n\\[\\begin{cases}&\\\\&\\end{cases}\\]\n');
+        '\\usepackage{amsmath}\n\\begin{document}\n\\[\n\\begin{cases}&\\\\&\\end{cases}\n\\]\n');
       await page.waitForFunction(expected=>nativeProbe.source===expected&&
         document.querySelector('.environment-tag')?.textContent.endsWith('Row 1, column 1'),casesSource);
       await page.keyboard.press(mod+'+z');
@@ -2392,6 +2392,28 @@ const server=createServer(async(req,res)=>{
       await page.keyboard.press(mod+'+z');
       await projectDrafts(inlineInclude,'Child');
       await page.locator('#native-tex-close').click();
+      for(const eol of ['\n','\r\n']){
+        await page.goto('http://127.0.0.1:'+server.address().port+'/?native-only-acceptance=1',{waitUntil:'networkidle'});
+        const prose=['\\documentclass{article}','\\begin{document}','Alpha beta.','','Omega.','\\end{document}',''].join(eol);
+        await page.locator('input#file').setInputFiles({name:'native-display.tex',mimeType:'text/plain',buffer:Buffer.from(prose)});
+        await page.waitForFunction(()=>document.querySelector('.ProseMirror')?.textContent.includes('Alpha beta.'));
+        await page.locator('#native-tex-toggle').click();
+        await page.waitForFunction(()=>document.querySelector('#native-tex-preview').dataset.state==='current');
+        await page.locator('#native-tex-target').click();
+        await panel.getByText(/Click (?:text|prose) on the native page/).waitFor();
+        await page.locator('#native-tex-edit').click();
+        await canvas.click({position:{x:6550000*scale,y:9250000*scale}});
+        await page.keyboard.press('End');
+        await revealToolbar(page);await page.locator('[data-group=math]').click();
+        await page.locator('.ribbon .tools:not([hidden]) [data-source-action="cases"]').click();
+        const expected=prose.replace('\\begin{document}','\\usepackage{amsmath}'+eol+'\\begin{document}')
+          .replace('Alpha beta.'+eol+eol+'Omega.','Alpha beta.'+eol+'\\['+eol+
+            '\\begin{cases}&\\\\&\\end{cases}'+eol+'\\]'+eol+eol+'Omega.');
+        await page.waitForFunction(expected=>nativeProbe.source===expected&&
+          document.querySelector('.environment-tag')?.textContent.endsWith('Row 1, column 1'),expected);
+        assert.equal(await page.evaluate(()=>nativeProbe.source),expected,
+          'native display injection keeps delimiters multiline without an extra preceding blank line '+JSON.stringify(eol));
+      }
       await page.goto('http://127.0.0.1:'+server.address().port+'/?native-workspace=1',{waitUntil:'networkidle'});
       await page.getByRole('button',{name:'Native document',exact:true}).waitFor();
       assert.equal(await page.evaluate(()=>customElements.get('math-field')),undefined);
