@@ -107,6 +107,74 @@ test('unknown enumitem options are preserved instead of silently dropped', () =>
   assert.deepEqual(importBlocks(output)[0].attrs.extraOptions, ['label=(\\alph*)', 'leftmargin=*', 'itemsep=2pt']);
 });
 
+test('kernel list-length declarations keep items editable and preserve their exact source', () => {
+  const cases = [
+    ['orderedList', String.raw`\begin{enumerate}
+\setlength{\itemsep}{0.9em}
+\item First item: $f(x)=x^2$.
+\item Second item: $\lim_{x\to 0}f(x)=0$.
+\end{enumerate}`],
+    ['bulletList', String.raw`\begin{itemize}
+\setlength{\itemsep}{0.9em}
+\item First item.
+\end{itemize}`],
+    ['descriptionList', String.raw`\begin{description}
+\setlength{\parsep}{2pt}
+\item[Term] Definition.
+\end{description}`],
+  ];
+  for (const [type, source] of cases) {
+    const list = firstList(source);
+    assert.equal(list.type, type);
+    assert.ok(!list.content.some(item => item.content.some(part => part.type === 'raw')));
+    assert.equal(serialize(list), source + '\n\n');
+    assert.equal(serialize(firstList(serialize(list))), source + '\n\n');
+  }
+  const enumerate = firstList(cases[0][1]);
+  assert.equal(enumerate.content.length, 2);
+  assert.equal(enumerate.content[0].content[0].content[1].type, 'math');
+  assert.equal(enumerate.attrs.enumitem.lengths.itemsep.value, '0.9em');
+});
+
+test('multiple list-length declarations apply to nested lists without weakening Raw fallback', () => {
+  const source = String.raw`\begin{enumerate}
+\item Outer.
+\begin{itemize}
+% Keep this list compact.
+\setlength { \itemsep } {0.5em}
+\setlength{\parsep}{0pt plus 1pt}
+\item Inner $x$.
+\end{itemize}
+\end{enumerate}`;
+  const outer = firstList(source);
+  const nested = outer.content[0].content.find(part => part.type === 'bulletList');
+  assert.equal(nested.type, 'bulletList');
+  assert.equal(nested.attrs.enumitem.lengths.itemsep.value, '0.5em');
+  assert.equal(nested.attrs.enumitem.lengths.parsep.value, '0pt plus 1pt');
+  const canonical = serialize(outer);
+  assert.equal(serialize(firstList(canonical)), canonical);
+  for (const unsafe of [
+    String.raw`\begin{enumerate}\setlength{\textwidth}{1em}\item A\end{enumerate}`,
+    String.raw`\begin{enumerate}\foo{bar}\item A\end{enumerate}`,
+  ]) assert.equal(firstList(unsafe).type, 'raw');
+});
+
+test('editing an item beside a list-length declaration changes only that item', () => {
+  const source = wrap(String.raw`\begin{enumerate}
+\setlength{\itemsep}{0.9em}
+\item First item: $f(x)=x^2$.
+\item Second item.
+\end{enumerate}`);
+  const before = doc(source), projection = sourceProjection(source, before);
+  before.content[1].content[0].content[0].content[0].text = 'Edited item: ';
+  const edits = richSourceChanges(projection, before);
+  assert.ok(edits);
+  const applied = edits.toReversed().reduce((text, edit) =>
+    text.slice(0, edit.from) + edit.insert + text.slice(edit.to), source);
+  assert.equal(applied, source.replace('First item: ', 'Edited item: '));
+  assert.ok(applied.includes('\\setlength{\\itemsep}{0.9em}'));
+});
+
 test('\\list and \\trivlist stay source-backed containers, not guessed ul elements', () => {
   const list = String.raw`\begin{list}{\labelitemi}{\leftmargin=1em}\item A\par B\end{list}`;
   const trivial = String.raw`\begin{trivlist}\item A\par B\end{trivlist}`;

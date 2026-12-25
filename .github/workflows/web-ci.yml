@@ -221,7 +221,7 @@ jobs:
         if: inputs.editor_regressions
         run: |
           node --test tests/latex.test.mjs tests/config.test.mjs tests/keybindings.test.mjs \
-            tests/ui/i18n.test.mjs tests/typeset-layout.test.mjs tests/release-policy.test.mjs \
+            tests/kernel-lists.test.mjs tests/ui/i18n.test.mjs tests/typeset-layout.test.mjs tests/release-policy.test.mjs \
              tests/project-native-bridge.test.mjs tests/chinese-profile.test.mjs \
              tests/chinese-layout-profile.test.mjs tests/font-measurement.test.mjs tests/pr56-heading.test.mjs \
              tests/graphics-output-directory.test.mjs tests/wrapfigure-source.test.mjs \
