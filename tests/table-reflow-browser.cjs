@@ -54,7 +54,7 @@ const source = `\\documentclass{article}\n\\begin{document}\n\n${before}\n\n\\be
     await cells.nth(8).scrollIntoViewIfNeeded();
     await cells.nth(8).click();
     await page.waitForTimeout(200);
-    // Selecting a cell opens the Table tab (step 24); the Insert row command
+    // Later cell edits stay on the current tab; the Insert row command
     // lives in the Insert tab.
     await page.locator('[data-group=insert]').click();
     const selected = await snapshot();

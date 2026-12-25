@@ -159,13 +159,43 @@ export function installTableHoverAddRow(editor, paper, installMove) {
       hide();
     }
   });
+  function cellPosition(table, row, column) {
+    let tableNode = null, tablePosition = null;
+    editor.state.doc.descendants((node, position) => {
+      if (tablePosition !== null || node.type.name !== 'table') return;
+      const dom = editor.view.nodeDOM(position);
+      const candidate = dom?.tagName === 'TABLE' ? dom : dom?.querySelector?.('table');
+      if (candidate === table) {
+        tableNode = node;
+        tablePosition = position;
+      }
+    });
+    if (!tableNode) return null;
+    let found = null, rowIndex = 0;
+    tableNode.forEach((rowNode, rowOffset) => {
+      if (found !== null || rowIndex !== row) {
+        rowIndex += 1;
+        return;
+      }
+      let columnIndex = 0, position = tablePosition + 1 + rowOffset + 1;
+      rowNode.forEach(cellNode => {
+        if (found === null && columnIndex === column) found = position;
+        columnIndex += 1;
+        position += cellNode.nodeSize;
+      });
+      rowIndex += 1;
+    });
+    return found;
+  }
   function insert(button) {
     const cell = anchor;
     if (button.hidden || !cell || !editor.view.dom.contains(cell)) return hide();
     const table = cell.closest('table');
     const row = cell.parentElement.rowIndex, column = cell.cellIndex;
+    const position = cellPosition(table, row, column);
+    if (position === null) return hide();
     const command = editor.chain().focus(undefined,{scrollIntoView:false})
-      .setTextSelection(editor.view.posAtDOM(cell,0)+1);
+      .setTextSelection(position+1);
     if (button === rowButton) command.addRowAfter().run();
     else command.addColumnAfter().run();
     // Re-resolve the preceding cell after the ProseMirror transaction.

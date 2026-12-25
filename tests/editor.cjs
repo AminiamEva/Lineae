@@ -500,9 +500,11 @@ async function verifySelectionGeometry(page, paper, importSource) {
     assert.equal(await paper.evaluate(()=>document.querySelector('.ProseMirror').lastElementChild.tagName),'P');
     await page.getByRole('button',{name:'▦',exact:true}).click();
     await page.locator('.table-size-grid [data-rows="2"][data-cols="2"]').click();
-    await page.waitForFunction(()=>document.querySelector('.ProseMirror table')?.dataset.borderMode==='grid');
-    assert.equal(await paper.locator('table').first().getAttribute('data-border-mode'),'grid',
-      'New tables default to a grid');
+    await page.waitForFunction(()=>document.querySelector('.ProseMirror table')?.dataset.booktabs==='true');
+    assert.equal(await paper.locator('table').first().getAttribute('data-booktabs'),'true',
+      'New tables default to booktabs rules');
+    assert.equal(await paper.locator('table').first().getAttribute('data-columns'),'cc',
+      'New tables default to centered content-width columns');
     await page.locator('[data-source-mode=split]').click();
     await page.locator('[data-source-mode=body]').click();
     const tableHistory=await paper.evaluate(element=>{
@@ -524,7 +526,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     assert.deepEqual(tableHistory,{
       removed:[],restored:[2,2],expanded:[3,3,3],withoutColumn:[2,2,2],final:[2,2],
     },'Table insertion, row insertion and column insertion undo separately after switching views');
-    assert.equal(await paper.locator('table').first().getAttribute('data-border-mode'),'grid');
+    assert.equal(await paper.locator('table').first().getAttribute('data-columns'),'cc');
     await page.keyboard.type('A');
     await page.keyboard.press('Tab');
     await page.keyboard.type('B');
@@ -553,9 +555,10 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await revealToolbar(page); await page.locator('[data-group=insert]').click();
     await page.locator('[data-source-mode="source"]').click();
     const source=await page.locator('.tex-code .cm-content').innerText();
-    assert.match(source,/\\begin\{tabular\}/);
-    assert.match(source,/\\hline/,'New tables export their grid rules');
-    assert.match(source,/\|p\{[\d.]+pt\}\|/,'New tables export wrapping columns with vertical rules');
+    assert.match(source,/\\begin\{tabular\}\{cc\}/);
+    assert.match(source,/\\toprule/,'New tables export their top rule');
+    assert.match(source,/\\midrule/,'New tables export a middle rule below the first row');
+    assert.match(source,/\\bottomrule/,'New tables export their bottom rule');
     await page.locator('[data-source-mode="body"]').click();
     assert.ok(await paper.locator('table').count());
     await paper.locator('p').last().click();
@@ -2922,8 +2925,9 @@ A & B \\
       await page.waitForTimeout(80);
     }
     const tableWidths=await paper.locator('table').evaluateAll(tables=>tables.map(table=>table.getBoundingClientRect().width));
-    assert.ok(tableWidths.at(-1)>tableWidths[0]*.6,
-      'Nested tables keep most of the page width: '+JSON.stringify(tableWidths));
+    assert.equal(tableWidths.length,4,'Nested tables stay editable: '+JSON.stringify(tableWidths));
+    assert.ok(tableWidths.every(width=>width>24),
+      'Nested content-width tables keep a usable size: '+JSON.stringify(tableWidths));
     await importSource('\\begin{tabular}{ll}\n'+
       Array.from({length:60},(_,index)=>`${index+1} & Row ${index+1} \\\\`).join('\n')+'\n\\end{tabular}');
     await page.waitForFunction(()=>document.querySelectorAll('.ProseMirror tr').length===60);

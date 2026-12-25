@@ -55,11 +55,10 @@ async function openMockProject(page,raster=false,main=raster?projectMainWithImag
 }
 
 const root=resolve('apps/web');
-function assertGridWidths(source){
-  const widths=[...source.matchAll(/p\{([\d.]+)pt\}/g)].map(match=>Number(match[1]));
-  assert.equal(widths.length,2);
-  assert.equal(widths[0],widths[1]);
-  assert.ok(widths[0]>70,'A hidden editor must not shrink native columns to the minimum');
+function assertDefaultTable(source){
+  assert.match(source,/\\begin\{tabular\}\{cc\}/);
+  assert.match(source,/\\toprule/);
+  assert.match(source,/\\bottomrule/);
 }
 let nativeEvidence;
 const server=createServer(async(req,res)=>{
@@ -710,13 +709,13 @@ const server=createServer(async(req,res)=>{
       await page.keyboard.press(mod+'+Shift+6');
       await page.waitForFunction(original=>{
         const source=nativeProbe.source;
-        const table=/\{\\centering\r?\n\{\\renewcommand\{\\arraystretch\}\{1\.5\}\r?\n\\begin\{tabular\}\{\|(?:p\{[\d.]+pt\}\|){2}\}[\s\S]*?\\end\{tabular\}\r?\n\}\\par\}\r?\n\r?\n/.exec(source);
+        const table=/\{\\centering\r?\n\{\\renewcommand\{\\arraystretch\}\{1\.5\}\r?\n\\begin\{tabular\}\{cc\}[\s\S]*?\\end\{tabular\}\r?\n\}\\par\}\r?\n\r?\n/.exec(source);
         return Boolean(table)&&source.slice(0,table.index)+source.slice(table.index+table[0].length)===original;
       },afterLeaving);
       await page.waitForFunction(()=>document.activeElement?.id==='native-tex-input'&&
         document.querySelector('.environment-tag')?.textContent.endsWith('Row 1, column 1'));
       const insertedGrid=await page.evaluate(()=>nativeProbe.source);
-      assertGridWidths(insertedGrid);
+      assertDefaultTable(insertedGrid);
       for(let index=0;index<3;index++)await page.keyboard.press('Tab');
       // Tab and the next character can arrive before the previous edit is measured.
       await page.evaluate(()=>{nativeProbe.holdUpdate=true;nativeProbe.releaseUpdate=null;});
@@ -2137,9 +2136,9 @@ const server=createServer(async(req,res)=>{
       await page.getByRole('button',{name:'Start typing',exact:true}).click();
       await page.keyboard.press(mod+'+Shift+6');
       await page.waitForFunction(original=>nativeProbe.source!==original&&nativeProbe.source
-        ?.replace(/\{\\centering\r?\n\{\\renewcommand\{\\arraystretch\}\{1\.5\}\r?\n\\begin\{tabular\}\{\|(?:p\{[\d.]+pt\}\|){2}\}[\s\S]*?\\end\{tabular\}\r?\n\}\\par\}\n/,'')===original&&
+        ?.replace(/\{\\centering\r?\n\{\\renewcommand\{\\arraystretch\}\{1\.5\}\r?\n\\begin\{tabular\}\{cc\}[\s\S]*?\\end\{tabular\}\r?\n\}\\par\}\n/,'')===original&&
         document.querySelector('.environment-tag')?.textContent.endsWith('Row 1, column 1'),blank);
-      assertGridWidths(await page.evaluate(()=>nativeProbe.source));
+      assertDefaultTable(await page.evaluate(()=>nativeProbe.source));
       await page.keyboard.press(mod+'+z');
       await page.waitForFunction(expected=>nativeProbe.source===expected,blank);
       await page.getByRole('button',{name:'Start typing',exact:true}).click();

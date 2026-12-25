@@ -36,23 +36,20 @@ one & two \\
 async function measure(page) {
   return page.evaluate(() => {
     const uniqueRows = elements => new Set(elements.map(element => Math.round(element.getBoundingClientRect().top))).size;
-    const groups = [...document.querySelectorAll('.table-style-group')].map(group => {
-      const body = group.querySelector('.table-style-group-body');
-      const heading = group.querySelector('.table-style-group-title');
-      const grid = group.querySelector('.table-options-grid');
+    const groups = [...document.querySelectorAll('.table-style-group-body')].map(body => {
+      const group = body.closest('.ribbon-group');
+      const heading = group?.querySelector('.ribbon-group-label, .ribbon-group-toggle');
+      const grid = body.querySelector('.table-options-grid');
+      const collapsed = Boolean(group?.classList.contains('is-collapsed'));
       return {
-        label: heading?.textContent ?? '',
-        lastChildIsTitle: group.lastElementChild === heading,
-        labelledBy: group.getAttribute('aria-labelledby'),
-        headingId: heading?.id ?? '',
-        titleCentered: heading ? getComputedStyle(heading).textAlign === 'center' : false,
-        titleBelowBody: Boolean(body && heading && heading.getBoundingClientRect().top >= body.getBoundingClientRect().top),
-        bodyRows: body ? uniqueRows([...body.children]) : 0,
+        label: heading?.getAttribute('aria-label') || heading?.textContent || '',
+        collapsed,
+        bodyRows: uniqueRows([...body.children]),
         gridRows: grid ? uniqueRows([...grid.children]) : 0,
-        groupOverflow: group.scrollWidth - group.clientWidth,
+        groupOverflow: !collapsed && group ? group.scrollWidth - group.clientWidth : 0,
       };
     });
-    const tools = document.querySelector('[data-group=table]');
+    const tools = document.querySelector('.table-style-group-body')?.closest('.tools');
     return {
       groups,
       toolsOverflow: tools ? tools.scrollWidth - tools.clientWidth : 0,
@@ -67,16 +64,16 @@ async function check(page, width) {
   const result = await measure(page);
   assert.ok(result.groups.length >= 3, 'table ribbon has its style groups');
   for (const group of result.groups) {
-    assert.ok(group.lastChildIsTitle, `${group.label}: title is the last child`);
-    assert.equal(group.labelledBy, group.headingId, `${group.label}: aria-labelledby points at the title`);
-    assert.ok(group.titleCentered, `${group.label}: title is centered`);
-    assert.ok(group.titleBelowBody, `${group.label}: title sits below the content`);
+    if (group.collapsed) continue;
     assert.ok(group.bodyRows <= 2, `${group.label}: body has at most two rows (${group.bodyRows})`);
     assert.ok(group.gridRows === 0 || group.gridRows === 2, `${group.label}: options grid has exactly two rows (${group.gridRows})`);
     assert.ok(group.groupOverflow <= 1, `${group.label}: group does not overflow (${group.groupOverflow}px)`);
   }
   assert.equal(result.bodyTemplateRows, 2, 'group body declares two grid rows');
   assert.ok(result.toolsOverflow <= 1, `table tab does not overflow at ${width}px (${result.toolsOverflow}px)`);
+  const labels = await page.locator('.table-rule-grid .table-option span').allTextContents();
+  assert.deepEqual(labels, ['上边线','下边线','竖线含首行','中间线','线宽','左竖线','中间竖线','右竖线']);
+  assert.equal(await page.locator('.table-rule-grid').getByText('线型').count(), 0);
 }
 
 (async () => {

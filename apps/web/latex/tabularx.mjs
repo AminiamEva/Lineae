@@ -1382,10 +1382,14 @@ export function insertTableSourceColumn(source,row,column,offset,redistribute=fa
   if(!location)return null;
   const {table}=location,target=table.rows[row]?.[column];
   if(table.metadata.specs.some(spec=>spec.repeated))return null;
+  const inserted=index=>{
+    const spec=table.metadata.specs[index];
+    return spec&&'lcr'.includes(spec.type)?spec.type:'l';
+  };
   if(column===-1){
     const from=table.columnStarts[0];
     if(!Number.isInteger(from)||table.metadata.specs[0]?.prefix)return null;
-    const edits=[{from,to:from,insert:'l'}];
+    const edits=[{from,to:from,insert:inserted(0)}];
     for(const slots of table.sourceRows){
       const at=slots[0]?.sourceStart;
       if(!Number.isInteger(at))return null;
@@ -1395,7 +1399,7 @@ export function insertTableSourceColumn(source,row,column,offset,redistribute=fa
   }
   if(!target)return null;
   const boundary=target.column+target.attrs.colspan;
-  const from=table.columnEnds[boundary-1],edits=[{from,to:from,insert:'l'}];
+  const from=table.columnEnds[boundary-1],edits=[{from,to:from,insert:inserted(boundary-1)}];
   for(const slots of table.sourceRows){
     const cell=slots[boundary-1];
     if(cell===slots[boundary]){
@@ -1432,6 +1436,15 @@ function changeTableSourceColumns({table,start,parse},edits,count,offset,redistr
   let nextOffset=offset;
   for(const change of edits)if(start+change.from<offset)nextOffset+=change.insert.length-(change.to-change.from);
   return {from:start+from,to:start+to,insert,offset:nextOffset};
+}
+
+export function replaceTableSourcePreamble(source,preamble){
+  const location=columnTableSource(source,{allowMultirow:true,trackRowSpans:true});
+  if(!location||typeof preamble!=='string')return null;
+  const {table,start}=location,current=table.metadata.preamble;
+  const from=table.source.indexOf('{'+current+'}');
+  if(from<0||table.source.indexOf('{'+current+'}',from+1)>=0)return null;
+  return {from:start+from+1,to:start+from+1+current.length,insert:preamble};
 }
 
 export function removeTableSourceColumn(source,row,column,redistribute=false){
@@ -1663,7 +1676,7 @@ export function importExtendedTabular(source,inline,colors,definitions={},xe=fal
     /\\(?:hdashline|cdashline|dashgapcolor|nodashgapcolor)(?![A-Za-z@])/.test(candidate)||
     /\\(?:cmidrule|morecmidrules|addlinespace|specialrule|hhline|dashrule|dashrulefill|makecell|thead|rothead|gape|Gape|bigstrut|diagbox|slashbox|backslashbox)(?![A-Za-z@])/.test(candidate));
   if(!environment||environment==='tabular'&&!colors?.table&&!columnTypes?.size&&tabcolsep===undefined&&extrarowheight===undefined&&
-      !/^\s*\\begin\{tabular\}\s*(?:\[|\{[^\r\n]*[>!@<mbwWD*]\{)/.test(candidate)&&!/\\(?:first|last)hline\b/.test(candidate)&&!allowMultirow&&!richRules)return null;
+      !/^\s*\\begin\{tabular\}\s*(?:\[|\{[^\r\n]*[!@<mbwWD*]\{)/.test(candidate)&&!/\\(?:first|last)hline\b/.test(candidate)&&!allowMultirow&&!richRules)return null;
   let unsupportedDeclaration=false;
   const imported=importSourceTable(source.slice(noindent),inline,text=>{
     const table=parseColumnTable(text,environment,{standard:true,colors,columnTypes,allowMultirow,trackRowSpans:allowMultirow,
