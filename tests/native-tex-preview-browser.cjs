@@ -240,6 +240,19 @@ const server=createServer(async(req,res)=>{
         await desktopPage.waitForFunction(()=>!document.querySelector('#native-tex-toggle').disabled);
         await desktopPage.keyboard.insertText(' More.');
         await desktopPage.waitForFunction(()=>nativeProbe.source.includes('First paragraph. More.'));
+        await desktopPage.evaluate(()=>{nativeProbe.holdUpdate=true;nativeProbe.releaseUpdate=null;nativeProbe.rejectNextUpdate=true;});
+        await desktopPage.keyboard.type('Q');
+        await desktopPage.waitForFunction(()=>typeof nativeProbe.releaseUpdate==='function'&&
+          document.querySelector('.document-page .ProseMirror')?.textContent.includes('More.Q'));
+        await desktopPage.keyboard.type('R');
+        await desktopPage.waitForFunction(()=>
+          document.querySelector('.document-page .ProseMirror')?.textContent.includes('More.QR'));
+        await desktopPage.evaluate(()=>nativeProbe.releaseUpdate());
+        await desktopPage.waitForFunction(()=>nativeProbe.source.includes('First paragraph. More.QR'));
+        await desktopPage.keyboard.press('Backspace');
+        await desktopPage.keyboard.press('Backspace');
+        await desktopPage.waitForFunction(()=>nativeProbe.source.includes('First paragraph. More.')&&
+          !nativeProbe.source.includes('More.Q'));
         // Typing must update the paragraph every frame without repaginating the
         // hidden rich document once per key. The trailing pass must still run.
         const burst=await rich.evaluate(async el=>{
