@@ -83,6 +83,8 @@ jobs:
         run: node tests/table-pagination-selection-browser.cjs
       - name: Table caption import round trip
         run: node tests/table-caption-import-browser.cjs
+      - name: Table editing defaults, hover insert and column alignment
+        run: node tests/table-editing-browser.cjs
       - name: Image crop, sizing and wrap centering
         run: node tests/image-toolbar-browser.cjs
       - name: Image grouping and subfigure tabs
@@ -256,6 +258,9 @@ jobs:
       - name: Table caption import round trip
         if: inputs.editor_regressions
         run: node tests/table-caption-import-browser.cjs
+      - name: Table editing defaults, hover insert and column alignment
+        if: inputs.editor_regressions
+        run: node tests/table-editing-browser.cjs
       - name: Wrapfigure constructs
         if: inputs.editor_regressions
         run: node tests/wrapfigure-constructs-browser.cjs

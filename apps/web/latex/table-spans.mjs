@@ -13,15 +13,21 @@ export function readGroup(text, start) {
 export function columnSpecs(text,depth=0){
   if(depth>32)return null;
   const result=[];
+  let prefixAlign=null;
   for(let offset=0;offset<text.length;){
     const token=text[offset++];
     if(/[\s|]/.test(token))continue;
-    if('lcr'.includes(token)){result.push({align:{l:'left',c:'center',r:'right'}[token],width:null});continue;}
+    if('lcr'.includes(token)){result.push({align:prefixAlign??{l:'left',c:'center',r:'right'}[token],width:null});prefixAlign=null;continue;}
     const group=readGroup(text,offset);
     if(!group)return null;
     offset=group.end;
-    if('pmb'.includes(token)){result.push({align:'left',width:group.value});continue;}
-    if('@!><'.includes(token))continue;
+    if(token==='>'){
+      prefixAlign=/\\centering\b/.test(group.value)?'center':/\\raggedleft\b/.test(group.value)?'right':
+        /\\raggedright\b/.test(group.value)?'left':prefixAlign;
+      continue;
+    }
+    if('pmb'.includes(token)){result.push({align:prefixAlign??'left',width:group.value});prefixAlign=null;continue;}
+    if('@!<'.includes(token))continue;
     if(token!=='*'||!/^\d+$/.test(group.value))return null;
     const repeated=readGroup(text,offset);
     const columns=repeated&&columnSpecs(repeated.value,depth+1);

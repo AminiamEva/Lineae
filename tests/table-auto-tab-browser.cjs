@@ -1,5 +1,6 @@
-// Step 24: selecting a table cell opens the Table tab, leaving it returns
-// home, and the headerFooter page is never stolen.
+// Step 24: the Table tab stays available while a table is active, later cell
+// edits stay on the current tab, leaving the table returns home, and the
+// headerFooter page is never stolen.
 const { chromium } = require('playwright');
 const { createServer } = require('node:http');
 const { readFile } = require('node:fs/promises');
@@ -51,9 +52,11 @@ const ribbonPage = page => page.evaluate(() => document.querySelector('.ribbon')
 
     await page.locator('.ProseMirror table td').first().click();
     await page.waitForTimeout(350);
-    assert.equal(await ribbonPage(page), 'table', 'clicking a cell opens the table tab');
+    assert.equal(await ribbonPage(page), 'home', 'clicking a cell stays on the current tab');
     assert.equal(await page.locator('.ribbon-tabs [data-group=table]').isVisible(), true, 'table tab is visible');
 
+    await page.locator('.ribbon-tabs [data-group=table]').click();
+    await page.waitForTimeout(250);
     await page.locator('.ProseMirror table td').last().click();
     await page.waitForTimeout(250);
     assert.equal(await ribbonPage(page), 'table', 'moving inside the table keeps the table tab');
@@ -68,7 +71,7 @@ const ribbonPage = page => page.evaluate(() => document.querySelector('.ribbon')
 
     await page.locator('.ProseMirror table td').nth(1).click();
     await page.waitForTimeout(300);
-    assert.equal(await ribbonPage(page), 'table', 're-entering the table opens it again');
+    assert.equal(await ribbonPage(page), 'home', 're-entering the table stays on the current tab');
 
     // Protected page: the table selection must not steal headerFooter.
     await page.evaluate(() => { document.querySelector('.ribbon').dataset.ribbonPage = 'headerFooter'; });
@@ -77,7 +80,7 @@ const ribbonPage = page => page.evaluate(() => document.querySelector('.ribbon')
     assert.equal(await ribbonPage(page), 'headerFooter', 'headerFooter is not stolen by a table selection');
 
     assert.deepEqual(errors, []);
-    console.log('PASS table tab auto-open and protection');
+    console.log('PASS table tab visibility and protection');
   } finally {
     await browser.close();
     server.close();

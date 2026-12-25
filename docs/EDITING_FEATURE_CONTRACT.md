@@ -316,14 +316,23 @@ surface.
 
 - Insert default table: 2×2, no header row, via ribbon `table`, command menu
   `table`, `Mod+Shift+6` (`editor.insertTable`), or `insertTable` command.
-- New grids share the text column width equally across TeX paragraph
-  columns with a 1.5 row stretch. Spaces stay editable and words wrap at
-  the cell edge. More lines increase the row height without adding rows.
-  Drawing a table uses the dragged size. Dragging a divider or corner
-  reserves space for a full-width character where the page allows it.
-- In standard grids, Tab in the last cell adds a row and enters its first
-  cell. Native editing requires a verified last cell and a safe source patch.
-  Default grid column edits redistribute the available width.
+  Creating a table opens the Table ribbon; later cell edits stay on the
+  current ribbon page. The Table tab remains available while a table is
+  active.
+- New tables use `{c…c}` columns, 1.5 row stretch, top and bottom rules,
+  first-row vertical rules, and a middle rule below the first row. The
+  Table ribbon **适应页宽** / **Fit page width** option writes explicit
+  `p{…pt}` widths that share the text column, keeping each column’s
+  current `l`/`c`/`r` alignment. Drawing a table uses the dragged size.
+  Dragging a divider or corner reserves space for a full-width character
+  where the page allows it.
+- In standard grids and default tables, Tab in the last cell adds a row
+  and enters its first cell. Native editing requires a verified last cell
+  and a safe source patch. Fit-page and grid column edits redistribute the
+  available width.
+- Hover `+` insert-row and insert-column update both the document model
+  and the `.tex` source, including source-backed booktabs tables, and the
+  result round-trips through source view.
 - In a paragraph column, inserting a standalone TikZ Studio drawing fits
   oversized pictures to the cell without enlarging smaller ones. Load TikZ
   before its libraries. Reopening keeps the drawing and surrounding text
@@ -351,7 +360,11 @@ surface.
   `Mod+E` sequences; a missing native table adapter falls back to Tiptap table
   commands.
 - Aligning text inside a normal cell follows the cell/table rules; selecting
-  the whole table sets table alignment rather than cell alignment.
+  the whole table sets table alignment rather than cell alignment. Home
+  left/center/right on a selected cell rewrites that column’s `l`/`c`/`r`
+  in the tabular preamble, for example `{|llll|}` becomes `{|clll|}`.
+  Paragraph columns keep their `p{…}` width and take a matching
+  `>{\centering\arraybackslash}`-style prefix.
 - `tableSelection` supports cell/range selection; merged cells preserve
   `colspan`/`rowspan` and source-verified column templates.
 - Table source serialization must keep column specifications, rules, merged
@@ -1018,7 +1031,10 @@ flyout. Toolbar auto-hide is controlled by interface settings.
   layout controls; `buildRibbonGroups` definitions in `main.js` around the
   layout panel.
 - **Table**: insert table, continue table, add/delete row/column, delete table,
-  merge/split, booktabs, caption, label, borders, rule width, alignment.
+  merge/split, booktabs, caption, label, borders, rule width, fit page width,
+  alignment. Border controls read left to right as top rule, bottom rule,
+  first-row vertical rules, middle rule, line width, then left, middle and
+  right vertical rules. There is no line-style control.
 - **Format**: bold, italic, underline, strike, clear formatting, code, quote,
   horizontal rule, superscript, subscript, smallcaps, box, `\LaTeX`, `\TeX`,
   formatting marks, description list, list styles (decimal, lower-alpha,

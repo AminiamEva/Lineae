@@ -107,6 +107,14 @@ async function verify(browserType,url){
     await page.getByRole('button',{name:'▦',exact:true}).click();
     await page.locator('.table-size-grid [data-rows="6"][data-cols="7"]').click();
     await table.waitFor();
+    await table.locator('td').first().click();
+    await page.locator('.ribbon-tabs [data-group=table]').click();
+    const fitPage=page.getByLabel(/适应页宽|Fit page width/);
+    if(!await fitPage.isVisible()){
+      await page.locator('.ribbon-group.is-collapsed').filter({has:fitPage}).locator('.ribbon-group-toggle').click();
+      await fitPage.waitFor({state:'visible'});
+    }
+    await fitPage.check();
     const startingWidth=(await table.boundingBox()).width;
     assert.ok(Math.abs(startingWidth-(await paper.boundingBox()).width)<2);
     const drag=async(selector,dx)=>{
