@@ -11,7 +11,7 @@ function walk(root){
     return stat.isDirectory()?walk(path):[path];
   });
 }
-const identity=()=>({sha:process.env.GITHUB_SHA,run:process.env.GITHUB_RUN_ID,attempt:process.env.GITHUB_RUN_ATTEMPT,
+const identity=()=>({sha:process.env.GITHUB_SHA,run:process.env.GITHUB_RUN_ID,
   platform:process.platform,arch:process.arch,node:process.versions.node.split('.')[0],lock:digest('package-lock.json')});
 export function checkArtifact(directory,expectedIdentity){
   const root=resolve(directory);

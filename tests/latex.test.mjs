@@ -120,7 +120,7 @@ test('plain paragraph edits preserve the full document split and mixed newlines'
   assert.equal(replacePlainDocumentText(parsed,[{...change,to:source.indexOf('Other')}]),null);
 });
 import { parseInline } from '../apps/web/latex/inline.mjs';
-import { exportDocument, packageDeclarations, packageDiagnostics, resolvePackages } from '../apps/web/latex/packages.mjs';
+import { exportDocument, exportPreamble, packageDeclarations, packageDiagnostics, resolvePackages } from '../apps/web/latex/packages.mjs';
 import { resolveEngine, tikzRuntime } from '../apps/web/src/typesetting/engine-resolution.mjs';
 import { alignmentLabelRange, appendAlignmentPair, mathDocumentSource, mathEditorSource, numberedMathRows } from '../apps/web/latex/math-environments.mjs';
 
@@ -226,6 +226,37 @@ test('named xcolor text runs keep the keyword in source', () => {
     {type:'textStyle',attrs:{color:'#123456'}},
   ]}]};
   assert.match(serialize(custom),/\\textcolor\[HTML\]\{123456\}\{C\}/i);
+});
+
+test('soul highlights keep selection colors and load xcolor before soul', () => {
+  const named = serialize({type:'paragraph',content:[{type:'text',text:'Red',marks:[
+    {type:'textStyle',attrs:{backgroundColor:'#FF0000',backgroundColorName:'red',
+      backgroundColorCommand:'soul'}},
+  ]}]});
+  assert.equal(named,'{\\sethlcolor{red}\\hl{Red}}\n\n');
+  const custom = serialize({type:'paragraph',content:[{type:'text',text:'Custom',marks:[
+    {type:'textStyle',attrs:{backgroundColor:'#12ab34',backgroundColorCommand:'soul'}},
+  ]}]});
+  assert.equal(custom,'{\\definecolor{lineaehl}{HTML}{12ab34}\\sethlcolor{lineaehl}\\hl{Custom}}\n\n');
+  const combined = serialize({type:'paragraph',content:[{type:'text',text:'Both',marks:[
+    {type:'textStyle',attrs:{color:'#0000FF',colorName:'blue',backgroundColor:'#FF0000',
+      backgroundColorName:'red',backgroundColorCommand:'soul'}},
+  ]}]});
+  assert.equal(combined,'\\textcolor{blue}{{\\sethlcolor{red}\\hl{Both}}}\n\n');
+  assert.deepEqual(resolvePackages('',custom).map(rule=>rule.name),['xcolor','soul']);
+  const start='\\documentclass{article}\n\\usepackage{soul}\n\\begin{document}\n';
+  const exported=exportPreamble({start,eol:'\n'},named);
+  assert.equal(exported,start.replace('\\usepackage{soul}','\\usepackage{xcolor}\n\\usepackage{soul}'));
+  for(const body of ['{\\sethlcolor{red}\\hl{Red}}','{\\definecolor{lineaehl}{HTML}{12ab34}\\sethlcolor{lineaehl}\\hl{Custom}}']){
+    const [node]=importBlocks(body,{engine:'xelatex'});
+    assert.equal(node.type,'paragraph');
+    const mark=node.content[0].marks.find(item=>item.type==='textStyle');
+    assert.equal(mark.attrs.backgroundColorCommand,'soul');
+    assert.equal(serialize(node),body+'\n\n');
+  }
+  const [bare]=importBlocks('\\hl{Bare}',{engine:'xelatex'});
+  assert.equal(bare.content[0].marks[0].attrs.backgroundColorCommand,'soul-bare');
+  assert.equal(serialize(bare),'\\hl{Bare}\n\n');
 });
 
 test('font marks round-trip XeLaTeX commands', () => {

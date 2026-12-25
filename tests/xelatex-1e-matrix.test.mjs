@@ -8,6 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {hyperrefConfiguration} from '../apps/web/latex/packages.mjs';
 import {cleverefConfig} from '../apps/web/latex/reference-commands.mjs';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
 
 const here=dirname(fileURLToPath(import.meta.url));
 const matrix=JSON.parse(readFileSync(join(here,'fixtures','xelatex-references','1e-p-packages.json'),'utf8'));
@@ -15,7 +16,7 @@ const haveXeLaTeX=()=>{
   try{execFileSync('xelatex',['--version'],{stdio:'ignore'});return true;}catch{return false;}
 };
 const havePdftotext=()=>{
-  try{execFileSync('pdftotext',['-v'],{stdio:'ignore'});return true;}catch{return false;}
+  try{execFileSync(pdftotextBinary(),['-v'],{stdio:'ignore'});return true;}catch{return false;}
 };
 function documentRows(){
   const text=readFileSync(join(here,'..','docs','xelatex-documentclass-audit','02-work-breakdown.md'),'utf8');
@@ -50,7 +51,7 @@ function compile(directory,name,runs=1){
   return result;
 }
 function pdfText(directory,name){
-  return execFileSync('pdftotext',[name.replace(/\.tex$/,'.pdf'),'-'],{cwd:directory,encoding:'utf8'});
+  return execFileSync(pdftotextBinary(),[name.replace(/\.tex$/,'.pdf'),'-'],{cwd:directory,encoding:'utf8'});
 }
 
 test('step 14 matrix covers every block 1e P ID with its exact authored options',()=>{

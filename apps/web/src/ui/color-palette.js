@@ -30,7 +30,7 @@ export function latexColorHex(name) {
   return LATEX_COLOR_SWATCHES.find(color => color.name === name)?.hex ?? null;
 }
 
-export function openColorPalette({ anchor, value = '', allowAuto = false, onPick, onAuto } = {}) {
+export function openColorPalette({ anchor, value = '', allowAuto = false, autoLabel = null, autoTitle = null, onPick, onAuto } = {}) {
   const popover = document.createElement('div');
   popover.className = 'color-popover';
   popover.setAttribute('role', 'dialog');
@@ -54,9 +54,10 @@ export function openColorPalette({ anchor, value = '', allowAuto = false, onPick
     const chip = document.createElement('span');
     chip.className = 'color-auto-chip';
     const label = document.createElement('span');
-    label.textContent = t('自动', 'Auto');
+    label.textContent = autoLabel ? t(...autoLabel) : t('自动', 'Auto');
     auto.append(chip, label);
-    auto.title = t('自动（跟随主题）', 'Auto (follows the theme)');
+    auto.title = autoTitle ? t(...autoTitle) : t('自动（跟随主题）', 'Auto (follows the theme)');
+    if (autoLabel) chip.dataset.clear = '';
     auto.addEventListener('click', () => { onAuto?.(); close(); });
     popover.append(auto);
   }

@@ -54,6 +54,37 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
     assert.equal(await page.getByLabel('Caption position').isDisabled(), false);
     assert.equal(await page.getByLabel('Label', { exact: true }).isDisabled(), false);
 
+    // An empty caption shows only its number until its label is clicked to edit.
+    const caption = imageNode.locator('figcaption');
+    const captionLabel = caption.locator('.document-caption-label');
+    const captionText = caption.locator('.document-caption-text');
+    const captionPseudo = (locator, pseudo) => locator.evaluate((el, pseudo) => getComputedStyle(el, pseudo).content, pseudo);
+    assert.equal(await caption.getAttribute('data-caption-empty'), 'true');
+    const emptyLabel = await captionPseudo(captionLabel, '::before');
+    assert.ok(emptyLabel.includes('Figure') && !emptyLabel.includes(':'), `empty caption label shows no delimiter: ${emptyLabel}`);
+    assert.equal(await captionPseudo(captionText, '::before'), 'none');
+    await page.locator('.document-page').first().evaluate(page => { page.dataset.captionLanguage = 'zh'; });
+    const emptyLabelZh = await captionPseudo(captionLabel, '::before');
+    assert.ok(emptyLabelZh.includes('图') && !emptyLabelZh.includes(':'), `empty Chinese caption label shows no delimiter: ${emptyLabelZh}`);
+    await page.locator('.document-page').first().evaluate(page => { page.dataset.captionLanguage = 'en'; });
+    await captionLabel.click();
+    await page.waitForFunction(() => document.activeElement?.matches('.document-caption-text'));
+    assert.ok((await captionPseudo(captionLabel, '::before')).includes(':'), 'editing reveals the label delimiter');
+    assert.equal(await captionPseudo(captionText, '::before'), '"Caption"');
+    await captionText.type('Temporary caption');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('.document-image figcaption')?.dataset.captionEmpty === 'false');
+    assert.ok((await captionPseudo(captionLabel, '::before')).includes(':'));
+    assert.equal(await captionPseudo(captionText, '::before'), 'none');
+    await captionText.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('.document-image figcaption')?.dataset.captionEmpty === 'true');
+    const returnedLabel = await captionPseudo(captionLabel, '::before');
+    assert.ok(returnedLabel.includes('Figure') && !returnedLabel.includes(':'), `empty caption returns to its number: ${returnedLabel}`);
+    assert.equal(await captionPseudo(captionText, '::before'), 'none');
+
     // Crop is a single button that enters the interactive crop overlay.
     assert.equal(await page.locator('.image-crop').count(), 0, 'numeric crop fields are gone');
     const beforeCrop = await imageNode.locator('.document-image-frame').evaluate(frame => ({ width: frame.clientWidth, height: frame.clientHeight }));

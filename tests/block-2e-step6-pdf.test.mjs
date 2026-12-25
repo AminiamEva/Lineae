@@ -4,22 +4,27 @@ import {execFileSync} from 'node:child_process';
 import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
 
 const have = command => {
   try {
+    if (/[\\/]/.test(command) || command.endsWith('.exe')) {
+      execFileSync(command, ['-v'], {stdio: 'ignore'});
+      return true;
+    }
     execFileSync(process.platform === 'win32' ? 'where' : 'which', [command], {stdio: 'ignore'});
     return true;
   } catch { return false; }
 };
 const haveXeLaTeX = have('xelatex');
-const haveBbox = have('pdftotext');
+const haveBbox = have(pdftotextBinary());
 const run = (command, args, cwd) => execFileSync(command, args, {
   cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000,
   maxBuffer: 32 * 1024 * 1024,
 });
 
 function bboxPages(pdf, cwd) {
-  run('pdftotext', ['-bbox', '-enc', 'UTF-8', pdf, pdf.replace(/\.pdf$/, '.xhtml')], cwd);
+  run(pdftotextBinary(), ['-bbox', '-enc', 'UTF-8', pdf, pdf.replace(/\.pdf$/, '.xhtml')], cwd);
   const xhtml = readFileSync(join(cwd, pdf.replace(/\.pdf$/, '.xhtml')), 'utf8');
   return [...xhtml.matchAll(/<page\b([^>]*)>([\s\S]*?)<\/page>/g)].map(match => {
     const words = [];
@@ -137,7 +142,7 @@ Refs: \ref{ex:a} \ref{pr:a} \ref{fig:a}
     assert.equal((newfloatResult.lof.match(/\\contentsline \{example\}/g) ?? []).length, 1);
     assert.equal((newfloatResult.lof.match(/\\contentsline \{problem\}/g) ?? []).length, 1);
     assert.equal((newfloatResult.lof.match(/\\contentsline \{figure\}/g) ?? []).length, 1);
-    const listText = run('pdftotext', ['newfloat.pdf', '-'], root);
+    const listText = run(pdftotextBinary(), ['newfloat.pdf', '-'], root);
     for (const text of ['EXONE', 'PROONE', 'FIGONE']) {
       assert.ok(listText.includes(text), `${text} is in the shared list of figures`);
     }

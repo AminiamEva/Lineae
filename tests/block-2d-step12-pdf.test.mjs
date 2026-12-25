@@ -9,18 +9,20 @@ import {loadEnvironmentDefinitions} from '../apps/web/latex/environment-definiti
 import {bodyColorContext,colorContext} from '../apps/web/latex/colors.mjs';
 import {importBlocks} from '../apps/web/src/editor/latex-codec.js';
 import {parseColumnTable} from '../apps/web/latex/tabularx.mjs';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
 
 const fixtures=resolve('tests/fixtures/chinese');
 const have=(command,args)=>{
   try{execFileSync(command,args,{stdio:'ignore'});return true;}catch{return false;}
 };
-const ready=have('xelatex',['--version'])&&have('pdftotext',['-v'])&&have('pdftocairo',['-v']);
+const ready=have('xelatex',['--version'])&&have(pdftotextBinary(),['-v'])&&have('pdftocairo',['-v']);
 const run=(command,args,cwd)=>execFileSync(command,args,{cwd,encoding:'utf8',
   stdio:['ignore','pipe','pipe'],timeout:120000,maxBuffer:32*1024*1024});
 const decodeXml=text=>String(text).replace(/&lt;/g,'<').replace(/&gt;/g,'>')
   .replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&');
-const attributes=source=>Object.fromEntries([...source.matchAll(/([A-Za-z]+)="([^"]*)"/g)]
+const attributes=source=>Object.fromEntries([...source.matchAll(/([^\s=]+)="([^"]*)"/g)]
   .map(match=>[match[1],match[2]]));
+const fillNone=attrs=>attrs.fill==='none'||/fill:none/.test(attrs.style??'');
 function parseBbox(xhtml){
   const pages=[];
   for(const page of xhtml.matchAll(/<page\b([^>]*)>([\s\S]*?)<\/page>/g)){
@@ -67,7 +69,7 @@ test('XeLaTeX dcolumn anchors, negative entries and empty cells agree',{
   try{
     const source=readFileSync(join(fixtures,'block-2d-dcolumn.tex'),'utf8');
     const {pdf}=compile(root,'dcolumn',source);
-    run('pdftotext',['-bbox',pdf,join(root,'dcolumn.xhtml')],root);
+    run(pdftotextBinary(),['-bbox',pdf,join(root,'dcolumn.xhtml')],root);
     const pages=parseBbox(readFileSync(join(root,'dcolumn.xhtml'),'utf8'));
     assert.equal(pages.length,1);
     const glyphs=svgGlyphs(root,'dcolumn');
@@ -181,7 +183,7 @@ test('XeLaTeX collcell fbox bounds match the known display macro',{
     const horizontal=[],vertical=[];
     for(const match of svg.matchAll(/<path\b([^>]*)\/>/g)){
       const attrs=attributes(match[1]);
-      if(!/fill:none/.test(attrs.style||'')||!attrs.d||!attrs.transform)continue;
+      if(!fillNone(attrs)||!attrs.d||!attrs.transform)continue;
       const matrix=/matrix\(([^)]+)\)/.exec(attrs.transform),d=/^M\s+(-?[\d.]+)\s+(-?[\d.]+)\s+L\s+(-?[\d.]+)\s+(-?[\d.]+)$/.exec(attrs.d.trim());
       if(!matrix||!d)continue;
       const [a,b,c,d0,e,f]=matrix[1].split(',').map(Number);

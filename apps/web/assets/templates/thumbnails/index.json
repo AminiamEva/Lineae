@@ -1120,6 +1120,19 @@
       }
     ]
   },
+  "assets/templates/editions/zh/elsevier-journal-en.png": {
+    "source": "a7830e6a6b729bb2f3378c28f67d124ae36dea3823a881c8162d8910a9e479d2",
+    "preview": "f6ad634a8113cf00ecdf9a4ec0f259d3d5affe0d03c7f71d29daf5bcaec11436",
+    "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
+    "thumbnail": "33b7ddc45060377dfed3ca44e2e0fa4c85acd217520011abde6610a160bfc58e",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/zh/elsevier-journal-en.png",
+        "hash": "f6ad634a8113cf00ecdf9a4ec0f259d3d5affe0d03c7f71d29daf5bcaec11436",
+        "thumbnail": "33b7ddc45060377dfed3ca44e2e0fa4c85acd217520011abde6610a160bfc58e"
+      }
+    ]
+  },
   "assets/templates/editions/zh/extended-abstract-en.png": {
     "source": "61ce2f96fb05017bb61ed8bbd7116f1df15d3334e3e714a568fc18b4ede23734",
     "preview": "da6b24407972676609996d016a86a19ef2f45f4346f40b81e0ca8a71cc574386",
@@ -1143,6 +1156,19 @@
         "preview": "assets/templates/editions/zh/formal-letter-en.png",
         "hash": "c137df973837e2eda4a41a4804b53b9bedc2bc56e7ddd01960088896e352e2f2",
         "thumbnail": "9b6b8d33efcc8a3ccb42ca5ffc2de0b036cd3d38992550c7f196cb02573d7ef3"
+      }
+    ]
+  },
+  "assets/templates/editions/zh/ieee-journal-en.png": {
+    "source": "bad3671d978e53fa546ca1cd861edf09a1c166687e888f125cc09154ba208616",
+    "preview": "c8b8c7b7495a90c75d6df2a72fca3d2534ce0653f12a014a2e0255134b5e03dd",
+    "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
+    "thumbnail": "0ce0ba7995f1de4402072370608a38f69a14e16a46e79a99c0c53ef01a322359",
+    "pages": [
+      {
+        "preview": "assets/templates/editions/zh/ieee-journal-en.png",
+        "hash": "c8b8c7b7495a90c75d6df2a72fca3d2534ce0653f12a014a2e0255134b5e03dd",
+        "thumbnail": "0ce0ba7995f1de4402072370608a38f69a14e16a46e79a99c0c53ef01a322359"
       }
     ]
   },
@@ -1746,6 +1772,19 @@
       }
     ]
   },
+  "assets/templates/projects/elsevier-journal-en.png": {
+    "source": "1bbb0cf0d04cc8869c1a82af8f518e5107864bf4305938a5f8530ab4314eb7f8",
+    "preview": "75633b306b26f574ed616f531401d4624d96df3af24f5bd8787060a776c79f5a",
+    "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
+    "thumbnail": "cbd250b1c3b57da896d84319f07824a71bbc893827a8817ad6b1b2229c9348ea",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/elsevier-journal-en.png",
+        "hash": "75633b306b26f574ed616f531401d4624d96df3af24f5bd8787060a776c79f5a",
+        "thumbnail": "cbd250b1c3b57da896d84319f07824a71bbc893827a8817ad6b1b2229c9348ea"
+      }
+    ]
+  },
   "assets/templates/projects/engineering-design-report-zh.png": {
     "source": "9d77cc57d202383ba37facfe9f027d0ed48754f7e113cbe9d49e8c2bad9e7ea3",
     "preview": "935ceb6695071b3f0825f7ad1f57704edcc07a5e944fd23c9e8e13f4b06020f3",
@@ -1828,6 +1867,19 @@
         "preview": "assets/templates/projects/graph-coursebook-zh-p2.webp",
         "hash": "e4b0f364c7f3122354440be57ef0ebc8ac452edbbd171aff97547284253b8f50",
         "thumbnail": "1ad729a50c2e596525105de0c507d12198ef2d28038f9f3c35c1fb72b98faeb9"
+      }
+    ]
+  },
+  "assets/templates/projects/ieee-journal-en.png": {
+    "source": "cba52d72fee190f1d3b8abb8a0df949240ab186297521a22350a3a88ea3d1d4c",
+    "preview": "8e2abaf5a3267e8cf85a6a4ca90806145b36bc6ae1aaa5174ff231c94373391f",
+    "recipe": "webp-lossy-86-method6-long-edge512-lanczos-v1",
+    "thumbnail": "3f9ffe51bf0ae1aa91f8a2b06a296cf13976ac95e9bcc9564e75b19b8c912b60",
+    "pages": [
+      {
+        "preview": "assets/templates/projects/ieee-journal-en.png",
+        "hash": "8e2abaf5a3267e8cf85a6a4ca90806145b36bc6ae1aaa5174ff231c94373391f",
+        "thumbnail": "3f9ffe51bf0ae1aa91f8a2b06a296cf13976ac95e9bcc9564e75b19b8c912b60"
       }
     ]
   },

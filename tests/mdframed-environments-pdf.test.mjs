@@ -8,6 +8,7 @@ import {parseDocument} from '../apps/web/latex/document.mjs';
 import {loadEnvironmentDefinitions} from '../apps/web/latex/environment-definitions.mjs';
 import {colorContext} from '../apps/web/latex/colors.mjs';
 import {importBlocks, serialize} from '../apps/web/src/editor/latex-codec.js';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
 
 const fixture = name => readFileSync(
   new URL(`./fixtures/xelatex-3d/mdframed/${name}`, import.meta.url), 'utf8');
@@ -18,6 +19,7 @@ const texBin = (() => {
   } catch { return null; }
 })();
 const tool = name => {
+  if (name === 'pdftotext' || name === 'pdffonts' || name === 'pdfinfo') return popplerBinary(name);
   const candidate = texBin ? join(texBin, process.platform === 'win32' ? name + '.exe' : name) : null;
   return candidate && existsSync(candidate) ? candidate : name;
 };
@@ -68,9 +70,13 @@ const word = (words, text) => {
   return found;
 };
 const near = (value, target, tolerance = 0.5) => Math.abs(value - target) <= tolerance;
-const strokePaths = svg => [...svg.matchAll(
-  /<path style="[^"]*fill:none;stroke-width:([\d.]+)[^"]*"[^>]*d="([^"]+)"/g)]
-  .map(match => ({width: Number(match[1]), d: match[2]}));
+const strokePaths = svg => [...svg.matchAll(/<path\b([^>]*)\/?>/g)].flatMap(match => {
+  const attrs = Object.fromEntries([...match[1].matchAll(/([^\s=]+)="([^"]*)"/g)].map(item => [item[1], item[2]]));
+  const fillNone = attrs.fill === 'none' || /fill:none/.test(attrs.style ?? '');
+  if (!fillNone || !attrs.d) return [];
+  const width = Number(attrs['stroke-width'] ?? /stroke-width:([\d.]+)/.exec(attrs.style ?? '')?.[1] ?? 0);
+  return [{width, d: attrs.d}];
+});
 const horizontalStrokes = svg => strokePaths(svg).filter(path => {
   const coords = [...path.d.matchAll(/(-?[\d.]+)\s+(-?[\d.]+)/g)];
   if (coords.length < 2) return false;

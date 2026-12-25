@@ -28,6 +28,8 @@ Generation requires Node, TeX Live with latexmk and the template's packages and 
 
 ## Third-party review
 
+The Elsevier and IEEE journal projects are original CC0 examples. Their optional `officialClass` field identifies the publisher's submission class, not an endorsement of the example. Verify the class against the publisher's instructions before setting this field. The user's TeX distribution supplies [elsarticle](https://ctan.org/pkg/elsarticle) and [IEEEtran](https://ctan.org/pkg/ieeetran) under their own licences. Neither class nor publisher sample files are distributed here.
+
 1. Find the original author and repository, pin a release or commit, archive the exact licence evidence and record the review date and reviewer.
 2. Check every source, style, example, dataset, font, image and preview separately. Record the basis for commercial use, changes, redistribution and user reuse. Resolve marks and personal rights independently. Withhold unresolved entries.
 3. Obtain approval for a separate third-party distribution policy before importing anything. Keep pending material outside the staged templates tree. Never assign the project's CC0 declaration to other authors' work.

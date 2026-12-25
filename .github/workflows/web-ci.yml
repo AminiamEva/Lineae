@@ -273,11 +273,12 @@ jobs:
         if: inputs.pages_artifact
         uses: actions/upload-artifact@v4
         with:
-          name: web-pages-${{ github.sha }}-${{ github.run_attempt }}
+          name: web-pages-${{ github.sha }}
           path: |-
             apps/web/
             ci-web-manifest.json
           if-no-files-found: error
           include-hidden-files: true
+          overwrite: true
           retention-days: 7
     if: inputs.linux

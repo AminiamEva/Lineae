@@ -13,6 +13,7 @@ import {parseDocument} from '../apps/web/latex/document.mjs';
 import {classDeclaration,counterProfile} from '../apps/web/latex/counter-profile.mjs';
 import {documentNumbers} from '../apps/web/latex/document-numbering.mjs';
 import {setTheoremSource,setRestatableSource} from '../apps/web/latex/theorem.mjs';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
 
 const here=dirname(fileURLToPath(import.meta.url));
 const readBreakdown=()=>readFileSync(join(here,'..','docs','xelatex-documentclass-audit','02-work-breakdown.md'),'utf8');
@@ -96,8 +97,8 @@ test('block 2A has one acceptance record for each of its 225 D/P/E rows',()=>{
 
 const fixture=name=>join(here,'fixtures','xelatex-2a',name);
 const haveXeLaTeX=()=>{try{execFileSync('xelatex',['--version'],{stdio:'ignore'});return true;}catch{return false;}};
-const havePdftotext=()=>{try{execFileSync('pdftotext',['-v'],{stdio:'ignore'});return true;}catch{return false;}};
-const pdfText=(directory,name)=>execFileSync('pdftotext',[name.replace(/\.tex$/,'.pdf'),'-'],{cwd:directory,encoding:'utf8'});
+const havePdftotext=()=>{try{execFileSync(pdftotextBinary(),['-v'],{stdio:'ignore'});return true;}catch{return false;}};
+const pdfText=(directory,name)=>execFileSync(pdftotextBinary(),[name.replace(/\.tex$/,'.pdf'),'-'],{cwd:directory,encoding:'utf8'});
 
 test('block 2A fixtures compile twice and keep AMS, CJK and ntheorem output',{skip:!haveXeLaTeX()},()=>{
   const directory=mkdtempSync(join(tmpdir(),'lineae-2a-'));

@@ -197,6 +197,27 @@ async function verifyDocumentationPreferences(page) {
     assert.equal(await docs.locator('h1').textContent(), '文档');
     assert.equal(await docs.locator('#quick-start h2').textContent(), '快速开始');
 
+    await docs.setViewportSize({ width: 1280, height: 720 });
+    await docs.locator('#header-footer').evaluate(section => section.scrollIntoView());
+    await docs.waitForFunction(() => document.querySelector('.side a[href="#header-footer"]')?.getAttribute('aria-current') === 'true');
+    const headerFooterNav = await docs.evaluate(() => {
+      const side = document.querySelector('.side');
+      const link = document.querySelector('.side a[href="#header-footer"]');
+      const sideBox = side.getBoundingClientRect();
+      const linkBox = link.getBoundingClientRect();
+      return {
+        current: link.getAttribute('aria-current'),
+        visible: linkBox.top >= sideBox.top - 1 && linkBox.bottom <= sideBox.bottom + 1,
+        sideScroll: side.scrollTop,
+      };
+    });
+    assert.equal(headerFooterNav.current, 'true');
+    assert.equal(headerFooterNav.visible, true, 'the active docs nav item stays in view');
+    assert.ok(headerFooterNav.sideScroll > 0, 'the docs sidebar scrolls with the page');
+    await docs.evaluate(() => window.scrollTo(0, 0));
+    await docs.waitForFunction(() => document.querySelector('.side a[href="#quick-start"]')?.getAttribute('aria-current') === 'true');
+    await docs.setViewportSize({ width: 320, height: 800 });
+
     await docs.locator('#menuToggle').click();
     await docs.locator('#siteNav a[href="/donate/"]').click();
     await docs.waitForURL('**/donate/');

@@ -19,6 +19,10 @@ import { subfigureConfiguration, subfigureCaptionConfig } from '../../latex/subf
 const rasterTypes = new Set(['image/png','image/jpeg','image/jpg','image/pjpeg','image/webp','image/gif','image/avif']);
 let suppressImageClickUntil = 0;
 
+function syncCaptionEmpty(caption,value){
+  caption.dataset.captionEmpty=String(!String(value??'').trim());
+}
+
 function applyCaptionStyle(caption,captionLabel,captionText){
   if(!caption.getClientRects().length)return;
   const numbered=caption.dataset.captionNumbered==='true';
@@ -355,17 +359,25 @@ export const Subfigures = Node.create({
       };
       const measureCaption=()=>applyCaptionStyle(caption,captionLabel,captionText);
       captionText.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();captionText.blur();}});
-      captionText.addEventListener('focus',()=>focusCaptionSource(captionText,node.attrs.caption??''));
+      captionText.addEventListener('focus',()=>{
+        focusCaptionSource(captionText,node.attrs.caption??'');
+        syncCaptionEmpty(caption,captionText.textContent);
+      });
       captionText.addEventListener('blur',()=>{
         const text=captionText.textContent.trim();
+        syncCaptionEmpty(caption,text);
         if(text!==(node.attrs.caption??''))updateCaption(text);
         else renderCaptionPreview(captionText,node.attrs.caption??'');
       });
-      captionText.addEventListener('input',measureCaption);
+      captionText.addEventListener('input',()=>{syncCaptionEmpty(caption,captionText.textContent);measureCaption();});
       captionText.addEventListener('click',()=>captionText.focus());
       const refresh=()=>{
         const enabled=node.attrs.captionEnabled ?? (node.attrs.caption!==null);
+        const captionWasHidden=caption.hidden;
         caption.hidden=!enabled;
+        if(captionWasHidden&&!caption.hidden)queueMicrotask(()=>{
+          if(document.activeElement===captionText)captionText.blur();
+        });
         dom.dataset.captionNumbered=String(Boolean(enabled&&node.attrs.captionNumbered!==false));
         caption.dataset.captionNumbered=dom.dataset.captionNumbered;
         const page=editor.view.dom.closest('.document-page');
@@ -373,6 +385,7 @@ export const Subfigures = Node.create({
         caption.dataset.captionName=page?.dataset.figureName||(zh?t('图','Figure'):'Figure');
         captionLabel.dataset.captionName=caption.dataset.captionName;
         captionText.setAttribute('data-placeholder',zh?t('题注','Caption'):'Caption');
+        syncCaptionEmpty(caption,document.activeElement===captionText?captionText.textContent:node.attrs.caption??'');
         applyCaptionConfiguration(caption,currentCaptionConfiguration(),{kind:'figure'});
         if(document.activeElement!==captionText)renderCaptionPreview(captionText,node.attrs.caption??'');
         const spacing=node.attrs.spacing??'\\quad';
@@ -400,7 +413,10 @@ export const Subfigures = Node.create({
         editor.commands.setNodeSelection(position);
       };
       row.addEventListener('mousedown',selectGroup);
-      captionLabel.addEventListener('mousedown',selectGroup);
+      captionLabel.addEventListener('mousedown',event=>{
+        event.preventDefault();event.stopPropagation();
+        captionText.focus();
+      });
       const captionObserver=new ResizeObserver(()=>requestAnimationFrame(measureCaption));
       captionObserver.observe(caption);
       document.fonts?.ready.then(()=>{if(caption.isConnected)requestAnimationFrame(measureCaption);});
@@ -555,16 +571,24 @@ export const DocumentImage = Node.create({
       let renderedCaption;
       const renderCaption=()=>{
         const source=node.attrs.caption??'';
+        syncCaptionEmpty(caption,source);
         if(source===renderedCaption)return;
         renderCaptionPreview(captionText,source);
         renderedCaption=source;
       };
+      captionLabel.addEventListener('mousedown',event=>{
+        event.preventDefault();event.stopPropagation();
+        captionText.focus();
+      });
       captionText.addEventListener('focus',()=>{
         renderedCaption=undefined;
         focusCaptionSource(captionText,node.attrs.caption??'');
+        syncCaptionEmpty(caption,captionText.textContent);
+        requestAnimationFrame(measureCaption);
       });
       captionText.addEventListener('blur',()=>{
         const text=captionText.textContent.trim();
+        syncCaptionEmpty(caption,text);
         if(text!==(node.attrs.caption??''))update({caption:text},node);
         else {
           renderCaption();
@@ -592,7 +616,7 @@ export const DocumentImage = Node.create({
           caption.style.setProperty('--caption-ink-height',(ink.a+ink.d).toFixed(4)+'px');
         }
       };
-      captionText.addEventListener('input',measureCaption);
+      captionText.addEventListener('input',()=>{syncCaptionEmpty(caption,captionText.textContent);measureCaption();});
       captionText.addEventListener('click',()=>captionText.focus());
       const cropLayer=document.createElement('div');
       cropLayer.className='image-crop-layer';
@@ -857,13 +881,18 @@ export const DocumentImage = Node.create({
         syncHandleVisibility();
         if(document.activeElement!==captionText)renderCaption();
         const captionEnabled=node.attrs.captionEnabled;
+        const captionWasHidden=caption.hidden;
         caption.hidden=!captionEnabled;
+        if(captionWasHidden&&!caption.hidden)queueMicrotask(()=>{
+          if(document.activeElement===captionText)captionText.blur();
+        });
         caption.dataset.captionNumbered=String(Boolean(captionEnabled && node.attrs.captionNumbered!==false));
         const page=editor.view.dom.closest('.document-page');
         const captionLanguage=page?.dataset.captionLanguage==='zh'?'zh':'en';
         caption.dataset.captionName=page?.dataset.figureName||(captionLanguage==='zh'?t('图','Figure'):'Figure');
         captionText.setAttribute('data-placeholder',captionLanguage==='zh'?t('题注','Caption'):'Caption');
         captionLabel.dataset.captionName=caption.dataset.captionName;
+        syncCaptionEmpty(caption,document.activeElement===captionText?captionText.textContent:node.attrs.caption??'');
         let subfigureNumber=null,subfigureConfig=null;
         if(subIndex<0)applyCaptionConfiguration(caption,currentCaptionConfiguration(),{kind:'figure'});
         else{

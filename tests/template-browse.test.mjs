@@ -10,6 +10,11 @@ const catalog=JSON.parse(readFileSync(new URL('../apps/web/templates/projects/ca
 const entries=[...listTexTemplates().map(t=>({...t,kind:'file'})),...catalog.templates.map(t=>({...t,kind:'project'}))];
 const ids=options=>browseTemplates(entries,options).map(t=>t.id);
 
+test('journal submissions can be found by official class and language',()=>{
+  assert.deepEqual(ids({query:'elsarticle 投稿',filters:{language:'zh'}}),['elsevier-journal-en']);
+  assert.deepEqual(ids({query:'IEEEtran journal',filters:{language:'en'}}),['ieee-journal-en']);
+});
+
 test('catalog contains each template exactly once and featured links target existing entries',()=>{
   assert.deepEqual(ids().sort(),entries.map(t=>t.id).sort());
   assert.equal(new Set(ids()).size,entries.length);

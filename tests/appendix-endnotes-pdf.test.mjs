@@ -14,6 +14,7 @@ import { parseDocument } from '../apps/web/latex/document.mjs';
 import { importBlocks } from '../apps/web/latex/blocks.mjs';
 import { loadEnvironmentDefinitions } from '../apps/web/latex/environment-definitions.mjs';
 import { buildTocModel, buildEndnotesModel } from '../apps/web/latex/toc-model.mjs';
+import {pdftotextBinary, popplerBinary} from './poppler-bin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -24,6 +25,7 @@ const texBin = (() => {
   } catch { return null; }
 })();
 const tool = name => {
+  if (name === 'pdftotext' || name === 'pdffonts' || name === 'pdfinfo') return popplerBinary(name);
   const candidate = texBin ? join(texBin, process.platform === 'win32' ? name + '.exe' : name) : null;
   return candidate && existsSync(candidate) ? candidate : name;
 };

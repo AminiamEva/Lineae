@@ -17,6 +17,8 @@ const commandNames = {
   settings:['打开设置','Open settings'], newDocument:['新建文档','New document'],
   closeDocument:['关闭文档','Close document'], documentMode:['正文模式','Document mode'],
   sourceMode:['源码模式','Source mode'], splitMode:['分栏模式','Split mode'],
+  toggleProblems:['问题面板','Problems panel'], nextProblem:['下一处问题','Next problem'],
+  previousProblem:['上一处问题','Previous problem'],
 };
 function commandLabel(command) {
   const label = commandNames[command];

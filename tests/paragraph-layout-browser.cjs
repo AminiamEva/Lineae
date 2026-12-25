@@ -448,6 +448,63 @@ async function checkPunctuationEndMarks(page) {
  await lua.goto(page.url());
  await checkLipsumFirstLine(lua,'lualatex');
  await checkMixedTyping(lua,'lualatex');
+ const digits='0123456789'.repeat(32);
+ const longNumber='\\documentclass{article}\n\\begin{document}\n'+
+   'Words before an identifier. '.repeat(6)+digits+'\n\n\\newpage\n\nTail\n\\end{document}';
+ await lua.locator('#file').setInputFiles({name:'digits.tex',mimeType:'text/plain',buffer:Buffer.from(longNumber)});
+ await lua.locator('.ProseMirror .page-break').waitFor({state:'attached'});
+ await lua.waitForFunction(()=>document.querySelector('.document-page').dataset.pageCount==='2');
+ const first=lua.locator('.ProseMirror p').first();
+ assert.ok(await first.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'long numbers stay reachable');
+ await first.evaluate(el=>{
+   el.parentElement.editor.commands.focus(el.textContent.length+1);
+   window.breakMarks=[];
+   window.addEventListener('lineae-layout',()=>{
+     const edge=el.parentElement.querySelector('.page-break').getBoundingClientRect().top;
+     const marks=[...document.querySelectorAll('.space-overlay text')].filter(m=>m.textContent==='¶');
+     window.breakMarks.push(marks.filter(m=>m.getBoundingClientRect().top<edge+100).length);
+   });
+ });
+ await lua.keyboard.press('Enter');
+ await lua.waitForFunction(()=>window.breakMarks.length>0);
+ assert.equal(await lua.evaluate(()=>window.breakMarks.at(-1)),2,'next sheet marks stay on their sheet');
+ // Enter during an animation frame leaves no additional frame before paint.
+ // The old nth-child translation must never land on the page break.
+ const samples=await lua.locator('.ProseMirror').first().evaluate(async el=>{
+   const frame=()=>new Promise(requestAnimationFrame);
+   const sample=()=>{
+     const marker=el.querySelector('.page-break');
+     return [marker.getBoundingClientRect().top-marker.previousElementSibling.getBoundingClientRect().bottom,
+       marker.nextElementSibling.getBoundingClientRect().top-el.getBoundingClientRect().top];
+   };
+   const result=[];
+   for(let i=0;i<3;i++){
+     await frame();
+     el.editor.commands.keyboardShortcut('Enter');
+     await frame();
+     const first=sample();
+     await frame();
+     result.push([first,sample()]);
+   }
+   return [el.querySelectorAll('p').length,result];
+ });
+ assert.equal(samples[0],6);
+ for(const [[gap,tail],[settledGap,settledTail]] of samples[1]){
+   assert.ok(Math.abs(gap)<1 && Math.abs(settledGap)<1,'marker follows the blank line');
+   assert.ok(Math.abs(tail-settledTail)<1,'no transient next-sheet ink');
+ }
+ // The leading edge of a backwards selection must move with the highlight,
+ // including when the direction reverses on a run of empty paragraphs.
+ for(const [key,count] of [['Up',1],['Up',2],['Up',3],['Down',2],['Down',1]]){
+   await lua.keyboard.press('Shift+Arrow'+key);
+   await lua.waitForFunction(n=>document.querySelectorAll('.document-selection > span').length===n,count);
+   const distance=await lua.evaluate(()=>{
+     const caret=document.querySelector('.document-caret').getBoundingClientRect();
+     const row=document.querySelector('.document-selection > span').getBoundingClientRect();
+     return Math.abs(caret.top-row.top);
+   });
+   assert.ok(distance<1,'blank line selection and caret disagree by '+distance+'px');
+ }
  await lua.close();
  const paragraph='A source-preserving abstract with enough words to wrap on the page. '.repeat(4)+'The last word. ';
  const source=['\\documentclass{article}','\\begin{document}','\\begin{abstract}',paragraph,'% keep this note',

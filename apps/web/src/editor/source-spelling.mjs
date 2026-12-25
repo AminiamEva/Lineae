@@ -22,6 +22,16 @@ export function proseSpelling(raw,target,children=[]) {
     // Preserve formulas, references and other unchanged inline nodes verbatim.
     // Their contents can use the same commands as prose with different meaning.
     const atom=atoms[nextAtom];
+    // A scripted atom such as x_{i} can start inside a plain text token.
+    // Stop at its base, then let the normal exact-source check own the atom.
+    if(atom && /^[A-Za-z0-9]/.test(atom) && !/^[\\%]/.test(token)){
+      const script=atom.search(/[_^]/);
+      const offset=script>0 ? token.indexOf(atom.slice(0,script+1)) : -1;
+      if(offset>0 && raw.startsWith(atom,index+offset)){
+        token=value=token.slice(0,offset);
+        end=tokens.lastIndex=index+offset;
+      }
+    }
     let physicalAtom=atom;
     if(atom==='\\\\\n' && /^(?:\\\\|\\newline|\\linebreak)$/.test(token)){
       physicalAtom=/^(?:\\\\(?:\[[^\]]*\])?|\\(?:newline|linebreak)(?![A-Za-z]))[ \t]*(?:\r\n?|\n)?/.exec(raw.slice(index))?.[0];

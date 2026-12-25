@@ -9,6 +9,8 @@ const { readFile } = require('node:fs/promises');
 const { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
 const { resolve, extname, sep, join, dirname } = require('node:path');
 const { execFileSync } = require('node:child_process');
+const {pdftotextBinary,popplerBinary}=require('./poppler-bin.cjs');
+const {withTocloftTaggingFirstaid}=require('./tocloft-tagging.cjs');
 const { tmpdir } = require('node:os');
 const assert = require('node:assert/strict');
 
@@ -30,6 +32,7 @@ const server = createServer(async (request, response) => {
   } catch { response.writeHead(404).end(); }
 });
 const tool = name => {
+  if (name === 'pdftotext' || name === 'pdffonts' || name === 'pdfinfo') return popplerBinary(name);
   try { const dir = execFileSync('kpsewhich', ['--var-value', 'SELFAUTOLOC'], {encoding:'utf8'}).trim(); return join(dir, process.platform === 'win32' ? name + '.exe' : name); }
   catch { return name; }
 };
@@ -146,7 +149,7 @@ function snapshot(page) {
     for (const id of CASES) {
       const spec = jointCases.find(item => item.id === id);
       assert.ok(spec, id);
-      writeFileSync(join(dir, id + '.tex'), browserSource(jointDocument(spec)));
+      writeFileSync(join(dir, id + '.tex'), withTocloftTaggingFirstaid(browserSource(jointDocument(spec))));
       let state = null, stable = false;
       for (let pass = 1; pass <= 4; pass++) {
         execFileSync('xelatex', ['-interaction=nonstopmode', '-halt-on-error', id + '.tex'], {cwd:dir, encoding:'utf8', stdio:['ignore','pipe','pipe'], maxBuffer:16*1024*1024});

@@ -1,8 +1,12 @@
 import {sourceStructure} from '../../latex/source-structure.mjs';
 import {parseDocument} from '../../latex/document.mjs';
-import {missingMathAlphabets} from '../../latex/packages.mjs';
+import {missingMathAlphabets, packageConfiguration} from '../../latex/packages.mjs';
 import {packageReferenceIssue,packageReferences} from '../project/reference-paths.mjs';
 import {CUSTOM_LIST_ENVIRONMENTS,customListDefinitionVerified} from '../../latex/custom-lists.mjs';
+import {scanLatex} from './latex-assist.js';
+import {projectDiagnostics} from './project-diagnostics.mjs';
+import {unknownCommandDiagnostics} from './unknown-commands.mjs';
+import {tableDiagnostics} from './table-diagnostics.mjs';
 
 import {environmentAlternatives as alternatives} from '../../latex/supported-commands.mjs';
 
@@ -72,8 +76,73 @@ function step14Diagnostics(source, environmentDefinitions) {
   return diagnostics;
 }
 
-export function sourceDiagnostics(source, {suggestions=true, missingLyryxStyle=false, environmentDefinitions=null} = {}) {
+function macroEnvironmentDiagnostics(source){
+  const diagnostics=[];
+  for(const token of sourceStructure(source)){
+    if(token.kind!=='definition'||!['\\newcommand','\\renewcommand','\\providecommand'].includes(token.value))continue;
+    const raw=source.slice(token.index,token.end);
+    if(!/\\begin\{/.test(raw))continue;
+    const match=/^\\(?:newcommand|renewcommand|providecommand)\*?\s*(?:\{\s*\\([A-Za-z@]+)\s*\}|\\([A-Za-z@]+))/.exec(raw);
+    const macro=match?.[1]??match?.[2]??null;
+    diagnostics.push({from:token.index,to:token.end,severity:'warning',code:'macro-defined-environment',
+      ...(macro?{macro}:{}),
+      message:macro?`\\newcommand{\\${macro}} defines an environment`:'\\newcommand defines an environment',
+      messageZh:macro?`\\newcommand{\\${macro}} 定义了环境`:'\\newcommand 定义了环境',
+      detail:'Defining an environment with \\newcommand breaks interactive editing and can cause editor lag. Define commands directly or use \\newenvironment for environments.',
+      detailZh:'使用 \\newcommand 定义环境会破坏交互式编辑并可能引起编辑器卡顿。请直接书写命令，或使用 \\newenvironment 定义环境。'});
+  }
+  return diagnostics;
+}
+
+const unicodePackages = new Set(['fontspec', 'unicode-math', 'xecjk', 'xeCJK']);
+
+function packageLoadDiagnostics(source, engine) {
   const diagnostics = [];
+  const preamble = parseDocument(source)?.start ?? source;
+  const configuration = packageConfiguration(preamble, {engine: engine || 'xelatex'});
+  for (const repeat of configuration.repeatedLoads) {
+    diagnostics.push({
+      from: repeat.position, to: repeat.position + 1, severity: repeat.latexClash ? 'warning' : 'info',
+      code: repeat.latexClash ? 'package-option-clash' : 'duplicate-package',
+      message: repeat.latexClash ? 'Option clash for package ' + repeat.name : 'Package ' + repeat.name + ' already loaded',
+      messageZh: repeat.latexClash ? '宏包 ' + repeat.name + ' 的选项冲突' : '宏包 ' + repeat.name + ' 已加载',
+      detail: repeat.latexClash
+        ? 'LaTeX keeps the options from the first load of this package.'
+        : 'A later identical or subset load has no effect.',
+      detailZh: repeat.latexClash
+        ? 'LaTeX 会保留该宏包第一次加载时的选项。'
+        : '再次加载相同或更少的选项不会生效。',
+    });
+  }
+  if (engine === 'pdflatex') {
+    for (const pkg of configuration.packages) {
+      if (!unicodePackages.has(pkg.name)) continue;
+      diagnostics.push({
+        from: pkg.from, to: pkg.to, severity: 'error', code: 'engine-package',
+        message: pkg.name + ' requires XeLaTeX or LuaLaTeX',
+        messageZh: pkg.name + ' 需要 XeLaTeX 或 LuaLaTeX',
+        detail: 'This package cannot be used with pdfLaTeX.',
+        detailZh: '该宏包不能用于 pdfLaTeX。',
+      });
+    }
+  } else if (engine === 'xelatex' || engine === 'lualatex') {
+    for (const pkg of configuration.packages) {
+      if (pkg.name !== 'inputenc') continue;
+      diagnostics.push({
+        from: pkg.from, to: pkg.to, severity: 'warning', code: 'engine-package',
+        message: 'inputenc is unnecessary with ' + engine,
+        messageZh: engine + ' 不需要 inputenc',
+        detail: 'Unicode engines already read UTF-8 source.',
+        detailZh: 'Unicode 引擎本身就会按 UTF-8 读取源码。',
+      });
+    }
+  }
+  return diagnostics;
+}
+
+export function sourceDiagnostics(source, {suggestions=true, missingLyryxStyle=false, environmentDefinitions=null, engine=null} = {}) {
+  const diagnostics = packageLoadDiagnostics(source, engine);
+  const macroAudit=macroEnvironmentDiagnostics(source);
   if(/\\math(?:bb|scr)\b/.test(source)){
     const doc=parseDocument(source);
     if(doc?.start && doc.end){
@@ -119,7 +188,7 @@ export function sourceDiagnostics(source, {suggestions=true, missingLyryxStyle=f
   const audit=step14Diagnostics(source,environmentDefinitions);
   if (![...alternatives.keys()].some(name => source.includes('\\begin{' + name + '}')) &&
       !/\\begin\{(?:comment|filecontents\*?)\}/.test(source) && !audit.length)
-    return diagnostics.concat(spacingEntries).sort((a,b)=>a.from-b.from);
+    return diagnostics.concat(spacingEntries,macroAudit).sort((a,b)=>a.from-b.from);
   const resourceCount=diagnostics.length;
   function scan(text, offset, inMath = false) {
     for (const token of sourceStructure(text)) {
@@ -152,5 +221,33 @@ export function sourceDiagnostics(source, {suggestions=true, missingLyryxStyle=f
     }
   }
   scan(source, 0);
-  return diagnostics.concat(spacingEntries,audit).sort((a,b)=>a.from-b.from);
+  return diagnostics.concat(spacingEntries,audit,macroAudit).sort((a,b)=>a.from-b.from);
+}
+
+let lastCollect = null;
+function collectOptionsKey(options) {
+  return [
+    options.suggestions !== false, Boolean(options.missingLyryxStyle), options.engine ?? '',
+    options.project?.path ?? '', options.project?.files?.size ?? 0,
+  ].join(':');
+}
+
+export function collectSourceDiagnostics(source, options = {}) {
+  const key = collectOptionsKey(options);
+  if (!options.project && lastCollect && lastCollect.source === source && lastCollect.key === key) return lastCollect.result;
+  const scan = scanLatex(source, lastCollect?.scan);
+  const syntax = scan.diagnostics;
+  const support = sourceDiagnostics(source, options).map(entry => ({source:'lineae', ...entry}));
+  const unknown = unknownCommandDiagnostics(source, {...options, literals: scan.literals});
+  const tables = tableDiagnostics(source);
+  const project = options.project ? projectDiagnostics(source, options.project) : [];
+  const seen = new Set();
+  const result = [...syntax, ...support, ...unknown, ...tables, ...project].filter(entry => {
+    const entryKey = [entry.severity, entry.from, entry.to, entry.code ?? entry.message].join(':');
+    if (seen.has(entryKey)) return false;
+    seen.add(entryKey);
+    return true;
+  }).sort((a,b)=>a.from-b.from || a.to-b.to);
+  lastCollect = {source, key, scan, result};
+  return result;
 }

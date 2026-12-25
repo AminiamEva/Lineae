@@ -37,5 +37,10 @@ export const toolbarSnippets = {
   desc: '\\begin{description}\n\t\\item[${1}] ${2}\n\\end{description}',
 };
 for (const name of environments) toolbarSnippets[name] = environmentSnippet(name);
+for (const name of ['lemma','definition','gather','multline']) toolbarSnippets[name]=environmentSnippet(name);
+for (const name of ['mathbb','mathcal','mathscr','mathfrak']) toolbarSnippets[name]='\\'+name+'{${1}}';
+toolbarSnippets.displaystyle='{\\displaystyle ${1}}';
+toolbarSnippets.appendix='\\appendix\n';
+toolbarSnippets.newpage='\\newpage\n';
 for (const name of ['prod','iint','iiint','oint','oiint']) toolbarSnippets['\\'+name] = '\\'+name+' ${1}';
 toolbarSnippets['ⁿ√'] = '\\sqrt[${1}]{${2}}';

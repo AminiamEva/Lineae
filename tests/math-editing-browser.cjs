@@ -3,7 +3,7 @@ const { createServer } = require('node:http');
 const { mkdir, readFile, writeFile } = require('node:fs/promises');
 const { resolve, extname, sep, join } = require('node:path');
 const assert = require('node:assert/strict');
-const {chooseEngine}=require('./workspace-ui-helpers.cjs');
+const {chooseEngine,revealToolbar}=require('./workspace-ui-helpers.cjs');
 
 const root = resolve('apps/web');
 const server = createServer(async (req, res) => {
@@ -151,6 +151,22 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
     await page.waitForFunction(() => Boolean(document.querySelector('.ProseMirror')?.editor));
     await require('./matrix-fraction-clearance.cjs').testMatrixFractionClearance(page);
     if(process.env.LINEAE_TEST_NATIVE_PREVIEW!=='1') {
+      const proseMath='\\documentclass{article}\n\\newcommand{\\vx}[1]{\\ensuremath{\\vec{#1}}}\n'+
+        '\\begin{document}\nValue \\ensuremath {x^2} and \\vx{a}.\n\nA \\alpha+\\beta end.\n\\end{document}';
+      await page.locator('#file').setInputFiles({name:'prose-math.tex',mimeType:'text/plain',buffer:Buffer.from(proseMath)});
+      const previews=page.locator('.ProseMirror [data-raw-inline] math-field');
+      await previews.nth(1).waitFor();
+      assert.deepEqual(await previews.evaluateAll(fields=>fields.map(f=>[f.value,f.readOnly,f.inert])),
+        [['\\vec{a}',true,true],['\\alpha+\\beta',true,true]]);
+      const ensured=page.locator('.ProseMirror [data-math] math-field').first();
+      await ensured.click();
+      await page.keyboard.press('End');
+      await page.keyboard.type('q');
+      await page.keyboard.press('ArrowRight');
+      await page.locator('[data-source-mode=source]').click();
+      assert.equal(await page.locator('.tex-code .cm-content').evaluate(e=>e.cmView.view.state.doc.toString()),
+        proseMath.replace('x^2','x^2q'));
+      await page.locator('[data-source-mode=body]').click();
       await checkFormulaBoxes(page);
       await require('./math-tex-rendering.cjs').checkTexMathRendering(page,mod);
       await page.evaluate(()=>{
@@ -685,6 +701,84 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
     await page.locator('[data-source-mode="source"]').click();
     const body=await page.locator('.cm-content').textContent();
     assert.match(body,/\\item\[\$\\sigma\$:\] Third\.X/);
+    await page.locator('[data-source-mode="body"]').click();
+
+    // Display math inserted from the toolbar uses multiline delimiters and
+    // stays out of isolated fields such as figure captions.
+    const readPaperSource=async()=>{
+      await page.locator('[data-source-mode="source"]').click();
+      const text=await page.locator('.tex-code .cm-content').evaluate(el=>el.cmView.view.state.doc.toString());
+      await page.locator('[data-source-mode="body"]').click();
+      await page.locator('.ProseMirror').first().waitFor();
+      return text;
+    };
+    const insertDisplayFromToolbar=async()=>{
+      await revealToolbar(page);
+      await page.locator('.ribbon-tabs [data-group=math]').click();
+      await page.locator('.ribbon .tools:not([hidden]) [data-source-action="$$"]').click();
+      await page.waitForTimeout(100);
+    };
+    const displayBase='\\documentclass{article}\n\\begin{document}\nAlpha.\n\nBeta.\n\\end{document}\n';
+    await openTex('display-insert',displayBase);
+    await prose.locator('p').first().click();
+    await page.keyboard.press('End');
+    await insertDisplayFromToolbar();
+    await page.waitForFunction(()=>Boolean(document.querySelector('.math-display')));
+    assert.ok((await readPaperSource()).includes('\\begin{document}\nAlpha.\n\\[\n\n\\]\n\nBeta.\n\\end{document}'),
+      'toolbar display formats multiline delimiters in the source');
+
+    await openTex('display-blank-line',displayBase);
+    await prose.locator('p').first().click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await insertDisplayFromToolbar();
+    await page.waitForFunction(()=>Boolean(document.querySelector('.math-display')));
+    assert.ok((await readPaperSource()).includes('Alpha.\\par\n\n\\[\n\n\\]\n\nBeta.'),
+      'toolbar display replaces an internal blank line without extra blank lines');
+
+    const emptyArticle='\\documentclass{article}\n\\begin{document}\n\\end{document}\n';
+    await openTex('display-empty',emptyArticle);
+    await prose.locator('p').first().click();
+    await insertDisplayFromToolbar();
+    await page.waitForFunction(()=>Boolean(document.querySelector('.math-display')));
+    assert.ok((await readPaperSource()).includes('\\begin{document}\n\\[\n\n\\]\n\\end{document}'),
+      'toolbar display at an empty article start keeps a valid multiline block');
+
+    await openTex('display-type-empty',emptyArticle);
+    await prose.locator('p').first().click();
+    await page.keyboard.press('End');
+    await page.keyboard.type('$');
+    await page.waitForFunction(()=>document.activeElement?.tagName==='MATH-FIELD');
+    await page.keyboard.type('$');
+    await page.waitForFunction(()=>Boolean(document.querySelector('.math-display')));
+    assert.ok((await readPaperSource()).includes('\\begin{document}\n\\[\n\n\\]\n\\end{document}'),
+      'typing $$ at an empty article start injects a multiline display block');
+
+    const captionSource='\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n\\begin{figure}\n\\centering\n\\includegraphics[width=0.3\\linewidth]{plot.png}\n\\caption{Hello}\n\\end{figure}\n\\end{document}\n';
+    await openTex('display-caption',captionSource);
+    const captionText=page.locator('.document-caption-text');
+    await captionText.waitFor();
+    await revealToolbar(page);
+    await captionText.click();
+    const captionBefore=await page.evaluate(()=>document.querySelector('.ProseMirror').editor.getJSON());
+    await insertDisplayFromToolbar();
+    assert.deepEqual(await page.evaluate(()=>document.querySelector('.ProseMirror').editor.getJSON()),captionBefore,
+      'display insertion is ignored while editing a caption');
+    assert.equal(await page.locator('.math-display').count(),0);
+    assert.equal(await readPaperSource(),captionSource,'caption source is unchanged');
+
+    await page.goto(origin+'/',{waitUntil:'domcontentloaded'});
+    await page.waitForFunction(()=>customElements.get('math-field')&&document.querySelector('.document-page')?.dataset.engine==='xelatex');
+    await revealToolbar(page);
+    await page.locator('.ribbon-tabs [data-group=files]').click();
+    await page.locator('[data-document-action="new"]').click();
+    await page.locator('.ProseMirror p').first().click();
+    await insertDisplayFromToolbar();
+    await page.waitForFunction(()=>Boolean(document.querySelector('.math-display')));
+    const newDocumentSource=await readPaperSource();
+    assert.ok(newDocumentSource.includes('\\begin{document}\n\\[\n\n\\]\n\n\\end{document}'),
+      'new blank document display export is multiline without duplicate trailing paragraphs: '+JSON.stringify(newDocumentSource));
+
     if(process.env.LINEAE_TEST_NATIVE_PREVIEW!=='1')
       await require('./math-scroll.cjs').checkMathScroll(browser,origin,mod);
     assert.deepEqual(errors, []);
