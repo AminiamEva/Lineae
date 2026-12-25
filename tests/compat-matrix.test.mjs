@@ -135,7 +135,6 @@ test('XeLaTeX package parameters consume literal options and preserve unmapped A
 //   raw preserved     — every block degrades to Raw (bytes still preserved)
 const EXPECTED_MIXED = new Set([
   'xelatex-3f/metrics.tex',                       // oracle commands and nested 12pt script styles
-  'xelatex-2c/footnote-bottom-en.tex',             // rule-only figure remains Raw
   'xelatex-2c/inline-alignment-en.tex',           // grouped paragraph alignment remains Raw
   'xelatex-extabular.tex',                        // unknown environment between ordinary paragraphs
   'appendix-step10-alone.tex',            // appendices scope stays source-backed with Raw example
@@ -148,7 +147,6 @@ const EXPECTED_MIXED = new Set([
   'chinese/math-mixed.tex',                // literal skip assignments remain Source text
   'project-acceptance/main.tex',          // \input/\bibliography machine directives stay Raw
   'tex-compat/macros/macros-renewcommand.tex',     // \renewcommand at body level
-  'chinese/caption-abstract-proof.tex',   // \rule figures and one-line \hline tabulars stay Raw
   'chinese/toc-default-article.tex',      // \typeout machine directives stay Raw
   'chinese/toc-default-book.tex',         // \typeout machine directives stay Raw
   'chinese/toc-default-report.tex',       // \typeout machine directives stay Raw

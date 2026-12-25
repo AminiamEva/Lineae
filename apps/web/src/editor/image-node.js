@@ -527,12 +527,15 @@ export const DocumentImage = Node.create({
       let previewAsset=null,previewURL=null,resourceState='missing',destroyed=false;
       const imageFrame=document.createElement('div');
       imageFrame.className='document-image-frame';
-      const ruleRect=document.createElement('span');
-      ruleRect.className='document-fixed-rule';
-      ruleRect.hidden=true;
+      const ruleRect=node.attrs.rule?document.createElement('span'):null;
+      if(ruleRect){
+        ruleRect.className='document-fixed-rule';
+        ruleRect.hidden=true;
+      }
       const tikzPreview=document.createElement('div');
       tikzPreview.className='document-image-tikz';
-      imageFrame.append(ruleRect,image,tikzPreview);
+      if(ruleRect)imageFrame.append(ruleRect);
+      imageFrame.append(image,tikzPreview);
       let tikzRendered=null,tikzToken=0;
       tikzPreview.addEventListener('dblclick',event=>{
         if(!node.attrs.tikzSource)return;
@@ -1082,7 +1085,7 @@ export const DocumentImage = Node.create({
         }
         dom.style.border=node.attrs.border ? `${node.attrs.borderWidth||'0.4pt'} solid ${node.attrs.borderColor||'#000000'}` : '';
         dom.style.background=node.attrs.background||'';
-        if(node.attrs.rule){
+        if(node.attrs.rule&&ruleRect){
           const width=ruleCssLength(node.attrs.rule.width),height=ruleCssLength(node.attrs.rule.height);
           dom.dataset.rule='true';
           ruleRect.hidden=false;
@@ -1091,7 +1094,7 @@ export const DocumentImage = Node.create({
           image.hidden=true;button.hidden=true;resourceStatus.hidden=true;
         }else{
           delete dom.dataset.rule;
-          ruleRect.hidden=true;
+          if(ruleRect)ruleRect.hidden=true;
         }
         if(!node.attrs.sidecap&&captionPosition==='above') dom.insertBefore(caption,imageFrame);
         else dom.append(caption);
