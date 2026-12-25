@@ -215,6 +215,13 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
     caption.className='start-caption';
     name.className='start-tile-name';name.textContent=label(item);
     lang.textContent=criteria.language||!item.translations?.length?t(...languages[edition.language]):t('中 / 英','ZH / EN');
+    if(item.officialClass){
+      const badge=document.createElement('span');
+      badge.className='start-official-class';
+      badge.textContent=t('官方文档类','Official class');
+      badge.title=item.officialClass;
+      lang.append(badge);
+    }
     card.title=name.textContent;caption.append(name,lang);
     card.append(frame,caption);
     return card;
@@ -422,6 +429,7 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
       detail({focus:'language'});
     };
     row(t('文档语言','Document language'),language);
+    if(item.officialClass)row(t('官方文档类','Official class'),item.officialClass);
     row(t('页面','Page'),t(...TEMPLATE_PAPERS[item.paper])+' · '+t(...TEMPLATE_LAYOUTS[item.layout]));
     row(t('使用场景','Uses'),item.scenes.map(id=>t(...TEMPLATE_SCENES[id])).join(t('、',', ')));
     row(t('文件数','Files'),project?item.files.length:1);

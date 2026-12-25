@@ -1,0 +1,53 @@
+% !TEX program = xelatex
+% Original Lineae example (CC0-1.0). All measurements are illustrative.
+% Class documentation: https://ctan.org/pkg/elsarticle
+\documentclass[preprint,12pt,a4paper]{elsarticle}
+\begin{document}
+\begin{frontmatter}
+\title{Estimating water loss from an open tray}
+\author[lab]{A. Researcher}
+\affiliation[lab]{organization={Laboratory for Environmental Measurements},
+  city={Example City}, country={Example Country}}
+\begin{abstract}
+We estimate evaporation from the change in mass of an open tray.
+Three hourly readings give a mean loss of 2.5 grams per hour.
+\end{abstract}
+\begin{keyword}
+evaporation \sep mass balance \sep measurement
+\end{keyword}
+\end{frontmatter}
+
+\section{Experimental design}
+An open tray and a sealed control were placed on the same bench.
+We weighed each tray at hourly intervals and recorded the combined
+mass of the container and its contents. The control provides a check
+on balance drift.
+
+\section{Results}
+Table~\ref{tab:mass} shows that the open tray lost 5 grams in two
+hours. The control showed no change at the resolution of the balance.
+
+\begin{table}[htbp]
+\centering
+\caption{Mass of each tray in grams.}
+\label{tab:mass}
+\begin{tabular}{lrrr}
+\hline
+Tray & 0 h & 1 h & 2 h \\
+\hline
+Open & 350 & 348 & 345 \\
+Sealed & 352 & 352 & 352 \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Discussion}
+A longer observation period would help distinguish hourly variation
+from rounding. Repeated trials would allow us to estimate the
+uncertainty of the mean rate following the approach in \cite{gum}.
+
+\begin{thebibliography}{1}
+\bibitem{gum} JCGM, Evaluation of measurement data --- Guide to the
+expression of uncertainty in measurement, JCGM 100:2008, 2008.
+\end{thebibliography}
+\end{document}
