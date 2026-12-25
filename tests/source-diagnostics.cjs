@@ -22,6 +22,17 @@ module.exports=async function(context,url) {
       getComputedStyle(button.nextElementSibling).borderInlineStartWidth==='1px'));
     assert.match(await status.textContent(),/4/);
     assert.equal(await status.locator('[data-severity=error]').count(),0);
+    assert.equal(await status.locator('[data-severity=warning]').count(),1);
+    const dock=page.locator('.tex-problems-toggle');
+    assert.equal(await dock.getAttribute('aria-expanded'),'false');
+    assert.equal(await dock.locator('[data-severity=warning]').count(),1);
+    assert.ok(await dock.evaluate(button=>{
+      const path=button.querySelector('.ui-icon path')?.getAttribute('d')||'';
+      const closed=getComputedStyle(button);
+      const project=getComputedStyle(document.querySelector('#project-toggle'));
+      return path.includes('M12 8v5.5') && closed.backgroundColor===project.backgroundColor &&
+        closed.boxShadow==='none';
+    }));
     await status.click();
     await panel.waitFor();
     assert.ok(await panel.evaluate(node=>{
@@ -82,6 +93,7 @@ module.exports=async function(context,url) {
       await page.locator('[data-source-mode='+mode+']').click();
       await status.waitFor();
       assert.equal(await status.textContent(),'Problems 0');
+      assert.equal(await page.locator('.tex-problems-toggle [data-severity]').count(),0);
       await status.click();
       await panel.getByText('No problems found').waitFor();
       await page.keyboard.press('Escape');
@@ -95,6 +107,8 @@ module.exports=async function(context,url) {
     await status.click();
     for(const severity of ['error','warning','info']){
       await panel.locator('.tex-problem[data-severity='+severity+']').waitFor();
+      await status.locator('[data-severity='+severity+']').waitFor();
+      await page.locator('.tex-problems-toggle [data-severity='+severity+']').waitFor();
     }
     await panel.locator('[data-severity=error] .tex-problem-jump').click();
     assert.equal(await page.evaluate(()=>getSelection().toString()),'}');

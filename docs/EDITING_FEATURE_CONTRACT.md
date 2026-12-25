@@ -1142,8 +1142,10 @@ can also be assigned in Settings or YAML. They are unbound by default.
 `zoomReset`, `indent` (Tab), `outdent` (Shift+Tab), `complete`
 (Ctrl+Space), `toggleProblems` (Mod/Ctrl+Shift+M), `nextProblem` (F8),
 `previousProblem` (Shift+F8). Source and Split keep a Problems entry even
-when the file has no diagnostics. The Problems panel docks under the source
-editor and can be resized. Problems stay hidden in Document mode.
+when the file has no diagnostics. The status and dock entries use a Problems
+icon, stay unfilled while the panel is closed, and show error, warning, and
+info counts. The Problems panel docks under the source editor and can be
+resized. Problems stay hidden in Document mode.
 High-confidence unknown commands and environments are reported only when the
 document class and every loaded package are fully known. Commands inside
 definition bodies, and documents that switch on expl3 syntax, stay silent.

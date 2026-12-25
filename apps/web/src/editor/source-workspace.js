@@ -272,7 +272,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     button.setAttribute('aria-expanded','false');
     button.addEventListener('click',()=>toggleProblems(problems.hidden));
   }
-  dockToggle.append(icon('list'));
+  dockToggle.append(icon('problems'));
   const problemsTitle = element('h2', 'tex-problems-title');
   const problemsList = element('ul', 'tex-problems-list');
   const problemTools=element('div','tex-problems-tools');
@@ -501,6 +501,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     if(!problems.hidden)options.push(new Option(t('全部','All')+' · '+(entries?.length??0),''));
     const labels=[];
     const totals=[];
+    const dockTotals=[];
     for(const [severity,name] of Object.entries(names)){
       const count=entries?.filter(entry=>entry.severity===severity).length ?? 0;
       if(!count)continue;
@@ -513,13 +514,18 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       badge.title=label;
       badge.append(icon(({badbox:'layout',build:'settings'})[severity]??severity),formatted);
       totals.push(badge);
+      if(severity==='error'||severity==='warning'||severity==='info'){
+        const dockBadge=badge.cloneNode(true);
+        dockTotals.push(dockBadge);
+      }
     }
     const heading=t('问题','Problems');
     const emptyLabel=entries ? t('未发现问题','No problems found') : t('当前文件类型没有可用的诊断','No diagnostics available for this file type');
-    summary.replaceChildren(entries && !entries.length ? heading+' 0' : heading,...totals);
+    summary.replaceChildren(icon('problems'), entries && !entries.length ? heading+' 0' : heading,...totals);
     summary.title=heading+' · '+(labels.join(', ') || emptyLabel);
     summary.setAttribute('aria-label',summary.title);
-    dockToggle.title=t('问题','Problems');
+    dockToggle.replaceChildren(icon('problems'),...dockTotals);
+    dockToggle.title=heading+' · '+(labels.join(', ') || emptyLabel);
     dockToggle.setAttribute('aria-label',dockToggle.title);
     problemsClose.title=t('关闭问题面板','Close Problems');
     problemsClose.setAttribute('aria-label',problemsClose.title);
