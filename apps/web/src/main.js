@@ -810,7 +810,15 @@ function prepareInlineStyle(field){
   field.setValue('\\displaystyle ',{silenceNotifications:true});
   field.position=1;
 }
+function mathInsertionBlocked(){
+  const active=document.activeElement;
+  if(!active||active===document.body)return false;
+  return Boolean(active.closest?.('.document-caption-text,.document-caption-label,.table-caption-text,.metadata-editor')||
+    active.matches?.('input,textarea,select')&&active.id!=='native-tex-input'||
+    active.isContentEditable&&!active.closest?.('.ProseMirror'));
+}
 function insertMath(display = false, latex = '') {
+  if(mathInsertionBlocked())return false;
   if(nativeTexPreview?.hasNativeTextFocus?.()){
     const template=latex.replaceAll('\\mathord{\\placeholder{}}','{}').replaceAll('\\placeholder{}','');
     return nativeTexPreview.startFormula(display,undefined,template);
@@ -1067,10 +1075,12 @@ function insertNativeInitialBlock(block,latex,preambleLines){
   return true;
 }
 function insertEquation() {
+  if(mathInsertionBlocked())return false;
   if(nativeTexPreview?.hasNativeTextFocus?.())return nativeTexPreview.startFormula(true,'equation');
   insertFormula(editor, true, '', undefined, field => insertLiveMath(field, '\\placeholder{}'), { delimiter:'equation' });
 }
 function insertCases(){
+  if(mathInsertionBlocked())return false;
   if(nativeParagraphFormattingActive()){
     const latex='\\begin{cases}&\\\\&\\end{cases}';
     const formula=newNativeMath(latex,true);
@@ -3187,7 +3197,9 @@ function source() {
     const local=standaloneInlineInsertionSource(projection,JSON.parse(importedSnapshot),document);
     if(local!==null)return local;
   }
-  return exportDocument(documentParts,serialize(document,{explicitParagraphs:true}),{chineseTypesetting:true});
+  const content=document.content.filter((node,index,nodes)=>
+    !(index===nodes.length-1&&node.type==='paragraph'&&!node.content?.length&&nodes[index-1]?.type==='mathBlock'));
+  return exportDocument(documentParts,serialize({...document,content},{explicitParagraphs:true,multilineDisplay:true}),{chineseTypesetting:true});
 }
 savedSource=source();
 function identifyImportedBoxes(node) {
@@ -4038,7 +4050,10 @@ const structureCommands = {
   table: () => insertDefaultTable(),
   inline: () => insertMath(),
   equation: insertEquation,
-  'equation*': () => insertFormula(editor,true,'',undefined,undefined,{delimiter:'equation*'}),
+  'equation*': () => {
+    if(mathInsertionBlocked())return false;
+    return insertFormula(editor,true,'',undefined,undefined,{delimiter:'equation*'});
+  },
   smallmatrix: () => insertMath(false, '\\begin{smallmatrix}\\placeholder{}\\end{smallmatrix}'),
   quote: () => editor.chain().focus().toggleBlockquote().run(),
   hrule: () => editor.chain().focus().setHorizontalRule().run(),
@@ -4168,7 +4183,7 @@ function insertFormulaCommand(latex,field) {
     return value;
   });
   if(field)insertLiveMath(field,fragment);
-  else insertMath(false,fragment);
+  else if(!mathInsertionBlocked())insertMath(false,fragment);
 }
 async function chooseMathDelimiters(field, rightFirst = false) {
   const selection = field && structuredClone(field.selection);
@@ -4369,6 +4384,7 @@ function completionActions(completionField,completionNative) {
     if (completionField.closest('.math-display')) actions.newline = () => completionField.dispatchEvent(new Event('lineae-math-newline'));
   }
   for(const name of Object.keys(mathFontStyles)) actions[name]=()=>{
+    if(!completionField?.isConnected&&mathInsertionBlocked())return false;
     editor.view.dispatch(closeHistory(editor.state.tr));
     if(completionField?.isConnected) applyMathFont(completionField,name);
     else insertFormula(editor,false,'',undefined,field=>{
@@ -4378,6 +4394,7 @@ function completionActions(completionField,completionNative) {
     });
   };
   actions.displaystyle=()=>{
+    if(!completionField?.isConnected&&mathInsertionBlocked())return false;
     editor.view.dispatch(closeHistory(editor.state.tr));
     if(completionField?.isConnected) toggleDisplayStyle(completionField);
     else insertFormula(editor,false,'',undefined,field=>toggleDisplayStyle(field));

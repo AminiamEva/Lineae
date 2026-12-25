@@ -557,6 +557,9 @@ stripped from exported source.
 New `\[...\]` display math is injected into source with `\[` and `\]` on
 their own lines and the formula between them, without an extra blank line
 before `\[`; source writeback keeps that multiline layout when the formula is
+edited. Replacing an empty paragraph or inserting into an empty document keeps
+the same multiline block and does not add duplicate blank lines. Insertion is
+ignored while an isolated field such as a figure or table caption is being
 edited.
 
 ### 7.2 Placeholder and slot navigation
