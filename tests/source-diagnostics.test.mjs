@@ -46,6 +46,27 @@ test('diagnostics skip comments, literal source, definitions, and supported envi
   assert.deepEqual(sourceDiagnostics(source),[]);
 });
 
+test('\\newcommand definitions containing environments raise an interactive-editing warning',()=>{
+  const definition=String.raw`\newcommand{\pairfig}[5]{%
+\begin{figure}[H]
+\centering
+\caption{#2}
+\label{#1}
+\end{figure}}`;
+  const source=['\\documentclass{article}',definition,'\\begin{document}','\\pairfig{a}{b}{c}{d}{e}','\\end{document}'].join('\n');
+  const diagnostics=sourceDiagnostics(source);
+  assert.equal(diagnostics.length,1);
+  const [warning]=diagnostics;
+  assert.equal(warning.severity,'warning');
+  assert.equal(warning.code,'macro-defined-environment');
+  assert.equal(warning.macro,'pairfig');
+  assert.equal(source.slice(warning.from,warning.to),definition);
+  assert.match(warning.message,/defines an environment/);
+  assert.match(warning.detail,/interactive editing/);
+  assert.match(warning.detailZh,/交互式编辑/);
+  assert.deepEqual(sourceDiagnostics('\\newcommand{\\plain}[1]{#1}\n'),[]);
+});
+
 test('paragraph spacing is a dismissible suggestion in the same diagnostics stream as warnings',()=>{
   const spacer='\\vspace{2\\baselineskip}';
   const source=['\\begin{document}', '% '+spacer, 'A', '', spacer, '', 'B',

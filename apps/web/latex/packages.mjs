@@ -14,7 +14,8 @@ const dependencies = [
   { name: 'ulem', pattern: /\\(?:sout|uline|uuline|uwave|dashuline|dotuline)\b/ },
   { name: 'amsmath', pattern: /\\(?:begin\{(?:align|alignat|flalign|gather|multline|equation|split|aligned|alignedat|gathered|cases|[pbBvV]?(?:small)?matrix)\*?\}|(?:dfrac|tfrac|text|operatorname|eqref)\b)/, satisfies: ['mathtools'] },
   { name: 'mathtools', pattern: /\\begin\{(?:[dr]cases|drcases|multlined|[pbBvV]smallmatrix)\*?\}/ },
-  { name: 'xcolor', pattern: /\\(?:textcolor|colorbox|fcolorbox|definecolor|colorlet)\b/, satisfies:['xxcolor','tikz','pgf','tcolorbox'] },
+  { name: 'xcolor', pattern: /\\(?:textcolor|colorbox|fcolorbox|definecolor|colorlet|sethlcolor|hl)\b/, satisfies:['xxcolor','tikz','pgf','tcolorbox'] },
+  { name: 'soul', pattern: /\\(?:hl|st|ul|so|caps|sethlcolor)\b/ },
   { name: 'ragged2e', pattern: /\\justifying\b/ },
   { name: 'booktabs', pattern: /\\(?:toprule|midrule|bottomrule|cmidrule)\b/ },
   { name: 'multirow', pattern: /\\multirow\b/ },
@@ -1869,7 +1870,7 @@ export function resolvePackages(preamble, body, { chineseTypesetting=false } = {
     if (existing.has(rule.name) || !rule.pattern.test(source)) return false;
     if (rule.name==='amsthm' && amsClass) return false;
     if(rule.name==='xcolor'&&existing.has('color')&&
-        !/\\(?:colorlet\b|(?:textcolor|colorbox|fcolorbox)\s*\[HTML\]|definecolor\s*\{[^{}]*\}\s*\{HTML\})/i.test(source))return false;
+        !/\\(?:colorlet\b|sethlcolor\b|hl\b|(?:textcolor|colorbox|fcolorbox)\s*\[HTML\]|definecolor\s*\{[^{}]*\}\s*\{HTML\})/i.test(source))return false;
     const alternative = rule.satisfies?.some(name => existing.has(name));
     return !alternative || Boolean(rule.onlyUrl?.test(source));
   });
@@ -1902,6 +1903,7 @@ export function resolveTheoremDeclarations(preamble,body){
 
 export function exportPreamble({ start, eol }, body, options) {
   let preamble = start;
+  const soulLoad=/(^|\r?\n)([ \t]*\\usepackage\s*(?:\[[^\]\r\n]*\])?\s*\{[^{}\r\n]*\bsoul\b[^{}\r\n]*\}[^\r\n]*)/;
   for (const { name, beforeClass } of resolvePackages(start, body, options)) {
     if (beforeClass) {
       preamble = preamble.replace(/^([ \t]*\\documentclass)/m, '\\RequirePackage{' + name + '}' + eol + '$1');
@@ -1910,7 +1912,12 @@ export function exportPreamble({ start, eol }, body, options) {
       // Windows set. Use TeX's Fandol family for editor-generated Lua documents.
       const luaFonts=name==='ctex'&&!/\bfontset\s*=/.test(withoutComments(start))
         ? LUA_CTEX_FONTSET+eol : '';
-      preamble = preamble.replace(/^\\begin\{document\}/m, ()=>luaFonts+'\\usepackage{' + name + '}' + eol + '\\begin{document}');
+      const line=luaFonts+'\\usepackage{' + name + '}' + eol;
+      if(name==='xcolor'&&soulLoad.test(preamble)){
+        preamble=preamble.replace(soulLoad,(_,lead,declaration)=>lead+line+declaration);
+        continue;
+      }
+      preamble = preamble.replace(/^\\begin\{document\}/m, ()=>line+'\\begin{document}');
     }
   }
   for(const declaration of resolveTheoremDeclarations(start,body)){

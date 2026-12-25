@@ -1428,6 +1428,15 @@ export function inlineContent(text, groups=false, options={}) {
         return convert(part.children,[...marks.filter(mark=>mark!==previous),
           {type:'latexStyle',attrs:{stack:[...(previous?.attrs.stack??[]),part.latexStyle]}}]);
       }
+      if(part.highlight){
+        const current=marks.find(mark=>mark.type==='textStyle');
+        const style={type:'textStyle',attrs:{...current?.attrs,
+          backgroundColor:part.highlight.color,
+          backgroundColorName:part.highlight.name??null,
+          backgroundColorCommand:part.highlight.command,
+          backgroundColorDefinedName:part.highlight.definedName??null}};
+        return convert(part.children,current?marks.map(mark=>mark===current?style:mark):[...marks,style]);
+      }
       const type = { strong: 'bold', em: 'italic', u: 'underline', strike: 'strike', code: 'code', sup: 'superscript', sub: 'subscript', textsc: 'smallcaps', fbox: 'boxed', circled: 'circled', breakableWord:'breakableWord' }[part.tag];
       if (type) {
         const mark = type === 'underline' && part.underlineStyle

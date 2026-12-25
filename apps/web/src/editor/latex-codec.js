@@ -313,16 +313,36 @@ export function serialize(node, options) {
       if (mark.type === 'boxed') value = '\\fbox{' + value + '}';
       if (mark.type === 'circled') value = '\\textcircled{' + value + '}';
       if (mark.type === 'textStyle') {
+        const backgroundColor = mark.attrs.backgroundColor ?? '';
+        const backgroundValid = /^#[\da-f]{6}$/i.test(backgroundColor);
+        const soul = mark.attrs.backgroundColorCommand === 'soul' || mark.attrs.backgroundColorCommand === 'soul-bare';
+        let styled = value;
+        if (soul && backgroundValid) {
+          const name = xcolorBaseName(backgroundColor) === mark.attrs.backgroundColorName
+            ? mark.attrs.backgroundColorName : null;
+          if (mark.attrs.backgroundColorCommand === 'soul-bare' &&
+              backgroundColor.toLowerCase() === '#ffff00' && !mark.attrs.backgroundColorDefinedName)
+            styled = '\\hl{' + styled + '}';
+          else if (name)
+            styled = '{\\sethlcolor{' + name + '}\\hl{' + styled + '}}';
+          else {
+            const defined = mark.attrs.backgroundColorDefinedName || 'lineaehl';
+            styled = '{\\definecolor{' + defined + '}{HTML}{' + backgroundColor.slice(1) +
+              '}\\sethlcolor{' + defined + '}\\hl{' + styled + '}}';
+          }
+        }
         if (/^#[\da-f]{6}$/i.test(mark.attrs.color ?? '')) {
           const name = xcolorBaseName(mark.attrs.color) === mark.attrs.colorName ? mark.attrs.colorName : null;
-          value = (name ? '\\textcolor{' + name + '}' : '\\textcolor[HTML]{' + mark.attrs.color.slice(1) + '}') + '{' + value + '}';
+          styled = (name ? '\\textcolor{' + name + '}' : '\\textcolor[HTML]{' + mark.attrs.color.slice(1) + '}')
+            + '{' + styled + '}';
         }
-        if (/^#[\da-f]{6}$/i.test(mark.attrs.backgroundColor ?? '')) {
-          const name = xcolorBaseName(mark.attrs.backgroundColor) === mark.attrs.backgroundColorName
+        if (backgroundValid && !soul) {
+          const name = xcolorBaseName(backgroundColor) === mark.attrs.backgroundColorName
             ? mark.attrs.backgroundColorName : null;
-          value = (name ? '\\colorbox{' + name + '}' : '\\colorbox[HTML]{' + mark.attrs.backgroundColor.slice(1) + '}')
-            + '{' + value + '}';
+          styled = (name ? '\\colorbox{' + name + '}' : '\\colorbox[HTML]{' + backgroundColor.slice(1) + '}')
+            + '{' + styled + '}';
         }
+        value = styled;
         const size=Number.parseFloat(mark.attrs.fontSize);
         if(size>=4 && size<=72)value='{\\fontsize{'+size+'}{'+Math.ceil(size*1.2)+'}\\selectfont '+value+'}';
         const family={

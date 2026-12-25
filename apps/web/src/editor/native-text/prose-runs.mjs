@@ -1,5 +1,5 @@
 import {readGroup} from '../../../latex/table-spans.mjs';
-import {fontFamilies,footnoteAt,ignoredInlineLayoutAt,lipsumAt,textCommandAt,textCommands} from '../../../latex/inline.mjs';
+import {fontFamilies,footnoteAt,highlightAt,ignoredInlineLayoutAt,lipsumAt,textCommandAt,textCommands} from '../../../latex/inline.mjs';
 import {referenceAt} from '../../../latex/reference-commands.mjs';
 import {dateTimeCommandAt} from '../../../latex/date-time.mjs';
 
@@ -107,6 +107,20 @@ export function markedRuns(text,offset=0,marks=[],inline,styles=[],groups,source
       continue;
     }
     const rest=text.slice(cursor);
+    const highlight=highlightAt(rest);
+    if(highlight){
+      if(styles.length+marks.length>=8)return null;
+      const mark='textStyle',style=highlight.command==='soul-bare'?'highlight-bare':'highlight';
+      const nextMarks=marks.includes(mark)?marks:[...marks,mark];
+      groups?.push({from:offset+highlight.bodyStart,to:offset+highlight.bodyEnd,
+        open:rest.slice(0,highlight.bodyStart),close:highlight.close});
+      const nested=markedRuns(rest.slice(highlight.bodyStart,highlight.bodyEnd),
+        offset+highlight.bodyStart,nextMarks,inline,[...styles,style],groups,sourceOnly);
+      if(!nested)return null;
+      runs.push(...nested);
+      cursor+=highlight.end;
+      continue;
+    }
     const color=htmlColor.exec(rest);
     const size=/^\{\\fontsize\{\d{1,3}(?:\.\d+)?\}\{\d{1,3}(?:\.\d+)?\}\\selectfont /.exec(rest);
     const declaration=/^\{(\\[A-Za-z]+) /.exec(rest);

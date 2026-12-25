@@ -72,8 +72,27 @@ function step14Diagnostics(source, environmentDefinitions) {
   return diagnostics;
 }
 
+function macroEnvironmentDiagnostics(source){
+  const diagnostics=[];
+  for(const token of sourceStructure(source)){
+    if(token.kind!=='definition'||!['\\newcommand','\\renewcommand','\\providecommand'].includes(token.value))continue;
+    const raw=source.slice(token.index,token.end);
+    if(!/\\begin\{/.test(raw))continue;
+    const match=/^\\(?:newcommand|renewcommand|providecommand)\*?\s*(?:\{\s*\\([A-Za-z@]+)\s*\}|\\([A-Za-z@]+))/.exec(raw);
+    const macro=match?.[1]??match?.[2]??null;
+    diagnostics.push({from:token.index,to:token.end,severity:'warning',code:'macro-defined-environment',
+      ...(macro?{macro}:{}),
+      message:macro?`\\newcommand{\\${macro}} defines an environment`:'\\newcommand defines an environment',
+      messageZh:macro?`\\newcommand{\\${macro}} 定义了环境`:'\\newcommand 定义了环境',
+      detail:'Defining an environment with \\newcommand breaks interactive editing and can cause editor lag. Define commands directly or use \\newenvironment for environments.',
+      detailZh:'使用 \\newcommand 定义环境会破坏交互式编辑并可能引起编辑器卡顿。请直接书写命令，或使用 \\newenvironment 定义环境。'});
+  }
+  return diagnostics;
+}
+
 export function sourceDiagnostics(source, {suggestions=true, missingLyryxStyle=false, environmentDefinitions=null} = {}) {
   const diagnostics = [];
+  const macroAudit=macroEnvironmentDiagnostics(source);
   if(/\\math(?:bb|scr)\b/.test(source)){
     const doc=parseDocument(source);
     if(doc?.start && doc.end){
@@ -119,7 +138,7 @@ export function sourceDiagnostics(source, {suggestions=true, missingLyryxStyle=f
   const audit=step14Diagnostics(source,environmentDefinitions);
   if (![...alternatives.keys()].some(name => source.includes('\\begin{' + name + '}')) &&
       !/\\begin\{(?:comment|filecontents\*?)\}/.test(source) && !audit.length)
-    return diagnostics.concat(spacingEntries).sort((a,b)=>a.from-b.from);
+    return diagnostics.concat(spacingEntries,macroAudit).sort((a,b)=>a.from-b.from);
   const resourceCount=diagnostics.length;
   function scan(text, offset, inMath = false) {
     for (const token of sourceStructure(text)) {
@@ -152,5 +171,5 @@ export function sourceDiagnostics(source, {suggestions=true, missingLyryxStyle=f
     }
   }
   scan(source, 0);
-  return diagnostics.concat(spacingEntries,audit).sort((a,b)=>a.from-b.from);
+  return diagnostics.concat(spacingEntries,audit,macroAudit).sort((a,b)=>a.from-b.from);
 }

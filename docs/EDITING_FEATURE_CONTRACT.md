@@ -163,23 +163,27 @@ XeLaTeX rich editing.
 | Small caps (`toggleSmallCaps`, `sc`) | `\textsc{...}`. |
 | Inline code (`toggleCode`) | `\texttt{...}` when exported; the mark carries code protection against text rules. |
 | Superscript / subscript | `\textsuperscript{...}` / `\textsubscript{...}`. |
-| Text color | `textStyle` color + optional `colorName`; official palette picks serialize `\textcolor{red}{...}`, custom picks `\textcolor[HTML]{RRGGBB}{...}`; background uses the same rule with `\colorbox`; `auto`/null clears both. |
+| Text color | `textStyle` color + optional `colorName`; official palette picks serialize `\textcolor{red}{...}`, custom picks `\textcolor[HTML]{RRGGBB}{...}`; `auto`/null clears both. |
 | Font family / font size | `textStyle` `fontFamily` / `fontSize`; choosing the document default size clears the override (no redundant `\fontsize`). Sizes offered: 8,9,10,11,12,14,16,18,20,24,28,32,36,48,60,72 pt. |
-| Highlight | `textStyle` background; text float toolbar applies `#fff3a3`. |
+| Highlight | Selection-only `textStyle` background using soul `\hl`: named xcolor palette picks serialize `{\sethlcolor{name}\hl{...}}`, custom picks serialize `{\definecolor{lineaehl}{HTML}{RRGGBB}\sethlcolor{lineaehl}\hl{...}}`, and each highlight sets its own color; authored bare `\hl{...}` keeps its default and source; legacy `\colorbox` backgrounds remain source-preserved. The highlight control reuses the font-color xcolor palette; automatic dependencies add `xcolor` before `soul`. |
 | Box / circled | `boxed` / `circled` marks; `\fbox`/`\textcircled` style preservation. |
 | Breakable word | `breakableWord` mark; serialized with the assigned break points. |
 | Spaces / hyphen / logos | `typedSpace` → `\space{}`; `textCommand` for `\LaTeX{}`, `\TeX{}`, spacing and symbol commands; `dateCommand` preserves the authored date command; `\hyp{}` owns its representation. |
 | Clear formatting | Removes all marks; text remains. |
 | Format painter | Copies font/mark stack to another selection. |
 
-In native text editing, palette actions keep the existing HTML form in
-the source for both foreground color and highlights. Source-range verification
-recognizes these generated groups.
+In native text editing, foreground palette actions keep the existing HTML form
+in the source; highlight actions keep the named or defined soul form. Combined
+foreground and highlight wraps `\textcolor{...}{{\sethlcolor{...}\hl{...}}}` so
+soul does not receive the textcolor command as its argument. Source-range
+verification recognizes these generated groups, and diagnostics warn when a
+`\newcommand`/`\renewcommand` definition body contains an environment, because
+macro-defined environments break interactive editing and may cause editor lag.
 
 Text float toolbar (selection hover) contains, in order: color, font family,
 font size, **Increase font size**, **Decrease font size**, superscript,
-subscript, text highlight (`#fff3a3`), bold, italic, underline, strike,
-bullets, numbering, clear formatting. It is shown only for a non-empty,
+subscript, text highlight (opens the shared xcolor palette), bold, italic,
+underline, strike, bullets, numbering, clear formatting. It is shown only for a non-empty,
 non-node text selection when the pointer is over the selection or the toolbar
 is focused; it hides on click outside, Escape, scroll, blur, or an unavailable
 surface.
@@ -977,10 +981,11 @@ flyout. Toolbar auto-hide is controlled by interface settings.
     click applies once, double-click keeps applying, Escape cancels), Undo, Redo.
   - Font: font family, font size, color; Bold/Italic; Underline choices
     (single, double, wavy); Strikethrough (single; double disabled);
-    Subscript/Superscript; Clear formatting; Text highlight choices (none,
-    yellow `#fff3a3`, light green, light blue, light pink); Character border
-    (`\fbox`); Increase/Decrease font size. The ruled-out Enclosed character
-    button is not exposed; authored `\textcircled` marks still round-trip.
+    Subscript/Superscript; Clear formatting; Text highlight (opens the shared
+    xcolor palette with No highlight, palette colors and custom color);
+    Character border (`\fbox`); Increase/Decrease font size. The ruled-out
+    Enclosed character button is not exposed; authored `\textcircled` marks
+    still round-trip.
   - Paragraph: alignment left/center/right/justify; Bullets with complete list
     of styles (filled/hollow/square/dash/asterisk markers), Numbering
     (decimal, lower/upper alpha, lower/upper Roman, heavenly stems, Chinese
