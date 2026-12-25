@@ -8468,7 +8468,7 @@ function syncHomeToolbar() {
   pressed(homeRibbon.refs.bullets,editor.isActive('bulletList'));
   pressed(homeRibbon.refs.numbering,editor.isActive('orderedList'));
   pressed(homeRibbon.refs.formattingMarks,config.value.interface.formattingMarks);
-  const align=editor.getAttributes('paragraph').align??'left';
+  const align=editor.getAttributes('paragraph').align??'justify';
   for (const key of ['left','center','right','justify']) pressed(homeRibbon.refs.align[key],align===key);
   pressed(homeRibbon.refs.shading,Boolean(editor.getAttributes('paragraph').shading));
   pressed(homeRibbon.refs.border,Boolean(editor.getAttributes('paragraph').border));

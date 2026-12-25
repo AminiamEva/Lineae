@@ -1033,6 +1033,9 @@ async function verifySelectionGeometry(page, paper, importSource) {
     assert.ok(literals.includes('/') && !literals.includes('frac'),literals);
     await revealToolbar(page); await page.locator('[data-group=home]').click();
     await paper.locator(':scope > p').first().click({clickCount:3,position:{x:4,y:8}});
+    const alignButton=label=>page.locator('[data-ribbon-group=paragraph] button[aria-label="'+label+'"]');
+    assert.equal(await alignButton('Justify').getAttribute('aria-pressed'),'true','Unspecified paragraph uses LaTeX default justification');
+    assert.equal(await alignButton('Align left').getAttribute('aria-pressed'),'false');
     await page.locator('.ribbon select[data-format-attribute="fontSize"]').selectOption('18pt');
     assert.equal(await page.locator('.ribbon select[data-format-attribute="fontSize"]').inputValue(),'18pt');
 
