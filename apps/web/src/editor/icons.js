@@ -341,6 +341,7 @@ export function decorateToolbar(root) {
     'Export PDF':['download','导出 PDF / Export PDF',true],
     Templates:['template','从模板新建 / Create from a template',true],
     Save:['save','保存当前文档或工程 / Save the document or project',true],
+    'Save all':['save','保存整个工程 / Save all project files',true],
     'Save as':['save','保存到另一位置 / Save to another location',true],
     'Close document':['close','关闭当前文档或工程 / Close the document or project',true],
     'Open project':['folderOpen','打开工程 / Open project',true],
