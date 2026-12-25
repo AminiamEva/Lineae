@@ -21,6 +21,7 @@ export function includeEmptyParagraphs(blocks,index,parsed,text,doc) {
     blocks.splice(0,blocks.length,{
       from:parsed.start.length,to:text.length - parsed.end.length,index:0,count:doc.content.length,
       raw:parsed.blocks.join(''),editable:true,snapshot:JSON.stringify(doc.content),
+      eol:eolAt(text,parsed.start.length),
     });
     return doc.content.length;
   }
@@ -29,7 +30,7 @@ export function includeEmptyParagraphs(blocks,index,parsed,text,doc) {
     const at=text.length-parsed.end.length;
     // Once the gap contains text, the document trailer still needs its own line.
     blocks.push({from:at,to:at,index,count:1,raw:'',editable:true,typingGap:true,
-      emptyPrefix:'',emptySuffix:parsed.end?eolAt(text,at-1):'',snapshot:JSON.stringify(tail)});
+      emptyPrefix:'',emptySuffix:parsed.end?eolAt(text,at-1):'',eol:eolAt(text,at),snapshot:JSON.stringify(tail)});
     return doc.content.length;
   }
   if (!owner?.editable&&!owner?.tableCells&&!owner?.tikz) {
@@ -37,7 +38,7 @@ export function includeEmptyParagraphs(blocks,index,parsed,text,doc) {
     // It owns no source bytes and must not make the preceding block editable.
     if (!['mathBlock','table'].includes(doc.content[index-1]?.type)) return index;
     const at=text.length-parsed.end.length;
-    blocks.push({from:at,to:at,index,count:tail.length,raw:'',editable:false,snapshot:JSON.stringify(tail)});
+    blocks.push({from:at,to:at,index,count:tail.length,raw:'',editable:false,eol:eolAt(text,at),snapshot:JSON.stringify(tail)});
     return doc.content.length;
   }
   // A heading never owns the following typing line. Let sourceProjection

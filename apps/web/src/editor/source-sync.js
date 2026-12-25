@@ -45,6 +45,40 @@ function sourceBlock(node){
   return serialize(node);
 }
 
+function displayBlockBody(node,eol){
+  const raw=serialize(node).slice(0,-2);
+  if(node.type!=='mathBlock'||node.attrs?.delimiter&&node.attrs.delimiter!=='\\[')return raw;
+  return raw.startsWith('\\[')&&raw.endsWith('\\]')
+    ?'\\['+eol+raw.slice(2,-2)+eol+'\\]' : raw;
+}
+
+function mixedBlockBody(nodes,eol){
+  const meaningful=nodes.filter(node=>!typingGap(node));
+  const parts=meaningful.map(node=>node.type==='mathBlock'?displayBlockBody(node,eol):sourceBlock(node).slice(0,-2));
+  let body='';
+  for(let i=0;i<parts.length;i++){
+    if(i){
+      const previous=meaningful[i-1],current=meaningful[i];
+      body+=previous.type==='mathBlock'?eol+eol:current.type==='mathBlock'?eol:eol+eol;
+    }
+    body+=parts[i];
+  }
+  return body;
+}
+
+function displayGapChange(block,nodes,text){
+  if(!block.typingGap)return null;
+  const meaningful=nodes.filter(node=>!typingGap(node));
+  if(meaningful.length!==1||meaningful[0].type!=='mathBlock')return null;
+  const eol=eolAt(text,block.from),prefix=block.emptyPrefix??'',suffix=block.emptySuffix??'';
+  let from=block.from;
+  const before=text.slice(0,from);
+  if(!prefix&&before.endsWith(eol+eol)&&!before.slice(0,-eol.length*2).trimEnd().endsWith('\\par')){
+    from-=eol.length;
+  }
+  return [{from,to:block.to,insert:prefix+displayBlockBody(meaningful[0],eol)+suffix}];
+}
+
 // A visible text run need not have a writable TeX range. Keep the existing
 // rendering of such paragraphs, but expose the source editor from the start.
 // Containers, formula atoms and tables have their own partial edit maps.
@@ -181,7 +215,7 @@ function claimSpaceLine(blocks,text,spaces,start,end,index,snapshot,knownFrom) {
   const block=blocks[i];
   blocks.splice(i,1,
     {...block,to:from,raw:text.slice(block.from,from)},
-    {from,to,raw:spaces,index,count:1,editable:true,snapshot},
+    {from,to,raw:spaces,index,count:1,editable:true,eol:eolAt(text,from),snapshot},
     {...block,from:to,raw:text.slice(to,block.to)});
   return from;
 }
@@ -247,7 +281,7 @@ export function sourceProjection(text, doc, options) {
     const spacing=eolAt(text,next)+eolAt(text,next);
     const emptyPrefix=/(?:\r?\n)[ \t]*(?:\r?\n)[ \t]*$/.test(text.slice(0,next))?'':spacing;
     const emptySuffix=/^[ \t]*(?:\r?\n)[ \t]*(?:\r?\n)/.test(text.slice(next))?'':spacing;
-    blocks.push({emptyPrefix,emptySuffix,index,count:1,raw:'',from:next,to:next,editable:true,typingGap:true,text,snapshot});
+    blocks.push({emptyPrefix,emptySuffix,index,count:1,raw:'',from:next,to:next,editable:true,typingGap:true,text,eol:eolAt(text,next),snapshot});
   }
   blocks.sort((a,b)=>a.from-b.from || a.index-b.index || a.to-b.to);
   return {text,blocks,count:doc.content.length};
@@ -298,6 +332,7 @@ function projectBlocks(text, doc, options) {
       (nodes.length===1&&nodes[0].type==='table'&&plainTableCells(raw)?{plainTable:true}:null);
     const protectedInline=protectedCommands(nodes);
     const block = { spelling, from: offset, to: offset + raw.length, index, count, raw, text, colors,
+      eol: eolAt(text, offset),
       ...(definitions && {environmentDefinitions: definitions}),
       ...(protectedInline.length && {protectedInline,macroCommands}),
       crlf,editable: count > 0 && !protectedInline.length && !nodes.some(node => node.type === 'raw') && (raw.trim() === canonical || crlf || !!spelling),
@@ -1073,6 +1108,7 @@ function ownedBlockChange(projection,doc){
   const eol=eolAt(text,first.from);
   const env=list?.type==='orderedList'?'enumerate':'itemize';
   const body=wrap ? ['\\begin{'+env+'}',...owners.map(b=>'\\item '+b.raw.trim()),'\\end{'+env+'}'].join(eol)
+    : nodes.some(node=>node.type==='mathBlock') ? mixedBlockBody(nodes,eol).trim()
     : serialize({type:'doc',content:nodes},{explicitParagraphs:true}).trim().replace(/\r?\n/g,eol);
   const parsed=parseDocument(body,{fragment:true});
   if(!parsed)return null;
@@ -1291,6 +1327,8 @@ export function richSourceChanges(projection, doc, {editProse=false,transaction}
       return owner?paragraphSplitChange(projection,owner,before[first],doc.content.slice(first,newEnd)):null;
     }
     const nodes=doc.content.slice(block.index,block.index+block.count+doc.content.length-before.length);
+    const gap=displayGapChange(block,nodes,projection.text);
+    if(gap)return gap;
     const split=paragraphSplitChange(projection,block,before[block.index],nodes);
     if(split)return split;
     return patchBlock(block,nodes);
@@ -1323,6 +1361,8 @@ export function richSourceChanges(projection, doc, {editProse=false,transaction}
       changes.push({...change,from:block.from+offset+change.from,to:block.from+offset+change.to});
       continue;
     }
+    const gap=displayGapChange(block,nodes,projection.text);
+    if(gap){changes.push(...gap);continue;}
     const anchored=editProse&&nodes.length===1?anchoredProseChanges(block,previous[0],nodes[0],transaction):null;
     if(anchored){changes.push(...anchored);continue;}
     const typed=editProse && !block.editable && nodes.length===1
@@ -1565,11 +1605,7 @@ function paragraphSplitChange(projection,block,original,parts,explicit=false) {
   let replacement;
   if(splitByDisplay){
     const [before,display,after]=parts;
-    let body=serialize(display).slice(0,-2);
-    if(body.startsWith('\\[')&&body.endsWith('\\]')){
-      const inner=body.slice(2,-2);
-      body='\\['+eol+inner+eol+'\\]';
-    }
+    const body=displayBlockBody(display,eol);
     const head=serialize(before).slice(0,-2),tail=serialize(after).slice(0,-2);
     replacement=(head?head+eol:'')+body+(tail?eol+eol+tail:'');
   }else{
@@ -2400,14 +2436,20 @@ function patchBlock(block,nodes) {
       return patchSpelling(block,serialize(nodes[0]).slice(0,-2),block.spelling);
     }
     let [leading,trailing] = block.emptyPrefix!==undefined&&!block.raw.trim()?[block.emptyPrefix,block.emptySuffix??'']:blockWhitespace(block.raw);
+    const editEol=block.crlf?'\r\n':(block.eol??(leading.includes('\r\n')||trailing.includes('\r\n')?'\r\n':'\n'));
+    const mixed=nodes.some(node=>node.type==='mathBlock');
     // Imported graphics can end at the closing brace. After ungrouping
     // each image must import as its own block, just like a new image.
     const body = nodes.length>1 && nodes.every(node=>node.type==='documentImage')
       ? nodes.map(node=>sourceBlock(node).trim()).join('\n\n')
+      : mixed ? mixedBlockBody(nodes,editEol)
       : nodes.map(sourceBlock).join('').trim();
+    if(block.raw===''&&body&&!trailing&&block.emptyPrefix===undefined&&!block.emptySuffix&&!body.endsWith(editEol))trailing=editEol;
     // Prove the new block also round-trips through the existing importer.
     const parsed = parseDocument('\\begin{document}\n' + body + '\n\\end{document}\n');
-    const expected=nodes.filter(node=>!node.attrs?.indentLevel||!typingGap(node)).map(sourceBlock).join('').trim();
+    const expected=mixed
+      ? nodes.filter(node=>!typingGap(node)).map(node=>node.type==='mathBlock'?displayBlockBody(node,editEol)+'\n\n':sourceBlock(node)).join('').trim()
+      : nodes.filter(node=>!node.attrs?.indentLevel||!typingGap(node)).map(sourceBlock).join('').trim();
     if(!parsed)return null;
     const imported=parsed.blocks.flatMap(raw=>importBlocks(raw,{colors:block.colors}));
     if(imported.map(serialize).join('').trim()!==expected){
