@@ -176,6 +176,8 @@ The argument editor also preserves the MathJax form `\pu{…}`. The native `mhch
 
 In stock article documents with `mathrsfs`, both engines use the bundled RSFS optical sizes for verified uppercase runs. Unknown alphabet providers, arbitrary math font changes and mixed unverified formulas do not inherit this guarantee. With `faktor`, load a provider of `\diagup` such as `amssymb` first.
 
+For `multicol`, Layout changes the column count in `multicols` and `multicols*` and inserts `\columnbreak`. Edit the optional preface, minimum space and break priority in Source.
+
 ### Module fields
 
 For a code listing choose Objects → Code. Edit the body, language (minted) or listing options separately. Ctrl/Cmd+Enter applies one document change. This editor never runs the code. XeLaTeX still keeps minted as a Raw object in the document.

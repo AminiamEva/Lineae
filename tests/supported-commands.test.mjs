@@ -138,6 +138,21 @@ test('grouped package searches return each load once and link the relevant defin
   assert.equal(exact('DeclareMathOperator').parameters[0].syntax, '*');
 });
 
+test('pasted loads resolve exact providers, including environments and built-in editing tools', () => {
+  const all = [...supportedCommands, ...supplement];
+  const lookup = names => searchSupportedCommands('\\usepackage{' + names + '}', all).map(({command}) => command.syntax);
+  const combined = lookup('geometry, fancyhdr, algorithm2e, listings, longtable, etoolbox, amssymb');
+  for (const key of ['geometry', 'fancyhead', 'begin{algorithm}', 'begin{lstlisting}', 'begin{longtable}', 'newtoggle', 'varnothing'])
+    assert.ok(combined.includes('\\' + key), key);
+  for (const [pkg, unrelated] of [['bm', 'bbm'], ['longtable', 'fr-longtable'], ['minted', 'minted2'], ['caption', 'subcaption']])
+    assert.ok(!lookup(pkg).includes('\\usepackage{' + unrelated + '}'), pkg);
+  assert.ok(lookup('fancyvrb-ex').includes('\\begin{Example}'));
+  assert.ok(!lookup('fancyvrb').includes('\\begin{Example}'));
+  assert.ok(!lookup('fancyhdr').includes('\\pagestyle'));
+  assert.equal(exact('\\begin{multicols*}').parameters[0].status, 'editable');
+  assert.equal(exact('\\columnbreak').parameters[0].status, 'source');
+});
+
 test('mutually exclusive package flags stay local to one load across repeat builds', () => {
   const next=commandCatalogueSupplement();
   for(const [name,groups] of Object.entries(packageSwitches)){

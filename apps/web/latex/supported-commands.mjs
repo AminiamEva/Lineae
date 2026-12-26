@@ -41,7 +41,7 @@ const verified = [
     render('{l|r|i|o|L|R|I|O}', '左右、内外侧及可浮动变体', 'Side and movable placement variants'),
     render('[overhang]', '向页边伸出的距离', 'Distance into the margin'),
     arg('{width}', '可拖动缩放', 'Adjustable by resizing'),
-  ], {related: ['figure', 'includegraphics', 'caption']}),
+  ], {packages: ['wrapfig'], related: ['figure', 'includegraphics', 'caption']}),
   entry(command('includegraphics'), 'figures', 'editable', [
     arg('{file}', '项目中的图像文件', 'Image file in the project'),
     ...imageOptions,
@@ -50,7 +50,7 @@ const verified = [
       .map(key => render(key, 'graphbox 宏包选项', 'graphbox package option')),
     source('[other keys]', '其他键的支持取决于宏包及写法，未确认的键保留在源码中。',
       'Other keys depend on package and syntax. Unverified keys stay in Source.'),
-  ], {related: ['figure', 'wrapfigure', 'caption']}),
+  ], {packages: ['graphicx'], related: ['figure', 'wrapfigure', 'caption']}),
   entry(command('caption'), 'figures', 'editable', [
     render('[short]', '用于图表目录的短标题', 'Short caption for the list of figures or tables'),
     arg('{text}', '图注或表注正文', 'Figure or table caption'),
@@ -64,11 +64,11 @@ const verified = [
     render('{width}', '目标宽度', 'Target width'),
     render('[t|c|b]', '垂直对齐位置', 'Vertical alignment'),
     arg('{columns}', '包含可伸缩的 X 列', 'Includes stretchable X columns'),
-  ]),
+  ], {packages: ['tabularx']}),
   entry(environment('longtable'), 'tables', 'editable', [
     render('[l|c|r]', '横向对齐', 'Horizontal alignment'),
     arg('{columns}', '受支持的列格式和单元格', 'Supported column specifications and cells'),
-  ]),
+  ], {packages: ['longtable']}),
   ...grouped('section subsection subsubsection chapter part', 'document', 'editable', [
     render('*', '不编号', 'Unnumbered form'),
     render('[short]', '目录短标题', 'Short title in the contents'),
@@ -90,18 +90,19 @@ const verified = [
   ...grouped('label ref eqref pageref', 'references', 'editable', [arg('{key}', '标签键', 'Label key')]),
   entry(command('href'), 'references', 'editable', [
     arg('{url}', '链接地址', 'Link URL'), arg('{text}', '链接文字', 'Link text'),
-  ]),
-  entry(command('url'), 'references', 'editable', [arg('{url}', '链接地址', 'Link URL')]),
+  ], {packages: ['hyperref']}),
+  entry(command('url'), 'references', 'editable', [arg('{url}', '链接地址', 'Link URL')], {packages: ['url', 'hyperref']}),
   ...grouped('input include', 'references', 'editable', [
     arg('{file}', '项目内的字面相对路径', 'Literal relative path within the project'),
   ]),
-  ...environments('equation equation* align align* gather gather* multline multline* flalign flalign*',
-    'math', 'editable', []),
+  entry(environment('equation'), 'math', 'editable', []),
+  ...environments('equation* align align* gather gather* multline multline* flalign flalign*',
+    'math', 'editable', [], {packages: ['amsmath', 'mathtools']}),
   ...environments('alignat alignat*', 'math', 'editable', [
     render('{pairs}', '对齐列对数', 'Number of alignment column pairs'),
-  ]),
+  ], {packages: ['amsmath', 'mathtools']}),
   ...environments('matrix pmatrix bmatrix Bmatrix vmatrix Vmatrix cases smallmatrix',
-    'math', 'editable', []),
+    'math', 'editable', [], {packages: ['amsmath', 'mathtools']}),
   entry(environment('array'), 'math', 'editable', [
     arg('{columns}', '列对齐', 'Column alignment'),
   ]),
@@ -174,7 +175,7 @@ export function searchSupportedCommands(query, entries = supportedCommands) {
   const lower = key.toLowerCase();
   const requested = syntaxKind(query.trim());
   const explicit = requested !== 'command' || query.trim().startsWith('\\');
-  const grouped = requested === 'package' && key.includes(',') ? key.split(',').map(name => name.trim()) : null;
+  const grouped = requested === 'package' ? key.split(',').map(name => name.trim()) : null;
   const priority = {command: 0, environment: 1, package: 2};
   const exact = [], matches = [], similar = [];
   for (const item of entries) {
@@ -182,6 +183,11 @@ export function searchSupportedCommands(query, entries = supportedCommands) {
     const text = name.toLowerCase();
     if ((grouped ? grouped.includes(name) : name === key) && (!explicit || syntaxKind(item.syntax) === requested)) {
       exact.push({command: item, match: 'exact'});
+    }
+    else if (grouped) {
+      // A pasted declaration names providers exactly. For example, bm must
+      // not pick up bbm, and minted must not select minted2.
+      if (item.packages?.some(pkg => grouped.includes(pkg))) similar.push({command: item, match: 'similar'});
     }
     else if (text.includes(lower) || item.syntax.toLowerCase().includes(lower)) matches.push({command: item, match: 'match'});
     else if (item.sourceSensitive?.includes(key) || item.packages?.some(pkg => pkg.toLowerCase() === lower)
@@ -194,7 +200,7 @@ export function searchSupportedCommands(query, entries = supportedCommands) {
   const linked = new Set(exact.flatMap(({command}) => command.related ?? []));
   const seen = new Set([...exact, ...matches, ...similar].map(({command}) => command));
   for (const item of entries) {
-    if (!seen.has(item) && linked.has(normalized(item.syntax))) similar.push({command: item, match: 'similar'});
+    if (!seen.has(item) && linked.has(grouped ? item.syntax.replace(/^\\/, '') : normalized(item.syntax))) similar.push({command: item, match: 'similar'});
   }
   return [...exact, ...matches, ...similar];
 }

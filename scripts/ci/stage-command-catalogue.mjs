@@ -2,6 +2,7 @@ import {readFileSync, writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {configurationModules, packageCatalog, packageDefinitions} from '../../apps/web/latex/document-modules.mjs';
+import {BLOCK_3E_ENVIRONMENT_INFO} from '../../apps/web/latex/source-structure.mjs';
 import {packageSignatures} from '../../apps/web/latex/package-commands.mjs';
 import {packageLibraries, packageSettings, packageSwitches, setupTargets} from '../../apps/web/latex/package-settings.mjs';
 import {supportedCommands} from '../../apps/web/latex/supported-commands.mjs';
@@ -357,6 +358,49 @@ function addPackageCoverage(entries) {
   for (const [provider, commands] of Object.entries(scientificCommandPackages)) {
     const row = add(entry(use(provider), 'unverified', null, {category: 'math'}));
     row.sourceSensitive = commands.all ?? commands;
+  }
+  const columns = {category: 'document', packages: ['multicol'], provider: 'Layout'};
+  for (const name of ['multicols', 'multicols*']) {
+    add(entry(env(name), 'editable', [
+      parameter('{columns}', 'editable', {zh: '栏数', en: 'Column count'}),
+      declared('[preface]'), declared('[minimum space]'),
+    ], columns));
+  }
+  add(command('columnbreak', 'editable', [declared('[0–4]')], columns));
+
+  // A module groups editing tasks. Its commands do not necessarily share
+  // a provider (e.g. pagestyle is kernel syntax, fancyhead needs fancyhdr).
+  const links = {
+    amsthm: 'newtheorem theoremstyle', amsmath: 'numberwithin',
+    tcolorbox: 'newtcolorbox begin{tcolorbox}', xparse: 'NewDocumentEnvironment RenewDocumentEnvironment ProvideDocumentEnvironment DeclareDocumentEnvironment',
+    xcolor: 'definecolor providecolor colorlet', color: 'definecolor',
+    geometry: 'geometry', setspace: 'setstretch', titlesec: 'titleformat titlespacing',
+    fancyhdr: 'fancyhf fancyhead fancyfoot fancypagestyle',
+    fontspec: 'setmainfont setsansfont setmonofont newfontfamily', 'unicode-math': 'setmathfont',
+    xeCJK: 'setCJKmainfont setCJKsansfont setCJKmonofont newCJKfontfamily',
+    babel: 'selectlanguage babelprovide babelfont foreignlanguage',
+    polyglossia: 'setmainlanguage setdefaultlanguage setotherlanguage setotherlanguages selectlanguage foreignlanguage',
+    microtype: 'SetProtrusion SetExpansion DeclareMicrotypeSet UseMicrotypeSet',
+    graphics: 'graphicspath DeclareGraphicsExtensions', graphicx: 'graphicspath DeclareGraphicsExtensions',
+    listings: 'lstinputlisting', minted: 'inputminted', minted2: 'inputminted', verbatim: 'verbatiminput',
+    tikz: 'begin{tikzpicture}', 'tikz-cd': 'begin{tikzcd}', circuitikz: 'begin{circuitikz}',
+    pgfplots: 'begin{axis} begin{semilogxaxis} begin{semilogyaxis} begin{loglogaxis}',
+    algorithm: 'begin{algorithm} begin{algorithm*}', algorithm2e: 'begin{algorithm} begin{algorithm*}',
+    algorithmicx: 'begin{algorithmic}', algpseudocode: 'begin{algorithmic}',
+    mdframed: 'begin{mdframed}', subcaption: 'subcaption', float: 'floatstyle floatplacement newfloat',
+    siunitx: 'DeclareSIPrefix DeclareSIQualifier DeclareSIPower',
+    etoolbox: Object.keys(configurationModules.find(item => item.id === 'tex-conditions').commands).join(' '),
+  };
+  for (const [pkg, keys] of Object.entries(links)) {
+    for (const key of keys.split(' ')) {
+      const row = indexed.get(cmd(key));
+      if (row) row.packages = [...new Set([...(row.packages ?? []), pkg])];
+    }
+  }
+  for (const name of configurationModules.find(item => item.id === 'listing-manager').environments) {
+    const row = indexed.get(env(name));
+    const packages = BLOCK_3E_ENVIRONMENT_INFO.get(name)?.packages;
+    if (row && packages) row.packages = packages;
   }
   // Also link definitions and term editors when the search is a pasted load.
   for (const row of entries) {
