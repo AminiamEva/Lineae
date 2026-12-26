@@ -2,7 +2,7 @@ import {displayEnvironment,subequationsParts} from '../../latex/math-environment
 import {serialize} from './latex-codec.js';
 import {mathSpan,withoutPlaceholders} from '../../latex/math-delimiters.mjs';
 import {groupEnd} from '../../latex/source-structure.mjs';
-import {ignoredInlineLayoutAt,footnoteAt,textCommandAt,cjkLineStart} from '../../latex/inline.mjs';
+import {ignoredInlineLayoutAt,footnoteAt,textCommandAt,cjkLineStart,inlineCommentEnd} from '../../latex/inline.mjs';
 
 // Map only source tokens whose rendered spelling can be checked against the
 // entire old paragraph. Offsets inside a rewritten TeX token have no owner.
@@ -13,7 +13,7 @@ export function proseSpelling(raw,target,children=[]) {
   const atoms=children.filter(n=>n.type!=='text').map(serialize);
   if(atoms.some(a=>!a))return null;
   let normalized='', nextAtom=0,match,leading;
-  const tokens=/\\(?:noindent|indent)(?![A-Za-z])(?:\{\}[ \t]*|[ \t]*(?:(?:\r\n?|\n)[ \t]*)?)|\\[A-Za-z]+|\\[\s\S]|%[^\r\n]*(?:(?:\r\n?|\n)[ \t]*|$)|(?:\r\n?|\n)[ \t]*|[^\\%{}$\r\n\u00a0§¶•…–—‘’“”®™©]+|[\s\S]/gu;
+  const tokens=/\\(?:noindent|indent)(?![A-Za-z])(?:\{\}[ \t]*|[ \t]*(?:(?:\r\n?|\n)[ \t]*)?)|\\[A-Za-z]+|\\[\s\S]|%[^\r\n]*(?:\r\n?|\n|$)|(?:\r\n?|\n)[ \t]*|[^\\%{}$\r\n\u00a0§¶•…–—‘’“”®™©]+|[\s\S]/gu;
   while((match=tokens.exec(raw))){
     const {index}=match;
     let token=match[0],end=tokens.lastIndex;
@@ -59,6 +59,7 @@ export function proseSpelling(raw,target,children=[]) {
         normalized=normalized.slice(0,normalized.length-(index-start));
         map.length=normalized.length+1;
       }
+      if(token[0]==='%')end=tokens.lastIndex=inlineCommentEnd(raw,index,end);
       const last=comments.at(-1);
       if(last?.offset===normalized.length)last.to=end;
       else comments.push({offset:normalized.length,from:map[normalized.length],to:end});

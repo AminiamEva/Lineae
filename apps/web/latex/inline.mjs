@@ -392,6 +392,14 @@ function decorate(node, axes) {
 }
 
 const cjkEdge=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303f\uff01-\uff60]/u;
+// Only a comment attached to a visible run joins its continuation.
+// Paragraph-leading trivia and existing space runs (including in cells)
+// have their own editable source offsets.
+export function inlineCommentEnd(source,start,end){
+  if(start>0 && !/\s/.test(source[start-1]))while(/[ \t]/.test(source[end]))end++;
+  return end;
+}
+
 export function cjkJoin(left,right){
   return cjkEdge.test(left.slice(-2).match(/.$/u)?.[0]??'') &&
     cjkEdge.test(right.slice(0,2).match(/^./u)?.[0]??'');
@@ -606,8 +614,11 @@ export function parseInline(source, depth = 0, options = {}) {
         nodes.push(...children); cursor += arg.end; continue;
       }
 
-      const comment = rest.match(/^%[^\r\n]*(?:(?:\r\n?|\n)[ \t]*)?/);
-      if (comment) { cursor += comment[0].length; continue; }
+      const comment = rest.match(/^%[^\r\n]*(?:\r\n|\r|\n)?/);
+      if (comment) {
+        cursor=inlineCommentEnd(source,cursor,cursor+comment[0].length);
+        continue;
+      }
 
       const verb=/^\\verb(\*)?([^A-Za-z\s])/u.exec(rest);
       if(verb){
