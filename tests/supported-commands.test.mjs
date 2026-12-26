@@ -3,7 +3,7 @@ import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {commandCatalogueSupplement} from '../scripts/ci/stage-command-catalogue.mjs';
 import {packageCatalog, packageDefinitions} from '../apps/web/latex/document-modules.mjs';
-import {packageSettings} from '../apps/web/latex/package-settings.mjs';
+import {packageSwitches, packageSettings} from '../apps/web/latex/package-settings.mjs';
 import {packageSignatures} from '../apps/web/latex/package-commands.mjs';
 import {citationCommandSignatures} from '../apps/web/latex/reference-commands.mjs';
 import {acronymCommandSignatures} from '../apps/web/latex/acronyms.mjs';
@@ -135,6 +135,19 @@ test('grouped package searches return each load once and link the relevant defin
     assert.ok(records.some(({command}) => command.syntax === syntax), syntax);
   assert.equal(exact('newcommand').provider, 'Modules › Definitions › Commands');
   assert.equal(exact('DeclareMathOperator').parameters[0].syntax, '*');
+});
+
+test('mutually exclusive package flags stay local to one load across repeat builds', () => {
+  const next=commandCatalogueSupplement();
+  for(const [name,groups] of Object.entries(packageSwitches)){
+    const syntax='\\usepackage{'+name+'}';
+    const flags=groups.flatMap(([,choices])=>choices.map(([key])=>'['+key+']'));
+    for(const entries of [supplement,next]){
+      const declared=entries.find(item=>item.syntax===syntax).parameters;
+      assert.deepEqual(declared.filter(item=>item.status==='module').map(item=>item.syntax),flags,name);
+    }
+  }
+  assert.ok(!exact('\\usepackage{hyperref}').parameters.some(item=>item.syntax==='[draft]'));
 });
 
 test('engine-specific drivers are labelled on individual options', () => {

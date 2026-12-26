@@ -415,17 +415,21 @@ After paragraph.
   await checkSource(page,expected);
 }
 
-async function checkAlgorithmBoundary(page,engine,url){
+async function checkPackageBoundaries(page,engine,url,all=false){
   await openEngineReference(page,url,engine);
   const {commonPackageSpecimens}=await import('./fixtures/common-package-specimens.mjs');
-  for(const name of ['algorithmicx','algpseudocode','algorithm2e','algorithm']){
-    const {setup,body}=commonPackageSpecimens[name];
+  const names=all?Object.keys(commonPackageSpecimens):['algorithmicx','algpseudocode','algorithm2e','algorithm'];
+  for(const name of names){
+    if(name==='xeCJK'&&engine!=='xelatex')continue;
+    const {before,opt,setup,body}=commonPackageSpecimens[name];
     const marker='After '+name+'.';
-    const original=['\\documentclass{article}','\\usepackage{'+name+'}',setup,'\\begin{document}',
+    const load='\\usepackage'+(opt?'['+opt+']':'')+'{'+name+'}';
+    const original=['\\documentclass{article}',before,load,setup,'\\begin{document}',
       body,'',marker,'\\end{document}',''].filter(line=>line!==undefined).join('\n');
     await page.locator('#file').setInputFiles({name:name+'.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
     const editor=page.locator('.document-page .ProseMirror').first();
     await editor.getByText(marker,{exact:true}).first().click();
+    assert.equal(await editor.getAttribute('data-paragraph-profile'),engine,name);
     await editor.press('End');
     await page.keyboard.insertText(' Edited.');
     const expected=original.replace(marker,marker+' Edited.');
@@ -498,6 +502,43 @@ async function checkArguments(page,engine,url){
   await checkSource(page,original);
   await body.press('ControlOrMeta+Shift+z');
   await checkSource(page,edited);
+}
+
+async function checkLoadFlags(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const original=[
+    '\\documentclass{article}','\\usepackage[arrowdel, uprightdiff ,notrig]{physics} % keep',
+    '\\usepackage[leqno,reqno]{amsmath}',
+    '\\begin{document}','Options test.','\\end{document}','',
+  ].join('\n');
+  await page.locator('#file').setInputFiles({name:'flags.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const body=page.locator('.document-page .ProseMirror').first();
+  await body.getByText('Options test.',{exact:true}).first().waitFor();
+  await page.locator('button[data-group=modules]').click();
+  await page.locator('#modules-panel').getByRole('button',{name:'Packages',exact:true}).click();
+  const manager=page.getByRole('dialog',{name:'Packages'});
+  const combo=name=>manager.getByRole('combobox',{name,exact:true});
+  const choose=name=>manager.locator('button.module-choice').filter({hasText:name}).first().click();
+  await choose('amsmath');
+  assert.equal(await combo('Equation numbers').count(),0);
+  assert.deepEqual(await manager.getByLabel('Option',{exact:true}).evaluateAll(rows=>rows.map(input=>input.value)),['leqno','reqno']);
+  await choose('physics');
+  assert.equal(await combo('Nabla').inputValue(),'arrowdel');
+  await combo('Differential d').selectOption('italicdiff');
+  await combo('Trigonometric functions').selectOption('');
+  await manager.getByRole('button',{name:'Edit TeX options'}).click();
+  const raw=manager.getByRole('textbox',{name:'Load options'});
+  assert.equal(await raw.inputValue(),'arrowdel, italicdiff ');
+  await raw.fill('italicdiff, trig');
+  await manager.getByRole('button',{name:'Use option rows'}).click();
+  assert.equal(await combo('Nabla').inputValue(),'');
+  assert.equal(await combo('Trigonometric functions').inputValue(),'trig');
+  await combo('Nabla').selectOption('bolddel');
+  await manager.getByRole('button',{name:'Apply options'}).click();
+  await manager.locator('.module-caption button').click();
+  await checkSource(page,original.replace('arrowdel, uprightdiff ,notrig','italicdiff, trig,bolddel'));
+  await body.press('ControlOrMeta+z');
+  await checkSource(page,original);
 }
 
 async function checkPhysics(page,engine,url){
@@ -848,6 +889,12 @@ async function checkColumnFootnotes(page,engine,url,sections=false,projectBreak=
     browser=await chromium.launch();
     for(const engine of ['xelatex','lualatex']){
       const page=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
+      if(process.argv.includes('--all-packages')){
+        await checkPackageBoundaries(page,engine,'http://127.0.0.1:'+server.address().port,true);
+        await page.close();
+        console.log('PASS: '+engine+' package specimens, editing, undo and redo');
+        continue;
+      }
       await run(page,engine,'http://127.0.0.1:'+server.address().port);
       await checkProjectArchive(page);
       await page.close();
@@ -868,10 +915,11 @@ async function checkColumnFootnotes(page,engine,url,sections=false,projectBreak=
         await checkPageBreakPriority(breakPage,engine,origin);
         await checkBibliographyStyle(breakPage,engine,origin);
         await checkDefaultQuotes(breakPage,engine,origin);
+        await checkLoadFlags(breakPage,engine,origin);
         await checkPhysics(breakPage,engine,origin);
         await checkScriptAlphabet(breakPage,engine,origin);
         await checkArguments(breakPage,engine,origin);
-        await checkAlgorithmBoundary(breakPage,engine,origin);
+        await checkPackageBoundaries(breakPage,engine,origin);
         await checkLibraries(breakPage,engine,origin);
         await checkKernelSigns(breakPage,engine,origin);
         await checkColumnFootnotes(breakPage,engine,origin);

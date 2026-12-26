@@ -1,7 +1,7 @@
 import {optionParts,writeOptionList} from '../../latex/module-options.mjs';
-import {bar,button,element,input,status} from './module-controls.mjs';
+import {bar,button,columns,element,input,status} from './module-controls.mjs';
 
-export function optionEditor(value,label,{choices=[],placeholder=[],menu=['常用选项','Common options']}={}){
+export function optionEditor(value,label,{choices=[],switches=[],placeholder=[],menu=['常用选项','Common options']}={}){
   const root=element('div','module-option-editor');
   const parse=value=>{
     const parts=optionParts(value);
@@ -29,7 +29,7 @@ export function optionEditor(value,label,{choices=[],placeholder=[],menu=['常�
     presets.control.onchange=()=>{
       const choice=choices.find(([key])=>key===presets.control.value);
       if(choice){
-        const current=rows.find(row=>row.name.control.value.trim()===choice[0]);
+        const current=rows.find(row=>row.name?.control.value.trim()===choice[0]);
         if(current)current.field.control.focus();
         else append(null,choice[0],choice[2]??null);
       }
@@ -38,7 +38,8 @@ export function optionEditor(value,label,{choices=[],placeholder=[],menu=['常�
     tabs.append(presets.root);
   }
   tabs.append(add);
-  root.append(list,tabs);
+  const selectors=columns();
+  root.append(selectors,list,tabs);
   function append(original,key=original?.key??'',setting=original?.value??null,focus=true){
     const item=element('div','module-option-row');
     const name=input(optionLabel,key,{code:true});
@@ -59,7 +60,25 @@ export function optionEditor(value,label,{choices=[],placeholder=[],menu=['常�
   function populate(parts){
     rows.length=0;
     list.replaceChildren(heading);
-    if(originalSource.trim())for(const option of parts)append(option,option.key,option.value,false);
+    selectors.replaceChildren();
+    const picked=new Map(),additions=[];
+    for(const [caption,choices] of switches){
+      const found=parts.filter(part=>choices.some(([key])=>part.key===key));
+      // Preserve conflicting or valued flags as individual rows.
+      if(found.length>1||found[0]?.value!=null)continue;
+      const original=found[0];
+      const select=input(caption,original?.key??'',{options:[['',['默认','Default']],...choices]});
+      selectors.append(select.root);
+      const row={original,select};
+      if(original)picked.set(original,row);
+      else additions.push(row);
+    }
+    selectors.hidden=!selectors.childElementCount;
+    if(originalSource.trim())for(const part of parts){
+      if(picked.has(part))rows.push(picked.get(part));
+      else append(part,part.key,part.value,false);
+    }
+    rows.push(...additions);
   }
   populate(options);
   const feedback=status();
@@ -82,14 +101,19 @@ export function optionEditor(value,label,{choices=[],placeholder=[],menu=['常�
   tabs.append(openSource);
   root.append(raw.root,bar(closeSource),feedback.node);
   function toggle(source){
+    selectors.hidden=source||!selectors.childElementCount;
     list.hidden=tabs.hidden=openSource.hidden=source;
     raw.root.hidden=closeSource.parentElement.hidden=!source;
     feedback.show(null);
   }
   toggle(false);
   function readRows(){
-    if(!rows.length&&!originalSource.trim())return originalSource;
-    return writeOptionList(rows.flatMap(({original,name,field})=>{
+    if(!originalSource.trim()&&rows.every(row=>row.select&&!row.select.control.value))return originalSource;
+    return writeOptionList(rows.flatMap(({original,name,field,select})=>{
+      if(select){
+        const key=select.control.value;
+        return key?[{original,key,flag:true}]:[];
+      }
       const key=name.control.value,entered=field.control.value;
       const value=entered===original?.value?.replace(/\r\n|\r/g,'\n')?original.value:entered;
       return original||key.trim()||value?[{original,key,value,flag:value===''&&original?.value!==''}]:[];

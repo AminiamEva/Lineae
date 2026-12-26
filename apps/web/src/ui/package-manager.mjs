@@ -1,4 +1,4 @@
-import {packageLibraries,packageSettings,setupTargets} from '../../latex/package-settings.mjs';
+import {packageLibraries,packageSettings,packageSwitches,setupTargets} from '../../latex/package-settings.mjs';
 import {packageCatalog,packageDefinitions} from '../../latex/document-modules.mjs';
 import {staticMacroCommands} from '../../latex/environment-definitions.mjs';
 import {documentModule} from '../../latex/module-document.mjs';
@@ -10,14 +10,19 @@ import {t} from './i18n.mjs';
 
 const id='package-manager';
 const information=new Map(packageCatalog.map(item=>[item.name,item.label]));
+function loadControls(name){
+  return {
+    choices:Object.hasOwn(presets,name)?presets[name]:[],
+    switches:Object.hasOwn(packageSwitches,name)?packageSwitches[name]:[],
+  };
+}
 const presets={
+  amsmath:[['fleqn',['公式左对齐','Left-aligned equations']],['cmex10',['固定大型符号字号','Fixed-size large symbols']]],
+  graphics:[['demo',['占位图片','Demo graphics']],['hiresbb',['高精度边界框','High-resolution bounding box']]],
+  graphicx:[['demo',['占位图片','Demo graphics']],['hiresbb',['高精度边界框','High-resolution bounding box']]],
   placeins:[['section',['按节限制浮动体','Keep floats in their section']],['above',['允许上移','Allow above']],
     ['below',['允许下移','Allow below']],['verbose',['详细日志','Verbose log']]],
-  units:[['tight',['紧凑间距','Tight spacing']],['loose',['宽松间距','Loose spacing']]],
-  nicefrac:[['nice',['斜分数','Diagonal fraction']],['ugly',['普通分数','Ordinary fraction']]],
-  eucal:[['mathcal',['替换书法体','Use for mathcal']],['mathscr',['独立手写体','Use for mathscr']]],
   dsfont:[['sans',['无衬线','Sans serif']]],
-  esint:[['intlimits',['上下限置于上下','Limits above and below']],['nointlimits',['上下限置于右侧','Limits at the side']]],
   upgreek:[['Euler',['欧拉字体','Euler']],['Symbol',['符号字体','Symbol']],['Symbolsmallscale',['较小符号字体','Smaller Symbol']]],
   tensor:[['align',['对齐指标','Align indices']],['text',['正文样式','Text mode']],
     ['nosmash',['保留高度','Keep height']],['nostrut',['省略支撑','Omit strut']]],
@@ -32,9 +37,6 @@ const presets={
   mhchem:[['version',['语法版本','Syntax version'],'4']],
   tcolorbox:[['most',['常用库','Common libraries']],['theorems',['定理','Theorems']],['breakable',['允许分页','Page breaks']]],
   algorithm2e:[['ruled',['上下边线','Ruled']],['vlined',['竖线','Vertical lines']],['linesnumbered',['行号','Line numbers']]],
-  ulem:[['normalem',['保留斜体强调','Keep italic emphasis']]],
-  graphicx:[['draft',['仅显示边框','Draft frames']],['demo',['占位图片','Demo graphics']]],
-  pdfpages:[['final',['包含页面','Include pages']],['draft',['仅显示边框','Draft frames']]],
   geometry:[
     ['a4paper',['A4 纸张','A4 paper']],
     ['landscape',['横向','Landscape']],
@@ -44,7 +46,6 @@ const presets={
   biblatex:[['backend',['文献后端','Backend'],'biber'],['style',['文献样式','Bibliography style'],'numeric'],['sorting',['排序','Sorting'],'none']],
   xcolor:[['table',['表格颜色','Table colors']],['dvipsnames',['扩展色名','Extended color names']]],
   hyperref:[['hidelinks',['隐藏链接边框','Hide link borders']],['colorlinks',['着色链接','Color links'],'true']],
-  amsmath:[['fleqn',['公式左对齐','Left-aligned equations']],['leqno',['左侧编号','Equation numbers on the left']]],
 };
 
 function definitionPanel(session,profile,load){
@@ -258,7 +259,7 @@ export function installPackageManager(bridge){
       }
       if(shared.length)detail.append(element('p','module-note',t('共用选项：','Options also apply to ')+shared.join(', ')));
       const form=element('form','module-form'),feedback=status();
-      const editor=optionEditor(record.fields[0].value,['加载选项','Load options'],{choices:presets[name]??[]});
+      const editor=optionEditor(record.fields[0].value,['加载选项','Load options'],loadControls(name));
       const sections=[libraryPanel(session,name,record),packageDefaults(session,name,record)].filter(Boolean);
       if(record.command!=='PassOptionsToPackage')for(const profile of packageDefinitions){
         if(profile.packages.includes(name))sections.push(definitionPanel(session,profile,record));
@@ -298,11 +299,11 @@ export function installPackageManager(bridge){
         name.control.value=item.name;
         setOptions();
         draw();
-        slot.querySelector('input,button')?.focus();
+        slot.querySelector('select,input,button')?.focus();
       }
       function setOptions(){
         const old=options.read();
-        options=optionEditor(old,['加载选项','Load options'],{choices:presets[name.control.value.trim()]??[]});
+        options=optionEditor(old,['加载选项','Load options'],loadControls(name.control.value.trim()));
         slot.replaceChildren(group(['加载选项','Load options'],options.root));
       }
       function draw(){

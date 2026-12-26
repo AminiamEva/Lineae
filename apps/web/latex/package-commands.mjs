@@ -218,12 +218,11 @@ export function packageMathMacros(packages){
 }
 
 const derivatives={dv:'\\mathrm{d}',pdv:'\\partial',fdv:'\\delta'};
-const derivativeNames=new Set(['dv','derivative','pdv','partialderivative','fdv','functionalderivative']);
-const derivativeAlias={derivative:'dv',partialderivative:'pdv',functionalderivative:'fdv'};
-const verbs=/^\\(?:qty|quantity|dv|derivative|pdv|partialderivative|fdv|functionalderivative)$/;
+const derivativeAlias={derivative:'dv',partialderivative:'pdv',pderivative:'pdv',functionalderivative:'fdv',fderivative:'fdv'};
+const verbs=/^\\(?:qty|quantity|[fp]?dv|(?:partial|functional|[fp])?derivative)$/;
 
-export function physicsMathMacros(latex,declared,{siunitx=false}={}){
-  if(!/\\(?:qty|quantity|[fp]?dv|(?:partial|functional)?derivative)/.test(latex))return null;
+export function physicsMathMacros(latex,declared,{siunitx=false,italicdiff=false}={}){
+  if(!/\\(?:qty|quantity|[fp]?dv|(?:partial|functional|[fp])?derivative)/.test(latex))return null;
   const macros=Object.create(null), arities=new Map();
   for(const token of sourceStructure(latex,{groupMath:false})){
     if(token.kind!=='command'||!verbs.test(token.value))continue;
@@ -231,23 +230,23 @@ export function physicsMathMacros(latex,declared,{siunitx=false}={}){
     if(declared.has(name)||name==='qty'&&siunitx)continue;
     const tail=latex.slice(token.index);
     const prefix=/^[ \t]*(.)/.exec(latex.slice(token.end))?.[1];
-    const slots=Array.from({length:2},()=>({kind:'m'}));
+    const slots=Array.from({length:3},()=>({kind:'m'}));
     const read=count=>commandArguments(tail,{name,slots:slots.slice(0,count)},{requireEnd:false});
     let count=null;
-    if(derivativeNames.has(name)){
-      const call=read(2);
-      if(call){
-        // The third argument of a mixed partial has separate semantics.
-        if(name!=='pdv'&&name!=='partialderivative'||!/^\s*\{/.test(tail.slice(call.end)))count=2;
-      }else if(read(1))count=1;
+    const kind=derivativeAlias[name]??name;
+    if(derivatives[kind]){
+      if(kind==='pdv'&&read(3))count=3;
+      else if(read(2))count=2;
+      else if(read(1))count=1;
     }else if(prefix==='{'&&read(1))count=1;
     else if(/[([|]/.test(prefix??''))count=0;
     arities.set(name,!arities.has(name)||arities.get(name)===count?count:null);
   }
   for(const [name,args] of arities){
     if(args===null)continue;
-    const symbol=derivatives[derivativeAlias[name]??name];
-    const def=symbol
+    const kind=derivativeAlias[name]??name;
+    const symbol=kind==='dv'&&italicdiff?'d':derivatives[kind];
+    const def=args===3?'\\frac{\\partial^2 #1}{\\partial #2\\partial #3}':symbol
       ? '\\frac{'+symbol+(args===2?' #1':'')+'}{'+symbol+' #'+args+'}'
       : args===1?'\\left\\{#1\\right\\}':'';
     macros[name]={args,def,captureSelection:false};

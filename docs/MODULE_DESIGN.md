@@ -30,6 +30,7 @@ Add a tab to the relevant window when the working set is shared. A separate wind
 
 ## Source and history
 
+- Put mutually exclusive package load flags in `packageSwitches`. Retain unknown options in their original order. Keep contradictory flags as separate rows so the author decides which one to remove. Test form → TeX → form before applying and undoing the change.
 - Define argument shapes in `apps/web/latex/document-modules.mjs`. For inline calls use `package-commands.mjs` and the existing signature reader. For package defaults register the setup command, target grammar and concrete options in `package-settings.mjs`. Check each spelling against its owning package.
 - Read through `documentModule(bridge, dialog)`. Use the actual file, preamble or body scope. Require an unambiguous provider for semantic edits. Exclude comments, literal code, inactive branches and ambiguous expansions. When uncertain, offer source access.
 - Derive controls from records. Preserve optional absence versus an explicit empty group, whitespace, stars, comments, grouped declarations, repeated keys, nested delimiters and line endings. Never expand user commands to save an edit. Keep unknown fields verbatim.
@@ -48,5 +49,7 @@ npm run build
 node tests/workspace-navigation-browser.cjs
 node tests/package-support-browser.cjs
 ```
+
+For a catalogue-wide import check, run `node tests/package-support-browser.cjs --all-packages`. This opens each applicable specimen on both engine profiles and exercises typing, undo and redo in the next paragraph. It checks the exact source after each edit. It does not establish visual fidelity or the editability of every feature inside a specimen.
 
 Update [the editing contract](EDITING_FEATURE_CONTRACT.md) and [the supported command list](supported-commands.md). Record the exact command form, editor surface, engine, dependencies and limits. Keep insertion, source preservation, parameter editing, rendering and native compilation as separate evidence. A whole-package claim requires an inventory of the target version's public commands, environments, options and interactions, with passing checks for the applicable editing and typesetting paths. One missing or unverified feature keeps the package incomplete.

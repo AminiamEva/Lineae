@@ -825,6 +825,10 @@ Controls:
 - For `\DeclareMathOperator`, the display-limits checkbox inserts or
   removes the star. Apply edits the operator and its limit placement
   together. Preserve comments and line endings around its name.
+- Packages exposes mutually exclusive flags as one selector when a single
+  literal choice can be identified. Resetting a selector removes just that
+  flag. Keep the order and spacing of other options. Conflicting flags remain
+  separate rows, and switching to TeX and back must preserve pending changes.
 - Static xparse argument editing preserves `m`, `s`, `o`, `O`, simple
   punctuation and control word tests (`t`), long value arguments and the paired forms
   `d`, `D`, `r`, `R` with brackets, parentheses or angle brackets.

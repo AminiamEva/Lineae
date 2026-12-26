@@ -3,7 +3,7 @@ import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {configurationModules, packageCatalog, packageDefinitions} from '../../apps/web/latex/document-modules.mjs';
 import {packageSignatures} from '../../apps/web/latex/package-commands.mjs';
-import {packageLibraries, packageSettings, setupTargets} from '../../apps/web/latex/package-settings.mjs';
+import {packageLibraries, packageSettings, packageSwitches, setupTargets} from '../../apps/web/latex/package-settings.mjs';
 import {supportedCommands} from '../../apps/web/latex/supported-commands.mjs';
 import {scientificCommandPackages} from '../../apps/web/latex/scientific-commands.mjs';
 import {citationCommandSignatures} from '../../apps/web/latex/reference-commands.mjs';
@@ -186,7 +186,7 @@ const engineSpecific = [
       parameter('{' + key + '=…}', 'render', {onlyEngine: 'xelatex'})),
   },
   ...['graphicx', 'graphics', 'hyperref'].map(name =>
-    entry(use(name), 'source', driverOptions, {noteKey: 'driver', related: [name, 'usepackage']})),
+    entry(use(name), 'source', [...driverOptions], {noteKey: 'driver', related: [name, 'usepackage']})),
   ...[
     ['XeTeXlinebreaklocale', '"locale-id"'],
     ['XeTeXlinebreakskip', '= glue'],
@@ -216,6 +216,11 @@ function addPackageCoverage(entries) {
       ...(name === 'xeCJK' ? {onlyEngine: 'xelatex'} : {}),
     }));
     item.provider = 'Modules › Packages';
+    for (const [[zh, en], choices] of packageSwitches[name] ?? []) {
+      item.parameters ??= [];
+      for (const [flag, [optionZh, optionEn]] of choices)
+        item.parameters.push(parameter('[' + flag + ']', 'module', {zh: zh + ' · ' + optionZh, en: en + ' · ' + optionEn}));
+    }
     item.related = [...new Set([...(item.related ?? []), ...Object.keys(commands), ...(setup ? [setup.command] : [])])];
     for (const [key, [signature, ...labels]] of Object.entries(commands)) {
       const args = signature.split(' ').map((kind, i) => {
@@ -369,7 +374,7 @@ function addPackageCoverage(entries) {
 export function commandCatalogueSupplement() {
   return addPackageCoverage([
     ...matrixPackages(), ...matrixEnvironments(), ...citations(),
-    ...acronymsAndGlossaries(), ...otherCommands, ...engineSpecific,
+    ...acronymsAndGlossaries(), ...structuredClone(otherCommands), ...structuredClone(engineSpecific),
   ]);
 }
 

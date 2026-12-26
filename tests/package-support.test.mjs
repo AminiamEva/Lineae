@@ -11,7 +11,7 @@ import {colorContext} from '../apps/web/latex/colors.mjs';
 import {importBlocks} from '../apps/web/latex/blocks.mjs';
 import {documentModule} from '../apps/web/latex/module-document.mjs';
 import {packageLibraries,packageSettings,setupTargets} from '../apps/web/latex/package-settings.mjs';
-import {packageSignatures,packageCommandLabel,scientificFormulaProjection} from '../apps/web/latex/package-commands.mjs';
+import {packageSignatures,physicsMathMacros,packageCommandLabel,scientificFormulaProjection} from '../apps/web/latex/package-commands.mjs';
 import {projectDependencies} from '../apps/web/src/editor/project-zip.mjs';
 import {serialize} from '../apps/web/src/editor/latex-codec.js';
 import {commonPackageSpecimens} from './fixtures/common-package-specimens.mjs';
@@ -277,6 +277,18 @@ test('every registered package call retains all literal arguments and their sour
       assert.equal(session.change(id,record,values).insert,expected,key);
     }
   }
+});
+
+test('physics formula previews distinguish mixed derivatives, differential fonts and local providers',()=>{
+  const ordinary=physicsMathMacros('\\dv{y}{x}',new Map());
+  assert.equal(ordinary.dv.def,'\\frac{\\mathrm{d} #1}{\\mathrm{d} #2}');
+  const macros=physicsMathMacros('\\dv{y}{x}+\\pderivative{u}{x}{y}+\\fdv{F}{v}',new Map(),{italicdiff:true});
+  assert.equal(macros.dv.def,'\\frac{d #1}{d #2}');
+  assert.equal(macros.pderivative.args,3);
+  assert.equal(macros.pderivative.def,'\\frac{\\partial^2 #1}{\\partial #2\\partial #3}');
+  assert.equal(macros.fdv.def,'\\frac{\\delta #1}{\\delta #2}');
+  assert.equal(physicsMathMacros('\\pdv{u}{x}+\\pdv{u}{x}{y}',new Map()).pdv,undefined);
+  assert.equal(physicsMathMacros('\\dv{x}',new Set(['dv'])).dv,undefined);
 });
 
 test('physics signatures preserve optional braces, mixed partials, nested bars and ambiguous providers',()=>{

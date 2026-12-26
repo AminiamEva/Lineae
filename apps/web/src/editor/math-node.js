@@ -16,6 +16,7 @@ import {mathArrayRegisters, mathFontDeclaration} from '../typesetting/font-measu
 import {loadLatinModernMath} from '../typesetting/open-type-math-preview.mjs';
 import {parseEnvironmentDefinitions} from '../../latex/environment-definitions.mjs';
 import {luaScriptAlphabet, replaceXeAlphabetArgument, replaceXeAlphabetAtom, verifiedXeAlphabet} from '../../latex/xe-alphabet-fonts.mjs';
+import {scientificPackageConfiguration} from '../../latex/packages.mjs';
 import {packageMathMacros,physicsMathMacros,scientificFormulaProjection} from '../../latex/package-commands.mjs';
 import {commandArguments,commandParameterSlots} from '../../latex/command-signature.mjs';
 import {sourceStructure} from '../../latex/source-structure.mjs';
@@ -72,8 +73,10 @@ function readMathMacros(preamble){
   const {commandDeclarations,packages,commands}=parseEnvironmentDefinitions(preamble);
   macroCache=packageMathMacros(packages);
   siunitx=packages.some(pkg=>pkg.name==='siunitx')&&!commands.has('num');
-  physicsOptions=packages.some(pkg=>pkg.name==='physics')
-    ? {declared:commands,siunitx:packages.some(pkg=>pkg.name==='siunitx')} : null;
+  const physics=packages.some(pkg=>pkg.name==='physics')&&
+    scientificPackageConfiguration(preamble).providers.find(pkg=>pkg.name==='physics');
+  physicsOptions=physics?{declared:commands,siunitx:packages.some(pkg=>pkg.name==='siunitx'),
+    italicdiff:physics.effectiveOptions.some(option=>option.key==='italicdiff')}:null;
   for (const command of commandDeclarations) {
     const {name,body,operator,starred,declaration}=command;
     if (/^provide/i.test(declaration)&&Object.hasOwn(macroCache,name))continue;

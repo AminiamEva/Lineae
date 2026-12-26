@@ -2,6 +2,44 @@
 // Load options and declarations have separate ranges and different lifetimes.
 const setting=(command,zh,en,choices)=>({command,title:[zh,en],choices});
 const key=(name,zh,en,value)=>[name,[zh,en],value];
+// A selector owns one mutually exclusive flag family. These affect loading,
+// independent of any later setup command in the same preamble.
+const limits=(prefix,zh,en)=>[[zh,en],[
+  key(prefix+'limits','上下','Above and below'),key('no'+prefix+'limits','右侧','At the side'),
+]];
+const output=[['输出','Output'],[key('draft','草稿','Draft'),key('final','最终稿','Final')]];
+const graphics=[output,[['设置页面大小','Set page size'],[
+  key('setpagesize','是','Yes'),key('nosetpagesize','否','No'),
+]]];
+export const packageSwitches={
+  physics:[
+    [['微分符号','Differential d'],[key('uprightdiff','正体','Upright'),key('italicdiff','斜体','Italic')]],
+    [['梯度符号','Nabla'],[key('bolddel','粗体','Bold'),key('arrowdel','带箭头','With arrow')]],
+    [['三角函数','Trigonometric functions'],[key('trig','宏包格式','Physics'),key('notrig','原始格式','Original')]],
+  ],
+  amsmath:[
+    [['公式编号','Equation numbers'],[key('leqno','左侧','Left'),key('reqno','右侧','Right')]],
+    [['拆分公式编号','Split equation tags'],[key('centertags','居中','Centered'),key('tbtags','首行或末行','First or last line')]],
+    limits('int','积分限','Integral limits'),limits('sum','求和限','Sum limits'),limits('name','具名算子上下限','Named operator limits'),
+    [['对齐环境左间距','Space before aligned math'],[key('alignedleftspaceyes','始终','Always'),
+      key('alignedleftspaceno','从不','Never'),key('alignedleftspaceyesifneg','仅负间距后','After negative space')]],
+  ],
+  fullpage:[
+    [['页边距','Margins'],[key('in','1 英寸','1 inch'),key('cm','1.5 厘米','1.5 cm')]],
+    [['页面样式','Page style'],[key('plain','仅页码','Page number'),key('empty','空白','Empty'),
+      key('headings','自动页眉','Running headings'),key('myheadings','自定义页眉','Custom headings')]],
+  ],
+  ulem:[
+    [['强调','Emphasis'],[key('normalem','原始样式','Original'),key('ULforem','下划线','Underline')]],
+    [['粗体','Bold text'],[key('normalbf','原始样式','Original'),key('UWforbf','波浪线','Wavy underline')]],
+  ],
+  graphicx:graphics,graphics,pdfpages:[output],
+  units:[[['单位间距','Unit spacing'],[key('tight','紧凑','Tight'),key('loose','宽松','Loose')]]],
+  nicefrac:[[['分数形式','Fraction style'],[key('nice','斜式','Diagonal'),key('ugly','普通','Ordinary')]]],
+  esint:[limits('int','积分限','Integral limits')],
+  eucal:[[['书法体命令','Script alphabet'],[key('mathcal','\\mathcal','\\mathcal'),key('mathscr','\\mathscr','\\mathscr')]]],
+};
+
 const width=key('width','宽度','Width','8cm');
 const height=key('height','高度','Height','5cm');
 const numbers=key('numbers','行号位置','Line numbers','left');
