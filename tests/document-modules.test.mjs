@@ -58,6 +58,12 @@ test('static undelimited definitions and xparse calls expose exact argument rang
   const wrap=macros.get('wrap'),norm=macros.get('norm');
   assert.equal(commandArguments('\\pair a,b',macros.get('pair')),null);
   assert.deepEqual(commandArguments('\\wrap {x}{y}',wrap).slots.map(slot=>slot.value),['x','y']);
+  const unbraced=commandArguments('\\wrap ab',wrap);
+  assert.deepEqual(unbraced.slots.map(slot=>slot.value),['a','b']);
+  assert.equal(editCommandArguments('\\wrap ab',wrap,unbraced,[
+    {present:true,value:'a'},{present:true,value:'two'},
+  ]),'\\wrap a{two}');
+  assert.deepEqual(commandArguments('\\wrap 𠮷\\alpha',wrap).slots.map(slot=>slot.value),['𠮷','\\alpha']);
   const before='\\norm* % keep this\r\n [big{]}] {x+y}';
   const call=commandArguments(before,norm);
   assert.ok(call);

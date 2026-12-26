@@ -74,6 +74,7 @@ const files = {
     amsfonts: ['latex/amsfonts/amsfonts.sty', 'latex/amsfonts/amssymb.sty', 'latex/amsfonts/ueuf.fd', 'latex/amsfonts/umsa.fd', 'latex/amsfonts/umsb.fd'],
     amssymb: ['latex/amsfonts/amssymb.sty', 'latex/amsfonts/amsfonts.sty'],
     mathrsfs: ['latex/jknappen/mathrsfs.sty'],
+    slashed: ['latex/carlisle/slashed.sty'],
     eucal: ['latex/amsfonts/eucal.sty'],
     eufrak: ['latex/amsfonts/eufrak.sty'],
     amsthm: ['latex/amscls/amsthm.sty'],

@@ -1,6 +1,6 @@
 import {sourceStructure} from '../../latex/source-structure.mjs';
 import {parseDocument} from '../../latex/document.mjs';
-import {missingMathAlphabets, packageConfiguration} from '../../latex/packages.mjs';
+import {mathProviderCommand,missingMathProviders,packageConfiguration} from '../../latex/packages.mjs';
 import {packageReferenceIssue,packageReferences} from '../project/reference-paths.mjs';
 import {CUSTOM_LIST_ENVIRONMENTS,customListDefinitionVerified} from '../../latex/custom-lists.mjs';
 import {scanLatex} from './latex-assist.js';
@@ -143,14 +143,14 @@ function packageLoadDiagnostics(source, engine) {
 export function sourceDiagnostics(source, {suggestions=true, missingLyryxStyle=false, environmentDefinitions=null, engine=null} = {}) {
   const diagnostics = packageLoadDiagnostics(source, engine);
   const macroAudit=macroEnvironmentDiagnostics(source);
-  if(/\\math(?:bb|scr)\b/.test(source)){
+  if(mathProviderCommand.test(source)){
     const doc=parseDocument(source);
     if(doc?.start && doc.end){
       const body=source.slice(doc.start.length,source.length-doc.end.length);
-      for(const {name,command,from,to} of missingMathAlphabets(doc.start,body)){
+      for(const {name,command,from,to} of missingMathProviders(doc.start,body)){
         diagnostics.push({from:doc.start.length+from,to:doc.start.length+to,
-          severity:'warning',code:'math-alphabet-package',
-          message:command+' needs a math alphabet',messageZh:command+' 缺少数学字体声明',
+          severity:'warning',code:'math-provider-package',packageName:name,
+          message:command+' needs '+name,messageZh:command+' 需要宏包 '+name,
           detail:'Add \\usepackage{'+name+'} unless another package or class provides '+command+'.',
           detailZh:'如文档类或其他宏包未定义 '+command+'，请在导言区添加 \\usepackage{'+name+'}。'});
       }

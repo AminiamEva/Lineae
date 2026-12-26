@@ -152,7 +152,10 @@ test('TikZ staging keeps packages and pgfplots declarations', () => {
 
 test('TikZ staging filters document-only packages and layout commands', () => {
   const preamble = String.raw`\documentclass{article}
-\usepackage[margin=2.2cm]{geometry}
+\usepackage[
+  papersize={210mm,297mm},
+  margin=2.2cm,
+]{geometry}
 \usepackage{ctex}
 \usepackage{fancyhdr}
 \usepackage{pgfplots}
@@ -161,7 +164,7 @@ test('TikZ staging filters document-only packages and layout commands', () => {
 \fancyfoot[L]{ss}`;
   const staging = tikzStagingFromPreamble(preamble);
   assert.match(staging, /\\usepackage\{pgfplots\}/);
-  assert.doesNotMatch(staging, /geometry|ctex|fancyhdr|pagestyle|fancyfoot/);
+  assert.doesNotMatch(staging, /geometry|ctex|fancyhdr|pagestyle|fancyfoot|papersize|\\usepackage\[/);
 });
 
 test('TikZ insertion loads the package before the sample library exactly once, including on CRLF export', () => {

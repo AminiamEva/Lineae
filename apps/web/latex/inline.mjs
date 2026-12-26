@@ -391,6 +391,13 @@ function decorate(node, axes) {
   return value;
 }
 
+const cjkEdge=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303f\uff01-\uff60]/u;
+export function cjkLineStart(text,start,end){
+  while(start>0&&/[ \t]/.test(text[start-1]))start--;
+  return cjkEdge.test(text.slice(Math.max(0,start-2),start).match(/.$/u)?.[0]??'') &&
+    cjkEdge.test(text.slice(end,end+2).match(/^./u)?.[0]??'') ? start : -1;
+}
+
 export function ensureMathAt(source){
   const open=/^\\ensuremath[ \t]*\{/.exec(source)?.[0];
   const body=open&&balancedGroup(source,open.length-1);
@@ -723,6 +730,18 @@ export function parseInline(source, depth = 0, options = {}) {
       const math = rest.match(/^\$((?:\\[^\r\n]|[^\\$\r\n])+)\$/) ??
         (parens?[rest.slice(0,parens.end),parens.latex]:null);
       if (text || math) {
+        if(text&&options.cjkLineJoin){
+          const end=cursor+text[0].length;
+          const line=/^(?:\r\n?|\n)[ \t]*/.exec(source.slice(end));
+          if(line){
+            const start=cjkLineStart(source,end,end+line[0].length);
+            if(start>cursor){
+              emit(source.slice(cursor,start));
+              cursor=end+line[0].length;
+              continue;
+            }
+          }
+        }
         emit(text ? text[0] : { math: math[1], delimiters: math[0].startsWith('$') ? ['$', '$'] : ['\\(', '\\)'] });
         cursor += (text ?? math)[0].length;
         continue;
