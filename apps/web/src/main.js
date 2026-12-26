@@ -6161,9 +6161,11 @@ function openNativeMeasuredDrawing(drawing){
 }
 function nativeSourceBlocks(){
   const results=[];
+  // A standalone macro preview still owns the same editable source block.
+  const standaloneAtom=node=>node.type.name==='paragraph'&&node.childCount===1&&node.firstChild.type.name==='rawInline';
   const directives=new Set(['pageBreak','horizontalRule','appendixStart','matterStart',
     'tableOfContents','listOfFigures','listOfTables','listOfAlgorithms','layoutCommand','counterDirective']);
-  const hasSource=node=>['raw','codeBlock'].includes(node.type.name)||directives.has(node.type.name)||
+  const hasSource=node=>['raw','codeBlock'].includes(node.type.name)||directives.has(node.type.name)||standaloneAtom(node)||
     node.type.name==='paragraph'&&node.childCount===1&&node.firstChild.type.name==='lipsum';
   forEachNativeDocumentBlock(hasSource,(node,position,block,path,text,base,fileId)=>{
     if(block?.count!==1||typeof text!=='string'||text.slice(base+block.from,base+block.to)!==block.raw)return;
@@ -6176,10 +6178,11 @@ function nativeSourceBlocks(){
         edit:{position,from:base+block.from,to:base+block.to,kind:'code',eol:listing.eol,environment:listing.environment,compact:listing.compact}});
       return;
     }
-    if(!raw||type==='raw'&&raw!==node.attrs.source?.trim())return;
+    const opaque=standaloneAtom(node)?node.firstChild:type==='raw'?node:null;
+    if(!raw||opaque&&raw!==opaque.attrs.source?.trim())return;
     const from=base+block.from+block.raw.length-block.raw.trimStart().length,to=from+raw.length;
     const label=raw.split(/\r?\n/,1)[0].slice(0,64);
-    const edit=type!=='raw'&&!/[\r\n]/.test(raw)?{position,from,to,kind:'command'}:null;
+    const edit=!opaque&&!/[\r\n]/.test(raw)?{position,from,to,kind:'command'}:null;
     results.push({position,path,fileId,text,from,to,label:label===raw?label:`${label}…`,edit});
   });
   return results;
