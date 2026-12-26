@@ -172,6 +172,7 @@ async function checkProjectArchive(page){
     '\\documentclass{article}',
     '\\usepackage[inkscapepath={exports/}]{svg}',
     '\\usepackage{xr,fancyvrb,fontspec,iftex}',
+    '\\usepackage{import,moreverb,datatool}',
     '\\usepackage[frozencache,cachedir=cache]{minted}',
     '\\ifLuaTeX',
     '\\setmainfont[Path=fonts/]{ArchiveLua.otf}',
@@ -186,6 +187,9 @@ async function checkProjectArchive(page){
     'Archive package check.',
     '',
     '\\input{section/drawing}',
+    '\\import{part/}{chapter}',
+    '\\DTLloaddb{scores}{data/scores.csv}',
+    '\\verbatimtabinput[4]{code/example.tex}',
     '\\iffalse\\tcbinputlisting{listing file={unreachable.txt}}',
     '\\includegraphics{unreachable-image}',
     '\\else\\archiveListing\\fi',
@@ -193,6 +197,10 @@ async function checkProjectArchive(page){
     '',
   ].join('\n');
   const expected=new Map([
+    ['part/chapter.tex','\\subimport{notes/}{detail}\r\n'],
+    ['part/notes/detail.tex','Details\r\n'],
+    ['data/scores.csv','id,value\r\n1,42\r\n'],
+    ['code/example.tex','\\input{literal-only}\r\n'],
     ['section/drawing.tex','\\includesvg[inkscape=false]{diagram}\n'],
     ['figures/diagram.svg','<svg xmlns="http://www.w3.org/2000/svg"/>'],
     ['exports/diagram_svg-tex.pdf','Prepared PDF bytes'],

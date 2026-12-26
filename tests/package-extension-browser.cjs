@@ -1,0 +1,118 @@
+const assert=require('node:assert/strict');
+const {readFile}=require('node:fs/promises');
+const {chromium}=require('playwright');
+const {createXeReferenceServer,openEngineReference}=require('./xe-reference-page.cjs');
+const {setIndentOnSave}=require('./workspace-ui-helpers.cjs');
+
+async function checkSource(page,expected){
+  await page.locator('[data-source-mode=source]').click();
+  const lines=page.locator('.cm-content .cm-line');
+  await lines.first().waitFor();
+  assert.equal((await lines.allTextContents()).join('\n'),expected.replaceAll('\r\n','\n'));
+  await page.locator('[data-source-mode=body]').click();
+}
+async function open(page,name,source){
+  await page.locator('#file').setInputFiles({name,mimeType:'text/plain',buffer:Buffer.from(source)});
+  await page.waitForFunction(file=>document.querySelector('.tex-filename')?.textContent===file,name);
+}
+async function checkSettings(page,specimens){
+  const source=['\\documentclass{article}','\\usepackage{titling,iftex} % shared',
+    '\\pretitle{\\begin{center} % keep','  \\large}','\\posttitle{\\end{center}}',
+    '\\begin{document}','Body.','\\end{document}',''].join('\r\n');
+  await open(page,'setup.tex',source);
+  await page.locator('button[data-group=modules]').click();
+  await page.locator('#modules-panel').getByRole('button',{name:'Packages',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Packages'});
+  const pre=dialog.getByRole('group',{name:'\\pretitle'});
+  await pre.locator('textarea').fill('{');
+  await dialog.getByRole('button',{name:'Apply options'}).click();
+  await dialog.locator('.module-status:not([hidden])').waitFor();
+  await pre.locator('textarea').fill('\\begin{center} % keep\n  \\small');
+  await dialog.getByRole('button',{name:'Apply options'}).click();
+  await dialog.getByRole('button',{name:'Load package',exact:true}).click();
+  const search=dialog.getByRole('textbox',{name:'Package name'});
+  for(const {name} of specimens){
+    if(name==='titling')continue;
+    await search.fill(name);
+    assert.equal(await dialog.getByRole('button',{name,exact:true}).count(),1,name);
+  }
+  await search.fill('typearea');
+  await dialog.getByRole('button',{name:'typearea',exact:true}).click();
+  await dialog.getByRole('combobox',{name:'Common options'}).selectOption('DIV');
+  assert.equal(await dialog.getByRole('textbox',{name:'Value',exact:true}).inputValue(),'10');
+  await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
+  await dialog.locator('.module-caption button').click();
+  await checkSource(page,source.replace('\\large','\\small'));
+}
+async function checkArguments(page){
+  const source=['\\documentclass{article}','\\usepackage{xstring} % keep','\\begin{document}',
+    'Before \\StrLeft{Bravo}{3} after.','\\end{document}',''].join('\r\n');
+  await open(page,'arguments.tex',source);
+  const atom=page.locator('.ProseMirror [data-raw-inline]').first();
+  assert.equal(await atom.innerText(),'Bra');
+  await atom.dblclick();
+  const dialog=page.locator('dialog#macro-arguments[open]');
+  await dialog.getByLabel('Characters',{exact:true}).fill('4');
+  await dialog.locator('button[type=submit]').click();
+  await dialog.waitFor({state:'hidden'});
+  assert.equal(await atom.innerText(),'Brav');
+  await checkSource(page,source.replace('{3}','{4}'));
+}
+async function check(page,sample,documentFor){
+  const {source}=documentFor(sample);
+  await open(page,sample.name+'.tex',source);
+  const para=page.locator('.ProseMirror p').filter({hasText:'Lead text.'}).first();
+  await para.click();
+  await page.keyboard.press(process.platform==='darwin'?'Meta+ArrowRight':'End');
+  await page.keyboard.insertText(' Revised.');
+  const wait=changed=>page.waitForFunction(changed=>[...document.querySelectorAll('.ProseMirror p')].some(p=>
+    p.textContent.includes('Lead text.')&&p.textContent.includes('Revised.')===changed),changed);
+  await wait(true);
+  await page.keyboard.press('ControlOrMeta+z');
+  await wait(false);
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await wait(true);
+  const expected=source.replace('Lead text.','Lead text. Revised.');
+  await checkSource(page,expected);
+  const [download]=await Promise.all([page.waitForEvent('download'),page.keyboard.press('ControlOrMeta+s')]);
+  const saved=await readFile(await download.path(),'utf8');
+  assert.equal(saved,expected);
+  await open(page,'copy-'+sample.name+'.tex',saved);
+  await wait(true);
+  await checkSource(page,expected);
+}
+
+(async()=>{
+  const {specimens,documentFor}=await import('./fixtures/package-extension.mjs');
+  const server=createXeReferenceServer();
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const url='http://127.0.0.1:'+server.address().port;
+  let browser;
+  try{
+    assert.deepEqual(Buffer.from(await (await fetch(url+'/editor.mjs')).arrayBuffer()),await readFile('apps/web/editor.mjs'));
+    browser=await chromium.launch();
+    for(const engine of ['xelatex','lualatex']){
+      const page=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
+      page.setDefaultTimeout(10000);
+      const errors=[];
+      page.on('pageerror',error=>{console.error(error);errors.push(error.message);});
+      await page.addInitScript(()=>{window.showSaveFilePicker=undefined;});
+      await openEngineReference(page,url,engine);
+      await setIndentOnSave(page,false);
+      await checkSettings(page,specimens);
+      await checkArguments(page);
+      for(const sample of specimens){
+        if(process.argv.length>2&&!process.argv.slice(2).includes(sample.name))continue;
+        console.log(engine,sample.name);
+        try{await check(page,sample,documentFor);}
+        catch(error){
+          console.error('FAIL',engine,sample.name,error);
+          process.exitCode=1;
+          await page.reload();
+        }
+      }
+      assert.deepEqual(errors,[]);
+      await page.close();
+    }
+  }finally{await browser?.close();server.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

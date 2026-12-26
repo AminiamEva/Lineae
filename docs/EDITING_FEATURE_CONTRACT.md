@@ -816,6 +816,16 @@ Controls:
   definitions and xparse calls expose exact argument ranges; custom environment
   parameter edits preserve the environment body and closing token. Label
   changes update literal references while keeping nearby marks and text.
+- [Additional package forms](PACKAGE_EXTENSION.md) use the same package
+  manager and argument editor. Static settings after the load and its
+  literal options apply as one edit. Preserve the spelling and body of an
+  environment when changing its opening arguments. Disabled, ambiguous or
+  locally overridden calls must not inherit a built-in argument signature.
+  Literal xstring results can be shown inline. A result assignment or a
+  token list with control sequences must keep the source accessible.
+- Preserve the existing zref-user provider and avoid adding a second title
+  when the original title can be in a child file. The native snapshot and
+  downloaded ZIP must retain imported TeX, CSV data and literal code bytes.
 - Diagram manager fields patch only the selected TeX argument for axis data
   points, tikz-cd nodes and chemfig atoms; algorithm manager fields patch only
   the selected algorithmic condition/state. The macro-arguments dialog edits

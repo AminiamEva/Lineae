@@ -6,11 +6,12 @@ import {dependencyCommands} from './dependency-commands.mjs';
 import {group,trivia} from '../../latex/tblr.mjs';
 import {parseGraphicsPathArgument,referenceFilePath,referenceFilePaths} from './reference-paths.mjs';
 
-const literalInputs=new Set(['inputminted','lstinputlisting','VerbatimInput','BVerbatimInput','LVerbatimInput','tcbinputlisting']);
+const imports=new Set(['import','inputfrom','includefrom','subimport','subinputfrom','subincludefrom']);
+const literalInputs=new Set(['verbatimtabinput','listinginput','DTLloaddb','inputminted','lstinputlisting','VerbatimInput','BVerbatimInput','LVerbatimInput','tcbinputlisting']);
 const resourceCommands=new Set(['includegraphics','addbibresource','bibliography','input','include',
   'includepdf','includepdfmerge','includesvg','includeinkscape','externaldocument',
-  ...literalInputs,'pgfplotstableread','pgfplotstabletypeset','addplot','addplot3']);
-export function* projectResourceReferences(authored,assets) {
+  ...literalInputs,...imports,'pgfplotstableread','pgfplotstabletypeset','addplot','addplot3']);
+export function* projectResourceReferences(authored,assets,importRoot='') {
   const source=maskOpaqueSource(authored);
   for(const token of dependencyCommands(source)){
     if(token.kind!=='command')continue;
@@ -52,7 +53,25 @@ export function* projectResourceReferences(authored,assets) {
       if(name && !/[{}\\#%\r\n]/.test(name))yield {...reference,path:name};
       continue;
     }
-    const value=command==='inputminted'&&first?group(source,trivia(source,first.end)):first;
+    if(imports.has(command)&&first){
+      const file=group(source,trivia(source,first.end));
+      if(!file||!file.value.trim()||/[\\{}#%\r\n]/.test(first.value+file.value))continue;
+      const parent=command.startsWith('sub')?importRoot:'';
+      const dir=first.value.trim().replace(/\/+$/,'');
+      if(first.value.trim().startsWith('/')||file.value.trim().startsWith('/'))continue;
+      // Canonicalise before tracking visits. A cycle through subimport{./}
+      // must not produce a different search directory on every visit.
+      const root=referenceFilePath(null,parent+(dir?dir+'/':'')+'file')?.slice(0,-4);
+      if(root===undefined)continue;
+      const kind=command.endsWith('includefrom')?'include':'input';
+      const candidates=referenceFilePaths(null,root+file.value.trim(),kind);
+      const path=candidates.find(candidate=>assets?.has(candidate))??candidates[0];
+      if(path)yield {...reference,path,importRoot:root};
+      continue;
+    }
+    const second=command==='inputminted'||command==='listinginput'||command==='DTLloaddb';
+    const value=second&&first?group(source,trivia(source,first.end)):first;
+    if(second&&value?.value.includes('#'))continue;
     if(!value||/[{}\\%\r\n]/.test(value.value))continue;
     if((plot||command==='pgfplotstableread'||command==='pgfplotstabletypeset')&&!/\.[A-Za-z0-9]+$/.test(value.value.trim()))continue;
     const names=command==='bibliography'?value.value.split(','):[value.value];
@@ -62,6 +81,10 @@ export function* projectResourceReferences(authored,assets) {
       if(command==='bibliography'&&!path.endsWith('.bib'))path+='.bib';
       if(command==='externaldocument')path+='.aux';
       if(command==='input'||command==='include'){
+        if(importRoot){
+          const nested=referenceFilePaths(null,importRoot+path,command).find(candidate=>assets?.has(candidate));
+          if(nested){yield {...reference,path:nested,importRoot};continue;}
+        }
         const resolved=assets&&referenceFilePaths(null,path,command).find(candidate=>assets.has(candidate));
         path=resolved??(/\.[^/]+$/.test(path)?path:path+'.tex');
       }else if(!/\.[^/]+$/.test(path)){
@@ -218,7 +241,7 @@ function* attachedFontPaths(source,assets,engine) {
   }
 }
 
-export function* documentResourceReferences(source,assets,{mainFile='main.tex',preamble='',engine,auxiliaryRoot}={}) {
+export function* documentResourceReferences(source,assets,{mainFile='main.tex',preamble='',engine,auxiliaryRoot,importRoot}={}) {
   if(auxiliaryRoot!==undefined){
     // xr resolves every explicit include against the first external .aux's
     // directory, even when a nested .aux lives in another subdirectory.
@@ -228,7 +251,7 @@ export function* documentResourceReferences(source,assets,{mainFile='main.tex',p
     }
     return;
   }
-  const references=[...projectResourceReferences(source,assets)];
+  const references=[...projectResourceReferences(source,assets,importRoot)];
   const hasSvg=references.some(reference=>reference.command==='includesvg');
   const hasMinted=/\bminted2?\b/.test(source);
   const configuration=hasSvg||hasMinted ? packageConfiguration(preamble||source,{includeLoadInputs:true}) : null;

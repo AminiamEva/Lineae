@@ -1,3 +1,4 @@
+import {extensionLabel} from './package-extension.mjs';
 import {commandArguments,documentCommandSignature} from './command-signature.mjs';
 import {sourceStructure} from './source-structure.mjs';
 
@@ -144,7 +145,8 @@ function reactionLabel(value){
 
 export function packageCommandLabel(command,call){
   if(command.package==='mhchem'&&command.name==='ce')return reactionLabel(call.slots[0].value);
-  if(command.package!=='siunitx'||call.slots[0]?.present)return null;
+  if(command.package!=='siunitx')return extensionLabel(command,call);
+  if(call.slots[0]?.present)return null;
   const [,first,second]=call.slots;
   if(command.name==='num')return numericString(first.value);
   if(command.name==='unit'||command.name==='si')return unitString(first.value);

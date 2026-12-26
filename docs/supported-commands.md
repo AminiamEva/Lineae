@@ -112,3 +112,7 @@ The following label, reference and link commands have dedicated argument parsing
 - **Links** `\href` `\url` `\hyperref` `\hyperlink` `\hypertarget`
 
 Custom commands and environments without visual editing controls can be edited in Source view. LuaLaTeX proofing and PDF export use the project's packages, fonts and external files. Check the browser editing view and compiled output separately.
+
+## Further package interfaces
+
+The [additional package table](PACKAGE_EXTENSION.md) lists literal command and environment signatures, preamble fields, option presets and example dependencies. Use Modules → Packages to change a declaration. Double-click an isolated command to edit its arguments. Other forms remain available in Source view.

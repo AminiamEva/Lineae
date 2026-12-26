@@ -1,3 +1,5 @@
+import {staticMacroCommands} from '../../latex/environment-definitions.mjs';
+import {extensionPresets,extensionSettings} from '../../latex/package-extension.mjs';
 import {packageCatalog} from '../../latex/document-modules.mjs';
 import {documentModule} from '../../latex/module-document.mjs';
 import {packageDeclarations} from '../../latex/packages.mjs';
@@ -9,6 +11,7 @@ import {t} from './i18n.mjs';
 const id='package-manager';
 const information=new Map(packageCatalog.map(item=>[item.name,item.label]));
 const presets={
+  ...extensionPresets,
   geometry:[
     ['a4paper',['A4 纸张','A4 paper']],
     ['landscape',['横向','Landscape']],
@@ -30,6 +33,20 @@ function uses(session){
   return session.records(id).flatMap(record=>{
     const found=loads.get(record.from)??record.label.split(',').map(item=>({name:item.trim()}));
     return found.map(item=>({name:item.name,record,reason:item.reason,shared:found.filter(other=>other!==item).map(other=>other.name)}));
+  });
+}
+
+function setupFields(session,name,load){
+  if(load.command==='PassOptionsToPackage'||!Object.hasOwn(extensionSettings,name))return [];
+  const owners=staticMacroCommands(session.preamble);
+  const rows=session.records('package-setup').filter(row=>row.from>=load.to&&
+    extensionSettings[name].includes(row.command)&&owners.get(row.command)?.package===name);
+  return rows.map(row=>{
+    // Absent optional fields stay absent, including before a later group.
+    const fields=row.fields.map(field=>field.missing?null:input(field.label,field.value,{code:true,lines:2}));
+    const jump=button(['查看声明','Go to declaration'],()=>session.jump(row.from,row.to),{glyph:'code',quiet:true});
+    const root=group('\\'+row.command,...fields.filter(Boolean).map(field=>field.root),jump);
+    return {root,change:()=>session.change('package-setup',row,fields.map(field=>field?.control.value??''))};
   });
 }
 
@@ -79,6 +96,7 @@ export function installPackageManager(bridge){
       if(shared.length)detail.append(element('p','module-note',t('共用选项：','Options also apply to ')+shared.join(', ')));
       const form=element('form','module-form'),feedback=status();
       const editor=optionEditor(record.fields[0].value,['加载选项','Load options'],{choices:presets[name]??[]});
+      const settings=setupFields(session,name,record);
       const drop=button(['移除此宏包','Remove package'],()=>{
         try{
           const rest=removePackageFromList(record.fields[1].value,name);
@@ -87,11 +105,11 @@ export function installPackageManager(bridge){
           showLoad(rows.find(candidate=>candidate.record.from===record.from)??rows[0]);
         }catch(error){feedback.show(error);}
       },{glyph:'delete',quiet:true});
-      form.append(group(record.command==='PassOptionsToPackage'?['预传递给宏包的选项','Options passed before load']:['宏包选项','Load options'],editor.root),feedback.node,
+      form.append(group(record.command==='PassOptionsToPackage'?['预传递给宏包的选项','Options passed before load']:['宏包选项','Load options'],editor.root),...settings.map(item=>item.root),feedback.node,
         actions(drop,button(['应用选项','Apply options'],null,{type:'submit',primary:true})));
       detail.append(form);
       submit(form,feedback,()=>{
-        session.apply(session.change(id,record,[editor.read(),record.fields[1].value]));
+        session.apply(session.change(id,record,[editor.read(),record.fields[1].value]),...settings.map(item=>item.change()));
         rows=uses(session);
         showLoad(rows.find(candidate=>candidate.record.from===record.from&&candidate.name===name)??rows[0]);
       });

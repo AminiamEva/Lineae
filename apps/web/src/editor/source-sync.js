@@ -1,3 +1,4 @@
+import {lineNumberCommandAt,marginNoteCommandAt} from '../../latex/line-notes.mjs';
 import {structuredChanges} from './structured-changes.mjs';
 import {plainTableCells,tableCellRanges} from './native-text/table-cells.mjs';
 import {mathSourceComments} from './math-align.mjs';
@@ -246,6 +247,11 @@ export function requiresSourceProjection(doc){
 }
 
 export function sourceProjection(text, doc, options) {
+  // Both Unicode profiles split line controls from following prose. Match
+  // that split when reconstructing a projection without an explicit engine.
+  if(!options?.engine&&doc.content.some(node=>node.type==='layoutCommand'&&
+      (lineNumberCommandAt(node.attrs.command)||marginNoteCommandAt(node.attrs.command))))
+    options={...options,engine:'xelatex'};
   const ordinary = projectBlocks(text,doc,options);
   if (ordinary) return ordinary;
   // TeX consumes empty and space-only paragraphs as a separator. Keep their
