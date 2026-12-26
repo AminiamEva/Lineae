@@ -1357,6 +1357,7 @@ export function inlineContent(text, groups=false, options={}) {
     previewSubscripts:text.includes('_') && (options.documentClass || options.environmentDefinitions || text.includes('_{')) &&
       !options.environmentDefinitions?.packages?.some(pkg=>pkg.name==='underscore'),
     definedCommands:options.environmentDefinitions?.commands??options.macroCommands,
+    macroCommands:options.macroCommands,
     ...(acronym && {acronym}),
     ...(glossary && {glossary}),
     ...(options.track && {track: options.track}),
@@ -1384,6 +1385,13 @@ export function inlineContent(text, groups=false, options={}) {
     return parts.flatMap(part => {
       if (typeof part === 'string') return part ? [{ type: 'text', text: part, marks }] : [];
       if (part.textCommand) return [{ type: 'text', text: textCommands[part.textCommand], marks: [...marks, { type: 'textCommand', attrs: { name: part.textCommand } }] }];
+      if (part.macroSource) {
+        const runs=convert(part.children,marks);
+        if(!runs.length||runs.some(run=>run.type!=='text'))throw new Error('Unsupported macro preview');
+        const label=runs.map(run=>run.text).join('');
+        return [{type:'rawInline',attrs:{source:part.macroSource,label,
+          ...(runs.some(run=>run.marks.length)&&{runs})}}];
+      }
       if (part.rawInline) return [{type:'rawInline',attrs:part.rawInline}];
       if (part.dateCommand) return [{ type: 'text', text: part.dateCommand.text, marks: [...marks, { type: 'dateCommand', attrs: { source: part.dateCommand.source } }] }];
       if (part.lipsum !== undefined) return [{ type: 'lipsum', attrs: { range: part.lipsum } }];

@@ -559,6 +559,14 @@ surface.
 
 In imported prose, a balanced `\ensuremath{…}` opens as editable inline
 math. Editing preserves the command and spacing before its opening brace.
+Static preamble `\newcommand`, `\renewcommand`, `\providecommand` and simple
+`\def` calls in prose can show read-only text and formatting. Braced
+arguments, a LaTeX optional first argument and nested calls share one source
+atom. Double-click to edit arguments. Undo and save preserve the original
+call spelling. Unsupported replacements, delimited parameters and calls
+exceeding the inline depth, 128 calls or 16,384 UTF-16 units of expansion
+work fall back to source. This preview does not execute body definitions.
+
 Single-step math macros and recognized bare math commands or scripted
 expressions use read-only inline previews. Edit their original spelling in
 Source. A preview never adds delimiters to the file or guarantees that

@@ -11,7 +11,9 @@ const {openXeReference,createXeReferenceServer}=require('./xe-reference-page.cjs
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     await openXeReference(page,`http://127.0.0.1:${server.address().port}`,{waitUntil:'networkidle'});
-    const source='\\documentclass{article}\n\\newcommand{\\ip}[2]{(#1, #2)}\n\\begin{document}\n'+
+    const source='\\documentclass{article}\n\\newcommand{\\ip}[2]{(#1, #2)}\n'+
+      '\\newcommand{\\important}[1]{\\textbf{#1}}\n\\def\\hello#1{Hello, \\important{#1}!}\n'+
+      '\\begin{document}\n\\hello {World}\n\n'+
       'Inline $\\ip{A}{B}$ and display.\n\n\\[\\ip{\\Gamma}{\\psi\'}=x\\]\n\\end{document}\n';
     await page.locator('#file').setInputFiles({name:'macros.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
     const fields=page.locator('.ProseMirror math-field');
@@ -24,6 +26,21 @@ const {openXeReference,createXeReferenceServer}=require('./xe-reference-page.cjs
       assert.doesNotMatch(await field.evaluate(field=>field.shadowRoot.textContent),/\\ip/,'MathLive renders the expanded macro');
       assert.match(await field.evaluate(field=>field.shadowRoot.textContent),/\(/);
     }
+    const greeting=page.locator('.ProseMirror [data-raw-inline-label]');
+    assert.equal(await greeting.innerText(),'Hello, World!');
+    assert.equal(await greeting.locator('strong').innerText(),'World');
+    await greeting.dblclick();
+    const dialog=page.locator('dialog#macro-arguments[open]');
+    await dialog.locator('textarea').fill('Lineae');
+    await dialog.locator('button[type=submit]').click();
+    await dialog.waitFor({state:'hidden'});
+    assert.equal(await greeting.innerText(),'Hello, Lineae!');
+    await page.keyboard.press('ControlOrMeta+z');
+    await greeting.filter({hasText:'World'}).waitFor();
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await greeting.filter({hasText:'Lineae'}).waitFor();
+    await page.keyboard.press('ControlOrMeta+z');
+    await greeting.filter({hasText:'World'}).waitFor();
     await fields.first().click();
     await page.keyboard.press('End');
     await page.keyboard.insertText('+C');
