@@ -1,21 +1,21 @@
 import {packageConfiguration} from './packages.mjs';
 import {sourceStructure} from './source-structure.mjs';
 import {
-  KERNEL_COMMANDS, KERNEL_ENVIRONMENTS_FROM_TEX, CLASS_COMMANDS, PACKAGE_COMMANDS,
+  KERNEL_COMMANDS, KERNEL_LENGTH_REGISTERS, KERNEL_ENVIRONMENTS_FROM_TEX, CLASS_COMMANDS, PACKAGE_COMMANDS,
 } from './known-command-catalog.mjs';
 import {KERNEL_ENVIRONMENTS, PACKAGE_ENVIRONMENTS, CLASS_ENVIRONMENTS} from './environment-definitions.mjs';
 import {mathSymbols} from './math-symbols.mjs';
 
-const kernelCommands = new Set([...KERNEL_COMMANDS, ...mathSymbols.filter(name => /^[A-Za-z@]+$/.test(name))]);
+const kernelCommands = new Set([...KERNEL_COMMANDS, ...KERNEL_LENGTH_REGISTERS, ...mathSymbols.filter(name => /^[A-Za-z@]+$/.test(name))]);
 const kernelEnvironments = new Set([...KERNEL_ENVIRONMENTS, ...KERNEL_ENVIRONMENTS_FROM_TEX]);
 
-const definitionPattern = /\\(?:newcommand|renewcommand|providecommand|DeclareRobustCommand|DeclareMathOperator|NewDocumentCommand|RenewDocumentCommand|ProvideDocumentCommand|DeclareDocumentCommand)\*?\s*\{?\\([A-Za-z@]+)|\\(?:def|gdef|edef|xdef|let)\s*\\([A-Za-z@]+)|\\(?:cs_new|cs_new_protected|cs_gset|cs_set|cs_set_protected)(?::[A-Za-z]+)?\s*\\([A-Za-z@]+)|\\(?:newenvironment|renewenvironment|NewDocumentEnvironment|RenewDocumentEnvironment|ProvideDocumentEnvironment|DeclareDocumentEnvironment)\*?\s*\{([^{}]+)\}|\\newtheorem\*?\{([^{}]+)\}/g;
+const definitionPattern = /\\(?:newcommand|renewcommand|providecommand|DeclareRobustCommand|DeclareMathOperator|NewDocumentCommand|RenewDocumentCommand|ProvideDocumentCommand|DeclareDocumentCommand)\*?\s*\{?\\([A-Za-z@]+)|\\(?:def|gdef|edef|xdef|let)\s*\\([A-Za-z@]+)|\\(?:cs_new|cs_new_protected|cs_gset|cs_set|cs_set_protected)(?::[A-Za-z]+)?\s*\\([A-Za-z@]+)|\\(?:newenvironment|renewenvironment|NewDocumentEnvironment|RenewDocumentEnvironment|ProvideDocumentEnvironment|DeclareDocumentEnvironment)\*?\s*\{([^{}]+)\}|\\newtheorem\*?\{([^{}]+)\}|\\(?:newlength|newdimen|newskip|newmuskip|newcount|newbox|newsavebox|newtoks|newread|newwrite|newinsert)\s*\{?\\([A-Za-z@]+)\}?/g;
 const explSyntax = /\\(?:ExplSyntaxOn|ProvidesExplPackage|ProvidesExplClass|ProvidesExplFile)\b/;
 
 export function collectDefinitions(source, into = {commands: new Set(), environments: new Set()}) {
   definitionPattern.lastIndex = 0;
   for (const match of source.matchAll(definitionPattern)) {
-    const command = match[1] || match[2] || match[3];
+    const command = match[1] || match[2] || match[3] || match[6];
     const environment = match[4] || match[5];
     if (command) into.commands.add(command);
     if (environment) into.environments.add(environment);

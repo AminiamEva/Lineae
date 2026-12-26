@@ -22,7 +22,7 @@ import { kernelFloatParameters, floatPageStyleFromSource, planFloatColumn, planP
 import { footnotePackageConfiguration, assignFootnoteMarks, footnoteAreaLayout, splitFootnoteArea } from '../../latex/footnotes.mjs';
 import { lineNumberPackageConfiguration, marginNotePackageConfiguration, cloneLineState, applyLineNumberEvent, applyMarginNoteEvent, lineNumberCommandAt, marginNoteCommandAt, assignLineNumbers, planMarginNotes, marginNoteSide, marginNoteText, publishLineLabels, readTexLength } from '../../latex/line-notes.mjs';
 import { columnBreakAt, multicolumnLengthPx, planMulticolumn, readMulticolumnConfiguration } from '../../latex/multicols.mjs';
-import { ancestorListOrdinals, enumitemHierarchy, enumitemModel, listVariantLabel, listVariantMarker, parseEnumitemDeclarations, parseEnumitemOptions, pifontLabelCode } from '../../latex/list-numbering.mjs';
+import { ancestorListOrdinals, enumitemHierarchy, enumitemModel, listVariantLabel, listVariantMarker, parseEnumitemDeclarations, parseEnumitemOptions, parseListLengthDeclarations, pifontLabelCode } from '../../latex/list-numbering.mjs';
 import { readPageSetup } from '../../latex/geometry.mjs';
 import { setSerializationClass } from './latex-codec.js';
 import { pageBreakAt, setHeadingBase, setNamedFontSizes } from '../../latex/blocks.mjs';
@@ -294,16 +294,22 @@ function listDomSelector(root, top, target) {
 function listOptionsFromSource(source) {
   const text = String(source ?? '');
   const begin = /^\\begin\{[^{}]+\}/.exec(text);
-  if (!begin || text[begin[0].length] !== '[') return [];
-  let depth = 0;
-  for (let index = begin[0].length; index < text.length; index++) {
-    if (text[index] === '[') depth++;
-    else if (text[index] === ']' && --depth === 0) {
-      const parsed = parseEnumitemOptions(text.slice(begin[0].length + 1, index));
-      return parsed?.options ?? [];
+  if (!begin) return [];
+  let cursor = begin[0].length, options = [];
+  if (text[cursor] === '[') {
+    let depth = 0;
+    for (let index = cursor; index < text.length; index++) {
+      if (text[index] === '[') depth++;
+      else if (text[index] === ']' && --depth === 0) {
+        options = parseEnumitemOptions(text.slice(cursor + 1, index))?.options ?? [];
+        cursor = index + 1;
+        break;
+      }
     }
+    if (depth !== 0) return [];
   }
-  return [];
+  const declarations = parseListLengthDeclarations(text.slice(cursor));
+  return [...options, ...declarations.options];
 }
 
 const enumitemDeclarationCache = new Map();

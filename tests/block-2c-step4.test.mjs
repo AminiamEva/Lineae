@@ -283,6 +283,43 @@ test('real PDF glue separates itemsep+parsep from parsep', {skip: pdfSkip}, () =
   }
 });
 
+function literalGlueDocument(itemsep, parskip) {
+  return String.raw`\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\begin{document}
+\begin{enumerate}
+\setlength{\itemsep}{${itemsep}}
+\setlength{\parskip}{${parskip}}
+\item ItemOneText.
+
+ContSecond text in the second paragraph of the same item.
+\item ItemTwo text in the next item.
+\end{enumerate}
+\end{document}
+`;
+}
+
+test('literal kernel list-length declarations produce the same PDF glue as enumitem options', {skip: pdfSkip}, () => {
+  const root = mkdtempSync(join(tmpdir(), 'lineae-2c4-literal-glue-'));
+  try {
+    const control = compilePdf(root, 'literal-control', literalGlueDocument('0pt', '0pt'));
+    const spaced = compilePdf(root, 'literal-spaced', literalGlueDocument('24pt', '12pt'));
+    const baseline = (pages, text) => {
+      const entry = span(pages, text);
+      assert.ok(entry, text);
+      return entry.origin[1];
+    };
+    const paragraphDelta = pages => baseline(pages, 'ContSecond') - baseline(pages, 'ItemOneText');
+    const itemDelta = pages => baseline(pages, 'ItemTwo') - baseline(pages, 'ContSecond');
+    assert.ok(Math.abs((paragraphDelta(spaced) - paragraphDelta(control)) - 12) < .6,
+      'literal parskip grows the continuation paragraph gap');
+    assert.ok(Math.abs((itemDelta(spaced) - itemDelta(control)) - 36) < .6,
+      'literal itemsep+parskip grows the item gap');
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
+});
+
 function nestedDocument(blankLine) {
   return String.raw`\documentclass[11pt]{article}
 \usepackage[margin=1in]{geometry}

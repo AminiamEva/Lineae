@@ -127,6 +127,35 @@ test('unknown commands are reported only when the class and packages are fully k
   assert.equal(collectSourceDiagnostics(expl).some(entry=>entry.code==='unknown-command'),false);
 });
 
+test('list length registers and newlength definitions are known commands',()=>{
+  const list=String.raw`\documentclass{article}
+\newlength{\mygap}
+\begin{document}
+\begin{enumerate}
+\setlength{\itemsep}{0.9em}
+\addtolength{\parsep}{1pt}
+\setlength{\topsep}{\mygap}
+\setlength{\leftmargin}{2em}
+\setlength{\rightmargin}{1em}
+\setlength{\listparindent}{1em}
+\setlength{\labelwidth}{2em}
+\setlength{\labelsep}{0.5em}
+\setlength{\itemindent}{1em}
+\setlength{\partopsep}{2pt}
+\setlength{\parskip}{3pt}
+\item A
+\end{enumerate}
+\end{document}
+`;
+  assert.equal(collectSourceDiagnostics(list).some(entry=>entry.code==='unknown-command'),false);
+  const missing=String.raw`\documentclass{article}
+\begin{document}
+\setlength{\notaregister}{1em}
+\end{document}
+`;
+  assert.equal(collectSourceDiagnostics(missing).some(entry=>entry.code==='unknown-command'),true);
+});
+
 test('table and matrix column counts flag only reliable mismatches',()=>{
   const extra='\\begin{tabular}{ll}\nA & B & C\\\\\n\\end{tabular}\n';
   assert.equal(collectSourceDiagnostics(extra).some(entry=>entry.code==='extra-alignment-tab'),true);

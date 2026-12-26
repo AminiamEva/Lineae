@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {importBlocks, serialize} from '../apps/web/src/editor/latex-codec.js';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {richSourceChanges, sourceProjection} from '../apps/web/src/editor/source-sync.js';
+import {listGeometryFor, resolveListLayout} from '../apps/web/latex/typeset-layout.mjs';
 
 const wrap = body => '\\begin{document}\r\nBefore.\n\n' + body + '\r\n\nAfter.\n\\end{document}\r\n';
 const doc = source => ({type: 'doc', content: parseDocument(source).blocks.flatMap(block => importBlocks(block))});
@@ -133,10 +134,11 @@ test('kernel list-length declarations keep items editable and preserve their exa
   const enumerate = firstList(cases[0][1]);
   assert.equal(enumerate.content.length, 2);
   assert.equal(enumerate.content[0].content[0].content[1].type, 'math');
-  assert.equal(enumerate.attrs.enumitem.lengths.itemsep.value, '0.9em');
+  assert.deepEqual(enumerate.attrs.enumitem.kernelLengths[0],
+    {key: 'itemsep', value: '0.9em', operation: 'set'});
 });
 
-test('multiple list-length declarations apply to nested lists without weakening Raw fallback', () => {
+test('multiple list-length declarations keep nested lists editable without weakening Raw fallback', () => {
   const source = String.raw`\begin{enumerate}
 \item Outer.
 \begin{itemize}
@@ -149,8 +151,9 @@ test('multiple list-length declarations apply to nested lists without weakening 
   const outer = firstList(source);
   const nested = outer.content[0].content.find(part => part.type === 'bulletList');
   assert.equal(nested.type, 'bulletList');
-  assert.equal(nested.attrs.enumitem.lengths.itemsep.value, '0.5em');
-  assert.equal(nested.attrs.enumitem.lengths.parsep.value, '0pt plus 1pt');
+  assert.deepEqual(nested.attrs.enumitem.kernelLengths.map(step => step.key), ['itemsep', 'parsep']);
+  assert.equal(nested.attrs.enumitem.kernelLengths[0].value, '0.5em');
+  assert.equal(nested.attrs.enumitem.kernelLengths[1].value, '0pt plus 1pt');
   const canonical = serialize(outer);
   assert.equal(serialize(firstList(canonical)), canonical);
   for (const unsafe of [
@@ -173,6 +176,103 @@ test('editing an item beside a list-length declaration changes only that item', 
     text.slice(0, edit.from) + edit.insert + text.slice(edit.to), source);
   assert.equal(applied, source.replace('First item: ', 'Edited item: '));
   assert.ok(applied.includes('\\setlength{\\itemsep}{0.9em}'));
+});
+
+test('kernel list lengths apply the standard per-item registers in every list environment', () => {
+  const base = listGeometryFor('\\documentclass{article}', 'xelatex');
+  const TEX_PX = 96 / 72.27;
+  const declarations = [
+    '\\setlength{\\itemsep}{0.9em}',
+    '\\setlength\\itemindent{0.5em}',
+    '\\setlength{\\labelsep}{1em}',
+    '\\setlength{\\labelwidth}{2em}',
+    '\\setlength{\\parskip}{3pt}',
+  ].join('\n');
+  const cases = [
+    ['enumerate', 'orderedList', '\\item A\n\\item B'],
+    ['itemize', 'bulletList', '\\item A\n\\item B'],
+    ['description', 'descriptionList', '\\item[Term] A'],
+  ];
+  for (const [environment, type, items] of cases) {
+    const source = `\\begin{${environment}}\n${declarations}\n${items}\n\\end{${environment}}`;
+    const list = firstList(source);
+    assert.equal(list.type, type);
+    assert.ok(!list.content.some(item => item.content.some(part => part.type === 'raw')));
+    assert.equal(serialize(list), source + '\n\n');
+    const layout = resolveListLayout(base, {
+      environment, depth: 1, model: list.attrs.enumitem,
+      emPx: 10, widestPx: 10, labelPx: 10, verticalMode: true,
+    });
+    assert.equal(layout.labelwidth, 20);
+    assert.equal(layout.labelsep, 10);
+    assert.equal(layout.itemindent, 5);
+    assert.equal(layout.itemsep, 9);
+    assert.ok(Math.abs(layout.parsep - 3 * TEX_PX) < .001);
+  }
+});
+
+test('kernel assignments that \\list already read keep their standard no-op behavior', () => {
+  const base = listGeometryFor('\\documentclass{article}', 'xelatex');
+  const plain = resolveListLayout(base, {
+    environment: 'enumerate', depth: 1, emPx: 10, widestPx: 10, labelPx: 10, verticalMode: true,
+  });
+  const source = String.raw`\begin{enumerate}
+\setlength{\parsep}{12pt}
+\setlength{\topsep}{20pt}
+\setlength{\partopsep}{20pt}
+\setlength{\leftmargin}{4em}
+\setlength{\rightmargin}{2em}
+\setlength{\listparindent}{2em}
+\item A
+\item B
+\end{enumerate}`;
+  const list = firstList(source);
+  assert.equal(list.type, 'orderedList');
+  assert.ok(!list.content.some(item => item.content.some(part => part.type === 'raw')));
+  assert.equal(serialize(list), source + '\n\n');
+  const layout = resolveListLayout(base, {
+    environment: 'enumerate', depth: 1, model: list.attrs.enumitem,
+    emPx: 10, widestPx: 10, labelPx: 10, verticalMode: true,
+  });
+  for (const key of ['leftmargin', 'rightmargin', 'listparindent', 'topsep', 'partopsep', 'parsep', 'itemsep']) {
+    assert.ok(Math.abs(layout[key] - plain[key]) < .001, key + ' stays at the \\list value');
+  }
+});
+
+test('addtolength and standard TeX length expressions apply in declaration order', () => {
+  const base = listGeometryFor('\\documentclass{article}', 'xelatex');
+  const TEX_PX = 96 / 72.27;
+  const source = String.raw`\begin{enumerate}
+\setlength{\itemsep}{5pt}
+\addtolength{\itemsep}{2pt}
+\setlength{\parskip}{3pt}
+\addtolength{\parskip}{0.5\baselineskip}
+\setlength{\itemindent}{4pt plus 2pt minus 1pt}
+\addtolength{\labelsep}{1em}
+\item A
+\item B
+\end{enumerate}`;
+  const list = firstList(source);
+  assert.equal(serialize(list), source + '\n\n');
+  const layout = resolveListLayout(base, {
+    environment: 'enumerate', depth: 1, model: list.attrs.enumitem,
+    emPx: 10, widestPx: 10, labelPx: 10, verticalMode: true,
+  });
+  assert.ok(Math.abs(layout.itemsep - 7 * TEX_PX) < .001);
+  assert.ok(Math.abs(layout.parsep - (3 * TEX_PX + 0.5 * base.baselinePx)) < .001);
+  assert.ok(Math.abs(layout.itemindent - 4 * TEX_PX) < .001);
+  assert.equal(layout.labelsep, base.depths[0].labelsep + 10);
+
+  const reset = firstList(String.raw`\begin{itemize}
+\addtolength{\itemsep}{2pt}
+\setlength{\itemsep}{6pt}
+\item A
+\end{itemize}`);
+  const resetLayout = resolveListLayout(base, {
+    environment: 'itemize', depth: 1, model: reset.attrs.enumitem,
+    emPx: 10, widestPx: 10, labelPx: 10, verticalMode: true,
+  });
+  assert.ok(Math.abs(resetLayout.itemsep - 6 * TEX_PX) < .001);
 });
 
 test('\\list and \\trivlist stay source-backed containers, not guessed ul elements', () => {

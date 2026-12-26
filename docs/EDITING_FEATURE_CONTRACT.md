@@ -214,6 +214,20 @@ surface.
   `Indent/Outdent list item` uses list commands, not plain text spaces.
 - Description list (`desc` / command menu): inserts a description list with an
   editable term and content.
+- Kernel list-length assignments (`\setlength` and `\addtolength` for
+  `\itemsep`, `\parsep`, `\topsep`, `\partopsep`, `\leftmargin`,
+  `\rightmargin`, `\itemindent`, `\listparindent`, `\labelwidth`, `\labelsep`
+  and `\parskip`) after `\begin` and before the first `\item` stay
+  source-backed and editable on `itemize`, `enumerate`, `description` and
+  custom `\newlist` wrappers. Their rendering follows XeLaTeX kernel timing:
+  `\itemsep`, `\itemindent`, `\labelsep`, `\labelwidth` and `\parskip`
+  (which replaces the effective paragraph glue set from `\parsep`) affect the
+  current list; registers `\list` already read (`\parsep`, `\topsep`,
+  `\partopsep`, `\leftmargin`, `\rightmargin`, `\listparindent`) keep their
+  source bytes and editable items without changing the current layout. Values
+  support standard TeX length expressions. List length register names are
+  recognized as kernel lengths by diagnostics, and item edits splice only the
+  item bytes.
 - Imported `\pagebreak` and `\pagebreak[4]` keep their spelling on the forced
   break marker. Lower priorities between paragraphs keep the request in the
   source for TeX to place. Inline requests keep the paragraph accessible in Source.

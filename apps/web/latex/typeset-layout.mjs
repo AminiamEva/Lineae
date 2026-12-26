@@ -1009,6 +1009,50 @@ function listPenalties(preamble) {
     item: value('itempenalty', -51)};
 }
 
+function naturalGlueText(text) {
+  let depth = 0;
+  for (let index = 0; index < text.length; index++) {
+    const character = text[index];
+    if (character === '{' || character === '(') depth++;
+    else if (character === '}' || character === ')') depth = Math.max(0, depth - 1);
+    else if (depth === 0 && /\s/.test(character)) {
+      const rest = text.slice(index).trimStart();
+      if (/^(?:plus|minus)(?![A-Za-z@])/.test(rest)) return text.slice(0, index).trim();
+    }
+  }
+  return text.trim();
+}
+
+function evaluateLengthPx(text, context, defaultUnitPt = false) {
+  if (!text) return null;
+  if (defaultUnitPt && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) return Number(text) * TEX_PX;
+  const registers = context?.registers ?? {};
+  const baseline = context?.baselineskipPx ?? registers.baselineskip ?? 0;
+  const emPx = context?.emPx ?? texPx(10);
+  const exPx = context?.exPx ?? emPx * 0.430556;
+  const value = text
+    .replace(/\\onelineskip(?![A-Za-z@])|\\baselineskip(?![A-Za-z@])/g, `(${baseline})`)
+    .replace(/\\z@(?![A-Za-z@])/g, '0')
+    .replace(/\\p@(?![A-Za-z@])/g, `(${TEX_PX})`)
+    .replace(/\\([A-Za-z@]+)/g, (match, name) =>
+      Object.hasOwn(registers, name) ? `(${registers[name]})` : match)
+    .replace(/(-?(?:\d+(?:\.\d*)?|\.\d+))\s*(pt|bp|mm|cm|in|pc|em|ex|px|sp)(?![A-Za-z@])/g,
+      (match, number, unit) => {
+        const points = {pt: 1, bp: 72.27 / 72, mm: 72.27 / 25.4, cm: 72.27 / 2.54,
+          in: 72.27, pc: 12}[unit];
+        if (unit === 'em') return `(${Number(number) * emPx})`;
+        if (unit === 'ex') return `(${Number(number) * exPx})`;
+        if (unit === 'px') return `(${Number(number)})`;
+        if (unit === 'sp') return `(${Number(number) * TEX_PX / 65536})`;
+        return `(${Number(number) * points * TEX_PX})`;
+      })
+    .replace(/(\d)\s*\(/g, '$1*(')
+    .replace(/\)\s*\(/g, ')*(');
+  if (!/^[\d\s.+\-*/()]+$/.test(value)) return null;
+  const result = evaluateLengthExpression(value);
+  return Number.isFinite(result) ? result : null;
+}
+
 function texLengthPx(raw, context) {
   let text = String(raw ?? '').trim();
   while (text.startsWith('{') && text.endsWith('}')) {
@@ -1023,19 +1067,8 @@ function texLengthPx(raw, context) {
   if (text === '*' || text.startsWith('!')) return {auto: true, primary: text.startsWith('!')};
   if (text === '\\z@') return {auto: false, value: 0};
   if (text === '\\p@') return {auto: false, value: TEX_PX};
-  const registers = context?.registers ?? {};
-  text = text.replace(/\\(leftmargin|labelwidth|labelsep|labelindent|itemindent|rightmargin|listparindent|parindent|parskip|baselineskip|topsep|partopsep|itemsep|parsep)\b/g,
-    (_match, name) => `${registers[name] ?? 0}px`);
-  const match = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*(pt|bp|mm|cm|in|pc|em|ex|px|sp)?$/.exec(text);
-  if (!match) return null;
-  const value = Number(match[1]);
-  const unit = match[2] ?? 'pt';
-  if (unit === 'em') return {auto: false, value: value * (context?.emPx ?? texPx(10))};
-  if (unit === 'ex') return {auto: false, value: value * (context?.exPx ?? (context?.emPx ?? texPx(10)) * 0.430556)};
-  if (unit === 'px') return {auto: false, value};
-  if (unit === 'sp') return {auto: false, value: value * TEX_PX / 65536};
-  const points = {pt:1, bp:72.27/72, mm:72.27/25.4, cm:72.27/2.54, in:72.27, pc:12}[unit] ?? 1;
-  return {auto: false, value: value * points * TEX_PX};
+  const value = evaluateLengthPx(naturalGlueText(text), context, true);
+  return value == null ? null : {auto: false, value};
 }
 
 function listOptionPx(model, key, context) {
@@ -1056,27 +1089,7 @@ function listOption(model, key) {
 function definitionLengthPx(raw, context) {
   const text = String(raw ?? '').trim();
   if (!text) return null;
-  if (text === '\\z@') return 0;
-  if (text === '\\p@') return TEX_PX;
-  let value = text
-    .replace(/\\onelineskip\b|\\baselineskip\b/g,
-      `(${context?.baselineskipPx ?? context?.registers?.baselineskip ?? 0})`)
-    .replace(/\\([A-Za-z@]+)/g, (match, name) =>
-      Object.hasOwn(context?.registers ?? {}, name) ? `(${context.registers[name]})` : match)
-    .replace(/(-?(?:\d+(?:\.\d*)?|\.\d+))\s*(pt|bp|mm|cm|in|pc|em|ex|px|sp)/g,
-      (match, number, unit) => {
-        const points = {pt: 1, bp: 72.27 / 72, mm: 72.27 / 25.4, cm: 72.27 / 2.54,
-          in: 72.27, pc: 12}[unit];
-        if (unit === 'em') return `(${Number(number) * (context?.emPx ?? TEX_PX * 10)})`;
-        if (unit === 'ex') return `(${Number(number) * (context?.exPx ?? TEX_PX * 10 * 0.430556)})`;
-        if (unit === 'px') return `(${Number(number)})`;
-        if (unit === 'sp') return `(${Number(number) * TEX_PX / 65536})`;
-        return `(${Number(number) * points * TEX_PX})`;
-      })
-    .replace(/(\d)\s*\(/g, '$1*(');
-  if (!/^[\d\s.+\-*/()]+$/.test(value)) return null;
-  const result = evaluateLengthExpression(value);
-  return Number.isFinite(result) ? result : null;
+  return evaluateLengthPx(naturalGlueText(text), context);
 }
 
 // A tiny arithmetic parser for resolved length expressions. It avoids eval so
@@ -1191,6 +1204,18 @@ export function resolveListLayout(base, {
     sync();
     for (const step of steps) {
       const text = String(step.value ?? '').trim();
+      if (step.operation === 'add') {
+        const value = lengthPx(text);
+        if (value != null) {
+          if (step.key === 'leftmargin') { L += value; if (lblfrommargin) I += value; }
+          else if (step.key === 'labelwidth') W += value;
+          else if (step.key === 'labelsep') S += value;
+          else if (step.key === 'itemindent') { T += value; if (sepfrommargin) S += value; }
+          else if (step.key === 'labelindent' || step.key === 'labelindent*') I += value;
+        }
+        sync();
+        continue;
+      }
       if (step.key === 'labelindent*') {
         lblfrommargin = true;
         if (calc === 0) calcwidest = false;
@@ -1396,6 +1421,33 @@ export function resolveListLayout(base, {
       resolved.itemindent = 0;
     }
     resolved.entryTop = resolved.topsep + (verticalMode ? resolved.partopsep : 0);
+  }
+  // Kernel assignments after \begin run after \list has already read topsep,
+  // partopsep, margins and parsep. Only registers consulted per \item or per
+  // paragraph (itemsep, itemindent, labelsep, labelwidth, parskip) change the
+  // current list; \parsep feeds \parskip, so a later \parskip assignment
+  // replaces that effective paragraph glue.
+  const declarations = model?.kernelLengths ?? [];
+  if (declarations.length) {
+    const registers = {...context.registers,
+      leftmargin: resolved.leftmargin, labelwidth: resolved.labelwidth,
+      labelsep: resolved.labelsep, itemindent: resolved.itemindent,
+      rightmargin: resolved.rightmargin, listparindent: resolved.listparindent,
+      topsep: resolved.topsep, partopsep: resolved.partopsep,
+      itemsep: resolved.itemsep, parsep: resolved.parsep, parskip: resolved.parsep};
+    const live = {...context, registers};
+    for (const step of declarations) {
+      if (!['itemsep','itemindent','labelsep','labelwidth','parskip'].includes(step.key)) continue;
+      const parsed = texLengthPx(step.value, live);
+      if (!parsed || parsed.auto || !Number.isFinite(parsed.value)) continue;
+      const target = step.key === 'parskip' ? 'parsep' : step.key;
+      resolved[target] = step.operation === 'add' ? resolved[target] + parsed.value : parsed.value;
+      registers[target] = resolved[target];
+      if (step.key === 'parskip') {
+        resolved.parskip = resolved.parsep;
+        registers.parskip = resolved.parskip;
+      }
+    }
   }
   return resolved;
 }

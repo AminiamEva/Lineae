@@ -12,6 +12,7 @@ import {
   listStyleForLabel, listLabel, bulletLabel, bulletMarker, parseEnumitemOptions,
   enumitemModel, parseEnumitemDeclarations, enumitemHierarchy, enumitemShortLabel,
   parseEnumerateTemplate, listConfiguration, mathBulletMarker, pifontSymbolCode,
+  parseListLengthDeclarations,
 } from './list-numbering.mjs';
 import {groupEnd,skipTrivia,sourceStructure,staticCommands,BLOCK_3E_BLOCK_ENVIRONMENTS,BLOCK_3E_ENVIRONMENT_INFO,BLOCK_3E_UNRESOLVED_ENVIRONMENTS,literalEnvironmentClose} from './source-structure.mjs';
 import {mathSpan} from './math-delimiters.mjs';
@@ -1584,36 +1585,6 @@ function splitListOptions(raw, environment = 'enumerate', config = {}) {
   return result;
 }
 
-const LIST_LENGTH_PARAMETERS = new Set([
-  'labelwidth','labelsep','leftmargin','itemindent','rightmargin',
-  'listparindent','topsep','partopsep','itemsep','parsep','parskip',
-]);
-
-// The kernel accepts literal list-length assignments after \begin and before
-// the first \item. Keep those declarations in the source-backed wrapper while
-// exposing their values to the same layout model as enumitem's length keys.
-function listLengthDeclarations(source) {
-  const options = [];
-  let cursor = 0;
-  for (;;) {
-    const start = skipTrivia(source, cursor);
-    const command = /^\\setlength(?![A-Za-z@])/.exec(source.slice(start));
-    if (!command) break;
-    const targetStart = skipTrivia(source, start + command[0].length);
-    const targetEnd = source[targetStart] === '{' ? groupEnd(source, targetStart) : -1;
-    if (targetEnd < 0) break;
-    const name = /^\\([A-Za-z]+)$/.exec(source.slice(targetStart + 1, targetEnd - 1).trim())?.[1];
-    if (!LIST_LENGTH_PARAMETERS.has(name)) break;
-    const valueStart = skipTrivia(source, targetEnd);
-    const valueEnd = source[valueStart] === '{' ? groupEnd(source, valueStart) : -1;
-    if (valueEnd < 0) break;
-    options.push({key: name, value: source.slice(valueStart + 1, valueEnd - 1).trim(),
-      raw: source.slice(start, valueEnd)});
-    cursor = valueEnd;
-  }
-  return {end: cursor, options};
-}
-
 function splitListItems(body) {
   const items = [];
   let item;
@@ -1910,7 +1881,7 @@ function parseListBlock(text,location,customLists,definitions,depth=1) {
   }
   const options = splitListOptions(option, env, optionConfig);
   if (!options) return null;
-  const declarations = listLengthDeclarations(text.slice(header, end));
+  const declarations = parseListLengthDeclarations(text.slice(header, end));
   header += declarations.end;
   const items = splitListItems(text.slice(header, end));
   if (!items) return null;
@@ -2075,12 +2046,14 @@ function parseCustomListBlock(text,location,customLists,definitions,depth=1) {
       shortlabels: config.shortlabels});
   if (!options) return null;
   const body = text.slice(open[0].length, end);
-  const items = splitListItems(body);
+  const declarations = parseListLengthDeclarations(body);
+  const header = declarations.end;
+  const items = splitListItems(body.slice(header));
   if (!items) return null;
   const content = [], parts = [];
   for (const item of items) {
-    const from = item.from;
-    const partBody = body.slice(from, item.to);
+    const from = header + item.from;
+    const partBody = body.slice(from, header + item.to);
     const parts_nodes = itemParts(partBody, location && {
       ...location, offset: location.offset + open[0].length + from, path: [...location.path, content.length],
     }, customLists, definitions, depth);
@@ -2088,12 +2061,13 @@ function parseCustomListBlock(text,location,customLists,definitions,depth=1) {
     const itemNode = base === 'description'
       ? { type: 'descriptionItem', attrs: { term: item.label ?? '' }, content: parts_nodes }
       : { type: 'listItem', ...(item.label !== null && { attrs: { itemLabel: item.label } }), content: parts_nodes };
-    parts.push({from: open[0].length + from, to: open[0].length + item.to,
+    parts.push({from: open[0].length + from, to: open[0].length + header + item.to,
       index: content.length, count: 1, nodes: [compactSnapshot(itemNode)]});
     content.push(itemNode);
   }
   if (!content.length) return null;
-  const optionAttrs = listOptionAttrs(base, options, definitions, depth, true, inline, environment);
+  const optionAttrs = listOptionAttrs(base, options, definitions, depth, true, inline, environment,
+    declarations.options);
   // A \newlist over itemize has no counter of its own: its label is the
   // bullet. Expose the real math glyph (todolist's $\square$) so the label
   // box is measured instead of falling back to the kernel bullet.
