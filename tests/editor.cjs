@@ -370,6 +370,22 @@ async function verifySelectionGeometry(page, paper, importSource) {
     assert.ok(await page.evaluate(() => window.lineaeMotionFrames.some(frame => frame.object && frame.id === 'lineae-selection-glide')),
       'The formula highlight animates as the drag crosses it');
 
+    await page.evaluate(() => { window.lineaeMotionFrames.length = 0; });
+    await page.mouse.click(start.x, start.y);
+    await settle();
+    assert.equal(await page.evaluate(() => window.lineaeMotionFrames.some(frame =>
+      frame.id === 'lineae-selection-glide')), false, 'No exiting highlight when native selection resumes');
+    await page.mouse.down();
+    await page.mouse.move(start.x + 30, start.y, {steps: 5});
+    await page.mouse.move(start.x + 12, start.y, {steps: 3});
+    await page.mouse.up();
+    await settle();
+    const dragged = await snapshot();
+    assert.ok(dragged.text.length);
+    assertBounds(dragged.painted, dragged.expected, 'Reversing a drag on one row');
+    assert.equal(await page.evaluate(() => window.lineaeMotionFrames.some(frame =>
+      frame.id === 'lineae-selection-glide' && !frame.object)), false, 'Text selection follows the pointer without a trailing glide');
+
     // CJK paragraphs use the token line-break layout, so measure the browser
     // soft-wrap path with a Latin run; the CJK path has its own layout tests.
     const longLine = 'a'.repeat(140);

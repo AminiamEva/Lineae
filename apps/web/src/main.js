@@ -4379,7 +4379,7 @@ function showCommands(field=null,native=null) {
       if(native==='text')return nativeTexPreview.insertLiteralText('\\');
       if(native==='math')return nativeTexPreview.runMathCommand('backslash');
       if(math)return insertLiveMath(math,'\\backslash');
-      return editor.commands.setHardBreak();
+      return editor.commands.insertContent({type:'text',text:'\\'});
     },
   });
 }

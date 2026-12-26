@@ -147,12 +147,18 @@ export function createSelectionMotion(view, page) {
       next.rects.every((rect, i) => sameRect(rect, last.rects[i]));
   }
 
-  function draw(next, { pageRect, zoom, from, to, timing, startTime }) {
-    const multipleRows = next.rects.some(rect => !sameBand(next.rects[0], rect));
+  function draw(next, { pageRect, zoom, from, to, timing, startTime, dragging }) {
+    // Once native highlighting resumes, no outgoing custom range may remain.
+    if (!next.active) {
+      if (last.active) clear();
+      return;
+    }
+    // A drag must track the live range even as it shrinks back onto one line.
+    const directText = dragging || next.rects.some(rect => !sameBand(next.rects[0], rect));
     const previousRows = new Map();
     if (timing) {
       for (const { element, rect } of painted) {
-        if (!element.isConnected || (multipleRows && !rect.object)) continue;
+        if (!element.isConnected || (directText && !rect.object)) continue;
         const bounds = projectRect(element.getBoundingClientRect(), pageRect, zoom);
         if (bounds.width <= .02) continue;
         const origin = { ...bounds, object: rect.object };
@@ -186,7 +192,7 @@ export function createSelectionMotion(view, page) {
     view.dom.classList.toggle('has-document-selection', next.active);
     if (!timing) return;
     for (const { element, origin, rect, exit } of painted) {
-      if (multipleRows && !rect.object) continue;
+      if (directText && !rect.object) continue;
       if (sameRect(origin, rect) && near(origin.opacity ?? 1, rect.opacity ?? 1)) {
         if (exit) element.remove();
         continue;

@@ -171,7 +171,7 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
   paper.addEventListener('pointermove',event=>{
     if ((event.buttons & 1) && editor.view.hasFocus()) {
       rowDirection=0;
-      scheduleCaret('navigate',true);
+      scheduleCaret('drag',true);
     }
   },{capture:true,passive:true,signal});
   paper.addEventListener('keydown',event=>{
@@ -562,7 +562,7 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
     page.dispatchEvent(new Event('lineae-markers-layout'));
   }
   function scheduleCaret(intent=null,activity=false) {
-    if (intent==='edit' || intent==='edit-rapid' || intent==='composition' || !caretIntent) caretIntent=intent;
+    if (intent==='edit' || intent==='edit-rapid' || intent==='composition' || (intent==='drag' && caretIntent==='navigate') || !caretIntent) caretIntent=intent;
     caretActivity ||= activity;
     if (!caretFrame) caretFrame=requestAnimationFrame(drawCaret);
   }

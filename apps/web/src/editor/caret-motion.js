@@ -226,9 +226,10 @@ export function createCaretMotion(view, page) {
     // Start edits on the next paint. A timestamp taken during layout can put
     // the first visible frame well into a short glide on a busy editor page.
     const startTime = editing ? null : doc.timeline.currentTime;
-    selectionMotion.draw(selection, { pageRect, zoom, from, to: next, timing, startTime });
+    const dragging = intent === 'drag';
+    selectionMotion.draw(selection, { pageRect, zoom, from, to: next, timing, startTime, dragging });
     if (!next || !animated) { blink?.cancel(); return; }
-    if (!timing || (!moves && !pulse)) { restartBlink(selection.active); return; }
+    if (dragging || !timing || (!moves && !pulse)) { restartBlink(selection.active); return; }
 
     restartBlink(true);
     const keyframes = moves ? [caretStyle(from), caretStyle(next)] : [{ opacity: .75 }, { opacity: 1 }];

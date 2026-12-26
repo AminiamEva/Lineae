@@ -98,7 +98,7 @@ argument to longer text braces only the edited argument.
 | Typed ligatures | Disabled by default (`config.yaml editing.autoReplaceLigatures: false`). When enabled, only `ff fi fl ffi ffl` map to Unicode ligatures after a Latin word and before whitespace/punctuation; code, `textCommand` and code marks are excluded. |
 | Backtick inside code block | Inserted literally; never toggles inline code. |
 | Auto-pairing `( [ {` | Applies inside code blocks and the code-block dialog, not ordinary prose. |
-| Backslash `\` in prose | Opens the document command menu (see §10). Does not insert a literal backslash. |
+| Backslash `\` in prose | Opens the document command menu (see §10). Pressing it again with an empty filter inserts one literal backslash (`\textbackslash{}`). |
 | `$` | Per `editor.dollar` binding: inserts inline math; if the caret is immediately after an empty inline math node, the second `$` upgrades it to display math. Disabling `dollar` makes `$` ordinary text. |
 | `$$` | Toolbar insertion of display math (not a prose text rule). |
 | Backtick (non-code) | Single press toggles inline code. A second press within 650 ms at the same position inserts a literal backtick and clears the code mark leak. A third press within 650 ms turns the literal into a code block. |
