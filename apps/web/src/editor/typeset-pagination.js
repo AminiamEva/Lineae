@@ -2603,12 +2603,15 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const fixedTableCaption=element=>element?.matches('.table-caption-widget[data-placement="H"]') &&
       element.nextElementSibling?.matches('.tableWrapper:has(> table[data-booktabs][data-table-font-size]:not([data-table-font-size=""]))');
     const singleFixedTableCaption=element=>fixedTableCaption(element)&&element.dataset.captionStyle==='single';
-    const fixedFigure=element=>element?.matches('.document-image[data-figure="true"][data-placement="H"]');
+    const fixedFigure=element=>element?.matches('.document-image[data-figure="true"][data-placement="H"],.document-subfigures[data-placement="H"]');
     if(kernelLayout)children.forEach((element,index)=>{
       if(!fixedFigure(element))return;
       // float.sty uses \intextsep on both sides of H, including 14pt at 12pt.
       const selector='.document-page .ProseMirror > '+blockSelectors[index];
       baseRules.push(selector+'[data-placement="H"]{margin-block:var(--table-caption-intextsep)}');
+      // CSS collapses adjacent vertical margins. TeX retains both skips.
+      if(fixedFigure(children[index-1]))
+        baseRules.push(selector+'[data-placement="H"]{margin-block-start:calc(2 * var(--table-caption-intextsep))}');
       // A nested center around the graphic is a trivlist, unlike \centering.
       if(/\\begin\{center\}\s*\\includegraphics\b[\s\S]*?\\end\{center\}/.test(element.dataset.figureSource)){
         // Keep the list skips inside the float and separate from caption skips.
@@ -2835,6 +2838,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         const adjacentSection=!profile.titleStyles&&/^H[1-3]$/.test(element.tagName)&&
           /^H[1-3]$/.test(children[index-1]?.tagName??'');
         if(adjacentSection)baseRules.push(selector+'{margin-top:0}');
+        // A fixed float contributes its own intextsep after the section
+        // skip. CSS would otherwise keep only the larger of the two.
+        if(fixedFigure(following)&&!profile.titleStyles)
+          baseRules.push(selector+'{margin-bottom:calc('+effectiveAfter+'px + var(--table-caption-intextsep))}');
         if(following&&!profile.titleStyles&&following.matches('p,ul,ol,dl,.toc-block')){
           const followingLead=firstLineLead(following);
           if(followingLead!==null)
@@ -3316,7 +3323,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // Adjacent displays share TeX's interline glue. Keep Lua proof spacing
     // at paragraph boundaries, where actual native baselines are available.
     const luaDisplays=engineProfile.engine==='lualatex'&&editable.querySelector('.math-display + .math-display');
-    if((engineProfile.engine==='xelatex'||luaDisplays)&&!reuse){
+    const luaEquations=engineProfile.engine==='lualatex'&&editable.querySelector('.math-display[data-numbered="true"]');
+    if((engineProfile.engine==='xelatex'||luaDisplays||luaEquations)&&!reuse){
       displayContexts=new WeakMap();
       displayPlacements=new WeakMap();
       let sourceCursor=0;
@@ -3329,7 +3337,12 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         }catch{}
         const found=layoutBody.indexOf(latex,sourceCursor);
         let source=latex;
-        if(found!==-1&&displayEnvironment(latex)===null){
+        if(delimiter==='equation'&&found!==-1){
+          // The stored body excludes the environment and its label.
+          const start=layoutBody.lastIndexOf('\\begin{equation}',found);
+          const end=layoutBody.indexOf('\\end{equation}',found+latex.length);
+          if(start>=sourceCursor&&end!==-1)source=layoutBody.slice(start,end+'\\end{equation}'.length);
+        }else if(found!==-1&&displayEnvironment(latex)===null){
           const open=layoutBody.slice(Math.max(0,found-2),found);
           const close=layoutBody.slice(found+latex.length,found+latex.length+2);
           const opening=open==='\\['||open==='$$'?open:delimiter;
@@ -3361,7 +3374,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       let short=false;
       const joinsPrevious=previous?.matches('.math-display');
       const joinsNext=following?.matches('.math-display');
-      if(engineProfile.engine==='xelatex'||(luaDisplays&&(joinsPrevious||joinsNext))){
+      const numbered=luaEquations&&element.dataset.numbered==='true';
+      if(engineProfile.engine==='xelatex'||numbered||(luaDisplays&&(joinsPrevious||joinsNext))){
         const context=displayContexts.get(element)??{
           previous,following,blankBefore:true,blankAfter:true,initialDisplay:false,kernelBracket:false,
           isEnv:Boolean(displayEnvironment(element.dataset.latex??'')),
@@ -3370,7 +3384,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         const placement=texDisplayPlacement(element,{...context,previous,following,
           previousPlacement:joinsPrevious?displayPlacements.get(previous):null},zoom);
         displayPlacements.set(element,placement);
-        if(luaDisplays){
+        if(luaDisplays&&!numbered){
           element.style.marginBlockStart=joinsPrevious&&placement.gapBefore!==null?placement.gapBefore+'px':'';
           element.style.marginBlockEnd=joinsNext?'0px':'';
           element.dataset.displaySkip=placement.skip;
@@ -4073,6 +4087,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       for(const [index,element] of children.entries()){
         const prior=children[index-1];
         const beforeFloat=fixedTableCaption(element)||fixedFigure(element)?hShrink:0;
+        blocks[index].fixedFloat=beforeFloat>0;
         const afterFloat=fixedTableCaption(children[index-2])||fixedFigure(prior)?hShrink:0;
         const beforeDisplay=element.dataset.displaySkip==='long'?displayShrink:0;
         const afterDisplay=prior?.dataset.displaySkip==='long'?displayShrink:
@@ -4416,7 +4431,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       return area ? {footnoteSplit: area.chunks} : null;
     };
     const finiteWidowPenalty=kernelLayout&&profile.rawClassName==='article'&&!doubleColumn&&
-      !maketitle&&!footnoteEntries.length&&
+      !footnoteEntries.length&&
       !/\\(?:widowpenalties|interlinepenalties|parskip|topskip)\b|\\widowpenalty\s*=?\s*[+]?\d{5,}\b/.test(paragraphPreamble+'\n'+layoutBody);
     const virtual = [];
     const blockItems = blocks.map((block, blockIndex) => {
@@ -4424,11 +4439,12 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       if (block.lines) {
         const keepFirstPair=!movableWrap&&(!allowClub||block.lines.length<=3||blocks[blockIndex-1]?.keepWithNext);
         const previous=children[blockIndex-1],beforeWrap=children[blockIndex-2];
-        // The first wrapped paragraph starts without page stretch. TeX can
-        // break before its last line when the widow penalty is finite.
+        // After a heading TeX protects the first pair of lines. A finite
+        // widow penalty still permits a break before the last line.
         const allowWidow=movableWrap||finiteWidowPenalty&&children[blockIndex].matches('p')&&
-          previous?.matches('.document-image[data-wrap-kind="wrapfigure"][data-wrap-movable="false"]:has(> .document-fixed-rule)')&&
-          (!beforeWrap||beforeWrap.matches('.page-break,[data-page-break]'));
+          (previous?.matches('h1,h2,h3')||!maketitle&&
+            previous?.matches('.document-image[data-wrap-kind="wrapfigure"][data-wrap-movable="false"]:has(> .document-fixed-rule)')&&
+            (!beforeWrap||beforeWrap.matches('.page-break,[data-page-break]')));
         block.lines.forEach((line, lineIndex) => {
           const lastLine=lineIndex===block.lines.length-1;
           const penalties=block.list?.penalties;

@@ -147,7 +147,9 @@ export const marginNoteAt = source => {
   };
 };
 const ignoredPattern = /^\\(?:noindent|indent|smallskip|medskip|bigskip|newpage|clearpage|pagebreak|nolinebreak|hspace|vspace)(?![A-Za-z])(?:\{[^{}]*\})?[ \t]*/;
-export const ignoredInlineLayoutAt = source => ignoredPattern.exec(source)?.[0];
+// A control word consumes its line delimiter and the next line's indentation.
+export const ignoredInlineLayoutAt = source => ignoredPattern.exec(source)?.[0] ??
+  /^\\relax[ \t]*(?:\r\n?|\n)[ \t]*(?=\S)/.exec(source)?.[0];
 
 import {referenceAt} from './reference-commands.mjs';
 import {readBreakableWord} from './breakable-word.mjs';

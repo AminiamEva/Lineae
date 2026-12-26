@@ -17,6 +17,24 @@ test('physical CJK line boundaries retain source ownership without inserting glu
   assert.equal(importBlocks('哈\n哈',{documentClass:'article'})[0].content.map(n=>n.text).join(''),'哈 哈');
 });
 
+test('#259 repeated spaces at a CJK line join survive re-import without extra glue',()=>{
+  const read=text=>({type:'doc',content:parseDocument(text).blocks.flatMap(raw=>importEditorBlocks(raw,{documentClass:'ctexart'}))});
+  for(const join of ['\n','  \r\n  ']){
+    let source='\\documentclass{ctexart}\r\n'+wrap('哈'+join+'哈');
+    let before=read(source);
+    for(const count of [1,2,3,2,1,0]){
+      const after=structuredClone(before);
+      after.content[0].content=[{type:'text',text:'哈'},...(count?[{type:'text',text:' '.repeat(count),marks:[{type:'typedSpace'}]}]:[]),{type:'text',text:'哈'}];
+      const changes=richSourceChanges(sourceProjection(source,before),after,{editProse:true});
+      assert.ok(changes);
+      source=apply(source,changes);
+      assert.ok(source.includes(join+'\\space{}'.repeat(count)+'哈'));
+      assert.equal(read(source).content[0].content.map(n=>n.text).join(''),'哈'+' '.repeat(count)+'哈');
+      before=after;
+    }
+  }
+});
+
 test('a mid-paragraph float keeps one line and independent cell and prose source spans',()=>{
   const table='\\begin{table}[htbp]\r\n  \\begin{tabular}{cc} A & B \\\\ C & D \\end{tabular}\r\n\\end{table}';
   const source=wrap('left\r\n'+table+'\r\nright');

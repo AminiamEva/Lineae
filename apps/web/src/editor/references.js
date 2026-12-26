@@ -7,7 +7,7 @@ import {createOutlinePanel} from '../ui/outline-panel.js';
 import { Node } from '@tiptap/core';
 import { t } from '../ui/i18n.mjs';
 import { numberedMathRows } from '../../latex/math-environments.mjs';
-import { usesCtex, referencePackageConfiguration, readOptionList } from '../../latex/packages.mjs';
+import { isUnicodeLatex, usesCtex, referencePackageConfiguration, readOptionList } from '../../latex/packages.mjs';
 import { displayPageNumber } from '../../latex/document-numbering.mjs';
 import {referenceCommand,serializeReference,cleverefConfig,cleverefText,zrefProperty,variorefText,externalDocuments,externalAuxLabels} from '../../latex/reference-commands.mjs';
 import {referenceFilePath} from '../project/reference-paths.mjs';
@@ -1764,7 +1764,7 @@ function createList(kind) {
         const chinese = resolveChineseProfile({ preamble });
         const cjk = chinese.enabled ? resolveCjkOptions(preamble, chinese) : null;
         const model = buildListModel(editor.state.doc, { kind });
-        if (editor.view.dom.dataset.paragraphProfile === 'xelatex') for (const item of model.entries) {
+        if (isUnicodeLatex(editor.view.dom.dataset.paragraphProfile)) for (const item of model.entries) {
           if (item.kind !== 'heading' || item.shortTitle != null || !Number.isInteger(item.position)) continue;
           const heading = editor.state.doc.nodeAt(item.position);
           if (heading?.type.name !== 'heading' || !heading.content.content.some(child => child.type.name === 'math')) continue;

@@ -1,3 +1,4 @@
+import {sourceStructure} from './source-structure.mjs';
 import {group, trivia} from './tblr.mjs';
 import {packageConfiguration, readOptionList} from './packages.mjs';
 import {colorContext, texColor, colorHex} from './colors.mjs';
@@ -309,9 +310,30 @@ export function captionWidthCss(value) {
   return null;
 }
 
-// The effective document-scoped caption configuration. Every load of
-// `caption`, `caption2` and `topcapt` is retained in declaration order; the
-// first loaded caption implementation is the one LaTeX actually uses.
+// A setup inside a macro body or a group is not a global declaration.
+export function readCaptionSetups(preamble) {
+  const text = String(preamble ?? '');
+  const setups = [];
+  for (const token of sourceStructure(text)) {
+    if (token.topLevel && token.value === '\\begin' && text.startsWith('{document}', token.end)) break;
+    if (!token.topLevel || token.kind !== 'command' || token.value !== '\\captionsetup') continue;
+    let cursor = trivia(text, token.end);
+    let scope = null;
+    if (text[cursor] === '[') {
+      const option = group(text, cursor, '[', ']');
+      if (!option) return null;
+      scope = option.value.trim();
+      cursor = trivia(text, option.end);
+    }
+    if (text[cursor] !== '{') continue;
+    const body = group(text, cursor);
+    if (!body) return null;
+    setups.push({scope, raw: body.value, from: token.index, to: body.end});
+  }
+  return setups;
+}
+
+// Retain package loads in order, using the first caption implementation.
 export function captionConfiguration(preamble = '', {engine = 'xelatex'} = {}) {
   const configuration = packageConfiguration(preamble, {engine});
   const config = {
@@ -351,6 +373,13 @@ export function captionConfiguration(preamble = '', {engine = 'xelatex'} = {}) {
         if (chosen.name === 'caption2') applyCaption2Option(config, option);
         else applyCaptionOption(config, option);
       }
+    }
+  }
+
+  if (chosen?.name === 'caption' || configuration.packages.some(pkg => pkg.name === 'subcaption')) {
+    for (const setup of readCaptionSetups(preamble) ?? []) {
+      if (setup.scope === null)
+        for (const option of readOptionList(setup.raw)) applyCaptionOption(config, option);
     }
   }
 

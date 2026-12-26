@@ -2455,7 +2455,8 @@ export function parseImageBlock(source,verify=true,options={}) {
     const spacing=/^\\(?:hfill|quad|qquad|hspace\*?\{[^{}]*\})$/.test(String(separators[0]??'').trim())
       ? String(separators[0]).trim() : '\\quad';
     const mainCap=suffixScan.caption;
-    const mainPrefix=suffixScan.captionRange?suffix.slice(0,suffixScan.captionRange.from):suffix;
+    const firstSuffixCommand=suffixScan.captionRange??suffixScan.labelRange;
+    const mainPrefix=firstSuffixCommand?suffix.slice(0,firstSuffixCommand.from):suffix;
     const node={ type:'subfigures', attrs:{
       floatKind:outerName.startsWith('table')?'table':'figure',
       floatEnvironment:outerName,

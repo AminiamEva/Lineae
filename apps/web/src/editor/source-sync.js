@@ -24,7 +24,7 @@ import {parseTableFloat,sizeCommand} from '../../latex/table-floats.mjs';
 import {markedRuns} from './native-text/prose-runs.mjs';
 import {kernelPictureUnit,pictureLabelChange} from '../../latex/picture.mjs';
 import {colorContext,bodyColorContext} from '../../latex/colors.mjs';
-import {loadEnvironmentDefinitions,staticMacroCommands} from '../../latex/environment-definitions.mjs';
+import {loadEnvironmentDefinitions,parseEnvironmentDefinitions,staticMacroCommands} from '../../latex/environment-definitions.mjs';
 import {commandArguments} from '../../latex/command-signature.mjs';
 import {packageCommandLabel} from '../../latex/package-commands.mjs';
 import {createAcronymContext} from '../../latex/acronyms.mjs';
@@ -79,17 +79,44 @@ function displayGapChange(block,nodes,text){
   return [{from,to:block.to,insert:prefix+displayBlockBody(meaningful[0],eol)+suffix}];
 }
 
+// Keep import and edit mapping on identical ranges. Split a paragraph
+// only when each line independently produces a complete figure.
+export function editorSourceBlocks(blocks,macroCommands){
+  return blocks.flatMap(raw=>{
+    const text=raw.trim();
+    if(/^\\newcommand(?![A-Za-z])/.test(text)){
+      const [command]=parseEnvironmentDefinitions(text).commandDeclarations;
+      if(command?.from===0&&command.to===text.length&&!macroCommands?.has(command.name)&&
+         /^(?:%[^\r\n]*\r?\n)?\s*\\begin\{figure\*?\}[\s\S]*\\end\{figure\*?\}\s*$/.test(command.body)){
+        macroCommands=new Map(macroCommands).set(command.name,command);
+        return [{raw,macroCommands,figureDefinition:true}];
+      }
+    }
+    if(macroCommands?.size&&text.startsWith('\\')&&/\n\s*\\[A-Za-z]/.test(text)){
+      const lines=raw.match(/[^\n]*\n|[^\n]+$/g);
+      if(lines.length>1&&lines.every(line=>figurePreview(line,{macroCommands})))
+        return lines.map(raw=>({raw,macroCommands}));
+    }
+    return [{raw,macroCommands}];
+  });
+}
+
+function figurePreview(raw,options){
+  const result=expandStaticMacro(raw.trim(),options,{requireEnd:true});
+  if(!result||!/^\\begin\{figure\*?\}/.test(result.expanded.trimStart()))return null;
+  const preview=parseImageBlock(result.expanded);
+  return preview?.type==='subfigures'&&preview.content.every(child=>child.attrs.path&&!child.attrs.tikzSource)
+    ?preview:null;
+}
+
 // A visible text run need not have a writable TeX range. Keep the existing
 // rendering of such paragraphs, but expose the source editor from the start.
 // Containers, formula atoms and tables have their own partial edit maps.
 export function importEditorBlocks(raw,options={}){
+  if(options.figureDefinition)return [{type:'raw',attrs:{source:raw,figureDefinition:true}}];
   if(options.macroCommands&&raw.trimStart().startsWith('\\')){
-    const result=expandStaticMacro(raw.trim(),options,{requireEnd:true});
-    if(result&&/^\\begin\{figure\*?\}/.test(result.expanded.trimStart())){
-      const preview=parseImageBlock(result.expanded);
-      if(preview?.type==='subfigures'&&preview.content.every(child=>child.attrs.path&&!child.attrs.tikzSource))
-        return [{type:'raw',attrs:{source:raw,preview}}];
-    }
+    const preview=figurePreview(raw,options);
+    if(preview)return [{type:'raw',attrs:{source:raw,preview}}];
   }
   const nodes=importBlocks(raw,options);
   const [node]=nodes;
@@ -328,8 +355,8 @@ function projectBlocks(text, doc, options) {
   const engine=options?.engine??(definitions?'xelatex':undefined);
   let colors=options?.colors??(definitions?colorContext(parsed.start,definitions.packages):null);
   let offset = parsed.start.length, index = 0;
-  const blocks = parsed.blocks.map(raw => {
-    const count = importBlocks(raw,{colors,bodyTitle,environmentDefinitions:definitions??undefined,documentClass,engine,macroCommands,...(acronym&&{acronym}),...(glossary&&{glossary})}).length;
+  const blocks = editorSourceBlocks(parsed.blocks,macroCommands).map(({raw,macroCommands,figureDefinition}) => {
+    const count = figureDefinition?1:importBlocks(raw,{colors,bodyTitle,environmentDefinitions:definitions??undefined,documentClass,engine,macroCommands,...(acronym&&{acronym}),...(glossary&&{glossary})}).length;
     const nodes = doc.content.slice(index, index + count);
     const canonical = nodes.map(sourceBlock).join('').trim();
     // A canonical multiline block may have been checked out as CRLF.
@@ -342,7 +369,8 @@ function projectBlocks(text, doc, options) {
     const block = { spelling, from: offset, to: offset + raw.length, index, count, raw, text, colors,documentClass,engine,
       eol: eolAt(text, offset),
       ...(definitions && {environmentDefinitions: definitions}),
-      ...(protectedInline.length && {protectedInline,macroCommands}),
+      ...(protectedInline.length && {protectedInline}),
+      ...((protectedInline.length||nodes[0]?.attrs?.preview)&&{macroCommands}),
       crlf,editable: count > 0 && !protectedInline.length && !nodes.some(node => node.type === 'raw') && (raw.trim() === canonical || crlf || !!spelling),
       tableCells: nodes.length===1 && nodes[0].type==='table' && Boolean(tableCellRanges(raw)),
       tikz: nodes.length===1 && tikzDrawingRanges(raw,nodes[0]).length>0,
@@ -486,7 +514,7 @@ function standaloneTextChanges(text,projection,snapshot,before,after,index,trans
       // A freshly computed projection derives snapshots from the assumed doc;
       // prove the raw bytes really import to the nodes the offsets describe
       // (edge horizontal space compared trimmed, as above).
-      importBlocks(block.raw).map(sourceNodeKey).join('\n\n')!==
+      verifyParagraphs(block,block.raw).map(sourceNodeKey).join('\n\n')!==
         nodes.slice(block.index,block.index+block.count).map(sourceNodeKey).join('\n\n'))return null;
   const owned=anchoredProseChanges(block,previous,next,transaction,true);
   if(owned)return owned;
@@ -833,8 +861,10 @@ function mappedProseChanges(block,before,after){
 // After deleting the last surrounding word the same command would normally
 // open as a standalone block. Keep its inline identity while still editing it.
 function verifyParagraphs(block,raw){
-  return block.protectedInline?importEditorBlocks(raw,{colors:block.colors,retainInline:true,macroCommands:block.macroCommands}):
-    importBlocks(raw,{colors:block.colors});
+  const {colors,documentClass,environmentDefinitions}=block;
+  const options={colors,documentClass,environmentDefinitions};
+  return block.protectedInline?importEditorBlocks(raw,{...options,retainInline:true,macroCommands:block.macroCommands}):
+    importBlocks(raw,options);
 }
 
 // Structural prose edits own only their changed canonical interval. Map its
@@ -2429,6 +2459,13 @@ function patchSpelling(block,body,spelling,split=false,hunk){
   if(comments.some(c=>a<c.to && b>c.from))return null;
   if(protectedRanges.some(atom=>a<atom.to && b>atom.from))return null;
   let insert=patch.insert;
+  // Inserting a command breaks the CJK-to-CJK join. Let a control word
+  // consume the original line ending so only the explicit spaces add glue.
+  if(from===to&&insert.startsWith('\\space{}')){
+    const join=comments.find(c=>c.to===a&&/^[ \t]*(?:\r\n?|\n)[ \t]*$/.test(block.raw.slice(c.from,c.to)));
+    if(join)return [{from:block.from+join.from,to:block.from+a,
+      insert:'\\relax'+block.raw.slice(join.from,a)+insert}];
+  }
   if(needsDelimiter(block.raw,a,insert||block.raw.slice(b)))insert='{}'+insert;
   if(from===to&&from===old.length&&a===block.raw.length&&old.endsWith('\n')&&
       /(?:\r\n?|\n)$/.test(block.raw)&&insert&&!/[\r\n]$/.test(insert))insert+=eolAt(block.raw,block.raw.length);

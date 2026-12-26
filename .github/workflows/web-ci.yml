@@ -153,6 +153,8 @@ jobs:
         run: node tests/file-tree-browser.cjs
       - name: Project image assets and subfigure macro previews
         run: node tests/project-image-browser.cjs
+      - name: Optical processing report pagination and figures
+        run: node tests/optics-report-browser.cjs
       - name: Project figure graphicspath placement
         run: node tests/project-figure-graphicspath-browser.cjs
       - name: Caption search and navigation

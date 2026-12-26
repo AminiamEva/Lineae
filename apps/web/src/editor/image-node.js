@@ -310,6 +310,7 @@ export const Subfigures = Node.create({
     caption:{default:null},captionEnabled:{default:false},captionNumbered:{default:true},
     captionShort:{default:null},captionCommand:{default:null},
     label:{default:null},spacing:{default:'\\quad'},
+    separators:{default:null,rendered:false},prefix:{default:null,rendered:false},captionLead:{default:null,rendered:false},
     floatRow:{default:false},subfloatRow:{default:false},floatRowIndependent:{default:false},
     floatRowEnvironment:{default:null},floatRowColumns:{default:null},
     floatRowSeparator:{default:null},floatRowStyle:{default:null},
@@ -391,7 +392,8 @@ function subfiguresView({node,editor,getPos}){
         applyCaptionConfiguration(caption,currentCaptionConfiguration(),{kind:'figure'});
         if(document.activeElement!==captionText)renderCaptionPreview(captionText,node.attrs.caption??'');
         const spacing=node.attrs.spacing??'\\quad';
-        row.dataset.spacing=/hfill/.test(spacing)?'hfill':/quad/.test(spacing)?'quad':'other';
+        dom.dataset.placement=node.attrs.placement??'';
+        row.dataset.spacing=/hfill/.test(spacing)?'hfill':/qquad/.test(spacing)?'qquad':/quad/.test(spacing)?'quad':'other';
         dom.dataset.floatRow=String(Boolean(node.attrs.floatRow));
         dom.dataset.subfloatRow=String(Boolean(node.attrs.subfloatRow));
         dom.dataset.floatRowIndependent=String(Boolean(node.attrs.floatRowIndependent));
@@ -988,6 +990,9 @@ function imageView({node,editor,getPos},resolveAsset,previewIndex=-1){
           dom.dataset.subfigurePos=node.attrs.pos??'c';
           dom.dataset.subfigurePackage=subfigureConfig?.implementation??'';
           dom.dataset.subfigureCaptionskip=subfigureConfig?.captionskip??'';
+          const skip=texLengthToPx(subfigureConfig?.captionskip);
+          if(skip!=null)caption.style.setProperty('--caption-above-skip',skip+'px');
+          else caption.style.removeProperty('--caption-above-skip');
           dom.dataset.subfigureFarskip=subfigureConfig?.farskip??'';
           dom.dataset.subfigureNearskip=subfigureConfig?.nearskip??'';
           dom.dataset.subfigurePosition=captionPosition;

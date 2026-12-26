@@ -45,6 +45,15 @@ test('page fitting distributes only the needed shrink across same-page glue',()=
   assert.equal(planPagination(withoutEnoughGlue,geometry).pageCount,2);
 });
 
+test('a later fixed float cannot compress a preceding page of displays',()=>{
+  const blocks=[box(10,20),box(35,38,{shrinkBefore:4}),box(82,25,{shrinkBefore:4})];
+  const later=planPagination([...blocks,box(115,20,{fixedFloat:true,shrinkBefore:4})],geometry);
+  assert.equal(later.breaks[0].index,2);
+  assert.deepEqual(later.translations.slice(0,2),[0,0]);
+  const same=planPagination(blocks.map((b,i)=>({...b,fixedFloat:i===2})),geometry);
+  assert.deepEqual(same.translations,[0,-2,-4]);
+});
+
 test('segment planning preserves every FULL break across many block sequences',()=>{
   let seed=1;
   const random=n=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)%n;

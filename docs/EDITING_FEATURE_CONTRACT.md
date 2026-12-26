@@ -77,6 +77,12 @@ adds no visible space. Editing at the join preserves the original line ending
 and indentation. A blank line, an explicit space command and a Latin word
 boundary retain their separate meanings.
 
+At a CJK line join, each press of Space inserts one explicit `\space{}`.
+A preceding `\relax` consumes the physical line ending and indentation so
+that reopening adds no extra space. Undo and redo restore the corresponding
+source and caret. Backspacing the entire run immediately after typing it
+restores the original join.
+
 For a static macro with ordinary undelimited parameters, each required
 argument can be a balanced group or one TeX token. Changing a single-token
 argument to longer text braces only the edited argument.
@@ -591,6 +597,11 @@ atom. Double-click to edit arguments. Undo and save preserve the original
 call spelling. Unsupported replacements, delimited parameters and calls
 exceeding the inline depth, 128 calls or 16,384 UTF-16 units of expansion
 work fall back to source. This preview does not execute body definitions.
+
+A standalone top-level `\newcommand` in the body can define a subfigure
+wrapper for subsequent blocks. Consecutive lines of complete verified
+figure calls each own their original source range. Editing a call leaves
+the declaration, neighbouring calls and line endings intact.
 
 Single-step math macros and recognized bare math commands or scripted
 expressions use read-only inline previews. Edit their original spelling in
