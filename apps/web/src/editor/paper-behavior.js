@@ -1,3 +1,4 @@
+import {proseInput} from './prose-input.js';
 import {documentNumbers} from '../../latex/document-numbering.mjs';
 import {headingOutline} from '../../latex/heading-numbering.mjs';
 import {textEnvironmentNames} from '../../latex/text-environments.mjs';
@@ -771,12 +772,11 @@ function paperFormatting(editor = null) {
           const insert=()=>view.state.tr.insertText(text,from,to).scrollIntoView();
           if(!view.someProp('handleTextInput',handler=>handler(view,from,to,text,insert))){
             let tr;
-            if(event.data===' ' && $from.sameParent($to) &&
+            if(text.includes(' ') && $from.sameParent($to) &&
                ['paragraph','heading'].includes($from.parent.type.name) &&
                !(view.state.storedMarks??$from.marks()).some(mark=>mark.type.name==='code')){
               const marks=view.state.storedMarks??$from.marks();
-              const space=view.state.schema.marks.typedSpace.create();
-              tr=view.state.tr.replaceWith(from,to,view.state.schema.text(' ',space.addToSet(marks))).scrollIntoView();
+              tr=view.state.tr.replaceWith(from,to,proseInput(view.state.schema,text,marks)).scrollIntoView();
             }else tr=insert();
             view.dispatch(tr);
           }
@@ -919,6 +919,7 @@ function numberedHeadings(doc){
     attrs.style=[
       '--tex-heading-align:'+style.align,
       '--tex-heading-size:'+style.size,
+      ...(style.baseline?['line-height:'+style.baseline]:[]),
       '--tex-heading-weight:'+style.weight,
       '--tex-heading-font-style:'+style.style,
       '--tex-heading-before:'+style.before,
@@ -1037,6 +1038,7 @@ export const PaperBehavior = Extension.create({
           default:null,
           parseHTML:element=>element.dataset.latexEnvironment==='alltt'?'alltt':
             /^(?:algorithm\*?|algorithmic|algorithm2e)$/.test(element.dataset.latexEnvironment??'')?element.dataset.latexEnvironment:
+            element.dataset.latexEnvironment==='sized-paragraphs'?'sized-paragraphs':
             textEnvironmentNames().includes(element.dataset.latexEnvironment)?element.dataset.latexEnvironment:null,
           renderHTML:({latexEnvironment})=>latexEnvironment?{'data-latex-environment':latexEnvironment}:{},
         },
@@ -1055,7 +1057,16 @@ export const PaperBehavior = Extension.create({
           parseHTML:element=>{
             try{const saved=JSON.parse(element.dataset.environmentSource??'null');return saved&&typeof saved.source==='string'&&Array.isArray(saved.parts)&&Number.isInteger(saved.count)?saved:null;}catch{return null;}
           },
-          renderHTML:({environmentSource})=>environmentSource?{'data-environment-source':JSON.stringify(environmentSource)}:{},
+          renderHTML:({environmentSource:saved})=>{
+            if(!saved)return {};
+            const attrs={'data-environment-source':JSON.stringify(saved)};
+            if(saved.name==='sized-paragraphs'&&Number.isFinite(saved.size)&&Number.isFinite(saved.baseline)){
+              const before=/^-?\d+(?:\.\d+)?(?:em|ex|pt)$/.test(saved.before)?saved.before:'0';
+              attrs.style='margin:'+before+' 0 0;padding:0;border:0;font-size:'+saved.size*96/72.27+
+                'px;--tex-line-height:'+saved.baseline*96/72.27+'px;font-weight:'+(saved.bold?700:400);
+            }
+            return attrs;
+          },
         },
         algorithmicSource:{
           default:null,
@@ -1949,6 +1960,29 @@ export const PaperBehavior = Extension.create({
             ? closeHistory(state.tr) : null;
         },
         props: {
+          transformPasted(slice,view,plain){
+            const {schema,selection:{$from,$to}}=view.state;
+            // Cross-file selections are owned by replaceProjectSelection,
+            // which needs the original single text node to keep the includes.
+            if(!plain || $from.parent.type.spec.code ||
+               ($from.index(0)!==$to.index(0) && $from.node(1)?.type.name==='projectRegion'))return slice;
+            const blocks=[];
+            slice.content.forEach(block=>{
+              if(block.type.name!=='paragraph' || !block.textContent.includes(' ')){
+                blocks.push(block);
+                return;
+              }
+              const children=[];
+              block.forEach(child=>{
+                if(child.isText){
+                  for(const part of proseInput(schema,child.text,child.marks))children.push(part);
+                }
+                else children.push(child);
+              });
+              blocks.push(block.copy(Fragment.fromArray(children)));
+            });
+            return new Slice(Fragment.fromArray(blocks),slice.openStart,slice.openEnd);
+          },
           // Turn a whole copied formula (MathLive writes "$$ … $$") into a
           // real node. Mixed clipboard text is left untouched so source
           // fidelity does not depend on guessing where math starts.
@@ -1969,8 +2003,13 @@ export const PaperBehavior = Extension.create({
               const leading = plain.slice(0, plain.length - plain.trimStart().length);
               const trailing = plain.slice(plain.trimEnd().length);
               if (/[\r\n]/.test(leading + trailing)) return false;
-              if (leading) nodes.unshift(view.state.schema.text(leading));
-              if (trailing) nodes.push(view.state.schema.text(trailing));
+              // A single clipboard separator next to a word already
+              // survives TeX parsing. Preserve its original spelling.
+              const {$from,$to}=view.state.selection;
+              const padding=(spaces,border)=>spaces===' ' && border && /\S/.test(border)
+                ? [view.state.schema.text(' ')] : proseInput(view.state.schema,spaces);
+              if (leading) nodes.unshift(...padding(leading,$from.nodeBefore?.text?.at(-1)));
+              if (trailing) nodes.push(...padding(trailing,$to.nodeAfter?.text?.[0]));
             }
             view.dispatch(view.state.tr
               .replaceSelection(new Slice(Fragment.fromArray(nodes), 0, 0))

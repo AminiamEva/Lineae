@@ -33,17 +33,12 @@ export function includeEmptyParagraphs(blocks,index,parsed,text,doc) {
       emptyPrefix:'',emptySuffix:parsed.end?eolAt(text,at-1):'',eol:eolAt(text,at),snapshot:JSON.stringify(tail)});
     return doc.content.length;
   }
-  if (!owner?.editable&&!owner?.tableCells&&!owner?.tikz) {
-    // The editor adds a typing paragraph after a terminal display or table.
-    // It owns no source bytes and must not make the preceding block editable.
-    if (!['mathBlock','table'].includes(doc.content[index-1]?.type)) return index;
-    const at=text.length-parsed.end.length;
-    blocks.push({from:at,to:at,index,count:tail.length,raw:'',editable:false,eol:eolAt(text,at),snapshot:JSON.stringify(tail)});
-    return doc.content.length;
-  }
-  // A heading or a closed list never owns the following typing line.
-  // Let sourceProjection assign it an insertion point between separators.
-  if(['heading','orderedList','bulletList'].includes(doc.content[index-1]?.type))return index;
+  // A trailing typing line isn't part of a preceding figure, table,
+  // column section or other closed block. Let sourceProjection assign
+  // it an independent insertion point, even for a protected predecessor.
+  // Editable displays, like prose, already map their trailing caret
+  // through the existing mixed-block writer (including equation labels).
+  if(!owner?.editable||!['paragraph','mathBlock'].includes(doc.content[index-1]?.type))return index;
   owner.count += tail.length;
   owner.snapshot = JSON.stringify(doc.content.slice(owner.index,owner.index + owner.count));
   return doc.content.length;

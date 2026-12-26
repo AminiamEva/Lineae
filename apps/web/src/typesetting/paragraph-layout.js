@@ -914,7 +914,9 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
       const dom=editor.view.nodeDOM(from),math=child.type.name==='math';
       // The live source editor is a full-width child of the atom. Only its
       // printed label participates in TeX line breaking.
-      const ink=child.type.name==='rawInline'?dom?.querySelector('[data-raw-inline-label]')??dom:dom;
+      const ink=child.type.name==='rawInline'
+        ? dom?.querySelector('[data-lua-document] [data-proof-ready] > .lua-atom-proof')??dom?.querySelector('[data-raw-inline-label]')??dom
+        : dom;
       const mathLayout=profile.engine==='xelatex'&&math&&!(options.cjkMath&&containsCjk(child.attrs.latex))
         ?xeMathLayout12(child.attrs.latex,parseFloat(style.fontSize),options.mathFont):null;
       let mathInk=null;

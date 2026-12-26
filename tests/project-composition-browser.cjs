@@ -35,7 +35,7 @@ const server=createServer(async(req,res)=>{
   assert.deepEqual(await page.locator('[data-file-path]').evaluateAll(nodes=>nodes.filter(n=>['a.tex','b.tex','c.tex','d.tex'].includes(n.dataset.filePath)).map(n=>n.dataset.filePath)),['a.tex','d.tex','b.tex','c.tex']);
   const child=page.locator('[data-file-path="b.tex"] p').first();
   assert.equal(await child.textContent(),'B child.');
-  await child.click();await page.keyboard.press('End');await page.keyboard.insertText(' EDIT');
+  await child.click();await page.keyboard.press('End');await page.keyboard.insertText(' EDIT   result');
   await page.locator('[data-source-mode=split]').click();
   await page.locator('[data-source-mode=body]').click();
   assert.match(await child.textContent(),/EDIT/);
@@ -47,6 +47,9 @@ const server=createServer(async(req,res)=>{
    const get=async name=>(await (await folder.getFileHandle(name)).getFile()).text();
    return {main:await get('main.tex'),b:await get('b.tex'),a:await get('a.tex')};
   });
+  // Re-parsing the child sees both a plain separator and explicit space
+  // commands. Their live typed marks must not block the next raw edit.
+  assert.ok(disk.b.includes('B child. EDIT'+'\\space{}'.repeat(3)+'result'));
   assert.match(disk.b,/B child\. EDIT/);assert.equal(disk.a,'A child.\n');assert.match(disk.main,/\\include\{b\}/);assert.ok(!disk.main.includes('EDIT'));
   const raw=page.locator('[data-file-path="b.tex"] pre[data-raw]');
   await raw.dblclick();

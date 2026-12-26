@@ -21,6 +21,7 @@ mod project_storage;
 mod project_state;
 mod project_owners;
 mod recent_files;
+mod sibling_images;
 #[cfg(target_os = "macos")]
 mod desktop_menu;
 #[cfg(desktop)]
@@ -649,6 +650,7 @@ pub fn run() {
             open_tex,
             open_recent_tex,
             read_tex,
+            sibling_images::attach_sibling_images,
             take_finder_document,
             set_document_title,
             enable_close_confirmation,
@@ -685,6 +687,7 @@ pub fn run() {
     let builder = builder.invoke_handler(tauri::generate_handler![
         open_tex,
         read_tex,
+        sibling_images::attach_sibling_images,
         pick_save_tex,
         write_tex,
         save_bytes,

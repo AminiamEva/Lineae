@@ -100,6 +100,10 @@ argument to longer text braces only the edited argument.
 
 - Typing a space in a paragraph/heading outside a code mark inserts a text node
   with the `typedSpace` mark. It is **not** an ordinary collapsible HTML space.
+- Bulk text insertion and plain-text paste also protect repeated and edge
+  spaces in prose, including text beside an inline formula. The clipboard
+  does not normalize whitespace already present in imported TeX or code.
+  See `tests/document-isolation.cjs`.
 - Serialization of a `typedSpace` text node replaces every space with
   `\space{}`; therefore N explicitly typed spaces serialize as
   `\space{}\space{}...` (N copies), matching the user-visible example.
@@ -643,6 +647,14 @@ expressions use read-only inline previews. Edit their original spelling in
 Source. A preview never adds delimiters to the file or guarantees that
 unwrapped math compiles. Literal commands such as `\verb` keep their text.
 
+In Lua Document mode, a converged rtex layout can supply the printed
+appearance of a read-only block or inline command. Only the atom changes.
+Surrounding text, formula fields and list labels stay in the editing DOM.
+An inline proof requires an unambiguous match on one printed row. When a
+new layout no longer identifies the atom, its own label returns. Opening
+its source still selects the original command, including its arguments.
+Covered by `tests/native-hybrid-baseline-browser.cjs --app`.
+
 ### 7.1 Insertion templates
 
 `\placeholder{}` is the editing-aid token used in these templates; it is
@@ -689,7 +701,12 @@ edited.
   matrix/aligned row.
   In a plain display, Backspace at the start of a line or Delete at the end
   of the preceding line rejoins content split with Enter during editing.
-  Authored arrays retain their cell boundaries and empty-row deletion rules.
+  The caret lands at the join. Merging the last break also removes the
+  generated wrapper, even with an empty leading or trailing row. Ownership
+  follows the display through undo/redo, field rebuilds and a Source refresh
+  with unchanged displays. It is not serialized to TeX. Reopened gathered
+  environments and authored arrays retain their cell boundaries and
+  empty-row deletion rules.
 - A new inline formula applies its default style without duplicating a
   pending fence. Typing `[a]` or `|x|` produces one pair.
 - From prose, unmodified vertical arrows cross adjacent formula paragraphs
@@ -1045,17 +1062,24 @@ Controls:
 
 ### Column sections
 
+- Imported mixed columns keep fixed figures, tables and adjacent prose editable. Unknown children retain their source locally. Editing prose must preserve neighboring float wrappers and indentation.
 - In Document, Layout → Columns → Apply to selection formats the touched
   top-level blocks. With a caret it formats the current block or changes
   the existing section. Select 2–20 equal columns, toggle last-page
   balancing, or choose 1 to unwrap a section and remove its standalone
-  column breaks. Imported sections with optional prefaces require Source
+  and inline column breaks, retaining comments. Imported sections with optional prefaces require Source
   for unwrapping. Column gap and separator thickness are document lengths
   in TeX points. Global one/two-column class options remain separate.
 - Within a section paragraph, Column break or Mod+Shift+Enter splits at
   the caret. Type into the next column, undo, redo and switch to Source.
   Preserve the adjacent math and table source and emit a standalone
   \columnbreak. Test at both ends and in the middle of a paragraph.
+- Backspace at the start of the next paragraph or Delete at the end
+  of the previous one removes the intervening column break and joins
+  the text at the caret. Test both directions, undo/redo, repeated Enter
+  and reopening the saved file. Other protected commands stay protected.
+- Hit-test the visible column, including trailing space on a wrapped row.
+  Unpaginated text must not extend the scroll range below the last page.
 - Keep floating objects and page breaks outside newly wrapped sections.
   Small fixed tables, display math and drawings can flow with the text.
   Check a partial first page followed by at least two full pages. The
@@ -1173,6 +1197,15 @@ model. MathLive's `\` palette offers math command completion and snippets
   display-style toggle, image crop, edit TikZ/CircuiTikZ, copy/cut/paste, and
   conversion of selected nonbreaking spaces to ordinary spaces (when
   applicable). Items are conditional on the current selection/node.
+- In lists, the contextual commands include indent, outdent and marker style.
+  Code blocks offer language selection where the source allows it. Tables,
+  columns, images and theorems link to their ribbon tools. Formula menus
+  insert fractions and roots at the current selection. The Math ribbon
+  exposes common operators and Greek letters directly and in its flyout.
+- Enter inside a plain tabular cell uses a local `\shortstack` for multiple
+  paragraphs. Empty rows retain a strut. A single paragraph needs no stack.
+  Simple l/c/r columns cannot contain a list environment. List shortcuts
+  there leave the marker text intact.
 - **Text float toolbar**: §3.
 - **Math float toolbar + matrix menu**: §7.3.
 - **Table hover**: select-table handle, insert-row-below `+`, insert-column-
@@ -1312,6 +1345,17 @@ Run the focused sequence(s), then the existing suites (at minimum):
    spaces, paragraph-edge spaces, Enter at middle/start/empty, repeated Enter
    (`\strut{}`/`\par`), hard break, Tab/Shift+Tab, `$`/`$$`/`\`/backtick
    sequences, mac `\,\comma`.
+   For a joined physical line in CJK text (#259), each inserted space
+   must add one visible space in Document, on reopening and in compiled
+   TeX. Preserve the original line ending and indentation. A percent sign
+   can suppress newly visible line glue, and explicit control spaces
+   prevent xeCJK from dropping the first user space.
+   In `tests/document-isolation.cjs`, edit text beside a protected call,
+   undo/redo, double-click the call, edit its source, switch views and
+   reopen. Check the exact occurrence in headings, lists, quotations,
+   centered text, table cells, shared `\par` blocks and inline math
+   paragraphs. Keep each label visible and hittable at both test widths.
+   Unbalanced commands and ambiguous source ranges stay protected.
 2. Marks: every mark toggle + clear + format painter + font/size/color +
    LaTeX style stack round-trip.
 3. Paragraphs/lists: heading levels/numbering/short title/label, alignment,

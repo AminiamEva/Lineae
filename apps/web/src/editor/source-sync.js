@@ -14,7 +14,7 @@ import {serializeTabbing} from '../../latex/tabbing.mjs';
 import {groupEnd,sourceStructure} from '../../latex/source-structure.mjs';
 import {inlineContent,restoreDefinitionMathEnvironments,definitionMathWrapperSpans} from '../../latex/blocks.mjs';
 import {headingAt} from '../../latex/headings.mjs';
-import {ensureMathAt,textCommands,ignoredInlineLayoutAt,expandStaticMacro} from '../../latex/inline.mjs';
+import {cjkJoin,ensureMathAt,textCommands,ignoredInlineLayoutAt,expandStaticMacro} from '../../latex/inline.mjs';
 import {inlineMathBody,withoutPlaceholders} from '../../latex/math-delimiters.mjs';
 import {parseImageBlock,serializeSourceFigure,tikzDrawingRanges} from '../../latex/images.mjs';
 import {serializeTextEnvironment} from '../../latex/text-environments.mjs';
@@ -74,6 +74,12 @@ function displayGapChange(block,nodes,text){
   const eol=eolAt(text,block.from),prefix=block.emptyPrefix??'',suffix=block.emptySuffix??'';
   let from=block.from;
   const before=text.slice(0,from);
+  // At the document trailer the display needs its own line, not another
+  // empty paragraph on either side. Reuse the existing line ending.
+  if(text.startsWith('\\end{document}',block.to)){
+    const insert=(before.endsWith(eol)?'':eol)+displayBlockBody(meaningful[0],eol)+eol;
+    return [{from,to:block.to,insert}];
+  }
   if(!prefix&&before.endsWith(eol+eol)&&!before.slice(0,-eol.length*2).trimEnd().endsWith('\\par')){
     from-=eol.length;
   }
@@ -92,7 +98,7 @@ export function importEditorBlocks(raw,options={}){
         return [{type:'raw',attrs:{source:raw,preview}}];
     }
   }
-  const nodes=importBlocks(raw,options);
+  const nodes=importBlocks(raw,{...options,isolateCommands});
   const [node]=nodes;
   if(nodes.length!==1 || !raw.includes('\\'))return nodes;
   if(node.type==='raw'){
@@ -125,8 +131,8 @@ export function importEditorBlocks(raw,options={}){
 
 // Recover the editable runs around self-contained calls. Never guess the
 // extent of a declaration, an environment, or an unbalanced argument.
-function isolateCommands(raw,options,attrs){
-  const text=raw.trim(),content=[];
+function isolateCommands(raw,options,attrs,depth=0){
+  const text=depth?raw:raw.trim(),content=[];
   let cursor=0;
   for(const token of sourceStructure(text)){
     if(token.index<cursor || !token.topLevel)continue;
@@ -140,9 +146,13 @@ function isolateCommands(raw,options,attrs){
       end=token.index+call.end;
     }else{
       if(text[end]==='*')end++;
+      // Control words may be followed by horizontal trivia. Keep it inside
+      // the protected spelling, without swallowing a comment or paragraph.
+      while(/[ \t]/.test(text[end]))end++;
       while(text[end]==='['){
         end=groupEnd(text,end);
         if(end<0)return null;
+        while(/[ \t]/.test(text[end]))end++;
       }
       if(text[end]!=='{')continue;
       while(text[end]==='{'){
@@ -155,19 +165,77 @@ function isolateCommands(raw,options,attrs){
     if(preview && !/^\\(?:mbox|hbox|textup|textmd|textnormal)$/.test(token.value))continue;
     const left=inlineContent(text.slice(cursor,token.index),false,options);
     if(!left)return null;
+    // A known font group is not itself opaque. Share its existing
+    // latexStyle wrapper across the editable runs and the protected call.
+    const font=!command && !preview && depth<16 && /^\\(textbf|textit|emph)\{/.exec(source);
+    if(font && groupEnd(source,font[0].length-1)===source.length &&
+       !options.environmentDefinitions?.commands?.has(font[1]) &&
+       !(font[1]==='emph'&&options.environmentDefinitions?.packages?.some(p=>p.name==='ulem'))){
+      const nested=isolateCommands(source.slice(font[0].length,-1),options,null,depth+1)?.[0].content;
+      if(nested){
+        const bold=font[1]==='textbf',name=bold?'textbf':'textit';
+        const type=bold?'bold':'italic';
+        const style={id:depth+':'+token.index,requiresMark:type,command:name,before:'\\'+name+'{',after:'}'};
+        content.push(...left);
+        for(const child of nested){
+          const stack=child.marks?.find(m=>m.type==='latexStyle')?.attrs.stack??[];
+          const marks=child.marks?.filter(m=>m.type!=='latexStyle')??[];
+          if(!marks.some(m=>m.type===type))marks.push({type});
+          marks.push({type:'latexStyle',attrs:{stack:[style,...stack]}});
+          content.push({...child,marks});
+        }
+        cursor=end;
+        continue;
+      }
+    }
     const label=preview?.every(n=>n.type==='text')?preview.map(n=>n.text).join(''):'';
     const formatted=call?packageCommandLabel(command,call):null;
     content.push(...left,{type:'rawInline',attrs:{source,label:formatted||label||source}});
     cursor=end;
   }
   if(!cursor)return null;
-  const tail=inlineContent(text.slice(cursor),false,{...options,paragraphEnd:true});
+  const tail=inlineContent(text.slice(cursor),false,{...options,paragraphEnd:depth===0});
   if(!tail)return null;
   content.push(...tail);
   if(!content.some(n=>n.type==='text'&&n.text.trim())&&!options.retainInline)return null;
   const paragraph={type:'paragraph',attrs,content};
   if(!proseSpelling(text,serialize(paragraph).slice(0,-2),content))return null;
   return [paragraph];
+}
+
+// Resolve by the model path, never by searching the document for a
+// command spelling. Adjacent cells and list items often contain duplicates.
+export function ownedInlineRange(block,ordinal,path,paragraph,index,options){
+  let raw=block.raw,offset=0;
+  const context={...options,isolateCommands};
+  // The terminal caret paragraph shares the table's owner but has no bytes.
+  if(block.count!==1 && !(block.tableCells && ordinal===0)){
+    const spans=new Map();
+    const nodes=importBlocks(raw,context,(node,from,to)=>spans.set(node,{from,to}));
+    const span=spans.get(nodes[ordinal]);
+    if(!span||nodes.length!==block.count)return null;
+    offset=span.from;
+    raw=raw.slice(span.from,span.to);
+  }
+  if(path.length){
+    const owner=JSON.parse(block.snapshot)[ordinal];
+    if(owner.type==='table'){
+      const [row,column,child]=path;
+      if(path.length!==3||child!==0||owner.content[row]?.content[column]?.content?.length!==1)return null;
+      const cell=tableCellRanges(raw,{compact:true})?.find(c=>c.row===row&&c.column===column);
+      if(!cell)return null;
+      offset+=cell.offset;
+      raw=cell.text;
+    }else{
+      const part=containerParagraphRanges(raw,0,options.environmentDefinitions,context)
+        .find(p=>p.container===owner.type&&p.path.length===path.length&&p.path.every((v,i)=>v===path[i]));
+      if(!part)return null;
+      offset+=part.from;
+      raw=part.text;
+    }
+  }
+  const range=inlineSourceRange(raw,paragraph,index);
+  return range&&{from:offset+range.from,to:offset+range.to};
 }
 
 export function inlineSourceRange(raw,paragraph,index){
@@ -183,8 +251,8 @@ export function inlineSourceRange(raw,paragraph,index){
 }
 
 function protectedCommands(nodes){
-  return nodes.flatMap(n=>n.type==='paragraph'||n.type==='heading' ? (n.content??[])
-    .filter(child=>child.type==='rawInline').map(child=>child.attrs.source) : []);
+  return nodes.flatMap(n=>n.type==='rawInline' ? [n.attrs.source] :
+    n.content?.length ? protectedCommands(n.content) : []);
 }
 
 // A single prefix/suffix diff can cross an unchanged command when both
@@ -781,7 +849,7 @@ function mappedProseChanges(block,before,after){
     if(!spelling)return null;
     const edits=patchSpelling({...block,from:0},next,spelling);
     const draft=edits&&applySourceRanges(block.raw,edits);
-    const [node,...rest]=draft?importBlocks(draft,{colors:block.colors}):[];
+    const [node,...rest]=draft?verifyParagraphs(block,draft):[];
     if(!node||rest.length||paragraphKey(node)!==paragraphKey(after))return null;
     return edits.map(e=>({...e,from:block.from+e.from,to:block.from+e.to}));
   }
@@ -791,6 +859,18 @@ function mappedProseChanges(block,before,after){
   }
   const spelling=proseSpelling(block.raw,old,before.content);
   if(!spelling)return scopedProseChange(block,before,[after]);
+  // A mark can split one PM leaf into three. Diff its spelling as one
+  // interval first: aligning the two outer runs independently can swallow
+  // an unrelated comment or a physical CJK line boundary.
+  if(spelling.comments.length && before.content.every(node=>node.type==='text'&&!node.marks?.length)){
+    const edits=patchSpelling({...block,from:0},next,spelling);
+    if(edits?.length===1){
+      const draft=applySourceRanges(block.raw,edits);
+      const [parsed,...rest]=draft?verifyParagraphs(block,draft):[];
+      if(parsed&&!rest.length&&paragraphKey(parsed)===paragraphKey(after))
+        return edits.map(e=>({...e,from:e.from+block.from,to:e.to+block.from}));
+    }
+  }
   const prior=block.protectedInline?commandSegments(before.content):before.content.map(serialize);
   const current=block.protectedInline?commandSegments(after.content??[]):(after.content??[]).map(serialize);
   const changes=[];
@@ -833,9 +913,12 @@ function mappedProseChanges(block,before,after){
 
 // After deleting the last surrounding word the same command would normally
 // open as a standalone block. Keep its inline identity while still editing it.
+function blockOptions({colors,environmentDefinitions,documentClass,engine,macroCommands}){
+  return {colors,environmentDefinitions,documentClass,engine,macroCommands};
+}
 function verifyParagraphs(block,raw){
-  return block.protectedInline?importEditorBlocks(raw,{colors:block.colors,retainInline:true,macroCommands:block.macroCommands}):
-    importBlocks(raw,{colors:block.colors});
+  const options=blockOptions(block);
+  return block.protectedInline?importEditorBlocks(raw,{...options,retainInline:true}):importBlocks(raw,options);
 }
 
 // Structural prose edits own only their changed canonical interval. Map its
@@ -1108,12 +1191,16 @@ function ownedBlockChange(projection,doc){
   let cursor=first.from;
   for(const owner of owners){
     const original=old.slice(owner.index,owner.index+owner.count);
-    if(owner.protectedInline||original.some(opaque)||
-       (!wrap&&(!owner.editable||normalized(owner.raw)!==normalized(original.map(sourceBlock).join(''))))||
+    const canonical=normalized(original.map(sourceBlock).join(''));
+    const quote=original.length===1 && original[0].type==='blockquote' &&
+      !original[0].attrs?.environmentSource &&
+      canonical.replace(/\n\n\\end\{quote\}$/,'\n\\end{quote}')===normalized(owner.raw);
+    if((!wrap&&(owner.protectedInline||original.some(opaque)||
+        (!quote&&(!owner.editable||normalized(owner.raw)!==canonical))))||
        !/^(?:\s|\\par(?![a-zA-Z]))*$/.test(text.slice(cursor,owner.from)))return null;
     cursor=owner.to;
   }
-  if(nodes.some(opaque))return null;
+  if(!wrap&&nodes.some(opaque))return null;
   const eol=eolAt(text,first.from);
   const env=list?.type==='orderedList'?'enumerate':'itemize';
   const body=wrap ? ['\\begin{'+env+'}',...owners.map(b=>'\\item '+b.raw.trim()),'\\end{'+env+'}'].join(eol)
@@ -1121,7 +1208,7 @@ function ownedBlockChange(projection,doc){
     : serialize({type:'doc',content:nodes},{explicitParagraphs:true}).trim().replace(/\r?\n/g,eol);
   const parsed=parseDocument(body,{fragment:true});
   if(!parsed)return null;
-  const imported=parsed.blocks.flatMap(raw=>importBlocks(raw,{colors:first.colors,environmentDefinitions:first.environmentDefinitions}));
+  const imported=parsed.blocks.flatMap(raw=>importEditorBlocks(raw,blockOptions(first)));
   const keys=list=>list.filter(n=>!typingGap(n)).map(n=>[n.type,normalized(sourceBlock(n))]);
   if(!same(keys(imported),keys(nodes)))return null;
   const [leading]=blockWhitespace(first.raw),[,trailing]=blockWhitespace(last.raw);
@@ -1162,6 +1249,24 @@ export function prepareSourceTransaction(projection,doc,{transaction,fragment=fa
   }
 }
 
+// A column break can own comments while TeX scans for its optional
+// priority. Keep them and terminate the final comment before joining text.
+function columnBreakComments(source,eol){
+  return (source.match(/%[^\r\n]*(?:\r\n?|\n|$)/g)??[])
+    .map(c=>/[\r\n]$/.test(c)?c:c+eol).join('');
+}
+
+function inlineColumnEdit(source,part,paragraph,index){
+  const atom=paragraph.content?.[index];
+  if(atom?.type!=='rawInline'||!isColumnBreakSource(atom.attrs.source))return null;
+  const raw=source.slice(part.from,part.to);
+  const span=inlineSourceRange(raw,paragraph,index);
+  if(!span||raw.slice(span.from,span.to)!==atom.attrs.source)return null;
+  const from=part.from+span.from,to=part.from+span.to;
+  const insert=columnBreakComments(atom.attrs.source,eolAt(source,from));
+  return {from,to,insert};
+}
+
 // Keep the original spelling of unrelated objects when a paragraph is
 // split inside a section. Offsets here belong to the current source, not
 // the possibly older multicolumnSource attached to the editor node.
@@ -1180,11 +1285,11 @@ function columnBodyChanges(block,prev,next){
   let i=0,end=prev.content.length,until=next.content.length;
   while(i<end&&i<until&&same(prev.content[i],next.content[i]))i++;
   while(end>i&&until>i&&same(prev.content[end-1],next.content[until-1])){end--;until--;}
-  // At the start or end of a paragraph, splitting leaves one complete
-  // paragraph unchanged. Anchor the insertion to that original paragraph.
-  if(i===end){
+  // Splitting or joining at a boundary leaves a whole paragraph intact.
+  // Include that neighbour so the separator is inserted or removed once.
+  if(i===end || i===until){
     if(prev.content[i-1]?.type==='paragraph')i--;
-    else if(prev.content[i]?.type==='paragraph'){end++;until++;}
+    else if(prev.content[end]?.type==='paragraph'){end++;until++;}
     else return null;
   }
   const first=data.parts.find(p=>p.index===i);
@@ -1195,17 +1300,36 @@ function columnBodyChanges(block,prev,next){
   const from=block.from+first.from;
   const eol=eolAt(block.raw,first.from);
   const spell=nodes=>nodes.map(n=>serialize(n).trim()).join(eol+eol);
-  if(spell(old)!==raw.trim()||!same(protectedCommands(old),protectedCommands(added)))return null;
+  if(!same(protectedCommands(old),protectedCommands(added)))return null;
   const insert=spell(added);
-  const check=importBlocks(block.raw.slice(0,first.from)+raw.replace(raw.trim(),()=>insert)+block.raw.slice(last.to))[0];
+  let edit;
+  if(spell(old)===raw.trim()){
+    [edit]=minimalChange(raw.trim(),insert,from+blockWhitespace(raw)[0].length);
+  }else if(old.length===3 && added.length===1 && old[1].type==='raw' &&
+      isColumnBreakSource(old[1].attrs.source) && first.count===1 && last.count===1){
+    // Joining across a break owns the separator, not the source spelling
+    // of either neighbour (which may include a macro or a comment).
+    edit={from:block.from+first.to,to:block.from+last.from,
+      insert:columnBreakComments(old[1].attrs.source,eol)};
+  }else if(old.length===1 && old[0].type==='paragraph'){
+    // Use the ordinary paragraph source map for comments and TeX line
+    // joins. Replacing the entire paragraph would discard hidden bytes.
+    const previous=serialize(old[0]).slice(0,-2);
+    const mapping=proseSpelling(raw,previous,old[0].content);
+    // A space before a trailing comment belongs to the paragraph.
+    const replacement=added.map(n=>n.type==='paragraph'?serialize(n).slice(0,-2):serialize(n).trim()).join(eol+eol);
+    if(mapping && previous!==replacement)edit=patchSpelling({raw,from},replacement,mapping,added.length>1)?.[0];
+  }
+  if(!edit)return null;
+  const check=importBlocks(block.raw.slice(0,edit.from-block.from)+edit.insert+block.raw.slice(edit.to-block.from))[0];
   if(check?.type!=='multiColumn'||check.content.length!==next.content.length||
       spell(check.content.slice(i,until))!==insert)return null;
-  return minimalChange(raw.trim(),insert,from+blockWhitespace(raw)[0].length);
+  return [edit];
 }
 
 // A column command changes section boundaries only. Splice the original
 // block ranges, including comments and table/figure spellings, verbatim.
-function columnChanges(projection,doc){
+function columnChanges(projection,doc,command){
   const {blocks,text}=projection;
   const before=blocks.flatMap(block=>JSON.parse(block.snapshot));
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
@@ -1225,17 +1349,58 @@ function columnChanges(projection,doc){
       const parsed=parseMulticolumn(first.raw);
       if(!parsed||first.count!==1)return null;
       if(node.type==='multiColumn'){
+        if(command?.section===index){
+          const {paragraph,inline}=command;
+          const owner=importBlocks(first.raw)[0]?.attrs?.multicolumnSource?.parts
+            .find(part=>part.index===paragraph&&part.count===1);
+          const edit=owner&&inlineColumnEdit(first.raw,owner,prev.content[paragraph],inline);
+          if(!edit)return null;
+          const updated=importBlocks(applySourceRanges(first.raw,[edit]))[0];
+          if(updated?.type!=='multiColumn'||!updated.content[paragraph]||!node.content[paragraph]||
+              serialize(updated.content[paragraph])!==serialize(node.content[paragraph]))return null;
+          changes.push({...edit,from:first.from+edit.from,to:first.from+edit.to});
+          index++;continue;
+        }
         if(!same(prev.content,node.content))return null;
         changes.push(...columnBodyChanges(first,prev,node));
         index++;continue;
       }
       if(parsed.preface!==null)return null;
+      // Inline breaks own the following TeX delimiter. Remove exactly those
+      // atoms, even if adjacent text runs coalesce when the section is lifted.
       const content=prev.content.filter(n=>n.type!=='raw'||!isColumnBreakSource(n.attrs.source));
-      if(!content.length||!same(content,doc.content.slice(i,i+content.length)))return null;
-      const body=parseDocument(parsed.body,{fragment:true});
+      if(!content.length)return null;
+      let inner=parsed.body;
+      const markers=protectedCommands(content).filter(isColumnBreakSource);
+      if(markers.length){
+        const data=importBlocks(first.raw)[0]?.attrs?.multicolumnSource;
+        if(!data)return null;
+        let removed=0;
+        for(const part of data.parts.slice().reverse()){
+          const [p]=part.nodes;
+          if(part.count!==1||p?.type!=='paragraph')continue;
+          for(let j=(p.content?.length??0)-1;j>=0;j--){
+            const atom=p.content[j];
+            if(atom.type!=='rawInline'||!isColumnBreakSource(atom.attrs.source))continue;
+            const edit=inlineColumnEdit(first.raw,part,p,j);
+            if(!edit)return null;
+            inner=inner.slice(0,edit.from-parsed.openTo)+edit.insert+inner.slice(edit.to-parsed.openTo);
+            removed++;
+          }
+        }
+        if(removed!==markers.length)return null;
+      }
+      const body=parseDocument(inner,{fragment:true});
       if(!body)return null;
-      const insert=body.blocks.filter((b,j)=>!isColumnBreakSource(b) &&
-        !(!b.trim() && isColumnBreakSource(body.blocks[j-1]))).join('').trim();
+      const insert=body.blocks.map((b,j)=>{
+        if(isColumnBreakSource(b))return columnBreakComments(b,eol);
+        return !b.trim() && isColumnBreakSource(body.blocks[j-1])?'':b;
+      }).join('').trim();
+      const after=doc.content.slice(i,i+content.length);
+      if(markers.length){
+        const restored=parseDocument(insert,{fragment:true})?.blocks.flatMap(raw=>raw.trim()?importBlocks(raw):[])??[];
+        if(restored.length!==after.length||!same(restored.map(n=>serialize(n)),after.map(n=>serialize(n))))return null;
+      }else if(!same(content,after))return null;
       changes.push({from:first.from+parsed.openFrom,to:first.from+parsed.closeTo,insert});
       index++;i+=content.length-1;
       continue;
@@ -1259,16 +1424,24 @@ function columnChanges(projection,doc){
 
 export function richSourceChanges(projection, doc, {editProse=false,transaction}={}) {
   if (!projection) return null;
-  // A structural edit may move a command to the next paragraph. Only a
-  // deliberate source edit may change the commands or their order.
-  if(projection.blocks.some(b=>b.protectedInline) &&
-     JSON.stringify(projection.blocks.flatMap(b=>b.protectedInline??[]))!==JSON.stringify(protectedCommands(doc.content)))return null;
+  const command=transaction?.getMeta?.('lineae-columns');
+  const columns=command || !transaction && (doc.content.some(n=>n.type==='multiColumn') ||
+    projection.blocks.some(b=>b.raw.includes('\\begin{multicols')));
+  // Only a verified column operation may remove a column marker. Never
+  // bypass protection for another command, including during a lift.
+  if(projection.blocks.some(b=>b.protectedInline)){
+    const before=projection.blocks.flatMap(b=>b.protectedInline??[]);
+    const after=protectedCommands(doc.content);
+    if(JSON.stringify(before)!==JSON.stringify(after)){
+      const other=items=>JSON.stringify(items.filter(source=>!isColumnBreakSource(source)));
+      return columns&&other(before)===other(after)?columnChanges(projection,doc,command):null;
+    }
+  }
   if(projection.editOrigin?.snapshot===JSON.stringify(doc))
     return minimalChange(projection.text,projection.editOrigin.text,0);
-  if(transaction?.getMeta?.('lineae-columns') || !transaction && (doc.content.some(n=>n.type==='multiColumn') ||
-      projection.blocks.some(b=>b.raw.includes('\\begin{multicols')))){
-    const columns=columnChanges(projection,doc);
-    if(columns)return columns;
+  if(columns){
+    const changes=columnChanges(projection,doc,command);
+    if(changes)return changes;
   }
   if (doc.content.length !== projection.count) {
     const before = projection.blocks.flatMap(block => JSON.parse(block.snapshot));
@@ -1280,6 +1453,15 @@ export function richSourceChanges(projection, doc, {editProse=false,transaction}
     let first=0, oldEnd=before.length, newEnd=doc.content.length;
     while(first<oldEnd && first<newEnd && same(before[first],doc.content[first])) first++;
     while(oldEnd>first && newEnd>first && same(before[oldEnd-1],doc.content[newEnd-1])) {oldEnd--;newEnd--;}
+    if(editProse&&oldEnd===first+1&&newEnd>first+1){
+      const owner=projection.blocks.find(b=>b.count>1&&b.index<=first&&first<b.index+b.count);
+      if(owner){
+        const delta=newEnd-oldEnd;
+        const split=groupedProseChanges(owner,before.slice(owner.index,owner.index+owner.count),
+          doc.content.slice(owner.index,owner.index+owner.count+delta),first-owner.index);
+        if(split)return split;
+      }
+    }
     const inserted=doc.content.slice(first,newEnd).filter(node=>!typingGap(node));
     if(inserted.length && before.slice(first,oldEnd).every(typingGap) &&
        inserted.every(node=>node.type==='paragraph' && !node.content?.length && node.attrs?.blankLine)){
@@ -1381,8 +1563,8 @@ export function richSourceChanges(projection, doc, {editProse=false,transaction}
       ?paragraphWrapperChanges(block,previous[0],nodes[0]):null;
     const grouped=editProse&&nodes.length>1
       ? groupedProseChanges(block,previous,nodes) : null;
-    const patch = typed ?? prose ?? grouped ?? style ?? structuredChanges(block,previous,nodes) ?? inlineMathRemovalChanges(block,nodes) ?? mathBodyChanges(block,nodes) ?? patchPlainTabular(block,nodes) ?? (block.editable ? patchBlock(block,nodes) :
-      headingTextChanges(block,nodes)??commentProseChanges(block,nodes)??inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??plainTableChanges(block,nodes)??tableFloatAttrChanges(block,nodes)??tikzFigureChanges(block,nodes)??
+    const patch = typed ?? prose ?? grouped ?? style ?? structuredChanges(block,previous,nodes) ?? inlineMathRemovalChanges(block,nodes) ?? mathBodyChanges(block,nodes) ?? plainTableChanges(block,nodes) ?? patchPlainTabular(block,nodes) ?? (block.editable ? patchBlock(block,nodes) :
+      headingTextChanges(block,nodes)??commentProseChanges(block,nodes)??inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??tableFloatAttrChanges(block,nodes)??tikzFigureChanges(block,nodes)??
       theoremParagraphChanges(block,nodes)??containerProseChanges(block,nodes)??patchIsolatedTables(block,nodes));
     if (!patch) return null;
     changes.push(...patch);
@@ -1749,6 +1931,7 @@ function tikzFigureChanges(block,nodes) {
 }
 
 function plainTableChanges(block,nodes) {
+  if(nodes[0]?.type!=='table')return null;
   const previous=JSON.parse(block.snapshot);
   const [before]=previous,[after]=nodes;
   if(before?.type!=='table'||after?.type!=='table'||nodes.length!==previous.length)return null;
@@ -1781,10 +1964,26 @@ function plainTableChanges(block,nodes) {
     const next=read(nextCell), at=block.from+offset;
     const paragraph=oldCell?.content?.length===1&&nextCell?.content?.length===1&&oldCell.content[0];
     const updated=paragraph?[nextCell.content[0]]:null;
-    const region=paragraph?{raw:text,from:at,count:1,snapshot:JSON.stringify([paragraph])}:null;
+    const region=paragraph?{...blockOptions(block),raw:text,from:at,count:1,snapshot:JSON.stringify([paragraph]),
+      protectedInline:protectedCommands([paragraph]).length>0}:null;
     // Only plain tabular (bare or floated) owns all the inline source.
     // Package-specific cells may have a separately protected prefix/ending.
     const tabular=before.attrs.atomicTabular||before.attrs.floatSource?.tabularLength;
+    if(tabular && (oldCell?.content?.length>1||nextCell?.content?.length>1) &&
+       oldCell?.content?.every(n=>n.type==='paragraph')&&nextCell?.content?.every(n=>n.type==='paragraph')&&
+       serialize(oldCell,{stackCell:text.startsWith('\\shortstack{')})===text){
+      // A local split owns only this cell. Preserve the physical paragraphs
+      // of an existing merge when editing its text or splitting the span.
+      const options={stackCell:text.startsWith('\\shortstack{')||nextCell.content.length>oldCell.content.length};
+      const replacement=serialize(nextCell,options);
+      const candidate=block.raw.slice(0,offset)+replacement+block.raw.slice(offset+text.length);
+      const [table]=importEditorBlocks(candidate,blockOptions(block));
+      const cell=table?.content?.[row]?.content?.[column];
+      if(!cell||cell.content?.length!==nextCell.content.length||serialize(cell,options)!==replacement)return null;
+      patches.push(...minimalChange(text,replacement,at));
+      restored[0].content[row].content[column].content=oldCell.content;
+      continue;
+    }
     const patch=read(oldCell)===text&&next!==null&&!/[\\{}$%&#_^~\r\n]/.test(next)&&next===next.trim()
       ?minimalChange(text,next,at):patchInlineMath(text,oldCell,nextCell,at)??(region&&
         ((tabular?mappedProseChanges(region,paragraph,updated[0]):null)??
@@ -1964,9 +2163,8 @@ function algorithmicNodeChanges(blockFrom, before, after,
 // Explicit TeX paragraph breaks and adjacent layout commands can share one
 // source block. Use the importer's exact paragraph spans to protect inline
 // atoms while editing the text next to them.
-function groupedProseChanges(block,before,after) {
-  const options={colors:block.colors,environmentDefinitions:block.environmentDefinitions,
-    engine:block.engine,documentClass:block.documentClass,macroCommands:block.macroCommands};
+function groupedProseChanges(block,before,after,splitAt=-1) {
+  const options={...blockOptions(block),isolateCommands};
   const ranges=new Map();
   const read=()=>importBlocks(block.raw,options,(node,from,to,projection)=>ranges.set(node,{from,to,projection}));
   const matches=(actual,expected)=>actual.length===expected.length &&
@@ -1984,13 +2182,31 @@ function groupedProseChanges(block,before,after) {
   }
   const changes=[];
   for(const [i,node] of original.entries()){
-    if(JSON.stringify(before[i])===JSON.stringify(after[i]))continue;
+    if(splitAt>=0 && i!==splitAt || JSON.stringify(before[i])===JSON.stringify(after[i]))continue;
     const range=ranges.get(node);
-    if(!range||node.type!==after[i]?.type)return null;
+    if(!range)return null;
     const region={raw:range.projection?.body??block.raw.slice(range.from,range.to),text:block.text,from:block.from+range.from,count:1,
-      colors:block.colors,protectedInline:protectedCommands([before[i]])};
+      ...options,protectedInline:protectedCommands([before[i]]).length>0};
+    // A mid-paragraph float is a sibling of the paragraph in Document.
+    // Wrapping the text must not turn the float into a list item.
+    const list=after[i],floats=range.projection?.floats;
+    if(floats?.length && ['orderedList','bulletList'].includes(list?.type)){
+      const items=list.content;
+      if(items?.length!==1||items[0].content?.length!==1||
+         !matches(items[0].content,[before[i]])||!matches(before.slice(i+1),after.slice(i+1)))return null;
+      const env=list.type==='orderedList'?'enumerate':'itemize',eol=eolAt(block.text??block.raw,region.from);
+      const body=['\\begin{'+env+'}','\\item '+region.raw.trimEnd(),'\\end{'+env+'}',
+        ...floats.map(f=>block.raw.slice(range.from+f.from,range.from+f.to))].join(eol);
+      const raw=block.raw.slice(range.from,range.to);
+      changes.push(...minimalChange(raw,body+blockWhitespace(raw)[1],region.from));
+      continue;
+    }
     let edits;
-    if(node.type==='paragraph'){
+    if(i===splitAt){
+      region.snapshot=JSON.stringify([before[i]]);
+      edits=paragraphSplitChange({text:block.text??block.raw},region,before[i],
+        after.slice(i,i+1+after.length-before.length),true);
+    }else if(node.type==='paragraph'){
       edits=typedProseChange(region,before[i],after[i])??mappedProseChanges(region,before[i],after[i]);
     }else if(node.type==='table'||node.type==='documentImage'){
       region.snapshot=JSON.stringify([before[i]]);
@@ -2015,7 +2231,10 @@ function groupedProseChanges(block,before,after) {
   }
   const draft=applySourceRanges(block.raw,changes.map(({from,to,insert})=>
     ({from:from-block.from,to:to-block.from,insert})));
-  return draft!==null && matches(importBlocks(draft,options),after)?changes:null;
+  if(draft===null)return null;
+  const parsed=splitAt<0&&after.every((n,i)=>n.type===before[i]?.type)?importBlocks(draft,options):
+    parseDocument(draft,{fragment:true})?.blocks.flatMap(raw=>importBlocks(raw,options));
+  return parsed&&matches(parsed,after)?changes:null;
 }
 
 function containerProseChanges(block,nodes) {
@@ -2075,13 +2294,14 @@ function containerProseChanges(block,nodes) {
     }
   }
   const at=(node,path)=>path.reduce((parent,index)=>parent?.content?.[index],node);
-  for(const {from,text,container,path} of containerParagraphRanges(block.raw,0,block.environmentDefinitions)){
+  for(const {from,text,container,path} of containerParagraphRanges(block.raw,0,block.environmentDefinitions,{...blockOptions(block),isolateCommands})){
     if(container!==previous.type)continue;
     const before=at(previous,path),after=at(current,path);
     if(JSON.stringify(before)===JSON.stringify(after))continue;
     const next=plainParagraphText(after);
     const start=block.from+from;
-    const region={raw:text,from:start,count:1,snapshot:JSON.stringify([before])};
+    const region={...blockOptions(block),raw:text,from:start,count:1,snapshot:JSON.stringify([before]),
+      protectedInline:before&&protectedCommands([before]).length>0};
     const edits=plainParagraphText(before)===text&&next&&next===next.trim()&&!/[\\{}$%&#_^~\r\n]/.test(next)
       ?minimalChange(text,next,start)
       :inlineMathChanges(region,[after])??markedInlineProseChanges(region,[after])??typedProseChange(region,before,after)??mappedProseChanges(region,before,after);
@@ -2237,7 +2457,11 @@ function mathBodyChanges(block,nodes) {
   // It has no source bytes and cannot invalidate an otherwise exact math edit.
   if(!nodes.slice(1).every((node,index)=>node.type==='paragraph'&&!node.content?.length&&
       JSON.stringify(node)===JSON.stringify(previous[index+1])))return null;
-  const before=previous[0],after=nodes[0];
+  const before=previous[0],current=nodes[0];
+  // Editing provenance travels in the same history step as the LaTeX.
+  // It has no bytes of its own and cannot authorize a change to other attrs.
+  const after=before.attrs.splitDisplay===current.attrs.splitDisplay ? current :
+    {...current,attrs:{...current.attrs,splitDisplay:before.attrs.splitDisplay}};
   if(before.attrs?.mathWrappers?.length){
     if(JSON.stringify({...after,attrs:{...after.attrs,latex:before.attrs.latex}})!==JSON.stringify(before))return null;
     return definitionMathBodyChanges(block,before,after);
@@ -2436,7 +2660,26 @@ function patchSpelling(block,body,spelling,split=false,hunk){
   if(split)for(const mark of wrappers){
     if(mark.from<=a&&a<=mark.to)insert=insert.replaceAll(mark.canonical+'{',mark.command+'{');
   }
-  return [{from:block.from+a,to:block.from+b,insert:old.slice(from,patch.from)+insert+old.slice(patch.to,to)}];
+  insert=old.slice(from,patch.from)+insert+old.slice(patch.to,to);
+  // A physical CJK join is invisible only while both neighbours are CJK.
+  // Keep the original line end inert if an edit puts a command (including
+  // \space{}), Latin text or punctuation on either side of it.
+  let left=a;
+  for(const gap of comments){
+    if(gap.to!==a && gap.from!==b)continue;
+    const trivia=block.raw.slice(gap.from,gap.to);
+    if(!/^[ \t]*(?:\r\n?|\n)[ \t]*$/.test(trivia))continue;
+    const before=block.raw.slice(Math.max(0,gap.from-2),gap.from);
+    const after=block.raw.slice(gap.to,gap.to+2);
+    const lhs=gap.from===b?(block.raw.slice(Math.max(0,a-2),a)+insert).slice(-2):before;
+    const rhs=gap.to===a?(insert+block.raw.slice(b,b+2)).slice(0,2):after;
+    if(cjkJoin(lhs,rhs))continue;
+    if(gap.to===a){
+      left=gap.from;
+      insert='%'+trivia+insert;
+    }else insert+='%';
+  }
+  return [{from:block.from+left,to:block.from+b,insert}];
 }
 
 function patchBlock(block,nodes) {
@@ -2490,7 +2733,7 @@ function patchBlock(block,nodes) {
       ? nodes.filter(node=>!typingGap(node)).map(node=>node.type==='mathBlock'?displayBlockBody(node,editEol)+'\n\n':sourceBlock(node)).join('').trim()
       : nodes.filter(node=>!node.attrs?.indentLevel||!typingGap(node)).map(sourceBlock).join('').trim();
     if(!parsed)return null;
-    const imported=parsed.blocks.flatMap(raw=>importBlocks(raw,{colors:block.colors}));
+    const imported=parsed.blocks.flatMap(raw=>importBlocks(raw,blockOptions(block)));
     if(imported.map(serialize).join('').trim()!==expected){
       // Imported graphics retain their original spelling without the paragraph
       // separator emitted by a new image. Verify each block independently.

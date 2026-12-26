@@ -654,6 +654,12 @@ export function parseTableFloat(source,{types=null,sideways=false,withNote=false
       const nameEnd=token.kind==='definition'?token.index+token.value.length:token.end;
       const first=argument(body,skipTrivia(body,nameEnd));
       const second=first&&argument(body,skipTrivia(body,first.end));
+      if(second&&token.value==='\\setlength'&&first.value.trim()==='\\tabcolsep'&&
+          /^\d+(?:\.\d+)?pt$/.test(second.value.trim())){
+        result.tabcolsep=parseFloat(second.value)*96/72.27;
+        cursor=second.end;
+        continue;
+      }
       if(second && first.value.trim()==='\\arraystretch') {
         const tail=/^(?:\r\n|\r|\n)[ \t]*/.exec(body.slice(second.end))?.[0];
         result.commands.push({command:'arraystretch',from:token.index,to:second.end+(tail?.length??0)});

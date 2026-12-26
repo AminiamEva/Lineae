@@ -377,8 +377,14 @@ function deleteMathRange(field, range, backward) {
 
 // Only plain display formulas split with Enter own editable line breaks.
 // Authored arrays and alignment cells have structural boundaries instead.
-const splitDisplays=new WeakSet();
-function eraseMathObject(field, backward) {
+// ProseMirror owns the distinction. MathLive recreates array atoms on
+// setValue, reconfiguration and history replay.
+function splitRows(model) {
+  const array=model.root.body?.[1];
+  return model.root.body?.length===2 && array?.environmentName==='gathered' &&
+    array.colCount===1 ? array : null;
+}
+function eraseMathObject(field, backward, splitDisplay) {
   const model=field._mathfield?.model;
   if (!model || emptyMath(field.value)) return false;
   const ranges=field.selection.ranges;
@@ -397,18 +403,10 @@ function eraseMathObject(field, backward) {
     const emptyRow=array.rows[row].every(cell=>!cell ||
       cell.every(atom=>atom.type==='first'||atom.type==='placeholder'));
     const multiline=/^(?:align(?:at|ed)?|flalign|gather(?:ed)?|multline|eqnarray|split|lines)\*?$/.test(array.environmentName??'');
-    if (multiline && emptyRow && array.rowCount>1) {
-      const before=array.rows[row-1]?.filter(Boolean).at(-1)?.at(-1);
-      const after=array.rows[row+1]?.find(Boolean)?.[0];
-      const destination=backward ? before??after : after??before;
-      const inputType=backward?'deleteContentBackward':'deleteContentForward';
-      if (!model.contentWillChange({inputType})) return true;
-      model.deferNotifications({content:true,selection:true,type:inputType},()=>{
-        array.removeRow(row);
-        field.position=model.offsetOf(destination);
-      });
-      field._mathfield.snapshot();
-    } else if (splitDisplays.has(array) && array.colCount===1 &&
+    // A generated empty line has a real boundary in either direction.
+    // Only the authored-array path removes an entire empty row.
+    const generated=splitDisplay && splitRows(model)===array;
+    if (generated &&
         (backward ? row>0 : row+1<array.rowCount)) {
       const upper=backward?row-1:row;
       const left=array.getCell(upper,0),right=array.getCell(upper+1,0);
@@ -426,6 +424,17 @@ function eraseMathObject(field, backward) {
           array.setCell(upper,0,joined);
           field.position=model.offsetOf(array.getCell(upper,0)[left.length-1]);
         }
+      });
+      field._mathfield.snapshot();
+    } else if (!generated && multiline && emptyRow && array.rowCount>1) {
+      const before=array.rows[row-1]?.filter(Boolean).at(-1)?.at(-1);
+      const after=array.rows[row+1]?.find(Boolean)?.[0];
+      const destination=backward ? before??after : after??before;
+      const inputType=backward?'deleteContentBackward':'deleteContentForward';
+      if (!model.contentWillChange({inputType})) return true;
+      model.deferNotifications({content:true,selection:true,type:inputType},()=>{
+        array.removeRow(row);
+        field.position=model.offsetOf(destination);
       });
       field._mathfield.snapshot();
     } else {
@@ -705,15 +714,22 @@ const arrowTurns = {
 const caretCollapsed = field => field.selection.ranges.every(([start,end]) => start === end);
 const emptyMath = value => !value || /^[\s{]*\\displaystyle[\s{}]*$/.test(value);
 
-function addDisplayLine(field) {
+function addDisplayLine(field, splitDisplay, startSplit) {
   const model = field._mathfield?.model;
   if (!model) return;
+  // Arrowing out of the last cell leaves the caret on the array atom.
+  // Re-enter its edge instead of wrapping an entire gathered in another.
+  const rows=splitDisplay && splitRows(model);
+  if(rows && caretCollapsed(field)){
+    const at=model.at(field.position);
+    if(at===rows)field.position=model.offsetOf(rows.getCell(rows.rowCount-1,0).at(-1));
+    else if(at===rows.leftSibling)field.position=model.offsetOf(rows.getCell(0,0)[0]);
+  }
   for (let atom = model.at(field.position); atom; atom = atom.parent) {
     if (atom.type !== 'array') continue;
-    if (/^(?:align(?:at|ed)?|flalign|gather(?:ed)?|multline|eqnarray)\*?$/.test(atom.environmentName ?? '')) {
-      field.executeCommand('addRowAfter');
-      return;
-    }
+    // Respect the innermost matrix as well as alignment environments.
+    field.executeCommand('addRowAfter');
+    return;
   }
   const value=field.value;
   const caret=model.at(field.position);
@@ -722,13 +738,12 @@ function addDisplayLine(field) {
   const after=split ? field.getValue(field.position,field.lastOffset) : '';
   // Empty rows use the same baseline-anchored cell hint as addRowAfter.
   // A placeholder glyph has a different advance and shifts the empty-row caret.
+  startSplit();
   assignFieldValue(field,'\\begin{gathered}'+before+'\\\\'+after+'\\end{gathered}');
   const updated=field._mathfield?.model;
   for(let i=0;i<=field.lastOffset;i++) {
     const atom=updated?.at(i);
-    if(atom?.type==='first' && Array.isArray(atom.parentBranch) && atom.parentBranch[0]===1) {
-      if(atom.parent.parent===updated.root && atom.parent.environmentName==='gathered')
-        splitDisplays.add(atom.parent);
+    if(atom?.type==='first' && atom.parent===splitRows(updated) && atom.parentBranch[0]===1) {
       field.position=i; break;
     }
   }
@@ -1006,7 +1021,6 @@ export const MathNode = Node.create({
         if(!same)return;
         const {ranges,direction}=field.selection;
         historySelections.set(node.attrs.latex,{paths:ranges.map(range=>range.map(offset=>mathPositionPath(model,offset))),direction,
-          splitDisplay:splitDisplays.has(model.root.body[1]),
           ...(numberedAlign?{value:field.value}:{})});
         if(historySelections.size>64)historySelections.delete(historySelections.keys().next().value);
       }
@@ -1020,8 +1034,6 @@ export const MathNode = Node.create({
         try {
           const model=field._mathfield?.model;
           if(field.isConnected&&selection&&model){
-            if(selection.splitDisplay && model.root.body[1]?.environmentName==='gathered')
-              splitDisplays.add(model.root.body[1]);
             const ranges=selection.paths.map(path=>path.map(endpoint=>mathOffsetAtPath(model,endpoint)));
             if(ranges.every(range=>range.every(offset=>offset>=0&&offset<=field.lastOffset))){
               field.selection={ranges,direction:selection.direction};
@@ -1068,7 +1080,13 @@ export const MathNode = Node.create({
       let pointerFocus = 0;
       let leftDuringFocus = false;
       let scriptCleanupQueued = false;
-      let lastFieldValue;
+      let lastFieldValue, creatingRows=false;
+      function enterLine() {
+        if(!node.isBlock)return;
+        field.focus();
+        try { addDisplayLine(field,node.attrs.splitDisplay,()=>{creatingRows=true;}); }
+        finally { creatingRows=false; }
+      }
       function commitField() {
         if (!field.isConnected || !field._mathfield || alphabet?.aliasProjection) return;
         const position = getPos();
@@ -1153,8 +1171,12 @@ export const MathNode = Node.create({
         }
         fieldSpelling.set(field, {latex, value});
         // Updating the atom's attribute keeps its mapped decorations and focused field.
-        editor.view.dispatch(editor.state.tr.setNodeAttribute(position, 'latex', latex)
-          .setMeta('lineae-math-field-input', true));
+        const tr=editor.state.tr.setNodeAttribute(position, 'latex', latex);
+        if(node.isBlock){
+          const split=Boolean((creatingRows||node.attrs.splitDisplay) && splitRows(field._mathfield.model));
+          if(split!==node.attrs.splitDisplay)tr.setNodeAttribute(position,'splitDisplay',split);
+        }
+        editor.view.dispatch(tr.setMeta('lineae-math-field-input', true));
         rememberSelection();
       }
       function flushField() {
@@ -1318,7 +1340,7 @@ export const MathNode = Node.create({
       field.addEventListener('lineae-flush-math-input', flushField);
       let leavingStructure = false;
       field.addEventListener('lineae-leave-formula',()=>finish(false));
-      field.addEventListener('lineae-math-newline',()=>{if(node.isBlock){field.focus();addDisplayLine(field);}});
+      field.addEventListener('lineae-math-newline',enterLine);
       field.addEventListener('lineae-leave-math-environment', () => {
         leavingStructure = true;
         try { if (leaveEnvironment(field)) clearEmptyScripts(field); }
@@ -1347,12 +1369,12 @@ export const MathNode = Node.create({
           }
         } else if(command==='enterLine') {
           if(!node.isBlock)return;
-          field.focus();addDisplayLine(field);
+          enterLine();
         } else if(command==='eraseObject') {
           // Let replacement undo and deletion of an entirely empty field
           // continue through keydown.
           if(replacedOperator)return;
-          if(!eraseMathObject(field,backward))return;
+          if(!eraseMathObject(field,backward,node.attrs.splitDisplay))return;
         } else return;
         event.detail.handled=true;
       });
@@ -1643,7 +1665,7 @@ export const MathNode = Node.create({
 export const MathBlock = MathNode.extend({
   name: 'mathBlock',
   addAttributes() {
-    return {...this.parent(), labelSource:{default:null,rendered:false}, labelBefore:{default:false,rendered:false},
+    return {...this.parent(), splitDisplay:{default:false,rendered:false}, labelSource:{default:null,rendered:false}, labelBefore:{default:false,rendered:false},
       mathWrappers:{default:null,rendered:false}, mathWrapperRoot:{default:null,rendered:false},
       mathArrayColumnSep:{default:null,rendered:false}};
   },

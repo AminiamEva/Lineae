@@ -1,7 +1,34 @@
 import {referenceTarget} from './include-operations.mjs';
+import {serialize} from '../editor/latex-codec.js';
+import {Fragment} from '@tiptap/pm/model';
 import {TextSelection} from '@tiptap/pm/state';
 import {Transform} from '@tiptap/pm/transform';
 import {composeProject,projectDocumentEdits,projectImportContextCurrent,regionProjection} from './include-document.mjs';
+
+// A live typed space may reopen as an ordinary separator, \space{} or
+// a control space. Compare only that provenance differently, and only
+// when the entire textblock also writes exactly the same TeX.
+function withoutSpaceOrigin(block){
+  return Fragment.fromArray(block.content.content.map(child=>{
+    if(!child.isText || !/^ +$/.test(child.text))return child;
+    return child.mark(child.marks.filter(mark=>{
+      if(mark.type.name==='typedSpace')return false;
+      if(mark.type.name==='textCommand' && mark.attrs.name==='space')return false;
+      const stack=mark.type.name==='latexStyle' && mark.attrs.stack;
+      return !(stack?.length===1 && stack[0].command==='controlSpace');
+    }));
+  }));
+}
+
+function sameProjectContent(parsed,live){
+  if(parsed.eq(live))return true;
+  if(!parsed.sameMarkup(live) || parsed.isLeaf)return false;
+  if(parsed.isTextblock)return live.content.content.some(child=>child.marks.some(m=>m.type.name==='typedSpace')) &&
+    withoutSpaceOrigin(parsed).eq(withoutSpaceOrigin(live)) &&
+    serialize(parsed.toJSON())===serialize(live.toJSON());
+  return parsed.childCount===live.childCount &&
+    parsed.content.content.every((child,i)=>sameProjectContent(child,live.child(i)));
+}
 
 export class ProjectDocumentSession {
   #composition = null;
@@ -165,7 +192,7 @@ export class ProjectDocumentSession {
     for(const [index,region] of next.regions.entries()){
       const node=document.child(index);
       if(region.id!==current.regions[index].id||region.path!==node.attrs.path||
-        !document.type.schema.nodeFromJSON(next.content[index]).eq(node))return null;
+        !sameProjectContent(document.type.schema.nodeFromJSON(next.content[index]),node))return null;
     }
     return next;
   }

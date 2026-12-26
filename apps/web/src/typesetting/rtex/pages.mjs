@@ -700,7 +700,25 @@ export function installNativePages({host,previewEmptyRoots,getFont,getTypeOneFon
         const unit=CSS_PER_SP*density;
         const painter=new Painter(canvas.getContext('2d'),[unit,0,0,unit,-box.x*dl.page_width*unit,-box.y*dl.page_height*unit],fonts,images);
         for(const line of lines)painter.draw(dl,line.items);
-        canvases.push(canvas);
+        if(box.crop){
+          // Transformed glyphs and tabular cells don't have their own row
+          // bounds. Measure just their isolated native ink, never the page.
+          const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
+          const pixels=ctx.getImageData(0,0,w,h).data;
+          let left=w,right=0,top=h,bottom=0;
+          for(let i=3;i<pixels.length;i+=4){
+            if(!pixels[i])continue;
+            const x=(i>>2)%w,y=Math.floor((i>>2)/w);
+            left=Math.min(left,x);right=Math.max(right,x+1);
+            top=Math.min(top,y);bottom=Math.max(bottom,y+1);
+          }
+          if(bottom<=top)break;
+          const crop=document.createElement('canvas');
+          sizePageCanvas(crop,(right-left)/density,(bottom-top)/density,density);
+          crop.getContext('2d').drawImage(canvas,-left,-top);
+          box.baseline+=(h-bottom)/density;
+          canvases.push(crop);
+        }else canvases.push(canvas);
       }
       if(canvases.length===boxes.length)prepared.set(element,canvases);
     }

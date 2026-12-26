@@ -1,6 +1,7 @@
 // rtex placement IDs refer to source spans. Display-list line.par and line.unit
 // belong to the output routine and are deliberately never treated as source IDs.
 const ligatures = new Map([...'\uFB00\uFB01\uFB02\uFB03\uFB04\uFB05\uFB06'].map((c,i) => [c,['ff','fi','fl','ffi','ffl','st','st'][i]]));
+export const glyphText=char=>ligatures.get(char)??char;
 const space = c => Boolean(c && /\s/u.test(c));
 const segmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
 
@@ -20,7 +21,7 @@ function rowGeometry(record, page, blankLine) {
       const start=(x+dx)/w,end=(x+dx+advance)/w;
       left=Math.min(left,start,end);right=Math.max(right,start,end);
       const char=Number.isInteger(code)&&code>=0&&code<=0x10ffff ? String.fromCodePoint(code) : '';
-      glyphs.push({char:ligatures.get(char)??char,left:start,right:end,y:(y+dy)/h});
+      glyphs.push({char:glyphText(char),left:start,right:end,y:(y+dy)/h});
     } else if (item[0]==='r') {
       left=Math.min(left,(item[1]+dx)/w);right=Math.max(right,(item[1]+dx+item[3])/w);
       rules.push({left:(item[1]+dx)/w,top:(item[2]+dy)/h,right:(item[1]+dx+item[3])/w,bottom:(item[2]+dy+item[4])/h});

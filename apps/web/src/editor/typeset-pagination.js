@@ -604,7 +604,11 @@ function measureMulticolumnContent(editor, element, pageRect, zoom) {
       const margin=parseFloat(getComputedStyle(children[childIndex]).marginTop);
       if(skip && Math.abs(margin-skip[0]*pt)<.1)gap=Math.max(0,gap-skip[1]*pt);
     }
-    lines.push({...line, gap, breakBefore: pendingBreak, childIndex,
+    const child=children[childIndex];
+    const caption=child.matches('.table-caption-widget');
+    const owner=caption?child.nextElementSibling:child;
+    const fullWidth=blockLevel&&Boolean(owner?.matches('[data-float-environment$="*"],[data-float-starred="true"],.tableWrapper:has(table[data-float-environment$="*"])'));
+    lines.push({...line, gap, fullWidth,keepWithNext:caption||line.keepWithNext,breakBefore: pendingBreak, childIndex,
       blockLevel, inkOffset, position: line.position ?? null});
     pendingBreak = false;
   };
@@ -2571,9 +2575,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     let listLayouts=null;
     const doubleColumn=kernelLayout&&profile.pageLayout.twocolumn&&profile.classSizeAuthoritative;
     const multicolZoom=layoutScale(page);
-    const multicolTextWidth=profile.pageLayout?.textWidth
-      ?profile.pageLayout.textWidth*96/72.27
-      :editable.getBoundingClientRect().width/multicolZoom;
+    let multicolTextWidth;
     const multicolEmPx=parseFloat(getComputedStyle(editable).fontSize)||10*96/72.27;
     const multicolConfig=readMulticolumnConfiguration(paragraphPreamble,{emPx:multicolEmPx});
     const multicolBlocks=new Map();
@@ -2587,8 +2589,14 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         ?readMulticolumnConfiguration(paragraphPreamble+'\n'+layoutBody.slice(0,at),{emPx:multicolEmPx})
         :multicolConfig;
       const count=Math.max(1,Number(element.dataset.multicolCount??element.dataset.multicol)||2);
+      // The class measure can still be the article default after geometry
+      // has resized the editor. Measure once, before applying column styles.
+      multicolTextWidth??=editable.getBoundingClientRect().width/multicolZoom
+        ||profile.pageLayout?.textWidth*96/72.27||1;
       const columnWidth=Math.max(1,(multicolTextWidth-(count-1)*config.px.columnsep)/count);
       const override=element.dataset.multicolumnPremulticols??null;
+      const wide=':is([data-float-environment$="*"],[data-float-starred="true"],.tableWrapper:has(table[data-float-environment$="*"]))';
+      baseRules.push(multicolSelector(index)+' > :is('+wide+',.table-caption-widget:has(+ '+wide+')){width:var(--multicol-text-width);max-width:none}');
       multicolBlocks.set(element,{index,count,columnWidth,config,
         starred:element.hasAttribute('data-multicol-starred'),override});
       baseRules.push(multicolSelector(index)+'{--multicol-text-width:'+multicolTextWidth+
@@ -4310,8 +4318,11 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
               ';background-position:'+positions.join(',');
           }
           state.plan=plan;state.targetTop=targetTop;
+          // The narrow, unpaginated paragraph boxes can extend many pages
+          // below the last column. Only the composed section owns scroll
+          // height. Leave room for glyph overhang and horizontal objects.
           const nextRule=multicolSelector(index)+'{height:'+height+
-            'px;overflow:visible'+ruleCss+'}';
+            'px;overflow-y:clip;overflow-clip-margin:1em'+ruleCss+'}';
           if(multicolHeightRules.get(index)!==nextRule){multicolHeightRules.set(index,nextRule);changed=true;}
         }
         setPaginationRules(baseRules.concat([...multicolHeightRules.values()]).join('\n'));
@@ -4340,9 +4351,14 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           const x=placement.x;
           if(Math.abs(x)<.01&&Math.abs(y)<.01)continue;
           const compact=y-placement.page*trimPitch;
-          if(placement.blockLevel){
+          // Move a single-line paragraph's hit box together with its ink.
+          // It remains a text line for numbering and page planning.
+          const wholeParagraph=children[index].children[placement.childIndex]?.tagName==='P' &&
+            measured.lines[placement.index-1]?.childIndex!==placement.childIndex &&
+            measured.lines[placement.index+1]?.childIndex!==placement.childIndex;
+          if(placement.blockLevel||wholeParagraph){
             baseRules.push(multicolSelector(index)+' > :nth-child('+(placement.childIndex+1)+
-              '){position:relative;left:'+x+'px;top:'+y+'px}');
+              '){position:relative;left:'+x+'px;top:'+displayLength(y,compact)+'}');
           }else if(Number.isInteger(line.position)){
             const from=line.position;
             const end=editor.state.doc.resolve(from).end();
@@ -5483,6 +5499,16 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       if(item.height<=0)continue;
       const page=Math.min(plan.pageCount-1,Math.max(0,Math.floor((item.top+(plan.translations[index]??0)+.01)/pitch)));
       blankPages.delete(page);
+    }
+    // A multi-column block has one outer flow box, but its lines can
+    // occupy several sheets. Derive occupancy from actual placements so
+    // forced empty pages remain empty.
+    for(const block of blocks){
+      const section=block?.multicolumn;
+      if(!section)continue;
+      for(const placement of section.plan.placements){
+        if(placement.height>0)blankPages.delete(Math.floor((section.targetTop+placement.y+.01)/pitch));
+      }
     }
     titlePagePages=new Set();
     if(kernelLayout){
