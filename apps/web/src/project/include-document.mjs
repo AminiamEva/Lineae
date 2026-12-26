@@ -6,7 +6,7 @@ import {isUnicodeLatex} from '../../latex/packages.mjs';
 import {documentClassFromSource} from '../ui/style-presets.mjs';
 import {eolAt} from '../../latex/eol.mjs';
 import {importEditorBlocks,sourceProjection,prepareSourceTransaction} from '../editor/source-sync.js';
-import {includeEdges,referenceTarget} from './include-operations.mjs';
+import {includeEdges,referenceResource,referenceTarget} from './include-operations.mjs';
 import {staticCommands} from '../../latex/source-structure.mjs';
 import {projectPageContext} from './page-context.mjs';
 import {referenceFilePath} from './reference-paths.mjs';
@@ -159,7 +159,14 @@ export function composeProject(project, rootId, {boundariesOnly=false,repeated='
         if(child)childImportOwner=child.path;
       }else {
         const owner=importOwner??file.path;
-        child=referenceTarget(project,reference,owner);
+        const resource=referenceResource(project,reference,owner);
+        // A supplied bibliography belongs to the compiler. Keep its literal
+        // input in the parent, without hiding unrelated editable chapters.
+        if(reference.status==='literal'&&reference.command==='input'&&resource&&!resource.missing&&/\.bbl$/i.test(resource.path)){
+          result.bindings.push({owner,reference,id:resource.id});
+          continue;
+        }
+        if(resource?.kind==='tex')child=resource;
         // A new sibling can shadow a root fallback without changing the
         // parent's text. Recheck that binding before publishing a draft.
         if(child&&owner.includes('/')&&referenceFilePath(owner,reference.path,reference.command)!==child.path)

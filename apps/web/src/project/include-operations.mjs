@@ -11,6 +11,11 @@ export const includeEdges = (text,options) => scanDependencies(text,options).dep
   return {...edge,end:text[end]==='}'?end+1:edge.to+1};
 });
 export function referenceTarget(project, reference, ownerPath) {
+  const file=referenceResource(project,reference,ownerPath);
+  return file?.kind==='tex'?file:undefined;
+}
+
+export function referenceResource(project, reference, ownerPath) {
   if (!project) return undefined;
   if(reference.command==='subfile'){
     const path=referenceFilePath(ownerPath,reference.path,'subfile');
@@ -22,7 +27,7 @@ export function referenceTarget(project, reference, ownerPath) {
   for (const owner of owners) {
     for (const path of referenceFilePaths(owner,reference.path,reference.command)) {
       const file=project.files.get(path);
-      if (file&&!file.missing) return file.kind==='tex'?file:undefined;
+      if (file&&!file.missing) return file;
     }
   }
   return Array.from(project.files.values()).find(file => file.kind === 'tex' && dependencyMatchesPath(reference.command, reference.path, file.path));
