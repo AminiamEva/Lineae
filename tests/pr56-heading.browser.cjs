@@ -245,7 +245,14 @@ async function checkTitlesecShapes(page, cdp) {
   const name = 'xe-titlesec-shapes.tex';
   const buffer = readFileSync(resolve(__dirname, 'fixtures', name));
   await page.locator('input[type=file]').first().setInputFiles({ name, mimeType: 'text/plain', buffer });
-  await page.waitForSelector('[data-heading-command="subsection"]');
+  // A run-in heading has zero block height. Its text must still paint on the line.
+  await page.waitForFunction(() => {
+    const heading = document.querySelector('[data-heading-command="subsection"]');
+    if (!heading || getComputedStyle(heading).visibility !== 'visible') return false;
+    const range = document.createRange();
+    range.selectNodeContents(heading);
+    return [...range.getClientRects()].some(rect => rect.width > 0 && rect.height > 0);
+  });
   await page.evaluate(() => document.fonts.ready);
   // XeLaTeX + pdftotext -bbox-layout positions in bp, converted to CSS pixels.
   await page.waitForFunction(expected => {
