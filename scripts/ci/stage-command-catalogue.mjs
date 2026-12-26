@@ -1,6 +1,11 @@
 import {readFileSync, writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {configurationModules, packageCatalog, packageDefinitions} from '../../apps/web/latex/document-modules.mjs';
+import {packageSignatures} from '../../apps/web/latex/package-commands.mjs';
+import {packageSettings, setupTargets} from '../../apps/web/latex/package-settings.mjs';
+import {supportedCommands} from '../../apps/web/latex/supported-commands.mjs';
+import {scientificCommandPackages} from '../../apps/web/latex/scientific-commands.mjs';
 import {citationCommandSignatures} from '../../apps/web/latex/reference-commands.mjs';
 import {acronymCommandSignatures} from '../../apps/web/latex/acronyms.mjs';
 import {glossaryCommandSignatures} from '../../apps/web/latex/glossaries.mjs';
@@ -192,11 +197,135 @@ const engineSpecific = [
   })),
 ];
 
+// Build these rows from the same descriptors used for editing. The presence
+// of a package in this index never upgrades an engine test to editor support.
+function addPackageCoverage(entries) {
+  const indexed = new Map(entries.map(item => [item.syntax, item]));
+  const add = item => {
+    if (!indexed.has(item.syntax)) {
+      entries.push(item);
+      indexed.set(item.syntax, item);
+    }
+    return indexed.get(item.syntax);
+  };
+  for (const {name, label} of packageCatalog) {
+    const setup = Object.hasOwn(packageSettings, name) ? packageSettings[name] : null;
+    const commands = Object.hasOwn(packageSignatures, name) ? packageSignatures[name] : {};
+    const item = add(entry(use(name), 'partial', null, {
+      category: 'document', en: label[1], zh: label[0],
+      ...(name === 'xeCJK' ? {onlyEngine: 'xelatex'} : {}),
+    }));
+    item.provider = 'Modules › Packages';
+    item.related = [...new Set([...(item.related ?? []), ...Object.keys(commands), ...(setup ? [setup.command] : [])])];
+    for (const [key, [signature, ...labels]] of Object.entries(commands)) {
+      const args = signature.split(' ').map((kind, i) => {
+        const [zh, en] = labels[i];
+        const syntax = kind === 's' ? '*' : kind === 'o' ? '[…]' : '{…}';
+        return parameter(syntax, 'editable', {zh, en});
+      });
+      add(command(key, 'editable', args, {
+        category: 'document', packages: [name],
+        en: 'Argument fields for a literal call with an unambiguous package signature.',
+        zh: '仅在可确定宏包签名的直接调用中编辑参数。',
+      }));
+    }
+    if (setup) {
+      const [zh, en] = setup.title;
+      const args = setup.choices.map(([key, [zh, en], value]) =>
+        parameter(value === undefined ? key : key + '=' + value, 'editable', {zh, en}));
+      if (Object.hasOwn(setupTargets, setup.command)) args.unshift(parameter('[…]', 'editable', {zh:'作用对象', en:'Applies to'}));
+      const row = add(command(setup.command, 'editable', args, {category: 'document', packages: [name], zh, en}));
+      row.provider = 'Modules › Packages › ' + name;
+      if (row.onlyEngine === 'xelatex') {
+        row.status = 'editable';
+        for (const arg of row.parameters) {
+          if (setup.choices.some(([key]) => arg.syntax.startsWith('{' + key + '='))) arg.status = 'editable';
+        }
+      }
+    }
+  }
+  for (const {packages, command: key, label: [zh, en], fields} of packageDefinitions) {
+    const args = fields.map(({kind, label: [zh, en]}) =>
+      parameter(kind === 'optional' ? '[…]' : '{…}', 'editable', {zh, en}));
+    add(command(key, 'editable', args, {packages, zh, en, category: 'document', provider: 'Modules › Packages'}));
+  }
+  const terms = configurationModules.find(m => m.id === 'term-manager');
+  const termPackages = {
+    newglossaryentry: ['glossaries', 'glossaries-extra'], newacronym: ['glossaries', 'glossaries-extra'],
+    newabbreviation: ['glossaries-extra'], DeclareAcronym: ['acro'], acrodef: ['acronym'],
+  };
+  for (const [key, fields] of Object.entries(terms.commands)) {
+    const args = fields.map(({kind, label: [zh, en]}) =>
+      parameter(kind === 'optional' ? '[…]' : '{…}', 'editable', {zh, en}));
+    const row = add(command(key, 'editable', args));
+    row.status = 'editable';
+    if (key === 'newglossaryentry') {
+      row.parameters = row.parameters.map(arg => ['name', 'description'].includes(arg.syntax)
+        ? {...arg, status: 'editable'} : arg);
+    } else row.parameters = args;
+    row.packages = termPackages[key];
+    row.provider = 'Modules › Definitions › Terms';
+    row.en = 'Literal preamble declarations. Existing keys are read-only.';
+    row.zh = '编辑导言区中的直接声明，保留已有标识符。';
+    delete row.noteKey;
+    delete row.profile;
+  }
+  const base = new Set(supportedCommands.map(item => item.syntax));
+  const surfaces = {
+    'package-manager': 'Packages',
+    'environment-manager': 'Definitions', 'theorem-manager': 'Definitions',
+    'color-manager': 'Definitions', 'register-manager': 'Definitions', 'tex-conditions': 'Definitions',
+    'document-properties': 'Document Setup', 'page-layout-manager': 'Document Setup',
+    'font-manager': 'Document Setup', 'language-manager': 'Document Setup',
+    'heading-styles': 'Document Setup', 'page-furniture-manager': 'Document Setup',
+    'resource-manager': 'Resource Links', 'label-manager': 'Cross-references',
+    'figure-settings': 'Objects', 'scientific-manager': 'Objects', 'diagram-manager': 'Objects',
+    'frame-manager': 'Objects', 'algorithm-manager': 'Objects',
+  };
+  for (const {id, commands, environments, labels} of configurationModules) {
+    if (!surfaces[id]) continue;
+    const scope = {category: 'document', provider: 'Modules › ' + surfaces[id], zh: labels[0], en: labels[1]};
+    for (const [key, fields] of Object.entries(commands)) {
+      if (key === 'pu' || base.has(cmd(key)) || indexed.has(cmd(key))) continue;
+      const args = fields.map(({kind, label: [zh, en]}, index) => {
+        const pathOnly = id === 'resource-manager' && index !== fields.length - 1;
+        return parameter(kind === 'optional' ? '[…]' : '{…}', pathOnly ? 'source' : 'module', {zh, en});
+      });
+      add(command(key, 'module', args, scope));
+    }
+    for (const name of environments ?? []) {
+      if (!base.has(env(name))) add(entry(env(name), 'module', null, scope));
+    }
+  }
+  for (const item of entries) {
+    if (item.syntax.startsWith(cmd('usepackage') + '{')) item.status = 'partial';
+  }
+  // An audit ID identifies the input, not a successful compilation. None of
+  // these rows should inherit the engine result of a different test case.
+  for (const block of ['3b', '3e', '3f']) {
+    const data = JSON.parse(readFileSync(new URL(
+      '../../tests/fixtures/xelatex-' + block + '/acceptance.json', import.meta.url), 'utf8'));
+    for (const {id, name, options, optionsRaw, disposition, support} of data.packages) {
+      const row = add(entry(use(name), 'unverified', [], {category: 'document'}));
+      const option = optionsRaw ?? options;
+      const sourceOnly = disposition === 'raw-unimplemented' || support === 'raw';
+      row.parameters ??= [];
+      row.parameters.push(parameter(option ? '[' + option + ']' : null,
+        sourceOnly ? 'source' : 'unverified', {evidence: [id]}));
+    }
+  }
+  for (const [provider, commands] of Object.entries(scientificCommandPackages)) {
+    const row = add(entry(use(provider), 'unverified', null, {category: 'math'}));
+    row.sourceSensitive = commands.all ?? commands;
+  }
+  return entries;
+}
+
 export function commandCatalogueSupplement() {
-  return [
+  return addPackageCoverage([
     ...matrixPackages(), ...matrixEnvironments(), ...citations(),
     ...acronymsAndGlossaries(), ...otherCommands, ...engineSpecific,
-  ];
+  ]);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

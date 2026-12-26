@@ -9,7 +9,9 @@ import {nativeAttachedSnapshot} from '../apps/web/src/typesetting/rtex/project-s
 import {loadEnvironmentDefinitions,staticMacroCommands} from '../apps/web/latex/environment-definitions.mjs';
 import {colorContext} from '../apps/web/latex/colors.mjs';
 import {importBlocks} from '../apps/web/latex/blocks.mjs';
-import {scientificFormulaProjection} from '../apps/web/latex/package-commands.mjs';
+import {documentModule} from '../apps/web/latex/module-document.mjs';
+import {packageSettings,setupTargets} from '../apps/web/latex/package-settings.mjs';
+import {packageSignatures,packageCommandLabel,scientificFormulaProjection} from '../apps/web/latex/package-commands.mjs';
 import {projectDependencies} from '../apps/web/src/editor/project-zip.mjs';
 import {serialize} from '../apps/web/src/editor/latex-codec.js';
 import {commonPackageSpecimens} from './fixtures/common-package-specimens.mjs';
@@ -107,7 +109,108 @@ test('the listed common and specialized packages can be found in the package cho
   const requested=Object.keys(commonPackageSpecimens);
   const known=new Set(packageCatalog.map(({name})=>name));
   assert.equal(known.size,packageCatalog.length);
-  assert.deepEqual(requested.filter(name=>!known.has(name)),[]);
+  assert.deepEqual(new Set(requested),known);
+});
+
+test('versioned loads keep their release suffix attached and avoid ambiguous unit commands',()=>{
+  const load='\\usepackage[binary-units]{siunitx}[=v2]';
+  const text='\\documentclass{article}\n'+load+'\n\\begin{document}\nBody.\n\\end{document}';
+  const doc=documentModule({read:()=>({text})});
+  const [record]=doc.records('package-manager');
+  assert.equal(record.source,load);
+  assert.equal(doc.change('package-manager',record,['locale=DE','siunitx']).insert,'\\usepackage[locale=DE]{siunitx}[=v2]');
+  const removal=doc.change('package-manager',record,null);
+  assert.equal(text.slice(removal.from,removal.to),load);
+  assert.equal(staticMacroCommands(load).has('qty'),false);
+  assert.equal(staticMacroCommands(load).has('SI'),true);
+  assert.equal(staticMacroCommands('\\usepackage{siunitx,units}').has('unit'),false);
+});
+
+test('package setup edits preserve grouped loads, scoped targets, repeated declarations and CRLF',()=>{
+  let text=['\\documentclass{article}','\\usepackage{enumitem,caption}',
+    '% \\setlist{hidden}','\\setlist{nosep}','\\setlist[enumerate,2] % local',
+    '  {label={a,b},leftmargin=*}','\\begin{document}','Body.','\\end{document}',''].join('\r\n');
+  const before=text;
+  const session=documentModule({read:()=>({text}),commit(context,{draft},wide){
+    assert.equal(wide,false);
+    text=draft;
+    return true;
+  }});
+  const id='package-settings';
+  const rows=session.records(id);
+  assert.equal(rows.length,2);
+  const change=session.change(id,rows[1],['enumerate,2','label={a,b},leftmargin=2em']);
+  session.apply(change,session.change(id,null,['figure','font=small'],'captionsetup'));
+  assert.equal(text,before.replace('leftmargin=*','leftmargin=2em').replace('\\begin','\\captionsetup[figure]{font=small}\r\n\\begin'));
+  assert.throws(()=>session.change(id,rows[1],['','nosep']),/stale/);
+  assert.throws(()=>session.change(id,null,['table','font={bf'],'captionsetup'),/group/);
+});
+
+test('setup profiles round-trip every offered option and literal slot without normalising the preamble',()=>{
+  for(const [name,{command,choices}] of Object.entries(packageSettings)){
+    const text='\\documentclass{article}\n\\usepackage{'+name+'}\n\\begin{document}\nBody.\n\\end{document}\n';
+    const values=[choices.map(([key,,value])=>value===undefined?key:key+'='+value).join(',')];
+    if(setupTargets[command])values.unshift(setupTargets[command][0]);
+    const session=documentModule({read:()=>({text})});
+    const change=session.change('package-settings',null,values,command);
+    const [record]=moduleDeclarations(change.insert,configurationModules.find(m=>m.id==='package-settings'));
+    assert.deepEqual(record.fields.map(field=>field.value),values,name);
+  }
+});
+
+test('every registered package call retains all literal arguments and their source spelling',()=>{
+  for(const [name,commands] of Object.entries(packageSignatures)){
+    const definitions=staticMacroCommands('\\usepackage{'+name+'}');
+    for(const [key,[signature,...labels]] of Object.entries(commands)){
+      const definition=definitions.get(key);
+      const source='\\'+key+signature.split(' ').map(slot=>slot==='s'?'*':slot==='o'?' [opt]':' {{value}}').join('');
+      const call=commandArguments(source,definition);
+      assert.equal(call?.slots.length,labels.length,source);
+      assert.equal(editCommandArguments(source,definition,call,call.slots),source);
+    }
+  }
+});
+
+test('SI preunits and products keep distinct slots and an ambiguous qty is never exposed as a unit',()=>{
+  const commands=staticMacroCommands('\\usepackage{siunitx}');
+  for(const [key,input,expected] of [
+    ['SI','\\SI{5}[USD]{\\metre}',null],
+    ['numproduct','\\numproduct{2x3x4}','2 × 3 × 4'],
+    ['ang','\\ang{22;30;15}','22°30′15″'],
+    ['unit','\\unit{\\per\\second\\metre}','s⁻¹·m'],
+    ['unit','\\unit{\\per\\square\\metre\\per\\second}','m⁻²·s⁻¹'],
+    ['unit','\\unit{\\kHz}','kHz'],
+    ['unit','\\unit{\\um}','μm'],
+    ['unit','\\unit{\\kohm}','kΩ'],
+    ['unit','\\unit{\\per\\square}',null],
+  ]){
+    const definition=commands.get(key);
+    assert.equal(packageCommandLabel(definition,commandArguments(input,definition)),expected);
+  }
+  const source='\\documentclass{article}\n\\usepackage{physics,siunitx}\n\\begin{document}\n\\qty{a}{b} \\SI{5}[USD]{\\metre}\n\\end{document}';
+  const guarded=source.replace('\\begin{document}','\\iftrue\\sisetup{locale=DE}\\fi\n\\begin{document}');
+  const doc=documentModule({read:()=>({text:guarded})});
+  assert.deepEqual(doc.records('package-settings'),[]);
+  const records=doc.records('scientific-manager');
+  assert.deepEqual(records.map(record=>record.command),['SI']);
+  assert.equal(records[0].fields[2].value,'USD');
+  assert.equal(doc.change('scientific-manager',records[0],['','6','USD','\\metre']).insert,'\\SI{6}[USD]{\\metre}');
+});
+
+test('resource declarations edit only the link and retain all options and literal code',()=>{
+  const text=['\\documentclass{article}', '\\begin{document}',
+    '\\includesvg[width={3cm}]{plots/path}', '\\includeinkscape{plots/path.pdf_tex}',
+    '\\VerbatimInput[numbers=left]{samples/path}', '\\subfile{chapters/path}',
+    '\\subfileinclude{chapters/path}', '\\loadglsentries[main]{terms/path}',
+    '\\begin{verbatim}', '\\includesvg{ignored}', '\\end{verbatim}', '\\end{document}'].join('\r\n');
+  const session=documentModule({read:()=>({text})});
+  const records=session.records('resource-manager');
+  assert.equal(records.length,6);
+  for(const record of records){
+    const values=record.fields.map(field=>field.value);
+    values[values.length-1]=values.at(-1).replace('path','new');
+    assert.equal(session.change('resource-manager',record,values).insert,record.source.replace('path','new'));
+  }
 });
 
 test('standalone native snapshots include literal SVG and cross-document reference attachments', async () => {

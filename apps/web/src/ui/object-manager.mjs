@@ -183,10 +183,10 @@ function scientificPanel(form,record){
     form.append(settings.root);
     return [settings];
   }
-  const fields=record.fields.map(field=>field.kind==='optional'?options(field):ordinary(field));
+  const fields=record.fields.map(field=>field.optionList?options(field):ordinary(field));
   form.append(group(['数值、单位或反应式','Values, units, or reactions'],columns(...fields.filter((_,index)=>
     record.fields[index].kind!=='optional').map(item=>item.root))));
-  for(const [index,field] of record.fields.entries())if(field.kind==='optional')form.append(disclosure(['格式选项','Formatting options'],fields[index].root));
+  for(const [index,field] of record.fields.entries())if(field.kind==='optional')form.append(disclosure(field.label,fields[index].root));
   return fields;
 }
 
@@ -202,7 +202,7 @@ const snippet=value=>value?.trim().replace(/\s+/g,' ').slice(0,56);
 function titleOf(record){
   if(record.command==='chemfig')return snippet(record.label)||'\\chemfig';
   if(record.command==='caption'||record.command==='subcaption')return snippet(record.fields[1].value)||'\\'+record.command;
-  if(!record.environment)return snippet(record.label)||'\\'+record.command;
+  if(!record.environment)return snippet(record.source);
   return '\\begin{'+record.command+'}';
 }
 

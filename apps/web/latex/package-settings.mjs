@@ -1,0 +1,130 @@
+// A single key/value group, optionally preceded by a target.
+// Load options and declarations have separate ranges and different lifetimes.
+const setting=(command,zh,en,choices)=>({command,title:[zh,en],choices});
+const key=(name,zh,en,value)=>[name,[zh,en],value];
+const width=key('width','宽度','Width','8cm');
+const height=key('height','高度','Height','5cm');
+const numbers=key('numbers','行号位置','Line numbers','left');
+const breaklines=key('breaklines','自动折行','Wrap long lines','true');
+const frame=key('frame','边框','Frame','single');
+const caption=[
+  key('font','字号','Caption font','small'),key('labelfont','标签样式','Label font','bf'),
+  key('position','位置','Position','bottom'),key('skip','与正文间距','Separation','6pt'),
+];
+const code=[numbers,frame,key('tabsize','制表宽度','Tab width','4')];
+export const setupTargets={
+  setlist:['itemize','enumerate','description'].flatMap(type=>[type,...[1,2,3,4].map(n=>type+','+n)]),
+  captionsetup:['figure','table','subfigure','subtable'],
+  setminted:['python','javascript','c','cpp','java','rust','bash','latex'],
+  ExecuteBibliographyOptions:['article','book','inproceedings','online','thesis'],
+};
+
+export const packageSettings={
+  mathtools:setting('mathtoolsset','公式编号与对齐','Equation tags and alignment',[
+    key('showonlyrefs','仅标记被引用的公式','Tag referenced equations only','true'),
+    key('showmanualtags','保留手动编号','Keep manual tags','true'),
+    key('centercolon','冒号居中','Center colons','true'),
+  ]),
+  enumitem:setting('setlist','列表间距与缩进','List spacing and indentation',[
+    key('nosep','紧凑排列','Compact spacing'),key('leftmargin','左缩进','Left margin','*'),
+    key('itemsep','项目间距','Item spacing','3pt'),key('topsep','列表上下间距','Space around list','4pt'),
+    key('labelsep','标签间距','Label separation','0.5em'),key('parsep','段间距','Paragraph spacing','0pt'),
+  ]),
+  listings:setting('lstset','代码清单','Code listings',[
+    key('language','语言','Language','Python'),...code,breaklines,key('basicstyle','字体样式','Base style','\\ttfamily\\small'),
+    key('showstringspaces','标记字符串空格','Mark string spaces','false'),
+  ]),
+  fancyvrb:setting('fvset','逐字文本','Verbatim text',[...code,key('fontsize','字号','Font size','\\small')]),
+  minted:setting('setminted','高亮代码','Highlighted code',[
+    key('linenos','显示行号','Show line numbers'),breaklines,frame,key('style','配色方案','Highlight style','default'),
+    key('autogobble','移除公共缩进','Remove common indentation'),
+  ]),
+  tikz:setting('tikzset','绘图样式','Drawing styles',[
+    key('every node/.style','节点样式','Node style','{draw,rounded corners}'),
+    key('every path/.style','路径样式','Path style','{line width=0.6pt}'),
+    key('every picture/.style','画布样式','Picture style','{scale=1}'),
+  ]),
+  'tikz-cd':setting('tikzcdset','交换图','Commutative diagrams',[
+    key('row sep','行间距','Row separation','large'),key('column sep','列间距','Column separation','large'),
+    key('arrows','箭头样式','Arrow style','{dashed}'),
+  ]),
+  pgfplots:setting('pgfplotsset','坐标轴与曲线','Axes and plots',[
+    key('compat','兼容版本','Compatibility','1.18'),width,height,
+    key('grid','网格','Grid','major'),key('samples','采样数','Samples','100'),
+    key('legend pos','图例位置','Legend position','north east'),
+  ]),
+  circuitikz:setting('ctikzset','电路元件','Circuit components',[
+    key('bipoles/length','元件长度','Bipole length','1.4cm'),
+    key('label distance','标签间距','Label distance','2pt'),
+  ]),
+  chemfig:setting('setchemfig','分子结构','Molecular structure',[
+    key('atom sep','原子间距','Atom separation','2em'),key('bond style','化学键样式','Bond style','{line width=0.6pt}'),
+    key('angle increment','角度步长','Angle increment','45'),
+  ]),
+  mhchem:setting('mhchemoptions','化学式','Chemical formulas',[
+    key('arrows','反应箭头','Reaction arrows','font'),key('version','语法版本','Syntax version','4'),
+  ]),
+  tcolorbox:setting('tcbset','文本框样式','Box style',[
+    key('colback','填充色','Fill color','white'),key('colframe','边框色','Border color','black'),
+    key('boxrule','线宽','Rule width','0.5pt'),key('arc','圆角','Corner radius','2mm'),width,
+  ]),
+  mdframed:setting('mdfsetup','边框与间距','Frame and spacing',[
+    key('linecolor','线条颜色','Line color','black'),key('linewidth','线宽','Line width','0.5pt'),
+    key('backgroundcolor','背景色','Background color','white'),key('innerleftmargin','左内边距','Inner left margin','8pt'),
+  ]),
+  caption:setting('captionsetup','题注样式','Caption style',caption),
+  subcaption:setting('subcaptionsetup','子题注样式','Subcaption style',caption),
+  pdfpages:setting('includepdfset','PDF 拼版','PDF page layout',[
+    key('pages','页面范围','Page range','-'),key('nup','每张页数','Pages per sheet','2x1'),
+    key('landscape','横向','Landscape','true'),key('scale','缩放','Scale','0.9'),
+    key('pagecommand','逐页命令','Page command','{\\thispagestyle{empty}}'),
+  ]),
+  svg:setting('svgsetup','矢量图','SVG graphics',[width,height,
+    key('inkscape','外部转换','Inkscape conversion','false'),key('inkscapelatex','TeX 文字层','TeX text overlay','false')]),
+  adjustbox:setting('adjustboxset','尺寸限制与对齐','Size limits and alignment',[
+    key('max width','最大宽度','Maximum width','\\linewidth'),key('max height','最大高度','Maximum height','0.8\\textheight'),
+    key('valign','垂直对齐','Vertical alignment','c'),
+  ]),
+  hyperref:setting('hypersetup','链接与 PDF 属性','Links and PDF properties',[
+    key('colorlinks','文字着色','Color link text','true'),key('linkcolor','内部链接','Internal link color','black'),
+    key('citecolor','引用颜色','Citation color','blue'),key('urlcolor','网址颜色','URL color','blue'),
+    key('bookmarksopen','展开书签','Expand bookmarks','true'),key('pdftitle','标题','PDF title','{}'),
+  ]),
+  bookmark:setting('bookmarksetup','目录书签','PDF bookmarks',[
+    key('open','展开书签','Expand bookmarks','true'),key('numbered','包含编号','Include numbering','true'),
+    key('depth','书签深度','Depth','3'),
+  ]),
+  biblatex:setting('ExecuteBibliographyOptions','参考文献与引文','Bibliography and citations',[
+    key('sorting','排序规则','Sort order','nyt'),key('maxnames','姓名上限','Maximum names','3'),
+    key('minnames','截断后姓名数','Names after truncation','1'),key('doi','显示 DOI','Include DOI','true'),
+    key('url','显示网址','Include URLs','true'),
+  ]),
+  natbib:setting('setcitestyle','引文标点','Citation punctuation',[
+    key('numbers','数字编号','Numeric citations'),key('authoryear','作者与年份','Author and year'),
+    key('square','方括号','Square brackets'),key('round','圆括号','Parentheses'),
+    key('citesep','分隔符','Separator','{;}'),
+  ]),
+  microtype:setting('microtypesetup','微排版','Microtypography',[
+    key('protrusion','标点悬挂','Protrusion','true'),key('tracking','字距调整','Tracking','true'),
+  ]),
+  fontspec:setting('defaultfontfeatures','默认字体特性','Default font features',[
+    key('Ligatures','连字','Ligatures','TeX'),key('Scale','缩放','Scale','MatchLowercase'),
+    key('Numbers','数字样式','Numeral style','OldStyle'),
+  ]),
+  'unicode-math':setting('unimathsetup','数学字体样式','Math alphabet style',[
+    key('math-style','字母样式','Letter style','ISO'),key('bold-style','粗体样式','Bold style','ISO'),
+    key('sans-style','无衬线样式','Sans serif style','upright'),
+  ]),
+  ctex:setting('ctexset','中文格式','Chinese typography',[
+    key('today','日期格式','Date format','small'),key('autoindent','首行缩进','First-line indentation','true'),
+    key('contentsname','目录标题','Contents title','{目录}'),
+  ]),
+  xeCJK:setting('xeCJKsetup','中文间距与标点','CJK spacing and punctuation',[
+    key('PunctStyle','标点样式','Punctuation style','quanjiao'),key('CJKglue','汉字间距','CJK glue','{\\hskip 0pt plus 0.08em}'),
+  ]),
+  siunitx:setting('sisetup','数值格式','Number formatting',[
+    key('per-mode','单位相除','Division style','symbol'),key('round-mode','舍入方式','Rounding mode','places'),
+    key('round-precision','精度','Precision','2'),key('group-digits','数字分组','Digit grouping','integer'),
+    key('output-decimal-marker','小数点','Decimal marker','{.}'),
+  ]),
+};

@@ -1875,6 +1875,9 @@ export function resolvePackages(preamble, body, { chineseTypesetting=false } = {
     if (rule.name==='amsthm' && amsClass) return false;
     if(rule.name==='xcolor'&&existing.has('color')&&
         !/\\(?:colorlet\b|sethlcolor\b|hl\b|(?:textcolor|colorbox|fcolorbox)\s*\[HTML\]|definecolor\s*\{[^{}]*\}\s*\{HTML\})/i.test(source))return false;
+    if(rule.name==='hyperref'&&existing.has('nameref')&&
+        !/\\(?:href|hyperref|autoref|hyperlink|hypertarget)\b/.test(source)&&
+        (!/\\url\b/.test(source)||existing.has('url')||existing.has('xurl')))return false;
     const alternative = rule.satisfies?.some(name => existing.has(name));
     return !alternative || Boolean(rule.onlyUrl?.test(source));
   });

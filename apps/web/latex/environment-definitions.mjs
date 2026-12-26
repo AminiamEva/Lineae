@@ -7,7 +7,7 @@ import {
   BLOCK_3E_SIDE_EFFECT_ENVIRONMENTS, BLOCK_3E_UNRESOLVED_ENVIRONMENTS,
 } from './source-structure.mjs';
 import {
-  graphicsConfigurations, packageConfiguration, tcolorboxLibraryResolution,
+  graphicsConfigurations, packageConfiguration, scientificPackageConfiguration, tcolorboxLibraryResolution,
   resolveMdframedMethod,
 } from './packages.mjs';
 import {parseEnumitemDeclarations} from './list-numbering.mjs';
@@ -1410,6 +1410,15 @@ export function staticMacroCommands(preamble){
   macroPreamble=preamble;
   const parsed=parseEnvironmentDefinitions(preamble);
   macroCommands=packageCommands(parsed.packages);
+  if(macroCommands.get('num')?.package==='siunitx'&&/\[\s*=/.test(preamble)){
+    const si=scientificPackageConfiguration(preamble).providers.find(item=>item.name==='siunitx');
+    if(si?.referenceVersion?.startsWith('2.')){
+      const legacy=new Set(['num','numlist','numrange','SI','si','SIlist','SIrange','ang','tablenum']);
+      for(const [name,provider] of macroCommands){
+        if(provider.package==='siunitx'&&!legacy.has(name))macroCommands.delete(name);
+      }
+    }
+  }
   const positions=new Set(parsed.commandDeclarations.map(command=>command.from));
   for(const [name,command] of parsed.commands){
     if(positions.has(command.from))macroCommands.set(name,command);

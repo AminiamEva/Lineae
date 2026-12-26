@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {commandCatalogueSupplement} from '../scripts/ci/stage-command-catalogue.mjs';
+import {packageCatalog, packageDefinitions} from '../apps/web/latex/document-modules.mjs';
+import {packageSettings} from '../apps/web/latex/package-settings.mjs';
+import {packageSignatures} from '../apps/web/latex/package-commands.mjs';
 import {citationCommandSignatures} from '../apps/web/latex/reference-commands.mjs';
 import {acronymCommandSignatures} from '../apps/web/latex/acronyms.mjs';
 import {glossaryCommandSignatures} from '../apps/web/latex/glossaries.mjs';
@@ -85,6 +88,35 @@ test('the catalogue covers the actual reference package command signatures', () 
   assert.equal(glossary.parameters.find(arg => arg.syntax === '[title=…]').status, 'render');
   assert.equal(glossary.parameters.find(arg => arg.syntax === '[type=…]').status, 'source');
   assert.equal(exact('refsegment').parameters.length, 0);
+});
+
+test('package and command inventories track the editing registries without whole-package claims', () => {
+  const docs = readFileSync(new URL('../docs/supported-commands.md', import.meta.url), 'utf8');
+  const packages = supplement.filter(item => item.syntax.startsWith('\\usepackage{'));
+  assert.equal(new Set(packages.map(item => item.syntax)).size, packages.length);
+  for (const item of packages) {
+    assert.ok(['partial', 'unverified'].includes(item.status), item.syntax);
+    assert.ok(docs.includes('\x60' + item.syntax.slice(12, -1) + '\x60'), item.syntax);
+  }
+  for (const {name} of packageCatalog) {
+    assert.equal(exact('\\usepackage{' + name + '}').status, 'partial', name);
+  }
+  for (const {command} of [...Object.values(packageSettings), ...packageDefinitions]) {
+    assert.equal(exact('\\' + command).provider.startsWith('Modules › Packages'), true, command);
+  }
+  for (const [name, signatures] of Object.entries(packageSignatures)) {
+    for (const command of Object.keys(signatures)) {
+      assert.ok(exact('\\' + command).packages.includes(name), command);
+    }
+  }
+  assert.equal(exact('\\pu'), undefined, 'MathJax-only compatibility input is not a native mhchem command');
+  assert.equal(exact('\\newtheorem').provider, 'Modules › Definitions');
+  assert.equal(exact('\\setmainfont').provider, 'Modules › Document Setup');
+  assert.equal(exact('\\newabbreviation').provider, 'Modules › Definitions › Terms');
+  assert.ok(searchSupportedCommands('\\Arrownot', supplement).some(
+    ({command}) => command.syntax === '\\usepackage{stmaryrd}'));
+  assert.ok(exact('\\usepackage{siunitx}').parameters.some(
+    p => p.syntax === '[locale=DE]' && p.status === 'unverified' && !p.testedEngine));
 });
 
 test('engine-specific drivers are labelled on individual options', () => {

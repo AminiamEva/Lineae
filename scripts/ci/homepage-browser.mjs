@@ -162,6 +162,12 @@ async function verifyDocumentationPreferences(page) {
       assert.match(await bibliography.textContent(), /External tools · Biber/);
       assert.doesNotMatch(await bibliography.textContent(), /Required engine/);
       await catalogue.getByRole('combobox').selectOption('');
+      await catalogue.getByRole('combobox').selectOption('packageIndex');
+      await catalogue.getByRole('searchbox').fill('\\usepackage{siunitx}');
+      await catalogue.locator('.command-results > li').first().getByText('Package · incomplete', {exact:true}).waitFor();
+      await catalogue.getByRole('combobox').selectOption('');
+      await catalogue.getByRole('searchbox').fill('\\sisetup');
+      await catalogue.locator('.command-results > li').first().getByText('round-precision=2', {exact:true}).waitFor();
       await catalogue.getByRole('searchbox').fill('\\usepackage[xetex]{hyperref}');
       const hyperref = catalogue.locator('.command-results > li').first();
       await hyperref.getByText('[xetex]', {exact:true}).waitFor();

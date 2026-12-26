@@ -183,7 +183,8 @@ export function searchSupportedCommands(query, entries = supportedCommands) {
       exact.push({command: item, match: 'exact'});
     }
     else if (text.includes(lower) || item.syntax.toLowerCase().includes(lower)) matches.push({command: item, match: 'match'});
-    else if (item.related?.some(other => other.toLowerCase() === lower)
+    else if (item.sourceSensitive?.includes(key) || item.packages?.some(pkg => pkg.toLowerCase() === lower)
+      || item.related?.some(other => other.toLowerCase() === lower)
       || (key.length >= 3 && oneEditApart(lower, text))) similar.push({command: item, match: 'similar'});
   }
   exact.sort((a, b) => priority[syntaxKind(a.command.syntax)] - priority[syntaxKind(b.command.syntax)]);

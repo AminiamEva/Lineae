@@ -1,5 +1,156 @@
 // Representative authored uses of the common and specialized packages.
 export const commonPackageSpecimens = {
+  "acro": {
+    "setup": "\\DeclareAcronym{cpu}{short={CPU},long={central processing unit}}",
+    "body": "\\ac{cpu}."
+  },
+  "glossaries-extra": {
+    "setup": "\\newabbreviation{api}{API}{application programming interface}",
+    "body": "\\gls{api}."
+  },
+  "amsfonts": {
+    "body": "$\\mathbb{Q}\\subset\\mathbb{R}$"
+  },
+  "slashed": {
+    "body": "$\\slashed{p}+m$"
+  },
+  "physics": {
+    "body": "$\\dv{x^2}{x}+\\norm{v}+\\braket{a}{b}$"
+  },
+  "algorithmicx": {
+    "setup": "\\algnewcommand\\Step[1]{\\State #1}",
+    "body": "\\begin{algorithmic}\\Step{Set $x=1$.}\\end{algorithmic}"
+  },
+  "mdframed": {
+    "body": "\\begin{mdframed}[linewidth=1pt]Note.\\end{mdframed}"
+  },
+  "ulem": {
+    "opt": "normalem",
+    "body": "\\uline{First} \\uuline{Second} \\sout{Old} \\uwave{Wave}."
+  },
+  "xparse": {
+    "setup": "\\NewDocumentCommand{\\showpair}{O{x} m}{#1 and #2}",
+    "body": "\\showpair[y]{z}"
+  },
+  "etoolbox": {
+    "setup": "\\newtoggle{draft}\\toggletrue{draft}",
+    "body": "\\iftoggle{draft}{Draft}{Final}"
+  },
+  "inputenc": {
+    "opt": "utf8",
+    "body": "UTF-8 text."
+  },
+  "color": {
+    "body": "\\textcolor{red}{Red}."
+  },
+  "url": {
+    "body": "\\url{https://example.org/}"
+  },
+  "lmodern": {
+    "body": "Latin Modern text."
+  },
+  "enumerate": {
+    "body": "\\begin{enumerate}[(i)]\\item First\\item Second\\end{enumerate}"
+  },
+  "comment": {
+    "body": "Shown.\n\\begin{comment}\nHidden.\n\\end{comment}\nEnd."
+  },
+  "lipsum": {
+    "body": "\\lipsum[1][1-2]"
+  },
+  "braket": {
+    "body": "$\\bra{a}\\ket{b}+\\Braket{x|y}$"
+  },
+  "verbatim": {
+    "body": "\\begin{verbatim}\n% literal\n\\end{verbatim}"
+  },
+  "amscd": {
+    "before": "\\usepackage{amsmath}",
+    "body": "\\[\\begin{CD}A @>>> B \\\\ @VVV @VVV \\\\ C @>>> D\\end{CD}\\]"
+  },
+  "framed": {
+    "body": "\\begin{framed}A frame.\\end{framed}"
+  },
+  "needspace": {
+    "body": "\\Needspace{3\\baselineskip}Heading."
+  },
+  "textcomp": {
+    "body": "\\textdegree{} and \\textmu{}."
+  },
+  "stmaryrd": {
+    "body": "$\\llbracket x\\rrbracket$"
+  },
+  "blindtext": {
+    "body": "\\blindtext[1]"
+  },
+  "calc": {
+    "setup": "\\setlength{\\parindent}{1cm + 2pt}",
+    "body": "Indented."
+  },
+  "hologo": {
+    "body": "\\hologo{LaTeX}"
+  },
+  "bbm": {
+    "body": "$\\mathbbm{1}$"
+  },
+  "ifthen": {
+    "body": "\\ifthenelse{\\equal{a}{a}}{Yes}{No}"
+  },
+  "latexsym": {
+    "body": "$\\Box\\Diamond$"
+  },
+  "fullpage": {
+    "body": "Wider text."
+  },
+  "pifont": {
+    "body": "\\ding{51}"
+  },
+  "xspace": {
+    "setup": "\\newcommand{\\brand}{Lineae\\xspace}",
+    "body": "\\brand text."
+  },
+  "ragged2e": {
+    "body": "\\RaggedRight Short paragraph."
+  },
+  "todonotes": {
+    "body": "Text.\\todo[inline]{Check the proof.}"
+  },
+  "nicefrac": {
+    "body": "$\\nicefrac{1}{2}$"
+  },
+  "rotating": {
+    "body": "\\begin{turn}{30}Rotated\\end{turn}"
+  },
+  "graphics": {
+    "body": "\\rotatebox{45}{Text}"
+  },
+  "diagbox": {
+    "body": "\\begin{tabular}{ll}\\diagbox{Row}{Column}&B\\\\A&1\\end{tabular}"
+  },
+  "nameref": {
+    "body": "\\section{Named}\\label{sec:s}See \\nameref{sec:s}."
+  },
+  "placeins": {
+    "body": "First.\\FloatBarrier Last."
+  },
+  "soul": {
+    "body": "\\ul{Underlined} and \\st{old}."
+  },
+  "acronym": {
+    "body": "\\begin{acronym}\\acro{API}{application programming interface}\\end{acronym}\\ac{API}."
+  },
+  "varioref": {
+    "body": "\\section{Here}\\label{s}See \\vref{s}."
+  },
+  "cancel": {
+    "body": "$\\cancel{x}+\\bcancel{y}$"
+  },
+  "xfrac": {
+    "body": "\\sfrac{1}{2}"
+  },
+  "subfiles": {
+    "body": "Parent document."
+  },
   "amsmath": {
     "body": "\\begin{align}a&=1\\\\b&=2\\end{align}"
   },

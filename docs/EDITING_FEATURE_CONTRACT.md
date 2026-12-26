@@ -803,6 +803,29 @@ Controls:
 
 ### 8.1 Document modules, macro arguments and package/bibliography scopes
 
+- Follow [Module design](MODULE_DESIGN.md) for new and changed panels.
+  In Modules → Packages, select a loaded package. Load options belong to
+  its original declaration, including all siblings in a grouped load.
+  Package settings belong to their own top-level preamble calls. Preserve
+  repeated calls, optional scopes, ordering, unrelated keys and comments.
+  A package release suffix stays with its grouped load and disappears
+  only when the last member of the declaration is removed.
+  Apply commits both kinds of changes together. Undo and Redo restore the
+  complete source. An empty new settings section creates no declaration.
+  For array column types, paired delimiters, listing styles and SI units,
+  edit the existing definition or add one inline. Preserve existing names.
+  A preset fills the draft and commits only on Apply.
+- Definitions → Terms edits literal preamble terms and acronyms. Create
+  in the list, enter the key and definition, save and focus the new row.
+  Existing keys remain fixed so references keep working. The explicitly
+  labelled load-and-add action inserts glossaries and its first entry in
+  the same edit. External term files stay under Resource Links.
+- For literal package calls with known argument boundaries, preserve
+  omitted optional slots, stars, trivia and nesting. In particular, the
+  optional preunit in `\SI{5}[USD]{\metre}` is independent of leading
+  options. When physics and siunitx both supply `\qty`, do not infer
+  a quantity signature. Local command definitions take precedence.
+
 - Module windows share the platform close control. macOS places a red
   button at the top left. Windows and Linux place an X at the top right.
   Tab and Shift+Tab show keyboard focus rings. Pointer input clears them

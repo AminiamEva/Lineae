@@ -1,6 +1,8 @@
+import {staticMacroCommands} from './environment-definitions.mjs';
 import {parseDocument} from './document.mjs';
 import {configurationModules,declarationEdit,moduleDeclarations} from './document-modules.mjs';
 import {eolAt} from './eol.mjs';
+import {staticCommands} from './source-structure.mjs';
 import {maskOpaqueSource} from './source-structure.mjs';
 
 const descriptors=new Map(configurationModules.map(descriptor=>[descriptor.id,descriptor]));
@@ -62,8 +64,14 @@ export function documentModule(bridge,dialog){
       const descriptor=moduleDescriptor(id);
       const source=descriptor.documentWide?(session.editable?session.text:''):session.preamble;
       if(descriptor.documentWide)opaque??=maskOpaqueSource(source);
-      const entries=moduleDeclarations(source,descriptor).filter(record=>
-        !descriptor.documentWide||source[record.from]===opaque[record.from]);
+      const macros=id==='scientific-manager'&&session.full?staticMacroCommands(session.preamble):null;
+      const declarations=macros?new Set([...staticCommands(session.preamble)].map(token=>token.index)):null;
+      const entries=moduleDeclarations(source,descriptor).filter(record=>{
+        if(descriptor.documentWide&&source[record.from]!==opaque[record.from])return false;
+        if(macros&&record.from<session.preamble.length&&!declarations.has(record.from))return false;
+        if(macros&&descriptor.bodyCommands.has(record.command)&&!macros.get(record.command)?.package)return false;
+        return true;
+      });
       cache.set(id,entries);
       return entries;
     },

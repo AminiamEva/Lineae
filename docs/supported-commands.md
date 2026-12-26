@@ -2,6 +2,140 @@
 
 Type a backslash in Document view to find editing commands, or inside an equation to find mathematical templates. In Source view, completion inserts LaTeX code ready to fill in. The same command name may perform different actions depending on where it is entered.
 
+## Package coverage
+
+**No package has been verified in full.** A package qualifies only when its full public interface has been checked. A literal invocation, preserved source, a working preview or a successful native compile gives evidence for that case alone. No package below has exhaustive coverage.
+
+The [searchable list](https://lineae.aminiam.com/en/docs/supported-commands/) separates package entries, editable arguments, render-only cases, source editing, external compilation and insertion templates. Search for a command or paste a load declaration, for example `\usepackage{siunitx}`. The engine and tool requirements on a result apply to the indicated form.
+
+### Packages in the index
+
+Modules → Packages manages literal loads, options and grouped declarations. The first ten groups have individual [source round-trip cases](../tests/fixtures/common-package-specimens.mjs). The additional reference group has [separate reference acceptance records](../tests/fixtures/xelatex-3a/acceptance.json). Treat this as a working inventory. Package prevalence varies by document class and field.
+
+| Area | Package names |
+| --- | --- |
+| Mathematics | `amsmath`, `amssymb`, `amsthm`, `amsfonts`, `mathtools`, `unicode-math`, `bm`, `mathrsfs`, `slashed`, `siunitx`, `physics`, `empheq`, `thmtools`, `braket`, `amscd`, `stmaryrd`, `bbm`, `latexsym`, `nicefrac`, `cancel`, `xfrac` |
+| Page layout | `geometry`, `fancyhdr`, `setspace`, `titlesec`, `multicol`, `tocloft`, `footmisc`, `parskip`, `needspace`, `fullpage`, `ragged2e`, `placeins` |
+| Fonts and languages | `fontspec`, `ctex`, `babel`, `polyglossia`, `microtype`, `xeCJK`, `fontenc`, `inputenc`, `lmodern`, `textcomp`, `hologo`, `pifont` |
+| Figures | `graphicx`, `float`, `caption`, `subcaption`, `wrapfig`, `svg`, `adjustbox`, `rotating`, `graphics` |
+| Tables | `booktabs`, `array`, `tabularx`, `longtable`, `multirow`, `makecell`, `threeparttable`, `colortbl`, `xltabular`, `tabularray`, `diagbox` |
+| Graphics | `tikz`, `pgfplots`, `circuitikz`, `tikz-cd`, `chemfig`, `mhchem` |
+| References | `hyperref`, `cleveref`, `biblatex`, `natbib`, `xurl`, `bookmark`, `xr`, `csquotes`, `cite`, `url`, `nameref`, `varioref` |
+| Code | `listings`, `minted`, `algorithm2e`, `algorithmicx`, `algorithm`, `algpseudocode`, `fancyvrb`, `verbatim` |
+| Long documents | `makeidx`, `appendix`, `imakeidx`, `glossaries`, `glossaries-extra`, `nomencl`, `acronym`, `acro`, `subfiles` |
+| Other | `xcolor`, `enumitem`, `tcolorbox`, `mdframed`, `ulem`, `pdfpages`, `xparse`, `etoolbox`, `color`, `enumerate`, `comment`, `lipsum`, `framed`, `blindtext`, `calc`, `ifthen`, `xspace`, `todonotes`, `soul` |
+| Additional reference acceptance cases | `biblatex-chicago`, `amsrefs`, `index`, `jurabib`, `europasscv-bibliography`, `hicite` |
+| Additional audit inputs | `deslides`, `present`, `fr-fancy`, `contract`, `authblk`, `fr-longtable`, `ibltext`, `orcidlink`, `presentation`, `syllabus`, `fancyvrb-ex`, `minted2`, `programsp`, `upquote`, `gensymb`, `mathabx`, `dsfont`, `relsize`, `wasysym`, `mathdots`, `MnSymbol`, `extarrows`, `yhmath`, `colonequals`, `mathbbol`, `mathtext`, `mleftright`, `units`, `upgreek`, `eurosym`, `mathalfa`, `mathe`, `polynom`, `sansmath`, `tensor`, `autobreak`, `bbold`, `calrsfs`, `dutchcal`, `faktor`, `hieroglf`, `hpstatement`, `mathalpha`, `mathenv`, `old-arrows`, `scalerel`, `cmll`, `dingbat`, `esint`, `ifsym`, `pbsi`, `pbsifont`, `phaistos`, `rsphrase`, `skull`, `steinmetz` |
+
+The additional audit inputs come from the [document](../tests/fixtures/xelatex-3b/acceptance.json), [code](../tests/fixtures/xelatex-3e/acceptance.json) and [scientific](../tests/fixtures/xelatex-3f/acceptance.json) cases. An audit ID identifies a case even when its package was unavailable. The web list also indexes [package-sensitive names](../apps/web/latex/scientific-commands.mjs). These names flag potential changes to a symbol or macro. They confer no editing or rendering guarantee.
+
+### Package settings and definitions
+
+Open Modules → Packages and select a loaded package. Load options affect the entire load group. Defaults and definitions use their own preamble ranges. Common settings supply editable examples. Values outside the presets remain available through option rows or literal TeX. Scoped defaults are available for lists, captions, minted languages and bibliography entry types.
+
+| Package | Preamble command | Controls |
+| --- | --- | --- |
+| `mathtools` | `\mathtoolsset` | Equation tags and alignment |
+| `enumitem` | `\setlist` | List spacing and indentation |
+| `listings` | `\lstset` | Code listings |
+| `fancyvrb` | `\fvset` | Verbatim text |
+| `minted` | `\setminted` | Highlighted code |
+| `tikz` | `\tikzset` | Drawing styles |
+| `tikz-cd` | `\tikzcdset` | Commutative diagrams |
+| `pgfplots` | `\pgfplotsset` | Axes and plots |
+| `circuitikz` | `\ctikzset` | Circuit components |
+| `chemfig` | `\setchemfig` | Molecular structure |
+| `mhchem` | `\mhchemoptions` | Chemical formulas |
+| `tcolorbox` | `\tcbset` | Box style |
+| `mdframed` | `\mdfsetup` | Frame and spacing |
+| `caption` | `\captionsetup` | Caption style |
+| `subcaption` | `\subcaptionsetup` | Subcaption style |
+| `pdfpages` | `\includepdfset` | PDF page layout |
+| `svg` | `\svgsetup` | SVG graphics |
+| `adjustbox` | `\adjustboxset` | Size limits and alignment |
+| `hyperref` | `\hypersetup` | Links and PDF properties |
+| `bookmark` | `\bookmarksetup` | PDF bookmarks |
+| `biblatex` | `\ExecuteBibliographyOptions` | Bibliography and citations |
+| `natbib` | `\setcitestyle` | Citation punctuation |
+| `microtype` | `\microtypesetup` | Microtypography |
+| `fontspec` | `\defaultfontfeatures` | Default font features |
+| `unicode-math` | `\unimathsetup` | Math alphabet style |
+| `ctex` | `\ctexset` | Chinese typography |
+| `xeCJK` | `\xeCJKsetup` | CJK spacing and punctuation |
+| `siunitx` | `\sisetup` | Number formatting |
+| `array`, `tabularx`, `xltabular` | `\newcolumntype` | Column types |
+| `mathtools` | `\DeclarePairedDelimiter` | Paired delimiters |
+| `listings` | `\lstdefinestyle` | Listing styles |
+| `siunitx` | `\DeclareSIUnit` | Custom units |
+
+### Literal call arguments
+
+For calls exposed as inline tokens, double-click to edit an argument. The signature registry recognizes the following forms when the provider is unambiguous. Structured content such as formulas, tables and figures still uses its own editor. Operators and options that cannot be safely interpreted may need Source. In particular, `physics` and `siunitx` disagree about `\qty`, and `\SI{2}[USD]{\metre}` has a separate preunit.
+
+| Provider | Call names |
+| --- | --- |
+| `siunitx` | `\num`, `\unit`, `\qty`, `\numlist`, `\qtylist`, `\numrange`, `\qtyrange`, `\numproduct`, `\qtyproduct`, `\complexnum`, `\complexqty`, `\tablenum`, `\SI`, `\si`, `\SIlist`, `\SIrange`, `\ang` |
+| `hologo` | `\hologo`, `\Hologo` |
+| `todonotes` | `\todo`, `\missingfigure` |
+| `pifont` | `\ding`, `\Pisymbol` |
+| `nicefrac` | `\nicefrac` |
+| `xfrac` | `\sfrac` |
+| `adjustbox` | `\adjustbox` |
+| `graphicx` | `\rotatebox`, `\resizebox`, `\scalebox`, `\reflectbox` |
+| `bookmark` | `\bookmark` |
+| `nomencl` | `\nomenclature` |
+| `subfiles` | `\subfile`, `\subfileinclude` |
+| `needspace` | `\needspace`, `\Needspace` |
+| `fancyvrb` | `\VerbatimInput`, `\BVerbatimInput`, `\LVerbatimInput` |
+| `svg` | `\includesvg`, `\includeinkscape` |
+| `pdfpages` | `\includepdf`, `\includepdfmerge` |
+| `caption` | `\captionof` |
+| `makecell` | `\makecell`, `\thead` |
+| `cleveref` | `\crefrange`, `\Crefrange` |
+| `hyperref` | `\hyperlink`, `\hypertarget`, `\texorpdfstring` |
+| `mhchem` | `\ce`, `\cesplit` |
+| `chemfig` | `\chemfig` |
+
+Loading `siunitx` with `[=v2]` limits automatic signatures to the legacy commands. A simultaneous `units` load makes `\unit` ambiguous.
+
+The argument editor also preserves the MathJax form `\pu{…}`. The native `mhchem` package does not define it. Supply a local definition or use a suitable `siunitx` quantity for native compilation.
+
+### Module fields
+
+These are the command and environment shapes read by document modules. Some fields are available only on existing objects. The table describes access to source ranges. It makes no claim about every value, variant or rendered effect. For the interaction model see [Module design](MODULE_DESIGN.md).
+
+| Object or scope | Recognized declarations and objects |
+| --- | --- |
+| Package Manager | `\usepackage`, `\RequirePackage`, `\PassOptionsToPackage` |
+| Custom Environments | `\newenvironment`, `\renewenvironment`, `\provideenvironment`, `\NewDocumentEnvironment`, `\RenewDocumentEnvironment`, `\ProvideDocumentEnvironment`, `\DeclareDocumentEnvironment`, `\newtcolorbox` |
+| Terms and acronyms | `\newglossaryentry`, `\newacronym`, `\newabbreviation`, `\DeclareAcronym`, `\acrodef` |
+| Theorems | `\newtheorem`, `\theoremstyle`, `\numberwithin` |
+| Colors | `\definecolor`, `\providecolor`, `\colorlet` |
+| Lengths and Counters | `\newlength`, `\setlength`, `\addtolength`, `\newcounter`, `\setcounter`, `\addtocounter`, `\counterwithin`, `\counterwithout` |
+| Document Properties | `\documentclass`, `\title`, `\author`, `\date`, `\subtitle`, `\subject`, `\keywords`, `\hypersetup` |
+| Page Layout | `\geometry`, `\setstretch`, `\linespread`, `\pagestyle`, `\setlength` |
+| Fonts | `\setmainfont`, `\setsansfont`, `\setmonofont`, `\setmathfont`, `\setCJKmainfont`, `\setCJKsansfont`, `\setCJKmonofont`, `\defaultfontfeatures`, `\newfontfamily`, `\newCJKfontfamily` |
+| Languages and Microtypography | `\setmainlanguage`, `\setdefaultlanguage`, `\setotherlanguage`, `\setotherlanguages`, `\selectlanguage`, `\babelprovide`, `\babelfont`, `\foreignlanguage`, `\microtypesetup`, `\SetProtrusion`, `\SetExpansion`, `\DeclareMicrotypeSet`, `\UseMicrotypeSet` |
+| Heading Styles | `\titleformat`, `\titlespacing` |
+| Headers and Footers | `\fancyhf`, `\fancyhead`, `\fancyfoot`, `\pagestyle`, `\fancypagestyle` |
+| Resources | `\graphicspath`, `\DeclareGraphicsExtensions`, `\includeonly`, `\addbibresource`, `\includegraphics`, `\include`, `\input`, `\includepdf`, `\inputminted`, `\lstinputlisting`, `\includesvg`, `\includeinkscape`, `\VerbatimInput`, `\BVerbatimInput`, `\LVerbatimInput`, `\loadglsentries`, `\subfile`, `\subfileinclude`, `\verbatiminput` |
+| Labels | `\label`, `\linelabel`, `\zlabel` |
+| Diagrams and Circuits | `\chemfig`, `\begin{tikzpicture}`, `\begin{circuitikz}`, `\begin{tikzcd}`, `\begin{axis}`, `\begin{semilogxaxis}`, `\begin{semilogyaxis}`, `\begin{loglogaxis}` |
+| Algorithms | `\begin{algorithm}`, `\begin{algorithm*}`, `\begin{algorithmic}` |
+| Text Boxes | `\tcbset`, `\mdfsetup`, `\begin{tcolorbox}`, `\begin{mdframed}` |
+| Figures and Captions | `\caption`, `\subcaption`, `\captionsetup`, `\floatstyle`, `\floatplacement`, `\newfloat` |
+| Units and Reactions | `\sisetup`, `\DeclareSIUnit`, `\DeclareSIPrefix`, `\DeclareSIQualifier`, `\DeclareSIPower` |
+| Conditions and Toggles | `\newtoggle`, `\toggletrue`, `\togglefalse`, `\iftoggle`, `\newbool`, `\booltrue`, `\boolfalse`, `\ifbool` |
+
+Use Definitions → Commands for local macros, Definitions → Terms for glossary entries and acronyms, Bibliography for records, Cross-references for labels and Resource Links for file names. Objects edits supported diagram components, captions, algorithms, boxes, quantities and reactions. Preamble changes and literal argument changes preserve unrelated source.
+
+### Boundaries
+
+- The XeLaTeX and LuaLaTeX profiles share document operations. Engine-specific fonts, language stacks, drivers, output routines and external tools still affect the result. `xeCJK` requires XeLaTeX.
+- `minted` may need a prepared cache or a configured highlighter. The Xe editor preserves its source block. SVG conversion, bibliography backends, index generation and glossary generation require their own assets or tools.
+- A plot data table or circuit component editor covers the structures it recognizes. Arbitrary TikZ programs, package internals, conditionals and redefinitions are outside that guarantee. Complex object fields remain available in source.
+- See [the editing contract](EDITING_FEATURE_CONTRACT.md) for fallback behavior and operations that must survive changes.
+
 ## Document editing
 
 | Task | Example commands | Result |

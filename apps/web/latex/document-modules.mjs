@@ -1,5 +1,7 @@
 import {groupEnd,literalEnvironmentClose,sourceStructure,staticCommands} from './source-structure.mjs';
 import {packageDeclarations} from './packages.mjs';
+import {packageSettings,setupTargets} from './package-settings.mjs';
+import {packageSignatures} from './package-commands.mjs';
 import {eolAt} from './eol.mjs';
 import {environmentEnd,trivia} from './tblr.mjs';
 import {referenceAt} from './reference-commands.mjs';
@@ -18,26 +20,55 @@ const command=field('command','命令名','Command name');
 const heading=field('required','标题','Title');
 
 const packageGroups=[
-  [['数学','Mathematics'],'amsmath amssymb amsthm amsfonts mathtools unicode-math bm mathrsfs slashed siunitx physics empheq thmtools'],
-  [['页面','Page layout'],'geometry fancyhdr setspace titlesec multicol tocloft footmisc parskip'],
-  [['字体与语言','Fonts and languages'],'fontspec ctex babel polyglossia microtype xeCJK fontenc'],
-  [['图片','Figures'],'graphicx float caption subcaption wrapfig svg adjustbox'],
-  [['表格','Tables'],'booktabs array tabularx longtable multirow makecell threeparttable colortbl xltabular tabularray'],
+  [['数学','Mathematics'],'amsmath amssymb amsthm amsfonts mathtools unicode-math bm mathrsfs slashed siunitx physics empheq thmtools braket amscd stmaryrd bbm latexsym nicefrac cancel xfrac'],
+  [['页面','Page layout'],'geometry fancyhdr setspace titlesec multicol tocloft footmisc parskip needspace fullpage ragged2e placeins'],
+  [['字体与语言','Fonts and languages'],'fontspec ctex babel polyglossia microtype xeCJK fontenc inputenc lmodern textcomp hologo pifont'],
+  [['图片','Figures'],'graphicx float caption subcaption wrapfig svg adjustbox rotating graphics'],
+  [['表格','Tables'],'booktabs array tabularx longtable multirow makecell threeparttable colortbl xltabular tabularray diagbox'],
   [['绘图','Graphics'],'tikz pgfplots circuitikz tikz-cd chemfig mhchem'],
-  [['引用','References'],'hyperref cleveref biblatex natbib xurl bookmark xr csquotes cite'],
-  [['代码','Code'],'listings minted algorithm2e algorithmicx algorithm algpseudocode fancyvrb'],
-  [['长文档','Long documents'],'makeidx appendix imakeidx glossaries nomencl'],
-  [['其他','Other'],'xcolor enumitem tcolorbox mdframed ulem pdfpages xparse etoolbox'],
+  [['引用','References'],'hyperref cleveref biblatex natbib xurl bookmark xr csquotes cite url nameref varioref'],
+  [['代码','Code'],'listings minted algorithm2e algorithmicx algorithm algpseudocode fancyvrb verbatim'],
+  [['长文档','Long documents'],'makeidx appendix imakeidx glossaries glossaries-extra nomencl acronym acro subfiles'],
+  [['其他','Other'],'xcolor enumitem tcolorbox mdframed ulem pdfpages xparse etoolbox color enumerate comment lipsum framed blindtext calc ifthen xspace todonotes soul'],
 ];
 export const packageCatalog=packageGroups.flatMap(([label,names])=>names.split(' ').map(name=>({name,label})));
 
+// Only the literal forms below can be constructed by the package panel.
+// More elaborate definitions keep their exact source.
+export const packageDefinitions=[
+  {packages:['array','tabularx','xltabular'],command:'newcolumntype',label:['列类型','Column types'],
+    fields:[field('required','列标识','Column letter'),count,code('列格式','Column format')],
+    examples:[['左对齐段落','Left paragraph','1','>{\\raggedright\\arraybackslash}p{#1}'],
+      ['居中段落','Centered paragraph','1','>{\\centering\\arraybackslash}m{#1}'],
+      ['右对齐段落','Right paragraph','1','>{\\raggedleft\\arraybackslash}p{#1}']]},
+  {packages:['mathtools'],command:'DeclarePairedDelimiter',label:['成对定界符','Paired delimiters'],
+    fields:[command,field('required','左侧','Left delimiter'),field('required','右侧','Right delimiter')],
+    examples:[['绝对值','Absolute value','\\lvert','\\rvert'],['范数','Norm','\\lVert','\\rVert'],
+      ['向上取整','Ceiling','\\lceil','\\rceil'],['向下取整','Floor','\\lfloor','\\rfloor'],
+      ['内积','Inner product','\\langle','\\rangle']]},
+  {packages:['listings'],command:'lstdefinestyle',label:['代码样式','Listing styles'],
+    fields:[field('required','样式名称','Style name'),{...value,optionList:true}]},
+  {packages:['siunitx'],command:'DeclareSIUnit',label:['自定义单位','Custom units'],
+    fields:[{...options,optionList:true},command,field('required','单位符号','Unit symbol')]},
+];
 const module=(id,labels,icon,commands)=>({id,labels,icon,commands});
 const controls={
   usepackage:[options,field('required','宏包','Packages')],
   RequirePackage:[options,field('required','宏包','Packages')],
   PassOptionsToPackage:[field('required','选项','Options'),field('required','宏包','Packages')],
 };
+const setupCommands=Object.fromEntries(Object.values(packageSettings).map(({command,title})=>{
+  const keys=field('required',...title);
+  return [command,Object.hasOwn(setupTargets,command)?[field('optional','作用对象','Applies to'),keys]:[keys]];
+}));
+const scientificCalls=Object.fromEntries(['siunitx','mhchem'].flatMap(provider=>
+  Object.entries(packageSignatures[provider]).map(([command,[signature,...labels]])=>
+    [command,signature.split(' ').map((kind,index)=>kind==='o'&&index===0?
+      {...options,optionList:true}:field(kind==='o'?'optional':'required',...labels[index]))])));
 export const configurationModules=[
+  module('package-definitions',['宏包定义','Package definitions'],'code',
+    Object.fromEntries(packageDefinitions.map(({command,fields})=>[command,fields]))),
+  module('package-settings',['宏包设置','Package settings'],'template',setupCommands),
   module('package-manager',['宏包管理器','Package Manager'],'template',controls),
   module('environment-manager',['自定义环境','Custom Environments'],'code',{
     newenvironment:[name,count,defaultValue,opening,closing],
@@ -48,6 +79,13 @@ export const configurationModules=[
     ProvideDocumentEnvironment:[name,signature,opening,closing],
     DeclareDocumentEnvironment:[name,signature,opening,closing],
     newtcolorbox:[options,name,count,defaultValue,code('定义','Definition')],
+  }),
+  module('term-manager',['术语与缩写','Terms and acronyms'],'code',{
+    newglossaryentry:[name,{...value,properties:true}],
+    newacronym:[options,name,field('required','缩写','Short form'),field('required','全称','Long form')],
+    newabbreviation:[options,name,field('required','缩写','Short form'),field('required','全称','Long form')],
+    DeclareAcronym:[name,{...value,properties:true}],
+    acrodef:[name,field('optional','缩写','Short form'),field('required','全称','Long form')],
   }),
   module('theorem-manager',['定理','Theorems'],'font',{
     newtheorem:[name,field('optional','共用计数器','Shared counter'),field('required','显示名称','Printed name'),field('optional','随其编号','Number within')],
@@ -113,6 +151,11 @@ export const configurationModules=[
     input:[field('required','文件','File')],includepdf:[options,field('required','文件','File')],
     inputminted:[options,field('required','语言','Language'),field('required','文件','File')],
     lstinputlisting:[options,field('required','文件','File')],
+    ...Object.fromEntries(['includesvg','includeinkscape','VerbatimInput','BVerbatimInput','LVerbatimInput']
+      .map(name=>[name,[options,field('required','文件','File')]])),
+    loadglsentries:[field('optional','类型','Type'),field('required','文件','File')],
+    ...Object.fromEntries(['subfile','subfileinclude','verbatiminput']
+      .map(name=>[name,[field('required','文件','File')]])),
   }),documentWide:true},
   {...module('label-manager',['标签','Labels'],'label',{
     label:[field('required','标签键','Label key')],linelabel:[field('required','标签键','Label key')],
@@ -137,11 +180,13 @@ export const configurationModules=[
   }),documentWide:true,allowCreate:true,bodyCommands:new Set(['caption','subcaption'])},
   {...module('scientific-manager',['单位与反应式','Units and Reactions'],'subscript',{
     sisetup:[code('单位选项','Unit options')],
-    DeclareSIUnit:[options,command,field('required','单位符号','Unit symbol')],
-    num:[options,field('required','数值','Number')],unit:[options,field('required','单位','Unit')],
-    qty:[options,field('required','数值','Number'),field('required','单位','Unit')],
-    ce:[code('化学式','Formula')],pu:[code('量值','Quantity')],
-  }),documentWide:true,allowCreate:true,bodyCommands:new Set(['num','unit','qty','ce','pu'])},
+    DeclareSIUnit:packageDefinitions.find(item=>item.command==='DeclareSIUnit').fields,
+    DeclareSIPrefix:[command,field('required','符号','Symbol'),field('required','指数','Exponent')],
+    DeclareSIQualifier:[command,field('required','限定符','Qualifier')],
+    DeclareSIPower:[command,command,field('required','幂','Power')],
+    ...scientificCalls,
+    pu:[field('required','量值','Quantity')],
+  }),documentWide:true,allowCreate:true,bodyCommands:new Set([...Object.keys(scientificCalls),'pu'])},
   {...module('tex-conditions',['条件与开关','Conditions and Toggles'],'code',{
     newtoggle:[name],toggletrue:[name],togglefalse:[name],
     iftoggle:[name,code('为真时','When true'),code('为假时','When false')],
@@ -233,6 +278,17 @@ export function moduleDeclarations(preamble,descriptor){
     const record=findFields(preamble,token,spec);
     if(!record)continue;
     const group=packages?.filter(item=>item.from===record.from);
+    if(group?.length){
+      // A trailing release request belongs to the load. Retain it on option
+      // edits, and do not strand it when removing the last package.
+      const after=trivia(preamble,record.to);
+      if(preamble[after]==='['){
+        const end=groupEnd(preamble,after);
+        if(end<0)continue;
+        record.release=preamble.slice(after+1,end-1);
+        record.to=end;
+      }
+    }
     const values=record.fields.filter(item=>item.kind!=='optional');
     const label=group?.map(item=>item.name).join(', ')||values[0]?.value.trim()||command;
     if(command==='chemfig'&&values[0]){

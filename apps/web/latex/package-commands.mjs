@@ -3,16 +3,46 @@ import {sourceStructure} from './source-structure.mjs';
 
 const number=['数值','Number'], units=['单位','Unit'], options=['选项','Options'];
 const formula=['化学式','Formula'], quantity=['量值','Quantity'];
-const signatures={
+const start=['起始值','Start'],end=['结束值','End'],numbers=['数值列表','Numbers'];
+const factors=['因数','Factors'],complex=['复数','Complex number'];
+const text=['文本','Text'],file=['文件','File'],label=['标签','Label'];
+const fraction=['o m m',['字体','Font'],['分子','Numerator'],['分母','Denominator']];
+export const packageSignatures={
   siunitx:{
     num:['o m',options,number],unit:['o m',options,units],qty:['o m m',options,number,units],
-    numlist:['o m',options,['数值列表','Numbers']],qtylist:['o m m',options,['数值列表','Numbers'],units],
-    numrange:['o m m',options,['起始值','Start'],['结束值','End']],
-    qtyrange:['o m m m',options,['起始值','Start'],['结束值','End'],units],
-    SI:['o m m',options,number,units],si:['o m',options,units],
+    numlist:['o m',options,numbers],qtylist:['o m m',options,numbers,units],
+    numrange:['o m m',options,start,end],qtyrange:['o m m m',options,start,end,units],
+    numproduct:['o m',options,factors],qtyproduct:['o m m',options,factors,units],
+    complexnum:['o m',options,complex],complexqty:['o m m',options,complex,units],
+    tablenum:['o m',options,number],
+    SI:['o m o m',options,number,['前置单位','Preunit'],units],si:['o m',options,units],
+    SIlist:['o m m',options,numbers,units],SIrange:['o m m m',options,start,end,units],
     ang:['o m',options,['角度','Angle']],
   },
-  mhchem:{ce:['m',formula],pu:['m',quantity]},
+  hologo:{hologo:['m',['标志名','Logo name']],Hologo:['m',['标志名','Logo name']]},
+  todonotes:{todo:['o m',options,['待办事项','Task']],missingfigure:['o m',options,['图片说明','Description']]},
+  pifont:{ding:['m',['符号编号','Symbol number']],Pisymbol:['m m',['字体','Font'],['符号编号','Symbol number']]},
+  nicefrac:{nicefrac:fraction},
+  xfrac:{sfrac:['o m o m',['样式','Style'],['分子','Numerator'],['分隔符','Separator'],['分母','Denominator']]},
+  adjustbox:{adjustbox:['m m',options,text]},
+  graphicx:{
+    rotatebox:['o m m',options,['角度','Angle'],text],
+    resizebox:['s m m m',['总高','Total height'],['宽度','Width'],['高度','Height'],text],
+    scalebox:['m o m',['水平倍率','Horizontal scale'],['垂直倍率','Vertical scale'],text],
+    reflectbox:['m',text],
+  },
+  bookmark:{bookmark:['o m',options,['书签标题','Bookmark title']]},
+  nomencl:{nomenclature:['o m m',['排序前缀','Sort prefix'],['符号','Symbol'],['释义','Description']]},
+  subfiles:{subfile:['m',file],subfileinclude:['m',file]},
+  needspace:{needspace:['m',['所需高度','Required height']],Needspace:['s m',['齐底','Flush bottom'],['所需高度','Required height']]},
+  fancyvrb:{VerbatimInput:['o m',options,file],BVerbatimInput:['o m',options,file],LVerbatimInput:['o m',options,file]},
+  svg:{includesvg:['o m',options,file],includeinkscape:['o m',options,file]},
+  pdfpages:{includepdf:['o m',options,file],includepdfmerge:['o m',options,['文件与页码','Files and pages']]},
+  caption:{captionof:['s m o m',['不编号','Unnumbered'],['类型','Type'],['短题注','Short caption'],text]},
+  makecell:{makecell:['s o m',['加间距','Extra spacing'],['对齐','Alignment'],text],thead:['s o m',['加间距','Extra spacing'],['对齐','Alignment'],text]},
+  cleveref:{crefrange:['s m m',['无链接','Unlinked'],start,end],Crefrange:['s m m',['无链接','Unlinked'],start,end]},
+  hyperref:{hyperlink:['m m',label,text],hypertarget:['m m',label,text],texorpdfstring:['m m',text,['PDF 文字','PDF text']]},
+  mhchem:{ce:['m',formula],cesplit:['m m',['分隔规则','Split rules'],formula]},
   chemfig:{chemfig:['o m',options,['分子结构','Molecular structure']]},
 };
 
@@ -20,13 +50,16 @@ export function packageCommands(packages){
   const loaded=new Set(packages.map(pkg=>pkg.name));
   const commands=new Map();
   for(const name of loaded){
-    for(const [command,[signature,...labels]] of Object.entries(signatures[name]??{})){
-      // physics and siunitx give \qty incompatible signatures.
-      if(command==='qty'&&loaded.has('physics'))continue;
+    for(const [command,[signature,...labels]] of Object.entries(packageSignatures[name]??{})){
+      // The optional arguments have different meanings across providers.
+      if((command==='qty'&&loaded.has('physics'))||(command==='unit'&&loaded.has('units')))continue;
       const slots=documentCommandSignature(signature).map((slot,index)=>({...slot,label:labels[index]}));
       commands.set(command,{name:command,slots,package:name});
     }
   }
+  // Keep the argument editor for imported MathJax material. Native mhchem
+  // does not define \pu, so this compatibility form is not a package export.
+  if(loaded.has('mhchem'))commands.set('pu',{name:'pu',package:'mhchem',slots:[{kind:'m',label:quantity}]});
   return commands;
 }
 
@@ -99,11 +132,23 @@ function numericString(value,latex=false){
   return coefficient+(latex?'\\times10^{'+exponent+'}':' × 10'+exponent.replace(/[-0-9]/g,digit=>'⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(digit)]));
 }
 
-const siPrefixes={giga:'G',mega:'M',kilo:'k',hecto:'h',deci:'d',centi:'c',milli:'m',micro:'μ',nano:'n',pico:'p'};
+const siPrefixes={
+  quetta:'Q',ronna:'R',yotta:'Y',zetta:'Z',exa:'E',peta:'P',tera:'T',
+  deca:'da',deka:'da',femto:'f',atto:'a',zepto:'z',yocto:'y',ronto:'r',quecto:'q',
+  giga:'G',mega:'M',kilo:'k',hecto:'h',deci:'d',centi:'c',milli:'m',micro:'μ',nano:'n',pico:'p'};
+const abbreviations=(
+  'A pA nA uA mA kA Hz mHz kHz MHz GHz THz mol fmol pmol nmol umol mmol kmol V pV nV uV mV kV '+
+  'hl l ml ul hL L mL uL fg pg ng ug mg g kg W nW uW mW kW MW GW J uJ mJ kJ eV meV keV MeV GeV TeV '+
+  'm pm nm um mm cm dm km K dB F fF pF nF uF mF H fH pH nH uH mH C nC uC mC T uT mT N mN kN MN '+
+  'Pa kPa MPa GPa mohm kohm Mohm s as fs ps ns us ms'
+).split(' ');
 const siSymbols={
+  ...Object.fromEntries(abbreviations.map(key=>[key,key.replace(/^u/,'μ').replace(/ohm$/,'Ω')])),
   metre:'m',meter:'m',second:'s',gram:'g',kilogram:'kg',ampere:'A',kelvin:'K',mole:'mol',candela:'cd',
   hertz:'Hz',newton:'N',pascal:'Pa',joule:'J',watt:'W',coulomb:'C',volt:'V',ohm:'Ω',siemens:'S',
   farad:'F',weber:'Wb',tesla:'T',henry:'H',radian:'rad',steradian:'sr',litre:'L',liter:'L',
+  becquerel:'Bq',gray:'Gy',sievert:'Sv',katal:'kat',hectare:'ha',tonne:'t',dalton:'Da',
+  arcminute:'′',arcsecond:'″',astronomicalunit:'au',decibel:'dB',neper:'Np',bel:'B',
   minute:'min',hour:'h',day:'d',degree:'°',degreeCelsius:'°C',electronvolt:'eV',percent:'%',
 };
 
@@ -111,21 +156,24 @@ function unitString(value){
   if(/^[\w°Ωμ%/.·\s]+$/u.test(value.trim())&&value.trim())return value.trim();
   const parts=value.match(/\\[A-Za-z]+/g)??[];
   if(!parts.length||parts.join('')!==value.replace(/\s+/g,''))return null;
-  let prefix='',denominator=false;
-  const positive=[],negative=[];
+  const terms=[];
+  let prefix='',inverse=false,power='';
   for(const part of parts){
-    const command=part.slice(1),target=denominator?negative:positive;
-    if(command==='per'&&!denominator&&!prefix)denominator=true;
-    else if(Object.hasOwn(siPrefixes,command)&&!prefix)prefix=siPrefixes[command];
-    else if(Object.hasOwn(siSymbols,command)){
-      target.push(prefix+siSymbols[command]);prefix='';
-    }else if(!prefix&&target.length&&(command==='squared'||command==='cubed')){
-      target[target.length-1]+=command==='squared'?'²':'³';
+    const key=part.slice(1);
+    if(key==='per'&&!inverse&&!prefix&&!power)inverse=true;
+    else if((key==='square'||key==='cubic')&&!prefix&&!power)power=key==='square'?'²':'³';
+    else if(Object.hasOwn(siPrefixes,key)&&!prefix)prefix=siPrefixes[key];
+    else if(Object.hasOwn(siSymbols,key)){
+      terms.push({symbol:prefix+siSymbols[key],inverse,power});
+      // By default \per applies only to the next unit, even in a product.
+      prefix=power='';
+      inverse=false;
+    }else if((key==='squared'||key==='cubed')&&terms.length&&!prefix&&!inverse&&!power&&!terms.at(-1).power){
+      terms.at(-1).power=key==='squared'?'²':'³';
     }else return null;
   }
-  if(prefix||denominator&&!negative.length)return null;
-  return (positive.join('·')||'1')+(negative.length?'·'+negative.map(term=>
-    term.endsWith('²')?term.slice(0,-1)+'⁻²':term.endsWith('³')?term.slice(0,-1)+'⁻³':term+'⁻¹').join('·'):'');
+  if(prefix||inverse||power)return null;
+  return terms.map(({symbol,inverse,power})=>symbol+(inverse?'⁻'+(power||'¹'):power)).join('·');
 }
 
 function reactionLabel(value){
@@ -146,13 +194,30 @@ export function packageCommandLabel(command,call){
   if(command.package==='mhchem'&&command.name==='ce')return reactionLabel(call.slots[0].value);
   if(command.package!=='siunitx'||call.slots[0]?.present)return null;
   const [,first,second]=call.slots;
-  if(command.name==='num')return numericString(first.value);
-  if(command.name==='unit'||command.name==='si')return unitString(first.value);
-  if(command.name==='qty'||command.name==='SI'){
-    const number=numericString(first.value),unit=unitString(second.value);
-    if(number&&unit)return number+'\u202f'+unit;
+  const name=command.name;
+  if(name==='unit'||name==='si')return unitString(first.value);
+  if(name==='ang'){
+    const parts=first.value.split(';');
+    if(parts.length>3||parts.some(part=>part.trim()&&!/^[+-]?\d+(?:\.\d+)?$/.test(part.trim())))return null;
+    return parts.map((part,index)=>part.trim()?part.trim()+'°′″'[index]:'').join('')||null;
   }
-  return null;
+  if(name==='SI'&&second.present)return null;
+  let values=[first.value],separator='';
+  if(name.endsWith('range')){
+    values.push(second.value);
+    separator=' – ';
+  }else if(name.endsWith('list')||name.endsWith('product')){
+    const product=name.endsWith('product');
+    values=first.value.split(product?'x':';');
+    separator=product?' × ':', ';
+  }
+  const quantities=values.map(value=>numericString(value));
+  if(quantities.some(value=>!value))return null;
+  if(!['qty','SI','qtylist','SIlist','qtyrange','SIrange','qtyproduct','complexqty'].includes(name))
+    return quantities.join(separator);
+  const unit=unitString(call.slots.at(-1).value);
+  if(!unit)return null;
+  return quantities.map(value=>value+'\u202f'+unit).join(separator);
 }
 
 const numericAlias=/\\lineaeNumericValue[A-Z]+(?![A-Za-z@])(?:\{\})?/g;

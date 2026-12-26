@@ -1,14 +1,26 @@
-import {packageCatalog} from '../../latex/document-modules.mjs';
+import {packageSettings,setupTargets} from '../../latex/package-settings.mjs';
+import {packageCatalog,packageDefinitions} from '../../latex/document-modules.mjs';
 import {documentModule} from '../../latex/module-document.mjs';
 import {packageDeclarations} from '../../latex/packages.mjs';
 import {removePackageFromList} from '../../latex/module-options.mjs';
 import {optionEditor} from './module-option-editor.mjs';
-import {actions,bar,button,choiceRow,columns,element,empty,group,input,local,search,split,status,submit,workspace} from './module-controls.mjs';
+import {actions,bar,button,choiceRow,columns,disclosure,element,empty,group,input,local,search,split,status,submit,workspace} from './module-controls.mjs';
 import {t} from './i18n.mjs';
 
 const id='package-manager';
 const information=new Map(packageCatalog.map(item=>[item.name,item.label]));
 const presets={
+  enumitem:[['inline',['行内列表','Inline lists']],['shortlabels',['简写标签','Short labels']],['series',['系列编号','Series names'],'override']],
+  natbib:[['numbers',['数字编号','Numbers']],['sort&compress',['排序并压缩','Sort and compress']],['super',['上标','Superscript']]],
+  cleveref:[['nameinlink',['名称包含在链接内','Link reference names']],['noabbrev',['完整名称','Full names']],['capitalise',['首字母大写','Capitalize']]],
+  babel:[['english',['英语','English']],['french',['法语','French']],['ngerman',['德语','German']],['spanish',['西班牙语','Spanish']]],
+  ctex:[['heading',['标题格式','Heading styles']],['fontset',['字体集','Font set'],'fandol'],['scheme',['格式方案','Scheme'],'plain']],
+  mhchem:[['version',['语法版本','Syntax version'],'4']],
+  tcolorbox:[['most',['常用库','Common libraries']],['theorems',['定理','Theorems']],['breakable',['允许分页','Page breaks']]],
+  algorithm2e:[['ruled',['上下边线','Ruled']],['vlined',['竖线','Vertical lines']],['linesnumbered',['行号','Line numbers']]],
+  ulem:[['normalem',['保留斜体强调','Keep italic emphasis']]],
+  graphicx:[['draft',['仅显示边框','Draft frames']],['demo',['占位图片','Demo graphics']]],
+  pdfpages:[['final',['包含页面','Include pages']],['draft',['仅显示边框','Draft frames']]],
   geometry:[
     ['a4paper',['A4 纸张','A4 paper']],
     ['landscape',['横向','Landscape']],
@@ -20,6 +32,116 @@ const presets={
   hyperref:[['hidelinks',['隐藏链接边框','Hide link borders']],['colorlinks',['着色链接','Color links'],'true']],
   amsmath:[['fleqn',['公式左对齐','Left-aligned equations']],['leqno',['左侧编号','Equation numbers on the left']]],
 };
+
+function definitionPanel(session,profile,load){
+  const id='package-definitions';
+  const {fields,command,examples}=profile;
+  const root=group(profile.label),readers=[];
+  const existing=session.records(id).filter(record=>record.command===command&&!record.starred&&record.from>=load.to);
+  const key=fields.findIndex(field=>field.kind!=='optional');
+  const add=button(['添加定义','Add definition'],()=>{
+    const panel=edit(null);
+    add.before(panel);
+    panel.querySelector('input:not([readonly])')?.focus();
+  },{glyph:'add',quiet:true});
+  function edit(record){
+    const panel=element('div','module-form');
+    const controls=fields.map((field,index)=>{
+      const value=record?.fields[index].value??'';
+      if(field.optionList)return optionEditor(value,field.label,{
+        choices:command==='lstdefinestyle'?packageSettings.listings.choices:[],
+        menu:['添加样式选项','Add style option'],
+      });
+      const item=input(field.label,value,{code:true,readOnly:index===key&&Boolean(record),lines:field.long?2:0});
+      return {...item,read:()=>item.control.value};
+    });
+    if(examples){
+      const preset=input(['预设','Preset'],'',{options:[['',['自定义','Custom']],
+        ...examples.map(([zh,en],i)=>[String(i),[zh,en]])]});
+      preset.control.onchange=()=>{
+        const pair=examples[preset.control.value];
+        if(pair)for(const i of [1,2])controls[i].control.value=pair[i+1];
+      };
+      panel.append(columns(controls[0].root,preset.root),columns(controls[1].root,controls[2].root));
+    }else panel.append(...controls.map(control=>control.root));
+    const read=names=>{
+      const values=controls.map((control,i)=>{
+        const value=control.read();
+        if(fields[i].kind==='optional'&&!value&&record?.fields[i].value!=='')return null;
+        return value;
+      });
+      const name=values[key].trim();
+      if(!record&&values.every(value=>!value?.trim()))return null;
+      if(!record&&(!name||names.has(name)))throw new Error('name');
+      names.add(name);
+      if(command==='newcolumntype'){
+        if(!record&&(!/^[a-zA-Z]$/.test(name)||/[lcrpmbXwW]/.test(name)))throw new Error('name');
+        if(values[1]&&values[1]!==record?.fields[1].value&&!/^[0-9]$/.test(values[1]))throw new Error('group');
+      }
+      if(!record&&values.some((value,i)=>fields[i].kind!=='optional'&&!value?.trim()))throw new Error('group');
+      return session.change(id,record,values,command);
+    };
+    readers.push(read);
+    if(record)panel.append(button(['定位定义','Go to definition'],()=>session.jump(record.from,record.to),{glyph:'code',quiet:true}));
+    else panel.append(button(['取消','Cancel'],()=>{
+      readers.splice(readers.indexOf(read),1);
+      panel.remove();
+      add.focus();
+    },{quiet:true}));
+    return panel;
+  }
+  for(const record of existing)root.append(disclosure(record.label,edit(record)));
+  root.append(add);
+  return {root,read(){
+    const names=new Set(existing.map(record=>record.label));
+    return readers.map(read=>read(names));
+  }};
+}
+
+function packageDefaults(session,name,load){
+  if(load.command==='PassOptionsToPackage'||!Object.hasOwn(packageSettings,name))return null;
+  const {command,title,choices}=packageSettings[name];
+  const records=session.records('package-settings').filter(row=>
+    row.command===command&&!row.starred&&row.from>=load.to);
+  const targets=setupTargets[command];
+  const root=group(title),changes=[];
+  function panel(record){
+    const target=targets?record?.fields[0]?.value??'':'';
+    const scope=targets?input(['作用对象','Applies to'],target,{options:[
+      ['', ['全部','All']],...[...new Set([...targets,...(target?[target]:[])])].map(key=>[key,key]),
+    ]}):null;
+    const value=record?.fields.at(-1).value??'';
+    const editor=optionEditor(value,title,{choices,menu:['添加设置','Add setting']});
+    if(scope)root.append(scope.root);
+    if(record){
+      const jump=button('\\'+command+' · '+session.location(record.from).line,
+        ()=>session.jump(record.from,record.to),{glyph:'code',quiet:true});
+      root.append(jump);
+    }
+    root.append(editor.root);
+    changes.push(()=>{
+      const next=editor.read();
+      if(!next.trim()&&!record)return null;
+      if(!next.trim()&&value.trim())return session.change('package-settings',record,null);
+      if(record&&next===value&&(!scope||scope.control.value===target))return null;
+      const values=[next];
+      if(scope)values.unshift(scope.control.value||(!target&&record&&!record.fields[0].missing?'':null));
+      return session.change('package-settings',record,values,command);
+    });
+    return scope;
+  }
+  if(records.length)records.forEach(panel);
+  else panel();
+  if(targets){
+    const add=button(['添加作用对象','Add scope'],()=>{
+      add.remove();
+      panel().control.focus();
+      root.append(add);
+    },{glyph:'add',quiet:true});
+    root.append(add);
+  }
+  return {root,read:()=>changes.map(change=>change())};
+}
 
 function uses(session){
   const loads=new Map();
@@ -79,6 +201,10 @@ export function installPackageManager(bridge){
       if(shared.length)detail.append(element('p','module-note',t('共用选项：','Options also apply to ')+shared.join(', ')));
       const form=element('form','module-form'),feedback=status();
       const editor=optionEditor(record.fields[0].value,['加载选项','Load options'],{choices:presets[name]??[]});
+      const sections=[packageDefaults(session,name,record)].filter(Boolean);
+      if(record.command!=='PassOptionsToPackage')for(const profile of packageDefinitions){
+        if(profile.packages.includes(name))sections.push(definitionPanel(session,profile,record));
+      }
       const drop=button(['移除此宏包','Remove package'],()=>{
         try{
           const rest=removePackageFromList(record.fields[1].value,name);
@@ -87,11 +213,11 @@ export function installPackageManager(bridge){
           showLoad(rows.find(candidate=>candidate.record.from===record.from)??rows[0]);
         }catch(error){feedback.show(error);}
       },{glyph:'delete',quiet:true});
-      form.append(group(record.command==='PassOptionsToPackage'?['预传递给宏包的选项','Options passed before load']:['宏包选项','Load options'],editor.root),feedback.node,
+      form.append(group(record.command==='PassOptionsToPackage'?['预传递给宏包的选项','Options passed before load']:['宏包选项','Load options'],editor.root),...sections.map(section=>section.root),feedback.node,
         actions(drop,button(['应用选项','Apply options'],null,{type:'submit',primary:true})));
       detail.append(form);
       submit(form,feedback,()=>{
-        session.apply(session.change(id,record,[editor.read(),record.fields[1].value]));
+        session.apply(session.change(id,record,[editor.read(),record.fields[1].value]),...sections.flatMap(section=>section.read()));
         rows=uses(session);
         showLoad(rows.find(candidate=>candidate.record.from===record.from&&candidate.name===name)??rows[0]);
       });
@@ -123,7 +249,7 @@ export function installPackageManager(bridge){
         const query=name.control.value.trim().toLowerCase();
         catalog.replaceChildren(...packageCatalog.filter(item=>!enabled.has(item.name)&&
           (!category.control.value||item.label[1]===category.control.value)&&item.name.toLowerCase().includes(query))
-          .slice(0,query?16:12).map(item=>button(item.name,()=>choose(item),{quiet:true})));
+          .map(item=>button(item.name,()=>choose(item),{quiet:true})));
       }
       name.control.oninput=draw;
       name.control.onchange=()=>{

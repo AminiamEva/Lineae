@@ -1,7 +1,7 @@
 import {optionParts,writeOptionList} from '../../latex/module-options.mjs';
 import {bar,button,element,input,status} from './module-controls.mjs';
 
-export function optionEditor(value,label,{choices=[],placeholder=[]}={}){
+export function optionEditor(value,label,{choices=[],placeholder=[],menu=['常用选项','Common options']}={}){
   const root=element('div','module-option-editor');
   const parse=value=>{
     const parts=optionParts(value);
@@ -21,8 +21,8 @@ export function optionEditor(value,label,{choices=[],placeholder=[]}={}){
   heading.append(element('span','',optionLabel),element('span','',valueLabel));
   const tabs=element('div','module-option-actions');
   const add=button(['添加选项','Add option'],()=>append(),{glyph:'add',quiet:true});
-  const presets=choices.length?input(['常用选项','Common options'],'',{options:[
-    ['', ['常用选项','Common options']],...choices.map(([key,label])=>[key,label]),
+  const presets=choices.length?input(menu,'',{options:[
+    ['',menu],...choices.map(([key,label])=>[key,label]),
   ]}):null;
   if(presets){
     presets.root.firstElementChild.classList.add('module-visually-hidden');
