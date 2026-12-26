@@ -151,6 +151,8 @@ async function verifyDocumentationPreferences(page) {
       await catalogue.getByRole('combobox', {name:'Support status'}).selectOption('render');
       await catalogue.getByRole('searchbox').fill('\\tableofcontents');
       await catalogue.locator('.command-results').getByText('Render only', {exact:true}).first().waitFor();
+      await catalogue.getByRole('searchbox').fill('\\lstinline!a+b!');
+      assert.equal(await catalogue.locator('.command-results .command-title code').first().textContent(), '\\lstinline');
       await catalogue.getByRole('searchbox').fill('supported-cmd-missing');
       await catalogue.getByText(/No related commands found/).waitFor();
 

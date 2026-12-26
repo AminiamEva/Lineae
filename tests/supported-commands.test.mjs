@@ -125,6 +125,9 @@ test('package loads, isolated fields and engine evidence remain separate', () =>
     assert.equal(exact('\\'+key).status,'render',key);
   for(const key of ['foreignlanguage','textenglish','ifboolexpr','ifoptionfinal','FPadd','DTMfetchyear','SQUAREROOT','pgfmathtruncatemacro'])
     assert.equal(exact('\\'+key).status,'fields',key);
+  assert.equal(exact('\\lstinline!a+b!').syntax,'\\lstinline');
+  assert.equal(exact('\\Verb|a+b|').syntax,'\\Verb');
+  assert.equal(exact('\\Verb|a+b!'),undefined);
   assert.equal(exact('\\subcaptionbox').provider,'Modules › Objects › Captions');
   assert.deepEqual(exact('\\StrSubstitute').parameters.map(p=>p.syntax),['[…]','{…}','{…}','{…}','[…]']);
   const rows = searchSupportedCommands('\\RequirePackage{xstring, import}', supplement);
