@@ -96,11 +96,12 @@ async function backToRich(page) {
     await load(page, 'custom-step14-parag.tex', 'Theorem-like body');
     const theorem = await page.evaluate(() => {
       const element = document.querySelector('section[data-theorem="parag"]');
-      return element ? {heading: element.dataset.theoremHeading ?? null,
+      return element ? {heading: element.dataset.theoremHeading ?? null, number: element.dataset.theoremNumber,
         text: element.textContent.replace(/\s+/g, ' ').trim()} : null;
     });
     assert.ok(theorem);
     assert.equal(theorem.heading, null, 'parag has no printed theorem heading');
+    assert.equal(theorem.number, '1.1.2.', 'the shared subsubsection number still prints');
     assert.match(theorem.text, /Theorem-like body/);
 
     await load(page, 'custom-step14-outline.tex', 'Prologue');

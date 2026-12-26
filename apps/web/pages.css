@@ -72,6 +72,7 @@ main { padding:125px 24px 60px; overflow:auto; }
 @counter-style circled-decimal { system:fixed; symbols:"鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶?; fallback:decimal; }
 .ProseMirror [data-theorem] { margin:var(--theorem-space-above,.65em) 0 var(--theorem-space-below,.65em); }
 .ProseMirror [data-theorem]::before { content:attr(data-theorem-heading); font-weight:700; }
+.ProseMirror [data-theorem-number]::before { content:attr(data-theorem-number); }
 .ProseMirror [data-theorem-head]::before { font-weight:400; font-style:normal; }
 .ProseMirror [data-theorem-head~="bold"]::before { font-weight:700; }
 .ProseMirror [data-theorem-head~="italic"]::before { font-style:italic; }
