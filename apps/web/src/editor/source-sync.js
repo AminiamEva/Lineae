@@ -14,7 +14,7 @@ import {serializeTabbing} from '../../latex/tabbing.mjs';
 import {groupEnd,sourceStructure} from '../../latex/source-structure.mjs';
 import {inlineContent,restoreDefinitionMathEnvironments,definitionMathWrapperSpans} from '../../latex/blocks.mjs';
 import {headingAt} from '../../latex/headings.mjs';
-import {ensureMathAt,textCommands,ignoredInlineLayoutAt,expandStaticMacro} from '../../latex/inline.mjs';
+import {cjkJoin,ensureMathAt,textCommands,ignoredInlineLayoutAt,expandStaticMacro} from '../../latex/inline.mjs';
 import {inlineMathBody,withoutPlaceholders} from '../../latex/math-delimiters.mjs';
 import {parseImageBlock,serializeSourceFigure,tikzDrawingRanges} from '../../latex/images.mjs';
 import {serializeTextEnvironment} from '../../latex/text-environments.mjs';
@@ -124,8 +124,8 @@ export function importEditorBlocks(raw,options={}){
 
 // Recover the editable runs around self-contained calls. Never guess the
 // extent of a declaration, an environment, or an unbalanced argument.
-function isolateCommands(raw,options,attrs){
-  const text=raw.trim(),content=[];
+function isolateCommands(raw,options,attrs,depth=0){
+  const text=depth?raw:raw.trim(),content=[];
   let cursor=0;
   for(const token of sourceStructure(text)){
     if(token.index<cursor || !token.topLevel)continue;
@@ -139,9 +139,13 @@ function isolateCommands(raw,options,attrs){
       end=token.index+call.end;
     }else{
       if(text[end]==='*')end++;
+      // Control words may be followed by horizontal trivia. Keep it inside
+      // the protected spelling, without swallowing a comment or paragraph.
+      while(/[ \t]/.test(text[end]))end++;
       while(text[end]==='['){
         end=groupEnd(text,end);
         if(end<0)return null;
+        while(/[ \t]/.test(text[end]))end++;
       }
       if(text[end]!=='{')continue;
       while(text[end]==='{'){
@@ -154,19 +158,77 @@ function isolateCommands(raw,options,attrs){
     if(preview && !/^\\(?:mbox|hbox|textup|textmd|textnormal)$/.test(token.value))continue;
     const left=inlineContent(text.slice(cursor,token.index),false,options);
     if(!left)return null;
+    // A known font group is not itself opaque. Share its existing
+    // latexStyle wrapper across the editable runs and the protected call.
+    const font=!command && !preview && depth<16 && /^\\(textbf|textit|emph)\{/.exec(source);
+    if(font && groupEnd(source,font[0].length-1)===source.length &&
+       !options.environmentDefinitions?.commands?.has(font[1]) &&
+       !(font[1]==='emph'&&options.environmentDefinitions?.packages?.some(p=>p.name==='ulem'))){
+      const nested=isolateCommands(source.slice(font[0].length,-1),options,null,depth+1)?.[0].content;
+      if(nested){
+        const bold=font[1]==='textbf',name=bold?'textbf':'textit';
+        const type=bold?'bold':'italic';
+        const style={id:depth+':'+token.index,requiresMark:type,command:name,before:'\\'+name+'{',after:'}'};
+        content.push(...left);
+        for(const child of nested){
+          const stack=child.marks?.find(m=>m.type==='latexStyle')?.attrs.stack??[];
+          const marks=child.marks?.filter(m=>m.type!=='latexStyle')??[];
+          if(!marks.some(m=>m.type===type))marks.push({type});
+          marks.push({type:'latexStyle',attrs:{stack:[style,...stack]}});
+          content.push({...child,marks});
+        }
+        cursor=end;
+        continue;
+      }
+    }
     const label=preview?.every(n=>n.type==='text')?preview.map(n=>n.text).join(''):'';
     const formatted=call?packageCommandLabel(command,call):null;
     content.push(...left,{type:'rawInline',attrs:{source,label:formatted||label||source}});
     cursor=end;
   }
   if(!cursor)return null;
-  const tail=inlineContent(text.slice(cursor),false,{...options,paragraphEnd:true});
+  const tail=inlineContent(text.slice(cursor),false,{...options,paragraphEnd:depth===0});
   if(!tail)return null;
   content.push(...tail);
   if(!content.some(n=>n.type==='text'&&n.text.trim())&&!options.retainInline)return null;
   const paragraph={type:'paragraph',attrs,content};
   if(!proseSpelling(text,serialize(paragraph).slice(0,-2),content))return null;
   return [paragraph];
+}
+
+// Resolve by the model path, never by searching the document for a
+// command spelling. Adjacent cells and list items often contain duplicates.
+export function ownedInlineRange(block,ordinal,path,paragraph,index,options){
+  let raw=block.raw,offset=0;
+  const context={...options,isolateCommands};
+  // The terminal caret paragraph shares the table's owner but has no bytes.
+  if(block.count!==1 && !(block.tableCells && ordinal===0)){
+    const spans=new Map();
+    const nodes=importBlocks(raw,context,(node,from,to)=>spans.set(node,{from,to}));
+    const span=spans.get(nodes[ordinal]);
+    if(!span||nodes.length!==block.count)return null;
+    offset=span.from;
+    raw=raw.slice(span.from,span.to);
+  }
+  if(path.length){
+    const owner=JSON.parse(block.snapshot)[ordinal];
+    if(owner.type==='table'){
+      const [row,column,child]=path;
+      if(path.length!==3||child!==0||owner.content[row]?.content[column]?.content?.length!==1)return null;
+      const cell=tableCellRanges(raw,{compact:true})?.find(c=>c.row===row&&c.column===column);
+      if(!cell)return null;
+      offset+=cell.offset;
+      raw=cell.text;
+    }else{
+      const part=containerParagraphRanges(raw,0,options.environmentDefinitions,context)
+        .find(p=>p.container===owner.type&&p.path.length===path.length&&p.path.every((v,i)=>v===path[i]));
+      if(!part)return null;
+      offset+=part.from;
+      raw=part.text;
+    }
+  }
+  const range=inlineSourceRange(raw,paragraph,index);
+  return range&&{from:offset+range.from,to:offset+range.to};
 }
 
 export function inlineSourceRange(raw,paragraph,index){
@@ -796,10 +858,6 @@ function mappedProseChanges(block,before,after){
   if(spelling.comments.length && before.content.every(node=>node.type==='text'&&!node.marks?.length)){
     const edits=patchSpelling({...block,from:0},next,spelling);
     if(edits?.length===1){
-      const [edit]=edits;
-      const boundary=spelling.comments.find(c=>c.from===edit.to);
-      if(boundary && /^(?:[ \t]*\r?\n)/.test(block.raw.slice(boundary.from,boundary.to)) &&
-         edit.insert.endsWith('}'))edit.insert+='%';
       const draft=applySourceRanges(block.raw,edits);
       const [parsed,...rest]=draft?verifyParagraphs(block,draft):[];
       if(parsed&&!rest.length&&paragraphKey(parsed)===paragraphKey(after))
@@ -1813,7 +1871,8 @@ function plainTableChanges(block,nodes) {
     const next=read(nextCell), at=block.from+offset;
     const paragraph=oldCell?.content?.length===1&&nextCell?.content?.length===1&&oldCell.content[0];
     const updated=paragraph?[nextCell.content[0]]:null;
-    const region=paragraph?{raw:text,from:at,count:1,snapshot:JSON.stringify([paragraph])}:null;
+    const region=paragraph?{...blockOptions(block),raw:text,from:at,count:1,snapshot:JSON.stringify([paragraph]),
+      protectedInline:protectedCommands([paragraph]).length>0}:null;
     // Only plain tabular (bare or floated) owns all the inline source.
     // Package-specific cells may have a separately protected prefix/ending.
     const tabular=before.attrs.atomicTabular||before.attrs.floatSource?.tabularLength;
@@ -1825,7 +1884,7 @@ function plainTableChanges(block,nodes) {
       const options={stackCell:text.startsWith('\\shortstack{')||nextCell.content.length>oldCell.content.length};
       const replacement=serialize(nextCell,options);
       const candidate=block.raw.slice(0,offset)+replacement+block.raw.slice(offset+text.length);
-      const [table]=importBlocks(candidate,blockOptions(block));
+      const [table]=importEditorBlocks(candidate,blockOptions(block));
       const cell=table?.content?.[row]?.content?.[column];
       if(!cell||cell.content?.length!==nextCell.content.length||serialize(cell,options)!==replacement)return null;
       patches.push(...minimalChange(text,replacement,at));
@@ -2012,8 +2071,7 @@ function algorithmicNodeChanges(blockFrom, before, after,
 // source block. Use the importer's exact paragraph spans to protect inline
 // atoms while editing the text next to them.
 function groupedProseChanges(block,before,after,splitAt=-1) {
-  const options={colors:block.colors,environmentDefinitions:block.environmentDefinitions,
-    engine:block.engine,documentClass:block.documentClass,macroCommands:block.macroCommands};
+  const options={...blockOptions(block),isolateCommands};
   const ranges=new Map();
   const read=()=>importBlocks(block.raw,options,(node,from,to,projection)=>ranges.set(node,{from,to,projection}));
   const matches=(actual,expected)=>actual.length===expected.length &&
@@ -2509,7 +2567,26 @@ function patchSpelling(block,body,spelling,split=false,hunk){
   if(split)for(const mark of wrappers){
     if(mark.from<=a&&a<=mark.to)insert=insert.replaceAll(mark.canonical+'{',mark.command+'{');
   }
-  return [{from:block.from+a,to:block.from+b,insert:old.slice(from,patch.from)+insert+old.slice(patch.to,to)}];
+  insert=old.slice(from,patch.from)+insert+old.slice(patch.to,to);
+  // A physical CJK join is invisible only while both neighbours are CJK.
+  // Keep the original line end inert if an edit puts a command (including
+  // \space{}), Latin text or punctuation on either side of it.
+  let left=a;
+  for(const gap of comments){
+    if(gap.to!==a && gap.from!==b)continue;
+    const trivia=block.raw.slice(gap.from,gap.to);
+    if(!/^[ \t]*(?:\r\n?|\n)[ \t]*$/.test(trivia))continue;
+    const before=block.raw.slice(Math.max(0,gap.from-2),gap.from);
+    const after=block.raw.slice(gap.to,gap.to+2);
+    const lhs=gap.from===b?(block.raw.slice(Math.max(0,a-2),a)+insert).slice(-2):before;
+    const rhs=gap.to===a?(insert+block.raw.slice(b,b+2)).slice(0,2):after;
+    if(cjkJoin(lhs,rhs))continue;
+    if(gap.to===a){
+      left=gap.from;
+      insert='%'+trivia+insert;
+    }else insert+='%';
+  }
+  return [{from:block.from+left,to:block.from+b,insert}];
 }
 
 function patchBlock(block,nodes) {

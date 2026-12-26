@@ -13,7 +13,7 @@ export function proseSpelling(raw,target,children=[]) {
   const atoms=children.filter(n=>n.type!=='text').map(serialize);
   if(atoms.some(a=>!a))return null;
   let normalized='', nextAtom=0,match,leading;
-  const tokens=/\\(?:noindent|indent)(?![A-Za-z])(?:\{\}[ \t]*|[ \t]*(?:(?:\r\n?|\n)[ \t]*)?)|\\[A-Za-z]+|\\[\s\S]|%[^\r\n]*(?:\r\n?|\n|$)|(?:\r\n?|\n)[ \t]*|[^\\%{}$\r\n\u00a0§¶•…–—‘’“”®™©]+|[\s\S]/gu;
+  const tokens=/\\(?:noindent|indent)(?![A-Za-z])(?:\{\}[ \t]*|[ \t]*(?:(?:\r\n?|\n)[ \t]*)?)|\\[A-Za-z]+|\\[\s\S]|%[^\r\n]*(?:(?:\r\n?|\n)[ \t]*|$)|(?:\r\n?|\n)[ \t]*|[^\\%{}$\r\n\u00a0§¶•…–—‘’“”®™©]+|[\s\S]/gu;
   while((match=tokens.exec(raw))){
     const {index}=match;
     let token=match[0],end=tokens.lastIndex;

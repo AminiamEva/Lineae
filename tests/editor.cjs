@@ -436,6 +436,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await require('./source-lts-reconciliation.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./source-lts-heading.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./source-standalone-paragraph.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
+    await require('./document-isolation.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./source-marker-batching.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./source-mode-undo-browser.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./source-phase2-continuity.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');

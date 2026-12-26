@@ -8,6 +8,30 @@ const wrap=body=>'\uFEFF% preamble\r\n\\begin{document}\r\n'+body+'\r\n\\end{doc
 const doc=source=>({type:'doc',content:parseDocument(source).blocks.flatMap(importBlocks)});
 const apply=(source,changes)=>changes?.reduceRight((s,c)=>s.slice(0,c.from)+c.insert+s.slice(c.to),source);
 
+test('a protected call inside a font group keeps editable text, marks and paragraph indentation',()=>{
+  const read=text=>({type:'doc',content:parseDocument(text).blocks.flatMap(raw=>importEditorBlocks(raw))});
+  for(const command of ['textbf','textit','emph']){
+    const body='Left \\'+command+'{pre \\opaque* [opt] {a} post} end.';
+    const source=wrap(body),doc=read(source),projection=sourceProjection(source,doc);
+    const children=doc.content[0].content;
+    assert.equal(children[2].attrs.source,'\\opaque* [opt] {a}');
+    assert.equal(children[1].text,'pre ');
+    for(const prefix of ['\\noindent ','\\indent ']){
+      const draft=source.replace(body,prefix+body);
+      assert.equal(prepareSourceTransaction(projection,read(draft))?.draft,draft);
+    }
+    const after=structuredClone(doc);
+    after.content[0].content[1].text='edited ';
+    assert.equal(prepareSourceTransaction(projection,after)?.draft,source.replace('pre ','edited '));
+    const off=structuredClone(doc);
+    const leaf=off.content[0].content[1];
+    leaf.marks=leaf.marks.filter(m=>m.type==='latexStyle');
+    const draft=prepareSourceTransaction(projection,off)?.draft;
+    assert.ok(draft?.includes('Left pre '));
+    assert.ok(draft.includes('\\opaque* [opt] {a} post} end.'));
+  }
+});
+
 test('physical CJK line boundaries retain source ownership without inserting glue',()=>{
   const source='\\documentclass{ctexart}\r\n'+wrap('哈  \r\n  哈\r\nEnglish\r\nwords');
   const read=text=>({type:'doc',content:parseDocument(text).blocks.flatMap(raw=>importBlocks(raw,{documentClass:'ctexart'}))});
@@ -15,6 +39,27 @@ test('physical CJK line boundaries retain source ownership without inserting glu
   assert.equal(before.content[0].content.map(n=>n.text).join(''),'哈哈 English words');
   assert.equal(apply(source,richSourceChanges(sourceProjection(source,before),read(expected),{editProse:true})),expected);
   assert.equal(importBlocks('哈\n哈',{documentClass:'article'})[0].content.map(n=>n.text).join(''),'哈 哈');
+});
+
+test('editing a CJK join preserves the line, indentation and exactly the typed spaces (#259)',()=>{
+  const read=text=>({type:'doc',content:parseDocument(text).blocks.flatMap(raw=>importEditorBlocks(raw,{documentClass:'ctexart'}))});
+  for(const [boundary,kept] of [['\n','%\n'],['  \r\n  ','%  \r\n  '],['% keep\n  ','% keep\n  ']]){
+    let source='\\documentclass{ctexart}\r\n'+wrap('哈'+boundary+'哈');
+    const before=read(source);
+    assert.equal(before.content[0].content.map(n=>n.text).join(''),'哈哈');
+    const expected=source.replace('哈'+boundary+'哈','哈'+kept+'哈');
+    let doc=before;
+    for(const n of [1,2,3,2,1]){
+      const after=structuredClone(before);
+      after.content[0].content=[{type:'text',text:'哈',marks:[]},
+        {type:'text',text:' '.repeat(n),marks:[{type:'typedSpace'}]},{type:'text',text:'哈',marks:[]}];
+      const tx=prepareSourceTransaction(sourceProjection(source,doc),after);
+      assert.equal(tx?.draft,expected.replace(kept+'哈',kept+'\\ '.repeat(n)+'哈'));
+      assert.equal(read(tx.draft).content[0].content.map(n=>n.text).join(''),'哈'+' '.repeat(n)+'哈');
+      doc=after;
+      source=tx.draft;
+    }
+  }
 });
 
 test('a mid-paragraph float keeps one line and independent cell and prose source spans',()=>{

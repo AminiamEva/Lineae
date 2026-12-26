@@ -83,7 +83,7 @@ import {columnBreakAt,isColumnBreakSource,readMulticolumnConfiguration,writeColu
 import {installStartPage} from './ui/start-page.mjs';
 import {BreakableWord,installWordWrapping} from './editor/breakable-word.js';
 import {nativeParagraphIndex} from './editor/native-paragraph-index.js';
-import { importEditorBlocks, inlineSourceRange, prepareSourceTransaction, sourceProjection, richSourceChanges, standaloneParagraphDraft, standaloneMathChanges, standaloneInlineInsertionSource, matchesParagraphGap } from './editor/source-sync.js';
+import { importEditorBlocks, ownedInlineRange, prepareSourceTransaction, sourceProjection, richSourceChanges, standaloneParagraphDraft, standaloneMathChanges, standaloneInlineInsertionSource, matchesParagraphGap } from './editor/source-sync.js';
 import { installSourceToolbar } from './editor/source-toolbar.js';
 import { createSourceWorkspace, createInlineSourceEditor } from './editor/source-workspace.js';
 import { DEFAULT_DOCUMENT_SOURCE } from './editor/default-document.mjs';
@@ -6276,8 +6276,8 @@ function rawSourceBlockAt(position) {
     macroCommands:staticMacroCommands(doc.attrs.layoutPreamble??documentParts.start)};
   let offset=base, raw=block.raw, group=block;
   if(node.isInline){
-    if(block.count!==1 || at.depth!==depth+1)return;
-    const range=inlineSourceRange(raw,at.parent.toJSON(),at.index());
+    const path=Array.from({length:at.depth-depth-1},(_,i)=>at.index(depth+1+i));
+    const range=ownedInlineRange(block,index-block.index,path,at.parent.toJSON(),at.index(),options);
     if(!range || raw.slice(range.from,range.to)!==node.attrs.source)return;
     offset+=range.from;
     raw=node.attrs.source;

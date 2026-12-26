@@ -1280,6 +1280,17 @@ Run the focused sequence(s), then the existing suites (at minimum):
    spaces, paragraph-edge spaces, Enter at middle/start/empty, repeated Enter
    (`\strut{}`/`\par`), hard break, Tab/Shift+Tab, `$`/`$$`/`\`/backtick
    sequences, mac `\,\comma`.
+   For a joined physical line in CJK text (#259), each inserted space
+   must add one visible space in Document, on reopening and in compiled
+   TeX. Preserve the original line ending and indentation. A percent sign
+   can suppress newly visible line glue, and explicit control spaces
+   prevent xeCJK from dropping the first user space.
+   In `tests/document-isolation.cjs`, edit text beside a protected call,
+   undo/redo, double-click the call, edit its source, switch views and
+   reopen. Check the exact occurrence in headings, lists, quotations,
+   centered text, table cells, shared `\par` blocks and inline math
+   paragraphs. Keep each label visible and hittable at both test widths.
+   Unbalanced commands and ambiguous source ranges stay protected.
 2. Marks: every mark toggle + clear + format painter + font/size/color +
    LaTeX style stack round-trip.
 3. Paragraphs/lists: heading levels/numbering/short title/label, alignment,

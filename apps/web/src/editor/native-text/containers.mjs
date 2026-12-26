@@ -49,7 +49,7 @@ export function containerParagraphRanges(source,depth=0,environmentDefinitions=n
     let offset=delimited.bodyFrom,index=0;
     const paragraphs=[];
     for(const raw of doc.blocks){
-      const nodes=importBlocks(raw);
+      const nodes=importBlocks(raw,{...options,groups:true});
       if(nodes.length===1)paragraphs.push(...descendants(offset,offset+raw.length,type,index,nodes[0]));
       offset+=raw.length;
       index+=nodes.length;
@@ -61,10 +61,10 @@ export function containerParagraphRanges(source,depth=0,environmentDefinitions=n
       const range=paragraphRange(source,from,to,container,path,node);
       return range?[range]:[];
     });
-  const childOptions={groups:true,...(environmentDefinitions&&{engine:'xelatex',environmentDefinitions})};
+  const childOptions={...options,groups:true,...(environmentDefinitions&&{engine:'xelatex',environmentDefinitions})};
   const environment=importTextEnvironment(source,raw=>importBlocks(raw,childOptions),
     {includeQuote:true,...(environmentDefinitions&&{engine:'xelatex',environmentDefinitions})});
-  if(environment?.attrs.latexEnvironment==='quote'&&importBlocks(source)[0]?.type!=='blockquote')return [];
+  if(environment?.attrs.latexEnvironment==='quote'&&importBlocks(source,options)[0]?.type!=='blockquote')return [];
   return (environment?.attrs.environmentSource.parts??[]).flatMap(part=>{
     if(part.count!==1||part.protected)return [];
     return descendants(part.from,part.to,'blockquote',part.index,environment.content[part.index]);

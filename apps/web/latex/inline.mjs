@@ -392,10 +392,13 @@ function decorate(node, axes) {
 }
 
 const cjkEdge=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303f\uff01-\uff60]/u;
+export function cjkJoin(left,right){
+  return cjkEdge.test(left.slice(-2).match(/.$/u)?.[0]??'') &&
+    cjkEdge.test(right.slice(0,2).match(/^./u)?.[0]??'');
+}
 export function cjkLineStart(text,start,end){
   while(start>0&&/[ \t]/.test(text[start-1]))start--;
-  return cjkEdge.test(text.slice(Math.max(0,start-2),start).match(/.$/u)?.[0]??'') &&
-    cjkEdge.test(text.slice(end,end+2).match(/^./u)?.[0]??'') ? start : -1;
+  return cjkJoin(text.slice(Math.max(0,start-2),start),text.slice(end,end+2)) ? start : -1;
 }
 
 export function ensureMathAt(source){
@@ -603,7 +606,7 @@ export function parseInline(source, depth = 0, options = {}) {
         nodes.push(...children); cursor += arg.end; continue;
       }
 
-      const comment = rest.match(/^%[^\r\n]*(?:\r\n|\r|\n)?/);
+      const comment = rest.match(/^%[^\r\n]*(?:(?:\r\n?|\n)[ \t]*)?/);
       if (comment) { cursor += comment[0].length; continue; }
 
       const verb=/^\\verb(\*)?([^A-Za-z\s])/u.exec(rest);

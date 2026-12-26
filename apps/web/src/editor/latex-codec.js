@@ -3,7 +3,7 @@ import {fancyvrbListing} from '../../latex/fancyvrb.mjs';
 import {firstRowFormats,richTableRow,wrapCell} from '../../latex/table-spans.mjs';
 import { importBlock, importBlocks, serializeAllttBlock, restoreDefinitionMathEnvironments } from '../../latex/blocks.mjs';
 import { listLabel, bulletLabel, bulletMarker } from '../../latex/list-numbering.mjs';
-import { escapeText, textCommands, serializeFootnote } from '../../latex/inline.mjs';
+import { cjkJoin, escapeText, textCommands, serializeFootnote } from '../../latex/inline.mjs';
 import {breakableWordSource} from '../../latex/breakable-word.mjs';
 import { serializeImage, serializeSubfigures } from '../../latex/images.mjs';
 import {serializeReference,serializeHeadingLabel} from '../../latex/reference-commands.mjs';
@@ -40,8 +40,12 @@ export function setSerializationClass(name) { serializationClass = (name || 'art
 const BLOCK_PARENTS = new Set(['doc','multiColumn','blockquote','theoremBlock','listItem']);
 function inlineSource(children,index,options){
   const child=children[index];
-  if(child.marks?.some(mark=>mark.type==='typedSpace') && child.text===' '){
+  if(child.marks?.some(mark=>mark.type==='typedSpace') && /^ +$/.test(child.text)){
     const left=children[index-1]?.text??'',right=children[index+1]?.text??'';
+    // xeCJK may consume the first \space{} between two ideographs.
+    // A TeX control space is explicit even with CJKspace disabled.
+    if(cjkJoin(left,right)&&child.marks.length===1)return '\\ '.repeat(child.text.length);
+    if(child.text.length!==1)return serialize(child,options);
     // Keep a literal separator where ordinary source whitespace survives.
     // A pair of CJK glyphs can discard that separator under CJKspace=false.
     if(/[A-Za-z0-9]$/.test(left)&&/^\S/u.test(right) || /\S$/u.test(left)&&/^[A-Za-z0-9]/.test(right)){
@@ -55,10 +59,14 @@ function styledInline(children,depth=0,options){
   for(let index=0;index<children.length;){
     const style=children[index].marks?.find(mark=>mark.type==='latexStyle')?.attrs.stack?.[depth];
     if(!style){source+=inlineSource(children,index++,options);continue;}
-    const id=JSON.stringify(style);
+    // A font group surrounding an opaque call shares one source wrapper.
+    // Split that group where the user toggled its visual mark off.
+    const active=child=>!style.requiresMark||child.marks.some(mark=>mark.type===style.requiresMark);
+    const enabled=active(children[index]),id=JSON.stringify(style);
     let end=index+1;
-    while(end<children.length&&JSON.stringify(children[end].marks?.find(mark=>mark.type==='latexStyle')?.attrs.stack?.[depth])===id)end++;
-    source+=style.before+styledInline(children.slice(index,end),depth+1,options)+style.after;
+    while(end<children.length&&JSON.stringify(children[end].marks?.find(mark=>mark.type==='latexStyle')?.attrs.stack?.[depth])===id&&active(children[end])===enabled)end++;
+    const inner=styledInline(children.slice(index,end),depth+1,options);
+    source+=enabled?style.before+inner+style.after:inner;
     index=end;
   }
   return source;
@@ -299,7 +307,7 @@ export function serialize(node, options) {
     // flip between canonicalizations of the same content.
     const orderedMarks = [...(node.marks ?? [])].sort((a,b)=>String(a.type).localeCompare(String(b.type)));
     for (const mark of orderedMarks) {
-      if (mark.type === 'bold') value = '\\textbf{' + value + '}';
+      if (mark.type === 'bold' && !owns('textbf')) value = '\\textbf{' + value + '}';
       if (mark.type === 'italic' && !ulForeEm && !owns('emph','textit','textsl')) value = '\\textit{' + value + '}';
       if (mark.type === 'strike' && !owns('sout','xout','soul-st')) value = '\\sout{' + value + '}';
       if (mark.type === 'code' && !owns('textnhtt')) value = '\\texttt{' + value + '}';
