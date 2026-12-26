@@ -72,6 +72,15 @@ source.
 
 ## 2. Text input sequences and whitespace serialization
 
+In CTeX and CJK-enabled prose, a physical line ending between CJK characters
+adds no visible space. Editing at the join preserves the original line ending
+and indentation. A blank line, an explicit space command and a Latin word
+boundary retain their separate meanings.
+
+For a static macro with ordinary undelimited parameters, each required
+argument can be a balanced group or one TeX token. Changing a single-token
+argument to longer text braces only the edited argument.
+
 ### 2.1 Ordinary characters, IME
 
 | Sequence | Behavior |
@@ -326,6 +335,11 @@ surface.
 
 ## 5. Tables
 
+A floating table or figure between two parts of a paragraph leaves the text
+on one continuous line-breaking path. The editable object follows the paragraph
+in Document. Editing either side or a table cell keeps the float at its authored
+source position. A forced placement [H] or a paragraph boundary keeps blocks separate.
+
 ### 5.1 Creation and structure
 
 - Insert default table: 2×2, no header row, via ribbon `table`, command menu
@@ -563,6 +577,10 @@ surface.
   The archive retains explicitly attached font files for both engines.
 
 ## 7. Math editing
+
+The slashed package supplies `\slashed` in native TeX. The interactive
+preview approximates its slash with MathLive cancellation and retains the
+original command. Diagnostics and export check for a provider first.
 
 In imported prose, a balanced `\ensuremath{…}` opens as editable inline
 math. Editing preserves the command and spacing before its opening brace.

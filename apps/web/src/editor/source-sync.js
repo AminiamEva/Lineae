@@ -339,7 +339,7 @@ function projectBlocks(text, doc, options) {
     const spelling=mathSpelling(raw,nodes)??paragraphSpelling(raw,canonical,nodes)??
       (nodes.length===1&&nodes[0].type==='table'&&plainTableCells(raw)?{plainTable:true}:null);
     const protectedInline=protectedCommands(nodes);
-    const block = { spelling, from: offset, to: offset + raw.length, index, count, raw, text, colors,
+    const block = { spelling, from: offset, to: offset + raw.length, index, count, raw, text, colors,documentClass,engine,
       eol: eolAt(text, offset),
       ...(definitions && {environmentDefinitions: definitions}),
       ...(protectedInline.length && {protectedInline,macroCommands}),
@@ -1965,22 +1965,52 @@ function algorithmicNodeChanges(blockFrom, before, after,
 // atoms while editing the text next to them.
 function groupedProseChanges(block,before,after) {
   const options={colors:block.colors,environmentDefinitions:block.environmentDefinitions,
-    engine:block.environmentDefinitions?.packageConfiguration?.engine,macroCommands:block.macroCommands};
+    engine:block.engine,documentClass:block.documentClass,macroCommands:block.macroCommands};
   const ranges=new Map();
-  const original=importBlocks(block.raw,options,(node,from,to)=>ranges.set(node,{from,to}));
+  const read=()=>importBlocks(block.raw,options,(node,from,to,projection)=>ranges.set(node,{from,to,projection}));
   const matches=(actual,expected)=>actual.length===expected.length &&
     actual.every((node,i)=>node.type===expected[i].type && sourceNodeKey(node)===sourceNodeKey(expected[i]));
-  if(!matches(original,before))return null;
+  let original=read();
+  // Fragment and template consumers can import blocks without class defaults.
+  // Infer the original mode only from an exact match of the entire group,
+  // then require the edited group to match in that same mode.
+  if(!matches(original,before)){
+    if(!/^ctex/.test(options.documentClass))return null;
+    options.documentClass=undefined;
+    ranges.clear();
+    original=read();
+    if(!matches(original,before))return null;
+  }
   const changes=[];
   for(const [i,node] of original.entries()){
     if(JSON.stringify(before[i])===JSON.stringify(after[i]))continue;
     const range=ranges.get(node);
-    if(!range||node.type!=='paragraph'||after[i].type!=='paragraph')return null;
-    const region={raw:block.raw.slice(range.from,range.to),text:block.text,from:block.from+range.from,count:1,
+    if(!range||node.type!==after[i]?.type)return null;
+    const region={raw:range.projection?.body??block.raw.slice(range.from,range.to),text:block.text,from:block.from+range.from,count:1,
       colors:block.colors,protectedInline:protectedCommands([before[i]])};
-    const edits=typedProseChange(region,before[i],after[i])??mappedProseChanges(region,before[i],after[i]);
+    let edits;
+    if(node.type==='paragraph'){
+      edits=typedProseChange(region,before[i],after[i])??mappedProseChanges(region,before[i],after[i]);
+    }else if(node.type==='table'||node.type==='documentImage'){
+      region.snapshot=JSON.stringify([before[i]]);
+      edits=plainTableChanges(region,[after[i]])??tableFloatAttrChanges(region,[after[i]])??tikzFigureChanges(region,[after[i]]);
+    }
     if(!edits)return null;
-    changes.push(...edits);
+    for(const edit of edits){
+      // Changes are in the continuous paragraph. Never replace a float's
+      // source bytes when the edited range straddles its anchor.
+      let from=edit.from,to=edit.to,insert=edit.insert;
+      for(const {offset,skip,from:anchor,to:end} of range.projection?.floats??[]){
+        if(edit.to<=region.from+offset && edit.from<region.from+offset)break;
+        if(edit.from<region.from+offset){
+          changes.push({from,to:region.from+anchor,insert});
+          from=region.from+end;
+          insert='';
+        }else from+=skip;
+        to+=skip;
+      }
+      changes.push({from,to,insert});
+    }
   }
   const draft=applySourceRanges(block.raw,changes.map(({from,to,insert})=>
     ({from:from-block.from,to:to-block.from,insert})));
@@ -2390,7 +2420,7 @@ function patchSpelling(block,body,spelling,split=false,hunk){
   let {from,to}=patch;
   while(from>0 && map[start+from]===null)from--;
   while(to<old.length && map[start+to]===null)to++;
-  const trailing=from===to && comments.find(c=>c.offset===start+from && !/[\r\n]$/.test(block.raw.slice(c.from,c.to)));
+  const trailing=from===to && comments.find(c=>c.offset===start+from && !/[\r\n][ \t]*$/.test(block.raw.slice(c.from,c.to)));
   // When the source block ends inside a comment, appending after it would
   // comment out the newly typed text. Keep that insertion on its left edge.
   const a=trailing?trailing.from:map[start+from];

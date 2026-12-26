@@ -5,6 +5,18 @@ import {sourceDiagnostics,collectSourceDiagnostics} from '../apps/web/src/editor
 import {projectDiagnostics} from '../apps/web/src/editor/project-diagnostics.mjs';
 import {exportPreamble} from '../apps/web/latex/packages.mjs';
 
+test('slashed needs an explicit provider even with unicode-math',()=>{
+  const start='\\documentclass{article}\n\\usepackage{unicode-math}\n\\begin{document}\n';
+  const body='% \\slashed{a}\n$\\slashed{p}+\\mathbb{R}$\n',end='\\end{document}';
+  const source=start+body+end;
+  const warnings=sourceDiagnostics(source).filter(d=>d.packageName==='slashed');
+  assert.deepEqual(warnings.map(d=>d.from),[source.lastIndexOf('\\slashed')]);
+  const exported=exportPreamble({start,eol:'\n'},body);
+  assert.equal(exported,start.replace('\\begin','\\usepackage{slashed}\n\\begin'));
+  assert.equal(exportPreamble({start:exported,eol:'\n'},body),exported);
+  assert.equal(exportPreamble({start,eol:'\n'},'\\def\\slashed#1{#1}\n'+body),start);
+});
+
 test('math alphabet warnings point at actual uses and agree with exported providers',()=>{
   const start='\\documentclass{article}\r\n\\begin{document}\r\n';
   const body='% \\mathbb{A}\r\n\\verb|\\mathscr{B}| $\\mathbb{R}$ \\[\\mathscr{F}\\]\r\n';

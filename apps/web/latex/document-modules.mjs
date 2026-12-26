@@ -18,7 +18,7 @@ const command=field('command','命令名','Command name');
 const heading=field('required','标题','Title');
 
 const packageGroups=[
-  [['数学','Mathematics'],'amsmath amssymb amsthm amsfonts mathtools unicode-math bm mathrsfs siunitx physics empheq thmtools'],
+  [['数学','Mathematics'],'amsmath amssymb amsthm amsfonts mathtools unicode-math bm mathrsfs slashed siunitx physics empheq thmtools'],
   [['页面','Page layout'],'geometry fancyhdr setspace titlesec multicol tocloft footmisc parskip'],
   [['字体与语言','Fonts and languages'],'fontspec ctex babel polyglossia microtype xeCJK fontenc'],
   [['图片','Figures'],'graphicx float caption subcaption wrapfig svg adjustbox'],

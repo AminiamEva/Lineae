@@ -2,7 +2,7 @@ import {displayEnvironment,subequationsParts} from '../../latex/math-environment
 import {serialize} from './latex-codec.js';
 import {mathSpan,withoutPlaceholders} from '../../latex/math-delimiters.mjs';
 import {groupEnd} from '../../latex/source-structure.mjs';
-import {ignoredInlineLayoutAt,footnoteAt,textCommandAt} from '../../latex/inline.mjs';
+import {ignoredInlineLayoutAt,footnoteAt,textCommandAt,cjkLineStart} from '../../latex/inline.mjs';
 
 // Map only source tokens whose rendered spelling can be checked against the
 // entire old paragraph. Offsets inside a rewritten TeX token have no owner.
@@ -12,7 +12,7 @@ export function proseSpelling(raw,target,children=[]) {
   const map=[0],comments=[],wrappers=[],protectedRanges=[];
   const atoms=children.filter(n=>n.type!=='text').map(serialize);
   if(atoms.some(a=>!a))return null;
-  let normalized='', nextAtom=0,match;
+  let normalized='', nextAtom=0,match,leading;
   const tokens=/\\(?:noindent|indent)(?![A-Za-z])(?:\{\}[ \t]*|[ \t]*(?:(?:\r\n?|\n)[ \t]*)?)|\\[A-Za-z]+|\\[\s\S]|%[^\r\n]*(?:\r\n?|\n|$)|(?:\r\n?|\n)[ \t]*|[^\\%{}$\r\n\u00a0§¶•…–—‘’“”®™©]+|[\s\S]/gu;
   while((match=tokens.exec(raw))){
     const {index}=match;
@@ -45,10 +45,23 @@ export function proseSpelling(raw,target,children=[]) {
       end=tokens.lastIndex=index+token.length;
       protectedRanges.push({from:index,to:end,atom:true});
       nextAtom++;
-    }else if(token[0]==='%'){
+    }else if(token[0]==='%' || /^[\r\n]/.test(token)){
+      if(token[0]!=='%'){
+        const start=cjkLineStart(raw,index,end);
+        // Ignore only leading source trivia absent from the projection.
+        // A line ending after e.g. \smallskip may itself be visible glue.
+        if(start!==-1)leading??=normalized.search(/\S/)-target.search(/\S/);
+        if(start===-1||target[normalized.length-leading-(index-start)]===' '){
+          normalized+=' ';
+          map[normalized.length]=end;
+          continue;
+        }
+        normalized=normalized.slice(0,normalized.length-(index-start));
+        map.length=normalized.length+1;
+      }
       const last=comments.at(-1);
       if(last?.offset===normalized.length)last.to=end;
-      else comments.push({offset:normalized.length,from:index,to:end});
+      else comments.push({offset:normalized.length,from:map[normalized.length],to:end});
       map[normalized.length]=end;
       continue;
     }else if(/^\\(?:noindent|indent)(?![A-Za-z])/.test(token) &&
@@ -68,8 +81,7 @@ export function proseSpelling(raw,target,children=[]) {
       protectedRanges.push({from:index,to:end});
       map[normalized.length]=end;
       continue;
-    }else if(/^[\r\n]/.test(token))value=' ';
-    else if(/^\\(?:textbf|textit|emph|textsl|sout|underline)$/.test(token)&&/^[ \t]*\{/.test(raw.slice(end))){
+    }else if(/^\\(?:textbf|textit|emph|textsl|sout|underline)$/.test(token)&&/^[ \t]*\{/.test(raw.slice(end))){
       value=/^\\(?:emph|textsl)$/.test(token)?'\\textit':token;
       token+=/^[ \t]*/.exec(raw.slice(end))[0];
       end=tokens.lastIndex=index+token.length;

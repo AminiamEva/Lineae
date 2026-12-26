@@ -176,8 +176,8 @@ function quickFixFor(view, entry) {
       view.dispatch({changes:{from:entry.to, insert:'{}'}, userEvent:'input.fix'});
     },
   };
-  if (entry.code === 'math-alphabet-package') {
-    const name = /\\usepackage\{([^}]+)\}/.exec(entry.detail ?? '')?.[1];
+  if (entry.code === 'math-provider-package') {
+    const name = entry.packageName;
     const begin = view.state.doc.toString().indexOf('\\begin{document}');
     if (name && begin >= 0) return {
       label: t('添加 \\usepackage{'+name+'}', 'Add \\usepackage{'+name+'}'),
