@@ -2126,6 +2126,29 @@ mod tests {
 
     #[test]
     #[ignore = "requires the pinned real rtex / LuaLaTeX CI toolchain"]
+    fn real_native_display_list_omits_only_absent_font_slots() {
+        let source = concat!(
+            "\\documentclass{article}\n\\pagestyle{empty}\n\\begin{document}\n",
+            "\\font\\legacy=cmr10\n",
+            "\\noindent{\\legacy A\\char\"2013\\relax B}\\par\n",
+            "\\noindent A\\char\"2013\\relax B\\par\n\\end{document}\n",
+        );
+        let session = Session::create(source).unwrap();
+        let info = session.start().expect("both font runs must compile");
+        let pages = session.observe_formula(info.source_revision, source, Vec::new())
+            .expect("the native display list must resolve both lines");
+        session.terminate();
+        let lines = pages[0]["dl"]["lines"].as_array().unwrap();
+        let codes: Vec<Vec<u64>> = lines.iter().map(|line| {
+            line["items"].as_array().unwrap().iter()
+                .filter(|item| item[0] == "g")
+                .map(|item| item[2].as_u64().unwrap()).collect()
+        }).collect();
+        assert_eq!(codes, vec![vec![65, 66], vec![65, 0x2013, 66]]);
+    }
+
+    #[test]
+    #[ignore = "requires the pinned real rtex / LuaLaTeX CI toolchain"]
     fn real_native_layout_respects_each_shipout_origin() {
         let source = concat!(
             "\\documentclass{article}\n\\pagestyle{empty}\n\\begin{document}\n",

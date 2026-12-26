@@ -28,6 +28,23 @@ diff --git a/tex/rtex-capture-linebreak.lua b/tex/rtex-capture-linebreak.lua
 +      end
        local name = FLAGGED[t]
        flags[name] = (flags[name] or 0) + 1
+diff --git a/tex/rtex-dl-walk.lua b/tex/rtex-dl-walk.lua
+--- a/tex/rtex-dl-walk.lua
++++ b/tex/rtex-dl-walk.lua
+@@ -163,7 +163,11 @@
+           ew[c] = w
+         end
+-        if math_owner then math_owner.glyph(st, n, cur_h + (xo or 0), base_v - (yo or 0), w) end
+-        if e.virtual then
++        local absent = w == 0 and not e.virtual and e.tfm and e.tfm.characters and not e.chars[c]
++        if math_owner and not absent then math_owner.glyph(st, n, cur_h + (xo or 0), base_v - (yo or 0), w) end
++        if absent then
++          -- LuaTeX warns but ships no glyph for a missing font slot. Keep
++          -- real zero-width glyphs and the source node itself untouched.
++        elseif e.virtual then
+           sync_out(); st:emit_virtual(f, c, cur_h + (xo or 0), base_v - (yo or 0), ef); sync_in()
+         elseif bin then
+           -- hot path: append to the current glyph run (flat integer array)
 diff --git a/tex/rtex-dl.lua b/tex/rtex-dl.lua
 --- a/tex/rtex-dl.lua
 +++ b/tex/rtex-dl.lua
