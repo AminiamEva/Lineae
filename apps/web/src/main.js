@@ -123,7 +123,7 @@ import { compileKeybindings, installKeybindings, shortcutContexts } from './edit
 import defaultConfigYaml from '../config.yaml';
 import { askText, confirmDialog, noticeDialog, promptDialog, saveChangesDialog } from './editor/dialog.js';
 import { installDocumentFind } from './editor/find.js';
-import { DocumentImage, Subfigures, chooseImageFile, availableImagePath, fittedImageAttributes, insertLocalImage, insertSubfigures, insertSubfigureImage, replaceLocalImage, startImageCrop, installImageDrop, editTikzVisual } from './editor/image-node.js';
+import { DocumentImage, Subfigures, macroSubfiguresView, chooseImageFile, availableImagePath, fittedImageAttributes, insertLocalImage, insertSubfigures, insertSubfigureImage, replaceLocalImage, startImageCrop, installImageDrop, editTikzVisual } from './editor/image-node.js';
 import { installImagePanel } from './ui/image-panel.js';
 import { installSubfigurePanel } from './ui/subfigure-panel.js';
 import { MultiColumn, setColumnSelection, insertColumnBreak } from './editor/multi-column.js';
@@ -569,9 +569,11 @@ const Raw = Node.create({
     const picture=props.node.isInline?null:pictureNodeView(props);
     const {node,getPos}=props;
     const schema=node.type.schema;
-    const dom=node.attrs.preview
-      ? DOMSerializer.fromSchema(schema).serializeNode(schema.nodeFromJSON(node.attrs.preview))
-      : picture?.dom??DOMSerializer.renderSpec(document,node.type.spec.toDOM(node)).dom;
+    const projection=node.attrs.preview&&schema.nodeFromJSON(node.attrs.preview);
+    const group=projection?.type.name==='subfigures'?macroSubfiguresView(props,projection,resolveRenderedGraphic):null;
+    const dom=group?.dom??(projection
+      ? DOMSerializer.fromSchema(schema).serializeNode(projection)
+      : picture?.dom??DOMSerializer.renderSpec(document,node.type.spec.toDOM(node)).dom);
     // Clipboard HTML carries the literal command. Only the live editor
     // substitutes the human-readable preview of a known wrapper.
     if(node.isInline){
@@ -693,7 +695,7 @@ const Raw = Node.create({
     });
     if(!node.isInline)dom.append(proof);
     dom.append(edit);
-    return {dom,ignoreMutation:()=>true,destroy:close,
+    return {dom,ignoreMutation:()=>true,destroy(){close();group?.destroy();},
       stopEvent:event=>edit.contains(event.target)||Boolean(event.target.closest?.('.inline-block-source'))||Boolean(picture?.stopEvent?.(event))};
   },
   parseHTML:()=>[{tag:'pre[data-raw]',priority:1000,getAttrs:element=>{
