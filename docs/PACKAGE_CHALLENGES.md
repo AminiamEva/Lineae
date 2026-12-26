@@ -4,7 +4,7 @@ None of these 180 chooser entries has a verified complete public interface. This
 
 ## Follow-up on 32 probes
 
-The Browser DOM column incorporates the focused rerun for the packages below. All other rows retain the original observations. One passing spelling does not imply full package support.
+The Browser DOM column incorporates the focused rerun for the packages below. The prepared resource checks below update three further rows. All other rows retain the original observations. One passing spelling does not imply full package support.
 
 | Scope | What the editor verifies | What remains in TeX |
 | --- | --- | --- |
@@ -20,6 +20,14 @@ The Browser DOM column incorporates the focused rerun for the packages below. Al
 
 The focused browser check compares displayed labels for 25 cases. It also edits six object fields and a formula, then checks undo, redo, Source, save and reopen. The independent PDF check inspects both task columns, both derivative exponents, the chemical arrow and subscripts, and distinguishes short captions from printed titles. The editor still shows raw blocks for these exercise and float containers.
 
+## Prepared resources
+
+The original loading probes for svg, pdfpages and xr now exercise files selected by the Lineae attachment snapshot. The independent engine builds an input in a separate directory. The runner verifies the exact paths and bytes staged by Lineae, then checks the final PDF for both the vector and overlay text, only the requested page, or the external label numbered 17. The browser test also checks the downloaded ZIP, including the PDF attachment.
+
+For minted, Chromium additionally opens `\mintinline{python}{return 42}` in both profiles. It remains a source block. To run the extra independent cache check, set `LINEAE_TEST_MINTED_CACHE` to a trusted local minted v3 cache for that exact call with the default style. Run `node tests/package-extension-native.mjs --challenges minted`. The runner only reads default style and highlight files from that directory. It verifies both reads in the TeX recorder and checks the printed code. Without this variable the native minted row tests loading only.
+
+The focused rerun passed 20 independent engine runs including the extra frozen case, and 10 browser opens with adjacent edits. The cache was prepared offline with the installed Pygments 2.19.2. No generated style or highlight files are distributed here. These checks do not establish color fidelity, live highlighting, SVG conversion or application-native PDF export.
+
 ## Original findings before the focused fixes
 
 - **93 examples in each profile showed a source block.** Examples include a siunitx range with a custom phrase, a nested quotation, a subcaption box, an inline listing and a double-caption subfloat. The separate test of typing in the preceding paragraph succeeded. It says nothing about typing inside the command.
@@ -27,7 +35,7 @@ The focused browser check compares displayed labels for 25 cases. It also edits 
 - **A signature can omit valid syntax.** The tasks field originally covered square brackets and omitted the column count in `(2)`. A call nested in a float, table or formula may never become a separate argument target. The command list labels fields separately from visual editing.
 - **An extra field can change meaning.** With the installed xstring, both engines rejected `\StrLeft*{Blue}{2}`, `\StrRight*{Blue}{2}` and the two starred gobble variants. They printed `1Blue` for `\StrLen*{Blue}`. The star is the first token of the argument. The five signatures no longer offer a star or predict the unstarred result.
 - **Opening the main file can hide missing dependencies.** The datatool v3 reader and raw CSV reader worked beside their source data but were missing from dependency discovery. Literal paths in `\DTLread` and `\DTLloadrawdb` now reach the native attachment snapshot and downloaded ZIP. Computed paths and generated data are outside this check.
-- **An engine result can be misleading.** An unresolved citation can print a question mark. Page text cannot establish a working hyperlink, a diagram edge, a font scale, a hidden PDF layer or an index. The SVG, minted, xr and pdfpages examples test only loading. They do not establish conversion, cached highlighting, auxiliary resolution or page inclusion.
+- **An engine result can be misleading.** An unresolved citation can print a question mark. Page text cannot establish a working hyperlink, a diagram edge, a font scale, a hidden PDF layer or an index. The original SVG, minted, xr and pdfpages examples tested only loading. They do not establish conversion, cached highlighting, auxiliary resolution or page inclusion.
 
 ## How to reproduce
 
@@ -142,7 +150,7 @@ node tests/package-support-browser.cjs
 | `mfirstuc` | `\capitalisewords{blue moon}` | Inline | `BlueMoon` | Capitalizing words depends on exclusions and token boundaries. |
 | `mhchem` | `\ce{2H2 + O2 -> 2H2O}` | Inline | `H` | Coefficients, subscripts and reaction arrows need separate checks. |
 | `microtype` | `\microtypesetup{protrusion=false}Sample` | Inline | `Sample` | Protrusion differs by engine and line break. |
-| `minted` | `Prepared` | Other | `Prepared` | A frozen-cache load does not prove a cache hit or syntax coloring. |
+| `minted` | `Prepared` | Other | `Prepared` | See the separate frozen input check. Syntax coloring remains unverified. |
 | `moreverb` | `\listinginput[1]{8}{code.txt}` | Raw | `Literal` | The starting number differs from the numbering interval. |
 | `multicol` | `\begin{multicols}{2}Left\columnbreak Right\end{multicols}` | Inline | `Right` | Check forced column breaks and reading order. |
 | `multido` | `\multido{\i=2+3}{3}{\i\space}` | Inline | `258` | Loop variable expansion and repeated output differ from a static label. |
@@ -160,7 +168,7 @@ node tests/package-support-browser.cjs
 | `pagecolor` | `\newpagecolor{white}\restorepagecolor Restored` | Raw | `Restored` | Restoring the prior color depends on page state. |
 | `paralist` | `\begin{inparaenum}[(a)]\item One\item Two\end{inparaenum}` | Other | `(b)Two` | An inline list must retain its numbering and paragraph flow. |
 | `parskip` | `First\par Second` | Other | `Second` | Vertical glue needs coordinate checks. |
-| `pdfpages` | `Prepared` | Other | `Prepared` | Loading does not prove page-range selection, rotation or attached PDF inclusion. |
+| `pdfpages` | `\includepdf[pages=2]{pages.pdf}` | Raw | `SelectedPage` | Only page two should appear. Rotation and page composition remain unverified. |
 | `pgf` | `\begin{pgfpicture}\pgftext[at={\pgfpoint{1cm}{2cm}}]{Placed}\end{pgfpicture}` | Raw | `Placed` | Node coordinates require a picture context. |
 | `pgfkeys` | `\pgfkeys{/key/.initial=Old,/key=New}\pgfkeysvalueof{/key}` | Raw | `New` | Repeated keys override earlier values in order. |
 | `pgfmath` | `\pgfmathtruncatemacro{\result}{11/2}\result` | Inline | `5` | Truncation and assignment are independent of expression entry. |
@@ -183,7 +191,7 @@ node tests/package-support-browser.cjs
 | `subfig` | `\begin{figure}[h]\subfloat[Short][Long]{Wide object}\caption{Plate}\end{figure}` | Raw + fields | `Long` | A list entry and visible subcaption share one call inside a figure. |
 | `subfigure` | `\begin{table}[h]\subtable[Short][Long]{Wide object}\caption{Plate}\end{table}` | Raw + fields | `Long` | The second caption belongs to a subtable inside the outer table. |
 | `supertabular` | `\tablehead{Header\\}\begin{supertabular}{l}Row\\\end{supertabular}` | Raw | `Header` | A repeated header is configured outside the table. |
-| `svg` | `Prepared` | Other | `Prepared` | Loading with conversion off does not demonstrate inclusion of a prepared SVG pair. |
+| `svg` | `\includesvg[inkscape=false]{figure}` | Raw | `VectorProof` | Check prepared PDF and overlay together. No conversion is requested. |
 | `tablefootnote` | `\begin{table}[h]Cell\tablefootnote[6]{Below}\end{table}` | Raw | `Below` | An enclosing float can own the call. Check the footnote mark and destination. |
 | `tabto` | `\TabPositions{2cm,4cm}Left\tab Right` | Raw | `Right` | The next tab depends on the active stop list. |
 | `tabularray` | `\begin{tblr}{colspec={XX}}\SetCell[c=2]{c}Span&\end{tblr}` | Other | `Span` | Cell span metadata and the following empty cell must stay consistent. |
@@ -222,7 +230,7 @@ node tests/package-support-browser.cjs
 | `xifthen` | `\ifthenelse{\isodd{3}}{Odd}{Even}` | Inline | `Odd` | Choosing a branch can suppress arbitrary TeX. |
 | `xltabular` | `\begin{xltabular}{5cm}{X}Cell\\\end{xltabular}` | Raw | `Cell` (Missing dependency) | Flexible width and multipage splitting interact. |
 | `xparse` | `\demo*{Input}` | Inline | `StarInput` | A boolean star changes the expansion of a declared command. |
-| `xr` | `Local` | Other | `Local` | Package loading without an external auxiliary file proves no external reference resolution. |
+| `xr` | `External \ref{other-target}` | Other | `External17` | Literal prefix and auxiliary file. External hyperlink destinations remain unverified. |
 | `xsim` | `\begin{exercise}Task\end{exercise}\begin{solution}Answer\end{solution}\printsolutions` | Raw | `Answer` | Deferred solutions are paired to exercises. |
 | `xstring` | `\StrSubstitute[2]{banana}{a}{X}` | Inline | `bXnXna` | A leading replacement count is distinct from a trailing result assignment. |
 | `xurl` | `\url{https://example.org/longpath}` | Other | `longpath` | Line break opportunities are invisible in a short URL. |

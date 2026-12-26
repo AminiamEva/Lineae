@@ -133,7 +133,7 @@ float|\begin{figure}[H]Object\caption{Here}\end{figure}|Here|A nonfloating objec
 caption|\begin{figure}\caption*{Unnumbered}\end{figure}|Unnumbered|A starred caption must not step the counter.
 subcaption|\begin{figure}\subcaptionbox{Small}{Object}\caption{Large}\end{figure}|Small|A command-based subcaption is distinct from a subfigure environment.
 wrapfig|\begin{wraptable}[3]{r}{3cm}Cell\caption{Wrapped}\end{wraptable}Text|Wrapped|A wrapping table has a different counter and owner from a figure.
-svg|Prepared|Prepared|Loading with conversion off does not demonstrate inclusion of a prepared SVG pair.|inkscape=false
+svg|\includesvg[inkscape=false]{figure}|VectorProof|Check prepared PDF and overlay together. No conversion is requested.|inkscape=false
 adjustbox|\adjustbox{max width=1cm}{WideWord}|WideWord|A maximum constraint is conditional on natural width.
 booktabs|\begin{tabular}{cc}A&B\\\cmidrule(lr){1-2}C&D\end{tabular}|CD|Trimmed partial rules need endpoint checks.
 array|\begin{tabular}{>{\bfseries}l}Heavy\end{tabular}|Heavy|A column modifier changes cell styling without adding content.
@@ -157,7 +157,7 @@ biblatex|\autocite[See][4]{absent}|absent|A missing-key fallback is not a resolv
 natbib|\citet[see][p.~4]{absent}|?|A question mark documents an unresolved citation only.
 xurl|\url{https://example.org/longpath}|longpath|Line break opportunities are invisible in a short URL.
 bookmark|\bookmark[page=1]{Outline}Body|Body|The outline is in PDF metadata, outside the page text.
-xr|Local|Local|Package loading without an external auxiliary file proves no external reference resolution.
+xr|External \ref{other-target}|External17|Literal prefix and auxiliary file. External hyperlink destinations remain unverified.|||\externaldocument[other-]{book}
 csquotes|\enquote{Outer \enquote{Inner}}|Inner|Nested quotation levels need locale-specific marks.
 cite|\cite{missing}|?|An unresolved citation does not test sorting or compression.
 listings|\lstinline!a+b!|a+b|An arbitrary delimiter replaces the usual argument braces.
@@ -177,7 +177,7 @@ enumitem|\begin{enumerate}[start=5,label=(\arabic*)]\item Step\end{enumerate}|(5
 tcolorbox|\begin{tcolorbox}[title=Box]Upper\tcblower Lower\end{tcolorbox}|Lower|The lower part has an independent style and visibility.
 mdframed|\begin{mdframed}[frametitle=Box]Inner\end{mdframed}|Box|A titled frame can split across pages.
 ulem|\uwave{Wave}|Wave|The glyphs alone cannot prove a wavy underline.|normalem
-pdfpages|Prepared|Prepared|Loading does not prove page-range selection, rotation or attached PDF inclusion.
+pdfpages|\includepdf[pages=2]{pages.pdf}|SelectedPage|Only page two should appear. Rotation and page composition remain unverified.
 xparse|\demo*{Input}|StarInput|A boolean star changes the expansion of a declared command.|||\NewDocumentCommand{\demo}{s m}{\IfBooleanT{#1}{Star}#2}
 etoolbox|\ifboolexpr{test {\ifstrequal{a}{a}}}{True}{False}|True|Boolean expressions can combine multiple tests.
 `;
@@ -185,3 +185,6 @@ export const challenges=cases.trim().split('\n').map(line=>{
   const [name,body,expected,limit,options='',before='',setup='']=line.split('|');
   return {name,body,expected,limit,options,before,setup};
 });
+
+export const frozenMinted={name:'minted',body:'\\mintinline{python}{return 42}',expected:'return42',
+  options:'frozencache,cachedir=frozen',before:'',setup:''};

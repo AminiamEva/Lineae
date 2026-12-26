@@ -167,6 +167,7 @@ async function check(page,sample,documentFor,audit){
   if(audit)args.shift();
   const cases=audit?(await import('./fixtures/package-challenges.mjs')).challenges:specimens;
   const selected=cases.filter(p=>!args.length||args.includes(p.name));
+  if(audit&&selected.some(p=>p.name==='minted'))selected.push((await import('./fixtures/package-challenges.mjs')).frozenMinted);
   assert.ok(selected.length,'No matching package specimens');
   const server=createXeReferenceServer();
   await new Promise(done=>server.listen(0,'127.0.0.1',done));
