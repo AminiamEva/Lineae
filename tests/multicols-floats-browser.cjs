@@ -52,6 +52,11 @@ const source=String.raw`\documentclass[a4paper,twoside,10.5pt]{article}
   \end{unrecognized}
 
   Final text.
+
+\vspace{1em}{\normalfont\bfseries\fontsize{12pt}{24pt}\selectfont \noindent References\par}
+\vspace{2pt}{\fontsize{9pt}{18pt}\selectfont\parindent0pt
+[1] Source.\par
+[2] \url{https://example.org/data-set}.\par}
 \end{multicols}
 \end{document}`;
 
@@ -91,17 +96,38 @@ const source=String.raw`\documentclass[a4paper,twoside,10.5pt]{article}
     assert.ok(await columns.locator('.document-image').isVisible());
     assert.ok(await columns.locator('pre[data-raw]').isVisible());
     assert.ok(await columns.locator('.ref-node wbr').count()>=4);
+    const refs='[data-latex-environment="sized-paragraphs"]';
+    await checkSize(refs+' p',12,24);
+    await checkSize(refs+' + '+refs+' p',9,18);
+    assert.ok(await columns.locator(refs+' .ref-node wbr').count()>=4);
+    await columns.locator(refs+' p').nth(1).click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' Revised.');
     const para=columns.locator(':scope > p').first();
     await para.click();
     await page.keyboard.press('Home');
     await page.keyboard.type('Added ');
     await page.locator('[data-source-mode=source]').click();
     const result=await page.locator('.tex-code .cm-content').evaluate(el=>el.cmView.view.state.doc.toString());
-    assert.equal(result,source.replace('Sample text.','Added Sample text.'));
+    assert.equal(result,source.replace('Sample text.','Added Sample text.').replace('[1] Source.','[1] Source. Revised.'));
     await page.locator('[data-source-mode=body]').click();
     await load(result);
     await columns.getByText('Added Sample text.').waitFor();
     assert.equal(await columns.locator('table').count(),1);
+    const long=String.raw`\documentclass{article}
+\usepackage{multicol,fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[R]{\thepage}
+\begin{document}
+\thispagestyle{empty}
+\begin{multicols}{2}
+`+'Column text. '.repeat(1500)+String.raw`
+\end{multicols}
+\end{document}`;
+    await load(long);
+    await page.waitForFunction(()=>document.querySelector('.document-sheet[data-physical-page="2"] .document-page-header')?.textContent.trim()==='2');
+    assert.equal(await page.locator('.document-sheet[data-physical-page="1"] .document-page-header').count(),0);
     assert.deepEqual(errors,[]);
     console.log('PASS mixed columns, scoped styles, edit and reimport');
   }finally{await browser.close();server.close();}

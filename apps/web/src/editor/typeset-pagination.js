@@ -5458,6 +5458,16 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const page=Math.min(plan.pageCount-1,Math.max(0,Math.floor((item.top+(plan.translations[index]??0)+.01)/pitch)));
       blankPages.delete(page);
     }
+    // A multi-column block has one outer flow box, but its lines can
+    // occupy several sheets. Derive occupancy from actual placements so
+    // forced empty pages remain empty.
+    for(const block of blocks){
+      const section=block?.multicolumn;
+      if(!section)continue;
+      for(const placement of section.plan.placements){
+        if(placement.height>0)blankPages.delete(Math.floor((section.targetTop+placement.y+.01)/pitch));
+      }
+    }
     titlePagePages=new Set();
     if(kernelLayout){
       for(const [index,block] of blocks.entries()){

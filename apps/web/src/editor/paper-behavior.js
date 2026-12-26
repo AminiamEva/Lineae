@@ -1038,6 +1038,7 @@ export const PaperBehavior = Extension.create({
           default:null,
           parseHTML:element=>element.dataset.latexEnvironment==='alltt'?'alltt':
             /^(?:algorithm\*?|algorithmic|algorithm2e)$/.test(element.dataset.latexEnvironment??'')?element.dataset.latexEnvironment:
+            element.dataset.latexEnvironment==='sized-paragraphs'?'sized-paragraphs':
             textEnvironmentNames().includes(element.dataset.latexEnvironment)?element.dataset.latexEnvironment:null,
           renderHTML:({latexEnvironment})=>latexEnvironment?{'data-latex-environment':latexEnvironment}:{},
         },
@@ -1056,7 +1057,16 @@ export const PaperBehavior = Extension.create({
           parseHTML:element=>{
             try{const saved=JSON.parse(element.dataset.environmentSource??'null');return saved&&typeof saved.source==='string'&&Array.isArray(saved.parts)&&Number.isInteger(saved.count)?saved:null;}catch{return null;}
           },
-          renderHTML:({environmentSource})=>environmentSource?{'data-environment-source':JSON.stringify(environmentSource)}:{},
+          renderHTML:({environmentSource:saved})=>{
+            if(!saved)return {};
+            const attrs={'data-environment-source':JSON.stringify(saved)};
+            if(saved.name==='sized-paragraphs'&&Number.isFinite(saved.size)&&Number.isFinite(saved.baseline)){
+              const before=/^-?\d+(?:\.\d+)?(?:em|ex|pt)$/.test(saved.before)?saved.before:'0';
+              attrs.style='margin:'+before+' 0 0;padding:0;border:0;font-size:'+saved.size*96/72.27+
+                'px;--tex-line-height:'+saved.baseline*96/72.27+'px;font-weight:'+(saved.bold?700:400);
+            }
+            return attrs;
+          },
         },
         algorithmicSource:{
           default:null,

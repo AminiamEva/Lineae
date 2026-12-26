@@ -650,7 +650,7 @@ pub fn run() {
             open_tex,
             open_recent_tex,
             read_tex,
-        sibling_images::attach_sibling_images,
+            sibling_images::attach_sibling_images,
             take_finder_document,
             set_document_title,
             enable_close_confirmation,

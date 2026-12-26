@@ -764,6 +764,14 @@ test('adds only missing dependencies and respects declared package lists and com
   assert.deepEqual(resolvePackages(preamble, body).map(rule => rule.name), ['booktabs', 'hyperref']);
 });
 
+test('preserves imported size declarations but still supports new sizes', () => {
+  const body = '\\fontsize{9pt}{18pt}\\selectfont Original';
+  const source = '\\documentclass{article}\n\\begin{document}\n' + body + '\n\\end{document}\n';
+  const doc = parseDocument(source);
+  assert.equal(exportDocument(doc, body.replace('Original', 'Edited')), source.replace('Original', 'Edited'));
+  assert.ok(exportDocument(doc, body.replace('9pt', '11pt')).startsWith('\\RequirePackage{fix-cm}'));
+});
+
 test('places font support before the class and color support before the document', () => {
   const source = '\\documentclass{article}\n\\begin{document}\n\\end{document}\n';
   const doc = parseDocument(source);
