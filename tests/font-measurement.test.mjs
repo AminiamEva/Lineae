@@ -25,6 +25,21 @@ test('explicit OpenType features measure each new fragment in one browser layout
   assert.equal(writes,originalWrites);
   assert.equal(reads,4);
 });
+test('default Latin Modern glue preserves fractional advances with explicit Lua features',()=>{
+  const element=()=>({
+    style:{},setAttribute(){},append(){},replaceChildren(){},remove(){},
+    getBoundingClientRect(){
+      const em=parseFloat(this.style.fontSize||this.style.font);
+      return {width:Math.ceil(.333*em*64)/64};
+    },
+  });
+  const metrics=createFontMeasurement({},[],{createElement:element,createDocumentFragment:element,body:element()});
+  metrics.select(lua,'');
+  const font={...style,fontSize:'13px',fontFeatureSettings:'"liga" 1',fontVariationSettings:'normal'};
+  assert.ok(Math.abs(metrics.measure(' ',font)-.333*13)<1/4096);
+  // A variable face must be measured at its authored optical size.
+  assert.equal(metrics.measure(' ',{...font,fontVariationSettings:'"opsz" 13'}),Math.ceil(.333*13*64)/64);
+});
 const tex=[
   '\\setmainfont[Ligatures=Common]{lmroman10-regular.otf}',
   '% \\setmainfont{unused}',

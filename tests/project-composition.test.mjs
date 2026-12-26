@@ -9,6 +9,31 @@ function fixture(entries){
   const files=new Map(entries.map(([path,draft],i)=>[path,{id:String(i),path,draft,kind:'tex'}]));
   return {files,file:id=>[...files.values()].find(f=>f.id===id)};
 }
+test('a supplied bibliography stays in its parent without disabling editable includes',()=>{
+  const root='\\documentclass{article}\n\\begin{document}\n\\input{part}\n\\input{refs.bbl}% keep\n\\end{document}\n';
+  for(const engine of ['xelatex','lualatex']){
+    const project=fixture([['main.tex',root],['part.tex','Child.\n'],['refs.bbl',null]]);
+    project.file('2').kind='other';
+    const composition=composeProject(project,'0',{engine});
+    assert.deepEqual(composition.issues,[]);
+    assert.deepEqual(composition.regions.map(r=>r.path),['main.tex','part.tex','main.tex']);
+    const doc=structuredClone({content:composition.content});
+    doc.content[1].content[0].content[0].text='Edited.';
+    const edits=projectDocumentEdits(composition,doc);
+    assert.equal(edits.get('0'),root);
+    assert.equal(edits.get('1'),'Edited.\n');
+    assert.ok(!edits.has('2'));
+    const session=new ProjectDocumentSession();
+    assert.ok(session.current(project,composition));
+    project.files.set('refs.bbl.tex',{path:'refs.bbl.tex',kind:'tex',draft:'Shadow.',id:'3'});
+    assert.equal(session.current(project,composition),false);
+    assert.ok(composeProject(project,'0',{engine}).sources.has('3'));
+    project.files.delete('refs.bbl.tex');
+    project.file('2').missing=true;
+    assert.deepEqual(composeProject(project,'0',{engine}).issues,['Unresolved include: refs.bbl']);
+  }
+});
+
 test('continuous includes keep source intervals and edits in their own files',()=>{
   const root='\\documentclass{article}\n\\begin{document}\nFirst.\n\n\\input{a}\n\nLast.\n\\end{document}\n';
   const p=fixture([['main.tex',root],['a.tex','Child.\n']]);

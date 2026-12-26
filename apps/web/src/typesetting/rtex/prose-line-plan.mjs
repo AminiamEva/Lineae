@@ -37,7 +37,9 @@ export function nativeProseLinePlan(paragraph, pages, items) {
       end = start;
       while (end < items.length && items[end].from <= position) {
         const item = items[end];
-        if (item.to === position && Boolean(item.hyphen) === hyphen &&
+        // An explicit hyphen is already the preceding box. Only a
+        // discretionary break needs an extra glyph at this boundary.
+        if (item.to === position && Boolean(item.hyphen && !item.explicit) === hyphen &&
             (item.type === 'glue' || (item.type === 'penalty' && item.cost < 10000))) break;
         end++;
       }

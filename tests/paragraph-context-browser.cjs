@@ -98,12 +98,14 @@ function assertStable(before,after,label){
   const source=Bk+'documentclass{article}\r\n'+Bk+'usepackage{appendix}\r\n'+Bk+'begin{document}\r\nBefore-small.\r\n\r\n'+opaque(10)+'\r\n\r\nAfter-small.\r\n\r\n'+Bk+'bigskip\r\nBefore-large.\r\n\r\n'+opaque(150)+'\r\n\r\nAfter-large.\r\n'+Bk+'end{document}\r\n';
   const openOpaque=text=>page.locator('input#file').setInputFiles({name:'opaque-spacing.tex',mimeType:'text/plain',buffer:Buffer.from(text)});
   await openOpaque(source);
-  const raw=page.locator('.ProseMirror pre[data-raw]').filter({hasText:'appendices'});
-  await raw.last().locator('[data-opaque-status]').waitFor();
-  await page.waitForFunction(()=>document.querySelectorAll('[data-opaque-positioned]').length===2);
-  assert.deepEqual(await raw.allInnerTexts(),['Not rendered','Not rendered']);
-  assert.equal(await raw.first().locator('[data-opaque-source]').isVisible(),false);
-  assert.equal(JSON.parse(await raw.last().getAttribute('data-raw-source')),opaque(150));
+  const scope=page.locator('.ProseMirror > blockquote[data-latex-environment="appendices"]');
+  const positioned=()=>page.waitForFunction(()=>{
+    const blocks=document.querySelectorAll('.ProseMirror > blockquote[data-latex-environment="appendices"]');
+    return blocks.length===2 && [...blocks].every(element=>parseFloat(getComputedStyle(element).paddingTop)>0);
+  });
+  await positioned();
+  assert.deepEqual(await scope.locator('p').allInnerTexts(),['Inside.','Inside.']);
+  assert.equal(JSON.parse(await scope.last().getAttribute('data-environment-source')).source,opaque(150));
   const geometry=await page.evaluate(()=>{
     const zoom=parseFloat(getComputedStyle(document.querySelector('.document-page')).zoom)||1;
     return [...document.querySelectorAll('.ProseMirror > p')].map(p=>p.getBoundingClientRect().top/zoom);
@@ -122,11 +124,31 @@ function assertStable(before,after,label){
   await page.keyboard.press('Shift+End');
   await page.keyboard.insertText(Bk+'vspace*{30pt}');
   await page.locator('[data-source-mode=body]').click();
-  await page.waitForFunction(()=>document.querySelectorAll('[data-opaque-positioned]').length===2);
-  const editedHeight=await raw.last().evaluate(node=>node.offsetHeight)-await raw.first().evaluate(node=>node.offsetHeight);
+  await positioned();
+  const editedHeight=await scope.last().evaluate(node=>node.offsetHeight)-await scope.first().evaluate(node=>node.offsetHeight);
   assert.ok(Math.abs(editedHeight-20*96/72.27)<1);
-  await openOpaque(source.replace('{150pt}','{900pt}'));
-  await page.locator('[data-source-mode=body]').click();
+
+  // The provider imports a verified appendix as an editable scope. An
+  // oversized skip cannot use the single-page spacing calculation.
+  const overflow=source.replace('{150pt}','{900pt}');
+  await openOpaque(overflow);
+  await page.waitForFunction(expected=>{
+    const node=document.querySelectorAll('.ProseMirror > blockquote[data-latex-environment="appendices"]')[1];
+    return node && JSON.parse(node.dataset.environmentSource).source===expected;
+  },opaque(900));
+  assert.deepEqual(await scope.evaluateAll(nodes=>nodes.map(node=>
+    [node.isContentEditable,parseFloat(getComputedStyle(node).paddingTop)])),[[true,0],[true,0]]);
+  assert.equal(await page.locator('[data-opaque-positioned]').count(),0);
+
+  // Without the provider these same bytes must stay available as Raw.
+  await openOpaque(overflow.replace(Bk+'usepackage{appendix}',''));
+  const raw=page.locator('.ProseMirror pre[data-raw]').filter({hasText:'appendices'});
+  await raw.last().locator('[data-opaque-status]').waitFor();
+  assert.deepEqual(await raw.locator('[data-opaque-status]').evaluateAll(nodes=>
+    nodes.map(node=>node.firstChild.textContent)),['Not rendered','Not rendered']);
+  assert.equal(await raw.first().locator('[data-opaque-source]').isVisible(),false);
+  assert.deepEqual(await raw.evaluateAll(nodes=>nodes.map(node=>JSON.parse(node.dataset.rawSource))),
+    [opaque(10),opaque(900)]);
   await raw.last().locator('[data-opaque-unavailable]').waitFor();
   assert.equal(await raw.last().innerText(),'Not rendered · XeLaTeX layout unavailable');
   assert.equal(await page.locator('[data-opaque-positioned]').count(),0);

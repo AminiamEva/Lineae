@@ -4377,7 +4377,7 @@ function showCommands(field=null,native=null) {
       if(native==='text')return nativeTexPreview.insertLiteralText('\\');
       if(native==='math')return nativeTexPreview.runMathCommand('backslash');
       if(math)return insertLiveMath(math,'\\backslash');
-      return editor.commands.setHardBreak();
+      return editor.commands.insertContent({type:'text',text:'\\'});
     },
   });
 }
@@ -6449,6 +6449,7 @@ function focusRichMath(field,point){
 ctexControl=installEnableCtex({getSource:ctexEffectiveSource,setEnabled:updateCtexEnabled});
 nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:desktopEngineToggle()||nativeWorkspaceRequested(),documentZoom:Number(zoom.value),
   richEditor:editor.view.dom,
+  compiledLayout:typesetPagination?.compiledLayout,
   reconcileProse:(doc,frame,pages)=>typesetPagination?.reconcileProse(doc,frame,pages),
   titleContext:nativeTitleContext,commitTitle:commitNativeTitle,
   appendTableRow:()=>editNativeTable('appendRow'),

@@ -3006,18 +3006,22 @@ export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginB
     const ownFootnote = ownFootnoteHeight(block);
     const pageFootnote = footnoteHeightAt(pageIndex);
 
-    if (block.forceBreak) {
+    // The native target is one-based. A preceding unverified block can
+    // already have filled that sheet. Never introduce a second page break.
+    if (block.forceBreak || block.nativePageStart===pageIndex+2) {
       let nextPage = pageIndex + 1;
       if(block.forceBreak==='odd'&&nextPage%2!==0)nextPage++;
+      // Explicit breaks are partition boundaries. Match replanSegment's
+      // startSpace, which accounts for the jump to the page before the inset.
       const nextTop = nextPage * pitch + marginTop;
-      if (top < nextTop - tolerance) {
+      if (block.forceBreak && top < nextTop - tolerance) {
         const space = nextTop - top;
         translation += space;
         top += space;
         bottom += space;
         groupBottom += space;
       }
-      pageIndex = Math.max(pageIndex, nextPage);
+      pageIndex = nextPage;
       bodyTop = pageIndex * pitch + pageStart;
       bodyBottom = pageIndex * pitch + pageHeight - marginBottom;
       const space = bodyTop - top;

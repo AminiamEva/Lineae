@@ -35,6 +35,50 @@ function rowGeometry(record, page, blankLine) {
   return record.geometry;
 }
 
+// MathLive owns the inside of each formula. For paragraph breaking only,
+// collapse a balanced, same-row math list to the two edges of one atom.
+// Never store this view in the shared display-list geometry cache.
+function mathAtomRow(row){
+  if(!row.line.items.some(item=>item[0]==='m'))return row;
+  const items=[];
+  let depth=0,start;
+  for(const item of row.line.items){
+    if(item[0]==='m'){
+      const [,boundary,x]=item;
+      if(!Number.isFinite(x))return null;
+      if(boundary==='on'){
+        if(depth===0)start=x;
+        depth++;
+      }else if(boundary==='off' && depth>0){
+        depth--;
+        if(depth)continue;
+        if(x<=start)return null;
+        items.push(['g',0,0xfffc,0,start,row.line.y,x-start]);
+      }else return null;
+    }else if(depth){
+      if(!['g','r','c'].includes(item[0]))return null;
+    }else items.push(item);
+  }
+  return depth?null:{...row,geometry:null,line:{...row.line,items}};
+}
+
+// wrapfig can attach an image and its caption to the first narrow line.
+// Exclude only ink outside both the line's vertical box and its column on
+// the image side. The remaining glyphs must still match the entire paragraph.
+function wrapAnchorRow(record,geometry){
+  const {line,dx,dl}=record;
+  if(!geometry?.opaqueOperations || !(line.w>0))return geometry;
+  const left=(line.x+dx)/dl.page_width,right=left+line.w/dl.page_width;
+  const image=line.items.find(item=>item[0]==='i' && item[4]>0 &&
+    (item[2]>=line.x+line.w || item[2]+item[4]<=line.x));
+  if(!image)return geometry;
+  const onRight=image[2]>=line.x+line.w;
+  const glyphs=geometry.glyphs.filter(g=>
+    (g.y>=geometry.top && g.y<=geometry.bottom) || (onRight?g.left<right:g.right>left));
+  if(!glyphs.length || glyphs.length===geometry.glyphs.length)return geometry;
+  return {...geometry,glyphs,left:Math.min(...glyphs.map(g=>g.left)),right:Math.max(...glyphs.map(g=>g.right))};
+}
+
 // Only map caret boundaries if the glyph sequence of this *already owned*
 // paragraph accounts for the text. A non-bijective shaping cluster has no
 // inferred interior caret; the mounted editor handles that case.
@@ -178,6 +222,20 @@ function paragraphRowGroups(entries,rows){
   return groups.concat(suffix.reverse());
 }
 
+// TeX can ship a different physical sheet from the class paper registers.
+// Only a complete, uniform shipout defines a single editor page frame.
+function shipoutPaper(layout,pages){
+  if(layout?.compile?.state!=='Ok' || layout.convergence?.state!=='Converged' ||
+      !pages.size || pages.size!==layout.pages_total)return null;
+  const {page_width:w,page_height:h}=pages.get(1)?.dl??{};
+  if(!Number.isSafeInteger(w) || !Number.isSafeInteger(h) || w<=0 || h<=0)return null;
+  for(let page=1;page<=pages.size;page++){
+    const dl=pages.get(page)?.dl;
+    if(dl?.page_width!==w || dl.page_height!==h)return null;
+  }
+  return {width:w/65536,height:h/65536};
+}
+
 export function paragraphFrame(layout, pages, owners, warm) {
   const byElement=new Map(),byPage=new Map(),byPosition=new Map(),indices=new Map();
   if (!layout || !owners?.size) return {byElement,byPage,byPosition};
@@ -186,7 +244,7 @@ export function paragraphFrame(layout, pages, owners, warm) {
     if (!entry) continue;
     const fragments=warm?.update.par_id===place.par_id ? warm.update.fragments : place.fragments;
     const rows=[];
-    let valid=true;
+    let valid=true,mathValid=true,anchors;
     for(const frag of fragments??[]) {
       const page=pages.get(frag.page);
       const count=frag.last_line-frag.first_line+1;
@@ -197,18 +255,29 @@ export function paragraphFrame(layout, pages, owners, warm) {
         // A display entered in vertical mode is preceded by TeX's empty
         // paragraph line. Its placement is real, but it owns no painted ink.
         if(entry.node?.type.name==='mathBlock' && row?.line.items.length===0)continue;
-        const geometry=row && rowGeometry(row,frag.page,entry.node?.attrs?.blankLine);
+        const record=row && entry.inlineMath ? mathAtomRow(row) : row;
+        if(!record)mathValid=false;
+        const geometry=row && rowGeometry(record??row,frag.page,entry.node?.attrs?.blankLine);
         if (!geometry) {valid=false;break;}
-        rows.push(geometry);
+        const body=entry.node?.type.name==='paragraph' && entry.text ? wrapAnchorRow(row,geometry) : geometry;
+        if(body!==geometry)(anchors??=new Map()).set(rows.length,geometry);
+        rows.push(body);
       }
       if (!valid) break;
     }
     if (!rows.length||!valid) continue;
+    // Preserve the original selection envelope when a side caption cannot
+    // be separated from all of the source text.
+    let aligned;
+    if(anchors){
+      aligned=mathValid?caretStops(rows,entry):null;
+      if(!aligned)for(const [index,original] of anchors)rows[index]=original;
+    }
     // Most paragraphs never receive a caret in this frame. Shape-to-text
     // alignment is only needed for a hit or the active selection.
     const members=entry.listParagraphs??entry.proseParagraphs;
     for(const group of members?paragraphRowGroups(members,rows):[{entry,rows}]){
-      let stops;
+      let stops=mathValid?aligned:null;
       const paragraph={...group,get stops(){
         if(stops===undefined)stops=caretStops(group.rows,group.entry);
         return stops;
@@ -221,7 +290,7 @@ export function paragraphFrame(layout, pages, owners, warm) {
       }
     }
   }
-  return {byElement,byPage,byPosition};
+  return {byElement,byPage,byPosition,paper:warm?null:shipoutPaper(layout,pages)};
 }
 
 export function paragraphHit(frame,page,x,y) {

@@ -815,7 +815,7 @@ export const MathNode = Node.create({
     ? node.attrs.delimiter + node.attrs.latex + '}'
     : node.attrs.display ? '\\[' + node.attrs.latex + '\\]' : '$' + inlineMathBody(node.attrs.latex,'$') + '$',
   addNodeView() {
-    return ({ node, editor, getPos }) => {
+    return ({ node, editor, getPos, decorations }) => {
       const dom = document.createElement(node.isBlock ? 'div' : 'span');
       dom.className = node.isBlock ? 'math-display' : 'math-inline';
       dom.dataset.mathView = '';
@@ -827,6 +827,10 @@ export const MathNode = Node.create({
       dom.dataset.numbered = String(node.isBlock && node.attrs.delimiter === 'equation');
       dom.getMathPosition = getPos;
       dom.contentEditable = 'false';
+      // ProseMirror can recreate an atom when the surrounding text splits
+      // into positioned runs. Its compiled fragment already supplies the ink.
+      // Rebuild the editable view as soon as the decoration is removed.
+      if (decorations?.some(d=>d.spec.compiledSource)) return {dom,update:()=>false};
       if (nativeOnlyAcceptance()) {
         // Keep the semantic node in the document and history without mounting
         // a MathLive editor in the native-only acceptance run.

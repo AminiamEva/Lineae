@@ -352,6 +352,7 @@ export function documentNumbers(doc){
        anchor:number?`${kind}.${number}`:null,position});
     }
     objects.set(position,{kind:'theorem',heading:display.heading,head:display.head,
+      numberOnly:!!number&&!note&&declaration?.title?.trim()===''&&!!display.heading,
       body:display.body,swap:display.swap,qed:display.qed&&hasQedhere(node)?'':display.qed??'',
       above:display.above,below:display.below});
     // An unnumbered theorem leaves `current` alone: its \label resolves to the

@@ -1,3 +1,4 @@
+import {compareProseBreaks} from '../apps/web/src/typesetting/rtex/compare-prose-breaks.mjs';
 import {nativeProseLinePlan} from '../apps/web/src/typesetting/rtex/prose-line-plan.mjs';
 import {CSS_PER_SP} from '../apps/web/src/typesetting/rtex/page-pixels.mjs';
 import {sourceOnlyRegions} from '../apps/web/src/typesetting/rtex/source-only.mjs';
@@ -36,6 +37,100 @@ test('asynchronous native line breaks stay exact across physical page boundaries
   assert.equal(plan.lineHeight,10000*CSS_PER_SP);
   pages.set(2,page(70000,100000,false));
   assert.equal(nativeProseLinePlan({entry,rows,stops},pages,items),null);
+});
+
+test('a break after an authored hyphen adds no second glyph and honours a forbidden break',()=>{
+  const row=(glyph,baseline)=>({page:1,baseline,left:.1,right:.5,glyphs:[{char:glyph}],rules:[]});
+  const rows=[row('-',.1),row('b',.2)];
+  const stops=new Map([[0,{row:rows[0]}],[2,{row:rows[1]}]]);
+  const pages=new Map([[1,{exact:true,dl:{page_width:60000,page_height:80000}}]]);
+  const item={type:'penalty',from:3,to:3,width:0,cost:50,hyphen:true,explicit:true};
+  const box=from=>({type:'box',from,to:from+1,width:10000*CSS_PER_SP});
+  const plan=(token,text='a-b')=>nativeProseLinePlan({entry:{position:0,text},rows,stops},pages,
+    [box(1),box(2),token,box(3),{type:'penalty',width:0}]);
+  assert.deepEqual(plan(item)?.lines.map(({start,end})=>[start,end]),[[0,2],[3,4]]);
+  assert.equal(plan({...item,cost:10000}),null);
+  assert.equal(plan({...item,explicit:false}),null);
+  assert.equal(plan(item,'axb'),null);
+  assert.equal(plan({...item,explicit:false},'axb')?.lines.length,2);
+});
+
+test('only uniform complete and converged shipouts supply physical paper',()=>{
+  const layout={compile:{state:'Ok'},convergence:{state:'Converged'},pages_total:2};
+  const page={dl:{page_width:600*65536,page_height:840*65536}};
+  const pages=new Map([[1,page],[2,page]]);
+  const paper=(event=layout,warm)=>paragraphFrame(event,pages,new Map([[1,{}]]),warm).paper;
+  assert.deepEqual(paper(),{width:600,height:840});
+  assert.equal(paper(layout,{}),null);
+  assert.equal(paper({...layout,convergence:{state:'Converging'}}),null);
+  pages.set(2,{dl:{page_width:840*65536,page_height:600*65536}});
+  assert.equal(paper(),null);
+  pages.delete(2);
+  assert.equal(paper(),null);
+});
+test('only verified in-line math boundaries contribute one editable offset on full prose frames',()=>{
+  const node=prose.nodes.paragraph.create(null,[
+    prose.text('A '),prose.nodes.math.create({latex:'x^2'}),prose.text(' B')]);
+  const entry={node,position:0,element:{},start:0,end:9,text:null};
+  const owners=(groupProse=true,entries=[entry])=>bindRichSpans(new Map([['main.tex',entries]]),
+    {'main.tex':[{id:1,kind:'Body',range:{start:0,end:30}}]},{groupProse});
+  assert.equal(owners(false).get(1).text,null);
+  assert.equal(owners(true,[entry,{...entry,start:10,end:18}]).get(1),null);
+  const placements=[{par_id:1,fragments:[{page:1,first_line:1,last_line:2,xs:[10,10],baselines:[20,120]}]}];
+  const glyph=(char,x,y)=>['g',1,char.codePointAt(0),0,x,y,5];
+  const on=['m','on',25],off=['m','off',38],ink=[glyph('x',25,20),glyph('2',32,16)];
+  const mapped=(math,second=[])=>{
+    const lines=[{x:10,y:20,w:28,h:9,d:3,items:[glyph('A',10,20),...math]},
+      {x:10,y:120,w:10,h:9,d:3,items:[...second,glyph('B',10,120)]}];
+    const pages=new Map([[1,{exact:true,dl:{page_width:100,page_height:160,lines}}]]);
+    const paragraph=paragraphFrame({placements},pages,owners()).byPosition.get(0);
+    assert.equal(lines[0].items.length,math.length+1);
+    return paragraph;
+  };
+  const aligned=mapped([on,...ink,off]);
+  assert.equal(aligned.stops?.get(2)?.x,.25);
+  assert.equal(aligned.stops?.get(3)?.x,.38);
+  assert.equal(aligned.stops?.get(4)?.row,aligned.rows[1]);
+  assert.equal(aligned.stops?.get(5)?.x,.15);
+  assert.equal(mapped([on,...ink],[off]).stops,null);
+  for(const bad of [ink,[on,...ink], [...ink,off],[on,...ink,['m','off',20]],
+      [on,...ink,off,off],[on,...ink,off,on,...ink,off],[on,['i',1,25,20,13,10],off],
+      [on,...ink,off,glyph('C',43,20)]])assert.equal(mapped(bad).stops,null);
+  assert.equal(entry.text,null);
+});
+
+test('a side caption in the wrap anchor row never becomes paragraph text',()=>{
+  const glyph=(char,x,y)=>['g',1,char.codePointAt(0),0,x,y,10,0];
+  const body=[glyph('A',10,20),glyph('B',25,20)];
+  const caption=[['i',1,80,25,15,35],glyph('C',80,75)];
+  const entry={position:0,element:{},text:'AB',node:{type:{name:'paragraph'}}};
+  const placements=[{par_id:1,fragments:[{page:1,first_line:1,last_line:1,xs:[10],baselines:[20]}]}];
+  const mapped=items=>{
+    const lines=[{x:10,y:20,w:55,h:9,d:3,items}];
+    const pages=new Map([[1,{exact:true,dl:{page_width:100,page_height:140,lines}}]]);
+    return paragraphFrame({placements},pages,new Map([[1,entry]])).byPosition.get(0);
+  };
+  const anchor=mapped([...caption,...body]);
+  assert.equal(anchor.stops?.get(2)?.x,.35);
+  assert.equal(anchor.rows[0].right,.35);
+  const ambiguous=mapped([...caption,...body,glyph('C',40,20)]);
+  assert.equal(ambiguous.stops,null);
+  assert.equal(ambiguous.rows[0].right,.9);
+  assert.equal(mapped([...caption,...body,glyph('C',40,75)]).stops,null);
+  assert.equal(mapped([glyph('C',80,75),...body]).stops,null);
+});
+
+test('line comparison distinguishes consecutive baselines with overlapping font boxes',()=>{
+  const rows=[{},{}];
+  const entry={text:'AB CD',position:0,element:{}};
+  const stops=new Map([[0,{row:rows[0]}],[3,{row:rows[1]}]]);
+  const frame={byElement:new Map([[entry.element,{entry,stops}]])};
+  const check=breakAt=>compareProseBreaks(frame,{dom:{contains:()=>true},coordsAtPos(pos){
+    const top=pos-1>=breakAt?16:0;
+    return {top,bottom:top+19};
+  }});
+  assert.deepEqual(check(3),{paragraphs:1,lines:2,difference:null});
+  for(const wrong of [1,4,5])assert.ok(check(wrong).difference);
 });
 
 test('a TikZ fallback page still supplies verified line breaks outside its drawing',()=>{
