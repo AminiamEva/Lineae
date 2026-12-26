@@ -97,16 +97,22 @@ function inlineRegions(owner,boxes,regions,pdf){
     let start=previous?.line===line?previous.end:0;
     let end=next?.line===line?next.index:line.items.length;
     if(owner.listParagraphs)while(start<end && line.items[start][0]==='g' && line.items[start][4]<line.x)start++;
-    // The border of a framebox has two rules on each side of its text.
-    // Don't take the adjoining box's rules along with this one's.
+    let items=line.items.slice(start,end);
     if(i>0&&!runs[i] || i+1<targets.length&&!runs[i+1]){
-      const framed=atoms[i].attrs.source.startsWith('\\framebox');
-      start=first.index-(framed?2:0);
-      end=glyphs[to-1].end+(framed?2:0);
-      if(start<0 || end>line.items.length || framed &&
-          [start,start+1,end-2,end-1].some(j=>line.items[j][0]!=='r'))continue;
+      const last=glyphs[to-1];
+      // Some drivers emit all four rules after the text. Use the bounding
+      // horizontal rules, not display-list order, to identify the frame.
+      if(atoms[i].attrs.source.startsWith('\\framebox')){
+        const a=line.items[first.index],b=line.items[last.index];
+        const rules=items.filter(it=>it[0]==='r');
+        const borders=rules.filter(r=>r[1]<=a[4] && r[1]+r[3]>=b[4]+b[6]);
+        if(borders.length!==2 || borders[0][1]!==borders[1][1] || borders[0][3]!==borders[1][3])continue;
+        const x=borders[0][1],endX=x+borders[0][3];
+        items=items.filter((it,j)=>it[0]==='r' ? it[1]>=x && it[1]+it[3]<=endX :
+          start+j>=first.index && start+j<last.end);
+        if(items.filter(it=>it[0]==='r').length!==4)continue;
+      }else items=line.items.slice(first.index,last.end);
     }
-    const items=line.items.slice(start,end);
     let left=Infinity,right=-Infinity;
     const transformed=items.some(it=>it[0]==='M');
     for(const item of items){

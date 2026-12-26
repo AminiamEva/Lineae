@@ -100,6 +100,10 @@ argument to longer text braces only the edited argument.
 
 - Typing a space in a paragraph/heading outside a code mark inserts a text node
   with the `typedSpace` mark. It is **not** an ordinary collapsible HTML space.
+- Bulk text insertion and plain-text paste also protect repeated and edge
+  spaces in prose, including text beside an inline formula. The clipboard
+  does not normalize whitespace already present in imported TeX or code.
+  See `tests/document-isolation.cjs`.
 - Serialization of a `typedSpace` text node replaces every space with
   `\space{}`; therefore N explicitly typed spaces serialize as
   `\space{}\space{}...` (N copies), matching the user-visible example.

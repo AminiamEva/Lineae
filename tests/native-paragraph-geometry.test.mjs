@@ -563,6 +563,27 @@ test('inline proofs reject ambiguous text boundaries, split ligatures and approx
   assert.equal(match('AB','').size,0);
 });
 
+test('border rules follow their own adjacent frame even when the driver draws them after the text',()=>{
+  const targets=[{querySelector:()=>({})},{querySelector:()=>({})}];
+  const element={querySelector:q=>q==='.lua-atom-proof'?{}:null,querySelectorAll:()=>targets};
+  const node={type:{name:'paragraph'},descendants:visit=>{
+    for(const c of 'AB')visit({type:{name:'rawInline'},attrs:{source:'\\framebox{'+c+'}'}});
+  }};
+  for(const after of [false,true]){
+    const items=[100,150].flatMap((x,i)=>{
+      const rules=[['r',x,170,50,1],['r',x,171,1,38],['r',x+49,171,1,38],['r',x,209,50,1]];
+      rules.splice(after?0:2,0,['g',1,65+i,0,x+10,200,30]);
+      return rules;
+    });
+    const line={x:100,y:200,w:100,h:30,d:10,items};
+    const pages=new Map([[1,{dl:{page_width:500,page_height:1000,lines:[line]}}]]);
+    const fragment={page:1,first_line:1,last_line:1,xs:[100],baselines:[200]};
+    const matches=sourceOnlyRegions({placements:[{par_id:7,fragments:[fragment]}]},pages,new Map([[7,{element,node}]]));
+    for(const [i,target] of targets.entries())
+      assert.deepEqual(matches.get(target)?.[0].lines[0].items,items.slice(5*i,5*i+5));
+  }
+});
+
 test('a composite source block maps repeated prose on either side of an explicit paragraph break',()=>{
   const raw='重复\\par\r\n重复',source='\\begin{document}\r\n'+raw+'\r\n\\end{document}';
   const doc=schema.nodes.doc.create(null,[p('重复'),p('重复')]);

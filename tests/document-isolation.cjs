@@ -85,6 +85,27 @@ module.exports = async (context,url) => {
       assert.equal(await atoms.count(),body.split('\\opaque{a}').length-1,name+' reimport');
     }
 
+    // Bulk input and plain paste must survive actual TeX space collapsing.
+    const batch=await load('AB and \\opaque{a} tail. % keep  this');
+    await paper.evaluate(el=>{
+      el.editor.view.focus();
+      el.editor.commands.setTextSelection(2);
+    });
+    await keys.insertText('X  Y');
+    await paper.evaluate(el=>el.editor.view.pasteText('a   b'));
+    const content=()=>paper.evaluate(el=>el.editor.state.doc.textContent);
+    assert.ok((await content()).startsWith('AX  Ya   bB'));
+    await keys.press('ControlOrMeta+z');
+    assert.ok((await content()).startsWith('AX  YB'));
+    await keys.press('ControlOrMeta+y');
+    await page.locator('[data-source-mode=source]').click();
+    const batchSource=await page.locator('.tex-code .cm-content').evaluate(el=>el.cmView.view.state.doc.toString());
+    assert.equal(batchSource,batch.replace('AB','AX\\space{}\\space{}Ya\\space{}\\space{}\\space{}bB'));
+    await page.locator('[data-source-mode=body]').click();
+    await page.locator('#file').setInputFiles({name:'batch.tex',mimeType:'text/plain',buffer:Buffer.from(batchSource)});
+    await paper.locator('[data-raw-inline]').first().waitFor();
+    assert.ok((await content()).startsWith('AX  Ya   bB'));
+
     // #259: a swallowed CJK line end must not reappear as a space when
     // the neighbouring text becomes an explicit TeX space command.
     const file=async text=>page.locator('#file').setInputFiles({
