@@ -73,18 +73,74 @@ test('a non-numeric or missing column count stays Raw', () => {
   }
 });
 
-test('nested multicols and floats keep the whole environment as source', () => {
+test('multicols keeps fixed floats editable and isolates unsupported children',()=>{
+  const source=String.raw`\begin{multicols}{2}
+\section{Optics}
+
+Before.
+
+\begin{figure}[H]
+\centering
+\small
+\includegraphics[width=1.0\linewidth]{curve.png}
+\caption{\small Curve}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{\small Values}
+\begin{tabular}{cc}
+A & B \\
+1 & 2 \\
+\end{tabular}
+\end{table}
+
+\begin{unmodeled}
+% opaque
+\keep{ABC}
+\end{unmodeled}
+
+After.
+\end{multicols}`;
+  const node=importOne(source,ARTICLE+'\\usepackage{float,graphicx}\n');
+  assert.equal(node.type,'multiColumn');
+  assert.deepEqual(node.content.map(n=>n.type),['heading','paragraph','documentImage','table','raw','paragraph']);
+  assert.equal(node.content[2].attrs.placement,'H');
+  assert.equal(node.content[3].attrs.floatSource.tabcolsep,4*96/72.27);
+  assert.equal(serialize(node).trim(),source);
+  node.content.at(-1).content[0].text='Edited.';
+  assert.equal(serialize(node).trim(),source.replace('After.','Edited.'));
+});
+
+test('standalone unsupported content and nested columns remain opaque', () => {
   const plain = loadEnvironmentDefinitions(ARTICLE);
   for (const body of [
     '\\begin{multicols}{2}\nInner\n\\end{multicols}',
     '\\begin{figure}\nFloat\n\\end{figure}',
-    '\\marginpar{Note}',
   ]) {
     const source = '\\begin{multicols}{2}\n' + body + '\n\\end{multicols}';
     const [node] = importBlocks(source, {engine: 'xelatex', environmentDefinitions: plain});
-    assert.equal(node.type, 'raw', body.slice(0, 30));
-    assert.equal(node.attrs.source, source);
+    assert.equal(node.type,'raw',body.slice(0,30));
+    assert.equal(node.attrs.source,source);
+    assert.equal(serialize(node).trim(),source);
   }
+});
+
+test('margin notes stay local and starred floats reserve the following page top',()=>{
+  const source='\\begin{multicols}{2}\nBefore \\marginpar{Note} after.\n\\end{multicols}';
+  const node=importOne(source);
+  assert.equal(node.type,'multiColumn');
+  assert.equal(serialize(node).trim(),source);
+  const plan=planMulticolumn({lines:[{height:40},{height:25,gap:5,fullWidth:true},
+    {height:40},{height:40},{height:40}],firstPageCapacity:50,pageCapacity:100,
+    pageStride:120,columnWidth:80,columnSep:10});
+  assert.equal(plan.placements.length,5);
+  assert.equal(plan.placements[1].y,120);
+  assert.equal(plan.placements[1].fullWidth,true);
+  assert.ok(plan.placements[3].y>=150);
+  assert.ok(plan.placements[4].y>=150);
 });
 
 test('the multicol package knobs are read in source order', () => {

@@ -2994,19 +2994,47 @@ export function multicolParts(source){
   return parsed ? {...parsed,bodyFrom:parsed.bodyFrom} : null;
 }
 
-// multicol's floats and marginpars have no column output implementation, and
-// nested multicols would need a boxed output routine.  Keep the whole
-// environment as its original source rather than half-importing it.
-function unsupportedMulticolumnBody(body){
-  if(/\\begin\{multicols\*?\}/.test(body))return true;
-  return /\\begin\{(?:figure\*?|table\*?|wrapfigure|wraptable|SCfigure\*?|SCtable\*?|sidewaysfigure\*?|sidewaystable\*?)\}/.test(body)||
-    /\\(?:marginpar|marginnote)\b/.test(body);
-}
-
 function snapshotMulticolumnNode(node){
   return node.attrs?.environmentSource
     ? {type:'raw',attrs:{source:node.attrs.environmentSource.source}}
     : structuredClone(node);
+}
+
+// Explicitly sized groups of \par-terminated paragraphs, as used by
+// hand-formatted bibliographies. Preserve declarations and paragraph endings.
+function sizedColumnGroups(raw,options){
+  if(!raw.includes('\\fontsize')||!raw.includes('\\par'))return null;
+  const groups=[];
+  let cursor=0;
+  while(cursor<raw.length){
+    const prefix=/^\s*(?:\\vspace\{(-?\d+(?:\.\d+)?(?:pt|em|ex))\}\s*)?/.exec(raw.slice(cursor));
+    const start=cursor;
+    cursor+=prefix[0].length;
+    const group=bracedGroup(raw,cursor);
+    if(!group)return null;
+    const style=/^(?:\\normalfont)?(\\bfseries)?\\fontsize\{(\d+(?:\.\d+)?)pt\}\{(\d+(?:\.\d+)?)pt\}\\selectfont\s*(?:(?:\\noindent|\\parindent\s*0pt)\s*)?/.exec(group.inner);
+    if(!style||+style[2]<=0||+style[3]<=0)return null;
+    const content=[],parts=[];
+    let from=style[0].length;
+    for(const token of sourceStructure(group.inner)){
+      if(!token.topLevel||token.value!=='\\par')continue;
+      const text=group.inner.slice(from,token.index);
+      const nodes=importBlocks(text.trim(),options);
+      if(nodes.length!==1||nodes[0].type!=='paragraph')return null;
+      parts.push({index:content.length,count:1,from:cursor+1+from-start,
+        to:cursor+1+token.index-start,nodes:structuredClone(nodes)});
+      content.push(...nodes);
+      from=token.end;
+    }
+    if(!content.length||group.inner.slice(from).trim())return null;
+    const name='sized-paragraphs';
+    const saved={name,source:raw.slice(start,group.end),parts,count:content.length,
+      size:+style[2],baseline:+style[3],bold:!!style[1],before:prefix[1]??'0'};
+    groups.push({type:'blockquote',attrs:{latexEnvironment:name,environmentSource:saved},content});
+    cursor=group.end;
+    if(!raw.slice(cursor).trim())break;
+  }
+  return groups;
 }
 
 function importMulticolumn(source,options){
@@ -3017,7 +3045,8 @@ function importMulticolumn(source,options){
     const definitions=options.environmentDefinitions.definitions;
     if(!packages.some(pkg=>pkg.name==='multicol')&&!definitions?.has(parsed.name))return null;
   }
-  if(unsupportedMulticolumnBody(parsed.body))return null;
+  // A nested section needs a separate boxed column output routine.
+  if(/\\begin\{multicols\*?\}/.test(parsed.body))return null;
   const childOptions={
     groups:true,
     documentClass:options.documentClass,
@@ -3043,15 +3072,17 @@ function importMulticolumn(source,options){
     if(!raw.trim())continue;
     const at=parsed.body.indexOf(raw,cursor);
     if(at>=0)cursor=at+raw.length;
-    const imported=importChild(raw);
+    const children=importChild(raw);
+    const imported=children.length===1&&children[0].type==='raw'
+      ? sizedColumnGroups(raw,childOptions)??children:children;
     if(!imported.length)continue;
-    if(imported.some(node=>node.type==='raw'&&!isColumnBreakSource(node.attrs?.source)))
-      return null;
+    // Keep unsupported children at their own source ranges.
     const index=content.length;
     content.push(...imported);
     if(at>=0)parts.push({from:parsed.bodyFrom+at,to:parsed.bodyFrom+at+raw.length,
       index,count:imported.length,nodes:imported.map(snapshotMulticolumnNode)});
   }
+  if(content.length&&content.every(n=>n.type==='raw'&&!isColumnBreakSource(n.attrs.source)))return null;
   if(!content.length)content.push({type:'paragraph'});
   return {type:'multiColumn',attrs:{count:parsed.count,starred:parsed.starred,
     multicolumnSource:{source:parsed.source,name:parsed.name,count:parsed.count,
@@ -3396,6 +3427,7 @@ export function importBlock(block, options={}) {
             deferred: tableFloat.deferred,
           }),
           floatSource: {
+            ...(tableFloat.tabcolsep!=null&&{tabcolsep:tableFloat.tabcolsep}),
             open: tableFloat.open,
             body: tableFloat.body,
             close: tableFloat.close,
