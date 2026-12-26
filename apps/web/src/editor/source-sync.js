@@ -1,3 +1,4 @@
+import {packagePreview} from '../../latex/package-preview.mjs';
 import {lineNumberCommandAt,marginNoteCommandAt} from '../../latex/line-notes.mjs';
 import {structuredChanges} from './structured-changes.mjs';
 import {plainTableCells,tableCellRanges} from './native-text/table-cells.mjs';
@@ -126,6 +127,11 @@ export function importEditorBlocks(raw,options={}){
     if(preview)return [{type:'raw',attrs:{source:raw,preview}}];
   }
   const nodes=importBlocks(raw,{...options,isolateCommands});
+  if(nodes.length>1)for(const child of nodes){
+    if(child.type!=='raw')continue;
+    const view=packagePreview(child.attrs.source,options);
+    if(view)child.attrs.packagePreview=view;
+  }
   const [node]=nodes;
   if(nodes.length!==1 || (!raw.includes('\\')&&!raw.includes('%')))return nodes;
   if(node.type==='raw'){
@@ -141,7 +147,11 @@ export function importEditorBlocks(raw,options={}){
       if(heading?.type==='heading')return [{...heading,content:isolated[0].content}];
       return nodes;
     }
-    return isolateCommands(text,options)??nodes;
+    const isolated=isolateCommands(text,options);
+    if(isolated)return isolated;
+    const preview=packagePreview(node.attrs.source,options);
+    if(preview)node.attrs.packagePreview=preview;
+    return nodes;
   }
   if(node.type!=='paragraph' || !node.content?.length)return nodes;
   const body=serialize(node).slice(0,-2);
@@ -435,7 +445,7 @@ function projectBlocks(text, doc, options) {
     }
   }
   const styled=doc.content.some(function containsStyle(node){
-    return node.attrs?.environmentFrame||node.attrs?.environmentColor||node.attrs?.paragraphColor||node.attrs?.tblrStyle?.backgroundColor||
+    return node.attrs?.packagePreview||node.attrs?.environmentFrame||node.attrs?.environmentColor||node.attrs?.paragraphColor||node.attrs?.tblrStyle?.backgroundColor||
       node.marks?.some(mark=>mark.type==='latexStyle')||
       (node.type==='blockquote'&&node.attrs?.latexEnvironment==='appendices')||
       node.content?.some(containsStyle);

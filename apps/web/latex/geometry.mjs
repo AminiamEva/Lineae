@@ -222,6 +222,19 @@ const SP=65536;
 const POINTS={sp:1/SP,pt:1,bp:72.27/72,in:72.27,cm:72.27/2.54,mm:72.27/25.4,pc:12,
   dd:1238/1157,cc:12*1238/1157};
 const dimensionSp=(value,unit)=>Math.sign(value)*Math.trunc(Math.round(Math.abs(value)*SP)*POINTS[unit]);
+// Keep both geometry commands in the same source range. The restoring
+// command starts a new page, so following text belongs to a separate owner.
+export function literalGeometryScope(source,definitions){
+  if(!definitions?.packageConfiguration?.packages.some(p=>p.name==='geometry'&&!p.opaque)||
+     definitions.files?.includes('geometry.sty')||
+     ['newgeometry','restoregeometry'].some(k=>definitions.commands.has(k)||definitions.aliases?.has(k)))return;
+  const scope=/^\s*(\\newgeometry\{left\s*=\s*(\d+(?:\.\d+)?(?:pt|cm|mm|in))\}\s*([^\\{}$%&#^_~\r\n]+?)\\restoregeometry)(?:\s+([^\\{}$%&#^_~\r\n]+?))?\s*$/.exec(source);
+  if(!scope||!scope[3].trim())return;
+  const left=xeLengthSp(scope[2]);
+  if(!left||left>400*65536)return;
+  return {source:scope[1],left:left/65536*96/72.27,text:scope[3].trim(),following:scope[4]};
+}
+
 export function xeLengthSp(value) {
   const match=/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*(?:true\s*)?(sp|pt|bp|in|cm|mm|pc|dd|cc)$/.exec(value.trim());
   if(!match)return null;

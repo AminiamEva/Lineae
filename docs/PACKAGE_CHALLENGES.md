@@ -2,6 +2,33 @@
 
 None of these 180 chooser entries has a verified complete public interface. This snapshot covers the chooser on the package extension branch based on `a491d18b`. A package can have a working specialized editor and still fall back to source for another valid spelling. The table records individual challenges. It is not a count of unsupported packages.
 
+## Document previews for 18 previously opaque cases
+
+The following cases now use the existing document source editor or object fields. Select **Edit source inline** in the context menu to change the complete invocation. The editor keeps the authored command, even when the visible result contains a generated label or a transformed expression. Preview dimensions are estimates. Check the compiled document for exact placement, fonts, counters and page breaks.
+
+| Package | What the example shows | What remains outside this view |
+| --- | --- | --- |
+| mathtools | A delimiter declaration followed by its matching starred call | General generated commands and arbitrary delimiters |
+| empheq | A framed equation and its number | Multirow alignment and arbitrary decorations |
+| geometry | A literal left margin, then a return to the previous page layout | Other simultaneous changes and multiparagraph scopes |
+| fontspec | A local Latin Modern font switch | Installed font discovery and feature selection |
+| graphicx | A rotated text box and its transformed bounds | Exact TeX origin and depth |
+| float | A fixed figure with a numbered caption | New float classes |
+| subcaption | A subcaption box and main figure caption in the float planner | Multiple subcaption counters and label references |
+| wrapfig | A left or right wrapping table and adjacent editable text | Exact line counts and overhang |
+| svg | A local SVG or a prepared single-image PDF with a literal text overlay | Conversion and arbitrary Inkscape overlay programs |
+| adjustbox | Conditional maximum width and explicit width | Stacked transforms |
+| makecell | Aligned lines inside a cell | Row spanning and nested material |
+| xltabular | A fixed width shared by literal X columns | Multipage row splitting and repeating heads |
+| tikz | A drawn text node | General paths, scopes and styles |
+| tikz-cd | Horizontal right arrows with math labels | Routing between rows |
+| chemfig | Linear atoms and single, double or triple bonds | Angles, branches and rings |
+| tcolorbox | Editable upper and lower paragraphs with a title and divider | Complex skins and hidden segments |
+| mdframed | A titled literal frame | Split frames |
+| pdfpages | One specified page of an attached PDF on its own sheet | Page ranges, imposition and rotation |
+
+Run `node tests/package-extension-browser.cjs --challenges mathtools empheq geometry fontspec graphicx float subcaption wrapfig svg adjustbox makecell xltabular tikz tikz-cd chemfig tcolorbox mdframed pdfpages`. The test checks edits to the object and its surrounding text, undo, redo, download and reopen in both profiles. For the two resource cases it checks the source fallback before attaching files, then checks the canvas pixels. The two-page fixture has a different color on each page. Changing the selected page and undoing must restore the original color.
+
 ## Follow-up on 32 probes
 
 The Browser DOM column incorporates the focused rerun for the packages below. The prepared resource checks below update three further rows. All other rows retain the original observations. One passing spelling does not imply full package support.
@@ -18,7 +45,7 @@ The Browser DOM column incorporates the focused rerun for the packages below. Th
 | xifthen, etoolbox, ifdraft, xparse | Literal parity, emptiness, equality, explicit modes and a simple boolean prefix on a starred command. | Dynamic tests, conflicting modes and arbitrary conditional bodies. |
 | fp, calculator, pgfmath, datetime2, multido | Small integer sums, exact square roots, truncated small ratios and saved years require an adjacent matching read. Integer loops show a bounded sequence. | State propagation, general programs and deferred reads. |
 
-The focused browser check compares displayed labels for 25 cases. It also edits six object fields and a formula, then checks undo, redo, Source, save and reopen. The independent PDF check inspects both task columns, both derivative exponents, the chemical arrow and subscripts, and distinguishes short captions from printed titles. The editor still shows raw blocks for these exercise and float containers.
+The focused browser check compares displayed labels for 25 cases. It also edits six object fields and a formula, then checks undo, redo, Source, save and reopen. The independent PDF check inspects both task columns, both derivative exponents, the chemical arrow and subscripts, and distinguishes short captions from printed titles. The earlier run showed source blocks for the exercise and float containers. See the preview results above for the later subcaption change.
 
 ## Prepared resources
 

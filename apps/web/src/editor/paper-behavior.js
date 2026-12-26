@@ -844,6 +844,13 @@ function namedEnvironments(doc) {
       }
       return;
     }
+    if(node.type.name==='blockquote'&&node.attrs.latexEnvironment==='tcolorbox'){
+      const index=node.attrs.boxLowerIndex;
+      if(Number.isInteger(index)&&index>0&&index<node.childCount){
+        const start=position+1+node.content.cutByIndex(0,index).size;
+        decorations.push(Decoration.node(start,start+node.child(index).nodeSize,{'data-box-lower':''}));
+      }
+    }
     if (node.type.name === 'blockquote' && node.attrs.latexEnvironment === 'abstract') {
       decorations.push(Decoration.node(position, position + node.nodeSize, { 'data-abstract-name': chinese.names.abstractname || 'Abstract' }));
     }
@@ -1190,6 +1197,19 @@ export const PaperBehavior = Extension.create({
     },{
       types:['blockquote'],
       attributes:{
+        boxSeparatorSource: {
+          default: null,
+          parseHTML: element => element.dataset.boxSeparatorSource ?? null,
+          renderHTML: ({ boxSeparatorSource }) => boxSeparatorSource != null
+            ? { 'data-box-separator-source': boxSeparatorSource } : {},
+        },
+        boxLowerIndex: {
+          default: null,
+          parseHTML: element => element.dataset.boxLowerIndex == null
+            ? null : Number(element.dataset.boxLowerIndex),
+          renderHTML: ({ boxLowerIndex }) => Number.isInteger(boxLowerIndex)
+            ? { 'data-box-lower-index': String(boxLowerIndex) } : {},
+        },
         placement:{default:null,parseHTML:element=>element.dataset.placement??null,
           renderHTML:attributes=>attributes.placement!=null?{'data-placement':attributes.placement}:{}},
         caption:{default:null,parseHTML:element=>element.dataset.caption??null,

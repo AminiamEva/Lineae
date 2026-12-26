@@ -1,3 +1,4 @@
+import {packageNodeView} from './editor/package-view.js';
 import {handleStorageId} from './project/handle-storage.mjs';
 import {joinDocument} from './editor/collaboration.mjs';
 import {showSharedHistory} from './ui/shared-history.js';
@@ -411,19 +412,6 @@ const BoxEnvironment = Extension.create({
           renderHTML: ({ boxGeometry }) => boxGeometry?.verified === true
             ? { 'data-box-geometry': JSON.stringify(boxGeometry) } : {},
         },
-        boxSeparatorSource: {
-          default: null,
-          parseHTML: element => element.dataset.boxSeparatorSource ?? null,
-          renderHTML: ({ boxSeparatorSource }) => boxSeparatorSource != null
-            ? { 'data-box-separator-source': boxSeparatorSource } : {},
-        },
-        boxLowerIndex: {
-          default: null,
-          parseHTML: element => element.dataset.boxLowerIndex == null
-            ? null : Number(element.dataset.boxLowerIndex),
-          renderHTML: ({ boxLowerIndex }) => Number.isInteger(boxLowerIndex)
-            ? { 'data-box-lower-index': String(boxLowerIndex) } : {},
-        },
       },
     }];
   },
@@ -588,14 +576,15 @@ const TheoremReplay = Node.create({
 let inlineBlockEditor;
 const Raw = Node.create({
   name:'raw', group:'block', atom:true,
-  addAttributes:()=>({source:{default:''},preview:{default:null,rendered:false},figureDefinition:{default:false,rendered:false}}),
+  addAttributes:()=>({source:{default:''},preview:{default:null,rendered:false},packagePreview:{default:null,rendered:false},figureDefinition:{default:false,rendered:false}}),
   addNodeView:()=>props=>{
     const picture=props.node.isInline?null:pictureNodeView(props);
     const {node,getPos}=props;
     const schema=node.type.schema;
     const projection=node.attrs.preview&&schema.nodeFromJSON(node.attrs.preview);
     const group=projection?.type.name==='subfigures'?macroSubfiguresView(props,projection,resolveRenderedGraphic):null;
-    const dom=group?.dom??(projection
+    const packageView=!node.isInline&&!projection&&!nativeOnlyAcceptance()&&packageNodeView(props,()=>projectExplorer?.model);
+    const dom=packageView?.dom??group?.dom??(projection
       ? DOMSerializer.fromSchema(schema).serializeNode(projection)
       : picture?.dom??DOMSerializer.renderSpec(document,node.type.spec.toDOM(node)).dom);
     if(node.attrs.figureDefinition)dom.hidden=true;
@@ -724,7 +713,7 @@ const Raw = Node.create({
     });
     if(!node.isInline || (!dom.dataset.literalCommand && !preview && !columnBreakAt(node.attrs.source)))dom.append(proof);
     dom.append(edit);
-    return {dom,ignoreMutation:()=>true,destroy(){close();group?.destroy();},
+    return {dom,ignoreMutation:()=>true,destroy(){close();group?.destroy();packageView?.destroy?.();},
       stopEvent:event=>edit.contains(event.target)||Boolean(event.target.closest?.('.inline-block-source'))||Boolean(picture?.stopEvent?.(event))};
   },
   parseHTML:()=>[{tag:'pre[data-raw]',priority:1000,getAttrs:element=>{

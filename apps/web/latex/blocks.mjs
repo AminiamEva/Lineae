@@ -1,3 +1,4 @@
+import {literalGeometryScope} from './geometry.mjs';
 import {BIBTEX_STYLES} from '../bib/tex-citations.mjs';
 import {isUnicodeLatex} from './packages.mjs';
 import {codeListing,mintedLayout} from './code-listing.mjs';
@@ -3837,6 +3838,19 @@ function segmentNodes(block,options,recordRange) {
 
 export function importBlocks(block, options={}, recordRange) {
   if((options.environmentDepth??0)>32)return [rawNode(block)];
+  if(/^\s*\\newgeometry\b/.test(block)&&isUnicodeLatex(options.engine)){
+    const scope=literalGeometryScope(block,options.environmentDefinitions);
+    if(scope?.following){
+      const paragraph=importBlock(scope.following,options);
+      if(paragraph?.type==='paragraph'){
+        const region=rawNode(scope.source),start=block.indexOf(scope.source);
+        const after=block.indexOf(scope.following,start+scope.source.length);
+        recordRange?.(region,start,start+scope.source.length);
+        recordRange?.(paragraph,after,after+scope.following.length);
+        return [region,paragraph];
+      }
+    }
+  }
   const style=(!options.engine||isUnicodeLatex(options.engine))
     ?/^\s*(\\bibliographystyle[ \t]*\{([A-Za-z]+)\}[ \t]*(?:%[^\r\n]*)?)(?=[\r\n]|$)/.exec(block):null;
   if(style&&Object.hasOwn(BIBTEX_STYLES,style[2])&&

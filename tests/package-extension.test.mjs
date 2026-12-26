@@ -16,6 +16,66 @@ import {projectDependencies} from '../apps/web/src/project/resource-references.m
 import {challenges} from './fixtures/package-challenges.mjs';
 import {specimens,attachments,documentFor} from './fixtures/package-extension.mjs';
 
+const previewKinds={
+  mathtools:'pair',empheq:'equation',geometry:'geometry',fontspec:'font',graphicx:'rotate',
+  float:'figure',subcaption:'figure',wrapfig:'wrap',svg:'svg',adjustbox:'scale',
+  makecell:'cell',xltabular:'table',tikz:'node','tikz-cd':'diagram',chemfig:'molecule',
+  tcolorbox:'blockquote',mdframed:'frame',pdfpages:'pdfpages',
+};
+for(const engine of ['xelatex','lualatex'])test(engine+' · package views retain their source owners',()=>{
+  for(const [name,kind] of Object.entries(previewKinds)){
+    const sample=challenges.find(s=>s.name===name);
+    for(const eol of ['\n','\r\n']){
+      const source=documentFor(sample).source.replaceAll('\n',eol);
+      const {start,blocks}=parseDocument(source);
+      const env=loadEnvironmentDefinitions(start,{engine});
+      const options={engine,environmentDefinitions:env,macroCommands:staticMacroCommands(start,env)};
+      const doc={type:'doc',content:blocks.flatMap(raw=>importEditorBlocks(raw,options))};
+      const owner=doc.content[1];
+      if(kind==='blockquote'){
+        assert.equal(owner.type,kind);
+        assert.equal(owner.attrs.boxLowerIndex,1);
+        assert.equal(owner.content[1].content[0].text,'Lower');
+      }else{
+        assert.equal(owner.type,'raw',name);
+        assert.equal(owner.attrs.packagePreview?.kind,kind,name);
+        const tail=name==='geometry'?' Normal':name==='wrapfig'?'Text':'';
+        assert.equal(owner.attrs.source+tail,sample.body);
+        if(tail)assert.equal(doc.content[2].content[0].text,tail.trim());
+      }
+      const after=structuredClone(doc);
+      const target=kind==='blockquote'?after.content[1].content[1]:after.content[2];
+      const original=target.content[0].text;
+      target.content[0].text+=' edited';
+      const changes=richSourceChanges(sourceProjection(source,doc,options),after,{editProse:true});
+      assert.ok(changes,name);
+      assert.equal(changes.reduceRight((s,{from,to,insert})=>s.slice(0,from)+insert+s.slice(to),source),
+        source.replace(original,original+' edited'),name);
+    }
+  }
+});
+
+test('ambiguous shapes and missing providers never acquire a package preview',()=>{
+  const engine='xelatex';
+  for(const [pkg,body,setup=''] of [
+    ['','\\rotatebox{90}{Test}'],['graphicx','\\rotatebox{90}{A}More'],
+    ['graphicx','\\rotatebox{90}{Test}','\\renewcommand{\\rotatebox}[2]{#1}'],
+    ['geometry','\\newgeometry{left=5cm}Shift\\restoregeometry','\\def\\restoregeometry{Other}'],
+    ['tikz','\\tikz \\node[draw]{\\unknown};'],['chemfig','\\chemfig{H-[:90]O-H}'],
+    ['mathtools','\\DeclarePairedDelimiter{\\abs}{\\lvert}{\\rvert}$\\other*{x}$'],
+    ['empheq','\\begin{empheq}{equation}a^^\\end{empheq}'],
+    ['xltabular','\\begin{xltabular}{5cm}{X}a&b\\\\\\end{xltabular}'],
+    ['pdfpages','\\includepdf[pages=1-2]{book.pdf}'],['pdfpages','\\includepdf{../book.pdf}'],
+    ['svg','\\includesvg{https://example.org/figure}'],['svg','\\includesvg[width=5cm]{a}'],
+    ['tikz-cd','\\begin{tikzcd}A\\arrow[d]&B\\end{tikzcd}'],
+  ]){
+    const start='\\documentclass{article}\n'+(pkg?'\\usepackage{'+pkg+'}\n':'')+setup+'\n\\begin{document}\n';
+    const env=loadEnvironmentDefinitions(start,{engine});
+    const options={engine,environmentDefinitions:env,macroCommands:staticMacroCommands(start,env)};
+    assert.equal(importEditorBlocks(body,options).some(n=>n.attrs?.packagePreview),false,body);
+  }
+});
+
 const manager=configurationModules.find(d=>d.id==='package-manager');
 const names=items=>items.map(item=>item.name).sort();
 test('each additional chooser entry has an editing surface and an authored example',()=>{

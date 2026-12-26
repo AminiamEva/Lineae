@@ -61,6 +61,8 @@ In **Document Setup**, an active `authblk` load makes each author and affiliatio
 
 The [environment register](../apps/web/latex/package-commands.mjs) supplies opening fields for math alignment, array and table layouts, wrapped and rotated floats, columns, subcaptions, diagram and plot options, framed text, algorithms and lists. The browser previews selected simple calls, including numeric ordinals. Final type, width, line breaks, generated bibliography text and external references depend on TeX and its inputs.
 
+For the [18 document preview cases](PACKAGE_CHALLENGES.md#document-previews-for-18-previously-opaque-cases), use **Edit source inline** to change the original TeX. A titled `tcolorbox` with a plain `\tcblower` also allows direct text edits on both sides. For a subcaption, use **Modules → Objects → Captions**. An attached PDF or prepared SVG export is required for the corresponding file preview. If the file cannot be resolved or decoded, its command stays visible.
+
 ### Missing project files
 
 | Input | Known use | Behaviour without the file |

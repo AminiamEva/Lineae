@@ -4119,6 +4119,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       block.pageStartAdjustment=topSkip-textAscents.get(block.ascentKey)+block.lines[0].top-block.top;
     });
     children.forEach((element, index) => {
+      if(element.matches('[data-package-preview="geometry"],[data-package-preview="pdfpages"]')){
+        if(index>0)blocks[index].forceBreak='clear';
+        if(blocks[index+1])blocks[index+1].forceBreak='clear';
+      }
       if(blocks[index]?.landscape){
         // \landscape starts and ends with \clearpage: the page range is
         // independent of the surrounding portrait flow.
@@ -4842,7 +4846,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             covered=index+1;
             continue;
           }
-          if(element.matches('.document-image[data-float-environment]:not([data-wrap="true"])')){
+          if(element.matches('.document-image[data-float-environment]:not([data-wrap="true"]),[data-package-preview="figure"]')){
             items.push({index:blockItems[index][0],height:block.height,kind:'figure',placement:element.dataset.placement,
               span:/^(?:sideways|SC)?figure\*$/.test(element.dataset.floatEnvironment??''),floatPageStyle:figureStyle(element),
               ...dpfloatSource(element.dataset.figureSource??'')});
@@ -4907,7 +4911,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             items.push({index:firstIndex,height:0,text:true});
             covered=index+1;continue;
           }
-          if(element.matches('.document-image[data-wrap="true"]')&&children[index+1]?.matches('p')){
+          if(element.matches('.document-image[data-wrap="true"],[data-package-preview="wrap"]')&&children[index+1]?.matches('p')){
             const anchor=blockItems[index+1][0];
             const offset=virtual[firstIndex].top-virtual[anchor].top;
             const bottom=offset+block.height+Math.max(0,parseFloat(getComputedStyle(element).marginBlockEnd)||0);
@@ -4918,7 +4922,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
               covered=index+1;continue;
             }
           }
-          if(element.matches('.document-image[data-float-environment]:not([data-wrap="true"])')){
+          if(element.matches('.document-image[data-float-environment]:not([data-wrap="true"]),[data-package-preview="figure"]')){
             const captionOnly=Boolean(element.querySelector(':scope > .document-image-frame[hidden]'));
             const caption=captionOnly?element.querySelector(':scope > figcaption'):null;
             const inkHeight=parseFloat(caption?.style.getPropertyValue('--caption-ink-height'));

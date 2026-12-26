@@ -861,6 +861,18 @@ Controls:
   Chicago and AMS reference styles select one explicit flag per family.
   Preserve conflicting authored flags until the user resolves them.
 
+- In both profiles, open the [package preview samples](PACKAGE_CHALLENGES.md#document-previews-for-18-previously-opaque-cases).
+  Change a literal object through **Edit source inline** or its argument
+  fields. Undo, redo, save and reopen must retain the exact invocation
+  and all unrelated text. The restored geometry paragraph and text after
+  a wrapping table keep their own ranges. For a titled tcolorbox with
+  a separator, typing in the lower paragraph must preserve the upper
+  paragraph and the separator. The displayed result never replaces the
+  source in clipboard HTML. Native proof remains authoritative.
+- Without the PDF or SVG attachment, keep the invocation visible. With a
+  two-page PDF attached, change the selected page and undo. The image
+  must follow the selected page, even after a slow older render completes.
+  Do not launch a converter or expand an overlay as arbitrary TeX.
 - Follow [Module design](MODULE_DESIGN.md) for new and changed panels.
   In Modules → Packages, select a loaded package. Load options belong to
   its original declaration, including all siblings in a grouped load.
