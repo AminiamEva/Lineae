@@ -1,6 +1,6 @@
 import {extensionArguments,extensionCommands,extensionEnvironments} from './package-extension.mjs';
 import {documentCommandSignature} from './command-signature.mjs';
-import {packageCommands,packageSignatures} from './package-commands.mjs';
+import {packageCommands,packageSignatures,packageArgumentEnvironments} from './package-commands.mjs';
 import {
   sourceStructure, groupEnd, staticCommands, literalEnvironmentClose,
   literalEnvironmentOpening, literalCaptureEnvironments, literalEnvironmentInfo,
@@ -8,7 +8,7 @@ import {
   BLOCK_3E_SIDE_EFFECT_ENVIRONMENTS, BLOCK_3E_UNRESOLVED_ENVIRONMENTS,
 } from './source-structure.mjs';
 import {
-  graphicsConfigurations, packageConfiguration, tcolorboxLibraryResolution,
+  graphicsConfigurations, packageConfiguration, scientificPackageConfiguration, tcolorboxLibraryResolution,
   resolveMdframedMethod,
 } from './packages.mjs';
 import {parseEnumitemDeclarations} from './list-numbering.mjs';
@@ -1419,13 +1419,41 @@ export function parseEnvironmentDefinitions(source, {
 }
 
 let macroPreamble,macroCommands;
-export function staticMacroCommands(preamble){
+export function staticMacroCommands(preamble,definitions){
+  if(definitions?.projectCommands && definitions.preamble===preamble){
+    // Only the document-only result is cached by preamble. Two projects can
+    // have identical loads and different .sty files.
+    const commands=preambleCommands(preamble,new Set(definitions.files));
+    for(const [name,command] of definitions.projectCommands){
+      if(definitions.commands.get(name)?.origin==='document')continue;
+      if(!command||commands.has(name))commands.delete(name);
+      else commands.set(name,command);
+    }
+    return commands;
+  }
   if(preamble===macroPreamble&&macroCommands)return macroCommands;
+  macroCommands=preambleCommands(preamble);
   macroPreamble=preamble;
+  return macroCommands;
+}
+function preambleCommands(preamble,projectFiles){
   const parsed=parseEnvironmentDefinitions(preamble);
-  macroCommands=packageCommands(parsed.argumentPackages,parsed.packages,preamble);
+  const installed=pkg=>!projectFiles?.has(pkg.name+'.sty');
+  // A grouped or conditional load cannot grant a global editor signature.
+  const macroCommands=packageCommands(effectiveEnvironmentPackages({
+    packages:parsed.packages,packageConfiguration:packageConfiguration(preamble),
+  }).filter(installed),preamble);
+  if(macroCommands.get('num')?.package==='siunitx'&&/\[\s*=/.test(preamble)){
+    const si=scientificPackageConfiguration(preamble).providers.find(item=>item.name==='siunitx');
+    if(si?.referenceVersion?.startsWith('2.')){
+      const legacy=new Set(['num','numlist','numrange','SI','si','SIlist','SIrange','ang','tablenum']);
+      for(const [name,provider] of macroCommands){
+        if(provider.package==='siunitx'&&!legacy.has(name))macroCommands.delete(name);
+      }
+    }
+  }
   for(const name of parsed.aliases)macroCommands.delete(name);
-  for(const [name,command] of extensionArguments(parsed.argumentPackages,'command',parsed.packages,preamble,parsed.documentClasses))
+  for(const [name,command] of extensionArguments(parsed.argumentPackages.filter(installed),'command',parsed.packages,preamble,parsed.documentClasses))
     if(!parsed.aliases.has(name))macroCommands.set(name,command);
   const positions=new Set(parsed.commandDeclarations.map(command=>command.from));
   for(const [name,command] of parsed.commands){
@@ -1438,13 +1466,29 @@ export function staticMacroCommands(preamble){
   }
   return macroCommands;
 }
-export function staticArgumentEnvironment(preamble,name){
-  const parsed=parseEnvironmentDefinitions(preamble);
-  const definition=parsed.definitions.get(name);
-  if(!definition&&!parsed.commands.has(name)&&!parsed.aliases.has(name))
-    return extensionArguments(parsed.argumentPackages,'environment',parsed.packages).get(name)??null;
-  if(definition?.kind!=='environment'||definition.from===undefined)return null;
-  return [...staticCommands(preamble)].some(token=>token.index===definition.from)?definition:null;
+export function argumentEnvironments(preamble,parsed){
+  const effective=parsed.packageConfiguration??packageConfiguration(preamble);
+  const environments=packageArgumentEnvironments(effective.packages.filter(pkg=>!parsed.files?.includes(pkg.name+'.sty')));
+  const loads=parsed.argumentPackages??[];
+  for(const [name,entry] of extensionArguments(loads,'environment',parsed.packages)){
+    if(!parsed.files?.includes(entry.package+'.sty'))environments.set(name,entry);
+  }
+  for(const name of parsed.aliases??[])environments.delete(name);
+  for(const name of parsed.commands.keys())environments.delete(name);
+  const offsets=parsed.definitions.size?new Set([...staticCommands(preamble)].map(token=>token.index)):null;
+  for(const [name,definition] of parsed.definitions){
+    environments.delete(name);
+    if(definition.kind!=='environment'||definition.literal)continue;
+    if(definition.origin==='document'&&offsets.has(definition.from))
+      environments.set(name,{...definition,to:definition.from+definition.source.length});
+    else if(parsed.projectEnvironments?.get(name)===definition)
+      environments.set(name,{...definition,from:undefined,to:undefined});
+  }
+  return environments;
+}
+export function staticArgumentEnvironment(preamble,name,context){
+  const parsed=context?.preamble===preamble?context:parseEnvironmentDefinitions(preamble);
+  return argumentEnvironments(preamble,parsed).get(name)??null;
 }
 function fileCandidates(load) {
   if (load.kind === 'class') return [load.name + '.cls', load.name + '.sty'];
@@ -1466,11 +1510,41 @@ export function loadEnvironmentDefinitions(source, {readFile = null, maxDepth = 
     enumitem: {setlists: [], lists: new Map(), setlistdepth: null},
     packageConfiguration: packageConfiguration(source, {engine}),
     graphics: graphicsConfigurations(source, {engine})};
+  const projectPackages = new Set(merged.packageConfiguration.packages.map(pkg=>pkg.name+'.sty'));
   const visited = new Set();
   let documentListingPreamble = '', loadedListingPreamble = '';
   const visit = (text, origin, depth) => {
     const parsed = parseEnvironmentDefinitions(text, {origin, readFile, depth});
-    if(origin==='document')merged.orderedDifferentials=parsed.orderedDifferentials;
+    if (projectPackages.has(origin)) {
+      // Offsets in a package must never target the main document. Ignore
+      // declarations after endinput and signatures hidden in conditionals.
+      const tokens = [...staticCommands(text)];
+      const stop = tokens.find(token=>token.value==='\\endinput')?.index ?? text.length;
+      const offsets = new Set(tokens.filter(token=>token.index<stop).map(token=>token.index));
+      for(const [name,entry] of parsed.definitions){
+        if(entry.kind!=='environment'||entry.literal||!offsets.has(entry.from))continue;
+        merged.projectEnvironments ??= new Map();
+        merged.projectEnvironments.set(name,entry.redefinition||merged.projectEnvironments.has(name)?null:entry);
+      }
+      const declarations = new Set(parsed.commandDeclarations);
+      const seen = new Set();
+      merged.projectCommands ??= new Map();
+      for(const command of declarations){
+        if(command.from>=stop)continue;
+        if(seen.has(command.name))merged.projectCommands.set(command.name,null);
+        seen.add(command.name);
+      }
+      for(const [name,command] of parsed.commands){
+        if(command.from>=stop)continue;
+        const unique = declarations.has(command) && offsets.has(command.from) && !merged.projectCommands.has(name);
+        merged.projectCommands.set(name,unique ? {...command,from:undefined,to:undefined} : null);
+      }
+    }
+    if(origin==='document'){
+      merged.orderedDifferentials=parsed.orderedDifferentials;
+      merged.argumentPackages=parsed.argumentPackages;
+      merged.aliases=parsed.aliases;
+    }
     if (parsed.listingPreamble) {
       if (origin === 'document') documentListingPreamble += parsed.listingPreamble;
       else loadedListingPreamble += parsed.listingPreamble;

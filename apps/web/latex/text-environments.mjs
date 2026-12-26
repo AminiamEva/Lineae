@@ -523,7 +523,7 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
   }
   const close=environmentEnd(source,start,open[1]);
   let boxSplit=null;
-  if(boxConfig?.kind==='tcolorbox'&&close){
+  if((boxConfig?.kind==='tcolorbox'||config.frame&&open[1]==='tcolorbox')&&close){
     boxSplit=tcolorboxBodySplit(source,bodyStart,close.start);
     if(!boxSplit)return null;
   }

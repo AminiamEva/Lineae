@@ -1,4 +1,4 @@
-import {groupEnd, literalEnvironmentClose} from './source-structure.mjs';
+import {groupEnd, literalEnvironmentClose, skipTrivia, staticCommands} from './source-structure.mjs';
 import {
   parseListingField, parseListingOptionFields, parseLanguageText, resolveListingProfile,
 } from './listings.mjs';
@@ -35,6 +35,39 @@ function directLanguage(fields) {
 export {listingsConfiguration} from './listings.mjs';
 export {fancyvrbConfiguration, layoutFancyvrbLineBoxes} from './fancyvrb.mjs';
 
+// Only project literal presentation keys. Keep all source lines visible while
+// editing, even if a native filter, TeX escape or lexer changes the final PDF.
+export function mintedLayout(preamble, minted) {
+  const global = [], scoped = [];
+  if (preamble.includes('\\setminted')) {
+    for (const token of staticCommands(preamble)) {
+      if (token.value !== '\\setminted') continue;
+      let at = skipTrivia(preamble, token.end);
+      let target = global;
+      if (preamble[at] === '[') {
+        const end = groupEnd(preamble, at);
+        if (end < 0 || preamble.slice(at + 1, end - 1).trim() !== minted.language) continue;
+        target = scoped;
+        at = skipTrivia(preamble, end);
+      }
+      if (preamble[at] !== '{') continue;
+      const end = groupEnd(preamble, at);
+      if (end > 0) target.push(...(parseListingOptionFields(preamble, at + 1, end - 1) ?? []));
+    }
+  }
+  const layout = {numbers:'none', firstnumber:1, stepnumber:1, tabsize:8, breaklines:false, frame:'none'};
+  for (const {key,valueRaw} of [...global,...scoped,...minted.optionFields]) {
+    const v = valueRaw?.trim().replace(/^\{([^{}]*)\}$/,'$1') ?? 'true';
+    if (key === 'numbers' && /^(left|right|none)$/.test(v)) layout.numbers = v;
+    if (key === 'linenos') layout.numbers = v === 'true' ? 'left' : 'none';
+    if (key === 'breaklines') layout.breaklines = v === 'true';
+    if (key === 'frame' && /^(none|single|lines|topline|bottomline|leftline)$/.test(v)) layout.frame = v;
+    if (['tabsize','firstnumber','stepnumber'].includes(key) && /^\d{1,9}$/.test(v) &&
+        (Number(v)>0 || key==='firstnumber') && (key!=='tabsize'||Number(v)<=32)) layout[key] = Number(v);
+  }
+  return layout;
+}
+
 export function codeListing(source, options = {}) {
   const open = /^\s*\\begin\{([^{}\r\n]+)\}[ \t]*/.exec(source);
   if (!open) return null;
@@ -65,12 +98,13 @@ export function codeListing(source, options = {}) {
   if (!standard && !fancy) return null;
   const verbatim = environment === 'verbatim' || environment === 'verbatim*';
   const star = environment === 'verbatim*';
-  let end = optionsAt, optionFields = [], fields = [];
+  let end = minted ? skipTrivia(source, optionsAt) : optionsAt, optionFields = [], fields = [];
   let language = null, dialect = null, languageIndex = -1, legacy = {index: -1, language: null, valid: true};
   if ((environment === 'lstlisting' || minted || fancy || wrapperListings) && source[end] === '[') {
+    const optionStart = end;
     end = groupEnd(source, end);
     if (end < 0) return null;
-    optionFields = parseListingOptionFields(source, optionsAt + 1, end - 1);
+    optionFields = parseListingOptionFields(source, optionStart + 1, end - 1);
     if (!optionFields) return null;
     fields = optionFields.map(field => field.raw);
     if (environment === 'lstlisting') {
@@ -83,7 +117,7 @@ export function codeListing(source, options = {}) {
   }
   let languageFrom;
   if (minted) {
-    const start = end + (/^[ \t]*/.exec(source.slice(end))[0].length);
+    const start = skipTrivia(source, end);
     const bound = source[start] === '{' ? groupEnd(source, start) : -1;
     if (bound < 0) return null;
     languageFrom = start + 1;
@@ -91,7 +125,7 @@ export function codeListing(source, options = {}) {
     if (!languageName.test(language)) return null;
     end = bound;
   }
-  const lineEnd = /^[ \t]*(\r\n|\r|\n)/.exec(source.slice(end));
+  const lineEnd = (minted ? /^[ \t]*(?:%[^\r\n]*)?(\r\n|\r|\n)/ : /^[ \t]*(\r\n|\r|\n)/).exec(source.slice(end));
   if (!lineEnd) return null;
   const from = end + lineEnd[0].length;
   const literalTable = options.environmentDefinitions?.literalEnvironments;

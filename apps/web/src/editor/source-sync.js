@@ -1,3 +1,7 @@
+import {packagePreview} from '../../latex/package-preview.mjs';
+import {inlinePackageConfiguration} from '../../latex/packages.mjs';
+import {resolveLanguageOptions} from '../typesetting/paragraph-parameters.mjs';
+import {englishHyphenation} from '../typesetting/english-hyphenation.mjs';
 import {lineNumberCommandAt,marginNoteCommandAt} from '../../latex/line-notes.mjs';
 import {structuredChanges} from './structured-changes.mjs';
 import {plainTableCells,tableCellRanges} from './native-text/table-cells.mjs';
@@ -117,6 +121,20 @@ function figurePreview(raw,options){
     ?preview:null;
 }
 
+function attachPackagePreview(node,options){
+  if(node.type!=='raw')return;
+  const preview=packagePreview(node.attrs.source,options);
+  if(!preview)return;
+  if(preview.subcaption){
+    // A subcaptionbox defaults to its object's natural width. Carry the
+    // paragraph engine's discretionary breaks only in the derived label.
+    const {preamble}=options.environmentDefinitions;
+    if(resolveLanguageOptions(preamble).hyphenation==='english'&&!inlinePackageConfiguration(preamble).hyphenat.none)
+      preview.subcaption=preview.subcaption.replace(/[A-Za-z]+/g,word=>englishHyphenation(word).join('\u00ad'));
+  }
+  node.attrs.packagePreview=preview;
+}
+
 // A visible text run need not have a writable TeX range. Keep the existing
 // rendering of such paragraphs, but expose the source editor from the start.
 // Containers, formula atoms and tables have their own partial edit maps.
@@ -127,6 +145,7 @@ export function importEditorBlocks(raw,options={}){
     if(preview)return [{type:'raw',attrs:{source:raw,preview}}];
   }
   const nodes=importBlocks(raw,{...options,isolateCommands});
+  if(nodes.length>1)for(const child of nodes)attachPackagePreview(child,options);
   const [node]=nodes;
   if(nodes.length!==1 || (!raw.includes('\\')&&!raw.includes('%')))return nodes;
   if(node.type==='raw'){
@@ -142,7 +161,10 @@ export function importEditorBlocks(raw,options={}){
       if(heading?.type==='heading')return [{...heading,content:isolated[0].content}];
       return nodes;
     }
-    return isolateCommands(text,options)??nodes;
+    const isolated=isolateCommands(text,options);
+    if(isolated)return isolated;
+    attachPackagePreview(node,options);
+    return nodes;
   }
   if(node.type!=='paragraph' || !node.content?.length)return nodes;
   const body=serialize(node).slice(0,-2);
@@ -436,7 +458,7 @@ function projectBlocks(text, doc, options) {
     }
   }
   const styled=doc.content.some(function containsStyle(node){
-    return node.attrs?.environmentFrame||node.attrs?.environmentColor||node.attrs?.paragraphColor||node.attrs?.tblrStyle?.backgroundColor||
+    return node.attrs?.packagePreview||node.attrs?.environmentFrame||node.attrs?.environmentColor||node.attrs?.paragraphColor||node.attrs?.tblrStyle?.backgroundColor||
       node.marks?.some(mark=>mark.type==='latexStyle')||
       (node.type==='blockquote'&&node.attrs?.latexEnvironment==='appendices')||
       node.content?.some(containsStyle);
@@ -445,13 +467,13 @@ function projectBlocks(text, doc, options) {
     /\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{[^}]*\b(?:acronym|acro)\b/.test(parsed.start);
   const glossarySource = /\\(?:newglossaryentry|newacronym|printglossaries|printglossary|gls(?:pl|desc|name|add|reset|unset|resetall|addall)?|Gls(?:pl|desc|name)?|acr(?:short|long|full)(?:pl)?)(?![A-Za-z])|\\begin\{theglossary\}/.test(text) ||
     /\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{[^}]*\bglossaries(?:-extra)?\b/.test(parsed.start);
-  const listingSource=/\\begin\{lstlisting\}|\\begin\{(?:lcode|computercode|lstcode|lstoutput)\}|\\lstset\b|\\lstdefinestyle\b|\\lstdefinelanguage\b|\\begin\{(?:Verbatim\*?|BVerbatim\*?|LVerbatim\*?)\}|\\DefineVerbatimEnvironment\b|\\RecustomVerbatimEnvironment\b|\\fvset\b|\\usepackage(?:\[[^\]]*\])?\{[^}]*\bfancyvrb\b/.test(text);
+  const listingSource=/\\begin\{(?:lstlisting|minted)\}|\\begin\{(?:lcode|computercode|lstcode|lstoutput)\}|\\lstset\b|\\lstdefinestyle\b|\\lstdefinelanguage\b|\\begin\{(?:Verbatim\*?|BVerbatim\*?|LVerbatim\*?)\}|\\DefineVerbatimEnvironment\b|\\RecustomVerbatimEnvironment\b|\\fvset\b|\\usepackage(?:\[[^\]]*\])?\{[^}]*\bfancyvrb\b/.test(text);
   const algorithmSource=/\\begin\{algorithm\*?\}|\\begin\{algorithmic\}|\\listofalgorithms(?![A-Za-z])|\\usepackage(?:\[[^\]]*\])?\{[^}]*\b(?:algorithmicx|algpseudocode|algorithmic)\b|\\algnewcommand(?![A-Za-z])/.test(text);
   const definitions=options?.environmentDefinitions ?? (styled||acronymSource||glossarySource||listingSource||algorithmSource?loadEnvironmentDefinitions(parsed.start,options?.readFile?{readFile:options.readFile}:undefined):null);
   const acronym=acronymSource?createAcronymContext(text,{preamble:parsed.start,environmentDefinitions:definitions}):null;
   const documentClass=options?.documentClass??/\\(?:documentclass|LoadClass)(?:\[[^\]]*\])?\{([^{}]+)\}/.exec(parsed.start)?.[1]?.trim().toLowerCase()??null;
   const glossary=glossarySource?createGlossaryContext(text,{preamble:parsed.start,environmentDefinitions:definitions,documentClass}):null;
-  const macroCommands=options?.macroCommands??staticMacroCommands(parsed.start);
+  const macroCommands=options?.macroCommands??staticMacroCommands(parsed.start,definitions);
   const bodyTitle=options?.bodyTitle??bodyTitleFields(parsed);
   const engine=options?.engine??(definitions?'xelatex':undefined);
   let colors=options?.colors??(definitions?colorContext(parsed.start,definitions.packages):null);

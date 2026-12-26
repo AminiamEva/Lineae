@@ -5,6 +5,7 @@ import {packageCommandLabel} from './package-commands.mjs';
 import {commandArguments} from './command-signature.mjs';
 import {acronymAt} from './acronyms.mjs';
 import {glossaryAt} from './glossaries.mjs';
+import {inlineListingAt} from './source-structure.mjs';
 import {columnBreakAt} from './multicols.mjs';
 export const fontFamilies = { 'Latin Modern Roman': '\\rmfamily', 'Latin Modern Sans': '\\sffamily', monospace: '\\ttfamily' };
 export const lipsumAt=source=>/^\\lipsum(?![A-Za-z])(?:\[([^\]]*)\])?/.exec(source);
@@ -680,6 +681,14 @@ export function parseInline(source, depth = 0, options = {}) {
         }
       }
 
+      if(/^\\(?:mintinline|mint|lstinline)(?![A-Za-z@])/.test(rest)){
+        const listing=inlineListingAt(rest);
+        if(listing&&options.macroCommands?.get(listing.name)?.literalCode){
+          emit({rawInline:{source:rest.slice(0,listing.end),label:rest.slice(listing.from,listing.to)}});
+          cursor+=listing.end;
+          continue;
+        }
+      }
       const verb=/^\\verb(\*)?([^A-Za-z\s])/u.exec(rest);
       if(verb){
         const end=rest.indexOf(verb[2],verb[0].length);

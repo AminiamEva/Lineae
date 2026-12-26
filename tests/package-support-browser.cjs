@@ -178,6 +178,37 @@ async function run(page,engine,url){
   await page.locator('blockquote[data-latex-environment=tcolorbox] p').waitFor();
   await page.locator('blockquote[data-latex-environment=mdframed] p').waitFor();
   await page.waitForFunction(()=>[...document.querySelectorAll('.ProseMirror td')].some(cell=>cell.textContent.includes('Below')));
+  await page.locator('button[data-group=modules]').click();
+  await page.locator('#modules-panel').getByRole('button',{name:'Packages',exact:true}).click();
+  const manager=page.getByRole('dialog',{name:'Packages'});
+  await manager.locator('button.module-choice').filter({hasText:'siunitx'}).click();
+  const rounding=manager.getByRole('group',{name:'Number formatting'});
+  await rounding.getByRole('combobox',{name:'Add setting'}).selectOption('round-precision');
+  await rounding.getByLabel('Value',{exact:true}).fill('4');
+  const units=manager.getByRole('group',{name:'Custom units'});
+  await units.getByRole('button',{name:'Add definition'}).click();
+  await units.getByLabel('Command name',{exact:true}).fill('\\sampleunit');
+  await units.getByLabel('Unit symbol',{exact:true}).fill('su');
+  await manager.getByRole('button',{name:'Apply options'}).click();
+  assert.equal(await manager.locator('.module-status:not([hidden])').count(),0);
+  await manager.locator('button.module-choice').filter({hasText:'mathtools'}).click();
+  const pairs=manager.getByRole('group',{name:'Paired delimiters'});
+  await pairs.getByRole('button',{name:'Add definition'}).click();
+  await pairs.getByLabel('Command name',{exact:true}).fill('\\norm');
+  await pairs.getByRole('combobox',{name:'Preset'}).selectOption({label:'Norm'});
+  assert.equal(await pairs.getByLabel('Left delimiter',{exact:true}).inputValue(),'\\lVert');
+  await manager.getByRole('button',{name:'Apply options'}).click();
+  await manager.locator('.module-caption button').click();
+  const formatted=source.replace('\\begin{document}','\\sisetup{round-precision=4}\n\\DeclareSIUnit{\\sampleunit}{su}\n\\begin{document}');
+  await checkSource(page,formatted.replace('\\begin{document}','\\DeclarePairedDelimiter{\\norm}{\\lVert}{\\rVert}\n\\begin{document}'));
+  const body=page.locator('.document-page .ProseMirror').first();
+  assert.equal(await body.evaluate(el=>el.editor.commands.undo()),true);
+  await checkSource(page,formatted);
+  assert.equal(await body.evaluate(el=>el.editor.commands.undo()),true);
+  await checkSource(page,source);
+  assert.equal(await body.evaluate(el=>el.editor.commands.redo()),true);
+  await checkSource(page,formatted);
+  assert.equal(await body.evaluate(el=>el.editor.commands.undo()),true);
   const quantity=page.locator('.ProseMirror [data-raw-inline]').first();
   assert.equal(await quantity.innerText(),'9.81 m·s⁻²');
   await quantity.dblclick();
@@ -205,47 +236,32 @@ async function run(page,engine,url){
   await page.waitForFunction(()=>document.querySelector('[data-latex-environment=tcolorbox] p')?.textContent.endsWith(' Edited'));
   await page.keyboard.press('ControlOrMeta+z');
   await page.waitForFunction(()=>document.querySelector('[data-latex-environment=tcolorbox] p')?.textContent==='Text in the box.');
-  if(engine==='xelatex'){
-    const raw=page.locator('.ProseMirror pre[data-raw]').filter({hasText:'print("Sample")'}).first();
-    await raw.waitFor();
-    const rawInfo=await raw.evaluate(pre=>({
-      whiteSpace:getComputedStyle(pre).whiteSpace,
-      placeholder:pre.hasAttribute('data-tex-raw-placeholder'),
-      literal:pre.hasAttribute('data-tex-literal'),
-      listing:pre.hasAttribute('data-tex-listing'),
-      source:JSON.parse(pre.getAttribute('data-raw-source')),
-    }));
-    assert.equal(rawInfo.whiteSpace,'pre-wrap');
-    assert.equal(rawInfo.placeholder,true);
-    assert.equal(rawInfo.literal,false);
-    assert.equal(rawInfo.listing,false);
-    assert.equal(rawInfo.source,'\\begin{minted}[linenos]{python}\nprint("Sample")\n\\end{minted}');
-    const types=await page.locator('.ProseMirror').evaluate(element=>
-      element.editor.getJSON().content.map(node=>node.type));
-    assert.equal(types.includes('codeBlock'),false,'XeLaTeX minted must stay Raw');
-    assert.ok(types.includes('raw'));
-    await raw.dblclick();
-    const input=raw.locator('.cm-content');
-    await input.waitFor({state:'visible'});
-    await input.click();
-    await page.keyboard.press('ControlOrMeta+a');
-    const rawEdited=rawInfo.source.replace('print("Sample")','print("Sample") # code');
-    await page.keyboard.insertText(rawEdited);
-    await page.keyboard.press('ControlOrMeta+Enter');
-    await page.waitForFunction(expected=>[...document.querySelectorAll('.ProseMirror pre[data-raw]')]
-      .some(pre=>{try{return JSON.parse(pre.getAttribute('data-raw-source'))===expected;}catch{return false;}}),rawEdited);
-  }else{
-    await page.locator('.ProseMirror pre').filter({hasText:'print("Sample")'}).first().click();
-    await page.keyboard.press('End');
-    await page.keyboard.insertText(' # code');
-    await page.waitForFunction(()=>[...document.querySelectorAll('.ProseMirror pre')].some(pre=>pre.textContent.includes('Sample") # code')));
-  }
+  const listing=page.locator('.ProseMirror pre[data-tex-listing=minted]');
+  await listing.waitFor();
+  assert.equal(await listing.getAttribute('data-language'),'python');
+  assert.equal(await listing.textContent(),'print("Sample")');
+  await listing.click();
+  await page.keyboard.press('End');
+  await page.keyboard.insertText(' # code');
+  await page.waitForFunction(()=>document.querySelector('.ProseMirror pre[data-tex-listing=minted]')?.textContent==='print("Sample") # code');
+  await page.locator('button[data-group=modules]').click();
+  await page.locator('#modules-panel [aria-controls=document-objects]').click();
+  const listings=page.locator('dialog#document-objects[open]');
+  await listings.getByRole('button',{name:'Code',exact:true}).click();
+  await listings.getByLabel('Language',{exact:true}).fill('ruby');
+  const code=listings.locator('.module-listing .cm-content');
+  await code.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText('puts "Edited"');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await listings.getByRole('button',{name:/minted .*Edited/}).waitFor();
+  await listings.locator('.module-caption button').click();
   await editObject(page,'Diagrams','\\begin{axis}',[['y','2',1]]);
   await editObject(page,'Diagrams','\\begin{tikzcd}',[['Node 1, 2','C'],['Arrow label','g']]);
   await editObject(page,'Diagrams','H-O-H',[['Atom 2','S']]);
   await editObject(page,'Algorithms','\\begin{algorithmic}',[['Condition','$y>1$'],['Statement text','$z \\gets y$']]);
   await checkSource(page,original.replace('\\mathclap{z}$','\\mathclap{z}+C$')
-    .replace('print("Sample")','print("Sample") # code').replace('(1,1)','(1,2)')
+    .replace('{python}','{ruby}').replace('print("Sample")','puts "Edited"').replace('(1,1)','(1,2)')
     .replace(' & B',' & C').replace('[r,"f"]','[r,"g"]').replace('H-O-H','H-S-H').replace('$y>0$','$y>1$')
     .replace('\\end{algorithmic}','\\State $z \\gets y$\n\\end{algorithmic}'));
   assert.deepEqual(errors,[]);
@@ -336,6 +352,49 @@ async function checkProjectArchive(page){
     if(dirname(path)===resolve(tmpdir())&&basename(path).startsWith('lineae-package-archive-'))
       await rm(path,{recursive:true,force:true});
   }
+}
+
+async function checkProjectPackage(page,engine,url){
+  await openEngineReference(page,url,engine);
+  await setIndentOnSave(page,false);
+  const main=['\\documentclass{article}','\\usepackage{localnotes}','\\begin{document}',
+    '\\begin{noteBox}[Tip]{Title}','A result: \\aside{original}.','\\end{noteBox}','\\end{document}',''].join('\n');
+  const style=['\\ProvidesPackage{localnotes}','\\DeclareOption{boxed}{}','\\ProcessOptions','\\newcommand{\\aside}[1]{\\textbf{#1}}',
+    '\\newenvironment{noteBox}[2][Note]{#1 #2}{}','\\endinput',''].join('\n');
+  await page.evaluate(async files=>{
+    const store=await navigator.storage.getDirectory();
+    const folder=await store.getDirectoryHandle('package-'+files[2],{create:true});
+    for(const [name,text] of [['main.tex',files[0]],['localnotes.sty',files[1]]]){
+      const file=await folder.getFileHandle(name,{create:true}),writer=await file.createWritable();
+      await writer.write(text);await writer.close();
+    }
+    window.showDirectoryPicker=async()=>folder;
+    document.querySelector('#project-open').click();
+  },[main,style,engine]);
+  await page.locator('.project-file[data-path="main.tex"][aria-current=true]').waitFor({state:'attached'});
+  await editObject(page,'Arguments','\\aside{original}',[['Argument 1','changed']]);
+  const edited=main.replace('{original}','{changed}');
+  await checkSource(page,edited);
+  await editObject(page,'Arguments','\\begin{noteBox}',[['Argument 2','Revised']]);
+  const revised=edited.replace('{Title}','{Revised}');
+  await checkSource(page,revised);
+  const body=page.locator('.document-page .ProseMirror');
+  await body.press('ControlOrMeta+z');
+  await checkSource(page,edited);
+  await body.press('ControlOrMeta+Shift+z');
+  await checkSource(page,revised);
+  await page.locator('button[data-group=modules]').click();
+  await page.locator('#modules-panel').getByRole('button',{name:'Packages',exact:true}).click();
+  const manager=page.getByRole('dialog',{name:'Packages'});
+  await manager.getByRole('combobox',{name:'Common options',exact:true}).selectOption('boxed');
+  await manager.getByRole('button',{name:'Apply options'}).click();
+  await manager.locator('.module-caption button').click();
+  const opted=revised.replace('\\usepackage{localnotes}','\\usepackage[boxed]{localnotes}');
+  await checkSource(page,opted);
+  await body.press('ControlOrMeta+z');
+  await checkSource(page,revised);
+  await body.press('ControlOrMeta+Shift+z');
+  await checkSource(page,opted);
 }
 
 async function checkProjectVerbatim(page,engine,url){
@@ -480,6 +539,419 @@ After paragraph.
   await checkSource(page,original);
   await body.evaluate(node=>node.editor.commands.redo());
   await checkSource(page,expected);
+}
+
+async function checkPackageBoundaries(page,engine,url,all=false){
+  await openEngineReference(page,url,engine);
+  const {commonPackageSpecimens}=await import('./fixtures/common-package-specimens.mjs');
+  // These two inputs exercise preservation only. Neither provider ships with the tests.
+  const missing={
+    ibltext:{body:'\\begin{lecture}\nExample % preserved\n\\end{lecture}'},
+    programsp:{body:'\\normalbaroutside P980 中文 English mixed 123'},
+  };
+  const names=all?Object.keys(commonPackageSpecimens):['algorithmicx','algpseudocode','algorithm2e','algorithm'];
+  names.push(...Object.keys(missing));
+  for(const name of names){
+    if(name==='xeCJK'&&engine!=='xelatex')continue;
+    const {documentClass='article',before,opt,setup,body}=commonPackageSpecimens[name]??missing[name];
+    const marker='After '+name+'.';
+    const load='\\usepackage'+(opt?'['+opt+']':'')+'{'+name+'}';
+    const original=['\\documentclass{'+documentClass+'}',before,load,setup,'\\begin{document}',
+      body,'',marker,'\\end{document}',''].filter(line=>line!==undefined).join('\n');
+    await page.locator('#file').setInputFiles({name:name+'.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+    const editor=page.locator('.document-page .ProseMirror').first();
+    await editor.getByText(marker,{exact:true}).first().click();
+    assert.equal(await editor.getAttribute('data-paragraph-profile'),engine,name);
+    await editor.press('End');
+    await page.keyboard.insertText(' Edited.');
+    const expected=original.replace(marker,marker+' Edited.');
+    await checkSource(page,expected);
+    await editor.press('ControlOrMeta+z');
+    await checkSource(page,original);
+    await editor.press('ControlOrMeta+Shift+z');
+    await checkSource(page,expected);
+  }
+}
+
+async function checkLibraries(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const original=[
+    '\\documentclass{article}','\\usepackage{tikz}','\\usetikzlibrary{calc, fit}',
+    '\\tikzset{every node/.style={draw}}','\\begin{document}','Library probe.','\\end{document}','',
+  ].join('\n');
+  await page.locator('#file').setInputFiles({name:'libraries.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const body=page.locator('.document-page .ProseMirror');
+  await body.getByText('Library probe.',{exact:true}).first().waitFor();
+  await page.locator('button[data-group=modules]').click();
+  await page.locator('#modules-panel').getByRole('button',{name:'Packages',exact:true}).click();
+  const manager=page.getByRole('dialog',{name:'Packages'});
+  await manager.locator('button.module-choice').filter({hasText:'tikz'}).first().click();
+  const picker=manager.getByRole('combobox',{name:'Add library'});
+  assert.equal(await picker.locator('option[value=calc]').evaluate(option=>option.disabled),true);
+  await picker.selectOption('positioning');
+  assert.equal(await manager.getByLabel('Library names',{exact:true}).inputValue(),'calc, fit,positioning');
+  await manager.getByRole('button',{name:'Apply options'}).click();
+  await manager.locator('.module-caption button').click();
+  await checkSource(page,original.replace('calc, fit','calc, fit,positioning'));
+  await body.press('ControlOrMeta+z');
+  await checkSource(page,original);
+}
+
+async function checkArguments(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const original=[
+    '\\documentclass{article}','\\usepackage{mathtools}',
+    '\\DeclarePairedDelimiter{\\norm}{\\lVert}{\\rVert}',
+    '\\DeclarePairedDelimiterX{\\inner}[2]{\\langle}{\\rangle}{#1,#2}',
+    '\\NewDocumentCommand{\\vectorpair}{t! D<>{z} r() +m}{#2/#3/#4}',
+    '\\begin{document}','Result $\\norm*{x+y}$ and $\\norm[\\Big]{z}$.','',
+    'Pair $\\inner*{a}{b}$ and \\vectorpair!<a>(b){c}.','\\end{document}','',
+  ].join('\n');
+  await page.locator('#file').setInputFiles({name:'paired.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const body=page.locator('.document-page .ProseMirror');
+  await body.getByText('Result',{exact:false}).first().waitFor();
+  await page.locator('button[data-group=modules]').click();
+  await page.locator('#modules-panel [aria-controls=document-objects]').click();
+  const tab=page.locator('dialog#document-objects[open]');
+  await tab.getByRole('button',{name:'Arguments',exact:true}).click();
+  const choose=name=>tab.locator('button.module-choice').filter({hasText:name}).first().click();
+  await choose('\\vectorpair');
+  assert.equal(await tab.getByRole('checkbox',{name:'Include !'}).isChecked(),true);
+  assert.equal(await tab.getByLabel('Argument 3',{exact:true}).inputValue(),'b');
+  await choose('\\inner');
+  assert.equal(await tab.getByLabel('Argument 2',{exact:true}).inputValue(),'b');
+  await choose('\\norm*');
+  const size=tab.getByRole('combobox',{name:'Delimiter size',exact:true});
+  assert.equal(await size.inputValue(),'*');
+  await size.selectOption('\\bigg');
+  await tab.getByLabel('Expression',{exact:true}).fill('a_{n+1}');
+  await tab.locator('button[type=submit]').click();
+  assert.equal(await tab.locator('.module-status:not([hidden])').count(),0);
+  await tab.locator('.module-caption button').click();
+  const edited=original.replace('\\norm*{x+y}','\\norm[\\bigg]{a_{n+1}}');
+  await checkSource(page,edited);
+  await body.press('ControlOrMeta+z');
+  await checkSource(page,original);
+  await body.press('ControlOrMeta+Shift+z');
+  await checkSource(page,edited);
+}
+
+async function checkLoadToggle(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const original=['\\documentclass{article}','\\usepackage{amsmath,',' amssymb}[2000/01/01] % keep',
+    '\\begin{document}','Load toggle.','\\end{document}',''].join('\n');
+  await page.locator('#file').setInputFiles({name:'toggle.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const body=page.locator('.document-page .ProseMirror').first();
+  await body.getByText('Load toggle.',{exact:true}).first().waitFor();
+  const manager=page.getByRole('dialog',{name:'Packages'});
+  const disabled=original.replace('\\usepackage','%\\usepackage').replace(' amssymb','% amssymb');
+  for(const [label,expected] of [['Disable group',disabled],['Enable group',original]]){
+    await page.locator('button[data-group=modules]').click();
+    await page.locator('#modules-panel').getByRole('button',{name:'Packages',exact:true}).click();
+    await manager.locator('button.module-choice').filter({hasText:'amssymb'}).click();
+    await manager.getByRole('button',{name:label,exact:true}).click();
+    await manager.locator('.module-caption button').click();
+    await checkSource(page,expected);
+  }
+  await body.press('ControlOrMeta+z');
+  await checkSource(page,disabled);
+  await body.press('ControlOrMeta+Shift+z');
+  await checkSource(page,original);
+}
+
+async function checkAuthors(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const text=['\\documentclass{article}','\\usepackage{authblk}','\\title{Atlas}',
+    '\\author[1]{Alice} % retain','\\author[2]{Bo}',
+    '\\affil[1]{Analysis}','\\affil[2]{Geometry}','\\begin{document}',
+    'Author test.','\\end{document}',''].join('\n');
+  await page.locator('#file').setInputFiles({name:'authors.tex',mimeType:'text/plain',buffer:Buffer.from(text)});
+  const editor=page.locator('.document-page .ProseMirror').first();
+  await editor.getByText('Author test.',{exact:true}).first().waitFor();
+  await page.locator('button[data-group=modules]').click();
+  await page.locator('#modules-panel').getByRole('button',{name:'Document Setup',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Document Setup'});
+  const authors=dialog.getByRole('textbox',{name:'Author',exact:true});
+  assert.equal(await authors.count(),2);
+  await authors.first().fill('A. Smith');
+  await dialog.getByRole('textbox',{name:'Affiliation',exact:true}).last().fill('Topology');
+  await dialog.getByRole('button',{name:'Add author',exact:true}).click();
+  assert.ok(await authors.last().evaluate(node=>document.activeElement===node));
+  await authors.last().fill('Carol');
+  await dialog.getByRole('textbox',{name:'Mark',exact:true}).last().fill('1,2');
+  await dialog.getByRole('button',{name:'Save document properties'}).click();
+  await dialog.getByRole('button',{name:'Close',exact:true}).click();
+  const changed=text.replace('Alice','A. Smith').replace('Geometry','Topology')
+    .replace('\\begin{document}','\\author[1,2]{Carol}\n\\begin{document}');
+  await checkSource(page,changed);
+  await editor.press('ControlOrMeta+z');
+  await checkSource(page,text);
+  await editor.press('ControlOrMeta+Shift+z');
+  await checkSource(page,changed);
+}
+
+async function checkPackageArguments(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const text=['\\documentclass{article}','\\usepackage{wrapfig,dashrule,bigdelim,nth,makebox}',
+    '\\begin{document}','\\begin{wrapfigure}[4]{r}{32mm}','\\centering Text','\\end{wrapfigure}',
+    'An example. \\nth{21} place.','','\\hdashrule[1pt][c]{4cm}{1pt}{3pt 1pt}',
+    '','\\makebox*{Source}[l]{Caption}','','\\end{document}',''].join('\n');
+  await page.locator('#file').setInputFiles({name:'positions.tex',mimeType:'text/plain',buffer:Buffer.from(text)});
+  const body=page.locator('.document-page .ProseMirror').first();
+  await body.getByText('An example.',{exact:false}).first().waitFor();
+  let current=text;
+  for(const [row,field,old,value] of [
+    ['\\begin{wrapfigure}','Wrap width','32mm','35mm'],
+    ['\\hdashrule','Dash pattern','3pt 1pt','2pt 2pt'],
+    ['\\makebox*','Reference','Source','Comparison'],
+    ['\\nth{21}','Number','21','23'],
+  ]){
+    await editObject(page,'Arguments',row,[[field,value]]);
+    const changed=current.replace('{'+old+'}','{'+value+'}');
+    await checkSource(page,changed);
+    await body.press('ControlOrMeta+z');
+    await checkSource(page,current);
+    await body.press('ControlOrMeta+Shift+z');
+    await checkSource(page,changed);
+    current=changed;
+  }
+}
+
+async function checkReferenceDefinitions(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const original=['\\documentclass{article}','\\usepackage{index}',
+    '\\newindex{people}{pdx}{pnd}{People} % keep','\\begin{document}',
+    'Index sample.','\\end{document}',''].join('\n');
+  await page.locator('#file').setInputFiles({name:'names.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const body=page.locator('.document-page .ProseMirror').first();
+  await body.getByText('Index sample.',{exact:true}).first().waitFor();
+  await page.locator('button[data-group=modules]').click();
+  await page.locator('#modules-panel').getByRole('button',{name:'Packages',exact:true}).click();
+  const manager=page.getByRole('dialog',{name:'Packages'});
+  await manager.locator('summary').filter({hasText:'people'}).click();
+  assert.equal(await manager.getByLabel('Index key',{exact:true}).isEditable(),false);
+  await manager.getByLabel('Title',{exact:true}).fill('Authors');
+  await manager.getByRole('button',{name:'Apply options'}).click();
+  await manager.locator('.module-caption button').click();
+  const expected=original.replace('{People}','{Authors}');
+  await checkSource(page,expected);
+  await body.press('ControlOrMeta+z');
+  await checkSource(page,original);
+  await body.press('ControlOrMeta+Shift+z');
+  await checkSource(page,expected);
+}
+
+async function checkLoadFlags(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const original=[
+    '\\documentclass{article}','\\usepackage[arrowdel, uprightdiff ,notrig]{physics} % keep',
+    '\\usepackage[leqno,reqno]{amsmath}',
+    '\\begin{document}','Options test.','\\end{document}','',
+  ].join('\n');
+  await page.locator('#file').setInputFiles({name:'flags.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const body=page.locator('.document-page .ProseMirror').first();
+  await body.getByText('Options test.',{exact:true}).first().waitFor();
+  await page.locator('button[data-group=modules]').click();
+  await page.locator('#modules-panel').getByRole('button',{name:'Packages',exact:true}).click();
+  const manager=page.getByRole('dialog',{name:'Packages'});
+  const combo=name=>manager.getByRole('combobox',{name,exact:true});
+  const choose=name=>manager.locator('button.module-choice').filter({hasText:name}).first().click();
+  await choose('amsmath');
+  assert.equal(await combo('Equation numbers').count(),0);
+  assert.deepEqual(await manager.getByLabel('Option',{exact:true}).evaluateAll(rows=>rows.map(input=>input.value)),['leqno','reqno']);
+  await choose('physics');
+  assert.equal(await combo('Nabla').inputValue(),'arrowdel');
+  await combo('Differential d').selectOption('italicdiff');
+  await combo('Trigonometric functions').selectOption('');
+  await manager.getByRole('button',{name:'Edit TeX options'}).click();
+  const raw=manager.getByRole('textbox',{name:'Load options'});
+  assert.equal(await raw.inputValue(),'arrowdel, italicdiff ');
+  await raw.fill('italicdiff, trig');
+  await manager.getByRole('button',{name:'Use option rows'}).click();
+  assert.equal(await combo('Nabla').inputValue(),'');
+  assert.equal(await combo('Trigonometric functions').inputValue(),'trig');
+  await combo('Nabla').selectOption('bolddel');
+  await manager.getByRole('button',{name:'Apply options'}).click();
+  await manager.locator('.module-caption button').click();
+  await checkSource(page,original.replace('arrowdel, uprightdiff ,notrig','italicdiff, trig,bolddel'));
+  await body.press('ControlOrMeta+z');
+  await checkSource(page,original);
+}
+
+async function checkBooktabs(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const original=[
+    '\\documentclass{article}','\\usepackage{booktabs}','\\begin{document}',
+    '\\begin{table}','\\small','\\begin{tabular}{ll}','\\toprule[2pt]','First&B\\\\',
+    '\\midrule[1pt]','Last&D\\\\','\\bottomrule[3pt]','\\end{tabular}','\\end{table}',
+    '','After.','\\end{document}','',
+  ].join('\n');
+  await page.locator('#file').setInputFiles({name:'booktabs.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const body=page.locator('.document-page .ProseMirror');
+  const table=body.locator('table[data-booktabs]').first();
+  await table.waitFor();
+  const widths=()=>table.evaluate(node=>[...node.rows].map(row=>getComputedStyle(row.cells[0]).backgroundSize));
+  assert.equal((await table.locator('tr').first().locator('td,th').first().textContent()).trim(),'First');
+  const before=await widths();
+  assert.match(before[0],/2\.65\d+px/);
+  assert.match(before[1],/1\.32\d+px.*3\.98\d+px/);
+  await page.locator('button[data-group=modules]').click();
+  await page.locator('#modules-panel [aria-controls=document-objects]').click();
+  const tab=page.locator('dialog#document-objects[open]');
+  await tab.getByRole('button',{name:'Arguments',exact:true}).click();
+  await tab.locator('button.module-choice').filter({hasText:'\\midrule'}).first().click();
+  await tab.getByLabel('Rule thickness',{exact:true}).fill('2pt');
+  await tab.locator('button[type=submit]').click();
+  await tab.locator('.module-caption button').click();
+  const edited=original.replace('\\midrule[1pt]','\\midrule[2pt]');
+  await checkSource(page,edited);
+  assert.match((await widths())[1],/2\.65\d+px.*3\.98\d+px/);
+  await body.press('ControlOrMeta+z');
+  await checkSource(page,original);
+  assert.deepEqual(await widths(),before);
+  await body.press('ControlOrMeta+Shift+z');
+  await checkSource(page,edited);
+}
+
+async function checkScaledObjects(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const original=[
+    '\\documentclass{article}','\\usepackage{scalerel,steinmetz,orcidlink}','\\begin{document}',
+    'Proof $\\scalerel*{X}{Y}+\\phase[1]{30}$.','\\end{document}','',
+  ].join('\n');
+  await page.locator('#file').setInputFiles({name:'scaled.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const body=page.locator('.document-page .ProseMirror');
+  await body.getByText('Proof',{exact:false}).first().waitFor();
+  await page.locator('button[data-group=modules]').click();
+  await page.locator('#modules-panel [aria-controls=document-objects]').click();
+  const tab=page.locator('dialog#document-objects[open]');
+  await tab.getByRole('button',{name:'Arguments',exact:true}).click();
+  const choose=command=>tab.locator('button.module-choice').filter({hasText:command}).first().click();
+  await choose('\\scalerel');
+  await tab.getByLabel('Maximum width',{exact:true}).fill('8pt');
+  await tab.getByRole('checkbox',{name:'Hide reference'}).uncheck();
+  await tab.locator('button[type=submit]').click();
+  await choose('\\phase');
+  await tab.getByRole('combobox',{name:'Math style',exact:true}).selectOption('2');
+  await tab.locator('button[type=submit]').click();
+  await tab.locator('.module-caption button').click();
+  const scaled=original.replace('\\scalerel*','\\scalerel[8pt]');
+  const edited=scaled.replace('\\phase[1]','\\phase[2]');
+  await checkSource(page,edited);
+  await body.press('ControlOrMeta+z');
+  await checkSource(page,scaled);
+  await body.press('ControlOrMeta+Shift+z');
+  await checkSource(page,edited);
+}
+
+async function checkOrderedDerivatives(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const original=[
+    '\\documentclass{article}','\\usepackage{physics}','\\begin{document}',
+    'Flux $\\pdv[2]{f}{x}$ and $\\dv[2]{u}{t}+\\fdv[3]{F}{v}$, $\\pdv{u}{x}{y}$.',
+    '\\end{document}','',
+  ].join('\n');
+  await page.locator('#file').setInputFiles({name:'derivatives.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const body=page.locator('.document-page .ProseMirror');
+  await body.getByText('Flux',{exact:false}).first().waitFor();
+  const fields=body.locator('math-field');
+  await fields.nth(2).waitFor();
+  const values=await fields.evaluateAll(list=>list.map(f=>[f.getValue('latex-expanded'),f.errors]));
+  assert.deepEqual(values,[
+    ['\\frac{\\partial^2f}{\\partial x^2}',[]],
+    ['\\frac{\\mathrm{d}^2u}{\\mathrm{d}t^2}+\\frac{\\delta^3F}{\\delta v^3}',[]],
+    ['\\frac{\\partial^2u}{\\partial x\\partial y}',[]],
+  ]);
+  const field=fields.first();
+  await field.click();
+  const selectGlyph=letter=>field.evaluate((f,letter)=>{
+    const end=Array.from({length:f.lastOffset},(_,i)=>i+1).find(i=>f.getValue(i-1,i)===letter);
+    if(!end)throw Error('Missing glyph '+letter);
+    f.selection={ranges:[[end-1,end]],direction:'forward'};
+  },letter);
+  // The same optional order controls both powers. An edit to just one
+  // copy must not leave a different expression on the screen.
+  await selectGlyph('2');
+  await page.keyboard.type('3');
+  await page.waitForFunction(()=>document.querySelector('#status')?.textContent.includes('ambiguous'));
+  assert.equal(await field.evaluate(f=>f.getValue('latex-expanded')),values[0][0]);
+  await selectGlyph('f');
+  await page.keyboard.type('g');
+  await page.waitForFunction(()=>document.querySelector('.math-inline')?.dataset.latex==='\\pdv[2]{g}{x}');
+  const edited=original.replace('{f}','{g}');
+  await checkSource(page,edited);
+  await body.press('ControlOrMeta+z');
+  await checkSource(page,original);
+  await body.press('ControlOrMeta+Shift+z');
+  await checkSource(page,edited);
+  await field.click();
+  await page.keyboard.press('End');
+  await page.keyboard.insertText('+C');
+  await page.waitForFunction(()=>document.querySelector('.math-inline')?.dataset.latex.endsWith('+C'));
+  await checkSource(page,edited.replace('{g}{x}$','{g}{x}+C$'));
+}
+
+async function checkPhysics(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const original=[
+    '\\documentclass{article}','\\usepackage{physics}','\\begin{document}',
+    'Flux $\\pdv{f}{x}{y}+\\qty|x+{a|b}|$.','\\end{document}','',
+  ].join('\n');
+  await page.locator('#file').setInputFiles({name:'physics.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const body=page.locator('.document-page .ProseMirror');
+  await body.getByText('Flux',{exact:false}).first().waitFor();
+  await page.locator('button[data-group=modules]').click();
+  await page.locator('#modules-panel [aria-controls=document-objects]').click();
+  const tab=page.locator('dialog#document-objects[open]');
+  await tab.getByRole('button',{name:'Arguments',exact:true}).click();
+  const choose=name=>tab.locator('button.module-choice').filter({hasText:name}).first().click();
+  await choose('\\pdv');
+  const form=tab.getByRole('combobox',{name:'Derivative form',exact:true});
+  assert.equal(await form.inputValue(),'mixed');
+  assert.equal(await tab.getByLabel('Second variable',{exact:true}).inputValue(),'y');
+  await form.selectOption('function');
+  await tab.getByLabel('Order',{exact:true}).fill('2');
+  await tab.locator('button[type=submit]').click();
+  await choose('\\qty');
+  await tab.getByRole('combobox',{name:'Delimiters',exact:true}).selectOption('()');
+  await tab.getByRole('combobox',{name:'Delimiter size',exact:true}).selectOption('\\Big');
+  await tab.getByLabel('Expression',{exact:true}).fill('x+y');
+  await tab.locator('button[type=submit]').click();
+  await tab.locator('.module-caption button').click();
+  const first=original.replace('\\pdv{f}{x}{y}','\\pdv[2]{f}{x}');
+  const second=first.replace('\\qty|x+{a|b}|','\\qty\\Big(x+y)');
+  await checkSource(page,second);
+  await body.press('ControlOrMeta+z');
+  await checkSource(page,first);
+  await body.press('ControlOrMeta+z');
+  await checkSource(page,original);
+  await body.press('ControlOrMeta+Shift+z');
+  await checkSource(page,first);
+}
+
+async function checkScriptAlphabet(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const original=[
+    '\\documentclass{article}','\\usepackage{mathrsfs}','\\begin{document}',
+    'Script $\\mathscr{A}$, $\\scriptstyle\\mathscr{A}$, $\\scriptscriptstyle\\mathscr{A}$.',
+    '\\end{document}','',
+  ].join('\n');
+  await page.locator('#file').setInputFiles({name:'script.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const body=page.locator('.document-page .ProseMirror');
+  const fields=body.locator('math-field');
+  const widths=[];
+  for(const [i,face] of ['Ten','Seven','Five'].entries()){
+    const glyph=fields.nth(i).locator('[style*="Lineae Script '+face+'"]').first();
+    await glyph.waitFor({timeout:5000});
+    widths.push(await glyph.evaluate(node=>node.getBoundingClientRect().width+parseFloat(getComputedStyle(node).marginRight)));
+  }
+  for(const [index,wd] of [10.31778,7.90302,6.47838].entries())
+    assert.ok(Math.abs(widths[index]/widths[0]-wd/10.31778)<0.004,engine+' '+widths);
+  const field=fields.first();
+  await field.click();
+  await field.locator('[style*="Lineae Script Ten"]').first().waitFor();
+  await body.getByText('Script',{exact:false}).first().click({position:{x:4,y:5}});
+  await checkSource(page,original);
 }
 
 async function checkDefaultQuotes(page,engine,url){
@@ -767,6 +1239,12 @@ async function checkColumnFootnotes(page,engine,url,sections=false,projectBreak=
     browser=await chromium.launch();
     for(const engine of ['xelatex','lualatex']){
       const page=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
+      if(process.argv.includes('--all-packages')){
+        await checkPackageBoundaries(page,engine,'http://127.0.0.1:'+server.address().port,true);
+        await page.close();
+        console.log('PASS: '+engine+' package specimens, editing, undo and redo');
+        continue;
+      }
       await run(page,engine,'http://127.0.0.1:'+server.address().port);
       await checkProjectArchive(page);
       await page.close();
@@ -793,6 +1271,16 @@ async function checkColumnFootnotes(page,engine,url,sections=false,projectBreak=
         await checkPageBreakPriority(breakPage,engine,origin);
         await checkBibliographyStyle(breakPage,engine,origin);
         await checkDefaultQuotes(breakPage,engine,origin);
+        await checkLoadToggle(breakPage,engine,origin);
+        await checkLoadFlags(breakPage,engine,origin);
+        await checkBooktabs(breakPage,engine,origin);
+        await checkScaledObjects(breakPage,engine,origin);
+        await checkOrderedDerivatives(breakPage,engine,origin);
+        await checkPhysics(breakPage,engine,origin);
+        await checkScriptAlphabet(breakPage,engine,origin);
+        await checkArguments(breakPage,engine,origin);
+        await checkPackageBoundaries(breakPage,engine,origin);
+        await checkLibraries(breakPage,engine,origin);
         await checkKernelSigns(breakPage,engine,origin);
         await checkColumnFootnotes(breakPage,engine,origin);
         await checkColumnFootnotes(breakPage,engine,origin,true);
@@ -801,7 +1289,13 @@ async function checkColumnFootnotes(page,engine,url,sections=false,projectBreak=
       }
       finally{await breakPage.close();}
       const projectPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
-      try{await checkProjectVerbatim(projectPage,engine,'http://127.0.0.1:'+server.address().port);}
+      try{
+        await checkAuthors(projectPage,engine,'http://127.0.0.1:'+server.address().port);
+        await checkPackageArguments(projectPage,engine,'http://127.0.0.1:'+server.address().port);
+        await checkReferenceDefinitions(projectPage,engine,'http://127.0.0.1:'+server.address().port);
+        await checkProjectPackage(projectPage,engine,'http://127.0.0.1:'+server.address().port);
+        await checkProjectVerbatim(projectPage,engine,'http://127.0.0.1:'+server.address().port);
+      }
       finally{await projectPage.close();}
       console.log('PASS: '+engine+' package fields, formula edits, exact source and history, archive attachments and included verbatim');
     }

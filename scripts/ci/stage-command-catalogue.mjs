@@ -2,9 +2,13 @@ import {readFileSync, writeFileSync} from 'node:fs';
 import {isDeepStrictEqual} from 'node:util';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {packageCatalog} from '../../apps/web/latex/document-modules.mjs';
-import {staticArgumentEnvironment, staticMacroCommands} from '../../apps/web/latex/environment-definitions.mjs';
-import {extensionEnvironments, extensionPresets, extensionSettings} from '../../apps/web/latex/package-extension.mjs';
+import {configurationModules, packageCatalog, packageDefinitions} from '../../apps/web/latex/document-modules.mjs';
+import {BLOCK_3E_ENVIRONMENT_INFO} from '../../apps/web/latex/source-structure.mjs';
+import {packageSignatures, packageEnvironmentSignatures} from '../../apps/web/latex/package-commands.mjs';
+import {packageLibraries, packageSettings, packageSwitches, setupTargets} from '../../apps/web/latex/package-settings.mjs';
+import {supportedCommands} from '../../apps/web/latex/supported-commands.mjs';
+import {scientificCommandPackages} from '../../apps/web/latex/scientific-commands.mjs';
+import {extensionCommands, extensionEnvironments, extensionPresets, extensionSettings} from '../../apps/web/latex/package-extension.mjs';
 import {citationCommandSignatures} from '../../apps/web/latex/reference-commands.mjs';
 import {acronymCommandSignatures} from '../../apps/web/latex/acronyms.mjs';
 import {glossaryCommandSignatures} from '../../apps/web/latex/glossaries.mjs';
@@ -185,7 +189,7 @@ const engineSpecific = [
       parameter('{' + key + '=…}', 'render', {onlyEngine: 'xelatex'})),
   },
   ...['graphicx', 'graphics', 'hyperref'].map(name =>
-    entry(use(name), 'source', driverOptions, {noteKey: 'driver', related: [name, 'usepackage']})),
+    entry(use(name), 'source', [...driverOptions], {noteKey: 'driver', related: [name, 'usepackage']})),
   ...[
     ['XeTeXlinebreaklocale', '"locale-id"'],
     ['XeTeXlinebreakskip', '= glue'],
@@ -196,107 +200,365 @@ const engineSpecific = [
   })),
 ];
 
-// Keep the editor registry out of the public browser bundle. A package load,
-// an argument field and a tested engine result have different scopes.
-function addPackageForms(entries) {
+// Build these rows from the same descriptors used for editing. The presence
+// of a package in this index never upgrades an engine test to editor support.
+function addPackageCoverage(entries) {
   const indexed = new Map(entries.map(item => [item.syntax, item]));
-  for (const {name} of packageCatalog) {
-    const syntax = use(name);
-    let pkg = indexed.get(syntax);
-    if (!pkg) {
-      pkg = entry(syntax, 'partial', null, {
-        category: 'document',
-        ...(name === 'xeCJK' && {onlyEngine: 'xelatex'}),
-        en: 'Edit the load and literal options. Other forms may require Source.',
-        zh: '可编辑加载声明及字面选项。其他写法可能需要进入源码。',
-      });
-      entries.push(pkg);
+  const add = item => {
+    if (!indexed.has(item.syntax)) {
+      entries.push(item);
+      indexed.set(item.syntax, item);
     }
-    pkg.status = 'partial';
-    pkg.provider = 'Modules › Packages';
-    pkg.related ??= [];
+    return indexed.get(item.syntax);
+  };
+  for (const {name, label} of packageCatalog) {
+    const setup = Object.hasOwn(packageSettings, name) ? packageSettings[name] : null;
+    const commands = Object.hasOwn(packageSignatures, name) ? packageSignatures[name] : {};
+    const item = add(entry(use(name), 'partial', null, {
+      category: 'document', en: label[1], zh: label[0],
+      ...(name === 'xeCJK' ? {onlyEngine: 'xelatex'} : {}),
+    }));
+    item.provider = 'Modules › Packages';
+    for (const [[zh, en], choices] of packageSwitches[name] ?? []) {
+      item.parameters ??= [];
+      for (const [flag, [optionZh, optionEn]] of choices)
+        item.parameters.push(parameter('[' + flag + ']', 'module', {zh: zh + ' · ' + optionZh, en: en + ' · ' + optionEn}));
+    }
+    item.related = [...new Set([...(item.related ?? []), ...Object.keys(commands), ...(setup ? [setup.command] : [])])];
+    for (const [key, [signature, ...labels]] of Object.entries(commands)) {
+      const args = signature.split(' ').map((kind, i) => {
+        const [zh, en] = labels[i];
+        const syntax = kind === 's' ? '*' : kind === 'o' ? '[…]' :
+          kind.startsWith('t') ? kind.slice(1) : kind.startsWith('d') ? kind[1] + '…' + kind[2] : '{…}';
+        return parameter(syntax, 'editable', {zh, en});
+      });
+      const existing = indexed.get(cmd(key));
+      if (existing?.packages && !existing.packages.includes(name)) {
+        const providers = existing.packages;
+        existing.parameters = [
+          ...existing.parameters.map(arg => ({...arg, packages: arg.packages ?? providers})),
+          ...args.map(arg => ({...arg, packages: [name]})),
+        ];
+        existing.packages = [...providers, name];
+        if (key === 'unit' || key === 'qty') existing.provider = 'Modules › Objects';
+        continue;
+      }
+      const fields = ['foreignlanguage', 'textenglish', 'ifboolexpr', 'ifthenelse', 'EuScript'].includes(key);
+      const row = add(command(key, fields ? 'fields' : 'editable', args, {
+        category: 'document', packages: [name],
+        provider: key === 'subcaptionbox' ? 'Modules › Objects › Captions' :
+          ['mhchem', 'siunitx'].includes(name) ? 'Modules › Objects › Units & reactions' : 'Modules › Objects › Arguments',
+        en: 'Argument fields for a literal call with an unambiguous package signature.',
+        zh: '仅在可确定宏包签名的直接调用中编辑参数。',
+      }));
+      if (name === 'babel' || name === 'polyglossia') {
+        row.en = 'Requires explicit English language setup. Plain text preview only. Hyphenation follows TeX.';
+        row.zh = '需要显式启用英语。仅预览纯文本，断词以 TeX 为准。';
+      }
+    }
     for (const [key, [zh, en], value] of extensionPresets[name] ?? []) {
-      pkg.parameters ??= [];
-      pkg.parameters.push(parameter('[' + (value === undefined ? key : key + '=' + value) + ']',
+      item.parameters ??= [];
+      item.parameters.push(parameter('[' + (value === undefined ? key : key + '=' + value) + ']',
         'editable', {zh, en}));
     }
     const preview=(key,parameters,en,zh)=>{
-      pkg.related.push(key);
-      entries.push(command(key,'render',parameters.map(arg=>parameter(arg,'render')),
+      if(!item.related.includes(key))item.related.push(key);
+      const row=add(command(key,'render',parameters.map(arg=>parameter(arg,'render')),
         {category:'document',packages:[name],en,zh}));
+      if(row.status==='editable'){
+        row.en+=' '+en;
+        row.zh+=zh;
+      }
     };
     if(name==='csquotes')preview('enquote',['{…}'],
       'A literal word or one nested quotation with default American marks.',
       '默认美式引号下可预览单词或一层嵌套引文。');
     if(name==='physics')for(const key of ['dv','derivative'])preview(key,['[n]','{f}','{x}'],
-      'MathLive shows literal orders 1–99 with single letters. Edit the original call in Source.',
-      'MathLive 可显示 1 至 99 阶的单字母函数与变量。原始调用可在源码中修改。');
-    const load = name === 'babel' ? '\\usepackage[english]{babel}'
-      : name === 'polyglossia' ? use(name) + '\\setdefaultlanguage{english}' : use(name);
-    const commands = staticMacroCommands(load);
-    const forms = [...commands.values(), ...Object.keys(extensionEnvironments[name] ?? {})
-      .map(key => staticArgumentEnvironment(use(name), key))];
-    for (const form of forms) {
-      if (form?.package !== name) continue;
-      if (form.kind === 'literal') {
-        preview(form.name,['!…!'],'Simple delimited text with default settings. Edit the call in Source.',
-          '仅预览默认设置下的简单定界文本。可在源码中修改调用。');
-        continue;
+      'MathLive projects literal orders and keeps the function and variable editable.',
+      'MathLive 可显示字面阶数，并保留函数和变量的编辑。');
+    if(name==='fancyvrb')preview('Verb',['!…!'],'Simple delimited text with default settings.','默认设置下的简单定界文本。');
+    if(name==='listings')item.related.push('lstinline');
+    for(const [environment,definitions] of [[false,extensionCommands],[true,extensionEnvironments]]){
+      for(const [key,[signature,...labels]] of Object.entries(definitions[name]??{})){
+        const syntax=environment?env(key):cmd(key);
+        item.related.push(key);
+        const args=signature.split(' ').map((kind,i)=>parameter(({s:'*',o:'[…]',m:'{…}','d()':'(…)'})[kind],
+          'editable',{zh:labels[i][0],en:labels[i][1]}));
+        const existing = indexed.get(syntax);
+        if (existing) {
+          // footnote and footnotehyper provide the same declaration.
+          if (!existing.packages || !isDeepStrictEqual(existing.parameters, args))
+            throw new Error('Ambiguous package command ' + syntax);
+          if (!existing.packages.includes(name)) existing.packages.push(name);
+          continue;
+        }
+        const setup = extensionSettings[name]?.includes(key);
+        const row = entry(syntax, 'fields', args, {
+          category: 'document', packages: [name],
+          ...(setup && {provider: 'Modules › Packages'}),
+          en: environment ? 'Opening arguments of an isolated environment only. The body stays in Source.'
+            : setup ? 'Fields in an existing literal preamble declaration. Omitted options stay absent.'
+            : 'Argument fields for an isolated literal call. Nested calls and rendering depend on context.',
+          zh: environment ? '仅编辑独立环境的起始参数，环境正文保留在源码中。'
+            : setup ? '编辑导言区已有直接声明的字段，保留省略的选项。'
+            : '可编辑独立调用的字面参数。嵌套调用及渲染取决于上下文。',
+        });
+        if (['subfloat','subtable','subfigure','subcaptionbox','topcaption','bicaption'].includes(key)) {
+          row.provider = 'Modules › Objects › Captions';
+          row.en = 'Edit existing fields directly inside a figure or table. Omitted arguments stay absent.';
+          row.zh = '可在图表环境内编辑已有题注字段，保留省略的参数。';
+        } else if (name === 'xstring') {
+          row.en = 'Unstarred literal alphanumeric input only. Use decimal counts and positions. Assignments keep their source.';
+          row.zh = '仅预览无星号的字母数字字面量，次数和位置使用十进制。结果赋值保留源码。';
+        } else if (key === 'DTLread') {
+          row.en = 'Requires datatool 3. Project export follows literal filenames only.';
+          row.zh = '需要 datatool 3。工程导出仅追踪字面文件名。';
+        } else if (key === 'tasks') {
+          row.provider = 'Modules › Objects › Tasks';
+          row.en = 'Edit opening options and the column count in Modules › Objects › Tasks.';
+          row.zh = '在模块 › 对象 › 任务中编辑环境起始选项和列数。';
+        }
+        add(row);
       }
-      const key = form.name;
-      const environment = form.kind === 'environment';
-      const syntax = environment ? env(key) : cmd(key);
-      pkg.related.push(key);
-      const args = form.slots.map(({kind, pair, label: [zh, en]}) =>
-        parameter(pair==='()'?'(…)':{s: '*', o: '[…]', m: '{…}'}[kind], 'editable', {zh, en}));
-      const existing = indexed.get(syntax);
-      if (existing) {
-        // footnote and footnotehyper provide the same declaration.
-        if (!existing.packages || !isDeepStrictEqual(existing.parameters, args))
-          throw new Error('Ambiguous package command ' + syntax);
-        if (!existing.packages.includes(name)) existing.packages.push(name);
-        continue;
+    }
+    if (Object.hasOwn(packageLibraries, name)) {
+      const {command: key, names, title: [zh, en]} = packageLibraries[name];
+      item.related.push(key);
+      add(command(key, 'module', names.map(library => parameter(library, 'module')), {
+        category: 'document', provider: 'Modules › Packages', packages: [name], zh, en,
+      }));
+    }
+    if (setup) {
+      const [zh, en] = setup.title;
+      const args = setup.choices.map(([key, [zh, en], value]) =>
+        parameter(value === undefined ? key : key + '=' + value, 'editable', {zh, en}));
+      if (Object.hasOwn(setupTargets, setup.command)) args.unshift(parameter('[…]', 'editable', {zh:'作用对象', en:'Applies to'}));
+      const row = add(command(setup.command, 'editable', args, {category: 'document', packages: [name], zh, en}));
+      if (!row.packages?.includes(name)) row.packages = [...(row.packages ?? []), name];
+      row.provider = 'Modules › Packages › ' + row.packages.join(' / ');
+      if (row.onlyEngine === 'xelatex') {
+        row.status = 'editable';
+        for (const arg of row.parameters) {
+          if (setup.choices.some(([key]) => arg.syntax.startsWith('{' + key + '='))) arg.status = 'editable';
+        }
       }
-      const setup = extensionSettings[name]?.includes(key);
-      const row = entry(syntax, 'fields', args, {
-        category: 'document', packages: [name],
-        ...(setup && {provider: 'Modules › Packages'}),
-        en: environment ? 'Opening arguments of an isolated environment only. The body stays in Source.'
-          : setup ? 'Fields in an existing literal preamble declaration. Omitted options stay absent.'
-          : 'Argument fields for an isolated literal call. Nested calls and rendering depend on context.',
-        zh: environment ? '仅编辑独立环境的起始参数，环境正文保留在源码中。'
-          : setup ? '编辑导言区已有直接声明的字段，保留省略的选项。'
-          : '可编辑独立调用的字面参数。嵌套调用及渲染取决于上下文。',
+    }
+  }
+  for (const {packages, command: key, label: [zh, en], fields} of packageDefinitions) {
+    const args = fields.map(({kind, label: [zh, en]}) =>
+      parameter(kind === 'optional' ? '[…]' : '{…}', 'editable', {zh, en}));
+    add(command(key, 'editable', args, {packages, zh, en, category: 'document', provider: 'Modules › Packages'}));
+  }
+  for (const key of ['author','affil']) {
+    const fields = configurationModules.find(item => item.id === 'author-blocks').commands[key];
+    const args = fields.map(({kind, label: [zh, en]}) =>
+      parameter(kind === 'optional' ? '[…]' : '{…}', 'editable', {zh, en}));
+    add(command(key, 'editable', args, {category: 'document', provider: 'Modules › Document Setup', packages: ['authblk']}));
+  }
+  const custom = {category: 'document', provider: 'Modules › Definitions › Commands'};
+  const replacement = parameter('{replacement}', 'module');
+  const target = declared('{\\name}');
+  for (const name of ['newcommand', 'renewcommand', 'providecommand', 'DeclareRobustCommand'])
+    add(command(name, 'module', [target, parameter('[count]', 'module'), parameter('[default]', 'module'), replacement], custom));
+  for (const name of ['def', 'gdef', 'edef', 'xdef'])
+    add(command(name, 'module', [declared('\\name'), declared('#1…#9'), replacement], {
+      ...custom, en: 'Undelimited definitions only.', zh: '仅适用于无分隔符的定义。',
+    }));
+  for (const name of ['New', 'Renew', 'Provide', 'Declare'])
+    add(command(name + 'DocumentCommand', 'module', [target, parameter('{signature}', 'module'), replacement], {
+      ...custom, packages: ['xparse'], en: 'Static argument signatures only.', zh: '仅适用于可静态识别的参数签名。',
+    }));
+  add(command('DeclareMathOperator', 'module', [parameter('*', 'module'), target, parameter('{operator}', 'module')],
+    {...custom, packages: ['amsopn', 'amsmath', 'mathtools']}));
+  const terms = configurationModules.find(m => m.id === 'term-manager');
+  const termPackages = {
+    newglossaryentry: ['glossaries', 'glossaries-extra'], newacronym: ['glossaries', 'glossaries-extra'],
+    newabbreviation: ['glossaries-extra'], DeclareAcronym: ['acro'], acrodef: ['acronym'],
+  };
+  for (const [key, fields] of Object.entries(terms.commands)) {
+    const args = fields.map(({kind, label: [zh, en]}) =>
+      parameter(kind === 'optional' ? '[…]' : '{…}', 'editable', {zh, en}));
+    const row = add(command(key, 'editable', args));
+    row.status = 'editable';
+    if (key === 'newglossaryentry') {
+      row.parameters = row.parameters.map(arg => ['name', 'description'].includes(arg.syntax)
+        ? {...arg, status: 'editable'} : arg);
+    } else row.parameters = args;
+    row.packages = termPackages[key];
+    row.provider = 'Modules › Definitions › Terms';
+    row.en = 'Literal preamble declarations. Existing keys are read-only.';
+    row.zh = '编辑导言区中的直接声明，保留已有标识符。';
+    delete row.noteKey;
+    delete row.profile;
+  }
+  const base = new Set(supportedCommands.map(item => item.syntax));
+  const surfaces = {
+    'package-manager': 'Packages',
+    'environment-manager': 'Definitions', 'theorem-manager': 'Definitions',
+    'color-manager': 'Definitions', 'register-manager': 'Definitions', 'tex-conditions': 'Definitions',
+    'document-properties': 'Document Setup', 'page-layout-manager': 'Document Setup',
+    'font-manager': 'Document Setup', 'language-manager': 'Document Setup',
+    'heading-styles': 'Document Setup', 'page-furniture-manager': 'Document Setup',
+    'resource-manager': 'Resource Links', 'label-manager': 'Cross-references',
+    'figure-settings': 'Objects', 'scientific-manager': 'Objects', 'diagram-manager': 'Objects',
+    'frame-manager': 'Objects', 'algorithm-manager': 'Objects', 'listing-manager': 'Objects › Code',
+  };
+  for (const {id, commands, environments, labels} of configurationModules) {
+    if (!surfaces[id]) continue;
+    const scope = {category: 'document', provider: 'Modules › ' + surfaces[id], zh: labels[0], en: labels[1]};
+    for (const [key, fields] of Object.entries(commands)) {
+      if (key === 'pu' || base.has(cmd(key)) || indexed.has(cmd(key))) continue;
+      const args = fields.map(({kind, label: [zh, en]}, index) => {
+        const pathOnly = id === 'resource-manager' && index !== fields.length - 1;
+        return parameter(kind === 'optional' ? '[…]' : '{…}', pathOnly ? 'source' : 'module', {zh, en});
       });
-      if (['subfloat','subtable','subfigure','subcaptionbox','topcaption','bicaption'].includes(key)) {
-        row.provider = 'Modules › Objects › Captions';
-        row.en = 'Edit existing fields directly inside a figure or table. Omitted arguments stay absent.';
-        row.zh = '可在图表环境内编辑已有题注字段，保留省略的参数。';
-      } else if (name === 'babel' || name === 'polyglossia') {
-        row.en = 'Requires explicit English language setup. Plain text preview only. Hyphenation follows TeX.';
-        row.zh = '需要显式启用英语。仅预览纯文本，断词以 TeX 为准。';
-      } else if (name === 'xstring') {
-        row.en = 'Unstarred literal alphanumeric input only. Use decimal counts and positions. Assignments keep their source.';
-        row.zh = '仅预览无星号的字母数字字面量，次数和位置使用十进制。结果赋值保留源码。';
-      } else if (key === 'DTLread') {
-        row.en = 'Requires datatool 3. Project export follows literal filenames only.';
-        row.zh = '需要 datatool 3。工程导出仅追踪字面文件名。';
-      } else if (key === 'tasks') {
-        row.provider = 'Modules › Objects › Tasks';
-        row.en = 'Edit opening options and the column count in Modules › Objects › Tasks.';
-        row.zh = '在模块 › 对象 › 任务中编辑环境起始选项和列数。';
-      }
-      indexed.set(syntax, row);
-      entries.push(row);
+      add(command(key, 'module', args, scope));
+    }
+    for (const name of environments ?? []) {
+      if (!base.has(env(name))) add(entry(env(name), 'module', null, scope));
+    }
+  }
+  for (const item of entries) {
+    if (item.syntax.startsWith(cmd('usepackage') + '{')) item.status = 'partial';
+  }
+  // An audit ID identifies the input, not a successful compilation. None of
+  // these rows should inherit the engine result of a different test case.
+  for (const block of ['3b', '3e', '3f']) {
+    const data = JSON.parse(readFileSync(new URL(
+      '../../tests/fixtures/xelatex-' + block + '/acceptance.json', import.meta.url), 'utf8'));
+    for (const {id, name, options, optionsRaw, disposition, support} of data.packages) {
+      const row = add(entry(use(name), 'unverified', [], {category: 'document'}));
+      const option = optionsRaw ?? options;
+      const sourceOnly = disposition === 'raw-unimplemented' || support === 'raw';
+      row.parameters ??= [];
+      row.parameters.push(parameter(option ? '[' + option + ']' : null,
+        sourceOnly ? 'source' : 'unverified', {evidence: [id]}));
+    }
+  }
+  for (const name of ['ibltext', 'programsp']) {
+    const row = indexed.get(use(name));
+    row.en = 'Original style file unavailable. Source is preserved. Both engines require the matching .sty file.';
+    row.zh = '缺少原始样式文件，保留源码。两种引擎均需匹配的 .sty 文件才能编译。';
+  }
+  // These are examples for search only. Editing obtains the signature from
+  // the actual style file in the open project, never from this list.
+  for (const [name, key, count] of [
+    ['deslides', 'innprod', 2], ['present', 'nearbyexample', 1],
+    ['presentation', 'codeinline', 1], ['syllabus', 'header', 2], ['mathe', 'folgtnach', 1],
+  ]) {
+    const owner = indexed.get(use(name));
+    owner.status = 'partial';
+    owner.provider = 'Modules › Packages › Project';
+    const en = 'Requires a matching literal declaration in the loaded project style.';
+    const zh = '需在工程加载的样式文件中找到对应的直接声明。';
+    owner.en = en;
+    owner.zh = zh;
+    add(command(key, 'editable', Array.from({length: count}, () => parameter('{…}', 'editable')),
+      {packages: [name], category: 'document', provider: 'Modules › Objects › Arguments', en, zh}));
+  }
+  const brush = indexed.get(use('pbsifont'));
+  brush.status = 'partial';
+  brush.provider = 'Modules › Packages › Project';
+  brush.en = 'Hefferon project style dated 2001/06/19. A pre-existing setting takes precedence over the package option.';
+  brush.zh = '适用于 Hefferon 工程 2001/06/19 版样式，外部定义优先于宏包选项。';
+  brush.parameters.push(parameter('[yes]', 'module'), parameter('[no]', 'module'));
+  for (const [provider, commands] of Object.entries(scientificCommandPackages)) {
+    const row = add(entry(use(provider), 'unverified', null, {category: 'math'}));
+    row.sourceSensitive = commands.all ?? commands;
+  }
+  for (const key of ['mintinline', 'mint', 'lstinline']) {
+    const minted = key !== 'lstinline';
+    const args = [parameter('[options]', 'module')];
+    if (minted) args.push(parameter('{language}', 'module'));
+    args.push(parameter('|code|', 'module', {en: 'Original delimiter or braces', zh: '保留原分隔符或花括号'}));
+    add(command(key, 'module', args, {category: 'document', provider: 'Modules › Objects › Code',
+      packages: minted ? ['minted', 'minted2'] : ['listings']}));
+  }
+  const columns = {category: 'document', packages: ['multicol'], provider: 'Layout'};
+  for (const name of ['multicols', 'multicols*']) {
+    add(entry(env(name), 'editable', [
+      parameter('{columns}', 'editable', {zh: '栏数', en: 'Column count'}),
+      declared('[preface]'), declared('[minimum space]'),
+    ], columns));
+  }
+  add(command('columnbreak', 'editable', [declared('[0–4]')], columns));
+
+  // A module groups editing tasks. Its commands do not necessarily share
+  // a provider (e.g. pagestyle is kernel syntax, fancyhead needs fancyhdr).
+  const links = {
+    amsthm: 'newtheorem theoremstyle', amsmath: 'numberwithin',
+    tcolorbox: 'newtcolorbox begin{tcolorbox}', xparse: 'NewDocumentEnvironment RenewDocumentEnvironment ProvideDocumentEnvironment DeclareDocumentEnvironment',
+    xcolor: 'definecolor providecolor colorlet', color: 'definecolor',
+    geometry: 'geometry', setspace: 'setstretch', titlesec: 'titleformat titlespacing',
+    fancyhdr: 'fancyhf fancyhead fancyfoot fancypagestyle',
+    fontspec: 'setmainfont setsansfont setmonofont newfontfamily', 'unicode-math': 'setmathfont',
+    xeCJK: 'setCJKmainfont setCJKsansfont setCJKmonofont newCJKfontfamily',
+    babel: 'selectlanguage babelprovide babelfont foreignlanguage',
+    polyglossia: 'setmainlanguage setdefaultlanguage setotherlanguage setotherlanguages selectlanguage foreignlanguage',
+    microtype: 'SetProtrusion SetExpansion DeclareMicrotypeSet UseMicrotypeSet',
+    graphics: 'graphicspath DeclareGraphicsExtensions', graphicx: 'graphicspath DeclareGraphicsExtensions',
+    listings: 'lstinputlisting', minted: 'inputminted', minted2: 'inputminted', verbatim: 'verbatiminput',
+    tikz: 'begin{tikzpicture}', 'tikz-cd': 'begin{tikzcd}', circuitikz: 'begin{circuitikz}',
+    pgfplots: 'begin{axis} begin{semilogxaxis} begin{semilogyaxis} begin{loglogaxis}',
+    algorithm: 'begin{algorithm} begin{algorithm*}', algorithm2e: 'begin{algorithm} begin{algorithm*}',
+    algorithmicx: 'begin{algorithmic}', algpseudocode: 'begin{algorithmic}',
+    mdframed: 'begin{mdframed}', subcaption: 'subcaption', float: 'floatstyle floatplacement newfloat',
+    siunitx: 'DeclareSIPrefix DeclareSIQualifier DeclareSIPower',
+    etoolbox: Object.keys(configurationModules.find(item => item.id === 'tex-conditions').commands).join(' '),
+  };
+  for (const [pkg, keys] of Object.entries(links)) {
+    for (const key of keys.split(' ')) {
+      const row = indexed.get(cmd(key));
+      if (row) row.packages = [...new Set([...(row.packages ?? []), pkg])];
+    }
+  }
+  for (const name of configurationModules.find(item => item.id === 'listing-manager').environments) {
+    const row = indexed.get(env(name));
+    const packages = BLOCK_3E_ENVIRONMENT_INFO.get(name)?.packages;
+    if (row && packages) row.packages = packages;
+    if (row && name === 'minted') {
+      row.parameters = [
+        parameter('[options]', 'module'), parameter('{language}', 'module'),
+        parameter('…', 'editable', {zh: '原位编辑代码正文', en: 'Edit code in place'}),
+      ];
+      row.en = 'Edit a closed listing in place with one active provider and a literal language. Final highlighting depends on the native toolchain.';
+      row.zh = '仅有一个生效的宏包且语言名明确时，可原位编辑闭合代码块。最终高亮取决于原生编译工具。';
+    }
+  }
+  for (const [name, definitions] of Object.entries(packageEnvironmentSignatures)) {
+    const owner = indexed.get(use(name));
+    for (const [key, [signature, ...labels]] of Object.entries(definitions)) {
+      const syntax = env(key);
+      if (!owner.related.includes(syntax.slice(1))) owner.related.push(syntax.slice(1));
+      // An existing entry may describe a more specific editor for the body.
+      if (supportedCommands.some(row => row.syntax === syntax) || indexed.has(syntax)) continue;
+      const args = signature.split(' ').map((kind, index) => {
+        const [zh, en] = labels[index];
+        return parameter(kind === 'o' ? '[…]' : '{…}', 'module', {zh, en});
+      });
+      const packages = Object.keys(packageEnvironmentSignatures).filter(provider =>
+        Object.hasOwn(packageEnvironmentSignatures[provider], key));
+      add(entry(syntax, 'module', args, {packages, category: 'document',
+        provider: 'Modules › Objects › Arguments', en: 'Opening arguments', zh: '环境起始参数'}));
+    }
+  }
+  // Also link definitions and term editors when the search is a pasted load.
+  for (const row of entries) {
+    for (const name of row.packages ?? []) {
+      const owner = indexed.get(use(name));
+      if (!owner || !row.syntax.startsWith('\\')) continue;
+      owner.related ??= [];
+      const key = row.syntax.slice(1);
+      if (!owner.related.includes(key)) owner.related.push(key);
     }
   }
   return entries;
 }
 
 export function commandCatalogueSupplement() {
-  return addPackageForms([
+  return addPackageCoverage([
     ...matrixPackages(), ...matrixEnvironments(), ...citations(),
-    ...acronymsAndGlossaries(), ...otherCommands, ...structuredClone(engineSpecific),
+    ...acronymsAndGlossaries(), ...structuredClone(otherCommands), ...structuredClone(engineSpecific),
   ]);
 }
 

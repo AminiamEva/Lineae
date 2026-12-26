@@ -1,3 +1,4 @@
+import {horizontalRule} from '../../latex/tables.mjs';
 import {proseInput} from './prose-input.js';
 import {documentNumbers} from '../../latex/document-numbering.mjs';
 import {headingOutline} from '../../latex/heading-numbering.mjs';
@@ -845,6 +846,13 @@ function namedEnvironments(doc) {
       }
       return;
     }
+    if(node.type.name==='blockquote'&&node.attrs.latexEnvironment==='tcolorbox'){
+      const index=node.attrs.boxLowerIndex;
+      if(Number.isInteger(index)&&index>0&&index<node.childCount){
+        const start=position+1+node.content.cutByIndex(0,index).size;
+        decorations.push(Decoration.node(start,start+node.child(index).nodeSize,{'data-box-lower':''}));
+      }
+    }
     if (node.type.name === 'blockquote' && node.attrs.latexEnvironment === 'abstract') {
       decorations.push(Decoration.node(position, position + node.nodeSize, { 'data-abstract-name': chinese.names.abstractname || 'Abstract' }));
     }
@@ -1191,6 +1199,19 @@ export const PaperBehavior = Extension.create({
     },{
       types:['blockquote'],
       attributes:{
+        boxSeparatorSource: {
+          default: null,
+          parseHTML: element => element.dataset.boxSeparatorSource ?? null,
+          renderHTML: ({ boxSeparatorSource }) => boxSeparatorSource != null
+            ? { 'data-box-separator-source': boxSeparatorSource } : {},
+        },
+        boxLowerIndex: {
+          default: null,
+          parseHTML: element => element.dataset.boxLowerIndex == null
+            ? null : Number(element.dataset.boxLowerIndex),
+          renderHTML: ({ boxLowerIndex }) => Number.isInteger(boxLowerIndex)
+            ? { 'data-box-lower-index': String(boxLowerIndex) } : {},
+        },
         placement:{default:null,parseHTML:element=>element.dataset.placement??null,
           renderHTML:attributes=>attributes.placement!=null?{'data-placement':attributes.placement}:{}},
         caption:{default:null,parseHTML:element=>element.dataset.caption??null,
@@ -1449,10 +1470,11 @@ export const PaperBehavior = Extension.create({
           },
           renderHTML: attributes => {
             if (!attributes.trailingRules?.length) return {};
-            const rule=(attributes.trailingRules??[]).find(value=>/^\\?(toprule|midrule|bottomrule|hline)$/.test(String(value)));
+            const rule=horizontalRule(attributes.trailingRules);
             return {
               'data-trailing-rules': JSON.stringify(attributes.trailingRules),
-              ...(rule ? {'data-trailing-rule':String(rule).replace(/^\\/,'')} : {}),
+              ...(rule ? {'data-trailing-rule':rule.name} : {}),
+              ...(rule?.width ? {style:'--booktabs-bottom-width:'+rule.width} : {}),
             };
           },
         },
@@ -1670,10 +1692,11 @@ export const PaperBehavior = Extension.create({
             catch { return null; }
           },
           renderHTML: attributes => {
-            const rule = (attributes.rules ?? []).find(value => /^\\?(toprule|midrule|bottomrule)$/.test(String(value)));
+            const rule=horizontalRule(attributes.rules);
             const data = attributes.rules?.length ? { 'data-rules': JSON.stringify(attributes.rules) } : {};
             if (attributes.rules?.includes('\\hline')) data['data-hline']='';
-            if (rule) data['data-booktabs-rule'] = String(rule).replace(/^\\/,'');
+            if(rule&&rule.name!=='hline')data['data-booktabs-rule']=rule.name;
+            if(rule?.width)data.style=(rule.name==='bottomrule'?'--booktabs-bottom-width:':'--booktabs-leading-width:')+rule.width;
             return data;
           },
         },

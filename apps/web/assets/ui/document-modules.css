@@ -283,6 +283,20 @@
   max-block-size:12rem;
   overflow:auto;
 }
+.module-listing {
+  min-inline-size:0;
+  border:1px solid var(--lineae-divider);
+  border-radius:6px;
+  overflow:hidden;
+}
+.module-listing .cm-editor { block-size:clamp(9rem,32vh,22rem); font-size:13px; }
+.module-listing .cm-scroller { overflow:auto; }
+.module-listing .cm-gutters {
+  background:transparent;
+  color:var(--lineae-muted);
+  border-color:var(--lineae-divider);
+}
+.module-listing .cm-activeLine { background:var(--lineae-selected); }
 .module-font-row {
   display:grid;
   grid-template-columns:minmax(0, 1fr) minmax(4.25rem, 7rem) auto;

@@ -13,10 +13,10 @@ function record(command,call,from,source){
   return {from,to:from+source.length,source,label,command:command.name,fields,call,signature:command};
 }
 
-export function packageObjects(preamble,body){
+export function packageObjects(preamble,body,definitions){
   const tasks=[],figures=[];
-  const providers=staticMacroCommands(preamble);
-  const task=body.includes('\\begin{tasks}')&&staticArgumentEnvironment(preamble,'tasks');
+  const providers=staticMacroCommands(preamble,definitions);
+  const task=body.includes('\\begin{tasks}')&&staticArgumentEnvironment(preamble,'tasks',definitions);
   const hasCaptions=[...captions].some(key=>providers.get(key)?.package);
   if(!hasCaptions&&task?.package!=='tasks')return {tasks,figures};
   for(const token of staticCommands(body,{environments:true})){

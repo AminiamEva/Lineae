@@ -1,6 +1,7 @@
+import {literalGeometryScope} from './geometry.mjs';
 import {BIBTEX_STYLES} from '../bib/tex-citations.mjs';
 import {isUnicodeLatex} from './packages.mjs';
-import {codeListing} from './code-listing.mjs';
+import {codeListing,mintedLayout} from './code-listing.mjs';
 import {counterDeclarationAt} from './counter-declarations.mjs';
 import {importedCellAttributes} from './table-spans.mjs';
 import { escapeText, parseInline, textCommands } from './inline.mjs';
@@ -14,7 +15,7 @@ import {
   parseEnumerateTemplate, listConfiguration, mathBulletMarker, pifontSymbolCode,
   parseListLengthDeclarations,
 } from './list-numbering.mjs';
-import {groupEnd,skipTrivia,sourceStructure,staticCommands,BLOCK_3E_BLOCK_ENVIRONMENTS,BLOCK_3E_ENVIRONMENT_INFO,BLOCK_3E_UNRESOLVED_ENVIRONMENTS,literalEnvironmentClose} from './source-structure.mjs';
+import {groupEnd,skipTrivia,sourceStructure,staticCommands,algorithmEnd,BLOCK_3E_BLOCK_ENVIRONMENTS,BLOCK_3E_ENVIRONMENT_INFO,BLOCK_3E_UNRESOLVED_ENVIRONMENTS,literalEnvironmentOpening,literalEnvironmentClose} from './source-structure.mjs';
 import {mathSpan} from './math-delimiters.mjs';
 import {parseDocument} from './document.mjs';
 import {headingAt} from './headings.mjs';
@@ -159,27 +160,9 @@ function algorithmCloseSpan(source, start, name) {
     if (end < 0) return null;
     cursor = end;
   }
-  const close = literalEnvironmentClose(source, name, cursor, false, ALGORITHM_LITERAL_ENVIRONMENTS);
-  if (close && !close.unbounded) return {start: close.index, end: close.end};
-  const token = '\\end{' + name + '}';
-  let depth = 0;
-  for (let index = cursor; index < source.length; index++) {
-    const char = source[index];
-    if (char === '\\') {
-      if (source.startsWith(token, index) && depth === 0) {
-        return {start: index, end: index + token.length};
-      }
-      if (source[index + 1] === '\\') index++;
-      continue;
-    }
-    if (char === '%') {
-      while (index < source.length && source[index] !== '\r' && source[index] !== '\n') index++;
-      continue;
-    }
-    if (char === '{') depth++;
-    else if (char === '}') depth = Math.max(0, depth - 1);
-  }
-  return null;
+  const literal = literalEnvironmentClose(source, name, cursor, false, ALGORITHM_LITERAL_ENVIRONMENTS);
+  const close = literal && !literal.unbounded ? literal : algorithmEnd(source, name, cursor);
+  return close ? {start: close.index, end: close.end} : null;
 }
 
 function algorithmSnapshot(node) {
@@ -627,6 +610,17 @@ function block3eLiteralDispatch(block, options) {
   }
   if (name === 'minted') {
     const record = literalEnvironmentRecord(block, {environmentDefinitions: options.environmentDefinitions});
+    // The body is literal text even when final typesetting needs an external lexer.
+    // Only a single resolved provider owns its language and option fields.
+    const provider = record?.provider;
+    if (provider?.kind === 'package' && !provider.conflict && record.closed && !record.minted.missingLanguage) {
+      const listing = listingNode(block);
+      if (listing) {
+        const layout = mintedLayout(options.preamble ?? options.environmentDefinitions?.preamble ?? '', record.minted);
+        listing.attrs.listingProfile = {kind: 'minted', provider, minted: record.minted, layout};
+        return listing;
+      }
+    }
     const diagnostics = mintedRawDiagnostics(record);
     const metadata = {
       ...(record?.provider && {provider: record.provider}),
@@ -3725,7 +3719,9 @@ function segmentNodes(block,options,recordRange) {
     }
     if(token.kind==='begin' && /^\\begin\{(?:verbatim|lstlisting|minted)\}$/.test(token.value)){
       const name=token.value.slice(7,-1);
-      const close=literalEnvironmentClose(block,name,token.end);
+      // A multiline option or label may itself contain a closing marker.
+      const opening=name==='minted'?literalEnvironmentOpening(block,token.index,name):null;
+      const close=literalEnvironmentClose(block,name,opening?.bodyStart??token.end);
       // After the stock article subsubsection, listings consumes this mode
       // switch without a separate line. Away from the heading it can add one.
       const definitions=options.environmentDefinitions;
@@ -3745,8 +3741,11 @@ function segmentNodes(block,options,recordRange) {
           continue;
         }
       }
-      const listing=token.value==='\\begin{minted}'&&!close.unbounded&&(options.environmentDefinitions&&options.engine==='xelatex'?null:listingNode(block.slice(token.index,close.end)));
-      if(listing){
+      if(name==='minted' && close && !close.unbounded){
+        const source=block.slice(token.index,close.end);
+        const listing=options.environmentDefinitions&&isUnicodeLatex(options.engine)
+          ? block3eLiteralDispatch(source,options) : listingNode(source);
+        if(!listing)continue;
         appendText(cursor,token.index);
         append(listing,null,token.index);
         recordRange?.(listing,token.index,close.end);
@@ -3839,6 +3838,19 @@ function segmentNodes(block,options,recordRange) {
 
 export function importBlocks(block, options={}, recordRange) {
   if((options.environmentDepth??0)>32)return [rawNode(block)];
+  if(/^\s*\\newgeometry\b/.test(block)&&isUnicodeLatex(options.engine)){
+    const scope=literalGeometryScope(block,options.environmentDefinitions);
+    if(scope?.following){
+      const paragraph=importBlock(scope.following,options);
+      if(paragraph?.type==='paragraph'){
+        const region=rawNode(scope.source),start=block.indexOf(scope.source);
+        const after=block.indexOf(scope.following,start+scope.source.length);
+        recordRange?.(region,start,start+scope.source.length);
+        recordRange?.(paragraph,after,after+scope.following.length);
+        return [region,paragraph];
+      }
+    }
+  }
   const style=(!options.engine||isUnicodeLatex(options.engine))
     ?/^\s*(\\bibliographystyle[ \t]*\{([A-Za-z]+)\}[ \t]*(?:%[^\r\n]*)?)(?=[\r\n]|$)/.exec(block):null;
   if(style&&Object.hasOwn(BIBTEX_STYLES,style[2])&&

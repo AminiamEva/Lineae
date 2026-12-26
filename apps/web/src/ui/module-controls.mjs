@@ -88,6 +88,7 @@ export function disclosure(label,...children){
 export function empty(label){return element('p','module-empty',label);}
 
 const errors={
+  composition:['请先完成正在输入的文字。','Finish composing text before applying changes.'],
   stale:['文档已更改。请重新打开窗口后再试。','The document changed. Reopen this window and try again.'],
   group:['请检查括号和参数。','Check delimiters and arguments.'],
   name:['请输入有效的名称。','Enter a valid name.'],

@@ -3,7 +3,7 @@ import { resolveChineseProfile } from './chinese-profile.mjs';
 import { classDeclaration, isChapteredClass, komaTextProfile, texDeclarations } from './counter-profile.mjs';
 import { fontspecDeclarations } from '../src/typesetting/font-measurement.mjs';
 import { staticCommands } from './source-structure.mjs';
-import { standardClassPaper, xeGeometryRegisters } from './geometry.mjs';
+import { standardClassPaper, xeGeometryRegisters, classPageMetrics } from './geometry.mjs';
 import { classPageRegisters } from './typearea.mjs';
 import { xeHeadingStyles } from './headings.mjs';
 import { isUnicodeLatex, packageConfiguration, paragraphPackageConfiguration } from './packages.mjs';
@@ -570,36 +570,6 @@ const PAPER_POINTS = {
   a4: { width: 210 * IN / 25.4, height: 297 * IN / 25.4 },
   a5: { width: 148 * IN / 25.4, height: 210 * IN / 25.4 },
 };
-const STANDARD_PAGE_METRICS = {
-  10: { cap: 345, topSkip: 10, headHeight: 12, headSep: 25, footSkip: 30 },
-  11: { cap: 360, topSkip: 11, headHeight: 12, headSep: 25, footSkip: 30 },
-  12: { cap: 390, topSkip: 12, headHeight: 12, headSep: 25, footSkip: 30 },
-};
-const BOOK_PAGE_METRICS = {
-  10: { cap: 345, topSkip: 10, headHeight: 12, headSep: .25 * IN, footSkip: .35 * IN },
-  11: { cap: 360, topSkip: 11, headHeight: 12, headSep: .275 * IN, footSkip: .38 * IN },
-  12: { cap: 390, topSkip: 12, headHeight: 12, headSep: .275 * IN, footSkip: 30 },
-};
-const EXT_PAGE_METRICS = {
-  8: { cap: 330, topSkip: 9, headHeight: 12, headSep: 25, footSkip: 30 },
-  9: { cap: 330, topSkip: 9, headHeight: 12, headSep: 25, footSkip: 30 },
-  10: STANDARD_PAGE_METRICS[10],
-  11: STANDARD_PAGE_METRICS[11],
-  12: STANDARD_PAGE_METRICS[12],
-  14: { cap: 430, topSkip: 14, headHeight: 14, headSep: 25, footSkip: 30 },
-  17: { cap: 480, topSkip: 17, headHeight: 17, headSep: 30, footSkip: 35 },
-  20: { cap: 480, topSkip: 20, headHeight: 20, headSep: 30, footSkip: 35 },
-};
-
-// extbook loads book's bk1x.clo for 10/11/12pt and extsizes size*.clo for the
-// other sizes.
-function classPageMetrics(baseClassName, size) {
-  if (baseClassName === 'book') return BOOK_PAGE_METRICS[size] ?? null;
-  if (baseClassName === 'extbook') return (BOOK_PAGE_METRICS[size] ?? EXT_PAGE_METRICS[size]) ?? null;
-  if (baseClassName === 'extarticle') return EXT_PAGE_METRICS[size] ?? null;
-  return STANDARD_PAGE_METRICS[size] ?? null;
-}
-
 function round5(value) {
   return Math.round(value * 1e5) / 1e5;
 }
@@ -640,7 +610,7 @@ function classPageLayout(baseClassName, size, metrics, options, authoritative, s
       leftMargin: round5(side), rightMargin: round5(side), topMargin: round5(top),
     };
   }
-  const geometry = classPageMetrics(baseClassName, size) ?? STANDARD_PAGE_METRICS[10];
+  const geometry = classPageMetrics(baseClassName, size) ?? classPageMetrics('article',10);
   const paperOption = stockXe ? standardClassPaper(options) : options.findLast(option => /^(?:a4|a5|letter)paper$/.test(option));
   const paper = paperOption ? paperOption.replace('paper', '') : 'letter';
   const orientation = (stockXe ? options.includes('landscape') : options.findLast(option => /^(?:landscape|portrait)$/.test(option)) === 'landscape')

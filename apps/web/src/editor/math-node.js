@@ -15,7 +15,8 @@ import {layoutScale} from '../typesetting/layout-geometry.js';
 import {mathArrayRegisters, mathFontDeclaration} from '../typesetting/font-measurement.mjs';
 import {loadLatinModernMath} from '../typesetting/open-type-math-preview.mjs';
 import {parseEnvironmentDefinitions} from '../../latex/environment-definitions.mjs';
-import {replaceXeAlphabetArgument, replaceXeAlphabetAtom, verifiedXeAlphabet} from '../../latex/xe-alphabet-fonts.mjs';
+import {luaScriptAlphabet, replaceXeAlphabetArgument, replaceXeAlphabetAtom, verifiedXeAlphabet} from '../../latex/xe-alphabet-fonts.mjs';
+import {scientificPackageConfiguration} from '../../latex/packages.mjs';
 import {packageMathMacros,physicsMathMacros,scientificFormulaProjection} from '../../latex/package-commands.mjs';
 import {commandArguments,commandParameterSlots} from '../../latex/command-signature.mjs';
 import {sourceStructure} from '../../latex/source-structure.mjs';
@@ -69,18 +70,20 @@ function documentMathMacros(preamble,latex) {
 }
 function readMathMacros(preamble){
   macroPreamble=preamble;
-  const {commandDeclarations,packages,commands,orderedDifferentials}=parseEnvironmentDefinitions(preamble);
+  const {commandDeclarations,packages,commands}=parseEnvironmentDefinitions(preamble);
   macroCache=packageMathMacros(packages);
   if(!commands.has('dots')&&!macroCache.dots)
     macroCache.dots={args:0,def:'\\ldots',captureSelection:false};
   siunitx=packages.some(pkg=>pkg.name==='siunitx')&&!commands.has('num');
-  physicsOptions=packages.some(pkg=>pkg.name==='physics')
-    ? {declared:commands,orderedDifferentials,siunitx:packages.some(pkg=>pkg.name==='siunitx')} : null;
+  const physics=packages.some(pkg=>pkg.name==='physics')&&
+    scientificPackageConfiguration(preamble).providers.find(pkg=>pkg.name==='physics');
+  physicsOptions=physics?{declared:commands,siunitx:packages.some(pkg=>pkg.name==='siunitx'),
+    italicdiff:physics.effectiveOptions?.some(option=>option.key==='italicdiff')}:null;
   for (const command of commandDeclarations) {
     const {name,body,operator,starred,declaration}=command;
     if (/^provide/i.test(declaration)&&Object.hasOwn(macroCache,name))continue;
     const slots=commandParameterSlots(command);
-    if(!slots||/^[ex]def$/.test(declaration)||slots.some(slot=>slot.kind!=='m')){
+    if(!slots||/^[ex]def$/.test(declaration)||slots.some(slot=>slot.kind!=='m'||slot.pair)){
       delete macroCache[name];
       continue;
     }
@@ -203,8 +206,10 @@ function changedMacroArgument(previous,field,options){
       if(!slot.value)continue;
       const old=normalizeWithScratch(slot.value,options,format);
       if(!old)continue;
-      const start=expanded.indexOf(old);
-      if(start<0||start!==expanded.lastIndexOf(old)||change.from<start||change.to>start+old.length)continue;
+      // Only matches covering the patch are candidates. The f in \frac,
+      // for instance, is not a second use of a numerator named f.
+      const start=expanded.indexOf(old,Math.max(0,change.to-old.length));
+      if(start<0||start>change.from||start!==expanded.lastIndexOf(old,change.from))continue;
       const edited=old.slice(0,change.from-start)+change.insert+old.slice(change.to-start);
       const argument=containedMathEdit(slot.value,old,edited,options);
       if(!argument)continue;
@@ -911,7 +916,8 @@ export const MathNode = Node.create({
       let alphabet=null;
       const refreshAlphabet=()=>{
         const preamble=editor.state.doc.attrs.layoutPreamble??'';
-        const next=usesXe() ? verifiedXeAlphabet(node.attrs.latex,preamble) : null;
+        const next=usesXe() ? verifiedXeAlphabet(node.attrs.latex,preamble) :
+          mathEngine()==='lualatex' ? luaScriptAlphabet(node.attrs.latex,preamble) : null;
         if(next?.name===alphabet?.name && next?.command===alphabet?.command &&
           next?.adjacent===alphabet?.adjacent && next?.nested===alphabet?.nested &&
           next?.mixed===alphabet?.mixed && next?.style===alphabet?.style && next?.operatorLimits===alphabet?.operatorLimits &&
@@ -950,7 +956,7 @@ export const MathNode = Node.create({
         baseMacros={...field._getOption('macros')};
         const macros=mathOptions().macros;
         if(Object.keys(macros).length)field._setOptions({macros:{...baseMacros,...macros}});
-        if(usesXe())refreshAlphabet();
+        refreshAlphabet();
         const registers={...field._getOption('registers')};
         if(usesXe()){
           registers.lineaeXeFractions=1;
@@ -974,8 +980,7 @@ export const MathNode = Node.create({
         if(numberSource!==node.attrs.latex||numberPreamble!==preamble){
           numberSource=node.attrs.latex;
           numberPreamble=preamble;
-          const orders=physicsOptions?.orderedDifferentials;
-          numeric=siunitx||orders?scientificFormulaProjection(numberSource,{numbers:siunitx,orders}):null;
+          numeric=siunitx||physicsOptions?scientificFormulaProjection(numberSource,{siunitx,physics:physicsOptions}):null;
         }
         return {...(usesXe()?xeMathOptions(preamble):{}),numeric,macros:numeric?{...macros,...numeric.macros}:macros};
       }
@@ -1106,7 +1111,7 @@ export const MathNode = Node.create({
         let alphabetSource = null;
         // Replacing all selected glyphs can drop MathLive's variant.
         // A contiguous replacement still belongs to the author's command.
-        if (alphabet) {
+        if (alphabet && usesXe()) {
           const preamble = editor.state.doc.attrs.layoutPreamble;
           const wrapper = alphabet.wrapped ? alphabet.command : undefined;
           let proposed;
@@ -1150,11 +1155,16 @@ export const MathNode = Node.create({
         let latex = alphabetSource ?? containedMathLatex(node.attrs.latex, value, field, options) ?? documentValue(value);
         latex=options.numeric?.restore(latex)??latex;
         if(node.attrs.latex===latex&&Object.keys(options.macros).length){
-          const recovered=changedMacroArgument(latex,field,options);
+          const projected=options.numeric?.project(latex)??latex;
+          const recovered=changedMacroArgument(projected,field,options);
           if(recovered!==undefined){
             const model=field._mathfield.model,{ranges,direction}=field.selection;
             const paths=ranges.map(range=>range.map(offset=>mathPositionPath(model,offset)));
-            latex=recovered??latex;
+            if(recovered!=null)latex=options.numeric?.restore(recovered)??recovered;
+            // MathLive skips setValue when the unexpanded spelling matches,
+            // even if an edit changed only the expansion. Reset that stale
+            // model synchronously before restoring its selection.
+            else assignFieldValue(field,'',{silenceNotifications:true});
             assignFieldValue(field,mathFieldSource(latex,options),{silenceNotifications:true});
             const restored=paths.map(range=>range.map(path=>mathOffsetAtPath(field._mathfield.model,path)));
             if(restored.every(range=>range.every(offset=>offset>=0)))field.selection={ranges:restored,direction};

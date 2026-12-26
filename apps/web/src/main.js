@@ -1,3 +1,4 @@
+import {packageNodeView} from './editor/package-view.js';
 import {handleStorageId} from './project/handle-storage.mjs';
 import {joinDocument} from './editor/collaboration.mjs';
 import {showSharedHistory} from './ui/shared-history.js';
@@ -181,7 +182,7 @@ import { CellSelection, selectedRect, isInTable } from '@tiptap/pm/tables';
 import {alignTableColumn,changeTableColumns,fitPageTableColumns,insertedColumnToken,paragraphColumnWidths,paragraphColumns,syncTableColumnWidths} from './editor/table-columns.mjs';
 import {preserveReleasedCellSelection,prepareTabularSpan} from './editor/table-selection.mjs';
 import {columnSpecs} from '../latex/table-spans.mjs';
-import {parseColumnLayout} from '../latex/tables.mjs';
+import {parseColumnLayout,horizontalRule} from '../latex/tables.mjs';
 import { parseDocument, replacePlainDocumentText } from '../latex/document.mjs';
 import { eolAt } from '../latex/eol.mjs';
 import { exportDocument,exportPreamble } from '../latex/packages.mjs';
@@ -411,19 +412,6 @@ const BoxEnvironment = Extension.create({
           renderHTML: ({ boxGeometry }) => boxGeometry?.verified === true
             ? { 'data-box-geometry': JSON.stringify(boxGeometry) } : {},
         },
-        boxSeparatorSource: {
-          default: null,
-          parseHTML: element => element.dataset.boxSeparatorSource ?? null,
-          renderHTML: ({ boxSeparatorSource }) => boxSeparatorSource != null
-            ? { 'data-box-separator-source': boxSeparatorSource } : {},
-        },
-        boxLowerIndex: {
-          default: null,
-          parseHTML: element => element.dataset.boxLowerIndex == null
-            ? null : Number(element.dataset.boxLowerIndex),
-          renderHTML: ({ boxLowerIndex }) => Number.isInteger(boxLowerIndex)
-            ? { 'data-box-lower-index': String(boxLowerIndex) } : {},
-        },
       },
     }];
   },
@@ -448,6 +436,15 @@ const LanguageCodeBlock = withoutModShortcuts(CodeBlock).extend({
     if (language) attributes['data-language'] = language;
     const listing = node.attrs.listingSource ? codeListing(node.attrs.listingSource) : null;
     const profile = node.attrs.listingProfile;
+    if (profile?.kind === 'minted') {
+      attributes['data-tex-listing'] = profile.provider.package;
+      attributes['data-tex-listing-language'] = language;
+      const layout = profile.layout;
+      attributes['data-tex-listing-numbers'] = layout.numbers;
+      attributes['data-tex-listing-frame'] = layout.frame;
+      const style = 'tab-size:' + layout.tabsize + ';white-space:' + (layout.breaklines ? 'pre-wrap' : 'pre');
+      attributes.style = attributes.style ? attributes.style + ';' + style : style;
+    }
     if (profile?.kind === 'fancyvrb' || profile?.kind === 'verbatim' || listing?.profile?.kind === 'verbatim') {
       attributes['data-tex-literal'] = profile?.environment ?? profile?.literalType ??
         listing?.environment ?? (profile?.star || listing?.profile?.star ? 'verbatim*' : 'verbatim');
@@ -579,14 +576,15 @@ const TheoremReplay = Node.create({
 let inlineBlockEditor;
 const Raw = Node.create({
   name:'raw', group:'block', atom:true,
-  addAttributes:()=>({source:{default:''},preview:{default:null,rendered:false},figureDefinition:{default:false,rendered:false}}),
+  addAttributes:()=>({source:{default:''},preview:{default:null,rendered:false},packagePreview:{default:null,rendered:false},figureDefinition:{default:false,rendered:false}}),
   addNodeView:()=>props=>{
     const picture=props.node.isInline?null:pictureNodeView(props);
     const {node,getPos}=props;
     const schema=node.type.schema;
     const projection=node.attrs.preview&&schema.nodeFromJSON(node.attrs.preview);
     const group=projection?.type.name==='subfigures'?macroSubfiguresView(props,projection,resolveRenderedGraphic):null;
-    const dom=group?.dom??(projection
+    const packageView=!node.isInline&&!projection&&!nativeOnlyAcceptance()&&packageNodeView(props,()=>projectExplorer?.model);
+    const dom=packageView?.dom??group?.dom??(projection
       ? DOMSerializer.fromSchema(schema).serializeNode(projection)
       : picture?.dom??DOMSerializer.renderSpec(document,node.type.spec.toDOM(node)).dom);
     if(node.attrs.figureDefinition)dom.hidden=true;
@@ -686,12 +684,12 @@ const Raw = Node.create({
       if(!name)return null;
       const preamble=editor.state.doc.attrs.layoutPreamble??documentParts.start;
       const environment=/^\\begin\{([^{}]+)\}/.exec(original)?.[1];
-      const command=environment?staticArgumentEnvironment(preamble,environment):(locate()?.options.macroCommands??staticMacroCommands(preamble)).get(name);
+      const command=environment?staticArgumentEnvironment(preamble,environment,currentEnvironmentDefinitions):
+        (locate()?.options.macroCommands??staticMacroCommands(preamble,currentEnvironmentDefinitions)).get(name);
       const call=command&&commandArguments(original,command);
       return call?.slots.length?{source:original,command,call}:null;
     };
-    const editArguments=()=>{
-      const known=knownCall();
+    const editArguments=(known=knownCall())=>{
       if(!known)return false;
       const block=locate();
       if(!block)return false;
@@ -699,7 +697,7 @@ const Raw = Node.create({
       return true;
     };
     dom.sourceBlockCommands=()=>dom.querySelector('[data-picture-editable]')?null:[
-      ...(knownCall()?[{id:'edit-macro-arguments',icon:'code',labels:['编辑命令参数','Edit Command Arguments'],run:editArguments}]:[]),
+      ...(knownCall()?[{id:'edit-macro-arguments',icon:'code',labels:['编辑命令参数','Edit Command Arguments'],run:()=>editArguments()}]:[]),
       {id:'edit-block-inline',icon:'code',labels:['原地编辑源码','Edit source inline'],run:expand},
       {id:'open-block-source',icon:'code',labels:['在源码中打开','Open in Source'],run:()=>jump('source')},
       {id:'open-block-split',icon:'split',labels:['在分栏中打开','Open in Split'],run:()=>jump('split')},
@@ -709,11 +707,13 @@ const Raw = Node.create({
       if (event.target.closest('.inline-block-source,button') || dom.querySelector('[data-picture-editable]')) return;
       event.preventDefault();
       event.stopPropagation();
-      if(!editArguments())expand();
+      // Preserve double-click source editing for package-owned Raw blocks.
+      const known=knownCall();
+      if((known?.command.kind==='environment'&&known.command.package)||!editArguments(known))expand();
     });
     if(!node.isInline || (!dom.dataset.literalCommand && !preview && !columnBreakAt(node.attrs.source)))dom.append(proof);
     dom.append(edit);
-    return {dom,ignoreMutation:()=>true,destroy(){close();group?.destroy();},
+    return {dom,ignoreMutation:()=>true,destroy(){close();group?.destroy();packageView?.destroy?.();},
       stopEvent:event=>edit.contains(event.target)||Boolean(event.target.closest?.('.inline-block-source'))||Boolean(picture?.stopEvent?.(event))};
   },
   parseHTML:()=>[{tag:'pre[data-raw]',priority:1000,getAttrs:element=>{
@@ -1891,9 +1891,10 @@ function syncTableAttributes() {
     if(node.attrs.horizontalRuleMode)table.dataset.horizontalRuleMode=node.attrs.horizontalRuleMode;
     else if(node.attrs.booktabs&&(node.attrs.trailingRules?.length||node.attrs.atomicTabular||node.attrs.floatSource))table.dataset.horizontalRuleMode='stored';
     else delete table.dataset.horizontalRuleMode;
-    const trailingRule=(node.attrs.trailingRules??[]).find(rule=>/^\\?(toprule|midrule|bottomrule|hline)$/.test(String(rule)));
-    if(trailingRule)table.dataset.trailingRule=String(trailingRule).replace(/^\\/,'');
+    const trailingRule=horizontalRule(node.attrs.trailingRules);
+    if(trailingRule)table.dataset.trailingRule=trailingRule.name;
     else delete table.dataset.trailingRule;
+    table.style.setProperty('--booktabs-bottom-width',trailingRule?.width??'');
     const wrapper=table.parentElement;
     if(wrapper.classList.contains('tableWrapper')){
       wrapper.style.marginBlockStart=node.attrs.tableGap?(node.attrs.tableGap*96/72.27)+'px':'';
@@ -3433,11 +3434,7 @@ function load(text, markSaved = true, preserveSourceHistory = false,
   documentParts=parsed;
   const environmentDefinitions=activeEngine!=='pdflatex'?loadEnvironmentDefinitions(context,{
     engine:activeEngine,
-    readFile:path=>{
-      const file=projectExplorer?.model?.files?.get(path);
-      if(!file||file.missing)return null;
-      return file.draft??(file.bytes&&new TextDecoder('utf-8',{fatal:true}).decode(file.bytes));
-    },
+    readFile:projectDefinitionSource,
   }):{packages:[],definitions:new Map(),commands:new Map(),theorems:new Map()};
   currentEnvironmentDefinitions=environmentDefinitions;
   const acronymContext=isUnicodeLatex(activeEngine)
@@ -3454,7 +3451,7 @@ function load(text, markSaved = true, preserveSourceHistory = false,
     attrs.pageFurniture.clock=previous.pageFurniture.clock;
   let target=richState?.doc;
   if(!target){
-    const macroCommands=staticMacroCommands(context);
+    const macroCommands=staticMacroCommands(context,environmentDefinitions);
     const bodyTitle=bodyTitleFields(parsed);
     const content=editorSourceBlocks(parsed.blocks,macroCommands).flatMap(({raw:block,macroCommands,figureDefinition})=>{
       const nodes=importEditorBlocks(block,{figureDefinition,documentClass,environmentDefinitions,engine:activeEngine,colors,macroCommands,bodyTitle,
@@ -3994,7 +3991,8 @@ async function mountStandalone(file,handle,{hadBom,text},key,recentId) {
   if (/\\(?:math(?:scr|cal|rsfs|bcal|bscr|bfscr)|mathbfcal|bm|boldsymbol|hm|heavysymbol|bmdefine|DeclareBoldMathCommand|mathbb|mathds|mathbbm|mathbbmss|mathbbmtt)(?![A-Za-z])/.test(text)) {
     const engine=resolveEngine({explicitChoice:forcedEngine()??choice,globalDefault:config.value.typesetting.defaultEngine,
       source:{path:file.name,text}}).resolvedEngine;
-    if (engine==='xelatex') await loadXeAlphabetFonts(text);
+    if (engine==='xelatex' || engine==='lualatex' && text.includes('mathrsfs'))
+      await loadXeAlphabetFonts(text,engine);
     if (engine==='xelatex' || activeEngine==='xelatex') activeEngine=engine;
   }
   const names=handle?.siblingImages?[...new Set([...literalGraphicsReferences(text)]
@@ -6289,7 +6287,7 @@ function rawSourceBlockAt(position) {
   if (text.slice(base,base+block.raw.length)!==block.raw) return;
   const options={engine:activeEngine,environmentDefinitions:currentEnvironmentDefinitions,
     documentClass:documentClassFromSource(doc.attrs.layoutPreamble??''),colors:block.colors,
-    macroCommands:block.macroCommands??staticMacroCommands(doc.attrs.layoutPreamble??documentParts.start)};
+    macroCommands:block.macroCommands??staticMacroCommands(doc.attrs.layoutPreamble??documentParts.start,currentEnvironmentDefinitions)};
   let offset=base, raw=block.raw, group=block;
   if(node.isInline){
     const path=Array.from({length:at.depth-depth-1},(_,i)=>at.index(depth+1+i));
@@ -8582,6 +8580,14 @@ function moduleDrawing(context,record){
     if(matches.length===1)return matches[0];
   }
 }
+function projectDefinitionSource(path){
+  const file=projectExplorer?.model?.files?.get(path);
+  if(!file||file.missing)return null;
+  if(file.draft!=null)return file.draft;
+  try{return file.bytes&&new TextDecoder('utf-8',{fatal:true}).decode(file.bytes);}
+  catch{return null;}
+}
+
 const documentModuleSource={
   read(){
     const project=projectExplorer?.model;
@@ -8591,6 +8597,7 @@ const documentModuleSource={
       generation:documentGeneration,
       path:file?.path??filename,
       fragment:Boolean(project&&projectFileKind==='tex'),
+      readFile:project?projectDefinitionSource:undefined,
       engine:activeEngine,
       assets:project?[...project.files.values()].filter(item=>!item.missing).map(item=>item.path):projectAssets().map(([path])=>path),
     };

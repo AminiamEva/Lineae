@@ -278,14 +278,13 @@ try {
         box.setStyle("font-style","normal");
       }
     }
-    const font=context.getRegister("lineaeXeFractions")===1?context.getRegister("lineaeXeAlphabet"):null;
+    const font=context.getRegister("lineaeXeAlphabet");
     if(!font?.nested&&!font?.adjacent&&!font?.mixed){box.right=box.italic;return;}
     const scripts=font.nested&&atom.parent?atom.rightSibling:null;
     const italic=scripts?.type==="subsup"&&scripts.subscript&&!scripts.superscript?0:box.italic;
     box.setStyle("margin-right",italic+"em");
   }
   function lineaeApplyAlphabet(atom,context,box){
-    if(context.getRegister("lineaeXeFractions")!==1)return false;
     const registered=context.getRegister("lineaeXeAlphabet");
     if(!registered||atom.mode!=="math")return false;
     const font=context.isTight&&registered.scriptFont?registered.scriptFont:registered;
@@ -350,7 +349,7 @@ try {
   // even inside a script, so normalize it against the full style scale.
   replaceOnce('let d=.5/Pt/e.scalingFactor,h=null',
     'const alphabet=e.getRegister("lineaeXeAlphabet");' +
-    'const exactSpace=e.getRegister("lineaeXeFractions")===1&&(alphabet?.nested||alphabet?.operatorLimits);' +
+    'const exactSpace=alphabet?.nested||alphabet?.operatorLimits;' +
     'let d=exactSpace ? .5/Pt/e.effectiveFontSize+"em" : face&&lua ? face.scriptSpace : .5/(e.getRegister("lineaeMathPt")||Pt)/e.effectiveFontSize,h=null');
   // XeTeX leaves the subscript at the uncorrected advance and shifts only
   // the superscript when both attach to a slanted character.
