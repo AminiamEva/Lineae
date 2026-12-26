@@ -65,7 +65,7 @@ source.
   body-only or unavailable declarations do not grant a provider. Unverified
   constructs stay Raw with complete source bytes (see §§4.1, 4.2, 9.1).
 - XeLaTeX literal and scientific import paths never execute external tools,
-  write files, start workers, cache results or fetch network resources. Such
+  write files, start workers, cache results or fetch network resources. Unresolved
   constructs remain whole-block Raw with diagnostics (see §9.5 and §7.4).
 
 ---
@@ -812,6 +812,18 @@ Controls:
 
 ### 8.1 Document modules, macro arguments and package/bibliography scopes
 
+- In a project, Packages → Load package → Project lists top-level `.sty`
+  files. Objects → Arguments resolves literal commands and environment
+  openings in directly loaded styles with unambiguous static declarations.
+  Edit only the invocation in the current document. Keep the body, surrounding
+  text and style file intact on Apply, Undo and Redo. Never reuse signatures
+  across projects with identical preambles. Skip conditional declarations,
+  redefinitions in the style and definitions after `\endinput`.
+- Packages edits named indexes without renaming the key. The Europass
+  bibliography editor updates the highlighted name and initials together.
+  Chicago and AMS reference styles select one explicit flag per family.
+  Preserve conflicting authored flags until the user resolves them.
+
 - Follow [Module design](MODULE_DESIGN.md) for new and changed panels.
   In Modules → Packages, select a loaded package. Load options belong to
   its original declaration, including all siblings in a grouped load.
@@ -876,8 +888,7 @@ Controls:
   their delimiters, language and options. Preserve line endings and literal
   TeX characters. Keep the saved name of `SaveVerbatim` and the output
   path of `VerbatimOut` read-only. Reject closing markers that would end the listing early.
-  Ctrl/Cmd+Enter applies the change. The XeLaTeX Raw rule in §9.5 still
-  applies. The five `fancyvrb-ex` examples remain literal/Raw in Document.
+  Ctrl/Cmd+Enter applies the change. See §9.5 for literal editing. The five `fancyvrb-ex` examples remain literal/Raw in Document.
   Editing a listing never runs the listed code or a shell command.
 - Module windows share the platform close control. macOS places a red
   button at the top left. Windows and Linux place an X at the top right.
@@ -1010,20 +1021,26 @@ Controls:
 - Standalone compilation and project ZIP export carry explicitly referenced
   fancyvrb and tcolorbox listing inputs as literal data, including files with a `.tex` suffix.
 
-### 9.5 `minted` and `minted2` stay Raw under XeLaTeX
+### 9.5 Literal editing for `minted` and `minted2`
 
-- **Decision:** under XeLaTeX, `minted` (P079) and `minted2` (P939) never
-  become an editable `codeBlock`. They remain complete lossless Raw placeholders
-  with provider/version/options/language/diagnostics metadata. External
-  Pygments/`pygmentize`/`latexminted`/Python/shell-escape execution cannot be
-  safely reproduced in the browser, so no highlighter, cache, worker or
-  network request is attempted.
-- The Raw placeholder keeps its exact begin/arguments/body/end bytes and CRLF/LF
-  line endings, including fake end markers inside the body. Double-click (or
-  the source-edit command) opens the inline source editor; Ctrl/Cmd+Enter
-  applies, Escape cancels, and apply/undo/redo preserve exact source. The
-  generic minted `codeBlock` adapter is only a non-XeLaTeX/legacy path and is
-  not used by the XeLaTeX definition-aware path.
+- On XeLaTeX and LuaLaTeX a closed `minted` environment with a literal
+  lexer name and exactly one loaded provider (P079 or P939) is editable
+  in place. The code block keeps the source, provider version, language
+  and options. The package audit describes external execution separately.
+- Local syntax colors use the existing bundled editor grammars. Unknown
+  lexers stay plain. Native TeX determines the final colors, line numbers,
+  wrapping and escapes. Opening or editing code never starts Pygments,
+  Python, shell commands, cache generation or remote requests.
+- Preserve LF and CRLF, option order, tabs, fake terminators, empty bodies
+  and adjacent paragraphs across edits, undo and redo. Reject a body edit
+  that would put a real closing line before the original terminator.
+- Objects → Code also edits literal `\mintinline`, `\mint` and
+  `\lstinline` calls. Keep the selected delimiter or braces. Reject edits
+  that would end the literal early. TeX-like text inside is code, including
+  comments, file references and command declarations.
+- Missing or conflicting providers, local overrides, dynamic language names
+  and malformed environments stay Raw. Double-click opens the source editor.
+  Ctrl/Cmd+Enter applies and Escape cancels. Undo and redo restore the source.
 - Trusted native compilation can stage already-selected cache files for a
   literal `frozencache` load. This preserves authored source and limits staging
   to the package's cache entries inside the attached project paths.
@@ -1381,7 +1398,7 @@ Run the focused sequence(s), then the existing suites (at minimum):
     listings options/token/escape/line edits, fancyvrb provider/local
     definitions, algorithm/algorithmicx/algpseudocode/algorithm2e and direct
     wrappers; fake end markers, neighboring edits, undo/redo and Raw byte
-    stability; XeLaTeX `minted`/`minted2` Raw with no external tooling;
+    stability; literal `minted`/`minted2` editing with no external tooling;
     literal/algorithm line-box pagination.
 13. 3F scientific math: package/option/load-order diagnostics, verified
     alphabet webfonts and option bytes, unverified inline/display formulas Raw
@@ -1414,9 +1431,7 @@ Useful existing suites (run with the working tree's Node/Playwright/TeX setup):
 - The browser layout is not calibrated to XeLaTeX page breaking or arbitrary
   package expansion. Unsupported TeX remains Raw; editing nearby content must
   not alter its bytes.
-- XeLaTeX `minted`/`minted2` are intentionally Raw, not editable code blocks:
-  Pygments/shell-escape/`latexminted`/Python execution is not reproduced. The
-  generic minted code-block adapter is only a non-XeLaTeX/legacy path.
+- Literal editing in §9.5 does not execute the native highlighter.
 - 3D unsupported boxes, unloaded libraries, other-provider/class-owned box
   environments and side-effect/poster/magazine structures remain Raw; source
   box editing does not emulate TeX layout. 3B unavailable classes and

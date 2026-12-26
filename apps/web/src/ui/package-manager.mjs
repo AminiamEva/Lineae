@@ -17,6 +17,7 @@ function loadControls(name){
   };
 }
 const presets={
+  amsrefs:[['nobysame',['重复作者姓名','Repeat author names']],['abbrev',['缩写','Abbreviations']],['lite',['精简加载','Lightweight mode']]],
   amsmath:[['fleqn',['公式左对齐','Left-aligned equations']],['cmex10',['固定大型符号字号','Fixed-size large symbols']]],
   graphics:[['demo',['占位图片','Demo graphics']],['hiresbb',['高精度边界框','High-resolution bounding box']]],
   graphicx:[['demo',['占位图片','Demo graphics']],['hiresbb',['高精度边界框','High-resolution bounding box']]],
@@ -61,6 +62,7 @@ function definitionPanel(session,profile,load){
   const add=button(['添加定义','Add definition'],()=>{
     const panel=edit(null);
     add.before(panel);
+    if(profile.singleton)add.hidden=true;
     panel.querySelector('input:not([readonly])')?.focus();
   },{glyph:'add',quiet:true});
   function edit(record){
@@ -72,7 +74,7 @@ function definitionPanel(session,profile,load){
         choices:command==='lstdefinestyle'?packageSettings.listings.choices:[],
         menu:['添加样式选项','Add style option'],
       });
-      const item=input(field.label,value,{code:true,readOnly:Boolean(record)&&(index===key||paired&&index===1),lines:field.long?2:0});
+      const item=input(field.label,value,{code:true,readOnly:Boolean(record)&&(!profile.singleton&&index===key||paired&&index===1),lines:field.long?2:0});
       return {...item,read:()=>item.control.value};
     });
     if(examples){
@@ -83,6 +85,11 @@ function definitionPanel(session,profile,load){
         if(pair)for(const i of [1,2])controls[i].control.value=pair[i+1];
       };
       panel.append(columns(controls[0].root,preset.root),columns(controls[1].root,controls[2].root));
+    }else if(command==='newindex'){
+      const [counter,id,raw,sorted,title]=controls.map(control=>control.root);
+      panel.append(columns(id,title),columns(raw,sorted),counter);
+    }else if(command==='ecvbibhighlight'){
+      panel.append(columns(controls[0].root,controls[1].root),controls[2].root);
     }else if(command==='DeclareTextMathSymbol'){
       const [name,encoding,kind,font,slot]=controls.map(control=>control.root);
       panel.append(name,columns(encoding,kind),columns(font,slot));
@@ -102,6 +109,12 @@ function definitionPanel(session,profile,load){
       if(record&&values.every((value,i)=>value===(record.fields[i].missing?null:record.fields[i].value.replace(/\r\n|\r/g,'\n'))))return null;
       if(!record&&(!name||names.has(name)))throw new Error('name');
       names.add(name);
+      if(command==='newindex'){
+        for(const i of [2,3]){
+          if(values[i]!==record?.fields[i].value&&!/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(values[i]))throw new Error('name');
+        }
+        if(values[2]===values[3])throw new Error('name');
+      }
       if(command==='newcolumntype'){
         if(!record&&(!/^[a-zA-Z]$/.test(name)||/[lcrpmbXwW]/.test(name)))throw new Error('name');
         if(values[1]&&values[1]!==record?.fields[1].value&&!/^[0-9]$/.test(values[1]))throw new Error('group');
@@ -114,12 +127,13 @@ function definitionPanel(session,profile,load){
     else panel.append(button(['取消','Cancel'],()=>{
       readers.splice(readers.indexOf(read),1);
       panel.remove();
+      add.hidden=false;
       add.focus();
     },{quiet:true}));
     return panel;
   }
   for(const record of existing)root.append(disclosure(record.label,edit(record)));
-  root.append(add);
+  if(!profile.singleton||!existing.length)root.append(add);
   return {root,read(commandNames){
     const names=fields[key].kind==='command'?commandNames:new Set(existing.map(record=>record.label));
     return readers.map(read=>read(names));
@@ -318,7 +332,10 @@ export function installPackageManager(bridge){
       const catalog=element('div','module-catalog-options');
       const name=input(['宏包名','Package name'],'',{code:true,required:true,placeholder:'geometry'});
       const enabled=new Set(rows.filter(item=>!item.record.disabled&&item.record.command!=='PassOptionsToPackage').map(item=>item.name));
-      const categories=[...new Map(packageCatalog.map(item=>[item.label[1],item.label])).entries()];
+      const projectPackages=session.assets.filter(path=>/^[A-Za-z0-9_.-]+\.sty$/.test(path))
+        .map(path=>({name:path.slice(0,-4),label:['工程','Project']}));
+      const available=[...new Map([...packageCatalog,...projectPackages].map(item=>[item.name,item])).values()];
+      const categories=[...new Map(available.map(item=>[item.label[1],item.label])).entries()];
       const category=input(['分类','Category'],'',{options:[['',['所有分类','All categories']],...categories]});
       const feedback=status(),slot=element('div');
       let options=optionEditor('', ['加载选项','Load options']);
@@ -332,10 +349,15 @@ export function installPackageManager(bridge){
         const old=options.read();
         options=optionEditor(old,['加载选项','Load options'],loadControls(name.control.value.trim()));
         slot.replaceChildren(group(['加载选项','Load options'],options.root));
+        if(name.control.value.trim()==='europasscv-bibliography'&&!projectPackages.some(item=>item.name==='europasscv-bibliography')){
+          const klass=session.records('document-properties').find(record=>record.command==='documentclass');
+          if(klass?.fields[1].value.trim()!=='europasscv'||!enabled.has('biblatex'))
+            slot.prepend(element('p','module-note',['适用于 europasscv 文档类，需先加载 biblatex。','Use with the europasscv class and load biblatex first.']));
+        }
       }
       function draw(){
         const query=name.control.value.trim().toLowerCase();
-        catalog.replaceChildren(...packageCatalog.filter(item=>!enabled.has(item.name)&&
+        catalog.replaceChildren(...available.filter(item=>!enabled.has(item.name)&&
           (!category.control.value||item.label[1]===category.control.value)&&item.name.toLowerCase().includes(query))
           .map(item=>button(item.name,()=>choose(item),{quiet:true})));
       }

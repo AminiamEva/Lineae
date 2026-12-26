@@ -207,6 +207,11 @@ export function packageCommands(packages){
   if(loaded.has('amssymb'))loaded.add('amsfonts');
   if(loaded.has('xcolor'))loaded.delete('color');
   const commands=new Map();
+  if(loaded.has('minted')!==loaded.has('minted2')){
+    for(const name of ['mint','mintinline'])
+      commands.set(name,{name,slots:[],literalCode:true,package:loaded.has('minted')?'minted':'minted2'});
+  }
+  if(loaded.has('listings'))commands.set('lstinline',{name:'lstinline',slots:[],literalCode:true,package:'listings'});
   for(const name of loaded){
     if(!Object.hasOwn(packageSignatures,name))continue;
     for(const [command,[signature,...labels]] of Object.entries(packageSignatures[name])){

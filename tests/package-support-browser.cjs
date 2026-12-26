@@ -140,41 +140,14 @@ async function run(page,engine,url){
   await page.waitForFunction(()=>document.querySelector('[data-latex-environment=tcolorbox] p')?.textContent.endsWith(' Edited'));
   await page.keyboard.press('ControlOrMeta+z');
   await page.waitForFunction(()=>document.querySelector('[data-latex-environment=tcolorbox] p')?.textContent==='Text in the box.');
-  if(engine==='xelatex'){
-    const raw=page.locator('.ProseMirror pre[data-raw]').filter({hasText:'print("Sample")'}).first();
-    await raw.waitFor();
-    const rawInfo=await raw.evaluate(pre=>({
-      whiteSpace:getComputedStyle(pre).whiteSpace,
-      placeholder:pre.hasAttribute('data-tex-raw-placeholder'),
-      literal:pre.hasAttribute('data-tex-literal'),
-      listing:pre.hasAttribute('data-tex-listing'),
-      source:JSON.parse(pre.getAttribute('data-raw-source')),
-    }));
-    assert.equal(rawInfo.whiteSpace,'pre-wrap');
-    assert.equal(rawInfo.placeholder,true);
-    assert.equal(rawInfo.literal,false);
-    assert.equal(rawInfo.listing,false);
-    assert.equal(rawInfo.source,'\\begin{minted}[linenos]{python}\nprint("Sample")\n\\end{minted}');
-    const types=await page.locator('.ProseMirror').evaluate(element=>
-      element.editor.getJSON().content.map(node=>node.type));
-    assert.equal(types.includes('codeBlock'),false,'XeLaTeX minted must stay Raw');
-    assert.ok(types.includes('raw'));
-    await raw.dblclick();
-    const input=raw.locator('.cm-content');
-    await input.waitFor({state:'visible'});
-    await input.click();
-    await page.keyboard.press('ControlOrMeta+a');
-    const rawEdited=rawInfo.source.replace('print("Sample")','print("Sample") # code');
-    await page.keyboard.insertText(rawEdited);
-    await page.keyboard.press('ControlOrMeta+Enter');
-    await page.waitForFunction(expected=>[...document.querySelectorAll('.ProseMirror pre[data-raw]')]
-      .some(pre=>{try{return JSON.parse(pre.getAttribute('data-raw-source'))===expected;}catch{return false;}}),rawEdited);
-  }else{
-    await page.locator('.ProseMirror pre').filter({hasText:'print("Sample")'}).first().click();
-    await page.keyboard.press('End');
-    await page.keyboard.insertText(' # code');
-    await page.waitForFunction(()=>[...document.querySelectorAll('.ProseMirror pre')].some(pre=>pre.textContent.includes('Sample") # code')));
-  }
+  const listing=page.locator('.ProseMirror pre[data-tex-listing=minted]');
+  await listing.waitFor();
+  assert.equal(await listing.getAttribute('data-language'),'python');
+  assert.equal(await listing.textContent(),'print("Sample")');
+  await listing.click();
+  await page.keyboard.press('End');
+  await page.keyboard.insertText(' # code');
+  await page.waitForFunction(()=>document.querySelector('.ProseMirror pre[data-tex-listing=minted]')?.textContent==='print("Sample") # code');
   await page.locator('button[data-group=modules]').click();
   await page.locator('#modules-panel [aria-controls=document-objects]').click();
   const listings=page.locator('dialog#document-objects[open]');
@@ -269,6 +242,37 @@ async function checkProjectArchive(page){
     if(dirname(path)===resolve(tmpdir())&&basename(path).startsWith('lineae-package-archive-'))
       await rm(path,{recursive:true,force:true});
   }
+}
+
+async function checkProjectPackage(page,engine,url){
+  await openEngineReference(page,url,engine);
+  await setIndentOnSave(page,false);
+  const main=['\\documentclass{article}','\\usepackage{localnotes}','\\begin{document}',
+    '\\begin{noteBox}[Tip]{Title}','A result: \\aside{original}.','\\end{noteBox}','\\end{document}',''].join('\n');
+  const style=['\\ProvidesPackage{localnotes}','\\newcommand{\\aside}[1]{\\textbf{#1}}',
+    '\\newenvironment{noteBox}[2][Note]{#1 #2}{}','\\endinput',''].join('\n');
+  await page.evaluate(async files=>{
+    const store=await navigator.storage.getDirectory();
+    const folder=await store.getDirectoryHandle('package-'+files[2],{create:true});
+    for(const [name,text] of [['main.tex',files[0]],['localnotes.sty',files[1]]]){
+      const file=await folder.getFileHandle(name,{create:true}),writer=await file.createWritable();
+      await writer.write(text);await writer.close();
+    }
+    window.showDirectoryPicker=async()=>folder;
+    document.querySelector('#project-open').click();
+  },[main,style,engine]);
+  await page.locator('.project-file[data-path="main.tex"][aria-current=true]').waitFor({state:'attached'});
+  await editObject(page,'Arguments','\\aside{original}',[['Argument 1','changed']]);
+  const edited=main.replace('{original}','{changed}');
+  await checkSource(page,edited);
+  await editObject(page,'Arguments','\\begin{noteBox}',[['Argument 2','Revised']]);
+  const revised=edited.replace('{Title}','{Revised}');
+  await checkSource(page,revised);
+  const body=page.locator('.document-page .ProseMirror');
+  await body.press('ControlOrMeta+z');
+  await checkSource(page,edited);
+  await body.press('ControlOrMeta+Shift+z');
+  await checkSource(page,revised);
 }
 
 async function checkProjectVerbatim(page,engine,url){
@@ -421,10 +425,10 @@ async function checkPackageBoundaries(page,engine,url,all=false){
   const names=all?Object.keys(commonPackageSpecimens):['algorithmicx','algpseudocode','algorithm2e','algorithm'];
   for(const name of names){
     if(name==='xeCJK'&&engine!=='xelatex')continue;
-    const {before,opt,setup,body}=commonPackageSpecimens[name];
+    const {documentClass='article',before,opt,setup,body}=commonPackageSpecimens[name];
     const marker='After '+name+'.';
     const load='\\usepackage'+(opt?'['+opt+']':'')+'{'+name+'}';
-    const original=['\\documentclass{article}',before,load,setup,'\\begin{document}',
+    const original=['\\documentclass{'+documentClass+'}',before,load,setup,'\\begin{document}',
       body,'',marker,'\\end{document}',''].filter(line=>line!==undefined).join('\n');
     await page.locator('#file').setInputFiles({name:name+'.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
     const editor=page.locator('.document-page .ProseMirror').first();
@@ -525,6 +529,30 @@ async function checkLoadToggle(page,engine,url){
   await checkSource(page,disabled);
   await body.press('ControlOrMeta+Shift+z');
   await checkSource(page,original);
+}
+
+async function checkReferenceDefinitions(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const original=['\\documentclass{article}','\\usepackage{index}',
+    '\\newindex{people}{pdx}{pnd}{People} % keep','\\begin{document}',
+    'Index sample.','\\end{document}',''].join('\n');
+  await page.locator('#file').setInputFiles({name:'names.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const body=page.locator('.document-page .ProseMirror').first();
+  await body.getByText('Index sample.',{exact:true}).first().waitFor();
+  await page.locator('button[data-group=modules]').click();
+  await page.locator('#modules-panel').getByRole('button',{name:'Packages',exact:true}).click();
+  const manager=page.getByRole('dialog',{name:'Packages'});
+  await manager.locator('summary').filter({hasText:'people'}).click();
+  assert.equal(await manager.getByLabel('Index key',{exact:true}).isEditable(),false);
+  await manager.getByLabel('Title',{exact:true}).fill('Authors');
+  await manager.getByRole('button',{name:'Apply options'}).click();
+  await manager.locator('.module-caption button').click();
+  const expected=original.replace('{People}','{Authors}');
+  await checkSource(page,expected);
+  await body.press('ControlOrMeta+z');
+  await checkSource(page,original);
+  await body.press('ControlOrMeta+Shift+z');
+  await checkSource(page,expected);
 }
 
 async function checkLoadFlags(page,engine,url){
@@ -1069,7 +1097,11 @@ async function checkColumnFootnotes(page,engine,url,sections=false,projectBreak=
       }
       finally{await breakPage.close();}
       const projectPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
-      try{await checkProjectVerbatim(projectPage,engine,'http://127.0.0.1:'+server.address().port);}
+      try{
+        await checkReferenceDefinitions(projectPage,engine,'http://127.0.0.1:'+server.address().port);
+        await checkProjectPackage(projectPage,engine,'http://127.0.0.1:'+server.address().port);
+        await checkProjectVerbatim(projectPage,engine,'http://127.0.0.1:'+server.address().port);
+      }
       finally{await projectPage.close();}
       console.log('PASS: '+engine+' package fields, formula edits, exact source and history, archive attachments and included verbatim');
     }

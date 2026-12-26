@@ -261,7 +261,8 @@ function addPackageCoverage(entries) {
         parameter(value === undefined ? key : key + '=' + value, 'editable', {zh, en}));
       if (Object.hasOwn(setupTargets, setup.command)) args.unshift(parameter('[…]', 'editable', {zh:'作用对象', en:'Applies to'}));
       const row = add(command(setup.command, 'editable', args, {category: 'document', packages: [name], zh, en}));
-      row.provider = 'Modules › Packages › ' + name;
+      if (!row.packages?.includes(name)) row.packages = [...(row.packages ?? []), name];
+      row.provider = 'Modules › Packages › ' + row.packages.join(' / ');
       if (row.onlyEngine === 'xelatex') {
         row.status = 'editable';
         for (const arg of row.parameters) {
@@ -359,6 +360,14 @@ function addPackageCoverage(entries) {
     const row = add(entry(use(provider), 'unverified', null, {category: 'math'}));
     row.sourceSensitive = commands.all ?? commands;
   }
+  for (const key of ['mintinline', 'mint', 'lstinline']) {
+    const minted = key !== 'lstinline';
+    const args = [parameter('[options]', 'module')];
+    if (minted) args.push(parameter('{language}', 'module'));
+    args.push(parameter('|code|', 'module', {en: 'Original delimiter or braces', zh: '保留原分隔符或花括号'}));
+    add(command(key, 'module', args, {category: 'document', provider: 'Modules › Objects › Code',
+      packages: minted ? ['minted', 'minted2'] : ['listings']}));
+  }
   const columns = {category: 'document', packages: ['multicol'], provider: 'Layout'};
   for (const name of ['multicols', 'multicols*']) {
     add(entry(env(name), 'editable', [
@@ -401,6 +410,14 @@ function addPackageCoverage(entries) {
     const row = indexed.get(env(name));
     const packages = BLOCK_3E_ENVIRONMENT_INFO.get(name)?.packages;
     if (row && packages) row.packages = packages;
+    if (row && name === 'minted') {
+      row.parameters = [
+        parameter('[options]', 'module'), parameter('{language}', 'module'),
+        parameter('…', 'editable', {zh: '原位编辑代码正文', en: 'Edit code in place'}),
+      ];
+      row.en = 'Edit a closed listing in place with one active provider and a literal language. Final highlighting depends on the native toolchain.';
+      row.zh = '仅有一个生效的宏包且语言名明确时，可原位编辑闭合代码块。最终高亮取决于原生编译工具。';
+    }
   }
   // Also link definitions and term editors when the search is a pasted load.
   for (const row of entries) {

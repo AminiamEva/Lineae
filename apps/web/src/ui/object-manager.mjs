@@ -354,7 +354,7 @@ function argumentPanel(form,{definition,fields}){
 
 function listingPanel(form,record){
   const {command,fields}=record;
-  const provider=command==='lstlisting'?'listings':command==='minted'?'minted':'fancyvrb';
+  const provider=command.startsWith('lst')?'listings':command.startsWith('mint')?'minted':'fancyvrb';
   const body=fields.at(-1);
   const controls=fields.slice(0,-1).map(field=>field.lexer||field.fixed?ordinary(field,field.label,{readOnly:field.fixed}):
     options(field,packageSettings[provider].choices));
@@ -441,10 +441,12 @@ function objects(view,session,id,glyph,drawingAction){
   }
   function draw(){
     if(define)define.hidden=records.some(record=>record.command===setup[1]);
-    const items=records.filter(record=>[record.command,record.label,record.source].some(value=>value.toLowerCase().includes(query)));
+    const items=records.filter(record=>[record.command,record.label,record.source,record.definition?.origin??''].some(value=>value.toLowerCase().includes(query)));
     list.replaceChildren(...items.map(record=>{
       const {line}=session.location(record.from);
-      return choiceRow(titleOf(record),t('第 '+line+' 行','Line '+line),
+      const origin=record.definition?.origin;
+      const prefix=origin?.endsWith('.sty')?origin+' · ':'';
+      return choiceRow(titleOf(record),prefix+t('第 '+line+' 行','Line '+line),
         ()=>select(record),{active:record===current,glyph});
     }));
     if(!items.length)list.append(empty(['此视图没有对象。','No objects in this view.']));

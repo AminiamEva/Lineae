@@ -433,6 +433,15 @@ const LanguageCodeBlock = withoutModShortcuts(CodeBlock).extend({
     if (language) attributes['data-language'] = language;
     const listing = node.attrs.listingSource ? codeListing(node.attrs.listingSource) : null;
     const profile = node.attrs.listingProfile;
+    if (profile?.kind === 'minted') {
+      attributes['data-tex-listing'] = profile.provider.package;
+      attributes['data-tex-listing-language'] = language;
+      const layout = profile.layout;
+      attributes['data-tex-listing-numbers'] = layout.numbers;
+      attributes['data-tex-listing-frame'] = layout.frame;
+      const style = 'tab-size:' + layout.tabsize + ';white-space:' + (layout.breaklines ? 'pre-wrap' : 'pre');
+      attributes.style = attributes.style ? attributes.style + ';' + style : style;
+    }
     if (profile?.kind === 'fancyvrb' || profile?.kind === 'verbatim' || listing?.profile?.kind === 'verbatim') {
       attributes['data-tex-literal'] = profile?.environment ?? profile?.literalType ??
         listing?.environment ?? (profile?.star || listing?.profile?.star ? 'verbatim*' : 'verbatim');
@@ -668,7 +677,7 @@ const Raw = Node.create({
       if(!name)return null;
       const preamble=editor.state.doc.attrs.layoutPreamble??documentParts.start;
       const environment=/^\\begin\{([^{}]+)\}/.exec(original)?.[1];
-      const command=environment?staticArgumentEnvironment(preamble,environment):staticMacroCommands(preamble).get(name);
+      const command=environment?staticArgumentEnvironment(preamble,environment):staticMacroCommands(preamble,currentEnvironmentDefinitions).get(name);
       const call=command&&commandArguments(original,command);
       return call?.slots.length?{source:original,command,call}:null;
     };
@@ -3409,11 +3418,7 @@ function load(text, markSaved = true, preserveSourceHistory = false,
   documentParts=parsed;
   const environmentDefinitions=activeEngine!=='pdflatex'?loadEnvironmentDefinitions(context,{
     engine:activeEngine,
-    readFile:path=>{
-      const file=projectExplorer?.model?.files?.get(path);
-      if(!file||file.missing)return null;
-      return file.draft??(file.bytes&&new TextDecoder('utf-8',{fatal:true}).decode(file.bytes));
-    },
+    readFile:projectDefinitionSource,
   }):{packages:[],definitions:new Map(),commands:new Map(),theorems:new Map()};
   currentEnvironmentDefinitions=environmentDefinitions;
   const acronymContext=isUnicodeLatex(activeEngine)
@@ -3430,7 +3435,7 @@ function load(text, markSaved = true, preserveSourceHistory = false,
     attrs.pageFurniture.clock=previous.pageFurniture.clock;
   let target=richState?.doc;
   if(!target){
-    const macroCommands=staticMacroCommands(context);
+    const macroCommands=staticMacroCommands(context,environmentDefinitions);
     const bodyTitle=bodyTitleFields(parsed);
     const content=parsed.blocks.flatMap(block=>{
       const nodes=importEditorBlocks(block,{documentClass,environmentDefinitions,engine:activeEngine,colors,macroCommands,bodyTitle,
@@ -6242,7 +6247,7 @@ function rawSourceBlockAt(position) {
   if (text.slice(base,base+block.raw.length)!==block.raw) return;
   const options={engine:activeEngine,environmentDefinitions:currentEnvironmentDefinitions,
     documentClass:documentClassFromSource(doc.attrs.layoutPreamble??''),colors:block.colors,
-    macroCommands:staticMacroCommands(doc.attrs.layoutPreamble??documentParts.start)};
+    macroCommands:staticMacroCommands(doc.attrs.layoutPreamble??documentParts.start,currentEnvironmentDefinitions)};
   let offset=base, raw=block.raw, group=block;
   if(node.isInline){
     if(block.count!==1 || at.depth!==depth+1)return;
@@ -8519,6 +8524,12 @@ function moduleDrawing(context,record){
     if(matches.length===1)return matches[0];
   }
 }
+function projectDefinitionSource(path){
+  const file=projectExplorer?.model?.files?.get(path);
+  if(!file||file.missing)return null;
+  return file.draft??(file.bytes&&new TextDecoder('utf-8',{fatal:true}).decode(file.bytes));
+}
+
 const documentModuleSource={
   read(){
     const project=projectExplorer?.model;
@@ -8528,6 +8539,7 @@ const documentModuleSource={
       generation:documentGeneration,
       path:file?.path??filename,
       fragment:Boolean(project&&projectFileKind==='tex'),
+      readFile:project?projectDefinitionSource:undefined,
       engine:activeEngine,
       assets:project?[...project.files.values()].filter(item=>!item.missing).map(item=>item.path):projectAssets().map(([path])=>path),
     };

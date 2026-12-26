@@ -10,7 +10,7 @@ The [searchable list](https://lineae.aminiam.com/en/docs/supported-commands/) se
 
 ### Packages in the index
 
-Modules → Packages manages literal loads, options and grouped declarations. The first ten groups have individual [source round-trip cases](../tests/fixtures/common-package-specimens.mjs). The additional reference group has [separate reference acceptance records](../tests/fixtures/xelatex-3a/acceptance.json). Treat this as a working inventory. Package prevalence varies by document class and field.
+Modules → Packages manages literal loads, options and grouped declarations. The 178 entries in the first ten groups have individual [source round-trip cases](../tests/fixtures/common-package-specimens.mjs). Reference packages also have [separate acceptance records](../tests/fixtures/xelatex-3a/acceptance.json). Treat this as a working inventory. Package prevalence varies by document class and field.
 
 | Area | Package names |
 | --- | --- |
@@ -20,14 +20,17 @@ Modules → Packages manages literal loads, options and grouped declarations. Th
 | Figures | `graphicx`, `float`, `caption`, `subcaption`, `wrapfig`, `svg`, `adjustbox`, `rotating`, `graphics`, `fr-fancy` |
 | Tables | `booktabs`, `array`, `tabularx`, `longtable`, `multirow`, `makecell`, `threeparttable`, `colortbl`, `xltabular`, `tabularray`, `diagbox`, `fr-longtable` |
 | Graphics | `tikz`, `pgfplots`, `circuitikz`, `tikz-cd`, `chemfig`, `mhchem` |
-| References | `hyperref`, `cleveref`, `biblatex`, `natbib`, `xurl`, `bookmark`, `xr`, `csquotes`, `cite`, `url`, `nameref`, `varioref` |
+| References | `hyperref`, `cleveref`, `biblatex`, `natbib`, `xurl`, `bookmark`, `xr`, `csquotes`, `cite`, `url`, `nameref`, `varioref`, `biblatex-chicago`, `amsrefs`, `index`, `jurabib`, `europasscv-bibliography`, `hicite` |
 | Code | `listings`, `minted`, `minted2`, `algorithm2e`, `algorithmicx`, `algorithm`, `algpseudocode`, `fancyvrb`, `verbatim`, `upquote`, `fancyvrb-ex` |
 | Long documents | `makeidx`, `appendix`, `imakeidx`, `glossaries`, `glossaries-extra`, `nomencl`, `acronym`, `acro`, `subfiles` |
 | Other | `xcolor`, `enumitem`, `tcolorbox`, `mdframed`, `ulem`, `pdfpages`, `xparse`, `etoolbox`, `color`, `enumerate`, `comment`, `lipsum`, `framed`, `blindtext`, `calc`, `ifthen`, `xspace`, `todonotes`, `soul`, `authblk`, `orcidlink`, `contract`, `rsphrase`, `hpstatement` |
-| Additional reference acceptance cases | `biblatex-chicago`, `amsrefs`, `index`, `jurabib`, `europasscv-bibliography`, `hicite` |
 | Additional audit inputs | `deslides`, `present`, `ibltext`, `presentation`, `syllabus`, `programsp`, `mathe`, `pbsifont` |
 
 The additional audit inputs come from the [document](../tests/fixtures/xelatex-3b/acceptance.json), [code](../tests/fixtures/xelatex-3e/acceptance.json) and [scientific](../tests/fixtures/xelatex-3f/acceptance.json) cases. An audit ID identifies a case even when its package was unavailable. The web list also indexes [package-sensitive names](../apps/web/latex/scientific-commands.mjs). These names flag potential changes to a symbol or macro. They confer no editing or rendering guarantee.
+
+### Project packages
+
+In a project, open Modules → Packages → Load package → Project to choose a top-level `.sty` file. For an active package, Objects → Arguments can edit literal command calls and environment opening arguments when the project supplies an unambiguous static signature. The call retains its spelling, optional arguments and environment body. Edit the definition in the style file itself. Missing files, conditional definitions and ambiguous signatures stay in Source. A matching file name alone cannot establish what a package implements.
 
 ### Package settings and definitions
 
@@ -35,7 +38,7 @@ Open Modules → Packages and select a loaded package. Load options affect the e
 
 Choose **Disable** to comment out an isolated `\usepackage` or `\RequirePackage` declaration. Reopen Packages and choose **Enable** to restore it. For a grouped declaration, **Disable group** applies to every name on the statement. Use **Remove package** to remove just the selected name. Conditional declarations and lines shared with another command stay in Source for this operation.
 
-The load options for `eurosym`, `old-arrows`, `amsmath`, `physics`, `fullpage`, `ulem`, `graphics`, `graphicx`, `pdfpages`, `units`, `nicefrac`, `esint` and `eucal` have selectors for mutually exclusive flags. Default removes the explicit flag. If the document contains conflicting choices, both remain visible in the editable rows.
+The load options for `biblatex-chicago`, `amsrefs`, `hicite`, `eurosym`, `old-arrows`, `amsmath`, `physics`, `fullpage`, `ulem`, `graphics`, `graphicx`, `pdfpages`, `units`, `nicefrac`, `esint` and `eucal` have selectors for mutually exclusive flags. Default removes the explicit flag. If the document contains conflicting choices, both remain visible in the editable rows.
 
 `fullpage` 1.1 has two margin settings (`in`, `cm`) and four page styles (`plain`, `empty`, `headings`, `myheadings`). [Page layout tests](../tests/geometry-and-environments.test.mjs) cover the default and all combinations on article pages, forwarded options and selected book and report layouts. Package options apply at the first load. Later explicit register assignments can change the text area.
 
@@ -47,7 +50,7 @@ The load options for `eurosym`, `old-arrows`, `amsmath`, `physics`, `fullpage`, 
 | `enumitem` | `\setlist` | List spacing and indentation |
 | `listings` | `\lstset` | Code listings |
 | `fancyvrb` | `\fvset` | Verbatim text |
-| `minted` | `\setminted` | Highlighted code |
+| `minted`, `minted2` | `\setminted` | Highlighted code |
 | `tikz` | `\usetikzlibrary` | TikZ libraries |
 | `pgfplots` | `\usepgfplotslibrary` | Plot libraries |
 | `tcolorbox` | `\tcbuselibrary` | Box libraries |
@@ -67,6 +70,10 @@ The load options for `eurosym`, `old-arrows`, `amsmath`, `physics`, `fullpage`, 
 | `hyperref` | `\hypersetup` | Links and PDF properties |
 | `bookmark` | `\bookmarksetup` | PDF bookmarks |
 | `biblatex` | `\ExecuteBibliographyOptions` | Bibliography and citations |
+| `biblatex-chicago` | `\ExecuteBibliographyOptions` | DOI and URL visibility |
+| `jurabib` | `\jurabibsetup` | Legal citation formatting |
+| `index` | `\newindex` | Index key, page counter, file extensions and title |
+| `europasscv-bibliography` | `\ecvbibhighlight` | Author name and initials in an `europasscv` document with `biblatex` |
 | `natbib` | `\setcitestyle` | Citation punctuation |
 | `microtype` | `\microtypesetup` | Microtypography |
 | `fontspec` | `\defaultfontfeatures` | Default font features |
@@ -180,7 +187,7 @@ For `multicol`, Layout changes the column count in `multicols` and `multicols*` 
 
 ### Module fields
 
-For a code listing choose Objects → Code. Edit the body, language (minted) or listing options separately. Ctrl/Cmd+Enter applies one document change. This editor never runs the code. XeLaTeX still keeps minted as a Raw object in the document.
+For a code listing choose Objects → Code. Edit the body, language (minted) or listing options separately. Ctrl/Cmd+Enter applies one document change. This editor never runs the code. XeLaTeX and LuaLaTeX allow typing directly in the body when one provider owns the listing. Local highlighting is an editing aid. Final colors and escapes depend on native compilation. In Objects → Code, edit `\mintinline`, `\mint`, `\lstinline` with the original delimiters or braces.
 
 These are the command and environment shapes read by document modules. Some fields are available only on existing objects. The table describes access to source ranges. It makes no claim about every value, variant or rendered effect. For the interaction model see [Module design](MODULE_DESIGN.md).
 
@@ -213,7 +220,7 @@ Use Definitions → Commands for local macros, Definitions → Terms for glossar
 ### Boundaries
 
 - The XeLaTeX and LuaLaTeX profiles share document operations. Engine-specific fonts, language stacks, drivers, output routines and external tools still affect the result. `xeCJK` requires XeLaTeX.
-- `minted` may need a prepared cache or a configured highlighter. The Xe editor preserves its source block. SVG conversion, bibliography backends, index generation and glossary generation require their own assets or tools.
+- `minted` may need a prepared cache or a configured highlighter. Ambiguous, redefined or malformed listings keep their source editor. SVG conversion, bibliography backends, index generation and glossary generation require their own assets or tools.
 - A plot data table or circuit component editor covers the structures it recognizes. Arbitrary TikZ programs, package internals, conditionals and redefinitions are outside that guarantee. Complex object fields remain available in source.
 - See [the editing contract](EDITING_FEATURE_CONTRACT.md) for fallback behavior and operations that must survive changes.
 

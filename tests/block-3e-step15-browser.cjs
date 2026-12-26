@@ -76,6 +76,31 @@ async function loadFile(page, name) {
   return source;
 }
 
+async function editMinted(page, provider, marker) {
+  const code = page.locator('.ProseMirror pre[data-tex-listing=' + provider + ']');
+  await code.waitFor();
+  const body = await code.textContent();
+  assert.ok(body.includes(marker));
+  await code.evaluate((pre, marker) => {
+    const editor = pre.closest('.ProseMirror').editor;
+    editor.state.doc.descendants((node, pos) => {
+      if(node.type.name !== 'codeBlock' || !node.textContent.includes(marker))return;
+      editor.commands.setTextSelection(pos + 1 + node.textContent.indexOf(marker) + marker.length);
+    });
+    editor.view.focus();
+  },marker);
+  await page.keyboard.insertText('!');
+  const edited = body.replace(marker,marker+'!');
+  assert.equal(await code.textContent(),edited);
+  await page.keyboard.press('ControlOrMeta+z');
+  assert.equal(await code.textContent(),body);
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  assert.equal(await code.textContent(),edited);
+  await page.keyboard.press('ControlOrMeta+z');
+  assert.equal(await code.textContent(),body);
+  return body;
+}
+
 async function verifyRawDocument(page, {name, expectedRaw, marker, targets, expectedTypes = []}) {
   const source = await loadFile(page, name);
   await page.waitForFunction(([count, marker]) =>
@@ -91,7 +116,7 @@ async function verifyRawDocument(page, {name, expectedRaw, marker, targets, expe
   }
   const types = await page.locator('.ProseMirror').evaluate(element =>
     element.editor.getJSON().content.map(node => node.type));
-  assert.equal(types.includes('codeBlock'), false, `${name} Raw IDs never become codeBlock`);
+  assert.equal(types.includes('codeBlock'), expectedTypes.includes('codeBlock'), `${name} only provider-backed listings become codeBlock`);
   for (const type of expectedTypes) assert.ok(types.includes(type), `${name} ${type}`);
   for (const sourceText of sources) assert.ok(source.includes(sourceText.trim()),
     `${name} Raw source bytes match fixture`);
@@ -187,17 +212,18 @@ module.exports = async function test(context, url) {
     });
 
     await verifyRawDocument(page, {
-      name: 'raw-matrix.tex', expectedRaw: 19, marker: 'Before.',
+      name: 'raw-matrix.tex', expectedRaw: 18, marker: 'Before.',
       targets: [
         ['ID:E364', 'ID:E364!'], ['ID:E536', 'ID:E536!'], ['ID:E134', 'ID:E134!'],
         ['ID:E381', 'ID:E381!'], ['ID:E682', 'ID:E682!'], ['ID:E711', 'ID:E711!'],
         ['ID:E725', 'ID:E725!'], ['ID:E733', 'ID:E733!'], ['ID:E748', 'ID:E748!'],
-        ['ID:E754', 'ID:E754!'], ['ID:P079', 'ID:P079!'], ['ID:E658', 'ID:E658!'],
+        ['ID:E754', 'ID:E754!'], ['ID:E658', 'ID:E658!'],
         ['ID:E773', 'ID:E773!'], ['ID:E793', 'ID:E793!'],
         ['ID:P415-Example', 'ID:P415-Example!'],
       ],
-      expectedTypes: ['paragraph'],
+      expectedTypes: ['paragraph','codeBlock'],
     });
+    const mintedBody = await editMinted(page,'minted','ID:P079');
     assert.ok((await page.locator('.ProseMirror').textContent()).includes('After.'));
     assert.ok((await page.locator('.ProseMirror').textContent()).includes('globalThis.__lineaeStep15JsExecuted'));
     assert.equal(await page.evaluate(() => globalThis.__lineaeStep15JsExecuted ?? null), null,
@@ -212,7 +238,8 @@ module.exports = async function test(context, url) {
       editor.view.dispatch(editor.state.tr.insertText(' edited', at + 6));
     });
     const afterProse = await rawSources(page);
-    assert.equal(afterProse.length, 19);
+    assert.equal(afterProse.length, 18);
+    assert.equal(await page.locator('.ProseMirror pre[data-tex-listing=minted]').textContent(),mintedBody);
     await page.evaluate(() => document.querySelector('.ProseMirror').editor.chain().focus().undo().run());
     await page.waitForFunction(() => document.querySelector('.ProseMirror')?.editor.getJSON()
       .content.some(node => node.type === 'paragraph' &&
@@ -223,11 +250,8 @@ module.exports = async function test(context, url) {
       targets: [['E163 中文', 'E163! 中文']],
       expectedTypes: ['paragraph'],
     });
-    await verifyRawDocument(page, {
-      name: 'raw-minted2.tex', expectedRaw: 1, marker: 'MARKP939',
-      targets: [['P939 中文', 'P939! 中文']],
-      expectedTypes: ['paragraph'],
-    });
+    const legacy = await loadFile(page, 'raw-minted2.tex');
+    assert.ok(legacy.includes(await editMinted(page,'minted2','P939')));
     await verifyRawDocument(page, {
       name: 'p980-programsp.tex', expectedRaw: 1, marker: 'MARKP980',
       targets: [['P980 中文', 'P980! 中文']],
@@ -268,7 +292,7 @@ if (require.main === module) {
         viewport: {width: 1400, height: 1000}, locale: 'zh-CN', acceptDownloads: true,
       });
       await module.exports(context, `http://127.0.0.1:${server.address().port}`);
-      console.log('PASS Step 15 browser: all Raw IDs source-faithful edit/undo/redo and zero side effects');
+      console.log('PASS Step 15 browser: Raw and minted source-faithful edit/undo/redo and zero side effects');
       await context.close();
     } finally {
       await browser.close();

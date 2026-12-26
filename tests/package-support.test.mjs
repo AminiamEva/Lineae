@@ -36,7 +36,96 @@ test('inline algorithm closes leave the next paragraph outside the opaque block'
   assert.deepEqual(parseDocument(source).blocks,[nested,'\n\n','Next.\n']);
 });
 
-test('minted keeps opaque code, options and CRLF; XeLaTeX definitions keep Raw',()=>{
+test('project package signatures stay local and never target offsets in the main file',()=>{
+  const style=['\\ProvidesPackage{localnotes}',
+    '\\newcommand{\\mynorm}[1]{\\left|#1\\right|}',
+    '\\NewDocumentCommand{\\aside}{O{Hint} m}{#1: #2}',
+    '\\newenvironment{noteBox}[2][Note]{#1 #2}{}',
+    '\\iffalse\\newcommand{\\hidden}[1]{#1}\\fi',
+    '\\endinput','\\newcommand{\\ignored}[1]{#1}'].join('\n');
+  const load='\\usepackage{localnotes}';
+  const text=['\\documentclass{article}',load,'\\begin{document}',
+    '\\begin{noteBox}[A]{Title}','Body $\\mynorm{x+y}$ and \\aside{result}.',
+    '\\end{noteBox}','\\hidden{x}\\ignored{y}','\\end{document}'].join('\r\n');
+  const id='argument-manager';
+  const open=(text,source,engine)=>documentModule({read:()=>({
+    text,engine,readFile:path=>path==='localnotes.sty'?source:null,
+  })});
+  for(const engine of ['xelatex','lualatex']){
+    const session=open(text,style,engine);
+    const records=session.records(id);
+    assert.deepEqual(records.map(row=>row.source),['\\begin{noteBox}[A]{Title}','\\mynorm{x+y}','\\aside{result}']);
+    for(const {definition} of records){
+      assert.equal(definition.origin,'localnotes.sty');
+      assert.equal(definition.from,undefined);
+    }
+    for(const [i,values,expected] of [
+      [0,[null,'New title'],'\\begin{noteBox}{New title}'],
+      [1,['z'],'\\mynorm{z}'],[2,['Proof','result'],'\\aside[Proof]{result}'],
+    ]){
+      const change=session.change(id,records[i],values);
+      assert.equal(text.slice(0,change.from)+change.insert+text.slice(change.to),text.replace(records[i].source,expected));
+    }
+    for(const disabled of ['%'+load,'\\iffalse'+load+'\\fi','{'+load+'}'])
+      assert.deepEqual(open(text.replace(load,disabled),style,engine).records(id),[]);
+    assert.deepEqual(open(text,null,engine).records(id),[]);
+    const duplicate='\\newenvironment{noteBox}[2][Note]{#1 #2}{}\n\\renewenvironment{noteBox}[2][Info]{#2}{}';
+    assert.deepEqual(open(text,duplicate,engine).records(id),[]);
+    const other='\\newcommand{\\mynorm}[2]{#1+#2}';
+    assert.deepEqual(open(text,other,engine).records(id),[]);
+    assert.equal(open(text,style,engine).records(id).length,3);
+  }
+});
+
+test('minted presentation respects general, language and local options in order',()=>{
+  const preamble=['\\documentclass{article}','\\usepackage{minted2}',
+    '\\setminted[python]{linenos,tabsize=4,firstnumber=5}',
+    '\\setminted{tabsize=8,frame=single,firstnumber=2}',
+    '\\setminted[java]{numbers=right}','\\iffalse\\setminted[python]{tabsize=2}\\fi'].join('\n');
+  const source='\\begin{minted}[breaklines,stepnumber=2,firstnumber=7]{python}\ntext\n\\end{minted}';
+  const environmentDefinitions=loadEnvironmentDefinitions(preamble);
+  for(const engine of ['xelatex','lualatex']){
+    const [node]=importBlocks(source,{engine,environmentDefinitions});
+    assert.deepEqual(node.attrs.listingProfile.layout,{
+      numbers:'left',tabsize:4,firstnumber:7,stepnumber:2,frame:'single',breaklines:true,
+    });
+    assert.equal(serialize(node).trimEnd(),source);
+  }
+});
+
+test('inline listings keep delimiters, opaque code and a single editable source range',()=>{
+  for(const [pkg,call] of [
+    ['minted','\\mintinline[breaklines]{python}|100% \\input{secret}|'],
+    ['minted2','\\mintinline{python}{100% \\input{secret}}'],
+    ['minted','\\mint{python}!100% \\input{secret}!'],
+    ['listings','\\lstinline[language=Python]|100% \\input{secret}|'],
+  ]){
+    const preamble='\\documentclass{article}\r\n\\usepackage{'+pkg+'}\r\n';
+    const body='Left '+call+' right.';
+    const text=preamble+'\\begin{document}\r\n'+body+'\r\n\\end{document}';
+    const session=documentModule({read:()=>({text})});
+    const id='listing-manager';
+    const [entry]=session.records(id);
+    assert.equal(entry.source,call);
+    assert.equal(entry.fields.at(-1).value,'100% \\input{secret}');
+    assert.equal(session.records('resource-manager').length,0);
+    const values=entry.fields.map(field=>field.value);
+    assert.equal(session.change(id,entry,values.with(-1,'x')).insert,call.replace('100% \\input{secret}','x'));
+    for(const unsafe of [call.at(-1)+'X','a\nb'])assert.throws(()=>session.change(id,entry,values.with(-1,unsafe)),/group/);
+    for(const engine of ['xelatex','lualatex']){
+      const [paragraph]=importBlocks(body,{engine,environmentDefinitions:loadEnvironmentDefinitions(preamble),macroCommands:staticMacroCommands(preamble)});
+      assert.equal(paragraph.content[1].attrs.label,'100% \\input{secret}');
+      assert.equal(serialize(paragraph).trimEnd(),body);
+    }
+    const load='\\usepackage{'+pkg+'}';
+    for(const replacement of ['', '{'+load+'}', '\\iffalse'+load+'\\fi']){
+      const missing=text.replace(load,replacement);
+      assert.equal(documentModule({read:()=>({text:missing})}).records(id).length,0);
+    }
+  }
+});
+
+test('minted keeps opaque code, options and CRLF; both profiles edit the body',()=>{
   const source='\\begin{minted}[linenos,escapeinside=||]{python}\r\nprint("{%}")\r\n\\end{minted}';
   const data=codeListing(source);
   assert.equal(data.language,'python');
@@ -47,10 +136,14 @@ test('minted keeps opaque code, options and CRLF; XeLaTeX definitions keep Raw',
   assert.equal(node.type,'codeBlock');
   assert.equal(serialize(node).trimEnd(),source);
   const definitions=loadEnvironmentDefinitions('\\documentclass{article}\n\\usepackage{minted}');
-  const [raw]=importBlocks(source,{engine:'xelatex',environmentDefinitions:definitions});
-  assert.equal(raw.type,'raw');
-  assert.equal(raw.attrs.source,source);
-  assert.equal(serialize(raw).trimEnd(),source);
+  for(const engine of ['xelatex','lualatex']){
+    const [code]=importBlocks(source,{engine,environmentDefinitions:definitions});
+    assert.equal(code.type,'codeBlock');
+    assert.equal(code.attrs.listingProfile.provider.package,'minted');
+    code.content[0].text='puts "new"';
+    code.attrs.language='ruby';
+    assert.equal(serialize(code).trimEnd(),source.replace('{python}','{ruby}').replace('print("{%}")','puts "new"'));
+  }
 });
 
 test('numeric macro projections preserve both authored occurrences after a neighboring formula edit',()=>{
@@ -526,12 +619,32 @@ test('source export respects the dependencies already loaded by pgfplots and xur
   assert.ok(resolvePackages(preamble,link).some(({name})=>name==='hyperref'));
 });
 
+test('reference package fields replace only the selected argument in a preamble',()=>{
+  for(const [name,command,slot,value,expected] of [
+    ['index','newindex',4,'Names','\\newindex{people}{pdx}{pnd}{Names}'],
+    ['europasscv-bibliography','ecvbibhighlight',0,'Chan','\\ecvbibhighlight{Chan}{Jane}{J.}'],
+    ['jurabib','jurabibsetup',0,'titleformat=commasep','\\jurabibsetup{titleformat=commasep}'],
+    ['biblatex-chicago','ExecuteBibliographyOptions',1,'url=false','\\ExecuteBibliographyOptions{url=false}'],
+  ]){
+    const {documentClass='article',before,opt,setup,body}=commonPackageSpecimens[name];
+    const text=['\\documentclass{'+documentClass+'}',before,
+      '\\usepackage'+(opt?'['+opt+']':'')+'{'+name+'}',setup+' % keep',
+      '\\begin{document}',body,'\\end{document}',''].filter(line=>line!==undefined).join('\r\n');
+    const session=documentModule({read:()=>({text})});
+    const id=packageSettings[name]?'package-settings':'package-definitions';
+    const record=session.records(id).find(record=>record.command===command);
+    const values=record.fields.map(item=>item.missing?null:item.value);
+    const {from,to,insert}=session.change(id,record,values.with(slot,value));
+    assert.equal(text.slice(0,from)+insert+text.slice(to),text.replace(setup,expected));
+  }
+});
+
 test('the common and specialized package samples retain their authored declarations and body', () => {
-  for(const [name,{before,opt,setup,body}] of Object.entries(commonPackageSpecimens)){
+  for(const [name,{documentClass='article',before,opt,setup,body}] of Object.entries(commonPackageSpecimens)){
     const declaration='\\usepackage'+(opt?'['+opt+']':'')+'{'+name+'}';
     for(const eol of ['\n','\r\n']){
       const authoredBody=body.replace(/\n/g,eol)+eol;
-      const start=['\\documentclass{article}',before,declaration+' % declared by the author',
+      const start=['\\documentclass{'+documentClass+'}',before,declaration+' % declared by the author',
         setup,'\\begin{document}'].filter(Boolean).join(eol)+eol;
       const source=start+authoredBody+'\\end{document}'+eol;
       assert.equal(exportDocument(parseDocument(source),authoredBody),source,name);

@@ -1,8 +1,8 @@
 import {commandArguments,commandParameterSlots,editCommandArguments} from './command-signature.mjs';
 import {moduleDeclarations,configurationModules} from './document-modules.mjs';
-import {parseEnvironmentDefinitions,staticMacroCommands} from './environment-definitions.mjs';
+import {loadEnvironmentDefinitions,parseEnvironmentDefinitions,staticMacroCommands} from './environment-definitions.mjs';
 import {packageDeclarations} from './packages.mjs';
-import {literalCaptureEnvironments,sourceStructure} from './source-structure.mjs';
+import {literalCaptureEnvironments,sourceStructure,staticCommands} from './source-structure.mjs';
 
 const definitions=configurationModules.find(item=>item.id==='package-definitions');
 const sizing=[
@@ -12,7 +12,7 @@ const sizing=[
 
 // Resolve at the declaration, never from a plausible-looking sequence of braces.
 function callDefinitions(preamble,parsed){
-  const commands=new Map(staticMacroCommands(preamble));
+  const commands=new Map(staticMacroCommands(preamble,parsed));
   if(!preamble.includes('\\DeclarePairedDelimiter'))return commands;
   const load=packageDeclarations(preamble).find(pkg=>pkg.name==='mathtools'&&!pkg.opaque);
   if(!load)return commands;
@@ -38,11 +38,22 @@ function callDefinitions(preamble,parsed){
   return commands;
 }
 
-export function argumentRecords(source,preamble,bodyEnd,opaque){
-  const parsed=parseEnvironmentDefinitions(preamble);
+export function argumentRecords(source,preamble,bodyEnd,opaque,context){
+  const parsed=context?.readFile?loadEnvironmentDefinitions(preamble,context):parseEnvironmentDefinitions(preamble);
   const commands=callDefinitions(preamble,parsed);
   const records=[];
-  if(!commands.size)return records;
+  if(!commands.size&&!parsed.definitions.size)return records;
+  const environments=new Map();
+  if(parsed.definitions.size){
+    const offsets=new Set([...staticCommands(preamble)].map(token=>token.index));
+    for(const [name,definition] of parsed.definitions){
+      if(definition.kind!=='environment'||definition.literal)continue;
+      if(definition.origin==='document'&&offsets.has(definition.from))
+        environments.set(name,{...definition,to:definition.from+definition.source.length});
+      else if(parsed.projectEnvironments?.get(name)===definition)
+        environments.set(name,{...definition,from:undefined,to:undefined});
+    }
+  }
   const literalEnvironments=literalCaptureEnvironments(parsed);
   let contractDepth=0;
   for(const token of sourceStructure(source,{groupMath:false,literalEnvironments})){
@@ -56,8 +67,12 @@ export function argumentRecords(source,preamble,bodyEnd,opaque){
       commands.delete(target);
       continue;
     }
-    if(token.kind!=='command')continue;
-    const name=token.value.slice(1),definition=commands.get(name);
+    if(/^\\(?:newenvironment|renewenvironment|provideenvironment|(?:New|Renew|Provide|Declare)DocumentEnvironment)$/.test(token.value))
+      environments.clear();
+    const environment=token.kind==='begin';
+    if(!environment&&(token.kind!=='command'||token.listing))continue;
+    const name=environment?token.value.slice(7,-1):token.value.slice(1);
+    const definition=environment?environments.get(name):commands.get(name);
     if(definition?.package==='contract'&&(contractDepth!==1||parsed.definitions.has('contract')))continue;
     if(!definition||['siunitx','mhchem'].includes(definition.package)||!commandParameterSlots(definition)?.length)continue;
     const call=commandArguments(source.slice(token.index,bodyEnd),definition,{requireEnd:false});
@@ -69,7 +84,7 @@ export function argumentRecords(source,preamble,bodyEnd,opaque){
     const fields=call.slots.map((slot,index)=>({...slot,from:token.index+slot.from,to:token.index+slot.to,
       label:slot.label??(slot.kind==='s'?['包含星号','Include star']:['参数 '+(index+1),'Argument '+(index+1)])}));
     records.push({from:token.index,to,source:source.slice(token.index,to),command:name,
-      label:'\\'+name,definition,call,fields});
+      label:token.value,definition,call,fields});
   }
   return records;
 }

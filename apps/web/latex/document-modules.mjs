@@ -27,7 +27,7 @@ const packageGroups=[
   [['图片','Figures'],'graphicx float caption subcaption wrapfig svg adjustbox rotating graphics fr-fancy'],
   [['表格','Tables'],'booktabs array tabularx longtable multirow makecell threeparttable colortbl xltabular tabularray diagbox fr-longtable'],
   [['绘图','Graphics'],'tikz pgfplots circuitikz tikz-cd chemfig mhchem'],
-  [['引用','References'],'hyperref cleveref biblatex natbib xurl bookmark xr csquotes cite url nameref varioref'],
+  [['引用','References'],'hyperref cleveref biblatex natbib xurl bookmark xr csquotes cite url nameref varioref biblatex-chicago amsrefs index jurabib europasscv-bibliography hicite'],
   [['代码','Code'],'listings minted minted2 algorithm2e algorithmicx algorithm algpseudocode fancyvrb verbatim upquote fancyvrb-ex'],
   [['长文档','Long documents'],'makeidx appendix imakeidx glossaries glossaries-extra nomencl acronym acro subfiles'],
   [['其他','Other'],'xcolor enumitem tcolorbox mdframed ulem pdfpages xparse etoolbox color enumerate comment lipsum framed blindtext calc ifthen xspace todonotes soul authblk orcidlink contract rsphrase hpstatement'],
@@ -39,6 +39,12 @@ export const packageCatalog=packageGroups.flatMap(([label,names])=>names.split('
 const delimiters=[field('required','左侧','Left delimiter'),field('required','右侧','Right delimiter')];
 const delimiterBody=code('定界符内的表达式','Delimited expression');
 export const packageDefinitions=[
+  {packages:['index'],command:'newindex',label:['分类索引','Named indexes'],
+    fields:[field('optional','页码计数器','Page counter'),field('required','索引键','Index key'),
+      field('required','原始扩展名','Raw extension'),field('required','排序后扩展名','Sorted extension'),
+      field('required','标题','Title')]},
+  {packages:['europasscv-bibliography'],command:'ecvbibhighlight',label:['突出作者','Highlight author'],singleton:true,
+    fields:[field('required','姓','Family name'),field('required','名','Given name'),field('required','缩写','Initials')]},
   {packages:['mathtext'],command:'DeclareTextMathSymbol',label:['文本与数学符号','Text and math symbols'],
     fields:[command,field('required','文本编码','Text encoding'),field('required','数学类别','Math class'),
       field('required','符号字体','Symbol font'),field('required','字符编号','Character slot')]},
@@ -276,7 +282,7 @@ export function moduleEnvironmentEnd(source,start,name){
 }
 function listingRecord(source,token,name,literalEnvironments){
   const from=token.index,config=!/^verbatim\*?$/.test(name);
-  const hasOptions=config&&/^[ \t]*\[/.test(source.slice(token.end));
+  const hasOptions=config&&(name==='minted'?source[trivia(source,token.end)]==='[':/^[ \t]*\[/.test(source.slice(token.end)));
   const named=name==='VerbatimOut'||name==='SaveVerbatim';
   const opening=literalEnvironmentOpening(source,from,name,{optional:Number(hasOptions),required:Number(named||name==='minted')});
   if(opening?.bodyStart==null)return null;
@@ -303,6 +309,15 @@ export function moduleDeclarations(preamble,descriptor,literalEnvironments){
   const tokens=descriptor.documentWide?sourceStructure(preamble,{groupMath:false,literalEnvironments}):staticCommands(preamble);
   const references=descriptor.id==='label-manager'?literalReferences(preamble):null;
   for(const token of tokens){
+    if(token.listing&&descriptor.id==='listing-manager'){
+      const {name,optionAt,options:range,lexer,from,to,end}=token.listing;
+      const item=(spec,span)=>({...spec,...span,value:preamble.slice(span.from,span.to)});
+      const fields=[range?item(options,range):{...options,from:optionAt,to:optionAt,value:'',missing:true}];
+      if(lexer)fields.push(item({...field('required','语言','Language'),lexer:true},lexer));
+      fields.push(item({...code('代码','Code'),kind:'environment',listing:true,allowEmpty:true},{from,to}));
+      records.push({from:token.index,to:end,command:name,label:name,fields,inlineListing:true,source:preamble.slice(token.index,end)});
+      continue;
+    }
     if(token.kind==='begin'&&descriptor.environments){
       const name=token.value.slice(7,-1);
       if(!descriptor.environments.has(name))continue;
@@ -364,7 +379,7 @@ function wrap(value,kind){
 }
 
 export function declarationEdit(preamble,descriptor,{record,command,values,remove=false,starred=record?.starred}){
-  if(!record?.environment&&!Object.hasOwn(descriptor.commands,command)||!record&&descriptor.bodyCommands?.has(command))throw new Error('command');
+  if(!record?.environment&&!record?.inlineListing&&!Object.hasOwn(descriptor.commands,command)||!record&&descriptor.bodyCommands?.has(command))throw new Error('command');
   if(record&&(record.readOnly||preamble.slice(record.from,record.to)!==record.source))throw new Error('stale');
   if(!remove&&/^(?:usepackage|RequirePackage|PassOptionsToPackage)$/.test(command)){
     const names=values[1].split(',').map(name=>name.trim());

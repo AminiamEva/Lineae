@@ -579,5 +579,32 @@ export const commonPackageSpecimens = {
   },
   "eufrak": {
     "body": "$\\EuFrak{g}+\\mathfrak{h}$"
+  },
+  "biblatex-chicago": {
+    "opt": "authordate",
+    "setup": "\\ExecuteBibliographyOptions{doi=false,url=true}",
+    "body": "Chicago author-date. \\printbibliography"
+  },
+  "amsrefs": {
+    "opt": "alphabetic",
+    "body": "\\begin{bibdiv}\n\\begin{biblist}\n\\bib{one}{book}{author={Doe, Jane},title={Geometry},date={2020}}\n\\end{biblist}\n\\end{bibdiv}"
+  },
+  "index": {
+    "setup": "\\newindex{people}{pdx}{pnd}{People}",
+    "body": "Ada Lovelace\\index[people]{Lovelace, Ada}."
+  },
+  "jurabib": {
+    "setup": "\\jurabibsetup{commabeforerest}",
+    "body": "Legal citation\\footcite{example}."
+  },
+  "europasscv-bibliography": {
+    "documentClass": "europasscv",
+    "before": "\\usepackage[backend=biber]{biblatex}",
+    "setup": "\\ecvbibhighlight{Doe}{Jane}{J.}",
+    "body": "Publications. \\printbiblist{shorthand}"
+  },
+  "hicite": {
+    "opt": "review",
+    "body": "\\section{Cases}\\hisectlabel{cases}Case history."
   }
 };

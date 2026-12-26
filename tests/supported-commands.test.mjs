@@ -128,6 +128,20 @@ test('package and command inventories track the editing registries without whole
     p => p.syntax === '[locale=DE]' && p.status === 'unverified' && !p.testedEngine));
 });
 
+test('both minted providers link to body, inline code, settings and file controls', () => {
+  for (const name of ['minted', 'minted2']) {
+    const owner = exact('\\usepackage{' + name + '}');
+    assert.equal(owner.status, 'partial');
+    for (const key of ['begin{minted}', 'mintinline', 'mint', 'setminted', 'inputminted']) {
+      assert.ok(owner.related.includes(key), name + ' ' + key);
+      assert.ok(exact('\\' + key).packages.includes(name));
+    }
+  }
+  const block = exact('\\begin{minted}');
+  assert.deepEqual(block.parameters.map(arg => arg.status), ['module', 'module', 'editable']);
+  assert.deepEqual(exact('\\lstinline').packages, ['listings']);
+});
+
 test('grouped package searches return each load once and link the relevant definition editors', () => {
   const records = searchSupportedCommands('\\RequirePackage{mathtools, xparse, mathtools}', supplement);
   assert.deepEqual(records.filter(item => item.match === 'exact').map(({command}) => command.syntax),

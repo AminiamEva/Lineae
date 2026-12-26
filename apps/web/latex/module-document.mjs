@@ -1,4 +1,4 @@
-import {parseEnvironmentDefinitions,staticMacroCommands} from './environment-definitions.mjs';
+import {loadEnvironmentDefinitions,staticMacroCommands} from './environment-definitions.mjs';
 import {parseDocument} from './document.mjs';
 import {configurationModules,declarationEdit,moduleDeclarations} from './document-modules.mjs';
 import {eolAt} from './eol.mjs';
@@ -65,24 +65,27 @@ export function documentModule(bridge,dialog){
       const source=descriptor.documentWide?(session.editable?session.text:''):session.preamble;
       if(descriptor.documentWide)opaque??=maskOpaqueSource(source);
       if(id==='argument-manager'){
-        const entries=session.full?argumentRecords(source,session.preamble,source.length-parsed.end.length,opaque):[];
+        const entries=session.full?argumentRecords(source,session.preamble,source.length-parsed.end.length,opaque,context):[];
         cache.set(id,entries);
         return entries;
       }
       const examples=descriptor.documentWide&&session.preamble.includes('fancyvrb-ex');
-      const loaded=(id==='listing-manager'||examples)&&session.full?parseEnvironmentDefinitions(session.preamble):null;
+      const loaded=(id==='listing-manager'||examples)&&session.full?loadEnvironmentDefinitions(session.preamble,context):null;
       const literal=loaded&&literalCaptureEnvironments(loaded),providers=loaded&&activePackageNames(loaded);
-      const macros=id==='scientific-manager'&&session.full?staticMacroCommands(session.preamble):null;
-      const declarations=macros?new Set([...staticCommands(session.preamble)].map(token=>token.index)):null;
+      const macros=(id==='scientific-manager'||id==='listing-manager')&&session.full?staticMacroCommands(session.preamble,loaded):null;
+      const declarations=macros&&id==='scientific-manager'?new Set([...staticCommands(session.preamble)].map(token=>token.index)):null;
       const captures=examples&&providers?.has('fancyvrb-ex')?literal:undefined;
       const entries=moduleDeclarations(source,descriptor,captures).filter(record=>{
         if(descriptor.documentWide&&source[record.from]!==opaque[record.from])return false;
+        if(record.inlineListing)return Boolean(record.from>=session.preamble.length&&macros?.get(record.command)?.literalCode);
         if(id==='listing-manager'&&literal){
+          if(record.command==='minted'&&providers.has('minted')===providers.has('minted2'))return false;
           // Opaque capture also covers unresolved and side-effect environments.
           // Require a real provider before exposing their body as literal code.
           const info=literal.get(record.command);
           if(!info||loaded.definitions.has(record.command)||!info.kernel&&!info.packages?.some(pkg=>providers.has(pkg)))return false;
         }
+        if(id==='listing-manager')return true;
         if(macros&&record.from<session.preamble.length&&!declarations.has(record.from))return false;
         if(macros&&descriptor.bodyCommands.has(record.command)&&
           !['siunitx','mhchem'].includes(macros.get(record.command)?.package))return false;

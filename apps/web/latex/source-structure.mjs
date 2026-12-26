@@ -394,6 +394,36 @@ export function groupEnd(source, index) {
   return -1;
 }
 
+// An inline lexer consumes TeX-looking text literally, including % and \input.
+// Retain offsets so the code editor can replace just the body or lexer name.
+export function inlineListingAt(source, index = 0) {
+  const name = /^\\(mintinline|mint|lstinline)(?![A-Za-z@])/.exec(source.slice(index))?.[1];
+  if (!name) return null;
+  let at = index + name.length + 1;
+  const optionAt = at;
+  at = skipTrivia(source, at);
+  let options = null;
+  if (source[at] === '[') {
+    const end = groupEnd(source, at);
+    if (end < 0) return null;
+    options = {from: at + 1, to: end - 1};
+    at = skipTrivia(source, end);
+  }
+  let lexer = null;
+  if (name !== 'lstinline') {
+    const language = /^\{[A-Za-z0-9+_.#-]+\}/.exec(source.slice(at));
+    if (!language) return null;
+    lexer = {from: at + 1, to: at + language[0].length - 1};
+    at = skipTrivia(source, lexer.to + 1);
+  }
+  const delimiter = source[at];
+  if (!delimiter || /[\\}\s]/.test(delimiter)) return null;
+  const from = at + 1;
+  const to = delimiter === '{' ? literalArgumentEnd(source, at) - 1 : source.indexOf(delimiter, from);
+  if (to < from || /[\r\n]/.test(source.slice(at, to))) return null;
+  return {name, optionAt, options, lexer, from, to, end: to + 1};
+}
+
 export function literalArgumentEnd(source,index) {
   let cursor=skipTrivia(source,index);
   if(source[cursor]!=='{')return -1;
@@ -444,6 +474,14 @@ export function* sourceStructure(source, {groupMath = true, commentEnvironments,
       continue;
     }
     if (value.startsWith('%')) continue;
+    if (/^\\(?:mintinline|mint|lstinline)$/.test(value)) {
+      const listing = inlineListingAt(source, index);
+      if (listing) {
+        pattern.lastIndex = listing.end;
+        yield {kind:'command', index, value, end:listing.end, listing, topLevel:!broken && !groups && !environments.length};
+        continue;
+      }
+    }
     // \url and \href read their arguments verbatim: a literal % is not a
     // comment and braces inside the URL must not disturb the outer structure.
     if (/^\\(?:url|href)$/.test(value)) {

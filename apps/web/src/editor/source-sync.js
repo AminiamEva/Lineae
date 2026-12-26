@@ -317,13 +317,13 @@ function projectBlocks(text, doc, options) {
     /\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{[^}]*\b(?:acronym|acro)\b/.test(parsed.start);
   const glossarySource = /\\(?:newglossaryentry|newacronym|printglossaries|printglossary|gls(?:pl|desc|name|add|reset|unset|resetall|addall)?|Gls(?:pl|desc|name)?|acr(?:short|long|full)(?:pl)?)(?![A-Za-z])|\\begin\{theglossary\}/.test(text) ||
     /\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{[^}]*\bglossaries(?:-extra)?\b/.test(parsed.start);
-  const listingSource=/\\begin\{lstlisting\}|\\begin\{(?:lcode|computercode|lstcode|lstoutput)\}|\\lstset\b|\\lstdefinestyle\b|\\lstdefinelanguage\b|\\begin\{(?:Verbatim\*?|BVerbatim\*?|LVerbatim\*?)\}|\\DefineVerbatimEnvironment\b|\\RecustomVerbatimEnvironment\b|\\fvset\b|\\usepackage(?:\[[^\]]*\])?\{[^}]*\bfancyvrb\b/.test(text);
+  const listingSource=/\\begin\{(?:lstlisting|minted)\}|\\begin\{(?:lcode|computercode|lstcode|lstoutput)\}|\\lstset\b|\\lstdefinestyle\b|\\lstdefinelanguage\b|\\begin\{(?:Verbatim\*?|BVerbatim\*?|LVerbatim\*?)\}|\\DefineVerbatimEnvironment\b|\\RecustomVerbatimEnvironment\b|\\fvset\b|\\usepackage(?:\[[^\]]*\])?\{[^}]*\bfancyvrb\b/.test(text);
   const algorithmSource=/\\begin\{algorithm\*?\}|\\begin\{algorithmic\}|\\listofalgorithms(?![A-Za-z])|\\usepackage(?:\[[^\]]*\])?\{[^}]*\b(?:algorithmicx|algpseudocode|algorithmic)\b|\\algnewcommand(?![A-Za-z])/.test(text);
   const definitions=options?.environmentDefinitions ?? (styled||acronymSource||glossarySource||listingSource||algorithmSource?loadEnvironmentDefinitions(parsed.start,options?.readFile?{readFile:options.readFile}:undefined):null);
   const acronym=acronymSource?createAcronymContext(text,{preamble:parsed.start,environmentDefinitions:definitions}):null;
   const documentClass=options?.documentClass??/\\(?:documentclass|LoadClass)(?:\[[^\]]*\])?\{([^{}]+)\}/.exec(parsed.start)?.[1]?.trim().toLowerCase()??null;
   const glossary=glossarySource?createGlossaryContext(text,{preamble:parsed.start,environmentDefinitions:definitions,documentClass}):null;
-  const macroCommands=options?.macroCommands??staticMacroCommands(parsed.start);
+  const macroCommands=options?.macroCommands??staticMacroCommands(parsed.start,definitions);
   const bodyTitle=options?.bodyTitle??bodyTitleFields(parsed);
   const engine=options?.engine??(definitions?'xelatex':undefined);
   let colors=options?.colors??(definitions?colorContext(parsed.start,definitions.packages):null);

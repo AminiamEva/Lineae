@@ -79,7 +79,7 @@ export function commandArguments(source,command,{requireEnd=true}={}){
   const head=opening.length;
   if(!environment&&/[A-Za-z@]/.test(source[head]??''))return null;
   const close=environment?environmentEnd(source,0,command.name):null;
-  if(environment&&(!close||source.slice(close.end).trim()))return null;
+  if(environment&&(!close||requireEnd&&source.slice(close.end).trim()))return null;
   const slots=commandParameterSlots(command);
   if(!slots)return null;
   const result=[];

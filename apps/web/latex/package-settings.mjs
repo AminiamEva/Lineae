@@ -12,6 +12,20 @@ const graphics=[output,[['设置页面大小','Set page size'],[
   key('setpagesize','是','Yes'),key('nosetpagesize','否','No'),
 ]]];
 export const packageSwitches={
+  'biblatex-chicago':[[['引文体系','Citation system'],[
+    key('notes','注释与书目','Notes and bibliography'),key('authordate','作者与年份','Author and date'),
+    key('authordate-trad','传统作者年份','Traditional author and date'),
+    key('notes16','注释（第 16 版）','Notes (16th ed.)'),key('authordate16','作者年份（第 16 版）','Author and date (16th ed.)'),
+    key('authordate-trad16','传统作者年份（第 16 版）','Traditional author and date (16th ed.)'),
+  ]]],
+  amsrefs:[[['标签格式','Label format'],[
+    key('numeric','数字','Numeric'),key('alphabetic','字母','Alphabetic'),
+    key('shortalphabetic','短字母','Short alphabetic'),key('author-year','作者与年份','Author and year'),
+  ]]],
+  hicite:[[['文书格式','Document style'],[
+    key('review','法学评论','Law review'),key('journal','期刊','Journal'),
+    key('memo','备忘录','Memorandum'),key('brief','诉讼文书','Brief'),
+  ]]],
   eurosym:[
     [['符号位置','Symbol position'],[key('left','金额前','Before amount'),key('right','金额后','After amount')]],
     [['欧元符号','Euro symbol'],[key('official','标准','Official'),key('gen','合成','Generated'),
@@ -74,6 +88,14 @@ export const packageLibraries={
     names:['breakable','skins','theorems','listings','raster','fitting','hooks','xparse','documentation']},
 };
 
+const mintedDefaults=setting('setminted','高亮代码','Highlighted code',[
+    key('linenos','显示行号','Show line numbers'),breaklines,frame,key('style','配色方案','Highlight style','default'),
+    key('tabsize','制表位宽度','Tab size','4'),key('firstnumber','起始行号','First line number','1'),
+    key('firstline','首行','First line','1'),key('lastline','末行','Last line','10'),
+    key('escapeinside','转义符','Escape delimiters','||'),key('mathescape','数学转义','Math escape'),
+    key('autogobble','移除公共缩进','Remove common indentation'),
+  ]);
+
 export const packageSettings={
   hpstatement:setting('hpsetup','声明版本','Statement edition',[
     key('date','版本日期','Edition date','2021-01-01'),
@@ -100,10 +122,7 @@ export const packageSettings={
     key('showstringspaces','标记字符串空格','Mark string spaces','false'),
   ]),
   fancyvrb:setting('fvset','逐字文本','Verbatim text',[...code,key('fontsize','字号','Font size','\\small')]),
-  minted:setting('setminted','高亮代码','Highlighted code',[
-    key('linenos','显示行号','Show line numbers'),breaklines,frame,key('style','配色方案','Highlight style','default'),
-    key('autogobble','移除公共缩进','Remove common indentation'),
-  ]),
+  minted:mintedDefaults, minted2:mintedDefaults,
   tikz:setting('tikzset','绘图样式','Drawing styles',[
     key('every node/.style','节点样式','Node style','{draw,rounded corners}'),
     key('every path/.style','路径样式','Path style','{line width=0.6pt}'),
@@ -163,6 +182,12 @@ export const packageSettings={
     key('sorting','排序规则','Sort order','nyt'),key('maxnames','姓名上限','Maximum names','3'),
     key('minnames','截断后姓名数','Names after truncation','1'),key('doi','显示 DOI','Include DOI','true'),
     key('url','显示网址','Include URLs','true'),
+  ]),
+  'biblatex-chicago':setting('ExecuteBibliographyOptions','书目链接','Bibliography links',[
+    key('doi','显示 DOI','Include DOI','true'),key('url','显示网址','Include URLs','true'),
+  ]),
+  jurabib:setting('jurabibsetup','法律引文','Legal citations',[
+    key('commabeforerest','后注前加逗号','Comma before postnote'),key('titleformat','标题格式','Title format','commasep'),
   ]),
   natbib:setting('setcitestyle','引文标点','Citation punctuation',[
     key('numbers','数字编号','Numeric citations'),key('authoryear','作者与年份','Author and year'),

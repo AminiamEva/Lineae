@@ -1405,11 +1405,25 @@ export function parseEnvironmentDefinitions(source, {
 }
 
 let macroPreamble,macroCommands;
-export function staticMacroCommands(preamble){
+export function staticMacroCommands(preamble,definitions){
+  if(definitions?.projectCommands?.size && definitions.preamble===preamble){
+    // Only the document-only result is cached by preamble. Two projects can
+    // have identical loads and different .sty files.
+    const commands=new Map(staticMacroCommands(preamble));
+    for(const [name,command] of definitions.projectCommands){
+      if(definitions.commands.get(name)?.origin==='document')continue;
+      if(!command||commands.has(name))commands.delete(name);
+      else commands.set(name,command);
+    }
+    return commands;
+  }
   if(preamble===macroPreamble&&macroCommands)return macroCommands;
   macroPreamble=preamble;
   const parsed=parseEnvironmentDefinitions(preamble);
-  macroCommands=packageCommands(parsed.packages);
+  // A grouped or conditional load cannot grant a global editor signature.
+  macroCommands=packageCommands(effectiveEnvironmentPackages({
+    packages:parsed.packages,packageConfiguration:packageConfiguration(preamble),
+  }));
   if(macroCommands.get('num')?.package==='siunitx'&&/\[\s*=/.test(preamble)){
     const si=scientificPackageConfiguration(preamble).providers.find(item=>item.name==='siunitx');
     if(si?.referenceVersion?.startsWith('2.')){
@@ -1451,10 +1465,36 @@ export function loadEnvironmentDefinitions(source, {readFile = null, maxDepth = 
     enumitem: {setlists: [], lists: new Map(), setlistdepth: null},
     packageConfiguration: packageConfiguration(source, {engine}),
     graphics: graphicsConfigurations(source, {engine})};
+  const projectPackages = new Set(merged.packageConfiguration.packages.map(pkg=>pkg.name+'.sty'));
   const visited = new Set();
   let documentListingPreamble = '', loadedListingPreamble = '';
   const visit = (text, origin, depth) => {
     const parsed = parseEnvironmentDefinitions(text, {origin, readFile, depth});
+    if (projectPackages.has(origin)) {
+      // Offsets in a package must never target the main document. Ignore
+      // declarations after endinput and signatures hidden in conditionals.
+      const tokens = [...staticCommands(text)];
+      const stop = tokens.find(token=>token.value==='\\endinput')?.index ?? text.length;
+      const offsets = new Set(tokens.filter(token=>token.index<stop).map(token=>token.index));
+      for(const [name,entry] of parsed.definitions){
+        if(entry.kind!=='environment'||entry.literal||!offsets.has(entry.from))continue;
+        merged.projectEnvironments ??= new Map();
+        merged.projectEnvironments.set(name,entry.redefinition||merged.projectEnvironments.has(name)?null:entry);
+      }
+      const declarations = new Set(parsed.commandDeclarations);
+      const seen = new Set();
+      merged.projectCommands ??= new Map();
+      for(const command of declarations){
+        if(command.from>=stop)continue;
+        if(seen.has(command.name))merged.projectCommands.set(command.name,null);
+        seen.add(command.name);
+      }
+      for(const [name,command] of parsed.commands){
+        if(command.from>=stop)continue;
+        const unique = declarations.has(command) && offsets.has(command.from) && !merged.projectCommands.has(name);
+        merged.projectCommands.set(name,unique ? {...command,from:undefined,to:undefined} : null);
+      }
+    }
     if (parsed.listingPreamble) {
       if (origin === 'document') documentListingPreamble += parsed.listingPreamble;
       else loadedListingPreamble += parsed.listingPreamble;

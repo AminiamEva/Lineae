@@ -1153,7 +1153,8 @@ async function scenarioEditing(context, url) {
 
     const raw = [
       '\\documentclass{article}',
-      '\\usepackage{minted}',
+      // Conflicting providers must keep the complete source editor fallback.
+      '\\usepackage{minted,minted2}',
       '\\begin{document}',
       'Before.',
       '',

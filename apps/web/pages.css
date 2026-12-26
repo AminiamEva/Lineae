@@ -202,6 +202,14 @@ main { padding:125px 24px 60px; overflow:auto; }
 .ProseMirror pre:has(>code) { position:relative; padding:.5em .75em; background:var(--lineae-hover); border-radius:5px; white-space:pre-wrap; text-autospace:no-autospace; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
 .ProseMirror pre[data-language] { padding-top:1.55em; }
 .ProseMirror pre[data-language]::before { content:attr(data-language); position:absolute; top:.35em; right:.6em; font:10px/1.3 ui-monospace,SFMono-Regular,monospace; letter-spacing:.02em; color:var(--lineae-muted); pointer-events:none; user-select:none; }
+.ProseMirror pre[data-tex-listing^="minted"] .minted-line-number {
+  position:absolute; right:calc(100% + 12pt); user-select:none;
+  color:var(--lineae-muted); pointer-events:none; font:inherit; white-space:pre;
+}
+.ProseMirror pre[data-tex-listing^="minted"][data-tex-listing-numbers="right"] .minted-line-number {
+  left:calc(100% + 12pt); right:auto;
+}
+.minted-line-number::before { content:attr(data-number); }
 .code-token-keyword { color:var(--lineae-syntax-keyword); }
 .code-token-string { color:var(--lineae-syntax-string); }
 .code-token-number { color:var(--lineae-syntax-number); }
@@ -3383,16 +3391,16 @@ html:not([data-full-desktop-ribbon]) header[data-desktop-chrome] .ribbon > .tool
 .document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing] {
   background-color:var(--tex-listing-background,transparent)!important;
 }
-.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing]::before {
+:is(.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing], .document-page .ProseMirror pre[data-tex-listing^="minted"])::before {
   content:""; position:absolute; inset:calc(-1 * (var(--tex-listing-frame-sep,3pt) + var(--tex-listing-frame-rule,.4pt)));
   box-sizing:border-box; border:0 solid currentColor; pointer-events:none;
 }
-.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing][data-tex-listing-frame="leftline"]::before { border-left-width:var(--tex-listing-frame-rule,.4pt); }
-.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing][data-tex-listing-frame="topline"]::before { border-top-width:var(--tex-listing-frame-rule,.4pt); }
-.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing][data-tex-listing-frame="bottomline"]::before { border-bottom-width:var(--tex-listing-frame-rule,.4pt); }
-.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing][data-tex-listing-frame="lines"]::before { border-block-width:var(--tex-listing-frame-rule,.4pt); }
-.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing][data-tex-listing-frame="single"]::before,
-.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing][data-tex-listing-frame="shadowbox"]::before { border-width:var(--tex-listing-frame-rule,.4pt); }
+:is(.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing], .document-page .ProseMirror pre[data-tex-listing^="minted"])[data-tex-listing-frame="leftline"]::before { border-left-width:var(--tex-listing-frame-rule,.4pt); }
+:is(.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing], .document-page .ProseMirror pre[data-tex-listing^="minted"])[data-tex-listing-frame="topline"]::before { border-top-width:var(--tex-listing-frame-rule,.4pt); }
+:is(.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing], .document-page .ProseMirror pre[data-tex-listing^="minted"])[data-tex-listing-frame="bottomline"]::before { border-bottom-width:var(--tex-listing-frame-rule,.4pt); }
+:is(.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing], .document-page .ProseMirror pre[data-tex-listing^="minted"])[data-tex-listing-frame="lines"]::before { border-block-width:var(--tex-listing-frame-rule,.4pt); }
+:is(.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing], .document-page .ProseMirror pre[data-tex-listing^="minted"])[data-tex-listing-frame="single"]::before,
+:is(.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing], .document-page .ProseMirror pre[data-tex-listing^="minted"])[data-tex-listing-frame="shadowbox"]::before { border-width:var(--tex-listing-frame-rule,.4pt); }
 .document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing][data-tex-listing-frame="shadowbox"]::before {
   box-shadow:calc(var(--tex-listing-rulesep,2pt) + var(--tex-listing-frame-rule,.4pt)) calc(var(--tex-listing-rulesep,2pt) + var(--tex-listing-frame-rule,.4pt)) 0 0 var(--tex-listing-background,currentColor);
 }
