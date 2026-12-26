@@ -420,6 +420,38 @@ function mathMacro(source,defined){
   return mathPreview(source.slice(0,end),latex);
 }
 
+// Parse replacement text in isolation. Nested calls share the outer call's
+// budget and contribute only display runs, never additional source ranges.
+function textMacro(source,depth,options){
+  const name=/^\\([A-Za-z]+)/.exec(source)?.[1];
+  const command=name&&options.macroCommands?.get(name);
+  if(!command?.body||!['newcommand','renewcommand','providecommand','def'].includes(command.declaration))return null;
+  const budget=options.macroBudget??{remaining:16384,calls:128};
+  const body=command.body;
+  if(--budget.calls<0||body.length>budget.remaining||/%|\\#|#(?![1-9])/.test(body))return null;
+  const call=commandArguments(source,command,{requireEnd:false});
+  if(!call)return null;
+  const values=call.slots.map(slot=>slot.present?slot.value:slot.defaultValue);
+  // Charge substitutions before constructing a potentially amplified string.
+  budget.remaining-=body.length;
+  for(const match of body.matchAll(/#([1-9])/g)){
+    const value=values[match[1]-1];
+    if(value===undefined||(budget.remaining-=value.length)<0)return null;
+  }
+  const expanded=body.replace(/#([1-9])/g,(_,n)=>values[n-1]);
+  const children=parseInline(expanded,depth+1,{macroCommands:options.macroCommands,macroBudget:budget,
+    groups:true,namedSizes:options.namedSizes});
+  if(!children?.length)return null;
+  let end=call.end;
+  if(!call.slots.length){
+    // TeX consumes whitespace terminating a control word. An explicit {}
+    // terminates it instead, leaving the following space visible.
+    if(source.startsWith('{}',end))end+=2;
+    else end+=/^[ \t]+(?=\S)/.exec(source.slice(end))?.[0].length??0;
+  }
+  return {source:source.slice(0,end),children};
+}
+
 function mathPreview(source,latex=source){
   return {source,label:source,mathPreview:latex};
 }
@@ -871,6 +903,13 @@ export function parseInline(source, depth = 0, options = {}) {
         if(macro){
           emit({rawInline:macro});
           cursor+=macro.source.length;
+          continue;
+        }
+        const text=options.macroCommands&&textMacro(rest,depth,options);
+        if(text){
+          if(options.macroBudget)for(const child of text.children)emit(child);
+          else emit({macroSource:text.source,children:text.children});
+          cursor+=text.source.length;
           continue;
         }
         const atom=options.previewBareMath&&bareExpression(rest,options.definedCommands);

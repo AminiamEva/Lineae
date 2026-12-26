@@ -1,5 +1,7 @@
 # Lineae Parser 开发文档
 
+> 后续更新：正文导入可对导言区静态定义的 `\newcommand`、`\renewcommand`、`\providecommand` 和简单 `\def` 做有限的文本预览。展开结果仅用于显示，序列化仍使用原调用。下文“不展开宏”描述的是原核验版本。当前边界见[编辑契约](EDITING_FEATURE_CONTRACT.md)和[回归测试](../tests/text-macros.test.mjs)。
+
 核验日期：2026-11-17。适用对象：`AminiamEva/Lineae` 的 `feat/academic-latex-parser` 工作区，基于 `de51911f02812b9a2f895df3409010577a342d39`，**包含尚未提交的适配器改动**。这不是该提交本身或已发布版本的功能清单。
 
 Lineae 把可识别的 LaTeX 子集投影为 Tiptap / ProseMirror 文档节点，保留原始源码作为安全回写的依据。Parser 不执行 TeX，不展开宏，也不是 LaTeX 编译器。识别结构、浏览器预览、富文本编辑和原文保留是不同能力；下文分别说明边界。

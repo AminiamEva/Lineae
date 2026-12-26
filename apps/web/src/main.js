@@ -598,6 +598,10 @@ const Raw = Node.create({
     if(node.isInline)source.dataset.rawInlineLabel='';
     // Preserve the direct children used by the existing specialized renderers.
     for(const child of [...dom.childNodes])if(child.nodeType===3){child.before(source);source.append(child);}
+    if(node.isInline&&node.attrs.runs){
+      const runs=Fragment.fromJSON(schema,node.attrs.runs);
+      source.replaceChildren(DOMSerializer.fromSchema(schema).serializeFragment(runs));
+    }
     const preview=node.isInline && node.attrs.mathPreview;
     if(preview && !nativeOnlyAcceptance()){
       const field=createFormulaField(props.editor);
@@ -732,7 +736,7 @@ const Raw = Node.create({
 });
 const RawInline = Raw.extend({
   name:'rawInline',inline:true,group:'inline',
-  addAttributes:()=>({source:{default:''},label:{default:''},mathPreview:{default:null}}),
+  addAttributes:()=>({source:{default:''},label:{default:''},mathPreview:{default:null},runs:{default:null,rendered:false}}),
   parseHTML:()=>[],
   renderHTML:({node})=>['span',{'data-raw-inline':'',contenteditable:'false','aria-readonly':'true'},node.attrs.source],
   renderText:({node})=>node.attrs.source,
