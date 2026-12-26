@@ -20,7 +20,7 @@ import {containsCjk,isCjk,isCjkPunctuation,isMiddlePunct,isOpening,isClosing,par
 import {ctexCjkGlue,evaluateCjkGlue,zijuFraction} from './cjk-glue.mjs';
 import {resolvePunctuationStyle,punctuationMetrics,pairKerning,punctuationBreakRules} from './cjk-punctuation.mjs';
 import {changedTextblocks} from '../editor/changed-textblocks.mjs';
-import {setFormulaProfile} from '../editor/math-field-style.js';
+import {mountDocumentFormulas,setFormulaProfile} from '../editor/math-field-style.js';
 import {verticalCaretTarget} from './vertical-caret.mjs';
 import {CSS_PER_SP} from './rtex/page-pixels.mjs';
 import {nativeProseLinePlan} from './rtex/prose-line-plan.mjs';
@@ -2714,7 +2714,11 @@ export function installParagraphLayout(editor,profile){
         caption.querySelector(':scope > .table-caption-label'),()=>layoutXeTableCaption(caption,{...options},profile,metric,fontMetrics));
     }
     if(signature===lastSignature)return;lastSignature=signature;
-    running=true;try{editor.view.dispatch(editor.state.tr.setMeta(key,DecorationSet.create(editor.state.doc,entries)).setMeta('addToHistory',false));}finally{running=false;}
+    const decorations=DecorationSet.create(editor.state.doc,entries);
+    running=true;
+    try{
+      mountDocumentFormulas(editor,()=>editor.view.dispatch(editor.state.tr.setMeta(key,decorations).setMeta('addToHistory',false)));
+    }finally{running=false;}
   }
   function invalidate(){lastSignature='';captionLayouts=new WeakMap();blockDepths=new WeakMap();}
   function reconcileProse(doc,frame,pages){
@@ -2766,7 +2770,7 @@ export function installParagraphLayout(editor,profile){
     }
     if(!next && !proof)return false;
     proof=next;
-    editor.view.updateState(editor.state);
+    mountDocumentFormulas(editor,()=>editor.view.updateState(editor.state));
     return true;
   }
   function refreshTypingSpacing(position){

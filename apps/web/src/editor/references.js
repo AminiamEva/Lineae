@@ -1950,19 +1950,9 @@ export function refreshReferences(root, editor, afterEdit=false) {
     for(const [position,item] of numbering.objects){
       const dom=editor.view.nodeDOM(position);
       if(item.kind==='equation'){dom?.refreshNumbers?.();continue;}
-      // Declared head, fonts and QED live on the block; CSS reads them instead
-      // of assuming every theorem counter is `theorem` or every proof ends in □.
-      if(item.kind==='theorem'){
-        if(dom){
-          dom.dataset.theoremHeading=item.heading;
-          dom.dataset.theoremHead=item.head??'';
-          dom.dataset.theoremBody=item.body??'';
-          dom.dataset.theoremQed=item.qed??'';
-          for(const [property,value] of [['--theorem-space-above',item.above],['--theorem-space-below',item.below]])
-            if(value)dom.style.setProperty(property,value);else dom.style.removeProperty(property);
-        }
-        continue;
-      }
+      // namedEnvironments owns the theorem decorations. Rewriting their
+      // attributes here makes ProseMirror rebuild the whole theorem.
+      if(item.kind==='theorem')continue;
       const label=dom?.matches('.document-subfigures')
         ? dom.querySelector('.document-subfigures-caption .document-caption-label')
         : dom?.querySelector('.document-caption-label,.caption-label');

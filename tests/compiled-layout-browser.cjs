@@ -41,6 +41,35 @@ function bridge({bytes,source}){
   }}};
 }
 
+async function checkFormulaViews(browser,url){
+  const tex=['\\documentclass{article}','\\newtheorem{claim}{Claim}','\\begin{document}',
+    '\\begin{claim}',first,'The first expression is $x$ and the second expression is $y$.',
+    '\\end{claim}','\\end{document}',''].join('\n');
+  const page=await browser.newPage({locale:'en-US'});
+  try{
+    await page.addInitScript(bridge,{source:tex,bytes:reference(tex)});
+    await openXeReference(page,url);
+    await page.locator('#file').setInputFiles({name:'main.tex',mimeType:'text/plain',buffer:Buffer.from(tex)});
+    const fields=page.locator('.ProseMirror section[data-theorem] math-field');
+    await fields.nth(1).waitFor();
+    await fields.evaluateAll(nodes=>{
+      window.originalFields=new Set(nodes);
+      layoutHost.allow=true;
+      document.querySelector('#native-typeset').click();
+    });
+    await page.locator('[data-compiled-layout=xelatex] .compiled-run').first().waitFor();
+    assert.ok(await fields.evaluateAll(nodes=>nodes.every(node=>originalFields.has(node))),
+      'compiled fragments do not mount new hidden formula editors');
+    await page.evaluate(()=>document.querySelector('#native-typeset').click());
+    await fields.nth(1).waitFor();
+    assert.deepEqual(await fields.evaluateAll(nodes=>nodes.map(node=>node.value)),['x','y']);
+    const heading=page.locator('.ProseMirror section[data-theorem]').first();
+    assert.match(await heading.getAttribute('data-theorem-heading'),/Claim 1/);
+    await fields.first().click();
+    assert.ok(await fields.first().evaluate(field=>field.matches(':focus-within')));
+  }finally{await page.close();}
+}
+
 async function checkVectorEdges(browser,url){
   const tex=['\\documentclass{article}','\\usepackage{tikz}','\\pagestyle{empty}',
     '\\AtBeginDocument{\\noindent\\begin{tikzpicture}',
@@ -235,6 +264,7 @@ async function checkWrappedImage(browser,url){
     await page.locator('[data-source-mode=body]').click();
     assert.equal(await value(),original);
     assert.deepEqual(errors,[]);
+    await checkFormulaViews(browser,'http://127.0.0.1:'+server.address().port);
     await checkVectorEdges(browser,'http://127.0.0.1:'+server.address().port);
     await checkWrappedImage(browser,'http://127.0.0.1:'+server.address().port);
     console.log('Verified XeLaTeX sheet placement, trust cancellation, selection, typing, history and stale replies.');

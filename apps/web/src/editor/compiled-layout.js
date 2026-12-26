@@ -1,5 +1,6 @@
 import {Plugin,PluginKey} from '@tiptap/pm/state';
 import {Decoration,DecorationSet} from '@tiptap/pm/view';
+import {mountDocumentFormulas} from './math-field-style.js';
 import {compiledRuns} from '../typesetting/rtex/compiled-runs.mjs';
 
 export const compiledLayoutKey=new PluginKey('lineaeCompiledLayout');
@@ -65,7 +66,7 @@ function typeset(doc,frame,gap){
   });
   doc.descendants((node,pos)=>{
     if(!node.isText&&node.isAtom){
-      decorations.push(Decoration.node(pos,pos+node.nodeSize,pictures.get(pos)??{class:'compiled-source'}));
+      decorations.push(Decoration.node(pos,pos+node.nodeSize,pictures.get(pos)??{class:'compiled-source'},{compiledSource:true}));
       return false;
     }
   });
@@ -74,7 +75,9 @@ function typeset(doc,frame,gap){
 
 export function installCompiledLayout({page,sheets,editor,repaginate}){
   const active=()=>compiledLayoutKey.getState(editor.state);
-  const set=value=>editor.view.dispatch(editor.state.tr.setMeta(compiledLayoutKey,value).setMeta('addToHistory',false));
+  // Applying or clearing decorations can recreate many MathLive views.
+  const set=value=>mountDocumentFormulas(editor,()=>
+    editor.view.dispatch(editor.state.tr.setMeta(compiledLayoutKey,value).setMeta('addToHistory',false)));
   const clear=()=>{if(active())set(null);};
   // Generated TeX has no text position. Let the original NodeViews handle
   // editing once the user returns to the source-backed representation.
