@@ -20,6 +20,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{ipc::Response, AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
 mod layout_packets;
+mod xe_layout;
 use layout_packets::{LayoutPackets, MAX_LAYOUT};
 
 /// Event-driven protocol delivery. Polling remains as a compatibility fallback,
@@ -655,6 +656,7 @@ struct Process {
 }
 
 struct Session {
+    xe_layout: bool,
     id: String,
     root: PathBuf,
     tex_bin: Option<PathBuf>,
@@ -686,6 +688,10 @@ impl Session {
     }
 
     fn create_snapshot(snapshot: Snapshot) -> Result<Arc<Self>, NativeTexError> {
+        Self::create_engine_snapshot(snapshot, false)
+    }
+
+    fn create_engine_snapshot(snapshot: Snapshot, xe_layout: bool) -> Result<Arc<Self>, NativeTexError> {
         let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
         let id = format!("tex-{:08x}-{stamp:032x}-{:016x}", std::process::id(), NEXT_ID.fetch_add(1, Ordering::Relaxed));
         let root = std::env::temp_dir().join(format!("lineae-native-{id}"));
@@ -697,7 +703,7 @@ impl Session {
         }
         directory.create(&root).map_err(|e| error("temporary_project", format!("Cannot create temporary TeX project: {e}")))?;
         let session = Arc::new(Self {
-            id, root, tex_bin: installed_tex_bin(), closed: AtomicBool::new(false), cleanup: Mutex::new(()), processes: Mutex::new(Vec::new()),
+            xe_layout, id, root, tex_bin: installed_tex_bin(), closed: AtomicBool::new(false), cleanup: Mutex::new(()), processes: Mutex::new(Vec::new()),
             stdin: Mutex::new(None), commands: Mutex::new(()),
             messages: Mutex::new(Messages::default()), changed: Condvar::new(),
             snapshot: Mutex::new(snapshot.clone()),
@@ -916,7 +922,8 @@ impl Session {
 
     /// Short-lived tools share the same tree registry and watchdog as rtex.
     fn tool(self: &Arc<Self>, command: &mut Command) -> Result<String, NativeTexError> {
-        lock(&self.messages).command_deadline = Some(Instant::now() + Duration::from_secs(15));
+        let timeout = if self.xe_layout { LAYOUT_TIMEOUT } else { Duration::from_secs(15) };
+        lock(&self.messages).command_deadline = Some(Instant::now() + timeout);
         let result = (|| {
             command.stdin(Stdio::null());
             let (id, stdout, stderr, _) = self.spawn(command, false)?;
@@ -946,6 +953,9 @@ impl Session {
             let _ = err.join();
             self.check()?;
             if !status.success() {
+                if self.xe_layout {
+                    return Err(error("xe_compile", "XeLaTeX or BibTeX could not compile this snapshot."));
+                }
                 return Err(lock(&self.messages).diagnostic(error("tooling", format!("Native TeX tool failed ({status}). Check rtex support files (RTEX_TEXDIR) and LuaLaTeX (RTEX_TEXLIVE_BIN)."))));
             }
             Ok(String::from_utf8_lossy(&output).trim().to_string())
@@ -1114,7 +1124,7 @@ impl Session {
 
     fn layout_reply<T>(&self, reply: T, revision: u64, paths: Option<Vec<String>>) -> Result<NativeLayoutReply<T>, NativeTexError> {
         let mut source_spans = BTreeMap::new();
-        let Some(paths) = paths.filter(|paths| !paths.is_empty()) else {
+        let Some(paths) = paths.filter(|paths| !self.xe_layout && !paths.is_empty()) else {
             return Ok(NativeLayoutReply { reply, source_spans });
         };
         let _serial = lock(&self.commands);
@@ -1360,12 +1370,16 @@ impl Session {
 
     fn render_pdf(&self, revision: u64) -> Result<Vec<u8>, NativeTexError> {
         let _serial = lock(&self.commands);
+        if self.xe_layout { return self.xe_pdf(revision); }
         self.compile_pdf(revision).map(|(_, bytes)| bytes)
     }
 
     // Instrumentation is deliberately isolated from the authoritative engine:
     // neither its source nor its PDF ever replaces the user's raw snapshot.
     fn observe_formula(&self, revision: u64, projection: &str, files: Vec<NativeTexProjection>) -> Result<Vec<Value>, NativeTexError> {
+        if self.xe_layout {
+            return Err(error("engine_mismatch", "Formula observation requires a LuaLaTeX session."));
+        }
         let _observation = self.observation_commands.try_lock()
             .map_err(|_| error("formula_observation", "Another formula observation is already running."))?;
         let snapshot = {
@@ -1537,6 +1551,16 @@ fn update_snapshot(
         entries.iter().any(|file| file.path == next_main)) {
         return Err(error("project_main", "The new compilation entry is missing from the project snapshot."));
     }
+    if session.xe_layout {
+        let files = files.ok_or_else(|| error("project_main", "XeLaTeX requires a complete snapshot."))?;
+        let next = Snapshot::new(&source, next_main, files)?;
+        let mut messages = lock(&session.messages);
+        let revision = messages.revision.unwrap_or(0) + 1;
+        *lock(&session.snapshot) = next;
+        messages.revision = Some(revision);
+        return Ok(NativeTexUpdate { session_id: None, edit_id: revision,
+            source_revision: revision, routed: "snapshot".into() });
+    }
     // The startup page has a different shipout structure from a prose page.
     // Compile the first real source from scratch before measuring its caret.
     let from_blank = lock(&session.snapshot).is_lineae_blank_page();
@@ -1609,7 +1633,7 @@ fn trust_navigation_allowed(url: &tauri::Url, dev_url: Option<&tauri::Url>) -> b
 }
 
 // Only the dedicated local window can answer. Never accept approval from the editor.
-async fn confirm_compilation(app: &AppHandle, language: Option<&str>) -> tauri::Result<bool> {
+async fn confirm_compilation(app: &AppHandle, language: Option<&str>, xe: bool) -> tauri::Result<bool> {
     use tauri::{Manager as _, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
     let Some(main) = app.get_webview_window("main") else { return Ok(false) };
@@ -1631,7 +1655,7 @@ async fn confirm_compilation(app: &AppHandle, language: Option<&str>) -> tauri::
         .resizable(false)
         .minimizable(false)
         .maximizable(false)
-        .initialization_script(format!("window.trustLocale = '{locale}';"))
+        .initialization_script(format!("window.trustLocale = '{locale}'; window.trustXe = {xe};"))
         .on_navigation(move |url| trust_navigation_allowed(url, dev_url.as_ref()))
         .on_document_title_changed(move |window, title| {
             match title.as_str() {
@@ -1668,6 +1692,7 @@ pub async fn native_tex_open(
     main_file: Option<String>,
     files: Option<Vec<NativeTexFile>>,
     span_paths: Option<Vec<String>>,
+    xe_layout: Option<bool>,
 ) -> Result<Option<NativeLayoutReply<NativeTexInfo>>, NativeTexError> {
     let snapshot = Snapshot::new(&source, main_file.unwrap_or_else(|| "main.tex".into()), files.unwrap_or_default())?;
     let owner = window_owner.parse().map_err(|_| error("stale_session", "Invalid native TeX window."))?;
@@ -1681,7 +1706,8 @@ pub async fn native_tex_open(
     if let Some(old) = old {
         blocking(move || { let _worker = worker; old.terminate(); Ok(()) }).await?;
     } else { drop(worker); }
-    if !snapshot.is_lineae_blank_page() && !confirm_compilation(&app, language.as_deref()).await
+    let xe = xe_layout.unwrap_or(false);
+    if (xe || !snapshot.is_lineae_blank_page()) && !confirm_compilation(&app, language.as_deref(), xe).await
         .map_err(|e| error("trust_dialog", format!("Cannot show native TeX trust dialog: {e}")))? {
         return Ok(None);
     }
@@ -1693,7 +1719,7 @@ pub async fn native_tex_open(
     };
     blocking(move || {
         let _worker = worker;
-        let session = Session::create_snapshot(snapshot)?;
+        let session = Session::create_engine_snapshot(snapshot, xe)?;
         let event_app = app;
         session.set_events(Arc::new(move |session_id, event| {
             let _ = event_app.emit("lineae-native-tex", json!({
@@ -1706,6 +1732,12 @@ pub async fn native_tex_open(
             manager.check_open(owner, generation)?;
             manager.session = Some(session.clone());
             manager.events = lock(&session.events).clone();
+        }
+        if xe {
+            lock(&session.messages).revision = Some(1);
+            return Ok(NativeLayoutReply { reply: NativeTexInfo {
+                session_id: session.id.clone(), source_revision: 1,
+            }, source_spans: BTreeMap::new() });
         }
         let result = session.start().and_then(|info| {
             let revision = info.source_revision;
@@ -1813,8 +1845,11 @@ pub async fn native_tex_render_pdf(state: State<'_, NativeTexSessions>, session_
     if source_revision > MAX_SAFE_INTEGER {
         return Err(error("invalid_revision", "Invalid source revision."));
     }
-    let session = state.get(&session_id)?;
-    blocking(move || session.render_pdf(source_revision)).await.map(Response::new)
+    let (session, worker) = state.worker(&session_id)?;
+    blocking(move || {
+        let _worker = worker;
+        session.render_pdf(source_revision)
+    }).await.map(Response::new)
 }
 
 #[tauri::command]
@@ -1871,6 +1906,35 @@ pub async fn native_tex_close(state: State<'_, NativeTexSessions>, session_id: S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn xe_session_requires_a_complete_current_snapshot() {
+        let snapshot = Snapshot::new("old", "entry.tex".into(), Vec::new()).unwrap();
+        let host = NativeTexSessions::default();
+        let session = Session::create_engine_snapshot(snapshot, true).unwrap();
+        lock(&session.messages).revision = Some(1);
+        lock(&host.0).session = Some(session.clone());
+        assert!(update_snapshot(&host.0, session.clone(), "new".into(), None, None).is_err());
+        let update = update_snapshot(&host.0, session.clone(), "new".into(), Some(Vec::new()), None).unwrap();
+        assert_eq!(update.source_revision, 2);
+        assert_eq!(lock(&session.snapshot).files["entry.tex"], b"new");
+        assert_eq!(session.render_pdf(1).unwrap_err().code, "revision_mismatch");
+        assert_eq!(session.observe_formula(2, "new", Vec::new()).unwrap_err().code, "engine_mismatch");
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    #[ignore = "requires the native CI TeX Live XeLaTeX installation"]
+    fn real_native_xe_layout() {
+        let snapshot = Snapshot::new(r"\documentclass{article}\begin{document}\input{chapter}\end{document}",
+            "-entry.tex".into(), vec![NativeTexFile { path: "chapter.tex".into(), bytes: b"Test".to_vec() }]).unwrap();
+        let session = Session::create_engine_snapshot(snapshot, true).unwrap();
+        lock(&session.messages).revision = Some(1);
+        let bytes = session.render_pdf(1).expect("XeLaTeX project layout");
+        assert!(bytes.starts_with(b"%PDF-"));
+        assert!(lock(&session.observer).is_none());
+        assert!(!session.build_dir().exists());
+    }
 
     #[test]
     fn trust_dialog_only_loads_the_configured_local_page() {
