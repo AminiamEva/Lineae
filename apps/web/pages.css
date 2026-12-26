@@ -1694,6 +1694,9 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 
 .document-page .ProseMirror [data-theorem] { margin:var(--theorem-space-above,5.9776pt) 0 var(--theorem-space-below,5.9776pt); }
 .document-page .ProseMirror > [data-theorem]:first-child { margin-top:0; }
+/* The breaker measures the run-in heading before and after decorating
+   the paragraph. Keep its spaces out of the surrounding line's justification. */
+.document-page .ProseMirror [data-theorem]:has(> p:first-child)::before { display:inline-block; }
 .document-page .ProseMirror [data-theorem]::before { margin-inline-end:.5em; }
 .document-page .ProseMirror [data-theorem-body~="italic"] { font-style:italic; }
 .document-page .ProseMirror [data-theorem] > p:first-child { display:inline; }

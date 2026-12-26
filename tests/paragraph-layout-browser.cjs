@@ -12,6 +12,32 @@ const server=createServer(async(req,res)=>{
  try{res.setHeader('Content-Type',{'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.otf':'font/otf'}[extname(path)]??'application/octet-stream');res.end(await readFile(path));}catch{res.writeHead(404).end();}
 });
 
+async function checkTheoremIndent(page,engine) {
+ const widths=await page.locator('.ProseMirror').first().evaluate(async editor=>{
+   await document.fonts.ready;
+   // Model the two measurements on either side of a decoration update,
+   // without modifying the editor's document or requesting another layout.
+   const sample=editor.cloneNode(false);
+   sample.style.cssText='position:absolute;visibility:hidden;width:25em';
+   const section=document.createElement('section'),p=document.createElement('p');
+   section.dataset.theorem='theorem';
+   section.dataset.theoremHeading='Theorem 1 (A short title).';
+   p.textContent='Some ordinary words with a longer continuation on another line.';
+   section.append(p);
+   sample.append(section);
+   editor.after(sample);
+   try{
+     const indent=()=>p.getClientRects()[0].left-section.getBoundingClientRect().left;
+     const before=indent();
+     p.dataset.texParagraph='true';
+     p.dataset.texEngine=editor.dataset.paragraphProfile;
+     return [before,indent()];
+   }finally{sample.remove();}
+ });
+ assert.ok(widths[0]>0&&Math.abs(widths[0]-widths[1])<.05,
+   engine+' run-in heading width must not depend on line decorations: '+widths);
+}
+
 async function checkDisplayIndent(page,engine) {
  const source='\\documentclass{article}\n\\begin{document}\n\\noindent Anchor.\n'+
    '\\[x=y\\]\nContinued.\n\\[x=y\\]\n\nSeparated.\n\\[x=y\\]\n\\indent Explicit.\n\\end{document}\n';
@@ -459,6 +485,7 @@ async function checkPunctuationEndMarks(page) {
  await page.locator('[data-source-mode=source]').click();assert.equal((await code.innerText()).trimEnd(),sourceText.trimEnd(),'View layout and undo preserve source text');await page.locator('[data-source-mode=body]').click();
  }
  await checkLipsumFirstLine(page,'xelatex');
+ await checkTheoremIndent(page,'xelatex');
  await checkDisplayIndent(page,'xelatex');
  await checkMixedTyping(page,'xelatex');
  await checkOrdinarySpaces(page);
@@ -506,6 +533,7 @@ async function checkPunctuationEndMarks(page) {
  });
  await lua.goto(page.url());
  await checkLipsumFirstLine(lua,'lualatex');
+ await checkTheoremIndent(lua,'lualatex');
  await checkDisplayIndent(lua,'lualatex');
  await checkMixedTyping(lua,'lualatex');
  const digits='0123456789'.repeat(32);
