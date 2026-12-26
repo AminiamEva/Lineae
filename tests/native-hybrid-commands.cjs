@@ -134,7 +134,10 @@ module.exports.checkBoundaries=async function checkBoundaries(page){
   const pm=page.locator('.document-page .ProseMirror'),key=k=>page.keyboard.press(k),type=s=>page.keyboard.type(s);
   const choose=async name=>{await type('\\'+name);await key('Enter');};
   await type('First');await choose('newpage');await type('Tail');
-  await type('\\\\');await type('next');
+  await type('\\\\');
+  assert.equal(await pm.evaluate(el=>el.editor.state.selection.$head.parent.textContent),'Tail\\');
+  await key('Backspace');
+  await key('ControlOrMeta+Enter');await type('next');
   const content=await pm.evaluate(el=>el.editor.getJSON().content);
   const breakAt=content.findIndex(n=>n.type==='pageBreak');
   assert.ok(breakAt>0 && content[breakAt-1].content.at(-1).text==='First',JSON.stringify(content));
