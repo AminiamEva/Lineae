@@ -39,6 +39,22 @@ test('asynchronous native line breaks stay exact across physical page boundaries
   assert.equal(nativeProseLinePlan({entry,rows,stops},pages,items),null);
 });
 
+test('a break after an authored hyphen adds no second glyph and honours a forbidden break',()=>{
+  const row=(glyph,baseline)=>({page:1,baseline,left:.1,right:.5,glyphs:[{char:glyph}],rules:[]});
+  const rows=[row('-',.1),row('b',.2)];
+  const stops=new Map([[0,{row:rows[0]}],[2,{row:rows[1]}]]);
+  const pages=new Map([[1,{exact:true,dl:{page_width:60000,page_height:80000}}]]);
+  const item={type:'penalty',from:3,to:3,width:0,cost:50,hyphen:true,explicit:true};
+  const box=from=>({type:'box',from,to:from+1,width:10000*CSS_PER_SP});
+  const plan=(token,text='a-b')=>nativeProseLinePlan({entry:{position:0,text},rows,stops},pages,
+    [box(1),box(2),token,box(3),{type:'penalty',width:0}]);
+  assert.deepEqual(plan(item)?.lines.map(({start,end})=>[start,end]),[[0,2],[3,4]]);
+  assert.equal(plan({...item,cost:10000}),null);
+  assert.equal(plan({...item,explicit:false}),null);
+  assert.equal(plan(item,'axb'),null);
+  assert.equal(plan({...item,explicit:false},'axb')?.lines.length,2);
+});
+
 test('only uniform complete and converged shipouts supply physical paper',()=>{
   const layout={compile:{state:'Ok'},convergence:{state:'Converged'},pages_total:2};
   const page={dl:{page_width:600*65536,page_height:840*65536}};

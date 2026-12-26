@@ -1142,7 +1142,7 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
             ? width(previous + value, at-previous.length) - width(previous, at-previous.length) : width(value,at);
           emit({type:'box',width:advance,from,to:from+value.length});
         }
-        if(profile.engine==='xelatex'&&value==='-')emit({type:'penalty',width:0,
+        if(isUnicodeLatex(profile.engine)&&value==='-')emit({type:'penalty',width:0,
           cost:options.hyphenationDisabled?10000:(options.exHyphenPenalty??50),
           hyphen:true,explicit:true,from:from+value.length,to:from+value.length});
         // hyphenat's \hyp keeps the visible '-' and adds a discretionary break
