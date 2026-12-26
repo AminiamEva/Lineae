@@ -117,7 +117,7 @@ export function commandArguments(source,command,{requireEnd=true}={}){
   return {end:offset,slots:result};
 }
 
-export function editCommandArguments(source,command,call,values){
+export function editCommandArguments(source,command,call,values,suffix=null){
   let next='',offset=0;
   for(const [index,slot] of call.slots.entries()){
     const {value,present}=values[index];
@@ -139,7 +139,12 @@ export function editCommandArguments(source,command,call,values){
     }
   }
   next+=source.slice(offset);
-  const rebuilt=commandArguments(next,command);
+  // Removing a final argument may fuse a control word with following text
+  // or make the next cell's opening bracket part of the call.
+  if(suffix!==null&&/\\[A-Za-z@]+$/.test(next)&&/^[A-Za-z@]/.test(suffix))next+=' ';
+  const rebuilt=suffix===null?commandArguments(next,command):
+    commandArguments(next+suffix,command,{requireEnd:false});
+  if(suffix!==null&&(!rebuilt||rebuilt.end>next.length||trivia(next,rebuilt.end)!==next.length))return null;
   return rebuilt?.slots.every((slot,index)=>slot.present===values[index].present&&
     (!slot.present||slot.kind==='s'||slot.value===values[index].value))?next:null;
 }

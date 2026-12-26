@@ -76,7 +76,7 @@ export function argumentEdit(source,record,values){
   if(values?.length!==call.slots.length||definition.paired&&values[0]!==null&&values[1]!==null)
     throw new Error('arguments');
   const insert=editCommandArguments(record.source,definition,call,
-    values.map(value=>({present:value!==null,value:value??''})));
+    values.map(value=>({present:value!==null,value:value??''})),source.slice(to));
   if(insert===null)throw new Error('group');
   return {from,to,insert};
 }

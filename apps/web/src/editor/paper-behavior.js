@@ -1,3 +1,4 @@
+import {horizontalRule} from '../../latex/tables.mjs';
 import {documentNumbers} from '../../latex/document-numbering.mjs';
 import {headingOutline} from '../../latex/heading-numbering.mjs';
 import {textEnvironmentNames} from '../../latex/text-environments.mjs';
@@ -1436,10 +1437,11 @@ export const PaperBehavior = Extension.create({
           },
           renderHTML: attributes => {
             if (!attributes.trailingRules?.length) return {};
-            const rule=(attributes.trailingRules??[]).find(value=>/^\\?(toprule|midrule|bottomrule|hline)$/.test(String(value)));
+            const rule=horizontalRule(attributes.trailingRules);
             return {
               'data-trailing-rules': JSON.stringify(attributes.trailingRules),
-              ...(rule ? {'data-trailing-rule':String(rule).replace(/^\\/,'')} : {}),
+              ...(rule ? {'data-trailing-rule':rule.name} : {}),
+              ...(rule?.width ? {style:'--booktabs-bottom-width:'+rule.width} : {}),
             };
           },
         },
@@ -1657,10 +1659,11 @@ export const PaperBehavior = Extension.create({
             catch { return null; }
           },
           renderHTML: attributes => {
-            const rule = (attributes.rules ?? []).find(value => /^\\?(toprule|midrule|bottomrule)$/.test(String(value)));
+            const rule=horizontalRule(attributes.rules);
             const data = attributes.rules?.length ? { 'data-rules': JSON.stringify(attributes.rules) } : {};
             if (attributes.rules?.includes('\\hline')) data['data-hline']='';
-            if (rule) data['data-booktabs-rule'] = String(rule).replace(/^\\/,'');
+            if(rule&&rule.name!=='hline')data['data-booktabs-rule']=rule.name;
+            if(rule?.width)data.style=(rule.name==='bottomrule'?'--booktabs-bottom-width:':'--booktabs-leading-width:')+rule.width;
             return data;
           },
         },

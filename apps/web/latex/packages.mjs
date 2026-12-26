@@ -21,7 +21,7 @@ const dependencies = [
   { name: 'soul', pattern: /\\(?:hl|st|ul|so|caps|sethlcolor)\b/ },
   { name: 'ragged2e', pattern: /\\justifying\b/ },
   { name: 'array', pattern: /\\arraybackslash\b/, satisfies: ['tabularx'] },
-  { name: 'booktabs', pattern: /\\(?:toprule|midrule|bottomrule|cmidrule)\b/ },
+  { name: 'booktabs', pattern: /\\(?:toprule|midrule|bottomrule|cmidrule|morecmidrules|addlinespace|specialrule)\b/ },
   { name: 'multirow', pattern: /\\multirow\b/ },
   { name: 'enumitem', pattern: /\\begin\{(?:itemize|enumerate)\}\[/, satisfies: ['enumerate'] },
   { name: 'alphalph', pattern: /\\(?:alphalph|AlphAlph)\b/ },

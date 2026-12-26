@@ -2,7 +2,7 @@ import {resizeGridColumns} from './table-styles.mjs';
 import {sourceStructure} from './source-structure.mjs';
 import {group,trivia,clean,environmentEnd,delimiters,importSourceTable,tableShape} from './tblr.mjs';
 import {parseTableFloat,parseThreeparttable} from './table-floats.mjs';
-import {parseTable,parseColumnLayout} from './tables.mjs';
+import {parseTable,parseColumnLayout,ruleLength} from './tables.mjs';
 import {environmentOwner} from './environment-definitions.mjs';
 import {isUnicodeLatex} from './packages.mjs';
 import {wrapCell,readGroup} from './table-spans.mjs';
@@ -367,12 +367,6 @@ function hhlinePattern(source,depth=0) {
     if(pattern.length>4096)return null;
   }
   return pattern;
-}
-
-function ruleLength(text) {
-  const value=clean(text),absolute=xeLengthSp(value);
-  if(absolute!==null&&absolute>=0)return absolute*96/(65536*72.27);
-  return /^(?:\d+(?:\.\d*)?|\.\d+)(?:em|ex)$/.test(value)?value:null;
 }
 
 function dashPattern(source){

@@ -2488,7 +2488,9 @@ export function installParagraphLayout(editor,profile){
           const cjkFamily=(isHeading&&style.getPropertyValue('--tex-heading-cjk-family'))||style.getPropertyValue('--tex-cjk-font-family')||profile.cjk?.family||'FandolSong';
           const cjkFont={fontStyle:style.fontStyle,fontWeight:style.fontWeight,fontSize:style.fontSize,fontFamily:cjkFamily};
           const fallbackDepth=inkMetrics('中',cjkFont)?.d??0;
-          const firstDepth=previousDepth??fallbackDepth;
+          // Each cell starts its own vertical list. A deep fraction in the
+          // previous cell is already accounted for by the table row.
+          const firstDepth=cell&&element===cell.firstElementChild?fallbackDepth:previousDepth??fallbackDepth;
           const ink=plan.lines.map(line=>{
             let height=0,depth=0;
             for(let index=line.start;index<line.end;index++){

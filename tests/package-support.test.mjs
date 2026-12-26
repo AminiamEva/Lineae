@@ -8,6 +8,7 @@ import {configurationModules,declarationEdit,moduleDeclarations,packageCatalog} 
 import {nativeAttachedSnapshot} from '../apps/web/src/typesetting/rtex/project-snapshot.mjs';
 import {loadEnvironmentDefinitions,staticMacroCommands} from '../apps/web/latex/environment-definitions.mjs';
 import {colorContext} from '../apps/web/latex/colors.mjs';
+import {horizontalRule} from '../apps/web/latex/tables.mjs';
 import {importBlocks} from '../apps/web/latex/blocks.mjs';
 import {documentModule} from '../apps/web/latex/module-document.mjs';
 import {packageLibraries,packageSettings,setupTargets} from '../apps/web/latex/package-settings.mjs';
@@ -67,6 +68,32 @@ test('numeric macro projections preserve both authored occurrences after a neigh
 });
 
 for(const engine of ['xelatex','lualatex']){
+  test(engine+' keeps optional rule widths out of styled cells and preserves trims',()=>{
+    const preamble='\\documentclass{article}\n\\usepackage{booktabs}\n\\begin{document}\n';
+    const source=['\\begin{table}','\\small','\\begin{tabular}{ll}','\\toprule % upper','[2pt]',
+      'A&B\\\\','\\midrule[.3em]','C&D\\\\','\\bottomrule[1pt]','\\end{tabular}','\\end{table}'].join('\n');
+    const [table]=importBlocks(source,{engine,environmentDefinitions:loadEnvironmentDefinitions(preamble,{engine})});
+    assert.equal(table.attrs.fontSize,'small');
+    assert.equal(table.content[0].content[0].content[0].content[0].text,'A');
+    assert.equal(table.content[1].content[0].content[0].content[0].text,'C');
+    assert.equal(horizontalRule(table.content[1].attrs.rules).width,'.3em');
+    assert.equal(horizontalRule(table.attrs.trailingRules).width,96/72.27+'px');
+    assert.ok(serialize(table).includes('\\toprule % upper\n[2pt]'));
+    const text=preamble+source.replace('\\midrule[.3em]','\\cmidrule(l{1pt}r){1-2}')+'\n\\end{document}';
+    const session=documentModule({read:()=>({text})}),id='argument-manager';
+    const [top,partial,bottom]=session.records(id);
+    assert.equal(session.change(id,top,[null]).insert,'\\toprule % upper\n');
+    assert.equal(session.change(id,partial,['.8pt','l{1pt}r','1-1']).insert,'\\cmidrule[.8pt](l{1pt}r){1-1}');
+    assert.equal(session.change(id,bottom,['2pt']).insert,'\\bottomrule[2pt]');
+    for(const following of ['A','[literal]']){
+      const compact=text.replace(' % upper\n[2pt]\nA','[2pt]'+following);
+      const edit=documentModule({read:()=>({text:compact})});
+      const remove=()=>edit.change(id,edit.records(id)[0],[null]);
+      if(following==='A')assert.equal(remove().insert,'\\toprule ');
+      else assert.throws(remove,/group/);
+    }
+  });
+
   test(engine+' keeps frames, multiline cells and named colors on the edit surface',()=>{
     const preamble='\\documentclass{article}\n\\usepackage{xcolor,tcolorbox,mdframed,makecell,longtable,multicol}\n'+
       '\\definecolor{accent}{RGB}{43,84,51}\n\\begin{document}\n';

@@ -564,6 +564,41 @@ async function checkLoadFlags(page,engine,url){
   await checkSource(page,original);
 }
 
+async function checkBooktabs(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const original=[
+    '\\documentclass{article}','\\usepackage{booktabs}','\\begin{document}',
+    '\\begin{table}','\\small','\\begin{tabular}{ll}','\\toprule[2pt]','First&B\\\\',
+    '\\midrule[1pt]','Last&D\\\\','\\bottomrule[3pt]','\\end{tabular}','\\end{table}',
+    '','After.','\\end{document}','',
+  ].join('\n');
+  await page.locator('#file').setInputFiles({name:'booktabs.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const body=page.locator('.document-page .ProseMirror');
+  const table=body.locator('table[data-booktabs]').first();
+  await table.waitFor();
+  const widths=()=>table.evaluate(node=>[...node.rows].map(row=>getComputedStyle(row.cells[0]).backgroundSize));
+  assert.equal((await table.locator('tr').first().locator('td,th').first().textContent()).trim(),'First');
+  const before=await widths();
+  assert.match(before[0],/2\.65\d+px/);
+  assert.match(before[1],/1\.32\d+px.*3\.98\d+px/);
+  await page.locator('button[data-group=modules]').click();
+  await page.locator('#modules-panel [aria-controls=document-objects]').click();
+  const tab=page.locator('dialog#document-objects[open]');
+  await tab.getByRole('button',{name:'Arguments',exact:true}).click();
+  await tab.locator('button.module-choice').filter({hasText:'\\midrule'}).first().click();
+  await tab.getByLabel('Rule thickness',{exact:true}).fill('2pt');
+  await tab.locator('button[type=submit]').click();
+  await tab.locator('.module-caption button').click();
+  const edited=original.replace('\\midrule[1pt]','\\midrule[2pt]');
+  await checkSource(page,edited);
+  assert.match((await widths())[1],/2\.65\d+px.*3\.98\d+px/);
+  await body.press('ControlOrMeta+z');
+  await checkSource(page,original);
+  assert.deepEqual(await widths(),before);
+  await body.press('ControlOrMeta+Shift+z');
+  await checkSource(page,edited);
+}
+
 async function checkPhysics(page,engine,url){
   await openEngineReference(page,url,engine);
   const original=[
@@ -940,6 +975,7 @@ async function checkColumnFootnotes(page,engine,url,sections=false,projectBreak=
         await checkDefaultQuotes(breakPage,engine,origin);
         await checkLoadToggle(breakPage,engine,origin);
         await checkLoadFlags(breakPage,engine,origin);
+        await checkBooktabs(breakPage,engine,origin);
         await checkPhysics(breakPage,engine,origin);
         await checkScriptAlphabet(breakPage,engine,origin);
         await checkArguments(breakPage,engine,origin);

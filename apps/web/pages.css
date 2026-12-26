@@ -1658,23 +1658,23 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 /* Booktabs above/below rule space stays in the row padding (below); the table
    itself must not gain a block margin. */
 .document-page .ProseMirror table[data-booktabs] tr[data-booktabs-rule="toprule"] > :is(td,th) {
-  border-top:0; padding-top:calc(var(--booktabs-heavy) + var(--booktabs-below));
+  border-top:0; padding-top:calc(var(--leading-rule) + var(--booktabs-below));
   background-image:linear-gradient(currentColor,currentColor); background-repeat:repeat-x;
-  --leading-rule:var(--booktabs-heavy); background-size:100% var(--leading-rule); background-position:0 0;
+  --leading-rule:var(--booktabs-leading-width,var(--booktabs-heavy)); background-size:100% var(--leading-rule); background-position:0 0;
 }
 .document-page .ProseMirror table[data-booktabs] tr[data-booktabs-rule="midrule"] > :is(td,th) {
-  border-top:0; padding-top:calc(var(--booktabs-above) + var(--booktabs-light) + var(--booktabs-below));
+  border-top:0; padding-top:calc(var(--booktabs-above) + var(--leading-rule) + var(--booktabs-below));
   background-image:linear-gradient(currentColor,currentColor); background-repeat:repeat-x;
-  --leading-rule:var(--booktabs-light); --leading-offset:var(--booktabs-above);
+  --leading-rule:var(--booktabs-leading-width,var(--booktabs-light)); --leading-offset:var(--booktabs-above);
   background-size:100% var(--leading-rule); background-position:0 var(--leading-offset);
 }
 .document-page .ProseMirror table[data-booktabs] tr[data-booktabs-rule="bottomrule"] > :is(td,th),
 .document-page .ProseMirror table[data-booktabs][data-trailing-rule="bottomrule"]:not([data-horizontal-rule-mode="explicit"]) tr:last-child > :is(td,th) {
-  border-bottom:0; padding-bottom:calc(var(--booktabs-above) + var(--booktabs-heavy));
+  border-bottom:0; padding-bottom:calc(var(--booktabs-above) + var(--booktabs-bottom-width,var(--booktabs-heavy)));
   /* A short table can have two distinct rules on its last row. */
   background-image:linear-gradient(currentColor,currentColor),linear-gradient(currentColor,currentColor);
   background-repeat:no-repeat;
-  background-size:100% var(--leading-rule,0px),100% var(--booktabs-heavy);
+  background-size:100% var(--leading-rule,0px),100% var(--booktabs-bottom-width,var(--booktabs-heavy));
   background-position:0 var(--leading-offset,0px),0 100%;
 }
 .document-page .ProseMirror table[data-booktabs]:not([data-horizontal-rule-mode="stored"]) tr:first-child:not([data-booktabs-rule="toprule"]) > :is(td,th) { border-top:var(--booktabs-heavy) solid currentColor; }
@@ -3420,8 +3420,8 @@ html:not([data-full-desktop-ribbon]) header[data-desktop-chrome] .ribbon > .tool
 .tex-literal-glyph::after{content:attr(data-tex-glyph);font:var(--tex-literal-font);line-height:0;white-space:pre;}
 .tex-literal-trailing{font-size:0;letter-spacing:0;line-height:0;}
 .document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror [data-raw-comment]{display:none;height:0;min-height:0;margin:0;padding:0;font-size:0;line-height:0;}
-.document-page .ProseMirror table[data-fixed-paragraphs]:not([data-standard-tabular]) { width:var(--paragraph-table); table-layout:fixed; }
-.document-page .ProseMirror table[data-fixed-paragraphs]:not([data-standard-tabular]) > colgroup > col { width:var(--paragraph-column)!important; }
+.document-page .ProseMirror table[data-fixed-paragraphs]:not([data-standard-tabular],[data-longtable]) { width:var(--paragraph-table); table-layout:fixed; }
+.document-page .ProseMirror table[data-fixed-paragraphs]:not([data-standard-tabular],[data-longtable]) > colgroup > col { width:var(--paragraph-column)!important; }
 .document-page .ProseMirror table[data-fixed-paragraphs] :is(td,th) > p { overflow-wrap:anywhere; }
 .table-resize-controls { position:absolute; z-index:10; pointer-events:none; }
 .table-resize-handle,.table-column-resize { position:absolute; pointer-events:auto; touch-action:none; }

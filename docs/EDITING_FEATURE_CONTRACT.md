@@ -859,6 +859,10 @@ Controls:
   size without expanding the macro. Keep omitted arguments distinct from
   empty ones. Apply once through document history. Go to definition targets
   the actual declaration. Ambiguous and shadowed uses stay in Source.
+- In Objects → Arguments, select a booktabs rule to set its thickness or
+  clear it for the default. For `\cmidrule`, edit the column range and trim
+  either end. Keep custom trims intact when changing another field. In a
+  styled table float, rule widths never become part of the first cell.
 - Objects → Code edits the contents of literal listings separately from
   their delimiters, language and options. Preserve line endings and literal
   TeX characters. Keep the saved name of `SaveVerbatim` and the output

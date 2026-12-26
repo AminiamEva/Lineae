@@ -181,7 +181,7 @@ import { CellSelection, selectedRect, isInTable } from '@tiptap/pm/tables';
 import {alignTableColumn,changeTableColumns,fitPageTableColumns,insertedColumnToken,paragraphColumnWidths,paragraphColumns,syncTableColumnWidths} from './editor/table-columns.mjs';
 import {preserveReleasedCellSelection,prepareTabularSpan} from './editor/table-selection.mjs';
 import {columnSpecs} from '../latex/table-spans.mjs';
-import {parseColumnLayout} from '../latex/tables.mjs';
+import {parseColumnLayout,horizontalRule} from '../latex/tables.mjs';
 import { parseDocument, replacePlainDocumentText } from '../latex/document.mjs';
 import { eolAt } from '../latex/eol.mjs';
 import { exportDocument,exportPreamble } from '../latex/packages.mjs';
@@ -1867,9 +1867,10 @@ function syncTableAttributes() {
     if(node.attrs.horizontalRuleMode)table.dataset.horizontalRuleMode=node.attrs.horizontalRuleMode;
     else if(node.attrs.booktabs&&(node.attrs.trailingRules?.length||node.attrs.atomicTabular||node.attrs.floatSource))table.dataset.horizontalRuleMode='stored';
     else delete table.dataset.horizontalRuleMode;
-    const trailingRule=(node.attrs.trailingRules??[]).find(rule=>/^\\?(toprule|midrule|bottomrule|hline)$/.test(String(rule)));
-    if(trailingRule)table.dataset.trailingRule=String(trailingRule).replace(/^\\/,'');
+    const trailingRule=horizontalRule(node.attrs.trailingRules);
+    if(trailingRule)table.dataset.trailingRule=trailingRule.name;
     else delete table.dataset.trailingRule;
+    table.style.setProperty('--booktabs-bottom-width',trailingRule?.width??'');
     const wrapper=table.parentElement;
     if(wrapper.classList.contains('tableWrapper')){
       wrapper.style.marginBlockStart=node.attrs.tableGap?(node.attrs.tableGap*96/72.27)+'px':'';

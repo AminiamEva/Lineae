@@ -255,7 +255,30 @@ function physicsPanel(form,{name},fields){
   return [...flags,...readers];
 }
 
+function booktabsPanel(form,{name},fields){
+  const defaults={toprule:'.08em',bottomrule:'.08em',midrule:'.05em',cmidrule:'.03em',addlinespace:'.5em'};
+  const controls=fields.map((field,index)=>{
+    if(name==='cmidrule'&&index===1){
+      const choices=[['',['不裁短','None']],['l',['左端','Left']],['r',['右端','Right']],['lr',['两端','Both ends']]];
+      let value=field.value;
+      if(field.present&&!['l','r','lr'].includes(value)){
+        choices.push(['original','('+value+')']);
+        value='original';
+      }
+      const trim=input(field.label,value,{options:choices});
+      return {root:trim.root,read:()=>trim.control.value==='original'?field.value:trim.control.value||null};
+    }
+    const optional=field.kind!=='m';
+    const item=ordinary(field,field.label,{required:!optional,placeholder:optional?defaults[name]:name==='cmidrule'?'1-2':''});
+    if(!optional)return item;
+    return {root:item.root,read:()=>item.read()||(field.present&&field.value===''?'':null)};
+  });
+  form.append(...controls.map(control=>control.root));
+  return controls;
+}
+
 function argumentPanel(form,{definition,fields}){
+  if(definition.package==='booktabs')return booktabsPanel(form,definition,fields);
   if(definition.package==='physics'){
     const controls=physicsPanel(form,definition,fields);
     if(controls)return controls;

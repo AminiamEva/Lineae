@@ -70,7 +70,11 @@ export const packageSignatures={
   'unicode-math':sameSignature('symup symit symbf symsf symtt symbb symfrak symcal symscr symbfit symbfup '+
     'symbfscr symbfcal symbffrak symsfup symsfit symbfsf symbfsfup symbfsfit symnormal',['m',expr]),
   mathrsfs:{mathscr:['m',['大写字母','Capital letters']]},
-  booktabs:{specialrule:['m m m',thickness,['上间距','Space above'],['下间距','Space below']]},
+  booktabs:{
+    ...sameSignature('toprule midrule bottomrule',['o',thickness]),
+    cmidrule:['o d() m',thickness,['裁短','Trim'],['列范围','Column range']],
+    addlinespace:['o',['行间距','Row spacing']],
+    specialrule:['m m m',thickness,['上间距','Space above'],['下间距','Space below']]},
   multirow:{multirow:['o m o m o m',['垂直对齐','Vertical alignment'],['行数','Row span'],['支撑','Big struts'],
     ['宽度','Width'],['垂直偏移','Vertical shift'],['单元格','Cell']]},
   colortbl:{
