@@ -50,11 +50,11 @@ export function installCommandRibbons({insert, format, reference, math, table, t
 
   groupCommands(math, [
     ['math-structures','公式结构','Structures','frac',['frac','sqrt','ⁿ√','\\left','\\right','Literal fence','matrix','cases']],
-    ['math-symbols','常用符号与希腊字母','Symbols & Greek','symbols',['symbols','greek']],
-    ['math-operators','运算符','Operators','sum',['sum','int','\\prod','\\iint','\\iiint','\\oint','\\oiint']],
-    ['math-alignment','对齐环境','Alignment','align',['align','align*','gather','multline']],
-    ['math-alphabets','数学字体与样式','Math fonts & style','font',['mathbb','mathcal','mathscr','mathfrak','Display style']],
     ['math-equations','公式','Equations','equation',['$','$$','equation','equation label','Math line break','Exit formula']],
+    ['math-alignment','对齐环境','Alignment','align',['align','align*','gather','multline']],
+    ['math-operators','运算符','Operators','sum',['sum','int','\\prod','\\iint','\\iiint','\\oint','\\oiint']],
+    ['math-symbols','常用符号与希腊字母','Symbols & Greek','symbols',['symbols','greek']],
+    ['math-alphabets','数学字体与样式','Math fonts & style','font',['mathbb','mathcal','mathscr','mathfrak','Display style']],
   ], 'math-structures');
 
   groupCommands(table, [

@@ -2441,21 +2441,6 @@ const sourceWriteback=new Plugin({
           return true;
         }
       }
-      // Appended transformations must start from the approved draft,
-      // never the document from before the user's first step.
-      if(prepared.projection && prepared.projection.text===prepared.draft &&
-          transaction.before===state.doc && !removesSourceAtom(transaction)){
-        const checked=prepareSourceTransaction(prepared.projection,next.toJSON(),{
-          transaction,fragment:projectFileKind==='tex',
-        });
-        if(checked){
-          const original=sourceView.hidden?importedSource:sourceView.value;
-          if(original!=null){
-            transaction.setMeta('typingTail',{...checked,changes:textPatch(original,checked.draft),doc:next});
-            return true;
-          }
-        }
-      }
       return refuseStandaloneWriteback(t('附加操作超出可编辑范围。','The additional change crosses a protected range.'));
     }
     // Source-mode edits debounce their preview re-import. A rich edit inside
