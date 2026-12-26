@@ -1016,6 +1016,7 @@ Controls:
 
 ### Column sections
 
+- Imported mixed columns keep fixed figures, tables and adjacent prose editable. Unknown children retain their source locally. Editing prose must preserve neighboring float wrappers and indentation.
 - In Document, Layout → Columns → Apply to selection formats the touched
   top-level blocks. With a caret it formats the current block or changes
   the existing section. Select 2–20 equal columns, toggle last-page
