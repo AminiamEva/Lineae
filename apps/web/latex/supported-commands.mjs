@@ -191,9 +191,13 @@ export function searchSupportedCommands(query, entries = supportedCommands) {
     ? loads.indexOf(normalized(a.command.syntax)) - loads.indexOf(normalized(b.command.syntax))
     : priority[syntaxKind(a.command.syntax)] - priority[syntaxKind(b.command.syntax)]);
   const linked = new Set(exact.flatMap(({command}) => command.related ?? []));
-  const seen = new Set([...exact, ...matches, ...similar].map(({command}) => command));
-  for (const item of entries) {
-    if (!seen.has(item) && linked.has(normalized(item.syntax))) similar.push({command: item, match: 'similar'});
-  }
-  return [...exact, ...matches, ...similar];
+  if (!linked.size) return [...exact, ...matches, ...similar];
+  // Keep explicit relationships visible in the six-result quick search.
+  // A partial spelling such as "subfigure" should not crowd out a caption.
+  const hits = new Set(exact.map(item => item.command));
+  const related = entries.filter(item => !hits.has(item) && linked.has(normalized(item.syntax)));
+  const promoted = new Set(related);
+  return [...exact, ...related.map(command => ({command, match: 'similar'})),
+    ...matches.filter(item => !promoted.has(item.command)),
+    ...similar.filter(item => !promoted.has(item.command))];
 }

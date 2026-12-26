@@ -127,3 +127,11 @@ test('package loads, isolated fields and engine evidence remain separate', () =>
   assert.ok(rows.some(r => r.command.syntax === '\\StrLeft' && r.match === 'similar'));
   assert.equal(exact('\\import{dir/}{file}').status, 'fields');
 });
+
+test('direct relationships survive the quick search limit with the full catalogue', () => {
+  const results = searchSupportedCommands('\\begin{figure}[H]', [...supportedCommands, ...supplement]);
+  assert.equal(results[0].match, 'exact');
+  assert.ok(results.slice(0, 6).some(item => item.match === 'similar' && item.command.syntax === '\\includegraphics'));
+  assert.equal(results.filter(item => item.command.syntax === '\\caption').length, 1);
+  assert.ok(results.some(item => item.command.syntax === '\\subfigure' && item.match === 'match'));
+});
