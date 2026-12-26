@@ -597,7 +597,11 @@ function measureMulticolumnContent(editor, element, pageRect, zoom) {
       const margin=parseFloat(getComputedStyle(children[childIndex]).marginTop);
       if(skip && Math.abs(margin-skip[0]*pt)<.1)gap=Math.max(0,gap-skip[1]*pt);
     }
-    lines.push({...line, gap, breakBefore: pendingBreak, childIndex,
+    const child=children[childIndex];
+    const caption=child.matches('.table-caption-widget');
+    const owner=caption?child.nextElementSibling:child;
+    const fullWidth=blockLevel&&Boolean(owner?.matches('[data-float-environment$="*"],[data-float-starred="true"],.tableWrapper:has(table[data-float-environment$="*"])'));
+    lines.push({...line, gap, fullWidth,keepWithNext:caption||line.keepWithNext,breakBefore: pendingBreak, childIndex,
       blockLevel, inkOffset, position: line.position ?? null});
     pendingBreak = false;
   };
@@ -2571,6 +2575,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const count=Math.max(1,Number(element.dataset.multicolCount??element.dataset.multicol)||2);
       const columnWidth=Math.max(1,(multicolTextWidth-(count-1)*config.px.columnsep)/count);
       const override=element.dataset.multicolumnPremulticols??null;
+      const wide=':is([data-float-environment$="*"],[data-float-starred="true"],.tableWrapper:has(table[data-float-environment$="*"]))';
+      baseRules.push(multicolSelector(index)+' > :is('+wide+',.table-caption-widget:has(+ '+wide+')){width:var(--multicol-text-width);max-width:none}');
       multicolBlocks.set(element,{index,count,columnWidth,config,
         starred:element.hasAttribute('data-multicol-starred'),override});
       baseRules.push(multicolSelector(index)+'{--multicol-text-width:'+multicolTextWidth+

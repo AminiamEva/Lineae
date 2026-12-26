@@ -50,6 +50,11 @@
     return {
       name: fileName(path), nativePath:path,
       readVersion,
+      async siblingImages(names,english){
+        const entries=await invoke('attach_sibling_images',{path,names,english});
+        return entries.map(([name,data])=>[name,new File([new Uint8Array(data)],name,
+          {type:'image/'+name.split('.').pop().toLowerCase().replace(/^jpg$/,'jpeg')})]);
+      },
       async getFile() {
         if (opened) {
           const file=openedFile(opened);

@@ -2971,15 +2971,6 @@ export function multicolParts(source){
   return parsed ? {...parsed,bodyFrom:parsed.bodyFrom} : null;
 }
 
-// multicol's floats and marginpars have no column output implementation, and
-// nested multicols would need a boxed output routine.  Keep the whole
-// environment as its original source rather than half-importing it.
-function unsupportedMulticolumnBody(body){
-  if(/\\begin\{multicols\*?\}/.test(body))return true;
-  return /\\begin\{(?:figure\*?|table\*?|wrapfigure|wraptable|SCfigure\*?|SCtable\*?|sidewaysfigure\*?|sidewaystable\*?)\}/.test(body)||
-    /\\(?:marginpar|marginnote)\b/.test(body);
-}
-
 function snapshotMulticolumnNode(node){
   return node.attrs?.environmentSource
     ? {type:'raw',attrs:{source:node.attrs.environmentSource.source}}
@@ -2994,7 +2985,8 @@ function importMulticolumn(source,options){
     const definitions=options.environmentDefinitions.definitions;
     if(!packages.some(pkg=>pkg.name==='multicol')&&!definitions?.has(parsed.name))return null;
   }
-  if(unsupportedMulticolumnBody(parsed.body))return null;
+  // A nested section needs a separate boxed column output routine.
+  if(/\\begin\{multicols\*?\}/.test(parsed.body))return null;
   const childOptions={
     groups:true,
     documentClass:options.documentClass,
@@ -3022,13 +3014,13 @@ function importMulticolumn(source,options){
     if(at>=0)cursor=at+raw.length;
     const imported=importChild(raw);
     if(!imported.length)continue;
-    if(imported.some(node=>node.type==='raw'&&!isColumnBreakSource(node.attrs?.source)))
-      return null;
+    // Keep unsupported children at their own source ranges.
     const index=content.length;
     content.push(...imported);
     if(at>=0)parts.push({from:parsed.bodyFrom+at,to:parsed.bodyFrom+at+raw.length,
       index,count:imported.length,nodes:imported.map(snapshotMulticolumnNode)});
   }
+  if(content.length&&content.every(n=>n.type==='raw'&&!isColumnBreakSource(n.attrs.source)))return null;
   if(!content.length)content.push({type:'paragraph'});
   return {type:'multiColumn',attrs:{count:parsed.count,starred:parsed.starred,
     multicolumnSource:{source:parsed.source,name:parsed.name,count:parsed.count,
@@ -3367,6 +3359,7 @@ export function importBlock(block, options={}) {
             deferred: tableFloat.deferred,
           }),
           floatSource: {
+            ...(tableFloat.tabcolsep!=null&&{tabcolsep:tableFloat.tabcolsep}),
             open: tableFloat.open,
             body: tableFloat.body,
             close: tableFloat.close,

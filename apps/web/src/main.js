@@ -717,6 +717,7 @@ const Raw = Node.create({
     const zeroCandidate=boundary && !boundary.unbounded && !source.slice(boundary.end).trim();
     const comment=source.includes('%') && source.split(/\r?\n/).every(line=>/^[ \t]*(?:%.*)?$/.test(line));
     const attrs={'data-raw':'','data-tex-raw-placeholder':'','data-raw-source':JSON.stringify(source),contenteditable:'false',
+      ...(isColumnBreakSource(source)&&{'data-multicol-break':''}),
       ...(comment && {'data-raw-comment':''}),
       ...(zeroCandidate && {'data-raw-zero-candidate':name}),
       ...(float && {'data-table-float':float.environment,'data-table-placement':float.placement,
@@ -864,7 +865,7 @@ class PaperTableView extends Table.options.View {
     // TableView recalculates/clears its inline width on every node update.
     // Restore the source-declared width after that calculation, including
     // selection-only updates which do not emit an editor document update.
-    syncTabularxWidths(this.table,node.attrs.tabu??node.attrs.tabularx??node.attrs.nicematrix??node.attrs.threeparttable);
+    syncTabularxWidths(this.table,node.attrs.tabu??node.attrs.tabularx??node.attrs.nicematrix??node.attrs.threeparttable??node.attrs.floatSource);
     this.table.toggleAttribute('data-nicematrix',Boolean(node.attrs.nicematrix));
     const longtable=node.attrs.longtable??(node.attrs.tabu?.long?node.attrs.tabu:null);
     this.table.toggleAttribute('data-longtable',Boolean(longtable));
@@ -1803,7 +1804,7 @@ function syncTableAttributes() {
     const table = dom?.tagName === 'TABLE' ? dom : dom?.querySelector?.('table');
     if (!table || syncedTableNodes.get(table)===node) return;
     syncedTableNodes.set(table,node);
-    syncTabularxWidths(table,node.attrs.tabu??node.attrs.tabularx??node.attrs.nicematrix??node.attrs.threeparttable);
+    syncTabularxWidths(table,node.attrs.tabu??node.attrs.tabularx??node.attrs.nicematrix??node.attrs.threeparttable??node.attrs.floatSource);
     const floatSource=node.attrs.floatSource?.open??node.attrs.tabularx?.source??node.attrs.tblr?.source;
     const floatEnvironment=node.attrs.floatSource?.open
       ?/^\s*\\begin\{([^{}]+)\}/.exec(node.attrs.floatSource.open)?.[1]
@@ -3952,7 +3953,13 @@ async function mountStandalone(file,handle,{hadBom,text},key,recentId) {
     if (engine==='xelatex') await loadXeAlphabetFonts(text);
     if (engine==='xelatex' || activeEngine==='xelatex') activeEngine=engine;
   }
+  const names=handle?.siblingImages?[...new Set([...literalGraphicsReferences(text)]
+    .filter(ref=>!ref.fromDefinition).map(ref=>ref.path.replace(/^\.\//,''))
+    .filter(path=>safeProjectPath(path)&&!path.includes('/')&&/\.(png|jpe?g|gif|webp)$/i.test(path)))]:[];
+  const images=names.length?await handle.siblingImages(names,document.documentElement.lang.startsWith('en'))
+    .catch(()=>[]):[];
   try {load(text);} catch(error) {activeEngine=previousEngine;throw error;}
+  for(const [path,image] of images)if(names.includes(path))rememberAsset(path,image);
   if(activeEngine!==previousEngine) typesetPagination?.setEngine(activeEngine?getTypesettingProfile(activeEngine):null);
   standaloneHadBom=hadBom;
   rememberDocument(file.name,handle,key,recentId);

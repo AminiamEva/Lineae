@@ -1274,7 +1274,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .ProseMirror .page-break { position:relative; height:0; margin:0; padding:0; border:0; }
 .document-page .ProseMirror [data-multicol] { display:flow-root; position:relative; max-width:none; column-count:auto; column-width:auto; column-gap:normal; column-rule:none; background-repeat:no-repeat; background-origin:border-box; }
 .document-page .ProseMirror [data-multicol] > [data-latex-environment="multicol-preface"] { width:var(--multicol-text-width,100%); max-width:none; margin:0; padding:0; }
-.document-page .ProseMirror [data-multicol] > pre[data-raw] { display:none; }
+.document-page .ProseMirror [data-multicol] > pre[data-multicol-break] { display:none; }
 .document-page[data-global-columns="2"][data-pagination="flow"] .ProseMirror { column-count:2; column-gap:2em; column-fill:auto; }
 .document-page[data-formatting-marks="true"] .ProseMirror .page-break::after {
   content:"Page break";

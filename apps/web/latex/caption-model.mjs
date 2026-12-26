@@ -1,3 +1,4 @@
+import {paperDeclarations} from './paper-declarations.mjs';
 import {group, trivia} from './tblr.mjs';
 import {packageConfiguration, readOptionList} from './packages.mjs';
 import {colorContext, texColor, colorHex} from './colors.mjs';
@@ -315,6 +316,7 @@ export function captionWidthCss(value) {
 export function captionConfiguration(preamble = '', {engine = 'xelatex'} = {}) {
   const configuration = packageConfiguration(preamble, {engine});
   const config = {
+    labels:paperDeclarations(preamble).labels,
     engine, source: null, topcapt: false, loads: [], rawDeclarations: [],
     font: emptyFont(), labelfont: emptyFont(), textfont: emptyFont(),
     labelsep: 'colon', justification: 'justified', singlelinecheck: true,

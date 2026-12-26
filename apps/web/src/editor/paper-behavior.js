@@ -919,6 +919,7 @@ function numberedHeadings(doc){
     attrs.style=[
       '--tex-heading-align:'+style.align,
       '--tex-heading-size:'+style.size,
+      ...(style.baseline?['line-height:'+style.baseline]:[]),
       '--tex-heading-weight:'+style.weight,
       '--tex-heading-font-style:'+style.style,
       '--tex-heading-before:'+style.before,
