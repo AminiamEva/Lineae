@@ -630,6 +630,8 @@ const Raw = Node.create({
       source.replaceChildren(field);
     }
     proof.className='lua-atom-proof';
+    proof.setAttribute('role','img');
+    proof.setAttribute('aria-label',node.attrs.source);
     const edit=document.createElement('button');
     edit.type='button';edit.className='lua-atom-edit';edit.append(icon('ban'));
     edit.title=edit.ariaLabel=t('仅可编辑源码','Edit in source');
@@ -708,7 +710,7 @@ const Raw = Node.create({
       event.stopPropagation();
       if(!editArguments())expand();
     });
-    if(!node.isInline)dom.append(proof);
+    if(!node.isInline || (!dom.dataset.literalCommand && !preview && !columnBreakAt(node.attrs.source)))dom.append(proof);
     dom.append(edit);
     return {dom,ignoreMutation:()=>true,destroy(){close();group?.destroy();},
       stopEvent:event=>edit.contains(event.target)||Boolean(event.target.closest?.('.inline-block-source'))||Boolean(picture?.stopEvent?.(event))};

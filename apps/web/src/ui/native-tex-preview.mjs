@@ -1421,6 +1421,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     proseTask=window.requestIdleCallback ? window.requestIdleCallback(publish,{timeout:120}) : requestAnimationFrame(publish);
   }
   let sourceProof=null;
+  const provenAtoms=new Set();
   function presentSourceOnly(layout,snapshot){
     if(!layout || !observingDocument() || layout.versions!==recordedVersions ||
        layout.convergence?.state!=='Converged' || layout.versions.source_revision!==sourceRevision ||
@@ -1431,10 +1432,10 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     sourceProof=job;
     const owners=bindRichSpans(snapshot.richBindings,lastSpans);
     const regions=sourceOnlyRegions(layout,recordedPages,owners);
-    if(!regions.size)return;
+    if(!regions.size&&!provenAtoms.size)return;
     const live=()=>sourceProof===job && active && observingDocument() && layout.versions===recordedVersions &&
       snapshot.signature===sentSnapshot?.signature && job.doc===richEditor.editor.state.doc && !composing();
-    const paint=layout.pdf_fallback_registered
+    const paint=!regions.size?Promise.resolve(new Map()):layout.pdf_fallback_registered
       ? invoke('native_tex_pdf',{sessionId:session,sourceRevision,layoutVersion:layout.versions.layout_version})
         .then(bytes=>live()&&paintSourceOnly(regions,bytes,live,job.zoom/100))
       : renderer.paintSourceLines(regions,live,job.zoom/100);
@@ -1444,13 +1445,27 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
         return;
       }
       // Every replacement shares a source revision and one layout refresh.
+      // An unchanged atom can lose its placement after an edit elsewhere.
+      // Keep the last frame while pending, then restore its own source label.
+      let changed=false;
+      for(const element of provenAtoms){
+        if(prepared.has(element))continue;
+        provenAtoms.delete(element);
+        if(!element.isConnected)continue;
+        delete element.dataset.proofReady;
+        element.querySelector(':scope > .lua-atom-proof')?.replaceChildren();
+        changed=true;
+      }
       for(const [element,canvases] of prepared){
         const proof=element.isConnected&&element.querySelector(':scope > .lua-atom-proof');
         if(!proof)continue;
+        const baseline=regions.get(element)[0].baseline;
+        if(baseline!=null)proof.style.setProperty('--proof-baseline',baseline+'px');
         proof.replaceChildren(...canvases);
         element.dataset.proofReady='';
+        provenAtoms.add(element);
       }
-      if(prepared.size)onSourceProof?.();
+      if(changed||prepared.size)onSourceProof?.();
     }).catch(failure=>console.warn('Source block proof unavailable',failure));
   }
   async function captureRichFrame() {

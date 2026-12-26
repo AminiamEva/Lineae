@@ -182,7 +182,67 @@ async function testFormulaDraft(page){
 // Exercise the shipped editor entry point. The bridge transports real rtex
 // display lists and recorded font resources. Editing, transactions, source
 // snapshots and the DOM handoff all run through the production application.
-async function testDesktopDocument(browser, origin, initial) {
+async function checkSourceProof(page,origin){
+  const tex=String.raw`\documentclass{article}
+\begin{document}
+\section{A \raisebox{3pt}{test} heading}
+
+Office \raisebox{2pt}{here} file.
+
+Test \raisebox{3pt}{Hello} $a+b$ some text.
+
+Boxes \framebox{Hello}\framebox{Bye} end.
+
+One \framebox[3cm]{middle} two.
+
+A \rule{1cm}{2pt} line.
+
+One \raisebox{4pt}{raised} two and \raisebox{-1pt}{low} three.
+
+\begin{center}
+\framebox[3cm]{Hello}
+\end{center}
+
+\begin{itemize}
+\item \raisebox{3pt}{Hi} line.
+\item Second.
+\end{itemize}
+
+\begin{tabular}{ll}
+a & \raisebox{3pt}{high} \\
+b & c \\
+\end{tabular}
+\end{document}
+`;
+  await page.goto(origin+'/',{waitUntil:'networkidle'});
+  const paper=page.locator('.ProseMirror').first();
+  await page.locator('#file').setInputFiles({name:'proof.tex',mimeType:'text/plain',buffer:Buffer.from(tex)});
+  const atoms=paper.locator('[data-raw-inline],[data-raw]');
+  await expect(atoms).toHaveCount(12);
+  await page.locator('#native-tex-toggle').click();
+  const ink=atoms.locator(':scope > .lua-atom-proof canvas');
+  await expect(ink).toHaveCount(12,{timeout:30000});
+  assert.ok(await ink.evaluateAll(nodes=>nodes.every(canvas=>{
+    const box=canvas.getBoundingClientRect();
+    const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+    return box.width>0 && box.height>0 && pixels.some((v,i)=>i%4===3&&v>0);
+  })));
+  const inline=paper.locator('p').filter({hasText:'Office'}).locator('canvas');
+  assert.ok((await inline.boundingBox()).width<100,'no neighbouring paragraph ink');
+  const frames=paper.locator('p').filter({hasText:'Boxes'}).locator('canvas');
+  const widths=await frames.evaluateAll(nodes=>nodes.map(canvas=>canvas.getBoundingClientRect().width));
+  assert.ok(widths[0]>widths[1] && widths[0]<50,'adjacent frames keep their own rules');
+  assert.ok((await paper.locator('li canvas').first().boundingBox()).width<19,'list marker stays outside the proof');
+  await inline.dblclick();
+  const pane=paper.locator('.inline-block-source .cm-content');
+  await expect(pane).toHaveText('\\raisebox{2pt}{here}');
+  await page.keyboard.press('Escape');
+  await page.locator('[data-source-mode=source]').click();
+  const saved=await page.locator('.tex-code .cm-content').evaluate(el=>el.cmView.view.state.doc.toString());
+  assert.equal(saved,tex);
+}
+
+async function testDesktopDocument(browser, origin, initial,proofOnly=false) {
   const page=await browser.newPage({viewport:{width:1280,height:900}});
   const errors=[], events=[], fonts=new Map();
   let revision=0, liveSource='', published=null,holdUpdate=null;
@@ -258,6 +318,11 @@ async function testDesktopDocument(browser, origin, initial) {
         return response.arrayBuffer();
       }}};
     });
+    if(proofOnly){
+      await checkSourceProof(page,origin);
+      assert.deepEqual(errors,[]);
+      return;
+    }
     let releaseEditor;
     const startup=new Promise(resolve=>{releaseEditor=resolve;});
     await page.route('**/editor.mjs',async route=>{await startup;await route.continue();},{times:1});
@@ -1370,7 +1435,11 @@ async function testDesktopDocument(browser, origin, initial) {
     assert.ok(result.indentError<.1,'Pending first line used its previous indent: '+result.indentError);
     await testDraftPixels(page);
     await testFormulaDraft(page);
-    if(process.argv.includes('--app'))await testDesktopDocument(browser,'http://127.0.0.1:'+server.address().port,captured);
+    if(process.argv.includes('--app')){
+      const origin='http://127.0.0.1:'+server.address().port;
+      await testDesktopDocument(browser,origin,captured);
+      if(!process.argv.includes('--lines-and-cells'))await testDesktopDocument(browser,origin,captured,true);
+    }
     console.log('PASS: actual LuaLaTeX spans, repeated lines and empty paragraphs, marks, wraps and page crossings, native caret X, IME, stale frames');
   }finally{await browser?.close();server.closeAllConnections();await new Promise(done=>server.close(done));}
 })().catch(error=>{console.error(error);process.exitCode=1;});

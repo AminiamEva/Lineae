@@ -541,6 +541,28 @@ test('source-only proof keeps all owned fragments or leaves the source visible',
   assert.equal(regions([{...exact,xs:[4000]}]).size,0);
 });
 
+test('inline proofs reject ambiguous text boundaries, split ligatures and approximate rows',()=>{
+  const targets=[{querySelector:()=>({})},{querySelector:()=>({})}];
+  const element={querySelector:q=>q==='.lua-atom-proof'?{}:null,querySelectorAll:()=>targets};
+  const atom={type:{name:'rawInline'},attrs:{source:'\\example'}};
+  function match(chars,middle,approximate=false){
+    const node={type:{name:'paragraph'},descendants:visit=>{
+      visit(atom);visit({isText:true,text:middle});visit(atom);
+    }};
+    const items=Array.from(chars,(c,i)=>['g',1,c.codePointAt(0),0,100+i*10,200,10]);
+    const line={x:100,y:200,w:100,h:30,d:10,items};
+    const pages=new Map([[1,{dl:{page_width:500,page_height:1000,lines:[line]}}]]);
+    const fragment={page:1,first_line:1,last_line:1,xs:[100],baselines:[200],approximate};
+    return sourceOnlyRegions({placements:[{par_id:7,fragments:[fragment]}]},pages,new Map([[7,{element,node}]]));
+  }
+  const unique=match('AﬁB','fi');
+  assert.deepEqual([...unique.values()].map(([box])=>box.lines[0].items.map(it=>it[2])),[[65],[66]]);
+  assert.equal(match('AXXCB','X').size,0);
+  assert.equal(match('AﬁB','f').has(targets[1]),false);
+  assert.equal(match('AﬁB','fi',true).size,0);
+  assert.equal(match('AB','').size,0);
+});
+
 test('a composite source block maps repeated prose on either side of an explicit paragraph break',()=>{
   const raw='重复\\par\r\n重复',source='\\begin{document}\r\n'+raw+'\r\n\\end{document}';
   const doc=schema.nodes.doc.create(null,[p('重复'),p('重复')]);

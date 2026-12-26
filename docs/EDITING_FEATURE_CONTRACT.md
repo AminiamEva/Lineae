@@ -597,6 +597,14 @@ expressions use read-only inline previews. Edit their original spelling in
 Source. A preview never adds delimiters to the file or guarantees that
 unwrapped math compiles. Literal commands such as `\verb` keep their text.
 
+In Lua Document mode, a converged rtex layout can supply the printed
+appearance of a read-only block or inline command. Only the atom changes.
+Surrounding text, formula fields and list labels stay in the editing DOM.
+An inline proof requires an unambiguous match on one printed row. When a
+new layout no longer identifies the atom, its own label returns. Opening
+its source still selects the original command, including its arguments.
+Covered by `tests/native-hybrid-baseline-browser.cjs --app`.
+
 ### 7.1 Insertion templates
 
 `\placeholder{}` is the editing-aid token used in these templates; it is
