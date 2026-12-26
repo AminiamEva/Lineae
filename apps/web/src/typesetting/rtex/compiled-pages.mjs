@@ -169,7 +169,9 @@ function captureCanvases(){
 }
 
 async function capture(api,page,fonts,scale,current,available,canvases){
-  const viewport=page.getViewport({scale:scale*96/72}),ops=await page.getOperatorList({annotationMode:0});
+  // Match the printable layers and avoid animation-frame splits inside
+  // transparency groups. Even one split can change a blended edge sample.
+  const viewport=page.getViewport({scale:scale*96/72}),ops=await page.getOperatorList({intent:'print',annotationMode:0});
   if(!current())return;
   if(!(viewport.width>0&&viewport.height>0)||Math.max(viewport.width,viewport.height)>16384||
       viewport.width*viewport.height>16000000)throw new Error('Unsupported page dimensions');
@@ -194,7 +196,7 @@ async function capture(api,page,fonts,scale,current,available,canvases){
       color:ctx.fillStyle,alpha:ctx.globalAlpha,font,code:c,unicode:glyph.unicode??c,
       advance:font.advances.get(c)});
   });
-  await page.render({canvasContext:ctx,viewport,background:'rgba(0,0,0,0)',annotationMode:0}).promise;
+  await page.render({canvasContext:ctx,viewport,background:'rgba(0,0,0,0)',intent:'print',annotationMode:0}).promise;
   if(!current())return;
   for(const glyph of glyphs){glyph.x/=scale;glyph.y/=scale;}
   const graphics=await artwork(canvas,scale,pictures);

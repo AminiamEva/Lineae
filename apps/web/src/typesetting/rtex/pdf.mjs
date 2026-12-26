@@ -37,7 +37,7 @@ export function installNativePdf({host,onPaint,onError}) {
     if(size.width*ratio>16384||size.height*ratio>16384)throw new Error('PDF page exceeds supported Canvas size at this zoom');
     const buffer=pdfBuffer(Math.max(1,Math.round(size.width*ratio)),Math.max(1,Math.round(size.height*ratio)));
     const task=page.render({canvasContext:buffer.getContext('2d',{willReadFrequently:true}),viewport:size,
-      transform:ratio===1?null:[ratio,0,0,ratio,0,0],annotationMode:0});
+      transform:ratio===1?null:[ratio,0,0,ratio,0,0],intent:'print',annotationMode:0});
     return {task,buffer,size,scale,ratio};
   }
   function publish(entry,paint){

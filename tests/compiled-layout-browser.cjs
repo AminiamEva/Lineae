@@ -45,7 +45,8 @@ async function checkVectorEdges(browser,url){
   const tex=['\\documentclass{article}','\\usepackage{tikz}','\\pagestyle{empty}',
     '\\AtBeginDocument{\\noindent\\begin{tikzpicture}',
     '\\draw[line width=1.3pt,teal] (0,0) .. controls (1,4) and (3,-2) .. (5,1);',
-    '\\fill[blue!45!red] (2,1) circle (0.62);\\end{tikzpicture}\\par}',
+    '\\begin{scope}[transparency group,opacity=0.7]',
+    '\\fill[blue!45!red] (2,1) circle (0.62);\\end{scope}\\end{tikzpicture}\\par}',
     '\\begin{document}',first,'\\end{document}',''].join('\n');
   const bytes=reference(tex);
   for(const deviceScaleFactor of [1,2]){
@@ -76,7 +77,7 @@ async function checkVectorEdges(browser,url){
           }
           const ctx=new OffscreenCanvas(width,height).getContext('2d',{willReadFrequently:true});
           ctx.fillText=()=>{}; // Editable glyphs live in the DOM.
-          await p.render({canvasContext:ctx,viewport,background:'rgba(0,0,0,0)',annotationMode:0}).promise;
+          await p.render({canvasContext:ctx,viewport,background:'rgba(0,0,0,0)',intent:'print',annotationMode:0}).promise;
           const {data}=ctx.getImageData(0,0,width,height);
           return {edges:data.some((v,i)=>i%4===3&&v>0&&v<255),equal:data.every((v,i)=>v===actual[i])};
         }finally{await task.destroy();}
