@@ -220,17 +220,35 @@ function addPackageForms(entries) {
       pkg.parameters.push(parameter('[' + (value === undefined ? key : key + '=' + value) + ']',
         'editable', {zh, en}));
     }
-    const commands = staticMacroCommands(use(name));
+    const preview=(key,parameters,en,zh)=>{
+      pkg.related.push(key);
+      entries.push(command(key,'render',parameters.map(arg=>parameter(arg,'render')),
+        {category:'document',packages:[name],en,zh}));
+    };
+    if(name==='csquotes')preview('enquote',['{…}'],
+      'A literal word or one nested quotation with default American marks.',
+      '默认美式引号下可预览单词或一层嵌套引文。');
+    if(name==='physics')for(const key of ['dv','derivative'])preview(key,['[n]','{f}','{x}'],
+      'MathLive shows literal orders 1–99 with single letters. Edit the original call in Source.',
+      'MathLive 可显示 1 至 99 阶的单字母函数与变量。原始调用可在源码中修改。');
+    const load = name === 'babel' ? '\\usepackage[english]{babel}'
+      : name === 'polyglossia' ? use(name) + '\\setdefaultlanguage{english}' : use(name);
+    const commands = staticMacroCommands(load);
     const forms = [...commands.values(), ...Object.keys(extensionEnvironments[name] ?? {})
       .map(key => staticArgumentEnvironment(use(name), key))];
     for (const form of forms) {
       if (form?.package !== name) continue;
+      if (form.kind === 'literal') {
+        preview(form.name,['!…!'],'Simple delimited text with default settings. Edit the call in Source.',
+          '仅预览默认设置下的简单定界文本。可在源码中修改调用。');
+        continue;
+      }
       const key = form.name;
       const environment = form.kind === 'environment';
       const syntax = environment ? env(key) : cmd(key);
       pkg.related.push(key);
-      const args = form.slots.map(({kind, label: [zh, en]}) =>
-        parameter({s: '*', o: '[…]', m: '{…}'}[kind], 'editable', {zh, en}));
+      const args = form.slots.map(({kind, pair, label: [zh, en]}) =>
+        parameter(pair==='()'?'(…)':{s: '*', o: '[…]', m: '{…}'}[kind], 'editable', {zh, en}));
       const existing = indexed.get(syntax);
       if (existing) {
         // footnote and footnotehyper provide the same declaration.
@@ -250,15 +268,23 @@ function addPackageForms(entries) {
           : setup ? '编辑导言区已有直接声明的字段，保留省略的选项。'
           : '可编辑独立调用的字面参数。嵌套调用及渲染取决于上下文。',
       });
-      if (name === 'xstring') {
-        row.en = 'No star modifier. Only literal alphanumeric strings and decimal lengths have inline results. Assignments stay in Source.';
-        row.zh = '无星号修饰。仅预览由英文字母、数字和十进制长度构成的直接调用。结果赋值保留源码。';
+      if (['subfloat','subtable','subfigure','subcaptionbox','topcaption','bicaption'].includes(key)) {
+        row.provider = 'Modules › Objects › Captions';
+        row.en = 'Edit existing fields directly inside a figure or table. Omitted arguments stay absent.';
+        row.zh = '可在图表环境内编辑已有题注字段，保留省略的参数。';
+      } else if (name === 'babel' || name === 'polyglossia') {
+        row.en = 'Requires explicit English language setup. Plain text preview only. Hyphenation follows TeX.';
+        row.zh = '需要显式启用英语。仅预览纯文本，断词以 TeX 为准。';
+      } else if (name === 'xstring') {
+        row.en = 'Unstarred literal alphanumeric input only. Use decimal counts and positions. Assignments keep their source.';
+        row.zh = '仅预览无星号的字母数字字面量，次数和位置使用十进制。结果赋值保留源码。';
       } else if (key === 'DTLread') {
         row.en = 'Requires datatool 3. Project export follows literal filenames only.';
         row.zh = '需要 datatool 3。工程导出仅追踪字面文件名。';
       } else if (key === 'tasks') {
-        row.en = 'Opening options only. Edit the parenthesized column count in Source.';
-        row.zh = '仅提供环境起始选项字段。圆括号中的列数请在源码中编辑。';
+        row.provider = 'Modules › Objects › Tasks';
+        row.en = 'Edit opening options and the column count in Modules › Objects › Tasks.';
+        row.zh = '在模块 › 对象 › 任务中编辑环境起始选项和列数。';
       }
       indexed.set(syntax, row);
       entries.push(row);

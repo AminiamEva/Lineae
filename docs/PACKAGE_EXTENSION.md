@@ -4,15 +4,16 @@
 
 Modules → Packages can load each named package and edit its literal options. The table lists only the additional controls. A package in this table has **partial support**. No row certifies a complete public interface. Other syntax stays in TeX. Use local source or Source view when no field is available.
 
-- Double-click an isolated call to change its arguments. The signatures below use `m` for a required braced argument, `o` for a bracketed option and `s` for a star. Environment fields apply to the opening arguments only. The existing editor takes precedence for structured text, formulas, tables, lists and other containers. A signature alone cannot make a call nested in one of those objects independently selectable.
+- Double-click an isolated call to change its arguments. The signatures below use `m` for a required braced argument, `o` for a bracketed option, `d()` for a parenthesized option and `s` for a star. Environment fields apply to the opening arguments only. The existing editor takes precedence for structured text, formulas, tables, lists and other containers. A signature alone cannot make a call nested in one of those objects independently selectable.
 - Select the loaded package to edit the listed preamble declarations in place. Only existing, literal settings are shown. Omitted fields stay omitted. A preset inserts an option into the draft. Check shared loads before applying it.
-- Inline previews cover ASCII words in `\MakeTextUppercase` and `\MakeTextLowercase`, positive literal alphabetic counters and plain alphanumeric strings with literal lengths in the listed xstring operations. Assignment forms, macros and grouped strings keep their source. Fonts, page geometry, program execution and side effects are not simulated by these fields.
+- In Modules → Objects, choose Tasks to change the opening options and column count, or Captions for a direct subcaption, top caption or bilingual caption inside a figure or table. Existing comments, absent caption arguments and untouched body text stay in place.
+- The [focused checks](PACKAGE_CHALLENGES.md) list the literal inline results. The full source call remains available. An assignment and its immediately following read can share a preview when the names match. No result is carried to a later paragraph. The previews do not execute arbitrary macros or programs.
 - Use a single provider for subfig/subfigure/subcaption, footnote/footnotehyper, datetime/datetime2, floatrow/float and xsim/exsheets. The argument editor also avoids conflicting keyval/xkeyval and Euler alphabet providers. It does not diagnose every package interaction or infer the interface of a local replacement style.
 - Projects can include literal import paths, datatool CSV files, PGF table files and moreverb listing inputs. Supply the files under their authored relative paths. Dynamic filenames, remote files and generated resources require a prepared project. No shell commands are enabled.
 
 ## Evidence
 
-See the [package audit](PACKAGE_CHALLENGES.md) for combination cases, observed source fallbacks and unverified behavior. The `\DTLread` form requires datatool 3. The five listed xstring commands have no star modifier.
+See the [package audit](PACKAGE_CHALLENGES.md) for combination cases, observed source fallbacks and unverified behavior. The `\DTLread` form requires datatool 3. The listed xstring commands have no star modifier.
 
 [Authored examples](../tests/fixtures/package-extension.mjs) give the body, options, prerequisites and expected PDF text per row. The last column records an explicit prerequisite or attachment in those examples. The engines also require the transitive packages and font files installed by the TeX distribution. These examples use article. They do not cover every class, option or dependency version.
 
@@ -33,14 +34,14 @@ See the [package audit](PACKAGE_CHALLENGES.md) for combination cases, observed s
 | `bigstrut` | `\bigstrut o` | — | — |
 | `blkarray` | `\begin{blockarray} o m` | — | — |
 | `bussproofs` | `\AxiomC m`, `\UnaryInfC m`, `\BinaryInfC m`, `\TrinaryInfC m`, `\LeftLabel m`, `\RightLabel m` | — | — |
-| `calculator` | `\MULTIPLY m m m`, `\ADD m m m`, `\SUBTRACT m m m`, `\DIVIDE m m m` | — | — |
+| `calculator` | `\MULTIPLY m m m`, `\SQUAREROOT m m`, `\ADD m m m`, `\SUBTRACT m m m`, `\DIVIDE m m m` | — | — |
 | `changepage` | `\begin{adjustwidth} m m`, `\begin{adjustwidth*} m m` | — | — |
 | `chngcntr` | `\counterwithin s m m`, `\counterwithout s m m` | `\counterwithin`, `\counterwithout` | — |
 | `collectbox` | `\collectbox o m o m` | — | — |
 | `contour` | `\contour o m m`, `\contourlength m` | `\contourlength` | `\usepackage{color}` |
 | `datatool` | `\DTLread o m`, `\DTLloadrawdb o m m`, `\DTLloaddb o m m`, `\DTLrowcount m` | — | `data.csv` |
 | `datetime` | `\formatdate m m m`, `\formattime m m m` | — | — |
-| `datetime2` | `\DTMdate m`, `\DTMtime m`, `\DTMsavedate m m`, `\DTMusedate m`, `\DTMdisplaydate m m m m` | `\DTMsavedate` | — |
+| `datetime2` | `\DTMdate m`, `\DTMtime m`, `\DTMsavedate m m`, `\DTMusedate m`, `\DTMfetchyear m`, `\DTMdisplaydate m m m m` | `\DTMsavedate` | — |
 | `dirtree` | `\dirtree m` | — | — |
 | `endnotes` | `\endnote o m`, `\endnotetext o m`, `\endnotemark o`, `\addtoendnotes m` | — | — |
 | `eso-pic` | `\AddToShipoutPictureFG s m`, `\AddToShipoutPictureBG s m`, `\AtPageCenter m` | — | — |
@@ -49,17 +50,17 @@ See the [package audit](PACKAGE_CHALLENGES.md) for combination cases, observed s
 | `everypage` | `\AddEverypageHook m`, `\AddThispageHook m` | — | — |
 | `exsheets` | `\begin{question} o o` | — | — |
 | `floatrow` | `\ffigbox o o o m m`, `\ttabbox o o o m m`, `\fcapside o o o m m`, `\floatsetup o m` | `\floatsetup` | — |
-| `fmtcount` | `\numberstringnum m o`, `\Numberstringnum m o`, `\ordinalnum m o`, `\binarynum m`, `\hexadecimalnum m` | — | — |
+| `fmtcount` | `\numberstringnum m o`, `\Numberstringnum m o`, `\ordinalnum m o`, `\ordinalstringnum m o`, `\binarynum m`, `\hexadecimalnum m` | — | — |
 | `footnote` | `\makesavenoteenv o m` | `\makesavenoteenv` | — |
 | `footnotebackref` | — | `numberlinked=true` | — |
 | `footnotehyper` | `\makesavenoteenv o m` | `\makesavenoteenv` | `\usepackage{hyperref}` |
 | `forest` | `\forestset m` | `\forestset` | — |
-| `fp` | `\FPeval m m`, `\FPprint m` | — | — |
+| `fp` | `\FPeval m m`, `\FPadd m m m`, `\FPprint m` | — | — |
 | `hanging` | `\hangpara m m` | — | — |
 | `helvet` | — | `scaled=0.92` | `\usepackage[T1]{fontenc}` |
 | `hhline` | `\hhline m` | — | — |
 | `hypcap` | — | `all` | `\usepackage{hyperref}` |
-| `ifdraft` | `\ifdraft m m`, `\ifoptiondraft m m` | — | — |
+| `ifdraft` | `\ifdraft m m`, `\ifoptiondraft m m`, `\ifoptionfinal m m` | — | — |
 | `import` | `\import s m m`, `\subimport s m m`, `\inputfrom s m m`, `\subinputfrom s m m`, `\includefrom s m m`, `\subincludefrom s m m` | — | `part/section.tex` |
 | `inconsolata` | — | `scaled=0.9` | `\usepackage[T1]{fontenc}` |
 | `isodate` | `\printdate m`, `\printdateTeX m` | — | — |
@@ -85,7 +86,7 @@ See the [package audit](PACKAGE_CHALLENGES.md) for combination cases, observed s
 | `paralist` | `\begin{compactenum} o`, `\begin{asparaenum} o`, `\begin{inparaenum} o` | — | — |
 | `pgf` | `\pgftext o m`, `\pgfpoint m m` | — | — |
 | `pgfkeys` | `\pgfkeys m`, `\pgfkeysvalueof m`, `\pgfkeyssetvalue m m` | — | — |
-| `pgfmath` | `\pgfmathparse m`, `\pgfmathprintnumber o m` | — | — |
+| `pgfmath` | `\pgfmathparse m`, `\pgfmathtruncatemacro m m`, `\pgfmathprintnumber o m` | — | — |
 | `pgfplotstable` | `\pgfplotstabletypeset o m` | — | `data.dat` |
 | `preview` | — | `active`, `displaymath` | — |
 | `refcount` | `\setrefcountdefault m`, `\getrefnumber m`, `\getpagerefnumber m`, `\setcounterref m m`, `\setcounterpageref m m` | — | — |
@@ -100,7 +101,7 @@ See the [package audit](PACKAGE_CHALLENGES.md) for combination cases, observed s
 | `supertabular` | `\begin{supertabular} m` | — | — |
 | `tablefootnote` | `\tablefootnote o m` | — | — |
 | `tabto` | `\tabto s m`, `\TabPositions m`, `\NumTabs m` | — | — |
-| `tasks` | `\begin{tasks} o` | — | — |
+| `tasks` | `\begin{tasks} o d()` | — | — |
 | `textcase` | `\MakeTextUppercase m`, `\MakeTextLowercase m`, `\NoCaseChange m` | — | — |
 | `textpos` | — | `showboxes`, `absolute` | — |
 | `tgheros` | — | `scale=0.95` | `\usepackage[T1]{fontenc}` |
@@ -121,6 +122,6 @@ See the [package audit](PACKAGE_CHALLENGES.md) for combination cases, observed s
 | `xfp` | `\fpeval m`, `\inteval m` | — | — |
 | `xifthen` | `\ifthenelse m m m` | — | — |
 | `xsim` | `\begin{exercise} o` | — | — |
-| `xstring` | `\StrLeft m m o`, `\StrRight m m o`, `\StrGobbleLeft m m o`, `\StrGobbleRight m m o`, `\StrLen m o` | — | — |
+| `xstring` | `\StrLeft m m o`, `\StrRight m m o`, `\StrGobbleLeft m m o`, `\StrGobbleRight m m o`, `\StrLen m o`, `\StrChar m m o`, `\StrCount m m o`, `\StrSubstitute o m m m o`, `\StrDel o m m o` | — | — |
 | `zref-savepos` | `\zsavepos m`, `\zposx m`, `\zposy m` | — | — |
 | `zref-user` | `\zref o m`, `\zlabel m` | — | — |

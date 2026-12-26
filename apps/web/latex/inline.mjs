@@ -1,5 +1,7 @@
 import {mathSpan} from './math-delimiters.mjs';
 import {mathCommandCatalog} from './command-catalog.mjs';
+import {immediateResult} from './package-extension.mjs';
+import {packageCommandLabel} from './package-commands.mjs';
 import {commandArguments} from './command-signature.mjs';
 import {acronymAt} from './acronyms.mjs';
 import {glossaryAt} from './glossaries.mjs';
@@ -449,6 +451,46 @@ export function expandStaticMacro(source,options,{requireEnd=false}={}){
   return {expanded,call,budget};
 }
 
+// Default csquotes alternates outer and inner marks. Keep the whole call
+// source-backed, including the spelling of the nested quotation.
+function fixedQuotation(source){
+  const opening=/^\\enquote[ \t]*(\*?)[ \t]*\{/.exec(source);
+  if(!opening)return null;
+  const arg=balancedGroup(source,opening[0].length-1);
+  if(!arg)return null;
+  const literal=/^[A-Za-z0-9]+$/.test(arg.value);
+  const nested=!opening[1]&&/^([A-Za-z0-9]+(?: [A-Za-z0-9]+)* )?\\enquote[ \t]*\{([A-Za-z0-9]+(?: [A-Za-z0-9]+)*)\}( [A-Za-z0-9]+(?: [A-Za-z0-9]+)*)?$/.exec(arg.value);
+  if(!literal&&!nested)return null;
+  const body=nested?(nested[1]??'')+'‘'+nested[2]+'’'+(nested[3]??''):arg.value;
+  return {source:source.slice(0,arg.end),label:opening[1]?'‘'+body+'’':'“'+body+'”'};
+}
+
+function packageInline(source,commands){
+  const name=/^\\([A-Za-z]+)/.exec(source)?.[1];
+  const command=name&&commands.get(name);
+  if(command?.declaration==='NewDocumentCommand'&&/^s\s*m$/.test(command.signature.trim())){
+    const conditional=/^\\IfBoolean(T|F)\{#1\}\{([A-Za-z0-9]+)\}#2$/.exec(command.body);
+    const call=conditional&&commandArguments(source,command,{requireEnd:false});
+    if(!call||!/^[A-Za-z0-9]+$/.test(call.slots[1].value))return null;
+    const prefix=call.slots[0].present===(conditional[1]==='T')?conditional[2]:'';
+    return {source:source.slice(0,call.end),label:prefix+call.slots[1].value};
+  }
+  if(!command?.package)return null;
+  if(command.kind==='literal'){
+    const head=name.length+1,delimiter=source[head];
+    if(!delimiter||!/[!|+/:;=,?~-]/.test(delimiter))return null;
+    const end=source.indexOf(delimiter,head+1);
+    if(end<=head+1)return null;
+    const label=source.slice(head+1,end);
+    if(/[\r\n\\{}%$]/.test(label))return null;
+    return {source:source.slice(0,end+1),label};
+  }
+  const call=commandArguments(source,command,{requireEnd:false});
+  if(!call)return null;
+  const label=packageCommandLabel(command,call);
+  return label?{source:source.slice(0,call.end),label}:immediateResult(source,command,call,commands);
+}
+
 function textMacro(source,depth,options){
   const result=expandStaticMacro(source,options);
   if(!result)return null;
@@ -766,11 +808,11 @@ export function parseInline(source, depth = 0, options = {}) {
         continue;
       }
 
-      const quotation=options.fixedAmericanQuotes&&/^\\enquote[ \t]*(\*?)[ \t]*\{([A-Za-z0-9]+)\}/.exec(rest);
-      if(quotation){
-        const label=quotation[1]?'‘'+quotation[2]+'’':'“'+quotation[2]+'”';
-        emit({rawInline:{source:quotation[0],label}});
-        cursor+=quotation[0].length;
+      const quotation=options.fixedAmericanQuotes&&fixedQuotation(rest);
+      const projected=quotation||(!options.macroBudget&&options.macroCommands&&packageInline(rest,options.macroCommands));
+      if(projected){
+        emit({rawInline:projected});
+        cursor+=projected.source.length;
         continue;
       }
 

@@ -314,9 +314,10 @@ export function skipTrivia(source, index) {
   return pattern.lastIndex;
 }
 
-export function* staticCommands(source,{definitions=false}={}) {
+export function* staticCommands(source,{definitions=false,environments=false}={}) {
   let conditional = 0, groups = 0, skip = 0;
   for (const token of sourceStructure(source)) {
+    if (environments && token.kind==='begin' && token.topLevel && token.index>=skip && !conditional && !groups) yield token;
     if (!token.topLevel || token.index < skip || !['command','definition'].includes(token.kind)) continue;
     const name = token.value.slice(1);
     const next = skipTrivia(source, token.end);

@@ -1,13 +1,14 @@
 import {importBlocks} from '../apps/web/latex/blocks.mjs';
-import {sourceProjection,richSourceChanges} from '../apps/web/src/editor/source-sync.js';
+import {serialize} from '../apps/web/src/editor/latex-codec.js';
+import {importEditorBlocks,sourceProjection,richSourceChanges} from '../apps/web/src/editor/source-sync.js';
 import {documentModule} from '../apps/web/latex/module-document.mjs';
-import {packageCommandLabel} from '../apps/web/latex/package-commands.mjs';
+import {packageCommandLabel,scientificFormulaProjection} from '../apps/web/latex/package-commands.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {exportDocument} from '../apps/web/latex/packages.mjs';
 import {moduleDeclarations,declarationEdit,configurationModules,packageCatalog} from '../apps/web/latex/document-modules.mjs';
-import {staticArgumentEnvironment,staticMacroCommands} from '../apps/web/latex/environment-definitions.mjs';
+import {loadEnvironmentDefinitions,staticArgumentEnvironment,staticMacroCommands} from '../apps/web/latex/environment-definitions.mjs';
 import {commandArguments,editCommandArguments} from '../apps/web/latex/command-signature.mjs';
 import {extensionCatalog,extensionCommands,extensionEnvironments,extensionPresets} from '../apps/web/latex/package-extension.mjs';
 import {nativeAttachedSnapshot} from '../apps/web/src/typesetting/rtex/project-snapshot.mjs';
@@ -80,7 +81,7 @@ for(const sample of specimens)test(sample.name+' · module edits, single file an
     const start=env?'\\begin{'+id+'}':'\\'+id;
     const end=env?'\r\nBody % intact\r\n\\end{'+id+'}':'';
     for(const optional of [false,true]){
-      const args=signature.split(' ').map((kind,i)=>kind==='m'?'{arg'+i+'}':!optional?'':kind==='s'?'*':'[key={a,b}]');
+      const args=signature.split(' ').map((kind,i)=>kind==='m'?'{arg'+i+'}':!optional?'':kind==='s'?'*':kind==='d()'?'(2)':'[key={a,b}]');
       const source=start+args.map(a=>a?(optional?' % keep\r\n ':'')+a:'').join('')+end;
       const call=commandArguments(source,command);
       assert.ok(call,id);
@@ -199,4 +200,144 @@ test('a package setup and its load are committed together, with stale edits reje
   text+='Newer text';
   assert.throws(()=>session.apply(next),/stale/);
   assert.equal(commits,1);
+});
+
+test('printable package calls work alone and in a sentence while uncertain calls keep their spelling',()=>{
+  const examples=[
+    ['datetime2','\\DTMsavedate{event}{2024-02-29}\\DTMfetchyear{event}','2024'],
+    ['fp','\\FPadd{\\other}{7}{4}\\FPprint{\\other}','11.000000000000000000'],
+    ['calculator','\\SQUAREROOT{144}{\\other}\\other{}','12'],
+    ['pgfmath','\\pgfmathtruncatemacro{\\other}{16/3}\\other{}','5'],
+    ['multido','\\multido{\\idx=1+2}{4}{\\idx\\space}','1 3 5 7'],
+    ['csquotes','\\enquote{Outer \\enquote{Inner}}','“Outer ‘Inner’”'],
+    ['listings','\\lstinline|a+b|','a+b'],['fancyvrb','\\Verb!x+y!','x+y'],
+    ['xstring','\\StrSubstitute{banana}{an}{X}','bXXa'],
+    ['xstring','\\StrSubstitute[2]{banana}{a}{X}','bXnXna'],
+    ['xstring','\\StrDel[2]{banana}{a}','bnna'],
+    ['xstring','\\StrCount{banana}{an}','2'],['xstring','\\StrChar{Test}{3}','s'],
+    ['fmtcount','\\ordinalstringnum{21}','twenty-first'],['fmtcount','\\Numberstringnum{42}','Forty-Two'],
+    ['numprint','\\numprint[kg]{1234}','1 234 kg'],['numprint','\\numprint{1234}','1 234'],
+    ['alphalph','\\AlphAlph{\\numexpr26+2\\relax}','AB'],
+    ['textcase','\\MakeTextLowercase{AB\\NoCaseChange{CD}}','abCD'],
+    ['mfirstuc','\\makefirstuc{apple}','Apple'],['mfirstuc','\\capitalisewords{blue moon}','Blue Moon'],
+    ['xfp','\\fpeval{round(10/3,2)}','3.33'],['xfp','\\fpeval{6*7}','42'],
+    ['xfp','\\fpeval{round(7/4,1)}','1.8'],['xfp','\\fpeval{round(5/4,1)}','1.2'],
+    ['siunitx','\\numrange{2}{5}','2 to 5'],['siunitx','\\qtyrange{2}{5}{\\metre}','2 m to 5 m'],
+    ['siunitx','\\qtyrange[range-phrase={ to }]{2}{4}{\\metre}','2 m to 4 m'],
+    ['mhchem','\\ce{2H2 + O2 -> 2H2O}','2 H₂ + O₂ → 2 H₂O'],
+  ];
+  for(const [pkg,call,label] of examples){
+    const start='\\documentclass{article}\r\n\\usepackage{'+pkg+'} % keep\r\n\\begin{document}\r\n';
+    const options={engine:'xelatex',macroCommands:staticMacroCommands(start),environmentDefinitions:loadEnvironmentDefinitions(start)};
+    for(const body of [call,'Before '+call+' after.']){
+      const source=start+body+'\r\n\\end{document}\r\n';
+      const doc={type:'doc',content:parseDocument(source).blocks.flatMap(raw=>importEditorBlocks(raw,options))};
+      assert.deepEqual(doc.content[0].content?.find(n=>n.type==='rawInline')?.attrs,{source:call,label},body);
+      assert.equal(serialize(doc).trim(),body);
+      if(body===call)continue;
+      const after=structuredClone(doc);
+      after.content[0].content.at(-1).text=' revised.';
+      const changes=richSourceChanges(sourceProjection(source,doc,options),after,{editProse:true});
+      assert.ok(changes,body);
+      assert.equal(changes.reduceRight((s,{from,to,insert})=>s.slice(0,from)+insert+s.slice(to),source),
+        source.replace(' after.',' revised.'),body);
+    }
+  }
+  for(const [load,source] of [
+    ['{xstring}','\\StrSubstitute{banana}{a}{x}[\\saved]'],
+    ['{xstring}','\\StrSubstitute{aaaa}{a}{'+('x'.repeat(8000))+'}'],
+    ['{datetime2}','\\DTMsavedate{when}{2023-02-29}\\DTMfetchyear{when}'],
+    ['{fp}','\\FPadd{\\out}{7}{4}\\FPprint{\\other}'],
+    ['{calculator}','\\SQUAREROOT{2}{\\out}\\out'],
+    ['{pgfmath}','\\pgfmathtruncatemacro{\\out}{16/3}\\output'],
+    ['{multido}','\\multido{\\k=1+2}{4}{\\k\\space}'],
+    ['{xfp}','\\fpeval{round(1/0,2)}'],['{xfp}','\\fpeval{\\macro}'],
+    ['[locale=DE]{siunitx}','\\numrange{1}{3}'],
+    ['{siunitx}','\\qtyrange[range-units=single]{1}{2}{\\metre}'],
+    ['{babel,fmtcount}','\\ordinalstringnum{21}'],
+    ['{listings}\\lstset{escapeinside=!!}','\\lstinline!a+b!'],
+    ['{fancyvrb}','\\Verb!unterminated'],
+  ]){
+    const macroCommands=staticMacroCommands('\\usepackage'+load);
+    assert.equal(importEditorBlocks(source,{macroCommands})[0].type,'raw',source.slice(0,60));
+  }
+});
+
+test('task columns and nested float fields keep comments, missing options, other objects and CRLF',()=>{
+  const text=['\\documentclass{article}','\\usepackage{tasks,subfig}','\\begin{document}',
+    '\\iffalse\\begin{tasks}(3)\\task Hidden\\end{tasks}\\fi',
+    '\\begin{tasks}[label=Item] % keep','(2)\\task First\\task Second\\end{tasks}',
+    '\\begin{figure}[h]','% \\subfloat[Ignore]{X}',
+    '\\subfloat[Short] % leave','[Long]{\\includegraphics{folder/a.png}}\\caption{Both}',
+    '\\end{figure}','\\end{document}',''].join('\r\n');
+  let saved=text;
+  const session=documentModule({read:()=>({text:saved}),commit:(_,next)=>{saved=next.draft;return true;}});
+  const tasks=session.records('task-settings');
+  assert.equal(tasks.length,1);
+  const figures=session.records('figure-settings').filter(r=>r.signature);
+  assert.equal(figures.length,1);
+  assert.throws(()=>session.change('task-settings',tasks[0],['label=Item','0']),/group/);
+  assert.throws(()=>session.change('figure-settings',figures[0],['Short','bad]','Body']),/group/);
+  const updates=[session.change('task-settings',tasks[0],['label=Item','3']),
+    session.change('figure-settings',figures[0],['Short','Updated',figures[0].fields[2].value])];
+  assert.ok(session.apply(...updates));
+  assert.equal(saved,text.replace('(2)','(3)').replace('[Long]','[Updated]'));
+  assert.throws(()=>session.change('figure-settings',figures[0],['Short','Other','Body']),/stale/);
+  const second=saved.replace('(3)\\task First','\\task First').replace('{tasks,subfig}','{tasks,subfig,subcaption}');
+  const next=documentModule({read:()=>({text:second})});
+  assert.equal(next.records('figure-settings').filter(r=>r.signature).length,0);
+  assert.ok(next.records('task-settings')[0].fields[1].missing);
+});
+
+test('only unambiguous literal ordered derivatives receive a reversible MathLive projection',()=>{
+  const latex='\\dv[2]{f}{x} + \\derivative[3]{g}{t}';
+  const preview=scientificFormulaProjection(latex,{orders:true});
+  assert.equal(preview.restore(preview.project(latex)+'+C'),latex+'+C');
+  assert.equal(Object.keys(preview.macros).length,2);
+  for(const load of ['\\usepackage{physics}','\\usepackage[italicdiff]{physics}',
+    '\\usepackage{physics,siunitx}','\\usepackage{physics}\\let\\dv\\unknown']){
+    const environmentDefinitions=loadEnvironmentDefinitions(load);
+    const [node]=importEditorBlocks('$'+latex+'$',{engine:'xelatex',environmentDefinitions});
+    assert.equal(node.content?.[0]?.type==='math',load==='\\usepackage{physics}',load);
+  }
+  assert.equal(scientificFormulaProjection('\\dv[\\order]{f}{x}',{orders:true}),null);
+});
+
+test('literal conditionals, language scopes and dictionary entries respect their preamble in chapters',()=>{
+  const examples=[
+    ['{xifthen}','\\ifthenelse{\\isempty{}}{Empty}{Wrong}','Empty'],
+    ['{xifthen}','\\ifthenelse{\\isodd{4}}{Odd}{Even}','Even'],
+    ['{etoolbox}','\\ifboolexpr{test {\\ifstrequal{a}{b}}}{True}{False}','False'],
+    ['{ifdraft}','\\ifoptionfinal{Yes}{No}','Yes','[12pt,final]'],
+    ['{ifdraft}','\\ifdraft{Draft}{Final}','Final'],
+    ['[final]{ifdraft}','\\ifoptionfinal{Explicit}{Implicit}','Explicit'],
+    ['{ifdraft}','\\ifoptionfinal{Explicit}{Implicit}','Implicit'],
+    ['{ifdraft}','\\ifoptiondraft{Yes}{No}','Yes','[draft]'],
+    ['{translations}\\DeclareTranslation{English}{A}{Word}','\\GetTranslationFor{English}{A}','Word'],
+    ['{translator}\\deftranslation[to=English]{A}{Another word}','\\translate[to=English]{A}','Another word'],
+    ['[english]{babel}','\\foreignlanguage{english}{Two words}','Two words'],
+    ['{polyglossia}\\setdefaultlanguage{english}','\\textenglish{Two words}','Two words'],
+    ['{xparse}\\NewDocumentCommand{\\demo}{s m}{\\IfBooleanT{#1}{Star}#2}','\\demo{Word}','Word'],
+    ['{xparse}\\NewDocumentCommand{\\demo}{s m}{\\IfBooleanF{#1}{Plain}#2}','\\demo*{Word}','Word'],
+  ];
+  for(const [setup,source,label,opts=''] of examples){
+    const preamble='\\documentclass'+opts+'{article}\r\n\\RequirePackage'+setup+'\r\n\\begin{document}';
+    const macroCommands=staticMacroCommands(preamble);
+    const [paragraph]=importEditorBlocks('Before '+source+' after.',{macroCommands});
+    assert.deepEqual(paragraph.content?.[1]?.attrs,{source,label},source);
+    assert.equal(serialize({type:'doc',content:[paragraph]}),'Before '+source+' after.\n\n');
+  }
+  for(const [setup,source] of [
+    ['{xifthen}','\\ifthenelse{\\isodd{\\n}}{A}{B}'],
+    ['{etoolbox}','\\ifboolexpr{test {\\ifstrequal{a}{a}}}{\\A}{B}'],
+    ['[draft,final]{ifdraft}','\\ifoptionfinal{A}{B}'],
+    ['{translations}\\DeclareTranslation{English}{A}{Y}\\DeclareTranslation{English}{A}{Z}','\\GetTranslationFor{English}{A}'],
+    ['{translator}\\iffalse\\deftranslation[to=English]{A}{Y}\\fi','\\translate[to=English]{A}'],
+    ['{polyglossia}%\\setdefaultlanguage{english}\n','\\textenglish{Word}'],
+    ['[english]{babel}','\\foreignlanguage{german}{Word}'],
+    ['{xparse}\\NewDocumentCommand{\\demo}{s m}{\\IfBooleanT{#1}{\\unsafe}#2}','\\demo*{Word}'],
+  ]){
+    const macroCommands=staticMacroCommands('\\documentclass{article}\\usepackage'+setup);
+    assert.equal(importEditorBlocks(source,{macroCommands})[0].type,'raw',source);
+  }
 });

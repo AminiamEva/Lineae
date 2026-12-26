@@ -112,15 +112,21 @@ test('package loads, isolated fields and engine evidence remain separate', () =>
         assert.equal(item.status, 'fields');
         assert.equal(item.testedEngine, undefined);
         assert.deepEqual(item.parameters.map(arg => arg.syntax),
-          signature.split(' ').map(k => ({s: '*', o: '[…]', m: '{…}'})[k]), key);
+          signature.split(' ').map(k => ({s: '*', o: '[…]', m: '{…}', 'd()': '(…)'})[k]), key);
         assert.deepEqual(item.parameters.map(arg => [arg.zh, arg.en]), labels);
       }
     }
   }
   assert.deepEqual(exact('makesavenoteenv').packages, ['footnote','footnotehyper']);
   assert.deepEqual(exact('\\StrLen{Blue}').parameters.map(p => p.syntax), ['{…}', '[…]']);
-  assert.equal(exact('\\begin{tasks}[label=Item](2)').parameters.length, 1);
+  assert.deepEqual(exact('\\begin{tasks}[label=Item](2)').parameters.map(p=>p.syntax), ['[…]','(…)']);
   assert.equal(exact('\\usepackage[DIV=10]{typearea}').parameters[0].syntax, '[DIV=10]');
+  for(const key of ['lstinline','Verb','dv','derivative','enquote'])
+    assert.equal(exact('\\'+key).status,'render',key);
+  for(const key of ['foreignlanguage','textenglish','ifboolexpr','ifoptionfinal','FPadd','DTMfetchyear','SQUAREROOT','pgfmathtruncatemacro'])
+    assert.equal(exact('\\'+key).status,'fields',key);
+  assert.equal(exact('\\subcaptionbox').provider,'Modules › Objects › Captions');
+  assert.deepEqual(exact('\\StrSubstitute').parameters.map(p=>p.syntax),['[…]','{…}','{…}','{…}','[…]']);
   const rows = searchSupportedCommands('\\RequirePackage{xstring, import}', supplement);
   assert.deepEqual(rows.filter(r => r.match === 'exact').map(r => r.command.syntax),
     ['\\usepackage{xstring}', '\\usepackage{import}']);

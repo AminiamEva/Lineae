@@ -825,6 +825,18 @@ Controls:
   token list with control sequences must keep the source accessible.
   The five xstring length and slicing commands take no star. Preserve a
   literal star as TeX input and never treat it as a modifier.
+  For a literal tasks opening, edit options and a positive parenthesized
+  column count in Objects. For a direct subfloat, subfigure, subtable,
+  subcaption box, top caption or bilingual caption inside a figure or
+  table, edit existing fields in Captions. Reject broken groups and
+  stale records. Preserve intervening trivia and missing caption options.
+  Literal package labels and simple nested quotes retain the exact call
+  as a single source target. Never write expanded text back to TeX.
+  An immediate assignment preview must include the matching read.
+  For a default physics load and a literal ordered ordinary derivative
+  of single letters, appending a term in MathLive must preserve both
+  superscripts in the preview and the authored call in Source. Verify
+  undo, redo, saving and reopening after the object and formula edits.
   The [challenge matrix](PACKAGE_CHALLENGES.md) records the scope of
   argument editing separately from visible output and engine evidence.
 - Preserve the existing zref-user provider and avoid adding a second title

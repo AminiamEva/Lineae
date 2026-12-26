@@ -131,6 +131,7 @@ export const configurationModules=[
   {...module('diagram-manager',['图形与电路','Diagrams and Circuits'],'drawing',{
     chemfig:[options,code('分子结构','Molecular structure')],
   }),documentWide:true,environments:new Set(['tikzpicture','circuitikz','tikzcd','axis','semilogxaxis','semilogyaxis','loglogaxis'])},
+  {...module('task-settings',['任务','Tasks'],'list',{}),documentWide:true},
   {...module('algorithm-manager',['算法','Algorithms'],'code',{}),documentWide:true,
     environments:new Set(['algorithm','algorithm*','algorithmic'])},
   {...module('frame-manager',['文本框','Text Boxes'],'layout',{

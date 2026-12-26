@@ -391,7 +391,7 @@ const TENS={
   english:['','','twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety'],
   german:['','','zwanzig','dreißig','vierzig','fünfzig','sechzig','siebzig','achtzig','neunzig'],
 };
-function numberWord(number,language='english'){
+export function numberWord(number,language='english'){
   const lang=language==='german'?'german':'english';
   if(!Number.isInteger(number)||number<0)return String(number);
   if(number<20)return NUMBER_WORDS[lang][number];
@@ -409,7 +409,7 @@ function ordinalSuffix(number,language='english'){
   if(mod100>=11&&mod100<=13)return 'th';
   return {1:'st',2:'nd',3:'rd'}[number%10]??'th';
 }
-function ordinalWord(number,language='english'){
+export function ordinalWord(number,language='english'){
   const lang=language==='german'?'german':'english';
   if(lang==='german')return numberWord(number,'german')+(number===1?'te':'te');
   if(number<20)return ['zeroth','first','second','third','fourth','fifth','sixth','seventh','eighth','ninth','tenth','eleventh','twelfth','thirteenth','fourteenth','fifteenth','sixteenth','seventeenth','eighteenth','nineteenth'][number];

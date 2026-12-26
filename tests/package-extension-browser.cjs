@@ -58,6 +58,67 @@ async function checkArguments(page){
   assert.equal(await atom.innerText(),'Brav');
   await checkSource(page,source.replace('{3}','{4}'));
 }
+const labels={
+  datetime2:'2020',calculator:'9',fp:'7.000000000000000000',pgfmath:'5',multido:'2 5 8',
+  ifdraft:'Implicit',xifthen:'Odd',etoolbox:'True',xparse:'StarInput',
+  translations:'Hello',translator:'Hello',babel:'English',polyglossia:'Scoped',
+  siunitx:'2 m to 4 m',mhchem:'2 H₂ + O₂ → 2 H₂O',csquotes:'“Outer ‘Inner’”',
+  listings:'a+b',fancyvrb:'a+b',fmtcount:'twenty-first',mfirstuc:'Blue Moon',
+  xstring:'bXnXna',textcase:'ABcd',alphalph:'AB',xfp:'3.33',numprint:'1 234 kg',
+};
+const objectEdits={
+  tasks:['Columns','2','3'],subfig:['Second caption','Long','Revised'],
+  subfigure:['Second caption','Long','Revised'],subcaption:['Subcaption','Small','Revised'],
+  bicaption:['Second title','Second','Revised'],topcapt:['Title','Long','Revised'],
+};
+async function checkPackageHistory(page,source,changed){
+  await checkSource(page,changed);
+  const para=page.locator('.ProseMirror p').filter({hasText:'Closing text.'}).first();
+  await para.click();
+  await page.keyboard.press('ControlOrMeta+z');
+  await checkSource(page,source);
+  await para.click();
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await checkSource(page,changed);
+  const [download]=await Promise.all([page.waitForEvent('download'),page.keyboard.press('ControlOrMeta+s')]);
+  const text=await readFile(await download.path(),'utf8');
+  assert.equal(text,changed);
+  await open(page,'changed-'+(await download.suggestedFilename()),text);
+  await checkSource(page,changed);
+}
+
+async function checkObjectEdit(page,sample,source){
+  const [field,before,value]=objectEdits[sample.name];
+  await page.locator('button[data-group=modules]').click();
+  await page.locator('#modules-panel [aria-controls=document-objects]').click();
+  const dialog=page.locator('#document-objects');
+  await dialog.getByRole('button',{name:sample.name==='tasks'?'Tasks':'Captions',exact:true}).click();
+  const input=dialog.getByLabel(field,{exact:true});
+  assert.equal(await input.inputValue(),before);
+  const apply=dialog.getByRole('button',{name:'Apply',exact:true});
+  await input.fill(sample.name==='tasks'?'0':'}');
+  await apply.click();
+  await dialog.locator('.module-status:not([hidden])').waitFor();
+  await input.fill(value);
+  await apply.click();
+  assert.equal(await input.inputValue(),value);
+  await dialog.locator('.module-caption button').click();
+  await checkPackageHistory(page,source,source.replace(sample.body,sample.body.replace(before,value)));
+}
+async function checkDerivative(page,source){
+  const formula=page.locator('.ProseMirror math-field').first();
+  await formula.waitFor();
+  const math=await formula.evaluate(field=>({expanded:field.getValue('latex-expanded'),errors:field.errors}));
+  assert.deepEqual(math.errors,[]);
+  assert.match(math.expanded,/\\frac/);
+  assert.equal(math.expanded.match(/\^(?:2|\{2\})/g)?.length,2,math.expanded);
+  await formula.click();
+  await page.keyboard.press('End');
+  await page.keyboard.insertText('+C');
+  await page.waitForFunction(()=>document.querySelector('.math-inline')?.dataset.latex.endsWith('+C'));
+  await checkPackageHistory(page,source,source.replace('{x}$','{x}+C$'));
+}
+
 async function check(page,sample,documentFor,audit){
   const {source}=documentFor(sample);
   await open(page,sample.name+'.tex',source);
@@ -71,6 +132,10 @@ async function check(page,sample,documentFor,audit){
       ].filter(Boolean);
     });
     console.log('DOM',sample.name,markers.join(', ')||'other');
+    if(Object.hasOwn(labels,sample.name)){
+      assert.deepEqual(markers,['inline']);
+      assert.equal(await page.locator('.ProseMirror [data-raw-inline]').first().innerText(),labels[sample.name]);
+    }
   }
   const para=page.locator('.ProseMirror p').filter({hasText:'Lead text.'}).first();
   await para.click();
@@ -91,6 +156,8 @@ async function check(page,sample,documentFor,audit){
   await open(page,'copy-'+sample.name+'.tex',saved);
   await wait(true);
   await checkSource(page,expected);
+  if(audit&&Object.hasOwn(objectEdits,sample.name))await checkObjectEdit(page,sample,expected);
+  if(audit&&sample.name==='physics')await checkDerivative(page,expected);
 }
 
 (async()=>{

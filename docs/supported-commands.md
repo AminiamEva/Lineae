@@ -8,6 +8,8 @@ The [package audit](PACKAGE_CHALLENGES.md) gives a test case and a remaining que
 
 In the searchable list, paste a load such as `\RequirePackage{xstring,import}` to find both packages. Paste `\import{part/}{chapter}` to find the command. **Package · incomplete** means you can edit a load. **Argument fields** describes the listed arguments when an isolated call has an unambiguous owner. Inside a table, float or formula, the enclosing editor can take precedence. Neither label certifies preview fidelity or engine output.
 
+In Modules → Objects, **Tasks** edits the options and column count in `\begin{tasks}[…](…)`. **Captions** edits existing `\subfloat`, `\subfigure`, `\subtable`, `\subcaptionbox`, `\bicaption` and `\topcaption` arguments directly inside a figure or table. For the tested inline forms, including `\dv[2]{f}{x}` and `\StrSubstitute[2]{banana}{a}{X}`, see the [focused checks](PACKAGE_CHALLENGES.md#follow-up-on-32-probes).
+
 ## Document editing
 
 | Task | Example commands | Result |

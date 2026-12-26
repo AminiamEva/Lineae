@@ -1,10 +1,13 @@
 import {extensionLabel} from './package-extension.mjs';
 import {commandArguments,documentCommandSignature} from './command-signature.mjs';
-import {sourceStructure} from './source-structure.mjs';
+import {sourceStructure,staticCommands} from './source-structure.mjs';
 
 const number=['数值','Number'], units=['单位','Unit'], options=['选项','Options'];
 const formula=['化学式','Formula'], quantity=['量值','Quantity'];
-const signatures={
+export const packageSignatures={
+  etoolbox:{ifboolexpr:['m m m',['条件','Condition'],['成立','If true'],['不成立','If false']]},
+  babel:{foreignlanguage:['m m',['语言','Language'],['正文','Text']]},
+  polyglossia:{textenglish:['m',['正文','Text']]},
   siunitx:{
     num:['o m',options,number],unit:['o m',options,units],qty:['o m m',options,number,units],
     numlist:['o m',options,['数值列表','Numbers']],qtylist:['o m m',options,['数值列表','Numbers'],units],
@@ -14,18 +17,36 @@ const signatures={
     ang:['o m',options,['角度','Angle']],
   },
   mhchem:{ce:['m',formula],pu:['m',quantity]},
+  subcaption:{subcaptionbox:['o m o o m',['短题注','Short caption'],['子题注','Subcaption'],
+    ['宽度','Width'],['内部对齐','Inner position'],['内容','Contents']]},
   chemfig:{chemfig:['o m',options,['分子结构','Molecular structure']]},
 };
 
-export function packageCommands(packages){
-  const loaded=new Set(packages.map(pkg=>pkg.name));
+export function packageCommands(packages,allPackages=packages,preamble=''){
+  const loaded=new Set(allPackages.map(pkg=>pkg.name));
   const commands=new Map();
-  for(const name of loaded){
-    for(const [command,[signature,...labels]] of Object.entries(signatures[name]??{})){
+  for(const {name,options=[]} of packages){
+    if(name==='listings'||name==='fancyvrb'){
+      const key=name==='listings'?'lstinline':'Verb';
+      if(!options.length&&!/\\(?:lstset|fvset|RecustomVerbatimCommand|lstMakeShortInline)\b/.test(preamble))
+        commands.set(key,{name:key,package:name,kind:'literal',slots:[]});
+      continue;
+    }
+    if(!Object.hasOwn(packageSignatures,name))continue;
+    if(name==='polyglossia'){
+      const active=[...staticCommands(preamble)].some(token=>token.value==='\\setdefaultlanguage'&&
+        preamble.startsWith('{english}',token.end));
+      if(!active||loaded.has('babel'))continue;
+    }
+    if(name==='babel'&&(!options.includes('english')||loaded.has('polyglossia')))continue;
+    if(name==='subcaption'&&(loaded.has('subfig')||loaded.has('subfigure')))continue;
+    const customUnits=name==='siunitx'&&(options.length||loaded.has('babel')||loaded.has('polyglossia')||
+      /\\(?:sisetup|DeclareSIUnit|DeclareSIPrefix|PassOptionsToPackage)\b/.test(preamble));
+    for(const [command,[signature,...labels]] of Object.entries(packageSignatures[name])){
       // physics and siunitx give \qty incompatible signatures.
       if(command==='qty'&&loaded.has('physics'))continue;
       const slots=documentCommandSignature(signature).map((slot,index)=>({...slot,label:labels[index]}));
-      commands.set(command,{name:command,slots,package:name});
+      commands.set(command,{name:command,slots,package:name,...(customUnits&&{customUnits:true})});
     }
   }
   return commands;
@@ -144,8 +165,23 @@ function reactionLabel(value){
 }
 
 export function packageCommandLabel(command,call){
+  if(command.package==='babel'||command.package==='polyglossia'){
+    if(command.package==='babel'&&call.slots[0].value!=='english')return null;
+    const text=call.slots.at(-1).value;
+    return /^[a-zA-Z0-9]+(?: [a-zA-Z0-9]+)*$/.test(text)?text:null;
+  }
   if(command.package==='mhchem'&&command.name==='ce')return reactionLabel(call.slots[0].value);
   if(command.package!=='siunitx')return extensionLabel(command,call);
+  if(command.customUnits)return null;
+  if(command.name==='qtyrange'||command.name==='numrange'){
+    const [options,from,to,units]=call.slots;
+    const phrase=options.present?/^\s*range-phrase\s*=\s*\{( [a-zA-Z]+ )\}\s*$/.exec(options.value)?.[1]:' to ';
+    const a=numericString(from.value),b=numericString(to.value);
+    const unit=units?unitString(units.value):'';
+    if(!phrase||!a||!b||units&&!unit)return null;
+    const suffix=unit?'\u202f'+unit:'';
+    return a+suffix+phrase+b+suffix;
+  }
   if(call.slots[0]?.present)return null;
   const [,first,second]=call.slots;
   if(command.name==='num')return numericString(first.value);
@@ -158,19 +194,31 @@ export function packageCommandLabel(command,call){
 }
 
 const numericAlias=/\\lineaeNumericValue[A-Z]+(?![A-Za-z@])(?:\{\})?/g;
-function numericCalls(latex,visit){
+// A single literal function and variable keep the exponent's attachment
+// unambiguous. Mixed partials and user-defined differential operators differ.
+export function orderedDerivative(latex,index){
+  return /^\\(?:dv|derivative)\[([1-9]\d?)\]\{([A-Za-z])\}\{([A-Za-z])\}/.exec(latex.slice(index));
+}
+
+function scientificCalls(latex,visit,{numbers,orders}){
   for(const token of sourceStructure(latex,{groupMath:false})){
-    if(token.value!=='\\num')continue;
+    if(orders&&(token.value==='\\dv'||token.value==='\\derivative')){
+      const call=orderedDerivative(latex,token.index);
+      if(call){
+        const [raw,n,f,x]=call;
+        visit(token.index,token.index+raw.length,'\\frac{\\mathrm{d}^{'+n+'}'+f+'}{\\mathrm{d}'+x+'^{'+n+'}}');
+      }
+    }
+    if(!numbers||token.value!=='\\num')continue;
     const call=commandArguments(latex.slice(token.index),{name:'num',slots:[{kind:'o'},{kind:'m'}]},{requireEnd:false});
-    if(call&&!call.slots[0].present)visit(token.index,token.index+call.end,call.slots[1].value);
+    if(call&&!call.slots[0].present)visit(token.index,token.index+call.end,numericString(call.slots[1].value,true));
   }
 }
 
-export function scientificFormulaProjection(latex){
-  if(!latex.includes('\\num')||latex.includes('\\lineaeNumericValue'))return null;
+export function scientificFormulaProjection(latex,options={numbers:true}){
+  if(!/\\(?:num|dv|derivative)\b/.test(latex)||latex.includes('\\lineaeNumericValue'))return null;
   const bySource=new Map(),authored=new Map(),macros=Object.create(null);
-  numericCalls(latex,(from,to,value)=>{
-    const rendered=numericString(value,true);
+  scientificCalls(latex,(from,to,rendered)=>{
     if(!rendered)return;
     const source=latex.slice(from,to);
     if(bySource.has(source))return;
@@ -179,14 +227,14 @@ export function scientificFormulaProjection(latex){
     bySource.set(source,'\\'+name+'{}');
     authored.set('\\'+name,source);
     macros[name]={args:0,def:rendered,captureSelection:true};
-  });
+  },options);
   if(!authored.size)return null;
   return {macros,project(source){
     let start=0,projected='';
-    numericCalls(source,(from,to)=>{
+    scientificCalls(source,(from,to)=>{
       const alias=bySource.get(source.slice(from,to));
       if(alias){projected+=source.slice(start,from)+alias;start=to;}
-    });
+    },options);
     return projected+source.slice(start);
   },restore(source){
     return source.replace(numericAlias,alias=>authored.get(alias.replace(/\{\}$/,''))??alias);

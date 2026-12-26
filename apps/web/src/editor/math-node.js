@@ -69,11 +69,11 @@ function documentMathMacros(preamble,latex) {
 }
 function readMathMacros(preamble){
   macroPreamble=preamble;
-  const {commandDeclarations,packages,commands}=parseEnvironmentDefinitions(preamble);
+  const {commandDeclarations,packages,commands,orderedDifferentials}=parseEnvironmentDefinitions(preamble);
   macroCache=packageMathMacros(packages);
   siunitx=packages.some(pkg=>pkg.name==='siunitx')&&!commands.has('num');
   physicsOptions=packages.some(pkg=>pkg.name==='physics')
-    ? {declared:commands,siunitx:packages.some(pkg=>pkg.name==='siunitx')} : null;
+    ? {declared:commands,orderedDifferentials,siunitx:packages.some(pkg=>pkg.name==='siunitx')} : null;
   for (const command of commandDeclarations) {
     const {name,body,operator,starred,declaration}=command;
     if (/^provide/i.test(declaration)&&Object.hasOwn(macroCache,name))continue;
@@ -951,7 +951,8 @@ export const MathNode = Node.create({
         if(numberSource!==node.attrs.latex||numberPreamble!==preamble){
           numberSource=node.attrs.latex;
           numberPreamble=preamble;
-          numeric=siunitx?scientificFormulaProjection(numberSource):null;
+          const orders=physicsOptions?.orderedDifferentials;
+          numeric=siunitx||orders?scientificFormulaProjection(numberSource,{numbers:siunitx,orders}):null;
         }
         return {...(usesXe()?xeMathOptions(preamble):{}),numeric,macros:numeric?{...macros,...numeric.macros}:macros};
       }
