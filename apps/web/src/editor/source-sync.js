@@ -55,7 +55,8 @@ function displayBlockBody(node,eol){
 
 function mixedBlockBody(nodes,eol){
   const meaningful=nodes.filter(node=>!typingGap(node));
-  const parts=meaningful.map(node=>node.type==='mathBlock'?displayBlockBody(node,eol):sourceBlock(node).slice(0,-2));
+  // Imported images can end at the closing brace without a paragraph separator.
+  const parts=meaningful.map(node=>node.type==='mathBlock'?displayBlockBody(node,eol):sourceBlock(node).replace(/\n\n$/,''));
   let body='';
   for(let i=0;i<parts.length;i++){
     if(i){
@@ -2802,8 +2803,11 @@ function patchBlock(block,nodes) {
       // Imported graphics retain their original spelling without the paragraph
       // separator emitted by a new image. Verify each block independently.
       if(!nodes.some(node=>node.type==='documentImage'&&node.attrs.path))return null;
-      const keys=list=>list.filter(node=>!typingGap(node)).map(node=>[node.type,sourceNodeKey(node)]);
-      if(JSON.stringify(keys(imported))!==JSON.stringify(keys(nodes)))return null;
+      // Compare the imported display with the multiline spelling actually
+      // written above, independently of the image's paragraph separator.
+      const keys=(list,writing)=>list.filter(node=>!typingGap(node)).map(node=>[node.type,
+        writing&&node.type==='mathBlock'?displayBlockBody(node,editEol):sourceNodeKey(node)]);
+      if(JSON.stringify(keys(imported,false))!==JSON.stringify(keys(nodes,true)))return null;
     }
     const originalBody=block.spelling&&body.startsWith(block.spelling.canonical)
       ? block.spelling.original+body.slice(block.spelling.canonical.length) : body;

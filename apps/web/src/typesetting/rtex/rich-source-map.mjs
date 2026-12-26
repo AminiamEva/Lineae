@@ -163,5 +163,15 @@ export function bindRichSpans(files, spans, {groupProse=false}={}) {
       else owners.set(span.id,plain(previous)?{proseParagraphs:[previous,entry]}:null);
     }
   }
+  // The single-DOM renderer can use a complete inline formula as one PM
+  // atom. Keep this out of warm, grouped, hit-testing and source-only paths.
+  if(groupProse)for(const [id,entry] of owners){
+    const node=entry?.node;
+    if(entry?.text!==null || node?.type.name!=='paragraph' ||
+        !node.content.content.every(n=>n.isText || (n.type.name==='math' && n.nodeSize===1)))continue;
+    const text=node.textContent;
+    if(!text.trim() || text.includes('\ufffc'))continue;
+    owners.set(id,{...entry,inlineMath:true,text:node.textBetween(0,node.content.size,'','\ufffc')});
+  }
   return owners;
 }

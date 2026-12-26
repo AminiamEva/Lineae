@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {importBlocks} from '../apps/web/src/editor/latex-codec.js';
-import {richSourceChanges, sourceProjection, standaloneInlineInsertionSource, standaloneParagraphDraft} from '../apps/web/src/editor/source-sync.js';
+import {prepareSourceTransaction, richSourceChanges, sourceProjection, standaloneInlineInsertionSource, standaloneParagraphDraft} from '../apps/web/src/editor/source-sync.js';
 
 const paragraph=(text='')=>({type:'paragraph',attrs:{},...(text?{content:[{type:'text',text}]}:{})});
 const mathBlock=()=>({type:'mathBlock',attrs:{latex:'',display:true,id:'new'}});
@@ -46,6 +46,21 @@ for (const eol of ['\n','\r\n']) test('one inline insertion preserves untouched 
 });
 
 for (const eol of ['\n','\r\n']) {
+  test('a display after a new or reimported image keeps the graphic command intact '+JSON.stringify(eol), () => {
+    const command='\\includegraphics[width=3cm]{plot.png}';
+    const source=['\\documentclass{article}','\\usepackage{graphicx}','% keep','\\begin{document}',
+      command,'\\end{document}% end',''].join(eol);
+    for(const image of [{type:'documentImage',attrs:{path:'plot.png',width:'3cm'}},importBlocks(command)[0]]){
+      const before={type:'doc',content:[image,paragraph()]};
+      const after={type:'doc',content:[image,mathBlock()]};
+      const result=prepareSourceTransaction(sourceProjection(source,before),after);
+      assert.equal(result?.draft,source.replace(command,[command,'\\[','','\\]'].join(eol)));
+      const reopened=parseDocument(result.draft).blocks.flatMap(raw=>importBlocks(raw));
+      assert.deepEqual(reopened.map(node=>node.type),['documentImage','mathBlock']);
+      assert.equal(reopened[0].attrs.path,'plot.png');
+    }
+  });
+
   test('display inserted between paragraphs is multiline and keeps spacing '+JSON.stringify(eol), () => {
     const source=['\\documentclass{article}','\\begin{document}','Alpha.','','Beta.','\\end{document}',''].join(eol);
     const before={type:'doc',content:[paragraph('Alpha.'),paragraph('Beta.')]};

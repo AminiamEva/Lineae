@@ -72,6 +72,7 @@ main { padding:125px 24px 60px; overflow:auto; }
 @counter-style circled-decimal { system:fixed; symbols:"鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶?; fallback:decimal; }
 .ProseMirror [data-theorem] { margin:var(--theorem-space-above,.65em) 0 var(--theorem-space-below,.65em); }
 .ProseMirror [data-theorem]::before { content:attr(data-theorem-heading); font-weight:700; }
+.ProseMirror [data-theorem-number]::before { content:attr(data-theorem-number); }
 .ProseMirror [data-theorem-head]::before { font-weight:400; font-style:normal; }
 .ProseMirror [data-theorem-head~="bold"]::before { font-weight:700; }
 .ProseMirror [data-theorem-head~="italic"]::before { font-style:italic; }
@@ -1302,6 +1303,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
   line-height:calc(var(--tex-line-height) * var(--baseline-space));
 }
 .document-page .ProseMirror > p[data-indent="true"] { text-indent:var(--tex-paragraph-indent); }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror .math-display + p[data-after-display="true"]:not([data-explicit-indent="true"]),
 .document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote + p[data-after-trivlist="true"]:not([data-explicit-indent="true"]) { text-indent:0; }
 .document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote[data-latex-environment="em"] > p[data-indent="true"] { text-indent:var(--tex-paragraph-indent); }
 .document-page .ProseMirror [data-multicol] > :is(p,[data-latex-environment="multicol-preface"]) p[data-indent="true"],
@@ -1692,6 +1694,9 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 
 .document-page .ProseMirror [data-theorem] { margin:var(--theorem-space-above,5.9776pt) 0 var(--theorem-space-below,5.9776pt); }
 .document-page .ProseMirror > [data-theorem]:first-child { margin-top:0; }
+/* The breaker measures the run-in heading before and after decorating
+   the paragraph. Keep its spaces out of the surrounding line's justification. */
+.document-page .ProseMirror [data-theorem]:has(> p:first-child)::before { display:inline-block; }
 .document-page .ProseMirror [data-theorem]::before { margin-inline-end:.5em; }
 .document-page .ProseMirror [data-theorem-body~="italic"] { font-style:italic; }
 .document-page .ProseMirror [data-theorem] > p:first-child { display:inline; }
@@ -3449,3 +3454,44 @@ html:not([data-full-desktop-ribbon]) header[data-desktop-chrome] .ribbon > .tool
 .table-resize-guide { position:absolute; top:0; height:100%; border-left:1px solid var(--lineae-focus); }
 .table-resize-guide[data-corner] { border:1px solid var(--lineae-focus); }
 .table-move-guide { position:fixed; z-index:21; pointer-events:none; border:1px dashed var(--lineae-focus); border-top-style:solid; box-sizing:border-box; }
+
+/* Current, user-requested native page coordinates. Body text is still
+   editable PM text. Only the compiler's generated material uses widgets. */
+.document-page[data-compiled-layout] {
+  width:var(--compiled-width)!important; height:var(--compiled-height)!important;
+  min-height:0!important; padding:0!important;
+}
+.document-page[data-compiled-layout] > #document-meta { display:none!important; }
+.document-page[data-compiled-layout] #editor,
+.document-page[data-compiled-layout] #editor .ProseMirror {
+  position:relative!important; inset:auto!important; transform:none!important; margin:0!important;
+  width:100%!important; height:100%!important; padding:0!important; min-height:0!important;
+  columns:auto!important; overflow:visible!important;
+}
+.document-page[data-compiled-layout] #editor .ProseMirror :not(.compiled-run) {
+  display:contents!important; position:static!important; transform:none!important; contain:none!important;
+}
+.document-page[data-compiled-layout] #editor .ProseMirror :is(.compiled-source,br,.ProseMirror-widget:not(.compiled-fragment)) {
+  display:none!important;
+}
+.document-page[data-compiled-layout] #editor .ProseMirror ::before,
+.document-page[data-compiled-layout] #editor .ProseMirror ::after { content:none!important; }
+.document-page[data-compiled-layout] #editor .ProseMirror .compiled-run {
+  position:absolute!important; display:block!important; margin:0!important; border:none!important; padding:0!important;
+  text-indent:0!important; text-align:left!important; white-space:pre!important; font-size:100px!important;
+  font-weight:normal!important; font-style:normal!important; font-variant:normal!important;
+  line-height:100px!important; transform-origin:0 0!important; letter-spacing:normal!important;
+  font-kerning:normal!important; text-transform:none!important; word-spacing:normal!important;
+  width:max-content!important; min-width:0!important; height:100px!important;
+  text-decoration:none!important; direction:ltr; unicode-bidi:isolate;
+}
+.document-page[data-compiled-layout] #editor .compiled-fragment .compiled-run { cursor:pointer; }
+.document-page[data-compiled-layout] #editor .ProseMirror .compiled-image > :not(.document-image-frame),
+.document-page[data-compiled-layout] #editor .ProseMirror .compiled-image .document-image-frame > :not(img) {
+  display:none!important;
+}
+.document-page[data-compiled-layout] #editor .ProseMirror .compiled-image .document-image-frame > img {
+  position:absolute!important; display:block!important; width:var(--native-width)!important;
+  height:var(--native-height)!important; left:var(--native-left)!important; top:var(--native-top)!important;
+  margin:0!important; max-width:none!important; transform:none!important;
+}

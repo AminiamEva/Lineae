@@ -421,6 +421,19 @@ test('parses CJK bold/italic faces and honours fontset=none', () => {
   assert.equal(typesetProfile('\\documentclass{article}').fonts.cjkHei, null);
 });
 
+test('a native line moves to the following sheet only from its verified predecessor',()=>{
+  const geometry={pageHeight:1000,pageGap:20,marginTop:100,marginBottom:100};
+  const line={top:120,height:20,nativePageStart:2};
+  const moves=planPagination([{top:100,height:20},line],geometry);
+  assert.deepEqual(moves.breaks,[{index:1,space:1000,page:2}]);
+  assert.deepEqual(moves.translations,[0,1000]);
+  const moved=planPagination([{top:100,height:20,forceBreak:true},line],geometry);
+  assert.equal(moved.pageCount,2);
+  assert.equal(moved.breaks.length,1);
+  const ahead=planPagination([{top:100,height:20},{...line,nativePageStart:3}],geometry);
+  assert.equal(ahead.pageCount,1);
+});
+
 test('paginates at block boundaries without changing document nodes', () => {
   const plan = planPagination([
     { top: 100, height: 400 },

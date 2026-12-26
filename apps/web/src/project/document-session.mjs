@@ -1,4 +1,4 @@
-import {referenceTarget} from './include-operations.mjs';
+import {referenceResource} from './include-operations.mjs';
 import {serialize} from '../editor/latex-codec.js';
 import {Fragment} from '@tiptap/pm/model';
 import {TextSelection} from '@tiptap/pm/state';
@@ -157,7 +157,7 @@ export class ProjectDocumentSession {
   }
   current(project,composition=this.#composition) {
     return composition&&projectImportContextCurrent(composition.importContext,project)&&composition.bindings.every(({reference,owner,id})=>
-      referenceTarget(project,reference,owner)?.id===id) && composition.regions.every(({id,path})=>{
+      referenceResource(project,reference,owner)?.id===id) && composition.regions.every(({id,path})=>{
       const file=project.files.get(path);
       return file?.id===id&&!file.missing&&file.draft===composition.sources.get(id);
     });

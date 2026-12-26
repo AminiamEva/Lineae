@@ -23,16 +23,16 @@ export function optimumParagraph(items,widths,options={}){
         const delta=width(previous.line,previous.forced)-natural;
         const ratio=delta>=0?(last||o.ragged?0:stretch?delta/stretch:delta===0?0:Infinity):(shrink?delta/shrink:-Infinity);
         const scaledRatio = Math.floor(297*Math.abs(ratio));
-        const badness = o.texFinalPass ? Math.min(10000,Math.round(scaledRatio**3 / 262144))
-          : Math.min(10000,Math.round(100*Math.abs(ratio)**3));
+        // Rounding before cubing can decide which word fits a line. The
+        // overfull fallback is a separate choice from TeX's line demerits.
+        const badness = Math.min(10000,Math.round(scaledRatio**3 / 262144));
         // On the final TeX pass the last surviving active node is allowed to
         // form an overfull line. TeX packs it with at most the finite shrink.
         const deactivate = ratio < -1 || forced;
         const artificial = finalPass && deactivate && survivors === 1 && !best.size && (ratio < -1 || badness > tolerance);
         if(deactivate)survivors--;
         if(!artificial && (ratio< -1||badness>tolerance))continue;
-        const fitness = o.texFinalPass ? (badness<=12 ? 1 : ratio<0 ? 0 : badness<=99 ? 2 : 3)
-          : ratio<-.5?0:ratio<=.5?1:ratio<=1?2:3;
+        const fitness = badness<=12 ? 1 : ratio<0 ? 0 : badness<=99 ? 2 : 3;
         const penalty=item.type==='penalty'?(item.cost??(item.hyphen?o.hyphenPenalty:0)):0;
         let cost=previous.cost+(o.linePenalty+badness)**2;
         if(penalty>=0)cost+=penalty**2;else if(!forced)cost-=penalty**2;

@@ -1067,10 +1067,12 @@ export const Ref = Node.create({
           return;
         }
         target=collect().find(item=>item.key===node.attrs.key)??null;
-        if(target&&!target.external)target.page=pageInfoAt(editor,target.position)?.text??null;
         const number = target?.number ?? null;
         const page=command==='pageref';
-        const pageText=target?.page??null;
+        // Ordinary references use the counter alone. Reading the target's
+        // rectangle between ref updates forces a layout for every label.
+        const pageText=page && target && !target.external
+          ? pageInfoAt(editor,target.position)?.text??null : target?.page??null;
         const subText=target?.subRef??target?.subNumber??null;
         dom.dataset.referenceAnchor=target?.anchor??'';
         dom.dataset.referenceState=target?.ambiguous?'ambiguous':!target?'missing':page?(pageText?'resolved':'page-unavailable'):
@@ -1948,19 +1950,9 @@ export function refreshReferences(root, editor, afterEdit=false) {
     for(const [position,item] of numbering.objects){
       const dom=editor.view.nodeDOM(position);
       if(item.kind==='equation'){dom?.refreshNumbers?.();continue;}
-      // Declared head, fonts and QED live on the block; CSS reads them instead
-      // of assuming every theorem counter is `theorem` or every proof ends in □.
-      if(item.kind==='theorem'){
-        if(dom){
-          dom.dataset.theoremHeading=item.heading;
-          dom.dataset.theoremHead=item.head??'';
-          dom.dataset.theoremBody=item.body??'';
-          dom.dataset.theoremQed=item.qed??'';
-          for(const [property,value] of [['--theorem-space-above',item.above],['--theorem-space-below',item.below]])
-            if(value)dom.style.setProperty(property,value);else dom.style.removeProperty(property);
-        }
-        continue;
-      }
+      // namedEnvironments owns the theorem decorations. Rewriting their
+      // attributes here makes ProseMirror rebuild the whole theorem.
+      if(item.kind==='theorem')continue;
       const label=dom?.matches('.document-subfigures')
         ? dom.querySelector('.document-subfigures-caption .document-caption-label')
         : dom?.querySelector('.document-caption-label,.caption-label');

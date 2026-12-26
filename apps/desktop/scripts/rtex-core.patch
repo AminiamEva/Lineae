@@ -1,7 +1,74 @@
+diff --git a/tex/rtex-capture-linebreak.lua b/tex/rtex-capture-linebreak.lua
+--- a/tex/rtex-capture-linebreak.lua
++++ b/tex/rtex-capture-linebreak.lua
+@@ -7,9 +7,11 @@
+ return function(C, params)
+ local GLYPH, WHATSIT, WHATSITS = node.id("glyph"), node.id("whatsit"), node.whatsits()
++local MATH = node.id("math")
++local math_start = luatexbase.new_attribute("rtex_math_start")
+ local FLAGGED = {}
+ for _, name in ipairs({ "ins", "mark", "adjust", "dir", "hlist", "vlist", "rule", "math" }) do FLAGGED[node.id(name)] = name end
+ local function scan_flags(head)
+   local flags, glyphs = {}, 0
+-  for _, t, sub in node.direct.traverse(node.direct.todirect(head)) do
++  for n, t, sub in node.direct.traverse(node.direct.todirect(head)) do
+     if t == GLYPH then glyphs = glyphs + 1
+     elseif t == WHATSIT then
+@@ -17,4 +19,13 @@
+       flags["whatsit_" .. st] = (flags["whatsit_" .. st] or 0) + 1
+     elseif FLAGGED[t] then
++      -- Line breaking can discard the before-math node at a glue break.
++      -- Tag its actual successor, without inserting anything into the list.
++      if t == MATH and sub == 0 then
++        local first = node.direct.getnext(n)
++        local kind = first and node.direct.getid(first)
++        if kind == GLYPH or FLAGGED[kind] == "hlist" or FLAGGED[kind] == "vlist" then
++          node.set_attribute(node.direct.tonode(first), math_start, 1)
++        end
++      end
+       local name = FLAGGED[t]
+       flags[name] = (flags[name] or 0) + 1
+diff --git a/tex/rtex-dl-walk.lua b/tex/rtex-dl-walk.lua
+--- a/tex/rtex-dl-walk.lua
++++ b/tex/rtex-dl-walk.lua
+@@ -163,7 +163,11 @@
+           ew[c] = w
+         end
+-        if math_owner then math_owner.glyph(st, n, cur_h + (xo or 0), base_v - (yo or 0), w) end
+-        if e.virtual then
++        local absent = w == 0 and not e.virtual and e.tfm and e.tfm.characters and not e.chars[c]
++        if math_owner and not absent then math_owner.glyph(st, n, cur_h + (xo or 0), base_v - (yo or 0), w) end
++        if absent then
++          -- LuaTeX warns but ships no glyph for a missing font slot. Keep
++          -- real zero-width glyphs and the source node itself untouched.
++        elseif e.virtual then
+           sync_out(); st:emit_virtual(f, c, cur_h + (xo or 0), base_v - (yo or 0), ef); sync_in()
+         elseif bin then
+           -- hot path: append to the current glyph run (flat integer array)
 diff --git a/tex/rtex-dl.lua b/tex/rtex-dl.lua
 --- a/tex/rtex-dl.lua
 +++ b/tex/rtex-dl.lua
-@@ -295,9 +295,9 @@
+@@ -186,8 +186,15 @@
+       self:bin_rec(0x12, pack("<i4i4", unit, row_of and row_of(unit, par, line, x, baseline, w, h, d) or 0))
+     end
+-    return
+-  end
+-  self.cur = { par = par, i = line, x = x, y = baseline, w = w, h = h, d = d, unit = unit,
+-               gs = gs, gsign = getfield(n, "glue_sign"), gorder = getfield(n, "glue_order"), items = {} }
++  else
++    self.cur = { par = par, i = line, x = x, y = baseline, w = w, h = h, d = d, unit = unit,
++                 gs = gs, gsign = getfield(n, "glue_sign"), gorder = getfield(n, "glue_order"), items = {} }
++  end
++  -- Only the original first node of the formula proves a missing boundary.
++  -- A continuation of a split formula never carries this attribute.
++  local attr = luatexbase and luatexbase.attributes and luatexbase.attributes.rtex_math_start
++  local first = getlist(n)
++  if attr and first and getattribute(first, attr) == 1 then
++    self:emit({ "m", "on", x })
++  end
+ end
+ function State:end_line()
+@@ -295,9 +302,9 @@
  -- Shipped page box straight to binary display-list bytes (a page list). `attr_par`/`attr_line`
 --- identify tagged lines. Origin: page top-left; the box is offset by (1in + \hoffset,
 --- 1in + \voffset) like the PDF backend does. `opts`: the traversal options (`attr_unit`,
@@ -13,7 +80,7 @@ diff --git a/tex/rtex-dl.lua b/tex/rtex-dl.lua
  function M.page_binary(boxnode, attr_par, attr_line, page_no, opts)
    local box = todirect(boxnode)
    opts.attr_par, opts.attr_line = attr_par, attr_line
-@@ -304,7 +304,7 @@
+@@ -304,10 +311,22 @@
    local st = new_state_bin(opts)
 -  local one_inch = 4736286  -- 72.27pt in sp
 -  local ox = one_inch + tex.hoffset
@@ -24,6 +91,23 @@ diff --git a/tex/rtex-dl.lua b/tex/rtex-dl.lua
    local w, h, d = getwhd(box)
    vlist_out(st, box, ox, oy)
    for k, v in pairs(opts.flags or {}) do st.flags[k] = v end
+-  local ph = tex.pageheight
+-  return finish_binary(st, 1, w, h, d, page_no, tex.pagewidth, ph, ox, oy, opts.images), st.pics, ph
++  local pw, ph = tex.pagewidth, tex.pageheight
++  -- LuaTeX sizes an automatic axis from the shipped box and page offsets.
++  -- PDF drawing origins can differ from these offsets.
++  if pw <= 0 or ph <= 0 then
++    local dir = tex.pagedir
++    local vertical = dir == "LTL" or dir == "RTT"
++    local right = dir == "TRT" or dir == "RTT"
++    if pw <= 0 then
++      local inset = right and tex.pagerightoffset or tex.pageleftoffset
++      pw = (vertical and h + d or w) + 2 * inset
++    end
++    if ph <= 0 then ph = (vertical and w or h + d) + 2 * tex.pagetopoffset end
++  end
++  return finish_binary(st, 1, w, h, d, page_no, pw, ph, ox, oy, opts.images), st.pics, ph
+ end
 diff --git a/tex/rtex-capture.lua b/tex/rtex-capture.lua
 --- a/tex/rtex-capture.lua
 +++ b/tex/rtex-capture.lua
@@ -101,6 +185,47 @@ diff --git a/tex/latex/rtex-capture.sty b/tex/latex/rtex-capture.sty
 +    assert!(classify_source_with(src, &pol(), true).1.contains(&Reason::EnvironmentBoundary));
 +    assert!(classify_source_with(r"Ordinary text.", &pol(), true).1.is_empty());
 +}
+--- a/crates/rtex-core/src/background/auxfiles.rs
++++ b/crates/rtex-core/src/background/auxfiles.rs
+@@ -75,4 +75,4 @@
+-    for ext in ["aux", "toc", "lof", "lot", "out", "bcf", "bbl", "idx"] {
++    for ext in ["aux", "toc", "lof", "lot", "out", "bcf", "bbl", "brf", "idx"] {
+         if let Ok(b) = std::fs::read(out_dir.join(format!("{jobname}.{ext}"))) {
+             let b = without_dir(&b, &forms);
+             ext.hash(&mut h);
+@@ -164,6 +164,7 @@
+                             | "lot"
+                             | "out"
+                             | "bbl"
++                            | "brf"
+                             | "bcf"
+                             | "blg"
+                             | "ind"
+--- a/crates/rtex-core/src/background/tests.rs
++++ b/crates/rtex-core/src/background/tests.rs
+@@ -6,3 +6,22 @@
++#[test]
++fn backrefs_reach_the_next_pass_and_invalidate_convergence() {
++    let root = std::env::temp_dir().join(format!("rtex-brf-{}", std::process::id()));
++    let a = root.join("first");
++    let b = root.join("second");
++    std::fs::create_dir_all(&a).unwrap();
++    std::fs::write(a.join("main.brf"), "page 1").unwrap();
++    copy_aux_family(&a, &b).unwrap();
++    assert_eq!(std::fs::read(b.join("main.brf")).unwrap(), b"page 1");
++    assert_eq!(aux_signature(&a, "main"), aux_signature(&b, "main"));
++    std::fs::write(b.join("main.brf"), "page 2").unwrap();
++    assert_ne!(aux_signature(&a, "main"), aux_signature(&b, "main"));
++    for dir in [&a, &b] {
++        std::fs::remove_file(dir.join("main.brf")).unwrap();
++        std::fs::remove_dir(dir).unwrap();
++    }
++    std::fs::remove_dir(root).unwrap();
++}
++
+ #[test]
+ fn snapshot_copies_nested_folders() {
+     let dir = std::env::temp_dir().join(format!("rtex-snap-nested-{}", std::process::id()));
 --- a/crates/rtex-core/src/background/mod.rs
 +++ b/crates/rtex-core/src/background/mod.rs
 @@ -181,35 +181,46 @@

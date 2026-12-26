@@ -35,5 +35,8 @@ export function compareProseBreaks(frame,view){
 }
 
 function overlaps(a,b){
-  return Math.max(a.top,b.top)<Math.min(a.bottom,b.bottom);
+  // Chromium's caret boxes include font extents beyond the baseline skip.
+  // Adjacent lines may intersect even though their centres are on different rows.
+  const distance=Math.abs((a.top+a.bottom)-(b.top+b.bottom))/2;
+  return distance<Math.max(a.bottom-a.top,b.bottom-b.top)/2;
 }

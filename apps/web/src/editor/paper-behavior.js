@@ -834,7 +834,9 @@ function namedEnvironments(doc) {
     if (node.type.name === 'theoremBlock' || node.type.name === 'theoremReplay') {
       const item = numbers.get(position);
       if (item?.kind === 'theorem') {
-        const attrs = { 'data-theorem-heading': item.heading, 'data-theorem-head': item.head ?? '',
+        // An unnamed theorem can print a counter without a heading.
+        const label=item.numberOnly?'data-theorem-number':'data-theorem-heading';
+        const attrs = { [label]: item.heading, 'data-theorem-head': item.head ?? '',
           'data-theorem-body': item.body ?? '', 'data-theorem-qed': item.qed ?? '' };
         const style = [['--theorem-space-above', item.above], ['--theorem-space-below', item.below]]
           .filter(([, value]) => value).map(([property, value]) => property + ':' + value).join(';');

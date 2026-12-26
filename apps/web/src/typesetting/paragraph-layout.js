@@ -20,11 +20,12 @@ import {containsCjk,isCjk,isCjkPunctuation,isMiddlePunct,isOpening,isClosing,par
 import {ctexCjkGlue,evaluateCjkGlue,zijuFraction} from './cjk-glue.mjs';
 import {resolvePunctuationStyle,punctuationMetrics,pairKerning,punctuationBreakRules} from './cjk-punctuation.mjs';
 import {changedTextblocks} from '../editor/changed-textblocks.mjs';
-import {setFormulaProfile} from '../editor/math-field-style.js';
+import {mountDocumentFormulas,setFormulaProfile} from '../editor/math-field-style.js';
 import {verticalCaretTarget} from './vertical-caret.mjs';
 import {CSS_PER_SP} from './rtex/page-pixels.mjs';
 import {nativeProseLinePlan} from './rtex/prose-line-plan.mjs';
 
+import {compiledLayoutKey} from '../editor/compiled-layout.js';
 const key=new PluginKey('texParagraphLayout');
 const canvas=typeof document==='undefined'?null:document.createElement('canvas');
 const context=canvas?.getContext('2d');
@@ -1144,7 +1145,7 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
             ? width(previous + value, at-previous.length) - width(previous, at-previous.length) : width(value,at);
           emit({type:'box',width:advance,from,to:from+value.length});
         }
-        if(profile.engine==='xelatex'&&value==='-')emit({type:'penalty',width:0,
+        if(isUnicodeLatex(profile.engine)&&value==='-')emit({type:'penalty',width:0,
           cost:options.hyphenationDisabled?10000:(options.exHyphenPenalty??50),
           hyphen:true,explicit:true,from:from+value.length,to:from+value.length});
         // hyphenat's \hyp keeps the visible '-' and adds a discretionary break
@@ -1652,6 +1653,7 @@ export function installParagraphLayout(editor,profile){
     return null;
   }
   function visibleDecorations(state){
+    if(compiledLayoutKey.getState(state))return null;
     const predicted=key.getState(state);
     if(!proof || proof.doc!==state.doc)return predicted;
     if(proof.predicted!==predicted){
@@ -1855,10 +1857,20 @@ export function installParagraphLayout(editor,profile){
       if(!wrap.attrs.rule && wrap.position>0 && image?.naturalHeight && wrap.attrs.captionPosition!=='above'){
         // wrapfig aligns its tall vtop to the text baseline with a -1.4ex skip.
         const style=getComputedStyle(paragraph);
-        context.font='1000px '+style.fontFamily;
-        const correction=1.4*context.measureText('x').actualBoundingBoxAscent*parseFloat(style.fontSize)/1000;
-        if(image.getBoundingClientRect().height/zoom>parseFloat(style.fontSize))
-          marginTop=lineBoxAscent(paragraph)-correction+intextsep;
+        const em=parseFloat(style.fontSize);
+        if(image.getBoundingClientRect().height/zoom>em){
+          // A plain article starts at \topskip. The x-height in the TeX
+          // metrics differs from the outline measured by the canvas.
+          const standard=documentStyle?.rawClassName==='article' && !documentStyle.fonts?.serif &&
+            !/\\topskip\b/.test(preamble) && /^["']?Latin Modern Roman["']?(?:,|$)/i.test(style.fontFamily);
+          if(standard){
+            const baseline=texDimension(documentStyle.classSize+'pt',em);
+            marginTop=baseline-texDimension('1.4ex',em)+(texDimension(intextsepText||'12pt',em)??intextsep);
+          }else{
+            context.font='1000px '+style.fontFamily;
+            marginTop=lineBoxAscent(paragraph)-1.4*context.measureText('x').actualBoundingBoxAscent*em/1000+intextsep;
+          }
+        }
       }
       // The bottom margin is spacing only; it must not add another narrowed line.
       let marginBottom=intextsep;
@@ -2296,7 +2308,8 @@ export function installParagraphLayout(editor,profile){
       const rightInset=parseFloat(boxStyle.paddingRight)+parseFloat(boxStyle.borderRightWidth);
       const titleShape=kernelLayout&&node.type.name==='heading'&&style.getPropertyValue('--tex-title-shape');
       const baseWidth=(topLevel&&!titleShape?cssLengthPx(classFrame.lineWidth):0)||boxRect.width/zoom-leftInset-rightInset;
-      const displayContinuation=kernelLayout&&node.attrs.afterDisplay&&editor.state.doc.resolve(start).nodeBefore?.type.name==='mathBlock';
+      const displayContinuation=kernelLayout&&node.attrs.afterDisplay&&!node.attrs.explicitIndent&&
+        editor.state.doc.resolve(start).nodeBefore?.type.name==='mathBlock';
       // List item paragraphs take their first-line indent from the resolved
       // label box (\itemindent, or the description term width) and later
       // paragraphs from \listparindent. Reading the published variables keeps
@@ -2525,7 +2538,14 @@ export function installParagraphLayout(editor,profile){
           ...(!isHeading&&!inTable&&effectiveAlignment!=='justify'?{'data-tex-align':effectiveAlignment}:{}),
           ...(lettrineLayout?{'data-tex-lettrine':'true'}:{}),
           ...(nodeStyle.length?{style:nodeStyle.join(';')}:{})}));
-        if(paragraph)native.ranges.push([start,start+node.nodeSize]);
+        if(paragraph){
+          native.ranges.push([start,start+node.nodeSize]);
+          if(native.pageBreaks)for(let i=1;i<plan.lines.length;i++){
+            const page=paragraph.rows[i].page,position=items[plan.lines[i].start]?.from;
+            if(Number.isInteger(position) && page===paragraph.rows[i-1].page+1)
+              native.pageBreaks.set(position,page);
+          }
+        }
         if(lettrineLayout){
           // The initial is a box outside the editable text. It is absolutely
           // positioned over the reserved parshape indent; the rest of the
@@ -2694,23 +2714,31 @@ export function installParagraphLayout(editor,profile){
         caption.querySelector(':scope > .table-caption-label'),()=>layoutXeTableCaption(caption,{...options},profile,metric,fontMetrics));
     }
     if(signature===lastSignature)return;lastSignature=signature;
-    running=true;try{editor.view.dispatch(editor.state.tr.setMeta(key,DecorationSet.create(editor.state.doc,entries)).setMeta('addToHistory',false));}finally{running=false;}
+    const decorations=DecorationSet.create(editor.state.doc,entries);
+    running=true;
+    try{
+      mountDocumentFormulas(editor,()=>editor.view.dispatch(editor.state.tr.setMeta(key,decorations).setMeta('addToHistory',false)));
+    }finally{running=false;}
   }
   function invalidate(){lastSignature='';captionLayouts=new WeakMap();blockDepths=new WeakMap();}
   function reconcileProse(doc,frame,pages){
     if(doc && (doc!==editor.state.doc || editor.view.composing || profile?.engine!=='lualatex'))return false;
     let next=null;
-    if(frame && (editable.closest('.document-page')?.dataset.globalColumns??'1')==='1' &&
-        !editable.querySelector('.document-image[data-wrap="true"]')){
+    if(frame && (editable.closest('.document-page')?.dataset.globalColumns??'1')==='1'){
+      // A movable left wrap uses per-line indentation widgets owned by the
+      // predictive float pass. Preserve those decorations until verified.
+      const leftWrap=editable.querySelector('.document-image[data-wrap="true"][data-wrap-movable="true"]:not([data-wrap-resolved-side="right"])');
       const paragraphs=new Map();
       for(const paragraph of frame.byPosition.values()){
         const {position,node,element,text}=paragraph.entry;
         if(editable.contains(element) && text && node.type.name==='paragraph' &&
+            !(leftWrap && wrappedParagraphs.has(node)) &&
+            !(paragraph.entry.inlineMath && element.contains(document.activeElement)) &&
             !element.closest('td,th,[data-columns]') &&
             doc.nodeAt(position)===node && getComputedStyle(element).direction==='ltr')
           paragraphs.set(position,paragraph);
       }
-      const candidate={doc,paragraphs,pages,ranges:[]};
+      const candidate={doc,paragraphs,pages,ranges:[],pageBreaks:frame.paper?new Map():null};
       const entries=paragraphs.size ? layout(current,null,null,null,{native:candidate}) : [];
       // Use the neighbour's verified baseline to place a standalone display.
       // MathLive keeps its own DOM, focus, selection and intrinsic height.
@@ -2738,11 +2766,11 @@ export function installParagraphLayout(editor,profile){
         }
         entries.push(Decoration.node(position,position+node.nodeSize,{'data-lua-display-spacing':sides,style}));
       }
-      if(entries.length)next={doc,ranges:candidate.ranges,entries};
+      if(entries.length)next={doc,ranges:candidate.ranges,pageBreaks:candidate.pageBreaks,entries};
     }
     if(!next && !proof)return false;
     proof=next;
-    editor.view.updateState(editor.state);
+    mountDocumentFormulas(editor,()=>editor.view.updateState(editor.state));
     return true;
   }
   function refreshTypingSpacing(position){
@@ -2751,7 +2779,9 @@ export function installParagraphLayout(editor,profile){
         !(node.childCount>1 || /[a-z0-9]/i.test(node.textContent)))return;
     layout(current,position,null,null,{spacingOnly:true});
   }
-  return {layout,refreshTypingSpacing,reconcileProse, isWrapped:node=>wrappedParagraphs.has(node), hasOverlappingWraps:()=>overlappingWraps, invalidate, setProfile(next) {
+  return {layout,refreshTypingSpacing,reconcileProse,
+    nativePageStart:position=>proof?.doc===editor.state.doc?proof.pageBreaks?.get(position):undefined,
+    isWrapped:node=>wrappedParagraphs.has(node), hasOverlappingWraps:()=>overlappingWraps, invalidate, setProfile(next) {
     if (profile === next) return;
     proof=null;
     if(profile?.engine==='xelatex'&&next?.engine!=='xelatex')for(const caption of editor.view.dom.querySelectorAll('.document-image:not([data-subfigure="true"]) > figcaption,.table-caption-widget')){

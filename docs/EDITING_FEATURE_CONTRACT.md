@@ -212,6 +212,42 @@ surface.
 
 ## 4. Paragraph and block operations
 
+- In the desktop document workspace, **Typeset** requests positions from
+  the selected native engine for the complete current project. XeLaTeX
+  requires an explicit trust decision and a local installation. It uses
+  a private output directory and may run BibTeX for an unsupplied
+  bibliography. LuaLaTeX uses a clean rtex build for the sent revision.
+  Changing engines never reimports the document or carries positions
+  across engines.
+- A successful result uses the embedded fonts and physical coordinates
+  in the same ProseMirror document. Verified text remains editable.
+  Unbound TeX output is local, noneditable material. Escape, the Typeset
+  button or pressing a generated fragment returns to the ordinary view,
+  with the existing source and object editors. An edit invalidates the
+  compiled layout. Typeset again to measure the new revision.
+- A stale result, a failed build or a composition in progress cannot
+  publish new positions. Trust cancellation keeps the existing editor.
+  The browser without a desktop host continues to use its predictive
+  layout.
+- A complete, current LuaLaTeX result can correct breaks in the same
+  editable paragraph. A formula occupies one editor position only when
+  both of its native math boundaries lie on the same line and the entire
+  paragraph matches. MathLive continues to own the focused formula.
+- A verified line may advance to the next physical sheet when the preceding
+  sheet still matches. A uniform, converged shipout can also correct the
+  outer paper dimensions of a one-sided class without changing its text
+  block. Warm or stale results cannot resize the paper or force a page.
+- Text continuing directly after display math stays flush left in both
+  Unicode engines. A blank line starts a new paragraph. An explicit
+  `\indent` keeps the document's paragraph indent.
+- A sheet break follows the complete run of space characters consumed
+  at a line break. It never splits the run or edits its source.
+- Each source-only block requires all of its own fragments and resources.
+  When a newer converged layout cannot draw one block, its source remains
+  accessible while verified neighbouring blocks can still be displayed.
+- In an ordinary single-page article, the existing appendix spacing model
+  applies to matching editable appendix paragraphs as well as retained Raw
+  blocks. A skip too large for that model keeps the source accessible.
 - Paragraph alignment: left / center / right / justify. Unspecified paragraphs
   use LaTeX's default justification and the Home toolbar shows Justify active.
   Center/right paragraphs with the caret at offset 0 convert back to left on
@@ -454,6 +490,16 @@ source position. A forced placement [H] or a paragraph boundary keeps blocks sep
   Text before the chosen start keeps its full width. A box still pending at
   the end of the document is placed after the text. The editable figure and
   its authored placement stay at their original source position.
+- A caption shipped with a wrapped image can share a native row with
+  body text. Only the verified body text contributes to paragraph breaks.
+  Predictive left-side indentation remains in effect for movable figures.
+- In a compiled layout, a wrapped bitmap may retain its image node when
+  its original pixels uniquely match a project image and its rendered
+  area forms an isolated strip. Use the native samples at the current
+  display scale, including when the renderer downsizes a large original.
+  Leaving this layout restores the original resource. A composite or
+  ambiguous strip stays intact and its sources remain editable in the
+  ordinary view.
 - An ordinary figure containing only a caption and optional alignment or label
   uses the same float placement, numbering and caption editor. Its source
   retains the environment, comments, short caption and label. Image controls
