@@ -1037,6 +1037,7 @@ math-field {
   display:flex; align-items:center; gap:8px; width:100%; border-radius:7px; background:transparent;
   text-align:start; padding:5px 10px; font-weight:400; white-space:nowrap;
 }
+.editor-context-menu kbd { margin-inline-start:auto; padding-inline-start:16px; color:inherit; opacity:.7; font:inherit; font-size:.9em; }
 .editor-context-menu button span { overflow:hidden; text-overflow:ellipsis; }
 .editor-context-menu button:not(:disabled):is(:hover,:focus-visible) {
   outline:none; background:var(--lineae-selected); color:var(--lineae-on-selected);
@@ -2555,6 +2556,13 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.invite-member) { padding-
   justify-items:start;
   gap:2px 5px;
 }
+.ribbon-command-grid:has([data-symbol-group]) { column-gap:1px; }
+.ribbon-command-grid button[data-symbol-group] {
+  justify-content:center;
+  width:25px;
+  padding:0;
+  font:17px/1 "KaTeX_Main",serif;
+}
 .ribbon-command-grid :is(button,.open) {
   display:inline-flex;
   align-items:center;
@@ -3160,6 +3168,12 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.invite-member) { padding-
 .ProseMirror [data-raw]:has(> .lua-atom-proof):not(:has([data-picture-editable])) { position:relative; }
 [data-lua-document] [data-raw][data-proof-ready] > :not(.lua-atom-proof,.lua-atom-edit,.inline-block-source) { display:none; }
 [data-lua-document] [data-raw][data-proof-ready] > .lua-atom-proof { display:block; }
+[data-lua-document] [data-raw-inline][data-proof-ready] > [data-raw-inline-label] { display:none; }
+[data-lua-document] [data-raw-inline][data-proof-ready] > .lua-atom-proof {
+  display:inline-block;
+  max-width:100%;
+  vertical-align:var(--proof-baseline, baseline);
+}
 .lua-atom-proof canvas { display:block; max-width:100%; height:auto; }
 [data-formatting-marks=true] .ProseMirror [data-raw]:has(> .lua-atom-proof):not(:has([data-picture-editable])) { outline:1px solid var(--line, #ccc); }
 [data-formatting-marks=true] .ProseMirror [data-raw]:not(:has([data-picture-editable])) > .lua-atom-edit { display:inline-flex; position:absolute; right:0; top:0; z-index:1; cursor:pointer; padding:2px; border:0; background:transparent; color:GrayText; }

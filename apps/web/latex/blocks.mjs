@@ -3,7 +3,7 @@ import {isUnicodeLatex} from './packages.mjs';
 import {codeListing} from './code-listing.mjs';
 import {counterDeclarationAt} from './counter-declarations.mjs';
 import {importedCellAttributes} from './table-spans.mjs';
-import { parseInline, textCommands } from './inline.mjs';
+import { escapeText, parseInline, textCommands } from './inline.mjs';
 import { parseTable } from './tables.mjs';
 import { parseImageBlock, tikzLooksCircuit } from './images.mjs';
 import { theoremParts, replayParts, theoremNames } from './theorem.mjs';
@@ -1384,6 +1384,18 @@ export function inlineContent(text, groups=false, options={}) {
   } else parsed = parse(text, declaration);
   if (!parsed) { rollback(); return null; }
   function convert(parts, marks = []) {
+    // Canonically escaped glyphs inside a formatted run belong to the
+    // same wrapper. Keep aliases and multi-character commands distinct.
+    if(marks.length && parts.some(part=>part.textCommand)){
+      const runs=[];
+      for(const part of parts){
+        const glyph=textCommands[part.textCommand];
+        const value=glyph?.length===1 && escapeText(glyph)==='\\'+part.textCommand+'{}' ? glyph : part;
+        if(typeof value==='string'&&typeof runs.at(-1)==='string')runs[runs.length-1]+=value;
+        else runs.push(value);
+      }
+      parts=runs;
+    }
     return parts.flatMap(part => {
       if (typeof part === 'string') return part ? [{ type: 'text', text: part, marks }] : [];
       if (part.textCommand) return [{ type: 'text', text: textCommands[part.textCommand], marks: [...marks, { type: 'textCommand', attrs: { name: part.textCommand } }] }];
@@ -1614,27 +1626,50 @@ function splitListItems(body) {
   return items;
 }
 
-function tableCellContent(text) {
+function tableCellContent(text,options) {
+  // Only accept the short stack emitted for editable paragraph cells.
+  // Nested braces (including matrix rows) never split the cell.
+  const stack='\\shortstack{';
+  if(text.startsWith(stack)&&groupEnd(text,stack.length-1)===text.length){
+    const body=text.slice(stack.length,-1),rows=[];
+    let start=0;
+    for(const token of sourceStructure(body)){
+      if(token.topLevel&&token.value==='\\\\'){
+        rows.push(body.slice(start,token.index));
+        start=token.end;
+      }
+    }
+    rows.push(body.slice(start));
+    if(rows.length>1&&rows.every(row=>row.startsWith('\\strut{}'))){
+      const content=rows.map(row=>inlineContent(row.slice(8)));
+      if(content.every(Boolean))return content.map(line=>({type:'paragraph',content:line}));
+    }
+  }
   if(!text.trim())return [{type:'paragraph',content:[]}];
-  const blocks=parseDocument(text,{fragment:true})?.blocks.flatMap(raw=>importBlocks(raw));
+  const blocks=parseDocument(text,{fragment:true})?.blocks.flatMap(raw=>{
+    const nodes=importBlocks(raw);
+    if(nodes.length===1 && nodes[0].type==='raw')
+      return options.isolateCommands?.(raw,{...options,retainInline:true})??nodes;
+    return nodes;
+  });
   return blocks?.every(({type,attrs})=>type==='paragraph'||(
     type==='documentImage'&&attrs?.tikzSource&&!attrs.figure&&!attrs.wrap&&
     !attrs.captionEnabled&&!attrs.caption&&!attrs.label))?blocks:null;
 }
 
-function paragraphs(text,record,{listItem=false,environmentDefinitions}={}) {
+function paragraphs(text,record,{listItem=false,...options}={}) {
   const nodes=[];
-  const options={environmentDefinitions};
   let from=0;
   function append(to){
     const raw=text.slice(from,to),part=raw.trim();
     if(!part)return;
     const imported=importBlock(part,options);
+    const isolated=imported?.type==='raw' && options.isolateCommands?.(part,options)?.[0];
     // A list item starts with a paragraph, but wrapping a mixed selection
     // can leave subsequent headings in the same item.
     const node=imported?.type==='paragraph'||(listItem&&nodes.length&&imported?.type==='heading')
       ? imported
-      : {type:'paragraph',content:inlineContent(part,false,options) ?? undefined};
+      : isolated || {type:'paragraph',content:inlineContent(part,false,options) ?? undefined};
     record?.(node,nodes.length,from,to);
     nodes.push(node);
   }
@@ -1731,12 +1766,12 @@ function isListEnvironment(name, customLists, definitions) {
   return Boolean(definitionListWrapper(name, customLists, definitions));
 }
 
-function itemParts(content,location,customLists,definitions,depth=1) {
+function itemParts(content,location,customLists,definitions,depth=1,options={}) {
   const parts = [];
   let cursor = 0;
   function append(from,to) {
     const nodes=paragraphs(content.slice(from,to),location&&((node,index,start,end)=>
-      location.record(node,[...location.path,parts.length+index],location.offset+from+start,location.offset+from+end)),{listItem:true,environmentDefinitions:definitions});
+      location.record(node,[...location.path,parts.length+index],location.offset+from+start,location.offset+from+end)),{...options,listItem:true,environmentDefinitions:definitions??undefined});
     if(!nodes)return false;
     parts.push(...nodes);
     return true;
@@ -1855,7 +1890,7 @@ function listOptionAttrs(environment, options, definitions, depth, forceModel = 
   return attrs;
 }
 
-function parseListBlock(text,location,customLists,definitions,depth=1) {
+function parseListBlock(text,location,customLists,definitions,depth=1,context={}) {
   const open = /^\\begin\{(itemize|enumerate|description)(\*?)\}/.exec(text);
   if (!open) return null;
   const env = open[1];
@@ -1900,7 +1935,7 @@ function parseListBlock(text,location,customLists,definitions,depth=1) {
   for (const item of items) {
     const from=header+item.from;
     const body=text.slice(from,header+item.to);
-    const parts = itemParts(body,location&&{...location,offset:location.offset+from,path:[...location.path,content.length]},customLists,definitions,depth);
+    const parts = itemParts(body,location&&{...location,offset:location.offset+from,path:[...location.path,content.length]},customLists,definitions,depth,context);
     if (!parts) return null;
     const node = env === 'description'
       ? { type: 'descriptionItem', attrs: { term:item.label??'' }, content: parts }
@@ -2477,10 +2512,10 @@ function parseExamChoiceBlock(text, location, definitions, depth = 1) {
   };
 }
 
-function parseAnyListBlock(text,location,customLists,definitions,depth=1) {
+function parseAnyListBlock(text,location,customLists,definitions,depth=1,options={}) {
   return parseExamListBlock(text, location, definitions, depth) ??
     parseExamChoiceBlock(text, location, definitions, depth) ??
-    parseListBlock(text,location,customLists,definitions,depth) ??
+    parseListBlock(text,location,customLists,definitions,depth,options) ??
     parsePackageListBlock(text,location,customLists,definitions,depth) ??
     parsePifontListBlock(text,location,customLists,definitions,depth) ??
     parseDefinitionListBlock(text,location,customLists,definitions,depth) ??
@@ -2875,10 +2910,10 @@ export function listRawRange(source,path,definitions) {
   return list&&range;
 }
 
-export function listParagraphRanges(source) {
+export function listParagraphRanges(source,options={}) {
   const ranges=[];
   const list=parseListBlock(source.trim(),{offset:source.length-source.trimStart().length,path:[],
-    record:(node,path,from,to)=>ranges.push({node,path,from,to})});
+    record:(node,path,from,to)=>ranges.push({node,path,from,to})},null,options.environmentDefinitions,1,options);
   return list?ranges.map(range=>({...range,container:list.type})):[];
 }
 
@@ -3099,7 +3134,8 @@ export function importBlock(block, options={}) {
     const executionName=/^\\begin\{([^{}]+)\}/.exec(block)?.[1];
     if(executionName&&block3DExecutionBoundary(executionName))return rawNode(block);
   }
-  const importChildren=(source,declaration,colors)=>importBlocks(source,{groups:true,documentClass:options.documentClass,environmentDepth:(options.environmentDepth??0)+1,declaration,colors,
+  const importChildren=(source,declaration,colors)=>importBlocks(source,{groups:true,
+    isolateCommands:options.isolateCommands,macroCommands:options.macroCommands,documentClass:options.documentClass,environmentDepth:(options.environmentDepth??0)+1,declaration,colors,
     engine:options.engine,environmentDefinitions:options.environmentDefinitions,
     ...(options.acronym&&{acronym:options.acronym}),...(options.glossary&&{glossary:options.glossary})});
   const biblatexScope=importBiblatexScope(block,options,importChildren);
@@ -3250,7 +3286,12 @@ export function importBlock(block, options={}) {
       const backed=importTextEnvironment(block,importChildren,{includeQuote:true,documentClass:options.documentClass,declaration:options.declaration??null,environmentDefinitions:options.environmentDefinitions,colors:options.colors,acronym:options.acronym,glossary:options.glossary});
       if(backed)return backed;
     }
-    const content = paragraphs(quote[1],undefined,{environmentDefinitions:options.environmentDefinitions});
+    const content = paragraphs(quote[1],undefined,options);
+    if(!content&&/\\begin\{(?:itemize|enumerate)\}/.test(quote[1])){
+      const children=importChildren(quote[1]);
+      if(children.length&&children.every(n=>['paragraph','bulletList','orderedList'].includes(n.type)))
+        return {type:'blockquote',content:children};
+    }
     if (!content) {
       const backed=importTextEnvironment(block,importChildren,{...options,includeQuote:true});
       return backed?.content.some(child=>child.type==='raw')&&backed.content.some(child=>child.type!=='raw')
@@ -3263,7 +3304,7 @@ export function importBlock(block, options={}) {
     : null;
   if (inlineParagraph) return inlineParagraph;
   const customLists=isUnicodeLatex(options.engine)&&options.environmentDefinitions?CUSTOM_LIST_ENVIRONMENTS:null;
-  const list = parseAnyListBlock(text,null,customLists,options.environmentDefinitions,1);
+  const list = parseAnyListBlock(text,null,customLists,options.environmentDefinitions,1,options);
   if (list) return list;
   if (/^\\begin\{longtable\}/.test(text))
     return importLongtable(block,inlineContent,options.engine,options.environmentDefinitions,
@@ -3313,7 +3354,7 @@ export function importBlock(block, options={}) {
       const stretch = /\\renewcommand\s*\{\\arraystretch\}\s*\{([^{}]+)\}/.exec(inner) ??
         /\\setlength\s*\{\\arraystretch\}\s*\{([^{}]+)\}/.exec(inner);
       const arrayStretch = stretch ? Number.parseFloat(stretch[1]) : null;
-      if (tabular.rows.some(row => row.cells.some(cell => !tableCellContent(cell)))) return rawNode(block);
+      if (tabular.rows.some(row => row.cells.some(cell => !tableCellContent(cell,options)))) return rawNode(block);
       const booktabs = tabular.rows.some(row => row.rules.some(rule => /toprule|midrule|bottomrule/.test(rule))) ||
         tabular.trailing.some(rule => /toprule|midrule|bottomrule/.test(rule));
       const ends = tabular.rows[0].rules.includes('\\hline') && tabular.trailing.includes('\\hline');
@@ -3385,7 +3426,7 @@ export function importBlock(block, options={}) {
             content: row.cells.map((cell, index) => ({
               type: 'tableCell',
               attrs: importedTableCells(row, tabular.specs, tabular.columnLayout)[index],
-              content: tableCellContent(cell),
+              content: tableCellContent(cell,options),
             })),
           })),
       };
@@ -3393,7 +3434,7 @@ export function importBlock(block, options={}) {
   }
   const table = parseTable(text);
   if (table) {
-    if (table.rows.some(row => row.cells.some(cell => !tableCellContent(cell)))) return rawNode(block);
+    if (table.rows.some(row => row.cells.some(cell => !tableCellContent(cell,options)))) return rawNode(block);
     const booktabs = table.rows.some(row => row.rules.some(rule => /toprule|midrule|bottomrule/.test(rule))) ||
       table.trailing.some(rule => /toprule|midrule|bottomrule/.test(rule));
     const ends = table.rows[0].rules.includes('\\hline') && table.trailing.includes('\\hline');
@@ -3414,7 +3455,7 @@ export function importBlock(block, options={}) {
         content: row.cells.map((cell, index) => ({
           type: 'tableCell',
           attrs: importedTableCells(row, table.specs, table.columnLayout)[index],
-          content: tableCellContent(cell),
+          content: tableCellContent(cell,options),
         })),
       })),
     };
@@ -3436,7 +3477,10 @@ export function importBlock(block, options={}) {
     if (opaqueOverlayCommand(text.trim())) return rawNode(block);
     if (!blankLine && text.trim() && !/^\\(?:no)?indent(?![A-Za-z])/.test(text.trim())) return {type:'layoutCommand', attrs:{command:text.trim()}};
   }
-  if (content) {
+  // Keep a paragraph directive outside the opaque inline call. Parsing it
+  // as part of the left text run would silently lose the indentation.
+  const isolated=!content && indentation && options.isolateCommands?.(inline,options);
+  if (content || isolated) {
     const declaration=declarationAttrs(options.declaration??null,track.end);
     const attrs = {
       ...wrapped.attrs,
@@ -3448,7 +3492,7 @@ export function importBlock(block, options={}) {
         ...(indentation[1] === 'indent' && {explicitIndent:true}),
       }),
     };
-    return { type: 'paragraph', ...(Object.keys(attrs).length && { attrs }), content };
+    return { type: 'paragraph', ...(Object.keys(attrs).length && { attrs }), content:content??isolated[0].content };
   }
   const tikzSource=block.trim();
   const tikzBlock=/^\\resizebox\{[^{}]*\}\{!\}\{/.test(tikzSource)?tikzSource.replace(/^\\resizebox\{[^{}]*\}\{!\}\{%?\s*/,'').replace(/%?\s*\}$/,''):tikzSource;
@@ -3629,7 +3673,10 @@ function segmentNodes(block,options,recordRange) {
     displayEnd = mathEnd;
   }
   function appendText(from,to) {
-    const node=importBlock(block.slice(from,to),options);
+    const raw=block.slice(from,to);
+    let node=importBlock(raw,options);
+    if(node?.type==='raw' && (options.groups || options.isolateSegments))
+      node=options.isolateCommands?.(raw,options)?.[0]??node;
     append(node,null,from);
     if(node?.type==='paragraph')recordRange?.(nodes.at(-1),from,to);
   }
@@ -3816,7 +3863,8 @@ export function importBlocks(block, options={}, recordRange) {
       options.environmentDefinitions,options.colors);
     return [rendered||rawNode(block)];
   }
-  const importChildren=(source,declaration,colors)=>importBlocks(source,{groups:true,documentClass:options.documentClass,environmentDepth:(options.environmentDepth??0)+1,declaration,colors,
+  const importChildren=(source,declaration,colors)=>importBlocks(source,{groups:true,
+    isolateCommands:options.isolateCommands,macroCommands:options.macroCommands,documentClass:options.documentClass,environmentDepth:(options.environmentDepth??0)+1,declaration,colors,
     engine:options.engine,environmentDefinitions:options.environmentDefinitions,
     ...(options.acronym&&{acronym:options.acronym}),...(options.glossary&&{glossary:options.glossary})});
   const biblatexScope=importBiblatexScope(block,options,importChildren);
@@ -3877,7 +3925,9 @@ export function importBlocks(block, options={}, recordRange) {
     if(listing)return [listing];
   }
   let offset=0;
-  return splitParagraphs(block).flatMap(part=>{
+  const parts=splitParagraphs(block);
+  if(parts.length>1 && options.isolateCommands)options={...options,isolateSegments:true};
+  return parts.flatMap(part=>{
     const start=offset;
     offset+=part.length+'\\par'.length;
     return importSegment(part,options,typeof recordRange==='function'

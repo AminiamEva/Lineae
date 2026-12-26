@@ -56,18 +56,43 @@ async function copySelection(context, cut) {
 }
 
 function contextCommandGroups(context) {
-  const { editor, field, imagePosition = null } = context;
-  const table = !field && isInTable(editor.state) && selectedRect(editor.state).table;
-  const grid = table && isResizableGrid(table.attrs);
+  const { editor, field, imagePosition = null, actions, multiImages } = context;
+  const image=imagePosition!==null||Boolean(multiImages);
+  const prose=!field&&!image;
+  const code=prose&&editor.isActive('codeBlock');
+  const list=prose&&editor.isActive('listItem');
+  const heading=prose&&editor.isActive('heading');
+  const contents=prose&&editor.isActive('tableOfContents');
+  const text=prose&&!code&&!contents&&editor.state.selection.$from.parent.inlineContent;
+  const table = prose && isInTable(editor.state) && selectedRect(editor.state).table;
+  const grid = Boolean(table && isResizableGrid(table.attrs));
   const columns = grid && distributeGridColumns(table.attrs.columns);
   const imageNode = imagePosition !== null ? editor.state.doc.nodeAt(imagePosition) : null;
   const tikzSource = imageNode?.attrs?.tikzSource ?? null;
   const circuitTikz = Boolean(tikzSource) && (imageNode.attrs.tikzEditor === 'circuit' ||
     (!imageNode.attrs.tikzEditor && tikzLooksCircuit(tikzSource)));
   const selectionEmpty = field ? field.selection.ranges.every(([from, to]) => from === to) : editor.state.selection.empty;
-  return [[
-    {id:'convert-tied-spaces',labels:['将选中的不换行空格转为普通空格','Convert selected nonbreaking spaces to ordinary spaces'],
-      visible:!field && !selectionEmpty && editor.view.dom.hasAttribute('data-lua-document') &&
+  const specific=[
+    {id:'list-indent',icon:'indentIncrease',labels:['列表降一级','Indent list item'],visible:list,
+      enabled:list&&actions.canIndent(),run:actions.indent},
+    {id:'list-outdent',icon:'indentDecrease',labels:['列表升一级','Outdent list item'],visible:list,
+      run:()=>editor.chain().focus().liftListItem('listItem').run()},
+    {id:'list-marker',icon:'numberedList',labels:['切换标记','Cycle marker'],visible:list,run:actions.marker},
+    {id:'code-language',icon:'code',labels:['设置代码语言','Set code language'],
+      visible:code&&!/^\\begin\{verbatim\*?\}/.test(editor.getAttributes('codeBlock').listingSource??''),run:actions.language},
+    {id:'copy-code',icon:'copy',labels:['复制代码','Copy code'],visible:code,
+      run:()=>navigator.clipboard.writeText(editor.state.selection.$from.parent.textContent)},
+    {id:'quote-exit',icon:'exit',labels:['移出引用','Lift from quote'],
+      visible:text&&editor.isActive('blockquote')&&!editor.getAttributes('blockquote').environmentSource,
+      run:()=>editor.chain().focus().lift('blockquote').run()},
+    {id:'math-frac',icon:'frac',labels:['分式','Fraction'],visible:Boolean(field),run:()=>actions.formula('frac',field)},
+    {id:'math-root',icon:'sqrt',labels:['根式','Square root'],visible:Boolean(field),run:()=>actions.formula('sqrt',field)},
+    {id:'image-tools',icon:'image',labels:['图片工具','Image tools'],visible:image,run:()=>actions.ribbon('image')},
+    {id:'table-tools',icon:'table',labels:['表格工具','Table tools'],visible:Boolean(table),run:()=>actions.ribbon('table')},
+    {id:'column-tools',icon:'columns',labels:['分栏设置','Column layout'],visible:prose&&editor.isActive('multiColumn'),run:()=>actions.ribbon('layout')},
+    {id:'theorem-tools',icon:'theorem',labels:['定理与证明','Theorems and proofs'],visible:prose&&editor.isActive('theoremBlock'),run:()=>actions.ribbon('insert')},
+    {id:'convert-tied-spaces',icon:'replaceAll',labels:['将选中的不换行空格转为普通空格','Convert selected nonbreaking spaces to ordinary spaces'],
+      visible:text && !selectionEmpty && editor.view.dom.hasAttribute('data-lua-document') &&
         editor.state.doc.textBetween(editor.state.selection.from,editor.state.selection.to).includes('\u00a0'),
       run:()=>{
         const {state,view}=editor,{from,to}=state.selection,tr=state.tr;
@@ -82,7 +107,7 @@ function contextCommandGroups(context) {
       }},
     ...[['addRowAfter','在下方插入矩阵行','Insert matrix row'], ['addColumnAfter','在右侧插入矩阵列','Insert matrix column'],
       ['removeRow','删除矩阵行','Delete matrix row'], ['removeColumn','删除矩阵列','Delete matrix column']].map(([id,zh,en]) => ({
-        id, labels:[zh,en], visible:Boolean(field?.value.match(/\\begin\{(?:[pbBvV]?matrix|array|cases)/)),
+        id, labels:[zh,en],icon:({addRowAfter:'row',addColumnAfter:'column',removeRow:'removeRow',removeColumn:'removeColumn'})[id], visible:Boolean(field?.value.match(/\\begin\{(?:[pbBvV]?matrix|array|cases)/)),
         run:()=>{field.focus();field.executeCommand(id);},
       })),
     ...[
@@ -136,15 +161,16 @@ function contextCommandGroups(context) {
       visible:!field && imagePosition !== null && !tikzSource,
       run:()=>{ startImageCrop(editor, imagePosition); },
     },
-    { id:'edit-tikz', labels:['编辑 TikZ','Edit TikZ'], icon:'image',
+    { id:'edit-tikz', labels:['编辑 TikZ','Edit TikZ'], icon:'drawing',
       visible:!field && Boolean(tikzSource) && !circuitTikz,
       run:()=>{ editTikzVisual(editor, imagePosition); },
     },
-    { id:'edit-circuitikz', labels:['编辑 CircuiTikZ','Edit CircuiTikZ'], icon:'image',
+    { id:'edit-circuitikz', labels:['编辑 CircuiTikZ','Edit CircuiTikZ'], icon:'circuit',
       visible:!field && Boolean(tikzSource) && circuitTikz,
       run:()=>{ editTikzVisual(editor, imagePosition); },
     },
-  ], [
+  ];
+  const groups=[[
     { id: 'undo', labels: ['撤销', 'Undo'], enabled: editor.can().undo(), run: () => editor.chain().focus().undo().run() },
     { id: 'redo', labels: ['重做', 'Redo'], enabled: editor.can().redo(), run: () => editor.chain().focus().redo().run() },
   ], [
@@ -155,13 +181,17 @@ function contextCommandGroups(context) {
       run: async () => {
         const snapshot = editor.state.doc;
         const selection = editor.state.selection;
+        const value=field?.value,range=field&&structuredClone(field.selection);
         const text = await navigator.clipboard.readText();
+        if(!editor.state.doc.eq(snapshot)||!editor.state.selection.eq(selection))return;
+        if(field&&(!field.isConnected||field.value!==value))return;
         if (field?.isConnected) {
           field.focus();
+          field.selection=range;
           field.executeCommand(['insert', text]);
-        } else if (editor.state.doc.eq(snapshot)) {
-          editor.view.dispatch(editor.state.tr.insertText(text, selection.from, selection.to));
+        } else {
           editor.view.focus();
+          editor.view.pasteText(text);
         }
       },
     },
@@ -170,14 +200,14 @@ function contextCommandGroups(context) {
       else editor.chain().focus().selectAll().run();
     }},
   ], [
-    { id: 'bold', labels: ['粗体', 'Bold'], visible: !field, run: () => editor.chain().focus().toggleBold().run() },
-    { id: 'italic', labels: ['斜体', 'Italic'], visible: !field, run: () => editor.chain().focus().toggleItalic().run() },
+    { id: 'bold', labels: ['粗体', 'Bold'], visible: text, run: () => editor.chain().focus().toggleBold().run() },
+    { id: 'italic', labels: ['斜体', 'Italic'], visible: text, run: () => editor.chain().focus().toggleItalic().run() },
     { id: 'heading-number', labels: ['切换标题编号', 'Toggle heading numbering'],
-      visible: !field && editor.isActive('heading'),
+      visible: heading,
       run: () => editor.chain().focus().updateAttributes('heading', { numbered: !editor.getAttributes('heading').numbered }).run(),
     },
-    { id: 'heading-short-title', labels: ['设置短标题', 'Set short title'],
-      visible: !field && editor.isActive('heading'),
+    { id: 'heading-short-title',icon:'short', labels: ['设置短标题', 'Set short title'],
+      visible: heading,
       run: async () => {
         const current = editor.getAttributes('heading').shortTitle ?? '';
         const value = await promptDialog({ title: t('短标题','Short title'), value: current });
@@ -187,7 +217,7 @@ function contextCommandGroups(context) {
     },
   ], [
     { id: 'heading-label', icon: 'citation', labels: ['设置标签', 'Set label'],
-      visible: !field,
+      visible: text&&!table&&!editor.isActive('label'),
       run: async () => {
         if (editor.isActive('heading')) {
           const current = editor.getAttributes('heading').label ?? '';
@@ -210,7 +240,7 @@ function contextCommandGroups(context) {
         editor.chain().focus().updateAttributes('label', { key: value.trim() }).run();
       },
     },
-    { id: 'description-term', labels: ['编辑术语', 'Edit term'],
+    { id: 'description-term',icon:'desc', labels: ['编辑术语', 'Edit term'],
       visible: !field && editor.isActive('descriptionItem'),
       run: async () => {
         const current = editor.getAttributes('descriptionItem').term ?? '';
@@ -220,7 +250,7 @@ function contextCommandGroups(context) {
       },
     },
     { id: 'insert-ref', icon: 'link', labels: ['插入引用', 'Insert reference'],
-      visible: !field,
+      visible: text&&!editor.isActive('ref')&&!table,
       run: async () => {
         const value = await promptDialog({ title: t('引用标签','Reference label'), value: '' });
         if (value === null || !value.trim()) return;
@@ -237,7 +267,7 @@ function contextCommandGroups(context) {
       },
     },
     { id: 'table-of-contents', icon: 'stylePane', labels: ['插入或删除目录', 'Insert or remove contents'],
-      visible: !field,
+      visible: contents||(text&&!table&&!heading&&!list&&editor.state.selection.$from.depth===1),
       run: () => {
         if (editor.isActive('tableOfContents')) editor.chain().focus().deleteSelection().run();
         else editor.chain().focus().insertContent({ type: 'tableOfContents' }).run();
@@ -246,11 +276,11 @@ function contextCommandGroups(context) {
   ], [
     { id: 'row-before', labels: ['在上方插入行', 'Insert row above'], visible: grid,
       run: () => editor.chain().focus(undefined,{scrollIntoView:false}).addRowBefore().run() },
-    { id: 'row-after', labels: ['在下方插入行', 'Insert row below'], visible: !field && editor.isActive('table'),
+    { id: 'row-after', labels: ['在下方插入行', 'Insert row below'], visible: Boolean(table),
       run: () => editor.chain().focus(undefined,{scrollIntoView:false}).addRowAfter().run() },
     { id: 'column-before', labels: ['在左侧插入列', 'Insert column left'], visible: grid,
       run: () => editor.chain().focus(undefined,{scrollIntoView:false}).addColumnBefore().run() },
-    { id: 'column-after', labels: ['在右侧插入列', 'Insert column right'], visible: !field && editor.isActive('table'),
+    { id: 'column-after', labels: ['在右侧插入列', 'Insert column right'], visible: Boolean(table),
       run: () => editor.chain().focus(undefined,{scrollIntoView:false}).addColumnAfter().run() },
     { id: 'distribute-columns', labels: ['等分列宽', 'Distribute columns'], visible: Boolean(columns),
       run: () => editor.chain().focus(undefined,{scrollIntoView:false}).command(({state,tr})=>{
@@ -260,11 +290,11 @@ function contextCommandGroups(context) {
         closeHistory(tr).setNodeAttribute(tableStart-1,'columns',columns);
         return true;
       }).run() },
-    { id: 'delete-row', labels: ['删除行', 'Delete row'], visible: !field && editor.isActive('table'),
+    { id: 'delete-row', labels: ['删除行', 'Delete row'], visible: Boolean(table),
       run: () => editor.chain().focus(undefined,{scrollIntoView:false}).deleteRow().run() },
-    { id: 'delete-column', labels: ['删除列', 'Delete column'], visible: !field && editor.isActive('table'),
+    { id: 'delete-column', labels: ['删除列', 'Delete column'], visible: Boolean(table),
       run: () => editor.chain().focus(undefined,{scrollIntoView:false}).deleteColumn().run() },
-    { id: 'delete-table', labels: ['删除表格', 'Delete table'], visible: !field && editor.isActive('table'),
+    { id: 'delete-table', labels: ['删除表格', 'Delete table'], visible: Boolean(table),
       run: () => deleteTableKeepingScroll(editor) },
   ], [
     { id: 'delete-formula', labels: ['删除公式', 'Delete formula'], visible: Boolean(field), run: () => {
@@ -274,9 +304,11 @@ function contextCommandGroups(context) {
       editor.chain().focus().deleteRange({ from: position, to: position + node.nodeSize }).run();
     }},
   ]];
+  const [history,clipboard,format,links,cells,remove]=groups;
+  return [specific,cells,clipboard,history,format,links,remove];
 }
 
-export function installContextMenu(editor, paper, language, reportError) {
+export function installContextMenu(editor, paper, language, reportError, actions) {
   const menu = document.createElement('div');
   menu.className = 'editor-context-menu';
   menu.setAttribute('role', 'menu');
@@ -295,21 +327,22 @@ export function installContextMenu(editor, paper, language, reportError) {
   paper.addEventListener('mousedown', event => {
     if (event.button !== 2) return;
     if (event.composedPath().some(element => element?.tagName === 'MATH-FIELD')) return;
-    if (!selectedImageRange(editor)) return;
+    if (!event.target.closest?.('figure.document-image')||!selectedImageRange(editor)) return;
     // Keep the multi-image range when the user opens the context menu on it.
     event.preventDefault();
     event.stopPropagation();
   }, true);
   paper.addEventListener('contextmenu', event => {
-    if(event.target.closest?.('.inline-block-source'))return;
+    if(event.target.closest?.('.inline-block-source,.cm-editor,textarea,input,select,[contenteditable=true]:not(.ProseMirror)') &&
+       !event.composedPath().some(e=>e?.tagName==='MATH-FIELD'))return;
     const blockCommands=event.target.closest?.('[data-raw],[data-raw-inline]')?.sourceBlockCommands?.();
     event.preventDefault();
     event.stopPropagation();
     activeField = event.composedPath().find(element => element?.tagName === 'MATH-FIELD') ?? null;
     let imagePosition = null;
-    const multiImages = activeField ? null : selectedImageRange(editor);
+    const figure=event.target?.closest?.('figure.document-image');
+    let multiImages=figure&&!activeField ? selectedImageRange(editor) : null;
     if (!activeField && !blockCommands) {
-      const figure = event.target?.closest?.('figure.document-image');
       if (figure) {
         try {
           const position = editor.view.posAtDOM(figure, 0);
@@ -317,24 +350,24 @@ export function installContextMenu(editor, paper, language, reportError) {
           if (node?.type.name === 'documentImage') {
             imagePosition = position;
             // Right-clicking inside a multi-image selection must not collapse it.
-            if (!multiImages) editor.commands.setNodeSelection(position);
+            if (!multiImages?.images.some(item=>item.position===position)){
+              multiImages=null;
+              editor.commands.setNodeSelection(position);
+            }else imagePosition=null;
           }
         } catch {}
       }
       if (!multiImages) {
         if (imagePosition === null) {
-          const selection = editor.state.selection;
-          if (selection.node?.type?.name === 'documentImage') imagePosition = selection.from;
-        }
-        if (imagePosition === null) {
           const hit = editor.view.posAtCoords({ left: event.clientX, top: event.clientY });
           const { from, to } = editor.state.selection;
-          if (hit && (hit.pos < from || hit.pos > to)) editor.commands.setTextSelection(hit.pos);
+          if (hit && (hit.pos < from || hit.pos > to || editor.state.selection.node?.type.name==='documentImage')) editor.commands.setTextSelection(hit.pos);
         }
       }
     }
     menu.replaceChildren();
-    const groups = blockCommands ? [blockCommands] : contextCommandGroups({ editor, field: activeField, imagePosition });
+    menu.scrollTop=0;
+    const groups = blockCommands ? [blockCommands] : contextCommandGroups({ editor, field: activeField, imagePosition, multiImages, actions });
     for (const commands of groups) {
       const visible = commands.filter(command => command.visible !== false);
       if (!visible.length) continue;
@@ -354,6 +387,12 @@ export function installContextMenu(editor, paper, language, reportError) {
         control.append(label);
         control.prepend(icon(command.icon ?? (command.id.startsWith('delete') || command.id.startsWith('remove') ? 'delete' :
           command.id.toLowerCase().includes('column') ? 'column' : command.id.toLowerCase().includes('row') ? 'row' : command.id)));
+        const shortcut={cut:'X',copy:'C',paste:'V','select-all':'A',bold:'B',italic:'I'}[command.id];
+        if(shortcut){
+          const hint=document.createElement('kbd');
+          hint.textContent=(/Mac/.test(navigator.platform)?'⌘':'Ctrl+')+shortcut;
+          control.append(hint);
+        }
         control.disabled = command.enabled === false;
         control.addEventListener('mousedown', event => event.preventDefault());
         control.addEventListener('click', async () => {

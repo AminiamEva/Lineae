@@ -111,12 +111,40 @@ try {
   // aggregate bounds so the field and its line reserve the whole index.
   replaceOnce('x.height=d.height,x.depth=d.depth,this.caret&&(x.caret=this.caret)',
     'this.caret&&(x.caret=this.caret)');
-  // The final quarter-rule of clearance above a script-size radical is
-  // outside its sign. Exclude it when choosing the local one-em glyph,
-  // or a placeholder selects a full-size sign inside a tiny root index.
+  // make_radical and var_delimiter compare physical sizes. MathLive passes
+  // the required height in the cramped context's em, while delimiter metrics
+  // use text em. Select the first fitting optical size, then CMEX, in that
+  // order. Only the sign's own rule thickness goes into overbar().
   replaceOnce('let s=jf(Za(e),r,a,n),l=new B',
-    'let s=e==="\\\\surd"&&n.isTight&&r<=1+n.metrics.defaultRuleThickness/4&&n.getRegister("lineaeMathPt")?'+
-    '{type:"small",mathstyle:n.mathstyle.sizeDelta===-3?"scriptstyle":"scriptscriptstyle"}:jf(Za(e),r,a,n),l=new B');
+    'const radical=e==="\\\\surd"&&n.getRegister("lineaeMathPt")&&!n.getRegister("lineaeUnicodeMath");'+
+    'if(radical)r*=n.effectiveFontSize;'+
+    'let s=jf(Za(e),r,a,n,radical),l=new B');
+  replaceOnce('function jf(t,e,r,i){','function jf(t,e,r,i,radical){');
+  replaceOnce('let s=a.height+a.depth;if(r[o].type==="small"',
+    'let s=a.height+a.depth;if(radical){'+
+    'if(r[o].type==="small")s*=new B({parent:i,mathstyle:r[o].mathstyle}).effectiveFontSize;'+
+    'if(s>=e)return r[o];continue}if(r[o].type==="small"');
+  replaceOnce(':(s.type,tp(e,r,i,l,g(p({},o),{type:t})))',
+    ':radical?tp(e,r,i,l,g(p({},o),{type:t})).wrap(new B({parent:n,mathstyle:"textstyle"}))'+
+    ':(s.type,tp(e,r,i,l,g(p({},o),{type:t})))');
+  // Stacked radical pieces already have a continuous stem in the field.
+  // TeX adds the full pieces without the two negative overlap kerns.
+  replaceOnce('let D=A/2-E,k=.008,K=[]','let D=A/2-E,k=t==="\\\\surd"&&i.getRegister("lineaeMathPt")&&!i.getRegister("lineaeUnicodeMath")?0:.008,K=[]');
+  // CMEX7 and CMEX8 fontdimen 8, expressed per em of the current style.
+  replaceOnce('function gf(t,e){','function lineaeRule(ctx){'+
+    'if(!ctx.isTight||!ctx.getRegister("lineaeMathPt")||ctx.getRegister("lineaeUnicodeMath"))return ctx.metrics.defaultRuleThickness;'+
+    'return ctx.mathstyle.sizeDelta===-3&&ctx.getRegister("lineaeMathPt")>=10.95 ? .045 : .34/7}function gf(t,e){');
+  replaceOnce('o=r.metrics.defaultRuleThickness/n,a=e.isDisplayStyle','o=lineaeRule(r)/n,a=e.isDisplayStyle');
+  replaceOnce('let h=d.height+d.depth-o;',
+    'if(lineaeFilledRadical(this,e)&&e.isTight&&!e.getRegister("lineaeUnicodeMath")){'+
+    'o=(d.height+d.depth>1.0001 ? .04/e.effectiveFontSize:o);s.height=o}let h=d.height+d.depth-o;');
+  // amsmath places the root box between +5mu and -10mu. The mu is
+  // defined by the current symbol font's quad, including script styles.
+  replaceOnce('x=new M([new M(v,{classes:"ML__sqrt-index",type:"ignore"}),d,f]',
+    'index=new M(v,{classes:"ML__sqrt-index",type:"ignore"});'+
+    'if(e.isTight&&lineaeFilledRadical(this,e)&&!e.getRegister("lineaeUnicodeMath")){'+
+    'let mu=e.metrics.quad/18;index.setStyle("margin-left",5*mu,"em");index.setStyle("margin-right",-10*mu,"em")}'+
+    'let x=new M([index,d,f]');
   // TeX reserves one rule thickness above the radical bar as well as
   // the bar itself. Use the actual radicand to select the sign in classic TeX.
   // Empty editing slots keep their existing clearance.
@@ -135,18 +163,22 @@ try {
   replaceOnce('num1:[.5,.732,.925]','num1:[.676508,.732,.925]');
   // TeX takes fraction parameters from the fraction's current math style,
   // not from the smaller numerator/denominator contexts. Its rule thickness
-  // is also absolute across styles. Keep upstream layout for every other
+  // follows the current extension font. Keep upstream layout for every other
   // engine; scriptscript num2 comes from CMEX/CM fontdimen measurements.
   // XeLaTeX also marks the verified scientific-math path with lineaeXeFractions.
   replaceOnce('i=r.metrics,n=new B',
     'i=r.metrics,q=r.getRegister("lineaeXeFractions")===1||r.getRegister("lineaeMathPt"),n=new B');
   replaceOnce('l=this.hasBarLine?i.defaultRuleThickness:0',
-    'l=this.hasBarLine?(q?0.04/r.effectiveFontSize:i.defaultRuleThickness):0');
+    'l=this.hasBarLine?(q&&!r.getRegister("lineaeUnicodeMath")?lineaeRule(r):q?0.04/r.effectiveFontSize:i.defaultRuleThickness):0');
   replaceOnce('c=n.metrics.num1','c=(q?r:n).metrics.num1');
   replaceOnce('m=a.metrics.denom1','m=(q?r:a).metrics.denom1');
   replaceOnce('c=n.metrics.num2','c=q&&r.mathstyle.sizeDelta===-4?0.387464:(q?r:n).metrics.num2');
   replaceOnce('m=a.metrics.denom2','m=(q?r:a).metrics.denom2');
   replaceOnce('c=n.metrics.num3','c=(q?r:n).metrics.num3');
+  // Null delimiters are fixed dimensions (normally 1.2pt), even in a
+  // scriptscript fraction. MathLive writes explicit widths in the local em.
+  replaceOnce('r.width=t.getRegisterAsEm("nulldelimiterspace")',
+    'r.width=t.getRegisterAsEm("nulldelimiterspace")/(t.getRegister("lineaeMathPt")&&t.isTight&&!t.getRegister("lineaeUnicodeMath")?t.effectiveFontSize:1)');
   // The editor passes its own register map. Restore TeX's 5pt half-gap
   // at the array renderer, where the column format can still override it.
   replaceOnce('function Ya(t){return op.includes(t)}',

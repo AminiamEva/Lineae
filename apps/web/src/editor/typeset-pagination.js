@@ -4295,8 +4295,11 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
               ';background-position:'+positions.join(',');
           }
           state.plan=plan;state.targetTop=targetTop;
+          // The narrow, unpaginated paragraph boxes can extend many pages
+          // below the last column. Only the composed section owns scroll
+          // height. Leave room for glyph overhang and horizontal objects.
           const nextRule=multicolSelector(index)+'{height:'+height+
-            'px;overflow:visible'+ruleCss+'}';
+            'px;overflow-y:clip;overflow-clip-margin:1em'+ruleCss+'}';
           if(multicolHeightRules.get(index)!==nextRule){multicolHeightRules.set(index,nextRule);changed=true;}
         }
         setPaginationRules(baseRules.concat([...multicolHeightRules.values()]).join('\n'));
@@ -4325,9 +4328,14 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           const x=placement.x;
           if(Math.abs(x)<.01&&Math.abs(y)<.01)continue;
           const compact=y-placement.page*trimPitch;
-          if(placement.blockLevel){
+          // Move a single-line paragraph's hit box together with its ink.
+          // It remains a text line for numbering and page planning.
+          const wholeParagraph=children[index].children[placement.childIndex]?.tagName==='P' &&
+            measured.lines[placement.index-1]?.childIndex!==placement.childIndex &&
+            measured.lines[placement.index+1]?.childIndex!==placement.childIndex;
+          if(placement.blockLevel||wholeParagraph){
             baseRules.push(multicolSelector(index)+' > :nth-child('+(placement.childIndex+1)+
-              '){position:relative;left:'+x+'px;top:'+y+'px}');
+              '){position:relative;left:'+x+'px;top:'+displayLength(y,compact)+'}');
           }else if(Number.isInteger(line.position)){
             const from=line.position;
             const end=editor.state.doc.resolve(from).end();

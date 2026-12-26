@@ -219,7 +219,7 @@ async function checkCjkJoinSpaces(page) {
  await place();
  for(const count of [1,2,3]){await page.keyboard.press('Space');await check(count);}
  const edited=await sourceText();
- assert.equal(edited,source.replace('哈\n哈','哈\\relax\n'+'\\space{}'.repeat(3)+'哈'));
+ assert.equal(edited,source.replace('哈\n哈','哈%\n'+'\\ '.repeat(3)+'哈'));
  await page.locator('#file').setInputFiles({name:'reopened.tex',mimeType:'text/plain',buffer:Buffer.from(edited)});
  await page.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent==='reopened.tex');
  assert.equal(await paper.evaluate(el=>el.editor.state.doc.textContent),'哈   哈');

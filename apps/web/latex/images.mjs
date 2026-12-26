@@ -2655,7 +2655,7 @@ export function serializeSubfigures(attrs, children) {
   const prefix=typeof attrs.prefix==='string'?attrs.prefix:'\n\\centering\n';
   const continued=attrs.continuedFloat&&!/\\ContinuedFloat/.test(prefix)?'\\ContinuedFloat\n':'';
   return '\\begin{'+outerName+'}' + (placement ? '[' + placement + ']' : '') + prefix
-    + continued + body + (body.endsWith('\n') ? '' : '\n') + (attrs.label ? '\\label{' + attrs.label + '}\n' : '')
+    + continued + body + (/\n[ \t]*$/.test(body) ? '' : '\n') + (attrs.label ? '\\label{' + attrs.label + '}\n' : '')
     + '\\end{'+outerName+'}\n\n';
 }
 
