@@ -11,10 +11,11 @@ const second='Second sheet with a different baseline.';
 const source=['\\documentclass{article}','\\pagestyle{empty}','\\AtBeginDocument{\\hrule height 0.4pt}','\\begin{document}',
   first,'','\\newpage',second,'\\end{document}',''].join('\n');
 
-function reference(){
+function reference(tex=source,png){
   const dir=mkdtempSync(join(tmpdir(),'lineae-layout-'));
   try{
-    writeFileSync(join(dir,'main.tex'),source);
+    writeFileSync(join(dir,'main.tex'),tex);
+    if(png)writeFileSync(join(dir,'plot.png'),png);
     execFileSync('xelatex',['-no-shell-escape','-halt-on-error','-interaction=batchmode','main.tex'],
       {cwd:dir,windowsHide:true,timeout:60000});
     return readFileSync(join(dir,'main.pdf')).toString('base64');
@@ -38,6 +39,72 @@ function bridge({bytes,source}){
       return Uint8Array.from(atob(bytes),c=>c.charCodeAt(0));
     }
   }}};
+}
+
+async function checkWrappedImage(browser,url){
+  const page=await browser.newPage({locale:'en-US',deviceScaleFactor:1});
+  try{
+    // The PDF renderer downsamples twice before painting this 96 bp image.
+    const png=Buffer.from(await page.evaluate(()=>{
+      const canvas=document.createElement('canvas');
+      canvas.width=768;canvas.height=384;
+      const ctx=canvas.getContext('2d');
+      ctx.fillStyle='#007070';ctx.fillRect(0,0,768,384);
+      ctx.fillStyle='#ffd050';ctx.fillRect(41,31,117,68);
+      return canvas.toDataURL().split(',')[1];
+    }),'base64');
+    const tex=['\\documentclass{article}','\\usepackage{wrapfig,graphicx}','\\pagestyle{empty}',
+      '\\begin{document}','\\begin{wrapfigure}{r}{96bp}',
+      '\\includegraphics[width=96bp]{plot.png}','\\end{wrapfigure}',
+      first+' '+Array(14).fill(second).join(' '),'\\end{document}',''].join('\n');
+    await page.addInitScript(bridge,{source:tex,bytes:reference(tex,png)});
+    await openXeReference(page,url);
+    await page.evaluate(async({tex,png})=>{
+      const root=await navigator.storage.getDirectory();
+      const folder=await root.getDirectoryHandle('wrapped',{create:true});
+      for(const [path,bytes] of [['main.tex',tex],['plot.png',Uint8Array.from(atob(png),c=>c.charCodeAt(0))]]){
+        const handle=await folder.getFileHandle(path,{create:true});
+        const file=await handle.createWritable();
+        await file.write(bytes);
+        await file.close();
+      }
+      window.showDirectoryPicker=async()=>folder;
+      document.querySelector('#project-open').click();
+    },{tex,png:png.toString('base64')});
+    const figure=page.locator('.ProseMirror [data-wrap=true]');
+    await page.waitForFunction(()=>document.querySelector('[data-wrap=true] img')?.naturalWidth===768);
+    const compile=async()=>{
+      await page.evaluate(()=>{layoutHost.allow=true;document.querySelector('#native-typeset').click();});
+      await page.waitForFunction(()=>!document.querySelector('#native-typeset').disabled);
+      assert.equal(await page.locator('[data-compiled-layout=xelatex]').count(),1);
+    };
+    await compile();
+    const image=figure.locator('img');
+    assert.equal(await page.locator('.compiled-image img').count(),1);
+    const original=await image.getAttribute('src');
+    assert.deepEqual(await image.evaluate(async img=>{
+      await img.decode();
+      return [img.currentSrc!==img.src,img.naturalWidth,img.naturalHeight];
+    }),[true,128,64]);
+    const box=await image.boundingBox();
+    assert.ok(Math.abs(box.width-128)<.03&&Math.abs(box.height-64)<.03);
+    assert.equal(await page.locator('.document-sheet canvas').count(),0);
+    // Identical dimensions alone must not give a different bitmap this position.
+    await page.evaluate(()=>document.querySelector('#native-typeset').click());
+    assert.deepEqual(await image.evaluate(async img=>{
+      await img.decode();
+      return [img.currentSrc,img.hasAttribute('srcset'),img.naturalWidth];
+    }),[original,false,768]);
+    await image.evaluate(async img=>{
+      const other=document.createElement('canvas');
+      other.width=768;other.height=384;
+      img.src=other.toDataURL();
+      await img.decode();
+    });
+    await compile();
+    assert.equal(await page.locator('.compiled-image img').count(),0);
+    assert.equal(await page.locator('.document-sheet canvas').count(),1);
+  }finally{await page.close();}
 }
 
 (async()=>{
@@ -122,6 +189,7 @@ function bridge({bytes,source}){
     await page.locator('[data-source-mode=body]').click();
     assert.equal(await value(),original);
     assert.deepEqual(errors,[]);
+    await checkWrappedImage(browser,'http://127.0.0.1:'+server.address().port);
     console.log('Verified XeLaTeX sheet placement, trust cancellation, selection, typing, history and stale replies.');
   }finally{await browser.close();server.close();}
 })().catch(e=>{console.error(e.name,e.stack?.split('\n').filter(line=>line.includes('.cjs:')));process.exitCode=1;});

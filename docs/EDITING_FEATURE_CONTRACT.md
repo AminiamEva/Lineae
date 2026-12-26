@@ -482,6 +482,13 @@ source position. A forced placement [H] or a paragraph boundary keeps blocks sep
 - A caption shipped with a wrapped image can share a native row with
   body text. Only the verified body text contributes to paragraph breaks.
   Predictive left-side indentation remains in effect for movable figures.
+- In a compiled layout, a wrapped bitmap may retain its image node when
+  its original pixels uniquely match a project image and its rendered
+  area forms an isolated strip. Use the native samples at the current
+  display scale, including when the renderer downsizes a large original.
+  Leaving this layout restores the original resource. A composite or
+  ambiguous strip stays intact and its sources remain editable in the
+  ordinary view.
 - An ordinary figure containing only a caption and optional alignment or label
   uses the same float placement, numbering and caption editor. Its source
   retains the environment, comments, short caption and label. Image controls

@@ -69,7 +69,7 @@ function typeset(doc,frame,gap){
       return false;
     }
   });
-  return {sheets,height:height-gap,width,faces:frame.faces,gaps,decorations:DecorationSet.create(doc,decorations)};
+  return {sheets,height:height-gap,width,faces:frame.faces,gaps,previews:pages.flatMap(sheet=>sheet.pictures),decorations:DecorationSet.create(doc,decorations)};
 }
 
 export function installCompiledLayout({page,sheets,editor,repaginate}){
@@ -110,11 +110,21 @@ export function installCompiledLayout({page,sheets,editor,repaginate}){
       },
     },
     view(){
+      const sources=new Map();
+      function releaseImages(){
+        for(const [image,url] of sources){
+          if(image.srcset===url)image.removeAttribute('srcset');
+          URL.revokeObjectURL(url);
+        }
+        sources.clear();
+      }
       return {destroy(){
+        releaseImages();
         for(const face of active()?.faces??[])document.fonts.delete(face);
       },update(view,prior){
         const old=compiledLayoutKey.getState(prior),layout=compiledLayoutKey.getState(view.state);
         if(old===layout)return;
+        releaseImages();
         if(old)for(const face of old.faces)document.fonts.delete(face);
         if(layout){
           if(!old)previous={sheets:[...sheets.children],count:page.dataset.pageCount};
@@ -124,6 +134,13 @@ export function installCompiledLayout({page,sheets,editor,repaginate}){
           page.dataset.pageCount=String(layout.sheets.length);
           page.dataset.compiledLayout=layout.engine;
           sheets.replaceChildren(...layout.sheets);
+          for(const {pos,preview} of layout.previews){
+            const image=view.nodeDOM(pos)?.querySelector('.document-image-frame > img');
+            if(!image||image.hasAttribute('srcset'))continue;
+            const url=URL.createObjectURL(preview);
+            sources.set(image,url);
+            image.srcset=url;
+          }
         }else if(previous){
           delete page.dataset.compiledLayout;
           page.dispatchEvent(new Event('lineae-compiled-layout-closed'));
