@@ -615,7 +615,7 @@ const Raw = Node.create({
     const source=document.createElement('span');
     if(node.isInline)source.dataset.rawInlineLabel='';
     // Preserve the direct children used by the existing specialized renderers.
-    for(const child of [...dom.childNodes])if(child.nodeType===3){child.before(source);source.append(child);}
+    if(!projection)for(const child of [...dom.childNodes])if(child.nodeType===3){child.before(source);source.append(child);}
     if(node.isInline&&node.attrs.runs){
       const runs=Fragment.fromJSON(schema,node.attrs.runs);
       source.replaceChildren(DOMSerializer.fromSchema(schema).serializeFragment(runs));
@@ -695,7 +695,7 @@ const Raw = Node.create({
       if(!known)return false;
       const block=locate();
       if(!block)return false;
-      showMacroArguments({...known,commit:insert=>replaceRawBlock(block,insert)});
+      showMacroArguments({...known,block,commit:insert=>replaceRawBlock(block,insert)});
       return true;
     };
     dom.sourceBlockCommands=()=>dom.querySelector('[data-picture-editable]')?null:[
@@ -3696,12 +3696,12 @@ async function downloadProject() {
     const name=safeProjectPath(filename)?filename:'lineae.tex';
     const dependencies=[];
     let rootPreamble;
-    const addDependencies=(source,ownerPath,auxiliaryRoot,fromDefinition)=>{
+    const addDependencies=(source,ownerPath,auxiliaryRoot,fromDefinition,importRoot)=>{
       const add=reference=>dependencies.push(fromDefinition?{...reference,fromDefinition:true}:reference);
       const graphics=auxiliaryRoot===undefined?[...literalGraphicsReferences(source)]:[];
       const raw=new Set(graphics.map(reference=>reference.path));
       const preamble=ownerPath!==name&&auxiliaryRoot===undefined ? (rootPreamble??=parseDocument(text)?.start??'') : '';
-      for(const reference of documentResourceReferences(source,assets,{mainFile:name,preamble,auxiliaryRoot})){
+      for(const reference of documentResourceReferences(source,assets,{mainFile:name,preamble,auxiliaryRoot,importRoot})){
         if(reference.command!=='includegraphics'||!raw.has(reference.path))add(reference);
       }
       if(auxiliaryRoot!==undefined)return;
@@ -3723,7 +3723,7 @@ async function downloadProject() {
     const missing=new Set();
     const expanded=new Set();
     for(const reference of dependencies){
-      const {auxiliaryRoot,fromDefinition}=reference;
+      const {auxiliaryRoot,fromDefinition,importRoot}=reference;
       const wanted=reference.path.replace(/^\.\//,'');
       const actual=assets.has(wanted)?wanted:auxiliaryRoot===undefined?
         [...assets.keys()].find(key=>key.replace(/\.[^./]+$/,'')===wanted):undefined;
@@ -3732,10 +3732,10 @@ async function downloadProject() {
       const file=assets.get(actual);
       required.set(actual,file);
       if(readsProjectReferences(reference,actual)){
-        const visit=actual+'\0'+(auxiliaryRoot??'')+'\0'+Boolean(fromDefinition);
+        const visit=actual+'\0'+(auxiliaryRoot??'')+'\0'+Boolean(fromDefinition)+'\0'+(importRoot??'');
         if(expanded.has(visit))continue;
         expanded.add(visit);
-        addDependencies(await file.text(),actual,auxiliaryRoot,fromDefinition);
+        addDependencies(await file.text(),actual,auxiliaryRoot,fromDefinition,importRoot);
       }
     }
     if(missing.size) {

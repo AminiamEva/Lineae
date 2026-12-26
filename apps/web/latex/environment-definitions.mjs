@@ -1,5 +1,6 @@
+import {extensionArguments,extensionCommands,extensionEnvironments} from './package-extension.mjs';
 import {documentCommandSignature} from './command-signature.mjs';
-import {packageCommands} from './package-commands.mjs';
+import {packageCommands,packageSignatures} from './package-commands.mjs';
 import {
   sourceStructure, groupEnd, staticCommands, literalEnvironmentClose,
   literalEnvironmentOpening, literalCaptureEnvironments, literalEnvironmentInfo,
@@ -591,6 +592,7 @@ export function parseEnvironmentDefinitions(source, {
   const tcolorboxEnvironments = new Set();
   const documentClasses = [];
   const packages = [];
+  const argumentLoads = [], aliases = new Set();
   const loads = [];
   const definitionHistory = [];
   const exerciseDeclarations = [];
@@ -641,6 +643,10 @@ export function parseEnvironmentDefinitions(source, {
       }
       continue;
     }
+    if(name==='\\let'||name==='\\DeclareCommandCopy'||name==='\\RenewCommandCopy'){
+      const target=controlSequence(source,skipTrivia(source,after));
+      if(target)aliases.add(target.value.slice(1));
+    }
     if (name === '\\usepackage' || name === '\\RequirePackage') {
       const options = optionalChain(source, after);
       const list = braced(source, options.index);
@@ -649,6 +655,9 @@ export function parseEnvironmentDefinitions(source, {
           const pkg = item.trim();
           if (!pkg) continue;
           packages.push({name: pkg, options: options.values, origin});
+          if(Object.hasOwn(extensionCommands,pkg)||Object.hasOwn(extensionEnvironments,pkg)||
+             Object.hasOwn(packageSignatures,pkg)||pkg==='listings'||pkg==='fancyvrb'||pkg==='physics')
+            argumentLoads.push({pkg:packages.at(-1),from:token.index});
           addPackageCapture(capture, pkg);
           if (readFile) loads.push({kind: 'package', name: pkg, origin});
         }
@@ -1395,9 +1404,14 @@ export function parseEnvironmentDefinitions(source, {
     const body=braced(source,options.index);
     if(body&&/^[0-9]$/.test(arity))columnTypes.set(column.value,{arity:Number(arity),body:body.value});
   }
-  const staticDefinitions = commandDeclarations.length
+  const staticDefinitions = commandDeclarations.length||argumentLoads.length
     ? new Set([...staticCommands(source.slice(0,preambleEnd),{definitions:true})].map(token => token.index)) : null;
-  return {definitions, commands, algorithmCommands,
+  const argumentPackages=argumentLoads.filter(load=>staticDefinitions.has(load.from)).map(load=>load.pkg);
+  const orderedDifferentials=argumentPackages.some(pkg=>pkg.name==='physics'&&!pkg.options.length)&&
+    !packages.some(pkg=>pkg.name==='siunitx'||pkg.name==='physics'&&pkg.options.length)&&
+    !['dv','derivative','diffd'].some(name=>aliases.has(name)||commands.has(name))&&
+    !/\\PassOptionsToPackage\b/.test(source);
+  return {definitions, commands, algorithmCommands,argumentPackages,aliases,orderedDifferentials,
     commandDeclarations: commandDeclarations.filter(command => staticDefinitions.has(command.from)),
     theorems, floats, columnTypes, tabcolsep, extrarowheight, tabularxColumn, longtableCaptionWidth,
     tableRegisters,tabuSpacing,cellBoxRedefined,gapedCells,cellGapes,documentClasses,packages,loads,preambleEnd,
@@ -1409,16 +1423,26 @@ export function staticMacroCommands(preamble){
   if(preamble===macroPreamble&&macroCommands)return macroCommands;
   macroPreamble=preamble;
   const parsed=parseEnvironmentDefinitions(preamble);
-  macroCommands=packageCommands(parsed.packages);
+  macroCommands=packageCommands(parsed.argumentPackages,parsed.packages,preamble);
+  for(const name of parsed.aliases)macroCommands.delete(name);
+  for(const [name,command] of extensionArguments(parsed.argumentPackages,'command',parsed.packages,preamble,parsed.documentClasses))
+    if(!parsed.aliases.has(name))macroCommands.set(name,command);
   const positions=new Set(parsed.commandDeclarations.map(command=>command.from));
   for(const [name,command] of parsed.commands){
     if(positions.has(command.from))macroCommands.set(name,command);
     else macroCommands.delete(name);
   }
+  for(const [name,tests] of [['ifboolexpr',['ifstrequal']],['ifthenelse',['isodd','isempty']]]){
+    if(tests.some(key=>parsed.aliases.has(key)||parsed.commands.has(key))&&macroCommands.get(name)?.package)
+      macroCommands.delete(name);
+  }
   return macroCommands;
 }
 export function staticArgumentEnvironment(preamble,name){
-  const definition=parseEnvironmentDefinitions(preamble).definitions.get(name);
+  const parsed=parseEnvironmentDefinitions(preamble);
+  const definition=parsed.definitions.get(name);
+  if(!definition&&!parsed.commands.has(name)&&!parsed.aliases.has(name))
+    return extensionArguments(parsed.argumentPackages,'environment',parsed.packages).get(name)??null;
   if(definition?.kind!=='environment'||definition.from===undefined)return null;
   return [...staticCommands(preamble)].some(token=>token.index===definition.from)?definition:null;
 }
@@ -1446,6 +1470,7 @@ export function loadEnvironmentDefinitions(source, {readFile = null, maxDepth = 
   let documentListingPreamble = '', loadedListingPreamble = '';
   const visit = (text, origin, depth) => {
     const parsed = parseEnvironmentDefinitions(text, {origin, readFile, depth});
+    if(origin==='document')merged.orderedDifferentials=parsed.orderedDifferentials;
     if (parsed.listingPreamble) {
       if (origin === 'document') documentListingPreamble += parsed.listingPreamble;
       else loadedListingPreamble += parsed.listingPreamble;
@@ -1526,6 +1551,9 @@ export function loadEnvironmentDefinitions(source, {readFile = null, maxDepth = 
     }
   };
   visit(source, origin, 0);
+  if(merged.orderedDifferentials&&(merged.files.includes('physics.sty')||
+    merged.packages.some(pkg=>pkg.name==='siunitx')||['dv','derivative','diffd'].some(key=>merged.commands.has(key))))
+    merged.orderedDifferentials=false;
   merged.listingPreamble = loadedListingPreamble + documentListingPreamble;
   merged.literalEnvironments = literalCaptureEnvironments(merged);
   return merged;

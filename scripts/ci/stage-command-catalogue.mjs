@@ -1,6 +1,10 @@
 import {readFileSync, writeFileSync} from 'node:fs';
+import {isDeepStrictEqual} from 'node:util';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {packageCatalog} from '../../apps/web/latex/document-modules.mjs';
+import {staticArgumentEnvironment, staticMacroCommands} from '../../apps/web/latex/environment-definitions.mjs';
+import {extensionEnvironments, extensionPresets, extensionSettings} from '../../apps/web/latex/package-extension.mjs';
 import {citationCommandSignatures} from '../../apps/web/latex/reference-commands.mjs';
 import {acronymCommandSignatures} from '../../apps/web/latex/acronyms.mjs';
 import {glossaryCommandSignatures} from '../../apps/web/latex/glossaries.mjs';
@@ -192,11 +196,108 @@ const engineSpecific = [
   })),
 ];
 
+// Keep the editor registry out of the public browser bundle. A package load,
+// an argument field and a tested engine result have different scopes.
+function addPackageForms(entries) {
+  const indexed = new Map(entries.map(item => [item.syntax, item]));
+  for (const {name} of packageCatalog) {
+    const syntax = use(name);
+    let pkg = indexed.get(syntax);
+    if (!pkg) {
+      pkg = entry(syntax, 'partial', null, {
+        category: 'document',
+        ...(name === 'xeCJK' && {onlyEngine: 'xelatex'}),
+        en: 'Edit the load and literal options. Other forms may require Source.',
+        zh: '可编辑加载声明及字面选项。其他写法可能需要进入源码。',
+      });
+      entries.push(pkg);
+    }
+    pkg.status = 'partial';
+    pkg.provider = 'Modules › Packages';
+    pkg.related ??= [];
+    for (const [key, [zh, en], value] of extensionPresets[name] ?? []) {
+      pkg.parameters ??= [];
+      pkg.parameters.push(parameter('[' + (value === undefined ? key : key + '=' + value) + ']',
+        'editable', {zh, en}));
+    }
+    const preview=(key,parameters,en,zh)=>{
+      pkg.related.push(key);
+      entries.push(command(key,'render',parameters.map(arg=>parameter(arg,'render')),
+        {category:'document',packages:[name],en,zh}));
+    };
+    if(name==='csquotes')preview('enquote',['{…}'],
+      'A literal word or one nested quotation with default American marks.',
+      '默认美式引号下可预览单词或一层嵌套引文。');
+    if(name==='physics')for(const key of ['dv','derivative'])preview(key,['[n]','{f}','{x}'],
+      'MathLive shows literal orders 1–99 with single letters. Edit the original call in Source.',
+      'MathLive 可显示 1 至 99 阶的单字母函数与变量。原始调用可在源码中修改。');
+    const load = name === 'babel' ? '\\usepackage[english]{babel}'
+      : name === 'polyglossia' ? use(name) + '\\setdefaultlanguage{english}' : use(name);
+    const commands = staticMacroCommands(load);
+    const forms = [...commands.values(), ...Object.keys(extensionEnvironments[name] ?? {})
+      .map(key => staticArgumentEnvironment(use(name), key))];
+    for (const form of forms) {
+      if (form?.package !== name) continue;
+      if (form.kind === 'literal') {
+        preview(form.name,['!…!'],'Simple delimited text with default settings. Edit the call in Source.',
+          '仅预览默认设置下的简单定界文本。可在源码中修改调用。');
+        continue;
+      }
+      const key = form.name;
+      const environment = form.kind === 'environment';
+      const syntax = environment ? env(key) : cmd(key);
+      pkg.related.push(key);
+      const args = form.slots.map(({kind, pair, label: [zh, en]}) =>
+        parameter(pair==='()'?'(…)':{s: '*', o: '[…]', m: '{…}'}[kind], 'editable', {zh, en}));
+      const existing = indexed.get(syntax);
+      if (existing) {
+        // footnote and footnotehyper provide the same declaration.
+        if (!existing.packages || !isDeepStrictEqual(existing.parameters, args))
+          throw new Error('Ambiguous package command ' + syntax);
+        if (!existing.packages.includes(name)) existing.packages.push(name);
+        continue;
+      }
+      const setup = extensionSettings[name]?.includes(key);
+      const row = entry(syntax, 'fields', args, {
+        category: 'document', packages: [name],
+        ...(setup && {provider: 'Modules › Packages'}),
+        en: environment ? 'Opening arguments of an isolated environment only. The body stays in Source.'
+          : setup ? 'Fields in an existing literal preamble declaration. Omitted options stay absent.'
+          : 'Argument fields for an isolated literal call. Nested calls and rendering depend on context.',
+        zh: environment ? '仅编辑独立环境的起始参数，环境正文保留在源码中。'
+          : setup ? '编辑导言区已有直接声明的字段，保留省略的选项。'
+          : '可编辑独立调用的字面参数。嵌套调用及渲染取决于上下文。',
+      });
+      if (['subfloat','subtable','subfigure','subcaptionbox','topcaption','bicaption'].includes(key)) {
+        row.provider = 'Modules › Objects › Captions';
+        row.en = 'Edit existing fields directly inside a figure or table. Omitted arguments stay absent.';
+        row.zh = '可在图表环境内编辑已有题注字段，保留省略的参数。';
+      } else if (name === 'babel' || name === 'polyglossia') {
+        row.en = 'Requires explicit English language setup. Plain text preview only. Hyphenation follows TeX.';
+        row.zh = '需要显式启用英语。仅预览纯文本，断词以 TeX 为准。';
+      } else if (name === 'xstring') {
+        row.en = 'Unstarred literal alphanumeric input only. Use decimal counts and positions. Assignments keep their source.';
+        row.zh = '仅预览无星号的字母数字字面量，次数和位置使用十进制。结果赋值保留源码。';
+      } else if (key === 'DTLread') {
+        row.en = 'Requires datatool 3. Project export follows literal filenames only.';
+        row.zh = '需要 datatool 3。工程导出仅追踪字面文件名。';
+      } else if (key === 'tasks') {
+        row.provider = 'Modules › Objects › Tasks';
+        row.en = 'Edit opening options and the column count in Modules › Objects › Tasks.';
+        row.zh = '在模块 › 对象 › 任务中编辑环境起始选项和列数。';
+      }
+      indexed.set(syntax, row);
+      entries.push(row);
+    }
+  }
+  return entries;
+}
+
 export function commandCatalogueSupplement() {
-  return [
+  return addPackageForms([
     ...matrixPackages(), ...matrixEnvironments(), ...citations(),
-    ...acronymsAndGlossaries(), ...otherCommands, ...engineSpecific,
-  ];
+    ...acronymsAndGlossaries(), ...otherCommands, ...structuredClone(engineSpecific),
+  ]);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

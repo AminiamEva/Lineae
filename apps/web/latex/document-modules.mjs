@@ -1,3 +1,4 @@
+import {extensionCatalog,extensionCommands,extensionSettings} from './package-extension.mjs';
 import {groupEnd,literalEnvironmentClose,sourceStructure,staticCommands} from './source-structure.mjs';
 import {packageDeclarations} from './packages.mjs';
 import {eolAt} from './eol.mjs';
@@ -29,7 +30,7 @@ const packageGroups=[
   [['长文档','Long documents'],'makeidx appendix imakeidx glossaries nomencl'],
   [['其他','Other'],'xcolor enumitem tcolorbox mdframed ulem pdfpages xparse etoolbox'],
 ];
-export const packageCatalog=packageGroups.flatMap(([label,names])=>names.split(' ').map(name=>({name,label})));
+export const packageCatalog=packageGroups.flatMap(([label,names])=>names.split(' ').map(name=>({name,label}))).concat(extensionCatalog);
 
 const module=(id,labels,icon,commands)=>({id,labels,icon,commands});
 const controls={
@@ -37,7 +38,16 @@ const controls={
   RequirePackage:[options,field('required','宏包','Packages')],
   PassOptionsToPackage:[field('required','选项','Options'),field('required','宏包','Packages')],
 };
+const packageSetup=Object.fromEntries(Object.entries(extensionSettings).flatMap(([pkg,commands])=>
+  commands.map(command=>{
+    const [signature,...labels]=extensionCommands[pkg][command];
+    const fields=signature.split(' ').flatMap((kind,i)=>kind==='s'?[]:[
+      {...field(kind==='o'?'optional':'required',...labels[i]),long:true},
+    ]);
+    return [command,fields];
+  })));
 export const configurationModules=[
+  module('package-setup',['宏包设置','Package settings'],'template',packageSetup),
   module('package-manager',['宏包管理器','Package Manager'],'template',controls),
   module('environment-manager',['自定义环境','Custom Environments'],'code',{
     newenvironment:[name,count,defaultValue,opening,closing],
@@ -121,6 +131,7 @@ export const configurationModules=[
   {...module('diagram-manager',['图形与电路','Diagrams and Circuits'],'drawing',{
     chemfig:[options,code('分子结构','Molecular structure')],
   }),documentWide:true,environments:new Set(['tikzpicture','circuitikz','tikzcd','axis','semilogxaxis','semilogyaxis','loglogaxis'])},
+  {...module('task-settings',['任务','Tasks'],'list',{}),documentWide:true},
   {...module('algorithm-manager',['算法','Algorithms'],'code',{}),documentWide:true,
     environments:new Set(['algorithm','algorithm*','algorithmic'])},
   {...module('frame-manager',['文本框','Text Boxes'],'layout',{

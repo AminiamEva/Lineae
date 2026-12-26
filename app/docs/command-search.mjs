@@ -2,6 +2,8 @@ import {searchSupportedCommands, supportedCommands} from '/latex/supported-comma
 
 const strings = {
   zh: {
+    fields: '参数字段',
+    partial: '宏包 · 未完整支持',
     description: '参数', noParameters: '无参数', unknownParameters: '参数支持尚未逐项核对',
     empty: '未找到相关命令。试试命令名或环境名。',
     similar: '相关项', editable: '可交互编辑', render: '仅渲染', source: '源码中编辑',
@@ -11,6 +13,8 @@ const strings = {
     count: (shown, total) => '显示 ' + shown + ' / ' + total + ' 项',
   },
   en: {
+    fields: 'Argument fields',
+    partial: 'Package · incomplete',
     description: 'Parameters', noParameters: 'No parameters', unknownParameters: 'Parameter support has not been verified',
     empty: 'No related commands found. Try a command or environment name.',
     similar: 'Related', editable: 'Visually editable', render: 'Render only', source: 'Edit in Source',
@@ -20,6 +24,8 @@ const strings = {
     count: (shown, total) => shown + ' of ' + total + ' entries shown',
   },
   ja: {
+    fields: '引数フィールド',
+    partial: 'パッケージ・一部対応',
     description: '引数', noParameters: '引数なし', unknownParameters: '引数の対応状況は未確認',
     empty: '関連するコマンドが見つかりません。コマンド名または環境名を入力してください。',
     similar: '関連項目', editable: '視覚的に編集可能', render: '表示のみ', source: 'ソースで編集',
@@ -29,6 +35,8 @@ const strings = {
     count: (shown, total) => total + ' 件中 ' + shown + ' 件を表示',
   },
   fr: {
+    fields: 'Champs de paramètres',
+    partial: 'Paquet · couverture partielle',
     description: 'Paramètres', noParameters: 'Aucun paramètre', unknownParameters: 'Prise en charge des paramètres non vérifiée',
     empty: 'Aucune commande associée. Essayez un nom de commande ou d’environnement.',
     similar: 'Associé', editable: 'Éditable visuellement', render: 'Rendu uniquement', source: 'Éditer dans la vue Source',
@@ -38,6 +46,8 @@ const strings = {
     count: (shown, total) => shown + ' éléments sur ' + total,
   },
   de: {
+    fields: 'Argumentfelder',
+    partial: 'Paket · teilweise unterstützt',
     description: 'Parameter', noParameters: 'Keine Parameter', unknownParameters: 'Parameterunterstützung noch nicht geprüft',
     empty: 'Keine passenden Befehle gefunden. Suchen Sie nach einem Befehls- oder Umgebungsnamen.',
     similar: 'Ähnlich', editable: 'Visuell bearbeitbar', render: 'Nur Darstellung', source: 'Im Quelltext bearbeiten',
@@ -335,7 +345,7 @@ for (const widget of document.querySelectorAll('[data-command-search]')) {
     const copy = {...strings[lang], ...supportCopy[lang]};
     if (filter && lang !== language) {
       const selected = filter.value;
-      filter.replaceChildren(...['', 'editable', 'render', 'source', 'compile', 'unverified', 'insertion'].map(status => {
+      filter.replaceChildren(...['', 'partial', 'fields', 'editable', 'render', 'source', 'compile', 'unverified', 'insertion'].map(status => {
         const option = element('option', copy[status || 'all']);
         option.value = status;
         return option;

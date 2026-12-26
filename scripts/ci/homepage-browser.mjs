@@ -151,9 +151,20 @@ async function verifyDocumentationPreferences(page) {
       await catalogue.getByRole('combobox', {name:'Support status'}).selectOption('render');
       await catalogue.getByRole('searchbox').fill('\\tableofcontents');
       await catalogue.locator('.command-results').getByText('Render only', {exact:true}).first().waitFor();
+      await catalogue.getByRole('searchbox').fill('\\lstinline!a+b!');
+      assert.equal(await catalogue.locator('.command-results .command-title code').first().textContent(), '\\lstinline');
       await catalogue.getByRole('searchbox').fill('supported-cmd-missing');
       await catalogue.getByText(/No related commands found/).waitFor();
 
+      await catalogue.getByRole('combobox').selectOption('partial');
+      await catalogue.getByRole('searchbox').fill('\\RequirePackage{xstring, import}');
+      const packages = catalogue.locator('.command-results .command-title code');
+      await packages.nth(1).waitFor();
+      assert.deepEqual(await packages.allTextContents(), ['\\usepackage{xstring}', '\\usepackage{import}']);
+      await catalogue.getByRole('combobox').selectOption('fields');
+      await catalogue.getByRole('searchbox').fill('\\StrLeft{Alpha}{2}');
+      const call = catalogue.locator('.command-results > li').first();
+      assert.deepEqual(await call.locator('details[open] dt').allTextContents(), ['{…}', '{…}', '[…]']);
       await catalogue.getByRole('combobox').selectOption('compile');
       await catalogue.getByRole('searchbox').fill('\\usepackage[backend=biber]{biblatex}');
       const bibliography = catalogue.locator('.command-results > li').first();

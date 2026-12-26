@@ -6,6 +6,17 @@ import {containedMathEdit, minimalChange} from '../apps/web/src/editor/math-alig
 // serializes them): scripts get braces, \frac12 -> \frac{1}{2}, smartFence
 // wraps groups, mathEditorSource injects \nolimits for inline operators.
 
+test('inline suffix goes after the last authored group, preserving untouched spelling', () => {
+  for (const [source,normalized] of [
+    ['a^{2} + b^{ 3 }','a^2+b^3'],
+    ['\\theta_{1} + \\theta_{2}','\\theta_1+\\theta_2'],
+    ['\\text{a  b} +x^{2}','\\text{a b}+x^2'],
+  ]) {
+    const edit=containedMathEdit(source,normalized,normalized+'+C',{inline:true});
+    assert.deepEqual(edit,{latex:source+'+C',from:source.length,to:source.length,insert:'+C'});
+  }
+});
+
 test('edit inside a formula keeps untouched spellings intact', () => {
   const edit = containedMathEdit('x^2+y_i', 'x^{2}+y_{i}', 'x^{2}+z_{i}');
   assert.ok(edit);

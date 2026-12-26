@@ -2,6 +2,14 @@
 
 Type a backslash in Document view to find editing commands, or inside an equation to find mathematical templates. In Source view, completion inserts LaTeX code ready to fill in. The same command name may perform different actions depending on where it is entered.
 
+## Package coverage
+
+The [package audit](PACKAGE_CHALLENGES.md) gives a test case and a remaining question for each of 180 chooser entries. The [signature table](PACKAGE_EXTENSION.md) lists additional argument fields and preamble controls. No package in that audit has complete syntax coverage.
+
+In the searchable list, paste a load such as `\RequirePackage{xstring,import}` to find both packages. Paste `\import{part/}{chapter}` to find the command. **Package · incomplete** means you can edit a load. **Argument fields** describes the listed arguments when an isolated call has an unambiguous owner. Inside a table, float or formula, the enclosing editor can take precedence. Neither label certifies preview fidelity or engine output.
+
+In Modules → Objects, **Tasks** edits the options and column count in `\begin{tasks}[…](…)`. **Captions** edits existing `\subfloat`, `\subfigure`, `\subtable`, `\subcaptionbox`, `\bicaption` and `\topcaption` arguments directly inside a figure or table. For the tested inline forms, including `\dv[2]{f}{x}` and `\StrSubstitute[2]{banana}{a}{X}`, see the [focused checks](PACKAGE_CHALLENGES.md#follow-up-on-32-probes).
+
 ## Document editing
 
 | Task | Example commands | Result |
