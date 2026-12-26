@@ -1,7 +1,57 @@
+diff --git a/tex/rtex-capture-linebreak.lua b/tex/rtex-capture-linebreak.lua
+--- a/tex/rtex-capture-linebreak.lua
++++ b/tex/rtex-capture-linebreak.lua
+@@ -7,9 +7,11 @@
+ return function(C, params)
+ local GLYPH, WHATSIT, WHATSITS = node.id("glyph"), node.id("whatsit"), node.whatsits()
++local MATH = node.id("math")
++local math_start = luatexbase.new_attribute("rtex_math_start")
+ local FLAGGED = {}
+ for _, name in ipairs({ "ins", "mark", "adjust", "dir", "hlist", "vlist", "rule", "math" }) do FLAGGED[node.id(name)] = name end
+ local function scan_flags(head)
+   local flags, glyphs = {}, 0
+-  for _, t, sub in node.direct.traverse(node.direct.todirect(head)) do
++  for n, t, sub in node.direct.traverse(node.direct.todirect(head)) do
+     if t == GLYPH then glyphs = glyphs + 1
+     elseif t == WHATSIT then
+@@ -17,4 +19,13 @@
+       flags["whatsit_" .. st] = (flags["whatsit_" .. st] or 0) + 1
+     elseif FLAGGED[t] then
++      -- Line breaking can discard the before-math node at a glue break.
++      -- Tag its actual successor, without inserting anything into the list.
++      if t == MATH and sub == 0 then
++        local first = node.direct.getnext(n)
++        local kind = first and node.direct.getid(first)
++        if kind == GLYPH or FLAGGED[kind] == "hlist" or FLAGGED[kind] == "vlist" then
++          node.set_attribute(node.direct.tonode(first), math_start, 1)
++        end
++      end
+       local name = FLAGGED[t]
+       flags[name] = (flags[name] or 0) + 1
 diff --git a/tex/rtex-dl.lua b/tex/rtex-dl.lua
 --- a/tex/rtex-dl.lua
 +++ b/tex/rtex-dl.lua
-@@ -295,9 +295,9 @@
+@@ -186,8 +186,15 @@
+       self:bin_rec(0x12, pack("<i4i4", unit, row_of and row_of(unit, par, line, x, baseline, w, h, d) or 0))
+     end
+-    return
+-  end
+-  self.cur = { par = par, i = line, x = x, y = baseline, w = w, h = h, d = d, unit = unit,
+-               gs = gs, gsign = getfield(n, "glue_sign"), gorder = getfield(n, "glue_order"), items = {} }
++  else
++    self.cur = { par = par, i = line, x = x, y = baseline, w = w, h = h, d = d, unit = unit,
++                 gs = gs, gsign = getfield(n, "glue_sign"), gorder = getfield(n, "glue_order"), items = {} }
++  end
++  -- Only the original first node of the formula proves a missing boundary.
++  -- A continuation of a split formula never carries this attribute.
++  local attr = luatexbase and luatexbase.attributes and luatexbase.attributes.rtex_math_start
++  local first = getlist(n)
++  if attr and first and getattribute(first, attr) == 1 then
++    self:emit({ "m", "on", x })
++  end
+ end
+ function State:end_line()
+@@ -295,9 +302,9 @@
  -- Shipped page box straight to binary display-list bytes (a page list). `attr_par`/`attr_line`
 --- identify tagged lines. Origin: page top-left; the box is offset by (1in + \hoffset,
 --- 1in + \voffset) like the PDF backend does. `opts`: the traversal options (`attr_unit`,
@@ -13,7 +63,7 @@ diff --git a/tex/rtex-dl.lua b/tex/rtex-dl.lua
  function M.page_binary(boxnode, attr_par, attr_line, page_no, opts)
    local box = todirect(boxnode)
    opts.attr_par, opts.attr_line = attr_par, attr_line
-@@ -304,10 +304,22 @@
+@@ -304,10 +311,22 @@
    local st = new_state_bin(opts)
 -  local one_inch = 4736286  -- 72.27pt in sp
 -  local ox = one_inch + tex.hoffset

@@ -2031,6 +2031,37 @@ mod tests {
 
     #[test]
     #[ignore = "requires the pinned real rtex / LuaLaTeX CI toolchain"]
+    fn real_native_line_initial_math_keeps_only_its_actual_start() {
+        let source = concat!(
+            "\\documentclass{article}\n\\pagestyle{empty}\n\\begin{document}\n",
+            "\\noindent\\hbox to \\linewidth{A\\hfil} $x^2$ text $y$.\\par\n",
+            "\\noindent$a\\penalty-10000 b$.\\par\n\\end{document}\n",
+        );
+        let session = Session::create(source).unwrap();
+        let info = session.start().expect("the short math paragraphs must start");
+        let pages = session.observe_formula(info.source_revision, source, Vec::new())
+            .expect("math boundaries must be captured in the actual line boxes");
+        session.terminate();
+        assert_eq!(pages.len(), 1);
+        let lines = pages[0]["dl"]["lines"].as_array().unwrap();
+        let markers: Vec<Vec<_>> = lines.iter().map(|line| {
+            line["items"].as_array().unwrap().iter()
+                .filter(|item| item[0] == "m").collect()
+        }).collect();
+        assert_eq!(markers.len(), 4);
+        assert!(markers[0].is_empty());
+        assert_eq!(markers[1][0][2], lines[1]["x"]);
+        let boundaries: Vec<Vec<_>> = markers.iter().map(|row| {
+            row.iter().map(|item| item[1].as_str().unwrap()).collect()
+        }).collect();
+        assert_eq!(boundaries[1], ["on", "off", "on", "off"]);
+        // The forced break splits one formula. Never invent a second start.
+        assert_eq!(boundaries[2], ["on"]);
+        assert_eq!(boundaries[3], ["off"]);
+    }
+
+    #[test]
+    #[ignore = "requires the pinned real rtex / LuaLaTeX CI toolchain"]
     fn real_native_layout_respects_each_shipout_origin() {
         let source = concat!(
             "\\documentclass{article}\n\\pagestyle{empty}\n\\begin{document}\n",
