@@ -1,8 +1,8 @@
-import {packageSettings,setupTargets} from '../../latex/package-settings.mjs';
+import {packageLibraries,packageSettings,setupTargets} from '../../latex/package-settings.mjs';
 import {packageCatalog,packageDefinitions} from '../../latex/document-modules.mjs';
 import {documentModule} from '../../latex/module-document.mjs';
 import {packageDeclarations} from '../../latex/packages.mjs';
-import {removePackageFromList} from '../../latex/module-options.mjs';
+import {removePackageFromList,splitOptionList} from '../../latex/module-options.mjs';
 import {optionEditor} from './module-option-editor.mjs';
 import {actions,bar,button,choiceRow,columns,disclosure,element,empty,group,input,local,search,split,status,submit,workspace} from './module-controls.mjs';
 import {t} from './i18n.mjs';
@@ -10,6 +10,18 @@ import {t} from './i18n.mjs';
 const id='package-manager';
 const information=new Map(packageCatalog.map(item=>[item.name,item.label]));
 const presets={
+  placeins:[['section',['按节限制浮动体','Keep floats in their section']],['above',['允许上移','Allow above']],
+    ['below',['允许下移','Allow below']],['verbose',['详细日志','Verbose log']]],
+  units:[['tight',['紧凑间距','Tight spacing']],['loose',['宽松间距','Loose spacing']]],
+  nicefrac:[['nice',['斜分数','Diagonal fraction']],['ugly',['普通分数','Ordinary fraction']]],
+  dsfont:[['sans',['无衬线','Sans serif']]],
+  esint:[['intlimits',['上下限置于上下','Limits above and below']],['nointlimits',['上下限置于右侧','Limits at the side']]],
+  upgreek:[['Euler',['欧拉字体','Euler']],['Symbol',['符号字体','Symbol']],['Symbolsmallscale',['较小符号字体','Smaller Symbol']]],
+  tensor:[['align',['对齐指标','Align indices']],['text',['正文样式','Text mode']],
+    ['nosmash',['保留高度','Keep height']],['nostrut',['省略支撑','Omit strut']]],
+  cancel:[['samesize',['目标值同字号','Same-size target']],['smaller',['小号目标值','Smaller target']],
+    ['Smaller',['最小目标值','Smallest target']],['makeroom',['预留间距','Reserve space']],
+    ['overlap',['允许重叠','Allow overlap']],['thicklines',['粗线','Thick strokes']]],
   enumitem:[['inline',['行内列表','Inline lists']],['shortlabels',['简写标签','Short labels']],['series',['系列编号','Series names'],'override']],
   natbib:[['numbers',['数字编号','Numbers']],['sort&compress',['排序并压缩','Sort and compress']],['super',['上标','Superscript']]],
   cleveref:[['nameinlink',['名称包含在链接内','Link reference names']],['noabbrev',['完整名称','Full names']],['capitalise',['首字母大写','Capitalize']]],
@@ -96,6 +108,44 @@ function definitionPanel(session,profile,load){
     const names=new Set(existing.map(record=>record.label));
     return readers.map(read=>read(names));
   }};
+}
+
+function libraryPanel(session,name,load){
+  if(load.command==='PassOptionsToPackage'||!Object.hasOwn(packageLibraries,name))return null;
+  const {command,title,names}=packageLibraries[name];
+  const id='package-libraries';
+  const records=session.records(id).filter(row=>row.command===command&&!row.starred&&row.from>=load.to);
+  const root=group(title),readers=[];
+  for(const record of records.length?records:[null]){
+    if(record)root.append(button('\\'+command+' · '+session.location(record.from).line,
+      ()=>session.jump(record.from,record.to),{glyph:'code',quiet:true}));
+    const value=record?.fields[0].value??'';
+    const list=input(['库名称','Library names'],value,{code:true});
+    const menu=input(['添加库','Add library'],'',{options:[['',['选择库','Choose a library']],...names.map(n=>[n,n])]});
+    const sync=()=>{
+      const parts=splitOptionList(list.control.value);
+      menu.control.disabled=!parts;
+      const selected=new Set(parts?.map(item=>item.raw.trim()));
+      for(const option of menu.control.options)option.disabled=selected.has(option.value);
+    };
+    menu.control.onchange=()=>{
+      const library=menu.control.value;
+      if(!library)return;
+      const text=list.control.value;
+      list.control.value=text+(text.trim()&&!/,\s*$/.test(text)?',':'')+library;
+      menu.control.value='';
+      sync();
+    };
+    list.control.oninput=sync;
+    sync();
+    root.append(list.root,menu.root);
+    readers.push(()=>{
+      const next=list.control.value;
+      if(next===value.replace(/\r\n|\r/g,'\n')||!record&&!next.trim())return null;
+      return session.change(id,record,next.trim()?[next]:null,command);
+    });
+  }
+  return {root,read:()=>readers.map(read=>read())};
 }
 
 function packageDefaults(session,name,load){
@@ -201,7 +251,7 @@ export function installPackageManager(bridge){
       if(shared.length)detail.append(element('p','module-note',t('共用选项：','Options also apply to ')+shared.join(', ')));
       const form=element('form','module-form'),feedback=status();
       const editor=optionEditor(record.fields[0].value,['加载选项','Load options'],{choices:presets[name]??[]});
-      const sections=[packageDefaults(session,name,record)].filter(Boolean);
+      const sections=[libraryPanel(session,name,record),packageDefaults(session,name,record)].filter(Boolean);
       if(record.command!=='PassOptionsToPackage')for(const profile of packageDefinitions){
         if(profile.packages.includes(name))sections.push(definitionPanel(session,profile,record));
       }

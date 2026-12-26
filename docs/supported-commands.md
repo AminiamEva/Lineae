@@ -14,18 +14,18 @@ Modules → Packages manages literal loads, options and grouped declarations. Th
 
 | Area | Package names |
 | --- | --- |
-| Mathematics | `amsmath`, `amssymb`, `amsthm`, `amsfonts`, `mathtools`, `unicode-math`, `bm`, `mathrsfs`, `slashed`, `siunitx`, `physics`, `empheq`, `thmtools`, `braket`, `amscd`, `stmaryrd`, `bbm`, `latexsym`, `nicefrac`, `cancel`, `xfrac` |
+| Mathematics | `amsmath`, `amssymb`, `amsthm`, `amsfonts`, `mathtools`, `unicode-math`, `bm`, `mathrsfs`, `slashed`, `siunitx`, `physics`, `empheq`, `thmtools`, `braket`, `amscd`, `stmaryrd`, `bbm`, `latexsym`, `nicefrac`, `cancel`, `xfrac`, `gensymb`, `dsfont`, `wasysym`, `extarrows`, `yhmath`, `colonequals`, `mathbbol`, `units`, `upgreek`, `mathalfa`, `polynom`, `sansmath`, `tensor`, `bbold`, `faktor`, `mathalpha`, `esint`, `skull`, `mathabx`, `cmll` |
 | Page layout | `geometry`, `fancyhdr`, `setspace`, `titlesec`, `multicol`, `tocloft`, `footmisc`, `parskip`, `needspace`, `fullpage`, `ragged2e`, `placeins` |
-| Fonts and languages | `fontspec`, `ctex`, `babel`, `polyglossia`, `microtype`, `xeCJK`, `fontenc`, `inputenc`, `lmodern`, `textcomp`, `hologo`, `pifont` |
+| Fonts and languages | `fontspec`, `ctex`, `babel`, `polyglossia`, `microtype`, `xeCJK`, `fontenc`, `inputenc`, `lmodern`, `textcomp`, `hologo`, `pifont`, `pbsi`, `relsize` |
 | Figures | `graphicx`, `float`, `caption`, `subcaption`, `wrapfig`, `svg`, `adjustbox`, `rotating`, `graphics` |
 | Tables | `booktabs`, `array`, `tabularx`, `longtable`, `multirow`, `makecell`, `threeparttable`, `colortbl`, `xltabular`, `tabularray`, `diagbox` |
 | Graphics | `tikz`, `pgfplots`, `circuitikz`, `tikz-cd`, `chemfig`, `mhchem` |
 | References | `hyperref`, `cleveref`, `biblatex`, `natbib`, `xurl`, `bookmark`, `xr`, `csquotes`, `cite`, `url`, `nameref`, `varioref` |
-| Code | `listings`, `minted`, `algorithm2e`, `algorithmicx`, `algorithm`, `algpseudocode`, `fancyvrb`, `verbatim` |
+| Code | `listings`, `minted`, `algorithm2e`, `algorithmicx`, `algorithm`, `algpseudocode`, `fancyvrb`, `verbatim`, `upquote` |
 | Long documents | `makeidx`, `appendix`, `imakeidx`, `glossaries`, `glossaries-extra`, `nomencl`, `acronym`, `acro`, `subfiles` |
-| Other | `xcolor`, `enumitem`, `tcolorbox`, `mdframed`, `ulem`, `pdfpages`, `xparse`, `etoolbox`, `color`, `enumerate`, `comment`, `lipsum`, `framed`, `blindtext`, `calc`, `ifthen`, `xspace`, `todonotes`, `soul` |
+| Other | `xcolor`, `enumitem`, `tcolorbox`, `mdframed`, `ulem`, `pdfpages`, `xparse`, `etoolbox`, `color`, `enumerate`, `comment`, `lipsum`, `framed`, `blindtext`, `calc`, `ifthen`, `xspace`, `todonotes`, `soul`, `authblk`, `rsphrase` |
 | Additional reference acceptance cases | `biblatex-chicago`, `amsrefs`, `index`, `jurabib`, `europasscv-bibliography`, `hicite` |
-| Additional audit inputs | `deslides`, `present`, `fr-fancy`, `contract`, `authblk`, `fr-longtable`, `ibltext`, `orcidlink`, `presentation`, `syllabus`, `fancyvrb-ex`, `minted2`, `programsp`, `upquote`, `gensymb`, `mathabx`, `dsfont`, `relsize`, `wasysym`, `mathdots`, `MnSymbol`, `extarrows`, `yhmath`, `colonequals`, `mathbbol`, `mathtext`, `mleftright`, `units`, `upgreek`, `eurosym`, `mathalfa`, `mathe`, `polynom`, `sansmath`, `tensor`, `autobreak`, `bbold`, `calrsfs`, `dutchcal`, `faktor`, `hieroglf`, `hpstatement`, `mathalpha`, `mathenv`, `old-arrows`, `scalerel`, `cmll`, `dingbat`, `esint`, `ifsym`, `pbsi`, `pbsifont`, `phaistos`, `rsphrase`, `skull`, `steinmetz` |
+| Additional audit inputs | `deslides`, `present`, `fr-fancy`, `contract`, `fr-longtable`, `ibltext`, `orcidlink`, `presentation`, `syllabus`, `fancyvrb-ex`, `minted2`, `programsp`, `mathdots`, `MnSymbol`, `mathtext`, `mleftright`, `eurosym`, `mathe`, `autobreak`, `calrsfs`, `dutchcal`, `hieroglf`, `hpstatement`, `mathenv`, `old-arrows`, `scalerel`, `dingbat`, `ifsym`, `pbsifont`, `phaistos`, `steinmetz` |
 
 The additional audit inputs come from the [document](../tests/fixtures/xelatex-3b/acceptance.json), [code](../tests/fixtures/xelatex-3e/acceptance.json) and [scientific](../tests/fixtures/xelatex-3f/acceptance.json) cases. An audit ID identifies a case even when its package was unavailable. The web list also indexes [package-sensitive names](../apps/web/latex/scientific-commands.mjs). These names flag potential changes to a symbol or macro. They confer no editing or rendering guarantee.
 
@@ -35,11 +35,15 @@ Open Modules → Packages and select a loaded package. Load options affect the e
 
 | Package | Preamble command | Controls |
 | --- | --- | --- |
+| `polynom` | `\polyset` | Polynomial division and Horner schemes |
 | `mathtools` | `\mathtoolsset` | Equation tags and alignment |
 | `enumitem` | `\setlist` | List spacing and indentation |
 | `listings` | `\lstset` | Code listings |
 | `fancyvrb` | `\fvset` | Verbatim text |
 | `minted` | `\setminted` | Highlighted code |
+| `tikz` | `\usetikzlibrary` | TikZ libraries |
+| `pgfplots` | `\usepgfplotslibrary` | Plot libraries |
+| `tcolorbox` | `\tcbuselibrary` | Box libraries |
 | `tikz` | `\tikzset` | Drawing styles |
 | `tikz-cd` | `\tikzcdset` | Commutative diagrams |
 | `pgfplots` | `\pgfplotsset` | Axes and plots |
@@ -70,15 +74,37 @@ Open Modules → Packages and select a loaded package. Load options affect the e
 
 ### Literal call arguments
 
+Modules → Objects → Arguments also reaches literal calls inside equations. Choose a call by source and line number. Edit only the arguments you want to change. An unchecked optional argument is omitted. A checked empty one saves `[]`. For `\DeclarePairedDelimiter` definitions, choose natural size, automatic sizing or a fixed size. Go to definition selects the original declaration. Quantities and reactions have their own tab.
+
 For calls exposed as inline tokens, double-click to edit an argument. The signature registry recognizes the following forms when the provider is unambiguous. Structured content such as formulas, tables and figures still uses its own editor. Operators and options that cannot be safely interpreted may need Source. In particular, `physics` and `siunitx` disagree about `\qty`, and `\SI{2}[USD]{\metre}` has a separate preunit.
 
 | Provider | Call names |
 | --- | --- |
+| `amsmath` | `\frac`, `\dfrac`, `\tfrac`, `\binom`, `\dbinom`, `\tbinom`, `\cfrac`, `\genfrac`, `\overset`, `\underset`, `\sideset`, `\xleftarrow`, `\xrightarrow`, `\boxed`, `\substack`, `\intertext`, `\tag`, `\operatorname` |
+| `mathtools` | `\xleftrightarrow`, `\xLeftarrow`, `\xRightarrow`, `\xLeftrightarrow`, `\xrightharpoondown`, `\xrightharpoonup`, `\xleftharpoondown`, `\xleftharpoonup`, `\xleftrightharpoons`, `\xrightleftharpoons`, `\xlongrightarrow`, `\xlongleftarrow`, `\xhookleftarrow`, `\xhookrightarrow`, `\xmapsto`, `\xLongrightarrow`, `\xLongleftarrow`, `\overbracket`, `\underbracket`, `\mathllap`, `\mathclap`, `\mathrlap`, `\cramped`, `\prescript`, `\smashoperator`, `\shortintertext`, `\Aboxed` |
+| `bm` | `\bm`, `\hm`, `\heavysymbol`, `\boldsymbol` |
+| `unicode-math` | `\symup`, `\symit`, `\symbf`, `\symsf`, `\symtt`, `\symbb`, `\symfrak`, `\symcal`, `\symscr`, `\symbfit`, `\symbfup`, `\symbfscr`, `\symbfcal`, `\symbffrak`, `\symsfup`, `\symsfit`, `\symbfsf`, `\symbfsfup`, `\symbfsfit`, `\symnormal` |
+| `mathrsfs` | `\mathscr` |
+| `booktabs` | `\specialrule` |
+| `multirow` | `\multirow` |
+| `colortbl` | `\rowcolor`, `\cellcolor`, `\arrayrulecolor` |
 | `siunitx` | `\num`, `\unit`, `\qty`, `\numlist`, `\qtylist`, `\numrange`, `\qtyrange`, `\numproduct`, `\qtyproduct`, `\complexnum`, `\complexqty`, `\tablenum`, `\SI`, `\si`, `\SIlist`, `\SIrange`, `\ang` |
 | `hologo` | `\hologo`, `\Hologo` |
 | `todonotes` | `\todo`, `\missingfigure` |
 | `pifont` | `\ding`, `\Pisymbol` |
 | `nicefrac` | `\nicefrac` |
+| `faktor` | `\faktor` |
+| `units` | `\unit`, `\unitfrac` |
+| `extarrows` | `\xlongequal`, `\xLongleftrightarrow`, `\xlongleftrightarrow`, `\xLeftrightarrow`, `\xleftrightarrow`, `\xLongleftarrow`, `\xLongrightarrow`, `\xlongleftarrow`, `\xlongrightarrow` |
+| `polynom` | `\polylongdiv`, `\polyhornerscheme`, `\polyprint`, `\polyfactorize` |
+| `tensor` | `\tensor`, `\indices`, `\nuclide` |
+| `relsize` | `\textlarger`, `\textsmaller`, `\textscale`, `\mathlarger`, `\mathsmaller` |
+| `dsfont` | `\mathds` |
+| `bbold` | `\textbb` |
+| `yhmath` | `\wideparen`, `\widering` |
+| `cancel` | `\cancel`, `\bcancel`, `\xcancel`, `\cancelto` |
+| `braket` | `\bra`, `\ket`, `\braket`, `\Bra`, `\Ket`, `\Braket`, `\set`, `\Set` |
+| `slashed` | `\slashed` |
 | `xfrac` | `\sfrac` |
 | `adjustbox` | `\adjustbox` |
 | `graphicx` | `\rotatebox`, `\resizebox`, `\scalebox`, `\reflectbox` |
@@ -100,7 +126,11 @@ Loading `siunitx` with `[=v2]` limits automatic signatures to the legacy command
 
 The argument editor also preserves the MathJax form `\pu{…}`. The native `mhchem` package does not define it. Supply a local definition or use a suitable `siunitx` quantity for native compilation.
 
+In stock article documents with `mathrsfs`, both engines use the bundled RSFS optical sizes for verified uppercase runs. Unknown alphabet providers, arbitrary math font changes and mixed unverified formulas do not inherit this guarantee. With `faktor`, load a provider of `\diagup` such as `amssymb` first.
+
 ### Module fields
+
+For a code listing choose Objects → Code. Edit the body, language (minted) or listing options separately. Ctrl/Cmd+Enter applies one document change. This editor never runs the code. XeLaTeX still keeps minted as a Raw object in the document.
 
 These are the command and environment shapes read by document modules. Some fields are available only on existing objects. The table describes access to source ranges. It makes no claim about every value, variant or rendered effect. For the interaction model see [Module design](MODULE_DESIGN.md).
 
@@ -121,6 +151,7 @@ These are the command and environment shapes read by document modules. Some fiel
 | Resources | `\graphicspath`, `\DeclareGraphicsExtensions`, `\includeonly`, `\addbibresource`, `\includegraphics`, `\include`, `\input`, `\includepdf`, `\inputminted`, `\lstinputlisting`, `\includesvg`, `\includeinkscape`, `\VerbatimInput`, `\BVerbatimInput`, `\LVerbatimInput`, `\loadglsentries`, `\subfile`, `\subfileinclude`, `\verbatiminput` |
 | Labels | `\label`, `\linelabel`, `\zlabel` |
 | Diagrams and Circuits | `\chemfig`, `\begin{tikzpicture}`, `\begin{circuitikz}`, `\begin{tikzcd}`, `\begin{axis}`, `\begin{semilogxaxis}`, `\begin{semilogyaxis}`, `\begin{loglogaxis}` |
+| Code | `verbatim`, `verbatim*`, `lstlisting`, `minted`, `Verbatim`, `Verbatim*`, `BVerbatim`, `LVerbatim` |
 | Algorithms | `\begin{algorithm}`, `\begin{algorithm*}`, `\begin{algorithmic}` |
 | Text Boxes | `\tcbset`, `\mdfsetup`, `\begin{tcolorbox}`, `\begin{mdframed}` |
 | Figures and Captions | `\caption`, `\subcaption`, `\captionsetup`, `\floatstyle`, `\floatplacement`, `\newfloat` |

@@ -15,7 +15,7 @@ import {layoutScale} from '../typesetting/layout-geometry.js';
 import {mathArrayRegisters, mathFontDeclaration} from '../typesetting/font-measurement.mjs';
 import {loadLatinModernMath} from '../typesetting/open-type-math-preview.mjs';
 import {parseEnvironmentDefinitions} from '../../latex/environment-definitions.mjs';
-import {replaceXeAlphabetArgument, replaceXeAlphabetAtom, verifiedXeAlphabet} from '../../latex/xe-alphabet-fonts.mjs';
+import {luaScriptAlphabet, replaceXeAlphabetArgument, replaceXeAlphabetAtom, verifiedXeAlphabet} from '../../latex/xe-alphabet-fonts.mjs';
 import {packageMathMacros,physicsMathMacros,scientificFormulaProjection} from '../../latex/package-commands.mjs';
 import {commandArguments,commandParameterSlots} from '../../latex/command-signature.mjs';
 import {sourceStructure} from '../../latex/source-structure.mjs';
@@ -888,7 +888,8 @@ export const MathNode = Node.create({
       let alphabet=null;
       const refreshAlphabet=()=>{
         const preamble=editor.state.doc.attrs.layoutPreamble??'';
-        const next=usesXe() ? verifiedXeAlphabet(node.attrs.latex,preamble) : null;
+        const next=usesXe() ? verifiedXeAlphabet(node.attrs.latex,preamble) :
+          mathEngine()==='lualatex' ? luaScriptAlphabet(node.attrs.latex,preamble) : null;
         if(next?.name===alphabet?.name && next?.command===alphabet?.command &&
           next?.adjacent===alphabet?.adjacent && next?.nested===alphabet?.nested &&
           next?.mixed===alphabet?.mixed && next?.style===alphabet?.style && next?.operatorLimits===alphabet?.operatorLimits &&
@@ -927,7 +928,7 @@ export const MathNode = Node.create({
         baseMacros={...field._getOption('macros')};
         const macros=mathOptions().macros;
         if(Object.keys(macros).length)field._setOptions({macros:{...baseMacros,...macros}});
-        if(usesXe())refreshAlphabet();
+        refreshAlphabet();
         const registers={...field._getOption('registers')};
         if(usesXe()){
           registers.lineaeXeFractions=1;
@@ -1079,7 +1080,7 @@ export const MathNode = Node.create({
         let alphabetSource = null;
         // Replacing all selected glyphs can drop MathLive's variant.
         // A contiguous replacement still belongs to the author's command.
-        if (alphabet) {
+        if (alphabet && usesXe()) {
           const preamble = editor.state.doc.attrs.layoutPreamble;
           const wrapper = alphabet.wrapped ? alphabet.command : undefined;
           let proposed;

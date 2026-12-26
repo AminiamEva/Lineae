@@ -175,12 +175,24 @@ async function run(page,engine,url){
     await page.keyboard.insertText(' # code');
     await page.waitForFunction(()=>[...document.querySelectorAll('.ProseMirror pre')].some(pre=>pre.textContent.includes('Sample") # code')));
   }
+  await page.locator('button[data-group=modules]').click();
+  await page.locator('#modules-panel [aria-controls=document-objects]').click();
+  const listings=page.locator('dialog#document-objects[open]');
+  await listings.getByRole('button',{name:'Code',exact:true}).click();
+  await listings.getByLabel('Language',{exact:true}).fill('ruby');
+  const code=listings.locator('.module-listing .cm-content');
+  await code.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText('puts "Edited"');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await listings.getByRole('button',{name:/minted .*Edited/}).waitFor();
+  await listings.locator('.module-caption button').click();
   await editObject(page,'Diagrams','\\begin{axis}',[['y','2',1]]);
   await editObject(page,'Diagrams','\\begin{tikzcd}',[['Node 1, 2','C'],['Arrow label','g']]);
   await editObject(page,'Diagrams','H-O-H',[['Atom 2','S']]);
   await editObject(page,'Algorithms','\\begin{algorithmic}',[['Condition','$y>1$'],['Statement text','$z \\gets y$']]);
   await checkSource(page,original.replace('\\mathclap{z}$','\\mathclap{z}+C$')
-    .replace('print("Sample")','print("Sample") # code').replace('(1,1)','(1,2)')
+    .replace('{python}','{ruby}').replace('print("Sample")','puts "Edited"').replace('(1,1)','(1,2)')
     .replace(' & B',' & C').replace('[r,"f"]','[r,"g"]').replace('H-O-H','H-S-H').replace('$y>0$','$y>1$')
     .replace('\\end{algorithmic}','\\State $z \\gets y$\n\\end{algorithmic}'));
   assert.deepEqual(errors,[]);
@@ -401,6 +413,84 @@ After paragraph.
   await checkSource(page,original);
   await body.evaluate(node=>node.editor.commands.redo());
   await checkSource(page,expected);
+}
+
+async function checkLibraries(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const original=[
+    '\\documentclass{article}','\\usepackage{tikz}','\\usetikzlibrary{calc, fit}',
+    '\\tikzset{every node/.style={draw}}','\\begin{document}','Library probe.','\\end{document}','',
+  ].join('\n');
+  await page.locator('#file').setInputFiles({name:'libraries.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const body=page.locator('.document-page .ProseMirror');
+  await body.getByText('Library probe.',{exact:true}).first().waitFor();
+  await page.locator('button[data-group=modules]').click();
+  await page.locator('#modules-panel').getByRole('button',{name:'Packages',exact:true}).click();
+  const manager=page.getByRole('dialog',{name:'Packages'});
+  await manager.locator('button.module-choice').filter({hasText:'tikz'}).first().click();
+  const picker=manager.getByRole('combobox',{name:'Add library'});
+  assert.equal(await picker.locator('option[value=calc]').evaluate(option=>option.disabled),true);
+  await picker.selectOption('positioning');
+  assert.equal(await manager.getByLabel('Library names',{exact:true}).inputValue(),'calc, fit,positioning');
+  await manager.getByRole('button',{name:'Apply options'}).click();
+  await manager.locator('.module-caption button').click();
+  await checkSource(page,original.replace('calc, fit','calc, fit,positioning'));
+  await body.press('ControlOrMeta+z');
+  await checkSource(page,original);
+}
+
+async function checkArguments(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const original=[
+    '\\documentclass{article}','\\usepackage{mathtools}',
+    '\\DeclarePairedDelimiter{\\norm}{\\lVert}{\\rVert}','\\begin{document}',
+    'Result $\\norm*{x+y}$ and $\\norm[\\Big]{z}$.','\\end{document}','',
+  ].join('\n');
+  await page.locator('#file').setInputFiles({name:'paired.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const body=page.locator('.document-page .ProseMirror');
+  await body.getByText('Result',{exact:false}).first().waitFor();
+  await page.locator('button[data-group=modules]').click();
+  await page.locator('#modules-panel [aria-controls=document-objects]').click();
+  const tab=page.locator('dialog#document-objects[open]');
+  await tab.getByRole('button',{name:'Arguments',exact:true}).click();
+  const size=tab.getByRole('combobox',{name:'Delimiter size',exact:true});
+  assert.equal(await size.inputValue(),'*');
+  await size.selectOption('\\bigg');
+  await tab.getByLabel('Expression',{exact:true}).fill('a_{n+1}');
+  await tab.locator('button[type=submit]').click();
+  assert.equal(await tab.locator('.module-status:not([hidden])').count(),0);
+  await tab.locator('.module-caption button').click();
+  const edited=original.replace('\\norm*{x+y}','\\norm[\\bigg]{a_{n+1}}');
+  await checkSource(page,edited);
+  await body.press('ControlOrMeta+z');
+  await checkSource(page,original);
+  await body.press('ControlOrMeta+Shift+z');
+  await checkSource(page,edited);
+}
+
+async function checkScriptAlphabet(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const original=[
+    '\\documentclass{article}','\\usepackage{mathrsfs}','\\begin{document}',
+    'Script $\\mathscr{A}$, $\\scriptstyle\\mathscr{A}$, $\\scriptscriptstyle\\mathscr{A}$.',
+    '\\end{document}','',
+  ].join('\n');
+  await page.locator('#file').setInputFiles({name:'script.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const body=page.locator('.document-page .ProseMirror');
+  const fields=body.locator('math-field');
+  const widths=[];
+  for(const [i,face] of ['Ten','Seven','Five'].entries()){
+    const glyph=fields.nth(i).locator('[style*="Lineae Script '+face+'"]').first();
+    await glyph.waitFor({timeout:5000});
+    widths.push(await glyph.evaluate(node=>node.getBoundingClientRect().width+parseFloat(getComputedStyle(node).marginRight)));
+  }
+  for(const [index,wd] of [10.31778,7.90302,6.47838].entries())
+    assert.ok(Math.abs(widths[index]/widths[0]-wd/10.31778)<0.004,engine+' '+widths);
+  const field=fields.first();
+  await field.click();
+  await field.locator('[style*="Lineae Script Ten"]').first().waitFor();
+  await body.getByText('Script',{exact:false}).first().click({position:{x:4,y:5}});
+  await checkSource(page,original);
 }
 
 async function checkDefaultQuotes(page,engine,url){
@@ -708,6 +798,9 @@ async function checkColumnFootnotes(page,engine,url,sections=false,projectBreak=
         await checkPageBreakPriority(breakPage,engine,origin);
         await checkBibliographyStyle(breakPage,engine,origin);
         await checkDefaultQuotes(breakPage,engine,origin);
+        await checkScriptAlphabet(breakPage,engine,origin);
+        await checkArguments(breakPage,engine,origin);
+        await checkLibraries(breakPage,engine,origin);
         await checkKernelSigns(breakPage,engine,origin);
         await checkColumnFootnotes(breakPage,engine,origin);
         await checkColumnFootnotes(breakPage,engine,origin,true);

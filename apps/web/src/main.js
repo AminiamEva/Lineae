@@ -3949,7 +3949,8 @@ async function mountStandalone(file,handle,{hadBom,text},key,recentId) {
   if (/\\(?:math(?:scr|cal|rsfs|bcal|bscr|bfscr)|mathbfcal|bm|boldsymbol|hm|heavysymbol|bmdefine|DeclareBoldMathCommand|mathbb|mathds|mathbbm|mathbbmss|mathbbmtt)(?![A-Za-z])/.test(text)) {
     const engine=resolveEngine({explicitChoice:forcedEngine()??choice,globalDefault:config.value.typesetting.defaultEngine,
       source:{path:file.name,text}}).resolvedEngine;
-    if (engine==='xelatex') await loadXeAlphabetFonts(text);
+    if (engine==='xelatex' || engine==='lualatex' && text.includes('mathrsfs'))
+      await loadXeAlphabetFonts(text,engine);
     if (engine==='xelatex' || activeEngine==='xelatex') activeEngine=engine;
   }
   try {load(text);} catch(error) {activeEngine=previousEngine;throw error;}

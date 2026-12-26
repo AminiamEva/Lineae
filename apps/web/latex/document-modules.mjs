@@ -1,6 +1,6 @@
-import {groupEnd,literalEnvironmentClose,sourceStructure,staticCommands} from './source-structure.mjs';
+import {groupEnd,literalEnvironmentClose,literalEnvironmentOpening,sourceStructure,staticCommands} from './source-structure.mjs';
 import {packageDeclarations} from './packages.mjs';
-import {packageSettings,setupTargets} from './package-settings.mjs';
+import {packageLibraries,packageSettings,setupTargets} from './package-settings.mjs';
 import {packageSignatures} from './package-commands.mjs';
 import {eolAt} from './eol.mjs';
 import {environmentEnd,trivia} from './tblr.mjs';
@@ -20,16 +20,16 @@ const command=field('command','命令名','Command name');
 const heading=field('required','标题','Title');
 
 const packageGroups=[
-  [['数学','Mathematics'],'amsmath amssymb amsthm amsfonts mathtools unicode-math bm mathrsfs slashed siunitx physics empheq thmtools braket amscd stmaryrd bbm latexsym nicefrac cancel xfrac'],
+  [['数学','Mathematics'],'amsmath amssymb amsthm amsfonts mathtools unicode-math bm mathrsfs slashed siunitx physics empheq thmtools braket amscd stmaryrd bbm latexsym nicefrac cancel xfrac gensymb dsfont wasysym extarrows yhmath colonequals mathbbol units upgreek mathalfa polynom sansmath tensor bbold faktor mathalpha esint skull mathabx cmll'],
   [['页面','Page layout'],'geometry fancyhdr setspace titlesec multicol tocloft footmisc parskip needspace fullpage ragged2e placeins'],
-  [['字体与语言','Fonts and languages'],'fontspec ctex babel polyglossia microtype xeCJK fontenc inputenc lmodern textcomp hologo pifont'],
+  [['字体与语言','Fonts and languages'],'fontspec ctex babel polyglossia microtype xeCJK fontenc inputenc lmodern textcomp hologo pifont pbsi relsize'],
   [['图片','Figures'],'graphicx float caption subcaption wrapfig svg adjustbox rotating graphics'],
   [['表格','Tables'],'booktabs array tabularx longtable multirow makecell threeparttable colortbl xltabular tabularray diagbox'],
   [['绘图','Graphics'],'tikz pgfplots circuitikz tikz-cd chemfig mhchem'],
   [['引用','References'],'hyperref cleveref biblatex natbib xurl bookmark xr csquotes cite url nameref varioref'],
-  [['代码','Code'],'listings minted algorithm2e algorithmicx algorithm algpseudocode fancyvrb verbatim'],
+  [['代码','Code'],'listings minted algorithm2e algorithmicx algorithm algpseudocode fancyvrb verbatim upquote'],
   [['长文档','Long documents'],'makeidx appendix imakeidx glossaries glossaries-extra nomencl acronym acro subfiles'],
-  [['其他','Other'],'xcolor enumitem tcolorbox mdframed ulem pdfpages xparse etoolbox color enumerate comment lipsum framed blindtext calc ifthen xspace todonotes soul'],
+  [['其他','Other'],'xcolor enumitem tcolorbox mdframed ulem pdfpages xparse etoolbox color enumerate comment lipsum framed blindtext calc ifthen xspace todonotes soul authblk rsphrase'],
 ];
 export const packageCatalog=packageGroups.flatMap(([label,names])=>names.split(' ').map(name=>({name,label})));
 
@@ -68,6 +68,8 @@ const scientificCalls=Object.fromEntries(['siunitx','mhchem'].flatMap(provider=>
 export const configurationModules=[
   module('package-definitions',['宏包定义','Package definitions'],'code',
     Object.fromEntries(packageDefinitions.map(({command,fields})=>[command,fields]))),
+  module('package-libraries',['扩展库','Libraries'],'code',
+    Object.fromEntries(Object.values(packageLibraries).map(({command,title})=>[command,[field('required',...title)]]))),
   module('package-settings',['宏包设置','Package settings'],'template',setupCommands),
   module('package-manager',['宏包管理器','Package Manager'],'template',controls),
   module('environment-manager',['自定义环境','Custom Environments'],'code',{
@@ -164,6 +166,9 @@ export const configurationModules=[
   {...module('diagram-manager',['图形与电路','Diagrams and Circuits'],'drawing',{
     chemfig:[options,code('分子结构','Molecular structure')],
   }),documentWide:true,environments:new Set(['tikzpicture','circuitikz','tikzcd','axis','semilogxaxis','semilogyaxis','loglogaxis'])},
+  {...module('argument-manager',['命令参数','Command arguments'],'code',{}),documentWide:true},
+  {...module('listing-manager',['代码清单','Code listings'],'code',{}),documentWide:true,
+    environments:new Set(['verbatim','verbatim*','lstlisting','minted','Verbatim','Verbatim*','BVerbatim','LVerbatim'])},
   {...module('algorithm-manager',['算法','Algorithms'],'code',{}),documentWide:true,
     environments:new Set(['algorithm','algorithm*','algorithmic'])},
   {...module('frame-manager',['文本框','Text Boxes'],'layout',{
@@ -257,6 +262,27 @@ export function moduleEnvironmentEnd(source,start,name){
   const close=literalEnvironmentClose(source,name,start+open.length);
   return close&&!close.unbounded?{start:close.index,end:close.end}:null;
 }
+function listingRecord(source,token,name){
+  const from=token.index,config=!/^verbatim\*?$/.test(name);
+  const hasOptions=config&&/^[ \t]*\[/.test(source.slice(token.end));
+  const opening=literalEnvironmentOpening(source,from,name,{optional:Number(hasOptions),required:Number(name==='minted')});
+  if(opening?.bodyStart==null)return null;
+  const close=literalEnvironmentClose(source,name,opening.bodyStart);
+  if(!close||close.unbounded)return null;
+  const specs=hasOptions?[options]:[];
+  if(name==='minted')specs.push({...field('required','语言','Language'),lexer:true});
+  const header=findFields(source,token,specs);
+  if(!header||header.to!==opening.cursor)return null;
+  if(config&&!hasOptions)header.fields.unshift({...options,from:token.end,to:token.end,value:'',missing:true});
+  const start=opening.bodyStart;
+  const compact=start===close.index;
+  const end=compact?start:close.index-(source.slice(close.index-2,close.index)==='\r\n'?2:1);
+  const body={...code('代码','Code'),kind:'environment',from:start,to:end,value:source.slice(start,end),
+    listing:true,compact,allowEmpty:true};
+  return {from,to:close.end,environment:true,label:name,command:name,fields:[...header.fields,body],
+    source:source.slice(from,close.end)};
+}
+
 export function moduleDeclarations(preamble,descriptor){
   const records=[];
   const packages=descriptor.id==='package-manager'?packageDeclarations(preamble):null;
@@ -266,6 +292,11 @@ export function moduleDeclarations(preamble,descriptor){
     if(token.kind==='begin'&&descriptor.environments){
       const name=token.value.slice(7,-1);
       if(!descriptor.environments.has(name))continue;
+      if(descriptor.id==='listing-manager'){
+        const listing=listingRecord(preamble,token,name);
+        if(listing)records.push(listing);
+        continue;
+      }
       const close=moduleEnvironmentEnd(preamble,token.index,name);
       if(!close)continue;
       records.push({from:token.index,to:close.end,label:'\\begin{'+name+'}',command:name,environment:true,
@@ -341,9 +372,11 @@ export function declarationEdit(preamble,descriptor,{record,command,values,remov
         continue;
       }
       if(!validateObjectField(field,value))throw new Error('group');
+      if(field.lexer&&!/^[A-Za-z0-9+_.#-]+$/.test(value))throw new Error('name');
       if(field.kind==='command'&&!/^\\[A-Za-z@]+$/.test(value))throw new Error('name');
       insert+=preamble.slice(cursor,field.from);
-      if(field.bare)insert+=value;
+      if(field.listing)insert+=value+(field.compact&&value?eolAt(preamble,field.from):'');
+      else if(field.bare)insert+=value;
       else if(field.missing)insert+=wrap(value,field.kind);
       else if(field.kind==='new-arrow')insert+=value.trim()?' \\arrow'+wrap(value,'optional'):'';
       else {
@@ -357,7 +390,11 @@ export function declarationEdit(preamble,descriptor,{record,command,values,remov
       const boundary=command.length+1;
       insert=insert.slice(0,boundary)+(starred?'*':'')+insert.slice(boundary+Number(record.starred));
     }
-    if(record.environment&&moduleEnvironmentEnd(insert,0,record.command)?.end!==insert.length)throw new Error('group');
+    if(descriptor.id==='listing-manager'){
+      // An inserted terminator must never move following literal lines into live TeX.
+      const [edited]=moduleDeclarations(insert,descriptor);
+      if(edited?.to!==insert.length||edited.fields.at(-1).value!==values.at(-1))throw new Error('group');
+    }else if(record.environment&&moduleEnvironmentEnd(insert,0,record.command)?.end!==insert.length)throw new Error('group');
     return {from:record.from,to:record.to,insert};
   }
   const opener=/^[ \t]*\\begin\{document\}/m.exec(preamble);

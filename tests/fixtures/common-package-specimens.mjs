@@ -1,5 +1,86 @@
 // Representative authored uses of the common and specialized packages.
 export const commonPackageSpecimens = {
+  "authblk": {
+    "setup": "\\title{Atlas}\\author[1]{A. Author}\\affil[1]{Department of Geometry}",
+    "body": "\\maketitle"
+  },
+  "upquote": {
+    "body": "\\verb|'a' `b`|"
+  },
+  "gensymb": {
+    "body": "$25\\celsius, 60\\degree, 4\\ohm$"
+  },
+  "dsfont": {
+    "body": "$\\mathds{R}$"
+  },
+  "relsize": {
+    "body": "\\textlarger[2]{Large} and \\textsmaller{small}. $\\mathlarger{X}$\\textscale{1.1}{ABC} $\\mathsmaller{y}$"
+  },
+  "wasysym": {
+    "body": "$\\male\\female$"
+  },
+  "extarrows": {
+    "body": "$a\\xlongequal[b]{a}b\\xLongleftrightarrow{f}c\\xlongleftrightarrow{f}d\\xLeftrightarrow{f}e\\xleftrightarrow{f}f\\xLongleftarrow{f}g\\xLongrightarrow{f}h\\xlongleftarrow{f}i\\xlongrightarrow{f}j$"
+  },
+  "yhmath": {
+    "body": "$\\wideparen{ABC}+\\widering{AB}$",
+    "before": "\\usepackage{amsmath}"
+  },
+  "colonequals": {
+    "body": "$A\\colonequals B$"
+  },
+  "mathbbol": {
+    "body": "$\\mathbb{R}$"
+  },
+  "units": {
+    "body": "\\unit[6]{m}, \\unitfrac[3]{m}{s}."
+  },
+  "upgreek": {
+    "body": "$\\upalpha+\\upbeta$"
+  },
+  "mathalfa": {
+    "opt": "cal=cm",
+    "body": "$\\mathcal{F}$"
+  },
+  "polynom": {
+    "setup": "\\polyset{vars=Xx,style=A,stage=3,showbase=middle,showvar=true,showmiddlerow=true,tutor=true,equalcolwidths=true,arraycolsep=4pt}",
+    "body": "\\polylongdiv{x^2-1}{x-1}\n\n\\polyhornerscheme[x=2]{x^2+1}\n\n\\polyprint{x-1}, \\polyfactorize{x^2-1}"
+  },
+  "sansmath": {
+    "body": "{\\sansmath $x+y$}"
+  },
+  "tensor": {
+    "body": "$\\tensor{T}{^a_b}$ and $T\\indices{^a_b}$. \\nuclide[14][6]{C}"
+  },
+  "bbold": {
+    "body": "$\\mathbb{R}$\\textbb{ABC}"
+  },
+  "faktor": {
+    "body": "$\\faktor{A}{B},\\faktor[\\mathrm]{G}{H}$",
+    "before": "\\usepackage{amssymb}"
+  },
+  "mathalpha": {
+    "opt": "cal=cm",
+    "body": "$\\mathcal{F}$"
+  },
+  "esint": {
+    "body": "$\\oiint_S f$"
+  },
+  "skull": {
+    "body": "$\\skull$"
+  },
+  "mathabx": {
+    "body": "$a\\boxplus b$"
+  },
+  "pbsi": {
+    "body": "{\\bsifamily Script}"
+  },
+  "cmll": {
+    "body": "$a\\parr b$"
+  },
+  "rsphrase": {
+    "body": "\\rsphrase{R1}"
+  },
   "acro": {
     "setup": "\\DeclareAcronym{cpu}{short={CPU},long={central processing unit}}",
     "body": "\\ac{cpu}."
@@ -59,7 +140,7 @@ export const commonPackageSpecimens = {
     "body": "\\lipsum[1][1-2]"
   },
   "braket": {
-    "body": "$\\bra{a}\\ket{b}+\\Braket{x|y}$"
+    "body": "$\\bra{a}\\ket{b}+\\Braket{x|y}$\n$\\bra{a}\\ket{b}\\braket{a|b}\\Bra{x}\\Ket{y}\\Braket{x|y}\\set{a}\\Set{a|a>0}$"
   },
   "verbatim": {
     "body": "\\begin{verbatim}\n% literal\n\\end{verbatim}"
@@ -143,7 +224,7 @@ export const commonPackageSpecimens = {
     "body": "\\section{Here}\\label{s}See \\vref{s}."
   },
   "cancel": {
-    "body": "$\\cancel{x}+\\bcancel{y}$"
+    "body": "$\\cancel{x}+\\bcancel{y}$\n$\\cancel{x}+\\bcancel{y}+\\xcancel{z}+\\cancelto{0}{f(x)}$"
   },
   "xfrac": {
     "body": "\\sfrac{1}{2}"
@@ -152,7 +233,7 @@ export const commonPackageSpecimens = {
     "body": "Parent document."
   },
   "amsmath": {
-    "body": "\\begin{align}a&=1\\\\b&=2\\end{align}"
+    "body": "\\begin{align}a&=1\\\\b&=2\\end{align}\n\n\\begin{align}\n X&=\\frac{1}{x}+\\dfrac{1}{2}+\\tfrac{1}{3}+\\binom nk+\\binom{3}{2}+\\dbinom{3}{2}+\\tbinom{4}{2}\\\\\n \\intertext{Continued fractions}\n Y&=\\cfrac[l]{1}{2}+\\genfrac{[}{]}{0pt}{}{a}{b}+\\overset{a}{b}+\\underset{u}{v}+\\sideset{_i}{^j}{\\sum}_{\\substack{a\\\\b}}\\\\\n Z&=\\boxed{x}\\xleftarrow[b]{a}Y\\xrightarrow[d]{c}T+\\operatorname*{lim}_{x\\to0}f\\tag*{A}\n\\end{align}"
   },
   "amssymb": {
     "body": "$\\varnothing\\subseteq\\mathbb{N}$"
@@ -162,10 +243,10 @@ export const commonPackageSpecimens = {
     "body": "\\begin{claim}A claim.\\end{claim}\\begin{proof}A proof.\\end{proof}"
   },
   "mathtools": {
-    "body": "\\[a\\coloneqq\\begin{dcases}x&x>0\\\\0&x=0\\end{dcases}\\]"
+    "body": "\\[a\\coloneqq\\begin{dcases}x&x>0\\\\0&x=0\\end{dcases}\\]\n\n\\begin{align}\n x&=\\prescript{a}{b}{X}+\\overbracket{a}+\\underbracket{b}+\\mathllap{a}+\\mathclap{b}+\\mathrlap{c}+\\cramped{x^2}\\\\\n \\shortintertext{Series}\n \\Aboxed{y&=\\smashoperator[r]{\\sum_{k=1}^n}k}\n\\end{align}\n$a\\xleftrightarrow[u]{v}b$ $a\\xLeftarrow[u]{v}b$ $a\\xRightarrow[u]{v}b$ $a\\xLeftrightarrow[u]{v}b$ $a\\xrightharpoondown[u]{v}b$ $a\\xrightharpoonup[u]{v}b$ $a\\xleftharpoondown[u]{v}b$ $a\\xleftharpoonup[u]{v}b$ $a\\xleftrightharpoons[u]{v}b$ $a\\xrightleftharpoons[u]{v}b$ $a\\xlongrightarrow[u]{v}b$ $a\\xlongleftarrow[u]{v}b$ $a\\xhookleftarrow[u]{v}b$ $a\\xhookrightarrow[u]{v}b$ $a\\xmapsto[u]{v}b$ $a\\xLongrightarrow[u]{v}b$ $a\\xLongleftarrow[u]{v}b$"
   },
   "bm": {
-    "body": "$\\bm{\\alpha}_i+\\bm{x}$"
+    "body": "$\\bm{\\alpha}_i+\\bm{x}$\n\n$\\bm{x}+\\hm{y}+\\heavysymbol{a}+\\boldsymbol{b}$"
   },
   "empheq": {
     "body": "\\begin{empheq}[box=\\fbox]{align}a&=1\\\\b&=2\\end{empheq}"
@@ -253,7 +334,7 @@ export const commonPackageSpecimens = {
     "body": "\\adjustbox{max width=30mm,frame}{A framed and sized line of text.}"
   },
   "booktabs": {
-    "body": "\\begin{tabular}{lr}\\toprule Label & Value\\\\\\midrule Item & 7\\\\\\bottomrule\\end{tabular}"
+    "body": "\\begin{tabular}{lr}\\toprule Label & Value\\\\\\midrule Item & 7\\\\\\bottomrule\\end{tabular}\n\n\\begin{tabular}{cc}A&B\\\\ \\specialrule{1pt}{2pt}{2pt} C&D\\end{tabular}"
   },
   "array": {
     "body": "\\begin{tabular}{>{\\bfseries}m{25mm}r}Name & 7\\\\Other & 8\\end{tabular}"
@@ -265,7 +346,7 @@ export const commonPackageSpecimens = {
     "body": "\\begin{longtable}{lr}Name & Value\\\\\\endfirsthead Name & Value\\\\\\endhead Item & 7\\\\Other & 9\\end{longtable}"
   },
   "multirow": {
-    "body": "\\begin{tabular}{ll}\\multirow{2}{*}{Group} & First\\\\ & Second\\end{tabular}"
+    "body": "\\begin{tabular}{ll}\\multirow{2}{*}{Group} & First\\\\ & Second\\end{tabular}\n\n\\begin{tabular}{cc}\\multirow[c]{2}{*}[1pt]{A}&B\\\\ &C\\end{tabular}"
   },
   "makecell": {
     "body": "\\begin{tabular}{lr}\\makecell{First\\\\Second} & 7\\end{tabular}"
@@ -274,7 +355,7 @@ export const commonPackageSpecimens = {
     "body": "\\begin{threeparttable}\\caption{Table with a note}\\begin{tabular}{lr}Item\\tnote{a} & 7\\end{tabular}\\begin{tablenotes}\\item[a] Details.\\end{tablenotes}\\end{threeparttable}"
   },
   "colortbl": {
-    "body": "\\begin{tabular}{lr}\\rowcolor[gray]{.85}Caption & 1\\\\Plain & 2\\end{tabular}"
+    "body": "\\begin{tabular}{lr}\\rowcolor[gray]{.85}Caption & 1\\\\Plain & 2\\end{tabular}\n\n\\begin{tabular}{c|c}\\arrayrulecolor{blue}\\rowcolor[gray]{0.9}A&B\\\\ \\cellcolor{red}X&Y\\end{tabular}"
   },
   "xltabular": {
     "body": "\\begin{xltabular}{.85\\linewidth}{Xr}Name & Value\\\\\\endhead Flexible long table & 7\\end{xltabular}"
@@ -338,7 +419,7 @@ export const commonPackageSpecimens = {
   },
   "unicode-math": {
     "setup": "\\setmathfont{latinmodern-math.otf}",
-    "body": "$\\symbb{R}\\ni\\symbf{x}$"
+    "body": "$\\symbb{R}\\ni\\symbf{x}$\n\n$\\symup{A}$ $\\symit{A}$ $\\symbf{A}$ $\\symsf{A}$ $\\symtt{A}$ $\\symbb{A}$ $\\symfrak{A}$ $\\symcal{A}$ $\\symscr{A}$ $\\symbfit{A}$ $\\symbfup{A}$ $\\symbfscr{A}$ $\\symbfcal{A}$ $\\symbffrak{A}$ $\\symsfup{A}$ $\\symsfit{A}$ $\\symbfsf{A}$ $\\symbfsfup{A}$ $\\symbfsfit{A}$ $\\symnormal{A}$"
   },
   "fontenc": {
     "opt": "T1",

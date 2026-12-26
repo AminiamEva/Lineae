@@ -7,12 +7,13 @@ A module edits a document concept. Choose the shortest path from the user's curr
 | Task | Surface | Example |
 | --- | --- | --- |
 | Change text, a formula, a cell, a list item or a container body | Existing in-place editor and its selection | Keep the cursor in the edited cell. |
-| Change a literal macro call | Argument editor on the call | Edit the argument of `\norm{x+y}` and preserve the macro. |
+| Change a literal macro call | Argument editor on the call or Objects → Arguments inside a formula | Edit the argument of `\norm{x+y}` and preserve the macro. |
 | Change loading, options, or global defaults | Modules → Packages | Keep `\usepackage{enumitem}` separate from `\setlist[enumerate,2]{…}`. |
 | Change metadata, fonts, layout, headings or page furniture | Document Setup | Keep units attached to values and show scope. |
 | Define commands, environments, counters, colors or terms | Definitions | Edit a new term directly in its list. Show the short and long forms for an acronym. |
 | Change a citation record, reference target or linked path | Bibliography, Cross-references or Resource Links | Preserve the owning file. Show the affected uses before a bulk replacement. |
 | Edit a diagram, plot, algorithm, box, caption or quantity | Objects | Edit points as coordinates and arrows by endpoints. Keep unknown paths intact. |
+| Edit a code listing | Objects → Code | Keep the language and options outside the code buffer. Treat its contents as literal text. |
 | Interpret a dynamic definition or unsupported grammar | Local source editor or jump to the exact source | Keep the original source and the last valid rendering. |
 
 Add a tab to the relevant window when the working set is shared. A separate window needs a distinct task, state and validation model. Use a borderless icon and localized label on the Modules ribbon. Keep startup navigation out of document tools.

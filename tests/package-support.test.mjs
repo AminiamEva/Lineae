@@ -10,7 +10,7 @@ import {loadEnvironmentDefinitions,staticMacroCommands} from '../apps/web/latex/
 import {colorContext} from '../apps/web/latex/colors.mjs';
 import {importBlocks} from '../apps/web/latex/blocks.mjs';
 import {documentModule} from '../apps/web/latex/module-document.mjs';
-import {packageSettings,setupTargets} from '../apps/web/latex/package-settings.mjs';
+import {packageLibraries,packageSettings,setupTargets} from '../apps/web/latex/package-settings.mjs';
 import {packageSignatures,packageCommandLabel,scientificFormulaProjection} from '../apps/web/latex/package-commands.mjs';
 import {projectDependencies} from '../apps/web/src/editor/project-zip.mjs';
 import {serialize} from '../apps/web/src/editor/latex-codec.js';
@@ -112,6 +112,51 @@ test('the listed common and specialized packages can be found in the package cho
   assert.deepEqual(new Set(requested),known);
 });
 
+test('Arguments edits paired sizes and custom slots in place, including absent and empty options',()=>{
+  const text=['\\documentclass{article}','\\usepackage{mathtools,nicefrac}',
+    '\\DeclarePairedDelimiter{\\norm}{\\lVert}{\\rVert}',
+    '\\NewDocumentCommand{\\term}{s O{word} m}{#2: #3}',
+    '\\begin{document}','% \\norm{hidden}','\\verb|\\norm{example}|',
+    '$\\norm* % keep',' {a+\\norm[\\big]{b}}$ \\term[]{one} \\nicefrac{1}{2}',
+    '\\begin{verbatim}','\\term{code}','\\end{verbatim}',
+    '\\renewcommand{\\norm}[2]{#1#2}','\\norm{a}{b}','\\end{document}','\\term{ignored}'].join('\r\n');
+  const session=documentModule({read:()=>({text})}),id='argument-manager';
+  const [outer,inner,term,frac,...rest]=session.records(id);
+  assert.equal(rest.length,0);
+  assert.equal(session.change(id,outer,[null,'\\Big','x']).insert,'\\norm[\\Big] % keep\r\n {x}');
+  assert.equal(session.change(id,inner,['',null,'z']).insert,'\\norm*{z}');
+  assert.equal(session.change(id,term,['',null,'two']).insert,'\\term*{two}');
+  assert.equal(session.change(id,term,[null,'','two']).insert,'\\term[]{two}');
+  assert.equal(session.change(id,frac,[null,'3','4']).insert,'\\nicefrac{3}{4}');
+  assert.throws(()=>session.change(id,inner,['','\\Big','z']),/arguments/);
+  assert.throws(()=>session.change(id,outer,[null,null,'a}b']),/group/);
+});
+
+test('extension libraries retain their declaration boundaries and never merge with defaults',()=>{
+  for(const [pkg,{command,names}] of Object.entries(packageLibraries)){
+    const text=['\\documentclass{article}','\\usepackage{'+pkg+'}',
+      '\\'+command+'{'+names[0]+'} % preserve','\\'+command+'{'+names[1]+'}',
+      '\\begin{document}','Body.','\\end{document}'].join('\r\n');
+    const session=documentModule({read:()=>({text})}),id='package-libraries';
+    const [first,second]=session.records(id);
+    assert.equal(first.command,command);
+    const edit=session.change(id,second,[names.slice(1).join(',')]);
+    assert.equal(edit.insert,'\\'+command+'{'+names.slice(1).join(',')+'}');
+    assert.equal(edit.from,second.from);
+    assert.throws(()=>session.change(id,first,['open{']),/group/);
+  }
+});
+
+test('ambiguous or redefined calls cannot change provider or appear twice in Objects',()=>{
+  for(const [providers,command] of [['braket,physics','bra'],['units,siunitx','unit'],['unicode-math,mathrsfs','mathscr']])
+    assert.equal(staticMacroCommands('\\usepackage{'+providers+'}').has(command),false);
+  assert.equal(staticMacroCommands('\\usepackage[nowidering]{yhmath}').has('widering'),false);
+  const text='\\documentclass{article}\n\\usepackage{units}\n\\begin{document}\n\\unit[4]{m}\n\\end{document}';
+  const doc=documentModule({read:()=>({text})});
+  assert.equal(doc.records('scientific-manager').length,0);
+  assert.equal(doc.records('argument-manager')[0].fields[0].label[1],'Number');
+});
+
 test('versioned loads keep their release suffix attached and avoid ambiguous unit commands',()=>{
   const load='\\usepackage[binary-units]{siunitx}[=v2]';
   const text='\\documentclass{article}\n'+load+'\n\\begin{document}\nBody.\n\\end{document}';
@@ -167,6 +212,15 @@ test('every registered package call retains all literal arguments and their sour
       const call=commandArguments(source,definition);
       assert.equal(call?.slots.length,labels.length,source);
       assert.equal(editCommandArguments(source,definition,call,call.slots),source);
+      const text='\\documentclass{article}\n\\usepackage{'+name+'}\n\\begin{document}\n'+source+'\n\\end{document}';
+      const session=documentModule({read:()=>({text})});
+      const id=['siunitx','mhchem'].includes(name)?'scientific-manager':'argument-manager';
+      const [record]=session.records(id);
+      assert.equal(record?.source,source,name+' '+key);
+      const values=call.slots.map(slot=>slot.kind==='s'?slot.present?'':null:slot.value);
+      values[values.length-1]='revised';
+      const expected=source.replace(/\{\{value\}\}$/, '{revised}').replace(/\[opt\]$/, '[revised]');
+      assert.equal(session.change(id,record,values).insert,expected,key);
     }
   }
 });
@@ -195,6 +249,33 @@ test('SI preunits and products keep distinct slots and an ambiguous qty is never
   assert.deepEqual(records.map(record=>record.command),['SI']);
   assert.equal(records[0].fields[2].value,'USD');
   assert.equal(doc.change('scientific-manager',records[0],['','6','USD','\\metre']).insert,'\\SI{6}[USD]{\\metre}');
+});
+
+test('code module preserves literal syntax, empty blocks and header trivia across all listing providers',()=>{
+  for(const env of ['minted','verbatim','verbatim*','Verbatim','Verbatim*','LVerbatim','BVerbatim','lstlisting']){
+    for(const eol of ['\r\n','\n']){
+      const header=env==='minted'?'[linenos,escapeinside=||]{python}':'';
+      const begin='\\begin{'+env+'}'+header;
+      const end='\\end{'+env+'}';
+      const body='[first line]'+eol+'%\\input{not-a-file} {';
+      const text=['\\documentclass{article}','\\usepackage{listings,minted,fancyvrb}',
+        '\\begin{document}',begin,body,end,begin,end,'Tail.','\\end{document}'].join(eol);
+      const session=documentModule({read:()=>({text})});
+      const id='listing-manager';
+      const records=session.records(id);
+      assert.equal(records.length,2,env);
+      assert.equal(session.records('resource-manager').length,0);
+      for(const [index,item] of records.entries()){
+        const values=item.fields.map(field=>field.value);
+        assert.equal(values.at(-1),index?'':body);
+        assert.equal(session.change(id,item,values).insert,item.source);
+        values[values.length-1]='next'+eol+'% literal';
+        assert.equal(session.change(id,item,values).insert,[begin,values.at(-1),end].join(eol));
+        values[values.length-1]=end+eol+'\\input{escape}';
+        assert.throws(()=>session.change(id,item,values),/group/);
+      }
+    }
+  }
 });
 
 test('resource declarations edit only the link and retain all options and literal code',()=>{

@@ -1,0 +1,73 @@
+import {commandArguments,commandParameterSlots,editCommandArguments} from './command-signature.mjs';
+import {moduleDeclarations,configurationModules} from './document-modules.mjs';
+import {parseEnvironmentDefinitions,staticMacroCommands} from './environment-definitions.mjs';
+import {packageDeclarations} from './packages.mjs';
+import {literalCaptureEnvironments,sourceStructure} from './source-structure.mjs';
+
+const definitions=configurationModules.find(item=>item.id==='package-definitions');
+const pairedSlots=[
+  {kind:'s',label:['自动大小','Automatic size']},
+  {kind:'o',label:['固定大小','Fixed size']},
+  {kind:'m',label:['表达式','Expression']},
+];
+
+// Resolve at the declaration, never from a plausible-looking sequence of braces.
+function callDefinitions(preamble,parsed){
+  const commands=new Map(staticMacroCommands(preamble));
+  if(!preamble.includes('\\DeclarePairedDelimiter'))return commands;
+  const load=packageDeclarations(preamble).find(pkg=>pkg.name==='mathtools'&&!pkg.opaque);
+  if(!load)return commands;
+  for(const declaration of moduleDeclarations(preamble,definitions)){
+    if(declaration.command!=='DeclarePairedDelimiter')continue;
+    const [target,left,right]=declaration.fields;
+    if(!/^\\[a-zA-Z]+$/.test(target.value))continue;
+    const name=target.value.slice(1);
+    if(commands.has(name)||parsed.commands.has(name)||load.from>declaration.from){
+      commands.set(name,null);
+      continue;
+    }
+    commands.set(name,{name,paired:true,slots:pairedSlots,from:declaration.from,to:declaration.to,
+      left:left.value,right:right.value,package:'mathtools'});
+  }
+  return commands;
+}
+
+export function argumentRecords(source,preamble,bodyEnd,opaque){
+  const parsed=parseEnvironmentDefinitions(preamble);
+  const commands=callDefinitions(preamble,parsed);
+  const records=[];
+  if(!commands.size)return records;
+  const literalEnvironments=literalCaptureEnvironments(parsed);
+  for(const token of sourceStructure(source,{groupMath:false,literalEnvironments})){
+    if(token.index<preamble.length||token.index>=bodyEnd||opaque[token.index]!=='\\')continue;
+    // A body definition may replace a preamble command or change its signature.
+    if(token.kind==='definition'||/^\\(?:[egx]?def|let|futurelet|newcommand|renewcommand|providecommand|DeclareRobustCommand|(?:New|Renew|Provide|Declare)DocumentCommand|DeclarePairedDelimiter)$/.test(token.value)){
+      const target=/^\s*\*?\s*\{?\s*\\([a-zA-Z]+)/.exec(source.slice(token.index+token.value.length))?.[1];
+      if(!target||token.kind!=='definition')break;
+      commands.delete(target);
+      continue;
+    }
+    if(token.kind!=='command')continue;
+    const name=token.value.slice(1),definition=commands.get(name);
+    if(!definition||['siunitx','mhchem'].includes(definition.package)||!commandParameterSlots(definition)?.length)continue;
+    const call=commandArguments(source.slice(token.index,bodyEnd),definition,{requireEnd:false});
+    if(!call||definition.paired&&call.slots[0].present&&call.slots[1].present)continue;
+    const to=token.index+call.end;
+    const fields=call.slots.map((slot,index)=>({...slot,from:token.index+slot.from,to:token.index+slot.to,
+      label:slot.label??['参数 '+(index+1),'Argument '+(index+1)]}));
+    records.push({from:token.index,to,source:source.slice(token.index,to),command:name,
+      label:'\\'+name,definition,call,fields});
+  }
+  return records;
+}
+
+export function argumentEdit(source,record,values){
+  if(!record||source.slice(record.from,record.to)!==record.source)throw new Error('stale');
+  const {definition,call,from,to}=record;
+  if(values?.length!==call.slots.length||definition.paired&&values[0]!==null&&values[1]!==null)
+    throw new Error('arguments');
+  const insert=editCommandArguments(record.source,definition,call,
+    values.map(value=>({present:value!==null,value:value??''})));
+  if(insert===null)throw new Error('group');
+  return {from,to,insert};
+}

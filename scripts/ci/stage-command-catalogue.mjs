@@ -3,7 +3,7 @@ import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {configurationModules, packageCatalog, packageDefinitions} from '../../apps/web/latex/document-modules.mjs';
 import {packageSignatures} from '../../apps/web/latex/package-commands.mjs';
-import {packageSettings, setupTargets} from '../../apps/web/latex/package-settings.mjs';
+import {packageLibraries, packageSettings, setupTargets} from '../../apps/web/latex/package-settings.mjs';
 import {supportedCommands} from '../../apps/web/latex/supported-commands.mjs';
 import {scientificCommandPackages} from '../../apps/web/latex/scientific-commands.mjs';
 import {citationCommandSignatures} from '../../apps/web/latex/reference-commands.mjs';
@@ -223,10 +223,29 @@ function addPackageCoverage(entries) {
         const syntax = kind === 's' ? '*' : kind === 'o' ? '[…]' : '{…}';
         return parameter(syntax, 'editable', {zh, en});
       });
+      const existing = indexed.get(cmd(key));
+      if (existing?.packages && !existing.packages.includes(name)) {
+        const providers = existing.packages;
+        existing.parameters = [
+          ...existing.parameters.map(arg => ({...arg, packages: arg.packages ?? providers})),
+          ...args.map(arg => ({...arg, packages: [name]})),
+        ];
+        existing.packages = [...providers, name];
+        if (key === 'unit') existing.provider = 'Modules › Objects';
+        continue;
+      }
       add(command(key, 'editable', args, {
         category: 'document', packages: [name],
+        provider: ['mhchem', 'siunitx'].includes(name) ? 'Modules › Objects › Units & reactions' : 'Modules › Objects › Arguments',
         en: 'Argument fields for a literal call with an unambiguous package signature.',
         zh: '仅在可确定宏包签名的直接调用中编辑参数。',
+      }));
+    }
+    if (Object.hasOwn(packageLibraries, name)) {
+      const {command: key, names, title: [zh, en]} = packageLibraries[name];
+      item.related.push(key);
+      add(command(key, 'module', names.map(library => parameter(library, 'module')), {
+        category: 'document', provider: 'Modules › Packages', packages: [name], zh, en,
       }));
     }
     if (setup) {
@@ -280,7 +299,7 @@ function addPackageCoverage(entries) {
     'heading-styles': 'Document Setup', 'page-furniture-manager': 'Document Setup',
     'resource-manager': 'Resource Links', 'label-manager': 'Cross-references',
     'figure-settings': 'Objects', 'scientific-manager': 'Objects', 'diagram-manager': 'Objects',
-    'frame-manager': 'Objects', 'algorithm-manager': 'Objects',
+    'frame-manager': 'Objects', 'algorithm-manager': 'Objects', 'listing-manager': 'Objects › Code',
   };
   for (const {id, commands, environments, labels} of configurationModules) {
     if (!surfaces[id]) continue;

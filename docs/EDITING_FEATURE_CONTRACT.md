@@ -808,6 +808,8 @@ Controls:
   its original declaration, including all siblings in a grouped load.
   Package settings belong to their own top-level preamble calls. Preserve
   repeated calls, optional scopes, ordering, unrelated keys and comments.
+  For TikZ, pgfplots and tcolorbox, keep library imports separate from
+  defaults. Each declaration retains its own library names and order.
   A package release suffix stays with its grouped load and disappears
   only when the last member of the declaration is removed.
   Apply commits both kinds of changes together. Undo and Redo restore the
@@ -826,6 +828,17 @@ Controls:
   options. When physics and siunitx both supply `\qty`, do not infer
   a quantity signature. Local command definitions take precedence.
 
+- Objects → Arguments lists literal calls with known signatures, including
+  those inside equations. For a paired delimiter defined with
+  `\DeclarePairedDelimiter`, select natural, automatic (star) or explicit
+  size without expanding the macro. Keep omitted arguments distinct from
+  empty ones. Apply once through document history. Go to definition targets
+  the actual declaration. Ambiguous and shadowed uses stay in Source.
+- Objects → Code edits the contents of literal listings separately from
+  their delimiters, language and options. Preserve line endings and literal
+  TeX characters. Reject closing markers that would end the listing early.
+  Ctrl/Cmd+Enter applies the change. The XeLaTeX Raw rule in §9.5 still
+  applies. Editing a listing never runs the listed code or a shell command.
 - Module windows share the platform close control. macOS places a red
   button at the top left. Windows and Linux place an X at the top right.
   Tab and Shift+Tab show keyboard focus rings. Pointer input clears them

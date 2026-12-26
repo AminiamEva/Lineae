@@ -19,7 +19,25 @@ export const setupTargets={
   ExecuteBibliographyOptions:['article','book','inproceedings','online','thesis'],
 };
 
+// Library imports are ordered lists of names. They are not key/value defaults.
+export const packageLibraries={
+  tikz:{command:'usetikzlibrary',title:['TikZ 库','TikZ libraries'],
+    names:['arrows.meta','positioning','calc','fit','backgrounds','patterns','shapes.geometric','matrix',
+      'decorations.pathmorphing','decorations.markings','intersections','angles','quotes','graphs','trees']},
+  pgfplots:{command:'usepgfplotslibrary',title:['绘图库','Plot libraries'],
+    names:['groupplots','fillbetween','statistics','polar','ternary','dateplot','units','colormaps']},
+  tcolorbox:{command:'tcbuselibrary',title:['文本框库','Box libraries'],
+    names:['breakable','skins','theorems','listings','raster','fitting','hooks','xparse','documentation']},
+};
+
 export const packageSettings={
+  polynom:setting('polyset','多项式计算','Polynomial calculations',[
+    key('vars','变量','Variables','Xx'),key('style','长除法布局','Division style','A'),
+    key('stage','显示步骤数','Steps to display','3'),key('showbase','求值点位置','Base position','middle'),
+    key('showvar','显示变量','Show variable','true'),key('showmiddlerow','中间行','Middle row','true'),
+    key('tutor','显示推导','Show working','true'),key('equalcolwidths','等宽列','Equal columns','true'),
+    key('arraycolsep','列间距','Column separation','4pt'),
+  ]),
   mathtools:setting('mathtoolsset','公式编号与对齐','Equation tags and alignment',[
     key('showonlyrefs','仅标记被引用的公式','Tag referenced equations only','true'),
     key('showmanualtags','保留手动编号','Keep manual tags','true'),

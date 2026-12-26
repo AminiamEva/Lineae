@@ -7,7 +7,47 @@ const start=['起始值','Start'],end=['结束值','End'],numbers=['数值列表
 const factors=['因数','Factors'],complex=['复数','Complex number'];
 const text=['文本','Text'],file=['文件','File'],label=['标签','Label'];
 const fraction=['o m m',['字体','Font'],['分子','Numerator'],['分母','Denominator']];
+const expr=['表达式','Expression'],indices=['右指标','Right indices'],tight=['取消间隔','Suppress spacing'];
+const steps=['级数','Size steps'], polynomial=['多项式','Polynomial'];
+const sameSignature=(names,signature)=>Object.fromEntries(names.split(' ').map(name=>[name,signature]));
+const arrow=['o m',['下标注','Below'],['上标注','Above']];
+const upper=['上方','Above'],lower=['下方','Below'],base=['主体','Base'];
+const thickness=['线宽','Rule thickness'],style=['数学样式','Math style'];
+const pair=['m m',fraction[2],fraction[3]];
 export const packageSignatures={
+  amsmath:{
+    ...sameSignature('frac dfrac tfrac',pair),
+    ...sameSignature('binom dbinom tbinom',['m m',['总数','Total'],['选取数','Chosen']]),
+    cfrac:['o m m',['分子对齐','Numerator alignment'],...pair.slice(1)],
+    genfrac:['m m m m m m',['左定界符','Left delimiter'],['右定界符','Right delimiter'],thickness,style,...pair.slice(1)],
+    overset:['m m',upper,base],underset:['m m',lower,base],
+    sideset:['m m m',['左指标','Left scripts'],['右指标','Right scripts'],['运算符','Operator']],
+    xleftarrow:arrow,xrightarrow:arrow,boxed:['m',expr],substack:['m',['行','Rows']],
+    intertext:['m',text],tag:['s m',['不加括号','Without parentheses'],['公式编号','Equation tag']],
+    operatorname:['s m',['上下限','Limits'],['运算符','Operator']],
+  },
+  mathtools:{
+    ...sameSignature('xleftrightarrow xLeftarrow xRightarrow xLeftrightarrow xrightharpoondown xrightharpoonup '+
+      'xleftharpoondown xleftharpoonup xleftrightharpoons xrightleftharpoons xlongrightarrow xlongleftarrow '+
+      'xhookleftarrow xhookrightarrow xmapsto xLongrightarrow xLongleftarrow',arrow),
+    ...sameSignature('overbracket underbracket',['o o m',thickness,['括号高度','Bracket height'],expr]),
+    ...sameSignature('mathllap mathclap mathrlap cramped',['o m',style,expr]),
+    prescript:['m m m',['左上标','Left superscript'],['左下标','Left subscript'],base],
+    smashoperator:['o m',['侧边','Sides'],['运算符','Operator']],
+    shortintertext:['m',text],Aboxed:['m',['等式','Equation']],
+  },
+  bm:{bm:['m',expr],hm:['m',expr],heavysymbol:['m',expr],boldsymbol:['m',expr]},
+  'unicode-math':sameSignature('symup symit symbf symsf symtt symbb symfrak symcal symscr symbfit symbfup '+
+    'symbfscr symbfcal symbffrak symsfup symsfit symbfsf symbfsfup symbfsfit symnormal',['m',expr]),
+  mathrsfs:{mathscr:['m',['大写字母','Capital letters']]},
+  booktabs:{specialrule:['m m m',thickness,['上间距','Space above'],['下间距','Space below']]},
+  multirow:{multirow:['o m o m o m',['垂直对齐','Vertical alignment'],['行数','Row span'],['支撑','Big struts'],
+    ['宽度','Width'],['垂直偏移','Vertical shift'],['单元格','Cell']]},
+  colortbl:{
+    rowcolor:['o m o o',['颜色模型','Color model'],['行颜色','Row color'],['左侧外延','Left overhang'],['右侧外延','Right overhang']],
+    cellcolor:['o m',['颜色模型','Color model'],['单元格颜色','Cell color']],
+    arrayrulecolor:['o m',['颜色模型','Color model'],['线条颜色','Rule color']],
+  },
   siunitx:{
     num:['o m',options,number],unit:['o m',options,units],qty:['o m m',options,number,units],
     numlist:['o m',options,numbers],qtylist:['o m m',options,numbers,units],
@@ -23,6 +63,30 @@ export const packageSignatures={
   todonotes:{todo:['o m',options,['待办事项','Task']],missingfigure:['o m',options,['图片说明','Description']]},
   pifont:{ding:['m',['符号编号','Symbol number']],Pisymbol:['m m',['字体','Font'],['符号编号','Symbol number']]},
   nicefrac:{nicefrac:fraction},
+  faktor:{faktor:fraction},
+  units:{unit:['o m',number,units],unitfrac:['o m m',number,['分子单位','Numerator unit'],['分母单位','Denominator unit']]},
+  extarrows:sameSignature('xlongequal xLongleftrightarrow xlongleftrightarrow xLeftrightarrow xleftrightarrow '+
+    'xLongleftarrow xLongrightarrow xlongleftarrow xlongrightarrow',arrow),
+  polynom:{
+    polylongdiv:['o m m',options,['被除式','Dividend'],['除式','Divisor']],
+    polyhornerscheme:['o m',options,polynomial],
+    polyprint:['m',polynomial],polyfactorize:['m',polynomial],
+  },
+  tensor:{
+    tensor:['s o m m',tight,['左指标','Left indices'],['张量','Tensor'],indices],
+    indices:['s m',tight,indices],
+    nuclide:['o o m',['质量数','Mass number'],['原子序数','Atomic number'],['元素','Element']],
+  },
+  relsize:{
+    textlarger:['o m',steps,text],textsmaller:['o m',steps,text],textscale:['m m',['倍率','Scale'],text],
+    mathlarger:['m',expr],mathsmaller:['m',expr],
+  },
+  dsfont:{mathds:['m',['字母','Letters']]},
+  bbold:{textbb:['m',text]},
+  yhmath:{wideparen:['m',expr],widering:['m',expr]},
+  cancel:{...sameSignature('cancel bcancel xcancel',['m',expr]),cancelto:['m m',['目标值','Target value'],expr]},
+  braket:sameSignature('bra ket braket Bra Ket Braket set Set',['m',expr]),
+  slashed:{slashed:['m',expr]},
   xfrac:{sfrac:['o m o m',['样式','Style'],['分子','Numerator'],['分隔符','Separator'],['分母','Denominator']]},
   adjustbox:{adjustbox:['m m',options,text]},
   graphicx:{
@@ -48,11 +112,17 @@ export const packageSignatures={
 
 export function packageCommands(packages){
   const loaded=new Set(packages.map(pkg=>pkg.name));
+  if(loaded.has('mathtools'))loaded.add('amsmath');
+  if(loaded.has('units'))loaded.add('nicefrac');
   const commands=new Map();
   for(const name of loaded){
-    for(const [command,[signature,...labels]] of Object.entries(packageSignatures[name]??{})){
+    if(!Object.hasOwn(packageSignatures,name))continue;
+    for(const [command,[signature,...labels]] of Object.entries(packageSignatures[name])){
+      if(command==='widering'&&packages.some(pkg=>pkg.name==='yhmath'&&pkg.options?.includes('nowidering')))continue;
       // The optional arguments have different meanings across providers.
-      if((command==='qty'&&loaded.has('physics'))||(command==='unit'&&loaded.has('units')))continue;
+      if((command==='qty'&&loaded.has('physics'))||(command==='unit'&&loaded.has('units')&&loaded.has('siunitx'))||
+        (name==='braket'&&loaded.has('physics'))||
+        (name==='mathrsfs'&&['unicode-math','mathalpha','mathalfa'].some(pkg=>loaded.has(pkg))))continue;
       const slots=documentCommandSignature(signature).map((slot,index)=>({...slot,label:labels[index]}));
       commands.set(command,{name:command,slots,package:name});
     }

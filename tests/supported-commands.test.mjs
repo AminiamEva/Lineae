@@ -109,6 +109,14 @@ test('package and command inventories track the editing registries without whole
       assert.ok(exact('\\' + command).packages.includes(name), command);
     }
   }
+  for (const env of ['verbatim', 'verbatim*', 'lstlisting', 'minted', 'Verbatim', 'Verbatim*', 'BVerbatim', 'LVerbatim']) {
+    const row = exact('\\begin{' + env + '}');
+    assert.equal(row.provider, 'Modules › Objects › Code');
+    assert.equal(row.status, 'module');
+  }
+  const unit = exact('\\unit');
+  assert.deepEqual(unit.packages, ['siunitx', 'units']);
+  assert.deepEqual(unit.parameters.filter(arg => arg.syntax === '[…]').map(arg => arg.en), ['Options', 'Number']);
   assert.equal(exact('\\pu'), undefined, 'MathJax-only compatibility input is not a native mhchem command');
   assert.equal(exact('\\newtheorem').provider, 'Modules › Definitions');
   assert.equal(exact('\\setmainfont').provider, 'Modules › Document Setup');

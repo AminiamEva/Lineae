@@ -1,3 +1,7 @@
+import {EditorView,keymap,lineNumbers,highlightActiveLine} from '@codemirror/view';
+import {defaultKeymap,history,historyKeymap} from '@codemirror/commands';
+import {sourceEolExtensions,sourceWithEndings} from '../editor/source-eol-state.js';
+import {packageSettings} from '../../latex/package-settings.mjs';
 import {documentModule} from '../../latex/module-document.mjs';
 import {moduleEnvironmentEnd} from '../../latex/document-modules.mjs';
 import {eolAt} from '../../latex/eol.mjs';
@@ -13,7 +17,9 @@ const sections=[
   ['diagram-manager',['图表与绘图','Diagrams'],'drawing'],
   ['figure-settings',['图表题注','Captions'],'figure'],
   ['algorithm-manager',['算法','Algorithms'],'code'],
+  ['listing-manager',['代码','Code'],'code'],
   ['frame-manager',['文本框','Boxes'],'borders'],
+  ['argument-manager',['命令参数','Arguments'],'code'],
   ['scientific-manager',['单位与反应式','Units & reactions'],'subscript'],
 ];
 
@@ -173,6 +179,64 @@ function captionPanel(form,record){
   return controls;
 }
 
+function argumentPanel(form,{definition,fields}){
+  if(definition.paired){
+    const [auto,fixed,expression]=fields;
+    const sizes=[['',['原始大小','Natural']],['*',['自动','Automatic']],
+      ...['\\big','\\Big','\\bigg','\\Bigg'].map(value=>[value,value])];
+    let value=auto.present?'*':fixed.present?fixed.value:'';
+    if(fixed.present&&!sizes.slice(2).some(([size])=>size===value)){
+      value='original';
+      sizes.push([value,'['+fixed.value+']']);
+    }
+    const size=input(['定界符大小','Delimiter size'],value,{options:sizes});
+    const argument=ordinary(expression,expression.label,{lines:2,required:false});
+    form.append(group(definition.left+' … '+definition.right,size.root,argument.root));
+    return [{read:()=>size.control.value==='*'?'':null},
+      {read:()=>size.control.value==='original'?fixed.value:['','*'].includes(size.control.value)?null:size.control.value},argument];
+  }
+  const controls=fields.map((field,index)=>{
+    const label=field.label;
+    if(field.kind==='m')return ordinary(field,label,{required:false});
+    const star=field.kind==='s';
+    const toggle=input(star?label:['使用参数 '+(index+1),'Use argument '+(index+1)],'',{type:'checkbox'});
+    toggle.control.checked=field.present;
+    if(star)return {root:toggle.root,read:()=>toggle.control.checked?'':null};
+    const option=ordinary(field,label,{required:false,placeholder:field.defaultValue??''});
+    option.control.disabled=!field.present;
+    toggle.control.onchange=()=>{
+      option.control.disabled=!toggle.control.checked;
+      if(toggle.control.checked)option.control.focus();
+    };
+    return {root:columns(toggle.root,option.root),read:()=>toggle.control.checked?option.read():null};
+  });
+  form.append(...controls.map(control=>control.root));
+  return controls;
+}
+
+function listingPanel(form,record){
+  const {command,fields}=record;
+  const provider=command==='lstlisting'?'listings':command==='minted'?'minted':'fancyvrb';
+  const body=fields.at(-1);
+  const controls=fields.slice(0,-1).map(field=>field.lexer?ordinary(field):
+    options(field,packageSettings[provider].choices));
+  const host=element('div','module-listing');
+  if(command==='minted')form.append(controls[1].root);
+  form.append(host);
+  const editor=new EditorView({parent:host,doc:body.value,extensions:[
+    lineNumbers(),highlightActiveLine(),history(),...sourceEolExtensions(body.value),
+    keymap.of([{key:'Mod-Enter',run:()=>{if(!editor.composing)form.requestSubmit();return true;}},
+      ...defaultKeymap,...historyKeymap]),
+    EditorView.contentAttributes.of({'aria-label':t('代码','Code'),spellcheck:'false'}),
+  ]});
+  if(controls.length)form.append(disclosure(['排版选项','Listing options'],controls[0].root));
+  controls.push({read(){
+    if(editor.composing)throw new Error('composition');
+    return sourceWithEndings(editor.state);
+  }});
+  return {controls,destroy:()=>editor.destroy()};
+}
+
 function scientificPanel(form,record){
   if(record.command==='sisetup'){
     const settings=options(record.fields[0],[
@@ -196,10 +260,11 @@ const defaults={
 };
 
 const renderers={
-  'diagram-manager':drawingPanel,'figure-settings':captionPanel,'frame-manager':framePanel,'scientific-manager':scientificPanel,
+  'argument-manager':argumentPanel,'diagram-manager':drawingPanel,'figure-settings':captionPanel,'frame-manager':framePanel,'scientific-manager':scientificPanel,
 };
 const snippet=value=>value?.trim().replace(/\s+/g,' ').slice(0,56);
 function titleOf(record){
+  if(record.fields.at(-1)?.listing)return record.command+' · '+(snippet(record.fields.at(-1).value)||'…');
   if(record.command==='chemfig')return snippet(record.label)||'\\chemfig';
   if(record.command==='caption'||record.command==='subcaption')return snippet(record.fields[1].value)||'\\'+record.command;
   if(!record.environment)return snippet(record.source);
@@ -208,7 +273,7 @@ function titleOf(record){
 
 function objects(view,session,id,glyph,drawingAction){
   const side=element('aside'),detail=element('section','module-object-detail'),list=element('div','module-choice-list');
-  let records=session.records(id),current,query='';
+  let records=session.records(id),current,query='',destroy;
   const filter=search(['搜索对象或内容','Find an object or its text'],value=>{query=value;draw();});
   const setup=defaults[id],define=setup&&session.full?button(setup[2],editDefaults,{quiet:true,glyph:'settings'}):null;
   side.append(filter,...(define?[define]:[]),list);
@@ -247,6 +312,8 @@ function objects(view,session,id,glyph,drawingAction){
     if(!items.length)list.append(empty(['此视图没有对象。','No objects in this view.']));
   }
   function select(record){
+    destroy?.();
+    destroy=null;
     current=record;
     draw();
     detail.replaceChildren();
@@ -256,6 +323,10 @@ function objects(view,session,id,glyph,drawingAction){
     }
     const jump=button(['定位源码','Go to source'],()=>session.jump(record.from,record.to),{glyph:'code',quiet:true});
     const ribbon=bar(element('h3','module-record-name',titleOf(record)),jump);
+    const definition=record.definition;
+    if(Number.isInteger(definition?.from)&&Number.isInteger(definition.to))
+      ribbon.insertBefore(button(['定位定义','Go to definition'],()=>session.jump(definition.from,definition.to),
+        {glyph:'code',quiet:true}),jump);
     const openDrawing=['tikzpicture','circuitikz'].includes(record.command)&&drawingAction(record);
     if(openDrawing)
       ribbon.insertBefore(button(['打开绘图画布','Open drawing canvas'],openDrawing,{glyph:'drawing',quiet:true}),jump);
@@ -264,6 +335,7 @@ function objects(view,session,id,glyph,drawingAction){
     detail.append(form);
     let controls,append;
     if(id==='algorithm-manager')({controls,append}=algorithmPanel(form,session,record));
+    else if(id==='listing-manager')({controls,destroy}=listingPanel(form,record));
     else controls=renderers[id](form,record);
     form.append(feedback.node,actions(button(['应用','Apply'],null,{type:'submit',primary:true})));
     submit(form,feedback,()=>{
@@ -276,6 +348,7 @@ function objects(view,session,id,glyph,drawingAction){
   const structured=record=>id==='diagram-manager'?record.fields.some(field=>field.grid||field.coordinates||field.molecule):
     id==='algorithm-manager'&&record.command==='algorithmic';
   select(records.find(structured)??records[0]);
+  return ()=>destroy?.();
 }
 
 export function installObjectManager(bridge){
@@ -285,8 +358,13 @@ export function installObjectManager(bridge){
       view.append(empty(['打开 TeX 文档以编辑对象。','Open a TeX file to edit its objects.']));
       return;
     }
-    const first=sections.find(([id])=>session.records(id).length)?.[0]??sections[0][0];
-    const editor=tabs(['对象类型','Object type'],sections,first,(id,panel)=>objects(panel,session,id,
+    const visible=sections.filter(([id])=>id!=='argument-manager'||session.records(id).length);
+    const first=visible.find(([id])=>session.records(id).length)?.[0]??sections[0][0];
+    let cleanup;
+    dialog.addEventListener('close',()=>cleanup?.(),{once:true});
+    const editor=tabs(['对象类型','Object type'],visible,first,(id,panel)=>{
+      cleanup?.();
+      cleanup=objects(panel,session,id,
       sections.find(([key])=>key===id)[2],record=>{
         const request=bridge.read();
         if(request.text!==session.text||!bridge.hasDrawing?.(request,record))return;
@@ -294,7 +372,8 @@ export function installObjectManager(bridge){
           dialog.close();
           if(!bridge.openDrawing(request,record))bridge.openSource(request,record.from,record.to);
         };
-      }));
+      });
+    });
     view.append(editor.nav,editor.panel);
   });
 }
