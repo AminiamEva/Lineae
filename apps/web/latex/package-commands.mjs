@@ -1,4 +1,5 @@
 import {commandArguments,documentCommandSignature} from './command-signature.mjs';
+import {amsmathProviders} from './packages.mjs';
 import {sourceStructure} from './source-structure.mjs';
 
 const number=['数值','Number'], units=['单位','Unit'], options=['选项','Options'];
@@ -21,6 +22,15 @@ const boxCaption=['s o m o o m',['不编号','Unnumbered'],['短题注','Short c
 const quotation=['s m m',['内层引号','Inner quotes'],['语言','Language'],text];
 const painted=['o m m',model,color,text];
 const operator=['s m',['上下限','Limits'],['运算符','Operator']];
+const fixed=['固定大小','Fixed size'],compact=['整体缩放','Scale as a whole'],alternate=['变体括号','Alternate parentheses'];
+const leftState=['左态','Left state'],rightState=['右态','Right state'],observable=['算符','Operator'];
+const rows=['行数','Rows'],columns=['列数','Columns'];
+const variable=['变量','Variable'],order=['阶数','Order'],operand=['作用对象','Operand'];
+const derivative=['s o m g d()',['斜式分数','Slash fraction'],order,['函数或变量','Function or variable'],variable,operand];
+const brackets=[['花括号内容','Braced expression'],['方括号内容','Bracketed expression'],['圆括号内容','Parenthesized expression']];
+const sizeTokens='t\\big t\\Big t\\bigg t\\Bigg';
+const sizes=sizeTokens.split(' ').map(token=>[token.slice(1),token.slice(1)]);
+const bars=['竖线内容','Expression between bars'];
 export const packageSignatures={
   amstext:{text:['m',text]},
   amsbsy:{boldsymbol:['m',expr],pmb:['m',expr]},
@@ -67,6 +77,34 @@ export const packageSignatures={
     rowcolor:['o m o o',['颜色模型','Color model'],['行颜色','Row color'],['左侧外延','Left overhang'],['右侧外延','Right overhang']],
     cellcolor:['o m',['颜色模型','Color model'],['单元格颜色','Cell color']],
     arrayrulecolor:['o m',['颜色模型','Color model'],['线条颜色','Rule color']],
+  },
+  physics:{
+    ...sameSignature('derivative dv functionalderivative fderivative fdv',derivative),
+    ...sameSignature('partialderivative pderivative pdv',['s o m g g d()',...derivative.slice(1,-1),
+      ['第二变量','Second variable'],operand]),
+    ...sameSignature('differential dd variation var',['o g d()',order,variable,operand]),
+    ...sameSignature('vectorbold vb vectorarrow va vectorunit vu',['s m',['粗斜体','Bold italic'],['向量','Vector']]),
+    ...sameSignature('gradient grad divergence div curl laplacian',['g o d()',...brackets]),
+    ...sameSignature('quantity qty',[sizeTokens+' g o d() d||',...sizes,...brackets,bars]),
+    ...sameSignature('pqty bqty Bqty vqty absolutevalue abs norm order',['s '+sizeTokens+' m',fixed,...sizes,expr]),
+    ...sameSignature('poissonbracket pb commutator comm anticommutator acommutator acomm',
+      ['s '+sizeTokens+' m m',fixed,...sizes,['左操作数','Left operand'],['右操作数','Right operand']]),
+    ...sameSignature('principalvalue pv PV Re Im',['g',expr]),
+    ...sameSignature('qqtext qq',['s m',['省略前置间距','Omit leading space'],text]),
+    ...sameSignature('innerproduct braket ip outerproduct dyad op ketbra',['s m g',fixed,leftState,rightState]),
+    bra:['s m',fixed,leftState],ket:['s m',fixed,rightState],
+    ...sameSignature('expectationvalue expval ev',['s s m g',fixed,compact,observable,['量子态','State']]),
+    vev:['m',observable],
+    ...sameSignature('matrixelement matrixel mel',['s s m m m',fixed,compact,leftState,observable,rightState]),
+    ...sameSignature('matrixquantity mqty smallmatrixquantity smqty',['s g o d() d||',alternate,...brackets,bars]),
+    ...sameSignature('pmqty Pmqty bmqty vmqty matrixdeterminant mdet spmqty sPmqty sbmqty svmqty smallmatrixdeterminant smdet',
+      ['m',['矩阵内容','Matrix entries']]),
+    ...sameSignature('identitymatrix imat',['m',['维数','Dimension']]),
+    ...sameSignature('xmatrix xmat',['s m m m',['显示下标','Include indices'],['元素','Entry'],rows,columns]),
+    ...sameSignature('zeromatrix zmat',['m g',rows,columns]),
+    ...sameSignature('paulimatrix pmat',['m',['泡利矩阵索引','Pauli matrix index']]),
+    ...sameSignature('diagonalmatrix dmat antidiagonalmatrix admat',['o m',['填充值','Fill value'],['对角元素','Diagonal entries']]),
+    flatfrac:pair,
   },
   siunitx:{
     num:['o m',options,number],unit:['o m',options,units],qty:['o m m',options,number,units],
@@ -133,7 +171,7 @@ export const packageSignatures={
 
 export function packageCommands(packages){
   const loaded=new Set(packages.map(pkg=>pkg.name));
-  if(loaded.has('mathtools'))loaded.add('amsmath');
+  if(amsmathProviders.some(pkg=>loaded.has(pkg)))loaded.add('amsmath');
   if(loaded.has('units'))loaded.add('nicefrac');
   if(loaded.has('subcaption'))loaded.add('caption');
   if(loaded.has('amssymb'))loaded.add('amsfonts');
@@ -144,8 +182,9 @@ export function packageCommands(packages){
     for(const [command,[signature,...labels]] of Object.entries(packageSignatures[name])){
       if(command==='widering'&&packages.some(pkg=>pkg.name==='yhmath'&&pkg.options?.includes('nowidering')))continue;
       // The optional arguments have different meanings across providers.
-      if((command==='qty'&&loaded.has('physics'))||(command==='unit'&&loaded.has('units')&&loaded.has('siunitx'))||
+      if((command==='qty'&&loaded.has('physics')&&loaded.has('siunitx'))||(command==='unit'&&loaded.has('units')&&loaded.has('siunitx'))||
         (name==='braket'&&loaded.has('physics'))||
+        (name==='physics'&&loaded.has('braket')&&Object.hasOwn(packageSignatures.braket,command))||
         (name==='mathrsfs'&&['unicode-math','mathalpha','mathalfa','eucal','euscript'].some(pkg=>loaded.has(pkg))))continue;
       const slots=documentCommandSignature(signature).map((slot,index)=>({...slot,label:labels[index]}));
       commands.set(command,{name:command,slots,package:name});

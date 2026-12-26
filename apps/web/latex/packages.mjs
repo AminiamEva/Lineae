@@ -8,11 +8,14 @@ export function isUnicodeLatex(engine) {
   return engine === 'xelatex' || engine === 'lualatex';
 }
 
+// These providers require amsmath themselves. Keep inference and editing in sync.
+export const amsmathProviders=['mathtools','physics','mhchem','unicode-math','extarrows','yhmath'];
+
 // Each rule describes a feature emitted by the editor or recognized in source.
 // Dependencies are added only when that feature appears in the document body.
 const dependencies = [
   { name: 'ulem', pattern: /\\(?:sout|uline|uuline|uwave|dashuline|dotuline)\b/ },
-  { name: 'amsmath', pattern: /\\(?:begin\{(?:align|alignat|flalign|gather|multline|equation|split|aligned|alignedat|gathered|cases|[pbBvV]?(?:small)?matrix)\*?\}|(?:dfrac|tfrac|text|operatorname|eqref)\b)/, satisfies: ['mathtools'] },
+  { name: 'amsmath', pattern: /\\(?:begin\{(?:align|alignat|flalign|gather|multline|equation|split|aligned|alignedat|gathered|cases|[pbBvV]?(?:small)?matrix)\*?\}|(?:dfrac|tfrac|text|operatorname|eqref)\b)/, satisfies: amsmathProviders },
   { name: 'mathtools', pattern: /\\begin\{(?:[dr]cases|drcases|multlined|[pbBvV]smallmatrix)\*?\}/ },
   { name: 'xcolor', pattern: /\\(?:textcolor|colorbox|fcolorbox|definecolor|colorlet|sethlcolor|hl)\b/, satisfies:['xxcolor','tikz','pgf','tcolorbox'] },
   { name: 'soul', pattern: /\\(?:hl|st|ul|so|caps|sethlcolor)\b/ },

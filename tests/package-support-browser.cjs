@@ -500,6 +500,44 @@ async function checkArguments(page,engine,url){
   await checkSource(page,edited);
 }
 
+async function checkPhysics(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const original=[
+    '\\documentclass{article}','\\usepackage{physics}','\\begin{document}',
+    'Flux $\\pdv{f}{x}{y}+\\qty|x+{a|b}|$.','\\end{document}','',
+  ].join('\n');
+  await page.locator('#file').setInputFiles({name:'physics.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const body=page.locator('.document-page .ProseMirror');
+  await body.getByText('Flux',{exact:false}).first().waitFor();
+  await page.locator('button[data-group=modules]').click();
+  await page.locator('#modules-panel [aria-controls=document-objects]').click();
+  const tab=page.locator('dialog#document-objects[open]');
+  await tab.getByRole('button',{name:'Arguments',exact:true}).click();
+  const choose=name=>tab.locator('button.module-choice').filter({hasText:name}).first().click();
+  await choose('\\pdv');
+  const form=tab.getByRole('combobox',{name:'Derivative form',exact:true});
+  assert.equal(await form.inputValue(),'mixed');
+  assert.equal(await tab.getByLabel('Second variable',{exact:true}).inputValue(),'y');
+  await form.selectOption('function');
+  await tab.getByLabel('Order',{exact:true}).fill('2');
+  await tab.locator('button[type=submit]').click();
+  await choose('\\qty');
+  await tab.getByRole('combobox',{name:'Delimiters',exact:true}).selectOption('()');
+  await tab.getByRole('combobox',{name:'Delimiter size',exact:true}).selectOption('\\Big');
+  await tab.getByLabel('Expression',{exact:true}).fill('x+y');
+  await tab.locator('button[type=submit]').click();
+  await tab.locator('.module-caption button').click();
+  const first=original.replace('\\pdv{f}{x}{y}','\\pdv[2]{f}{x}');
+  const second=first.replace('\\qty|x+{a|b}|','\\qty\\Big(x+y)');
+  await checkSource(page,second);
+  await body.press('ControlOrMeta+z');
+  await checkSource(page,first);
+  await body.press('ControlOrMeta+z');
+  await checkSource(page,original);
+  await body.press('ControlOrMeta+Shift+z');
+  await checkSource(page,first);
+}
+
 async function checkScriptAlphabet(page,engine,url){
   await openEngineReference(page,url,engine);
   const original=[
@@ -830,6 +868,7 @@ async function checkColumnFootnotes(page,engine,url,sections=false,projectBreak=
         await checkPageBreakPriority(breakPage,engine,origin);
         await checkBibliographyStyle(breakPage,engine,origin);
         await checkDefaultQuotes(breakPage,engine,origin);
+        await checkPhysics(breakPage,engine,origin);
         await checkScriptAlphabet(breakPage,engine,origin);
         await checkArguments(breakPage,engine,origin);
         await checkAlgorithmBoundary(breakPage,engine,origin);

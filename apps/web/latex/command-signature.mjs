@@ -16,13 +16,15 @@ export function documentCommandSignature(source){
     const kind=source[offset++];
     let slot;
     if(kind==='m'||kind==='o'||kind==='O'||kind==='s')slot={kind};
+    else if(kind==='g'||kind==='G')slot={kind:kind==='g'?'o':'O',pair:'{}'};
     else if(kind==='t'){
-      const token=source[offset++];
-      if(!token||!'*!?+-,;:/'.includes(token))return null;
+      const token=/^(?:\\[A-Za-z]+|[*!?+,;:/-])/.exec(source.slice(offset))?.[0];
+      if(!token)return null;
+      offset+=token.length;
       slot={kind:'s',token,label:['包含 '+token,'Include '+token]};
     }else if(['d','D','r','R'].includes(kind)){
       const pair=source.slice(offset,offset+2);
-      if(!['[]','()','<>'].includes(pair))return null;
+      if(!['[]','()','<>','||'].includes(pair))return null;
       offset+=2;
       slot={kind:kind==='D'?'O':kind==='d'?'o':'m',pair};
     }else return null;
@@ -30,7 +32,7 @@ export function documentCommandSignature(source){
       if(slot.kind==='s')return null;
       slot.long=true;
     }
-    if(kind==='O'||kind==='R'||kind==='D'){
+    if(kind==='O'||kind==='R'||kind==='D'||kind==='G'){
       const from=trivia(source,offset);
       const end=source[from]==='{'?groupEnd(source,from):-1;
       if(end<0)return null;
@@ -53,9 +55,9 @@ export function commandParameterSlots(command){
 
 // A delimited xparse argument may nest, but braces hide delimiter tokens.
 function argumentEnd(source,start,pair){
-  if(!pair||pair==='[]')return groupEnd(source,start);
+  if(!pair||pair==='[]'||pair==='{}')return groupEnd(source,start);
   let depth=1;
-  const tokens=/%[^\r\n]*|\\[\s\S]|[{}()<>]/g;
+  const tokens=/%[^\r\n]*|\\[\s\S]|[{}()<>|]/g;
   tokens.lastIndex=start+1;
   for(let token;(token=tokens.exec(source));){
     const value=token[0];
@@ -64,7 +66,7 @@ function argumentEnd(source,start,pair){
       if(end<0)return -1;
       tokens.lastIndex=end;
     }else if(value==='}')return -1;
-    else if(value===pair[0])depth++;
+    else if(value===pair[0]&&pair[0]!==pair[1])depth++;
     else if(value===pair[1]&&!--depth)return tokens.lastIndex;
   }
   return -1;
@@ -85,9 +87,10 @@ export function commandArguments(source,command,{requireEnd=true}={}){
   for(const slot of slots){
     const start=trivia(source,offset);
     if(slot.kind==='s'){
-      const present=source[start]===(slot.token??'*');
-      result.push({...slot,from:present?start:offset,to:present?start+1:offset,present,value:''});
-      if(present)offset=start+1;
+      const token=slot.token??'*',end=start+token.length;
+      const present=source.startsWith(token,start)&&!(token[0]==='\\'&&/[A-Za-z@]/.test(source[end]??''));
+      result.push({...slot,from:present?start:offset,to:present?end:offset,present,value:''});
+      if(present)offset=end;
       continue;
     }
     const mandatory=slot.kind==='m',opening=slot.pair?.[0]??(mandatory?'{':'[');

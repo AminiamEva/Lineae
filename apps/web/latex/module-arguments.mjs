@@ -57,7 +57,10 @@ export function argumentRecords(source,preamble,bodyEnd,opaque){
     const name=token.value.slice(1),definition=commands.get(name);
     if(!definition||['siunitx','mhchem'].includes(definition.package)||!commandParameterSlots(definition)?.length)continue;
     const call=commandArguments(source.slice(token.index,bodyEnd),definition,{requireEnd:false});
-    if(!call||definition.paired&&call.slots[0].present&&call.slots[1].present)continue;
+    // A delimiter command followed by an unsupported size prefix must not
+    // produce an empty editable record detached from its argument.
+    if(!call||definition.package==='physics'&&!call.slots.some(slot=>slot.kind!=='s'&&slot.present))continue;
+    if(definition.paired&&call.slots[0].present&&call.slots[1].present)continue;
     const to=token.index+call.end;
     const fields=call.slots.map((slot,index)=>({...slot,from:token.index+slot.from,to:token.index+slot.to,
       label:slot.label??(slot.kind==='s'?['包含星号','Include star']:['参数 '+(index+1),'Argument '+(index+1)])}));

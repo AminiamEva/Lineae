@@ -220,7 +220,8 @@ function addPackageCoverage(entries) {
     for (const [key, [signature, ...labels]] of Object.entries(commands)) {
       const args = signature.split(' ').map((kind, i) => {
         const [zh, en] = labels[i];
-        const syntax = kind === 's' ? '*' : kind === 'o' ? '[…]' : '{…}';
+        const syntax = kind === 's' ? '*' : kind === 'o' ? '[…]' :
+          kind.startsWith('t') ? kind.slice(1) : kind.startsWith('d') ? kind[1] + '…' + kind[2] : '{…}';
         return parameter(syntax, 'editable', {zh, en});
       });
       const existing = indexed.get(cmd(key));
@@ -231,7 +232,7 @@ function addPackageCoverage(entries) {
           ...args.map(arg => ({...arg, packages: [name]})),
         ];
         existing.packages = [...providers, name];
-        if (key === 'unit') existing.provider = 'Modules › Objects';
+        if (key === 'unit' || key === 'qty') existing.provider = 'Modules › Objects';
         continue;
       }
       add(command(key, 'editable', args, {

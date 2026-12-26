@@ -826,12 +826,16 @@ Controls:
   removes the star. Apply edits the operator and its limit placement
   together. Preserve comments and line endings around its name.
 - Static xparse argument editing preserves `m`, `s`, `o`, `O`, simple
-  punctuation tests (`t`), long value arguments and the paired forms
+  punctuation and control word tests (`t`), long value arguments and the paired forms
   `d`, `D`, `r`, `R` with brackets, parentheses or angle brackets.
   Preserve the original delimiters and line endings. A missing required
   pair or ambiguous nesting stays in Source.
 - For literal package calls with known argument boundaries, preserve
   omitted optional slots, stars, trivia and nesting. In particular, the
+  physics derivative fields preserve operator, function, parenthesized
+  operand and mixed-partial forms. Changing a delimiter keeps the contents
+  and the macro name. Optional braced arguments (`g` and `G`) and bar pairs
+  (`d||`) remain distinct from required arguments. The
   optional preunit in `\SI{5}[USD]{\metre}` is independent of leading
   options. When physics and siunitx both supply `\qty`, do not infer
   a quantity signature. Local command definitions take precedence.

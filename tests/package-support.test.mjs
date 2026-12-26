@@ -197,6 +197,10 @@ test('ambiguous or redefined calls cannot change provider or appear twice in Obj
 
 test('standalone AMS components satisfy only the commands that they own',()=>{
   const missing=(providers,body)=>resolvePackages('\\usepackage{'+providers+'}',body).map(item=>item.name);
+  for(const pkg of ['mathtools','physics','mhchem','unicode-math','extarrows','yhmath']){
+    assert.deepEqual(missing(pkg,'$\\begin{matrix}x\\end{matrix}$'),[],pkg);
+    assert.equal(staticMacroCommands('\\usepackage{'+pkg+'}').get('dfrac').package,'amsmath',pkg);
+  }
   assert.deepEqual(missing('amstext','$\\text{ok}$'),[]);
   assert.deepEqual(missing('amsopn','$\\operatorname{foo}$'),[]);
   assert.deepEqual(missing('amstext,amsopn','$\\text{ok}\\operatorname{foo}$'),[]);
@@ -256,7 +260,8 @@ test('every registered package call retains all literal arguments and their sour
     const definitions=staticMacroCommands('\\usepackage{'+name+'}');
     for(const [key,[signature,...labels]] of Object.entries(commands)){
       const definition=definitions.get(key);
-      const source='\\'+key+signature.split(' ').map(slot=>slot==='s'?'*':slot==='o'?' [opt]':' {{value}}').join('');
+      const source='\\'+key+signature.split(' ').map(slot=>slot==='s'?'*':slot.startsWith('t')?slot.slice(1):slot==='o'?' [opt]':
+        slot.startsWith('d')?slot[1]+'{value}'+slot[2]:' {{value}}').join('');
       const call=commandArguments(source,definition);
       assert.equal(call?.slots.length,labels.length,source);
       assert.equal(editCommandArguments(source,definition,call,call.slots),source);
@@ -267,10 +272,40 @@ test('every registered package call retains all literal arguments and their sour
       assert.equal(record?.source,source,name+' '+key);
       const values=call.slots.map(slot=>slot.kind==='s'?slot.present?'':null:slot.value);
       values[values.length-1]='revised';
-      const expected=source.replace(/\{\{value\}\}$/, '{revised}').replace(/\[opt\]$/, '[revised]');
+      const expected=source.replace(/\{\{value\}\}$/, '{revised}').replace(/\[opt\]$/, '[revised]')
+        .replace(/([(|])\{value\}([)|])$/, '$1revised$2');
       assert.equal(session.change(id,record,values).insert,expected,key);
     }
   }
+});
+
+test('physics signatures preserve optional braces, mixed partials, nested bars and ambiguous providers',()=>{
+  const input=String.raw`$\pdv*{u}{x}{y}+\dv[2]{t}(f(t))+\qty|x+{a|b}|+\mqty[1&2\\3&4]+\ket{\phi}$`;
+  const text='\\documentclass{article}\n\\usepackage{physics}\n\\begin{document}\n'+input+'\n\\end{document}';
+  const session=documentModule({read:()=>({text})}),id='argument-manager';
+  const [mixed,ordinary,bars,matrix,ket]=session.records(id);
+  assert.equal(mixed.source,'\\pdv*{u}{x}{y}');
+  assert.equal(session.change(id,mixed,[null,'2','u','x',null,null]).insert,'\\pdv[2]{u}{x}');
+  assert.equal(session.change(id,ordinary,[null,'2','y','t',null]).insert,'\\dv[2]{y}{t}');
+  assert.equal(bars.source,'\\qty|x+{a|b}|');
+  assert.equal(session.change(id,bars,[null,null,'',null,null,null,'a+b',null]).insert,'\\qty\\bigg(a+b)');
+  assert.throws(()=>session.change(id,bars,[null,null,null,null,null,null,null,'a|b']),/group/);
+  assert.equal(matrix.source,'\\mqty[1&2\\\\3&4]');
+  const qty=bars.definition;
+  assert.equal(commandArguments('\\qty\\bigg(t)',qty).slots.findIndex(slot=>slot.present),2);
+  assert.equal(commandArguments('\\qty\\bigger(t)',qty),null);
+  assert.equal(ket.source,'\\ket{\\phi}');
+  for(const providers of ['physics,siunitx','siunitx,physics']){
+    const doc=documentModule({read:()=>({text:text.replace('{physics}','{'+providers+'}')})});
+    assert.ok(!doc.records(id).some(record=>record.command==='qty'));
+    assert.ok(!doc.records('scientific-manager').some(record=>record.command==='qty'));
+  }
+  const custom='\\usepackage{physics,xparse}\n\\NewDocumentCommand{\\custom}{g G{D} d||}{#1#2#3}';
+  const def=staticMacroCommands(custom).get('custom');
+  const call=commandArguments('\\custom{}{B}|C|',def);
+  assert.deepEqual(call.slots.map(slot=>slot.value),['','B','C']);
+  assert.equal(call.slots[1].defaultValue,'D');
+  assert.equal(editCommandArguments('\\custom{}{B}|C|',def,call,call.slots),'\\custom{}{B}|C|');
 });
 
 test('SI preunits and products keep distinct slots and an ambiguous qty is never exposed as a unit',()=>{

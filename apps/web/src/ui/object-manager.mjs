@@ -179,7 +179,87 @@ function captionPanel(form,record){
   return controls;
 }
 
+function physicsPanel(form,{name},fields){
+  const partial=['pdv','partialderivative','pderivative'].includes(name);
+  if(partial||['dv','derivative','fdv','functionalderivative','fderivative'].includes(name)){
+    const [slash,order,first,second,third]=fields,operand=fields.at(-1);
+    // Unusual combinations keep independent slots in the normal argument editor.
+    if(second.present&&operand.present||partial&&third.present&&order.present)return null;
+    const kind=partial&&third.present?'mixed':second.present?'function':operand.present?'apply':'operator';
+    const mode=input(['微分形式','Derivative form'],kind,{options:[
+      ['operator',['算符','Operator']],['function',['函数','Function']],
+      ['apply',['作用于表达式','Apply to expression']],
+      ...(partial?[['mixed',['混合偏导','Mixed partial']]]:[]),
+    ]});
+    const style=input(['分式','Fraction'],slash.present?'slash':'stacked',{options:[
+      ['stacked',['上下式','Stacked']],['slash',['斜式','Slash']],
+    ]});
+    const fn=input(['函数','Function'],second.present?first.value:operand.value,{code:true});
+    const variable=input(['变量','Variable'],second.present?second.value:first.value,{code:true});
+    const other=input(['第二变量','Second variable'],partial?third.value:'',{code:true});
+    const degree=input(order.label,order.value,{code:true,placeholder:'1'});
+    const hasFunction=()=>['mixed','function'].includes(mode.control.value);
+    const mixed=()=>mode.control.value==='mixed';
+    function layout(){
+      fn.root.hidden=mode.control.value==='operator';
+      other.root.hidden=!mixed();
+      degree.root.hidden=mixed();
+    }
+    mode.control.onchange=layout;
+    layout();
+    form.append(columns(mode.root,style.root),fn.root,columns(variable.root,degree.root,other.root));
+    return [
+      {read:()=>style.control.value==='slash'?'':null},
+      {read:()=>mixed()?null:degree.control.value||(!order.value&&order.present?'':null)},
+      {read:()=>hasFunction()?fn.control.value:variable.control.value},
+      {read:()=>hasFunction()?variable.control.value:null},
+      ...(partial?[{read:()=>mixed()?other.control.value:null}]:[]),
+      {read:()=>mode.control.value==='apply'?fn.control.value:null},
+    ];
+  }
+  const sized=fields.some(field=>field.token);
+  let size,flags=[];
+  if(sized){
+    const count=fields.findIndex(field=>field.kind!=='s');
+    const tokens=fields.slice(0,count);
+    if(tokens.filter(field=>field.present).length>1)return null;
+    const key=field=>field.token??'*';
+    size=input(['定界符大小','Delimiter size'],tokens.find(field=>field.present)?.token??
+      (tokens[0].present?'*':''),{options:[['',['自动','Automatic']],...tokens.map(field=>[key(field),field.label])]});
+    flags=tokens.map(field=>({read:()=>size.control.value===key(field)?'':null}));
+    fields=fields.slice(count);
+    if(fields[0].kind==='m'){
+      const values=fields.map(field=>ordinary(field,field.label,{required:false}));
+      form.append(size.root,columns(...values.map(field=>field.root)));
+      return [...flags,...values];
+    }
+  }
+  if(!['qty','quantity','mqty','matrixquantity','smqty','smallmatrixquantity',
+    'grad','gradient','div','divergence','curl','laplacian'].includes(name))return null;
+  const matrix=fields[0].kind==='s',delimited=fields.slice(matrix?1:0);
+  if(delimited.filter(slot=>slot.present).length!==1)return null;
+  const current=delimited.find(field=>field.present);
+  const pair=field=>field.pair??'[]';
+  const delimiter=input(['定界符','Delimiters'],pair(current),{
+    options:delimited.map(field=>[pair(field),pair(field).split('').join(' … ')]),
+  });
+  const expression=input(matrix?['矩阵内容','Matrix entries']:['表达式','Expression'],current.value,{code:true,lines:matrix?4:2});
+  const readers=delimited.map(field=>({read:()=>delimiter.control.value===pair(field)?expression.control.value:null}));
+  if(matrix){
+    const star=input(fields[0].label,'',{type:'checkbox'});
+    star.control.checked=fields[0].present;
+    readers.unshift({read:()=>star.control.checked?'':null});
+    form.append(columns(delimiter.root,star.root));
+  }else form.append(size?columns(delimiter.root,size.root):delimiter.root);
+  form.append(expression.root);
+  return [...flags,...readers];
+}
+
 function argumentPanel(form,{definition,fields}){
+  if(definition.package==='physics'){
+    const controls=physicsPanel(form,definition,fields);
+    if(controls)return controls;
+  }
   if(definition.paired){
     const [auto,fixed,...expressions]=fields;
     const sizes=[['',['原始大小','Natural']],['*',['自动','Automatic']],
