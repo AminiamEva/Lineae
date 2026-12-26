@@ -1164,6 +1164,41 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await page.locator('.editor-dialog button[type=submit]').click();
     await page.waitForFunction(()=>document.querySelector('.ProseMirror ul')?.getAttribute('data-marker')==='◦');
 
+    await importSource(String.raw`\begin{enumerate}
+\setlength{\itemsep}{0.9em}
+\setlength{\parskip}{3pt}
+\item First item: $f(x)=x^2$.
+\item Second item.
+\end{enumerate}`);
+    await page.waitForFunction(()=>document.querySelectorAll('.ProseMirror ol li').length===2);
+    assert.equal(await paper.locator('pre[data-raw]').count(),0,'Kernel list lengths stay visually editable');
+    const literalList=await paper.locator('ol').evaluate(list=>{
+      const items=[...list.querySelectorAll(':scope > li')];
+      const style=getComputedStyle(list),itemStyle=getComputedStyle(items[0]);
+      return {
+        fontSize:parseFloat(itemStyle.fontSize),
+        itemsep:parseFloat(style.getPropertyValue('--list-itemsep'))||0,
+        parsep:parseFloat(style.getPropertyValue('--list-parsep'))||0,
+        gap:parseFloat(getComputedStyle(items[1]).marginBlockStart)||0,
+      };
+    });
+    assert.ok(Math.abs(literalList.itemsep-0.9*literalList.fontSize)<.6,
+      'Literal itemsep follows the XeLaTeX em length: '+JSON.stringify(literalList));
+    assert.ok(Math.abs(literalList.parsep-3*96/72.27)<.6,
+      'Literal parskip controls the effective paragraph glue');
+    assert.ok(Math.abs(literalList.gap-literalList.itemsep-literalList.parsep)<.6,
+      'Literal itemsep+parskip sets the item gap');
+    await paper.locator('ol li').first().click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' edited');
+    await page.waitForFunction(()=>document.querySelector('.ProseMirror ol li')?.textContent.includes('edited'));
+    await page.locator('[data-source-mode="source"]').click();
+    await page.locator('.tex-code .cm-content').waitFor();
+    const literalSource=await page.locator('.tex-code .cm-content').evaluate(el=>el.cmView.view.state.doc.toString());
+    assert.ok(literalSource.includes('\\setlength{\\itemsep}{0.9em}'),'Editing preserves the length declaration');
+    assert.ok(literalSource.includes('First item:')&&literalSource.includes('edited'),'Editing updates the list item');
+    await page.locator('[data-source-mode="body"]').click();
+
     await importSource('\\begin{itemize}\n\\item One\n\\item Two\n\\item Three\n\\end{itemize}');
     await paper.evaluate(element=>{
       const positions=[];element.editor.state.doc.descendants((node,position)=>{if(node.type.name==='listItem')positions.push(position);});

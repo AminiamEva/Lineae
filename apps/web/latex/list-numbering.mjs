@@ -1,4 +1,4 @@
-import {groupEnd, sourceStructure} from './source-structure.mjs';
+import {groupEnd, skipTrivia, sourceStructure} from './source-structure.mjs';
 import {listPackageConfiguration} from './packages.mjs';
 
 const stems='甲乙丙丁戊己庚辛壬癸';
@@ -298,6 +298,49 @@ const ADDITIVE_KEYS = new Set(['before','after','first']);
 const HORIZONTAL_KEYS = new Set([
   'labelindent','labelindent*','labelwidth','labelsep','labelsep*','leftmargin','itemindent','style',
 ]);
+const KERNEL_LIST_LENGTHS = new Set([
+  'labelwidth','labelsep','leftmargin','itemindent','rightmargin',
+  'listparindent','topsep','partopsep','itemsep','parsep','parskip',
+]);
+
+// Kernel list environments accept literal length assignments after \begin and
+// before the first \item. Keep them in the source-backed wrapper while recording
+// their standard kernel order separately from enumitem length keys.
+export function parseListLengthDeclarations(source) {
+  const options = [];
+  let cursor = 0;
+  for (;;) {
+    const start = skipTrivia(source, cursor);
+    const command = /^\\(setlength|addtolength)(?![A-Za-z@])/.exec(source.slice(start));
+    if (!command) break;
+    let target = skipTrivia(source, start + command[0].length);
+    let name = null, targetEnd = -1;
+    if (source[target] === '{') {
+      targetEnd = groupEnd(source, target);
+      if (targetEnd < 0) break;
+      name = /^\\([A-Za-z@]+)$/.exec(source.slice(target + 1, targetEnd - 1).trim())?.[1];
+    } else {
+      const control = /^\\([A-Za-z@]+)/.exec(source.slice(target));
+      if (!control) break;
+      name = control[1];
+      targetEnd = target + control[0].length;
+    }
+    if (!KERNEL_LIST_LENGTHS.has(name)) break;
+    const valueStart = skipTrivia(source, targetEnd);
+    if (source[valueStart] !== '{') break;
+    const valueEnd = groupEnd(source, valueStart);
+    if (valueEnd < 0) break;
+    options.push({
+      key: name,
+      value: source.slice(valueStart + 1, valueEnd - 1).trim(),
+      operation: command[1] === 'addtolength' ? 'add' : 'set',
+      kernel: true,
+      raw: source.slice(start, valueEnd),
+    });
+    cursor = valueEnd;
+  }
+  return {end: cursor, options};
+}
 
 function skipSpace(source, index = 0) {
   const pattern = /(?:\s+|%[^\r\n]*(?:\r\n|\r|\n|$))*/y;
@@ -742,8 +785,13 @@ function mergeLists(groups) {
 
 export function enumitemModel(options) {
   const list = options ?? [];
-  const model = modelFromOptions(mergeLists([list]));
-  model.lengthSteps = list
+  const kernelLengths = list.filter(option => option.kernel)
+    .map(option => ({key: option.key, value: option.value,
+      operation: option.operation === 'add' ? 'add' : 'set'}));
+  const regular = list.filter(option => !option.kernel);
+  const model = modelFromOptions(mergeLists([regular]));
+  model.kernelLengths = kernelLengths;
+  model.lengthSteps = regular
     .filter(option => HORIZONTAL_KEYS.has(option.key))
     .map(option => ({key: option.key, value: option.value}));
   return model;

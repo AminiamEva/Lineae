@@ -164,6 +164,13 @@ const primitives = [
   'TeX','LaTeX','LaTeXe',
 ];
 
+const lengthRegisterPrimitives = [
+  'parindent','parskip','baselineskip','lineskip','lineskiplimit','hsize','vsize','topskip','maxdepth',
+  'delimitershortfall','nulldelimiterspace','scriptspace','emergencystretch','abovedisplayskip',
+  'belowdisplayskip','abovedisplayshortskip','belowdisplayshortskip','hfuzz','vfuzz','mathsurround','tabskip',
+];
+const registerPattern = /\\(?:newskip|newdimen|newmuskip|newlength)\s*\{?\\([A-Za-z@]+)\}?/g;
+
 const commandPatterns = [
   /\\(?:def|gdef|edef|xdef|let|futurelet)\s*\\([A-Za-z@]+)/g,
   /\\(?:newcommand|renewcommand|providecommand|DeclareRobustCommand|DeclareMathOperator|DeclareTextCommand|DeclareTextSymbol|DeclareMathSymbol|DeclareMathDelimiter|DeclareMathAccent|DeclareMathRadical|DeclareOldFontCommand|DeclareFixedFont|DeclareTextFontCommand|DeclareTextAccent|DeclareTextCompositeCommand|DeclareMathAlphabet|DeclareSymbolFontAlphabet|SetMathAlphabet)\*?\s*\{?\\([A-Za-z@]+)/g,
@@ -193,6 +200,15 @@ function extract(text) {
   return {commands, environments};
 }
 
+function extractRegisters(text) {
+  const registers = new Set();
+  registerPattern.lastIndex = 0;
+  for (const match of text.matchAll(registerPattern)) {
+    if (!match[1].includes('@')) registers.add(match[1]);
+  }
+  return registers;
+}
+
 function readAll(paths) {
   const commands = new Set();
   const environments = new Set();
@@ -213,6 +229,12 @@ function sorted(set) {
 
 const kernel = readAll(files.kernel);
 for (const name of primitives) kernel.commands.add(name);
+const kernelRegisters = new Set(lengthRegisterPrimitives);
+for (const relative of files.kernel) {
+  const path = join(texRoot, relative);
+  if (!existsSync(path)) continue;
+  for (const name of extractRegisters(readFileSync(path, 'utf8'))) kernelRegisters.add(name);
+}
 
 const classEntries = {};
 for (const [name, paths] of Object.entries(files.classes)) {
@@ -241,6 +263,7 @@ const output = `// Command and environment names transcribed from a local TeX tr
 // Kernel and class files are LPPL; this module stores language facts only.
 
 export const KERNEL_COMMANDS = ${JSON.stringify(sorted(kernel.commands))};
+export const KERNEL_LENGTH_REGISTERS = ${JSON.stringify(sorted(kernelRegisters))};
 export const KERNEL_ENVIRONMENTS_FROM_TEX = ${JSON.stringify(sorted(kernel.environments))};
 export const CLASS_COMMANDS = ${JSON.stringify(Object.fromEntries(Object.entries(classEntries).map(([name, entry]) => [name, {complete: entry.complete, commands: entry.commands, environments: entry.environments}])))};
 export const PACKAGE_COMMANDS = ${JSON.stringify(Object.fromEntries(Object.entries(packageEntries).map(([name, entry]) => [name, {complete: entry.complete, commands: entry.commands, environments: entry.environments}])))};
