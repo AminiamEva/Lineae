@@ -415,6 +415,13 @@ source position. A forced placement [H] or a paragraph boundary keeps blocks sep
 
 ### 6.1 Insertion and node attributes
 
+- A complete standalone static macro call that expands within the text macro
+  budget to a verified figure of image subfigures shows a read-only group.
+  A leading comment on the definition's opening line is allowed. The group
+  participates in numbering and references. Double-click edits the original
+  arguments, including the caption and image paths. Save, undo and redo keep
+  the macro call. Incomplete arguments never consume a following block.
+
 - Insert image via ribbon `Figure`, command `includegraphics`, drag/drop, or
   file picker. Inserted images default to centered, `0.48\textwidth`,
   `figure: false`, caption disabled, `path` set, unless the user picks a

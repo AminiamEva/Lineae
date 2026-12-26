@@ -1197,6 +1197,38 @@ async function verifySelectionGeometry(page, paper, importSource) {
     const literalSource=await page.locator('.tex-code .cm-content').evaluate(el=>el.cmView.view.state.doc.toString());
     assert.ok(literalSource.includes('\\setlength{\\itemsep}{0.9em}'),'Editing preserves the length declaration');
     assert.ok(literalSource.includes('First item:')&&literalSource.includes('edited'),'Editing updates the list item');
+    const listSource=['\\documentclass{article}','\\begin{document}','','\\begin{enumerate}',
+      '\\setlength{\\itemsep}{0.9em}','\\item First item:iuiu ','','\\item Second item: iuiuiu ',
+      '','\\end{enumerate}','','\\end{document}'].join('\n');
+    const sourceEditor=page.locator('.tex-code .cm-content');
+    await sourceEditor.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.insertText(listSource);
+    await page.locator('[data-source-mode="body"]').click();
+    await paper.locator('ol li p').last().click();
+    await page.keyboard.press(richLineEnd);
+    await page.keyboard.press('Enter');
+    assert.equal(await paper.locator('ol li').count(),3);
+    await page.keyboard.press('Enter');
+    assert.equal(await paper.locator('ol li').count(),2);
+    assert.equal(await paper.evaluate(el=>el.editor.state.selection.$from.depth),1);
+    const refused=page.locator('#status:visible').filter({hasText:/round-trip|无损回写/});
+    assert.equal(await refused.count(),0);
+    await page.keyboard.insertText('正文');
+    assert.equal(await paper.locator(':scope > p').last().innerText(),'正文');
+    assert.equal(await refused.count(),0);
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.keyboard.press('Enter');
+    assert.equal(await paper.locator(':scope > p').count(),2,'The paragraph after the list can split independently');
+    await page.keyboard.insertText('Tail');
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    assert.equal(await paper.locator(':scope > p').last().innerText(),'Tail');
+    assert.equal(await refused.count(),0);
+    await page.locator('[data-source-mode="source"]').click();
+    const listDraft=await sourceEditor.evaluate(el=>el.cmView.view.state.doc.toString());
+    assert.ok(listDraft.startsWith(listSource.slice(0,listSource.indexOf('\\end{document}'))));
+    assert.match(listDraft,/\\end\{enumerate\}\s+\\strut\{\}\\par\s+Tail\s+\\end\{document\}/);
     await page.locator('[data-source-mode="body"]').click();
 
     await importSource('\\begin{itemize}\n\\item One\n\\item Two\n\\item Three\n\\end{itemize}');
