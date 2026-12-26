@@ -107,11 +107,18 @@ const server=createServer(async(req,res)=>{
     await start.locator('[data-start-action=library]').click();
     assert.equal(await start.locator('h1').textContent(),'Template library');
     await templates.first().waitFor();
-    const badgeFor=id=>start.locator('[data-template-id="'+id+'"] .start-caption small .start-official-class');
+    const badgeFor=id=>start.locator('[data-template-id="'+id+'"] .start-caption .start-official-class');
     for(const [id,cls] of [['elsevier-journal-en','elsarticle'],['ieee-journal-en','IEEEtran']]){
       const badge=badgeFor(id);
       assert.equal(await badge.textContent(),'Official class');
       assert.equal(await badge.getAttribute('title'),cls);
+      assert.ok(await badge.evaluate(el=>{
+        const name=el.parentElement.querySelector('.start-tile-name').getBoundingClientRect();
+        const lang=el.parentElement.querySelector('small').getBoundingClientRect();
+        const tag=el.getBoundingClientRect();
+        return name.right<=lang.left && lang.top<name.bottom && lang.bottom>name.top &&
+          tag.top>=Math.max(name.bottom,lang.bottom) && Math.abs(tag.left-name.left)<1;
+      }),id+' keeps the language next to the title and the badge below it on the left');
     }
     assert.equal(await badgeFor('academic-paper-zh').count(),0);
     for(const scheme of ['dark','light']){

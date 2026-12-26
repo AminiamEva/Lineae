@@ -841,6 +841,8 @@ async function verifyMacStartupCaption(browser,url){
     ['A','B'].map(id=>({id,name:id+'.tex',path:'/docs/'+id+'/'+id+'.tex',date:Date.now()})))));
   await launchAction('recent').click();
   await launchAction('favorite-0').click();
+  await launchAction('favorite-0').hover();
+  assert.equal(await launchAction('favorite-0').evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
   await launchAction('favorites').click();
   assert.deepEqual(await startDialog.locator('.start-recent-name').allTextContents(),['A.tex']);
   await launchAction('open-nav').click();
