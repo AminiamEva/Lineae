@@ -73,6 +73,12 @@ function displayGapChange(block,nodes,text){
   const eol=eolAt(text,block.from),prefix=block.emptyPrefix??'',suffix=block.emptySuffix??'';
   let from=block.from;
   const before=text.slice(0,from);
+  // At the document trailer the display needs its own line, not another
+  // empty paragraph on either side. Reuse the existing line ending.
+  if(text.startsWith('\\end{document}',block.to)){
+    const insert=(before.endsWith(eol)?'':eol)+displayBlockBody(meaningful[0],eol)+eol;
+    return [{from,to:block.to,insert}];
+  }
   if(!prefix&&before.endsWith(eol+eol)&&!before.slice(0,-eol.length*2).trimEnd().endsWith('\\par')){
     from-=eol.length;
   }

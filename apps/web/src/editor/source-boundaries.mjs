@@ -36,7 +36,9 @@ export function includeEmptyParagraphs(blocks,index,parsed,text,doc) {
   // A trailing typing line isn't part of a preceding figure, table,
   // column section or other closed block. Let sourceProjection assign
   // it an independent insertion point, even for a protected predecessor.
-  if(doc.content[index-1]?.type!=='paragraph'||!owner?.editable)return index;
+  // Editable displays, like prose, already map their trailing caret
+  // through the existing mixed-block writer (including equation labels).
+  if(!owner?.editable||!['paragraph','mathBlock'].includes(doc.content[index-1]?.type))return index;
   owner.count += tail.length;
   owner.snapshot = JSON.stringify(doc.content.slice(owner.index,owner.index + owner.count));
   return doc.content.length;

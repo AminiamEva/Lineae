@@ -293,7 +293,7 @@ test('a display on the trailing typing line never replaces the preceding block',
     const [{from,to,insert}]=result.changes;
     assert.equal(from,to);
     assert.ok(from>=text.indexOf(raw)+raw.length);
-    assert.equal(insert.trim(),'\\[\r\nx\r\n\\]');
+    assert.equal(insert,'\\[\r\nx\r\n\\]\r\n');
     assert.equal(result.draft.slice(0,from)+result.draft.slice(from+insert.length),text);
     assert.equal(doc(result.draft).content.at(-1).type,'mathBlock');
   }
