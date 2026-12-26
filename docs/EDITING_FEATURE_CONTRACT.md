@@ -249,7 +249,11 @@ surface.
 - Page setup uses the last literal geometry option affecting each margin. A
   later uniform margin replaces earlier side-specific values in both engines.
   Literal page length assignments after the final geometry setup determine the
-  text height and the position of body and footer relative to the header.
+  text dimensions and the position of body and footer relative to the header.
+  For `fullpage`, resolve class flags, forwarded options before the first
+  load and explicit flags in order. The inspector and the page share the
+  same text rectangle for stock classes, including the space reserved for
+  running heads and page numbers.
 - On both web profiles, the first generated `\lipsum` line starts at the
   ordinary text position with the same indentation, including `\noindent`.
   The command remains one source-backed editing atom.

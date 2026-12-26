@@ -35,6 +35,8 @@ Open Modules → Packages and select a loaded package. Load options affect the e
 
 The load options for `amsmath`, `physics`, `fullpage`, `ulem`, `graphics`, `graphicx`, `pdfpages`, `units`, `nicefrac`, `esint` and `eucal` have selectors for mutually exclusive flags. Default removes the explicit flag. If the document contains conflicting choices, both remain visible in the editable rows.
 
+`fullpage` 1.1 has two margin settings (`in`, `cm`) and four page styles (`plain`, `empty`, `headings`, `myheadings`). [Page layout tests](../tests/geometry-and-environments.test.mjs) cover the default and all combinations on article pages, forwarded options and selected book and report layouts. Package options apply at the first load. Later explicit register assignments can change the text area.
+
 | Package | Preamble command | Controls |
 | --- | --- | --- |
 | `polynom` | `\polyset` | Polynomial division and Horner schemes |
