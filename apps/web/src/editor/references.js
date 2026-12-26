@@ -1045,10 +1045,12 @@ export const Ref = Node.create({
           return;
         }
         target=collect().find(item=>item.key===node.attrs.key)??null;
-        if(target&&!target.external)target.page=pageInfoAt(editor,target.position)?.text??null;
         const number = target?.number ?? null;
         const page=command==='pageref';
-        const pageText=target?.page??null;
+        // Ordinary references use the counter alone. Reading the target's
+        // rectangle between ref updates forces a layout for every label.
+        const pageText=page && target && !target.external
+          ? pageInfoAt(editor,target.position)?.text??null : target?.page??null;
         const subText=target?.subRef??target?.subNumber??null;
         dom.dataset.referenceAnchor=target?.anchor??'';
         dom.dataset.referenceState=target?.ambiguous?'ambiguous':!target?'missing':page?(pageText?'resolved':'page-unavailable'):

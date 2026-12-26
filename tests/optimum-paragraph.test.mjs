@@ -16,6 +16,15 @@ test('a forced break can restore the first-line width for the next source line',
  const plan=optimumParagraph(items,(line,afterForced)=>line===0||afterForced?60:35);
  assert.ok(plan);assert.equal(plan.lines[0].width,60);assert.equal(plan.lines[1].width,60);assert.equal(plan.lines[2].width,35);
 });
+test('a near tie uses TeX integer badness regardless of the overfull fallback',()=>{
+ const items=[3.6,3.1,6.6,5.7,5.8,3.1,7.7].flatMap(width=>[box(width),{type:'glue',width:3,stretch:1.75,shrink:1.25}]);
+ items.pop();
+ items.push(...end());
+ for(const texFinalPass of [false,true]){
+   const plan=optimumParagraph(items,40,{texFinalPass});
+   assert.deepEqual(plan.lines.map(({end,badness})=>[end,badness]),[[9,9],[14,0]]);
+ }
+});
 test('nonbreaking boxes do not silently use greedy wrapping',()=>{
  assert.equal(optimumParagraph([box(100),...end()],30),null);
 });

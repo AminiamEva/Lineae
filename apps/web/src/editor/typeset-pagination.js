@@ -764,6 +764,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   let frame = 0;
   let profile = engineProfile.documentStyle();
   let displayFrame = null;
+  let shipoutPaper = null;
   let furniture = readPageFurniture();
   let overlayProfile = readOverlayProfile('');
   let layoutBody = '';
@@ -854,6 +855,11 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     }
     if(transaction.selectionSet)scheduleSheetWindow();
     if(!transaction.docChanged)return;
+    if(shipoutPaper){
+      shipoutPaper=null;
+      applyFrame();
+      repaginate();
+    }
     docRevision++;
     const interrupted=projection?.waiting;
     const unpublished=pendingPages?.position;
@@ -1573,9 +1579,11 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const pxOrEmpty = value => Number.isFinite(value) ? px(value) : '';
     // Keep the physical text block wide enough for both columns and page furniture.
     const contentWidth = layout.paper === null || mode === 'flow' || layout.twocolumn ? layout.textWidth : layout.columnWidth;
-    const width = layout.paper === null ? layout.textWidth + layout.leftMargin + layout.rightMargin : layout.paperWidth;
-    const height = layout.paper === null ? layout.textHeight + 2 * layout.topMargin : layout.paperHeight;
-    const bottom = layout.paper === null ? layout.topMargin : layout.paperHeight - layout.topMargin - layout.textHeight;
+    // Preserve the class text block and its origin. A different MediaBox
+    // changes the space outside it, not the width available for line breaks.
+    const width = shipoutPaper?.width ?? (layout.paper === null ? layout.textWidth + layout.leftMargin + layout.rightMargin : layout.paperWidth);
+    const height = shipoutPaper?.height ?? (layout.paper === null ? layout.textHeight + 2 * layout.topMargin : layout.paperHeight);
+    const bottom = height - layout.topMargin - layout.textHeight;
     const footerBaseline = geometryFrame ? (geometry.bottom-geometry.footSkip)/65536
       : Number.isFinite(layout.footSkip) ? bottom - layout.footSkip : NaN;
     const headHeight = geometryFrame ? geometry.headHeight/65536 : layout.headHeight;
@@ -3272,29 +3280,41 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       });
     }
     for(const element of editable.querySelectorAll('[data-opaque-positioned]'))element.removeAttribute('data-opaque-positioned');
-    if(kernelLayout && editable.querySelector('[data-opaque-status]') &&
+    if(kernelLayout && editable.querySelector('[data-opaque-status],[data-latex-environment="appendices"]') &&
       !editable.querySelector('[data-project-region]')){
       const boxes=articleAppendicesBoxes(paragraphPreamble,layoutBody);
-      const first=children[0];
-      if(boxes?.length===children.length && first){
+      // Pagination flattens editable environments to their inner lines.
+      // The source boxes still correspond to direct document children.
+      const owners=[...editable.children];
+      const first=owners[0];
+      if(boxes?.length===owners.length && first){
         const style=getComputedStyle(first);
         const baseline=parseFloat(style.lineHeight);
         const em=parseFloat(style.fontSize);
         const px=96/72.27;
         const topAdjustment=em-lineBoxAscent(first);
         const matches=boxes.every((box,index)=>{
-          const element=children[index];
-          return box.paragraphs.every(text=>(text.length+2)*em<element.clientWidth) && (box.raw
-            ? element.hasAttribute('data-raw') && JSON.parse(element.dataset.rawSource).trim().replace(/\r\n/g,'\n')===box.raw.replace(/\r\n/g,'\n')
-            : element.tagName==='P' && element.textContent.trim()===box.paragraphs[0] &&
-              element.getBoundingClientRect().height/zoom<=baseline+.1);
+          const element=owners[index];
+          if(!box.paragraphs.every(text=>(text.length+2)*em<element.clientWidth))return false;
+          const plain=(node,text)=>node?.tagName==='P' && node.textContent.trim()===text &&
+            node.getBoundingClientRect().height/zoom<=baseline+.1;
+          if(!box.raw)return plain(element,box.paragraphs[0]);
+          const expected=box.raw.replace(/\r\n/g,'\n');
+          if(element.hasAttribute('data-raw'))
+            return JSON.parse(element.dataset.rawSource).trim().replace(/\r\n/g,'\n')===expected;
+          return element.dataset.latexEnvironment==='appendices' &&
+            JSON.parse(element.dataset.environmentSource).source.trim().replace(/\r\n/g,'\n')===expected &&
+            element.childElementCount===box.paragraphs.length &&
+            box.paragraphs.every((text,i)=>plain(element.children[i],text));
         });
         const end=topAdjustment+boxes.reduce((height,box)=>height+baseline*box.paragraphs.length+box.space*px,0);
         if(matches && end<=bodyHeight){
           boxes.forEach((box,index)=>{
-            const selector='.document-page .ProseMirror > '+blockSelectors[index];
-            if(box.raw){
-              children[index].setAttribute('data-opaque-positioned','');
+            const selector='.document-page .ProseMirror > :nth-child('+(index+1)+')';
+            if(box.raw && owners[index].dataset.latexEnvironment==='appendices'){
+              baseRules.push(selector+'{padding-block-start:'+(box.space*px)+'px}');
+            }else if(box.raw){
+              owners[index].setAttribute('data-opaque-positioned','');
               baseRules.push(selector+'{height:'+(baseline*box.paragraphs.length+box.space*px)+'px;--appendices-space:'+(box.space*px)+'px}');
             }else if(box.space || index===0){
               baseRules.push(selector+'{margin-block-start:'+(box.space*px+(index===0?topAdjustment:0))+'px}');
@@ -3933,9 +3953,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       // A probe inserts a DOM node and forces layout between geometry reads.
       block.lines = element.tagName === 'P' ? paragraphLines(editor, element, block, pageRect, zoom,
         lineInitial.loaded || Boolean(element.querySelector('.marginnote-node'))) : null;
-      if(movableWrap&&block.lines&&element.matches('p')){
-        // The shared line scanner starts at the glyph bounds. A wrap
-        // candidate and the TeX page head both need the line box baseline.
+      if((movableWrap||doubleColumn)&&block.lines&&element.matches('p')){
+        // Glyph bounds start above the line box. Charging that extra height
+        // once per paragraph pushes later baselines down the column.
         const offset=block.top-block.lines[0].top;
         for(const line of block.lines)line.top+=offset;
         const last=block.lines.at(-1);
@@ -4447,6 +4467,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             minimumRemaining:lineIndex===0?block.fullwidth?.minimum:0,
             reserveBottom:block.fullwidth&&lineIndex>0&&lineIndex<block.lines.length-1?block.fullwidth.splitBottom:0,
             forceBreak: lineIndex === 0 && block.forceBreak,
+            nativePageStart:lineIndex>0 && !doubleColumn && !movableWrap
+              ? paragraphLayout.nativePageStart(line.position) : undefined,
             keepWithNext: block.tabbing?line.keepWithNext:block.list
               ? Boolean(line.keepWithNext) || (!lastLine && line.itemEnd && itemPenalty>=10000) ||
                 (lastLine && endPenalty>=10000)
@@ -6469,10 +6491,23 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
 
   return {
     reconcileProse(doc,frame,pages) {
-      if(paragraphLayout.reconcileProse(doc,frame,pages))repaginate();
+      if(doc && (doc!==editor.state.doc || editor.view.composing || engineProfile.engine!=='lualatex'))return;
+      const sheet=frame?.paper,layout=profile?.pageLayout;
+      const next=sheet && layout && profile.paragraphContext?.frame==='class' &&
+        !layout.twoside && sheet.width>=layout.leftMargin+layout.textWidth &&
+        sheet.height>=layout.topMargin+layout.textHeight &&
+        (Math.abs(sheet.width-layout.paperWidth)>.01 || Math.abs(sheet.height-layout.paperHeight)>.01)
+        ? sheet : null;
+      const resized=shipoutPaper?.width!==next?.width || shipoutPaper?.height!==next?.height;
+      if(resized){
+        shipoutPaper=next;
+        applyFrame();
+      }
+      if(paragraphLayout.reconcileProse(doc,frame,pages) || resized)repaginate();
     },
     setEngine(next) {
       if(typeof next==='string')next=getTypesettingProfile(next);
+      shipoutPaper=null;
       paragraphLayout.setProfile(next);
       if (next) {
         engineProfile=next;
@@ -6481,6 +6516,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       repaginate();
     },
     update(preamble, body = '') {
+      shipoutPaper=null;
       const capture = name => page.style.getPropertyValue(name);
       const nextFrame = {
         'page-width': capture('--page-width'),

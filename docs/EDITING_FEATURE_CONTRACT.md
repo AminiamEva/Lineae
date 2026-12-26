@@ -201,6 +201,17 @@ surface.
 
 ## 4. Paragraph and block operations
 
+- A complete, current LuaLaTeX result can correct breaks in the same
+  editable paragraph. A formula occupies one editor position only when
+  both of its native math boundaries lie on the same line and the entire
+  paragraph matches. MathLive continues to own the focused formula.
+- A verified line may advance to the next physical sheet when the preceding
+  sheet still matches. A uniform, converged shipout can also correct the
+  outer paper dimensions of a one-sided class without changing its text
+  block. Warm or stale results cannot resize the paper or force a page.
+- In an ordinary single-page article, the existing appendix spacing model
+  applies to matching editable appendix paragraphs as well as retained Raw
+  blocks. A skip too large for that model keeps the source accessible.
 - Paragraph alignment: left / center / right / justify. Unspecified paragraphs
   use LaTeX's default justification and the Home toolbar shows Justify active.
   Center/right paragraphs with the caret at offset 0 convert back to left on
@@ -443,6 +454,9 @@ source position. A forced placement [H] or a paragraph boundary keeps blocks sep
   Text before the chosen start keeps its full width. A box still pending at
   the end of the document is placed after the text. The editable figure and
   its authored placement stay at their original source position.
+- A caption shipped with a wrapped image can share a native row with
+  body text. Only the verified body text contributes to paragraph breaks.
+  Predictive left-side indentation remains in effect for movable figures.
 - An ordinary figure containing only a caption and optional alignment or label
   uses the same float placement, numbering and caption editor. Its source
   retains the environment, comments, short caption and label. Image controls

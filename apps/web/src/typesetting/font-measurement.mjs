@@ -508,7 +508,10 @@ export function createFontMeasurement(context, fontFaces = [], document = null) 
       Object.assign(probe.style,{font,fontFeatureSettings,fontKerning,fontVariantLigatures,fontVariationSettings,textRendering:probeRendering});
       // LayoutUnit rounds to 1/64 CSS px. Retain subpixel OpenType advances
       // before summing many shaped fragments at the target optical size.
-      const scale = fontVariationSettings === 'normal' && fixedLatinFace ? 64 : 1;
+      // Lua also requests explicit shaping features for the bundled default
+      // face. A rounded space repeated across a whole line changes its fit.
+      const roman = fixedLatinFace || /^["']?Latin Modern Roman["']?(?:,|$)/i.test(style.fontFamily);
+      const scale = fontVariationSettings === 'normal' && roman && parseFloat(style.fontSize)>0 ? 64 : 1;
       if (scale !== 1) probe.style.fontSize = (parseFloat(style.fontSize)*scale) + 'px';
       // The explicit breakable-word wrapper has no inter-grapheme shaping.
       // Measure a run at the same optical size so quantizing one DOM box
