@@ -2037,6 +2037,7 @@ mod tests {
             "\\pdfvariable horigin=24pt\\pdfvariable vorigin=36pt\\relax\n",
             "\\noindent\\rule{17pt}{11pt}\\par\\newpage\n",
             "\\pdfvariable horigin=48pt\\pdfvariable vorigin=54pt\\relax\n",
+            "\\pagewidth=0pt\\pageheight=0pt\\relax\n",
             "\\noindent\\rule{17pt}{11pt}\\par\n\\end{document}\n",
         );
         let session = Session::create(source).unwrap();
@@ -2056,6 +2057,14 @@ mod tests {
         let (first_x, first_y) = rule_origin(&pages[0]);
         let (second_x, second_y) = rule_origin(&pages[1]);
         assert_eq!((second_x - first_x, second_y - first_y), (24 * 65536, 18 * 65536));
+        let dl = &pages[1]["dl"];
+        // Automatic paper uses the page offsets (one inch), even when
+        // the PDF origin is explicitly different on this sheet.
+        let border = 2 * 4_736_287;
+        let width = dl["width"].as_i64().unwrap();
+        let height = dl["height"].as_i64().unwrap() + dl["depth"].as_i64().unwrap();
+        assert_eq!(dl["page_width"], width + border);
+        assert_eq!(dl["page_height"], height + border);
         session.terminate();
     }
 

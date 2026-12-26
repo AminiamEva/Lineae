@@ -13,7 +13,7 @@ diff --git a/tex/rtex-dl.lua b/tex/rtex-dl.lua
  function M.page_binary(boxnode, attr_par, attr_line, page_no, opts)
    local box = todirect(boxnode)
    opts.attr_par, opts.attr_line = attr_par, attr_line
-@@ -304,7 +304,7 @@
+@@ -304,10 +304,22 @@
    local st = new_state_bin(opts)
 -  local one_inch = 4736286  -- 72.27pt in sp
 -  local ox = one_inch + tex.hoffset
@@ -24,6 +24,23 @@ diff --git a/tex/rtex-dl.lua b/tex/rtex-dl.lua
    local w, h, d = getwhd(box)
    vlist_out(st, box, ox, oy)
    for k, v in pairs(opts.flags or {}) do st.flags[k] = v end
+-  local ph = tex.pageheight
+-  return finish_binary(st, 1, w, h, d, page_no, tex.pagewidth, ph, ox, oy, opts.images), st.pics, ph
++  local pw, ph = tex.pagewidth, tex.pageheight
++  -- LuaTeX sizes an automatic axis from the shipped box and page offsets.
++  -- PDF drawing origins can differ from these offsets.
++  if pw <= 0 or ph <= 0 then
++    local dir = tex.pagedir
++    local vertical = dir == "LTL" or dir == "RTT"
++    local right = dir == "TRT" or dir == "RTT"
++    if pw <= 0 then
++      local inset = right and tex.pagerightoffset or tex.pageleftoffset
++      pw = (vertical and h + d or w) + 2 * inset
++    end
++    if ph <= 0 then ph = (vertical and w or h + d) + 2 * tex.pagetopoffset end
++  end
++  return finish_binary(st, 1, w, h, d, page_no, pw, ph, ox, oy, opts.images), st.pics, ph
+ end
 diff --git a/tex/rtex-capture.lua b/tex/rtex-capture.lua
 --- a/tex/rtex-capture.lua
 +++ b/tex/rtex-capture.lua
