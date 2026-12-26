@@ -638,9 +638,9 @@ export function serialize(node, options) {
     case 'tableRow': return (node.content??[]).map(cell => serialize(cell)).join(' & ') + ' \\\\\n';
     case 'tableCell':
     case 'tableHeader': {
-      // A literal blank line inside an l/c/r column ends the alignment.
-      // Keep paragraph breaks local to the cell, including empty rows.
-      const body=node.content?.length>1&&node.content.every(child=>child.type==='paragraph')
+      // TeX ignores a paragraph separator in a restricted column. A
+      // typed line break needs a stack, a structural cell merge does not.
+      const body=options?.stackCell && node.content?.length>1&&node.content.every(child=>child.type==='paragraph')
         ? '\\shortstack{'+node.content.map((child,index,children)=>
           '\\strut{}'+canonicalChild(node,child,index,children,options).trimEnd()).join('\\\\')+'}'
         : content.trim();

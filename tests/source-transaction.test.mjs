@@ -215,6 +215,13 @@ test('a split in a tabular cell survives reimport, typing and joining',()=>{
   const after=doc(source);
   const cell=after.content[0].content[0].content[0];
   cell.content=['H','','ello'].map(value=>({type:'paragraph',content:value?[{type:'text',text:value,marks:[]}]:[]}));
+  const pair=structuredClone(after);
+  pair.content[0].content[0].content[0].content.splice(1,1);
+  const split=prepareSourceTransaction(sourceProjection(source,doc(source)),pair);
+  assert.equal(split?.draft,source.replace('Hello','\\shortstack{\\strut{}H\\\\\\strut{}ello}'));
+  const merged=source.replace('Hello','H\n\nello');
+  const editedMerge=merged.replace('ello','ello!');
+  assert.equal(prepareSourceTransaction(sourceProjection(merged,doc(merged)),doc(editedMerge))?.draft,editedMerge);
   const result=prepareSourceTransaction(sourceProjection(source,doc(source)),after);
   assert.equal(result?.draft,source.replace('Hello','\\shortstack{\\strut{}H\\\\\\strut{}\\\\\\strut{}ello}'));
   assert.deepEqual(doc(result.draft),after);

@@ -1412,8 +1412,8 @@ export function richSourceChanges(projection, doc, {editProse=false,transaction}
       ?paragraphWrapperChanges(block,previous[0],nodes[0]):null;
     const grouped=editProse&&nodes.length>1
       ? groupedProseChanges(block,previous,nodes) : null;
-    const patch = typed ?? prose ?? grouped ?? style ?? structuredChanges(block,previous,nodes) ?? inlineMathRemovalChanges(block,nodes) ?? mathBodyChanges(block,nodes) ?? patchPlainTabular(block,nodes) ?? (block.editable ? patchBlock(block,nodes) :
-      headingTextChanges(block,nodes)??commentProseChanges(block,nodes)??inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??plainTableChanges(block,nodes)??tableFloatAttrChanges(block,nodes)??tikzFigureChanges(block,nodes)??
+    const patch = typed ?? prose ?? grouped ?? style ?? structuredChanges(block,previous,nodes) ?? inlineMathRemovalChanges(block,nodes) ?? mathBodyChanges(block,nodes) ?? plainTableChanges(block,nodes) ?? patchPlainTabular(block,nodes) ?? (block.editable ? patchBlock(block,nodes) :
+      headingTextChanges(block,nodes)??commentProseChanges(block,nodes)??inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??tableFloatAttrChanges(block,nodes)??tikzFigureChanges(block,nodes)??
       theoremParagraphChanges(block,nodes)??containerProseChanges(block,nodes)??patchIsolatedTables(block,nodes));
     if (!patch) return null;
     changes.push(...patch);
@@ -1780,6 +1780,7 @@ function tikzFigureChanges(block,nodes) {
 }
 
 function plainTableChanges(block,nodes) {
+  if(nodes[0]?.type!=='table')return null;
   const previous=JSON.parse(block.snapshot);
   const [before]=previous,[after]=nodes;
   if(before?.type!=='table'||after?.type!=='table'||nodes.length!==previous.length)return null;
@@ -1818,12 +1819,15 @@ function plainTableChanges(block,nodes) {
     const tabular=before.attrs.atomicTabular||before.attrs.floatSource?.tabularLength;
     if(tabular && (oldCell?.content?.length>1||nextCell?.content?.length>1) &&
        oldCell?.content?.every(n=>n.type==='paragraph')&&nextCell?.content?.every(n=>n.type==='paragraph')&&
-       serialize(oldCell)===text){
-      const replacement=serialize(nextCell);
+       serialize(oldCell,{stackCell:text.startsWith('\\shortstack{')})===text){
+      // A local split owns only this cell. Preserve the physical paragraphs
+      // of an existing merge when editing its text or splitting the span.
+      const options={stackCell:text.startsWith('\\shortstack{')||nextCell.content.length>oldCell.content.length};
+      const replacement=serialize(nextCell,options);
       const candidate=block.raw.slice(0,offset)+replacement+block.raw.slice(offset+text.length);
       const [table]=importBlocks(candidate,blockOptions(block));
       const cell=table?.content?.[row]?.content?.[column];
-      if(!cell||cell.content?.length!==nextCell.content.length||serialize(cell)!==replacement)return null;
+      if(!cell||cell.content?.length!==nextCell.content.length||serialize(cell,options)!==replacement)return null;
       patches.push(...minimalChange(text,replacement,at));
       restored[0].content[row].content[column].content=oldCell.content;
       continue;
