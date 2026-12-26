@@ -1,3 +1,4 @@
+import {proseInput} from './prose-input.js';
 import { DOMSerializer } from '@tiptap/pm/model';
 import { enterEmptyOperatorBody } from './math-node.js';
 
@@ -113,7 +114,9 @@ export function createClipboard(editor,{getField = () => null, getSource = () =>
     const content = [];
     lines.forEach((line,index) => {
       if (index) content.push({type:'hardBreak'});
-      if (line) content.push({type:'text',text:line});
+      if (!line) return;
+      if(editor.state.selection.$from.parent.type.spec.code)content.push({type:'text',text:line});
+      else for(const part of proseInput(editor.schema,line))content.push(part.toJSON());
     });
     if (content.length) pasteContent(content);
   }

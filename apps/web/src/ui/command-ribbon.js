@@ -12,8 +12,12 @@ function groupCommands(panel, definitions, primary, extra = []) {
     id, zh, en, iconName, keys, controls: [],
   }));
   for (const control of [...panel.children]) {
-    const key = control.dataset.en ?? control.dataset.sourceAction;
+    const key = control.dataset.symbolGroup ?? control.dataset.en ?? control.dataset.sourceAction;
     (groups.find(group => group.keys.includes(key)) ?? groups[0]).controls.push(control);
+  }
+  for(const {keys,controls} of groups) {
+    const rank=control=>keys.indexOf(control.dataset.symbolGroup??control.dataset.en??control.dataset.sourceAction);
+    controls.sort((a,b)=>rank(a)-rank(b));
   }
   const sections = [...groups.map(({controls, ...group}) => ({...group, body:commandBody(controls)})),...extra];
   const priority = sections.filter(group => group.id !== primary).reverse().map(group => group.id);
@@ -27,7 +31,7 @@ export function installCommandRibbons({insert, format, reference, math, table, t
     ['insert-illustration','插图','Illustrations','image',['Figure','Subfigure','TikZ','CircuiTikZ']],
     ['insert-text','文字与列表','Text & lists','numberedList',['Code block','itemize','enumerate']],
     ['insert-equation','公式','Equations','equation',['$','$$']],
-    ['insert-theorems','定理与证明','Theorems & proofs','booktabs',['Theorem','Proof','Definition','Lemma']],
+    ['insert-theorems','定理与证明','Theorems & proofs','theorem',['Theorem','Proof','Definition','Lemma']],
   ], 'insert-page');
 
   groupCommands(format, [
@@ -45,12 +49,12 @@ export function installCommandRibbons({insert, format, reference, math, table, t
   ], 'reference-links');
 
   groupCommands(math, [
-    ['math-equations','公式','Equations','equation',['$','$$','equation','equation label']],
     ['math-structures','公式结构','Structures','frac',['frac','sqrt','ⁿ√','\\left','\\right','Literal fence','matrix','cases']],
-    ['math-operators','运算符','Operators','sum',['sum','int','\\prod','\\iint','\\iiint','\\oint','\\oiint']],
+    ['math-equations','公式','Equations','equation',['$','$$','equation','equation label','Math line break','Exit formula']],
     ['math-alignment','对齐环境','Alignment','align',['align','align*','gather','multline']],
-    ['math-alphabets','数学字体与样式','Math fonts & style','font',['mathbb','mathcal','mathscr','mathfrak','Display style']],
-    ['math-edit','编辑','Editing','paragraph',['Math line break','Exit formula']],
+    ['math-operators','运算符','Operators','sum',['sum','int','\\prod','\\iint','\\iiint','\\oint','\\oiint']],
+    ['math-symbols','常用符号','Symbols','symbols',['symbols']],
+    ['math-alphabets','希腊字母与数学字体','Greek & math fonts','font',['greek','mathbb','mathcal','mathscr','mathfrak','Display style']],
   ], 'math-structures');
 
   groupCommands(table, [

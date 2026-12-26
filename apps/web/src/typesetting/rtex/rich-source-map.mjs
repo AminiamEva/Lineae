@@ -78,7 +78,7 @@ export function richSourceMap(view, {path, source, projection, composition, pref
     doc.forEach((node, offset, i) => {
       const list=['orderedList','bulletList','descriptionList'].includes(node.type.name);
       const theorem=node.type.name==='theoremBlock';
-      if (!list && !theorem && !['paragraph','heading','mathBlock','table','raw'].includes(node.type.name)) return;
+      if (!list && !theorem && !['paragraph','heading','mathBlock','table','raw','blockquote'].includes(node.type.name)) return;
       const b = index.get(i);
       if (!b) return;
       // The lossless source codec can group a final paragraph and its empty
@@ -94,6 +94,7 @@ export function richSourceMap(view, {path, source, projection, composition, pref
       const from = base + b.from + b.raw.indexOf(raw);
       const element = view.nodeDOM(position + offset);
       if (element?.nodeType !== 1) return;
+      if(node.type.name==='blockquote' && !element.querySelector('.lua-atom-proof'))return;
       const simple = node.isTextblock && node.content.content.every(child => child.isText || child.type.name === 'hardBreak');
       const members=[];
       if(list || theorem){
