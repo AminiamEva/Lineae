@@ -16,7 +16,7 @@ function groupCommands(panel, definitions, primary, extra = []) {
     (groups.find(group => group.keys.includes(key)) ?? groups[0]).controls.push(control);
   }
   for(const {keys,controls} of groups) {
-    const rank=control=>keys.indexOf(control.dataset.en??control.dataset.sourceAction);
+    const rank=control=>keys.indexOf(control.dataset.symbolGroup??control.dataset.en??control.dataset.sourceAction);
     controls.sort((a,b)=>rank(a)-rank(b));
   }
   const sections = [...groups.map(({controls, ...group}) => ({...group, body:commandBody(controls)})),...extra];
@@ -53,8 +53,8 @@ export function installCommandRibbons({insert, format, reference, math, table, t
     ['math-equations','公式','Equations','equation',['$','$$','equation','equation label','Math line break','Exit formula']],
     ['math-alignment','对齐环境','Alignment','align',['align','align*','gather','multline']],
     ['math-operators','运算符','Operators','sum',['sum','int','\\prod','\\iint','\\iiint','\\oint','\\oiint']],
-    ['math-symbols','常用符号与希腊字母','Symbols & Greek','symbols',['symbols','greek']],
-    ['math-alphabets','数学字体与样式','Math fonts & style','font',['mathbb','mathcal','mathscr','mathfrak','Display style']],
+    ['math-symbols','常用符号','Symbols','symbols',['symbols']],
+    ['math-alphabets','希腊字母与数学字体','Greek & math fonts','font',['greek','mathbb','mathcal','mathscr','mathfrak','Display style']],
   ], 'math-structures');
 
   groupCommands(table, [

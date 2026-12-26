@@ -1754,7 +1754,7 @@ function itemParts(content,location,customLists,definitions,depth=1,options={}) 
   let cursor = 0;
   function append(from,to) {
     const nodes=paragraphs(content.slice(from,to),location&&((node,index,start,end)=>
-      location.record(node,[...location.path,parts.length+index],location.offset+from+start,location.offset+from+end)),{...options,listItem:true,environmentDefinitions:definitions});
+      location.record(node,[...location.path,parts.length+index],location.offset+from+start,location.offset+from+end)),{...options,listItem:true,environmentDefinitions:definitions??undefined});
     if(!nodes)return false;
     parts.push(...nodes);
     return true;
