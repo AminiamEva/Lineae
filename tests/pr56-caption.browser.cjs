@@ -159,11 +159,11 @@ function checkCaption(name, entry, actual) {
   if (!entry.above && actual.image && !entry.child) {
     assert.equal(actual.image.follows, false, `${label} caption should follow the image`);
   }
-  // The caption package keeps the 10pt skip between a caption and its body in
-  // either position: a top caption carries it below, a bottom caption above.
+  // subcaption.sty defaults to 6pt for panels, caption uses 10pt for figures.
   if (!entry.group && !entry.empty) {
     const pt = px => Math.round(px * 72 / 96 * 10) / 10;
-    const expected = entry.above ? { top: 0, bottom: 10 } : { top: 10, bottom: 0 };
+    const skip = entry.child ? 6 : 10;
+    const expected = entry.above ? { top: 0, bottom: skip } : { top: skip, bottom: 0 };
     assert.equal(pt(actual.margins.top), expected.top, `${label} margin-top ${pt(actual.margins.top)}pt, expected ${expected.top}pt`);
     assert.equal(pt(actual.margins.bottom), expected.bottom, `${label} margin-bottom ${pt(actual.margins.bottom)}pt, expected ${expected.bottom}pt`);
   }

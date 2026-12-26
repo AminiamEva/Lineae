@@ -5,7 +5,7 @@ import {colorContext,bodyColorContext} from '../../latex/colors.mjs';
 import {isUnicodeLatex} from '../../latex/packages.mjs';
 import {documentClassFromSource} from '../ui/style-presets.mjs';
 import {eolAt} from '../../latex/eol.mjs';
-import {importEditorBlocks,sourceProjection,prepareSourceTransaction} from '../editor/source-sync.js';
+import {editorSourceBlocks,importEditorBlocks,sourceProjection,prepareSourceTransaction} from '../editor/source-sync.js';
 import {includeEdges,referenceTarget} from './include-operations.mjs';
 import {staticCommands} from '../../latex/source-structure.mjs';
 import {projectPageContext} from './page-context.mjs';
@@ -65,11 +65,11 @@ export function regionProjection(region,source,doc){
 function populateRegion(region,source){
   const document=parseDocument(source,{fragment:true});
   let colors=region.importOptions?.colors;
-  const nodes=document?.blocks.flatMap(block=>{
-    const nodes=importEditorBlocks(block,{...region.importOptions,colors,bodyTitle:region.bodyTitle});
+  const nodes=(document&&editorSourceBlocks(document.blocks,region.importOptions?.macroCommands).flatMap(({raw:block,macroCommands,figureDefinition})=>{
+    const nodes=importEditorBlocks(block,{...region.importOptions,macroCommands,figureDefinition,colors,bodyTitle:region.bodyTitle});
     colors=bodyColorContext(block,colors);
     return nodes;
-  })??[{type:'raw',attrs:{source}}];
+  }))??[{type:'raw',attrs:{source}}];
   if(!nodes.length)nodes.push({type:'paragraph'});
   region.doc={type:'doc',content:nodes};
   region.projection=regionProjection(region,source,region.doc);

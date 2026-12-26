@@ -2655,6 +2655,8 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.invite-member) { padding-
 .document-subfigures { position:relative; margin:var(--image-textfloatsep,20pt) 0; }
 .document-subfigures .subfigures-row { display:flex; gap:1em; justify-content:center; align-items:center; }
 .document-subfigures .subfigures-row[data-spacing="hfill"] { gap:0; justify-content:space-between; }
+.document-subfigures:not([data-float-row="true"]) .subfigures-row { flex-wrap:wrap; row-gap:1em; }
+.document-subfigures .subfigures-row[data-spacing="qquad"] { column-gap:2em; }
 .document-subfigures[data-float-row="true"] .subfigures-row { gap:var(--floatrow-sep,1em); }
 .document-subfigures[data-float-row="true"][data-float-row-columns="1"] .subfigures-row { justify-content:flex-start; }
 .document-image[data-float-row-independent="true"] { margin-block:0; }

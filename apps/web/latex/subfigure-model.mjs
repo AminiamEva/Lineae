@@ -1,7 +1,7 @@
 ﻿import {packageConfiguration, readOptionList} from './packages.mjs';
 import {group, trivia} from './tblr.mjs';
 import {sourceStructure} from './source-structure.mjs';
-import {emptyFont, applyCaptionOption, captionMergedFonts} from './caption-model.mjs';
+import {readCaptionSetups, emptyFont, applyCaptionOption, captionMergedFonts} from './caption-model.mjs';
 
 // Sub-figure declarations come from three mutually distinct packages. Their
 // captions look similar but their counters, list entries and reference formats
@@ -188,29 +188,6 @@ function applyOldSubfigureOption(config, option) {
     applyFontKey(config.labelfont, key);
   } else if (value === null && key) config.opaqueOptions.push(option.raw);
   return config;
-}
-
-// Read literal `\captionsetup[sub...]{...}` declarations in the preamble. A
-// declaration whose setup argument cannot be balanced stays Raw/unresolved.
-function readCaptionSetups(preamble) {
-  const text = String(preamble ?? '');
-  const setups = [];
-  for (const token of sourceStructure(text)) {
-    if (token.kind !== 'command' || token.value !== '\\captionsetup') continue;
-    let cursor = trivia(text, token.end);
-    let scope = null;
-    if (text[cursor] === '[') {
-      const option = group(text, cursor, '[', ']');
-      if (!option) return null;
-      scope = option.value.trim();
-      cursor = trivia(text, option.end);
-    }
-    if (text[cursor] !== '{') continue;
-    const body = group(text, cursor);
-    if (!body) return null;
-    setups.push({scope, raw: body.value, from: token.index, to: body.end});
-  }
-  return setups;
 }
 
 function applyCaptionSetup(config, raw, scope) {

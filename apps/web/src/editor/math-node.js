@@ -71,6 +71,8 @@ function readMathMacros(preamble){
   macroPreamble=preamble;
   const {commandDeclarations,packages,commands}=parseEnvironmentDefinitions(preamble);
   macroCache=packageMathMacros(packages);
+  if(!commands.has('dots')&&!macroCache.dots)
+    macroCache.dots={args:0,def:'\\ldots',captureSelection:false};
   siunitx=packages.some(pkg=>pkg.name==='siunitx')&&!commands.has('num');
   physicsOptions=packages.some(pkg=>pkg.name==='physics')
     ? {declared:commands,siunitx:packages.some(pkg=>pkg.name==='siunitx')} : null;
@@ -92,6 +94,8 @@ function mathFieldSource(latex, options) {
   const alphabet = options.alphabet;
   const projected = options.numeric?.project(latex) ?? latex;
   let source = mathEditorSource(alphabet?.aliasProjection ?? projected, options);
+  // MathLive otherwise joins a bare letter to the control word on export.
+  source=source.replace(/\\bm\s+([a-zA-Z])/g,'\\bm{$1}');
   if (alphabet?.compound) {
     source = source.replace(/\\(?:bm|boldsymbol|hm|heavysymbol)(?![A-Za-z])/g, '\\mathnormal');
   } else if (alphabet && !alphabet.aliasProjection && alphabet.command !== alphabet.editorCommand) {
