@@ -1992,8 +1992,13 @@ export const PaperBehavior = Extension.create({
               const leading = plain.slice(0, plain.length - plain.trimStart().length);
               const trailing = plain.slice(plain.trimEnd().length);
               if (/[\r\n]/.test(leading + trailing)) return false;
-              if (leading) nodes.unshift(...proseInput(view.state.schema,leading));
-              if (trailing) nodes.push(...proseInput(view.state.schema,trailing));
+              // A single clipboard separator next to a word already
+              // survives TeX parsing. Preserve its original spelling.
+              const {$from,$to}=view.state.selection;
+              const padding=(spaces,border)=>spaces===' ' && border && /\S/.test(border)
+                ? [view.state.schema.text(' ')] : proseInput(view.state.schema,spaces);
+              if (leading) nodes.unshift(...padding(leading,$from.nodeBefore?.text?.at(-1)));
+              if (trailing) nodes.push(...padding(trailing,$to.nodeAfter?.text?.[0]));
             }
             view.dispatch(view.state.tr
               .replaceSelection(new Slice(Fragment.fromArray(nodes), 0, 0))
