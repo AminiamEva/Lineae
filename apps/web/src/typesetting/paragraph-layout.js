@@ -2296,7 +2296,7 @@ export function installParagraphLayout(editor,profile){
       const rightInset=parseFloat(boxStyle.paddingRight)+parseFloat(boxStyle.borderRightWidth);
       const titleShape=kernelLayout&&node.type.name==='heading'&&style.getPropertyValue('--tex-title-shape');
       const baseWidth=(topLevel&&!titleShape?cssLengthPx(classFrame.lineWidth):0)||boxRect.width/zoom-leftInset-rightInset;
-      const displayContinuation=profile.engine==='xelatex'&&node.attrs.afterDisplay&&editor.state.doc.resolve(start).nodeBefore?.type.name==='mathBlock';
+      const displayContinuation=kernelLayout&&node.attrs.afterDisplay&&editor.state.doc.resolve(start).nodeBefore?.type.name==='mathBlock';
       // List item paragraphs take their first-line indent from the resolved
       // label box (\itemindent, or the description term width) and later
       // paragraphs from \listparindent. Reading the published variables keeps

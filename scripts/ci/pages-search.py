@@ -217,7 +217,9 @@ def content_state(site, route, source):
         sources.extend((
             "scripts/ci/stage-command-catalogue.mjs", "tests/fixtures/xelatex-3a/acceptance.json",
             "apps/web/latex/reference-commands.mjs", "apps/web/latex/acronyms.mjs",
-            "apps/web/latex/glossaries.mjs",
+            "apps/web/latex/glossaries.mjs", "apps/web/latex/document-modules.mjs",
+            "apps/web/latex/package-extension.mjs", "apps/web/latex/package-commands.mjs",
+            "apps/web/latex/environment-definitions.mjs",
         ))
     if route.startswith("/en/"):
         sources.append("app/search/render-english.py")

@@ -1,6 +1,7 @@
 import {packageLibraries,packageSettings,packageSwitches,projectPackageOptions,setupTargets} from '../../latex/package-settings.mjs';
 import {packageCatalog,packageDefinitions} from '../../latex/document-modules.mjs';
 import {staticMacroCommands} from '../../latex/environment-definitions.mjs';
+import {extensionPresets,extensionSettings} from '../../latex/package-extension.mjs';
 import {documentModule} from '../../latex/module-document.mjs';
 import {packageDeclarations} from '../../latex/packages.mjs';
 import {canDisableLoad,disabledPackageLoads,removePackageFromList,splitOptionList,togglePackageLoad} from '../../latex/module-options.mjs';
@@ -19,6 +20,7 @@ function loadControls(session,name){
   };
 }
 const presets={
+  ...extensionPresets,
   accents:[['nonscript',['统一重音字号','Fixed accent size']],['single',['单层重音','Single accent']]],
   nth:[['super',['上标后缀','Superscript suffix']],['negative',['按绝对值选择负数后缀','Use absolute value for negative suffixes']]],
   hyphenat:[['none',['禁用自动断字','Disable automatic hyphenation']],['htt',['等宽字体断字','Hyphenate typewriter text']]],
@@ -245,6 +247,20 @@ function uses(session){
   });
 }
 
+function setupFields(session,name,load){
+  if(load.command==='PassOptionsToPackage'||!Object.hasOwn(extensionSettings,name))return [];
+  const owners=staticMacroCommands(session.preamble);
+  const rows=session.records('package-setup').filter(row=>row.from>=load.to&&
+    extensionSettings[name].includes(row.command)&&owners.get(row.command)?.package===name);
+  return rows.map(row=>{
+    // Absent optional fields stay absent, including before a later group.
+    const fields=row.fields.map(field=>field.missing?null:input(field.label,field.value,{code:true,lines:2}));
+    const jump=button(['查看声明','Go to declaration'],()=>session.jump(row.from,row.to),{glyph:'code',quiet:true});
+    const root=group('\\'+row.command,...fields.filter(Boolean).map(field=>field.root),jump);
+    return {root,read:()=>session.change('package-setup',row,fields.map(field=>field?.control.value??''))};
+  });
+}
+
 export function installPackageManager(bridge){
   return workspace(id,['宏包','Packages'],'template',(view,dialog)=>{
     const session=documentModule(bridge,dialog);
@@ -315,6 +331,7 @@ export function installPackageManager(bridge){
       if(record.command!=='PassOptionsToPackage')for(const profile of packageDefinitions){
         if(profile.packages.includes(name))sections.push(definitionPanel(session,profile,record));
       }
+      sections.push(...setupFields(session,name,record));
       const drop=button(['移除此宏包','Remove package'],()=>{
         try{
           const rest=removePackageFromList(record.fields[1].value,name);

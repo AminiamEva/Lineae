@@ -1,4 +1,5 @@
 import {readFileSync, writeFileSync} from 'node:fs';
+import {isDeepStrictEqual} from 'node:util';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {configurationModules, packageCatalog, packageDefinitions} from '../../apps/web/latex/document-modules.mjs';
@@ -7,6 +8,7 @@ import {packageSignatures, packageEnvironmentSignatures} from '../../apps/web/la
 import {packageLibraries, packageSettings, packageSwitches, setupTargets} from '../../apps/web/latex/package-settings.mjs';
 import {supportedCommands} from '../../apps/web/latex/supported-commands.mjs';
 import {scientificCommandPackages} from '../../apps/web/latex/scientific-commands.mjs';
+import {extensionCommands, extensionEnvironments, extensionPresets, extensionSettings} from '../../apps/web/latex/package-extension.mjs';
 import {citationCommandSignatures} from '../../apps/web/latex/reference-commands.mjs';
 import {acronymCommandSignatures} from '../../apps/web/latex/acronyms.mjs';
 import {glossaryCommandSignatures} from '../../apps/web/latex/glossaries.mjs';
@@ -241,12 +243,83 @@ function addPackageCoverage(entries) {
         if (key === 'unit' || key === 'qty') existing.provider = 'Modules › Objects';
         continue;
       }
-      add(command(key, 'editable', args, {
+      const fields = ['foreignlanguage', 'textenglish', 'ifboolexpr', 'ifthenelse', 'EuScript'].includes(key);
+      const row = add(command(key, fields ? 'fields' : 'editable', args, {
         category: 'document', packages: [name],
-        provider: ['mhchem', 'siunitx'].includes(name) ? 'Modules › Objects › Units & reactions' : 'Modules › Objects › Arguments',
+        provider: key === 'subcaptionbox' ? 'Modules › Objects › Captions' :
+          ['mhchem', 'siunitx'].includes(name) ? 'Modules › Objects › Units & reactions' : 'Modules › Objects › Arguments',
         en: 'Argument fields for a literal call with an unambiguous package signature.',
         zh: '仅在可确定宏包签名的直接调用中编辑参数。',
       }));
+      if (name === 'babel' || name === 'polyglossia') {
+        row.en = 'Requires explicit English language setup. Plain text preview only. Hyphenation follows TeX.';
+        row.zh = '需要显式启用英语。仅预览纯文本，断词以 TeX 为准。';
+      }
+    }
+    for (const [key, [zh, en], value] of extensionPresets[name] ?? []) {
+      item.parameters ??= [];
+      item.parameters.push(parameter('[' + (value === undefined ? key : key + '=' + value) + ']',
+        'editable', {zh, en}));
+    }
+    const preview=(key,parameters,en,zh)=>{
+      if(!item.related.includes(key))item.related.push(key);
+      const row=add(command(key,'render',parameters.map(arg=>parameter(arg,'render')),
+        {category:'document',packages:[name],en,zh}));
+      if(row.status==='editable'){
+        row.en+=' '+en;
+        row.zh+=zh;
+      }
+    };
+    if(name==='csquotes')preview('enquote',['{…}'],
+      'A literal word or one nested quotation with default American marks.',
+      '默认美式引号下可预览单词或一层嵌套引文。');
+    if(name==='physics')for(const key of ['dv','derivative'])preview(key,['[n]','{f}','{x}'],
+      'MathLive projects literal orders and keeps the function and variable editable.',
+      'MathLive 可显示字面阶数，并保留函数和变量的编辑。');
+    if(name==='fancyvrb')preview('Verb',['!…!'],'Simple delimited text with default settings.','默认设置下的简单定界文本。');
+    if(name==='listings')item.related.push('lstinline');
+    for(const [environment,definitions] of [[false,extensionCommands],[true,extensionEnvironments]]){
+      for(const [key,[signature,...labels]] of Object.entries(definitions[name]??{})){
+        const syntax=environment?env(key):cmd(key);
+        item.related.push(key);
+        const args=signature.split(' ').map((kind,i)=>parameter(({s:'*',o:'[…]',m:'{…}','d()':'(…)'})[kind],
+          'editable',{zh:labels[i][0],en:labels[i][1]}));
+        const existing = indexed.get(syntax);
+        if (existing) {
+          // footnote and footnotehyper provide the same declaration.
+          if (!existing.packages || !isDeepStrictEqual(existing.parameters, args))
+            throw new Error('Ambiguous package command ' + syntax);
+          if (!existing.packages.includes(name)) existing.packages.push(name);
+          continue;
+        }
+        const setup = extensionSettings[name]?.includes(key);
+        const row = entry(syntax, 'fields', args, {
+          category: 'document', packages: [name],
+          ...(setup && {provider: 'Modules › Packages'}),
+          en: environment ? 'Opening arguments of an isolated environment only. The body stays in Source.'
+            : setup ? 'Fields in an existing literal preamble declaration. Omitted options stay absent.'
+            : 'Argument fields for an isolated literal call. Nested calls and rendering depend on context.',
+          zh: environment ? '仅编辑独立环境的起始参数，环境正文保留在源码中。'
+            : setup ? '编辑导言区已有直接声明的字段，保留省略的选项。'
+            : '可编辑独立调用的字面参数。嵌套调用及渲染取决于上下文。',
+        });
+        if (['subfloat','subtable','subfigure','subcaptionbox','topcaption','bicaption'].includes(key)) {
+          row.provider = 'Modules › Objects › Captions';
+          row.en = 'Edit existing fields directly inside a figure or table. Omitted arguments stay absent.';
+          row.zh = '可在图表环境内编辑已有题注字段，保留省略的参数。';
+        } else if (name === 'xstring') {
+          row.en = 'Unstarred literal alphanumeric input only. Use decimal counts and positions. Assignments keep their source.';
+          row.zh = '仅预览无星号的字母数字字面量，次数和位置使用十进制。结果赋值保留源码。';
+        } else if (key === 'DTLread') {
+          row.en = 'Requires datatool 3. Project export follows literal filenames only.';
+          row.zh = '需要 datatool 3。工程导出仅追踪字面文件名。';
+        } else if (key === 'tasks') {
+          row.provider = 'Modules › Objects › Tasks';
+          row.en = 'Edit opening options and the column count in Modules › Objects › Tasks.';
+          row.zh = '在模块 › 对象 › 任务中编辑环境起始选项和列数。';
+        }
+        add(row);
+      }
     }
     if (Object.hasOwn(packageLibraries, name)) {
       const {command: key, names, title: [zh, en]} = packageLibraries[name];
@@ -361,6 +434,11 @@ function addPackageCoverage(entries) {
       row.parameters.push(parameter(option ? '[' + option + ']' : null,
         sourceOnly ? 'source' : 'unverified', {evidence: [id]}));
     }
+  }
+  for (const name of ['ibltext', 'programsp']) {
+    const row = indexed.get(use(name));
+    row.en = 'Original style file unavailable. Source is preserved. Both engines require the matching .sty file.';
+    row.zh = '缺少原始样式文件，保留源码。两种引擎均需匹配的 .sty 文件才能编译。';
   }
   // These are examples for search only. Editing obtains the signature from
   // the actual style file in the open project, never from this list.

@@ -97,6 +97,13 @@ export function containedMathEdit(source, normalizedOld, normalizedNew, {inline 
   }
   const [{from, to, insert}] = minimalChange(normalizedOld, normalizedNew);
   if (!insert && from === to) return null;
+  // A trailing brace may disappear from MathLive’s spelling (x^{2} → x^2).
+  // Append outside the authored group. Display rows may have hidden labels.
+  if (inline && from === normalizedOld.length && source.trimEnd().endsWith('}')) {
+    const at = source.trimEnd().length;
+    const spelled = mathDocumentSource(insert, '', {inline});
+    return {latex:source.slice(0,at)+spelled+source.slice(at),from:at,to:at,insert:spelled};
+  }
   const normalizedTokens = tokenize(normalizedOld);
   const sourceTokens = tokenize(source);
   const map = alignTokens(sourceTokens, normalizedTokens);

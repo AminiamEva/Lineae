@@ -13,7 +13,7 @@ const sizing=[
 // Resolve at the declaration, never from a plausible-looking sequence of braces.
 function callDefinitions(preamble,parsed){
   const commands=new Map(staticMacroCommands(preamble,parsed));
-  if(!preamble.includes('\\DeclarePairedDelimiter'))return commands;
+  if(parsed.files?.includes('mathtools.sty')||!preamble.includes('\\DeclarePairedDelimiter'))return commands;
   const load=packageDeclarations(preamble).find(pkg=>pkg.name==='mathtools'&&!pkg.opaque);
   if(!load)return commands;
   for(const declaration of moduleDeclarations(preamble,definitions)){

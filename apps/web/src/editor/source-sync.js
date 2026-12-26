@@ -1,3 +1,4 @@
+import {lineNumberCommandAt,marginNoteCommandAt} from '../../latex/line-notes.mjs';
 import {structuredChanges} from './structured-changes.mjs';
 import {plainTableCells,tableCellRanges} from './native-text/table-cells.mjs';
 import {mathSourceComments} from './math-align.mjs';
@@ -24,7 +25,7 @@ import {parseTableFloat,sizeCommand} from '../../latex/table-floats.mjs';
 import {markedRuns} from './native-text/prose-runs.mjs';
 import {kernelPictureUnit,pictureLabelChange} from '../../latex/picture.mjs';
 import {colorContext,bodyColorContext} from '../../latex/colors.mjs';
-import {loadEnvironmentDefinitions,staticMacroCommands} from '../../latex/environment-definitions.mjs';
+import {loadEnvironmentDefinitions,parseEnvironmentDefinitions,staticMacroCommands} from '../../latex/environment-definitions.mjs';
 import {commandArguments} from '../../latex/command-signature.mjs';
 import {packageCommandLabel} from '../../latex/package-commands.mjs';
 import {createAcronymContext} from '../../latex/acronyms.mjs';
@@ -85,21 +86,48 @@ function displayGapChange(block,nodes,text){
   return [{from,to:block.to,insert:prefix+displayBlockBody(meaningful[0],eol)+suffix}];
 }
 
+// Keep import and edit mapping on identical ranges. Split a paragraph
+// only when each line independently produces a complete figure.
+export function editorSourceBlocks(blocks,macroCommands){
+  return blocks.flatMap(raw=>{
+    const text=raw.trim();
+    if(/^\\newcommand(?![A-Za-z])/.test(text)){
+      const [command]=parseEnvironmentDefinitions(text).commandDeclarations;
+      if(command?.from===0&&command.to===text.length&&!macroCommands?.has(command.name)&&
+         /^(?:%[^\r\n]*\r?\n)?\s*\\begin\{figure\*?\}[\s\S]*\\end\{figure\*?\}\s*$/.test(command.body)){
+        macroCommands=new Map(macroCommands).set(command.name,command);
+        return [{raw,macroCommands,figureDefinition:true}];
+      }
+    }
+    if(macroCommands?.size&&text.startsWith('\\')&&/\n\s*\\[A-Za-z]/.test(text)){
+      const lines=raw.match(/[^\n]*\n|[^\n]+$/g);
+      if(lines.length>1&&lines.every(line=>figurePreview(line,{macroCommands})))
+        return lines.map(raw=>({raw,macroCommands}));
+    }
+    return [{raw,macroCommands}];
+  });
+}
+
+function figurePreview(raw,options){
+  const result=expandStaticMacro(raw.trim(),options,{requireEnd:true});
+  if(!result||!/^\\begin\{figure\*?\}/.test(result.expanded.trimStart()))return null;
+  const preview=parseImageBlock(result.expanded);
+  return preview?.type==='subfigures'&&preview.content.every(child=>child.attrs.path&&!child.attrs.tikzSource)
+    ?preview:null;
+}
+
 // A visible text run need not have a writable TeX range. Keep the existing
 // rendering of such paragraphs, but expose the source editor from the start.
 // Containers, formula atoms and tables have their own partial edit maps.
 export function importEditorBlocks(raw,options={}){
+  if(options.figureDefinition)return [{type:'raw',attrs:{source:raw,figureDefinition:true}}];
   if(options.macroCommands&&raw.trimStart().startsWith('\\')){
-    const result=expandStaticMacro(raw.trim(),options,{requireEnd:true});
-    if(result&&/^\\begin\{figure\*?\}/.test(result.expanded.trimStart())){
-      const preview=parseImageBlock(result.expanded);
-      if(preview?.type==='subfigures'&&preview.content.every(child=>child.attrs.path&&!child.attrs.tikzSource))
-        return [{type:'raw',attrs:{source:raw,preview}}];
-    }
+    const preview=figurePreview(raw,options);
+    if(preview)return [{type:'raw',attrs:{source:raw,preview}}];
   }
   const nodes=importBlocks(raw,{...options,isolateCommands});
   const [node]=nodes;
-  if(nodes.length!==1 || !raw.includes('\\'))return nodes;
+  if(nodes.length!==1 || (!raw.includes('\\')&&!raw.includes('%')))return nodes;
   if(node.type==='raw'){
     const text=raw.slice(0,paragraphEnd(raw)).trim();
     const title=headingAt(text,0,null,options.documentClass);
@@ -136,6 +164,29 @@ function isolateCommands(raw,options,attrs,depth=0){
   for(const token of sourceStructure(text)){
     if(token.index<cursor || !token.topLevel)continue;
     if(['invalid','begin','end','opaque'].includes(token.kind))return null;
+    // A balanced font declaration has an exact source range even when its
+    // marks would serialize as different commands. Keep the existing preview.
+    if(token.kind==='group'&&token.value==='{'&&text[token.end]==='\\'){
+      const end=groupEnd(text,token.index);
+      if(end<0)return null;
+      const source=text.slice(token.index,end);
+      const runs=inlineContent(source,false,options)??
+        (/^\{\\(?:textbf|textit|emph)\{/.test(source)&&inlineContent(source.slice(1,-1),false,options));
+      if(!runs?.length||!runs.every(n=>n.type==='text'))continue;
+      const left=inlineContent(text.slice(cursor,token.index),false,options);
+      if(!left)return null;
+      content.push(...left,{type:'rawInline',attrs:{source,runs,label:runs.map(n=>n.text).join('')}});
+      cursor=end;
+      continue;
+    }
+    if(token.kind==='inlineMath'&&mathSourceComments(token.latex)&&!inlineContent(text.slice(token.index,token.end),false,options)){
+      const left=inlineContent(text.slice(cursor,token.index),false,options);
+      if(!left)return null;
+      const source=text.slice(token.index,token.end);
+      content.push(...left,{type:'rawInline',attrs:{source,label:source}});
+      cursor=token.end;
+      continue;
+    }
     if(token.kind!=='command' || !/^\\[a-zA-Z]+$/.test(token.value))continue;
     let end=token.end,call;
     const command=options.macroCommands?.get(token.value.slice(1));
@@ -316,6 +367,14 @@ export function requiresSourceProjection(doc){
 export function sourceProjection(text, doc, options) {
   const ordinary = projectBlocks(text,doc,options);
   if (ordinary) return ordinary;
+  // Both importers emit standalone line controls. Only Unicode profiles
+  // also split controls embedded in prose. Infer that split on a mismatch.
+  if(!options?.engine&&doc.content.some(node=>node.type==='layoutCommand'&&
+      (lineNumberCommandAt(node.attrs.command)||marginNoteCommandAt(node.attrs.command)))){
+    options={...options,engine:'xelatex'};
+    const split=projectBlocks(text,doc,options);
+    if(split)return split;
+  }
   // TeX consumes empty and space-only paragraphs as a separator. Keep their
   // source positions independent of adjacent paragraphs.
   const spaces=doc.content.map(typingSpaces);
@@ -396,8 +455,13 @@ function projectBlocks(text, doc, options) {
   const engine=options?.engine??(definitions?'xelatex':undefined);
   let colors=options?.colors??(definitions?colorContext(parsed.start,definitions.packages):null);
   let offset = parsed.start.length, index = 0;
-  const blocks = parsed.blocks.map(raw => {
-    const count = importBlocks(raw,{colors,bodyTitle,environmentDefinitions:definitions??undefined,documentClass,engine,macroCommands,...(acronym&&{acronym}),...(glossary&&{glossary})}).length;
+  // A plain importBlocks document still owns one range per TeX paragraph.
+  // Only the editor projects figure calls onto separate source lines.
+  const parts=doc.content.some(node=>node.type==='raw'&&(node.attrs?.preview||node.attrs?.figureDefinition))
+    ? editorSourceBlocks(parsed.blocks,macroCommands)
+    : parsed.blocks.map(raw=>({raw,macroCommands}));
+  const blocks = parts.map(({raw,macroCommands,figureDefinition}) => {
+    const count = figureDefinition?1:importBlocks(raw,{colors,bodyTitle,environmentDefinitions:definitions??undefined,documentClass,engine,macroCommands,...(acronym&&{acronym}),...(glossary&&{glossary})}).length;
     const nodes = doc.content.slice(index, index + count);
     const canonical = nodes.map(sourceBlock).join('').trim();
     // A canonical multiline block may have been checked out as CRLF.
@@ -410,7 +474,8 @@ function projectBlocks(text, doc, options) {
     const block = { spelling, from: offset, to: offset + raw.length, index, count, raw, text, colors,documentClass,engine,
       eol: eolAt(text, offset),
       ...(definitions && {environmentDefinitions: definitions}),
-      ...(protectedInline.length && {protectedInline,macroCommands}),
+      ...(protectedInline.length && {protectedInline}),
+      ...((protectedInline.length||nodes[0]?.attrs?.preview)&&{macroCommands}),
       crlf,editable: count > 0 && !protectedInline.length && !nodes.some(node => node.type === 'raw') && (raw.trim() === canonical || crlf || !!spelling),
       tableCells: nodes.length===1 && nodes[0].type==='table' && Boolean(tableCellRanges(raw)),
       tikz: nodes.length===1 && tikzDrawingRanges(raw,nodes[0]).length>0,
@@ -554,7 +619,7 @@ function standaloneTextChanges(text,projection,snapshot,before,after,index,trans
       // A freshly computed projection derives snapshots from the assumed doc;
       // prove the raw bytes really import to the nodes the offsets describe
       // (edge horizontal space compared trimmed, as above).
-      importBlocks(block.raw).map(sourceNodeKey).join('\n\n')!==
+      verifyParagraphs(block,block.raw).map(sourceNodeKey).join('\n\n')!==
         nodes.slice(block.index,block.index+block.count).map(sourceNodeKey).join('\n\n'))return null;
   const owned=anchoredProseChanges(block,previous,next,transaction,true);
   if(owned)return owned;

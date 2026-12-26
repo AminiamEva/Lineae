@@ -4,6 +4,7 @@ import {codeListing,serializeListing} from '../apps/web/latex/code-listing.mjs';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {exportDocument,resolvePackages} from '../apps/web/latex/packages.mjs';
 import {commandArguments,editCommandArguments} from '../apps/web/latex/command-signature.mjs';
+import {extensionCatalog} from '../apps/web/latex/package-extension.mjs';
 import {configurationModules,declarationEdit,moduleDeclarations,packageCatalog} from '../apps/web/latex/document-modules.mjs';
 import {nativeAttachedSnapshot} from '../apps/web/src/typesetting/rtex/project-snapshot.mjs';
 import {loadEnvironmentDefinitions,staticMacroCommands} from '../apps/web/latex/environment-definitions.mjs';
@@ -34,6 +35,24 @@ test('inline algorithm closes leave the next paragraph outside the opaque block'
   ].join('\n');
   const source='\\documentclass{article}\n\\usepackage{algorithm,algpseudocode}\n\\begin{document}\n'+nested+'\n\nNext.\n\\end{document}';
   assert.deepEqual(parseDocument(source).blocks,[nested,'\n\n','Next.\n']);
+});
+
+test('missing project providers keep the P899 and P980 audit inputs opaque without claiming their commands',()=>{
+  for(const engine of ['xelatex','lualatex'])for(const eol of ['\n','\r\n']){
+    for(const [name,body] of [
+      ['ibltext',['\\begin{lecture}','Example % preserved','\\end{lecture}'].join(eol)],
+      ['programsp','\\normalbaroutside P980 中文 English mixed 123'],
+    ]){
+      const preamble='\\usepackage{'+name+'}';
+      const environmentDefinitions=loadEnvironmentDefinitions(preamble,{engine,readFile:()=>null});
+      assert.deepEqual(environmentDefinitions.loadFailures.map(item=>item.candidates),[[name+'.sty']]);
+      const [block]=importBlocks(body,{engine,environmentDefinitions});
+      assert.equal(block.type,'raw');
+      assert.equal(serialize(block),body);
+      const text=[preamble,'\\begin{document}',body,'','After.','\\end{document}'].join(eol);
+      assert.deepEqual(documentModule({read:()=>({text,engine})}).records('argument-manager'),[]);
+    }
+  }
 });
 
 test('project load flags require a static declaration and stay with the selected style',()=>{
@@ -87,6 +106,26 @@ test('project package signatures stay local and never target offsets in the main
     const other='\\newcommand{\\mynorm}[2]{#1+#2}';
     assert.deepEqual(open(text,other,engine).records(id),[]);
     assert.equal(open(text,style,engine).records(id).length,3);
+  }
+});
+
+test('project styles replace installed signatures even when they declare no commands',()=>{
+  const text=[
+    '\\documentclass{article}','\\usepackage{xstring,siunitx,tasks,subcaption,adjustbox}',
+    '\\begin{document}','\\StrLen{Alpha}{Beta} \\StrLeft{Abc}{2} \\adjustbox{L}{R}',
+    '\\qty{4}{m}', '\\begin{tasks}(2)\\task A\\end{tasks}',
+    '\\begin{figure}\\subcaptionbox{Title}{Body}\\end{figure}', '\\end{document}',
+  ].join('\r\n');
+  for(const engine of ['xelatex','lualatex']){
+    const open=style=>documentModule({read:()=>({text,engine,readFile:path=>
+      path==='xstring.sty'?style:['tasks.sty','subcaption.sty','siunitx.sty'].includes(path)?'% local':null})});
+    const session=open('\\newcommand{\\StrLen}[2]{#1 #2}');
+    const id='argument-manager',records=session.records(id);
+    assert.deepEqual(records.map(row=>row.source),['\\StrLen{Alpha}{Beta}','\\adjustbox{L}{R}']);
+    assert.equal(session.change(id,records[0],['Alpha','Gamma']).insert,'\\StrLen{Alpha}{Gamma}');
+    for(const panel of ['task-settings','figure-settings','scientific-manager'])assert.deepEqual(session.records(panel),[]);
+    assert.deepEqual(open('% local').records(id).map(row=>row.source),['\\adjustbox{L}{R}']);
+    assert.equal(open(null).records(id)[0].source,'\\StrLen{Alpha}');
   }
 });
 
@@ -261,7 +300,9 @@ test('the listed common and specialized packages can be found in the package cho
   const requested=Object.keys(commonPackageSpecimens);
   const known=new Set(packageCatalog.map(({name})=>name));
   assert.equal(known.size,packageCatalog.length);
-  assert.deepEqual(new Set(requested),known);
+  assert.equal(requested.length,192);
+  assert.equal(known.size,292);
+  assert.deepEqual(new Set([...requested,...extensionCatalog.map(item=>item.name)]),known);
 });
 
 test('Arguments edits paired sizes and custom slots in place, including absent and empty options',()=>{
@@ -487,7 +528,9 @@ test('measured boxes, single-token delimiters and ordinal suffixes preserve TeX 
 
 test('every registered package call retains all literal arguments and their source spelling',()=>{
   for(const [name,commands] of Object.entries(packageSignatures)){
-    const definitions=staticMacroCommands('\\usepackage{'+name+'}');
+    const load=name==='babel'?'\\usepackage[english]{babel}':name==='polyglossia'?
+      '\\usepackage{polyglossia}\\setdefaultlanguage{english}':'\\usepackage{'+name+'}';
+    const definitions=staticMacroCommands(load);
     for(const [key,[signature,...labels]] of Object.entries(commands)){
       const definition=definitions.get(key);
       const source='\\'+key+signature.split(' ').map(slot=>slot==='s'?'*':slot.startsWith('t')?slot.slice(1):slot==='o'?' [opt]':
@@ -496,7 +539,7 @@ test('every registered package call retains all literal arguments and their sour
       assert.equal(call?.slots.length,labels.length,source);
       assert.equal(editCommandArguments(source,definition,call,call.slots),source);
       const body=name==='contract'?'\\begin{contract}'+source+'\\end{contract}':source;
-      const text='\\documentclass{article}\n\\usepackage{'+name+'}\n\\begin{document}\n'+body+'\n\\end{document}';
+      const text='\\documentclass{article}\n'+load+'\n\\begin{document}\n'+body+'\n\\end{document}';
       const session=documentModule({read:()=>({text})});
       const id=['siunitx','mhchem'].includes(name)?'scientific-manager':'argument-manager';
       const [record]=session.records(id);

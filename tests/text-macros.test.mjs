@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {staticMacroCommands} from '../apps/web/latex/environment-definitions.mjs';
-import {importEditorBlocks,inlineSourceRange} from '../apps/web/src/editor/source-sync.js';
+import {editorSourceBlocks,importEditorBlocks,inlineSourceRange,sourceProjection} from '../apps/web/src/editor/source-sync.js';
+import {parseDocument} from '../apps/web/latex/document.mjs';
 import {serialize} from '../apps/web/src/editor/latex-codec.js';
 
 const tex=String.raw;
@@ -86,6 +87,27 @@ test('a standalone figure macro projects verified subfigures and serializes the 
   assert.deepEqual(preview.content.map(child=>child.attrs.path),['imgs/a.jpg','imgs/b.jpg']);
   assert.equal(project(raw,definition.replace('[4]','[5]'))[0].attrs.preview,undefined);
   assert.equal(project(raw+'{}',definition.replace('[4]','[5]'))[0].attrs.preview.type,'subfigures');
+  for(const eol of ['\n','\r\n']){
+    const calls=[raw,raw.replace('fig:x','fig:y')];
+    const text=['\\begin{document}',raw,'',definition,'',...calls,'','\\end{document}'].join('\n').replaceAll('\n',eol);
+    const parsed=parseDocument(text);
+    const parts=editorSourceBlocks(parsed.blocks,macroCommands);
+    assert.equal(parts.map(p=>p.raw).join(''),parsed.blocks.join(''));
+    assert.equal(macroCommands.has('panels'),false);
+    const content=parts.flatMap(p=>importEditorBlocks(p.raw,p));
+    assert.ok(!content[0].attrs?.preview);
+    assert.deepEqual(content.slice(-2).map(n=>n.attrs.preview.attrs.label),['fig:x','fig:y']);
+    assert.deepEqual(content.slice(-2).map(n=>serialize(n).trim()),calls);
+    const mapped=sourceProjection(text,{type:'doc',content});
+    for(const call of calls){
+      const range=mapped.blocks.find(b=>b.from===text.lastIndexOf(call));
+      assert.equal(range.count,1);
+      assert.equal(text.slice(range.from,range.to).trim(),call);
+      assert.ok(range.macroCommands.has('panels'));
+    }
+    const mixed=calls.join(eol)+' extra';
+    assert.equal(editorSourceBlocks([definition,mixed],macroCommands).at(-1).raw,mixed);
+  }
   for(const call of [raw+' extra',raw.replace('imgs/a.jpg','a'.repeat(16384))])
     assert.ok(project(call).every(n=>!n.attrs?.preview));
 });

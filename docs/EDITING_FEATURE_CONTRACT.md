@@ -77,6 +77,13 @@ adds no visible space. Editing at the join preserves the original line ending
 and indentation. A blank line, an explicit space command and a Latin word
 boundary retain their separate meanings.
 
+An attached comment joins its continuation, including consecutive indented
+comment lines. Typing before the next glyph preserves all intervening bytes.
+Clicking the first glyph after collapsed spaces in XeLaTeX places the caret
+after the entire source run. Balanced font declarations, acute accents and
+unmapped commented inline math keep their local source entry. Clicking and
+composing text on either side must edit that paragraph in reading order.
+
 For a static macro with ordinary undelimited parameters, each required
 argument can be a balanced group or one TeX token. Changing a single-token
 argument to longer text braces only the edited argument.
@@ -600,6 +607,11 @@ call spelling. Unsupported replacements, delimited parameters and calls
 exceeding the inline depth, 128 calls or 16,384 UTF-16 units of expansion
 work fall back to source. This preview does not execute body definitions.
 
+A standalone top-level `\newcommand` in the body can define a subfigure
+wrapper for subsequent blocks. Consecutive lines of complete verified
+figure calls each own their original source range. Editing a call leaves
+the declaration, neighbouring calls and line endings intact.
+
 Single-step math macros and recognized bare math commands or scripted
 expressions use read-only inline previews. Edit their original spelling in
 Source. A preview never adds delimiters to the file or guarantees that
@@ -761,7 +773,9 @@ Controls:
   when every authored part verifies as numeric; mixed or unsupported content
   stays source-faithful Raw. Known raw macro/environment arguments (for example
   `\qty`/`\SI`) are edited through the macro-arguments dialog, which patches
-  only the selected argument.
+  only the selected argument. Applying unchanged fields preserves their original
+  line endings, including CRLF inside a comment. Default SI previews group
+  digits and apply each `\per` to the next unit with its prefix and power.
 - Unverified scientific display environments such as `mathenv` and
   `autobreak` stay Raw; executable or diagnostic packages such as `mathtext`,
   `mathe` and `pbsifont` retain their executable semantics as source-faithful
@@ -834,7 +848,10 @@ Controls:
   openings in directly loaded styles with unambiguous static declarations.
   Edit only the invocation in the current document. Keep the body, surrounding
   text and style file intact on Apply, Undo and Redo. Never reuse signatures
-  across projects with identical preambles. Skip conditional declarations,
+  across projects with identical preambles. A local style shadows installed
+  package signatures even when it declares no editable commands. A missing
+  unverified style grants no signatures. Keep unknown calls intact when
+  editing adjacent prose in either profile. Skip conditional declarations,
   redefinitions in the style and definitions after `\endinput`.
   Offer literal project flags before `\ProcessOptions`. A matching dated
   `pbsifont` project header enables the brush script selector. Changing the
@@ -936,6 +953,35 @@ Controls:
   definitions and xparse calls expose exact argument ranges; custom environment
   parameter edits preserve the environment body and closing token. Label
   changes update literal references while keeping nearby marks and text.
+- [Additional package forms](PACKAGE_EXTENSION.md) use the same package
+  manager and argument editor. Static settings after the load and its
+  literal options apply as one edit. Preserve the spelling and body of an
+  environment when changing its opening arguments. Disabled, ambiguous or
+  locally overridden calls must not inherit a built-in argument signature.
+  Literal xstring results can be shown inline. A result assignment or a
+  token list with control sequences must keep the source accessible.
+  The five xstring length and slicing commands take no star. Preserve a
+  literal star as TeX input and never treat it as a modifier.
+  For a literal tasks opening, edit options and a positive parenthesized
+  column count in Objects. For a direct subfloat, subfigure, subtable,
+  subcaption box, top caption or bilingual caption inside a figure or
+  table, edit existing fields in Captions. Reject broken groups and
+  stale records. Preserve intervening trivia and missing caption options.
+  Literal package labels and simple nested quotes retain the exact call
+  as a single source target. Never write expanded text back to TeX.
+  An immediate assignment preview must include the matching read.
+  For a default physics load and a literal ordered ordinary derivative
+  of single letters (numeric or single-letter order), appending a term in
+  MathLive must preserve both superscripts in the preview and the authored call in Source. Appending an
+  inline term also preserves the original script braces and spacing. Verify
+  undo, redo, saving and reopening after the object and formula edits.
+  The [challenge matrix](PACKAGE_CHALLENGES.md) records the scope of
+  argument editing separately from visible output and engine evidence.
+- Preserve the existing zref-user provider and avoid adding a second title
+  when the original title can be in a child file. The native snapshot and
+  downloaded ZIP must retain imported TeX, CSV data and literal code bytes.
+  For datatool, keep the literal file in `\DTLread[options]{file}` (v3),
+  `\DTLloadrawdb[options]{name}{file}` and `\DTLloaddb[options]{name}{file}`.
 - Diagram manager fields patch only the selected TeX argument for axis data
   points, tikz-cd nodes and chemfig atoms; algorithm manager fields patch only
   the selected algorithmic condition/state. The macro-arguments dialog edits

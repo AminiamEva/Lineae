@@ -21,3 +21,4 @@ tests/fixtures/xelatex-2b/step13-* text eol=lf
 
 # Algorithm2e fixtures are compared byte for byte across platforms.
 tests/fixtures/xelatex-3e/algorithm2e-p*.tex text eol=lf
+scripts/ci/native-env.sh text eol=lf

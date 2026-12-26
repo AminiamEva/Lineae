@@ -134,6 +134,7 @@ test('XeLaTeX package parameters consume literal options and preserve unmapped A
 //   mixed             — some blocks import structurally, others degrade to Raw
 //   raw preserved     — every block degrades to Raw (bytes still preserved)
 const EXPECTED_MIXED = new Set([
+  'optics-report/main.tex',                // figure macros remain source-backed alongside structured text
   'xelatex-3f/metrics.tex',                       // oracle commands and nested 12pt script styles
   'xelatex-2c/inline-alignment-en.tex',           // grouped paragraph alignment remains Raw
   'xelatex-extabular.tex',                        // unknown environment between ordinary paragraphs

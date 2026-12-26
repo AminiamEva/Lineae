@@ -3,7 +3,7 @@ import {isUnicodeLatex} from './packages.mjs';
 import {codeListing,mintedLayout} from './code-listing.mjs';
 import {counterDeclarationAt} from './counter-declarations.mjs';
 import {importedCellAttributes} from './table-spans.mjs';
-import { parseInline, textCommands } from './inline.mjs';
+import { escapeText, parseInline, textCommands } from './inline.mjs';
 import { parseTable } from './tables.mjs';
 import { parseImageBlock, tikzLooksCircuit } from './images.mjs';
 import { theoremParts, replayParts, theoremNames } from './theorem.mjs';
@@ -1377,6 +1377,18 @@ export function inlineContent(text, groups=false, options={}) {
   } else parsed = parse(text, declaration);
   if (!parsed) { rollback(); return null; }
   function convert(parts, marks = []) {
+    // Canonically escaped glyphs inside a formatted run belong to the
+    // same wrapper. Keep aliases and multi-character commands distinct.
+    if(marks.length && parts.some(part=>part.textCommand)){
+      const runs=[];
+      for(const part of parts){
+        const glyph=textCommands[part.textCommand];
+        const value=glyph?.length===1 && escapeText(glyph)==='\\'+part.textCommand+'{}' ? glyph : part;
+        if(typeof value==='string'&&typeof runs.at(-1)==='string')runs[runs.length-1]+=value;
+        else runs.push(value);
+      }
+      parts=runs;
+    }
     return parts.flatMap(part => {
       if (typeof part === 'string') return part ? [{ type: 'text', text: part, marks }] : [];
       if (part.textCommand) return [{ type: 'text', text: textCommands[part.textCommand], marks: [...marks, { type: 'textCommand', attrs: { name: part.textCommand } }] }];

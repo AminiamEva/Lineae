@@ -137,6 +137,8 @@ export function editCommandArguments(source,command,call,values,suffix=null){
     }else if(present){
       const [open,close]=slot.pair??(slot.kind==='m'?'{}':'[]');
       const group=open+value+close;
+      if(slot.kind!=='m'&&groupEnd('{'+value+'}',0)!==value.length+2)return null;
+      if(slot.pair&&command.package==='tasks'&&!/^[1-9]\d*$/.test(value))return null;
       if(argumentEnd(group,0,slot.pair)!==group.length)return null;
       next+=slot.present&&!slot.unbraced?value:group;
     }else{

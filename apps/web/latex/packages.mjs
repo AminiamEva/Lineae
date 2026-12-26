@@ -51,7 +51,7 @@ const dependencies = [
   { name: 'zref-check', pattern: /\\zcheck\b/ },
   { name: 'zref-vario', pattern: /\\(?:Zv?ref|Zv?pageref|zvrefrange|zvpagerefrange)\b/ },
   { name: 'zref-clever', pattern: /\\(?:zcref|zcpageref)\b/ },
-  { name: 'zref', pattern: /\\(?:zref|zlabel)\b/ },
+  { name: 'zref', pattern: /\\(?:zref|zlabel)\b/, satisfies: ['zref-user'] },
   { name: 'fix-cm', pattern: /\\fontsize\s*\{[^{}]+\}\s*\{[^{}]+\}\s*\\selectfont\b/,
     satisfies: ['fontspec', 'lmodern'], beforeClass: true },
 ];
@@ -1964,7 +1964,10 @@ export function exportDocument(parts, body, options) {
   // \makevolume calls \maketitle itself, so it owns the title page too.
   const volumeTitle = declaredPackages(start).has('multivol') &&
     /\\makevolume\b/.test(withoutComments(body));
+  // An included file can already own the title. Inserting a second
+  // maketitle in its parent would consume the title before that file runs.
   if (/\\title\s*\{/.test(metadata) && !hasTitleCommand(body) &&
+      !/\\(?:input|include|subfile|(?:sub)?(?:import|inputfrom|includefrom))\b/.test(withoutComments(body)) &&
       !titlePageProviders(start).titlepages && !volumeTitle) {
     body = '\\maketitle' + eol + eol + body;
   }

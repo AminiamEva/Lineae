@@ -1,6 +1,7 @@
+import {extensionLabel} from './package-extension.mjs';
 import {commandArguments,documentCommandSignature} from './command-signature.mjs';
 import {amsmathProviders} from './packages.mjs';
-import {sourceStructure} from './source-structure.mjs';
+import {sourceStructure,staticCommands} from './source-structure.mjs';
 
 const number=['数值','Number'], units=['单位','Unit'], options=['选项','Options'];
 const formula=['化学式','Formula'], quantity=['量值','Quantity'];
@@ -17,7 +18,7 @@ const thickness=['线宽','Rule thickness'],style=['数学样式','Math style'];
 const pair=['m m',fraction[2],fraction[3]];
 const letters=['字母','Letters'],model=['颜色模型','Color model'],color=['颜色','Color'];
 const frame=['边框色','Frame color'],fill=['填充色','Fill color'];
-const boxCaption=['s o m o o m',['不编号','Unnumbered'],['短题注','Short caption'],['题注','Caption'],
+const boxCaption=label=>['s o m o o m',['不编号','Unnumbered'],['短题注','Short caption'],label,
   ['宽度','Width'],['内部对齐','Inner alignment'],['内容','Contents']];
 const quotation=['s m m',['内层引号','Inner quotes'],['语言','Language'],text];
 const painted=['o m m',model,color,text];
@@ -102,10 +103,12 @@ export function packageArgumentEnvironments(packages){
 }
 
 export const packageSignatures={
+  babel:{foreignlanguage:['m m',['语言','Language'],['正文','Text']]},
+  polyglossia:{textenglish:['m',['正文','Text']]},
   lipsum:sameSignature('lipsum unpacklipsum',['s o o',['切换段间距','Toggle paragraph breaks'],['段落范围','Paragraph range'],['句子范围','Sentence range']]),
   blindtext:{blindtext:['o',['重复次数','Repetitions']],Blindtext:['o o',['段落数','Paragraphs'],['重复次数','Repetitions']],
     parstart:['m',['段首','Paragraph prefix']],parend:['m',['段末','Paragraph suffix']]},
-  ifthen:{ifthenelse:['m m m',['条件','Condition'],['为真','If true'],['为假','If false']],
+  ifthen:{ifthenelse:['m m m',['条件','Condition'],['成立','If true'],['不成立','If false']],
     whiledo:['m m',['条件','Condition'],['循环体','Loop body']],
     setboolean:['m m',['布尔变量','Boolean'],['赋值','Value']],equal:['m m',['左侧','Left'],['右侧','Right']]},
   calc:sameSignature('widthof heightof depthof totalheightof',['m',text]),
@@ -181,7 +184,7 @@ export const packageSignatures={
   color:{textcolor:painted,colorbox:painted,fcolorbox:['o m m m',model,frame,fill,text]},
   xcolor:{textcolor:painted,colorbox:painted,fcolorbox:['o m o m m',model,frame,['填充颜色模型','Fill model'],fill,text]},
   tcolorbox:{tcbox:['o m',options,text]},
-  subcaption:{subcaptionbox:boxCaption},
+  subcaption:{subcaptionbox:boxCaption(['子题注','Subcaption'])},
   amsmath:{
     ...sameSignature('frac dfrac tfrac',pair),
     ...sameSignature('binom dbinom tbinom',['m m',['总数','Total'],['选取数','Chosen']]),
@@ -302,7 +305,7 @@ export const packageSignatures={
     VerbatimInput:['o m',options,file],BVerbatimInput:['o m',options,file],LVerbatimInput:['o m',options,file]},
   svg:{includesvg:['o m',options,file],includeinkscape:['o m',options,file]},
   pdfpages:{includepdf:['o m',options,file],includepdfmerge:['o m',options,['文件与页码','Files and pages']]},
-  caption:{captionbox:boxCaption,captionof:['s m o m',['不编号','Unnumbered'],['类型','Type'],['短题注','Short caption'],text]},
+  caption:{captionbox:boxCaption(['题注','Caption']),captionof:['s m o m',['不编号','Unnumbered'],['类型','Type'],['短题注','Short caption'],text]},
   makecell:{makecell:['s o m',['加间距','Extra spacing'],['对齐','Alignment'],text],thead:['s o m',['加间距','Extra spacing'],['对齐','Alignment'],text]},
   cleveref:{crefrange:['s m m',['无链接','Unlinked'],start,end],Crefrange:['s m m',['无链接','Unlinked'],start,end]},
   hyperref:{hyperlink:['m m',label,text],hypertarget:['m m',label,text],texorpdfstring:['m m',text,['PDF 文字','PDF text']]},
@@ -310,7 +313,7 @@ export const packageSignatures={
   chemfig:{chemfig:['o m',options,['分子结构','Molecular structure']]},
 };
 
-export function packageCommands(packages){
+export function packageCommands(packages,preamble=''){
   const loaded=new Set(packages.map(pkg=>pkg.name));
   if(amsmathProviders.some(pkg=>loaded.has(pkg)))loaded.add('amsmath');
   if(loaded.has('units'))loaded.add('nicefrac');
@@ -322,9 +325,26 @@ export function packageCommands(packages){
     for(const name of ['mint','mintinline'])
       commands.set(name,{name,slots:[],literalCode:true,package:loaded.has('minted')?'minted':'minted2'});
   }
-  if(loaded.has('listings'))commands.set('lstinline',{name:'lstinline',slots:[],literalCode:true,package:'listings'});
+  for(const [name,key] of [['listings','lstinline'],['fancyvrb','Verb']]){
+    if(!loaded.has(name))continue;
+    const options=packages.find(pkg=>pkg.name===name)?.options??[];
+    const simple=!options.length&&!/\\(?:lstset|fvset|RecustomVerbatimCommand|lstMakeShortInline)\b/.test(preamble);
+    if(simple||name==='listings'&&!/\\(?:lstset|lstMakeShortInline)\b/.test(preamble))commands.set(key,{name:key,package:name,slots:[],
+      ...(simple&&{kind:'literal'}),...(name==='listings'&&{literalCode:true})});
+  }
   for(const name of loaded){
     if(!Object.hasOwn(packageSignatures,name))continue;
+    const options=packages.find(pkg=>pkg.name===name)?.options??[];
+    if(name==='eucal'&&loaded.has('euscript'))continue;
+    if(name==='polyglossia'){
+      const active=[...staticCommands(preamble)].some(token=>token.value==='\\setdefaultlanguage'&&
+        preamble.startsWith('{english}',token.end));
+      if(!active||loaded.has('babel'))continue;
+    }
+    if(name==='babel'&&(!options.includes('english')||loaded.has('polyglossia')))continue;
+    if(name==='subcaption'&&(loaded.has('subfig')||loaded.has('subfigure')))continue;
+    const customUnits=name==='siunitx'&&(options.length||loaded.has('babel')||loaded.has('polyglossia')||
+      /\\(?:sisetup|DeclareSIUnit|DeclareSIPrefix|PassOptionsToPackage)\b/.test(preamble));
     for(const [command,[signature,...labels]] of Object.entries(packageSignatures[name])){
       if(command==='widering'&&packages.some(pkg=>pkg.name==='yhmath'&&pkg.options?.includes('nowidering')))continue;
       // The optional arguments have different meanings across providers.
@@ -335,7 +355,7 @@ export function packageCommands(packages){
       const slots=documentCommandSignature(signature).map((slot,index)=>({...slot,label:labels[index]}));
       if(name==='makebox')slots[0].required=true;
       if(name==='bigdelim')slots[0].singleToken=true;
-      commands.set(command,{name:command,slots,package:name,
+      commands.set(command,{name:command,slots,package:name,...(customUnits&&{customUnits:true}),
         ...(name==='nth'&&{options:packages.find(pkg=>pkg.name===name)?.options??[]})});
     }
   }
@@ -408,9 +428,17 @@ const scientific=/^([+\-]?(?:\d+(?:\.\d*)?|\.\d+))(?:[eE]([+\-]?\d+))?$/;
 function numericString(value,latex=false){
   const parsed=scientific.exec(value.trim());
   if(!parsed)return null;
-  const [,coefficient,power]=parsed;
-  if(!power)return coefficient;
-  const exponent=power.replace(/^\+/,'');
+  const [,mantissa,power]=parsed;
+  const [integer,fraction='']=mantissa.replace(/^[+-]/,'').split('.');
+  const digits=integer.replace(/^0+/,'')||'0';
+  const space=latex?'\\,':'\u202f';
+  const sign=mantissa.startsWith('-')&&/[1-9]/.test(mantissa)?'-':'';
+  const first=digits.length%3||3;
+  const whole=digits.length<5?digits:digits.slice(0,first)+space+digits.slice(first).match(/\d{3}/g).join(space);
+  const decimal=fraction.length<5?fraction:fraction.match(/\d{1,3}/g).join(space);
+  const coefficient=sign+whole+(decimal?'.'+decimal:'');
+  if(!power||!/[1-9]/.test(power))return coefficient;
+  const exponent=(power.startsWith('-')?'-':'')+power.replace(/^[+-]?0*/,'');
   return coefficient+(latex?'\\times10^{'+exponent+'}':' × 10'+exponent.replace(/[-0-9]/g,digit=>'⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(digit)]));
 }
 
@@ -483,8 +511,24 @@ export function packageCommandLabel(command,call){
   }
   if(command.package==='doi'&&/^10\.\d+\/[^\s\\{}%]+$/.test(value))return 'doi:'+value;
   if(['seqsplit','hyphenat'].includes(command.package)&&value&&!/[\\{}%$#^&_~]/.test(value))return value;
+  if(command.package==='babel'||command.package==='polyglossia'){
+    if(command.package==='babel'&&call.slots[0].value!=='english')return null;
+    const text=call.slots.at(-1).value;
+    return /^[a-zA-Z0-9]+(?: [a-zA-Z0-9]+)*$/.test(text)?text:null;
+  }
   if(command.package==='mhchem'&&command.name==='ce')return reactionLabel(call.slots[0].value);
-  if(command.package!=='siunitx'||call.slots[0]?.present)return null;
+  if(command.package!=='siunitx')return extensionLabel(command,call);
+  if(command.customUnits)return null;
+  if(command.name==='qtyrange'||command.name==='numrange'){
+    const [options,from,to,units]=call.slots;
+    const phrase=options.present?/^\s*range-phrase\s*=\s*\{( [a-zA-Z]+ )\}\s*$/.exec(options.value)?.[1]:' to ';
+    const a=numericString(from.value),b=numericString(to.value);
+    const unit=units?unitString(units.value):'';
+    if(!phrase||!a||!b||units&&!unit)return null;
+    const suffix=unit?'\u202f'+unit:'';
+    return a+suffix+phrase+b+suffix;
+  }
+  if(call.slots[0]?.present)return null;
   const [,first,second]=call.slots;
   const name=command.name;
   if(name==='unit'||name==='si')return unitString(first.value);

@@ -5,6 +5,7 @@ const strings = {
     module: '模块字段',
     packageIndex: '宏包索引',
     sensitive: '受宏包影响的命令 · 可能需要源码编辑',
+    fields: '参数字段',
     partial: '宏包 · 未完整支持',
     description: '参数', noParameters: '无参数', unknownParameters: '参数支持尚未逐项核对',
     empty: '未找到相关命令。试试命令名或环境名。',
@@ -18,6 +19,7 @@ const strings = {
     module: 'Module fields',
     packageIndex: 'Package index',
     sensitive: 'Package-sensitive names · may require Source',
+    fields: 'Argument fields',
     partial: 'Package · incomplete',
     description: 'Parameters', noParameters: 'No parameters', unknownParameters: 'Parameter support has not been verified',
     empty: 'No related commands found. Try a command or environment name.',
@@ -31,6 +33,7 @@ const strings = {
     module: 'モジュール項目',
     packageIndex: 'パッケージ一覧',
     sensitive: 'パッケージに依存する名前・ソース編集が必要な場合があります',
+    fields: '引数フィールド',
     partial: 'パッケージ・一部対応',
     description: '引数', noParameters: '引数なし', unknownParameters: '引数の対応状況は未確認',
     empty: '関連するコマンドが見つかりません。コマンド名または環境名を入力してください。',
@@ -44,6 +47,7 @@ const strings = {
     module: 'Champs du module',
     packageIndex: 'Liste des paquets',
     sensitive: 'Noms dépendant du paquet · édition en source parfois nécessaire',
+    fields: 'Champs de paramètres',
     partial: 'Paquet · couverture partielle',
     description: 'Paramètres', noParameters: 'Aucun paramètre', unknownParameters: 'Prise en charge des paramètres non vérifiée',
     empty: 'Aucune commande associée. Essayez un nom de commande ou d’environnement.',
@@ -57,6 +61,7 @@ const strings = {
     module: 'Modulfelder',
     packageIndex: 'Paketverzeichnis',
     sensitive: 'Paketabhängige Namen · ggf. Quelltextbearbeitung erforderlich',
+    fields: 'Argumentfelder',
     partial: 'Paket · teilweise unterstützt',
     description: 'Parameter', noParameters: 'Keine Parameter', unknownParameters: 'Parameterunterstützung noch nicht geprüft',
     empty: 'Keine passenden Befehle gefunden. Suchen Sie nach einem Befehls- oder Umgebungsnamen.',
@@ -361,7 +366,7 @@ for (const widget of document.querySelectorAll('[data-command-search]')) {
     const copy = {...strings[lang], ...supportCopy[lang]};
     if (filter && lang !== language) {
       const selected = filter.value;
-      filter.replaceChildren(...['', 'packageIndex', 'module', 'editable', 'render', 'source', 'compile', 'unverified', 'insertion'].map(status => {
+      filter.replaceChildren(...['', 'packageIndex', 'module', 'fields', 'editable', 'render', 'source', 'compile', 'unverified', 'insertion'].map(status => {
         const option = element('option', copy[status || 'all']);
         option.value = status;
         return option;

@@ -1,3 +1,4 @@
+import {extensionCatalog,extensionCommands,extensionSettings} from './package-extension.mjs';
 import {BLOCK_3E_ENVIRONMENT_INFO,groupEnd,literalEnvironmentClose,literalEnvironmentOpening,sourceStructure,staticCommands} from './source-structure.mjs';
 import {packageDeclarations} from './packages.mjs';
 import {packageLibraries,packageSettings,setupTargets} from './package-settings.mjs';
@@ -32,7 +33,7 @@ const packageGroups=[
   [['长文档','Long documents'],'makeidx appendix imakeidx glossaries glossaries-extra nomencl acronym acro subfiles'],
   [['其他','Other'],'xcolor enumitem tcolorbox mdframed ulem pdfpages xparse etoolbox color enumerate comment lipsum framed blindtext calc ifthen xspace todonotes soul authblk orcidlink contract rsphrase hpstatement fancybox eqparbox pbox makebox dashrule seqsplit nth'],
 ];
-export const packageCatalog=packageGroups.flatMap(([label,names])=>names.split(' ').map(name=>({name,label})));
+export const packageCatalog=packageGroups.flatMap(([label,names])=>names.split(' ').map(name=>({name,label}))).concat(extensionCatalog);
 
 // Only the literal forms below can be constructed by the package panel.
 // More elaborate definitions keep their exact source.
@@ -82,6 +83,14 @@ const controls={
   RequirePackage:[options,field('required','宏包','Packages')],
   PassOptionsToPackage:[field('required','选项','Options'),field('required','宏包','Packages')],
 };
+const packageSetup=Object.fromEntries(Object.entries(extensionSettings).flatMap(([pkg,commands])=>
+  commands.map(command=>{
+    const [signature,...labels]=extensionCommands[pkg][command];
+    const fields=signature.split(' ').flatMap((kind,i)=>kind==='s'?[]:[
+      {...field(kind==='o'?'optional':'required',...labels[i]),long:true},
+    ]);
+    return [command,fields];
+  })));
 const setupCommands=Object.fromEntries(Object.values(packageSettings).map(({command,title})=>{
   const keys=field('required',...title);
   return [command,Object.hasOwn(setupTargets,command)?[field('optional','作用对象','Applies to'),keys]:[keys]];
@@ -100,6 +109,7 @@ export const configurationModules=[
   module('package-libraries',['扩展库','Libraries'],'code',
     Object.fromEntries(Object.values(packageLibraries).map(({command,title})=>[command,[field('required',...title)]]))),
   module('package-settings',['宏包设置','Package settings'],'template',setupCommands),
+  module('package-setup',['宏包设置','Package settings'],'template',packageSetup),
   module('package-manager',['宏包管理器','Package Manager'],'template',controls),
   module('environment-manager',['自定义环境','Custom Environments'],'code',{
     newenvironment:[name,count,defaultValue,opening,closing],
@@ -195,6 +205,7 @@ export const configurationModules=[
   {...module('diagram-manager',['图形与电路','Diagrams and Circuits'],'drawing',{
     chemfig:[options,code('分子结构','Molecular structure')],
   }),documentWide:true,environments:new Set(['tikzpicture','circuitikz','tikzcd','axis','semilogxaxis','semilogyaxis','loglogaxis'])},
+  {...module('task-settings',['任务','Tasks'],'list',{}),documentWide:true},
   {...module('argument-manager',['命令参数','Command arguments'],'code',{}),documentWide:true},
   {...module('listing-manager',['代码清单','Code listings'],'code',{}),documentWide:true,
     environments:new Set(['verbatim','verbatim*','lstlisting','minted','Verbatim','Verbatim*','BVerbatim','LVerbatim','SaveVerbatim','VerbatimOut',

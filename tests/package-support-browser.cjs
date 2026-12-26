@@ -56,6 +56,102 @@ async function checkSource(page,expected){
   assert.equal((await lines.allTextContents()).join('\n'),expected);
   await page.locator('[data-source-mode=body]').click();
 }
+async function checkLocalEdits(page,engine,url,group){
+  await page.addInitScript(()=>{window.showSaveFilePicker=undefined;});
+  await openEngineReference(page,url,engine);
+  await setIndentOnSave(page,false);
+  const editor=page.locator('.ProseMirror[data-paragraph-profile]').first();
+  const open=async(name,text)=>{
+    await page.locator('#file').setInputFiles({name,mimeType:'text/plain',buffer:Buffer.from(text)});
+    await page.waitForFunction(file=>document.querySelector('.tex-filename')?.textContent===file,name);
+    await editor.getByText('Closing.',{exact:true}).click();
+    await page.evaluate(()=>document.fonts.ready);
+  };
+  const save=async expected=>{
+    const [download]=await Promise.all([page.waitForEvent('download'),page.keyboard.press('ControlOrMeta+s')]);
+    assert.equal(await readFile(await download.path(),'utf8'),expected);
+  };
+  const click=async(word,index=0)=>{
+    const point=await editor.evaluate((el,[word,index])=>{
+      const walk=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+      for(let n=walk.nextNode();n;n=walk.nextNode()){
+        const at=n.data.indexOf(word);
+        if(at<0)continue;
+        const range=document.createRange();
+        range.setStart(n,at+index);
+        range.setEnd(n,at+index+1);
+        const box=range.getBoundingClientRect();
+        if(box.width)return [box.left+box.width*.12,box.top+box.height*.5];
+      }
+    },[word,index]);
+    assert.ok(point,word);
+    await page.mouse.click(...point);
+  };
+  const original=[
+    '\\documentclass{article}','\\usepackage{siunitx}','\\newcommand{\\pair}[2]{#1 #2}',
+    '\\begin{document}','Start.','','Alpha {\\bfseries Hello} and {\\itshape World} end.','',
+    'Spaces abc   def.','','Join abc% one','  % two','  ghi.','',
+    'Pair \\pair{one% comment','  tail}{two}.','','Formula $a^{2} + b^{ 3 }$.','',
+    'Unit \\qty{5}{\\kilogram\\per\\metre\\second}.','','Closing.','\\end{document}','',
+  ].join('\r\n');
+  await open('review.tex',original);
+  const seen=await editor.innerText();
+  assert.ok(seen.includes('Alpha Hello and World end.'),seen);
+  assert.ok(seen.includes('Join abcghi.'),seen);
+  assert.ok(seen.includes('5 kg·m⁻¹·s'),seen);
+  // Inline previews form their own formatting context. Paragraph indentation
+  // must not appear between the start of the inline box and its first glyph.
+  const hello=editor.locator('[data-raw-inline-label]').filter({hasText:'Hello'});
+  const inset=await hello.evaluate(label=>{
+    const range=document.createRange();
+    range.selectNodeContents(label);
+    return range.getBoundingClientRect().left-label.getBoundingClientRect().left;
+  });
+  assert.ok(Math.abs(inset)<1,'unexpected inline indentation: '+inset);
+  if(group==='prose'){
+    await click('Alpha',2);
+    const ime=await page.context().newCDPSession(page);
+    await ime.send('Input.imeSetComposition',{text:'zhong',selectionStart:5,selectionEnd:5});
+    await ime.send('Input.insertText',{text:'中'});
+    await page.waitForFunction(()=>!document.querySelector('.ProseMirror[data-paragraph-profile]').editor.view.composing);
+    await ime.detach();
+    await save(original.replace('Alpha','Al中pha'));
+    await page.keyboard.press('ControlOrMeta+z');
+    await save(original);
+    for(const word of ['def','ghi']){
+      await click(word);
+      await page.keyboard.insertText('Z');
+      await save(original.replace(word,'Z'+word));
+      await page.keyboard.press('ControlOrMeta+z');
+      await save(original);
+    }
+    return;
+  }
+  for(const change of [false,true]){
+    await editor.locator('[data-raw-inline]').filter({hasText:'tail'}).dblclick();
+    const dialog=page.locator('#macro-arguments[open]');
+    if(change)await dialog.locator('textarea').last().fill('next');
+    await dialog.locator('button[type=submit]').click();
+    await save(change?original.replace('{two}','{next}'):original);
+  }
+  await editor.getByText('Closing.',{exact:true}).click();
+  await page.keyboard.press('ControlOrMeta+z');
+  await save(original);
+  await editor.locator('math-field').first().click();
+  await page.keyboard.press('End');
+  await page.keyboard.insertText('+C');
+  await editor.getByText('Closing.',{exact:true}).click();
+  const revised=original.replace('3 }$','3 }+C$');
+  await save(revised);
+  await page.keyboard.press('ControlOrMeta+z');
+  await save(original);
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await save(revised);
+  await checkSource(page,revised.replaceAll('\r\n','\n'));
+  await open('reopened.tex',revised);
+  await save(revised);
+}
+
 async function editObject(page,section,row,values){
   await page.locator('button[data-group=modules]').click();
   await page.locator('#modules-panel [aria-controls=document-objects]').click();
@@ -188,6 +284,7 @@ async function checkProjectArchive(page){
     '\\documentclass{article}',
     '\\usepackage[inkscapepath={exports/}]{svg}',
     '\\usepackage{xr,fancyvrb,fontspec,iftex}',
+    '\\usepackage{import,moreverb,datatool,pdfpages}',
     '\\usepackage[frozencache,cachedir=cache]{minted}',
     '\\ifLuaTeX',
     '\\setmainfont[Path=fonts/]{ArchiveLua.otf}',
@@ -202,6 +299,12 @@ async function checkProjectArchive(page){
     'Archive package check.',
     '',
     '\\input{section/drawing}',
+    '\\includepdf[pages=2]{appendix/pages.pdf}',
+    '\\import{part/}{chapter}',
+    '\\DTLread[name=modern,format=csv]{data/modern.csv}',
+    '\\DTLloadrawdb{raw}{data/raw.csv}',
+    '\\DTLloaddb{scores}{data/scores.csv}',
+    '\\verbatimtabinput[4]{code/example.tex}',
     '\\iffalse\\tcbinputlisting{listing file={unreachable.txt}}',
     '\\includegraphics{unreachable-image}',
     '\\else\\archiveListing\\fi',
@@ -209,7 +312,14 @@ async function checkProjectArchive(page){
     '',
   ].join('\n');
   const expected=new Map([
+    ['part/chapter.tex','\\subimport{notes/}{detail}\r\n'],
+    ['part/notes/detail.tex','Details\r\n'],
+    ['data/modern.csv','id,value\r\n2,43\r\n'],
+    ['data/raw.csv','id,value\r\n3,44\r\n'],
+    ['data/scores.csv','id,value\r\n1,42\r\n'],
+    ['code/example.tex','\\input{literal-only}\r\n'],
     ['section/drawing.tex','\\includesvg[inkscape=false]{diagram}\n'],
+    ['appendix/pages.pdf','Selected PDF bytes'],
     ['figures/diagram.svg','<svg xmlns="http://www.w3.org/2000/svg"/>'],
     ['exports/diagram_svg-tex.pdf','Prepared PDF bytes'],
     ['exports/diagram_svg-tex.pdf_tex','\\includegraphics{diagram_svg-tex.pdf}\n'],
@@ -434,10 +544,16 @@ After paragraph.
 async function checkPackageBoundaries(page,engine,url,all=false){
   await openEngineReference(page,url,engine);
   const {commonPackageSpecimens}=await import('./fixtures/common-package-specimens.mjs');
+  // These two inputs exercise preservation only. Neither provider ships with the tests.
+  const missing={
+    ibltext:{body:'\\begin{lecture}\nExample % preserved\n\\end{lecture}'},
+    programsp:{body:'\\normalbaroutside P980 中文 English mixed 123'},
+  };
   const names=all?Object.keys(commonPackageSpecimens):['algorithmicx','algpseudocode','algorithm2e','algorithm'];
+  names.push(...Object.keys(missing));
   for(const name of names){
     if(name==='xeCJK'&&engine!=='xelatex')continue;
-    const {documentClass='article',before,opt,setup,body}=commonPackageSpecimens[name];
+    const {documentClass='article',before,opt,setup,body}=commonPackageSpecimens[name]??missing[name];
     const marker='After '+name+'.';
     const load='\\usepackage'+(opt?'['+opt+']':'')+'{'+name+'}';
     const original=['\\documentclass{'+documentClass+'}',before,load,setup,'\\begin{document}',
@@ -1132,6 +1248,12 @@ async function checkColumnFootnotes(page,engine,url,sections=false,projectBreak=
       await run(page,engine,'http://127.0.0.1:'+server.address().port);
       await checkProjectArchive(page);
       await page.close();
+      // Each tab owns a separate download budget in Chromium.
+      for(const group of ['prose','arguments and math']){
+        const localPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
+        try{await checkLocalEdits(localPage,engine,'http://127.0.0.1:'+server.address().port,group);}
+        finally{await localPage.close();}
+      }
       const titlePage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
       try{await checkBodyTitle(titlePage,engine,'http://127.0.0.1:'+server.address().port);}
       finally{await titlePage.close();}

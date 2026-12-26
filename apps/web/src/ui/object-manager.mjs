@@ -511,7 +511,15 @@ function objects(view,session,id,glyph,drawingAction){
     const form=element('form','module-form'),feedback=status();
     detail.append(form);
     let controls,append;
-    if(id==='algorithm-manager')({controls,append}=algorithmPanel(form,session,record));
+    if(record.signature){
+      controls=record.fields.map((field,i)=>{
+        // Do not give a hidden optional caption a new positional meaning.
+        if(record.call.slots[i].kind==='s'||field.missing&&id!=='task-settings')return {read:()=>field.value};
+        const control=ordinary(field,field.label,{lines:field.pair?0:2,required:false});
+        form.append(control.root);
+        return control;
+      });
+    }else if(id==='algorithm-manager')({controls,append}=algorithmPanel(form,session,record));
     else if(id==='listing-manager')({controls,destroy}=listingPanel(form,record));
     else controls=renderers[id](form,record);
     form.append(feedback.node,actions(button(['应用','Apply'],null,{type:'submit',primary:true})));
@@ -535,14 +543,16 @@ export function installObjectManager(bridge){
       view.append(empty(['打开 TeX 文档以编辑对象。','Open a TeX file to edit its objects.']));
       return;
     }
-    const visible=sections.filter(([id])=>id!=='argument-manager'||session.records(id).length);
+    const available=session.text.includes('\\begin{tasks}')&&session.records('task-settings').length?
+      [...sections,['task-settings',['任务','Tasks'],'list']]:sections;
+    const visible=available.filter(([id])=>id!=='argument-manager'||session.records(id).length);
     const first=visible.find(([id])=>session.records(id).length)?.[0]??sections[0][0];
     let cleanup;
     dialog.addEventListener('close',()=>cleanup?.(),{once:true});
     const editor=tabs(['对象类型','Object type'],visible,first,(id,panel)=>{
       cleanup?.();
       cleanup=objects(panel,session,id,
-      sections.find(([key])=>key===id)[2],record=>{
+      visible.find(([key])=>key===id)[2],record=>{
         const request=bridge.read();
         if(request.text!==session.text||!bridge.hasDrawing?.(request,record))return;
         return ()=>{

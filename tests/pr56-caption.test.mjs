@@ -6,6 +6,25 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { importBlocks, serialize } from '../apps/web/src/editor/latex-codec.js';
 import { parseDocument } from '../apps/web/latex/document.mjs';
+import { captionConfiguration } from '../apps/web/latex/caption-model.mjs';
+
+test('global caption setup excludes scoped and deferred settings', () => {
+  const model=captionConfiguration(String.raw`\usepackage{caption}
+\captionsetup{font=small,labelsep=quad}
+\captionsetup[subfigure]{font=footnotesize}
+\newcommand{\later}{\captionsetup{labelsep=colon}}`);
+  assert.equal(model.font.size,'small');
+  assert.equal(model.labelsep,'quad');
+});
+
+test('the final uncaptioned figure keeps a single outer label on round trip', () => {
+  const source=readFileSync(new URL('./fixtures/optics-report/main.tex',import.meta.url),'utf8');
+  const [group]=importBlocks(parseDocument(source).blocks.find(raw=>raw.includes('\\label{fig:bruh}')));
+  assert.equal(group.type,'subfigures');
+  assert.equal(group.attrs.captionEnabled,false);
+  assert.equal(group.attrs.label,'fig:bruh');
+  assert.equal(serialize(group).split('\\label{fig:bruh}').length,2);
+});
 
 function nodes(name) {
   const source = readFileSync(new URL(`./fixtures/chinese/${name}.tex`, import.meta.url), 'utf8');

@@ -1,4 +1,5 @@
 import {loadEnvironmentDefinitions,staticMacroCommands} from './environment-definitions.mjs';
+import {packageObjects,packageObjectChange} from './package-objects.mjs';
 import {parseDocument} from './document.mjs';
 import {configurationModules,declarationEdit,moduleDeclarations} from './document-modules.mjs';
 import {eolAt} from './eol.mjs';
@@ -42,7 +43,7 @@ export function fieldText(text,original,value,from){
 }
 
 export function documentModule(bridge,dialog){
-  let context,parsed,cache,locate,opaque;
+  let context,parsed,cache,locate,opaque,objects,definitions;
   const session={
     get text(){return context.text;},
     get filename(){return context.path??'';},
@@ -57,7 +58,7 @@ export function documentModule(bridge,dialog){
       context=bridge.read();
       parsed=parseDocument(context.text,{fragment:context.fragment});
       cache=new Map();
-      opaque=undefined;
+      opaque=objects=definitions=undefined;
       locate=sourceLines(context.text);
     },
     records(id){
@@ -71,12 +72,13 @@ export function documentModule(bridge,dialog){
         return entries;
       }
       const examples=descriptor.documentWide&&session.preamble.includes('fancyvrb-ex');
-      const loaded=(id==='listing-manager'||examples)&&session.full?loadEnvironmentDefinitions(session.preamble,context):null;
+      const needsDefinitions=id==='listing-manager'||examples||context.readFile&&['scientific-manager','figure-settings','task-settings'].includes(id);
+      const loaded=needsDefinitions&&session.full?(definitions??=loadEnvironmentDefinitions(session.preamble,context)):null;
       const literal=loaded&&literalCaptureEnvironments(loaded),providers=loaded&&activePackageNames(loaded);
       const macros=(id==='scientific-manager'||id==='listing-manager')&&session.full?staticMacroCommands(session.preamble,loaded):null;
       const declarations=macros&&id==='scientific-manager'?new Set([...staticCommands(session.preamble)].map(token=>token.index)):null;
       const captures=examples&&providers?.has('fancyvrb-ex')?literal:undefined;
-      const entries=moduleDeclarations(source,descriptor,captures).filter(record=>{
+      const entries=id==='task-settings'?[]:moduleDeclarations(source,descriptor,captures).filter(record=>{
         if(descriptor.documentWide&&source[record.from]!==opaque[record.from])return false;
         if(record.inlineListing)return Boolean(record.from>=session.preamble.length&&macros?.get(record.command)?.literalCode);
         if(id==='listing-manager'&&literal){
@@ -92,6 +94,11 @@ export function documentModule(bridge,dialog){
           !['siunitx','mhchem'].includes(macros.get(record.command)?.package))return false;
         return true;
       });
+      if(session.full&&(id==='task-settings'||id==='figure-settings')){
+        objects??=packageObjects(parsed.start,source.slice(parsed.start.length,source.length-parsed.end.length),loaded);
+        entries.push(...(id==='task-settings'?objects.tasks:objects.figures).filter(record=>source[record.from]===opaque[record.from]));
+        entries.sort((a,b)=>a.from-b.from);
+      }
       cache.set(id,entries);
       return entries;
     },
@@ -105,6 +112,7 @@ export function documentModule(bridge,dialog){
         return value===null?null:fieldText(source,field?.value,value,field?.from);
       });
       if(id==='argument-manager')return argumentEdit(source,record,edits);
+      if(record?.signature)return packageObjectChange(source,record,edits);
       return declarationEdit(source,descriptor,{...flags,record,command,values:edits,remove:!values});
     },
     apply(...changes){

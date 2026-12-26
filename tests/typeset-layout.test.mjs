@@ -466,6 +466,16 @@ test('keeps a heading with the following block when both fit on a fresh page', (
   assert.equal(plan.pageCount, 2);
 });
 
+test('a heading follows the first line when the next line forces a break', () => {
+  const plan = planPagination([
+    { top: 100, height: 720 },
+    { top: 820, height: 40, keepWithNext: true },
+    { top: 860, height: 30, keepWithNext: true },
+    { top: 890, height: 30, keepWithPrevious: true },
+  ], { pageHeight: 1000, pageGap: 20, marginTop: 100, marginBottom: 100 });
+  assert.deepEqual(plan.translations, [0, 300, 300, 300]);
+});
+
 test('keeps display math with the paragraph that introduces it', () => {
   const plan = planPagination([
     { top: 100, height: 300 },

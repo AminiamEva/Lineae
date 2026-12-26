@@ -83,7 +83,7 @@ import {columnBreakAt,isColumnBreakSource,readMulticolumnConfiguration,writeColu
 import {installStartPage} from './ui/start-page.mjs';
 import {BreakableWord,installWordWrapping} from './editor/breakable-word.js';
 import {nativeParagraphIndex} from './editor/native-paragraph-index.js';
-import { importEditorBlocks, ownedInlineRange, prepareSourceTransaction, sourceProjection, richSourceChanges, standaloneParagraphDraft, standaloneMathChanges, standaloneInlineInsertionSource, matchesParagraphGap } from './editor/source-sync.js';
+import { editorSourceBlocks, importEditorBlocks, ownedInlineRange, prepareSourceTransaction, sourceProjection, richSourceChanges, standaloneParagraphDraft, standaloneMathChanges, standaloneInlineInsertionSource, matchesParagraphGap } from './editor/source-sync.js';
 import { installSourceToolbar } from './editor/source-toolbar.js';
 import { createSourceWorkspace, createInlineSourceEditor } from './editor/source-workspace.js';
 import { DEFAULT_DOCUMENT_SOURCE } from './editor/default-document.mjs';
@@ -588,7 +588,7 @@ const TheoremReplay = Node.create({
 let inlineBlockEditor;
 const Raw = Node.create({
   name:'raw', group:'block', atom:true,
-  addAttributes:()=>({source:{default:''},preview:{default:null,rendered:false}}),
+  addAttributes:()=>({source:{default:''},preview:{default:null,rendered:false},figureDefinition:{default:false,rendered:false}}),
   addNodeView:()=>props=>{
     const picture=props.node.isInline?null:pictureNodeView(props);
     const {node,getPos}=props;
@@ -598,6 +598,7 @@ const Raw = Node.create({
     const dom=group?.dom??(projection
       ? DOMSerializer.fromSchema(schema).serializeNode(projection)
       : picture?.dom??DOMSerializer.renderSpec(document,node.type.spec.toDOM(node)).dom);
+    if(node.attrs.figureDefinition)dom.hidden=true;
     // Clipboard HTML carries the literal command. Only the live editor
     // substitutes the human-readable preview of a known wrapper.
     if(node.isInline){
@@ -623,7 +624,7 @@ const Raw = Node.create({
     const source=document.createElement('span');
     if(node.isInline)source.dataset.rawInlineLabel='';
     // Preserve the direct children used by the existing specialized renderers.
-    for(const child of [...dom.childNodes])if(child.nodeType===3){child.before(source);source.append(child);}
+    if(!projection)for(const child of [...dom.childNodes])if(child.nodeType===3){child.before(source);source.append(child);}
     if(node.isInline&&node.attrs.runs){
       const runs=Fragment.fromJSON(schema,node.attrs.runs);
       source.replaceChildren(DOMSerializer.fromSchema(schema).serializeFragment(runs));
@@ -694,7 +695,8 @@ const Raw = Node.create({
       if(!name)return null;
       const preamble=editor.state.doc.attrs.layoutPreamble??documentParts.start;
       const environment=/^\\begin\{([^{}]+)\}/.exec(original)?.[1];
-      const command=environment?staticArgumentEnvironment(preamble,environment,currentEnvironmentDefinitions):staticMacroCommands(preamble,currentEnvironmentDefinitions).get(name);
+      const command=environment?staticArgumentEnvironment(preamble,environment,currentEnvironmentDefinitions):
+        (locate()?.options.macroCommands??staticMacroCommands(preamble,currentEnvironmentDefinitions)).get(name);
       const call=command&&commandArguments(original,command);
       return call?.slots.length?{source:original,command,call}:null;
     };
@@ -702,7 +704,7 @@ const Raw = Node.create({
       if(!known)return false;
       const block=locate();
       if(!block)return false;
-      showMacroArguments({...known,commit:insert=>replaceRawBlock(block,insert)});
+      showMacroArguments({...known,block,commit:insert=>replaceRawBlock(block,insert)});
       return true;
     };
     dom.sourceBlockCommands=()=>dom.querySelector('[data-picture-editable]')?null:[
@@ -3462,8 +3464,8 @@ function load(text, markSaved = true, preserveSourceHistory = false,
   if(!target){
     const macroCommands=staticMacroCommands(context,environmentDefinitions);
     const bodyTitle=bodyTitleFields(parsed);
-    const content=parsed.blocks.flatMap(block=>{
-      const nodes=importEditorBlocks(block,{documentClass,environmentDefinitions,engine:activeEngine,colors,macroCommands,bodyTitle,
+    const content=editorSourceBlocks(parsed.blocks,macroCommands).flatMap(({raw:block,macroCommands,figureDefinition})=>{
+      const nodes=importEditorBlocks(block,{figureDefinition,documentClass,environmentDefinitions,engine:activeEngine,colors,macroCommands,bodyTitle,
         ...(acronymContext&&{acronym:acronymContext}),...(glossaryContext&&{glossary:glossaryContext})});
       colors=bodyColorContext(block,colors);
       return nodes;
@@ -3702,12 +3704,12 @@ async function downloadProject() {
     const name=safeProjectPath(filename)?filename:'lineae.tex';
     const dependencies=[];
     let rootPreamble;
-    const addDependencies=(source,ownerPath,auxiliaryRoot,fromDefinition)=>{
+    const addDependencies=(source,ownerPath,auxiliaryRoot,fromDefinition,importRoot)=>{
       const add=reference=>dependencies.push(fromDefinition?{...reference,fromDefinition:true}:reference);
       const graphics=auxiliaryRoot===undefined?[...literalGraphicsReferences(source)]:[];
       const raw=new Set(graphics.map(reference=>reference.path));
       const preamble=ownerPath!==name&&auxiliaryRoot===undefined ? (rootPreamble??=parseDocument(text)?.start??'') : '';
-      for(const reference of documentResourceReferences(source,assets,{mainFile:name,preamble,auxiliaryRoot})){
+      for(const reference of documentResourceReferences(source,assets,{mainFile:name,preamble,auxiliaryRoot,importRoot})){
         if(reference.command!=='includegraphics'||!raw.has(reference.path))add(reference);
       }
       if(auxiliaryRoot!==undefined)return;
@@ -3729,7 +3731,7 @@ async function downloadProject() {
     const missing=new Set();
     const expanded=new Set();
     for(const reference of dependencies){
-      const {auxiliaryRoot,fromDefinition}=reference;
+      const {auxiliaryRoot,fromDefinition,importRoot}=reference;
       const wanted=reference.path.replace(/^\.\//,'');
       const actual=assets.has(wanted)?wanted:auxiliaryRoot===undefined?
         [...assets.keys()].find(key=>key.replace(/\.[^./]+$/,'')===wanted):undefined;
@@ -3738,10 +3740,10 @@ async function downloadProject() {
       const file=assets.get(actual);
       required.set(actual,file);
       if(readsProjectReferences(reference,actual)){
-        const visit=actual+'\0'+(auxiliaryRoot??'')+'\0'+Boolean(fromDefinition);
+        const visit=actual+'\0'+(auxiliaryRoot??'')+'\0'+Boolean(fromDefinition)+'\0'+(importRoot??'');
         if(expanded.has(visit))continue;
         expanded.add(visit);
-        addDependencies(await file.text(),actual,auxiliaryRoot,fromDefinition);
+        addDependencies(await file.text(),actual,auxiliaryRoot,fromDefinition,importRoot);
       }
     }
     if(missing.size) {
@@ -6296,7 +6298,7 @@ function rawSourceBlockAt(position) {
   if (text.slice(base,base+block.raw.length)!==block.raw) return;
   const options={engine:activeEngine,environmentDefinitions:currentEnvironmentDefinitions,
     documentClass:documentClassFromSource(doc.attrs.layoutPreamble??''),colors:block.colors,
-    macroCommands:staticMacroCommands(doc.attrs.layoutPreamble??documentParts.start,currentEnvironmentDefinitions)};
+    macroCommands:block.macroCommands??staticMacroCommands(doc.attrs.layoutPreamble??documentParts.start,currentEnvironmentDefinitions)};
   let offset=base, raw=block.raw, group=block;
   if(node.isInline){
     const path=Array.from({length:at.depth-depth-1},(_,i)=>at.index(depth+1+i));

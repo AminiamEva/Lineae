@@ -4,13 +4,19 @@ Type a backslash in Document view to find editing commands, or inside an equatio
 
 ## Package coverage
 
+The [package audit](PACKAGE_CHALLENGES.md) gives a test case and a remaining question for the original 180 audit entries. The [signature table](PACKAGE_EXTENSION.md) lists additional argument fields and preamble controls. No package in that audit has complete syntax coverage.
+
+The index contains the original 186 names, 14 additions and 100 entries from the [extension set](../tests/fixtures/package-extension.mjs). The chooser covers 292 of these names. Six more depend on project files and two are unverified. In the searchable list, paste a load such as `\RequirePackage{xstring,import}` to find both packages. Paste `\import{part/}{chapter}` to find the command. **Package · incomplete** means you can edit a load. **Argument fields** describes the listed arguments when an isolated call has an unambiguous owner. Inside a table, float or formula, the enclosing editor can take precedence. Neither label certifies preview fidelity or engine output.
+
+In Modules → Objects, **Tasks** edits the options and column count in `\begin{tasks}[…](…)`. **Captions** edits existing `\subfloat`, `\subfigure`, `\subtable`, `\subcaptionbox`, `\bicaption` and `\topcaption` arguments directly inside a figure or table. For the tested inline forms, including `\dv[2]{f}{x}` and `\StrSubstitute[2]{banana}{a}{X}`, see the [focused checks](PACKAGE_CHALLENGES.md#follow-up-on-32-probes).
+
 **No package has been verified in full.** A package qualifies only when its full public interface has been checked. A literal invocation, preserved source, a working preview or a successful native compile gives evidence for that case alone. No package below has exhaustive coverage.
 
 The [searchable list](https://lineae.aminiam.com/en/docs/supported-commands/) separates package entries, editable arguments, render-only cases, source editing, external compilation and insertion templates. Search for a command or paste a single or grouped `\usepackage` or `\RequirePackage` declaration, for example `\usepackage{siunitx}`. The engine and tool requirements on a result apply to the indicated form.
 
 ### Packages in the index
 
-Modules → Packages manages literal loads, options and grouped declarations. The 192 entries in the first ten groups have individual [source round-trip cases](../tests/fixtures/common-package-specimens.mjs). Reference packages also have [separate acceptance records](../tests/fixtures/xelatex-3a/acceptance.json). Treat this as a working inventory. Package prevalence varies by document class and field.
+Modules → Packages manages literal loads, options and grouped declarations. The first ten groups contain 178 original examples and 14 additions (accents, centernot, fancybox, eqparbox, pbox, dashrule, bigdelim, makebox, seqsplit, nth, doi, bibentry, fancyref and hyphenat). These 192 entries have individual [source round-trip cases](../tests/fixtures/common-package-specimens.mjs). Reference packages also have [separate acceptance records](../tests/fixtures/xelatex-3a/acceptance.json). Treat this as a working inventory. Package prevalence varies by document class and field.
 
 | Area | Package names |
 | --- | --- |
@@ -24,6 +30,15 @@ Modules → Packages manages literal loads, options and grouped declarations. Th
 | Code | `listings`, `minted`, `minted2`, `algorithm2e`, `algorithmicx`, `algorithm`, `algpseudocode`, `fancyvrb`, `verbatim`, `upquote`, `fancyvrb-ex` |
 | Long documents | `makeidx`, `appendix`, `imakeidx`, `glossaries`, `glossaries-extra`, `nomencl`, `acronym`, `acro`, `subfiles` |
 | Other | `xcolor`, `enumitem`, `tcolorbox`, `mdframed`, `ulem`, `pdfpages`, `xparse`, `etoolbox`, `color`, `enumerate`, `comment`, `lipsum`, `framed`, `blindtext`, `calc`, `ifthen`, `xspace`, `todonotes`, `soul`, `authblk`, `orcidlink`, `contract`, `rsphrase`, `hpstatement`, `fancybox`, `eqparbox`, `pbox`, `makebox`, `dashrule`, `seqsplit`, `nth` |
+| Notes and references | `marginnote`, `endnotes`, `tablefootnote`, `lineno`, `refcount`, `totcount`, `zref-user`, `zref-savepos`, `footnotebackref`, `footnote`, `footnotehyper`, `hypcap`, `showkeys` |
+| Numbers and dates | `fmtcount`, `datetime2`, `datetime`, `isodate`, `numprint`, `alphalph`, `calculator`, `xfp`, `fp` |
+| Text and languages | `textcase`, `mfirstuc`, `xstring`, `translations`, `translator`, `contour`, `menukeys`, `ruby`, `letterspace`, `hanging`, `tabto` |
+| Typography and fonts | `scalefnt`, `euscript`, `amsxtra`, `mathpazo`, `helvet`, `newtxtext`, `newpxtext`, `newtxmath`, `newpxmath`, `inconsolata`, `tgpagella`, `tgheros`, `beramono`, `eulervm`, `stackrel` |
+| Pages and headers | `afterpage`, `eso-pic`, `everypage`, `pagecolor`, `changepage`, `textpos`, `preview`, `typearea`, `scrlayer-scrpage`, `scrextend`, `titling`, `titleps`, `titletoc` |
+| Drawing and data | `dirtree`, `pgfmath`, `pgf`, `pgfkeys`, `tikz-3dplot`, `pgfplotstable`, `datatool`, `forest`, `bussproofs`, `ocgx2` |
+| Floats and tables | `subfig`, `subfigure`, `floatrow`, `topcapt`, `bicaption`, `bigstrut`, `hhline`, `supertabular`, `blkarray`, `varwidth`, `newfloat`, `trimclip`, `collectbox` |
+| Exercises and lists | `paralist`, `tasks`, `xsim`, `exsheets`, `thm-restate`, `thmbox`, `mdwlist`, `ntheorem` |
+| Document utilities | `xifthen`, `ifdraft`, `multido`, `keyval`, `import`, `moreverb`, `aliascnt`, `chngcntr` |
 | Project styles | `deslides`, `present`, `presentation`, `syllabus`, `mathe`, `pbsifont` |
 | Additional audit inputs | `ibltext`, `programsp` |
 
@@ -45,6 +60,15 @@ Use **Modules → Objects → Arguments** to change a call or an environment ope
 In **Document Setup**, an active `authblk` load makes each author and affiliation a separate row. Set the optional mark on the same row. In **Packages**, select `thmtools` for `\declaretheorem` or `xr` for `\externaldocument`. Entering a citation mode with no prefix preserves the `[]` placeholder.
 
 The [environment register](../apps/web/latex/package-commands.mjs) supplies opening fields for math alignment, array and table layouts, wrapped and rotated floats, columns, subcaptions, diagram and plot options, framed text, algorithms and lists. The browser previews selected simple calls, including numeric ordinals. Final type, width, line breaks, generated bibliography text and external references depend on TeX and its inputs.
+
+### Missing project files
+
+| Input | Known use | Behaviour without the file |
+| --- | --- | --- |
+| P899 · `ibltext.sty` | The [author's document](https://gitlab.com/jim.hefferon/proofs/-/blob/master/ibl.tex) loads `\usepackage{ibltext}` with class `ibl`. | The load is preserved. The separate E595 `lecture` environment stays in Source unless a definition is available. The load does not establish who defines this environment. |
+| P980 · `programsp.sty` | The [original question](https://tex.stackexchange.com/questions/34934/add-a-new-empty-page) uses `\normalbaroutside` with this load. | Lineae preserves the [literal call and following text](../tests/fixtures/xelatex-3e/step15/p980-programsp.tex). It makes no assumption about the meaning of a vertical bar. |
+
+Both XeLaTeX and LuaLaTeX need the actual style on the TeX search path. The two entries remain unverified. The editor can preserve the source and edit adjacent paragraphs when a file is missing. For project-local styles, a static declaration in the supplied file takes precedence over an installed package of the same name.
 
 ### Project packages
 

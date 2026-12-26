@@ -2663,6 +2663,8 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.invite-member) { padding-
 .document-subfigures { position:relative; margin:var(--image-textfloatsep,20pt) 0; }
 .document-subfigures .subfigures-row { display:flex; gap:1em; justify-content:center; align-items:center; }
 .document-subfigures .subfigures-row[data-spacing="hfill"] { gap:0; justify-content:space-between; }
+.document-subfigures:not([data-float-row="true"]) .subfigures-row { flex-wrap:wrap; row-gap:1em; }
+.document-subfigures .subfigures-row[data-spacing="qquad"] { column-gap:2em; }
 .document-subfigures[data-float-row="true"] .subfigures-row { gap:var(--floatrow-sep,1em); }
 .document-subfigures[data-float-row="true"][data-float-row-columns="1"] .subfigures-row { justify-content:flex-start; }
 .document-image[data-float-row-independent="true"] { margin-block:0; }
@@ -3159,11 +3161,13 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.invite-member) { padding-
 .ProseMirror [data-literal-command=paragraph] { font-weight:700; margin-inline-end:1em; }
 .ProseMirror [data-literal-command=strut] { display:inline-block; width:0; height:var(--tex-strut-height); }
 [data-formatting-marks=true] .ProseMirror :where([data-raw-inline]:not([data-literal-command])) { outline:1px dotted var(--lineae-divider); }
-[data-formatting-marks=true] .ProseMirror [data-raw-inline] > .lua-atom-edit { display:inline-block; position:relative; z-index:1; width:.85em; margin-inline-start:-.85em; transform:translateY(-85%); cursor:pointer; padding:0; border:0; background:transparent; color:GrayText; }
+/* Anchor the source control to its own line, independent of the inherited line height. */
+[data-formatting-marks=true] .ProseMirror [data-raw-inline] > .lua-atom-edit { display:inline-block; vertical-align:top; line-height:0; position:relative; z-index:1; width:.85em; height:.85em; margin-inline-start:-.85em; transform:translateY(-40%); cursor:pointer; padding:0; border:0; background:transparent; color:GrayText; }
 /* The paragraph breaker measures a source-only label as one atom. Its
    width must not depend on breaks from the previous justification pass. */
 [data-raw-inline]:not([data-literal-command]) > [data-raw-inline-label]:not(:empty) {
   display:inline-block;
+  text-indent:0;
   inline-size:max-content;
   max-inline-size:100%;
   white-space:pre-wrap;

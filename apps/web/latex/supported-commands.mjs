@@ -150,6 +150,8 @@ function normalized(text) {
   if (env) return env[1];
   if (/^\\\s$/.test(text)) return ' ';
   const literal = query.replace(/^\\/, '');
+  const delimited = /^(lstinline|Verb)([!|+/:;=,?~-])[^\r\n]+\2$/.exec(literal);
+  if (delimited) return delimited[1];
   return literal.match(/^[A-Za-z]+\*?(?=\s*[\[{])/)?.[0] ?? literal;
 }
 

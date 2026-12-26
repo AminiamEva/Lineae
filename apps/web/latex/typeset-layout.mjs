@@ -2967,6 +2967,10 @@ export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginB
   let pageIndex = 0;
   let fragmentStart = 0;
   const elastic=blocks.some(block=>block.shrinkBefore>0);
+  // Float fitting may use display glue on the same sheet. A later float
+  // must not repaginate an earlier sheet of ordinary text and equations.
+  const floatFitting=elastic&&blocks.some(block=>block.fixedFloat);
+  let lastFloat=-1;
   const allocation=elastic?[]:null;
   let pageStartIndex=0,shrink=0;
   // Footnote insertions consume page height at the bottom of the page where
@@ -3041,7 +3045,8 @@ export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginB
     // than an ordinary line.
     const overflow=groupBottom+pageFootnote+ownFootnote-bodyBottom-tolerance-(block.hang??0);
     const available=shrink+(index>pageStartIndex?(block.shrinkBefore??0):0);
-    const reduction=elastic&&overflow>0&&overflow<=available?overflow:0;
+    if(block.fixedFloat)lastFloat=index;
+    const reduction=elastic&&(!floatFitting||lastFloat>=pageStartIndex)&&overflow>0&&overflow<=available?overflow:0;
     const wrapBreak=Number.isFinite(block.wrapBreak?.at)&&top+block.wrapBreak.at+pageFootnote>bodyBottom;
     let wrapOffset=block.forceBreak?(block.wrapBreak?.offset??0):0;
     if ((canMove || block.atomicTable) && top > bodyTop + tolerance && (wrapBreak||overflow>0&&!reduction)) {
@@ -3052,7 +3057,7 @@ export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginB
       // paragraph without changing the editable document.
       let breakIndex = index;
       let anchorTop = top;
-      if (block.keepWithPrevious && index > 0) {
+      if (index > 0 && (block.keepWithPrevious || blocks[index-1].keepWithNext)) {
         let candidate = index - 1;
         while (candidate > 0 && blocks[candidate - 1].keepWithNext) candidate--;
         const candidateTop = blocks[candidate].top + translations[candidate];

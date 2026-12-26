@@ -3,7 +3,7 @@ import {editCommandArguments} from '../../latex/command-signature.mjs';
 import {getLanguage,localize,t} from './i18n.mjs';
 import {createModuleWindow} from './module-window.mjs';
 
-export function showMacroArguments({source,command,call,commit}){
+export function showMacroArguments({source,command,call,block,commit}){
   const dialog=createModuleWindow('macro-arguments',['编辑命令参数','Edit Command Arguments'],'code');
   dialog.classList.add('macro-call-window');
   dialog.lang=getLanguage();
