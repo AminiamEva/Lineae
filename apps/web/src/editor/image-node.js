@@ -321,8 +321,10 @@ export const Subfigures = Node.create({
   }),
   parseHTML(){return [{tag:'div[data-subfigures]'}];},
   renderHTML({HTMLAttributes}){return ['div',mergeAttributes(HTMLAttributes,{'data-subfigures':'true'}),0];},
-  addNodeView(){
-    return ({node,editor,getPos})=>{
+  addNodeView:()=>subfiguresView,
+});
+
+function subfiguresView({node,editor,getPos}){
       const dom=document.createElement('div');
       dom.className='document-subfigures';
       dom.dataset.subfigures='true';
@@ -425,9 +427,27 @@ export const Subfigures = Node.create({
         ignoreMutation:mutation=>!row.contains(mutation.target),
         update(next){if(next.type!==node.type)return false;node=next;refresh();return true;},
         destroy(){captionObserver.disconnect();}};
-    };
-  },
-});
+}
+
+// One source atom owns the entire group. The projected children have no
+// editor positions, so they must never dispatch image or caption edits.
+export function macroSubfiguresView({editor,getPos},node,resolveAsset){
+  const group=subfiguresView({node,editor,getPos});
+  const images=[];
+  node.forEach((child,offset,index)=>{
+    const image=imageView({node:child,editor,getPos},resolveAsset,index);
+    images.push(image);
+    group.contentDOM.append(image.dom);
+  });
+  // Keep captions and image alt text accessible to screen readers.
+  for(const child of group.dom.children)child.style.pointerEvents='none';
+  group.dom.querySelector('.subfigures-select-handle').remove();
+  for(const caption of group.dom.querySelectorAll('.document-caption-text'))caption.contentEditable='false';
+  return {dom:group.dom,destroy(){
+    group.destroy();
+    for(const image of images)image.destroy();
+  }};
+}
 
 function cssDimension(value) {
   const match=/^(\d*(?:\.\d+)?)(\\textwidth|\\linewidth|\\columnwidth|cm|mm|pt|in)$/.exec(value??'');
@@ -489,7 +509,11 @@ export const DocumentImage = Node.create({
     ? ['figure',{'data-document-image':'','data-image-attrs':JSON.stringify(node.attrs)},node.attrs.tikzSource]
     : ['figure',{'data-document-image':node.attrs.path,'data-image-attrs':JSON.stringify(node.attrs)},node.attrs.path],
   addNodeView() {
-    return ({node,editor,getPos}) => {
+    return props=>imageView(props,this.options.resolveAsset);
+  },
+});
+
+function imageView({node,editor,getPos},resolveAsset,previewIndex=-1){
       const dom=document.createElement('figure');
       dom.className='document-image';
       dom.contentEditable='false';
@@ -554,7 +578,7 @@ export const DocumentImage = Node.create({
         syncHandleVisibility();
         window.dispatchEvent(new Event('lineae-image-layout'));
       });
-      const resizeDirs=['nw','n','ne','e','se','s','sw','w'];
+      const resizeDirs=previewIndex<0?['nw','n','ne','e','se','s','sw','w']:[];
       const resizeHandles=resizeDirs.map(direction=>{
         const handle=document.createElement('span');
         handle.className='image-resize-handle';
@@ -566,6 +590,7 @@ export const DocumentImage = Node.create({
       const button=document.createElement('button');
       button.type='button';
       button.className='document-image-locate';
+      if(previewIndex>=0)button.style.pointerEvents='auto';
       const caption=document.createElement('figcaption');
       const captionLabel=document.createElement('span');
       captionLabel.className='document-caption-label';
@@ -835,7 +860,7 @@ export const DocumentImage = Node.create({
           previewURL=null;previewAsset=null;image.removeAttribute('src');resourceState='ready';
           return;
         }
-        const asset=captionOnly?null:this.options.resolveAsset(node.attrs.path,editor.state.doc.attrs.layoutPreamble??'');
+        const asset=captionOnly?null:resolveAsset(node.attrs.path,editor.state.doc.attrs.layoutPreamble??'');
         const file=asset?.file, key=file??asset?.path??null;
         if(key===previewAsset)return;
         if(previewURL)URL.revokeObjectURL(previewURL);
@@ -856,8 +881,8 @@ export const DocumentImage = Node.create({
           dom.dataset.resourceState='ready';
           button.hidden=true;
         }
-        let subIndex=-1,subParent=null;
-        try{
+        let subIndex=previewIndex,subParent=null;
+        if(previewIndex<0)try{
           const $pos=editor.state.doc.resolve(getPos());
           if($pos.parent.type.name==='subfigures'){
             subParent=$pos.parent;
@@ -920,7 +945,10 @@ export const DocumentImage = Node.create({
         else{
           subfigureConfig=subfigureConfiguration(editor.state.doc.attrs?.layoutPreamble??'');
           applyCaptionConfiguration(caption,subfigureCaptionConfig(subfigureConfig,node.attrs.floatKind??'figure'),{kind:'subfigure'});
-          try{subfigureNumber=documentNumbers(editor.state.doc).objects.get(getPos())??null;}catch{}
+          try{
+            const number=documentNumbers(editor.state.doc).objects.get(getPos());
+            subfigureNumber=previewIndex<0?number:number?.subfigures?.[previewIndex];
+          }catch{}
         }
         dom.dataset.captionNumbered=caption.dataset.captionNumbered;
         dom.dataset.centered=String(node.attrs.centered);        dom.dataset.figure=String(Boolean(node.attrs.figure));
@@ -1235,6 +1263,4 @@ export const DocumentImage = Node.create({
       window.addEventListener('lineae-layout',relayout);
       refresh();
       return {dom,stopEvent:event=>button.contains(event.target)||caption.contains(event.target)||cropLayer.contains(event.target)||resizeHandles.some(handle=>handle.contains(event.target)),update(next){if(next.type!==node.type)return false;node=next;refresh();return true;},destroy(){captionObserver.disconnect();layoutObserver.disconnect();window.removeEventListener('lineae-layout',relayout);if(layoutFrame)cancelAnimationFrame(layoutFrame);destroyed=true;cancelResize?.();document.removeEventListener('keydown',cropKeydown,true);unsubscribe();if(previewURL)URL.revokeObjectURL(previewURL);}};
-    };
-  },
-});
+}

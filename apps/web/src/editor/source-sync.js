@@ -14,9 +14,9 @@ import {serializeTabbing} from '../../latex/tabbing.mjs';
 import {groupEnd,sourceStructure} from '../../latex/source-structure.mjs';
 import {inlineContent,restoreDefinitionMathEnvironments,definitionMathWrapperSpans} from '../../latex/blocks.mjs';
 import {headingAt} from '../../latex/headings.mjs';
-import {ensureMathAt,textCommands,ignoredInlineLayoutAt} from '../../latex/inline.mjs';
+import {ensureMathAt,textCommands,ignoredInlineLayoutAt,expandStaticMacro} from '../../latex/inline.mjs';
 import {inlineMathBody,withoutPlaceholders} from '../../latex/math-delimiters.mjs';
-import {serializeSourceFigure,tikzDrawingRanges} from '../../latex/images.mjs';
+import {parseImageBlock,serializeSourceFigure,tikzDrawingRanges} from '../../latex/images.mjs';
 import {serializeTextEnvironment} from '../../latex/text-environments.mjs';
 import {serializeAlgorithm2eBlock} from '../../latex/algorithm2e.mjs';
 import {serializeCustomList} from '../../latex/custom-lists.mjs';
@@ -83,6 +83,14 @@ function displayGapChange(block,nodes,text){
 // rendering of such paragraphs, but expose the source editor from the start.
 // Containers, formula atoms and tables have their own partial edit maps.
 export function importEditorBlocks(raw,options={}){
+  if(options.macroCommands&&raw.trimStart().startsWith('\\')){
+    const result=expandStaticMacro(raw.trim(),options,{requireEnd:true});
+    if(result&&/^\\begin\{figure\*?\}/.test(result.expanded.trimStart())){
+      const preview=parseImageBlock(result.expanded);
+      if(preview?.type==='subfigures'&&preview.content.every(child=>child.attrs.path&&!child.attrs.tikzSource))
+        return [{type:'raw',attrs:{source:raw,preview}}];
+    }
+  }
   const nodes=importBlocks(raw,{...options,isolateCommands});
   const [node]=nodes;
   if(nodes.length!==1 || !raw.includes('\\'))return nodes;

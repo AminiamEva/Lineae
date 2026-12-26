@@ -427,16 +427,16 @@ function mathMacro(source,defined){
   return mathPreview(source.slice(0,end),latex);
 }
 
-// Parse replacement text in isolation. Nested calls share the outer call's
-// budget and contribute only display runs, never additional source ranges.
-function textMacro(source,depth,options){
+// The expansion is for display only. Nested calls share the original budget.
+export function expandStaticMacro(source,options,{requireEnd=false}={}){
   const name=/^\\([A-Za-z]+)/.exec(source)?.[1];
   const command=name&&options.macroCommands?.get(name);
   if(!command?.body||!['newcommand','renewcommand','providecommand','def'].includes(command.declaration))return null;
   const budget=options.macroBudget??{remaining:16384,calls:128};
-  const body=command.body;
+  // A leading comment suppresses the definition's first line break.
+  const body=requireEnd?command.body.replace(/^%[^\r\n]*\r?\n[ \t]*/,''):command.body;
   if(--budget.calls<0||body.length>budget.remaining||/%|\\#|#(?![1-9])/.test(body))return null;
-  const call=commandArguments(source,command,{requireEnd:false});
+  const call=commandArguments(source,command,{requireEnd});
   if(!call)return null;
   const values=call.slots.map(slot=>slot.present?slot.value:slot.defaultValue);
   // Charge substitutions before constructing a potentially amplified string.
@@ -446,6 +446,13 @@ function textMacro(source,depth,options){
     if(value===undefined||(budget.remaining-=value.length)<0)return null;
   }
   const expanded=body.replace(/#([1-9])/g,(_,n)=>values[n-1]);
+  return {expanded,call,budget};
+}
+
+function textMacro(source,depth,options){
+  const result=expandStaticMacro(source,options);
+  if(!result)return null;
+  const {expanded,call,budget}=result;
   const children=parseInline(expanded,depth+1,{macroCommands:options.macroCommands,macroBudget:budget,
     groups:true,namedSizes:options.namedSizes});
   if(!children?.length)return null;

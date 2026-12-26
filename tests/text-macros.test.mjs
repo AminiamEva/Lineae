@@ -56,3 +56,36 @@ test('unsafe calls stay opaque',()=>{
     assert.equal(node.attrs.source,raw);
   }
 });
+
+test('a standalone figure macro projects verified subfigures and serializes the original call',()=>{
+  const definition=tex`\newcommand{\panels}[4]{%
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[t]{0.38\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{#3}
+    \caption{}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.38\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{#4}
+    \caption{}
+  \end{subfigure}
+  \caption{#2}
+  \label{#1}
+\end{figure}}`;
+  const raw=tex`\panels {fig:x}{方孔 $x$}{imgs/a.jpg}{imgs/b.jpg}`;
+  const project=(call,decl=definition)=>importEditorBlocks(call,{macroCommands:staticMacroCommands(decl+'\n\\begin{document}')});
+  const [node]=project(raw);
+  assert.equal(serialize(node),raw);
+  const {preview}=node.attrs;
+  assert.equal(preview.type,'subfigures');
+  assert.equal(preview.attrs.label,'fig:x');
+  assert.equal(preview.attrs.caption,'方孔 $x$');
+  assert.equal(preview.attrs.spacing,'\\hfill');
+  assert.deepEqual(preview.content.map(child=>child.attrs.path),['imgs/a.jpg','imgs/b.jpg']);
+  assert.equal(project(raw,definition.replace('[4]','[5]'))[0].attrs.preview,undefined);
+  assert.equal(project(raw+'{}',definition.replace('[4]','[5]'))[0].attrs.preview.type,'subfigures');
+  for(const call of [raw+' extra',raw.replace('imgs/a.jpg','a'.repeat(16384))])
+    assert.ok(project(call).every(n=>!n.attrs?.preview));
+});

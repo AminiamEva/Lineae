@@ -215,14 +215,14 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
     caption.className='start-caption';
     name.className='start-tile-name';name.textContent=label(item);
     lang.textContent=criteria.language||!item.translations?.length?t(...languages[edition.language]):t('中 / 英','ZH / EN');
+    card.title=name.textContent;caption.append(name,lang);
     if(item.officialClass){
       const badge=document.createElement('span');
       badge.className='start-official-class';
       badge.textContent=t('官方文档类','Official class');
       badge.title=item.officialClass;
-      lang.append(badge);
+      caption.append(badge);
     }
-    card.title=name.textContent;caption.append(name,lang);
     card.append(frame,caption);
     return card;
   }

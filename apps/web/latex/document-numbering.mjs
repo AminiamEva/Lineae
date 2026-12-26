@@ -396,6 +396,8 @@ export function documentNumbers(doc){
      return {...row,number};
     });objects.set(position,{kind:'equation',rows});
    }
+   const projected=node.type.name==='raw'&&node.attrs.preview?.type==='subfigures';
+   if(projected)node=node.type.schema.nodeFromJSON(node.attrs.preview);
    const kind=floatKindFor(node);
    if(kind&&parent?.type.name!=='subfigures'){
     const algorithm=kind==='algorithm'&&node.type?.name==='blockquote';
@@ -454,7 +456,7 @@ export function documentNumbers(doc){
       if(!continued)counters[subKind]=0;
       const parentNumber=number??(counters[kind]>0?formatCounter(kind,{...counters},profile,appendix):null);
       const everyChildCounts=subConfig.implementation!=='subcaption';
-      for(const {node:child} of childrenOf(node)){
+      for(const [index,{node:child}] of childrenOf(node).entries()){
        const childNumbered=child.attrs?.captionEnabled!==false &&
          child.attrs?.caption!==null && child.attrs?.caption!==undefined &&
          child.attrs?.captionNumbered!==false;
@@ -467,6 +469,13 @@ export function documentNumbers(doc){
        subAssignments.set(child,record({number:childNumber,title:child.attrs?.caption??'',kind:subKind,type:subKind,
          anchor:`${subKind}.${parentNumber??counters[kind]}.${subNumber}`,
          subNumber,subLabel,subRef,parentNumber,parentKind:kind}));
+       if(projected){
+        // The raw atom has one position. Never allocate child positions
+        // that would collide with the following paragraph.
+        const item={...subAssignments.get(child),position};
+        (current.subfigures??=[])[index]=item;
+        add(child.attrs?.label,item);
+       }
       }
      }
     }
