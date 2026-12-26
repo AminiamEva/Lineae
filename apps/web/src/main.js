@@ -54,7 +54,7 @@ import {installFloatingToolbar} from './ui/floating-toolbar.js';
 import {applyControlVariants} from './ui/components.mjs';
 import {installShortcutPriority} from './ui/shortcut-priority.mjs';
 import {installNativeTexPreview} from './ui/native-tex-preview.mjs';
-import {visualLineEnd,rememberLineEnd} from './editor/visual-line-end.mjs';
+import {visualLineEnd,columnHit,rememberLineEnd} from './editor/visual-line-end.mjs';
 import {installEnableCtex} from './ui/enable-ctex.mjs';
 import {analyzeCtexSource,hasHanDocumentText,setCtexEnabled} from '../latex/ctex-source.mjs';
 import {resolveChineseProfile} from '../latex/chinese-profile.mjs';
@@ -126,7 +126,7 @@ import { installDocumentFind } from './editor/find.js';
 import { DocumentImage, Subfigures, macroSubfiguresView, chooseImageFile, availableImagePath, fittedImageAttributes, insertLocalImage, insertSubfigures, insertSubfigureImage, replaceLocalImage, startImageCrop, installImageDrop, editTikzVisual } from './editor/image-node.js';
 import { installImagePanel } from './ui/image-panel.js';
 import { installSubfigurePanel } from './ui/subfigure-panel.js';
-import { MultiColumn, setColumnSelection, insertColumnBreak } from './editor/multi-column.js';
+import { MultiColumn, setColumnSelection, insertColumnBreak, splitColumnParagraph, deleteColumnBreak } from './editor/multi-column.js';
 import { readGlobalColumns, writeGlobalColumns } from '../latex/columns.mjs';
 import { readImageSpacing, writeImageSpacing, IMAGE_SPACING_DEFAULTS, imageWidthPattern, texLengthToPx } from '../latex/images.mjs';
 import {
@@ -1539,6 +1539,7 @@ const Shortcuts = Extension.create({
       ArrowRight:()=>enterFormula(true),
       ArrowLeft:()=>enterFormula(false),
       Delete:()=>{
+        if(deleteColumnBreak(this.editor,1))return true;
         const {selection,doc}=this.editor.state;
         const {$head}=selection;
         // Forward deletion has no following boundary at the end of a paper.
@@ -1548,6 +1549,7 @@ const Shortcuts = Extension.create({
           $head.parent.content.size===0 && $head.after()===doc.content.size;
       },
       Backspace:()=>{
+        if(deleteColumnBreak(this.editor,-1))return true;
         const { selection, doc }=this.editor.state;
         if (selection instanceof NodeSelection && selection.node.type.name === 'mathBlock') {
           const previous=Selection.findFrom(doc.resolve(selection.from),-1,true);
@@ -1621,7 +1623,7 @@ const Shortcuts = Extension.create({
         return false;
       },
       Enter:()=>Boolean(projectExplorer?.active && this.editor.state.selection.empty && this.editor.state.selection.$from.parentOffset===this.editor.state.selection.$from.parent.content.size && exitProjectHeading(this.editor))||
-        splitSpacedParagraph(this.editor)||applyCodeFenceLanguage(this.editor)||exitEmptyListItem(this.editor),
+        splitColumnParagraph(this.editor)||splitSpacedParagraph(this.editor)||applyCodeFenceLanguage(this.editor)||exitEmptyListItem(this.editor),
       Tab:()=>{
         if(this.editor.isActive('table'))return false;
         if (selectionTouchesCode(this.editor.state)) return false;
@@ -1760,12 +1762,15 @@ function installMarginSelection(editor,page,paper) {
   for(const type of ['pointerdown','keydown','beforeinput','compositionstart','focusout'])page.addEventListener(type,()=>rememberLineEnd(editor.view,null),true);
   page.addEventListener('click',event=>{
     if(event.detail!==1 || event.shiftKey || event.button!==0 || !editor.state.selection.empty ||
-        !document.getSelection()?.isCollapsed || !editor.view.dom.hasAttribute('data-lua-document') ||
+        !document.getSelection()?.isCollapsed ||
         event.target.closest('math-field,[contenteditable=false]'))return;
-    const block=event.target.closest('p,h1,h2,h3,pre');
+    const section=event.target.closest('[data-multicol]');
+    const block=section??event.target.closest('p,h1,h2,h3,pre');
     if(!block || !editor.view.dom.contains(block))return;
-    const end=visualLineEnd(editor.view,block,event.clientX,event.clientY);
-    if(!end?.upstream || !end.endpoint)return;
+    if(!section&&!editor.view.dom.hasAttribute('data-lua-document'))return;
+    const end=section?columnHit(editor.view,section,event.target,event.clientX,event.clientY):
+      visualLineEnd(editor.view,block,event.clientX,event.clientY);
+    if(!end?.endpoint || !section&&!end.upstream)return;
     const pos=editor.view.posAtDOM(end.endpoint.node,end.endpoint.offset);
     if(pos!==editor.state.selection.head)editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc,pos)));
     rememberLineEnd(editor.view,end);
@@ -2349,8 +2354,9 @@ function refuseStandaloneWriteback(reason) {
 function removesSourceAtom(tr){
   const atoms=[];
   const collect=node=>{
-    if(tr.getMeta('lineae-columns') && node.type.name==='raw' && isColumnBreakSource(node.attrs.source))return;
-    if(node.type.name==='rawInline'||node.type.name==='raw')atoms.push(node.attrs.source);
+    if(node.type.name!=='rawInline' && node.type.name!=='raw')return;
+    if(tr.getMeta('lineae-columns') && isColumnBreakSource(node.attrs.source))return;
+    atoms.push(node.attrs.source);
   };
   for(const [i,step] of tr.steps.entries()){
     if(!step.slice||step.from===step.to||step.gapFrom!==undefined)continue;

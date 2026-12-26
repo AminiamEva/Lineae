@@ -1020,13 +1020,19 @@ Controls:
   top-level blocks. With a caret it formats the current block or changes
   the existing section. Select 2–20 equal columns, toggle last-page
   balancing, or choose 1 to unwrap a section and remove its standalone
-  column breaks. Imported sections with optional prefaces require Source
+  and inline column breaks, retaining comments. Imported sections with optional prefaces require Source
   for unwrapping. Column gap and separator thickness are document lengths
   in TeX points. Global one/two-column class options remain separate.
 - Within a section paragraph, Column break or Mod+Shift+Enter splits at
   the caret. Type into the next column, undo, redo and switch to Source.
   Preserve the adjacent math and table source and emit a standalone
   \columnbreak. Test at both ends and in the middle of a paragraph.
+- Backspace at the start of the next paragraph or Delete at the end
+  of the previous one removes the intervening column break and joins
+  the text at the caret. Test both directions, undo/redo, repeated Enter
+  and reopening the saved file. Other protected commands stay protected.
+- Hit-test the visible column, including trailing space on a wrapped row.
+  Unpaginated text must not extend the scroll range below the last page.
 - Keep floating objects and page breaks outside newly wrapped sections.
   Small fixed tables, display math and drawings can flow with the text.
   Check a partial first page followed by at least two full pages. The
