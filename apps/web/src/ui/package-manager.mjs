@@ -3,7 +3,7 @@ import {packageCatalog,packageDefinitions} from '../../latex/document-modules.mj
 import {staticMacroCommands} from '../../latex/environment-definitions.mjs';
 import {documentModule} from '../../latex/module-document.mjs';
 import {packageDeclarations} from '../../latex/packages.mjs';
-import {removePackageFromList,splitOptionList} from '../../latex/module-options.mjs';
+import {canDisableLoad,disabledPackageLoads,removePackageFromList,splitOptionList,togglePackageLoad} from '../../latex/module-options.mjs';
 import {optionEditor} from './module-option-editor.mjs';
 import {actions,bar,button,choiceRow,columns,disclosure,element,empty,group,input,local,search,split,status,submit,workspace} from './module-controls.mjs';
 import {t} from './i18n.mjs';
@@ -208,7 +208,7 @@ function uses(session){
     if(!loads.has(item.from))loads.set(item.from,[]);
     loads.get(item.from).push(item);
   }
-  return session.records(id).flatMap(record=>{
+  return [...session.records(id),...disabledPackageLoads(session.preamble)].sort((a,b)=>a.from-b.from).flatMap(record=>{
     const found=loads.get(record.from)??record.label.split(',').map(item=>({name:item.trim()}));
     return found.map(item=>({name:item.name,record,reason:item.reason,shared:found.filter(other=>other!==item).map(other=>other.name)}));
   });
@@ -233,7 +233,7 @@ export function installPackageManager(bridge){
       const filtered=rows.filter(item=>item.name.toLowerCase().includes(query));
       for(const item of filtered){
         const {record}=item;
-        const note=record.readOnly?t('由源码控制','Source controlled'):
+        const note=record.disabled?t('已停用','Disabled'):record.readOnly?t('由源码控制','Source controlled'):
           record.command==='PassOptionsToPackage'?t('预传递选项','Forwarded options'):
             information.has(item.name)?local(information.get(item.name)):'';
         list.append(choiceRow(item.name,note,()=>showLoad(item),{active:item===selected}));
@@ -252,7 +252,27 @@ export function installPackageManager(bridge){
       const {record,name,shared}=item;
       const heading=element('h3','module-record-name',name);
       const jump=button(['查看加载位置','Go to declaration'],()=>session.jump(record.from,record.to),{glyph:'code',quiet:true});
-      detail.append(bar(heading,jump));
+      const header=bar(heading,jump);
+      detail.append(header);
+      if(record.disabled||canDisableLoad(session.preamble,record)){
+        const feedback=status();
+        const label=record.disabled
+          ? shared.length?['启用整组','Enable group']:['启用','Enable']
+          : shared.length?['停用整组','Disable group']:['停用','Disable'];
+        const toggle=button(label,()=>{
+          try{
+            session.apply(togglePackageLoad(session.preamble,record));
+            rows=uses(session);
+            showLoad(rows.find(candidate=>candidate.record.from===record.from&&candidate.name===name)??rows[0]);
+          }catch(error){feedback.show(error);}
+        },{quiet:true});
+        header.insertBefore(toggle,jump);
+        detail.append(feedback.node);
+        if(record.disabled){
+          detail.append(element('pre','module-source-preview',record.source));
+          return;
+        }
+      }
       if(record.readOnly){
         detail.append(element('pre','module-source-preview',record.source));
         return;
@@ -290,7 +310,7 @@ export function installPackageManager(bridge){
       const form=element('form','module-form package-catalog');
       const catalog=element('div','module-catalog-options');
       const name=input(['宏包名','Package name'],'',{code:true,required:true,placeholder:'geometry'});
-      const enabled=new Set(rows.filter(item=>item.record.command!=='PassOptionsToPackage').map(item=>item.name));
+      const enabled=new Set(rows.filter(item=>!item.record.disabled&&item.record.command!=='PassOptionsToPackage').map(item=>item.name));
       const categories=[...new Map(packageCatalog.map(item=>[item.label[1],item.label])).entries()];
       const category=input(['分类','Category'],'',{options:[['',['所有分类','All categories']],...categories]});
       const feedback=status(),slot=element('div');
@@ -328,7 +348,7 @@ export function installPackageManager(bridge){
         if(enabled.has(packageName))throw new Error('package');
         session.apply(session.change(id,null,[options.read(),packageName],'usepackage'));
         rows=uses(session);
-        showLoad(rows.find(candidate=>candidate.name===packageName&&candidate.record.command==='usepackage'));
+        showLoad(rows.find(candidate=>candidate.name===packageName&&!candidate.record.disabled&&candidate.record.command==='usepackage'));
       });
       setOptions();
       draw();

@@ -504,6 +504,29 @@ async function checkArguments(page,engine,url){
   await checkSource(page,edited);
 }
 
+async function checkLoadToggle(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const original=['\\documentclass{article}','\\usepackage{amsmath,',' amssymb}[2000/01/01] % keep',
+    '\\begin{document}','Load toggle.','\\end{document}',''].join('\n');
+  await page.locator('#file').setInputFiles({name:'toggle.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const body=page.locator('.document-page .ProseMirror').first();
+  await body.getByText('Load toggle.',{exact:true}).first().waitFor();
+  const manager=page.getByRole('dialog',{name:'Packages'});
+  const disabled=original.replace('\\usepackage','%\\usepackage').replace(' amssymb','% amssymb');
+  for(const [label,expected] of [['Disable group',disabled],['Enable group',original]]){
+    await page.locator('button[data-group=modules]').click();
+    await page.locator('#modules-panel').getByRole('button',{name:'Packages',exact:true}).click();
+    await manager.locator('button.module-choice').filter({hasText:'amssymb'}).click();
+    await manager.getByRole('button',{name:label,exact:true}).click();
+    await manager.locator('.module-caption button').click();
+    await checkSource(page,expected);
+  }
+  await body.press('ControlOrMeta+z');
+  await checkSource(page,disabled);
+  await body.press('ControlOrMeta+Shift+z');
+  await checkSource(page,original);
+}
+
 async function checkLoadFlags(page,engine,url){
   await openEngineReference(page,url,engine);
   const original=[
@@ -915,6 +938,7 @@ async function checkColumnFootnotes(page,engine,url,sections=false,projectBreak=
         await checkPageBreakPriority(breakPage,engine,origin);
         await checkBibliographyStyle(breakPage,engine,origin);
         await checkDefaultQuotes(breakPage,engine,origin);
+        await checkLoadToggle(breakPage,engine,origin);
         await checkLoadFlags(breakPage,engine,origin);
         await checkPhysics(breakPage,engine,origin);
         await checkScriptAlphabet(breakPage,engine,origin);

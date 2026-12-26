@@ -829,6 +829,10 @@ Controls:
 - For `\DeclareMathOperator`, the display-limits checkbox inserts or
   removes the star. Apply edits the operator and its limit placement
   together. Preserve comments and line endings around its name.
+- Disable and Enable in Packages comment or restore a standalone literal
+  `\usepackage` or `\RequirePackage` statement in one history step. A group
+  changes as one statement. Preserve indentation, release dates, comments
+  and line endings. Do not enable conditional, embedded or compound lines.
 - Packages exposes mutually exclusive flags as one selector when a single
   literal choice can be identified. Resetting a selector removes just that
   flag. Keep the order and spacing of other options. Conflicting flags remain

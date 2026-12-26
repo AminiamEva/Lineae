@@ -33,6 +33,8 @@ The additional audit inputs come from the [document](../tests/fixtures/xelatex-3
 
 Open Modules → Packages and select a loaded package. Load options affect the entire load group. Defaults and definitions use their own preamble ranges. Common settings supply editable examples. Values outside the presets remain available through option rows or literal TeX. Scoped defaults are available for lists, captions, minted languages and bibliography entry types.
 
+Choose **Disable** to comment out an isolated `\usepackage` or `\RequirePackage` declaration. Reopen Packages and choose **Enable** to restore it. For a grouped declaration, **Disable group** applies to every name on the statement. Use **Remove package** to remove just the selected name. Conditional declarations and lines shared with another command stay in Source for this operation.
+
 The load options for `amsmath`, `physics`, `fullpage`, `ulem`, `graphics`, `graphicx`, `pdfpages`, `units`, `nicefrac`, `esint` and `eucal` have selectors for mutually exclusive flags. Default removes the explicit flag. If the document contains conflicting choices, both remain visible in the editable rows.
 
 `fullpage` 1.1 has two margin settings (`in`, `cm`) and four page styles (`plain`, `empty`, `headings`, `myheadings`). [Page layout tests](../tests/geometry-and-environments.test.mjs) cover the default and all combinations on article pages, forwarded options and selected book and report layouts. Package options apply at the first load. Later explicit register assignments can change the text area.

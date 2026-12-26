@@ -5,11 +5,44 @@ import {staticArgumentEnvironment,staticMacroCommands} from '../apps/web/latex/e
 import {updateCustomCommand} from '../apps/web/latex/custom-commands.mjs';
 import {configurationModules,declarationEdit,moduleDeclarations} from '../apps/web/latex/document-modules.mjs';
 import {mergeModuleChanges} from '../apps/web/latex/module-document.mjs';
-import {optionParts,removePackageFromList,writeOptionList} from '../apps/web/latex/module-options.mjs';
+import {canDisableLoad,disabledPackageLoads,togglePackageLoad,optionParts,removePackageFromList,writeOptionList} from '../apps/web/latex/module-options.mjs';
 import {referenceIndex,renameReference} from '../apps/web/latex/module-reference-model.mjs';
 
 const moduleFor=id=>configurationModules.find(module=>module.id===id);
 const apply=(source,patch)=>source.slice(0,patch.from)+patch.insert+source.slice(patch.to);
+
+test('disabling a load comments just its own lines and re-enabling restores exact bytes',()=>{
+  const module=moduleFor('package-manager');
+  for(const eol of ['\r\n','\n','\r']){
+    const lines=['\\documentclass{article}','  \\RequirePackage[foo,',' bar]{one, two}[2020/01/02] % keep',
+      '\\usepackage{three}','\\begin{document}'];
+    const original=lines.join(eol);
+    const [load]=moduleDeclarations(original,module);
+    const disabled=apply(original,togglePackageLoad(original,load));
+    assert.equal(disabled,original.replace('\\RequirePackage','%\\RequirePackage').replace(' bar]','% bar]'));
+    assert.deepEqual(moduleDeclarations(disabled,module).map(record=>record.label),['three']);
+    const [restore]=disabledPackageLoads(disabled);
+    assert.equal(restore.label,'one, two');
+    assert.equal(apply(disabled,togglePackageLoad(disabled,restore)),original);
+    assert.throws(()=>togglePackageLoad(disabled.replace('two','new'),restore),/stale/);
+  }
+});
+
+test('load toggles cannot expose adjacent commands, examples or conditional declarations',()=>{
+  const input=[
+    '\\documentclass{article}','\\iffalse','%\\usepackage{hidden}','\\fi',
+    '\\newcommand{\\example}{','%\\usepackage{example}','}',
+    '\\begin{verbatim}','%\\usepackage{literal}','\\end{verbatim}',
+    '%\\usepackage{one}\\other','%\\usepackage[\\options]{dynamic}',
+    '%\\usepackage{two} % note','%\\RequirePackage{three}',
+    '\\usepackage{one}\\usepackage{two}','\\PassOptionsToPackage{flags}{one}',
+  ].join('\n');
+  assert.deepEqual(disabledPackageLoads(input).map(item=>item.label),['two','three']);
+  for(const load of moduleDeclarations(input,moduleFor('package-manager'))){
+    assert.equal(canDisableLoad(input,load),false);
+    assert.throws(()=>togglePackageLoad(input,load),/group/);
+  }
+});
 const documentEnd='\\begin{document}\r\nBody\r\n\\end{document}\r\n';
 
 test('the package manager edits literal options and keeps grouped loads, ordering and CRLF bytes',()=>{
