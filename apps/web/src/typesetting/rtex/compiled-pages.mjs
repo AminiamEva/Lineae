@@ -25,7 +25,8 @@ function readFonts(api,page,ops,fonts){
 // Ship only nonempty strips of non-text artwork (rules, diagrams, images).
 function artwork(canvas,scale){
   const {width,height}=canvas,context=canvas.getContext('2d');
-  const data=context.getImageData(0,0,width,height).data;
+  const image=context.getImageData(0,0,width,height);
+  const {data}=image;
   const parts=[];
   let left=width,right=-1,top=0;
   for(let y=0;y<=height;y++){
@@ -39,7 +40,9 @@ function artwork(canvas,scale){
     }else if(right>=0){
       const part=document.createElement('canvas');
       part.width=right-left+1;part.height=y-top;
-      part.getContext('2d').drawImage(canvas,-left,-top);
+      // A GPU drawImage round trip can change translucent edge colors.
+      // Transfer the same decoded samples used to determine the crop.
+      part.getContext('2d',{willReadFrequently:true}).putImageData(image,-left,-top,left,top,part.width,part.height);
       Object.assign(part.style,{position:'absolute',left:left/scale+'px',top:top/scale+'px',
         width:part.width/scale+'px',height:part.height/scale+'px'});
       parts.push(part);

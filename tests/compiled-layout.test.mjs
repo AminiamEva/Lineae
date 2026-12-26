@@ -47,3 +47,8 @@ test('a ligature spanning two PM nodes stays local and uneditable',()=>{
   const {runs}=compiledRuns(doc,ink);
   assert.deepEqual(runs.filter(r=>!r.record).map(r=>r.label),['ﬁ']);
 });
+
+test('a compatibility character never substitutes for editable Latin text',()=>{
+  const {runs}=place('A letter C with a distinct glyph',['Aletterℂwithadistinctglyph']);
+  assert.deepEqual(runs.filter(r=>!r.record).map(r=>r.label),['ℂ']);
+});

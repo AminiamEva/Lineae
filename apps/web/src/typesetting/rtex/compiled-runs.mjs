@@ -104,8 +104,8 @@ export function compiledRuns(doc,glyphs){
       // Do not turn case folding, accent aliases or an incomplete ligature
       // into a claimed editable glyph.
       if(record===last.record&&positions[i+k-j-1]===k-1&&
-          text===paper[j].unicode.normalize('NFKC')&&
-          (k-j===1||/^f[fil]{1,2}$/.test(text)))
+          (k-j===1?text===paper[j].unicode:
+            /^f(?:f[il]|[fil])$/.test(text)&&text===paper[j].unicode.normalize('NFKC')))
         bindings.set(paper[j],{from,to,record});
     }
     j=k;

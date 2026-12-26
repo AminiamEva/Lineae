@@ -8,7 +8,7 @@ const {createXeReferenceServer,openXeReference}=require('./xe-reference-page.cjs
 
 const first='Alpha office proof tracking.';
 const second='Second sheet with a different baseline.';
-const source=['\\documentclass{article}','\\pagestyle{empty}','\\begin{document}',
+const source=['\\documentclass{article}','\\pagestyle{empty}','\\AtBeginDocument{\\hrule height 0.4pt}','\\begin{document}',
   first,'','\\newpage',second,'\\end{document}',''].join('\n');
 
 function reference(){
@@ -77,6 +77,17 @@ function bridge({bytes,source}){
         sheets.length,line.textContent.trim(),el.querySelectorAll('.compiled-fragment').length,
         el.querySelectorAll('canvas').length];
     }),[true,true,true,2,'Alpha',0,0]);
+    const rule=layout.locator('.document-sheet canvas');
+    assert.equal(await rule.count(),1);
+    assert.ok(await rule.evaluate(canvas=>{
+      const {width,height}=canvas;
+      const pixels=canvas.getContext('2d').getImageData(0,0,width,height).data;
+      return width>400&&height<=2&&pixels.some((v,i)=>i%4===3&&v>0&&v<255);
+    }));
+    await page.keyboard.press('Escape');
+    assert.equal(await layout.count(),0);
+    await compile();
+    await layout.waitFor();
     const box=await body.locator('.compiled-run').filter({hasText:'Second'}).first().boundingBox();
     const sheet=await layout.locator('.document-sheet').nth(1).boundingBox();
     assert.ok(box.y>sheet.y&&box.y<sheet.y+sheet.height);
