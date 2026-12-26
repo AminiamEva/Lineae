@@ -185,6 +185,47 @@ diff --git a/tex/latex/rtex-capture.sty b/tex/latex/rtex-capture.sty
 +    assert!(classify_source_with(src, &pol(), true).1.contains(&Reason::EnvironmentBoundary));
 +    assert!(classify_source_with(r"Ordinary text.", &pol(), true).1.is_empty());
 +}
+--- a/crates/rtex-core/src/background/auxfiles.rs
++++ b/crates/rtex-core/src/background/auxfiles.rs
+@@ -75,4 +75,4 @@
+-    for ext in ["aux", "toc", "lof", "lot", "out", "bcf", "bbl", "idx"] {
++    for ext in ["aux", "toc", "lof", "lot", "out", "bcf", "bbl", "brf", "idx"] {
+         if let Ok(b) = std::fs::read(out_dir.join(format!("{jobname}.{ext}"))) {
+             let b = without_dir(&b, &forms);
+             ext.hash(&mut h);
+@@ -164,6 +164,7 @@
+                             | "lot"
+                             | "out"
+                             | "bbl"
++                            | "brf"
+                             | "bcf"
+                             | "blg"
+                             | "ind"
+--- a/crates/rtex-core/src/background/tests.rs
++++ b/crates/rtex-core/src/background/tests.rs
+@@ -6,3 +6,22 @@
++#[test]
++fn backrefs_reach_the_next_pass_and_invalidate_convergence() {
++    let root = std::env::temp_dir().join(format!("rtex-brf-{}", std::process::id()));
++    let a = root.join("first");
++    let b = root.join("second");
++    std::fs::create_dir_all(&a).unwrap();
++    std::fs::write(a.join("main.brf"), "page 1").unwrap();
++    copy_aux_family(&a, &b).unwrap();
++    assert_eq!(std::fs::read(b.join("main.brf")).unwrap(), b"page 1");
++    assert_eq!(aux_signature(&a, "main"), aux_signature(&b, "main"));
++    std::fs::write(b.join("main.brf"), "page 2").unwrap();
++    assert_ne!(aux_signature(&a, "main"), aux_signature(&b, "main"));
++    for dir in [&a, &b] {
++        std::fs::remove_file(dir.join("main.brf")).unwrap();
++        std::fs::remove_dir(dir).unwrap();
++    }
++    std::fs::remove_dir(root).unwrap();
++}
++
+ #[test]
+ fn snapshot_copies_nested_folders() {
+     let dir = std::env::temp_dir().join(format!("rtex-snap-nested-{}", std::process::id()));
 --- a/crates/rtex-core/src/background/mod.rs
 +++ b/crates/rtex-core/src/background/mod.rs
 @@ -181,35 +181,46 @@

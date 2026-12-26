@@ -25,7 +25,7 @@ if(!existsSync(marker)||readFileSync(marker,'utf8')!==buildKey||
     execFileSync('tar',['-xzf','source.tar.gz'],{cwd:temporary,stdio:'inherit'});
     const source=join(temporary,'realtime-tex-'+commit);
     execFileSync('git',['apply','--whitespace=error',patch],{cwd:source,stdio:'inherit'});
-    for(const test of ['fixed_float_after_text_requires_page_context','resolves_dotted_inputs_like_latex'])
+    for(const test of ['fixed_float_after_text_requires_page_context','resolves_dotted_inputs_like_latex','backrefs_reach_the_next_pass'])
       execFileSync('cargo',['test','--locked','-p','rtex-core',test],{cwd:source,stdio:'inherit'});
     const target=join(temporary,'target');
     execFileSync('cargo',['build','--locked','--profile','dist','--target-dir',target,'-p','rtex-cli'],{cwd:source,stdio:'inherit'});
