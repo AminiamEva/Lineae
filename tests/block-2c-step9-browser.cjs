@@ -226,6 +226,107 @@ Last
       assert.match(result,/\\end\{multicols\}\s+\\begin\{figure\}[\s\S]*\\end\{figure\}\s+\\begin\{multicols\}/);
       await page.locator('[data-source-mode=body]').click();
 
+      const section=pm.locator('[data-multicol]');
+      const loadSection=async body=>{
+        const text='\\documentclass{article}\n\\usepackage{multicol}\n\\begin{document}\n'+
+          '\\begin{multicols}{3}\n'+body+'\n\\end{multicols}\n\\end{document}';
+        await page.locator('#file').setInputFiles({name:'edit-columns.tex',mimeType:'text/plain',buffer:Buffer.from(text)});
+        await page.waitForFunction(prefix=>document.querySelector('[data-multicol] p')?.textContent.startsWith(prefix),body.slice(0,4));
+      };
+      const readSource=async()=>{
+        await page.locator('[data-source-mode=source]').click();
+        const text=await page.locator('.tex-code .cm-content').evaluate(el=>el.cmView.view.state.doc.toString());
+        await page.locator('[data-source-mode=body]').click();
+        return text;
+      };
+      await loadSection('Alpha\n\nBravo\n\nCharlie\n\nDelta\n\nEcho\n\nFoxtrot');
+      await page.waitForFunction(()=>{
+        const rows=document.querySelectorAll('[data-multicol] > p');
+        return rows.length===6 && rows[4].getBoundingClientRect().left>rows[2].getBoundingClientRect().left;
+      });
+      for(const row of await section.locator('p').all()){
+        const box=await row.boundingBox();
+        await page.mouse.click(box.x+box.width*.75,box.y+box.height/2);
+        assert.ok(await row.evaluate(el=>{
+          const {view,state}=el.closest('.ProseMirror').editor;
+          return state.selection.head===view.posAtDOM(el,el.childNodes.length);
+        }),'the blank part of a row belongs to that column');
+      }
+      const first=section.locator('p').first();
+      const focus=()=>first.evaluate(el=>{
+        const editor=el.closest('.ProseMirror').editor;
+        editor.commands.setTextSelection(editor.view.posAtDOM(el,0)+3);
+        editor.view.focus();
+      });
+      for(const key of ['Backspace','Delete']){
+        await focus();
+        await page.keyboard.press('ControlOrMeta+Shift+Enter');
+        if(key==='Delete')await focus();
+        else for(const action of ['Enter','Enter','Backspace','Backspace'])await page.keyboard.press(action);
+        await page.keyboard.press(key);
+        assert.equal(await first.textContent(),'Alpha');
+        assert.equal(await pm.evaluate(el=>el.editor.state.selection.$from.parentOffset),3);
+        await page.keyboard.press('ControlOrMeta+z');
+        assert.equal(await first.textContent(),'Alp');
+        await page.keyboard.press('ControlOrMeta+Shift+z');
+        assert.equal(await first.textContent(),'Alpha');
+      }
+      await focus();
+      for(let i=0;i<4;i++)await page.keyboard.press('Enter');
+      const saved=await readSource();
+      assert.equal(saved.match(/\\strut\{\}/g)?.length,3);
+      await page.locator('#file').setInputFiles({name:'reopen.tex',mimeType:'text/plain',buffer:Buffer.from(saved)});
+      await page.waitForFunction(()=>document.querySelectorAll('[data-multicol] > p').length===10);
+      assert.deepEqual((await section.locator('p').allTextContents()).slice(0,5),['Alp','','','','ha']);
+
+      await loadSection('Alpha % note\n\nBeta');
+      await focus();
+      await page.keyboard.press('ControlOrMeta+Shift+Enter');
+      assert.equal(await section.locator('pre[data-raw]').count(),1);
+      await page.keyboard.press('Backspace');
+      assert.match(await readSource(),/Alpha % note\s+Beta/);
+
+      await loadSection('Left\\columnbreak% keep\nRight\n\n\\columnbreak\n\nTail');
+      await focus();
+      await page.locator('[data-group=layout]').click();
+      await format(1);
+      const lifted=await readSource();
+      assert.doesNotMatch(lifted,/\\(?:columnbreak|begin\{multicols)/);
+      assert.match(lifted,/Left% keep\r?\nRight\s+Tail/);
+
+      await loadSection('Test\\columnbreak Input');
+      await first.evaluate(el=>{
+        const editor=el.closest('.ProseMirror').editor;
+        editor.commands.setTextSelection(editor.view.posAtDOM(el,0)+4);
+        editor.view.focus();
+      });
+      await page.keyboard.press('Delete');
+      assert.match(await readSource(),/TestInput/);
+
+      // A single narrow paragraph can be several times taller than the
+      // composed pages. Click the last visible word in the middle column.
+      await loadSection(Array.from({length:550},(_,i)=>'paragraph'+i).join(' '));
+      await page.waitForFunction(()=>document.querySelectorAll('.document-sheet').length>=3 &&
+        document.querySelector('[data-multicol] .pagination-line-shift'));
+      const hit=await first.evaluate(el=>{
+        const editor=el.closest('.ProseMirror').editor;
+        const page=el.closest('.document-page');
+        const section=el.parentElement.getBoundingClientRect();
+        const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+        const range=document.createRange();
+        for(let node;node=walker.nextNode();){
+          range.selectNodeContents(node);
+          const b=range.getBoundingClientRect();
+          if(b.left<section.left+section.width/3 || b.right>=section.left+section.width*2/3-5)continue;
+          return {x:b.right+3,y:b.top+b.height/2,end:editor.view.posAtDOM(node,node.length),
+            overflow:page.scrollHeight-page.clientHeight};
+        }
+      });
+      assert.ok(hit && hit.overflow<=1,JSON.stringify(hit));
+      await page.mouse.click(hit.x,hit.y);
+      assert.equal(await pm.evaluate(el=>el.editor.state.selection.head),hit.end);
+      console.log('PASS column selection, break deletion, source, reopen and scroll bounds');
+
       let ctexart=false;
       try{execFileSync('kpsewhich',['ctexart.cls'],{stdio:'ignore'});ctexart=true;}catch{}
       if(ctexart){

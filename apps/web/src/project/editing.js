@@ -1,3 +1,4 @@
+import {proseInput} from '../editor/prose-input.js';
 import {TextSelection} from '@tiptap/pm/state';
 import {indentationAttributes} from '../editor/paragraph-format.js';
 
@@ -36,7 +37,7 @@ export function replaceProjectSelection(view,text) {
   if(edits.length!==$to.index(0)-$from.index(0)+1)return false;
   const tr=state.tr;
   for(const {start,end} of edits.reverse())if(start!==end)tr.delete(start,end);
-  if(text)tr.insertText(text,from);
+  if(text)tr.insert(from,proseInput(state.schema,text,tr.doc.resolve(from).marks()));
   tr.setSelection(TextSelection.create(tr.doc,from+text.length));
   view.dispatch(tr.scrollIntoView());
   return true;

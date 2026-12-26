@@ -8,6 +8,30 @@ const wrap=body=>'\uFEFF% preamble\r\n\\begin{document}\r\n'+body+'\r\n\\end{doc
 const doc=source=>({type:'doc',content:parseDocument(source).blocks.flatMap(importBlocks)});
 const apply=(source,changes)=>changes?.reduceRight((s,c)=>s.slice(0,c.from)+c.insert+s.slice(c.to),source);
 
+test('a protected call inside a font group keeps editable text, marks and paragraph indentation',()=>{
+  const read=text=>({type:'doc',content:parseDocument(text).blocks.flatMap(raw=>importEditorBlocks(raw))});
+  for(const command of ['textbf','textit','emph']){
+    const body='Left \\'+command+'{pre \\opaque* [opt] {a} post} end.';
+    const source=wrap(body),doc=read(source),projection=sourceProjection(source,doc);
+    const children=doc.content[0].content;
+    assert.equal(children[2].attrs.source,'\\opaque* [opt] {a}');
+    assert.equal(children[1].text,'pre ');
+    for(const prefix of ['\\noindent ','\\indent ']){
+      const draft=source.replace(body,prefix+body);
+      assert.equal(prepareSourceTransaction(projection,read(draft))?.draft,draft);
+    }
+    const after=structuredClone(doc);
+    after.content[0].content[1].text='edited ';
+    assert.equal(prepareSourceTransaction(projection,after)?.draft,source.replace('pre ','edited '));
+    const off=structuredClone(doc);
+    const leaf=off.content[0].content[1];
+    leaf.marks=leaf.marks.filter(m=>m.type==='latexStyle');
+    const draft=prepareSourceTransaction(projection,off)?.draft;
+    assert.ok(draft?.includes('Left pre '));
+    assert.ok(draft.includes('\\opaque* [opt] {a} post} end.'));
+  }
+});
+
 test('physical CJK line boundaries retain source ownership without inserting glue',()=>{
   const source='\\documentclass{ctexart}\r\n'+wrap('哈  \r\n  哈\r\nEnglish\r\nwords');
   const read=text=>({type:'doc',content:parseDocument(text).blocks.flatMap(raw=>importBlocks(raw,{documentClass:'ctexart'}))});
@@ -15,6 +39,27 @@ test('physical CJK line boundaries retain source ownership without inserting glu
   assert.equal(before.content[0].content.map(n=>n.text).join(''),'哈哈 English words');
   assert.equal(apply(source,richSourceChanges(sourceProjection(source,before),read(expected),{editProse:true})),expected);
   assert.equal(importBlocks('哈\n哈',{documentClass:'article'})[0].content.map(n=>n.text).join(''),'哈 哈');
+});
+
+test('editing a CJK join preserves the line, indentation and exactly the typed spaces (#259)',()=>{
+  const read=text=>({type:'doc',content:parseDocument(text).blocks.flatMap(raw=>importEditorBlocks(raw,{documentClass:'ctexart'}))});
+  for(const [boundary,kept] of [['\n','%\n'],['  \r\n  ','%  \r\n  '],['% keep\n  ','% keep\n  ']]){
+    let source='\\documentclass{ctexart}\r\n'+wrap('哈'+boundary+'哈');
+    const before=read(source);
+    assert.equal(before.content[0].content.map(n=>n.text).join(''),'哈哈');
+    const expected=source.replace('哈'+boundary+'哈','哈'+kept+'哈');
+    let doc=before;
+    for(const n of [1,2,3,2,1]){
+      const after=structuredClone(before);
+      after.content[0].content=[{type:'text',text:'哈',marks:[]},
+        {type:'text',text:' '.repeat(n),marks:[{type:'typedSpace'}]},{type:'text',text:'哈',marks:[]}];
+      const tx=prepareSourceTransaction(sourceProjection(source,doc),after);
+      assert.equal(tx?.draft,expected.replace(kept+'哈',kept+'\\ '.repeat(n)+'哈'));
+      assert.equal(read(tx.draft).content[0].content.map(n=>n.text).join(''),'哈'+' '.repeat(n)+'哈');
+      doc=after;
+      source=tx.draft;
+    }
+  }
 });
 
 test('a mid-paragraph float keeps one line and independent cell and prose source spans',()=>{
@@ -187,4 +232,69 @@ test('a nested mark split reopens the original commands; a cross-run deletion ba
   const source=wrap('Alpha \\emph{two \\textbf{bold} words} tail');
   edit(source,source.replace('bold','bo}}\r\n\r\n\\emph{\\textbf{ld'));
   edit(source,source.replace('\\textbf{bold} wo',''));
+});
+
+test('formatting one run preserves both comment joins and physical CJK joins',()=>{
+  for(const [old,marked] of [['Hello% keep\r\nworld','H\\textbf{e}llo% keep\r\nworld'],
+    ['甲乙\r\n丙丁','甲\\textbf{乙}%\r\n丙丁']]){
+    const read=text=>({type:'doc',content:parseDocument(text).blocks.flatMap(raw=>importEditorBlocks(raw,{documentClass:'ctexart'}))});
+    const source='\\documentclass{ctexart}\r\n'+wrap(old),expected=source.replace(old,marked);
+    const change=prepareSourceTransaction(sourceProjection(source,read(source)),read(expected));
+    assert.equal(change?.draft,expected);
+    assert.equal(apply(source,change.changes),expected);
+  }
+});
+
+test('wrapping prose keeps a float as a sibling and its bytes intact',()=>{
+  const table='\\begin{table}\\begin{tabular}{cc}A & B \\\\C & D\\end{tabular}\\end{table}';
+  const source=wrap('Hello\r\n'+table+'\r\nworld');
+  const after=doc(source);
+  after.content[0]={type:'bulletList',content:[{type:'listItem',content:[after.content[0]]}]};
+  const result=prepareSourceTransaction(sourceProjection(source,doc(source)),after);
+  assert.equal(result?.draft,wrap('\\begin{itemize}\r\n\\item Hello\r\nworld\r\n\\end{itemize}\r\n'+table));
+  assert.deepEqual(doc(result.draft).content.map(n=>n.type),['bulletList','table']);
+});
+
+test('a split in a tabular cell survives reimport, typing and joining',()=>{
+  const source=wrap('\\begin{tabular}{cc}Hello & B \\\\C & D\\end{tabular}');
+  const after=doc(source);
+  const cell=after.content[0].content[0].content[0];
+  cell.content=['H','','ello'].map(value=>({type:'paragraph',content:value?[{type:'text',text:value,marks:[]}]:[]}));
+  const pair=structuredClone(after);
+  pair.content[0].content[0].content[0].content.splice(1,1);
+  const split=prepareSourceTransaction(sourceProjection(source,doc(source)),pair);
+  assert.equal(split?.draft,source.replace('Hello','\\shortstack{\\strut{}H\\\\\\strut{}ello}'));
+  const merged=source.replace('Hello','H\n\nello');
+  const editedMerge=merged.replace('ello','ello!');
+  assert.equal(prepareSourceTransaction(sourceProjection(merged,doc(merged)),doc(editedMerge))?.draft,editedMerge);
+  const result=prepareSourceTransaction(sourceProjection(source,doc(source)),after);
+  assert.equal(result?.draft,source.replace('Hello','\\shortstack{\\strut{}H\\\\\\strut{}\\\\\\strut{}ello}'));
+  assert.deepEqual(doc(result.draft),after);
+  const edited=result.draft.replace('ello','ello!');
+  const next=prepareSourceTransaction(result.projection,doc(edited));
+  assert.equal(next?.draft,edited);
+  assert.equal(prepareSourceTransaction(next.projection,doc(source))?.draft,source);
+});
+
+test('a display on the trailing typing line never replaces the preceding block',()=>{
+  for(const raw of [
+    '\\includegraphics[width=7.357cm]{portrait.png}',
+    '\\begin{multicols}{2}\r\nAlpha\r\n\r\nBravo\r\n\\end{multicols}',
+    '\\begin{tabular}{cc}a&b\\\\c&d\\end{tabular}',
+  ]){
+    const text=wrap(raw);
+    const before=doc(text);
+    before.content.push({type:'paragraph'});
+    const projection=sourceProjection(text,before);
+    const after={...before,content:[...before.content.slice(0,-1),{type:'mathBlock',attrs:{latex:'x'}}]};
+    const result=prepareSourceTransaction(projection,after);
+    assert.ok(result,raw);
+    assert.equal(result.changes.length,1);
+    const [{from,to,insert}]=result.changes;
+    assert.equal(from,to);
+    assert.ok(from>=text.indexOf(raw)+raw.length);
+    assert.equal(insert,'\\[\r\nx\r\n\\]\r\n');
+    assert.equal(result.draft.slice(0,from)+result.draft.slice(from+insert.length),text);
+    assert.equal(doc(result.draft).content.at(-1).type,'mathBlock');
+  }
 });
