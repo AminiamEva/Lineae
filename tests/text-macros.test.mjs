@@ -97,6 +97,7 @@ test('a standalone figure macro projects verified subfigures and serializes the 
     const content=parts.flatMap(p=>importEditorBlocks(p.raw,p));
     assert.ok(!content[0].attrs?.preview);
     assert.deepEqual(content.slice(-2).map(n=>n.attrs.preview.attrs.label),['fig:x','fig:y']);
+    assert.deepEqual(content.slice(-2).map(n=>serialize(n).trim()),calls);
     const mapped=sourceProjection(text,{type:'doc',content});
     for(const call of calls){
       const range=mapped.blocks.find(b=>b.from===text.lastIndexOf(call));
