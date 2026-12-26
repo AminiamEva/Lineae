@@ -260,7 +260,19 @@ export function serializeMulticolumn(node, serialized) {
       if (before === after) continue;
       if (current.some(child => child.type === 'raw')) return null;
       const raw = saved.source.slice(part.from, part.to);
-      if (raw.trim() !== before) return null;
+      if (raw.trim() !== before) {
+        // A physical source block may contain a heading followed immediately
+        // by prose. Only replace uniquely identified children, in source order.
+        let cursor=0;
+        for(const [index,original] of part.nodes.entries()){
+          const oldText=serialized(original).trim(),newText=serialized(current[index]).trim();
+          const at=oldText?raw.indexOf(oldText,cursor):-1;
+          if(at<0||raw.lastIndexOf(oldText)!==at)return null;
+          cursor=at+oldText.length;
+          if(oldText!==newText)edits.push({from:part.from+at,to:part.from+cursor,value:newText});
+        }
+        continue;
+      }
       const leading = raw.match(/^\s*/)[0];
       const trailing = raw.slice(leading.length).match(/\s*$/)[0];
       edits.push({from: part.from, to: part.to, value: leading + after + trailing});
@@ -365,14 +377,18 @@ export function planMulticolumn({
   columnWidth = 0, columnSep = 0, balance = true,
 } = {}) {
   const count = Math.max(1, Math.floor(Number(columns) || 1));
-  const list = lines.map((line, index) => ({
+  const list = [], wide = [];
+  lines.forEach((line,index)=>{
+    if(line.fullWidth){wide.push({index,anchor:list.length,line});return;}
+    list.push({
     gap: Math.max(0,Number(line.gap)||0),
     index, height: Math.max(0, Number(line.height) || 0),
     breakBefore: Boolean(line.breakBefore), keepWithNext: Boolean(line.keepWithNext),
     childIndex: line.childIndex ?? null, blockLevel: Boolean(line.blockLevel),
     position: line.position ?? null, source: line,
-  }));
-  if (!list.length) {
+    });
+  });
+  if (!list.length&&!wide.length) {
     return {pages: [], placements: [], rules: [], height: Math.max(0, firstColumnTop - blockTop),
       columnHeights: [], balanced: balance, columnWidth, columnSep, columns: count};
   }
@@ -380,9 +396,25 @@ export function planMulticolumn({
   let cursor = 0;
   let pageIndex = 0;
   let capacity = Math.max(0, firstPageCapacity);
-  while (cursor < list.length) {
-    const filled = fillMulticolumnColumns(list, cursor, count, capacity);
-    pages.push({index: pageIndex, columns: filled.columns, capacity, complete: filled.complete});
+  // Starred floats are deferred to a page top after their source anchor.
+  // Reserve their measured height before balancing the remaining columns.
+  let pending=0;
+  while (cursor < list.length || pending<wide.length) {
+    const floats=[];
+    let reserved=0;
+    while(pending<wide.length&&wide[pending].anchor<=cursor&&
+          (pageIndex>0||!list.length)){
+      const item=wide[pending],height=item.line.height+(item.line.gap||0);
+      if(floats.length&&reserved+height>capacity)break;
+      floats.push({...item,offset:reserved});
+      reserved+=height;
+      pending++;
+    }
+    capacity=Math.max(0,capacity-reserved);
+    const filled = reserved&&capacity<(list[cursor]?.height??0)
+      ? {columns:[{lines:[],height:0}],end:cursor,complete:false}
+      : fillMulticolumnColumns(list, cursor, count, capacity);
+    pages.push({index: pageIndex, columns: filled.columns, capacity, complete: filled.complete,floats,reserved});
     cursor = filled.end;
     if (!filled.columns.length) break;
     pageIndex++;
@@ -394,7 +426,7 @@ export function planMulticolumn({
     const last = pages.at(-1);
     const firstLine = last.columns[0]?.lines[0] ?? cursor;
     const tail = list.slice(firstLine);
-    const maximum = Math.max(capacity, last.capacity);
+    const maximum = last.reserved?last.capacity:Math.max(capacity, last.capacity);
     if (tail.length) {
       const balanced = Math.max(
         smallestBalancedCapacity(tail, count, maximum),
@@ -413,7 +445,11 @@ export function planMulticolumn({
   const rules = [];
   let maximumBottom = firstColumnTop - blockTop;
   for (const page of pages) {
-    const columnTop = firstColumnTop + (page.index ? firstPageStride + (page.index - 1) * pageStride : 0);
+    const pageTop=firstColumnTop+(page.index?firstPageStride+(page.index-1)*pageStride:0);
+    for(const {index,line,offset} of page.floats)
+      placements.push({index,page:page.index,column:0,x:0,y:pageTop+offset-blockTop,
+        height:line.height,childIndex:line.childIndex,blockLevel:true,position:line.position,fullWidth:true});
+    const columnTop=pageTop+page.reserved;
     const heights = [];
     for (const [columnIndex, column] of page.columns.entries()) {
       const inkOffset = Number(list[column.lines[0]]?.inkOffset) || 0;
@@ -422,7 +458,7 @@ export function planMulticolumn({
         const line = list[lineIndex];
         if(lineIndex!==column.lines[0])top+=line.gap;
         placements.push({
-          index: lineIndex, page: page.index, column: columnIndex,
+          index: line.index, page: page.index, column: columnIndex,
           x: columnIndex * (columnWidth + columnSep),
           y: top - blockTop,
           height: line.height,
@@ -452,7 +488,7 @@ export function planMulticolumn({
     }
   }
   return {
-    pages, placements, rules,
+    pages, placements:wide.length?placements.sort((a,b)=>a.index-b.index):placements, rules,
     height: Math.max(0, maximumBottom),
     columnHeights: pages.map(page => page.height),
     balanced: pages.some(page => page.balanced),

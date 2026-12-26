@@ -1,3 +1,4 @@
+import {paperDeclarations} from './paper-declarations.mjs';
 // Read-only Chinese typesetting profile.
 //
 // Parse order (later wins): standard-class defaults -> ctex defaults ->
@@ -149,13 +150,16 @@ export function ctexBoldFace(fontset) {
     : ['fandol', 'mac', 'macnew', 'macold', 'ubuntu'].includes(fontset) ? 'song' : 'hei';
 }
 
-function resolveHeadingStyles(scheme, enabled, sections, { ctexClass = false, chapters = false, heading = true, fontset = null } = {}) {
+function resolveHeadingStyles(scheme, enabled, sections, { preamble, ctexClass = false, chapters = false, heading = true, fontset = null } = {}) {
   // heading=false disables ctex heading styling entirely; the consumer then
   // uses the standard article heading path but still needs the bold CJK face.
-  if (!enabled || scheme !== 'chinese' || !heading) return null;
+  const {headings}=paperDeclarations(preamble);
+  const defaults=enabled&&scheme==='chinese'&&heading;
+  if(!defaults&&!Object.keys(headings).length)return null;
   const boldFace = ctexBoldFace(fontset);
   const styles = {};
   for (const level of HEADING_LEVELS) {
+    if(!defaults&&!headings[level])continue;
     if (level === 'chapter' && (!ctexClass || !chapters)) continue;
     const style = { ...DEFAULT_HEADING_STYLE[level], cjkFace: boldFace };
     if (level === 'part' && chapters) style.size = '2.07em';
@@ -191,6 +195,13 @@ function resolveHeadingStyles(scheme, enabled, sections, { ctexClass = false, ch
       if (length) style.indent = length;
     }
     if (declaration.afterindent !== undefined) style.afterIndent = boolean(declaration.afterindent, style.afterIndent);
+    const custom=headings[level];
+    if(custom){
+      const pt=n=>n*96/72.27+'px';
+      Object.assign(style,{align:'left',size:pt(custom.size),baseline:pt(custom.baseline),
+        weight:custom.weight,cjkFace:custom.face??(custom.weight===700?boldFace:'main'),
+        before:custom.before,after:custom.after,afterIndent:custom.afterIndent,runin:false});
+    }
     styles[level] = style;
   }
   return styles;
@@ -317,6 +328,7 @@ export function resolveChineseProfile({ className, preamble = '' } = {}) {
     headingFace: ctexBoldFace(settings.fontset),
     hasOtherCjkProvider: hasXeCJK,
     headingStyles: resolveHeadingStyles(scheme, enabled, sections, {
+      preamble,
       ctexClass,
       chapters: isChapteredClass(baseClassName),
       heading,

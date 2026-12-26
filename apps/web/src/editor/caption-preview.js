@@ -155,6 +155,12 @@ export function applyCaptionConfiguration(caption, config = documentCaptionConfi
   applyFont(caption, fonts.font);
   if (label) {
     applyFont(label, fonts.label.size === fonts.font.size ? {...fonts.label, size: null} : fonts.label);
+    const custom=config.labels?.[kind];
+    label.style.lineHeight=custom?custom.baseline*96/72.27+'px':'';
+    if(custom){
+      label.dataset.captionName=custom.name;
+      label.style.fontSize=custom.size*96/72.27+'px';
+    }
     label.dataset.captionLabelDelim = separator.delimiter;
     label.style.display = separator.newline ? 'block' : '';
     label.style.marginRight = separator.newline ? '0px' : separator.margin;

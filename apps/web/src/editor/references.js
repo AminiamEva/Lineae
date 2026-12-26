@@ -1,3 +1,4 @@
+import {paperDeclarations} from '../../latex/paper-declarations.mjs';
 ﻿import { BIBTEX_STYLES } from '../../bib/tex-citations.mjs';
 import {documentNumbers} from '../../latex/document-numbering.mjs';
 import {headingOutline} from '../../latex/heading-numbering.mjs';
@@ -996,6 +997,27 @@ export const Ref = Node.create({
           dom.dataset.referenceDestination=destination;
           dom.dataset.referenceAnchor=(command==='hyperlink'||command==='hypertarget')?destination:'';
           dom.textContent=display;
+          if(command==='url'){
+            const {urlBreaks}=paperDeclarations(editor.state.doc.attrs.layoutPreamble??'');
+            dom.style.whiteSpace=urlBreaks?'normal':'';
+            if(urlBreaks){
+              const runs=[];
+              let run='';
+              for(const char of display){
+                run+=char;
+                if(!urlBreaks.includes(char))continue;
+                const span=document.createElement('span');
+                span.style.whiteSpace='nowrap';
+                span.textContent=run;
+                runs.push(span,document.createElement('wbr'));
+                run='';
+              }
+              const tail=document.createElement('span');
+              tail.style.whiteSpace='nowrap';
+              tail.textContent=run;
+              dom.replaceChildren(...runs,tail);
+            }
+          }
           dom.classList.remove('missing');
           dom.dataset.tooltip=serializeReference(node.attrs);
           return;

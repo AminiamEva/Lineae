@@ -85,6 +85,8 @@ jobs:
         run: node tests/table-caption-import-browser.cjs
       - name: Table editing defaults, hover insert and column alignment
         run: node tests/table-editing-browser.cjs
+      - name: Multi-column float rendering and source preservation
+        run: node tests/multicols-floats-browser.cjs
       - name: Image crop, sizing and wrap centering
         run: node tests/image-toolbar-browser.cjs
       - name: Image grouping and subfigure tabs
@@ -263,6 +265,9 @@ jobs:
       - name: Table editing defaults, hover insert and column alignment
         if: inputs.editor_regressions
         run: node tests/table-editing-browser.cjs
+      - name: Multi-column float rendering and source preservation
+        if: inputs.editor_regressions
+        run: node tests/multicols-floats-browser.cjs
       - name: Wrapfigure constructs
         if: inputs.editor_regressions
         run: node tests/wrapfigure-constructs-browser.cjs

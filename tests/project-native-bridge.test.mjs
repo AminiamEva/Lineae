@@ -130,3 +130,20 @@ test('macOS measures the initial caption before editing and ignores older resize
   sizes[0](28);await earlier;
   assert.deepEqual(writes,[['--desktop-titlebar-height','48px'],['--desktop-titlebar-height','32px']]);
 });
+
+test('standalone images retain the selected document scope and binary contents',async()=>{
+ const path='C:/paper/main.tex',names=['plot.JPG'];
+ const api=bridge(async(command,args)=>{
+  if(command==='open_tex')return {path,name:'main.tex',contents:''};
+  assert.equal(command,'attach_sibling_images');
+  assert.equal(args.path,path);
+  assert.deepEqual(args.names,names);
+  return args.english?[[names[0],[0,128,255]]]:[];
+ },null);
+ const [handle]=await api.showOpenFilePicker();
+ const [[name,file]]=await handle.siblingImages(names,true);
+ assert.equal(name,names[0]);
+ assert.equal(file.type,'image/jpeg');
+ assert.deepEqual([...new Uint8Array(await file.arrayBuffer())],[0,128,255]);
+ assert.equal((await handle.siblingImages(names,false)).length,0);
+});

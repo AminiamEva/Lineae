@@ -269,7 +269,7 @@ function figureParts(source,types=null,{sideways=false}={}) {
   while(cursor<closing.start) {
     while(cursor<closing.start && /\s/.test(scanSource[cursor]))cursor++;
     if(cursor>=closing.start)break;
-    const from=cursor,command=/^\\(includegraphics|caption|topcaption|label|centering|raggedleft|raggedright)(?![A-Za-z])/.exec(scanSource.slice(cursor));
+    const from=cursor,command=/^\\(includegraphics|caption|topcaption|label|centering|raggedleft|raggedright|small|footnotesize|scriptsize)(?![A-Za-z])/.exec(scanSource.slice(cursor));
     if(!command)return null;
     const name=command[1];
     if(name==='includegraphics') {
@@ -302,6 +302,8 @@ function figureParts(source,types=null,{sideways=false}={}) {
       continue;
     }
     cursor+=command[0].length;
+    // A scoped size declaration is retained verbatim in figureSource.
+    if(['small','footnotesize','scriptsize'].includes(name))continue;
     const key=name;
     if(['centering','raggedleft','raggedright'].includes(name)) {
       if(spans.align)return null;

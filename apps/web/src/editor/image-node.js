@@ -1028,7 +1028,11 @@ function imageView({node,editor,getPos},resolveAsset,previewIndex=-1){
         const layoutZoom=layoutScale(dom)||1;
         const viewStyle=getComputedStyle(editor.view.dom);
         const textwidth=editor.view.dom.clientWidth||1;
-        const lineWidth=(node.attrs.wrap||subIndex>=0)?(dom.clientWidth||textwidth):textwidth;
+        // A multicolumn figure's containing box reflects either its column
+        // or the full measure for a starred float. Keep textwidth independent.
+        const lineWidth=(node.attrs.wrap||subIndex>=0)?(dom.clientWidth||textwidth)
+          :dom.closest('[data-multicol]')?(parseFloat(getComputedStyle(dom).width)||textwidth)
+          :textwidth;
         const fontSize=Number.parseFloat(viewStyle.fontSize)||16;
         const geometryContext={
           textwidth,linewidth:lineWidth,columnwidth:lineWidth,
