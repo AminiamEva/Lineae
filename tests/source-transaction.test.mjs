@@ -275,3 +275,26 @@ test('a split in a tabular cell survives reimport, typing and joining',()=>{
   assert.equal(next?.draft,edited);
   assert.equal(prepareSourceTransaction(next.projection,doc(source))?.draft,source);
 });
+
+test('a display on the trailing typing line never replaces the preceding block',()=>{
+  for(const raw of [
+    '\\includegraphics[width=7.357cm]{portrait.png}',
+    '\\begin{multicols}{2}\r\nAlpha\r\n\r\nBravo\r\n\\end{multicols}',
+    '\\begin{tabular}{cc}a&b\\\\c&d\\end{tabular}',
+  ]){
+    const text=wrap(raw);
+    const before=doc(text);
+    before.content.push({type:'paragraph'});
+    const projection=sourceProjection(text,before);
+    const after={...before,content:[...before.content.slice(0,-1),{type:'mathBlock',attrs:{latex:'x'}}]};
+    const result=prepareSourceTransaction(projection,after);
+    assert.ok(result,raw);
+    assert.equal(result.changes.length,1);
+    const [{from,to,insert}]=result.changes;
+    assert.equal(from,to);
+    assert.ok(from>=text.indexOf(raw)+raw.length);
+    assert.equal(insert.trim(),'\\[\r\nx\r\n\\]');
+    assert.equal(result.draft.slice(0,from)+result.draft.slice(from+insert.length),text);
+    assert.equal(doc(result.draft).content.at(-1).type,'mathBlock');
+  }
+});
