@@ -1872,6 +1872,13 @@ export function resolvePackages(preamble, body, { chineseTypesetting=false } = {
   const amsClass=AMS_CLASS.test(withoutComments(preamble));
   const required=dependencies.filter(rule => {
     if (existing.has(rule.name) || !rule.pattern.test(source)) return false;
+    if(rule.name==='amsmath'&&(existing.has('amstext')||existing.has('amsopn'))){
+      // These standalone AMS components satisfy only their respective commands.
+      let remaining=source;
+      if(existing.has('amstext'))remaining=remaining.replace(/\\text\b/g,' ');
+      if(existing.has('amsopn'))remaining=remaining.replace(/\\operatorname\b/g,' ');
+      if(!rule.pattern.test(remaining))return false;
+    }
     if (rule.name==='amsthm' && amsClass) return false;
     if(rule.name==='xcolor'&&existing.has('color')&&
         !/\\(?:colorlet\b|sethlcolor\b|hl\b|(?:textcolor|colorbox|fcolorbox)\s*\[HTML\]|definecolor\s*\{[^{}]*\}\s*\{HTML\})/i.test(source))return false;

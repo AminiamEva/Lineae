@@ -5,10 +5,9 @@ import {packageDeclarations} from './packages.mjs';
 import {literalCaptureEnvironments,sourceStructure} from './source-structure.mjs';
 
 const definitions=configurationModules.find(item=>item.id==='package-definitions');
-const pairedSlots=[
+const sizing=[
   {kind:'s',label:['自动大小','Automatic size']},
   {kind:'o',label:['固定大小','Fixed size']},
-  {kind:'m',label:['表达式','Expression']},
 ];
 
 // Resolve at the declaration, never from a plausible-looking sequence of braces.
@@ -18,15 +17,22 @@ function callDefinitions(preamble,parsed){
   const load=packageDeclarations(preamble).find(pkg=>pkg.name==='mathtools'&&!pkg.opaque);
   if(!load)return commands;
   for(const declaration of moduleDeclarations(preamble,definitions)){
-    if(declaration.command!=='DeclarePairedDelimiter')continue;
-    const [target,left,right]=declaration.fields;
+    if(declaration.starred||!/^DeclarePairedDelimiter(?:X(?:PP)?)?$/.test(declaration.command))continue;
+    const extended=declaration.command!=='DeclarePairedDelimiter';
+    const offset=extended?declaration.command.endsWith('PP')?3:2:1;
+    const [target,count]=declaration.fields;
+    const [left,right]=declaration.fields.slice(offset);
+    if(extended&&!/^[1-9]$/.test(count.value))continue;
+    const arity=extended?Number(count.value):1;
     if(!/^\\[a-zA-Z]+$/.test(target.value))continue;
     const name=target.value.slice(1);
     if(commands.has(name)||parsed.commands.has(name)||load.from>declaration.from){
       commands.set(name,null);
       continue;
     }
-    commands.set(name,{name,paired:true,slots:pairedSlots,from:declaration.from,to:declaration.to,
+    const args=Array.from({length:arity},(_,i)=>({kind:'m',label:arity===1?['表达式','Expression']:
+      ['参数 '+(i+1),'Argument '+(i+1)]}));
+    commands.set(name,{name,paired:true,slots:[...sizing,...args],from:declaration.from,to:declaration.to,
       left:left.value,right:right.value,package:'mathtools'});
   }
   return commands;
@@ -41,7 +47,7 @@ export function argumentRecords(source,preamble,bodyEnd,opaque){
   for(const token of sourceStructure(source,{groupMath:false,literalEnvironments})){
     if(token.index<preamble.length||token.index>=bodyEnd||opaque[token.index]!=='\\')continue;
     // A body definition may replace a preamble command or change its signature.
-    if(token.kind==='definition'||/^\\(?:[egx]?def|let|futurelet|newcommand|renewcommand|providecommand|DeclareRobustCommand|(?:New|Renew|Provide|Declare)DocumentCommand|DeclarePairedDelimiter)$/.test(token.value)){
+    if(token.kind==='definition'||/^\\(?:[egx]?def|let|futurelet|newcommand|renewcommand|providecommand|DeclareRobustCommand|(?:New|Renew|Provide|Declare)DocumentCommand|DeclarePairedDelimiter(?:X(?:PP)?)?)$/.test(token.value)){
       const target=/^\s*\*?\s*\{?\s*\\([a-zA-Z]+)/.exec(source.slice(token.index+token.value.length))?.[1];
       if(!target||token.kind!=='definition')break;
       commands.delete(target);
@@ -54,7 +60,7 @@ export function argumentRecords(source,preamble,bodyEnd,opaque){
     if(!call||definition.paired&&call.slots[0].present&&call.slots[1].present)continue;
     const to=token.index+call.end;
     const fields=call.slots.map((slot,index)=>({...slot,from:token.index+slot.from,to:token.index+slot.to,
-      label:slot.label??['参数 '+(index+1),'Argument '+(index+1)]}));
+      label:slot.label??(slot.kind==='s'?['包含星号','Include star']:['参数 '+(index+1),'Argument '+(index+1)])}));
     records.push({from:token.index,to,source:source.slice(token.index,to),command:name,
       label:'\\'+name,definition,call,fields});
   }

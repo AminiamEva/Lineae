@@ -1,5 +1,6 @@
 import {packageLibraries,packageSettings,setupTargets} from '../../latex/package-settings.mjs';
 import {packageCatalog,packageDefinitions} from '../../latex/document-modules.mjs';
+import {staticMacroCommands} from '../../latex/environment-definitions.mjs';
 import {documentModule} from '../../latex/module-document.mjs';
 import {packageDeclarations} from '../../latex/packages.mjs';
 import {removePackageFromList,splitOptionList} from '../../latex/module-options.mjs';
@@ -14,6 +15,7 @@ const presets={
     ['below',['允许下移','Allow below']],['verbose',['详细日志','Verbose log']]],
   units:[['tight',['紧凑间距','Tight spacing']],['loose',['宽松间距','Loose spacing']]],
   nicefrac:[['nice',['斜分数','Diagonal fraction']],['ugly',['普通分数','Ordinary fraction']]],
+  eucal:[['mathcal',['替换书法体','Use for mathcal']],['mathscr',['独立手写体','Use for mathscr']]],
   dsfont:[['sans',['无衬线','Sans serif']]],
   esint:[['intlimits',['上下限置于上下','Limits above and below']],['nointlimits',['上下限置于右侧','Limits at the side']]],
   upgreek:[['Euler',['欧拉字体','Euler']],['Symbol',['符号字体','Symbol']],['Symbolsmallscale',['较小符号字体','Smaller Symbol']]],
@@ -58,13 +60,14 @@ function definitionPanel(session,profile,load){
   },{glyph:'add',quiet:true});
   function edit(record){
     const panel=element('div','module-form');
+    const paired=command.startsWith('DeclarePairedDelimiterX');
     const controls=fields.map((field,index)=>{
       const value=record?.fields[index].value??'';
       if(field.optionList)return optionEditor(value,field.label,{
         choices:command==='lstdefinestyle'?packageSettings.listings.choices:[],
         menu:['添加样式选项','Add style option'],
       });
-      const item=input(field.label,value,{code:true,readOnly:index===key&&Boolean(record),lines:field.long?2:0});
+      const item=input(field.label,value,{code:true,readOnly:Boolean(record)&&(index===key||paired&&index===1),lines:field.long?2:0});
       return {...item,read:()=>item.control.value};
     });
     if(examples){
@@ -75,6 +78,10 @@ function definitionPanel(session,profile,load){
         if(pair)for(const i of [1,2])controls[i].control.value=pair[i+1];
       };
       panel.append(columns(controls[0].root,preset.root),columns(controls[1].root,controls[2].root));
+    }else if(paired){
+      const [name,count,...parts]=controls.map(control=>control.root);
+      const body=parts.pop();
+      panel.append(columns(name,count),...parts,body);
     }else panel.append(...controls.map(control=>control.root));
     const read=names=>{
       const values=controls.map((control,i)=>{
@@ -84,13 +91,14 @@ function definitionPanel(session,profile,load){
       });
       const name=values[key].trim();
       if(!record&&values.every(value=>!value?.trim()))return null;
+      if(record&&values.every((value,i)=>value===(record.fields[i].missing?null:record.fields[i].value.replace(/\r\n|\r/g,'\n'))))return null;
       if(!record&&(!name||names.has(name)))throw new Error('name');
       names.add(name);
       if(command==='newcolumntype'){
         if(!record&&(!/^[a-zA-Z]$/.test(name)||/[lcrpmbXwW]/.test(name)))throw new Error('name');
         if(values[1]&&values[1]!==record?.fields[1].value&&!/^[0-9]$/.test(values[1]))throw new Error('group');
       }
-      if(!record&&values.some((value,i)=>fields[i].kind!=='optional'&&!value?.trim()))throw new Error('group');
+      if(!record&&values.some((value,i)=>fields[i].kind!=='optional'&&!fields[i].allowEmpty&&!value?.trim()))throw new Error('group');
       return session.change(id,record,values,command);
     };
     readers.push(read);
@@ -104,8 +112,8 @@ function definitionPanel(session,profile,load){
   }
   for(const record of existing)root.append(disclosure(record.label,edit(record)));
   root.append(add);
-  return {root,read(){
-    const names=new Set(existing.map(record=>record.label));
+  return {root,read(commandNames){
+    const names=fields[key].kind==='command'?commandNames:new Set(existing.map(record=>record.label));
     return readers.map(read=>read(names));
   }};
 }
@@ -267,7 +275,9 @@ export function installPackageManager(bridge){
         actions(drop,button(['应用选项','Apply options'],null,{type:'submit',primary:true})));
       detail.append(form);
       submit(form,feedback,()=>{
-        session.apply(session.change(id,record,[editor.read(),record.fields[1].value]),...sections.flatMap(section=>section.read()));
+        const names=new Set([...staticMacroCommands(session.preamble).keys()].map(key=>'\\'+key));
+        for(const definition of session.records('package-definitions'))names.add(definition.label);
+        session.apply(session.change(id,record,[editor.read(),record.fields[1].value]),...sections.flatMap(section=>section.read(names)));
         rows=uses(session);
         showLoad(rows.find(candidate=>candidate.record.from===record.from&&candidate.name===name)??rows[0]);
       });

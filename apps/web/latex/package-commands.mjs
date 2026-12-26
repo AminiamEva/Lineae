@@ -14,7 +14,27 @@ const arrow=['o m',['下标注','Below'],['上标注','Above']];
 const upper=['上方','Above'],lower=['下方','Below'],base=['主体','Base'];
 const thickness=['线宽','Rule thickness'],style=['数学样式','Math style'];
 const pair=['m m',fraction[2],fraction[3]];
+const letters=['字母','Letters'],model=['颜色模型','Color model'],color=['颜色','Color'];
+const frame=['边框色','Frame color'],fill=['填充色','Fill color'];
+const boxCaption=['s o m o o m',['不编号','Unnumbered'],['短题注','Short caption'],['题注','Caption'],
+  ['宽度','Width'],['内部对齐','Inner alignment'],['内容','Contents']];
+const quotation=['s m m',['内层引号','Inner quotes'],['语言','Language'],text];
+const painted=['o m m',model,color,text];
+const operator=['s m',['上下限','Limits'],['运算符','Operator']];
 export const packageSignatures={
+  amstext:{text:['m',text]},
+  amsbsy:{boldsymbol:['m',expr],pmb:['m',expr]},
+  amsopn:{operatorname:operator},
+  amsfonts:{mathbb:['m',letters],mathfrak:['m',letters]},
+  eucal:{EuScript:['m',letters],CMcal:['m',letters]},
+  eufrak:{EuFrak:['m',letters],mathfrak:['m',letters]},
+  ulem:sameSignature('uline uuline uwave sout xout dotuline dashuline',['m',text]),
+  soul:sameSignature('ul st so hl caps',['m',text]),
+  csquotes:{enquote:['s m',['内层引号','Inner quotes'],text],foreignquote:quotation,hyphenquote:quotation},
+  color:{textcolor:painted,colorbox:painted,fcolorbox:['o m m m',model,frame,fill,text]},
+  xcolor:{textcolor:painted,colorbox:painted,fcolorbox:['o m o m m',model,frame,['填充颜色模型','Fill model'],fill,text]},
+  tcolorbox:{tcbox:['o m',options,text]},
+  subcaption:{subcaptionbox:boxCaption},
   amsmath:{
     ...sameSignature('frac dfrac tfrac',pair),
     ...sameSignature('binom dbinom tbinom',['m m',['总数','Total'],['选取数','Chosen']]),
@@ -24,7 +44,7 @@ export const packageSignatures={
     sideset:['m m m',['左指标','Left scripts'],['右指标','Right scripts'],['运算符','Operator']],
     xleftarrow:arrow,xrightarrow:arrow,boxed:['m',expr],substack:['m',['行','Rows']],
     intertext:['m',text],tag:['s m',['不加括号','Without parentheses'],['公式编号','Equation tag']],
-    operatorname:['s m',['上下限','Limits'],['运算符','Operator']],
+    operatorname:operator,text:['m',text],boldsymbol:['m',expr],pmb:['m',expr],
   },
   mathtools:{
     ...sameSignature('xleftrightarrow xLeftarrow xRightarrow xLeftrightarrow xrightharpoondown xrightharpoonup '+
@@ -99,10 +119,11 @@ export const packageSignatures={
   nomencl:{nomenclature:['o m m',['排序前缀','Sort prefix'],['符号','Symbol'],['释义','Description']]},
   subfiles:{subfile:['m',file],subfileinclude:['m',file]},
   needspace:{needspace:['m',['所需高度','Required height']],Needspace:['s m',['齐底','Flush bottom'],['所需高度','Required height']]},
-  fancyvrb:{VerbatimInput:['o m',options,file],BVerbatimInput:['o m',options,file],LVerbatimInput:['o m',options,file]},
+  fancyvrb:{...sameSignature('UseVerbatim BUseVerbatim LUseVerbatim',['o m',options,['代码名称','Listing name']]),
+    VerbatimInput:['o m',options,file],BVerbatimInput:['o m',options,file],LVerbatimInput:['o m',options,file]},
   svg:{includesvg:['o m',options,file],includeinkscape:['o m',options,file]},
   pdfpages:{includepdf:['o m',options,file],includepdfmerge:['o m',options,['文件与页码','Files and pages']]},
-  caption:{captionof:['s m o m',['不编号','Unnumbered'],['类型','Type'],['短题注','Short caption'],text]},
+  caption:{captionbox:boxCaption,captionof:['s m o m',['不编号','Unnumbered'],['类型','Type'],['短题注','Short caption'],text]},
   makecell:{makecell:['s o m',['加间距','Extra spacing'],['对齐','Alignment'],text],thead:['s o m',['加间距','Extra spacing'],['对齐','Alignment'],text]},
   cleveref:{crefrange:['s m m',['无链接','Unlinked'],start,end],Crefrange:['s m m',['无链接','Unlinked'],start,end]},
   hyperref:{hyperlink:['m m',label,text],hypertarget:['m m',label,text],texorpdfstring:['m m',text,['PDF 文字','PDF text']]},
@@ -114,6 +135,9 @@ export function packageCommands(packages){
   const loaded=new Set(packages.map(pkg=>pkg.name));
   if(loaded.has('mathtools'))loaded.add('amsmath');
   if(loaded.has('units'))loaded.add('nicefrac');
+  if(loaded.has('subcaption'))loaded.add('caption');
+  if(loaded.has('amssymb'))loaded.add('amsfonts');
+  if(loaded.has('xcolor'))loaded.delete('color');
   const commands=new Map();
   for(const name of loaded){
     if(!Object.hasOwn(packageSignatures,name))continue;
@@ -122,7 +146,7 @@ export function packageCommands(packages){
       // The optional arguments have different meanings across providers.
       if((command==='qty'&&loaded.has('physics'))||(command==='unit'&&loaded.has('units')&&loaded.has('siunitx'))||
         (name==='braket'&&loaded.has('physics'))||
-        (name==='mathrsfs'&&['unicode-math','mathalpha','mathalfa'].some(pkg=>loaded.has(pkg))))continue;
+        (name==='mathrsfs'&&['unicode-math','mathalpha','mathalfa','eucal','euscript'].some(pkg=>loaded.has(pkg))))continue;
       const slots=documentCommandSignature(signature).map((slot,index)=>({...slot,label:labels[index]}));
       commands.set(command,{name:command,slots,package:name});
     }

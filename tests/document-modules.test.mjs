@@ -51,6 +51,17 @@ test('label changes update literal references and preserve nearby marks and text
     .replace('\\label{a:old}','\\label{a:new}'));
 });
 
+test('operator limit placement and body apply together and preserve command spelling and trivia',()=>{
+  const source='\\usepackage{mathtools}\r\n\\DeclareMathOperator % keep\r\n {\\Lim} {Lim}\r\n'+documentEnd;
+  const record=staticMacroCommands(source).get('Lim');
+  const starred=apply(source,updateCustomCommand(source,{record,starred:true,body:'lim'}));
+  assert.equal(starred,source.replace('Operator ','Operator* ').replace('{Lim}','{lim}'));
+  assert.equal(apply(starred,updateCustomCommand(starred,{
+    record:staticMacroCommands(starred).get('Lim'),starred:false,body:'Lim',
+  })),source);
+  const insert=updateCustomCommand(source,{operator:true,name:'supremum',body:'sup',starred:true});
+  assert.equal(insert.insert,'\\DeclareMathOperator*{\\supremum}{sup}\r\n');
+});
 test('static undelimited definitions and xparse calls expose exact argument ranges',()=>{
   const source='\\def\\wrap#1#2{[#1:#2]}\r\n\\def\\pair#1,#2{(#1,#2)}\r\n'+
     '\\NewDocumentCommand{\\norm}{s O{plain} m}{\\left\\lVert #3\\right\\rVert}\r\n'+documentEnd;
@@ -73,6 +84,27 @@ test('static undelimited definitions and xparse calls expose exact argument rang
   ]),'\\norm* % keep this\r\n  {x+z}');
   const patch=updateCustomCommand(source,{record:norm,name:'norm',signature:'O{other} m',body:'#2'});
   assert.equal(apply(source,patch),source.replace('s O{plain} m','O{other} m').replace('\\left\\lVert #3\\right\\rVert','#2'));
+});
+test('xparse edits paired delimiters, token flags and long arguments without normalizing nested groups',()=>{
+  const preamble='\\NewDocumentCommand{\\vectorpair}{t! D<>{z} r() +m}{#2/#3/#4}\r\n'+
+    '\\NewDocumentEnvironment{axisnote}{d<> R(){origin}}{#2: }{.}\r\n';
+  const command=staticMacroCommands(preamble).get('vectorpair');
+  const source='\\vectorpair!<a{>}b> % keep\r\n(x(y)){first\r\n\r\nlast}';
+  const call=commandArguments(source,command);
+  assert.deepEqual(call.slots.map(slot=>slot.value),['','a{>}b','x(y)','first\r\n\r\nlast']);
+  assert.equal(call.slots[1].defaultValue,'z');
+  const edited=call.slots.map((slot,i)=>i===0||i===1?{present:false,value:''}:i===2?{present:true,value:'z'}:slot);
+  const next=editCommandArguments(source,command,call,edited);
+  assert.equal(next,'\\vectorpair % keep\r\n(z){first\r\n\r\nlast}');
+  const rebuilt=commandArguments(next,command);
+  assert.equal(editCommandArguments(next,command,rebuilt,call.slots),source);
+  assert.equal(commandArguments('\\vectorpair(abc{x}',command),null);
+  assert.equal(editCommandArguments(source,command,call,edited.with(2,{present:true,value:'z)q'})),null);
+  const env=staticArgumentEnvironment(preamble,'axisnote');
+  const block='\\begin{axisnote}<dir>(abc)Text\\end{axisnote}';
+  const slots=commandArguments(block,env);
+  assert.equal(editCommandArguments(block,env,slots,[{present:false},{present:true,value:'def'}]),
+    '\\begin{axisnote}(def)Text\\end{axisnote}');
 });
 test('custom environment parameters can change without rewriting the body or closing token',()=>{
   const preamble='\\NewDocumentEnvironment{panel}{O{Note} m}{#1: #2}{\\par}\r\n';

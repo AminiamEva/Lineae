@@ -268,6 +268,21 @@ function addPackageCoverage(entries) {
       parameter(kind === 'optional' ? '[…]' : '{…}', 'editable', {zh, en}));
     add(command(key, 'editable', args, {packages, zh, en, category: 'document', provider: 'Modules › Packages'}));
   }
+  const custom = {category: 'document', provider: 'Modules › Definitions › Commands'};
+  const replacement = parameter('{replacement}', 'module');
+  const target = declared('{\\name}');
+  for (const name of ['newcommand', 'renewcommand', 'providecommand', 'DeclareRobustCommand'])
+    add(command(name, 'module', [target, parameter('[count]', 'module'), parameter('[default]', 'module'), replacement], custom));
+  for (const name of ['def', 'gdef', 'edef', 'xdef'])
+    add(command(name, 'module', [declared('\\name'), declared('#1…#9'), replacement], {
+      ...custom, en: 'Undelimited definitions only.', zh: '仅适用于无分隔符的定义。',
+    }));
+  for (const name of ['New', 'Renew', 'Provide', 'Declare'])
+    add(command(name + 'DocumentCommand', 'module', [target, parameter('{signature}', 'module'), replacement], {
+      ...custom, packages: ['xparse'], en: 'Static argument signatures only.', zh: '仅适用于可静态识别的参数签名。',
+    }));
+  add(command('DeclareMathOperator', 'module', [parameter('*', 'module'), target, parameter('{operator}', 'module')],
+    {...custom, packages: ['amsopn', 'amsmath', 'mathtools']}));
   const terms = configurationModules.find(m => m.id === 'term-manager');
   const termPackages = {
     newglossaryentry: ['glossaries', 'glossaries-extra'], newacronym: ['glossaries', 'glossaries-extra'],
@@ -336,6 +351,16 @@ function addPackageCoverage(entries) {
   for (const [provider, commands] of Object.entries(scientificCommandPackages)) {
     const row = add(entry(use(provider), 'unverified', null, {category: 'math'}));
     row.sourceSensitive = commands.all ?? commands;
+  }
+  // Also link definitions and term editors when the search is a pasted load.
+  for (const row of entries) {
+    for (const name of row.packages ?? []) {
+      const owner = indexed.get(use(name));
+      if (!owner || !row.syntax.startsWith('\\')) continue;
+      owner.related ??= [];
+      const key = row.syntax.slice(1);
+      if (!owner.related.includes(key)) owner.related.push(key);
+    }
   }
   return entries;
 }

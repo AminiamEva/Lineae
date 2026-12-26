@@ -6,7 +6,7 @@ Type a backslash in Document view to find editing commands, or inside an equatio
 
 **No package has been verified in full.** A package qualifies only when its full public interface has been checked. A literal invocation, preserved source, a working preview or a successful native compile gives evidence for that case alone. No package below has exhaustive coverage.
 
-The [searchable list](https://lineae.aminiam.com/en/docs/supported-commands/) separates package entries, editable arguments, render-only cases, source editing, external compilation and insertion templates. Search for a command or paste a load declaration, for example `\usepackage{siunitx}`. The engine and tool requirements on a result apply to the indicated form.
+The [searchable list](https://lineae.aminiam.com/en/docs/supported-commands/) separates package entries, editable arguments, render-only cases, source editing, external compilation and insertion templates. Search for a command or paste a single or grouped `\usepackage` or `\RequirePackage` declaration, for example `\usepackage{siunitx}`. The engine and tool requirements on a result apply to the indicated form.
 
 ### Packages in the index
 
@@ -14,7 +14,7 @@ Modules → Packages manages literal loads, options and grouped declarations. Th
 
 | Area | Package names |
 | --- | --- |
-| Mathematics | `amsmath`, `amssymb`, `amsthm`, `amsfonts`, `mathtools`, `unicode-math`, `bm`, `mathrsfs`, `slashed`, `siunitx`, `physics`, `empheq`, `thmtools`, `braket`, `amscd`, `stmaryrd`, `bbm`, `latexsym`, `nicefrac`, `cancel`, `xfrac`, `gensymb`, `dsfont`, `wasysym`, `extarrows`, `yhmath`, `colonequals`, `mathbbol`, `units`, `upgreek`, `mathalfa`, `polynom`, `sansmath`, `tensor`, `bbold`, `faktor`, `mathalpha`, `esint`, `skull`, `mathabx`, `cmll` |
+| Mathematics | `amsmath`, `amstext`, `amsbsy`, `amsopn`, `amssymb`, `amsthm`, `amsfonts`, `mathtools`, `unicode-math`, `bm`, `mathrsfs`, `eucal`, `eufrak`, `slashed`, `siunitx`, `physics`, `empheq`, `thmtools`, `braket`, `amscd`, `stmaryrd`, `bbm`, `latexsym`, `nicefrac`, `cancel`, `xfrac`, `gensymb`, `dsfont`, `wasysym`, `extarrows`, `yhmath`, `colonequals`, `mathbbol`, `units`, `upgreek`, `mathalfa`, `polynom`, `sansmath`, `tensor`, `bbold`, `faktor`, `mathalpha`, `esint`, `skull`, `mathabx`, `cmll` |
 | Page layout | `geometry`, `fancyhdr`, `setspace`, `titlesec`, `multicol`, `tocloft`, `footmisc`, `parskip`, `needspace`, `fullpage`, `ragged2e`, `placeins` |
 | Fonts and languages | `fontspec`, `ctex`, `babel`, `polyglossia`, `microtype`, `xeCJK`, `fontenc`, `inputenc`, `lmodern`, `textcomp`, `hologo`, `pifont`, `pbsi`, `relsize` |
 | Figures | `graphicx`, `float`, `caption`, `subcaption`, `wrapfig`, `svg`, `adjustbox`, `rotating`, `graphics` |
@@ -68,19 +68,38 @@ Open Modules → Packages and select a loaded package. Load options affect the e
 | `xeCJK` | `\xeCJKsetup` | CJK spacing and punctuation |
 | `siunitx` | `\sisetup` | Number formatting |
 | `array`, `tabularx`, `xltabular` | `\newcolumntype` | Column types |
-| `mathtools` | `\DeclarePairedDelimiter` | Paired delimiters |
+| `mathtools` | `\DeclarePairedDelimiter`, `\DeclarePairedDelimiterX`, `\DeclarePairedDelimiterXPP` | Paired delimiters, multiple arguments, prefixes and suffixes |
 | `listings` | `\lstdefinestyle` | Listing styles |
 | `siunitx` | `\DeclareSIUnit` | Custom units |
 
+### Document-defined commands
+
+Definitions → Commands handles `\newcommand`, `\renewcommand`, `\providecommand`, `\DeclareRobustCommand`, undelimited `\def`, `\gdef`, `\edef`, `\xdef`, and the `New`, `Renew`, `Provide` and `Declare` forms of `\NewDocumentCommand`. For `\DeclareMathOperator`, toggle limits above and below to select the starred form.
+
+Objects → Arguments supports braced mandatory parameters (`m`), optional brackets (`o`, `O`), stars (`s`), single punctuation flags (`t` with `*!?+-,;:/`), paired delimiters (`d`, `D`, `r`, `R` with `[]`, `()` or `<>`) and the long modifier `+` for value arguments. LaTeX processors, verbatim parameters and arbitrary token delimiters need Source. Saving an edited argument keeps the authored command and delimiter spelling.
+
 ### Literal call arguments
 
-Modules → Objects → Arguments also reaches literal calls inside equations. Choose a call by source and line number. Edit only the arguments you want to change. An unchecked optional argument is omitted. A checked empty one saves `[]`. For `\DeclarePairedDelimiter` definitions, choose natural size, automatic sizing or a fixed size. Go to definition selects the original declaration. Quantities and reactions have their own tab.
+Modules → Objects → Arguments also reaches literal calls inside equations. Choose a call by source and line number. Edit only the arguments you want to change. An unchecked optional argument is omitted. A checked empty one saves `[]`. For `\DeclarePairedDelimiter`, `\DeclarePairedDelimiterX` and `\DeclarePairedDelimiterXPP` definitions, choose natural size, automatic sizing or a fixed size. Go to definition selects the original declaration. Quantities and reactions have their own tab.
 
 For calls exposed as inline tokens, double-click to edit an argument. The signature registry recognizes the following forms when the provider is unambiguous. Structured content such as formulas, tables and figures still uses its own editor. Operators and options that cannot be safely interpreted may need Source. In particular, `physics` and `siunitx` disagree about `\qty`, and `\SI{2}[USD]{\metre}` has a separate preunit.
 
 | Provider | Call names |
 | --- | --- |
-| `amsmath` | `\frac`, `\dfrac`, `\tfrac`, `\binom`, `\dbinom`, `\tbinom`, `\cfrac`, `\genfrac`, `\overset`, `\underset`, `\sideset`, `\xleftarrow`, `\xrightarrow`, `\boxed`, `\substack`, `\intertext`, `\tag`, `\operatorname` |
+| `amstext` | `\text` |
+| `amsbsy` | `\boldsymbol`, `\pmb` |
+| `amsopn` | `\operatorname` |
+| `amsfonts` | `\mathbb`, `\mathfrak` |
+| `eucal` | `\EuScript`, `\CMcal` |
+| `eufrak` | `\EuFrak`, `\mathfrak` |
+| `ulem` | `\uline`, `\uuline`, `\uwave`, `\sout`, `\xout`, `\dotuline`, `\dashuline` |
+| `soul` | `\ul`, `\st`, `\so`, `\hl`, `\caps` |
+| `csquotes` | `\enquote`, `\foreignquote`, `\hyphenquote` |
+| `color` | `\textcolor`, `\colorbox`, `\fcolorbox` |
+| `xcolor` | `\textcolor`, `\colorbox`, `\fcolorbox` |
+| `tcolorbox` | `\tcbox` |
+| `subcaption` | `\subcaptionbox` |
+| `amsmath` | `\frac`, `\dfrac`, `\tfrac`, `\binom`, `\dbinom`, `\tbinom`, `\cfrac`, `\genfrac`, `\overset`, `\underset`, `\sideset`, `\xleftarrow`, `\xrightarrow`, `\boxed`, `\substack`, `\intertext`, `\tag`, `\operatorname`, `\text`, `\boldsymbol`, `\pmb` |
 | `mathtools` | `\xleftrightarrow`, `\xLeftarrow`, `\xRightarrow`, `\xLeftrightarrow`, `\xrightharpoondown`, `\xrightharpoonup`, `\xleftharpoondown`, `\xleftharpoonup`, `\xleftrightharpoons`, `\xrightleftharpoons`, `\xlongrightarrow`, `\xlongleftarrow`, `\xhookleftarrow`, `\xhookrightarrow`, `\xmapsto`, `\xLongrightarrow`, `\xLongleftarrow`, `\overbracket`, `\underbracket`, `\mathllap`, `\mathclap`, `\mathrlap`, `\cramped`, `\prescript`, `\smashoperator`, `\shortintertext`, `\Aboxed` |
 | `bm` | `\bm`, `\hm`, `\heavysymbol`, `\boldsymbol` |
 | `unicode-math` | `\symup`, `\symit`, `\symbf`, `\symsf`, `\symtt`, `\symbb`, `\symfrak`, `\symcal`, `\symscr`, `\symbfit`, `\symbfup`, `\symbfscr`, `\symbfcal`, `\symbffrak`, `\symsfup`, `\symsfit`, `\symbfsf`, `\symbfsfup`, `\symbfsfit`, `\symnormal` |
@@ -112,10 +131,10 @@ For calls exposed as inline tokens, double-click to edit an argument. The signat
 | `nomencl` | `\nomenclature` |
 | `subfiles` | `\subfile`, `\subfileinclude` |
 | `needspace` | `\needspace`, `\Needspace` |
-| `fancyvrb` | `\VerbatimInput`, `\BVerbatimInput`, `\LVerbatimInput` |
+| `fancyvrb` | `\UseVerbatim`, `\BUseVerbatim`, `\LUseVerbatim`, `\VerbatimInput`, `\BVerbatimInput`, `\LVerbatimInput` |
 | `svg` | `\includesvg`, `\includeinkscape` |
 | `pdfpages` | `\includepdf`, `\includepdfmerge` |
-| `caption` | `\captionof` |
+| `caption` | `\captionbox`, `\captionof` |
 | `makecell` | `\makecell`, `\thead` |
 | `cleveref` | `\crefrange`, `\Crefrange` |
 | `hyperref` | `\hyperlink`, `\hypertarget`, `\texorpdfstring` |
@@ -151,7 +170,7 @@ These are the command and environment shapes read by document modules. Some fiel
 | Resources | `\graphicspath`, `\DeclareGraphicsExtensions`, `\includeonly`, `\addbibresource`, `\includegraphics`, `\include`, `\input`, `\includepdf`, `\inputminted`, `\lstinputlisting`, `\includesvg`, `\includeinkscape`, `\VerbatimInput`, `\BVerbatimInput`, `\LVerbatimInput`, `\loadglsentries`, `\subfile`, `\subfileinclude`, `\verbatiminput` |
 | Labels | `\label`, `\linelabel`, `\zlabel` |
 | Diagrams and Circuits | `\chemfig`, `\begin{tikzpicture}`, `\begin{circuitikz}`, `\begin{tikzcd}`, `\begin{axis}`, `\begin{semilogxaxis}`, `\begin{semilogyaxis}`, `\begin{loglogaxis}` |
-| Code | `verbatim`, `verbatim*`, `lstlisting`, `minted`, `Verbatim`, `Verbatim*`, `BVerbatim`, `LVerbatim` |
+| Code | `verbatim`, `verbatim*`, `lstlisting`, `minted`, `Verbatim`, `Verbatim*`, `BVerbatim`, `LVerbatim`, `SaveVerbatim`, `VerbatimOut` |
 | Algorithms | `\begin{algorithm}`, `\begin{algorithm*}`, `\begin{algorithmic}` |
 | Text Boxes | `\tcbset`, `\mdfsetup`, `\begin{tcolorbox}`, `\begin{mdframed}` |
 | Figures and Captions | `\caption`, `\subcaption`, `\captionsetup`, `\floatstyle`, `\floatplacement`, `\newfloat` |

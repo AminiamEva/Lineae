@@ -91,7 +91,7 @@ defaultLiteralEnvironments.set('algorithm*', {
   capture: 'opaque', packages: ['algorithm', 'algorithm2e'], required: 0, optional: 1,
 });
 
-function activePackageNames(loaded) {
+export function activePackageNames(loaded) {
   const packages = loaded?.packages ?? [];
   const configuration = loaded?.packageConfiguration;
   let names;

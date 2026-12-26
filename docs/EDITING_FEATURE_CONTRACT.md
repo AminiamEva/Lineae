@@ -822,6 +822,14 @@ Controls:
   Existing keys remain fixed so references keep working. The explicitly
   labelled load-and-add action inserts glossaries and its first entry in
   the same edit. External term files stay under Resource Links.
+- For `\DeclareMathOperator`, the display-limits checkbox inserts or
+  removes the star. Apply edits the operator and its limit placement
+  together. Preserve comments and line endings around its name.
+- Static xparse argument editing preserves `m`, `s`, `o`, `O`, simple
+  punctuation tests (`t`), long value arguments and the paired forms
+  `d`, `D`, `r`, `R` with brackets, parentheses or angle brackets.
+  Preserve the original delimiters and line endings. A missing required
+  pair or ambiguous nesting stays in Source.
 - For literal package calls with known argument boundaries, preserve
   omitted optional slots, stars, trivia and nesting. In particular, the
   optional preunit in `\SI{5}[USD]{\metre}` is independent of leading
@@ -830,13 +838,15 @@ Controls:
 
 - Objects → Arguments lists literal calls with known signatures, including
   those inside equations. For a paired delimiter defined with
-  `\DeclarePairedDelimiter`, select natural, automatic (star) or explicit
+  `\DeclarePairedDelimiter` or its X and XPP variants, keep all declared
+  arguments and select natural, automatic (star) or explicit
   size without expanding the macro. Keep omitted arguments distinct from
   empty ones. Apply once through document history. Go to definition targets
   the actual declaration. Ambiguous and shadowed uses stay in Source.
 - Objects → Code edits the contents of literal listings separately from
   their delimiters, language and options. Preserve line endings and literal
-  TeX characters. Reject closing markers that would end the listing early.
+  TeX characters. Keep the saved name of `SaveVerbatim` and the output
+  path of `VerbatimOut` read-only. Reject closing markers that would end the listing early.
   Ctrl/Cmd+Enter applies the change. The XeLaTeX Raw rule in §9.5 still
   applies. Editing a listing never runs the listed code or a shell command.
 - Module windows share the platform close control. macOS places a red

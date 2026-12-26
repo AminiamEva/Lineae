@@ -1,18 +1,43 @@
 import {groupEnd} from './source-structure.mjs';
 import {environmentEnd,trivia} from './tblr.mjs';
 
+export function validateReplacement(body,arity){
+  if (groupEnd('{'+body+'}',0)!==body.length+2 ||
+      [...body.matchAll(/\\[\s\S]|%[^\r\n]*|##|#([1-9])?/g)]
+        .some(match=>match[0][0]==='#' && match[0]!=='##' && (match[1]===undefined || Number(match[1])>arity)))
+    throw new Error('replacement');
+}
+
 export function documentCommandSignature(source){
   const slots=[];
   for(let offset=trivia(source,0);offset<source.length;offset=trivia(source,offset)){
+    const long=source[offset]==='+';
+    if(long)offset=trivia(source,offset+1);
     const kind=source[offset++];
-    if(kind==='m'||kind==='o'||kind==='s')slots.push({kind});
-    else if(kind==='O'){
+    let slot;
+    if(kind==='m'||kind==='o'||kind==='O'||kind==='s')slot={kind};
+    else if(kind==='t'){
+      const token=source[offset++];
+      if(!token||!'*!?+-,;:/'.includes(token))return null;
+      slot={kind:'s',token,label:['包含 '+token,'Include '+token]};
+    }else if(['d','D','r','R'].includes(kind)){
+      const pair=source.slice(offset,offset+2);
+      if(!['[]','()','<>'].includes(pair))return null;
+      offset+=2;
+      slot={kind:kind==='D'?'O':kind==='d'?'o':'m',pair};
+    }else return null;
+    if(long){
+      if(slot.kind==='s')return null;
+      slot.long=true;
+    }
+    if(kind==='O'||kind==='R'||kind==='D'){
       const from=trivia(source,offset);
       const end=source[from]==='{'?groupEnd(source,from):-1;
       if(end<0)return null;
-      slots.push({kind,defaultValue:source.slice(from+1,end-1)});
+      slot.defaultValue=source.slice(from+1,end-1);
       offset=end;
-    }else return null;
+    }
+    slots.push(slot);
     if(slots.length>9)return null;
   }
   return slots;
@@ -24,6 +49,25 @@ export function commandParameterSlots(command){
   if(!Number.isInteger(count)||count<0||count>9||command.arity.length>1&&!count)return null;
   return Array.from({length:count},(_,index)=>index===0&&command.arity.length>1
     ?{kind:'O',defaultValue:command.arity[1]}:{kind:'m'});
+}
+
+// A delimited xparse argument may nest, but braces hide delimiter tokens.
+function argumentEnd(source,start,pair){
+  if(!pair||pair==='[]')return groupEnd(source,start);
+  let depth=1;
+  const tokens=/%[^\r\n]*|\\[\s\S]|[{}()<>]/g;
+  tokens.lastIndex=start+1;
+  for(let token;(token=tokens.exec(source));){
+    const value=token[0];
+    if(value==='{'){
+      const end=groupEnd(source,token.index);
+      if(end<0)return -1;
+      tokens.lastIndex=end;
+    }else if(value==='}')return -1;
+    else if(value===pair[0])depth++;
+    else if(value===pair[1]&&!--depth)return tokens.lastIndex;
+  }
+  return -1;
 }
 
 export function commandArguments(source,command,{requireEnd=true}={}){
@@ -41,12 +85,12 @@ export function commandArguments(source,command,{requireEnd=true}={}){
   for(const slot of slots){
     const start=trivia(source,offset);
     if(slot.kind==='s'){
-      const present=source[start]==='*';
+      const present=source[start]===(slot.token??'*');
       result.push({...slot,from:present?start:offset,to:present?start+1:offset,present,value:''});
       if(present)offset=start+1;
       continue;
     }
-    const mandatory=slot.kind==='m',opening=mandatory?'{':'[';
+    const mandatory=slot.kind==='m',opening=slot.pair?.[0]??(mandatory?'{':'[');
     if(source[start]!==opening){
       // TeX takes one token for an undelimited parameter. Limit this to
       // declarations whose parameter text was checked by the preamble parser.
@@ -61,7 +105,7 @@ export function commandArguments(source,command,{requireEnd=true}={}){
       result.push({...slot,from:offset,to:offset,present:false,value:''});
       continue;
     }
-    const end=groupEnd(source,start);
+    const end=argumentEnd(source,start,slot.pair);
     if(end<0)return null;
     result.push({...slot,from:start+1,to:end-1,present:true,value:source.slice(start+1,end-1)});
     offset=end;
@@ -79,11 +123,11 @@ export function editCommandArguments(source,command,call,values){
     next+=source.slice(offset,slot.from);
     offset=slot.to;
     if(slot.kind==='s'){
-      if(present)next+='*';
+      if(present)next+=slot.token??'*';
     }else if(present){
-      const mandatory=slot.kind==='m';
-      const group=(mandatory?'{':'[')+value+(mandatory?'}':']');
-      if(groupEnd(group,0)!==group.length)return null;
+      const [open,close]=slot.pair??(slot.kind==='m'?'{}':'[]');
+      const group=open+value+close;
+      if(argumentEnd(group,0,slot.pair)!==group.length)return null;
       next+=slot.present&&!slot.unbraced?value:group;
     }else{
       // A removed option owns its two delimiters only. Keep trivia between arguments.

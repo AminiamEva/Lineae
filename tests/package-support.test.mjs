@@ -132,6 +132,25 @@ test('Arguments edits paired sizes and custom slots in place, including absent a
   assert.throws(()=>session.change(id,outer,[null,null,'a}b']),/group/);
 });
 
+test('paired delimiters map X and XPP signatures and retain each argument and separator',()=>{
+  const text=['\\documentclass{article}','\\usepackage{mathtools}',
+    '\\DeclarePairedDelimiterX{\\inner}[2]{\\langle}{\\rangle}{#1,#2}',
+    '\\DeclarePairedDelimiterXPP{\\expect}[2]{E}{[}{]}{}{#1\\delimsize\\vert #2}',
+    '\\begin{document}','$\\inner*{x} % split','{y}+\\expect[\\big]{X}{Y}$','\\end{document}'].join('\r\n');
+  const session=documentModule({read:()=>({text})});
+  const [inner,expect]=session.records('argument-manager');
+  assert.equal(session.change('argument-manager',inner,[null,null,'z','y']).insert,'\\inner{z} % split\r\n{y}');
+  assert.equal(session.change('argument-manager',expect,['',null,'X','Y_2']).insert,'\\expect*{X}{Y_2}');
+  const id='package-definitions';
+  const [,definition]=session.records(id);
+  const values=definition.fields.map(field=>field.value);
+  assert.equal(session.change(id,definition,values).insert,definition.source);
+  assert.throws(()=>session.change(id,definition,values.with(1,'3')),/arguments/);
+  assert.throws(()=>session.change(id,definition,values.with(-1,'#1+#3')),/replacement/);
+  const draft=session.change(id,null,values.with(0,'\\mean'),definition.command);
+  assert.equal(draft.insert,definition.source.replace('\\expect','\\mean')+'\r\n');
+});
+
 test('extension libraries retain their declaration boundaries and never merge with defaults',()=>{
   for(const [pkg,{command,names}] of Object.entries(packageLibraries)){
     const text=['\\documentclass{article}','\\usepackage{'+pkg+'}',
@@ -155,6 +174,16 @@ test('ambiguous or redefined calls cannot change provider or appear twice in Obj
   const doc=documentModule({read:()=>({text})});
   assert.equal(doc.records('scientific-manager').length,0);
   assert.equal(doc.records('argument-manager')[0].fields[0].label[1],'Number');
+});
+
+test('standalone AMS components satisfy only the commands that they own',()=>{
+  const missing=(providers,body)=>resolvePackages('\\usepackage{'+providers+'}',body).map(item=>item.name);
+  assert.deepEqual(missing('amstext','$\\text{ok}$'),[]);
+  assert.deepEqual(missing('amsopn','$\\operatorname{foo}$'),[]);
+  assert.deepEqual(missing('amstext,amsopn','$\\text{ok}\\operatorname{foo}$'),[]);
+  assert.deepEqual(missing('amsopn','$\\text{ok}$'),['amsmath']);
+  assert.deepEqual(missing('amstext','$\\text{ok}\\dfrac{1}{2}$'),['amsmath']);
+  assert.deepEqual(missing('amstext,amsopn','\\begin{align}x&=y\\end{align}'),['amsmath']);
 });
 
 test('versioned loads keep their release suffix attached and avoid ambiguous unit commands',()=>{
@@ -251,10 +280,19 @@ test('SI preunits and products keep distinct slots and an ambiguous qty is never
   assert.equal(doc.change('scientific-manager',records[0],['','6','USD','\\metre']).insert,'\\SI{6}[USD]{\\metre}');
 });
 
+test('opaque fallback alone does not give a listing editor ownership of an environment',()=>{
+  for(const preamble of ['','\\usepackage{fancyvrb}\n\\renewenvironment{SaveVerbatim}{}{}']){
+    const text=['\\documentclass{article}',preamble,'\\begin{document}',
+      '\\begin{SaveVerbatim}{id}','Example','\\end{SaveVerbatim}','\\end{document}'].join('\n');
+    assert.equal(documentModule({read:()=>({text})}).records('listing-manager').length,0);
+  }
+});
+
 test('code module preserves literal syntax, empty blocks and header trivia across all listing providers',()=>{
-  for(const env of ['minted','verbatim','verbatim*','Verbatim','Verbatim*','LVerbatim','BVerbatim','lstlisting']){
+  for(const env of ['minted','verbatim','verbatim*','Verbatim','Verbatim*','LVerbatim','BVerbatim','lstlisting','SaveVerbatim','VerbatimOut']){
     for(const eol of ['\r\n','\n']){
-      const header=env==='minted'?'[linenos,escapeinside=||]{python}':'';
+      const header=env==='minted'?'[linenos,escapeinside=||]{python}':
+        env==='VerbatimOut'?'{example.txt}':env==='SaveVerbatim'?'{sample}':'';
       const begin='\\begin{'+env+'}'+header;
       const end='\\end{'+env+'}';
       const body='[first line]'+eol+'%\\input{not-a-file} {';
@@ -268,6 +306,8 @@ test('code module preserves literal syntax, empty blocks and header trivia acros
       for(const [index,item] of records.entries()){
         const values=item.fields.map(field=>field.value);
         assert.equal(values.at(-1),index?'':body);
+        if(env==='VerbatimOut'||env==='SaveVerbatim')
+          assert.throws(()=>session.change(id,item,values.with(1,'renamed')),/command/);
         assert.equal(session.change(id,item,values).insert,item.source);
         values[values.length-1]='next'+eol+'% literal';
         assert.equal(session.change(id,item,values).insert,[begin,values.at(-1),end].join(eol));

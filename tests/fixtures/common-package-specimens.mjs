@@ -90,7 +90,7 @@ export const commonPackageSpecimens = {
     "body": "\\gls{api}."
   },
   "amsfonts": {
-    "body": "$\\mathbb{Q}\\subset\\mathbb{R}$"
+    "body": "$\\mathbb{Q}\\subset\\mathbb{R}$\n\n$\\mathfrak{a}+\\mathbb{A}+\\mathfrak{b}$"
   },
   "slashed": {
     "body": "$\\slashed{p}+m$"
@@ -107,11 +107,11 @@ export const commonPackageSpecimens = {
   },
   "ulem": {
     "opt": "normalem",
-    "body": "\\uline{First} \\uuline{Second} \\sout{Old} \\uwave{Wave}."
+    "body": "\\uline{First} \\uuline{Second} \\sout{Old} \\uwave{Wave}.\n\n\\uline{A} \\uuline{B} \\uwave{C} \\sout{D} \\xout{E} \\dotuline{F} \\dashuline{G}."
   },
   "xparse": {
-    "setup": "\\NewDocumentCommand{\\showpair}{O{x} m}{#1 and #2}",
-    "body": "\\showpair[y]{z}"
+    "setup": "\\NewDocumentCommand{\\showpair}{O{x} m}{#1 and #2}\n\\NewDocumentCommand{\\vectorpair}{t! D<>{z} r() +m}{\\IfBooleanT{#1}{!}#2/#3/#4}\n\\NewDocumentEnvironment{axisnote}{d<> R(){origin}}{#2: }{.}",
+    "body": "\\showpair[y]{z}\n\n\\vectorpair!<a{>}b>(x(y)){abc}\n\n\\vectorpair(q){def}\n\n\\begin{axisnote}<dir>(abc)Text\\end{axisnote}"
   },
   "etoolbox": {
     "setup": "\\newtoggle{draft}\\toggletrue{draft}",
@@ -122,7 +122,7 @@ export const commonPackageSpecimens = {
     "body": "UTF-8 text."
   },
   "color": {
-    "body": "\\textcolor{red}{Red}."
+    "body": "\\textcolor{red}{Red}.\n\n\\textcolor{red}{A} \\colorbox{white}{X} \\fcolorbox[gray]{0}{1}{Label}."
   },
   "url": {
     "body": "\\url{https://example.org/}"
@@ -279,7 +279,7 @@ export const commonPackageSpecimens = {
   },
   "xcolor": {
     "opt": "dvipsnames",
-    "body": "\\textcolor{RoyalBlue}{Blue text} and \\colorbox{yellow!30}{background}."
+    "body": "\\textcolor{RoyalBlue}{Blue text} and \\colorbox{yellow!30}{background}.\n\n\\textcolor[rgb]{1,0,0}{X} \\colorbox{blue!10}{Y} \\fcolorbox[rgb]{1,0,0}[gray]{0.5}{Z}."
   },
   "titlesec": {
     "setup": "\\titleformat{\\section}{\\large\\bfseries}{\\thesection}{1em}{}",
@@ -308,10 +308,10 @@ export const commonPackageSpecimens = {
   },
   "caption": {
     "setup": "\\captionsetup{labelfont=bf}",
-    "body": "\\begin{figure}\\rule{18mm}{5mm}\\caption{Formatted legend}\\end{figure}"
+    "body": "\\begin{figure}\\rule{18mm}{5mm}\\caption{Formatted legend}\\end{figure}\n\n\\begin{figure}\\captionbox{Example}[4cm][c]{Example}\\end{figure}"
   },
   "subcaption": {
-    "body": "\\begin{figure}\\begin{subfigure}{.4\\linewidth}\\rule{15mm}{4mm}\\caption{Left}\\end{subfigure}\\begin{subfigure}{.4\\linewidth}\\rule{15mm}{4mm}\\caption{Right}\\end{subfigure}\\caption{Pair}\\end{figure}"
+    "body": "\\begin{figure}\\begin{subfigure}{.4\\linewidth}\\rule{15mm}{4mm}\\caption{Left}\\end{subfigure}\\begin{subfigure}{.4\\linewidth}\\rule{15mm}{4mm}\\caption{Right}\\end{subfigure}\\caption{Pair}\\end{figure}\n\n\\begin{figure}\\subcaptionbox{First}[3cm][c]{Image}\\end{figure}"
   },
   "tikz": {
     "body": "\\begin{tikzpicture}\\draw[blue] (0,0) rectangle (1.2,.5);\\end{tikzpicture}"
@@ -445,7 +445,7 @@ export const commonPackageSpecimens = {
     "body": "\\begin{Verbatim}[numbers=left]\n    indent % retain this character\n\\end{Verbatim}"
   },
   "tcolorbox": {
-    "body": "\\begin{tcolorbox}[title=Sample box,colback=blue!5]Box content.\\end{tcolorbox}"
+    "body": "\\begin{tcolorbox}[title=Sample box,colback=blue!5]Box content.\\end{tcolorbox}\n\nA \\tcbox[colback=white]{small box}."
   },
   "siunitx": {
     "body": "Speed is \\qty{2.5}{\\metre\\per\\second}."
@@ -483,5 +483,21 @@ export const commonPackageSpecimens = {
   "nomencl": {
     "setup": "\\makenomenclature",
     "body": "A length $L$.\\nomenclature{$L$}{Length}\\printnomenclature"
+  },
+  "amstext": {
+    "body": "$A\\text{ to }B$"
+  },
+  "amsbsy": {
+    "body": "$\\boldsymbol{x}+\\pmb{\\alpha}$"
+  },
+  "amsopn": {
+    "setup": "\\DeclareMathOperator{\\rank}{rank}",
+    "body": "$\\rank(A)+\\operatorname{im}(f)$"
+  },
+  "eucal": {
+    "body": "$\\EuScript{A}+\\CMcal{B}+\\mathcal{C}$"
+  },
+  "eufrak": {
+    "body": "$\\EuFrak{g}+\\mathfrak{h}$"
   }
 };

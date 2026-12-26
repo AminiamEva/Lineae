@@ -443,8 +443,11 @@ async function checkArguments(page,engine,url){
   await openEngineReference(page,url,engine);
   const original=[
     '\\documentclass{article}','\\usepackage{mathtools}',
-    '\\DeclarePairedDelimiter{\\norm}{\\lVert}{\\rVert}','\\begin{document}',
-    'Result $\\norm*{x+y}$ and $\\norm[\\Big]{z}$.','\\end{document}','',
+    '\\DeclarePairedDelimiter{\\norm}{\\lVert}{\\rVert}',
+    '\\DeclarePairedDelimiterX{\\inner}[2]{\\langle}{\\rangle}{#1,#2}',
+    '\\NewDocumentCommand{\\vectorpair}{t! D<>{z} r() +m}{#2/#3/#4}',
+    '\\begin{document}','Result $\\norm*{x+y}$ and $\\norm[\\Big]{z}$.','',
+    'Pair $\\inner*{a}{b}$ and \\vectorpair!<a>(b){c}.','\\end{document}','',
   ].join('\n');
   await page.locator('#file').setInputFiles({name:'paired.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
   const body=page.locator('.document-page .ProseMirror');
@@ -453,6 +456,13 @@ async function checkArguments(page,engine,url){
   await page.locator('#modules-panel [aria-controls=document-objects]').click();
   const tab=page.locator('dialog#document-objects[open]');
   await tab.getByRole('button',{name:'Arguments',exact:true}).click();
+  const choose=name=>tab.locator('button.module-choice').filter({hasText:name}).first().click();
+  await choose('\\vectorpair');
+  assert.equal(await tab.getByRole('checkbox',{name:'Include !'}).isChecked(),true);
+  assert.equal(await tab.getByLabel('Argument 3',{exact:true}).inputValue(),'b');
+  await choose('\\inner');
+  assert.equal(await tab.getByLabel('Argument 2',{exact:true}).inputValue(),'b');
+  await choose('\\norm*');
   const size=tab.getByRole('combobox',{name:'Delimiter size',exact:true});
   assert.equal(await size.inputValue(),'*');
   await size.selectOption('\\bigg');

@@ -1,3 +1,4 @@
+import {fieldText} from '../../latex/module-document.mjs';
 import {editCommandArguments} from '../../latex/command-signature.mjs';
 import {getLanguage,localize,t} from './i18n.mjs';
 import {createModuleWindow} from './module-window.mjs';
@@ -34,7 +35,7 @@ export function showMacroArguments({source,command,call,commit}){
     if(slot.kind!=='m'){
       const option=document.createElement('label');
       option.className='macro-presence';
-      option.append(present,t(slot.kind==='s'?'包含星号':'提供可选参数',slot.kind==='s'?'Include star':'Supply optional argument'));
+      option.append(present,slot.kind==='s'&&slot.label?caption.textContent:t(slot.kind==='s'?'包含星号':'提供可选参数',slot.kind==='s'?'Include star':'Supply optional argument'));
       option.setAttribute('aria-label',caption.textContent+' · '+option.textContent);
       present.onchange=()=>{value.disabled=!present.checked;};
       row.append(option);
@@ -58,7 +59,10 @@ export function showMacroArguments({source,command,call,commit}){
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   form.onsubmit=event=>{
     event.preventDefault();
-    const next=editCommandArguments(source,command,call,fields.map(({value,present})=>({value:value.value,present:present.checked})));
+    const next=editCommandArguments(source,command,call,fields.map(({value,present},index)=>{
+      const slot=call.slots[index];
+      return {value:fieldText(source,slot.value,value.value,slot.from),present:present.checked};
+    }));
     if(next!==null&&(next===source||commit(next)))dialog.close();
     else{
       status.hidden=false;

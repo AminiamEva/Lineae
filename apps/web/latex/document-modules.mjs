@@ -1,6 +1,7 @@
 import {groupEnd,literalEnvironmentClose,literalEnvironmentOpening,sourceStructure,staticCommands} from './source-structure.mjs';
 import {packageDeclarations} from './packages.mjs';
 import {packageLibraries,packageSettings,setupTargets} from './package-settings.mjs';
+import {validateReplacement} from './command-signature.mjs';
 import {packageSignatures} from './package-commands.mjs';
 import {eolAt} from './eol.mjs';
 import {environmentEnd,trivia} from './tblr.mjs';
@@ -20,7 +21,7 @@ const command=field('command','命令名','Command name');
 const heading=field('required','标题','Title');
 
 const packageGroups=[
-  [['数学','Mathematics'],'amsmath amssymb amsthm amsfonts mathtools unicode-math bm mathrsfs slashed siunitx physics empheq thmtools braket amscd stmaryrd bbm latexsym nicefrac cancel xfrac gensymb dsfont wasysym extarrows yhmath colonequals mathbbol units upgreek mathalfa polynom sansmath tensor bbold faktor mathalpha esint skull mathabx cmll'],
+  [['数学','Mathematics'],'amsmath amstext amsbsy amsopn amssymb amsthm amsfonts mathtools unicode-math bm mathrsfs eucal eufrak slashed siunitx physics empheq thmtools braket amscd stmaryrd bbm latexsym nicefrac cancel xfrac gensymb dsfont wasysym extarrows yhmath colonequals mathbbol units upgreek mathalfa polynom sansmath tensor bbold faktor mathalpha esint skull mathabx cmll'],
   [['页面','Page layout'],'geometry fancyhdr setspace titlesec multicol tocloft footmisc parskip needspace fullpage ragged2e placeins'],
   [['字体与语言','Fonts and languages'],'fontspec ctex babel polyglossia microtype xeCJK fontenc inputenc lmodern textcomp hologo pifont pbsi relsize'],
   [['图片','Figures'],'graphicx float caption subcaption wrapfig svg adjustbox rotating graphics'],
@@ -35,6 +36,8 @@ export const packageCatalog=packageGroups.flatMap(([label,names])=>names.split('
 
 // Only the literal forms below can be constructed by the package panel.
 // More elaborate definitions keep their exact source.
+const delimiters=[field('required','左侧','Left delimiter'),field('required','右侧','Right delimiter')];
+const delimiterBody=code('定界符内的表达式','Delimited expression');
 export const packageDefinitions=[
   {packages:['array','tabularx','xltabular'],command:'newcolumntype',label:['列类型','Column types'],
     fields:[field('required','列标识','Column letter'),count,code('列格式','Column format')],
@@ -42,10 +45,15 @@ export const packageDefinitions=[
       ['居中段落','Centered paragraph','1','>{\\centering\\arraybackslash}m{#1}'],
       ['右对齐段落','Right paragraph','1','>{\\raggedleft\\arraybackslash}p{#1}']]},
   {packages:['mathtools'],command:'DeclarePairedDelimiter',label:['成对定界符','Paired delimiters'],
-    fields:[command,field('required','左侧','Left delimiter'),field('required','右侧','Right delimiter')],
+    fields:[command,...delimiters],
     examples:[['绝对值','Absolute value','\\lvert','\\rvert'],['范数','Norm','\\lVert','\\rVert'],
       ['向上取整','Ceiling','\\lceil','\\rceil'],['向下取整','Floor','\\lfloor','\\rfloor'],
       ['内积','Inner product','\\langle','\\rangle']]},
+  {packages:['mathtools'],command:'DeclarePairedDelimiterX',label:['多参数定界符','Multi-argument delimiters'],
+    fields:[command,count,...delimiters,delimiterBody]},
+  {packages:['mathtools'],command:'DeclarePairedDelimiterXPP',label:['带前后缀的定界符','Delimiters with prefixes and suffixes'],
+    fields:[command,count,{...field('required','前缀','Prefix'),allowEmpty:true},...delimiters,
+      {...field('required','后缀','Suffix'),allowEmpty:true},delimiterBody]},
   {packages:['listings'],command:'lstdefinestyle',label:['代码样式','Listing styles'],
     fields:[field('required','样式名称','Style name'),{...value,optionList:true}]},
   {packages:['siunitx'],command:'DeclareSIUnit',label:['自定义单位','Custom units'],
@@ -168,7 +176,7 @@ export const configurationModules=[
   }),documentWide:true,environments:new Set(['tikzpicture','circuitikz','tikzcd','axis','semilogxaxis','semilogyaxis','loglogaxis'])},
   {...module('argument-manager',['命令参数','Command arguments'],'code',{}),documentWide:true},
   {...module('listing-manager',['代码清单','Code listings'],'code',{}),documentWide:true,
-    environments:new Set(['verbatim','verbatim*','lstlisting','minted','Verbatim','Verbatim*','BVerbatim','LVerbatim'])},
+    environments:new Set(['verbatim','verbatim*','lstlisting','minted','Verbatim','Verbatim*','BVerbatim','LVerbatim','SaveVerbatim','VerbatimOut'])},
   {...module('algorithm-manager',['算法','Algorithms'],'code',{}),documentWide:true,
     environments:new Set(['algorithm','algorithm*','algorithmic'])},
   {...module('frame-manager',['文本框','Text Boxes'],'layout',{
@@ -265,12 +273,14 @@ export function moduleEnvironmentEnd(source,start,name){
 function listingRecord(source,token,name){
   const from=token.index,config=!/^verbatim\*?$/.test(name);
   const hasOptions=config&&/^[ \t]*\[/.test(source.slice(token.end));
-  const opening=literalEnvironmentOpening(source,from,name,{optional:Number(hasOptions),required:Number(name==='minted')});
+  const named=name==='VerbatimOut'||name==='SaveVerbatim';
+  const opening=literalEnvironmentOpening(source,from,name,{optional:Number(hasOptions),required:Number(named||name==='minted')});
   if(opening?.bodyStart==null)return null;
   const close=literalEnvironmentClose(source,name,opening.bodyStart);
   if(!close||close.unbounded)return null;
   const specs=hasOptions?[options]:[];
   if(name==='minted')specs.push({...field('required','语言','Language'),lexer:true});
+  if(named)specs.push({kind:'required',fixed:true,label:name==='VerbatimOut'?['输出文件','Output file']:['代码名称','Listing name']});
   const header=findFields(source,token,specs);
   if(!header||header.to!==opening.cursor)return null;
   if(config&&!hasOptions)header.fields.unshift({...options,from:token.end,to:token.end,value:'',missing:true});
@@ -359,6 +369,10 @@ export function declarationEdit(preamble,descriptor,{record,command,values,remov
   }
   if(!remove&&/^(?:new|renew|provide)environment$/.test(command)&&values[2]&& !/^[1-9]$/.test(values[1]))
     throw new Error('group');
+  if(!remove&&/^DeclarePairedDelimiterX(?:PP)?$/.test(command)){
+    if(!/^[1-9]$/.test(values[1]??'')||record&&values[1]!==record.fields[1].value)throw new Error('arguments');
+    for(const value of values.slice(2))validateReplacement(value,Number(values[1]));
+  }
   if(!remove&&command==='newtheorem'&&values[1]&&values[3])throw new Error('group');
   if(record){
     if(descriptor.id==='label-manager')return renameLabel(preamble,record,values[0]);
@@ -371,6 +385,7 @@ export function declarationEdit(preamble,descriptor,{record,command,values,remov
         if(!field.missing){insert+=preamble.slice(cursor,field.from-1);cursor=field.to+1;}
         continue;
       }
+      if(field.fixed)throw new Error('command');
       if(!validateObjectField(field,value))throw new Error('group');
       if(field.lexer&&!/^[A-Za-z0-9+_.#-]+$/.test(value))throw new Error('name');
       if(field.kind==='command'&&!/^\\[A-Za-z@]+$/.test(value))throw new Error('name');

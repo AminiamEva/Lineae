@@ -2,9 +2,8 @@ import {parseEnvironmentDefinitions,staticMacroCommands} from './environment-def
 import {parseDocument} from './document.mjs';
 import {configurationModules,declarationEdit,moduleDeclarations} from './document-modules.mjs';
 import {eolAt} from './eol.mjs';
-import {literalCaptureEnvironments,staticCommands} from './source-structure.mjs';
+import {activePackageNames,literalCaptureEnvironments,maskOpaqueSource,staticCommands} from './source-structure.mjs';
 import {argumentRecords,argumentEdit} from './module-arguments.mjs';
-import {maskOpaqueSource} from './source-structure.mjs';
 
 const descriptors=new Map(configurationModules.map(descriptor=>[descriptor.id,descriptor]));
 export const moduleDescriptor=id=>descriptors.get(id);
@@ -70,12 +69,18 @@ export function documentModule(bridge,dialog){
         cache.set(id,entries);
         return entries;
       }
-      const literal=id==='listing-manager'&&session.full?literalCaptureEnvironments(parseEnvironmentDefinitions(session.preamble)):null;
+      const loaded=id==='listing-manager'&&session.full?parseEnvironmentDefinitions(session.preamble):null;
+      const literal=loaded&&literalCaptureEnvironments(loaded),providers=loaded&&activePackageNames(loaded);
       const macros=id==='scientific-manager'&&session.full?staticMacroCommands(session.preamble):null;
       const declarations=macros?new Set([...staticCommands(session.preamble)].map(token=>token.index)):null;
       const entries=moduleDeclarations(source,descriptor).filter(record=>{
         if(descriptor.documentWide&&source[record.from]!==opaque[record.from])return false;
-        if(literal&&!literal.has(record.command))return false;
+        if(literal){
+          // Opaque capture also covers unresolved and side-effect environments.
+          // Require a real provider before exposing their body as literal code.
+          const info=literal.get(record.command);
+          if(!info||loaded.definitions.has(record.command)||!info.kernel&&!info.packages?.some(pkg=>providers.has(pkg)))return false;
+        }
         if(macros&&record.from<session.preamble.length&&!declarations.has(record.from))return false;
         if(macros&&descriptor.bodyCommands.has(record.command)&&
           !['siunitx','mhchem'].includes(macros.get(record.command)?.package))return false;

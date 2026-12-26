@@ -109,7 +109,7 @@ test('package and command inventories track the editing registries without whole
       assert.ok(exact('\\' + command).packages.includes(name), command);
     }
   }
-  for (const env of ['verbatim', 'verbatim*', 'lstlisting', 'minted', 'Verbatim', 'Verbatim*', 'BVerbatim', 'LVerbatim']) {
+  for (const env of ['verbatim', 'verbatim*', 'lstlisting', 'minted', 'Verbatim', 'Verbatim*', 'BVerbatim', 'LVerbatim', 'SaveVerbatim', 'VerbatimOut']) {
     const row = exact('\\begin{' + env + '}');
     assert.equal(row.provider, 'Modules › Objects › Code');
     assert.equal(row.status, 'module');
@@ -125,6 +125,16 @@ test('package and command inventories track the editing registries without whole
     ({command}) => command.syntax === '\\usepackage{stmaryrd}'));
   assert.ok(exact('\\usepackage{siunitx}').parameters.some(
     p => p.syntax === '[locale=DE]' && p.status === 'unverified' && !p.testedEngine));
+});
+
+test('grouped package searches return each load once and link the relevant definition editors', () => {
+  const records = searchSupportedCommands('\\RequirePackage{mathtools, xparse, mathtools}', supplement);
+  assert.deepEqual(records.filter(item => item.match === 'exact').map(({command}) => command.syntax),
+    ['\\usepackage{mathtools}', '\\usepackage{xparse}']);
+  for (const syntax of ['\\DeclarePairedDelimiterXPP', '\\NewDocumentCommand', '\\DeclareMathOperator'])
+    assert.ok(records.some(({command}) => command.syntax === syntax), syntax);
+  assert.equal(exact('newcommand').provider, 'Modules › Definitions › Commands');
+  assert.equal(exact('DeclareMathOperator').parameters[0].syntax, '*');
 });
 
 test('engine-specific drivers are labelled on individual options', () => {

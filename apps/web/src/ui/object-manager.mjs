@@ -181,7 +181,7 @@ function captionPanel(form,record){
 
 function argumentPanel(form,{definition,fields}){
   if(definition.paired){
-    const [auto,fixed,expression]=fields;
+    const [auto,fixed,...expressions]=fields;
     const sizes=[['',['原始大小','Natural']],['*',['自动','Automatic']],
       ...['\\big','\\Big','\\bigg','\\Bigg'].map(value=>[value,value])];
     let value=auto.present?'*':fixed.present?fixed.value:'';
@@ -190,10 +190,10 @@ function argumentPanel(form,{definition,fields}){
       sizes.push([value,'['+fixed.value+']']);
     }
     const size=input(['定界符大小','Delimiter size'],value,{options:sizes});
-    const argument=ordinary(expression,expression.label,{lines:2,required:false});
-    form.append(group(definition.left+' … '+definition.right,size.root,argument.root));
+    const args=expressions.map(field=>ordinary(field,field.label,{lines:expressions.length===1?2:0,required:false}));
+    form.append(group(definition.left+' … '+definition.right,size.root,...args.map(item=>item.root)));
     return [{read:()=>size.control.value==='*'?'':null},
-      {read:()=>size.control.value==='original'?fixed.value:['','*'].includes(size.control.value)?null:size.control.value},argument];
+      {read:()=>size.control.value==='original'?fixed.value:['','*'].includes(size.control.value)?null:size.control.value},...args];
   }
   const controls=fields.map((field,index)=>{
     const label=field.label;
@@ -218,10 +218,10 @@ function listingPanel(form,record){
   const {command,fields}=record;
   const provider=command==='lstlisting'?'listings':command==='minted'?'minted':'fancyvrb';
   const body=fields.at(-1);
-  const controls=fields.slice(0,-1).map(field=>field.lexer?ordinary(field):
+  const controls=fields.slice(0,-1).map(field=>field.lexer||field.fixed?ordinary(field,field.label,{readOnly:field.fixed}):
     options(field,packageSettings[provider].choices));
   const host=element('div','module-listing');
-  if(command==='minted')form.append(controls[1].root);
+  if(controls[1])form.append(controls[1].root);
   form.append(host);
   const editor=new EditorView({parent:host,doc:body.value,extensions:[
     lineNumbers(),highlightActiveLine(),history(),...sourceEolExtensions(body.value),

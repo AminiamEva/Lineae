@@ -78,7 +78,7 @@ function readMathMacros(preamble){
     const {name,body,operator,starred,declaration}=command;
     if (/^provide/i.test(declaration)&&Object.hasOwn(macroCache,name))continue;
     const slots=commandParameterSlots(command);
-    if(!slots||/^[ex]def$/.test(declaration)||slots.some(slot=>slot.kind!=='m')){
+    if(!slots||/^[ex]def$/.test(declaration)||slots.some(slot=>slot.kind!=='m'||slot.pair)){
       delete macroCache[name];
       continue;
     }
