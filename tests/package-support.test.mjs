@@ -306,6 +306,40 @@ test('every registered package call retains all literal arguments and their sour
   }
 });
 
+test('ordered derivatives restore their original prefixes without mixing arities or numeric aliases',()=>{
+  const physics={declared:new Map()};
+  const latex='\\dv [n]{x}+\\dv [n]{f}{x}+\\pdv[2]{f}{x}+\\num{2e4}';
+  const view=scientificFormulaProjection(latex,{physics});
+  assert.deepEqual(Object.values(view.macros).map(x=>x.args),[1,2,2,0]);
+  const shown=view.project(latex);
+  assert.equal(view.restore(shown),latex);
+  assert.equal(view.restore(shown.replace('{f}','{u}')),latex.replace('{f}','{u}'));
+  assert.equal(scientificFormulaProjection('\\num{1}+\\num{invalid}'),null);
+  assert.equal(scientificFormulaProjection('\\num{1}+\\num[mode=text]{1}'),null);
+  assert.equal(scientificFormulaProjection('\\pdv[2]{f}{x}',{physics:{declared:new Set(['pdv'])}}),null);
+  assert.equal(scientificFormulaProjection('\\dv[3]{u}{x}+\\lineaeDerivativeA',{physics}),null);
+});
+
+test('Xe admits verified derivative calls without relaxing ambiguous scientific input',()=>{
+  const engine='xelatex';
+  const check=(preamble,latex,expected)=>{
+    const environmentDefinitions=loadEnvironmentDefinitions(preamble,{engine});
+    const source='Before $'+latex+'$ after.';
+    const [paragraph]=importBlocks(source,{engine,environmentDefinitions});
+    assert.equal(paragraph.content[1].type,expected,preamble+' '+latex);
+    assert.equal(serialize(paragraph).trimEnd(),source);
+  };
+  const load='\\usepackage{physics}';
+  for(const latex of ['\\pdv[2]{f}{x}','\\dv[12]{t}','\\pdv{f}{x}{y}','\\dv{y}{t}+\\fdv[n]{F}{v}'])
+    check(load,latex,'math');
+  for(const latex of ['\\pdv[2]{f}{x}+\\qty(1)','\\pdv[2]{f}{x}{y}','\\dv*{x}','\\pdv{f}{x}+\\pdv{f}{x}{y}'])
+    check(load,latex,'rawInline');
+  for(const preamble of ['\\usepackage{physics,siunitx}','\\usepackage{physics,mathabx}',
+    '\\usepackage[unknown]{physics}',load+'\\renewcommand{\\pdv}[2]{#2}'])
+    check(preamble,'\\pdv[2]{f}{x}','rawInline');
+  check('\\usepackage{siunitx}','\\num{3}+\\num{bad}','rawInline');
+});
+
 test('physics formula previews distinguish mixed derivatives, differential fonts and local providers',()=>{
   const ordinary=physicsMathMacros('\\dv{y}{x}',new Map());
   assert.equal(ordinary.dv.def,'\\frac{\\mathrm{d} #1}{\\mathrm{d} #2}');

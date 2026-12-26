@@ -3,7 +3,7 @@ import {scientificPackageConfiguration} from './packages.mjs';
 import {scientificMathAlphabets} from './math-symbols.mjs';
 import {scientificSourceCommands} from './scientific-symbols.mjs';
 import {verifiedXeAlphabet} from './xe-alphabet-fonts.mjs';
-import {scientificFormulaProjection} from './package-commands.mjs';
+import {verifiedDerivativeFormula,scientificFormulaProjection} from './package-commands.mjs';
 import {environmentEnd} from './tblr.mjs';
 
 const standalone = /^(?:(?:align|alignat|flalign|gather|multline|equation|eqnarray)\*?|displaymath)$/;
@@ -50,7 +50,12 @@ export function scientificMathSourceOnly(latex, {engine, environmentDefinitions}
     for (const name of scientificSourceCommands(configuration, environmentDefinitions.packages))
       commands.add(name);
     for (const name of boldMacroUsers(environmentDefinitions.commands, alphabets)) commands.add(name);
-    context = {packages, commands, alphabets};
+    const physics=configuration.providers.find(pkg=>pkg.name==='physics');
+    const derivatives=physics&&packages.size===1&&physics.loads.length===1&&!physics.owner?.opaque&&
+      physics.owner?.scope==='document'&&!physics.diagnostics.length&&!configuration.optionClashes.length&&
+      physics.effectiveOptions?.every(({key,value})=>value===null&&['italicdiff','uprightdiff','arrowdel','trig','notrig','bolddel'].includes(key))&&
+      !/\\(?:let|[egx]?def|renewcommand|DeclareDocumentCommand|RenewDocumentCommand)\b/.test(environmentDefinitions.preamble);
+    context = {packages, commands, alphabets, derivatives};
     scientificMathContexts.set(environmentDefinitions, context);
   }
   if (!context.packages.size && !context.commands.size) return false;
@@ -60,6 +65,7 @@ export function scientificMathSourceOnly(latex, {engine, environmentDefinitions}
   // mathtext and the corpus-owned mathe styles execute macros the frontend
   // cannot prove. Keep every command-bearing formula source-faithful.
   if (context.packages.has('mathtext') || context.packages.has('mathe')) return true;
+  if(inline&&context.derivatives&&verifiedDerivativeFormula(latex,environmentDefinitions.commands))return false;
   let numericOnly = false;
   for (const token of sourceStructure(latex)) {
     if (token.kind !== 'command' || !context.commands.has(token.value.slice(1))) continue;

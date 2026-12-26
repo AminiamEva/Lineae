@@ -733,6 +733,11 @@ Controls:
   `tensor`, `scalerel`, `nicefrac`, `units`, `faktor`, `steinmetz`,
   `physics`, `mhchem`, `hpstatement` and `rsphrase`, keep their authored bytes
   or become Raw inline atoms while adjacent formulas remain editable.
+  The verified inline subset of `physics` derivatives retains the authored
+  command with its argument groups and optional order. Edit a numerator in
+  `\pdv[2]{f}{x}`, undo, redo and append a term. Both engines must keep
+  the original macro. Other package commands in the same formula, unresolved
+  providers and conflicting options retain the Xe source fallback.
   `physics` option states, `siunitx` v2/v3 and removed/unknown option
   diagnostics, cross-package conflicts and load order are reported rather than
   guessed. `siunitx` `\num` may project to an editable numeric formula only

@@ -90,6 +90,8 @@ Modules → Objects → Arguments also reaches literal calls inside equations. C
 
 For `booktabs`, select a rule in Objects → Arguments. Clear the width to use the package default. For `\cmidrule`, choose the ends to trim and enter the column range. Custom trims stay in the selector. Adjust the space above and below `\specialrule` independently or use `\addlinespace` for a gap without a rule.
 
+For a simple inline derivative such as `$\pdv[2]{f}{x}$`, edit the numerator or variable in the equation. The original command and order stay in the source. This covers braced ordinary, partial and functional derivatives, literal integer or single-letter orders and mixed partials. Use the argument panel for the order itself or when an unverified combination stays in Source.
+
 With `physics`, Objects → Arguments offers derivative forms for `\dv`, `\pdv` and `\fdv`, including their long names. Select an operator, a function, an operand in parentheses or a mixed partial. For `\qty`, `\mqty` and the corresponding long forms, change the delimiter and contents together. The size control retains `\big`, `\Big`, `\bigg` or `\Bigg`. Unrecognized size prefixes stay in Source. Optional braced arguments use `{}` for a present empty value. Bar pairs may contain grouped bars.
 
 For calls exposed as inline tokens, double-click to edit an argument. The signature registry recognizes the following forms when the provider is unambiguous. Structured content such as formulas, tables and figures still uses its own editor. Operators and options that cannot be safely interpreted may need Source. In particular, `physics` and `siunitx` disagree about `\qty`, and `\SI{2}[USD]{\metre}` has a separate preunit.

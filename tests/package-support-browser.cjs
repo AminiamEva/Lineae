@@ -599,6 +599,53 @@ async function checkBooktabs(page,engine,url){
   await checkSource(page,edited);
 }
 
+async function checkOrderedDerivatives(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const original=[
+    '\\documentclass{article}','\\usepackage{physics}','\\begin{document}',
+    'Flux $\\pdv[2]{f}{x}$ and $\\dv[2]{u}{t}+\\fdv[3]{F}{v}$, $\\pdv{u}{x}{y}$.',
+    '\\end{document}','',
+  ].join('\n');
+  await page.locator('#file').setInputFiles({name:'derivatives.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const body=page.locator('.document-page .ProseMirror');
+  await body.getByText('Flux',{exact:false}).first().waitFor();
+  const fields=body.locator('math-field');
+  await fields.nth(2).waitFor();
+  const values=await fields.evaluateAll(list=>list.map(f=>[f.getValue('latex-expanded'),f.errors]));
+  assert.deepEqual(values,[
+    ['\\frac{\\partial^2f}{\\partial x^2}',[]],
+    ['\\frac{\\mathrm{d}^2u}{\\mathrm{d}t^2}+\\frac{\\delta^3F}{\\delta v^3}',[]],
+    ['\\frac{\\partial^2u}{\\partial x\\partial y}',[]],
+  ]);
+  const field=fields.first();
+  await field.click();
+  const selectGlyph=letter=>field.evaluate((f,letter)=>{
+    const end=Array.from({length:f.lastOffset},(_,i)=>i+1).find(i=>f.getValue(i-1,i)===letter);
+    if(!end)throw Error('Missing glyph '+letter);
+    f.selection={ranges:[[end-1,end]],direction:'forward'};
+  },letter);
+  // The same optional order controls both powers. An edit to just one
+  // copy must not leave a different expression on the screen.
+  await selectGlyph('2');
+  await page.keyboard.type('3');
+  await page.waitForFunction(()=>document.querySelector('#status')?.textContent.includes('ambiguous'));
+  assert.equal(await field.evaluate(f=>f.getValue('latex-expanded')),values[0][0]);
+  await selectGlyph('f');
+  await page.keyboard.type('g');
+  await page.waitForFunction(()=>document.querySelector('.math-inline')?.dataset.latex==='\\pdv[2]{g}{x}');
+  const edited=original.replace('{f}','{g}');
+  await checkSource(page,edited);
+  await body.press('ControlOrMeta+z');
+  await checkSource(page,original);
+  await body.press('ControlOrMeta+Shift+z');
+  await checkSource(page,edited);
+  await field.click();
+  await page.keyboard.press('End');
+  await page.keyboard.insertText('+C');
+  await page.waitForFunction(()=>document.querySelector('.math-inline')?.dataset.latex.endsWith('+C'));
+  await checkSource(page,edited.replace('{g}{x}$','{g}{x}+C$'));
+}
+
 async function checkPhysics(page,engine,url){
   await openEngineReference(page,url,engine);
   const original=[
@@ -976,6 +1023,7 @@ async function checkColumnFootnotes(page,engine,url,sections=false,projectBreak=
         await checkLoadToggle(breakPage,engine,origin);
         await checkLoadFlags(breakPage,engine,origin);
         await checkBooktabs(breakPage,engine,origin);
+        await checkOrderedDerivatives(breakPage,engine,origin);
         await checkPhysics(breakPage,engine,origin);
         await checkScriptAlphabet(breakPage,engine,origin);
         await checkArguments(breakPage,engine,origin);

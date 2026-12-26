@@ -233,6 +233,7 @@ export function physicsMathMacros(latex,declared,{siunitx=false,italicdiff=false
     const name=token.value.slice(1);
     if(declared.has(name)||name==='qty'&&siunitx)continue;
     const tail=latex.slice(token.index);
+    if(orderedDerivative.test(tail))continue;
     const prefix=/^[ \t]*(.)/.exec(latex.slice(token.end))?.[1];
     const slots=Array.from({length:3},()=>({kind:'m'}));
     const read=count=>commandArguments(tail,{name,slots:slots.slice(0,count)},{requireEnd:false});
@@ -356,38 +357,80 @@ export function packageCommandLabel(command,call){
   return quantities.map(value=>value+'\u202f'+unit).join(separator);
 }
 
-const numericAlias=/\\lineaeNumericValue[A-Z]+(?![A-Za-z@])(?:\{\})?/g;
-function numericCalls(latex,visit){
-  for(const token of sourceStructure(latex,{groupMath:false})){
-    if(token.value!=='\\num')continue;
-    const call=commandArguments(latex.slice(token.index),{name:'num',slots:[{kind:'o'},{kind:'m'}]},{requireEnd:false});
-    if(call&&!call.slots[0].present)visit(token.index,token.index+call.end,call.slots[1].value);
-  }
+// MathLive accepts mandatory macro arguments. Give each verified optional
+// order and arity its own spelling and leave the braced arguments editable.
+const orderedDerivative=/^\\(dv|pdv|fdv|derivative|pderivative|fderivative|partialderivative|functionalderivative)[ \t]*\[([0-9]+|[A-Za-z])\]/;
+const derivativeSlots=documentCommandSignature('o m g g');
+function orderedCall(source,physics){
+  const header=orderedDerivative.exec(source);
+  if(!header||physics.declared.has(header[1]))return null;
+  const [,name,order]=header,kind=derivativeAlias[name]??name;
+  const call=commandArguments(source,{name,slots:derivativeSlots},{requireEnd:false});
+  if(!call||call.slots[3].present||call.slots.some(slot=>slot.present&&!slot.value.trim()))return null;
+  const args=call.slots[2].present?2:1;
+  const d=kind==='dv'&&physics.italicdiff?'d':derivatives[kind];
+  const power='^{'+order+'}';
+  const def='\\frac{'+d+power+(args===2?' #1':'')+'}{'+d+' #'+args+power+'}';
+  return {args,def,end:header[0].length};
 }
 
-export function scientificFormulaProjection(latex){
-  if(!latex.includes('\\num')||latex.includes('\\lineaeNumericValue'))return null;
+// Limit Xe in-place editing to literal, unambiguous derivative expressions.
+// Keep unrelated commands and unsupported delimiters on the source surface.
+export function verifiedDerivativeFormula(latex,declared){
+  if(/\\lineaeDerivative|[^\\A-Za-z0-9{}\[\]+=\- \t]/.test(latex))return false;
+  const physics={declared};
+  const projection=scientificFormulaProjection(latex,{siunitx:false,physics});
+  const plain=physicsMathMacros(latex,declared);
+  const projected=projection?.project(latex)??latex;
+  if(/[\[\]]/.test(projected))return false;
+  let seen=false;
+  for(const token of sourceStructure(projected,{groupMath:false})){
+    if(token.kind!=='command')continue;
+    const name=token.value.slice(1);
+    if(!projection?.macros[name]&&!(derivatives[derivativeAlias[name]??name]&&plain?.[name]))return false;
+    seen=true;
+  }
+  return seen;
+}
+
+const scientificAlias=/\\(?:lineaeNumericValue[A-Z]+(?![A-Za-z@])(?:\{\})?|lineaeDerivative[A-Z]+(?![A-Za-z@]))/g;
+export function scientificFormulaProjection(latex,{siunitx=true,physics=null}={}){
+  if(!(physics&&latex.includes('[')||siunitx&&latex.includes('\\num')))return null;
+  if(/\\lineae(?:NumericValue|Derivative)/.test(latex))return null;
   const bySource=new Map(),authored=new Map(),macros=Object.create(null);
-  numericCalls(latex,(from,to,value)=>{
-    const rendered=numericString(value,true);
-    if(!rendered)return;
-    const source=latex.slice(from,to);
-    if(bySource.has(source))return;
+  function calls(source,visit){
+    for(const token of sourceStructure(source,{groupMath:false})){
+      if(token.kind!=='command')continue;
+      if(siunitx&&token.value==='\\num'){
+        const call=commandArguments(source.slice(token.index),{name:'num',slots:[{kind:'o'},{kind:'m'}]},{requireEnd:false});
+        const def=call&&!call.slots[0].present&&numericString(call.slots[1].value,true);
+        if(!def)return false;
+        visit(token.index,token.index+call.end,0,def);
+      }else if(physics&&verbs.test(token.value)){
+        const call=orderedCall(source.slice(token.index),physics);
+        if(call)visit(token.index,token.index+call.end,call.args,call.def);
+      }
+    }
+    return true;
+  }
+  const complete=calls(latex,(from,to,args,def)=>{
+    const source=latex.slice(from,to),key=args+source;
+    if(bySource.has(key))return;
     const suffix=String(bySource.size).replace(/\d/g,digit=>String.fromCharCode(65+Number(digit)));
-    const name='lineaeNumericValue'+suffix;
-    bySource.set(source,'\\'+name+'{}');
+    const name=(args?'lineaeDerivative':'lineaeNumericValue')+suffix;
+    bySource.set(key,'\\'+name+(args?'':'{}'));
     authored.set('\\'+name,source);
-    macros[name]={args:0,def:rendered,captureSelection:true};
+    macros[name]={args,def,captureSelection:!args};
   });
-  if(!authored.size)return null;
+  if(!complete||!authored.size)return null;
   return {macros,project(source){
     let start=0,projected='';
-    numericCalls(source,(from,to)=>{
-      const alias=bySource.get(source.slice(from,to));
+    calls(source,(from,to,args)=>{
+      const alias=bySource.get(args+source.slice(from,to));
       if(alias){projected+=source.slice(start,from)+alias;start=to;}
     });
     return projected+source.slice(start);
   },restore(source){
-    return source.replace(numericAlias,alias=>authored.get(alias.replace(/\{\}$/,''))??alias);
+    return source.replace(scientificAlias,alias=>authored.get(alias.replace(/\{\}$/,''))??alias);
   }};
 }
