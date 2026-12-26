@@ -2557,9 +2557,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     let listLayouts=null;
     const doubleColumn=kernelLayout&&profile.pageLayout.twocolumn&&profile.classSizeAuthoritative;
     const multicolZoom=layoutScale(page);
-    const multicolTextWidth=profile.pageLayout?.textWidth
-      ?profile.pageLayout.textWidth*96/72.27
-      :editable.getBoundingClientRect().width/multicolZoom;
+    let multicolTextWidth;
     const multicolEmPx=parseFloat(getComputedStyle(editable).fontSize)||10*96/72.27;
     const multicolConfig=readMulticolumnConfiguration(paragraphPreamble,{emPx:multicolEmPx});
     const multicolBlocks=new Map();
@@ -2573,6 +2571,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         ?readMulticolumnConfiguration(paragraphPreamble+'\n'+layoutBody.slice(0,at),{emPx:multicolEmPx})
         :multicolConfig;
       const count=Math.max(1,Number(element.dataset.multicolCount??element.dataset.multicol)||2);
+      // The class measure can still be the article default after geometry
+      // has resized the editor. Measure once, before applying column styles.
+      multicolTextWidth??=editable.getBoundingClientRect().width/multicolZoom
+        ||profile.pageLayout?.textWidth*96/72.27||1;
       const columnWidth=Math.max(1,(multicolTextWidth-(count-1)*config.px.columnsep)/count);
       const override=element.dataset.multicolumnPremulticols??null;
       const wide=':is([data-float-environment$="*"],[data-float-starred="true"],.tableWrapper:has(table[data-float-environment$="*"]))';

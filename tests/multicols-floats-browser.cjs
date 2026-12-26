@@ -1,9 +1,13 @@
 const assert=require('node:assert/strict');
-const {readFileSync}=require('node:fs');
+const {readFileSync,mkdtempSync,writeFileSync,rmSync}=require('node:fs');
+const {tmpdir}=require('node:os');
+const {join}=require('node:path');
 const {chromium}=require('playwright');
 const {openXeReference,createXeReferenceServer}=require('./xe-reference-page.cjs');
 
 const source=String.raw`\documentclass[a4paper,twoside,10.5pt]{article}
+\usepackage[margin=0.7in,top=0.8in]{geometry}
+\setlength{\columnsep}{20pt}
 \usepackage{ctex,multicol,float,graphicx,booktabs,hyperref}
 \makeatletter
 \def\section{\@startsection{section}{1}{\z@}
@@ -86,6 +90,12 @@ const source=String.raw`\documentclass[a4paper,twoside,10.5pt]{article}
       assert.ok(Math.abs(style[0]-size*pt)<.02,selector+' size '+style);
       assert.ok(Math.abs(style[1]-baseline*pt)<.02,selector+' baseline '+style);
     };
+    const [measure,column]=await columns.evaluate(el=>[
+      el.closest('.ProseMirror').getBoundingClientRect().width,
+      el.querySelector('h1').getBoundingClientRect().width,
+    ]);
+    assert.ok(Math.abs(measure-(210/25.4-1.4)*96)<.1,'geometry text width '+measure);
+    assert.ok(Math.abs(2*column+20*pt-measure)<.1,'column width '+column+' for '+measure);
     await checkSize('h1',12,24);
     await checkSize('h2',10.5,15);
     await checkSize('h3',10.5,12.6);
@@ -103,6 +113,28 @@ const source=String.raw`\documentclass[a4paper,twoside,10.5pt]{article}
     await columns.locator(refs+' p').nth(1).click();
     await page.keyboard.press('End');
     await page.keyboard.type(' Revised.');
+    const assets=mkdtempSync(join(tmpdir(),'lineae-columns-'));
+    try{
+      const png=await page.evaluate(()=>{
+        const canvas=document.createElement('canvas');
+        canvas.width=320;
+        canvas.height=160;
+        return canvas.toDataURL().split(',')[1];
+      });
+      writeFileSync(join(assets,'curve.png'),Buffer.from(png,'base64'));
+      const files=page.locator('.ribbon-tabs [data-group=files]');
+      await files.click();
+      const [picker]=await Promise.all([page.waitForEvent('filechooser'),page.locator('[data-tool=assets]').click()]);
+      await picker.setFiles(assets);
+      await page.waitForFunction(()=>document.querySelector('[data-multicol] .document-image img')?.naturalWidth===320);
+      await files.click();
+      const size=await columns.locator('.document-image img').evaluate(el=>{
+        const {width,height}=el.getBoundingClientRect();
+        return {width,height};
+      });
+      assert.ok(Math.abs(size.width-column)<.5,'image width '+size.width+' for column '+column);
+      assert.ok(Math.abs(size.height-column/2)<.5,'image height '+size.height);
+    }finally{rmSync(assets,{recursive:true,force:true});}
     const para=columns.locator(':scope > p').first();
     await para.click();
     await page.keyboard.press('Home');
