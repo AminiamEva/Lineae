@@ -415,6 +415,28 @@ After paragraph.
   await checkSource(page,expected);
 }
 
+async function checkAlgorithmBoundary(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const {commonPackageSpecimens}=await import('./fixtures/common-package-specimens.mjs');
+  for(const name of ['algorithmicx','algpseudocode','algorithm2e','algorithm']){
+    const {setup,body}=commonPackageSpecimens[name];
+    const marker='After '+name+'.';
+    const original=['\\documentclass{article}','\\usepackage{'+name+'}',setup,'\\begin{document}',
+      body,'',marker,'\\end{document}',''].filter(line=>line!==undefined).join('\n');
+    await page.locator('#file').setInputFiles({name:name+'.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+    const editor=page.locator('.document-page .ProseMirror').first();
+    await editor.getByText(marker,{exact:true}).first().click();
+    await editor.press('End');
+    await page.keyboard.insertText(' Edited.');
+    const expected=original.replace(marker,marker+' Edited.');
+    await checkSource(page,expected);
+    await editor.press('ControlOrMeta+z');
+    await checkSource(page,original);
+    await editor.press('ControlOrMeta+Shift+z');
+    await checkSource(page,expected);
+  }
+}
+
 async function checkLibraries(page,engine,url){
   await openEngineReference(page,url,engine);
   const original=[
@@ -810,6 +832,7 @@ async function checkColumnFootnotes(page,engine,url,sections=false,projectBreak=
         await checkDefaultQuotes(breakPage,engine,origin);
         await checkScriptAlphabet(breakPage,engine,origin);
         await checkArguments(breakPage,engine,origin);
+        await checkAlgorithmBoundary(breakPage,engine,origin);
         await checkLibraries(breakPage,engine,origin);
         await checkKernelSigns(breakPage,engine,origin);
         await checkColumnFootnotes(breakPage,engine,origin);

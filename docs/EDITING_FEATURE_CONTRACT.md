@@ -1392,6 +1392,9 @@ Useful existing suites (run with the working tree's Node/Playwright/TeX setup):
   box editing does not emulate TeX layout. 3B unavailable classes and
   unverified option combinations use non-authoritative fallback layout, and
   the specialized package provider view is read-only.
+- When an algorithm or algorithmic environment closes on the same line as its
+  contents, a following paragraph separated by a blank line remains editable.
+  Typing, undo and redo there must preserve the algorithm source byte for byte.
 - 3E unknown, unresolved or side-effect literal/algorithm environments remain
   Raw; `fancyvrb-ex`/display examples are literal and not active definitions.
   Literal/algorithm line-box rendering in the browser is verified against

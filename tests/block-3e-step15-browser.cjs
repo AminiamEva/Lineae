@@ -51,7 +51,9 @@ async function editRawTarget(page, sources, marker, replacement) {
   await input.waitFor({state: 'visible'});
   await input.click();
   await page.keyboard.press('ControlOrMeta+a');
-  await page.keyboard.insertText(edited);
+  // Chromium types CR and LF as separate line breaks. Enter one break per
+  // line and compare the committed Raw bytes with the original file's EOL.
+  await page.keyboard.insertText(edited.replaceAll('\r\n', '\n'));
   await page.keyboard.press('ControlOrMeta+Enter');
   await waitRawAt(page, index, edited);
   assert.deepEqual(await rawSources(page), expected, `${marker} edit changes only its target`);

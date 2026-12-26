@@ -205,6 +205,24 @@ export function literalEnvironmentOpening(source, start, name, info = literalEnv
   };
 }
 
+const algorithmNames = new Set(['algorithm', 'algorithm*', 'algorithmic']);
+
+// Pseudocode has ordinary TeX delimiters, including inline closes. Keep it
+// opaque to callers while using the lexer to ignore comments and literal code.
+export function algorithmEnd(source, name, from, table = defaultLiteralActive) {
+  const inner = new Map(table);
+  for (const key of algorithmNames) inner.delete(key);
+  let groups = 0, depth = 0;
+  for (const token of sourceStructure(source.slice(from), {literalEnvironments: inner})) {
+    if (token.kind === 'group') groups = Math.max(0, groups + (token.value === '{' ? 1 : -1));
+    if (groups) continue;
+    if (token.value === '\\begin{' + name + '}') depth++;
+    if (token.value === '\\end{' + name + '}' && depth-- === 0)
+      return {index: from + token.index, end: from + token.end};
+  }
+  return null;
+}
+
 export function literalEnvironmentClose(source, name, from, namedComment=false, literalEnvironments) {
   const literalTable = literalEnvironments ?? defaultLiteralActive;
   if (!literalTable.has(name) && !opaqueLiteral.has(name) && !namedComment) return null;
@@ -468,6 +486,13 @@ export function* sourceStructure(source, {groupMath = true, commentEnvironments,
         continue;
       }
       const literalInfo = kind === 'begin' ? literalTable.get(match[2]) : null;
+      if (literalInfo && algorithmNames.has(match[2])) {
+        yield {index, end: pattern.lastIndex, value, kind, topLevel};
+        const close = algorithmEnd(source, match[2], pattern.lastIndex, literalTable);
+        if (!close) { broken = true; break; }
+        pattern.lastIndex = close.end;
+        continue;
+      }
       if (literalInfo?.argumentLine === true || literalInfo?.strictEnd === true) {
         // Advance past the argument line before searching for the closing
         // marker so a fake \end inside multi-line options cannot truncate.

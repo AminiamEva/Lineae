@@ -14,7 +14,7 @@ import {
   parseEnumerateTemplate, listConfiguration, mathBulletMarker, pifontSymbolCode,
   parseListLengthDeclarations,
 } from './list-numbering.mjs';
-import {groupEnd,skipTrivia,sourceStructure,staticCommands,BLOCK_3E_BLOCK_ENVIRONMENTS,BLOCK_3E_ENVIRONMENT_INFO,BLOCK_3E_UNRESOLVED_ENVIRONMENTS,literalEnvironmentClose} from './source-structure.mjs';
+import {groupEnd,skipTrivia,sourceStructure,staticCommands,algorithmEnd,BLOCK_3E_BLOCK_ENVIRONMENTS,BLOCK_3E_ENVIRONMENT_INFO,BLOCK_3E_UNRESOLVED_ENVIRONMENTS,literalEnvironmentClose} from './source-structure.mjs';
 import {mathSpan} from './math-delimiters.mjs';
 import {parseDocument} from './document.mjs';
 import {headingAt} from './headings.mjs';
@@ -159,27 +159,9 @@ function algorithmCloseSpan(source, start, name) {
     if (end < 0) return null;
     cursor = end;
   }
-  const close = literalEnvironmentClose(source, name, cursor, false, ALGORITHM_LITERAL_ENVIRONMENTS);
-  if (close && !close.unbounded) return {start: close.index, end: close.end};
-  const token = '\\end{' + name + '}';
-  let depth = 0;
-  for (let index = cursor; index < source.length; index++) {
-    const char = source[index];
-    if (char === '\\') {
-      if (source.startsWith(token, index) && depth === 0) {
-        return {start: index, end: index + token.length};
-      }
-      if (source[index + 1] === '\\') index++;
-      continue;
-    }
-    if (char === '%') {
-      while (index < source.length && source[index] !== '\r' && source[index] !== '\n') index++;
-      continue;
-    }
-    if (char === '{') depth++;
-    else if (char === '}') depth = Math.max(0, depth - 1);
-  }
-  return null;
+  const literal = literalEnvironmentClose(source, name, cursor, false, ALGORITHM_LITERAL_ENVIRONMENTS);
+  const close = literal && !literal.unbounded ? literal : algorithmEnd(source, name, cursor);
+  return close ? {start: close.index, end: close.end} : null;
 }
 
 function algorithmSnapshot(node) {

@@ -16,6 +16,25 @@ import {projectDependencies} from '../apps/web/src/editor/project-zip.mjs';
 import {serialize} from '../apps/web/src/editor/latex-codec.js';
 import {commonPackageSpecimens} from './fixtures/common-package-specimens.mjs';
 
+test('inline algorithm closes leave the next paragraph outside the opaque block',()=>{
+  for(const name of ['algorithmicx','algpseudocode','algorithm2e','algorithm']){
+    const {setup,body}=commonPackageSpecimens[name];
+    for(const eol of ['\n','\r\n']){
+      const source=['\\documentclass{article}','\\usepackage{'+name+'}',setup??'','\\begin{document}',
+        body,'','After.','\\end{document}'].join(eol);
+      assert.deepEqual(parseDocument(source).blocks,[body,eol+eol,'After.'+eol],name);
+    }
+  }
+  const nested=[
+    '\\begin{algorithm*}\\begin{algorithmic}',
+    '\\State \\verb|\\end{algorithmic}| % \\end{algorithm*}',
+    '\\State {\\end{algorithm*}}',
+    '', '\\State $x$\\end{algorithmic}\\end{algorithm*}',
+  ].join('\n');
+  const source='\\documentclass{article}\n\\usepackage{algorithm,algpseudocode}\n\\begin{document}\n'+nested+'\n\nNext.\n\\end{document}';
+  assert.deepEqual(parseDocument(source).blocks,[nested,'\n\n','Next.\n']);
+});
+
 test('minted keeps opaque code, options and CRLF; XeLaTeX definitions keep Raw',()=>{
   const source='\\begin{minted}[linenos,escapeinside=||]{python}\r\nprint("{%}")\r\n\\end{minted}';
   const data=codeListing(source);
