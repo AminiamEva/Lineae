@@ -32,6 +32,7 @@ export function packageCommands(packages){
 
 // Measure with MathLive on the web; desktop keeps the compiled TeX geometry.
 const packageMath={
+  slashed:{slashed:'\\cancel{#1}'},
   bm:{bm:'\\boldsymbol{#1}'},
   mathtools:{mathclap:'\\class{lineae-math-clap}{\\mathrlap{#1}}'},
   'unicode-math':{

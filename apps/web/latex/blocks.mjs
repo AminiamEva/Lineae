@@ -1353,6 +1353,8 @@ export function inlineContent(text, groups=false, options={}) {
     groups, paragraphEnd: end && options.paragraphEnd, state, base: declaration, colors: options.colors,
     namedSizes, linespread: namedSizes.linespread, preserveBreakSource: options.preserveBreakSource,
     columnBreaks:options.columnBreaks,fixedAmericanQuotes:fixedQuotes,previewBareMath:true,
+    cjkLineJoin:/^ctex/.test(options.documentClass??'') ||
+      options.environmentDefinitions?.packages?.some(pkg=>['ctex','xeCJK','luatexja','luatexja-fontspec'].includes(pkg.name)),
     // Without a preamble, a_b can be literal text from the underscore package.
     previewSubscripts:text.includes('_') && (options.documentClass || options.environmentDefinitions || text.includes('_{')) &&
       !options.environmentDefinitions?.packages?.some(pkg=>pkg.name==='underscore'),
@@ -3535,7 +3537,58 @@ function listingNode(raw){
     content:text?[{type:'text',text}]:[]};
 }
 
-function importSegment(block,options,recordRange) {
+// In horizontal mode a float is queued without ending the line. Give the
+// paragraph one continuous text stream while retaining each original anchor.
+function importSegment(block,options,recordRange){
+  if(!/\\begin\{(?:figure|table)\*?\}/.test(block))return segmentNodes(block,options,recordRange);
+  const ranges=new Map();
+  const nodes=segmentNodes(block,options,(node,from,to)=>ranges.set(node,{from,to}));
+  const result=[];
+  for(let i=0;i<nodes.length;i++){
+    const first=nodes[i],range=ranges.get(first);
+    if(first.type!=='paragraph'||!range){result.push(first);continue;}
+    const floats=[];
+    let last=i;
+    for(let j=i+1;j<nodes.length;j++){
+      const node=nodes[j],span=ranges.get(node);
+      if(!span)break;
+      if(node.type==='paragraph'&&floats.length){
+        last=j;
+        continue;
+      }
+      if(!['table','documentImage'].includes(node.type))break;
+      const raw=block.slice(span.from,span.to).trimEnd();
+      if(!/^\\begin\{(?:figure|table)\*?\}(?!\s*\[\s*H\s*\])/.test(raw))break;
+      floats.push({node,index:j,from:span.from-range.from,to:span.from-range.from+raw.length});
+    }
+    if(last===i){result.push(first);continue;}
+    const end=ranges.get(nodes[last]).to;
+    while(floats.at(-1).index>last)floats.pop();
+    let body='',cursor=range.from;
+    for(const item of floats){
+      const span=ranges.get(item.node);
+      body+=block.slice(cursor,span.from);
+      // \@esphack ignores following spaces if glue already preceded the float.
+      cursor=/\s$/.test(body)?span.to:range.from+item.to;
+      item.offset=body.length;
+      item.skip=cursor-span.from;
+    }
+    body+=block.slice(cursor,end);
+    const joined=importBlock(body,options);
+    if(joined?.type!=='paragraph'){result.push(first);continue;}
+    const paragraph={...first,content:joined.content};
+    ranges.set(paragraph,{from:range.from,to:end,projection:{body,floats}});
+    result.push(paragraph,...floats.map(item=>item.node));
+    i=last;
+  }
+  if(recordRange)for(const node of result){
+    const span=ranges.get(node);
+    if(span)recordRange(node,span.from,span.to,span.projection);
+  }
+  return result;
+}
+
+function segmentNodes(block,options,recordRange) {
   if(block.includes('\\pagebreak')){
     for(const token of sourceStructure(block)){
       if(!token.topLevel||token.kind!=='command'||token.value!=='\\pagebreak')continue;
@@ -3828,6 +3881,6 @@ export function importBlocks(block, options={}, recordRange) {
     const start=offset;
     offset+=part.length+'\\par'.length;
     return importSegment(part,options,typeof recordRange==='function'
-      ?(node,from,to)=>recordRange(node,start+from,start+to):null);
+      ?(node,from,to,projection)=>recordRange(node,start+from,start+to,projection):null);
   });
 }

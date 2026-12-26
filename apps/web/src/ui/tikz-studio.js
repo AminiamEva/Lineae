@@ -81,7 +81,20 @@ function braceBalance(text) {
 // A line-based split is not enough for \newcommand: its replacement text is a
 // balanced brace group that may span any number of lines.
 function splitTikzFragment(source) {
-  const lines = source.split(/\r?\n/);
+  // Package options can span lines even when every individual line has
+  // balanced braces. Consume the declaration before deciding what to stage.
+  const lines = [];
+  let offset=0;
+  for(const {from,to} of packageDeclarations(source)){
+    if(from<offset || !/^\\(?:usepackage|RequirePackage)\b/.test(source.slice(from)))continue;
+    const start=source.lastIndexOf('\n',from-1)+1;
+    if(start<offset || source.slice(start,from).trim())continue;
+    if(start>offset)for(const line of source.slice(offset,start).replace(/\r?\n$/,'').split(/\r?\n/))lines.push(line);
+    const suffix=/^[ \t]*(?:%[^\r\n]*)?(?:\r?\n|$)/.exec(source.slice(to))?.[0]??'';
+    offset=to+suffix.length;
+    lines.push(source.slice(start,offset).replace(/\r?\n$/,''));
+  }
+  for(const line of source.slice(offset).split(/\r?\n/))lines.push(line);
   const blocks = [];
   const body = [];
   for (let index = 0; index < lines.length; index++) {
@@ -256,11 +269,12 @@ const TIKZ_STAGING_PACKAGE = /^(?:tikz|tikz-cd|circuitikz|pgf|pgfplots|amsmath|a
 const TIKZ_STAGING_LAYOUT_COMMAND = /^\s*\\(?:geometry|pagestyle|thispagestyle|fancyhf|fancyfoot|fancyhead|fancypagestyle|renewcommand\s*\{\\headrule|renewcommand\s*\{\\footrule)/;
 
 function filterStagingBlock(block) {
-  const packageLine = /^(\s*\\(?:usepackage|RequirePackage)(?:\[[^\]]*\])?\{)([^}]*)(\})/;
-  const match = packageLine.exec(block);
-  if (match) {
-    const names = match[2].split(',').map(name => name.trim()).filter(name => TIKZ_STAGING_PACKAGE.test(name));
-    return names.length ? match[1] + names.join(',') + match[3] : null;
+  if (/^\s*\\(?:usepackage|RequirePackage)\b/.test(block)) {
+    const declarations=packageDeclarations(block);
+    const names=declarations.map(item=>item.name).filter(name=>TIKZ_STAGING_PACKAGE.test(name));
+    if(!names.length)return null;
+    const options=declarations[0].optionsRaw;
+    return block.trimStart().match(/^\\\w+/)[0]+(options==null?'':'['+options+']')+'{'+names.join(',')+'}';
   }
   if (TIKZ_STAGING_LAYOUT_COMMAND.test(block)) return null;
   return block;

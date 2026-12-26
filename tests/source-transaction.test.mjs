@@ -7,6 +7,32 @@ import {sourceProjection,richSourceChanges,structuralProseDraft,standaloneParagr
 const wrap=body=>'\uFEFF% preamble\r\n\\begin{document}\r\n'+body+'\r\n\\end{document}\r\n';
 const doc=source=>({type:'doc',content:parseDocument(source).blocks.flatMap(importBlocks)});
 const apply=(source,changes)=>changes?.reduceRight((s,c)=>s.slice(0,c.from)+c.insert+s.slice(c.to),source);
+
+test('physical CJK line boundaries retain source ownership without inserting glue',()=>{
+  const source='\\documentclass{ctexart}\r\n'+wrap('哈  \r\n  哈\r\nEnglish\r\nwords');
+  const read=text=>({type:'doc',content:parseDocument(text).blocks.flatMap(raw=>importBlocks(raw,{documentClass:'ctexart'}))});
+  const before=read(source),expected=source.replace('  哈','  中哈');
+  assert.equal(before.content[0].content.map(n=>n.text).join(''),'哈哈 English words');
+  assert.equal(apply(source,richSourceChanges(sourceProjection(source,before),read(expected),{editProse:true})),expected);
+  assert.equal(importBlocks('哈\n哈',{documentClass:'article'})[0].content.map(n=>n.text).join(''),'哈 哈');
+});
+
+test('a mid-paragraph float keeps one line and independent cell and prose source spans',()=>{
+  const table='\\begin{table}[htbp]\r\n  \\begin{tabular}{cc} A & B \\\\ C & D \\end{tabular}\r\n\\end{table}';
+  const source=wrap('left\r\n'+table+'\r\nright');
+  const before=doc(source),projection=sourceProjection(source,before);
+  assert.deepEqual(before.content.map(n=>n.type),['paragraph','table']);
+  assert.equal(before.content[0].content.map(n=>n.text).join(''),'left right');
+  for(const expected of [source.replace('left','Left'),source.replace('right','Right'),wrap('leX'+table+'ght')]){
+    assert.equal(apply(source,richSourceChanges(projection,doc(expected),{editProse:true})),expected);
+  }
+  const after=structuredClone(before);
+  after.content[1].content[0].content[0].content[0].content[0].text='Z';
+  assert.equal(apply(source,richSourceChanges(projection,after,{editProse:true})),source.replace('A &','Z &'));
+  assert.deepEqual(doc(source.replace('htbp','H')).content.map(n=>n.type),['paragraph','table','paragraph']);
+  assert.deepEqual(doc(source.replace('right','\r\nright')).content.map(n=>n.type),['paragraph','table','paragraph']);
+  assert.deepEqual(importBlocks('A\\begin{figure}[ht]\\rule{2cm}{1cm}\\end{figure}B').map(n=>n.type),['paragraph','documentImage']);
+});
 function edit(source,expected) {
   const before=doc(source),after=doc(expected);
   const patch=structuralProseDraft(source,before,after);

@@ -48,6 +48,15 @@ export function commandArguments(source,command,{requireEnd=true}={}){
     }
     const mandatory=slot.kind==='m',opening=mandatory?'{':'[';
     if(source[start]!==opening){
+      // TeX takes one token for an undelimited parameter. Limit this to
+      // declarations whose parameter text was checked by the preamble parser.
+      if(mandatory && !environment && /^(?:g?def|(?:new|renew|provide)command|DeclareRobustCommand)$/.test(command.declaration)){
+        const token=/^(?:\\(?:[A-Za-z]+|[^\r\n])|[^\s\\{}%#$&_^~])/u.exec(source.slice(start))?.[0];
+        if(!token)return null;
+        offset=start+token.length;
+        result.push({...slot,from:start,to:offset,present:true,value:token,unbraced:true});
+        continue;
+      }
       if(mandatory)return null;
       result.push({...slot,from:offset,to:offset,present:false,value:''});
       continue;
@@ -75,7 +84,7 @@ export function editCommandArguments(source,command,call,values){
       const mandatory=slot.kind==='m';
       const group=(mandatory?'{':'[')+value+(mandatory?'}':']');
       if(groupEnd(group,0)!==group.length)return null;
-      next+=slot.present?value:group;
+      next+=slot.present&&!slot.unbraced?value:group;
     }else{
       // A removed option owns its two delimiters only. Keep trivia between arguments.
       next=next.slice(0,-1);
