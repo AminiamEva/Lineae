@@ -277,7 +277,44 @@ function booktabsPanel(form,{name},fields){
   return controls;
 }
 
+// An absent option has no delimiters. Retain authored [] even when a
+// different field is changed. Never manufacture a missing earlier slot.
+function optionalValue(field){
+  const edit=ordinary(field,field.label,{required:false,placeholder:['默认','Default']});
+  return {...edit,read:()=>edit.control.value||(field.present&&!field.value?'':null)};
+}
+
 function argumentPanel(form,{definition,fields}){
+  if(definition.package==='makebox'){
+    const reference=ordinary(fields[1]),align=optionalValue(fields[2]),text=ordinary(fields[3]);
+    form.append(columns(reference.root,align.root),text.root);
+    return [{read:()=>''},reference,align,text];
+  }
+  if(definition.package==='dashrule'){
+    const [raise,align,width,weight,pattern]=fields.map(field=>field.kind==='m'?ordinary(field):optionalValue(field));
+    form.append(columns(width.root,weight.root),pattern.root,columns(raise.root,align.root));
+    return [raise,align,width,weight,pattern];
+  }
+  if(definition.package==='bigdelim'){
+    const [delimiter,rows,shift,width,label]=fields.map(field=>field.kind==='m'?ordinary(field):optionalValue(field));
+    form.append(columns(delimiter.root,rows.root),columns(width.root,shift.root),label.root);
+    return [delimiter,rows,shift,width,label];
+  }
+  if(definition.package==='wrapfig'){
+    const args=fields.map(field=>field.kind==='m'?ordinary(field):optionalValue(field));
+    const [lines,side,overhang,width]=args.slice(-4);
+    if(args.length===5)form.append(args[0].root);
+    form.append(columns(side.root,width.root),columns(lines.root,overhang.root));
+    return args;
+  }
+  if(definition.package==='fancyref'){
+    const [format,label]=fields;
+    const choices=[['',['默认','Default']],['plain',['简洁','Plain']],['vario',['含相对页码','Relative page']]];
+    if(format.value&&!choices.some(([value])=>format.value===value))choices.push([format.value,format.value]);
+    const kind=input(format.label,format.value,{options:choices}),target=ordinary(label);
+    form.append(columns(target.root,kind.root));
+    return [{read:()=>kind.control.value||(format.present&&!format.value?'':null)},target];
+  }
   if(definition.package==='booktabs')return booktabsPanel(form,definition,fields);
   if(definition.package==='contract'){
     const [field]=fields;

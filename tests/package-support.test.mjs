@@ -12,7 +12,7 @@ import {horizontalRule} from '../apps/web/latex/tables.mjs';
 import {importBlocks} from '../apps/web/latex/blocks.mjs';
 import {documentModule} from '../apps/web/latex/module-document.mjs';
 import {packageLibraries,packageSettings,projectPackageOptions,setupTargets} from '../apps/web/latex/package-settings.mjs';
-import {packageSignatures,physicsMathMacros,packageCommandLabel,scientificFormulaProjection} from '../apps/web/latex/package-commands.mjs';
+import {packageEnvironmentSignatures,packageSignatures,physicsMathMacros,packageCommandLabel,scientificFormulaProjection} from '../apps/web/latex/package-commands.mjs';
 import {projectDependencies} from '../apps/web/src/editor/project-zip.mjs';
 import {serialize} from '../apps/web/src/editor/latex-codec.js';
 import {commonPackageSpecimens} from './fixtures/common-package-specimens.mjs';
@@ -413,6 +413,76 @@ test('example source belongs to the code editor only when fancyvrb-ex supplies i
   assert.deepEqual(session.records('resource-manager').map(item=>item.source),['\\input{outside}']);
   assert.equal(session.records('listing-manager').length,1);
   assert.equal(records('\\usepackage{fancyvrb}').records('listing-manager').length,0);
+});
+
+test('package declarations retain external document prefix slots and theorem keys',()=>{
+  const id='package-definitions';
+  const text=['\\documentclass{article}','\\usepackage{xr,thmtools}',
+    '\\externaldocument{notes} % keep','\\declaretheorem[name=Lemma]{lem}',
+    '\\begin{document}','\\end{document}'].join('\r\n');
+  const session=documentModule({read:()=>({text})});
+  const [external,theorem]=session.records(id);
+  assert.equal(session.change(id,external,['','nocite','notes','notes.pdf']).insert,
+    '\\externaldocument[][nocite]{notes}[notes.pdf]');
+  assert.equal(session.change(id,null,['','nocite','notes',null],'externaldocument').insert,
+    '\\externaldocument[][nocite]{notes}\r\n');
+  assert.equal(session.change(id,theorem,['name=Lemma,numberwithin=section','lem']).insert,
+    '\\declaretheorem[name=Lemma,numberwithin=section]{lem}');
+});
+
+test('package environment edits address only the opening argument range',()=>{
+  const id='argument-manager';
+  for(const [name,definitions] of Object.entries(packageEnvironmentSignatures)){
+    for(const [env,[signature,...labels]] of Object.entries(definitions)){
+      const opening='\\begin{'+env+'}';
+      const args=signature.split(' ').map(slot=>slot==='o'?' [opt]':' {{value}}').join('');
+      for(const engine of ['xelatex','lualatex']){
+        const text=['\\documentclass{article}','\\usepackage{'+name+'}','\\begin{document}',
+          opening+'% before args',args,'Body {keep} % untouched','\\end{'+env+'}','\\end{document}',''].join('\r\n');
+        const session=documentModule({read:()=>({text,engine})});
+        const record=session.records(id).find(entry=>entry.command===env);
+        assert.equal(record?.source,opening+'% before args\r\n'+args,name+' '+env);
+        assert.equal(record.fields.length,labels.length);
+        const change=session.change(id,record,record.fields.map((field,i)=>i?field.value:'changed'));
+        const expected=text.replace(signature[0]==='o'?'[opt]':'{{value}}',signature[0]==='o'?'[changed]':'{changed}');
+        assert.equal(text.slice(0,change.from)+change.insert+text.slice(change.to),expected);
+      }
+    }
+  }
+});
+
+test('unknown, inactive, shadowed and incomplete environment calls never borrow a signature',()=>{
+  const call='\\begin{wrapfigure}{r}{30mm}\nText\n\\end{wrapfigure}';
+  const load='\\usepackage{wrapfig}';
+  const records=(preamble,body=call)=>documentModule({read:()=>({
+    text:['\\documentclass{article}',preamble,'\\begin{document}',body,'\\end{document}'].join('\n'),
+  })}).records('argument-manager');
+  for(const preamble of ['', '%'+load,'\\iffalse'+load+'\\fi','{'+load+'}'])
+    assert.deepEqual(records(preamble),[]);
+  assert.deepEqual(records(load,call.split('\n')[0]),[]);
+  assert.deepEqual(records(load,call.replace('{30mm}','')),[]);
+  assert.deepEqual(records(load+'\\renewenvironment{wrapfigure}{x}{}'),[]);
+  assert.deepEqual(records('\\usepackage{algorithm,algorithm2e}','\\begin{algorithm}[h]x\\end{algorithm}'),[]);
+  assert.deepEqual(records(load,'\\begin{verbatim}\n'+call+'\n\\end{verbatim}'),[]);
+});
+
+test('measured boxes, single-token delimiters and ordinal suffixes preserve TeX intent',()=>{
+  const definitions=staticMacroCommands('\\usepackage{bigdelim,makebox,nth}');
+  const box=definitions.get('makebox');
+  const source='\\makebox*{Width}[l]{Text}';
+  const call=commandArguments(source,box);
+  assert.equal(commandArguments('\\makebox{not starred}{next}',box),null);
+  assert.equal(editCommandArguments(source,box,call,call.slots.with(0,{present:false})),null);
+  const rule=definitions.get('ldelim');
+  const unbraced='\\ldelim\\{{2}{*}[Item]';
+  const slots=commandArguments(unbraced,rule);
+  assert.equal(slots.slots[0].value,'\\{');
+  assert.equal(editCommandArguments(unbraced,rule,slots,slots.slots.with(1,{present:true,value:'3'})),unbraced.replace('2','3'));
+  for(const [opts,n,want] of [['','11','11th'],['','123','123rd'],['','-1','−1th'],
+    ['negative','-2','−2nd'],['super','21','21ˢᵗ'],['super','112','112ᵗʰ']]){
+    const def=staticMacroCommands('\\usepackage['+opts+']{nth}').get('nth');
+    assert.equal(packageCommandLabel(def,commandArguments('\\nth{'+n+'}',def)),want);
+  }
 });
 
 test('every registered package call retains all literal arguments and their source spelling',()=>{

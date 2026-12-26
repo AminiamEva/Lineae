@@ -31,6 +31,7 @@ export function showMacroArguments({source,command,call,commit}){
     const present=document.createElement('input');
     present.type='checkbox';
     present.checked=slot.present;
+    present.disabled=Boolean(slot.required);
     value.disabled=!slot.present;
     if(slot.kind!=='m'){
       const option=document.createElement('label');
@@ -41,7 +42,7 @@ export function showMacroArguments({source,command,call,commit}){
       row.append(option);
     }
     if(slot.kind!=='s')row.append(label);
-    form.append(row);
+    if(!slot.required)form.append(row);
     return {value,present};
   });
   const actions=document.createElement('div');

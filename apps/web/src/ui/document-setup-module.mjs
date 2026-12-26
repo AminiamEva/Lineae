@@ -25,7 +25,38 @@ function applyForm(panel,session,redraw,content,changes,label=['应用','Apply']
   return form;
 }
 
+function authorRows(session){
+  const id='author-blocks',root=group(['作者与单位','Authors and affiliations']);
+  const list=element('div','module-form'),edits=[];
+  function append(command,record){
+    const author=command==='author';
+    const name=input(author?['作者','Author']:['单位','Affiliation'],value(record,1),{code:true});
+    const mark=input(['标记','Mark'],value(record),{code:true,placeholder:['自动','Auto']});
+    const row=element('div','module-custom-field');
+    const remove=button(author?['移除作者','Remove author']:['移除单位','Remove affiliation'],()=>{
+      const focus=row.nextElementSibling?.querySelector('input,textarea')??addAuthor;
+      row.remove();
+      focus.focus();
+    },{glyph:'delete',quiet:true,iconOnly:true});
+    row.append(columns(name.root,mark.root),remove);
+    list.append(row);
+    edits.push(()=>{
+      if(!row.parentNode)return record?session.change(id,record,null):null;
+      if(!record&&!mark.control.value&&!name.control.value)return null;
+      if(!name.control.value.trim()&&(!record||value(record,1).trim()))throw new Error('group');
+      const key=mark.control.value||(!record?.fields[0].missing&&record?.fields[0].value===''?'':null);
+      return session.change(id,record,[key,name.control.value],command);
+    });
+    if(!record)name.control.focus();
+  }
+  const addAuthor=button(['添加作者','Add author'],()=>append('author'),{glyph:'add',quiet:true});
+  root.append(list,bar(addAuthor,button(['添加单位','Add affiliation'],()=>append('affil'),{glyph:'add',quiet:true})));
+  for(const record of session.records(id))append(record.command,record);
+  return {root,changes:()=>edits.map(read=>read())};
+}
+
 function propertiesPane(panel,session,redraw){
+  const authors=loaded(session,'authblk')?authorRows(session):null;
   const klass=last(session,properties,'documentclass');
   const className=input(['文档类','Document class'],value(klass,1),{code:true,required:!!klass,readOnly:!klass});
   const classOptions=optionEditor(value(klass),['文档类选项','Class options']);
@@ -41,12 +72,14 @@ function propertiesPane(panel,session,redraw){
     ['pdftitle',['PDF 标题','PDF title'],'{}'],['pdfauthor',['PDF 作者','PDF author'],'{}'],
     ['pdfsubject',['PDF 主题','PDF subject'],'{}'],['pdfkeywords',['PDF 关键词','PDF keywords'],'{}'],
   ]});
-  const metadata=group(['标题信息','Title information'],...fields.slice(0,3).map(field=>field.root),
+  const metadata=group(['标题信息','Title information'],fields[0].root,authors?.root??fields[1].root,fields[2].root,
     disclosure(['更多文档属性','More properties'],...fields.slice(3).map(field=>field.root)));
   applyForm(panel,session,redraw,[metadata,
     group(['文档格式','Document format'],className.root,disclosure(['文档类选项','Class options'],classOptions.root)),
     ...(hyper||loaded(session,'hyperref')?[disclosure(['PDF 元数据与链接','PDF metadata and links'],pdf.root)]:[])],()=>{
-    const changes=fields.map(field=>setting(session,properties,field.name,[field.control.value],field.record));
+    const changes=fields.filter(field=>!authors||field.name!=='author')
+      .map(field=>setting(session,properties,field.name,[field.control.value],field.record));
+    if(authors)changes.push(...authors.changes());
     if(klass)changes.push(session.change(properties,klass,[classOptions.read(),className.control.value]));
     if(hyper||loaded(session,'hyperref'))changes.push(setting(session,properties,'hypersetup',[pdf.read()],hyper));
     return changes;

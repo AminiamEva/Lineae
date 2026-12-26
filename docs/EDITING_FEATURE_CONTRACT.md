@@ -841,6 +841,12 @@ Controls:
   For array column types, paired delimiters, listing styles and SI units,
   edit the existing definition or add one inline. Preserve existing names.
   A preset fills the draft and commits only on Apply.
+- With `authblk` loaded, Document Setup preserves each author and
+  affiliation in source order. Edit marks separately from names. Add rows
+  in place. Save all changes in a single undoable transaction. Preserve
+  comments and explicit empty optional marks. With `thmtools`, Packages edits
+  `\declaretheorem` options. For `xr`, keep an empty label prefix when
+  a citation mode is supplied without a prefix.
 - Definitions → Terms edits literal preamble terms and acronyms. Create
   in the list, enter the key and definition, save and focus the new row.
   Existing keys remain fixed so references keep working. The explicitly
@@ -887,6 +893,13 @@ Controls:
   clear it for the default. For `\cmidrule`, edit the column range and trim
   either end. Keep custom trims intact when changing another field. In a
   styled table float, rule widths never become part of the first cell.
+- Objects → Arguments edits the opening fields of supported environments
+  only when a matching closing boundary exists. Conflicting packages,
+  inactive loads, malformed openings and literal code stay out of this list.
+  Preserve the body, comments and explicit optional slots. In a Raw block,
+  Edit Command Arguments targets the opening. Double-click still edits
+  its source. A measured `\makebox*` retains its star, and an unbraced
+  `bigdelim` delimiter stays unbraced when another argument is edited.
 - Objects → Code edits the contents of literal listings separately from
   their delimiters, language and options. Preserve line endings and literal
   TeX characters. Keep the saved name of `SaveVerbatim` and the output

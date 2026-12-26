@@ -1,4 +1,4 @@
-import {groupEnd} from './source-structure.mjs';
+import {algorithmEnd,groupEnd} from './source-structure.mjs';
 import {environmentEnd,trivia} from './tblr.mjs';
 
 export function validateReplacement(body,arity){
@@ -78,7 +78,13 @@ export function commandArguments(source,command,{requireEnd=true}={}){
   if(!source.startsWith(opening))return null;
   const head=opening.length;
   if(!environment&&/[A-Za-z@]/.test(source[head]??''))return null;
-  const close=environment?environmentEnd(source,0,command.name):null;
+  let close=null;
+  if(environment){
+    if(command.package&&['algorithm','algorithm*','algorithmic'].includes(command.name)){
+      const end=algorithmEnd(source,command.name,head);
+      if(end)close={start:end.index,end:end.end};
+    }else close=environmentEnd(source,0,command.name);
+  }
   if(environment&&(!close||requireEnd&&source.slice(close.end).trim()))return null;
   const slots=commandParameterSlots(command);
   if(!slots)return null;
@@ -90,14 +96,15 @@ export function commandArguments(source,command,{requireEnd=true}={}){
       const token=slot.token??'*',end=start+token.length;
       const present=source.startsWith(token,start)&&!(token[0]==='\\'&&/[A-Za-z@]/.test(source[end]??''));
       result.push({...slot,from:present?start:offset,to:present?end:offset,present,value:''});
+      if(slot.required&&!present)return null;
       if(present)offset=end;
       continue;
     }
     const mandatory=slot.kind==='m',opening=slot.pair?.[0]??(mandatory?'{':'[');
     if(source[start]!==opening){
       // TeX takes one token for an undelimited parameter. Limit this to
-      // declarations whose parameter text was checked by the preamble parser.
-      if(mandatory && !environment && /^(?:g?def|(?:new|renew|provide)command|DeclareRobustCommand)$/.test(command.declaration)){
+      // checked declarations and explicitly registered single-token fields.
+      if(mandatory && !environment && (slot.singleToken||/^(?:g?def|(?:new|renew|provide)command|DeclareRobustCommand)$/.test(command.declaration))){
         const token=/^(?:\\(?:[A-Za-z]+|[^\r\n])|[^\s\\{}%#$&_^~])/u.exec(source.slice(start))?.[0];
         if(!token)return null;
         offset=start+token.length;

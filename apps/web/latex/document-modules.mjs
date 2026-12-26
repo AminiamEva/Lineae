@@ -21,16 +21,16 @@ const command=field('command','命令名','Command name');
 const heading=field('required','标题','Title');
 
 const packageGroups=[
-  [['数学','Mathematics'],'amsmath amstext amsbsy amsopn amssymb amsthm amsfonts mathtools unicode-math bm mathrsfs eucal eufrak slashed siunitx physics empheq thmtools braket amscd stmaryrd bbm latexsym nicefrac cancel xfrac gensymb dsfont wasysym extarrows yhmath colonequals mathbbol units upgreek mathalfa polynom sansmath tensor bbold faktor mathalpha esint skull mathabx cmll mathdots mleftright MnSymbol old-arrows mathenv autobreak mathtext calrsfs dutchcal scalerel steinmetz'],
+  [['数学','Mathematics'],'amsmath amstext amsbsy amsopn amssymb amsthm amsfonts mathtools unicode-math bm mathrsfs eucal eufrak slashed siunitx physics empheq thmtools braket amscd stmaryrd bbm latexsym nicefrac cancel xfrac gensymb dsfont wasysym extarrows yhmath colonequals mathbbol units upgreek mathalfa polynom sansmath tensor bbold faktor mathalpha esint skull mathabx cmll mathdots mleftright MnSymbol old-arrows mathenv autobreak mathtext calrsfs dutchcal scalerel steinmetz accents centernot'],
   [['页面','Page layout'],'geometry fancyhdr setspace titlesec multicol tocloft footmisc parskip needspace fullpage ragged2e placeins'],
-  [['字体与语言','Fonts and languages'],'fontspec ctex babel polyglossia microtype xeCJK fontenc inputenc lmodern textcomp hologo pifont pbsi relsize eurosym ifsym dingbat hieroglf phaistos'],
+  [['字体与语言','Fonts and languages'],'fontspec ctex babel polyglossia microtype xeCJK fontenc inputenc lmodern textcomp hologo pifont pbsi relsize eurosym ifsym dingbat hieroglf phaistos hyphenat'],
   [['图片','Figures'],'graphicx float caption subcaption wrapfig svg adjustbox rotating graphics fr-fancy'],
-  [['表格','Tables'],'booktabs array tabularx longtable multirow makecell threeparttable colortbl xltabular tabularray diagbox fr-longtable'],
+  [['表格','Tables'],'booktabs array tabularx longtable multirow makecell threeparttable colortbl xltabular tabularray diagbox fr-longtable bigdelim'],
   [['绘图','Graphics'],'tikz pgfplots circuitikz tikz-cd chemfig mhchem'],
-  [['引用','References'],'hyperref cleveref biblatex natbib xurl bookmark xr csquotes cite url nameref varioref biblatex-chicago amsrefs index jurabib europasscv-bibliography hicite'],
+  [['引用','References'],'hyperref cleveref biblatex natbib xurl bookmark xr csquotes cite url nameref varioref biblatex-chicago amsrefs index jurabib europasscv-bibliography hicite doi bibentry fancyref'],
   [['代码','Code'],'listings minted minted2 algorithm2e algorithmicx algorithm algpseudocode fancyvrb verbatim upquote fancyvrb-ex'],
   [['长文档','Long documents'],'makeidx appendix imakeidx glossaries glossaries-extra nomencl acronym acro subfiles'],
-  [['其他','Other'],'xcolor enumitem tcolorbox mdframed ulem pdfpages xparse etoolbox color enumerate comment lipsum framed blindtext calc ifthen xspace todonotes soul authblk orcidlink contract rsphrase hpstatement'],
+  [['其他','Other'],'xcolor enumitem tcolorbox mdframed ulem pdfpages xparse etoolbox color enumerate comment lipsum framed blindtext calc ifthen xspace todonotes soul authblk orcidlink contract rsphrase hpstatement fancybox eqparbox pbox makebox dashrule seqsplit nth'],
 ];
 export const packageCatalog=packageGroups.flatMap(([label,names])=>names.split(' ').map(name=>({name,label})));
 
@@ -39,6 +39,14 @@ export const packageCatalog=packageGroups.flatMap(([label,names])=>names.split('
 const delimiters=[field('required','左侧','Left delimiter'),field('required','右侧','Right delimiter')];
 const delimiterBody=code('定界符内的表达式','Delimited expression');
 export const packageDefinitions=[
+  {packages:['thmtools'],command:'declaretheorem',label:['定理环境','Theorem environments'],
+    fields:[{...options,optionList:true},field('required','环境名','Environment name')],
+    choices:[['name',['标题','Heading'],'{Theorem}'],['style',['样式','Style'],'plain'],
+      ['numberwithin',['父计数器','Number within'],'section'],['sibling',['共用计数器','Share counter'],'theorem'],
+      ['numbered',['编号','Numbered'],'no']]},
+  {packages:['xr'],command:'externaldocument',label:['外部文档','External documents'],
+    fields:[field('optional','前缀','Label prefix'),field('optional','引用模式','Citation mode'),
+      field('required','辅助文件基名','Auxiliary file stem'),field('optional','文档网址','Document URL')]},
   {packages:['index'],command:'newindex',label:['分类索引','Named indexes'],
     fields:[field('optional','页码计数器','Page counter'),field('required','索引键','Index key'),
       field('required','原始扩展名','Raw extension'),field('required','排序后扩展名','Sorted extension'),
@@ -83,6 +91,10 @@ const scientificCalls=Object.fromEntries(['siunitx','mhchem'].flatMap(provider=>
     [command,signature.split(' ').map((kind,index)=>kind==='o'&&index===0?
       {...options,optionList:true}:field(kind==='o'?'optional':'required',...labels[index]))])));
 export const configurationModules=[
+  module('author-blocks',['作者与单位','Authors and affiliations'],'sourceFile',{
+    author:[field('optional','标记','Mark'),field('required','作者','Author')],
+    affil:[field('optional','标记','Mark'),field('required','单位','Affiliation')],
+  }),
   module('package-definitions',['宏包定义','Package definitions'],'code',
     Object.fromEntries(packageDefinitions.map(({command,fields})=>[command,fields]))),
   module('package-libraries',['扩展库','Libraries'],'code',
@@ -399,7 +411,10 @@ export function declarationEdit(preamble,descriptor,{record,command,values,remov
     let insert='',cursor=record.from;
     for(const [index,field] of record.fields.entries()){
       const value=values[index];
-      if(value===field.value)continue;
+      // xr reads [prefix][nocite]. A missing prefix must become [] when
+      // the second bracket is introduced, or "nocite" becomes the prefix.
+      const emptyPrefix=command==='externaldocument'&&index===0&&field.missing&&values[1]!=null;
+      if(value===field.value&&!emptyPrefix)continue;
       if(value===null&&field.kind==='optional'){
         if(!field.missing){insert+=preamble.slice(cursor,field.from-1);cursor=field.to+1;}
         continue;
@@ -436,7 +451,8 @@ export function declarationEdit(preamble,descriptor,{record,command,values,remov
   const insert='\\'+command+(command==='newtheorem'&&starred?'*':'')+descriptor.commands[command].map((spec,index)=>{
     const value=values[index];
     if(spec.kind==='command'&&!/^\\[A-Za-z@]+$/.test(value))throw new Error('name');
-    return spec.kind==='optional'&&!value?'':wrap(value,spec.kind);
+    const emptyPrefix=command==='externaldocument'&&index===0&&values[1];
+    return spec.kind==='optional'&&!value&&!emptyPrefix?'':wrap(value,spec.kind);
   }).join('')+eolAt(preamble,opener.index);
   return {from:opener.index,to:opener.index,insert};
 }

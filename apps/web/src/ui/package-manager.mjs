@@ -19,6 +19,9 @@ function loadControls(session,name){
   };
 }
 const presets={
+  accents:[['nonscript',['统一重音字号','Fixed accent size']],['single',['单层重音','Single accent']]],
+  nth:[['super',['上标后缀','Superscript suffix']],['negative',['按绝对值选择负数后缀','Use absolute value for negative suffixes']]],
+  hyphenat:[['none',['禁用自动断字','Disable automatic hyphenation']],['htt',['等宽字体断字','Hyphenate typewriter text']]],
   amsrefs:[['nobysame',['重复作者姓名','Repeat author names']],['abbrev',['缩写','Abbreviations']],['lite',['精简加载','Lightweight mode']]],
   amsmath:[['fleqn',['公式左对齐','Left-aligned equations']],['cmex10',['固定大型符号字号','Fixed-size large symbols']]],
   graphics:[['demo',['占位图片','Demo graphics']],['hiresbb',['高精度边界框','High-resolution bounding box']]],
@@ -73,7 +76,7 @@ function definitionPanel(session,profile,load){
     const controls=fields.map((field,index)=>{
       const value=record?.fields[index].value??'';
       if(field.optionList)return optionEditor(value,field.label,{
-        choices:command==='lstdefinestyle'?packageSettings.listings.choices:[],
+        choices:command==='lstdefinestyle'?packageSettings.listings.choices:profile.choices??[],
         menu:['添加样式选项','Add style option'],
       });
       const item=input(field.label,value,{code:true,readOnly:Boolean(record)&&(!profile.singleton&&index===key||paired&&index===1),lines:field.long?2:0});
@@ -87,6 +90,10 @@ function definitionPanel(session,profile,load){
         if(pair)for(const i of [1,2])controls[i].control.value=pair[i+1];
       };
       panel.append(columns(controls[0].root,preset.root),columns(controls[1].root,controls[2].root));
+    }else if(command==='declaretheorem'){
+      panel.append(controls[1].root,controls[0].root);
+    }else if(command==='externaldocument'){
+      panel.append(controls[2].root,columns(controls[0].root,controls[1].root),controls[3].root);
     }else if(command==='newindex'){
       const [counter,id,raw,sorted,title]=controls.map(control=>control.root);
       panel.append(columns(id,title),columns(raw,sorted),counter);
@@ -111,6 +118,7 @@ function definitionPanel(session,profile,load){
       if(record&&values.every((value,i)=>value===(record.fields[i].missing?null:record.fields[i].value.replace(/\r\n|\r/g,'\n'))))return null;
       if(!record&&(!name||names.has(name)))throw new Error('name');
       names.add(name);
+      if(command==='externaldocument'&&values[1]!=null&&values[0]==null)values[0]='';
       if(command==='newindex'){
         for(const i of [2,3]){
           if(values[i]!==record?.fields[i].value&&!/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(values[i]))throw new Error('name');

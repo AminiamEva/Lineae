@@ -35,7 +35,118 @@ const maxWidth=['最大宽度','Maximum width'],aspect=['最大高宽比 × 100'
 const reference=['参照对象','Reference'],omit=['隐藏参照对象','Hide reference'];
 const fences=[['左定界符','Left delimiter'],expr,['右定界符','Right delimiter']];
 const orcid=['ORCID iD','ORCID iD'];
+const boxPosition=[['垂直位置','Vertical position'],['高度','Height'],['内部对齐','Inner alignment']];
+const equalTag=['等宽组','Width group'],align=['对齐','Alignment'],boxWidth=['宽度','Width'];
+const placement=['浮动位置','Placement'],columnSpec=['列格式','Column specification'];
+const spanWidth=['环绕宽度','Wrap width'],side=['环绕侧','Side'];
+const wrapHeader=['o m o m',['环绕行数','Wrapped lines'],side,['伸出量','Overhang'],spanWidth];
+const minipage=['o o o m',...boxPosition,boxWidth];
+const columnHeader=['m o o',['栏数','Columns'],['跨栏前言','Spanning preface'],['最小剩余高度','Minimum space']];
+const tableStyle=['o m',options,['表格设置','Table specification']];
+const tableWidth=['m o m',boxWidth,['垂直对齐','Vertical alignment'],columnSpec];
+const boxKeys=['o',options];
+const alignHeader=['o',align];
+const mathColumns=['m',['对齐组数','Alignment pairs']];
+// Only the opening arguments participate in the edit. The environment body
+// remains owned by the existing paragraph, table, math or source editor.
+export const packageEnvironmentSignatures={
+  amsmath:{
+    ...sameSignature('alignat alignat* xalignat xalignat* xxalignat',mathColumns),
+    ...sameSignature('aligned gathered',alignHeader),alignedat:['o m',align,mathColumns[1]],
+    subarray:['m',columnSpec],
+  },
+  amsthm:{proof:['o',['证明标题','Proof heading']]},
+  mathtools:sameSignature('matrix* pmatrix* bmatrix* Bmatrix* vmatrix* Vmatrix*',alignHeader),
+  empheq:{empheq:['o m',options,['公式环境','Equation environment']]},
+  array:{tabular:['o m',align,columnSpec],array:['o m',align,columnSpec],'tabular*':tableWidth},
+  tabularx:{tabularx:tableWidth},xltabular:{xltabular:tableWidth},
+  longtable:{longtable:['o m',['水平位置','Horizontal position'],columnSpec]},
+  tabularray:sameSignature('tblr longtblr talltblr',tableStyle),
+  threeparttable:{threeparttable:alignHeader,tablenotes:boxKeys},
+  wrapfig:{wrapfigure:wrapHeader,wraptable:wrapHeader,wrapfloat:['m o m o m',['类型','Float type'],...wrapHeader.slice(1)]},
+  subcaption:{subfigure:minipage,subtable:minipage},
+  rotating:{...sameSignature('sidewaysfigure sidewaysfigure* sidewaystable sidewaystable*',['o',placement]),
+    ...sameSignature('turn rotate',['m',['角度','Angle']])},
+  adjustbox:{adjustbox:['m',options]},
+  multicol:{multicols:columnHeader,'multicols*':columnHeader},
+  setspace:{spacing:['m',['行距倍数','Line spacing']]},
+  enumitem:sameSignature('enumerate itemize description',boxKeys),
+  enumerate:{enumerate:['o',['编号模板','Label pattern']]},
+  tcolorbox:{tcolorbox:boxKeys},mdframed:{mdframed:boxKeys},
+  tikz:{tikzpicture:boxKeys,scope:boxKeys},'tikz-cd':{tikzcd:boxKeys},
+  circuitikz:{circuitikz:boxKeys},pgfplots:sameSignature('axis semilogxaxis semilogyaxis loglogaxis',boxKeys),
+  algorithm:sameSignature('algorithm algorithm*',['o',placement]),
+  algorithm2e:sameSignature('algorithm algorithm* procedure procedure* function function*',['o',placement]),
+  algorithmicx:{algorithmic:['o',['行号间隔','Line number interval']]},
+  algpseudocode:{algorithmic:['o',['行号间隔','Line number interval']]},
+  eqparbox:{eqminipage:['o o o m',...boxPosition,equalTag]},
+};
+
+export function packageArgumentEnvironments(packages){
+  const loaded=new Set(packages.filter(pkg=>!pkg.opaque).map(({name})=>name));
+  if(loaded.has('algpseudocode'))loaded.delete('algorithmicx');
+  if(amsmathProviders.some(name=>loaded.has(name)))loaded.add('amsmath');
+  const entries=new Map();
+  for(const provider of loaded){
+    if(!Object.hasOwn(packageEnvironmentSignatures,provider))continue;
+    for(const [name,[signature,...labels]] of Object.entries(packageEnvironmentSignatures[provider])){
+      if(entries.has(name)){
+        entries.set(name,null);
+        continue;
+      }
+      const slots=documentCommandSignature(signature).map((slot,index)=>({...slot,label:labels[index]}));
+      entries.set(name,{name,kind:'environment',package:provider,slots});
+    }
+  }
+  return entries;
+}
+
 export const packageSignatures={
+  lipsum:sameSignature('lipsum unpacklipsum',['s o o',['切换段间距','Toggle paragraph breaks'],['段落范围','Paragraph range'],['句子范围','Sentence range']]),
+  blindtext:{blindtext:['o',['重复次数','Repetitions']],Blindtext:['o o',['段落数','Paragraphs'],['重复次数','Repetitions']],
+    parstart:['m',['段首','Paragraph prefix']],parend:['m',['段末','Paragraph suffix']]},
+  ifthen:{ifthenelse:['m m m',['条件','Condition'],['为真','If true'],['为假','If false']],
+    whiledo:['m m',['条件','Condition'],['循环体','Loop body']],
+    setboolean:['m m',['布尔变量','Boolean'],['赋值','Value']],equal:['m m',['左侧','Left'],['右侧','Right']]},
+  calc:sameSignature('widthof heightof depthof totalheightof',['m',text]),
+  nameref:sameSignature('nameref Nameref',['s m',['无链接','Unlinked'],label]),
+  threeparttable:{tnote:['m',['注号','Note mark']]},
+  array:{extracolsep:['m',['附加列间距','Extra column separation']]},
+  tocloft:{cftsetindents:['m m m',['条目类型','Entry type'],['缩进','Indent'],['编号宽度','Number width']],
+    cftdotfill:['m',['点距','Dot separation']]},
+  setspace:{setstretch:['m',['行距倍数','Line spacing']]},
+  comment:sameSignature('includecomment excludecomment',['m',['环境名','Environment name']]),
+  xspace:{xspaceaddexceptions:['m',['例外标记','Exceptions']],xspaceremoveexception:['m',['例外标记','Exception']]},
+  etoolbox:{
+    ifstrequal:['m m m m',['左侧','Left'],['右侧','Right'],['为真','If true'],['为假','If false']],
+    ...sameSignature('ifboolexpr ifblank ifstrempty ifundef ifdefempty',['m m m',['测试项','Test'],['为真','If true'],['为假','If false']]),
+  },
+  accents:{
+    ...sameSignature('accentset underaccent',['m m',['重音符','Accent'],base]),
+    ...sameSignature('undertilde dddot ddddot',['m',base]),
+  },
+  centernot:{centernot:['m',['关系符','Relation']]},
+  fancybox:sameSignature('shadowbox doublebox ovalbox Ovalbox',['m',text]),
+  eqparbox:{
+    eqparbox:['o o o m m',...boxPosition,equalTag,text],
+    ...sameSignature('eqmakebox eqframebox',['o o m',equalTag,align,text]),
+    eqsavebox:['m o o m',['盒子寄存器','Box register'],equalTag,align,text],
+    eqboxwidth:['m',equalTag],
+    ...sameSignature('eqsetminwidth eqsetmaxwidth',['m m',equalTag,boxWidth]),
+    ...sameSignature('eqsetminwidthto eqsetmaxwidthto',['m m',equalTag,reference]),
+  },
+  pbox:{pbox:['o o o m m',...boxPosition,maxWidth,text],
+    settominwidth:['o m m',maxWidth,['长度寄存器','Length register'],text],widthofpbox:['m',text]},
+  makebox:{makebox:['s m o m',['按内容测宽','Measure reference'],reference,align,text]},
+  dashrule:{hdashrule:['o o m m m',['垂直偏移','Raise'],align,boxWidth,thickness,['虚实间距','Dash pattern']]},
+  bigdelim:sameSignature('ldelim rdelim',['m m o m o',['定界符','Delimiter'],['行数','Row span'],
+    ['垂直偏移','Vertical shift'],boxWidth,label]),
+  seqsplit:{seqsplit:['m',['序列','Sequence']]},
+  nth:{nth:['m',number],ordinal:['m',['计数器','Counter']]},
+  doi:{doi:['m',['DOI','DOI']]},
+  bibentry:{bibentry:['m',['文献键','Citation key']],nobibliography:['m',['文献库','Bibliography files']]},
+  fancyref:sameSignature('fref Fref',['o m',['引用格式','Reference format'],label]),
+  hyphenat:sameSignature('nohyphens textnhtt',['m',text]),
   orcidlink:{
     ...sameSignature('orcidlink orcidlinkc orcidlinkf',['m',orcid]),
     orcidlinki:['m m',['作者','Author'],orcid],
@@ -222,7 +333,10 @@ export function packageCommands(packages){
         (name==='physics'&&loaded.has('braket')&&Object.hasOwn(packageSignatures.braket,command))||
         (name==='mathrsfs'&&['unicode-math','mathalpha','mathalfa','eucal','euscript'].some(pkg=>loaded.has(pkg))))continue;
       const slots=documentCommandSignature(signature).map((slot,index)=>({...slot,label:labels[index]}));
-      commands.set(command,{name:command,slots,package:name});
+      if(name==='makebox')slots[0].required=true;
+      if(name==='bigdelim')slots[0].singleToken=true;
+      commands.set(command,{name:command,slots,package:name,
+        ...(name==='nth'&&{options:packages.find(pkg=>pkg.name===name)?.options??[]})});
     }
   }
   // Keep the argument editor for imported MathJax material. Native mhchem
@@ -359,6 +473,16 @@ function reactionLabel(value){
 }
 
 export function packageCommandLabel(command,call){
+  const value=call.slots[0]?.value;
+  if(command.package==='nth'&&command.name==='nth'&&/^-?\d{1,9}$/.test(value)){
+    const n=Number(value),last=Math.abs(n)%100;
+    const regular=n<0&&!command.options.includes('negative')||last>=11&&last<=13;
+    const suffix=regular?'th':(['th','st','nd','rd'][last%10]??'th');
+    const raised={th:'ᵗʰ',st:'ˢᵗ',nd:'ⁿᵈ',rd:'ʳᵈ'};
+    return String(n).replace('-','−')+(command.options.includes('super')?raised[suffix]:suffix);
+  }
+  if(command.package==='doi'&&/^10\.\d+\/[^\s\\{}%]+$/.test(value))return 'doi:'+value;
+  if(['seqsplit','hyphenat'].includes(command.package)&&value&&!/[\\{}%$#^&_~]/.test(value))return value;
   if(command.package==='mhchem'&&command.name==='ce')return reactionLabel(call.slots[0].value);
   if(command.package!=='siunitx'||call.slots[0]?.present)return null;
   const [,first,second]=call.slots;

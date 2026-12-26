@@ -543,6 +543,64 @@ async function checkLoadToggle(page,engine,url){
   await checkSource(page,original);
 }
 
+async function checkAuthors(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const text=['\\documentclass{article}','\\usepackage{authblk}','\\title{Atlas}',
+    '\\author[1]{Alice} % retain','\\author[2]{Bo}',
+    '\\affil[1]{Analysis}','\\affil[2]{Geometry}','\\begin{document}',
+    'Author test.','\\end{document}',''].join('\n');
+  await page.locator('#file').setInputFiles({name:'authors.tex',mimeType:'text/plain',buffer:Buffer.from(text)});
+  const editor=page.locator('.document-page .ProseMirror').first();
+  await editor.getByText('Author test.',{exact:true}).first().waitFor();
+  await page.locator('button[data-group=modules]').click();
+  await page.locator('#modules-panel').getByRole('button',{name:'Document Setup',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Document Setup'});
+  const authors=dialog.getByRole('textbox',{name:'Author',exact:true});
+  assert.equal(await authors.count(),2);
+  await authors.first().fill('A. Smith');
+  await dialog.getByRole('textbox',{name:'Affiliation',exact:true}).last().fill('Topology');
+  await dialog.getByRole('button',{name:'Add author',exact:true}).click();
+  assert.ok(await authors.last().evaluate(node=>document.activeElement===node));
+  await authors.last().fill('Carol');
+  await dialog.getByRole('textbox',{name:'Mark',exact:true}).last().fill('1,2');
+  await dialog.getByRole('button',{name:'Save document properties'}).click();
+  await dialog.getByRole('button',{name:'Close',exact:true}).click();
+  const changed=text.replace('Alice','A. Smith').replace('Geometry','Topology')
+    .replace('\\begin{document}','\\author[1,2]{Carol}\n\\begin{document}');
+  await checkSource(page,changed);
+  await editor.press('ControlOrMeta+z');
+  await checkSource(page,text);
+  await editor.press('ControlOrMeta+Shift+z');
+  await checkSource(page,changed);
+}
+
+async function checkPackageArguments(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const text=['\\documentclass{article}','\\usepackage{wrapfig,dashrule,bigdelim,nth,makebox}',
+    '\\begin{document}','\\begin{wrapfigure}[4]{r}{32mm}','\\centering Text','\\end{wrapfigure}',
+    'An example. \\nth{21} place.','','\\hdashrule[1pt][c]{4cm}{1pt}{3pt 1pt}',
+    '','\\makebox*{Source}[l]{Caption}','','\\end{document}',''].join('\n');
+  await page.locator('#file').setInputFiles({name:'positions.tex',mimeType:'text/plain',buffer:Buffer.from(text)});
+  const body=page.locator('.document-page .ProseMirror').first();
+  await body.getByText('An example.',{exact:false}).first().waitFor();
+  let current=text;
+  for(const [row,field,old,value] of [
+    ['\\begin{wrapfigure}','Wrap width','32mm','35mm'],
+    ['\\hdashrule','Dash pattern','3pt 1pt','2pt 2pt'],
+    ['\\makebox*','Reference','Source','Comparison'],
+    ['\\nth{21}','Number','21','23'],
+  ]){
+    await editObject(page,'Arguments',row,[[field,value]]);
+    const changed=current.replace('{'+old+'}','{'+value+'}');
+    await checkSource(page,changed);
+    await body.press('ControlOrMeta+z');
+    await checkSource(page,current);
+    await body.press('ControlOrMeta+Shift+z');
+    await checkSource(page,changed);
+    current=changed;
+  }
+}
+
 async function checkReferenceDefinitions(page,engine,url){
   await openEngineReference(page,url,engine);
   const original=['\\documentclass{article}','\\usepackage{index}',
@@ -1110,6 +1168,8 @@ async function checkColumnFootnotes(page,engine,url,sections=false,projectBreak=
       finally{await breakPage.close();}
       const projectPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
       try{
+        await checkAuthors(projectPage,engine,'http://127.0.0.1:'+server.address().port);
+        await checkPackageArguments(projectPage,engine,'http://127.0.0.1:'+server.address().port);
         await checkReferenceDefinitions(projectPage,engine,'http://127.0.0.1:'+server.address().port);
         await checkProjectPackage(projectPage,engine,'http://127.0.0.1:'+server.address().port);
         await checkProjectVerbatim(projectPage,engine,'http://127.0.0.1:'+server.address().port);

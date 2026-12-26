@@ -606,5 +606,48 @@ export const commonPackageSpecimens = {
   "hicite": {
     "opt": "review",
     "body": "\\section{Cases}\\hisectlabel{cases}Case history."
+  },
+  "accents": {
+    "body": "$\\accentset{\\ast}{X}+\\underaccent{\\bar}{y}+\\undertilde{AB}$"
+  },
+  "centernot": {
+    "body": "$A\\centernot{\\Longrightarrow}B$"
+  },
+  "fancybox": {
+    "body": "\\shadowbox{Shadow} \\doublebox{Double} \\ovalbox{Oval} \\Ovalbox{Bold}"
+  },
+  "eqparbox": {
+    "body": "\\eqmakebox[col][l]{One} \\eqframebox[col]{Second} \\eqparbox{left}{Entry}"
+  },
+  "pbox": {
+    "body": "\\pbox[t]{30mm}{First\\\\Second}"
+  },
+  "dashrule": {
+    "body": "Line \\hdashrule[.5ex][c]{30mm}{.5pt}{2pt 1pt}"
+  },
+  "bigdelim": {
+    "body": "\\begin{tabular}{ll}\n\\ldelim{(}{2}{*}[Pair] & A\\\\\n& B\n\\end{tabular}"
+  },
+  "makebox": {
+    "body": "\\makebox*{Measure this}[l]{Label}"
+  },
+  "seqsplit": {
+    "body": "\\seqsplit{abcdefghijklmnopqrstuvwxyz0123456789}"
+  },
+  "nth": {
+    "opt": "super",
+    "body": "\\nth{21}, \\nth{112}, \\ordinal{page}."
+  },
+  "doi": {
+    "body": "\\doi{10.1000/182}"
+  },
+  "bibentry": {
+    "body": "\\nobibliography*\nArticle: \\bibentry{example}.\n\\bibliographystyle{plain}\n\\bibliography{references}"
+  },
+  "fancyref": {
+    "body": "\\section{One}\\label{sec:one}\nSee \\fref[plain]{sec:one}."
+  },
+  "hyphenat": {
+    "body": "\\nohyphens{Unbroken phrase}."
   }
 };

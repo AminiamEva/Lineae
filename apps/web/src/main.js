@@ -677,12 +677,11 @@ const Raw = Node.create({
       if(!name)return null;
       const preamble=editor.state.doc.attrs.layoutPreamble??documentParts.start;
       const environment=/^\\begin\{([^{}]+)\}/.exec(original)?.[1];
-      const command=environment?staticArgumentEnvironment(preamble,environment):staticMacroCommands(preamble,currentEnvironmentDefinitions).get(name);
+      const command=environment?staticArgumentEnvironment(preamble,environment,currentEnvironmentDefinitions):staticMacroCommands(preamble,currentEnvironmentDefinitions).get(name);
       const call=command&&commandArguments(original,command);
       return call?.slots.length?{source:original,command,call}:null;
     };
-    const editArguments=()=>{
-      const known=knownCall();
+    const editArguments=(known=knownCall())=>{
       if(!known)return false;
       const block=locate();
       if(!block)return false;
@@ -690,7 +689,7 @@ const Raw = Node.create({
       return true;
     };
     dom.sourceBlockCommands=()=>dom.querySelector('[data-picture-editable]')?null:[
-      ...(knownCall()?[{id:'edit-macro-arguments',icon:'code',labels:['编辑命令参数','Edit Command Arguments'],run:editArguments}]:[]),
+      ...(knownCall()?[{id:'edit-macro-arguments',icon:'code',labels:['编辑命令参数','Edit Command Arguments'],run:()=>editArguments()}]:[]),
       {id:'edit-block-inline',icon:'code',labels:['原地编辑源码','Edit source inline'],run:expand},
       {id:'open-block-source',icon:'code',labels:['在源码中打开','Open in Source'],run:()=>jump('source')},
       {id:'open-block-split',icon:'split',labels:['在分栏中打开','Open in Split'],run:()=>jump('split')},
@@ -700,7 +699,9 @@ const Raw = Node.create({
       if (event.target.closest('.inline-block-source,button') || dom.querySelector('[data-picture-editable]')) return;
       event.preventDefault();
       event.stopPropagation();
-      if(!editArguments())expand();
+      // Preserve double-click source editing for package-owned Raw blocks.
+      const known=knownCall();
+      if((known?.command.kind==='environment'&&known.command.package)||!editArguments(known))expand();
     });
     if(!node.isInline)dom.append(proof);
     dom.append(edit);

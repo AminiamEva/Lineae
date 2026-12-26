@@ -169,6 +169,8 @@ test('grouped package searches return each load once and link the relevant defin
 test('pasted loads resolve exact providers, including environments and built-in editing tools', () => {
   const all = [...supportedCommands, ...supplement];
   const lookup = names => searchSupportedCommands('\\usepackage{' + names + '}', all).map(({command}) => command.syntax);
+  const quick = searchSupportedCommands('\\begin{figure}[H]', all).slice(0,6);
+  assert.ok(quick.some(item => item.match === 'similar' && item.command.syntax === '\\includegraphics'));
   const combined = lookup('geometry, fancyhdr, algorithm2e, listings, longtable, etoolbox, amssymb');
   for (const key of ['geometry', 'fancyhead', 'begin{algorithm}', 'begin{lstlisting}', 'begin{longtable}', 'newtoggle', 'varnothing'])
     assert.ok(combined.includes('\\' + key), key);

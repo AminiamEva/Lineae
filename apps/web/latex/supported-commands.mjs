@@ -202,5 +202,14 @@ export function searchSupportedCommands(query, entries = supportedCommands) {
   for (const item of entries) {
     if (!seen.has(item) && linked.has(grouped ? item.syntax.replace(/^\\/, '') : normalized(item.syntax))) similar.push({command: item, match: 'similar'});
   }
+  // A direct link from the exact hit should survive the six-row quick
+  // search even when more names containing the same substring are added.
+  if (linked.size && !grouped) {
+    const direct = [], rest = [];
+    for (const result of similar) {
+      (linked.has(normalized(result.command.syntax)) ? direct : rest).push(result);
+    }
+    return [...exact, ...direct, ...matches, ...rest];
+  }
   return [...exact, ...matches, ...similar];
 }

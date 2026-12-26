@@ -37,6 +37,17 @@ const graphics=[output,[['设置页面大小','Set page size'],[
   key('setpagesize','是','Yes'),key('nosetpagesize','否','No'),
 ]]];
 export const packageSwitches={
+  authblk:[
+    [['单位排版','Affiliations'],[key('blocks','分组','Blocks'),key('noblocks','脚注','Footnotes'),
+      ...[2,3,4,5,6].map(n=>key('max'+n,'最多 '+n+' 个分组','Up to '+n+' blocks'))]],
+    [['作者字体','Author font'],[key('auth-sc','小型大写','Small caps'),key('auth-sc-lg','大号小型大写','Large small caps'),
+      key('auth-lg','大号','Large')]],
+  ],
+  fancyref:[
+    [['引用语言','Reference language'],[key('english','英语','English'),key('german','德语','German')]],
+    [['引用格式','Reference format'],[key('plain','简洁','Plain'),key('vario','含相对页码','Relative page')]],
+    [['间隔','Spacing'],[key('loose','宽松','Loose'),key('tight','紧凑','Tight')]],
+  ],
   'biblatex-chicago':[[['引文体系','Citation system'],[
     key('notes','注释与书目','Notes and bibliography'),key('authordate','作者与年份','Author and date'),
     key('authordate-trad','传统作者年份','Traditional author and date'),

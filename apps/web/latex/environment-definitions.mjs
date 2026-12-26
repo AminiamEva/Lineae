@@ -1,5 +1,5 @@
 import {documentCommandSignature} from './command-signature.mjs';
-import {packageCommands} from './package-commands.mjs';
+import {packageCommands,packageArgumentEnvironments} from './package-commands.mjs';
 import {
   sourceStructure, groupEnd, staticCommands, literalEnvironmentClose,
   literalEnvironmentOpening, literalCaptureEnvironments, literalEnvironmentInfo,
@@ -1440,10 +1440,23 @@ export function staticMacroCommands(preamble,definitions){
   }
   return macroCommands;
 }
-export function staticArgumentEnvironment(preamble,name){
-  const definition=parseEnvironmentDefinitions(preamble).definitions.get(name);
-  if(definition?.kind!=='environment'||definition.from===undefined)return null;
-  return [...staticCommands(preamble)].some(token=>token.index===definition.from)?definition:null;
+export function argumentEnvironments(preamble,parsed){
+  const effective=parsed.packageConfiguration??packageConfiguration(preamble);
+  const environments=packageArgumentEnvironments(effective.packages.filter(pkg=>!parsed.files?.includes(pkg.name+'.sty')));
+  const offsets=parsed.definitions.size?new Set([...staticCommands(preamble)].map(token=>token.index)):null;
+  for(const [name,definition] of parsed.definitions){
+    environments.delete(name);
+    if(definition.kind!=='environment'||definition.literal)continue;
+    if(definition.origin==='document'&&offsets.has(definition.from))
+      environments.set(name,{...definition,to:definition.from+definition.source.length});
+    else if(parsed.projectEnvironments?.get(name)===definition)
+      environments.set(name,{...definition,from:undefined,to:undefined});
+  }
+  return environments;
+}
+export function staticArgumentEnvironment(preamble,name,context){
+  const parsed=context?.preamble===preamble?context:parseEnvironmentDefinitions(preamble);
+  return argumentEnvironments(preamble,parsed).get(name)??null;
 }
 function fileCandidates(load) {
   if (load.kind === 'class') return [load.name + '.cls', load.name + '.sty'];

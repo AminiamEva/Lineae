@@ -3,7 +3,7 @@ import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {configurationModules, packageCatalog, packageDefinitions} from '../../apps/web/latex/document-modules.mjs';
 import {BLOCK_3E_ENVIRONMENT_INFO} from '../../apps/web/latex/source-structure.mjs';
-import {packageSignatures} from '../../apps/web/latex/package-commands.mjs';
+import {packageSignatures, packageEnvironmentSignatures} from '../../apps/web/latex/package-commands.mjs';
 import {packageLibraries, packageSettings, packageSwitches, setupTargets} from '../../apps/web/latex/package-settings.mjs';
 import {supportedCommands} from '../../apps/web/latex/supported-commands.mjs';
 import {scientificCommandPackages} from '../../apps/web/latex/scientific-commands.mjs';
@@ -276,6 +276,12 @@ function addPackageCoverage(entries) {
       parameter(kind === 'optional' ? '[…]' : '{…}', 'editable', {zh, en}));
     add(command(key, 'editable', args, {packages, zh, en, category: 'document', provider: 'Modules › Packages'}));
   }
+  for (const key of ['author','affil']) {
+    const fields = configurationModules.find(item => item.id === 'author-blocks').commands[key];
+    const args = fields.map(({kind, label: [zh, en]}) =>
+      parameter(kind === 'optional' ? '[…]' : '{…}', 'editable', {zh, en}));
+    add(command(key, 'editable', args, {category: 'document', provider: 'Modules › Document Setup', packages: ['authblk']}));
+  }
   const custom = {category: 'document', provider: 'Modules › Definitions › Commands'};
   const replacement = parameter('{replacement}', 'module');
   const target = declared('{\\name}');
@@ -439,6 +445,23 @@ function addPackageCoverage(entries) {
       ];
       row.en = 'Edit a closed listing in place with one active provider and a literal language. Final highlighting depends on the native toolchain.';
       row.zh = '仅有一个生效的宏包且语言名明确时，可原位编辑闭合代码块。最终高亮取决于原生编译工具。';
+    }
+  }
+  for (const [name, definitions] of Object.entries(packageEnvironmentSignatures)) {
+    const owner = indexed.get(use(name));
+    for (const [key, [signature, ...labels]] of Object.entries(definitions)) {
+      const syntax = env(key);
+      if (!owner.related.includes(syntax.slice(1))) owner.related.push(syntax.slice(1));
+      // An existing entry may describe a more specific editor for the body.
+      if (supportedCommands.some(row => row.syntax === syntax) || indexed.has(syntax)) continue;
+      const args = signature.split(' ').map((kind, index) => {
+        const [zh, en] = labels[index];
+        return parameter(kind === 'o' ? '[…]' : '{…}', 'module', {zh, en});
+      });
+      const packages = Object.keys(packageEnvironmentSignatures).filter(provider =>
+        Object.hasOwn(packageEnvironmentSignatures[provider], key));
+      add(entry(syntax, 'module', args, {packages, category: 'document',
+        provider: 'Modules › Objects › Arguments', en: 'Opening arguments', zh: '环境起始参数'}));
     }
   }
   // Also link definitions and term editors when the search is a pasted load.

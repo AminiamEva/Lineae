@@ -10,24 +10,41 @@ The [searchable list](https://lineae.aminiam.com/en/docs/supported-commands/) se
 
 ### Packages in the index
 
-Modules → Packages manages literal loads, options and grouped declarations. The 178 entries in the first ten groups have individual [source round-trip cases](../tests/fixtures/common-package-specimens.mjs). Reference packages also have [separate acceptance records](../tests/fixtures/xelatex-3a/acceptance.json). Treat this as a working inventory. Package prevalence varies by document class and field.
+Modules → Packages manages literal loads, options and grouped declarations. The 192 entries in the first ten groups have individual [source round-trip cases](../tests/fixtures/common-package-specimens.mjs). Reference packages also have [separate acceptance records](../tests/fixtures/xelatex-3a/acceptance.json). Treat this as a working inventory. Package prevalence varies by document class and field.
 
 | Area | Package names |
 | --- | --- |
-| Mathematics | `amsmath`, `amstext`, `amsbsy`, `amsopn`, `amssymb`, `amsthm`, `amsfonts`, `mathtools`, `unicode-math`, `bm`, `mathrsfs`, `eucal`, `eufrak`, `slashed`, `siunitx`, `physics`, `empheq`, `thmtools`, `braket`, `amscd`, `stmaryrd`, `bbm`, `latexsym`, `nicefrac`, `cancel`, `xfrac`, `gensymb`, `dsfont`, `wasysym`, `extarrows`, `yhmath`, `colonequals`, `mathbbol`, `units`, `upgreek`, `mathalfa`, `polynom`, `sansmath`, `tensor`, `bbold`, `faktor`, `mathalpha`, `esint`, `skull`, `mathabx`, `cmll`, `mathdots`, `mleftright`, `MnSymbol`, `old-arrows`, `mathenv`, `autobreak`, `mathtext`, `calrsfs`, `dutchcal`, `scalerel`, `steinmetz` |
+| Mathematics | `amsmath`, `amstext`, `amsbsy`, `amsopn`, `amssymb`, `amsthm`, `amsfonts`, `mathtools`, `unicode-math`, `bm`, `mathrsfs`, `eucal`, `eufrak`, `slashed`, `siunitx`, `physics`, `empheq`, `thmtools`, `braket`, `amscd`, `stmaryrd`, `bbm`, `latexsym`, `nicefrac`, `cancel`, `xfrac`, `gensymb`, `dsfont`, `wasysym`, `extarrows`, `yhmath`, `colonequals`, `mathbbol`, `units`, `upgreek`, `mathalfa`, `polynom`, `sansmath`, `tensor`, `bbold`, `faktor`, `mathalpha`, `esint`, `skull`, `mathabx`, `cmll`, `mathdots`, `mleftright`, `MnSymbol`, `old-arrows`, `mathenv`, `autobreak`, `mathtext`, `calrsfs`, `dutchcal`, `scalerel`, `steinmetz`, `accents`, `centernot` |
 | Page layout | `geometry`, `fancyhdr`, `setspace`, `titlesec`, `multicol`, `tocloft`, `footmisc`, `parskip`, `needspace`, `fullpage`, `ragged2e`, `placeins` |
-| Fonts and languages | `fontspec`, `ctex`, `babel`, `polyglossia`, `microtype`, `xeCJK`, `fontenc`, `inputenc`, `lmodern`, `textcomp`, `hologo`, `pifont`, `pbsi`, `relsize`, `eurosym`, `ifsym`, `dingbat`, `hieroglf`, `phaistos` |
+| Fonts and languages | `fontspec`, `ctex`, `babel`, `polyglossia`, `microtype`, `xeCJK`, `fontenc`, `inputenc`, `lmodern`, `textcomp`, `hologo`, `pifont`, `pbsi`, `relsize`, `eurosym`, `ifsym`, `dingbat`, `hieroglf`, `phaistos`, `hyphenat` |
 | Figures | `graphicx`, `float`, `caption`, `subcaption`, `wrapfig`, `svg`, `adjustbox`, `rotating`, `graphics`, `fr-fancy` |
-| Tables | `booktabs`, `array`, `tabularx`, `longtable`, `multirow`, `makecell`, `threeparttable`, `colortbl`, `xltabular`, `tabularray`, `diagbox`, `fr-longtable` |
+| Tables | `booktabs`, `array`, `tabularx`, `longtable`, `multirow`, `makecell`, `threeparttable`, `colortbl`, `xltabular`, `tabularray`, `diagbox`, `fr-longtable`, `bigdelim` |
 | Graphics | `tikz`, `pgfplots`, `circuitikz`, `tikz-cd`, `chemfig`, `mhchem` |
-| References | `hyperref`, `cleveref`, `biblatex`, `natbib`, `xurl`, `bookmark`, `xr`, `csquotes`, `cite`, `url`, `nameref`, `varioref`, `biblatex-chicago`, `amsrefs`, `index`, `jurabib`, `europasscv-bibliography`, `hicite` |
+| References | `hyperref`, `cleveref`, `biblatex`, `natbib`, `xurl`, `bookmark`, `xr`, `csquotes`, `cite`, `url`, `nameref`, `varioref`, `biblatex-chicago`, `amsrefs`, `index`, `jurabib`, `europasscv-bibliography`, `hicite`, `doi`, `bibentry`, `fancyref` |
 | Code | `listings`, `minted`, `minted2`, `algorithm2e`, `algorithmicx`, `algorithm`, `algpseudocode`, `fancyvrb`, `verbatim`, `upquote`, `fancyvrb-ex` |
 | Long documents | `makeidx`, `appendix`, `imakeidx`, `glossaries`, `glossaries-extra`, `nomencl`, `acronym`, `acro`, `subfiles` |
-| Other | `xcolor`, `enumitem`, `tcolorbox`, `mdframed`, `ulem`, `pdfpages`, `xparse`, `etoolbox`, `color`, `enumerate`, `comment`, `lipsum`, `framed`, `blindtext`, `calc`, `ifthen`, `xspace`, `todonotes`, `soul`, `authblk`, `orcidlink`, `contract`, `rsphrase`, `hpstatement` |
+| Other | `xcolor`, `enumitem`, `tcolorbox`, `mdframed`, `ulem`, `pdfpages`, `xparse`, `etoolbox`, `color`, `enumerate`, `comment`, `lipsum`, `framed`, `blindtext`, `calc`, `ifthen`, `xspace`, `todonotes`, `soul`, `authblk`, `orcidlink`, `contract`, `rsphrase`, `hpstatement`, `fancybox`, `eqparbox`, `pbox`, `makebox`, `dashrule`, `seqsplit`, `nth` |
 | Project styles | `deslides`, `present`, `presentation`, `syllabus`, `mathe`, `pbsifont` |
 | Additional audit inputs | `ibltext`, `programsp` |
 
 The additional audit inputs come from the [document](../tests/fixtures/xelatex-3b/acceptance.json), [code](../tests/fixtures/xelatex-3e/acceptance.json) and [scientific](../tests/fixtures/xelatex-3f/acceptance.json) cases. An audit ID identifies a case even when its package was unavailable. The web list also indexes [package-sensitive names](../apps/web/latex/scientific-commands.mjs). These names flag potential changes to a symbol or macro. They confer no editing or rendering guarantee.
+
+### Editing a package object
+
+Use **Modules → Objects → Arguments** to change a call or an environment opening. For example, a `wrapfigure` exposes the side, width, line count and overhang. Changing the width preserves the image, caption, labels and closing line. For a Raw block, the context menu also offers **Edit Command Arguments** when the opening has a known signature. Double-click still opens its source.
+
+| Task | Literal forms |
+| --- | --- |
+| Place a math accent or negate a relation | `\accentset`, `\underaccent`, `\undertilde`, `\dddot`, `\ddddot`, `\centernot` |
+| Edit a framed or measured box | `\shadowbox`, `\doublebox`, `\ovalbox`, `\Ovalbox`, `\makebox*`, `\pbox`, `\widthofpbox`, `\settominwidth` |
+| Share widths across boxes | `\eqparbox`, `\eqmakebox`, `\eqframebox`, `\eqsavebox`, `\eqboxwidth`, `\eqsetminwidth`, `\eqsetmaxwidth`, `\eqsetminwidthto`, `\eqsetmaxwidthto`, `eqminipage` |
+| Set rule geometry or table delimiters | `\hdashrule`, `\ldelim`, `\rdelim` |
+| Edit a sequence, ordinal or hyphenation span | `\seqsplit`, `\nth`, `\ordinal`, `\nohyphens`, `\textnhtt` |
+| Edit a DOI, bibliography key or cross-reference | `\doi`, `\bibentry`, `\nobibliography{…}`, `\fref`, `\Fref` |
+
+In **Document Setup**, an active `authblk` load makes each author and affiliation a separate row. Set the optional mark on the same row. In **Packages**, select `thmtools` for `\declaretheorem` or `xr` for `\externaldocument`. Entering a citation mode with no prefix preserves the `[]` placeholder.
+
+The [environment register](../apps/web/latex/package-commands.mjs) supplies opening fields for math alignment, array and table layouts, wrapped and rotated floats, columns, subcaptions, diagram and plot options, framed text, algorithms and lists. The browser previews selected simple calls, including numeric ordinals. Final type, width, line breaks, generated bibliography text and external references depend on TeX and its inputs.
 
 ### Project packages
 

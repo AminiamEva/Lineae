@@ -1,8 +1,8 @@
 import {commandArguments,commandParameterSlots,editCommandArguments} from './command-signature.mjs';
 import {moduleDeclarations,configurationModules} from './document-modules.mjs';
-import {loadEnvironmentDefinitions,parseEnvironmentDefinitions,staticMacroCommands} from './environment-definitions.mjs';
+import {argumentEnvironments,loadEnvironmentDefinitions,parseEnvironmentDefinitions,staticMacroCommands} from './environment-definitions.mjs';
 import {packageDeclarations} from './packages.mjs';
-import {literalCaptureEnvironments,sourceStructure,staticCommands} from './source-structure.mjs';
+import {literalCaptureEnvironments,sourceStructure} from './source-structure.mjs';
 
 const definitions=configurationModules.find(item=>item.id==='package-definitions');
 const sizing=[
@@ -42,18 +42,8 @@ export function argumentRecords(source,preamble,bodyEnd,opaque,context){
   const parsed=context?.readFile?loadEnvironmentDefinitions(preamble,context):parseEnvironmentDefinitions(preamble);
   const commands=callDefinitions(preamble,parsed);
   const records=[];
-  if(!commands.size&&!parsed.definitions.size)return records;
-  const environments=new Map();
-  if(parsed.definitions.size){
-    const offsets=new Set([...staticCommands(preamble)].map(token=>token.index));
-    for(const [name,definition] of parsed.definitions){
-      if(definition.kind!=='environment'||definition.literal)continue;
-      if(definition.origin==='document'&&offsets.has(definition.from))
-        environments.set(name,{...definition,to:definition.from+definition.source.length});
-      else if(parsed.projectEnvironments?.get(name)===definition)
-        environments.set(name,{...definition,from:undefined,to:undefined});
-    }
-  }
+  const environments=argumentEnvironments(preamble,parsed);
+  if(!commands.size&&!environments.size)return records;
   const literalEnvironments=literalCaptureEnvironments(parsed);
   let contractDepth=0;
   for(const token of sourceStructure(source,{groupMath:false,literalEnvironments})){
