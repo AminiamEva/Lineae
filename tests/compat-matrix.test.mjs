@@ -196,8 +196,6 @@ const EXPECTED_MIXED = new Set([
   'xelatex-2b/step13-envfullwidth.tex',    // EnvFullwidth needs the exam class provider
   'xelatex-2b/step13-vplace.tex',          // vplace needs the memoir class provider
   'xelatex-3e/fancyvrb-step5-box.tex',
-  'xelatex-3e/minted-step6.tex',
-  'xelatex-3e/minted2-step6.tex',
   'xelatex-3e/step10/step10-computercode-pagebreak.tex',
   'xelatex-3e/step10/step10-computercode.tex',
   'xelatex-3e/step10/step10-lcode.tex',
@@ -212,7 +210,6 @@ const EXPECTED_MIXED = new Set([
   'xelatex-3e/step15/p415-fancyvrb-ex.tex',
   'xelatex-3e/step15/p980-programsp.tex',
   'xelatex-3e/step15/raw-matrix.tex',
-  'xelatex-3e/step15/raw-minted2.tex',
 ]);
 const EXPECTED_RAW = new Set([
   'tex-compat/macros/macros-local-scope.tex',      // group-scoped \renewcommand semantics
@@ -287,6 +284,10 @@ test('every corpus fixture keeps its documented handling tier', () => {
     const parsed = parseDocument(source) ?? parseDocument(source, {fragment: true});
     assert.ok(parsed, label + ': parses');
     const nodes = corpusNodes(label, parsed);
+    if (['xelatex-3e/minted-step6.tex', 'xelatex-3e/minted2-step6.tex', 'xelatex-3e/step15/raw-minted2.tex'].includes(label)) {
+      assert.ok(nodes.some(node => node.type === 'codeBlock' && node.attrs?.listingProfile?.kind === 'minted'),
+        label + ': the literal body is editable');
+    }
     if (label === 'source-fidelity/adjacent-minipage.tex') {
       const box = nodes.find(node => node.attrs?.latexEnvironment === 'minipage');
       assert.equal(box?.attrs.atomicBox, true);

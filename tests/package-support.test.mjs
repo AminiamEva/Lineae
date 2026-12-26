@@ -11,7 +11,7 @@ import {colorContext} from '../apps/web/latex/colors.mjs';
 import {horizontalRule} from '../apps/web/latex/tables.mjs';
 import {importBlocks} from '../apps/web/latex/blocks.mjs';
 import {documentModule} from '../apps/web/latex/module-document.mjs';
-import {packageLibraries,packageSettings,setupTargets} from '../apps/web/latex/package-settings.mjs';
+import {packageLibraries,packageSettings,projectPackageOptions,setupTargets} from '../apps/web/latex/package-settings.mjs';
 import {packageSignatures,physicsMathMacros,packageCommandLabel,scientificFormulaProjection} from '../apps/web/latex/package-commands.mjs';
 import {projectDependencies} from '../apps/web/src/editor/project-zip.mjs';
 import {serialize} from '../apps/web/src/editor/latex-codec.js';
@@ -34,6 +34,19 @@ test('inline algorithm closes leave the next paragraph outside the opaque block'
   ].join('\n');
   const source='\\documentclass{article}\n\\usepackage{algorithm,algpseudocode}\n\\begin{document}\n'+nested+'\n\nNext.\n\\end{document}';
   assert.deepEqual(parseDocument(source).blocks,[nested,'\n\n','Next.\n']);
+});
+
+test('project load flags require a static declaration and stay with the selected style',()=>{
+  const style=['\\ProvidesPackage{localnotes}','\\DeclareOption{draft}{\\newcommand{\\flag}{}}',
+    '\\iffalse\\DeclareOption{hidden}{}\\fi','% \\DeclareOption{comment}{}',
+    '\\DeclareVoidOption{final}{}','\\DeclareOption*{}','\\ProcessOptions',
+    '\\DeclareOption{late}{}'].join('\r\n');
+  assert.deepEqual(projectPackageOptions('localnotes',style).choices.map(([key])=>key),['draft','final']);
+  assert.deepEqual(projectPackageOptions('pbsifont',style).choices.map(([key])=>key),['draft','final']);
+  const dated='\\ProvidesPackage{pbsifont}[2001/06/19 Set whether pbsi font is invoked (JH)]';
+  assert.deepEqual(projectPackageOptions('pbsifont',dated).switches[0][1].map(([key])=>key),['yes','no']);
+  assert.deepEqual(projectPackageOptions('pbsifont',dated.replace('2001','2012')).choices,[]);
+  assert.deepEqual(projectPackageOptions('pbsifont','\\endinput\n'+dated).choices,[]);
 });
 
 test('project package signatures stay local and never target offsets in the main file',()=>{

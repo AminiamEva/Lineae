@@ -249,7 +249,7 @@ async function checkProjectPackage(page,engine,url){
   await setIndentOnSave(page,false);
   const main=['\\documentclass{article}','\\usepackage{localnotes}','\\begin{document}',
     '\\begin{noteBox}[Tip]{Title}','A result: \\aside{original}.','\\end{noteBox}','\\end{document}',''].join('\n');
-  const style=['\\ProvidesPackage{localnotes}','\\newcommand{\\aside}[1]{\\textbf{#1}}',
+  const style=['\\ProvidesPackage{localnotes}','\\DeclareOption{boxed}{}','\\ProcessOptions','\\newcommand{\\aside}[1]{\\textbf{#1}}',
     '\\newenvironment{noteBox}[2][Note]{#1 #2}{}','\\endinput',''].join('\n');
   await page.evaluate(async files=>{
     const store=await navigator.storage.getDirectory();
@@ -273,6 +273,18 @@ async function checkProjectPackage(page,engine,url){
   await checkSource(page,edited);
   await body.press('ControlOrMeta+Shift+z');
   await checkSource(page,revised);
+  await page.locator('button[data-group=modules]').click();
+  await page.locator('#modules-panel').getByRole('button',{name:'Packages',exact:true}).click();
+  const manager=page.getByRole('dialog',{name:'Packages'});
+  await manager.getByRole('combobox',{name:'Common options',exact:true}).selectOption('boxed');
+  await manager.getByRole('button',{name:'Apply options'}).click();
+  await manager.locator('.module-caption button').click();
+  const opted=revised.replace('\\usepackage{localnotes}','\\usepackage[boxed]{localnotes}');
+  await checkSource(page,opted);
+  await body.press('ControlOrMeta+z');
+  await checkSource(page,revised);
+  await body.press('ControlOrMeta+Shift+z');
+  await checkSource(page,opted);
 }
 
 async function checkProjectVerbatim(page,engine,url){

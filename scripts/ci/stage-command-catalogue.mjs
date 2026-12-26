@@ -356,6 +356,28 @@ function addPackageCoverage(entries) {
         sourceOnly ? 'source' : 'unverified', {evidence: [id]}));
     }
   }
+  // These are examples for search only. Editing obtains the signature from
+  // the actual style file in the open project, never from this list.
+  for (const [name, key, count] of [
+    ['deslides', 'innprod', 2], ['present', 'nearbyexample', 1],
+    ['presentation', 'codeinline', 1], ['syllabus', 'header', 2], ['mathe', 'folgtnach', 1],
+  ]) {
+    const owner = indexed.get(use(name));
+    owner.status = 'partial';
+    owner.provider = 'Modules › Packages › Project';
+    const en = 'Requires a matching literal declaration in the loaded project style.';
+    const zh = '需在工程加载的样式文件中找到对应的直接声明。';
+    owner.en = en;
+    owner.zh = zh;
+    add(command(key, 'editable', Array.from({length: count}, () => parameter('{…}', 'editable')),
+      {packages: [name], category: 'document', provider: 'Modules › Objects › Arguments', en, zh}));
+  }
+  const brush = indexed.get(use('pbsifont'));
+  brush.status = 'partial';
+  brush.provider = 'Modules › Packages › Project';
+  brush.en = 'Hefferon project style dated 2001/06/19. A pre-existing setting takes precedence over the package option.';
+  brush.zh = '适用于 Hefferon 工程 2001/06/19 版样式，外部定义优先于宏包选项。';
+  brush.parameters.push(parameter('[yes]', 'module'), parameter('[no]', 'module'));
   for (const [provider, commands] of Object.entries(scientificCommandPackages)) {
     const row = add(entry(use(provider), 'unverified', null, {category: 'math'}));
     row.sourceSensitive = commands.all ?? commands;

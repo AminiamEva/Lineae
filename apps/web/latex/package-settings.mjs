@@ -1,3 +1,28 @@
+import {groupEnd, skipTrivia, staticCommands} from './source-structure.mjs';
+
+// An option declaration describes a load flag. Never evaluate its TeX body.
+export function projectPackageOptions(name,source){
+  const choices=new Map();
+  for(const token of staticCommands(source)){
+    if(token.value==='\\endinput'||token.value==='\\ProcessOptions')break;
+    const start=skipTrivia(source,token.end);
+    if(token.value==='\\ProvidesPackage'&&name==='pbsifont'&&
+      /^\{pbsifont\}\s*\[2001\/06\/19\s+Set whether pbsi font is invoked \(JH\)\]/.test(source.slice(start))){
+      return {switches:[[['笔刷字体（外部定义优先）','Brush script (external setting wins)'],[
+        ['yes',['启用','On']],['no',['关闭','Off']],
+      ]]]};
+    }
+    if(!['\\DeclareOption','\\DeclareVoidOption'].includes(token.value)||source[start]!=='{')continue;
+    const end=groupEnd(source,start);
+    if(end<0)break;
+    const option=source.slice(start+1,end-1);
+    const body=skipTrivia(source,end);
+    if(/^[a-zA-Z0-9_.:-]+$/.test(option)&&source[body]==='{'&&groupEnd(source,body)>0)
+      choices.set(option,[option,[option,option]]);
+  }
+  return {choices:[...choices.values()]};
+}
+
 // A single key/value group, optionally preceded by a target.
 // Load options and declarations have separate ranges and different lifetimes.
 const setting=(command,zh,en,choices)=>({command,title:[zh,en],choices});

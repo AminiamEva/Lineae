@@ -8527,7 +8527,9 @@ function moduleDrawing(context,record){
 function projectDefinitionSource(path){
   const file=projectExplorer?.model?.files?.get(path);
   if(!file||file.missing)return null;
-  return file.draft??(file.bytes&&new TextDecoder('utf-8',{fatal:true}).decode(file.bytes));
+  if(file.draft!=null)return file.draft;
+  try{return file.bytes&&new TextDecoder('utf-8',{fatal:true}).decode(file.bytes);}
+  catch{return null;}
 }
 
 const documentModuleSource={

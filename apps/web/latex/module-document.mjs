@@ -47,6 +47,7 @@ export function documentModule(bridge,dialog){
     get text(){return context.text;},
     get filename(){return context.path??'';},
     get assets(){return context.assets??[];},
+    projectStyle(name){return context.readFile?.(name+'.sty');},
     get engine(){return context.engine??'xelatex';},
     get full(){return Boolean(parsed?.end);},
     get preamble(){return session.full?parsed.start:'';},

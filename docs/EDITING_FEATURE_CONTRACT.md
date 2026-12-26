@@ -819,6 +819,9 @@ Controls:
   text and style file intact on Apply, Undo and Redo. Never reuse signatures
   across projects with identical preambles. Skip conditional declarations,
   redefinitions in the style and definitions after `\endinput`.
+  Offer literal project flags before `\ProcessOptions`. A matching dated
+  `pbsifont` project header enables the brush script selector. Changing the
+  option must preserve external definitions.
 - Packages edits named indexes without renaming the key. The Europass
   bibliography editor updates the highlighted name and initials together.
   Chicago and AMS reference styles select one explicit flag per family.

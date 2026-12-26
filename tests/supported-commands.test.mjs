@@ -128,6 +128,20 @@ test('package and command inventories track the editing registries without whole
     p => p.syntax === '[locale=DE]' && p.status === 'unverified' && !p.testedEngine));
 });
 
+test('project examples link to their styles and preserve unverified inputs', () => {
+  for (const [name, key] of Object.entries({
+    deslides:'innprod', present:'nearbyexample', presentation:'codeinline', syllabus:'header', mathe:'folgtnach',
+  })) {
+    const style = exact('\\usepackage{' + name + '}');
+    assert.equal(style.status, 'partial');
+    assert.ok(style.related.includes(key));
+    assert.deepEqual(exact('\\' + key).packages, [name]);
+  }
+  const brush = exact('\\usepackage{pbsifont}');
+  assert.deepEqual(brush.parameters.filter(p=>p.status==='module').map(p=>p.syntax), ['[yes]', '[no]']);
+  for (const name of ['ibltext','programsp']) assert.equal(exact('\\usepackage{' + name + '}').status, 'unverified');
+});
+
 test('both minted providers link to body, inline code, settings and file controls', () => {
   for (const name of ['minted', 'minted2']) {
     const owner = exact('\\usepackage{' + name + '}');

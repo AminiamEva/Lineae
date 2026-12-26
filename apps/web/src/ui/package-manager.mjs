@@ -1,4 +1,4 @@
-import {packageLibraries,packageSettings,packageSwitches,setupTargets} from '../../latex/package-settings.mjs';
+import {packageLibraries,packageSettings,packageSwitches,projectPackageOptions,setupTargets} from '../../latex/package-settings.mjs';
 import {packageCatalog,packageDefinitions} from '../../latex/document-modules.mjs';
 import {staticMacroCommands} from '../../latex/environment-definitions.mjs';
 import {documentModule} from '../../latex/module-document.mjs';
@@ -10,7 +10,9 @@ import {t} from './i18n.mjs';
 
 const id='package-manager';
 const information=new Map(packageCatalog.map(item=>[item.name,item.label]));
-function loadControls(name){
+function loadControls(session,name){
+  const source=session.projectStyle(name);
+  if(typeof source==='string')return projectPackageOptions(name,source);
   return {
     choices:Object.hasOwn(presets,name)?presets[name]:[],
     switches:Object.hasOwn(packageSwitches,name)?packageSwitches[name]:[],
@@ -300,7 +302,7 @@ export function installPackageManager(bridge){
       }
       if(shared.length)detail.append(element('p','module-note',t('共用选项：','Options also apply to ')+shared.join(', ')));
       const form=element('form','module-form'),feedback=status();
-      const editor=optionEditor(record.fields[0].value,['加载选项','Load options'],loadControls(name));
+      const editor=optionEditor(record.fields[0].value,['加载选项','Load options'],loadControls(session,name));
       const sections=[libraryPanel(session,name,record),packageDefaults(session,name,record)].filter(Boolean);
       if(record.command!=='PassOptionsToPackage')for(const profile of packageDefinitions){
         if(profile.packages.includes(name))sections.push(definitionPanel(session,profile,record));
@@ -347,7 +349,7 @@ export function installPackageManager(bridge){
       }
       function setOptions(){
         const old=options.read();
-        options=optionEditor(old,['加载选项','Load options'],loadControls(name.control.value.trim()));
+        options=optionEditor(old,['加载选项','Load options'],loadControls(session,name.control.value.trim()));
         slot.replaceChildren(group(['加载选项','Load options'],options.root));
         if(name.control.value.trim()==='europasscv-bibliography'&&!projectPackages.some(item=>item.name==='europasscv-bibliography')){
           const klass=session.records('document-properties').find(record=>record.command==='documentclass');

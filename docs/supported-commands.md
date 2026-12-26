@@ -24,13 +24,26 @@ Modules → Packages manages literal loads, options and grouped declarations. Th
 | Code | `listings`, `minted`, `minted2`, `algorithm2e`, `algorithmicx`, `algorithm`, `algpseudocode`, `fancyvrb`, `verbatim`, `upquote`, `fancyvrb-ex` |
 | Long documents | `makeidx`, `appendix`, `imakeidx`, `glossaries`, `glossaries-extra`, `nomencl`, `acronym`, `acro`, `subfiles` |
 | Other | `xcolor`, `enumitem`, `tcolorbox`, `mdframed`, `ulem`, `pdfpages`, `xparse`, `etoolbox`, `color`, `enumerate`, `comment`, `lipsum`, `framed`, `blindtext`, `calc`, `ifthen`, `xspace`, `todonotes`, `soul`, `authblk`, `orcidlink`, `contract`, `rsphrase`, `hpstatement` |
-| Additional audit inputs | `deslides`, `present`, `ibltext`, `presentation`, `syllabus`, `programsp`, `mathe`, `pbsifont` |
+| Project styles | `deslides`, `present`, `presentation`, `syllabus`, `mathe`, `pbsifont` |
+| Additional audit inputs | `ibltext`, `programsp` |
 
 The additional audit inputs come from the [document](../tests/fixtures/xelatex-3b/acceptance.json), [code](../tests/fixtures/xelatex-3e/acceptance.json) and [scientific](../tests/fixtures/xelatex-3f/acceptance.json) cases. An audit ID identifies a case even when its package was unavailable. The web list also indexes [package-sensitive names](../apps/web/latex/scientific-commands.mjs). These names flag potential changes to a symbol or macro. They confer no editing or rendering guarantee.
 
 ### Project packages
 
 In a project, open Modules → Packages → Load package → Project to choose a top-level `.sty` file. For an active package, Objects → Arguments can edit literal command calls and environment opening arguments when the project supplies an unambiguous static signature. The call retains its spelling, optional arguments and environment body. Edit the definition in the style file itself. Missing files, conditional definitions and ambiguous signatures stay in Source. A matching file name alone cannot establish what a package implements.
+
+Load options include flags from unconditional literal `\DeclareOption` and `\DeclareVoidOption` declarations before option processing. For the [Hefferon project style](https://gitlab.com/jim.hefferon/linear-algebra/-/raw/master/src/sty/pbsifont.sty) with its 2001/06/19 package header, choose On (`yes`), Off (`no`) or Default. Without an external definition the default is off. An existing `\pbsifont` definition takes precedence. Lineae only changes the option. It leaves external definitions and font selection to TeX.
+
+The following calls were edited in both engine profiles with the corresponding project styles. Each check changed the first argument, compared the editor source and exercised Undo and Redo. These examples identify the files used for the checks. Other versions can have different signatures.
+
+| Project style | Example | SHA-256 prefix of the style used |
+| --- | --- | --- |
+| [deslides](https://github.com/jirilebl/diffyqs/blob/master/slides/deslides.sty) | `\innprod{u}{v}` | `0ba4318a510c4d6b` |
+| [present](https://gitlab.com/jim.hefferon/linear-algebra/-/blob/master/src/sty/present.sty) | `\nearbyexample{item}` | `3c74e1a544325df4` |
+| [presentation](https://gitlab.com/jim.hefferon/toc/-/blob/master/src/slides/presentation.sty) | `\codeinline{abc}` | `4b1a244e7f729443` |
+| [syllabus](https://gitlab.com/jim.hefferon/linear-algebra/-/blob/master/src/syllabus/syllabus.sty) | `\header{Day}{Title}` | `448150b05016c561` |
+| mathe from [Analysis I](https://github.com/MartinThoma/LaTeX-examples/blob/master/documents/Analysis%20I/mathe.sty), [II](https://github.com/MartinThoma/LaTeX-examples/blob/master/documents/Analysis%20II/mathe.sty) and [III](https://github.com/MartinThoma/LaTeX-examples/blob/master/documents/Analysis%20III/mathe.sty) | `\folgtnach{a}` | `abff6164c42ee4dc`, `ab3cbfa4eb0b8103`, `877c21351092566b` |
 
 ### Package settings and definitions
 
