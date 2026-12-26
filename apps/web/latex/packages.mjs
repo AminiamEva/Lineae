@@ -1918,10 +1918,17 @@ export function resolveTheoremDeclarations(preamble,body){
   return declarations;
 }
 
-export function exportPreamble({ start, eol }, body, options) {
+export function exportPreamble({ start, eol, blocks }, body, options) {
   let preamble = start;
   const soulLoad=/(^|\r?\n)([ \t]*\\usepackage\s*(?:\[[^\]\r\n]*\])?\s*\{[^{}\r\n]*\bsoul\b[^{}\r\n]*\}[^\r\n]*)/;
-  for (const { name, beforeClass } of resolvePackages(start, body, options)) {
+  for (const { name, beforeClass, pattern } of resolvePackages(start, body, options)) {
+    // Editing prose in an imported document must not add font support
+    // for size declarations already present in its original source.
+    if (name === 'fix-cm' && blocks?.length) {
+      const sizes = new RegExp(pattern.source, 'g');
+      const existing = new Set(withoutComments(blocks.join('')).match(sizes));
+      if (existing.size && withoutComments(body).match(sizes).every(size => existing.has(size))) continue;
+    }
     if (beforeClass) {
       preamble = preamble.replace(/^([ \t]*\\documentclass)/m, '\\RequirePackage{' + name + '}' + eol + '$1');
     } else {
@@ -1947,8 +1954,9 @@ export function exportPreamble({ start, eol }, body, options) {
   return preamble;
 }
 
-export function exportDocument({ start, end, eol }, body, options) {
-  const preamble=exportPreamble({start,eol},body,options);
+export function exportDocument(parts, body, options) {
+  const { start, end, eol } = parts;
+  const preamble=exportPreamble(parts,body,options);
   const metadata = withoutComments(start);
   // titlepages is a collection of example title-page commands, not a
   // \maketitle provider. Its presence must not turn a \\title declaration into

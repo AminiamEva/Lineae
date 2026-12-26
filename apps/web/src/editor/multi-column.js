@@ -55,8 +55,8 @@ export function setColumnSelection(editor,count,starred) {
         const range=tr.doc.resolve(at+1).blockRange(tr.doc.resolve(at+node.nodeSize-1));
         if(!range)return false;
         tr.lift(range,0);
-        node.forEach((child,offset)=>{
-          if(child.type.name==='raw' && isColumnBreakSource(child.attrs.source)){
+        node.descendants((child,offset)=>{
+          if((child.type.name==='raw'||child.type.name==='rawInline') && isColumnBreakSource(child.attrs.source)){
             const pos=tr.mapping.map(at+1+offset);
             tr.delete(pos,pos+child.nodeSize);
           }
@@ -81,19 +81,52 @@ export function setColumnSelection(editor,count,starred) {
   return view.state.doc===tr.doc;
 }
 
-export function insertColumnBreak(editor) {
+export function splitColumnParagraph(editor,forced=false) {
   const {state,view}=editor;
   const {$from,empty}=state.selection;
   if(!empty||$from.depth!==2||$from.node(1).type.name!=='multiColumn'||$from.parent.type.name!=='paragraph')return false;
+  if(view.composing||(!forced&&$from.parentOffset&&$from.parentOffset<$from.parent.content.size))return false;
   const tr=closeHistory(state.tr).split($from.pos);
   const pos=$from.pos+1;
   if(!$from.parentOffset)tr.setNodeAttribute($from.before(),'blankLine',true);
   if($from.parentOffset===$from.parent.content.size)tr.setNodeAttribute(pos,'blankLine',true);
-  tr.insert(pos,state.schema.nodes.raw.create({source:'\\columnbreak'}));
-  tr.setSelection(TextSelection.create(tr.doc,pos+2));
+  if(forced)tr.insert(pos,state.schema.nodes.raw.create({source:'\\columnbreak'}));
+  tr.setSelection(TextSelection.create(tr.doc,pos+(forced?2:1)));
   view.dispatch(tr.scrollIntoView());
   view.focus();
   return view.state.doc===tr.doc;
+}
+
+export function insertColumnBreak(editor) {
+  return splitColumnParagraph(editor,true);
+}
+
+export function deleteColumnBreak(editor,direction) {
+  const {state,view}=editor;
+  const {$from,empty}=state.selection;
+  if(!empty||view.composing||$from.depth!==2||$from.node(1).type.name!=='multiColumn'||
+      $from.parent.type.name!=='paragraph')return false;
+  const adjacent=direction<0?$from.nodeBefore:$from.nodeAfter;
+  if(adjacent){
+    if(adjacent.type.name!=='rawInline'||!isColumnBreakSource(adjacent.attrs.source))return false;
+    const at=direction<0?$from.pos-adjacent.nodeSize:$from.pos;
+    const tr=closeHistory(state.tr).setMeta('lineae-columns',{
+      section:$from.index(0),paragraph:$from.index(1),inline:$from.index()-(direction<0?1:0),
+    });
+    view.dispatch(tr.delete(at,at+adjacent.nodeSize).scrollIntoView());
+    return true;
+  }
+  const section=$from.node(1);
+  const i=$from.index(1)+direction;
+  const marker=section.maybeChild(i);
+  if(marker?.type.name!=='raw'||!isColumnBreakSource(marker.attrs.source)||
+     section.maybeChild(i-1)?.type.name!=='paragraph'||section.maybeChild(i+1)?.type.name!=='paragraph')return false;
+  const at=direction<0?$from.before()-marker.nodeSize:$from.after();
+  const tr=closeHistory(state.tr).setMeta('lineae-columns',true);
+  tr.delete(at,at+marker.nodeSize).join(at);
+  tr.setSelection(TextSelection.create(tr.doc,at-1));
+  view.dispatch(tr.scrollIntoView());
+  return true;
 }
 
 const parseSource = element => {

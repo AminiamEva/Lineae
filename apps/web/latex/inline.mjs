@@ -393,10 +393,21 @@ function decorate(node, axes) {
 }
 
 const cjkEdge=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303f\uff01-\uff60]/u;
+// Only a comment attached to a visible run joins its continuation.
+// Paragraph-leading trivia and existing space runs (including in cells)
+// have their own editable source offsets.
+export function inlineCommentEnd(source,start,end){
+  if(start>0 && !/\s/.test(source[start-1]))while(/[ \t]/.test(source[end]))end++;
+  return end;
+}
+
+export function cjkJoin(left,right){
+  return cjkEdge.test(left.slice(-2).match(/.$/u)?.[0]??'') &&
+    cjkEdge.test(right.slice(0,2).match(/^./u)?.[0]??'');
+}
 export function cjkLineStart(text,start,end){
   while(start>0&&/[ \t]/.test(text[start-1]))start--;
-  return cjkEdge.test(text.slice(Math.max(0,start-2),start).match(/.$/u)?.[0]??'') &&
-    cjkEdge.test(text.slice(end,end+2).match(/^./u)?.[0]??'') ? start : -1;
+  return cjkJoin(text.slice(Math.max(0,start-2),start),text.slice(end,end+2)) ? start : -1;
 }
 
 export function ensureMathAt(source){
@@ -605,7 +616,10 @@ export function parseInline(source, depth = 0, options = {}) {
       }
 
       const comment = rest.match(/^%[^\r\n]*(?:\r\n|\r|\n)?/);
-      if (comment) { cursor += comment[0].length; continue; }
+      if (comment) {
+        cursor=inlineCommentEnd(source,cursor,cursor+comment[0].length);
+        continue;
+      }
 
       if(/^\\(?:mintinline|mint|lstinline)(?![A-Za-z@])/.test(rest)){
         const listing=inlineListingAt(rest);

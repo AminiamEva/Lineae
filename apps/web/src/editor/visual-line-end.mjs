@@ -14,10 +14,39 @@ export function clickedLineEndRect(view){
   const glyph=range.getBoundingClientRect();
   return glyph.height?{left:glyph.right,right:glyph.right,top:glyph.top,bottom:glyph.bottom}:null;
 }
-export function visualLineEnd(view,block,x,y){
+// A paragraph may continue in a different column on the same visual row.
+// Its layout box still occupies the original narrow, unpaginated galley.
+export function columnHit(view,section,target,x,y){
+  const run=target.closest('.pagination-line-shift');
+  if(run){
+    // The editor's block-based coordinate lookup can clamp a shifted
+    // inline to the very end of its paragraph. Prefer the native caret
+    // only when the actual hit run owns that text.
+    const doc=section.ownerDocument;
+    const caret=doc.caretPositionFromPoint?.(x,y)??doc.caretRangeFromPoint?.(x,y);
+    const node=caret?.offsetNode??caret?.startContainer;
+    if(node?.nodeType===Node.TEXT_NODE&&run.contains(node)){
+      return {endpoint:{node,offset:caret.offset??caret.startOffset}};
+    }
+  }
+  const rect=section.getBoundingClientRect(),count=Number(section.dataset.multicol);
+  const css=getComputedStyle(section);
+  const width=rect.width*parseFloat(css.getPropertyValue('--multicol-column-width'))/
+    parseFloat(css.getPropertyValue('--multicol-text-width'));
+  if(!(count>1&&width>0&&width<rect.width))return null;
+  const stride=(rect.width-width)/(count-1);
+  const left=rect.left+Math.floor((x-rect.left)/stride)*stride;
+  for(const block of section.querySelectorAll(':scope > p:has(.pagination-line-shift)')){
+    const end=visualLineEnd(view,block,x,y,{left,right:left+width});
+    if(end)return end;
+  }
+  return null;
+}
+
+export function visualLineEnd(view,block,x,y,column){
   if(!block?.isConnected)return null;
   const bounds=block.getBoundingClientRect();
-  if(y<bounds.top || y>bounds.bottom || x<bounds.left)return null;
+  if(!column && (y<bounds.top || y>bounds.bottom || x<bounds.left))return null;
   const start=view.posAtDOM(block,0),model=view.state.doc.resolve(start).parent;
   if(!model.isTextblock)return null;
   const doc=block.ownerDocument,range=doc.createRange();
@@ -36,8 +65,17 @@ export function visualLineEnd(view,block,x,y){
     if(text)range.selectNodeContents(node);else range.selectNode(node);
     for(const rect of range.getClientRects()){
       if(!rect.height || y<rect.top || y>rect.bottom)continue;
-      if(x>=rect.left && x<rect.right)return null;
-      right=Math.max(right,rect.right);
+      if(column && (rect.right<=column.left || rect.left>=column.right))continue;
+      let edge=rect.right;
+      if(column && text && x>=rect.left && x<edge && /\s$/.test(node.data)){
+        // Justification can extend a trailing space to the gutter even
+        // though the browser hits the section background at that point.
+        range.setEnd(node,node.data.trimEnd().length);
+        const ink=Array.from(range.getClientRects()).find(r=>r.top<=y&&y<=r.bottom);
+        edge=ink?.right??rect.left;
+      }
+      if(x>=rect.left && x<edge)return null;
+      right=Math.max(right,edge);
       last={node,text,rect};
     }
   }
