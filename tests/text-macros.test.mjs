@@ -7,6 +7,8 @@ import {serialize} from '../apps/web/src/editor/latex-codec.js';
 const tex=String.raw;
 const macroCommands=staticMacroCommands(tex`\newcommand{\important}[1]{\textbf{#1}}
 \def\hello#1{Hello, \important{#1}!}
+\def\swap#1#2{#2#1}
+\newcommand{\reversepair}[2]{#2#1}
 \newcommand{\pair}[2][A]{#1:#2}
 \newcommand{\brand}{Old}
 \renewcommand{\brand}{New}
@@ -33,6 +35,11 @@ test('one source atom owns the complete nested formatted expansion',()=>{
   const [hello]=previews('\\hello {World}');
   assert.equal(hello.label,'Hello, World!');
   assert.equal(hello.runs.find(run=>run.text==='World').marks[0].type,'bold');
+});
+
+test('undelimited parameters take one token each and leave following text alone',()=>{
+  const calls=previews('\\swap ab, \\reversepair 甲乙丙');
+  assert.deepEqual(calls.map(({source,label})=>[source,label]),[['\\swap ab','ba'],['\\reversepair 甲乙','乙甲']]);
 });
 
 test('optional arguments, redefinition, provide and empty groups preserve exact calls',()=>{
