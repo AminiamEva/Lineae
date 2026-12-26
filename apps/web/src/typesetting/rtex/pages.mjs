@@ -11,6 +11,18 @@ import {visiblePageWindow} from './page-window.mjs';
 import {cachedDrawingBox,matchObservedDrawingFonts,sameCachedDrawingItems} from './cached-drawings.mjs';
 import {indentStroke,markCenter} from '../../editor/paragraph-marks.mjs';
 
+function sourceLines(dl,lines){
+  // A source-only block uses only its owned rows. The page may also
+  // contain an unrelated PDF image or glyph missing from the live font.
+  const fonts={},images_info={};
+  for(const line of lines)for(const item of line.items??[]){
+    const id=item[1];
+    if(item[0]==='g' && Object.hasOwn(dl.fonts??{},id))fonts[id]=dl.fonts[id];
+    if(item[0]==='i' && Object.hasOwn(dl.images_info??{},id))images_info[id]=dl.images_info[id];
+  }
+  return {...dl,lines,other:[],fonts,images_info};
+}
+
 // Strict read-only full-page adapter. No browser font fallback or inferred
 // glyph positions: a page is shown only when all its resources are exact.
 export function installNativePages({host,previewEmptyRoots,getFont,getTypeOneFont,getRaster,paragraphIndent,onPaint,onFrame,onError,onMathHit,onImageHit,onDrawingHit,onReferenceHit,proseRanges,foldLabel,onExpandFile,canPresent,canWarmParagraph}) {
@@ -664,12 +676,20 @@ export function installNativePages({host,previewEmptyRoots,getFont,getTypeOneFon
   async function paintSourceLines(regions,current,scale){
     const attempt=generation;
     const prepared=new Map();
+    let unavailable;
     for(const [element,boxes] of regions){
       const canvases=[];
       for(const box of boxes){
         if(!current()||!element.isConnected)return;
-        const {dl,lines}=box;
-        await prepare(dl,attempt,current);
+        const {lines}=box;
+        const dl=sourceLines(box.dl,lines);
+        try{await prepare(dl,attempt,current);}
+        catch(error){
+          if(!current())return;
+          // Publish complete blocks together. Never show a partial fragment.
+          unavailable??=error;
+          break;
+        }
         if(!current())return;
         const width=(box.right-box.x)*dl.page_width*CSS_PER_SP,height=(box.bottom-box.y)*dl.page_height*CSS_PER_SP;
         const density=(window.devicePixelRatio||1)*scale;
@@ -684,6 +704,7 @@ export function installNativePages({host,previewEmptyRoots,getFont,getTypeOneFon
       }
       if(canvases.length===boxes.length)prepared.set(element,canvases);
     }
+    if(unavailable)console.warn('Source block proof unavailable',unavailable);
     return prepared;
   }
   return {paintSourceLines,paragraphLayout,blockAnchor,accept:stream.accept,resume:stream.resume,suspend:stream.reset,reset,attachOwners,bindPdfLayout,showCaret,showSelection,showFileBoundaries,showFoldedFiles,clearCaret,redraw,setZoom(value){if(zoom===value)return;clearCaret();zoom=value;showFileBoundaries(boundaries);showFoldedFiles(foldedRanges,false);if(pdfBacked)return;for(const entry of pages.values()){

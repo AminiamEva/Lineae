@@ -72,12 +72,18 @@ function installLineBreaks(editor) {
   }));
 }
 
-function nextGraphemePosition(editor, position) {
+function nextLinePosition(editor, position) {
   let point;
   try { point = editor.view.domAtPos(position); }
   catch { return position; }
   if (point.node.nodeType !== Node.TEXT_NODE) return position;
   const text = point.node.data;
+  // TeX consumes the entire space run before a visual break. A zero-size
+  // character rect inside it can already sit on the following baseline.
+  const glue=point.node.parentElement;
+  if(point.offset>0 && glue?.classList.contains('tex-word-glue') &&
+     glue.nextElementSibling?.classList.contains('tex-paragraph-break') && /^\s+$/.test(text))
+    return editor.view.posAtDOM(point.node,text.length);
   if (graphemeSegmenter) {
     for (const segment of graphemeSegmenter.segment(text)) {
       const end = segment.index + segment.segment.length;
@@ -245,7 +251,7 @@ function paragraphLines(editor, element, block, pageRect, zoom, measureAscent = 
       if (topAt(middle) > currentTop + advance) high = middle;
       else low = middle + 1;
     }
-    const position = nextGraphemePosition(editor, low);
+    const position = nextLinePosition(editor, low);
     const top = topAt(position);
     if (!Number.isFinite(top) || top <= currentTop + advance || top > bottom + 1) break;
     starts.push({ position, top });

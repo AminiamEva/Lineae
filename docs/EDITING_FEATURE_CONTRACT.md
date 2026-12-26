@@ -209,6 +209,11 @@ surface.
   sheet still matches. A uniform, converged shipout can also correct the
   outer paper dimensions of a one-sided class without changing its text
   block. Warm or stale results cannot resize the paper or force a page.
+- A sheet break follows the complete run of space characters consumed
+  at a line break. It never splits the run or edits its source.
+- Each source-only block requires all of its own fragments and resources.
+  When a newer converged layout cannot draw one block, its source remains
+  accessible while verified neighbouring blocks can still be displayed.
 - In an ordinary single-page article, the existing appendix spacing model
   applies to matching editable appendix paragraphs as well as retained Raw
   blocks. A skip too large for that model keeps the source accessible.
