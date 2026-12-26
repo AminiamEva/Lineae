@@ -3440,6 +3440,26 @@ function load(text, markSaved = true, preserveSourceHistory = false,
     if(content[0]?.type==='pageBreak')content.unshift({type:'paragraph'});
     if(content.at(-1)?.type==='pageBreak')content.push({type:'paragraph'});
     for(const block of content)identifyImportedBoxes(block);
+    // A live Source refresh can recreate an unchanged display. Retain its
+    // editing provenance only for a matching occurrence in this document.
+    // A newly opened file's gathered environments always belong to its author.
+    if(reconcile&&!markSaved){
+      const prior=[];
+      editor.state.doc.descendants(node=>{
+        if(node.type.name==='mathBlock')prior.push(node.attrs);
+      });
+      const displays=[];
+      function collect(block){
+        if(block.type==='mathBlock')displays.push(block.attrs);
+        else block.content?.forEach(collect);
+      }
+      content.forEach(collect);
+      if(prior.length===displays.length)displays.forEach((attrs,index)=>{
+        const old=prior[index];
+        if(old.splitDisplay&&old.latex===attrs.latex&&old.delimiter===(attrs.delimiter??null))
+          attrs.splitDisplay=true;
+      });
+    }
     target=editor.schema.nodeFromJSON({type:'doc',attrs,content:content.length?content:[{type:'paragraph'}]});
   }
   // A new file must not reuse MathLive node views from the previous document:

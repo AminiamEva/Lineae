@@ -636,7 +636,12 @@ edited.
   matrix/aligned row.
   In a plain display, Backspace at the start of a line or Delete at the end
   of the preceding line rejoins content split with Enter during editing.
-  Authored arrays retain their cell boundaries and empty-row deletion rules.
+  The caret lands at the join. Merging the last break also removes the
+  generated wrapper, even with an empty leading or trailing row. Ownership
+  follows the display through undo/redo, field rebuilds and a Source refresh
+  with unchanged displays. It is not serialized to TeX. Reopened gathered
+  environments and authored arrays retain their cell boundaries and
+  empty-row deletion rules.
 - A new inline formula applies its default style without duplicating a
   pending fence. Typing `[a]` or `|x|` produces one pair.
 - From prose, unmodified vertical arrows cross adjacent formula paragraphs

@@ -2228,7 +2228,11 @@ function mathBodyChanges(block,nodes) {
   // It has no source bytes and cannot invalidate an otherwise exact math edit.
   if(!nodes.slice(1).every((node,index)=>node.type==='paragraph'&&!node.content?.length&&
       JSON.stringify(node)===JSON.stringify(previous[index+1])))return null;
-  const before=previous[0],after=nodes[0];
+  const before=previous[0],current=nodes[0];
+  // Editing provenance travels in the same history step as the LaTeX.
+  // It has no bytes of its own and cannot authorize a change to other attrs.
+  const after=before.attrs.splitDisplay===current.attrs.splitDisplay ? current :
+    {...current,attrs:{...current.attrs,splitDisplay:before.attrs.splitDisplay}};
   if(before.attrs?.mathWrappers?.length){
     if(JSON.stringify({...after,attrs:{...after.attrs,latex:before.attrs.latex}})!==JSON.stringify(before))return null;
     return definitionMathBodyChanges(block,before,after);

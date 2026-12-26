@@ -284,6 +284,44 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
       await page.keyboard.press(mod+'+y');
       assert.equal((await state()).value,'ab');
     }
+    // An empty trailing line is still a break, not a one-row array.
+    for (const [at,key] of [[2,'Backspace'],[0,'Delete']]) {
+      await reset('ab');
+      await field.evaluate((f,at)=>{f.position=at;},at);
+      await page.keyboard.press('Enter');
+      if(key==='Delete')await page.keyboard.press('ArrowLeft');
+      await page.keyboard.press(key);
+      assert.equal((await state()).value,'ab','Merging the last break unwraps the display');
+      assert.equal((await state()).position,at);
+    }
+    await reset('');
+    for(const key of ['Enter','ArrowRight','Enter','Backspace','Backspace'])await page.keyboard.press(key);
+    assert.equal((await state()).value,'');
+    assert.equal((await state()).position,0);
+    await reset('abc');
+    await field.evaluate(f=>{f.position=1;});
+    for(const key of ['Enter','Enter','ArrowRight','Enter'])await page.keyboard.press(key);
+    assert.equal(normalized((await state()).value),'\\begin{gathered}a\\\\\\\\b\\\\c\\end{gathered}');
+    await page.keyboard.press('Backspace');
+    assert.equal(normalized((await state()).value),'\\begin{gathered}a\\\\\\\\bc\\end{gathered}');
+    await page.keyboard.press(mod+'+z');
+    await page.keyboard.press(mod+'+y');
+    await page.locator('[data-source-mode=source]').click();
+    await page.locator('[data-source-mode=body]').click();
+    await field.click();
+    await field.evaluate(f=>{
+      // Rebuilding MathLive loses the identity of every row.
+      const value=f.value;
+      f.setValue('',{silenceNotifications:true});
+      f.setValue(value,{silenceNotifications:true});
+      f.position=4;
+    });
+    await page.keyboard.press('Backspace');
+    assert.equal(normalized((await state()).value),'\\begin{gathered}a\\\\bc\\end{gathered}');
+    assert.equal((await state()).position,3);
+    await page.keyboard.press('Backspace');
+    assert.equal((await state()).value,'abc');
+    assert.equal((await state()).position,1);
     // Removing the middle row must not promote a cell boundary to the array.
     for (const backward of [false, true]) {
       await reset('\\begin{gathered}abc\\\\def\\\\ghi\\end{gathered}');

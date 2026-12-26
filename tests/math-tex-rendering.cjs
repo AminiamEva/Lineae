@@ -118,6 +118,22 @@ async function checkPlaceholders(page, engine, mod) {
 }
 
 async function checkTexMathRendering(page, mod) {
+  // XeLaTeX 10pt article + amsmath. \setbox0=\hbox{$...$}, then
+  // \wd0, \ht0 and \dp0. Inline and display differ at the inner surd.
+  const radicals = [
+    '\\sqrt{\\frac{\\sqrt[\\frac13]{\\frac15}}{2}}',
+    '\\sqrt{x}', '\\sqrt{\\sqrt{x}}', '\\sqrt[\\frac13]{\\frac15}',
+    '\\sqrt{\\sqrt{\\sqrt{x}}}',
+  ];
+  const pairs = radicals.map(x => 'Text $' + x + '$.\n\n\\[' + x + '\\]').join('\n\n');
+  const sample = documentSource([]).replace('\\end{document}', pairs + '\n\\end{document}');
+  await checkBoxes(await openFormulas(page, 'xelatex', sample, 10), 'Xe radical', [
+    [30.063,18.092,6.308], [32.367,27.059,9.342],
+    [14.049,8.003,2.397], [14.049,8.491,1.909],
+    [24.049,9.653,2.747], [24.049,13.629,4.771],
+    [19.411,12.350,6.050], [20.425,16.513,7.887],
+    [34.049,13.303,5.097], [34.049,17.767,6.633],
+  ]);
   const matrix = '\\begin{pmatrix} a_{11} & \\dfrac{b}{c} \\\\ \\sqrt{x} & d^k \\end{pmatrix}';
   const aligned = '\\begin{aligned}\\dfrac{a}{b}&=c\\\\\\dfrac{d}{e}&=f\\end{aligned}';
   for (const engine of ['xelatex', 'lualatex']) {
