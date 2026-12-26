@@ -1959,10 +1959,20 @@ function groupedProseChanges(block,before,after) {
   const options={colors:block.colors,environmentDefinitions:block.environmentDefinitions,
     engine:block.engine,documentClass:block.documentClass,macroCommands:block.macroCommands};
   const ranges=new Map();
-  const original=importBlocks(block.raw,options,(node,from,to,projection)=>ranges.set(node,{from,to,projection}));
+  const read=()=>importBlocks(block.raw,options,(node,from,to,projection)=>ranges.set(node,{from,to,projection}));
   const matches=(actual,expected)=>actual.length===expected.length &&
     actual.every((node,i)=>node.type===expected[i].type && sourceNodeKey(node)===sourceNodeKey(expected[i]));
-  if(!matches(original,before))return null;
+  let original=read();
+  // Fragment and template consumers can import blocks without class defaults.
+  // Infer the original mode only from an exact match of the entire group,
+  // then require the edited group to match in that same mode.
+  if(!matches(original,before)){
+    if(!/^ctex/.test(options.documentClass))return null;
+    options.documentClass=undefined;
+    ranges.clear();
+    original=read();
+    if(!matches(original,before))return null;
+  }
   const changes=[];
   for(const [i,node] of original.entries()){
     if(JSON.stringify(before[i])===JSON.stringify(after[i]))continue;

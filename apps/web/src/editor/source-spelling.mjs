@@ -12,7 +12,7 @@ export function proseSpelling(raw,target,children=[]) {
   const map=[0],comments=[],wrappers=[],protectedRanges=[];
   const atoms=children.filter(n=>n.type!=='text').map(serialize);
   if(atoms.some(a=>!a))return null;
-  let normalized='', nextAtom=0,match;
+  let normalized='', nextAtom=0,match,leading;
   const tokens=/\\(?:noindent|indent)(?![A-Za-z])(?:\{\}[ \t]*|[ \t]*(?:(?:\r\n?|\n)[ \t]*)?)|\\[A-Za-z]+|\\[\s\S]|%[^\r\n]*(?:\r\n?|\n|$)|(?:\r\n?|\n)[ \t]*|[^\\%{}$\r\n\u00a0§¶•…–—‘’“”®™©]+|[\s\S]/gu;
   while((match=tokens.exec(raw))){
     const {index}=match;
@@ -48,7 +48,10 @@ export function proseSpelling(raw,target,children=[]) {
     }else if(token[0]==='%' || /^[\r\n]/.test(token)){
       if(token[0]!=='%'){
         const start=cjkLineStart(raw,index,end);
-        if(start===-1||target[normalized.trimStart().length-(index-start)]===' '){
+        // Ignore only leading source trivia absent from the projection.
+        // A line ending after e.g. \smallskip may itself be visible glue.
+        if(start!==-1)leading??=normalized.search(/\S/)-target.search(/\S/);
+        if(start===-1||target[normalized.length-leading-(index-start)]===' '){
           normalized+=' ';
           map[normalized.length]=end;
           continue;
