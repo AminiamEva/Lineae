@@ -196,6 +196,10 @@ async function checkObjectEdit(page,sample,source){
   assert.equal(await input.inputValue(),value);
   await dialog.locator('.module-caption button').click();
   await checkPackageHistory(page,source,source.replace(sample.body,sample.body.replace(before,value)));
+  if(sample.name==='subcaption'){
+    const label=page.locator('[data-package-preview=figure] .package-subcaption');
+    assert.equal(await label.textContent(),'(a) Re\u00advised');
+  }
 }
 async function checkDerivative(page,source){
   const formula=page.locator('.ProseMirror math-field').first();

@@ -1,4 +1,7 @@
 import {packagePreview} from '../../latex/package-preview.mjs';
+import {inlinePackageConfiguration} from '../../latex/packages.mjs';
+import {resolveLanguageOptions} from '../typesetting/paragraph-parameters.mjs';
+import {englishHyphenation} from '../typesetting/english-hyphenation.mjs';
 import {lineNumberCommandAt,marginNoteCommandAt} from '../../latex/line-notes.mjs';
 import {structuredChanges} from './structured-changes.mjs';
 import {plainTableCells,tableCellRanges} from './native-text/table-cells.mjs';
@@ -117,6 +120,20 @@ function figurePreview(raw,options){
     ?preview:null;
 }
 
+function attachPackagePreview(node,options){
+  if(node.type!=='raw')return;
+  const preview=packagePreview(node.attrs.source,options);
+  if(!preview)return;
+  if(preview.subcaption){
+    // A subcaptionbox defaults to its object's natural width. Carry the
+    // paragraph engine's discretionary breaks only in the derived label.
+    const {preamble}=options.environmentDefinitions;
+    if(resolveLanguageOptions(preamble).hyphenation==='english'&&!inlinePackageConfiguration(preamble).hyphenat.none)
+      preview.subcaption=preview.subcaption.replace(/[A-Za-z]+/g,word=>englishHyphenation(word).join('\u00ad'));
+  }
+  node.attrs.packagePreview=preview;
+}
+
 // A visible text run need not have a writable TeX range. Keep the existing
 // rendering of such paragraphs, but expose the source editor from the start.
 // Containers, formula atoms and tables have their own partial edit maps.
@@ -127,11 +144,7 @@ export function importEditorBlocks(raw,options={}){
     if(preview)return [{type:'raw',attrs:{source:raw,preview}}];
   }
   const nodes=importBlocks(raw,{...options,isolateCommands});
-  if(nodes.length>1)for(const child of nodes){
-    if(child.type!=='raw')continue;
-    const view=packagePreview(child.attrs.source,options);
-    if(view)child.attrs.packagePreview=view;
-  }
+  if(nodes.length>1)for(const child of nodes)attachPackagePreview(child,options);
   const [node]=nodes;
   if(nodes.length!==1 || (!raw.includes('\\')&&!raw.includes('%')))return nodes;
   if(node.type==='raw'){
@@ -149,8 +162,7 @@ export function importEditorBlocks(raw,options={}){
     }
     const isolated=isolateCommands(text,options);
     if(isolated)return isolated;
-    const preview=packagePreview(node.attrs.source,options);
-    if(preview)node.attrs.packagePreview=preview;
+    attachPackagePreview(node,options);
     return nodes;
   }
   if(node.type!=='paragraph' || !node.content?.length)return nodes;

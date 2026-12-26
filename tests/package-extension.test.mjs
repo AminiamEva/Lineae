@@ -55,6 +55,19 @@ for(const engine of ['xelatex','lualatex'])test(engine+' · package views retain
   }
 });
 
+test('narrow subcaption text uses the document language without changing its source',()=>{
+  const sample=challenges.find(s=>s.name==='subcaption');
+  const body=sample.body.replace('Small','Revised');
+  for(const [before,label] of [['','Re\u00advised'],['\\usepackage[none]{hyphenat}','Revised'],
+    ['\\usepackage[francais]{babel}','Revised']]){
+    const {start}=parseDocument(documentFor({...sample,before,body}).source);
+    const engine='xelatex',env=loadEnvironmentDefinitions(start,{engine});
+    const [node]=importEditorBlocks(body,{engine,environmentDefinitions:env,macroCommands:staticMacroCommands(start,env)});
+    assert.equal(node.attrs.packagePreview.subcaption,label);
+    assert.equal(node.attrs.source,body);
+  }
+});
+
 test('ambiguous shapes and missing providers never acquire a package preview',()=>{
   const engine='xelatex';
   for(const [pkg,body,setup=''] of [
