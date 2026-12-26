@@ -77,6 +77,13 @@ adds no visible space. Editing at the join preserves the original line ending
 and indentation. A blank line, an explicit space command and a Latin word
 boundary retain their separate meanings.
 
+An attached comment joins its continuation, including consecutive indented
+comment lines. Typing before the next glyph preserves all intervening bytes.
+Clicking the first glyph after collapsed spaces in XeLaTeX places the caret
+after the entire source run. Balanced font declarations, acute accents and
+unmapped commented inline math keep their local source entry. Clicking and
+composing text on either side must edit that paragraph in reading order.
+
 For a static macro with ordinary undelimited parameters, each required
 argument can be a balanced group or one TeX token. Changing a single-token
 argument to longer text braces only the edited argument.
@@ -735,7 +742,9 @@ Controls:
   when every authored part verifies as numeric; mixed or unsupported content
   stays source-faithful Raw. Known raw macro/environment arguments (for example
   `\qty`/`\SI`) are edited through the macro-arguments dialog, which patches
-  only the selected argument.
+  only the selected argument. Applying unchanged fields preserves their original
+  line endings, including CRLF inside a comment. Default SI previews group
+  digits and apply each `\per` to the next unit with its prefix and power.
 - Unverified scientific display environments such as `mathenv` and
   `autobreak` stay Raw; executable or diagnostic packages such as `mathtext`,
   `mathe` and `pbsifont` retain their executable semantics as source-faithful
@@ -834,8 +843,9 @@ Controls:
   as a single source target. Never write expanded text back to TeX.
   An immediate assignment preview must include the matching read.
   For a default physics load and a literal ordered ordinary derivative
-  of single letters, appending a term in MathLive must preserve both
-  superscripts in the preview and the authored call in Source. Verify
+  of single letters (numeric or single-letter order), appending a term in
+  MathLive must preserve both superscripts in the preview and the authored call in Source. Appending an
+  inline term also preserves the original script braces and spacing. Verify
   undo, redo, saving and reopening after the object and formula edits.
   The [challenge matrix](PACKAGE_CHALLENGES.md) records the scope of
   argument editing separately from visible output and engine evidence.

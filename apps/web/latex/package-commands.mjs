@@ -115,9 +115,17 @@ const scientific=/^([+\-]?(?:\d+(?:\.\d*)?|\.\d+))(?:[eE]([+\-]?\d+))?$/;
 function numericString(value,latex=false){
   const parsed=scientific.exec(value.trim());
   if(!parsed)return null;
-  const [,coefficient,power]=parsed;
-  if(!power)return coefficient;
-  const exponent=power.replace(/^\+/,'');
+  const [,mantissa,power]=parsed;
+  const [integer,fraction='']=mantissa.replace(/^[+-]/,'').split('.');
+  const digits=integer.replace(/^0+/,'')||'0';
+  const space=latex?'\\,':'\u202f';
+  const sign=mantissa.startsWith('-')&&/[1-9]/.test(mantissa)?'-':'';
+  const first=digits.length%3||3;
+  const whole=digits.length<5?digits:digits.slice(0,first)+space+digits.slice(first).match(/\d{3}/g).join(space);
+  const decimal=fraction.length<5?fraction:fraction.match(/\d{1,3}/g).join(space);
+  const coefficient=sign+whole+(decimal?'.'+decimal:'');
+  if(!power||!/[1-9]/.test(power))return coefficient;
+  const exponent=(power.startsWith('-')?'-':'')+power.replace(/^[+-]?0*/,'');
   return coefficient+(latex?'\\times10^{'+exponent+'}':' × 10'+exponent.replace(/[-0-9]/g,digit=>'⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(digit)]));
 }
 
@@ -133,21 +141,21 @@ function unitString(value){
   if(/^[\w°Ωμ%/.·\s]+$/u.test(value.trim())&&value.trim())return value.trim();
   const parts=value.match(/\\[A-Za-z]+/g)??[];
   if(!parts.length||parts.join('')!==value.replace(/\s+/g,''))return null;
-  let prefix='',denominator=false;
-  const positive=[],negative=[];
+  let prefix='',per=false;
+  const units=[];
   for(const part of parts){
-    const command=part.slice(1),target=denominator?negative:positive;
-    if(command==='per'&&!denominator&&!prefix)denominator=true;
+    const command=part.slice(1);
+    if(command==='per'&&!per&&!prefix)per=true;
     else if(Object.hasOwn(siPrefixes,command)&&!prefix)prefix=siPrefixes[command];
     else if(Object.hasOwn(siSymbols,command)){
-      target.push(prefix+siSymbols[command]);prefix='';
-    }else if(!prefix&&target.length&&(command==='squared'||command==='cubed')){
-      target[target.length-1]+=command==='squared'?'²':'³';
+      units.push({symbol:prefix+siSymbols[command],per,power:''});
+      prefix='';per=false;
+    }else if(!per&&!prefix&&units.length&&!units.at(-1).power&&(command==='squared'||command==='cubed')){
+      units.at(-1).power=command==='squared'?'²':'³';
     }else return null;
   }
-  if(prefix||denominator&&!negative.length)return null;
-  return (positive.join('·')||'1')+(negative.length?'·'+negative.map(term=>
-    term.endsWith('²')?term.slice(0,-1)+'⁻²':term.endsWith('³')?term.slice(0,-1)+'⁻³':term+'⁻¹').join('·'):'');
+  if(prefix||per)return null;
+  return units.map(({symbol,per,power})=>symbol+(per?'⁻'+(power||'¹'):power)).join('·');
 }
 
 function reactionLabel(value){
@@ -197,7 +205,7 @@ const numericAlias=/\\lineaeNumericValue[A-Z]+(?![A-Za-z@])(?:\{\})?/g;
 // A single literal function and variable keep the exponent's attachment
 // unambiguous. Mixed partials and user-defined differential operators differ.
 export function orderedDerivative(latex,index){
-  return /^\\(?:dv|derivative)\[([1-9]\d?)\]\{([A-Za-z])\}\{([A-Za-z])\}/.exec(latex.slice(index));
+  return /^\\(?:dv|derivative)\[([1-9]\d?|[A-Za-z])\]\{([A-Za-z])\}\{([A-Za-z])\}/.exec(latex.slice(index));
 }
 
 function scientificCalls(latex,visit,{numbers,orders}){

@@ -394,6 +394,19 @@ function decorate(node, axes) {
 }
 
 const cjkEdge=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303f\uff01-\uff60]/u;
+// Only a comment attached to a visible run joins its continuation.
+// Indented comment-only lines belong to the same invisible source range.
+export function inlineCommentEnd(source,start,end){
+  if(start>0 && !/\s/.test(source[start-1])){
+    while(/[ \t]/.test(source[end]))end++;
+    while(source[end]==='%'){
+      const line=/^%[^\r\n]*(?:\r\n?|\n|$)[ \t]*/.exec(source.slice(end));
+      end+=line[0].length;
+    }
+  }
+  return end;
+}
+
 export function cjkLineStart(text,start,end){
   while(start>0&&/[ \t]/.test(text[start-1]))start--;
   return cjkEdge.test(text.slice(Math.max(0,start-2),start).match(/.$/u)?.[0]??'') &&
@@ -646,7 +659,16 @@ export function parseInline(source, depth = 0, options = {}) {
       }
 
       const comment = rest.match(/^%[^\r\n]*(?:\r\n|\r|\n)?/);
-      if (comment) { cursor += comment[0].length; continue; }
+      if (comment) { cursor=inlineCommentEnd(source,cursor,cursor+comment[0].length); continue; }
+      if(rest.startsWith("\\'")){
+        const accent=/^\\'(?:\{([a-zA-Z])\}|([a-zA-Z]))/.exec(rest);
+        if(accent){
+          const label=((accent[1]??accent[2])+'\u0301').normalize('NFC');
+          emit({rawInline:{source:accent[0],label}});
+          cursor+=accent[0].length;
+          continue;
+        }
+      }
 
       const verb=/^\\verb(\*)?([^A-Za-z\s])/u.exec(rest);
       if(verb){

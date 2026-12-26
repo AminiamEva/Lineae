@@ -36,7 +36,18 @@ function boldMacroUsers(definitions, alphabets) {
 }
 
 export function scientificMathSourceOnly(latex, {engine, environmentDefinitions} = {}, inline = false) {
-  if (engine !== 'xelatex' || !environmentDefinitions) return false;
+  if (!environmentDefinitions) return false;
+  // MathLive has no optional order argument. In either profile, only
+  // project a call whose complete ordered form can be restored.
+  if (/\\(?:dv|derivative)\s*\[/.test(latex) &&
+      environmentDefinitions.packages?.some(pkg=>pkg.name==='physics')) {
+    for (const token of sourceStructure(latex)) {
+      if (!['\\dv','\\derivative'].includes(token.value) ||
+          !/^\s*\[/.test(latex.slice(token.end)) || environmentDefinitions.commands.has(token.value.slice(1))) continue;
+      if (!inline || !environmentDefinitions.orderedDifferentials || !orderedDerivative(latex,token.index)) return true;
+    }
+  }
+  if (engine !== 'xelatex') return false;
   let context = scientificMathContexts.get(environmentDefinitions);
   if (!context) {
     const configuration = scientificPackageConfiguration(environmentDefinitions.preamble);

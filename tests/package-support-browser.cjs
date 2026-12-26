@@ -56,6 +56,90 @@ async function checkSource(page,expected){
   assert.equal((await lines.allTextContents()).join('\n'),expected);
   await page.locator('[data-source-mode=body]').click();
 }
+async function checkLocalEdits(page,engine,url){
+  await page.addInitScript(()=>{window.showSaveFilePicker=undefined;});
+  await openEngineReference(page,url,engine);
+  await setIndentOnSave(page,false);
+  const editor=page.locator('.ProseMirror[data-paragraph-profile]').first();
+  const open=async(name,text)=>{
+    await page.locator('#file').setInputFiles({name,mimeType:'text/plain',buffer:Buffer.from(text)});
+    await page.waitForFunction(file=>document.querySelector('.tex-filename')?.textContent===file,name);
+    await editor.getByText('Closing.',{exact:true}).click();
+    await page.evaluate(()=>document.fonts.ready);
+  };
+  const save=async expected=>{
+    const [download]=await Promise.all([page.waitForEvent('download'),page.keyboard.press('ControlOrMeta+s')]);
+    assert.equal(await readFile(await download.path(),'utf8'),expected);
+  };
+  const click=async(word,index=0)=>{
+    const point=await editor.evaluate((el,[word,index])=>{
+      const walk=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+      for(let n=walk.nextNode();n;n=walk.nextNode()){
+        const at=n.data.indexOf(word);
+        if(at<0)continue;
+        const range=document.createRange();
+        range.setStart(n,at+index);
+        range.setEnd(n,at+index+1);
+        const box=range.getBoundingClientRect();
+        if(box.width)return [box.left+box.width*.12,box.top+box.height*.5];
+      }
+    },[word,index]);
+    assert.ok(point,word);
+    await page.mouse.click(...point);
+  };
+  const original=[
+    '\\documentclass{article}','\\usepackage{siunitx}','\\newcommand{\\pair}[2]{#1 #2}',
+    '\\begin{document}','Start.','','Alpha {\\bfseries Hello} and {\\itshape World} end.','',
+    'Spaces abc   def.','','Join abc% one','  % two','  ghi.','',
+    'Pair \\pair{one% comment','  tail}{two}.','','Formula $a^{2} + b^{ 3 }$.','',
+    'Unit \\qty{5}{\\kilogram\\per\\metre\\second}.','','Closing.','\\end{document}','',
+  ].join('\r\n');
+  await open('review.tex',original);
+  const seen=await editor.innerText();
+  assert.ok(seen.includes('Alpha Hello and World end.'),seen);
+  assert.ok(seen.includes('Join abcghi.'),seen);
+  assert.ok(seen.includes('5 kg·m⁻¹·s'),seen);
+  await click('Alpha',2);
+  const ime=await page.context().newCDPSession(page);
+  await ime.send('Input.imeSetComposition',{text:'zhong',selectionStart:5,selectionEnd:5});
+  await ime.send('Input.insertText',{text:'中'});
+  await page.waitForFunction(()=>!document.querySelector('.ProseMirror[data-paragraph-profile]').editor.view.composing);
+  await ime.detach();
+  await save(original.replace('Alpha','Al中pha'));
+  await page.keyboard.press('ControlOrMeta+z');
+  await save(original);
+  for(const word of ['def','ghi']){
+    await click(word);
+    await page.keyboard.insertText('Z');
+    await save(original.replace(word,'Z'+word));
+    await page.keyboard.press('ControlOrMeta+z');
+    await save(original);
+  }
+  for(const change of [false,true]){
+    await editor.locator('[data-raw-inline]').filter({hasText:'tail'}).dblclick();
+    const dialog=page.locator('#macro-arguments[open]');
+    if(change)await dialog.locator('textarea').last().fill('next');
+    await dialog.locator('button[type=submit]').click();
+    await save(change?original.replace('{two}','{next}'):original);
+  }
+  await editor.getByText('Closing.',{exact:true}).click();
+  await page.keyboard.press('ControlOrMeta+z');
+  await save(original);
+  await editor.locator('math-field').first().click();
+  await page.keyboard.press('End');
+  await page.keyboard.insertText('+C');
+  await editor.getByText('Closing.',{exact:true}).click();
+  const revised=original.replace('3 }$','3 }+C$');
+  await save(revised);
+  await page.keyboard.press('ControlOrMeta+z');
+  await save(original);
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await save(revised);
+  await checkSource(page,revised.replaceAll('\r\n','\n'));
+  await open('reopened.tex',revised);
+  await save(revised);
+}
+
 async function editObject(page,section,row,values){
   await page.locator('button[data-group=modules]').click();
   await page.locator('#modules-panel [aria-controls=document-objects]').click();
@@ -674,6 +758,9 @@ async function checkColumnFootnotes(page,engine,url,sections=false,projectBreak=
       await run(page,engine,'http://127.0.0.1:'+server.address().port);
       await checkProjectArchive(page);
       await page.close();
+      const localPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
+      try{await checkLocalEdits(localPage,engine,'http://127.0.0.1:'+server.address().port);}
+      finally{await localPage.close();}
       const titlePage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
       try{await checkBodyTitle(titlePage,engine,'http://127.0.0.1:'+server.address().port);}
       finally{await titlePage.close();}

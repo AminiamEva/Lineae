@@ -1885,6 +1885,19 @@ export const PaperBehavior = Extension.create({
       }),
       new Plugin({
         props: {
+          handleClick(view, pos, event) {
+            // Chromium's native selection can stop after the first collapsed
+            // space even when posAtCoords hit the following glyph. Keep that
+            // glyph's source offset, without changing drag or shift selection.
+            if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey ||
+                !event.target.closest('.document-page[data-engine="xelatex"] p:not([data-tex-paragraph])')) return false;
+            const $pos = view.state.doc.resolve(pos);
+            if (!$pos.textOffset || !/[ \t]{2}$/.test($pos.nodeBefore.text) ||
+                !$pos.nodeAfter?.isText || /^\s/.test($pos.nodeAfter.text)) return false;
+            view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc,pos)).setMeta('pointer',true));
+            view.focus();
+            return true;
+          },
           handleKeyDown(view, event) {
             if (!event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.isComposing ||
                 !['PageUp', 'PageDown'].includes(event.key)) return false;

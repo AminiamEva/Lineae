@@ -599,7 +599,7 @@ const Raw = Node.create({
     const source=document.createElement('span');
     if(node.isInline)source.dataset.rawInlineLabel='';
     // Preserve the direct children used by the existing specialized renderers.
-    for(const child of [...dom.childNodes])if(child.nodeType===3){child.before(source);source.append(child);}
+    if(!projection)for(const child of [...dom.childNodes])if(child.nodeType===3){child.before(source);source.append(child);}
     if(node.isInline&&node.attrs.runs){
       const runs=Fragment.fromJSON(schema,node.attrs.runs);
       source.replaceChildren(DOMSerializer.fromSchema(schema).serializeFragment(runs));
@@ -677,7 +677,7 @@ const Raw = Node.create({
       if(!known)return false;
       const block=locate();
       if(!block)return false;
-      showMacroArguments({...known,commit:insert=>replaceRawBlock(block,insert)});
+      showMacroArguments({...known,block,commit:insert=>replaceRawBlock(block,insert)});
       return true;
     };
     dom.sourceBlockCommands=()=>dom.querySelector('[data-picture-editable]')?null:[

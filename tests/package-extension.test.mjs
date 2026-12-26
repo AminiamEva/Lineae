@@ -289,6 +289,48 @@ test('task columns and nested float fields keep comments, missing options, other
   assert.ok(next.records('task-settings')[0].fields[1].missing);
 });
 
+test('default SI previews scope per to the next unit and normalize literal digits without rounding',()=>{
+  const commands=staticMacroCommands('\\usepackage{siunitx}');
+  for(const [source,expected] of [
+    ['\\qty{5}{\\kilogram\\per\\metre\\second}','5 kg·m⁻¹·s'],
+    ['\\unit{\\per\\second}','s⁻¹'],
+    ['\\unit{\\metre\\per\\second\\squared\\ampere\\per\\milli\\second}','m·s⁻²·A·ms⁻¹'],
+    ['\\unit{\\metre\\per}',null],
+    ['\\qty[per-mode=symbol]{1}{\\metre\\per\\second}',null],
+    ['\\num{+0042.00}','42.00'],['\\num{-0}','0'],['\\num{1.00e0}','1.00'],
+    ['\\num{2e-03}','2 × 10⁻³'],['\\num{12345}','12 345'],
+    ['\\num{-.00}','0.00'],['\\num{.7}','0.7'],['\\num{1234.1234}','1234.1234'],
+    ['\\num{012345678901234567890.1234567}','12 345 678 901 234 567 890.123 456 7'],
+  ]){
+    const command=commands.get(/^\\(\w+)/.exec(source)[1]);
+    assert.equal(packageCommandLabel(command,commandArguments(source,command)),expected,source);
+  }
+  const setup=staticMacroCommands('\\usepackage{siunitx}\\sisetup{sticky-per}').get('unit');
+  assert.equal(packageCommandLabel(setup,commandArguments('\\unit{\\per\\metre\\second}',setup)),null);
+  const latex='\\num{+0012345.00e0}+\\num{2e-03}';
+  const projection=scientificFormulaProjection(latex);
+  assert.deepEqual(Object.values(projection.macros).map(m=>m.def),['12\\,345.00','2\\times10^{-3}']);
+  assert.equal(projection.restore(projection.project(latex)),latex);
+});
+
+test('balanced font previews, accents and commented math protect just their own source',()=>{
+  for(const [source,label] of [
+    ['{\\bfseries Hello}','Hello'],['{\\textbf{Hello}}','Hello'],['{\\large Hello}','Hello'],
+    ["\\'e",'é'],["\\'{E}",'É'],['$a+b % keep\r\n +c$','$a+b % keep\r\n +c$'],
+  ]){
+    const text='Alpha '+source+' end.';
+    const [paragraph]=importEditorBlocks(text);
+    assert.equal(paragraph.type,'paragraph',text);
+    const [before,atom,after]=paragraph.content;
+    assert.equal(before.text,'Alpha ');
+    assert.equal(atom.type,'rawInline');
+    assert.equal(atom.attrs.source,source);
+    assert.equal(atom.attrs.label,label);
+    assert.equal(after.text,' end.');
+    assert.equal(serialize(paragraph).trimEnd(),text);
+  }
+});
+
 test('only unambiguous literal ordered derivatives receive a reversible MathLive projection',()=>{
   const latex='\\dv[2]{f}{x} + \\derivative[3]{g}{t}';
   const preview=scientificFormulaProjection(latex,{orders:true});
@@ -299,6 +341,17 @@ test('only unambiguous literal ordered derivatives receive a reversible MathLive
     const environmentDefinitions=loadEnvironmentDefinitions(load);
     const [node]=importEditorBlocks('$'+latex+'$',{engine:'xelatex',environmentDefinitions});
     assert.equal(node.content?.[0]?.type==='math',load==='\\usepackage{physics}',load);
+  }
+  for(const engine of ['xelatex','lualatex']){
+    const environmentDefinitions=loadEnvironmentDefinitions('\\usepackage{physics}');
+    const order='\\dv[n]{f}{x}';
+    const [node]=importEditorBlocks('$'+order+'$',{engine,environmentDefinitions});
+    assert.equal(node.content[0].type,'math');
+    const symbolic=scientificFormulaProjection(order,{orders:true});
+    assert.equal(Object.values(symbolic.macros)[0].def,'\\frac{\\mathrm{d}^{n}f}{\\mathrm{d}x^{n}}');
+    assert.equal(symbolic.restore(symbolic.project(order)+'+C'),order+'+C');
+    const [unsupported]=importEditorBlocks('Left $\\dv[\\order]{f}{x}$ right.',{engine,environmentDefinitions});
+    assert.equal(unsupported.content[1].type,'rawInline');
   }
   assert.equal(scientificFormulaProjection('\\dv[\\order]{f}{x}',{orders:true}),null);
 });
