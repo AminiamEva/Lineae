@@ -12,6 +12,7 @@ import {commandArguments,editCommandArguments} from '../apps/web/latex/command-s
 import {extensionCatalog,extensionCommands,extensionEnvironments,extensionPresets} from '../apps/web/latex/package-extension.mjs';
 import {nativeAttachedSnapshot} from '../apps/web/src/typesetting/rtex/project-snapshot.mjs';
 import {projectDependencies} from '../apps/web/src/project/resource-references.mjs';
+import {challenges} from './fixtures/package-challenges.mjs';
 import {specimens,attachments,documentFor} from './fixtures/package-extension.mjs';
 
 const manager=configurationModules.find(d=>d.id==='package-manager');
@@ -22,6 +23,22 @@ test('each additional chooser entry has an editing surface and an authored examp
   assert.deepEqual(names(specimens),Object.keys({...extensionCommands,...extensionEnvironments,...extensionPresets}).sort());
   assert.equal(new Set(names(packageCatalog)).size,packageCatalog.length);
   for(const {name} of specimens)assert.ok(packageCatalog.some(p=>p.name===name));
+});
+
+test('package challenges cover the chooser and preserve the main file and chapter source',()=>{
+  assert.deepEqual(names(challenges),names(packageCatalog));
+  for(const sample of challenges){
+    assert.ok(sample.limit&&sample.expected&&sample.body,sample.name);
+    for(const project of [false,true]){
+      const {source,content}=documentFor(sample,project);
+      const doc=parseDocument(source);
+      assert.equal(exportDocument(doc,doc.blocks.join('')),source,sample.name);
+      if(project){
+        const chapter=parseDocument(content,{fragment:true});
+        assert.equal(chapter.start+chapter.blocks.join('')+chapter.end,content,sample.name);
+      }
+    }
+  }
 });
 
 for(const sample of specimens)test(sample.name+' · module edits, single file and CRLF project',async()=>{
@@ -100,6 +117,8 @@ test('nested imports resolve from the imported directory and literal readers do 
 \import{part/}{one}
 \iffalse\import{part/}{unused}\fi
 \listinginput[2]{5}{literal.tex}
+\DTLread[name=new,format=csv]{new.csv}
+\DTLloadrawdb{raw}{raw.csv}
 \DTLloaddb[keys={a,b}]{db}{scores.csv}
 \end{document}`;
   const files={
@@ -107,10 +126,12 @@ test('nested imports resolve from the imported directory and literal readers do 
     'part/more/two.tex':'\\subimport{./}{two}',
     'part/other.tex':'Keep me',
     'literal.tex':'\\input{unused}\r\n',
+    'new.csv':'id,name\r\n1,A\r\n',
+    'raw.csv':'x,y\r\n1,2\r\n',
     'scores.csv':'1,2\r\n',
   };
-  assert.deepEqual(projectDependencies(source),['part/one.tex','literal.tex','scores.csv']);
-  assert.deepEqual(projectDependencies('\\import{../}{outside}\\import{\\variable}{child}\\DTLloaddb{x}{#1}'),[]);
+  assert.deepEqual(projectDependencies(source),['part/one.tex','literal.tex','new.csv','raw.csv','scores.csv']);
+  assert.deepEqual(projectDependencies('\\import{../}{outside}\\import{\\variable}{child}\\DTLloaddb{x}{#1}\\DTLread{#2}\\DTLloadrawdb{x}{\\macro}'),[]);
   for(const engine of ['xelatex','lualatex']){
     const snapshot=await nativeAttachedSnapshot(source,Object.entries({...files,'unused.tex':'No','other.tex':'No'}).map(
       ([path,text])=>[path,new File([text],path)]),{engine});
@@ -121,6 +142,10 @@ test('nested imports resolve from the imported directory and literal readers do 
 
 test('inline labels only display results for literal, printable arguments',()=>{
   const commands=staticMacroCommands('\\usepackage{alphalph,textcase,xstring}');
+  for(const name of ['StrLeft','StrRight','StrGobbleLeft','StrGobbleRight','StrLen']){
+    const source='\\'+name+'*{Blue}'+(name==='StrLen'?'':'{2}');
+    assert.equal(commandArguments(source,commands.get(name)),null,source);
+  }
   for(const [source,expected] of [
     ['\\AlphAlph{27}','AA'],['\\alphalph{52}','az'],['\\alphalph{\\value{section}}',null],
     ['\\MakeTextUppercase{abc}','ABC'],['\\MakeTextLowercase{A{B}}',null],

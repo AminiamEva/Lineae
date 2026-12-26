@@ -12,6 +12,8 @@ Modules → Packages can load each named package and edit its literal options. T
 
 ## Evidence
 
+See the [package audit](PACKAGE_CHALLENGES.md) for combination cases, observed source fallbacks and unverified behavior. The `\DTLread` form requires datatool 3. The five listed xstring commands have no star modifier.
+
 [Authored examples](../tests/fixtures/package-extension.mjs) give the body, options, prerequisites and expected PDF text per row. The last column records an explicit prerequisite or attachment in those examples. The engines also require the transitive packages and font files installed by the TeX distribution. These examples use article. They do not cover every class, option or dependency version.
 
 - `node --test tests/package-extension.test.mjs` checks registration, grouped loads, exact LF and CRLF round trips, provider conflicts, argument splices, inline labels and native attachment bytes. Signature checks use synthetic arguments and do not run TeX.
@@ -36,7 +38,7 @@ Modules → Packages can load each named package and edit its literal options. T
 | `chngcntr` | `\counterwithin s m m`, `\counterwithout s m m` | `\counterwithin`, `\counterwithout` | — |
 | `collectbox` | `\collectbox o m o m` | — | — |
 | `contour` | `\contour o m m`, `\contourlength m` | `\contourlength` | `\usepackage{color}` |
-| `datatool` | `\DTLloaddb o m m`, `\DTLrowcount m` | — | `data.csv` |
+| `datatool` | `\DTLread o m`, `\DTLloadrawdb o m m`, `\DTLloaddb o m m`, `\DTLrowcount m` | — | `data.csv` |
 | `datetime` | `\formatdate m m m`, `\formattime m m m` | — | — |
 | `datetime2` | `\DTMdate m`, `\DTMtime m`, `\DTMsavedate m m`, `\DTMusedate m`, `\DTMdisplaydate m m m m` | `\DTMsavedate` | — |
 | `dirtree` | `\dirtree m` | — | — |
@@ -119,6 +121,6 @@ Modules → Packages can load each named package and edit its literal options. T
 | `xfp` | `\fpeval m`, `\inteval m` | — | — |
 | `xifthen` | `\ifthenelse m m m` | — | — |
 | `xsim` | `\begin{exercise} o` | — | — |
-| `xstring` | `\StrLeft s m m o`, `\StrRight s m m o`, `\StrGobbleLeft s m m o`, `\StrGobbleRight s m m o`, `\StrLen s m o` | — | — |
+| `xstring` | `\StrLeft m m o`, `\StrRight m m o`, `\StrGobbleLeft m m o`, `\StrGobbleRight m m o`, `\StrLen m o` | — | — |
 | `zref-savepos` | `\zsavepos m`, `\zposx m`, `\zposy m` | — | — |
 | `zref-user` | `\zref o m`, `\zlabel m` | — | — |

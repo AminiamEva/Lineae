@@ -823,9 +823,15 @@ Controls:
   locally overridden calls must not inherit a built-in argument signature.
   Literal xstring results can be shown inline. A result assignment or a
   token list with control sequences must keep the source accessible.
+  The five xstring length and slicing commands take no star. Preserve a
+  literal star as TeX input and never treat it as a modifier.
+  The [challenge matrix](PACKAGE_CHALLENGES.md) records the scope of
+  argument editing separately from visible output and engine evidence.
 - Preserve the existing zref-user provider and avoid adding a second title
   when the original title can be in a child file. The native snapshot and
   downloaded ZIP must retain imported TeX, CSV data and literal code bytes.
+  For datatool, keep the literal file in `\DTLread[options]{file}` (v3),
+  `\DTLloadrawdb[options]{name}{file}` and `\DTLloaddb[options]{name}{file}`.
 - Diagram manager fields patch only the selected TeX argument for axis data
   points, tikz-cd nodes and chemfig atoms; algorithm manager fields patch only
   the selected algorithmic condition/state. The macro-arguments dialog edits

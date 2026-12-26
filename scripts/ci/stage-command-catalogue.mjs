@@ -1,6 +1,10 @@
 import {readFileSync, writeFileSync} from 'node:fs';
+import {isDeepStrictEqual} from 'node:util';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {packageCatalog} from '../../apps/web/latex/document-modules.mjs';
+import {staticArgumentEnvironment, staticMacroCommands} from '../../apps/web/latex/environment-definitions.mjs';
+import {extensionEnvironments, extensionPresets, extensionSettings} from '../../apps/web/latex/package-extension.mjs';
 import {citationCommandSignatures} from '../../apps/web/latex/reference-commands.mjs';
 import {acronymCommandSignatures} from '../../apps/web/latex/acronyms.mjs';
 import {glossaryCommandSignatures} from '../../apps/web/latex/glossaries.mjs';
@@ -192,11 +196,82 @@ const engineSpecific = [
   })),
 ];
 
+// Keep the editor registry out of the public browser bundle. A package load,
+// an argument field and a tested engine result have different scopes.
+function addPackageForms(entries) {
+  const indexed = new Map(entries.map(item => [item.syntax, item]));
+  for (const {name} of packageCatalog) {
+    const syntax = use(name);
+    let pkg = indexed.get(syntax);
+    if (!pkg) {
+      pkg = entry(syntax, 'partial', null, {
+        category: 'document',
+        ...(name === 'xeCJK' && {onlyEngine: 'xelatex'}),
+        en: 'Edit the load and literal options. Other forms may require Source.',
+        zh: '可编辑加载声明及字面选项。其他写法可能需要进入源码。',
+      });
+      entries.push(pkg);
+    }
+    pkg.status = 'partial';
+    pkg.provider = 'Modules › Packages';
+    pkg.related ??= [];
+    for (const [key, [zh, en], value] of extensionPresets[name] ?? []) {
+      pkg.parameters ??= [];
+      pkg.parameters.push(parameter('[' + (value === undefined ? key : key + '=' + value) + ']',
+        'editable', {zh, en}));
+    }
+    const commands = staticMacroCommands(use(name));
+    const forms = [...commands.values(), ...Object.keys(extensionEnvironments[name] ?? {})
+      .map(key => staticArgumentEnvironment(use(name), key))];
+    for (const form of forms) {
+      if (form?.package !== name) continue;
+      const key = form.name;
+      const environment = form.kind === 'environment';
+      const syntax = environment ? env(key) : cmd(key);
+      pkg.related.push(key);
+      const args = form.slots.map(({kind, label: [zh, en]}) =>
+        parameter({s: '*', o: '[…]', m: '{…}'}[kind], 'editable', {zh, en}));
+      const existing = indexed.get(syntax);
+      if (existing) {
+        // footnote and footnotehyper provide the same declaration.
+        if (!existing.packages || !isDeepStrictEqual(existing.parameters, args))
+          throw new Error('Ambiguous package command ' + syntax);
+        if (!existing.packages.includes(name)) existing.packages.push(name);
+        continue;
+      }
+      const setup = extensionSettings[name]?.includes(key);
+      const row = entry(syntax, 'fields', args, {
+        category: 'document', packages: [name],
+        ...(setup && {provider: 'Modules › Packages'}),
+        en: environment ? 'Opening arguments of an isolated environment only. The body stays in Source.'
+          : setup ? 'Fields in an existing literal preamble declaration. Omitted options stay absent.'
+          : 'Argument fields for an isolated literal call. Nested calls and rendering depend on context.',
+        zh: environment ? '仅编辑独立环境的起始参数，环境正文保留在源码中。'
+          : setup ? '编辑导言区已有直接声明的字段，保留省略的选项。'
+          : '可编辑独立调用的字面参数。嵌套调用及渲染取决于上下文。',
+      });
+      if (name === 'xstring') {
+        row.en = 'No star modifier. Only literal alphanumeric strings and decimal lengths have inline results. Assignments stay in Source.';
+        row.zh = '无星号修饰。仅预览由英文字母、数字和十进制长度构成的直接调用。结果赋值保留源码。';
+      } else if (key === 'DTLread') {
+        row.en = 'Requires datatool 3. Project export follows literal filenames only.';
+        row.zh = '需要 datatool 3。工程导出仅追踪字面文件名。';
+      } else if (key === 'tasks') {
+        row.en = 'Opening options only. Edit the parenthesized column count in Source.';
+        row.zh = '仅提供环境起始选项字段。圆括号中的列数请在源码中编辑。';
+      }
+      indexed.set(syntax, row);
+      entries.push(row);
+    }
+  }
+  return entries;
+}
+
 export function commandCatalogueSupplement() {
-  return [
+  return addPackageForms([
     ...matrixPackages(), ...matrixEnvironments(), ...citations(),
-    ...acronymsAndGlossaries(), ...otherCommands, ...engineSpecific,
-  ];
+    ...acronymsAndGlossaries(), ...otherCommands, ...structuredClone(engineSpecific),
+  ]);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

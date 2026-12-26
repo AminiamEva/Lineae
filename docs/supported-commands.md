@@ -2,6 +2,12 @@
 
 Type a backslash in Document view to find editing commands, or inside an equation to find mathematical templates. In Source view, completion inserts LaTeX code ready to fill in. The same command name may perform different actions depending on where it is entered.
 
+## Package coverage
+
+The [package audit](PACKAGE_CHALLENGES.md) gives a test case and a remaining question for each of 180 chooser entries. The [signature table](PACKAGE_EXTENSION.md) lists additional argument fields and preamble controls. No package in that audit has complete syntax coverage.
+
+In the searchable list, paste a load such as `\RequirePackage{xstring,import}` to find both packages. Paste `\import{part/}{chapter}` to find the command. **Package · incomplete** means you can edit a load. **Argument fields** describes the listed arguments when an isolated call has an unambiguous owner. Inside a table, float or formula, the enclosing editor can take precedence. Neither label certifies preview fidelity or engine output.
+
 ## Document editing
 
 | Task | Example commands | Result |
@@ -112,7 +118,3 @@ The following label, reference and link commands have dedicated argument parsing
 - **Links** `\href` `\url` `\hyperref` `\hyperlink` `\hypertarget`
 
 Custom commands and environments without visual editing controls can be edited in Source view. LuaLaTeX proofing and PDF export use the project's packages, fonts and external files. Check the browser editing view and compiled output separately.
-
-## Further package interfaces
-
-The [additional package table](PACKAGE_EXTENSION.md) lists literal command and environment signatures, preamble fields, option presets and example dependencies. Use Modules → Packages to change a declaration. Double-click an isolated command to edit its arguments. Other forms remain available in Source view.

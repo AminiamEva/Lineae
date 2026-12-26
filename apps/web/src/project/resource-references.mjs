@@ -7,7 +7,8 @@ import {group,trivia} from '../../latex/tblr.mjs';
 import {parseGraphicsPathArgument,referenceFilePath,referenceFilePaths} from './reference-paths.mjs';
 
 const imports=new Set(['import','inputfrom','includefrom','subimport','subinputfrom','subincludefrom']);
-const literalInputs=new Set(['verbatimtabinput','listinginput','DTLloaddb','inputminted','lstinputlisting','VerbatimInput','BVerbatimInput','LVerbatimInput','tcbinputlisting']);
+const databaseInputs=new Set(['DTLloaddb','DTLloadrawdb']);
+const literalInputs=new Set(['verbatimtabinput','listinginput','DTLread',...databaseInputs,'inputminted','lstinputlisting','VerbatimInput','BVerbatimInput','LVerbatimInput','tcbinputlisting']);
 const resourceCommands=new Set(['includegraphics','addbibresource','bibliography','input','include',
   'includepdf','includepdfmerge','includesvg','includeinkscape','externaldocument',
   ...literalInputs,...imports,'pgfplotstableread','pgfplotstabletypeset','addplot','addplot3']);
@@ -69,9 +70,9 @@ export function* projectResourceReferences(authored,assets,importRoot='') {
       if(path)yield {...reference,path,importRoot:root};
       continue;
     }
-    const second=command==='inputminted'||command==='listinginput'||command==='DTLloaddb';
+    const second=command==='inputminted'||command==='listinginput'||databaseInputs.has(command);
     const value=second&&first?group(source,trivia(source,first.end)):first;
-    if(second&&value?.value.includes('#'))continue;
+    if((second||command==='DTLread')&&value?.value.includes('#'))continue;
     if(!value||/[{}\\%\r\n]/.test(value.value))continue;
     if((plot||command==='pgfplotstableread'||command==='pgfplotstabletypeset')&&!/\.[A-Za-z0-9]+$/.test(value.value.trim()))continue;
     const names=command==='bibliography'?value.value.split(','):[value.value];

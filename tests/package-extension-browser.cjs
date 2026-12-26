@@ -58,9 +58,20 @@ async function checkArguments(page){
   assert.equal(await atom.innerText(),'Brav');
   await checkSource(page,source.replace('{3}','{4}'));
 }
-async function check(page,sample,documentFor){
+async function check(page,sample,documentFor,audit){
   const {source}=documentFor(sample);
   await open(page,sample.name+'.tex',source);
+  if(audit){
+    const markers=await page.locator('.ProseMirror[data-paragraph-profile]').first().evaluate(editor=>{
+      const raw=[...editor.querySelectorAll('[data-raw]')];
+      return [
+        raw.some(el=>el.innerText.includes('\\'))?'raw text':raw.length?'raw':'',
+        editor.querySelector('[data-raw-inline]')?'inline':'',
+        editor.querySelector('math-field')?'math':'',
+      ].filter(Boolean);
+    });
+    console.log('DOM',sample.name,markers.join(', ')||'other');
+  }
   const para=page.locator('.ProseMirror p').filter({hasText:'Lead text.'}).first();
   await para.click();
   await page.keyboard.press(process.platform==='darwin'?'Meta+ArrowRight':'End');
@@ -84,6 +95,12 @@ async function check(page,sample,documentFor){
 
 (async()=>{
   const {specimens,documentFor}=await import('./fixtures/package-extension.mjs');
+  const args=process.argv.slice(2);
+  const audit=args[0]==='--challenges';
+  if(audit)args.shift();
+  const cases=audit?(await import('./fixtures/package-challenges.mjs')).challenges:specimens;
+  const selected=cases.filter(p=>!args.length||args.includes(p.name));
+  assert.ok(selected.length,'No matching package specimens');
   const server=createXeReferenceServer();
   await new Promise(done=>server.listen(0,'127.0.0.1',done));
   const url='http://127.0.0.1:'+server.address().port;
@@ -101,10 +118,9 @@ async function check(page,sample,documentFor){
       await setIndentOnSave(page,false);
       await checkSettings(page,specimens);
       await checkArguments(page);
-      for(const sample of specimens){
-        if(process.argv.length>2&&!process.argv.slice(2).includes(sample.name))continue;
+      for(const sample of selected){
         console.log(engine,sample.name);
-        try{await check(page,sample,documentFor);}
+        try{await check(page,sample,documentFor,audit);}
         catch(error){
           console.error('FAIL',engine,sample.name,error);
           process.exitCode=1;

@@ -188,6 +188,8 @@ async function checkProjectArchive(page){
     '',
     '\\input{section/drawing}',
     '\\import{part/}{chapter}',
+    '\\DTLread[name=modern,format=csv]{data/modern.csv}',
+    '\\DTLloadrawdb{raw}{data/raw.csv}',
     '\\DTLloaddb{scores}{data/scores.csv}',
     '\\verbatimtabinput[4]{code/example.tex}',
     '\\iffalse\\tcbinputlisting{listing file={unreachable.txt}}',
@@ -199,6 +201,8 @@ async function checkProjectArchive(page){
   const expected=new Map([
     ['part/chapter.tex','\\subimport{notes/}{detail}\r\n'],
     ['part/notes/detail.tex','Details\r\n'],
+    ['data/modern.csv','id,value\r\n2,43\r\n'],
+    ['data/raw.csv','id,value\r\n3,44\r\n'],
     ['data/scores.csv','id,value\r\n1,42\r\n'],
     ['code/example.tex','\\input{literal-only}\r\n'],
     ['section/drawing.tex','\\includesvg[inkscape=false]{diagram}\n'],

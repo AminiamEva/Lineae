@@ -20,7 +20,7 @@ const branch=['m m',['草稿内容','Draft content'],['终稿内容','Final cont
 const element=['o m',['分隔符','Separator'],text];
 const path=['s m m',['仅指定目录','Restrict search'],['目录','Directory'],file];
 const year=['年','Year'],month=['月','Month'],day=['日','Day'];
-const stringPart=['s m m o',['忽略类别码','Ignore category codes'],text,['字符数','Characters'],['结果命令','Result command']];
+const stringPart=['m m o',text,['字符数','Characters'],['结果命令','Result command']];
 const date=['m m m',day,month,year],iso=['m',['日期','Date']];
 const columns=['m',['列格式','Column specification']];
 const scale=['缩放比例','Scale'],oldstyle=['旧式数字','Old-style figures'];
@@ -39,7 +39,7 @@ export const extensionCommands={
   textcase:{MakeTextUppercase:one,MakeTextLowercase:one,NoCaseChange:one},
   mfirstuc:{makefirstuc:one,xmakefirstuc:one,emakefirstuc:one,capitalisewords:one},
   xstring:{StrLeft:stringPart,StrRight:stringPart,StrGobbleLeft:stringPart,StrGobbleRight:stringPart,
-    StrLen:['s m o',stringPart[1],text,stringPart[4]]},
+    StrLen:['m o',text,stringPart[3]]},
   xfp:{fpeval:['m',expression],inteval:['m',expression]},
   fp:{FPeval:['m m',['结果命令','Result command'],expression],FPprint:['m',number]},
   calculator:{MULTIPLY:arithmetic,ADD:arithmetic,SUBTRACT:arithmetic,DIVIDE:arithmetic},
@@ -76,7 +76,8 @@ export const extensionCommands={
   keyval:{setkeys:['m m',['键族','Family'],options]},
   'tikz-3dplot':{tdplotsetmaincoords:['m m',['极角','Polar angle'],['方位角','Azimuth']]},
   pgfplotstable:{pgfplotstabletypeset:['o m',options,['表格数据','Table data']]},
-  datatool:{DTLloaddb:['o m m',options,['数据库','Database'],file],DTLrowcount:['m',['数据库','Database']]},
+  datatool:{DTLread:['o m',options,file],DTLloadrawdb:['o m m',options,['数据库','Database'],file],
+    DTLloaddb:['o m m',options,['数据库','Database'],file],DTLrowcount:['m',['数据库','Database']]},
   import:{import:path,subimport:path,inputfrom:path,subinputfrom:path,includefrom:path,subincludefrom:path},
   moreverb:{verbatimtabinput:['o m',['制表宽度','Tab size'],file],listinginput:['o m m',['间隔','Interval'],['起始行','First line'],file]},
   subfig:{subfloat:sub},subfigure:{subfigure:sub,subtable:sub},
@@ -190,11 +191,11 @@ export function extensionLabel(command,{slots}){
     if(command.name==='MakeTextLowercase')return first.toLowerCase();
   }
   if(command.package!=='xstring'||slots.at(-1).present)return null;
-  const word=slots[1].value;
+  const word=first;
   if(!/^[a-zA-Z0-9]+$/.test(word))return null;
   if(command.name==='StrLen')return String(word.length);
-  if(!/^[1-9][0-9]{0,8}$/.test(slots[2].value))return null;
-  const size=Number(slots[2].value);
+  if(!/^[1-9][0-9]{0,8}$/.test(slots[1].value))return null;
+  const size=Number(slots[1].value);
   if(command.name==='StrLeft')return word.slice(0,size);
   if(command.name==='StrRight')return word.slice(-size);
   if(command.name==='StrGobbleLeft')return word.slice(size)||null;

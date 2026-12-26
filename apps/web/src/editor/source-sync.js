@@ -247,13 +247,16 @@ export function requiresSourceProjection(doc){
 }
 
 export function sourceProjection(text, doc, options) {
-  // Both Unicode profiles split line controls from following prose. Match
-  // that split when reconstructing a projection without an explicit engine.
-  if(!options?.engine&&doc.content.some(node=>node.type==='layoutCommand'&&
-      (lineNumberCommandAt(node.attrs.command)||marginNoteCommandAt(node.attrs.command))))
-    options={...options,engine:'xelatex'};
   const ordinary = projectBlocks(text,doc,options);
   if (ordinary) return ordinary;
+  // Both importers emit standalone line controls. Only Unicode profiles
+  // also split controls embedded in prose. Infer that split on a mismatch.
+  if(!options?.engine&&doc.content.some(node=>node.type==='layoutCommand'&&
+      (lineNumberCommandAt(node.attrs.command)||marginNoteCommandAt(node.attrs.command)))){
+    options={...options,engine:'xelatex'};
+    const split=projectBlocks(text,doc,options);
+    if(split)return split;
+  }
   // TeX consumes empty and space-only paragraphs as a separator. Keep their
   // source positions independent of adjacent paragraphs.
   const spaces=doc.content.map(typingSpaces);
