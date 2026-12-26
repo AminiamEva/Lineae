@@ -334,9 +334,19 @@ const ConfigurableStarterKit = StarterKit.extend({
     return this.parent().map(extension => {
       if (!configurableExtensions.has(extension.name)) return extension;
       const configured = withoutModShortcuts(extension);
-      return extension.name === 'orderedList' ? configured.extend({
+      const ordered=extension.name==='orderedList';
+      if (!ordered && extension.name!=='bulletList') return configured;
+      // Ordinary tabular columns are in restricted horizontal mode.
+      // A list marker there is literal text, including when typed via an input rule.
+      const allowed=state=>!isInTable(state)||!/^[lcr| ]+$/.test(selectedRect(state).table.attrs.columns??'');
+      const command=ordered?'toggleOrderedList':'toggleBulletList';
+      return configured.extend({
+        addCommands(){
+          const parent=this.parent();
+          return {...parent,[command]:(...args)=>props=>allowed(props.state)&&parent[command](...args)(props)};
+        },
         addInputRules() {
-          return [wrappingInputRule({
+          const rules=ordered?[wrappingInputRule({
             find: text => {
               const match=markerInput.exec(text);
               const data=match && listMarker(match);
@@ -345,9 +355,14 @@ const ConfigurableStarterKit = StarterKit.extend({
             type: this.type,
             getAttributes: match => match.data,
             joinPredicate: ({data}, node) => node.attrs.labelStyle===data.labelStyle && node.childCount+node.attrs.start===data.start,
-          })];
+          })]:this.parent();
+          for(const rule of rules){
+            const handler=rule.handler;
+            rule.handler=props=>allowed(props.state)?handler(props):null;
+          }
+          return rules;
         },
-      }) : configured;
+      });
     });
   },
 });
@@ -628,7 +643,7 @@ const Raw = Node.create({
       if (pane) {pane.focus();return;}
       if (inlineBlockEditor && !inlineBlockEditor.apply()) return;
       const initial=locate();
-      if (!initial) return refuseStandaloneWriteback();
+      if (!initial) return refuseStandaloneWriteback(t('源码块已更改，请重新打开。','The source block changed. Reopen it.'));
       const original=initial.text.slice(initial.from,initial.to);
       const apply=()=>{
         if (!pane || pane.composing()) return false;
@@ -636,7 +651,7 @@ const Raw = Node.create({
         if (insert!==original) {
           const block=locate();
           if (!block || block.fileId!==initial.fileId || block.text.slice(block.from,block.to)!==original ||
-              !replaceRawBlock(block,insert)) return refuseStandaloneWriteback();
+              !replaceRawBlock(block,insert)) return refuseStandaloneWriteback(t('源码块已更改或格式无效，请检查内容。','The block changed or is invalid. Check its contents.'));
         }
         close();
         return true;
@@ -651,7 +666,7 @@ const Raw = Node.create({
     const jump=async mode=>{
       if (!pane && inlineBlockEditor && !inlineBlockEditor.apply()) return;
       const block=locate();
-      if (!block) return refuseStandaloneWriteback();
+      if (!block) return refuseStandaloneWriteback(t('源码块已更改，请重新打开。','The source block changed. Reopen it.'));
       if (pane) {
         const insert=pane.read();
         if (!inlineBlockEditor.apply()) return;
@@ -2320,7 +2335,7 @@ let writebackNotice;
 function refuseStandaloneWriteback(reason) {
   const status=document.querySelector('#status');
   if(!status.querySelector('.file-conflict-actions')){
-    writebackNotice=reason??t('该修改无法无损回写，请在源码中编辑；原文已保留。','This edit cannot round-trip safely. Edit the source; original text is preserved.');
+    writebackNotice=reason;
     showStatusNotice(status,writebackNotice);
   }
   return false;
@@ -2424,7 +2439,22 @@ const sourceWriteback=new Plugin({
           return true;
         }
       }
-      return refuseStandaloneWriteback();
+      // Appended transformations must start from the approved draft,
+      // never the document from before the user's first step.
+      if(prepared.projection && prepared.projection.text===prepared.draft &&
+          transaction.before===state.doc && !removesSourceAtom(transaction)){
+        const checked=prepareSourceTransaction(prepared.projection,next.toJSON(),{
+          transaction,fragment:projectFileKind==='tex',
+        });
+        if(checked){
+          const original=sourceView.hidden?importedSource:sourceView.value;
+          if(original!=null){
+            transaction.setMeta('typingTail',{...checked,changes:textPatch(original,checked.draft),doc:next});
+            return true;
+          }
+        }
+      }
+      return refuseStandaloneWriteback(t('附加操作超出可编辑范围。','The additional change crosses a protected range.'));
     }
     // Source-mode edits debounce their preview re-import. A rich edit inside
     // that window was built against a stale document: flush the pending
@@ -2479,7 +2509,7 @@ const sourceWriteback=new Plugin({
     const standalone=sourceView.hidden&&!projectExplorer?.active;
     const text=sourceView.hidden?importedSource:sourceView.value;
     if(text===null)return standalone;
-    if(syncPending || transaction.before!==state.doc)return refuseStandaloneWriteback();
+    if(syncPending || transaction.before!==state.doc)return refuseStandaloneWriteback(t('文档已更新，请重新执行操作。','The document changed. Repeat the action.'));
 
     const before=transaction.before.toJSON(),after=transaction.doc.toJSON();
     const snapshot=JSON.stringify(before);
@@ -2491,24 +2521,24 @@ const sourceWriteback=new Plugin({
     if(standalone && snapshot!==importedSnapshot &&
        (!importedSnapshot || JSON.stringify(JSON.parse(importedSnapshot).content)!==JSON.stringify(before.content))){
       const reconciled=index>=0 && standaloneParagraphDraft(text,projection,importedSnapshot,before,after,index,transaction);
-      if(!reconciled?.projection)return refuseStandaloneWriteback();
+      if(!reconciled?.projection)return refuseStandaloneWriteback(t('文档已更新，请重新执行操作。','The document changed. Repeat the action.'));
       transaction.setMeta('standaloneParagraph',reconciled);
       return true;
     }
     const prepared=prepareSourceTransaction(base,after,{
       transaction,fragment:projectFileKind==='tex',paragraph:index,snapshot,
     });
-    if(!prepared)return refuseStandaloneWriteback();
+    if(!prepared)return refuseStandaloneWriteback(t('此操作涉及受保护的源码，请在源码中修改。','This change affects protected TeX. Edit it in Source.'));
     // Authoring a new wrapper can require a package. Resolve only the
     // changed content, without regenerating the document or its title.
     if(standalone && transaction.getMeta('lineae-insert-image')){
       const dependency=nativePackagePatch(text,'\\includegraphics');
-      if(dependency===false)return refuseStandaloneWriteback();
+      if(dependency===false)return refuseStandaloneWriteback(t('请在源码中检查导言区的宏包设置。','Check the package declarations in Source.'));
       if(dependency){
         prepared.changes.unshift(dependency);
         prepared.draft=prepared.draft.slice(0,dependency.from)+dependency.insert+prepared.draft.slice(dependency.to);
-        prepared.projection=sourceProjection(prepared.draft,after);
-        if(!prepared.projection)return refuseStandaloneWriteback();
+        prepared.projection=sourceProjection(prepared.draft,after,{fragment:projectFileKind==='tex'});
+        if(!prepared.projection)return refuseStandaloneWriteback(t('请在源码中检查导言区的宏包设置。','Check the package declarations in Source.'));
       }
     }else if(standalone && !isHistoryTransaction(transaction) &&
        ((index<0 && prepared.changes.some(c=>c.insert.includes('\\'))) ||
@@ -2524,8 +2554,8 @@ const sourceWriteback=new Plugin({
       if(preamble!==documentParts.start && prepared.draft.startsWith(documentParts.start)){
         prepared.changes.unshift(...textPatch(documentParts.start,preamble));
         prepared.draft=preamble+prepared.draft.slice(documentParts.start.length);
-        prepared.projection=sourceProjection(prepared.draft,after);
-        if(!prepared.projection)return refuseStandaloneWriteback();
+        prepared.projection=sourceProjection(prepared.draft,after,{fragment:projectFileKind==='tex'});
+        if(!prepared.projection)return refuseStandaloneWriteback(t('请在源码中检查导言区的宏包设置。','Check the package declarations in Source.'));
       }
     }
     transaction.setMeta('standaloneParagraph',prepared);
@@ -3112,7 +3142,7 @@ function writeMeta(key,value) {
   const before=sourceView.hidden?source():sourceView.value;
   const edited=writeDocumentMetadata(before,key,escaped);
   if(!edited||edited.draft===before){renderMeta();return;}
-  if(!applyMetadataEdit(before,edited)){refuseStandaloneWriteback();renderMeta();}
+  if(!applyMetadataEdit(before,edited)){refuseStandaloneWriteback(t('无法定位唯一的标题信息，请检查源码。','Check Source for conflicting title fields.'));renderMeta();}
 }
 function applyMetadataEdit(before,edited) {
   if(projectDocument.composition)
@@ -3222,7 +3252,7 @@ const metadataEditors=Object.fromEntries(['title','author'].map(key=>[key,create
     const edited=writeDocumentMetadata(before,key,value);
     if(!edited||edited.draft===before)return true;
     if(applyMetadataEdit(before,edited))return true;
-    refuseStandaloneWriteback();return false;
+    refuseStandaloneWriteback(t('无法定位唯一的标题信息，请检查源码。','Check Source for conflicting title fields.'));return false;
   },
   leave:()=>editor.commands.focus('start'),
 })]));
@@ -6161,10 +6191,8 @@ function editNativeDrawing(position){
   if(!nativeTikzDrawings().some(drawing=>drawing.position===position))return;
   editTikzVisual(editor,position,tr=>{
     if(!tr.docChanged||tr.doc.eq(tr.before))return true;
-    if(projectDocument.composition){
-      if(!projectDocument.rebase(currentNativeProjectComposition(),editor.getJSON())||
-        !projectDocument.changes(tr.doc.toJSON()))return refuseStandaloneWriteback();
-    }else if(!standaloneMathChanges(projection,tr.doc.toJSON())?.length)return refuseStandaloneWriteback();
+    if(editor.state.doc!==tr.before)return refuseStandaloneWriteback(t('文档已更改，请重新打开绘图。','The document changed. Reopen the drawing.'));
+    // The normal transaction filter owns both project and standalone edits.
     editor.view.dispatch(tr);
     return editor.state.doc!==tr.before;
   });
@@ -6223,21 +6251,21 @@ async function editNativeSourceContent(block,project,file){
   if(value===null)return;
   const insert=code?value.replace(/\r\n|\r|\n/g,edit.eol):value.trim();
   if(insert===original)return;
-  if(code&&insert.includes('\\end{'+edit.environment+'}'))return refuseStandaloneWriteback();
+  if(code&&insert.includes('\\end{'+edit.environment+'}'))return refuseStandaloneWriteback(t('请在源码中修改此环境的边界。','Edit the environment boundaries in Source.'));
   const replacement=edit.compact && insert ? insert+edit.eol : insert;
   const draft=text.slice(0,from)+replacement+text.slice(to);
   const [parsed,...rest]=importBlocks(draft.slice(edit.from,edit.to+draft.length-text.length));
-  if(rest.length||parsed?.type!==node.type.name)return refuseStandaloneWriteback();
+  if(rest.length||parsed?.type!==node.type.name)return refuseStandaloneWriteback(t('请在源码中修改此环境的边界。','Edit the environment boundaries in Source.'));
   const revised=editor.schema.nodeFromJSON(parsed);
   if(code?revised.textContent!==insert||revised.attrs.language!==node.attrs.language:
-    node.type.name==='paragraph'&&(revised.childCount!==1||revised.firstChild.type!==node.firstChild.type))return refuseStandaloneWriteback();
+    node.type.name==='paragraph'&&(revised.childCount!==1||revised.firstChild.type!==node.firstChild.type))return refuseStandaloneWriteback(t('请在源码中修改此环境的边界。','Edit the environment boundaries in Source.'));
   const tr=editor.state.tr.replaceWith(edit.position,edit.position+node.nodeSize,revised);
   if(projectDocument.composition){
     if(!file||!projectDocument.rebase(currentNativeProjectComposition(),editor.getJSON())||
-      !dispatchNativeProjectChange(editor.state,tr,project,new Map([[file.id,draft]])))return refuseStandaloneWriteback();
+      !dispatchNativeProjectChange(editor.state,tr,project,new Map([[file.id,draft]])))return refuseStandaloneWriteback(t('源码块已更改，请重新打开。','The source block changed. Reopen it.'));
   }else{
     const projected=sourceProjection(draft,tr.doc.toJSON(),{fragment:projectFileKind==='tex'});
-    if(!projected||!dispatchNativeParagraphChange(editor.state,tr,text,draft,{from,to,insert:replacement},projected))return refuseStandaloneWriteback();
+    if(!projected||!dispatchNativeParagraphChange(editor.state,tr,text,draft,{from,to,insert:replacement},projected))return refuseStandaloneWriteback(t('源码块已更改，请重新打开。','The source block changed. Reopen it.'));
   }
   nativeTexPreview.refocusTextInput();
 }
@@ -8409,6 +8437,21 @@ async function editFormulaLabel() {
   if(field?.isConnected)focusMathKeyboard(field);
 }
 groupButton(mathGroup,'equation label',editFormulaLabel);
+// Use the same commands as completion. Each key remains a real ribbon
+// control so the existing keyboard and overflow routes keep working.
+for(const [group,symbols] of [
+  ['symbols','∞infty ±pm ×times ÷div ≤leq ≥geq ≠neq ≈approx ∈in ∉notin ⊂subset ⊆subseteq ∪cup ∩cap →to ⇒Rightarrow ∀forall ∃exists ∂partial ∇nabla'],
+  ['greek','αalpha βbeta γgamma δdelta εepsilon θtheta λlambda μmu πpi ρrho σsigma φphi ωomega ΔDelta ΣSigma ΩOmega'],
+]){
+  for(const pair of symbols.split(' ')){
+    const glyph=pair[0],name=pair.slice(1);
+    const control=groupButton(mathGroup,glyph,()=>runNativeMathToolbarCommand(name,
+      ()=>insertFormulaCommand(formulaCommands[name],activeMath())),name);
+    control.dataset.symbolGroup=group;
+    control.title='\\'+name;
+    control.setAttribute('aria-label',glyph+' '+control.title);
+  }
+}
 function runNativeMathToolbarCommand(command,fallback){
   if(nativeTexPreview.hasNativeMathFocus?.())return nativeTexPreview.runMathCommand(command);
   return fallback();
@@ -8496,7 +8539,7 @@ groupButton(insert,['CircuiTikZ','CircuiTikZ'],()=>{
     tikz.open(code=>{
       if(!code)return;
       if(nativeDocument){
-        if(editor.state.doc!==nativeDocument||!insertNativeDrawing(code))refuseStandaloneWriteback();
+        if(editor.state.doc!==nativeDocument||!insertNativeDrawing(code))refuseStandaloneWriteback(t('文档已更新，请重新执行操作。','The document changed. Repeat the action.'));
       }else editor.chain().focus().insertContent({type:'documentImage',attrs:{tikzSource:code,tikzEditor:'circuit',centered:true,align:'center'}}).run();
     });
   }catch(error){ console.error(error); alert('CircuiTikZ editor failed: '+(error?.message||error)); }
@@ -9317,6 +9360,11 @@ installContextMenu(editor, paper, language, message => {
   const status = document.querySelector('#status');
   status.hidden = false;
   status.textContent = message;
+},{
+  ribbon:selectGroup,language:editCodeBlockLanguage,
+  canIndent:()=>canIndentList(editor,listItemLevelAt),indent:()=>indentListItem(editor),
+  marker:()=>{editor.view.focus();shortcutActions.editor.toggleContextMarker();},
+  formula:(name,field)=>{field.focus();runMathShortcut(name,field,{repeat:false});},
 });
 startPage=installStartPage({
   openRecent:row=>{

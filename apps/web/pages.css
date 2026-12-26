@@ -1037,6 +1037,7 @@ math-field {
   display:flex; align-items:center; gap:8px; width:100%; border-radius:7px; background:transparent;
   text-align:start; padding:5px 10px; font-weight:400; white-space:nowrap;
 }
+.editor-context-menu kbd { margin-inline-start:auto; padding-inline-start:16px; color:inherit; opacity:.7; font:inherit; font-size:.9em; }
 .editor-context-menu button span { overflow:hidden; text-overflow:ellipsis; }
 .editor-context-menu button:not(:disabled):is(:hover,:focus-visible) {
   outline:none; background:var(--lineae-selected); color:var(--lineae-on-selected);
@@ -2554,6 +2555,13 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.invite-member) { padding-
   align-items:center;
   justify-items:start;
   gap:2px 5px;
+}
+.ribbon-command-grid:has([data-symbol-group]) { column-gap:1px; }
+.ribbon-command-grid button[data-symbol-group] {
+  justify-content:center;
+  width:25px;
+  padding:0;
+  font:17px/1 "KaTeX_Main",serif;
 }
 .ribbon-command-grid :is(button,.open) {
   display:inline-flex;

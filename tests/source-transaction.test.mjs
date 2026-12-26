@@ -188,3 +188,38 @@ test('a nested mark split reopens the original commands; a cross-run deletion ba
   edit(source,source.replace('bold','bo}}\r\n\r\n\\emph{\\textbf{ld'));
   edit(source,source.replace('\\textbf{bold} wo',''));
 });
+
+test('formatting one run preserves both comment joins and physical CJK joins',()=>{
+  for(const [old,marked] of [['Hello% keep\r\nworld','H\\textbf{e}llo% keep\r\nworld'],
+    ['甲乙\r\n丙丁','甲\\textbf{乙}%\r\n丙丁']]){
+    const read=text=>({type:'doc',content:parseDocument(text).blocks.flatMap(raw=>importEditorBlocks(raw,{documentClass:'ctexart'}))});
+    const source='\\documentclass{ctexart}\r\n'+wrap(old),expected=source.replace(old,marked);
+    const change=prepareSourceTransaction(sourceProjection(source,read(source)),read(expected));
+    assert.equal(change?.draft,expected);
+    assert.equal(apply(source,change.changes),expected);
+  }
+});
+
+test('wrapping prose keeps a float as a sibling and its bytes intact',()=>{
+  const table='\\begin{table}\\begin{tabular}{cc}A & B \\\\C & D\\end{tabular}\\end{table}';
+  const source=wrap('Hello\r\n'+table+'\r\nworld');
+  const after=doc(source);
+  after.content[0]={type:'bulletList',content:[{type:'listItem',content:[after.content[0]]}]};
+  const result=prepareSourceTransaction(sourceProjection(source,doc(source)),after);
+  assert.equal(result?.draft,wrap('\\begin{itemize}\r\n\\item Hello\r\nworld\r\n\\end{itemize}\r\n'+table));
+  assert.deepEqual(doc(result.draft).content.map(n=>n.type),['bulletList','table']);
+});
+
+test('a split in a tabular cell survives reimport, typing and joining',()=>{
+  const source=wrap('\\begin{tabular}{cc}Hello & B \\\\C & D\\end{tabular}');
+  const after=doc(source);
+  const cell=after.content[0].content[0].content[0];
+  cell.content=['H','','ello'].map(value=>({type:'paragraph',content:value?[{type:'text',text:value,marks:[]}]:[]}));
+  const result=prepareSourceTransaction(sourceProjection(source,doc(source)),after);
+  assert.equal(result?.draft,source.replace('Hello','\\shortstack{\\strut{}H\\\\\\strut{}\\\\\\strut{}ello}'));
+  assert.deepEqual(doc(result.draft),after);
+  const edited=result.draft.replace('ello','ello!');
+  const next=prepareSourceTransaction(result.projection,doc(edited));
+  assert.equal(next?.draft,edited);
+  assert.equal(prepareSourceTransaction(next.projection,doc(source))?.draft,source);
+});

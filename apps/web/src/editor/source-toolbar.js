@@ -12,6 +12,10 @@ export function installSourceToolbar({groups, source, rich, heading}) {
     'Code block':environmentSnippet('verbatim'), '代码块':environmentSnippet('verbatim'),
   };
   for (const [name,[template]] of Object.entries(commandSnippets)) templates[name] = template;
+  for(const button of groups.math.querySelectorAll('[data-symbol-group]')){
+    const name=button.dataset.sourceAction;
+    templates[name]='\\'+name+'{}';
+  }
   const key = control => control.dataset.sourceAction;
   const isSource = () => !source.hidden && (!source.split || target === 'source');
   function refresh() {

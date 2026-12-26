@@ -1125,6 +1125,15 @@ model. MathLive's `\` palette offers math command completion and snippets
   display-style toggle, image crop, edit TikZ/CircuiTikZ, copy/cut/paste, and
   conversion of selected nonbreaking spaces to ordinary spaces (when
   applicable). Items are conditional on the current selection/node.
+- In lists, the contextual commands include indent, outdent and marker style.
+  Code blocks offer language selection where the source allows it. Tables,
+  columns, images and theorems link to their ribbon tools. Formula menus
+  insert fractions and roots at the current selection. The Math ribbon
+  exposes common operators and Greek letters directly and in its flyout.
+- Enter inside a plain tabular cell uses a local `\shortstack` for multiple
+  paragraphs. Empty rows retain a strut. A single paragraph needs no stack.
+  Simple l/c/r columns cannot contain a list environment. List shortcuts
+  there leave the marker text intact.
 - **Text float toolbar**: §3.
 - **Math float toolbar + matrix menu**: §7.3.
 - **Table hover**: select-table handle, insert-row-below `+`, insert-column-

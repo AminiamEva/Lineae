@@ -18,13 +18,13 @@ function paragraphRange(source,from,to,container,path,node) {
   return {from:from+body.indexOf(text),text,container,path,node};
 }
 
-export function containerParagraphRanges(source,depth=0,environmentDefinitions=null) {
+export function containerParagraphRanges(source,depth=0,environmentDefinitions=null,options={}) {
   if(depth>16)return [];
   function descendants(from,to,container,index,node){
     const part=paragraphRange(source,from,to,container,[index],node);
     if(part)return [part];
     if(!['blockquote','theoremBlock','orderedList','bulletList','descriptionList','multiColumn'].includes(node?.type))return [];
-    return containerParagraphRanges(source.slice(from,to),depth+1,environmentDefinitions).filter(part=>part.container===node.type)
+    return containerParagraphRanges(source.slice(from,to),depth+1,environmentDefinitions,options).filter(part=>part.container===node.type)
       .map(part=>({...part,from:from+part.from,container,path:[index,...part.path]}));
   }
   if(/^\s*\\begin\{algorithm\*?\}/.test(source)){
@@ -57,7 +57,7 @@ export function containerParagraphRanges(source,depth=0,environmentDefinitions=n
     return paragraphs;
   }
   if(/^\s*\\begin\{(?:itemize|enumerate|description)\}/.test(source))
-    return listParagraphRanges(source).flatMap(({from,to,container,path,node})=>{
+    return listParagraphRanges(source,options).flatMap(({from,to,container,path,node})=>{
       const range=paragraphRange(source,from,to,container,path,node);
       return range?[range]:[];
     });

@@ -31,6 +31,8 @@ const server=createServer(async(request,response)=>{
     const value=await field.evaluate(node=>node.value);
     assert.match(value,/^(?:\\displaystyle\s*)?\\sqrt\{\\frac/,'fraction must be inside the radical');
     assert.doesNotMatch(value,/\\sqrt\{\}[^]*\\frac/,'fraction must not be inserted outside the radical');
+    await page.locator('button[data-symbol-group][data-source-action=infty]').click();
+    assert.match(await field.evaluate(node=>node.value),/\\frac\{\\infty/,'symbol goes into the active numerator');
     await page.setViewportSize({width:360,height:800});
     for(const tab of ['insert','format','layout','math']){
       await page.locator('[data-group='+tab+']').click();

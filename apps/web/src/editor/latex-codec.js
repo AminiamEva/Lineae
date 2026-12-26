@@ -638,7 +638,13 @@ export function serialize(node, options) {
     case 'tableRow': return (node.content??[]).map(cell => serialize(cell)).join(' & ') + ' \\\\\n';
     case 'tableCell':
     case 'tableHeader': {
-      return wrapCell(content.trim(),node.attrs.colspan??1,node.attrs.rowspan??1,node.attrs.align);
+      // A literal blank line inside an l/c/r column ends the alignment.
+      // Keep paragraph breaks local to the cell, including empty rows.
+      const body=node.content?.length>1&&node.content.every(child=>child.type==='paragraph')
+        ? '\\shortstack{'+node.content.map((child,index,children)=>
+          '\\strut{}'+canonicalChild(node,child,index,children,options).trimEnd()).join('\\\\')+'}'
+        : content.trim();
+      return wrapCell(body,node.attrs.colspan??1,node.attrs.rowspan??1,node.attrs.align);
     }
     default: return content;
   }

@@ -2,6 +2,31 @@ import { t } from '../ui/i18n.mjs';
 
 // A single stroke-based icon family shared by toolbar and contextual actions.
 const paths = {
+  symbols:'M4 7h7M7.5 3.5v7M4 16h7m-7 4h7M15 4l6 6m0-6-6 6m0 7h6m-3-3v.2m0 5.6v.2',
+  theorem:'M5 3h14v18H5ZM8 7h8M8 11h5m-1 5 2 2 4-5',
+  eqref:'M7 4Q1 12 7 20m10-16q6 8 0 16M10 10l2-2v8m-2 0h4',
+  refs:'M7 4H4v16h3M17 4h3v16h-3M8 9h8m-8 4h6m-6 3h4',
+  outline:'M4 5h10M6 8v11h3M6 12h3m3 0h8m-8 7h6',
+  footnote:'M3 6h11M3 10h9M16 5l2-2v7m-2 0h4M3 16h8M3 20h16',
+  subfigure:'M2 4h9v14H2Zm11 0h9v14h-9ZM3 15l4-4 3 3m4-1 3-3 4 5M5 21h3m8 0h3',
+  displayMath:'M3 3h18M3 21h18M8 8l7 8M7 16l9-8M18 11h3m-3 3h3',
+  indexedRoot:'M3 13h3l3 7 4-15h9M3 8V4l4 4V4',
+  leftFence:'M10 3Q2 12 10 21M14 7h6v10h-6Z',
+  rightFence:'M14 3q8 9 0 18M4 7h6v10H4Z',
+  codeBlock:'M3 4h18v16H3Zm6 5-3 3 3 3m6-6 3 3-3 3m-2-7-2 8',
+  smallCaps:'M12 6c-5-4-12 0-6 5s1 10-3 6m18-6c-3-3-9 0-5 3s2 6-2 4',
+  saveAs:'M10 21H3V3h14l4 4v3M7 3v6h9V3m-4 15 7-7 3 3-7 7h-3z',
+  saveAll:'M4 7H2v15h15v-2M6 2h12l4 4v12H6Zm4 0v6h8V2m-8 16v-6h8v6',
+  pdf:'M5 3h10l4 4v14H5Zm9 0v5h5M8 17c6-10 3-10 3-7s5 7 5 5-8 0-8 2Z',
+  openTex:'M5 10V3h10l4 4v14H5v-5m9-13v5h5M2 13h11m-4-4 4 4-4 4',
+  lineBreak:'M20 5v10H4m6-6-6 6 6 6',
+  exit:'M11 4H4v16h7m-1-8h11m-5-5 5 5-5 5',
+  removeRow:'M3 5h18v14H3ZM3 10h18M3 15h18M9 12.5h6',
+  removeColumn:'M3 4h18v16H3ZM9 4v16m6-16v16m-5-8h4',
+  appendix:'M5 3h14v18H5Zm4 0v8l3-2 3 2V3M8 15h8m-8 3h5',
+  proof:'M4 12l5 5L20 5m-5 11h5v5h-5z',
+  definition:'M4 5h6m-6 0v14h6M20 5h-6m6 0v14h-6M9 10h6m-6 4h6',
+  lemma:'M4 4h16M6 9h12M6 14h8m4 2v6m-3-3h6',
   add:'M12 5v14M5 12h14',
   account:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4.5 20a7.5 6 0 0 1 15 0',
   invite:'M13 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM2 20a7 6 0 0 1 14 0M16 9h6m-3-3v6',
@@ -132,12 +157,26 @@ const paths = {
   paragraph:'M4 6h16M7 12h10M4 18h16',
   styles:'M4 17 14 7l3 3-10 10H4zM13 6l3-3 3 3-3 3M5 21h14',
 };
+const mathGlyphs={iint:'∬',iiint:'∭',oint:'∮',oiint:'∯','align*':'≡',gather:'⋮',multline:'⋱',
+  'matrix-pmatrix':'( )','matrix-bmatrix':'[ ]','matrix-Bmatrix':'{ }','matrix-vmatrix':'| |','matrix-Vmatrix':'‖ ‖',
+  'matrix-matrix':'∅','matrix-custom':'⟨ ⟩','display-style':'∑'};
 export function icon(name) {
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
   svg.setAttribute('viewBox','0 0 24 24'); svg.setAttribute('aria-hidden','true');
   svg.classList.add('ui-icon');
   const path=document.createElementNS(svg.namespaceURI,'path');
-  path.setAttribute('d',paths[name] ?? paths.math);svg.append(path);return svg;
+  const glyph=mathGlyphs[name];
+  if(glyph){
+    const text=document.createElementNS(svg.namespaceURI,'text');
+    text.setAttribute('x','12');text.setAttribute('y','18');text.setAttribute('text-anchor','middle');
+    text.style.cssText='fill:currentColor;stroke:none;font:18px serif';
+    text.textContent=glyph;
+    svg.append(text);
+  }else{
+    path.setAttribute('d',paths[name] ?? paths.info);
+    svg.append(path);
+  }
+  return svg;
 }
 const descriptions = {
   files:{zh:'文件与项目操作',en:'File and project actions'},
@@ -296,14 +335,25 @@ export function applyToolbarDescriptions(root) {
 }
 
 export function decorateToolbar(root) {
-  const map={'↶':['undo','撤销 / Undo',false],'↷':['redo','重做 / Redo',false],
+  const map={
+    ...Object.fromEntries(['iint','iiint','oint','oiint'].map(name=>['\\'+name,[name,'\\'+name,true]])),
+    'align*':['align*','无编号对齐 / Unnumbered alignment',true],
+    gather:['gather','居中多行公式 / Gather equations',true],
+    multline:['multline','多行公式 / Multiline equation',true],
+    Appendix:['appendix','附录 / Appendix',true],Theorem:['theorem','定理 / Theorem',true],
+    Proof:['proof','证明 / Proof',true],Definition:['definition','定义 / Definition',true],
+    Lemma:['lemma','引理 / Lemma',true],Outline:['outline','大纲 / Outline',true],
+    'Math line break':['lineBreak','公式换行 / Math line break',true],
+    'Exit formula':['exit','退出公式 / Exit formula',true],
+    '－ Row':['removeRow','删除行 / Remove row',true],'－ Column':['removeColumn','删除列 / Remove column',true],
+    '↶':['undo','撤销 / Undo',false],'↷':['redo','重做 / Redo',false],
     B:['bold','粗体 / Bold',false],I:['italic','斜体 / Italic',false],U:['underline','下划线 / Underline',false],S:['strike','删除线 / Strikethrough',false],
-    itemize:['list','itemize',true],enumerate:['list','enumerate',true],
+    itemize:['list','itemize',true],enumerate:['numberedList','enumerate',true],
     code:['code','code',true],quote:['quote','quote',true],hr:['hr','hr',false],desc:['desc','desc',true],
-    'Code block':['code','代码块 / Code block',true],'代码块':['code','代码块 / Code block',true],
-    sc:['title','小型大写 / Small caps',true],box:['borders','文本框 / Boxed text',true],
-    label:['label','label',true],ref:['ref','ref',true],eqref:['ref','eqref',true],refs:['ref','refs',true],cite:['citation','cite',true],toc:['toc','toc',true],
-    '大纲':['toc','大纲 / Outline',true],short:['short','short',true],title:['title','title',true],author:['author','author',true],
+    'Code block':['codeBlock','代码块 / Code block',true],'代码块':['codeBlock','代码块 / Code block',true],
+    sc:['smallCaps','小型大写 / Small caps',true],box:['borders','文本框 / Boxed text',true],
+    label:['label','label',true],ref:['ref','ref',true],eqref:['eqref','eqref',true],refs:['refs','refs',true],cite:['citation','cite',true],toc:['toc','toc',true],
+    '大纲':['outline','大纲 / Outline',true],short:['short','short',true],title:['title','title',true],author:['author','author',true],
     '▦':['table','▦',false],'＋ Row':['row','＋ Row',true],'＋ Column':['column','＋ Column',true],
     '＋ 行':['row','＋ 行 / ＋ Row',true],'＋ 列':['column','＋ 列 / ＋ Column',true],
     merge:['merge','merge',true],split:['split','split',true],
@@ -314,9 +364,9 @@ export function decorateToolbar(root) {
     Figure:['image','插入图片 / Insert a figure',true],
     '边框':['borders','边框 / Borders',true],Borders:['borders','边框 / Borders',true],
     '线宽':['ruler','线宽 / Rule width',true],'Rule width':['ruler','线宽 / Rule width',true],
-    '$':['math','$',true],'$$':['math','$$',true],LaTeX:['code','LaTeX',true],
+    '$':['math','$',true],'$$':['displayMath','$$',true],LaTeX:['code','LaTeX',true],
     'New page':['pageBreak','新建页面 / New page',true],
-    Subfigure:['image','插入子图 / Insert a subfigure',true],
+    Subfigure:['subfigure','插入子图 / Insert a subfigure',true],
     TikZ:['drawing','打开 TikZ 编辑器 / Open TikZ editor',true],
     CircuiTikZ:['circuit','打开电路图编辑器 / Open circuit editor',true],
     'Clear formatting':['clearFormat','清除格式 / Clear formatting',true],
@@ -328,22 +378,22 @@ export function decorateToolbar(root) {
     'Outdent list item':['indentDecrease','列表升一级 / Outdent list item',true],
     'Decrease indent':['indentDecrease','减少缩进 / Decrease indent',false],
     'Increase indent':['indentIncrease','增加缩进 / Increase indent',false],
-    fn:['citation','插入脚注 / Insert a footnote',true], date:['calendar','文档日期 / Document date',true],
+    fn:['footnote','插入脚注 / Insert a footnote',true], date:['calendar','文档日期 / Document date',true],
     'equation label':['label','设置公式标签 / Set the equation label',true],
-    'ⁿ√':['sqrt','插入任意次根 / Insert an indexed root',true],
-    '\\left':['fence','选择左定界符 / Choose a left delimiter',true],
-    '\\right':['fence','选择右定界符 / Choose a right delimiter',true],
+    'ⁿ√':['indexedRoot','插入任意次根 / Insert an indexed root',true],
+    '\\left':['leftFence','选择左定界符 / Choose a left delimiter',true],
+    '\\right':['rightFence','选择右定界符 / Choose a right delimiter',true],
     'Literal fence':['fence','插入单个定界符 / Insert a literal delimiter',true],
     '\\prod':['product','插入连乘 / Insert a product',true],
     'Delete table':['delete','删除表格 / Delete table',true],
-    open:['folderOpen','打开 .tex / Open .tex',true],
+    open:['openTex','打开 .tex / Open .tex',true],
     'New document':['sourceFile','新建文档 / New document',true],
     'Start page':['layout','打开启动页 / Open the start page',true],
-    'Export PDF':['download','导出 PDF / Export PDF',true],
+    'Export PDF':['pdf','导出 PDF / Export PDF',true],
     Templates:['template','从模板新建 / Create from a template',true],
     Save:['save','保存当前文档或工程 / Save the document or project',true],
-    'Save all':['save','保存整个工程 / Save all project files',true],
-    'Save as':['save','保存到另一位置 / Save to another location',true],
+    'Save all':['saveAll','保存整个工程 / Save all project files',true],
+    'Save as':['saveAs','保存到另一位置 / Save to another location',true],
     'Close document':['close','关闭当前文档或工程 / Close the document or project',true],
     'Open project':['folderOpen','打开工程 / Open project',true],
     'New project':['folderPlus','新建工程 / New project',true],
