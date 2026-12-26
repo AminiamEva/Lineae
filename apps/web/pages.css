@@ -3431,3 +3431,44 @@ html:not([data-full-desktop-ribbon]) header[data-desktop-chrome] .ribbon > .tool
 .table-resize-guide { position:absolute; top:0; height:100%; border-left:1px solid var(--lineae-focus); }
 .table-resize-guide[data-corner] { border:1px solid var(--lineae-focus); }
 .table-move-guide { position:fixed; z-index:21; pointer-events:none; border:1px dashed var(--lineae-focus); border-top-style:solid; box-sizing:border-box; }
+
+/* Current, user-requested native page coordinates. Body text is still
+   editable PM text. Only the compiler's generated material uses widgets. */
+.document-page[data-compiled-layout] {
+  width:var(--compiled-width)!important; height:var(--compiled-height)!important;
+  min-height:0!important; padding:0!important;
+}
+.document-page[data-compiled-layout] > #document-meta { display:none!important; }
+.document-page[data-compiled-layout] #editor,
+.document-page[data-compiled-layout] #editor .ProseMirror {
+  position:relative!important; inset:auto!important; transform:none!important; margin:0!important;
+  width:100%!important; height:100%!important; padding:0!important; min-height:0!important;
+  columns:auto!important; overflow:visible!important;
+}
+.document-page[data-compiled-layout] #editor .ProseMirror :not(.compiled-run) {
+  display:contents!important; position:static!important; transform:none!important; contain:none!important;
+}
+.document-page[data-compiled-layout] #editor .ProseMirror :is(.compiled-source,br,.ProseMirror-widget:not(.compiled-fragment)) {
+  display:none!important;
+}
+.document-page[data-compiled-layout] #editor .ProseMirror ::before,
+.document-page[data-compiled-layout] #editor .ProseMirror ::after { content:none!important; }
+.document-page[data-compiled-layout] #editor .ProseMirror .compiled-run {
+  position:absolute!important; display:block!important; margin:0!important; border:none!important; padding:0!important;
+  text-indent:0!important; text-align:left!important; white-space:pre!important; font-size:100px!important;
+  font-weight:normal!important; font-style:normal!important; font-variant:normal!important;
+  line-height:100px!important; transform-origin:0 0!important; letter-spacing:normal!important;
+  font-kerning:normal!important; text-transform:none!important; word-spacing:normal!important;
+  width:max-content!important; min-width:0!important; height:100px!important;
+  text-decoration:none!important; direction:ltr; unicode-bidi:isolate;
+}
+.document-page[data-compiled-layout] #editor .compiled-fragment .compiled-run { cursor:pointer; }
+.document-page[data-compiled-layout] #editor .ProseMirror .compiled-image > :not(.document-image-frame),
+.document-page[data-compiled-layout] #editor .ProseMirror .compiled-image .document-image-frame > :not(img) {
+  display:none!important;
+}
+.document-page[data-compiled-layout] #editor .ProseMirror .compiled-image .document-image-frame > img {
+  position:absolute!important; display:block!important; width:var(--native-width)!important;
+  height:var(--native-height)!important; left:var(--native-left)!important; top:var(--native-top)!important;
+  margin:0!important; max-width:none!important; transform:none!important;
+}

@@ -25,6 +25,7 @@ import {verticalCaretTarget} from './vertical-caret.mjs';
 import {CSS_PER_SP} from './rtex/page-pixels.mjs';
 import {nativeProseLinePlan} from './rtex/prose-line-plan.mjs';
 
+import {compiledLayoutKey} from '../editor/compiled-layout.js';
 const key=new PluginKey('texParagraphLayout');
 const canvas=typeof document==='undefined'?null:document.createElement('canvas');
 const context=canvas?.getContext('2d');
@@ -1650,6 +1651,7 @@ export function installParagraphLayout(editor,profile){
     return null;
   }
   function visibleDecorations(state){
+    if(compiledLayoutKey.getState(state))return null;
     const predicted=key.getState(state);
     if(!proof || proof.doc!==state.doc)return predicted;
     if(proof.predicted!==predicted){

@@ -1,3 +1,4 @@
+import {compiledPages} from '../typesetting/rtex/compiled-pages.mjs';
 import {sourceOnlyRegions,paintSourceOnly} from '../typesetting/rtex/source-only.mjs';
 import {compareProseBreaks} from '../typesetting/rtex/compare-prose-breaks.mjs';
 import {paragraphFrame} from '../typesetting/rtex/paragraph-geometry.mjs';
@@ -30,7 +31,7 @@ import {separateRepeatedOwners} from '../editor/native-surface/repeated-owners.m
 
 // Document editing belongs to ProseMirror. Split proof and the opt-in comparison
 // surface consume native page output from the same project snapshot.
-export function installNativeTexPreview({host,before,primary=false,documentZoom=100,richEditor,reconcileProse,createRichPositionIndex,focusRichPage,focusRichOffset,focusRichMath,titleContext,commitTitle,titleBodyParagraph,isDocumentMode,splitHost,getSource,getSnapshot,isComposing,focusMathSlot,focusImage,listTikzDrawings,editTikzDrawing,openMeasuredDrawing,navigateReference,listSourceBlocks,openSourceBlock,continuationRegion,nativeTextEnvironment,continueNativeTextEnvironment,selectionRegions,foldedFiles,selectText,serializeTextSelection,commitMath,commitText,commitTextLines,commitInlinePaste,commitProjectRange,commitMixedSelection,canStartText,continuePendingProse,initialPageMetrics,onHeaderFooterPaper,commitInitialText,commitInitialMath,commitParagraphBreak,commitParagraphJoin,commitHardBreak,appendTableRow,commitNewMath,commitAfterFormulaText,onEnvironmentChange,onStatusChange,onCompileDiagnostics,onPageFrame,onSourceProof,showTextCommands,history}) {
+export function installNativeTexPreview({host,before,primary=false,documentZoom=100,richEditor,compiledLayout,reconcileProse,createRichPositionIndex,focusRichPage,focusRichOffset,focusRichMath,titleContext,commitTitle,titleBodyParagraph,isDocumentMode,splitHost,getSource,getSnapshot,isComposing,focusMathSlot,focusImage,listTikzDrawings,editTikzDrawing,openMeasuredDrawing,navigateReference,listSourceBlocks,openSourceBlock,continuationRegion,nativeTextEnvironment,continueNativeTextEnvironment,selectionRegions,foldedFiles,selectText,serializeTextSelection,commitMath,commitText,commitTextLines,commitInlinePaste,commitProjectRange,commitMixedSelection,canStartText,continuePendingProse,initialPageMetrics,onHeaderFooterPaper,commitInitialText,commitInitialMath,commitParagraphBreak,commitParagraphJoin,commitHardBreak,appendTableRow,commitNewMath,commitAfterFormulaText,onEnvironmentChange,onStatusChange,onCompileDiagnostics,onPageFrame,onSourceProof,showTextCommands,history}) {
   const invoke=window.__TAURI__?.core?.invoke;
   if(!invoke) return {refresh(){},documentChanged(){},relocalize(){}};
   const button=document.createElement('button');
@@ -186,6 +187,92 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   const singleDom=engineToggle && params.get('lua-surface')!=='hybrid' && params.get('native-only-acceptance')!=='1';
   const observingDocument=()=>singleDom && isDocumentMode?.();
   let primaryRequested=engineToggle&&nativeWorkspaceRequested();
+  // Clean layouts are explicit. Opening a document, loading a workspace
+  // or switching to Xe must never implicitly trust the project.
+  const typeset=document.createElement('button');
+  typeset.type='button';
+  typeset.id='native-typeset';
+  typeset.setAttribute('aria-pressed','false');
+  if(singleDom&&compiledLayout){
+    host.insertBefore(typeset,button);
+    typeset.addEventListener('mousedown',event=>event.preventDefault());
+    richEditor.closest('.document-page').addEventListener('lineae-compiled-layout-closed',()=>{
+      typeset.setAttribute('aria-pressed','false');
+    });
+  }
+  let captureJob=null,xeSession=null;
+  function invalidateTypeset(close=false){
+    captureJob=null;
+    typeset.disabled=false;
+    typeset.removeAttribute('aria-busy');
+    typeset.setAttribute('aria-pressed','false');
+    compiledLayout?.clear();
+    if(close&&xeSession){
+      const id=xeSession;
+      xeSession=null;
+      void invoke('native_tex_close',{sessionId:id}).catch(()=>{});
+    }
+  }
+  async function typesetCurrent(){
+    if(compiledLayout.active()){invalidateTypeset();return;}
+    const editing=()=>composing()||richComposition?.isConnected||document.activeElement?.closest('math-field');
+    if(captureJob||!isDocumentMode?.()||editing())return;
+    const doc=richEditor.editor.state.doc,lua=primaryRequested,attempt=generation;
+    const sessionId=session,revision=sourceRevision;
+    const job=captureJob={};
+    const current=()=>job===captureJob&&attempt===generation&&lua===primaryRequested&&
+      doc===richEditor.editor.state.doc&&isDocumentMode?.()&&!editing()&&
+      (!lua||sessionId===session&&sourceRevision===revision);
+    typeset.disabled=true;
+    typeset.setAttribute('aria-busy','true');
+    try{
+      const snapshot=await getSnapshot();
+      if(!current()||snapshot.richDocument!==doc)return;
+      let target;
+      if(lua){
+        if(!sessionId||snapshot.signature!==sentSnapshot?.signature||terminal||opening||error)
+          throw new Error(t('当前修订尚未送达 LuaLaTeX。','LuaLaTeX has not received this revision yet.'));
+        target={sessionId,sourceRevision:revision};
+      }else{
+        const args={source:snapshot.source,mainFile:snapshot.mainFile,files:snapshot.files??[]};
+        if(!xeSession){
+          const opened=await invoke('native_tex_open',{...args,language:getLanguage(),
+            windowOwner:window.__LINEAE_TEX_WINDOW__,xeLayout:true});
+          if(!opened)return;
+          if(!current()){
+            await invoke('native_tex_close',{sessionId:opened.sessionId});
+            return;
+          }
+          xeSession=opened.sessionId;
+          target={sessionId:xeSession,sourceRevision:opened.sourceRevision};
+        }else{
+          const id=xeSession;
+          const updated=await invoke('native_tex_update',{...args,sessionId:id});
+          target={sessionId:id,sourceRevision:updated.sourceRevision};
+        }
+      }
+      if(!current())return;
+      const bytes=await invoke('native_tex_render_pdf',target);
+      if(!current())return;
+      const frame=await compiledPages(bytes,current,zoomPercent/100,richEditor.editor.view);
+      if(!frame||!current())return;
+      const latest=await getSnapshot();
+      if(!current()||latest.richDocument!==doc||latest.signature!==snapshot.signature)return;
+      if(compiledLayout.publish(doc,lua?'lualatex':'xelatex',frame)){
+        typeset.setAttribute('aria-pressed','true');
+        publishDiagnostics([]);
+      }
+    }catch(problem){
+      if(current())reportFailure(problem);
+    }finally{
+      if(captureJob===job){
+        captureJob=null;
+        typeset.disabled=false;
+        typeset.removeAttribute('aria-busy');
+      }
+    }
+  }
+  typeset.addEventListener('click',typesetCurrent);
   let mountedSplit=null;
   const richPage=richEditor?.closest('.document-page');
   let editPreamble=null;
@@ -1147,6 +1234,8 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       t('排版中；现有画面可能过期。编辑可以继续。','Typesetting; the last frame may be stale. Editing can continue.');
   }
   function relocalize() {
+    typeset.textContent=t('编译排版','Typeset');
+    typeset.title=t('按当前编译结果排版。按 Esc 返回常规编辑。','Use compiled positions. Press Esc to return to normal editing.');
     titleBlock?.localize();
     if(active)syncParagraphFrame();
     heading.textContent=t('LuaLaTeX 原生排版预览','Native LuaLaTeX preview');
@@ -1165,6 +1254,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     renderStatus();
   }
   async function stop() {
+    invalidateTypeset(true);
     titleBlock?.reset();
     leaveRichEditor();
     generation++;captureAgain=false;pollEpoch++;eventOrder.reset();layoutDelivery.reset();liveSession=null;active=false;opening=false;error='';capturing=null;terminal=false;
@@ -1372,6 +1462,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     if(!singleDom && (!isDocumentMode() || doc===richEditor?.editor?.state.doc))syncEditMetrics(snapshot.source);
   }
   function refresh(transaction) {
+    if(transaction?.docChanged||!transaction&&compiledLayout?.active())invalidateTypeset();
     // A toolbar insertion can commit the empty document without typing.
     if(transaction?.docChanged&&startingText()&&!canStartText?.())cancelDraftInput();
     if(transaction?.docChanged)titleBlock?.invalidate();
@@ -1825,6 +1916,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   function toggle(){
     if(engineToggle){
       if(inputComposition&&!inputComposition.ended||pendingEdit||queuedInput.length)return;
+      invalidateTypeset(true);
       primaryRequested=!primaryRequested;
       selectDesktopEngine(primaryRequested);
       document.dispatchEvent(new Event('lineae-desktop-engine'));
@@ -2089,6 +2181,8 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       }
     },
     documentModeChanged(){
+      typeset.hidden=!isDocumentMode?.();
+      invalidateTypeset();
       if(!primaryRequested)return;
       if(active){
         syncPresentation();

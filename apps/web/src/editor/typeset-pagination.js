@@ -1,3 +1,4 @@
+import {compiledLayoutKey,installCompiledLayout} from './compiled-layout.js';
 import {layoutScale,lineBoxAscent} from '../typesetting/layout-geometry.js';
 import {articleAppendicesBoxes} from '../../latex/opaque-layout.mjs';
 import {kernelPictureUnit} from '../../latex/picture.mjs';
@@ -68,7 +69,7 @@ function installLineBreaks(editor) {
         return entries ? lineBreakDecorations(transaction.doc, entries) : decorations.map(transaction.mapping, transaction.doc);
       },
     },
-    props: { decorations: state => lineBreakKey.getState(state) },
+    props: { decorations: state => compiledLayoutKey.getState(state)?null:lineBreakKey.getState(state) },
   }));
 }
 
@@ -785,6 +786,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   let layoutPass = 0;
   let settled = false;
   installLineBreaks(editor);
+  const compiledLayout=installCompiledLayout({page,sheets,editor,repaginate});
 
   function setLineBreaks(entries) {
     const same = lineBreaksDoc === editor.state.doc && entries.length === lineBreaks.length && entries.every((entry, index) =>
@@ -1416,6 +1418,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   }
 
   function renderSheetWindow(refresh=false,printAll=false){
+    if(compiledLayout.active())return;
     if(!sheetCount||pageContexts.length!==sheetCount||!sheets.getClientRects().length)return;
     const ams=/^(?:amsart|amsbook|amsproc)$/.test(profile.baseClassName);
     let from=0,to=sheetCount-1,pinFrom=1,pinTo=0;
@@ -2298,11 +2301,12 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     return true;
   }
   function layout(background=false) {
+    if(compiledLayout.active()){frame=0;return;}
     if(typingPosition!==null){frame=0;return;}
     const steps=layoutSteps(background===true);
     const revision=docRevision,epoch=layoutEpoch;
     const job={
-      current:()=>revision===docRevision&&epoch===layoutEpoch,
+      current:()=>revision===docRevision&&epoch===layoutEpoch&&!compiledLayout.active(),
       waiting:false,
       advance(finish=false){
         if(projection!==job||!job.current())return;
@@ -6269,6 +6273,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   }
 
   function schedule(promote=false,background=false) {
+    if(compiledLayout.active())return;
     if(typingPosition!==null)return;
     if(projection?.waiting){
       if(projection.current())return;
@@ -6496,7 +6501,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   printMedia.addEventListener('change',()=>{if(printMedia.matches&&projection?.waiting)projection.advance(true);renderSheetWindow(true);});
 
   return {
+    compiledLayout,
     reconcileProse(doc,frame,pages) {
+      if(compiledLayout.active())return;
       if(doc && (doc!==editor.state.doc || editor.view.composing || engineProfile.engine!=='lualatex'))return;
       const sheet=frame?.paper,layout=profile?.pageLayout;
       const next=sheet && layout && profile.paragraphContext?.frame==='class' &&
@@ -6572,6 +6579,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       return continuedTables;
     },
     setMode(next) {
+      compiledLayout.clear();
       mode = next === 'flow' ? 'flow' : 'pages';
       applyFrame();
       repaginate();

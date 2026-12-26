@@ -201,6 +201,23 @@ surface.
 
 ## 4. Paragraph and block operations
 
+- In the desktop document workspace, **Typeset** requests positions from
+  the selected native engine for the complete current project. XeLaTeX
+  requires an explicit trust decision and a local installation. It uses
+  a private output directory and may run BibTeX for an unsupplied
+  bibliography. LuaLaTeX uses a clean rtex build for the sent revision.
+  Changing engines never reimports the document or carries positions
+  across engines.
+- A successful result uses the embedded fonts and physical coordinates
+  in the same ProseMirror document. Verified text remains editable.
+  Unbound TeX output is local, noneditable material. Escape, the Typeset
+  button or pressing a generated fragment returns to the ordinary view,
+  with the existing source and object editors. An edit invalidates the
+  compiled layout. Typeset again to measure the new revision.
+- A stale result, a failed build or a composition in progress cannot
+  publish new positions. Trust cancellation keeps the existing editor.
+  The browser without a desktop host continues to use its predictive
+  layout.
 - A complete, current LuaLaTeX result can correct breaks in the same
   editable paragraph. A formula occupies one editor position only when
   both of its native math boundaries lie on the same line and the entire
