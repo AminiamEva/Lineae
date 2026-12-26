@@ -1300,6 +1300,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
   line-height:calc(var(--tex-line-height) * var(--baseline-space));
 }
 .document-page .ProseMirror > p[data-indent="true"] { text-indent:var(--tex-paragraph-indent); }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror .math-display + p[data-after-display="true"]:not([data-explicit-indent="true"]),
 .document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote + p[data-after-trivlist="true"]:not([data-explicit-indent="true"]) { text-indent:0; }
 .document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror blockquote[data-latex-environment="em"] > p[data-indent="true"] { text-indent:var(--tex-paragraph-indent); }
 .document-page .ProseMirror [data-multicol] > :is(p,[data-latex-environment="multicol-preface"]) p[data-indent="true"],

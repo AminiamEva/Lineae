@@ -12,6 +12,29 @@ const server=createServer(async(req,res)=>{
  try{res.setHeader('Content-Type',{'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.otf':'font/otf'}[extname(path)]??'application/octet-stream');res.end(await readFile(path));}catch{res.writeHead(404).end();}
 });
 
+async function checkDisplayIndent(page,engine) {
+ const source='\\documentclass{article}\n\\begin{document}\n\\noindent Anchor.\n'+
+   '\\[x=y\\]\nContinued.\n\\[x=y\\]\n\nSeparated.\n\\[x=y\\]\n\\indent Explicit.\n\\end{document}\n';
+ await page.locator('#file').setInputFiles({name:'display-indent.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
+ const rows=page.locator('.ProseMirror > p');
+ await rows.filter({hasText:'Explicit.'}).waitFor();
+ const offsets=await rows.evaluateAll(async paragraphs=>{
+   await document.fonts.ready;
+   return paragraphs.map(p=>{
+     const text=document.createTreeWalker(p,NodeFilter.SHOW_TEXT).nextNode();
+     const range=document.createRange();
+     range.selectNodeContents(text);
+     return range.getBoundingClientRect().left-p.getBoundingClientRect().left;
+   });
+ });
+ assert.equal(offsets.length,4);
+ // XeLaTeX and LuaLaTeX keep a continuation flush left. A new paragraph
+ // and an explicit indent both use the 10pt article's 15pt paragraph indent.
+ const indent=15*96/72.27;
+ for(const [i,x] of [0,0,indent,indent].entries())
+   assert.ok(Math.abs(offsets[i]-x)<1/64,engine+' paragraph '+i+' has indent '+offsets[i]);
+}
+
 async function checkMixedTyping(page,engine) {
  assert.equal(await page.locator('.ProseMirror').first().getAttribute('data-paragraph-profile'),engine);
  const source=String.raw`\documentclass{ctexart}
@@ -402,6 +425,7 @@ async function checkPunctuationEndMarks(page) {
  await page.locator('[data-source-mode=source]').click();assert.equal((await code.innerText()).trimEnd(),sourceText.trimEnd(),'View layout and undo preserve source text');await page.locator('[data-source-mode=body]').click();
  }
  await checkLipsumFirstLine(page,'xelatex');
+ await checkDisplayIndent(page,'xelatex');
  await checkMixedTyping(page,'xelatex');
  await checkOrdinarySpaces(page);
  const entered='\\documentclass{ctexart}\n\\begin{document}\n\\section{测试}\n\nABC\n\\end{document}\n';
@@ -447,6 +471,7 @@ async function checkPunctuationEndMarks(page) {
  });
  await lua.goto(page.url());
  await checkLipsumFirstLine(lua,'lualatex');
+ await checkDisplayIndent(lua,'lualatex');
  await checkMixedTyping(lua,'lualatex');
  const digits='0123456789'.repeat(32);
  const longNumber='\\documentclass{article}\n\\begin{document}\n'+
