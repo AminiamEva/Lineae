@@ -31,7 +31,33 @@ const brackets=[['花括号内容','Braced expression'],['方括号内容','Brac
 const sizeTokens='t\\big t\\Big t\\bigg t\\Bigg';
 const sizes=sizeTokens.split(' ').map(token=>[token.slice(1),token.slice(1)]);
 const bars=['竖线内容','Expression between bars'];
+const maxWidth=['最大宽度','Maximum width'],aspect=['最大高宽比 × 100','Max height/width × 100'];
+const reference=['参照对象','Reference'],omit=['隐藏参照对象','Hide reference'];
+const fences=[['左定界符','Left delimiter'],expr,['右定界符','Right delimiter']];
+const orcid=['ORCID iD','ORCID iD'];
 export const packageSignatures={
+  orcidlink:{
+    ...sameSignature('orcidlink orcidlinkc orcidlinkf',['m',orcid]),
+    orcidlinki:['m m',['作者','Author'],orcid],
+    orcidlinkX:['m m m',['左侧文字','Text before'],orcid,['右侧文字','Text after']],
+  },
+  'fr-fancy':{wshadowbox:['m',text]},
+  contract:sameSignature('Clause SubClause',['o',['条款选项','Clause options']]),
+  scalerel:{
+    scalerel:['s o m m',omit,maxWidth,expr,reference],stretchrel:['s o m m',omit,aspect,expr,reference],
+    scaleto:['o m m',maxWidth,expr,['目标高度','Target height']],
+    stretchto:['o m m',aspect,expr,['目标高度','Target height']],
+    scaleleftright:['o m m m',maxWidth,...fences],stretchleftright:['o m m m',aspect,...fences],
+    ...sameSignature('hstretch vstretch scaleobj',['m m',['倍率','Scale'],expr]),
+    ThisStyle:['m',expr],
+  },
+  steinmetz:{phase:['o m',['数学样式','Math style'],['相角','Phase angle']]},
+  eurosym:{EUR:['m',['金额','Amount']]},
+  ifsym:{textifsymbol:['o m',['符号字体','Symbol family'],['符号编号','Symbol number']]},
+  hpstatement:sameSignature('hpnumber hpstatement',['o o m',['参数一','Parameter 1'],['参数二','Parameter 2'],
+    ['声明编号','Statement code']]),
+  calrsfs:{mathrsfs:['m',['大写字母','Capital letters']]},
+  dutchcal:{mathbcal:['m',letters]},
   amstext:{text:['m',text]},
   amsbsy:{boldsymbol:['m',expr],pmb:['m',expr]},
   amsopn:{operatorname:operator},

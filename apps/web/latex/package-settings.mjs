@@ -12,6 +12,12 @@ const graphics=[output,[['设置页面大小','Set page size'],[
   key('setpagesize','是','Yes'),key('nosetpagesize','否','No'),
 ]]];
 export const packageSwitches={
+  eurosym:[
+    [['符号位置','Symbol position'],[key('left','金额前','Before amount'),key('right','金额后','After amount')]],
+    [['欧元符号','Euro symbol'],[key('official','标准','Official'),key('gen','合成','Generated'),
+      key('gennarrow','窄体','Narrow'),key('genwide','宽体','Wide')]],
+  ],
+  'old-arrows':[[['箭头字形','Arrow glyphs'],[key('old','旧式','Old'),key('new','新式','New')]]],
   physics:[
     [['微分符号','Differential d'],[key('uprightdiff','正体','Upright'),key('italicdiff','斜体','Italic')]],
     [['梯度符号','Nabla'],[key('bolddel','粗体','Bold'),key('arrowdel','带箭头','With arrow')]],
@@ -69,6 +75,9 @@ export const packageLibraries={
 };
 
 export const packageSettings={
+  hpstatement:setting('hpsetup','声明版本','Statement edition',[
+    key('date','版本日期','Edition date','2021-01-01'),
+  ]),
   polynom:setting('polyset','多项式计算','Polynomial calculations',[
     key('vars','变量','Variables','Xx'),key('style','长除法布局','Division style','A'),
     key('stage','显示步骤数','Steps to display','3'),key('showbase','求值点位置','Base position','middle'),

@@ -599,6 +599,37 @@ async function checkBooktabs(page,engine,url){
   await checkSource(page,edited);
 }
 
+async function checkScaledObjects(page,engine,url){
+  await openEngineReference(page,url,engine);
+  const original=[
+    '\\documentclass{article}','\\usepackage{scalerel,steinmetz,orcidlink}','\\begin{document}',
+    'Proof $\\scalerel*{X}{Y}+\\phase[1]{30}$.','\\end{document}','',
+  ].join('\n');
+  await page.locator('#file').setInputFiles({name:'scaled.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
+  const body=page.locator('.document-page .ProseMirror');
+  await body.getByText('Proof',{exact:false}).first().waitFor();
+  await page.locator('button[data-group=modules]').click();
+  await page.locator('#modules-panel [aria-controls=document-objects]').click();
+  const tab=page.locator('dialog#document-objects[open]');
+  await tab.getByRole('button',{name:'Arguments',exact:true}).click();
+  const choose=command=>tab.locator('button.module-choice').filter({hasText:command}).first().click();
+  await choose('\\scalerel');
+  await tab.getByLabel('Maximum width',{exact:true}).fill('8pt');
+  await tab.getByRole('checkbox',{name:'Hide reference'}).uncheck();
+  await tab.locator('button[type=submit]').click();
+  await choose('\\phase');
+  await tab.getByRole('combobox',{name:'Math style',exact:true}).selectOption('2');
+  await tab.locator('button[type=submit]').click();
+  await tab.locator('.module-caption button').click();
+  const scaled=original.replace('\\scalerel*','\\scalerel[8pt]');
+  const edited=scaled.replace('\\phase[1]','\\phase[2]');
+  await checkSource(page,edited);
+  await body.press('ControlOrMeta+z');
+  await checkSource(page,scaled);
+  await body.press('ControlOrMeta+Shift+z');
+  await checkSource(page,edited);
+}
+
 async function checkOrderedDerivatives(page,engine,url){
   await openEngineReference(page,url,engine);
   const original=[
@@ -1023,6 +1054,7 @@ async function checkColumnFootnotes(page,engine,url,sections=false,projectBreak=
         await checkLoadToggle(breakPage,engine,origin);
         await checkLoadFlags(breakPage,engine,origin);
         await checkBooktabs(breakPage,engine,origin);
+        await checkScaledObjects(breakPage,engine,origin);
         await checkOrderedDerivatives(breakPage,engine,origin);
         await checkPhysics(breakPage,engine,origin);
         await checkScriptAlphabet(breakPage,engine,origin);

@@ -34,6 +34,10 @@ const presets={
   cleveref:[['nameinlink',['名称包含在链接内','Link reference names']],['noabbrev',['完整名称','Full names']],['capitalise',['首字母大写','Capitalize']]],
   babel:[['english',['英语','English']],['french',['法语','French']],['ngerman',['德语','German']],['spanish',['西班牙语','Spanish']]],
   ctex:[['heading',['标题格式','Heading styles']],['fontset',['字体集','Font set'],'fandol'],['scheme',['格式方案','Scheme'],'plain']],
+  ifsym:[['misc',['常用符号','Miscellaneous']],['electronic',['电子','Electronics']],['alpine',['高山','Alpine']],
+    ['geometry',['几何','Geometry']],['clock',['时钟','Clocks']],['weather',['天气','Weather']]],
+  hpstatement:[['date',['版本日期','Edition date'],'2021-01-01']],
+  mathtext:[['warn',['标记数学中的文本符号','Warn on text symbols in math']]],
   mhchem:[['version',['语法版本','Syntax version'],'4']],
   tcolorbox:[['most',['常用库','Common libraries']],['theorems',['定理','Theorems']],['breakable',['允许分页','Page breaks']]],
   algorithm2e:[['ruled',['上下边线','Ruled']],['vlined',['竖线','Vertical lines']],['linesnumbered',['行号','Line numbers']]],
@@ -79,6 +83,9 @@ function definitionPanel(session,profile,load){
         if(pair)for(const i of [1,2])controls[i].control.value=pair[i+1];
       };
       panel.append(columns(controls[0].root,preset.root),columns(controls[1].root,controls[2].root));
+    }else if(command==='DeclareTextMathSymbol'){
+      const [name,encoding,kind,font,slot]=controls.map(control=>control.root);
+      panel.append(name,columns(encoding,kind),columns(font,slot));
     }else if(paired){
       const [name,count,...parts]=controls.map(control=>control.root);
       const body=parts.pop();

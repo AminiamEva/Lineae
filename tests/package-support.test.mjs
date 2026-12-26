@@ -282,6 +282,33 @@ test('setup profiles round-trip every offered option and literal slot without no
   }
 });
 
+test('clauses respect their provider and environment, and ORCID link text may be empty',()=>{
+  const text=['\\documentclass{article}','\\usepackage{contract,orcidlink}','\\begin{document}',
+    '\\Clause[title=Outside]','\\begin{contract}','\\Clause[title={Alpha, Beta}]','\\end{contract}',
+    '\\SubClause[title=Outside]','\\orcidlinkX{}{0000-0000-0000-0001}{}','\\end{document}'].join('\r\n');
+  const session=documentModule({read:()=>({text})});
+  const id='argument-manager';
+  const entries=session.records(id);
+  assert.deepEqual(entries.map(item=>item.source),['\\Clause[title={Alpha, Beta}]','\\orcidlinkX{}{0000-0000-0000-0001}{}']);
+  assert.equal(session.change(id,entries[1],['','0000-0000-0000-0002','']).insert,'\\orcidlinkX{}{0000-0000-0000-0002}{}');
+  for(const preamble of ['','\\usepackage{contract}\n\\newenvironment{contract}{}{}']){
+    const local=text.replace('\\usepackage{contract,orcidlink}',preamble);
+    assert.equal(documentModule({read:()=>({text:local})}).records(id).length,0);
+  }
+});
+
+test('example source belongs to the code editor only when fancyvrb-ex supplies it',()=>{
+  const records=provider=>{
+    const text=['\\documentclass{article}',provider,'\\begin{document}','\\begin{Example}',
+      '\\input{example-only}','\\end{Example}','\\input{outside}','\\end{document}'].join('\n');
+    return documentModule({read:()=>({text})});
+  };
+  const session=records('\\usepackage{fancyvrb-ex}');
+  assert.deepEqual(session.records('resource-manager').map(item=>item.source),['\\input{outside}']);
+  assert.equal(session.records('listing-manager').length,1);
+  assert.equal(records('\\usepackage{fancyvrb}').records('listing-manager').length,0);
+});
+
 test('every registered package call retains all literal arguments and their source spelling',()=>{
   for(const [name,commands] of Object.entries(packageSignatures)){
     const definitions=staticMacroCommands('\\usepackage{'+name+'}');
@@ -292,7 +319,8 @@ test('every registered package call retains all literal arguments and their sour
       const call=commandArguments(source,definition);
       assert.equal(call?.slots.length,labels.length,source);
       assert.equal(editCommandArguments(source,definition,call,call.slots),source);
-      const text='\\documentclass{article}\n\\usepackage{'+name+'}\n\\begin{document}\n'+source+'\n\\end{document}';
+      const body=name==='contract'?'\\begin{contract}'+source+'\\end{contract}':source;
+      const text='\\documentclass{article}\n\\usepackage{'+name+'}\n\\begin{document}\n'+body+'\n\\end{document}';
       const session=documentModule({read:()=>({text})});
       const id=['siunitx','mhchem'].includes(name)?'scientific-manager':'argument-manager';
       const [record]=session.records(id);
@@ -416,14 +444,15 @@ test('opaque fallback alone does not give a listing editor ownership of an envir
 });
 
 test('code module preserves literal syntax, empty blocks and header trivia across all listing providers',()=>{
-  for(const env of ['minted','verbatim','verbatim*','Verbatim','Verbatim*','LVerbatim','BVerbatim','lstlisting','SaveVerbatim','VerbatimOut']){
+  for(const env of ['minted','verbatim','verbatim*','Verbatim','Verbatim*','LVerbatim','BVerbatim','lstlisting','SaveVerbatim','VerbatimOut',
+    'Example','CenterExample','SideBySideExample','PCenterExample','PSideBySideExample']){
     for(const eol of ['\r\n','\n']){
       const header=env==='minted'?'[linenos,escapeinside=||]{python}':
         env==='VerbatimOut'?'{example.txt}':env==='SaveVerbatim'?'{sample}':'';
       const begin='\\begin{'+env+'}'+header;
       const end='\\end{'+env+'}';
       const body='[first line]'+eol+'%\\input{not-a-file} {';
-      const text=['\\documentclass{article}','\\usepackage{listings,minted,fancyvrb}',
+      const text=['\\documentclass{article}','\\usepackage{listings,minted,fancyvrb,fancyvrb-ex}',
         '\\begin{document}',begin,body,end,begin,end,'Tail.','\\end{document}'].join(eol);
       const session=documentModule({read:()=>({text})});
       const id='listing-manager';

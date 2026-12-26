@@ -44,8 +44,11 @@ export function argumentRecords(source,preamble,bodyEnd,opaque){
   const records=[];
   if(!commands.size)return records;
   const literalEnvironments=literalCaptureEnvironments(parsed);
+  let contractDepth=0;
   for(const token of sourceStructure(source,{groupMath:false,literalEnvironments})){
     if(token.index<preamble.length||token.index>=bodyEnd||opaque[token.index]!=='\\')continue;
+    if(token.value==='\\begin{contract}')contractDepth++;
+    if(token.value==='\\end{contract}')contractDepth=Math.max(0,contractDepth-1);
     // A body definition may replace a preamble command or change its signature.
     if(token.kind==='definition'||/^\\(?:[egx]?def|let|futurelet|newcommand|renewcommand|providecommand|DeclareRobustCommand|(?:New|Renew|Provide|Declare)DocumentCommand|DeclarePairedDelimiter(?:X(?:PP)?)?)$/.test(token.value)){
       const target=/^\s*\*?\s*\{?\s*\\([a-zA-Z]+)/.exec(source.slice(token.index+token.value.length))?.[1];
@@ -55,6 +58,7 @@ export function argumentRecords(source,preamble,bodyEnd,opaque){
     }
     if(token.kind!=='command')continue;
     const name=token.value.slice(1),definition=commands.get(name);
+    if(definition?.package==='contract'&&(contractDepth!==1||parsed.definitions.has('contract')))continue;
     if(!definition||['siunitx','mhchem'].includes(definition.package)||!commandParameterSlots(definition)?.length)continue;
     const call=commandArguments(source.slice(token.index,bodyEnd),definition,{requireEnd:false});
     // A delimiter command followed by an unsupported size prefix must not

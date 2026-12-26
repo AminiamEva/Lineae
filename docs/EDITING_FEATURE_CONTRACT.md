@@ -864,6 +864,10 @@ Controls:
   size without expanding the macro. Keep omitted arguments distinct from
   empty ones. Apply once through document history. Go to definition targets
   the actual declaration. Ambiguous and shadowed uses stay in Source.
+- Objects → Arguments preserves the star and optional limit independently
+  in `scalerel` calls, the style of `\phase` and empty text around an ORCID
+  link. Offer clause fields only inside a provider-backed `contract`.
+  Packages keeps the five fields of `\DeclareTextMathSymbol` in source order.
 - In Objects → Arguments, select a booktabs rule to set its thickness or
   clear it for the default. For `\cmidrule`, edit the column range and trim
   either end. Keep custom trims intact when changing another field. In a
@@ -873,7 +877,8 @@ Controls:
   TeX characters. Keep the saved name of `SaveVerbatim` and the output
   path of `VerbatimOut` read-only. Reject closing markers that would end the listing early.
   Ctrl/Cmd+Enter applies the change. The XeLaTeX Raw rule in §9.5 still
-  applies. Editing a listing never runs the listed code or a shell command.
+  applies. The five `fancyvrb-ex` examples remain literal/Raw in Document.
+  Editing a listing never runs the listed code or a shell command.
 - Module windows share the platform close control. macOS places a red
   button at the top left. Windows and Linux place an X at the top right.
   Tab and Shift+Tab show keyboard focus rings. Pointer input clears them

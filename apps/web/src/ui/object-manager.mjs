@@ -279,6 +279,41 @@ function booktabsPanel(form,{name},fields){
 
 function argumentPanel(form,{definition,fields}){
   if(definition.package==='booktabs')return booktabsPanel(form,definition,fields);
+  if(definition.package==='contract'){
+    const [field]=fields;
+    const edits=options(field,[
+      ['title',['标题','Title'],'{}'],['entry',['目录标题','Contents entry'],'{}'],
+      ['head',['页眉','Running head'],'{}'],['number',['条款编号','Clause number'],'1'],
+      ['noentry',['不列入目录','Omit from contents']],['nohead',['省略页眉','Omit heading']],
+    ]);
+    form.append(edits.root);
+    return [{read:()=>edits.read()||(field.present&&!field.value?'':null)}];
+  }
+  if(definition.package==='steinmetz'){
+    const [style,angle]=fields;
+    const choices=[['',['默认','Default']],['0',['独立公式','Display']],['1',['行内公式','Text']],
+      ['2',['上下标','Script']],['3',['二级上下标','Scriptscript']]];
+    const custom=style.present&&!/^[0-3]$/.test(style.value);
+    if(custom)choices.push(['original','['+style.value+']']);
+    const size=input(style.label,custom?'original':style.value,{options:choices});
+    const phase=ordinary(angle,angle.label);
+    form.append(phase.root,size.root);
+    return [{read:()=>size.control.value==='original'?style.value:size.control.value||null},phase];
+  }
+  if(definition.package==='scalerel'&&fields[0].kind!=='m'){
+    const starred=fields[0].kind==='s',limit=fields[Number(starred)];
+    const args=fields.slice(starred?2:1).map(field=>ordinary(field,field.label));
+    const bound=ordinary(limit,limit.label,{required:false,placeholder:['默认','Default']});
+    form.append(...args.map(item=>item.root),bound.root);
+    const controls=[{read:()=>bound.read()||(limit.present&&!limit.value?'':null)},...args];
+    if(starred){
+      const hide=input(fields[0].label,'',{type:'checkbox'});
+      hide.control.checked=fields[0].present;
+      form.append(hide.root);
+      controls.unshift({read:()=>hide.control.checked?'':null});
+    }
+    return controls;
+  }
   if(definition.package==='physics'){
     const controls=physicsPanel(form,definition,fields);
     if(controls)return controls;

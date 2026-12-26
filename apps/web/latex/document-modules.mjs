@@ -1,4 +1,4 @@
-import {groupEnd,literalEnvironmentClose,literalEnvironmentOpening,sourceStructure,staticCommands} from './source-structure.mjs';
+import {BLOCK_3E_ENVIRONMENT_INFO,groupEnd,literalEnvironmentClose,literalEnvironmentOpening,sourceStructure,staticCommands} from './source-structure.mjs';
 import {packageDeclarations} from './packages.mjs';
 import {packageLibraries,packageSettings,setupTargets} from './package-settings.mjs';
 import {validateReplacement} from './command-signature.mjs';
@@ -21,16 +21,16 @@ const command=field('command','命令名','Command name');
 const heading=field('required','标题','Title');
 
 const packageGroups=[
-  [['数学','Mathematics'],'amsmath amstext amsbsy amsopn amssymb amsthm amsfonts mathtools unicode-math bm mathrsfs eucal eufrak slashed siunitx physics empheq thmtools braket amscd stmaryrd bbm latexsym nicefrac cancel xfrac gensymb dsfont wasysym extarrows yhmath colonequals mathbbol units upgreek mathalfa polynom sansmath tensor bbold faktor mathalpha esint skull mathabx cmll'],
+  [['数学','Mathematics'],'amsmath amstext amsbsy amsopn amssymb amsthm amsfonts mathtools unicode-math bm mathrsfs eucal eufrak slashed siunitx physics empheq thmtools braket amscd stmaryrd bbm latexsym nicefrac cancel xfrac gensymb dsfont wasysym extarrows yhmath colonequals mathbbol units upgreek mathalfa polynom sansmath tensor bbold faktor mathalpha esint skull mathabx cmll mathdots mleftright MnSymbol old-arrows mathenv autobreak mathtext calrsfs dutchcal scalerel steinmetz'],
   [['页面','Page layout'],'geometry fancyhdr setspace titlesec multicol tocloft footmisc parskip needspace fullpage ragged2e placeins'],
-  [['字体与语言','Fonts and languages'],'fontspec ctex babel polyglossia microtype xeCJK fontenc inputenc lmodern textcomp hologo pifont pbsi relsize'],
-  [['图片','Figures'],'graphicx float caption subcaption wrapfig svg adjustbox rotating graphics'],
-  [['表格','Tables'],'booktabs array tabularx longtable multirow makecell threeparttable colortbl xltabular tabularray diagbox'],
+  [['字体与语言','Fonts and languages'],'fontspec ctex babel polyglossia microtype xeCJK fontenc inputenc lmodern textcomp hologo pifont pbsi relsize eurosym ifsym dingbat hieroglf phaistos'],
+  [['图片','Figures'],'graphicx float caption subcaption wrapfig svg adjustbox rotating graphics fr-fancy'],
+  [['表格','Tables'],'booktabs array tabularx longtable multirow makecell threeparttable colortbl xltabular tabularray diagbox fr-longtable'],
   [['绘图','Graphics'],'tikz pgfplots circuitikz tikz-cd chemfig mhchem'],
   [['引用','References'],'hyperref cleveref biblatex natbib xurl bookmark xr csquotes cite url nameref varioref'],
-  [['代码','Code'],'listings minted algorithm2e algorithmicx algorithm algpseudocode fancyvrb verbatim upquote'],
+  [['代码','Code'],'listings minted minted2 algorithm2e algorithmicx algorithm algpseudocode fancyvrb verbatim upquote fancyvrb-ex'],
   [['长文档','Long documents'],'makeidx appendix imakeidx glossaries glossaries-extra nomencl acronym acro subfiles'],
-  [['其他','Other'],'xcolor enumitem tcolorbox mdframed ulem pdfpages xparse etoolbox color enumerate comment lipsum framed blindtext calc ifthen xspace todonotes soul authblk rsphrase'],
+  [['其他','Other'],'xcolor enumitem tcolorbox mdframed ulem pdfpages xparse etoolbox color enumerate comment lipsum framed blindtext calc ifthen xspace todonotes soul authblk orcidlink contract rsphrase hpstatement'],
 ];
 export const packageCatalog=packageGroups.flatMap(([label,names])=>names.split(' ').map(name=>({name,label})));
 
@@ -39,6 +39,9 @@ export const packageCatalog=packageGroups.flatMap(([label,names])=>names.split('
 const delimiters=[field('required','左侧','Left delimiter'),field('required','右侧','Right delimiter')];
 const delimiterBody=code('定界符内的表达式','Delimited expression');
 export const packageDefinitions=[
+  {packages:['mathtext'],command:'DeclareTextMathSymbol',label:['文本与数学符号','Text and math symbols'],
+    fields:[command,field('required','文本编码','Text encoding'),field('required','数学类别','Math class'),
+      field('required','符号字体','Symbol font'),field('required','字符编号','Character slot')]},
   {packages:['array','tabularx','xltabular'],command:'newcolumntype',label:['列类型','Column types'],
     fields:[field('required','列标识','Column letter'),count,code('列格式','Column format')],
     examples:[['左对齐段落','Left paragraph','1','>{\\raggedright\\arraybackslash}p{#1}'],
@@ -176,7 +179,8 @@ export const configurationModules=[
   }),documentWide:true,environments:new Set(['tikzpicture','circuitikz','tikzcd','axis','semilogxaxis','semilogyaxis','loglogaxis'])},
   {...module('argument-manager',['命令参数','Command arguments'],'code',{}),documentWide:true},
   {...module('listing-manager',['代码清单','Code listings'],'code',{}),documentWide:true,
-    environments:new Set(['verbatim','verbatim*','lstlisting','minted','Verbatim','Verbatim*','BVerbatim','LVerbatim','SaveVerbatim','VerbatimOut'])},
+    environments:new Set(['verbatim','verbatim*','lstlisting','minted','Verbatim','Verbatim*','BVerbatim','LVerbatim','SaveVerbatim','VerbatimOut',
+      ...[...BLOCK_3E_ENVIRONMENT_INFO].filter(([,info])=>info.packages?.includes('fancyvrb-ex')).map(([name])=>name)])},
   {...module('algorithm-manager',['算法','Algorithms'],'code',{}),documentWide:true,
     environments:new Set(['algorithm','algorithm*','algorithmic'])},
   {...module('frame-manager',['文本框','Text Boxes'],'layout',{
@@ -270,13 +274,13 @@ export function moduleEnvironmentEnd(source,start,name){
   const close=literalEnvironmentClose(source,name,start+open.length);
   return close&&!close.unbounded?{start:close.index,end:close.end}:null;
 }
-function listingRecord(source,token,name){
+function listingRecord(source,token,name,literalEnvironments){
   const from=token.index,config=!/^verbatim\*?$/.test(name);
   const hasOptions=config&&/^[ \t]*\[/.test(source.slice(token.end));
   const named=name==='VerbatimOut'||name==='SaveVerbatim';
   const opening=literalEnvironmentOpening(source,from,name,{optional:Number(hasOptions),required:Number(named||name==='minted')});
   if(opening?.bodyStart==null)return null;
-  const close=literalEnvironmentClose(source,name,opening.bodyStart);
+  const close=literalEnvironmentClose(source,name,opening.bodyStart,false,literalEnvironments);
   if(!close||close.unbounded)return null;
   const specs=hasOptions?[options]:[];
   if(name==='minted')specs.push({...field('required','语言','Language'),lexer:true});
@@ -293,17 +297,17 @@ function listingRecord(source,token,name){
     source:source.slice(from,close.end)};
 }
 
-export function moduleDeclarations(preamble,descriptor){
+export function moduleDeclarations(preamble,descriptor,literalEnvironments){
   const records=[];
   const packages=descriptor.id==='package-manager'?packageDeclarations(preamble):null;
-  const tokens=descriptor.documentWide?sourceStructure(preamble,{groupMath:false}):staticCommands(preamble);
+  const tokens=descriptor.documentWide?sourceStructure(preamble,{groupMath:false,literalEnvironments}):staticCommands(preamble);
   const references=descriptor.id==='label-manager'?literalReferences(preamble):null;
   for(const token of tokens){
     if(token.kind==='begin'&&descriptor.environments){
       const name=token.value.slice(7,-1);
       if(!descriptor.environments.has(name))continue;
       if(descriptor.id==='listing-manager'){
-        const listing=listingRecord(preamble,token,name);
+        const listing=listingRecord(preamble,token,name,literalEnvironments);
         if(listing)records.push(listing);
         continue;
       }
@@ -407,7 +411,7 @@ export function declarationEdit(preamble,descriptor,{record,command,values,remov
     }
     if(descriptor.id==='listing-manager'){
       // An inserted terminator must never move following literal lines into live TeX.
-      const [edited]=moduleDeclarations(insert,descriptor);
+      const [edited]=moduleDeclarations(insert,descriptor,BLOCK_3E_ENVIRONMENT_INFO);
       if(edited?.to!==insert.length||edited.fields.at(-1).value!==values.at(-1))throw new Error('group');
     }else if(record.environment&&moduleEnvironmentEnd(insert,0,record.command)?.end!==insert.length)throw new Error('group');
     return {from:record.from,to:record.to,insert};

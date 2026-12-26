@@ -69,13 +69,15 @@ export function documentModule(bridge,dialog){
         cache.set(id,entries);
         return entries;
       }
-      const loaded=id==='listing-manager'&&session.full?parseEnvironmentDefinitions(session.preamble):null;
+      const examples=descriptor.documentWide&&session.preamble.includes('fancyvrb-ex');
+      const loaded=(id==='listing-manager'||examples)&&session.full?parseEnvironmentDefinitions(session.preamble):null;
       const literal=loaded&&literalCaptureEnvironments(loaded),providers=loaded&&activePackageNames(loaded);
       const macros=id==='scientific-manager'&&session.full?staticMacroCommands(session.preamble):null;
       const declarations=macros?new Set([...staticCommands(session.preamble)].map(token=>token.index)):null;
-      const entries=moduleDeclarations(source,descriptor).filter(record=>{
+      const captures=examples&&providers?.has('fancyvrb-ex')?literal:undefined;
+      const entries=moduleDeclarations(source,descriptor,captures).filter(record=>{
         if(descriptor.documentWide&&source[record.from]!==opaque[record.from])return false;
-        if(literal){
+        if(id==='listing-manager'&&literal){
           // Opaque capture also covers unresolved and side-effect environments.
           // Require a real provider before exposing their body as literal code.
           const info=literal.get(record.command);

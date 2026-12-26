@@ -14,18 +14,18 @@ Modules → Packages manages literal loads, options and grouped declarations. Th
 
 | Area | Package names |
 | --- | --- |
-| Mathematics | `amsmath`, `amstext`, `amsbsy`, `amsopn`, `amssymb`, `amsthm`, `amsfonts`, `mathtools`, `unicode-math`, `bm`, `mathrsfs`, `eucal`, `eufrak`, `slashed`, `siunitx`, `physics`, `empheq`, `thmtools`, `braket`, `amscd`, `stmaryrd`, `bbm`, `latexsym`, `nicefrac`, `cancel`, `xfrac`, `gensymb`, `dsfont`, `wasysym`, `extarrows`, `yhmath`, `colonequals`, `mathbbol`, `units`, `upgreek`, `mathalfa`, `polynom`, `sansmath`, `tensor`, `bbold`, `faktor`, `mathalpha`, `esint`, `skull`, `mathabx`, `cmll` |
+| Mathematics | `amsmath`, `amstext`, `amsbsy`, `amsopn`, `amssymb`, `amsthm`, `amsfonts`, `mathtools`, `unicode-math`, `bm`, `mathrsfs`, `eucal`, `eufrak`, `slashed`, `siunitx`, `physics`, `empheq`, `thmtools`, `braket`, `amscd`, `stmaryrd`, `bbm`, `latexsym`, `nicefrac`, `cancel`, `xfrac`, `gensymb`, `dsfont`, `wasysym`, `extarrows`, `yhmath`, `colonequals`, `mathbbol`, `units`, `upgreek`, `mathalfa`, `polynom`, `sansmath`, `tensor`, `bbold`, `faktor`, `mathalpha`, `esint`, `skull`, `mathabx`, `cmll`, `mathdots`, `mleftright`, `MnSymbol`, `old-arrows`, `mathenv`, `autobreak`, `mathtext`, `calrsfs`, `dutchcal`, `scalerel`, `steinmetz` |
 | Page layout | `geometry`, `fancyhdr`, `setspace`, `titlesec`, `multicol`, `tocloft`, `footmisc`, `parskip`, `needspace`, `fullpage`, `ragged2e`, `placeins` |
-| Fonts and languages | `fontspec`, `ctex`, `babel`, `polyglossia`, `microtype`, `xeCJK`, `fontenc`, `inputenc`, `lmodern`, `textcomp`, `hologo`, `pifont`, `pbsi`, `relsize` |
-| Figures | `graphicx`, `float`, `caption`, `subcaption`, `wrapfig`, `svg`, `adjustbox`, `rotating`, `graphics` |
-| Tables | `booktabs`, `array`, `tabularx`, `longtable`, `multirow`, `makecell`, `threeparttable`, `colortbl`, `xltabular`, `tabularray`, `diagbox` |
+| Fonts and languages | `fontspec`, `ctex`, `babel`, `polyglossia`, `microtype`, `xeCJK`, `fontenc`, `inputenc`, `lmodern`, `textcomp`, `hologo`, `pifont`, `pbsi`, `relsize`, `eurosym`, `ifsym`, `dingbat`, `hieroglf`, `phaistos` |
+| Figures | `graphicx`, `float`, `caption`, `subcaption`, `wrapfig`, `svg`, `adjustbox`, `rotating`, `graphics`, `fr-fancy` |
+| Tables | `booktabs`, `array`, `tabularx`, `longtable`, `multirow`, `makecell`, `threeparttable`, `colortbl`, `xltabular`, `tabularray`, `diagbox`, `fr-longtable` |
 | Graphics | `tikz`, `pgfplots`, `circuitikz`, `tikz-cd`, `chemfig`, `mhchem` |
 | References | `hyperref`, `cleveref`, `biblatex`, `natbib`, `xurl`, `bookmark`, `xr`, `csquotes`, `cite`, `url`, `nameref`, `varioref` |
-| Code | `listings`, `minted`, `algorithm2e`, `algorithmicx`, `algorithm`, `algpseudocode`, `fancyvrb`, `verbatim`, `upquote` |
+| Code | `listings`, `minted`, `minted2`, `algorithm2e`, `algorithmicx`, `algorithm`, `algpseudocode`, `fancyvrb`, `verbatim`, `upquote`, `fancyvrb-ex` |
 | Long documents | `makeidx`, `appendix`, `imakeidx`, `glossaries`, `glossaries-extra`, `nomencl`, `acronym`, `acro`, `subfiles` |
-| Other | `xcolor`, `enumitem`, `tcolorbox`, `mdframed`, `ulem`, `pdfpages`, `xparse`, `etoolbox`, `color`, `enumerate`, `comment`, `lipsum`, `framed`, `blindtext`, `calc`, `ifthen`, `xspace`, `todonotes`, `soul`, `authblk`, `rsphrase` |
+| Other | `xcolor`, `enumitem`, `tcolorbox`, `mdframed`, `ulem`, `pdfpages`, `xparse`, `etoolbox`, `color`, `enumerate`, `comment`, `lipsum`, `framed`, `blindtext`, `calc`, `ifthen`, `xspace`, `todonotes`, `soul`, `authblk`, `orcidlink`, `contract`, `rsphrase`, `hpstatement` |
 | Additional reference acceptance cases | `biblatex-chicago`, `amsrefs`, `index`, `jurabib`, `europasscv-bibliography`, `hicite` |
-| Additional audit inputs | `deslides`, `present`, `fr-fancy`, `contract`, `fr-longtable`, `ibltext`, `orcidlink`, `presentation`, `syllabus`, `fancyvrb-ex`, `minted2`, `programsp`, `mathdots`, `MnSymbol`, `mathtext`, `mleftright`, `eurosym`, `mathe`, `autobreak`, `calrsfs`, `dutchcal`, `hieroglf`, `hpstatement`, `mathenv`, `old-arrows`, `scalerel`, `dingbat`, `ifsym`, `pbsifont`, `phaistos`, `steinmetz` |
+| Additional audit inputs | `deslides`, `present`, `ibltext`, `presentation`, `syllabus`, `programsp`, `mathe`, `pbsifont` |
 
 The additional audit inputs come from the [document](../tests/fixtures/xelatex-3b/acceptance.json), [code](../tests/fixtures/xelatex-3e/acceptance.json) and [scientific](../tests/fixtures/xelatex-3f/acceptance.json) cases. An audit ID identifies a case even when its package was unavailable. The web list also indexes [package-sensitive names](../apps/web/latex/scientific-commands.mjs). These names flag potential changes to a symbol or macro. They confer no editing or rendering guarantee.
 
@@ -35,12 +35,13 @@ Open Modules → Packages and select a loaded package. Load options affect the e
 
 Choose **Disable** to comment out an isolated `\usepackage` or `\RequirePackage` declaration. Reopen Packages and choose **Enable** to restore it. For a grouped declaration, **Disable group** applies to every name on the statement. Use **Remove package** to remove just the selected name. Conditional declarations and lines shared with another command stay in Source for this operation.
 
-The load options for `amsmath`, `physics`, `fullpage`, `ulem`, `graphics`, `graphicx`, `pdfpages`, `units`, `nicefrac`, `esint` and `eucal` have selectors for mutually exclusive flags. Default removes the explicit flag. If the document contains conflicting choices, both remain visible in the editable rows.
+The load options for `eurosym`, `old-arrows`, `amsmath`, `physics`, `fullpage`, `ulem`, `graphics`, `graphicx`, `pdfpages`, `units`, `nicefrac`, `esint` and `eucal` have selectors for mutually exclusive flags. Default removes the explicit flag. If the document contains conflicting choices, both remain visible in the editable rows.
 
 `fullpage` 1.1 has two margin settings (`in`, `cm`) and four page styles (`plain`, `empty`, `headings`, `myheadings`). [Page layout tests](../tests/geometry-and-environments.test.mjs) cover the default and all combinations on article pages, forwarded options and selected book and report layouts. Package options apply at the first load. Later explicit register assignments can change the text area.
 
 | Package | Preamble command | Controls |
 | --- | --- | --- |
+| `hpstatement` | `\hpsetup` | H and P statement edition date |
 | `polynom` | `\polyset` | Polynomial division and Horner schemes |
 | `mathtools` | `\mathtoolsset` | Equation tags and alignment |
 | `enumitem` | `\setlist` | List spacing and indentation |
@@ -76,6 +77,7 @@ The load options for `amsmath`, `physics`, `fullpage`, `ulem`, `graphics`, `grap
 | `array`, `tabularx`, `xltabular` | `\newcolumntype` | Column types |
 | `mathtools` | `\DeclarePairedDelimiter`, `\DeclarePairedDelimiterX`, `\DeclarePairedDelimiterXPP` | Paired delimiters, multiple arguments, prefixes and suffixes |
 | `listings` | `\lstdefinestyle` | Listing styles |
+| `mathtext` | `\DeclareTextMathSymbol` | Command, encoding, math class, font and slot. The tested T1 example loads `mathtext` before `fontenc`. |
 | `siunitx` | `\DeclareSIUnit` | Custom units |
 
 ### Document-defined commands
@@ -88,6 +90,10 @@ Objects → Arguments supports braced mandatory parameters (`m`), optional brack
 
 Modules → Objects → Arguments also reaches literal calls inside equations. Choose a call by source and line number. Edit only the arguments you want to change. An unchecked optional argument is omitted. A checked empty one saves `[]`. For `\DeclarePairedDelimiter`, `\DeclarePairedDelimiterX` and `\DeclarePairedDelimiterXPP` definitions, choose natural size, automatic sizing or a fixed size. Go to definition selects the original declaration. Quantities and reactions have their own tab.
 
+In Objects → Arguments, set the width or aspect limit for `scalerel` and decide whether to print the reference. For `steinmetz`, select the math style for `\phase`. Edit the text around an ORCID link without looking up the identifier. Inside `contract`, edit the clause title, contents entry, running head and number without changing the paragraph text.
+
+Objects → Code edits the literal body of the five `fancyvrb-ex` examples. They stay Raw in the document. Lineae does not evaluate example text while editing.
+
 For `booktabs`, select a rule in Objects → Arguments. Clear the width to use the package default. For `\cmidrule`, choose the ends to trim and enter the column range. Custom trims stay in the selector. Adjust the space above and below `\specialrule` independently or use `\addlinespace` for a gap without a rule.
 
 For a simple inline derivative such as `$\pdv[2]{f}{x}$`, edit the numerator or variable in the equation. The original command and order stay in the source. This covers braced ordinary, partial and functional derivatives, literal integer or single-letter orders and mixed partials. Use the argument panel for the order itself or when an unverified combination stays in Source.
@@ -98,6 +104,16 @@ For calls exposed as inline tokens, double-click to edit an argument. The signat
 
 | Provider | Call names |
 | --- | --- |
+| `orcidlink` | `\orcidlink`, `\orcidlinkc`, `\orcidlinkf`, `\orcidlinki`, `\orcidlinkX` |
+| `fr-fancy` | `\wshadowbox` |
+| `contract` | `\Clause`, `\SubClause` |
+| `scalerel` | `\scalerel`, `\stretchrel`, `\scaleto`, `\stretchto`, `\scaleleftright`, `\stretchleftright`, `\hstretch`, `\vstretch`, `\scaleobj`, `\ThisStyle` |
+| `steinmetz` | `\phase` |
+| `eurosym` | `\EUR` |
+| `ifsym` | `\textifsymbol` |
+| `hpstatement` | `\hpnumber`, `\hpstatement` |
+| `calrsfs` | `\mathrsfs` |
+| `dutchcal` | `\mathbcal` |
 | `amstext` | `\text` |
 | `amsbsy` | `\boldsymbol`, `\pmb` |
 | `amsopn` | `\operatorname` |
@@ -183,7 +199,7 @@ These are the command and environment shapes read by document modules. Some fiel
 | Resources | `\graphicspath`, `\DeclareGraphicsExtensions`, `\includeonly`, `\addbibresource`, `\includegraphics`, `\include`, `\input`, `\includepdf`, `\inputminted`, `\lstinputlisting`, `\includesvg`, `\includeinkscape`, `\VerbatimInput`, `\BVerbatimInput`, `\LVerbatimInput`, `\loadglsentries`, `\subfile`, `\subfileinclude`, `\verbatiminput` |
 | Labels | `\label`, `\linelabel`, `\zlabel` |
 | Diagrams and Circuits | `\chemfig`, `\begin{tikzpicture}`, `\begin{circuitikz}`, `\begin{tikzcd}`, `\begin{axis}`, `\begin{semilogxaxis}`, `\begin{semilogyaxis}`, `\begin{loglogaxis}` |
-| Code | `verbatim`, `verbatim*`, `lstlisting`, `minted`, `Verbatim`, `Verbatim*`, `BVerbatim`, `LVerbatim`, `SaveVerbatim`, `VerbatimOut` |
+| Code | `verbatim`, `verbatim*`, `lstlisting`, `minted`, `Verbatim`, `Verbatim*`, `BVerbatim`, `LVerbatim`, `SaveVerbatim`, `VerbatimOut`, `Example`, `CenterExample`, `SideBySideExample`, `PCenterExample`, `PSideBySideExample` |
 | Algorithms | `\begin{algorithm}`, `\begin{algorithm*}`, `\begin{algorithmic}` |
 | Text Boxes | `\tcbset`, `\mdfsetup`, `\begin{tcolorbox}`, `\begin{mdframed}` |
 | Figures and Captions | `\caption`, `\subcaption`, `\captionsetup`, `\floatstyle`, `\floatplacement`, `\newfloat` |

@@ -109,7 +109,8 @@ test('package and command inventories track the editing registries without whole
       assert.ok(exact('\\' + command).packages.includes(name), command);
     }
   }
-  for (const env of ['verbatim', 'verbatim*', 'lstlisting', 'minted', 'Verbatim', 'Verbatim*', 'BVerbatim', 'LVerbatim', 'SaveVerbatim', 'VerbatimOut']) {
+  for (const env of ['verbatim', 'verbatim*', 'lstlisting', 'minted', 'Verbatim', 'Verbatim*', 'BVerbatim', 'LVerbatim', 'SaveVerbatim', 'VerbatimOut',
+    'Example', 'CenterExample', 'SideBySideExample', 'PCenterExample', 'PSideBySideExample']) {
     const row = exact('\\begin{' + env + '}');
     assert.equal(row.provider, 'Modules › Objects › Code');
     assert.equal(row.status, 'module');

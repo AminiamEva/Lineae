@@ -1,5 +1,85 @@
 // Representative authored uses of the common and specialized packages.
 export const commonPackageSpecimens = {
+  "fr-fancy": {
+    "before": "\\usepackage{floatrow}",
+    "body": "\\wshadowbox{Figure text}"
+  },
+  "fancyvrb-ex": {
+    "body": "\\begin{Example}\n\\textbf{Example}\n\\end{Example}\n\n\\begin{CenterExample}\n\\emph{Centered}\n\\end{CenterExample}\n\n\\begin{SideBySideExample}\nSide by side\n\\end{SideBySideExample}"
+  },
+  "contract": {
+    "body": "\\begin{contract}\n\\Clause[title={Scope},number=1]\nTerms of use.\n\n\\SubClause[title={Details}]\nDetails of the example.\n\\end{contract}"
+  },
+  "orcidlink": {
+    "body": "A. Author \\orcidlink{0000-0000-0000-0001}\n\n\\orcidlinkc{0000-0000-0000-0001} \\orcidlinkf{0000-0000-0000-0001}\n\n\\orcidlinki{Example}{0000-0000-0000-0001} \\orcidlinkX{Left}{0000-0000-0000-0001}{Right}\n\n\\orcidlogo"
+  },
+  "mathtext": {
+    "setup": "\\usepackage[T1]{fontenc}\n\\DeclareTextMathSymbol{\\exampleletter}{T1}{\\mathalpha}{operators}{65}",
+    "body": "Text \\exampleletter{} and formula $\\exampleletter+x$."
+  },
+  "scalerel": {
+    "body": "$\\scalerel*{X}{Y}+\\stretchrel{X}{Y}+\\scaleobj{2}{x}+\\scaleto{A}{12pt}+\\stretchto{B}{10pt}$\n\n$\\scaleleftright{(}{\\frac{a}{b}}{)}+\\stretchleftright{[}{x}{]}+\\hstretch{1.4}{h}+\\vstretch{1.2}{v}+\\ThisStyle{\\SavedStyle z}$"
+  },
+  "steinmetz": {
+    "body": "$12\\phase[1]{30^{\\circ}}$"
+  },
+  "eurosym": {
+    "opt": "right,official",
+    "body": "Price \\EUR{12.50} and \\euro."
+  },
+  "hpstatement": {
+    "opt": "date=2021-01-01",
+    "body": "\\hpnumber{H200} \\hpstatement{H200}"
+  },
+  "mathdots": {
+    "before": "\\usepackage{amsmath}",
+    "body": "$\\dddot{x}+\\ddddot{y}+\\iddots+\\ddots+\\vdots$"
+  },
+  "mleftright": {
+    "body": "$\\mleft(\\frac{a}{b}\\mright)$"
+  },
+  "autobreak": {
+    "before": "\\usepackage{amsmath}",
+    "body": "\\begin{align}\n\\begin{autobreak}\n\\sum_{i=0}^{n} a_i = b_1 + b_2 + b_3\n\\end{autobreak}\n\\end{align}"
+  },
+  "mathenv": {
+    "body": "\\begin{spliteqn}\na = b \\\\\nc = d\n\\end{spliteqn}"
+  },
+  "old-arrows": {
+    "before": "\\usepackage{amsmath}",
+    "opt": "new",
+    "body": "$A\\to B\\varto C\\longmapsto D$"
+  },
+  "fr-longtable": {
+    "before": "\\usepackage{longtable,floatrow}",
+    "body": "\\begin{longtable}{lr}\n\\caption{Readings}\\\\\nDay & Value\\\\\n\\endhead\nMon & 1\\\\\nTue & 2\\\\\n\\end{longtable}"
+  },
+  "minted2": {
+    "opt": "draft",
+    "body": "\\begin{minted}{python}\nx = 1\n\\end{minted}"
+  },
+  "calrsfs": {
+    "body": "$\\mathcal{A}+\\mathrsfs{B}$"
+  },
+  "dutchcal": {
+    "body": "$\\mathcal{A}+\\mathbcal{B}$"
+  },
+  "MnSymbol": {
+    "body": "$\\mathcal{A}+\\sum_{i=1}^n i+\\medsquare$"
+  },
+  "hieroglf": {
+    "body": "\\HA\\He"
+  },
+  "dingbat": {
+    "body": "\\eye\\checkmark"
+  },
+  "phaistos": {
+    "body": "\\PHpedestrian\\PHcat"
+  },
+  "ifsym": {
+    "opt": "misc,weather",
+    "body": "\\Telephone\\Cloud\\Cube{3}"
+  },
   "authblk": {
     "setup": "\\title{Atlas}\\author[1]{A. Author}\\affil[1]{Department of Geometry}",
     "body": "\\maketitle"
