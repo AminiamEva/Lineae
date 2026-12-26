@@ -1,3 +1,4 @@
+import {isUnicodeLatex} from '../../latex/packages.mjs';
 import {xeMathWidth12} from '../typesetting/font-measurement.mjs';
 import {installMathFieldStyle} from './math-field-style.js';
 import {
@@ -134,7 +135,7 @@ export function applyCaptionConfiguration(caption, config = documentCaptionConfi
 } = {}) {
   if (!caption) return config;
   const page = caption.closest?.('.document-page');
-  if (page?.dataset?.engine && page.dataset.engine !== 'xelatex') return config;
+  if (page?.dataset?.engine && !isUnicodeLatex(page.dataset.engine)) return config;
   const label = caption.querySelector(':scope > .document-caption-label,:scope > .table-caption-label');
   const text = caption.querySelector(':scope > .document-caption-text,:scope > .table-caption-text');
   const fonts = captionMergedFonts(config);

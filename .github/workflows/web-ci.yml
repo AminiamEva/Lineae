@@ -30,11 +30,10 @@ jobs:
         run: node --test tests/collaboration-room.test.mjs tests/collaboration-projects.test.mjs
       - name: Shared document editing and source undo
         run: node tests/collaboration-browser.mjs
-      - name: Hybrid editor fixes and source writeback
-        run: node tests/hybrid-fixes-browser.cjs
       - name: Numbered align browser regressions
         run: node tests/bug-116-browser.cjs
       - name: Math editing browser regressions
+        shell: bash
         run: |
           node tests/math-editing-browser.cjs
           node tests/xelatex-3f-browser.cjs
@@ -46,12 +45,29 @@ jobs:
         run: node tests/shortcuts-browser.cjs
       - name: Fullscreen shortcut priority regressions
         run: node tests/shortcut-priority-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('test-results/*.png') != ''
+        with:
+          name: web-windows-editing-${{ github.sha }}-${{ github.run_attempt }}
+          path: test-results/*.png
+          if-no-files-found: error
+          retention-days: 7
+    if: inputs.windows
+  hybrid:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/web-environment
+      - name: Hybrid editor fixes and source writeback
+        run: node tests/hybrid-fixes-browser.cjs
       - name: Table and formula writeback regressions
         run: node tests/stage05-table-math-regression.cjs focused
       - uses: actions/upload-artifact@v4
         if: always() && hashFiles('test-results/*.png') != ''
         with:
-          name: web-windows-editing-${{ github.sha }}-${{ github.run_attempt }}
+          name: web-windows-hybrid-${{ github.sha }}-${{ github.run_attempt }}
           path: test-results/*.png
           if-no-files-found: error
           retention-days: 7
@@ -98,6 +114,7 @@ jobs:
       - name: xeCJK paragraph reference
         run: node tests/xecjk-layout-browser.cjs
       - name: CJK heading faces and font measurements
+        shell: bash
         run: |
           node tests/chinese-heading-face-browser.cjs
           node tests/chinese-heading-browser.cjs
@@ -155,6 +172,8 @@ jobs:
         run: node tests/file-tree-browser.cjs
       - name: Project image assets and subfigure macro previews
         run: node tests/project-image-browser.cjs
+      - name: Optical processing report pagination and figures
+        run: node tests/optics-report-browser.cjs
       - name: Project figure graphicspath placement
         run: node tests/project-figure-graphicspath-browser.cjs
       - name: Caption search and navigation
@@ -168,6 +187,7 @@ jobs:
       - name: Project session regressions
         run: node tests/file-tree-sessions.cjs
       - name: Start page recents and project close
+        shell: bash
         run: |
           node tests/start-page-browser.cjs
           node tests/project-recents-browser.cjs
@@ -179,6 +199,18 @@ jobs:
           if-no-files-found: error
           retention-days: 7
     if: inputs.windows
+  linux-editor:
+    if: inputs.linux && inputs.editor_regressions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/web-environment
+      - run: npm run vendor:tikz
+      - name: Browser regressions
+        run: node tests/editor.cjs
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -235,7 +267,9 @@ jobs:
           bash -n apps/desktop/scripts/publish-preview.sh
           node --test tests/bib/*.test.mjs tests/bib/*/*.test.mjs
           npx playwright install --only-shell chromium
-          node tests/editor.cjs
+      - name: Browser editing and layout
+        if: inputs.editor_regressions
+        run: |
           node tests/shortcuts-browser.cjs
           node tests/math-editing-browser.cjs
           node tests/package-support-browser.cjs

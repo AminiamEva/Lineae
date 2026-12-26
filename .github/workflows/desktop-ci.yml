@@ -54,6 +54,12 @@ jobs:
       - name: Install desktop CLI
         if: ${{ !inputs.checks_only }}
         run: npm ci --prefix apps/desktop --no-audit --no-fund
+      - name: Reuse pinned rtex from native validation on pull requests
+        if: github.event_name == 'pull_request' && !inputs.checks_only
+        uses: actions/cache/restore@v4
+        with:
+          path: apps/desktop/src-tauri/resources/rtex
+          key: rtex-source-x86_64-pc-windows-msvc-${{ hashFiles('apps/desktop/scripts/stage-rtex.mjs','apps/desktop/scripts/rtex-core.patch') }}
       - name: Stage native test assets
         if: ${{ !inputs.checks_only }}
         run: node apps/desktop/scripts/stage.mjs

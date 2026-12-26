@@ -18,6 +18,7 @@ export function proseSpelling(raw,target,children=[]) {
     const {index}=match;
     let token=match[0],end=tokens.lastIndex;
     const textCommand=token[0]==='\\'&&textCommandAt(raw.slice(index));
+    const ignored=token[0]==='\\'&&ignoredInlineLayoutAt(raw.slice(index));
     let value=token;
     // Preserve formulas, references and other unchanged inline nodes verbatim.
     // Their contents can use the same commands as prose with different meaning.
@@ -75,9 +76,7 @@ export function proseSpelling(raw,target,children=[]) {
       value=token+'{}';
       token=textCommand[0];
       end=tokens.lastIndex=index+token.length;
-    }else if(token[0]==='\\' && ignoredInlineLayoutAt(token)){
-      const ignored=ignoredInlineLayoutAt(raw.slice(index));
-      if(!ignored)return null;
+    }else if(ignored){
       end=tokens.lastIndex=index+ignored.length;
       protectedRanges.push({from:index,to:end});
       map[normalized.length]=end;

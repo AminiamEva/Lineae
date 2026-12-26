@@ -1,0 +1,656 @@
+\documentclass[12pt]{article}
+% \usepackage{xeCJK}
+\usepackage{geometry}
+\usepackage{caption}
+\usepackage{longtable}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{float}
+\usepackage{subcaption}
+\usepackage{graphicx}
+\usepackage{wrapfig}
+\usepackage{amsmath,bm}
+\usepackage{amssymb}
+\usepackage{threeparttable}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,calc,positioning}
+\usepackage[UTF8]{ctex}
+%\setCJKmainfont{SimSun} % 設置中文字體為宋體
+\geometry{a4paper, left=1.2cm, right=1.2cm, top=1.2cm, bottom=1.8cm}
+
+\captionsetup{font=small,labelsep=quad}
+\captionsetup[subfigure]{font=footnotesize,labelformat=simple}
+
+% 物-谱成对图
+\newcommand{\pairfig}[4]{%
+\begin{figure}[H]
+	\centering
+	\begin{subfigure}[t]{0.38\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{#3}
+		\caption{}
+	\end{subfigure}\hfill
+	\begin{subfigure}[t]{0.38\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{#4}
+		\caption{}
+	\end{subfigure}
+	\caption{#2}
+	\label{#1}
+\end{figure}}
+
+% 占位图（待补照片）
+\newcommand{\phfig}[3]{%
+\begin{figure}[H]
+	\centering
+	\fbox{\parbox[c][0.28\textwidth][c]{0.38\textwidth}{\centering\footnotesize 图待补：\texttt{#2}}}
+	\caption{#3}
+	\label{#1}
+\end{figure}}
+
+\title{实验报告：光信息处理}
+\author{测试员}
+\date{2026.11.27}
+
+\begin{document}
+
+\maketitle
+
+\tableofcontents
+
+\section{概述}
+
+实验内容：光信息处理——观察不同结构衍射物的空间频谱与像的分布；利用空间滤波观察像面变化；光栅的重叠与 $\theta$ 调制。
+
+实验地点：（待填）
+
+实验仪器：He-Ne 激光器、扩束镜与准直透镜、傅里叶变换透镜、频谱面滤波光阑（可调狭缝、$\phi=1\,\mathrm{mm}$ 与 $\phi=0.3\,\mathrm{mm}$ 圆孔光阑、圆屏）、CCD 及显示器等。
+
+实验光路为 $4f$ 系统：物面（衍射屏）位于傅里叶透镜的前焦面，频谱面位于后焦面，像面由第二个透镜（或 CCD 前短焦透镜）重构。频谱面上的坐标 $(x',y')$ 与物的空间频率一一对应：
+\begin{equation}
+	f_x=\frac{x'}{\lambda F},\qquad f_y=\frac{y'}{\lambda F},
+	\label{eq:freq}
+\end{equation}
+其中 $F$ 为傅里叶透镜焦距，$\lambda=632.8\,\mathrm{nm}$ 为激光波长。下文所称“频谱”均指频谱面上的光强分布，即物函数傅里叶变换的模平方。
+
+\section{衍射屏上不同结构的空间频谱与像的分布}
+
+\subsection{简单衍射物的频谱}
+
+本节对几个基本衍射物给出定量分析。记 $\operatorname{sinc}u\equiv \sin u/u$。
+
+\subsubsection{方孔（1-1）}
+
+设方孔边长为 $a$，屏函数 $t(x,y)=\operatorname{rect}(x/a)\operatorname{rect}(y/a)$，其频谱振幅与光强分别为
+\begin{equation}
+	U(f_x,f_y)\propto a^2\operatorname{sinc}(\pi a f_x)\operatorname{sinc}(\pi a f_y),\qquad
+	I(f_x,f_y)\propto \operatorname{sinc}^2(\pi a f_x)\operatorname{sinc}^2(\pi a f_y).
+	\label{eq:square}
+\end{equation}
+频谱关于两轴对称，零点位于 $f_x=m/a$、$f_y=n/a$（$m,n=\pm1,\pm2,\dots$）。因此频谱面上一方面是中心主极大，同时沿两个坐标轴各有一串旁瓣亮线，整体呈\textbf{十字形}，十字臂上相邻暗纹间距为 $\Delta x'=\lambda F/a$。实验拍摄的频谱（图~\ref{fig:1-1}）正是中心亮斑加正交十字臂的结构。
+
+\pairfig{fig:1-1}{方孔的像（a）与空间频谱（b）。频谱呈十字形，中心为主极大，两臂由一系列旁瓣构成。}{imgs/1-1-i-re.jpg}{imgs/1-1-f-2.jpg}
+
+\subsubsection{圆孔（1-5）}
+
+圆孔直径 $D$ 的频谱为贝塞尔函数形式：
+\begin{equation}
+	I(\theta)=I_0\left[\frac{2J_1\!\left(\dfrac{\pi D}{\lambda}\sin\theta\right)}{\dfrac{\pi D}{\lambda}\sin\theta}\right]^{2},
+	\label{eq:airy}
+\end{equation}
+$J_1$ 为一阶贝塞尔函数。频谱为同心圆环状（Airy 图样），中心是 Airy 斑，第一暗环满足 $\sin\theta_1=1.22\lambda/D$。由于圆对称性，频谱无十字臂那样的轴向亮线。图~\ref{fig:1-5} 中清晰可见中心亮斑与若干同心圆环，环半径之比与 $J_1$ 的零点相符。
+
+\pairfig{fig:1-5}{圆孔的像（a）与空间频谱（b）。频谱为贝塞尔函数型的同心圆环（Airy 图样）。}{imgs/1-5-i.jpg}{imgs/1-5-f.jpg}
+
+\subsubsection{等边三角形孔（2-2）}
+
+等边三角形可视为三条边的半平面之交，每条边对频谱贡献一个沿其法线方向的 $\operatorname{sinc}$ 型因子，总振幅近似为三因子的乘积：
+\begin{equation}
+	U(\bm{k})\propto \prod_{i=1}^{3}\operatorname{sinc}\!\left(\pi a\,\bm{k}\cdot\hat{\bm n}_i\right),
+	\label{eq:triangle}
+\end{equation}
+其中 $\hat{\bm n}_i$ 为三条边的单位法矢量，互成 $120^{\circ}$。因此频谱沿三条边法线的正、负方向各延伸出一条亮芒，共六条，呈\textbf{六芒星}状，并存在三条垂直于各边的暗直线（各因子的零点）。实验频谱（图~\ref{fig:2-2}）与之一致。
+
+\pairfig{fig:2-2}{等边三角形孔的像（a）与空间频谱（b）。频谱为六芒星状，六条亮芒分别垂直于三角形的三条边。}{imgs/2-2-i.jpg}{imgs/2-2-f-re.jpg}
+
+\subsubsection{矩形孔（2-4）}
+
+边长 $a\times b$ 的矩形孔：
+\begin{equation}
+	I(f_x,f_y)\propto \operatorname{sinc}^2(\pi a f_x)\operatorname{sinc}^2(\pi b f_y),
+	\label{eq:rect}
+\end{equation}
+仍是十字形分布，但两个方向独立：孔宽较小的方向上中央极大更宽、旁瓣延展更远。由图~\ref{fig:2-4} 可见竖直方向的谱线延展明显比水平方向远，说明孔在竖直方向的宽度较小。零点位于 $f_x=m/a$、$f_y=n/b$。
+
+\pairfig{fig:2-4}{矩形孔的像（a）与空间频谱（b）。十字形频谱的两臂宽度不同，短边方向谱更宽。}{imgs/2-4-i.jpg}{imgs/2-4-f-re.jpg}
+
+\subsubsection{五角星孔（2-6）}
+
+五角星轮廓由十条边组成，与三角形孔同理，频谱应沿十条边的法线方向各出现一条 $\operatorname{sinc}^2$ 型亮芒，整体呈多角星芒状；边的走向与长度决定各星芒的相对强度。由于其形状复杂，本节不做定量计算，只给出实验频谱（图~\ref{fig:2-6}）：可见明显的多方向星芒结构，与上述定性分析一致。
+
+\pairfig{fig:2-6}{五角星孔的像（a）与空间频谱（b）。频谱呈多角星芒状，星芒方向对应各边的法线方向。}{imgs/2-6-i-re.jpg}{imgs/2-6-f.jpg}
+
+\subsubsection{单缝（2-7）}
+
+缝宽 $a$、沿竖直方向无限长的单缝，屏函数 $t(x,y)=\operatorname{rect}(x/a)$，其频谱
+\begin{equation}
+	I(f_x,f_y)\propto \operatorname{sinc}^2(\pi a f_x)\,\delta(f_y),
+	\label{eq:slit}
+\end{equation}
+即\textbf{一条沿 $f_x$ 方向的细亮线}，强度按单缝衍射包络 $\operatorname{sinc}^2$ 分布。中央极大半宽 $\Delta f_x=1/a$，对应频谱面线宽 $\Delta x'=\lambda F/a$；零点满足 $\sin\theta=k\lambda/a$。图~\ref{fig:2-7} 的频谱为一水平亮线，与（竖直）单缝对应。
+
+\pairfig{fig:2-7}{单缝的像（a）与空间频谱（b）。频谱为沿缝宽方向延展的单缝衍射亮线。}{imgs/2-7-i.jpg}{imgs/2-7-f-re.jpg}
+
+\subsubsection{双缝（2-8）}
+
+缝宽 $a$、缝间距 $d$ 的双缝可视为单缝单元与两个 $\delta$ 函数的卷积，频谱为
+\begin{equation}
+	I(f_x)\propto \operatorname{sinc}^2(\pi a f_x)\cos^2(\pi d f_x)
+	=\operatorname{sinc}^2(\pi a f_x)\cdot\frac{1+\cos 2\pi d f_x}{2}.
+	\label{eq:double}
+\end{equation}
+即单缝衍射包络调制的等间距干涉条纹：条纹间距（空间频率）为 $1/d$，对应频谱面 $\Delta x'=\lambda F/d$。图~\ref{fig:2-8} 可见水平亮线上周期性的强度起伏，起伏周期由 $d$ 决定、包络宽度由 $a$ 决定。
+
+\pairfig{fig:2-8}{双缝的像（a）与空间频谱（b）。频谱为单缝包络调制的余弦干涉条纹。}{imgs/2-8-i-re.jpg}{imgs/2-8-f-re.jpg}
+
+\subsubsection{三缝、四缝、五缝（3-1、3-2、3-3）}
+
+$N$ 条等宽 $a$、等间距 $d$ 的缝，其频谱为
+\begin{equation}
+	I(f_x)\propto \operatorname{sinc}^2(\pi a f_x)
+	\left[\frac{\sin\!\left(N\pi d f_x\right)}{N\sin\!\left(\pi d f_x\right)}\right]^{2}.
+	\label{eq:nslit}
+\end{equation}
+干涉因子决定：主极大仍位于 $f_x=k/d$（与缝数无关），但两个主极大之间出现 $N-1$ 个暗纹和 $N-2$ 个次极大；缝数 $N$ 越多，主极大越细锐，次极大相对主极大的比重越小（相对强度约为 $1/N^2$ 量级）。包络始终是单缝 $\operatorname{sinc}^2$。对比图~\ref{fig:2-8}、\ref{fig:3-1}、\ref{fig:3-2}、\ref{fig:3-3} 可见：随缝数增加，谱线上主亮斑之间逐渐出现更多细密结构，整体被同一包络调制，与（\ref{eq:nslit}）一致。
+
+\pairfig{fig:3-1}{三缝的像（a）与空间频谱（b）。}{imgs/3-1-i-re.jpg}{imgs/3-1-f-re.jpg}
+
+\pairfig{fig:3-2}{四缝的像（a）与空间频谱（b）。}{imgs/3-2-i.jpg}{imgs/3-2-f.jpg}
+
+\pairfig{fig:3-3}{五缝的像（a）与空间频谱（b）。}{imgs/3-3-i.jpg}{imgs/3-3-f.jpg}
+
+\subsection{单元因子和结构因子}
+
+若衍射物可写成“单元”$t_0$ 与“结构”$s$ 的卷积 $t=t_0\otimes s$，由卷积定理，频谱为两者的乘积：
+\begin{equation}
+	T=T_0\cdot S,
+	\label{eq:factor}
+\end{equation}
+其中 $T_0$ 是单元的衍射因子（较宽、连续），$S$ 是结构的干涉因子（较锐、分立）。利用这一思路可以把第 1.1 节的结果直接推广到复合结构。
+
+\subsubsection{双方孔（1-2）}
+
+双方孔 = 方孔 $\otimes\left[\delta(x-d/2)+\delta(x+d/2)\right]$，故
+\begin{equation}
+	T(f_x,f_y)\propto \operatorname{sinc}(\pi a f_x)\operatorname{sinc}(\pi a f_y)\cdot 2\cos(\pi d f_x).
+	\label{eq:twosq}
+\end{equation}
+方孔的十字形频谱被沿 $x$ 方向的余弦因子调制，十字臂上因而出现周期性的亮暗结构（亮点间距 $1/d$）。图~\ref{fig:1-2} 可见中心十字臂沿水平方向被调制为点列。
+
+\pairfig{fig:1-2}{双方孔的像（a）与空间频谱（b）。频谱为方孔十字谱与双孔干涉因子 $2\cos(\pi d f_x)$ 的乘积。}{imgs/1-2-i-re.jpg}{imgs/1-2-f-re.jpg}
+
+\subsubsection{方孔方阵（1-3）与方孔密排（1-4）}
+
+方孔点阵 = 方孔 $\otimes$ 二维梳状函数（周期点阵），故频谱 = 十字谱 $\times$ 二维点阵：
+\begin{equation}
+	T\propto \operatorname{sinc}(\pi a f_x)\operatorname{sinc}(\pi a f_y)\cdot
+	\sum_{m,n}\delta\!\left(f_x-\frac{m}{d_x},f_y-\frac{n}{d_y}\right).
+	\label{eq:sqarray}
+\end{equation}
+即十字形分布被二维点阵“取样”：谱面为规则网格状亮点。密排（1-4）与方阵（1-3）的区别仅在于实空间周期 $d$ 更小，由（\ref{eq:sqarray}）其谱点间距 $1/d$ 更大——图~\ref{fig:1-4} 的谱点明显比图~\ref{fig:1-3} 稀疏，正说明实空间排得越密、倒空间（频谱）点阵越稀。
+
+\pairfig{fig:1-3}{方孔方阵的像（a）与空间频谱（b）。频谱为方孔十字谱与二维点阵结构因子的乘积。}{imgs/1-3-i-re.jpg}{imgs/1-3-f-re.jpg}
+
+\pairfig{fig:1-4}{方孔密排的像（a）与空间频谱（b）。谱点间距比方阵大，对应更小的实空间周期。}{imgs/1-4-i-re.jpg}{imgs/1-4-f.jpg}
+
+\subsubsection{双圆孔（1-6）}
+
+与双方孔同理，双圆孔 = 圆孔 $\otimes$ 双 $\delta$，频谱为 Airy 图样与 $2\cos(\pi d f_x)$ 的乘积：同心圆环沿双孔连线方向被余弦调制，环上出现明暗带。图~\ref{fig:1-6} 中可见环系沿水平方向被调制为两团亮斑。
+
+\pairfig{fig:1-6}{双圆孔的像（a）与空间频谱（b）。Airy 环系被双孔干涉因子沿孔连线方向调制。}{imgs/1-6-i.jpg}{imgs/1-6-f.jpg}
+
+\subsubsection{圆孔方阵（1-7）与圆孔密排（1-8）}
+
+圆孔点阵的频谱为 Airy 因子与二维点阵的乘积：网格状谱点，每个格点处带有圆孔单元的环形结构，整体又被 Airy 包络限制。密排（1-8）的谱点间距同样大于方阵（1-7）。对比图~\ref{fig:1-3}与\ref{fig:1-7}、图~\ref{fig:1-4}与\ref{fig:1-8}，可见方孔点阵与圆孔点阵的格点结构截然不同（十字形 vs 环形），这正是单元因子的体现。
+
+\pairfig{fig:1-7}{圆孔方阵的像（a）与空间频谱（b）。}{imgs/1-7-i-re.jpg}{imgs/1-7-f.jpg}
+
+\pairfig{fig:1-8}{圆孔密排的像（a）与空间频谱（b）。}{imgs/1-8-i-re.jpg}{imgs/1-8-f.jpg}
+
+\subsection{点阵状衍射物的频谱结构}
+
+综合第 1.2 节的四组点阵（图~\ref{fig:1-3}、\ref{fig:1-4}、\ref{fig:1-7}、\ref{fig:1-8}），可以分离出三个独立的影响因素：
+
+\subsubsection{单元形状：方孔与圆孔}
+
+谱面上每个格点附近的\textbf{局部图样}由单元因子决定：方孔点阵每个格点呈十字形分布，圆孔点阵每个格点呈同心圆环。换言之，频谱的“微观结构”（格点形状）反映衍射屏的“宏观单元”；这与总体规律——空间频谱的整体特征对应物的局部结构——一致。
+
+\subsubsection{排列方式：方阵与密排}
+
+谱点的\textbf{位置}由结构因子决定：谱点是物的二维周期结构的倒易点阵，点阵常数为实空间周期的倒数。方阵周期大，谱点密；密排周期小，谱点疏（对比图~\ref{fig:1-3}与\ref{fig:1-4}）。
+
+\subsubsection{方形窗函数：格点为何呈方孔衍射图样}
+
+实验中每个谱点并不是一个理想的 $\delta$ 亮点，而是一个微缩的\textbf{方孔衍射图样}（十字形小斑）。原因在于：实际的点阵是有限的（例如 $N\times N$ 个孔，且整块衍射屏本身是方形的），等效于无限大点阵乘上一个方形窗函数：
+\begin{equation}
+	t(x,y)=\Big[\sum_{m,n}\delta(x-md_x,y-nd_y)\Big]\cdot
+	\operatorname{rect}\!\frac{x}{L}\operatorname{rect}\!\frac{y}{L},
+	\label{eq:window}
+\end{equation}
+其中 $L$ 为整个方阵的边长。由卷积定理，频谱 = 理想点阵谱 $\otimes$ 方形窗的频谱：
+\begin{equation}
+	T(f_x,f_y)\propto \sum_{m,n}\delta\!\left(f_x-\tfrac{m}{d_x},f_y-\tfrac{n}{d_y}\right)
+	\;\otimes\; L^2\operatorname{sinc}(\pi L f_x)\operatorname{sinc}(\pi L f_y).
+	\label{eq:windowf}
+\end{equation}
+即每个理想谱点都被展宽为一个边长尺度 $\sim 1/L$ 的方孔 $\operatorname{sinc}$ 衍射斑。$L$ 越大（点阵越大、窗越宽），每个格点越接近理想亮点；实验中 $L$ 有限，所以每个格点都清楚地呈现方形窗函数的衍射图样。这也解释了为什么方阵与密排的格点图样形状相同——它们只取决于外框（窗函数）的形状，而与内部孔的排布无关。
+
+\subsection{巴比涅原理}
+
+\subsubsection{原理}
+
+考虑一对互补衍射屏 $\Sigma_a$、$\Sigma_b$：其一的透光部分正是另一的遮光部分，且 $\Sigma_a+\Sigma_b=\Sigma_0$（自由开孔）。由菲涅耳–基尔霍夫衍射积分的线性性，两屏各自产生的衍射场之和等于自由传播场：
+\begin{equation}
+	\widetilde U_a(P)+\widetilde U_b(P)=\widetilde U_0(P).
+	\label{eq:babinet}
+\end{equation}
+此即巴比涅原理（A.~Babinet, 1837）。
+
+对点光源照明、其后接成像系统的装置，像平面上除几何像点外自由场 $\widetilde U_0=0$，于是除几何像点外处处有
+\begin{equation}
+	\widetilde U_a(P)=-\widetilde U_b(P)\quad\Longrightarrow\quad I_a(P)=I_b(P),
+	\label{eq:babinet2}
+\end{equation}
+即两互补屏产生的衍射图样（除中心外）\textbf{完全相同}。只有几何像点（频谱中心）的光强不同：开孔屏在中心形成几何像，而互补屏在中心处的复振幅等于自由场，因而\textbf{只有中心点的光强发生改变，且一般而言变亮}（互补屏中心的亮度补足了开孔屏的像点）。
+
+\subsubsection{实验验证}
+
+将 1-1（方孔）与 2-1（小方屏）、1-5（圆孔）与 2-5（小圆屏）、2-7 至 3-3（单缝至五缝）与 3-4 至 3-8（单线至五线）等各对互补物的频谱并列对比（图~\ref{fig:ba1}–\ref{fig:ba7}）。可见每一对互补物的频谱形状完全一致：方孔与小方屏都是十字，圆孔与小圆屏都是同心圆环，$N$ 缝与 $N$ 线都是同一包络下的 $N$ 缝干涉结构；唯一区别是互补屏（小方屏、小圆屏、单线等）的频谱中心更亮。实验结果与巴比涅原理（\ref{eq:babinet2}）相符。
+
+\newcommand{\bapair}[5]{%
+\begin{figure}[H]
+	\centering
+	\begin{subfigure}[t]{0.38\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{#3}
+		\caption{#1}
+	\end{subfigure}\hfill
+	\begin{subfigure}[t]{0.38\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{#4}
+		\caption{#2}
+	\end{subfigure}
+	\caption{互为互补物的两种衍射屏的频谱对比：(a) 开孔屏；(b) 互补屏。除中心光强（b 中心更亮）外图样完全一致。(方孔和圆孔的像不清楚)}
+	\label{#5}
+\end{figure}}
+
+\bapair{方孔}{小方屏}{imgs/1-1-f-2.jpg}{imgs/2-1-f.jpg}{fig:ba1}
+\bapair{圆孔}{小圆屏}{imgs/1-5-f.jpg}{imgs/2-5-f.jpg}{fig:ba2}
+\bapair{单缝}{单线}{imgs/2-7-f-re.jpg}{imgs/3-4-f-re.jpg}{fig:ba3}
+\bapair{双缝}{双线}{imgs/2-8-f-re.jpg}{imgs/3-5-f.jpg}{fig:ba4}
+\bapair{三缝}{三线}{imgs/3-1-f-re.jpg}{imgs/3-6-f.jpg}{fig:ba5}
+\bapair{四缝}{四线}{imgs/3-2-f.jpg}{imgs/3-7-f-re.jpg}{fig:ba6}
+\bapair{五缝}{五线}{imgs/3-3-f.jpg}{imgs/3-8-f-re.jpg}{fig:ba7}
+
+\section{空间滤波实验}
+
+\subsection{“光”字样品的频谱与空间滤波}
+
+\subsubsection{“光”字的频谱}
+
+“光”字样品的透光部分是网格状的：字形（粗轮廓）与二维网格光栅的乘积。设光字轮廓的透射率为 $t_{\text{光}}(x,y)$、网格为 $g(x,y)$，则
+\begin{equation}
+	t(x,y)=t_{\text{光}}(x,y)\cdot g(x,y)
+	\quad\Longrightarrow\quad
+	T=T_{\text{光}}\otimes G,
+	\label{eq:guang}
+\end{equation}
+即“光”字的频谱与网格光栅的频谱（二维点阵）的\textbf{卷积}。因此频谱面（图~\ref{fig:guang-f}）呈现二维点阵分布：点阵的格点位置由网格周期决定，而每个谱斑都是 $T_{\text{光}}$ 在该处的“复制”——谱斑的局部形状保留了光字轮廓频谱的特征。
+
+\begin{figure}[H]
+	\centering
+	\begin{subfigure}[t]{0.38\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/光-i.jpg}
+		\caption{}
+	\end{subfigure}\hfill
+	\begin{subfigure}[t]{0.38\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/光低通-300um-f.jpg}
+		\caption{}
+	\end{subfigure}
+	\caption{“光”字样品的像（a）与空间频谱（b）。频谱为光字频谱与网格光栅点阵的卷积，呈二维点阵分布。}
+	\label{fig:guang-f}
+\end{figure}
+
+\subsubsection{谱斑直径的影响（中心谱斑低通滤波）}
+
+用圆孔光阑在频谱面中心谱斑处滤波，只让中心附近的低频成分通过，像面得到光字的“轮廓像”。孔径越小，通过的频谱范围越小，丢失的高频细节越多：光字边缘越模糊，网格结构完全消失，且总光强显著下降。
+
+用 $\phi=0.3\,\mathrm{mm}$ 圆孔在中心谱斑滤波，像如图~\ref{fig:guang-low}：仍可辨认出“光”字的粗轮廓，但笔画细节与网格全部消失，光强也很弱。用 $\phi=1\,\mathrm{mm}$ 圆孔时通过的频谱更多，光字轮廓明显更完整。
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=0.42\textwidth]{imgs/光低通-300um-i.jpg}
+	\caption{用 $\phi=0.3\,\mathrm{mm}$ 圆孔光阑选取中心谱斑滤波后的像：只剩光字的低频轮廓，网格细节消失、光强减弱。}
+	\label{fig:guang-low}
+\end{figure}
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=0.42\textwidth]{imgs/光低通-300um-i.jpg}
+	\caption{用 $\phi=1\,\mathrm{mm}$ 圆孔光阑选取中心谱斑滤波后的像。}
+	\label{fig:guang-1mm}
+\end{figure}
+
+\subsubsection{谱斑位置的影响}
+
+把 $\phi=1\,\mathrm{mm}$ 的圆孔从中心谱斑平移到其他谱斑（例如中心行第一列、第一行第一列），通过的是光字频谱的高频局部区域与相应级次的组合。此时像面上\textbf{仍然出现“光”字结构}——因为每个谱斑都携带着光字频谱的一部分，滤波只相当于对频谱加了一个“平移的窗口”，对应物函数的调制；但非中心谱斑的功率远小于中心谱斑，因此像的\textbf{光强大幅下降，结构基本不变}。
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=0.42\textwidth]{imgs/光-1mm-1-i.png}
+	\caption{用 $\phi=1\,\mathrm{mm}$ 圆孔选取中心行第一列谱斑滤波后的像（图待补）：结构仍为“光”字，仅光强减弱。}
+	\label{fig:guang-1mm-1}
+\end{figure}
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=0.42\textwidth]{imgs/光-1mm-(1-1)-i.png}
+	\caption{用 $\phi=1\,\mathrm{mm}$ 圆孔选取第一行第一列谱斑滤波后的像：结构仍为“光”字，仅光强减弱。}
+	\label{fig:guang-1mm-11}
+\end{figure}
+
+
+小结：谱斑直径决定通过的频谱范围，从而决定像的细节（清晰度）与总光强；谱斑位置只改变参与成像的频谱区域，像的结构保持为物的形貌，主要影响光强。
+
+\subsection{“十”字孔的衍射与空间滤波}
+
+\subsubsection{“十”字孔的频谱}
+
+“十”字孔由横臂（沿 $x$ 方向的长条）与竖臂（沿 $y$ 方向的长条）相加而成。设臂长 $L$、臂宽 $a$（$L\gg a$），横臂 $\operatorname{rect}(x/L)\operatorname{rect}(y/a)$ 的频谱 $\operatorname{sinc}(L\pi f_x)\operatorname{sinc}(a\pi f_y)$ 是一条\textbf{沿 $f_y$ 方向的细亮线}（沿 $f_x$ 很窄）；同理竖臂的频谱是一条\textbf{沿 $f_x$ 方向的细亮线}。总频谱为二者之和：十字形线状谱（叠加中心亮斑），如图~\ref{fig:cross}。
+
+\begin{figure}[H]
+	\centering
+	\begin{subfigure}[t]{0.38\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/4-3-i.jpg}
+		\caption{}
+	\end{subfigure}\hfill
+	\begin{subfigure}[t]{0.38\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/4-3-f.jpg}
+		\caption{}
+	\end{subfigure}
+	\caption{“十”字孔的像（a）与空间频谱（b）。频谱为十字形线状谱：横臂对应竖直亮线，竖臂对应水平亮线。}
+	\label{fig:cross}
+\end{figure}
+
+\subsubsection{遮挡频谱中心后的像：单亮线与双亮线}
+
+在频谱面用（长方形）屏遮挡十字谱中心，观察像面（图~\ref{fig:crossfilter}）。可看到十字边沿出现亮线结构，且随遮挡方向不同，呈现亮线的边沿不同。这一现象可按下述机制理解。
+
+谱线中段（低频成分）被遮去后，对应的那个臂在垂直于臂的方向上失去低频，其强度剖面由方波变成“方波减去其低通平滑背景”，即一个微分型分布：在每条几何边线的两侧各形成一个强度峰，于是该边的\textbf{两条边沿各出现一条亮线}，合成\textbf{双亮线}结构。相反，若某条谱线基本未被遮挡（低频保留），臂的横向轮廓仍是平滑过渡形式，边线处只有\textbf{一条亮线}。
+
+十字谱由两条正交亮线构成：水平亮线是竖臂的谱，竖直亮线是横臂的谱。遮挡屏的取向决定了两条谱线各自被遮去多少中段：
+\begin{itemize}
+	\item 遮挡方向沿 $0^{\circ}$（图~\ref{fig:crossfilter}a）时，水平亮线（竖臂的谱）中段被遮较多：竖臂的横向轮廓成为微分型，其两侧竖直边沿出现双亮线；而横臂对应的竖直谱线保留较好，横臂的横边沿保持单亮线。
+	\item 遮挡方向转到 $90^{\circ}$（图~\ref{fig:crossfilter}c）时情况相反：横臂边沿出现双亮线（图中上沿最明显），竖臂边沿为单亮线。
+	\item 遮挡方向沿 $45^{\circ}$（图~\ref{fig:crossfilter}b）时，两条谱线都被部分遮挡，横竖边沿均出现双线结构，且由于屏的取向倾斜，双线强度沿对角方向不对称。
+\end{itemize}
+总的结论是：\textbf{哪条谱线的低频被遮，对应臂的两条边沿就呈现双亮线；低频未被遮的臂，边沿保持单亮线}。
+
+\begin{figure}[H]
+	\centering
+	\begin{subfigure}[t]{0.32\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/十-0-i.jpg}
+		\caption{}
+	\end{subfigure}\hfill
+	\begin{subfigure}[t]{0.32\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/十-45-i.jpg}
+		\caption{}
+	\end{subfigure}\hfill
+	\begin{subfigure}[t]{0.32\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/十-90-i.jpg}
+		\caption{}
+	\end{subfigure}
+	\caption{用长方形屏沿不同方向遮挡“十”字频谱中心后的像：(a) $0^{\circ}$；(b) $45^{\circ}$；(c) $90^{\circ}$。双亮线出现在谱线低频被遮的那条臂的边沿上。}
+	\label{fig:crossfilter}
+\end{figure}
+
+\subsection{一维光栅的频谱与空间滤波}
+
+\subsubsection{频谱}
+
+一维光栅（缝距 $d$、缝宽 $a$，本实验中为竖直条纹）是周期函数，其频谱是分立的级次：
+\begin{equation}
+	I_k\propto \operatorname{sinc}^2\!\left(\frac{\pi a}{d}k\right),\qquad
+	\sin\theta_k=\frac{k\lambda}{d},
+	\label{eq:grating}
+\end{equation}
+即谱面上一串等间距亮点（图~\ref{fig:1dgrating}a）。由式（\ref{eq:freq}），相邻谱斑间距
+\begin{equation}
+	\Delta x'=\frac{\lambda F}{d},
+	\label{eq:grating-spacing}
+\end{equation}
+只由光栅常数 $d$ 决定，与缝宽无关；各谱斑强度受单缝包络 $\operatorname{sinc}^2(\pi a k/d)$ 调制，故中央级次最亮，高级次迅速变暗。像面则是一组竖直条纹（图~\ref{fig:1dgrating}b）。
+
+\begin{figure}[H]
+	\centering
+	\begin{subfigure}[t]{0.38\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/4-4-f.jpg}
+		\caption{}
+	\end{subfigure}\hfill
+	\begin{subfigure}[t]{0.38\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/4-4-i.jpg}
+		\caption{}
+	\end{subfigure}
+	\caption{一维光栅的频谱（a）与像（b）。频谱为等间距分立谱斑，间距 $\lambda F/d$；像为竖直条纹。}
+	\label{fig:1dgrating}
+\end{figure}
+
+\subsubsection{频谱面滤波}
+
+用不同方式在一维光栅的频谱面上滤波，像面变化如下（图~\ref{fig:1dfilter1}、\ref{fig:1dfilter2}）：
+
+\begin{figure}[H]
+	\centering
+	\begin{subfigure}[t]{0.23\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/一-0-f-re.jpg}
+		\caption{}
+	\end{subfigure}\hfill
+	\begin{subfigure}[t]{0.23\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/一-0-i.jpg}
+		\caption{}
+	\end{subfigure}\hfill
+	\begin{subfigure}[t]{0.23\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/一-1-f-re.jpg}
+		\caption{}
+	\end{subfigure}\hfill
+	\begin{subfigure}[t]{0.23\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/一-1-i-re.jpg}
+		\caption{}
+	\end{subfigure}
+	\caption{一维光栅频谱的滤波（左：频谱面滤波方式；右：对应像面）。(a)(b) 只让 $\pm1$ 级通过（遮零级）：像为余弦型条纹，平均光强下降；(c)(d) 只让零级通过（遮 $\pm1$ 级）：像面近似均匀照明，条纹消失。}
+	\label{fig:1dfilter1}
+\end{figure}
+
+\begin{itemize}
+	\item \textbf{遮去零级，只让 $\pm1$ 级等高级次通过}（图~\ref{fig:1dfilter1}a、b）：直流成分缺失，像面条纹仍在、空间频率不变（仍由 $\pm1$ 级位置 $1/d$ 决定），但平均光强显著下降，呈“淡出”的余弦型条纹。若只有 $\pm1$ 级通过，理想情况下像强度 $I(x)\propto 1+\cos(2\pi x/d)$，衬比度 $\gamma=(I_{\max}-I_{\min})/(I_{\max}+I_{\min})=1$，但没有直流背景。
+	\item \textbf{遮去 $\pm1$ 级，只让零级通过}（图~\ref{fig:1dfilter1}c、d）：只剩直流项（及极弱的高级次），像面近似均匀照明，条纹完全消失，$\gamma\approx0$。
+	\item \textbf{遮去单侧一级谱}（图~\ref{fig:1dfilter2}a、b）：非对称滤波破坏了频谱的共轭对称性，像面条纹仍可见，但衬比度下降、光强减弱，并叠加低频调制（相当于在条纹上出现了一个慢变的拍）。
+	\item \textbf{用水平狭缝选取不同数量的级次}（图~\ref{fig:1dfilter2}c–f）：狭缝包含的级次越多、含直流成分越多，像越接近原物但衬比度越低；狭缝选取的级次越少、越偏向高频端，条纹越接近“纯”的余弦型，但总光强越低。条纹的空间频率始终等于所通过的相邻谱斑的间距对应的空间频率。
+\end{itemize}
+
+\begin{figure}[H]
+	\centering
+	\begin{subfigure}[t]{0.23\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/一-b1-f.jpg}
+		\caption{}
+	\end{subfigure}\hfill
+	\begin{subfigure}[t]{0.23\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/一-b1-i.jpg}
+		\caption{}
+	\end{subfigure}\hfill
+	\begin{subfigure}[t]{0.23\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/一-h1-f.jpg}
+		\caption{}
+	\end{subfigure}\hfill
+	\begin{subfigure}[t]{0.23\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/一-h1-i.jpg}
+		\caption{}
+	\end{subfigure}
+
+	\vspace{1em}
+	\begin{subfigure}[t]{0.23\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/一-b0-f.jpg}
+		\caption{}
+	\end{subfigure}\hfill
+	\begin{subfigure}[t]{0.23\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/一-b0-i.jpg}
+		\caption{}
+	\end{subfigure}\hfill
+	\begin{subfigure}[t]{0.23\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/一-h3-f.jpg}
+		\caption{}
+	\end{subfigure}\hfill
+	\begin{subfigure}[t]{0.23\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/一-h3-i.jpg}
+		\caption{}
+	\end{subfigure}
+	\caption{一维光栅频谱的其他滤波方式（左：频谱面；右：像面）。(a)(b) 遮去单侧一级谱：条纹衬比度下降并叠加低频调制；(c)(d) 水平狭缝选取中部级次：条纹清晰；(e)(f) 用屏遮去频谱中心部分（含零级）：余弦型条纹；(g)(h) 狭缝选取含零级的级次组：条纹衬比度降低。}
+	\label{fig:1dfilter2}
+\end{figure}
+
+\subsection{二维光栅的频谱与空间滤波}
+
+\subsubsection{频谱与像}
+
+二维光栅可视为两个正交一维光栅的乘积，其频谱是两个正交谱斑列的乘积（二维矩形点阵）：沿两个正交方向分别满足
+\begin{equation}
+	\sin\theta_{k}=\frac{k\lambda}{d_x},\qquad
+	\sin\theta_{l}=\frac{l\lambda}{d_y},
+	\label{eq:2dgrating}
+\end{equation}
+谱面坐标为 $(k\lambda F/d_x,\;l\lambda F/d_y)$，即二维点阵（图~\ref{fig:2dgrating}a）。像面为二维网格（图~\ref{fig:2dgrating}b）。
+
+\begin{figure}[H]
+	\centering
+	\begin{subfigure}[t]{0.38\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/4-2-f.jpg}
+		\caption{}
+	\end{subfigure}\hfill
+	\begin{subfigure}[t]{0.38\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/4-2-i.jpg}
+		\caption{}
+	\end{subfigure}
+	\caption{二维光栅的频谱（a）与像（b）。频谱为二维矩形点阵；像为二维网格。}
+	\label{fig:2dgrating}
+\end{figure}
+
+\subsubsection{狭缝滤波：条纹方向由狭缝方向决定}
+
+用狭缝在二维光栅的频谱面上滤波，狭缝只让沿缝方向排列的一列谱斑通过。设狭缝方向单位矢量为 $\hat{\bm s}$，通过的谱斑对应的空间频率矢量都沿 $\hat{\bm s}$ 排列，像面复振幅是这些频率成分的叠加：
+\begin{equation}
+	u(\bm r)\propto \sum_{k} c_k\,e^{i2\pi k g_{\parallel}\,\hat{\bm s}\cdot\bm r},
+	\label{eq:slitfilter}
+\end{equation}
+其中 $g_{\parallel}$ 为相邻通过谱斑沿缝方向的间距对应的空间频率。因此\textbf{像面出现一组方向垂直于狭缝的直条纹}，条纹间距由垂直于缝方向上的频率间隔决定：只通过 $f_y=0$ 一行时像沿 $x$ 方向周期变化，即竖直条纹；只通过 $f_x=0$ 一列时得水平条纹。
+
+实验用狭缝沿 $0^{\circ}$、$45^{\circ}$、$90^{\circ}$ 与 $\arctan 2\approx63.4^{\circ}$ 四个方向滤波，结果见图~\ref{fig:2dfilter}：像面条纹始终与狭缝正交——$0^{\circ}$ 得竖直条纹，$90^{\circ}$ 得水平条纹；$45^{\circ}$ 时条纹沿 $-45^{\circ}$ 方向；狭缝沿 $\arctan 2$ 方向时，通过的谱斑列沿该方向排列，其垂直方向与水平方向夹角为 $90^{\circ}-63.4^{\circ}=26.6^{\circ}$，故条纹倾斜 $26.6^{\circ}$，与图~\ref{fig:2dfilter}d 一致。
+
+\begin{figure}[H]
+	\centering
+	\begin{subfigure}[t]{0.23\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/二-0-i.jpg}
+		\caption{}
+	\end{subfigure}\hfill
+	\begin{subfigure}[t]{0.23\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/二-45-i.jpg}
+		\caption{}
+	\end{subfigure}\hfill
+	\begin{subfigure}[t]{0.23\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/二-90-i.jpg}
+		\caption{}
+	\end{subfigure}\hfill
+	\begin{subfigure}[t]{0.23\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{imgs/二-60-i.jpg}
+		\caption{}
+	\end{subfigure}
+	\caption{用狭缝沿不同方向在二维光栅频谱面上滤波后的像。狭缝方向：(a) $0^{\circ}$；(b) $45^{\circ}$；(c) $90^{\circ}$；(d) $\arctan 2\approx63.4^{\circ}$。像面条纹始终与狭缝方向正交。}
+	\label{fig:2dfilter}
+\end{figure}
+
+\section{光栅重叠}
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=0.42\textwidth]{3.jpg}
+	\caption{光栅重叠}
+	\label{fig:guangshan}
+\end{figure}
+
+用激光束分别照射 30 条/mm 和 300 条/mm 的两个光栅，各自频谱为等间距谱斑列，谱斑间距分别为 $\lambda F\times30\,\mathrm{mm}$ 与 $\lambda F\times300\,\mathrm{mm}$（按式（\ref{eq:grating-spacing})，间距与光栅线密度成正比）。将两光栅重叠（正交放置）后，物函数为两光栅透射率的乘积，由卷积定理，频谱为两套谱斑列的\textbf{卷积}：以一套点阵的每个谱点为“中心”复制另一套点阵，频谱呈现“大点阵套小点阵”的网格结构。
+
+先后转动其中一个光栅，对应地会导致每个小点阵的旋转/小点阵整体的空间分布旋转（小点阵自身朝向不变）。
+
+\section{$\theta$ 调制}
+
+\subsection{原理}
+
+$\theta$ 调制利用\textbf{衍射方向对颜色（波长）的编码}实现假彩色成像。将图像的不同区域（本实验为红花、绿叶、黄色花盆）分别刻上取向不同的透射光栅：各区域的光栅取向 $\theta_i$ 不同。用白光照明时，波长 $\lambda$ 的光被取向 $\theta_i$ 的光栅衍射到方向 $\sin\theta\approx\lambda/d_i$，因此频谱面上，不同区域的谱沿各自光栅取向的方向展开成\textbf{连续彩带}——同一衍射级次中，不同波长落在频谱面的不同位置。
+
+在频谱面上特定区域放置滤波器（本实验在花瓣、叶子、花盆各自谱带对应的位置分别选取红、绿、黄成分），只让相应波长的光通过并成像，像面上各区域便被“染”成所选颜色，得到\textbf{红花绿叶黄色花盆}的彩色图像。像的颜色完全由滤波器在频谱面上的位置（即衍射方向/波长）决定，而与照明光的波长成分无关——这是与加色、减色法染色本质不同的“空间滤波染色”。
+
+\subsection{实验现象}
+
+\begin{figure}[H]
+	\centering
+	\begin{subfigure}[t]{0.4\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{1.jpg}
+		\caption{成像}
+	\end{subfigure}\qquad
+	\begin{subfigure}[t]{0.4\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{2.jpg}
+		\caption{光路}
+	\end{subfigure}
+	\label{fig:bruh}
+\end{figure}
+
+白光照明 $\theta$ 调制样品后，频谱面上可观察到沿三个方向展开的彩色谱带；在谱带上分别选取红、绿、黄成分滤波后，像面出现红花、绿叶、黄色花盆的彩色像。
+
+\section{分析与讨论}
+
+\begin{enumerate}
+	\item \textbf{频谱中心饱和}：拍摄频谱时中央零级往往远亮于旁瓣，照片中心常过饱和，只有旁瓣与高级次结构可用于定量比较；分析时应以旁瓣位置为准。
+	\item \textbf{相干噪声}：本实验使用激光，物面上的灰尘、划痕与网格缺陷的衍射会叠加在像上，形成颗粒状散斑背景（如“光”字像中的颗粒）。这与光源的高相干性有关，换成低相干光源会减弱。
+	\item \textbf{有限孔径的窗函数效应}：如第 1.3 节所述，任何有限大的衍射屏都等效于乘上窗函数，频谱中每个理想谱点被展宽为窗函数的衍射图样。点阵类衍射物的“格点呈方孔衍射图样”正是这一效应的直接体现。
+\end{enumerate}
+
+\end{document}

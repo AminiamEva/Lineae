@@ -214,6 +214,40 @@ async function checkOrdinarySpaces(page) {
  await page.locator('[data-source-mode=body]').click();
 }
 
+async function checkCjkJoinSpaces(page) {
+ const source='\\documentclass{ctexart}\n\\begin{document}\n哈\n哈\n\\end{document}\n';
+ await page.locator('#file').setInputFiles({name:'issue-259.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
+ const paper=page.locator('.ProseMirror');
+ await page.waitForFunction(()=>document.querySelector('.ProseMirror').editor.state.doc.textContent==='哈哈');
+ const place=()=>paper.evaluate(el=>{el.editor.commands.setTextSelection(2);el.editor.view.focus();});
+ const check=async count=>{
+  assert.deepEqual(await paper.evaluate(el=>[el.editor.state.doc.textContent,el.editor.state.selection.from]),
+   ['哈'+' '.repeat(count)+'哈',2+count]);
+  assert.equal(await page.locator('#status').isVisible(),false);
+ };
+ const sourceText=async()=>{
+  await page.locator('[data-source-mode=source]').click();
+  const text=(await page.locator('.cm-content .cm-line').allTextContents()).join('\n');
+  await page.locator('[data-source-mode=body]').click();
+  return text;
+ };
+ await place();
+ for(const count of [1,2]){await page.keyboard.press('Space');await check(count);}
+ await page.keyboard.press('ControlOrMeta+z');
+ await check(0);
+ await page.keyboard.press('ControlOrMeta+Shift+z');
+ await check(2);
+ for(const count of [1,0]){await page.keyboard.press('Backspace');await check(count);}
+ assert.equal(await sourceText(),source);
+ await place();
+ for(const count of [1,2,3]){await page.keyboard.press('Space');await check(count);}
+ const edited=await sourceText();
+ assert.equal(edited,source.replace('哈\n哈','哈%\n'+'\\ '.repeat(3)+'哈'));
+ await page.locator('#file').setInputFiles({name:'reopened.tex',mimeType:'text/plain',buffer:Buffer.from(edited)});
+ await page.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent==='reopened.tex');
+ assert.equal(await paper.evaluate(el=>el.editor.state.doc.textContent),'哈   哈');
+}
+
 async function checkWrappedSourceTyping(page) {
  const source='\\documentclass{article}\n\\begin{document}\nfirst % keep this note\nnext\n\\end{document}\n';
  await page.locator('#file').setInputFiles({name:'wrapped-typing.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
@@ -428,6 +462,7 @@ async function checkPunctuationEndMarks(page) {
  await checkDisplayIndent(page,'xelatex');
  await checkMixedTyping(page,'xelatex');
  await checkOrdinarySpaces(page);
+ await checkCjkJoinSpaces(page);
  const entered='\\documentclass{ctexart}\n\\begin{document}\n\\section{测试}\n\nABC\n\\end{document}\n';
  await page.locator('#file').setInputFiles({name:'enter.tex',mimeType:'text/plain',buffer:Buffer.from(entered)});
  await page.waitForFunction(()=>document.querySelector('.ProseMirror').editor.state.doc.textContent==='测试ABC');

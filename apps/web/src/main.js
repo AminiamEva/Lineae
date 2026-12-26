@@ -83,7 +83,7 @@ import {columnBreakAt,isColumnBreakSource,readMulticolumnConfiguration,writeColu
 import {installStartPage} from './ui/start-page.mjs';
 import {BreakableWord,installWordWrapping} from './editor/breakable-word.js';
 import {nativeParagraphIndex} from './editor/native-paragraph-index.js';
-import { importEditorBlocks, ownedInlineRange, prepareSourceTransaction, sourceProjection, richSourceChanges, standaloneParagraphDraft, standaloneMathChanges, standaloneInlineInsertionSource, matchesParagraphGap } from './editor/source-sync.js';
+import { editorSourceBlocks, importEditorBlocks, ownedInlineRange, prepareSourceTransaction, sourceProjection, richSourceChanges, standaloneParagraphDraft, standaloneMathChanges, standaloneInlineInsertionSource, matchesParagraphGap } from './editor/source-sync.js';
 import { installSourceToolbar } from './editor/source-toolbar.js';
 import { createSourceWorkspace, createInlineSourceEditor } from './editor/source-workspace.js';
 import { DEFAULT_DOCUMENT_SOURCE } from './editor/default-document.mjs';
@@ -579,7 +579,7 @@ const TheoremReplay = Node.create({
 let inlineBlockEditor;
 const Raw = Node.create({
   name:'raw', group:'block', atom:true,
-  addAttributes:()=>({source:{default:''},preview:{default:null,rendered:false}}),
+  addAttributes:()=>({source:{default:''},preview:{default:null,rendered:false},figureDefinition:{default:false,rendered:false}}),
   addNodeView:()=>props=>{
     const picture=props.node.isInline?null:pictureNodeView(props);
     const {node,getPos}=props;
@@ -589,6 +589,7 @@ const Raw = Node.create({
     const dom=group?.dom??(projection
       ? DOMSerializer.fromSchema(schema).serializeNode(projection)
       : picture?.dom??DOMSerializer.renderSpec(document,node.type.spec.toDOM(node)).dom);
+    if(node.attrs.figureDefinition)dom.hidden=true;
     // Clipboard HTML carries the literal command. Only the live editor
     // substitutes the human-readable preview of a known wrapper.
     if(node.isInline){
@@ -685,7 +686,7 @@ const Raw = Node.create({
       if(!name)return null;
       const preamble=editor.state.doc.attrs.layoutPreamble??documentParts.start;
       const environment=/^\\begin\{([^{}]+)\}/.exec(original)?.[1];
-      const command=environment?staticArgumentEnvironment(preamble,environment):staticMacroCommands(preamble).get(name);
+      const command=environment?staticArgumentEnvironment(preamble,environment):(locate()?.options.macroCommands??staticMacroCommands(preamble)).get(name);
       const call=command&&commandArguments(original,command);
       return call?.slots.length?{source:original,command,call}:null;
     };
@@ -3455,8 +3456,8 @@ function load(text, markSaved = true, preserveSourceHistory = false,
   if(!target){
     const macroCommands=staticMacroCommands(context);
     const bodyTitle=bodyTitleFields(parsed);
-    const content=parsed.blocks.flatMap(block=>{
-      const nodes=importEditorBlocks(block,{documentClass,environmentDefinitions,engine:activeEngine,colors,macroCommands,bodyTitle,
+    const content=editorSourceBlocks(parsed.blocks,macroCommands).flatMap(({raw:block,macroCommands,figureDefinition})=>{
+      const nodes=importEditorBlocks(block,{figureDefinition,documentClass,environmentDefinitions,engine:activeEngine,colors,macroCommands,bodyTitle,
         ...(acronymContext&&{acronym:acronymContext}),...(glossaryContext&&{glossary:glossaryContext})});
       colors=bodyColorContext(block,colors);
       return nodes;
@@ -6288,7 +6289,7 @@ function rawSourceBlockAt(position) {
   if (text.slice(base,base+block.raw.length)!==block.raw) return;
   const options={engine:activeEngine,environmentDefinitions:currentEnvironmentDefinitions,
     documentClass:documentClassFromSource(doc.attrs.layoutPreamble??''),colors:block.colors,
-    macroCommands:staticMacroCommands(doc.attrs.layoutPreamble??documentParts.start)};
+    macroCommands:block.macroCommands??staticMacroCommands(doc.attrs.layoutPreamble??documentParts.start)};
   let offset=base, raw=block.raw, group=block;
   if(node.isInline){
     const path=Array.from({length:at.depth-depth-1},(_,i)=>at.index(depth+1+i));
