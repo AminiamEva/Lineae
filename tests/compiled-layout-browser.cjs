@@ -41,6 +41,51 @@ function bridge({bytes,source}){
   }}};
 }
 
+async function checkVectorEdges(browser,url){
+  const tex=['\\documentclass{article}','\\usepackage{tikz}','\\pagestyle{empty}',
+    '\\AtBeginDocument{\\noindent\\begin{tikzpicture}',
+    '\\draw[line width=1.3pt,teal] (0,0) .. controls (1,4) and (3,-2) .. (5,1);',
+    '\\fill[blue!45!red] (2,1) circle (0.62);\\end{tikzpicture}\\par}',
+    '\\begin{document}',first,'\\end{document}',''].join('\n');
+  const bytes=reference(tex);
+  for(const deviceScaleFactor of [1,2]){
+    const page=await browser.newPage({locale:'en-US',deviceScaleFactor});
+    try{
+      await page.addInitScript(bridge,{source:tex,bytes});
+      await openXeReference(page,url);
+      await page.locator('#file').setInputFiles({name:'main.tex',mimeType:'text/plain',buffer:Buffer.from(tex)});
+      await page.waitForFunction(text=>document.querySelector('.ProseMirror').editor.state.doc.textContent.includes(text),first);
+      await page.evaluate(()=>{layoutHost.allow=true;document.querySelector('#native-typeset').click();});
+      await page.locator('[data-compiled-layout=xelatex] .document-sheet canvas').first().waitFor();
+      const result=await page.evaluate(async bytes=>{
+        const pdf=await import('/vendor/pdfjs/legacy/build/pdf.mjs');
+        pdf.GlobalWorkerOptions.workerSrc='/vendor/pdfjs/legacy/build/pdf.worker.mjs';
+        const task=pdf.getDocument({data:Uint8Array.from(atob(bytes),c=>c.charCodeAt(0)),isEvalSupported:false});
+        try{
+          const p=await (await task.promise).getPage(1);
+          const viewport=p.getViewport({scale:devicePixelRatio*96/72});
+          const width=Math.ceil(viewport.width),height=Math.ceil(viewport.height);
+          const sheet=document.querySelector('.document-sheet'),origin=sheet.getBoundingClientRect();
+          const actual=new Uint8ClampedArray(width*height*4);
+          for(const strip of sheet.querySelectorAll('canvas')){
+            const rect=strip.getBoundingClientRect();
+            const x=Math.round((rect.x-origin.x)*devicePixelRatio),y=Math.round((rect.y-origin.y)*devicePixelRatio);
+            const row=strip.width*4;
+            const {data}=strip.getContext('2d').getImageData(0,0,strip.width,strip.height);
+            for(let i=0;i<strip.height;i++)actual.set(data.subarray(i*row,(i+1)*row),4*((y+i)*width+x));
+          }
+          const ctx=new OffscreenCanvas(width,height).getContext('2d',{willReadFrequently:true});
+          ctx.fillText=()=>{}; // Editable glyphs live in the DOM.
+          await p.render({canvasContext:ctx,viewport,background:'rgba(0,0,0,0)',annotationMode:0}).promise;
+          const {data}=ctx.getImageData(0,0,width,height);
+          return {edges:data.some((v,i)=>i%4===3&&v>0&&v<255),equal:data.every((v,i)=>v===actual[i])};
+        }finally{await task.destroy();}
+      },bytes);
+      assert.deepEqual(result,{edges:true,equal:true});
+    }finally{await page.close();}
+  }
+}
+
 async function checkWrappedImage(browser,url){
   const page=await browser.newPage({locale:'en-US',deviceScaleFactor:1});
   try{
@@ -189,6 +234,7 @@ async function checkWrappedImage(browser,url){
     await page.locator('[data-source-mode=body]').click();
     assert.equal(await value(),original);
     assert.deepEqual(errors,[]);
+    await checkVectorEdges(browser,'http://127.0.0.1:'+server.address().port);
     await checkWrappedImage(browser,'http://127.0.0.1:'+server.address().port);
     console.log('Verified XeLaTeX sheet placement, trust cancellation, selection, typing, history and stale replies.');
   }finally{await browser.close();server.close();}

@@ -1,4 +1,4 @@
-import {pdfjs} from './pdf.mjs';
+import {pdfjs,pdfBuffer} from './pdf.mjs';
 import {editableSubset} from './editable-subset.mjs';
 
 // Use PDF.js for graphics state, including nested forms, TJ positioning,
@@ -41,9 +41,9 @@ async function artwork(canvas,scale,candidates){
     }else if(right>=0){
       const part=document.createElement('canvas');
       part.width=right-left+1;part.height=y-top;
-      // A GPU drawImage round trip can change translucent edge colors.
-      // Transfer the same decoded samples used to determine the crop.
-      part.getContext('2d',{willReadFrequently:true}).putImageData(image,-left,-top,left,top,part.width,part.height);
+      // Copy at integer offsets without converting translucent samples to
+      // straight RGBA and back. That round trip can change edge colors.
+      part.getContext('2d',{willReadFrequently:true}).drawImage(canvas,-left,-top);
       Object.assign(part.style,{position:'absolute',left:left/scale+'px',top:top/scale+'px',
         width:part.width/scale+'px',height:part.height/scale+'px'});
       pixels+=part.width*part.height;
@@ -174,8 +174,7 @@ async function capture(api,page,fonts,scale,current,available,canvases){
   if(!(viewport.width>0&&viewport.height>0)||Math.max(viewport.width,viewport.height)>16384||
       viewport.width*viewport.height>16000000)throw new Error('Unsupported page dimensions');
   readFonts(api,page,ops,fonts);
-  const canvas=document.createElement('canvas'),glyphs=[];
-  canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+  const canvas=pdfBuffer(Math.ceil(viewport.width),Math.ceil(viewport.height)),glyphs=[];
   const ctx=canvas.getContext('2d',{willReadFrequently:true});
   const pictures=bindPictures(ctx,scale,available,canvases.originals);
   const metrics=document.createElement('canvas').getContext('2d');

@@ -13,6 +13,15 @@ export async function pdfjs() {
   return library;
 }
 
+// Use the same detached raster surface for PDF previews and editable artwork.
+// Repeated paints on a DOM canvas can choose different antialiasing paths.
+export function pdfBuffer(width,height){
+  if(typeof OffscreenCanvas==='function')return new OffscreenCanvas(width,height);
+  const canvas=document.createElement('canvas');
+  canvas.width=width;canvas.height=height;
+  return canvas;
+}
+
 // Compile, load and rasterize a candidate independently of the mounted PDF.
 // A session, revision or zoom change can cancel it without clearing old ink.
 export function installNativePdf({host,onPaint,onError}) {
@@ -26,9 +35,8 @@ export function installNativePdf({host,onPaint,onError}) {
   function raster(page,scale,ratio){
     const size=viewport(page,scale);
     if(size.width*ratio>16384||size.height*ratio>16384)throw new Error('PDF page exceeds supported Canvas size at this zoom');
-    const buffer=document.createElement('canvas');
-    sizePageCanvas(buffer,size.width,size.height,ratio);
-    const task=page.render({canvasContext:buffer.getContext('2d'),viewport:size,
+    const buffer=pdfBuffer(Math.max(1,Math.round(size.width*ratio)),Math.max(1,Math.round(size.height*ratio)));
+    const task=page.render({canvasContext:buffer.getContext('2d',{willReadFrequently:true}),viewport:size,
       transform:ratio===1?null:[ratio,0,0,ratio,0,0],annotationMode:0});
     return {task,buffer,size,scale,ratio};
   }
