@@ -56,7 +56,7 @@ async function checkSource(page,expected){
   assert.equal((await lines.allTextContents()).join('\n'),expected);
   await page.locator('[data-source-mode=body]').click();
 }
-async function checkLocalEdits(page,engine,url){
+async function checkLocalEdits(page,engine,url,group){
   await page.addInitScript(()=>{window.showSaveFilePicker=undefined;});
   await openEngineReference(page,url,engine);
   await setIndentOnSave(page,false);
@@ -99,21 +99,33 @@ async function checkLocalEdits(page,engine,url){
   assert.ok(seen.includes('Alpha Hello and World end.'),seen);
   assert.ok(seen.includes('Join abcghi.'),seen);
   assert.ok(seen.includes('5 kg·m⁻¹·s'),seen);
-  await click('Alpha',2);
-  const ime=await page.context().newCDPSession(page);
-  await ime.send('Input.imeSetComposition',{text:'zhong',selectionStart:5,selectionEnd:5});
-  await ime.send('Input.insertText',{text:'中'});
-  await page.waitForFunction(()=>!document.querySelector('.ProseMirror[data-paragraph-profile]').editor.view.composing);
-  await ime.detach();
-  await save(original.replace('Alpha','Al中pha'));
-  await page.keyboard.press('ControlOrMeta+z');
-  await save(original);
-  for(const word of ['def','ghi']){
-    await click(word);
-    await page.keyboard.insertText('Z');
-    await save(original.replace(word,'Z'+word));
+  // Inline previews form their own formatting context. Paragraph indentation
+  // must not appear between the start of the inline box and its first glyph.
+  const hello=editor.locator('[data-raw-inline-label]').filter({hasText:'Hello'});
+  const inset=await hello.evaluate(label=>{
+    const range=document.createRange();
+    range.selectNodeContents(label);
+    return range.getBoundingClientRect().left-label.getBoundingClientRect().left;
+  });
+  assert.ok(Math.abs(inset)<1,'unexpected inline indentation: '+inset);
+  if(group==='prose'){
+    await click('Alpha',2);
+    const ime=await page.context().newCDPSession(page);
+    await ime.send('Input.imeSetComposition',{text:'zhong',selectionStart:5,selectionEnd:5});
+    await ime.send('Input.insertText',{text:'中'});
+    await page.waitForFunction(()=>!document.querySelector('.ProseMirror[data-paragraph-profile]').editor.view.composing);
+    await ime.detach();
+    await save(original.replace('Alpha','Al中pha'));
     await page.keyboard.press('ControlOrMeta+z');
     await save(original);
+    for(const word of ['def','ghi']){
+      await click(word);
+      await page.keyboard.insertText('Z');
+      await save(original.replace(word,'Z'+word));
+      await page.keyboard.press('ControlOrMeta+z');
+      await save(original);
+    }
+    return;
   }
   for(const change of [false,true]){
     await editor.locator('[data-raw-inline]').filter({hasText:'tail'}).dblclick();
@@ -758,9 +770,12 @@ async function checkColumnFootnotes(page,engine,url,sections=false,projectBreak=
       await run(page,engine,'http://127.0.0.1:'+server.address().port);
       await checkProjectArchive(page);
       await page.close();
-      const localPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
-      try{await checkLocalEdits(localPage,engine,'http://127.0.0.1:'+server.address().port);}
-      finally{await localPage.close();}
+      // Each tab owns a separate download budget in Chromium.
+      for(const group of ['prose','arguments and math']){
+        const localPage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
+        try{await checkLocalEdits(localPage,engine,'http://127.0.0.1:'+server.address().port,group);}
+        finally{await localPage.close();}
+      }
       const titlePage=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US'});
       try{await checkBodyTitle(titlePage,engine,'http://127.0.0.1:'+server.address().port);}
       finally{await titlePage.close();}

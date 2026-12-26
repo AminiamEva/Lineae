@@ -3156,6 +3156,7 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.invite-member) { padding-
    width must not depend on breaks from the previous justification pass. */
 [data-raw-inline]:not([data-literal-command]) > [data-raw-inline-label]:not(:empty) {
   display:inline-block;
+  text-indent:0;
   inline-size:max-content;
   max-inline-size:100%;
   white-space:pre-wrap;
