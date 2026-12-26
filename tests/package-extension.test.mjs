@@ -1,0 +1,396 @@
+import {importBlocks} from '../apps/web/latex/blocks.mjs';
+import {serialize} from '../apps/web/src/editor/latex-codec.js';
+import {importEditorBlocks,sourceProjection,richSourceChanges} from '../apps/web/src/editor/source-sync.js';
+import {documentModule} from '../apps/web/latex/module-document.mjs';
+import {packageCommandLabel,scientificFormulaProjection} from '../apps/web/latex/package-commands.mjs';
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {parseDocument} from '../apps/web/latex/document.mjs';
+import {exportDocument} from '../apps/web/latex/packages.mjs';
+import {moduleDeclarations,declarationEdit,configurationModules,packageCatalog} from '../apps/web/latex/document-modules.mjs';
+import {loadEnvironmentDefinitions,staticArgumentEnvironment,staticMacroCommands} from '../apps/web/latex/environment-definitions.mjs';
+import {commandArguments,editCommandArguments} from '../apps/web/latex/command-signature.mjs';
+import {extensionCatalog,extensionCommands,extensionEnvironments,extensionPresets} from '../apps/web/latex/package-extension.mjs';
+import {nativeAttachedSnapshot} from '../apps/web/src/typesetting/rtex/project-snapshot.mjs';
+import {projectDependencies} from '../apps/web/src/project/resource-references.mjs';
+import {challenges} from './fixtures/package-challenges.mjs';
+import {specimens,attachments,documentFor} from './fixtures/package-extension.mjs';
+
+const manager=configurationModules.find(d=>d.id==='package-manager');
+const names=items=>items.map(item=>item.name).sort();
+test('each additional chooser entry has an editing surface and an authored example',()=>{
+  assert.equal(new Set(names(specimens)).size,100);
+  assert.deepEqual(names(specimens),names(extensionCatalog));
+  assert.deepEqual(names(specimens),Object.keys({...extensionCommands,...extensionEnvironments,...extensionPresets}).sort());
+  assert.equal(new Set(names(packageCatalog)).size,packageCatalog.length);
+  for(const {name} of specimens)assert.ok(packageCatalog.some(p=>p.name===name));
+});
+
+test('package challenges cover the chooser and preserve the main file and chapter source',()=>{
+  assert.deepEqual(names(challenges),names(packageCatalog));
+  for(const sample of challenges){
+    assert.ok(sample.limit&&sample.expected&&sample.body,sample.name);
+    for(const project of [false,true]){
+      const {source,content}=documentFor(sample,project);
+      const doc=parseDocument(source);
+      assert.equal(exportDocument(doc,doc.blocks.join('')),source,sample.name);
+      if(project){
+        const chapter=parseDocument(content,{fragment:true});
+        assert.equal(chapter.start+chapter.blocks.join('')+chapter.end,content,sample.name);
+      }
+    }
+  }
+});
+
+for(const sample of specimens)test(sample.name+' · module edits, single file and CRLF project',async()=>{
+  const {name}=sample;
+  for(const project of [false,true]){
+    const {source,content}=documentFor(sample,project);
+    const doc=parseDocument(source),body=doc.blocks.join('');
+    assert.equal(exportDocument(doc,body),source);
+    assert.equal(exportDocument(doc,body.replace('Lead text.','Revised.')),source.replace('Lead text.','Revised.'));
+    const record=moduleDeclarations(doc.start,manager).find(r=>r.fields[1]?.value.split(',').includes(name));
+    assert.ok(record&&!record.readOnly);
+    const preset=extensionPresets[name]?.[0];
+    const choice=preset?[preset[0],preset[2]].filter(Boolean).join('='):'unknown={a,b}';
+    const edit=declarationEdit(doc.start,manager,{record,command:record.command,values:[choice,record.fields[1].value]});
+    assert.equal(source.slice(0,edit.from)+edit.insert+source.slice(edit.to),
+      source.replace(record.source,'\\'+record.command+'['+choice+']{'+record.fields[1].value+'}'));
+    if(project){
+      const files={'chapter.tex':content,...attachments};
+      const expected=['chapter.tex',...projectDependencies(content)].sort();
+      for(const engine of ['xelatex','lualatex']){
+        const snapshot=await nativeAttachedSnapshot(source,Object.entries(files).map(([path,text])=>[path,new File([text],path)]),{engine});
+        assert.equal(snapshot.source,source);
+        assert.deepEqual(snapshot.files.map(f=>f.path),expected);
+        for(const file of snapshot.files)assert.equal(Buffer.from(file.bytes).toString(),files[file.path]);
+      }
+    }
+  }
+  const preamble='\\usepackage{'+name+'}';
+  const env=extensionEnvironments[name];
+  for(const [id,[signature,...labels]] of Object.entries(env??extensionCommands[name]??{})){
+    const lookup=source=>env?staticArgumentEnvironment(source,id):staticMacroCommands(source).get(id);
+    assert.ok(!lookup('\\iffalse'+preamble+'\\fi'),id);
+    assert.ok(!lookup('{'+preamble+'}'),id);
+    assert.ok(!lookup('% '+preamble),id);
+    const command=lookup(preamble);
+    assert.equal(command?.package,name,id);
+    assert.equal(command.slots.length,labels.length,id);
+    assert.ok(labels.every(l=>l.length===2&&l.every(Boolean)),id);
+    const start=env?'\\begin{'+id+'}':'\\'+id;
+    const end=env?'\r\nBody % intact\r\n\\end{'+id+'}':'';
+    for(const optional of [false,true]){
+      const args=signature.split(' ').map((kind,i)=>kind==='m'?'{arg'+i+'}':!optional?'':kind==='s'?'*':kind==='d()'?'(2)':'[key={a,b}]');
+      const source=start+args.map(a=>a?(optional?' % keep\r\n ':'')+a:'').join('')+end;
+      const call=commandArguments(source,command);
+      assert.ok(call,id);
+      const values=call.slots.map(v=>({...v}));
+      const index=values.findIndex(v=>v.kind!=='s');
+      const slot=values[index];
+      const insert=slot.present?'New{value}':'[New{value}]';
+      values[index]={...slot,present:true,value:'New{value}'};
+      assert.equal(editCommandArguments(source,command,call,values),source.slice(0,slot.from)+insert+source.slice(slot.to),id);
+      values[index].value='}bad{';
+      assert.equal(editCommandArguments(source,command,call,values),null,id);
+    }
+  }
+});
+
+test('conflicting, disabled and locally redefined forms retain their owners',()=>{
+  for(const [loads,command] of [['subfig,subcaption','subfloat'],['subfigure,subfig','subfigure'],
+    ['footnote,footnotehyper','makesavenoteenv'],['keyval,xkeyval','setkeys'],['eucal,euscript','EuScript']]){
+    assert.ok(!staticMacroCommands('\\usepackage{'+loads+'}').has(command));
+  }
+  assert.ok(!staticMacroCommands('\\usepackage[definemenumacros=false]{menukeys}').has('keys'));
+  assert.ok(!staticMacroCommands('\\usepackage{endnotes}\\let\\endnote\\unknown').has('endnote'));
+  const local=staticMacroCommands('\\usepackage{endnotes}\\renewcommand{\\endnote}[2]{#2}').get('endnote');
+  assert.equal(local.package,undefined);
+  assert.equal(local.body,'#2');
+  const custom=staticArgumentEnvironment('\\usepackage{tasks}\\renewenvironment{tasks}[1]{}{}','tasks');
+  assert.equal(custom.package,undefined);
+});
+
+test('nested imports resolve from the imported directory and literal readers do not expand TeX',async()=>{
+  const source=String.raw`\documentclass{article}
+\usepackage{import,datatool,moreverb}
+\begin{document}
+\import{part/}{one}
+\iffalse\import{part/}{unused}\fi
+\listinginput[2]{5}{literal.tex}
+\DTLread[name=new,format=csv]{new.csv}
+\DTLloadrawdb{raw}{raw.csv}
+\DTLloaddb[keys={a,b}]{db}{scores.csv}
+\end{document}`;
+  const files={
+    'part/one.tex':'\\subimport{more/}{two}\r\n\\input{other}',
+    'part/more/two.tex':'\\subimport{./}{two}',
+    'part/other.tex':'Keep me',
+    'literal.tex':'\\input{unused}\r\n',
+    'new.csv':'id,name\r\n1,A\r\n',
+    'raw.csv':'x,y\r\n1,2\r\n',
+    'scores.csv':'1,2\r\n',
+  };
+  assert.deepEqual(projectDependencies(source),['part/one.tex','literal.tex','new.csv','raw.csv','scores.csv']);
+  assert.deepEqual(projectDependencies('\\import{../}{outside}\\import{\\variable}{child}\\DTLloaddb{x}{#1}\\DTLread{#2}\\DTLloadrawdb{x}{\\macro}'),[]);
+  for(const engine of ['xelatex','lualatex']){
+    const snapshot=await nativeAttachedSnapshot(source,Object.entries({...files,'unused.tex':'No','other.tex':'No'}).map(
+      ([path,text])=>[path,new File([text],path)]),{engine});
+    assert.deepEqual(snapshot.files.map(f=>f.path),Object.keys(files).sort());
+    for(const file of snapshot.files)assert.equal(Buffer.from(file.bytes).toString(),files[file.path]);
+  }
+});
+
+test('inline labels only display results for literal, printable arguments',()=>{
+  const commands=staticMacroCommands('\\usepackage{alphalph,textcase,xstring}');
+  for(const name of ['StrLeft','StrRight','StrGobbleLeft','StrGobbleRight','StrLen']){
+    const source='\\'+name+'*{Blue}'+(name==='StrLen'?'':'{2}');
+    assert.equal(commandArguments(source,commands.get(name)),null,source);
+  }
+  for(const [source,expected] of [
+    ['\\AlphAlph{27}','AA'],['\\alphalph{52}','az'],['\\alphalph{\\value{section}}',null],
+    ['\\MakeTextUppercase{abc}','ABC'],['\\MakeTextLowercase{A{B}}',null],
+    ['\\StrLeft{Bravo}{3}','Bra'],['\\StrRight{Bravo}{3}','avo'],['\\StrLen{Twelve}','6'],
+    ['\\StrGobbleRight{Bravo}{2}','Bra'],['\\StrGobbleLeft{Bravo}{2}','avo'],
+    ['\\StrLeft{Bravo}{3}[\\result]',null],['\\StrLeft{\\macro}{3}',null],
+  ]){
+    const command=commands.get(/^\\([A-Za-z]+)/.exec(source)[1]);
+    assert.equal(packageCommandLabel(command,commandArguments(source,command)),expected,source);
+  }
+});
+
+test('a line control and the following prose retain separate source positions',()=>{
+  for(const engine of ['xelatex','lualatex']){
+    for(const control of ['\\linenumbers[41]','\\reversemarginpar ']){
+      const source=['\\documentclass{article}','\\usepackage{lineno,marginnote}',
+        '\\begin{document}','Lead.','',control+'Line','','Tail.','\\end{document}',''].join('\r\n');
+      const content=parseDocument(source).blocks.flatMap(raw=>importBlocks(raw,{engine}));
+      const before={type:'doc',content},after=structuredClone(before);
+      assert.equal(content[1].type,'layoutCommand');
+      after.content[0].content[0].text='Changed.';
+      const projection=sourceProjection(source,before);
+      assert.ok(projection,engine);
+      const changes=richSourceChanges(projection,after);
+      assert.equal(changes.reduceRight((text,{from,to,insert})=>text.slice(0,from)+insert+text.slice(to),source),
+        source.replace('Lead.','Changed.'));
+    }
+  }
+});
+
+test('a package setup and its load are committed together, with stale edits rejected',()=>{
+  const source=['\\documentclass{article}','\\usepackage{titling} % keep',
+    '% \\pretitle{No}','\\iffalse\\pretitle{No}\\fi','\\newcommand{\\unused}{\\pretitle{No}}',
+    '\\pretitle{A% keep','B}','\\posttitle{}','\\begin{document}','Text','\\end{document}',''].join('\r\n');
+  let text=source,commits=0;
+  const session=documentModule({read:()=>({text}),commit:(current,{draft})=>{
+    if(current.text!==text)return false;
+    commits++;
+    text=draft;
+    return true;
+  }});
+  const rows=session.records('package-setup');
+  assert.equal(rows.length,2);
+  const load=session.records('package-manager')[0];
+  const title=session.change('package-setup',rows[0],['A% keep\nC']);
+  const option=session.change('package-manager',load,['anonymous','titling']);
+  assert.ok(session.apply(option,title));
+  assert.equal(commits,1);
+  assert.equal(text,source.replace('{titling}','[anonymous]{titling}').replace('B}','C}'));
+  const next=session.change('package-setup',session.records('package-setup')[1],['D']);
+  text+='Newer text';
+  assert.throws(()=>session.apply(next),/stale/);
+  assert.equal(commits,1);
+});
+
+test('printable package calls work alone and in a sentence while uncertain calls keep their spelling',()=>{
+  const examples=[
+    ['datetime2','\\DTMsavedate{event}{2024-02-29}\\DTMfetchyear{event}','2024'],
+    ['fp','\\FPadd{\\other}{7}{4}\\FPprint{\\other}','11.000000000000000000'],
+    ['calculator','\\SQUAREROOT{144}{\\other}\\other{}','12'],
+    ['pgfmath','\\pgfmathtruncatemacro{\\other}{16/3}\\other{}','5'],
+    ['multido','\\multido{\\idx=1+2}{4}{\\idx\\space}','1 3 5 7'],
+    ['csquotes','\\enquote{Outer \\enquote{Inner}}','“Outer ‘Inner’”'],
+    ['listings','\\lstinline|a+b|','a+b'],['fancyvrb','\\Verb!x+y!','x+y'],
+    ['xstring','\\StrSubstitute{banana}{an}{X}','bXXa'],
+    ['xstring','\\StrSubstitute[2]{banana}{a}{X}','bXnXna'],
+    ['xstring','\\StrDel[2]{banana}{a}','bnna'],
+    ['xstring','\\StrCount{banana}{an}','2'],['xstring','\\StrChar{Test}{3}','s'],
+    ['fmtcount','\\ordinalstringnum{21}','twenty-first'],['fmtcount','\\Numberstringnum{42}','Forty-Two'],
+    ['numprint','\\numprint[kg]{1234}','1 234 kg'],['numprint','\\numprint{1234}','1 234'],
+    ['alphalph','\\AlphAlph{\\numexpr26+2\\relax}','AB'],
+    ['textcase','\\MakeTextLowercase{AB\\NoCaseChange{CD}}','abCD'],
+    ['mfirstuc','\\makefirstuc{apple}','Apple'],['mfirstuc','\\capitalisewords{blue moon}','Blue Moon'],
+    ['xfp','\\fpeval{round(10/3,2)}','3.33'],['xfp','\\fpeval{6*7}','42'],
+    ['xfp','\\fpeval{round(7/4,1)}','1.8'],['xfp','\\fpeval{round(5/4,1)}','1.2'],
+    ['siunitx','\\numrange{2}{5}','2 to 5'],['siunitx','\\qtyrange{2}{5}{\\metre}','2 m to 5 m'],
+    ['siunitx','\\qtyrange[range-phrase={ to }]{2}{4}{\\metre}','2 m to 4 m'],
+    ['mhchem','\\ce{2H2 + O2 -> 2H2O}','2 H₂ + O₂ → 2 H₂O'],
+  ];
+  for(const [pkg,call,label] of examples){
+    const start='\\documentclass{article}\r\n\\usepackage{'+pkg+'} % keep\r\n\\begin{document}\r\n';
+    const options={engine:'xelatex',macroCommands:staticMacroCommands(start),environmentDefinitions:loadEnvironmentDefinitions(start)};
+    for(const body of [call,'Before '+call+' after.']){
+      const source=start+body+'\r\n\\end{document}\r\n';
+      const doc={type:'doc',content:parseDocument(source).blocks.flatMap(raw=>importEditorBlocks(raw,options))};
+      assert.deepEqual(doc.content[0].content?.find(n=>n.type==='rawInline')?.attrs,{source:call,label},body);
+      assert.equal(serialize(doc).trim(),body);
+      if(body===call)continue;
+      const after=structuredClone(doc);
+      after.content[0].content.at(-1).text=' revised.';
+      const changes=richSourceChanges(sourceProjection(source,doc,options),after,{editProse:true});
+      assert.ok(changes,body);
+      assert.equal(changes.reduceRight((s,{from,to,insert})=>s.slice(0,from)+insert+s.slice(to),source),
+        source.replace(' after.',' revised.'),body);
+    }
+  }
+  for(const [load,source] of [
+    ['{xstring}','\\StrSubstitute{banana}{a}{x}[\\saved]'],
+    ['{xstring}','\\StrSubstitute{aaaa}{a}{'+('x'.repeat(8000))+'}'],
+    ['{datetime2}','\\DTMsavedate{when}{2023-02-29}\\DTMfetchyear{when}'],
+    ['{fp}','\\FPadd{\\out}{7}{4}\\FPprint{\\other}'],
+    ['{calculator}','\\SQUAREROOT{2}{\\out}\\out'],
+    ['{pgfmath}','\\pgfmathtruncatemacro{\\out}{16/3}\\output'],
+    ['{multido}','\\multido{\\k=1+2}{4}{\\k\\space}'],
+    ['{xfp}','\\fpeval{round(1/0,2)}'],['{xfp}','\\fpeval{\\macro}'],
+    ['[locale=DE]{siunitx}','\\numrange{1}{3}'],
+    ['{siunitx}','\\qtyrange[range-units=single]{1}{2}{\\metre}'],
+    ['{babel,fmtcount}','\\ordinalstringnum{21}'],
+    ['{listings}\\lstset{escapeinside=!!}','\\lstinline!a+b!'],
+    ['{fancyvrb}','\\Verb!unterminated'],
+  ]){
+    const macroCommands=staticMacroCommands('\\usepackage'+load);
+    assert.equal(importEditorBlocks(source,{macroCommands})[0].type,'raw',source.slice(0,60));
+  }
+});
+
+test('task columns and nested float fields keep comments, missing options, other objects and CRLF',()=>{
+  const text=['\\documentclass{article}','\\usepackage{tasks,subfig}','\\begin{document}',
+    '\\iffalse\\begin{tasks}(3)\\task Hidden\\end{tasks}\\fi',
+    '\\begin{tasks}[label=Item] % keep','(2)\\task First\\task Second\\end{tasks}',
+    '\\begin{figure}[h]','% \\subfloat[Ignore]{X}',
+    '\\subfloat[Short] % leave','[Long]{\\includegraphics{folder/a.png}}\\caption{Both}',
+    '\\end{figure}','\\end{document}',''].join('\r\n');
+  let saved=text;
+  const session=documentModule({read:()=>({text:saved}),commit:(_,next)=>{saved=next.draft;return true;}});
+  const tasks=session.records('task-settings');
+  assert.equal(tasks.length,1);
+  const figures=session.records('figure-settings').filter(r=>r.signature);
+  assert.equal(figures.length,1);
+  assert.throws(()=>session.change('task-settings',tasks[0],['label=Item','0']),/group/);
+  assert.throws(()=>session.change('figure-settings',figures[0],['Short','bad]','Body']),/group/);
+  const updates=[session.change('task-settings',tasks[0],['label=Item','3']),
+    session.change('figure-settings',figures[0],['Short','Updated',figures[0].fields[2].value])];
+  assert.ok(session.apply(...updates));
+  assert.equal(saved,text.replace('(2)','(3)').replace('[Long]','[Updated]'));
+  assert.throws(()=>session.change('figure-settings',figures[0],['Short','Other','Body']),/stale/);
+  const second=saved.replace('(3)\\task First','\\task First').replace('{tasks,subfig}','{tasks,subfig,subcaption}');
+  const next=documentModule({read:()=>({text:second})});
+  assert.equal(next.records('figure-settings').filter(r=>r.signature).length,0);
+  assert.ok(next.records('task-settings')[0].fields[1].missing);
+});
+
+test('default SI previews scope per to the next unit and normalize literal digits without rounding',()=>{
+  const commands=staticMacroCommands('\\usepackage{siunitx}');
+  for(const [source,expected] of [
+    ['\\qty{5}{\\kilogram\\per\\metre\\second}','5 kg·m⁻¹·s'],
+    ['\\unit{\\per\\second}','s⁻¹'],
+    ['\\unit{\\metre\\per\\second\\squared\\ampere\\per\\milli\\second}','m·s⁻²·A·ms⁻¹'],
+    ['\\unit{\\metre\\per}',null],
+    ['\\qty[per-mode=symbol]{1}{\\metre\\per\\second}',null],
+    ['\\num{+0042.00}','42.00'],['\\num{-0}','0'],['\\num{1.00e0}','1.00'],
+    ['\\num{2e-03}','2 × 10⁻³'],['\\num{12345}','12 345'],
+    ['\\num{-.00}','0.00'],['\\num{.7}','0.7'],['\\num{1234.1234}','1234.1234'],
+    ['\\num{012345678901234567890.1234567}','12 345 678 901 234 567 890.123 456 7'],
+  ]){
+    const command=commands.get(/^\\(\w+)/.exec(source)[1]);
+    assert.equal(packageCommandLabel(command,commandArguments(source,command)),expected,source);
+  }
+  const setup=staticMacroCommands('\\usepackage{siunitx}\\sisetup{sticky-per}').get('unit');
+  assert.equal(packageCommandLabel(setup,commandArguments('\\unit{\\per\\metre\\second}',setup)),null);
+  const latex='\\num{+0012345.00e0}+\\num{2e-03}';
+  const projection=scientificFormulaProjection(latex);
+  assert.deepEqual(Object.values(projection.macros).map(m=>m.def),['12\\,345.00','2\\times10^{-3}']);
+  assert.equal(projection.restore(projection.project(latex)),latex);
+});
+
+test('balanced font previews, accents and commented math protect just their own source',()=>{
+  for(const [source,label] of [
+    ['{\\bfseries Hello}','Hello'],['{\\textbf{Hello}}','Hello'],['{\\large Hello}','Hello'],
+    ["\\'e",'é'],["\\'{E}",'É'],['$a+b % keep\r\n +c$','$a+b % keep\r\n +c$'],
+  ]){
+    const text='Alpha '+source+' end.';
+    const [paragraph]=importEditorBlocks(text);
+    assert.equal(paragraph.type,'paragraph',text);
+    const [before,atom,after]=paragraph.content;
+    assert.equal(before.text,'Alpha ');
+    assert.equal(atom.type,'rawInline');
+    assert.equal(atom.attrs.source,source);
+    assert.equal(atom.attrs.label,label);
+    assert.equal(after.text,' end.');
+    assert.equal(serialize(paragraph).trimEnd(),text);
+  }
+});
+
+test('only unambiguous literal ordered derivatives receive a reversible MathLive projection',()=>{
+  const latex='\\dv[2]{f}{x} + \\derivative[3]{g}{t}';
+  const preview=scientificFormulaProjection(latex,{orders:true});
+  assert.equal(preview.restore(preview.project(latex)+'+C'),latex+'+C');
+  assert.equal(Object.keys(preview.macros).length,2);
+  for(const load of ['\\usepackage{physics}','\\usepackage[italicdiff]{physics}',
+    '\\usepackage{physics,siunitx}','\\usepackage{physics}\\let\\dv\\unknown']){
+    const environmentDefinitions=loadEnvironmentDefinitions(load);
+    const [node]=importEditorBlocks('$'+latex+'$',{engine:'xelatex',environmentDefinitions});
+    assert.equal(node.content?.[0]?.type==='math',load==='\\usepackage{physics}',load);
+  }
+  for(const engine of ['xelatex','lualatex']){
+    const environmentDefinitions=loadEnvironmentDefinitions('\\usepackage{physics}');
+    const order='\\dv[n]{f}{x}';
+    const [node]=importEditorBlocks('$'+order+'$',{engine,environmentDefinitions});
+    assert.equal(node.content[0].type,'math');
+    const symbolic=scientificFormulaProjection(order,{orders:true});
+    assert.equal(Object.values(symbolic.macros)[0].def,'\\frac{\\mathrm{d}^{n}f}{\\mathrm{d}x^{n}}');
+    assert.equal(symbolic.restore(symbolic.project(order)+'+C'),order+'+C');
+    const [unsupported]=importEditorBlocks('Left $\\dv[\\order]{f}{x}$ right.',{engine,environmentDefinitions});
+    assert.equal(unsupported.content[1].type,'rawInline');
+  }
+  assert.equal(scientificFormulaProjection('\\dv[\\order]{f}{x}',{orders:true}),null);
+});
+
+test('literal conditionals, language scopes and dictionary entries respect their preamble in chapters',()=>{
+  const examples=[
+    ['{xifthen}','\\ifthenelse{\\isempty{}}{Empty}{Wrong}','Empty'],
+    ['{xifthen}','\\ifthenelse{\\isodd{4}}{Odd}{Even}','Even'],
+    ['{etoolbox}','\\ifboolexpr{test {\\ifstrequal{a}{b}}}{True}{False}','False'],
+    ['{ifdraft}','\\ifoptionfinal{Yes}{No}','Yes','[12pt,final]'],
+    ['{ifdraft}','\\ifdraft{Draft}{Final}','Final'],
+    ['[final]{ifdraft}','\\ifoptionfinal{Explicit}{Implicit}','Explicit'],
+    ['{ifdraft}','\\ifoptionfinal{Explicit}{Implicit}','Implicit'],
+    ['{ifdraft}','\\ifoptiondraft{Yes}{No}','Yes','[draft]'],
+    ['{translations}\\DeclareTranslation{English}{A}{Word}','\\GetTranslationFor{English}{A}','Word'],
+    ['{translator}\\deftranslation[to=English]{A}{Another word}','\\translate[to=English]{A}','Another word'],
+    ['[english]{babel}','\\foreignlanguage{english}{Two words}','Two words'],
+    ['{polyglossia}\\setdefaultlanguage{english}','\\textenglish{Two words}','Two words'],
+    ['{xparse}\\NewDocumentCommand{\\demo}{s m}{\\IfBooleanT{#1}{Star}#2}','\\demo{Word}','Word'],
+    ['{xparse}\\NewDocumentCommand{\\demo}{s m}{\\IfBooleanF{#1}{Plain}#2}','\\demo*{Word}','Word'],
+  ];
+  for(const [setup,source,label,opts=''] of examples){
+    const preamble='\\documentclass'+opts+'{article}\r\n\\RequirePackage'+setup+'\r\n\\begin{document}';
+    const macroCommands=staticMacroCommands(preamble);
+    const [paragraph]=importEditorBlocks('Before '+source+' after.',{macroCommands});
+    assert.deepEqual(paragraph.content?.[1]?.attrs,{source,label},source);
+    assert.equal(serialize({type:'doc',content:[paragraph]}),'Before '+source+' after.\n\n');
+  }
+  for(const [setup,source] of [
+    ['{xifthen}','\\ifthenelse{\\isodd{\\n}}{A}{B}'],
+    ['{etoolbox}','\\ifboolexpr{test {\\ifstrequal{a}{a}}}{\\A}{B}'],
+    ['[draft,final]{ifdraft}','\\ifoptionfinal{A}{B}'],
+    ['{translations}\\DeclareTranslation{English}{A}{Y}\\DeclareTranslation{English}{A}{Z}','\\GetTranslationFor{English}{A}'],
+    ['{translator}\\iffalse\\deftranslation[to=English]{A}{Y}\\fi','\\translate[to=English]{A}'],
+    ['{polyglossia}%\\setdefaultlanguage{english}\n','\\textenglish{Word}'],
+    ['[english]{babel}','\\foreignlanguage{german}{Word}'],
+    ['{xparse}\\NewDocumentCommand{\\demo}{s m}{\\IfBooleanT{#1}{\\unsafe}#2}','\\demo*{Word}'],
+  ]){
+    const macroCommands=staticMacroCommands('\\documentclass{article}\\usepackage'+setup);
+    assert.equal(importEditorBlocks(source,{macroCommands})[0].type,'raw',source);
+  }
+});

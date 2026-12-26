@@ -143,12 +143,14 @@ export const supportedCommands = [...verified, ...insertions];
 
 function normalized(text) {
   const query = text.trim();
-  const usePackage = /^\\?usepackage\s*(?:\[[^\]]*\]\s*)?\{\s*([^}]+?)\s*\}/.exec(query);
+  const usePackage = /^\\?(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{\s*([^}]+?)\s*\}/.exec(query);
   if (usePackage) return usePackage[1];
   const env = /^\\?begin\s*\{\s*([^}]+?)\s*(?:\}|$)/.exec(query);
   if (env) return env[1];
   if (/^\\\s$/.test(text)) return ' ';
   const literal = query.replace(/^\\/, '');
+  const delimited = /^(lstinline|Verb)([!|+/:;=,?~-])[^\r\n]+\2$/.exec(literal);
+  if (delimited) return delimited[1];
   return literal.match(/^[A-Za-z]+\*?(?=\s*[\[{])/)?.[0] ?? literal;
 }
 
@@ -164,7 +166,7 @@ function oneEditApart(a, b) {
 
 function syntaxKind(syntax) {
   if (/^\\?begin\s*\{/.test(syntax)) return 'environment';
-  if (/^\\?usepackage\s*(?:\[[^\]]*\]\s*)?\{/.test(syntax)) return 'package';
+  if (/^\\?(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{/.test(syntax)) return 'package';
   return 'command';
 }
 
@@ -174,23 +176,30 @@ export function searchSupportedCommands(query, entries = supportedCommands) {
   const lower = key.toLowerCase();
   const requested = syntaxKind(query.trim());
   const explicit = requested !== 'command' || query.trim().startsWith('\\');
+  const loads = requested === 'package' ? key.split(',').map(name => name.trim()) : null;
   const priority = {command: 0, environment: 1, package: 2};
   const exact = [], matches = [], similar = [];
   for (const item of entries) {
     const name = normalized(item.syntax);
     const text = name.toLowerCase();
-    if (name === key && (!explicit || syntaxKind(item.syntax) === requested)) {
+    if ((loads ? loads.includes(name) : name === key) && (!explicit || syntaxKind(item.syntax) === requested)) {
       exact.push({command: item, match: 'exact'});
     }
     else if (text.includes(lower) || item.syntax.toLowerCase().includes(lower)) matches.push({command: item, match: 'match'});
     else if (item.related?.some(other => other.toLowerCase() === lower)
       || (key.length >= 3 && oneEditApart(lower, text))) similar.push({command: item, match: 'similar'});
   }
-  exact.sort((a, b) => priority[syntaxKind(a.command.syntax)] - priority[syntaxKind(b.command.syntax)]);
+  exact.sort((a, b) => loads
+    ? loads.indexOf(normalized(a.command.syntax)) - loads.indexOf(normalized(b.command.syntax))
+    : priority[syntaxKind(a.command.syntax)] - priority[syntaxKind(b.command.syntax)]);
   const linked = new Set(exact.flatMap(({command}) => command.related ?? []));
-  const seen = new Set([...exact, ...matches, ...similar].map(({command}) => command));
-  for (const item of entries) {
-    if (!seen.has(item) && linked.has(normalized(item.syntax))) similar.push({command: item, match: 'similar'});
-  }
-  return [...exact, ...matches, ...similar];
+  if (!linked.size) return [...exact, ...matches, ...similar];
+  // Keep explicit relationships visible in the six-result quick search.
+  // A partial spelling such as "subfigure" should not crowd out a caption.
+  const hits = new Set(exact.map(item => item.command));
+  const related = entries.filter(item => !hits.has(item) && linked.has(normalized(item.syntax)));
+  const promoted = new Set(related);
+  return [...exact, ...related.map(command => ({command, match: 'similar'})),
+    ...matches.filter(item => !promoted.has(item.command)),
+    ...similar.filter(item => !promoted.has(item.command))];
 }

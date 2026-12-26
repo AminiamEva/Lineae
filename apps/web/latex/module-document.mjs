@@ -1,3 +1,4 @@
+import {packageObjects,packageObjectChange} from './package-objects.mjs';
 import {parseDocument} from './document.mjs';
 import {configurationModules,declarationEdit,moduleDeclarations} from './document-modules.mjs';
 import {eolAt} from './eol.mjs';
@@ -40,7 +41,7 @@ export function fieldText(text,original,value,from){
 }
 
 export function documentModule(bridge,dialog){
-  let context,parsed,cache,locate,opaque;
+  let context,parsed,cache,locate,opaque,objects;
   const session={
     get text(){return context.text;},
     get filename(){return context.path??'';},
@@ -54,7 +55,7 @@ export function documentModule(bridge,dialog){
       context=bridge.read();
       parsed=parseDocument(context.text,{fragment:context.fragment});
       cache=new Map();
-      opaque=undefined;
+      opaque=objects=undefined;
       locate=sourceLines(context.text);
     },
     records(id){
@@ -62,8 +63,13 @@ export function documentModule(bridge,dialog){
       const descriptor=moduleDescriptor(id);
       const source=descriptor.documentWide?(session.editable?session.text:''):session.preamble;
       if(descriptor.documentWide)opaque??=maskOpaqueSource(source);
-      const entries=moduleDeclarations(source,descriptor).filter(record=>
+      const entries=id==='task-settings'?[]:moduleDeclarations(source,descriptor).filter(record=>
         !descriptor.documentWide||source[record.from]===opaque[record.from]);
+      if(session.full&&(id==='task-settings'||id==='figure-settings')){
+        objects??=packageObjects(parsed.start,source.slice(parsed.start.length,source.length-parsed.end.length));
+        entries.push(...(id==='task-settings'?objects.tasks:objects.figures).filter(record=>source[record.from]===opaque[record.from]));
+        entries.sort((a,b)=>a.from-b.from);
+      }
       cache.set(id,entries);
       return entries;
     },
@@ -75,6 +81,7 @@ export function documentModule(bridge,dialog){
         const field=record?.fields[index];
         return value===null?null:fieldText(source,field?.value,value,field?.from);
       });
+      if(record?.signature)return packageObjectChange(source,record,edits);
       return declarationEdit(source,descriptor,{...flags,record,command,values:edits,remove:!values});
     },
     apply(...changes){

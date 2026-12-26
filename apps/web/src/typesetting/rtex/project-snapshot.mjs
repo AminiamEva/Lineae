@@ -103,14 +103,14 @@ export async function nativeAttachedSnapshot(source,attachments,{filename='main.
   const expanded=new Set();
   let rootPreamble;
   for(const reference of pending){
-    const {auxiliaryRoot}=reference;
+    const {auxiliaryRoot,importRoot}=reference;
     const wanted=reference.path.replace(/^\.\//,'');
     const candidates=known.has(wanted)?[wanted]:auxiliaryRoot!==undefined?[]:
       [...known.keys()].filter(path=>path.replace(/\.[^./]+$/,'')===wanted);
     if(candidates.length!==1)continue;
     const path=candidates[0],file=known.get(path);
     const scan=readsProjectReferences(reference,path);
-    const visit=scan ? path+'\0'+(auxiliaryRoot??'') : null;
+    const visit=scan ? path+'\0'+(auxiliaryRoot??'')+'\0'+(importRoot??'') : null;
     if(used.has(path) && (!scan || expanded.has(visit)))continue;
     let resource=cachedAttachments.get(file);
     if(!used.has(path)){
@@ -136,7 +136,7 @@ export async function nativeAttachedSnapshot(source,attachments,{filename='main.
       expanded.add(visit);
       const child=new TextDecoder().decode(Uint8Array.from(resource.bytes));
       const preamble=auxiliaryRoot===undefined ? (rootPreamble??=parseDocument(source)?.start??'') : '';
-      pending.push(...documentResourceReferences(child,known,{mainFile,preamble,engine,auxiliaryRoot}));
+      pending.push(...documentResourceReferences(child,known,{mainFile,preamble,engine,auxiliaryRoot,importRoot}));
       if(auxiliaryRoot===undefined)addPackages(child,path);
     }
   }

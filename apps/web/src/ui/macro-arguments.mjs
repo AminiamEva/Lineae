@@ -1,8 +1,9 @@
+import {fieldText} from '../../latex/module-document.mjs';
 import {editCommandArguments} from '../../latex/command-signature.mjs';
 import {getLanguage,localize,t} from './i18n.mjs';
 import {createModuleWindow} from './module-window.mjs';
 
-export function showMacroArguments({source,command,call,commit}){
+export function showMacroArguments({source,command,call,block,commit}){
   const dialog=createModuleWindow('macro-arguments',['编辑命令参数','Edit Command Arguments'],'code');
   dialog.classList.add('macro-call-window');
   dialog.lang=getLanguage();
@@ -41,7 +42,7 @@ export function showMacroArguments({source,command,call,commit}){
     }
     if(slot.kind!=='s')row.append(label);
     form.append(row);
-    return {value,present};
+    return {slot,value,present};
   });
   const actions=document.createElement('div');
   actions.className='module-actions';
@@ -58,7 +59,9 @@ export function showMacroArguments({source,command,call,commit}){
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   form.onsubmit=event=>{
     event.preventDefault();
-    const next=editCommandArguments(source,command,call,fields.map(({value,present})=>({value:value.value,present:present.checked})));
+    const next=editCommandArguments(source,command,call,fields.map(({slot,value,present})=>({
+      value:fieldText(block.text,slot.value,value.value,block.from+slot.from),present:present.checked,
+    })));
     if(next!==null&&(next===source||commit(next)))dialog.close();
     else{
       status.hidden=false;

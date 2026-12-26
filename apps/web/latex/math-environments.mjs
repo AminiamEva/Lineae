@@ -3,7 +3,7 @@ import {scientificPackageConfiguration} from './packages.mjs';
 import {scientificMathAlphabets} from './math-symbols.mjs';
 import {scientificSourceCommands} from './scientific-symbols.mjs';
 import {verifiedXeAlphabet} from './xe-alphabet-fonts.mjs';
-import {scientificFormulaProjection} from './package-commands.mjs';
+import {orderedDerivative,scientificFormulaProjection} from './package-commands.mjs';
 import {environmentEnd} from './tblr.mjs';
 
 const standalone = /^(?:(?:align|alignat|flalign|gather|multline|equation|eqnarray)\*?|displaymath)$/;
@@ -36,7 +36,18 @@ function boldMacroUsers(definitions, alphabets) {
 }
 
 export function scientificMathSourceOnly(latex, {engine, environmentDefinitions} = {}, inline = false) {
-  if (engine !== 'xelatex' || !environmentDefinitions) return false;
+  if (!environmentDefinitions) return false;
+  // MathLive has no optional order argument. In either profile, only
+  // project a call whose complete ordered form can be restored.
+  if (/\\(?:dv|derivative)\s*\[/.test(latex) &&
+      environmentDefinitions.packages?.some(pkg=>pkg.name==='physics')) {
+    for (const token of sourceStructure(latex)) {
+      if (!['\\dv','\\derivative'].includes(token.value) ||
+          !/^\s*\[/.test(latex.slice(token.end)) || environmentDefinitions.commands.has(token.value.slice(1))) continue;
+      if (!inline || !environmentDefinitions.orderedDifferentials || !orderedDerivative(latex,token.index)) return true;
+    }
+  }
+  if (engine !== 'xelatex') return false;
   let context = scientificMathContexts.get(environmentDefinitions);
   if (!context) {
     const configuration = scientificPackageConfiguration(environmentDefinitions.preamble);
@@ -63,13 +74,19 @@ export function scientificMathSourceOnly(latex, {engine, environmentDefinitions}
   let numericOnly = false;
   for (const token of sourceStructure(latex)) {
     if (token.kind !== 'command' || !context.commands.has(token.value.slice(1))) continue;
+    if (inline && environmentDefinitions.orderedDifferentials &&
+        (token.value === '\\dv' || token.value === '\\derivative') &&
+        !environmentDefinitions.commands.has(token.value.slice(1)) && orderedDerivative(latex,token.index)) {
+      numericOnly = true;
+      continue;
+    }
     if (inline && token.value === '\\num' && context.packages.has('siunitx')) {
       numericOnly = true;
       continue;
     }
     return true;
   }
-  if (numericOnly) return !scientificFormulaProjection(latex);
+  if (numericOnly) return !scientificFormulaProjection(latex, {numbers:context.packages.has('siunitx'), orders:environmentDefinitions.orderedDifferentials});
   const errors = globalThis.MathLive?.validateLatex?.(latex) ?? [];
   return errors.some(error => {
     if (error.code !== 'unknown-command') return false;

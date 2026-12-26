@@ -1,12 +1,15 @@
 import {groupEnd} from './source-structure.mjs';
-import {environmentEnd,trivia} from './tblr.mjs';
+import {environmentEnd,trivia,group as readGroup} from './tblr.mjs';
 
 export function documentCommandSignature(source){
   const slots=[];
   for(let offset=trivia(source,0);offset<source.length;offset=trivia(source,offset)){
     const kind=source[offset++];
     if(kind==='m'||kind==='o'||kind==='s')slots.push({kind});
-    else if(kind==='O'){
+    else if(kind==='d'&&source.startsWith('()',offset)){
+      slots.push({kind:'o',pair:'()'});
+      offset+=2;
+    }else if(kind==='O'){
       const from=trivia(source,offset);
       const end=source[from]==='{'?groupEnd(source,from):-1;
       if(end<0)return null;
@@ -46,7 +49,7 @@ export function commandArguments(source,command,{requireEnd=true}={}){
       if(present)offset=start+1;
       continue;
     }
-    const mandatory=slot.kind==='m',opening=mandatory?'{':'[';
+    const mandatory=slot.kind==='m',opening=slot.pair?.[0]??(mandatory?'{':'[');
     if(source[start]!==opening){
       // TeX takes one token for an undelimited parameter. Limit this to
       // declarations whose parameter text was checked by the preamble parser.
@@ -61,7 +64,7 @@ export function commandArguments(source,command,{requireEnd=true}={}){
       result.push({...slot,from:offset,to:offset,present:false,value:''});
       continue;
     }
-    const end=groupEnd(source,start);
+    const end=slot.pair?readGroup(source,start,...slot.pair)?.end??-1:groupEnd(source,start);
     if(end<0)return null;
     result.push({...slot,from:start+1,to:end-1,present:true,value:source.slice(start+1,end-1)});
     offset=end;
@@ -82,8 +85,13 @@ export function editCommandArguments(source,command,call,values){
       if(present)next+='*';
     }else if(present){
       const mandatory=slot.kind==='m';
-      const group=(mandatory?'{':'[')+value+(mandatory?'}':']');
-      if(groupEnd(group,0)!==group.length)return null;
+      const pair=slot.pair??(mandatory?'{}':'[]');
+      const group=pair[0]+value+pair[1];
+      if(!mandatory&&groupEnd('{'+value+'}',0)!==value.length+2)return null;
+      if(slot.pair){
+        if(readGroup(group,0,...pair)?.end!==group.length)return null;
+        if(command.package==='tasks'&&!/^[1-9]\d*$/.test(value))return null;
+      }else if(groupEnd(group,0)!==group.length)return null;
       next+=slot.present&&!slot.unbraced?value:group;
     }else{
       // A removed option owns its two delimiters only. Keep trivia between arguments.
