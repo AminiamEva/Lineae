@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createNativeSession,nativeHostInvoke} from '../apps/web/folio/native-session.mjs';
+import {nativeAttachedSnapshot} from '../apps/web/src/typesetting/rtex/project-snapshot.mjs';
 
 const source=revision=>({source:'Revision '+revision,revision});
 const ack=(revision,id='one')=>({sessionId:id,sourceRevision:revision,sourceSpans:{'main.tex':[{id:revision}]}});
@@ -20,7 +21,7 @@ function deferred(){
 }
 const pdf=new TextEncoder().encode('%PDF-1.7\n');
 
-function fixture(handlers={}){
+function fixture(handlers={},options={}){
   const frames=[],warm=[],errors=[],calls=[],status=[];
   let listener,removed=false;
   const defaults={
@@ -30,6 +31,7 @@ function fixture(handlers={}){
     native_tex_render_pdf:()=>pdf,
   };
   const session=createNativeSession({
+    ...options,
     async invoke(cmd,args){
       calls.push({cmd,args});
       return (handlers[cmd]??defaults[cmd])(args);
@@ -45,6 +47,25 @@ function fixture(handlers={}){
   return {session,frames,warm,errors,calls,status,get removed(){return removed;},
     push:(event,sessionId='one')=>listener({payload:{sessionId,event}})};
 }
+
+test('desktop standalone stages only the active references as the same folder is edited',async()=>{
+  const assets=new Map([['paper.tex',new Blob(['old'])],['notes.txt',new Blob(['private'])],
+    ['chapter.tex',new Blob(['\\includegraphics{plot}'])],['plot.png',new Blob(['image'])]]);
+  let revision=1;
+  const f=fixture({native_tex_update:()=>{
+    const reply=ack(++revision);
+    f.push(layout(revision));
+    return reply;
+  }},{attachedSnapshot:(text,files)=>nativeAttachedSnapshot(text,[...files],{filename:'paper.tex',engine:'lualatex'})});
+  const linked='\\input{chapter}';
+  for(const source of [linked,linked+' body','body',linked]){
+    assert.ok(await f.session.update({source,revision:f.frames.length+1,assets}));
+  }
+  const sent=f.calls.filter(c=>['native_tex_open','native_tex_update'].includes(c.cmd));
+  const expected=['chapter.tex','plot.png'];
+  assert.deepEqual(sent.map(c=>c.args.files?.map(file=>file.path)),[expected,undefined,[],expected]);
+  await f.session.close();
+});
 
 test('a trusted open stages image bytes once, then updates only the main buffer and binds native source spans',async()=>{
   const img=new Blob([Uint8Array.of(255,216,255)]);

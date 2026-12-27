@@ -173,18 +173,25 @@ export async function saveFiles(project, source, zip = false) {
   const blob = new Blob([project.bom ? '\uFEFF' : '', source], {type:'application/x-tex;charset=utf-8'});
   if (!zip) return {name, blob};
 
-  // Imported files are never garbage-collected. Keep newly inserted images
-  // in memory for Redo, but export only those referenced by the saved source.
-  const used = new Set();
-  if (project.added?.size) {
+  // A desktop standalone file has an internal main.tex name only for rtex.
+  // Its attached folder can also contain the on-disk original or unrelated files.
+  const main = checked(project.attachedSnapshot ? name : project.path || name);
+  const assets = new Map(project.assets);
+  if (project.attachedSnapshot) {
+    const {files} = await project.attachedSnapshot(source, assets);
+    const selected = new Set(files.map(file => file.path));
+    for (const path of assets.keys()) if (!selected.has(path)) assets.delete(path);
+  } else if (project.added?.size) {
+    // Imported files are never garbage-collected. Keep newly inserted images
+    // in memory for Redo, but export only those referenced by the saved source.
+    const used = new Set();
     for (const {command, path} of projectResourceReferences(source)) {
       if (command === 'includegraphics' || command === 'includesvg') used.add(imagePath(project, path, source));
     }
+    for (const path of project.added) if (!used.has(path)) assets.delete(path);
   }
-  const main = checked(project.path || name);
   const entries = [[main, blob]];
-  for (const [path, file] of project.assets) {
-    if (project.added?.has(path) && !used.has(path)) continue;
+  for (const [path, file] of assets) {
     if (key(path) === key(main)) throw new Error('Duplicate project path: ' + path);
     entries.push([checked(path), file]);
   }
