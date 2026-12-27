@@ -388,10 +388,21 @@ export function packageMathMacros(packages){
 
 const derivatives={dv:'\\mathrm{d}',pdv:'\\partial',fdv:'\\delta'};
 const derivativeAlias={derivative:'dv',partialderivative:'pdv',pderivative:'pdv',functionalderivative:'fdv',fderivative:'fdv'};
-const verbs=/^\\(?:qty|quantity|[fp]?dv|(?:partial|functional|[fp])?derivative)$/;
+export function verifiedPhysicsProvider(configuration,physics,preamble){
+  return physics.loads.length===1&&!physics.owner?.opaque&&
+      physics.owner?.scope==='document'&&!physics.diagnostics.length&&!configuration.optionClashes.length&&
+      physics.effectiveOptions?.every(({key,value})=>value===null&&['italicdiff','uprightdiff','arrowdel','trig','notrig','bolddel'].includes(key))&&
+      !/\\(?:let|[egx]?def|renewcommand|DeclareDocumentCommand|RenewDocumentCommand)\b/.test(preamble);
+}
 
-export function physicsMathMacros(latex,declared,{siunitx=false,italicdiff=false}={}){
-  if(!/\\(?:qty|quantity|[fp]?dv|(?:partial|functional|[fp])?derivative)/.test(latex))return null;
+const physicsGroups={
+  norm:{args:1,def:'\\left\\Vert #1\\right\\Vert'},
+  braket:{args:2,def:'\\left\\langle #1\\middle|#2\\right\\rangle'},
+};
+const verbs=/^\\(?:norm|braket|qty|quantity|[fp]?dv|(?:partial|functional|[fp])?derivative)$/;
+
+export function physicsMathMacros(latex,declared,{siunitx=false,italicdiff=false,groups=false}={}){
+  if(!/\\(?:norm|braket|qty|quantity|[fp]?dv|(?:partial|functional|[fp])?derivative)/.test(latex))return null;
   const macros=Object.create(null), arities=new Map();
   for(const token of sourceStructure(latex,{groupMath:false})){
     if(token.kind!=='command'||!verbs.test(token.value))continue;
@@ -404,7 +415,11 @@ export function physicsMathMacros(latex,declared,{siunitx=false,italicdiff=false
     const read=count=>commandArguments(tail,{name,slots:slots.slice(0,count)},{requireEnd:false});
     let count=null;
     const kind=derivativeAlias[name]??name;
-    if(derivatives[kind]){
+    if(physicsGroups[name]){
+      if(!groups)continue;
+      const {args}=physicsGroups[name];
+      if(read(args))count=args;
+    }else if(derivatives[kind]){
       if(kind==='pdv'&&read(3))count=3;
       else if(read(2))count=2;
       else if(read(1))count=1;
@@ -415,6 +430,10 @@ export function physicsMathMacros(latex,declared,{siunitx=false,italicdiff=false
   for(const [name,args] of arities){
     if(args===null)continue;
     const kind=derivativeAlias[name]??name;
+    if(physicsGroups[name]){
+      macros[name]={...physicsGroups[name],captureSelection:false};
+      continue;
+    }
     const symbol=kind==='dv'&&italicdiff?'d':derivatives[kind];
     const def=args===3?'\\frac{\\partial^2 #1}{\\partial #2\\partial #3}':symbol
       ? '\\frac{'+symbol+(args===2?' #1':'')+'}{'+symbol+' #'+args+'}'
@@ -573,20 +592,20 @@ function orderedCall(source,physics){
   return {args,def,end:header[0].length};
 }
 
-// Limit Xe in-place editing to literal, unambiguous derivative expressions.
+// Accept derivatives, norms and two-state inner products with literal arguments.
 // Keep unrelated commands and unsupported delimiters on the source surface.
 export function verifiedDerivativeFormula(latex,declared){
-  if(/\\lineaeDerivative|[^\\A-Za-z0-9{}\[\]+=\- \t]/.test(latex))return false;
+  if(/\\lineaeDerivative|[^\\A-Za-z0-9{}\[\]+=\- \t^]|\^(?![0-9])/.test(latex))return false;
   const physics={declared};
   const projection=scientificFormulaProjection(latex,{siunitx:false,physics});
-  const plain=physicsMathMacros(latex,declared);
+  const plain=physicsMathMacros(latex,declared,{groups:true});
   const projected=projection?.project(latex)??latex;
   if(/[\[\]]/.test(projected))return false;
   let seen=false;
   for(const token of sourceStructure(projected,{groupMath:false})){
     if(token.kind!=='command')continue;
     const name=token.value.slice(1);
-    if(!projection?.macros[name]&&!(derivatives[derivativeAlias[name]??name]&&plain?.[name]))return false;
+    if(!projection?.macros[name]&&!((derivatives[derivativeAlias[name]??name]||physicsGroups[name])&&plain?.[name]))return false;
     seen=true;
   }
   return seen;

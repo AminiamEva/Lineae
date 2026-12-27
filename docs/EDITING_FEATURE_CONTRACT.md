@@ -811,7 +811,11 @@ Controls:
   The verified inline subset of `physics` derivatives retains the authored
   command with its argument groups and optional order. Edit a numerator in
   `\pdv[2]{f}{x}`, undo, redo and append a term. Both engines must keep
-  the original macro. Other package commands in the same formula, unresolved
+  the original macro. In a document with physics as the sole scientific
+  provider, edit the v in `\norm{v}+\braket{a}{b}` alone and after a derivative
+  such as `\dv{x^2}{x}`. Keep both groups of the inner product, the power
+  and the authored commands across history and save. A starred norm, a
+  one-argument inner product, other unverified commands, unresolved
   providers and conflicting options retain the Xe source fallback.
   `physics` option states, `siunitx` v2/v3 and removed/unknown option
   diagnostics, cross-package conflicts and load order are reported rather than

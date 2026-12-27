@@ -1,4 +1,4 @@
-import {boxExamples} from './fixtures/package-views.mjs';
+import {boxExamples,physicsExamples} from './fixtures/package-views.mjs';
 import {packagePreview,packageContent} from '../apps/web/latex/package-preview.mjs';
 import {projectTextPreview,rowCountFile} from '../apps/web/latex/package-literals.mjs';
 import {importBlocks} from '../apps/web/latex/blocks.mjs';
@@ -405,6 +405,25 @@ test('balanced font previews, accents and commented math protect just their own 
     assert.equal(atom.attrs.label,label);
     assert.equal(after.text,' end.');
     assert.equal(serialize(paragraph).trimEnd(),text);
+  }
+});
+
+test('physics norm and two-state inner product preserve their command owners',()=>{
+  for(const sample of physicsExamples)for(const project of [false,true])for(const engine of ['xelatex','lualatex']){
+    const {source}=documentFor(sample,project);
+    const [node]=importEditorBlocks(sample.body,optionsFor(parseDocument(source).start,engine));
+    assert.equal(node.content[0].type,'math');
+    assert.equal(node.content[0].attrs.latex,sample.body.slice(1,-1));
+  }
+  for(const [load,latex] of [
+    ['physics','\\norm*{v}'],['physics','\\braket{a}'],['physics','\\braket{a}{b}+\\braket{x}'],
+    ['physics','\\norm{\\custom}'],['physics,braket','\\braket{a}{b}'],
+    ['physics,siunitx','\\norm{v}'],['physics','\\norm{v}^\\power'],
+  ]){
+    const environmentDefinitions=loadEnvironmentDefinitions('\\usepackage{'+load+'}');
+    const [node]=importEditorBlocks('Left $'+latex+'$ right.',{engine:'xelatex',environmentDefinitions});
+    assert.equal(node.content[1].type,'rawInline',load+' '+latex);
+    assert.equal(node.content[1].attrs.source,'$'+latex+'$');
   }
 });
 

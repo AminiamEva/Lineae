@@ -120,7 +120,7 @@ const audit=args[0]==='--challenges';
 if(audit)args.shift();
 const boxes=args[0]==='--views';
 if(boxes)args.shift();
-const cases=boxes?(await import('./fixtures/package-views.mjs')).boxExamples:audit?(await import('./fixtures/package-challenges.mjs')).challenges:specimens;
+const cases=boxes?(await import('./fixtures/package-views.mjs')).viewExamples:audit?(await import('./fixtures/package-challenges.mjs')).challenges:specimens;
 const selected=cases.filter(p=>!args.length||args.includes(p.name));
 const {frozenMinted}=await import('./fixtures/package-challenges.mjs');
 if(audit&&process.env.LINEAE_TEST_MINTED_CACHE&&selected.some(p=>p.name==='minted'))selected.push(frozenMinted);
@@ -159,6 +159,21 @@ async function worker(){
         const recorder=(await readFile(join(cwd,'main.fls'),'utf8')).replaceAll('\\','/');
         for(const type of ['style','highlight'])
           assert.ok(recorder.split(/\r?\n/).some(line=>line.startsWith('INPUT ')&&line.includes('frozen/')&&line.endsWith('.'+type+'.minted')),type);
+      }
+      if(boxes&&name==='physics'){
+        // LuaTeX can map the math delimiters to Latin letters in extracted
+        // text. Compare the printed page with explicit TeX delimiters instead.
+        const reference=sample.body.replace('\\norm{v}','\\left\\lVert v\\right\\rVert')
+          .replace('\\braket{a}{b}','\\left\\langle a\\middle\\vert b\\right\\rangle');
+        assert.notEqual(reference,sample.body);
+        const raster=async()=>{
+          await run('pdftoppm',['-r','144','-gray','-singlefile','main.pdf','page'],{cwd});
+          return readFile(join(cwd,'page.pgm'));
+        };
+        const page=await raster();
+        await writeFile(join(cwd,project?'chapter.tex':'main.tex'),(project?content:source).replace(sample.body,reference));
+        await run(engine,args,{cwd,timeout:60000});
+        assert.ok(page.equals(await raster()),'Norm or inner product differs from explicit delimiters');
       }
       if(boxes)await checkBoxOutput(cwd,sample,stdout,engine);
       if(audit){

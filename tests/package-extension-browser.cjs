@@ -439,6 +439,25 @@ async function check(page,sample,documentFor,audit){
   await open(page,'copy-'+sample.name+'.tex',saved);
   await wait(true);
   await checkSource(page,expected);
+  if(sample.name==='physics'&&sample.combined!==undefined){
+    const field=page.locator('.ProseMirror math-field');
+    assert.equal(await field.count(),1);
+    const [expanded,errors]=await field.evaluate(f=>[f.getValue('latex-expanded'),f.errors]);
+    assert.deepEqual(errors,[]);
+    assert.equal(expanded,(sample.combined?'\\frac{\\mathrm{d}x^2}{\\mathrm{d}x}+':'')+
+      '\\left\\Vert v\\right\\Vert+\\left\\langle a\\middle{|}b\\right\\rangle');
+    await field.click();
+    await field.evaluate(f=>{
+      const end=Array.from({length:f.lastOffset},(_,i)=>i+1).find(i=>f.getValue(i-1,i)==='v');
+      if(!end)throw Error('Missing norm argument');
+      f.selection={ranges:[[end-1,end]],direction:'forward'};
+    });
+    await page.keyboard.type('w');
+    await page.waitForFunction(()=>document.querySelector('.math-inline')?.dataset.latex.includes('\\norm{w}'));
+    await checkPackageHistory(page,expected,expected.replace('\\norm{v}','\\norm{w}'));
+    assert.deepEqual(await field.evaluate(f=>f.errors),[]);
+    return;
+  }
   if(sample.combined!==undefined)await checkBoxes(page,sample,expected);
   if(audit&&Object.hasOwn(contentEdits,sample.name))await checkContent(page,sample,expected);
   if(['pgfplotstable','moreverb','import'].includes(sample.name)||sample.name==='datatool')await checkTextAsset(page,sample,expected);
@@ -456,7 +475,7 @@ async function check(page,sample,documentFor,audit){
   if(audit)args.shift();
   const boxes=args[0]==='--views';
   if(boxes)args.shift();
-  const cases=boxes?(await import('./fixtures/package-views.mjs')).boxExamples:audit?(await import('./fixtures/package-challenges.mjs')).challenges:specimens;
+  const cases=boxes?(await import('./fixtures/package-views.mjs')).viewExamples:audit?(await import('./fixtures/package-challenges.mjs')).challenges:specimens;
   const selected=cases.filter(p=>!args.length||args.includes(p.name));
   if(audit&&selected.some(p=>p.name==='minted'))selected.push((await import('./fixtures/package-challenges.mjs')).frozenMinted);
   assert.ok(selected.length,'No matching package specimens');

@@ -29,3 +29,8 @@ export const boxExamples=pairs.trim().split('\n').flatMap(line=>{
     name,before:example.before||'',setup:example.setup||'',options:example.opt||'',...sample,combined:Boolean(i),
   }));
 });
+
+export const physicsExamples=['$\\norm{v}+\\braket{a}{b}$',examples.physics.body].map((body,i)=>({
+  name:'physics',body,combined:Boolean(i),expected:'v',options:'',before:'',setup:'',
+}));
+export const viewExamples=[...boxExamples,...physicsExamples];

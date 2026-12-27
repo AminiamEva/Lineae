@@ -281,6 +281,11 @@ function addPackageCoverage(entries) {
     if(name==='csquotes')preview('enquote',['{…}'],
       'A literal word or one nested quotation with default American marks.',
       '默认美式引号下可预览单词或一层嵌套引文。');
+    if(name==='physics'){
+      preview('norm',['{v}'],'Editable inline norm with automatic delimiters.','行内范数支持自动定界符和参数编辑。');
+      preview('braket',['{a}','{b}'],'Editable two-state inner product with an unambiguous provider.',
+        '命令来源明确时可编辑双参数内积。');
+    }
     if(name==='physics')for(const key of ['dv','derivative'])preview(key,['[n]','{f}','{x}'],
       'MathLive projects literal orders and keeps the function and variable editable.',
       'MathLive 可显示字面阶数，并保留函数和变量的编辑。');
