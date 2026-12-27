@@ -42,13 +42,14 @@ module.exports=async function checkCommands(page,{hybrid=true}={}) {
     await type('\\');
     assert.equal(await input.evaluate(el=>el===document.activeElement),true);
     if(hybrid)assert.equal(await page.locator('body.native-tex-rich-edit').count(),1,'The command input retains the active paper');
-    const menuState=await menu.evaluate(m=>{
+    const readMenu=()=>menu.evaluate(m=>{
       const option=m.querySelector('[role=option]'),b=option.getBoundingClientRect();
       return {visible:option.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2)),
         top:m.getBoundingClientRect().top,toolbar:document.querySelector('header .ribbon').getBoundingClientRect().bottom,
         mounted:m.querySelectorAll('[role=option]').length,total:Number(option.getAttribute('aria-setsize'))};
     });
-    assert.ok(menuState.visible && menuState.top>=menuState.toolbar && menuState.total>300 && menuState.mounted<50,JSON.stringify(menuState));
+    const menuState=await readMenu();
+    assert.ok(menuState.visible && menuState.top>=menuState.toolbar && menuState.total>menuState.mounted && menuState.mounted<50,JSON.stringify(menuState));
     await key('ArrowUp');
     assert.equal(await menu.getByRole('option',{selected:true}).getAttribute('aria-posinset'),String(menuState.total));
     await key('ArrowDown');
@@ -98,7 +99,10 @@ module.exports=async function checkCommands(page,{hybrid=true}={}) {
     await type('a');await key('Tab');await type('b');
     const display=pm.locator('.math-display math-field');
     assert.equal(await display.evaluate(f=>f.value),'\\frac{a}{b}');
-    await type('\\');await key('Escape');await type('c');await key('Backspace');
+    await type('\\');
+    const mathMenu=await readMenu();
+    assert.ok(mathMenu.visible && mathMenu.top>=mathMenu.toolbar && mathMenu.total>300 && mathMenu.mounted<50,JSON.stringify(mathMenu));
+    await key('Escape');await type('c');await key('Backspace');
     assert.equal(await display.evaluate(f=>f.value),'\\frac{a}{b}');
     // Capture a and b on their own baselines, including the denominator.
     const points=async locator=>{

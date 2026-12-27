@@ -4363,6 +4363,7 @@ function showCommands(field=null,native=null) {
       }
     },
     literal:()=>{
+      if(native?.insertTemplate)return native.insertTemplate('\\backslash');
       if(native==='text')return nativeTexPreview.insertLiteralText('\\');
       if(native==='math')return nativeTexPreview.runMathCommand('backslash');
       if(math)return insertLiveMath(math,'\\backslash');
@@ -4509,6 +4510,16 @@ function focusNativeBlockInsertion(block,source,from,path,fragment,splitIncludes
   if(firstCell)nativeTexPreview.preserveSourceCaret({source,path,offset:firstCell.from16},started,'text');
 }
 function completionActions(completionField,completionNative) {
+  if(completionNative?.insertTemplate){
+    const actions={};
+    for(const [name,latex] of Object.entries(formulaCommands)){
+      if(!nativeMathCommandNames.includes(name)&&name!=='intbody')continue;
+      const template=/^\\(?:o?i{1,3}nt|sum|prod)$/.test(latex)?latex+'{}':
+        latex.replaceAll('#?','').replaceAll('\\mathord{\\placeholder{}}','{}').replaceAll('\\placeholder{}','');
+      actions[name]=()=>completionNative.insertTemplate(template);
+    }
+    return actions;
+  }
   if(completionNative==='math')return {
     ...Object.fromEntries([...nativeMathCommandNames,'left','right','newline'].map(name=>[
       name,()=>nativeTexPreview.runMathCommand(name==='newline'?'enterLine':name),
@@ -7326,7 +7337,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
   onCompileDiagnostics:sourceView.setCompileDiagnostics,
   onPageFrame:()=>documentStatus.schedule(),
   onSourceProof:()=>typesetPagination?.refresh(),
-  showTextCommands:field=>showCommands(field,'text'),
+  showTextCommands:(field,draft)=>showCommands(field,draft??'text'),
 });
 editor.on('update',({transaction})=>nativeTexPreview.refresh(transaction));
 onAssetsChanged(()=>{nativeTexPreview.refresh();sourceView.updatePackageProblems();});
