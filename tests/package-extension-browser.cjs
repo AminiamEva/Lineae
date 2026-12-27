@@ -529,16 +529,18 @@ async function check(page,sample,documentFor,audit){
   await open(page,'copy-'+sample.name+'.tex',saved);
   await wait(true);
   await checkSource(page,expected);
-  if(sample.abbreviation){
+  if(sample.abbreviation||sample.name==='fancyref'){
     const acronym=sample.name==='acronym';
     if(acronym){
       const list=page.locator('[data-acronym-list-view=acronym]');
       assert.equal(await list.locator('dt').innerText(),'API');
       assert.equal(await list.locator('dd').innerText(),'application programming interface');
     }
-    const entries=page.locator(acronym?'[data-acronym-view]':'[data-glossary-view=api]');
+    const fancy=sample.name==='fancyref';
+    const entries=page.locator(fancy?'.ref-node[data-ref-view]':acronym?'[data-acronym-view]':'[data-glossary-view=api]');
     const long='application programming interface (API)';
-    const displays=!sample.combined?[long]:acronym?[long,'API']:[long,'API','',long];
+    const displays=fancy?(sample.combined?['(Section\u00a02)','(section\u00a01)']:['section\u00a01']):
+      !sample.combined?[long]:acronym?[long,'API']:[long,'API','',long];
     assert.deepEqual(await entries.allTextContents(),displays);
     // End targets a visual line. The expanded first use may wrap.
     const end=await entries.last().evaluate(node=>{

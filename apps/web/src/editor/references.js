@@ -9,9 +9,9 @@ import {createOutlinePanel} from '../ui/outline-panel.js';
 import { Node } from '@tiptap/core';
 import { t } from '../ui/i18n.mjs';
 import { numberedMathRows } from '../../latex/math-environments.mjs';
-import { isUnicodeLatex, usesCtex, referencePackageConfiguration, readOptionList } from '../../latex/packages.mjs';
+import { isUnicodeLatex, usesCtex, referencePackageConfiguration, packageOptions, readOptionList } from '../../latex/packages.mjs';
 import { displayPageNumber } from '../../latex/document-numbering.mjs';
-import {referenceCommand,serializeReference,cleverefConfig,cleverefText,zrefProperty,variorefText,externalDocuments,externalAuxLabels} from '../../latex/reference-commands.mjs';
+import {referenceCommand,serializeReference,plainFancyref,cleverefConfig,cleverefText,zrefProperty,variorefText,externalDocuments,externalAuxLabels} from '../../latex/reference-commands.mjs';
 import {referenceFilePath} from '../project/reference-paths.mjs';
 import {sourceStructure,groupEnd} from '../../latex/source-structure.mjs';
 import {environmentEnd} from '../../latex/tblr.mjs';
@@ -1057,12 +1057,15 @@ export const Ref = Node.create({
           const name=vario?referenceName(first):'';
           const number=first?.number??null;
           const current=vario?pageInfoAt(editor,editor.state.selection.from):null;
-          const language=cleverefConfig(editor.state.doc.attrs.layoutPreamble||'').language;
+          const preamble=editor.state.doc.attrs.layoutPreamble||'';
+          const fancy=(command==='fref'||command==='Fref')&&node.attrs.options?.[0]==='plain';
+          const language=vario?cleverefConfig(preamble).language:null;
           dom.dataset.referenceAnchor=first?.anchor??'';
           dom.dataset.referenceState=missing?'missing':page?(first?.page?'resolved':'page-unavailable'):'resolved';
           if(command==='upref')dom.dataset.referenceUpright='true';else delete dom.dataset.referenceUpright;
           dom.textContent=command==='zcheck'?(missing?'':number??''):
-            missing?'??':vario?variorefText(name,number,first?.pageInfo,current?.value??null,language):
+            missing?'??':fancy?plainFancyref(command,node.attrs.key,number??'??',
+              packageOptions(preamble,'fancyref').map(o=>o.semantic))??serializeReference(node.attrs):vario?variorefText(name,number,first?.pageInfo,current?.value??null,language):
             page?(first?.page??'?'):title?(first?.title||number||'??'):
             name?[name,number].filter(Boolean).join(' '):number??'??';
           dom.classList.toggle('missing',missing||(page&&!first?.page));

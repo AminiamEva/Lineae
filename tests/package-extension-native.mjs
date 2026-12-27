@@ -147,7 +147,7 @@ async function worker(){
       if(sample===frozenMinted||audit&&['svg','pdfpages','xr'].includes(name))
         await prepareResources(cwd,engine,args,name,source,project?content:null);
       else if(project)await writeFile(join(cwd,'chapter.tex'),content);
-      const passes=['eqparbox','totcount','zref-user','zref-savepos','titletoc','marginnote','xsim','cleveref','tocloft','xltabular','longtable','acronym'].includes(name)?2:1;
+      const passes=['eqparbox','totcount','zref-user','zref-savepos','titletoc','marginnote','xsim','cleveref','tocloft','xltabular','longtable','acronym','fancyref'].includes(name)?2:1;
       if(audit&&name==='xeCJK'&&engine==='lualatex'){
         await assert.rejects(run(engine,args,{cwd,timeout:60000}),
           error=>error.code===1&&error.stdout?.includes('Require-XeTeX'));
@@ -173,6 +173,10 @@ async function worker(){
         const ink=image.subarray(header[0].length+width*Math.ceil(2*Number(lead[1])),
           header[0].length+width*Math.floor(2*Number(closing[1]))).filter(pixel=>pixel<200);
         assert.ok(ink.length>5,'Expected printed ink between the two paragraphs');
+        if(name==='fancyref'){
+          const visible=stdout.replace(/\s/g,'');
+          assert.ok(visible.includes(sample.combined?'(Section2)and(section1).':'Seesection1.'),stdout);
+        }
         if(sample.abbreviation){
           const full='applicationprogramminginterface(API)';
           const words=stdout.replace(/in-\r?\nterface/g,'interface').replace(/\s/g,'');

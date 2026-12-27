@@ -76,6 +76,7 @@ Select **Edit content** on a supported object to change a diagram node, an equat
 | `mathenv`, `autobreak`, `empheq` | Simple `spliteqn` rows, a literal sum inside an align environment and two-column alignments with an optional `\fbox` frame. |
 | `xltabular` | A literal fraction of `\linewidth`, flexible X columns, l/c/r columns and an optional single header ending in `\endhead`. |
 | `contract` | An explicitly numbered clause and an optional first subclause, with literal titles and body text. |
+| `fancyref` | `\fref[plain]{sec:key}` and `\Fref[plain]{sec:key}` use the standard `chap`, `sec`, `eq`, `fig`, `tab`, `fn` and `enum` prefixes. Custom formats remain in source. The `paren` option wraps the reference. In fancyref 0.9c explicit `tight` can fail at package load with a duplicate spacing definition. |
 | `acronym` | A literal `\begin{acronym}…\end{acronym}` list may be followed directly by `\ac{key}` and editable prose. The list and uses retain their native commands. First and subsequent uses respect the existing acronym state. |
 | `glossaries-extra` | With the default style, `\newabbreviation{api}{API}{application programming interface}` displays the expanded term at first `\gls{api}`, the short form on subsequent uses and the expanded form after `\glsreset{api}`. Edit declarations in Modules. |
 
