@@ -4,7 +4,8 @@
 // derive the ctex state from this module instead of using narrow per-caller
 // regexes. The functions preserve unrelated source byte-for-byte.
 
-import { groupEnd } from './source-structure.mjs';
+import {eolOf,eolAt} from './eol.mjs';
+import {groupEnd,skipTrivia,staticCommands,sourceStructure} from './source-structure.mjs';
 
 // The editor ships Fandol for Chinese input. Select it in LuaTeX only so the
 // same newly authored document keeps the native XeLaTeX font selection.
@@ -12,7 +13,6 @@ export const LUA_CTEX_FONTSET='\\ifdefined\\directlua\\PassOptionsToPackage{font
 
 const CTEX_CLASS = /^ctex(art|rep|book|beamer)$/;
 const CTEX_BASE = { ctexart: 'article', ctexrep: 'report', ctexbook: 'book', ctexbeamer: 'beamer' };
-const PACKAGE = /\\(?:usepackage|RequirePackage)\s*(?:\[([^\]]*)\])?\s*\{([^{}]+)\}/g;
 const CJK_FONT = /(?:YaHei|SimSun|SimHei|KaiTi|FangSong|Songti|Heiti|Kaiti|PingFang|Noto[\s_-]*(?:Serif|Sans)[\s_-]*CJK|Source[\s_-]+Han|Fandol|MingLiU|Hiragino|STSong|STHeiti|Microsoft\s+JhengHei)/i;
 
 function usesLuaCjkFallback(preamble) {
@@ -43,89 +43,96 @@ function maskComments(source) {
   return String(source || '').replace(/\\[\\%]|%[^\r\n]*/g, match => match.startsWith('%') ? ' '.repeat(match.length) : match);
 }
 
-function eolOf(source) {
-  return String(source || '').includes('\r\n') ? '\r\n' : '\n';
-}
-
 function lineStartOf(source, index) {
-  return source.lastIndexOf('\n', Math.max(0, index - 1)) + 1;
+  return Math.max(source.lastIndexOf('\n',index-1),source.lastIndexOf('\r',index-1))+1;
 }
 
 function indentAt(source, index) {
-  const start = lineStartOf(source, index);
-  return /^[ \t]*/.exec(source.slice(start))[0];
+  return /^[ \t]*/.exec(source.slice(lineStartOf(source,index)))[0];
 }
 
-function parseDocumentClass(source, masked) {
-  const match = /\\documentclass\s*(?:\[([^\]]*)\])?\s*\{([^{}]+)\}/.exec(masked);
-  if (!match) return null;
-  const nameStart = match.index + match[0].lastIndexOf('{') + 1;
-  const nameEnd = nameStart + match[2].length;
-  const optionStart = match[1] !== undefined ? match.index + match[0].indexOf('[') + 1 : null;
-  return {
-    start: match.index,
-    end: match.index + match[0].length,
-    nameStart,
-    nameEnd,
-    name: match[2].trim(),
-    optionStart,
-    optionEnd: optionStart !== null ? optionStart + match[1].length : null,
-  };
-}
-
-function parsePackageDeclarations(source, masked) {
-  const declarations = [];
-  PACKAGE.lastIndex = 0;
-  let match;
-  while ((match = PACKAGE.exec(masked))) {
-    const listStart = match.index + match[0].indexOf('{') + 1;
-    const listEnd = listStart + match[2].length;
-    const optionStart = match[1] !== undefined ? match.index + match[0].indexOf('[') + 1 : null;
-    const items = [];
-    let offset = 0;
-    for (const part of match[2].split(',')) {
-      const lead = part.length - part.trimStart().length;
-      const name = part.trim();
-      if (name) items.push({ name, start: listStart + offset + lead, end: listStart + offset + lead + name.length });
-      offset += part.length + 1;
-    }
-    declarations.push({
-      start: match.index,
-      end: match.index + match[0].length,
-      listStart,
-      listEnd,
-      optionStart,
-      optionEnd: optionStart !== null ? optionStart + match[1].length : null,
-      command: match[0].startsWith('\\RequirePackage') ? 'RequirePackage' : 'usepackage',
-      items,
-    });
+// Keep source coordinates through nested options, grouped package lists,
+// comments and the optional release date following the list.
+function declaration(text,masked,token) {
+  let at=skipTrivia(text,token.end);
+  let optionStart=null,optionEnd=null;
+  if (text[at]==='[') {
+    const end=groupEnd(text,at);
+    if(end<0)return null;
+    optionStart=at+1;optionEnd=end-1;
+    at=skipTrivia(text,end);
   }
-  return declarations;
+  if (text[at]!=='{')return null;
+  const after=groupEnd(text,at);
+  if(after<0)return null;
+  const listStart=at+1,listEnd=after-1;
+  const release=skipTrivia(text,after);
+  const end=text[release]==='['?groupEnd(text,release):after;
+  if(end<0)return null;
+  const fields={start:token.index,end,optionStart,optionEnd};
+  const list=masked.slice(listStart,listEnd);
+  if(token.value==='\\documentclass'){
+    const name=list.trim();
+    const nameStart=listStart+list.indexOf(name);
+    return {...fields,name,nameStart,nameEnd:nameStart+name.length};
+  }
+  const items=[];
+  let offset=listStart;
+  for(const part of list.split(',')){
+    const name=part.trim(),start=offset+part.indexOf(name);
+    if(name)items.push({name,start,end:start+name.length});
+    offset+=part.length+1;
+  }
+  return {...fields,listStart,listEnd,items,command:token.value.slice(1)};
+}
+
+function fontProvider(masked,token){
+  if(/^\\(?:setCJK(?:main|sans|mono|family)font|newCJKfontfamily|CJKfamily)$/.test(token.value))return true;
+  if(!/^\\(?:newfontfamily|setmainfont|setsansfont|setmonofont)$/.test(token.value))return false;
+  let at=skipTrivia(masked,token.end);
+  if(token.value==='\\newfontfamily'){
+    const target=/^(?:\{\s*\\([A-Za-z@]+)\s*\}|\\([A-Za-z@]+))/.exec(masked.slice(at));
+    if(!target)return false;
+    if(/^(?:han|cjk|chinese|song|hei|kai|fang|ming)(?:font|family)?$/i.test(target[1]??target[2]))return true;
+    at=skipTrivia(masked,at+target[0].length);
+  }
+  if(masked[at]==='['){
+    const end=groupEnd(masked,at);
+    if(end<0)return false;
+    at=skipTrivia(masked,end);
+  }
+  const end=masked[at]==='{'?groupEnd(masked,at):-1;
+  return end>at&&CJK_FONT.test(masked.slice(at+1,end-1));
 }
 
 export function analyzeCtexSource(source = '') {
   const text = String(source || '');
   const masked = maskComments(text);
-  const documentClass = parseDocumentClass(text, masked);
+  const packages=[];
+  let documentClass=null,beginDocument=-1,cjkFont=false;
+  for(const token of staticCommands(text,{environments:true})){
+    if(token.value==='\\begin{document}' || token.value==='\\begin' && /^\s*\{document\}/.test(masked.slice(token.end))){
+      beginDocument=token.index;break;
+    }
+    if(token.value==='\\endinput')break;
+    if(token.value==='\\documentclass')documentClass??=declaration(text,masked,token);
+    else if(token.value==='\\usepackage'||token.value==='\\RequirePackage'){
+      const record=declaration(text,masked,token);
+      if(record)packages.push(record);
+    }else cjkFont ||= fontProvider(masked,token);
+  }
   const className = documentClass?.name ?? null;
   const ctexClass = className ? CTEX_CLASS.test(className) : false;
-  const packages = parsePackageDeclarations(text, masked);
   const ctexDeclarations = packages.filter(declaration => declaration.items.some(item => item.name === 'ctex'));
   const ctexDeclaration = ctexDeclarations[0] ?? null;
   const ctexItem = ctexDeclaration?.items.find(item => item.name === 'ctex') ?? null;
   const otherCjkPackages = packages.some(declaration => declaration.items.some(item => /^(?:xeCJK|luatexja|luatexja-fontspec|CJK|CJKutf8)$/.test(item.name)));
-  // A document may already supply CJK with fontspec/xeCJK-style families
-  // instead of ctex (for example \newfontfamily\han{Microsoft YaHei}).
-  const cjkFontCommand = /\\(?:setCJKmainfont|setCJKsansfont|setCJKmonofont|setCJKfamilyfont|newCJKfontfamily|CJKfamily)\b/.test(masked);
-  const cjkFamilyName = /\\newfontfamily\s*\\?[A-Za-z@]*(?:han|cjk|chinese|song|hei|kai|fang|ming)[A-Za-z@]*\s*\{/.test(masked);
-  const cjkNamedFont = [...masked.matchAll(/\\newfontfamily\s*\\?[A-Za-z@]+\s*\{([^}]*)\}/g)].some(match => CJK_FONT.test(match[1]));
-  const beginDocument = masked.search(/\\begin\s*\{document\}/);
-  const otherCjk = otherCjkPackages || cjkFontCommand || cjkFamilyName || cjkNamedFont ||
+  const otherCjk = otherCjkPackages || cjkFont ||
     usesLuaCjkFallback(beginDocument < 0 ? masked : masked.slice(0, beginDocument));
   return {
     enabled: ctexClass || Boolean(ctexDeclaration),
     className,
-    baseClassName: className ? (CTEX_BASE[className] ?? className) : null,
+    baseClassName: className ? (Object.hasOwn(CTEX_BASE,className)?CTEX_BASE[className]:className) : null,
     documentClass,
     packageDeclaration: ctexDeclaration,
     packageDeclarations: ctexDeclarations,
@@ -144,40 +151,49 @@ export function analyzeCtexSource(source = '') {
 function removeCtexDeclaration(source, declaration) {
   const kept = declaration.items.filter(item => item.name !== 'ctex');
   if (kept.length) {
-    const list = source.slice(declaration.listStart, declaration.listEnd);
-    const parts = list.split(',');
-    const filtered = parts.filter(part => part.trim() !== 'ctex');
-    if (filtered.length === parts.length) return source;
-    const nextList = filtered
-      .map((part, index) => index === 0 ? part.replace(/^[ \t]+/, '') : index === filtered.length - 1 ? part.replace(/[ \t]+$/, '') : part)
-      .join(',');
-    return source.slice(0, declaration.listStart) + nextList + source.slice(declaration.listEnd);
+    // Remove the package and one adjacent separator, preserving comments.
+    const list=maskComments(source.slice(declaration.listStart,declaration.listEnd));
+    const parts=list.split(',');
+    let offset=declaration.listStart;
+    const raw=parts.map(part=>{
+      const start=offset;
+      offset+=part.length+1;
+      return source.slice(start,offset-1);
+    });
+    for(let i=parts.length-1;i>=0;i--){
+      if(parts[i].trim()!=='ctex')continue;
+      const start=parts[i].indexOf('ctex');
+      const trivia=raw[i].slice(0,start)+raw[i].slice(start+4);
+      if(i+1<raw.length){
+        if(i===0)raw[i+1]=raw[i+1].replace(/^[ \t]+/,'');
+        if(trivia.includes('%'))raw[i+1]=trivia+raw[i+1];
+      }else if(i&&trivia.includes('%'))raw[i-1]+=trivia;
+      raw.splice(i,1);
+    }
+    return source.slice(0,declaration.listStart)+raw.join(',')+source.slice(declaration.listEnd);
   }
-  // Sole package: remove the declaration, and the line when nothing else is on it.
-  let start = declaration.start;
-  let end = declaration.end;
-  const lineStart = lineStartOf(source, start);
-  const newline = source.indexOf('\n', end);
-  const lineEnd = newline < 0 ? source.length : newline;
-  const remainder = (source.slice(lineStart, start) + source.slice(end, lineEnd)).replace(/[ \t]+/g, '');
-  if (!remainder) {
-    start = lineStart;
-    end = newline < 0 ? source.length : newline + 1;
+  let {start,end}=declaration;
+  const lineStart=lineStartOf(source,start);
+  const tail=/^[ \t]*(?:\r\n?|\n|$)/.exec(source.slice(end));
+  if(tail&&!source.slice(lineStart,start).trim()){
+    start=lineStart;
+    end+=tail[0].length;
   }
-  return source.slice(0, start) + source.slice(end);
+  const comments=source.slice(start,end).match(/\\[\s\S]|%[^\r\n]*(?:\r\n?|\n|$)/g)?.filter(s=>s.startsWith('%'));
+  return source.slice(0,start)+(comments?.join('')??'')+source.slice(end);
 }
 
 function insertDeclaration(source, analysis) {
   if (!analysis.documentClass) return source;
-  const target = analysis.allPackageDeclarations.length
-    ? analysis.allPackageDeclarations[analysis.allPackageDeclarations.length - 1]
-    : analysis.documentClass;
-  const indent = indentAt(source, target.start);
-  const eol = analysis.eol;
-  const declaration = '\\usepackage[UTF8]{ctex}';
-  const newline = source.indexOf('\n', target.end);
-  if (newline < 0) return source + eol + indent + declaration;
-  return source.slice(0, newline + 1) + indent + declaration + eol + source.slice(newline + 1);
+  const target=analysis.allPackageDeclarations.at(-1) ?? analysis.documentClass;
+  const indent=indentAt(source,target.start);
+  const eol=eolAt(source,target.end);
+  const declaration='\\usepackage[UTF8]{ctex}';
+  const next=/^[ \t]*(?:%[^\r\n]*)?(?:\r\n?|\n|$)/.exec(source.slice(target.end));
+  const at=target.end+(next?.[0].length??0);
+  const before=source.slice(0,at);
+  return before+(/[\r\n]$/.test(before)?'':eol)+indent+declaration+
+    (at===source.length&&!/[\r\n]$/.test(before)?'':eol)+source.slice(at);
 }
 
 export function setCtexEnabled(source = '', enabled = true) {
@@ -188,18 +204,29 @@ export function setCtexEnabled(source = '', enabled = true) {
     return insertDeclaration(text, analysis);
   }
   if (!analysis.enabled) return text;
-  if (analysis.documentClass && CTEX_CLASS.test(analysis.documentClass.name)) {
-    const base = CTEX_BASE[analysis.documentClass.name];
-    return text.slice(0, analysis.documentClass.nameStart) + base + text.slice(analysis.documentClass.nameEnd);
-  }
-  let next = text;
+  let next=text;
   for (const declaration of [...analysis.packageDeclarations].reverse()) {
     next = removeCtexDeclaration(next, declaration);
+  }
+  if (analysis.documentClass && CTEX_CLASS.test(analysis.documentClass.name)) {
+    const owner=analysis.packageDeclarations.length?analyzeCtexSource(next).documentClass:analysis.documentClass;
+    if(owner)next=next.slice(0,owner.nameStart)+CTEX_BASE[owner.name]+next.slice(owner.nameEnd);
   }
   return next;
 }
 
 export function hasHanDocumentText(source = '') {
-  const masked = maskComments(source);
+  if(!/\p{Script=Han}/u.test(source))return false;
+  let start=0;
+  const parts=[];
+  for(const token of sourceStructure(source)){
+    if(token.kind==='opaque'){
+      parts.push(source.slice(start,token.index));start=token.end;
+    }
+    if(token.value==='\\end{document}'||token.value==='\\endinput'&&token.topLevel){
+      source=source.slice(0,token.index);break;
+    }
+  }
+  const masked = maskComments(parts.join('')+source.slice(start));
   return /\p{Script=Han}/u.test(masked);
 }

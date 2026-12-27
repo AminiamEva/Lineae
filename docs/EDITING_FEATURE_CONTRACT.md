@@ -262,7 +262,9 @@ surface.
   (class-aware for chaptered classes), with `command` retained when imported
   (e.g. `\chapter`, `\paragraph`). Heading numbering, short title and labels
   are editable via the context menu/ribbon; heading labels are stored on the
-  heading.
+  heading. Editing a long title preserves an explicit empty short title and
+  comments surrounding its arguments. A label after a blank paragraph
+  belongs to the following source.
 - Lists: bullet list / ordered list. Ordered styles: decimal,
   decimal-parens, lower-alpha, upper-alpha, lower-roman, upper-roman,
   cjk-heavenly-stem, and custom marker values; `start` is preserved.
@@ -412,6 +414,11 @@ LuaTeX-ja widow penalty. The mixed article in report-pagination-browser
 therefore places its table on page 2 in Lua and page 3 in Xe.
 
 ### 5.1 Creation and structure
+
+- Repeated column groups carry their separators and insertion material into
+  each copy. An editable row must fit the declared grid, including empty
+  positions occupied by a multirow from an earlier row. Ambiguous spans
+  retain their source.
 
 - Insert default table: 2×2, no header row, via ribbon `table`, command menu
   `table`, `Mod+Shift+6` (`editor.insertTable`), or `insertTable` command.
@@ -1134,6 +1141,9 @@ Controls:
 
 ## 9. Code blocks and listings
 
+- A comma inside a string or nested argument does not advance the enclosing
+  parameter hint. Pairing respects strings and comments. An existing call's
+  parentheses survive completion even when separated by horizontal space.
 - Code block editing uses the same text transactions and history as prose, but
   text input rules are adapted:
   - When `editing.codeBlockAssistance` is **on** (default): auto-pair
@@ -1544,6 +1554,9 @@ resized. Problems stay hidden in Document mode.
 High-confidence unknown commands and environments are reported only when the
 document class and every loaded package are fully known. Commands inside
 definition bodies, and documents that switch on expl3 syntax, stay silent.
+Compiled diagnostics keep file and line information local to each message.
+Nested tables and matrices are checked separately. Examples in verbatim
+source do not create grid errors.
 Extra table cells and inconsistent matrix rows are reported when the column
 specification can be parsed. Unmodified diagnostic regions are reused after a
 local edit. A full source replacement still matches a full rescan, including
@@ -1562,6 +1575,13 @@ active.
 ---
 
 ## 13. History, undo/redo and source mode
+
+- Indent on save leaves captured verbatim bytes, embedded project files and
+  drafts after the document end unchanged. If dynamic capture rules make
+  indentation uncertain, keep the original source.
+- The CTeX toggle edits the active preamble. Keep other packages, comments
+  and the local line ending. Insert the declaration before the document body
+  even when the class and body share a physical line.
 
 - Returning from unchanged Source preserves the paper scroll position and
   existing formatting marks. Text and geometry changes still invalidate them.

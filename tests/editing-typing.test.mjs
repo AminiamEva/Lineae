@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {codeEdit} from '../apps/web/src/editor/code-editing.js';
+import {codeSuggestions,completionEdit,callHint} from '../apps/web/src/editor/code-completions.js';
+const edit=(s,key,lang='py',at=s.length)=>codeEdit(s,at,at,key,lang);
+const hint=s=>callHint(s,s.length,'py');
+const complete=(s,pos)=>completionEdit(s,'py',{from:0,to:pos},{label:'print',args:'(value)'});
+
+test("在 Python 注释中输入左花括号会额外插入右括号", () => assert.equal(edit('# comment','{'),null));
+test("在字符串内换行误触发花括号块缩进", () => assert.equal(edit('s = "{','Enter').insert,'\n'));
+test("引号前有转义符时退格误删字符串结束引号", () => assert.equal(edit('"a\\""','Backspace','py',4),null));
+test("括号内字符串含右括号时无法跳过实际配对符号", () => assert.equal(edit('f(")")',')','py',5)?.head,6));
+test("注释中的左括号导致下一行错误自动对齐", () => assert.equal(edit('  # (\n    ',')'),null));
+test("键入右括号时误跳过字符串中的同字符", () => assert.equal(edit('"()"',')','py',2),null));
+test("光标前是非基本平面字母时意外配对引号", () => assert.equal(edit('𐐀',"'"),null));
+test("条件字符串中的井号阻断 Python 缩进", () => assert.equal(edit('if x == "#":','Enter').insert,'\n    '));
+test("YAML 带空格的键名后回车不缩进", () => assert.equal(edit('display name:','Enter','yaml').insert,'\n  '));
+test("YAML 块标量后回车缺少内容缩进", () => assert.equal(edit('body: |-','Enter','yaml').insert,'\n  '));
+test("混合换行代码块回车强制沿用其他行的 CRLF", () => assert.equal(edit('a\r\nb\nc','Enter','js',4).insert,'\n'));
+test("只用 CR 的代码中回车没有继承当前行缩进", () => assert.equal(edit('x\r  a','Enter').insert,'\r  '));
+test("补全已有函数名中间的字符会重复保留词尾", () => assert.equal(complete('print()',3).to,5));
+test("函数名与已有参数间隔空格时补全重复插入括号", () => assert.equal(complete('pri (1)',3).insert,'print'));
+test("嵌套调用完成后外层参数提示消失", () => assert.equal(hint('print(len(x), ')?.active,1));
+test("列表字面量中的逗号使参数索引越界", () => assert.equal(hint('print([1,2], ')?.active,1));
+test("未闭合字符串内的逗号导致提前切换参数", () => assert.equal(hint('print("a,b')?.active,0));
+test("字符串里的左括号使调用提示丢失", () => assert.equal(hint('print("(", ')?.active,1));
+test("跨行参数时调用提示无法延续", () => assert.equal(hint('print(x,\n  ')?.active,1));
+test("离线高亮载入前 SQL 行注释仍弹出补全", () => assert.equal(codeSuggestions('-- se',5,'sql'),null));

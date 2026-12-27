@@ -1,4 +1,5 @@
 function lineNumber(value) {
+  if(typeof value!=='number' && !(typeof value==='string' && /^\d+$/.test(value)))return;
   const number = Number(value);
   return Number.isSafeInteger(number) && number > 0 ? number : undefined;
 }
@@ -6,39 +7,49 @@ function lineNumber(value) {
 const badBox = /^(Overfull|Underfull) \\([hv])box\b/i;
 const warning = /^(?:LaTeX(?: Font)?|Package \S+|Class \S+|Module \S+) Warning\b/i;
 const failedTool = /^background pass:|\b(?:timed out|was killed|permission denied|command not found)\b/i;
-const contextLine = text => lineNumber(/^l\.(\d+)\b/m.exec(text)?.[1]);
+const contextLine = text => lineNumber(/^[ \t]*l\.(\d+)/m.exec(text)?.[1]);
 
 // rtex normally supplies a structured item. A failed background run can
 // instead put the entire TeX transcript into the item's message.
 function extractMessages(item) {
   const entries = [];
   let current;
-  for (const text of item.message.split(/\r?\n/)) {
-    const location = /^(.+\.[\w-]+):(\d+):\s*(.+)$/.exec(text);
-    const message = location?.[3] ?? text.replace(/^!\s*/, '');
+  const lines = item.message.trim().split(/\r\n?|\n/);
+  for (const text of lines) {
+    const location = /^\s*(?:"([^"]+\.[\w-]+)"|(.+?\.[\w-]+)):(\d+):(?:\d+:)?\s*(.+)$/.exec(text);
+    const file = location?.[1] ?? location?.[2];
+    const line = lineNumber(location?.[3]);
+    const message = location?.[4] ?? text.replace(/^!\s*/, '');
+    const fatal = /^(?:Emergency stop\.|==>\s*Fatal error)/.test(message);
     let severity;
     if (badBox.test(message)) severity = 'badbox';
     else if (warning.test(message)) severity = 'warning';
-    else if (location || text.startsWith('!') || /^(?:LaTeX|Package \S+|Class \S+) Error:/.test(message))
+    else if (/^(?:LaTeX(?: Font)?|Package \S+|Class \S+|Module \S+) Info:/.test(message)) severity = 'info';
+    else if (location || text.startsWith('!') || fatal ||
+        /^(?:LaTeX|Package \S+|Class \S+|Module \S+) (?:Fatal )?Error:/.test(message))
       severity = 'error';
     if (severity) {
-      // A missing input file often has no location until the emergency stop.
-      if (current?.severity === 'error' && /^(?:Emergency stop\.|==>\s*Fatal error)/.test(message)) {
-        current.file ??= location?.[1];
-        current.line ??= lineNumber(location?.[2]);
+      // Emergency stop can complete an earlier missing-file diagnostic.
+      if (current?.severity === 'error' && fatal &&
+          (!file || !current.file || current.file === file) &&
+          (!line || !current.line || current.line === line)) {
+        current.file ??= file;
+        current.line ??= line;
       } else {
-        current = {severity, message, file:location?.[1], line:lineNumber(location?.[2]), raw:[]};
+        current = {severity, message, file, line, raw:[]};
         entries.push(current);
       }
+    } else if (current && (current.severity === 'warning' || current.severity === 'badbox') &&
+        (/^\(\S+\)\s+/.test(text) || /^(?:undefined\b|(?:on input )?line[s]?\s+\d+)/.test(text.trim()) ||
+          /\bat lines?$/.test(current.message) && /^\s*\d+/.test(text))) {
+      current.message += ' ' + text.replace(/^\(\S+\)\s+/, '').trim();
     }
     if (!current) continue;
     current.raw.push(text);
     current.line ??= contextLine(text);
-    if (current.severity === 'warning' && /^\(\S+\)\s+/.test(text))
-      current.message += ' ' + text.replace(/^\(\S+\)\s+/, '');
   }
-  if (!entries.length || (item.message.startsWith('background pass:') && !entries.some(entry => entry.severity === 'error'))) {
-    const message = item.message.trim().split(/\r?\n/, 1)[0];
+  const message = lines[0];
+  if (!entries.length || (failedTool.test(message) && !entries.some(entry => entry.severity === 'error'))) {
     const severity = ['warning','info','badbox','build'].includes(item.severity) ? item.severity : 'error';
     entries.unshift({message, line:contextLine(item.message), severity:failedTool.test(message) ? 'build' : severity});
   }
@@ -68,31 +79,32 @@ function chineseMessage(message) {
 export function compileDiagnostics(items, {mainFile='main.tex', tool='LuaLaTeX', build=false}={}) {
   const diagnostics = [];
   const seen = new Set();
-  let hasReference = false;
+  const referenceFiles = new Set();
   for (const value of items) {
     const item = typeof value === 'string' ? {message:value} : value;
     if (!item?.message?.trim()) continue;
-    const entries = build ? [{severity:'build', message:item.message.split(/\r?\n/, 1)[0]}] : extractMessages(item);
+    const entries = build ? [{severity:'build', message:item.message.trim().split(/\r\n?|\n/, 1)[0]}] : extractMessages(item);
     for (const entry of entries) {
       const {message, severity} = entry;
       const detail = [entries.length === 1 || !entry.raw ? item.message : entry.raw.join('\n'),
         item.context, item.diagnosticTail].filter(Boolean).join('\n');
-      const range = /(?:on input line|at lines?) (\d+)(?:--(\d+))?/.exec(message);
-      const line = severity === 'build' ? undefined : entry.line ?? lineNumber(item.line) ??
-        contextLine(item.context) ?? lineNumber(range?.[1]);
+      const range = /(?:on input line|at lines?)\s+(\d+)(?:\s*--\s*(\d+))?/.exec(message);
+      const line = severity === 'build' ? undefined : entry.line ?? lineNumber(range?.[1]) ??
+        (entries.length === 1 ? lineNumber(item.line) ?? contextLine(item.context) : undefined);
       const endLine = lineNumber(range?.[2]);
       // An unknown main file (e.g. several possible inputs) is not a jump target.
       const file = severity === 'build' ? undefined :
         (entry.file || item.file || (line ? mainFile : null))?.replaceAll('\\', '/').replace(/^\.\//, '');
-      const key = JSON.stringify([severity, file, line, message, item.context || null]);
+      const command = /Undefined control sequence/.test(message)
+        ? /^[ \t]*l\.\d+\s+.*?(\\[A-Za-z@]+)[ \t]*$/m.exec(entries.length===1?detail:entry.raw?.join('\n'))?.[1] : undefined;
+      const key = JSON.stringify([severity, file, line, message, command, item.context || null]);
       if (seen.has(key)) continue;
       seen.add(key);
-      if (severity === 'warning' && /(?:Reference|Citation) .+undefined/i.test(message)) hasReference = true;
-      const command = /Undefined control sequence/.test(message)
-        ? /^l\.\d+\s+.*?(\\[A-Za-z@]+)[ \t]*$/m.exec(item.context)?.[1] : undefined;
+      if (severity === 'warning' && /(?:Reference|Citation) .+undefined/i.test(message)) referenceFiles.add(file ?? mainFile);
       diagnostics.push({severity, tool, file, line, endLine:endLine > line ? endLine : undefined,
         message, messageZh:chineseMessage(message), command, detail});
     }
   }
-  return hasReference ? diagnostics.filter(entry => !/^(?:LaTeX Warning: )?There were undefined references\.$/.test(entry.message)) : diagnostics;
+  return diagnostics.filter(entry => entry.severity !== 'warning' || !referenceFiles.has(entry.file ?? mainFile) ||
+    !/^(?:LaTeX Warning: )?There were undefined references\.$/.test(entry.message));
 }
