@@ -79,7 +79,18 @@ async function source(page) {
     assert.match(shown.date, german);
     assert.match(shown.body, german);
     assert.doesNotMatch(shown.body, /\\today|December/);
+    const title=browserPage.locator('#document-meta .doc-title');
+    await title.click();
+    await browserPage.keyboard.press(process.platform==='darwin'?'Meta+ArrowRight':'End');
+    await browserPage.keyboard.type('!');
+    assert.equal(await title.textContent(),shown.title+'!');
+    await browserPage.keyboard.press('Control+z');
+    assert.equal(await title.textContent(),shown.title);
+    await browserPage.keyboard.press('Control+Shift+z');
+    assert.equal(await title.textContent(),shown.title+'!');
+    await browserPage.keyboard.press('Enter');
     let text = await source(browserPage);
+    assert.match(text,/\\title\{[^{}\n]*\\today!\}/);
     assert.match(text, /\\usepackage\[ngerman,num\]\{isodate\}/);
     assert.match(text, /\\today/);
     assert.match(text, /\\printdate\{2024-02-29\}/);

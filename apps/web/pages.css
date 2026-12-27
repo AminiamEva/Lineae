@@ -845,7 +845,8 @@ body.native-tex-rich-edit main .document-sheets { visibility:hidden; }
 body.native-tex-rich-edit main.native-formula-edit .document-page { background:var(--lineae-white); }
 /* TeX accumulates fractional glyph advances. Integer pixel hinting in a
    Linux WebView otherwise moves the end of a word and changes soft wraps. */
-.native-tex-hybrid .document-page .ProseMirror { text-rendering:geometricPrecision; }
+.native-tex-hybrid .document-page .ProseMirror,
+.document-page[data-engine="lualatex"] .ProseMirror [data-theorem] { text-rendering:geometricPrecision; }
 /* The local TeX word wrapper separates adjacent graphemes with breakable
    glue. The editor must also measure their independent advances. */
 .document-page .ProseMirror [data-breakable-word] {

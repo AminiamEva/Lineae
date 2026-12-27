@@ -941,7 +941,7 @@ function navigateTo(editor,target) {
   return chain.scrollIntoView().run();
 }
 
-const CLEVEREF_COMMANDS=/^(?:[Cc]ref|zcref|[Cc]refrange|zcrefrange|[Cc]pageref|zcpageref|labelcref|labelcpageref|[Nn]amecref)$/;
+const CLEVEREF_COMMANDS=/^(?:[Cc]ref|zcref|[Cc]refrange|zcrefrange|[Cc]pageref|zcpageref|labelcref|labelcpageref|name[Cc]ref)$/;
 function referenceKeys(attrs){
   if(/^[Cc]refrange$/.test(attrs.command)&&Array.isArray(attrs.args))return attrs.args.slice(0,2);
   const raw=attrs.keys ?? attrs.key ?? '';

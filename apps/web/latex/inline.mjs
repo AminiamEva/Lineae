@@ -756,7 +756,11 @@ export function parseInline(source, depth = 0, options = {}) {
       const dateTime = dateTimeCommandAt(rest);
       if (dateTime) {
         const text = dateTimePreview(dateTime.raw);
-        if (text !== dateTime.raw) {
+        // A fragment may arrive before its preamble. Keep a recognised
+        // datetime2 field as source instead of turning the whole paragraph raw.
+        // Weekday/month names require the separate calc module.
+        const baseField=dateTime.name.startsWith('DTM')&&!dateTime.name.endsWith('name');
+        if (text !== dateTime.raw || baseField) {
           emit({dateCommand:{source:dateTime.raw,text}});
           cursor += dateTime.end;
           continue;
