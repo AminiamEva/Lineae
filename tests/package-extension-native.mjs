@@ -68,6 +68,47 @@ async function checkLayout(cwd,name){
   }
 }
 
+async function checkBoxOutput(cwd,sample,output,engine){
+  const text=output.replace(/\s/g,'');
+  const {name,combined}=sample;
+  if(name==='ifthen')assert.ok(!text.includes(combined?'Wrong':'No'),output);
+  if(name==='caption'){
+    // LuaTeX hyphenates Figure in the natural-width box. Check that line
+    // break explicitly so an unrelated hyphen cannot satisfy this test.
+    if(engine==='lualatex'&&!combined)assert.match(output,/Diagram\s+Fig-\r?\nure 1:\s+Label/);
+    else assert.ok(text.includes(combined?'Figure2:Example':'Figure1:Label'),output);
+  }
+  if(name==='subcaption')assert.ok(text.includes(combined?'(a)First':'(a)Label'),output);
+  if(name==='bookmark')assert.ok(!text.includes(combined?'Examplebookmark':'Bookmark'),output);
+  if(name==='makebox')assert.ok(!text.includes(combined?'Measurethis':'Reference'),output);
+  if(name==='units'&&combined)assert.ok(text.includes('6m,3m/s'),output);
+  if(name==='pbox'&&combined)assert.match(output,/First\s*\r?\n\s*Second/);
+  if(name==='dashrule'){
+    // The only text is beside the rule. Verify a complete row of dashes
+    // at two pixels per bp, including its physical extent and pitch.
+    await run('pdftoppm',['-r','144','-gray','-singlefile','main.pdf','rule'],{cwd});
+    const image=await readFile(join(cwd,'rule.pgm'));
+    const header=/^P5\s+(\d+)\s+(\d+)\s+255\r?\n/.exec(image.subarray(0,64).toString('ascii'));
+    assert.ok(header);
+    const width=Number(header[1]),height=Number(header[2]),pixels=image.subarray(header[0].length);
+    const pt=144/72.27,widthPx=(combined?30:15)*144/25.4;
+    const pitch=(combined?3:4)*pt,dash=2*pt;
+    const extent=(Math.floor(widthPx/pitch)-1)*pitch+dash;
+    let longest=0;
+    for(let y=0;y<height;y++){
+      let last=-10,first=0;
+      for(let x=1;x<width;x++){
+        const index=y*width+x;
+        if(pixels[index]>=200||pixels[index-1]<200)continue;
+        if(Math.abs(x-last-Math.round(pitch))>1)first=x;
+        last=x;
+        longest=Math.max(longest,last-first+dash);
+      }
+    }
+    assert.ok(Math.abs(longest-extent)<=1,'Expected '+extent+' px of dashes, found '+longest);
+  }
+}
+
 const expectedFonts={
   mathpazo:/PazoMath-Italic/,helvet:/NimbusSan|Helvetica/,newtxtext:/TeXGyreTermesX/,
   newpxtext:/TeXGyrePagellaX/,newtxmath:/NewTXMI/,newpxmath:/NewPXMI/,inconsolata:/Inconsolata/,
@@ -77,7 +118,9 @@ const expectedFonts={
 const args=process.argv.slice(2);
 const audit=args[0]==='--challenges';
 if(audit)args.shift();
-const cases=audit?(await import('./fixtures/package-challenges.mjs')).challenges:specimens;
+const boxes=args[0]==='--views';
+if(boxes)args.shift();
+const cases=boxes?(await import('./fixtures/package-views.mjs')).boxExamples:audit?(await import('./fixtures/package-challenges.mjs')).challenges:specimens;
 const selected=cases.filter(p=>!args.length||args.includes(p.name));
 const {frozenMinted}=await import('./fixtures/package-challenges.mjs');
 if(audit&&process.env.LINEAE_TEST_MINTED_CACHE&&selected.some(p=>p.name==='minted'))selected.push(frozenMinted);
@@ -102,7 +145,7 @@ async function worker(){
       if(sample===frozenMinted||audit&&['svg','pdfpages','xr'].includes(name))
         await prepareResources(cwd,engine,args,name,source,project?content:null);
       else if(project)await writeFile(join(cwd,'chapter.tex'),content);
-      const passes=['totcount','zref-user','zref-savepos','titletoc','marginnote','xsim','cleveref','tocloft','xltabular','longtable'].includes(name)?2:1;
+      const passes=['eqparbox','totcount','zref-user','zref-savepos','titletoc','marginnote','xsim','cleveref','tocloft','xltabular','longtable'].includes(name)?2:1;
       if(audit&&name==='xeCJK'&&engine==='lualatex'){
         await assert.rejects(run(engine,args,{cwd,timeout:60000}),
           error=>error.code===1&&error.stdout?.includes('Require-XeTeX'));
@@ -117,6 +160,7 @@ async function worker(){
         for(const type of ['style','highlight'])
           assert.ok(recorder.split(/\r?\n/).some(line=>line.startsWith('INPUT ')&&line.includes('frozen/')&&line.endsWith('.'+type+'.minted')),type);
       }
+      if(boxes)await checkBoxOutput(cwd,sample,stdout,engine);
       if(audit){
         if(['tasks','physics','mhchem'].includes(name))await checkLayout(cwd,name);
         const printed={svg:'Overlay',fp:'7.000000000000000000',fmtcount:'twenty-first',csquotes:'“Outer‘Inner’”',numprint:'1234kg',
@@ -132,14 +176,14 @@ async function worker(){
         if(!font.test(fonts.stdout))throw Error('Unexpected PDF fonts: '+fonts.stdout);
       }
       if(!audit&&['marginnote','tabto','changepage','lineno'].includes(name)){
-        const {stdout:boxes}=await run('pdftotext',['-bbox','main.pdf','-'],{cwd});
-        const words=new Map([...boxes.matchAll(/<word xMin="([\d.]+)"[^>]*>([^<]+)<\/word>/g)]
+        const {stdout:geometry}=await run('pdftotext',['-bbox','main.pdf','-'],{cwd});
+        const words=new Map([...geometry.matchAll(/<word xMin="([\d.]+)"[^>]*>([^<]+)<\/word>/g)]
           .map(([,x,word])=>[word,Number(x)]));
         const [left,right]={marginnote:['Note','Margin'],tabto:['Left','Right'],
           changepage:['Lead','Shift'],lineno:['41','Line']}[name];
         if(!(words.get(right)>words.get(left)+15))throw Error('Unexpected PDF positions: '+JSON.stringify([...words]));
       }
-      console.log(engine,sample===frozenMinted?'minted-frozen':name,project?'project':'single','PASS');
+      console.log(engine,sample===frozenMinted?'minted-frozen':name,project?'project':'single',...(boxes?[sample.combined?'combined':'plain']:[]),'PASS');
     }catch(e){
       console.error(engine,name,project?'project':'single','FAIL',e.stdout?.slice(-600).replace(/\s+/g,' ')||e.message);
       process.exitCode=1;

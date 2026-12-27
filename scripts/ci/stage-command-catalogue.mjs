@@ -251,6 +251,14 @@ function addPackageCoverage(entries) {
         en: 'Argument fields for a literal call with an unambiguous package signature.',
         zh: '仅在可确定宏包签名的直接调用中编辑参数。',
       }));
+      if (['shadowbox','wshadowbox','doublebox','ovalbox','Ovalbox','eqmakebox','eqframebox','eqparbox'].includes(key)) {
+        row.en = 'For plain boxes in one run, use Edit Contents to edit each label separately. Equal widths apply inside the run.';
+        row.zh = '同一组纯文本盒子可用“编辑内容”分别修改。等宽只在组内生效。';
+      }
+      if (key === 'hdashrule') {
+        row.en = 'Preview a pair of literal dash and gap lengths. Edit the width, thickness and pattern in Edit Command Arguments.';
+        row.zh = '预览一对实线和间隔长度。用“编辑命令参数”更改宽度、粗细和虚实间距。';
+      }
       if (name === 'babel' || name === 'polyglossia') {
         row.en = 'Requires explicit English language setup. Plain text preview only. Hyphenation follows TeX.';
         row.zh = '需要显式启用英语。仅预览纯文本，断词以 TeX 为准。';
@@ -307,6 +315,13 @@ function addPackageCoverage(entries) {
           row.provider = 'Modules › Objects › Captions';
           row.en = 'Edit existing fields directly inside a figure or table. Omitted arguments stay absent.';
           row.zh = '可在图表环境内编辑已有题注字段，保留省略的参数。';
+        } else if (['blockarray','supertabular','thmbox','addmargin','dirtree','ocg'].includes(key)) {
+          row.provider = 'Edit Contents';
+          row.en = 'Edit Contents changes literal text in a recognized preview. Edit Command Arguments keeps its own options and delimiters.';
+          row.zh = '在识别出的预览上用“编辑内容”修改字面文本。选项和参数仍可用“编辑命令参数”修改。';
+        } else if (['pgfplotstabletypeset','verbatimtabinput','listinginput','import'].includes(key)) {
+          row.en = 'A literal path can display an attached text file. Change the path in Edit Command Arguments. Missing or complex inputs keep their source.';
+          row.zh = '字面路径可预览已附加的简单文本文件。用“编辑命令参数”更改路径，缺件或复杂输入保留源码。';
         } else if (name === 'xstring') {
           row.en = 'Unstarred literal alphanumeric input only. Use decimal counts and positions. Assignments keep their source.';
           row.zh = '仅预览无星号的字母数字字面量，次数和位置使用十进制。结果赋值保留源码。';

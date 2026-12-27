@@ -915,6 +915,21 @@ Controls:
   a separator, typing in the lower paragraph must preserve the upper
   paragraph and the separator. The displayed result never replaces the
   source in clipboard HTML. Native proof remains authoritative.
+- In the [extension cases](PACKAGE_CHALLENGES.md#editable-previews-for-49-extension-cases),
+  right-click a recognized preview and choose **Edit Contents**. Edit a
+  repeated label in an included chapter. Reject delimiters that would
+  change its structure, preserve the other labels and all surrounding
+  bytes, and support undo, redo, save and split-view selection in that
+  chapter. **Edit Command Arguments** remains separate for opening
+  options. A page hook followed by text keeps its preview after editing
+  even when the restored command is an inline atom. Missing project
+  inputs keep their source. A matching CSV attachment updates the
+  selected columns or database row count without touching the source.
+- In the [box and caption examples](PACKAGE_CHALLENGES.md#additional-box-caption-and-text-examples),
+  change the second box in a run, a caption or subcaption, and a dashed
+  rule width. Keep the reference width separate from the printed text.
+  A field edit must refresh the same preview and round-trip through
+  history and disk without rewriting its siblings.
 - Without the PDF or SVG attachment, keep the invocation visible. With a
   two-page PDF attached, change the selected page and undo. The image
   must follow the selected page, even after a slow older render completes.

@@ -423,11 +423,12 @@ export function formatCounter(name,counters,profile,appendix=false,seen=new Set(
   seen=new Set(seen).add(name);
   const primary=profile.chapters?'chapter':'section';
   let format=profile.formats[name];
+  const parent=profile.implicitParents?.has(name)?profile.implicitParents.get(name):profile.resets?.[name];
   if(appendix&&name===primary&&format===undefined)format='\\Alph{'+name+'}';
   if(format===undefined){
     if(name==='chapter'||name==='section'&&!profile.chapters)format='\\arabic{'+name+'}';
     else if(['section','subsection','subsubsection'].includes(name))format='\\the'+({section:'chapter',subsection:'section',subsubsection:'subsection'}[name])+'.\\arabic{'+name+'}';
-    else if(profile.resets[name])format=(name==='equation'&&profile.resets[name]==='chapter'&&!counters.chapter?'':'\\the'+profile.resets[name]+'.')+'\\arabic{'+name+'}';
+    else if(parent)format=(name==='equation'&&parent==='chapter'&&!counters.chapter?'':'\\the'+parent+'.')+'\\arabic{'+name+'}';
     else format='\\arabic{'+name+'}';
   }
   const valueOf=counter=>{let key=counter,guard=0;while(profile.aliases?.[key]&&guard++<10)key=profile.aliases[key];return counters[key]??0;};

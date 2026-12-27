@@ -1,3 +1,4 @@
+import {extensionPreview} from './package-literals.mjs';
 import {literalGeometryScope} from './geometry.mjs';
 import {commandArguments} from './command-signature.mjs';
 import {staticArgumentEnvironment} from './environment-definitions.mjs';
@@ -38,9 +39,9 @@ function literalCommand(source,definition){
       return {kind:'rotate',angle:+second,center:Boolean(first),text:third};
     }
     case 'adjustbox':{
-      const option=/^(max width|width)\s*=\s*(.+)$/.exec(first);
+      const option=/^(max width|width)\s*=\s*([^,]+?)(?:\s*,\s*(frame))?$/.exec(first);
       const width=option&&dimension(option[2]);
-      if(width&&text(second))return {kind:'scale',width,limit:option[1]==='max width',text:second};
+      if(width&&text(second))return {kind:'scale',width,limit:option[1]==='max width',framed:Boolean(option[3]),text:second};
       return;
     }
     case 'makecell':{
@@ -137,14 +138,24 @@ function box(source,name,options){
     }
   }
 }
+const loadedPackages=new WeakMap();
 function has(env,name){
-  return env.packageConfiguration?.packages.some(pkg=>pkg.name===name&&!pkg.opaque)&&!env.files?.includes(name+'.sty');
+  let names=loadedPackages.get(env);
+  if(!names){
+    names=new Set();
+    for(const pkg of env.packageConfiguration?.packages??[])
+      if(!pkg.opaque&&!env.files?.includes(pkg.name+'.sty'))names.add(pkg.name);
+    loadedPackages.set(env,names);
+  }
+  return names.has(name);
 }
 
 export function packagePreview(raw,options){
   const env=options.environmentDefinitions;
   if(!env?.preamble||!['xelatex','lualatex'].includes(options.engine)||raw.length>12000)return;
   const source=raw.trim();
+  const extension=extensionPreview(source,options,name=>has(env,name));
+  if(extension)return extension;
   const token=/^\\([a-zA-Z]+)(?![a-zA-Z@])/.exec(source)?.[1];
   if(!token||env.commands.has(token)||env.aliases?.has(token))return;
   if(token==='begin'){
@@ -174,4 +185,36 @@ export function packagePreview(raw,options){
   const command=options.macroCommands?.get(token);
   if(command?.package&&['adjustbox','rotatebox','makecell','chemfig','includepdf','includesvg'].includes(token))
     return literalCommand(source,command);
+}
+
+// A derived label is never serialized. Reparse edited literal fields and
+// require the exact same structure and boundaries around every replacement.
+export function packageContent(source,preview,options){
+  if(!preview?.fields?.length)return;
+  const taskBody=preview.kind==='tasks';
+  const parse=text=>packagePreview(text,taskBody?{...options,taskBody}:options);
+  const current=parse(source);
+  if(current?.kind!==preview.kind||!current.fields)return;
+  const slots=current.fields.map(field=>({...field,kind:'m',present:true,value:source.slice(field.from,field.to)}));
+  const environment=taskBody?'tasks':/^\\begin\{([^{}]+)\}/.exec(source)?.[1];
+  const name=environment??/\\([a-zA-Z]+)/.exec(source)?.[1];
+  if(!name)return;
+  return {source,command:{name,kind:environment?'environment':'command'},call:{slots},
+    revise(values){
+      if(values.length!==slots.length)return null;
+      let next='',cursor=0;
+      const positions=[];
+      for(const [i,{from,to}] of slots.entries()){
+        if(from<cursor||to>source.length||!values[i].present)return null;
+        next+=source.slice(cursor,from);
+        const start=next.length;
+        next+=values[i].value;
+        positions.push([start,next.length]);
+        cursor=to;
+      }
+      next+=source.slice(cursor);
+      const updated=parse(next);
+      if(updated?.kind!==current.kind||updated.fields?.length!==slots.length)return null;
+      return updated.fields.every(({from,to},i)=>from===positions[i][0]&&to===positions[i][1])?next:null;
+    }};
 }

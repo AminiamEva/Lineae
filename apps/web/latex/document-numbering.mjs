@@ -213,6 +213,7 @@ export function documentNumbers(doc){
  // mutedUntil disables \label inside thmtools' starred "not the one" block.
  const restatables=new Map();let mutedUntil=-1;
  const add=(key,details)=>{if(!key)return;const old=labels.find(item=>item.key===key);if(old){Object.assign(old,{ambiguous:true,number:null,page:null,position:null,anchor:null});return;}labels.push({key,...record(details)});};
+ const packageValues=new Map(),totals=[];
  const stepTheorem=(declaration,kind)=>{
   const counter=declaration?.counter??kind;
   // An alias counter steps the counter it aliases, as \newaliascnt defines.
@@ -300,6 +301,17 @@ export function documentNumbers(doc){
       anchor:'q:'+global,position});
     add('q:'+global,current);
    }
+  }
+  if(node.type.name==='raw'&&node.attrs.packagePreview){
+   const view=node.attrs.packagePreview;
+   const {kind,name}=view;
+   if(kind==='register')counters[name]??=0;
+   if(kind==='total')totals.push({position,name});
+   if(kind==='counter'){
+    const key=profile.aliases[name]??name;
+    if(Number.isInteger(counters[key]))packageValues.set(position,view.arabic?String(counters[key]):formatCounter(name,counters,profile,appendix));
+   }
+   if(kind==='float')packageValues.set(position,stepTheorem(null,name));
   }
   if(node.type.name==='counterDirective'){const declaration=counterDeclarationAt(node.attrs.expanded??node.attrs.latex,0);if(declaration)applyCounterDeclaration(profile,counters,declaration);return false;}
   if(node.type.name==='appendixStart'){appendix=true;delete profile.formats[primary];counters[primary]=0;counters.section=0;if(!profile.chapters)counters.subsection=0;return false;}
@@ -547,7 +559,8 @@ export function documentNumbers(doc){
      else add(node.attrs.key,current.kind==='label'?{...current,position}:current);
    }
  });
- const result={profile,headings,objects,labels,examPoints,examChoices};cache.set(doc,result);return result;
+ for(const {name,position} of totals)if(Number.isInteger(counters[name]))packageValues.set(position,String(counters[name]));
+ const result={profile,headings,objects,labels,examPoints,examChoices,packageValues};cache.set(doc,result);return result;
 }
 
 // Page numbering for book/report: frontmatter roman, mainmatter arabic restart.

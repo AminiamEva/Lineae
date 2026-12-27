@@ -122,6 +122,10 @@ function figurePreview(raw,options){
 }
 
 function attachPackagePreview(node,options){
+  if(node.attrs?.environmentSource?.exerciseProvider==='tasks'&&node.content?.length===1){
+    attachPackagePreview(node.content[0],{...options,taskBody:true});
+    return;
+  }
   if(node.type!=='raw')return;
   const preview=packagePreview(node.attrs.source,options);
   if(!preview)return;
@@ -145,7 +149,13 @@ export function importEditorBlocks(raw,options={}){
     if(preview)return [{type:'raw',attrs:{source:raw,preview}}];
   }
   const nodes=importBlocks(raw,{...options,isolateCommands});
-  if(nodes.length>1)for(const child of nodes)attachPackagePreview(child,options);
+  if(nodes.length>1||nodes[0]?.attrs?.environmentSource?.exerciseProvider==='tasks'){
+    for(const [i,child] of nodes.entries()){
+      const previous=nodes[i-1]?.attrs?.environmentSource;
+      const printed=previous?.exerciseProvider==='xsim'&&previous.exerciseRole==='solution';
+      attachPackagePreview(child,printed?{...options,printed}:options);
+    }
+  }
   const [node]=nodes;
   if(nodes.length!==1 || (!raw.includes('\\')&&!raw.includes('%')))return nodes;
   if(node.type==='raw'){
