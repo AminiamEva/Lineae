@@ -88,6 +88,7 @@ test('a trusted open stages image bytes once, then updates only the main buffer 
   f.push(paragraph(4));
   assert.equal(f.warm[0].layout,first.event);
   assert.equal(f.warm[0].isCurrent(),true);
+  await assert.rejects(f.warm[0].getPdf(),{code:'revision_mismatch'});
   f.push(layout(4));
   assert.equal((await update).revision,21);
   assert.equal(f.warm[0].isCurrent(),false);
@@ -146,6 +147,112 @@ test('failed, partial, out-of-order and wrong-session frames do not authorize ex
   assert.equal(f.session.current,frame);
   assert.equal(f.errors.length,1);
   await f.session.close();
+});
+
+test('registered PDF reads bind both native stamps and cannot outlive the layout',async()=>{
+  const delayed=deferred(),started=deferred();
+  const f=fixture({
+    native_tex_poll:()=>[layout(1,4,{pdf_fallback_registered:true})],
+    native_tex_pdf:({layoutVersion})=>{
+      if(layoutVersion===4)return pdf.buffer;
+      started.resolve();
+      return delayed.promise;
+    },
+  });
+  const first=await f.session.update(source(27));
+  assert.deepEqual(await first.getPdf(),{bytes:pdf,registered:true});
+  assert.deepEqual(f.calls.at(-1),{cmd:'native_tex_pdf',args:{sessionId:'one',sourceRevision:1,layoutVersion:4}});
+  assert.equal(first.pages.size,1);
+  assert.deepEqual(await f.session.exportPdf(27),pdf);
+  assert.equal(f.calls.at(-1).cmd,'native_tex_render_pdf');
+  f.push(layout(1,5,{pdf_fallback_registered:true}));
+  await assert.rejects(first.getPdf(),{code:'revision_mismatch'});
+  const late=f.session.current.getPdf();
+  await started.promise;
+  f.push(layout(1,6));
+  delayed.resolve(pdf);
+  await assert.rejects(late,{code:'revision_mismatch'});
+  assert.equal(f.calls.at(-1).cmd,'native_tex_pdf');
+  await f.session.close();
+});
+
+test('expired or cropped captures use clean PDF without geometry or an untrusted path',async()=>{
+  for(const cropped of [false,true]){
+    const f=fixture({
+      native_tex_poll:()=>[layout(1,5,{pdf_fallback_registered:true,pages_changed:[]})],
+      native_tex_pdf:()=>{throw {code:'pdf_unavailable'};},
+    });
+    const frame=await f.session.update({revision:12,source:cropped?'\\documentclass{standalone}':'Body'});
+    assert.equal(frame.pages.size,0);
+    assert.deepEqual(await frame.getPdf(),{bytes:pdf,registered:false});
+    assert.deepEqual(f.calls.at(-1),{cmd:'native_tex_render_pdf',args:{sessionId:'one',sourceRevision:1}});
+    assert.equal(f.calls.some(c=>c.cmd==='native_tex_pdf'),!cropped);
+    await f.session.close();
+  }
+});
+
+test('incomplete pages invalidate the whole delta base until all geometry is supplied again',async()=>{
+  const changes=[
+    [{page:1},page(2)], [page(1)], [page(2)], [page(1),page(2)], [],
+  ];
+  let rev=1;
+  const f=fixture({native_tex_update:()=>{
+    ++rev;
+    f.push(paragraph(rev));
+    f.push(layout(rev,rev,{pages_total:2,pages_changed:changes[rev-2]}));
+    return ack(rev);
+  }});
+  await f.session.update(source(1));
+  for(const revision of [2,3,4,5,6]){
+    const frame=await f.session.update(source(revision));
+    assert.equal(frame.pages.size,revision<5?0:2);
+    if(revision===2)f.push(layout(1,12,{pages_total:2,pages_changed:[page(1),page(2)]}));
+    assert.deepEqual(await frame.getPdf(),{bytes:pdf,registered:false});
+  }
+  assert.deepEqual(f.warm.map(frame=>frame.revision),[2,6]);
+  assert.deepEqual(f.errors,[]);
+  await f.session.close();
+});
+
+test('invalid geometry, denied access and invalid clean PDFs do not authorize a presentation',async()=>{
+  const invalid=fixture({native_tex_poll:()=>[layout(1,1,{pages_changed:[page(0)]})]});
+  assert.equal(await invalid.session.update(source(1)),null);
+  assert.equal(invalid.errors.length,1);
+  await invalid.session.close();
+  const f=fixture({
+    native_tex_poll:()=>[layout(1,1,{pdf_fallback_registered:true})],
+    native_tex_pdf:()=>{throw {code:'permission_denied'};},
+    native_tex_render_pdf:()=>[1,2,3],
+  });
+  const frame=await f.session.update(source(20));
+  await assert.rejects(frame.getPdf(),{code:'permission_denied'});
+  assert.equal(f.calls.at(-1).cmd,'native_tex_pdf');
+  f.push(layout(1,2));
+  await assert.rejects(f.session.current.getPdf(),{code:'pdf'});
+  await assert.rejects(f.session.exportPdf(20),{code:'pdf'});
+  await f.session.close();
+});
+
+test('a registered PDF does not bypass compile or convergence checks or revive a failed delta',async()=>{
+  const capture={pdf_fallback_registered:true,pages_changed:[]};
+  const f=fixture({
+    native_tex_poll:()=>[layout(1,1,{...capture,compile:{state:'CompiledWithErrors'}})],
+    native_tex_update:()=>{
+      f.push(layout(2,2,{...capture,convergence:{state:'Converging'}}));
+      f.push(layout(2,3,capture));
+      return ack(2);
+    },
+    native_tex_pdf:()=>pdf,
+  });
+  assert.equal(await f.session.update(source(1)),null);
+  assert.deepEqual(f.errors.map(e=>e.code),['compile']);
+  await assert.rejects(f.session.exportPdf(1),{code:'revision_mismatch'});
+  const frame=await f.session.update(source(2));
+  assert.deepEqual(f.frames.map(x=>x.layoutVersion),[3]);
+  assert.equal(frame.pages.size,0);
+  assert.deepEqual(await frame.getPdf(),{bytes:pdf,registered:true});
+  await f.session.close();
+  await assert.rejects(frame.getPdf(),{code:'revision_mismatch'});
 });
 
 test('dependency replacement rotates the session, resets deltas and drops old PDF bytes',async()=>{
@@ -227,8 +334,9 @@ test('an injected host streams a warm paragraph before convergence and only then
   assert.equal(early.sourceSpans[0].id,11);
   assert.equal(api.current,null);
   await assert.rejects(api.exportPdf(11),{code:'revision_mismatch'});
-  post(layout(2));
+  post(layout(2,2,{pdf_fallback_registered:true}));
   assert.equal((await result).revision,11);
+  assert.deepEqual(await api.current.getPdf(),{bytes:pdf,registered:false});
   assert.deepEqual(await api.exportPdf(11),pdf);
   await api.close();
   assert.equal(closed,1);

@@ -5,6 +5,7 @@ import {stagedRasterPath} from '../src/typesetting/rtex/raster-assets.mjs';
 import {warmRows} from '../src/typesetting/rtex/warm-rows.mjs';
 import {placedRow,placedRowIndex} from '../src/typesetting/rtex/placed-rows.mjs';
 import {owners,nativeRows,paragraphBox} from './native-rows.mjs';
+import {pdfViews} from './native-pdf.mjs';
 import {fields} from './model.mjs';
 import {W,H,PITCH,paragraphInset,paragraphMetrics} from './layout.mjs';
 
@@ -202,36 +203,55 @@ function placeBox(frame,doc,full,resources){
 }
 
 export function createNativeLayout(project){
-  let store,full,recent,session,closed=false;
-  const prepared=new WeakSet();
+  let store,full,recent,session,pending,closed=false,prepared=new WeakSet();
   async function accept(frame,m,fontSize){
     const {event,pages,source,revision,layout,isCurrent}=frame;
     const warm=event.event==='ParagraphUpdate';
-    if(!isCurrent()||source!==m.source||revision!==m.revision||closed)return;
+    const current=()=>!closed&&isCurrent()&&source===m.source&&revision===m.revision;
+    if(!current())return;
     const doc=m.doc;
+    if(warm&&(!full||full.pdfBacked||full.version!==layout.versions.layout_version||full.session!==frame.sessionId))return;
     const changes=warm?warmRows(event,layout,pages,editableRow):null;
-    if(warm&&(!full||full.version!==layout.versions.layout_version||full.session!==frame.sessionId))return;
+    pending?.abort();
     // Inserting an asset can restage the project in another host session.
     // Dispose the previous textures only once its last visible page retires.
     if(session!==frame.sessionId){
       if(store!==full?.store)store?.close();
-      store=null;session=frame.sessionId;
+      store=null;session=frame.sessionId;prepared=new WeakSet();
     }
     const resources=store??=displayResources({
       getRaster:file=>project.assets.get(stagedRasterPath(file)),
       getFont:frame.getFont,getTypeOneFont:frame.getTypeOneFont
     });
-    const lists=warm?[event.dl]:[...pages.values()].map(page=>page.dl);
-    for(const dl of lists){
-      if(prepared.has(dl))continue;
-      await resources.prepare(dl,isCurrent);
-      if(!isCurrent()||closed)return;
-      prepared.add(dl);
+    let usePdf=!warm&&(layout.pdf_fallback_registered||layout.pdf_fallback||!pages.size||
+      pages.size!==layout.pages_total||[...pages.values()].some(p=>p.exact===false));
+    if(!usePdf){
+      const lists=warm?[event.dl]:[...pages.values()].map(page=>page.dl);
+      for(const dl of lists){
+        if(prepared.has(dl))continue;
+        try{await resources.prepare(dl,current);}
+        catch{
+          if(warm||!current())return;
+          usePdf=true;
+          break;
+        }
+        if(!current())return;
+        prepared.add(dl);
+      }
     }
     if(warm&&!changes)return placeBox(frame,doc,full,resources);
-    const views=Array.from({length:pages.size},(_,index)=>{
+    let pdf;
+    if(usePdf){
+      const controller=pending=new AbortController();
+      const wanted=()=>!controller.signal.aborted&&current();
+      try{pdf=await pdfViews(frame,dimensions,wanted,controller.signal);}
+      catch(error){if(wanted())throw error;}
+      finally{if(pending===controller)pending=null;}
+      if(!pdf||!wanted())return;
+    }
+    const views=pdf?.views??Array.from({length:pages.size},(_,index)=>{
       const dl=pages.get(index+1).dl,rows=changes&&changes.get(index+1);
-      if(!rows&&full?.views[index]?.dl===dl)return full.views[index];
+      if(!rows&&full?.store===resources&&!full.pdfBacked&&full.views[index]?.dl===dl)return full.views[index];
       const position=dimensions(dl,index);
       return {...position,dl,draw(ctx,ratio){
         const k=CSS_PER_SP*position.scale*ratio;
@@ -244,18 +264,22 @@ export function createNativeLayout(project){
         }
       }};
     });
-    let lines=nativeRows({...frame,doc,replacements:changes}).map(row=>projectRow(row,views[row.page-1]));
-    for(const line of lines)emptyStop(line,views[line.page-1],source,doc);
-    trailingStops(lines,views,fontSize);
+    const mapped=!pdf||pdf.mapped;
+    let lines=mapped?nativeRows({...frame,doc,replacements:changes}).map(row=>projectRow(row,views[row.page-1])):[];
+    if(!pdf){
+      for(const line of lines)emptyStop(line,views[line.page-1],source,doc);
+      trailingStops(lines,views,fontSize);
+    }
     if(warm){
       if(!lines.length)return;
       const rest=unchanged(full,source,doc,new Set(lines.map(l=>l.part)));
       if(!rest)return;
       lines=rest.concat(lines).sort((a,b)=>a.from-b.from);
     }
-    if(!isCurrent()||closed)return;
+    if(!current())return;
     recent=assemble(source,doc,lines,views,warm?'paragraph':'converged',revision,fontSize);
-    recent.targets=sourceTargets(frame,doc,views,lines);
+    recent.pdfBacked=!!pdf;
+    recent.targets=mapped?sourceTargets(frame,doc,views,lines):[];
     recent.version=layout.versions.layout_version;
     recent.session=frame.sessionId;
     if(!warm){
@@ -265,7 +289,9 @@ export function createNativeLayout(project){
     }
     return recent;
   }
-  return {accept,get recent(){return recent;},close(){closed=true;store?.close();if(full?.store!==store)full?.store.close();}};
+  return {accept,get recent(){return recent;},close(){
+    closed=true;pending?.abort();store?.close();if(full?.store!==store)full?.store.close();
+  }};
 }
 
 

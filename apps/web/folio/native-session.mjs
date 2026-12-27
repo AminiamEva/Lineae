@@ -40,6 +40,7 @@ export function nativeHostInvoke(host,push){
         return events.splice(0);
       case 'native_tex_font':return host.getFont(args.key);
       case 'native_tex_type_one_font':return host.getTypeOneFont(args.key);
+      case 'native_tex_pdf':throw problem('pdf_unavailable','Local exports have no registered layout.');
       case 'native_tex_render_pdf':return host.exportPdf(args.sourceRevision);
       case 'native_tex_close':
         if(!closed){closed=true;events=[];return host.close();}
@@ -56,6 +57,26 @@ export function nativeHostInvoke(host,push){
 
 function sameAssets(a,b){
   return a.size===b.size&&[...a].every(([path,file])=>b.get(path)===file);
+}
+
+function displayPages(deltas,event){
+  const {versions,pages_total:total}=event,changed=event.pages_changed??[];
+  if(!integer(total)||!Array.isArray(changed)||changed.some(p=>!integer(p?.page)||p.page<1||p.page>total)||
+      new Set(changed.map(p=>p.page)).size!==changed.length)
+    throw problem('protocol','Invalid native page delta.');
+  if(changed.every(p=>Array.isArray(p.dl?.lines))){
+    try{return deltas.apply(event,-1);}
+    catch(reason){if(reason.message!=='Native layout is missing page geometry')throw reason;}
+  }
+  // The PDF can still cover this revision. Drop the entire geometry chain
+  // but retain its stamp so neither stale nor partial pages can seed edits.
+  return deltas.apply({versions,pages_total:0,pages_changed:[]},-1);
+}
+
+function pdfBytes(data){
+  const pdf=new Uint8Array(data);
+  if(String.fromCharCode(...pdf.subarray(0,5))!=='%PDF-')throw problem('pdf','Invalid native PDF response.');
+  return pdf;
 }
 
 // The host takes byte arrays and project-relative paths only. Snapshot the
@@ -137,6 +158,7 @@ export function createNativeSession(options={}){
       layoutVersion:layout.versions.layout_version,event,layout,pages,
       isCurrent:()=>!stopped&&ctx===session&&job===wanted&&
         (event===layout?current===result:!job.done&&ctx.base===base),
+      getPdf:()=>readPdf(result,true),
       getFont:key=>invoke('native_tex_font',{sessionId:ctx.id,key}),
       getTypeOneFont:key=>invoke('native_tex_type_one_font',{sessionId:ctx.id,key})
     };
@@ -169,7 +191,7 @@ export function createNativeSession(options={}){
     const notes=full?ctx.diagnostics.splice(0).concat(event.diagnostics??[]):event.diagnostics??[];
     const error=notes.find(item=>item.severity==='error');
     if(!full){
-      if(!latest||job.done||!ctx.base||event.status!=='ok'||error||
+      if(!latest||job.done||!ctx.base?.pages.size||event.status!=='ok'||error||
         sourceRevision<=ctx.base.layout.versions.source_revision)return;
       onWarm(frame(ctx,event,ctx.base));
       return;
@@ -181,7 +203,7 @@ export function createNativeSession(options={}){
     const state=event.compile?.state;
     let pages;
     if(state==='Ok'||state==='CompiledWithErrors'){
-      try{pages=ctx.deltas.apply(event,-1);}
+      try{pages=displayPages(ctx.deltas,event);}
       catch(reason){terminal(reason);return;}
     }
     if(state!=='Ok'||error||event.status==='error'){
@@ -306,14 +328,34 @@ export function createNativeSession(options={}){
     return job.promise;
   }
 
+  async function readPdf(saved,preferRegistered){
+    if(saved!==current||!saved.isCurrent())throw stale();
+    const args={sessionId:saved.sessionId,sourceRevision:saved.sourceRevision};
+    if(preferRegistered&&saved.layout.pdf_fallback_registered){
+      // The standalone Node bridge also imports this module, but ships only
+      // the transport. Keep the source parser on the bundled browser path.
+      const {cropsOutputPage}=await import('../src/typesetting/rtex/project-snapshot.mjs');
+      if(!saved.isCurrent())throw stale();
+      if(cropsOutputPage(saved.source))return readPdf(saved,false);
+      try{
+        const data=await invoke('native_tex_pdf',{...args,layoutVersion:saved.layoutVersion});
+        if(!saved.isCurrent())throw stale();
+        return {bytes:pdfBytes(data),registered:true};
+      }catch(reason){
+        // Expired captures can be replaced by a clean read-only PDF. Never
+        // retry a stale session, denied access or a rejected resource path.
+        if(!saved.isCurrent())throw stale();
+        if(reason?.code&&!['pdf','pdf_unavailable','pdf_missing','pdf_io','pdf_format'].includes(reason.code))throw reason;
+      }
+    }
+    const data=await invoke('native_tex_render_pdf',args);
+    if(!saved.isCurrent())throw stale();
+    return {bytes:pdfBytes(data),registered:false};
+  }
   async function exportPdf(revision){
     const saved=current;
-    if(!saved?.isCurrent()||saved.revision!==revision)throw stale();
-    const bytes=await invoke('native_tex_render_pdf',{sessionId:saved.sessionId,sourceRevision:saved.sourceRevision});
-    if(!saved.isCurrent())throw stale();
-    const pdf=new Uint8Array(bytes);
-    if(String.fromCharCode(...pdf.subarray(0,5))!=='%PDF-')throw problem('pdf','Invalid native PDF response.');
-    return pdf;
+    if(!saved||saved.revision!==revision)throw stale();
+    return (await readPdf(saved,false)).bytes;
   }
   function close(){
     if(!closing){
