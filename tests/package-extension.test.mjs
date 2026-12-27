@@ -1,5 +1,5 @@
 import {colorContext} from '../apps/web/latex/colors.mjs';
-import {boxExamples,physicsExamples,proseExamples} from './fixtures/package-views.mjs';
+import {boxExamples,physicsExamples,proseExamples,structureExamples} from './fixtures/package-views.mjs';
 import {packagePreview,packageContent} from '../apps/web/latex/package-preview.mjs';
 import {projectTextPreview,rowCountFile} from '../apps/web/latex/package-literals.mjs';
 import {importBlocks} from '../apps/web/latex/blocks.mjs';
@@ -406,6 +406,23 @@ test('balanced font previews, accents and commented math protect just their own 
     assert.equal(atom.attrs.label,label);
     assert.equal(after.text,' end.');
     assert.equal(serialize(paragraph).trimEnd(),text);
+  }
+});
+
+test('structured package objects keep local fields and reject unknown rows',()=>{
+  for(const sample of structureExamples)for(const engine of ['xelatex','lualatex'])for(const project of [false,true]){
+    const {source}=documentFor(sample,project);
+    const options=optionsFor(parseDocument(source).start,engine);
+    const [node]=importEditorBlocks(sample.body,options);
+    assert.equal(node.type,'raw');
+    const view=node.attrs.packagePreview;
+    assert.equal(view?.kind,sample.structure,sample.name);
+    const {call,revise}=packageContent(sample.body,view,options);
+    const slots=call.slots.map(s=>s.value===sample.from?{...s,value:sample.to}:s);
+    assert.equal(revise(slots),sample.edited);
+    assert.equal(revise(slots.map(s=>({...s,value:'\\unknown{a}'}))),null);
+    assert.equal(serialize({type:'doc',content:[node]}).trim(),sample.body);
+    assert.equal(packagePreview(sample.body,optionsFor('\\documentclass{article}',engine)),undefined);
   }
 });
 

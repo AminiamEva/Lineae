@@ -184,7 +184,7 @@ function parseDeclarations(source, context, state) {
     if (value === '\\fi') { conditional = Math.max(0, conditional - 1); continue; }
     const glossaryCommand = [
       '\\makeglossaries', '\\makeglossary', '\\makenoidxglossaries',
-      '\\newglossaryentry', '\\newacronym', '\\loadglsentries',
+      '\\newglossaryentry', '\\newacronym', '\\newabbreviation', '\\loadglsentries',
       '\\glsaddall', '\\printglossaries', '\\printglossary', '\\GlsXtrLoadResources',
     ].includes(value) || GLOSSARY_COMMANDS.has(value.slice(1));
     if (glossaryCommand && conditional > 0) {
@@ -277,7 +277,11 @@ function parseDeclarations(source, context, state) {
       context.entries.set(id, entry);
       continue;
     }
-    if (value === '\\newacronym') {
+    if (value === '\\newacronym' || value === '\\newabbreviation') {
+      // With the default glossaries-extra style an abbreviation uses
+      // "long (short)" on first use, then "short". Reuse the same usage
+      // state and reset semantics, but never assume a custom style.
+      if(value==='\\newabbreviation'&&!context.defaultAbbreviations)continue;
       let cursor = trivia(source, token.end);
       if (source[cursor] === '*' || source[cursor] === '[' || source[cursor] !== '{') {
         state.valid = false;
@@ -366,6 +370,11 @@ export function createGlossaryContext(source, {preamble = null, environmentDefin
   const context = {
     provider,
     version: extra ? '1.57' : '4.56',
+    defaultAbbreviations: Boolean(extra&&!extraOptions.length&&
+      !environmentDefinitions?.files?.includes('glossaries-extra.sty')&&
+      !environmentDefinitions?.commands?.has('newabbreviation')&&
+      !environmentDefinitions?.aliases?.has('newabbreviation')&&
+      !/\\(?:setabbreviationstyle|glssetcategoryattribute|glsdefpostlink|glsxtrsetabbreviationstyle|renewcommand|let)\b/.test(pre)),
     valid: true,
     diagnostics: [],
     entries: new Map(),

@@ -56,4 +56,29 @@ export const proseExamples=Object.entries(prose).flatMap(([name,[plain,first,sec
     before:example.before||'',setup:example.setup||'',
   }));
 });
-export const viewExamples=[...boxExamples,...physicsExamples,...proseExamples];
+const structures={
+  amscd:['\\[\\begin{CD}A @>>> B\\end{CD}\\]','B','D','E','equation'],
+  mathenv:['\\begin{spliteqn}x=1\\\\y=2\\end{spliteqn}','y=2','c = d','c = f','equation'],
+  autobreak:['\\begin{align}\\begin{autobreak}a = b + c\\end{autobreak}\\end{align}',
+    'a = b + c','\\sum_{i=0}^{n} a_i = b_1 + b_2 + b_3','\\sum_{i=0}^{n} a_i = b_1 + b_2 + b_4','equation'],
+  empheq:['\\begin{empheq}{align*}a&=1\\\\b&=2\\end{empheq}','b&=2','b&=2','b&=3','equation'],
+  xltabular:['\\begin{xltabular}{\\linewidth}{Xr}Name & 3\\\\Value & 7\\end{xltabular}','Value','Flexible long table','Flexible entry','grid'],
+  contract:['\\begin{contract}\\Clause[title={Scope},number=1]Text.\\end{contract}','Text.','Details of the example.','Updated example.','grid'],
+};
+export const structureExamples=Object.entries(structures).flatMap(([name,[body,plain,combo,to,structure]])=>{
+  const sample=examples[name];
+  return [body,sample.body].map((text,i)=>{
+    const from=i?combo:plain;
+    const replacement=i?to:({amscd:'P',mathenv:'y=3',autobreak:'a = b + d',empheq:'b&=4',
+      xltabular:'Total',contract:'Clause text.'})[name];
+    // Skip the environment name (e.g. D in CD) when locating a cell.
+    const start=text.indexOf(from,text.indexOf('}')+1);
+    const edited=text.slice(0,start)+replacement+text.slice(start+from.length);
+    return {...sample,name,body:text,combined:!!i,structure,from,to:replacement,edited};
+  });
+});
+const abbreviation=examples['glossaries-extra'];
+const abbreviations=[abbreviation.body,'\\gls{api}, \\gls{api}. \\glsreset{api}\\gls{api}.'].map((body,i)=>({
+  ...abbreviation,name:'glossaries-extra',combined:!!i,body,abbreviation:true,symbol:true,
+}));
+export const viewExamples=[...boxExamples,...physicsExamples,...proseExamples,...structureExamples,...abbreviations];

@@ -36,6 +36,19 @@ const displays = node => {
   return out;
 };
 
+test('default glossaries-extra abbreviations retain separate first-use and reset state',()=>{
+  const source=['\\documentclass{article}','\\usepackage{glossaries-extra}',
+    '\\newabbreviation{api}{API}{application programming interface}',
+    '\\begin{document}','\\gls{api}, \\gls{api}. \\glsreset{api}\\gls{api}.','\\end{document}'].join('\n');
+  const {doc}=load(source);
+  const full='application programming interface (API)';
+  assert.deepEqual(displays(doc).map(item=>item.display),[full,'API','',full]);
+  assert.equal(serialize(doc.content[0]).trim(),source.split('\n')[4]);
+  for(const alternate of [source.replace('glossaries-extra','glossaries'),
+    source.replace('\\newabbreviation','\\setabbreviationstyle{short}\\newabbreviation')])
+    assert.deepEqual(displays(load(alternate).doc),[]);
+});
+
 const glossaryList = doc => doc.content.find(node => node.type === 'glossaryList');
 
 test('P462/P463/P464 providers pin distinct versions and keep glossaries-extra defaults explicit', () => {
