@@ -34,6 +34,14 @@ export const physicsExamples=['$\\norm{v}+\\braket{a}{b}$',examples.physics.body
   name:'physics',body,combined:Boolean(i),expected:'v',options:'',before:'',setup:'',
 }));
 const prose={
+  xspace:['\\brand text.','Lineae text.','Lineae, Lineae text and Lineae again.',null,null,'\\brand, \\brand text and \\brand{} again.'],
+  ifsym:['\\Telephone','☎','⚂☎☁','3','5','\\Cube{3}\\Telephone\\Cloud'],
+  hologo:['\\hologo{LaTeX}','LaTeX','TeX and LaTeX','TeX','LuaTeX','\\hologo{TeX} and \\hologo{LaTeX}'],
+  bbold:['\\textbb{R}','ℝ','𝔸𝔹ℂ and ℕ','ABC','RN','\\textbb{ABC} and \\textbb{N}'],
+  orcidlink:['\\orcidlink{0000-0000-0000-0001}','iD','iD\u20090000-0000-0000-0001 Example\u2009iD','0000-0000-0000-0001','0000-0000-0000-0002',
+    '\\orcidlinkc{0000-0000-0000-0001} \\orcidlinki{Example}{0000-0000-0000-0001}'],
+  dingbat:['\\checkmark','✓','👁︎✓',null,null],
+  xcolor:['\\fcolorbox{red}[gray]{0.5}{Z}','Z','Before Z after.','Z','T','Before \\fcolorbox[rgb]{1,0,0}[gray]{0.5}{Z} after.'],
   babel:['\\foreignlanguage{english}{A short phrase.}','A short phrase.','Language-scoped text.','Language-scoped text.','Scoped phrase.'],
   polyglossia:['\\textenglish{A short phrase.}','A short phrase.','Language-scoped text.','Language-scoped text.','Scoped phrase.'],
   csquotes:['\\enquote{Word}','“Word”','“Outer quote with ‘an inner quote’.”','Outer quote with \\enquote{an inner quote}.','Other \\enquote{phrase}.'],
@@ -43,7 +51,7 @@ const prose={
 export const proseExamples=Object.entries(prose).flatMap(([name,[plain,first,second,from,to,body]])=>{
   const example=examples[name];
   return [first,second].map((label,i)=>({
-    name,body:i?(body||example.body):plain,label,from,to,combined:Boolean(i),
+    name,symbol:['xspace','ifsym','hologo','bbold','orcidlink','dingbat','xcolor'].includes(name),body:i?(body||example.body):plain,label,from,to,combined:Boolean(i),
     expected:label.replace(/\s/g,''),options:name==='eurosym'&&!i?'':example.opt||'',
     before:example.before||'',setup:example.setup||'',
   }));

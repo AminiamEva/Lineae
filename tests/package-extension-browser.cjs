@@ -444,17 +444,36 @@ async function checkRendered(page,sample){
 async function checkFormula(page,sample,source){
   const fields=page.locator('.document-page .ProseMirror math-field');
   const output=await fields.evaluateAll(elements=>elements.map(f=>({
-    errors:f.errors,ink:f.shadowRoot.querySelector('.ML__base')?.innerText,
+    errors:f.errors,ink:f.shadowRoot.querySelector('.ML__base')?.innerText,expanded:f.getValue('latex-expanded'),
     missing:f.shadowRoot.querySelector('.ML__error')?.textContent,
   })));
-  assert.ok(output.length>=sample.body.split('$').length>>1,JSON.stringify(output));
+  const expectedFields=sample.body.match(/\$[^$]+\$|\\begin\{align\}|\\\[/g).length;
+  assert.equal(output.length,expectedFields+(sample.combined&&sample.name==='tensor'?1:0),sample.name);
   for(const field of output){
     assert.deepEqual(field.errors,[]);
     assert.ok(field.ink?.trim()&&!field.missing,JSON.stringify(field));
     assert.doesNotMatch(field.ink,/\\[a-zA-Z]/);
   }
   const visible=output.map(o=>o.ink).join('');
-  assert.ok(visible.includes(sample.glyph),visible);
+  assert.ok(visible.includes(sample.combined&&sample.name==='mathtools'?'Series':sample.glyph),visible);
+  if(sample.combined&&['amsmath','mathtools'].includes(sample.name)){
+    assert.equal(await page.locator('.ProseMirror [data-raw]').count(),0);
+    const mathtools=sample.name==='mathtools';
+    if(mathtools){
+      assert.match(output[0].expanded,/\\begin\{cases\}/);
+      assert.match(output[1].expanded,/\\boxed\{y=/);
+      assert.doesNotMatch(output[1].ink,/&/);
+    }else{
+      assert.match(output[1].expanded,/\\left\[\{a\\atop b\}\\right\]/);
+      assert.match(output[1].ink,/Continued fractions/);
+    }
+    const field=fields.nth(mathtools?0:1);
+    const [from,to]=mathtools?['x','z']:['X','V'];
+    await replaceGlyph(page,field,from,to);
+    await page.waitForFunction(to=>[...document.querySelectorAll('.ProseMirror math-field')].some(
+      f=>f.shadowRoot.querySelector('.ML__base').innerText.includes(to)),to);
+    return checkPackageHistory(page,source,source.replace(from+'&',to+'&'));
+  }
   const target=fields.first();
   const change={braket:['a','c'],faktor:['A','D'],scalerel:['X','Z'],accents:['X','Y']}[sample.name];
   if(!sample.combined&&change){
@@ -516,7 +535,28 @@ async function check(page,sample,documentFor,audit){
     const body=page.locator('.ProseMirror').first();
     const content=await body.innerText();
     assert.ok(content.includes(label)&&!content.includes('\\'),content);
-    if(!sample.combined)return;
+    if(sample.name==='xcolor'){
+      const frame=body.locator('[data-latex-style]').filter({hasText:'Z'}).first();
+      assert.deepEqual(await frame.evaluate(el=>{
+        const css=getComputedStyle(el);
+        return [css.borderTopColor,css.backgroundColor];
+      }),['rgb(255, 0, 0)','rgb(128, 128, 128)']);
+      if(!sample.combined)return;
+      await frame.click();
+      await frame.evaluate(el=>getSelection().setBaseAndExtent(el.firstChild,0,el.firstChild,1));
+      await page.keyboard.insertText(to);
+      await checkPackageHistory(page,expected,expected.replace('{Z}','{T}'));
+      assert.equal(await body.locator('[data-latex-style]').first().innerText(),'T');
+      return;
+    }
+    if(!sample.combined||sample.name==='dingbat')return;
+    if(sample.name==='xspace'){
+      const line=body.locator('p').filter({hasText:'again.'});
+      await line.click();
+      await page.keyboard.press('End');
+      await page.keyboard.insertText(' More.');
+      return checkPackageHistory(page,expected,expected.replace('again.','again. More.'));
+    }
     if(sample.name==='babel'){
       await changeContent(page,body.locator('[data-package-preview=literal]'),from,to);
     }else{
@@ -529,7 +569,7 @@ async function check(page,sample,documentFor,audit){
       await dialog.waitFor({state:'hidden'});
     }
     await checkPackageHistory(page,expected,expected.replace('{'+from+'}','{'+to+'}'));
-    const after={csquotes:'“Other ‘phrase’.”',pifont:'✔ and ✗'}[sample.name]||label.replace(from,to);
+    const after={csquotes:'“Other ‘phrase’.”',pifont:'✔ and ✗',bbold:'ℝℕ and ℕ',ifsym:'⚄☎☁'}[sample.name]||label.replace(from,to);
     assert.ok((await body.innerText()).includes(after),after);
     return;
   }

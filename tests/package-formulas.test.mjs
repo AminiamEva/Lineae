@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {loadEnvironmentDefinitions} from '../apps/web/latex/environment-definitions.mjs';
+import {mathDocumentSource,mathEditorSource} from '../apps/web/latex/math-environments.mjs';
 import {importBlocks} from '../apps/web/latex/blocks.mjs';
 import {serialize} from '../apps/web/src/editor/latex-codec.js';
 import {packageFormulaBindings,packageFormulaMacros} from '../apps/web/latex/package-formulas.mjs';
@@ -31,6 +32,32 @@ function project(load,latex){
   const env=loadEnvironmentDefinitions('\\documentclass{article}\n'+load);
   return packageFormulaMacros(latex,packageFormulaBindings(env));
 }
+
+test('cases and boxed equalities restore the package spelling after a local change',()=>{
+  const body='a\\coloneqq\\begin{dcases}x&x>0\\\\0&x=0\\end{dcases}';
+  const env=loadEnvironmentDefinitions('\\documentclass{article}\\usepackage{mathtools}');
+  const [block]=importBlocks('\\['+body+'\\]',{engine:'xelatex',environmentDefinitions:env});
+  assert.equal(block.type,'mathBlock');
+  assert.equal(block.attrs.latex,body);
+  assert.equal(mathDocumentSource(mathEditorSource(body).replace('x&','z&'),body),body.replace('x&','z&'));
+  const align='\\begin{align}\\Aboxed{y&=z}\\end{align}';
+  const options=project('\\usepackage{mathtools}',align);
+  assert.match(mathEditorSource(align),/y&=z/);
+  const shown=mathEditorSource(align,options);
+  assert.match(shown,/y=z/);
+  assert.equal(mathDocumentSource(shown.replace('y=z','y=v'),align,options),align.replace('y&=z','y&=v'));
+  const unresolved=loadEnvironmentDefinitions('\\documentclass{article}');
+  assert.equal(importBlocks('\\['+body+'\\]',{engine:'xelatex',environmentDefinitions:unresolved})[0].type,'raw');
+});
+
+test('mathtext only maps literal ASCII operators in T1',()=>{
+  const example='\\exampleletter+x';
+  const declaration='\\usepackage{mathtext}\\usepackage[T1]{fontenc}\\DeclareTextMathSymbol{\\exampleletter}{T1}{\\mathalpha}{operators}{65}';
+  assert.equal(project(declaration,example).macros.exampleletter.def,'\\mathrm{A}');
+  for(const invalid of [declaration.replace('operators','symbols'),declaration.replace('65','200'),
+    declaration.replace('[T1]','[T2A]'),declaration+'\\renewcommand{\\exampleletter}{B}'])
+    assert.equal(project(invalid,example),null);
+});
 
 test('option prefixes stay local, distinct and reversible after editing a group',()=>{
   const source='\\faktor[\\mathrm]{G}{H}+\\faktor[\\mathbf]{G}{K}';

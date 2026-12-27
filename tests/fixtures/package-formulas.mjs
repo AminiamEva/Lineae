@@ -4,6 +4,8 @@ import {specimens} from './package-extension.mjs';
 // A short expression with a visible glyph and a separate sample exercising
 // the document's package options, neighbouring commands and punctuation.
 const formulas={
+  amsmath:['\\genfrac{[}{]}{0pt}{}{a}{b}','a'],mathtools:['\\prescript{a}{b}{X}','X'],
+  mathtext:['\\exampleletter','A'],
   braket:['\\bra{a}','⟨'], cancel:['\\cancel{x}','x'], centernot:['\\centernot{\\Longrightarrow}','⟹'],
   relsize:['\\mathlarger{X}','X'],amsbsy:['\\pmb{x}','x'],eucal:['\\EuScript{A}','A'],
   eufrak:['\\EuFrak{g}','g'],euscript:['\\EuScript{A}','A'],dsfont:['\\mathds{R}','R'],

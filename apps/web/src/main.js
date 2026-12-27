@@ -1513,7 +1513,21 @@ const Shortcuts = Extension.create({
       }
       const mathInput=config.bindings.scopes.get('editor').some(binding=>binding.command==='dollar' &&
         !binding.second && binding.first===text);
-      if(!mathInput)return false;
+      if(!mathInput){
+        // marksAcross drops a non-inclusive wrapper when the selection
+        // ends exactly at its closing brace. A replacement wholly inside
+        // the same text run still belongs to that wrapper.
+        const {selection,storedMarks}=view.state;
+        if(from===to||selection.from!==from||selection.to!==to||storedMarks||!text)return false;
+        const run=selection.$from.nodeAfter;
+        if(!run?.isText||run.nodeSize!==to-from)return false;
+        const style=view.state.schema.marks.latexStyle.isInSet(run.marks);
+        if(!style)return false;
+        const tr=defaultTransaction();
+        if(tr.getMeta('composition')||tr.doc.textBetween(from,from+text.length)!==text)return false;
+        view.dispatch(tr.addMark(from,from+text.length,style));
+        return true;
+      }
       const previous=view.state.doc.resolve(from).nodeBefore;
       if(previous?.type.name==='math' && !previous.attrs.latex && !previous.attrs.display) {
         insertFormula(editor, true, '', { from: from - previous.nodeSize, to: from });

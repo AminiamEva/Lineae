@@ -497,6 +497,17 @@ function fixedQuotation(source){
 function packageInline(source,commands){
   const name=/^\\([A-Za-z]+)/.exec(source)?.[1];
   const command=name&&commands.get(name);
+  if(command?.body?.endsWith('\\xspace')&&commands.get('xspace')?.package==='xspace'&&
+    ['newcommand','providecommand'].includes(command.declaration)&&!Number(command.arity?.[0])){
+    const text=command.body.slice(0,-'\\xspace'.length);
+    const tail=source.slice(name.length+1);
+    const separator=/^[ \t]*(?=[A-Za-z0-9.,:;!?)]|$)/.exec(tail);
+    if(/^[A-Za-z0-9]+(?: [A-Za-z0-9]+)*$/.test(text)&&(separator||tail.startsWith('{}'))){
+      const end=name.length+1+(separator?separator[0].length:2);
+      const space=separator&&/^[A-Za-z0-9]/.test(source.slice(end));
+      return {source:source.slice(0,end),label:text+(space?' ':'')};
+    }
+  }
   if(command?.declaration==='NewDocumentCommand'&&/^s\s*m$/.test(command.signature.trim())){
     const conditional=/^\\IfBoolean(T|F)\{#1\}\{([A-Za-z0-9]+)\}#2$/.exec(command.body);
     const call=conditional&&commandArguments(source,command,{requireEnd:false});
@@ -516,6 +527,10 @@ function packageInline(source,commands){
   }
   const call=commandArguments(source,command,{requireEnd:false});
   if(!call)return null;
+  if(command.glyph){
+    const end=source.startsWith('{}',call.end)?call.end+2:call.end;
+    return {source:source.slice(0,end),label:command.glyph};
+  }
   if(command.package==='tensor'&&name==='nuclide'){
     const [mass,atomic,symbol]=call.slots.map(slot=>slot.value);
     if(/^\d{1,3}$/.test(mass)&&/^\d{1,3}$/.test(atomic)&&/^[A-Z][a-z]?$/.test(symbol))
@@ -646,7 +661,8 @@ export function parseInline(source, depth = 0, options = {}) {
           (options.colors.xxcolor||parsedStyle.model!=='HTML'||!['textcolor','colorbox'].includes(parsedStyle.command))){
         const context=options.colors,pass=parsedStyle.command==='textpdfrender'&&context.pdfrender;
         if(parsedStyle.command==='textpdfrender'&&!pass)return null;
-        const color=pass?null:texColor(parsedStyle.spec,context,parsedStyle.model);
+        if(parsedStyle.fillModel!==undefined&&!context.xcolor)return null;
+        const color=pass?null:texColor(parsedStyle.spec,context,parsedStyle.fillModel??parsedStyle.model);
         const border=parsedStyle.frame===null?null:texColor(parsedStyle.frame,context,parsedStyle.model);
         if(!pass&&(!color||parsedStyle.frame!==null&&!border))return null;
         const foreground=parsedStyle.command==='color'||parsedStyle.command==='textcolor';
