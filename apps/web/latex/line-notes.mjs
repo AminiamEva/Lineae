@@ -1,5 +1,7 @@
 import { packageConfiguration } from './packages.mjs';
 
+import {staticCommands,skipTrivia,groupEnd} from './source-structure.mjs';
+
 const TEX_PX = 96 / 72.27;
 const LINE_NUMBER_COMMANDS = /^\\(linenumbers|nolinenumbers|runninglinenumbers|pagewiselinenumbers|leftlinenumbers|rightlinenumbers|switchlinenumbers|runningpagewiselinenumbers|realpagewiselinenumbers|linenumberdisplaymath|nolinenumberdisplaymath|resetlinenumber|modulolinenumbers|firstlinenumber)(?![A-Za-z])\s*(\*)?\s*(?:\[([^\]]*)\]|\{([^{}]*)\})?\s*$/;
 const MARGIN_COMMANDS = /^\\(reversemarginpar|normalmarginpar|marginnotevadjust)(?![A-Za-z])\s*(?:\{([^{}]*)\})?\s*$/;
@@ -15,21 +17,18 @@ const defaultLineState = () => ({
 });
 
 export function stripComments(source) {
-  return String(source ?? '').split(/\r\n|\r|\n/).map(line => {
-    let output = '';
-    for (let index = 0; index < line.length; index++) {
-      if (line[index] === '%' && line[index - 1] !== '\\') break;
-      output += line[index];
-    }
-    return output;
-  }).join('\n');
+  return String(source ?? '').replace(/\\[\s\S]|%[^\r\n]*/g, token => token.startsWith('%')?'':token)
+    .replace(/\r\n?/g,'\n');
 }
 
+const dimension=/^([-+]?\s*(?:\d+(?:[.,]\d*)?|[.,]\d+))\s*(pt|bp|in|cm|mm|em|ex|pc|dd|cc|sp)\b/i;
 export function readTexLength(source, fallback = 0, emPt = 10) {
   if (typeof source === 'number' && Number.isFinite(source)) return source;
-  const match = /([-+]?\s*\d*\.?\d+)\s*(pt|bp|in|cm|mm|em|ex|pc|dd|cc|sp)/i.exec(String(source ?? ''));
+  const text=String(source??'').trim();
+  const match=dimension.exec(text);
+  if(match&&match[0].length!==text.length)return fallback;
   if (!match) return fallback;
-  const value = Number(match[1].replace(/\s+/g, ''));
+  const value = Number(match[1].replace(/\s+/g, '').replace(',','.'));
   if (!Number.isFinite(value)) return fallback;
   const unit = match[2].toLowerCase();
   if (unit === 'pt') return value;
@@ -59,6 +58,44 @@ function firstLoad(configuration, name) {
   return configuration.packages.find(pkg => pkg.name === name)?.loads?.[0] ?? null;
 }
 
+// Interpret only active declarations, in source order. A physical line
+// can contain several settings or only part of a command.
+function readSettings(source, state, registers, eventAt, apply) {
+  for(const token of staticCommands(source)){
+    if(token.value==='\\endinput')break;
+    const name=token.value.slice(1);
+    let register,value;
+    const start=skipTrivia(source,token.end);
+    const tail=source.slice(start);
+    if(name==='setlength'){
+      const match=/^\{\s*\\([A-Za-z]+)\s*\}/.exec(tail);
+      if(!match||!Object.hasOwn(registers,match[1]))continue;
+      register=match[1];
+      const from=skipTrivia(source,start+match[0].length);
+      const end=source[from]==='{'?groupEnd(source,from):-1;
+      if(end>from)value=stripComments(source.slice(from+1,end-1));
+    }else if(name==='renewcommand'&&registers.marginnotevadjust){
+      const match=/^\\renewcommand\*?\s*\{\\marginnotevadjust\}\s*\{([^{}]*)\}/.exec(stripComments(source.slice(token.index,token.end)));
+      if(match){register='marginnotevadjust';value=match[1];}
+    }else if(Object.hasOwn(registers,name)){
+      register=name;
+      value=dimension.exec(tail.startsWith('=')?source.slice(skipTrivia(source,start+1)):tail)?.[0];
+    }
+    if(value!=null&&Object.hasOwn(registers,register)){
+      const key=registers[register];
+      state[key]=readTexLength(value,state[key],state.emPt);
+      continue;
+    }
+    if(!/^(?:[a-z]*linenumber[a-z]*|reversemarginpar|normalmarginpar|marginnotevadjust)$/.test(name))continue;
+    const arg=source[start]==='*'?skipTrivia(source,start+1):start;
+    const end=source[arg]==='['||source[arg]==='{'?groupEnd(source,arg):arg;
+    if(end<0)continue;
+    const event=eventAt(token.value+stripComments(source.slice(start,end)),state.emPt);
+    if(event)apply(state,event);
+  }
+  return state;
+}
+
 export function lineNumberPackageConfiguration(preamble = '', { emPt = 10 } = {}) {
   const configuration = packageConfiguration(preamble, { engine: 'xelatex' });
   const entry = configuration.packages.find(pkg => pkg.name === 'lineno') ?? null;
@@ -83,17 +120,8 @@ export function lineNumberPackageConfiguration(preamble = '', { emPt = 10 } = {}
     else if (key === 'sep') state.numbersep = readTexLength(optionValue(option), 10, emPt);
     else if (key === 'width') state.numberwidth = readTexLength(optionValue(option), 10, emPt);
   }
-  const clean = stripComments(preamble);
-  for (const match of clean.matchAll(/\\linenumbersep\s*=\s*([^\\\r\n;]+)|\\setlength\s*\{\s*\\linenumbersep\s*\}\s*\{([^{}]*)\}/g))
-    state.numbersep = readTexLength(match[1] ?? match[2], state.numbersep, emPt);
-  for (const match of clean.matchAll(/\\linenumberwidth\s*=\s*([^\\\r\n;]+)|\\setlength\s*\{\s*\\linenumberwidth\s*\}\s*\{([^{}]*)\}/g))
-    state.numberwidth = readTexLength(match[1] ?? match[2], state.numberwidth, emPt);
-  for (const line of clean.split(/\r\n|\r|\n/)) {
-    const command = line.trim();
-    const event = lineNumberCommandAt(command);
-    if (event) applyLineNumberEvent(state, event);
-  }
-  return state;
+  return readSettings(preamble,state,{linenumbersep:'numbersep',linenumberwidth:'numberwidth'},
+    lineNumberCommandAt,applyLineNumberEvent);
 }
 
 export function lineNumberCommandAt(command) {
@@ -105,6 +133,10 @@ export function lineNumberCommandAt(command) {
   const bracket = match[3];
   const braced = match[4];
   const value = bracket ?? braced;
+  if(value!=null&&(!['linenumbers','resetlinenumber','modulolinenumbers','firstlinenumber'].includes(name)||
+      !/^[+-]?\d+$/.test(value.trim())||!Number.isSafeInteger(Number(value))))return null;
+  if(name==='firstlinenumber'&&braced==null)return null;
+  if(starred&&!['linenumbers','modulolinenumbers','switchlinenumbers','leftlinenumbers','rightlinenumbers'].includes(name))return null;
   if (name === 'linenumbers') return {kind: 'enable', reset: starred || value != null ? (value == null ? 1 : Number(value)) : null};
   if (name === 'nolinenumbers') return {kind: 'disable'};
   if (name === 'runninglinenumbers') return {kind: 'mode', mode: 'running', enabled: true};
@@ -212,25 +244,21 @@ export function marginNotePackageConfiguration(preamble = '', { emPt = 10 } = {}
     marginparpush: 7,
     emPt,
   };
-  const clean = stripComments(preamble);
-  for (const match of clean.matchAll(/\\marginnotevadjust\s*=\s*([^\\\r\n;]+)|\\setlength\s*\{\s*\\marginnotevadjust\s*\}\s*\{([^{}]*)\}/g))
-    state.vadjust = readTexLength(match[1] ?? match[2], state.vadjust, emPt);
-  for (const match of clean.matchAll(/\\marginparpush\s*=\s*([^\\\r\n;]+)|\\setlength\s*\{\s*\\marginparpush\s*\}\s*\{([^{}]*)\}/g))
-    state.marginparpush = readTexLength(match[1] ?? match[2], state.marginparpush, emPt);
-  for (const line of clean.split(/\r\n|\r|\n/)) {
-    const event = marginNoteCommandAt(line.trim(), emPt);
-    if (event) applyMarginNoteEvent(state, event);
-  }
-  return state;
+  return readSettings(preamble,state,{marginnotevadjust:'vadjust',marginparpush:'marginparpush'},
+    marginNoteCommandAt,applyMarginNoteEvent);
 }
 
 export function marginNoteCommandAt(command, emPt = 10) {
   const text = String(command ?? '').trim();
   const match = MARGIN_COMMANDS.exec(text);
   if (!match) return null;
+  if(match[2]!=null&&match[1]!=='marginnotevadjust')return null;
   if (match[1] === 'reversemarginpar') return {kind: 'reverse', reverse: true};
   if (match[1] === 'normalmarginpar') return {kind: 'reverse', reverse: false};
-  if (match[1] === 'marginnotevadjust') return {kind: 'vadjust', value: readTexLength(match[2], 0, emPt)};
+  if (match[1] === 'marginnotevadjust') {
+    const value=readTexLength(match[2],null,emPt);
+    return value==null?null:{kind:'vadjust',value};
+  }
   return null;
 }
 

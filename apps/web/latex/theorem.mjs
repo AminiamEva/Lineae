@@ -1,5 +1,5 @@
-import {sourceStructure} from './source-structure.mjs';
-import {group,trivia} from './tblr.mjs';
+import {sourceStructure,staticCommands} from './source-structure.mjs';
+import {group,trivia,environmentEnd} from './tblr.mjs';
 
 export const theoremNames = Object.freeze({theorem:'Theorem',lemma:'Lemma',proposition:'Proposition',corollary:'Corollary',definition:'Definition',remark:'Remark',proof:'Proof'});
 
@@ -15,9 +15,14 @@ function bracedArgument(source,index){
   return source[at]==='{'?group(source,at):null;
 }
 
+function withoutComments(text){
+  return text.replace(/\\[\s\S]|%[^\r\n]*(?:(?:\r\n?|\n)[ \t]*)?/g,part=>part.startsWith('%')?'':part);
+}
+
 // Key-value lists may nest braces (math, \cite[p.~37]{...}); split only at
 // top-level commas.
 function splitList(value){
+  value=withoutComments(value);
   const parts=[];
   let depth=0,start=0;
   for(let index=0;index<value.length;index++){
@@ -59,23 +64,14 @@ const ntheoremSettings=Object.freeze({theorembodyfont:'bodyfont',theoremheaderfo
 export function theoremDeclarations(preamble=''){
   const text=String(preamble);
   const records=[];
-  let style='plain',swap=false,numbered=true,condition=0,skipOperand=false;
+  let style='plain',swap=false,numbered=true;
   let settings={};
-  for(const token of sourceStructure(text)){
-    if(token.kind==='begin'&&token.topLevel)break;
-    if(token.kind!=='command')continue;
+  for(const token of staticCommands(text,{environments:true})){
+    if(token.kind==='begin'||token.value==='\\endinput')break;
     const command=token.value;
-    if(skipOperand){skipOperand=false;continue;}
-    if(command==='\\newif'){skipOperand=true;continue;}
-    if(/^\\if/.test(command)){
-      if(text[trivia(text,token.end)]!=='{')condition++;
-      continue;
-    }
-    if(command==='\\fi'){condition=Math.max(0,condition-1);continue;}
-    if(!token.topLevel||condition)continue;
-    let cursor=token.end;
-    const star=text[cursor]==='*';
-    if(star)cursor++;
+    const next=trivia(text,token.end);
+    const star=text[next]==='*';
+    const cursor=star?next+1:token.end;
     if(command==='\\theoremstyle'){
       const argument=bracedArgument(text,cursor);
       if(!argument)continue;
@@ -85,8 +81,8 @@ export function theoremDeclarations(preamble=''){
         start:token.index,end:argument.end});
       continue;
     }
-    const setting=ntheoremSettings[command.slice(1)];
-    if(setting){
+    if(Object.hasOwn(ntheoremSettings,command.slice(1))){
+      const setting=ntheoremSettings[command.slice(1)];
       const argument=bracedArgument(text,cursor);
       if(!argument)continue;
       settings={...settings,[setting]:argument.value};
@@ -95,8 +91,8 @@ export function theoremDeclarations(preamble=''){
       continue;
     }
     if(command==='\\swapnumbers'){
-      swap=true;
-      records.push({command:'swapnumbers',swap:true,start:token.index,end:cursor});
+      swap=!swap;
+      records.push({command:'swapnumbers',swap,start:token.index,end:cursor});
       continue;
     }
     if(command==='\\newtheoremstyle'){
@@ -213,7 +209,14 @@ const STYLE_KEYS=Object.freeze({spaceabove:'above',spacebelow:'below',bodyfont:'
 
 export function theoremStyles(preamble=''){
   const source=String(preamble);
-  const family=/\\usepackage\s*(?:\[[^\]]*\])?\s*\{[^{}]*\bntheorem\b/.test(source)?'ntheorem':'amsthm';
+  let family='amsthm';
+  for(const token of staticCommands(source)){
+    if(token.value==='\\endinput')break;
+    if(token.value!=='\\usepackage'&&token.value!=='\\RequirePackage')continue;
+    const options=optionalArgument(source,token.end);
+    const names=bracedArgument(source,options?.end??token.end);
+    if(names&&splitList(names.value).includes('ntheorem')){family='ntheorem';break;}
+  }
   const styles=new Map(Object.entries(family==='ntheorem'?NTHEOREM_STYLES:AMSTHM_STYLES)
     .map(([name,value])=>[name,{...value}]));
   for(const record of theoremDeclarations(source)){
@@ -254,7 +257,7 @@ export function theoremStyle(declaration,styles,kind){
 // carry. Order matters: \normalfont resets both, \upshape only the shape.
 function fontTokens(source){
   let bold=false,italic=false;
-  for(const match of String(source??'').matchAll(/\\([A-Za-z]+)/g))switch(match[1]){
+  for(const match of withoutComments(String(source??'')).matchAll(/\\([A-Za-z]+)/g))switch(match[1]){
     case 'bfseries':bold=true;break;
     case 'mdseries':bold=false;break;
     case 'normalfont':bold=false;italic=false;break;
@@ -282,7 +285,7 @@ const QED_GLYPHS=Object.freeze({'\\square':'\u25a1','\\Box':'\u25a1','\\openbox'
 export function qedGlyph(source){
   const text=String(source??'').trim();
   if(!text)return null;
-  if(QED_GLYPHS[text])return QED_GLYPHS[text];
+  if(Object.hasOwn(QED_GLYPHS,text))return QED_GLYPHS[text];
   return /^[^{}\\]*$/.test(text)?text:null;
 }
 
@@ -291,17 +294,23 @@ export function qedGlyph(source){
 // yield null so the browser draws no box it cannot justify.
 export function proofSymbol(preamble='',family='amsthm'){
   const source=String(preamble);
-  let value=null,at=-1;
-  const renew=new RegExp('\\\\(?:re)?newcommand\\*?\\s*(?:\\{\\\\qedsymbol\\}|\\\\qedsymbol)\\s*\\{','g');
-  for(const match of source.matchAll(renew)){
-    const parsed=group(source,match.index+match[0].length-1);
-    if(parsed&&match.index>at){value=parsed.value;at=match.index;}
+  let glyph=family==='ntheorem'?null:QED_GLYPHS['\\openbox'];
+  for(const token of staticCommands(source,{definitions:true,environments:true})){
+    if(token.kind==='begin'||token.value==='\\endinput')break;
+    let start=token.end;
+    if(token.value!=='\\theoremsymbol'){
+      if(!['\\def','\\newcommand','\\renewcommand'].includes(token.value))continue;
+      start=trivia(source,token.index+token.value.length);
+      if(source[start]==='*')start=trivia(source,start+1);
+      const target=group(source,start);
+      if(target?.value.trim()==='\\qedsymbol')start=target.end;
+      else if(source.startsWith('\\qedsymbol',start))start+='\\qedsymbol'.length;
+      else continue;
+    }
+    const parsed=bracedArgument(source,start);
+    if(parsed)glyph=qedGlyph(withoutComments(parsed.value));
   }
-  for(const match of source.matchAll(/\\theoremsymbol\s*\{/g)){
-    const parsed=group(source,match.index+match[0].length-1);
-    if(parsed&&match.index>at){value=parsed.value;at=match.index;}
-  }
-  return at<0?(family==='ntheorem'?null:QED_GLYPHS['\\openbox']):qedGlyph(value);
+  return glyph;
 }
 
 function plainName(value){
@@ -363,7 +372,7 @@ export function registerTheoremKinds(theorems){
   currentEnvironments=merged;
 }
 export function theoremKindTitle(kind){
-  return Object.hasOwn(theoremNames,kind)?theoremNames[kind]:(currentEnvironments?.get(kind)?.title??'');
+  return currentEnvironments?.get(kind)?.title??(Object.hasOwn(theoremNames,kind)?theoremNames[kind]:'');
 }
 export function isTheoremKind(kind){
   return Object.hasOwn(theoremNames,kind)||Boolean(currentEnvironments?.has(kind));
@@ -379,7 +388,7 @@ export function setRestatableSource(source=''){
     const note=optionalArgument(text,token.end);
     const env=bracedArgument(text,note?.end??token.end);
     const macro=env?bracedArgument(text,env.end):null;
-    if(!macro)continue;
+    if(!macro||!environmentEnd(text,token.index,open[1]))continue;
     restatableMacros.set(macro.value.trim(),{kind:env.value.trim(),star:open[1]==='restatable*'});
   }
   return restatableMacros;
@@ -403,6 +412,7 @@ function knownKind(kind,declared){
     : Object.hasOwn(theoremNames,kind);
 }
 
+const opaqueTitle=/[\\$[\]{}%&#^_\r\n]/;
 export function theoremParts(source,declared=currentEnvironments) {
   // 2F callers pass {kinds}; keep 2A's preamble-parsed names too.
   if(declared&&!declared.has&&declared.kinds)
@@ -430,11 +440,11 @@ export function theoremParts(source,declared=currentEnvironments) {
   }
   if(!knownKind(kind,declared))return null;
   const closing='\\end{'+(wrapper?wrapper.environment:kind)+'}';
-  if(!trimmed.endsWith(closing))return null;
+  if(!trimmed.endsWith(closing)||environmentEnd(trimmed,0,open[1])?.end!==trimmed.length)return null;
   const body=trimmed.slice(from,trimmed.length-closing.length);
   // Complex notes stay in `begin` byte-for-byte and are not offered as an
   // editable title; a plain note is also safe inside an HTML attribute.
-  const title=note&&!/[\\$[\]{}]/.test(note.value)?note.value:null;
+  const title=note&&!opaqueTitle.test(note.value)?note.value:null;
   return {kind,title,body,bodyFrom:start+from,begin:trimmed.slice(0,from),end:closing,
     ...(wrapper&&{restatable:wrapper.macro,restatableStar:wrapper.star})};
 }
@@ -446,8 +456,8 @@ export function theoremOpening({begin,title}) {
   const open=/^\\begin\{[^{}\r\n]+\}/.exec(begin);
   if(!open)return null;
   const at=trivia(begin,open[0].length),note=optionalArgument(begin,open[0].length);
-  if(note&&/[\\$[\]{}]/.test(note.value))return title==null?begin:null;
-  if(title!=null&&/[\\$[\]{}%\r\n]/.test(title))return null;
+  if(note&&opaqueTitle.test(note.value))return title==null?begin:null;
+  if(title!=null&&opaqueTitle.test(title))return null;
   if((note?.value??null)===(title??null))return begin;
   const value=title==null?'':'['+title+']';
   return begin.slice(0,at)+value+begin.slice(note?.end??at);

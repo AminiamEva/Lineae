@@ -2,7 +2,7 @@ import {sourceStructure} from './source-structure.mjs';
 import {group, trivia} from './tblr.mjs';
 import {isUnicodeLatex,referencePackageConfiguration} from './packages.mjs';
 import {environmentOwner} from './environment-definitions.mjs';
-import {acronymPlainText} from './acronyms.mjs';
+import {acronymPlainText,parseTermAssignments,upperFirst} from './acronyms.mjs';
 
 const GLOSSARY_COMMANDS = new Map([
   ['gls', {kind: 'text', plural: false, upper: false, consume: true}],
@@ -47,69 +47,7 @@ const GLOSSARIES_EXTRA_OPTIONS = new Set(['postpunc=;', 'postpunc=none']);
 
 const CHAPTERED_CLASSES = /^(book|report|memoir|scrbook|scrreprt|ctexbook|ctexrep|extbook|extreport)$/i;
 
-function literalValue(raw) {
-  const text = String(raw ?? '').trim();
-  if (text.startsWith('{')) {
-    const end = groupEnd(text, 0);
-    if (end === text.length) return text.slice(1, -1).trim();
-  }
-  return text;
-}
-
-function groupEnd(text, start) {
-  let depth = 0;
-  for (let index = start; index < text.length; index += 1) {
-    const char = text[index];
-    if (char === '\\') { index += 1; continue; }
-    if (char === '%') {
-      while (index < text.length && !/[\r\n]/.test(text[index])) index += 1;
-      continue;
-    }
-    if (char === '{') depth += 1;
-    else if (char === '}') {
-      depth -= 1;
-      if (depth === 0) return index + 1;
-    }
-  }
-  return -1;
-}
-
-function parseAssignments(raw) {
-  const parts = [];
-  let start = 0, depth = 0;
-  for (let index = 0; index < raw.length; index += 1) {
-    const char = raw[index];
-    if (char === '\\') { index += 1; continue; }
-    if (char === '%') {
-      while (index < raw.length && !/[\r\n]/.test(raw[index])) index += 1;
-      continue;
-    }
-    if (char === '{') depth += 1;
-    else if (char === '}') depth -= 1;
-    else if (char === ',' && depth === 0) {
-      parts.push(raw.slice(start, index));
-      start = index + 1;
-    }
-  }
-  parts.push(raw.slice(start));
-  const entries = [];
-  for (const part of parts) {
-    const clean = part.replace(/%[^\r\n]*/g, '').trim();
-    if (!clean) continue;
-    const equal = clean.indexOf('=');
-    if (equal < 0) return null;
-    const key = clean.slice(0, equal).trim().toLowerCase();
-    if (!key) return null;
-    entries.push({key, value: literalValue(clean.slice(equal + 1))});
-  }
-  return entries;
-}
-
 const plainText = value => value == null ? null : acronymPlainText(value);
-
-function upperFirst(text) {
-  return text ? text[0].toUpperCase() + text.slice(1) : text;
-}
 
 function providerSemantics(provider) {
   return provider.options.map(option => String(option.semantic ?? option.raw ?? '').trim());
@@ -145,13 +83,13 @@ function parseDocumentBoundary(source) {
 function localMacros(source) {
   const macros = new Set();
   for (const token of sourceStructure(source, {groupMath: false})) {
-    if (!token.topLevel || token.kind !== 'command') continue;
+    if (!token.topLevel || !['command','definition'].includes(token.kind)) continue;
     const value = token.value;
     let match = null;
     if (value === '\\def') {
       match = /^\s*\\([A-Za-z]+)/.exec(source.slice(token.end));
     } else if (['\\newcommand', '\\renewcommand', '\\providecommand', '\\DeclareRobustCommand'].includes(value)) {
-      let rest = source.slice(token.end);
+      let rest = source.slice(token.index+value.length);
       if (rest.startsWith('*')) rest = rest.slice(1);
       match = /^\s*(?:\{\s*)?\\([A-Za-z]+)/.exec(rest);
     } else if (value === '\\DeclareMathOperator') {
@@ -224,7 +162,7 @@ function resolveFieldMacros(entry, local, state) {
   return true;
 }
 function parseDeclarations(source, context, state) {
-  let conditional = 0;
+  let conditional = 0, conditionalName=-1;
   const bodyStart = parseDocumentBoundary(source);
   const local = localMacros(source);
   for (const token of sourceStructure(source, {groupMath: false})) {
@@ -239,7 +177,10 @@ function parseDeclarations(source, context, state) {
     }
     if (!token.topLevel || token.kind !== 'command') continue;
     const value = token.value;
-    if (value.startsWith('\\if')) { conditional += 1; continue; }
+    if(value==='\\endinput')break;
+    if(value==='\\newif'){conditionalName=trivia(source,token.end);continue;}
+    if(token.index===conditionalName)continue;
+    if (value.startsWith('\\if')&&!/^\\if(?:thenelse|boolexpr|strequal|blank|toggle|bool)$/.test(value)) { conditional += 1; continue; }
     if (value === '\\fi') { conditional = Math.max(0, conditional - 1); continue; }
     const glossaryCommand = [
       '\\makeglossaries', '\\makeglossary', '\\makenoidxglossaries',
@@ -297,7 +238,7 @@ function parseDeclarations(source, context, state) {
         state.diagnostics.push('malformed-newglossaryentry');
         return false;
       }
-      const properties = parseAssignments(propertiesGroup.value);
+      const properties = parseTermAssignments(propertiesGroup.value);
       if (!properties) {
         state.valid = false;
         state.diagnostics.push('malformed-glossary-properties');
@@ -441,7 +382,9 @@ export function createGlossaryContext(source, {preamble = null, environmentDefin
     nextOrder: 0,
     listNodes: [],
   };
-  if (!parseDeclarations(text, context, state)) {
+  const declarations=preamble!==null&&parseDocumentBoundary(text)===text.length
+    ? pre+'\n'+text : text;
+  if (!parseDeclarations(declarations, context, state)) {
     return {provider: null, valid: false, diagnostics: [...state.diagnostics], entries: new Map()};
   }
   context.snapshot = () => ({
@@ -485,7 +428,7 @@ function entryForms(entry) {
     name, description,
     text, textPlural: plural,
     first: entry.firstRaw != null ? plainText(entry.firstRaw) : text,
-    firstPlural: entry.firstRaw != null ? plainText(entry.firstRaw) : plural,
+    firstPlural: entry.firstRaw != null ? plainText(entry.firstRaw)+'s' : plural,
   };
 }
 
@@ -529,6 +472,7 @@ function parseGlossaryCommand(source, context) {
   let cursor = match.index + match[0].length;
   if (source[cursor] === '*') return null;
   if (spec.kind === 'resetall' || spec.kind === 'addall') {
+    if(source[trivia(source,cursor)]==='[')return null;
     const end = cursor;
     if (spec.kind === 'resetall') context.seen = new Set();
     else for (const id of context.entries.keys()) markIndexed(context, id);
@@ -543,7 +487,7 @@ function parseGlossaryCommand(source, context) {
   if (!arg) return null;
   const id = arg.value.trim();
   if (!id || /[\\{}%]/.test(id)) return null;
-  const end = arg.end;
+  let end = arg.end;
   const entry = context.entries.get(id);
   if (!entry) return null;
   if (spec.kind === 'reset') {
@@ -567,8 +511,18 @@ function parseGlossaryCommand(source, context) {
       starred: false, options: null, display: '', provider: context.provider, zeroWidth: true,
     }};
   }
-  const display = renderGlossary(context, entry, spec);
+  let display = renderGlossary(context, entry, spec);
   if (display === null) return null;
+  const at=trivia(source,end);
+  if(source[at]==='['){
+    const insert=group(source,at,'[',']');
+    if(!insert)return null;
+    const suffix=plainText(insert.value);
+    if(entry.kind==='acronym'&&spec.kind==='text'&&!context.seen.has(id))
+      display=display.replace(/ \(/,()=>suffix+' (');
+    else display+=suffix;
+    end=insert.end;
+  }
   markIndexed(context, id);
   if (spec.consume) context.seen.add(id);
   return {end, attrs: {
@@ -588,7 +542,7 @@ function parsePrintCommand(source) {
   const start = source.length - source.trimStart().length;
   const text = source.slice(start);
   if (/^\\printglossaries(?![A-Za-z])/.test(text)) {
-    const match = /^\\printglossaries(?![A-Za-z])(?:%[^\r\n]*)?[\r\n]*$/.exec(text);
+    const match = /^\\printglossaries(?![A-Za-z])[ \t]*(?:%[^\r\n]*)?[\r\n]*$/.exec(text);
     if (!match) return null;
     return {command: '\\printglossaries', title: 'Glossary', source: text.slice(0, match[0].replace(/[\r\n]+$/, '').length), text: trimmed};
   }
@@ -601,7 +555,7 @@ function parsePrintCommand(source) {
   if (text[spaced] === '[') {
     const optionGroup = group(text, spaced, '[', ']');
     if (!optionGroup) return null;
-    const assignments = parseAssignments(optionGroup.value);
+    const assignments = parseTermAssignments(optionGroup.value);
     if (!assignments) return null;
     for (const {key, value} of assignments) {
       if (key !== 'title' || !value.trim()) return null;
@@ -610,7 +564,7 @@ function parsePrintCommand(source) {
     optionEnd = optionGroup.end;
   }
   const rest = text.slice(optionEnd);
-  const tail = /^([ \t]*%[^\r\n]*)?[\r\n]*$/.exec(rest);
+  const tail = /^([ \t]*(?:%[^\r\n]*)?)[\r\n]*$/.exec(rest);
   if (!tail) return null;
   const end = optionEnd + (tail[1]?.length ?? 0);
   return {command: text.slice(0, optionEnd).trimEnd(), title, source: text.slice(0, end), text: trimmed};
