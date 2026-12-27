@@ -50,7 +50,7 @@ test('each painted cluster maps back to the range of its own occurrence',()=>{
 });
 
 test('wrapped and paginated text preserves both visual sides of a source boundary',()=>{
-  const m=new Manuscript('a'.repeat(2600)+'中文，正文。');
+  const m=new Manuscript('a'.repeat(5000)+'中文，正文。');
   const doc=layout(m);
   assert.ok(doc.pages>1);
   for(const [i,line] of doc.lines.entries()){
@@ -128,4 +128,26 @@ test('ordinary columns keep their intrinsic widths and authored rules',()=>{
   assert.equal(first.top,'hline');assert.equal(first.bottom,undefined);
   assert.equal(last.bottom,'hline');
   assert.equal(doc.lines[1].x+doc.lines[1].width,doc.lines[3].x+doc.lines[3].width);
+});
+
+test('paper text, inline and display math follow native TeX sizes across class changes',()=>{
+  const measured=[];
+  const engine=new Compositor({...metrics,math(node,body,size){
+    measured.push(size);
+    return metrics.math();
+  }});
+  // From XeLaTeX \f@size and \baselineskip in normal text and \section.
+  for(const [cls,body,skip,section] of [
+    ['{article}',10,12,14.4],['[11pt]{article}',10.95,13.6,14.4],
+    ['[12pt]{article}',12,14.5,17.28],['[fontset=fandol]{ctexart}',10.53937,16.44145,15.05624]
+  ]){
+    const doc=layout(new Manuscript('\\documentclass'+cls+'\n\\begin{document}\nSample\n\n$x$\n\\[x\\]\n\\section{A $x$}\n\\end{document}'),engine);
+    const pt=px=>px*72.27/96;
+    const close=(px,target)=>assert.ok(Math.abs(pt(px)-target)<.0001,pt(px)+' vs '+target);
+    close(doc.fontSize,body);
+    close(doc.lines[0].height,skip);
+    close(doc.lines.at(-1).cells[0].size,section);
+    assert.equal(measured.length,3);
+    close(measured.shift(),body);close(measured.shift(),body);close(measured.shift(),section);
+  }
 });

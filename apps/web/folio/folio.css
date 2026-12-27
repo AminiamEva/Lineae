@@ -41,8 +41,7 @@ main{min-height:0;display:flex}
 #sheets canvas{position:absolute;background:var(--paper);box-shadow:0 2px 8px #101a2510,0 0 0 1px #121e2b0a;display:block}
 #math{position:absolute;inset:0;pointer-events:none}
 #input,#cursor{position:absolute;border:0;padding:0;margin:0;resize:none;pointer-events:none;width:1px}
-#input{font:18px serif;background:transparent;opacity:0;outline:0;overflow:hidden}
-#input.composing{background:white;opacity:1;width:220px!important;pointer-events:auto;box-shadow:0 1px var(--focus)}
+#input{font:14px "FandolSong","KaTeX_Main",serif;background:transparent;opacity:0;outline:0;overflow:hidden}
 #cursor{background:#232724;width:1.5px;animation:blink 1s steps(2,jump-none) infinite}
 @keyframes blink{0%,50%{opacity:1}100%{opacity:0}}
 @media(prefers-reduced-motion:reduce){#cursor{animation:none}}
@@ -60,7 +59,7 @@ aside{display:flex;flex-direction:column;min-width:0;width:var(--side)}
 #codebuttons{margin-left:auto}
 #source{flex:1;min-height:0}
 #source .cm-editor{height:100%;outline:0}
-#source .cm-scroller{font:14px/1.66 Consolas,"SFMono-Regular",monospace}
+#source .cm-scroller{font:14px/1.66 Consolas,"SFMono-Regular","FandolSong",monospace}
 #source .cm-content{padding:15px 0 65px}
 #source .cm-line{padding:0 15px}
 #source .cm-gutters{background:#fafafa;color:#989b9c;border-right:1px solid #eceeef}
@@ -92,3 +91,13 @@ dialog button:last-child{background:var(--lineae-logo-light)}
 #settings output{font-variant-numeric:tabular-nums;text-align:right}
 #settings form>div{margin-top:20px}
 @media(min-width:1050px){body[data-view=split] #settings{margin:110px 3vw auto auto}}
+
+#chinese{min-width:72px;font-size:13px}
+#tools button[hidden]{display:none}
+#tools>div:has(>button[hidden]):not(:has(>button:not([hidden]))){display:none}
+#tools button[data-action=palette]{margin-right:7px;color:var(--focus)}
+#tools button[data-action=addRow],#tools button[data-action=addColumn]{font-size:12px}
+#tools button[data-action=addRow]{margin-left:8px}
+#zoom [data-action=linked]{margin-right:6px}
+#tools>div{flex-shrink:0}
+@media(max-width:940px){#tools .word:has(svg) span{display:none}#tools .word:has(svg){padding:0 6px}}

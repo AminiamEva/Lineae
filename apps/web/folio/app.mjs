@@ -9,10 +9,13 @@ import {sample,empty} from './sample.mjs';
 import {addImage,openFiles,saveFiles} from './files.mjs';
 import {pageSettings} from './settings.mjs';
 import {controls} from './controls.mjs';
+import {createFocus} from './focus.mjs';
+import {declarations} from './declarations.mjs';
 
 const $=id=>document.getElementById(id);
 const input=$('input'),paper=$('paper'),stack=$('stack');
 let zh=false,project,m,layout,cm,refresh,active,marks=false,pending=[],math=false,affinity=1,goal=null;
+let linked,freshInline,composition,editPrefix=false;
 let dirty=false,scheduled=0,toastTimer,composing=false;
 const t=(en,cn)=>zh?cn:en;
 function message(text){
@@ -30,7 +33,7 @@ function focusPaper(){
 }
 const formulas=createFormulas($('math'),{
   focus(node){
-    active=node;math=true;pending=[];
+    freshInline=null;active=node;math=true;pending=[];
     m.selection={anchor:node.bodyFrom,head:node.bodyTo};
     cm.sync(m.source,m.selection);paint();
   },
@@ -42,11 +45,22 @@ const formulas=createFormulas($('math'),{
   },
   preview(node,latex){
     if(active!==node||!math)return;
+    refresh.matrix(formulas.inArray);
     if(latex==null)return cm.sync(m.source,m.selection,false);
     const text=m.source.slice(0,node.bodyFrom)+latex+m.source.slice(node.bodyTo);
     cm.sync(text,{anchor:node.bodyFrom,head:node.bodyFrom+latex.length},false);
   },
-  resize:reflow,invalid:protectedText,
+  // ResizeObserver runs before paint. Place the active field and adjacent
+  // ink in the same frame, including a move to the next sheet.
+  resize(){if(math&&active)render();else reflow();},invalid:protectedText,
+  promote(node){
+    if(node!==freshInline||m.source.slice(node.bodyFrom,node.bodyTo).trim())return false;
+    freshInline=null;active=null;math=false;
+    // Replace the first insertion as one gesture without painting an empty frame.
+    m.history(false);
+    insertMath(true);
+    return true;
+  },
   commit(node,latex){
     if(!layout.objects.some(c=>c.atom===node))return;
     math=false;active=null;
@@ -58,21 +72,22 @@ const formulas=createFormulas($('math'),{
     select(caret(direction==='after'?current?.to??node.to:node.from));
   }
 });
-const metrics=typography((node,body)=>formulas.measure(node,body),()=>({project,source:m.source}),reflow);
+const metrics=typography(formulas.measure,()=>({project,source:m.source}),reflow);
 const engine=new Compositor(metrics),pages=surface(formulas,metrics);
 function render(reveal=false){
   if(!m)return;
-  formulas.begin();
+  if(composition)return paintComposition();
+  formulas.begin(m.source,m.change);
   layout=engine.layout(m.source,m.doc);
   paint(reveal);
 }
 function paint(reveal=false){
   clearProbe();
-  if(!layout||!refresh)return;
+  if(!layout||!refresh||composition)return;
   const {head}=m.selection;
   const {part,block,run}=inside(m.doc,head);
   const pos=locate(layout,head,affinity);
-  refresh({m,block,active,marks,pending,run,math});
+  refresh({m,block,active,marks,pending,run,math,inArray:formulas.inArray,linked:linked.enabled,cjk:metrics.cjkStyle});
   $('pages').textContent=t('Page ','页 ')+(1+Math.floor((pos?.line.y??0)/PITCH))+' / '+layout.pages;
   const [a,b]=bounds(m.selection);
   const kind=active?.type??(part?.type==='caption'?'caption':block?.type)??'source';
@@ -84,6 +99,7 @@ function paint(reveal=false){
   dirty=m.source!==project.source;
   document.title=(dirty?'• ':'')+project.name+' · Folio';
   pages.paint({layout,source:m.source,selection:m.selection,active,affinity,marks},reveal);
+  linked.update();
 }
 function select(selection,focus=true,scroll=true){
   if(focus)focusPaper();
@@ -122,13 +138,14 @@ function changed(edits,selection){
   else paint(true);
 }
 function load(data){
-  project=data;
+  project=data;freshInline=null;
   metrics.clear();math=false;active=null;pending=[];marks=false;
   $('name').value=project.name;
   m=new Manuscript(project.source);
   const para=m.doc.blocks.find(b=>b.type==='paragraph');
   if(para)m.selection=caret(para.bodyFrom);
   if(!cm)cm=sourceView($('source'),()=>m,changed);
+  linked??=createFocus({cm,paper,stack,read:()=>({m,layout,active,math,affinity,composing})});
   cm.sync(m.source,m.selection,false);
   cm.view.scrollDOM.scrollTop=0;
   paper.scrollTop=0;
@@ -200,21 +217,60 @@ function mode(name){
   else if(name==='paper')focusPaper();
   cm.view.requestMeasure();render(true);
 }
-function insertMath(display){
+function insertMath(display,command){
   const [a,b]=bounds(m.selection);
   const selected=m.source.slice(a,b);
+  const numbered=display==='numbered';
   if(/[\r\n$%&]/.test(selected))return protectedText();
   const text=display?'\\['+selected+'\\]':'$'+(selected||' ')+'$';
-  const op=insertObject(m,text,!display);
+  const body=numbered?'\\begin{equation}'+selected+'\\end{equation}':text;
+  const op=insertObject(m,body,!display);
   if(!op)return protectedText();
   transact(op);
   const node=layout.objects.find(c=>c.from===m.selection.head&&c.atom.type==='math')?.atom;
-  if(node)formulas.edit(node);
+  if(node){
+    formulas.edit(node);
+    freshInline=!display&&!selected?node:null;
+    if(command){
+      if(selected)formulas.command('selectAll');
+      formulas.run(command);
+    }
+  }
+}
+function openCommands(){
+  const actions={textbf:'bold',textit:'italic',underline:'underline',section:'section',
+    subsection:'subsection',subsubsection:'subsubsection',itemize:'itemize',enumerate:'enumerate',
+    tabular:'table',includegraphics:'image',equation:'numbered',displaymath:'display',math:'inline'};
+  const {macros}=declarations(m.source.slice(0,m.doc.from).split('\\begin{document}')[0]);
+  const revision=m.revision;
+  formulas.openPalette({
+    rect:()=>input.getBoundingClientRect(),macros,extra:Object.keys(actions),
+    literal:()=>type('\\'),
+    choose(name){
+      if(m.revision!==revision)return;
+      if(Object.hasOwn(actions,name))action(actions[name]);
+      else insertMath(false,name);
+    },
+  });
 }
 function action(key,value){
-  if(['fraction','matrix','root'].includes(key)){
-    formulas.insert({fraction:'\\frac{\\placeholder{}}{\\placeholder{}}',matrix:'\\begin{pmatrix}\\placeholder{}&\\placeholder{}\\\\\\placeholder{}&\\placeholder{}\\end{pmatrix}',root:'\\sqrt{\\placeholder{}}'}[key]);
+  if(key==='linked'){linked.toggle();paint();return;}
+  if(['zoom','in','out','fit'].includes(key)){
+    pages.setZoom(key==='fit'?0:key==='zoom'?value/100:pages.scale+(key==='in'?.1:-.1));
+    linked.update();
     return;
+  }
+  if(key==='cjk'){
+    if(metrics.setCjkStyle(value))render();
+    if(document.body.dataset.view!=='source')focusPaper();
+    return;
+  }
+  if(math){
+    if(key==='palette')return formulas.openPalette();
+    if(['undo','redo'].includes(key))return formulas.command(key);
+    if(['bold','italic','underline','fraction','root','matrix','cases','sum','int','prod',
+        'superscript','subscript','addRow','addColumn','removeRow','removeColumn'].includes(key))
+      return formulas.run(({fraction:'frac',root:'sqrt',matrix:'pmatrix'})[key]??key);
   }
   formulas.finish();math=false;
   if(['undo','redo'].includes(key))return history(key==='redo');
@@ -228,8 +284,6 @@ function action(key,value){
   }
   if(key==='settings')return settings();
   if(key==='marks'){marks=!marks;return paint();}
-  if(key==='zoom'||key==='in'||key==='out'||key==='fit')
-    return pages.setZoom(key==='fit'?0:key==='zoom'?value/100:pages.scale+(key==='in'?.1:-.1));
   if(document.body.dataset.view==='source')mode('split');
   if(key==='locate'){
     const [from,to]=bounds(m.selection);
@@ -247,6 +301,7 @@ function action(key,value){
     return transact(insertObject(m,tex,false,prefix.length));
   }
   if(['row','column','removeRow','removeColumn'].includes(key))return transact(tableAction(m,key));
+  if(key==='numbered')return insertMath('numbered');
   if(key==='inline'||key==='display')return insertMath(key==='display');
   if(['bold','italic','underline'].includes(key)){
     if(m.selection.anchor!==m.selection.head)return transact(format(m,key));
@@ -272,18 +327,19 @@ function settings(){
     const delta=edits.reduce((sum,e)=>sum+e.insert.length-e.to+e.from,0);
     return {edits,next:caret(Math.max(0,selection.head+delta))};
   };
-  for(const {id,label,unit,...attrs} of config.spec){
+  for(const {id,label,unit,automatic,...attrs} of config.spec){
+    const format=v=>(automatic&&v===attrs.min?automatic:v)+unit;
     const row=document.createElement('label'),input=document.createElement('input'),out=document.createElement('output');
     Object.assign(input,{type:'range',name:id,...attrs});
-    out.textContent=attrs.value+unit;
+    out.textContent=format(attrs.value);
     row.append(t(...label),input,out);
     form.append(row);
     input.oninput=()=>{
       draft[id]=+input.value;
-      out.textContent=input.value+unit;
+      out.textContent=format(+input.value);
       const alt=new Manuscript(projectState.source),op=draftEdit();
       alt.apply(op.edits,op.next);
-      formulas.begin();
+      formulas.begin(alt.source,alt.change);
       const preview=engine.layout(alt.source,alt.doc);
       pages.paint({layout:preview,source:alt.source,selection:op.next,active:null,marks});
       cm.sync(alt.source,op.next,false);
@@ -302,20 +358,53 @@ function settings(){
 }
 function type(text){
   if(!text)return;
-  if(text==='$'&&m.selection.head===m.selection.anchor)return insertMath(false);
   const change=textChange(m,layout,text,pending);
   pending=[];goal=null;
   transact(change,'type');
 }
-input.addEventListener('compositionstart',()=>{composing=true;input.classList.add('composing');});
+// Shape preedit text in the same paragraph as committed text. The hidden
+// textarea stays at its visual caret for the OS candidate window. The source
+// and history are untouched until the composition has actually finished.
+function paintComposition(){
+  const {draft,from}=composition;
+  formulas.begin(draft.source,draft.change);
+  const preview=engine.layout(draft.source,draft.doc);
+  pages.paint({layout:preview,source:draft.source,selection:draft.selection,
+    preedit:{from,to:draft.selection.head},active:null,marks},true);
+}
+input.addEventListener('compositionstart',()=>{
+  composing=true;
+  linked.update();
+});
+input.addEventListener('compositionupdate',e=>{
+  const operation=e.data&&textChange(m,layout,e.data,pending);
+  if(!operation?.edits){
+    composition=null;render();return;
+  }
+  const draft=new Manuscript(m.source);
+  draft.apply(operation.edits,operation.next);
+  composition={draft,from:operation.edits[0].from};
+  paintComposition();
+});
 input.addEventListener('compositionend',e=>{
-  composing=false;input.classList.remove('composing');
-  type(e.data);input.value='';
+  composition=null;composing=false;input.value='';
+  if(e.data){
+    const change=textChange(m,layout,e.data,pending);
+    goal=null;pending=[];
+    if(change)transact(change);
+    else{render();protectedText();}
+  }else render();
+  linked.update();
 });
 input.oninput=e=>{
   if(e.inputType==='insertFromComposition'){input.value='';return;}
   if(composing||e.isComposing)return;
   const value=input.value;input.value='';
+  if(e.inputType==='insertText'){
+    if(value==='#'||value==='$')return insertMath(false);
+    if(value==='##'||value==='$$')return insertMath(true);
+    if(value==='\\')return openCommands();
+  }
   if(value)type(value);
 };
 input.onbeforeinput=e=>{
@@ -326,10 +415,37 @@ input.onbeforeinput=e=>{
   }
   if(['insertParagraph','insertLineBreak'].includes(kind)){e.preventDefault();transact(split(m));}
 };
+input.addEventListener('blur',()=>{editPrefix=false;});
 input.onkeydown=e=>{
-  if(composing||e.isComposing||e.keyCode===229)return;
+  if(composing||e.isComposing||e.keyCode===229||e.defaultPrevented||formulas.paletteOpen)return;
   const mod=e.ctrlKey||e.metaKey,key=e.key;
   const [a,b]=bounds(m.selection);
+  if(editPrefix&&!['Control','Meta','Alt','Shift'].includes(key)){
+    editPrefix=false;
+    if(e.code==='KeyE'){
+      e.preventDefault();
+      const match=layout.objects.find(c=>c.atom.type==='math'&&
+        (a===b?(c.to===a||c.from===a):c.from===a&&c.to===b));
+      if(match)return formulas.edit(match.atom,match.to===b);
+      return;
+    }
+    if(e.code==='KeyC'&&e.shiftKey&&!mod){
+      e.preventDefault();
+      return insertMath(false,'cases');
+    }
+  }
+  if(mod&&!e.altKey&&e.code==='KeyE'){
+    e.preventDefault();editPrefix=true;return;
+  }
+  if(!mod&&!e.altKey&&(key==='#'||key==='$'||key==='\\')){
+    e.preventDefault();
+    if(key==='\\')return openCommands();
+    return insertMath(false);
+  }
+  if(mod&&key.toLowerCase()==='f'){
+    e.preventDefault();
+    return insertMath(e.altKey?'numbered':!e.shiftKey);
+  }
   if(mod&&key.toLowerCase()==='a'){
     e.preventDefault();select({anchor:m.doc.from,head:m.doc.to});return;
   }
@@ -352,6 +468,11 @@ input.onkeydown=e=>{
   }
   if(key==='Backspace'||key==='Delete'){
     e.preventDefault();
+    if(a===b){
+      const adjacent=layout.objects.find(c=>(key==='Backspace'?c.to:c.from)===a);
+      if(adjacent&&['image','math'].includes(adjacent.atom.type))
+        return select({anchor:adjacent.from,head:adjacent.to});
+    }
     if(active?.type==='image'||active?.type==='math')transact(textChange(m,layout,''));
     else{
       const op=remove(m,layout,key==='Backspace');
@@ -367,6 +488,11 @@ input.onkeydown=e=>{
     if(key==='ArrowUp'||key==='ArrowDown')goal??=at.x;
     else goal=null;
     let pos=navigate(m,layout,at,key,goal);
+    if(!mod&&!e.shiftKey&&a===b&&key.startsWith('Arrow')){
+      const adjacent=layout.objects.find(c=>c.atom.type==='math'&&
+        (left?c.to===a:right?c.from===a:c.atom!==active&&c.atom.display&&pos!==a&&(c.from===pos||c.to===pos)));
+      if(adjacent)return formulas.edit(adjacent.atom,left||key==='ArrowUp');
+    }
     if(!e.shiftKey&&a!==b&&(left||right))pos=left?a:b;
     else if(mod&&(key==='Home'||key==='End'))pos=key==='Home'?layout.lines[0].stops[0].pos:layout.lines.at(-1).stops.at(-1).pos;
     else if(mod&&(left||right)){
@@ -407,8 +533,9 @@ input.onpaste=e=>{
   type(e.clipboardData.getData('text/plain'));
 };
 document.addEventListener('keydown',e=>{
-  if(!(e.metaKey||e.ctrlKey)||e.isComposing)return;
+  if(!(e.metaKey||e.ctrlKey)||e.isComposing||formulas.paletteOpen||e.defaultPrevented)return;
   const key=e.key.toLowerCase();
+  if(math&&e.shiftKey&&key==='s')return;
   if(key==='s'){e.preventDefault();save(e.shiftKey||project.assets.size>0);}
   if(key==='o'){e.preventDefault();action('open');}
   if((key==='z'||key==='y')&&(e.target===input||cm.view.contentDOM.contains(e.target))){
@@ -440,7 +567,7 @@ stack.addEventListener('pointermove',e=>{
   if(y<found.line.y||y>=found.line.y+found.line.height)return clearProbe();
   Object.assign(highlight.style,{left:(e.clientX+(c.x-x)*r)+'px',top:(e.clientY+(c.y-y)*r)+'px',
     width:c.width*r+'px',height:c.height*r+'px'});
-  const glyph=c.atom?.type??(c.gid?'GID '+c.gid:t('System font','系统字体'));
+  const glyph=c.atom?.type??(c.gid?'GID '+c.gid:t('Font fallback','字体绘制'));
   const value=m.source.slice(c.from,Math.min(c.to,c.from+36)).replace(/[\r\n]+/g,' ');
   details.textContent='['+c.from+', '+c.to+')  '+JSON.stringify(value)+(c.to-c.from>36?'…':'')+
     '\n'+glyph+'   x '+c.x.toFixed(1)+'   '+t('baseline ','基线 ')+found.line.base.toFixed(1)+'   w '+c.width.toFixed(1);
@@ -525,7 +652,7 @@ $('handle').onpointerdown=e=>{
     const preview=saved.slice(0,edit.from)+edit.insert+saved.slice(edit.to);
     last=op;
     const alt=new Manuscript(preview);
-    formulas.begin();layout=engine.layout(preview,alt.doc);
+    formulas.begin(preview);layout=engine.layout(preview,alt.doc);
     active=layout.objects.find(c=>c.from===from)?.atom;
     pages.paint({layout,source:preview,selection:caret(from),active,affinity,marks});
     cm.sync(preview,caret(from),false);
@@ -562,7 +689,14 @@ $('math').addEventListener('focusout',()=>queueMicrotask(()=>{
 }));
 refresh=controls(action,t);
 new ResizeObserver(()=>{if(m)paint();}).observe(paper);
-sample().then(data=>{
+// Canvas measurements persist across edits. Resolve bundled faces before
+// measuring so the first keystroke cannot swap the font under a caret.
+const ready=Promise.all([...document.fonts].filter(face=>
+  /^(FandolSong|Lineae |Latin Modern Roman |KaTeX_)/.test(face.family.replaceAll('"',''))
+).map(face=>face.load())).catch(()=>{
+  message(t('A preview font could not be loaded.','预览字体加载失败。'));
+});
+Promise.all([sample(),ready]).then(([data])=>{
   load(data);
   if(innerWidth<720)mode('paper');
   if(new URLSearchParams(location.search).has('inspect')){

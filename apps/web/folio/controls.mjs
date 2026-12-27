@@ -1,4 +1,9 @@
 const icons={
+  linked:'M8 4H4V10M16 4H20V10M8 20H4V14M16 20H20V14M8 12H16M11 9L8 12L11 15M13 9L16 12L13 15',
+  fraction:'M5 12H19M10 4H14V8H10ZM10 16H14V20H10Z',
+  matrix:'M7 4H4V20H7M17 4H20V20H17M9 8H10V10H9ZM14 8H15V10H14ZM9 14H10V16H9ZM14 14H15V16H14Z',
+  root:'M2 12H5L9 19L13 5H22M16 11H20V15H16Z',
+  palette:'M4 5L10 19M13 6H21M14 12H21M16 18H21',
   settings:'M3 6H8M12 6H21M3 12H14M18 12H21M3 18H5M9 18H21M12 6A2 2 0 1 1 8 6A2 2 0 1 1 12 6M18 12A2 2 0 1 1 14 12A2 2 0 1 1 18 12M9 18A2 2 0 1 1 5 18A2 2 0 1 1 9 18',
   new:'M5 3H14L19 8V21H5ZM14 3V8H19M9 14H15M12 11V17',
   open:'M3 18V5H10L12 8H20V11M3 19L6 11H22L19 19Z',
@@ -15,6 +20,10 @@ const icons={
   align:'M4 5H20M4 10H16M4 15H20M4 20H13'
 };
 const labels={
+  linked:['Highlight matching elements','同步框选纸面和源码'],palette:['Commands  (\\)','命令列表  (\\)'],
+  cjk:['Chinese typeface (preview)','中文字体（预览）'],superscript:['Superscript','上标'],subscript:['Subscript','下标'],
+  int:['Integral','积分'],sum:['Sum','求和'],prod:['Product','连乘'],cases:['Cases','分段函数'],
+  addRow:['+ Row','+ 行'],addColumn:['+ Column','+ 列'],
   settings:['Page settings','页面设置'],new:['New document','新建文档'],open:['Open TeX, ZIP or TeX with images','打开 TeX、ZIP 或同时选择 TeX 与图片'],
   tex:['Save .tex','保存 .tex'],zip:['Save project','保存工程'],paper:['Paper','纸面'],source:['Source','源码'],split:['Split','分栏'],
   undo:['Undo','撤销'],redo:['Redo','重做'],paragraph:['Normal text','正文'],section:['Heading 1','标题 1'],subsection:['Heading 2','标题 2'],subsubsection:['Heading 3','标题 3'],
@@ -24,7 +33,7 @@ const labels={
   replace:['Replace image','替换图片'],remove:['Delete','删除'],fraction:['Fraction','分数'],root:['Square root','根式'],matrix:['Matrix','矩阵'],
   locate:['Show on paper','定位到纸面'],out:['Zoom out','缩小'],in:['Zoom in','放大'],fit:['Fit page width','适应页宽'],language:['中文','English'],
 };
-const symbols={bold:'B',italic:'I',underline:'U',inline:'𝑓𝑥',marks:'¶',root:'√',fraction:'ᵃ⁄ᵦ',matrix:'[⋮]',out:'−',in:'+'};
+const symbols={bold:'B',italic:'I',underline:'U',inline:'𝑓𝑥',marks:'¶',superscript:'x²',subscript:'x₂',int:'∫',sum:'∑',prod:'∏',cases:'{⋮',out:'−',in:'+'};
 const $=id=>document.getElementById(id);
 export function controls(action,t){
   const groups=['files','switch','exports','zoom','tools','codebuttons'];
@@ -34,7 +43,7 @@ export function controls(action,t){
     const b=document.createElement('button');
     b.type='button';b.dataset.action=key;
     const name=t(...labels[key]);
-    b.title=name;b.setAttribute('aria-label',name);
+    b.title=name+({inline:'  (#)',display:'  (##)'}[key]??'');b.setAttribute('aria-label',name);
     if(icons[key])b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.65"><path d="'+icons[key]+'"/></svg>';
     if(symbols[key]){b.textContent=symbols[key];b.className='symbol';}
     else if(show||!icons[key]){
@@ -56,7 +65,14 @@ export function controls(action,t){
   for(const kind of ['paragraph','section','subsection','subsubsection'])
     style.add(new Option(t(...labels[kind]),kind));
   style.onchange=()=>action(style.value);
-  group().append(style);
+  const styles=group();
+  styles.append(style);
+  const chinese=document.createElement('select');
+  chinese.id='chinese';chinese.title=t(...labels.cjk);chinese.setAttribute('aria-label',chinese.title);
+  for(const [key,en,cn] of [['song','宋 Song','宋体'],['kai','楷 Kai','楷体'],['xing','行 Xing','行楷'],['hei','黑 Hei','黑体']])
+    chinese.add(new Option(t(en,cn),key));
+  chinese.onchange=()=>action('cjk',chinese.value);
+  styles.append(chinese);
   g=group();
   for(const k of ['bold','italic','underline'])add(g,k);
   g=group();
@@ -66,27 +82,38 @@ export function controls(action,t){
   for(const k of ['table','image','inline','display'])add(normal,k,true);
   const context=group();
   add($('codebuttons'),'locate');
+  add($('zoom'),'linked');
   add($('zoom'),'language');add($('zoom'),'out');
   const level=document.createElement('input');
   level.type='range';level.min=45;level.max=200;level.id='level';level.setAttribute('aria-label',t('Zoom','缩放'));
   level.oninput=()=>action('zoom',+level.value);
   $('zoom').append(level);add($('zoom'),'in');add($('zoom'),'fit').id='ratio';
   let previous;
-  return ({m,block,active,math,marks,pending,run})=>{
+  function refresh({m,block,active,math,marks,pending,run,linked,cjk,inArray}){
     const state=math?'math':active?.type==='image'?'image':block?.type==='table'?'table':'';
     if(previous!==state){
       context.replaceChildren();
-      for(const key of ({math:['fraction','root','matrix'],table:['row','column','removeRow','removeColumn','inline'],image:['replace','remove']}[state]??[]))add(context,key);
+      styles.style.display=math?'none':'flex';
+      for(const key of ['itemize','enumerate','settings','marks'])buttons.get(key).hidden=math;
+      for(const key of ({math:['palette','fraction','root','superscript','subscript','int','sum','prod','matrix','cases','addRow','addColumn','removeRow','removeColumn'],table:['row','column','removeRow','removeColumn','inline'],image:['replace','remove']}[state]??[]))add(context,key);
       normal.style.display=state?'none':'flex';
       previous=state;
     }
+    if(math)refresh.matrix(inArray);
     style.value=block?.type==='heading'?['section','section','subsection','subsubsection'][block.level]:'paragraph';
-    buttons.get('undo').disabled=!m.undo.length;
-    buttons.get('redo').disabled=!m.redo.length;
+    chinese.value=cjk||'song';
+    buttons.get('linked').setAttribute('aria-pressed',String(linked));
+    buttons.get('undo').disabled=!math&&!m.undo.length;
+    buttons.get('redo').disabled=!math&&!m.redo.length;
     for(const key of ['bold','italic','underline','itemize','enumerate','paper','split','source','marks']){
       const on=pending.includes(key)||run?.marks?.includes(key)||document.body.dataset.view===key||
         block?.type==='list'&&(block.ordered?'enumerate':'itemize')===key||key==='marks'&&marks;
       buttons.get(key).setAttribute('aria-pressed',Boolean(on));
     }
+  }
+  refresh.matrix=visible=>{
+    if(previous!=='math')return;
+    for(const key of ['addRow','addColumn','removeRow','removeColumn'])buttons.get(key).hidden=!visible;
   };
+  return refresh;
 }

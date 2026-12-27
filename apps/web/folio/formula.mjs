@@ -1,5 +1,8 @@
+import {retainFields} from './rebase.mjs';
+import {createPalette} from './math-palette.mjs';
+import {mathKey,runMath,arrayAt,markMath,finishScript} from './math-commands.mjs';
 import {group,trivia} from '../latex/tblr.mjs';
-import {createFormulaField,installMathFieldStyle} from '../src/editor/math-field-style.js';
+import {createFormulaField,installMathFieldStyle,setFormulaProfile} from '../src/editor/math-field-style.js';
 import {containedMathEdit,mathSourceComments} from '../src/editor/math-align.mjs';
 import {withoutPlaceholders} from '../latex/math-delimiters.mjs';
 
@@ -32,6 +35,7 @@ function makeField(latex,display,macros){
     });
     declared.set(field,macros);
   }
+  if(!macros?.bm&&/\\mathbf\b/.test(latex)&&!/\\bm\b/.test(latex))useMathbf.add(field);
   field.value=latex;
   return field;
 }
@@ -40,6 +44,7 @@ function makeField(latex,display,macros){
 // its editable expansion. Read each live argument by ownership, never by
 // matching the rendered text. Only declarations.mjs' reversible shapes enter.
 const declared=new WeakMap();
+const useMathbf=new WeakSet();
 const fonts={
   boldsymbol:[null,'bold'],mathbb:['double-struck'],mathcal:['calligraphic'],
   mathfrak:['fraktur'],mathscr:['script'],mathsf:['sans-serif','up'],
@@ -58,19 +63,6 @@ function argumentOwner(atom,def){
     return atom.body.length===2&&wrapper.command==='\\cancel'?wrapper:null;
   }
   return fonts[def.slice(1,-4)]?atom:null;
-}
-
-function selectedArgument(field){
-  if(!declared.has(field)||field.selection.ranges.length!==1)return false;
-  const [a,b]=field.selection.ranges[0];
-  if(a===b)return false;
-  const model=field._mathfield.model;
-  const first=model.at(a),parent=first.parent;
-  if(first.type!=='first'||parent?.body?.at(-1)!==model.at(b))return false;
-  const atom=parent.type==='macro'?parent:parent.parent;
-  if(atom?.type!=='macro')return false;
-  const macro=declared.get(field)[atom.command.slice(1)];
-  return macro?.args===1&&argumentOwner(atom,macro.def)===parent;
 }
 
 // Synchronous serialization only. Restore the model before any event,
@@ -113,7 +105,12 @@ function authored(field,read){
 // Compare canonical values on both sides of an edit, as in the main editor.
 function normalized(field){
   field._mathfield.model.root.verbatimLatex=undefined;
-  return authored(field,()=>withoutPlaceholders(field.value));
+  return authored(field,()=>{
+    // MathLive spells a bold run containing a symbol as \bm even when the
+    // user chose \mathbf. Keep that command independent of the bm package.
+    const text=withoutPlaceholders(field.value);
+    return useMathbf.has(field)?text.replace(/\\bm(?=\{)/g,'\\mathbf'):text;
+  });
 }
 
 function editedBody(host,entry,current=normalized(entry.field)){
@@ -258,11 +255,32 @@ function metrics(field){
   return {width,height,ascent};
 }
 
-export function createFormulas(host,{commit,resize,focus,leave,invalid,selection,preview}){
+export function createFormulas(host,{commit,resize,focus,leave,invalid,selection,preview,promote}){
   MathfieldElement.fontsDirectory=location.protocol==='file:'?null:new URL('../vendor/mathlive/fonts/',document.baseURI).href;
   MathfieldElement.soundsDirectory=null;
   const entries=new Map();
+  const palette=createPalette();
   let active=null;
+  const markers=new MutationObserver(()=>{if(active)markMath(active.field);});
+  function run(name){
+    if(!active)return false;
+    const entry=active,{field,node}=entry;
+    if((name==='bold'||name==='mathbf')&&!node.macros?.bm&&!/\\bm\b/.test(field.value))useMathbf.add(field);
+    const read=(a,b)=>authored(field,()=>a===b?'':field.getValue(a,b));
+    const done=runMath(entry,name,node.macros,read);
+    notify(entry);
+    return done;
+  }
+  function openPalette(options){
+    if(options)return palette.open(options);
+    if(!active)return false;
+    const entry=active,{field,node}=entry;
+    return palette.open({
+      rect:()=>active===entry&&(field.shadowRoot.querySelector('.ML__caret,.ML__text-caret,.ML__selection')??field).getBoundingClientRect(),
+      macros:node.macros,
+      choose:name=>{if(active===entry)run(name);},
+    });
+  }
   const observer=new ResizeObserver(changes=>{
     let changed=false;
     for(const {target} of changes){
@@ -320,9 +338,13 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
   function finish(cancel=false){
     if(!active)return;
     const entry=active;
+    palette.close();
+    markers.disconnect();
     active=null;
     const {node,field,latex}=entry;
     const next=cancel?latex:editedBody(host,entry);
+    field.removeAttribute('data-lineae-editing');
+    field.removeAttribute('data-empty-matrix-cell');
     releaseInput(field);
     if(next===null||cancel){
       preview?.(node,null);
@@ -335,24 +357,12 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       // inline object. Use TeX's invisible space between those delimiters.
       const empty=!node.display&&node.bodyFrom===node.from+1?' ':'';
       const value=next||empty;
-      // When clicking a later formula, the outgoing blur commits before the
-      // new pointer target receives focus. Retain the target's DOM through
-      // this known body splice. ensure() still requires matching new source.
-      const delta=value.length-latex.length;
-      if(delta){
-        const later=[...entries].filter(([from])=>from>node.from);
-        for(const [from] of later)entries.delete(from);
-        for(const [from,item] of later){
-          item.field.dataset.from=from+delta;
-          entries.set(from+delta,item);
-        }
-      }
       commit(node,value);
     }else if(entry.draft!=null)preview?.(node,null);
   }
 
   function remove(entry){
-    if(entry===active)active=null;
+    if(entry===active){palette.close();markers.disconnect();active=null;}
     observer.unobserve(entry.field);
     entry.field.remove();
     entries.delete(Number(entry.field.dataset.from));
@@ -373,7 +383,7 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
     field.toggleAttribute('data-empty',!latex.trim());
     entry={node,latex,field,placed:false};
     entries.set(node.from,entry);
-    field.addEventListener('mount',()=>installMathFieldStyle(field,{matchLineHeight:true}));
+    field.addEventListener('mount',()=>installMathFieldStyle(field,{matchLineHeight:true,profileOwner:host}));
     // MathLive schedules keyboard focus later than its pointer selection.
     // Attach the sink in this event turn so a fast first keystroke is not lost.
     field.addEventListener('pointerdown',event=>{
@@ -385,6 +395,10 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       active=entry;
       entry.initial=normalized(field);
       entry.typed=false;
+      entry.arrow=entry.script=null;entry.prefix=entry.literalFence=false;
+      field.setAttribute('data-lineae-editing','');
+      markers.observe(field.shadowRoot,{subtree:true,childList:true});
+      markMath(field);
       entry.hasMacro=declared.has(field)&&field._mathfield.model.root.children.some(
         atom=>atom.type==='macro'&&entry.node.macros[atom.command.slice(1)]);
       entry.shown=null;
@@ -393,7 +407,12 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       notify(entry);
     });
     field.addEventListener('blur',()=>{if(active===entry)finish();});
-    field.addEventListener('selection-change',()=>notify(entry));
+    field.addEventListener('selection-change',()=>{
+      // Input notifications can lag several keys. A single-key script is
+      // complete as soon as its first atom exists, before the next keydown.
+      if(entry.script)queueMicrotask(()=>{if(active===entry)finishScript(entry);});
+      notify(entry);
+    });
     field.addEventListener('input',()=>{
       entry.typed=true;
       field.toggleAttribute('data-empty',!field.value.trim());
@@ -405,14 +424,33 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       finish(cancel);
       leave(original,direction);
     }
+    function upgrade(key){
+      const node=entry.node;
+      finish(true);
+      if(promote(node)===false&&field.isConnected){
+        field.focus();focusInput(field);
+        field.insert('\\'+key,{format:'latex',selectionMode:'after'});
+      }
+    }
+    function fresh(){return promote&&active===entry&&!entry.node.display&&!entry.typed&&!entry.latex.trim();}
+    field.addEventListener('beforeinput',event=>{
+      if(event.isComposing||event.inputType!=='insertText'||palette.visible)return;
+      if(event.data==='\\'||(event.data==='#'||event.data==='$')&&fresh()){
+        event.preventDefault();event.stopImmediatePropagation();
+        if(event.data!=='\\')upgrade(event.data);
+        else openPalette();
+      }
+    },true);
+    field.addEventListener('compositionstart',()=>{entry.fresh=fresh();},true);
+    field.addEventListener('compositionend',event=>{
+      if(entry.fresh&&(event.data==='#'||event.data==='$'))queueMicrotask(()=>{if(active===entry)upgrade(event.data);});
+      entry.fresh=false;
+    },true);
     field.addEventListener('keydown',event=>{
-      if(event.isComposing||field.mode==='latex')return;
-      // MathLive promotes deletion of a fully selected branch to deletion
-      // of its owner. Replacing the argument with empty LaTeX keeps the call.
-      if((event.key==='Backspace'||event.key==='Delete')&&selectedArgument(field)){
+      if(event.isComposing||event.keyCode===229||field.mode==='latex'||event.getModifierState?.('AltGraph'))return;
+      if(mathKey(entry,event,{run,open:openPalette,exit,promote:fresh()&&upgrade})){
         event.preventDefault();
-        event.stopPropagation();
-        field.insert('',{format:'latex',selectionMode:'after'});
+        event.stopImmediatePropagation();
         notify(entry);
         return;
       }
@@ -433,9 +471,16 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
   }
 
   return {
-    begin(){for(const entry of entries.values())entry.placed=false;},
-    measure(node,latex){
+    begin:retainFields(entries,remove),
+    measure(node,latex,px,pt){
+      // Share the application's Computer Modern rules and script registers.
+      // Display style changes operators and limits, not the surrounding em.
+      if(pt&&Number(host.dataset.mathSize)!==pt)setFormulaProfile(host,'xelatex',pt);
       const entry=ensure(node,latex);
+      if(px&&(entry.px!==px||entry.pt!==pt)){
+        entry.field.style.fontSize=px+'px';
+        entry.px=px;entry.pt=pt;entry.size=null;
+      }
       return entry.size??=metrics(entry.field);
     },
     place(node,latex,x,y,selected){
@@ -466,6 +511,17 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       field.selection={ranges:[range||[0,field.lastOffset]],direction:from>to?'backward':'forward'};
       return true;
     },
+    openPalette,run,
+    get inArray(){return Boolean(active&&arrayAt(active.field));},
+    get paletteOpen(){return palette.visible;},
+    closePalette:palette.close,
+    command(name){
+      if(!active)return false;
+      const entry=active;
+      const applied=entry.field.executeCommand(name);
+      notify(entry);
+      return applied;
+    },
     insert(latex){
       if(!active)return false;
       active.field.insert(latex,{format:'latex',selectionMode:'placeholder'});
@@ -473,6 +529,7 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
     },
     finish(){finish();},
     destroy(){
+      palette.destroy();
       observer.disconnect();
       for(const entry of entries.values())remove(entry);
     },

@@ -37,5 +37,8 @@ export function declarations(preamble){
     }else if(constant.test(body))macros[name]={args:0,def:body,captureSelection:true};
   }
   previous=preamble;
-  return profile={styles,macros};
+  // Plain metadata (a title, a margin or a comment) cannot change how
+  // existing math is read. Preserve the dictionary identity in that case.
+  const same=profile&&JSON.stringify(macros)===JSON.stringify(profile.macros);
+  return profile={styles,macros:same?profile.macros:macros};
 }

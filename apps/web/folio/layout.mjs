@@ -1,11 +1,45 @@
+import {containsCjk,isCjk,isOpening,isFullWidthPunctuation} from '../src/typesetting/cjk-characters.mjs';
+import {punctuationBreakRules} from '../src/typesetting/cjk-punctuation.mjs';
+import {namedFontSizes} from '../latex/typeset-layout.mjs';
+
+const pxPerPt=96/72.27;
 // All positions are UTF-16 offsets in the original file. Only local shape
 // data are cached. Ownership and page coordinates are assigned on each pass.
 export const W=800, H=1100, GAP=24, PITCH=H+GAP;
 const segmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
-const cjk=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}，。！？：；、（）“”《》]/u;
-const opening=/[（【《「『“‘(]$/, closing=/^[，。！？：；、）》】」』”’.,!;:?)]/;
-const breakable=(a,b)=>!b||a.hard||(!opening.test(a.text)&&!closing.test(b.text)&&
-  (a.atom||b.atom||/[\s\-–—/]/.test(a.text)||cjk.test(a.text)||cjk.test(b.text)));
+// Classify punctuation once at each candidate boundary. Break a long Latin
+// word before orphaning a closing mark or splitting an ellipsis / dash pair.
+function penaltyAt(a,b){
+  if(!b||a.hard)return 0;
+  const left=a.text,right=b.text;
+  if(a.ideograph&&b.ideograph)return 0;
+  if(left.charCodeAt(0)<128&&right.charCodeAt(0)<128){
+    if(left==='('||left==='['||/^[,.;!?:)\]\n]/.test(right))return 10000;
+    return /[\s\-/]/.test(left)?0:12;
+  }
+  if(right==='\n'||left==='\u00a0'||right==='\u00a0'||isOpening(left)||
+      punctuationBreakRules(right,{previous:left}).noBreakBefore)return 10000;
+  return a.kind||b.kind||a.atom||b.atom||/[\s\-–—/]/.test(left)||
+    isCjk(left)||isCjk(right)||isFullWidthPunctuation(left)||isFullWidthPunctuation(right)?0:12;
+}
+const western=c=>c.kind==='math'||/^[\p{Script=Latin}0-9]/u.test(c.text);
+function spacing(left,right,size,metrics){
+  if(!left)return 0;
+  if(left.ideograph||right.ideograph){
+    if(left.ideograph&&right.ideograph)return 0;
+    if(left.text==='\u3000'||right.text==='\u3000')return 0;
+    return western(left.ideograph?right:left)?size/3:0;
+  }
+  // Compress adjacent punctuation only within its measured side bearings.
+  // Keep the selectable boxes disjoint, including in very narrow cells.
+  if((left.after||right.before)&&isFullWidthPunctuation(left.text)&&isFullWidthPunctuation(right.text)){
+    const tail=left.after||0,head=Math.min(right.before||0,Math.max(0,size*.5-tail));
+    left.width-=tail;
+    right.width-=head;
+    if(head)right.shiftX=-head;
+  }
+  return left.kind||right.kind?0:metrics.pair(left,right);
+}
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
 // Minimize raggedness across the paragraph. Only feasible preceding lines
@@ -13,7 +47,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function breaks(items,width){
   const n=items.length,cost=new Float64Array(n+1),prev=new Int32Array(n+1);
   for(let end=1;end<=n;end++){
-    const penalty=breakable(items[end-1],items[end])?0:12;
+    const penalty=penaltyAt(items[end-1],items[end]);
     cost[end]=Infinity;
     let used=0;
     for(let j=end-1;j>=0;j--){
@@ -35,9 +69,8 @@ export function imageWidth(value,width){
   if(!match)return width*.65;
   return clamp(+(match[1]||1)*({cm:96/2.54,mm:96/25.4,pt:96/72.27,in:96,px:1}[match[2]]??width),12,width);
 }
-// Cached rows use paragraph-local coordinates. Materialize absolute positions
-// only for visible, hit-tested or edited lines. An object retains its own
-// absolute range and is never reused across document revisions.
+// Cached rows never contain a source node. Their offsets are local to the
+// paragraph or block. On demand each line binds its atoms to this revision.
 class Line{
   constructor(part,row){
     this.part=part;
@@ -45,14 +78,15 @@ class Line{
     this.width=row.width;
     this.height=row.height;
     this.ascent=row.ascent;
-    const first=row.cells[0],last=row.cells.at(-1);
-    this.from=first?first.from+(first.atom?0:part.bodyFrom):part.bodyFrom;
-    this.to=last?last.to+(last.atom?0:part.bodyFrom):part.bodyFrom;
+    this.origin=part.runs?part.bodyFrom:part.from;
+    this.from=this.origin+(row.cells[0]?.from??0);
+    this.to=this.origin+(row.cells.at(-1)?.to??0);
   }
   get cells(){
     return this.absolute??=this.row.cells.map(c=>{
-      const delta=c.atom?0:this.part.bodyFrom;
-      return {...c,from:c.from+delta,to:c.to+delta,x:this.x+c.x,y:this.base-c.ascent};
+      const cell={...c,from:c.from+this.origin,to:c.to+this.origin,x:this.x+c.x,y:this.base-c.ascent};
+      if(c.kind)cell.atom=this.part.runs?.[c.runIndex]??this.part;
+      return cell;
     });
   }
   get stops(){
@@ -74,7 +108,7 @@ export class Compositor{
   }
   layout(source,doc){
     const metrics=this.metrics,cache=new Map(),lines=[],frames=[],objects=[],rules=[],areas=[];
-    let y=0,page=0,shaped=0,reused=0;
+    let y=0,page=0,shaped=0,reused=0,equation=0;
     const preamble=source.slice(0,doc.from).replace(/%[^\r\n]*/g,'');
     const setting=/\\(?:usepackage\[|geometry\{)[^\]\}]*?\bmargin\s*=\s*(\d*\.?\d+)\s*(cm|mm|pt|in)/.exec(preamble);
     const left=setting?clamp(imageWidth(setting[1]+setting[2],W),42,200):94;
@@ -83,61 +117,84 @@ export class Compositor{
     const fit=h=>{
       if(y+h>page*PITCH+H-top&&y>page*PITCH+top+.1)y=++page*PITCH+top;
     };
-    const spread=clamp(+(preamble.match(/\\linespread\{(\d*\.?\d+)\}/)?.[1]??1),.8,3);
-    const fontSize=+(preamble.match(/\\documentclass\[[^\]]*?\b(10|11|12)pt/)?.[1]||11)*1.64;
-    function atom(node,available){
-      const body=source.slice(node.bodyFrom,node.bodyTo);
+    if(this.preamble!==preamble){
+      this.sizes=namedFontSizes(preamble);
+      this.preamble=preamble;
+    }
+    const sizes=this.sizes,fontSize=sizes.normalsize*pxPerPt;
+    const mathClass=sizes.normalsize===10.95?11:sizes.normalsize;
+    function atom(node,available,origin,runIndex,size=fontSize){
       let dim;
-      if(node.type==='math')dim=metrics.math(node,body);
-      else if(node.type==='image'){
-        const ratio=metrics.image(node.path)||.48;
+      if(node.type==='math'){
+        const {width,height,ascent}=metrics.math(node,source.slice(node.bodyFrom,node.bodyTo),size,mathClass);
+        dim={width,height,ascent};
+      }else if(node.type==='image'){
+        const loaded=metrics.image(node.path),ratio=loaded||.48;
         const w=Math.min(imageWidth(node.width,available),(H-2*top-12)/ratio);
-        dim={width:w,height:w*ratio,ascent:w*ratio};
+        dim={width:w,height:w*ratio,ascent:w*ratio,imageVersion:metrics.imageVersion?.(node.path)??(loaded?1:0)};
       }else{
         const label=source.slice(node.from,node.to).replace(/\s+/g,' ');
         const size=Math.min(available,metrics.raw(label)+14);
         dim={width:size,height:24,ascent:18,label};
       }
-      return {...dim,text:'',atom:node,from:node.from,to:node.to,kern:0};
+      return {...dim,text:'',kind:node.type,runIndex,from:node.from-origin,to:node.to-origin,kern:0};
     }
-    const compose=(part,w,size,bold=false)=>{
-      const runs=part.runs||[],hasObject=runs.some(run=>run.type!=='text');
-      const key=!hasObject&&JSON.stringify([w,size,spread,bold,source.slice(part.bodyFrom,part.bodyTo),
-        runs.filter(r=>r.marks?.length).map(r=>[r.from-part.bodyFrom,r.to-part.bodyFrom,r.marks])]);
-      let shapedPart=key&&this.cache.get(key);
+    const compose=(part,w,name='normalsize',bold=false)=>{
+      const size=sizes[name]*pxPerPt,leading=sizes.baselines[name]*pxPerPt;
+      // Measure live fields every pass, including cache hits. Only their
+      // dimensions, relative ranges and indices can affect cached geometry.
+      const runs=part.runs,objects=[],styles=[];
+      const text=source.slice(part.bodyFrom,part.bodyTo);
+      const chinese=/[^\x00-\x7F]/.test(text)&&(containsCjk(text)||/[\u3000-\u303f\uff01-\uff60]/.test(text));
+      for(const [index,run] of runs.entries()){
+        if(run.type!=='text')objects.push(atom(run,w,part.bodyFrom,index,size));
+        if(run.marks?.length)styles.push([run.from-part.bodyFrom,run.to-part.bodyFrom,run.marks]);
+      }
+      const key=JSON.stringify([w,size,leading,bold,chinese&&metrics.cjkStyle,text,styles,objects]);
+      let shapedPart=cache.get(key)??this.cache.get(key);
       if(shapedPart)reused++;
       else{
         shaped++;
         const items=[];
+        let index=0;
         for(const run of runs){
-          if(run.type!=='text'){items.push(atom(run,w));continue;}
+          if(run.type!=='text'){
+            const item=objects[index++];
+            item.kern=spacing(items.at(-1),item,size,metrics);
+            items.push(item);
+            continue;
+          }
           const marks=run.marks??[];
           const style=marks.includes('mono')?5:marks.includes('sans')?4:marks.includes('smallcaps')?6:(bold||marks.includes('bold')?1:0)+(marks.includes('italic')?2:0);
           const color=marks.findLast(m=>m.startsWith('color:'))?.slice(6);
           const offset=i=>(run.offsets?.[i]??(run.from+i))-part.bodyFrom;
           for(const {segment:text,index} of segmenter.segment(run.text)){
-            const glyph=metrics.glyph(text,size,style);
-            const last=items.at(-1);
-            const kern=last&&!last.atom?metrics.pair(last,glyph):0;
-            items.push({...glyph,from:offset(index),to:offset(index+text.length),kern,
-              hard:text==='\n',color,strike:marks.includes('strike'),underline:marks.includes('underline')});
+            const glyph=metrics.glyph(text,size,style,chinese);
+            const item={...glyph,from:offset(index),to:offset(index+text.length),
+              ideograph:text.charCodeAt(0)>127&&isCjk(text),hard:text==='\n',color,strike:marks.includes('strike'),underline:marks.includes('underline')};
+            item.kern=spacing(items.at(-1),item,size,metrics);
+            items.push(item);
           }
         }
         shapedPart=breaks(items,w).map(([a,b])=>{
-          let pen=0,asc=size*.96*spread,desc=size*.49*spread;
+          // The declared baseline skip already includes leading. Extra
+          // clearance is needed only for protruding objects.
+          let pen=0,asc=leading*.73,desc=leading-asc;
           const cells=[];
           for(let i=a;i<b;i++){
             const item=items[i];
             if(i>a)pen+=item.kern;
             cells.push({...item,x:pen});
             pen+=item.width;
-            asc=Math.max(asc,item.ascent+1);
-            desc=Math.max(desc,item.height-item.ascent+2);
+            if(item.kind){
+              asc=Math.max(asc,item.ascent+1);
+              desc=Math.max(desc,item.height-item.ascent+1);
+            }
           }
-          return {cells,width:pen,ascent:asc,height:asc+desc,hasObject};
+          return {cells,width:pen,ascent:asc,height:asc+desc,hasObject:cells.some(c=>c.kind)};
         });
       }
-      if(key)cache.set(key,shapedPart);
+      cache.set(key,shapedPart);
       return shapedPart.map(row=>new Line(part,row));
     };
     function place(line,block,x,rowY,areaWidth){
@@ -152,7 +209,7 @@ export class Compositor{
         // Ordinary l/c/r columns use the widest cell. If they exceed the
         // measure, wrap only the oversize columns within the remaining space.
         const natural=!block.stretch&&/^[lcr|\s]+$/.test(block.columns);
-        const measured=natural?block.rows.map(row=>row.map(c=>compose(c,width-18,fontSize))):null;
+        const measured=natural?block.rows.map(row=>row.map(c=>compose(c,width-18))):null;
         const widths=Array(n).fill(width/n);
         if(measured){
           const requested=Array(n).fill(42);
@@ -173,7 +230,7 @@ export class Compositor{
           const groups=row.map((c,i)=>{
             const group=measured?.[j][i];
             const available=Math.max(1,widths[i]-18);
-            return group&&group.every(l=>l.width<=available+.1)?group:compose(c,available,fontSize);
+            return group&&group.every(l=>l.width<=available+.1)?group:compose(c,available);
           });
           const heights=groups.map(group=>group.reduce((h,l)=>h+l.height,0));
           const rowHeight=4+Math.max(...heights);
@@ -195,7 +252,7 @@ export class Compositor{
         }
       }else if(['paragraph','heading','list'].includes(block.type)){
         const isList=block.type==='list',inset=isList?36:0;
-        const size=block.type==='heading'?([34,30,24,21][block.level]??24)*fontSize/18.04:fontSize;
+        const size=block.type==='heading'?['huge','Large','large','normalsize'][block.level]:'normalsize';
         for(const [i,part] of (isList?block.items:[block]).entries()){
           const group=compose(part,width-inset,size,block.type==='heading');
           if(block.type==='heading')fit(group[0].height+fontSize*2);
@@ -208,15 +265,26 @@ export class Compositor{
           if(isList)y+=3;
         }
       }else{
-        const object=atom(block,width),height=object.height+4;
+        const object=atom(block,width,block.from,0),height=object.height+4;
+        const key=JSON.stringify(['block',fontSize,object,source.slice(block.from,block.to)]);
+        let row=cache.get(key)??this.cache.get(key);
+        if(row)reused++;
+        else{
+          shaped++;
+          row={cells:[{...object,x:0}],height,ascent:object.ascent+2,width:object.width,hasObject:true};
+        }
+        cache.set(key,row);
         fit(height);
         const x=left+Math.max(0,(width-object.width)/2);
-        place(new Line(block,{cells:[{...object,x:0}],height,ascent:object.ascent+2,width:object.width,hasObject:true}),block,x,y,width);
+        const line=new Line(block,row);
+        if(block.type==='math'&&source.startsWith('\\begin{equation}',block.from))
+          line.number=++equation;
+        place(line,block,x,y,width);
         y+=height;
       }
       if(block.caption){
         y+=5;
-        for(const line of compose(block.caption,width,15)){
+        for(const line of compose(block.caption,width)){
           fit(line.height);
           place(line,block,left+(width-line.width)/2,y,width);
           y+=line.height;

@@ -1,3 +1,4 @@
+import {isCjk,isFullWidthPunctuation} from '../src/typesetting/cjk-characters.mjs';
 import {declarations} from './declarations.mjs';
 import {groupEnd,inlineListingAt,literalArgumentEnd,literalEnvironmentClose,skipTrivia} from '../latex/source-structure.mjs';
 import {mathSpan} from '../latex/math-delimiters.mjs';
@@ -153,7 +154,21 @@ function scan(s,start=0,end=s.length,profile){
   return root.tokens;
 }
 
-const cjk=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}，。；：、？！]/u;
+const cjk=cp=>isCjk(cp)||isFullWidthPunctuation(cp);
+// Variation selectors can be supplementary, as can the Han base itself.
+// Inspect the source code points without splitting or normalizing the cluster.
+function cjkBefore(s,at){
+  while(at>0){
+    if(/[\uDC00-\uDFFF]/.test(s[--at])&&at>0&&/[\uD800-\uDBFF]/.test(s[at-1]))at--;
+    const cp=s.codePointAt(at);
+    if(!/\p{Mark}/u.test(String.fromCodePoint(cp)))return cjk(cp);
+  }
+  return false;
+}
+
+export function joinsCjk(left,end,right,start){
+  return cjkBefore(left,end)&&cjk(right.codePointAt(start));
+}
 
 function inline(s,tokens,scopes=[]){
   const runs=[],styles=scopes.map(scope=>scope.mark);
@@ -173,7 +188,7 @@ function inline(s,tokens,scopes=[]){
     if(type==='literal')text=token.text;
     else if(type==='plain')text=s.slice(from,to);
     else if(type==='space'||type==='blank'){
-      if(/[\r\n]/.test(s.slice(from,to))&&cjk.test(s[from-1])&&cjk.test(s[to]))continue;
+      if(type==='space'&&/[\r\n]/.test(s.slice(from,to))&&joinsCjk(s,from,s,to))continue;
       text=' ';
     }else if(type==='command'&&token.name==='\\')text='\n';
     else {

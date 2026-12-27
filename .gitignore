@@ -1,6 +1,7 @@
 node_modules/
 apps/web/editor.mjs
 apps/web/folio/folio.js
+apps/web/folio/fonts.css
 apps/web/native-tex-projection.mjs
 apps/web/vendor/
 test-results/

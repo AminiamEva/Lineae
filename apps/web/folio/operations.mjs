@@ -1,3 +1,4 @@
+import {joinsCjk} from './parse.mjs';
 import {skipTrivia} from '../latex/source-structure.mjs';
 import {bounds,caret,escapeText,inside,tableEdit} from './model.mjs';
 
@@ -41,6 +42,40 @@ function join(m,part,from,to,insert=''){
 }
 const cellsOf=(layout,part)=>layout.lines.filter(l=>l.part===part).flatMap(l=>l.cells);
 
+// The parser swallows the single physical line end between CJK glyphs.
+// Retain it verbatim, suppressing it with % only when this splice would
+// otherwise expose a new, unrequested space (e.g. typing at either edge).
+function beforeJoin(s,part,at){
+  if(!/[ \t\r\n]/.test(s[at-1]))return;
+  const pos=part.runs.findLast(r=>r.to<at)?.to;
+  if(pos!=null&&physicalJoin(s,pos,at))return pos;
+}
+function afterJoin(s,part,at){
+  if(!/[ \t\r\n]/.test(s[at]))return;
+  const pos=part.runs.find(r=>r.from>at)?.from;
+  if(pos!=null&&physicalJoin(s,at,pos))return pos;
+}
+const physicalJoin=(s,a,b)=>/^[ \t]*(?:\r\n|\r|\n)[ \t]*$/.test(s.slice(a,b))&&joinsCjk(s,a,s,b);
+function keepJoins(s,part,op){
+  let delta=0;
+  const extra=[];
+  function suppress(from){
+    if(extra.at(-1)?.from===from)return;
+    const pos=from+delta+extra.length;
+    if(op.next.anchor>pos)op.next.anchor++;
+    if(op.next.head>pos)op.next.head++;
+    extra.push({from,to:from,insert:'%'});
+  }
+  for(const {from,to,insert} of op.edits){
+    const left=beforeJoin(s,part,from),right=afterJoin(s,part,to);
+    if(left!=null&&(insert||to<part.bodyTo)&&!joinsCjk(s,left,insert||s,insert?0:to))suppress(left);
+    delta+=insert.length-(to-from);
+    if(right!=null&&(insert||from>part.bodyFrom)&&!joinsCjk(insert||s,insert?insert.length:from,s,right))suppress(to);
+  }
+  for(const edit of extra)op.edits.push(edit);
+  return op;
+}
+
 // Merge adjacent glyphs only. Promote a deleted span to its whole wrapper
 // when all of its argument was removed. Unselected syntax and intervening
 // comments stay in place. A replacement inherits the first glyph's style.
@@ -73,18 +108,18 @@ function replaceCells(m,block,part,cells,a,b,insert){
     edit.insert=prefix+edit.insert;
   }
   let at=first.from+(insert===empty?0:first.insert.length);
-  if(!first.insert&&edits.length===1){
+  if(!first.insert){
     // Removing the word between spaces may collapse both into one glyph,
     // or turn a former space into indentation. Keep the original bytes,
     // placing the caret on a writable boundary in the rebuilt paragraph.
-    const {from,to}=first,s=m.source;
+    const {from}=first,{to}=edits.at(-1),s=m.source;
     if(to===part.bodyTo){
       const prior=part.runs.findLast(r=>r.to<=from&&!/^[ \t\r\n]+$/.test(s.slice(r.from,r.to)));
       if(prior)at=splitPoint(part,prior.to)?.at??prior.to;
     }else if(from===part.bodyFrom||/\s/.test(s[from-1]))
-      at+=Math.min(part.bodyTo,skipTrivia(s,to))-to;
+      at=Math.min(part.bodyTo,skipTrivia(s,to))-edits.reduce((len,e)=>len+e.to-e.from,0);
   }
-  return {edits,next:caret(at)};
+  return keepJoins(m.source,part,{edits,next:caret(at)});
 }
 
 export function textChange(m,layout,text,marks=[]){
@@ -112,9 +147,17 @@ export function textChange(m,layout,text,marks=[]){
   if(!left)return;
   const last=inside(m.doc,b);
   if(!scopesAt(last.part,b))return;
-  insert=insert.replace(/ +/g,(seq,i)=>seq.length===1&&
-    (i>0||a>part.bodyFrom&&!/\s/.test(s[a-1]))&&
-    (i+1<insert.length||b<last.part.bodyTo&&!/\s/.test(s[b]))?' ':'\\space{}'.repeat(seq.length));
+  insert=insert.replace(/ +/g,(seq,i)=>{
+    const end=i+seq.length;
+    const l=i?insert:s,r=end<insert.length?insert:s;
+    const start=i||(beforeJoin(s,part,a)??a);
+    const stop=end<insert.length?end:afterJoin(s,last.part,b)??b;
+    // xeCJK can drop a plain or \space{} separator between two ideographs.
+    if(joinsCjk(l,start,r,stop)||l.slice(Math.max(0,start-2),start)==='\\ '||r.startsWith('\\ ',stop))
+      return '\\ '.repeat(seq.length);
+    return seq.length===1&&(i>0||a>part.bodyFrom&&!/\s/.test(s[a-1]))&&
+      (end<insert.length||b<last.part.bodyTo&&!/\s/.test(s[b]))?' ':'\\space{}'.repeat(seq.length);
+  });
   insert=insert.replace(/\r\n?|\n/g,block.type==='paragraph'&&!left.length?m.eol.repeat(2):'\\space{}');
   if(a===b){
     if(!insert)return;
@@ -123,7 +166,7 @@ export function textChange(m,layout,text,marks=[]){
     const guard=controlPrefix(s,part,a,prefix+insert);
     if(guard===undefined)return;
     const content=guard+prefix+insert;
-    return patch(a,part.emptyTo??a,content+'}'.repeat(marks.length),a+content.length);
+    return keepJoins(s,part,patch(a,part.emptyTo??a,content+'}'.repeat(marks.length),a+content.length));
   }
   if(last.part!==part){
     if(block.type==='paragraph'&&last.block.type==='paragraph'&&!/[\\{}%$]/.test(s.slice(a,b)))
@@ -258,8 +301,8 @@ export function format(m,mark){
   if(guard===undefined||suffix===undefined)return;
   prefix=guard+prefix;
   const start=from+prefix.length,end=start+text.length;
-  return {edits:[{from,to,insert:prefix+text+suffix}],
-    next:m.selection.anchor===a?{anchor:start,head:end}:{anchor:end,head:start}};
+  return keepJoins(s,part,{edits:[{from,to,insert:prefix+text+suffix}],
+    next:m.selection.anchor===a?{anchor:start,head:end}:{anchor:end,head:start}});
 }
 
 export function blockStyle(m,kind){
@@ -324,14 +367,16 @@ export function insertObject(m,body,inline=false,offset=0){
   // Neither image nor table insertion may discard an existing selection.
   if(a!==b){
     const text=s.slice(a,b);
-    if(/[\\{}%$&\r\n]/.test(text)||body!==(inline?'$'+text+'$':'\\['+text+'\\]'))return;
+    const wraps=inline?body==='$'+text+'$':
+      body==='\\['+text+'\\]'||body==='\\begin{equation}'+text+'\\end{equation}';
+    if(/[\\{}%$&\r\n]/.test(text)||!wraps)return;
     if(!inline&&(block.type!=='paragraph'||left.length))return;
   }
   if(inline){
     // Avoid an ambiguous double-dollar delimiter next to an existing formula.
     if(body.startsWith('$')&&(s[a-1]==='$'||s[b]==='$'))body='\\('+body.slice(1,-1)+'\\)';
     const prefix=itemSpace(s,block,part,a);
-    return patch(a,part.emptyTo??b,prefix+body,a+prefix.length+offset);
+    return keepJoins(s,part,patch(a,part.emptyTo??b,prefix+body,a+prefix.length+offset));
   }
   if(block.type!=='paragraph')return patch(block.to,block.to,gap+body,block.to+gap.length+offset);
   if(part.emptyTo)return patch(a,part.emptyTo,body,a+offset);

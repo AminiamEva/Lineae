@@ -1,0 +1,5 @@
+#source{position:relative}
+.folio-focus{position:absolute;inset:0;pointer-events:none;overflow:hidden;user-select:none}
+.folio-focus i{position:absolute;border-radius:3px;outline:1px solid var(--focus);outline-offset:1px;opacity:.52}
+#source .folio-focus{z-index:2}
+@media print{.folio-focus{display:none}}

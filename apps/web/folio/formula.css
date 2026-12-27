@@ -8,7 +8,7 @@
   padding: 0;
   border: 0;
   border-radius: 3px;
-  font-size: 18px;
+  font: 14px "KaTeX_Main", "FandolSong", serif;
   line-height: 1.2;
   color: inherit;
   background: transparent;
@@ -17,9 +17,30 @@
   --caret-color: currentColor;
   --selection-background-color: var(--lineae-selection);
 }
-.folio-formula[data-display] { font-size: 21px; }
 .folio-formula[data-selected] { background: var(--selection-background-color); }
 .folio-formula:focus-within { outline: 1px solid var(--focus); outline-offset: 2px; background: transparent; }
 .folio-formula[data-empty]:not(:focus-within) { outline: 1px dashed var(--muted); }
 .folio-formula::part(container), .folio-formula::part(content) { margin: 0; padding: 0; }
 .folio-formula::part(menu-toggle), .folio-formula::part(virtual-keyboard-toggle) { display: none; }
+.folio-math-menu{
+  position:fixed;z-index:30;width:min(310px,calc(100vw - 12px));box-sizing:border-box;
+  display:flex;flex-direction:column;padding:4px;background:var(--paper,white);
+  border:1px solid var(--border,#ddd);border-radius:9px;box-shadow:0 6px 24px #16191d20;
+  font:13px/1.3 system-ui,sans-serif;user-select:none;
+}
+.folio-math-menu[hidden]{display:none}
+.folio-math-menu>div:first-child{
+  padding:6px 8px;border-bottom:1px solid var(--border,#ddd);margin-bottom:3px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:Consolas,"SFMono-Regular",monospace;
+}
+.folio-math-menu>div:first-child::after{content:"";border-right:1px solid currentColor}
+.folio-math-menu [role=listbox]{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.folio-math-menu button[role=option]{
+  display:flex;align-items:center;justify-content:space-between;border:0;background:transparent;
+  border-radius:5px;width:100%;height:30px;padding:0 8px;color:inherit;
+  font:13px Consolas,"SFMono-Regular",monospace;white-space:nowrap;cursor:pointer;text-align:left;
+}
+.folio-math-menu button[role=option]:hover{background:var(--wash,#eee)}
+.folio-math-menu button[aria-selected=true]{background:var(--lineae-selected,#e0eadb)}
+.folio-math-menu span{font:12px system-ui,sans-serif;color:var(--muted,#666);overflow:hidden;text-overflow:ellipsis}
+.folio-math-menu [role=listbox]>span{display:block;padding:7px 8px}

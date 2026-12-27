@@ -1,3 +1,5 @@
+import {namedFontSizes} from '../latex/typeset-layout.mjs';
+
 // Keep document-level declarations out of body edits. Only modify literal
 // values whose owner is unambiguous. All three preview controls share a draft.
 
@@ -17,10 +19,15 @@ export function pageSettings(m){
   const margin=/(?:^|,)\s*margin\s*=\s*(\d*\.?\d+)\s*(in|cm|mm|pt)\s*(?=,|$)/.exec(values);
   const spreads=[...text.matchAll(/\\linespread\{(\d*\.?\d+)\}/g)];
   const marginDisabled=layout.length>1||layout.length&&!margin||!layout.length&&/\\(?:geometry|usepackage(?:\[[^\]]*\])?\{[^}]*\bgeometry\b)/.test(text);
+  const sizes=namedFontSizes(text);
+  // An automatic ctex size need not be any of the three class options.
+  // Give the unchanged position its measured label, never write it as 9pt.
+  const auto=!size&&sizes.normalsize!==10;
   const spec=[
-    {id:'size',label:['Type size','字号'],value:+(size?.[1]??11),min:10,max:12,step:1,unit:'pt'},
+    {id:'size',label:['Type size','字号'],value:+(size?.[1]??(auto?9:10)),min:auto?9:10,max:12,step:1,unit:'pt',
+      automatic:auto?Number(sizes.normalsize.toFixed(2)):null,disabled:/\bzihao\s*=/.test(text)},
     {id:'margin',label:['Margins','页边距'],value:margin?Math.round(+margin[1]*({cm:10,mm:1,pt:25.4/72.27,in:25.4}[margin[2]])):25,min:12,max:48,step:1,unit:'mm',disabled:!!marginDisabled},
-    {id:'spacing',label:['Line spacing','行距'],value:+(spreads[0]?.[1]??1),min:.9,max:1.6,step:.05,unit:'×',disabled:spreads.length>1||/\\(?:onehalfspacing|doublespacing|setstretch)\b/.test(text)},
+    {id:'spacing',label:['Line spacing','行距'],value:sizes.linespread,min:.9,max:1.6,step:.05,unit:'×',disabled:spreads.length>1||/\\(?:onehalfspacing|doublespacing|setstretch)\b/.test(text)},
   ];
   const edits=draft=>{
     const result=[];

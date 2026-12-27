@@ -45,6 +45,7 @@ export class Manuscript{
     out+=source.slice(end);
     if(out===source)return;
     const doc=parse(out);
+    this.change={before:source,edits:sorted};
     this.doc=doc;
     this.source=out;
     this.revision++;

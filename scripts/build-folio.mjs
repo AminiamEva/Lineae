@@ -16,34 +16,54 @@ const {metafile} = await build({
   loader:{'.otf':'binary'}, metafile:portable, logLevel:'info',
 });
 const text = path => readFile(path, 'utf8');
+// Under file: a browser can give sibling font URLs separate opaque origins.
+// Register the same WOFF2 bytes locally before the first MathLive field.
+const fontDir = web + 'vendor/mathlive/fonts/';
+const families = new Set();
+let css = ':root{--ML__static-fonts:1}\n';
+for (const file of (await readdir(fontDir)).sort()) {
+  if (!file.endsWith('.woff2')) continue;
+  const [family, face] = file.split('-');
+  families.add(family);
+  const data = (await readFile(fontDir + file)).toString('base64');
+  css += '@font-face{font-family:"' + family + '";font-weight:' + (face.includes('Bold') ? 'bold' : 'normal') +
+    ';font-style:' + (face.includes('Italic') ? 'italic' : 'normal') +
+    ';src:url(data:font/woff2;base64,' + data + ') format("woff2")}\n';
+}
+if (!families.has('KaTeX_Main')) throw new Error('Missing MathLive fonts');
+
+// Register the same Computer Modern and Fandol faces on the web, file and
+// standalone paths. Keep weights, the optical size adjustments and mappings
+// in the shipping stylesheet rather than maintaining another copy of them.
+const rules = await text(web + 'pages.css');
+const faces = new Set();
+for (const [rule] of rules.matchAll(/@font-face\s*\{[^{}]*\}/g)) {
+  const file = /url\("\.\/(assets\/fonts\/[^"]+)"\)/.exec(rule)?.[1];
+  if (!file || !/\/(?:computer-modern\/lineae-[\w-]+\.otf|fandol\/FandolSong-(?:Regular|Bold)\.woff2|latin-modern\/lmroman[56]-regular\.otf)$/.test(file)) continue;
+  const data = (await readFile(web + file)).toString('base64');
+  const format = file.endsWith('.woff2') ? 'woff2' : 'otf';
+  css += rule.replace('./' + file, 'data:font/' + format + ';base64,' + data) + '\n';
+  faces.add(/font-family:\s*"([^"]+)"/.exec(rule)[1]);
+}
+for (const face of ['FandolSong', 'Lineae Math Italic 10', 'Lineae Roman 12', 'Latin Modern Roman 6'])
+  if (!faces.has(face)) throw new Error('Missing Folio typeface: ' + face);
+await writeFile(web + 'folio/fonts.css', css);
 if (portable) await pack(Object.keys(metafile.inputs));
 
 async function pack(inputs) {
   const entries = [];
   const copy = async (path, name = path) => entries.push([name, new Blob([await readFile(path)])]);
-  for (const path of ['folio/folio.js', 'folio/folio.css', 'folio/formula.css',
+  for (const path of ['folio/folio.js', 'folio/folio.css', 'folio/formula.css', 'folio/focus.css',
     'assets/brand/lineae-icon.svg', 'assets/brand/theme.css', 'vendor/mathlive/mathlive.min.js'])
     await copy(web + path, path);
 
-  // Under file: a browser can give sibling font URLs separate opaque origins.
-  // Register the same WOFF2 bytes locally before the first MathLive field.
-  const fontDir = web + 'vendor/mathlive/fonts/';
-  const families = new Set();
-  let css = ':root{--ML__static-fonts:1}\n';
-  for (const file of (await readdir(fontDir)).sort()) {
-    if (!file.endsWith('.woff2')) continue;
-    const [family, face] = file.split('-');
-    families.add(family);
-    const data = (await readFile(fontDir + file)).toString('base64');
-    css += '@font-face{font-family:"' + family + '";font-weight:' + (face.includes('Bold') ? 'bold' : 'normal') +
-      ';font-style:' + (face.includes('Italic') ? 'italic' : 'normal') +
-      ';src:url(data:font/woff2;base64,' + data + ') format("woff2")}\n';
-  }
-  if (!families.has('KaTeX_Main')) throw new Error('Missing MathLive fonts');
   entries.push(['folio/fonts.css', css]);
   const html = await text(web + 'folio/index.html');
-  entries.push(['index.html', html.replace('<head>', '<head>\n<base href="./folio/">\n<link rel="stylesheet" href="./fonts.css">')]);
+  entries.push(['index.html', html.replace('<head>', '<head>\n<base href="./folio/">')]);
 
+  await copy(web + 'assets/fonts/computer-modern/LICENSE.txt', 'licenses/Computer-Modern.txt');
+  for (const name of ['README', 'LICENSE'])
+    await copy(web + 'assets/fonts/fandol/' + name + '.txt', 'licenses/Fandol-' + name + '.txt');
   await copy('LICENSE');
   const packages = new Set();
   for (const input of inputs) {
@@ -89,7 +109,7 @@ async function standalone(html, entries) {
   const notices = [];
   const mime = {js:'text/javascript', css:'text/css', svg:'image/svg+xml'};
   for (const [path, data] of entries) {
-    if (path === 'index.html') continue;
+    if (path === 'index.html' || path === 'folio/fonts.css') continue;
     if (path === 'LICENSE' || path.startsWith('licenses/')) {
       notices.push(path + '\n\n' + (typeof data === 'string' ? data : await data.text()));
       continue;
@@ -100,8 +120,10 @@ async function standalone(html, entries) {
     assets.set(relative, 'data:' + type + ';charset=utf-8;base64,' + bytes.toString('base64'));
   }
   const licenses = notices.join('\n\n').replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+  // The font data are already encoded. A second data URL around the entire
+  // stylesheet forces the browser to parse an enormous URL at startup.
   return html
-    .replace('<link rel="stylesheet"', '<link rel="stylesheet" href="./fonts.css">\n<link rel="stylesheet"')
+    .replace('<link rel="stylesheet" href="./fonts.css">', () => '<style>' + css + '</style>')
     .replace(/\b(src|href)="([^"]+)"/g, (_, attr, path) => {
       if (!assets.has(path)) throw new Error('Missing standalone resource: ' + path);
       return attr + '="' + assets.get(path) + '"';

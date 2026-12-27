@@ -1643,3 +1643,19 @@ Regression checks for this path are `tests/folio-*.test.mjs` and
 `tests/folio-browser.mjs`. They cover glyph hit-testing after reflow, repeated
 text and formula arguments, source edits across CRLF, IME commits, block moves,
 lists, cells, images, preview cancellation, undo/redo and project re-opening.
+
+Folio starts with linked paper and Source outlines enabled. Pointing at an
+occurrence or moving the caret must not replace the real selection, change
+history or move focus. Local Chinese typeface choices affect the preview only.
+IME preedit, cancellation and commit must leave unrelated formulas mounted.
+Edits above a stationary paragraph must preserve its ink and formula fields.
+
+On paper, `#` enters inline math. A second immediate `#` promotes the empty
+field to display math in one history step. The same applies to `$` and `$$`.
+In prose and math, `\` opens completion. Escape dismisses it without a source
+edit. In ordinary math, Enter commits and Escape cancels the draft. In a
+matrix, Enter adds a row and Mod+Shift+J exits. Tab and Shift+Tab navigate
+slots. The exported source must contain no editing-only placeholders.
+
+See `tests/folio-flow-browser.mjs`, `tests/folio-focus-browser.mjs` and
+`tests/folio-math-browser.mjs` for the cross-frame and keyboard sequences.

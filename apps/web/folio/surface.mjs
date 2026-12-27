@@ -1,3 +1,4 @@
+import {damage} from './damage.mjs';
 import {H,W,PITCH,locate} from './layout.mjs';
 import {ink,rawFont} from './type.mjs';
 import {bounds} from './model.mjs';
@@ -19,24 +20,34 @@ export function surface(formulas,metrics){
     $('ratio').textContent=Math.round(scale*100)+'%';
     $('level').value=Math.round(scale*100);
   }
-  function draw(sheet,state){
+  function draw(sheet,state,prior){
     const {layout,selection,active,marks}=state;
     const [a,b]=bounds(selection);
     const y=sheet*PITCH;
     const canvas=sheets.children[sheet];
     const ratio=Math.min(3,Math.max(1.5,scale*devicePixelRatio));
     const width=Math.ceil(W*ratio),height=Math.ceil(H*ratio);
-    if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
+    if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;prior=null;}
+    const interval=damage(sheet,prior,state);
+    if(!interval)return;
+    const [low,high]=interval;
     const ctx=canvas.getContext('2d');
+    // Publish a complete band within this paint task. Use device-aligned
+    // edges so the clip does not accumulate partially erased pixel rows.
+    ctx.save();
+    const first=Math.floor((low-y)*ratio),last=Math.ceil((high-y)*ratio);
+    ctx.setTransform(1,0,0,1,0,0);ctx.beginPath();
+    ctx.rect(0,first,width,last-first);ctx.clip();
     ctx.setTransform(ratio,0,0,ratio,0,-ratio*y);
-    ctx.clearRect(0,y,W,H);
+    ctx.clearRect(0,low-1,W,high-low+2);
     ctx.fillStyle='#929695';
-    ctx.font='14px Georgia';
+    const digits=layout.fontSize+'px "Lineae Roman '+(layout.fontSize>=15.5?12:10)+'", "KaTeX_Main"';
+    ctx.font=digits;
     ctx.textAlign='center';
     ctx.fillText(String(sheet+1),W/2,y+H-32);
     ctx.textAlign='left';
     for(const row of layout.rules){
-      if(row.y<y||row.y>=y+H)continue;
+      if(row.y<y||row.y>=y+H||row.y>high+2||row.y+row.height<low-2)continue;
       const guides=marks||row.from<=selection.head&&selection.head<=row.to;
       const rule=(x1,y1,x2,y2,kind)=>{
         if(!kind&&!guides)return;
@@ -50,13 +61,18 @@ export function surface(formulas,metrics){
       rule(first,bottom,last,bottom,row.bottom);
     }
     for(const line of layout.lines){
-      if(line.y<y||line.y>=y+H)continue;
+      if(line.y<y||line.y>=y+H||line.y>high+6||line.y+line.height<low-6)continue;
+      if(line.number){
+        ctx.fillStyle='#212221';ctx.font=digits;ctx.textAlign='right';
+        ctx.fillText('('+line.number+')',layout.left+layout.width,line.y+line.height/2+6);
+        ctx.textAlign='left';
+      }
       if(line.marker){
-        ctx.fillStyle='#212221';ctx.font='18px Georgia';ctx.textAlign='right';
+        ctx.fillStyle='#212221';ctx.font=line.marker==='•'?layout.fontSize+'px "KaTeX_Main"':digits;ctx.textAlign='right';
         ctx.fillText(line.marker,line.x-13,line.base);ctx.textAlign='left';
       }
       for(const c of line.cells){
-        const chosen=c.to>a&&c.from<b;
+        const chosen=a!==b&&c.to>a&&c.from<b&&!(c.atom?.type==='math'&&active===c.atom);
         if(chosen){
           ctx.fillStyle='#d6e6cf';
           ctx.fillRect(c.x,line.y,Math.max(c.width+.3,2),line.height);
@@ -81,6 +97,11 @@ export function surface(formulas,metrics){
         }
         ctx.fillStyle=c.color??'#202222';
         ink(ctx,c,c.x,line.base);
+        if(state.preedit&&c.to>state.preedit.from&&c.from<state.preedit.to){
+          ctx.fillStyle='#51634a';
+          ctx.fillRect(c.x,line.base+c.size*.19,c.width,1.4);
+          ctx.fillStyle=c.color??'#202222';
+        }
         if(c.strike)ctx.fillRect(c.x,line.base-c.size*.3,c.width,1);
         if(marks&&c.text===' '){
           ctx.fillStyle='#8f9693';
@@ -88,9 +109,10 @@ export function surface(formulas,metrics){
         }
       }
       if(marks&&line.part.runs&&line.stops.at(-1).pos>=line.part.bodyTo){
-        ctx.fillStyle='#a4aaa6';ctx.font='14px Georgia';ctx.fillText('¶',line.x+line.width+3,line.base);
+        ctx.fillStyle='#a4aaa6';ctx.font=layout.fontSize+'px "KaTeX_Main","Segoe UI"';ctx.fillText('¶',line.x+line.width+3,line.base);
       }
     }
+    ctx.restore();
   }
   function viewport(){
     if(!last)return;
@@ -102,21 +124,14 @@ export function surface(formulas,metrics){
         if(canvas.width)canvas.width=0;
         canvas.state=null;
       }else if(!canvas.width||canvas.state!==last){
-        const prior=canvas.state;
-        // The caret and the formula draft are separate from the painted
-        // page. Moving an insertion point must not rasterize its text again.
-        if(!prior||prior.layout!==last.layout||canvas.ratio!==scale*devicePixelRatio||
-          prior.marks!==last.marks||prior.active!==last.active||
-          last.layout.rules.some(row=>(row.from<=prior.selection.head&&prior.selection.head<=row.to)!==
-            (row.from<=last.selection.head&&last.selection.head<=row.to))||
-          prior.selection.head!==prior.selection.anchor||last.selection.head!==last.selection.anchor)
-          draw(i,last);
+        draw(i,last,canvas.ratio===scale*devicePixelRatio?canvas.state:null);
         canvas.state=last;canvas.ratio=scale*devicePixelRatio;
       }
     }
   }
   paper.addEventListener('scroll',viewport,{passive:true});
   function paint(state,reveal=false){
+    const previous=last;
     last=state;
     const {layout,selection,source,active,affinity}=state;
     size(layout.pages);
@@ -132,6 +147,7 @@ export function surface(formulas,metrics){
     const line=at?.line;
     if(!line)return;
     const h=Math.min(38,line.height);
+    input.style.fontSize=(line.cells[0]?.size??layout.fontSize)+'px';
     box(input,at.x,line.base-h*.7,1,h);
     const onPaper=document.activeElement===input;
     const inSource=document.activeElement?.classList.contains('cm-content');
@@ -152,9 +168,15 @@ export function surface(formulas,metrics){
       if(active===node&&node.type==='image'){
         box(handle,c.x+c.width-6,c.y+c.height-6,13,13);handle.style.display='block';
       }
-      if(node.type==='math')formulas.place(node,source.slice(node.bodyFrom,node.bodyTo),c.x,c.y,c.to>a&&c.from<b);
+      if(node.type==='math')formulas.place(node,source.slice(node.bodyFrom,node.bodyTo),c.x,c.y,a!==b&&active!==node&&c.to>a&&c.from<b);
     }
     formulas.end();
+    if(active?.type==='math'&&previous?.active===active&&previous.layout!==layout){
+      const old=previous.layout.objects.find(c=>c.atom===active);
+      const now=layout.objects.find(c=>c.atom===active);
+      if(old&&now&&Math.floor(old.y/PITCH)!==Math.floor(now.y/PITCH))
+        paper.scrollTop+=(now.y-old.y)*scale;
+    }
     if(reveal){
       const visible=paper.scrollTop;
       const start=24+line.y*scale,finish=start+Math.min(line.height*scale,paper.clientHeight/2);
