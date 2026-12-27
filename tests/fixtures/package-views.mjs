@@ -33,4 +33,19 @@ export const boxExamples=pairs.trim().split('\n').flatMap(line=>{
 export const physicsExamples=['$\\norm{v}+\\braket{a}{b}$',examples.physics.body].map((body,i)=>({
   name:'physics',body,combined:Boolean(i),expected:'v',options:'',before:'',setup:'',
 }));
-export const viewExamples=[...boxExamples,...physicsExamples];
+const prose={
+  babel:['\\foreignlanguage{english}{A short phrase.}','A short phrase.','Language-scoped text.','Language-scoped text.','Scoped phrase.'],
+  polyglossia:['\\textenglish{A short phrase.}','A short phrase.','Language-scoped text.','Language-scoped text.','Scoped phrase.'],
+  csquotes:['\\enquote{Word}','“Word”','“Outer quote with ‘an inner quote’.”','Outer quote with \\enquote{an inner quote}.','Other \\enquote{phrase}.'],
+  eurosym:['\\EUR{9}','€\u20099','Price 12.50\u2009€ and €.','12.50','33.75'],
+  pifont:['\\ding{51}','✓','✓ and ✗','51','52','\\ding{51} and \\ding{55}'],
+};
+export const proseExamples=Object.entries(prose).flatMap(([name,[plain,first,second,from,to,body]])=>{
+  const example=examples[name];
+  return [first,second].map((label,i)=>({
+    name,body:i?(body||example.body):plain,label,from,to,combined:Boolean(i),
+    expected:label.replace(/\s/g,''),options:name==='eurosym'&&!i?'':example.opt||'',
+    before:example.before||'',setup:example.setup||'',
+  }));
+});
+export const viewExamples=[...boxExamples,...physicsExamples,...proseExamples];

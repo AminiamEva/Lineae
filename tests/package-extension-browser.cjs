@@ -439,6 +439,28 @@ async function check(page,sample,documentFor,audit){
   await open(page,'copy-'+sample.name+'.tex',saved);
   await wait(true);
   await checkSource(page,expected);
+  if(sample.label){
+    const {from,to,label}=sample;
+    const body=page.locator('.ProseMirror').first();
+    const content=await body.innerText();
+    assert.ok(content.includes(label)&&!content.includes('\\'),content);
+    if(!sample.combined)return;
+    if(sample.name==='babel'){
+      await changeContent(page,body.locator('[data-package-preview=literal]'),from,to);
+    }else{
+      await body.locator('[data-raw-inline]').first().dblclick();
+      const dialog=page.locator('dialog#macro-arguments[open]');
+      const field=dialog.locator('textarea').last();
+      assert.equal(await field.inputValue(),from);
+      await field.fill(to);
+      await dialog.locator('button[type=submit]').click();
+      await dialog.waitFor({state:'hidden'});
+    }
+    await checkPackageHistory(page,expected,expected.replace('{'+from+'}','{'+to+'}'));
+    const after={csquotes:'“Other ‘phrase’.”',pifont:'✔ and ✗'}[sample.name]||label.replace(from,to);
+    assert.ok((await body.innerText()).includes(after),after);
+    return;
+  }
   if(sample.name==='physics'&&sample.combined!==undefined){
     const field=page.locator('.ProseMirror math-field');
     assert.equal(await field.count(),1);

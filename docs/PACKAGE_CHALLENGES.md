@@ -104,6 +104,21 @@ The focused rerun passed 20 independent engine runs including the extra frozen c
 - **Opening the main file can hide missing dependencies.** The datatool v3 reader and raw CSV reader worked beside their source data but were missing from dependency discovery. Literal paths in `\DTLread` and `\DTLloadrawdb` now reach the native attachment snapshot and downloaded ZIP. Computed paths and generated data are outside this check.
 - **An engine result can be misleading.** An unresolved citation can print a question mark. Page text cannot establish a working hyperlink, a diagram edge, a font scale, a hidden PDF layer or an index. The original SVG, minted, xr and pdfpages examples tested only loading. They do not establish conversion, cached highlighting, auxiliary resolution or page inclusion.
 
+## Further checks from the common specimens
+
+The [paired examples](../tests/fixtures/package-views.mjs) include six additional providers.
+
+| Provider | Exercise | Boundary |
+| --- | --- | --- |
+| `physics` | Edit a norm beside a two-state inner product, with or without a derivative. Compare the printed page against explicit TeX delimiters. | Automatic sizing and unambiguous provider only. The separate `braket` package uses different arguments. |
+| `babel` | Edit a hyphenated phrase after an explicit English language switch. | No claim for hyphenation or a multilingual switch. |
+| `polyglossia` | Change a phrase in `\textenglish` after `\setmainlanguage{english}`. | English only. An inactive or conflicting setup does not establish the language. |
+| `csquotes` | Edit the outer call with a nested quotation and trailing punctuation. | Default American marks with English Babel or no language package. |
+| `eurosym` | Change an amount with the official sign on the right. Preserve the separate euro sign. | Simple decimal text and unambiguous left/right options. |
+| `pifont` | Change a tick to a heavy tick without changing the adjacent cross. | Unicode approximations for four codes. The reference PDF embeds Dingbats. |
+
+Run `node tests/package-support-browser.cjs --all-packages --inspect-views` to collect a JSON observation prefixed with `VIEW` at each adjacent-paragraph edit. The common specimens and the two missing-provider controls are separate from the historical challenge set below. A visible control word can be intentional, especially in a code listing. No visible control words or MathLive errors does not establish visual fidelity or prove that a particular argument is editable.
+
 ## How to reproduce
 
 The [fixtures](../tests/fixtures/package-challenges.mjs) give exact options, prerequisite loads and setup. The [document builder](../tests/fixtures/package-extension.mjs) supplies the surrounding paragraphs and attachment bytes. Run from the repository root. Append package names after `--challenges` for a subset.
@@ -112,6 +127,8 @@ The [fixtures](../tests/fixtures/package-challenges.mjs) give exact options, pre
 npm run build
 node tests/package-extension-browser.cjs --challenges
 node tests/package-extension-native.mjs --challenges
+node tests/package-extension-browser.cjs --views
+node tests/package-extension-native.mjs --views
 node tests/package-support-browser.cjs
 ```
 

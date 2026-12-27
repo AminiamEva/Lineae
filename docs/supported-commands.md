@@ -165,6 +165,10 @@ For `booktabs`, select a rule in Objects → Arguments. Clear the width to use t
 
 For a simple inline derivative such as `$\pdv[2]{f}{x}$`, edit the numerator or variable in the equation. The original command and order stay in the source. This covers braced ordinary, partial and functional derivatives, literal integer or single-letter orders and mixed partials. Use the argument panel for the order itself or when an unverified combination stays in Source.
 
+With the default `csquotes` style, `\enquote` supports a single word or one nested quotation with final punctuation, including `babel` with the single option `english`. For English language scopes, `\foreignlanguage` and `\textenglish` allow short hyphenated phrases with final punctuation. Polyglossia accepts either `\setmainlanguage{english}` or `\setdefaultlanguage{english}` for this preview.
+
+Double-click `\EUR{12.50}` to change the amount. The official sign preview follows the default, `left` or `right` placement. Standalone `\euro` and `\ding` codes 51, 52, 55 and 56 use Unicode previews. TeX selects the printed glyph.
+
 In inline `physics` formulas with an unambiguous provider, MathLive displays and edits `\norm{v}` and `\braket{a}{b}` alongside simple derivatives such as `\dv{x^2}{x}`. Starred calls, explicit size modifiers, and single-argument inner products are outside this preview. The `braket` package has a different signature.
 
 With `physics`, Objects → Arguments offers derivative forms for `\dv`, `\pdv` and `\fdv`, including their long names. Select an operator, a function, an operand in parentheses or a mixed partial. For `\qty`, `\mqty` and the corresponding long forms, change the delimiter and contents together. The size control retains `\big`, `\Big`, `\bigg` or `\Bigg`. Unrecognized size prefixes stay in Source. Optional braced arguments use `{}` for a present empty value. Bar pairs may contain grouped bars.

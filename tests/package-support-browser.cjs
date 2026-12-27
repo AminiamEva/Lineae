@@ -562,6 +562,20 @@ async function checkPackageBoundaries(page,engine,url,all=false){
     const editor=page.locator('.document-page .ProseMirror').first();
     await editor.getByText(marker,{exact:true}).first().click();
     assert.equal(await editor.getAttribute('data-paragraph-profile'),engine,name);
+    if(all&&process.argv.includes('--inspect-views')){
+      // A boundary edit alone says nothing about what was painted. Report
+      // observations separately, including intentional verbatim material.
+      const observation=await editor.evaluate(el=>({
+        visibleCommands:[...new Set(el.innerText.match(/\\[a-zA-Z@]+/g)??[])],
+        math:[...el.querySelectorAll('math-field')].map(f=>({
+          source:f.value,errors:f.errors.map(({code,arg})=>({code,arg})),
+        })),
+        previews:[...el.querySelectorAll('[data-package-preview]')].map(e=>e.dataset.packagePreview),
+        protectedBlocks:el.querySelectorAll('[data-raw]').length,
+        protectedSpans:el.querySelectorAll('[data-raw-inline]').length,
+      }));
+      console.log('VIEW',JSON.stringify({engine,name,preservationOnly:Object.hasOwn(missing,name),...observation}));
+    }
     await editor.press('End');
     await page.keyboard.insertText(' Edited.');
     const expected=original.replace(marker,marker+' Edited.');

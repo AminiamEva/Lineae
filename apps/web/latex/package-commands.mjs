@@ -336,10 +336,14 @@ export function packageCommands(packages,preamble=''){
     if(!Object.hasOwn(packageSignatures,name))continue;
     const options=packages.find(pkg=>pkg.name===name)?.options??[];
     if(name==='eucal'&&loaded.has('euscript'))continue;
+    const money=name==='eurosym'&&options.every(option=>['left','right','official'].includes(option))&&
+      !(options.includes('left')&&options.includes('right'))&&
+      !loaded.has('euro')&&!loaded.has('german')&&!loaded.has('ngerman')&&
+      !/\\(?:umlauthigh|PassOptionsToPackage|let|renewcommand|def)\b/.test(preamble);
+    if(money)commands.set('euro',{name:'euro',package:name,slots:[],money:true});
     if(name==='polyglossia'){
-      const active=[...staticCommands(preamble)].some(token=>token.value==='\\setdefaultlanguage'&&
-        preamble.startsWith('{english}',token.end));
-      if(!active||loaded.has('babel'))continue;
+      const languages=[...staticCommands(preamble)].filter(token=>/^\\set(?:default|main)language$/.test(token.value));
+      if(languages.length!==1||!preamble.startsWith('{english}',languages[0].end)||loaded.has('babel'))continue;
     }
     if(name==='babel'&&(!options.includes('english')||loaded.has('polyglossia')))continue;
     if(name==='subcaption'&&(loaded.has('subfig')||loaded.has('subfigure')))continue;
@@ -356,6 +360,7 @@ export function packageCommands(packages,preamble=''){
       if(name==='makebox')slots[0].required=true;
       if(name==='bigdelim')slots[0].singleToken=true;
       commands.set(command,{name:command,slots,package:name,...(customUnits&&{customUnits:true}),
+        ...(money&&{money:true,right:options.includes('right')}),
         ...(name==='nth'&&{options:packages.find(pkg=>pkg.name===name)?.options??[]})});
     }
   }
@@ -528,12 +533,18 @@ export function packageCommandLabel(command,call){
     const raised={th:'ᵗʰ',st:'ˢᵗ',nd:'ⁿᵈ',rd:'ʳᵈ'};
     return String(n).replace('-','−')+(command.options.includes('super')?raised[suffix]:suffix);
   }
+  if(command.package==='eurosym'&&command.money){
+    if(command.name==='euro')return '€';
+    if(/^\d+(?:[,.]\d+)?$/.test(value))return command.right?value+'\u2009€':'€\u2009'+value;
+  }
+  if(command.package==='pifont'&&command.name==='ding'&&/^(?:51|52|55|56)$/.test(value))
+    return {51:'✓',52:'✔',55:'✗',56:'✘'}[value];
   if(command.package==='doi'&&/^10\.\d+\/[^\s\\{}%]+$/.test(value))return 'doi:'+value;
   if(['seqsplit','hyphenat'].includes(command.package)&&value&&!/[\\{}%$#^&_~]/.test(value))return value;
   if(command.package==='babel'||command.package==='polyglossia'){
     if(command.package==='babel'&&call.slots[0].value!=='english')return null;
     const text=call.slots.at(-1).value;
-    return /^[a-zA-Z0-9]+(?: [a-zA-Z0-9]+)*$/.test(text)?text:null;
+    return /^[a-zA-Z0-9]+(?:[ -][a-zA-Z0-9]+)*[.!?]?$/.test(text)?text:null;
   }
   if(command.package==='mhchem'&&command.name==='ce')return reactionLabel(call.slots[0].value);
   if(command.package!=='siunitx')return extensionLabel(command,call);

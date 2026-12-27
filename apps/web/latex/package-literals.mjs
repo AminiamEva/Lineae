@@ -138,6 +138,9 @@ function notes(source,has,field){
 function compound(source,ctx){
   const {has,field,env,owns}=ctx;
   let m;
+  if(owns('foreignlanguage','babel')&&env.packages.some(p=>p.name==='babel'&&p.options.join(',')==='english')&&
+    (m=/^\\selectlanguage\{english\}\\foreignlanguage\{english\}\{([^{}]+)\}$/d.exec(source))&&literal(m[1]))
+    return {kind:'literal',text:field(m,1)};
   if(owns('AddToShipoutPictureFG','eso-pic')&&(m=/^\\AddToShipoutPictureFG\*\{\\AtPageCenter\{([^{}]+)\}\}$/d.exec(source))&&literal(m[1]))
     return {kind:'deferred',text:field(m,1)};
   if(owns('zsavepos','zref-savepos')&&owns('zposx','zref-savepos')&&

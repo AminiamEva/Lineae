@@ -872,9 +872,22 @@ Controls:
 - In chaptered classes (report/book and equivalents) the standard
   `thebibliography` environment begins on a new sheet like `\chapter*`. Article
   classes keep it in flow. Its entries stay editable and source-backed.
-- With the default `csquotes` style in a document without a language package,
+- With the default `csquotes` style and either no language package or only
+  `babel` with the `english` option,
   a literal ASCII word in `\enquote` or `\enquote*` keeps its authored command
   in Source and renders with the corresponding marks, including within lists.
+  A nested literal quote may end with a period, question mark or exclamation
+  point. Double-click the outer call and change the text, including the inner
+  command. Undo, redo, save and reopen with both command spellings intact.
+- With English as the main language, `\textenglish` accepts a short hyphenated
+  phrase with final punctuation after `\setmainlanguage{english}` or
+  `\setdefaultlanguage{english}`. A standalone English Babel switch followed
+  directly by `\foreignlanguage{english}{…}` offers **Edit Contents** for
+  the scoped text. The switch remains in the source.
+- Double-click a numeric `\EUR` amount or a `\ding` check or cross (51, 52,
+  55, 56) to edit its argument. Preserve the option order and nearby `\euro`.
+  The symbols use Unicode previews. The embedded font in the PDF controls
+  the printed glyph.
 - `toc`/`tableofcontents` inserts or removes the contents marker/command.
 - `Outline` shows the document outline panel; heading navigation is read-only
   with respect to source.

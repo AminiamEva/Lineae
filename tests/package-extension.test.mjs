@@ -1,4 +1,4 @@
-import {boxExamples,physicsExamples} from './fixtures/package-views.mjs';
+import {boxExamples,physicsExamples,proseExamples} from './fixtures/package-views.mjs';
 import {packagePreview,packageContent} from '../apps/web/latex/package-preview.mjs';
 import {projectTextPreview,rowCountFile} from '../apps/web/latex/package-literals.mjs';
 import {importBlocks} from '../apps/web/latex/blocks.mjs';
@@ -405,6 +405,30 @@ test('balanced font previews, accents and commented math protect just their own 
     assert.equal(atom.attrs.label,label);
     assert.equal(after.text,' end.');
     assert.equal(serialize(paragraph).trimEnd(),text);
+  }
+});
+
+test('English text, quotations, prices and symbols retain the exact authored forms',()=>{
+  for(const sample of proseExamples)for(const engine of ['xelatex','lualatex'])for(const project of [false,true]){
+    const {source}=documentFor(sample,project);
+    const [node]=importEditorBlocks(sample.body,optionsFor(parseDocument(source).start,engine));
+    const displayed=node.attrs?.packagePreview?.text??node.content?.map(c=>c.attrs?.label??c.text).join('');
+    assert.equal(displayed,sample.label,sample.name);
+    assert.equal(serialize({type:'doc',content:[node]}).trim(),sample.body);
+  }
+  for(const [setup,body] of [
+    ['[gen]{eurosym}','\\EUR{5}'],['[left,right]{eurosym}','\\EUR{5}'],
+    ['{eurosym}','\\EUR{\\cost}'],['{pifont}','\\ding{\\symbolnumber}'],['{pifont}','\\ding{53}'],
+    ['{polyglossia}%\\setmainlanguage{english}\n','\\textenglish{Not active.}'],
+    ['{polyglossia}\\setmainlanguage{french}','\\textenglish{Wrong scope.}'],
+    ['[english,french]{babel}\\usepackage{csquotes}','\\enquote{Word}'],
+    ['[english]{babel}\\usepackage{csquotes}\\setquotestyle{british}','\\enquote{Word}'],
+  ]){
+    const options=optionsFor('\\documentclass{article}\\usepackage'+setup+'\\begin{document}','xelatex');
+    const [node]=importEditorBlocks(body,options);
+    assert.equal(node.type,'raw',body);
+    assert.ok(!node.attrs.packagePreview,body);
+    assert.equal(node.attrs.source,body);
   }
 });
 

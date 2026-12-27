@@ -154,7 +154,15 @@ async function worker(){
       }
       for(let i=0;i<passes;i++)await run(engine,args,{cwd,timeout:60000});
       const {stdout}=await run('pdftotext',['-layout','main.pdf','-'],{cwd});
-      if(!stdout.replace(/\s/g,'').includes(expected))throw Error('PDF '+JSON.stringify(stdout));
+      if(boxes&&['pifont','eurosym'].includes(name)){
+        // These Type 1 fonts may lack a Unicode map. Check the encoded
+        // character sequence and its actual embedded face together.
+        const {stdout:fonts}=await run('pdffonts',['main.pdf'],{cwd});
+        const printed=stdout.replace(/\s/g,'');
+        const encoded=name==='pifont'?(sample.combined?'3and7':'3'):(sample.combined?'Price12.50eande.':'e9');
+        assert.match(fonts,name==='pifont'?/Dingbats\s+Type 1C?\s+\S+\s+yes/:/TeX-feymr10\s+Type 1C?\s+\S+\s+yes/);
+        assert.ok([expected,encoded].some(value=>printed.includes('Leadtext.'+value+'Closingtext.')),stdout);
+      }else if(!stdout.replace(/\s/g,'').includes(expected))throw Error('PDF '+JSON.stringify(stdout));
       if(sample===frozenMinted){
         const recorder=(await readFile(join(cwd,'main.fls'),'utf8')).replaceAll('\\','/');
         for(const type of ['style','highlight'])

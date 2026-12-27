@@ -278,9 +278,14 @@ function addPackageCoverage(entries) {
         row.zh+=zh;
       }
     };
+    if(name==='eurosym'){
+      preview('EUR',['{12.50}'],'Literal amount with the default, left or right symbol position.','预览字面金额和默认、左侧或右侧的欧元符号。');
+      preview('euro',[],'Unicode preview of the official euro sign.','使用 Unicode 字符预览欧元符号。');
+    }
+    if(name==='pifont')preview('ding',['{51}'],'Unicode checks and crosses for 51, 52, 55 and 56.','编号 51、52、55、56 预览勾号和叉号。');
     if(name==='csquotes')preview('enquote',['{…}'],
-      'A literal word or one nested quotation with default American marks.',
-      '默认美式引号下可预览单词或一层嵌套引文。');
+      'A word or one nested quotation with default American marks, including English Babel.',
+      '默认美式引号下可预览单词或一层嵌套引文，包括只启用英语的 Babel。');
     if(name==='physics'){
       preview('norm',['{v}'],'Editable inline norm with automatic delimiters.','行内范数支持自动定界符和参数编辑。');
       preview('braket',['{a}','{b}'],'Editable two-state inner product with an unambiguous provider.',
