@@ -123,7 +123,9 @@ export function tableEdit(source,table,cell,action,eol){
     const edits=[{from:range.from,to:range.to}];
     if(i===0||i===table.rows.length-1||table.rules[i]&&table.rules[i+1])
       edits.push(...(table.dividers[i===0?1:i]??[]));
-    return {edits,at:i?next:next-edits.reduce((sum,e)=>sum+e.to-e.from,0)};
+    if(table.rows[i][0].afterControl&&i<table.rows.length-1&&
+       !/\s/.test(source[table.rowRanges[i+1].from]))edits[0].insert=' ';
+    return {edits,at:i?next:next-edits.reduce((sum,e)=>sum+e.to-e.from-(e.insert?.length??0),0)};
   }
   if(action==='column'||action==='removeColumn'){
     if(!spec)return;
@@ -132,15 +134,22 @@ export function tableEdit(source,table,cell,action,eol){
     const edits=[add?{from:spec.to,insert:bars?'|c':'c'}:
       {from:j?table.columnRanges[j-1].to:spec.from,to:j?spec.to:table.columnRanges[1].from}];
     for(const row of table.rows){
+      if(add){edits.push({from:row[j].to,insert:' & '});continue;}
+      if(j){edits.push({from:row[j-1].to,to:row[j].to});continue;}
       // Whitespace terminating \toprule or \midrule belongs to the
       // command, even when there is no padding after the ampersand.
       const start=row[0].from;
       const lead=/^[ \t]*/.exec(source.slice(start,row[0].to))[0].length;
-      edits.push(add?{from:row[j].to,insert:' & '}:
-        j?{from:row[j-1].to,to:row[j].to}:{from:start+lead,to:row[1].from});
+      const to=row[1].from;
+      const insert=!lead&&row[0].afterControl&&!/\s/.test(source[to])?' ':'';
+      edits.push({from:start+lead,to,insert});
     }
-    const shift=edits.slice(0,i+1).reduce((d,e)=>d+(e.insert?.length??0)-((e.to??e.from)-e.from),0);
-    return {edits,at:shift+(add?cell.to+2:j?table.rows[i][j-1].bodyFrom:edits[i+1].from)};
+    // Map the surviving cell's content start, including any padding left
+    // after the ampersand. Its source range can start before a writable run.
+    const target=add?cell.to:table.rows[i][j?j-1:1].bodyFrom;
+    let at=target+(add?2:0);
+    for(const e of edits)if(e.from<target)at+=(e.insert?.length??0)-((e.to??e.from)-e.from);
+    return {edits,at};
   }
 }
 export function moveBlock(source,blocks,index,destination){
