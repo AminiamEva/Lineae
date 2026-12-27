@@ -622,14 +622,23 @@ export function verifiedDerivativeFormula(latex,declared){
   return seen;
 }
 
-const scientificAlias=/\\(?:lineaeNumericValue[A-Z]+(?![A-Za-z@])(?:\{\})?|lineaeDerivative[A-Z]+(?![A-Za-z@]))/g;
-export function scientificFormulaProjection(latex,{siunitx=true,physics=null}={}){
-  if(!(physics&&latex.includes('[')||siunitx&&latex.includes('\\num')))return null;
-  if(/\\lineae(?:NumericValue|Derivative)/.test(latex))return null;
+const scientificAlias=/\\(?:lineaeNumericValue[A-Z]+(?![A-Za-z@])(?:\{\})?|lineae(?:Derivative|Package)[A-Z]+(?![A-Za-z@]))/g;
+export function scientificFormulaProjection(latex,{siunitx=true,physics=null,prefixes=null}={}){
+  if(!(prefixes?.size||physics&&latex.includes('[')||siunitx&&latex.includes('\\num')))return null;
+  if(/\\lineae(?:NumericValue|Derivative|Package)/.test(latex))return null;
   const bySource=new Map(),authored=new Map(),macros=Object.create(null);
   function calls(source,visit){
+    let skip=0;
     for(const token of sourceStructure(source,{groupMath:false})){
-      if(token.kind!=='command')continue;
+      if(token.kind!=='command'||token.index<skip)continue;
+      if(prefixes?.size){
+        const special=[...prefixes.values()].find(({prefix})=>source.startsWith(prefix,token.index));
+        if(special){
+          skip=token.index+special.prefix.length;
+          visit(token.index,skip,special.args,special.def,true);
+          continue;
+        }
+      }
       if(siunitx&&token.value==='\\num'){
         const call=commandArguments(source.slice(token.index),{name:'num',slots:[{kind:'o'},{kind:'m'}]},{requireEnd:false});
         const def=call&&!call.slots[0].present&&numericString(call.slots[1].value,true);
@@ -642,11 +651,11 @@ export function scientificFormulaProjection(latex,{siunitx=true,physics=null}={}
     }
     return true;
   }
-  const complete=calls(latex,(from,to,args,def)=>{
+  const complete=calls(latex,(from,to,args,def,custom)=>{
     const source=latex.slice(from,to),key=args+source;
     if(bySource.has(key))return;
     const suffix=String(bySource.size).replace(/\d/g,digit=>String.fromCharCode(65+Number(digit)));
-    const name=(args?'lineaeDerivative':'lineaeNumericValue')+suffix;
+    const name=(custom?'lineaePackage':args?'lineaeDerivative':'lineaeNumericValue')+suffix;
     bySource.set(key,'\\'+name+(args?'':'{}'));
     authored.set('\\'+name,source);
     macros[name]={args,def,captureSelection:!args};
