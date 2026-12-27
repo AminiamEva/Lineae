@@ -980,6 +980,10 @@ Controls:
   corresponding list and restore the entry and its spelling on undo.
   Index and nomenclature previews omit page numbers. A local no-index
   glossary lists used entries only. Generated bibliographies stay in source.
+- Select a literal `\zsavepos` marker or edit the text beside it without
+  printing the command. A leading `\hangpara{2em}{1}` indents continuation
+  lines. Type before the marker to restore its source and remove the indent.
+  Undo restores both the marker and the hanging indent.
 - In a standalone, statically resolved etoolbox conditional, **Edit Contents**
   changes the visible branch only. Retain the opposite branch and original
   switch declarations. Unknown assignments and earlier opaque instructions

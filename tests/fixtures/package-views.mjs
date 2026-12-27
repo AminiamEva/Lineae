@@ -96,4 +96,11 @@ const comparisons=[
   ['Check \\ifstrempty{ }{Empty}{Space} and \\ifblank{ }{Blank}{Wrong}.','Check Space and Blank.','Space'],
 ].map(([body,label,from],i)=>({name:'etoolbox',symbol:true,body,label,from,to:'Changed',combined:!!i}));
 
-export const viewExamples=[...conditions,...comparisons,...boxExamples,...physicsExamples,...proseExamples,...structureExamples,...abbreviations,...acronyms,...references];
+const markers=[
+  ['zref-savepos','\\zsavepos{here}Position','Position'],
+  ['zref-savepos','Before\\zsavepos{sample:2}After','After'],
+  ['hanging','\\hangpara{2em}{1}Indent','Indent'],
+  ['hanging','\\hangpara{3em}{1}First '+('word '.repeat(46))+'End','End'],
+].map(([name,body,word],i)=>({name,body,word,combined:Boolean(i%2),marker:true,symbol:true}));
+
+export const viewExamples=[...markers,...conditions,...comparisons,...boxExamples,...physicsExamples,...proseExamples,...structureExamples,...abbreviations,...acronyms,...references];

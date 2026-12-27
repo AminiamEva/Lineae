@@ -173,6 +173,25 @@ async function worker(){
         const ink=image.subarray(header[0].length+width*Math.ceil(2*Number(lead[1])),
           header[0].length+width*Math.floor(2*Number(closing[1]))).filter(pixel=>pixel<200);
         assert.ok(ink.length>5,'Expected printed ink between the two paragraphs');
+        if(sample.marker){
+          const plain=sample.body.replace(/\\[A-Za-z]+(?:\{[^{}]+\})+/,'').replace(/\s/g,'');
+          assert.equal(stdout.replace(/\s/g,''),'Leadtext.'+plain+'Closingtext.1');
+          if(name==='zref-savepos'){
+            const aux=await readFile(join(cwd,'main.aux'),'utf8');
+            const key=sample.combined?'sample:2':'here';
+            assert.ok(aux.includes('\\zref@newlabel{'+key+'}'),aux);
+            assert.match(aux,/\\posx\{[1-9]\d*\}\\posy\{[1-9]\d*\}/);
+          }else{
+            const words=[...bbox.matchAll(/<word xMin="([\d.]+)" yMin="([\d.]+)"[^>]*>([^<]+)<\/word>/g)];
+            const [,left,y]=words.find(w=>w[3]===(sample.combined?'First':'Indent'));
+            const leadX=words.find(w=>w[3]==='Lead')[1];
+            assert.ok(Math.abs(leadX-left-15)<.3,'no paragraph indent');
+            if(sample.combined){
+              const next=words.find(w=>w[3]==='word'&&+w[2]>+y+5);
+              assert.ok(Math.abs(next[1]-left-30)<.3,'three em continuation');
+            }
+          }
+        }
         if(name==='etoolbox'){
           const output=sample.label??sample.from;
           assert.equal(stdout.replace(/\s/g,''),'Leadtext.'+output.replace(/\s/g,'')+'Closingtext.1');

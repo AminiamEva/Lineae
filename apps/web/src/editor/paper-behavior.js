@@ -1,3 +1,4 @@
+import {hangingIndent} from '../../latex/package-literals.mjs';
 import {horizontalRule} from '../../latex/tables.mjs';
 import {proseInput} from './prose-input.js';
 import {documentNumbers} from '../../latex/document-numbering.mjs';
@@ -829,6 +830,16 @@ function namedEnvironments(doc) {
   const numbers = documentNumbers(doc).objects;
   const decorations = [];
   doc.descendants((node, position) => {
+    if(node.type.name==='paragraph'&&node.firstChild?.type.name==='rawInline'){
+      const indent=hangingIndent(node.firstChild.attrs.source);
+      if(indent){
+        // The inline view verifies package ownership. Keep paragraph geometry
+        // and its leading marker together when typing moves the declaration.
+        decorations.push(Decoration.node(position,position+node.nodeSize,{style:'--hang-indent:'+indent}));
+        decorations.push(Decoration.node(position+1,position+1+node.firstChild.nodeSize,
+          {'data-leading-hang':''}));
+      }
+    }
     // Head text, fonts and QED follow the declaration and the current number,
     // so they ride on decorations: an imperative DOM write is wiped whenever
     // pagination redraws a block to apply its line breaks.

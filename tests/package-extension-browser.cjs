@@ -491,6 +491,14 @@ async function checkFormula(page,sample,source){
   await checkPackageHistory(page,source,source.replace(/\$[^$]+\$/,value=>value.slice(0,-1)+'+q$'));
 }
 
+async function markerPoint(marker){
+  return marker.evaluate(el=>{
+    const r=el.getBoundingClientRect(),style=getComputedStyle(el,'::before');
+    return {x:r.left+parseFloat(style.left)+parseFloat(style.width)/2,
+      y:r.bottom-parseFloat(style.bottom)-parseFloat(style.height)/2};
+  });
+}
+
 async function checkPrint(page,sample,source){
   const editor=page.locator('.document-page .ProseMirror');
   const para=editor.locator('p').filter({hasText:sample.lead}).first();
@@ -527,11 +535,7 @@ async function checkPrint(page,sample,source){
   await preview();
   if(sample.name==='makeidx'&&!sample.combined){
     const marker=editor.locator('[data-index-view]');
-    const point=await marker.evaluate(el=>{
-      const r=el.getBoundingClientRect(),style=getComputedStyle(el,'::before');
-      return {x:r.left+parseFloat(style.left)+parseFloat(style.width)/2,
-        y:r.bottom-parseFloat(style.bottom)-parseFloat(style.height)/2};
-    });
+    const point=await markerPoint(marker);
     await page.mouse.click(point.x,point.y);
     assert.ok(await marker.evaluate(el=>el.classList.contains('ProseMirror-selectednode')));
     await page.keyboard.press('Delete');
@@ -628,6 +632,64 @@ async function check(page,sample,documentFor,audit){
   await wait(true);
   await checkSource(page,expected);
   if(sample.lead)return checkPrint(page,sample,expected);
+  if(sample.marker){
+    const p=page.locator('.ProseMirror p').filter({hasText:sample.word}).first();
+    const marker=p.locator('[data-raw-inline]');
+    const command=sample.body.match(/\\[A-Za-z]+(?:\{[^{}]+\})+/)[0];
+    assert.equal(await marker.innerText(),'');
+    assert.equal(await marker.getAttribute('aria-label'),command);
+    if(sample.name==='hanging'){
+      const [indent,lines]=await p.evaluate(p=>{
+        const r=new Range();
+        r.selectNodeContents(p);
+        const rects=[...r.getClientRects()].filter(r=>r.width>10);
+        const first=rects[0],next=rects.find(r=>r.top>first.top+first.height*.6);
+        const style=getComputedStyle(p);
+        const em=parseFloat(style.fontSize);
+        return [parseFloat(style.textIndent)/em,next&&(next.left-first.left)/em];
+      });
+      assert.ok(Math.abs(indent+(sample.combined?3:2))<.05,String(indent));
+      if(sample.combined)assert.ok(Math.abs(lines-3)<.2,String(lines));
+    }
+    const point=await p.evaluate(p=>{
+      const r=new Range();
+      r.selectNodeContents(p);
+      const {right,top,height}=[...r.getClientRects()].filter(rect=>rect.width>10).at(-1);
+      return {x:right-1,y:top+height/2};
+    });
+    await page.mouse.click(point.x,point.y);
+    await page.keyboard.press(process.platform==='darwin'?'Meta+ArrowRight':'End');
+    await page.keyboard.insertText('!');
+    const changed=expected.replace(sample.body,sample.body+'!');
+    await checkPackageHistory(page,expected,changed);
+    if(sample.combined){
+      const hanging=sample.name==='hanging';
+      const point=await markerPoint(hanging?marker:marker.locator('.index-write'));
+      await page.mouse.dblclick(point.x,point.y);
+      const dialog=page.locator('dialog#macro-arguments[open]');
+      const field=dialog.getByLabel(hanging?'Indent':'Label',{exact:true});
+      const [from,to]=hanging?['3em','2em']:['sample:2','sample:3'];
+      assert.equal(await field.inputValue(),from);
+      await field.fill(to);
+      await dialog.locator('button[type=submit]').click();
+      await dialog.waitFor({state:'hidden'});
+      await checkPackageHistory(page,changed,changed.replace(from,to));
+      assert.equal(await marker.getAttribute('aria-label'),command.replace(from,to));
+    }
+    if(sample.name==='hanging'&&!sample.combined){
+      await p.click();
+      // Zero-width atoms share their x coordinate with the following text.
+      await marker.evaluate(el=>getSelection().collapse(el.parentNode,[...el.parentNode.childNodes].indexOf(el)));
+      await page.keyboard.insertText('Start');
+      await checkSource(page,changed.replace(command,'Start'+command));
+      assert.equal(await marker.innerText(),command);
+      await p.click();
+      await page.keyboard.press('ControlOrMeta+z');
+      assert.equal(await marker.innerText(),'');
+      await checkSource(page,changed);
+    }
+    return;
+  }
   if(sample.abbreviation||sample.name==='fancyref'){
     const acronym=sample.name==='acronym';
     if(acronym){

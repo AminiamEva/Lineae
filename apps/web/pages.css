@@ -586,11 +586,17 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
 .table-caption-widget[data-caption-numbered="true"] { counter-increment:lineae-table; }
 .ProseMirror .math-selected { background:var(--lineae-selected); border-radius:3px; }
 .ProseMirror { position:relative; }
-/* Index writes have a selection target but no printed advance. */
-.ProseMirror .index-write { position:relative; display:inline-block; width:0; vertical-align:baseline; }
-.ProseMirror .index-write::before { content:""; position:absolute; left:-.18em; bottom:.75em; width:.36em; height:.36em; box-sizing:border-box; border:1px solid var(--lineae-muted); border-top:none; cursor:pointer; }
-.ProseMirror :is(.ProseMirror-selectednode,.index-write:hover) .index-write::before,
-.ProseMirror .index-write:is(.ProseMirror-selectednode,:hover)::before { background:var(--lineae-muted); }
+.document-page .ProseMirror p:has(> [data-leading-hang][data-hang-command]) {
+  margin-left:var(--hang-indent); text-indent:calc(-1 * var(--hang-indent));
+}
+/* Keep the leading atom and its text on the same first-line origin. */
+.ProseMirror [data-leading-hang][data-hang-command] { text-indent:0; }
+.document-page .ProseMirror [data-leading-hang][data-hang-command] > [data-raw-inline-label] { display:none; }
+/* Nonprinting commands still have a selection target. */
+.ProseMirror :is(.index-write,[data-leading-hang][data-hang-command]) { position:relative; display:inline-block; width:0; vertical-align:baseline; }
+.ProseMirror :is(.index-write,[data-leading-hang][data-hang-command])::before { content:""; position:absolute; left:-.18em; bottom:.75em; width:.36em; height:.36em; box-sizing:border-box; border:1px solid var(--lineae-muted); border-top:none; cursor:pointer; }
+.ProseMirror .ProseMirror-selectednode .index-write::before,
+.ProseMirror :is(.index-write,[data-leading-hang][data-hang-command]):is(.ProseMirror-selectednode,:hover)::before { background:var(--lineae-muted); }
 .ProseMirror .label-node { position:absolute; right:calc(100% + 8px); padding:0 2px; border-radius:3px; background:transparent; color:var(--lineae-muted); font-size:.72em; opacity:.35; cursor:pointer; user-select:none; white-space:nowrap; }
 .ProseMirror .label-node:hover,.ProseMirror .label-node:focus-within { opacity:.85; background:var(--lineae-hover); }
 .editor-dialog-backdrop { position:fixed; inset:0; z-index:1600; display:flex; align-items:center; justify-content:center; background:var(--lineae-scrim); }
