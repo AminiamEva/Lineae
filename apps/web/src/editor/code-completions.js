@@ -1,4 +1,4 @@
-import {codeLanguage,inCodeLiteral} from './code-highlight.js';
+import {codeLanguage,inCodeLiteral,codeStructure} from './code-highlight.js';
 import {indentUnit} from './code-editing.js';
 import {commandSnippets} from './latex-snippets.js';
 
@@ -173,6 +173,10 @@ export function codeSuggestions(text,pos,label,manual=false){
 export function completionEdit(text,language,{from,to},item){
   const fields=[];
   let insert=item.label;
+  if(!item.template && item.kind!=='header'){
+    const suffix=/^[\p{L}\p{N}_$]+/u.exec(text.slice(to))?.[0];
+    if(suffix&&item.label===text.slice(from,to)+suffix)to+=suffix.length;
+  }
   if(item.kind==='header'){
     if(text[to]!=='>')insert+='>';
     const end=from+insert.length+Number(text[to]==='>');
@@ -193,7 +197,7 @@ export function completionEdit(text,language,{from,to},item){
       end=match.index+match[0].length;
     }
     insert+=expanded.slice(end);
-  }else if(item.args&&text[to]!=='('){
+  }else if(item.args&&!/^[ \t]*\(/.test(text.slice(to))){
     insert+='()';
     if(item.args!=='()')fields.push({anchor:from+insert.length-1,head:from+insert.length-1});
   }
@@ -204,14 +208,26 @@ export function completionEdit(text,language,{from,to},item){
 export function callHint(text,pos,label){
   const language=codeLanguage(label);
   if(!language)return null;
-  const line=text.slice(Math.max(0,pos-512),pos).split('\n').at(-1);
-  const match=/(?:([\w$]+)(?:\.|::|->))?([\w$]+)\(([^()]*)$/.exec(line);
+  const line=text.slice(Math.max(0,pos-512),pos);
+  const code=codeStructure(line,language).code;
+  let depth=0,active=0,at=code.length-1;
+  for(;at>=0;at--){
+    const ch=code[at];
+    if(')]}'.includes(ch))depth++;
+    else if('([{'.includes(ch)){
+      if(depth)depth--;
+      else if(ch==='(')break;
+      else active=0;
+    }else if(ch===','&&!depth)active++;
+  }
+  if(at<0)return null;
+  const match=/(?:([\w$]+)(?:\.|::|->))?([\w$]+)$/.exec(code.slice(0,at));
   if(!match||/\b(?:def|function|func|fn)\s+$/.test(line.slice(0,match.index)))return null;
-  const [,owner,name,params]=match;
+  const [,owner,name]=match;
   const local=text.slice(Math.max(0,pos-24000),pos);
   const source=owner?memberList(language,owner,local):entries(data[language]);
   const item=source.find(entry=>entry.label===name&&entry.args&&entry.args!=='(…)');
   const args=item?.args??[...declarations(local,language)].find(entry=>entry.label===name)?.args;
-  if(!args||args==='()'||inCodeLiteral(text,pos-params.length-1,language))return null;
-  return {name,args:args.slice(1,-1).split(/,\s*/),active:params.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g,'').split(',').length-1};
+  if(!args||args==='()'||inCodeLiteral(text,pos-line.length+at,language))return null;
+  return {name,args:args.slice(1,-1).split(/,\s*/),active};
 }

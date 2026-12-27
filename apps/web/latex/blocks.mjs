@@ -1498,7 +1498,7 @@ const headingLevels = () => headingBase
   ? [headingBase, 'section', 'subsection', 'subsubsection']
   : ['section', 'subsection', 'subsubsection'];
 
-function heading(name, star, short, title, label, labelSource) {
+function heading(name, star, short, title, label, labelSource, headingTrivia) {
   const content = inlineContent(title);
   if (!content) return null;
   return {
@@ -1511,6 +1511,7 @@ function heading(name, star, short, title, label, labelSource) {
       command: name,
       numbered: !star,
       ...(short !== undefined ? { shortTitle: short } : {}),
+      ...(headingTrivia ? {headingTrivia} : {}),
       ...(label ? { label } : {}),
       ...(labelSource ? { labelSource } : {}),
     },
@@ -3195,7 +3196,7 @@ export function importBlock(block, options={}) {
   const image = parseImageBlock(block,true,{types:floatTypes,rotating,floatrow});
   if (image) return image;
   const title = headingAt(text,0,headingBase,options.documentClass);
-  if (title && title.end===text.length) return heading(title.name,title.star,title.short,title.title,title.label,title.labelSource) ?? rawNode(block);
+  if (title && title.end===text.length) return heading(title.name,title.star,title.short,title.title,title.label,title.labelSource,title.trivia) ?? rawNode(block);
   const declaration=counterDeclarationAt(text,0);
   if(declaration?.to===text.length)return {type:'counterDirective',attrs:{latex:declaration.latex}};
   if (text === '\\appendix') return {type:'appendixStart'};
@@ -3781,7 +3782,7 @@ function segmentNodes(block,options,recordRange) {
     if (toc) append(importBlock(token.value,options));
     else if(structural)append(importBlock(value,options));
     else if(layout)append({type:'layoutCommand',attrs:{command:layout[0]}});
-    else append(heading(title.name,title.star,title.short,title.title,title.label,title.labelSource) ?? rawNode(block.slice(token.index,title.end)),null,token.index);
+    else append(heading(title.name,title.star,title.short,title.title,title.label,title.labelSource,title.trivia) ?? rawNode(block.slice(token.index,title.end)),null,token.index);
     cursor = end;
     // The line ending after a structural command belongs to the separator the
     // canonical serializer re-creates; leaving it on the remainder would

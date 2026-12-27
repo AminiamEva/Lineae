@@ -437,9 +437,10 @@ export function serialize(node, options) {
       const name = command === 'part' || command === 'chapter' || command === 'book' ? command
         : ['section','subsection','subsubsection'].includes(command) ? command
         : names[Math.min(Math.max(node.attrs.level,1),3)-1];
-      const short = node.attrs.shortTitle ? '[' + node.attrs.shortTitle + ']' : '';
+      const {beforeStar='',beforeShort='',beforeTitle=''}=node.attrs.headingTrivia??{};
+      const short = node.attrs.shortTitle != null ? '[' + node.attrs.shortTitle + ']' : '';
       const label = serializeHeadingLabel(node.attrs);
-      return '\\' + name + (node.attrs.numbered === false ? '*' : '') + short + '{' + content + '}' + label + '\n\n';
+      return '\\' + name + beforeStar + (node.attrs.numbered === false ? '*' : '') + beforeShort + short + beforeTitle + '{' + content + '}' + label + '\n\n';
     }
     case 'counterDirective': return node.attrs.latex+'\n\n';
     case 'appendixStart': return '\\appendix\n\n';

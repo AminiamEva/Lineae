@@ -1,6 +1,7 @@
 // A conservative indentation pass, not a TeX formatter or macro expander.
 // Changes use CodeMirror's logical LF offsets; text preserves original EOLs.
-const literalEnvironments = new Set(['verbatim', 'verbatim*', 'Verbatim', 'Verbatim*', 'lstlisting', 'minted', 'alltt']);
+import {literalEnvironmentInfo} from '../../latex/source-structure.mjs';
+const literalEnvironments = new Set(['filecontents', 'filecontents*', 'MyVerbatim*']);
 const definitions = /^\s*\\(?:newcommand|renewcommand|providecommand|DeclareRobustCommand|newenvironment|renewenvironment|def|gdef|edef|xdef|let)\b/;
 
 export function indentLatex(source) {
@@ -13,6 +14,7 @@ export function indentLatex(source) {
     const initialDepth = groupDepth + optionalDepth;
     const startsJoined = joined;
     joined = false;
+    let finished = false;
     let leadingEnds = 0, onlyEnds = true, comment = false;
     const wasLiteral = literal !== null;
     if (literal) {
@@ -32,6 +34,10 @@ export function indentLatex(source) {
           if (/^(?:catcode|obeyspaces|obeylines|ExplSyntaxOn|csname|endcsname|string|noexpand|expandafter|scantokens|lstinline|mintinline|if\w*|else|fi)$/.test(name)) {
             return unchanged('dynamic TeX syntax');
           }
+          // User-defined capture rules and changed line endings make indentation unsafe.
+          if (/^(?:endlinechar|DefineVerbatimEnvironment|RecustomVerbatimEnvironment|lstnewenvironment|newminted|excludecomment|includecomment|specialcomment|verbatim|MakeShortVerb)$/.test(name))
+            return unchanged('custom line capture');
+          if (name === 'endinput' && !groupDepth && !optionalDepth) return {text:lines.join(''),changes,reason:null};
           if (name === 'verb') {
             if (line[pos] === '*') pos++;
             const delimiter = line[pos++];
@@ -46,9 +52,13 @@ export function indentLatex(source) {
             if (name === 'end') {
               if (stack.pop() !== match[1]) return unchanged('unbalanced environments');
               if (onlyEnds) leadingEnds++;
+              if (match[1] === 'document' && !stack.length) {
+                finished = true;
+              }
             } else {
               stack.push(match[1]); onlyEnds = false;
-              if (literalEnvironments.has(match[1])) { literal = match[1]; break; }
+              if (match[1] === 'comment') return unchanged('column-sensitive comment');
+              if (literalEnvironments.has(match[1]) || literalEnvironmentInfo(match[1])?.capture === 'literal') { literal = match[1]; break; }
             }
           } else { onlyEnds = false; }
           continue;
@@ -77,6 +87,7 @@ export function indentLatex(source) {
         lines[index] = insert + line.slice(prefix.length);
       }
     }
+    if (finished) break;
     logicalOffset += line.length + (index + 1 < lines.length ? 1 : 0);
     startLevel = stack.length;
   }

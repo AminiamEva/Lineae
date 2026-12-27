@@ -1,55 +1,91 @@
-import {group,trivia} from './tblr.mjs';
+import {group,trivia,clean} from './tblr.mjs';
+import {staticCommands} from './source-structure.mjs';
 
-export function readGroup(text, start) {
-  if(text[start]!=='{')return null;
-  let depth=1;
-  for(let end=start+1;end<text.length;end++){
-    if(text[end]==='\\'){end++;continue;}
-    if(text[end]==='{')depth++;
-    if(text[end]==='}'&&!--depth)return {value:text.slice(start+1,end),end:end+1};
+export {group as readGroup};
+
+// Expand each repetition once, keeping separators in their original positions.
+// Both the cell model and the border renderer consume the same preamble.
+function columnTokens(text,depth){
+  if(depth>32)return null;
+  const tokens=[];
+  for(let at=trivia(text);at<text.length;at=trivia(text,at)){
+    const type=text[at++];
+    if('lcr|'.includes(type))tokens.push({type});
+    else{
+      if(!'pmb@!<>*'.includes(type))return null;
+      const arg=group(text,trivia(text,at));
+      if(!arg)return null;
+      at=arg.end;
+      if(type==='*'){
+        const count=clean(arg.value);
+        const body=group(text,trivia(text,at));
+        if(!body||!/^\d+$/.test(count))return null;
+        const repeated=columnTokens(body.value,depth+1);
+        if(!repeated?.length||repeated.length*Number(count)+tokens.length>16384)return null;
+        for(let i=0;i<Number(count);i++)tokens.push(...repeated);
+        at=body.end;
+      }else tokens.push({type,value:arg.value});
+    }
+    if(tokens.length>16384)return null;
   }
-  return null;
+  return tokens;
+}
+
+export function columnModel(text,depth=0){
+  const tokens=columnTokens(text,depth);
+  if(!tokens)return null;
+  const edge=()=>({tabcolsep:true,rules:0,at:false,bang:false});
+  const specs=[],boundaries=[edge()],formats=[];
+  let prefix='',align=null,simple=true;
+  for(const {type,value} of tokens){
+    const boundary=boundaries.at(-1);
+    if(type==='|')boundary.rules++;
+    else if(type==='@'){boundary.at=true;boundary.tabcolsep=false;simple=false;}
+    else if(type==='!'){boundary.bang=true;simple=false;}
+    else if(type==='<'){
+      if(!specs.length||prefix)return null;
+      formats[formats.length-1]+='<{'+value+'}';
+    }else if(type==='>'){
+      prefix+='>{'+value+'}';
+      for(const token of staticCommands(value)){
+        if(token.value==='\\centering')align='center';
+        if(token.value==='\\raggedleft')align='right';
+        if(token.value==='\\raggedright')align='left';
+      }
+    }else{
+      if(specs.length>=4096 || value!=null&&!clean(value))return null;
+      specs.push({align:align??(type==='c'?'center':type==='r'?'right':'left'),width:value??null});
+      formats.push(prefix+type+(value==null?'':'{'+value+'}'));
+      boundaries.push(edge());
+      prefix='';align=null;
+    }
+  }
+  if(prefix||!specs.length)return null;
+  return {specs,boundaries,formats:simple?formats:null};
 }
 export function columnSpecs(text,depth=0){
-  if(depth>32)return null;
-  const result=[];
-  let prefixAlign=null;
-  for(let offset=0;offset<text.length;){
-    const token=text[offset++];
-    if(/[\s|]/.test(token))continue;
-    if('lcr'.includes(token)){result.push({align:prefixAlign??{l:'left',c:'center',r:'right'}[token],width:null});prefixAlign=null;continue;}
-    const group=readGroup(text,offset);
-    if(!group)return null;
-    offset=group.end;
-    if(token==='>'){
-      prefixAlign=/\\centering\b/.test(group.value)?'center':/\\raggedleft\b/.test(group.value)?'right':
-        /\\raggedright\b/.test(group.value)?'left':prefixAlign;
-      continue;
-    }
-    if('pmb'.includes(token)){result.push({align:prefixAlign??'left',width:group.value});prefixAlign=null;continue;}
-    if('@!<'.includes(token))continue;
-    if(token!=='*'||!/^\d+$/.test(group.value))return null;
-    const repeated=readGroup(text,offset);
-    const columns=repeated&&columnSpecs(repeated.value,depth+1);
-    const count=Number(group.value);
-    if(!columns||count*columns.length+result.length>4096)return null;
-    for(let n=0;n<count;n++)result.push(...columns.map(column=>({...column})));
-    offset=repeated.end;
-  }
-  return result.length?result:null;
+  return columnModel(text,depth)?.specs??null;
 }
 export function spanningCell(raw){
   let text=raw.trim(),colspan=1,rowspan=1,align=null,offset=raw.length-raw.trimStart().length;
+  const seen=new Set();
   for(;;){
-    const command=/^\\(multicolumn|multirow)/.exec(text);
+    const command=/^\\(multicolumn|multirow)(?![A-Za-z])/.exec(text);
     if(!command)break;
+    if(seen.has(command[1]))return null;
+    seen.add(command[1]);
     const count=group(text,trivia(text,command[0].length));
     const format=count&&group(text,trivia(text,count.end));
     const body=format&&group(text,trivia(text,format.end));
-    if(!body||body.end!==text.length||!/^\s*\d+\s*$/.test(count.value)||Number(count.value)<1)return null;
+    const number=count&&clean(count.value);
+    if(!body||body.end!==text.length||!/^\d+$/.test(number)||!Number.isSafeInteger(+number)||+number<1)return null;
     offset+=body.end-1-body.value.trimStart().length;
-    if(command[1]==='multirow')rowspan=Number(count.value);
-    else {colspan=Number(count.value);align=format.value.includes('c')?'center':format.value.includes('r')?'right':format.value.includes('l')?'left':null;}
+    if(command[1]==='multirow')rowspan=Number(number);
+    else {
+      const spec=columnSpecs(format.value);
+      if(spec?.length!==1)return null;
+      colspan=Number(number);align=spec[0].align;
+    }
     text=body.value.trim();
   }
   return {text,colspan,rowspan,align,offset};
@@ -57,21 +93,26 @@ export function spanningCell(raw){
 export function placeRow(rawCells,occupied){
   const parsed=rawCells.map(spanningCell);
   if(parsed.some(cell=>!cell))return null;
-  const cells=[];let cursor=0;
+  const cells=[],next=occupied.slice();let cursor=0;
   for(let column=0;column<occupied.length;){
     if(occupied[column]){
       const skipped=parsed[cursor];
-      if(skipped?.text===''&&skipped.colspan===1&&skipped.rowspan===1)cursor++;
-      occupied[column++]--;continue;
+      if(skipped){
+        if(skipped.text!==''||skipped.colspan!==1||skipped.rowspan!==1)return null;
+        cursor++;
+      }
+      next[column++]--;continue;
     }
     const cell=parsed[cursor++];
     if(!cell||column+cell.colspan>occupied.length)return null;
     for(let delta=0;delta<cell.colspan;delta++)if(occupied[column+delta])return null;
     cells.push({...cell,column,sourceIndex:cursor-1});
-    for(let delta=0;delta<cell.colspan;delta++)occupied[column+delta]=cell.rowspan-1;
+    for(let delta=0;delta<cell.colspan;delta++)next[column+delta]=cell.rowspan-1;
     column+=cell.colspan;
   }
-  return parsed.slice(cursor).some(cell=>cell.text)?null:cells;
+  if(cursor!==parsed.length)return null;
+  for(let i=0;i<next.length;i++)occupied[i]=next[i];
+  return cells;
 }
 export function wrapCell(value,colspan=1,rowspan=1,align){
   if(rowspan>1)value='\\multirow{'+rowspan+'}{*}{'+value+'}';
@@ -87,13 +128,13 @@ export function serializeSpanningRow(row,specs){
     values.push(wrapCell(text.trim(),colspan,row.rowspans?.[index]??1,row.aligns?.[index]??specs?.[target]?.align));
     column+=colspan;
   });
+  while(column<(specs?.length??0)){values.push('');column++;}
   return values;
 }
 // A one-column override suppresses vertical rules without changing the
 // alignment or paragraph width of editor-generated columns.
 export function firstRowFormats(columns){
-  const formats=columns.match(/(?:>\{[^{}]*\})?(?:[lcr]|[pmb]\{[^{}]*\})/g);
-  return formats?.join('')===columns.replace(/[|\s]/g,'')?formats:null;
+  return columnModel(columns)?.formats??null;
 }
 export function richTableRow(row,occupied,serialize,formats){
   const values=[];let column=0;

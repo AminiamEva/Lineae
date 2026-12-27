@@ -160,14 +160,38 @@ export function highlightCodeInput(input, language) {
   return ()=>{disposed=true;input.removeEventListener('input',render);input.removeEventListener('scroll',syncScroll);};
 }
 
+// Preserve UTF-16 positions while examining punctuation outside strings and
+// line comments. This also works before the offline grammar has loaded.
+export function codeStructure(text,language) {
+  const comment = ['python','yaml','shellscript','ruby','r','perl','toml','makefile','dockerfile'].includes(language) ? '#' :
+    ['sql','lua','haskell'].includes(language) ? '--' :
+    ['latex','erlang'].includes(language) ? '%' : '//';
+  const backticks=['javascript','typescript','shellscript','go','vue'].includes(language);
+  let quote='',lineComment=false,result='';
+  for(let i=0;i<text.length;i++){
+    const ch=text[i];
+    if(ch==='\r'||ch==='\n'){
+      lineComment=false;
+      if(quote!=='\x60')quote='';
+      result+=ch;
+    }else if(lineComment) result+=' ';
+    else if(quote){
+      result+=' ';
+      if(ch==='\\' && i+1<text.length && !/[\r\n]/.test(text[i+1])){i++;result+=' ';}
+      else if(ch===quote)quote='';
+    }else if(text.startsWith(comment,i)){lineComment=true;result+=' ';}
+    else if(ch==='"'||ch==="'"||backticks&&ch==='\x60'){quote=ch;result+=' ';}
+    else result+=ch;
+  }
+  return {code:result,literal:!!quote||lineComment};
+}
+
 export function inCodeLiteral(text,offset,language) {
   if(!language)return false;
   if(engine?.inLiteral)return engine.inLiteral(text,offset,language);
   // The first keystrokes can precede the offline grammar bundle.
   const line=text.slice(offset===0?0:text.lastIndexOf('\n',offset-1)+1,offset);
-  const unquoted=line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g,'');
-  return /["']/.test(unquoted)||(['python','yaml','shellscript','ruby'].includes(language)
-    ? unquoted.includes('#'):unquoted.includes('//'));
+  return codeStructure(line,language).literal;
 }
 
 export function codeBracketMatch(text,position,label) {
