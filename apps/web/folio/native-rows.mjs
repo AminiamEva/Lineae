@@ -31,22 +31,60 @@ export function owners(source,blocks,spans){
   return groups;
 }
 
-function projection(source,block,part=block){
+function projection(source,block,part=block,opaque){
   const entry={element:part,block,part,text:'',runs:[],hasLabel:block.type==='list'||block.type==='heading'&&!block.starred,
     customLabel:part.custom,inlineMath:false};
   if(!part.runs){entry.text=null;return entry;}
   for(const run of part.runs){
     if(run.type==='raw'&&/^\\(?:newpage|clearpage|pagebreak|noindent)$/.test(source.slice(run.from,run.to)))continue;
-    if(run.type!=='text'&&run.type!=='math'){entry.text=null;return entry;}
+    if(run.type!=='text'&&run.type!=='math'&&run!==opaque?.run){
+      entry.text=null;entry.unsupported=run;return entry;
+    }
     // The built-in logos use raised/lowered capital glyphs. Their source
     // command remains a single unit with no editable interior.
-    const text=run.type==='math'?object:run.atomic?run.text.toUpperCase():run.text;
+    const text=run===opaque?.run?opaque.text:run.type==='math'?object:run.atomic?run.text.toUpperCase():run.text;
     if(run.type==='math')entry.inlineMath=true;
     entry.runs.push({run,start:entry.text.length,end:entry.text.length+text.length});
     entry.text+=text;
   }
   if(!entry.text&&part.emptyTo)entry.node={type:{name:'paragraph'},attrs:{blankLine:true}};
   return entry;
+}
+
+// A unique, placed paragraph may contain a command whose printed text is
+// unknown. Consume both literal flanks from the *ends* of that placement,
+// never by searching for a substring. Only complete glyphs on a single
+// baseline may remain. Their spelling is used to check the whole paragraph
+// with the normal caret algorithm, never copied into the manuscript.
+function inlineBox(entry,rows){
+  if(!rows?.length||rows.some(row=>row.opaqueOperations||row.rules.length))return;
+  const opaque=entry.runs.find(item=>item.run.type==='raw');
+  const left=entry.text.slice(0,opaque.start).replace(/\s/gu,'');
+  const right=entry.text.slice(opaque.end).replace(/\s/gu,'');
+  if(!left&&!right)return;
+  const printed=rows.map(row=>row.glyphs.map(g=>g.char).join('')).join('');
+  if(!printed.startsWith(left)||!printed.endsWith(right)||printed.length<=left.length+right.length)return;
+  const end=printed.length-right.length;
+  let offset=0,first,last;
+  for(const row of rows){
+    for(const [i,glyph] of row.glyphs.entries()){
+      if(!glyph.char)return;
+      if(offset>=left.length&&offset<end){
+        if(glyph.y!==row.baseline||glyph.right<=glyph.left||last&&glyph.left<=last.left)return;
+        if(!first){
+          if(offset!==left.length||i&&row.glyphs[i-1].right>glyph.left)return;
+          first=row;
+        }else if(first!==row)return;
+        last=glyph;
+      }
+      offset+=glyph.char.length;
+      if(offset>end)return;
+      if(offset===end&&last){
+        if(row.glyphs[i+1]?.left<last.right)return;
+        return {run:opaque.run,text:printed.slice(left.length,end)};
+      }
+    }
+  }
 }
 
 function lineBox(block,part,page,x,y,width,height,base){
@@ -90,7 +128,8 @@ function prose(paragraph,pages){
       const left=x*w,right=end.row===row?end.x*w:left;
       if(right<left||!Number.isFinite(right))return [];
       while(runs[index]?.end<=offset)index++;
-      const atomic=runs[index]?.run.atomic&&/\S/.test(runs[index].run.text);
+      const unit=runs[index]?.run;
+      const atomic=unit?.type==='raw'||unit?.atomic&&/\S/.test(unit.text);
       if(atomic&&at<runs[index].end)continue;
       const segment=text.slice(offset,at);
       if(end.row!==row&&!/^\s+$/.test(segment))return [];
@@ -100,7 +139,7 @@ function prose(paragraph,pages){
       if(segment===object||/^(?:ff[il]?|f[il]|st)$/.test(segment))
         shape=row.glyphs.find(g=>g.left===x&&g.char===segment);
       else shape=null;
-      const count=/^\s+$/.test(segment)||shape&&segment!==object?segment.length:1;
+      const count=!atomic&&(/^\s+$/.test(segment)||shape&&segment!==object)?segment.length:1;
       const edge=shape&&segment===object?shape.right*w:right;
       for(let n=0;n<count;n++){
         const a=offset+n,b=count===1?at:a+1;
@@ -108,9 +147,10 @@ function prose(paragraph,pages){
         const item=runs[index];
         if(!item||b>item.end)return [];
         const {run,start}=item;
-        const absolute=i=>run.type==='math'?(i===start?run.from:run.to):run.offsets?.[i-start]??run.from+i-start;
+        const atom=run.type==='math'||run.type==='raw';
+        const absolute=i=>atom?(i===start?run.from:run.to):run.offsets?.[i-start]??run.from+i-start;
         append(line,absolute(a),absolute(b),left+(edge-left)*n/count,left+(edge-left)*(n+1)/count,
-          run.type==='math'?'':atomic?run.text:text.slice(a,b),run.type==='math'?run:null);
+          atom?'':atomic?run.text:text.slice(a,b),atom?run:null);
         if(n+1<count)line.stops.at(-1).estimated=true;
       }
     }
@@ -423,10 +463,22 @@ function placed(source,blocks,place,pages,warm){
   const entries=blocks.flatMap(b=>(b.items??[b]).map(part=>projection(source,b,part)));
   const math=entries.filter(e=>e.block.type==='math');
   const single=entries.length===1&&!entries[0].hasLabel;
-  const owner=single?entries[0]:{proseParagraphs:entries,inlineMath:entries.some(e=>e.inlineMath)};
+  let owner=single?entries[0]:{proseParagraphs:entries,inlineMath:entries.some(e=>e.inlineMath)};
   if(single&&math.length)owner.node={type:{name:'mathBlock'}};
   const layout={placements:[place]};
   const bindings=new Map([[place.par_id,owner]]);
+  if(single&&block.type==='paragraph'&&owner.unsupported){
+    const run=owner.unsupported;
+    if(run.type!=='raw'||!/^\\[a-zA-Z@]/.test(source.slice(run.from,run.to)))return [];
+    const probe=projection(source,block,block,{run,text:object});
+    if(probe.text===null)return [];
+    bindings.set(place.par_id,probe);
+    const paragraph=paragraphFrame(layout,pages,bindings,warm).byElement.get(block);
+    const box=inlineBox(probe,paragraph?.rows);
+    if(!box)return [];
+    owner=projection(source,block,block,box);
+    bindings.set(place.par_id,owner);
+  }
   let frame=paragraphFrame(layout,pages,bindings,warm);
   if(!warm&&single&&owner.inlineMath&&frame.byElement.size&&!frame.byElement.get(owner.part).stops){
     const recovered=leadingMath(source,owner,place,pages);

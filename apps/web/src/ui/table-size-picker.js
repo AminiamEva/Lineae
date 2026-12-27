@@ -20,7 +20,8 @@ export function openTableSizePicker(event,paper,insert){
   const draw=document.createElement('button');
   draw.type='button';
   draw.textContent=t('绘制表格','Draw table');
-  picker.append(label,grid,draw);
+  picker.append(label,grid);
+  if(paper)picker.append(draw);
   document.body.append(picker);
   trigger.setAttribute('aria-expanded','true');
 

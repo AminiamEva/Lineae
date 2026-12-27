@@ -64,6 +64,37 @@ test('formatted runs, comments and a repeated formula preserve their own syntax 
   assert.deepEqual(project([glyph('b',20000,40000),...items.slice(1)]),[]);
 });
 
+test('a single opaque inline box retains its complete source and editable neighbours at native positions',()=>{
+  const source=String.raw`Same \mbox{Same} Same`;
+  function project(s,...lines){
+    const layout=update([page(1,...lines)],location(7,fragment(1,1,...lines)));
+    return nativeRows({source:s,spans:[span(s,7)],layout});
+  }
+  const line=row(30000,[...ink('Same',20000,30000),...ink('Same',45000,30000),...ink('Same',70000,30000)]);
+  const [mapped]=project(source,line);
+  assert.ok(mapped);
+  const cell=mapped.cells.find(c=>c.atom);
+  assert.equal(cell.atom,mapped.part.runs[2]);
+  assert.equal(source.slice(cell.from,cell.to),'\\mbox{Same}');
+  assert.ok(!mapped.stops.some(s=>s.pos>cell.from&&s.pos<cell.to));
+  assert.ok(Math.abs(cell.x-45000*CSS_PER_SP)<1e-10);
+  assert.ok(Math.abs(cell.width-20000*CSS_PER_SP)<1e-10);
+  assert.equal(mapped.cells.at(-4).from,source.lastIndexOf('Same'));
+  assert.equal(mapped.cells[0].from,0);
+  assert.deepEqual(project(source.replace('Same','Dame'),line),[]);
+  assert.deepEqual(project(source+'s',line),[]);
+  assert.deepEqual(project(source.replace('\\mbox','\\other{}\\mbox'),line),[]);
+  assert.deepEqual(project(source,row(30000,'SameSame')),[]);
+  assert.deepEqual(project(source,row(30000,'SameSa'),row(40000,'meSame')),[]);
+  assert.deepEqual(project(source,row(30000,[...ink('Same',20000,30000),...ink('Same',39500,30000),
+    ...ink('Same',70000,30000)])),[],'the box overlaps the preceding glyph');
+  const [mixed]=project(String.raw`A\custom{arg}$x$`,row(30000,[...ink('Aﬃ',20000,30000),
+    ['m','on',30000],glyph('x',30000,30000),['m','off',35000]]));
+  assert.deepEqual(mixed.cells.map(c=>c.atom?.type??c.text),['A','raw','math']);
+  assert.deepEqual(mixed.stops.map(s=>s.pos),[0,1,13,16]);
+  assert.deepEqual(project('f\\unknown{a}x',row(30000,'ﬃx')),[],'a ligature spans the left boundary');
+});
+
 test('display in a shared paragraph, list labels, repeated table cells and scaled images',()=>{
   const source=String.raw`a
 \[z\]
@@ -200,6 +231,33 @@ test('an all-math table row uses a measured glyph baseline, not the surrounding 
   assert.equal(mapped.length,2);
   assert.equal(mapped[1].base,28000*CSS_PER_SP);
   assert.equal(mapped[1].cells[0].atom.type,'math');
+});
+
+test('rtex supplies typed neighbours of a generated box without exposing its argument as prose',
+  {skip:!process.env.LINEAE_RTEX_PATH,timeout:60000},async()=>{
+  const {startRtex}=await import('../scripts/folio-rtex-host.mjs');
+  const source=String.raw`\documentclass{article}
+\newcommand{\island}[1]{\mbox{#1#1}}
+\begin{document}
+Same \island{Same} Same
+
+Plain \today text.
+\end{document}
+`;
+  const host=await startRtex({source});
+  try{
+    const rows=nativeRows(await host.update(source));
+    assert.equal(rows.length,2);
+    for(const [i,macro] of ['\\island{Same}','\\today'].entries()){
+      const line=rows[i];
+      const box=line.cells.find(c=>c.atom?.type==='raw');
+      assert.ok(box?.width>0);
+      assert.equal(source.slice(box.from,box.to),macro);
+      assert.equal(line.cells.at(-1).to,line.part.bodyTo);
+      assert.equal(line.cells[0].from,line.part.bodyFrom);
+      assert.ok(line.stops.every(s=>s.pos<=box.from||s.pos>=box.to));
+    }
+  }finally{await host.close();}
 });
 
 test('rtex streams edits to inline formulas and table cells before their matching full layouts',

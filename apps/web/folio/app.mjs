@@ -1,7 +1,8 @@
 import {createNativeSession} from './native-session.mjs';
 import {createNativeLayout,echo,blockDraft,reserveField} from './native-layout.mjs';
 import {Manuscript,bounds,caret,inside,moveBlock,fields} from './model.mjs';
-import {Compositor,PITCH,nativeHit,locate} from './layout.mjs';
+import {Compositor,PITCH,W,nativeHit,locate} from './layout.mjs';
+import {namedFontSizes} from '../latex/typeset-layout.mjs';
 import {textChange,split,remove,format,blockStyle,cellMove,tableAction,insertObject,resizeImage,navigate,patch} from './operations.mjs';
 import {surface} from './surface.mjs';
 import {typography} from './type.mjs';
@@ -46,7 +47,7 @@ function reflow(){
   if(!scheduled)scheduled=requestAnimationFrame(()=>{scheduled=0;render();});
 }
 function focusPaper(){
-  if(sourceOnly)return;
+  if(sourceOnly||layout?.waiting)return;
   input.focus({preventScroll:true});
 }
 const formulas=createFormulas($('math'),{
@@ -148,6 +149,15 @@ function reportLayout(){
   typesetter.title=native?.error??(native?t('Switch to local draft','切换到本地草稿'):
     runtime?t('Use LuaLaTeX','使用 LuaLaTeX'):t('Approximate layout. No TeX runtime.','近似排版，未连接 TeX 引擎。'));
   publishState();
+  if(layout?.waiting){
+    const waiting=native&&!native.error;
+    paper.setAttribute('aria-busy',String(Boolean(waiting)));
+    paper.dataset.notice=waiting?t('Typesetting…','正在排版…'):
+      t('TeX layout unavailable. Edit in Source.','暂时无法排版，请在源码中编辑。');
+  }else if(paper.hasAttribute('data-notice')){
+    delete paper.dataset.notice;
+    paper.removeAttribute('aria-busy');
+  }
 }
 function disconnect(){
   if(!native)return;
@@ -176,7 +186,9 @@ function connect(){
         part.stacked||part.emptyTo!=null||part.runs?.length===0||
         part.runs?.some(r=>r.type==='math'&&!m.source.slice(r.bodyFrom,r.bodyTo).trim())||
         part.type==='math'&&!m.source.slice(part.bodyFrom,part.bodyTo).trim()));
-      if(missing){own.incomplete=true;reportLayout();return;}
+      if(missing&&(!needsTeX(m)||layout.band)){
+        own.incomplete=true;reportLayout();return;
+      }
       own.incomplete=false;own.projected=next;
       if(!composition&&!math&&!document.querySelector('dialog[open]'))render();
     }catch(error){if(frame.isCurrent())failed(error);}
@@ -205,6 +217,19 @@ pdf.onclick=async()=>{
   }catch(e){message(e.message);}
 };
 window.addEventListener('pagehide',disconnect);
+// A protected span has no local visual representation. Its source is not
+// printable text. Keep the last native sheets until the replacement is ready,
+// without exposing old source offsets as edit targets.
+function needsTeX(model){
+  const opaque=node=>node.type==='raw'&&!model.source.startsWith('\\begin{verbatim}',node.from)
+    ||node.type==='image'&&!metrics.image(node.path);
+  return fields(model.doc).some(part=>opaque(part)||part.runs?.some(opaque));
+}
+function pendingPaper(model,base){
+  const fontSize=base?.fontSize??namedFontSizes(model.source.slice(0,model.doc.from)).normalsize*96/72.27;
+  return {waiting:true,views:base?.views,pages:base?.pages??1,lines:[],objects:[],frames:[],areas:[],rules:[],
+    fontSize,width:W,left:0,top:0,phase:'pending'};
+}
 function compose(model){
   // A TeX frame can legitimately omit an empty math box. Pin the host
   // layout until MathLive commits so a resize cannot remove the live input.
@@ -216,16 +241,18 @@ function compose(model){
     const anchor=base.anchor??base;
     const inline=echo(anchor,model,(block,measure)=>
       editingBlock.layout(model.source,{...model.doc,blocks:[block]},measure));
-    const provisional=inline||blockDraft(anchor,model,editingBlock);
-    if(provisional)return provisional;
+    if(inline)return inline;
+    const provisional=blockDraft(anchor,model,editingBlock);
+    if(provisional&&!provisional.objects.some(c=>c.local&&c.atom.type==='raw'&&!c.code))return provisional;
   }
+  if((runtime||embedded)&&needsTeX(model))return pendingPaper(model,base);
   return engine.layout(model.source,model.doc);
 }
 function render(reveal=false){
   if(!m)return;
   if(desktop&&m.source!==mirrored){
     if(desktop.sync(m.source))mirrored=m.source;
-    else message(t('The file changed outside Folio. Save a project copy first.','文件在 Folio 外已更改，请先另存工程副本。'));
+    else message(t('The file changed externally. Save a project copy first.','文件已在外部更改，请先另存工程副本。'));
   }
   if(composition)return paintComposition();
   formulas.begin(m.source,m.change);
@@ -274,7 +301,7 @@ function paint(reveal=false){
     $('location').textContent=t('Ln ','行 ')+prefix.length+t('   Col ','   列 ')+(prefix.at(-1).length+1);
   }
   dirty=m.source!==project.source;
-  document.title=(dirty?'• ':'')+project.name+' · Folio';
+  document.title=(dirty?'• ':'')+project.name+' · Lineae';
   reportLayout();
   pages.paint({layout,source:m.source,selection:m.selection,active,math,affinity,marks},reveal);
   linked.update();
@@ -305,7 +332,7 @@ function transact(change,group='',focus=true){
   render(true);
   if(m.selection.head===m.selection.anchor){
     const snapped=locate(layout,m.selection.head);
-    if(snapped&&snapped.pos!==m.selection.head)m.selection=caret(snapped.pos);
+    if(snapped&&!layout.views&&snapped.pos!==m.selection.head)m.selection=caret(snapped.pos);
   }
   cm.sync(m.source,m.selection);
 }
@@ -594,7 +621,7 @@ function settings(){
       const alt=new Manuscript(projectState.source),op=draftEdit();
       alt.apply(op.edits,op.next);
       formulas.begin(alt.source,alt.change);
-      const preview=engine.layout(alt.source,alt.doc);
+      const preview=compose(alt);
       pages.paint({layout:preview,source:alt.source,selection:op.next,active:null,marks});
       cm.sync(alt.source,op.next,false);
     };
@@ -1119,7 +1146,7 @@ $('handle').onpointerdown=e=>{
     const preview=saved.slice(0,edit.from)+edit.insert+saved.slice(edit.to);
     last=op;
     const alt=new Manuscript(preview);
-    formulas.begin(preview);layout=engine.layout(preview,alt.doc);
+    formulas.begin(preview);layout=compose(alt);
     active=layout.objects.find(c=>c.from===from)?.atom;
     pages.paint({layout,source:preview,selection:caret(from),active,affinity,marks});
     cm.sync(preview,caret(from),false);
@@ -1203,7 +1230,7 @@ if(embedded){
   const engines=document.createElement('select');
   engines.id='folio-engine';
   engines.setAttribute('aria-label',t('Editing engine','编辑引擎'));
-  for(const [key,label] of [['xe','XeLaTeX'],['lua','LuaLaTeX'],['folio','Folio']])
+  for(const [key,label] of [['xe','XeLaTeX'],['lua','LuaLaTeX'],['folio',t('Precision','精确编辑')]])
     engines.add(new Option(label,key));
   engines.value='folio';
   engines.onchange=()=>{const key=engines.value;engines.value='folio';if(key!=='folio')void desktop.leave(key);};

@@ -39,6 +39,8 @@ jobs:
           path: .validated-web
       - name: Verify and restore the validated frontend
         run: node scripts/ci/web-artifact.mjs restore
+      - name: Exclude the desktop editing surface from the public site
+        run: mv apps/web/folio "$RUNNER_TEMP/desktop-editing-surface"
       - name: Version browser assets
         run: |
           sed -i -E "s#((href|src)=\"\./(assets/(brand/theme|ui/(components|document-modules))\.css|(pages|project|source-workspace)\.css|editor\.mjs))\"#\1?v=${GITHUB_SHA}\"#g" apps/web/index.html

@@ -3,27 +3,35 @@ import {textPatch} from '../editor/source-boundaries.mjs';
 // The foreground editor owns input and undo. Mirror committed edits to the
 // existing source session, so locks, close prompts and disk saves all see the
 // same bytes. Returning to rich editing commits that session once.
-export function installDesktopFolio({preview,source,setSourceMode,getDocument,changed,save,replace,asset,report,t}){
+export function installDesktopFolio({preview,source,setSourceMode,getDocument,changed,save,replace,asset,report,t,onState}){
   const toggle=document.querySelector('#native-tex-toggle');
   if(!toggle)return;
   const button=document.createElement('button');
-  button.type='button';button.id='folio-toggle';button.textContent='Folio';
+  button.type='button';button.id='folio-toggle';
+  let session;
+  const relocalize=()=>{
+    button.textContent=t('精确编辑','Precision');
+    if(session)session.frame.title=button.textContent;
+  };
+  relocalize();
   button.setAttribute('aria-pressed','false');
   toggle.after(button);
-  let session;
   const finish=()=>!session||Boolean(session.client?.finish());
   async function leave(engine){
     const current=session;
     if(!current||current.closing)return false;
     if(current.client&&!current.client.finish())return false;
     current.closing=true;
+    button.disabled=true;
     current.frame.inert=true;
     try{await current.client?.close();}catch(error){report(error);}
     current.frame.dispatchEvent(new Event('folio-close'));
     current.frame.remove();
+    current.layout?.remove();
     document.body.classList.remove('folio-desktop');
     button.setAttribute('aria-pressed','false');
     session=null;
+    onState?.(null,current.state);
     if(current.wasPaper||engine)setSourceMode(false);
     else source.setSplit(current.split);
     preview.resumeFromFolio(engine);
@@ -41,16 +49,34 @@ export function installDesktopFolio({preview,source,setSourceMode,getDocument,ch
       if(source.hidden){preview.resumeFromFolio();return;}
       if(source.split)source.setSplit(false);
       const frame=document.createElement('iframe');
-      own=session={frame,wasPaper,split};
+      own=session={frame,wasPaper,split,state:{view:wasPaper?'paper':split?'split':'source',loading:true}};
       const data=await getDocument();
       if(session!==own||own.closing)return;
       if(!data.current()||source.hidden||source.value!==data.source)throw Error(t('文档已变更。','The document changed.'));
       let previous=data.source;
       const host={
-        data,
+        data:{...data,embedded:true,view:own.state.view},
         runtime:{invoke:window.__TAURI__.core.invoke,listen:window.__TAURI__.event?.listen,
           windowOwner:window.__LINEAE_TEX_WINDOW__},
-        ready(client){if(session===own)own.client=client;},
+        ready(client){
+          if(session!==own||own.closing)return;
+          own.client=client;
+          button.disabled=false;
+        },
+        state(next){
+          if(session!==own||own.closing||!own.client)return;
+          const previousState=own.state;
+          own.state=next;
+          if(previousState.status!==next.status){
+            own.layout.textContent=next.status;
+            own.layout.hidden=!next.status;
+          }
+          if(previousState.native!==next.native){
+            own.layout.setAttribute('aria-pressed',String(next.native));
+            own.layout.title=next.native?t('切换到草稿排版','Switch to draft layout'):t('使用 LuaLaTeX 排版','Typeset with LuaLaTeX');
+          }
+          onState?.(next,previousState);
+        },
         sync(text){
           if(session!==own||own.closing||!data.current()||source.hidden||source.value!==previous)return false;
           if(text!==previous){
@@ -65,7 +91,7 @@ export function installDesktopFolio({preview,source,setSourceMode,getDocument,ch
           return text===previous;
         },
         async save(as){
-          if(session!==own||!finish())return;
+          if(session!==own||own.closing||!finish())return;
           const ok=await save(as);
           if(session!==own)return;
           if(!ok){
@@ -81,44 +107,56 @@ export function installDesktopFolio({preview,source,setSourceMode,getDocument,ch
           return {name:data.filename()};
         },
         async replace(action){
-          if(!await leave())return;
+          if(session!==own||!await leave())return;
           await replace(action);
           if(!session)await enter();
         },
-        asset,leave,
+        asset,leave:engine=>session===own&&leave(engine),
         download:async(blob,name)=>host.runtime.invoke('save_bytes',{suggestedName:name,
           bytes:Array.from(new Uint8Array(await blob.arrayBuffer()))})
       };
       frame.folioHost=host;
-      frame.title='Folio';frame.id='folio-workspace';
+      frame.title=button.textContent;frame.id='folio-workspace';
       frame.src=new URL('folio/index.html',document.baseURI).href;
       frame.onload=()=>{
         if(session===own&&!frame.contentWindow.folioLoaded){
-          report(Error(t('无法打开 Folio。','Could not load Folio.')));
+          report(Error(t('无法打开精确编辑。','Could not open precision editing.')));
           void leave();
         }
       };
-      const title=document.querySelector('header .desktop-titlebar');
-      const place=()=>{
-        frame.style.top=Math.max(0,title?.getBoundingClientRect().bottom??0)+'px';
-        frame.style.setProperty('--folio-caption',frame.style.top);
-      };
-      place();
-      if(title){
-        const observer=new ResizeObserver(place);
-        observer.observe(title);
-        frame.addEventListener('folio-close',()=>observer.disconnect(),{once:true});
-      }
       button.setAttribute('aria-pressed','true');
+      const layout=own.layout=document.createElement('button');
+      layout.type='button';
+      layout.id='folio-typeset';
+      layout.onmousedown=event=>event.preventDefault();
+      layout.onclick=()=>command('typesetter');
+      layout.hidden=true;
+      toggle.before(layout);
       document.body.classList.add('folio-desktop');
       document.body.append(frame);
+      onState?.(own.state,null);
     }catch(error){
       if(own&&session!==own)return;
       if(session)await leave();
       else {if(wasPaper)setSourceMode(false);preview.resumeFromFolio();}
       report(error);
-    }finally{if(!own||session===own)button.disabled=!!session;}
+    }finally{if(!session)button.disabled=false;}
   }
-  button.onclick=enter;
-  return {finish,leave,get active(){return !!session;},command:name=>session?.client?.command(name)};
+  button.onmousedown=event=>event.preventDefault();
+  button.onclick=()=>session?leave():enter();
+  toggle.addEventListener?.('click',event=>{
+    if(!session)return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    void leave(toggle.dataset.engine==='lua'?'xe':'lua');
+  },true);
+  function command(name,value){
+    if(!session?.client||session.closing)return false;
+    try{
+      const result=session.client.command(name,value);
+      result?.catch?.(report);
+      return result;
+    }catch(error){report(error);return false;}
+  }
+  return {finish,leave,command,relocalize,get active(){return !!session;},get state(){return session?.state;}};
 }

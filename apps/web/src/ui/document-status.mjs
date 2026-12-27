@@ -35,7 +35,7 @@ function visiblePage({viewport,sheets,trimBottom=0,hasFolds=false}) {
   return number===null?null:{number,total:sheets.length};
 }
 
-export function installDocumentStatus({editor,sourceView,paper,main,getNative}) {
+export function installDocumentStatus({editor,sourceView,paper,main,getNative,getFolio}) {
   const metrics=document.createElement('div');
   metrics.className='document-status-metrics';
   const page=document.createElement('span');
@@ -182,7 +182,10 @@ export function installDocumentStatus({editor,sourceView,paper,main,getNative}) 
     const sheetSlots=paper.querySelector('.document-sheets')?.children??[];
     const surface=nativePages??(!paper.hidden&&(!code||sourceView.split)&&paper.dataset.pagination==='pages'?
       {viewport:code?sourceView.previewHost:main,sheets:sheetSlots,hasFolds:Boolean(paper.dataset.skippedPages)}:null);
-    const current=surface&&visiblePage(surface);
+    const folio=getFolio?.();
+    const current=folio
+      ? (folio.view!=='source'&&folio.page&&folio.pages?{number:folio.page,total:folio.pages}:null)
+      : surface&&visiblePage(surface);
     const hidden=!current;
     if(page.hidden!==hidden)page.hidden=hidden;
     if(current){

@@ -37,6 +37,9 @@ select{appearance:auto;min-width:102px;padding-left:7px}
 main{min-height:0;display:flex}
 #paper{flex:1;min-width:0;overflow:auto;overscroll-behavior:contain;background:var(--wash);scrollbar-width:thin;overflow-anchor:none}
 #space{margin:24px auto;position:relative}
+#paper[data-notice]{position:relative}
+#paper[data-notice]::before{content:attr(data-notice);position:sticky;top:16px;display:block;width:fit-content;margin:auto;z-index:2;padding:5px 10px;border-radius:6px;background:var(--lineae-raised,#fff);color:var(--muted);font:13px system-ui}
+#paper[data-notice] #space:has(#sheets:empty){display:none}
 #stack{position:absolute;top:0;left:0;transform-origin:top left;user-select:none;cursor:text}
 #sheets canvas{position:absolute;background:var(--paper);box-shadow:0 2px 8px #101a2510,0 0 0 1px #121e2b0a;display:block}
 #math{position:absolute;inset:0;pointer-events:none}

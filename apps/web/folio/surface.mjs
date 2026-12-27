@@ -98,18 +98,16 @@ export function surface(formulas,metrics,embedded=false){
           if(node.type==='math')continue;
           const image=node.type==='image'&&metrics.loaded(node.path);
           if(image)ctx.drawImage(image,c.x,c.y,c.width,c.height);
-          else{
+          else if(c.code){
             ctx.fillStyle=chosen?'#d6e6cf':'#f0f1f1';
             ctx.fillRect(c.x,c.y,c.width,c.height);
             ctx.font=rawFont;
             ctx.fillStyle='#50565a';
-            if(c.code){
-              ctx.save();ctx.beginPath();ctx.rect(c.x+8,c.y+4,c.width-16,c.height-8);ctx.clip();
-              const count=Math.floor((c.height-12)/18);
-              c.code.slice(0,count).forEach((row,i)=>ctx.fillText(
-                i===count-1&&c.code.length>count?'…':row.replaceAll('\t','    '),c.x+10,c.y+21+18*i));
-              ctx.restore();
-            }else ctx.fillText(c.label??node.path,c.x+6,c.y+c.height/2+5,Math.max(1,c.width-12));
+            ctx.save();ctx.beginPath();ctx.rect(c.x+8,c.y+4,c.width-16,c.height-8);ctx.clip();
+            const count=Math.floor((c.height-12)/18);
+            c.code.slice(0,count).forEach((row,i)=>ctx.fillText(
+              i===count-1&&c.code.length>count?'…':row.replaceAll('\t','    '),c.x+10,c.y+21+18*i));
+            ctx.restore();
           }
           if(chosen||active===node){
             ctx.strokeStyle='#576c4d';ctx.lineWidth=1.6;
@@ -169,8 +167,9 @@ export function surface(formulas,metrics,embedded=false){
     last=state;
     const {layout,selection,source,active,affinity}=state;
     size(layout.pages);
-    while(sheets.children.length>layout.pages)sheets.lastChild.remove();
-    while(sheets.children.length<layout.pages){
+    const count=layout.waiting&&!layout.views?0:layout.pages;
+    while(sheets.children.length>count)sheets.lastChild.remove();
+    while(sheets.children.length<count){
       const c=document.createElement('canvas');
       c.dataset.page=sheets.children.length;c.width=0;
       box(c,0,sheets.children.length*PITCH,W,H);

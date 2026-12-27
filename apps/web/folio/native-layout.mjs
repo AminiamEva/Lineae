@@ -390,7 +390,11 @@ export function blockDraft(base,m,compositor){
   const append=first+tail===old.length&&first>0&&next.length>old.length&&
     old[first-1].type==='paragraph'&&next.slice(first,next.length-tail).every(b=>b.type==='paragraph');
   if(first+tail===limit&&!append){
-    if(first)first--;
+    // A pure insertion can use either neighbouring text block for its
+    // origin. Never reshape opaque TeX just to anchor a new empty table.
+    const prior=old[first-1];
+    if(tail&&prior&&(!base.lines.some(l=>l.block===prior)||prior.runs?.some(r=>r.type==='raw')))tail--;
+    else if(first)first--;
     else if(tail)tail--;
     else return;
   }

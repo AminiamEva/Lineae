@@ -307,7 +307,7 @@ export function createNativeSession(options={}){
   function update({source,revision,mainFile='main.tex',assets,files,spanPaths=[mainFile]}){
     if(!available){onStatus('unavailable',revision);return Promise.resolve(null);}
     if(stopped||revision<wanted?.revision)return Promise.resolve(null);
-    if(!integer(revision)||typeof source!=='string')throw TypeError('Expected a Folio source and revision.');
+    if(!integer(revision)||typeof source!=='string')throw TypeError('Expected document source and revision.');
     const snapshot=new Map(assets??files?.map(f=>[f.path,f.bytes]));
     if(wanted&&revision===wanted.revision&&wanted.source===source&&wanted.mainFile===mainFile&&sameAssets(wanted.assets,snapshot))
       return wanted.promise;

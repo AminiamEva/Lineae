@@ -1795,14 +1795,31 @@ See the real-process checks and their scope in [Folio](FOLIO.md).
 
 ### Folio in Lineae desktop
 
-In the desktop editor, the Folio button beside the current engine opens the
-active TeX buffer in a separate paper surface. The Folio selector returns to
-XeLaTeX or LuaLaTeX. The original desktop default remains XeLaTeX. Switching
+In the desktop editor, **Precision** (精确编辑) beside the current engine opens
+the active TeX buffer in a separate editing surface. Folio is an internal
+codename. The title bar, ribbon, status bar, view selector and zoom controls
+belong to Lineae. The regular editor is parked and receives no commands.
+Selecting Precision again returns to the previous editor. The engine switch
+returns to the other regular engine. The desktop default remains XeLaTeX. Switching
 must not create a file or change the source. The front editor owns selection
 and undo. It passes each committed edit to the existing source session and
 uses the document's regular Save and conflict handling. On return to rich
 editing, the source session is a single history checkpoint. Export ZIP is
-separate. Declining native compilation leaves Draft available.
+separate. Declining native compilation leaves draft editing for supported
+content and Source for documents requiring native output.
+
+- The paper must not paint protected TeX as source labels. Keep native ink
+  while waiting for a safe replacement. When drawing commands cannot replay
+  faithfully, use the PDF for the current source revision. Bind edits only
+  when the registered capture, page geometry and source ranges agree. A
+  clean export without that association is read-only. Source remains editable.
+- A paragraph with one opaque inline command can retain both editable sides
+  when both ends and the complete intervening glyphs have been verified on
+  one placement. Ambiguous glyph boundaries do not enable editing.
+- The desktop regression covers the shared controls, IME-safe command
+  routing, source changes, table and formula actions, save and return.
+  See `tests/folio-desktop-browser.mjs`, `tests/folio-native-structure.mjs`
+  and `tests/folio-native-pdf-browser.mjs`.
 
 - Clicking trailing whitespace on a mapped line moves to its end. Space
   beside a table or picture must not redirect input. Preliminary paragraph

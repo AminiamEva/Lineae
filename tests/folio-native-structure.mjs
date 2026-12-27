@@ -21,6 +21,8 @@ A & B \\
 
 \mbox{Unmapped}
 
+Before \mbox{Island} After.
+
 Tail here.
 \end{document}
 `;
@@ -161,8 +163,36 @@ try{
   await history('Control+z',inserted);
   await history('Control+z',source);
   console.log('PNG add and replace with two resource changes, undo and redo (pixel samples)');
-  await page.evaluate(source=>folio.open({name:'structure.tex',source,assets:new Map()}),mixed);
+  // Record paints before opening the file. A settled-only screenshot misses
+  // an opaque macro rendered as a source label for a single draft frame.
+  await page.evaluate(source=>{
+    window.rawLabels=[];
+    const draw=CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText=function(text,...args){
+      if(String(text).includes('\\mbox'))rawLabels.push(text);
+      return draw.call(this,text,...args);
+    };
+    folio.open({name:'structure.tex',source,assets:new Map()});
+  },mixed);
   await ready();
+  assert.deepEqual(await page.evaluate(()=>rawLabels),[],'paper must not paint source labels while loading');
+  assert.ok(await page.evaluate(()=>{
+    const {layout,model}=folio;
+    const box=layout.objects.find(c=>model.source.slice(c.from,c.to)==='\\mbox{Island}');
+    const sheet=document.querySelector('#sheets canvas'),view=layout.views[0],k=sheet.width/view.width;
+    const ink=sheet.native.bitmap.getContext('2d').getImageData(
+      (box.x-view.left)*k,box.y*k,box.width*k,box.height*k).data;
+    return ink.some((value,i)=>i%4===0&&value<128);
+  }),'the inline box must still have visible TeX ink');
+  for(const word of ['Before','After.']){
+    await hit(word,2);
+    await page.keyboard.type('X');
+    assert.equal(await current(),mixed.replace(word,word.slice(0,2)+'X'+word.slice(2)));
+    await ready();
+    await history('Control+z',mixed);
+  }
+  assert.deepEqual(await page.evaluate(()=>rawLabels),[],'editing or undo must not expose the inline command');
+  console.log('Native neighbours of opaque inline ink remain editable without flashing source');
   const at=mixed.lastIndexOf('编辑器');
   await page.mouse.dblclick(...await point(at+1));
   assert.deepEqual(await selection(),{anchor:at,head:at+3});
@@ -259,6 +289,7 @@ try{
     const {from,to}=folio.cm.state.selection.main;
     return folio.cm.state.sliceDoc(from,to);
   }),'\\mbox{Unmapped}');
+  assert.deepEqual(await page.evaluate(()=>rawLabels),[],'even structural edits must not paint opaque source');
   assert.deepEqual(errors,[]);
   console.log('Unmapped native ink disarms old input and opens only the corresponding source');
 }finally{await close();}
