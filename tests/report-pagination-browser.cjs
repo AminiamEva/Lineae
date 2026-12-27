@@ -122,6 +122,7 @@ async function checkChineseArticle(browser,url,engine){
   await page.locator('#project-open').click();
   await page.waitForFunction(()=>document.fonts.status==='loaded'&&
     document.querySelector('.document-page[data-float-convergence=stable]')&&
+    document.querySelector('.ProseMirror figure img')?.naturalWidth&&
     document.querySelector('.ProseMirror td img')?.naturalWidth&&
     document.querySelector('.space-overlay circle'));
   const table=page.locator('.ProseMirror table');
@@ -141,9 +142,19 @@ async function checkChineseArticle(browser,url,engine){
   assert.equal(figure,2);
   // Xe breaks the final lemma across two lines. LuaTeX-ja keeps it
   // together, leaving room for the table but not the following paragraph.
-  assert.equal(grid,engine==='xelatex'?3:2);
   const lemma=page.locator('.ProseMirror [data-theorem] > p').filter({hasText:'在迭代中保持不变'}).first();
-  assert.equal(await lemma.locator('.tex-paragraph-break').count(),engine==='xelatex'?1:0);
+  const layout=await lemma.evaluate(p=>{
+    const rect=node=>node.getBoundingClientRect();
+    const figure=document.querySelector('.ProseMirror figure');
+    return {breaks:p.querySelectorAll('.tex-paragraph-break').length,
+      indent:rect(p).left-rect(p.parentElement).left,headSpace:getComputedStyle(p).marginInlineStart,
+      font:getComputedStyle(p).fontSize,math:rect(p.querySelector('.math-inline')).width,
+      end:rect(p).right-rect(p.parentElement).right,figureHeight:rect(figure).height,
+      tableHeight:rect(document.querySelector('.ProseMirror table')).height};
+  });
+  const geometry=JSON.stringify({engine,grid,...layout});
+  assert.equal(layout.breaks,engine==='xelatex'?1:0,geometry);
+  assert.equal(grid,engine==='xelatex'?3:2,geometry);
   assert.equal(await lemma.locator('.ref-node').first().evaluate(el=>getComputedStyle(el).fontStyle),'normal');
   if(engine==='lualatex')assert.equal(await pageIndex(page,'.ProseMirror p','相对于中值滤波'),3);
   if(engine==='xelatex')assert.equal(await pageIndex(page,'.ProseMirror p','相对于中值滤波'),2);
