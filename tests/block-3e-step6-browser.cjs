@@ -50,15 +50,6 @@ async function loadFile(page, name, text) {
     name, mimeType: 'text/plain', buffer: Buffer.from(text),
   });
 }
-const rawSource = page => page.locator('.ProseMirror pre[data-raw]').first()
-  .evaluate(element => JSON.parse(element.getAttribute('data-raw-source')));
-const waitRaw = (page, value) => page.waitForFunction(expected => {
-  const element = document.querySelector('.ProseMirror pre[data-raw]');
-  if (!element) return false;
-  try { return JSON.parse(element.getAttribute('data-raw-source')) === expected; }
-  catch { return false; }
-}, value, {timeout: 30000});
-
 module.exports = async function test(context, url) {
   const page = await context.newPage();
   const errors = [];
@@ -131,52 +122,59 @@ module.exports = async function test(context, url) {
     });
 
     await loadFile(page, 'minted-step6-browser.tex', DOC);
-    await page.waitForFunction(() => document.querySelectorAll('.ProseMirror pre[data-raw]').length === 1 &&
-      document.querySelector('.ProseMirror')?.textContent.includes('Before 中文.'));
-    assert.equal(await rawSource(page), DOC.slice(DOC.indexOf('\\begin{minted}'),
-      DOC.indexOf('\nAfter 中文.') - 1));
-    const types = await page.locator('.ProseMirror').evaluate(element =>
-      element.editor.getJSON().content.map(node => node.type));
-    assert.equal(types.includes('codeBlock'), false, 'minted never becomes structured codeBlock');
-    assert.ok(types.includes('raw'), 'minted stays a Raw atom');
-    const rawText = await page.locator('.ProseMirror pre[data-raw]').textContent();
-    assert.ok(rawText.includes('  \\end{minted}'));
-    assert.ok(rawText.includes('prefix\\end{minted}'));
-    assert.ok(rawText.includes('\\end{minted} trailing'));
-    assert.ok(rawText.includes('\\end{minted}% comment'));
-    assert.ok(rawText.includes('|\\textbf{中文 escape}|'));
-
-    const raw = page.locator('.ProseMirror pre[data-raw]').first();
-    await raw.dblclick();
-    const input = raw.locator('.cm-content');
-    await input.waitFor({state: 'visible'});
-    await input.click();
-    await page.keyboard.press('ControlOrMeta+a');
-    await page.keyboard.insertText(EDITED.slice(EDITED.indexOf('\\begin{minted}'),
-      EDITED.indexOf('\nAfter 中文.') - 1));
-    await page.keyboard.press('ControlOrMeta+Enter');
-    const expectedRaw = EDITED.slice(EDITED.indexOf('\\begin{minted}'),
-      EDITED.indexOf('\nAfter 中文.') - 1);
-    await waitRaw(page, expectedRaw);
-    assert.equal(await rawSource(page), expectedRaw);
+    const code = page.locator('.ProseMirror pre[data-tex-listing=minted]');
+    await code.waitFor();
+    const body = text => text.slice(text.indexOf('# 中文'), text.lastIndexOf('\n\\end{minted}'));
+    const waitBody = expected => page.waitForFunction(text =>
+      document.querySelector('.ProseMirror pre[data-tex-listing=minted]')?.textContent === text, expected);
+    await waitBody(body(DOC));
+    const node = await page.locator('.ProseMirror').evaluate(element =>
+      element.editor.getJSON().content.find(node => node.type === 'codeBlock'));
+    assert.equal(node.attrs.listingProfile.provider.package, 'minted');
+    assert.equal(node.attrs.listingSource, DOC.slice(DOC.indexOf('\\begin{minted}'), DOC.indexOf('\nAfter 中文.') - 1));
+    await code.locator('.code-token').first().waitFor();
+    const numbers=code.locator('.minted-line-number');
+    const measured=await numbers.evaluateAll(items=>items.map(item=>({
+      label:item.dataset.number,x:item.getBoundingClientRect().right,
+      y:item.getBoundingClientRect().top,start:item.closest('pre').getBoundingClientRect().left,
+    })));
+    assert.deepEqual(measured.map(item=>item.label),body(DOC).split('\n').map((_,i)=>String(i+1)));
+    for(const [index,item] of measured.entries()){
+      assert.ok(item.x<item.start,'numbers stay outside code');
+      if(index)assert.ok(measured[index-1].y<item.y,'line number order');
+    }
+    await code.evaluate(pre => {
+      const editor = pre.closest('.ProseMirror').editor;
+      editor.state.doc.descendants((node, pos) => {
+        if (node.type.name === 'codeBlock') editor.commands.setTextSelection(pos + 1 + '# 中文'.length);
+      });
+      editor.view.focus();
+    });
+    await page.keyboard.insertText(' EDITED');
+    await waitBody(body(EDITED));
     await page.keyboard.press('ControlOrMeta+z');
-    await waitRaw(page, DOC.slice(DOC.indexOf('\\begin{minted}'), DOC.indexOf('\nAfter 中文.') - 1));
+    await waitBody(body(DOC));
     await page.keyboard.press('ControlOrMeta+Shift+z');
-    await waitRaw(page, expectedRaw);
+    await waitBody(body(EDITED));
     await page.keyboard.press('ControlOrMeta+z');
-    await waitRaw(page, DOC.slice(DOC.indexOf('\\begin{minted}'), DOC.indexOf('\nAfter 中文.') - 1));
+    await waitBody(body(DOC));
+    await code.evaluate(pre => {
+      const editor = pre.closest('.ProseMirror').editor;
+      editor.view.dispatch(editor.state.tr.insertText('\n\\end{minted}  \nunsafe'));
+    });
+    assert.equal(await code.textContent(), body(DOC), 'a pasted closing line cannot escape the code block');
 
     const sideEffects = await page.evaluate(() => ({...window.__lineaeStep6SideEffects}));
     assert.deepEqual(sideEffects, {
       fetch: 0, xhr: 0, beacon: 0, websocket: 0, worker: 0, eventSource: 0, caches: 0, picker: 0,
-    }, 'no spawn/worker/cache/network API is used by minted Raw handling');
+    }, 'no spawn/worker/cache/network API is used by minted editing');
     const externalRequests = requests.filter(requestUrl => {
       try { return new URL(requestUrl).origin !== localOrigin; } catch { return true; }
     });
     assert.deepEqual(externalRequests, [], 'no external network request');
     assert.deepEqual(requests.filter(requestUrl =>
       /\/(?:_minted|minted|pyg|api|exec|compile)\b|cache/i.test(requestUrl)), [],
-      'minted import and Raw undo/redo request no highlighter/cache/compile endpoint');
+      'minted import and code undo/redo request no highlighter/cache/compile endpoint');
     assert.deepEqual(downloads, [], 'no cache/PDF download is triggered');
     assert.deepEqual(readdirSync(resolve(__dirname, '..')).sort(), beforeRoot,
       'browser test writes no workspace cache');
@@ -195,7 +193,7 @@ if (require.main === module) {
     try {
       const context = await browser.newContext({viewport: {width: 1400, height: 1000}, locale: 'zh-CN'});
       await module.exports(context, `http://127.0.0.1:${server.address().port}`);
-      console.log('PASS Step 6 browser: minted Raw capture, diagnostics, edit/undo/redo and zero side effects');
+      console.log('PASS Step 6 browser: minted in-place highlighting, capture, edit/undo/redo and zero side effects');
       await context.close();
     } finally {
       await browser.close();

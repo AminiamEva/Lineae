@@ -468,11 +468,12 @@ test('every supported focused fixture has Chinese, English and mixed text with s
   for (const row of ALL_ROWS.filter(entry => entry.support === 'raw')) {
     const rel = FOCUSED[row.id][0];
     const imported = importFixture(rel);
-    assert.ok(imported.nodes.some(node => node.type === 'raw'), row.id + ' Raw import from ' + rel);
+    const type = TARGET_ENVIRONMENT[row.id] === 'minted' ? 'codeBlock' : 'raw';
+    assert.ok(imported.nodes.some(node => node.type === type), row.id + ' import from ' + rel);
     if (TARGET_ENVIRONMENT[row.id]) {
       const path = findTargetPath(imported.nodes, TARGET_ENVIRONMENT[row.id]);
       assert.ok(path, row.id + ' focused Raw env ' + TARGET_ENVIRONMENT[row.id]);
-      assert.equal(nodeAtPath({content: imported.nodes}, path).type, 'raw', row.id + ' focused Raw');
+      assert.equal(nodeAtPath({content: imported.nodes}, path).type, type, row.id + ' focused type');
     }
     const text = readFixture(rel);
     assert.match(text, /[\u4e00-\u9fff]/, row.id + ' Chinese fixture');
@@ -526,15 +527,17 @@ test('every structured ID edits one character with narrow diff, undo/redo and re
   }
 });
 
-test('every Raw ID keeps exact source, rejects promotion and preserves neighbor edits through undo/redo', () => {
+test('every external or Raw ID keeps exact source and preserves neighbor edits through undo/redo', () => {
   for (const row of ALL_ROWS.filter(entry => entry.support === 'raw')) {
     const definitions = rowDefinitions(row);
     const rel = FOCUSED[row.id][0];
     const fixture = importFixture(rel);
     const environment = TARGET_ENVIRONMENT[row.id];
+    const minted = environment === 'minted';
+    const type = minted ? 'codeBlock' : 'raw';
     let rawNode = null;
     walkNodes(fixture.nodes, node => {
-      if (node.type !== 'raw') return true;
+      if (node.type !== type) return true;
       if (environment ? nodeMatchesEnvironment(node, environment) :
           (node.attrs?.source ?? '').includes('\\normalbaroutside')) {
         rawNode = node;
@@ -543,24 +546,25 @@ test('every Raw ID keeps exact source, rejects promotion and preserves neighbor 
       return true;
     });
     assert.ok(rawNode, row.id + ' raw node in ' + rel);
-    assert.equal(serialize(rawNode), rawNode.attrs.source, row.id + ' raw serialize');
-    const rawSource = rawNode.attrs.source;
+    const rawSource = minted ? rawNode.attrs.listingSource : rawNode.attrs.source;
+    const bytes = node => minted ? serialize(node).trimEnd() : serialize(node);
+    assert.equal(bytes(rawNode), rawSource, row.id + ' exact environment');
     let inserted;
     if (environment) {
       const endMarker = '\\end{' + environment + '}';
       const at = rawSource.lastIndexOf(endMarker);
       assert.ok(at > 0, row.id + ' raw end marker');
-      inserted = rawSource.slice(0, at) + 'X\n' + rawSource.slice(at);
+      inserted = minted ? rawSource.replace(/(\r?\n)(\\end\{minted\})$/, 'X$1$2') : rawSource.slice(0, at) + 'X\n' + rawSource.slice(at);
     } else {
       inserted = rawSource.replace('\\normalbaroutside', '\\normalbaroutsideX');
     }
-    const editedNode = {...rawNode, attrs: {...rawNode.attrs, source: inserted}};
-    assert.equal(serialize(editedNode), inserted, row.id + ' raw edit serialize');
+    const editedNode = minted ? {...rawNode,content:[{type:'text',text:rawNode.content[0].text+'X'}]} : {...rawNode, attrs: {...rawNode.attrs, source: inserted}};
+    assert.equal(bytes(editedNode), inserted, row.id + ' raw edit serialize');
     const editedReimport = importBlocks(inserted, {engine: 'xelatex', environmentDefinitions: definitions});
     assert.equal(editedReimport.length, 1, row.id + ' raw edit reimport');
-    assert.equal(editedReimport[0].type, 'raw', row.id + ' raw edit remains Raw');
-    assert.equal(editedReimport[0].attrs.source, inserted, row.id + ' raw edit bytes');
-    assert.equal(serialize(rawNode), rawSource, row.id + ' raw undo bytes');
+    assert.equal(editedReimport[0].type, type, row.id + ' editor unchanged');
+    assert.equal(bytes(editedReimport[0]), inserted, row.id + ' raw edit bytes');
+    assert.equal(bytes(rawNode), rawSource, row.id + ' raw undo bytes');
 
     const header = row.fixture ? fixturePreamble(row).header :
       '\\documentclass{article}\n\\usepackage' + (row.options === null ? '' : '[' + row.options + ']') +

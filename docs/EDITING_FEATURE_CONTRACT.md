@@ -65,7 +65,7 @@ source.
   body-only or unavailable declarations do not grant a provider. Unverified
   constructs stay Raw with complete source bytes (see §§4.1, 4.2, 9.1).
 - XeLaTeX literal and scientific import paths never execute external tools,
-  write files, start workers, cache results or fetch network resources. Such
+  write files, start workers, cache results or fetch network resources. Unresolved
   constructs remain whole-block Raw with diagnostics (see §9.5 and §7.4).
 
 ---
@@ -296,7 +296,11 @@ surface.
 - Page setup uses the last literal geometry option affecting each margin. A
   later uniform margin replaces earlier side-specific values in both engines.
   Literal page length assignments after the final geometry setup determine the
-  text height and the position of body and footer relative to the header.
+  text dimensions and the position of body and footer relative to the header.
+  For `fullpage`, resolve class flags, forwarded options before the first
+  load and explicit flags in order. The inspector and the page share the
+  same text rectangle for stock classes, including the space reserved for
+  running heads and page numbers.
 - On both web profiles, the first generated `\lipsum` line starts at the
   ordinary text position with the same indentation, including `\noindent`.
   The command remains one source-backed editing atom.
@@ -804,6 +808,11 @@ Controls:
   `tensor`, `scalerel`, `nicefrac`, `units`, `faktor`, `steinmetz`,
   `physics`, `mhchem`, `hpstatement` and `rsphrase`, keep their authored bytes
   or become Raw inline atoms while adjacent formulas remain editable.
+  The verified inline subset of `physics` derivatives retains the authored
+  command with its argument groups and optional order. Edit a numerator in
+  `\pdv[2]{f}{x}`, undo, redo and append a term. Both engines must keep
+  the original macro. Other package commands in the same formula, unresolved
+  providers and conflicting options retain the Xe source fallback.
   `physics` option states, `siunitx` v2/v3 and removed/unknown option
   diagnostics, cross-package conflicts and load order are reported rather than
   guessed. `siunitx` `\num` may project to an editable numeric formula only
@@ -880,6 +889,115 @@ Controls:
 
 ### 8.1 Document modules, macro arguments and package/bibliography scopes
 
+- In a project, Packages → Load package → Project lists top-level `.sty`
+  files. Objects → Arguments resolves literal commands and environment
+  openings in directly loaded styles with unambiguous static declarations.
+  Edit only the invocation in the current document. Keep the body, surrounding
+  text and style file intact on Apply, Undo and Redo. Never reuse signatures
+  across projects with identical preambles. A local style shadows installed
+  package signatures even when it declares no editable commands. A missing
+  unverified style grants no signatures. Keep unknown calls intact when
+  editing adjacent prose in either profile. Skip conditional declarations,
+  redefinitions in the style and definitions after `\endinput`.
+  Offer literal project flags before `\ProcessOptions`. A matching dated
+  `pbsifont` project header enables the brush script selector. Changing the
+  option must preserve external definitions.
+- Packages edits named indexes without renaming the key. The Europass
+  bibliography editor updates the highlighted name and initials together.
+  Chicago and AMS reference styles select one explicit flag per family.
+  Preserve conflicting authored flags until the user resolves them.
+
+- In both profiles, open the [package preview samples](PACKAGE_CHALLENGES.md#document-previews-for-18-previously-opaque-cases).
+  Change a literal object through **Edit source inline** or its argument
+  fields. Undo, redo, save and reopen must retain the exact invocation
+  and all unrelated text. The restored geometry paragraph and text after
+  a wrapping table keep their own ranges. For a titled tcolorbox with
+  a separator, typing in the lower paragraph must preserve the upper
+  paragraph and the separator. The displayed result never replaces the
+  source in clipboard HTML. Native proof remains authoritative.
+- Without the PDF or SVG attachment, keep the invocation visible. With a
+  two-page PDF attached, change the selected page and undo. The image
+  must follow the selected page, even after a slow older render completes.
+  Do not launch a converter or expand an overlay as arbitrary TeX.
+- Follow [Module design](MODULE_DESIGN.md) for new and changed panels.
+  In Modules → Packages, select a loaded package. Load options belong to
+  its original declaration, including all siblings in a grouped load.
+  Package settings belong to their own top-level preamble calls. Preserve
+  repeated calls, optional scopes, ordering, unrelated keys and comments.
+  For TikZ, pgfplots and tcolorbox, keep library imports separate from
+  defaults. Each declaration retains its own library names and order.
+  A package release suffix stays with its grouped load and disappears
+  only when the last member of the declaration is removed.
+  Apply commits both kinds of changes together. Undo and Redo restore the
+  complete source. An empty new settings section creates no declaration.
+  For array column types, paired delimiters, listing styles and SI units,
+  edit the existing definition or add one inline. Preserve existing names.
+  A preset fills the draft and commits only on Apply.
+- With `authblk` loaded, Document Setup preserves each author and
+  affiliation in source order. Edit marks separately from names. Add rows
+  in place. Save all changes in a single undoable transaction. Preserve
+  comments and explicit empty optional marks. With `thmtools`, Packages edits
+  `\declaretheorem` options. For `xr`, keep an empty label prefix when
+  a citation mode is supplied without a prefix.
+- Definitions → Terms edits literal preamble terms and acronyms. Create
+  in the list, enter the key and definition, save and focus the new row.
+  Existing keys remain fixed so references keep working. The explicitly
+  labelled load-and-add action inserts glossaries and its first entry in
+  the same edit. External term files stay under Resource Links.
+- For `\DeclareMathOperator`, the display-limits checkbox inserts or
+  removes the star. Apply edits the operator and its limit placement
+  together. Preserve comments and line endings around its name.
+- Disable and Enable in Packages comment or restore a standalone literal
+  `\usepackage` or `\RequirePackage` statement in one history step. A group
+  changes as one statement. Preserve indentation, release dates, comments
+  and line endings. Do not enable conditional, embedded or compound lines.
+- Packages exposes mutually exclusive flags as one selector when a single
+  literal choice can be identified. Resetting a selector removes just that
+  flag. Keep the order and spacing of other options. Conflicting flags remain
+  separate rows, and switching to TeX and back must preserve pending changes.
+- Static xparse argument editing preserves `m`, `s`, `o`, `O`, simple
+  punctuation and control word tests (`t`), long value arguments and the paired forms
+  `d`, `D`, `r`, `R` with brackets, parentheses or angle brackets.
+  Preserve the original delimiters and line endings. A missing required
+  pair or ambiguous nesting stays in Source.
+- For literal package calls with known argument boundaries, preserve
+  omitted optional slots, stars, trivia and nesting. In particular, the
+  physics derivative fields preserve operator, function, parenthesized
+  operand and mixed-partial forms. Changing a delimiter keeps the contents
+  and the macro name. Optional braced arguments (`g` and `G`) and bar pairs
+  (`d||`) remain distinct from required arguments. The
+  optional preunit in `\SI{5}[USD]{\metre}` is independent of leading
+  options. When physics and siunitx both supply `\qty`, do not infer
+  a quantity signature. Local command definitions take precedence.
+
+- Objects → Arguments lists literal calls with known signatures, including
+  those inside equations. For a paired delimiter defined with
+  `\DeclarePairedDelimiter` or its X and XPP variants, keep all declared
+  arguments and select natural, automatic (star) or explicit
+  size without expanding the macro. Keep omitted arguments distinct from
+  empty ones. Apply once through document history. Go to definition targets
+  the actual declaration. Ambiguous and shadowed uses stay in Source.
+- Objects → Arguments preserves the star and optional limit independently
+  in `scalerel` calls, the style of `\phase` and empty text around an ORCID
+  link. Offer clause fields only inside a provider-backed `contract`.
+  Packages keeps the five fields of `\DeclareTextMathSymbol` in source order.
+- In Objects → Arguments, select a booktabs rule to set its thickness or
+  clear it for the default. For `\cmidrule`, edit the column range and trim
+  either end. Keep custom trims intact when changing another field. In a
+  styled table float, rule widths never become part of the first cell.
+- Objects → Arguments edits the opening fields of supported environments
+  only when a matching closing boundary exists. Conflicting packages,
+  inactive loads, malformed openings and literal code stay out of this list.
+  Preserve the body, comments and explicit optional slots. In a Raw block,
+  Edit Command Arguments targets the opening. Double-click still edits
+  its source. A measured `\makebox*` retains its star, and an unbraced
+  `bigdelim` delimiter stays unbraced when another argument is edited.
+- Objects → Code edits the contents of literal listings separately from
+  their delimiters, language and options. Preserve line endings and literal
+  TeX characters. Keep the saved name of `SaveVerbatim` and the output
+  path of `VerbatimOut` read-only. Reject closing markers that would end the listing early.
+  Ctrl/Cmd+Enter applies the change. See §9.5 for literal editing. The five `fancyvrb-ex` examples remain literal/Raw in Document.
+  Editing a listing never runs the listed code or a shell command.
 - Module windows share the platform close control. macOS places a red
   button at the top left. Windows and Linux place an X at the top right.
   Tab and Shift+Tab show keyboard focus rings. Pointer input clears them
@@ -1040,20 +1158,26 @@ Controls:
 - Standalone compilation and project ZIP export carry explicitly referenced
   fancyvrb and tcolorbox listing inputs as literal data, including files with a `.tex` suffix.
 
-### 9.5 `minted` and `minted2` stay Raw under XeLaTeX
+### 9.5 Literal editing for `minted` and `minted2`
 
-- **Decision:** under XeLaTeX, `minted` (P079) and `minted2` (P939) never
-  become an editable `codeBlock`. They remain complete lossless Raw placeholders
-  with provider/version/options/language/diagnostics metadata. External
-  Pygments/`pygmentize`/`latexminted`/Python/shell-escape execution cannot be
-  safely reproduced in the browser, so no highlighter, cache, worker or
-  network request is attempted.
-- The Raw placeholder keeps its exact begin/arguments/body/end bytes and CRLF/LF
-  line endings, including fake end markers inside the body. Double-click (or
-  the source-edit command) opens the inline source editor; Ctrl/Cmd+Enter
-  applies, Escape cancels, and apply/undo/redo preserve exact source. The
-  generic minted `codeBlock` adapter is only a non-XeLaTeX/legacy path and is
-  not used by the XeLaTeX definition-aware path.
+- On XeLaTeX and LuaLaTeX a closed `minted` environment with a literal
+  lexer name and exactly one loaded provider (P079 or P939) is editable
+  in place. The code block keeps the source, provider version, language
+  and options. The package audit describes external execution separately.
+- Local syntax colors use the existing bundled editor grammars. Unknown
+  lexers stay plain. Native TeX determines the final colors, line numbers,
+  wrapping and escapes. Opening or editing code never starts Pygments,
+  Python, shell commands, cache generation or remote requests.
+- Preserve LF and CRLF, option order, tabs, fake terminators, empty bodies
+  and adjacent paragraphs across edits, undo and redo. Reject a body edit
+  that would put a real closing line before the original terminator.
+- Objects → Code also edits literal `\mintinline`, `\mint` and
+  `\lstinline` calls. Keep the selected delimiter or braces. Reject edits
+  that would end the literal early. TeX-like text inside is code, including
+  comments, file references and command declarations.
+- Missing or conflicting providers, local overrides, dynamic language names
+  and malformed environments stay Raw. Double-click opens the source editor.
+  Ctrl/Cmd+Enter applies and Escape cancels. Undo and redo restore the source.
 - Trusted native compilation can stage already-selected cache files for a
   literal `frozencache` load. This preserves authored source and limits staging
   to the package's cache entries inside the attached project paths.
@@ -1438,7 +1562,7 @@ Run the focused sequence(s), then the existing suites (at minimum):
     listings options/token/escape/line edits, fancyvrb provider/local
     definitions, algorithm/algorithmicx/algpseudocode/algorithm2e and direct
     wrappers; fake end markers, neighboring edits, undo/redo and Raw byte
-    stability; XeLaTeX `minted`/`minted2` Raw with no external tooling;
+    stability; literal `minted`/`minted2` editing with no external tooling;
     literal/algorithm line-box pagination.
 13. 3F scientific math: package/option/load-order diagnostics, verified
     alphabet webfonts and option bytes, unverified inline/display formulas Raw
@@ -1471,14 +1595,15 @@ Useful existing suites (run with the working tree's Node/Playwright/TeX setup):
 - The browser layout is not calibrated to XeLaTeX page breaking or arbitrary
   package expansion. Unsupported TeX remains Raw; editing nearby content must
   not alter its bytes.
-- XeLaTeX `minted`/`minted2` are intentionally Raw, not editable code blocks:
-  Pygments/shell-escape/`latexminted`/Python execution is not reproduced. The
-  generic minted code-block adapter is only a non-XeLaTeX/legacy path.
+- Literal editing in §9.5 does not execute the native highlighter.
 - 3D unsupported boxes, unloaded libraries, other-provider/class-owned box
   environments and side-effect/poster/magazine structures remain Raw; source
   box editing does not emulate TeX layout. 3B unavailable classes and
   unverified option combinations use non-authoritative fallback layout, and
   the specialized package provider view is read-only.
+- When an algorithm or algorithmic environment closes on the same line as its
+  contents, a following paragraph separated by a blank line remains editable.
+  Typing, undo and redo there must preserve the algorithm source byte for byte.
 - 3E unknown, unresolved or side-effect literal/algorithm environments remain
   Raw; `fancyvrb-ex`/display examples are literal and not active definitions.
   Literal/algorithm line-box rendering in the browser is verified against

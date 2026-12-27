@@ -91,7 +91,7 @@ defaultLiteralEnvironments.set('algorithm*', {
   capture: 'opaque', packages: ['algorithm', 'algorithm2e'], required: 0, optional: 1,
 });
 
-function activePackageNames(loaded) {
+export function activePackageNames(loaded) {
   const packages = loaded?.packages ?? [];
   const configuration = loaded?.packageConfiguration;
   let names;
@@ -203,6 +203,24 @@ export function literalEnvironmentOpening(source, start, name, info = literalEnv
     bodyStart: lineEnd ? cursor + lineEnd[0].length : null,
     ...(lineEnd ? {lineEnd: lineEnd[0]} : {}),
   };
+}
+
+const algorithmNames = new Set(['algorithm', 'algorithm*', 'algorithmic']);
+
+// Pseudocode has ordinary TeX delimiters, including inline closes. Keep it
+// opaque to callers while using the lexer to ignore comments and literal code.
+export function algorithmEnd(source, name, from, table = defaultLiteralActive) {
+  const inner = new Map(table);
+  for (const key of algorithmNames) inner.delete(key);
+  let groups = 0, depth = 0;
+  for (const token of sourceStructure(source.slice(from), {literalEnvironments: inner})) {
+    if (token.kind === 'group') groups = Math.max(0, groups + (token.value === '{' ? 1 : -1));
+    if (groups) continue;
+    if (token.value === '\\begin{' + name + '}') depth++;
+    if (token.value === '\\end{' + name + '}' && depth-- === 0)
+      return {index: from + token.index, end: from + token.end};
+  }
+  return null;
 }
 
 export function literalEnvironmentClose(source, name, from, namedComment=false, literalEnvironments) {
@@ -377,6 +395,36 @@ export function groupEnd(source, index) {
   return -1;
 }
 
+// An inline lexer consumes TeX-looking text literally, including % and \input.
+// Retain offsets so the code editor can replace just the body or lexer name.
+export function inlineListingAt(source, index = 0) {
+  const name = /^\\(mintinline|mint|lstinline)(?![A-Za-z@])/.exec(source.slice(index))?.[1];
+  if (!name) return null;
+  let at = index + name.length + 1;
+  const optionAt = at;
+  at = skipTrivia(source, at);
+  let options = null;
+  if (source[at] === '[') {
+    const end = groupEnd(source, at);
+    if (end < 0) return null;
+    options = {from: at + 1, to: end - 1};
+    at = skipTrivia(source, end);
+  }
+  let lexer = null;
+  if (name !== 'lstinline') {
+    const language = /^\{[A-Za-z0-9+_.#-]+\}/.exec(source.slice(at));
+    if (!language) return null;
+    lexer = {from: at + 1, to: at + language[0].length - 1};
+    at = skipTrivia(source, lexer.to + 1);
+  }
+  const delimiter = source[at];
+  if (!delimiter || /[\\}\s]/.test(delimiter)) return null;
+  const from = at + 1;
+  const to = delimiter === '{' ? literalArgumentEnd(source, at) - 1 : source.indexOf(delimiter, from);
+  if (to < from || /[\r\n]/.test(source.slice(at, to))) return null;
+  return {name, optionAt, options, lexer, from, to, end: to + 1};
+}
+
 export function literalArgumentEnd(source,index) {
   let cursor=skipTrivia(source,index);
   if(source[cursor]!=='{')return -1;
@@ -427,6 +475,14 @@ export function* sourceStructure(source, {groupMath = true, commentEnvironments,
       continue;
     }
     if (value.startsWith('%')) continue;
+    if (/^\\(?:mintinline|mint|lstinline)$/.test(value)) {
+      const listing = inlineListingAt(source, index);
+      if (listing) {
+        pattern.lastIndex = listing.end;
+        yield {kind:'command', index, value, end:listing.end, listing, topLevel:!broken && !groups && !environments.length};
+        continue;
+      }
+    }
     // \url and \href read their arguments verbatim: a literal % is not a
     // comment and braces inside the URL must not disturb the outer structure.
     if (/^\\(?:url|href)$/.test(value)) {
@@ -469,6 +525,13 @@ export function* sourceStructure(source, {groupMath = true, commentEnvironments,
         continue;
       }
       const literalInfo = kind === 'begin' ? literalTable.get(match[2]) : null;
+      if (literalInfo && algorithmNames.has(match[2])) {
+        yield {index, end: pattern.lastIndex, value, kind, topLevel};
+        const close = algorithmEnd(source, match[2], pattern.lastIndex, literalTable);
+        if (!close) { broken = true; break; }
+        pattern.lastIndex = close.end;
+        continue;
+      }
       if (literalInfo?.argumentLine === true || literalInfo?.strictEnd === true) {
         // Advance past the argument line before searching for the closing
         // marker so a fake \end inside multi-line options cannot truncate.

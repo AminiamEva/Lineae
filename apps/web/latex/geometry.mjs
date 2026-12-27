@@ -159,7 +159,7 @@ export function readPageSetup(preamble = '', engine) {
         bottom: mm(paperHeight - textHeight - topMargin), left: mm(leftMargin),
       }};
     }
-    const registers = classPageRegisters(preamble);
+    const registers = fullpageSetup(preamble,rawClassName,classOptions,paper,orientation) ?? classPageRegisters(preamble);
     const custom = registers?.paper === 'custom' ? registers.customSize : null;
     if (registers && !registers.diagnostics.length && (PAGE_PAPERS[registers.paper] || custom)) {
       return { paper: registers.paper, orientation: registers.orientation, margin: 'custom',
@@ -199,6 +199,21 @@ export function readPageSetup(preamble = '', engine) {
   return { paper, orientation, margin: commonMargin(normalized), margins: normalized, ...(Object.keys(customSize).length && {customSize}) };
 }
 
+// The layout inspector and pagination must use the same text rectangle.
+// Restrict this stock-paper path to classes whose page metrics are known.
+function fullpageSetup(preamble,name,options,paper,orientation){
+  if(!preamble.includes('fullpage')||!PAGE_PAPERS[paper]||
+    !['article','report','book','extarticle','extbook'].includes(name))return null;
+  const size=Number(options.findLast(option=>/^(8|9|10|11|12|14|17|20)pt$/.test(option))?.slice(0,-2)??10);
+  const metrics=classPageMetrics(name,size);
+  if(!metrics)return null;
+  const {width,height}=PAGE_PAPERS[paper];
+  const [w,h]=orientation==='landscape'?[height,width]:[width,height];
+  const layout=xeGeometryRegisters(preamble,{...metrics,paper,orientation,classSize:size,
+    paperWidth:xeLengthSp(w)/SP,paperHeight:xeLengthSp(h)/SP});
+  return layout?.styleFrom!=null?layout:null;
+}
+
 export function standardClassPaper(options) {
   return ['a4paper','a5paper','letterpaper','legalpaper'].findLast(option=>options.includes(option));
 }
@@ -207,6 +222,19 @@ const SP=65536;
 const POINTS={sp:1/SP,pt:1,bp:72.27/72,in:72.27,cm:72.27/2.54,mm:72.27/25.4,pc:12,
   dd:1238/1157,cc:12*1238/1157};
 const dimensionSp=(value,unit)=>Math.sign(value)*Math.trunc(Math.round(Math.abs(value)*SP)*POINTS[unit]);
+// Keep both geometry commands in the same source range. The restoring
+// command starts a new page, so following text belongs to a separate owner.
+export function literalGeometryScope(source,definitions){
+  if(!definitions?.packageConfiguration?.packages.some(p=>p.name==='geometry'&&!p.opaque)||
+     definitions.files?.includes('geometry.sty')||
+     ['newgeometry','restoregeometry'].some(k=>definitions.commands.has(k)||definitions.aliases?.has(k)))return;
+  const scope=/^\s*(\\newgeometry\{left\s*=\s*(\d+(?:\.\d+)?(?:pt|cm|mm|in))\}\s*([^\\{}$%&#^_~\r\n]+?)\\restoregeometry)(?:\s+([^\\{}$%&#^_~\r\n]+?))?\s*$/.exec(source);
+  if(!scope||!scope[3].trim())return;
+  const left=xeLengthSp(scope[2]);
+  if(!left||left>400*65536)return;
+  return {source:scope[1],left:left/65536*96/72.27,text:scope[3].trim(),following:scope[4]};
+}
+
 export function xeLengthSp(value) {
   const match=/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*(?:true\s*)?(sp|pt|bp|in|cm|mm|pc|dd|cc)$/.exec(value.trim());
   if(!match)return null;
@@ -214,18 +242,54 @@ export function xeLengthSp(value) {
   return Math.abs(result)<2**30?result:null;
 }
 
+const STANDARD_PAGE_METRICS = {
+  10: { cap: 345, topSkip: 10, headHeight: 12, headSep: 25, footSkip: 30 },
+  11: { cap: 360, topSkip: 11, headHeight: 12, headSep: 25, footSkip: 30 },
+  12: { cap: 390, topSkip: 12, headHeight: 12, headSep: 25, footSkip: 30 },
+};
+// TeX rounds the fractional part before converting inches to points.
+const bookLength=value=>xeLengthSp(value+'in')/SP;
+const BOOK_PAGE_METRICS = {
+  10: { cap: 345, topSkip: 10, headHeight: 12, headSep: bookLength(.25), footSkip: bookLength(.35) },
+  11: { cap: 360, topSkip: 11, headHeight: 12, headSep: bookLength(.275), footSkip: bookLength(.38) },
+  12: { cap: 390, topSkip: 12, headHeight: 12, headSep: bookLength(.275), footSkip: 30 },
+};
+const EXT_PAGE_METRICS = {
+  8: { cap: 330, topSkip: 9, headHeight: 12, headSep: 25, footSkip: 30 },
+  9: { cap: 330, topSkip: 9, headHeight: 12, headSep: 25, footSkip: 30 },
+  10: STANDARD_PAGE_METRICS[10],
+  11: STANDARD_PAGE_METRICS[11],
+  12: STANDARD_PAGE_METRICS[12],
+  14: { cap: 430, topSkip: 14, headHeight: 14, headSep: 25, footSkip: 30 },
+  17: { cap: 480, topSkip: 17, headHeight: 17, headSep: 30, footSkip: 35 },
+  20: { cap: 480, topSkip: 20, headHeight: 20, headSep: 30, footSkip: 35 },
+};
+
+// extbook loads book's bk1x.clo for 10/11/12pt and extsizes size*.clo for the
+// other sizes.
+export function classPageMetrics(baseClassName, size) {
+  if (baseClassName === 'book') return BOOK_PAGE_METRICS[size] ?? null;
+  if (baseClassName === 'extbook') return (BOOK_PAGE_METRICS[size] ?? EXT_PAGE_METRICS[size]) ?? null;
+  if (baseClassName === 'extarticle') return EXT_PAGE_METRICS[size] ?? null;
+  return STANDARD_PAGE_METRICS[size] ?? null;
+}
+
 export function xeGeometryRegisters(preamble, stock) {
   const {inputs}=geometryInputs(preamble);
-  const providers=packageDeclarations(preamble).filter(record=>['fullpage','vmargin','a4'].includes(record.name)&&!record.opaque);
-  if(!providers.length)return geometryRegisters(preamble,stock);
-  let page=stock,frame=null;
+  const records=packageDeclarations(preamble,{includeLoadInputs:true});
+  const providers=records.filter(record=>!record.passOptions&&!record.opaque&&['fullpage','vmargin','a4'].includes(record.name));
+  if(!providers.length)return applyPageLengths(preamble,inputs.at(-1)?.from,geometryRegisters(preamble,stock));
+  let page=stock,frame=null,lastSetup;
   const spKeys=['paperWidth','paperHeight','textWidth','textHeight','headHeight','headSep','footSkip',
     'marginparWidth','marginparSep','footnoteSep','columnSep'];
   const pt=registers=>Object.fromEntries(spKeys.filter(key=>registers[key]!=null).map(key=>[key,registers[key]/SP]));
   const providersAndGeometry=[...providers,...(inputs.length?[{name:'geometry',from:inputs.at(-1).from}]:[])].sort((a,b)=>a.from-b.from);
   for(const provider of providersAndGeometry){
+    if(provider.name==='fullpage'&&frame?.styleFrom!=null)continue;
+    const previous=lastSetup??-1;
+    lastSetup=provider.from;
     if(provider.name==='geometry'){
-      const calculated=geometryRegisters(preamble,page,false);
+      const calculated=geometryRegisters(preamble,page);
       frame={...frame,...calculated};
       page={...page,paper:frame.paper,orientation:frame.orientation,twoside:frame.twoside,...pt(frame)};
       continue;
@@ -240,11 +304,21 @@ export function xeGeometryRegisters(preamble, stock) {
     let originOffset=page.originOffset??0;
     const diagnostics=[...(frame?.diagnostics??[])];
     if(provider.name==='fullpage'){
+      // ProcessOptions* reads class flags first. Only options forwarded
+      // before the first load participate in that load.
+      const forwarded=records.filter(record=>record.passOptions&&!record.opaque&&
+        record.name==='fullpage'&&record.from<provider.from);
+      options.unshift(...classDeclaration(preamble).options,
+        ...forwarded.flatMap(record=>readOptionList(record.optionsRaw).map(option=>option.semantic)));
       style=options.findLast(option=>['plain','empty','headings','myheadings'].includes(option))??'plain';
       styleFrom=provider.from;
       const unit=options.findLast(option=>option==='cm'||option==='in')==='cm'?mm(15):inch(1);
-      if(style==='plain'||style==='empty'){headHeight=0;headSep=0;}
-      if(style==='empty')footSkip=0;
+      const heads=style==='headings'||style==='myheadings';
+      const retained={columnsep:current.columnSep,...(heads?{headheight:headHeight,headsep:headSep}:{}),
+        ...(style==='empty'?{}:{footskip:footSkip})};
+      updateRegisters(preamble,previous,provider.from,retained,diagnostics);
+      headHeight=retained.headheight??0;headSep=retained.headsep??0;
+      footSkip=retained.footskip??0;current.columnSep=retained.columnsep;
       left=evenLeft=unit;top=unit+headHeight+headSep;
       textWidth=paperWidth-2*unit;
       textHeight=paperHeight-top-unit-footSkip;
@@ -274,13 +348,50 @@ export function xeGeometryRegisters(preamble, stock) {
       bottom:paperHeight-top-textHeight,diagnostics,style,styleFrom};
     page={...page,paper,orientation,originOffset,legacyPaper:page.legacyPaper||provider.name==='vmargin',...pt(frame)};
   }
-  return frame;
+  return applyPageLengths(preamble,lastSetup,frame);
 }
 
 const LENGTH_ASSIGNMENT=/^\s*(?:\{\s*(\\[A-Za-z]+)\s*\}|(\\[A-Za-z]+))\s*\{([^{}]*)\}/;
 
+function updateRegisters(preamble,after,until,values,diagnostics){
+  if(/\\(?:setlength|addtolength)\b/.test(preamble)){
+    for(const token of staticCommands(preamble)){
+      if(token.index>=until||token.value==='\\endinput')break;
+      if(token.index<=after||!['\\setlength','\\addtolength'].includes(token.value))continue;
+      const assignment=LENGTH_ASSIGNMENT.exec(preamble.slice(token.end));
+      const name=(assignment?.[1]??assignment?.[2])?.slice(1);
+      if(!Object.hasOwn(values,name))continue;
+      const amount=xeLengthSp(assignment[3]);
+      if(amount===null){
+        diagnostics.push('Unresolved geometry register '+name);
+        continue;
+      }
+      const next=token.value==='\\addtolength'?values[name]+amount:amount;
+      if(Math.abs(next)>=2**30)diagnostics.push('Unresolved geometry register '+name);
+      else values[name]=next;
+    }
+  }
+}
+
+function applyPageLengths(preamble,lastSetup,frame){
+  if(!frame)return null;
+  const {diagnostics}=frame;
+  const finalLengths={headheight:frame.headHeight,headsep:frame.headSep,footskip:frame.footSkip,
+    textheight:frame.textHeight,textwidth:frame.textWidth,columnsep:frame.columnSep};
+  // These assignments change live TeX registers after geometry has solved
+  // the page. They do not rerun the solver or move the top of the header.
+  updateRegisters(preamble,lastSetup,preamble.length,finalLengths,diagnostics);
+  if(frame.paperWidth<=0||frame.paperHeight<=0||finalLengths.textwidth<=0||finalLengths.textheight<=0)
+    diagnostics.push('Non-positive geometry paper or text box');
+  const top=frame.top+finalLengths.headheight-frame.headHeight+finalLengths.headsep-frame.headSep;
+  if((frame.left<0||frame.evenLeft<0||top<0)&&frame.driver)diagnostics.push('Geometry text origin is outside the paper');
+  return {...frame,top,headHeight:finalLengths.headheight,headSep:finalLengths.headsep,footSkip:finalLengths.footskip,
+    textHeight:finalLengths.textheight,textWidth:finalLengths.textwidth,columnSep:finalLengths.columnsep,
+    right:frame.paperWidth-frame.left-finalLengths.textwidth,bottom:frame.paperHeight-top-finalLengths.textheight};
+}
+
 // Geometry solves the total body before subtracting included furniture.
-function geometryRegisters(preamble, stock, applyFinalLengths=true) {
+function geometryRegisters(preamble, stock) {
   const {packages,inputs}=geometryInputs(preamble);
   if(!packages.length&&!inputs.length)return null;
   const diagnostics=packages.filter(record=>record.opaque&&!record.reason.startsWith('Options are not literal')).map(record=>record.reason);
@@ -424,29 +535,6 @@ function geometryRegisters(preamble, stock, applyFinalLengths=true) {
     const lines=Math.trunc(height/baseline);
     v.text=topSkip+(lines+(2*(height-lines*baseline)>baseline?1:0))*baseline;
   }
-  const finalLengths={headheight:headHeight,headsep:headSep,footskip:footSkip,textheight:v.text,columnsep:columnSep};
-  // These assignments change live TeX registers after geometry has solved
-  // the page. They do not rerun the solver or move the top of the header.
-  if(applyFinalLengths&&inputs.length&&/\\(?:setlength|addtolength)\b/.test(preamble)){
-    const lastSetup=inputs.at(-1).from;
-    for(const token of staticCommands(preamble)){
-      if(token.value==='\\endinput')break;
-      if(token.index<=lastSetup||!['\\setlength','\\addtolength'].includes(token.value))continue;
-      const assignment=LENGTH_ASSIGNMENT.exec(preamble.slice(token.end));
-      const name=(assignment?.[1]??assignment?.[2])?.slice(1);
-      if(!Object.hasOwn(finalLengths,name))continue;
-      const amount=xeLengthSp(assignment[3]);
-      if(amount===null){
-        diagnostics.push('Unresolved geometry register '+name);
-        continue;
-      }
-      const next=token.value==='\\addtolength'?finalLengths[name]+amount:amount;
-      if(Math.abs(next)>=2**30)diagnostics.push('Unresolved geometry register '+name);
-      else finalLengths[name]=next;
-    }
-  }
-  if(paperWidth<=0||paperHeight<=0||h.text<=0||finalLengths.textheight<=0)
-    diagnostics.push('Non-positive geometry paper or text box');
   const driverOption=ordered.findLast(option=>/^(?:xetex|pdftex|luatex|dvips|dvipdfm|vtex|none|driver)$/.test(option.key));
   const driver=driverOption?.value??driverOption?.key??'xetex';
   if(!['xetex','pdftex'].includes(driver))diagnostics.push('Unverified geometry driver '+driver);
@@ -454,12 +542,10 @@ function geometryRegisters(preamble, stock, applyFinalLengths=true) {
   const originOffset=stock.originOffset??0;
   const left=h.start+noteInset+originOffset;
   const evenLeft=twoside?h.end+(includeNotes?(marginparWidth??0)+(marginparSep??0):0)+originOffset:left;
-  const top=v.start+includedHead+originOffset+finalLengths.headheight-headHeight+finalLengths.headsep-headSep;
-  if(left<0||evenLeft<0||top<0)diagnostics.push('Geometry text origin is outside the paper');
+  const top=v.start+includedHead+originOffset;
   return {diagnostics,driver,showFrame:flag('showframe'),verbose:flag('verbose'),paper,orientation,twoside,paperWidth,paperHeight,evenLeft,
-    textWidth:h.text,textHeight:finalLengths.textheight,left,right:paperWidth-left-h.text,top,
-    bottom:paperHeight-top-finalLengths.textheight,headHeight:finalLengths.headheight,
-    headSep:finalLengths.headsep,footSkip:finalLengths.footskip,marginparWidth,marginparSep,footnoteSep,columnSep:finalLengths.columnsep};
+    textWidth:h.text,textHeight:v.text,left,right:paperWidth-left-h.text,top,bottom:paperHeight-top-v.text,
+    headHeight,headSep,footSkip,marginparWidth,marginparSep,footnoteSep,columnSep};
 }
 
 export function writePageSetup(preamble, setup = {}, engine) {

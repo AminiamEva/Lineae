@@ -2,6 +2,9 @@ import {searchSupportedCommands, supportedCommands} from '/latex/supported-comma
 
 const strings = {
   zh: {
+    module: '模块字段',
+    packageIndex: '宏包索引',
+    sensitive: '受宏包影响的命令 · 可能需要源码编辑',
     fields: '参数字段',
     partial: '宏包 · 未完整支持',
     description: '参数', noParameters: '无参数', unknownParameters: '参数支持尚未逐项核对',
@@ -13,6 +16,9 @@ const strings = {
     count: (shown, total) => '显示 ' + shown + ' / ' + total + ' 项',
   },
   en: {
+    module: 'Module fields',
+    packageIndex: 'Package index',
+    sensitive: 'Package-sensitive names · may require Source',
     fields: 'Argument fields',
     partial: 'Package · incomplete',
     description: 'Parameters', noParameters: 'No parameters', unknownParameters: 'Parameter support has not been verified',
@@ -24,6 +30,9 @@ const strings = {
     count: (shown, total) => shown + ' of ' + total + ' entries shown',
   },
   ja: {
+    module: 'モジュール項目',
+    packageIndex: 'パッケージ一覧',
+    sensitive: 'パッケージに依存する名前・ソース編集が必要な場合があります',
     fields: '引数フィールド',
     partial: 'パッケージ・一部対応',
     description: '引数', noParameters: '引数なし', unknownParameters: '引数の対応状況は未確認',
@@ -35,6 +44,9 @@ const strings = {
     count: (shown, total) => total + ' 件中 ' + shown + ' 件を表示',
   },
   fr: {
+    module: 'Champs du module',
+    packageIndex: 'Liste des paquets',
+    sensitive: 'Noms dépendant du paquet · édition en source parfois nécessaire',
     fields: 'Champs de paramètres',
     partial: 'Paquet · couverture partielle',
     description: 'Paramètres', noParameters: 'Aucun paramètre', unknownParameters: 'Prise en charge des paramètres non vérifiée',
@@ -46,6 +58,9 @@ const strings = {
     count: (shown, total) => shown + ' éléments sur ' + total,
   },
   de: {
+    module: 'Modulfelder',
+    packageIndex: 'Paketverzeichnis',
+    sensitive: 'Paketabhängige Namen · ggf. Quelltextbearbeitung erforderlich',
     fields: 'Argumentfelder',
     partial: 'Paket · teilweise unterstützt',
     description: 'Parameter', noParameters: 'Keine Parameter', unknownParameters: 'Parameterunterstützung noch nicht geprüft',
@@ -299,6 +314,12 @@ function renderResult({command, match}, lang, copy) {
   if (command.provider) item.append(element('p', command.provider, 'command-context'));
   const metadata = supportMetadata(command, copy);
   if (metadata.length) item.append(element('p', metadata.join(' / '), 'command-context'));
+  if (command.sourceSensitive?.length) {
+    const names = document.createElement('details');
+    names.append(element('summary', copy.sensitive + ' (' + command.sourceSensitive.length + ')'));
+    names.append(element('code', command.sourceSensitive.map(name => '\\' + name).join(' ')));
+    item.append(names);
+  }
   const parameters = command.parameters;
   if (!parameters?.length) {
     item.append(element('p', parameters ? copy.noParameters : copy.unknownParameters, 'command-context'));
@@ -345,7 +366,7 @@ for (const widget of document.querySelectorAll('[data-command-search]')) {
     const copy = {...strings[lang], ...supportCopy[lang]};
     if (filter && lang !== language) {
       const selected = filter.value;
-      filter.replaceChildren(...['', 'partial', 'fields', 'editable', 'render', 'source', 'compile', 'unverified', 'insertion'].map(status => {
+      filter.replaceChildren(...['', 'packageIndex', 'module', 'fields', 'editable', 'render', 'source', 'compile', 'unverified', 'insertion'].map(status => {
         const option = element('option', copy[status || 'all']);
         option.value = status;
         return option;
@@ -356,6 +377,8 @@ for (const widget of document.querySelectorAll('[data-command-search]')) {
     language = lang;
     const status = filter?.value;
     const scope = status ? catalogue.filter(item => item.status === status
+      || (status === 'module' && item.provider?.startsWith('Modules › ') && item.status === 'editable')
+      || (status === 'packageIndex' && item.syntax.startsWith('\\usepackage{'))
       || (['compile', 'unverified'].includes(status) && item.parameters?.some(param =>
         param.status === status || (status === 'compile' && param.testedEngine))))
       : catalogue;

@@ -189,7 +189,7 @@ function boldExtensionFace(style, amsExtensions) {
   return face && {...face, glyphScale: optical ? 1 : 10 / size};
 }
 
-export async function loadXeAlphabetFonts(preamble) {
+export async function loadXeAlphabetFonts(preamble, engine = 'xelatex') {
   if (!globalThis.MathfieldElement?.prototype.lineaeXeAlphabetRendering || !globalThis.FontFace) return;
   const {commands, eligible, articleSize, amsExtensions} = alphabetProfile(preamble);
   if (!eligible || !commands.size) return;
@@ -201,11 +201,12 @@ export async function loadXeAlphabetFonts(preamble) {
     fontManifest = null;
     return;
   }
-  const files = new Set([...commands.values()].flatMap(alphabet => [
+  const requested = [...commands.values()].filter(alphabet => engine === 'xelatex' || alphabet.owner === 'mathrsfs');
+  const files = new Set(requested.flatMap(alphabet => [
     ...fontFiles(alphabet, undefined, articleSize), ...fontFiles(alphabet, '\\scriptstyle', articleSize),
     ...fontFiles(alphabet, '\\scriptscriptstyle', articleSize),
   ]));
-  if (articleSize === 10 && commands.get('bm')?.face) {
+  if (engine === 'xelatex' && articleSize === 10 && commands.get('bm')?.face) {
     for (const style of ['display', 'text', 'script', 'scriptscript']) files.add('cmex-pmb-' + style);
     files.add('cmex10-extension');
     if (amsExtensions) {
@@ -226,6 +227,14 @@ export async function loadXeAlphabetFonts(preamble) {
     pendingFonts.set(file, pending);
     return pending;
   }));
+}
+
+// RSFS has identical TeX advances, heights and depths in stock Lua and Xe
+// article math. Keep the Lua input policy and other font providers intact.
+export function luaScriptAlphabet(latex, preamble) {
+  if (!latex.includes('\\mathscr') || alphabetProfile(preamble).commands.get('mathscr')?.owner !== 'mathrsfs') return null;
+  const run = verifiedXeAlphabet(latex, preamble);
+  return run?.command === 'mathscr' ? run : null;
 }
 
 export function verifiedXeAlphabet(latex, preamble, commands) {

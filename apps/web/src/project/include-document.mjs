@@ -47,7 +47,7 @@ function rootImportContext(project,rootId,sourcePreamble,engine,previous){
     return value===null||typeof value==='string'?value:new TextDecoder('utf-8',{fatal:true}).decode(value);
   }});
   const options={engine,environmentDefinitions,documentClass:documentClassFromSource(preamble),
-    macroCommands:staticMacroCommands(preamble),colors:colorContext(preamble,environmentDefinitions.packages)};
+    macroCommands:staticMacroCommands(preamble,environmentDefinitions),colors:colorContext(preamble,environmentDefinitions.packages)};
   return {...context,options};
 }
 

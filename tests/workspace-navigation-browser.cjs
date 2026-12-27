@@ -398,6 +398,14 @@ async function verifyDocumentModules(browser,url){
   assert.equal(await theoremName.evaluate(el=>el===document.activeElement),true,'Opening the inline form focuses its first field');
   await theoremName.press('Escape');
   await page.setViewportSize(viewport);
+  await definitions.getByRole('button',{name:'Terms',exact:true}).click();
+  await definitions.getByLabel('Entry key',{exact:true}).fill('curl');
+  await definitions.getByLabel('Term',{exact:true}).fill('Curl');
+  await definitions.getByLabel('Description',{exact:true}).fill('Local rotation');
+  await definitions.getByRole('button',{name:'Load glossaries and add'}).click();
+  await definitions.getByRole('button',{name:/^curl\b/}).click();
+  await definitions.getByLabel('Description',{exact:true}).fill('Rotation, per unit area');
+  await definitions.getByRole('button',{name:'Apply',exact:true}).click();
   await definitions.getByRole('button',{name:'Colors',exact:true}).click();
   await definitions.getByRole('button',{name:'Define color',exact:true}).click();
   await definitions.getByRole('textbox',{name:'Color name'}).fill('accent');
@@ -433,7 +441,7 @@ async function verifyDocumentModules(browser,url){
     .replace('{amsmath, amssymb}','{amsmath}')
     .replace('{Original title}','{New title}')
     .replace('[Ligatures=TeX]','[Ligatures=TeX,Scale=1]')
-    .replace('\\begin{document}','\\usepackage[margin=2cm]{geometry}\n\\newtheorem{lemma}{Lemma}[section]\n\\usepackage{xcolor}\n\\definecolor{accent}{HTML}{336699}\n\\begin{document}')
+    .replace('\\begin{document}','\\usepackage[margin=2cm]{geometry}\n\\newtheorem{lemma}{Lemma}[section]\n\\usepackage{glossaries}\n\\newglossaryentry{curl}{name={Curl},description={Rotation, per unit area}}\n\\usepackage{xcolor}\n\\definecolor{accent}{HTML}{336699}\n\\begin{document}')
     .replace('{before.png}','{figures/after.png}')
     .replace('Small caps and','\\textsc{Small caps} and')
     .replace('{Ada}','{Emmy}')

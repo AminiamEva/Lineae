@@ -203,6 +203,14 @@ main { padding:125px 24px 60px; overflow:auto; }
 .ProseMirror pre:has(>code) { position:relative; padding:.5em .75em; background:var(--lineae-hover); border-radius:5px; white-space:pre-wrap; text-autospace:no-autospace; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
 .ProseMirror pre[data-language] { padding-top:1.55em; }
 .ProseMirror pre[data-language]::before { content:attr(data-language); position:absolute; top:.35em; right:.6em; font:10px/1.3 ui-monospace,SFMono-Regular,monospace; letter-spacing:.02em; color:var(--lineae-muted); pointer-events:none; user-select:none; }
+.ProseMirror pre[data-tex-listing^="minted"] .minted-line-number {
+  position:absolute; right:calc(100% + 12pt); user-select:none;
+  color:var(--lineae-muted); pointer-events:none; font:inherit; white-space:pre;
+}
+.ProseMirror pre[data-tex-listing^="minted"][data-tex-listing-numbers="right"] .minted-line-number {
+  left:calc(100% + 12pt); right:auto;
+}
+.minted-line-number::before { content:attr(data-number); }
 .code-token-keyword { color:var(--lineae-syntax-keyword); }
 .code-token-string { color:var(--lineae-syntax-string); }
 .code-token-number { color:var(--lineae-syntax-number); }
@@ -1662,23 +1670,23 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 /* Booktabs above/below rule space stays in the row padding (below); the table
    itself must not gain a block margin. */
 .document-page .ProseMirror table[data-booktabs] tr[data-booktabs-rule="toprule"] > :is(td,th) {
-  border-top:0; padding-top:calc(var(--booktabs-heavy) + var(--booktabs-below));
+  border-top:0; padding-top:calc(var(--leading-rule) + var(--booktabs-below));
   background-image:linear-gradient(currentColor,currentColor); background-repeat:repeat-x;
-  --leading-rule:var(--booktabs-heavy); background-size:100% var(--leading-rule); background-position:0 0;
+  --leading-rule:var(--booktabs-leading-width,var(--booktabs-heavy)); background-size:100% var(--leading-rule); background-position:0 0;
 }
 .document-page .ProseMirror table[data-booktabs] tr[data-booktabs-rule="midrule"] > :is(td,th) {
-  border-top:0; padding-top:calc(var(--booktabs-above) + var(--booktabs-light) + var(--booktabs-below));
+  border-top:0; padding-top:calc(var(--booktabs-above) + var(--leading-rule) + var(--booktabs-below));
   background-image:linear-gradient(currentColor,currentColor); background-repeat:repeat-x;
-  --leading-rule:var(--booktabs-light); --leading-offset:var(--booktabs-above);
+  --leading-rule:var(--booktabs-leading-width,var(--booktabs-light)); --leading-offset:var(--booktabs-above);
   background-size:100% var(--leading-rule); background-position:0 var(--leading-offset);
 }
 .document-page .ProseMirror table[data-booktabs] tr[data-booktabs-rule="bottomrule"] > :is(td,th),
 .document-page .ProseMirror table[data-booktabs][data-trailing-rule="bottomrule"]:not([data-horizontal-rule-mode="explicit"]) tr:last-child > :is(td,th) {
-  border-bottom:0; padding-bottom:calc(var(--booktabs-above) + var(--booktabs-heavy));
+  border-bottom:0; padding-bottom:calc(var(--booktabs-above) + var(--booktabs-bottom-width,var(--booktabs-heavy)));
   /* A short table can have two distinct rules on its last row. */
   background-image:linear-gradient(currentColor,currentColor),linear-gradient(currentColor,currentColor);
   background-repeat:no-repeat;
-  background-size:100% var(--leading-rule,0px),100% var(--booktabs-heavy);
+  background-size:100% var(--leading-rule,0px),100% var(--booktabs-bottom-width,var(--booktabs-heavy));
   background-position:0 var(--leading-offset,0px),0 100%;
 }
 .document-page .ProseMirror table[data-booktabs]:not([data-horizontal-rule-mode="stored"]) tr:first-child:not([data-booktabs-rule="toprule"]) > :is(td,th) { border-top:var(--booktabs-heavy) solid currentColor; }
@@ -3407,16 +3415,16 @@ html:not([data-full-desktop-ribbon]) header[data-desktop-chrome] .ribbon > .tool
 .document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing] {
   background-color:var(--tex-listing-background,transparent)!important;
 }
-.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing]::before {
+:is(.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing], .document-page .ProseMirror pre[data-tex-listing^="minted"])::before {
   content:""; position:absolute; inset:calc(-1 * (var(--tex-listing-frame-sep,3pt) + var(--tex-listing-frame-rule,.4pt)));
   box-sizing:border-box; border:0 solid currentColor; pointer-events:none;
 }
-.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing][data-tex-listing-frame="leftline"]::before { border-left-width:var(--tex-listing-frame-rule,.4pt); }
-.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing][data-tex-listing-frame="topline"]::before { border-top-width:var(--tex-listing-frame-rule,.4pt); }
-.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing][data-tex-listing-frame="bottomline"]::before { border-bottom-width:var(--tex-listing-frame-rule,.4pt); }
-.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing][data-tex-listing-frame="lines"]::before { border-block-width:var(--tex-listing-frame-rule,.4pt); }
-.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing][data-tex-listing-frame="single"]::before,
-.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing][data-tex-listing-frame="shadowbox"]::before { border-width:var(--tex-listing-frame-rule,.4pt); }
+:is(.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing], .document-page .ProseMirror pre[data-tex-listing^="minted"])[data-tex-listing-frame="leftline"]::before { border-left-width:var(--tex-listing-frame-rule,.4pt); }
+:is(.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing], .document-page .ProseMirror pre[data-tex-listing^="minted"])[data-tex-listing-frame="topline"]::before { border-top-width:var(--tex-listing-frame-rule,.4pt); }
+:is(.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing], .document-page .ProseMirror pre[data-tex-listing^="minted"])[data-tex-listing-frame="bottomline"]::before { border-bottom-width:var(--tex-listing-frame-rule,.4pt); }
+:is(.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing], .document-page .ProseMirror pre[data-tex-listing^="minted"])[data-tex-listing-frame="lines"]::before { border-block-width:var(--tex-listing-frame-rule,.4pt); }
+:is(.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing], .document-page .ProseMirror pre[data-tex-listing^="minted"])[data-tex-listing-frame="single"]::before,
+:is(.document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing], .document-page .ProseMirror pre[data-tex-listing^="minted"])[data-tex-listing-frame="shadowbox"]::before { border-width:var(--tex-listing-frame-rule,.4pt); }
 .document-page[data-pagination="flow"] .ProseMirror pre[data-tex-listing][data-tex-listing-frame="shadowbox"]::before {
   box-shadow:calc(var(--tex-listing-rulesep,2pt) + var(--tex-listing-frame-rule,.4pt)) calc(var(--tex-listing-rulesep,2pt) + var(--tex-listing-frame-rule,.4pt)) 0 0 var(--tex-listing-background,currentColor);
 }
@@ -3444,8 +3452,8 @@ html:not([data-full-desktop-ribbon]) header[data-desktop-chrome] .ribbon > .tool
 .tex-literal-glyph::after{content:attr(data-tex-glyph);font:var(--tex-literal-font);line-height:0;white-space:pre;}
 .tex-literal-trailing{font-size:0;letter-spacing:0;line-height:0;}
 .document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror [data-raw-comment]{display:none;height:0;min-height:0;margin:0;padding:0;font-size:0;line-height:0;}
-.document-page .ProseMirror table[data-fixed-paragraphs]:not([data-standard-tabular]) { width:var(--paragraph-table); table-layout:fixed; }
-.document-page .ProseMirror table[data-fixed-paragraphs]:not([data-standard-tabular]) > colgroup > col { width:var(--paragraph-column)!important; }
+.document-page .ProseMirror table[data-fixed-paragraphs]:not([data-standard-tabular],[data-longtable]) { width:var(--paragraph-table); table-layout:fixed; }
+.document-page .ProseMirror table[data-fixed-paragraphs]:not([data-standard-tabular],[data-longtable]) > colgroup > col { width:var(--paragraph-column)!important; }
 .document-page .ProseMirror table[data-fixed-paragraphs] :is(td,th) > p { overflow-wrap:anywhere; }
 .table-resize-controls { position:absolute; z-index:10; pointer-events:none; }
 .table-resize-handle,.table-column-resize { position:absolute; pointer-events:auto; touch-action:none; }
@@ -3454,6 +3462,68 @@ html:not([data-full-desktop-ribbon]) header[data-desktop-chrome] .ribbon > .tool
 .table-resize-guide { position:absolute; top:0; height:100%; border-left:1px solid var(--lineae-focus); }
 .table-resize-guide[data-corner] { border:1px solid var(--lineae-focus); }
 .table-move-guide { position:fixed; z-index:21; pointer-events:none; border:1px dashed var(--lineae-focus); border-top-style:solid; box-sizing:border-box; }
+
+/* Read-only views keep their original TeX owner and native proof surface. */
+.ProseMirror [data-package-preview] { margin:.5em 0; max-width:100%; text-align:left; line-height:var(--tex-line-height,1.2); }
+.ProseMirror [data-package-preview] > .package-surface { display:block; max-width:100%; }
+.package-surface > .package-bounds { position:relative; display:inline-block; vertical-align:middle; }
+.package-surface .package-transform { position:absolute; left:50%; top:50%; width:max-content; white-space:pre; }
+.package-surface .package-cell { display:inline-block; vertical-align:middle; }
+.package-cell > span, .package-surface > :is(.package-shifted,.package-title) { display:block; }
+.package-surface .package-grid { display:grid; margin:auto; max-width:100%; }
+.package-grid > span { padding:0 6pt; overflow-wrap:anywhere; }
+[data-package-preview="frame"] .package-surface { border:.4pt solid; padding:.24em 10pt; }
+.package-surface .package-title { font-weight:bold; margin-bottom:.6em; }
+.package-surface .package-boxed,.package-surface .package-circle { display:inline-block; padding:.333em; border:.4pt solid; }
+.package-surface .package-circle { border-radius:50%; aspect-ratio:1; display:inline-grid; place-items:center; }
+.package-surface math-field { border:none; padding:0; background:transparent; font-size:inherit; vertical-align:middle; }
+[data-package-preview="equation"] .package-surface { text-align:center; position:relative; }
+[data-package-preview="wrap"]:has(> .inline-block-source) { float:none!important; width:auto!important; margin-inline:0!important; }
+.package-surface .package-number { position:absolute; right:0; top:50%; transform:translateY(-50%); counter-increment:lineae-equation; }
+.package-surface .package-number::before { content:"(" counter(lineae-equation) ")"; }
+.package-surface .package-arrow { display:inline-block; position:relative; font-family:"Latin Modern Math",serif; margin:0 .35em; font-size:1.45em; }
+.package-surface .package-arrow-label { position:absolute; left:50%; bottom:60%; transform:translateX(-50%); font-size:.52em; }
+[data-package-preview="diagram"] .package-surface { padding-top:.75em; }
+.package-surface .package-bond { display:inline-flex; flex-direction:column; width:1.82em; margin-inline:.15em; gap:.15em; vertical-align:middle; }
+.package-bond i { border-top:.4pt solid; }
+.package-surface .package-caption,.package-surface .package-subcaption { display:block; text-align:center; margin-top:10pt; }
+.package-surface .package-subcaption { font-size:.9em; margin-top:4pt;text-align:left; }
+[data-package-preview="figure"] { counter-increment:lineae-figure; }
+[data-package-preview="figure"] .package-caption::before { content:"Figure " counter(lineae-figure) ": "; }
+[data-package-preview="wrap"] { counter-increment:lineae-table; }
+[data-package-preview="wrap"] .package-caption::before { content:"Table " counter(lineae-table) ": "; }
+.document-page[data-caption-language="zh"] [data-package-preview="figure"] .package-caption::before { content:"图 " counter(lineae-figure) ": "; }
+.document-page[data-caption-language="zh"] [data-package-preview="wrap"] .package-caption::before { content:"表 " counter(lineae-table) ": "; }
+.package-surface :is(canvas,img) { max-width:100%; height:auto; vertical-align:baseline; }
+[data-package-preview="pdfpages"] .package-surface { text-align:center; }
+.package-subfigure { display:inline-block; width:min-content; }
+.package-subfigure .package-object { display:block; width:max-content; }
+.package-subfigure .package-subcaption { width:0; min-width:100%; }
+[data-package-preview] > .lua-atom-edit { translate:100% 0; }
+.ProseMirror :is([data-package-preview="node"],[data-package-preview="cell"],[data-package-preview="diagram"],
+  [data-package-preview="scale"],[data-package-preview="rotate"],[data-package-preview="molecule"],[data-package-preview="pair"],
+  [data-package-preview="font"],[data-package-preview="geometry"],[data-package-preview="svg"]) > .package-surface {
+  padding-inline-start:var(--tex-paragraph-indent,1.5em);
+}
+.package-surface math-field::part(container),.package-surface math-field::part(content) { padding:0; }
+.package-surface .package-boxed:has(math-field) { padding:0 3pt; }
+[data-package-preview="pdfpages"] .package-surface:has(canvas) {
+  position:relative;
+  height:calc(var(--page-height) - var(--page-margin-top) - var(--page-margin-bottom));
+}
+[data-package-preview="pdfpages"] .package-surface canvas {
+  position:absolute; top:calc(-1 * var(--page-margin-top)); left:calc(-1 * var(--page-margin-left));
+  width:var(--page-width)!important; height:var(--page-height); max-width:none; object-fit:contain;
+}
+.ProseMirror blockquote[data-latex-environment="tcolorbox"][data-frame-title][data-environment-frame] {
+  padding:0 4mm 2mm; border-width:.5mm; border-radius:1.5mm;
+}
+.ProseMirror blockquote[data-latex-environment="tcolorbox"][data-frame-title][data-environment-frame]::before {
+  margin:0 -4mm 2mm; padding:.5mm 4mm; font-weight:normal; background:var(--frame-border); color:white;
+}
+.ProseMirror blockquote[data-latex-environment="tcolorbox"][data-environment-frame] > [data-box-lower]::before {
+  content:""; display:block; border-top:.5pt dashed var(--frame-border,currentColor); margin:2mm -4mm; height:0;
+}
 
 /* Current, user-requested native page coordinates. Body text is still
    editable PM text. Only the compiler's generated material uses widgets. */

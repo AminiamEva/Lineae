@@ -1,4 +1,4 @@
-import {sourceStructure, groupEnd} from './source-structure.mjs';
+import {sourceStructure, groupEnd, algorithmEnd} from './source-structure.mjs';
 import {algorithmicEnvironmentDescriptor} from './environment-definitions.mjs';
 import {isUnicodeLatex} from './packages.mjs';
 
@@ -131,27 +131,6 @@ function collectLabels(nodes, labels = []) {
   return labels;
 }
 
-function findAlgorithmicClose(source, from) {
-  const token = '\\end{algorithmic}';
-  let depth = 0;
-  for (let index = from; index < source.length; index++) {
-    const char = source[index];
-    if (char === '\\') {
-      if (source.startsWith(token, index) && depth === 0)
-        return {start: index, end: index + token.length};
-      if (source[index + 1] === '\\') index++;
-      continue;
-    }
-    if (char === '%') {
-      while (index < source.length && source[index] !== '\r' && source[index] !== '\n') index++;
-      continue;
-    }
-    if (char === '{') depth++;
-    else if (char === '}') depth = Math.max(0, depth - 1);
-  }
-  return null;
-}
-
 function createBuilder(source, start, inline, inlineOptions, fail) {
   const parts = [];
   const nodes = [];
@@ -222,7 +201,7 @@ function importAlgorithmic(source, options, inline) {
     optionRaw = source.slice(optionAt + 1, end - 1);
     bodyStart = end;
   }
-  const close = findAlgorithmicClose(source, bodyStart);
+  const close = algorithmEnd(source, 'algorithmic', bodyStart);
   if (!close) return null;
   if (source.slice(close.end).trim()) return null;
   const token = optionRaw == null ? null : optionRaw.trim();
@@ -241,7 +220,7 @@ function importAlgorithmic(source, options, inline) {
   });
   if (custom.overriddenBuiltin) return null;
   const lineMap = new Map([...CORE_LINES, ...(keywords ? KEYWORD_LINES : []), ...custom.line]);
-  const body = source.slice(bodyStart, close.start);
+  const body = source.slice(bodyStart, close.index);
   const bodyTokens = [...sourceStructure(body)];
   const lineTokens = bodyTokens.filter(entry => entry.topLevel && entry.kind === 'command' &&
     lineMap.has(commandName(entry.value)));
@@ -262,7 +241,7 @@ function importAlgorithmic(source, options, inline) {
           numbering,
           prefix: source.slice(0, bodyStart),
           leading,
-          suffix: source.slice(close.start),
+          suffix: source.slice(close.index),
           lines: [], count: 1,
         },
       },
@@ -294,7 +273,7 @@ function importAlgorithmic(source, options, inline) {
     if (!def || custom.unsafe.has(name) && !lineMap.has(name)) { fail(); break; }
     const lineStart = bodyStart + entry.index;
     const lineEnd = index + 1 < lineTokens.length
-      ? bodyStart + lineTokens[index + 1].index : close.start;
+      ? bodyStart + lineTokens[index + 1].index : close.index;
     const commandEnd = bodyStart + entry.end;
     const builder = createBuilder(source, lineStart, inline, inlineOptions, fail);
     builder.literalTo(commandEnd);
@@ -533,7 +512,7 @@ function importAlgorithmic(source, options, inline) {
         numbering,
         prefix: source.slice(0, bodyStart),
         leading,
-        suffix: source.slice(close.start),
+        suffix: source.slice(close.index),
         lines, count: content.length,
       },
     },

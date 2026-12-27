@@ -171,6 +171,50 @@ test('legacy page package registers follow the actual XeLaTeX load order',()=>{
   }
 });
 
+test('fullpage 1.1 load options and inspector match Xe and Lua native page boxes',()=>{
+  // Scaled-point registers from both engines, article on letter paper. The
+  // styles with running heads share a rectangle but have different marks.
+  const reference={
+    in:{width:30785865,left:4736286,plain:[40660501,4736286],empty:[42626581,4736286],heads:[38235669,7161118]},
+    cm:{width:34664399,left:2797019,plain:[44539035,2797019],empty:[46505115,2797019],heads:[42114203,5221851]},
+  };
+  for(const engine of ['xelatex','lualatex']){
+    for(const unit of ['','in','cm'])for(const style of ['','plain','empty','headings','myheadings']){
+      const flags=[unit,style].filter(Boolean).join(',');
+      const input='\\documentclass{article}\n\\usepackage'+(flags?'['+flags+']':'')+'{fullpage}';
+      const profile=typesetProfile(input,undefined,engine);
+      const {geometry:g}=profile;
+      const ref=reference[unit||'in'],[height,top]=ref[style||'plain']??ref.heads;
+      assert.equal(profile.pageStyle,style||'plain');
+      assert.deepEqual(g.diagnostics,[]);
+      for(const [key,value] of Object.entries({left:ref.left,evenLeft:ref.left,textWidth:ref.width,textHeight:height,top,
+        footSkip:style==='empty'?0:1966080,headHeight:style.endsWith('headings')?786432:0,headSep:style.endsWith('headings')?1638400:0}))
+        assert.ok(Math.abs(g[key]-value)<=16,engine+' '+key+' '+flags);
+      const margins=readPageSetup(input,engine).margins;
+      assert.equal(margins.left,unit==='cm'?'15.000mm':'25.400mm');
+      assert.equal(margins.right,margins.left);
+      if(style==='empty')assert.equal(margins.bottom,margins.left);
+    }
+    const load='\\usepackage{fullpage}',pass='\\PassOptionsToPackage{cm,empty}{fullpage}';
+    const profile=input=>typesetProfile('\\documentclass{article}\n'+input,undefined,engine);
+    const heading='\\usepackage[cm,headings]{fullpage}';
+    const header='\\setlength{\\headsep}{18pt}';
+    const before=profile(header+'\n'+heading).geometry;
+    const after=profile(heading+'\n'+header).geometry;
+    assert.equal(before.headSep,18*65536);
+    assert.equal(before.textHeight-after.textHeight,7*65536);
+    assert.equal(profile(header+'\n'+load).geometry.headSep,0);
+    assert.equal(profile(pass+'\n'+load).pageStyle,'empty');
+    assert.equal(profile(load+'\n'+pass+'\n'+load).pageStyle,'plain');
+    assert.equal(profile(pass+'\n\\usepackage[in,headings]{fullpage}').geometry.left,4736286);
+    assert.equal(profile(load+'\n\\setlength{\\textwidth}{230pt}').geometry.textWidth,15073280);
+    assert.equal(typesetProfile('\\documentclass[cm,empty]{article}\n'+load,undefined,engine).geometry.left,2797019);
+    const book=typesetProfile('\\documentclass[12pt,a4paper]{book}\n\\usepackage[cm,myheadings]{fullpage}',undefined,engine);
+    assert.equal(book.geometry.headSep,1302449);
+    assert.ok(Math.abs(book.geometry.textHeight-45731991)<=16);
+  }
+});
+
 test('changepage imports editable body only when the package provides the environment',()=>{
   const environment='\\begin{adjustwidth*}{2cm}{-4mm}\r\n中文 mixed Latin $x$.\r\n\\end{adjustwidth*}';
   const environmentDefinitions=loadEnvironmentDefinitions('\\usepackage{changepage}');

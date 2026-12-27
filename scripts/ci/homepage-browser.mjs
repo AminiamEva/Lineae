@@ -151,12 +151,15 @@ async function verifyDocumentationPreferences(page) {
       await catalogue.getByRole('combobox', {name:'Support status'}).selectOption('render');
       await catalogue.getByRole('searchbox').fill('\\tableofcontents');
       await catalogue.locator('.command-results').getByText('Render only', {exact:true}).first().waitFor();
+      await catalogue.getByRole('searchbox').fill('\\Verb!a+b!');
+      assert.equal(await catalogue.locator('.command-results .command-title code').first().textContent(), '\\Verb');
+      await catalogue.getByRole('combobox').selectOption('module');
       await catalogue.getByRole('searchbox').fill('\\lstinline!a+b!');
       assert.equal(await catalogue.locator('.command-results .command-title code').first().textContent(), '\\lstinline');
       await catalogue.getByRole('searchbox').fill('supported-cmd-missing');
       await catalogue.getByText(/No related commands found/).waitFor();
 
-      await catalogue.getByRole('combobox').selectOption('partial');
+      await catalogue.getByRole('combobox').selectOption('packageIndex');
       await catalogue.getByRole('searchbox').fill('\\RequirePackage{xstring, import}');
       const packages = catalogue.locator('.command-results .command-title code');
       await packages.nth(1).waitFor();
@@ -173,6 +176,12 @@ async function verifyDocumentationPreferences(page) {
       assert.match(await bibliography.textContent(), /External tools · Biber/);
       assert.doesNotMatch(await bibliography.textContent(), /Required engine/);
       await catalogue.getByRole('combobox').selectOption('');
+      await catalogue.getByRole('combobox').selectOption('packageIndex');
+      await catalogue.getByRole('searchbox').fill('\\usepackage{siunitx}');
+      await catalogue.locator('.command-results > li').first().getByText('Package · incomplete', {exact:true}).waitFor();
+      await catalogue.getByRole('combobox').selectOption('');
+      await catalogue.getByRole('searchbox').fill('\\sisetup');
+      await catalogue.locator('.command-results > li').first().getByText('round-precision=2', {exact:true}).waitFor();
       await catalogue.getByRole('searchbox').fill('\\usepackage[xetex]{hyperref}');
       const hyperref = catalogue.locator('.command-results > li').first();
       await hyperref.getByText('[xetex]', {exact:true}).waitFor();

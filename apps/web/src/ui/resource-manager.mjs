@@ -7,6 +7,13 @@ import {t} from './i18n.mjs';
 const id='resource-manager';
 const kinds={
   includegraphics:['image',['图片','Images'],'image'],
+  includesvg:['svg',['矢量图','SVG graphics'],'image'],
+  includeinkscape:['svg',['矢量图','SVG graphics'],'image'],
+  subfile:['tex',['子文档','Subdocuments'],'sourceFile'],
+  subfileinclude:['tex',['子文档','Subdocuments'],'sourceFile'],
+  loadglsentries:['tex',['子文档','Subdocuments'],'sourceFile'],
+  ...Object.fromEntries(['VerbatimInput','BVerbatimInput','LVerbatimInput','verbatiminput']
+    .map(command=>[command,['code',['外部代码','External code'],'code']])),
   includepdf:['pdf',['外部 PDF','External PDFs'],'sourceFile'],
   input:['tex',['子文档','Subdocuments'],'sourceFile'],
   include:['tex',['子文档','Subdocuments'],'sourceFile'],
@@ -42,7 +49,7 @@ function resolveFile(item,session,available,configuration){
     return result.status==='resolved'?result.path:null;
   }
   try{
-    const extension={tex:'.tex',pdf:'.pdf'}[item.type[0]];
+    const extension={tex:'.tex',pdf:'.pdf',svg:'.svg'}[item.type[0]];
     const target=projectPath(item.path,fileDirectory(session.filename));
     if(available.has(target))return target;
     return extension&&available.has(target+extension)?target+extension:null;

@@ -1,5 +1,27 @@
 import {columnSpecs,firstRowFormats,placeRow,serializeSpanningRow} from './table-spans.mjs';
-import {delimiters} from './tblr.mjs';
+import {clean,delimiters,group,trivia} from './tblr.mjs';
+import {xeLengthSp} from './geometry.mjs';
+
+export function ruleLength(text) {
+  const value=clean(text),absolute=xeLengthSp(value);
+  if(absolute!==null&&absolute>=0)return absolute*96/(65536*72.27);
+  return /^(?:\d+(?:\.\d*)?|\.\d+)(?:em|ex)$/.test(value)?value:null;
+}
+
+// Styled floats use ordinary editable rows. The optional booktabs width
+// belongs to the boundary, including any intervening comment or newline.
+export function horizontalRule(rules){
+  for(const rule of rules??[]){
+    const head=/^\\?(toprule|midrule|bottomrule|hline)(?![A-Za-z@])/.exec(rule);
+    if(!head)continue;
+    if(head[0].length===rule.length)return {name:head[1]};
+    const arg=group(rule,trivia(rule,head[0].length),'[',']');
+    if(!arg||arg.end!==rule.length||head[1]==='hline')continue;
+    const width=ruleLength(arg.value);
+    return {name:head[1],width:typeof width==='number'?width+'px':width};
+  }
+  return null;
+}
 
 function parseColumns(spec) {
   const columns = [];
@@ -116,7 +138,19 @@ export function parseTable(source) {
     let text=authored.trim();cursor=end.end;
     let rule;
     while((rule=/^\\(?:toprule|midrule|bottomrule|hline|cmidrule(?:\([^)]*\))?\{[^}]*\}|cline[ \t]*\{\d+[ \t]*-[ \t]*\d+\})(?![A-Za-z])\s*/.exec(text))) {
-      trailing.push(rule[0].trim());from+=rule[0].length;text=text.slice(rule[0].length);
+      let next=rule[0].length;
+      if(/^\\(?:toprule|midrule|bottomrule)/.test(rule[0])){
+        const option=trivia(text,next);
+        if(text[option]==='['){
+          const width=group(text,option,'[',']');
+          if(!width)return null;
+          next=width.end;
+        }
+      }
+      trailing.push(text.slice(0,next).trim());
+      const rest=text.slice(next).trimStart();
+      from+=text.length-rest.length;
+      text=rest;
     }
     if(!text && end.index===end.end)continue;
     const ranges = trailing.filter(rule => rule.startsWith('\\cline')).map(rule => {

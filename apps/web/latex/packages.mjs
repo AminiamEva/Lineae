@@ -8,17 +8,20 @@ export function isUnicodeLatex(engine) {
   return engine === 'xelatex' || engine === 'lualatex';
 }
 
+// These providers require amsmath themselves. Keep inference and editing in sync.
+export const amsmathProviders=['mathtools','physics','mhchem','unicode-math','extarrows','yhmath'];
+
 // Each rule describes a feature emitted by the editor or recognized in source.
 // Dependencies are added only when that feature appears in the document body.
 const dependencies = [
   { name: 'ulem', pattern: /\\(?:sout|uline|uuline|uwave|dashuline|dotuline)\b/ },
-  { name: 'amsmath', pattern: /\\(?:begin\{(?:align|alignat|flalign|gather|multline|equation|split|aligned|alignedat|gathered|cases|[pbBvV]?(?:small)?matrix)\*?\}|(?:dfrac|tfrac|text|operatorname|eqref)\b)/, satisfies: ['mathtools'] },
+  { name: 'amsmath', pattern: /\\(?:begin\{(?:align|alignat|flalign|gather|multline|equation|split|aligned|alignedat|gathered|cases|[pbBvV]?(?:small)?matrix)\*?\}|(?:dfrac|tfrac|text|operatorname|eqref)\b)/, satisfies: amsmathProviders },
   { name: 'mathtools', pattern: /\\begin\{(?:[dr]cases|drcases|multlined|[pbBvV]smallmatrix)\*?\}/ },
   { name: 'xcolor', pattern: /\\(?:textcolor|colorbox|fcolorbox|definecolor|colorlet|sethlcolor|hl)\b/, satisfies:['xxcolor','tikz','pgf','tcolorbox'] },
   { name: 'soul', pattern: /\\(?:hl|st|ul|so|caps|sethlcolor)\b/ },
   { name: 'ragged2e', pattern: /\\justifying\b/ },
   { name: 'array', pattern: /\\arraybackslash\b/, satisfies: ['tabularx'] },
-  { name: 'booktabs', pattern: /\\(?:toprule|midrule|bottomrule|cmidrule)\b/ },
+  { name: 'booktabs', pattern: /\\(?:toprule|midrule|bottomrule|cmidrule|morecmidrules|addlinespace|specialrule)\b/ },
   { name: 'multirow', pattern: /\\multirow\b/ },
   { name: 'enumitem', pattern: /\\begin\{(?:itemize|enumerate)\}\[/, satisfies: ['enumerate'] },
   { name: 'alphalph', pattern: /\\(?:alphalph|AlphAlph)\b/ },
@@ -1872,9 +1875,19 @@ export function resolvePackages(preamble, body, { chineseTypesetting=false } = {
   const amsClass=AMS_CLASS.test(withoutComments(preamble));
   const required=dependencies.filter(rule => {
     if (existing.has(rule.name) || !rule.pattern.test(source)) return false;
+    if(rule.name==='amsmath'&&(existing.has('amstext')||existing.has('amsopn'))){
+      // These standalone AMS components satisfy only their respective commands.
+      let remaining=source;
+      if(existing.has('amstext'))remaining=remaining.replace(/\\text\b/g,' ');
+      if(existing.has('amsopn'))remaining=remaining.replace(/\\operatorname\b/g,' ');
+      if(!rule.pattern.test(remaining))return false;
+    }
     if (rule.name==='amsthm' && amsClass) return false;
     if(rule.name==='xcolor'&&existing.has('color')&&
         !/\\(?:colorlet\b|sethlcolor\b|hl\b|(?:textcolor|colorbox|fcolorbox)\s*\[HTML\]|definecolor\s*\{[^{}]*\}\s*\{HTML\})/i.test(source))return false;
+    if(rule.name==='hyperref'&&existing.has('nameref')&&
+        !/\\(?:href|hyperref|autoref|hyperlink|hypertarget)\b/.test(source)&&
+        (!/\\url\b/.test(source)||existing.has('url')||existing.has('xurl')))return false;
     const alternative = rule.satisfies?.some(name => existing.has(name));
     return !alternative || Boolean(rule.onlyUrl?.test(source));
   });

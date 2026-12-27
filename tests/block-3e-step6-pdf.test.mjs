@@ -98,7 +98,7 @@ const failureLines = log => log.split(/\r?\n/)
   .filter(line => /^!|^Package minted2?|^runsystem|pygmentize|latexminted|shell[- ]escape|version .*required/i.test(line))
   .slice(0, 12).join('\n');
 
-const rawFixtureChecks = (fixtureName, packageName, version, code) => {
+const listingFixtureChecks = (fixtureName, packageName, version, code) => {
   const source = fixture(fixtureName);
   const parsed = parseDocument(source);
   const definitions = loadEnvironmentDefinitions(parsed.start);
@@ -112,23 +112,23 @@ const rawFixtureChecks = (fixtureName, packageName, version, code) => {
   assert.ok(record.diagnostics.some(item => item.code === code));
   const nodes = parsed.blocks.flatMap(block =>
     importBlocks(block, {engine: 'xelatex', environmentDefinitions: definitions}));
-  const raw = nodes.find(node => node.type === 'raw');
-  assert.ok(raw);
-  assert.equal(raw.attrs.source, mintedBlock);
-  assert.equal(raw.attrs.provider.package, packageName);
-  assert.equal(raw.attrs.provider.version, version);
-  assert.ok(raw.attrs.source.includes('\t'));
-  assert.ok(raw.attrs.source.includes('中文 English mixed 123'));
-  assert.ok(raw.attrs.source.includes('中文 mixed Latin 123'));
-  assert.ok(raw.attrs.source.includes('|\\textbf{中文 escape}|'));
-  assert.ok(raw.attrs.source.includes('breaklines'));
-  assert.ok(raw.attrs.source.includes('linenos'));
-  assert.ok(raw.attrs.source.includes('escapeinside=||'));
-  assert.equal(raw.attrs.source.includes('<MINTED>'), false);
+  const listing = nodes.find(node => node.type === 'codeBlock');
+  assert.ok(listing);
+  assert.equal(listing.attrs.listingSource, mintedBlock);
+  assert.equal(listing.attrs.listingProfile.provider.package, packageName);
+  assert.equal(listing.attrs.listingProfile.provider.version, version);
+  assert.ok(listing.attrs.listingSource.includes('\t'));
+  assert.ok(listing.attrs.listingSource.includes('中文 English mixed 123'));
+  assert.ok(listing.attrs.listingSource.includes('中文 mixed Latin 123'));
+  assert.ok(listing.attrs.listingSource.includes('|\\textbf{中文 escape}|'));
+  assert.ok(listing.attrs.listingSource.includes('breaklines'));
+  assert.ok(listing.attrs.listingSource.includes('linenos'));
+  assert.ok(listing.attrs.listingSource.includes('escapeinside=||'));
+  assert.equal(listing.attrs.listingSource.includes('<MINTED>'), false);
 };
 
 test('P079 minted fixture records the real version/log/PDF as an external reference only', {skip}, t => {
-  rawFixtureChecks('minted-step6.tex', 'minted', '3.6.0', 'minted-raw-external-tool');
+  listingFixtureChecks('minted-step6.tex', 'minted', '3.6.0', 'minted-raw-external-tool');
   const root = mkdtempSync(join(tmpdir(), 'lineae-3e-step6-minted-'));
   try {
     const result = compileFixture(root, 'minted', 'minted-step6.tex', {passes: 2});
@@ -170,12 +170,23 @@ test('P079 minted fixture records the real version/log/PDF as an external refere
     assert.ok(spans.some(span => span.font?.includes('FandolFang-Regular')),
       'Chinese code and escape glyphs use the Fandol CJK font');
     assert.ok(spans.some(span => span.font?.includes('LMMono')), 'highlighted code uses monospace fonts');
+    // fancyvrb 4.8 moved the font out of \theFancyVerbLine into
+    // \FV@Numberstyle. fvextra 1.14.0 still calls the former directly.
+    const inherited = /Package: fancyvrb 2026\/10\/20 4\.8 /.test(result.log) &&
+      /Package: fvextra 2026\/02\/25 v1\.14\.0 /.test(result.log);
+    const numberFont = inherited ? 'LMMono10-Regular' : 'LMRoman5-Regular';
+    const keyword = spans.find(span => span.text.includes('def') && span.color === '#008000');
+    assert.ok(keyword, 'Python keyword anchors the second line');
+    let previous;
     for (const number of ['1', '2', '3', '4', '5', '6']) {
-      assert.ok(spans.some(span => span.text === number && span.font?.includes('LMRoman5-Regular')),
-        'line number ' + number);
+      const glyph = spans.find(span => span.text === number && span.font?.includes(numberFont));
+      assert.ok(glyph, 'line number ' + number);
+      const [x,y] = glyph.origin;
+      assert.ok(x < keyword.origin[0], 'line number is in the margin');
+      if (previous) assert.ok(x === previous[0] && y > previous[1], 'aligned line numbers');
+      if (number === '2') assert.equal(y, keyword.origin[1], 'line number baseline');
+      previous = glyph.origin;
     }
-    assert.ok(spans.some(span => span.text.includes('def') && span.color === '#008000'),
-      'minted default style highlights Python keyword');
     assert.ok(spans.some(span => span.color === '#ba2121'), 'string token color');
     assert.ok(spans.some(span => span.color === '#3d7a7a'), 'comment token color');
     assert.ok(new Set(spans.filter(span => !['#000000', '#666666'].includes(span.color))
@@ -189,7 +200,7 @@ test('P079 minted fixture records the real version/log/PDF as an external refere
 });
 
 test('P939 minted2 fixture records legacy v2.9 reference and preserves real native failure', {skip}, t => {
-  rawFixtureChecks('minted2-step6.tex', 'minted2', '2.9', 'minted2-raw-legacy-v2');
+  listingFixtureChecks('minted2-step6.tex', 'minted2', '2.9', 'minted2-raw-legacy-v2');
   const root = mkdtempSync(join(tmpdir(), 'lineae-3e-step6-minted2-'));
   try {
     const result = compileFixture(root, 'minted2', 'minted2-step6.tex', {passes: 2});
@@ -201,7 +212,7 @@ test('P939 minted2 fixture records legacy v2.9 reference and preserves real nati
     if (result.status !== 0) {
       assert.match(result.log, TOOL_FAILURE, 'missing Pygments/shell-escape/version failure is preserved factually');
       assert.equal(result.pdfExists, false, 'failed minted2 compile produced no PDF to count as visual pass');
-      t.diagnostic('P939 native failure preserved; Raw placeholder is not visual acceptance:\n' + failureLines(result.log));
+      t.diagnostic('P939 native failure preserved; a literal editor is not visual acceptance:\n' + failureLines(result.log));
       return;
     }
     assert.equal(result.pdfExists, true);

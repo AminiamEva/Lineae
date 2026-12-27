@@ -63,11 +63,13 @@ export function renderCommands(view,session){
     check.type='checkbox';
     check.checked=record?.arity.length>1;
     hasDefault.append(check,element('span','',['首个参数可选','Optional first argument']));
+    const limits=input(['显示公式中上下放置限标','Limits above and below in display math'],'',{type:'checkbox'});
+    limits.control.checked=Boolean(record?.operator&&record.starred);
     const body=input(['定义','Replacement'],record?.body??'',{lines:5,code:true});
     const sample=element('code','module-syntax'),expanded=element('pre','module-source-preview');
     const preview=disclosure(['调用示例','Try an invocation'],sample,expanded);
     const fields=group(['参数','Parameters'],count.root,signature.root,hasDefault,optional.root);
-    form.append(name.root,kind.root,fields,body.root,preview,feedback.node);
+    form.append(name.root,kind.root,fields,limits.root,body.root,preview,feedback.node);
     const jump=record?button(['定位定义','Go to definition'],()=>session.jump(record.from,record.to),{glyph:'code',quiet:true}):null;
     const remove=record?button(['删除命令','Remove command'],()=>{
       const count=uses.get('\\'+record.name)?.length??0;
@@ -91,6 +93,7 @@ export function renderCommands(view,session){
     function synchronize(){
       const formType=kind.control.value,standard=formType==='standard',n=Number(count.control.value)||0;
       fields.hidden=formType==='operator';
+      limits.root.hidden=formType!=='operator';
       count.root.hidden=!standard;
       count.control.disabled=!standard;
       signature.root.hidden=formType!=='document';
@@ -100,14 +103,14 @@ export function renderCommands(view,session){
         {kind:'O',defaultValue:optional.control.value}:{kind:'m'}):
         formType==='document'?documentCommandSignature(signature.control.value)??[]:[];
       const values=spec.map((slot,index)=>slot.kind==='m'?String.fromCharCode(97+index):slot.defaultValue??'');
-      sample.textContent='\\'+(name.control.value||'command')+spec.map((slot,index)=>slot.kind==='m'?'{'+values[index]+'}':'').join('');
+      sample.textContent='\\'+(name.control.value||'command')+spec.map((slot,index)=>slot.kind==='m'?(slot.pair?.[0]??'{')+values[index]+(slot.pair?.[1]??'}'):'').join('');
       expanded.textContent=body.control.value.replace(/##|#([1-9])/g,(value,index)=>index?values[Number(index)-1]??value:'#');
     }
     function write(remove=false){
       try{
         const opts={record,name:name.control.value,args:count.control.value,
           body:fieldText(session.text,record?.body,body.control.value,record?.bodyFrom),
-          operator:kind.control.value==='operator',documentCommand:!record&&kind.control.value==='document',remove};
+          operator:kind.control.value==='operator',starred:limits.control.checked,documentCommand:!record&&kind.control.value==='document',remove};
         if(kind.control.value==='standard')opts.defaultArg=check.checked&&!hasDefault.hidden?optional.control.value:null;
         if(kind.control.value==='document'&&!signature.control.readOnly)opts.signature=fieldText(session.text,record?.signature,signature.control.value,record?.signatureFrom);
         session.apply(updateCustomCommand(session.text,opts));

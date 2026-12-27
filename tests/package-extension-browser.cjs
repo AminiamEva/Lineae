@@ -87,6 +87,98 @@ async function checkPackageHistory(page,source,changed){
   await checkSource(page,changed);
 }
 
+// Each edit must affect the selected object, including when a following
+// paragraph shares the same source block (geometry and wraptable).
+const previewEdits={
+  mathtools:['pair','{x}','{y}'],empheq:['equation','42','67'],
+  geometry:['geometry','Shift','Inset'],fontspec:['font','\\demo Sans','\\demo Test'],
+  graphicx:['rotate','Turn','Flip'],float:['figure','Here','Title'],
+  wrapfig:['wrap','Wrapped','Changed'],adjustbox:['scale','WideWord','WideTitle'],
+  makecell:['cell','Second','Third'],xltabular:['table','Cell','Entry'],
+  tikz:['node','Inline','Label'],'tikz-cd':['diagram','"f"','"g"'],
+  chemfig:['molecule','H-O-H','H-S-H'],mdframed:['frame','Inner','Edited'],
+  pdfpages:['pdfpages','pages=2','pages=1'],svg:['svg','{figure}','{figure.svg}'],
+};
+
+async function replaceInline(page,raw,original,updated){
+  await raw.evaluate(el=>el.sourceBlockCommands().find(c=>c.id==='edit-block-inline').run());
+  const panel=raw.locator('.inline-block-source .cm-content');
+  await panel.waitFor();
+  assert.equal(await panel.innerText(),original);
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText(updated);
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await panel.waitFor({state:'detached'});
+}
+
+async function checkAttachment(page,sample,source){
+  const fs=require('node:fs/promises');
+  const {join}=require('node:path');
+  const {previewPdf}=require('./fixtures/preview-pdf.cjs');
+  const dir=await fs.mkdtemp(join(require('node:os').tmpdir(),'lineae-preview-'));
+  const svg=sample.name==='svg';
+  const owner=page.locator('.ProseMirror [data-package-preview="'+sample.name+'"]');
+  const color=()=>owner.locator('canvas').evaluate(c=>[...c.getContext('2d').getImageData(1,1,1,1).data]);
+  try{
+    if(svg){
+      const name='svg-inkscape/figure_svg-tex.pdf';
+      await fs.mkdir(join(dir,'svg-inkscape'));
+      await fs.writeFile(join(dir,'figure.svg'),'<svg xmlns="http://www.w3.org/2000/svg"/>');
+      await fs.writeFile(join(dir,name),previewPdf());
+      await fs.writeFile(join(dir,name+'_tex'),'\\includegraphics[width=60mm]{'+name+'}Overlay');
+    }else await fs.writeFile(join(dir,'pages.pdf'),previewPdf());
+    await open(page,'attached-'+sample.name+'.tex',source);
+    await page.locator('button[data-group=files]').click();
+    const [picker]=await Promise.all([page.waitForEvent('filechooser'),page.locator('[data-tool=assets]').click()]);
+    await picker.setFiles(dir);
+    if(svg){
+      assert.deepEqual(await color(),[255,0,0,255]);
+      assert.equal(await owner.innerText(),'Overlay');
+      return;
+    }
+    assert.deepEqual(await color(),[0,255,0,255]);
+    await page.locator('.document-page[data-page-count="3"]').first().waitFor();
+    await replaceInline(page,owner,sample.body,sample.body.replace('pages=2','pages=1'));
+    assert.deepEqual(await color(),[255,0,0,255]);
+    await page.locator('.ProseMirror p').last().click();
+    await page.keyboard.press('ControlOrMeta+z');
+    assert.deepEqual(await color(),[0,255,0,255]);
+  }finally{
+    await fs.rm(dir,{recursive:true,force:true});
+  }
+}
+
+async function checkPreview(page,sample,source){
+  if(sample.name==='tcolorbox'){
+    const lower=page.locator('.ProseMirror [data-box-lower]');
+    assert.equal(await lower.innerText(),'Lower');
+    await lower.click();
+    await page.keyboard.press(process.platform==='darwin'?'Meta+ArrowRight':'End');
+    await page.keyboard.insertText('X');
+    await checkPackageHistory(page,source,source.replace('Lower','LowerX'));
+    return;
+  }
+  const [kind,from,to]=previewEdits[sample.name];
+  const attachment=kind==='svg'||kind==='pdfpages';
+  const raw=page.locator('.ProseMirror [data-raw]').first();
+  if(attachment){
+    assert.equal(await raw.innerText(),sample.body);
+  }else{
+    assert.equal(await raw.getAttribute('data-package-preview'),kind);
+    if(kind==='geometry')assert.equal(await page.locator('.document-page').first().getAttribute('data-page-count'),'3');
+    if(kind==='wrap')await page.locator('.ProseMirror p').filter({hasText:'Text'}).first().waitFor();
+    if(kind==='diagram'||kind==='pair'||kind==='equation'){
+      const errors=await raw.locator('math-field').evaluateAll(fields=>fields.map(f=>f.errors));
+      assert.deepEqual(errors,kind==='diagram'?[[],[],[]]:[[]]);
+    }
+  }
+  const original=JSON.parse(await raw.getAttribute('data-raw-source'));
+  assert.ok(original.includes(from));
+  await replaceInline(page,raw,original,original.replace(from,to));
+  if(!attachment)assert.equal(await raw.getAttribute('data-package-preview'),kind);
+  await checkPackageHistory(page,source,source.replace(sample.body,sample.body.replace(from,to)));
+}
+
 async function checkObjectEdit(page,sample,source){
   const [field,before,value]=objectEdits[sample.name];
   await page.locator('button[data-group=modules]').click();
@@ -104,6 +196,10 @@ async function checkObjectEdit(page,sample,source){
   assert.equal(await input.inputValue(),value);
   await dialog.locator('.module-caption button').click();
   await checkPackageHistory(page,source,source.replace(sample.body,sample.body.replace(before,value)));
+  if(sample.name==='subcaption'){
+    const label=page.locator('[data-package-preview=figure] .package-subcaption');
+    assert.equal(await label.textContent(),'(a) Re\u00advised');
+  }
 }
 async function checkDerivative(page,source){
   const formula=page.locator('.ProseMirror math-field').first();
@@ -156,6 +252,9 @@ async function check(page,sample,documentFor,audit){
   await open(page,'copy-'+sample.name+'.tex',saved);
   await wait(true);
   await checkSource(page,expected);
+  if(audit&&(Object.hasOwn(previewEdits,sample.name)||sample.name==='tcolorbox'))await checkPreview(page,sample,expected);
+  if(audit&&['svg','pdfpages'].includes(sample.name))await checkAttachment(page,sample,expected);
+  if(audit&&sample.name==='subcaption')await page.locator('[data-package-preview=figure] .package-subcaption').filter({hasText:'(a) Small'}).waitFor();
   if(audit&&Object.hasOwn(objectEdits,sample.name))await checkObjectEdit(page,sample,expected);
   if(audit&&sample.name==='physics')await checkDerivative(page,expected);
 }

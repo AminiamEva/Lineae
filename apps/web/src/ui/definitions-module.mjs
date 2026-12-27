@@ -2,6 +2,9 @@ import {colorContext,colorHex,texColor} from '../../latex/colors.mjs';
 import {documentModule,moduleDescriptor} from '../../latex/module-document.mjs';
 import {parseEnvironmentDefinitions} from '../../latex/environment-definitions.mjs';
 import {packageDeclarations} from '../../latex/packages.mjs';
+import {optionParts,writeOptionList} from '../../latex/module-options.mjs';
+import {groupEnd} from '../../latex/source-structure.mjs';
+import {optionEditor} from './module-option-editor.mjs';
 import {renderCommands} from './custom-commands.mjs';
 import {actions,bar,button,choiceRow,columns,disclosure,element,empty,group,input,search,split,status,submit,tabs,workspace} from './module-controls.mjs';
 import {t} from './i18n.mjs';
@@ -118,20 +121,113 @@ function theoremForm(session,record,save,cancel){
   return form;
 }
 
-function theorems(view,session){
+const termsId='term-manager';
+const providers={
+  newglossaryentry:['glossaries',['术语','Glossary entry']],
+  newacronym:['glossaries',['缩写','Acronym']],
+  newabbreviation:['glossaries-extra',['缩略语','Abbreviation']],
+  DeclareAcronym:['acro',['缩写','Acronym']],
+  acrodef:['acronym',['缩写','Acronym']],
+};
+
+function termForm(session,record,save,cancel){
+  const form=element('form','module-form module-theorem-editor'),feedback=status();
+  const loaded=new Set(packageDeclarations(session.preamble)
+    .filter(row=>!row.opaque&&row.scope==='document').map(row=>row.name));
+  if(loaded.has('glossaries-extra'))loaded.add('glossaries');
+  const available=Object.keys(providers).filter(key=>loaded.has(providers[key][0]));
+  const choices=record?[record.command]:available.length?available:['newglossaryentry','newacronym'];
+  const type=input(['类型','Entry type'],choices[0],{options:choices.map(key=>{
+    const [pkg,label]=providers[key];
+    return [key,t(...label)+' · '+pkg];
+  })});
+  type.control.disabled=Boolean(record);
+  const id=input(['标识符','Entry key'],record?.label??'',{code:true,required:true,readOnly:Boolean(record)});
+  const fields=element('div','module-form');
+  const apply=button(record?['应用','Apply']:available.length?['添加词条','Add entry']:
+    ['加载 glossaries 并添加','Load glossaries and add'],null,{type:'submit',primary:true});
+  form.append(columns(id.root,type.root),fields,feedback.node,actions(...(record?[sourceButton(session,record)]:[]),
+    button(['取消','Cancel'],cancel,{quiet:true}),apply));
+  let read;
+  function show(){
+    const key=type.control.value;
+    const specs=moduleDescriptor(termsId).commands[key];
+    fields.replaceChildren();
+    const entries=specs.map((spec,index)=>{
+      const original=record?.fields[index];
+      if(index===specs.findIndex(item=>item.kind!=='optional'))
+        return ()=>original?.value??id.control.value.trim();
+      if(spec.properties){
+        const acronym=key==='DeclareAcronym';
+        const labels=acronym?{short:['缩写','Short form'],long:['全称','Long form']}:
+          {name:['名称','Term'],description:['释义','Description']};
+        const source=original?.value??Object.keys(labels).map(key=>key+'={}').join(',');
+        const parts=optionParts(source);
+        if(!parts||Object.keys(labels).some(key=>parts.filter(p=>p.key===key).length!==1||!parts.find(p=>p.key===key)?.value)){
+          const raw=optionEditor(source,spec.label);
+          fields.append(raw.root);
+          return raw.read;
+        }
+        const edits=new Map();
+        for(const [key,label] of Object.entries(labels)){
+          const part=parts.find(p=>p.key===key&&p.value);
+          const braced=part.value.startsWith('{')&&groupEnd(part.value,0)===part.value.length;
+          const initial=braced?part.value.slice(1,-1):part.value;
+          const field=input(label,initial,{required:true,lines:key==='description'?2:0});
+          fields.append(field.root);
+          edits.set(part,()=>{
+            const next=field.control.value;
+            return next===initial.replace(/\r\n?/g,'\n')?part.value:'{'+next+'}';
+          });
+        }
+        return ()=>writeOptionList(parts.map(part=>({original:part,key:part.key,
+          flag:part.value===null,value:edits.has(part)?edits.get(part)():part.value})));
+      }
+      const field=input(spec.label,original?.value??'',{required:spec.kind!=='optional'});
+      fields.append(field.root);
+      return ()=>field.control.value||(!original?.missing&&original?.value===''?'':null);
+    });
+    read=()=>entries.map(get=>get());
+  }
+  form.onkeydown=event=>{
+    if(event.key!=='Escape'||event.isComposing||event.defaultPrevented)return;
+    event.preventDefault();
+    event.stopPropagation();
+    cancel();
+  };
+  type.control.onchange=show;
+  show();
+  submit(form,feedback,()=>{
+    const label=id.control.value.trim(),command=type.control.value;
+    if(!record&&(!/^[\w.:/-]+$/.test(label)||session.records(termsId).some(item=>item.label===label)))throw new Error('name');
+    const load=!record&&!available.length?session.change('package-manager',null,['','glossaries'],'usepackage'):null;
+    save(session.change(termsId,record,read(),command),label,load);
+  });
+  return form;
+}
+
+function terms(view,session){
+  definitionRows(view,session,{
+    search:['查找术语或缩写','Find a term or acronym'],empty:['没有匹配的词条。','No matching entries.'],
+    add:['添加词条','Add entry'],form:termForm,records:()=>session.records(termsId).filter(row=>!row.starred),
+    summary:row=>row.fields.at(-1).value,
+  });
+}
+
+function definitionRows(view,session,config){
   const section=element('div','module-theorems');
   const list=element('ul','module-theorem-list');
   const rules=element('div','module-theorem-rules');
-  const noMatches=element('li','module-empty',['没有匹配的定理。','No matching theorems.']);
-  const add=button(['定义定理','Define theorem'],()=>open(draft,true),{glyph:'add',quiet:true});
+  const noMatches=element('li','module-empty',config.empty);
+  const add=button(config.add,()=>open(draft,true),{glyph:'add',quiet:true});
   const draft={node:element('li','module-theorem-add'),control:add,record:null};
   draft.node.append(add);
   let query='',rows=[],editor;
-  const find=search(['查找定理','Find a theorem'],value=>{query=value;filter();});
+  const find=search(config.search,value=>{query=value;filter();});
   section.append(find,list,rules);
   view.append(section);
 
-  const matches=record=>[record.label,record.fields[2].value].some(value=>value.toLowerCase().includes(query));
+  const matches=record=>[record.label,config.summary(record)].some(value=>value.toLowerCase().includes(query));
   function filter(){
     for(const row of rows)row.node.hidden=editor?.row!==row&&!matches(row.record);
     noMatches.hidden=!query||rows.some(row=>!row.node.hidden);
@@ -154,8 +250,8 @@ function theorems(view,session){
   }
   function open(row,focus){
     close();
-    const form=theoremForm(session,row.record,(change,id)=>{
-      session.apply(change);
+    const form=config.form(session,row.record,(change,id,load)=>{
+      session.apply(load,change);
       refresh(id);
     },()=>close(true));
     editor={row,form};
@@ -163,13 +259,13 @@ function theorems(view,session){
     row.control.setAttribute('aria-expanded','true');
     row.node.append(form);
     filter();
-    if(focus)form.querySelector('input').focus();
+    if(focus)form.querySelector('input:not([readonly]),textarea')?.focus();
   }
   function refresh(focusName){
     close();
-    rows=session.records(theorem).filter(record=>record.command==='newtheorem').map(record=>{
+    rows=config.records().map(record=>{
       const node=element('li');
-      const control=choiceRow(record.label,record.fields[2].value,
+      const control=choiceRow(record.label,config.summary(record),
         ()=>editor?.row===row?close(true):open(row,true),{glyph:'chevronRight'});
       control.classList.add('module-theorem-choice');
       control.removeAttribute('aria-pressed');
@@ -188,9 +284,20 @@ function theorems(view,session){
     if(!rows.length)open(draft,false);
     else filter();
     selected?.control.focus();
-    drawRules();
+    rules.hidden=!config.drawRules;
+    config.drawRules?.(rules,refresh);
   }
-  function drawRules(){
+  refresh();
+}
+
+function theorems(view,session){
+  definitionRows(view,session,{
+    search:['查找定理','Find a theorem'],empty:['没有匹配的定理。','No matching theorems.'],
+    add:['定义定理','Define theorem'],form:theoremForm,drawRules,
+    records:()=>session.records(theorem).filter(record=>record.command==='newtheorem'),
+    summary:record=>record.fields[2].value,
+  });
+  function drawRules(rules,refresh){
     const records=session.records(theorem).filter(record=>record.command!=='newtheorem');
     rules.replaceChildren();
     rules.hidden=!records.length;
@@ -209,7 +316,6 @@ function theorems(view,session){
     });
     rules.append(disclosure(['样式和编号规则','Styles and numbering rules'],...entries));
   }
-  refresh();
 }
 
 function colors(view,session){
@@ -402,7 +508,7 @@ export function installDefinitionsModule(bridge){
     const choices=[
       ['commands',['命令','Commands'],renderCommands],['environments',['环境','Environments'],environments],
       ['theorems',['定理','Theorems'],theorems],['colors',['颜色','Colors'],colors],
-      ['registers',['寄存器与开关','Registers & toggles'],registers],
+      ['registers',['寄存器与开关','Registers & toggles'],registers],['terms',['术语与缩写','Terms'],terms],
     ];
     const editor=tabs(['定义类型','Definition type'],choices,'commands',(id,panel)=>{
       if(id==='colors'){

@@ -33,7 +33,7 @@ const importDocument = source => {
 const applyChanges = (text, changes) => changes.reduceRight((value, change) =>
   value.slice(0, change.from) + change.insert + value.slice(change.to), text);
 
-test('P079 and P939 resolve distinct real providers and versions while staying Raw', () => {
+test('P079 and P939 resolve distinct real providers and versions with external typesetting isolated', () => {
   const minted = defs('\\usepackage{minted}');
   const minted2 = defs('\\usepackage{minted2}');
   const unloaded = defs('');
@@ -133,6 +133,11 @@ test('P079 and P939 resolve distinct real providers and versions while staying R
     .diagnostics.some(item => item.code === 'minted-raw-external-tool' &&
       item.conflict?.includes('minted2')));
 
+  for(const definitions of [unloaded,local,both]) {
+    const fallback=importOne(source,definitions);
+    assert.equal(fallback.type,'raw');
+    assert.equal(serialize(fallback),source);
+  }
   const notEnvironment = '\\begin{minted2}{python}\nx\n\\end{minted2}';
   assert.equal(literalCaptureEnvironments(minted2).has('minted2'), false);
   assert.equal(importOne(notEnvironment, minted2).type, 'raw');
@@ -181,6 +186,9 @@ test('minted argument line and strict end boundary keep fake end markers out of 
     'no fake standalone end marker remains inside the body');
   assert.equal(record.suffix, '');
 
+  const code=importOne(multilineOptions,minted);
+  assert.equal(code.type,'codeBlock');
+  assert.equal(serialize(code).trimEnd(),multilineOptions);
   const sourceTokens = [...sourceStructure(multilineOptions, {literalEnvironments: literalCaptureEnvironments(minted)})];
   assert.deepEqual(sourceTokens.map(token => token.kind), ['begin']);
   const opening = literalEnvironmentOpening(multilineOptions, 0, 'minted');
@@ -208,15 +216,15 @@ test('minted argument line and strict end boundary keep fake end markers out of 
       assert.equal(parsed.source, source, source);
       assert.equal(parsed.newline, eol === '\r\n' ? 'crlf' : 'lf', source);
       const node = importOne(source, definitions);
-      assert.equal(node.type, 'raw', source);
-      assert.equal(node.attrs.source, source, source);
-      assert.equal(node.attrs.provider.package, packageName, source);
-      assert.equal(node.attrs.provider.version, version, source);
-      assert.ok(node.attrs.diagnostics.length > 0, source);
-      assert.equal(node.attrs.minted.language, 'python', source);
-      assert.deepEqual(node.attrs.minted.optionFields.map(field => field.key),
+      assert.equal(node.type, 'codeBlock', source);
+      assert.equal(node.attrs.listingSource, source, source);
+      assert.equal(node.attrs.listingProfile.provider.package, packageName, source);
+      assert.equal(node.attrs.listingProfile.provider.version, version, source);
+      assert.ok(parsed.diagnostics.length > 0, source);
+      assert.equal(node.attrs.listingProfile.minted.language, 'python', source);
+      assert.deepEqual(node.attrs.listingProfile.minted.optionFields.map(field => field.key),
         ['breaklines', 'linenos'], source);
-      assert.equal(serialize(node), source, 'Raw codec keeps source and drops diagnostics');
+      assert.equal(serialize(node), source + eol + eol, 'code block separators follow the wrapper EOL');
     }
   }
 
@@ -246,25 +254,25 @@ test('P079 and P939 fixtures round-trip source, diagnostics, projection and reim
     const source = loadFixture(file);
     const {parsed, definitions, nodes} = importDocument(source);
     assert.equal(parsed.start + parsed.blocks.join('') + parsed.end, source, file);
-    const rawNodes = nodes.filter(node => node.type === 'raw');
-    assert.equal(rawNodes.length, 1, file);
-    const node = rawNodes[0];
+    const listings = nodes.filter(node => node.type === 'codeBlock');
+    assert.equal(listings.length, 1, file);
+    const node = listings[0];
     const rawBlock = parsed.blocks.find(block => block.trimStart().startsWith('\\begin{minted}'));
     assert.ok(rawBlock, file);
-    assert.equal(node.attrs.source, rawBlock, file);
-    assert.equal(node.attrs.provider.package, packageName, file);
-    assert.equal(node.attrs.provider.version, version, file);
-    assert.equal(node.attrs.provider.legacy, packageName === 'minted2', file);
-    assert.ok(node.attrs.diagnostics.some(item => item.code === code), file);
-    assert.equal(node.attrs.minted.language, 'python', file);
-    assert.equal(node.attrs.minted.missingLanguage, false, file);
-    assert.deepEqual(node.attrs.minted.optionFields.map(field => field.key),
+    assert.equal(node.attrs.listingSource, rawBlock, file);
+    assert.equal(node.attrs.listingProfile.provider.package, packageName, file);
+    assert.equal(node.attrs.listingProfile.provider.version, version, file);
+    assert.equal(node.attrs.listingProfile.provider.legacy, packageName === 'minted2', file);
+    assert.ok(literalEnvironmentRecord(rawBlock,{environmentDefinitions:definitions}).diagnostics.some(item => item.code === code), file);
+    assert.equal(node.attrs.listingProfile.minted.language, 'python', file);
+    assert.equal(node.attrs.listingProfile.minted.missingLanguage, false, file);
+    assert.deepEqual(node.attrs.listingProfile.minted.optionFields.map(field => field.key),
       ['linenos', 'breaklines', 'escapeinside', 'tabsize'], file);
-    assert.ok(node.attrs.source.includes('中文 English mixed 123'), file);
-    assert.ok(node.attrs.source.includes('中文 mixed Latin 123'), file);
-    assert.ok(node.attrs.source.includes('\t'), file);
-    assert.ok(node.attrs.source.includes('|\\textbf{中文 escape}|'), file);
-    assert.equal(serialize(node), rawBlock, file);
+    assert.ok(node.attrs.listingSource.includes('中文 English mixed 123'), file);
+    assert.ok(node.attrs.listingSource.includes('中文 mixed Latin 123'), file);
+    assert.ok(node.attrs.listingSource.includes('\t'), file);
+    assert.ok(node.attrs.listingSource.includes('|\\textbf{中文 escape}|'), file);
+    assert.equal(serialize(node).trimEnd(), rawBlock, file);
     assert.equal(definitions.documentClasses[0].name, 'article', file);
 
     const exported = serialize({type: 'doc', content: nodes});
@@ -278,14 +286,14 @@ test('P079 and P939 fixtures round-trip source, diagnostics, projection and reim
         environmentDefinitions: loadEnvironmentDefinitions(reparsed.start)}));
     const reimportedExport = serialize({type: 'doc', content: reimported});
     assert.equal(reimportedExport.trimEnd(), exported.trimEnd(), file + ' byte fixity');
-    const reimportedRaw = reimported.find(item => item.type === 'raw');
-    assert.equal(reimportedRaw.attrs.source.trimEnd(), rawBlock, file + ' environment bytes unchanged');
-    assert.equal(reimportedRaw.attrs.provider.package, packageName, file);
-    assert.equal(reimportedRaw.attrs.provider.version, version, file);
-    assert.ok(reimportedRaw.attrs.diagnostics.some(item => item.code === code), file);
+    const reloaded = reimported.find(item => item.type === 'codeBlock');
+    assert.equal(reloaded.attrs.listingSource.trimEnd(), rawBlock, file + ' environment bytes unchanged');
+    assert.equal(reloaded.attrs.listingProfile.provider.package, packageName, file);
+    assert.equal(reloaded.attrs.listingProfile.provider.version, version, file);
+    assert.ok(reloaded.attrs.listingProfile.minted.version === version, file);
 
     const wrapped = '\\documentclass{article}\n\\usepackage{' + packageName + '}\n' +
-      '\\begin{document}\nBefore 中文.\n\n' + node.attrs.source +
+      '\\begin{document}\nBefore 中文.\n\n' + node.attrs.listingSource +
       '\n\nAfter 中文.\n\\end{document}\n';
     const doc = {type: 'doc', content: [
       {type: 'paragraph', content: [{type: 'text', text: 'Before 中文.'}]},
@@ -295,13 +303,13 @@ test('P079 and P939 fixtures round-trip source, diagnostics, projection and reim
     const projection = sourceProjection(wrapped, doc);
     assert.ok(projection, file + ' projection');
     const projectedRaw = projection.blocks.find(block => block.raw.includes('\\begin{minted}'));
-    assert.equal(projectedRaw.editable, false, file + ' Raw is not structured editable');
+    assert.equal(projectedRaw.editable, true, file + ' body is editable');
     assert.deepEqual(richSourceChanges(projection, doc), [], file + ' no-op keeps bytes');
     const edited = structuredClone(doc);
     edited.content[2].content[0].text = 'After 中文 edited.';
     const draft = applyChanges(wrapped, richSourceChanges(projection, edited));
     assert.equal(draft, wrapped.replace('After 中文.', 'After 中文 edited.'), file);
-    assert.ok(draft.includes(node.attrs.source), file + ' neighbor edit keeps Raw bytes');
+    assert.ok(draft.includes(node.attrs.listingSource), file + ' neighbor edit keeps listing bytes');
     const undoProjection = sourceProjection(draft, edited);
     const undo = richSourceChanges(undoProjection, doc);
     assert.equal(applyChanges(draft, undo), wrapped, file + ' undo restores source');

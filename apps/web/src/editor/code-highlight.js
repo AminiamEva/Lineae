@@ -19,6 +19,29 @@ function loadHighlighter() {
 }
 
 const key=new PluginKey('codeHighlight');
+function mintedLineNumbers(node,pos,layout,result) {
+  if (layout.numbers==='none') return;
+  let number=layout.firstnumber;
+  let offset=0;
+  const breaks=node.textContent.matchAll(/\r\n?|\n/g);
+  for (;;) {
+    const label=String(number);
+    if (number%layout.stepnumber===0) {
+      result.push(Decoration.widget(pos+1+offset,()=>{
+        const span=document.createElement('span');
+        span.className='minted-line-number';
+        span.dataset.number=label;
+        span.setAttribute('aria-hidden','true');
+        return span;
+      },{side:-1,key:'minted-line-'+label,ignoreSelection:true}));
+    }
+    const next=breaks.next().value;
+    if (!next) break;
+    offset=next.index+next[0].length;
+    number++;
+  }
+}
+
 export function codeHighlightPlugin() {
   const cache=new WeakMap();
   function decorations(doc) {
@@ -26,6 +49,7 @@ export function codeHighlightPlugin() {
     doc.descendants((node,pos)=>{
       if(node.type.name!=='codeBlock')return;
       const profile=node.attrs.listingProfile;
+      if(profile?.kind==='minted'&&profile.layout)mintedLineNumbers(node,pos,profile.layout,result);
       const profileLanguage=String(profile?.language??'').toLowerCase();
       const nodeLanguage=String(node.attrs.language??'').toLowerCase();
       const listingMatches=!nodeLanguage||!profileLanguage||nodeLanguage===profileLanguage;
@@ -62,6 +86,20 @@ export function codeHighlightPlugin() {
   }
   return new Plugin({
     key,
+    // A column-zero terminator would turn the remaining pasted text into
+    // executable TeX. Inspect only the blocks touched by this transaction.
+    filterTransaction(tr) {
+      const range=tr.changedRange();
+      if (!range) return true;
+      const {from,to}=range;
+      let safe=true;
+      tr.doc.nodesBetween(from,to,node=>{
+        if (node.type.name!=='codeBlock') return;
+        if (node.attrs.listingProfile?.kind==='minted' && /^\\end\{minted\}[ \t]*$/m.test(node.textContent)) safe=false;
+        return false;
+      });
+      return safe;
+    },
     state:{
       init:(_,state)=>decorations(state.doc),
       apply:(tr,previous,oldState,state)=>tr.docChanged||tr.getMeta(key)?decorations(state.doc):previous,
