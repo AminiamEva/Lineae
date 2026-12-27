@@ -787,8 +787,10 @@ const server=createServer(async(req,res)=>{
       await page.keyboard.press('Backslash');
       await page.getByRole('combobox',{name:'LaTeX command',exact:true}).fill('footnote');
       await page.keyboard.press('Enter');
-      await page.locator('.editor-dialog input').fill('Yield 50%');
-      await page.locator('.editor-dialog button[type=submit]').click();
+      const draft=page.locator('.page-footnote-input');
+      assert.ok(await draft.evaluate(el=>el===document.activeElement));
+      await draft.fill('Yield 50%');
+      await draft.press('Enter');
       const terminalNote=noteTailSource.replace('Alpha','Alpha\\footnote{Yield 50\\%}');
       await page.waitForFunction(expected=>nativeProbe.source===expected,terminalNote);
       await panel.getByText('Click text on the native page',{exact:false}).waitFor();
@@ -2130,6 +2132,7 @@ const server=createServer(async(req,res)=>{
       await page.keyboard.press(mod+'+z');
       await page.waitForFunction(expected=>nativeProbe.source===expected,blank);
       await page.getByRole('button',{name:'Start typing',exact:true}).click();
+      await page.keyboard.type('$');
       await page.keyboard.press('Backslash');
       await page.getByRole('combobox',{name:'LaTeX command',exact:true}).fill('frac');
       await page.keyboard.press('Enter');
