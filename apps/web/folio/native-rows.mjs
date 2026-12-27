@@ -151,15 +151,59 @@ function picture(block,record){
   return objectLine(block,page,px(a*x+e),px(d*y+f),px(a*w),px(d*h),px(line.y));
 }
 
+// Ordinary tabular rows share a strut. Recover its advance from the box
+// minus the actual horizontal rules. Require a second measurement (an
+// interior rule or another printed row) before filling any missing baseline.
+function blankRowBases(source,block,rows,line,dy){
+  if(block.rowRanges.some(r=>r.to>r.bodyTo&&source[r.to-1]===']'))return false;
+  const rules=[];
+  const left=line.items[0][2],right=line.items.at(-1)[2];
+  for(let i=1;i<line.items.length-1;i++){
+    const item=line.items[i];
+    if(item[0]==='g')continue;
+    if(item[0]!=='r'||item[1]!==left||item[3]!==right-left||!(item[4]>0))return false;
+    rules.push(item);
+  }
+  const step=(line.h+line.d-rules.reduce((sum,r)=>sum+r[4],0))/rows.length;
+  if(!Number.isInteger(step)||step<=0)return false;
+  const tops=[];
+  let y=line.y-line.h,ascent,k=0,verified=false;
+  for(let i=0;i<=rows.length;i++){
+    if(block.rules[i]){
+      const rule=rules[k++];
+      if(block.rules[i]!=='hline'||block.dividers[i].length!==1||rule?.[2]!==y)return false;
+      if(i>0&&i<rows.length)verified=true;
+      y+=rule[4];
+    }
+    if(i===rows.length)break;
+    tops.push(px(y+dy));
+    if(rows[i].base!=null){
+      const offset=rows[i].base-tops[i];
+      if(!(offset>0&&offset<px(step)))return false;
+      if(ascent!=null){
+        if(Math.abs(offset-ascent)>px(2))return false;
+        verified=true;
+      }
+      ascent=offset;
+    }
+    y+=step;
+  }
+  if(!verified||ascent==null||k!==rules.length)return false;
+  for(const [i,row] of rows.entries()){
+    if(row.base==null)row.base=row.firstBase=tops[i]+ascent;
+  }
+  return true;
+}
+
 // Simple tabular columns have two equal tabcolsep margins around their
 // widest entry. Recover them from the measured outer math box, then check
 // every printed entry against its column before exposing blank hit targets.
-// Without an independently measured baseline the row stays unmapped.
-function fillBlankCells(block,rows,page,line,dx){
+function fillBlankCells(source,block,rows,page,line,dx,dy){
   const n=block.align.length;
   if(rows.every(r=>r.cells.length===n)||block.stretch||/[^lcr\s]/.test(block.columns))return;
   const start=line.items[0],end=line.items.at(-1);
   if(start?.[0]!=='m'||start[1]!=='on'||end?.[0]!=='m'||end[1]!=='off')return;
+  if(rows.some(row=>!row.cells.length)&&!blankRowBases(source,block,rows,line,dy))return;
   const widths=Array(n).fill(0);
   const matrix=rows.map(({cells},i)=>{
     const mapped=new Map(cells.map(c=>[c.part,c]));
@@ -280,13 +324,18 @@ function table(source,block,place,record){
       cells.push(...column);
     }
     const measured=levels.size?levels:fallback;
+    if(!cells.length&&group.every(entry=>entry.text==='')){
+      rows.push({cells});
+      continue;
+    }
     if(measured.size!==1)return [];
     const [base]=measured;
     firstBase=Math.min(firstBase,base);
     if(rows.length&&firstBase<=rows.at(-1).base)return [];
     rows.push({base,firstBase,cells});
   }
-  if(!parts.some(row=>row.some(entry=>entry.part.stacked)))fillBlankCells(block,rows,page,line,dx);
+  if(!parts.some(row=>row.some(entry=>entry.part.stacked)))fillBlankCells(source,block,rows,page,line,dx,dy);
+  if(rows.some(row=>!row.cells.length))return [];
   // The outer box supplies the vertical extent. Interior hit boundaries
   // follow the measured baselines instead of a predicted font size.
   const top=px(line.y+dy-line.h),bottom=px(line.y+dy+line.d);

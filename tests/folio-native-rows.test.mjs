@@ -171,6 +171,26 @@ test('empty cells inherit verified native column bounds and the measured baselin
   assert.ok(project().every(l=>l.cells.length),'mismatched geometry cannot manufacture empty cell targets');
 });
 
+test('blank table rows require a verified stride and a printed baseline',()=>{
+  const source=String.raw`\begin{tabular}{lr}\hline A&B\\\hline & \\ & \\\hline\end{tabular}`;
+  const rule=y=>['r',20000,y,20000,200];
+  const project=(s=source,divider=30200,ink=[glyph('A',22500,27200),glyph('B',32500,27200)])=>{
+    const line={...row(35500,[['m','on',20000],rule(20000),...ink,rule(divider),rule(50400),
+      ['m','off',40000]]),h:15500,d:15100};
+    return nativeRows({source:s,spans:[span(s,5)],layout:update([page(1,line)],location(5,fragment(1,1,line)))});
+  };
+  const lines=project();
+  assert.equal(lines.length,6);
+  for(const [i,base] of [27200,37400,47400].entries()){
+    for(const cell of lines.slice(2*i,2*i+2))assert.ok(Math.abs(cell.base-base*CSS_PER_SP)<1e-9);
+  }
+  assert.equal(lines[4].stops[0].pos,source.lastIndexOf(' & '));
+  assert.equal(lines[5].stops[0].pos,source.lastIndexOf('&')+1);
+  assert.equal(project(source,30500).length,0,'nonuniform heights');
+  assert.equal(project(source.replace('A&B',' & '),30200,[]).length,0,'no measured baseline');
+  assert.equal(project(source.replace('A&B\\\\','A&B\\\\[3pt]')).length,0,'extra row spacing');
+});
+
 test('an all-math table row uses a measured glyph baseline, not the surrounding table baseline',()=>{
   const source='\\begin{tabular}{ll}$a$ & $b$\\end{tabular}';
   const line=row(30000,[['m','on',20000],['m','on',22000],glyph('a',22000,28000),['m','off',27000],

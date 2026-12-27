@@ -1831,7 +1831,11 @@ separate. Declining native compilation leaves Draft available.
   the column alignment. Hover handles select the table or add a row
   or column. Tab traverses cells. Enter in a simple cell uses a local
   \shortstack. Removing its last break unwraps it. Complex cells keep their
-  source. Formula, list, image and prose menus depend on the target.
+  source. A new empty table stays editable in Draft. After the first printed
+  row supplies a baseline, the grid's native rules can verify the remaining
+  blank row positions. Clicking a blank cell and then using Tab must edit the
+  same cells before and after native layout settles. Formula, list, image
+  and prose menus depend on the target.
 - More → Header & Footer edits simple page styles with left, center and
   right fields. Complex hand-written styles stay in Source.
 

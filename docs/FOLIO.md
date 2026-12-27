@@ -96,7 +96,8 @@ Packet times measure the Node side through the observed event, including ACK pro
 
 ### Known boundaries
 
-- A blank formula or empty table row may have no printed glyph or baseline. The draft keeps those controls editable. Once unambiguous placements return, native geometry resumes. Click unmapped ink to clear the old focus. Double-click a uniquely placed source unit to select it in Source.
+- A fully blank table or an empty formula without a baseline stays editable in Draft. Simple `l`, `c` and `r` tables can return to native layout with rows still empty. Folio checks the printed baselines and column positions against the table box. An interior `\hline` or a second printed row must confirm the row spacing. Extra row spacing, stacked cells and ambiguous geometry keep the blank rows in Draft.
+- Click unmapped ink to clear the old focus. Double-click a uniquely placed source unit to select it in Source.
 - A single paragraph split in the wave fixture moved the image by 15 CSS pixels in both draft and final frames. A long paste moved it by 53 pixels initially, 51 after the Lua paragraph and 51 after full pagination. The image stayed present. This is a remaining provisional displacement, not a guarantee of zero position changes in other documents.
 - In the wave fixture, the bare 1200 × 1553 canvas and a Poppler raster at the matching physical scale differed at about 2.23% of grayscale pixels. Every pixel darker than 128 in either had a pixel darker than 181 within two pixels in the other. Smoothing, output rounding and focus overlays can affect the browser view. The byte-preserving source tests and PDF tests serve different purposes.
 - Native interaction tests use Windows Chromium, scripted IME composition and synthetic clipboard events. They do not certify the Windows candidate popup, a particular keyboard, another OS or a full TeX distribution.

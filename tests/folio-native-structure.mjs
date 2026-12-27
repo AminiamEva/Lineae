@@ -196,9 +196,19 @@ try{
   assert.equal(slots.length,9);
   assert.ok(slots.every(s=>s.mapped));
   assert.equal((await selection()).head,slots[0].pos);
+  const baselines=()=>page.evaluate(()=>folio.layout.lines.filter(l=>l.block.columns==='lll').map(l=>l.base));
+  let partial;
   for(const value of ['A','B','C']){
-    if(value!=='A'){await press('Tab');await press('Tab');await press('Tab');}
+    if(value==='C'){await press('Tab');await press('Tab');await press('Tab');}
     await page.keyboard.type(value);
+    if(value==='A'){
+      await ready();
+      partial=await baselines();
+      assert.equal(partial.length,9);
+      const blank=slots[3].pos+1;
+      await page.mouse.click(...await point(blank));
+      assert.equal((await selection()).head,blank);
+    }
   }
   const populated=await current();
   const expected=['A','B','C'].reduceRight((text,v,i)=>{
@@ -207,12 +217,13 @@ try{
   },empty);
   assert.equal(populated,expected);
   await ready();
+  (await baselines()).forEach((base,i)=>assert.ok(Math.abs(base-partial[i])<.01,'blank row moved after input'));
   assert.equal(await page.evaluate(()=>folio.layout.lines.filter(l=>l.block.columns==='lll').length),9);
   assert.deepEqual(await page.evaluate(()=>{
     const b=folio.model.doc.blocks.find(b=>b.columns==='lll');
     return b.rows.map(row=>row[0].runs[0]?.text);
   }),['A','B','C']);
-  console.log('Entirely blank table kept editable, populated via Tab and reattached to native');
+  console.log('Empty grid stays editable, one printed row restores native clicks and Tab without baseline drift');
   for(let i=0;i<3;i++)await press('Control+z');
   assert.equal(await current(),empty);
   await history('Control+z',mixed);
