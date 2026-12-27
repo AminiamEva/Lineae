@@ -66,6 +66,20 @@ The editor keeps original command names, stars and literal options. For example,
 - `xcolor` accepts separate frame and fill models in `\fcolorbox[rgb]{1,0,0}[gray]{0.5}{Z}`. Replacing the entire text inside the frame retains both models and the source delimiters.
 - `ifsym` with the `misc` option supports telephone, letter and die symbols. The `weather` option supplies sun and cloud previews. `dingbat` and `bbold` use Unicode equivalents for a subset of symbols and letters. `hologo` and `orcidlink` use readable text in the editor. The compiled output supplies the actual type and artwork. `xspace` previews literal zero-argument names before ordinary Latin words or punctuation when no custom exception list is present.
 
+### Structured objects and abbreviations
+
+Select **Edit content** on a supported object to change a diagram node, an equation row, a table cell or clause text. The [paired examples](../tests/fixtures/package-views.mjs) cover the following input.
+
+| Package | Document view |
+| --- | --- |
+| `amscd` | One horizontal arrow or a square of unlabelled right and down arrows in a display CD environment. |
+| `mathenv`, `autobreak`, `empheq` | Simple `spliteqn` rows, a literal sum inside an align environment and two-column alignments with an optional `\fbox` frame. |
+| `xltabular` | A literal fraction of `\linewidth`, flexible X columns, l/c/r columns and an optional single header ending in `\endhead`. |
+| `contract` | An explicitly numbered clause and an optional first subclause, with literal titles and body text. |
+| `glossaries-extra` | With the default style, `\newabbreviation{api}{API}{application programming interface}` displays the expanded term at first `\gls{api}`, the short form on subsequent uses and the expanded form after `\glsreset{api}`. Edit declarations in Modules. |
+
+The editor previews a single grid or equation object. Use compiled output to check page breaks, repeated headers, automatic line breaks, numbering and exact placement. Unsupported variants retain their source.
+
 ### Editing a package object
 
 Use **Modules → Objects → Arguments** to change a call or an environment opening. For example, a `wrapfigure` exposes the side, width, line count and overhang. Changing the width preserves the image, caption, labels and closing line. For a Raw block, the context menu also offers **Edit Command Arguments** when the opening has a known signature. Double-click still opens its source.

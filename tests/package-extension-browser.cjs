@@ -529,6 +529,48 @@ async function check(page,sample,documentFor,audit){
   await open(page,'copy-'+sample.name+'.tex',saved);
   await wait(true);
   await checkSource(page,expected);
+  if(sample.abbreviation){
+    const entries=page.locator('[data-glossary-view=api]');
+    const long='application programming interface (API)';
+    const displays=sample.combined?[long,'API','',long]:[long];
+    assert.deepEqual(await entries.allTextContents(),displays);
+    // End targets a visual line. The expanded first use may wrap.
+    const end=await entries.last().evaluate(node=>{
+      const text=node.parentElement.lastChild;
+      const range=new Range();
+      range.setStart(text,text.length-1);
+      range.setEnd(text,text.length);
+      const r=range.getBoundingClientRect();
+      return {x:r.right-0.25,y:r.top+r.height/2};
+    });
+    await page.mouse.click(end.x,end.y);
+    await page.keyboard.insertText(' More.');
+    await checkPackageHistory(page,expected,expected.replace(sample.body,sample.body+' More.'));
+    assert.deepEqual(await entries.allTextContents(),displays);
+    return;
+  }
+  if(sample.structure){
+    const owner=page.locator('.ProseMirror [data-package-preview="'+sample.structure+'"]').first();
+    await owner.waitFor();
+    if(sample.structure==='equation'){
+      const ink=await owner.locator('math-field').evaluate(field=>({
+        expanded:field.getValue('latex-expanded'),errors:field.errors,
+        text:field.shadowRoot.querySelector('.ML__base')?.innerText,
+      }));
+      assert.deepEqual(ink.errors,[]);
+      assert.ok(ink.text?.trim());
+      if(sample.name==='amscd'){
+        assert.equal(ink.expanded.split('\\longrightarrow').length,sample.combined?3:2);
+        assert.equal(ink.expanded.split('\\downarrow').length,sample.combined?3:1);
+      }
+      const labels={empheq:sample.combined?2:0,mathenv:1,autobreak:1,amscd:0};
+      assert.equal(await owner.locator('.package-number').count(),labels[sample.name]);
+    }else assert.ok((await owner.innerText()).includes(sample.from));
+    await changeContent(page,owner,sample.from,sample.to);
+    await checkPackageHistory(page,expected,expected.replace(sample.body,sample.edited));
+    await owner.waitFor();
+    return;
+  }
   if(sample.formula)return checkFormula(page,sample,expected);
   if(sample.label){
     const {from,to,label}=sample;

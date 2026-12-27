@@ -877,6 +877,14 @@ Controls:
 - A literal mathtext declaration for an ASCII letter in the T1 operators
   font can display that letter in text and math. Other executable mathtext
   constructs retain the existing fallback.
+- A literal CD square, simple spliteqn, single-line autobreak inside align,
+  empheq alignment, xltabular grid or contract clause retains its Raw source
+  owner. Edit content changes just the chosen literal field. Keep delimiters,
+  numbering, row separators, header commands, width and sibling cells on
+  undo, redo and reopen. No independent history or editable preview is used.
+- Default glossaries-extra abbreviations share the glossary usage state.
+  Verify the first expansion, a short use and the full expansion after
+  `\glsreset`. Unsupported styles must not acquire a default expansion.
 - Unverified scientific display environments such as `mathenv` and
   `autobreak` stay Raw; executable or diagnostic packages such as `mathtext`,
   `mathe` and `pbsifont` retain their executable semantics as source-faithful
@@ -1735,8 +1743,8 @@ Useful existing suites (run with the working tree's Node/Playwright/TeX setup):
   Raw; `fancyvrb-ex`/display examples are literal and not active definitions.
   Literal/algorithm line-box rendering in the browser is verified against
   XeLaTeX PDF where available and is not a full TeX line-breaking engine.
-- 3F unverified scientific formulas and display environments remain Raw
-  source, and executable/diagnostic packages (`mathtext`, `mathe`, `pbsifont`)
+- 3F unverified scientific formulas and display environments retain Raw
+  source. Only the literal structures listed above receive previews, and executable/diagnostic packages (`mathtext`, `mathe`, `pbsifont`)
   retain source-faithful semantics. The tested formula subset above also
   supports inline editing alongside alphabet and numeric projections.
 - MathLive is not a complete TeX math parser. Commands without a verified

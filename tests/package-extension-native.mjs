@@ -156,7 +156,7 @@ async function worker(){
       }
       for(let i=0;i<passes;i++)await run(engine,args,{cwd,timeout:60000});
       const {stdout}=await run('pdftotext',['-layout','main.pdf','-'],{cwd});
-      if(formulas||sample.symbol){
+      if(formulas||sample.symbol||sample.structure){
         const log=await readFile(join(cwd,'main.log'),'utf8');
         assert.doesNotMatch(log,/Missing character:/);
         // Some symbol fonts have no usable Unicode map. Locate the two
@@ -173,6 +173,19 @@ async function worker(){
         const ink=image.subarray(header[0].length+width*Math.ceil(2*Number(lead[1])),
           header[0].length+width*Math.floor(2*Number(closing[1]))).filter(pixel=>pixel<200);
         assert.ok(ink.length>5,'Expected printed ink between the two paragraphs');
+        if(sample.abbreviation){
+          const full='applicationprogramminginterface(API)';
+          const words=stdout.replace(/in-\r?\nterface/g,'interface').replace(/\s/g,'');
+          assert.equal(words,'Leadtext.'+(sample.combined?full+',API.'+full+'.':full+'.')+'Closingtext.1');
+        }
+        if(sample.structure){
+          const printed=stdout.replace(/\s/g,'');
+          if(name==='xltabular')assert.ok(printed.includes(sample.combined?'NameValueFlexiblelongtable7':'Name3Value7'),stdout);
+          if(name==='contract')assert.ok(printed.includes(sample.combined?'ScopeTermsofuse.':'ScopeText.'),stdout);
+          if(name==='empheq')assert.equal(printed.includes('(2)'),sample.combined,stdout);
+          if(name==='mathenv'||name==='autobreak')assert.match(printed,/\(1\)/);
+          if(name==='amscd')assert.match(printed,sample.combined?/A.*B.*C.*D/:/A.*B/);
+        }
         if(name==='xcolor'){
           await run('pdftoppm',['-r','288','-singlefile','main.pdf','frame'],{cwd});
           const rgb=await readFile(join(cwd,'frame.ppm'));

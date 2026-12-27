@@ -118,7 +118,14 @@ function render(dom,view,editor){
       const math=span('',view.framed?'boxed':'math');
       math.append(equation(view.latex,editor));
       dom.append(math);
-      if(view.numbered)dom.append(span('','number'));
+      if(view.numbered){
+        const count=view.numbers??1;
+        for(let i=0;i<count;i++){
+          const label=span('','number');
+          if(count>1)label.style.top=100*(i+.5)/count+'%';
+          dom.append(label);
+        }
+      }
       break;
     }
     case 'figure':case 'wrap':figure(dom,view);break;
@@ -428,10 +435,14 @@ function renderLiteral(dom,view,props){
       const grid=span('','matrix');
       const n=kind==='tasks'?view.columns:view.rows[0].length;
       grid.style.gridTemplateColumns='repeat('+n+','+(kind==='tasks'?'minmax(0,1fr)':'auto')+')';
+      if(view.width){
+        grid.style.width=(view.width*100)+'%';
+        grid.style.gridTemplateColumns=[...view.columns].map(c=>c==='X'?'minmax(0,1fr)':'auto').join(' ');
+      }
       if(kind==='tasks')view.items.forEach((item,i)=>grid.append(span((view.label??String.fromCharCode(97+i)+')')+' '+item)));
       else for(const row of view.rows)row.forEach((cell,i)=>{
         const entry=span(cell);
-        entry.style.textAlign=({l:'left',c:'center',r:'right'})[view.columns?.[i]]??'right';
+        entry.style.textAlign=({X:'left',l:'left',c:'center',r:'right'})[view.columns?.[i]]??'right';
         grid.append(entry);
       });
       if(view.brackets)dom.append('(',grid,')');

@@ -3,7 +3,7 @@ import {staticCommands} from './source-structure.mjs';
 import {commandArguments} from './command-signature.mjs';
 import {texLengthToPx} from './images.mjs';
 import {colorHex,texColor} from './colors.mjs';
-import {extensionFloats,extensionGrid,extensionTree} from './package-structures.mjs';
+import {extensionDisplay,extensionFloats,extensionGrid,extensionTree} from './package-structures.mjs';
 
 const content=['内容','Contents'],title=['标题','Title'],note=['注释','Note'];
 const literal=value=>value?.trim()&&value.length<=1024&&!/[\\{}%&#$\^_~\r\n]/.test(value);
@@ -214,7 +214,7 @@ function compound(source,ctx){
   }
   if(owns('DTLloaddb','datatool')&&(m=/^\\DTLloaddb\{([A-Za-z]+)\}\{([^{}]+)\}\\DTLrowcount\{\1\}$/d.exec(source))&&safePath(m[2]))
     return {kind:'rowcount',path:field(m,2,['文件','File']),comma:true};
-  return notes(source,has,field)??commonStructure(source,ctx)??extensionFloats(source,ctx)??extensionTree(source,ctx)??extensionGrid(source,ctx);
+  return extensionDisplay(source,ctx)??notes(source,has,field)??commonStructure(source,ctx)??extensionFloats(source,ctx)??extensionTree(source,ctx)??extensionGrid(source,ctx);
 }
 
 export function extensionPreview(source,options,has){
