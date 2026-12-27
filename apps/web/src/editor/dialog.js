@@ -9,23 +9,28 @@ function dialogKeys(backdrop,form,title,onKey){
   form.setAttribute('role','dialog');
   form.setAttribute('aria-modal','true');
   form.setAttribute('aria-label',title);
-  const handle=event=>{
-    if(event.defaultPrevented||event.isComposing||event.keyCode===229||
-       [...document.querySelectorAll('.editor-dialog-backdrop,dialog[open]')].at(-1)!==backdrop)return;
-    if(event.key==='Tab'){
-      const controls=[...form.querySelectorAll('input,textarea,button,select')].filter(el=>!el.disabled&&!el.hidden);
-      if(controls.length&&event.target===(event.shiftKey?controls[0]:controls.at(-1))){
-        event.preventDefault();
-        (event.shiftKey?controls.at(-1):controls[0]).focus();
-      }
-      return;
+  const ignored=event=>event.defaultPrevented||event.isComposing||event.keyCode===229||
+    [...document.querySelectorAll('.editor-dialog-backdrop,dialog[open]')].at(-1)!==backdrop;
+  // The code editor handles indentation and snippet navigation first.
+  // Wrap focus only when Tab would otherwise leave this dialog.
+  const wrapTab=event=>{
+    if(event.key!=='Tab'||ignored(event))return;
+    const controls=[...form.querySelectorAll('input,textarea,button,select')].filter(el=>!el.disabled&&!el.hidden);
+    if(controls.length&&event.target===(event.shiftKey?controls[0]:controls.at(-1))){
+      event.preventDefault();
+      (event.shiftKey?controls.at(-1):controls[0]).focus();
     }
+  };
+  const handle=event=>{
+    if(event.key==='Tab'||ignored(event))return;
     if(event.repeat&&(event.key==='Enter'||event.key==='Escape')){event.preventDefault();return;}
     onKey(event);
   };
   document.addEventListener('keydown',handle,true);
+  document.addEventListener('keydown',wrapTab);
   return ()=>{
     document.removeEventListener('keydown',handle,true);
+    document.removeEventListener('keydown',wrapTab);
     if(!backdrop.isConnected)return;
     backdrop.remove();
     if(prior?.isConnected)prior.focus({preventScroll:true});
