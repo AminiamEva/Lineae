@@ -163,6 +163,7 @@ function resolveFieldMacros(entry, local, state) {
 }
 function parseDeclarations(source, context, state) {
   let conditional = 0, conditionalName=-1;
+  let indexedPrint=false,noIndexPrint=false;
   const bodyStart = parseDocumentBoundary(source);
   const local = localMacros(source);
   for (const token of sourceStructure(source, {groupMath: false})) {
@@ -170,6 +171,10 @@ function parseDeclarations(source, context, state) {
       state.valid = false;
       state.diagnostics.push('invalid-source');
       return false;
+    }
+    if(token.kind==='command'&&token.index>=bodyStart){
+      if(token.value==='\\printglossaries'||token.value==='\\printglossary')indexedPrint=true;
+      if(token.value==='\\printnoidxglossaries'||token.value==='\\printnoidxglossary')noIndexPrint=true;
     }
     if (token.kind === 'command' && token.index >= bodyStart && (token.value === '\\input' || token.value === '\\include')) {
       context.externalContent = true;
@@ -184,7 +189,7 @@ function parseDeclarations(source, context, state) {
     if (value === '\\fi') { conditional = Math.max(0, conditional - 1); continue; }
     const glossaryCommand = [
       '\\makeglossaries', '\\makeglossary', '\\makenoidxglossaries',
-      '\\newglossaryentry', '\\newacronym', '\\loadglsentries',
+      '\\newglossaryentry', '\\newacronym', '\\newabbreviation', '\\loadglsentries',
       '\\glsaddall', '\\printglossaries', '\\printglossary', '\\GlsXtrLoadResources',
     ].includes(value) || GLOSSARY_COMMANDS.has(value.slice(1));
     if (glossaryCommand && conditional > 0) {
@@ -192,7 +197,13 @@ function parseDeclarations(source, context, state) {
       state.diagnostics.push('conditional-glossary-declaration');
       return false;
     }
-    if (value === '\\makenoidxglossaries' || value === '\\GlsXtrLoadResources') {
+    if(value==='\\makenoidxglossaries'&&!context.declared&&state.allowNoIndex){
+      context.indexing='noidx';
+      context.declared=true;
+      continue;
+    }
+    if (value === '\\makenoidxglossaries' || value === '\\GlsXtrLoadResources' ||
+        context.indexing==='noidx'&&(value==='\\makeglossary'||value==='\\makeglossaries')) {
       state.valid = false;
       state.diagnostics.push('unsupported-glossary-route');
       return false;
@@ -277,7 +288,11 @@ function parseDeclarations(source, context, state) {
       context.entries.set(id, entry);
       continue;
     }
-    if (value === '\\newacronym') {
+    if (value === '\\newacronym' || value === '\\newabbreviation') {
+      // With the default glossaries-extra style an abbreviation uses
+      // "long (short)" on first use, then "short". Reuse the same usage
+      // state and reset semantics, but never assume a custom style.
+      if(value==='\\newabbreviation'&&!context.defaultAbbreviations)continue;
       let cursor = trivia(source, token.end);
       if (source[cursor] === '*' || source[cursor] === '[' || source[cursor] !== '{') {
         state.valid = false;
@@ -325,6 +340,10 @@ function parseDeclarations(source, context, state) {
       context.entries.set(id, entry);
     }
   }
+  if(context.indexing==='noidx'&&(!noIndexPrint||indexedPrint)){
+    state.diagnostics.push('unsupported-glossary-route');
+    return false;
+  }
   return true;
 }
 
@@ -362,10 +381,19 @@ export function createGlossaryContext(source, {preamble = null, environmentDefin
   }
   const provider = extra ? 'glossaries-extra' : 'glossaries';
   const state = {valid: true, diagnostics: []};
+  state.allowNoIndex=provider==='glossaries'&&!baseOptions.length&&
+    !environmentDefinitions?.files?.includes('glossaries.sty')&&
+    ['makenoidxglossaries','printnoidxglossary','printnoidxglossaries'].every(name=>
+      !environmentDefinitions?.commands?.has(name)&&!environmentDefinitions?.aliases?.has(name));
   const options = optionState(baseOptions);
   const context = {
     provider,
     version: extra ? '1.57' : '4.56',
+    defaultAbbreviations: Boolean(extra&&!extraOptions.length&&
+      !environmentDefinitions?.files?.includes('glossaries-extra.sty')&&
+      !environmentDefinitions?.commands?.has('newabbreviation')&&
+      !environmentDefinitions?.aliases?.has('newabbreviation')&&
+      !/\\(?:setabbreviationstyle|glssetcategoryattribute|glsdefpostlink|glsxtrsetabbreviationstyle|renewcommand|let)\b/.test(pre)),
     valid: true,
     diagnostics: [],
     entries: new Map(),
@@ -537,17 +565,18 @@ export function glossaryAt(source, context) {
   return parseGlossaryCommand(source, context);
 }
 
-function parsePrintCommand(source) {
+function parsePrintCommand(source,noIndex) {
   const trimmed = source.trim();
   const start = source.length - source.trimStart().length;
   const text = source.slice(start);
-  if (/^\\printglossaries(?![A-Za-z])/.test(text)) {
-    const match = /^\\printglossaries(?![A-Za-z])[ \t]*(?:%[^\r\n]*)?[\r\n]*$/.exec(text);
-    if (!match) return null;
-    return {command: '\\printglossaries', title: 'Glossary', source: text.slice(0, match[0].replace(/[\r\n]+$/, '').length), text: trimmed};
+  const name=/^\\print(noidx)?glossar(ies|y)(?![a-zA-Z@])/.exec(text);
+  if(!name||Boolean(name[1])!==noIndex)return null;
+  if(name[2]==='ies'){
+    const rest=text.slice(name[0].length);
+    if(!/^[ \t]*(?:%[^\r\n]*)?[\r\n]*$/.test(rest))return null;
+    return {command:name[0], title:'Glossary', source:text.replace(/[\r\n]+$/,''), text:trimmed};
   }
-  if (!/^\\printglossary(?![A-Za-z])/.test(text)) return null;
-  let cursor = '\\printglossary'.length;
+  let cursor = name[0].length;
   if (text[cursor] === '*') return null;
   const spaced = trivia(text, cursor);
   let title = 'Glossary';
@@ -598,8 +627,8 @@ export function isGlossaryPrintSource(source, options) {
   if (!context?.valid || !context.provider || !context.declared) return null;
   if (context.externalContent) return null;
   if (options.engine && !isUnicodeLatex(options.engine)) return null;
-  const parsed = parsePrintCommand(String(source ?? ''));
-  if (!parsed) return null;
+  const parsed=parsePrintCommand(String(source??''),context.indexing==='noidx');
+  if(!parsed)return null;
   return {type: 'glossaryList', attrs: {
     source: parsed.source, provider: context.provider, version: context.version,
     rows: JSON.stringify(glossaryRows(context)), heading: context.heading, title: parsed.title,

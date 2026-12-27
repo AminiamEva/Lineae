@@ -1,7 +1,9 @@
 // Local recovery is a best-effort crash checkpoint, never an automatic disk save.
 export function recoveryDrafts(files){
-  return [...files].filter(file=>file.dirty).map(({path,saved,draft,hadBom,writeGroup})=>
-    ({path,saved,draft,hadBom:hadBom??false,...(writeGroup?{writeGroup}:{})}));
+  const entries=[...files], paths=new Map(entries.map(file=>[file.id,file.path]));
+  return entries.filter(file=>file.dirty).map(({path,saved,draft,hadBom,writeGroup,saveWith})=>
+    ({path,saved,draft,hadBom:hadBom??false,...(writeGroup?{writeGroup}:{}),
+      ...(saveWith && paths.has(saveWith)?{saveWithPath:paths.get(saveWith)}:{})}));
 }
 export class RecoveryStore {
   constructor(storage, root) { this.storage=storage; this.key='lineae:project-recovery:v1:'+root; }
@@ -26,6 +28,14 @@ export async function recoveryOffers(versions, storage, root) {
   for (const version of versions) {
     const drafts = version.drafts.map(({path,saved,draft,hadBom}) => [path,saved,draft,!!hadBom]);
     drafts.sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0);
+    // Group identifiers are session-local. Compare their membership.
+    const groupOwners=new Map();
+    const links=version.drafts.filter(d=>d.saveWithPath||d.writeGroup)
+      .sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
+    if(links.length)drafts.push(links.map(({path,saveWithPath,writeGroup})=>{
+      if(writeGroup&&!groupOwners.has(writeGroup))groupOwners.set(writeGroup,path);
+      return [path,saveWithPath??null,groupOwners.get(writeGroup)??null];
+    }));
     const payload = new TextEncoder().encode(JSON.stringify(drafts));
     const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', payload)),
       byte => byte.toString(16).padStart(2, '0')).join('');

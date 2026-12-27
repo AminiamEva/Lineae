@@ -147,7 +147,7 @@ async function worker(){
       if(sample===frozenMinted||audit&&['svg','pdfpages','xr'].includes(name))
         await prepareResources(cwd,engine,args,name,source,project?content:null);
       else if(project)await writeFile(join(cwd,'chapter.tex'),content);
-      const passes=['eqparbox','totcount','zref-user','zref-savepos','titletoc','marginnote','xsim','cleveref','tocloft','xltabular','longtable'].includes(name)?2:1;
+      const passes=['eqparbox','totcount','zref-user','zref-savepos','titletoc','marginnote','xsim','cleveref','tocloft','xltabular','longtable','acronym','fancyref'].includes(name)?2:1;
       if(audit&&name==='xeCJK'&&engine==='lualatex'){
         await assert.rejects(run(engine,args,{cwd,timeout:60000}),
           error=>error.code===1&&error.stdout?.includes('Require-XeTeX'));
@@ -156,7 +156,7 @@ async function worker(){
       }
       for(let i=0;i<passes;i++)await run(engine,args,{cwd,timeout:60000});
       const {stdout}=await run('pdftotext',['-layout','main.pdf','-'],{cwd});
-      if(formulas){
+      if(formulas||sample.symbol||sample.structure){
         const log=await readFile(join(cwd,'main.log'),'utf8');
         assert.doesNotMatch(log,/Missing character:/);
         // Some symbol fonts have no usable Unicode map. Locate the two
@@ -172,7 +172,65 @@ async function worker(){
         const width=Number(header[1]);
         const ink=image.subarray(header[0].length+width*Math.ceil(2*Number(lead[1])),
           header[0].length+width*Math.floor(2*Number(closing[1]))).filter(pixel=>pixel<200);
-        assert.ok(ink.length>5,'Expected formula ink between the two paragraphs');
+        assert.ok(ink.length>5,'Expected printed ink between the two paragraphs');
+        if(sample.marker){
+          const plain=sample.body.replace(/\\[A-Za-z]+(?:\{[^{}]+\})+/,'').replace(/\s/g,'');
+          assert.equal(stdout.replace(/\s/g,''),'Leadtext.'+plain+'Closingtext.1');
+          if(name==='zref-savepos'){
+            const aux=await readFile(join(cwd,'main.aux'),'utf8');
+            const key=sample.combined?'sample:2':'here';
+            assert.ok(aux.includes('\\zref@newlabel{'+key+'}'),aux);
+            assert.match(aux,/\\posx\{[1-9]\d*\}\\posy\{[1-9]\d*\}/);
+          }else{
+            const words=[...bbox.matchAll(/<word xMin="([\d.]+)" yMin="([\d.]+)"[^>]*>([^<]+)<\/word>/g)];
+            const [,left,y]=words.find(w=>w[3]===(sample.combined?'First':'Indent'));
+            const leadX=words.find(w=>w[3]==='Lead')[1];
+            assert.ok(Math.abs(leadX-left-15)<.3,'no paragraph indent');
+            if(sample.combined){
+              const next=words.find(w=>w[3]==='word'&&+w[2]>+y+5);
+              assert.ok(Math.abs(next[1]-left-30)<.3,'three em continuation');
+            }
+          }
+        }
+        if(name==='etoolbox'){
+          const output=sample.label??sample.from;
+          assert.equal(stdout.replace(/\s/g,''),'Leadtext.'+output.replace(/\s/g,'')+'Closingtext.1');
+        }
+        if(name==='fancyref'){
+          const visible=stdout.replace(/\s/g,'');
+          assert.ok(visible.includes(sample.combined?'(Section2)and(section1).':'Seesection1.'),stdout);
+        }
+        if(sample.abbreviation){
+          const full='applicationprogramminginterface(API)';
+          const words=stdout.replace(/in-\r?\nterface/g,'interface').replace(/\s/g,'');
+          if(name==='acronym'){
+            const list='APIapplicationprogramminginterface';
+            assert.equal(words,'Leadtext.'+list+full+(sample.combined?',API.':'.')+'Closingtext.1');
+          }else assert.equal(words,'Leadtext.'+(sample.combined?full+',API.'+full+'.':full+'.')+'Closingtext.1');
+        }
+        if(sample.structure){
+          const printed=stdout.replace(/\s/g,'');
+          if(name==='xltabular')assert.ok(printed.includes(sample.combined?'NameValueFlexiblelongtable7':'Name3Value7'),stdout);
+          if(name==='contract')assert.ok(printed.includes(sample.combined?'ScopeTermsofuse.':'ScopeText.'),stdout);
+          if(name==='empheq')assert.equal(printed.includes('(2)'),sample.combined,stdout);
+          if(name==='mathenv'||name==='autobreak')assert.match(printed,/\(1\)/);
+          if(name==='amscd')assert.match(printed,sample.combined?/A.*B.*C.*D/:/A.*B/);
+        }
+        if(name==='xcolor'){
+          await run('pdftoppm',['-r','288','-singlefile','main.pdf','frame'],{cwd});
+          const rgb=await readFile(join(cwd,'frame.ppm'));
+          const head=/^P6\s+\d+\s+\d+\s+255\r?\n/.exec(rgb.subarray(0,64).toString('ascii'));
+          assert.ok(head);
+          let red=0,gray=0;
+          for(let i=head[0].length;i<rgb.length;i+=3){
+            if(rgb[i]>220&&rgb[i+1]<50&&rgb[i+2]<50)red++;
+            if(Math.abs(rgb[i]-128)<3&&rgb[i]===rgb[i+1]&&rgb[i]===rgb[i+2])gray++;
+          }
+          assert.ok(red>60&&gray>200,JSON.stringify({red,gray}));
+        }
+        if(name==='mathtext')assert.match(stdout.replace(/\s/g,''),sample.combined?/TextAandformulaA\+x/:/Leadtext\.AClosingtext\./);
+        if(name==='xspace')assert.ok(stdout.replace(/\s+/g,' ').includes(sample.label),stdout);
+        if(name==='orcidlink'&&sample.combined)assert.match(stdout,/0000-0000-0000-0001/);
       }else if(boxes&&['pifont','eurosym'].includes(name)){
         // These Type 1 fonts may lack a Unicode map. Check the encoded
         // character sequence and its actual embedded face together.

@@ -1,5 +1,5 @@
 import {applicationCompletionOptions} from './application-commands.js';
-import { Prec, StateEffect, StateField } from '@codemirror/state';
+import { EditorSelection, Prec, StateEffect, StateField } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import {inlineListingAt,definitionEnd, groupEnd, literalArgumentEnd, literalEnvironmentClose, skipTrivia} from '../../latex/source-structure.mjs';
 import { autocompletion, completionKeymap, acceptCompletion, snippetCompletion, snippet,
@@ -637,10 +637,28 @@ function environmentEnter(view) {
 }
 
 export function insertLatexSnippet(view, {text, selectionStart, selectionEnd}) {
+  if(view.composing||view.state.readOnly)return false;
   const {from,to} = view.state.selection.main;
   if (selectionStart === undefined) {
     // Parse only the fixed template. Keep selected source in place so its
     // literal syntax and per-separator EOL metadata never need reconstruction.
+    if(view.state.selection.ranges.length>1&&text.includes('${1}')){
+      const changes=view.state.changeByRange(({from,to,anchor,head})=>{
+        let result;
+        snippet(text)({state:view.state,dispatch(tr){
+          const field=tr.newSelection.main;
+          const end=tr.newDoc.length-(view.state.doc.length-to);
+          const prefix=tr.newDoc.slice(from,field.from);
+          const suffix=tr.newDoc.slice(field.to,end);
+          result={changes:[{from,insert:prefix},{from:to,insert:suffix}],
+            range:EditorSelection.range(anchor+prefix.length,head+prefix.length)};
+        }},null,from,to);
+        return result;
+      });
+      view.dispatch({...changes,annotations:isolateHistory.of('full'),userEvent:'input'});
+      view.focus();
+      return;
+    }
     if (from !== to && text.includes('${1}')) {
       snippet(text)({state:view.state, dispatch(tr) {
         const field = tr.newSelection.main;
@@ -649,7 +667,7 @@ export function insertLatexSnippet(view, {text, selectionStart, selectionEnd}) {
         const suffix = tr.newDoc.sliceString(field.to,end);
         const fill = tr.state.changes({from:field.from,to:field.to,insert:view.state.doc.slice(from,to)});
         view.dispatch({changes:[{from,insert:prefix},{from:to,insert:suffix}],
-          selection:{anchor:from+prefix.length,head:to+prefix.length},
+          selection:{anchor:view.state.selection.main.anchor+prefix.length,head:view.state.selection.main.head+prefix.length},
           effects:StateEffect.mapEffects(tr.effects,fill),
           annotations:isolateHistory.of('full'),userEvent:'input'});
       }},null,from,to);
@@ -659,7 +677,13 @@ export function insertLatexSnippet(view, {text, selectionStart, selectionEnd}) {
     view.dispatch({annotations:isolateHistory.of('before')});
     snippet(text)(view,null,from,to);
     view.dispatch({annotations:isolateHistory.of('after')});
-  } else view.dispatch({changes:{from,to,insert:text},selection:{anchor:from+selectionStart,head:from+(selectionEnd??selectionStart)},annotations:isolateHistory.of('full'),userEvent:'input'});
+  } else {
+    const offset=index=>from+text.slice(0,index).replace(/\r\n?/g,'\n').length;
+    const selection={anchor:offset(selectionStart),head:offset(selectionEnd??selectionStart)};
+    const insert=text.replace(/\r\n?/g,'\n');
+    if(view.state.sliceDoc(from,to)===insert)view.dispatch({selection});
+    else view.dispatch({changes:{from,to,insert},selection,annotations:isolateHistory.of('full'),userEvent:'input'});
+  }
   view.focus();
 }
 

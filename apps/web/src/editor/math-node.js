@@ -77,7 +77,7 @@ function readMathMacros(preamble){
   macroPreamble=preamble;
   const definitions=parseEnvironmentDefinitions(preamble);
   formulaBindings=packageFormulaBindings(definitions,preamble);
-  const {commandDeclarations,packages,commands}=definitions;
+  const {commandDeclarations,packages,commands,aliases}=definitions;
   macroCache=packageMathMacros(packages);
   if(!commands.has('dots')&&!macroCache.dots)
     macroCache.dots={args:0,def:'\\ldots',captureSelection:false};
@@ -90,6 +90,7 @@ function readMathMacros(preamble){
     italicdiff:physics.effectiveOptions?.some(option=>option.key==='italicdiff')}:null;
   for (const command of commandDeclarations) {
     const {name,body,operator,starred,declaration}=command;
+    if(aliases.has(name)&&commands.get(name)!==command)continue;
     if (/^provide/i.test(declaration)&&Object.hasOwn(macroCache,name))continue;
     const slots=commandParameterSlots(command);
     if(!slots||/^[ex]def$/.test(declaration)||slots.some(slot=>slot.kind!=='m'||slot.pair)){
@@ -99,6 +100,11 @@ function readMathMacros(preamble){
     const args=slots.length;
     const def=operator?'\\operatorname'+(starred?'*':'')+'{'+body+'}':body;
     macroCache[name] = {args, def, captureSelection: false};
+  }
+  for(const name of aliases){
+    const command=commands.get(name);
+    if(command?.relax)macroCache[name]={args:0,def:'{}',captureSelection:false};
+    else if(command?.copy)delete macroCache[name];
   }
 }
 

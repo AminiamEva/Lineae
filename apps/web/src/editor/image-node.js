@@ -1,10 +1,11 @@
+import {safeProjectPath} from './project-path.mjs';
 import {localizedLabel,localizedPlaceholder} from '../ui/localized-control.mjs';
 import { Node, mergeAttributes } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import { t } from '../ui/i18n.mjs';
 import { cellTikzPrefix, fitCellTikz, relativeImageWidth, tikzLooksCircuit, imageBoxGeometry, texLengthToPx, wrapPlacement, wrapParameters, isCaptionOnlyFigure, serializeImage } from '../../latex/images.mjs';
-import { rememberAsset, resolveGraphicsAsset, resolveImageAsset, onAssetsChanged, persistProjectAsset } from './project-assets.js';
+import { projectAssets, rememberAsset, resolveGraphicsAsset, resolveImageAsset, onAssetsChanged, persistProjectAsset } from './project-assets.js';
 import { renderTikz, getTikzPreamble, openTikzStudio, tikzStagingFromPreamble } from '../ui/tikz-studio.js';
 import { TikzEditor } from '../tikz/controllers/tikzEditor.js';
 import { applyCaptionConfiguration, applySideCaptionLayout, captionMetrics, currentCaptionConfiguration, focusCaptionSource, renderCaptionPreview, calibrateXeCaptionMath } from './caption-preview.js';
@@ -46,6 +47,20 @@ function applyCaptionStyle(caption,captionLabel,captionText){
   }
 }
 
+const imageExtensions={'image/png':'png','image/jpeg':'jpg','image/jpg':'jpg','image/pjpeg':'jpg','image/webp':'webp','image/gif':'gif','image/avif':'avif'};
+function raster(file){
+  if(!file)return false;
+  return rasterTypes.has(file.type)||(!file.type||file.type==='application/octet-stream')&&/\.(png|jpe?g|webp|gif|avif)$/i.test(file.name);
+}
+function imageName(file){
+  if(/\.(png|jpe?g|webp|gif|avif)$/i.test(file.name))return file.name;
+  return imageExtensions[file.type]?file.name+'.'+imageExtensions[file.type]:file.name;
+}
+function insertable(file){
+  const name=imageName(file);
+  return safeProjectPath(name)&&/^[\p{L}\p{M}\p{N}()_. -]+$/u.test(name);
+}
+
 export function chooseImageFile(callback, {multiple=false}={}) {
   const input = document.createElement('input');
   input.type = 'file';
@@ -56,10 +71,11 @@ export function chooseImageFile(callback, {multiple=false}={}) {
     const close=()=>{input.remove();resolve();};
     input.addEventListener('cancel',close,{once:true});
     input.addEventListener('change',async()=>{
-      const file=input.files[0];
+      const files=Array.from(input.files).filter(raster);
+      const file=files[0];
       try{
-        if(file&&multiple)await callback([...input.files]);
-        else if(file&&(rasterTypes.has(file.type)||/\.(png|jpe?g|webp|gif|avif)$/i.test(file.name)))await callback(file);
+        if(file&&multiple)await callback(files);
+        else if(file)await callback(file);
         close();
       }catch(error){input.remove();reject(error);}
     },{once:true});
@@ -102,22 +118,29 @@ export function editTikzVisual(editor, position, commit) {
   return true;
 }
 
-export function availableImagePath(file,previousPath,isOccupied=resolveImageAsset,directory=''){
+export function availableImagePath(file,previousPath,isOccupied,directory=''){
   const prefix=directory?directory.replace(/\/+$/,'')+'/':'';
   const join=name=>prefix+name;
-  let name=file.name;
+  if(!isOccupied){
+    const occupied=new Set(projectAssets().map(([path])=>path.toLowerCase()));
+    isOccupied=path=>occupied.has(path.toLowerCase())||resolveImageAsset(path);
+  }
+  let name=imageName(file);
   if (join(name) === previousPath || join(name.replace(/\.[^.]+$/,'')) === previousPath || isOccupied(join(name))) {
     const dot = name.lastIndexOf('.');
     const stem = dot > 0 ? name.slice(0,dot) : name;
     const extension = dot > 0 ? name.slice(dot) : '';
     let version = 2;
     do { name = stem + '-' + version++ + extension; }
-    while (join(name) === previousPath || isOccupied(join(name)));
+    while (join(name) === previousPath || join(name.replace(/\.[^.]+$/,''))===previousPath || isOccupied(join(name)));
   }
   return join(name);
 }
 async function registerImage(file, previousPath, fallbackName) {
+  const name=imageName(file);
+  if(name!==file.name)file=new File([file],name,{type:file.type});
   const persisted=await persistProjectAsset(file,previousPath);
+  if(persisted===false)return null;
   if(persisted)return persisted;
   const path=fallbackName??availableImagePath(file,previousPath);
   remember(path,file);
@@ -196,35 +219,39 @@ function insertImages(editor,range,content){
 }
 
 export function installImageDrop(editor, paper) {
+  const editable=()=>!editor.isDestroyed&&editor.isEditable!==false&&!editor.view.composing;
+  const blocked=event=>event.defaultPrevented||!editable()||event.composedPath().some(node=>node?.tagName==='MATH-FIELD');
   paper.addEventListener('paste',async event=>{
-    if (event.composedPath().some(node=>node?.tagName==='MATH-FIELD')) return;
+    if(blocked(event))return;
     const data=event.clipboardData;
     // Preserve the richer Lineae HTML when a document image is copied with text.
     if (data?.getData('text/html').includes('data-document-image=')) return;
-    const files=Array.from(data?.items??[])
-      .filter(item=>item.kind==='file' && rasterTypes.has(item.type))
-      .map(item=>item.getAsFile()).filter(Boolean);
+    const items=Array.from(data?.items??[]).filter(item=>item.kind==='file').map(item=>item.getAsFile()).filter(Boolean);
+    const files=(items.length?items:Array.from(data?.files??[])).filter(raster);
     if (!files.length) return;
     event.preventDefault(); event.stopPropagation();
     const documentBefore=editor.state.doc;
     const range={from:editor.state.selection.from,to:editor.state.selection.to};
+    const valid=()=>editable()&&editor.state.doc===documentBefore&&editor.state.selection.from===range.from&&editor.state.selection.to===range.to;
     const sizes=await Promise.all(files.map((file,index)=>
       fittedImageAttributes(editor,file,{position:index===0?range.from:undefined})));
-    if(editor.isDestroyed||editor.state.doc!==documentBefore)return;
-    const extensions={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif','image/avif':'avif'};
     const content=[];
     for(const [index,file] of files.entries()){
-      const named=new File([file],'clipboard-'+crypto.randomUUID()+'.'+extensions[file.type],{type:file.type});
-      content.push({type:'documentImage',attrs:{path:await registerImage(named),...sizes[index]}});
+      if(!valid())return;
+      const extension=imageExtensions[file.type]??file.name.split('.').at(-1);
+      const named=new File([file],'clipboard-'+crypto.randomUUID()+'.'+extension,{type:file.type});
+      const path=await registerImage(named);
+      if(!path)return;
+      content.push({type:'documentImage',attrs:{path,...sizes[index]}});
     }
-    if(editor.isDestroyed||editor.state.doc!==documentBefore)return;
-    insertImages(editor,range,content);
+    if(valid())insertImages(editor,range,content);
   },true);
   paper.addEventListener('dragover',event=>{
     if(Array.from(event.dataTransfer?.items??[]).some(item=>item.kind==='file'&&rasterTypes.has(item.type)))event.preventDefault();
   },true);
   paper.addEventListener('drop',async event=>{
-    const files=Array.from(event.dataTransfer?.files??[]).filter(file=>rasterTypes.has(file.type)&&/^[\p{L}\p{N}_. -]+$/u.test(file.name));
+    if(blocked(event))return;
+    const files=Array.from(event.dataTransfer?.files??[]).filter(file=>raster(file)&&insertable(file));
     if(!files.length)return;
     event.preventDefault();event.stopPropagation();
     const position=editor.view.posAtCoords({left:event.clientX,top:event.clientY})?.pos ?? editor.state.selection.from;
@@ -233,9 +260,13 @@ export function installImageDrop(editor, paper) {
       fittedImageAttributes(editor,file,{position:index===0?position:undefined})));
     if(editor.isDestroyed||editor.state.doc!==documentBefore)return;
     const content=[];
-    for(const [index,file] of files.entries())content.push({type:'documentImage',attrs:{path:await registerImage(file),...sizes[index]}});
-    if(editor.isDestroyed||editor.state.doc!==documentBefore)return;
-    insertImages(editor,position,content);
+    for(const [index,file] of files.entries()){
+      if(!editable()||editor.state.doc!==documentBefore)return;
+      const path=await registerImage(file);
+      if(!path)return;
+      content.push({type:'documentImage',attrs:{path,...sizes[index]}});
+    }
+    if(editable()&&editor.state.doc===documentBefore)insertImages(editor,position,content);
   },true);
 }
 
@@ -244,10 +275,11 @@ export function insertLocalImage(editor) {
   const range = { from:editor.state.selection.from, to:editor.state.selection.to };
   chooseImageFile(async file => {
     if (editor.state.doc !== documentBefore) return;
-    if (!/^[\p{L}\p{N}_. -]+$/u.test(file.name)) return;
+    if (!insertable(file)) return;
     const size=await fittedImageAttributes(editor,file,{position:range.from});
     if(editor.isDestroyed||editor.state.doc!==documentBefore)return;
     const path = await registerImage(file);
+    if(!path)return;
     if(editor.isDestroyed||editor.state.doc!==documentBefore)return;
     insertImages(editor,range,[{type:'documentImage',attrs:{path,...size}}]);
   });
@@ -257,20 +289,22 @@ export function replaceLocalImage(editor, position) {
   const node = editor.state.doc.nodeAt(position);
   if (node?.type.name !== 'documentImage') return;
   chooseImageFile(async file => {
-    if (!/^[\p{L}\p{N}_. -]+$/u.test(file.name) || editor.state.doc.nodeAt(position) !== node) return;
+    if (!insertable(file) || editor.state.doc.nodeAt(position) !== node) return;
     const path = await registerImage(file,node.attrs.path);
+    if(!path)return;
     if(editor.state.doc.nodeAt(position)!==node)return;
     editor.view.dispatch(closeHistory(editor.state.tr).setNodeMarkup(position,undefined,{...node.attrs,path}));
   });
 }
 
 export function startImageCrop(editor, position) {
+  if(editor.isDestroyed||editor.isEditable===false||editor.state.doc.nodeAt(position)?.type.name!=='documentImage')return false;
   if (editor.state.doc.nodeAt(position)?.attrs?.tikzSource) return false;
   const dom = editor.view.nodeDOM(position);
   if (!dom?.dispatchEvent) return false;
   const event = new CustomEvent('lineae-image-crop', { bubbles:false, cancelable:true });
   dom.dispatchEvent(event);
-  return !event.defaultPrevented;
+  return event.defaultPrevented;
 }
 
 export function insertSubfigures(editor) {
@@ -293,8 +327,9 @@ export function insertSubfigureImage(editor) {
   const node=editor.state.doc.nodeAt(position);
   if(node?.type.name!=='subfigures')return false;
   chooseImageFile(async file=>{
-    if(!/^[\p{L}\p{N}_. -]+$/u.test(file.name)||editor.state.doc.nodeAt(position)!==node)return;
+    if(!insertable(file)||editor.state.doc.nodeAt(position)!==node)return;
     const path=await registerImage(file);
+    if(!path)return;
     if(editor.state.doc.nodeAt(position)!==node)return;
     const child=editor.schema.nodes.documentImage.create({figure:false,centered:true,align:'center',wrap:false,width:'0.48\\textwidth',pos:'c',captionEnabled:false,caption:null,path});
     const next=node.type.create(node.attrs,[...node.content.content,child]);

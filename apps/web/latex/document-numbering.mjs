@@ -1,3 +1,4 @@
+import {collectPrintEntry} from './package-print.mjs';
 import {sourceStructure} from './source-structure.mjs';
 import {environmentEnd} from './tblr.mjs';
 function nodeChildren(node) {
@@ -213,7 +214,8 @@ export function documentNumbers(doc){
  // mutedUntil disables \label inside thmtools' starred "not the one" block.
  const restatables=new Map();let mutedUntil=-1;
  const add=(key,details)=>{if(!key)return;const old=labels.find(item=>item.key===key);if(old){Object.assign(old,{ambiguous:true,number:null,page:null,position:null,anchor:null});return;}labels.push({key,...record(details)});};
- const packageValues=new Map(),totals=[];
+ const packageValues=new Map(),totals=[],printEntries=new Map();
+ let plainPrefix=true;
  const stepTheorem=(declaration,kind)=>{
   const counter=declaration?.counter??kind;
   // An alias counter steps the counter it aliases, as \newaliascnt defines.
@@ -223,6 +225,12 @@ export function documentNumbers(doc){
   return formatCounter(counter,counters,profile,appendix);
  };
  doc.descendants((node,position,parent)=>{
+  if(node.type.name==='index'||node.type.name==='rawInline')collectPrintEntry(printEntries,node);
+  // A standalone etoolbox test can use its preamble value only before
+  // any opaque body instruction, inclusion or enclosing environment.
+  if(node.type.name==='raw'&&node.attrs.packagePreview?.kind==='conditional'){
+   if(plainPrefix)packageValues.set(position,node.attrs.packagePreview.text);
+  }else if(node.type.name!=='paragraph'&&(node.type.name!=='text'||node.marks?.length))plainPrefix=false;
   restoreScopes(parent);
   restoreListScopes(position);
   if(node.type.name==='matterStart'){
@@ -560,7 +568,7 @@ export function documentNumbers(doc){
    }
  });
  for(const {name,position} of totals)if(Number.isInteger(counters[name]))packageValues.set(position,String(counters[name]));
- const result={profile,headings,objects,labels,examPoints,examChoices,packageValues};cache.set(doc,result);return result;
+ const result={profile,headings,objects,labels,examPoints,examChoices,packageValues,printEntries};cache.set(doc,result);return result;
 }
 
 // Page numbering for book/report: frontmatter roman, mainmatter arabic restart.

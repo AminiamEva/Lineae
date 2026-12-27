@@ -71,10 +71,10 @@ export function scientificMathSourceOnly(latex, {engine, environmentDefinitions}
   if (verifiedXeAlphabet(latex, environmentDefinitions.preamble, context.alphabets)) return false;
   if (context.packages.has('mathabx') && latex.includes('+') && /^[A-Za-z0-9+.\s]+$/.test(latex)) return true;
   if (!latex.includes('\\')) return false;
-  // mathtext and the corpus-owned mathe styles execute macros the frontend
-  // cannot prove. Keep every command-bearing formula source-faithful.
-  if (context.packages.has('mathtext') || context.packages.has('mathe')) return true;
-  if(inline&&packageFormulaMacros(latex,packageFormulaBindings(environmentDefinitions)))return false;
+  if(context.packages.has('mathe'))return true;
+  const formula=inline&&packageFormulaMacros(latex,packageFormulaBindings(environmentDefinitions));
+  if(context.packages.has('mathtext'))return !formula?.letter;
+  if(formula)return false;
   if(inline&&context.derivatives&&verifiedDerivativeFormula(latex,environmentDefinitions.commands))return false;
   let numericOnly = false;
   for (const token of sourceStructure(latex)) {
@@ -99,7 +99,7 @@ export function displayEnvironment(latex) {
   return name && standalone.test(name) ? name : null;
 }
 
-export function supportedMathBody(latex) {
+export function supportedMathBody(latex,definitions) {
   const environments = [];
   let groups = 0;
   for (const token of sourceStructure(latex)) {
@@ -124,7 +124,10 @@ export function supportedMathBody(latex) {
     }
     environments.push({name, groups});
     const rest = latex.slice(token.end).replace(/^(?:\s|%[^\r\n]*)*/, '');
-    if (!inner.test(name)) return false;
+    if(name==='dcases'){
+      if(!definitions?.packages?.some(p=>p.name==='mathtools'&&p.origin==='document')||
+        definitions.definitions?.has(name)||definitions.files?.includes('mathtools.sty')||latex.includes('\\begin{cases}'))return false;
+    }else if (!inner.test(name)) return false;
     if (name === 'array' && !/^(?:\[[tcb]\]\s*)?\{[lcr|]+\}/.test(rest)) return false;
     if (name === 'alignedat' && !/^(?:\[[tcb]\]\s*)?\{[1-9]\d*\}/.test(rest)) return false;
     if (/^(?:aligned|gathered)$/.test(name) && /^\[(?![tcb]\])/.test(rest)) return false;
@@ -294,8 +297,10 @@ function restoreTrailingAnnotation(value, previous) {
   return end ? value.slice(0, end.index) + suffix + value.slice(end.index) : value + suffix;
 }
 
-export function mathEditorSource(latex, { inline = false } = {}) {
+export function mathEditorSource(latex, { inline = false, macros } = {}) {
   if(!inline)latex=subequationsParts(latex)?.inner??latex;
+  if(!inline&&latex.includes('\\begin{dcases}'))
+    latex=latex.replace(/\\(begin|end)\{dcases\}/g,'\\$1{cases}');
   latex = latex.replace(/\\textasciicircum(?:\{\})?(?![a-zA-Z])/g, '\\text{ˆ}');
   // MathLive renders \textcolor{#rrggbb} but ignores xcolor's [HTML] model.
   latex = latex.replace(/\\textcolor\s*\[HTML\]\s*\{([0-9a-f]{6})\}/gi, '\\textcolor{#$1}');
@@ -304,6 +309,7 @@ export function mathEditorSource(latex, { inline = false } = {}) {
     // limits in inline math, so force that layout for the editing view.
     latex = latex.replace(limitOperator, '\\$1\\nolimits');
   }
+  if(!inline&&macros?.Aboxed?.def==='\\boxed{#1}')latex=latex.replace(/\\Aboxed\{([A-Za-z])&=/g,'\\Aboxed{$1=');
   const parts = alignmentParts(latex);
   if (!parts) {
     const name=displayEnvironment(latex);
@@ -346,15 +352,20 @@ export function alignmentEditorValue(value, previous) {
   return value;
 }
 
-export function mathDocumentSource(value, previous, { inline = false } = {}) {
+export function mathDocumentSource(value, previous, { inline = false, macros } = {}) {
   const group=!inline&&subequationsParts(previous);
-  if(group)return group.prefix+mathDocumentSource(value,group.inner)+group.suffix;
+  if(group)return group.prefix+mathDocumentSource(value,group.inner,{macros})+group.suffix;
   value = value.replace(/\\text\{ˆ\}/g, '\\textasciicircum{}');
   // Store xcolor's explicit HTML model; MathLive's CSS form cannot be typeset.
   value = value.replace(/\\textcolor\s*\{#([0-9a-f]{6})\}/gi,
     (_, hex) => `\\textcolor[HTML]{${hex.toUpperCase()}}`);
   if (inline && !/\\nolimits(?![A-Za-z])/.test(previous)) value = value.replace(/\\nolimits(?![A-Za-z])/g, '');
   if (!inline) value = alignmentEditorValue(value, previous);
+  if(!inline&&macros?.Aboxed?.def==='\\boxed{#1}'&&/\\Aboxed\{[A-Za-z]&=/.test(previous))
+    value=value.replace(/\\Aboxed\{([A-Za-z])=/g,'\\Aboxed{$1&=');
+  if(!inline&&previous.includes('\\begin{dcases}')&&!previous.includes('\\begin{cases}')&&
+    previous.split('\\begin{dcases}').length===value.split('\\begin{cases}').length)
+    value=value.replace(/\\(begin|end)\{cases\}/g,'\\$1{dcases}');
   const body = /^\\begin\{aligned\}([\s\S]*)\\end\{aligned\}$/.exec(value)?.[1];
   const parts = alignmentParts(previous);
   if (body !== undefined && parts) {

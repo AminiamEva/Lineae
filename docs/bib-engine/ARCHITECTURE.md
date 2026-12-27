@@ -37,15 +37,15 @@
 index ──> parser ──> lexer ──> diagnostics
   │          │          │
   │          └──> model ─┘
-  ├──> serializer ──> diagnostics / model / parser（仅回读校验）
+  ├──> serializer ──> diagnostics / model / parser（原字段定位和回读校验）
   ├──> preflight ───> serializer / parser / model
   ├──> validator ───> diagnostics / model / parser（接受字符串时）
   ├──> editor ──────> parser / serializer / validator / model / tex-citations
-  └──> tex-citations ──> diagnostics / model
+  └──> tex-citations ──> diagnostics / model / ../latex/source-structure
 ```
 
 - `model.mjs` 不导入 parser/serializer/editor。
-- `serializer.mjs` 导入 parser 只用于 `verify` 选项的回读校验。
+- `serializer.mjs` 对已编辑条目解析原始片段，按字段位置保留原有布局。`verify` 选项控制整份输出的回读校验。
 - 浏览器打包时不会碰到 Node 内置模块；`node:*` 只出现在 `tests/bib/` 的验证脚本中。
 
 ## 4. 数据流

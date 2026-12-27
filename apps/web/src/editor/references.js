@@ -1,3 +1,4 @@
+import {indexTerm} from '../../latex/package-print.mjs';
 import {footnoteDisplayText} from '../../latex/inline.mjs';
 import {paperDeclarations} from '../../latex/paper-declarations.mjs';
 ﻿import { BIBTEX_STYLES } from '../../bib/tex-citations.mjs';
@@ -9,9 +10,9 @@ import {createOutlinePanel} from '../ui/outline-panel.js';
 import { Node } from '@tiptap/core';
 import { t } from '../ui/i18n.mjs';
 import { numberedMathRows } from '../../latex/math-environments.mjs';
-import { isUnicodeLatex, usesCtex, referencePackageConfiguration, readOptionList } from '../../latex/packages.mjs';
+import { isUnicodeLatex, usesCtex, referencePackageConfiguration, packageOptions, readOptionList } from '../../latex/packages.mjs';
 import { displayPageNumber } from '../../latex/document-numbering.mjs';
-import {referenceCommand,serializeReference,cleverefConfig,cleverefText,zrefProperty,variorefText,externalDocuments,externalAuxLabels} from '../../latex/reference-commands.mjs';
+import {referenceCommand,serializeReference,plainFancyref,cleverefConfig,cleverefText,zrefProperty,variorefText,externalDocuments,externalAuxLabels} from '../../latex/reference-commands.mjs';
 import {referenceFilePath} from '../project/reference-paths.mjs';
 import {sourceStructure,groupEnd} from '../../latex/source-structure.mjs';
 import {environmentEnd} from '../../latex/tblr.mjs';
@@ -248,6 +249,20 @@ export function indexConfiguration(preamble = '') {
       executed: false, sorted: false, paginated: false,
     },
   };
+}
+
+// Declaration parsing only depends on the preamble. Inline index writes and
+// print targets share the same provider and named-index checks.
+let indexPreamble,indexConfig;
+export function indexTarget(preamble,name){
+  if(indexPreamble!==preamble){
+    indexConfig=indexConfiguration(preamble);
+    indexPreamble=preamble;
+  }
+  if(!indexConfig?.supported)return;
+  const matches=indexConfig.indexes.filter(item=>item.name===name);
+  if(matches.length===1&&!/[\\{}%#$&^_~]/.test(matches[0].title))
+    return {provider:indexConfig.provider,title:matches[0].title};
 }
 
 export function indexEntries(doc) {
@@ -1057,12 +1072,15 @@ export const Ref = Node.create({
           const name=vario?referenceName(first):'';
           const number=first?.number??null;
           const current=vario?pageInfoAt(editor,editor.state.selection.from):null;
-          const language=cleverefConfig(editor.state.doc.attrs.layoutPreamble||'').language;
+          const preamble=editor.state.doc.attrs.layoutPreamble||'';
+          const fancy=(command==='fref'||command==='Fref')&&node.attrs.options?.[0]==='plain';
+          const language=vario?cleverefConfig(preamble).language:null;
           dom.dataset.referenceAnchor=first?.anchor??'';
           dom.dataset.referenceState=missing?'missing':page?(first?.page?'resolved':'page-unavailable'):'resolved';
           if(command==='upref')dom.dataset.referenceUpright='true';else delete dom.dataset.referenceUpright;
           dom.textContent=command==='zcheck'?(missing?'':number??''):
-            missing?'??':vario?variorefText(name,number,first?.pageInfo,current?.value??null,language):
+            missing?'??':fancy?plainFancyref(command,node.attrs.key,number??'??',
+              packageOptions(preamble,'fancyref').map(o=>o.semantic))??serializeReference(node.attrs):vario?variorefText(name,number,first?.pageInfo,current?.value??null,language):
             page?(first?.page??'?'):title?(first?.title||number||'??'):
             name?[name,number].filter(Boolean).join(' '):number??'??';
           dom.classList.toggle('missing',missing||(page&&!first?.page));
@@ -1319,8 +1337,13 @@ export const Index = Node.create({
       dom.contentEditable = 'false';
       const render = () => {
         dom.dataset.indexView = node.attrs.key;
-        dom.textContent = '\\index{' + node.attrs.key + '}';
-        dom.dataset.tooltip = serializeReference(node.attrs,'index');
+        const target=indexTarget(editor.state.doc.attrs.layoutPreamble||'',node.attrs.options?.[0]??'default');
+        const source=serializeReference(node.attrs,'index');
+        const marker=Boolean(target&&indexTerm(node.attrs.key));
+        dom.classList.toggle('index-write',marker);
+        dom.textContent=marker?'':source;
+        dom.setAttribute('aria-label',source);
+        dom.dataset.tooltip=source;
       };
       render();
       dom.refreshIndex = render;

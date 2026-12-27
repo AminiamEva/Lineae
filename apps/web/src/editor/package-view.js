@@ -1,3 +1,5 @@
+import {indexTarget} from './references.js';
+import {nomenclatureEntry} from '../../latex/package-print.mjs';
 import {staticMacroCommands} from '../../latex/environment-definitions.mjs';
 import {packagePreview} from '../../latex/package-preview.mjs';
 import {documentNumbers} from '../../latex/document-numbering.mjs';
@@ -118,7 +120,14 @@ function render(dom,view,editor){
       const math=span('',view.framed?'boxed':'math');
       math.append(equation(view.latex,editor));
       dom.append(math);
-      if(view.numbered)dom.append(span('','number'));
+      if(view.numbered){
+        const count=view.numbers??1;
+        for(let i=0;i<count;i++){
+          const label=span('','number');
+          if(count>1)label.style.top=100*(i+.5)/count+'%';
+          dom.append(label);
+        }
+      }
       break;
     }
     case 'figure':case 'wrap':figure(dom,view);break;
@@ -205,6 +214,36 @@ function tree(node,proof,draw){
     else branch.append(children);
   }
   return branch;
+}
+
+function printedEntries(surface,view,{editor,node,view:pm}){
+  let previous,previousTitle;
+  function refresh(){
+    const doc=pm.state.doc;
+    let title=view.name;
+    if(view.kind==='index'){
+      const target=indexTarget(doc.attrs.layoutPreamble||'',view.name);
+      title=target?.provider===view.provider?target.title:null;
+    }
+    const key=view.kind==='index'?'index:'+view.name:'nomenclature';
+    const rows=title&&documentNumbers(doc).printEntries.get(key);
+    if(previousTitle===title&&previous?.size===rows?.size&&
+       (!rows||[...rows].every(([key,term])=>previous.get(key)===term)))return;
+    previous=rows;
+    previousTitle=title;
+    if(!rows?.size){
+      surface.textContent=node.attrs.source;
+      delete surface.parentElement.dataset.packagePreview;
+      return;
+    }
+    surface.parentElement.dataset.packagePreview=view.kind;
+    const entries=[...rows].sort(([a],[b])=>a.localeCompare(b,'en'));
+    surface.replaceChildren(span(title,'title'),...entries.map(([,term])=>span(term,'shifted')));
+  }
+  const update=({transaction})=>{if(transaction.docChanged)refresh();};
+  refresh();
+  editor.on('transaction',update);
+  return ()=>editor.off('transaction',update);
 }
 
 function numbered(surface,view,{editor,getPos,node,view:pm}){
@@ -294,7 +333,8 @@ function measuredBox(dom,view){
 function renderLiteral(dom,view,props){
   const {kind,text}=view;
   switch(kind){
-    case 'float':case 'reference':case 'counter':case 'total':return numbered(dom,view,props);
+    case 'index':case 'nomenclature':return printedEntries(dom,view,props);
+    case 'conditional':case 'float':case 'reference':case 'counter':case 'total':return numbered(dom,view,props);
     case 'register':case 'solutions':dom.append(span('\u200b'));break;
     case 'fraction':{
       const top=document.createElement('sup'),bottom=document.createElement('sub');
@@ -428,10 +468,14 @@ function renderLiteral(dom,view,props){
       const grid=span('','matrix');
       const n=kind==='tasks'?view.columns:view.rows[0].length;
       grid.style.gridTemplateColumns='repeat('+n+','+(kind==='tasks'?'minmax(0,1fr)':'auto')+')';
+      if(view.width){
+        grid.style.width=(view.width*100)+'%';
+        grid.style.gridTemplateColumns=[...view.columns].map(c=>c==='X'?'minmax(0,1fr)':'auto').join(' ');
+      }
       if(kind==='tasks')view.items.forEach((item,i)=>grid.append(span((view.label??String.fromCharCode(97+i)+')')+' '+item)));
       else for(const row of view.rows)row.forEach((cell,i)=>{
         const entry=span(cell);
-        entry.style.textAlign=({l:'left',c:'center',r:'right'})[view.columns?.[i]]??'right';
+        entry.style.textAlign=({X:'left',l:'left',c:'center',r:'right'})[view.columns?.[i]]??'right';
         grid.append(entry);
       });
       if(view.brackets)dom.append('(',grid,')');
@@ -569,6 +613,21 @@ export function inlinePackageView(props,surface,env,engine,project){
   }
   const name=/^\\([a-zA-Z]+)(?![a-zA-Z@])/.exec(source)?.[1];
   if(!name||env.commands.has(name)||env.aliases?.has(name)||source.length>12000)return;
+  const marker=name==='nomenclature'&&nomenclatureEntry(source)?'nomencl':
+    name==='zsavepos'&&/^\\zsavepos\{[A-Za-z0-9:.-]+\}$/.test(source)?'zref-savepos':
+    name==='hangpara'?'hanging':null;
+  if(marker&&staticMacroCommands(env.preamble,env).get(name)?.package===marker){
+    if(marker==='hanging'){
+      // ProseMirror can reuse this leaf when typing moves it away from
+      // paragraph start. Its decoration switches between source and marker.
+      surface.parentElement.dataset.hangCommand='';
+    }else{
+      surface.classList.add('index-write');
+      surface.replaceChildren();
+    }
+    surface.parentElement.setAttribute('aria-label',source);
+    return;
+  }
   if(!/^(?:DTL(?:rowcount|read|loadrawdb|loaddb)|textlarger|textsmaller|textscale|todo|tcbox|hdashrule|unit|unitfrac|sfrac|tabto|ruby|keys|menu|directory|textls|contour|trimbox|clipbox|collectbox|pgftext|formatdate|afterpage|AddToShipoutPictureFG|AddThispageHook|AddEverypageHook)$/.test(name))return;
   const options={engine,inline:true,environmentDefinitions:env,macroCommands:staticMacroCommands(env.preamble,env)};
   if(/^DTL(?:rowcount|read|loadrawdb|loaddb)$/.test(name))return inlineCount(props,surface,options,project);

@@ -2,15 +2,23 @@
 // the native selection onto the next row without moving the model position.
 const clickedEnds=new WeakMap();
 export function rememberLineEnd(view,end){
-  if(!end?.upstream || !end.endpoint || end.endpoint.node.data[end.endpoint.offset]==='\n'){clickedEnds.delete(view);return;}
-  clickedEnds.set(view,{doc:view.state.doc,head:view.state.selection.head,...end.endpoint});
+  const {node,offset}=end?.endpoint??{};
+  if(!end?.upstream||!view.state.selection.empty||!node||offset<=0||offset>node.data.length||node.data[offset]==='\n'){
+    clickedEnds.delete(view);
+    return;
+  }
+  clickedEnds.set(view,{doc:view.state.doc,head:view.state.selection.head,node,offset,data:node.data});
 }
 export function clickedLineEndRect(view){
   const edge=clickedEnds.get(view);
   if(!edge || view.state.doc!==edge.doc || !view.state.selection.empty ||
-      view.state.selection.head!==edge.head || !view.dom.contains(edge.node))return null;
+      view.state.selection.head!==edge.head || !view.dom.contains(edge.node)||edge.node.data!==edge.data){
+    clickedEnds.delete(view);
+    return null;
+  }
   const range=view.dom.ownerDocument.createRange();
-  range.setStart(edge.node,edge.offset-1);range.setEnd(edge.node,edge.offset);
+  const pair=/[\uD800-\uDBFF][\uDC00-\uDFFF]/.test(edge.data.slice(Math.max(0,edge.offset-2),edge.offset));
+  range.setStart(edge.node,edge.offset-(pair?2:1));range.setEnd(edge.node,edge.offset);
   const glyph=range.getBoundingClientRect();
   return glyph.height?{left:glyph.right,right:glyph.right,top:glyph.top,bottom:glyph.bottom}:null;
 }
@@ -25,8 +33,9 @@ export function columnHit(view,section,target,x,y){
     const doc=section.ownerDocument;
     const caret=doc.caretPositionFromPoint?.(x,y)??doc.caretRangeFromPoint?.(x,y);
     const node=caret?.offsetNode??caret?.startContainer;
-    if(node?.nodeType===Node.TEXT_NODE&&run.contains(node)){
-      return {endpoint:{node,offset:caret.offset??caret.startOffset}};
+    const offset=caret?.offset??caret?.startOffset;
+    if(node?.nodeType===Node.TEXT_NODE&&node.isConnected!==false&&run.contains(node)&&offset>=0&&offset<=node.length){
+      return {endpoint:{node,offset}};
     }
   }
   const rect=section.getBoundingClientRect(),count=Number(section.dataset.multicol);

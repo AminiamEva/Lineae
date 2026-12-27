@@ -1,8 +1,9 @@
+import {FONT_DEFAULT} from './editor-font.mjs';
 import {t} from '../ui/i18n.mjs';
 
 export function labelSourceZoom(button, size) {
   button.textContent = size + 'px';
-  button.title = t('恢复源码默认字号：','Reset code font: ') + size + 'px';
+  button.title = t('恢复源码默认字号：','Reset code font: ') + FONT_DEFAULT + 'px';
   button.setAttribute('aria-label',button.title);
 }
 export function createPreviewControls({panel,head,preview,onChange,installWheel,signal}) {
@@ -46,11 +47,13 @@ export function createPreviewControls({panel,head,preview,onChange,installWheel,
   }
   installWheel(amount => onChange(percentage + amount * 5));
   preview.addEventListener('keydown',event => {
-    if ((!event.ctrlKey && !event.metaKey) || event.altKey || event.isComposing) return;
-    if (!['+','=','-','0'].includes(event.key)) return;
+    if ((!event.ctrlKey && !event.metaKey) || event.altKey || event.isComposing || event.defaultPrevented || event.keyCode===229) return;
+    const key=({Minus:'-',Equal:'=',Digit0:'0'})[event.code]??event.key;
+    if (!['+','=','-','0'].includes(key)) return;
     event.preventDefault();
     event.stopPropagation();
-    onChange(event.key === '0' ? 100 : percentage + (event.key === '-' ? -10 : 10));
+    const next = key==='0'?100:Math.max(50,Math.min(300,percentage+(key==='-'?-10:10)));
+    if(next!==percentage)onChange(next);
   },{signal,capture:true});
   setZoom(100);
   relocalize();

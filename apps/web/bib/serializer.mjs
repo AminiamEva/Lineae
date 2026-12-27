@@ -79,7 +79,7 @@ export function serializeBib(document, options = {}) {
   if (settings.finalNewline === 'ensure') {
     if (body.length > 0 && !body.endsWith('\n') && !body.endsWith('\r')) body += eol;
   } else if (settings.finalNewline === 'none') {
-    body = body.replace(/(\r\n|\n|\r)$/, '');
+    body = body.replace(/[\r\n]+$/, '');
   }
 
   const bom = settings.bom === 'never' ? '' : doc.source.bom;
@@ -114,6 +114,36 @@ export function normalizeEol(text, eol) {
  * @param {string} eol
  * @param {boolean} preserveFormatting
  */
+// Source offsets refer to the first parse, even after several editor
+// transactions. Re-read just the edited entry to locate removed fields and
+// original value spans. Leave the surrounding whitespace and commas intact.
+function patchEntry(entry, document, eol) {
+  if (!entry.raw || entry.start < 0) return null;
+  const raw = entry.raw;
+  const header = /^(@\s*)([\w-]+)(\s*[{(]\s*)([^\s,})]+)/.exec(raw);
+  if (!header) return null;
+  const original = parseBibSource(raw).entries[0];
+  if (!original || original.keyRaw !== header[4] || original.fields.some(field => !field.value)) return null;
+  const byOffset = new Map(entry.fields.map(field => [field.start - entry.start, field]));
+  let text = header[1] + entry.typeRaw + header[3] + entry.keyRaw;
+  let cursor = header[0].length;
+  for (const old of original.fields) {
+    const field = byOffset.get(old.start);
+    if (field) {
+      text += raw.slice(cursor, old.value.start);
+      text += field.dirty ? formatValue(field.value, entry, field.name) : raw.slice(old.value.start, old.value.end);
+      text += raw.slice(old.value.end, old.end);
+    }
+    cursor = old.end;
+  }
+  const {multiline, indent, equals} = entry.format;
+  for (const field of entry.fields) {
+    if (field.start >= 0) continue;
+    text += ',' + (multiline ? eol + indent : ' ') + formatField(field, entry, equals, document);
+  }
+  return text + raw.slice(cursor);
+}
+
 function serializeBlocks(document, eol, preserveFormatting) {
   /** @type {Map<string, BibEntry>} */
   const entryById = new Map(document.entries.map(entry => [entry.id, entry]));
@@ -130,7 +160,7 @@ function serializeBlocks(document, eol, preserveFormatting) {
       }
       const prefix = block.prefix ?? '';
       parts.push(prefix + (entry.dirty || !preserveFormatting
-        ? formatEntry(entry, document, eol)
+        ? (preserveFormatting ? patchEntry(entry, document, eol) : null) ?? formatEntry(entry, document, eol)
         : document.source.text.slice(entry.start, entry.end)));
       continue;
     }

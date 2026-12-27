@@ -707,14 +707,16 @@ const Raw = Node.create({
       showMacroArguments({...known,block,commit:insert=>replaceRawBlock(block,insert)});
       return true;
     };
+    const editablePreview=()=>packageView&&node.attrs.packagePreview.fields?.length&&
+      (node.attrs.packagePreview.kind!=='conditional'||dom.dataset.packagePreview==='conditional');
     const editPackageContent=()=>{
       const block=locate();
-      const known=block&&packageContent(block.text.slice(block.from,block.to),node.attrs.packagePreview,block.options);
+      const known=block&&editablePreview()&&packageContent(block.text.slice(block.from,block.to),node.attrs.packagePreview,block.options);
       if(!known)return refuseStandaloneWriteback(t('源码块已更改，请重新打开。','The source block changed. Reopen it.'));
       showMacroArguments({...known,block,commit:insert=>replaceRawBlock(block,insert)});
     };
     dom.sourceBlockCommands=()=>dom.querySelector('[data-picture-editable]')?null:[
-      ...(packageView&&node.attrs.packagePreview.fields?.length?[{id:'edit-package-content',icon:'code',labels:['编辑内容','Edit Contents'],run:editPackageContent}]:[]),
+      ...(editablePreview()?[{id:'edit-package-content',icon:'code',labels:['编辑内容','Edit Contents'],run:editPackageContent}]:[]),
       ...(knownCall()?[{id:'edit-macro-arguments',icon:'code',labels:['编辑命令参数','Edit Command Arguments'],run:()=>editArguments()}]:[]),
       {id:'edit-block-inline',icon:'code',labels:['原地编辑源码','Edit source inline'],run:expand},
       {id:'open-block-source',icon:'code',labels:['在源码中打开','Open in Source'],run:()=>jump('source')},
@@ -1514,7 +1516,21 @@ const Shortcuts = Extension.create({
       }
       const mathInput=config.bindings.scopes.get('editor').some(binding=>binding.command==='dollar' &&
         !binding.second && binding.first===text);
-      if(!mathInput)return false;
+      if(!mathInput){
+        // marksAcross drops a non-inclusive wrapper when the selection
+        // ends exactly at its closing brace. A replacement wholly inside
+        // the same text run still belongs to that wrapper.
+        const {selection,storedMarks}=view.state;
+        if(from===to||selection.from!==from||selection.to!==to||storedMarks||!text)return false;
+        const run=selection.$from.nodeAfter;
+        if(!run?.isText||run.nodeSize!==to-from)return false;
+        const style=view.state.schema.marks.latexStyle.isInSet(run.marks);
+        if(!style)return false;
+        const tr=defaultTransaction();
+        if(tr.getMeta('composition')||tr.doc.textBetween(from,from+text.length)!==text)return false;
+        view.dispatch(tr.addMark(from,from+text.length,style));
+        return true;
+      }
       const previous=view.state.doc.resolve(from).nodeBefore;
       if(previous?.type.name==='math' && !previous.attrs.latex && !previous.attrs.display) {
         insertFormula(editor, true, '', { from: from - previous.nodeSize, to: from });
@@ -3000,7 +3016,7 @@ function updatePageSetup(patch){
     updateNativeLayout(transform);
     return;
   }
-  pageSetup=changePageLayout({editor,sourceView,current:pageSetup,preamble:documentParts.start,patch});
+  pageSetup=changePageLayout({editor,sourceView,current:pageSetup,preamble:documentParts.start,patch,engine:activeEngine});
   applyPageSetup();
 }
 function ctexEffectiveSource() {
@@ -8733,7 +8749,7 @@ const language=document.querySelector('#language');
 const fontFamilyControl=home.querySelector('[data-format-attribute="fontFamily"]');
 const fontSizeControl=home.querySelector('[data-format-attribute="fontSize"]');
 const colorControl=home.querySelector('.color-control');
-const clipboard=createClipboard(editor,{getField:activeMath,getSource:()=>sourceView.editorView,
+const clipboard=createClipboard(editor,{getGeneration:()=>documentGeneration,getField:activeMath,getSource:()=>sourceView.editorView,
   getNative:()=>nativeTexPreview?.clipboardSelection?.()});
 let formatPainter;
 let clipboardStatusTimer;

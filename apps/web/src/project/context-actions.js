@@ -8,9 +8,9 @@ export function projectContextActions(project, file, directory, commands) {
   ];
   const divider = () => items.push({separator:true});
   const action = (label,run) => items.push({label,run});
-  if (file) {
+  if (file && !file.missing) {
     divider();
-    if (file.kind === 'tex' && file.id !== project.activeFileId) action(['追加到当前文档','Append to current document'],() => commands.includeFile(file.id));
+    if (file.kind === 'tex' && file.id !== project.activeFileId && project.file(project.activeFileId).kind==='tex') action(['追加到当前文档','Append to current document'],() => commands.includeFile(file.id));
     if (file.kind === 'tex' && file.id !== project.mainFileId) action(['设为主文档','Set as main document'],() => commands.setMainFile(file.id));
     if (file.draft !== null) action(['重新加载','Reload'],() => commands.reloadFile(file.id));
     if (project.adapter.move) {
@@ -18,13 +18,13 @@ export function projectContextActions(project, file, directory, commands) {
       action(['移动','Move'],() => commands.relocate(file.path,true));
     }
     if (file.id !== project.mainFileId) action(['删除','Delete'],() => commands.deleteFile(file.id));
-  } else if (directory) {
+  } else if (!file && directory) {
     divider();
     if (project.adapter.move) {
       action(['重命名目录','Rename folder'],() => commands.relocate(directory,false));
       action(['移动目录','Move folder'],() => commands.relocate(directory,true));
     }
-    action(['删除目录','Delete folder'],() => commands.deleteDirectory(directory));
+    if(!project.file(project.mainFileId).path.startsWith(directory+'/')) action(['删除目录','Delete folder'],() => commands.deleteDirectory(directory));
   }
   divider();
   action(['刷新文件树','Refresh tree'],commands.refreshTree);

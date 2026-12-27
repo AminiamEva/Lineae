@@ -147,7 +147,7 @@ export function installSettingsPanel({config,isMac,isWindows,ctexControl,shortcu
   }
   function configFields(mapping, parent, path = []) {
     for (const [key,value] of Object.entries(mapping)) {
-      if (key === 'version') continue;
+      if (!path.length && key === 'version') continue;
       const currentPath = [...path,key];
       if (value && typeof value === 'object' && !Array.isArray(value)) {
         const group = section(labelFor(key));
@@ -178,7 +178,7 @@ export function installSettingsPanel({config,isMac,isWindows,ctexControl,shortcu
     preset.value = Object.keys(MARGIN_PRESETS).find(key => Object.values(layout.margins).every(value => value === MARGIN_PRESETS[key])) ?? 'custom';
     group.append(labeledRow(t('页边距','Margins'),preset));
     const rows = [
-      ['paper',t('纸张','Paper'),selectFrom(['a4','a5','letter','legal'].map(value => [value,value.toUpperCase()]))],
+      ['paper',t('纸张','Paper'),selectFrom(['a3','a4','a5','letter','legal'].map(value => [value,value.toUpperCase()]))],
       ['orientation',t('方向','Orientation'),selectFrom([['portrait',t('纵向','Portrait')],['landscape',t('横向','Landscape')]])],
     ];
     for (const [side,zh] of [['top','上边距'],['right','右边距'],['bottom','下边距'],['left','左边距']]) {

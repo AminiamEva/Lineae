@@ -1,16 +1,11 @@
+import {minimalChange} from './source-eol.mjs';
 import {paragraphSpelling,mathSpelling,proseSpelling} from './source-spelling.mjs';
 import {sourceStructure} from '../../latex/source-structure.mjs';
 import {importBlocks,serialize} from './latex-codec.js';
 import {eolAt} from '../../latex/eol.mjs';
 
 export function textPatch(before, after) {
-  if (before === after) return [];
-  let from = 0;
-  let to = before.length;
-  let end = after.length;
-  while (from < to && from < end && before[from] === after[from]) from++;
-  while (to > from && end > from && before[to - 1] === after[end - 1]) { to--; end--; }
-  return [{from,to,insert:after.slice(from,end)}];
+  return before===after?[]:minimalChange(before,after);
 }
 
 const empty = node => node.type === 'paragraph' && !node.content?.length && !serialize(node).trim();

@@ -6,7 +6,17 @@ import {dependencyMatchesPath,dependencySpelling,referenceFilePath} from './refe
 const contained = (path,directory) => path === directory || path.startsWith(directory + '/');
 const sameBytes = (left,right) => left.length === right.length && left.every((value,index) => value === right[index]);
 
-export async function removeProjectDirectory(project,value) {
+// Compare the confirmed contents, including drafts, both after queueing
+// and immediately before handing the request to the disk adapter.
+export function directorySnapshot(project,path){
+  return JSON.stringify([
+    project.directories.filter(item=>contained(item,path)).sort(),
+    [...project.files.values()].filter(file=>contained(file.path,path))
+      .map(file=>[file.path,file.id,file.revision??0]).sort(([a],[b])=>a.localeCompare(b)),
+  ]);
+}
+
+export async function removeProjectDirectory(project,value,snapshot) {
   const path = projectPath(value);
   if (!project.directories.includes(path)) throw new Error('Directory does not exist');
   const members = Array.from(project.files.values()).filter(file => file.path.startsWith(path + '/'));
@@ -22,7 +32,8 @@ export async function removeProjectDirectory(project,value) {
   for (const file of members) {
     if (!sameBytes(await project.adapter.read(file.path),file.bytes)) throw new Error('File changed on disk: ' + file.path);
   }
-  await project.adapter.remove(path,undefined,manifest);
+  if(snapshot!==directorySnapshot(project,path))throw new Error('Directory or draft changed while deleting');
+  await project.excludingMain(members,()=>project.adapter.remove(path,undefined,manifest));
   const retained = [], removed = [];
   for (const file of members) {
     if ((file.revision ?? 0) !== revisions.get(file.id)) {

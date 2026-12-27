@@ -444,17 +444,36 @@ async function checkRendered(page,sample){
 async function checkFormula(page,sample,source){
   const fields=page.locator('.document-page .ProseMirror math-field');
   const output=await fields.evaluateAll(elements=>elements.map(f=>({
-    errors:f.errors,ink:f.shadowRoot.querySelector('.ML__base')?.innerText,
+    errors:f.errors,ink:f.shadowRoot.querySelector('.ML__base')?.innerText,expanded:f.getValue('latex-expanded'),
     missing:f.shadowRoot.querySelector('.ML__error')?.textContent,
   })));
-  assert.ok(output.length>=sample.body.split('$').length>>1,JSON.stringify(output));
+  const expectedFields=sample.body.match(/\$[^$]+\$|\\begin\{align\}|\\\[/g).length;
+  assert.equal(output.length,expectedFields+(sample.combined&&sample.name==='tensor'?1:0),sample.name);
   for(const field of output){
     assert.deepEqual(field.errors,[]);
     assert.ok(field.ink?.trim()&&!field.missing,JSON.stringify(field));
     assert.doesNotMatch(field.ink,/\\[a-zA-Z]/);
   }
   const visible=output.map(o=>o.ink).join('');
-  assert.ok(visible.includes(sample.glyph),visible);
+  assert.ok(visible.includes(sample.combined&&sample.name==='mathtools'?'Series':sample.glyph),visible);
+  if(sample.combined&&['amsmath','mathtools'].includes(sample.name)){
+    assert.equal(await page.locator('.ProseMirror [data-raw]').count(),0);
+    const mathtools=sample.name==='mathtools';
+    if(mathtools){
+      assert.match(output[0].expanded,/\\begin\{cases\}/);
+      assert.match(output[1].expanded,/\\boxed\{y=/);
+      assert.doesNotMatch(output[1].ink,/&/);
+    }else{
+      assert.match(output[1].expanded,/\\left\[\{a\\atop b\}\\right\]/);
+      assert.match(output[1].ink,/Continued fractions/);
+    }
+    const field=fields.nth(mathtools?0:1);
+    const [from,to]=mathtools?['x','z']:['X','V'];
+    await replaceGlyph(page,field,from,to);
+    await page.waitForFunction(to=>[...document.querySelectorAll('.ProseMirror math-field')].some(
+      f=>f.shadowRoot.querySelector('.ML__base').innerText.includes(to)),to);
+    return checkPackageHistory(page,source,source.replace(from+'&',to+'&'));
+  }
   const target=fields.first();
   const change={braket:['a','c'],faktor:['A','D'],scalerel:['X','Z'],accents:['X','Y']}[sample.name];
   if(!sample.combined&&change){
@@ -470,6 +489,108 @@ async function checkFormula(page,sample,source){
   await page.keyboard.insertText('+q');
   await page.waitForFunction(()=>document.querySelector('.math-inline')?.dataset.latex.endsWith('+q'));
   await checkPackageHistory(page,source,source.replace(/\$[^$]+\$/,value=>value.slice(0,-1)+'+q$'));
+}
+
+async function markerPoint(marker){
+  return marker.evaluate(el=>{
+    const r=el.getBoundingClientRect(),style=getComputedStyle(el,'::before');
+    return {x:r.left+parseFloat(style.left)+parseFloat(style.width)/2,
+      y:r.bottom-parseFloat(style.bottom)-parseFloat(style.height)/2};
+  });
+}
+
+async function checkPrint(page,sample,source){
+  const editor=page.locator('.document-page .ProseMirror');
+  const para=editor.locator('p').filter({hasText:sample.lead}).first();
+  const preview=async()=>{
+    const indexed=['makeidx','imakeidx','index'].includes(sample.name);
+    if(indexed){
+      const marker=editor.locator('[data-index-view]');
+      assert.equal(await marker.getAttribute('aria-label'),
+        sample.body.match(/\\index(?:\[[^\]]+\])?\{[^{}]+\}/)[0]);
+      assert.equal(await marker.innerText(),'');
+    }
+    if(!sample.output)return;
+    if(sample.name==='glossaries'){
+      const list=editor.locator('[data-glossary-list-view=glossaries]');
+      assert.equal(await list.getAttribute('data-glossary-list-source'),sample.output);
+      assert.equal(await list.locator('dt').innerText(),'sample');
+      assert.equal(await list.locator('dd').innerText(),'an example.');
+      assert.equal(await editor.locator('[data-glossary-view=sample]').innerText(),'sample');
+      return;
+    }
+    const raw=editor.locator('[data-raw]').filter({hasNot:page.locator('p')}).first();
+    assert.equal(JSON.parse(await raw.getAttribute('data-raw-source')).trim(),sample.output);
+    if(indexed){
+      assert.equal(await raw.getAttribute('data-package-preview'),'index');
+      const name={index:'People',makeidx:'Index',imakeidx:'Terms'}[sample.name];
+      assert.equal(await raw.locator('.package-title').innerText(),name);
+      assert.equal(await raw.locator('.package-shifted').innerText(),sample.combined?sample.name==='index'?'Ada':'Alpha':'sample');
+    }
+    if(sample.name==='nomencl'){
+      assert.equal(await raw.getAttribute('data-package-preview'),'nomenclature');
+      assert.equal((await raw.locator('.package-shifted').innerText()).replace(/\s/g,''),sample.combined?'xPosition':'LLength');
+    }
+  };
+  await preview();
+  if(sample.name==='makeidx'&&!sample.combined){
+    const marker=editor.locator('[data-index-view]');
+    const point=await markerPoint(marker);
+    await page.mouse.click(point.x,point.y);
+    assert.ok(await marker.evaluate(el=>el.classList.contains('ProseMirror-selectednode')));
+    await page.keyboard.press('Delete');
+    assert.equal(await marker.count(),0);
+    assert.equal(await editor.locator('[data-package-preview=index]').count(),0);
+    await checkPackageHistory(page,source,source.replace('\\index{sample}',''));
+    await open(page,'restore-index.tex',source);
+    await preview();
+  }
+  await para.click();
+  await page.keyboard.press(process.platform==='darwin'?'Meta+ArrowLeft':'Home');
+  await page.keyboard.insertText('Added ');
+  // An explicit space before a glossary atom has no right text neighbour.
+  const prefix=sample.body.startsWith('\\gls')?'Added\\space{}':'Added ';
+  const changed=source.replace(sample.body,prefix+sample.body);
+  await checkPackageHistory(page,source,changed);
+  if(sample.combined){
+    const after=editor.locator('p').filter({hasText:'After.'}).first();
+    await after.click();
+    await page.keyboard.press(process.platform==='darwin'?'Meta+ArrowRight':'End');
+    await page.keyboard.insertText(' More.');
+    await checkPackageHistory(page,changed,changed.replace('After.','After. More.'));
+  }
+  await preview();
+}
+
+async function checkFlagFallback(page){
+  const source=['\\documentclass{article}','\\usepackage{etoolbox}','\\newtoggle{draft}\\toggletrue{draft}',
+    '\\begin{document}','\\togglefalse{draft}','','\\iftoggle{draft}{Draft}{Final}','','Tail.','\\end{document}',''].join('\n');
+  await open(page,'changed-flag.tex',source);
+  const owner=page.locator('.ProseMirror [data-raw]').filter({hasText:'\\iftoggle'}).first();
+  await owner.click({button:'right'});
+  assert.equal(await page.locator('[data-command=edit-package-content]:visible').count(),0);
+  await page.locator('[data-command=edit-block-inline]:visible').click();
+  assert.equal(await owner.locator('.inline-block-source .cm-content').innerText(),'\\iftoggle{draft}{Draft}{Final}');
+  await page.keyboard.press('Escape');
+  await checkSource(page,source);
+}
+
+async function checkPrintChapter(page){
+  const main=['\\documentclass{article}','\\RequirePackage{makeidx} % keep','\\makeindex',
+    '\\begin{document}','Root.','','\\input{chapter}','','\\end{document}',''].join('\r\n');
+  const chapter='Before\\index{Amber}.\\printindex After.\r\n';
+  const files={'main.tex':main,'chapter.tex':chapter};
+  await openTestProject(page,files);
+  const region=page.locator('[data-file-path="chapter.tex"]');
+  const para=region.locator('p').filter({hasText:'Before'});
+  await para.click();
+  await page.keyboard.press(process.platform==='darwin'?'Meta+ArrowLeft':'Home');
+  await page.keyboard.insertText('New ');
+  await page.keyboard.press('ControlOrMeta+z');
+  assert.equal(await para.innerText(),'Before.');
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  assert.equal(await para.innerText(),'New Before.');
+  await verifySavedProject(page,{...files,'chapter.tex':'New '+chapter});
 }
 
 async function check(page,sample,documentFor,audit){
@@ -510,13 +631,143 @@ async function check(page,sample,documentFor,audit){
   await open(page,'copy-'+sample.name+'.tex',saved);
   await wait(true);
   await checkSource(page,expected);
+  if(sample.lead)return checkPrint(page,sample,expected);
+  if(sample.marker){
+    const p=page.locator('.ProseMirror p').filter({hasText:sample.word}).first();
+    const marker=p.locator('[data-raw-inline]');
+    const command=sample.body.match(/\\[A-Za-z]+(?:\{[^{}]+\})+/)[0];
+    assert.equal(await marker.innerText(),'');
+    assert.equal(await marker.getAttribute('aria-label'),command);
+    if(sample.name==='hanging'){
+      const [indent,lines]=await p.evaluate(p=>{
+        const r=new Range();
+        r.selectNodeContents(p);
+        const rects=[...r.getClientRects()].filter(r=>r.width>10);
+        const first=rects[0],next=rects.find(r=>r.top>first.top+first.height*.6);
+        const style=getComputedStyle(p);
+        const em=parseFloat(style.fontSize);
+        return [parseFloat(style.textIndent)/em,next&&(next.left-first.left)/em];
+      });
+      assert.ok(Math.abs(indent+(sample.combined?3:2))<.05,String(indent));
+      if(sample.combined)assert.ok(Math.abs(lines-3)<.2,String(lines));
+    }
+    const point=await p.evaluate(p=>{
+      const r=new Range();
+      r.selectNodeContents(p);
+      const {right,top,height}=[...r.getClientRects()].filter(rect=>rect.width>10).at(-1);
+      return {x:right-1,y:top+height/2};
+    });
+    await page.mouse.click(point.x,point.y);
+    await page.keyboard.press(process.platform==='darwin'?'Meta+ArrowRight':'End');
+    await page.keyboard.insertText('!');
+    const changed=expected.replace(sample.body,sample.body+'!');
+    await checkPackageHistory(page,expected,changed);
+    if(sample.combined){
+      const hanging=sample.name==='hanging';
+      const point=await markerPoint(hanging?marker:marker.locator('.index-write'));
+      await page.mouse.dblclick(point.x,point.y);
+      const dialog=page.locator('dialog#macro-arguments[open]');
+      const field=dialog.getByLabel(hanging?'Indent':'Label',{exact:true});
+      const [from,to]=hanging?['3em','2em']:['sample:2','sample:3'];
+      assert.equal(await field.inputValue(),from);
+      await field.fill(to);
+      await dialog.locator('button[type=submit]').click();
+      await dialog.waitFor({state:'hidden'});
+      await checkPackageHistory(page,changed,changed.replace(from,to));
+      assert.equal(await marker.getAttribute('aria-label'),command.replace(from,to));
+    }
+    if(sample.name==='hanging'&&!sample.combined){
+      await p.click();
+      // Zero-width atoms share their x coordinate with the following text.
+      await marker.evaluate(el=>getSelection().collapse(el.parentNode,[...el.parentNode.childNodes].indexOf(el)));
+      await page.keyboard.insertText('Start');
+      await checkSource(page,changed.replace(command,'Start'+command));
+      assert.equal(await marker.innerText(),command);
+      await p.click();
+      await page.keyboard.press('ControlOrMeta+z');
+      assert.equal(await marker.innerText(),'');
+      await checkSource(page,changed);
+    }
+    return;
+  }
+  if(sample.abbreviation||sample.name==='fancyref'){
+    const acronym=sample.name==='acronym';
+    if(acronym){
+      const list=page.locator('[data-acronym-list-view=acronym]');
+      assert.equal(await list.locator('dt').innerText(),'API');
+      assert.equal(await list.locator('dd').innerText(),'application programming interface');
+    }
+    const fancy=sample.name==='fancyref';
+    const entries=page.locator(fancy?'.ref-node[data-ref-view]':acronym?'[data-acronym-view]':'[data-glossary-view=api]');
+    const long='application programming interface (API)';
+    const displays=fancy?(sample.combined?['(Section\u00a02)','(section\u00a01)']:['section\u00a01']):
+      !sample.combined?[long]:acronym?[long,'API']:[long,'API','',long];
+    assert.deepEqual(await entries.allTextContents(),displays);
+    // End targets a visual line. The expanded first use may wrap.
+    const end=await entries.last().evaluate(node=>{
+      const text=node.parentElement.lastChild;
+      const range=new Range();
+      range.setStart(text,text.length-1);
+      range.setEnd(text,text.length);
+      const r=range.getBoundingClientRect();
+      return {x:r.right-0.25,y:r.top+r.height/2};
+    });
+    await page.mouse.click(end.x,end.y);
+    await page.keyboard.insertText(' More.');
+    await checkPackageHistory(page,expected,expected.replace(sample.body,sample.body+' More.'));
+    assert.deepEqual(await entries.allTextContents(),displays);
+    return;
+  }
+  if(sample.structure){
+    const owner=page.locator('.ProseMirror [data-package-preview="'+sample.structure+'"]').first();
+    await owner.waitFor();
+    if(sample.structure==='equation'){
+      const ink=await owner.locator('math-field').evaluate(field=>({
+        expanded:field.getValue('latex-expanded'),errors:field.errors,
+        text:field.shadowRoot.querySelector('.ML__base')?.innerText,
+      }));
+      assert.deepEqual(ink.errors,[]);
+      assert.ok(ink.text?.trim());
+      if(sample.name==='amscd'){
+        assert.equal(ink.expanded.split('\\longrightarrow').length,sample.combined?3:2);
+        assert.equal(ink.expanded.split('\\downarrow').length,sample.combined?3:1);
+      }
+      const labels={empheq:sample.combined?2:0,mathenv:1,autobreak:1,amscd:0};
+      assert.equal(await owner.locator('.package-number').count(),labels[sample.name]);
+    }else assert.ok((await owner.innerText()).includes(sample.from));
+    await changeContent(page,owner,sample.from,sample.to);
+    await checkPackageHistory(page,expected,expected.replace(sample.body,sample.edited));
+    await owner.waitFor();
+    return;
+  }
   if(sample.formula)return checkFormula(page,sample,expected);
   if(sample.label){
     const {from,to,label}=sample;
     const body=page.locator('.ProseMirror').first();
     const content=await body.innerText();
     assert.ok(content.includes(label)&&!content.includes('\\'),content);
-    if(!sample.combined)return;
+    if(sample.name==='xcolor'){
+      const frame=body.locator('[data-latex-style]').filter({hasText:'Z'}).first();
+      assert.deepEqual(await frame.evaluate(el=>{
+        const css=getComputedStyle(el);
+        return [css.borderTopColor,css.backgroundColor];
+      }),['rgb(255, 0, 0)','rgb(128, 128, 128)']);
+      if(!sample.combined)return;
+      await frame.click();
+      await frame.evaluate(el=>getSelection().setBaseAndExtent(el.firstChild,0,el.firstChild,1));
+      await page.keyboard.insertText(to);
+      await checkPackageHistory(page,expected,expected.replace('{Z}','{T}'));
+      assert.equal(await body.locator('[data-latex-style]').first().innerText(),'T');
+      return;
+    }
+    if(!sample.combined||sample.name==='dingbat')return;
+    if(sample.name==='xspace'){
+      const line=body.locator('p').filter({hasText:'again.'});
+      await line.click();
+      await page.keyboard.press('End');
+      await page.keyboard.insertText(' More.');
+      return checkPackageHistory(page,expected,expected.replace('again.','again. More.'));
+    }
     if(sample.name==='babel'){
       await changeContent(page,body.locator('[data-package-preview=literal]'),from,to);
     }else{
@@ -529,7 +780,7 @@ async function check(page,sample,documentFor,audit){
       await dialog.waitFor({state:'hidden'});
     }
     await checkPackageHistory(page,expected,expected.replace('{'+from+'}','{'+to+'}'));
-    const after={csquotes:'“Other ‘phrase’.”',pifont:'✔ and ✗'}[sample.name]||label.replace(from,to);
+    const after={csquotes:'“Other ‘phrase’.”',pifont:'✔ and ✗',bbold:'ℝℕ and ℕ',ifsym:'⚄☎☁'}[sample.name]||label.replace(from,to);
     assert.ok((await body.innerText()).includes(after),after);
     return;
   }
@@ -571,7 +822,9 @@ async function check(page,sample,documentFor,audit){
   if(boxes)args.shift();
   const formulas=args[0]==='--formulas';
   if(formulas)args.shift();
-  const cases=formulas?(await import('./fixtures/package-formulas.mjs')).formulaExamples:boxes?(await import('./fixtures/package-views.mjs')).viewExamples:audit?(await import('./fixtures/package-challenges.mjs')).challenges:specimens;
+  const prints=args[0]==='--prints';
+  if(prints)args.shift();
+  const cases=prints?(await import('./fixtures/package-print.mjs')).printExamples:formulas?(await import('./fixtures/package-formulas.mjs')).formulaExamples:boxes?(await import('./fixtures/package-views.mjs')).viewExamples:audit?(await import('./fixtures/package-challenges.mjs')).challenges:specimens;
   const selected=cases.filter(p=>!args.length||args.includes(p.name));
   if(audit&&selected.some(p=>p.name==='minted'))selected.push((await import('./fixtures/package-challenges.mjs')).frozenMinted);
   assert.ok(selected.length,'No matching package specimens');
@@ -593,7 +846,7 @@ async function check(page,sample,documentFor,audit){
       await checkSettings(page,specimens);
       await checkArguments(page);
       for(const sample of selected){
-        console.log(engine,sample.name,boxes||formulas?(sample.combined?'combined':'plain'):'');
+        console.log(engine,sample.name,prints||boxes||formulas?(sample.combined?'combined':'plain'):'');
         try{await check(page,sample,documentFor,audit);}
         catch(error){
           console.error('FAIL',engine,sample.name,error);
@@ -601,6 +854,8 @@ async function check(page,sample,documentFor,audit){
           await page.reload();
         }
       }
+      if(boxes&&selected.some(p=>p.name==='etoolbox'))await checkFlagFallback(page);
+      if(prints&&selected.some(p=>p.name==='makeidx'))await checkPrintChapter(page);
       if(formulas&&selected.some(p=>p.name==='faktor'))await checkFormulaChapter(page);
       if(audit&&selected.some(p=>p.name==='forest'))await checkChapter(page);
       assert.deepEqual(errors,[]);

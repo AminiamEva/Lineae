@@ -1,6 +1,7 @@
-import {boxExamples,physicsExamples,proseExamples} from './fixtures/package-views.mjs';
+import {colorContext} from '../apps/web/latex/colors.mjs';
+import {boxExamples,physicsExamples,proseExamples,structureExamples} from './fixtures/package-views.mjs';
 import {packagePreview,packageContent} from '../apps/web/latex/package-preview.mjs';
-import {projectTextPreview,rowCountFile} from '../apps/web/latex/package-literals.mjs';
+import {hangingIndent,projectTextPreview,rowCountFile} from '../apps/web/latex/package-literals.mjs';
 import {importBlocks} from '../apps/web/latex/blocks.mjs';
 import {serialize} from '../apps/web/src/editor/latex-codec.js';
 import {importEditorBlocks,sourceProjection,richSourceChanges} from '../apps/web/src/editor/source-sync.js';
@@ -18,6 +19,14 @@ import {nativeAttachedSnapshot} from '../apps/web/src/typesetting/rtex/project-s
 import {projectDependencies} from '../apps/web/src/project/resource-references.mjs';
 import {challenges} from './fixtures/package-challenges.mjs';
 import {specimens,attachments,documentFor} from './fixtures/package-extension.mjs';
+
+test('only literal single-line exceptions map to a paragraph hanging indent',()=>{
+  assert.equal(hangingIndent('\\hangpara{2em}{1}'),'2em');
+  assert.equal(hangingIndent('\\hangpara{3bp}{1}'),'3pt');
+  for(const args of ['{3em}{2}','{-2em}{1}','{2em}{-1}','{\\parindent}{1}',
+    '{1em;display:none}{1}','{3em}{1}extra','{201pt}{1}'])
+    assert.ok(!hangingIndent('\\hangpara'+args),args);
+});
 
 const previewKinds={
   mathtools:'pair',empheq:'equation',geometry:'geometry',fontspec:'font',graphicx:'rotate',
@@ -408,6 +417,39 @@ test('balanced font previews, accents and commented math protect just their own 
   }
 });
 
+test('structured package objects keep local fields and reject unknown rows',()=>{
+  for(const sample of structureExamples)for(const engine of ['xelatex','lualatex'])for(const project of [false,true]){
+    const {source}=documentFor(sample,project);
+    const options=optionsFor(parseDocument(source).start,engine);
+    const [node]=importEditorBlocks(sample.body,options);
+    assert.equal(node.type,'raw');
+    const view=node.attrs.packagePreview;
+    assert.equal(view?.kind,sample.structure,sample.name);
+    const {call,revise}=packageContent(sample.body,view,options);
+    const slots=call.slots.map(s=>s.value===sample.from?{...s,value:sample.to}:s);
+    assert.equal(revise(slots),sample.edited);
+    assert.equal(revise(slots.map(s=>({...s,value:'\\unknown{a}'}))),null);
+    assert.equal(serialize({type:'doc',content:[node]}).trim(),sample.body);
+    assert.equal(packagePreview(sample.body,optionsFor('\\documentclass{article}',engine)),undefined);
+  }
+});
+
+test('symbol previews require actual options, unmodified commands and literal values',()=>{
+  const plain=staticMacroCommands('\\usepackage{ifsym}');
+  for(const name of ['Cube','Cloud','Telephone'])assert.equal(plain.has(name),false);
+  const misc=staticMacroCommands('\\usepackage[misc]{ifsym}');
+  assert.ok(misc.has('Cube')&&misc.has('Telephone')&&!misc.has('Cloud'));
+  const cube=misc.get('Cube');
+  for(const value of ['0','7','\\count0'])
+    assert.equal(packageCommandLabel(cube,commandArguments('\\Cube{'+value+'}',cube)),null);
+  const local=staticMacroCommands('\\usepackage[misc]{ifsym}\\renewcommand{\\Telephone}{Local}');
+  assert.equal(local.get('Telephone').body,'Local');
+  const exceptions=staticMacroCommands('\\usepackage{xspace}\\xspaceaddexceptions{a}');
+  assert.equal(exceptions.has('xspace'),false);
+  const custom=staticMacroCommands('\\usepackage{dingbat,amssymb}');
+  assert.notEqual(custom.get('checkmark')?.package,'dingbat');
+});
+
 test('English text, quotations, prices and symbols retain the exact authored forms',()=>{
   for(const sample of proseExamples)for(const engine of ['xelatex','lualatex'])for(const project of [false,true]){
     const {source}=documentFor(sample,project);
@@ -520,7 +562,7 @@ test('literal conditionals, language scopes and dictionary entries respect their
 const viewPackages=new Set('endnotes tablefootnote datetime refcount totcount zref-savepos contour menukeys ruby scalefnt letterspace hanging tabto trimclip collectbox afterpage everypage pagecolor dirtree pgf pgfkeys keyval tikz-3dplot pgfplotstable import moreverb subfig subfigure floatrow topcapt bicaption supertabular blkarray tasks xsim thmbox ocgx2 forest bussproofs textpos preview typearea scrextend footnote footnotehyper hypcap aliascnt chngcntr newfloat'.split(' '));
 function optionsFor(start,engine){
   const env=loadEnvironmentDefinitions(start,{engine});
-  return {engine,environmentDefinitions:env,macroCommands:staticMacroCommands(start,env)};
+  return {engine,environmentDefinitions:env,colors:colorContext(start,env.packages),macroCommands:staticMacroCommands(start,env)};
 }
 function rawNodes(nodes){
   return nodes.flatMap(node=>node.type==='raw'?[node]:rawNodes(node.content??[]));

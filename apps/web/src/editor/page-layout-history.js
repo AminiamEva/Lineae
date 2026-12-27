@@ -14,20 +14,22 @@ export function mergePageLayout(current, patch) {
   updated.margin = values.every(value => value === values[0]) ? values[0] : 'custom';
   return updated;
 }
-export function changePageLayout({editor,sourceView,current,preamble,patch}) {
-  if (!sourceView.hidden) sourceView.flush();
-  const baseline = sourceView.hidden ? current : readPageSetup(parseDocument(sourceView.value,{fragment:true})?.start ?? '');
-  if (editor.state.doc.attrs.layoutPreamble === null) {
-    editor.view.dispatch(editor.state.tr.setDocAttribute('layoutPreamble',preamble).setMeta('addToHistory',false));
-  }
-  const updated = mergePageLayout(baseline,patch);
-  if (sourceView.hidden) {
-    const nextPreamble = writePageSetup(preamble,updated);
-    editor.view.dispatch(closeHistory(editor.state.tr).setDocAttribute('layoutPreamble',nextPreamble));
-  } else {
-    const before = sourceView.value;
-    const changes = textPatch(before,writePageSetup(before,updated));
-    if (changes.length) sourceView.applyChanges(changes);
+export function changePageLayout({editor,sourceView,current,preamble,patch,engine}) {
+  const rich=sourceView.hidden;
+  if(rich?editor.view.composing:sourceView.composing)return current;
+  if(!rich)sourceView.flush();
+  const before=rich?preamble:parseDocument(sourceView.value,{fragment:true})?.start;
+  if(!before)return current;
+  const baseline=rich?current:readPageSetup(before,engine);
+  const updated=mergePageLayout(baseline,patch);
+  const after=writePageSetup(before,updated,engine);
+  if(after===before)return baseline;
+  if(rich){
+    if(editor.state.doc.attrs.layoutPreamble===null)
+      editor.view.dispatch(editor.state.tr.setDocAttribute('layoutPreamble',before).setMeta('addToHistory',false));
+    editor.view.dispatch(closeHistory(editor.state.tr).setDocAttribute('layoutPreamble',after));
+  }else{
+    sourceView.applyChanges(textPatch(before,after));
     sourceView.flush();
   }
   return updated;

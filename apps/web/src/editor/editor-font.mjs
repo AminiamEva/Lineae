@@ -27,9 +27,11 @@ export function wheelFontStep() {
 }
 
 export function installFontWheel(container, change, signal) {
-  const step = wheelFontStep();
+  let step = wheelFontStep();
+  const reset=()=>{step=wheelFontStep();};
+  container.addEventListener('pointerleave',reset,{signal});
   container.addEventListener('wheel', event => {
-    if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+    if (event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey) return reset();
     event.preventDefault();
     event.stopPropagation();
     const amount = step(event);

@@ -457,46 +457,27 @@
   var carousel = document.getElementById("heroCarousel");
   if (carousel) {
     var carouselTrack = carousel.querySelector(".carousel-track");
-    var carouselSlides = carouselTrack.children;
-    var carouselTimer = 0;
+    var previous = carousel.querySelector('[data-carousel="prev"]');
+    var next = carousel.querySelector('[data-carousel="next"]');
 
-    var stopCarousel = function () {
-      clearInterval(carouselTimer);
-      carouselTimer = 0;
-    };
-
-    var stepCarousel = function (direction) {
-      var width = carouselTrack.clientWidth;
-      var current = Math.round(carouselTrack.scrollLeft / width);
-      var target = (current + direction + carouselSlides.length) % carouselSlides.length;
-      var wraps = direction > 0 ? target < current : target > current;
-      carouselTrack.scrollTo({
-        left: target * width,
-        behavior: wraps || reducedMotion ? "auto" : "smooth",
-      });
-    };
-
-    var startCarousel = function () {
-      stopCarousel();
-      if (reducedMotion || !carouselSlides.length) return;
-      carouselTimer = setInterval(function () {
-        if (!document.hidden) stepCarousel(1);
-      }, 18000);
-    };
+    function updateArrows() {
+      previous.disabled = carouselTrack.scrollTop <= 1;
+      next.disabled = carouselTrack.scrollTop + carouselTrack.clientHeight >= carouselTrack.scrollHeight - 1;
+    }
 
     carousel.querySelectorAll("[data-carousel]").forEach(function (button) {
       button.addEventListener("click", function () {
-        stepCarousel(button.dataset.carousel === "next" ? 1 : -1);
-        startCarousel();
+        var height = carouselTrack.firstElementChild.getBoundingClientRect().height;
+        var index = Math.round(carouselTrack.scrollTop / height);
+        carouselTrack.scrollTo({
+          top: (index + (button === next ? 1 : -1)) * height,
+          behavior: reducedMotion ? "auto" : "smooth",
+        });
       });
     });
-    carousel.addEventListener("pointerenter", stopCarousel);
-    carousel.addEventListener("pointerleave", startCarousel);
-    carousel.addEventListener("focusin", stopCarousel);
-    carousel.addEventListener("focusout", function (event) {
-      if (!carousel.contains(event.relatedTarget)) startCarousel();
-    });
-    startCarousel();
+    carouselTrack.addEventListener("scroll", updateArrows);
+    new ResizeObserver(updateArrows).observe(carouselTrack);
+    updateArrows();
   }
 
   /* ================= copy build commands ================= */

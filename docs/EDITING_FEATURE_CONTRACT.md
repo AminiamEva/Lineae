@@ -643,6 +643,10 @@ therefore places its table on page 2 in Lua and page 3 in Xe.
 - Project recents remember the directory handle and re-open the project with its
   assets; a recent project row is distinguished from a recent `.tex` row.
 
+- An asynchronous image insertion or replacement belongs to the project,
+  document and target that initiated it. Switching documents or deleting
+  the target while bytes are being saved must leave the new selection alone.
+
 ### 6.5 Project file previews
 
 - The file tree displays common images and paginates PDFs in the workspace.
@@ -678,7 +682,10 @@ Static preamble `\newcommand`, `\renewcommand`, `\providecommand` and simple
 `\def` calls in prose can show read-only text and formatting. Braced
 arguments, a LaTeX optional first argument and nested calls share one source
 atom. Double-click to edit arguments. Undo and save preserve the original
-call spelling. Unsupported replacements, delimited parameters and calls
+call spelling. Adjacent arguments and literal letters cannot extend a
+substituted control word. A later static preamble `\let\name\relax` keeps
+the call in source with no printed text. Other unverified copies suppress
+the earlier preview and its argument signature. Unsupported replacements, delimited parameters and calls
 exceeding the inline depth, 128 calls or 16,384 UTF-16 units of expansion
 work fall back to source. This preview does not execute body definitions.
 
@@ -865,6 +872,23 @@ Controls:
   only the selected argument. Applying unchanged fields preserves their original
   line endings, including CRLF inside a comment. Default SI previews group
   digits and apply each `\per` to the next unit with its prefix and power.
+- In a mathtools display, edit an entry in a literal `dcases` environment,
+  then check that Source still contains both `dcases` delimiters. Retain the
+  alignment marker in a boxed equality. In an AMS alignment preserve
+  `\intertext`, fraction arguments (including empty ones), tags and limits
+  while editing another cell. The field uses compact inter-row text and
+  approximate operator spacing. The native PDF controls final layout.
+- A literal mathtext declaration for an ASCII letter in the T1 operators
+  font can display that letter in text and math. Other executable mathtext
+  constructs retain the existing fallback.
+- A literal CD square, simple spliteqn, single-line autobreak inside align,
+  empheq alignment, xltabular grid or contract clause retains its Raw source
+  owner. Edit content changes just the chosen literal field. Keep delimiters,
+  numbering, row separators, header commands, width and sibling cells on
+  undo, redo and reopen. No independent history or editable preview is used.
+- Default glossaries-extra abbreviations share the glossary usage state.
+  Verify the first expansion, a short use and the full expansion after
+  `\glsreset`. Unsupported styles must not acquire a default expansion.
 - Unverified scientific display environments such as `mathenv` and
   `autobreak` stay Raw; executable or diagnostic packages such as `mathtext`,
   `mathe` and `pbsifont` retain their executable semantics as source-faithful
@@ -938,11 +962,40 @@ Controls:
   the printed glyph.
 - `toc`/`tableofcontents` inserts or removes the contents marker/command.
 - `Outline` shows the document outline panel; heading navigation is read-only
-  with respect to source.
+  with respect to source. Interleave project files and headings in document
+  order. A handled navigation request owns the scroll. Rebuilding the list
+  preserves keyboard focus on the same file or heading when available.
+- Project search checks the project, file, query and source again before
+  revealing a hit. Only the latest active request may move the selection.
+- A citation rename changes static keys in recognized argument positions.
+  Keep volume numbers, notes, comments, literal examples and unknown command
+  arguments intact. Preserve field spelling and separators in unaffected
+  parts of a parsed bibliography entry.
 - Index/acronym/glossary commands are recognized by the parser and remain
   editable/raw according to their adapters; they must not be silently converted
   into plain text. Respect first-use state, comment boundaries and the active
   document range. Unsupported filters must not reset or index every term.
+  Plain `\fref[plain]{…}` and `\Fref[plain]{…}` use the label prefix and
+  current number. Preserve the format, comments and spacing on key edits.
+  A supported `\begin{acronym}` list may end directly before its first use.
+  Keep the following paragraph editable without inserting a blank line or
+  changing the list when saving, undoing or redoing a prose edit.
+- A top-level print command for a bibliography, index, nomenclature or
+  local no-index glossary owns its arguments, including comments between
+  arguments. Keep adjacent text independently editable, even without a
+  blank line. Do not split commands inside arguments or literal code.
+- For literal index entries, select the marker and delete it. Refresh the
+  corresponding list and restore the entry and its spelling on undo.
+  Index and nomenclature previews omit page numbers. A local no-index
+  glossary lists used entries only. Generated bibliographies stay in source.
+- Select a literal `\zsavepos` marker or edit the text beside it without
+  printing the command. A leading `\hangpara{2em}{1}` indents continuation
+  lines. Type before the marker to restore its source and remove the indent.
+  Undo restores both the marker and the hanging indent.
+- In a standalone, statically resolved etoolbox conditional, **Edit Contents**
+  changes the visible branch only. Retain the opposite branch and original
+  switch declarations. Unknown assignments and earlier opaque instructions
+  require source access.
 - Theorem title edits target a single complete environment. Preserve source
   comments and keep unsafe titles available through Source.
 - `\input`/`\include` open a project include request; `importconfig`/
@@ -1053,6 +1106,14 @@ Controls:
   options. When physics and siunitx both supply `\qty`, do not infer
   a quantity signature. Local command definitions take precedence.
 
+- In an xcolor frame with separate colour models, select all of its
+  single text run, replace it by typing, undo, redo, save and reopen.
+  Both colours and the authored options must survive. Collapsed carets
+  outside the span must not inherit its mark. Existing composition and
+  command input handlers retain precedence.
+- With ifsym's misc option, change the argument of `\Cube{3}` to 5.
+  The displayed die and the source must agree after undo, redo and reopen.
+  Unloaded options and local definitions take precedence over symbol previews.
 - Objects → Arguments lists literal calls with known signatures, including
   those inside equations. For a paired delimiter defined with
   `\DeclarePairedDelimiter` or its X and XPP variants, keep all declared
@@ -1586,6 +1647,19 @@ active.
 
 ## 13. History, undo/redo and source mode
 
+- Complete delayed clipboard actions only if their original editing surface,
+  document and selection still own the operation. A rejected cut leaves the
+  source intact. Plain text pasted in a code block keeps literal newlines.
+- Wrapping multiple source selections preserves their directions and main
+  range in one CodeMirror transaction. Preserve untouched line endings and
+  keep CRLF and Unicode surrogate pairs intact at patch boundaries.
+- Project saves must not clear edits made while a write is outstanding.
+  Recovery and include operations must check the owning path and revision
+  before replacing content.
+- In the TikZ editor, undo and redo restore component properties, groups and
+  wire connections together. Export must reflect the restored drawing and
+  must not recreate terminals belonging to removed components.
+
 - Indent on save leaves captured verbatim bytes, embedded project files and
   drafts after the document end unchanged. If dynamic capture rules make
   indentation uncertain, keep the original source.
@@ -1715,8 +1789,8 @@ Useful existing suites (run with the working tree's Node/Playwright/TeX setup):
   Raw; `fancyvrb-ex`/display examples are literal and not active definitions.
   Literal/algorithm line-box rendering in the browser is verified against
   XeLaTeX PDF where available and is not a full TeX line-breaking engine.
-- 3F unverified scientific formulas and display environments remain Raw
-  source, and executable/diagnostic packages (`mathtext`, `mathe`, `pbsifont`)
+- 3F unverified scientific formulas and display environments retain Raw
+  source. Only the literal structures listed above receive previews, and executable/diagnostic packages (`mathtext`, `mathe`, `pbsifont`)
   retain source-faithful semantics. The tested formula subset above also
   supports inline editing alongside alphabet and numeric projections.
 - MathLive is not a complete TeX math parser. Commands without a verified

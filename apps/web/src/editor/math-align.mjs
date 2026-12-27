@@ -1,3 +1,4 @@
+import {minimalChange} from './source-eol.mjs';
 import {mathDocumentSource} from '../../latex/math-environments.mjs';
 
 // MathLive serializes an edited formula in canonical form. When only part of a
@@ -77,12 +78,7 @@ function mappedOffset(source, normalized, map, offset, prefer, beforeAnnotations
   return left ?? right;
 }
 
-export function minimalChange(original, next) {
-  let a = 0, b = original.length, c = next.length;
-  while (a < b && a < c && original[a] === next[a]) a++;
-  while (b > a && c > a && original[b - 1] === next[c - 1]) { b--; c--; }
-  return [{from: a, to: b, insert: next.slice(a, c)}];
-}
+export {minimalChange};
 
 export function mathSourceComments(source) {
   return [...source.matchAll(/\\[\s\S]|%[^\r\n]*(?:\r\n|\r|\n|$)/g)]

@@ -39,6 +39,73 @@ export function extensionFloats(source,{env,has,owns,literal,field}){
      match.slice(1).every(literal))return {...view,center:true,text:read(1),caption:read(2,caption)};
 }
 
+// Only canonical, balanced rows are projected. Every field points into the
+// original block. Editing a field re-runs this grammar before committing.
+export function extensionDisplay(source,{has,env,field,literal}){
+  let m;
+  const stock=name=>has(name)&&env.packages.some(p=>p.name===name&&!p.options.length);
+  const equation=(latex,numbers=1,framed=false)=>({kind:'equation',latex,numbered:numbers>0,numbers,framed});
+  if(stock('amscd')&&!env.definitions.has('CD')&&
+    (m=/^\\\[\s*\\begin\{CD\}\s*([A-Za-z0-9]+)\s*@>>>\s*([A-Za-z0-9]+)(?:\s*\\\\\s*@VVV\s+@VVV\s*\\\\\s*([A-Za-z0-9]+)\s*@>>>\s*([A-Za-z0-9]+))?\s*\\end\{CD\}\s*\\\]$/d.exec(source))){
+    let cells=field(m,1)+'&\\longrightarrow&'+field(m,2);
+    if(m[3])cells+='\\\\\\downarrow&&\\downarrow\\\\'+field(m,3)+'&\\longrightarrow&'+field(m,4);
+    return equation('\\begin{matrix}'+cells+'\\end{matrix}',0);
+  }
+  if(stock('autobreak')&&!env.definitions.has('autobreak')&&
+    (m=/^\\begin\{align(\*?)\}\s*\\begin\{autobreak\}\s*((?:\\sum_\{[a-z]=\d+\}\^\{[a-z0-9]+\} *)?[A-Za-z0-9][a-zA-Z0-9 +.=_^\-]*)\s*\\end\{autobreak\}\s*\\end\{align\1\}$/d.exec(source))){
+    if(/[_^](?![a-zA-Z0-9])/.test(m[2].replace(/^\\sum_\{[^}]+\}\^\{[^}]+\}/,'')))return;
+    return equation(field(m,2),m[1]?0:1);
+  }
+  if(stock('mathenv')&&(m=/^\\begin\{spliteqn\}\s*(.+?)\s*\\end\{spliteqn\}$/ds.exec(source))||
+     stock('empheq')&&(m=/^\\begin\{empheq\}(?:\[box=\\fbox\])?\{align\*?\}\s*(.+?)\s*\\end\{empheq\}$/ds.exec(source))){
+    const aligned=source.startsWith('\\begin{empheq}');
+    const [from,to]=m.indices[1],rows=[];
+    const row=/\s*([A-Za-z0-9+ .()=,&-]+?)\s*(?:\\\\|(?=\\end\{))/dy;
+    row.lastIndex=from;
+    while(row.lastIndex<to){
+      const entry=row.exec(source);
+      if(!entry||rows.length>=30||entry[1].split('&').length!==(aligned?2:1))return;
+      rows.push(field(entry,1,['公式行','Equation row']));
+    }
+    if(!rows.length)return;
+    const name=aligned?'aligned':'gathered';
+    const count=aligned?(source.includes('{align*}')?0:rows.length):1;
+    return equation('\\begin{'+name+'}'+rows.join('\\\\')+'\\end{'+name+'}',count,source.includes('[box=\\fbox]'));
+  }
+  if(stock('xltabular')&&(m=/^\\begin\{xltabular\}\{(1|0?\.\d+)?\\linewidth\}\{([Xlcr]{1,12})\}\s*([\s\S]+?)\s*\\end\{xltabular\}$/d.exec(source))){
+    const width=Number(m[1]||1),columns=m[2];
+    if(!columns.includes('X')||width<=0||width>1)return;
+    const rows=[],cell=/\s*([^\\&]+?)\s*(&|\\\\|(?=\\end\{))/dy;
+    const [from,to]=m.indices[3];
+    let head=false;
+    cell.lastIndex=from;
+    while(cell.lastIndex<to){
+      if(rows.length>=50)return;
+      const row=[];
+      for(let i=0;i<columns.length;i++){
+        const part=cell.exec(source);
+        if(!part||!literal(part[1])||(part[2]==='&')!==(i<columns.length-1))return;
+        row.push(field(part,1,['单元格','Cell']));
+      }
+      rows.push(row);
+      const header=/^\s*\\endhead\b/.exec(source.slice(cell.lastIndex));
+      if(header){
+        if(head||rows.length!==1)return;
+        head=true;
+        cell.lastIndex+=header[0].length;
+      }
+    }
+    if(rows.length&&(!head||rows.length>1))return {kind:'grid',columns,rows,width};
+  }
+  if(stock('contract')&&
+    (m=/^\\begin\{contract\}\s*\\Clause\[title=\{([^{}]+)\},number=(\d+)\]\s*([^\\]+?)(?:\s*\\SubClause\[title=\{([^{}]+)\}\]\s*([^\\]+?))?\s*\\end\{contract\}$/d.exec(source))){
+    if(!literal(m[1])||!literal(m[3])||m[4]&&(!literal(m[4])||!literal(m[5])))return;
+    const rows=[['§ '+m[2]+' '+field(m,1)], [field(m,3)]];
+    if(m[4])rows.push(['§ '+m[2]+'a '+field(m,4)],[field(m,5)]);
+    return {kind:'grid',columns:'l',rows};
+  }
+}
+
 export function extensionGrid(source,{has,field,literal,taskBody}){
   let m;
   if(taskBody&&has('tasks')&&(m=/^(?:\[label=([^\]]+)\])?(?:\(([1-9])\))?(\\task\b.+)$/d.exec(source))){

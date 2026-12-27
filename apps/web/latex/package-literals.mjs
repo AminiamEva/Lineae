@@ -3,12 +3,18 @@ import {staticCommands} from './source-structure.mjs';
 import {commandArguments} from './command-signature.mjs';
 import {texLengthToPx} from './images.mjs';
 import {colorHex,texColor} from './colors.mjs';
-import {extensionFloats,extensionGrid,extensionTree} from './package-structures.mjs';
+import {extensionDisplay,extensionFloats,extensionGrid,extensionTree} from './package-structures.mjs';
 
 const content=['内容','Contents'],title=['标题','Title'],note=['注释','Note'];
 const literal=value=>value?.trim()&&value.length<=1024&&!/[\\{}%&#$\^_~\r\n]/.test(value);
 const size=value=>/^(?:\d+(?:\.\d+)?|\.\d+)(?:em|ex|pt|bp|mm|cm|in|pc)$/.test(value)&&parseFloat(value)<=200
   ?value.replace(/bp$/,'pt'):null;
+// A CSS hanging indent exactly describes one unindented first line.
+// Computed dimensions and other hangafter values need TeX line breaking.
+export function hangingIndent(source){
+  const match=/^\\hangpara\{([^{}]+)\}\{1\}$/.exec(source);
+  return match&&size(match[1]);
+}
 const safePath=value=>value?.length<=1024&&/^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[\p{L}\p{N} ._/-]+$/u.test(value);
 
 // Literal project inputs only. No filesystem lookup, expression evaluator or
@@ -54,6 +60,12 @@ export function projectTextPreview(view,text){
 function simpleCall(command,slots,options){
   const values=slots.map(slot=>slot.value),[a,b,c,d]=values;
   switch(command.name){
+    case 'ifbool':case 'iftoggle':{
+      const selected=command.flags?.get(command.name+':'+a);
+      if(selected===undefined||![b,c].every(s=>literal(s)&&/^[a-zA-Z0-9]+(?: [a-zA-Z0-9]+)*[.!?]?$/.test(s)))return;
+      const {from,to,value}=slots[selected?1:2];
+      return {kind:'conditional',text:value,fields:[{from,to,label:content}]};
+    }
     case 'ruby':if(literal(a)&&literal(b))return {kind:'ruby',text:a,reading:b};break;
     case 'keys':case 'menu':case 'directory':{
       const sep=a||({keys:'+',menu:'>',directory:'/'}[command.name]);
@@ -214,7 +226,7 @@ function compound(source,ctx){
   }
   if(owns('DTLloaddb','datatool')&&(m=/^\\DTLloaddb\{([A-Za-z]+)\}\{([^{}]+)\}\\DTLrowcount\{\1\}$/d.exec(source))&&safePath(m[2]))
     return {kind:'rowcount',path:field(m,2,['文件','File']),comma:true};
-  return notes(source,has,field)??commonStructure(source,ctx)??extensionFloats(source,ctx)??extensionTree(source,ctx)??extensionGrid(source,ctx);
+  return extensionDisplay(source,ctx)??notes(source,has,field)??commonStructure(source,ctx)??extensionFloats(source,ctx)??extensionTree(source,ctx)??extensionGrid(source,ctx);
 }
 
 export function extensionPreview(source,options,has){

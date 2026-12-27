@@ -59,6 +59,36 @@ In a stock article with literal package declarations, click the inline formula t
 
 The editor keeps original command names, stars and literal options. For example, changing `G` in the quotient above leaves `[\mathrm]` and `{H}` untouched. The editor uses the registered TeX face for verified alphabet runs. Other glyphs, cancellation marks, accent positioning and sizes are approximations. The size preview accepts positive literal scales from 0.1 to 8 and target dimensions from 1pt to 80pt at a nominal 10pt. Check the compiled document for exact geometry. Use Source for computed dimensions, ambiguous providers, custom definitions and unsupported variants.
 
+### Display equations, symbols and colour
+
+- `amsmath` supports a zero-rule `\genfrac{[}{]}{0pt}{}{a}{b}` and simple `\sideset` and `\substack` in the tested alignments. `mathtools` adds `dcases`, `\prescript`, brackets, labelled long arrows and literal boxed equalities. The editing view uses ordinary cases, approximates brackets and operator spacing, and places inter-row text beside the following expression. Check row and delimiter geometry in the compiled PDF.
+- With `mathtext` and T1 font encoding, a literal `\DeclareTextMathSymbol` using `\mathalpha` with the operators font can display an ASCII letter in prose and math. Other encodings and dynamic definitions still require Source.
+- `xcolor` accepts separate frame and fill models in `\fcolorbox[rgb]{1,0,0}[gray]{0.5}{Z}`. Replacing the entire text inside the frame retains both models and the source delimiters.
+- `ifsym` with the `misc` option supports telephone, letter and die symbols. The `weather` option supplies sun and cloud previews. `dingbat` and `bbold` use Unicode equivalents for a subset of symbols and letters. `hologo` and `orcidlink` use readable text in the editor. The compiled output supplies the actual type and artwork. `xspace` previews literal zero-argument names before ordinary Latin words or punctuation when no custom exception list is present.
+
+### Structured objects and abbreviations
+
+Select **Edit content** on a supported object to change a diagram node, an equation row, a table cell or clause text. The [paired examples](../tests/fixtures/package-views.mjs) cover the following input.
+
+| Package | Document view |
+| --- | --- |
+| `amscd` | One horizontal arrow or a square of unlabelled right and down arrows in a display CD environment. |
+| `mathenv`, `autobreak`, `empheq` | Simple `spliteqn` rows, a literal sum inside an align environment and two-column alignments with an optional `\fbox` frame. |
+| `xltabular` | A literal fraction of `\linewidth`, flexible X columns, l/c/r columns and an optional single header ending in `\endhead`. |
+| `contract` | An explicitly numbered clause and an optional first subclause, with literal titles and body text. |
+| `fancyref` | `\fref[plain]{sec:key}` and `\Fref[plain]{sec:key}` use the standard `chap`, `sec`, `eq`, `fig`, `tab`, `fn` and `enum` prefixes. Custom formats remain in source. The `paren` option wraps the reference. In fancyref 0.9c explicit `tight` can fail at package load with a duplicate spacing definition. |
+| `hanging` | A leading `\hangpara{2em}{1}` keeps the first line flush and indents continuation lines. Type before the command to expose its source. Computed lengths and other line counts stay in source. |
+| `zref-savepos` | A literal `\zsavepos{key}` has a selectable marker with no printed width. Open its source to change the key. Read final coordinates from the compiled document. |
+| `makeidx`, `imakeidx`, `index` | Select an index marker to inspect or delete its source entry. `\printindex` and named targets preview literal entries and simple `sort@display` pairs. Prologues, nested keys, page operators and custom formats stay in source. MakeIndex supplies final ordering and page numbers. |
+| `nomencl` | `\nomenclature` with a literal symbol or one math letter and plain description can appear in `\printnomenclature`. Use command arguments to edit the write. The final spacing and sort order depend on compilation. |
+| `glossaries` | Pair `\makenoidxglossaries` with `\printnoidxglossaries` or `\printnoidxglossary[title={…}]` for a list of used local terms. Mixed routes, external definitions and custom filters require source. |
+| `biblatex`, `biblatex-chicago`, `europasscv-bibliography` | Keep prose and citations editable on either side of `\printbibliography` and `\printbiblist`. These output commands retain their source. The bibliography requires the configured backend. |
+| `etoolbox` | Literal `\ifstrequal`, `\ifblank` and `\ifstrempty` calls preview the chosen words. A standalone `\iftoggle` or `\ifbool` with an unambiguous preamble value supports **Edit Contents** on its active branch after plain prose. Earlier body instructions can invalidate the preview. |
+| `acronym` | A literal `\begin{acronym}…\end{acronym}` list may be followed directly by `\ac{key}` and editable prose. The list and uses retain their native commands. First and subsequent uses respect the existing acronym state. |
+| `glossaries-extra` | With the default style, `\newabbreviation{api}{API}{application programming interface}` displays the expanded term at first `\gls{api}`, the short form on subsequent uses and the expanded form after `\glsreset{api}`. Edit declarations in Modules. |
+
+The editor previews a single grid or equation object. Use compiled output to check page breaks, repeated headers, automatic line breaks, numbering and exact placement. Unsupported variants retain their source.
+
 ### Editing a package object
 
 Use **Modules → Objects → Arguments** to change a call or an environment opening. For example, a `wrapfigure` exposes the side, width, line count and overhang. Changing the width preserves the image, caption, labels and closing line. For a Raw block, the context menu also offers **Edit Command Arguments** when the opening has a known signature. Double-click still opens its source.
@@ -192,13 +222,13 @@ For calls exposed as inline tokens, double-click to edit an argument. The signat
 
 | Provider | Call names |
 | --- | --- |
-| `orcidlink` | `\orcidlink`, `\orcidlinkc`, `\orcidlinkf`, `\orcidlinki`, `\orcidlinkX` |
+| `orcidlink` | `\orcidlogo`, `\orcidlink`, `\orcidlinkc`, `\orcidlinkf`, `\orcidlinki`, `\orcidlinkX` |
 | `fr-fancy` | `\wshadowbox` |
 | `contract` | `\Clause`, `\SubClause` |
 | `scalerel` | `\scalerel`, `\stretchrel`, `\scaleto`, `\stretchto`, `\scaleleftright`, `\stretchleftright`, `\hstretch`, `\vstretch`, `\scaleobj`, `\ThisStyle` |
 | `steinmetz` | `\phase` |
 | `eurosym` | `\EUR` |
-| `ifsym` | `\textifsymbol` |
+| `ifsym` | `\textifsymbol`, `\Cube` (misc), `\Telephone`, `\Letter`, `\Cloud`, `\Sun` |
 | `hpstatement` | `\hpnumber`, `\hpstatement` |
 | `calrsfs` | `\mathrsfs` |
 | `dutchcal` | `\mathbcal` |

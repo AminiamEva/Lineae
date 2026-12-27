@@ -2,6 +2,9 @@
 export const PX_PER_CM = 37.7952755906;
 
 export function exportTikz(items, { environment = [], ctikzset = [], origin = null } = {}) {
+  const flatten=items=>items.flatMap(item=>item.kind==='group'?flatten(item.items):[item]);
+  items=flatten(items);
+  const active=new Set(items);
   const xs = items.flatMap(item => {
     if (item.kind === 'wire') return item.pts.map(point => point.x);
     if (item.kind === 'path') return [item.start?.x ?? item.x, item.end?.x ?? item.x].filter(Number.isFinite);
@@ -26,6 +29,7 @@ export function exportTikz(items, { environment = [], ctikzset = [], origin = nu
   // name terminals that wires attach to, emit \\coordinate once each
   const names = new Map(); const coords = [];
   const nameOf = ref => {
+    if(!active.has(ref.comp)||!ref.comp.terminals?.()[ref.ti])return null;
     const key = ref.comp.uid + '_' + ref.ti;
     if (!names.has(key)) {
       names.set(key, 't' + key);

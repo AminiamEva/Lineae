@@ -1,4 +1,4 @@
-import {removeProjectDirectory,rewriteProjectReferences} from './project-actions.mjs';
+import {directorySnapshot,removeProjectDirectory,rewriteProjectReferences} from './project-actions.mjs';
 import {projectPath, fileKind, directoryTree, reservedProjectEntry} from './paths.mjs';
 import {scanDependencies, resolveMetadata} from './dependencies.mjs';
 import {resolveEngine} from '../typesetting/engine-resolution.mjs';
@@ -32,6 +32,7 @@ export class Project {
     this.recovery = adapter.root && storage && !adapter.checkpoint ? new RecoveryStore(storage,adapter.root+(adapter.session?':'+adapter.session:'')) : null;
     this.storage=storage;this.metadataKey=adapter.root?'lineae:project-state:v1:'+adapter.root:null;this.persistenceError='';
     this.pendingCheckpoint=Promise.resolve();this.diskRecovery=[];this.recoveryVersions=[];
+    this.mainExclusions=new Set();
     this.pendingOperation=Promise.resolve();
   }
   async open() {
@@ -190,10 +191,16 @@ export class Project {
     }
   }
   restoreDrafts(drafts) {
+    // Validate a complete version before replacing any live draft.
+    const seen=new Set();
+    for(const draft of drafts){
+      const path=projectPath(draft.path);
+      if(seen.has(path)||typeof draft.saved!=='string'||typeof draft.draft!=='string')throw new Error('Invalid recovery draft');
+      seen.add(path);
+    }
     let restored=0;
     for(const draft of drafts){
       const path=projectPath(draft.path);
-      if(typeof draft.saved!=='string' || typeof draft.draft!=='string')throw new Error('Invalid recovery draft');
       let file=this.files.get(path);
       if(!file && editable(fileKind(path))){
         const previousId=this.savedIdentities?.[path];
@@ -201,10 +208,19 @@ export class Project {
         file={id,path,kind:fileKind(path),missing:true};this.files.set(path,file);
       }
       if(!file || !editable(file.kind))continue;
-      Object.assign(file,{saved:draft.saved,draft:draft.draft,bytes:encode(draft.saved,!!draft.hadBom),hadBom:!!draft.hadBom,dirty:draft.draft!==draft.saved});
+      const bytes=encode(draft.saved,!!draft.hadBom);
+      const externalChanged=!file.missing&&(file.externalChanged||!sameBytes(bytes,file.bytes));
+      Object.assign(file,{saved:draft.saved,draft:draft.draft,bytes,externalChanged,session:null,revision:(file.revision??0)+1,hadBom:!!draft.hadBom,dirty:draft.draft!==draft.saved});
       if(file.dirty&&typeof draft.writeGroup==='string')file.writeGroup=draft.writeGroup;
       else delete file.writeGroup;
+      delete file.saveWith;
       this.scan(file);restored++;
+    }
+    // A linked file may itself have just been reconstructed from a draft.
+    for(const draft of drafts){
+      if(!draft.saveWithPath)continue;
+      const file=this.files.get(projectPath(draft.path)),owner=this.files.get(draft.saveWithPath);
+      if(file?.dirty&&owner?.draft!=null&&file!==owner)file.saveWith=owner.id;
     }
     if(!this.mainFileId)this.mainFileId=[...this.files.values()].find(file=>file.kind==='tex')?.id ?? null;
     if(!this.activeFileId)this.activeFileId=this.mainFileId;
@@ -246,7 +262,8 @@ export class Project {
       if(JSON.stringify(known)!==JSON.stringify(disk))throw new Error('Directory changed on disk; reopen the project before moving');
     }
     for(const file of affected){const disk=await this.adapter.read(file.path);if(disk.length!==file.bytes.length || disk.some((byte,index)=>byte!==file.bytes[index]))throw new Error('File changed on disk: '+file.path);}
-    const outcome=await this.adapter.move(source,target,directory?undefined:affected[0].bytes,expectedTree);
+    const move=()=>this.adapter.move(source,target,directory?undefined:affected[0].bytes,expectedTree);
+    const outcome=!directory && fileKind(target)!=='tex' ? await this.excludingMain(affected,move) : await move();
     const changes=affected.map(file=>({fileId:file.id,from:file.path,to:target+file.path.slice(source.length)}));
     for(const change of changes){const file=this.files.get(change.from);this.files.delete(change.from);file.path=change.to;file.kind=fileKind(change.to);this.files.set(change.to,file);this.scan(file);}
     this.directories=this.directories.map(path=>path===source || path.startsWith(source+'/')?target+path.slice(source.length):path);
@@ -273,7 +290,13 @@ export class Project {
   }
   rewriteMovedReferences(change) { return rewriteProjectReferences(this,change); }
   activate(id) { this.file(id); this.activeFileId = id; }
+  async excludingMain(files, commit) {
+    if(files.some(file=>file.id===this.mainFileId))throw new Error('Cannot remove the main document');
+    this.mainExclusions=new Set(files.map(file=>file.id));
+    try{return await commit();}finally{this.mainExclusions.clear();}
+  }
   setMain(id) {
+    if(this.mainExclusions.has(id))throw new Error('Cannot make a file pending removal the main document');
     if (this.file(id).kind !== 'tex') throw new TypeError('Main document must be a TeX file');
     this.mainFileId = id;
     this.persistMetadata();
@@ -311,11 +334,12 @@ export class Project {
   }
   async checkSave(file) {
     if(file.missing)throw new Error('File missing on disk; refresh the project before saving: '+file.path);
-    if(file.externalChanged)throw new Error('File changed on disk; reload before saving: '+file.path);
     if(!sameBytes(await this.adapter.read(file.path),file.bytes))throw new Error('File changed on disk: '+file.path);
+    file.externalChanged=false;
   }
   async saveNow(id,snapshot) {
     const file = this.file(id);
+    if(!editable(file.kind)||typeof (snapshot??file.draft)!=='string')throw new TypeError('Not a text file');
     if(!file.missing&&!file.externalChanged&&!file.dirty&&(snapshot===undefined||snapshot===file.saved))return;
     await this.checkSave(file);
     const draft = snapshot ?? file.draft, bytes = encode(draft, !!file.hadBom);
@@ -346,15 +370,18 @@ export class Project {
     const file = {id:crypto.randomUUID(), path, kind, bytes, saved:text, draft:text, dirty:false, hadBom:editable(kind)&&hasBom(bytes)};
     this.files.set(path, file); this.scan(file); this.resolveDependencies();this.persistMetadata(); return file;
   }
-  reload(id) { return this.operation(()=>this.reloadNow(id)); }
-  async reloadNow(id) {
-    const file = this.file(id), revision = file.revision ?? 0;
+  async reload(id) {
+    const revision=this.file(id).revision??0;
+    return this.operation(()=>this.reloadNow(id,revision));
+  }
+  async reloadNow(id,revision) {
+    const file = this.file(id);
     const bytes = await this.adapter.read(file.path);
-    const text = decode(bytes);
+    const text = editable(file.kind)?decode(bytes):null;
     if((file.revision ?? 0)!==revision)throw new Error('Draft changed while reloading; kept your edits');
     delete file.writeGroup;
     delete file.saveWith;
-    Object.assign(file,{bytes, saved:text, draft:text, dirty:false, session:null, missing:false, externalChanged:false, hadBom:hasBom(bytes)});
+    Object.assign(file,{bytes, revision:revision+1, saved:text, draft:text, dirty:false, session:null, missing:false, externalChanged:false, hadBom:hasBom(bytes)});
     this.scan(file); this.resolveDependencies();
     this.checkpoint();
   }
@@ -364,14 +391,20 @@ export class Project {
     if (this.files.has(path) || this.directories.includes(path)) throw new Error('Path already exists');
     await this.adapter.mkdir(path); this.directories.push(path);
   }
-  remove(id) { return this.operation(()=>this.removeNow(id)); }
+  async remove(id) {
+    const revision=this.file(id).revision??0;
+    return this.operation(()=>{
+      if((this.file(id).revision??0)!==revision)throw new Error('Draft changed while deleting; kept the file');
+      return this.removeNow(id);
+    });
+  }
   async removeNow(id) {
     const file = this.file(id), revision=file.revision ?? 0;
     if (id === this.mainFileId) throw new Error('Cannot delete main document');
     const disk = await this.adapter.read(file.path);
     if (disk.length !== file.bytes.length || disk.some((byte,index) => byte !== file.bytes[index])) throw new Error('File changed on disk');
     if((file.revision ?? 0)!==revision)throw new Error('Draft changed while deleting; kept the file');
-    await this.adapter.remove(file.path,file.bytes);
+    await this.excludingMain([file],()=>this.adapter.remove(file.path,file.bytes));
     if((file.revision ?? 0)!==revision){
       file.missing=true;this.checkpoint();
       return {retained:true};
@@ -382,8 +415,10 @@ export class Project {
     this.checkpoint();
     return {retained:false};
   }
-  removeDirectory(value) { return this.operation(()=>this.removeDirectoryNow(value)); }
-  removeDirectoryNow(value) { return removeProjectDirectory(this,value); }
+  async removeDirectory(value) {
+    const path=projectPath(value), snapshot=directorySnapshot(this,path);
+    return this.operation(()=>removeProjectDirectory(this,path,snapshot));
+  }
   refresh() { return this.operation(()=>this.refreshNow()); }
   async refreshNow({preserveExisting=false}={}) {
     // Paths establish identity. An external rename cannot safely be inferred
@@ -413,7 +448,7 @@ export class Project {
         file.missing=false;
         file.externalChanged=!sameBytes(bytes,file.bytes);
         if(!preserveExisting && !file.dirty && (file.revision ?? 0)===revision && file.externalChanged){
-          Object.assign(file,{bytes,saved:text,draft:text,session:null,externalChanged:false,hadBom:hasBom(bytes)});
+          Object.assign(file,{bytes,revision:revision+1,saved:text,draft:text,session:null,externalChanged:false,hadBom:hasBom(bytes)});
           this.scan(file);result.changed.push(file.id);
         }
         if(file.externalChanged)result.conflicts.push(file.id);
@@ -497,6 +532,27 @@ export class DirectoryHandleAdapter {
   }
   async remove(path,expected,expectedTree) {
     const {directory,name}=await this.parent(path);
+    // Recheck inside the browser adapter after resolving the parent. Never
+    // silently recurse through entries hidden by the normal project listing.
+    if(Array.isArray(expectedTree)){
+      const remaining=new Map(expectedTree.map(entry=>[entry.path,entry]));
+      const check=async (folder,current)=>{
+        const entry=remaining.get(current);
+        if(entry?.kind!=='directory')throw new Error('Directory changed on disk');
+        remaining.delete(current);
+        for await(const [key,child] of folder.entries()){
+          const nested=current+'/'+key;
+          if(child.kind==='directory')await check(child,nested);
+          else{
+            const saved=remaining.get(nested);
+            if(saved?.kind!=='file'||!sameBytes(await this.read(nested),saved.bytes))throw new Error('File changed on disk');
+            remaining.delete(nested);
+          }
+        }
+      };
+      await check(await directory.getDirectoryHandle(name),path);
+      if(remaining.size)throw new Error('Directory changed on disk');
+    }else if(expected&&!sameBytes(await this.read(path),expected))throw new Error('File changed on disk');
     await directory.removeEntry(name,{recursive:Array.isArray(expectedTree)});
   }
   async read(path) { return new Uint8Array(await (await (await this.resolve(path)).getFile()).arrayBuffer()); }

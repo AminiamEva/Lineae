@@ -5,7 +5,8 @@ export function reservedProjectEntry(name){
 
 /** Project paths use '/' and are relative to the project root, never OS paths. */
 export function projectPath(value, base = '') {
-  if (typeof value !== 'string' || !value || /[\\:\x00-\x1f]/.test(value) || value.startsWith('/')) {
+  if (typeof base!=='string'||base.startsWith('/')||/[\\:\x00-\x1f]/.test(base))throw new TypeError('Invalid project base');
+  if (typeof value !== 'string' || !value || /[\\:\x00-\x1f]/.test(value) || value.startsWith('/') || /[\uD800-\uDFFF]/u.test(value+base)) {
     throw new TypeError('Expected a project-relative path');
   }
   const parts = [];
@@ -16,7 +17,7 @@ export function projectPath(value, base = '') {
       parts.pop();
     } else {
       if(reservedProjectEntry(part))throw new TypeError('Reserved project metadata path');
-      if(/[<>"|?*]/.test(part) || /[. ]$/.test(part) || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part))throw new TypeError('Invalid filename');
+      if(/[<>"|?*]/.test(part) || /[. ]$/.test(part) || /^(con|prn|aux|nul|(?:com|lpt)[1-9¹²³]) *(?:\.|$)/i.test(part))throw new TypeError('Invalid filename');
       parts.push(part);
     }
   }
@@ -25,9 +26,9 @@ export function projectPath(value, base = '') {
 }
 
 export function fileKind(path) {
-  const extension = path.split('.').at(-1).toLowerCase();
+  const extension = /\.([^./]+)$/.exec(path)?.[1].toLowerCase();
   return extension === 'tex' ? 'tex' : extension === 'bib' ? 'bib' : extension === 'pdf' ? 'pdf'
-    : ['png', 'jpg', 'jpeg', 'svg', 'webp', 'gif'].includes(extension) ? 'image' : 'resource';
+    : ['png', 'jpg', 'jpeg', 'svg', 'webp', 'gif', 'avif'].includes(extension) ? 'image' : 'resource';
 }
 
 /** The tree is derived from file records; file identity survives a rename. */

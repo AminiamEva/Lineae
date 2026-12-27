@@ -1,3 +1,4 @@
+import {printEnd} from './package-print.mjs';
 import {bibliographyParts} from './inline-bibliography.mjs';
 import {literalGeometryScope} from './geometry.mjs';
 import {BIBTEX_STYLES} from '../bib/tex-citations.mjs';
@@ -41,7 +42,7 @@ import {sidecapConfiguration} from './sidecap.mjs';
 import {lineNumberCommandAt,marginNoteCommandAt} from './line-notes.mjs';
 import {floatrowConfiguration} from './floatrow.mjs';
 import {isColumnBreakSource,parseMulticolumn} from './multicols.mjs';
-import {isAcronymEnvironmentSource,isAcroPrintSource} from './acronyms.mjs';
+import {acronymListPrefix,isAcronymEnvironmentSource,isAcroPrintSource} from './acronyms.mjs';
 import {isGlossaryPrintSource} from './glossaries.mjs';
 import {importAlgorithmicBlock} from './algorithmic.mjs';
 import {importAlgorithm2eBlock} from './algorithm2e.mjs';
@@ -3656,10 +3657,10 @@ function segmentNodes(block,options,recordRange) {
     if (recordRange && source && block.startsWith(source,from)) recordRange(node,from,from+source.length);
     displayEnd = mathEnd;
   }
-  function appendText(from,to) {
+  function appendText(from,to,isolate=false) {
     const raw=block.slice(from,to);
     let node=importBlock(raw,options);
-    if(node?.type==='raw' && (options.groups || options.isolateSegments))
+    if(node?.type==='raw' && (isolate || options.groups || options.isolateSegments))
       node=options.isolateCommands?.(raw,options)?.[0]??node;
     append(node,null,from);
     if(node?.type==='paragraph')recordRange?.(nodes.at(-1),from,to);
@@ -3761,7 +3762,7 @@ function segmentNodes(block,options,recordRange) {
       }
       const array=delarrayMathNode(block.slice(token.index,token.end),options);
       if(array){append(array);cursor=token.end;continue;}
-      if (supportedMathBody(checked))
+      if (supportedMathBody(checked,options.environmentDefinitions))
         append({type:'mathBlock',attrs:{latex:checked,display:true,delimiter:token.delimiter,
           ...(projected&&{mathWrappers:projected.wrappers})}},token.end);
       else {
@@ -3771,6 +3772,16 @@ function segmentNodes(block,options,recordRange) {
         append(imported||rawNode(source),imported?token.end:null,token.index);
       }
       cursor=token.end;
+      continue;
+    }
+    const printed=printEnd(block,token,options,cursor);
+    if(printed){
+      appendText(cursor,token.index,true);
+      const source=block.slice(token.index,printed);
+      const list=importGlossaryList(source,options);
+      append(list??rawNode(source),null,token.index);
+      if(list)recordRange?.(list,token.index,printed);
+      cursor=printed;
       continue;
     }
     const declaration=counterDeclarationAt(block,token.index);
@@ -3875,7 +3886,19 @@ export function importBlocks(block, options={}, recordRange) {
   if(amsrefsDiv)return [amsrefsDiv];
   const theIndex=importTheIndex(block,options);
   if(theIndex)return [theIndex];
-  const acronymList=importAcronymList(block,options);
+  const list=acronymListPrefix(block,options);
+  if(list){
+    const rest=block.slice(list.end).trimStart();
+    if(!rest)return [list.node];
+    const paragraph=importBlock(rest,options);
+    if(paragraph?.type==='paragraph'){
+      recordRange?.(list.node,list.start,list.end);
+      recordRange?.(paragraph,block.length-rest.length,block.length);
+      return [list.node,paragraph];
+    }
+    return [rawNode(block)];
+  }
+  const acronymList=isAcroPrintSource(block,options);
   if(acronymList)return [acronymList];
   const glossaryList=importGlossaryList(block,options);
   if(glossaryList)return [glossaryList];

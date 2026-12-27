@@ -581,7 +581,7 @@ export function acronymAt(source, context) {
   return parseAcronymCommand(source, context);
 }
 
-export function isAcronymEnvironmentSource(source, options) {
+export function acronymListPrefix(source, options) {
   const trimmed = String(source ?? '');
   const start = trimmed.length - trimmed.trimStart().length;
   if (!/^\\begin\{acronym\}/.test(trimmed.slice(start))) return null;
@@ -591,15 +591,18 @@ export function isAcronymEnvironmentSource(source, options) {
   if (!options.environmentDefinitions) return null;
   const owner = environmentOwner('acronym', options.environmentDefinitions);
   if (owner.owner !== 'package' || owner.package !== 'acronym') return null;
-  const close = environmentEnd(trimmed, start, 'acronym');
-  if (!close || trimmed.slice(close.end).trim()) return null;
   const parsed = parseAcronymEnvironmentAt(trimmed, start);
   if (!parsed) return null;
-  const rows = parsed.rows;
-  return {type: 'acronymList', attrs: {
-    source: trimmed.slice(start, close.end), provider: 'acronym', widest: parsed.widest,
-    rows: JSON.stringify(rows), heading: null,
+  const node = {type: 'acronymList', attrs: {
+    source: parsed.source, provider: 'acronym', widest: parsed.widest,
+    rows: JSON.stringify(parsed.rows), heading: null,
   }};
+  return {node, start, end: parsed.end};
+}
+
+export function isAcronymEnvironmentSource(source, options) {
+  const list = acronymListPrefix(source, options);
+  return list && !source.slice(list.end).trim() ? list.node : null;
 }
 
 export function isAcroPrintSource(source, options) {

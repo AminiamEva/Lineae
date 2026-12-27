@@ -31,8 +31,10 @@ export function openTableSizePicker(event,paper,insert){
     trigger.setAttribute('aria-expanded','false');
   };
   trigger.addEventListener('click',close,{signal});
+  const available=()=>trigger.isConnected&&!trigger.matches(':disabled,[aria-disabled="true"]');
   function choose(cell){
     if(!cell)return;
+    if(!picker.isConnected||!available())return close();
     close();
     insert(Number(cell.dataset.rows),Number(cell.dataset.cols));
   }
@@ -68,13 +70,15 @@ export function openTableSizePicker(event,paper,insert){
   });
   grid.addEventListener('click',e=>{if(!e.detail)choose(e.target.closest('button'));});
   draw.addEventListener('click',()=>{
+    if(!picker.isConnected)return;
     close();
-    drawTable(paper,insert);
+    if(available())drawTable(paper,insert,available);
   });
   document.addEventListener('pointerdown',e=>{
     if(!picker.contains(e.target)&&!trigger.contains(e.target))close();
   },{capture:true,signal});
   document.addEventListener('keydown',e=>{
+    if(e.defaultPrevented||e.isComposing||e.keyCode===229)return;
     if(e.key==='Escape'){
       e.preventDefault();
       close();
@@ -93,7 +97,7 @@ export function openTableSizePicker(event,paper,insert){
 
 // Measure in document pixels, independent of the page zoom. The rectangle
 // specifies a size; TeX places the resulting tabular at the insertion point.
-function drawTable(paper,insert){
+function drawTable(paper,insert,available){
   const layer=document.createElement('div');
   layer.className='table-draw-layer';
   const preview=document.createElement('div');
@@ -102,16 +106,22 @@ function drawTable(paper,insert){
   const controller=new AbortController();
   const {signal}=controller;
   const close=()=>{controller.abort();layer.remove();};
-  window.addEventListener('keydown',e=>{if(e.key==='Escape')e.preventDefault();close();},{capture:true,signal});
+  window.addEventListener('keydown',e=>{
+    if(e.defaultPrevented||e.isComposing||e.keyCode===229||['Shift','Control','Alt','Meta'].includes(e.key))return;
+    if(e.key==='Escape')e.preventDefault();
+    close();
+  },{capture:true,signal});
   window.addEventListener('blur',close,{signal});
   window.addEventListener('resize',close,{signal});
-  layer.addEventListener('pointercancel',close);
   layer.addEventListener('pointerdown',start=>{
     start.preventDefault();
     const rect=paper.getBoundingClientRect();
     const x=start.clientX,y=start.clientY;
     if(start.button!==0||rect.width<=0||!document.elementsFromPoint(x,y).some(el=>el.matches('.document-page,.native-tex-page')))return close();
     layer.setPointerCapture(start.pointerId);
+    const cancel=e=>{if(e.pointerId===start.pointerId)close();};
+    layer.addEventListener('pointercancel',cancel,{signal});
+    layer.addEventListener('lostpointercapture',cancel,{signal});
     const {zoom}=measurePage(paper.closest('.document-page'));
     const line=parseFloat(getComputedStyle(paper).lineHeight)||20;
     const limit=paper.offsetWidth-(parseFloat(getComputedStyle(paper.querySelector('p')??paper).textIndent)||0);
@@ -121,20 +131,22 @@ function drawTable(paper,insert){
       const cols=Math.max(1,Math.round(width/72)),rows=Math.max(1,Math.round(height/(1.5*line)));
       return {width,height,rows,cols};
     }
-    layer.onpointermove=e=>{
+    layer.addEventListener('pointermove',e=>{
+      if(e.pointerId!==start.pointerId)return;
       const {width,height,rows,cols}=measure(e);
       Object.assign(preview.style,{
         left:(e.clientX<x?x-width*zoom:x)+'px',top:Math.min(y,e.clientY)+'px',
         width:width*zoom+'px',height:height*zoom+'px',backgroundSize:100/cols+'% '+100/rows+'%',
       });
       preview.dataset.size=dimensions(rows,cols);
-    };
-    layer.onpointerup=e=>{
+    },{signal});
+    layer.addEventListener('pointerup',e=>{
+      if(e.pointerId!==start.pointerId)return;
       const {width,height,rows,cols}=measure(e);
       close();
-      if(width<28||height<line)return;
+      if(!paper.isConnected||!available()||width<28||height<line)return;
       const stretch=Math.max(1,(height-.4*(rows+1)*96/72.27)/(line*rows));
       insert(rows,cols,{columns:equalGridColumns(width,cols),arrayStretch:Number(stretch.toFixed(2))});
-    };
-  },{once:true});
+    },{signal});
+  },{once:true,signal});
 }

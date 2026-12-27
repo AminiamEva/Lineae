@@ -7,6 +7,15 @@ const sessionHandles=new Map();
 let sessionEntries=[];
 let sessionOnly=false;
 
+function uniqueRows(rows){
+  const seen=new Set();
+  return rows.sort((a,b)=>b.date-a.date).filter((row,index)=>{
+    if(seen.has(row.id))return false;
+    seen.add(row.id);
+    return index<12||row.favorite;
+  });
+}
+
 export function recentDocuments(){
   const rows=sessionOnly?sessionEntries:(()=>{
     try {
@@ -15,21 +24,23 @@ export function recentDocuments(){
     } catch {}
     return sessionEntries;
   })();
-  return rows.filter(row=>row&&typeof row.id==='string'&&typeof row.name==='string'&&
-    Number.isFinite(new Date(row.date).getTime())&&typeof row.date==='number'&&(!row.path||typeof row.path==='string'))
-    .map(row=>({...row,kind:row.kind==='project'?'project':'document'}))
-    .sort((a,b)=>b.date-a.date).slice(0,12);
+  const history=uniqueRows(rows.filter(row=>row&&typeof row.id==='string'&&row.id&&typeof row.name==='string'&&row.name.trim()&&
+    Number.isFinite(new Date(row.date).getTime())&&typeof row.date==='number'&&(row.path==null||typeof row.path==='string'))
+    .map(row=>({...row,favorite:row.favorite===true,kind:row.kind==='project'?'project':'document'})));
+  sessionEntries=history;
+  return history;
 }
 
 export function rememberProject(name,handle,key){
   const path=handle?.name||name;
   const browserId=key??undefined;
-  const id='project:'+(browserId??path??name);
+  const sessionId=handle&&[...sessionHandles].find(([,value])=>value===handle)?.[0];
+  const id=browserId?'project:'+browserId:sessionId??'project:'+crypto.randomUUID();
   const history=recentDocuments();
   const favorite=history.find(entry=>entry.id===id)?.favorite;
   const row={id,name,date:Date.now(),path,browserId,kind:'project',favorite};
-  sessionEntries=[row,...history.filter(entry=>entry.id!==id)].slice(0,12);
-  if(handle)sessionHandles.set(id,handle);
+  sessionEntries=uniqueRows([row,...history.filter(entry=>entry.id!==id)]);
+  if(handle)sessionHandles.set(id,handle);else sessionHandles.delete(id);
   for(const old of sessionHandles.keys())if(!sessionEntries.some(entry=>entry.id===old))sessionHandles.delete(old);
   saveHistory(sessionEntries);
 }
@@ -39,10 +50,10 @@ export function rememberDocument(name,handle,key,previousId){
   const browserId=key?.startsWith(handlePrefix)?key.slice(handlePrefix.length):undefined;
   const id=path?'path:'+path:browserId??key??'name:'+name;
   const history=recentDocuments();
-  const favorite=history.find(entry=>entry.id===id||entry.id===previousId)?.favorite;
+  const favorite=history.some(entry=>(entry.id===id||entry.id===previousId)&&entry.favorite);
   const row={id,name,date:Date.now(),path,browserId,kind:'document',favorite};
-  sessionEntries=[row,...history.filter(entry=>entry.id!==id&&entry.id!==previousId)].slice(0,12);
-  if(handle)sessionHandles.set(id,handle);
+  sessionEntries=uniqueRows([row,...history.filter(entry=>entry.id!==id&&entry.id!==previousId)]);
+  if(handle)sessionHandles.set(id,handle);else sessionHandles.delete(id);
   for(const old of sessionHandles.keys())if(!sessionEntries.some(entry=>entry.id===old))sessionHandles.delete(old);
   saveHistory(sessionEntries);
 }
@@ -64,7 +75,7 @@ export async function resolveRecentDocument(row){
   if(!handle&&row.browserId){
     try {handle=(await storedHandles('readonly',(store,read)=>read(store.get(row.browserId))))?.handle;} catch {}
   }
-  if (!handle) {
+  if (!handle||handle.kind==='directory'||typeof handle.getFile!=='function') {
     throw new Error(t('请通过「打开文件」重新授权','Use Open File to restore access')+' · '+row.name);
   }
   if (handle.requestPermission && await handle.queryPermission?.({mode:'read'})!=='granted' &&
@@ -79,7 +90,7 @@ export async function resolveRecentProject(row){
   if(!handle&&row.browserId){
     try {handle=(await storedHandles('readonly',(store,read)=>read(store.get(row.browserId))))?.handle;} catch {}
   }
-  if(!handle){
+  if(!handle||handle.kind==='file'){
     throw new Error(t('请通过「打开工程」重新授权','Use Open Project to restore access')+' · '+row.name);
   }
   if(handle.requestPermission&&await handle.queryPermission?.({mode:'readwrite'})!=='granted'&&

@@ -1,3 +1,4 @@
+import {printedList} from './package-print.mjs';
 import {extensionPreview} from './package-literals.mjs';
 import {literalGeometryScope} from './geometry.mjs';
 import {commandArguments} from './command-signature.mjs';
@@ -183,6 +184,7 @@ export function packagePreview(raw,options){
     if(font&&!options.macroCommands?.has(font[1])&&text(font[3]))return {kind:'font',font:font[2],text:font[3]};
   }
   const command=options.macroCommands?.get(token);
+  if(command?.print&&has(env,command.package))return printedList(source,command,env);
   if(command?.package&&['adjustbox','rotatebox','makecell','chemfig','includepdf','includesvg'].includes(token))
     return literalCommand(source,command);
 }

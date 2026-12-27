@@ -137,16 +137,25 @@ export function installDocumentStatus({editor,sourceView,paper,main,getNative,ge
     let activeText;
     if(code){
       const ranges=code.selection.ranges.filter(range=>!range.empty);
-      if(ranges.length)activeText=ranges.map(range=>code.doc.sliceString(range.from,range.to)).join('\n');
-    }else if(editor.isEditable){
+      if(ranges.length)activeText=ranges.map(range=>code.doc.sliceString(range.from,range.to));
+    }else{
       const nativeText=native?.statusSelection?.();
       if(nativeText!==undefined)activeText=nativeText??undefined;
       else if(!selection.empty)activeText=selection.ranges.map(({$from,$to})=>
-        richText(doc,{from:$from.pos,to:$to.pos})).join('\n');
+        richText(doc,{from:$from.pos,to:$to.pos}));
     }
+    // Count non-contiguous ranges independently. Within a single
+    // range keep the source counter's newline-elision semantics.
+    if(Array.isArray(activeText)&&activeText.length===1)activeText=activeText[0];
     if(activeText!==selectionText){
       selectionText=activeText;
-      selected=activeText===undefined?null:statistics(activeText,wordSegmenter,graphemeSegmenter);
+      selected={wordCount:0,characterCount:0};
+      for(const text of Array.isArray(activeText)?activeText:[activeText]){
+        if(!text)continue;
+        const part=statistics(text,wordSegmenter,graphemeSegmenter);
+        selected.wordCount+=part.wordCount;
+        selected.characterCount+=part.characterCount;
+      }
     }
     const {wordCount,characterCount}=activeText===undefined?total:selected;
     const formattedWords=numberFormat.format(wordCount),formattedCharacters=numberFormat.format(characterCount);

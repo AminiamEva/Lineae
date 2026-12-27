@@ -415,7 +415,7 @@ const scan = scanTexCitations(texSource);
 console.log(scan.citations, scan.bibliography, scan.resources);
 ```
 
-扫描注释遮蔽后的 `.tex`：
+扫描 `.tex` 时跳过注释、逐字示例、代码及 URL 目标，在 `\endinput` 或 `\end{document}` 处停止。
 
 - 任意 `\...cite...` 命令（`\cite`、`\citep`、`\citet`、`\parencite`、`\textcite`、
   `\autocite`、`\footcite`、`\nocite`、复数 `\cites`、星号变体等）；
@@ -463,7 +463,7 @@ const result = applyCitationRenames(tex, { knuth1984: 'knuth84' });
 // {text, replaced:[{oldKey,newKey,start,end}], unresolved:[...], count}
 ```
 
-只替换扫描到的 key token；注释、可选参数、其它文本不动。`start`/`end` 指向
+只改写已知命令中明确的书目键。自定义命令可供扫描，重命名时保留其参数。卷号、通配符、注释和可选参数保持原样。`start`/`end` 指向
 **输入文本**。未在文本中出现的映射键进入 `unresolved`。
 
 替换 key 必须通过与 Editor 相同的 key 校验；非法（空、含空格、`{}`、`,` 等）会抛

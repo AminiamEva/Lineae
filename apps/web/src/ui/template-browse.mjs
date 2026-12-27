@@ -20,6 +20,8 @@ export function templateFilter(query,kind='all',options={}) {
     if(options.license&&options.license!==(item.license??'unverified'))return false;
     if(!terms.length)return true;
     const haystack=normalize([item.name.zh,item.name.en,item.category,item.engine,
+      item.description?.zh,item.description?.en,item.license,item.entry,item.filename,item.sourceFile,
+      ...(item.dependencies??[]),...(item.files??[]).map(file=>file.path??file),
       item.officialClass,item.source?.author,item.source?.package,item.source?.file,
       TEMPLATE_CATEGORIES[item.category],TEMPLATE_SUBCATEGORIES[item.subcategory],
       TEMPLATE_LAYOUTS[item.layout],TEMPLATE_PAPERS[item.paper],...templateLanguages(item).map(code=>languages[code]),
@@ -31,7 +33,7 @@ export function templateFilter(query,kind='all',options={}) {
 
 export function browseTemplates(entries,{category='all',query='',filters={},sort='recommended',recent=[]}={}) {
   const candidates=category==='recent'
-    ?recent.map(id=>entries.find(item=>item.id===id)).filter(Boolean)
+    ?[...new Set(recent)].map(id=>entries.find(item=>item.id===id)).filter(Boolean)
     :entries.filter(item=>category==='all'||item.category===category);
   const items=candidates.filter(templateFilter(query,filters.kind,filters));
   if(sort==='name'){
