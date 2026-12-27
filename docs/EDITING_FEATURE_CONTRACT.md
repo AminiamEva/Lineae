@@ -972,6 +972,18 @@ Controls:
   A supported `\begin{acronym}` list may end directly before its first use.
   Keep the following paragraph editable without inserting a blank line or
   changing the list when saving, undoing or redoing a prose edit.
+- A top-level print command for a bibliography, index, nomenclature or
+  local no-index glossary owns its arguments, including comments between
+  arguments. Keep adjacent text independently editable, even without a
+  blank line. Do not split commands inside arguments or literal code.
+- For literal index entries, select the marker and delete it. Refresh the
+  corresponding list and restore the entry and its spelling on undo.
+  Index and nomenclature previews omit page numbers. A local no-index
+  glossary lists used entries only. Generated bibliographies stay in source.
+- In a standalone, statically resolved etoolbox conditional, **Edit Contents**
+  changes the visible branch only. Retain the opposite branch and original
+  switch declarations. Unknown assignments and earlier opaque instructions
+  require source access.
 - Theorem title edits target a single complete environment. Preserve source
   comments and keep unsafe titles available through Source.
 - `\input`/`\include` open a project include request; `importconfig`/

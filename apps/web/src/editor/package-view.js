@@ -1,3 +1,5 @@
+import {indexTarget} from './references.js';
+import {nomenclatureEntry} from '../../latex/package-print.mjs';
 import {staticMacroCommands} from '../../latex/environment-definitions.mjs';
 import {packagePreview} from '../../latex/package-preview.mjs';
 import {documentNumbers} from '../../latex/document-numbering.mjs';
@@ -214,6 +216,36 @@ function tree(node,proof,draw){
   return branch;
 }
 
+function printedEntries(surface,view,{editor,node,view:pm}){
+  let previous,previousTitle;
+  function refresh(){
+    const doc=pm.state.doc;
+    let title=view.name;
+    if(view.kind==='index'){
+      const target=indexTarget(doc.attrs.layoutPreamble||'',view.name);
+      title=target?.provider===view.provider?target.title:null;
+    }
+    const key=view.kind==='index'?'index:'+view.name:'nomenclature';
+    const rows=title&&documentNumbers(doc).printEntries.get(key);
+    if(previousTitle===title&&previous?.size===rows?.size&&
+       (!rows||[...rows].every(([key,term])=>previous.get(key)===term)))return;
+    previous=rows;
+    previousTitle=title;
+    if(!rows?.size){
+      surface.textContent=node.attrs.source;
+      delete surface.parentElement.dataset.packagePreview;
+      return;
+    }
+    surface.parentElement.dataset.packagePreview=view.kind;
+    const entries=[...rows].sort(([a],[b])=>a.localeCompare(b,'en'));
+    surface.replaceChildren(span(title,'title'),...entries.map(([,term])=>span(term,'shifted')));
+  }
+  const update=({transaction})=>{if(transaction.docChanged)refresh();};
+  refresh();
+  editor.on('transaction',update);
+  return ()=>editor.off('transaction',update);
+}
+
 function numbered(surface,view,{editor,getPos,node,view:pm}){
   // documentNumbers is keyed by immutable document. Read the current
   // position, never the position captured when a node view was created.
@@ -301,7 +333,8 @@ function measuredBox(dom,view){
 function renderLiteral(dom,view,props){
   const {kind,text}=view;
   switch(kind){
-    case 'float':case 'reference':case 'counter':case 'total':return numbered(dom,view,props);
+    case 'index':case 'nomenclature':return printedEntries(dom,view,props);
+    case 'conditional':case 'float':case 'reference':case 'counter':case 'total':return numbered(dom,view,props);
     case 'register':case 'solutions':dom.append(span('\u200b'));break;
     case 'fraction':{
       const top=document.createElement('sup'),bottom=document.createElement('sub');
@@ -580,6 +613,13 @@ export function inlinePackageView(props,surface,env,engine,project){
   }
   const name=/^\\([a-zA-Z]+)(?![a-zA-Z@])/.exec(source)?.[1];
   if(!name||env.commands.has(name)||env.aliases?.has(name)||source.length>12000)return;
+  if(name==='nomenclature'&&nomenclatureEntry(source)&&
+     staticMacroCommands(env.preamble,env).get(name)?.package==='nomencl'){
+    surface.classList.add('index-write');
+    surface.replaceChildren();
+    surface.parentElement.setAttribute('aria-label',source);
+    return;
+  }
   if(!/^(?:DTL(?:rowcount|read|loadrawdb|loaddb)|textlarger|textsmaller|textscale|todo|tcbox|hdashrule|unit|unitfrac|sfrac|tabto|ruby|keys|menu|directory|textls|contour|trimbox|clipbox|collectbox|pgftext|formatdate|afterpage|AddToShipoutPictureFG|AddThispageHook|AddEverypageHook)$/.test(name))return;
   const options={engine,inline:true,environmentDefinitions:env,macroCommands:staticMacroCommands(env.preamble,env)};
   if(/^DTL(?:rowcount|read|loadrawdb|loaddb)$/.test(name))return inlineCount(props,surface,options,project);

@@ -87,4 +87,13 @@ const acronyms=[examples.acronym.body,
 const references=[examples.fancyref.body,
   '\\section{One}\\label{sec:one}\n\n\\section{Two}\\label{sec:two}\n\n\\Fref[plain]{sec:two} and \\fref[plain]{sec:one}.'
 ].map((body,i)=>({name:'fancyref',body,combined:!!i,options:i?'paren':'',symbol:true}));
-export const viewExamples=[...boxExamples,...physicsExamples,...proseExamples,...structureExamples,...abbreviations,...acronyms,...references];
+const conditions=[
+  {...examples.etoolbox,from:'Draft',to:'Working'},
+  {setup:'\\newbool{draft}\\booltrue{draft}\\boolfalse{draft}',body:'\\ifbool{draft}{Draft}{Final}',from:'Final',to:'Ready'},
+].map((s,i)=>({...s,name:'etoolbox',structure:'conditional',combined:!!i,edited:s.body.replace(s.from,s.to)}));
+const comparisons=[
+  ['Check \\ifstrequal{A}{B}{Wrong}{Right}.','Check Right.','Right'],
+  ['Check \\ifstrempty{ }{Empty}{Space} and \\ifblank{ }{Blank}{Wrong}.','Check Space and Blank.','Space'],
+].map(([body,label,from],i)=>({name:'etoolbox',symbol:true,body,label,from,to:'Changed',combined:!!i}));
+
+export const viewExamples=[...conditions,...comparisons,...boxExamples,...physicsExamples,...proseExamples,...structureExamples,...abbreviations,...acronyms,...references];

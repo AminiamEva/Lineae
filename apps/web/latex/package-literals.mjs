@@ -54,6 +54,12 @@ export function projectTextPreview(view,text){
 function simpleCall(command,slots,options){
   const values=slots.map(slot=>slot.value),[a,b,c,d]=values;
   switch(command.name){
+    case 'ifbool':case 'iftoggle':{
+      const selected=command.flags?.get(command.name+':'+a);
+      if(selected===undefined||![b,c].every(s=>literal(s)&&/^[a-zA-Z0-9]+(?: [a-zA-Z0-9]+)*[.!?]?$/.test(s)))return;
+      const {from,to,value}=slots[selected?1:2];
+      return {kind:'conditional',text:value,fields:[{from,to,label:content}]};
+    }
     case 'ruby':if(literal(a)&&literal(b))return {kind:'ruby',text:a,reading:b};break;
     case 'keys':case 'menu':case 'directory':{
       const sep=a||({keys:'+',menu:'>',directory:'/'}[command.name]);
