@@ -44,6 +44,21 @@ Modules → Packages manages literal loads, options and grouped declarations. Th
 
 The additional audit inputs come from the [document](../tests/fixtures/xelatex-3b/acceptance.json), [code](../tests/fixtures/xelatex-3e/acceptance.json) and [scientific](../tests/fixtures/xelatex-3f/acceptance.json) cases. An audit ID identifies a case even when its package was unavailable. The web list also indexes [package-sensitive names](../apps/web/latex/scientific-commands.mjs). These names flag potential changes to a symbol or macro. They confer no editing or rendering guarantee.
 
+### Editable scientific formulas
+
+In a stock article with literal package declarations, click the inline formula to edit it in MathLive. The [plain and combined examples](../tests/fixtures/package-formulas.mjs) exercise these forms in both the XeLaTeX and LuaLaTeX editor profiles.
+
+| Packages | Examples of supported input |
+| --- | --- |
+| `braket`, `mleftright`, `stmaryrd`, `tensor` | `\bra{a}`, `\ket{b}`, `\Braket{x|y}`, `\mleft(a\mright)`, `\llbracket x\rrbracket`, `\tensor{T}{^a_b}` |
+| `cancel`, `centernot`, `accents`, `amsxtra`, `yhmath`, `mathdots` | `\cancelto{0}{f(x)}`, `\centernot{\Longrightarrow}`, `\underaccent{\bar}{y}`, preamble `\accentedsymbol{\myaccent}{\hat{x}}`, `\widering{AB}`, `\iddots` |
+| `relsize`, `scalerel`, `steinmetz`, `nicefrac`, `faktor` | `\mathlarger{X}`, `\scaleobj{2}{x}`, `\phase[1]{30}`, `\nicefrac{1}{2}`, `\faktor[\mathrm]{G}{H}` |
+| `amsbsy`, `bm`, `eucal`, `eufrak`, `euscript`, `dsfont`, `bbm`, `unicode-math`, `mathrsfs`, `calrsfs`, `dutchcal`, `mathalpha`, `mathalfa` | `\pmb{x}`, `\hm{x}`, `\EuScript{A}`, `\EuFrak{g}`, `\mathds{R}`, `\mathbbm{1}`, `\symbfup{A}`, `\mathscr{A}`, `\mathcal{A}`, `\mathbcal{B}`. Both mathalpha spellings use `cal=cm` in the tests. |
+| `gensymb`, `upgreek`, `wasysym`, `cmll`, `skull`, `esint`, `latexsym`, `mathabx`, `MnSymbol` | `25\celsius`, `\upalpha`, `\male`, `\parr`, `\skull`, `\oiint`, `\Diamond`, `\boxplus`, `\medsquare` |
+| `old-arrows`, `extarrows`, `colonequals` | `\varto` with option `new`, `\xLongleftarrow{f}`, `\colonequals` |
+
+The editor keeps original command names, stars and literal options. For example, changing `G` in the quotient above leaves `[\mathrm]` and `{H}` untouched. The editor uses the registered TeX face for verified alphabet runs. Other glyphs, cancellation marks, accent positioning and sizes are approximations. The size preview accepts positive literal scales from 0.1 to 8 and target dimensions from 1pt to 80pt at a nominal 10pt. Check the compiled document for exact geometry. Use Source for computed dimensions, ambiguous providers, custom definitions and unsupported variants.
+
 ### Editing a package object
 
 Use **Modules → Objects → Arguments** to change a call or an environment opening. For example, a `wrapfigure` exposes the side, width, line count and overhang. Changing the width preserves the image, caption, labels and closing line. For a Raw block, the context menu also offers **Edit Command Arguments** when the opening has a known signature. Double-click still opens its source.

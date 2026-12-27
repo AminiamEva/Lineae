@@ -1,3 +1,4 @@
+import {packageFormulaBindings,packageFormulaMacros} from './package-formulas.mjs';
 import {sourceStructure} from './source-structure.mjs';
 import {scientificPackageConfiguration} from './packages.mjs';
 import {scientificMathAlphabets} from './math-symbols.mjs';
@@ -73,6 +74,7 @@ export function scientificMathSourceOnly(latex, {engine, environmentDefinitions}
   // mathtext and the corpus-owned mathe styles execute macros the frontend
   // cannot prove. Keep every command-bearing formula source-faithful.
   if (context.packages.has('mathtext') || context.packages.has('mathe')) return true;
+  if(inline&&packageFormulaMacros(latex,packageFormulaBindings(environmentDefinitions)))return false;
   if(inline&&context.derivatives&&verifiedDerivativeFormula(latex,environmentDefinitions.commands))return false;
   let numericOnly = false;
   for (const token of sourceStructure(latex)) {

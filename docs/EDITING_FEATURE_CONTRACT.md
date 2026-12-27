@@ -830,6 +830,16 @@ Controls:
   fixed bold accents/delimiters and compound replacements resolve only from
   real definitions. Option and preamble spans (including first-load semantics,
   `mathalfa` forwarding and option clashes) remain byte-identical.
+- For the [scientific formula cases](../tests/fixtures/package-formulas.mjs),
+  both engine profiles support inline editing under the declared providers.
+  Open a formula, edit a literal argument or add a term, undo, redo, switch
+  to Source, save and reopen. Keep command names, option groups and stars
+  byte-identical. In an included chapter, replacing G in
+  `\faktor[\mathrm]{G}{H}` must change only G in that file, preserving CRLF
+  and the grouped root load. Exact registered alphabet runs take precedence
+  over substitute glyphs. New additive terms may use the mixed formula
+  preview. Font substitutes and scaled symbols require compiled proof for
+  final positioning. Unknown providers and unsafe expansions stay isolated.
 - Scientific commands that are only source-faithful, including audited symbols
   from `stmaryrd` option closures, `mathabx`, `MnSymbol`, `yhmath`, `cmll`,
   `esint`, `latexsym`, `wasysym`, `braket`, `colonequals`, `mleftright`,
@@ -859,8 +869,8 @@ Controls:
   `autobreak` stay Raw; executable or diagnostic packages such as `mathtext`,
   `mathe` and `pbsifont` retain their executable semantics as source-faithful
   Raw. Unsupported scientific formulas keep their own bytes and do not block
-  editing of neighboring formulas. The 3F definition-aware path is XeLaTeX
-  specific; other engines retain their legacy path.
+  editing of neighboring formulas. XeLaTeX retains the additional 3F
+  definition and font checks for its registered alphabet runs.
 
 ### 7.5 Editable formula layout
 
@@ -1707,11 +1717,11 @@ Useful existing suites (run with the working tree's Node/Playwright/TeX setup):
   XeLaTeX PDF where available and is not a full TeX line-breaking engine.
 - 3F unverified scientific formulas and display environments remain Raw
   source, and executable/diagnostic packages (`mathtext`, `mathe`, `pbsifont`)
-  retain source-faithful semantics; only verified alphabets/webfonts and
-  verified numeric `\num` projections are editable formula content.
+  retain source-faithful semantics. The tested formula subset above also
+  supports inline editing alongside alphabet and numeric projections.
 - MathLive is not a complete TeX math parser. Commands without a verified
-  font/parse contract remain Raw; standalone scientific symbols from the 3F
-  audit are source-preserved but not painted in MathLive.
+  font or preview contract retain their source. The 3F command inventory
+  extends beyond the symbols verified in MathLive.
 - `mathenv` `eqnarray` currently becomes a math block rather than preserving
   mdwtab column templates; Hefferon display/tape/grammar/derivation and
   owner-verified theorem/documentation/example environments remain Raw.

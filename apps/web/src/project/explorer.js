@@ -1,3 +1,4 @@
+import {loadXeAlphabetFonts} from '../../latex/xe-alphabet-fonts.mjs';
 import {DEFAULT_DOCUMENT_SOURCE} from '../editor/default-document.mjs';
 import {updateMovedReferences,removeDirectoryWithNotice} from './mutation-presentation.js';
 import {newProjectIntent,seedNewProject} from './opening.js';
@@ -190,6 +191,11 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
       next.diskRecovery=[];next.checkpoint();
     } catch(error) { recoveryNotice=t('草稿恢复失败','Recovery unavailable')+': '+error.message; }
     if (!next.mainFileId) throw new Error(t('目录中没有 .tex 文件或已确认恢复的 TeX 草稿','No TeX file or restored TeX draft in this directory'));
+    // An included chapter may be the first file that uses the root's fonts.
+    // Resolve them before swapping projects, while the old editor is live.
+    const main=next.file(next.mainFileId).draft;
+    if(/mathrsfs|calrsfs|dutchcal|dsfont|mathalpha|mathalfa|bbold|mathbbol|\bbm\b/.test(main))
+      await loadXeAlphabetFonts(main);
     // The picker and directory scan may take time while the old editor remains
     // usable. Confirm edits made since the first discard prompt before swapping.
     if (previous) {
