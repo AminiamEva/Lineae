@@ -147,7 +147,7 @@ async function worker(){
       if(sample===frozenMinted||audit&&['svg','pdfpages','xr'].includes(name))
         await prepareResources(cwd,engine,args,name,source,project?content:null);
       else if(project)await writeFile(join(cwd,'chapter.tex'),content);
-      const passes=['eqparbox','totcount','zref-user','zref-savepos','titletoc','marginnote','xsim','cleveref','tocloft','xltabular','longtable'].includes(name)?2:1;
+      const passes=['eqparbox','totcount','zref-user','zref-savepos','titletoc','marginnote','xsim','cleveref','tocloft','xltabular','longtable','acronym'].includes(name)?2:1;
       if(audit&&name==='xeCJK'&&engine==='lualatex'){
         await assert.rejects(run(engine,args,{cwd,timeout:60000}),
           error=>error.code===1&&error.stdout?.includes('Require-XeTeX'));
@@ -176,7 +176,10 @@ async function worker(){
         if(sample.abbreviation){
           const full='applicationprogramminginterface(API)';
           const words=stdout.replace(/in-\r?\nterface/g,'interface').replace(/\s/g,'');
-          assert.equal(words,'Leadtext.'+(sample.combined?full+',API.'+full+'.':full+'.')+'Closingtext.1');
+          if(name==='acronym'){
+            const list='APIapplicationprogramminginterface';
+            assert.equal(words,'Leadtext.'+list+full+(sample.combined?',API.':'.')+'Closingtext.1');
+          }else assert.equal(words,'Leadtext.'+(sample.combined?full+',API.'+full+'.':full+'.')+'Closingtext.1');
         }
         if(sample.structure){
           const printed=stdout.replace(/\s/g,'');

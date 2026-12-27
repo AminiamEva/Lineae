@@ -76,6 +76,7 @@ Select **Edit content** on a supported object to change a diagram node, an equat
 | `mathenv`, `autobreak`, `empheq` | Simple `spliteqn` rows, a literal sum inside an align environment and two-column alignments with an optional `\fbox` frame. |
 | `xltabular` | A literal fraction of `\linewidth`, flexible X columns, l/c/r columns and an optional single header ending in `\endhead`. |
 | `contract` | An explicitly numbered clause and an optional first subclause, with literal titles and body text. |
+| `acronym` | A literal `\begin{acronym}…\end{acronym}` list may be followed directly by `\ac{key}` and editable prose. The list and uses retain their native commands. First and subsequent uses respect the existing acronym state. |
 | `glossaries-extra` | With the default style, `\newabbreviation{api}{API}{application programming interface}` displays the expanded term at first `\gls{api}`, the short form on subsequent uses and the expanded form after `\glsreset{api}`. Edit declarations in Modules. |
 
 The editor previews a single grid or equation object. Use compiled output to check page breaks, repeated headers, automatic line breaks, numbering and exact placement. Unsupported variants retain their source.

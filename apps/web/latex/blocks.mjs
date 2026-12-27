@@ -41,7 +41,7 @@ import {sidecapConfiguration} from './sidecap.mjs';
 import {lineNumberCommandAt,marginNoteCommandAt} from './line-notes.mjs';
 import {floatrowConfiguration} from './floatrow.mjs';
 import {isColumnBreakSource,parseMulticolumn} from './multicols.mjs';
-import {isAcronymEnvironmentSource,isAcroPrintSource} from './acronyms.mjs';
+import {acronymListPrefix,isAcronymEnvironmentSource,isAcroPrintSource} from './acronyms.mjs';
 import {isGlossaryPrintSource} from './glossaries.mjs';
 import {importAlgorithmicBlock} from './algorithmic.mjs';
 import {importAlgorithm2eBlock} from './algorithm2e.mjs';
@@ -3875,7 +3875,19 @@ export function importBlocks(block, options={}, recordRange) {
   if(amsrefsDiv)return [amsrefsDiv];
   const theIndex=importTheIndex(block,options);
   if(theIndex)return [theIndex];
-  const acronymList=importAcronymList(block,options);
+  const list=acronymListPrefix(block,options);
+  if(list){
+    const rest=block.slice(list.end).trimStart();
+    if(!rest)return [list.node];
+    const paragraph=importBlock(rest,options);
+    if(paragraph?.type==='paragraph'){
+      recordRange?.(list.node,list.start,list.end);
+      recordRange?.(paragraph,block.length-rest.length,block.length);
+      return [list.node,paragraph];
+    }
+    return [rawNode(block)];
+  }
+  const acronymList=isAcroPrintSource(block,options);
   if(acronymList)return [acronymList];
   const glossaryList=importGlossaryList(block,options);
   if(glossaryList)return [glossaryList];
