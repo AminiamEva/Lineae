@@ -128,7 +128,7 @@
           <h3 data-i18n="docs.guide.5">新建文档</h3>
           <p data-i18n-html="docs.guide.6">在「文件 → 启动页」选「新建空白文档」，从一张 A4 页面开始。已有文稿就选「打开 .tex」。如果文稿还用到了子文件或图片，选「打开工程」，找到它们所在的目录。</p>
           <figure>
-            <img src="media/start-page.png" data-screenshot-en="media/start-page-en.png" alt="启动页：新建空白文档、打开 .tex、打开工程、新建工程" data-i18n-alt="docs.guide.7">
+            <img src="media/start-page.png" data-screenshot-en="media/start-page-en.png" width="1040" height="680" alt="启动页：新建空白文档、打开 .tex、打开工程、新建工程" data-i18n-alt="docs.guide.7">
             <figcaption data-i18n-html="docs.guide.8">启动页：新建空白文档、打开已有 <code>.tex</code>，或管理多文件工程。</figcaption>
           </figure>
         </li>
@@ -136,7 +136,7 @@
           <h3 data-i18n="docs.guide.9">敲下第一段</h3>
           <p data-i18n-html="docs.guide.10">点进正文，写一句带公式的话。在句中输入 <code>$</code>，再输入 <code>E=mc^2</code>。在公式末尾按 <kbd>→</kbd>，或点一下公式外侧，接着写这句话。</p>
           <figure>
-            <img src="media/first-paragraph.png" data-screenshot-en="media/first-paragraph-en.png" alt="正文按排版结果即时显示，行内公式 E=mc² 与文字一起排版" data-i18n-alt="docs.guide.11">
+            <img src="media/first-paragraph.png" data-screenshot-en="media/first-paragraph-en.png" width="800" height="238" alt="正文按排版结果即时显示，行内公式 E=mc² 与文字一起排版" data-i18n-alt="docs.guide.11">
             <figcaption data-i18n="docs.guide.12">正文直接就是排版后的样子，行内公式参与断行与字距。</figcaption>
           </figure>
           <p class="note" data-i18n-html="docs.guide.13">在「文件」中选<strong>另存为</strong>，把文稿保存为 <code>.tex</code>。图片和文献库可以随项目 <code>.zip</code> 一起下载。网页版将文件保存到你的设备。</p>
@@ -179,7 +179,7 @@ Equation~\eqref{eq:speed} gives $v=8$ m/s.
         <p data-i18n-html="docs.tasks.first-report.2">切回「正文」，在 Method 一节把距离从 120 改为 150，再把公式下方的速度从 8 改为 10。点「分栏」查看改过的数字和公式里的 <code>\label{eq:speed}</code>。</p>
         <p data-i18n-html="docs.tasks.first-report.3">用「文件 → 另存为」将报告保存为 <code>speed.tex</code>，再打开这份文件核对两处数字。编译两次后，正文中的公式引用会显示为 (1)。接下来的例子多是正文片段，可以放在 <code>\begin{document}</code> 与 <code>\end{document}</code> 之间。</p>
         <figure>
-          <img src="media/task-first-report.png" data-screenshot-en="media/task-first-report-en.png" alt="分栏中同时核对 150、10 和公式标签。" data-i18n-alt="docs.screenshot.first-report" loading="lazy">
+          <img src="media/task-first-report.png" data-screenshot-en="media/task-first-report-en.png" width="1280" height="720" alt="分栏中同时核对 150、10 和公式标签。" data-i18n-alt="docs.screenshot.first-report" loading="lazy">
           <figcaption data-i18n="docs.screenshot.first-report">分栏中同时核对 150、10 和公式标签。</figcaption>
         </figure>
       </section>
@@ -195,7 +195,7 @@ Meeting starts at 09:00.</code></pre>
         <p data-i18n-html="docs.tasks.paragraphs.2">上例用 <code>\\</code> 给地址换行，再用 <code>\par</code> 另起一段。TeX 通常把源码中的单个换行当作一个空格，多写几行空白也不会逐行增加高度，所以例子用 <code>\strut{}\par</code> 留出最后两句之间的空行。正文视图中连续键入两个反斜杠会插入一个字面反斜杠。</p>
         <p data-i18n-html="docs.tasks.paragraphs.3">在 <code>Fig.~1</code> 中，<code>~</code> 让缩写和编号留在同一行。一般空格在 TeX 中可能合并，想保留连续空格时可以使用 <code>\space{}</code>。用 <code>\indent</code> 或 <code>\noindent</code> 控制段首缩进。按 <code>Ctrl+8</code>（Mac 用 <code>⌘+8</code>）可查看空格点、缩进和段尾标记，这些标记不会印进 PDF。</p>
         <figure>
-          <img src="media/task-paragraphs.png" data-screenshot-en="media/task-paragraphs-en.png" alt="格式标记显示地址中的换行、段落与空行。" data-i18n-alt="docs.screenshot.paragraphs" loading="lazy">
+          <img src="media/task-paragraphs.png" data-screenshot-en="media/task-paragraphs-en.png" width="800" height="220" alt="格式标记显示地址中的换行、段落与空行。" data-i18n-alt="docs.screenshot.paragraphs" loading="lazy">
           <figcaption data-i18n="docs.screenshot.paragraphs">格式标记显示地址中的换行、段落与空行。</figcaption>
         </figure>
       </section>
@@ -227,7 +227,7 @@ See Section~\ref{sec:results}.</code></pre>
 \end{enumerate}</code></pre>
         <p data-i18n-html="docs.tasks.lists.2">例子把 Distance 和 Time 放在第 2 项下方。如果后面的编号从 1 开始，检查中间是否新开了一个 <code>enumerate</code>。编译报 <code>Too deeply nested</code> 时，可以少嵌套一级，或把较长的一项拆成小节。文档类和列表宏包会限制可用的层数。</p>
         <figure>
-          <img src="media/task-lists.png" data-screenshot-en="media/task-lists-en.png" alt="Distance 和 Time 缩进到第 2 项下方。" data-i18n-alt="docs.screenshot.lists" loading="lazy">
+          <img src="media/task-lists.png" data-screenshot-en="media/task-lists-en.png" width="800" height="245" alt="Distance 和 Time 缩进到第 2 项下方。" data-i18n-alt="docs.screenshot.lists" loading="lazy">
           <figcaption data-i18n="docs.screenshot.lists">Distance 和 Time 缩进到第 2 项下方。</figcaption>
         </figure>
       </section>
@@ -245,7 +245,7 @@ See Section~\ref{sec:results}.</code></pre>
 See~\eqref{eq:rotation}.</code></pre>
         <p data-i18n-html="docs.tasks.equations.3">在导言区加载 <code>\usepackage{amsmath}</code>。右键点击矩阵就能增删行列或更换括号。在源码中，每行用 <code>&amp;</code> 隔开各列，用 <code>\\</code> 结束一行。若公式引用显示 <code>??</code>，先检查标签是否重复、大小写是否一致，再编译两次。</p>
         <figure>
-          <img src="media/task-equations.png" data-screenshot-en="media/task-equations-en.png" alt="在旋转矩阵上打开右键菜单，以调整行列或定界符。" data-i18n-alt="docs.screenshot.equations" loading="lazy">
+          <img src="media/task-equations.png" data-screenshot-en="media/task-equations-en.png" width="1280" height="720" alt="在旋转矩阵上打开右键菜单，以调整行列或定界符。" data-i18n-alt="docs.screenshot.equations" loading="lazy">
           <figcaption data-i18n="docs.screenshot.equations">在旋转矩阵上打开右键菜单，以调整行列或定界符。</figcaption>
         </figure>
       </section>
@@ -272,7 +272,7 @@ See~\eqref{eq:rotation}.</code></pre>
 See Table~\ref{tab:trials}.</code></pre>
         <p data-i18n-html="docs.tasks.tables.2">例子把试验名称左对齐，把距离和时间右对齐，对应列格式 <code>lrr</code>。每行用两个 <code>&amp;</code> 分出三个单元格。要在单元格里印出连接符，写成 <code>\&amp;</code>。把 <code>\label</code> 放到 <code>\caption</code> 后，引用才会取得表号。表格移到下一页时，可以检查页末剩余的空间和浮动位置选项。</p>
         <figure>
-          <img src="media/table-document.png" data-screenshot-en="media/table-document-en.png" alt="三线表的列对齐、题注与表号引用。" data-i18n-alt="docs.screenshot.tables" loading="lazy">
+          <img src="media/table-document.png" data-screenshot-en="media/table-document-en.png" width="1280" height="720" alt="三线表的列对齐、题注与表号引用。" data-i18n-alt="docs.screenshot.tables" loading="lazy">
           <figcaption data-i18n="docs.screenshot.tables">三线表的列对齐、题注与表号引用。</figcaption>
         </figure>
       </section>
@@ -291,11 +291,11 @@ See Table~\ref{tab:trials}.</code></pre>
   \draw[-&gt;] (0,0) node[left]{A} -- (3,0) node[right]{B};
 \end{tikzpicture}</code></pre>
         <figure>
-          <img src="media/task-figure.png" data-screenshot-en="media/task-figure-en.png" alt="选中工程中的图片后，可以调整宽度与题注。" data-i18n-alt="docs.screenshot.figures" loading="lazy">
+          <img src="media/task-figure.png" data-screenshot-en="media/task-figure-en.png" width="1280" height="720" alt="选中工程中的图片后，可以调整宽度与题注。" data-i18n-alt="docs.screenshot.figures" loading="lazy">
           <figcaption data-i18n="docs.screenshot.figures">选中工程中的图片后，可以调整宽度与题注。</figcaption>
         </figure>
         <figure>
-          <img src="media/tikz-studio.png" data-screenshot-en="media/tikz-studio-en.png" alt="TikZ 源码与箭头预览" data-i18n-alt="docs.guide.87" loading="lazy">
+          <img src="media/tikz-studio.png" data-screenshot-en="media/tikz-studio-en.png" width="1280" height="720" alt="TikZ 源码与箭头预览" data-i18n-alt="docs.guide.87" loading="lazy">
           <figcaption data-i18n="docs.guide.88">点「插入 → TikZ」打开编辑器，在左侧输入绘图代码，右侧显示渲染预览。「插入」写回文档，之后仍可再次编辑。</figcaption>
         </figure>
       </section>
@@ -314,7 +314,7 @@ The reading was stable.
         <p data-i18n-html="docs.tasks.projects.3">创建 <code>sections/method.tex</code>，写入这句话：<code>We repeated the measurement three times.</code> 回到 <code>main.tex</code>，就能在 Method 和 Results 之间读到它。要加入其他子文件，在侧栏打开「文件引用」。</p>
         <p data-i18n-html="docs.tasks.projects.4">在主文档里改完子文件的段落后，按 <code>Ctrl+Alt+J</code>（Mac 用 <code>⌘+Option+J</code>）回到父文件继续写。示例用 <code>\input</code> 接着排在同一页。需要按章另起一页时，可以选 <code>\include</code>。移除引用时可以保留子文件，供工程中的其他位置使用。</p>
         <figure>
-          <img src="media/sidebar.png" data-screenshot-en="media/sidebar-en.png" alt="子文件的段落出现在 Method 与 Results 之间。" data-i18n-alt="docs.screenshot.projects" loading="lazy">
+          <img src="media/sidebar.png" data-screenshot-en="media/sidebar-en.png" width="1280" height="720" alt="子文件的段落出现在 Method 与 Results 之间。" data-i18n-alt="docs.screenshot.projects" loading="lazy">
           <figcaption data-i18n="docs.screenshot.projects">子文件的段落出现在 Method 与 Results 之间。</figcaption>
         </figure>
       </section>
@@ -333,7 +333,7 @@ The reading was stable.
 \bibliography{refs}</code></pre>
         <p data-i18n-html="docs.tasks.bibliography.3">主文件叫 <code>main.tex</code> 时，先运行 <code>xelatex main.tex</code>，再运行 <code>bibtex main</code>，最后运行两次 <code>xelatex main.tex</code> 写入书目和引用编号。使用 LuaLaTeX 的工程把排版命令换成 <code>lualatex</code>。如果模板用 <code>biblatex</code> 并指定 Biber，就保留模板的 <code>\addbibresource</code> 和 <code>\printbibliography</code>，书目这一步运行 <code>biber main</code>。</p>
         <figure>
-          <img src="media/task-bibliography.png" data-screenshot-en="media/task-bibliography-en.png" alt="文献管理器中显示 refs.bib 的示例条目。" data-i18n-alt="docs.screenshot.bibliography" loading="lazy">
+          <img src="media/task-bibliography.png" data-screenshot-en="media/task-bibliography-en.png" width="1280" height="720" alt="文献管理器中显示 refs.bib 的示例条目。" data-i18n-alt="docs.screenshot.bibliography" loading="lazy">
           <figcaption data-i18n="docs.screenshot.bibliography">文献管理器中显示 refs.bib 的示例条目。</figcaption>
         </figure>
       </section>
@@ -347,7 +347,7 @@ def speed(distance, time):
     return distance / time
 \end{lstlisting}</code></pre>
         <figure>
-          <img src="media/task-code-listing.png" data-screenshot-en="media/task-code-listing-en.png" alt="正文视图中的两行 Python 代码。" data-i18n-alt="docs.screenshot.code-listings" loading="lazy">
+          <img src="media/task-code-listing.png" data-screenshot-en="media/task-code-listing-en.png" width="1280" height="720" alt="正文视图中的两行 Python 代码。" data-i18n-alt="docs.screenshot.code-listings" loading="lazy">
           <figcaption data-i18n="docs.screenshot.code-listings">正文视图中的两行 Python 代码。</figcaption>
         </figure>
       </section>
@@ -362,7 +362,7 @@ def speed(distance, time):
         <p data-i18n-html="docs.tasks.source-editing.2">在 <code>\custom{Draft}</code> 中把 Draft 改成 Final，只会改动这一处。要改变所有调用的样式，在「源码」里找到 <code>\newcommand{\custom}</code> 并修改定义。</p>
         <p data-i18n-html="docs.tasks.source-editing.3">改完源码后如果切不回正文，先复制未保存的内容，再检查刚改过的括号、环境和公式分隔符是否成对。</p>
         <figure>
-          <img src="media/task-source-editing.png" data-screenshot-en="media/task-source-editing-en.png" alt="在分栏中核对自定义命令的定义和调用。" data-i18n-alt="docs.screenshot.source-editing" loading="lazy">
+          <img src="media/task-source-editing.png" data-screenshot-en="media/task-source-editing-en.png" width="1280" height="720" alt="在分栏中核对自定义命令的定义和调用。" data-i18n-alt="docs.screenshot.source-editing" loading="lazy">
           <figcaption data-i18n="docs.screenshot.source-editing">在分栏中核对自定义命令的定义和调用。</figcaption>
         </figure>
       </section>
@@ -373,7 +373,7 @@ def speed(distance, time):
         <p data-i18n-html="docs.tasks.problems.2">先看源码中最早出现的错误。下面的列表以 <code>\begin{itemize}</code> 开头，结尾应改为 <code>\end{itemize}</code>。改好后再看面板，后面几条报错可能也会消失。</p>
         <p data-i18n-html="docs.tasks.problems.3">「问题」面板列出常见的源码错误。编译时如果缺少文件、宏包或字体，到编译日志里看第一条报错。</p>
         <figure>
-          <img src="media/task-problems.png" data-screenshot-en="media/task-problems-en.png" alt="点选问题后，源码高亮不匹配的列表结束命令。" data-i18n-alt="docs.screenshot.problems" loading="lazy">
+          <img src="media/task-problems.png" data-screenshot-en="media/task-problems-en.png" width="1280" height="720" alt="点选问题后，源码高亮不匹配的列表结束命令。" data-i18n-alt="docs.screenshot.problems" loading="lazy">
           <figcaption data-i18n="docs.screenshot.problems">点选问题后，源码高亮不匹配的列表结束命令。</figcaption>
         </figure>
       </section>
@@ -384,7 +384,7 @@ def speed(distance, time):
         <p data-i18n-html="docs.tasks.save-share.2">macOS 桌面版可以从标题栏开启「自动保存」，它默认关闭。未命名的文稿首次保存时会请你选一个位置。发现磁盘上的文件也被修改时，可以先把手上的版本另存一份，再与磁盘版本比较。</p>
         <p data-i18n-html="docs.tasks.save-share.3">给人审阅时发 PDF。对方还要编辑，就从「文件」下载工程 <code>.zip</code>。把压缩包解压到新目录，编译一次，检查子文件、图片、文献库和模板文件是否齐全。</p>
         <figure>
-          <img src="media/task-save-share.png" data-screenshot-en="media/task-save-share-en.png" alt="有多个文件的工程可以从「文件」下载项目 .zip。" data-i18n-alt="docs.screenshot.save-share" loading="lazy">
+          <img src="media/task-save-share.png" data-screenshot-en="media/task-save-share-en.png" width="1270" height="106" alt="有多个文件的工程可以从「文件」下载项目 .zip。" data-i18n-alt="docs.screenshot.save-share" loading="lazy">
           <figcaption data-i18n="docs.screenshot.save-share">有多个文件的工程可以从「文件」下载项目 .zip。</figcaption>
         </figure>
       </section>
@@ -396,7 +396,7 @@ def speed(distance, time):
         <p data-i18n-html="docs.tasks.compile.3">使用网页版时，下载源码，在主文件所在目录运行 <code>xelatex main.tex</code> 或 <code>lualatex main.tex</code>，把 <code>main.tex</code> 换成你的文件名。打开生成的 PDF 检查分页和引用。编译失败时，预览可能仍显示上一次成功的结果。</p>
         <p data-i18n-html="docs.tasks.compile.4">遇到 <code>File … not found</code> 时，先读报错里的文件名。缺的是图片或子文件，就从主文件目录核对相对路径。缺的是 <code>.sty</code>，可以先找模板的附件，再检查 TeX 发行版是否安装了该宏包。中文显示成方框时，检查文件编码和文档类，再确认选用的字体收录了这些字。</p>
         <figure>
-          <img src="media/task-engine.png" data-screenshot-en="media/task-engine-en.png" alt="在「设置 → 排版」中选择当前文档的引擎。" data-i18n-alt="docs.screenshot.compile" loading="lazy">
+          <img src="media/task-engine.png" data-screenshot-en="media/task-engine-en.png" width="1280" height="720" alt="在「设置 → 排版」中选择当前文档的引擎。" data-i18n-alt="docs.screenshot.compile" loading="lazy">
           <figcaption data-i18n="docs.screenshot.compile">在「设置 → 排版」中选择当前文档的引擎。</figcaption>
         </figure>
       </section>
@@ -408,7 +408,7 @@ def speed(distance, time):
         <p data-i18n-html="docs.tasks.shortcuts.3">编辑正文时，用 <code>Mod+Alt+1</code> 应用一级标题，按 <code>Mod+Alt+0</code> 可以恢复普通段落。要找一句话，按 <code>Mod+E</code> 再按 <code>F</code>。<code>Mod+F</code> 会在正文插入独立公式，在公式内插入分式，在源码里打开查找。</p>
         <p data-i18n-html="docs.tasks.shortcuts.4">在源码里，按 <code>Ctrl+Space</code> 请求补全，按 <code>Mod+H</code> 打开替换。<code>Tab</code> 增加缩进，<code>Shift+Tab</code> 减少缩进。如果命令作用在别处，先点到要改的源码行、公式或段落，再按一次快捷键。</p>
         <figure>
-          <img src="media/task-shortcuts.png" data-screenshot-en="media/task-shortcuts-en.png" alt="在「设置 → 快捷键」中查看当前按键。" data-i18n-alt="docs.screenshot.shortcuts" loading="lazy">
+          <img src="media/task-shortcuts.png" data-screenshot-en="media/task-shortcuts-en.png" width="1280" height="720" alt="在「设置 → 快捷键」中查看当前按键。" data-i18n-alt="docs.screenshot.shortcuts" loading="lazy">
           <figcaption data-i18n="docs.screenshot.shortcuts">在「设置 → 快捷键」中查看当前按键。</figcaption>
         </figure>
       </section>
@@ -422,7 +422,7 @@ def speed(distance, time):
         <h3 data-i18n="docs.search.title">搜索使用文档</h3>
         <p data-i18n-html="docs.search.body">点击标题栏右侧的书本按钮，用中文、英文或 LaTeX 命令搜索。按方向键选择章节，按 <kbd>Enter</kbd> 在浏览器中打开，按 <kbd>Esc</kbd> 收起搜索框。搜索在本机进行，打开在线手册需要联网。</p>
         <figure>
-          <img src="media/guide-search.png" data-screenshot-en="media/guide-search-en.png" alt="搜索矩阵会列出手册中的相关章节。" data-i18n-alt="docs.screenshot.guide-search" loading="lazy">
+          <img src="media/guide-search.png" data-screenshot-en="media/guide-search-en.png" width="660" height="410" alt="搜索矩阵会列出手册中的相关章节。" data-i18n-alt="docs.screenshot.guide-search" loading="lazy">
           <figcaption data-i18n="docs.screenshot.guide-search">搜索矩阵会列出手册中的相关章节。</figcaption>
         </figure>
       </section>
@@ -430,7 +430,7 @@ def speed(distance, time):
       <section id="sidebar" data-keywords="文件树 项目 file tree explorer">
         <h3 data-i18n="docs.guide.16">左侧边栏</h3>
         <figure>
-          <img src="media/sidebar.png" data-screenshot-en="media/sidebar-en.png" alt="左侧边栏：文件树显示 main.tex 和 sections/method.tex，下方是文件引用和大纲" data-i18n-alt="docs.guide.17">
+          <img src="media/sidebar.png" data-screenshot-en="media/sidebar-en.png" width="1280" height="720" alt="左侧边栏：文件树显示 main.tex 和 sections/method.tex，下方是文件引用和大纲" data-i18n-alt="docs.guide.17">
           <figcaption data-i18n="docs.guide.18">左侧边栏：文件树、文件引用、大纲与文献，随当前工程或文档更新。</figcaption>
         </figure>
         <p data-i18n-html="docs.guide.19">点底部栏最左侧的按钮展开侧栏。打开 <b>文件树</b> 后，点文件名可以切换文件，右键可以新建、删除或设为主文档。规划多文件文稿时，可以在 <b>文件引用</b> 检查 <code>\input</code> / <code>\include</code> 关系。点 <b>大纲</b> 中的标题可以跳到对应章节。<b>文献</b> 可以打开 BibTeX 文献库。各个分区都可以单独收起。</p>
@@ -440,7 +440,7 @@ def speed(distance, time):
       <section id="split">
         <h3 data-i18n="docs.guide.21">分屏</h3>
         <figure>
-          <img src="media/split-view.png" data-screenshot-en="media/split-view-en.png" alt="分屏：左侧是 main.tex 源码，右侧是同一文档的排版预览，底部栏的「分栏」处于选中状态" data-i18n-alt="docs.guide.22">
+          <img src="media/split-view.png" data-screenshot-en="media/split-view-en.png" width="1280" height="720" alt="分屏：左侧是 main.tex 源码，右侧是同一文档的排版预览，底部栏的「分栏」处于选中状态" data-i18n-alt="docs.guide.22">
           <figcaption data-i18n="docs.guide.23">「分栏」把源码与排版预览并排：左侧改源码，右侧即时更新。</figcaption>
         </figure>
         <p data-i18n-html="docs.guide.24">点击底部栏的「分栏」，就能改源码并查看右侧的只读预览。滚动源码或移动光标时，预览会跟到相应位置。拖动中间的分隔线可以调整两栏宽度。按 <kbd>Esc</kbd> 可以回到纯源码，要在排版后的页面上继续编辑时，点「正文」。</p>
@@ -450,7 +450,7 @@ def speed(distance, time):
       <section id="status-bar">
         <h3 data-i18n="docs.guide.26">底部栏</h3>
         <figure>
-          <img src="media/status-bar.png" data-screenshot-en="media/status-bar-en.png" alt="底部栏：左侧是文件树、搜索、页码与字数，右侧是主题、缩放、分页与编辑模式" data-i18n-alt="docs.guide.27">
+          <img src="media/status-bar.png" data-screenshot-en="media/status-bar-en.png" width="1268" height="26" alt="底部栏：左侧是文件树、搜索、页码与字数，右侧是主题、缩放、分页与编辑模式" data-i18n-alt="docs.guide.27">
           <figcaption data-i18n="docs.guide.28">底部栏：左边看位置与统计，右边调外观与编辑模式。</figcaption>
         </figure>
         <dl class="ref">
@@ -468,7 +468,7 @@ def speed(distance, time):
       <section id="float-toolbar">
         <h3 data-i18n="docs.guide.37">悬停工具条</h3>
         <figure>
-          <img src="media/math-hoverbar.png" data-screenshot-en="media/math-hoverbar-en.png" alt="选中公式 a²+b²=c² 后，上方浮出配色、框、下划线、字号、数学字体与重音工具条" data-i18n-alt="docs.guide.38">
+          <img src="media/math-hoverbar.png" data-screenshot-en="media/math-hoverbar-en.png" width="1280" height="720" alt="选中公式 a²+b²=c² 后，上方浮出配色、框、下划线、字号、数学字体与重音工具条" data-i18n-alt="docs.guide.38">
           <figcaption data-i18n="docs.guide.39">在公式里选中内容，工具条浮在选区上方；点选即写回 LaTeX。</figcaption>
         </figure>
         <p data-i18n-html="docs.guide.40">在公式里拖选要改的内容，工具条就会出现在选区上方。可以从 19 种 xcolor 基础色中挑一种，也可以用调色盘选色。工具条上还有 <code>\boxed</code>、<code>\underline</code>、数学字号样式、<code>\mathbf</code> / <code>\mathbb</code> 等字体和重音。再点一次下划线会取消下划线，用 × 清除字体样式。</p>
@@ -479,7 +479,7 @@ def speed(distance, time):
       <section id="context-menu">
         <h3 data-i18n="docs.guide.43">右键菜单</h3>
         <figure>
-          <img src="media/context-menu.png" data-screenshot-en="media/context-menu-en.png" alt="在矩阵上右键：插入或删除矩阵行列、切换括号、自定义定界符" data-i18n-alt="docs.guide.44">
+          <img src="media/context-menu.png" data-screenshot-en="media/context-menu-en.png" width="1280" height="720" alt="在矩阵上右键：插入或删除矩阵行列、切换括号、自定义定界符" data-i18n-alt="docs.guide.44">
           <figcaption data-i18n="docs.guide.45">矩阵上的右键菜单：增删行列、更换括号与定界符。</figcaption>
         </figure>
         <p data-i18n="docs.guide.46">右键点矩阵，可以增删行列、更换括号或自定义左右定界符。右键点表格，可以增删行列或删除整张表。图片的裁剪工具和 TikZ 图形的编辑入口也在各自的右键菜单里。</p>
@@ -494,7 +494,7 @@ def speed(distance, time):
       <section id="file">
         <h3 data-i18n="docs.guide.50">文件</h3>
         <figure>
-          <img src="media/ribbon-file.png" data-screenshot-en="media/ribbon-file-en.png" alt="「文件」标签页：文档、项目、资源与下载三组" data-i18n-alt="docs.guide.51">
+          <img src="media/ribbon-file.png" data-screenshot-en="media/ribbon-file-en.png" width="1270" height="106" alt="「文件」标签页：文档、项目、资源与下载三组" data-i18n-alt="docs.guide.51">
           <figcaption data-i18n="docs.guide.52">「文件」标签页：文档、项目、资源与下载。</figcaption>
         </figure>
         <dl class="ref">
@@ -511,7 +511,7 @@ def speed(distance, time):
       <section id="home">
         <h3 data-i18n="docs.guide.60">主页</h3>
         <figure>
-          <img src="media/ribbon-home.png" data-screenshot-en="media/ribbon-home-en.png" alt="「主页」标签页：剪贴板、字体、段落、样式、编辑" data-i18n-alt="docs.guide.61">
+          <img src="media/ribbon-home.png" data-screenshot-en="media/ribbon-home-en.png" width="1270" height="106" alt="「主页」标签页：剪贴板、字体、段落、样式、编辑" data-i18n-alt="docs.guide.61">
           <figcaption data-i18n="docs.guide.62">「主页」标签页：日常编辑最常用的字符与段落工具。</figcaption>
         </figure>
         <dl class="ref">
@@ -532,7 +532,7 @@ def speed(distance, time):
         <h3 data-i18n="docs.guide.73">插入</h3>
         <p data-i18n-html="docs.guide.74">「插入」标签页把工具分成<strong>页面与文字、表格、插图和公式</strong>四组。</p>
         <figure>
-          <img src="media/ribbon-insert.png" data-screenshot-en="media/ribbon-insert-en.png" alt="「插入」标签页：页面与文字、表格、插图、公式" data-i18n-alt="docs.guide.75">
+          <img src="media/ribbon-insert.png" data-screenshot-en="media/ribbon-insert-en.png" width="1270" height="106" alt="「插入」标签页：页面与文字、表格、插图、公式" data-i18n-alt="docs.guide.75">
           <figcaption data-i18n="docs.guide.76">「插入」标签页。</figcaption>
         </figure>
         <dl class="ref">
@@ -546,11 +546,11 @@ def speed(distance, time):
           <dd data-i18n-html="docs.guide.84">点「$」在当前行插入公式。用「$$」插入独占一行的公式。</dd>
         </dl>
         <figure>
-          <img src="media/table-document.png" data-screenshot-en="media/table-document-en.png" alt="导入的论文表格按 XeLaTeX 的列宽、线宽与题注位置排版" data-i18n-alt="docs.guide.85">
+          <img src="media/table-document.png" data-screenshot-en="media/table-document-en.png" width="1280" height="720" alt="导入的论文表格按 XeLaTeX 的列宽、线宽与题注位置排版" data-i18n-alt="docs.guide.85">
           <figcaption data-i18n-html="docs.guide.86">打开含表格的 <code>.tex</code>：列宽、三线表与题注位置按 XeLaTeX 结果排版；光标进入表格时顶栏自动切到「表格」页。</figcaption>
         </figure>
         <figure>
-          <img src="media/tikz-studio.png" data-screenshot-en="media/tikz-studio-en.png" alt="TikZ 编辑器中，左侧显示绘图源码，右侧显示从 A 到 B 的箭头" data-i18n-alt="docs.guide.87">
+          <img src="media/tikz-studio.png" data-screenshot-en="media/tikz-studio-en.png" width="1280" height="720" alt="TikZ 编辑器中，左侧显示绘图源码，右侧显示从 A 到 B 的箭头" data-i18n-alt="docs.guide.87">
           <figcaption data-i18n="docs.guide.88">点「插入 → TikZ」打开编辑器，在左侧输入绘图代码，右侧显示渲染预览。「插入」写回文档，之后仍可再次编辑。</figcaption>
         </figure>
       </section>
@@ -566,7 +566,7 @@ def speed(distance, time):
           <dd data-i18n="docs.guide.95">增加或减少段落、列表的缩进。</dd>
         </dl>
         <figure>
-          <img src="media/ribbon-layout.png" data-screenshot-en="media/ribbon-layout-en.png" alt="「布局」标签页中的纸张、方向、页边距和分栏控件。" data-i18n-alt="docs.screenshot.layout" loading="lazy">
+          <img src="media/ribbon-layout.png" data-screenshot-en="media/ribbon-layout-en.png" width="1270" height="106" alt="「布局」标签页中的纸张、方向、页边距和分栏控件。" data-i18n-alt="docs.screenshot.layout" loading="lazy">
           <figcaption data-i18n="docs.screenshot.layout">「布局」标签页中的纸张、方向、页边距和分栏控件。</figcaption>
         </figure>
       </section>
@@ -602,7 +602,7 @@ def speed(distance, time):
       <section id="math" data-keywords="公式 分数 根号 equation formula \frac \sqrt \sum \int \begin{matrix}">
         <h3 data-i18n="docs.guide.114">数学</h3>
         <figure>
-          <img src="media/ribbon-math.png" data-screenshot-en="media/ribbon-math-en.png" alt="「数学」标签页：公式、公式结构、运算符、对齐环境" data-i18n-alt="docs.guide.115">
+          <img src="media/ribbon-math.png" data-screenshot-en="media/ribbon-math-en.png" width="1270" height="106" alt="「数学」标签页：公式、公式结构、运算符、对齐环境" data-i18n-alt="docs.guide.115">
           <figcaption data-i18n="docs.guide.116">「数学」标签页。</figcaption>
         </figure>
         <dl class="ref">
@@ -616,7 +616,7 @@ def speed(distance, time):
           <dd data-i18n-html="docs.guide.124"><code>align</code> 与 <code>align*</code>。</dd>
         </dl>
         <figure>
-          <img src="media/math-document.png" data-screenshot-en="media/math-document-en.png" alt="行内公式 E=mc² 与独立公式 a²+b²=c² 按 XeLaTeX 排版" data-i18n-alt="docs.guide.125">
+          <img src="media/math-document.png" data-screenshot-en="media/math-document-en.png" width="800" height="350" alt="行内公式 E=mc² 与独立公式 a²+b²=c² 按 XeLaTeX 排版" data-i18n-alt="docs.guide.125">
           <figcaption data-i18n-html="docs.guide.126">行内公式跟着文字走，独立公式单独成行。输入 <code>$</code> 或 <code>$$</code> 进入相应的数学环境，再输入反斜杠打开数学命令菜单。也可以用方向键在分式、矩阵中移动光标。</figcaption>
         </figure>
       </section>
@@ -632,7 +632,7 @@ def speed(distance, time):
           <dd data-i18n="docs.guide.133">设置页眉下的分隔线。</dd>
         </dl>
         <figure>
-          <img src="media/ribbon-header-footer.png" data-screenshot-en="media/ribbon-header-footer-en.png" alt="「页眉页脚」标签页中，页码字段位于页脚中间。" data-i18n-alt="docs.screenshot.header-footer" loading="lazy">
+          <img src="media/ribbon-header-footer.png" data-screenshot-en="media/ribbon-header-footer-en.png" width="1270" height="106" alt="「页眉页脚」标签页中，页码字段位于页脚中间。" data-i18n-alt="docs.screenshot.header-footer" loading="lazy">
           <figcaption data-i18n="docs.screenshot.header-footer">「页眉页脚」标签页中，页码字段位于页脚中间。</figcaption>
         </figure>
       </section>

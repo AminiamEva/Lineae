@@ -137,7 +137,7 @@ main pre code{font:inherit;background:none;padding:0}
 figure{margin:20px 0 22px}
 @media print{figure:has(img[data-screenshot-en]){break-inside:avoid}}
 figure img{
-  width:100%;border:1px solid var(--line);border-radius:10px;
+  width:100%;height:auto;border:1px solid var(--line);border-radius:10px;
   background:var(--lineae-white);box-shadow:0 1px 3px var(--lineae-shadow-soft);
 }
 figcaption{font-size:14px;line-height:1.6;color:var(--ink-3);margin-top:8px}
