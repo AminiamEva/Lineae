@@ -333,13 +333,16 @@ function table(s,env){
     columnRanges.push({from,to:i});
   }
   if(!align.length)return;
-  const rows=[],rowRanges=[],rules=[];
+  const rows=[],rowRanges=[],rules=[],dividers=[];
   let cells=[],start=index+1,cellFrom=spec.to;
   for(let i=start;i<=tokens.length;i++){
     const token=tokens[i];
     if(!cells.length&&i===start&&token&&
       (trivia(token)||token.type==='command'&&['hline','toprule','midrule','bottomrule','cline'].includes(token.name))){
-      if(token.type==='command'&&token.name!=='cline')rules[rows.length]=token.name;
+      if(token.type==='command'&&token.name!=='cline'){
+        rules[rows.length]=token.name;
+        (dividers[rows.length]??=[]).push({from:token.from,to:token.to});
+      }
       // Keep indentation on the row. A freshly inserted row may consist
       // solely of spaces before the first ampersand.
       const spaces=trivia(token)?/[ \t]*$/.exec(s.slice(token.from,token.to))[0].length:0;
@@ -364,7 +367,7 @@ function table(s,env){
   }
   if(!rows.length)return;
   return {type:'table',from:env.from,to:env.to,bodyFrom:spec.to,bodyTo:env.bodyTo,
-    rows,rowRanges,columns,columnFrom,columnTo,columnRanges,align,rules,stretch:env.name==='tabularx'};
+    rows,rowRanges,columns,columnFrom,columnTo,columnRanges,align,rules,dividers,stretch:env.name==='tabularx'};
 }
 
 function environment(s,env,depth=0){

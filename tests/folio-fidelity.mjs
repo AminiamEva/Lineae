@@ -8,6 +8,7 @@ import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
+import {build} from 'esbuild';
 import {startRtex} from '../scripts/folio-rtex-host.mjs';
 import {nativeRows} from '../apps/web/folio/native-rows.mjs';
 import {parse} from '../apps/web/folio/parse.mjs';
@@ -17,7 +18,10 @@ import {registeredRasterHits} from '../apps/web/src/typesetting/rtex/raster-asse
 const run=promisify(execFile);
 const out=fileURLToPath(new URL('../test-results/folio-fidelity/',import.meta.url));
 async function wave(){
-  const js=await readFile(new URL('../apps/web/folio/sample.mjs',import.meta.url));
+  const {outputFiles:[js]}=await build({
+    entryPoints:[fileURLToPath(new URL('../apps/web/folio/sample.mjs',import.meta.url))],
+    bundle:true,write:false,format:'esm'
+  });
   const browser=await chromium.launch();
   try{
     // Execute the shipped sample itself, including its canvas-generated PNG.
@@ -27,7 +31,7 @@ async function wave(){
       const {source,assets}=await sample();
       const blob=assets.get('modes.png');
       return {source,image:Array.from(new Uint8Array(await blob.arrayBuffer()))};
-    },js.toString('base64'));
+    },Buffer.from(js.contents).toString('base64'));
     return {source,files:{'modes.png':Buffer.from(image)}};
   }finally{await browser.close();}
 }

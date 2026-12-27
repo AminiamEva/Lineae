@@ -81,6 +81,8 @@ export function tableEdit(source,table,cell,action,eol){
   if(i<0)return;
   const j=table.rows[i].indexOf(cell),n=table.rows[0].length;
   const range=table.rowRanges[i];
+  const spec=table.columnRanges?.[j];
+  const bars=table.columnRanges?.every(c=>source[c.from-1]==='|'&&source[c.to]==='|');
   if(action==='hline'){
     const existing=table.rules[i+1];
     if(existing){
@@ -95,7 +97,6 @@ export function tableEdit(source,table,cell,action,eol){
     return {edits:[{from:range.to,insert:(range.to===range.bodyTo?' \\\\':'')+eol+'\\hline'+eol}],at:cell.bodyFrom};
   }
   if(['leftCell','centerCell','rightCell'].includes(action)){
-    const spec=table.columnRanges?.[j];
     if(!spec||!['l','c','r'].includes(source.slice(spec.from,spec.to)))return;
     return {edits:[{...spec,insert:action[0]}],at:cell.bodyFrom};
   }
@@ -104,10 +105,10 @@ export function tableEdit(source,table,cell,action,eol){
     return {edits:[{from:range.from,insert}],at:range.from+1};
   }
   if(action==='columnLeft'){
-    const spec=table.columnRanges?.[j];
     if(!spec)return;
-    return {edits:[{from:spec.from,insert:'c'},...table.rows.map(row=>({from:row[j].from,insert:' & '}))],
-      at:cell.from+1+3*i+1};
+    const insert=bars?'c|':'c';
+    return {edits:[{from:spec.from,insert},...table.rows.map(row=>({from:row[j].from,insert:' & '}))],
+      at:cell.from+insert.length+3*i};
   }
   if(action==='row'){
     const hasEnd=range.to>range.bodyTo;
@@ -117,20 +118,29 @@ export function tableEdit(source,table,cell,action,eol){
   }
   if(action==='removeRow'&&table.rows.length>1){
     const next=table.rows[i?i-1:i+1][j].bodyFrom;
-    return {edits:[{from:range.from,to:range.to}],at:i?next:next-(range.to-range.from)};
+    // The outer rules belong to the grid. Remove only the inner separator
+    // made redundant by this deletion, retaining surrounding comments.
+    const edits=[{from:range.from,to:range.to}];
+    if(i===0||i===table.rows.length-1||table.rules[i]&&table.rules[i+1])
+      edits.push(...(table.dividers[i===0?1:i]??[]));
+    return {edits,at:i?next:next-edits.reduce((sum,e)=>sum+e.to-e.from,0)};
   }
   if(action==='column'||action==='removeColumn'){
-    const spec=table.columnRanges?.[j];
     if(!spec)return;
     const add=action==='column';
     if(!add&&n===1)return;
-    const edits=[add?{from:spec.to,insert:'c'}:{from:spec.from,to:spec.to}];
+    const edits=[add?{from:spec.to,insert:bars?'|c':'c'}:
+      {from:j?table.columnRanges[j-1].to:spec.from,to:j?spec.to:table.columnRanges[1].from}];
     for(const row of table.rows){
+      // Whitespace terminating \toprule or \midrule belongs to the
+      // command, even when there is no padding after the ampersand.
+      const start=row[0].from;
+      const lead=/^[ \t]*/.exec(source.slice(start,row[0].to))[0].length;
       edits.push(add?{from:row[j].to,insert:' & '}:
-        j?{from:row[j-1].to,to:row[j].to}:{from:row[0].from,to:row[1].from});
+        j?{from:row[j-1].to,to:row[j].to}:{from:start+lead,to:row[1].from});
     }
     const shift=edits.slice(0,i+1).reduce((d,e)=>d+(e.insert?.length??0)-((e.to??e.from)-e.from),0);
-    return {edits,at:shift+(add?cell.to+3:j?table.rows[i][j-1].bodyFrom:cell.from)};
+    return {edits,at:shift+(add?cell.to+2:j?table.rows[i][j-1].bodyFrom:edits[i+1].from)};
   }
 }
 export function moveBlock(source,blocks,index,destination){
