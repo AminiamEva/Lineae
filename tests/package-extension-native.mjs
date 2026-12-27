@@ -173,6 +173,10 @@ async function worker(){
         const ink=image.subarray(header[0].length+width*Math.ceil(2*Number(lead[1])),
           header[0].length+width*Math.floor(2*Number(closing[1]))).filter(pixel=>pixel<200);
         assert.ok(ink.length>5,'Expected printed ink between the two paragraphs');
+        if(name==='etoolbox'){
+          const output=sample.label??sample.from;
+          assert.equal(stdout.replace(/\s/g,''),'Leadtext.'+output.replace(/\s/g,'')+'Closingtext.1');
+        }
         if(name==='fancyref'){
           const visible=stdout.replace(/\s/g,'');
           assert.ok(visible.includes(sample.combined?'(Section2)and(section1).':'Seesection1.'),stdout);

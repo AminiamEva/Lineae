@@ -334,6 +334,16 @@ export function extensionLabel(command,{slots}){
     if(![yes,no].every(word=>/^[A-Za-z0-9]+(?: [A-Za-z0-9]+)*$/.test(word)))return null;
     if(command.package==='ifdraft')return command.selected===undefined?null:command.selected?yes:no;
     if(command.package==='etoolbox'){
+      if(command.name==='ifstrequal'){
+        const other=slots[1].value;
+        if(![first,other].every(s=>/^[a-zA-Z0-9 .-]*$/.test(s)&&!s.includes('  ')))return null;
+        return first===other?yes:no;
+      }
+      if(command.name==='ifblank'||command.name==='ifstrempty'){
+        if(!/^[a-zA-Z0-9 .-]*$/.test(first))return null;
+        return (command.name==='ifblank'?!first.trim():!first)?yes:no;
+      }
+      if(command.name!=='ifboolexpr')return null;
       const equal=/^test\s*\{\\ifstrequal\{([A-Za-z0-9]*)\}\{([A-Za-z0-9]*)\}\}$/.exec(first);
       return equal?equal[1]===equal[2]?yes:no:null;
     }

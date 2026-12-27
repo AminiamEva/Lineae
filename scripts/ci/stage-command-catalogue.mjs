@@ -4,6 +4,7 @@ import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {configurationModules, packageCatalog, packageDefinitions} from '../../apps/web/latex/document-modules.mjs';
 import {BLOCK_3E_ENVIRONMENT_INFO} from '../../apps/web/latex/source-structure.mjs';
+import {printSignatures} from '../../apps/web/latex/package-print.mjs';
 import {packageSignatures, packageEnvironmentSignatures} from '../../apps/web/latex/package-commands.mjs';
 import {packageLibraries, packageSettings, packageSwitches, setupTargets} from '../../apps/web/latex/package-settings.mjs';
 import {supportedCommands} from '../../apps/web/latex/supported-commands.mjs';
@@ -146,7 +147,12 @@ const otherCommands = [
   command('bibliographystyle', 'source', [declared('{style}')], {tools: ['BibTeX']}),
   command('addbibresource', 'source', [declared('{file}')], {packages: ['biblatex'], related: ['printbibliography']}),
   command('nocite', 'source', [declared('{keys|*}')], {noteKey: 'externalBibliography'}),
-  command('printbibliography', 'source', null, {packages: ['biblatex'], noteKey: 'externalBibliography'}),
+  command('printbibliography', 'source', [declared('[options]')], {
+    packages: ['biblatex', 'biblatex-chicago'], noteKey: 'externalBibliography',
+  }),
+  command('printbiblist', 'source', [declared('[options]'), declared('{list}')], {
+    packages: ['biblatex', 'biblatex-chicago', 'europasscv-bibliography'], noteKey: 'externalBibliography',
+  }),
   command('bib', 'render', [declared('{key}'), declared('{type}'), declared('{fields}')],
     {profile: 'xelatex', packages: ['amsrefs'], noteKey: 'amsrefsPreview', related: ['biblist', 'bibdiv']}),
   command('bibselect', 'source', [declared('{file}')], {packages: ['amsrefs'], noteKey: 'externalBibliography'}),
@@ -155,7 +161,19 @@ const otherCommands = [
     profile: 'xelatex', noteKey: 'generatedIndex', related: ['makeindex', 'printindex'],
   }),
   command('makeindex', 'source', null, {noteKey: 'generatedIndex', related: ['index', 'printindex']}),
-  command('printindex', 'source', null, {noteKey: 'generatedIndex', related: ['index', 'makeindex']}),
+  command('printindex', 'render', [rendered('[index]'), declared('[prologue]')], {
+    packages: ['makeidx','imakeidx','index'], noteKey: 'generatedIndex', related: ['index', 'makeindex'],
+  }),
+  command('printnomenclature', 'render', [declared('[label width]')], {
+    packages: ['nomencl'], noteKey: 'generatedIndex', related: ['nomenclature'],
+  }),
+  command('makenoidxglossaries', 'source', [], {packages: ['glossaries'], related: ['printnoidxglossaries']}),
+  command('printnoidxglossaries', 'render', [], {
+    packages: ['glossaries'], noteKey: 'glossaryPreview', related: ['makenoidxglossaries', 'gls'],
+  }),
+  command('printnoidxglossary', 'render', [rendered('[title=…]')], {
+    packages: ['glossaries'], noteKey: 'glossaryPreview', related: ['makenoidxglossaries', 'gls'],
+  }),
   command('acro', 'source', [declared('{label}'), declared('[short]'), declared('{long}')], {packages: ['acronym']}),
   command('DeclareAcronym', 'source', [declared('{label}'), declared('{properties}')], {packages: ['acro']}),
   command('acsetup', 'source', ['single', 'minimal-usage', 'single-style', 'first-style', 'subsequent-style'].map(declared),
@@ -224,7 +242,7 @@ function addPackageCoverage(entries) {
       for (const [flag, [optionZh, optionEn]] of choices)
         item.parameters.push(parameter('[' + flag + ']', 'module', {zh: zh + ' · ' + optionZh, en: en + ' · ' + optionEn}));
     }
-    item.related = [...new Set([...(item.related ?? []), ...Object.keys(commands), ...(setup ? [setup.command] : [])])];
+    item.related = [...new Set([...(item.related ?? []), ...Object.keys(commands), ...Object.keys(printSignatures[name] ?? {}), ...(setup ? [setup.command] : [])])];
     for (const [key, [signature, ...labels]] of Object.entries(commands)) {
       const args = signature.split(' ').map((kind, i) => {
         const [zh, en] = labels[i];
@@ -243,7 +261,7 @@ function addPackageCoverage(entries) {
         if (key === 'unit' || key === 'qty') existing.provider = 'Modules › Objects';
         continue;
       }
-      const fields = ['foreignlanguage', 'textenglish', 'ifboolexpr', 'ifthenelse', 'EuScript'].includes(key);
+      const fields = ['foreignlanguage', 'textenglish', 'ifboolexpr', 'ifthenelse', 'ifbool', 'iftoggle', 'EuScript'].includes(key);
       const row = add(command(key, fields ? 'fields' : 'editable', args, {
         category: 'document', packages: [name],
         provider: key === 'subcaptionbox' ? 'Modules › Objects › Captions' :

@@ -1,3 +1,4 @@
+import {printEnd} from './package-print.mjs';
 import {bibliographyParts} from './inline-bibliography.mjs';
 import {literalGeometryScope} from './geometry.mjs';
 import {BIBTEX_STYLES} from '../bib/tex-citations.mjs';
@@ -3656,10 +3657,10 @@ function segmentNodes(block,options,recordRange) {
     if (recordRange && source && block.startsWith(source,from)) recordRange(node,from,from+source.length);
     displayEnd = mathEnd;
   }
-  function appendText(from,to) {
+  function appendText(from,to,isolate=false) {
     const raw=block.slice(from,to);
     let node=importBlock(raw,options);
-    if(node?.type==='raw' && (options.groups || options.isolateSegments))
+    if(node?.type==='raw' && (isolate || options.groups || options.isolateSegments))
       node=options.isolateCommands?.(raw,options)?.[0]??node;
     append(node,null,from);
     if(node?.type==='paragraph')recordRange?.(nodes.at(-1),from,to);
@@ -3771,6 +3772,16 @@ function segmentNodes(block,options,recordRange) {
         append(imported||rawNode(source),imported?token.end:null,token.index);
       }
       cursor=token.end;
+      continue;
+    }
+    const printed=printEnd(block,token,options,cursor);
+    if(printed){
+      appendText(cursor,token.index,true);
+      const source=block.slice(token.index,printed);
+      const list=importGlossaryList(source,options);
+      append(list??rawNode(source),null,token.index);
+      if(list)recordRange?.(list,token.index,printed);
+      cursor=printed;
       continue;
     }
     const declaration=counterDeclarationAt(block,token.index);

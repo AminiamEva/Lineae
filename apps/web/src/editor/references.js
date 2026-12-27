@@ -1,3 +1,4 @@
+import {indexTerm} from '../../latex/package-print.mjs';
 import {footnoteDisplayText} from '../../latex/inline.mjs';
 import {paperDeclarations} from '../../latex/paper-declarations.mjs';
 ﻿import { BIBTEX_STYLES } from '../../bib/tex-citations.mjs';
@@ -248,6 +249,20 @@ export function indexConfiguration(preamble = '') {
       executed: false, sorted: false, paginated: false,
     },
   };
+}
+
+// Declaration parsing only depends on the preamble. Inline index writes and
+// print targets share the same provider and named-index checks.
+let indexPreamble,indexConfig;
+export function indexTarget(preamble,name){
+  if(indexPreamble!==preamble){
+    indexConfig=indexConfiguration(preamble);
+    indexPreamble=preamble;
+  }
+  if(!indexConfig?.supported)return;
+  const matches=indexConfig.indexes.filter(item=>item.name===name);
+  if(matches.length===1&&!/[\\{}%#$&^_~]/.test(matches[0].title))
+    return {provider:indexConfig.provider,title:matches[0].title};
 }
 
 export function indexEntries(doc) {
@@ -1322,8 +1337,13 @@ export const Index = Node.create({
       dom.contentEditable = 'false';
       const render = () => {
         dom.dataset.indexView = node.attrs.key;
-        dom.textContent = '\\index{' + node.attrs.key + '}';
-        dom.dataset.tooltip = serializeReference(node.attrs,'index');
+        const target=indexTarget(editor.state.doc.attrs.layoutPreamble||'',node.attrs.options?.[0]??'default');
+        const source=serializeReference(node.attrs,'index');
+        const marker=Boolean(target&&indexTerm(node.attrs.key));
+        dom.classList.toggle('index-write',marker);
+        dom.textContent=marker?'':source;
+        dom.setAttribute('aria-label',source);
+        dom.dataset.tooltip=source;
       };
       render();
       dom.refreshIndex = render;

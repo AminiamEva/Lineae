@@ -706,14 +706,16 @@ const Raw = Node.create({
       showMacroArguments({...known,block,commit:insert=>replaceRawBlock(block,insert)});
       return true;
     };
+    const editablePreview=()=>packageView&&node.attrs.packagePreview.fields?.length&&
+      (node.attrs.packagePreview.kind!=='conditional'||dom.dataset.packagePreview==='conditional');
     const editPackageContent=()=>{
       const block=locate();
-      const known=block&&packageContent(block.text.slice(block.from,block.to),node.attrs.packagePreview,block.options);
+      const known=block&&editablePreview()&&packageContent(block.text.slice(block.from,block.to),node.attrs.packagePreview,block.options);
       if(!known)return refuseStandaloneWriteback(t('源码块已更改，请重新打开。','The source block changed. Reopen it.'));
       showMacroArguments({...known,block,commit:insert=>replaceRawBlock(block,insert)});
     };
     dom.sourceBlockCommands=()=>dom.querySelector('[data-picture-editable]')?null:[
-      ...(packageView&&node.attrs.packagePreview.fields?.length?[{id:'edit-package-content',icon:'code',labels:['编辑内容','Edit Contents'],run:editPackageContent}]:[]),
+      ...(editablePreview()?[{id:'edit-package-content',icon:'code',labels:['编辑内容','Edit Contents'],run:editPackageContent}]:[]),
       ...(knownCall()?[{id:'edit-macro-arguments',icon:'code',labels:['编辑命令参数','Edit Command Arguments'],run:()=>editArguments()}]:[]),
       {id:'edit-block-inline',icon:'code',labels:['原地编辑源码','Edit source inline'],run:expand},
       {id:'open-block-source',icon:'code',labels:['在源码中打开','Open in Source'],run:()=>jump('source')},
