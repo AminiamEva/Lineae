@@ -1,0 +1,253 @@
+// Trusted, fixed fixtures only. Isolated browser, no network or user profile.
+import assert from 'node:assert/strict';
+import {launchFolio} from '../scripts/folio-native.mjs';
+import {source} from '../apps/web/folio/sample.mjs';
+
+const mixed=String.raw`\documentclass[fontset=fandol]{ctexart}
+\usepackage{graphicx}
+\begin{document}
+开头编辑器接着编辑器。
+
+\begin{itemize}
+\item Alpha
+\item Beta
+\item
+\end{itemize}
+
+\begin{tabular}{ll}
+A & B \\
+ & C \\
+\end{tabular}
+
+\mbox{Unmapped}
+
+Tail here.
+\end{document}
+`;
+const {page,close}=await launchFolio({inspect:true,headless:true,trust:({source:s})=>[source,mixed].includes(s)});
+const errors=[];
+page.on('pageerror',e=>errors.push(e.message));
+const current=()=>page.evaluate(()=>folio.model.source);
+const selection=()=>page.evaluate(()=>folio.model.selection);
+const press=k=>page.keyboard.press(k);
+async function ready(){
+  await page.waitForFunction(()=>window.folio?.layout?.phase==='converged'&&folio.layout.revision===folio.model.revision||
+    document.querySelector('#typesetter').textContent.includes('error'),null,{timeout:45000});
+  assert.equal(await page.locator('#typesetter').textContent(),'LuaLaTeX',await page.locator('#typesetter').getAttribute('title'));
+  assert.deepEqual(errors,[]);
+}
+async function point(pos,t=.2){
+  return page.evaluate(({pos,t})=>{
+    const {layout,scale}=folio;
+    const cell=layout.lines.flatMap(l=>l.cells).find(c=>c.from===pos)??
+      layout.lines.find(l=>l.from===pos&&!l.cells.length);
+    if(!cell)throw Error('No target for '+pos);
+    const paper=document.getElementById('paper');
+    paper.scrollTop=cell.y*scale-paper.clientHeight/2;
+    const rect=document.getElementById('stack').getBoundingClientRect();
+    return [rect.x+(cell.x+t*cell.width)*scale,rect.y+(cell.y+cell.height*.55)*scale];
+  },{pos,t});
+}
+async function hit(text,offset=0){
+  const pos=(await current()).indexOf(text)+offset;
+  assert.ok(pos>=offset);
+  await page.mouse.click(...await point(pos));
+  assert.equal((await selection()).head,pos);
+}
+async function history(key,expected){
+  await press(key);
+  assert.equal(await current(),expected);
+  await ready();
+}
+async function replay(before,after){
+  await history('Control+z',before);
+  await history('Control+y',after);
+  await history('Control+z',before);
+}
+async function paste(text){
+  await page.evaluate(value=>{
+    const data=new DataTransfer();
+    data.setData('text/plain',value);
+    document.activeElement.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));
+  },text);
+}
+const action=key=>page.locator('[data-action="'+key+'"]:visible').first().click({timeout:3000});
+async function png(key,color){
+  const bytes=await page.evaluate(color=>{
+    const c=document.createElement('canvas');
+    c.width=280;c.height=30;
+    const ctx=c.getContext('2d');
+    ctx.fillStyle=color;ctx.fillRect(0,0,c.width,c.height);
+    return c.toDataURL('image/png').split(',')[1];
+  },color);
+  const [chooser]=await Promise.all([page.waitForEvent('filechooser',{timeout:5000}),action(key)]);
+  await chooser.setFiles({name:'modes.png',mimeType:'image/png',buffer:Buffer.from(bytes,'base64')});
+  await ready();
+}
+async function imageColor(path){
+  return page.evaluate(path=>{
+    const image=folio.layout.objects.find(c=>c.atom.path===path);
+    if(!image)throw Error('Image without native position: '+path);
+    const [sheet]=document.querySelectorAll('#sheets canvas');
+    const view=folio.layout.views[0],k=sheet.width/view.width;
+    return Array.from(sheet.native.bitmap.getContext('2d').getImageData((image.x+image.width*.5-view.left)*k,
+      (image.y+image.height*.5)*k,1,1).data);
+  },path);
+}
+try{
+  await ready();
+  await hit('plucked');
+  await page.keyboard.type('one two three ');
+  await ready();
+  const words=source.replace('plucked','one two three plucked');
+  assert.equal(await current(),words);
+  await replay(source,words);
+  await hit('moves',2);
+  await page.keyboard.type('xy');await press('Backspace');
+  await ready();
+  assert.equal(await current(),source.replace('moves','moxves'));
+  await history('Control+z',source.replace('moves','moxyves'));
+  await history('Control+z',source);
+  await hit('plucked');
+  await paste('A & B 100% ');
+  const pasted=source.replace('plucked','A \\& B 100\\% plucked');
+  assert.equal(await current(),pasted);
+  await ready();
+  await replay(source,pasted);
+  console.log('Natural spaces, backspace, escaped paste and exact undo/redo');
+  await hit('first mode',3);
+  await press('Enter');
+  const list=source.replace('first mode','fir\n\\item st mode');
+  assert.equal(await current(),list);
+  await ready();
+  assert.equal(await page.evaluate(()=>new Set(folio.layout.lines.filter(l=>l.block.type==='list').map(l=>l.part)).size),3);
+  await press('Backspace');assert.equal(await current(),source);
+  await ready();
+  await history('Control+z',list);await history('Control+z',source);
+  console.log('List split, merge and history');
+  await hit('Fundamental',3);
+  await press('Tab');
+  const selected=await selection();
+  assert.equal(source.slice(selected.anchor,selected.head),'$2L$');
+  await press('Shift+Tab');await press('ArrowLeft');
+  await action('column');await ready();
+  const expanded=await current();
+  assert.ok(expanded.includes('{lccc}'));
+  assert.equal(await page.evaluate(()=>folio.layout.lines.filter(l=>l.block.type==='table').length),16);
+  const blank=await page.evaluate(()=>folio.model.doc.blocks.find(b=>b.type==='table').rows[1][1].bodyFrom);
+  await page.mouse.click(...await point(blank));
+  assert.equal((await selection()).head,blank);
+  await page.keyboard.type('Cell');
+  assert.equal(await current(),expanded.slice(0,blank)+'Cell'+expanded.slice(blank));
+  await ready();
+  await history('Control+z',expanded);
+  console.log('Added column with native positions for all 16 cells, edited a blank cell');
+  await history('Control+z',source);
+  await hit('plucked');
+  await png('image','#ef1234');
+  const inserted=await current();
+  assert.ok(inserted.includes('{modes-2.png}'));
+  assert.deepEqual(await imageColor('modes-2.png'),[239,18,52,255]);
+  const pathStart=inserted.indexOf('\\includegraphics');
+  await page.mouse.click(...await point(pathStart));
+  await png('replace','#378222');
+  const replaced=inserted.replace('modes-2.png','modes-3.png');
+  assert.equal(await current(),replaced);
+  assert.deepEqual(await imageColor('modes-3.png'),[55,130,34,255]);
+  await history('Control+z',inserted);
+  assert.deepEqual(await imageColor('modes-2.png'),[239,18,52,255]);
+  await history('Control+y',replaced);
+  assert.deepEqual(await imageColor('modes-3.png'),[55,130,34,255]);
+  await history('Control+z',inserted);
+  await history('Control+z',source);
+  console.log('PNG add and replace with two resource changes, undo and redo (pixel samples)');
+  await page.evaluate(source=>folio.open({name:'structure.tex',source,assets:new Map()}),mixed);
+  await ready();
+  const at=mixed.lastIndexOf('编辑器');
+  await page.mouse.dblclick(...await point(at+1));
+  assert.deepEqual(await selection(),{anchor:at,head:at+3});
+  await press('Backspace');
+  const shorter=mixed.slice(0,at)+mixed.slice(at+3);
+  assert.equal(await current(),shorter);
+  await ready();
+  await replay(mixed,shorter);
+  await hit('Alpha',2);
+  await page.keyboard.type('Z');
+  assert.equal(await current(),mixed.replace('Alpha','AlZpha'));
+  await ready();
+  await history('Control+z',mixed);
+  console.log('Chinese word boundary, occurrence, list editing');
+  const secondBlank=await page.evaluate(()=>folio.model.doc.blocks.find(b=>b.type==='table').rows[1][0].bodyFrom);
+  await page.mouse.click(...await point(secondBlank));assert.equal((await selection()).head,secondBlank);
+  await page.keyboard.type('ZZ');
+  assert.equal(await current(),mixed.slice(0,secondBlank)+'ZZ'+mixed.slice(secondBlank));
+  await ready();
+  await history('Control+z',mixed);
+  await hit('Tail here.');
+  await action('table');
+  await page.waitForFunction(()=>document.querySelector('#typesetter').textContent==='Draft · empty object',null,{timeout:30000});
+  const empty=await current();
+  const slots=await page.evaluate(()=>{
+    const block=folio.model.doc.blocks.find(b=>b.type==='table'&&b.columns==='lll');
+    const parts=new Set(folio.layout.lines.map(l=>l.part));
+    return block.rows.flat().map(p=>({pos:p.bodyFrom,mapped:parts.has(p)}));
+  });
+  assert.ok(await page.locator('#pdf').isDisabled());
+  assert.equal(slots.length,9);
+  assert.ok(slots.every(s=>s.mapped));
+  assert.equal((await selection()).head,slots[0].pos);
+  for(const value of ['A','B','C']){
+    if(value!=='A'){await press('Tab');await press('Tab');await press('Tab');}
+    await page.keyboard.type(value);
+  }
+  const populated=await current();
+  const expected=['A','B','C'].reduceRight((text,v,i)=>{
+    const pos=slots[i*3].pos;
+    return text.slice(0,pos)+v+text.slice(pos);
+  },empty);
+  assert.equal(populated,expected);
+  await ready();
+  assert.equal(await page.evaluate(()=>folio.layout.lines.filter(l=>l.block.columns==='lll').length),9);
+  assert.deepEqual(await page.evaluate(()=>{
+    const b=folio.model.doc.blocks.find(b=>b.columns==='lll');
+    return b.rows.map(row=>row[0].runs[0]?.text);
+  }),['A','B','C']);
+  console.log('Entirely blank table kept editable, populated via Tab and reattached to native');
+  for(let i=0;i<3;i++)await press('Control+z');
+  assert.equal(await current(),empty);
+  await history('Control+z',mixed);
+  await hit('Tail here.');
+  const hidden=()=>page.evaluate(()=>{
+    const {doc}=folio.model;
+    const {layout,scale}=folio;
+    const raw=doc.blocks.find(b=>b.type==='raw');
+    if(layout.lines.find(l=>l.block===raw))throw Error('Expected an opaque command');
+    const view=layout.views[0],dl=view.dl;
+    const row=dl.lines.find(l=>l.items.filter(g=>g[0]==='g').map(g=>String.fromCodePoint(g[2])).join('')==='Unmapped');
+    const g=row.items.find(i=>i[0]==='g');
+    const k=view.width/dl.page_width;
+    const x=view.left+g[4]*k,y=(g[5]-row.h/2)*k;
+    const paper=document.getElementById('paper');
+    paper.scrollTop=y*scale-paper.clientHeight/2;
+    const rect=document.getElementById('stack').getBoundingClientRect();
+    return [rect.x+x*scale,rect.y+y*scale];
+  });
+  await page.mouse.click(...await hidden());
+  assert.equal(await page.evaluate(()=>document.activeElement.id==='input'||folio.cm.hasFocus),false);
+  await page.keyboard.type('x');
+  assert.equal(await current(),mixed,'Typing after an unmapped click must not write to the old paragraph');
+  await hit('Tail here.');
+  await page.evaluate(()=>folio.cm.focus());
+  assert.equal(await page.evaluate(()=>folio.cm.hasFocus),true);
+  await page.mouse.click(...await hidden());
+  await page.keyboard.type('x');
+  assert.equal(await current(),mixed,'Single click must not arm an implicit Source replacement');
+  await page.mouse.dblclick(...await hidden());
+  await page.waitForFunction(()=>folio.cm.hasFocus,null,{timeout:3000});
+  assert.equal(await page.evaluate(()=>{
+    const {from,to}=folio.cm.state.selection.main;
+    return folio.cm.state.sliceDoc(from,to);
+  }),'\\mbox{Unmapped}');
+  assert.deepEqual(errors,[]);
+  console.log('Unmapped native ink disarms old input and opens only the corresponding source');
+}finally{await close();}

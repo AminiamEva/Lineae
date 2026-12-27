@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Compositor} from '../apps/web/folio/layout.mjs';
 import {Manuscript} from '../apps/web/folio/model.mjs';
-import {focusAt,focusHit} from '../apps/web/folio/focus.mjs';
+import {focusAt,focusHit,wordRangesAt} from '../apps/web/folio/focus.mjs';
 
 const engine=new Compositor({
   glyph:text=>({width:10,height:18,ascent:14,text}),pair:()=>0,
@@ -95,4 +95,57 @@ test('list markers, duplicate inline objects, display math and image paths map b
     assert.deepEqual(hover(c.from).ranges,[{from:c.from,to:c.to}]);
   }
   assert.deepEqual(text(focusAt(layout,source.indexOf('photo'))),['\\includegraphics{photo.png}']);
+});
+
+test('word gestures retain dictionary boundaries and occurrence across a Chinese chapter',()=>{
+  const prose=[
+    '微分几何研究曲线与曲面的局部性质。为了说明坐标变换，我们先考虑二维平面上的一个简单例子。'+
+      '沿着光滑曲线移动一个向量时，可以比较它在不同位置的方向。',
+    '当用户在一段很长的中文正文中选择一个单词时，编辑器应当准确识别当前光标所在的位置。'+
+      '打开文档以后，按下键盘上的方向键，观察光标沿着段落移动。'
+  ].join('\r\n\r\n');
+  const source=Array(12).fill(prose).join('\r\n\r\n');
+  const {layout}=sample(source);
+  assert.ok(layout.pages>1);
+  for(const token of ['曲线','曲面','局部','性质','二维','平面','光滑','向量','中文','单词',
+    '编辑器','准确','识别','光标','位置','文档','方向键','段落']){
+    for(let i=source.indexOf(token);i!==-1;i=source.indexOf(token,i+token.length)){
+      for(let k=0;k<token.length;k++)
+        assert.deepEqual(wordRangesAt(layout,i+k,0),[{from:i,to:i+token.length}],token+' @ '+i);
+    }
+  }
+  const edge=source.lastIndexOf('光滑曲线')+2;
+  assert.deepEqual(wordRangesAt(layout,edge,-1),[{from:edge-2,to:edge}]);
+  assert.deepEqual(wordRangesAt(layout,edge,1),[{from:edge,to:edge+2}]);
+});
+
+test('word ranges cross nested styles and omitted CJK line breaks without touching syntax',()=>{
+  const source='在\\textbf{编\\emph{辑}}器中移动光\r\n标。x $y$';
+  const {layout}=sample(source);
+  const parts=pos=>wordRangesAt(layout,pos,0)?.map(({from,to})=>source.slice(from,to));
+  assert.deepEqual(parts(source.indexOf('辑')),['编','辑','器']);
+  assert.deepEqual(parts(source.indexOf('标')),['光','标']);
+  for(const token of ['。',' ','y','textbf'])assert.equal(wordRangesAt(layout,source.indexOf(token),0),null);
+  const copy=wordRangesAt(layout,source.indexOf('辑'));
+  copy[0].to=source.length;
+  assert.deepEqual(parts(source.indexOf('辑')),['编','辑','器']);
+});
+
+test('table and list word queries stay in the exact cell or item',()=>{
+  const source='\\begin{tabular}{ll}\n中文排版 & 中文排版 \\\\\n\\end{tabular}\n\n'+
+    '\\begin{enumerate}\n\\item 中文排版\n\\item 中文排版\n\\end{enumerate}';
+  const {layout}=sample(source);
+  assert.equal(layout.areas.length,2);
+  for(const match of source.matchAll(/排版/g)){
+    assert.deepEqual(wordRangesAt(layout,match.index,1),[{from:match.index,to:match.index+2}]);
+  }
+  assert.equal(focusAt(layout,source.indexOf('排版')).isWordLike,undefined);
+});
+
+test('the two sides of a word gap follow the nearer glyph instead of a distant caret',()=>{
+  const source='initial second third',gap=source.lastIndexOf(' ');
+  const {layout,text}=sample(source),space=layout.lines[0].cells.find(c=>c.from===gap);
+  const at=ratio=>text(focusHit(layout,space.x+ratio*space.width,space.y+5));
+  assert.deepEqual(at(.25),['second']);
+  assert.deepEqual(at(.75),['third']);
 });

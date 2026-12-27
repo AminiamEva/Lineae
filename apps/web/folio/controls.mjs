@@ -1,4 +1,9 @@
+import {fontSizes} from './prose.mjs';
 const icons={
+  link:'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2',
+  find:'M16 16l5 5M18 10a8 8 0 1 0-16 0 8 8 0 0 0 16 0',
+  more:'M5 12h.2m6.8 0h.2m6.8 0h.2M4 12a1 1 0 1 0 2 0 1 1 0 1 0 -2 0M11 12a1 1 0 1 0 2 0 1 1 0 1 0 -2 0M18 12a1 1 0 1 0 2 0 1 1 0 1 0 -2 0',
+  mono:'M8 6l-6 6 6 6M16 6l6 6-6 6M14 3l-4 18',
   linked:'M8 4H4V10M16 4H20V10M8 20H4V14M16 20H20V14M8 12H16M11 9L8 12L11 15M13 9L16 12L13 15',
   fraction:'M5 12H19M10 4H14V8H10ZM10 16H14V20H10Z',
   matrix:'M7 4H4V20H7M17 4H20V20H17M9 8H10V10H9ZM14 8H15V10H14ZM9 14H10V16H9ZM14 14H15V16H14Z',
@@ -20,6 +25,11 @@ const icons={
   align:'M4 5H20M4 10H16M4 15H20M4 20H13'
 };
 const labels={
+  more:['More formatting','更多格式'],find:['Find and replace','查找与替换'],link:['Link','链接'],unlink:['Remove link','取消链接'],
+  heading4:['Heading 4','标题 4'],smallcaps:['Small caps','小型大写'],mono:['Inline code','行内代码'],
+  strike:['Strikethrough','删除线'],clear:['Clear formatting','清除格式'],codeBlock:['Code block','代码块'],
+  indent:['Indent','增加缩进'],outdent:['Outdent','减少缩进'],quote:['Quote','引用'],rule:['Horizontal rule','分隔线'],
+  flushleft:['Left','左对齐'],center:['Center','居中'],flushright:['Right','右对齐'],justify:['Justify','两端对齐'],
   linked:['Highlight matching elements','同步框选纸面和源码'],palette:['Commands  (\\)','命令列表  (\\)'],
   cjk:['Chinese typeface (preview)','中文字体（预览）'],superscript:['Superscript','上标'],subscript:['Subscript','下标'],
   int:['Integral','积分'],sum:['Sum','求和'],prod:['Product','连乘'],cases:['Cases','分段函数'],
@@ -33,9 +43,10 @@ const labels={
   replace:['Replace image','替换图片'],remove:['Delete','删除'],fraction:['Fraction','分数'],root:['Square root','根式'],matrix:['Matrix','矩阵'],
   locate:['Show on paper','定位到纸面'],out:['Zoom out','缩小'],in:['Zoom in','放大'],fit:['Fit page width','适应页宽'],language:['中文','English'],
 };
-const symbols={bold:'B',italic:'I',underline:'U',inline:'𝑓𝑥',marks:'¶',superscript:'x²',subscript:'x₂',int:'∫',sum:'∑',prod:'∏',cases:'{⋮',out:'−',in:'+'};
+const symbols={strike:'S',bold:'B',italic:'I',underline:'U',inline:'𝑓𝑥',marks:'¶',superscript:'x²',subscript:'x₂',int:'∫',sum:'∑',prod:'∏',cases:'{⋮',out:'−',in:'+'};
 const $=id=>document.getElementById(id);
 export function controls(action,t){
+  $('proseOptions')?.remove();
   const groups=['files','switch','exports','zoom','tools','codebuttons'];
   for(const id of groups)$(id).replaceChildren();
   const buttons=new Map();
@@ -50,7 +61,10 @@ export function controls(action,t){
       const span=document.createElement('span');span.textContent=name;b.append(span);b.className='word';
     }
     b.onmousedown=e=>e.preventDefault();
-    b.onclick=()=>action(key);
+    b.onclick=()=>{
+      if(b.closest('#proseOptions'))$('proseOptions').hidePopover();
+      action(key);
+    };
     buttons.set(key,b);parent.append(b);
     return b;
   }
@@ -62,7 +76,7 @@ export function controls(action,t){
   for(const k of ['undo','redo'])add(g,k);
   const style=document.createElement('select');
   style.setAttribute('aria-label',t('Paragraph style','段落样式'));
-  for(const kind of ['paragraph','section','subsection','subsubsection'])
+  for(const kind of ['paragraph','section','subsection','subsubsection','heading4'])
     style.add(new Option(t(...labels[kind]),kind));
   style.onchange=()=>action(style.value);
   const styles=group();
@@ -78,6 +92,53 @@ export function controls(action,t){
   g=group();
   for(const k of ['itemize','enumerate','marks'])add(g,k);
   add(g,'settings');
+  const extra=group();
+  for(const key of ['strike','mono','link','find'])add(extra,key);
+  const more=add(extra,'more');
+  const panel=document.createElement('div');
+  panel.id='proseOptions';panel.popover='auto';
+  document.body.append(panel);
+  more.onclick=()=>{
+    const r=more.getBoundingClientRect();
+    panel.style.left=Math.max(5,Math.min(innerWidth-411,r.left-165))+'px';
+    panel.style.top=r.bottom+8+'px';
+    panel.togglePopover();
+  };
+  panel.ontoggle=()=>more.setAttribute('aria-expanded',String(panel.matches(':popover-open')));
+  function row(){
+    const el=document.createElement('div');panel.append(el);return el;
+  }
+  function picker(group,name,choices){
+    const el=document.createElement('select');
+    el.setAttribute('aria-label',name);
+    el.add(new Option(name,''));
+    for(const [value,caption] of choices)el.add(new Option(caption,value));
+    el.onchange=()=>{
+      const value=el.value;el.selectedIndex=0;
+      if(value){panel.hidePopover();action(value);}
+    };
+    group.append(el);
+  }
+  const formats=row();
+  picker(formats,t('Typeface','字体'),[['roman',t('Roman','衬线')],['sans',t('Sans serif','无衬线')],['mono',t('Monospace','等宽')]]);
+  picker(formats,t('Size','字号'),fontSizes.map(n=>['size:'+n,n+' pt']));
+  for(const key of ['superscript','subscript','smallcaps'])add(formats,key);
+  for(const [key,label] of [['color',t('Text','文字')],['background',t('Highlight','高亮')]]){
+    const colors=row();
+    const title=document.createElement('span');title.textContent=label;colors.append(title);
+    for(const [color,en,cn] of [['black','Black','黑'],['gray','Gray','灰'],['blue','Blue','蓝'],['cyan','Cyan','青'],['green','Green','绿'],['yellow','Yellow','黄'],['orange','Orange','橙'],['red','Red','红'],['magenta','Magenta','洋红'],['white','White','白']]){
+      const el=document.createElement('button');
+      el.title=label+' · '+t(en,cn);el.setAttribute('aria-label',el.title);
+      el.className='swatch';el.style.setProperty('--swatch',color);el.dataset.action=key+':'+color;
+      el.onmousedown=e=>e.preventDefault();
+      el.onclick=()=>{panel.hidePopover();action(el.dataset.action);};
+      colors.append(el);
+    }
+  }
+  for(const keys of [['flushleft','center','flushright','justify'],['outdent','indent','quote','rule'],['unlink','codeBlock','clear']]){
+    const el=row();
+    for(const key of keys)add(el,key);
+  }
   const normal=group();
   for(const k of ['table','image','inline','display'])add(normal,k,true);
   const context=group();
@@ -93,6 +154,7 @@ export function controls(action,t){
     const state=math?'math':active?.type==='image'?'image':block?.type==='table'?'table':'';
     if(previous!==state){
       context.replaceChildren();
+      extra.style.display=math?'none':'flex';
       styles.style.display=math?'none':'flex';
       for(const key of ['itemize','enumerate','settings','marks'])buttons.get(key).hidden=math;
       for(const key of ({math:['palette','fraction','root','superscript','subscript','int','sum','prod','matrix','cases','addRow','addColumn','removeRow','removeColumn'],table:['row','column','removeRow','removeColumn','inline'],image:['replace','remove']}[state]??[]))add(context,key);
@@ -100,12 +162,12 @@ export function controls(action,t){
       previous=state;
     }
     if(math)refresh.matrix(inArray);
-    style.value=block?.type==='heading'?['section','section','subsection','subsubsection'][block.level]:'paragraph';
+    style.value=block?.type==='heading'?['section','section','subsection','subsubsection','heading4'][block.level]:'paragraph';
     chinese.value=cjk||'song';
     buttons.get('linked').setAttribute('aria-pressed',String(linked));
     buttons.get('undo').disabled=!math&&!m.undo.length;
     buttons.get('redo').disabled=!math&&!m.redo.length;
-    for(const key of ['bold','italic','underline','itemize','enumerate','paper','split','source','marks']){
+    for(const key of ['bold','italic','underline','strike','mono','smallcaps','itemize','enumerate','paper','split','source','marks']){
       const on=pending.includes(key)||run?.marks?.includes(key)||document.body.dataset.view===key||
         block?.type==='list'&&(block.ordered?'enumerate':'itemize')===key||key==='marks'&&marks;
       buttons.get(key).setAttribute('aria-pressed',Boolean(on));

@@ -21,7 +21,7 @@ for(const name of 'matrix pmatrix bmatrix Bmatrix vmatrix Vmatrix smallmatrix ca
 for(const name of [...Object.keys(mathFontStyles),'boldsymbol','overline','underline','bar','hat','widehat','tilde','widetilde','acute','breve','check','grave','vec','dot','ddot','boxed','overbrace','underbrace']){
   templates[name]='\\'+name+'{#?}';
 }
-for(const name of operators)templates[name]='\\'+name+'\\mathord{#?}';
+for(const name of operators)templates[name]='\\'+name+' #?';
 const symbols=new Set([...mathSymbols,...mathCommandCatalog.map(m=>m.name)]);
 const aliases={bold:'mathbf',italic:'mathit',op:'operatorname',rightparen:'leftparen',fraction:'frac',root:'sqrt'};
 const matrixCommands={addRow:'addRowAfter',addColumn:'addColumnAfter',removeRow:'removeRow',removeColumn:'removeColumn'};
@@ -107,8 +107,8 @@ export function markMath(field){
     at.parent.branch(at.parentBranch)?.length===1&&root.querySelector('.ML__mtable .ML__caret')));
   const operands=new Set(),letters=new Set();
   for(const atom of model.root.children){
-    if(atom.command==='\\mathord'){
-      for(const item of [atom,...atom.body??[]])if(item.id)operands.add(String(item.id));
+    if(atom.type==='placeholder'&&operators.includes(atom.leftSibling?.command?.slice(1))){
+      if(atom.id)operands.add(String(atom.id));
     }else if(/^\\operatorname\*?$/.test(atom.command)){
       for(const child of atom.body??[]){
         if(child.id&&!child.style?.variantStyle&&/^[A-Za-z]$/.test(child.value))letters.add(String(child.id));
@@ -158,6 +158,12 @@ export function runMath(entry,name,macros,read){
   let selected=a===b?'':read(a,b);
   if(selected==null)return false;
   if(selected===slots)selected='';
+  if(!custom&&operators.includes(name)&&selected){
+    // Prefix the existing atoms in place. Re-parsing their serialization
+    // would replace the author's groups, macro calls and source spacing.
+    field.position=a;
+    return insert(field,'\\'+name,{selectionMode:'after'});
+  }
   if(!custom&&name==='operatorname'&&!selected)text='\\operatorname{}';
   if(!custom&&name==='text'&&!selected){field.executeCommand(['switchMode','text']);return true;}
   if(!custom&&name==='indexedRoot')text=text.replace('#?',slots);
@@ -262,6 +268,14 @@ export function mathKey(entry,event,{run,open,exit,promote}){
     exit(key==='ArrowLeft'?'before':'after');return true;
   }
   if(key==='Backspace'||key==='Delete'){
+    // A new operator and its unfilled slot form one editing object.
+    const caret=model.at(from);
+    const op=key==='Backspace'&&caret.type==='placeholder'?caret.leftSibling:
+      key==='Delete'&&caret.rightSibling?.type!=='placeholder'?caret.rightSibling:caret;
+    if((collapsed||to===from+1)&&op?.rightSibling?.type==='placeholder'&&operators.includes(op.command?.slice(1))){
+      select(field,[model.offsetOf(op.leftSibling),model.offsetOf(op.rightSibling)]);
+      return true;
+    }
     if(!collapsed){
       const a=model.at(from),b=model.at(to);
       if(a.parent===b.parent&&a.parent!==model.root&&a.parentBranch===b.parentBranch)
@@ -280,11 +294,6 @@ export function mathKey(entry,event,{run,open,exit,promote}){
     select(field,[from-1,from]);insert(field,'\\'+name);
     entry.arrow={name,atom:model.at(field.position)};
     return true;
-  }
-  // A large operator takes its scripts first. Ordinary text enters its body.
-  const body=atom.rightSibling;
-  if(!'^_'.includes(key)&&body?.command==='\\mathord'&&body.body?.[1]?.type==='placeholder'){
-    const end=model.offsetOf(body.body[1]);select(field,[end-1,end]);
   }
   return false;
 }

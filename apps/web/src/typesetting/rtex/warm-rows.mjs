@@ -1,6 +1,6 @@
 // A conservative subset of rtex's live placement protocol. The complete
 // layout remains authoritative; never infer placement for unfamiliar rows.
-export function warmRows(update, layout, pages) {
+export function warmRows(update, layout, pages, eligible) {
   const stamp=update.versions;
   if(!stamp||!layout?.versions||update.status!=='ok'||update.pagination_stale!==false||
     update.context_stale!==false||stamp.source_revision<=layout.versions.source_revision||
@@ -10,7 +10,7 @@ export function warmRows(update, layout, pages) {
   const fresh=update.fragments;
   if(!Array.isArray(old)||!Array.isArray(fresh)||!fresh.length||old.length!==fresh.length||
     update.dl?.other?.length||!Array.isArray(update.dl?.lines))return null;
-  const simple=items=>Array.isArray(items)&&items.every(item=>item[0]==='g'||item[0]==='r');
+  const simple=eligible??(items=>Array.isArray(items)&&items.every(item=>item[0]==='g'||item[0]==='r'));
   const byPage=new Map(),units=new Map(),newRows=new Set();
   for(const [i,next] of fresh.entries()){
     const previous=old[i];

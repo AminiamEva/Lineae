@@ -1,0 +1,10 @@
+#searchbar{position:fixed;right:12px;width:min(376px,calc(100vw - 24px));z-index:9;padding:7px;background:var(--paper);border:1px solid var(--border);border-radius:10px;box-shadow:0 5px 20px #18232b20;font-size:13px}
+#searchbar>div{display:flex;gap:3px;align-items:center}
+#searchbar>div+div{margin-top:5px}
+#searchbar input{flex:1;min-width:0;font:inherit;color:inherit;height:29px;padding:0 8px;border:1px solid var(--border);border-radius:5px}
+#searchbar input:focus{outline:none;border-color:var(--focus);box-shadow:0 0 0 1px var(--focus)}
+#searchbar output{padding-inline:5px;min-width:54px;text-align:center;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+#searchbar button{height:28px}
+#searchbar>div+div button{padding-inline:8px}
+#searchbar [data-find=all]:enabled{color:var(--focus);background:var(--lineae-selected)}
+#searchbar [data-find=all]:enabled:hover{background:var(--lineae-logo-light)}

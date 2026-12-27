@@ -1,3 +1,4 @@
+import {tokenPatch,balanced,mappedRange} from './math-source.mjs';
 import {retainFields} from './rebase.mjs';
 import {createPalette} from './math-palette.mjs';
 import {mathKey,runMath,arrayAt,markMath,finishScript} from './math-commands.mjs';
@@ -67,13 +68,27 @@ function argumentOwner(atom,def){
 
 // Synchronous serialization only. Restore the model before any event,
 // rendering, selection update or history snapshot can observe the projection.
-function authored(field,read){
+function authored(field,read,skipPlaceholders=false){
   const macros=declared.get(field);
-  if(!macros)return read();
+  const atoms=field._mathfield.model.root.children;
+  if(!macros&&!atoms.some(atom=>atom.type==='mop'))return read();
   const restore=[];
   try{
-    for(const atom of field._mathfield.model.root.children){
-      if(atom.type!=='macro')continue;
+    for(const atom of atoms){
+      // Parsed operator names acquire an implicit upright style. Newly
+      // typed letters do not, so serializing the mixed run would insert
+      // several \mathrm commands into the author's plain operator name.
+      if(/^\\operatorname\*?$/.test(atom.command)){
+        for(const child of atom.body??[]){
+          const style=child.style;
+          if(style?.variantStyle!=='up'||!['normal','main'].includes(style.variant))continue;
+          restore.push(()=>child.style=style);
+          child.style={...style};
+          delete child.style.variantStyle;
+          delete child.style.variant;
+        }
+      }
+      if(!macros||atom.type!=='macro')continue;
       const macro=macros[atom.command.slice(1)];
       if(macro?.args!==1)continue;
       const branch=argumentOwner(atom,macro.def);
@@ -93,7 +108,7 @@ function authored(field,read){
       }
       const original=atom.macroArgs;
       restore.push(()=>atom.macroArgs=original);
-      atom.macroArgs='{'+branch.bodyToLatex({})+'}';
+      atom.macroArgs='{'+branch.bodyToLatex({skipPlaceholders})+'}';
     }
     return read();
   }finally{
@@ -108,32 +123,59 @@ function normalized(field){
   return authored(field,()=>{
     // MathLive spells a bold run containing a symbol as \bm even when the
     // user chose \mathbf. Keep that command independent of the bm package.
-    const text=withoutPlaceholders(field.value);
+    const text=withoutPlaceholders(field.getValue('latex-without-placeholders'));
     return useMathbf.has(field)?text.replace(/\\bm(?=\{)/g,'\\mathbf'):text;
-  });
+  },true);
 }
 
+// Map one edit at a time. A single diff against the focus snapshot would
+// replace untouched expressions between two edits, including their comments.
 function editedBody(host,entry,current=normalized(entry.field)){
-  const {node,initial,latex}=entry;
-  if(initial===null)return entry.typed?null:latex;
-  if(current===initial)return latex;
-  if(current===null)return null;
-  const edit=containedMathEdit(latex,initial,current,{inline:!node.display});
-  if(edit&&mathSourceComments(edit.latex)===mathSourceComments(latex)){
-    if(edit.latex===current)return current;
-    const probe=makeField(edit.latex,node.display,node.macros);
+  if(entry.initial===null)return entry.typed?null:entry.latex;
+  if(current===entry.initial){entry.projection=null;return entry.latex;}
+  if(current===null||!balanced(current))return null;
+  // Attach verified source spellings to MathLive's own undo snapshots.
+  // A selected placeholder may produce a separate deletion snapshot with
+  // the same TeX as its predecessor. Never replay a diff across that step.
+  const history=entry.field._mathfield.undoManager;
+  const step=history?.stack?.[history.index];
+  const {node}=entry;
+  const initial=entry.projection?.value??entry.initial;
+  const latex=entry.projection?.latex??entry.latex;
+  const comments=mathSourceComments(latex);
+  function accept(next){
+    entry.projection={latex:next,value:current};
+    if(step)entry.spelling.set(step,entry.projection);
+    return next;
+  }
+  if(current===entry.projection?.value)return accept(entry.projection.latex);
+  if(step){
+    for(const slot of [step,history.stack[history.index-1]]){
+      const known=entry.spelling.get(slot);
+      if(known?.value===current)return accept(known.latex);
+    }
+  }
+  // A field created empty has no author spelling to preserve. Incremental
+  // patches would otherwise move template whitespace into matrix cells.
+  if(!entry.latex.trim())return accept(current);
+  function fits(candidate){
+    if(candidate==null||!balanced(candidate)||mathSourceComments(candidate)!==comments)return false;
+    if(candidate===current)return true;
+    const probe=makeField(candidate,node.display,node.macros);
     probe.hidden=true;
     host.append(probe);
-    try{
-      if(normalized(probe)===current)return edit.latex;
-    }finally{probe.remove();}
+    try{return normalized(probe)===current;}
+    finally{probe.remove();}
   }
-  // A command/annotation omitted by the visual model must not be lost.
-  if(entry.hasMacro||mathSourceComments(latex)||/\\(?:tag|label|notag|nonumber)\b/.test(latex))return null;
-  const body=latex.trim();
-  if(!body)return current;
-  const start=latex.indexOf(body);
-  return latex.slice(0,start)+current+latex.slice(start+body.length);
+  const patch=tokenPatch(latex,initial,current,entry.cut);
+  entry.cut=null;
+  if(fits(patch))return accept(patch);
+  const fallback=containedMathEdit(latex,initial,current,{inline:!node.display})?.latex;
+  if(patch!==fallback&&fits(fallback))return accept(fallback);
+  // Never replace an unverified source spelling with a normalized rendering.
+  if(comments||latex.trim()!==initial||/\\(?:tag|label|notag|nonumber)\b/.test(latex))return null;
+  const at=latex.indexOf(initial);
+  return accept(latex.slice(0,at)+current+latex.slice(at+initial.length));
 }
 
 // A caret belongs to a particular branch, even when the same text occurs
@@ -149,9 +191,13 @@ function sourcePoint(field,latex,offset){
   let start=0,end=field.lastOffset,from=0,to=latex.length;
   function point(index){
     if(start<0||index<start||index>end)return null;
-    const left=index===start?'':field.getValue(start,index);
-    const right=index===end?'':field.getValue(index,end);
-    return left+right===latex.slice(from,to)?from+left.length:null;
+    const left=index===start?'':field.getValue(start,index,'latex-without-placeholders');
+    const right=index===end?'':field.getValue(index,end,'latex-without-placeholders');
+    const text=latex.slice(from,to);
+    if(left+right===text)return from+left.length;
+    if(/\\[A-Za-z]+$/.test(left)&&/^[A-Za-z]/.test(right)&&left+' '+right===text)
+      return from+left.length+1;
+    return null;
   }
   while(path.length){
     let {owner,branch}=path.pop();
@@ -171,10 +217,28 @@ function sourcePoint(field,latex,offset){
         owner=wrapper;
       }
       from=a+open+1;to=b-1;
-    }else if(owner.type==='subsup'&&text[0]===({superscript:'^',subscript:'_'})[branch]){
-      if(text.length===2){from=a+1;to=b;}
-      else if(group(text,1)?.end===text.length){from=a+2;to=b-1;}
-      else return null;
+    }else if(branch==='superscript'||branch==='subscript'){
+      let i=owner.type==='subsup'?0:owner.command?.length;
+      if(!Number.isInteger(i)||i&&!text.startsWith(owner.command))return null;
+      const limits=/^\\(?:limits|nolimits)\b/.exec(text.slice(i));
+      if(limits)i+=limits[0].length;
+      const mark=branch==='superscript'?'^':'_';
+      for(;;){
+        i=trivia(text,i);
+        if(text[i]!=='^'&&text[i]!=='_')return null;
+        const start=trivia(text,i+1),arg=group(text,start);
+        const end=arg?.end??(start+(/^\\[a-zA-Z]+|^\\./.exec(text.slice(start))?.[0].length??1));
+        if(end>text.length)return null;
+        if(text[i]===mark){
+          from=a+start+(arg?1:0);to=a+end-(arg?1:0);
+          break;
+        }
+        i=end;
+      }
+    }else if(/^\\(?:mathord|operatorname\*?)$/.test(owner.command)&&branch==='body'){
+      const open=trivia(text,owner.command.length);
+      if(!text.startsWith(owner.command)||group(text,open)?.end!==text.length)return null;
+      from=a+open+1;to=b-1;
     }else{
       const fraction=owner.type==='genfrac'&&['above','below'].includes(branch);
       if(!fraction&&!(owner.type==='surd'&&branch==='body'))return null;
@@ -216,7 +280,7 @@ function formulaRange(field,latex,a,b){
     if(start>=end)continue;
     const before=model.at(start),after=model.at(end);
     if(before.parent!==after.parent||before.parentBranch!==after.parentBranch)continue;
-    if(field.getValue(start,end)!==latex.slice(a,b))continue;
+    if(field.getValue(start,end,'latex-without-placeholders')!==latex.slice(a,b))continue;
     if(range)return null;
     range=[start,end];
   }
@@ -295,8 +359,21 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
     if(changed)resize();
   });
 
+  function rememberCut(entry,key){
+    const {field}=entry;
+    const value=entry.projection?.value??entry.initial;
+    entry.cut=null;
+    if(!value||value.length>2048||field.selection.ranges.length!==1)return;
+    let [a,b]=field.selection.ranges[0];
+    if(a===b){
+      if(key==='Backspace'&&a>0)a--;
+      if(key==='Delete'&&b<field.lastOffset)b++;
+    }
+    entry.cut=authored(field,()=>[sourcePoint(field,value,a),sourcePoint(field,value,b)]);
+  }
+
   function notify(entry){
-    if(entry!==active||entry.pending||(!selection&&!preview))return;
+    if(entry!==active||entry.pending)return;
     entry.pending=true;
     queueMicrotask(()=>{
       entry.pending=false;
@@ -304,19 +381,20 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       const {node,field,latex}=entry;
       const value=normalized(field);
       if(value!==entry.initial){
-        if(preview&&entry.shown!==value){
+        if(entry.shown!==value){
           entry.shown=value;
           const next=editedBody(host,entry,value);
           const draft=next===''&&!node.display&&node.bodyFrom===node.from+1?' ':next;
           if(entry.draft!==draft){
             entry.draft=draft;
-            preview(node,draft);
+            preview?.(node,draft);
           }
         }
         return;
       }
+      entry.projection=null;
       entry.shown=null;
-      if(entry.draft!=null)preview(node,null);
+      if(entry.draft!=null)preview?.(node,null);
       entry.draft=null;
       if(!selection)return;
       const ranges=field.selection.ranges;
@@ -324,7 +402,11 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
         const [a,b]=ranges[0];
         const [from,to]=authored(field,()=>{
           const start=sourcePoint(field,latex,a);
-          return [start,a===b?start:sourcePoint(field,latex,b)];
+          const end=a===b?start:sourcePoint(field,latex,b);
+          if(start!==null&&end!==null)return [start,end];
+          if(!value||value===latex||value.length>2048)return null;
+          const x=sourcePoint(field,value,a),y=a===b?x:sourcePoint(field,value,b);
+          return x===null||y===null?null:mappedRange(value,latex,x,y);
         })??[null,null];
         if(from!==null&&to!==null&&from<=to){
           selection(node,node.bodyFrom+from,node.bodyFrom+to);
@@ -394,13 +476,12 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       if(active)finish();
       active=entry;
       entry.initial=normalized(field);
-      entry.typed=false;
+      entry.typed=false;entry.cut=null;entry.spelling=new WeakMap();
       entry.arrow=entry.script=null;entry.prefix=entry.literalFence=false;
       field.setAttribute('data-lineae-editing','');
       markers.observe(field.shadowRoot,{subtree:true,childList:true});
       markMath(field);
-      entry.hasMacro=declared.has(field)&&field._mathfield.model.root.children.some(
-        atom=>atom.type==='macro'&&entry.node.macros[atom.command.slice(1)]);
+      entry.projection=null;
       entry.shown=null;
       entry.draft=null;
       focus(entry.node);
@@ -435,6 +516,7 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
     function fresh(){return promote&&active===entry&&!entry.node.display&&!entry.typed&&!entry.latex.trim();}
     field.addEventListener('beforeinput',event=>{
       if(event.isComposing||event.inputType!=='insertText'||palette.visible)return;
+      rememberCut(entry);
       if(event.data==='\\'||(event.data==='#'||event.data==='$')&&fresh()){
         event.preventDefault();event.stopImmediatePropagation();
         if(event.data!=='\\')upgrade(event.data);
@@ -448,6 +530,7 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
     },true);
     field.addEventListener('keydown',event=>{
       if(event.isComposing||event.keyCode===229||field.mode==='latex'||event.getModifierState?.('AltGraph'))return;
+      if(event.key==='Backspace'||event.key==='Delete')rememberCut(entry,event.key);
       if(mathKey(entry,event,{run,open:openPalette,exit,promote:fresh()&&upgrade})){
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -483,12 +566,13 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       }
       return entry.size??=metrics(entry.field);
     },
-    place(node,latex,x,y,selected){
+    place(node,latex,x,y,selected,native=false){
       const entry=ensure(node,latex);
       entry.placed=true;
       const {field}=entry;
       field.style.left=x+'px';
       field.style.top=y+'px';
+      field.toggleAttribute('data-native',native);
       field.toggleAttribute('data-selected',Boolean(selected));
     },
     end(){for(const entry of entries.values())if(!entry.placed)remove(entry);},
@@ -507,7 +591,12 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       field.focus();
       focusInput(field);
       const a=Math.min(from,to)-node.bodyFrom,b=Math.max(from,to)-node.bodyFrom;
-      const range=normalized(field)===entry.initial&&authored(field,()=>formulaRange(field,latex,a,b));
+      const range=normalized(field)===entry.initial&&authored(field,()=>{
+        const direct=formulaRange(field,latex,a,b);
+        if(direct||!entry.initial||latex.length>2048||field.lastOffset>128)return direct;
+        const mapped=mappedRange(latex,entry.initial,a,b);
+        return mapped&&formulaRange(field,entry.initial,...mapped);
+      });
       field.selection={ranges:[range||[0,field.lastOffset]],direction:from>to?'backward':'forward'};
       return true;
     },

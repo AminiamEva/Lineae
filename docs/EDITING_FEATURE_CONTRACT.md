@@ -1659,3 +1659,29 @@ slots. The exported source must contain no editing-only placeholders.
 
 See `tests/folio-flow-browser.mjs`, `tests/folio-focus-browser.mjs` and
 `tests/folio-math-browser.mjs` for the cross-frame and keyboard sequences.
+
+### Folio paper and native layout
+
+The experimental linked-word mode starts enabled. Immediately after an explicit
+caret placement, Backspace or Delete targets the outlined caret word. The
+pointer's hover target must never decide what to delete. After typing, or
+with linked mode disabled, ordinary correction deletes one grapheme. Chinese
+word segments and IME preedit use the same caret geometry. A normal typed
+space remains ordinary wherever TeX preserves its intended spacing.
+
+Type `1.` and a space for an ordered list, or a bullet marker and a space for
+an unordered list. Tab and Shift+Tab change item depth. Enter on a final
+empty item exits. Undo restores the original text. Mod+H opens search and
+replace. Replace All is one reversible operation over editable text.
+
+In the trusted native experiment, LuaTeX owns settled glyphs, baselines,
+page membership and rules. A paragraph update may arrive while a field is
+active. It cannot remove the field, overwrite its draft or steal focus.
+Before the final page arrives, geometry used for input must move with the
+provisional ink. A stale or failed result cannot enable PDF export.
+Unmapped ink must disarm the previous paper and source insertion points.
+Double-clicking a unique source target selects that source range. Ambiguous
+targets never authorize an edit. Error recovery must retain the current
+source and allow correction without reopening the document.
+
+See the real-process checks and their scope in [Folio](FOLIO.md).

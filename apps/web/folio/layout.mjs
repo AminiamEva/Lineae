@@ -1,5 +1,6 @@
 import {containsCjk,isCjk,isOpening,isFullWidthPunctuation} from '../src/typesetting/cjk-characters.mjs';
 import {punctuationBreakRules} from '../src/typesetting/cjk-punctuation.mjs';
+import {listMarker} from './lists.mjs';
 import {namedFontSizes} from '../latex/typeset-layout.mjs';
 
 const pxPerPt=96/72.27;
@@ -106,13 +107,13 @@ export class Compositor{
     this.metrics=metrics;
     this.cache=new Map();
   }
-  layout(source,doc){
+  layout(source,doc,nativeMeasure){
     const metrics=this.metrics,cache=new Map(),lines=[],frames=[],objects=[],rules=[],areas=[];
     let y=0,page=0,shaped=0,reused=0,equation=0;
     const preamble=source.slice(0,doc.from).replace(/%[^\r\n]*/g,'');
     const setting=/\\(?:usepackage\[|geometry\{)[^\]\}]*?\bmargin\s*=\s*(\d*\.?\d+)\s*(cm|mm|pt|in)/.exec(preamble);
-    const left=setting?clamp(imageWidth(setting[1]+setting[2],W),42,200):94;
-    const width=W-2*left,top=Math.min(110,left*.84);
+    const left=nativeMeasure?.x??(setting?clamp(imageWidth(setting[1]+setting[2],W),42,200):94);
+    const width=nativeMeasure?.width??W-2*left,top=Math.min(110,left*.84);
     y=top;
     const fit=h=>{
       if(y+h>page*PITCH+H-top&&y>page*PITCH+top+.1)y=++page*PITCH+top;
@@ -128,12 +129,22 @@ export class Compositor{
       if(node.type==='math'){
         const {width,height,ascent}=metrics.math(node,source.slice(node.bodyFrom,node.bodyTo),size,mathClass);
         dim={width,height,ascent};
+      }else if(node.type==='rule'){
+        dim={width:available,height:10,ascent:5};
       }else if(node.type==='image'){
         const loaded=metrics.image(node.path),ratio=loaded||.48;
         const w=Math.min(imageWidth(node.width,available),(H-2*top-12)/ratio);
         dim={width:w,height:w*ratio,ascent:w*ratio,imageVersion:metrics.imageVersion?.(node.path)??(loaded?1:0)};
       }else{
-        const label=source.slice(node.from,node.to).replace(/\s+/g,' ');
+        const literal=source.slice(node.from,node.to);
+        const code=/^\\begin\{verbatim\}[ \t]*\r?\n([\s\S]*?)\\end\{verbatim\}$/.exec(literal);
+        if(code){
+          const rows=code[1].replace(/\r?\n$/,'').split(/\r\n?|\n/);
+          const height=Math.min(rows.length*18+16,H-2*top-8);
+          return {text:'',kind:'raw',runIndex,from:node.from-origin,to:node.to-origin,kern:0,
+            width:available,height,ascent:height,code:rows};
+        }
+        const label=literal.replace(/\s+/g,' ');
         const size=Math.min(available,metrics.raw(label)+14);
         dim={width:size,height:24,ascent:18,label};
       }
@@ -150,7 +161,8 @@ export class Compositor{
         if(run.type!=='text')objects.push(atom(run,w,part.bodyFrom,index,size));
         if(run.marks?.length)styles.push([run.from-part.bodyFrom,run.to-part.bodyFrom,run.marks]);
       }
-      const key=JSON.stringify([w,size,leading,bold,chinese&&metrics.cjkStyle,text,styles,objects]);
+      const justify=part.type==='paragraph'&&!part.wrapper;
+      const key=JSON.stringify([w,size,leading,bold,justify,chinese&&metrics.cjkStyle,text,styles,objects]);
       let shapedPart=cache.get(key)??this.cache.get(key);
       if(shapedPart)reused++;
       else{
@@ -166,11 +178,17 @@ export class Compositor{
           }
           const marks=run.marks??[];
           const style=marks.includes('mono')?5:marks.includes('sans')?4:marks.includes('smallcaps')?6:(bold||marks.includes('bold')?1:0)+(marks.includes('italic')?2:0);
+          const explicit=marks.findLast(m=>m.startsWith('size:'));
+          const baseSize=explicit?Number(explicit.slice(5))*pxPerPt:size;
+          const script=marks.findLast(m=>m==='superscript'||m==='subscript');
+          const textSize=script?baseSize*.7:baseSize;
+          const shift=script==='superscript'?-baseSize*.42:script==='subscript'?baseSize*.22:0;
+          const background=marks.findLast(m=>m.startsWith('background:'))?.slice(11);
           const color=marks.findLast(m=>m.startsWith('color:'))?.slice(6);
           const offset=i=>(run.offsets?.[i]??(run.from+i))-part.bodyFrom;
           for(const {segment:text,index} of segmenter.segment(run.text)){
-            const glyph=metrics.glyph(text,size,style,chinese);
-            const item={...glyph,from:offset(index),to:offset(index+text.length),
+            const glyph=metrics.glyph(text,textSize,style,chinese);
+            const item={...glyph,shift,background,ascent:glyph.ascent-shift,from:offset(index),to:offset(index+text.length),
               ideograph:text.charCodeAt(0)>127&&isCjk(text),hard:text==='\n',color,strike:marks.includes('strike'),underline:marks.includes('underline')};
             item.kern=spacing(items.at(-1),item,size,metrics);
             items.push(item);
@@ -186,9 +204,22 @@ export class Compositor{
             if(i>a)pen+=item.kern;
             cells.push({...item,x:pen});
             pen+=item.width;
-            if(item.kind){
+            if(item.kind||item.shift||item.size>size){
               asc=Math.max(asc,item.ascent+1);
               desc=Math.max(desc,item.height-item.ascent+1);
+            }
+          }
+          if(justify&&b<items.length&&!items[b-1]?.hard&&w>pen){
+            const flexible=cells.filter((c,i)=>i+1<cells.length&&
+              (c.text===' '||c.ideograph&&cells[i+1].ideograph));
+            const extra=(w-pen)/flexible.length;
+            if(extra<size){
+              let offset=0,k=0;
+              for(const cell of cells){
+                cell.x+=offset;
+                if(cell===flexible[k]){cell.width+=extra;offset+=extra;k++;}
+              }
+              pen=w;
             }
           }
           return {cells,width:pen,ascent:asc,height:asc+desc,hasObject:cells.some(c=>c.kind)};
@@ -251,15 +282,18 @@ export class Compositor{
           y+=rowHeight;
         }
       }else if(['paragraph','heading','list'].includes(block.type)){
-        const isList=block.type==='list',inset=isList?36:0;
-        const size=block.type==='heading'?['huge','Large','large','normalsize'][block.level]:'normalsize';
+        const isList=block.type==='list';
+        const size=block.type==='heading'?['huge','Large','large','normalsize','normalsize'][block.level]:'normalsize';
         for(const [i,part] of (isList?block.items:[block]).entries()){
-          const group=compose(part,width-inset,size,block.type==='heading');
+          const inset=isList?36*(part.depth+1):block.wrapper==='quote'?30:0;
+          const measure=width-inset-(block.wrapper==='quote'?inset:0);
+          const group=compose(part,measure,size,block.type==='heading');
           if(block.type==='heading')fit(group[0].height+fontSize*2);
           for(const [j,line] of group.entries()){
             fit(line.height);
-            if(!j&&isList)line.marker=block.ordered?(i+1)+'.':'•';
-            place(line,block,left+inset,y,width-inset);
+            if(!j&&isList)line.marker=listMarker(part);
+            const shift=block.wrapper==='center'?.5:block.wrapper==='flushright'?1:0;
+            place(line,block,left+inset+Math.max(0,measure-line.width)*shift,y,measure);
             y+=line.height;
           }
           if(isList)y+=3;
@@ -292,7 +326,7 @@ export class Compositor{
       }
       const first=lines[start];
       if(first)frames.push({block,y:first.y,bottom:y,x:left,width,first});
-      y+=block.type==='heading'?10:15;
+      y+=block.type==='heading'?10:nativeMeasure&&block.type==='paragraph'?0:15;
     }
     this.cache=cache;
     return {lines,objects,frames,areas,rules,pages:page+1,shaped,reused,left,width,top,fontSize};

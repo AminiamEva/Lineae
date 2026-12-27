@@ -11,7 +11,7 @@ export const source=String.raw`\documentclass[11pt]{article}
 
 A plucked string moves through a sequence of familiar shapes. Each shape is a \textit{mode}, with a frequency that depends on the length of the string and the speed of the wave.
 
-\includegraphics[width=1\linewidth]{modes.png}
+\includegraphics[width=0.95\linewidth]{modes.png}
 
 \subsection*{Standing waves}
 

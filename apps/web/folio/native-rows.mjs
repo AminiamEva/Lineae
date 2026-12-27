@@ -1,0 +1,423 @@
+import {parse} from './parse.mjs';
+import {paragraphFrame} from '../src/typesetting/rtex/paragraph-geometry.mjs';
+import {placedRow,placedRowIndex} from '../src/typesetting/rtex/placed-rows.mjs';
+import {CSS_PER_SP} from '../src/typesetting/rtex/page-pixels.mjs';
+import {registeredRasterHits} from '../src/typesetting/rtex/raster-assets.mjs';
+import {completePageDeltas} from '../src/typesetting/rtex/page-deltas.mjs';
+import {warmRows} from '../src/typesetting/rtex/warm-rows.mjs';
+
+const encoder=new TextEncoder(),object='\ufffc';
+const px=sp=>sp*CSS_PER_SP;
+
+// The host's source spans count UTF-8 bytes. Folio uses original UTF-16
+// offsets. Convert at block boundaries once, never by looking for a word.
+export function owners(source,blocks,spans){
+  const ranges=spans.filter(s=>s.kind!=='Preamble'&&s.kind!=='Trailer'&&s.range)
+    .sort((a,b)=>a.range.start-b.range.start);
+  const groups=new Map();
+  let last=0,bytes=0,i=0;
+  function advance(at){
+    bytes+=encoder.encode(source.slice(last,at)).length;
+    last=at;return bytes;
+  }
+  for(const block of blocks){
+    const start=advance(block.from),end=advance(block.to);
+    while(i<ranges.length&&ranges[i].range.end<=start)i++;
+    const span=ranges[i];
+    if(!span||span.range.start>start||span.range.end<end||start===end)continue;
+    if(!groups.has(span.id))groups.set(span.id,[]);
+    groups.get(span.id).push(block);
+  }
+  return groups;
+}
+
+function projection(source,block,part=block){
+  const entry={element:part,block,part,text:'',runs:[],hasLabel:block.type==='list'||block.type==='heading'&&!block.starred,
+    customLabel:part.custom,inlineMath:false};
+  if(!part.runs){entry.text=null;return entry;}
+  for(const run of part.runs){
+    if(run.type==='raw'&&/^\\(?:newpage|clearpage|pagebreak|noindent)$/.test(source.slice(run.from,run.to)))continue;
+    if(run.type!=='text'&&run.type!=='math'){entry.text=null;return entry;}
+    const text=run.type==='text'?run.text:object;
+    if(run.type==='math')entry.inlineMath=true;
+    entry.runs.push({run,start:entry.text.length,end:entry.text.length+text.length});
+    entry.text+=text;
+  }
+  if(!entry.text&&part.emptyTo)entry.node={type:{name:'paragraph'},attrs:{blankLine:true}};
+  return entry;
+}
+
+function lineBox(block,part,page,x,y,width,height,base){
+  return {block,part,page,x,y,width,height,base,ascent:base-y,stops:[],cells:[]};
+}
+
+function append(line,from,to,x,end,text,atom){
+  const {stops,cells,y,height,ascent}=line;
+  if(!stops.length)line.from=from;
+  if(stops.at(-1)?.pos!==from)stops.push({pos:from,x});
+  else stops.at(-1).x=x;
+  stops.push({pos:to,x:end});
+  line.to=to;
+  cells.push({from,to,text,x,y,width:end-x,height,ascent,hard:text==='\n',...(atom?{kind:atom.type,atom}:{})});
+}
+
+// One printed boundary may have a different source address on either
+// side of a formatting command or comment. Preserve both. TeX removes
+// interword glue at a break; keep that source cell on the preceding line.
+function prose(paragraph,pages){
+  const {entry,rows,stops}=paragraph;
+  if(!stops)return [];
+  const {block,part,text,runs}=entry;
+  const lines=new Map();
+  for(const row of rows){
+    const dl=pages.get(row.page).dl,w=px(dl.page_width),h=px(dl.page_height);
+    lines.set(row,lineBox(block,part,row.page,row.left*w,row.top*h,(row.right-row.left)*w,
+      (row.bottom-row.top)*h,row.baseline*h));
+  }
+  if(!text){
+    const line=lines.get(rows[0]);
+    line.from=line.to=part.bodyFrom;
+    line.stops.push({pos:line.from,x:line.x});
+    return [line];
+  }
+  let previous,index=0,shape;
+  for(const [at,stop] of stops){
+    if(previous){
+      const {offset,row,x}=previous,line=lines.get(row);
+      const end=stop.upstream??stop,w=px(pages.get(row.page).dl.page_width);
+      const left=x*w,right=end.row===row?end.x*w:left;
+      if(right<left||!Number.isFinite(right))return [];
+      while(runs[index]?.end<=offset)index++;
+      const segment=text.slice(offset,at);
+      if(end.row!==row&&!/^\s+$/.test(segment))return [];
+      // Keep adjacent TeX glue outside the exact math box. Ligatures
+      // have a single native advance but must still delete one letter at a
+      // time. Mark only the interior divisions as estimated hit positions.
+      if(segment===object||/^(?:ff[il]?|f[il]|st)$/.test(segment))
+        shape=row.glyphs.find(g=>g.left===x&&g.char===segment);
+      else shape=null;
+      const count=/^\s+$/.test(segment)||shape&&segment!==object?segment.length:1;
+      const edge=shape&&segment===object?shape.right*w:right;
+      for(let n=0;n<count;n++){
+        const a=offset+n,b=count===1?at:a+1;
+        while(runs[index]?.end<=a)index++;
+        const item=runs[index];
+        if(!item||b>item.end)return [];
+        const {run,start}=item;
+        const absolute=i=>run.type==='math'?(i===start?run.from:run.to):run.offsets?.[i-start]??run.from+i-start;
+        append(line,absolute(a),absolute(b),left+(edge-left)*n/count,left+(edge-left)*(n+1)/count,
+          run.type==='math'?'':text.slice(a,b),run.type==='math'?run:null);
+        if(n+1<count)line.stops.at(-1).estimated=true;
+      }
+    }
+    previous={offset:at,row:stop.row,x:stop.x};
+  }
+  return [...lines.values()].filter(line=>line.cells.length);
+}
+
+function objectLine(block,page,x,y,width,height,base){
+  if(!(width>0&&height>0))return [];
+  const line=lineBox(block,block,page,x,y,width,height,base);
+  append(line,block.from,block.to,x,x+width,'',block);
+  return [line];
+}
+
+function singleRecord(place,pages,warm){
+  const fragments=warm?.update.fragments??place.fragments;
+  if(fragments?.length!==1)return;
+  const [frag]=fragments,dl=pages.get(frag.page)?.dl;
+  if(!dl||frag.approximate||frag.first_line!==frag.last_line||frag.xs?.length!==1||frag.baselines?.length!==1)return;
+  const record=placedRow(placedRowIndex(dl,warm?.pages.get(frag.page)),frag.xs[0],frag.baselines[0]);
+  if(record)return {page:frag.page,...record};
+}
+
+function picture(block,record){
+  if(!record)return [];
+  const {page,dl,line}=record;
+  const images=line.items.filter(item=>item[0]==='i');
+  if(images.length!==1)return [];
+  const id=images[0][1],info=dl.images_info?.[id];
+  if(info?.cached_picture)return [];
+  // The source placement owns exactly one graphic. Reuse the painter's
+  // transform stack, including graphicx's translate/scale around its origin.
+  const hits=registeredRasterHits({lines:[line],images_info:{[id]:{file:block.path}}},()=>true);
+  if(hits.length!==1)return [];
+  const {transform:[a,b,c,d,e,f],box:[x,y,w,h]}=hits[0];
+  if(b||c||a<=0||d<=0)return [];
+  return objectLine(block,page,px(a*x+e),px(d*y+f),px(a*w),px(d*h),px(line.y));
+}
+
+// Simple tabular columns have two equal tabcolsep margins around their
+// widest entry. Recover them from the measured outer math box, then check
+// every printed entry against its column before exposing blank hit targets.
+// Without an independently measured baseline the row stays unmapped.
+function fillBlankCells(block,rows,page,line,dx){
+  const n=block.align.length;
+  if(rows.every(r=>r.cells.length===n)||block.stretch||/[^lcr\s]/.test(block.columns))return;
+  const start=line.items[0],end=line.items.at(-1);
+  if(start?.[0]!=='m'||start[1]!=='on'||end?.[0]!=='m'||end[1]!=='off')return;
+  const widths=Array(n).fill(0);
+  const matrix=rows.map(({cells},i)=>{
+    const mapped=new Map(cells.map(c=>[c.part,c]));
+    return block.rows[i].map((part,j)=>{
+      const cell=mapped.get(part);
+      if(cell)widths[j]=Math.max(widths[j],cell.width);
+      return cell;
+    });
+  });
+  const pad=(px(end[2]-start[2])-widths.reduce((a,b)=>a+b,0))/(2*n);
+  if(!(pad>0))return;
+  for(const [i,cells] of matrix.entries()){
+    let x=px(start[2]+dx);
+    for(const [j,cell] of cells.entries()){
+      const width=widths[j]+2*pad;
+      const edge=x+pad+(widths[j]-(cell?.width??0))*({l:0,c:.5,r:1})[block.align[j]];
+      if(cell){
+        if(Math.abs(cell.x-edge)>px(2))return;
+      }else{
+        const part=block.rows[i][j];
+        if(part.bodyFrom!==part.bodyTo)return;
+        const blank=lineBox(block,part,page,x,0,width,0,rows[i].base);
+        blank.from=blank.to=part.bodyFrom;
+        blank.stops.push({pos:part.bodyFrom,x:edge,estimated:true});
+        cells[j]=blank;
+      }
+      x+=width;
+    }
+  }
+  rows.forEach((row,i)=>row.cells=matrix[i]);
+}
+
+// A tabular ships as one outer math box. Remove its envelope only, verify
+// *every* cell in source order and use native body baselines for each row.
+// Never infer a column by searching the page for a cell's text.
+function table(source,block,place,record){
+  if(!record)return [];
+  const {page,dl,line,dx,dy,index}=record;
+  let items=line.items;
+  if(items[0]?.[0]==='m'&&items[0][1]==='on'&&items.at(-1)?.[0]==='m'&&items.at(-1)[1]==='off')
+    items=items.slice(1,-1);
+  const parts=block.rows.map(row=>row.map(part=>projection(source,block,part)));
+  const combined={element:block,text:'',inlineMath:true};
+  for(const entry of parts.flat()){
+    if(entry.text==null)return [];
+    entry.offset=combined.text.length;
+    combined.text+=entry.text+' ';
+  }
+  const pages=new Map([[page,{dl:{...dl,lines:[dl.lines[index]]}}]]);
+  const replacements=new Map([[0,{line:{...line,items},dx,dy}]]);
+  const overlay={update:place,pages:new Map([[page,replacements]])};
+  const frame=paragraphFrame({placements:[place]},pages,new Map([[place.par_id,combined]]),overlay);
+  const paragraph=frame.byElement.get(block);
+  if(!paragraph?.stops)return [];
+  const [row]=paragraph.rows;
+  // A row made entirely of formulas can still be located if one of
+  // them is a single native baseline. Do not guess from a fraction.
+  const mathLevels=[];
+  let ys;
+  for(const item of items){
+    if(item[0]==='m'&&item[1]==='on')ys=new Set();
+    else if(item[0]==='g'&&ys)ys.add(px(item[5]+dy));
+    else if(item[0]==='m'&&item[1]==='off'){
+      mathLevels.push(ys?.size===1?[...ys][0]:null);
+      ys=null;
+    }
+  }
+  const rows=[];
+  let formula=0;
+  for(const group of parts){
+    const cells=[],levels=new Set(),fallback=new Set();
+    for(const entry of group){
+      if(!entry.text)continue;
+      const stops=new Map();
+      for(let i=0;i<=entry.text.length;i++){
+        const stop=paragraph.stops.get(entry.offset+i);
+        if(!stop)continue;
+        stops.set(i,stop);
+        if(entry.text[i]===object){
+          const y=mathLevels[formula++];
+          if(y!=null)fallback.add(y);
+        }else if(i<entry.text.length&&!/\s/.test(entry.text[i]))levels.add(stop.y*px(dl.page_height));
+      }
+      const [cell]=prose({entry,rows:[row],stops},pages);
+      if(!cell||cell.from==null)return [];
+      cell.x=cell.stops[0].x;
+      cell.width=cell.stops.at(-1).x-cell.x;
+      if(cells.length&&cells.at(-1).x+cells.at(-1).width>cell.x)return [];
+      cells.push(cell);
+    }
+    const measured=levels.size?levels:fallback;
+    if(measured.size!==1)return [];
+    const base=[...measured][0];
+    if(rows.length&&base<=rows.at(-1).base)return [];
+    rows.push({base,cells});
+  }
+  fillBlankCells(block,rows,page,line,dx);
+  // The outer box supplies the vertical extent. Interior hit boundaries
+  // follow the measured baselines instead of a predicted font size.
+  const top=px(line.y+dy-line.h),bottom=px(line.y+dy+line.d);
+  const leading=rows.length>1?rows[1].base-rows[0].base:bottom-top;
+  const first=rows[0].base-top;
+  for(const [index,{base,cells}] of rows.entries()){
+    const y=index===0?top:base-Math.min(leading,first);
+    const end=index+1===rows.length?bottom:rows[index+1].base-Math.min(leading,first);
+    if(!(y<=base&&base<=end))return [];
+    for(const cell of cells){
+      const box={base,y,height:end-y,ascent:base-y};
+      Object.assign(cell,box);
+      for(const c of cell.cells)Object.assign(c,box);
+    }
+  }
+  return rows.flatMap(row=>row.cells);
+}
+
+function display(source,block,row,pages){
+  const dl=pages.get(row.page).dl,w=px(dl.page_width),h=px(dl.page_height);
+  let right=row.right;
+  if(source.startsWith('\\begin{equation}',block.from)){
+    const label=row.glyphs.map(g=>g.char).join('').match(/\([\d.]+\)$/)?.[0];
+    if(label){
+      const ink=row.glyphs.slice(0,-label.length);
+      if(ink.length)right=Math.max(...ink.map(g=>g.right),...row.rules.map(r=>r.right));
+    }
+  }
+  return objectLine(block,row.page,row.left*w,row.top*h,(right-row.left)*w,(row.bottom-row.top)*h,row.baseline*h);
+}
+
+// LuaTeX can discard the opening math surround at a glue break. A line
+// edge is usable only if another occurrence of this exact source in the
+// same paragraph proves the full glyph run, its origin and its advance.
+// Never fill in split formulas, unique unknowns, or first-line omissions.
+function leadingMath(source,entry,place,pages){
+  const atoms=entry.runs.filter(item=>item.run.type==='math');
+  const known=new Set(),missing=[],changes=new Map();
+  let n=0,lineNumber=0;
+  for(const fragment of place.fragments){
+    const dl=pages.get(fragment.page).dl,records=placedRowIndex(dl);
+    for(const [i,x] of fragment.xs.entries()){
+      const {line,index}=placedRow(records,x,fragment.baselines[i]);
+      const {items}=line;
+      let start=null;
+      for(const [k,item] of items.entries()){
+        if(item[0]!=='m')continue;
+        if(item[1]==='on'){
+          if(start!=null)return;
+          start=k;
+          continue;
+        }
+        if(item[1]!=='off'||!atoms[n])return;
+        const {run}=atoms[n++];
+        const left=start==null?line.x:items[start][2];
+        const glyphs=items.slice(start==null?0:start+1,k);
+        if(!glyphs.length||glyphs.some(g=>g[0]!=='g'))return;
+        const key=JSON.stringify([source.slice(run.from,run.to),item[2]-left,
+          glyphs.map(([,font,cp,gid,gx,gy,w])=>[font,cp,gid,gx-left,gy-line.y,w])]);
+        if(start!=null)known.add(key);
+        else{
+          if(!lineNumber||items[0][4]!==left)return;
+          missing.push(key);
+          if(!changes.has(fragment.page))changes.set(fragment.page,new Map());
+          changes.get(fragment.page).set(index,{line:{...line,items:[['m','on',left],...items]},dx:0,dy:0});
+        }
+        start=null;
+      }
+      if(start!=null)return;
+      lineNumber++;
+    }
+  }
+  if(n===atoms.length&&missing.length&&missing.every(key=>known.has(key)))return {update:place,pages:changes};
+}
+
+function placed(source,blocks,place,pages,warm){
+  const [block]=blocks;
+  if(blocks.length===1&&block.type==='image')return warm?[]:picture(block,singleRecord(place,pages));
+  if(blocks.length===1&&block.type==='table')return table(source,block,warm?.update??place,singleRecord(place,pages,warm));
+  const entries=blocks.flatMap(b=>(b.items??[b]).map(part=>projection(source,b,part)));
+  const math=entries.filter(e=>e.block.type==='math');
+  const single=entries.length===1&&!entries[0].hasLabel;
+  const owner=single?entries[0]:{proseParagraphs:entries,inlineMath:entries.some(e=>e.inlineMath)};
+  if(single&&math.length)owner.node={type:{name:'mathBlock'}};
+  const layout={placements:[place]};
+  const bindings=new Map([[place.par_id,owner]]);
+  let frame=paragraphFrame(layout,pages,bindings,warm);
+  if(!warm&&single&&owner.inlineMath&&frame.byElement.size&&!frame.byElement.get(owner.part).stops){
+    const recovered=leadingMath(source,owner,place,pages);
+    if(recovered)frame=paragraphFrame(layout,pages,bindings,recovered);
+  }
+  const result=[];
+  for(const paragraph of frame.byElement.values()){
+    const {entry,rows}=paragraph;
+    if(entry.block.type==='math'){
+      if(rows.length===1)result.push(...display(source,entry.block,rows[0],pages));
+    }else result.push(...prose(paragraph,pages));
+  }
+  // A display can share a Body span with the prose on both sides. Only a
+  // single unclaimed native line between two fully verified sides may own it.
+  if(!single&&math.length===1&&frame.byElement.size===entries.length-1){
+    const opaque={element:block,text:null,node:{type:{name:'mathBlock'}}};
+    const rows=paragraphFrame(layout,pages,new Map([[place.par_id,opaque]]),warm).byElement.get(block)?.rows;
+    const index=entries.indexOf(math[0]);
+    const counts=entries.map(e=>frame.byElement.get(e.part)?.rows.length??0);
+    if(rows?.length===1+counts.reduce((n,v)=>n+v,0)){
+      const at=counts.slice(0,index).reduce((n,v)=>n+v,0);
+      result.push(...display(source,math[0].block,rows[at],pages));
+    }
+  }
+  return result;
+}
+
+// Accept either the session's assembled page map, or a complete sequence
+// of rtex deltas. Coordinates are page-local CSS px, page numbers 1-based.
+export function nativeRows(input){
+  const {source,doc=parse(source),path=input.mainFile??'main.tex',spans=input.sourceSpans,
+    event,events,sourceRevision=events?input.revision:undefined}=input;
+  let {layout=event,warm=event?.event==='ParagraphUpdate'?event:null,pages}=input;
+  if(events){
+    const deltas=completePageDeltas();
+    for(const message of events){
+      if(message.event!=='LayoutUpdate')continue;
+      let complete;
+      try{complete=deltas.apply(message,-1);}catch{return [];}
+      if(complete){layout=message;pages=complete;}
+    }
+  }
+  if(!layout||layout.compile?.state!=='Ok'||layout.convergence?.state!=='Converged'||
+      sourceRevision!=null&&(warm??layout).versions?.source_revision!==sourceRevision)return [];
+  pages??=new Map((layout.pages_changed??[]).map(page=>[page.page,page]));
+  if(!pages.size||pages.size!==layout.pages_total)return [];
+  if(warm){
+    const changes=input.replacements??warmRows(warm,layout,pages);
+    if(!changes)return [];
+    warm={update:warm,pages:changes};
+  }
+  const groups=owners(source,doc.blocks,Array.isArray(spans)?spans:spans?.[path]??[]);
+  const rows=[],seen=new Set(),duplicates=new Set();
+  for(const {par_id} of layout.placements??[]){
+    if(seen.has(par_id))duplicates.add(par_id);
+    seen.add(par_id);
+  }
+  for(const place of layout.placements??[]){
+    if(duplicates.has(place.par_id)||warm&&warm.update.par_id!==place.par_id)continue;
+    const blocks=groups.get(place.par_id);
+    if(!blocks)continue;
+    for(const row of placed(source,blocks,place,pages,warm))rows.push(row);
+  }
+  return rows.sort((a,b)=>a.from-b.from);
+}
+
+// A warm box can have correct lines before the page builder knows which
+// page they belong to. Map the box in its own coordinate system. The caller
+// owns its provisional position and must never export it as a page.
+export function paragraphBox(frame,doc){
+  const {source,sourceSpans,event}=frame;
+  const blocks=owners(source,doc.blocks,sourceSpans).get(event.par_id);
+  if(blocks?.length!==1||blocks[0].type!=='paragraph')return [];
+  const {dl}=event,lines=dl.lines;
+  const width=dl.width,height=dl.height+dl.depth;
+  if(!(width>0&&height>0&&lines.length))return [];
+  const pages=new Map([[1,{dl:{...dl,page_width:width,page_height:height}}]]);
+  const fragment={page:1,first_line:1,last_line:lines.length,
+    xs:lines.map(l=>l.x),baselines:lines.map(l=>l.y)};
+  const rows=placed(source,blocks,{par_id:event.par_id,fragments:[fragment]},pages);
+  return rows.length===lines.length?rows:[];
+}

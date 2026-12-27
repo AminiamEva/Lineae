@@ -1,0 +1,404 @@
+import {displayResources} from '../src/typesetting/rtex/display-resources.mjs';
+import {Painter} from '../src/typesetting/rtex/upstream/webview/render.ts';
+import {CSS_PER_SP} from '../src/typesetting/rtex/page-pixels.mjs';
+import {stagedRasterPath} from '../src/typesetting/rtex/raster-assets.mjs';
+import {warmRows} from '../src/typesetting/rtex/warm-rows.mjs';
+import {placedRow,placedRowIndex} from '../src/typesetting/rtex/placed-rows.mjs';
+import {owners,nativeRows,paragraphBox} from './native-rows.mjs';
+import {fields} from './model.mjs';
+import {W,H,PITCH} from './layout.mjs';
+
+import {editableRow} from './eligible-row.mjs';
+
+function projectRow(row,view){
+  const {scale,left,top}=view;
+  const x=n=>left+scale*n,y=n=>top+scale*n;
+  return {...row,x:x(row.x),y:y(row.y),base:y(row.base),
+    width:row.width*scale,height:row.height*scale,ascent:row.ascent*scale,
+    stops:row.stops.map(s=>({...s,x:x(s.x)})),
+    cells:row.cells.map(c=>({...c,x:x(c.x),y:y(c.y),height:scale*c.height,
+      width:scale*c.width,ascent:scale*c.ascent}))};
+}
+
+function assemble(source,doc,lines,views,phase,revision,fontSize){
+  const objects=[],frames=[],areas=[];
+  const groups=new Map();
+  for(const line of lines){
+    for(const c of line.cells)if(c.atom)objects.push(c);
+    let frame=groups.get(line.block);
+    if(!frame){
+      frame={block:line.block,x:line.x,width:line.width,y:line.y,bottom:line.y+line.height,first:line};
+      groups.set(line.block,frame);frames.push(frame);
+    }else frame.bottom=Math.max(frame.bottom,line.y+line.height);
+    if(line.block.type==='table')areas.push({...line});
+  }
+  // Drag/drop requires every original block to have a visible drop target.
+  if(frames.length!==doc.blocks.length)frames.length=0;
+  return {source,doc,lines,views,pages:views.length,phase,revision,objects,frames,areas,rules:[],
+    fontSize,width:W,left:0,top:0};
+}
+
+// Never identify a paragraph by its printed text. Require the same block
+// structure and exactly one changed source region. Rebind all object
+// identities through the current parser before making the new ink clickable.
+function unchanged(base,source,doc,changed){
+  const before=fields(base.doc),after=fields(doc);
+  if(before.length!==after.length||doc.blocks.length!==base.doc.blocks.length)return;
+  const map=new Map();
+  for(let i=0;i<before.length;i++){
+    const a=before[i],b=after[i];
+    if(a.type!==b.type)return;
+    if(changed.has(b))continue;
+    if(source.slice(b.from,b.to)!==base.source.slice(a.from,a.to))return;
+    map.set(a,b);
+  }
+  const blocks=new Map(base.doc.blocks.map((b,i)=>[b,doc.blocks[i]]));
+  return remap(base,map,blocks);
+}
+function remap(base,map,blocks){
+  const result=[];
+  for(const line of base.lines){
+    const part=map.get(line.part);
+    if(!part)continue;
+    const block=blocks.get(line.block),d=part.from-line.part.from;
+    if(!block||block.type!==line.block.type)return;
+    const cells=[];
+    for(const c of line.cells){
+      const from=c.from+d,to=c.to+d;
+      const atom=c.atom&&(part.runs?.find(r=>r.from===from&&r.to===to)??part);
+      if(c.atom&&(!atom||atom.type!==c.atom.type||atom.from!==from||atom.to!==to))return;
+      cells.push({...c,from,to,atom});
+    }
+    result.push({...line,part,block,from:line.from+d,to:line.to+d,cells,
+      stops:line.stops.map(s=>({pos:s.pos+d,x:s.x}))});
+  }
+  return result;
+}
+
+function dimensions(dl,index){
+  const width=CSS_PER_SP*dl.page_width,height=CSS_PER_SP*dl.page_height;
+  const scale=Math.min(W/width,H/height);
+  if(!(scale>0&&Number.isFinite(scale)))throw Error('Invalid TeX page size');
+  return {scale,width:width*scale,height:height*scale,left:(W-width*scale)/2,top:PITCH*index};
+}
+
+// An uneditable printed span can still be a precise navigation target.
+// Refuse a partial match, a repeated placement or a synthesized glyph.
+function sourceTargets(frame,doc,views,lines){
+  const groups=owners(frame.source,doc.blocks,frame.sourceSpans);
+  const mapped=new Set(lines.map(l=>l.block)),out=[];
+  const seen=new Set(),duplicate=new Set();
+  for(const p of frame.layout.placements??[]){
+    if(seen.has(p.par_id))duplicate.add(p.par_id);
+    seen.add(p.par_id);
+  }
+  for(const place of frame.layout.placements??[]){
+    const blocks=groups.get(place.par_id);
+    if(!blocks?.length||duplicate.has(place.par_id)||blocks.some(b=>mapped.has(b)))continue;
+    for(const f of place.fragments??[]){
+      const view=views[f.page-1];
+      if(f.approximate||!view||!f.xs||f.xs.length!==f.baselines?.length)continue;
+      const k=view.scale*CSS_PER_SP;
+      for(let i=0;i<f.xs.length;i++){
+        const row=placedRow(placedRowIndex(view.dl),f.xs[i],f.baselines[i])?.line;
+        if(!row||!row.items.length||!(row.h+row.d>0))continue;
+        out.push({from:blocks[0].from,to:blocks.at(-1).to,x:view.left+row.x*k,
+          y:view.top+(row.y-row.h)*k,width:row.w*k,height:(row.h+row.d)*k});
+      }
+    }
+  }
+  return out;
+}
+
+// Reuse the last verified origin for an isolated paragraph, even when a
+// change of height invalidates pagination. Never use approximate fragment
+// positions for hit testing. All coordinates below come from the new box.
+function placeBox(frame,doc,full,resources){
+  const {event,layout,revision,source}=frame;
+  const v=event.versions,prior=layout.versions,dl=event.dl;
+  if(event.context_stale!==false||event.pagination_stale!==true||
+    v.context_revision!==prior.context_revision||v.engine_generation!==prior.engine_generation||
+    v.layout_version!==prior.layout_version||v.source_revision<=prior.source_revision||
+    dl?.kind!=='paragraph'||dl.other?.length||!dl.lines?.every(l=>editableRow(l.items)))return;
+  const placements=layout.placements.filter(p=>p.par_id===event.par_id);
+  if(placements.length!==1||placements[0].fragments?.length!==1)return;
+  const f=placements[0].fragments[0],view=full.views[f.page-1];
+  if(!view||f.approximate||!f.xs?.length||!f.baselines?.length)return;
+  const first=placedRow(placedRowIndex(view.dl),f.xs[0],f.baselines[0]);
+  if(!first||first.line.w!==dl.width)return;
+  const rows=paragraphBox(frame,doc);
+  if(!rows.length)return;
+  const i=doc.blocks.indexOf(rows[0].block),previous=full.doc.blocks[i];
+  const before=full.lines.filter(l=>l.block===previous);
+  if(before.length!==f.xs.length||before.some(l=>l.page!==f.page))return;
+  const k=view.scale*CSS_PER_SP;
+  if(Math.abs(before[0].base-view.top-k*f.baselines[0])>.01)return;
+  const rest=unchanged(full,source,doc,new Set([rows[0].part]));
+  if(!rest)return;
+  const dx=f.xs[0]-dl.lines[0].x,dy=f.baselines[0]-dl.lines[0].y;
+  const projection={left:view.left+dx*k,top:view.top+dy*k,scale:view.scale};
+  const lines=rows.map(r=>projectRow({...r,page:f.page},projection));
+  const top=Math.min(before[0].y,lines[0].y),bottom=before.at(-1).y+before.at(-1).height;
+  const after=rest.filter(l=>l.page===f.page&&l.y>=bottom);
+  if(rest.some(l=>l.page===f.page&&l.y<bottom&&l.y+l.height>top+.1))return;
+  const last=lines.at(-1),end=last.y+last.height;
+  const shift=after[0]?.block.type==='image'?end-bottom:last.base-before.at(-1).base;
+  const pageBottom=Math.max(...view.dl.lines.map(l=>view.top+k*(l.y+l.d)));
+  if(Math.max(end,pageBottom+shift)>view.top+view.height-24||
+      after.length&&after[0].y+shift<end-.01)return;
+  for(const l of after){
+    l.y+=shift;l.base+=shift;
+    l.cells=l.cells.map(c=>({...c,y:c.y+shift}));
+  }
+  const result=assemble(source,doc,rest.concat(lines).sort((a,b)=>a.from-b.from),full.views,
+    'paragraph',revision,full.fontSize);
+  result.anchor=full;
+  result.band={page:f.page,top,bottom,shift,draw(ctx,ratio){
+    const scale=k*ratio;
+    const painter=new Painter(ctx,[scale,0,0,scale,0,0],resources.fonts,resources.images);
+    for(const l of dl.lines)painter.draw(dl,l.items,dx,dy);
+  }};
+  return result;
+}
+
+export function createNativeLayout(project){
+  let store,full,recent,session,closed=false;
+  const prepared=new WeakSet();
+  async function accept(frame,m,fontSize){
+    const {event,pages,source,revision,layout,isCurrent}=frame;
+    const warm=event.event==='ParagraphUpdate';
+    if(!isCurrent()||source!==m.source||revision!==m.revision||closed)return;
+    const doc=m.doc;
+    const changes=warm?warmRows(event,layout,pages,editableRow):null;
+    if(warm&&(!full||full.version!==layout.versions.layout_version||full.session!==frame.sessionId))return;
+    // Inserting an asset can restage the project in another host session.
+    // Dispose the previous textures only once its last visible page retires.
+    if(session!==frame.sessionId){
+      if(store!==full?.store)store?.close();
+      store=null;session=frame.sessionId;
+    }
+    const resources=store??=displayResources({
+      getRaster:file=>project.assets.get(stagedRasterPath(file)),
+      getFont:frame.getFont,getTypeOneFont:frame.getTypeOneFont
+    });
+    const lists=warm?[event.dl]:[...pages.values()].map(page=>page.dl);
+    for(const dl of lists){
+      if(prepared.has(dl))continue;
+      await resources.prepare(dl,isCurrent);
+      if(!isCurrent()||closed)return;
+      prepared.add(dl);
+    }
+    if(warm&&!changes)return placeBox(frame,doc,full,resources);
+    const views=Array.from({length:pages.size},(_,index)=>{
+      const dl=pages.get(index+1).dl,rows=changes&&changes.get(index+1);
+      if(!rows&&full?.views[index]?.dl===dl)return full.views[index];
+      const position=dimensions(dl,index);
+      return {...position,dl,draw(ctx,ratio){
+        const k=CSS_PER_SP*position.scale*ratio;
+        const painter=new Painter(ctx,[k,0,0,k,0,0],resources.fonts,resources.images);
+        painter.draw(dl,dl.other??[]);
+        for(const [i,line] of dl.lines.entries()){
+          const replacement=rows?.get(i);
+          if(replacement)painter.draw(event.dl,replacement.line.items,replacement.dx,replacement.dy);
+          else painter.draw(dl,line.items);
+        }
+      }};
+    });
+    let lines=nativeRows({...frame,doc,replacements:changes}).map(row=>projectRow(row,views[row.page-1]));
+    if(warm){
+      if(!lines.length)return;
+      const rest=unchanged(full,source,doc,new Set(lines.map(l=>l.part)));
+      if(!rest)return;
+      lines=rest.concat(lines).sort((a,b)=>a.from-b.from);
+    }
+    if(!isCurrent()||closed)return;
+    recent=assemble(source,doc,lines,views,warm?'paragraph':'converged',revision,fontSize);
+    recent.targets=sourceTargets(frame,doc,views,lines);
+    recent.version=layout.versions.layout_version;
+    recent.session=frame.sessionId;
+    if(!warm){
+      if(full&&full.store!==resources)full.store.close();
+      recent.store=resources;
+      full=recent;
+    }
+    return recent;
+  }
+  return {accept,get recent(){return recent;},close(){closed=true;store?.close();if(full?.store!==store)full?.store.close();}};
+}
+
+
+// Until new TeX ink arrives, splice a small input echo into one existing
+// line. Never run a local line breaker over the rest of a native page.
+// Unmapped or structural edits keep their separate draft representation.
+export function echo(base,m,compose){
+  if(!base||!base.lines.length)return;
+  const {source,doc,revision}=m,old=base.source;
+  if(source===old)return;
+  let start=0,n=0;
+  const limit=Math.min(old.length,source.length);
+  while(start<limit&&old[start]===source[start])start++;
+  while(n<limit-start&&old[old.length-1-n]===source[source.length-1-n])n++;
+  let end=old.length-n,after=source.length-n;
+  const delta=after-end;
+  // A changed argument replaces the formula box at its own established
+  // baseline. The source edit itself is still restricted to the argument.
+  const formula=base.objects.find(c=>c.atom.type==='math'&&c.from<start&&end<c.to);
+  if(formula){start=formula.from;end=formula.to;after=end+delta;}
+  const row=base.lines.findLast(l=>l.from<=start&&l.to>=end&&l.part.runs);
+  if(!row)return;
+  const left=row.stops.find(s=>s.pos===start)?.x,right=row.stops.find(s=>s.pos===end)?.x;
+  if(left==null||right==null||right<left)return;
+  const index=fields(base.doc).indexOf(row.part),part=fields(doc)[index];
+  if(!part?.runs||part.type!==row.part.type||part.from!==row.part.from||part.to!==row.part.to+delta)return;
+  const lines=unchanged(base,source,doc,new Set([part]));
+  if(!lines)return;
+  const owner=doc.blocks[base.doc.blocks.indexOf(row.block)];
+  if(!owner||owner.type!==row.block.type)return;
+  const local=compose(owner);
+  const candidates=local.lines.filter(l=>l.part===part);
+  const block=candidates[0]?.block;
+  if(!block)return;
+  const add=candidates.flatMap(l=>l.cells).filter(c=>c.from>=start&&c.to<=after);
+  if((after!==start&&(add[0]?.from!==start||add.at(-1)?.to!==after))||add.some(c=>c.atom&&c.atom.type!=='math'||c.hard))return;
+  const insert=[];
+  let x=left;
+  for(const c of add){
+    insert.push({...c,x,y:row.base-c.ascent,local:true});
+    x+=c.width;
+  }
+  const shift=x-right;
+  if(row.x+row.width+shift>W||base.lines.some(l=>l!==row&&l.y===row.y&&l.x>row.x&&l.x<row.x+row.width+shift))return;
+  for(const l of base.lines){
+    if(l.part!==row.part)continue;
+    const cells=[];
+    const copy=(c,d,dx)=>{
+      const from=c.from+d,to=c.to+d;
+      const atom=c.atom&&part.runs.find(r=>r.from===from&&r.to===to&&r.type===c.atom.type);
+      if(c.atom&&!atom)return false;
+      cells.push({...c,from,to,atom,x:c.x+dx});
+      return true;
+    };
+    const move=l!==row&&l.from>=end?delta:0;
+    if(l===row){
+      for(const c of l.cells)if(c.to<=start&&!copy(c,0,0))return;
+      cells.push(...insert);
+      for(const c of l.cells)if(c.from>=end&&!copy(c,delta,shift))return;
+    }else for(const c of l.cells)if(!copy(c,move,0))return;
+    const stops=[];
+    for(const c of cells){
+      if(stops.at(-1)?.pos===c.from)stops.at(-1).x=c.x;
+      else stops.push({pos:c.from,x:c.x});
+      stops.push({pos:c.to,x:c.x+c.width});
+    }
+    if(!stops.length)stops.push({pos:start,x:left});
+    lines.push({...l,block,part,cells,stops,from:stops[0].pos,to:stops.at(-1).pos,
+      width:l.width+(l===row?shift:0)});
+  }
+  const result=assemble(source,doc,lines.sort((a,b)=>a.from-b.from),base.views,'draft',revision,local.fontSize);
+  result.echo={left,right,shift,row,insert};
+  result.parent=base;
+  return result;
+}
+// For a split, promotion to display math or list insertion, retain the
+// surrounding native ink. The temporary band and all hit targets move by
+// the same amount. Only horizontal, single-page bands with room are safe.
+export function blockDraft(base,m,compositor){
+  const {source,doc,revision}=m,old=base.doc.blocks,next=doc.blocks;
+  const equal=(a,b)=>a.type===b.type&&base.source.slice(a.from,a.to)===source.slice(b.from,b.to);
+  let first=0,tail=0;
+  const limit=Math.min(old.length,next.length);
+  while(first<limit&&equal(old[first],next[first]))first++;
+  while(tail<limit-first&&equal(old.at(-1-tail),next.at(-1-tail)))tail++;
+  if(old.length===next.length&&first===old.length){
+    const lines=unchanged(base,source,doc,new Set());
+    if(lines)return assemble(source,doc,lines,base.views,'draft',revision,base.fontSize);
+    return;
+  }
+  if(first+tail===limit){
+    if(first)first--;
+    else if(tail)tail--;
+    else return;
+  }
+  const from=old.slice(first,old.length-tail),to=next.slice(first,next.length-tail);
+  if(!from.length||!to.length)return;
+  const before=base.lines.filter(line=>from.includes(line.block));
+  const page=before[0]?.page;
+  if(!page||before.some(line=>line.page!==page)||new Set(before.map(l=>l.block)).size!==from.length)return;
+  const view=base.views[page-1];
+  const top=Math.min(...before.map(l=>l.y)),bottom=Math.max(...before.map(l=>l.y+l.height));
+  const map=new Map(),blocks=new Map();
+  for(let i=0;i<old.length;i++){
+    if(i>=first&&i<old.length-tail)continue;
+    const a=old[i],b=next[i<first?i:i+next.length-old.length];
+    const parts=fields({blocks:[a]}),mapped=fields({blocks:[b]});
+    if(parts.length!==mapped.length)return;
+    blocks.set(a,b);
+    parts.forEach((part,j)=>map.set(part,mapped[j]));
+  }
+  const rest=remap(base,map,blocks);
+  if(!rest)return;
+  const scale=view.scale*CSS_PER_SP;
+  const measure=view.dl.lines.filter(l=>l.w>0&&l.w*scale<=view.width).sort((a,b)=>b.w-a.w)[0];
+  if(!measure)return;
+  const x=view.left+scale*measure.x,width=measure.w*scale;
+  const local=compositor.layout(source,{...doc,blocks:to},{x,width});
+  if(local.pages!==1||!local.lines.length)return;
+  const oldLast=before.at(-1),newLast=local.lines.at(-1);
+  const sameProse=from.every(b=>b.type==='paragraph')&&to.every(b=>b.type==='paragraph');
+  const dy=sameProse?before[0].base-local.lines[0].base:top-local.lines[0].y;
+  const end=Math.max(...local.lines.map(l=>l.y+l.height+dy));
+  // The draft rows include line leading. Compare baselines to avoid
+  // moving every following object by that extra padding on a split.
+  const lower=rest.filter(l=>l.page===page&&l.y>=bottom);
+  let shift=Math.ceil(end-bottom);
+  if(sameProse){
+    const intervals=before.slice(1).map((l,i)=>l.base-before[i].base);
+    const even=intervals.length&&intervals.every(n=>Math.abs(n-intervals[0])<.05);
+    const delta=even?(local.lines.length-before.length)*intervals[0]:newLast.base+dy-oldLast.base;
+    // A tall following box uses TeX's line skip. Its top tracks the
+    // actual depth of the final text row, unlike a normal baseline.
+    const depth=Math.max(0,...newLast.cells.map(c=>c.inkDepth??c.height-c.ascent));
+    shift=Math.round(delta+(lower[0]?.block.type==='image'?depth*view.scale-(bottom-oldLast.base):0));
+  }else if(Math.abs(shift)<4)shift=0;
+  if(rest.some(l=>l.page===page&&l.y<bottom-.1&&l.y+l.height>top+.1))return;
+  if(lower.length&&shift>0&&!sameProse){
+    const gap=Math.min(...lower.map(l=>l.y))-bottom;
+    shift=Math.max(0,shift-Math.max(0,Math.floor(gap-3)));
+  }
+  const nativeEnd=Math.max(...view.dl.lines.map(l=>view.top+(l.y+l.d)*scale));
+  const last=Math.max(end,nativeEnd+shift,...lower.map(l=>l.y+l.height+shift));
+  if(last>view.top+view.height-24)return;
+  for(const line of lower){
+    line.y+=shift;line.base+=shift;
+    line.cells=line.cells.map(c=>({...c,y:c.y+shift}));
+  }
+  for(const line of local.lines){
+    rest.push({...line,page,y:line.y+dy,base:line.base+dy,local:true,stops:line.stops,
+      cells:line.cells.map(c=>({...c,y:c.y+dy,local:true}))});
+  }
+  const result=assemble(source,doc,rest.sort((a,b)=>a.from-b.from),base.views,'draft',revision,local.fontSize);
+  result.band={page,top,bottom,end,shift};
+  result.left=x;result.width=width;
+  result.parent=base;
+  result.rules=local.rules.map(r=>({...r,y:r.y+dy}));
+  return result;
+}
+
+// Reserve space for a live inline field without changing the authored math
+// or drawing a second copy of its TeX glyphs beneath it.
+export function reserveField(layout,atom,measurement){
+  if(!layout.views||layout.band||atom.display)return layout;
+  const row=layout.lines.find(l=>l.cells.some(c=>c.atom===atom));
+  if(!row||row.block.type==='table'||row.cells.find(c=>c.atom===atom)?.local)return layout;
+  const c=row.cells.find(c=>c.atom===atom);
+  const shift=Math.max(0,measurement.width-c.width);
+  if(shift<.5)return layout;
+  const left=c.x,right=left+c.width;
+  const cells=row.cells.map(cell=>cell===c?{...c,width:measurement.width}:
+    cell.x>=right?{...cell,x:cell.x+shift}:cell);
+  const stops=row.stops.map(s=>s.pos>=c.to?{...s,x:s.x+shift}:s);
+  const line={...row,cells,stops,width:row.width+shift};
+  const lines=layout.lines.map(l=>l===row?line:l);
+  const objects=layout.objects.map(o=>cells.find(c=>c.atom===o.atom)??o);
+  return {...layout,lines,objects,host:layout,field:{left,right,shift,row}};
+}

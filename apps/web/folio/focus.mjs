@@ -1,6 +1,9 @@
 import {hit,W} from './layout.mjs';
 
 const words=new Intl.Segmenter('zh',{granularity:'word'});
+// ICU splits several common editing and mathematical terms (e.g. 光/标,
+// 编辑/器). Join complete segments only. Never cut another dictionary word.
+const terms=/编辑器|光标|文档|输入法|方向键|快捷键|回车键|空格键|删除键|分词|选区|源码|双击|换行|页眉|页脚|撤销|重做|计算机|二维|三维|坐标系|微积分|连续性|可微性|向量场|切空间|切向量|流形/uy;
 const targets=new WeakMap();
 const itemLength='\\item'.length;
 
@@ -28,10 +31,18 @@ function word(layout,part,cell){
   if(!targets.has(cell)){
     const cells=layout.lines.filter(l=>l.part===part).flatMap(l=>l.cells);
     const text=cells.map(c=>c.atom?'\ufffc':c.text).join('');
+    const segments=words.segment(text);
     let i=0,offset=0;
-    for(const {index,segment,isWordLike} of words.segment(text)){
+    for(const {index,segment,isWordLike} of segments){
+      if(index<offset)continue;
+      let end=index+segment.length;
+      terms.lastIndex=index;
+      if(isWordLike&&terms.test(text)&&terms.lastIndex>end){
+        const last=segments.containing(terms.lastIndex-1);
+        if(last.index+last.segment.length===terms.lastIndex)end=terms.lastIndex;
+      }
       const result={ranges:[],rects:[],isWordLike};
-      while(i<cells.length&&offset<index+segment.length){
+      while(i<cells.length&&offset<end){
         const c=cells[i++];
         offset+=c.atom?1:c.text.length;
         if(c.atom||/^\s+$/.test(c.text))continue;
@@ -61,17 +72,21 @@ export function focusHit(layout,x,y){
   if(area&&!cell?.atom)return tableCell(area);
   if(y<line.y||y>=line.y+line.height)return null;
   if(line.marker&&x>=line.x-36&&x<line.x-12)return marker(line);
+  // Crossing the space between two words must not flash the unrelated
+  // insertion point. Use the nearer edge of the space (or inter-script gap).
+  if(x>=line.x&&x<line.x+line.width&&(!cell||/^\s+$/.test(cell.text)))
+    return focusAt(layout,found.pos,cell?.from===found.pos?-1:1);
   return word(layout,line.part,cell);
 }
 
 // Zero affinity is a precise source character hit. For an insertion point,
 // prefer the word touching that boundary over punctuation or a space.
-export function focusAt(layout,pos,affinity=1){
+export function focusAt(layout,pos,affinity=1,insideCell=false){
   const atom=layout.objects.find(c=>c.from<=pos&&pos<c.to&&
     !(c.atom.caption&&pos>=c.atom.caption.from&&pos<c.atom.caption.to));
   if(atom)return target(atom,atom);
   const area=layout.areas.find(a=>a.part.from<=pos&&pos<=a.part.to);
-  if(area)return tableCell(area);
+  if(area&&!insideCell)return tableCell(area);
   let before,after,owner;
   for(const line of layout.lines){
     const p=line.part;
@@ -102,13 +117,25 @@ export function focusAt(layout,pos,affinity=1){
   return null;
 }
 
+function rangesOf(match){
+  return match?.isWordLike?match.ranges.map(({from,to})=>({from,to})):null;
+}
+
+// Text gestures can address a word inside a table. The linked outline itself
+// represents the cell there, so it must never license deleting its contents.
+export function wordRangesAt(layout,pos,affinity=1){
+  return rangesOf(focusAt(layout,pos,affinity,true));
+}
+
 function charAt(view,x,y){
   const pos=view.posAtCoords({x,y});
   if(pos==null)return null;
   for(const index of [pos,pos-1]){
     if(index<0||index>=view.state.doc.length)continue;
     const r=view.coordsForChar(index);
-    if(r&&x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom)return index;
+    if(r&&x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom)
+      return /\s/.test(view.state.doc.sliceString(index,index+1))
+        ?{index:pos,side:index===pos?-1:1}:{index,side:0};
   }
   return null;
 }
@@ -155,9 +182,8 @@ function draw(root,rects){
 export function createFocus({cm,paper,stack,read}){
   const view=cm.view,host=view.dom.parentElement;
   const pageLayer=layer(stack),codeLayer=layer(host),events=new AbortController();
-  let enabled=true,frame=0,pointer=null,previous,dirty=true;
+  let enabled=true,queued=false,frame=0,pointer=null,previous,dirty=true;
   function paint(){
-    frame=0;
     const {m,layout,active,affinity,math,composing}=read();
     const delta=cm.toSource(view.state.doc.length)-m.source.length;
     const draft=math&&active?.type==='math'&&delta;
@@ -166,11 +192,11 @@ export function createFocus({cm,paper,stack,read}){
       if(pointer){
         const {x,y,code}=pointer;
         if(code){
-          const index=charAt(view,x,y);
-          if(index!=null){
-            let pos=cm.toSource(index);
+          const char=charAt(view,x,y);
+          if(char){
+            let pos=cm.toSource(char.index);
             if(draft&&pos>=active.bodyFrom)pos=pos<active.bodyTo+delta?active.bodyFrom:pos-delta;
-            next=focusAt(layout,pos,0);
+            next=focusAt(layout,pos,char.side);
           }
         }else{
           const rect=stack.getBoundingClientRect(),scale=rect.width/W;
@@ -186,26 +212,39 @@ export function createFocus({cm,paper,stack,read}){
     draw(pageLayer,next?.rects??[]);
     draw(codeLayer,boxes);
   }
+  // The cursor is published by the input handler. Flush both outlines after
+  // CodeMirror's transaction finishes and before the next animation frame.
+  // Pointer motion and geometry invalidations still coalesce once per frame.
   function update(){
-    if(enabled&&!frame)frame=requestAnimationFrame(paint);
+    if(!enabled||queued)return;
+    queued=true;
+    queueMicrotask(()=>{
+      queued=false;
+      if(!enabled)return;
+      if(frame){cancelAnimationFrame(frame);frame=0;}
+      paint();
+    });
   }
-  function measure(){dirty=true;update();}
+  function schedule(){
+    if(enabled&&!queued&&!frame)frame=requestAnimationFrame(()=>{frame=0;paint();});
+  }
+  function measure(){dirty=true;schedule();}
   function clear(){
     if(!pointer)return;
-    pointer=null;update();
+    pointer=null;schedule();
   }
   function move(e){
     if(!enabled||e.buttons||e.pointerType==='touch'||e.target.closest('button,textarea'))return clear();
     pointer={x:e.clientX,y:e.clientY,code:e.currentTarget===view.contentDOM};
-    update();
+    schedule();
   }
-  const on=(el,type,fn)=>el.addEventListener(type,fn,{signal:events.signal,passive:true});
+  const on=(el,type,fn,capture=false)=>el.addEventListener(type,fn,{signal:events.signal,passive:true,capture});
   for(const el of [stack,view.contentDOM]){
     on(el,'pointermove',move);
     on(el,'pointerleave',clear);
-    on(el,'pointerdown',clear);
+    on(el,'pointerdown',clear,true);
   }
-  on(document,'keydown',clear);
+  on(document,'keydown',clear,true);
   on(stack,'compositionstart',update);
   on(stack,'compositionend',update);
   on(paper,'scroll',clear);
@@ -216,6 +255,11 @@ export function createFocus({cm,paper,stack,read}){
   update();
   return {
     update,get enabled(){return enabled;},
+    wordRanges(){
+      const {m,layout,active,affinity,math,composing}=read();
+      if(!enabled||!layout||active||math||composing||m.selection.anchor!==m.selection.head)return null;
+      return rangesOf(focusAt(layout,m.selection.head,affinity));
+    },
     toggle(value=!enabled){
       enabled=value;
       pointer=null;

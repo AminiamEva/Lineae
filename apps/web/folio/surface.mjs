@@ -1,3 +1,4 @@
+import {nativeInk} from './native-ink.mjs';
 import {damage} from './damage.mjs';
 import {H,W,PITCH,locate} from './layout.mjs';
 import {ink,rawFont} from './type.mjs';
@@ -26,9 +27,15 @@ export function surface(formulas,metrics){
     const y=sheet*PITCH;
     const canvas=sheets.children[sheet];
     const ratio=Math.min(3,Math.max(1.5,scale*devicePixelRatio));
-    const width=Math.ceil(W*ratio),height=Math.ceil(H*ratio);
+    const page=layout.views?.[sheet],w=page?.width??W,h=page?.height??H;
+    const width=Math.ceil(w*ratio),height=Math.ceil(h*ratio);
+    if(page!==prior?.layout.views?.[sheet]||!prior)box(canvas,page?.left??0,y,w,h);
     if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;prior=null;}
-    const interval=damage(sheet,prior,state);
+    if(page){
+      nativeInk(canvas,sheet,ratio,state,prior);
+      if(layout.band?.page!==sheet+1)return;
+    }else if(canvas.native){canvas.native=null;prior=null;}
+    const interval=page?[y,y+H]:damage(sheet,prior,state);
     if(!interval)return;
     const [low,high]=interval;
     const ctx=canvas.getContext('2d');
@@ -38,13 +45,13 @@ export function surface(formulas,metrics){
     const first=Math.floor((low-y)*ratio),last=Math.ceil((high-y)*ratio);
     ctx.setTransform(1,0,0,1,0,0);ctx.beginPath();
     ctx.rect(0,first,width,last-first);ctx.clip();
-    ctx.setTransform(ratio,0,0,ratio,0,-ratio*y);
-    ctx.clearRect(0,low-1,W,high-low+2);
+    ctx.setTransform(ratio,0,0,ratio,-ratio*(page?.left??0),-ratio*y);
+    if(!page)ctx.clearRect(0,low-1,W,high-low+2);
     ctx.fillStyle='#929695';
     const digits=layout.fontSize+'px "Lineae Roman '+(layout.fontSize>=15.5?12:10)+'", "KaTeX_Main"';
     ctx.font=digits;
     ctx.textAlign='center';
-    ctx.fillText(String(sheet+1),W/2,y+H-32);
+    if(!page)ctx.fillText(String(sheet+1),W/2,y+H-32);
     ctx.textAlign='left';
     for(const row of layout.rules){
       if(row.y<y||row.y>=y+H||row.y>high+2||row.y+row.height<low-2)continue;
@@ -61,6 +68,7 @@ export function surface(formulas,metrics){
       rule(first,bottom,last,bottom,row.bottom);
     }
     for(const line of layout.lines){
+      if(page&&!line.local)continue;
       if(line.y<y||line.y>=y+H||line.y>high+6||line.y+line.height<low-6)continue;
       if(line.number){
         ctx.fillStyle='#212221';ctx.font=digits;ctx.textAlign='right';
@@ -79,6 +87,9 @@ export function surface(formulas,metrics){
         }
         if(c.atom){
           const node=c.atom;
+          if(node.type==='rule'){
+            ctx.fillStyle='#393b3d';ctx.fillRect(c.x,c.y+c.height/2,c.width,1);continue;
+          }
           if(node.type==='math')continue;
           const image=node.type==='image'&&metrics.loaded(node.path);
           if(image)ctx.drawImage(image,c.x,c.y,c.width,c.height);
@@ -87,7 +98,13 @@ export function surface(formulas,metrics){
             ctx.fillRect(c.x,c.y,c.width,c.height);
             ctx.font=rawFont;
             ctx.fillStyle='#50565a';
-            ctx.fillText(c.label??node.path,c.x+6,c.y+c.height/2+5,Math.max(1,c.width-12));
+            if(c.code){
+              ctx.save();ctx.beginPath();ctx.rect(c.x+8,c.y+4,c.width-16,c.height-8);ctx.clip();
+              const count=Math.floor((c.height-12)/18);
+              c.code.slice(0,count).forEach((row,i)=>ctx.fillText(
+                i===count-1&&c.code.length>count?'…':row.replaceAll('\t','    '),c.x+10,c.y+21+18*i));
+              ctx.restore();
+            }else ctx.fillText(c.label??node.path,c.x+6,c.y+c.height/2+5,Math.max(1,c.width-12));
           }
           if(chosen||active===node){
             ctx.strokeStyle='#576c4d';ctx.lineWidth=1.6;
@@ -95,14 +112,17 @@ export function surface(formulas,metrics){
           }
           continue;
         }
+        if(!chosen&&c.background){
+          ctx.fillStyle=c.background;ctx.fillRect(c.x,c.y,c.width+.3,c.height);
+        }
         ctx.fillStyle=c.color??'#202222';
-        ink(ctx,c,c.x,line.base);
+        ink(ctx,c,c.x,line.base+(c.shift||0));
         if(state.preedit&&c.to>state.preedit.from&&c.from<state.preedit.to){
           ctx.fillStyle='#51634a';
           ctx.fillRect(c.x,line.base+c.size*.19,c.width,1.4);
           ctx.fillStyle=c.color??'#202222';
         }
-        if(c.strike)ctx.fillRect(c.x,line.base-c.size*.3,c.width,1);
+        if(c.strike)ctx.fillRect(c.x,line.base+(c.shift||0)-c.size*.3,c.width,1);
         if(marks&&c.text===' '){
           ctx.fillStyle='#8f9693';
           ctx.beginPath();ctx.arc(c.x+c.width/2,line.base-c.size*.23,1,0,Math.PI*2);ctx.fill();
@@ -122,7 +142,7 @@ export function surface(formulas,metrics){
       const i=+canvas.dataset.page;
       if(i<start||i>end){
         if(canvas.width)canvas.width=0;
-        canvas.state=null;
+        canvas.state=null;canvas.native=null;
       }else if(!canvas.width||canvas.state!==last){
         draw(i,last,canvas.ratio===scale*devicePixelRatio?canvas.state:null);
         canvas.state=last;canvas.ratio=scale*devicePixelRatio;
@@ -145,13 +165,16 @@ export function surface(formulas,metrics){
     const [a,b]=bounds(selection);
     const at=locate(layout,selection.head,affinity);
     const line=at?.line;
-    if(!line)return;
+    if(!line){
+      cursor.hidden=true;$('grip').style.display=$('handle').style.display='none';
+      formulas.end();viewport();return;
+    }
     const h=Math.min(38,line.height);
     input.style.fontSize=(line.cells[0]?.size??layout.fontSize)+'px';
-    box(input,at.x,line.base-h*.7,1,h);
+    box(input,at.x,line.base-h*.76,1,Math.max(h,parseFloat(input.style.fontSize)+1));
     const onPaper=document.activeElement===input;
     const inSource=document.activeElement?.classList.contains('cm-content');
-    cursor.hidden=a!==b||!onPaper&&!inSource||!!active;
+    cursor.hidden=!!layout.views&&(selection.head<line.from||selection.head>line.to)||a!==b||!onPaper&&!inSource||!!active;
     cursor.classList.toggle('linked',inSource);
     if(!cursor.hidden){
       box(cursor,at.x,line.base-h*.76,1.5,h*.94);
@@ -168,7 +191,12 @@ export function surface(formulas,metrics){
       if(active===node&&node.type==='image'){
         box(handle,c.x+c.width-6,c.y+c.height-6,13,13);handle.style.display='block';
       }
-      if(node.type==='math')formulas.place(node,source.slice(node.bodyFrom,node.bodyTo),c.x,c.y,a!==b&&active!==node&&c.to>a&&c.from<b);
+      if(node.type==='math'){
+        const latex=source.slice(node.bodyFrom,node.bodyTo);
+        const native=!!layout.views&&!c.local;
+        const y=native?c.y+c.ascent-formulas.measure(node,latex,layout.fontSize).ascent:c.y;
+        formulas.place(node,latex,c.x,y,a!==b&&active!==node&&c.to>a&&c.from<b,native);
+      }
     }
     formulas.end();
     if(active?.type==='math'&&previous?.active===active&&previous.layout!==layout){

@@ -1,9 +1,11 @@
 import {build} from 'esbuild';
+import {resolve,dirname} from 'node:path';
 import {access, mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
 import {buildProjectZip} from '../apps/web/src/editor/project-zip.mjs';
 
 const web = 'apps/web/';
-const portable = process.argv.includes('--portable');
+const native = process.argv.includes('--native');
+const portable = native || process.argv.includes('--portable');
 try {
   await access(web + 'vendor/mathlive/mathlive.min.js');
 } catch {
@@ -53,7 +55,7 @@ if (portable) await pack(Object.keys(metafile.inputs));
 async function pack(inputs) {
   const entries = [];
   const copy = async (path, name = path) => entries.push([name, new Blob([await readFile(path)])]);
-  for (const path of ['folio/folio.js', 'folio/folio.css', 'folio/formula.css', 'folio/focus.css',
+  for (const path of ['folio/folio.js', 'folio/folio.css', 'folio/formula.css', 'folio/focus.css', 'folio/find.css',
     'assets/brand/lineae-icon.svg', 'assets/brand/theme.css', 'vendor/mathlive/mathlive.min.js'])
     await copy(web + path, path);
 
@@ -65,6 +67,7 @@ async function pack(inputs) {
   for (const name of ['README', 'LICENSE'])
     await copy(web + 'assets/fonts/fandol/' + name + '.txt', 'licenses/Fandol-' + name + '.txt');
   await copy('LICENSE');
+  await copy(web + 'src/typesetting/rtex/upstream/LICENSE','licenses/rtex-renderer.txt');
   const packages = new Set();
   for (const input of inputs) {
     const name = /(?:^|\/)node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(input)?.[1];
@@ -100,6 +103,7 @@ async function pack(inputs) {
   const archive = await buildProjectZip(entries);
   await writeFile('artifacts/native-tex/Lineae-Folio.zip', new Uint8Array(await archive.arrayBuffer()));
   await writeFile('artifacts/native-tex/Lineae-Folio.html', await standalone(html, entries));
+  if(native)await nativeArchive(html,entries);
 }
 
 // Keep both classic scripts deferred and in their original order. A data URL
@@ -129,4 +133,52 @@ async function standalone(html, entries) {
       return attr + '="' + assets.get(path) + '"';
     })
     .replace('</body>', () => '<template id="licenses"><pre>' + licenses + '</pre></template>\n</body>');
+}
+
+// Windows research build. Use the existing Lineae distribution and runtime
+// packages with their notices. Never include a user's TeX tree or browser data.
+async function nativeArchive(html,entries){
+  if(process.platform!=='win32'||process.arch!=='x64')throw Error('Expected Windows x64.');
+  const resources='apps/desktop/src-tauri/resources/rtex';
+  const source=process.env.LINEAE_RTEX_PATH?resolve(dirname(process.env.LINEAE_RTEX_PATH),'..'):resources;
+  await access(resolve(source,'bin','rtex.exe'));
+  await access(resolve(source,'LICENSE'));
+  const files=[[web+'folio/index.html',html]];
+  for(const [name,content] of entries){
+    if(name==='index.html')continue;
+    files.push([name.startsWith('licenses/')||name==='LICENSE'?name:web+name,content]);
+  }
+  const include=async(path,name=path)=>files.push([name,new Blob([await readFile(path)])]);
+  for(const name of ['scripts/folio-native.mjs','scripts/folio-rtex-host.mjs',web+'folio/native-session.mjs',
+    web+'src/typesetting/rtex/frame-stream.mjs',web+'src/typesetting/rtex/page-deltas.mjs',web+'src/project/paths.mjs'])
+    await include(name);
+  async function tree(path,name=path){
+    for(const item of await readdir(path,{withFileTypes:true})){
+      if(item.name.startsWith('.'))continue;
+      const key=name+'/'+item.name,child=resolve(path,item.name);
+      if(item.isFile())await include(child,key);
+      else if(item.isDirectory())await tree(child,key);
+    }
+  }
+  for(const name of ['playwright','playwright-core'])await tree('node_modules/'+name);
+  await include(resolve(source,'LICENSE'),resources+'/LICENSE');
+  await tree(resolve(source,'bin'),resources+'/bin');
+  await tree(resolve(source,'share'),resources+'/share');
+  files.push(['Lineae-Folio.cmd',[
+    '@echo off','setlocal','cd /d "%~dp0"',
+    'set "LINEAE_RTEX_PATH="','set "LINEAE_PLAYWRIGHT_ROOT="','set "RTEX_TEXDIR="',
+    'node "%~dp0scripts\\folio-native.mjs"','if errorlevel 1 pause',''
+  ].join('\r\n')]);
+  files.push(['README.txt',[
+    'Lineae Folio / Windows x64',
+    'Extract the entire folder. Run Lineae-Folio.cmd. Keep the launcher open during editing.',
+    'Requires Node.js 20+, LuaLaTeX and kpsewhich on PATH, and Chromium for the included Playwright.',
+    'If Chromium is missing, run node node_modules/playwright/cli.js install chromium once.',
+    'Only trust documents you are willing to execute locally. Declining leaves Draft available.',
+    'Exports are saved under Downloads\\Lineae. PDF requires the current converged LuaLaTeX layout.',
+    'The footer switches between the approximate Draft and LuaLaTeX. A pending page is provisional.',
+    'Use Source for commands without a unique visual target. No third-party server is required.',''
+  ].join('\r\n')]);
+  const zip=await buildProjectZip(files);
+  await writeFile('artifacts/native-tex/Lineae-Folio-Windows-x64.zip',new Uint8Array(await zip.arrayBuffer()));
 }

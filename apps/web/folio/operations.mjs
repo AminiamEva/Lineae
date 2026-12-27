@@ -1,9 +1,11 @@
+import {encodeSpaces,settleSpaces} from './spaces.mjs';
 import {joinsCjk} from './parse.mjs';
 import {skipTrivia} from '../latex/source-structure.mjs';
 import {bounds,caret,escapeText,inside,tableEdit} from './model.mjs';
 
 export const patch=(from,to,insert,at=from+insert.length)=>({edits:[{from,to,insert}],next:caret(at)});
-const markCommands={bold:'textbf',italic:'textit',underline:'underline'};
+import {changeLevel} from './lists.mjs';
+import {markOpen} from './prose.mjs';
 const graphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'});
 const comment=s=>/(?:^|[^\\])(?:\\\\)*%/.test(s);
 const empty='\\strut{}';
@@ -56,7 +58,7 @@ function afterJoin(s,part,at){
   if(pos!=null&&physicalJoin(s,at,pos))return pos;
 }
 const physicalJoin=(s,a,b)=>/^[ \t]*(?:\r\n|\r|\n)[ \t]*$/.test(s.slice(a,b))&&joinsCjk(s,a,s,b);
-function keepJoins(s,part,op){
+export function keepJoins(s,part,op){
   let delta=0;
   const extra=[];
   function suppress(from){
@@ -114,12 +116,12 @@ function replaceCells(m,block,part,cells,a,b,insert){
     // placing the caret on a writable boundary in the rebuilt paragraph.
     const {from}=first,{to}=edits.at(-1),s=m.source;
     if(to===part.bodyTo){
-      const prior=part.runs.findLast(r=>r.to<=from&&!/^[ \t\r\n]+$/.test(s.slice(r.from,r.to)));
+      const prior=cells.findLast(r=>r.to<=from&&!/^[ \t\r\n]+$/.test(s.slice(r.from,r.to)));
       if(prior)at=splitPoint(part,prior.to)?.at??prior.to;
     }else if(from===part.bodyFrom||/\s/.test(s[from-1]))
       at=Math.min(part.bodyTo,skipTrivia(s,to))-edits.reduce((len,e)=>len+e.to-e.from,0);
   }
-  return keepJoins(m.source,part,{edits,next:caret(at)});
+  return settleSpaces(m,part,keepJoins(m.source,part,{edits,next:caret(at)}));
 }
 
 export function textChange(m,layout,text,marks=[]){
@@ -127,16 +129,17 @@ export function textChange(m,layout,text,marks=[]){
   const s=m.source,{part,block}=inside(m.doc,a);
   let insert=escapeText(text);
   if(a===m.doc.from&&b===m.doc.to&&b>a&&(!part?.runs||b>part.bodyTo)){
-    insert=insert.replace(/\r\n?|\n/g,m.eol.repeat(2));
+    insert=encodeSpaces(insert).replace(/\r\n?|\n/g,m.eol.repeat(2));
     const lead=a?m.eol:'',tail=b<s.length?m.eol:'';
-    return patch(a,b,lead+(insert||empty)+tail,a+lead.length+insert.length);
+    return settleSpaces(m,null,patch(a,b,lead+(insert||empty)+tail,a+lead.length+insert.length));
   }
   if(!block||!part)return;
   if(!part.runs){
-    if(a===block.from&&b===block.to)return patch(a,b,insert);
+    insert=encodeSpaces(insert);
+    if(a===block.from&&b===block.to)return settleSpaces(m,null,patch(a,b,insert));
     if(a!==b||a!==block.from&&a!==block.to||!insert)return;
     const gap=m.eol.repeat(2);
-    return a===block.from?patch(a,a,insert+gap,a+insert.length):patch(b,b,gap+insert);
+    return settleSpaces(m,null,a===block.from?patch(a,a,insert+gap,a+insert.length):patch(b,b,gap+insert));
   }
   // New row / column commands can leave the caret on either side of
   // placeholder padding. Both point to the same empty cell.
@@ -147,29 +150,21 @@ export function textChange(m,layout,text,marks=[]){
   if(!left)return;
   const last=inside(m.doc,b);
   if(!scopesAt(last.part,b))return;
-  insert=insert.replace(/ +/g,(seq,i)=>{
-    const end=i+seq.length;
-    const l=i?insert:s,r=end<insert.length?insert:s;
-    const start=i||(beforeJoin(s,part,a)??a);
-    const stop=end<insert.length?end:afterJoin(s,last.part,b)??b;
-    // xeCJK can drop a plain or \space{} separator between two ideographs.
-    if(joinsCjk(l,start,r,stop)||l.slice(Math.max(0,start-2),start)==='\\ '||r.startsWith('\\ ',stop))
-      return '\\ '.repeat(seq.length);
-    return seq.length===1&&(i>0||a>part.bodyFrom&&!/\s/.test(s[a-1]))&&
-      (end<insert.length||b<last.part.bodyTo&&!/\s/.test(s[b]))?' ':'\\space{}'.repeat(seq.length);
-  });
+  if(insert.includes(' '))insert=encodeSpaces(insert,
+    s.slice(part.bodyFrom,beforeJoin(s,part,a)??a),
+    s.slice(afterJoin(s,last.part,b)??b,last.part.bodyTo));
   insert=insert.replace(/\r\n?|\n/g,block.type==='paragraph'&&!left.length?m.eol.repeat(2):'\\space{}');
   if(a===b){
     if(!insert)return;
-    if(marks.some(k=>!Object.hasOwn(markCommands,k)))return;
-    const prefix=itemSpace(s,block,part,a)+marks.map(k=>'\\'+markCommands[k]+'{').join('');
+    if(marks.some(k=>!markOpen(k)))return;
+    const prefix=itemSpace(s,block,part,a)+marks.map(markOpen).join('');
     const guard=controlPrefix(s,part,a,prefix+insert);
     if(guard===undefined)return;
     const content=guard+prefix+insert;
-    return keepJoins(s,part,patch(a,part.emptyTo??a,content+'}'.repeat(marks.length),a+content.length));
+    return settleSpaces(m,part,keepJoins(s,part,patch(a,part.emptyTo??a,content+'}'.repeat(marks.length),a+content.length)));
   }
   if(last.part!==part){
-    if(block.type==='paragraph'&&last.block.type==='paragraph'&&!/[\\{}%$]/.test(s.slice(a,b)))
+    if(block.type==='paragraph'&&last.block.type==='paragraph'&&!block.wrapper&&!last.block.wrapper&&!/[\\{}%$]/.test(s.slice(a,b)))
       return join(m,part,a,b,insert);
     return;
   }
@@ -209,6 +204,7 @@ export function split(m){
   if(right.scopes.some(t=>comment(opening(s,t))&&!s.startsWith('\\href{',t.from)))return;
   if(block.type==='list'){
     if(part.bodyFrom===part.bodyTo){
+      if(part.depth||part!==block.items.at(-1))return changeLevel(m,true);
       if(block.items.length===1){
         if(comment(s.slice(block.from,block.to)))return;
         return patch(block.from,block.to,empty,block.from);
@@ -219,8 +215,20 @@ export function split(m){
           next:caret(block.to-(part.to-part.from)+gap.length)};
       }
     }
+    if(part.treeTo!==part.to&&at===part.bodyTo&&a===b){
+      const suffix=nl+'\\item ';
+      return patch(part.treeTo,part.treeTo,suffix);
+    }
     const prefix=close+nl+'\\item '+open;
     return patch(at,end,prefix,at+prefix.length+padding);
+  }
+  if(block.wrapper){
+    if(comment(s.slice(part.from,part.bodyFrom)+s.slice(part.emptyTo??part.bodyTo,part.to)))return;
+    if(part.emptyTo)return patch(part.from,part.to,empty,part.from);
+    if(at===part.bodyTo)return patch(part.to,part.to,gap+empty,part.to+gap.length);
+    const prefix=(at===part.bodyFrom?empty:close)+nl+'\\end{'+part.wrapper+'}'+gap+
+      '\\begin{'+part.wrapper+'}'+nl+open;
+    return patch(at,end,prefix+(end===part.bodyTo?empty:''),at+prefix.length+padding);
   }
   if(block.type==='heading'){
     if(at===part.bodyTo)return patch(block.to,block.to,gap+empty,block.to+gap.length);
@@ -252,18 +260,19 @@ export function remove(m,layout,back){
   if(block.type==='list'&&edge){
     const i=block.items.indexOf(part);
     const other=block.items[i+(back?-1:1)];
-    if(other){
+    if(back&&part.depth)return changeLevel(m,true);
+    if(other&&other.group===part.group&&!part.custom&&!other.custom){
       const left=back?other:part,right=back?part:other;
       if(/^\s*\\item\s*$/.test(m.source.slice(left.to,right.bodyFrom)))
         return join(m,left,left.bodyTo,right.emptyTo??right.bodyFrom,itemSpace(m.source,block,left,left.bodyTo));
     }
-    if(back&&block.items.length===1)return blockStyle(m,'paragraph');
+    if(back&&!i)return changeLevel(m,true);
     return;
   }
   if(block.type==='paragraph'&&edge){
     const i=m.doc.blocks.indexOf(block);
     const other=m.doc.blocks[i+(back?-1:1)];
-    if(other?.type==='paragraph'){
+    if(other?.type==='paragraph'&&!other.wrapper&&!block.wrapper){
       const left=back?other:block,right=back?block:other;
       if(m.source.slice(left.to,right.from).trim())return;
       if(left.emptyTo&&right.emptyTo)return patch(left.from,right.from,'');
@@ -279,7 +288,7 @@ export function remove(m,layout,back){
 
 export function format(m,mark){
   const [a,b]=bounds(m.selection),s=m.source;
-  if(!Object.hasOwn(markCommands,mark)||a===b)return;
+  if(!markOpen(mark)||a===b)return;
   const {part}=inside(m.doc,a);
   const left=scopesAt(part,a),right=scopesAt(part,b);
   if(!sameScopes(left,right))return;
@@ -293,7 +302,7 @@ export function format(m,mark){
     suffix=to===b?opening(s,active):'';
   }else{
     if(left.some(t=>t.mark===mark))return;
-    prefix='\\'+markCommands[mark]+'{';
+    prefix=markOpen(mark);
     suffix='}';
   }
   const text=s.slice(a,b),guard=controlPrefix(s,part,from,prefix+text);
@@ -310,7 +319,7 @@ export function blockStyle(m,kind){
   if(!block)return;
   const list=['enumerate','itemize'].includes(kind);
   if(block.type==='list'){
-    if(!list&&kind!=='paragraph'||b>block.to)return;
+    if(!list&&kind!=='paragraph'||b>block.to||block.items.some(p=>p.depth||p.custom||p.group.options))return;
     if(!list||block.ordered===(kind==='enumerate')){
       const source=s.slice(block.from,block.to);
       if(comment(source)||/\\(?:begin\{(?:enumerate|itemize)\}|item)\s*\[/.test(source))return;
@@ -323,11 +332,13 @@ export function blockStyle(m,kind){
   if(!part?.runs||part!==block)return;
   const selected=m.doc.blocks.filter(p=>p===block||p.from>=a&&p.from<b);
   if(selected.some(p=>!['paragraph','heading'].includes(p.type)))return;
-  if(!list&&!['paragraph','section','subsection','subsubsection','chapter'].includes(kind))return;
+  if(!list&&!['paragraph','section','subsection','subsubsection','chapter','heading4'].includes(kind))return;
+  if(kind==='heading4')kind='paragraphTitle';
   if(!list&&selected.length>1)return;
   if(block.type==='heading'&&!list&&kind!=='paragraph'){
     const name=/^\\[A-Za-z]+/.exec(s.slice(block.from,block.to))[0];
-    return patch(block.from,block.from+name.length,'\\'+kind,a+kind.length+1-name.length);
+    const command=kind==='paragraphTitle'?'paragraph':kind;
+    return patch(block.from,block.from+name.length,'\\'+command,a+command.length+1-name.length);
   }
   const end=selected.at(-1).to;
   if(comment(s.slice(block.from,end))||selected.some(p=>p.type==='heading'&&s.slice(p.from,p.bodyFrom).includes('[')))return;
@@ -338,7 +349,7 @@ export function blockStyle(m,kind){
   }
   const body=s.slice(block.bodyFrom,block.bodyTo);
   if(kind==='paragraph')return block.type==='heading'?patch(block.from,block.to,body||empty):undefined;
-  const open='\\'+kind+'*{';
+  const open='\\'+(kind==='paragraphTitle'?'paragraph':kind)+'*{';
   return patch(block.from,block.to,open+body+'}',block.from+open.length+body.length);
 }
 export function cellMove(m,dir){
@@ -376,9 +387,10 @@ export function insertObject(m,body,inline=false,offset=0){
     // Avoid an ambiguous double-dollar delimiter next to an existing formula.
     if(body.startsWith('$')&&(s[a-1]==='$'||s[b]==='$'))body='\\('+body.slice(1,-1)+'\\)';
     const prefix=itemSpace(s,block,part,a);
-    return keepJoins(s,part,patch(a,part.emptyTo??b,prefix+body,a+prefix.length+offset));
+    return settleSpaces(m,part,keepJoins(s,part,patch(a,part.emptyTo??b,prefix+body,a+prefix.length+offset)));
   }
-  if(block.type!=='paragraph')return patch(block.to,block.to,gap+body,block.to+gap.length+offset);
+  if(block.wrapper&&a!==b)return;
+  if(block.type!=='paragraph'||block.wrapper)return patch(block.to,block.to,gap+body,block.to+gap.length+offset);
   if(part.emptyTo)return patch(a,part.emptyTo,body,a+offset);
   const {at,scopes}=splitPoint(part,a),end=a===b?at:b;
   if(scopes.some(t=>comment(opening(s,t))&&!s.startsWith('\\href{',t.from)))return;

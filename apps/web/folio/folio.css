@@ -41,7 +41,9 @@ main{min-height:0;display:flex}
 #sheets canvas{position:absolute;background:var(--paper);box-shadow:0 2px 8px #101a2510,0 0 0 1px #121e2b0a;display:block}
 #math{position:absolute;inset:0;pointer-events:none}
 #input,#cursor{position:absolute;border:0;padding:0;margin:0;resize:none;pointer-events:none;width:1px}
-#input{font:14px "FandolSong","KaTeX_Main",serif;background:transparent;opacity:0;outline:0;overflow:hidden}
+/* The OS anchors the candidate window to the first composition row.
+   A one-pixel sink must scroll horizontally only. */
+#input{white-space:pre;overflow-wrap:normal;word-break:normal;font:14px/1 "FandolSong","KaTeX_Main",serif;background:transparent;opacity:0;outline:0;overflow:hidden}
 #cursor{background:#232724;width:1.5px;animation:blink 1s steps(2,jump-none) infinite}
 @keyframes blink{0%,50%{opacity:1}100%{opacity:0}}
 @media(prefers-reduced-motion:reduce){#cursor{animation:none}}
@@ -101,3 +103,25 @@ dialog button:last-child{background:var(--lineae-logo-light)}
 #zoom [data-action=linked]{margin-right:6px}
 #tools>div{flex-shrink:0}
 @media(max-width:940px){#tools .word:has(svg) span{display:none}#tools .word:has(svg){padding:0 6px}}
+
+#tools .symbol[data-action=strike]{text-decoration:line-through}
+#proseOptions{position:fixed;inset:auto;margin:0;width:min(406px,calc(100vw - 10px));max-height:calc(100dvh - 110px);padding:8px;background:white;color:inherit;border:1px solid var(--border);border-radius:9px;box-shadow:0 6px 24px #16191d20;font-size:13px}
+#proseOptions>div{display:flex;gap:3px;align-items:center;flex-wrap:wrap}
+#proseOptions>div+div{border-top:1px solid var(--wash);margin-top:5px;padding-top:5px}
+#proseOptions select{min-width:65px;max-width:100px;padding-inline:4px;background:var(--wash)}
+#proseOptions .word{flex:auto}
+#proseOptions>div>span{padding-inline:6px;margin-right:auto;color:var(--muted)}
+#proseOptions .swatch{padding:0;min-width:0;width:min(26px,6vw);height:26px}
+#proseOptions .swatch::before{content:"";width:16px;height:16px;border:1px solid #0002;border-radius:50%;background:var(--swatch)}
+.insert-dialog{width:min(390px,95vw)}
+.insert-dialog[data-kind=codeBlock]{width:min(620px,95vw)}
+.insert-dialog h2{font-size:16px;margin:0 0 14px}
+.insert-dialog label{display:block;margin:10px 0}
+.insert-dialog input,.insert-dialog textarea{display:block;margin-top:5px;width:100%;font:inherit;border:1px solid var(--border);border-radius:5px;padding:7px}
+.insert-dialog textarea{font:14px/1.45 Consolas,"SFMono-Regular","FandolSong",monospace;height:min(44vh,360px);resize:vertical;tab-size:4}
+.insert-dialog [role=alert]{color:#a53535;margin:5px 0;font-size:13px}
+.insert-dialog form>div{margin-top:12px}
+
+#typesetter,#pdf{height:22px;padding:0 6px}
+#typesetter:disabled{opacity:1;color:var(--muted);cursor:default}
+#pdf[hidden]{display:none}

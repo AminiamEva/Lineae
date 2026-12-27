@@ -55,6 +55,7 @@ export function typography(math,read,redraw){
       if(glyph?.index>0){
         item.gid=glyph.index;item.faceIndex=faceIndex;
         item.width=glyph.advanceWidth*size/face.unitsPerEm;
+        item.inkDepth=Math.max(0,-glyph.getBoundingBox().y1*size/face.unitsPerEm);
         item.outline=new Path2D(glyph.getPath(0,0,size).toPathData(4));
       }else if(text!=='\n'){
         const family=cjk?(style===4?fonts.hei:fonts[cjkStyle]):'"Times New Roman",serif';
@@ -64,6 +65,7 @@ export function typography(math,read,redraw){
         item.shiftY=cjk?baselines.get(font):0;
         const m=pen.measureText(text);
         item.width=m.width;
+        item.inkDepth=Math.max(0,m.actualBoundingBoxDescent+item.shiftY);
         item.ascent=Math.max(item.ascent,m.actualBoundingBoxAscent-item.shiftY);
         item.height=item.ascent+Math.max(size*.3,m.actualBoundingBoxDescent+item.shiftY);
         if(cjk&&isFullWidthPunctuation(text)){

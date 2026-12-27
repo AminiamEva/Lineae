@@ -32,11 +32,11 @@ const paper=pos=>page.evaluate(pos=>{
   const r=document.getElementById('stack').getBoundingClientRect(),k=folio.scale;
   return {left:r.left+c.x*k,right:r.left+(c.x+c.width)*k,top:r.top+c.y*k,bottom:r.top+(c.y+c.height)*k};
 },pos);
-const visual=pos=>source.slice(0,pos).replaceAll('\r\n','\n').length;
-const code=pos=>page.evaluate(pos=>{
+const visual=(pos,tex=source)=>tex.slice(0,pos).replaceAll('\r\n','\n').length;
+const code=(pos,tex)=>page.evaluate(pos=>{
   const {left,right,top,bottom}=folio.cm.coordsForChar(pos);
   return {left,right,top,bottom};
-},visual(pos));
+},visual(pos,tex));
 async function hover(rect){
   await page.mouse.move(rect.left+(rect.right-rect.left)*.75,(rect.top+rect.bottom)/2);
   await frame();
@@ -99,6 +99,62 @@ try{
   await page.locator('#range').click();
   assert.deepEqual(await hover(await paper(start)),nested);
   assert.equal(await page.locator('#details').isVisible(),true);
+  await page.locator('#range').click();
+
+  // Record every frame, including the first one after each input. A final
+  // screenshot alone misses a brief return to the original insertion point.
+  const prose='initial second third fourth\r\n\r\n'+
+    '在中文正文中选择一个单词时，编辑器应当准确识别当前光标所在的位置。'.repeat(12);
+  await page.evaluate(source=>{
+    folio.open({name:'words.tex',source,assets:new Map()});
+    folio.select({anchor:2,head:2});
+  },prose);
+  await frame();
+  const startTrace=()=>page.evaluate(()=>{
+    const points=[0,8,15,21].map(pos=>{
+      const c=folio.layout.lines[0].cells.find(cell=>cell.from===pos);
+      return [pos,c.x,folio.cm.coordsForChar(pos).left];
+    });
+    window.trace=[];
+    const read=()=>{
+      const paper=document.querySelector('#stack .folio-focus i');
+      const code=document.querySelector('#source .folio-focus i');
+      const p=points.find(([,x])=>Math.abs(parseFloat(paper?.style.left)-x)<1);
+      const c=points.find(([,,x])=>Math.abs(code?.getBoundingClientRect().left-x)<1);
+      const state=[folio.model.selection.head,p?.[0],c?.[0]];
+      if(String(state)!==String(trace.at(-1)))trace.push(state);
+      window.recording=requestAnimationFrame(read);
+    };
+    read();
+  });
+  const finishTrace=()=>page.evaluate(()=>{cancelAnimationFrame(recording);return trace;});
+  for(const locate of [paper,pos=>code(pos,prose)]){
+    await hover(await locate(10));
+    await startTrace();
+    for(const pos of [14,17,20,23])await hover(await locate(pos));
+    assert.deepEqual(await finishTrace(),[[2,8,8],[2,15,15],[2,21,21]]);
+  }
+  await page.mouse.move(4,3);await frame();
+  await startTrace();
+  for(const key of ['End','Home',...Array(8).fill('ArrowRight')]){
+    await page.keyboard.press(key);
+    await frame();
+  }
+  const path=await finishTrace();
+  assert.equal(path.at(-1)[0],8);
+  for(const [head,p,c] of path){
+    const expected=head===27?21:head===8?8:0;
+    assert.deepEqual([p,c],[expected,expected],JSON.stringify(path));
+  }
+
+  // Browser ICU data can differ from Node's. Check the actual paper glyphs
+  // and the synchronized CodeMirror range inside a long Chinese paragraph.
+  for(const token of ['中文','单词','编辑器','识别','光标']){
+    const i=prose.indexOf(token),j=i+token.length-1;
+    const hit=await hover(await paper(i+1));
+    near(hit[0][0],{left:(await paper(i)).left,right:(await paper(j)).right});
+    near(hit[1][0],{left:(await code(i,prose)).left,right:(await code(j,prose)).right});
+  }
   assert.deepEqual(errors,[]);
   console.log('Folio linked focus passed');
 }finally{await browser.close();}

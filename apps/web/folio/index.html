@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="./folio.css">
 <link rel="stylesheet" href="./formula.css">
 <link rel="stylesheet" href="./focus.css">
+<link rel="stylesheet" href="./find.css">
 <script src="../vendor/mathlive/mathlive.min.js" defer></script>
 <script src="./folio.js" defer></script>
 </head>
@@ -26,7 +27,7 @@
     <div id="space"><div id="stack">
       <div id="sheets"></div><div id="math"></div>
       <div id="cursor"></div>
-      <textarea id="input" aria-label="Document text" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+      <textarea id="input" wrap="off" rows="1" aria-label="Document text" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
       <button id="grip" aria-label="Move block" title="Move block">⠿</button>
       <div id="drop"></div><button id="handle" aria-label="Resize image"></button>
     </div></div>
@@ -38,7 +39,7 @@
   </aside>
 </main>
 <footer>
-  <span id="pages"></span><button id="range" aria-pressed="false"></button>
+  <span id="pages"></span><button id="typesetter" disabled>Draft</button><button id="pdf" hidden disabled>PDF</button><button id="range" aria-pressed="false"></button>
   <div class="right" id="zoom"></div>
 </footer>
 <div id="highlight" hidden></div><output id="details" hidden></output>

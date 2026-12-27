@@ -1,0 +1,79 @@
+import {ink} from './type.mjs';
+import {bounds} from './model.mjs';
+import {PITCH} from './layout.mjs';
+
+// Rasterize only a visible page, once per native drawing or zoom. A
+// selection, caret or draft must never contaminate this backing image.
+export function nativeInk(canvas,sheet,ratio,state,prior){
+  const {layout,selection,active,marks}=state;
+  const view=layout.views[sheet],offset=sheet*PITCH;
+  const [a,b]=bounds(selection);
+  let back=canvas.native;
+  if(back?.view!==view||back.ratio!==ratio){
+    const bitmap=document.createElement('canvas');
+    bitmap.width=canvas.width;bitmap.height=canvas.height;
+    const ctx=bitmap.getContext('2d');
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,bitmap.width,bitmap.height);
+    view.draw(ctx,ratio);
+    canvas.native=back={view,bitmap,ratio};
+  }else if(prior&&a===b&&prior.selection.anchor===prior.selection.head&&
+    !active&&!prior.active&&prior.marks===marks&&prior.layout.echo===layout.echo&&!layout.band&&!prior.layout.band)return;
+  const ctx=canvas.getContext('2d');
+  ctx.resetTransform();
+  ctx.drawImage(back.bitmap,0,0);
+  ctx.setTransform(ratio,0,0,ratio,-ratio*view.left,-ratio*offset);
+  const band=layout.band;
+  if(band?.page===sheet+1){
+    const {top,bottom,shift}=band;
+    const y=Math.ceil((bottom-offset)*ratio);
+    const dy=Math.round(shift*ratio);
+    const start=Math.floor((top-offset)*ratio);
+    ctx.save();ctx.resetTransform();
+    ctx.fillStyle='white';ctx.fillRect(0,start,back.bitmap.width,back.bitmap.height-start);
+    if(y<back.bitmap.height)ctx.drawImage(back.bitmap,0,y,back.bitmap.width,back.bitmap.height-y,
+      0,y+dy,back.bitmap.width,back.bitmap.height-y);
+    band.draw?.(ctx,ratio);
+    ctx.restore();
+  }
+  const e=layout.echo;
+  if(e&&e.row.page===sheet+1){
+    const {row,left,right,insert,shift}=e;
+    const w=Math.max(0,row.x+row.width-right);
+    ctx.fillStyle='#fff';
+    ctx.fillRect(left,row.y,w+right-left+Math.max(0,shift),row.height);
+    if(w)ctx.drawImage(back.bitmap,(right-view.left)*ratio,(row.y-offset)*ratio,w*ratio,row.height*ratio,
+      right+shift,row.y,w,row.height);
+    for(const c of insert){
+      if(c.atom)continue;
+      ctx.fillStyle=c.color??'#202222';
+      ink(ctx,c,c.x,row.base+(c.shift||0));
+      if(state.preedit)ctx.fillRect(c.x,row.base+2,c.width,1);
+    }
+  }
+  const field=layout.field;
+  if(field?.row.page===sheet+1){
+    const {row,left,right,shift}=field;
+    const w=Math.max(0,row.x+row.width-right);
+    if(w)ctx.drawImage(canvas,(right-view.left)*ratio,(row.y-offset)*ratio,w*ratio,row.height*ratio,
+      right+shift,row.y,w,row.height);
+    ctx.fillStyle='white';ctx.fillRect(left,row.y,right-left+shift,row.height);
+  }
+  if(marks||a!==b||active){
+    for(const line of layout.lines){
+      if(line.page!==sheet+1||line.local)continue;
+      for(const c of line.cells){
+        if(state.math&&active&&c.atom===active&&active.type==='math'){
+          ctx.fillStyle='white';ctx.fillRect(c.x,c.y,c.width,c.height);
+        }else if(a!==b&&c.to>a&&c.from<b){
+          ctx.fillStyle='rgba(98,150,78,.25)';
+          ctx.fillRect(c.x,c.y,Math.max(c.width,1),c.height);
+        }
+        if(marks&&c.text===' '){
+          ctx.fillStyle='#999';
+          ctx.beginPath();ctx.arc(c.x+c.width/2,line.base-3,1,0,Math.PI*2);ctx.fill();
+        }
+      }
+    }
+  }
+  ctx.resetTransform();
+}

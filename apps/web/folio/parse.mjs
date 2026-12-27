@@ -5,10 +5,10 @@ import {mathSpan} from '../latex/math-delimiters.mjs';
 
 // All boundaries are half-open UTF-16 offsets into the original string. No
 // token carries a regenerated spelling, even when its visible label differs.
-const headings=new Map([['section',1],['subsection',2],['subsubsection',3],['chapter',0]]);
+const headings=new Map([['section',1],['subsection',2],['subsubsection',3],['chapter',0],['paragraph',4]]);
 const marks=new Map([['textbf','bold'],['textit','italic'],['emph','italic'],['underline','underline'],
-  ['sout','strike'],['textsc','smallcaps'],['textsf','sans'],['texttt','mono']]);
-const namedColors=new Set(['black','white','gray','lightgray','darkgray','red','green','blue','cyan','magenta',
+  ['textsuperscript','superscript'],['textsubscript','subscript'],['textrm','roman'],['sout','strike'],['textsc','smallcaps'],['textsf','sans'],['texttt','mono']]);
+export const namedColors=new Set(['black','white','gray','lightgray','darkgray','red','green','blue','cyan','magenta',
   'yellow','brown','lime','olive','orange','pink','purple','teal','violet']);
 const literal=new Map(Object.entries({
   '%':'%','#':'#','$':'$','&':'&','_':'_','{':'{','}':'}',' ':' ',space:' ',
@@ -41,7 +41,7 @@ function command(s,from,end,name,profile){
     if(targetEnd>0){
       const label=name==='href'&&argument(s,targetEnd);
       if(!label)return raw(from,targetEnd);
-      return {type:'mark',mark:'underline',from,to:label.to+1,bodyFrom:label.from,bodyTo:label.to};
+      return {type:'mark',mark:'underline',link:true,from,to:label.to+1,bodyFrom:label.from,bodyTo:label.to};
     }
   }
   if(literal.has(name)){
@@ -49,7 +49,7 @@ function command(s,from,end,name,profile){
     return {type:'literal',from,to,text:literal.get(name)};
   }
   if(name==='strut'&&s.startsWith('{}',end))return {type:'strut',from,to:end+2};
-  if(['par','centering','noindent','item','hline','toprule','bottomrule','midrule','\\','tabularnewline'].includes(name)){
+  if(['par','hrule','centering','noindent','item','hline','toprule','bottomrule','midrule','\\','tabularnewline'].includes(name)){
     const option=['item','\\','tabularnewline'].includes(name)?argument(s,end,'['):null;
     return {type:'command',name,from,to:option?option.to+1:end,option};
   }
@@ -70,11 +70,11 @@ function command(s,from,end,name,profile){
     if(headings.has(name))return {type:'heading',level:headings.get(name),starred:end!==optionAt,...range};
     if(name==='caption'||name==='label'||name==='cline')return {type:'command',name,...range};
     if(!options&&end===optionAt){
-      if(name==='textcolor'){
+      if(name==='textcolor'||name==='colorbox'){
         const color=s.slice(body.from,body.to).trim();
         const label=argument(s,range.to);
         if(label&&namedColors.has(color))
-          return {type:'mark',mark:'color:'+color,from,to:label.to+1,bodyFrom:label.from,bodyTo:label.to};
+          return {type:'mark',mark:(name==='textcolor'?'color:':'background:')+color,from,to:label.to+1,bodyFrom:label.from,bodyTo:label.to};
       }
       const style=profile?.styles.get(name)??name;
       if(marks.has(style))return {type:'mark',mark:marks.get(style),...range};
@@ -133,6 +133,9 @@ function scan(s,start=0,end=s.length,profile){
     else if(value==='{'){
       const close=groupEnd(s,from);
       token=close<0?raw(from,end):{type:'group',from,to:close};
+      const size=close>0&&/^\{\\fontsize\{(\d+(?:\.\d+)?)pt\}\{\d+(?:\.\d+)?pt\}\\selectfont /.exec(s.slice(from,close));
+      if(size&&+size[1]>=5&&+size[1]<=100)token={type:'mark',mark:'size:'+size[1],
+        from,to:close,bodyFrom:from+size[0].length,bodyTo:close-1};
     }else if(value[0]==='$'||cmd==='('||cmd==='['){
       const span=mathSpan(s,from,value);
       token=span?{type:'math',display:value==='$$'||cmd==='[',from,to:span.end,
@@ -214,27 +217,43 @@ function editable(s,tokens,emptyAt){
   return {bodyFrom,bodyTo,runs:inline(s,tokens.slice(start,end+1))};
 }
 
-function list(s,env){
-  const {tokens}=env,items=[];
-  let first=-1;
+function list(s,env,depth=0){
+  if(!env.closed||depth>3)return;
+  const {tokens,from,to,bodyFrom,bodyTo,name}=env,items=[];
+  const ordered=name==='enumerate';
+  const group={from,to,bodyFrom,bodyTo,name,options:s[from+8+name.length]==='['};
+  let first=-1,ordinal=0;
   function finish(end){
-    const item=tokens[first];
-    // For an empty item consume horizontal delimiter space, not the next
-    // item's line break or indentation.
-    const emptyAt=item.to+(/^[ \t]*/.exec(s.slice(item.to,tokens[end]?.from??env.bodyTo))[0].length);
-    const body=editable(s,tokens.slice(first+1,end),emptyAt);
-    items.push({from:item.from,to:body.emptyTo??body.bodyTo,...body});
+    const item=tokens[first],nested=[];
+    const content=tokens.slice(first+1,end);
+    while(content.length){
+      const tail=content.at(-1);
+      if(trivia(tail)){content.pop();continue;}
+      if(tail.type!=='environment'||!['enumerate','itemize'].includes(tail.name))break;
+      const child=list(s,tail,depth+1);
+      if(!child)break;
+      nested.unshift(child);content.pop();
+    }
+    const emptyAt=item.to+(/^[ \t]*/.exec(s.slice(item.to,tokens[end]?.from??bodyTo))[0].length);
+    const body=editable(s,content,emptyAt),last=body.emptyTo??body.bodyTo;
+    const label=item.option?s.slice(item.option.from,item.option.to):undefined;
+    items.push({from:item.from,to:last,...body,group,depth,ordered,label,custom:label!=null,
+      treeTo:nested.at(-1)?.to??last,ordinal:++ordinal});
+    for(const sub of nested)items.push(...sub.items);
   }
   for(const [i,t] of tokens.entries()){
     if(t.type==='command'&&t.name==='item'){
       if(first>=0)finish(i);
       first=i;
-    }else if(first<0&&!trivia(t))return;
+    }else if(first<0&&!trivia(t)){
+      const start=ordered&&depth===0&&/^\\setcounter\{enumi\}\{(\d+)\}$/.exec(s.slice(t.from,t.to));
+      if(!start)return;
+      ordinal=Number(start[1]);group.options=true;
+    }
   }
   if(first<0)return;
   finish(tokens.length);
-  return {type:'list',ordered:env.name==='enumerate',from:env.from,to:env.to,
-    bodyFrom:env.bodyFrom,bodyTo:env.bodyTo,items};
+  return {type:'list',ordered,from,to,bodyFrom,bodyTo,items};
 }
 
 function table(s,env){
@@ -296,6 +315,11 @@ function table(s,env){
 
 function environment(s,env,depth=0){
   if(!env.closed||depth>4)return;
+  if(['flushleft','flushright','quote','center'].includes(env.name)&&
+      env.tokens.every(t=>['mark','plain','strut','math','space','literal','comment'].includes(t.type)||
+          t.type==='command'&&t.name==='\\')){
+    return {type:'paragraph',wrapper:env.name,from:env.from,to:env.to,...editable(s,env.tokens,env.bodyFrom)};
+  }
   switch(env.name){
     case 'itemize':case 'enumerate':return list(s,env);
     case 'tabular':case 'tabularx':return table(s,env);
@@ -348,7 +372,7 @@ export function parse(source){
   }
   for(const [i,t] of body.entries()){
     if(t.type==='environment'||t.type==='opaque'||t.type==='heading'||t.type==='math'&&t.display||
-       t.type==='blank'||t.type==='command'&&t.name==='par'){
+       t.type==='blank'||t.type==='command'&&['par','hrule'].includes(t.name)){
       flush(i);
       if(t.type==='environment')blocks.push(environment(source,t)??raw(t.from,t.to));
       else if(t.type==='opaque')blocks.push(raw(t.from,t.to));
