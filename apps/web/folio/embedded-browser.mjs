@@ -5,9 +5,15 @@ import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {chromium} from 'playwright';
 import {nativeHostInvoke} from './native-session.mjs';
+import {selectionStyle} from './controls.mjs';
+import {parse} from './parse.mjs';
 import {startRtex} from '../../../scripts/folio-rtex-host.mjs';
 
 const native=process.argv.includes('--native');
+const [chapter,quote]=parse('\\chapter{Introduction}\n\n\\begin{quote}\\fbox{Example}\\end{quote}').blocks;
+assert.equal(selectionStyle(chapter,null,[]).style,'chapter');
+const boxed=selectionStyle(quote,quote.runs[0],[]);
+assert.ok(boxed.quote&&boxed.box&&!boxed.center);
 const original=['\\documentclass{article}','\\usepackage{amsmath}','\\begin{document}',
   'Hello there.','','Next line.','\\end{document}',''].join('\r\n');
 const server=spawn(process.execPath,['scripts/serve.mjs','apps/web','0'],{
@@ -104,6 +110,11 @@ try{
   await command('bold');
   assert.ok((await state()).bold);
   await command('bold');
+  await command('center');
+  assert.ok((await state()).center&&!(await state()).justify);
+  await command('undo');
+  assert.ok((await state()).justify&&!(await state()).center);
+  assert.equal(await read(),original);
   const cdp=await page.context().newCDPSession(page);
   const preedit=text=>cdp.send('Input.imeSetComposition',{text,selectionStart:text.length,selectionEnd:text.length});
   await preedit('zhongwen');

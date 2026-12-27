@@ -3,11 +3,13 @@ import {fontSizes} from './prose.mjs';
 // The standalone controls and the desktop ribbon describe the same selection.
 export function selectionStyle(block,run,pending){
   const state={
-    style:block?.type==='heading'?['section','section','subsection','subsubsection','heading4'][block.level]:'paragraph',
+    style:block?.type==='heading'?['chapter','section','subsection','subsubsection','heading4'][block.level]:'paragraph',
     itemize:block?.type==='list'&&!block.ordered,
     enumerate:block?.type==='list'&&!!block.ordered,
   };
-  for(const key of ['bold','italic','underline','strike','mono','smallcaps','superscript','subscript'])
+  for(const key of ['flushleft','center','flushright','justify','quote'])
+    state[key]=block?.type==='paragraph'&&(block.wrapper??'justify')===key;
+  for(const key of ['bold','italic','underline','strike','mono','smallcaps','superscript','subscript','box'])
     state[key]=pending.includes(key)||!!run?.marks?.includes(key);
   return state;
 }
@@ -187,7 +189,7 @@ export function controls(action,t){
     }
     if(math)refresh.matrix(inArray);
     const selected=selectionStyle(block,run,pending);
-    style.value=selected.style;
+    style.value=selected.style==='chapter'?'section':selected.style;
     chinese.value=cjk||'song';
     buttons.get('linked').setAttribute('aria-pressed',String(linked));
     buttons.get('undo').disabled=!math&&!m.undo.length;
