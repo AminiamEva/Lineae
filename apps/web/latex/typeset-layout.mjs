@@ -1793,7 +1793,7 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
       size = zihaoSize;
       baseline = size * 1.2 * linespread;
     } else if (zihaoFalse || classSize !== null) {
-      size = effectiveClassSize;
+      size = metrics.normal;
       baseline = standardBaseline * linespread;
     } else {
       size = ZIHAO_TEX[5];

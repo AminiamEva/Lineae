@@ -400,6 +400,11 @@ including inside a booktabs float. Its baseline follows the row and it has
 no outer figure margins. Intrinsic-size or unsupported cells retain the
 source fallback. In single-column ctexart with adjacent movable figures
 and tables the float planner keeps the measured heading and display skips.
+The standard amsthm heading contributes flexible space to its first line.
+Equation tags stay upright in italic text. In the measured Lua CJK profile,
+ties retain shrinkable interword glue and the final ideograph carries the
+LuaTeX-ja widow penalty. The mixed article in report-pagination-browser
+therefore places its table on page 2 in Lua and page 3 in Xe.
 
 ### 5.1 Creation and structure
 

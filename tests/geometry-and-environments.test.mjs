@@ -420,6 +420,9 @@ test('class layout and named font steps use the loaded class size',()=>{
     const {pageLayout}=typesetProfile('\\documentclass[zihao=-4]{'+name+'}');
     assert.equal(pageLayout.textWidth,390);
     assert.equal(pageLayout.textHeight,548.5);
+    const eleven=typesetProfile('\\documentclass[11pt]{'+name+'}');
+    assert.ok(Math.abs(parseFloat(eleven.fontSize)*72.27/72-10.95)<.001);
+    assert.ok(Math.abs(parseFloat(eleven.paragraphIndent)*72.27/72-21.9)<.001);
   }
   for(const [size,small,large,baseline] of [[8,7,10.95,12],[9,8,10.95,13],[14,12,20.74,25],[17,14.4,24.88,30],[20,17.28,29.86,35]]){
     const steps=namedFontSizes('\\documentclass['+size+'pt]{extarticle}');

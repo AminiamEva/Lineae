@@ -139,7 +139,13 @@ async function checkChineseArticle(browser,url,engine){
   const figure=await pageIndex(page,'.ProseMirror > figure');
   const grid=await pageIndex(page,'.ProseMirror table');
   assert.equal(figure,2);
-  assert.ok(grid>=figure);
+  // Xe breaks the final lemma across two lines. LuaTeX-ja keeps it
+  // together, leaving room for the table but not the following paragraph.
+  assert.equal(grid,engine==='xelatex'?3:2);
+  const lemma=page.locator('.ProseMirror [data-theorem] > p').filter({hasText:'在迭代中保持不变'}).first();
+  assert.equal(await lemma.locator('.tex-paragraph-break').count(),engine==='xelatex'?1:0);
+  assert.equal(await lemma.locator('.ref-node').first().evaluate(el=>getComputedStyle(el).fontStyle),'normal');
+  if(engine==='lualatex')assert.equal(await pageIndex(page,'.ProseMirror p','相对于中值滤波'),3);
   if(engine==='xelatex')assert.equal(await pageIndex(page,'.ProseMirror p','相对于中值滤波'),2);
   assert.equal(await pageIndex(page,'ol[data-bibliography-title]'),3);
   assert.ok(await list.evaluate(el=>el.getBoundingClientRect().top>
