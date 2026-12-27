@@ -114,14 +114,26 @@
 <!-- ============ hero ============ -->
 <section class="hero ruled">
   <div class="hero-inner">
-    <div class="hero-wordmark">
-      <img class="logo-light" src="./assets/lineae-new-light.png" alt="Lineæ">
-      <img class="logo-dark" src="./assets/lineae-new-dark.png" alt="Lineæ">
+    <div class="hero-intro">
+      <div class="hero-wordmark">
+        <img class="logo-light" src="./assets/lineae-new-light.png" alt="Lineæ">
+        <img class="logo-dark" src="./assets/lineae-new-dark.png" alt="Lineæ">
+      </div>
+      <p class="hero-phonetic"><span lang="la-fonipa">/ˈliː.ne.ae̯/</span></p>
+      <h1 class="hero-tagline" data-i18n-html="hero.tagline">像写普通文档一样<span class="dim">写 LaTeX。</span></h1>
+      <div class="hero-sub">
+        <p data-i18n="hero.sub1">Lineae 是一款面向学术写作和技术文档的开源所见即所得 LaTeX 编辑器。在排版视图中编辑正文和公式，文件以原生 .tex 格式保存。</p>
+      </div>
+      <div class="hero-cta">
+        <!-- 部署时如需更改「在线试用」地址，改这里即可 -->
+        <a class="btn solid" href="https://lineae.aminiam.com/" target="_blank" rel="noopener" data-i18n="cta.try2">在线试用</a>
+        <a class="btn" href="/docs/" data-i18n="nav.docs">文档</a>
+        <a class="btn" href="https://github.com/AminiamEva/Lineae" target="_blank" rel="noopener">GitHub ↗</a>
+        <a class="btn" href="/donate/" data-i18n="cta.donate">捐献</a>
+      </div>
     </div>
-    <p class="hero-phonetic"><span lang="la-fonipa">/ˈliː.ne.ae̯/</span></p>
-    <h1 class="hero-tagline" data-i18n-html="hero.tagline">像写普通文档一样<span class="dim">写 LaTeX。</span></h1>
     <div class="hero-carousel" id="heroCarousel">
-      <button class="carousel-arrow prev" type="button" data-carousel="prev" aria-label="上一张" data-i18n-aria="ui.prev">‹</button>
+      <button class="carousel-arrow prev" type="button" data-carousel="prev" aria-label="上一张" data-i18n-aria="ui.prev">↑</button>
       <div class="carousel-track">
         <figure class="carousel-slide">
           <img src="./assets/overview.png" width="2048" height="1237" alt="Lineæ 编辑一篇带数学符号的 LaTeX 文档" data-i18n-alt="alt.1">
@@ -166,24 +178,14 @@
           </figcaption>
         </figure>
       </div>
-      <button class="carousel-arrow next" type="button" data-carousel="next" aria-label="下一张" data-i18n-aria="ui.next">›</button>
+      <button class="carousel-arrow next" type="button" data-carousel="next" aria-label="下一张" data-i18n-aria="ui.next">↓</button>
     </div>
-    <div class="hero-sub">
-      <p data-i18n="hero.sub1">Lineae 是一款面向学术写作和技术文档的开源所见即所得 LaTeX 编辑器。在排版视图中编辑正文和公式，文件以原生 .tex 格式保存。</p>
-    </div>
-    <div class="hero-cta">
-      <!-- 部署时如需更改「在线试用」地址，改这里即可 -->
-      <a class="btn solid" href="https://lineae.aminiam.com/" target="_blank" rel="noopener" data-i18n="cta.try2">在线试用</a>
-      <a class="btn" href="/docs/" data-i18n="nav.docs">文档</a>
-      <a class="btn" href="https://github.com/AminiamEva/Lineae" target="_blank" rel="noopener">GitHub ↗</a>
-      <a class="btn" href="/donate/" data-i18n="cta.donate">捐献</a>
-    </div>
-    <div class="hero-badges" aria-label="项目要点" data-i18n-aria="aria.highlights">
-      <span data-i18n="badge.1">开源 · AGPL-3.0-only</span>
-      <span data-i18n="badge.2">Web + 桌面端</span>
-      <span data-i18n="badge.3">所见即所得</span>
-      <span data-i18n="badge.4">以 TeX 排版为基准</span>
-    </div>
+  </div>
+  <div class="hero-badges" aria-label="项目要点" data-i18n-aria="aria.highlights">
+    <span data-i18n="badge.1">开源 · AGPL-3.0-only</span>
+    <span data-i18n="badge.2">Web + 桌面端</span>
+    <span data-i18n="badge.3">所见即所得</span>
+    <span data-i18n="badge.4">以 TeX 排版为基准</span>
   </div>
 
   <div class="typeset-strip" aria-label="从源码到排版" data-i18n-aria="aria.typeset">
