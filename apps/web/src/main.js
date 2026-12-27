@@ -167,7 +167,7 @@ import {installCodeAssist} from './editor/code-assist.js';
 import {isPairKey} from './editor/code-braces.js';
 import {codeEdit,codeKey} from './editor/code-editing.js';
 import { setHeadingBase, setNamedFontSizes, listRawRange } from '../latex/blocks.mjs';
-import { namedFontSizes } from '../latex/typeset-layout.mjs';
+import { cssPoints, namedFontSizes } from '../latex/typeset-layout.mjs';
 import { CommandManager, Editor, Node, Extension, Mark, mergeAttributes, wrappingInputRule } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import CodeBlock from '@tiptap/extension-code-block';
@@ -231,6 +231,8 @@ const opticalClass = value => {
   if(!Number.isFinite(pt))return null;
   return pt<5.5?'5':pt<6.5?'6':pt<7.5?'7':pt<8.5?'8':pt<9.5?'9':pt<11?'10':pt<15?'12':'17';
 };
+// PM stores TeX points. Only the CSS boundary uses 72 points per inch.
+const texPointSize=value=>/^\d+(?:\.\d+)?pt$/.test(value??'');
 const TextStyle = Mark.create({
   name:'textStyle',
   addAttributes:()=>({
@@ -241,13 +243,16 @@ const TextStyle = Mark.create({
     backgroundColorCommand:{default:null,parseHTML:element=>element.dataset.backgroundColorCommand||null},
     backgroundColorDefinedName:{default:null,parseHTML:element=>element.dataset.backgroundColorDefinedName||null},
     fontFamily:{default:null,parseHTML:element=>element.style.fontFamily?.replace(/["']/g,'')||null},
-    fontSize:{default:null,parseHTML:element=>cssSize(element.style.fontSize)},
+    fontSize:{default:null,parseHTML:element=>texPointSize(element.dataset.texFontSize)?element.dataset.texFontSize:cssSize(element.style.fontSize)},
   }),
   parseHTML:()=>[{tag:'span[data-text-style]'}],
   renderHTML:({HTMLAttributes,mark})=>{
     const optical=opticalClass(mark.attrs.fontSize);
     const {colorName,backgroundColorName,backgroundColorCommand,backgroundColorDefinedName,...attributes}=HTMLAttributes;
+    const size=attributes.fontSize;
+    if(texPointSize(size))attributes.fontSize=cssPoints(parseFloat(size));
     return ['span',{
+      ...(texPointSize(size)?{'data-tex-font-size':size}:{}),
       ...(optical?{'data-tex-size':optical}:{}),
       ...(colorName?{'data-color-name':colorName}:{}),
       ...(backgroundColorName?{'data-background-color-name':backgroundColorName}:{}),
@@ -272,7 +277,7 @@ const LatexStyle = Mark.create({
     const style=Object.assign({},...mark.attrs.stack);
     const ink=name=>/^#[\da-f]{6}$/i.test(style[name]??'')?style[name]:null;
     const css=[];
-    if(/^\d+(?:\.\d+)?pt$/.test(style.fontSize??''))css.push('font-size:'+style.fontSize);
+    if(texPointSize(style.fontSize))css.push('font-size:'+cssPoints(parseFloat(style.fontSize)));
     if(ink('color'))css.push('color:'+ink('color'));
     if(ink('backgroundColor'))css.push('background-color:'+ink('backgroundColor'),'padding:0.3em');
     if(ink('borderColor'))css.push('border:0.4pt solid '+ink('borderColor'));

@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {importBlocks} from '../apps/web/src/editor/latex-codec.js';
 import {parseDocument} from '../apps/web/latex/document.mjs';
+import {readGlobalColumns,writeGlobalColumns} from '../apps/web/latex/columns.mjs';
 import {readPageSetup, writePageSetup} from '../apps/web/latex/geometry.mjs';
 import {packageDeclarations,readOptionList} from '../apps/web/latex/packages.mjs';
-import {typesetProfile} from '../apps/web/latex/typeset-layout.mjs';
+import {typesetProfile,namedFontSizes} from '../apps/web/latex/typeset-layout.mjs';
 import {loadEnvironmentDefinitions} from '../apps/web/latex/environment-definitions.mjs';
 import {serialize} from '../apps/web/src/editor/latex-codec.js';
 
@@ -370,4 +371,50 @@ Tail
   assert.deepEqual(nodes.map(node => node.type), ['paragraph', 'orderedList', 'paragraph', 'blockquote', 'paragraph']);
   assert.deepEqual(nodes[1].content.map(item => textOf(item)), ['First', 'Second']);
   assert.equal(textOf(nodes[3]), 'Quoted text.');
+});
+
+test('geometry solves the logical layout before placement on the physical sheet',()=>{
+  // Native XeLaTeX and LuaLaTeX register readings in TeX points.
+  const cases=[
+    ['a3paper,landscape,layout=a4paper,margin=2cm',{paperWidth:1195.016,textWidth:483.697,textHeight:731.236}],
+    ['layoutoffset=13mm,margin=2cm',{leftMargin:93.894,topMargin:93.894}],
+    ['asymmetric,bindingoffset=12mm,margin=20mm',{leftMargin:91.049,evenLeft:56.906,textWidth:466.341}],
+    ['includemp,reversemarginpar,twoside',{leftMargin:149.716,evenLeft:110.574,textWidth:354.005}],
+    ['lines=34,textheight=440pt',{topMargin:155.588,textHeight:406}],
+    ['top=8ex',{topMargin:34.48}],
+    ['textwidth=325pt,marginpar=32pt,includemp',{leftMargin:123.147,textWidth:325}],
+    ['twocolumn,columnsep=3em,textwidth=38em',{columnWidth:175,textWidth:380}],
+    ['a4paper,margin=2cm,resetpaper',{paperWidth:614.295,textWidth:483.697}],
+    ['width=0.8\\paperwidth',{textWidth:491.438}],
+  ];
+  for(const engine of ['xelatex','lualatex']){
+    for(const [options,expected] of cases){
+      const source='\\documentclass{article}\n\\usepackage['+options+']{geometry}\n';
+      const {pageLayout,geometry}=typesetProfile(source,undefined,engine);
+      assert.deepEqual(geometry.diagnostics,[],options);
+      for(const [key,pt] of Object.entries(expected)){
+        const actual=key==='evenLeft'?geometry.evenLeft/65536:pageLayout[key];
+        assert.ok(Math.abs(actual-pt)<.01,options+' '+key+' '+actual);
+      }
+    }
+    const source='\\documentclass[twocolumn]{article}\r\n\\usepackage[b5j,onecolumn=true,margin=1in]{geometry}\r\n';
+    assert.equal(readGlobalColumns(source,engine),1);
+    assert.equal(writeGlobalColumns(source,2,engine),source.replace('onecolumn','twocolumn'));
+    assert.deepEqual(readPageSetup(source,engine).customSize,{width:'182mm',height:'257mm'});
+    assert.ok(typesetProfile(source.replace('1in','\\unknown'),undefined,engine).geometry.diagnostics.length);
+  }
+});
+
+test('class layout and named font steps use the loaded class size',()=>{
+  for(const name of ['ctexart','ctexrep','ctexbook']){
+    const {pageLayout}=typesetProfile('\\documentclass[zihao=-4]{'+name+'}');
+    assert.equal(pageLayout.textWidth,390);
+    assert.equal(pageLayout.textHeight,548.5);
+  }
+  for(const [size,small,large,baseline] of [[8,7,10.95,12],[9,8,10.95,13],[14,12,20.74,25],[17,14.4,24.88,30],[20,17.28,29.86,35]]){
+    const steps=namedFontSizes('\\documentclass['+size+'pt]{extarticle}');
+    assert.deepEqual([steps.small,steps.Large,steps.baselines.Large],[small,large,baseline]);
+  }
+  assert.equal(typesetProfile('\\documentclass{amsart}').pageLayout.footSkip,12);
+  assert.equal(typesetProfile('\\documentclass{amsbook}').pageLayout.footSkip,18);
 });

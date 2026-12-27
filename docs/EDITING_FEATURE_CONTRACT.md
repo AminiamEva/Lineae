@@ -297,6 +297,10 @@ surface.
   later uniform margin replaces earlier side-specific values in both engines.
   Literal page length assignments after the final geometry setup determine the
   text dimensions and the position of body and footer relative to the header.
+  With literal `geometry` options, calculate the type area in layout
+  coordinates, reserve binding and marginal notes, then place it on the
+  physical sheet. A column setting supplied by the package takes precedence
+  over the class option. Changing it edits that setting in place.
   For `fullpage`, resolve class flags, forwarded options before the first
   load and explicit flags in order. The inspector and the page share the
   same text rectangle for stock classes, including the space reserved for
