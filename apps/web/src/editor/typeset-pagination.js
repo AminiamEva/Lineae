@@ -1,3 +1,4 @@
+import {footnoteDisplayText} from '../../latex/inline.mjs';
 import {compiledLayoutKey,installCompiledLayout} from './compiled-layout.js';
 import {layoutScale,lineBoxAscent} from '../typesetting/layout-geometry.js';
 import {articleAppendicesBoxes} from '../../latex/opaque-layout.mjs';
@@ -4437,7 +4438,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const local = [];
       editor.state.doc.nodesBetween(from, to, (node, pos) => {
         if (node.type.name !== 'footnote') return;
-        local.push({ pos, text: node.attrs.text ?? '', explicit: node.attrs.number ?? null });
+        local.push({ pos, text: footnoteDisplayText(node.attrs.text ?? ''), explicit: node.attrs.number ?? null });
       });
       const lines = blocks[blockIndex]?.lines;
       for (const [index, note] of local.entries()) {

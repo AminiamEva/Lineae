@@ -1344,13 +1344,16 @@ flyout. Toolbar auto-hide is controlled by interface settings.
 
 ### 10.2 Document command menu
 
-Typing `\` in prose opens the command menu; it offers structure/math/inline
-commands (labels/refs/citations/footnote, headings, list, table, math
-templates, environments, theorem kinds, image/TikZ, code, etc.). Choosing a
-command inserts at the caret or replaces the selection through the same
-`structureCommands`/action registry; it does not create a second document
-model. MathLive's `\` palette offers math command completion and snippets
-(`\frac`, `\sqrt`, `\sum`, `\int`, ...).
+Typing `\` in prose opens text and structure commands such as `\footnote`,
+`\quad`, `\qquad`, headings, citations and tables. Typing a second backslash
+with an empty filter inserts a literal backslash (`\textbackslash{}`).
+Use `$` for inline math or `$$` for display math before requesting a math
+template. MathLive's backslash menu offers commands such as `\frac` and
+`\sqrt`, as well as spacing commands shared with prose.
+
+Choosing a footnote focuses an input at the bottom of the current page.
+Enter or blur commits nonempty plain text as one escaped footnote. Escape
+cancels the draft. Enter and Escape return focus to the document.
 
 ---
 

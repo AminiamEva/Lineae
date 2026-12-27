@@ -1,3 +1,4 @@
+import {footnoteDisplayText} from '../../latex/inline.mjs';
 import {paperDeclarations} from '../../latex/paper-declarations.mjs';
 ﻿import { BIBTEX_STYLES } from '../../bib/tex-citations.mjs';
 import {documentNumbers} from '../../latex/document-numbering.mjs';
@@ -1148,8 +1149,9 @@ export const Footnote = Node.create({
         if (node.attrs.number) dom.dataset.footnoteNumber = node.attrs.number;
         if (node.attrs.command && node.attrs.command !== 'footnote')
           dom.dataset.footnoteCommand = node.attrs.command;
-        dom.dataset.tooltipZh = '鑴氭敞: ' + node.attrs.text;
-        dom.dataset.tooltipEn = 'Footnote: ' + node.attrs.text;
+        const note=footnoteDisplayText(node.attrs.text);
+        dom.dataset.tooltipZh = '\u811a\u6ce8: ' + note;
+        dom.dataset.tooltipEn = 'Footnote: ' + note;
       };
       render();
       dom.addEventListener('mousedown', event => {

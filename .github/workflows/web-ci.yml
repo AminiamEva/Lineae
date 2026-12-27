@@ -39,6 +39,8 @@ jobs:
           node tests/xelatex-3f-browser.cjs
       - name: Command menu dismissal
         run: node tests/command-menu-escape-browser.cjs
+      - name: Prose commands, footnotes and math entry
+        run: node tests/prose-commands-browser.cjs
       - name: Text background writeback
         run: node tests/highlight-writeback-browser.cjs
       - name: Platform shortcuts and YAML native bindings

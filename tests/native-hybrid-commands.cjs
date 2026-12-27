@@ -88,9 +88,9 @@ module.exports=async function checkCommands(page,{hybrid=true}={}) {
     assert.equal(prose[0].content[0].text,'标题');
     assert.equal(prose[1].content.find(n=>n.marks?.some(m=>m.type==='bold'))?.text,'Bold');
     assert.equal(prose[1].content.map(n=>n.text).join(''),'Lead Bold P');
-    // Invoke a math template from prose and send its first argument in the
+    // Enter math before choosing a template and send its first argument in the
     // very next keyboard event; a wait for focus would hide the regression.
-    await choose('sqrt');await type('x');await key('Control+Shift+j');await type('tail');
+    await type('$');await choose('sqrt');await type('x');await key('Control+Shift+j');await type('tail');
     assert.match((await model()).content[1].content.find(n=>n.type==='math').attrs.latex,/\\sqrt\{x\}/);
     assert.ok((await model()).content[1].content.at(-1).text.endsWith('tail'));
     const before=await prosePoints(pm.locator('p').filter({hasText:'Lead'}));
