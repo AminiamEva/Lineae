@@ -34,15 +34,17 @@ export function installDesktopFolio({preview,source,setSourceMode,getDocument,ch
     if(button.disabled||session||toggle.disabled||source.composing)return;
     button.disabled=true;
     const wasPaper=source.hidden,split=source.split;
+    let own;
     try{
       if(!await preview.suspendForFolio())return;
       if(wasPaper)setSourceMode(true);
       if(source.hidden){preview.resumeFromFolio();return;}
       if(source.split)source.setSplit(false);
       const frame=document.createElement('iframe');
-      const own=session={frame,wasPaper,split};
+      own=session={frame,wasPaper,split};
       const data=await getDocument();
-      if(session!==own||source.value!==data.source)throw Error(t('文档已变更。','The document changed.'));
+      if(session!==own||own.closing)return;
+      if(!data.current()||source.hidden||source.value!==data.source)throw Error(t('文档已变更。','The document changed.'));
       let previous=data.source;
       const host={
         data,
@@ -111,10 +113,11 @@ export function installDesktopFolio({preview,source,setSourceMode,getDocument,ch
       document.body.classList.add('folio-desktop');
       document.body.append(frame);
     }catch(error){
+      if(own&&session!==own)return;
       if(session)await leave();
       else {if(wasPaper)setSourceMode(false);preview.resumeFromFolio();}
       report(error);
-    }finally{button.disabled=!!session;}
+    }finally{if(!own||session===own)button.disabled=!!session;}
   }
   button.onclick=enter;
   return {finish,leave,get active(){return !!session;},command:name=>session?.client?.command(name)};
