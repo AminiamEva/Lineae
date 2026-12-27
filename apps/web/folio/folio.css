@@ -125,3 +125,15 @@ dialog button:last-child{background:var(--lineae-logo-light)}
 #typesetter,#pdf{height:22px;padding:0 6px}
 #typesetter:disabled{opacity:1;color:var(--muted);cursor:default}
 #pdf[hidden]{display:none}
+
+#folio-context{inset:auto;margin:0;min-width:191px;padding:4px;max-height:calc(100dvh - 12px);overflow:auto;background:white;color:#252628;border:1px solid var(--border);border-radius:9px;box-shadow:0 5px 18px #0002}
+#folio-context button{justify-content:flex-start;width:100%;height:28px;padding:0 11px}
+#folio-context hr{margin:4px 8px;border:0;border-top:1px solid var(--border)}
+#folio-context button:focus-visible{outline:1px solid var(--focus)}
+#table-tools[hidden]{display:none}
+#table-tools button{position:fixed;z-index:7;min-width:20px;width:20px;height:20px;padding:0;font-size:16px;border:1px solid var(--border);background:white;color:#505253}
+#table-tools button:hover{background:var(--lineae-selected);color:var(--focus)}
+body.desktop #folio-engine{display:block;font-size:14px;font-weight:600}
+body.desktop .brand{display:flex;margin-right:3px}
+body.desktop #name{max-width:16vw}
+@media(max-width:850px){body.desktop #name,body.desktop [data-action=zip] span{display:none}body.desktop header{padding:0 6px}}

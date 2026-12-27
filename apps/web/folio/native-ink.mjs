@@ -17,7 +17,7 @@ export function nativeInk(canvas,sheet,ratio,state,prior){
     view.draw(ctx,ratio);
     canvas.native=back={view,bitmap,ratio};
   }else if(prior&&a===b&&prior.selection.anchor===prior.selection.head&&
-    !active&&!prior.active&&prior.marks===marks&&prior.layout.echo===layout.echo&&!layout.band&&!prior.layout.band)return;
+    !active&&!prior.active&&prior.marks===marks&&prior.layout.echo===layout.echo&&!layout.band&&!prior.layout.band)return false;
   const ctx=canvas.getContext('2d');
   ctx.resetTransform();
   ctx.drawImage(back.bitmap,0,0);
@@ -27,7 +27,7 @@ export function nativeInk(canvas,sheet,ratio,state,prior){
     const {top,bottom,shift}=band;
     const y=Math.ceil((bottom-offset)*ratio);
     const dy=Math.round(shift*ratio);
-    const start=Math.floor((top-offset)*ratio);
+    const start=top===bottom?y:Math.floor((top-offset)*ratio);
     ctx.save();ctx.resetTransform();
     ctx.fillStyle='white';ctx.fillRect(0,start,back.bitmap.width,back.bitmap.height-start);
     if(y<back.bitmap.height)ctx.drawImage(back.bitmap,0,y,back.bitmap.width,back.bitmap.height-y,
@@ -67,10 +67,6 @@ export function nativeInk(canvas,sheet,ratio,state,prior){
         }else if(a!==b&&c.to>a&&c.from<b){
           ctx.fillStyle='rgba(98,150,78,.25)';
           ctx.fillRect(c.x,c.y,Math.max(c.width,1),c.height);
-        }
-        if(marks&&c.text===' '){
-          ctx.fillStyle='#999';
-          ctx.beginPath();ctx.arc(c.x+c.width/2,line.base-3,1,0,Math.PI*2);ctx.fill();
         }
       }
     }

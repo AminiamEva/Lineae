@@ -121,7 +121,13 @@ function replaceCells(m,block,part,cells,a,b,insert){
     }else if(from===part.bodyFrom||/\s/.test(s[from-1]))
       at=Math.min(part.bodyTo,skipTrivia(s,to))-edits.reduce((len,e)=>len+e.to-e.from,0);
   }
-  return settleSpaces(m,part,keepJoins(m.source,part,{edits,next:caret(at)}));
+  const op=settleSpaces(m,part,keepJoins(m.source,part,{edits,next:caret(at)}));
+  if(part.stacked&&part.runs.every(r=>r.text!=='\n'||a<=r.from&&r.to<=b)){
+    // Deleting the last cell break restores a single ordinary cell.
+    op.edits.push({from:part.stackFrom,to:part.bodyFrom},{from:part.bodyTo,to:part.stackTo});
+    op.next=caret(op.next.head-(part.bodyFrom-part.stackFrom));
+  }
+  return op;
 }
 
 export function textChange(m,layout,text,marks=[]){
@@ -190,7 +196,6 @@ export function split(m){
   const [a,b]=bounds(m.selection),s=m.source,nl=m.eol,gap=nl+nl;
   const {part,block}=inside(m.doc,a);
   if(!block||!part||part===block.caption)return;
-  if(block.type==='table')return scopesAt(part,a)&&scopesAt(part,b)?cellMove(m,1):undefined;
   if(!part.runs){
     if(a!==b||a!==block.from&&a!==block.to)return;
     return patch(block.to,block.to,gap+empty,block.to+gap.length);
@@ -202,6 +207,16 @@ export function split(m){
   const open=right.scopes.map(t=>opening(s,t)).join('');
   const padding=open?0:Math.min(part.bodyTo,skipTrivia(s,end))-end;
   if(right.scopes.some(t=>comment(opening(s,t))&&!s.startsWith('\\href{',t.from)))return;
+  if(block.type==='table'){
+    const column=block.columnRanges[block.rows.find(r=>r.includes(part))?.indexOf(part)];
+    if(!column||!['l','c','r'].includes(s.slice(column.from,column.to))||
+      part.runs.some(r=>r.type!=='text'&&r.type!=='math'||r.display||!part.stacked&&r.text==='\n')||
+      comment(s.slice(part.bodyFrom,part.bodyTo)))return;
+    const separator=close+'\\\\'+empty+open;
+    if(part.stacked)return patch(at,end,separator);
+    const before='\\shortstack{'+empty+s.slice(part.bodyFrom,at)+separator;
+    return patch(part.bodyFrom,part.emptyTo??part.bodyTo,before+s.slice(end,part.bodyTo)+'}',part.bodyFrom+before.length);
+  }
   if(block.type==='list'){
     if(part.bodyFrom===part.bodyTo){
       if(part.depth||part!==block.items.at(-1))return changeLevel(m,true);
@@ -290,6 +305,7 @@ export function format(m,mark){
   const [a,b]=bounds(m.selection),s=m.source;
   if(!markOpen(mark)||a===b)return;
   const {part}=inside(m.doc,a);
+  if(part?.stacked&&part.runs.some(r=>r.text==='\n'&&r.from<b&&r.to>a))return;
   const left=scopesAt(part,a),right=scopesAt(part,b);
   if(!sameScopes(left,right))return;
   const active=left.at(-1);
@@ -359,9 +375,34 @@ export function cellMove(m,dir){
   if(cell)return {next:{anchor:cell.bodyFrom,head:cell.bodyTo}};
   if(dir>0)return tableAction(m,'row');
 }
+
+// Leave a formatting group without rewriting it. A container without a
+// writable successor needs one explicit paragraph, just like a trailing grid.
+export function leaveEnvironment(m,all=false){
+  const at=m.selection.head,{part,block}=inside(m.doc,at);
+  if(!block)return;
+  const container=['table','list'].includes(block.type)||block.wrapper;
+  if(!all||!container){
+    const run=part?.runs?.find(r=>r.from<=at&&at<=r.to&&r.scopes?.length);
+    const scope=run?.scopes?.at(-1);
+    if(scope&&at<=scope.bodyTo)return {next:caret(scope.to)};
+  }
+  if(!container&&block.type!=='heading'&&block.type!=='math')return;
+  if(!all&&part?.depth){
+    const next=block.items.find(item=>item.from>=part.group.to);
+    if(next)return {next:caret(next.bodyFrom)};
+    const prefix=m.eol+'\\item ';
+    return patch(part.group.to,part.group.to,prefix+empty,part.group.to+prefix.length);
+  }
+  const next=m.doc.blocks[m.doc.blocks.indexOf(block)+1];
+  if(next?.runs)return {next:caret(next.bodyFrom)};
+  const gap=m.eol.repeat(2);
+  return patch(block.to,block.to,gap+empty+(next?gap:''),block.to+gap.length);
+}
 export function tableAction(m,action){
   const {part,block}=inside(m.doc,m.selection.head);
   if(block?.type!=='table')return;
+  if(action==='deleteTable')return patch(block.from,block.to,empty,block.from);
   const result=tableEdit(m.source,block,part,action,m.eol);
   if(result)return {edits:result.edits,next:caret(result.at)};
 }

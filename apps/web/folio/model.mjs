@@ -81,6 +81,34 @@ export function tableEdit(source,table,cell,action,eol){
   if(i<0)return;
   const j=table.rows[i].indexOf(cell),n=table.rows[0].length;
   const range=table.rowRanges[i];
+  if(action==='hline'){
+    const existing=table.rules[i+1];
+    if(existing){
+      if(existing!=='hline')return;
+      // Only remove a rule actually belonging to this boundary. A comment
+      // or a booktabs command is not part of the editable span.
+      const match=/^\s*?(\\hline)(?![a-zA-Z])/.exec(source.slice(range.to));
+      if(!match)return;
+      const end=range.to+match[0].length;
+      return {edits:[{from:end-match[1].length,to:end}],at:cell.bodyFrom};
+    }
+    return {edits:[{from:range.to,insert:(range.to===range.bodyTo?' \\\\':'')+eol+'\\hline'+eol}],at:cell.bodyFrom};
+  }
+  if(['leftCell','centerCell','rightCell'].includes(action)){
+    const spec=table.columnRanges?.[j];
+    if(!spec||!['l','c','r'].includes(source.slice(spec.from,spec.to)))return;
+    return {edits:[{...spec,insert:action[0]}],at:cell.bodyFrom};
+  }
+  if(action==='rowAbove'){
+    const insert=' '+' & '.repeat(n-1)+' \\\\'+eol;
+    return {edits:[{from:range.from,insert}],at:range.from+1};
+  }
+  if(action==='columnLeft'){
+    const spec=table.columnRanges?.[j];
+    if(!spec)return;
+    return {edits:[{from:spec.from,insert:'c'},...table.rows.map(row=>({from:row[j].from,insert:' & '}))],
+      at:cell.from+1+3*i+1};
+  }
   if(action==='row'){
     const hasEnd=range.to>range.bodyTo;
     const prefix=(hasEnd?'':' \\\\')+eol;

@@ -1,8 +1,16 @@
 # Folio · source and glyph editing experiment
 
-Folio is a standalone editor under `apps/web/folio/`. It leaves the shipping Lineae kernel, its document views and its Xe/Lua settings untouched. The research question is whether a glyph, a paper gesture and the exact authored TeX argument can share one owner even when several objects have identical text.
+Folio runs standalone or as a third editing surface in the Lineae desktop app. The regular XeLaTeX and LuaLaTeX modes share their original editor and retain their engine preferences. The research question is whether a glyph, a paper gesture and the exact authored TeX argument can share one owner even when several objects have identical text.
 
-## Run
+## Desktop
+
+Choose Folio next to the engine in the status bar of an open local TeX document. The selector in the upper left returns to XeLaTeX or LuaLaTeX. On Windows, extract the desktop ZIP with its rtex and templates folders. No Node or Playwright installation is needed for this path. Local native layout requires LuaLaTeX and the document's packages. The desktop trust prompt applies. Edits can continue in Draft if compilation is declined.
+
+The active source buffer is shared with the existing desktop save workflow. Ctrl+S saves the document. Export ZIP includes resources. In a project the paper edits the active TeX file. A standalone TeX save alone cannot transport image bytes. Use a project or Export ZIP for inserted images.
+
+The first desktop milestone covers core editing. See [editing sequences](EDITING_FEATURE_CONTRACT.md#folio-in-lineae-desktop). The full Lineae ribbon, module managers, collaborative documents, multi-file rich composition, odd/even page-style editors and every package-specific editor are not replicated inside this surface. Return to the regular editor for those operations.
+
+## Run standalone
 
 Use the repository's normal Node setup and install the pinned Lineae MathLive runtime on a clean checkout.
 
@@ -49,7 +57,7 @@ npm run start:folio:native
 
 On Windows x64, `npm run build:folio -- --native` also packages the local Lineae rtex distribution, its support files and the Playwright Node libraries with their notices. Extract the generated Windows ZIP completely and open `Lineae-Folio.cmd`. The host still needs Node 20 or newer, Chromium for the included Playwright, and LuaLaTeX plus kpsewhich on PATH. The launcher checks those dependencies with `node scripts/folio-native.mjs --check`. Visible sessions retain downloads in the user's `Downloads/Lineae` folder, choosing a fresh filename on collision.
 
-The launcher opens an isolated Chromium through a local process pipe. Trust only documents whose TeX and dependencies you are willing to run locally. The temporary directory and offline browser do not sandbox LuaLaTeX. Declining keeps the draft editable. Click the typesetter in the footer to switch modes. The PDF button is available only for the matching converged revision. It requests a clean export from the session. The launcher is an independent experiment outside the desktop engine selector.
+The launcher opens an isolated Chromium through a local process pipe. Trust only documents whose TeX and dependencies you are willing to run locally. The temporary directory and offline browser do not sandbox LuaLaTeX. Declining keeps the draft editable. Click the typesetter in the footer to switch modes. The PDF button is available only for the matching converged revision. It requests a clean export from the session. This standalone launcher is a separate way to run the same paper editor.
 
 ### Who owns a displayed glyph
 

@@ -55,7 +55,9 @@ export function typography(math,read,redraw){
       if(glyph?.index>0){
         item.gid=glyph.index;item.faceIndex=faceIndex;
         item.width=glyph.advanceWidth*size/face.unitsPerEm;
-        item.inkDepth=Math.max(0,-glyph.getBoundingBox().y1*size/face.unitsPerEm);
+        const bounds=glyph.getBoundingBox();
+        item.inkAscent=bounds.y2*size/face.unitsPerEm;
+        item.inkDepth=Math.max(0,-bounds.y1*size/face.unitsPerEm);
         item.outline=new Path2D(glyph.getPath(0,0,size).toPathData(4));
       }else if(text!=='\n'){
         const family=cjk?(style===4?fonts.hei:fonts[cjkStyle]):'"Times New Roman",serif';
@@ -65,6 +67,7 @@ export function typography(math,read,redraw){
         item.shiftY=cjk?baselines.get(font):0;
         const m=pen.measureText(text);
         item.width=m.width;
+        item.inkAscent=m.actualBoundingBoxAscent-item.shiftY;
         item.inkDepth=Math.max(0,m.actualBoundingBoxDescent+item.shiftY);
         item.ascent=Math.max(item.ascent,m.actualBoundingBoxAscent-item.shiftY);
         item.height=item.ascent+Math.max(size*.3,m.actualBoundingBoxDescent+item.shiftY);
@@ -111,6 +114,10 @@ export function typography(math,read,redraw){
 }
 export function ink(ctx,g,x,baseline){
   if(g.text==='\n')return;
+  if(g.sx){
+    ctx.save();ctx.translate(x,baseline);ctx.scale(g.sx,g.sy);
+    x=baseline=0;
+  }
   if(g.outline){
     ctx.translate(x,baseline);
     ctx.fill(g.outline);
@@ -118,5 +125,6 @@ export function ink(ctx,g,x,baseline){
   }else{
     ctx.font=g.font;ctx.fillText(g.text,x+(g.shiftX||0),baseline+(g.shiftY||0));
   }
-  if(g.underline)ctx.fillRect(x,baseline+2,g.width,1);
+  if(g.underline)ctx.fillRect(x,baseline+2,g.width/(g.sx??1),1);
+  if(g.sx)ctx.restore();
 }

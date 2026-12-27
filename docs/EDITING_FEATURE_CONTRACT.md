@@ -1741,7 +1741,7 @@ Useful existing suites (run with the working tree's Node/Playwright/TeX setup):
 ## Separate experiment — Folio
 
 The [Folio editor](FOLIO.md) is a distinct entry point under `apps/web/folio/`.
-It has no effect on the shipping editor or on sections 1–15 above. Its source
+Its desktop entry shares the current document and file operations. Its source
 string owns selection and history. A paper edit must patch the selected source
 occurrence. Unchanged TeX, delimiters, comments and neighboring occurrences
 survive the edit. Unsupported structure stays available in Source.
@@ -1792,3 +1792,46 @@ targets never authorize an edit. Error recovery must retain the current
 source and allow correction without reopening the document.
 
 See the real-process checks and their scope in [Folio](FOLIO.md).
+
+### Folio in Lineae desktop
+
+In the desktop editor, the Folio button beside the current engine opens the
+active TeX buffer in a separate paper surface. The Folio selector returns to
+XeLaTeX or LuaLaTeX. The original desktop default remains XeLaTeX. Switching
+must not create a file or change the source. The front editor owns selection
+and undo. It passes each committed edit to the existing source session and
+uses the document's regular Save and conflict handling. On return to rich
+editing, the source session is a single history checkpoint. Export ZIP is
+separate. Declining native compilation leaves Draft available.
+
+- Clicking trailing whitespace on a mapped line moves to its end. Space
+  beside a table or picture must not redirect input. Preliminary paragraph
+  breaks and wraps use the measured first-line indent. After TeX drops
+  trailing space ink, explicit spaces retain estimated insertion stops.
+- On paper and in Source, IME preedit must not publish source changes, compile
+  or enter history. Committing replaces the original selection once. Cancellation
+  restores it. The paper IME caret follows the UTF-16 composition position on
+  the line baseline. A new Folio document enables CTeX. The Wave example
+  enables it on its first Han paper edit in the same undo step. Imported files
+  need explicit Enable CTeX. Mod+8 toggles marks without changing history.
+- A backslash opens Lineae's visible completion input. It keeps the active
+  formula mounted. Dragging a formula selects within it. Alt-click selects
+  the complete object. Delimiter input has one caret. Mod+J leaves one
+  enclosing math group, staying in math at the root. Mod+Shift+J exits math.
+  In prose Mod+J leaves formatting or a container and Mod+Shift+J leaves the
+  outer container. Leaving a final table adds a writable paragraph.
+- Document commands include \TeX, \LaTeX, \quad, \qquad, \hspace,
+  \vspace, \raisebox, \makebox, \resizebox, \fbox, references and
+  footnotes. Preserve surrounding source. Generated content may need Source.
+- Right-click a cell to insert above, below, left or right, toggle a rule or
+  delete a row, column or table. Hover handles select the table or add a row
+  or column. Tab traverses cells. Enter in a simple cell uses a local
+  \shortstack. Removing its last break unwraps it. Complex cells keep their
+  source. Formula, list, image and prose menus depend on the target.
+- More → Header & Footer edits simple page styles with left, center and
+  right fields. Complex hand-written styles stay in Source.
+
+Regression checks include tests/folio-desktop-browser.mjs (also --native),
+tests/folio-context-browser.mjs, tests/folio-commands-browser.mjs,
+tests/folio-ime-browser.mjs (also --native), tests/folio-native-paragraph.mjs,
+tests/folio-native-math-browser.mjs and tests/folio-native-furniture.mjs.

@@ -1,5 +1,6 @@
 import {tokenPatch,balanced,mappedRange} from './math-source.mjs';
 import {retainFields} from './rebase.mjs';
+import {clearEmptyScripts} from '../src/editor/math-navigation.mjs';
 import {createPalette} from './math-palette.mjs';
 import {mathKey,runMath,arrayAt,markMath,finishScript} from './math-commands.mjs';
 import {group,trivia} from '../latex/tblr.mjs';
@@ -341,7 +342,10 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
     const entry=active,{field,node}=entry;
     return palette.open({
       rect:()=>active===entry&&(field.shadowRoot.querySelector('.ML__caret,.ML__text-caret,.ML__selection')??field).getBoundingClientRect(),
-      macros:node.macros,
+      macros:node.macros,field,
+      dismiss:()=>queueMicrotask(()=>{
+        if(active===entry&&!field.matches(':focus-within')&&!palette.visible)finish();
+      }),
       choose:name=>{if(active===entry)run(name);},
     });
   }
@@ -424,10 +428,12 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
     markers.disconnect();
     active=null;
     const {node,field,latex}=entry;
+    if(!cancel&&entry.typed)clearEmptyScripts(field,false,entry.authoredSlots);
     const next=cancel?latex:editedBody(host,entry);
     field.removeAttribute('data-lineae-editing');
     field.removeAttribute('data-empty-matrix-cell');
     releaseInput(field);
+    field.inert=field.hasAttribute('data-native');
     if(next===null||cancel){
       preview?.(node,null);
       if(declared.has(field))field.value='';
@@ -476,6 +482,13 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       if(active)finish();
       active=entry;
       entry.initial=normalized(field);
+      // An authored x^{} may carry meaning. Only erase abandoned empty
+      // script slots created during this edit.
+      entry.authoredSlots=new WeakSet();
+      for(const atom of field._mathfield.model.root.children){
+        if(atom.type==='first'&&['subscript','superscript'].includes(atom.parentBranch)&&
+           atom.parent.branch(atom.parentBranch).length===1)entry.authoredSlots.add(atom);
+      }
       entry.typed=false;entry.cut=null;entry.spelling=new WeakMap();
       entry.arrow=entry.script=null;entry.prefix=entry.literalFence=false;
       field.setAttribute('data-lineae-editing','');
@@ -487,7 +500,9 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       focus(entry.node);
       notify(entry);
     });
-    field.addEventListener('blur',()=>{if(active===entry)finish();});
+    field.addEventListener('blur',()=>{
+      if(active===entry&&!field.hasAttribute('data-lineae-command-open'))finish();
+    });
     field.addEventListener('selection-change',()=>{
       // Input notifications can lag several keys. A single-key script is
       // complete as soon as its first atom exists, before the next keydown.
@@ -509,7 +524,7 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       const node=entry.node;
       finish(true);
       if(promote(node)===false&&field.isConnected){
-        field.focus();focusInput(field);
+        field.inert=false;field.focus();focusInput(field);
         field.insert('\\'+key,{format:'latex',selectionMode:'after'});
       }
     }
@@ -546,6 +561,7 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       const {direction}=event.detail;
       if(direction!=='forward'&&direction!=='backward')return;
       event.preventDefault();
+      if(entry.leavingStructure)return;
       exit(direction==='backward'?'before':'after');
     });
     host.append(field);
@@ -573,21 +589,58 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       field.style.left=x+'px';
       field.style.top=y+'px';
       field.toggleAttribute('data-native',native);
+      // MathLive's shadow glyphs override pointer-events on their host.
+      // Only the paper may receive gestures on a hidden native field.
+      field.inert=native&&entry!==active;
       field.toggleAttribute('data-selected',Boolean(selected));
     },
     end(){for(const entry of entries.values())if(!entry.placed)remove(entry);},
     edit(node,atEnd=true){
       const field=entries.get(node.from)?.field;
       if(!field)return false;
+      field.inert=false;
       field.focus();
       focusInput(field);
       field.position=atEnd?field.lastOffset:0;
+      return true;
+    },
+    editAt(node,event){
+      // The first gesture starts on LuaTeX ink. A plain click keeps the
+      // established focus-at-end behavior. A drag must select immediately,
+      // even though the live field was not the original pointer target.
+      // Commit can move a sibling. Resolve the originally hit entry by
+      // its retained identity, never by the coordinates after repagination.
+      const hit=entries.get(node.from);
+      if(!hit)return false;
+      if(active&&active!==hit)finish();
+      if(!hit.field.isConnected||!this.edit(hit.node))return false;
+      const field=active?.field,owner=event.currentTarget;
+      if(!field||!owner?.hasPointerCapture||event.pointerId==null)return true;
+      const {pointerId,clientX,clientY}=event;
+      const controller=new AbortController(),{signal}=controller;
+      owner.setPointerCapture(pointerId);
+      owner.addEventListener('lostpointercapture',e=>{
+        if(e.pointerId===pointerId)controller.abort();
+      },{signal});
+      owner.addEventListener('pointermove',e=>{
+        if(e.pointerId!==pointerId||active?.field!==field||Math.hypot(e.clientX-clientX,e.clientY-clientY)<3)return;
+        const start=field.getOffsetFromPoint(clientX,clientY);
+        const end=field.getOffsetFromPoint(e.clientX,e.clientY,{bias:Math.sign(e.clientX-clientX)});
+        if(start<0||end<0)return;
+        // Normalize across structured branches just as MathLive's own
+        // drag does, then let the element setter paint the new selection.
+        const {model}=field._mathfield;
+        model.extendSelectionTo(start,end);
+        field.selection=model.selection;
+        notify(active);
+      },{signal});
       return true;
     },
     editSource(node,from,to=from){
       const entry=entries.get(node.from);
       if(!entry)return false;
       const {field,latex}=entry;
+      field.inert=false;
       field.focus();
       focusInput(field);
       const a=Math.min(from,to)-node.bodyFrom,b=Math.max(from,to)-node.bodyFrom;

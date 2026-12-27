@@ -1018,11 +1018,16 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
         lastRendered = undefined;
       } finally { receiving = false; }
     },
-    applyChanges(changes) {
+    applyChanges(changes,{authoredSource}={}) {
       const current = value();
-      const offset = n => current.slice(0,n).replace(/\r\n?/g,"\n").length;
+      const offset = n => authoredSource===undefined?current.slice(0,n).replace(/\r\n?/g,"\n").length:n;
       receiving = true;
-      try { view.dispatch({changes:changes.map(c=>({from:offset(c.from),to:offset(c.to),insert:c.insert.replace(/\r\n?/g,"\n")})),annotations:isolateHistory.of("full"),userEvent:"input.rich"}); lastRendered = value(); }
+      try {
+        view.dispatch({changes:changes.map(c=>({from:offset(c.from),to:offset(c.to),insert:c.insert.replace(/\r\n?/g,"\n")})),
+          effects:authoredSource===undefined?[]:preserveSourceEndings(authoredSource),
+          annotations:isolateHistory.of("full"),userEvent:"input.rich"});
+        lastRendered=value();
+      }
       finally { receiving = false; }
     },
     applySaveFormatting(preamble, changes, input) {

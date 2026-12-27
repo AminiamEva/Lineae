@@ -1,13 +1,19 @@
 import {bounds,caret,inside} from './model.mjs';
+import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 import {namedColors} from './parse.mjs';
 
 export const textMarks={bold:'textbf',italic:'textit',underline:'underline',strike:'sout',
   smallcaps:'textsc',mono:'texttt',sans:'textsf',roman:'textrm',
-  superscript:'textsuperscript',subscript:'textsubscript'};
+  superscript:'textsuperscript',subscript:'textsubscript',box:'fbox'};
 export const fontSizes=[8,9,10,11,12,14,16,18,20,24,28,32,36,48,60,72];
 export function markOpen(mark){
   if(Object.hasOwn(textMarks,mark))return '\\'+textMarks[mark]+'{';
-  const [key,value]=mark.split(':');
+  const [key,value,height]=mark.split(':');
+  if(['raise','width','resize'].includes(key)&&texDimension(value)!=null){
+    if(key==='raise')return '\\raisebox{'+value+'}{';
+    if(key==='width')return '\\makebox['+value+']{';
+    if(height==='!'||texDimension(height)!=null)return '\\resizebox{'+value+'}{'+height+'}{';
+  }
   if(key==='size'&&fontSizes.includes(+value))
     return '{\\fontsize{'+value+'pt}{'+Number((1.2*value).toFixed(2))+'pt}\\selectfont ';
   if(namedColors.has(value)){
@@ -25,6 +31,9 @@ export function withPackages(m,op,marks){
     for(const name of match[1].split(','))loaded.add(name.trim());
   }
   let insert='';
+  for(const pkg of ['graphicx','amsmath']){
+    if(marks.includes(pkg)&&!loaded.has(pkg))insert+='\\usepackage{'+pkg+'}'+m.eol;
+  }
   if(marks.includes('strike')&&!loaded.has('ulem'))insert+='\\usepackage[normalem]{ulem}'+m.eol;
   if(marks.some(k=>/^(color|background):/.test(k))&&!loaded.has('xcolor'))insert+='\\usepackage{xcolor}'+m.eol;
   if(!insert)return op;

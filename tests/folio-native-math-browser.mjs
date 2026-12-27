@@ -74,7 +74,12 @@ async function begin(keys){
     window.monitor={field:f,observed};
     const watch=()=>{
       const r=f.getBoundingClientRect();
-      const sample=[f.isConnected,f.matches('[data-lineae-editing]:focus-within'),r.left,r.top,r.width,r.height];
+      // As in the ribbon editor, the real completion filter temporarily
+      // owns focus. No other input or replacement formula may take it.
+      const filtering=f.hasAttribute('data-lineae-command-open')&&
+        document.activeElement.matches('.folio-math-menu:not([hidden]) > input[role=combobox]');
+      const sample=[f.isConnected,f.hasAttribute('data-lineae-editing')&&(f.matches(':focus-within')||filtering),
+        r.left,r.top,r.width,r.height];
       if(sample.some((v,i)=>v!==observed.at(-1)?.[i]))observed.push(sample);
       monitor.request=requestAnimationFrame(watch);
     };
@@ -92,7 +97,8 @@ async function stable(){
   await frames();
   const snapshot=await page.evaluate(()=>{
     cancelAnimationFrame(monitor.request);
-    return {same:monitor.field===document.querySelector('math-field[data-lineae-editing]'),samples:monitor.observed};
+    return {same:monitor.field===document.activeElement&&monitor.field===document.querySelector('math-field[data-lineae-editing]'),
+      samples:monitor.observed};
   });
   assert.ok(snapshot.same&&snapshot.samples.every(([present,focus])=>present&&focus),JSON.stringify(snapshot));
 }
@@ -131,6 +137,24 @@ try{
   await page.evaluate(()=>window.addEventListener('lineae-native-tex',({detail:{event}})=>{
     if(event.event==='LayoutUpdate')window.mathFrames?.push(event.convergence?.state);
   }));
+
+  // Selection must start on the first pointer gesture over the native
+  // glyphs. An invisible MathLive shadow child must not intercept that hit.
+  const point=await page.evaluate(()=>{
+    const {model,layout,scale}=folio;
+    const cell=layout.lines.flatMap(l=>l.cells).find(c=>c.from===model.source.indexOf('$x+1$'));
+    const rect=document.getElementById('stack').getBoundingClientRect();
+    return {x:rect.left+(cell.x+1)*scale,y:rect.top+(cell.y+cell.height/2)*scale,w:cell.width*scale};
+  });
+  await page.mouse.move(point.x,point.y);await page.mouse.down();await frames();
+  await page.mouse.move(point.x+point.w-2,point.y,{steps:8});await page.mouse.up();await frames();
+  assert.deepEqual(await field.evaluate(f=>f.selection.ranges),[[0,3]]);
+  assert.ok(await field.evaluate(f=>[...f.shadowRoot.querySelectorAll('.ML__selection')].some(el=>el.getBoundingClientRect().width>0)));
+  assert.equal(await page.evaluate(()=>folio.model.source.slice(folio.model.selection.anchor,folio.model.selection.head)),'x+1');
+  await type('t');await press('Control+Shift+j');await ready();
+  assert.equal(await current(),source.replace('$x+1$',()=>'$t$'));
+  await press('Control+z');await ready();assert.equal(await current(),source);
+  console.log('Drag from native ink, visible selection, replacement, sibling preservation and undo');
 
   // A native zero-width math list normally has no drawable content. Input
   // must survive its full layout, including a subsequent resize notification.

@@ -883,6 +883,9 @@ body.native-tex-hybrid .document-page .ProseMirror[data-native-ctex][data-native
 #native-tex-preview[data-primary=true]:not([data-split]) .native-tex-pages { overflow:visible; }
 #native-tex-toggle[data-engine=lua] { background:var(--lineae-selected); color:var(--lineae-on-selected); }
 #native-tex-toggle[data-engine=xe] { background:var(--lineae-control); color:var(--lineae-on-selected); }
+#folio-workspace { position:fixed; inset:0; width:100%; height:calc(100% - var(--folio-caption,0px)); border:0; z-index:2000; background:var(--lineae-control); }
+body.folio-desktop header .desktop-titlebar .ribbon-tab-row { visibility:hidden; }
+body.folio-desktop main,body.folio-desktop header .ribbon-tab-row { pointer-events:none; }
 #native-tex-preview[data-primary=true] { left:var(--sidebar-width,0px); width:auto; border-left:0; }
 #native-tex-preview[data-primary=true]:not([data-split]) {
   top:var(--document-toolbar-clearance);

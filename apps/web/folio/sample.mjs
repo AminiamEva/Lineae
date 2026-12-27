@@ -1,5 +1,9 @@
+import {LUA_CTEX_FONTSET} from '../latex/ctex-source.mjs';
+
 export const empty=String.raw`\documentclass[11pt]{article}
 \usepackage{amsmath,amssymb,graphicx}
+${LUA_CTEX_FONTSET}
+\usepackage[UTF8]{ctex}
 \begin{document}
 \strut{}
 \end{document}
@@ -38,6 +42,7 @@ Third & $2L/3$ & $330$ Hz \\
 \hline
 \end{tabular}
 
+\medskip
 Doubling the frequency raises the pitch by one octave.
 \end{document}
 `;
@@ -63,5 +68,5 @@ export async function sample(){
     ctx.restore();
   }
   const asset=await new Promise(resolve=>c.toBlob(resolve));
-  return {name:'Wave motion.tex',source,assets:new Map([['modes.png',asset]])};
+  return {name:'Wave motion.tex',source,assets:new Map([['modes.png',asset]]),example:true};
 }

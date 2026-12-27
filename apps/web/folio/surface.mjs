@@ -1,4 +1,6 @@
 import {nativeInk} from './native-ink.mjs';
+import {measureAt} from './native-layout.mjs';
+import {drawMarks} from './paper-marks.mjs';
 import {damage} from './damage.mjs';
 import {H,W,PITCH,locate} from './layout.mjs';
 import {ink,rawFont} from './type.mjs';
@@ -32,8 +34,8 @@ export function surface(formulas,metrics){
     if(page!==prior?.layout.views?.[sheet]||!prior)box(canvas,page?.left??0,y,w,h);
     if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;prior=null;}
     if(page){
-      nativeInk(canvas,sheet,ratio,state,prior);
-      if(layout.band?.page!==sheet+1)return;
+      if(nativeInk(canvas,sheet,ratio,state,prior)===false)return;
+      if(!marks&&layout.band?.page!==sheet+1)return;
     }else if(canvas.native){canvas.native=null;prior=null;}
     const interval=page?[y,y+H]:damage(sheet,prior,state);
     if(!interval)return;
@@ -67,9 +69,9 @@ export function surface(formulas,metrics){
       rule(first,row.y,last,row.y,row.top);
       rule(first,bottom,last,bottom,row.bottom);
     }
+    const visible=line=>line.y>=y&&line.y<y+H&&line.y<=high+6&&line.y+line.height>=low-6;
     for(const line of layout.lines){
-      if(page&&!line.local)continue;
-      if(line.y<y||line.y>=y+H||line.y>high+6||line.y+line.height<low-6)continue;
+      if(page&&!line.local||!visible(line))continue;
       if(line.number){
         ctx.fillStyle='#212221';ctx.font=digits;ctx.textAlign='right';
         ctx.fillText('('+line.number+')',layout.left+layout.width,line.y+line.height/2+6);
@@ -79,6 +81,7 @@ export function surface(formulas,metrics){
         ctx.fillStyle='#212221';ctx.font=line.marker==='•'?layout.fontSize+'px "KaTeX_Main"':digits;ctx.textAlign='right';
         ctx.fillText(line.marker,line.x-13,line.base);ctx.textAlign='left';
       }
+      let boxLeft;
       for(const c of line.cells){
         const chosen=a!==b&&c.to>a&&c.from<b&&!(c.atom?.type==='math'&&active===c.atom);
         if(chosen){
@@ -123,14 +126,23 @@ export function surface(formulas,metrics){
           ctx.fillStyle=c.color??'#202222';
         }
         if(c.strike)ctx.fillRect(c.x,line.base+(c.shift||0)-c.size*.3,c.width,1);
-        if(marks&&c.text===' '){
-          ctx.fillStyle='#8f9693';
-          ctx.beginPath();ctx.arc(c.x+c.width/2,line.base-c.size*.23,1,0,Math.PI*2);ctx.fill();
+        if(c.box){
+          boxLeft??=c.x-(c.boxStart?3:0);
+          if(c.boxEnd||c===line.cells.at(-1)){
+            ctx.strokeStyle=c.color??'#202222';ctx.lineWidth=.8;
+            ctx.strokeRect(boxLeft,line.base-c.size,c.x+c.width-boxLeft,c.size*1.32);
+            boxLeft=undefined;
+          }
         }
       }
-      if(marks&&line.part.runs&&line.stops.at(-1).pos>=line.part.bodyTo){
-        ctx.fillStyle='#a4aaa6';ctx.font=layout.fontSize+'px "KaTeX_Main","Segoe UI"';ctx.fillText('¶',line.x+line.width+3,line.base);
-      }
+    }
+    // Keep marks above selection fills on both the local and the TeX layer.
+    if(marks)for(const [i,line] of layout.lines.entries()){
+      if(!visible(line))continue;
+      const first=layout.lines[i-1]?.part!==line.part;
+      const last=layout.lines[i+1]?.part!==line.part;
+      const column=page&&!line.local?first&&measureAt(page,line)?.x:layout.left;
+      drawMarks(ctx,line,{first,last,column,size:layout.fontSize*(page?.scale??1),source:state.source});
     }
     ctx.restore();
   }
@@ -169,9 +181,15 @@ export function surface(formulas,metrics){
       cursor.hidden=true;$('grip').style.display=$('handle').style.display='none';
       formulas.end();viewport();return;
     }
-    const h=Math.min(38,line.height);
-    input.style.fontSize=(line.cells[0]?.size??layout.fontSize)+'px';
-    box(input,at.x,line.base-h*.76,1,Math.max(h,parseFloat(input.style.fontSize)+1));
+    // TeX reports ink height, drafts include leading. Use the font em on
+    // the same baseline in both so a candidate never jumps as ink changes.
+    const page=layout.views?.[line.page-1];
+    const em=layout.fontSize*(page?.scale??1);
+    const caretSize=page?em:line.cells.find(c=>c.from<=at.pos&&at.pos<=c.to)?.size??em;
+    const h=caretSize*1.18;
+    input.style.fontSize=caretSize+'px';
+    box(input,at.x,line.base-h*.76,1,h);
+    if(input.scrollTop)input.scrollTop=0;
     const onPaper=document.activeElement===input;
     const inSource=document.activeElement?.classList.contains('cm-content');
     cursor.hidden=!!layout.views&&(selection.head<line.from||selection.head>line.to)||a!==b||!onPaper&&!inSource||!!active;

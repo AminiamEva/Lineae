@@ -6,9 +6,10 @@ import {warmRows} from '../src/typesetting/rtex/warm-rows.mjs';
 import {placedRow,placedRowIndex} from '../src/typesetting/rtex/placed-rows.mjs';
 import {owners,nativeRows,paragraphBox} from './native-rows.mjs';
 import {fields} from './model.mjs';
-import {W,H,PITCH} from './layout.mjs';
+import {W,H,PITCH,paragraphInset,paragraphMetrics} from './layout.mjs';
 
 import {editableRow} from './eligible-row.mjs';
+import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 
 function projectRow(row,view){
   const {scale,left,top}=view;
@@ -18,6 +19,44 @@ function projectRow(row,view){
     stops:row.stops.map(s=>({...s,x:x(s.x)})),
     cells:row.cells.map(c=>({...c,x:x(c.x),y:y(c.y),height:scale*c.height,
       width:scale*c.width,ascent:scale*c.ascent}))};
+}
+
+// Native struts have a baseline but no glyph from which to measure the
+// first insertion point. Use the paragraph's own indent until it has ink.
+function emptyStop(line,view,source,doc){
+  if(line.block.type!=='paragraph'||line.cells.length||line.part.emptyTo==null)return;
+  const indent=paragraphInset(source,doc,doc.blocks.indexOf(line.block),paragraphMetrics(source,doc));
+  line.x+=indent*view.scale;
+  line.stops=[{...line.stops[0],x:line.x,estimated:true}];
+}
+
+// TeX discards trailing glue. Preserve each explicit source interval as an
+// editor-only advance so the caret does not disappear on convergence.
+function trailingStops(lines,views,fontSize){
+  for(const [i,line] of lines.entries()){
+    const {part,cells,stops}=line;
+    if(!part.runs||part===lines[i+1]?.part||!cells.length||line.to>=part.bodyTo)continue;
+    const rest=part.runs.filter(r=>r.from>=line.to);
+    if(!rest.length||rest.some(r=>r.type!=='text'||r.text!==' '))continue;
+    const scale=views[line.page-1].scale;
+    for(const run of rest){
+      const x=stops.at(-1).x;
+      const width=Math.max(0,run.glue?texDimension(run.glue,fontSize):fontSize/3)*scale;
+      if(stops.at(-1).pos!==run.from)stops.push({pos:run.from,x,estimated:true});
+      cells.push({from:run.from,to:run.to,text:' ',x,y:line.y,width,height:line.height,ascent:line.ascent,estimated:true});
+      stops.push({pos:run.to,x:x+width,estimated:true});
+      line.to=run.to;line.width=x+width-line.x;
+    }
+  }
+}
+
+// The printable column is the hbox width, not the width of the last
+// visible glyph or the sheet. Retain the actual column for this baseline.
+export function measureAt(view,row){
+  const k=view.scale*CSS_PER_SP;
+  const line=view.dl.lines.find(l=>Math.abs(l.y*k+view.top-row.base)<.01&&
+    l.w>0&&l.w*k<=view.width&&l.x*k+view.left<=row.x+.01);
+  if(line)return {x:view.left+line.x*k,width:line.w*k,scale:view.scale};
 }
 
 function assemble(source,doc,lines,views,phase,revision,fontSize){
@@ -138,6 +177,7 @@ function placeBox(frame,doc,full,resources){
   const dx=f.xs[0]-dl.lines[0].x,dy=f.baselines[0]-dl.lines[0].y;
   const projection={left:view.left+dx*k,top:view.top+dy*k,scale:view.scale};
   const lines=rows.map(r=>projectRow({...r,page:f.page},projection));
+  trailingStops(lines,full.views,full.fontSize);
   const top=Math.min(before[0].y,lines[0].y),bottom=before.at(-1).y+before.at(-1).height;
   const after=rest.filter(l=>l.page===f.page&&l.y>=bottom);
   if(rest.some(l=>l.page===f.page&&l.y<bottom&&l.y+l.height>top+.1))return;
@@ -205,6 +245,8 @@ export function createNativeLayout(project){
       }};
     });
     let lines=nativeRows({...frame,doc,replacements:changes}).map(row=>projectRow(row,views[row.page-1]));
+    for(const line of lines)emptyStop(line,views[line.page-1],source,doc);
+    trailingStops(lines,views,fontSize);
     if(warm){
       if(!lines.length)return;
       const rest=unchanged(full,source,doc,new Set(lines.map(l=>l.part)));
@@ -245,7 +287,7 @@ export function echo(base,m,compose){
   const formula=base.objects.find(c=>c.atom.type==='math'&&c.from<start&&end<c.to);
   if(formula){start=formula.from;end=formula.to;after=end+delta;}
   const row=base.lines.findLast(l=>l.from<=start&&l.to>=end&&l.part.runs);
-  if(!row)return;
+  if(!row||row.part.runs.some(r=>r.marks?.some(mark=>mark.startsWith('resize:')||mark.startsWith('width:'))))return;
   const left=row.stops.find(s=>s.pos===start)?.x,right=row.stops.find(s=>s.pos===end)?.x;
   if(left==null||right==null||right<left)return;
   const index=fields(base.doc).indexOf(row.part),part=fields(doc)[index];
@@ -254,7 +296,9 @@ export function echo(base,m,compose){
   if(!lines)return;
   const owner=doc.blocks[base.doc.blocks.indexOf(row.block)];
   if(!owner||owner.type!==row.block.type)return;
-  const local=compose(owner);
+  const view=base.views[row.page-1];
+  const measure=row.block.type==='paragraph'?measureAt(view,row):undefined;
+  const local=compose(owner,measure??{scale:view.scale});
   const candidates=local.lines.filter(l=>l.part===part);
   const block=candidates[0]?.block;
   if(!block)return;
@@ -267,7 +311,8 @@ export function echo(base,m,compose){
     x+=c.width;
   }
   const shift=x-right;
-  if(row.x+row.width+shift>W||base.lines.some(l=>l!==row&&l.y===row.y&&l.x>row.x&&l.x<row.x+row.width+shift))return;
+  const rightEdge=measure?measure.x+measure.width:W;
+  if(row.x+row.width+shift>rightEdge+.1||base.lines.some(l=>l!==row&&l.y===row.y&&l.x>row.x&&l.x<row.x+row.width+shift))return;
   for(const l of base.lines){
     if(l.part!==row.part)continue;
     const cells=[];
@@ -314,18 +359,23 @@ export function blockDraft(base,m,compositor){
     if(lines)return assemble(source,doc,lines,base.views,'draft',revision,base.fontSize);
     return;
   }
-  if(first+tail===limit){
+  // Appending a paragraph after an unchanged one should not reshape the
+  // preceding lines with a different font or line breaker.
+  const append=first+tail===old.length&&first>0&&next.length>old.length&&
+    old[first-1].type==='paragraph'&&next.slice(first,next.length-tail).every(b=>b.type==='paragraph');
+  if(first+tail===limit&&!append){
     if(first)first--;
     else if(tail)tail--;
     else return;
   }
   const from=old.slice(first,old.length-tail),to=next.slice(first,next.length-tail);
-  if(!from.length||!to.length)return;
-  const before=base.lines.filter(line=>from.includes(line.block));
+  if(!append&&!from.length||!to.length)return;
+  const before=base.lines.filter(line=>append?line.block===old[first-1]:from.includes(line.block));
   const page=before[0]?.page;
-  if(!page||before.some(line=>line.page!==page)||new Set(before.map(l=>l.block)).size!==from.length)return;
+  if(!page||before.some(line=>line.page!==page)||new Set(before.map(l=>l.block)).size!==(append?1:from.length))return;
   const view=base.views[page-1];
-  const top=Math.min(...before.map(l=>l.y)),bottom=Math.max(...before.map(l=>l.y+l.height));
+  const bottom=Math.max(...before.map(l=>l.y+l.height));
+  const top=append?bottom:Math.min(...before.map(l=>l.y));
   const map=new Map(),blocks=new Map();
   for(let i=0;i<old.length;i++){
     if(i>=first&&i<old.length-tail)continue;
@@ -338,14 +388,23 @@ export function blockDraft(base,m,compositor){
   const rest=remap(base,map,blocks);
   if(!rest)return;
   const scale=view.scale*CSS_PER_SP;
-  const measure=view.dl.lines.filter(l=>l.w>0&&l.w*scale<=view.width).sort((a,b)=>b.w-a.w)[0];
-  if(!measure)return;
-  const x=view.left+scale*measure.x,width=measure.w*scale;
-  const local=compositor.layout(source,{...doc,blocks:to},{x,width});
+  let measure=measureAt(view,before[0]);
+  if(!measure){
+    const line=view.dl.lines.filter(l=>l.w>0&&l.w*scale<=view.width).sort((a,b)=>b.w-a.w)[0];
+    if(!line)return;
+    measure={x:view.left+scale*line.x,width:line.w*scale,scale:view.scale};
+  }
+  const {x,width}=measure,profile=paragraphMetrics(source,doc);
+  const indents=new Map(to.map((b,i)=>[b,paragraphInset(source,doc,first+i,profile)*view.scale]));
+  if(!append&&from[0].type==='paragraph'&&to[0].type==='paragraph'&&!to[0].wrapper&&
+    source.slice(0,to[0].from)===base.source.slice(0,from[0].from))
+    indents.set(to[0],before[0].x-x);
+  const local=compositor.layout(source,{...doc,blocks:to},{...measure,indents});
   if(local.pages!==1||!local.lines.length)return;
   const oldLast=before.at(-1),newLast=local.lines.at(-1);
   const sameProse=from.every(b=>b.type==='paragraph')&&to.every(b=>b.type==='paragraph');
-  const dy=sameProse?before[0].base-local.lines[0].base:top-local.lines[0].y;
+  const origin=append?oldLast.base+profile.leading*view.scale:before[0].base;
+  const dy=sameProse?origin-local.lines[0].base:top-local.lines[0].y;
   const end=Math.max(...local.lines.map(l=>l.y+l.height+dy));
   // The draft rows include line leading. Compare baselines to avoid
   // moving every following object by that extra padding on a split.
@@ -354,11 +413,11 @@ export function blockDraft(base,m,compositor){
   if(sameProse){
     const intervals=before.slice(1).map((l,i)=>l.base-before[i].base);
     const even=intervals.length&&intervals.every(n=>Math.abs(n-intervals[0])<.05);
-    const delta=even?(local.lines.length-before.length)*intervals[0]:newLast.base+dy-oldLast.base;
+    const delta=even&&!append?(local.lines.length-before.length)*intervals[0]:newLast.base+dy-oldLast.base;
     // A tall following box uses TeX's line skip. Its top tracks the
     // actual depth of the final text row, unlike a normal baseline.
     const depth=Math.max(0,...newLast.cells.map(c=>c.inkDepth??c.height-c.ascent));
-    shift=Math.round(delta+(lower[0]?.block.type==='image'?depth*view.scale-(bottom-oldLast.base):0));
+    shift=Math.round(delta+(lower[0]?.block.type==='image'?depth-(bottom-oldLast.base):0));
   }else if(Math.abs(shift)<4)shift=0;
   if(rest.some(l=>l.page===page&&l.y<bottom-.1&&l.y+l.height>top+.1))return;
   if(lower.length&&shift>0&&!sameProse){

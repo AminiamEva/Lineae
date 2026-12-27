@@ -23,8 +23,22 @@ function visual(doc,starts,pos){
   const line=doc.line(a+1);
   return Math.min(line.to,line.from+pos-starts[a]);
 }
-export function sourceView(parent,read,update){
-  let writing=false,current=read().source,starts=index(current),measure;
+export function sourceView(parent,read,update,onComposition){
+  let writing=false,current=read().source,starts=index(current),measure,ime;
+  function publish({startState,state,changes},group='source'){
+    const edits=[],old=read();
+    changes.iterChanges((a,b,c,d,text)=>edits.push({
+      from:offset(startState.doc,starts,a),to:offset(startState.doc,starts,b),
+      insert:text.sliceString(0,text.length,old.eol),
+    }));
+    if(edits.length){
+      let result=old.source;
+      for(const {from,to,insert} of edits.slice().reverse())result=result.slice(0,from)+insert+result.slice(to);
+      current=result;starts=index(current);
+    }
+    const {anchor,head}=state.selection.main;
+    update(edits,{anchor:offset(state.doc,starts,anchor),head:offset(state.doc,starts,head)},group);
+  }
   const view=new EditorView({parent,state:EditorState.create({
     doc:read().source,extensions:[lineNumbers(),highlightActiveLine(),EditorView.lineWrapping,
       StreamLanguage.define(stex),syntaxHighlighting(defaultHighlightStyle),
@@ -33,23 +47,41 @@ export function sourceView(parent,read,update){
       EditorView.updateListener.of(event=>{
         if(event.docChanged||event.geometryChanged||event.viewportChanged)measure?.();
         if(writing||!event.docChanged&&!event.selectionSet)return;
-        const edits=[],old=read();
-        event.changes.iterChanges((a,b,c,d,text)=>edits.push({
-          from:offset(event.startState.doc,starts,a),to:offset(event.startState.doc,starts,b),
-          insert:text.sliceString(0,text.length,old.eol),
-        }));
-        if(edits.length){
-          let result=old.source;
-          for(const {from,to,insert} of edits.slice().reverse())result=result.slice(0,from)+insert+result.slice(to);
-          current=result;starts=index(current);
-        }
-        const {anchor,head}=event.state.selection.main;
-        update(edits,{anchor:offset(event.state.doc,starts,anchor),head:offset(event.state.doc,starts,head)});
+        if(ime)ime.changes=ime.changes.compose(event.changes);
+        else publish(event);
       })]
   })});
+  // Keep transient spellings in CodeMirror. Native composition can replace a
+  // selection repeatedly, including deleting it when the user cancels.
+  const sink=view.contentDOM.editContext??view.contentDOM;
+  sink.addEventListener('compositionstart',()=>{
+    ime={startState:view.state,changes:view.state.changes([])};
+    onComposition?.();
+  },true);
+  sink.addEventListener('compositionend',event=>{
+    const pending=ime;
+    // CodeMirror flushes outstanding DOM mutations at compositionend.
+    queueMicrotask(()=>{
+      if(!pending||ime!==pending)return;
+      ime=null;
+      const {startState,changes}=pending;
+      if(event.data===''){
+        writing=true;
+        try{
+          view.dispatch({changes:changes.invert(startState.doc),selection:startState.selection,
+            annotations:Transaction.addToHistory.of(false)});
+        }finally{writing=false;}
+      }else publish({startState,state:view.state,changes},'');
+      onComposition?.();
+    });
+  });
   function sync(source,selection,reveal=true){
     let changes;
-    if(source!==current){
+    if(ime){
+      ime=null;
+      changes={from:0,to:view.state.doc.length,insert:source.replace(/\r\n?/g,'\n')};
+      current=source;starts=index(current);
+    }else if(source!==current){
       const model=read(),edit=model.change;
       // Paper operations already know the exact changed occurrence. Reuse
       // those splices even when a paragraph repeats later in the document.
@@ -79,7 +111,7 @@ export function sourceView(parent,read,update){
         annotations:Transaction.addToHistory.of(false)});
     }finally{writing=false;}
   }
-  return {view,sync,
+  return {view,sync,get composing(){return !!ime||view.compositionStarted;},
     onMeasure(listener){measure=listener;},
     toSource:pos=>offset(view.state.doc,starts,pos),
     toView:pos=>visual(view.state.doc,starts,pos)

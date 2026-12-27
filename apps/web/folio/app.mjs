@@ -1,13 +1,14 @@
 import {createNativeSession} from './native-session.mjs';
 import {createNativeLayout,echo,blockDraft,reserveField} from './native-layout.mjs';
 import {Manuscript,bounds,caret,inside,moveBlock,fields} from './model.mjs';
-import {Compositor,PITCH,hit,locate} from './layout.mjs';
+import {Compositor,PITCH,nativeHit,locate} from './layout.mjs';
 import {textChange,split,remove,format,blockStyle,cellMove,tableAction,insertObject,resizeImage,navigate,patch} from './operations.mjs';
 import {surface} from './surface.mjs';
 import {typography} from './type.mjs';
 import {createFormulas} from './formula.mjs';
 import {sourceView} from './source.mjs';
 import {sample,empty} from './sample.mjs';
+import {chineseSupport,offerChineseSupport} from './chinese.mjs';
 import {addImage,openFiles,saveFiles} from './files.mjs';
 import {pageSettings} from './settings.mjs';
 import {controls} from './controls.mjs';
@@ -18,6 +19,10 @@ import {autoList,changeLevel} from './lists.mjs';
 import {markOpen,clearStyle,withPackages,paragraphStyle,horizontalRule} from './prose.mjs';
 import {createFind} from './find.mjs';
 import {insertDialog,isVerbatim} from './insert-dialog.mjs';
+import {proseCommands,runProseCommand} from './commands.mjs';
+import {editFurniture} from './furniture.mjs';
+import {installContext} from './context.mjs';
+import {leaveEnvironment} from './operations.mjs';
 
 const $=id=>document.getElementById(id);
 const input=$('input'),paper=$('paper'),stack=$('stack');
@@ -84,14 +89,30 @@ const formulas=createFormulas($('math'),{
 });
 const metrics=typography(formulas.measure,()=>({project,source:m.source}),reflow);
 const engine=new Compositor(metrics),editingBlock=new Compositor(metrics),pages=surface(formulas,metrics);
-const runtime=window.folioNative??(window.__TAURI__?.core?.invoke?{}:null);
+const desktop=window.frameElement?.folioHost;
+const runtime=desktop?.runtime??window.folioNative??(window.__TAURI__?.core?.invoke?{}:null);
+let mirrored;
 let native,requested=!!runtime;
 const typesetter=$('typesetter'),pdf=$('pdf');
+const ctex=document.createElement('button');
+ctex.id='enable-ctex';ctex.style.display='none';typesetter.after(ctex);
+ctex.onclick=()=>{
+  if(composing||cm.composing||math)return;
+  const op=chineseSupport(m);
+  if(op)transact(op,'',document.body.dataset.view!=='source');
+};
+let checkedCtex;
 typesetter.disabled=!runtime;
 pdf.hidden=!runtime;
 function reportLayout(){
+  if(checkedCtex!==m.doc){
+    checkedCtex=m.doc;
+    ctex.style.display=offerChineseSupport(m)?'':'none';
+  }
+  ctex.textContent=t('Enable CTeX','启用中文排版');
+  ctex.disabled=composing||cm?.composing||math;
   const settled=layout?.phase==='converged'&&layout.revision===m.revision&&native?.session.current;
-  pdf.disabled=!settled||math||composing;
+  pdf.disabled=!settled||math||composing||cm?.composing;
   typesetter.textContent=settled?'LuaLaTeX':layout?.phase==='paragraph'?t('Lua · pending','Lua · 待分页'):
     native?.error?t('Draft · TeX error','草稿 · TeX 错误'):
     native?.incomplete?t('Draft · empty object','草稿 · 空对象'):
@@ -102,7 +123,7 @@ function reportLayout(){
 function disconnect(){
   if(!native)return;
   const old=native;native=null;
-  old.ink.close();void old.session.close().catch(()=>{});
+  old.ink.close();return old.session.close().catch(()=>{});
 }
 function connect(){
   disconnect();
@@ -123,7 +144,7 @@ function connect(){
       // edit targets until TeX supplies an unambiguous replacement.
       const mapped=new Set(next.lines.map(line=>line.part));
       const missing=fields(m.doc).some(part=>!mapped.has(part)&&(
-        part.emptyTo!=null||part.runs?.length===0||
+        part.stacked||part.emptyTo!=null||part.runs?.length===0||
         part.runs?.some(r=>r.type==='math'&&!m.source.slice(r.bodyFrom,r.bodyTo).trim())||
         part.type==='math'&&!m.source.slice(part.bodyFrom,part.bodyTo).trim()));
       if(missing){own.incomplete=true;reportLayout();return;}
@@ -138,7 +159,7 @@ function connect(){
   native=own;
 }
 typesetter.onclick=()=>{
-  if(!runtime||composing)return;
+  if(!runtime||composing||cm?.composing)return;
   formulas.finish();requested=!requested;connect();render(true);
 };
 pdf.onclick=async()=>{
@@ -147,6 +168,7 @@ pdf.onclick=async()=>{
   try{
     const data=await current.session.exportPdf(revision);
     if(native!==current||revision!==m.revision||math||composition)return;
+      if(desktop)return await desktop.download(new Blob([data],{type:'application/pdf'}),project.name.replace(/\.tex$/i,'')+'.pdf');
     const link=document.createElement('a');
     link.href=URL.createObjectURL(new Blob([data],{type:'application/pdf'}));
     link.download=project.name.replace(/\.tex$/i,'')+'.pdf';link.click();
@@ -163,8 +185,8 @@ function compose(model){
   if(base?.doc===model.doc&&base.revision===model.revision)return base;
   if(base){
     const anchor=base.anchor??base;
-    const inline=echo(anchor,model,block=>
-      editingBlock.layout(model.source,{...model.doc,blocks:[block]}));
+    const inline=echo(anchor,model,(block,measure)=>
+      editingBlock.layout(model.source,{...model.doc,blocks:[block]},measure));
     const provisional=inline||blockDraft(anchor,model,editingBlock);
     if(provisional)return provisional;
   }
@@ -172,6 +194,10 @@ function compose(model){
 }
 function render(reveal=false){
   if(!m)return;
+  if(desktop&&m.source!==mirrored){
+    if(desktop.sync(m.source))mirrored=m.source;
+    else message(t('The file changed outside Folio. Save a project copy first.','文件在 Folio 外已更改，请先另存工程副本。'));
+  }
   if(composition)return paintComposition();
   formulas.begin(m.source,m.change);
   if(native&&native.revision!==m.revision){
@@ -179,6 +205,7 @@ function render(reveal=false){
     void native.session.update({source:m.source,revision:m.revision,mainFile:project.path??'main.tex',assets:project.assets});
   }
   layout=compose(m);
+  context.refresh(layout);
   if(math&&active&&layout.views&&!layout.band){
     const dim=formulas.measure(active,m.source.slice(active.bodyFrom,active.bodyTo),layout.fontSize);
     layout=reserveField(layout,active,dim);
@@ -221,6 +248,12 @@ function select(selection,focus=true,scroll=true){
 function transact(change,group='',focus=true){
   if(!change){protectedText();return;}
   if(!change.edits){select(change.next,focus);return;}
+  // An empty document has a synthetic caret just before the terminator.
+  // Keep the terminator on its own line for the rich editor's importer.
+  const end=m.doc.to,last=change.edits.at(-1);
+  if(last?.from===end&&(last.to??end)===end&&last.insert&&!/[\r\n]$/.test(last.insert)&&
+    m.source.startsWith('\\end{document}',end)&&m.doc.blocks.at(-1)?.from===end)
+    change.edits.push({from:end,insert:m.eol});
   wordArmed=false;
   m.apply(change.edits,change.next,group);
   active=null;math=false;affinity=1;
@@ -241,10 +274,10 @@ function history(forward){
   render(true);
   return true;
 }
-function changed(edits,selection){
+function changed(edits,selection,group){
   sourceOnly=false;
   wordArmed=false;
-  if(edits.length)m.apply(edits,selection,'source');
+  if(edits.length)m.apply(edits,selection,group);
   m.selection=selection;
   active=null;pending=[];math=false;
   if(edits.length)render(true);
@@ -260,8 +293,8 @@ function load(data){
   connect();
   const para=m.doc.blocks.find(b=>b.type==='paragraph');
   if(para)m.selection=caret(para.bodyFrom);
-  if(!cm)cm=sourceView($('source'),()=>m,changed);
-  linked??=createFocus({cm,paper,stack,read:()=>({m,layout,active,math,affinity,composing})});
+  if(!cm)cm=sourceView($('source'),()=>m,changed,()=>{reportLayout();linked.update();});
+  linked??=createFocus({cm,paper,stack,read:()=>({m,layout,active,math,affinity,composing:composing||cm.composing})});
   cm.sync(m.source,m.selection,false);
   cm.view.scrollDOM.scrollTop=0;
   paper.scrollTop=0;
@@ -276,18 +309,28 @@ function confirmDiscard(){
   dialog.returnValue='cancel';
   return new Promise(resolve=>{dialog.onclose=()=>resolve(dialog.returnValue==='continue');dialog.showModal();});
 }
-window.addEventListener('beforeunload',e=>{if(dirty||math){e.preventDefault();e.returnValue='';}});
+if(!desktop)window.addEventListener('beforeunload',e=>{if(dirty||math){e.preventDefault();e.returnValue='';}});
 $('name').onchange=()=>{
   const name=$('name').value.trim().replace(/[\\/:*?"<>|]/g,'-').replace(/\.tex$/i,'');
   project.name=(name||'main')+'.tex';$('name').value=project.name;
   if(project.path)project.path=project.path.replace(/[^/]*$/,()=>project.name);
   paint();
 };
-async function save(zip){
+async function save(zip,as=false){
   formulas.finish();
   const current=m.source;
   try{
+    if(desktop&&!zip){
+      const result=await desktop.save(as);
+      if(result){
+        $('name').value=project.name=result.name;
+        if(m.source===current)project.source=current;
+        paint();message(t('Saved','已保存'));
+      }
+      return;
+    }
     const {name,blob}=await saveFiles(project,current,zip);
+    if(desktop)return await desktop.download(blob,name);
     const link=document.createElement('a');
     link.href=URL.createObjectURL(blob);link.download=name;link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),20000);
@@ -304,9 +347,12 @@ async function open(files){
 }
 $('open').onchange=e=>{const files=[...e.target.files];e.target.value='';if(files.length)open(files);};
 let replacing=false;
-function addPicture(file){
+async function addPicture(file){
   try{
-    const path=addImage(project,file,m.source);
+    const state=m,revision=m.revision;
+    const path=desktop&&project.project?await desktop.asset(file):addImage(project,file,m.source);
+    if(!path||m!==state||revision!==m.revision)return;
+    if(desktop&&project.project)project.assets.set(path,file);
     if(replacing&&active?.type==='image')transact(patch(active.bodyFrom,active.bodyTo,path,active.from));
     else{
       const cmd='\\includegraphics[width=0.6\\linewidth]{'+path+'}';
@@ -321,6 +367,7 @@ function addPicture(file){
       }
       transact(change);
     }
+    if(desktop&&!project.project&&m.revision!==revision)await desktop.asset(file,path);
     const image=layout.objects.find(c=>c.atom.path===path);
     if(image)select({anchor:image.from,head:image.to});
   }catch(err){message(err.message);}
@@ -361,16 +408,20 @@ function openCommands(){
   const {macros}=declarations(m.source.slice(0,m.doc.from).split('\\begin{document}')[0]);
   const revision=m.revision;
   formulas.openPalette({
-    rect:()=>input.getBoundingClientRect(),macros,extra:Object.keys(actions),
+    rect:()=>input.getBoundingClientRect(),macros,extra:[...Object.keys(actions),...proseCommands],
     literal:()=>type('\\'),
     choose(name){
       if(m.revision!==revision)return;
       if(Object.hasOwn(actions,name))action(actions[name]);
+      else if(proseCommands.includes(name))runProseCommand(name,{m,layout,t,focusPaper,transact,action,protectedText});
       else insertMath(false,name);
     },
   });
 }
 function action(key,value){
+  if(composing||cm?.composing)return;
+  if(desktop&&['open','new'].includes(key))return desktop.replace(key);
+  if(key==='save'||key==='save-as')return save(false,key==='save-as');
   if(key==='linked'){linked.toggle();paint();return;}
   if(['zoom','in','out','fit'].includes(key)){
     pages.setZoom(key==='fit'?0:key==='zoom'?value/100:pages.scale+(key==='in'?.1:-.1));
@@ -400,6 +451,7 @@ function action(key,value){
     refresh=controls(action,t);paint();return;
   }
   if(key==='settings')return settings();
+  if(key==='furniture')return editFurniture({m,t,transact,focusPaper,protectedText});
   if(key==='marks'){marks=!marks;return paint();}
   if(document.body.dataset.view==='source')mode('split');
   if(key==='find')return find.open();
@@ -429,7 +481,8 @@ function action(key,value){
     const tex=prefix+[' & & \\\\','\\hline',' & & \\\\',' & & \\\\','\\hline','\\end{tabular}'].join(nl);
     return transact(insertObject(m,tex,false,prefix.length));
   }
-  if(['row','column','removeRow','removeColumn'].includes(key))return transact(tableAction(m,key));
+  if(['row','column','rowAbove','columnLeft','removeRow','removeColumn','hline','deleteTable','leftCell','centerCell','rightCell'].includes(key))
+    return transact(tableAction(m,key));
   if(key==='numbered')return insertMath('numbered');
   if(key==='inline'||key==='display')return insertMath(key==='display');
   if(key==='clear'){
@@ -520,47 +573,79 @@ function indent(out){
 }
 function type(text,group='type'){
   if(!text)return;
-  const change=withPackages(m,textChange(m,layout,text,pending),pending);
+  let change=withPackages(m,textChange(m,layout,text,pending),pending);
+  if(change&&project.example&&/\p{Script=Han}/u.test(text))
+    change=chineseSupport(m,change)??change;
   pending=[];goal=null;
-  transact(change,group);
+  if(change)transact(change,group);
+  else{render();protectedText();}
 }
 // Shape preedit text in the same paragraph as committed text. The hidden
 // textarea stays at its visual caret for the OS candidate window. The source
 // and history are untouched until the composition has actually finished.
 function paintComposition(){
-  const {draft,from}=composition;
+  const {draft,from,text}=composition;
   formulas.begin(draft.source,draft.change);
   const preview=compose(draft);
-  pages.paint({layout:preview,source:draft.source,selection:draft.selection,
-    preedit:{from,to:draft.selection.head},active:null,marks},true);
+  // IME selections are UTF-16 offsets in the candidate string. Map them via
+  // the temporary cells because one character can occupy a whole TeX escape.
+  const to=draft.selection.head;
+  let offset=text.length,at=to,start=from;
+  const cursor=input.selectionDirection==='backward'?input.selectionStart:input.selectionEnd;
+  for(let i=preview.lines.length-1;i>=0&&offset>0;i--){
+    const line=preview.lines[i];
+    if(line.to<from||line.from>to)continue;
+    for(let j=line.cells.length-1;j>=0&&offset>0;j--){
+      const cell=line.cells[j];
+      if(cell.to>to||cell.from<from||cell.atom)continue;
+      offset-=cell.text.length;start=cell.from;
+      if(cursor<=offset)at=start;
+    }
+  }
+  composition.cursor=cursor;
+  pages.paint({layout:preview,source:draft.source,selection:caret(at),
+    preedit:{from:start,to},active:null,marks},true);
 }
 input.addEventListener('compositionstart',()=>{
-  composing=true;
+  composing={doc:m.doc,selection:m.selection};editPrefix=false;
+  reportLayout();
   linked.update();
 });
-input.addEventListener('compositionupdate',e=>{
-  const operation=e.data&&textChange(m,layout,e.data,pending);
+function ownsComposition(){
+  return composing&&composing.doc===m.doc&&composing.selection===m.selection;
+}
+// compositionupdate fires before Chromium updates the textarea and its
+// caret. Read both together in input, including edits within a candidate.
+function updateComposition(){
+  if(!ownsComposition())return;
+  const text=input.value;
+  if(composition?.text===text){
+    const cursor=input.selectionDirection==='backward'?input.selectionStart:input.selectionEnd;
+    if(cursor!==composition.cursor)paintComposition();
+    return;
+  }
+  const operation=text&&textChange(m,layout,text,pending);
   if(!operation?.edits){
     composition=null;render();return;
   }
   const draft=new Manuscript(m.source);
-  draft.apply(operation.edits,operation.next);
-  composition={draft,from:operation.preeditFrom??operation.edits[0].from};
+  draft.apply(operation.edits,operation.next,'',true);
+  draft.selection=operation.next;
+  composition={draft,text,from:operation.preeditFrom??operation.edits[0].from};
   paintComposition();
-});
+}
+input.addEventListener('selectionchange',updateComposition);
 input.addEventListener('compositionend',e=>{
+  const valid=ownsComposition();
   composition=null;composing=false;input.value='';
-  if(e.data){
-    const change=withPackages(m,textChange(m,layout,e.data,pending),pending);
-    goal=null;pending=[];
-    if(change)transact(change);
-    else{render();protectedText();}
-  }else render();
+  if(valid&&e.data)type(e.data,'');
+  else render();
   linked.update();
 });
 input.oninput=e=>{
+  if(composing)return updateComposition();
   if(e.inputType==='insertFromComposition'){input.value='';return;}
-  if(composing||e.isComposing)return;
+  if(e.isComposing)return;
   const value=input.value;input.value='';
   if(e.inputType==='insertText'){
     if(value===' '||value==='　'){
@@ -577,6 +662,8 @@ input.oninput=e=>{
 // insertion keeps character correction until the user places the caret.
 function erase(back,byWord=false){
   const [a,b]=bounds(m.selection);
+  if(m.doc.blocks.some(block=>block.type==='table'&&block.from===a&&block.to===b))
+    return transact(patch(a,b,'\\strut{}',a));
   if(a===b){
     const ranges=wordArmed&&!byWord&&linked.wordRanges();
     if(ranges?.length){
@@ -620,6 +707,11 @@ input.onkeydown=e=>{
   const [a,b]=bounds(m.selection);
   if(editPrefix&&!['Control','Meta','Alt','Shift'].includes(key)){
     editPrefix=false;
+    const table=inside(m.doc,a).block?.type==='table';
+    const name=e.shiftKey&&table?({KeyR:'row',KeyC:'column'})[e.code]:
+      !e.shiftKey?({KeyF:'find',KeyL:'flushleft',KeyI:'center',KeyR:'flushright',KeyB:'box',
+        ...(table?{KeyX:'removeRow',KeyY:'removeColumn'}:{})})[e.code]:null;
+    if(name){e.preventDefault();return action(name);}
     if(e.code==='KeyE'){
       e.preventDefault();
       const match=layout.objects.find(c=>c.atom.type==='math'&&
@@ -635,6 +727,18 @@ input.onkeydown=e=>{
   if(mod&&!e.altKey&&e.code==='KeyE'){
     e.preventDefault();editPrefix=true;return;
   }
+  if(mod&&!e.altKey&&e.code==='KeyJ'){
+    e.preventDefault();
+    if(pending.length&&!e.shiftKey){pending.pop();paint();return;}
+    pending=[];
+    const exit=leaveEnvironment(m,e.shiftKey);
+    if(exit)transact(exit);
+    return;
+  }
+  if(mod&&!e.altKey&&e.code==='Digit6'){
+    e.preventDefault();return action(e.shiftKey?'table':'superscript');
+  }
+  if(mod&&e.shiftKey&&e.code==='Minus'){e.preventDefault();return action('subscript');}
   if(!mod&&!e.altKey&&(key==='#'||key==='$'||key==='\\')){
     e.preventDefault();
     if(key==='\\')return openCommands();
@@ -710,9 +814,10 @@ input.onkeydown=e=>{
     select({anchor:e.shiftKey?m.selection.anchor:pos,head:pos});
   }
 };
-function copy(e){
+function copiedText(){
   const [a,b]=bounds(m.selection);
-  if(a===b)return;
+  if(a===b)return '';
+  if(m.doc.blocks.some(block=>block.type==='table'&&block.from===a&&block.to===b))return m.source.slice(a,b);
   const chunks=[];
   let last;
   for(const line of layout.lines){
@@ -722,9 +827,14 @@ function copy(e){
       last=line.part;chunks.push(c.atom?m.source.slice(c.from,c.to):c.text);
     }
   }
+  return chunks.join('');
+}
+function copy(e){
+  const text=copiedText();
+  if(!text)return;
   e.preventDefault();
-  e.clipboardData.setData('text/plain',chunks.join(''));
-  if(e.type==='cut')transact(textChange(m,layout,''));
+  e.clipboardData.setData('text/plain',text);
+  if(e.type==='cut')erase(false);
 }
 input.oncut=input.oncopy=copy;
 input.onpaste=e=>{
@@ -733,10 +843,11 @@ input.onpaste=e=>{
   type(e.clipboardData.getData('text/plain'),'');
 };
 document.addEventListener('keydown',e=>{
-  if(!(e.metaKey||e.ctrlKey)||e.isComposing||formulas.paletteOpen||e.defaultPrevented)return;
+  if(!(e.metaKey||e.ctrlKey)||composing||cm?.composing||e.isComposing||e.keyCode===229||formulas.paletteOpen||e.defaultPrevented)return;
   const key=e.key.toLowerCase();
   if(math&&e.shiftKey&&key==='s')return;
-  if(key==='s'){e.preventDefault();save(e.shiftKey||project.assets.size>0);}
+  if(key==='s'){e.preventDefault();save(!desktop&&(e.shiftKey||project.assets.size>0),e.shiftKey);}
+  if(key==='n'&&desktop){e.preventDefault();action('new');}
   if(key==='o'){e.preventDefault();action('open');}
   if((key==='z'||key==='y')&&(e.target===input||cm.view.contentDOM.contains(e.target))){
     e.preventDefault();e.stopPropagation();history(e.shiftKey||key==='y');
@@ -777,13 +888,38 @@ stack.addEventListener('pointermove',e=>{
 });
 function pick(e){
   const p=pages.point(e);
-  const found=hit(layout,p.x,p.y);
-  if(layout.views&&(!found||p.y<found.line.y-3||p.y>found.line.y+found.line.height+3||
-      p.x<found.line.x-12||p.x>found.line.x+found.line.width+12))return null;
-  return found;
+  return nativeHit(layout,p.x,p.y);
 }
+const context=installContext({stack,paper,pages,pick,select,action,t,erase,formulas,focusPaper,message,
+  read:()=>({m,layout,math,active,composing}),
+  async copy(cut){
+    const model=m,revision=m.revision,selection=m.selection,text=copiedText();
+    if(!text)return;
+    await navigator.clipboard.writeText(text);
+    if(cut&&m===model&&revision===m.revision&&selection===m.selection)erase(false);
+  },
+  async paste(){
+    const model=m,revision=m.revision,selection=m.selection;
+    const text=await navigator.clipboard.readText();
+    if(m===model&&revision===m.revision&&selection===m.selection)type(text,'');
+  }
+});
+stack.addEventListener('pointerdown',e=>{
+  const field=e.target.closest('math-field');
+  if(!field||!e.altKey||e.button!==0||composing)return;
+  e.preventDefault();e.stopPropagation();
+  const from=Number(field.dataset.from);
+  formulas.finish();
+  const c=layout.objects.find(c=>c.from===from&&c.atom.type==='math');
+  if(c)select({anchor:c.from,head:c.to});
+},true);
 stack.onpointerdown=e=>{
   if(e.button!==0||e.target.closest('button,math-field,textarea'))return;
+  // Committing the previous formula can reflow the row under the pointer.
+  const target=math&&!e.altKey&&!e.shiftKey&&pick(e)?.cell?.atom;
+  if(target?.type==='math'){
+    e.preventDefault();pending=[];goal=null;return formulas.editAt(target,e);
+  }
   e.preventDefault();formulas.finish();
   pending=[];goal=null;math=false;
   const at=pick(e);
@@ -806,7 +942,7 @@ stack.onpointerdown=e=>{
   sourceOnly=false;
   const atom=at.cell?.atom;
   if(atom&&!e.shiftKey){
-    if(atom.type==='math')return formulas.edit(atom);
+    if(atom.type==='math'&&!e.altKey)return formulas.editAt(atom,e);
     select({anchor:atom.from,head:atom.to});
 
     return;
@@ -909,7 +1045,8 @@ document.ondrop=e=>{
   if(files.length===1&&files[0].type.startsWith('image/')){
     const at=pick(e);if(at)select(caret(at.pos));
     replacing=false;addPicture(files[0]);
-  }else open(files);
+  }else if(desktop)message(t('Use Open to change documents.','请通过“打开”切换文档。'));
+  else open(files);
 };
 input.onfocus=()=>requestAnimationFrame(()=>paint());
 input.onblur=()=>requestAnimationFrame(()=>paint());
@@ -917,8 +1054,23 @@ input.onblur=()=>requestAnimationFrame(()=>paint());
 // would focus the canvas stack and swallow the first formula keystroke.
 $('math').addEventListener('mousedown',event=>event.preventDefault());
 $('math').addEventListener('focusout',()=>queueMicrotask(()=>{
-  if(math&&!$('math').contains(document.activeElement)){math=false;active=null;render();}
+  if(math&&!formulas.paletteOpen&&!$('math').contains(document.activeElement)){math=false;active=null;render();}
 }));
+if(desktop){
+  window.folioLoaded=true;
+  zh=desktop.data.language.startsWith('zh');
+  document.documentElement.lang=desktop.data.language;
+  document.body.classList.add('desktop');
+  $('name').readOnly=true;
+  const engines=document.createElement('select');
+  engines.id='folio-engine';
+  engines.setAttribute('aria-label',t('Editing engine','编辑引擎'));
+  for(const [key,label] of [['xe','XeLaTeX'],['lua','LuaLaTeX'],['folio','Folio']])
+    engines.add(new Option(label,key));
+  engines.value='folio';
+  engines.onchange=()=>{const key=engines.value;engines.value='folio';if(key!=='folio')void desktop.leave(key);};
+  document.querySelector('.brand').replaceChildren(engines);
+}
 refresh=controls(action,t);
 new ResizeObserver(()=>{if(m)paint();}).observe(paper);
 // Canvas measurements persist across edits. Resolve bundled faces before
@@ -928,9 +1080,32 @@ const ready=Promise.all([...document.fonts].filter(face=>
 ).map(face=>face.load())).catch(()=>{
   message(t('A preview font could not be loaded.','预览字体加载失败。'));
 });
-Promise.all([sample(),ready]).then(([data])=>{
+Promise.all([desktop?desktop.data:sample(),ready]).then(([data])=>{
+  if(desktop){
+    // File and Blob objects from the parent realm fail instanceof checks in
+    // this document. Keep the bytes and MIME type in this realm.
+    data={...data,assets:new Map([...data.assets].map(([path,file])=>[path,new Blob([file],{type:file.type})]))};
+    mirrored=data.source;
+  }
   load(data);
-  if(innerWidth<720)mode('paper');
+  if(desktop){
+    desktop.ready({
+      finish(){
+        if(composing||cm.composing||document.querySelector('dialog[open]'))return false;
+        formulas.finish();
+        return desktop.sync(m.source);
+      },
+      close:disconnect,command:action,
+      saved(source){
+        if(source!==m.source){
+          const at=Math.min(m.selection.head,source.length);
+          transact(patch(0,m.source.length,source,at));
+        }
+        project.source=source;
+      }
+    });
+  }
+  if(desktop||innerWidth<720)mode('paper');
   if(new URLSearchParams(location.search).has('inspect')){
     window.folio={get layout(){return layout;},get model(){return m;},get scale(){return pages.scale;},
       open:load,select,action,cm:cm.view};

@@ -25,6 +25,7 @@ const icons={
   align:'M4 5H20M4 10H16M4 15H20M4 20H13'
 };
 const labels={
+  furniture:['Header & Footer','页眉和页脚'],
   more:['More formatting','更多格式'],find:['Find and replace','查找与替换'],link:['Link','链接'],unlink:['Remove link','取消链接'],
   heading4:['Heading 4','标题 4'],smallcaps:['Small caps','小型大写'],mono:['Inline code','行内代码'],
   strike:['Strikethrough','删除线'],clear:['Clear formatting','清除格式'],codeBlock:['Code block','代码块'],
@@ -70,7 +71,17 @@ export function controls(action,t){
   }
   for(const key of ['new','open'])add($('files'),key);
   for(const key of ['paper','split','source'])add($('switch'),key);
-  add($('exports'),'tex',true);add($('exports'),'zip',true).classList.add('primary');
+  const save=add($('exports'),'tex',true);
+  if(document.body.classList.contains('desktop')){
+    save.title=t('Save','保存');save.setAttribute('aria-label',save.title);
+    save.querySelector('span').textContent=save.title;
+    save.classList.add('primary');
+  }
+  const zip=add($('exports'),'zip',true);
+  if(document.body.classList.contains('desktop')){
+    zip.title=t('Export ZIP','导出 ZIP');zip.setAttribute('aria-label',zip.title);
+    zip.querySelector('span').textContent=zip.title;
+  }else zip.classList.add('primary');
   const group=()=>{const el=document.createElement('div');$('tools').append(el);return el;};
   let g=group();
   for(const k of ['undo','redo'])add(g,k);
@@ -139,6 +150,7 @@ export function controls(action,t){
     const el=row();
     for(const key of keys)add(el,key);
   }
+  add(row(),'furniture',true);
   const normal=group();
   for(const k of ['table','image','inline','display'])add(normal,k,true);
   const context=group();

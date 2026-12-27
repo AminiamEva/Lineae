@@ -56,6 +56,7 @@ import {installFloatingToolbar} from './ui/floating-toolbar.js';
 import {applyControlVariants} from './ui/components.mjs';
 import {installShortcutPriority} from './ui/shortcut-priority.mjs';
 import {installNativeTexPreview} from './ui/native-tex-preview.mjs';
+import {installDesktopFolio} from './ui/folio-desktop.mjs';
 import {visualLineEnd,columnHit,rememberLineEnd} from './editor/visual-line-end.mjs';
 import {installEnableCtex} from './ui/enable-ctex.mjs';
 import {analyzeCtexSource,hasHanDocumentText,setCtexEnabled} from '../latex/ctex-source.mjs';
@@ -1297,7 +1298,7 @@ function outdentCurrentLine(editor) {
   return true;
 }
 let backticks = null;
-let nativeTexPreview,documentStatus,startPage,sharedDocument,sharing;
+let nativeTexPreview,documentStatus,startPage,sharedDocument,sharing,desktopFolio;
 let ctexControl=null;
 function replaceTypedLigatures(view, from, to, text, defaultTransaction) {
   const { autoReplaceLigatures, ligatures } = config.value.editing;
@@ -3846,6 +3847,7 @@ function reportSaveConflict(error,name,{copy,reload,retry}){
   status.append(actions);
 }
 async function saveDocument(saveAs=false,{duringReplacement=false,copyOnly=false,automatic=false,all=false}={}) {
+  if(desktopFolio?.active&&!desktopFolio.finish())return false;
   if(replacingDocument&&!duringReplacement)return false;
   if(inlineBlockEditor && !inlineBlockEditor.apply())return false;
   if(sharing?.role==='owner' && !automatic && !saveAs && !copyOnly && document.body.dataset.collaboration==='connected'){
@@ -9453,6 +9455,36 @@ if(desktopEngineToggle()){
   load(DEFAULT_DOCUMENT_SOURCE,false);
   useBlankDocumentSource();
   nativeTexPreview.documentModeChanged?.();
+  desktopFolio=installDesktopFolio({
+    preview:nativeTexPreview,source:sourceView,setSourceMode,t,report:reportFileError,
+    async getDocument(){
+      if(sharedDocument||projectFileKind==='bib'||projectExplorer?.previewKind)
+        throw Error(t('请打开本地 TeX 文档。','Open a local TeX document.'));
+      const generation=documentGeneration,project=projectExplorer?.model,id=project?.activeFileId;
+      const source=sourceView.value;
+      const current=()=>generation===documentGeneration&&project===projectExplorer?.model&&id===project?.activeFileId;
+      const snapshot=project?await nativeProjectSnapshot(project,{useModelAssets:true,entryFileId:id}):
+        await nativeAttachedSnapshot(source,projectAssets(),{filename,engine:'lualatex'});
+      const assets=new Map(projectAssets());
+      for(const {path,bytes} of snapshot.files??[]){
+        if(path!==snapshot.mainFile&&!assets.has(path))assets.set(path,new Blob([new Uint8Array(bytes)]));
+      }
+      return {name:filename.split('/').at(-1),filename:()=>filename.split('/').at(-1),path:snapshot.mainFile,source,assets,current,
+        language:getLanguage(),project:!!project};
+    },
+    changed(){
+      syncPending=true;
+      if(projectExplorer?.active)projectExplorer.changed();
+      documentStatus?.schedule();scheduleDesktopTitle();
+    },
+    asset:async(file,path)=>{
+      if(projectExplorer?.active)return persistProjectImage(file);
+      rememberAsset(path,file);
+      return path;
+    },
+    save:as=>saveDocument(as),
+    replace:action=>action==='open'?requestOpenDocument():newDocument(),
+  });
 }
 if(window.lineaeDesktop){
   const desktop=window.lineaeDesktop;
@@ -9486,12 +9518,18 @@ if(window.lineaeDesktop){
   };
   const reportDesktopError=reportFileError;
   function leaveDesktop(quit){
+    if(desktopFolio?.active&&!desktopFolio.finish())return Promise.resolve(false);
     return withDocumentReplacement(async()=>{
       if(!await approveDocumentReplacement())return;
       if(quit)await desktop.quitApp();else await desktop.closeWindow();
     });
   }
   desktop.onMenuAction(action=>{
+    if(desktopFolio?.active&&!action.startsWith('window-')&&!['close-window','quit'].includes(action)){
+      if(['undo','redo','find','save','save-as','open','new'].includes(action))desktopFolio.command(action);
+      else if(Object.hasOwn(nativeActions,action))desktopFolio.leave().then(ok=>ok&&nativeActions[action]()).catch(reportDesktopError);
+      return;
+    }
     if(startPage?.busy&&!['close-window','quit'].includes(action))return;
     if(startPage?.open&&!['new','new-project','open','open-project','settings','close-window','quit'].includes(action))return;
     if(Object.hasOwn(nativeActions,action))Promise.resolve().then(nativeActions[action]).catch(reportDesktopError);
@@ -9502,6 +9540,7 @@ if(window.lineaeDesktop){
   let openingFromFinder=false;
   async function openFinderDocuments(){
     if(openingFromFinder)return;
+    if(desktopFolio?.active&&!await desktopFolio.leave())return;
     openingFromFinder=true;
     try{
       for(let selected; (selected=await desktop.takeFinderDocument());){

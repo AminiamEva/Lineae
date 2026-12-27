@@ -1,3 +1,4 @@
+import {leaveEnvironment,clearEmptyScripts} from '../src/editor/math-navigation.mjs';
 import {readDelimiterPair} from '../src/editor/delimiter-input.js';
 import {wrapMathWithDelimiters} from '../latex/delimiters.mjs';
 import {mathFontStyles} from '../src/editor/math-formatting.js';
@@ -243,8 +244,12 @@ export function mathKey(entry,event,{run,open,exit,promote}){
   if((event.ctrlKey||event.metaKey)&&!event.altKey){
     if(event.code==='KeyE'){entry.prefix=true;return true;}
     if(event.code==='KeyJ'){
-      if(!event.shiftKey&&model.at(field.position)?.parent!==model.root)field.executeCommand('moveAfterParent');
-      else exit('after');
+      if(event.shiftKey)exit('after');
+      else{
+        entry.leavingStructure=true;
+        try{if(leaveEnvironment(field))clearEmptyScripts(field,false,entry.authoredSlots);}
+        finally{entry.leavingStructure=false;}
+      }
       return true;
     }
   }

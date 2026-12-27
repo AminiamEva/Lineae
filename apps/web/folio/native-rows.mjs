@@ -38,7 +38,9 @@ function projection(source,block,part=block){
   for(const run of part.runs){
     if(run.type==='raw'&&/^\\(?:newpage|clearpage|pagebreak|noindent)$/.test(source.slice(run.from,run.to)))continue;
     if(run.type!=='text'&&run.type!=='math'){entry.text=null;return entry;}
-    const text=run.type==='text'?run.text:object;
+    // The built-in logos use raised/lowered capital glyphs. Their source
+    // command remains a single unit with no editable interior.
+    const text=run.type==='math'?object:run.atomic?run.text.toUpperCase():run.text;
     if(run.type==='math')entry.inlineMath=true;
     entry.runs.push({run,start:entry.text.length,end:entry.text.length+text.length});
     entry.text+=text;
@@ -88,6 +90,8 @@ function prose(paragraph,pages){
       const left=x*w,right=end.row===row?end.x*w:left;
       if(right<left||!Number.isFinite(right))return [];
       while(runs[index]?.end<=offset)index++;
+      const atomic=runs[index]?.run.atomic&&/\S/.test(runs[index].run.text);
+      if(atomic&&at<runs[index].end)continue;
       const segment=text.slice(offset,at);
       if(end.row!==row&&!/^\s+$/.test(segment))return [];
       // Keep adjacent TeX glue outside the exact math box. Ligatures
@@ -106,7 +110,7 @@ function prose(paragraph,pages){
         const {run,start}=item;
         const absolute=i=>run.type==='math'?(i===start?run.from:run.to):run.offsets?.[i-start]??run.from+i-start;
         append(line,absolute(a),absolute(b),left+(edge-left)*n/count,left+(edge-left)*(n+1)/count,
-          run.type==='math'?'':text.slice(a,b),run.type==='math'?run:null);
+          run.type==='math'?'':atomic?run.text:text.slice(a,b),run.type==='math'?run:null);
         if(n+1<count)line.stops.at(-1).estimated=true;
       }
     }
@@ -227,43 +231,78 @@ function table(source,block,place,record){
   let formula=0;
   for(const group of parts){
     const cells=[],levels=new Set(),fallback=new Set();
+    let right=-Infinity,firstBase=Infinity;
     for(const entry of group){
       if(!entry.text)continue;
-      const stops=new Map();
-      for(let i=0;i<=entry.text.length;i++){
-        const stop=paragraph.stops.get(entry.offset+i);
-        if(!stop)continue;
-        stops.set(i,stop);
-        if(entry.text[i]===object){
-          const y=mathLevels[formula++];
-          if(y!=null)fallback.add(y);
-        }else if(i<entry.text.length&&!/\s/.test(entry.text[i]))levels.add(stop.y*px(dl.page_height));
+      const {part}=entry;
+      const breaks=part.stacked?entry.runs.filter(item=>item.run.text==='\n'):[];
+      const column=[];
+      let start=0;
+      for(const separator of [...breaks,null]){
+        const end=separator?.start??entry.text.length;
+        const stops=new Map(),textY=new Set(),mathY=new Set();
+        for(let i=start;i<=end;i++){
+          const stop=paragraph.stops.get(entry.offset+i);
+          if(!stop)continue;
+          stops.set(i,stop);
+          if(entry.text[i]===object){
+            const y=mathLevels[formula++];
+            if(y!=null)mathY.add(y);
+          }else if(i<end&&!/\s/.test(entry.text[i]))textY.add(stop.y*px(dl.page_height));
+        }
+        const [cell]=prose({entry,rows:[row],stops},pages);
+        if(!cell||cell.from==null)return [];
+        cell.x=cell.stops[0].x;
+        cell.width=cell.stops.at(-1).x-cell.x;
+        if(right>cell.x)return [];
+        if(part.stacked){
+          // A stack sits on its last baseline. A strut with no printed
+          // glyph cannot establish that baseline: keep the local draft.
+          const ys=textY.size?textY:mathY;
+          if(ys.size!==1)return [];
+          const [baseline]=ys;
+          if(column.length&&baseline<=column.at(-1).base)return [];
+          cell.base=baseline;
+          firstBase=Math.min(firstBase,baseline);
+          if(separator){
+            const edge=cell.stops.at(-1).x;
+            append(cell,separator.run.from,separator.run.to,edge,edge,'\n');
+            start=separator.end;
+          }
+        }
+        column.push(cell);
+        if(!separator){
+          for(const y of textY)levels.add(y);
+          for(const y of mathY)fallback.add(y);
+        }
       }
-      const [cell]=prose({entry,rows:[row],stops},pages);
-      if(!cell||cell.from==null)return [];
-      cell.x=cell.stops[0].x;
-      cell.width=cell.stops.at(-1).x-cell.x;
-      if(cells.length&&cells.at(-1).x+cells.at(-1).width>cell.x)return [];
-      cells.push(cell);
+      right=Math.max(...column.map(c=>c.x+c.width));
+      cells.push(...column);
     }
     const measured=levels.size?levels:fallback;
     if(measured.size!==1)return [];
-    const base=[...measured][0];
-    if(rows.length&&base<=rows.at(-1).base)return [];
-    rows.push({base,cells});
+    const [base]=measured;
+    firstBase=Math.min(firstBase,base);
+    if(rows.length&&firstBase<=rows.at(-1).base)return [];
+    rows.push({base,firstBase,cells});
   }
-  fillBlankCells(block,rows,page,line,dx);
+  if(!parts.some(row=>row.some(entry=>entry.part.stacked)))fillBlankCells(block,rows,page,line,dx);
   // The outer box supplies the vertical extent. Interior hit boundaries
   // follow the measured baselines instead of a predicted font size.
   const top=px(line.y+dy-line.h),bottom=px(line.y+dy+line.d);
-  const leading=rows.length>1?rows[1].base-rows[0].base:bottom-top;
-  const first=rows[0].base-top;
-  for(const [index,{base,cells}] of rows.entries()){
-    const y=index===0?top:base-Math.min(leading,first);
-    const end=index+1===rows.length?bottom:rows[index+1].base-Math.min(leading,first);
+  const leading=rows.length>1?rows[1].firstBase-rows[0].base:bottom-top;
+  const ascent=Math.min(leading,rows[0].firstBase-top);
+  for(const [index,{base,cells,firstBase}] of rows.entries()){
+    const y=index===0?top:firstBase-ascent;
+    const end=index+1===rows.length?bottom:rows[index+1].firstBase-ascent;
     if(!(y<=base&&base<=end))return [];
-    for(const cell of cells){
-      const box={base,y,height:end-y,ascent:base-y};
+    for(const [i,cell] of cells.entries()){
+      const previous=cells[i-1],next=cells[i+1];
+      const baseline=cell.part.stacked?cell.base:base;
+      const a=previous?.part===cell.part?baseline-ascent:y;
+      const b=next?.part===cell.part?next.base-ascent:end;
+      if(!(a<=baseline&&baseline<=b))return [];
+      const box={base:baseline,y:a,height:b-a,ascent:baseline-a};
       Object.assign(cell,box);
       for(const c of cell.cells)Object.assign(c,box);
     }
@@ -366,6 +405,42 @@ function placed(source,blocks,place,pages,warm){
   return result;
 }
 
+// graphicx emits glyph positions before applying the PDF matrix. Keep the
+// display list intact for painting; use its scaled positions for editing.
+// Only a closed, axis-aligned run of literal glyphs has monotonic carets.
+function scaleText(line){
+  if(!line.items.some(it=>it[0]==='M')||line.items.some(it=>it[0]==='i'))return line;
+  const items=[];
+  let saved=false,scale;
+  for(const item of line.items){
+    if(item[0]==='M'){
+      const [,op,x,y,values]=item;
+      if(op==='save'&&!saved)saved=true;
+      else if(op==='restore'&&saved&&scale){saved=false;scale=null;}
+      else if(op==='set'&&saved&&!scale&&typeof values==='string'){
+        const v=values.trim().split(/\s+/).map(Number);
+        const [a,b,c,d]=v;
+        if(v.length!==4||![...v,x,y].every(Number.isFinite)||b||c||a<=0||d<=0)return;
+        scale={a,d,x,y};
+      }else return;
+    }else if(scale){
+      if(item[0]!=='g')return;
+      const {a,d,x,y}=scale,g=item.slice();
+      g[4]=x+(g[4]-x)*a;g[5]=y+(g[5]-y)*d;g[6]*=a;
+      items.push(g);
+    }else items.push(item);
+  }
+  if(!saved)return {...line,items};
+}
+function scaledPages(pages){
+  const result=new Map();
+  for(const [number,page] of pages){
+    const lines=page.dl.lines.map(line=>scaleText(line)??{...line,items:[]});
+    result.set(number,{...page,dl:{...page.dl,lines}});
+  }
+  return result;
+}
+
 // Accept either the session's assembled page map, or a complete sequence
 // of rtex deltas. Coordinates are page-local CSS px, page numbers 1-based.
 export function nativeRows(input){
@@ -390,6 +465,7 @@ export function nativeRows(input){
     if(!changes)return [];
     warm={update:warm,pages:changes};
   }
+  if(source.includes('\\resizebox'))pages=scaledPages(pages);
   const groups=owners(source,doc.blocks,Array.isArray(spans)?spans:spans?.[path]??[]);
   const rows=[],seen=new Set(),duplicates=new Set();
   for(const {par_id} of layout.placements??[]){
