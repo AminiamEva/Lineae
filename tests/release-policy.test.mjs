@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {parse} from 'yaml';
 import {macosReleasePlan,releasePlan} from '../apps/desktop/scripts/validate-release.mjs';
-import {selectFromEvent} from '../scripts/ci/changes.mjs';
+import {classify,selectFromEvent} from '../scripts/ci/changes.mjs';
 import {checkGate} from '../scripts/ci/gate.mjs';
 const workflow=name=>parse(readFileSync('.github/workflows/'+name+'.yml','utf8'));
 const versions={desktop:'0.2.0',tauri:'0.2.0',cargo:'0.2.0',lock:'0.2.0'};
@@ -51,7 +51,8 @@ test('a new main push includes changes from a cancelled predecessor',()=>{
  const select=load=>selectFromEvent({before,after:head},'push',git,'refs/heads/main',load);
  const result=select(()=>[head,unrelated,old,verified]);
  assert.equal(result.comparisonBase,verified);
- assert.ok(result.web&&result.native&&result.desktop&&result.donate&&result.pages&&result.preview);
+ assert.ok(result.web&&result.native&&result.windows&&result.donate&&result.pages);
+ assert.equal(result.desktop,false);
  assert.equal(select(()=>[unrelated,old]).full,true);
  assert.equal(select(()=>{throw Error('Actions API unavailable');}).full,true);
 });
@@ -66,7 +67,39 @@ test('a verified predecessor still allows a donation-only run',()=>{
  assert.equal(result.comparisonBase,before);
  assert.ok(result.donate&&result.pages);
  assert.equal(result.native,false);
- assert.equal(result.preview,false);
+ assert.equal(result.desktop,false);
+});
+
+test('ordinary PRs and main edits keep browser and native checks without installers',()=>{
+ for(const path of ['apps/web/src/main.js','tests/editor.cjs','scripts/ci/gate.mjs']){
+   for(const main of [false,true]){
+     const run=classify([path],{main});
+     assert.ok(run.windows&&run.native&&run.web,path);
+     assert.equal(run.desktop,false,path);
+   }
+ }
+ for(const path of ['apps/desktop/src-tauri/src/lib.rs','package-lock.json',
+   'scripts/install-mathlive.mjs','.github/workflows/desktop-ci.yml']){
+   assert.equal(classify([path]).desktop,false,path);
+   assert.equal(classify(['apps/web/pages.css',path],{main:true}).desktop,true,path);
+ }
+ assert.equal(selectFromEvent({},'pull_request',()=>{}).desktop,false);
+ const fallback=path=>selectFromEvent({before:'a'.repeat(40),after:'b'.repeat(40)},'push',
+   args=>args[0]==='diff'?path+'\0':'','refs/heads/main',()=>{throw Error('run history unavailable');});
+ assert.equal(fallback('apps/web/src/main.js').desktop,false);
+ assert.equal(fallback('apps/desktop/src-tauri/Cargo.toml').desktop,true);
+ assert.equal(selectFromEvent({},'workflow_dispatch',()=>{}).desktop,true);
+ const delivery=workflow('macos-release');
+ assert.equal(delivery.jobs.windows.uses,'./.github/workflows/web-ci.yml');
+ assert.deepEqual(delivery.jobs.windows.with,{windows:true,linux:false});
+ assert.equal(delivery.jobs.windows.if,"needs.changes.outputs.windows == 'true'");
+ for(const job of ['desktop','build']){
+   assert.equal(delivery.jobs[job].if,"needs.changes.outputs.desktop == 'true'");
+   assert.ok(delivery.jobs.gate.needs.includes(job));
+ }
+ const gate=JSON.parse(delivery.jobs.gate.steps.at(-1).env.CI_REQUIREMENTS);
+ assert.equal(gate.windows,'${{ needs.changes.outputs.windows }}');
+ assert.equal(gate.desktop,'${{ needs.changes.outputs.desktop }}');
 });
 
 test('formal tag publication requires the gate, including native validation',()=>{
