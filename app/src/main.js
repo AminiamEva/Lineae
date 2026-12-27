@@ -194,6 +194,10 @@
   var lang = document.documentElement.dataset.initialLanguage;
   if (!Object.hasOwn(I18N, lang)) lang = "en";
 
+  var screenshots = Array.from(document.querySelectorAll("img[data-screenshot-en]"), function (image) {
+    return { image: image, chinese: image.dataset.screenshotZh || image.getAttribute("src"), english: image.dataset.screenshotEn };
+  });
+
   function applyLang(l) {
     lang = l;
     document.documentElement.lang = l === "zh" ? "zh-CN" : l;
@@ -207,6 +211,10 @@
         if (field in element) element[field] = text;
         else element.setAttribute(field, text);
       });
+    });
+    screenshots.forEach(function (screenshot) {
+      var source = l === "zh" ? screenshot.chinese : screenshot.english;
+      if (screenshot.image.getAttribute("src") !== source) screenshot.image.src = source;
     });
     languageButtons.forEach(function (button) {
       button.hidden = !Object.hasOwn(I18N, button.dataset.language);
