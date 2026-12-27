@@ -12,7 +12,7 @@ import { specializedClassProfile } from './specialized-classes.mjs';
 
 const STOCK_FOOTNOTE_SKIP = {10:9,11:10,12:10.8};
 
-function cssPoints(texPoints) {
+export function cssPoints(texPoints) {
   return `${(texPoints * TEX_POINT_SCALE).toFixed(4)}pt`;
 }
 
@@ -534,7 +534,7 @@ const TEXT_SIZES = {
   10: { normal: 10, baseline: 12, indent: 15, large: 12, largeBaseline: 14, Large: 14.4, LargeBaseline: 18, LARGE: 17.28, LARGEBaseline: 22, huge: 20.74, hugeBaseline: 25, Huge: 24.88, HugeBaseline: 30 },
   11: { normal: 10.95, baseline: 13.6, indent: 17, large: 12, largeBaseline: 14, Large: 14.4, LargeBaseline: 18, LARGE: 17.28, LARGEBaseline: 22, huge: 20.74, hugeBaseline: 25, Huge: 24.88, HugeBaseline: 30 },
   12: { normal: 12, baseline: 14.5, indent: 18, large: 14.4, largeBaseline: 18, Large: 17.28, LargeBaseline: 22, LARGE: 20.74, LARGEBaseline: 25, huge: 24.88, hugeBaseline: 30, Huge: 24.88, HugeBaseline: 30 },
-  14: { normal: 14.4, baseline: 17, indent: 21.6, large: 17.28, largeBaseline: 22, Large: 20.74, LargeBaseline: 25, LARGE: 25, LARGEBaseline: 30, huge: 29.86, hugeBaseline: 35, Huge: 35.83, HugeBaseline: 40 },
+  14: { normal: 14.4, baseline: 17, indent: 21.6, large: 17.28, largeBaseline: 22, Large: 20.74, LargeBaseline: 25, LARGE: 24.88, LARGEBaseline: 30, huge: 29.86, hugeBaseline: 35, Huge: 35.83, HugeBaseline: 40 },
   17: { normal: 17.28, baseline: 22, indent: 25.92, large: 20.74, largeBaseline: 25, Large: 24.88, LargeBaseline: 30, LARGE: 29.86, LARGEBaseline: 35, huge: 35.83, hugeBaseline: 41, Huge: 42.99, HugeBaseline: 52 },
   20: { normal: 20.74, baseline: 25, indent: 31.11, large: 24.88, largeBaseline: 30, Large: 29.86, LargeBaseline: 35, LARGE: 35.83, LARGEBaseline: 41, huge: 42.99, hugeBaseline: 52, Huge: 51.59, HugeBaseline: 63 },
 };
@@ -1520,7 +1520,7 @@ function displayMathLayout(classGroup, classSize, metrics, options, twocolumn) {
 // class/size keeps the display fallback, and geometry.sty (or a runtime
 // \geometry) owns the text block. Everything else (macro preamble, packages,
 // language options) is opaque to this context and stays in Source.
-const FRAME_CLASSES = new Set(['article', 'report', 'book', 'minimal', 'extarticle', 'extbook',
+const FRAME_CLASSES = new Set(['article', 'report', 'book', 'ctexart', 'ctexrep', 'ctexbook', 'minimal', 'extarticle', 'extbook',
   'scrartcl', 'scrreprt', 'scrbook', 'scrguide', 'memoir', 'scrlttr2',
   'artikel3', 'mwrep', 'tufte-book', 'tufte-handout', 'amsart', 'amsbook', 'amsproc',
   'beamer', 'ieeetran', 'elsarticle', 'europasscv', 'moderncv', 'revtex4-1', 'letter',
@@ -1587,6 +1587,24 @@ const AMS_BASELINE_TABLES = {
   12: [10, 11, 12, 13, 14, 17, 20, 24, 30, 30],
 };
 
+// extsizes has separate small-size steps. The remaining steps already
+// live in the class metrics used for headings and paragraph layout.
+const EXT_SMALL_STEPS={
+  8:[[5,6],[5,6],[6,7],[7,8]],
+  9:[[5,6],[6,7],[7,8],[8,9]],
+  14:[[6,7],[8,9.5],[10,12],[12,14]],
+  17:[[8,9],[10,11],[12,14],[14.4,17]],
+  20:[[10,11],[12,14],[14.4,17],[17.28,22]],
+};
+function extendedSizes(size,column){
+  const metrics=TEXT_SIZES[size];
+  return Object.fromEntries(SIZE_NAMES.map((name,index)=>{
+    const step=index<4?EXT_SMALL_STEPS[size][index]:name==='normalsize'
+      ?[metrics.normal,metrics.baseline]:[metrics[name],metrics[name+'Baseline']];
+    return [name,step[column]];
+  }));
+}
+
 export function namedFontSizes(preamble = '') {
   const options = (/\\documentclass(?:\[([^\]]*)\])?/.exec(preamble)?.[1] ?? '')
     .split(',').map(option => option.trim());
@@ -1599,6 +1617,7 @@ export function namedFontSizes(preamble = '') {
   }).filter(size => size !== null && CLASS_SIZE_TABLES[size] != null).at(-1) ?? null;
   const explicitSize = ams
     ? [10, 11, 12, 8, 9].filter(size => options.includes(size + 'pt')).at(-1) ?? null
+    : CLASS_GROUPS[rawClass]==='ext'?CLASS_SIZES.ext.findLast(n=>options.includes(n+'pt'))
     : koma ? komaSize
       : options.includes('12pt') ? 12 : options.includes('11pt') ? 11 : options.includes('10pt') ? 10 : null;
   const defaultSize = koma ? 11 : 10;
@@ -1606,10 +1625,11 @@ export function namedFontSizes(preamble = '') {
   const zihao = chinese.scheme === 'chinese' ? String(chinese.zihao) : null;
   const ctexTable = zihao && (chinese.zihaoExplicit ? CTEX_SIZE_TABLES[zihao]
     : explicitSize === null ? CTEX_SIZE_TABLES['5'] : null);
-  const base = ams
+  const extended=CLASS_GROUPS[rawClass]==='ext'&&EXT_SMALL_STEPS[explicitSize];
+  const base = extended?extendedSizes(explicitSize,0):ams
     ? Object.fromEntries(SIZE_NAMES.map((name, index) => [name, AMS_SIZE_TABLES[explicitSize ?? 10][index]]))
     : CLASS_SIZE_TABLES[explicitSize ?? defaultSize];
-  const baselineTable = ams
+  const baselineTable = extended?extendedSizes(explicitSize,1):ams
     ? Object.fromEntries(SIZE_NAMES.map((name, index) => [name, AMS_BASELINE_TABLES[explicitSize ?? 10][index]]))
     : CLASS_BASELINE_TABLES[explicitSize ?? defaultSize];
   // ctex sets \linespread{1.3} in the chinese scheme; an explicit preamble
@@ -1649,8 +1669,13 @@ export function namedTableFontMetrics(preamble, classSize) {
     11: { small: 12, footnotesize: 11, scriptsize: 9.5 },
     12: { small: 13.6, footnotesize: 12, scriptsize: 9.5 },
   }[classSize];
-  if (!baselines) return {};
   const sizes = namedFontSizes(preamble);
+  if (!baselines) {
+    if(!EXT_SMALL_STEPS[classSize]||!/^ext(article|book)$/.test(classDeclaration(preamble).rawClassName))return {};
+    return Object.fromEntries(['small','footnotesize','scriptsize'].map(name=>[name,{
+      size:cssPoints(sizes[name]),lineHeight:cssPoints(sizes.baselines[name]),opticalSize:Math.max(7,Math.min(10,Math.round(sizes[name]))),
+    }]));
+  }
   const chinese = resolveChineseProfile({preamble}).scheme === 'chinese';
   const spacing = lineSpacingDeclarations(preamble, {
     classSize,
@@ -1768,7 +1793,7 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
       size = zihaoSize;
       baseline = size * 1.2 * linespread;
     } else if (zihaoFalse || classSize !== null) {
-      size = effectiveClassSize;
+      size = metrics.normal;
       baseline = standardBaseline * linespread;
     } else {
       size = ZIHAO_TEX[5];
@@ -1810,9 +1835,14 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const headings = classGroup && classGroup !== 'minimal' && !letter
     ? headingParameters(baseClassName, metrics, komaText) : null;
   const titleStyles=classLayout&&headings?xeHeadingStyles(preamble,headings,metrics):null;
+  // ctex's small-four setting loads the 12pt base class before redefining
+  // the named fonts. The paper is calculated with those class registers.
+  const stockSize=/^ctex(?:art|rep|book)$/.test(rawClassName)&&zihaoSize===ZIHAO_TEX['-4']?12:effectiveClassSize;
   const pageLayout = specialized ? { ...specialized.pageLayout, authoritative: classSizeAuthoritative }
-    : classPageLayout(baseClassName, effectiveClassSize, metrics, options, classSizeAuthoritative, stockOptions,twocolumn);
-  const geometryClass=specialized ? null : classPageMetrics(baseClassName,effectiveClassSize);
+    : classPageLayout(baseClassName, stockSize, stockSize===effectiveClassSize?metrics:TEXT_SIZES[stockSize], options, classSizeAuthoritative, stockOptions,twocolumn);
+  const geometryClass=specialized ? null : classGroup==='ams'
+    ? {headHeight:8,headSep:14,footSkip:baseClassName==='amsbook'?18:12,topSkip:effectiveClassSize}
+    : classPageMetrics(baseClassName,stockSize);
   // KOMA, letter, memoir, NTG, mw and tufte classes own their page furniture;
   // geometry.sty inherits it instead of the standard-class stock registers.
   const ownsPage = ['koma','letter','memoir','ntg','mw','tufte'].includes(classGroup);
@@ -1849,15 +1879,17 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
           footSkip:pt(ownedRegisters.footSkip),topSkip:effectiveClassSize,
           marginparWidth:pt(ownedRegisters.marginparwidth),marginparSep:pt(ownedRegisters.marginparsep)}
         : specialized ? specialized.geometry : geometryClass),
-      ...classFurniture,baseline,classSize:effectiveClassSize});
+      ...classFurniture,baseline,classSize:effectiveClassSize,
+      em:size,ex:fonts.source.serif?undefined:size*.431});
   if(geometry&&!geometry.diagnostics.length){
     Object.assign(pageLayout,{
       paper:geometry.paper,orientation:geometry.orientation,twoside:geometry.twoside,
+      twocolumn:geometry.twocolumn??pageLayout.twocolumn,
       paperWidth:pt(geometry.paperWidth),paperHeight:pt(geometry.paperHeight),
       textWidth:pt(geometry.textWidth),textHeight:pt(geometry.textHeight),
       leftMargin:pt(geometry.left),rightMargin:pt(geometry.right),topMargin:pt(geometry.top),
       columnSep:pt(geometry.columnSep),
-      columnWidth:pt(pageLayout.twocolumn?(geometry.textWidth-geometry.columnSep)/2:geometry.textWidth),
+      columnWidth:pt((geometry.twocolumn??pageLayout.twocolumn)?(geometry.textWidth-geometry.columnSep)/2:geometry.textWidth),
       footSkip:pt(geometry.footSkip),
       ...(Number.isFinite(geometry.marginparWidth)&&{marginparWidth:pt(geometry.marginparWidth)}),
       ...(Number.isFinite(geometry.marginparSep)&&{marginparSep:pt(geometry.marginparSep)}),

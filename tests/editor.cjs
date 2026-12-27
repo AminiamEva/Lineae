@@ -371,10 +371,13 @@ async function verifySelectionGeometry(page, paper, importSource) {
       'The formula highlight animates as the drag crosses it');
 
     await page.evaluate(() => { window.lineaeMotionFrames.length = 0; });
-    await page.mouse.click(start.x, start.y);
+    // Collapse at the opposite endpoint. Three presses at the same point
+    // within ProseMirror's click interval select a paragraph before dragging.
+    await page.mouse.click(end.x, end.y);
     await settle();
     assert.equal(await page.evaluate(() => window.lineaeMotionFrames.some(frame =>
       frame.id === 'lineae-selection-glide')), false, 'No exiting highlight when native selection resumes');
+    await page.mouse.move(start.x, start.y);
     await page.mouse.down();
     await page.mouse.move(start.x + 30, start.y, {steps: 5});
     await page.mouse.move(start.x + 12, start.y, {steps: 3});

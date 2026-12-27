@@ -297,6 +297,10 @@ surface.
   later uniform margin replaces earlier side-specific values in both engines.
   Literal page length assignments after the final geometry setup determine the
   text dimensions and the position of body and footer relative to the header.
+  With literal `geometry` options, calculate the type area in layout
+  coordinates, reserve binding and marginal notes, then place it on the
+  physical sheet. A column setting supplied by the package takes precedence
+  over the class option. Changing it edits that setting in place.
   For `fullpage`, resolve class flags, forwarded options before the first
   load and explicit flags in order. The inspector and the page share the
   same text rectangle for stock classes, including the space reserved for
@@ -401,6 +405,11 @@ including inside a booktabs float. Its baseline follows the row and it has
 no outer figure margins. Intrinsic-size or unsupported cells retain the
 source fallback. In single-column ctexart with adjacent movable figures
 and tables the float planner keeps the measured heading and display skips.
+The standard amsthm heading contributes flexible space to its first line.
+Equation tags stay upright in italic text. In the measured Lua CJK profile,
+ties retain shrinkable interword glue and the final ideograph carries the
+LuaTeX-ja widow penalty. The mixed article in report-pagination-browser
+therefore places its table on page 2 in Lua and page 3 in Xe.
 
 ### 5.1 Creation and structure
 

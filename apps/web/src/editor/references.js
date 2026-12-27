@@ -989,6 +989,8 @@ export const Ref = Node.create({
         dom.dataset.refView = node.attrs.key;
         dom.dataset.referenceStarred=String(Boolean(node.attrs.starred));
         const command=referenceCommand(node.attrs);
+        // amsmath sets equation tags upright, including in italic theorems.
+        dom.style.fontStyle=command==='eqref'?'normal':'';
         if(['href','url','hyperref','hyperlink','hypertarget'].includes(command)){
           const display=node.attrs.display??node.attrs.key??'';
           const destination=node.attrs.target??'';

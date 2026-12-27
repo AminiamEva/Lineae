@@ -5,9 +5,12 @@ import { getTypesettingProfile } from '../apps/web/src/typesetting/engine-profil
 
 const css = value => `${(value * 72 / 72.27).toFixed(4)}pt`;
 
-test('六类文档的局部行盒上下文取类参数', () => {
+test('标准类、扩展类和中文文档的局部行盒上下文取类参数', () => {
   for (const source of [
     '\\documentclass{article}',
+    '\\documentclass{ctexart}',
+    '\\documentclass[zihao=-4]{ctexrep}',
+    '\\documentclass[11pt]{ctexbook}',
     '\\documentclass[a4paper,12pt]{report}',
     '\\documentclass[12pt]{book}',
     '\\documentclass{minimal}',
@@ -45,7 +48,6 @@ test('几何包、未知类与非权威字号落到展示回退', () => {
     '\\documentclass{article}\n\\usepackage[margin=1in]{geometry}',
     '\\documentclass{article}\n\\usepackage{geometry}\n\\geometry{margin=2cm}',
     '\\documentclass{article}\n\\usepackage{fontspec}\n\\geometry{a4paper}',
-    '\\documentclass{ctexart}',
     '\\documentclass[9pt]{article}',
     '\\begin{document}',
   ]) {

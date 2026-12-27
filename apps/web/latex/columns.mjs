@@ -1,3 +1,5 @@
+import {geometryColumnOption} from './geometry.mjs';
+
 // Byte-preserving reads and edits of the class onecolumn/twocolumn options.
 // Keep every unrelated option in its original order and whitespace.
 import {staticCommands,skipTrivia,groupEnd} from './source-structure.mjs';
@@ -48,6 +50,8 @@ function layoutSpans(raw) {
   return optionSpans(raw).filter(span => span.text === 'twocolumn' || span.text === 'onecolumn');
 }
 export function readGlobalColumns(preamble = '', engine) {
+  const override=geometryColumnOption(preamble);
+  if(override)return override.count;
   const match = classMatch(preamble);
   const spans = layoutSpans(match?.options ?? '');
   const standard = (engine==='xelatex'||engine==='lualatex') &&
@@ -58,6 +62,11 @@ export function writeGlobalColumns(preamble = '', count = 1, engine) {
   const source = String(preamble ?? '');
   const columns = Number(count) === 2 ? 2 : 1;
   if (readGlobalColumns(source,engine) === columns) return source;
+  const override=geometryColumnOption(source);
+  if(override){
+    const prefix=override.keyword==='twocolumn'?'one':'two';
+    return source.slice(0,override.at)+prefix+source.slice(override.at+3);
+  }
   const match = classMatch(source);
   if (!match) return source;
   const raw=match.options??'';
