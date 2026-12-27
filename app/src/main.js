@@ -467,8 +467,10 @@
 
     carousel.querySelectorAll("[data-carousel]").forEach(function (button) {
       button.addEventListener("click", function () {
-        carouselTrack.scrollBy({
-          top: (button === next ? 1 : -1) * carouselTrack.clientHeight,
+        var height = carouselTrack.firstElementChild.getBoundingClientRect().height;
+        var index = Math.round(carouselTrack.scrollTop / height);
+        carouselTrack.scrollTo({
+          top: (index + (button === next ? 1 : -1)) * height,
           behavior: reducedMotion ? "auto" : "smooth",
         });
       });

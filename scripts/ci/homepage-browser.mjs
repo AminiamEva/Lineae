@@ -37,15 +37,21 @@ async function verifyHomepage(page) {
   const next = page.locator('.carousel-arrow.next');
   assert.ok(await prev.isDisabled());
   const count = await page.locator('.carousel-slide').count();
+  const waitForSlide = index => page.waitForFunction(target => {
+    const track = document.querySelector('.carousel-track');
+    const top = track.getBoundingClientRect().top + track.clientTop;
+    return Math.abs(track.children[target].getBoundingClientRect().top - top) < 1;
+  }, index);
   for (let i = 1; i < count; i++) {
     await next.click();
-    await page.waitForFunction(index => {
-      const track = document.querySelector('.carousel-track');
-      return Math.abs(track.scrollTop - index * track.clientHeight) < 1;
-    }, i);
+    await waitForSlide(i);
   }
   await page.waitForSelector('.carousel-arrow.next:disabled');
-  await prev.click();
+  for (let i = count - 2; i >= 0; i--) {
+    await prev.click();
+    await waitForSlide(i);
+  }
+  await page.waitForSelector('.carousel-arrow.prev:disabled');
   await page.waitForSelector('.carousel-arrow.next:enabled');
   await page.setViewportSize({ width: 320, height: 800 });
   await page.reload();
