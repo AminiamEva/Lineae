@@ -440,6 +440,14 @@ function controlSequence(source, index) {
   return match ? {value: match[0], end: index + match[0].length} : null;
 }
 
+function copiedCommand(source,index,primitive){
+  const start=skipTrivia(source,index);
+  const group=!primitive&&braced(source,start);
+  if(!group)return controlSequence(source,start);
+  const value=group.value.trim();
+  return controlSequence(value,0)?.end===value.length?{value,end:group.end}:null;
+}
+
 function optionalChain(source, index, limit = 2) {
   const values = [];
   for (let i = 0; i < limit; i++) {
@@ -614,6 +622,17 @@ export function parseEnvironmentDefinitions(source, {
   };
 
   let skipUntil = 0, preambleEnd=source.length;
+  let staticDefinitions;
+  function isStatic(index){
+    if(!staticDefinitions){
+      staticDefinitions=new Set();
+      for(const token of staticCommands(source.slice(0,preambleEnd),{definitions:true,environments:true})){
+        if(token.value==='\\begin{document}')break;
+        staticDefinitions.add(token.index);
+      }
+    }
+    return staticDefinitions.has(index);
+  }
   for (const token of sourceStructure(source, {literalEnvironments: capture})) {
     if (token.index < skipUntil) continue;
     if (token.topLevel && token.kind === 'begin' && /^\\begin\{document\}/.test(token.value)){
@@ -644,8 +663,21 @@ export function parseEnvironmentDefinitions(source, {
       continue;
     }
     if(name==='\\let'||name==='\\DeclareCommandCopy'||name==='\\RenewCommandCopy'){
-      const target=controlSequence(source,skipTrivia(source,after));
-      if(target)aliases.add(target.value.slice(1));
+      const primitive=name==='\\let';
+      const target=copiedCommand(source,after,primitive);
+      if(!target)continue;
+      const key=target.value.slice(1);
+      aliases.add(key);
+      let cursor=skipTrivia(source,target.end);
+      if(primitive&&source[cursor]==='=')cursor++;
+      const rhs=copiedCommand(source,cursor,primitive);
+      skipUntil=rhs?.end??target.end;
+      // Update the effective binding in source order. Keep the original
+      // declarations for editing, never assign their signature to a copy.
+      if(token.topLevel&&isStatic(token.index))commands.set(key,{name:key,from:token.index,to:skipUntil,origin,
+        kind:'command',declaration:name.slice(1),source:source.slice(token.index,skipUntil),
+        copy:true,relax:primitive&&rhs?.value==='\\relax',slots:null,arity:[],body:''});
+      continue;
     }
     if (name === '\\usepackage' || name === '\\RequirePackage') {
       const options = optionalChain(source, after);
@@ -1253,7 +1285,7 @@ export function parseEnvironmentDefinitions(source, {
         bodyFrom: body.end - body.value.length - 1, bodyTo: body.end - 1, nameEnd: cursor,
       };
       if (token.topLevel) commandDeclarations.push(command);
-      if (name !== '\\providecommand' || !commands.has(target)) commands.set(target, command);
+      if (name !== '\\providecommand' || !commands.has(target) || commands.get(target).relax) commands.set(target, command);
       continue;
     }
     if (name === '\\algnewcommand' || name === '\\algrenewcommand') {
@@ -1338,7 +1370,7 @@ export function parseEnvironmentDefinitions(source, {
 
   for (const [name, command] of commands) {
     const end = endDefs.get(name);
-    if (!end) continue;
+    if (!end || command.copy) continue;
     record(name, {
       name, kind: 'environment', origin, declaration: 'command',
       arity: command.arity, begin: command.body, end: end.body,
@@ -1404,15 +1436,13 @@ export function parseEnvironmentDefinitions(source, {
     const body=braced(source,options.index);
     if(body&&/^[0-9]$/.test(arity))columnTypes.set(column.value,{arity:Number(arity),body:body.value});
   }
-  const staticDefinitions = commandDeclarations.length||argumentLoads.length
-    ? new Set([...staticCommands(source.slice(0,preambleEnd),{definitions:true})].map(token => token.index)) : null;
-  const argumentPackages=argumentLoads.filter(load=>staticDefinitions.has(load.from)).map(load=>load.pkg);
+  const argumentPackages=argumentLoads.filter(load=>isStatic(load.from)).map(load=>load.pkg);
   const orderedDifferentials=argumentPackages.some(pkg=>pkg.name==='physics'&&!pkg.options.length)&&
     !packages.some(pkg=>pkg.name==='siunitx'||pkg.name==='physics'&&pkg.options.length)&&
     !['dv','derivative','diffd'].some(name=>aliases.has(name)||commands.has(name))&&
     !/\\PassOptionsToPackage\b/.test(source);
   return {definitions, commands, algorithmCommands,argumentPackages,aliases,orderedDifferentials,
-    commandDeclarations: commandDeclarations.filter(command => staticDefinitions.has(command.from)),
+    commandDeclarations: commandDeclarations.filter(command => isStatic(command.from)),
     theorems, floats, columnTypes, tabcolsep, extrarowheight, tabularxColumn, longtableCaptionWidth,
     tableRegisters,tabuSpacing,cellBoxRedefined,gapedCells,cellGapes,documentClasses,packages,loads,preambleEnd,
     tcolorboxEnvironments,definitionHistory,listingPreamble,listingStyles,exerciseDeclarations};
@@ -1457,7 +1487,7 @@ function preambleCommands(preamble,projectFiles){
     if(!parsed.aliases.has(name))macroCommands.set(name,command);
   const positions=new Set(parsed.commandDeclarations.map(command=>command.from));
   for(const [name,command] of parsed.commands){
-    if(positions.has(command.from))macroCommands.set(name,command);
+    if(positions.has(command.from)||command.relax)macroCommands.set(name,command);
     else macroCommands.delete(name);
   }
   for(const [name,tests] of [['ifboolexpr',['ifstrequal']],['ifthenelse',['isodd','isempty']]]){

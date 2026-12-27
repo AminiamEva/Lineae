@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {staticMacroCommands} from '../apps/web/latex/environment-definitions.mjs';
+import {loadEnvironmentDefinitions,staticMacroCommands} from '../apps/web/latex/environment-definitions.mjs';
 import {editorSourceBlocks,importEditorBlocks,inlineSourceRange,sourceProjection} from '../apps/web/src/editor/source-sync.js';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {serialize} from '../apps/web/src/editor/latex-codec.js';
@@ -20,8 +20,10 @@ const macroCommands=staticMacroCommands(tex`\newcommand{\important}[1]{\textbf{#
 \def\many#1{#1#1#1#1#1#1#1#1}
 \begin{document}`);
 
-function previews(raw){
-  const [node]=importEditorBlocks(raw,{macroCommands});
+function previews(raw,preamble){
+  const environmentDefinitions=preamble&&loadEnvironmentDefinitions(preamble);
+  const [node]=importEditorBlocks(raw,preamble?{environmentDefinitions,engine:'xelatex',
+    macroCommands:staticMacroCommands(preamble,environmentDefinitions)}:{macroCommands});
   assert.equal(node.type,'paragraph');
   assert.equal(serialize(node).trim(),raw);
   return node.content.flatMap((child,index)=>{
@@ -31,6 +33,36 @@ function previews(raw){
     return [child.attrs];
   });
 }
+
+test('substitution preserves TeX control words on both sides of parameters',()=>{
+  const preamble=tex`\newcommand{\barx}{OK}\newcommand{\barxy}{WRONG}
+\newcommand{\foo}[1]{#1y}\def\prefix#1{\barx#1}
+\def\join#1#2#3{#1#2#3}\def\wrap#1{\foo{#1}}
+\def\mathwrap#1{\ensuremath{#1y}}`;
+  for(const call of [tex`\foo{\barx}`,tex`\foo\barx `,tex`\prefix{y}`,
+    tex`\join{\barx}{}{y}`,tex`\wrap{\barx}`]){
+    const [atom]=previews('A'+call+'B',preamble);
+    assert.equal(atom.source,call);
+    assert.equal(atom.label,'OKy',call);
+  }
+  assert.equal(previews(tex`A\mathwrap{\alpha}B`,preamble)[0].mathPreview,tex`\alpha y`);
+});
+
+test('a later static binding supersedes the declaration without erasing its source',()=>{
+  const original=tex`\newcommand{\name}{John}`;
+  const raw=tex`Value: \name after`;
+  for(const binding of [tex`\let\name\relax`,tex`\let \name = \relax`]){
+    const [atom]=previews(raw,original+binding);
+    assert.equal(atom.source,'\\name ');
+    assert.equal(atom.label,'');
+    assert.equal(previews(raw,original+binding+tex`\def\name{Jane}`)[0].label,'Jane');
+    assert.equal(previews(raw,original+binding+tex`\providecommand{\name}{Jane}`)[0].label,'Jane');
+  }
+  for(const local of [tex`{\let\name\relax}`,tex`\iffalse\let\name\relax\fi`])
+    assert.equal(previews(raw,original+local)[0].label,'John');
+  for(const binding of [tex`\let\name\unknown`,tex`\RenewCommandCopy{\name}{\unknown}`])
+    assert.ok(!staticMacroCommands(original+binding).has('name'));
+});
 
 test('one source atom owns the complete nested formatted expansion',()=>{
   const [hello]=previews('\\hello {World}');

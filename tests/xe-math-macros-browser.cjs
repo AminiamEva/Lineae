@@ -12,9 +12,12 @@ const {openXeReference,createXeReferenceServer}=require('./xe-reference-page.cjs
     page.on('pageerror',error=>errors.push(error.message));
     await openXeReference(page,`http://127.0.0.1:${server.address().port}`,{waitUntil:'networkidle'});
     const source='\\documentclass{article}\n\\newcommand{\\ip}[2]{(#1, #2)}\n'+
+      '\\newcommand{\\barx}{OK}\\newcommand{\\barxy}{WRONG}\\newcommand{\\foo}[1]{#1y}\n'+
+      '\\newcommand{\\name}{John}\\let\\name\\relax\n'+
       '\\newcommand{\\important}[1]{\\textbf{#1}}\n\\def\\hello#1{Hello, \\important{#1}!}\n'+
       '\\begin{document}\n\\hello {World}\n\n'+
-      'Inline $\\ip{A}{B}$ and display.\n\n\\[\\ip{\\Gamma}{\\psi\'}=x\\]\n\\end{document}\n';
+      'A\\foo{\\barx}B\n\nValue: \\name after\n\n'+
+      'Inline $\\ip{A}{B}$ and display.\n\n\\[\\ip{\\Gamma}{\\psi\'}=x\\name\\]\n\\end{document}\n';
     await page.locator('#file').setInputFiles({name:'macros.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
     const fields=page.locator('.ProseMirror math-field');
     await page.waitForFunction(()=>document.querySelectorAll('.ProseMirror math-field').length===2);
@@ -26,7 +29,14 @@ const {openXeReference,createXeReferenceServer}=require('./xe-reference-page.cjs
       assert.doesNotMatch(await field.evaluate(field=>field.shadowRoot.textContent),/\\ip/,'MathLive renders the expanded macro');
       assert.match(await field.evaluate(field=>field.shadowRoot.textContent),/\(/);
     }
-    const greeting=page.locator('.ProseMirror [data-raw-inline-label]');
+    const greeting=page.locator('.ProseMirror [data-raw-inline-label]').filter({hasText:'Hello,'});
+    async function checkPreviews(){
+      const paragraphs=await page.locator('.ProseMirror p').allTextContents();
+      assert.ok(paragraphs.includes('AOKyB'),JSON.stringify(paragraphs));
+      assert.ok(paragraphs.includes('Value: after'),JSON.stringify(paragraphs));
+      assert.doesNotMatch(await fields.last().evaluate(field=>field.shadowRoot.textContent),/John|\\name/);
+    }
+    await checkPreviews();
     assert.equal(await greeting.innerText(),'Hello, World!');
     assert.equal(await greeting.locator('strong').innerText(),'World');
     await greeting.dblclick();
@@ -62,6 +72,7 @@ const {openXeReference,createXeReferenceServer}=require('./xe-reference-page.cjs
     await page.locator('[data-source-mode=body]').click();
     await page.waitForFunction(()=>[...document.querySelectorAll('.ProseMirror math-field')].length===2&&
       [...document.querySelectorAll('.ProseMirror math-field')].every(field=>!field.shadowRoot.textContent.includes('\\ip')));
+    await checkPreviews();
     assert.deepEqual(errors,[]);
     console.log('PASS: XeLaTeX preamble macros render, edit and round-trip without source expansion');
   }finally{await browser.close();server.close();}

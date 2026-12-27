@@ -439,6 +439,40 @@ const mathSymbols=new Set(mathCommandCatalog.map(item=>item.name).concat(
   'sum prod coprod int iint iiint oint infty partial nabla pm mp times div cdot cdots ldots dots le ge ne forall exists neg land lor perp angle ell hbar zeta eta iota kappa omicron upsilon Upsilon varrho varsigma varkappa circ bullet otimes oplus'.split(' ')));
 const mathArgument=/^(?:sqrt|mathbb|mathcal|mathscr|mathfrak|mathrm|mathbf|mathit|mathsf|mathtt|operatorname|overline|vec|hat|bar|dot|ddot|tilde|widehat|widetilde)$/;
 
+// TeX substitutes tokens. When passing the result back to a string parser,
+// terminate a control word before letters from another token list. Grouping
+// the argument instead would change what a preceding command consumes.
+function substituteParameters(body,values,budget){
+  let expanded='',offset=0,controlWord=false;
+  function append(part){
+    if(!part)return;
+    if(controlWord&&/^[A-Za-z@]/.test(part)){
+      if(budget)budget.remaining--;
+      expanded+=' ';
+    }
+    expanded+=part;
+    controlWord=/(?:^|[^\\])(?:\\\\)*\\[A-Za-z@]+$/.test(part);
+  }
+  for(const match of body.matchAll(/#([1-9])/g)){
+    const value=values[match[1]-1];
+    if(value===undefined||budget&&(budget.remaining-=value.length)<0)return null;
+    append(body.slice(offset,match.index));
+    append(value);
+    offset=match.index+2;
+  }
+  append(body.slice(offset));
+  return budget&&budget.remaining<0?null:expanded;
+}
+
+// A control word consumes its separator, including when the word is the
+// final unbraced argument. An explicit {} leaves following spaces visible.
+function macroCallEnd(source,end,slots=[]){
+  const last=slots.at(-1);
+  if(last&&!(last.unbraced&&/^\\[A-Za-z]+$/.test(last.value)))return end;
+  if(source.startsWith('{}',end))return end+2;
+  return end+(/^[ \t]*(?:\r?\n[ \t]*)?(?=\S)/.exec(source.slice(end))?.[0].length??0);
+}
+
 // Expand only the arguments of a single, statically declared math wrapper.
 // The raw atom still owns the macro call and its exact argument spelling.
 function mathMacro(source,defined){
@@ -452,9 +486,9 @@ function mathMacro(source,defined){
   const call=commandArguments(source,command,{requireEnd:false});
   if(!call||call.slots.some(slot=>!slot.present&&slot.defaultValue===undefined))return null;
   const values=call.slots.map(slot=>slot.present?slot.value:slot.defaultValue);
-  if([...math.latex.matchAll(/#(\d)/g)].some(match=>match[1]>values.length))return null;
-  const latex=math.latex.replace(/#(\d)/g,(_,n)=>values[n-1]);
-  const end=!call.slots.length&&source.startsWith('{}',call.end)?call.end+2:call.end;
+  const latex=substituteParameters(math.latex,values);
+  if(latex===null)return null;
+  const end=macroCallEnd(source,call.end,call.slots);
   return mathPreview(source.slice(0,end),latex);
 }
 
@@ -472,12 +506,8 @@ export function expandStaticMacro(source,options,{requireEnd=false}={}){
   const values=call.slots.map(slot=>slot.present?slot.value:slot.defaultValue);
   // Charge substitutions before constructing a potentially amplified string.
   budget.remaining-=body.length;
-  for(const match of body.matchAll(/#([1-9])/g)){
-    const value=values[match[1]-1];
-    if(value===undefined||(budget.remaining-=value.length)<0)return null;
-  }
-  const expanded=body.replace(/#([1-9])/g,(_,n)=>values[n-1]);
-  return {expanded,call,budget};
+  const expanded=substituteParameters(body,values,budget);
+  return expanded===null?null:{expanded,call,budget};
 }
 
 // Default csquotes alternates outer and inner marks. Keep the whole call
@@ -527,13 +557,7 @@ function textMacro(source,depth,options){
   const children=parseInline(expanded,depth+1,{macroCommands:options.macroCommands,macroBudget:budget,
     groups:true,namedSizes:options.namedSizes});
   if(!children?.length)return null;
-  let end=call.end;
-  if(!call.slots.length){
-    // TeX consumes whitespace terminating a control word. An explicit {}
-    // terminates it instead, leaving the following space visible.
-    if(source.startsWith('{}',end))end+=2;
-    else end+=/^[ \t]+(?=\S)/.exec(source.slice(end))?.[0].length??0;
-  }
+  const end=macroCallEnd(source,call.end,call.slots);
   return {source:source.slice(0,end),children};
 }
 
@@ -624,6 +648,15 @@ export function parseInline(source, depth = 0, options = {}) {
     let cursor = 0;
     while (cursor < source.length) {
       const rest = source.slice(cursor);
+      if(rest[0]==='\\'&&options.macroCommands?.size){
+        const word=/^\\([A-Za-z@]+)/.exec(rest);
+        if(word&&options.macroCommands.get(word[1])?.relax){
+          const spelling=rest.slice(0,macroCallEnd(rest,word[0].length));
+          if(!options.macroBudget)emit({rawInline:{source:spelling,label:''}});
+          cursor+=spelling.length;
+          continue;
+        }
+      }
       const word=readBreakableWord(rest);
       if(word){emit({tag:'breakableWord',children:[word.text]});cursor+=word.end;continue;}
       const highlight=highlightAt(rest,options.colors);

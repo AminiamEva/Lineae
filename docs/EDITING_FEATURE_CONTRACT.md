@@ -671,7 +671,10 @@ Static preamble `\newcommand`, `\renewcommand`, `\providecommand` and simple
 `\def` calls in prose can show read-only text and formatting. Braced
 arguments, a LaTeX optional first argument and nested calls share one source
 atom. Double-click to edit arguments. Undo and save preserve the original
-call spelling. Unsupported replacements, delimited parameters and calls
+call spelling. Adjacent arguments and literal letters cannot extend a
+substituted control word. A later static preamble `\let\name\relax` keeps
+the call in source with no printed text. Other unverified copies suppress
+the earlier preview and its argument signature. Unsupported replacements, delimited parameters and calls
 exceeding the inline depth, 128 calls or 16,384 UTF-16 units of expansion
 work fall back to source. This preview does not execute body definitions.
 
