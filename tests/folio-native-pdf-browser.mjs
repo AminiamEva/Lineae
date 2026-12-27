@@ -12,7 +12,7 @@ import {startRtex} from '../scripts/folio-rtex-host.mjs';
 
 const source=(await readFile('tests/native-math/fixtures/degraded-page.tex','utf8'))
   .replace('\\draw (0,0)','\\draw[red,line width=2pt] (0,0)')
-  .replace('\\begin{document}','\\begin{document}\nHello world.\n\n')
+  .replace('\\begin{document}','\\begin{document}\nHello world.\n\n\\begin{tabular}{ll}A & \\\\B & C\\end{tabular}\n\n')
   .replace('\\end{document}','\\newpage\n\nAnother page.\n\\end{document}');
 const edited=source.replace('Hello','XHello');
 const host=await startRtex({source});
@@ -65,7 +65,8 @@ try{
           for(const entry of events){
             entry.versions.source_revision=revision;
             if(mode==='missing')entry.pages_changed=entry.pages_changed.filter(p=>p.page===1);
-            if(mode==='mismatch')for(const p of entry.pages_changed)p.dl.page_width+=65536;
+            if(mode==='mismatch'||mode==='lost'&&current===second)
+              for(const p of entry.pages_changed)p.dl.page_width+=65536;
             if(mode==='transform'){
               const line=entry.pages_changed.find(p=>p.page===1)?.dl.lines[0];
               if(line){
@@ -89,7 +90,7 @@ try{
         if(cmd==='native_tex_render_pdf')return clean;
         if(cmd!=='native_tex_pdf'||args.layoutVersion!==current.version)throw Error('Unexpected request '+cmd);
         const result=current.bytes;
-        if(current===second)await new Promise(resolve=>{window.delayed=resolve;});
+        if(mode==='registered'&&current===second)await new Promise(resolve=>{window.delayed=resolve;});
         return result;
       }
       el.folioHost={
@@ -102,7 +103,7 @@ try{
     },{mode,source,edited,first,second,clean});
     await page.waitForFunction(()=>document.querySelector('iframe').contentWindow.folio);
     const frame=page.frames().find(f=>f.url().endsWith('index.html?inspect'));
-    await frame.waitForFunction(()=>folio.layout.pdfBacked||document.getElementById('typesetter').textContent.includes('error'));
+    await frame.waitForFunction(()=>folio.layout.pdfBacked||/error|empty object/i.test(document.getElementById('typesetter').textContent));
     const result=await frame.evaluate(()=>{
       const {layout}=folio;
       const ink=layout.views?.map(view=>{
@@ -154,6 +155,22 @@ try{
   await frame.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   assert.equal(await frame.evaluate(()=>folio.layout.revision),2);
   assert.equal(await frame.evaluate(()=>folio.layout.source),source);
+  const {frame:lost}=await open('lost');
+  await page.mouse.click(...point);
+  await page.keyboard.insertText('X');
+  await lost.waitForFunction(()=>folio.layout.pdfBacked&&folio.layout.revision===1);
+  assert.equal(await lost.evaluate(()=>folio.layout.lines.length),0);
+  await page.evaluate(()=>client.command('focus'));
+  await page.keyboard.insertText('Y');
+  await page.evaluate(()=>client.command('formula','\\alpha'));
+  assert.equal(await page.evaluate(()=>saved),edited);
+  await page.evaluate(()=>client.command('mode','source'));
+  await page.keyboard.press('Backspace');
+  await lost.waitForFunction(()=>folio.layout.pdfBacked&&folio.layout.revision===2);
+  assert.equal(await page.evaluate(()=>saved),source);
+  await page.evaluate(()=>client.command('mode','paper'));
+  await page.mouse.click(...point);
+  assert.deepEqual(await lost.evaluate(()=>[document.activeElement.id,folio.model.selection.head]),['input',offset]);
   const transformed=await open('transform');
   assert.deepEqual(await transformed.frame.evaluate(pos=>{
     const {lines,targets}=folio.layout;
