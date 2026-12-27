@@ -1,0 +1,41 @@
+import {parseEnvironmentDefinitions} from '../latex/environment-definitions.mjs';
+import {commandParameterSlots} from '../latex/command-signature.mjs';
+import {packageMathMacros} from '../latex/package-commands.mjs';
+
+// The preamble is read, never executed. Accept only reversible argument
+// wrappers. In particular, do not expand arbitrary user code in a math field.
+const style=/^\\(textbf|textit|emph|underline|sout|textsc|textsf|texttt)\{#1\}$/;
+const font=/^\\(?:boldsymbol|mathbb|mathcal|mathrm|mathsf|mathtt|mathit|mathbf|mathfrak|mathscr|cancel)\{#1\}$/;
+const fences=/^\\left\s*(?:\\(?:lVert|lvert|langle|Vert|vert|[|{])|[|[(])\s*#1\s*\\right\s*(?:\\(?:rVert|rvert|rangle|Vert|vert|[|}])|[|\])])$/;
+const constant=/^\\(?:mathbb|mathcal|mathrm|mathsf|mathtt|mathit|mathbf|mathfrak|mathscr)\{[A-Za-z0-9]+\}$/;
+let previous,profile;
+export function declarations(preamble){
+  if(previous===preamble)return profile;
+  const styles=new Map(),macros=Object.create(null);
+  let parsed;
+  try{parsed=parseEnvironmentDefinitions(preamble);}
+  catch{return {styles,macros};} // incomplete declarations during source input
+  const {commandDeclarations,packages,commands}=parsed;
+  const safe=def=>![...def.matchAll(/\\([A-Za-z]+)/g)].some(m=>commands.has(m[1]));
+  for(const [name,macro] of Object.entries(packageMathMacros(packages))){
+    if(font.test(macro.def)&&safe(macro.def)&&!commands.has(name))macros[name]=macro;
+  }
+  for(const cmd of commandDeclarations){
+    const {name,body,declaration,operator,starred}=cmd;
+    if(!/^[A-Za-z]+$/.test(name)||name==='constructor')continue;
+    delete macros[name];styles.delete(name);
+    const slots=commandParameterSlots(cmd);
+    if(!slots||slots.length>1||slots.some(s=>s.kind!=='m'||s.pair)||
+       !/^(newcommand|renewcommand|NewDocumentCommand|RenewDocumentCommand|DeclareMathOperator)$/.test(declaration)||
+       !safe(body))continue;
+    if(slots.length===1){
+      const mark=style.exec(body);
+      if(mark)styles.set(name,mark[1]);
+      else if(font.test(body)||fences.test(body))macros[name]={args:1,def:body,captureSelection:false};
+    }else if(operator&&/^[A-Za-z ]+$/.test(body)){
+      macros[name]={args:0,def:'\\operatorname'+(starred?'*':'')+'{'+body+'}',captureSelection:true};
+    }else if(constant.test(body))macros[name]={args:0,def:body,captureSelection:true};
+  }
+  previous=preamble;
+  return profile={styles,macros};
+}

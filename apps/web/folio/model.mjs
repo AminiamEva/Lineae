@@ -1,0 +1,130 @@
+import {parse} from './parse.mjs';
+
+const specials={'\\':'\\textbackslash{}','^':'\\textasciicircum{}','~':'\\textasciitilde{}'};
+export function escapeText(text){
+  return text.replace(/[\\%#$&_{}^~]/gu,c=>specials[c]??'\\'+c);
+}
+export const caret=pos=>({anchor:pos,head:pos});
+export const bounds=({anchor,head})=>[Math.min(anchor,head),Math.max(anchor,head)];
+export const slices=block=>block.type==='table'?block.rows.flat():block.items??[block];
+export function fields(doc){
+  return doc.blocks.flatMap(b=>b.caption?[...slices(b),b.caption]:slices(b));
+}
+export function inside(doc,at){
+  const block=doc.blocks.find(b=>b.from<=at&&at<=b.to);
+  if(!block)return {};
+  const parts=block.caption?[...slices(block),block.caption]:slices(block);
+  const part=parts.find(p=>p.bodyFrom<=at&&at<=p.bodyTo)??parts.find(p=>p.from<=at&&at<=p.to);
+  return {block,part,run:part?.runs?.find(r=>r.from<=at&&at<r.to)};
+}
+
+// One set of splices per gesture. Store the exact inverses in post-edit
+// coordinates so undo never needs a serializer or a second document model.
+export class Manuscript{
+  constructor(source){
+    this.source=source;
+    this.doc=parse(source);
+    this.eol=source.match(/\r\n|\r|\n/)?.[0]??'\n';
+    this.selection=caret(fields(this.doc)[0]?.bodyFrom??this.doc.from);
+    this.undo=[];this.redo=[];this.revision=0;
+  }
+  apply(edits,next,group='',history=null){
+    if(!edits.length)return;
+    const before=this.selection,source=this.source;
+    const sorted=edits.slice().sort((a,b)=>a.from-b.from||a.to-b.to);
+    const reverse=[];
+    let out='',end=0;
+    for(const {from,to=from,insert=''} of sorted){
+      if(!Number.isInteger(from)||!Number.isInteger(to)||from<end||to<from||to>source.length)
+        throw Error('Invalid or overlapping source ranges');
+      out+=source.slice(end,from);
+      reverse.push({from:out.length,to:out.length+insert.length,insert:source.slice(from,to)});
+      out+=insert;
+      end=to;
+    }
+    out+=source.slice(end);
+    if(out===source)return;
+    const doc=parse(out);
+    this.doc=doc;
+    this.source=out;
+    this.revision++;
+    const after=next??caret(reverse.at(-1).to);
+    this.selection={anchor:Math.min(after.anchor,out.length),head:Math.min(after.head,out.length)};
+    if(!history){
+      const last=this.undo.at(-1),time=Date.now();
+      const entry={edits:sorted,reverse,before,after:this.selection};
+      if(group&&last?.group===group&&time-last.time<700&&last.steps.at(-1).after.head===before.head&&
+        before.anchor===before.head&&last.steps.length<80){
+        last.steps.push(entry);last.time=time;
+      }else this.undo.push({group,steps:[entry],time});
+      if(this.undo.length>300)this.undo.shift();
+      this.redo=[];
+    }
+    return true;
+  }
+  history(forward=false){
+    const from=forward?this.redo:this.undo,to=forward?this.undo:this.redo;
+    const entry=from.pop();
+    if(!entry)return;
+    for(const step of forward?entry.steps:entry.steps.slice().reverse()){
+      this.apply(forward?step.edits:step.reverse,forward?step.after:step.before,'',true);
+    }
+    entry.group='';
+    to.push(entry);
+    return true;
+  }
+}
+
+export function tableEdit(source,table,cell,action,eol){
+  const i=table.rows.findIndex(r=>r.includes(cell));
+  if(i<0)return;
+  const j=table.rows[i].indexOf(cell),n=table.rows[0].length;
+  const range=table.rowRanges[i];
+  if(action==='row'){
+    const hasEnd=range.to>range.bodyTo;
+    const prefix=(hasEnd?'':' \\\\')+eol;
+    const insert=prefix+' & '.repeat(n-1)+' \\\\';
+    return {edits:[{from:range.to,insert}],at:range.to+prefix.length+1};
+  }
+  if(action==='removeRow'&&table.rows.length>1){
+    const next=table.rows[i?i-1:i+1][j].bodyFrom;
+    return {edits:[{from:range.from,to:range.to}],at:i?next:next-(range.to-range.from)};
+  }
+  if(action==='column'||action==='removeColumn'){
+    const spec=table.columnRanges?.[j];
+    if(!spec)return;
+    const add=action==='column';
+    if(!add&&n===1)return;
+    const edits=[add?{from:spec.to,insert:'c'}:{from:spec.from,to:spec.to}];
+    for(const row of table.rows){
+      edits.push(add?{from:row[j].to,insert:' & '}:
+        j?{from:row[j-1].to,to:row[j].to}:{from:row[0].from,to:row[1].from});
+    }
+    const shift=edits.slice(0,i+1).reduce((d,e)=>d+(e.insert?.length??0)-((e.to??e.from)-e.from),0);
+    return {edits,at:shift+(add?cell.to+3:j?table.rows[i][j-1].bodyFrom:cell.from)};
+  }
+}
+export function moveBlock(source,blocks,index,destination){
+  if(index===destination||index<0||destination<0||destination>=blocks.length)return;
+  const first=Math.min(index,destination),last=Math.max(index,destination);
+  const bodies=blocks.slice(first,last+1).map(b=>source.slice(b.from,b.to));
+  bodies.splice(destination-first,0,...bodies.splice(index-first,1));
+  const edits=bodies.map((insert,i)=>({from:blocks[i+first].from,to:blocks[i+first].to,insert}));
+  // Commands can separate two paragraphs without a blank line. Ensure a
+  // move never makes formerly independent neighbours one editable block.
+  const order=blocks.slice();
+  order.splice(destination,0,...order.splice(index,1));
+  const gap=(source.match(/\r\n?|\n/)?.[0]??'\n').repeat(2);
+  for(let i=Math.max(1,first);i<=Math.min(blocks.length-1,last+1);i++){
+    if(order[i-1].type!=='paragraph'||order[i].type!=='paragraph')continue;
+    const separator=source.slice(blocks[i-1].to,blocks[i].from);
+    if(!/^[ \t]*(?:\r\n?|\n)?[ \t]*$/.test(separator))continue;
+    if(i===last+1)edits.at(-1).insert+=gap;
+    else edits[i-first].insert=gap+edits[i-first].insert;
+  }
+  const text=edits.reduceRight((s,e)=>s.slice(0,e.from)+e.insert+s.slice(e.to),source);
+  const next=parse(text).blocks;
+  if(next.length!==order.length||next.some((b,i)=>order[i].type!==b.type||
+    text.slice(b.from,b.to)!==source.slice(order[i].from,order[i].to)))return;
+  return edits;
+}

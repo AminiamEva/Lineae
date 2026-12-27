@@ -1,0 +1,25 @@
+.folio-formula {
+  position: absolute;
+  display: inline-block;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: .65em;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  font-size: 18px;
+  line-height: 1.2;
+  color: inherit;
+  background: transparent;
+  pointer-events: auto;
+  cursor: text;
+  --caret-color: currentColor;
+  --selection-background-color: var(--lineae-selection);
+}
+.folio-formula[data-display] { font-size: 21px; }
+.folio-formula[data-selected] { background: var(--selection-background-color); }
+.folio-formula:focus-within { outline: 1px solid var(--focus); outline-offset: 2px; background: transparent; }
+.folio-formula[data-empty]:not(:focus-within) { outline: 1px dashed var(--muted); }
+.folio-formula::part(container), .folio-formula::part(content) { margin: 0; padding: 0; }
+.folio-formula::part(menu-toggle), .folio-formula::part(virtual-keyboard-toggle) { display: none; }

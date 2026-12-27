@@ -1,0 +1,368 @@
+import {skipTrivia} from '../latex/source-structure.mjs';
+import {bounds,caret,escapeText,inside,tableEdit} from './model.mjs';
+
+export const patch=(from,to,insert,at=from+insert.length)=>({edits:[{from,to,insert}],next:caret(at)});
+const markCommands={bold:'textbf',italic:'textit',underline:'underline'};
+const graphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'});
+const comment=s=>/(?:^|[^\\])(?:\\\\)*%/.test(s);
+const empty='\\strut{}';
+
+// Source selections can stop in the middle of a control sequence. A paper
+// operation may only start or end at an actual glyph or object boundary.
+function scopesAt(part,at){
+  if(!part?.runs||at<part.bodyFrom||at>part.bodyTo)return;
+  if(at===part.bodyFrom||at===part.bodyTo)return [];
+  const run=part.runs.find(r=>r.from<=at&&at<=r.to);
+  if(!run)return;
+  if(at!==run.from&&at!==run.to){
+    const i=at-run.from;
+    if(run.type!=='text'||run.offsets||graphemes.segment(run.text).containing(i)?.index!==i)return;
+  }
+  return run.scopes??[];
+}
+const sameScopes=(a,b)=>a&&b&&a.length===b.length&&a.every((scope,i)=>scope===b[i]);
+const opening=(s,scope)=>s.slice(scope.from,scope.bodyFrom);
+const itemSpace=(s,block,part,at)=>block.type==='list'&&s.slice(part.from,at)==='\\item'?' ':'';
+// TeX consumes following ASCII letters as part of a control word. Terminate
+// known literal commands before joining them with text. Unknown commands may
+// use the next group as an argument, so never invent one on their behalf.
+function controlPrefix(s,part,at,next){
+  // The shared math scanner deliberately rejects mixed $ and $$ delimiters.
+  // A join must not turn two editable formulas into one ambiguous raw span.
+  if(s[at-1]==='$'&&next?.startsWith('$')&&part.runs.some(r=>r.type==='math'&&r.to===at))return;
+  if(!/[A-Za-z@]/.test(s[at-1]??'')||!/^[A-Za-z@ ]/.test(next??''))return '';
+  const run=part.runs.find(r=>r.to===at);
+  if(!run||!/^\\[A-Za-z@]+$/.test(s.slice(run.from,at)))return '';
+  if(run.type==='text')return '{}';
+}
+function join(m,part,from,to,insert=''){
+  const prefix=controlPrefix(m.source,part,from,insert||m.source[to]);
+  if(prefix!==undefined)return patch(from,to,prefix+insert);
+}
+const cellsOf=(layout,part)=>layout.lines.filter(l=>l.part===part).flatMap(l=>l.cells);
+
+// Merge adjacent glyphs only. Promote a deleted span to its whole wrapper
+// when all of its argument was removed. Unselected syntax and intervening
+// comments stay in place. A replacement inherits the first glyph's style.
+function replaceCells(m,block,part,cells,a,b,insert){
+  const closing=new Map();
+  for(const r of part.runs)for(const scope of r.scopes??[])closing.set(scope.bodyTo,scope);
+  const edits=[];
+  for(const cell of cells){
+    if(cell.from<a||cell.to>b)continue;
+    let {from,to}=cell;
+    for(;;){
+      if(edits.at(-1)?.to===from){
+        from=edits.pop().from;
+        continue;
+      }
+      const scope=closing.get(to);
+      if(!scope||scope.bodyFrom!==from||insert&&!edits.length||comment(opening(m.source,scope)))break;
+      from=scope.from;
+      to=scope.to;
+    }
+    edits.push({from,to,insert:''});
+  }
+  if(!edits.length)return;
+  const first=edits[0];
+  if(!insert&&block.type==='paragraph'&&a<=cells[0].from&&b>=cells.at(-1).to)insert=empty;
+  first.insert=(insert?itemSpace(m.source,block,part,first.from):'')+insert;
+  for(const edit of edits){
+    const prefix=controlPrefix(m.source,part,edit.from,edit.insert||m.source[edit.to]);
+    if(prefix===undefined)return;
+    edit.insert=prefix+edit.insert;
+  }
+  let at=first.from+(insert===empty?0:first.insert.length);
+  if(!first.insert&&edits.length===1){
+    // Removing the word between spaces may collapse both into one glyph,
+    // or turn a former space into indentation. Keep the original bytes,
+    // placing the caret on a writable boundary in the rebuilt paragraph.
+    const {from,to}=first,s=m.source;
+    if(to===part.bodyTo){
+      const prior=part.runs.findLast(r=>r.to<=from&&!/^[ \t\r\n]+$/.test(s.slice(r.from,r.to)));
+      if(prior)at=splitPoint(part,prior.to)?.at??prior.to;
+    }else if(from===part.bodyFrom||/\s/.test(s[from-1]))
+      at+=Math.min(part.bodyTo,skipTrivia(s,to))-to;
+  }
+  return {edits,next:caret(at)};
+}
+
+export function textChange(m,layout,text,marks=[]){
+  let [a,b]=bounds(m.selection);
+  const s=m.source,{part,block}=inside(m.doc,a);
+  let insert=escapeText(text);
+  if(a===m.doc.from&&b===m.doc.to&&b>a&&(!part?.runs||b>part.bodyTo)){
+    insert=insert.replace(/\r\n?|\n/g,m.eol.repeat(2));
+    const lead=a?m.eol:'',tail=b<s.length?m.eol:'';
+    return patch(a,b,lead+(insert||empty)+tail,a+lead.length+insert.length);
+  }
+  if(!block||!part)return;
+  if(!part.runs){
+    if(a===block.from&&b===block.to)return patch(a,b,insert);
+    if(a!==b||a!==block.from&&a!==block.to||!insert)return;
+    const gap=m.eol.repeat(2);
+    return a===block.from?patch(a,a,insert+gap,a+insert.length):patch(b,b,gap+insert);
+  }
+  // New row / column commands can leave the caret on either side of
+  // placeholder padding. Both point to the same empty cell.
+  if(a===b&&block.type==='table'&&part!==block.caption&&!part.runs.length&&
+    a!==part.bodyFrom&&/^[ \t]*$/.test(s.slice(part.from,part.to)))
+    a=b=part.bodyFrom;
+  const left=scopesAt(part,a);
+  if(!left)return;
+  const last=inside(m.doc,b);
+  if(!scopesAt(last.part,b))return;
+  insert=insert.replace(/ +/g,(seq,i)=>seq.length===1&&
+    (i>0||a>part.bodyFrom&&!/\s/.test(s[a-1]))&&
+    (i+1<insert.length||b<last.part.bodyTo&&!/\s/.test(s[b]))?' ':'\\space{}'.repeat(seq.length));
+  insert=insert.replace(/\r\n?|\n/g,block.type==='paragraph'&&!left.length?m.eol.repeat(2):'\\space{}');
+  if(a===b){
+    if(!insert)return;
+    if(marks.some(k=>!Object.hasOwn(markCommands,k)))return;
+    const prefix=itemSpace(s,block,part,a)+marks.map(k=>'\\'+markCommands[k]+'{').join('');
+    const guard=controlPrefix(s,part,a,prefix+insert);
+    if(guard===undefined)return;
+    const content=guard+prefix+insert;
+    return patch(a,part.emptyTo??a,content+'}'.repeat(marks.length),a+content.length);
+  }
+  if(last.part!==part){
+    if(block.type==='paragraph'&&last.block.type==='paragraph'&&!/[\\{}%$]/.test(s.slice(a,b)))
+      return join(m,part,a,b,insert);
+    return;
+  }
+  return replaceCells(m,block,part,cellsOf(layout,part),a,b,insert);
+}
+
+// At the first or last visible character, split outside the surrounding
+// group. In the middle, reuse the exact spelling of all active openers.
+function splitPoint(part,at){
+  const scopes=scopesAt(part,at)?.slice();
+  if(!scopes)return;
+  while(scopes.length){
+    const scope=scopes.at(-1);
+    if(at===scope.bodyFrom)at=scope.from;
+    else if(at===scope.bodyTo)at=scope.to;
+    else break;
+    scopes.pop();
+  }
+  return {at,scopes};
+}
+
+export function split(m){
+  const [a,b]=bounds(m.selection),s=m.source,nl=m.eol,gap=nl+nl;
+  const {part,block}=inside(m.doc,a);
+  if(!block||!part||part===block.caption)return;
+  if(block.type==='table')return scopesAt(part,a)&&scopesAt(part,b)?cellMove(m,1):undefined;
+  if(!part.runs){
+    if(a!==b||a!==block.from&&a!==block.to)return;
+    return patch(block.to,block.to,gap+empty,block.to+gap.length);
+  }
+  const left=splitPoint(part,a),right=splitPoint(part,b);
+  if(!left||!right||comment(s.slice(left.at,right.at)))return;
+  const at=left.at,end=right.at;
+  const close='}'.repeat(left.scopes.length);
+  const open=right.scopes.map(t=>opening(s,t)).join('');
+  const padding=open?0:Math.min(part.bodyTo,skipTrivia(s,end))-end;
+  if(right.scopes.some(t=>comment(opening(s,t))&&!s.startsWith('\\href{',t.from)))return;
+  if(block.type==='list'){
+    if(part.bodyFrom===part.bodyTo){
+      if(block.items.length===1){
+        if(comment(s.slice(block.from,block.to)))return;
+        return patch(block.from,block.to,empty,block.from);
+      }
+      if(block.items.at(-1)===part){
+        const suffix=gap+empty;
+        return {edits:[{from:part.from,to:part.to},{from:block.to,insert:suffix}],
+          next:caret(block.to-(part.to-part.from)+gap.length)};
+      }
+    }
+    const prefix=close+nl+'\\item '+open;
+    return patch(at,end,prefix,at+prefix.length+padding);
+  }
+  if(block.type==='heading'){
+    if(at===part.bodyTo)return patch(block.to,block.to,gap+empty,block.to+gap.length);
+    if(comment(s.slice(part.bodyTo,block.to)))return;
+    const prefix=close+'}'+gap+open;
+    return patch(at,block.to,prefix+(s.slice(end,part.bodyTo)||empty),at+prefix.length+padding);
+  }
+  if(at===part.bodyTo){
+    const p=part.emptyTo??at;
+    return patch(p,p,gap+empty,p+gap.length);
+  }
+  if(at===part.bodyFrom&&end===part.bodyTo)return patch(at,end,empty,at);
+  const prefix=(at===part.bodyFrom?empty:close)+gap+open;
+  return patch(at,end,prefix+(end===part.bodyTo?empty:''),at+prefix.length+padding);
+}
+
+export function remove(m,layout,back){
+  const [a,b]=bounds(m.selection);
+  if(a!==b)return textChange(m,layout,'');
+  const {part,block}=inside(m.doc,a);
+  if(!block||!part)return;
+  if(!part.runs){
+    if(back?a===block.to:a===block.from)return {next:{anchor:block.from,head:block.to}};
+    return;
+  }
+  const point=splitPoint(part,a);
+  if(!point)return;
+  const edge=point.at===(back?part.bodyFrom:part.bodyTo);
+  if(block.type==='list'&&edge){
+    const i=block.items.indexOf(part);
+    const other=block.items[i+(back?-1:1)];
+    if(other){
+      const left=back?other:part,right=back?part:other;
+      if(/^\s*\\item\s*$/.test(m.source.slice(left.to,right.bodyFrom)))
+        return join(m,left,left.bodyTo,right.emptyTo??right.bodyFrom,itemSpace(m.source,block,left,left.bodyTo));
+    }
+    if(back&&block.items.length===1)return blockStyle(m,'paragraph');
+    return;
+  }
+  if(block.type==='paragraph'&&edge){
+    const i=m.doc.blocks.indexOf(block);
+    const other=m.doc.blocks[i+(back?-1:1)];
+    if(other?.type==='paragraph'){
+      const left=back?other:block,right=back?block:other;
+      if(m.source.slice(left.to,right.from).trim())return;
+      if(left.emptyTo&&right.emptyTo)return patch(left.from,right.from,'');
+      return join(m,left,left.bodyTo,right.emptyTo??right.from);
+    }
+  }
+  const cells=cellsOf(layout,part);
+  const c=back?cells.findLast(c=>c.to<=a):cells.find(c=>c.from>=a);
+  if(!c)return;
+  if(c.atom)return {next:{anchor:c.from,head:c.to}};
+  return replaceCells(m,block,part,cells,c.from,c.to,'');
+}
+
+export function format(m,mark){
+  const [a,b]=bounds(m.selection),s=m.source;
+  if(!Object.hasOwn(markCommands,mark)||a===b)return;
+  const {part}=inside(m.doc,a);
+  const left=scopesAt(part,a),right=scopesAt(part,b);
+  if(!sameScopes(left,right))return;
+  const active=left.at(-1);
+  let from=a,to=b,prefix,suffix;
+  if(active?.mark===mark){
+    if(comment(opening(s,active))||s.startsWith('\\href',active.from))return;
+    if(a===active.bodyFrom)from=active.from;
+    if(b===active.bodyTo)to=active.to;
+    prefix=from===a?'}':'';
+    suffix=to===b?opening(s,active):'';
+  }else{
+    if(left.some(t=>t.mark===mark))return;
+    prefix='\\'+markCommands[mark]+'{';
+    suffix='}';
+  }
+  const text=s.slice(a,b),guard=controlPrefix(s,part,from,prefix+text);
+  if(!suffix)suffix=controlPrefix(s,part,b,s[to]);
+  if(guard===undefined||suffix===undefined)return;
+  prefix=guard+prefix;
+  const start=from+prefix.length,end=start+text.length;
+  return {edits:[{from,to,insert:prefix+text+suffix}],
+    next:m.selection.anchor===a?{anchor:start,head:end}:{anchor:end,head:start}};
+}
+
+export function blockStyle(m,kind){
+  const [a,b]=bounds(m.selection),{block,part}=inside(m.doc,a),s=m.source,nl=m.eol;
+  if(!block)return;
+  const list=['enumerate','itemize'].includes(kind);
+  if(block.type==='list'){
+    if(!list&&kind!=='paragraph'||b>block.to)return;
+    if(!list||block.ordered===(kind==='enumerate')){
+      const source=s.slice(block.from,block.to);
+      if(comment(source)||/\\(?:begin\{(?:enumerate|itemize)\}|item)\s*\[/.test(source))return;
+      return patch(block.from,block.to,block.items.map(p=>s.slice(p.bodyFrom,p.bodyTo)||empty).join(nl+nl));
+    }
+    const old=block.ordered?'enumerate':'itemize';
+    return {edits:[{from:block.from+7,to:block.from+7+old.length,insert:kind},
+      {from:block.to-old.length-1,to:block.to-1,insert:kind}],next:caret(a+kind.length-old.length)};
+  }
+  if(!part?.runs||part!==block)return;
+  const selected=m.doc.blocks.filter(p=>p===block||p.from>=a&&p.from<b);
+  if(selected.some(p=>!['paragraph','heading'].includes(p.type)))return;
+  if(!list&&!['paragraph','section','subsection','subsubsection','chapter'].includes(kind))return;
+  if(!list&&selected.length>1)return;
+  if(block.type==='heading'&&!list&&kind!=='paragraph'){
+    const name=/^\\[A-Za-z]+/.exec(s.slice(block.from,block.to))[0];
+    return patch(block.from,block.from+name.length,'\\'+kind,a+kind.length+1-name.length);
+  }
+  const end=selected.at(-1).to;
+  if(comment(s.slice(block.from,end))||selected.some(p=>p.type==='heading'&&s.slice(p.from,p.bodyFrom).includes('[')))return;
+  if(list){
+    const open='\\begin{'+kind+'}'+nl+'\\item ';
+    const items=selected.map(p=>s.slice(p.bodyFrom,p.bodyTo)).join(nl+'\\item ');
+    return patch(block.from,end,open+items+nl+'\\end{'+kind+'}',block.from+open.length);
+  }
+  const body=s.slice(block.bodyFrom,block.bodyTo);
+  if(kind==='paragraph')return block.type==='heading'?patch(block.from,block.to,body||empty):undefined;
+  const open='\\'+kind+'*{';
+  return patch(block.from,block.to,open+body+'}',block.from+open.length+body.length);
+}
+export function cellMove(m,dir){
+  const {part,block}=inside(m.doc,m.selection.head);
+  if(block?.type!=='table'||!part||part===block.caption)return;
+  const cells=block.rows.flat(),cell=cells[cells.indexOf(part)+dir];
+  if(cell)return {next:{anchor:cell.bodyFrom,head:cell.bodyTo}};
+  if(dir>0)return tableAction(m,'row');
+}
+export function tableAction(m,action){
+  const {part,block}=inside(m.doc,m.selection.head);
+  if(block?.type!=='table')return;
+  const result=tableEdit(m.source,block,part,action,m.eol);
+  if(result)return {edits:result.edits,next:caret(result.at)};
+}
+export function insertObject(m,body,inline=false,offset=0){
+  const [a,b]=bounds(m.selection);
+  const {block,part}=inside(m.doc,a),s=m.source,gap=m.eol.repeat(2);
+  if(!part?.runs){
+    if(inline||!block||a!==b||a!==block.from&&a!==block.to)return;
+    return a===block.from?patch(a,a,body+gap,a+offset):patch(a,a,gap+body,a+gap.length+offset);
+  }
+  const left=scopesAt(part,a),right=scopesAt(part,b);
+  if(!sameScopes(left,right))return;
+  // A selection is consumable only when the formula wraps its exact text.
+  // Neither image nor table insertion may discard an existing selection.
+  if(a!==b){
+    const text=s.slice(a,b);
+    if(/[\\{}%$&\r\n]/.test(text)||body!==(inline?'$'+text+'$':'\\['+text+'\\]'))return;
+    if(!inline&&(block.type!=='paragraph'||left.length))return;
+  }
+  if(inline){
+    // Avoid an ambiguous double-dollar delimiter next to an existing formula.
+    if(body.startsWith('$')&&(s[a-1]==='$'||s[b]==='$'))body='\\('+body.slice(1,-1)+'\\)';
+    const prefix=itemSpace(s,block,part,a);
+    return patch(a,part.emptyTo??b,prefix+body,a+prefix.length+offset);
+  }
+  if(block.type!=='paragraph')return patch(block.to,block.to,gap+body,block.to+gap.length+offset);
+  if(part.emptyTo)return patch(a,part.emptyTo,body,a+offset);
+  const {at,scopes}=splitPoint(part,a),end=a===b?at:b;
+  if(scopes.some(t=>comment(opening(s,t))&&!s.startsWith('\\href{',t.from)))return;
+  const lead=at===part.bodyFrom?'':'}'.repeat(scopes.length)+gap;
+  const tail=end===part.bodyTo?'':gap+scopes.map(t=>opening(s,t)).join('');
+  return patch(at,end,lead+body+tail,at+lead.length+offset);
+}
+export function resizeImage(m,node,ratio){
+  if(node?.type!=='image')return;
+  const dim='width='+ratio.toFixed(3)+'\\linewidth';
+  const {optionsFrom:a,optionsTo:b,optionAt}=node;
+  if(a==null)return patch(optionAt,optionAt,'['+dim+']',node.from);
+  const old=m.source.slice(a,b);
+  const value=/(^|,)\s*width\s*=/.test(old)?old.replace(/(^|,)(\s*)width\s*=[^,]*/,'$1$2'+dim):old+(old?',':'')+dim;
+  return patch(a,b,value,node.from);
+}
+export function navigate(m,layout,at,key,goal){
+  const {line}=at,lines=layout.lines,index=lines.indexOf(line);
+  if(key==='Home')return line.stops[0].pos;
+  if(key==='End')return line.stops.at(-1).pos;
+  const dir=key==='ArrowRight'||key==='ArrowDown'?1:-1;
+  if(key==='ArrowLeft'||key==='ArrowRight'){
+    const cells=line.cells;
+    const c=dir>0?cells.find(c=>c.from>=at.pos):cells.findLast(c=>c.to<=at.pos);
+    if(c)return dir>0?c.to:c.from;
+    const other=lines[index+dir];
+    return other?.stops.at(dir>0?0:-1).pos??at.pos;
+  }
+  const row=lines.slice().filter(l=>dir*(l.y-line.y)>.01).sort((a,b)=>dir*(a.y-b.y));
+  const targets=row.filter(l=>l.y===row[0].y).flatMap(l=>l.stops);
+  return targets.length?targets.reduce((a,b)=>Math.abs(b.x-goal)<Math.abs(a.x-goal)?b:a).pos:at.pos;
+}

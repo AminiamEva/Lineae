@@ -1630,3 +1630,16 @@ Useful existing suites (run with the working tree's Node/Playwright/TeX setup):
 - `tests/compat-matrix.test.mjs` may contain failures from unrelated in-progress
   blocks in a dirty checkout; do not use unrelated failures to excuse a
   regression in the sequences above.
+
+## Separate experiment — Folio
+
+The [Folio editor](FOLIO.md) is a distinct entry point under `apps/web/folio/`.
+It has no effect on the shipping editor or on sections 1–15 above. Its source
+string owns selection and history. A paper edit must patch the selected source
+occurrence. Unchanged TeX, delimiters, comments and neighboring occurrences
+survive the edit. Unsupported structure stays available in Source.
+
+Regression checks for this path are `tests/folio-*.test.mjs` and
+`tests/folio-browser.mjs`. They cover glyph hit-testing after reflow, repeated
+text and formula arguments, source edits across CRLF, IME commits, block moves,
+lists, cells, images, preview cancellation, undo/redo and project re-opening.
