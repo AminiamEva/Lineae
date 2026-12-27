@@ -18,9 +18,10 @@ GitHub's Git refs API. No candidate source or font has been vendored.
 
 ## Download a matching two-device preview
 
-Pushes to `main` run **Main delivery and tag release** (`macos-release.yml`). Changes
-affecting the desktop editor publish a matching preview automatically. To preview another branch without merging, run the
-workflow there with `publish_preview` explicitly checked:
+Pushes to `main` run **Main delivery and tag release** (`macos-release.yml`).
+Editor changes keep browser and native validation. Desktop runtime, dependency
+and packaging changes also build desktop artifacts on `main`. To publish a
+preview, run the workflow on the chosen branch with `publish_preview` checked.
 
 ```sh
 gh workflow run macos-release.yml --ref <branch> -f publish_preview=true
@@ -322,10 +323,10 @@ on the runner, clicks the actual observed denominator geometry, and verifies the
 one-letter edit through the production browser bundle. Test transport is not the
 same as physical desktop input; OS-level IME checks remain separate.
 
-The verified release checkpoints are [the two-device preview with Canvas drag targeting](
-https://github.com/AminiamEva/Lineae/releases/tag/desktop-preview-45415437738) and the
-[preview including multiple formulas, inline targeting, scripts, and PDF reuse](
-https://github.com/AminiamEva/Lineae/releases/tag/desktop-preview-45418212782).
+The verified build checkpoints are [the two-device run with Canvas drag targeting](
+https://github.com/AminiamEva/Lineae/actions/runs/45415437738) and the
+[run including multiple formulas, inline targeting, scripts, and PDF reuse](
+https://github.com/AminiamEva/Lineae/actions/runs/45418212782).
 The [matrix-slot run](https://github.com/AminiamEva/Lineae/actions/runs/45420285782)
 separately verifies real per-cell LuaLaTeX ownership and mock-transport UI targeting.
 With the pinned rtex version, `aligned` can report ordinary in-group assignments

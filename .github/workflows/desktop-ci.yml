@@ -17,9 +17,6 @@ on:
       allow_unsigned:
         type: boolean
         default: false
-      web_checks:
-        type: boolean
-        default: false
 permissions:
   contents: read
 jobs:
@@ -182,9 +179,3 @@ jobs:
           name: ${{ inputs.account_test && 'lineae-account-test' || 'lineae-desktop' }}-${{ github.sha }}
           path: artifacts/*
           if-no-files-found: error
-  web:
-    if: inputs.web_checks
-    uses: ./.github/workflows/web-ci.yml
-    with:
-      windows: true
-      linux: false

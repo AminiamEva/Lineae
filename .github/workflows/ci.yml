@@ -20,7 +20,6 @@ jobs:
       native: ${{ steps.select.outputs.native }}
       desktop: ${{ steps.select.outputs.desktop }}
       pages: ${{ steps.select.outputs.pages }}
-      preview: ${{ steps.select.outputs.preview }}
       full: ${{ steps.select.outputs.full }}
     steps:
       - uses: actions/checkout@v4
