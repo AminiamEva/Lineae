@@ -219,11 +219,20 @@ export function inlineColorCommand(source){
   const spec=group(source,at);if(!spec)return null;
   at=trivia(source,spec.end);
   const frame=match[1]==='fcolorbox'?spec.value:null;
+  // xcolor defaults the fill to the frame model, but a second option
+  // immediately before the fill overrides only that colour.
+  let fillModel;
+  if(frame!==null&&source[at]==='['){
+    const option=group(source,at,'[',']');
+    if(!option)return null;
+    fillModel=option.value.trim();
+    at=trivia(source,option.end);
+  }
   const fill=frame===null?spec:group(source,at);
   if(!fill)return null;
   const command=match[1],start=trivia(source,fill.end);
   const body=command==='color'?{value:source.slice(start),end:source.length}:group(source,start);
-  return body?{command,model,spec:fill.value,frame,body:body.value,end:body.end,
+  return body?{command,model,fillModel,spec:fill.value,frame,body:body.value,end:body.end,
     prefix:source.slice(0,start+(command==='color'?0:1)),suffix:command==='color'?'':'}'}:null;
 }
 

@@ -1,3 +1,4 @@
+import {colorContext} from '../apps/web/latex/colors.mjs';
 import {boxExamples,physicsExamples,proseExamples} from './fixtures/package-views.mjs';
 import {packagePreview,packageContent} from '../apps/web/latex/package-preview.mjs';
 import {projectTextPreview,rowCountFile} from '../apps/web/latex/package-literals.mjs';
@@ -408,6 +409,22 @@ test('balanced font previews, accents and commented math protect just their own 
   }
 });
 
+test('symbol previews require actual options, unmodified commands and literal values',()=>{
+  const plain=staticMacroCommands('\\usepackage{ifsym}');
+  for(const name of ['Cube','Cloud','Telephone'])assert.equal(plain.has(name),false);
+  const misc=staticMacroCommands('\\usepackage[misc]{ifsym}');
+  assert.ok(misc.has('Cube')&&misc.has('Telephone')&&!misc.has('Cloud'));
+  const cube=misc.get('Cube');
+  for(const value of ['0','7','\\count0'])
+    assert.equal(packageCommandLabel(cube,commandArguments('\\Cube{'+value+'}',cube)),null);
+  const local=staticMacroCommands('\\usepackage[misc]{ifsym}\\renewcommand{\\Telephone}{Local}');
+  assert.equal(local.get('Telephone').body,'Local');
+  const exceptions=staticMacroCommands('\\usepackage{xspace}\\xspaceaddexceptions{a}');
+  assert.equal(exceptions.has('xspace'),false);
+  const custom=staticMacroCommands('\\usepackage{dingbat,amssymb}');
+  assert.notEqual(custom.get('checkmark')?.package,'dingbat');
+});
+
 test('English text, quotations, prices and symbols retain the exact authored forms',()=>{
   for(const sample of proseExamples)for(const engine of ['xelatex','lualatex'])for(const project of [false,true]){
     const {source}=documentFor(sample,project);
@@ -520,7 +537,7 @@ test('literal conditionals, language scopes and dictionary entries respect their
 const viewPackages=new Set('endnotes tablefootnote datetime refcount totcount zref-savepos contour menukeys ruby scalefnt letterspace hanging tabto trimclip collectbox afterpage everypage pagecolor dirtree pgf pgfkeys keyval tikz-3dplot pgfplotstable import moreverb subfig subfigure floatrow topcapt bicaption supertabular blkarray tasks xsim thmbox ocgx2 forest bussproofs textpos preview typearea scrextend footnote footnotehyper hypcap aliascnt chngcntr newfloat'.split(' '));
 function optionsFor(start,engine){
   const env=loadEnvironmentDefinitions(start,{engine});
-  return {engine,environmentDefinitions:env,macroCommands:staticMacroCommands(start,env)};
+  return {engine,environmentDefinitions:env,colors:colorContext(start,env.packages),macroCommands:staticMacroCommands(start,env)};
 }
 function rawNodes(nodes){
   return nodes.flatMap(node=>node.type==='raw'?[node]:rawNodes(node.content??[]));

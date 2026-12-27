@@ -108,6 +108,12 @@ const commonFieldStyle = `
   .lineae-hstretch { display:inline-block; font-size:calc(1em * var(--lineae-hstretch)); transform:scaleY(calc(1 / var(--lineae-hstretch))); }
   .lineae-vstretch { display:inline-block; transform:scaleY(var(--lineae-vstretch)); }
   .lineae-stretchto { display:inline-block; transform:scaleY(var(--lineae-stretchto)); }
+  .lineae-overbracket, .lineae-underbracket { display:inline-block; position:relative; padding-block:.12em; }
+  .lineae-overbracket::before, .lineae-underbracket::after {
+    content:""; position:absolute; inset-inline:0; height:.12em; border-inline:.06em solid currentColor;
+  }
+  .lineae-overbracket::before { top:0; border-top:.06em solid currentColor; }
+  .lineae-underbracket::after { bottom:0; border-bottom:.06em solid currentColor; }
   .lineae-phase { position:relative; display:inline-block; padding-inline:.45em .08em; }
   .lineae-phase::before {
     content:""; position:absolute; inset:0 0 0 .28em; transform:skewX(-25deg);

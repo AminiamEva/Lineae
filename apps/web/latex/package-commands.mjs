@@ -1,3 +1,4 @@
+import {textMathLetters} from './package-formulas.mjs';
 import {extensionLabel} from './package-extension.mjs';
 import {commandArguments,documentCommandSignature} from './command-signature.mjs';
 import {amsmathProviders} from './packages.mjs';
@@ -167,7 +168,7 @@ export const packageSignatures={
   },
   steinmetz:{phase:['o m',['数学样式','Math style'],['相角','Phase angle']]},
   eurosym:{EUR:['m',['金额','Amount']]},
-  ifsym:{textifsymbol:['o m',['符号字体','Symbol family'],['符号编号','Symbol number']]},
+  ifsym:{Cube:['m',['骰子点数','Die value']],textifsymbol:['o m',['符号字体','Symbol family'],['符号编号','Symbol number']]},
   hpstatement:sameSignature('hpnumber hpstatement',['o o m',['参数一','Parameter 1'],['参数二','Parameter 2'],
     ['声明编号','Statement code']]),
   calrsfs:{mathrsfs:['m',['大写字母','Capital letters']]},
@@ -321,6 +322,18 @@ export function packageCommands(packages,preamble=''){
   if(loaded.has('amssymb'))loaded.add('amsfonts');
   if(loaded.has('xcolor'))loaded.delete('color');
   const commands=new Map();
+  const glyphs=(owner,labels)=>{
+    for(const [name,glyph] of Object.entries(labels))commands.set(name,{name,package:owner,slots:[],glyph});
+  };
+  if(loaded.has('xspace')&&!/\\(?:xspaceaddexceptions|xspaceremoveexception|catcode|let)\b/.test(preamble))
+    commands.set('xspace',{name:'xspace',package:'xspace',slots:[]});
+  if(loaded.has('orcidlink'))glyphs('orcidlink',{orcidlogo:'iD'});
+  if(loaded.has('dingbat')){
+    glyphs('dingbat',{eye:'👁︎',smallpencil:'✎',largepencil:'✐',carriagereturn:'↵',rightpointleft:'☜',leftpointright:'☞'});
+    if(!loaded.has('amssymb'))glyphs('dingbat',{checkmark:'✓'});
+  }
+  if(loaded.has('mathtext'))for(const [name,letter] of textMathLetters(preamble))
+    commands.set(name,{name,package:'mathtext',slots:[],glyph:letter});
   if(loaded.has('minted')!==loaded.has('minted2')){
     for(const name of ['mint','mintinline'])
       commands.set(name,{name,slots:[],literalCode:true,package:loaded.has('minted')?'minted':'minted2'});
@@ -336,6 +349,10 @@ export function packageCommands(packages,preamble=''){
     if(!Object.hasOwn(packageSignatures,name))continue;
     const options=packages.find(pkg=>pkg.name===name)?.options??[];
     if(name==='eucal'&&loaded.has('euscript'))continue;
+    if(name==='ifsym'){
+      if(options.includes('misc'))glyphs(name,{Letter:'✉',Telephone:'☎'});
+      if(options.includes('weather'))glyphs(name,{Sun:'☀',Cloud:'☁',SunCloud:'⛅︎',RainCloud:'🌧︎',SnowCloud:'🌨︎'});
+    }
     const money=name==='eurosym'&&options.every(option=>['left','right','official'].includes(option))&&
       !(options.includes('left')&&options.includes('right'))&&
       !loaded.has('euro')&&!loaded.has('german')&&!loaded.has('ngerman')&&
@@ -350,6 +367,7 @@ export function packageCommands(packages,preamble=''){
     const customUnits=name==='siunitx'&&(options.length||loaded.has('babel')||loaded.has('polyglossia')||
       /\\(?:sisetup|DeclareSIUnit|DeclareSIPrefix|PassOptionsToPackage)\b/.test(preamble));
     for(const [command,[signature,...labels]] of Object.entries(packageSignatures[name])){
+      if(command==='Cube'&&!options.includes('misc'))continue;
       if(command==='widering'&&packages.some(pkg=>pkg.name==='yhmath'&&pkg.options?.includes('nowidering')))continue;
       // The optional arguments have different meanings across providers.
       if((command==='qty'&&loaded.has('physics')&&loaded.has('siunitx'))||(command==='unit'&&loaded.has('units')&&loaded.has('siunitx'))||
@@ -526,6 +544,23 @@ function reactionLabel(value){
 
 export function packageCommandLabel(command,call){
   const value=call.slots[0]?.value;
+  if(command.package==='ifsym'&&command.name==='Cube'&&/^[1-6]$/.test(value))
+    return '⚀⚁⚂⚃⚄⚅'[Number(value)-1];
+  if(command.package==='hologo'&&/^(?:LaTeX|TeX|XeTeX|XeLaTeX|LuaTeX|LuaLaTeX|BibTeX|pdfTeX|pdfLaTeX)$/.test(value))
+    return value;
+  if(command.package==='bbold'&&command.name==='textbb'&&/^[A-Za-z0-9]+$/.test(value)){
+    const exceptions={C:'ℂ',H:'ℍ',N:'ℕ',P:'ℙ',Q:'ℚ',R:'ℝ',Z:'ℤ'};
+    return value.replace(/./g,c=>exceptions[c]??String.fromCodePoint(c.charCodeAt(0)+
+      (c<'A'?0x1d7d8-48:c<'a'?0x1d538-65:0x1d552-97)));
+  }
+  if(command.package==='orcidlink'){
+    const args=call.slots.map(s=>s.value);
+    const id=args[command.name==='orcidlinki'||command.name==='orcidlinkX'?1:0];
+    if(!/^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/.test(id)||args.some(s=>/[\\{}%#$&^_~]/.test(s)))return null;
+    const before=command.name==='orcidlinki'||command.name==='orcidlinkX'?value:'';
+    const after=command.name==='orcidlinkf'?'https://orcid.org/'+id:command.name==='orcidlinkc'?id:args[2];
+    return [before,'iD',after].filter(Boolean).join('\u2009');
+  }
   if(command.package==='nth'&&command.name==='nth'&&/^-?\d{1,9}$/.test(value)){
     const n=Number(value),last=Math.abs(n)%100;
     const regular=n<0&&!command.options.includes('negative')||last>=11&&last<=13;

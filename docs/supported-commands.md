@@ -59,6 +59,13 @@ In a stock article with literal package declarations, click the inline formula t
 
 The editor keeps original command names, stars and literal options. For example, changing `G` in the quotient above leaves `[\mathrm]` and `{H}` untouched. The editor uses the registered TeX face for verified alphabet runs. Other glyphs, cancellation marks, accent positioning and sizes are approximations. The size preview accepts positive literal scales from 0.1 to 8 and target dimensions from 1pt to 80pt at a nominal 10pt. Check the compiled document for exact geometry. Use Source for computed dimensions, ambiguous providers, custom definitions and unsupported variants.
 
+### Display equations, symbols and colour
+
+- `amsmath` supports a zero-rule `\genfrac{[}{]}{0pt}{}{a}{b}` and simple `\sideset` and `\substack` in the tested alignments. `mathtools` adds `dcases`, `\prescript`, brackets, labelled long arrows and literal boxed equalities. The editing view uses ordinary cases, approximates brackets and operator spacing, and places inter-row text beside the following expression. Check row and delimiter geometry in the compiled PDF.
+- With `mathtext` and T1 font encoding, a literal `\DeclareTextMathSymbol` using `\mathalpha` with the operators font can display an ASCII letter in prose and math. Other encodings and dynamic definitions still require Source.
+- `xcolor` accepts separate frame and fill models in `\fcolorbox[rgb]{1,0,0}[gray]{0.5}{Z}`. Replacing the entire text inside the frame retains both models and the source delimiters.
+- `ifsym` with the `misc` option supports telephone, letter and die symbols. The `weather` option supplies sun and cloud previews. `dingbat` and `bbold` use Unicode equivalents for a subset of symbols and letters. `hologo` and `orcidlink` use readable text in the editor. The compiled output supplies the actual type and artwork. `xspace` previews literal zero-argument names before ordinary Latin words or punctuation when no custom exception list is present.
+
 ### Editing a package object
 
 Use **Modules → Objects → Arguments** to change a call or an environment opening. For example, a `wrapfigure` exposes the side, width, line count and overhang. Changing the width preserves the image, caption, labels and closing line. For a Raw block, the context menu also offers **Edit Command Arguments** when the opening has a known signature. Double-click still opens its source.
@@ -192,13 +199,13 @@ For calls exposed as inline tokens, double-click to edit an argument. The signat
 
 | Provider | Call names |
 | --- | --- |
-| `orcidlink` | `\orcidlink`, `\orcidlinkc`, `\orcidlinkf`, `\orcidlinki`, `\orcidlinkX` |
+| `orcidlink` | `\orcidlogo`, `\orcidlink`, `\orcidlinkc`, `\orcidlinkf`, `\orcidlinki`, `\orcidlinkX` |
 | `fr-fancy` | `\wshadowbox` |
 | `contract` | `\Clause`, `\SubClause` |
 | `scalerel` | `\scalerel`, `\stretchrel`, `\scaleto`, `\stretchto`, `\scaleleftright`, `\stretchleftright`, `\hstretch`, `\vstretch`, `\scaleobj`, `\ThisStyle` |
 | `steinmetz` | `\phase` |
 | `eurosym` | `\EUR` |
-| `ifsym` | `\textifsymbol` |
+| `ifsym` | `\textifsymbol`, `\Cube` (misc), `\Telephone`, `\Letter`, `\Cloud`, `\Sun` |
 | `hpstatement` | `\hpnumber`, `\hpstatement` |
 | `calrsfs` | `\mathrsfs` |
 | `dutchcal` | `\mathbcal` |

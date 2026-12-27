@@ -156,7 +156,7 @@ async function worker(){
       }
       for(let i=0;i<passes;i++)await run(engine,args,{cwd,timeout:60000});
       const {stdout}=await run('pdftotext',['-layout','main.pdf','-'],{cwd});
-      if(formulas){
+      if(formulas||sample.symbol){
         const log=await readFile(join(cwd,'main.log'),'utf8');
         assert.doesNotMatch(log,/Missing character:/);
         // Some symbol fonts have no usable Unicode map. Locate the two
@@ -172,7 +172,22 @@ async function worker(){
         const width=Number(header[1]);
         const ink=image.subarray(header[0].length+width*Math.ceil(2*Number(lead[1])),
           header[0].length+width*Math.floor(2*Number(closing[1]))).filter(pixel=>pixel<200);
-        assert.ok(ink.length>5,'Expected formula ink between the two paragraphs');
+        assert.ok(ink.length>5,'Expected printed ink between the two paragraphs');
+        if(name==='xcolor'){
+          await run('pdftoppm',['-r','288','-singlefile','main.pdf','frame'],{cwd});
+          const rgb=await readFile(join(cwd,'frame.ppm'));
+          const head=/^P6\s+\d+\s+\d+\s+255\r?\n/.exec(rgb.subarray(0,64).toString('ascii'));
+          assert.ok(head);
+          let red=0,gray=0;
+          for(let i=head[0].length;i<rgb.length;i+=3){
+            if(rgb[i]>220&&rgb[i+1]<50&&rgb[i+2]<50)red++;
+            if(Math.abs(rgb[i]-128)<3&&rgb[i]===rgb[i+1]&&rgb[i]===rgb[i+2])gray++;
+          }
+          assert.ok(red>60&&gray>200,JSON.stringify({red,gray}));
+        }
+        if(name==='mathtext')assert.match(stdout.replace(/\s/g,''),sample.combined?/TextAandformulaA\+x/:/Leadtext\.AClosingtext\./);
+        if(name==='xspace')assert.ok(stdout.replace(/\s+/g,' ').includes(sample.label),stdout);
+        if(name==='orcidlink'&&sample.combined)assert.match(stdout,/0000-0000-0000-0001/);
       }else if(boxes&&['pifont','eurosym'].includes(name)){
         // These Type 1 fonts may lack a Unicode map. Check the encoded
         // character sequence and its actual embedded face together.

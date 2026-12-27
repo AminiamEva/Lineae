@@ -3761,7 +3761,7 @@ function segmentNodes(block,options,recordRange) {
       }
       const array=delarrayMathNode(block.slice(token.index,token.end),options);
       if(array){append(array);cursor=token.end;continue;}
-      if (supportedMathBody(checked))
+      if (supportedMathBody(checked,options.environmentDefinitions))
         append({type:'mathBlock',attrs:{latex:checked,display:true,delimiter:token.delimiter,
           ...(projected&&{mathWrappers:projected.wrappers})}},token.end);
       else {

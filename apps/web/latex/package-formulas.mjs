@@ -6,6 +6,15 @@ import {commandArguments} from './command-signature.mjs';
 // that command in this formula has been checked. Never replace the authored
 // name in the document, including when two packages share a command.
 const macros={
+  amsmath:{
+    intertext:'\\text{#1}\\quad',substack:'\\begin{smallmatrix}#1\\end{smallmatrix}',
+    sideset:'{}#1{#3#2}',genfrac:'\\left[{#1\\atop #2}\\right]',
+  },
+  mathtools:{
+    prescript:'{}^{#1}_{#2}#3',cramped:'{#1}',Aboxed:'\\boxed{#1}',
+    overbracket:'\\class{lineae-overbracket}{#1}',underbracket:'\\class{lineae-underbracket}{#1}',
+    shortintertext:'\\text{#1}\\quad',smashoperator:'\\mathclap{#1}',
+  },
   braket:{
     bra:'\\langle #1\\vert',ket:'\\vert #1\\rangle',braket:'\\langle #1\\rangle',
     Bra:'\\left\\langle #1\\right\\vert',Ket:'\\left\\vert #1\\right\\rangle',
@@ -72,6 +81,16 @@ const webfonts={
   dutchcal:{mathcal:'dutch',mathbcal:'dutch-bold'},dsfont:{mathds:'dsrom'},
 };
 function prefixCall(key,source){
+  if(key==='genfrac'){
+    const fraction=/^\\genfrac\{(\[|\()\}\{(\]|\))\}\{0pt\}\{\}/.exec(source);
+    if(fraction)return {prefix:fraction[0],args:2,def:'\\left'+fraction[1]+'{#1\\atop #2}\\right'+fraction[2]};
+  }
+  if(key==='smashoperator'&&/^\\smashoperator\[[rl]\]/.test(source))
+    return {prefix:source.slice(0,'\\smashoperator[r]'.length),args:1,def:'\\mathclap{#1}'};
+  if(Object.hasOwn(macros.extarrows,key)){
+    const option=/^\\[a-zA-Z]+\[([a-zA-Z0-9]+)\]/.exec(source);
+    if(option)return {prefix:option[0],args:1,def:macros.extarrows[key].replace('{#1}','['+option[1]+']{#1}')};
+  }
   if(key==='faktor'||key==='nicefrac'){
     const prefix=/^\\(?:faktor|nicefrac)\[(\\(?:mathrm|mathbf|mathit))\]/.exec(source);
     if(prefix)return {prefix:prefix[0],args:2,def:'{}^{'+prefix[1]+'{#1}}\\! /\\!{}_{'+prefix[1]+'{#2}}'};
@@ -82,6 +101,22 @@ function prefixCall(key,source){
     return {prefix:'\\underaccent{\\bar}',args:1,def:'\\underline{#1}'};
   if((key==='scalerel'||key==='stretchrel')&&source.startsWith('\\'+key+'*'))
     return {prefix:'\\'+key+'*',args:2,def:'{#1}\\vphantom{#2}'};
+}
+
+// T1 operators and text share the ASCII letter positions. Do not infer
+// a Unicode mapping for arbitrary font encodings or symbol families.
+export function textMathLetters(preamble){
+  const letters=new Map();
+  if(!/\\(?:usepackage|RequirePackage)\[T1\]\{fontenc\}/.test(preamble)||
+    /\\(?:let|def|renewcommand|DeclareSymbolFont|catcode|if[A-Za-z]*|else|fi)\b/.test(preamble))return letters;
+  for(const token of staticCommands(preamble)){
+    if(token.value!=='\\DeclareTextMathSymbol')continue;
+    const match=/^\{\\([A-Za-z]+)\}\{T1\}\{\\mathalpha\}\{operators\}\{(\d{2,3})\}/.exec(preamble.slice(token.end));
+    if(!match||letters.has(match[1]))return new Map();
+    const letter=String.fromCharCode(Number(match[2]));
+    if(/^[A-Za-z]$/.test(letter))letters.set(match[1],letter);
+  }
+  return letters;
 }
 
 export function packageFormulaBindings(env,preamble=env.preamble){
@@ -114,6 +149,11 @@ export function packageFormulaBindings(env,preamble=env.preamble){
     };
     for(const key of builtins[name]?.split(' ')??[])add(key);
     for(const [key,def] of Object.entries(macros[name]??{}))add(key,def);
+    if(name==='mathtools'&&!names.has('amsmath'))
+      for(const [key,def] of Object.entries(macros.amsmath))add(key,def);
+    if(name==='mathtools'&&!names.has('extarrows'))
+      for(const [key,def] of Object.entries(macros.extarrows))add(key,def);
+    if(name==='mathtext')for(const [key,letter] of textMathLetters(preamble))add(key,'\\mathrm{'+letter+'}');
     if(name==='amsxtra'){
       for(const token of staticCommands(preamble)){
         if(token.value!=='\\accentedsymbol')continue;
@@ -126,21 +166,24 @@ export function packageFormulaBindings(env,preamble=env.preamble){
 }
 
 export function packageFormulaMacros(latex,bindings){
-  if(!bindings?.size||!latex.includes('\\')||latex.length>4096||/[%#&~\r\n]/.test(latex))return null;
+  if(!bindings?.size||!latex.includes('\\')||latex.length>4096||/[%#~]/.test(latex))return null;
+  const alignment=/^\\begin\{align\*?\}/.test(latex)&&(bindings.has('intertext')||bindings.has('shortintertext'));
+  if(!alignment&&/[&\r\n]/.test(latex))return null;
   const result=Object.create(null),prefixes=new Map(),scales=new Map();
   let skip=0;
-  let seen=false;
+  let seen=false,letter=false;
   for(const token of sourceStructure(latex,{groupMath:false})){
     if(token.kind==='invalid')return null;
     if(token.kind!=='command'||token.index<skip)continue;
     const key=token.value.slice(1);
     const binding=bindings.get(key);
     if(!binding){
-      if(bindings.has(key)||!commands.test(token.value))return null;
+      if(bindings.has(key)||!commands.test(token.value)&&!(alignment&&/^(?:\\|binom|dbinom|tbinom|cfrac|overset|underset|boxed|xleftarrow|xrightarrow|operatorname|tag|label|mathllap|mathclap|mathrlap)$/.test(key)))return null;
       continue;
     }
     seen=true;
     const {name,macro,preamble}=binding;
+    if(name==='mathtext')letter=true;
     const font=webfonts[name]?.[key];
     if(font){
       const arg=/^\{([A-Za-z0-9]+)\}/.exec(latex.slice(token.end));
@@ -164,7 +207,9 @@ export function packageFormulaMacros(latex,bindings){
     }
     if(macro.args){
       const call=commandArguments(latex.slice(token.index),{name:key,arity:[String(macro.args)]},{requireEnd:false});
-      if(!call||call.slots.some(s=>!s.value.trim()))return null;
+      if(!call||key==='genfrac'||call.slots.some(s=>!s.value.trim()))return null;
+      if(key==='Aboxed'&&!/^[A-Za-z]&=[^&]+$/.test(call.slots[0].value))return null;
+      if((key==='intertext'||key==='shortintertext')&&(!alignment||!/^[a-zA-Z0-9 .,]+$/.test(call.slots[0].value)))return null;
       const arg=call.slots[0].value;
       if(name==='scalerel'&&/^(?:scaleobj|[hv]stretch|scaleto|stretchto)$/.test(key)){
         const fixed=key.endsWith('to');
@@ -181,5 +226,5 @@ export function packageFormulaMacros(latex,bindings){
     }
     result[key]=macro;
   }
-  return seen?{macros:result,prefixes,scales}:null;
+  return seen?{macros:result,prefixes,scales,letter}:null;
 }

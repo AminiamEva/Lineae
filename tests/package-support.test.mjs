@@ -528,7 +528,7 @@ test('measured boxes, single-token delimiters and ordinal suffixes preserve TeX 
 
 test('every registered package call retains all literal arguments and their source spelling',()=>{
   for(const [name,commands] of Object.entries(packageSignatures)){
-    const load=name==='babel'?'\\usepackage[english]{babel}':name==='polyglossia'?
+    const load=name==='ifsym'?'\\usepackage[misc]{ifsym}':name==='babel'?'\\usepackage[english]{babel}':name==='polyglossia'?
       '\\usepackage{polyglossia}\\setdefaultlanguage{english}':'\\usepackage{'+name+'}';
     const definitions=staticMacroCommands(load);
     for(const [key,[signature,...labels]] of Object.entries(commands)){

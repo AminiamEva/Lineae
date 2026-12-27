@@ -865,6 +865,15 @@ Controls:
   only the selected argument. Applying unchanged fields preserves their original
   line endings, including CRLF inside a comment. Default SI previews group
   digits and apply each `\per` to the next unit with its prefix and power.
+- In a mathtools display, edit an entry in a literal `dcases` environment,
+  then check that Source still contains both `dcases` delimiters. Retain the
+  alignment marker in a boxed equality. In an AMS alignment preserve
+  `\intertext`, fraction arguments (including empty ones), tags and limits
+  while editing another cell. The field uses compact inter-row text and
+  approximate operator spacing. The native PDF controls final layout.
+- A literal mathtext declaration for an ASCII letter in the T1 operators
+  font can display that letter in text and math. Other executable mathtext
+  constructs retain the existing fallback.
 - Unverified scientific display environments such as `mathenv` and
   `autobreak` stay Raw; executable or diagnostic packages such as `mathtext`,
   `mathe` and `pbsifont` retain their executable semantics as source-faithful
@@ -1053,6 +1062,14 @@ Controls:
   options. When physics and siunitx both supply `\qty`, do not infer
   a quantity signature. Local command definitions take precedence.
 
+- In an xcolor frame with separate colour models, select all of its
+  single text run, replace it by typing, undo, redo, save and reopen.
+  Both colours and the authored options must survive. Collapsed carets
+  outside the span must not inherit its mark. Existing composition and
+  command input handlers retain precedence.
+- With ifsym's misc option, change the argument of `\Cube{3}` to 5.
+  The displayed die and the source must agree after undo, redo and reopen.
+  Unloaded options and local definitions take precedence over symbol previews.
 - Objects → Arguments lists literal calls with known signatures, including
   those inside equations. For a paired delimiter defined with
   `\DeclarePairedDelimiter` or its X and XPP variants, keep all declared
