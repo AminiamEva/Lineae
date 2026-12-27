@@ -7,6 +7,7 @@
 // dblfnote. E532/E533 pseudofootnotes are ordinary lists from Block 2C step 8
 // and must never be routed here.
 
+import {staticCommands} from './source-structure.mjs';
 import { packageConfiguration } from './packages.mjs';
 
 const FOOTMISC_KEYS = new Set([
@@ -47,6 +48,12 @@ export function footnotePackageConfiguration(preamble = '') {
   const has = key => keys.includes(key);
   const unknown = keys.filter(key => !FOOTMISC_KEYS.has(key));
   const hang = has('hang');
+  const dblfnote={loaded:Boolean(entry('dblfnote')),trySingle:true,ruleBoth:false};
+  if(dblfnote.loaded)for(const {value} of staticCommands(preamble)){
+    if(value==='\\endinput')break;
+    if(value==='\\DFNtrysingle'||value==='\\DFNalwaysdouble')dblfnote.trySingle=value==='\\DFNtrysingle';
+    if(value==='\\DFNruleboth'||value==='\\DFNruleleft')dblfnote.ruleBoth=value==='\\DFNruleboth';
+  }
   const footnotemargin = has('flushmargin') ? 0 : has('marginal') ? -0.8 : 1.8;
   return {
     footmisc: {
@@ -69,11 +76,7 @@ export function footnotePackageConfiguration(preamble = '') {
     },
     footnote: {loaded: Boolean(entry('footnote'))},
     tablefootnote: {loaded: Boolean(entry('tablefootnote'))},
-    dblfnote: {
-      loaded: Boolean(entry('dblfnote')),
-      trySingle: !/\\DFNalwaysdouble\b/.test(preamble),
-      ruleBoth: /\\DFNruleboth\b/.test(preamble),
-    },
+    dblfnote,
   };
 }
 

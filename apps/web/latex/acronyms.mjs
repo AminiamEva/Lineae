@@ -1,4 +1,4 @@
-import {sourceStructure, groupEnd} from './source-structure.mjs';
+import {sourceStructure, staticCommands, groupEnd} from './source-structure.mjs';
 import {group, trivia, environmentEnd} from './tblr.mjs';
 import {isUnicodeLatex,referencePackageConfiguration} from './packages.mjs';
 import {environmentOwner} from './environment-definitions.mjs';
@@ -70,16 +70,18 @@ function literalValue(raw) {
   return text;
 }
 
-function parseAssignments(raw) {
+// A comment consumes the line ending and indentation. Escaped % is text.
+function joinTermLines(value){
+  return value.replace(/\\[\s\S]|%[^\r\n]*(?:(?:\r\n?|\n)[ \t]*)?/g,token=>token.startsWith('%')?'':token);
+}
+
+export function parseTermAssignments(raw) {
+  raw=joinTermLines(raw);
   const parts = [];
   let start = 0, depth = 0;
   for (let index = 0; index < raw.length; index += 1) {
     const char = raw[index];
     if (char === '\\') { index += 1; continue; }
-    if (char === '%') {
-      while (index < raw.length && !/[\r\n]/.test(raw[index])) index += 1;
-      continue;
-    }
     if (char === '{') depth += 1;
     else if (char === '}') depth -= 1;
     else if (char === ',' && depth === 0) {
@@ -90,7 +92,7 @@ function parseAssignments(raw) {
   parts.push(raw.slice(start));
   const entries = [];
   for (const part of parts) {
-    const clean = part.replace(/%[^\r\n]*/g, '').trim();
+    const clean = part.trim();
     if (!clean) continue;
     const equal = clean.indexOf('=');
     if (equal < 0) return null;
@@ -104,7 +106,7 @@ function parseAssignments(raw) {
 // A small visible-text projection for acronym values rendered in the editor.
 // Unknown macros stay visible as source text so nothing silently vanishes.
 export function acronymPlainText(raw) {
-  const source = String(raw ?? '');
+  const source = joinTermLines(String(raw ?? '')).replace(/\r\n?|\n/g,' ');
   let out = '';
   for (let index = 0; index < source.length;) {
     const char = source[index];
@@ -123,7 +125,12 @@ export function acronymPlainText(raw) {
           texttt: '', mbox: '', hbox: '', textup: '', textnormal: '',
         };
         if (Object.hasOwn(known, word[1])) out += known[word[1]];
-        else out += word[0].trimEnd();
+        else {
+          const start=index+word[0].length;
+          const end=source[start]==='{'?groupEnd(source,start):-1;
+          if(end>0){out+=source.slice(index,end);index=end;continue;}
+          out+=word[0].trimEnd();
+        }
         index += word[0].length;
         continue;
       }
@@ -147,8 +154,10 @@ export function acronymPlainText(raw) {
   return out.replace(/[ \t]+/g, ' ').trim();
 }
 
-function upperFirst(text) {
-  return text ? text[0].toUpperCase() + text.slice(1) : text;
+export function upperFirst(text) {
+  if(!text)return text;
+  const initial=String.fromCodePoint(text.codePointAt(0));
+  return initial.toUpperCase()+text.slice(initial.length);
 }
 
 function parsePreambleBoundary(source) {
@@ -242,15 +251,10 @@ function parseAcroContext(source, state, declarationSource) {
   const preamble = declarationSource;
   const entries = new Map();
   const config = {minimal: 0, singleStyle: 'long', firstStyle: 'long-short', subsequentStyle: 'short'};
-  let conditional = 0;
-  for (const token of sourceStructure(preamble)) {
-    if (token.kind === 'invalid') { state.valid = false; state.diagnostics.push('invalid-preamble'); return null; }
-    if (!token.topLevel || token.kind !== 'command') continue;
-    const value = token.value;
-    if (value.startsWith('\\if')) { conditional += 1; continue; }
-    if (value === '\\fi') { conditional = Math.max(0, conditional - 1); continue; }
-    if (value !== '\\DeclareAcronym' && value !== '\\acsetup' && !value.startsWith('\\DeclareAcro')) continue;
-    if (conditional > 0) continue;
+  for (const token of staticCommands(preamble)) {
+    const value=token.value;
+    if(value==='\\endinput')break;
+    if(value!=='\\acsetup'&&!value.startsWith('\\DeclareAcro'))continue;
     if (value === '\\DeclareAcronym') {
       let cursor = trivia(preamble, token.end);
       if (preamble[cursor] !== '{') { state.valid = false; state.diagnostics.push('malformed-declare-acronym'); return null; }
@@ -262,7 +266,7 @@ function parseAcroContext(source, state, declarationSource) {
       if (preamble[cursor] !== '{') { state.valid = false; state.diagnostics.push('malformed-declare-acronym'); return null; }
       const bodyGroup = group(preamble, cursor);
       if (!bodyGroup) { state.valid = false; state.diagnostics.push('malformed-declare-acronym'); return null; }
-      const properties = parseAssignments(bodyGroup.value);
+      const properties = parseTermAssignments(bodyGroup.value);
       if (!properties) { state.valid = false; state.diagnostics.push('malformed-acronym-properties'); return null; }
       const entry = {id, short: null, long: null, alt: null, foreign: null, single: null,
         firstStyle: null, subsequentStyle: null, singleStyle: null,
@@ -293,13 +297,14 @@ function parseAcroContext(source, state, declarationSource) {
       if (entry.short === null || entry.long === null) {
         state.valid = false; state.diagnostics.push('missing-short-or-long:' + id); return null;
       }
+      if(entries.has(id)){state.diagnostics.push('duplicate-acronym:'+id);return null;}
       entries.set(id, entry);
     } else if (value === '\\acsetup') {
       let cursor = trivia(preamble, token.end);
       if (preamble[cursor] !== '{') { state.valid = false; state.diagnostics.push('malformed-acsetup'); return null; }
       const setupGroup = group(preamble, cursor);
       if (!setupGroup) { state.valid = false; state.diagnostics.push('malformed-acsetup'); return null; }
-      const properties = parseAssignments(setupGroup.value);
+      const properties = parseTermAssignments(setupGroup.value);
       if (!properties) { state.valid = false; state.diagnostics.push('malformed-acsetup-properties'); return null; }
       for (const {key, value: propertyValue} of properties) {
         if (!ACRO_SETUP_KEYS.has(key)) {
@@ -325,11 +330,12 @@ function parseAcroContext(source, state, declarationSource) {
   }
   const usage = new Map();
   for (const entry of entries.values()) usage.set(entry.id, 0);
-  const bodyStart = source.includes('\begin{document}')
-    ? parsePreambleBoundary(source) : 0;
+  const boundary=parsePreambleBoundary(source);
+  const bodyStart=boundary===source.length?0:boundary;
   for (const token of sourceStructure(source)) {
+    if(token.index<bodyStart)continue;
+    if(token.kind==='end'&&token.value==='\\end{document}'||token.value==='\\endinput')break;
     if (token.kind !== 'command') continue;
-    if (source.includes('\begin{document}') && token.index < bodyStart) continue;
     const name = token.value.slice(1);
     const isUse = name === 'acuse';
     if (!isUse && !ACRO_COMMANDS.has(name)) continue;
@@ -390,8 +396,8 @@ export function createAcronymContext(source, {preamble = null, environmentDefini
     return context;
   }
   const ownBoundary = parsePreambleBoundary(text);
-  const declarationSource = text.includes('\\begin{document}')
-    ? text.slice(0, ownBoundary) : pre + '\n' + text;
+  const declarationSource = ownBoundary<text.length ? text.slice(0,ownBoundary)
+    : preamble===null ? text : pre+'\n'+text;
   const parsed = parseAcroContext(text, state, declarationSource);
   if (!parsed) {
     return {provider: 'acro', valid: false, diagnostics: [...state.diagnostics], entries: new Map()};
@@ -424,12 +430,12 @@ function acroProperty(entry, key, plural) {
   if (key === 'short') {
     if (!plural) return plain(entry.short);
     return entry.shortPluralForm != null ? plain(entry.shortPluralForm)
-      : plain(entry.short) + (entry.shortPlural ?? 's');
+      : plain(entry.short) + plain(entry.shortPlural ?? 's');
   }
   if (key === 'long' || key === 'list') {
     if (!plural) return plain(entry.long);
     return entry.longPluralForm != null ? plain(entry.longPluralForm)
-      : plain(entry.long) + (entry.longPlural ?? 's');
+      : plain(entry.long) + plain(entry.longPlural ?? 's');
   }
   if (key === 'alt') {
     if (entry.alt == null) return null;
@@ -520,7 +526,7 @@ function parseAcronymCommand(source, context) {
     if (!acroSpec && !resetAll && !resetOne && !useOne) return null;
   } else return null;
   const spec = context.provider === 'acronym' ? acronymSpec : acroSpec;
-  let cursor = match.index + match[0].length;
+  let cursor = trivia(source,match[0].length);
   let starred = false;
   if (source[cursor] === '*') {
     if (!spec) return null;
@@ -534,7 +540,7 @@ function parseAcronymCommand(source, context) {
       const parsedOption = group(source, at, '[', ']');
       if (!parsedOption) return null;
       option = parsedOption.value;
-      cursor = parsedOption.end;
+      cursor = trivia(source,parsedOption.end);
     } else cursor = at;
   } else cursor = trivia(source, cursor);
   if (resetAll) {

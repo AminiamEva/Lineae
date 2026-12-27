@@ -134,6 +134,13 @@ async function checkTexMathRendering(page, mod) {
     [19.411,12.350,6.050], [20.425,16.513,7.887],
     [34.049,13.303,5.097], [34.049,17.767,6.633],
   ]);
+  await checkBoxes(await openFormulas(page, 'lualatex', sample, 10), 'Lua radical', [
+    [29.591,19.146,5.254], [32.367,27.059,9.342],
+    [14.049,8.003,2.397], [14.049,8.491,1.909],
+    [24.049,9.653,2.747], [24.049,13.629,4.771],
+    [19.411,12.350,6.050], [20.425,16.513,7.887],
+    [34.049,13.303,5.097], [34.049,17.767,6.633],
+  ]);
   const matrix = '\\begin{pmatrix} a_{11} & \\dfrac{b}{c} \\\\ \\sqrt{x} & d^k \\end{pmatrix}';
   const aligned = '\\begin{aligned}\\dfrac{a}{b}&=c\\\\\\dfrac{d}{e}&=f\\end{aligned}';
   for (const engine of ['xelatex', 'lualatex']) {

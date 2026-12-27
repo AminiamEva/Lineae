@@ -196,6 +196,7 @@ import { createThemeController } from './ui/theme.mjs';
 import { installTooltips } from './ui/tooltips.mjs';
 import { installRovingFocus } from './ui/keyboard-nav.mjs';
 import { installMacWindowShortcuts } from './ui/macos-window-shortcuts.mjs';
+import {editPageFootnote} from './ui/page-footnote.mjs';
 import {latexCompletion} from './ui/latex-completion.mjs';
 import { getLanguage, localize, normalizeLanguage, setLanguage, t } from './ui/i18n.mjs';
 import { TikzEditor } from './tikz/controllers/tikzEditor.js';
@@ -1499,7 +1500,12 @@ const Shortcuts = Extension.create({
       if (parent.type.name === 'codeBlock') return !defaultTransaction().getMeta('composition') &&
         isPairKey(text)&&applyCodeEdit(view,from,to,text);
       if (replaceTypedLigatures(view,from,to,text,defaultTransaction)) return true;
-      if(text==='\\') {showCommands();return true;}
+      if(text==='\\'){
+        if(view.state.selection.from!==from||view.state.selection.to!==to)
+          view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc,from,to)));
+        showCommands();
+        return true;
+      }
       const mathInput=config.bindings.scopes.get('editor').some(binding=>binding.command==='dollar' &&
         !binding.second && binding.first===text);
       if(!mathInput)return false;
@@ -4227,13 +4233,12 @@ const formulaCommands = {
   cup: '\\cup', cap: '\\cap', forall: '\\forall', exists: '\\exists',
   to: '\\to', rightarrow: '\\rightarrow', leftarrow: '\\leftarrow',
   sin: '\\sin', cos: '\\cos', tan: '\\tan', log: '\\log', ln: '\\ln',
+  quad: '\\quad', qquad: '\\qquad',
   displaystyle: '\\displaystyle', textstyle: '\\textstyle', space: '\\space',
 };
 for (const name of mathSymbols) {
   if (/^[A-Za-z]+$/.test(name) && !(name in formulaCommands)) formulaCommands[name] = '\\' + name;
 }
-const nativeProseMathTemplates=Object.entries(formulaCommands).filter(([name])=>
-  nativeMathCommandNames.includes(name)||name==='intbody');
 function insertDocumentMarker(type){
   const inserted=editor.chain().insertContent({type}).command(({tr})=>{
     // Block insertion replaces the initial empty paragraph. Keep a caret
@@ -4270,13 +4275,6 @@ const structureCommands = {
   itemize: () => editor.chain().focus().toggleBulletList().run(),
   enumerate: () => editor.chain().focus().toggleOrderedList().run(),
   table: () => insertDefaultTable(),
-  inline: () => insertMath(),
-  equation: insertEquation,
-  'equation*': () => {
-    if(mathInsertionBlocked())return false;
-    return insertFormula(editor,true,'',undefined,undefined,{delimiter:'equation*'});
-  },
-  smallmatrix: () => insertMath(false, '\\begin{smallmatrix}\\placeholder{}\\end{smallmatrix}'),
   quote: () => editor.chain().focus().toggleBlockquote().run(),
   hrule: () => editor.chain().focus().setHorizontalRule().run(),
   description: () => editor.chain().focus().insertContent({type:'descriptionList',content:[{type:'descriptionItem',attrs:{term:''},content:[{type:'paragraph'}]}]}).run(),
@@ -4300,10 +4298,7 @@ const structureCommands = {
     const value=labels.length?await chooseReference(labels):await askText(t('公式标签','Equation label'));
     if(value)editor.chain().focus().insertContent({type:'ref',attrs:{key:value,equation:true}}).run();
   },
-  footnote: async () => {
-    const value=await askText(t('脚注内容','Footnote text'));
-    if(value)editor.chain().focus().insertContent({type:'footnote',attrs:{text:value}}).run();
-  },
+  footnote:()=>startFootnote(false),
   includegraphics: insertDocumentImage,
   tableofcontents: () => insertDocumentMarker('tableOfContents'),
   title:()=>editMetadata('title',t('标题','Title')),
@@ -4326,14 +4321,8 @@ const structureCommands = {
   textsuperscript: () => editor.chain().focus().toggleMark('superscript').run(),
   textsubscript: () => editor.chain().focus().toggleMark('subscript').run(),
   texttt: () => editor.chain().focus().toggleCode().run(),
-  matrix: () => insertMath(false,matrixSource('matrix')),
-  pmatrix: () => insertMath(false,matrixSource('pmatrix')),
-  bmatrix: () => insertMath(false,matrixSource('bmatrix')),
-  Bmatrix: () => insertMath(false,matrixSource('Bmatrix')),
-  vmatrix: () => insertMath(false,matrixSource('vmatrix')),
-  Vmatrix: () => insertMath(false,matrixSource('Vmatrix')),
-  cases: insertCases,
 };
+const mathEnvironments = {};
 const mathSlot = '\\placeholder{}';
 const alignedRow = mathSlot + ' & ' + mathSlot;
 for (const [environment, row] of Object.entries({
@@ -4345,7 +4334,7 @@ for (const [environment, row] of Object.entries({
     const name=environment+suffix;
     const columns=environment==='alignat' ? '{1}' : '';
     const build=content=>'\\begin{'+name+'}'+columns+content+'\\\\'+content+'\\end{'+name+'}';
-    structureCommands[name]=()=>{
+    mathEnvironments[name]=()=>{
       if(!nativeParagraphFormattingActive())return insertMath(true,build(row));
       const latex=build(row.replaceAll(mathSlot,'').replaceAll(' ',''));
       const [block]=importBlocks(latex);
@@ -4390,6 +4379,7 @@ function showCommands(field=null,native=null) {
       }
     },
     literal:()=>{
+      if(native?.insertTemplate)return native.insertTemplate('\\backslash');
       if(native==='text')return nativeTexPreview.insertLiteralText('\\');
       if(native==='math')return nativeTexPreview.runMathCommand('backslash');
       if(math)return insertLiveMath(math,'\\backslash');
@@ -4536,6 +4526,16 @@ function focusNativeBlockInsertion(block,source,from,path,fragment,splitIncludes
   if(firstCell)nativeTexPreview.preserveSourceCaret({source,path,offset:firstCell.from16},started,'text');
 }
 function completionActions(completionField,completionNative) {
+  if(completionNative?.insertTemplate){
+    const actions={};
+    for(const [name,latex] of Object.entries(formulaCommands)){
+      if(!nativeMathCommandNames.includes(name)&&name!=='intbody')continue;
+      const template=/^\\(?:o?i{1,3}nt|sum|prod)$/.test(latex)?latex+'{}':
+        latex.replaceAll('#?','').replaceAll('\\mathord{\\placeholder{}}','{}').replaceAll('\\placeholder{}','');
+      actions[name]=()=>completionNative.insertTemplate(template);
+    }
+    return actions;
+  }
   if(completionNative==='math')return {
     ...Object.fromEntries([...nativeMathCommandNames,'left','right','newline'].map(name=>[
       name,()=>nativeTexPreview.runMathCommand(name==='newline'?'enterLine':name),
@@ -4545,12 +4545,9 @@ function completionActions(completionField,completionNative) {
   };
   if(completionNative==='text'){
     const actions={
-      ...Object.fromEntries(nativeProseMathTemplates.map(([name,latex])=>[
-        name,()=>insertMath(false,/^\\(?:o?i{1,3}nt|sum|prod)$/.test(latex)?latex+'{}':
-          latex.replaceAll('#?','\\placeholder{}')),
-      ])),
-      ...Object.fromEntries(Object.entries(structureCommands).filter(([name])=>
-        /^(?:align(?:at)?|flalign|gather|multline|eqnarray)\*?$/.test(name))),
+      footnote:()=>startFootnote(true),
+      quad:()=>insertNativeInlineNode('textCommand',{name:'quad'}),
+      qquad:()=>insertNativeInlineNode('textCommand',{name:'qquad'}),
       chapter:()=>runNativeTextStructure('setHeading',{level:1,command:'chapter'}),
       ...Object.fromEntries(['section','subsection','subsubsection'].map((command,index)=>
         [command,()=>runNativeTextStructure('setHeading',{level:index+1,command})])),
@@ -4571,11 +4568,9 @@ function completionActions(completionField,completionNative) {
       includegraphics:()=>insertDocumentImage(true),
       ref:()=>nativeInlineCommand('ref'),
       eqref:()=>nativeInlineCommand('ref',true),
-      cases:insertCases,
       fbox:()=>runNativeTextCommand('toggleBox'),
       textcircled:()=>runNativeTextCommand('toggleCircled'),
       cite:()=>nativeInlineCommand('cite'),
-      footnote:()=>nativeInlineCommand('footnote'),
       lipsum:async()=>{
         const document=editor.state.doc;
         const range=await askText(t('段落范围','Paragraph range'),'1-7');
@@ -4603,38 +4598,30 @@ function completionActions(completionField,completionNative) {
       if(!nativeTexPreview.editingMetadata?.()&&input.isConnected&&input.closest('#native-tex-preview')?.dataset.editing==='true')input.focus({preventScroll:true});
     }]));
   }
+  if (!completionField) {
+    const actions={footnote:structureCommands.footnote};
+    for (const name of Object.keys(textCommands)) actions[name] = () => insertTextCommand(name);
+    Object.assign(actions,structureCommands);
+    actions.togglemarker = () => shortcutActions.editor.toggleContextMarker();
+    actions.indentitem = () => indentListItem(editor);
+    actions.outdentitem = () => editor.chain().focus().liftListItem('listItem').run();
+    return actions;
+  }
   const actions = Object.fromEntries(Object.entries(formulaCommands).map(([name, latex]) =>
     [name, () => insertFormulaCommand(latex,completionField)]));
   actions.left = () => chooseMathDelimiters(completionField);
   actions.right = () => chooseMathDelimiters(completionField, true);
-  if (completionField) {
-    actions.label = editFormulaLabel;
-    actions.textasciicircum = () => insertLiveMath(completionField,'\\text{ˆ}');
-    if (completionField.closest('.math-display')) actions.newline = () => completionField.dispatchEvent(new Event('lineae-math-newline'));
-  }
+  actions.label = editFormulaLabel;
+  actions.textasciicircum = () => insertLiveMath(completionField,'\\text{ˆ}');
+  if (completionField.closest('.math-display')) actions.newline = () => completionField.dispatchEvent(new Event('lineae-math-newline'));
   for(const name of Object.keys(mathFontStyles)) actions[name]=()=>{
-    if(!completionField?.isConnected&&mathInsertionBlocked())return false;
     editor.view.dispatch(closeHistory(editor.state.tr));
-    if(completionField?.isConnected) applyMathFont(completionField,name);
-    else insertFormula(editor,false,'',undefined,field=>{
-      field.toggleAttribute('data-lineae-default-displaystyle',true);
-      prepareInlineStyle(field);
-      applyMathFont(field,name);
-    });
+    applyMathFont(completionField,name);
   };
   actions.displaystyle=()=>{
-    if(!completionField?.isConnected&&mathInsertionBlocked())return false;
     editor.view.dispatch(closeHistory(editor.state.tr));
-    if(completionField?.isConnected) toggleDisplayStyle(completionField);
-    else insertFormula(editor,false,'',undefined,field=>toggleDisplayStyle(field));
+    toggleDisplayStyle(completionField);
   };
-  if (!completionField) {
-    Object.assign(actions, structureCommands);
-    actions.togglemarker = () => shortcutActions.editor.toggleContextMarker();
-    actions.indentitem = () => indentListItem(editor);
-    actions.outdentitem = () => editor.chain().focus().liftListItem('listItem').run();
-    for (const name of Object.keys(textCommands)) actions[name] = () => insertTextCommand(name);
-  }
   return actions;
 }
 paper.addEventListener('lineae-math-command', event => showCommands(event.detail.field));
@@ -5425,14 +5412,26 @@ function dispatchVerifiedNativeProse(state,tr,source,draft,change,index){
   const projected=sourceProjection(draft,tr.doc.toJSON(),{fragment:projectFileKind==='tex'});
   return Boolean(projected&&dispatchNativeParagraphChange(state,tr,source,draft,change,projected));
 }
+function startFootnote(native){
+  const {doc,selection}=editor.state;
+  return editPageFootnote({editor,page:documentPage,native,commit:value=>{
+    if(editor.state.doc!==doc)return false;
+    const attrs={text:serialize({type:'text',text:value})};
+    if(native){
+      insertNativeInlineNode('footnote',attrs);
+      return editor.state.doc!==doc;
+    }
+    const tr=closeHistory(editor.state.tr).setSelection(selection)
+      .replaceSelectionWith(editor.schema.nodes.footnote.create(attrs),false);
+    editor.view.dispatch(tr);
+    return editor.state.doc!==doc;
+  }});
+}
 async function nativeInlineCommand(type,equation=false){
   const original=editor.state.doc;
-  const note=type==='footnote';
-  const label=note?t('脚注内容','Footnote text'):type==='cite'?t('文献键','Citation key'):t('引用标签','Reference label');
-  const value=await askText(label);
-  if(!value||editor.state.doc!==original||!note&&!equationLabelKey.test(value))return false;
-  const attrs=note?{text:serialize({type:'text',text:value})}:{key:value,...(equation&&{equation:true,command:'eqref'})};
-  return insertNativeInlineNode(type,attrs);
+  const value=await askText(type==='cite'?t('文献键','Citation key'):t('引用标签','Reference label'));
+  if(!value||editor.state.doc!==original||!equationLabelKey.test(value))return false;
+  return insertNativeInlineNode(type,{key:value,...(equation&&{equation:true,command:'eqref'})});
 }
 function insertNativeInlineNode(type,attrs){
   const stops=nativeTexPreview.verifiedTextRange();
@@ -5442,9 +5441,11 @@ function insertNativeInlineNode(type,attrs){
   const target=nativeProsePosition(paragraph,first.local,last.local);
   if(!target||target.range.marks?.length||target.range.endpoints.start!==target.range.endpoints.end)return false;
   const started=performance.now(),{state}=editor;
-  const latex=serialize(state.schema.nodes[type].create(attrs).toJSON());
+  const symbol=type==='textCommand';
+  const latex=serialize(symbol?state.schema.text(textCommands[attrs.name],[state.schema.marks.textCommand.create(attrs)]).toJSON()
+    :state.schema.nodes[type].create(attrs).toJSON());
   const [parsed]=importBlocks(latex),item=parsed?.content?.[0];
-  if(parsed?.type!=='paragraph'||parsed.content.length!==1||item?.type!==type)return false;
+  if(parsed?.type!=='paragraph'||parsed.content.length!==1||item?.type!==(symbol?'text':type))return false;
   const node=state.schema.nodeFromJSON(item),{range,composition,project,file}=target;
   const tr=state.tr.replaceWith(range.from,range.to,node);
   tr.setSelection(TextSelection.create(tr.doc,range.from+node.nodeSize));
@@ -7358,7 +7359,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
   onCompileDiagnostics:sourceView.setCompileDiagnostics,
   onPageFrame:()=>documentStatus.schedule(),
   onSourceProof:()=>typesetPagination?.refresh(),
-  showTextCommands:field=>showCommands(field,'text'),
+  showTextCommands:(field,draft)=>showCommands(field,draft??'text'),
 });
 editor.on('update',({transaction})=>nativeTexPreview.refresh(transaction));
 onAssetsChanged(()=>{nativeTexPreview.refresh();sourceView.updatePackageProblems();});
@@ -8237,10 +8238,7 @@ groupButton(referenceGroup,'eqref',async()=>{
   const value=labels.length?await chooseReference(labels):await askText(t('公式标签','Equation label'));
   if(value)editor.chain().focus().insertContent({type:'ref',attrs:{key:value,equation:true}}).run();
 });
-groupButton(referenceGroup,'fn',async()=>{
-  const value=await askText(t('脚注内容','Footnote text'));
-  if(value)editor.chain().focus().insertContent({type:'footnote',attrs:{text:value}}).run();
-});
+groupButton(referenceGroup,'fn',()=>startFootnote(nativeTexPreview.hasNativeTextFocus?.()));
 function readBibliographyManager(){
   const project=projectExplorer.model;
   const text=currentDocumentText();
@@ -8509,9 +8507,9 @@ groupButton(mathGroup,'\\right',()=>runNativeMathToolbarCommand('right',()=>choo
 groupButton(mathGroup,['单括号','Literal fence'],()=>armLiteralFence(activeMath()));
 groupButton(mathGroup,'matrix',()=>runNativeMathToolbarCommand('matrix',()=>insertMath(false,matrixSource('matrix'))));
 groupButton(mathGroup,'cases',()=>runNativeMathToolbarCommand('cases',insertCases));
-groupButton(mathGroup,'align',structureCommands.align);
-groupButton(mathGroup,'align*',structureCommands['align*']);
-for(const name of ['gather','multline'])groupButton(mathGroup,name,structureCommands[name]);
+groupButton(mathGroup,'align',mathEnvironments.align);
+groupButton(mathGroup,'align*',mathEnvironments['align*']);
+for(const name of ['gather','multline'])groupButton(mathGroup,name,mathEnvironments[name]);
 for(const [command,sample] of [['mathbb','ℝ'],['mathcal','𝒜'],['mathscr','ℱ'],['mathfrak','𝔤']]){
   const button=groupButton(mathGroup,sample,()=>{
     if(!nativeTexPreview.hasNativeMathFocus?.())completionActions(activeMath())[command]();

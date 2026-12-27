@@ -24,7 +24,7 @@ const textSymbols = {
   textlangle: '⟨', textrangle: '⟩', guillemotleft: '«', guillemotright: '»',
   S: '§', P: '¶',
 };
-const simpleCommands = { space: ' ', LaTeX: 'LaTeX', TeX: 'TeX', copyright: '©', ldots: '…', dots: '…' };
+const simpleCommands = { quad: '\u2003', qquad: '\u2003\u2003', space: ' ', LaTeX: 'LaTeX', TeX: 'TeX', copyright: '©', ldots: '…', dots: '…' };
 export const textCommands = Object.freeze({ ...textSymbols, ...simpleCommands });
 export const escapeText = text => text.replace(/[\u00A0\\{}%$&#_^~§¶•…–—‘’“”®™©]/g, char => ({
   '\\': '\\textbackslash{}', '~': '\\textasciitilde{}', '^': '\\textasciicircum{}', '\u00A0': '~',
@@ -86,6 +86,14 @@ export const footnoteAt = source => {
     source: source.slice(0, arg.end),
   };
 };
+// Keep unsupported note content visible in its original spelling.
+export function footnoteDisplayText(source) {
+  if (!source.includes('\\')) return source;
+  const parts = parseInline(source);
+  if (!parts.every(part => typeof part === 'string' || part.textCommand)) return source;
+  return parts.map(part => typeof part === 'string' ? part : textCommands[part.textCommand]).join('');
+}
+
 export function serializeFootnote(attrs) {
   const command=attrs.command==='tablefootnote'?'tablefootnote':'footnote';
   const saved=typeof attrs.sourceCommand==='string'?footnoteAt(attrs.sourceCommand):null;
@@ -705,7 +713,7 @@ export function parseInline(source, depth = 0, options = {}) {
         continue;
       }
       const fixedSpace=/^\\(qquad|quad)(?![A-Za-z@])(?:\{\}|[ \t]*(?:(?:\r\n|\r|\n)[ \t]*)?)/.exec(rest);
-      if(fixedSpace){
+      if(fixedSpace&&!fixedSpace[0].endsWith('{}')){
         emit({rawInline:{source:fixedSpace[0],label:'\u2003'.repeat(fixedSpace[1]==='qquad'?2:1)}});
         cursor+=fixedSpace[0].length;
         continue;

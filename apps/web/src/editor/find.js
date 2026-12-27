@@ -4,11 +4,11 @@ import { icon } from './icons.js';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
-function makePattern(query, {matchCase = false, regex = false, global = true} = {}) {
+function makePattern(query, {matchCase = false, regex = false, sticky = false} = {}) {
   if (!query) return null;
   const source = regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   try {
-    return new RegExp(source, (global ? 'g' : '') + 'u' + (matchCase ? '' : 'i'));
+    return new RegExp(source, (sticky ? 'y' : 'g') + 'u' + (matchCase ? '' : 'i'));
   } catch {
     return null;
   }
@@ -31,6 +31,13 @@ function collectMatches(doc, query, options = {}) {
       const text = node.textBetween(0, node.content.size, '', '\uFFFC');
       for (const match of text.matchAll(pattern)) {
         if (!match[0]) continue;
+        // textBetween uses the object replacement character for inline
+        // atoms. A wildcard must never turn a formula or image into text.
+        if(match[0].includes('\uFFFC')){
+          let atom=false;
+          node.nodesBetween(match.index,match.index+match[0].length,child=>{if(!child.isText)atom=true;});
+          if(atom)continue;
+        }
         const from = position + 1 + match.index;
         matches.push({from,to:from + match[0].length,text:match[0],match});
       }
@@ -56,7 +63,7 @@ function matchKey(match) {
 function captionReplacement(raw, matches, replacementText) {
   let text = raw;
   for (const match of [...matches].sort((a, b) => b.caption.index - a.caption.index)) {
-    text = text.slice(0, match.caption.index) + replacementText(match.text) +
+    text = text.slice(0, match.caption.index) + replacementText(match) +
       text.slice(match.caption.index + match.text.length);
   }
   return text;
@@ -197,48 +204,45 @@ export function installDocumentFind(editor,{reveal,focusDocument,scroll,revealCa
     status.textContent = `${index + 1} / ${matches.length}`;
   }
 
-  function replacementText(matchText) {
-    if (!useRegex) return replacement.value;
-    const pattern = makePattern(input.value, {...options(),global:false});
-    return pattern ? matchText.replace(pattern,replacement.value) : replacement.value;
+  function replacementText({match}) {
+    const value=replacement.value;
+    if(!useRegex||!value.includes('$'))return value;
+    // Apply native substitution at the exact original offset, with the
+    // surrounding text available to anchors, lookarounds and captures.
+    const pattern=makePattern(query,{...options(),sticky:true});
+    pattern.lastIndex=match.index;
+    const result=match.input.replace(pattern,value);
+    const tail=match.input.length-match.index-match[0].length;
+    return result.slice(match.index,result.length-tail);
   }
 
   function replaceCaptionMatch(match) {
     const node = editor.state.doc.nodeAt(match.caption.position);
     const raw = node && captionSource(node);
     if (!node || raw == null) return false;
-    const text = raw.slice(0, match.caption.index) + replacementText(match.text) +
+    const text = raw.slice(0, match.caption.index) + replacementText(match) +
       raw.slice(match.caption.index + match.text.length);
     editor.view.dispatch(editor.state.tr.setNodeMarkup(match.caption.position, undefined,
       {...node.attrs, caption: text, captionEnabled: true}));
     return true;
   }
 
-  function activeMatch() {
-    if (!activeKey) return null;
-    return collectMatches(editor.state.doc, query, options())
-      .find(match => matchKey(match) === activeKey) ?? null;
-  }
-
   function replaceOne() {
-    const source = input.value;
-    if (!source) return;
+    query = input.value;
+    if (!query) return;
     if (invalidPattern()) { showInvalid(); return; }
-    const current = activeMatch();
+    const matches = collectMatches(editor.state.doc, query, options());
+    const current = activeKey && matches.find(match => matchKey(match) === activeKey);
     if (current?.caption) {
       replaceCaptionMatch(current);
       find(1);
       return;
     }
     const { from, to } = editor.state.selection;
-    const selected = editor.state.doc.textBetween(from, to, '', '\uFFFC');
-    const pattern = makePattern(source, {...options(),global:false});
-    const match = pattern?.exec(selected);
-    if (!match || match[0] !== selected) {
-      find(1);
-      return;
-    }
-    editor.chain().focus().insertContentAt({ from, to }, replacementText(selected)).run();
+    const selected=matches
+      .find(match=>!match.caption&&match.from===from&&match.to===to);
+    if(!selected){find(1);return;}
+    editor.view.dispatch(editor.state.tr.insertText(replacementText(selected),from,to));
     find(1);
   }
 
@@ -271,7 +275,7 @@ export function installDocumentFind(editor,{reveal,focusDocument,scroll,revealCa
         {...node.attrs, caption: captionReplacement(raw, group, replacementText), captionEnabled: true});
     }
     for (const match of matches.filter(match => !match.caption).reverse()) {
-      transaction = transaction.insertText(replacementText(match.text), match.from, match.to);
+      transaction = transaction.insertText(replacementText(match), match.from, match.to);
     }
     editor.view.dispatch(transaction);
     activeFrom = -1;
@@ -296,11 +300,13 @@ export function installDocumentFind(editor,{reveal,focusDocument,scroll,revealCa
     else find(1);
   });
   panel.addEventListener('keydown', event => {
+    if(event.isComposing||event.keyCode===229)return;
     if (event.key === 'Escape') { event.preventDefault(); dismiss(); }
     if (event.key === 'Enter' && event.shiftKey) { event.preventDefault(); find(-1); }
   });
   input.addEventListener('input', () => find(1, true, false));
   replacement.addEventListener('keydown', event => {
+    if(event.isComposing||event.keyCode===229)return;
     if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); replaceOne(); }
   });
   caseButton.addEventListener('click', () => {
@@ -352,6 +358,7 @@ export function installDocumentFind(editor,{reveal,focusDocument,scroll,revealCa
     onShow?.();
     relocalize();
     panel.hidden = false;
+    if(input.value&&!query)find(1,true,false);
     input.focus();
     input.select();
   }

@@ -317,7 +317,12 @@ surface.
   Figure, subfigure and table caption source text is searched with the body;
   navigating to a caption scrolls to it and, on an explicit next/previous,
   focuses and selects the caption text. Replace updates the caption attribute
-  and keeps the caption source-backed.
+  and keeps the caption source-backed. Replacement inserts literal text,
+  with regular expression substitutions evaluated in the original paragraph
+  or caption. Wildcards cannot remove inline objects. Composition keys must
+  not trigger replacement, navigation or dismissal.
+- Project search reveals a hit only while its result is current and the active
+  file and draft still match the search snapshot.
 - Source mode is a separate editor; switching body/source/split preserves the
   authored source and resets rich-text history only where the architecture
   states it does.
@@ -910,7 +915,10 @@ Controls:
   with respect to source.
 - Index/acronym/glossary commands are recognized by the parser and remain
   editable/raw according to their adapters; they must not be silently converted
-  into plain text.
+  into plain text. Respect first-use state, comment boundaries and the active
+  document range. Unsupported filters must not reset or index every term.
+- Theorem title edits target a single complete environment. Preserve source
+  comments and keep unsafe titles available through Source.
 - `\input`/`\include` open a project include request; `importconfig`/
   `exportconfig` open the settings import/export file inputs.
 
@@ -1395,13 +1403,16 @@ flyout. Toolbar auto-hide is controlled by interface settings.
 
 ### 10.2 Document command menu
 
-Typing `\` in prose opens the command menu; it offers structure/math/inline
-commands (labels/refs/citations/footnote, headings, list, table, math
-templates, environments, theorem kinds, image/TikZ, code, etc.). Choosing a
-command inserts at the caret or replaces the selection through the same
-`structureCommands`/action registry; it does not create a second document
-model. MathLive's `\` palette offers math command completion and snippets
-(`\frac`, `\sqrt`, `\sum`, `\int`, ...).
+Typing `\` in prose opens text and structure commands such as `\footnote`,
+`\quad`, `\qquad`, headings, citations and tables. Typing a second backslash
+with an empty filter inserts a literal backslash (`\textbackslash{}`).
+Use `$` for inline math or `$$` for display math before requesting a math
+template. MathLive's backslash menu offers commands such as `\frac` and
+`\sqrt`, as well as spacing commands shared with prose.
+
+Choosing a footnote focuses an input at the bottom of the current page.
+Enter or blur commits nonempty plain text as one escaped footnote. Escape
+cancels the draft. Enter and Escape return focus to the document.
 
 ---
 

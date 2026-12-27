@@ -110,11 +110,7 @@ export function createMetadataEditor({className,extensions,openCompletion,formul
       if(field){focusMathKeyboard(field);field.selection=selection;}
       else{editor.view.dispatch(editor.state.tr.setSelection(selection));editor.view.focus();}
     };
-    const insertMath=latex=>{
-      if(field)insertFormulaCommand(latex,field);
-      else insertFormula(editor,false,'',undefined,f=>insertFormulaCommand(latex,f));
-    };
-    const actions=Object.fromEntries(Object.entries(formulaCommands()).map(([name,latex])=>[name,()=>insertMath(latex)]));
+    const actions=field?Object.fromEntries(Object.entries(formulaCommands()).map(([name,latex])=>[name,()=>insertFormulaCommand(latex,field)])):{};
     if(!field){
       for(const [name,value] of Object.entries(textCommands))actions[name]=()=>editor.commands.insertContent({
         type:'text',text:value,marks:[{type:'textCommand',attrs:{name}}],
@@ -126,7 +122,7 @@ export function createMetadataEditor({className,extensions,openCompletion,formul
     menuOpen=true;
     openCompletion({origin:element,actions,valid:()=>element.isConnected&&editor.state.doc===before,
       anchor:()=>field?.getBoundingClientRect()??editor.view.coordsAtPos(selection.from),focus,
-      literal:()=>field?insertMath('\\backslash'):editor.commands.insertContent({type:'text',text:'\\'}),
+      literal:()=>field?insertFormulaCommand('\\backslash',field):editor.commands.insertContent({type:'text',text:'\\'}),
       dismiss:()=>{menuOpen=false;field?.removeAttribute('data-lineae-command-open');
         field?.dispatchEvent(new Event('lineae-close-math-command'));blur();},
     });

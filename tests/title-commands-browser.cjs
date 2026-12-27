@@ -24,7 +24,7 @@ const {createXeReferenceServer,openXeReference}=require('./xe-reference-page.cjs
     await menu.fill('Latex');await menu.press('Enter');
     assert.equal(await title.locator('[data-text-command="LaTeX"]').textContent(),'LaTeX');
     await page.keyboard.type(' ');
-    await page.keyboard.type('\\frac');await menu.press('Enter');
+    await page.keyboard.type('$\\frac');await menu.press('Enter');
     const field=title.locator('math-field');
     await page.keyboard.type('a');await page.keyboard.press('Tab');await page.keyboard.type('b');
     assert.equal(await field.evaluate(f=>f.value),'\\frac{a}{b}');
@@ -100,7 +100,7 @@ const {createXeReferenceServer,openXeReference}=require('./xe-reference-page.cjs
     await page.locator('[data-source-mode=body]').click();
     // A body command still edits the body and never enters the title editor.
     await pm.locator('p').last().click();await page.keyboard.press('End');
-    await page.keyboard.type('\\frac');await menu.press('Enter');
+    await page.keyboard.type('$\\frac');await menu.press('Enter');
     await page.keyboard.type('n');await page.keyboard.press('Tab');await page.keyboard.type('d');
     assert.match(await pm.locator('math-field').evaluate(f=>f.value),/^(?:\\displaystyle)?\\frac\{n\}\{d\}$/);
     await page.keyboard.press('Control+Shift+j');
