@@ -71,6 +71,7 @@ import { installCommandRibbons, installFileRibbon } from './ui/command-ribbon.js
 import {installHeaderFooterPanel} from './ui/header-footer-panel.js';
 import {installDocumentStatus} from './ui/document-status.mjs';
 import {rememberDocument,rememberProject,resolveRecentDocument,resolveRecentProject} from './ui/recent-documents.mjs';
+import {documentBibliographies,embeddedBibFiles} from '../latex/inline-bibliography.mjs';
 import {installBibliographyManager} from './ui/bibliography-manager.mjs';
 import {installDefinitionsModule} from './ui/definitions-module.mjs';
 import {installDocumentSetup} from './ui/document-setup-module.mjs';
@@ -3199,17 +3200,21 @@ function loadCitationPreview(text, parsed) {
   const active=project?.file(project.activeFileId), main=project?.file(project.mainFileId);
   const sources=new Map();
   let linked=false,hasIncludes=false,hasBiblatexResource=false;
-  for(const owner of new Set([active,main])){
-    if(!owner)continue;
-    for(const {command,path,status} of scanDependencies(owner===active?text:owner.draft).dependencies){
+  const embedded=embeddedBibFiles(parsed.start);
+  const owners=project?[...new Set([active,main])].filter(Boolean):embedded.length?[null]:[];
+  for(const owner of owners){
+    for(const {command,path,status} of scanDependencies(!owner||owner===active?text:owner.draft).dependencies){
       if(command==='input'||command==='include')hasIncludes=true;
       if(command!=='bibliography'&&command!=='addbibresource')continue;
       linked=true;
       if(command==='addbibresource')hasBiblatexResource=true;
       if(status!=='literal')continue;
-      const file=[owner.path,null].map(root=>project.files.get(referenceFilePath(root,path,command)))
-        .find(candidate=>candidate?.kind==='bib'&&!candidate.missing);
-      if(file)sources.set(file.path,{path:file.path,sourceText:file.draft});
+      const target=referenceFilePath(null,path,command);
+      const file=project&&[referenceFilePath(owner.path,path,command),target]
+        .map(key=>project.files.get(key)).find(candidate=>candidate?.kind==='bib'&&!candidate.missing);
+      const generated=target&&embedded.find(entry=>referenceFilePath(null,entry.path,command)===target);
+      if(generated&&(!file||generated.overwrite))sources.set(target,generated);
+      else if(file)sources.set(file.path,{path:file.path,sourceText:file.draft});
     }
   }
   const inputs=[...sources.values()];
@@ -3567,7 +3572,8 @@ function setSourceMode(active,{focus=true}={}) {
       if(sourceModeState&&text===sourceModeEntry&&editor.state!==sourceModeState)
         restoreRichSourceState(sourceModeState,text);
       if(projectExplorer?.active)projectWorkspace.select('body',projectFileKind);
-      projection=sourceProjection(text,editor.getJSON(),{fragment:projectFileKind==='tex'});syncPending=false;
+      if(!untouched||projection?.text!==text)projection=sourceProjection(text,editor.getJSON(),{fragment:projectFileKind==='tex'});
+      syncPending=false;
       if(!sharedDocument && sourceModeEntry!==undefined && sourceModeEntry!==text){
         sourceModeCommits.push({before:sourceModeEntry,after:text,afterDoc:editor.state.doc,afterPreamble:documentParts.start,
           beforeState:sourceModeState,afterState:sourceModeState?editor.state:null});
@@ -4718,6 +4724,12 @@ const [bodyButton,sourceButton,splitButton] = ['body','source','split'].map(mode
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.sourceMode = mode;
+  // Transfer focus directly to CodeMirror, without an intermediate blur
+  // on the mode button that would drop the document caret before parking.
+  button.addEventListener('mousedown',event=>{
+    if(event.button===0&&mode!=='body'&&sourceView.hidden&&editor.view.hasFocus()&&!editor.view.composing)
+      event.preventDefault();
+  });
   button.onclick = () => {
     if (projectExplorer?.previewKind) {
       if (mode==='source' && projectExplorer.previewKind==='source') { projectExplorer.focusPreview(); return; }
@@ -8230,7 +8242,9 @@ function readBibliographyManager(){
     }
   }
   const state=project?{sources:[...files].map(([path,file])=>({path,sourceText:file.draft}))}:readBibliographyMetadata(text);
-  return {generation:documentGeneration,project,files,text,state,allowImport:!project&&Boolean(parseDocument(text)?.end),
+  const parsed=projectFileKind==='bib'?null:parseDocument(text,{fragment:true});
+  const inline=parsed?documentBibliographies(text,parsed):[];
+  return {generation:documentGeneration,project,files,text,state,inline,allowImport:!project&&Boolean(parsed?.end),
     activePath:projectFileKind==='bib'?filename:undefined,
     texSource:projectFileKind==='bib'?project?.file(project.mainFileId).draft:text};
 }
@@ -8629,11 +8643,19 @@ const documentModuleSource={
     if(!sourceView.hidden)sourceView.select(from,to);
   },
 };
+const bibliographyManager=installBibliographyManager({
+  read:readBibliographyManager,commit:commitBibliographyManager,
+  commitInline(context,draft){
+    if(context.project!==projectExplorer.model||projectExplorer.busy)return false;
+    const [change]=textPatch(context.text,draft);
+    return !change||documentModuleSource.commit(context,{draft,change},true);
+  },
+});
 const moduleManagers=[
   installPackageManager(documentModuleSource),
   installDocumentSetup(documentModuleSource,surface=>{toolbarController.show();selectGroup(surface);}),
   installDefinitionsModule(documentModuleSource),
-  installBibliographyManager({read:readBibliographyManager,commit:commitBibliographyManager}),
+  bibliographyManager,
   installReferenceManager(documentModuleSource),
   installResourceManager(documentModuleSource),
   installObjectManager(documentModuleSource),

@@ -227,6 +227,13 @@ body:has(.tex-workspace:not([hidden])) {overflow:hidden}
 .document-status button[aria-pressed] {transition:color .14s ease,border-color .14s ease;}
 body:is(.source-workspace-visible,.native-tex-primary-open) header {z-index:13;}
 @media screen {
+  main > .document-page[data-source-parked][hidden] {
+    display:block!important;
+    position:fixed;
+    visibility:hidden;
+    pointer-events:none;
+    clip-path:inset(100%);
+  }
   body:not(.source-workspace-visible) > main {
     position:fixed;
     inset:var(--document-toolbar-clearance) 0 var(--document-status-clearance);
