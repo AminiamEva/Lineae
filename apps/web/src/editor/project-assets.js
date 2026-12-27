@@ -1,16 +1,17 @@
 import {graphicsAssetFormat, graphicsReferenceConfiguration, resolveGraphicsReference} from '../project/reference-paths.mjs';
 
 import {eolAt} from '../../latex/eol.mjs';
-import {sourceStructure} from '../../latex/source-structure.mjs';
+import {safeProjectPath} from './project-path.mjs';
+import {staticCommands,maskOpaqueSource,skipTrivia} from '../../latex/source-structure.mjs';
 
 const files = new Map();
-let projectFiles = null;
+let projectFiles = null, owner=null;
 let projectSynced = new Set();
 let projectAssetPersister = null;
 const projectFileCache = new WeakMap();
 const listeners = new Set();
 const BIB_METADATA_PREFIX = '% lineae-bib-state:';
-const IMAGE_TYPES = {png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',svg:'image/svg+xml'};
+const IMAGE_TYPES = {avif:'image/avif',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',svg:'image/svg+xml'};
 
 function activeFiles() { return projectFiles ?? files; }
 function notify() { for (const listener of listeners) listener(); }
@@ -18,14 +19,14 @@ function sameAssets(left, right) {
   return left && left.size === right.size && [...right].every(([path, file]) => left.get(path) === file);
 }
 export function rememberAsset(path,file) {
-  if (typeof path !== 'string' || !path || !file) return false;
+  if (!safeProjectPath(path) || !file) return false;
   activeFiles().set(path,file);
   notify();
   return true;
 }
 export function projectAssets() { return [...activeFiles().entries()]; }
 export function clearProjectAssets() {
-  files.clear();projectFiles = null;projectSynced.clear();
+  files.clear();owner=null;projectFiles = null;projectSynced.clear();
   notify();
 }
 // The active project owns document images: its files replace standalone
@@ -33,7 +34,7 @@ export function clearProjectAssets() {
 export function setProjectAssets(project) {
   if (!project) {
     if (!projectFiles) return;
-    projectFiles = null;projectSynced.clear();
+    owner=null;projectFiles = null;projectSynced.clear();
     notify();
     return;
   }
@@ -50,7 +51,8 @@ export function setProjectAssets(project) {
     }
     synced.set(file.path, cached.file);
   }
-  const next = new Map(projectFiles ?? []);
+  const next = new Map(owner===project?projectFiles:[]);
+  owner=project;
   for (const path of projectSynced) if (!synced.has(path)) next.delete(path);
   for (const [path, file] of synced) next.set(path, file);
   const wasActive = Boolean(projectFiles);
@@ -66,7 +68,9 @@ export function onAssetsChanged(listener) { listeners.add(listener);return ()=>l
 export function setProjectAssetPersister(persister) { projectAssetPersister = persister; }
 export async function persistProjectAsset(file, previousPath) {
   if (!projectFiles || !projectAssetPersister) return null;
-  return projectAssetPersister(file, previousPath);
+  const project=owner;
+  const path=await projectAssetPersister(file, previousPath);
+  return owner===project&&path?path:false;
 }
 // Resolve a literal graphics reference against the remembered project assets.
 // Without options this keeps the historic exact/extensionless behaviour used by
@@ -112,30 +116,42 @@ function decode(value) {
   return Buffer.from(value, 'base64').toString('utf8');
 }
 
-export function writeBibliographyMetadata(source, state) {
-  const marker = `${BIB_METADATA_PREFIX} ${encode(JSON.stringify(state))}`;
-  const line = new RegExp(`^${BIB_METADATA_PREFIX.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}.*(?:\\r?\\n|$)`, 'm');
-  const existing=line.exec(source);
-  if(existing)return source.replace(line,marker+eolAt(source,existing.index));
-  for(const token of sourceStructure(source)){
-    if(token.kind!=='begin'||!token.topLevel||token.value!=='\\begin{document}')continue;
-    const from=Math.max(source.lastIndexOf('\n',token.index-1),source.lastIndexOf('\r',token.index-1))+1;
-    const prefix=source.slice(from,token.index);
-    const eol=eolAt(source,token.index);
-    const offset=prefix.trim()?token.index:from;
-    const separator=offset===from?'':eol;
-    return source.slice(0,offset)+separator+marker+eol+source.slice(offset);
+// Only a valid marker in the preamble belongs to the library. Body
+// examples, opaque files, and unrelated comments stay byte-for-byte intact.
+function metadata(source) {
+  let opening=-1;
+  for(const token of staticCommands(source,{environments:true})){
+    if(token.value==='\\begin{document}'||
+       token.value==='\\begin'&&source.startsWith('{document}',skipTrivia(source,token.end))){
+      opening=token.index;
+      break;
+    }
+    if(token.value==='\\endinput')break;
   }
-  return source;
+  const preamble=maskOpaqueSource(opening<0?source:source.slice(0,opening));
+  for(const match of preamble.matchAll(/^[\uFEFF \t]*(% lineae-bib-state:[ \t]+(\S+))[ \t]*$/gm)){
+    try{
+      const state=JSON.parse(decode(match[2]));
+      if(Array.isArray(state?.sources)){
+        const from=match.index+match[0].indexOf('%');
+        return {state,from,to:from+match[1].length};
+      }
+    }catch{ /* A malformed comment is not ours to replace. */ }
+  }
+  return {opening};
+}
+
+export function writeBibliographyMetadata(source, state) {
+  const marker = BIB_METADATA_PREFIX+' '+encode(JSON.stringify(state));
+  const {from,to,opening}=metadata(source);
+  if(from!==undefined)return source.slice(0,from)+marker+source.slice(to);
+  if(opening<0)return source;
+  const line=Math.max(source.startsWith('\uFEFF')?1:0,source.lastIndexOf('\n',opening-1)+1,source.lastIndexOf('\r',opening-1)+1);
+  const offset=source.slice(line,opening).trim()?opening:line;
+  const eol=eolAt(source,opening);
+  return source.slice(0,offset)+(offset===line?'':eol)+marker+eol+source.slice(offset);
 }
 
 export function readBibliographyMetadata(source) {
-  const match = source.match(new RegExp(`^${BIB_METADATA_PREFIX.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+([^\\r\\n]+)`, 'm'));
-  if (!match) return null;
-  try {
-    const state = JSON.parse(decode(match[1]));
-    return state && Array.isArray(state.sources) ? state : null;
-  } catch {
-    return null;
-  }
+  return metadata(source).state??null;
 }

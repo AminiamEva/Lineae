@@ -2998,7 +2998,7 @@ function updatePageSetup(patch){
     updateNativeLayout(transform);
     return;
   }
-  pageSetup=changePageLayout({editor,sourceView,current:pageSetup,preamble:documentParts.start,patch});
+  pageSetup=changePageLayout({editor,sourceView,current:pageSetup,preamble:documentParts.start,patch,engine:activeEngine});
   applyPageSetup();
 }
 function ctexEffectiveSource() {
@@ -8714,7 +8714,7 @@ const language=document.querySelector('#language');
 const fontFamilyControl=home.querySelector('[data-format-attribute="fontFamily"]');
 const fontSizeControl=home.querySelector('[data-format-attribute="fontSize"]');
 const colorControl=home.querySelector('.color-control');
-const clipboard=createClipboard(editor,{getField:activeMath,getSource:()=>sourceView.editorView,
+const clipboard=createClipboard(editor,{getGeneration:()=>documentGeneration,getField:activeMath,getSource:()=>sourceView.editorView,
   getNative:()=>nativeTexPreview?.clipboardSelection?.()});
 let formatPainter;
 let clipboardStatusTimer;

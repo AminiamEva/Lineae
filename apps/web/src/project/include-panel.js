@@ -1,6 +1,6 @@
 import {icon} from '../editor/icons.js';
 import {t} from '../ui/i18n.mjs';
-import {includeEdges,referenceTarget,wouldCycle,addReference,removeReference,setReferenceKind,moveReference} from './include-operations.mjs';
+import {includeEdges,referenceTarget,wouldCycle,includePath,addReference,removeReference,setReferenceKind,moveReference} from './include-operations.mjs';
 
 const FILE_DRAG = 'application/x-lineae-file';
 const INCLUDE_DRAG = 'application/x-lineae-include';
@@ -45,7 +45,7 @@ export function installIncludePanel({container,getProject,edit,openFile}) {
       return;
     }
     const file = project.file(id);
-    change(text => addReference(text,file.path,kind.value,before),owner);
+    change(text => addReference(text,includePath(project,owner,file,kind.value),kind.value,before),owner);
   }
   form.addEventListener('submit',event => { event.preventDefault(); insert(target.value); });
   container.addEventListener('dragover',event => { if (accepts(event.dataTransfer)) event.preventDefault(); });

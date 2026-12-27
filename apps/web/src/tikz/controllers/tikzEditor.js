@@ -159,8 +159,18 @@ export class TikzEditor {
   }
 
   snapshot() {
-    const clone = it => ({ ...it, pts: it.pts?.map(q => ({ ...q })) });
-    return this.items.map(clone);
+    // Copy the mutable drawing graph once. Wires and groups can reference
+    // the same component. Library definitions are shared and read-only.
+    const copies=new Map();
+    const clone=value=>{
+      if(!value||typeof value!=='object')return value;
+      if(copies.has(value))return copies.get(value);
+      const result=Array.isArray(value)?[]:Object.create(Object.getPrototypeOf(value));
+      copies.set(value,result);
+      for(const [key,property] of Object.entries(value))result[key]=key==='def'?property:clone(property);
+      return result;
+    };
+    return clone(this.items);
   }
   snapshotKey(ignoreImportedScale = false) {
     const state = this.snapshot();
@@ -173,10 +183,10 @@ export class TikzEditor {
     return JSON.stringify(state, (key, value) => key === 'selected' ? undefined : value);
   }
   isDirty() { return this.baseline !== undefined && this.snapshotKey() !== this.baseline; }
-  pushHistory() { this.history.push(this.snapshot()); if (this.history.length > 50) this.history.shift(); this.future = []; }
+  pushHistory(before=this.snapshot()) { this.history.push(before); if (this.history.length > 50) this.history.shift(); this.future = []; }
   restore(snap) {
-    const byUid = new Map(this.items.map(i => [i.uid, i]));
-    this.items = snap.map(s => { const it = byUid.get(s.uid) || s; Object.assign(it, s); return it; });
+    this.items = snap;
+    this.resetInteraction();
     this.selected = null; this.selection = []; this.recomputeSnap(); this.render();
   }
   undo() { if (!this.history.length) return; this.future.push(this.snapshot()); this.restore(this.history.pop()); }
@@ -184,13 +194,24 @@ export class TikzEditor {
 
   t(zh, en) { return (document.documentElement.lang || '').startsWith('zh') ? zh : en; }
 
+  resetInteraction(){
+    this._drag=this._resize=this._pan=this._wirePreview=this._guides=this._lastSnap=null;
+    this.wirePts=[];this._wirePreviewPath=[];
+    this.placingDef=null;
+  }
   open(onDone, initialCode = '') {
+    this.history=[];this.future=[];
+    this.items=[];this.selected=null;this.selection=[];
+    this.importedDrawing=null;this.baseline=undefined;
+    this.resetInteraction();
     this.onDone = onDone;
     this.buildDom();
     this.canvas.setTextwidthCm(this.getTextwidthCm());
     this.canvas.fit();
     this.render();
+    const overlay=this.overlay;
     this.loadSymbolArtwork().then(() => {
+      if(this.overlay!==overlay)return;
       if (initialCode) this.importTikz(initialCode);
       this.baseline = this.snapshotKey();
       this.canvas.fit(this.contentBBox());
@@ -757,16 +778,16 @@ export class TikzEditor {
     if (tool === 'delete') return this.deleteSelected();
     if (tool === 'undo') return this.undo();
     if (tool === 'redo') return this.redo();
-    if (tool === 'clear') { this.pushHistory(); this.items = []; this.selected = null; this.selection = []; this.recomputeSnap(); this.render(); return; }
+    if (tool === 'clear') { this.resetInteraction(); if(this.items.length)this.pushHistory(); this.items = []; this.selected = null; this.selection = []; this.recomputeSnap(); this.render(); return; }
     if (tool === 'fit') { this.canvas.fit(this.contentBBox()); return; }
     this.tool = tool; this.placingDef = null; this.wirePts = []; this.wirePlacingDirection = { x: 1, y: 0 }; this._wirePreviewPath = [];
     this.svg.style.cursor = tool === 'pan' ? 'grab' : tool === 'eraser' ? 'not-allowed' : 'crosshair';
     this.overlay.querySelectorAll('.tikz-tools button').forEach(b => b.classList.toggle('active', b.dataset.tool === tool));
     this.render();
   }
-  rotateSelected() { if (this.selected && this.selected.rotateBy) { this.pushHistory(); this.selected.rotateBy(90); this.render(); } }
+  rotateSelected() { if (this.selected && this.selected.rotateBy) { this.pushHistory(); this.selected.rotateBy(90); this.recomputeSnap(); this.render(); } }
   erase(item) {
-    if (!item) return;
+    if (!item||!this.items.includes(item)) return;
     this.pushHistory();
     this.items = this.items.filter(candidate => candidate !== item);
     this.selection = this.selection.filter(candidate => candidate !== item);
@@ -844,13 +865,13 @@ export class TikzEditor {
         : new PathComponent(def, raw.x, raw.y);
       const p = this.snapItem(item, raw);
       item.moveTo(p.x, p.y);
-      this.items.push(item); this.selected = item; this.selection = [item]; this.placingDef = null;
       this.pushHistory();
+      this.items.push(item); this.selected = item; this.selection = [item]; this.placingDef = null;
       this.recomputeSnap(); this.render();
       return;
     }
     if (this.tool === 'wire') {
-      const point = this.snap.snap(raw);
+      const point = this.snapEnabled?this.snap.snap(raw):raw;
       if (!this.wirePts.length) {
         this.wirePts.push(point);
         this.wirePlacingDirection = { x: 1, y: 0 };
@@ -868,14 +889,15 @@ export class TikzEditor {
       return;
     }
     if (this.tool === 'text') {
-      if (!txt.trim()) { this.setStatus(this.t('请先填写文字内容', 'Enter text first')); return; }
-      const size = +this.overlay.querySelector('.tikz-text-size').value || 12;
-      const textItem = new TextItem(txt, size, raw.x, raw.y); this.items.push(textItem); this.selected = textItem; this.selection = [textItem];
-      this.pushHistory(); this.render(); return;
+      this.pushHistory();
+      const textItem = new TextItem('', 12, raw.x, raw.y); this.items.push(textItem); this.selected = textItem; this.selection = [textItem];
+      this.render();
+      this.overlay.querySelector('[data-tikz-text]')?.focus?.();
+      return;
     }
     // select tool: adjustment handles first, then the actual symbol
     const th = this.hitTerminal(raw);
-    if (th) { this._resize = th; return; }
+    if (th) { this._resize = {...th,before:this.snapshot()}; return; }
     const target = e.target?.closest?.('[data-uid]');
     const targetItem = target ? this.items.find(item => String(item.uid) === target.getAttribute('data-uid')) : null;
     const hit = targetItem || this.hitTest(raw);
@@ -887,7 +909,7 @@ export class TikzEditor {
       this.selected = hit;
     }
     this.render();
-    if (hit && this.selection.length === 1) this._drag = { item: hit, sx: raw.x, sy: raw.y, ox: hit.x, oy: hit.y, opts: hit.pts?.map(p => ({ ...p })) };
+    if (hit && this.selection.length === 1 && this.selected===hit) this._drag = { before:this.snapshot(), item: hit, sx: raw.x, sy: raw.y, ox: hit.x, oy: hit.y, opts: hit.pts?.map(p => ({ ...p })) };
   }
 
   wireDirectionVec(rel, lastDirection) {
@@ -954,7 +976,7 @@ export class TikzEditor {
     }
     if (this.placingDef) { this._lastSnap = this.snap.snap(raw); this.canvas.setGhost([...this.ghostNodes(raw), ...this.renderSnapIndicator()]); return; }
     if (this.tool === 'wire' && this.wirePts.length) {
-      const point = this.snap.snap(raw);
+      const point = this.snapEnabled?this.snap.snap(raw):raw;
       const previous = this.wirePts[this.wirePts.length - 1];
       this.wirePlacingDirection = this.wireDirectionVec({ x: point.x - previous.x, y: point.y - previous.y }, this.wirePlacingDirection);
       this._wirePreview = point;
@@ -974,7 +996,8 @@ export class TikzEditor {
 
   pointerUp(event) {
     if (this._pan) { this.endPan(event.pointerId); return; }
-    if (this._drag || this._resize) this.pushHistory();
+    const before=(this._drag??this._resize)?.before;
+    if(before&&JSON.stringify(before)!==JSON.stringify(this.items))this.pushHistory(before);
     this._drag = null; this._resize = null; this._wirePreview = null; this._wirePreviewPath = []; this._guides = null; this._lastSnap = null;
     this.render();
   }
@@ -990,7 +1013,7 @@ export class TikzEditor {
         return t ? { comp: t.owner, ti: t.ti } : null;
       };
       w.setEnds(attach(this.wirePts[0]), attach(this.wirePts[this.wirePts.length - 1]));
-      this.items.push(w); this.selected = w; this.selection = [w]; this.pushHistory();
+      this.pushHistory(); this.items.push(w); this.selected = w; this.selection = [w];
     }
     this.wirePts = []; this._wirePreview = null; this._wirePreviewPath = [];
     this.recomputeSnap(); this.render();
@@ -1135,13 +1158,14 @@ export class TikzEditor {
   reorderItem(item, mode) {
     const index = this.items.indexOf(item);
     if (index < 0) return;
-    this.pushHistory();
     const next = [...this.items];
     next.splice(index, 1);
     if (mode === 'front') next.push(item);
     else if (mode === 'back') next.unshift(item);
     else if (mode === 'forward') next.splice(Math.min(next.length, index + 1), 0, item);
     else next.splice(Math.max(0, index - 1), 0, item);
+    if(next[index]===item)return;
+    this.pushHistory();
     this.items = next;
     this.render();
   }
@@ -1175,7 +1199,7 @@ export class TikzEditor {
   groupSelection() {
     if (this.selection.length < 2) return;
     this.pushHistory();
-    const selected = [...this.selection];
+    const selected = this.items.filter(item=>this.selection.includes(item));
     const firstIndex = Math.min(...selected.map(item => this.items.indexOf(item)).filter(index => index >= 0));
     const group = new GroupComponent(selected);
     this.items = this.items.filter(item => !selected.includes(item));
@@ -1215,23 +1239,22 @@ export class TikzEditor {
   reorderSelection(mode) {
     const selected = new Set(this.selection);
     if (!selected.size) return;
-    this.pushHistory();
-    const rest = this.items.filter(item => !selected.has(item));
-    if (mode === 'front') rest.push(...this.selection);
-    else if (mode === 'back') rest.unshift(...this.selection);
+    const picked=this.items.filter(item=>selected.has(item));
+    const rest=this.items.filter(item=>!selected.has(item));
+    let ordered;
+    if(mode==='front')ordered=[...rest,...picked];
+    else if(mode==='back')ordered=[...picked,...rest];
     else {
-      const ordered = [...this.items];
-      const indices = ordered.map((item, index) => selected.has(item) ? index : -1).filter(index => index >= 0);
-      const sorted = indices.sort((a, b) => mode === 'forward' ? b - a : a - b);
-      for (const index of sorted) {
-        const target = mode === 'forward' ? Math.min(ordered.length - 1, index + 1) : Math.max(0, index - 1);
-        [ordered[index], ordered[target]] = [ordered[target], ordered[index]];
+      ordered=[...this.items];
+      const step=mode==='forward'?1:-1;
+      for(let i=step>0?ordered.length-2:1;i>=0&&i<ordered.length;i-=step){
+        if(selected.has(ordered[i])&&!selected.has(ordered[i+step]))
+          [ordered[i],ordered[i+step]]=[ordered[i+step],ordered[i]];
       }
-      this.items = ordered;
-      this.refreshProperties();
-      return;
     }
-    this.items = rest;
+    if(ordered.every((item,index)=>item===this.items[index]))return;
+    this.pushHistory();
+    this.items=ordered;
     this.refreshProperties();
   }
 
@@ -1243,8 +1266,8 @@ export class TikzEditor {
     const max = Math.max(...boxes.map(entry => horizontal ? entry.box.x + entry.box.w : entry.box.y + entry.box.h));
     for (const { item, box } of boxes) {
       const target = mode === 'start' ? min : mode === 'end' ? max - (horizontal ? box.w : box.h) : (min + max) / 2 - (horizontal ? box.w : box.h) / 2;
-      if (horizontal) item.moveTo?.(target, item.y);
-      else item.moveTo?.(item.x, target);
+      if (horizontal) item.moveBy?.(target-box.x,0);
+      else item.moveBy?.(0,target-box.y);
     }
     this.recomputeSnap(); this.refreshProperties();
   }
@@ -1262,8 +1285,8 @@ export class TikzEditor {
       entries.forEach((entry, index) => {
         if (index === 0 || index === entries.length - 1) return;
         const target = start + step * index - (horizontal ? entry.box.w : entry.box.h) / 2;
-        if (horizontal) entry.item.moveTo?.(target, entry.item.y);
-        else entry.item.moveTo?.(entry.item.x, target);
+        if (horizontal) entry.item.moveBy?.(target-entry.box.x,0);
+        else entry.item.moveBy?.(0,target-entry.box.y);
       });
     } else {
       const total = entries.reduce((sum, entry) => sum + (horizontal ? entry.box.w : entry.box.h), 0);
@@ -1273,8 +1296,8 @@ export class TikzEditor {
       const gap = (span - total) / (entries.length - 1);
       let cursor = horizontal ? entries[0].box.x : entries[0].box.y;
       for (const entry of entries) {
-        if (horizontal) entry.item.moveTo?.(cursor, entry.item.y);
-        else entry.item.moveTo?.(entry.item.x, cursor);
+        if (horizontal) entry.item.moveBy?.(cursor-entry.box.x,0);
+        else entry.item.moveBy?.(0,cursor-entry.box.y);
         cursor += (horizontal ? entry.box.w : entry.box.h) + gap;
       }
     }
@@ -1665,7 +1688,7 @@ export class TikzEditor {
     const textSection = this.propertySection(panel, this.t('文本', 'Text'));
     if (p.kind === 'text') {
       const content = document.createElement('input');
-      content.type = 'text'; content.value = p.text || '';
+      content.dataset.tikzText=''; content.type = 'text'; content.value = p.text || '';
       content.oninput = () => { p.text = content.value; this.refreshProperties(); };
       this.propertyField(textSection, 'Text content', content);
       const align = document.createElement('select');

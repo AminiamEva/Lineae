@@ -140,6 +140,33 @@ function variantStartEnd(variant) {
   return { start, end };
 }
 
+function tikzColor(color) {
+  if(!/^#[0-9a-f]{6}$/i.test(color))return color;
+  const [r,g,b]=color.slice(1).match(/../g).map(x=>parseInt(x,16));
+  return '{rgb,255:red,'+r+';green,'+g+';blue,'+b+'}';
+}
+
+// Canvas coordinates increase downwards, unlike TikZ.
+function transformOptions(item) {
+  const options=[];
+  if(item.rotate)options.push('rotate='+(-item.rotate));
+  const scale=item.scaleValue;
+  if(item.mirror||item.flipY){
+    if(item.mirror||scale!==1)options.push('xscale='+(item.mirror?-scale:scale));
+    if(item.flipY||scale!==1)options.push('yscale='+(item.flipY?-scale:scale));
+  }else if(scale!==1)options.push('scale='+scale);
+  return options;
+}
+
+function paintOptions(item){
+  const options=[];
+  if(item.strokeColor)options.push('draw='+tikzColor(item.strokeColor));
+  if(item.fillColor)options.push('fill='+tikzColor(item.fillColor));
+  if(item.fillOpacity!=null)options.push('fill opacity='+item.fillOpacity);
+  if(item.lineWidth!=null)options.push('line width='+item.lineWidth+'pt');
+  return options;
+}
+
 export class Component {
   constructor(kind, x, y) {
     this.uid = nextId++;
@@ -255,14 +282,7 @@ export class NodeSymbol extends Component {
         words.push(`label={${options.length ? '[' + options.join(', ') + ']' : ''}${angle}:${labelContent(this.label, this.labelColor)}}`);
       }
     }
-    if (this.rotate) words.push('rotate=' + this.rotate);
-    if (this.mirror) words.push('xscale=' + (-this.scaleValue));
-    if (this.flipY) words.push('yscale=' + (-this.scaleValue));
-    if (this.scaleValue !== 1 && !this.mirror && !this.flipY) words.push('scale=' + this.scaleValue);
-    if (this.strokeColor) words.push('draw=' + this.strokeColor);
-    if (this.fillColor) words.push('fill=' + this.fillColor);
-    if (this.fillOpacity != null) words.push('fill opacity=' + this.fillOpacity);
-    if (this.lineWidth) words.push('line width=' + this.lineWidth + 'pt');
+    words.push(...transformOptions(this),...paintOptions(this));
     return `\\node[${words.join(', ')}] at (${X(this.x)},${Y(this.y)}) {};`;
   }
 }
@@ -433,10 +453,7 @@ export class PathComponent extends Component {
     if (this.mirror) words.push('mirror');
     if (this.invert) words.push('invert');
     if (changedScale) words.push(bipoleScaleOption(this.scaleValue));
-    if (this.strokeColor) words.push('draw=' + this.strokeColor);
-    if (this.fillColor) words.push('fill=' + this.fillColor);
-    if (this.fillOpacity != null) words.push('fill opacity=' + this.fillOpacity);
-    if (this.lineWidth) words.push('line width=' + this.lineWidth + 'pt');
+    words.push(...paintOptions(this));
     if (this.voltage) words.push(`v={$${this.voltage}$}`);
     if (this.current) words.push(`i={$${this.current}$}`);
     if (this.poleStart || this.poleEnd) words.push(`${this.poleStart || ''}-${this.poleEnd || ''}`);
@@ -544,26 +561,26 @@ export class RectComponent extends Component {
     this.textColor = null;
   }
   terminals() { return []; }
-  adjustPoints() {
-    return [
-      { key: 'nw', x: this.x - this.w / 2, y: this.y - this.h / 2 },
-      { key: 'ne', x: this.x + this.w / 2, y: this.y - this.h / 2 },
-      { key: 'se', x: this.x + this.w / 2, y: this.y + this.h / 2 },
-      { key: 'sw', x: this.x - this.w / 2, y: this.y + this.h / 2 },
-    ];
+  corners(){
+    const sx=(this.mirror?-1:1)*this.scaleValue,sy=(this.flipY?-1:1)*this.scaleValue;
+    return [['nw',-1,-1],['ne',1,-1],['se',1,1],['sw',-1,1]].map(([key,x,y])=>{
+      const p=rotatePoint(x*this.w*sx/2,y*this.h*sy/2,this.rotate);
+      return {key,x:this.x+p.x,y:this.y+p.y};
+    });
   }
-  setAdjustPoint(key, point) {
-    const opposite = {
-      nw: { x: this.x + this.w / 2, y: this.y + this.h / 2 },
-      ne: { x: this.x - this.w / 2, y: this.y + this.h / 2 },
-      se: { x: this.x - this.w / 2, y: this.y - this.h / 2 },
-      sw: { x: this.x + this.w / 2, y: this.y - this.h / 2 },
-    }[key];
-    if (!opposite) return;
-    this.w = Math.max(16, Math.abs(point.x - opposite.x));
-    this.h = Math.max(12, Math.abs(point.y - opposite.y));
-    this.x = (point.x + opposite.x) / 2;
-    this.y = (point.y + opposite.y) / 2;
+  adjustPoints(){return this.corners();}
+  setAdjustPoint(key,point){
+    const corners=this.corners(),index=corners.findIndex(p=>p.key===key);
+    if(index<0)return;
+    const opposite=corners[(index+2)%4];
+    const delta=rotatePoint(point.x-opposite.x,point.y-opposite.y,-this.rotate);
+    const scale=this.scaleValue;
+    this.w=Math.max(16,Math.abs(delta.x)/scale);
+    this.h=Math.max(12,Math.abs(delta.y)/scale);
+    const center=rotatePoint((Math.sign(delta.x)||(key.endsWith('w')?-1:1))*this.w*scale/2,
+      (Math.sign(delta.y)||(key.startsWith('n')?-1:1))*this.h*scale/2,this.rotate);
+    this.x=opposite.x+center.x;
+    this.y=opposite.y+center.y;
   }
   setLengthFrom(point) {
     this.w = Math.max(16, 2 * Math.abs(point.x - this.x));
@@ -577,9 +594,9 @@ export class RectComponent extends Component {
     return null;
   }
   toSvg() {
-    const g = svg('g', { 'data-uid': this.uid, transform: `translate(${this.x},${this.y})${this.rotate ? ` rotate(${this.rotate})` : ''}` });
+    const g = svg('g', { 'data-uid': this.uid, transform: `translate(${this.x},${this.y})${this.rotate ? ` rotate(${this.rotate})` : ''} scale(${this.mirror?-this.scaleValue:this.scaleValue},${this.flipY?-this.scaleValue:this.scaleValue})` });
     const path = this.bodyShape();
-    const style = { fill: this.fillColor || 'none', 'fill-opacity': this.fillOpacity ?? 1, stroke: this.strokeColor || (this.selected ? 'var(--lineae-paper-ink)' : '#222'), 'stroke-width': this.lineWidth || 2 };
+    const style = { fill: this.fillColor || 'none', 'fill-opacity': this.fillOpacity ?? 1, stroke: this.strokeColor || (this.selected ? 'var(--lineae-paper-ink)' : '#222'), 'stroke-width': this.lineWidth ?? 2 };
     let element;
     if (path) element = svg('path', { d: path, ...style });
     else if (this.round) element = svg('ellipse', { rx: this.w / 2, ry: this.h / 2, ...style });
@@ -596,19 +613,20 @@ export class RectComponent extends Component {
     }
     return g;
   }
-  bbox() { return { x: this.x - this.w / 2, y: this.y - this.h / 2, w: this.w, h: this.h }; }
+  bbox() {
+    const corners=this.corners(),xs=corners.map(p=>p.x),ys=corners.map(p=>p.y);
+    const x=Math.min(...xs),y=Math.min(...ys);
+    return {x,y,w:Math.max(...xs)-x,h:Math.max(...ys)-y};
+  }
   toTikZ(X, Y) {
     const cm = value => (value / 37.7952755906).toFixed(3);
     const options = [];
-    if (this.rotate) options.push('rotate=' + this.rotate);
+    options.push(...transformOptions(this));
     options.push(`align=${this.align}`);
     options.push(`font=\\fontsize{${this.fontSize}}{${(this.fontSize * 1.2).toFixed(1)}}\\selectfont`);
     options.push(`inner sep=${this.innerSep}pt`);
-    if (this.textColor) options.push('text=' + this.textColor);
-    if (this.strokeColor) options.push('draw=' + this.strokeColor);
-    if (this.fillColor) options.push('fill=' + this.fillColor);
-    if (this.fillOpacity != null) options.push('fill opacity=' + this.fillOpacity);
-    if (this.lineWidth) options.push('line width=' + this.lineWidth + 'pt');
+    if(this.textColor)options.push('text='+tikzColor(this.textColor));
+    options.push(...paintOptions(this));
     if (this.useHyphenation) options.push('text width=' + cm(this.w) + 'cm');
     return `\\node[draw, ${this.def.tikz}, minimum width=${cm(this.w)}cm, minimum height=${cm(this.h)}cm${options.length ? ', ' + options.join(', ') : ''}] at (${X(this.x)},${Y(this.y)}) {${this.label ? this.label : ''}};`;
   }
@@ -617,13 +635,24 @@ export class RectComponent extends Component {
 export class TextItem extends Component {
   constructor(text, size, x, y) { super('text', x, y); this.text = text; this.size = size || 12; this.align = 'center'; }
   toSvg() {
-    const t = svg('text', { x: this.x, y: this.y, 'text-anchor': this.align === 'left' ? 'start' : this.align === 'right' ? 'end' : 'middle', 'font-size': `${this.size}pt`, 'font-family': LATIN_TEXT_FONT, fill: this.selected ? 'var(--lineae-paper-ink)' : '#111', 'data-uid': this.uid });
+    const t = svg('text', { x: this.x, y: this.y, 'text-anchor': this.align === 'left' ? 'start' : this.align === 'right' ? 'end' : 'middle', 'font-size': `${this.size}pt`, 'font-family': LATIN_TEXT_FONT, transform:`rotate(${this.rotate} ${this.x} ${this.y})`, fill: this.textColor || this.strokeColor || (this.selected ? 'var(--lineae-paper-ink)' : '#111'), 'data-uid': this.uid });
     t.textContent = this.text;
     return t;
   }
-  bbox() { return { x: this.x - 4, y: this.y - this.size, w: Math.max(12, this.text.length * this.size * .55), h: this.size * 1.3 }; }
-  toTikZ(X, Y) {
-    return `\\node[font=\\fontsize{${this.size}}{${(this.size * 1.2).toFixed(1)}}\\selectfont] at (${X(this.x)},${Y(this.y)}) {$${this.text}$};`;
+  bbox() {
+    const px=this.size*96/72,w=Math.max(12,[...this.text].length*px*.55),h=px*1.3;
+    const left=this.align==='left'?0:this.align==='right'?-w:-w/2;
+    const points=[left,left+w].flatMap(x=>[-px,h-px].map(y=>rotatePoint(x,y,this.rotate)));
+    const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
+    const x=Math.min(...xs),y=Math.min(...ys);
+    return {x:this.x+x,y:this.y+y,w:Math.max(...xs)-x,h:Math.max(...ys)-y};
+  }
+  toTikZ(X,Y) {
+    const anchor=this.align==='left'?'base west':this.align==='right'?'base east':'base';
+    const opts=['anchor='+anchor,'inner sep=0pt',...transformOptions(this)];
+    if(this.textColor||this.strokeColor)opts.push('text='+tikzColor(this.textColor||this.strokeColor));
+    opts.push('font=\\fontsize{'+this.size+'}{'+(this.size*1.2).toFixed(1)+'}\\selectfont');
+    return '\\node['+opts.join(', ')+'] at ('+X(this.x)+','+Y(this.y)+') {$'+this.text+'$};';
   }
 }
 
@@ -685,9 +714,17 @@ export class Wire extends Component {
     this.arrowStart = null;
     this.arrowEnd = null;
   }
+  moveTo(x,y) { this.moveBy(x-this.x,y-this.y); }
+  rotateBy(degrees=90) {
+    this.pts=this.pts.map(point=>{
+      const p=rotatePoint(point.x-this.x,point.y-this.y,degrees);
+      return {x:this.x+p.x,y:this.y+p.y};
+    });
+    this.endB=null;
+  }
   moveBy(dx, dy) { this.pts = this.pts.map(p => ({ x: p.x + dx, y: p.y + dy })); this.x = this.pts[0].x; this.y = this.pts[0].y; }
   adjustPoints() { return this.pts.map((point, index) => ({ key: 'vertex-' + index, x: point.x, y: point.y })); }
-  setAdjustPoint(key, point) { const index = Number(String(key).replace('vertex-', '')); if (Number.isInteger(index) && this.pts[index]) { this.pts[index] = { x: point.x, y: point.y }; this.x = this.pts[0].x; this.y = this.pts[0].y; } }
+  setAdjustPoint(key, point) { const index = Number(String(key).replace('vertex-', '')); if (Number.isInteger(index) && this.pts[index]) { if(index===0)this.endA=null; if(index===this.pts.length-1)this.endB=null; this.pts[index] = { x: point.x, y: point.y }; this.x = this.pts[0].x; this.y = this.pts[0].y; } }
   setEnds(a, b) { this.endA = a; this.endB = b; }
   bbox() {
     const xs = this.pts.map(p => p.x), ys = this.pts.map(p => p.y);
@@ -699,7 +736,7 @@ export class Wire extends Component {
       fill: this.fillColor || 'none',
       'fill-opacity': this.fillOpacity ?? 1,
       stroke: this.strokeColor || (this.selected ? 'var(--lineae-paper-ink)' : '#222'),
-      'stroke-width': this.lineWidth || 1,
+      'stroke-width': this.lineWidth ?? 1,
       'stroke-linejoin': 'round',
       'data-uid': this.uid,
     });
@@ -711,7 +748,9 @@ export class Wire extends Component {
     for (let i = 0; i < n - 1; i++) {
       const pa = i === 0 && nameA ? `(${nameA})` : `(${X(this.pts[i].x)},${Y(this.pts[i].y)})`;
       const pb = i === n - 2 && nameB ? `(${nameB})` : `(${X(this.pts[i + 1].x)},${Y(this.pts[i + 1].y)})`;
-      segments.push(`${pa} to[short] ${pb}`);
+      if(!i)segments.push(pa);
+      // A plain connection also has to work in a TikZ-only document.
+      segments.push('-- '+pb);
     }
     const tips = { stealth: 'stealth', stealthR: 'stealth reversed', latex: 'latex', latexR: 'latex reversed', to: 'to', toR: 'to reversed', line: '|' };
     const arrowOptions = [];
@@ -720,6 +759,8 @@ export class Wire extends Component {
       if (!arrowOptions.length) arrowOptions.push('-');
       arrowOptions.push(tips[this.arrowEnd] || this.arrowEnd);
     }
-    return `\\draw${arrowOptions.length ? `[${arrowOptions.join('')}]` : ''} ${segments.join(' ')};`;
+    const opts=paintOptions(this);
+    if(arrowOptions.length)opts.push(arrowOptions.join(''));
+    return `\\draw${opts.length ? `[${opts.join(', ')}]` : ''} ${segments.join(' ')};`;
   }
 }

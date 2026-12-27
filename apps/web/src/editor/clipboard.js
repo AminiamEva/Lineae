@@ -1,3 +1,4 @@
+import { EditorSelection } from '@codemirror/state';
 import {proseInput} from './prose-input.js';
 import { DOMSerializer } from '@tiptap/pm/model';
 import { enterEmptyOperatorBody } from './math-node.js';
@@ -44,15 +45,20 @@ async function writeRich(info) {
   await writeText(info.text);
 }
 
-export function createClipboard(editor,{getField = () => null, getSource = () => null,getNative = () => null} = {}) {
+export function createClipboard(editor,{getField = () => null, getSource = () => null,getNative = () => null,getGeneration=()=>0} = {}) {
+  const canEdit=()=>!editor.isDestroyed&&editor.isEditable!==false&&!editor.view.composing&&!getField()&&!getSource()?.hasFocus&&!getNative();
+  const currentSource=(view,state)=>getSource()===view&&view.hasFocus&&view.state===state&&!state.readOnly&&!view.composing;
   async function copy({cut = false} = {}) {
+    const generation=getGeneration();
     const source=getSource();
     if(source?.hasFocus) {
       const state=source.state;
+      if(!state.selection.ranges.some(range=>range.to>range.from))return false;
       const text=state.selection.ranges.map(range=>state.sliceDoc(range.from,range.to)).join('\n');
       if(!text)return false;
       await writeText(text);
-      if(cut&&source.state===state)source.dispatch({...state.replaceSelection(''),userEvent:'delete.cut'});
+      if(cut&&(generation!==getGeneration()||!currentSource(source,state)))return false;
+      if(cut)source.dispatch({...state.replaceSelection(''),userEvent:'delete.cut'});
       return true;
     }
     const native=getNative();
@@ -60,7 +66,7 @@ export function createClipboard(editor,{getField = () => null, getSource = () =>
       if(native.text===null)return false;
       if(native.html)await writeRich(native);
       else await writeText(native.text);
-      return cut?native.cut():true;
+      return cut?generation===getGeneration()&&native.cut():true;
     }
     const field = getField();
     if (field) {
@@ -69,9 +75,10 @@ export function createClipboard(editor,{getField = () => null, getSource = () =>
       const value = field.value;
       const selection = structuredClone(field.selection);
       await writeText(selected);
-      if (cut && field.isConnected && field.value === value) {
-        field.selection = selection;
-        field.executeCommand(['insert','']);
+      if (cut) {
+        if (generation!==getGeneration()||!field.isConnected||getField()!==field||field.readOnly||
+            field.value!==value||JSON.stringify(field.selection)!==JSON.stringify(selection))return false;
+        if(field.executeCommand(['insert',''])===false)return false;
         field.dispatchEvent(new Event('input',{bubbles:true}));
       }
       return true;
@@ -81,8 +88,9 @@ export function createClipboard(editor,{getField = () => null, getSource = () =>
     const {doc: docBefore, selection: selectionBefore} = editor.state;
     await writeRich(info);
     internalClipboard = {...info,time:Date.now()};
-    if (cut && editor.state.doc === docBefore && editor.state.selection.eq(selectionBefore)) {
-      editor.chain().focus().setMeta('uiEvent','cut').deleteRange({from:info.from,to:info.to}).run();
+    if (cut) {
+      if(generation!==getGeneration()||!canEdit()||editor.state.doc!==docBefore||!editor.state.selection.eq(selectionBefore))return false;
+      return editor.chain().focus().setMeta('uiEvent','cut').deleteRange({from:info.from,to:info.to}).run();
     }
     return true;
   }
@@ -94,8 +102,14 @@ export function createClipboard(editor,{getField = () => null, getSource = () =>
       try {
         const items = await navigator.clipboard.read();
         for (const item of items) {
-          if (!html && item.types.includes('text/html')) html = await (await item.getType('text/html')).text();
-          if (!text && item.types.includes('text/plain')) text = await (await item.getType('text/plain')).text();
+          for (const type of ['text/html','text/plain']) {
+            if(!item.types.includes(type))continue;
+            try{
+              const value=await (await item.getType(type)).text();
+              if(type==='text/html')html=value;else text=value;
+            }catch{ /* Another representation of this item may be readable. */ }
+          }
+          if(html||text)return {html,text};
         }
       } catch {
         // Fall back to readText below; permissions and formats vary by browser.
@@ -111,14 +125,15 @@ export function createClipboard(editor,{getField = () => null, getSource = () =>
   const pasteContent = content => editor.chain().focus().setMeta('uiEvent','paste').insertContent(content).run();
   function insertPlain(text) {
     const lines = text.replace(/\r\n?/g,'\n').split('\n');
+    if(editor.state.selection.$from.parent.type.spec.code)
+      return pasteContent([{type:'text',text:lines.join('\n')}]);
     const content = [];
     lines.forEach((line,index) => {
       if (index) content.push({type:'hardBreak'});
       if (!line) return;
-      if(editor.state.selection.$from.parent.type.spec.code)content.push({type:'text',text:line});
-      else for(const part of proseInput(editor.schema,line))content.push(part.toJSON());
+      for(const part of proseInput(editor.schema,line))content.push(part.toJSON());
     });
-    if (content.length) pasteContent(content);
+    return content.length>0&&pasteContent(content);
   }
 
   function mergeHtml(html) {
@@ -139,37 +154,44 @@ export function createClipboard(editor,{getField = () => null, getSource = () =>
   }
 
   async function paste(mode = 'keep') {
+    const generation=getGeneration();
     const source=getSource();
     if(source?.hasFocus) {
       const state=source.state;
       const {text}=await read();
-      if(!text||source.state!==state||!source.hasFocus)return false;
-      source.dispatch({...state.replaceSelection(text),userEvent:'input.paste'});
+      if(!text||generation!==getGeneration()||!currentSource(source,state))return false;
+      const lines=text.split(/\r\n?|\n/);
+      let index=0;
+      const changes=lines.length>1 && lines.length===state.selection.ranges.length
+        ?state.changeByRange(({from,to})=>{
+          const insert=lines[index++];
+          return {changes:{from,to,insert},range:EditorSelection.cursor(from+insert.length)};
+        }):state.replaceSelection(text);
+      source.dispatch({...changes,userEvent:'input.paste'});
       return true;
     }
     const native=getNative();
     if(native){
       const {text,html}=await read();
-      return native.paste({text,html:mode==='text'?'':html,mode});
+      return generation===getGeneration()&&native.paste({text,html:mode==='text'?'':html,mode});
     }
     const field = getField();
     if (field) {
       const value=field.value,selection=JSON.stringify(field.selection);
       const {text} = await read();
-      if (!text || !field.isConnected || field!==getField() || field.value!==value || JSON.stringify(field.selection)!==selection) return false;
+      if (generation!==getGeneration() || field.readOnly || !text || !field.isConnected || field!==getField() || field.value!==value || JSON.stringify(field.selection)!==selection) return false;
       field.focus();
       enterEmptyOperatorBody(field);
-      field.executeCommand(['insert',text]);
+      if(field.executeCommand(['insert',text])===false)return false;
       field.dispatchEvent(new Event('input',{bubbles:true}));
       return true;
     }
     const {doc,selection}=editor.state;
     const {html,text} = await read();
-    if (editor.state.doc!==doc || !editor.state.selection.eq(selection) || getField() || getSource()?.hasFocus) return false;
-    if (mode === 'text') {
+    if (editor.state.doc!==doc || !editor.state.selection.eq(selection) || generation!==getGeneration() || !canEdit()) return false;
+    if (mode === 'text'||selection.$from.parent.type.spec.code) {
       if (!text) return false;
-      insertPlain(text);
-      return true;
+      return insertPlain(text);
     }
     const internal = internalClipboard && (
       (text && internalClipboard.text === text) ||
@@ -177,20 +199,16 @@ export function createClipboard(editor,{getField = () => null, getSource = () =>
     ) ? internalClipboard : null;
     if (internal) {
       const json = mode === 'merge' ? mergeJson(structuredClone(internal.json)) : internal.json;
-      pasteContent(json);
-      return true;
+      return pasteContent(json);
     }
     if (mode === 'merge' && html) {
-      pasteContent(mergeHtml(html));
-      return true;
+      return pasteContent(mergeHtml(html));
     }
     if (html) {
-      pasteContent(html);
-      return true;
+      return pasteContent(html);
     }
     if (!text) return false;
-    insertPlain(text);
-    return true;
+    return insertPlain(text);
   }
 
   return {copy, cut: () => copy({cut:true}), paste};

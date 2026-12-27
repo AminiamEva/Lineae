@@ -40,7 +40,7 @@ function checkKeys(defaults, override, path = '') {
 
 function validateConfig(settings) {
   const { interface: ui, editing, keybindings } = settings;
-  if (!['lualatex','xelatex'].includes(settings.typesetting?.defaultEngine)) throw new Error('Invalid typesetting.defaultEngine');
+  if (!['lualatex','xelatex','pdflatex'].includes(settings.typesetting?.defaultEngine)) throw new Error('Invalid typesetting.defaultEngine');
   if (settings.version !== 2) throw new Error('Unsupported configuration version');
   if (!['auto', 'en', 'zh-CN', 'zh-Hant'].includes(ui.language)) throw new Error('Invalid interface.language');
   if (!Number.isInteger(ui.sourceFontSize) || ui.sourceFontSize<11 || ui.sourceFontSize>32) throw new Error('Source font must be between 11 and 32 px');
@@ -93,8 +93,9 @@ export function createConfigStore(defaultYaml, { storage, isMac = false, default
 
   function persist() {
     try {
-      storage?.setItem(storageKey, toYaml({ ...overrides, version: 2 }));
-      storage?.removeItem('lineae.theme');
+      if(!storage?.setItem)return false;
+      storage.setItem(storageKey, toYaml({ ...overrides, version: 2 }));
+      return true;
     } catch (error) { onError(error); }
   }
 
@@ -113,9 +114,8 @@ export function createConfigStore(defaultYaml, { storage, isMac = false, default
     const parsed = saved ? parseYaml(saved) : {};
     const migration = migrateStoredPreferences(parsed,storage);
     apply(migration.profile);
-    if (migration.changed) {
-      persist();
-      for (const key of migration.removals) storage?.removeItem(key);
+    if (!migration.changed || persist()) {
+      for (const key of migration.removals) storage?.removeItem?.(key);
     }
   } catch (error) { onError(error); }
 
@@ -125,6 +125,7 @@ export function createConfigStore(defaultYaml, { storage, isMac = false, default
     importYaml(text) { apply(migrateVersion(parseYaml(text))); persist(); },
     exportYaml() { return toYaml(settings); },
     updateInterface(patch) {
+      patch=structuredClone(patch);
       checkKeys(defaults.interface, patch, 'interface.');
       const updated = { ...settings, interface: mergeConfig(settings.interface, patch) };
       validateConfig(updated);

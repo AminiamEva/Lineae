@@ -15,8 +15,9 @@ function mergeRanges(ranges) {
   return merged;
 }
 
-function replaceRanges(view, ranges, text='') {
+function replaceRanges(view, ranges, text='', event) {
   const transaction=view.state.tr;
+  if(event)transaction.setMeta('uiEvent',event);
   for (const {from,to} of [...ranges].reverse()) transaction.delete(from,to);
   const position=ranges[0].from;
   if(text)transaction.insertText(text,position);
@@ -40,7 +41,7 @@ export const MultiSelection = Extension.create({
       key,
       state:{
         init:()=>[],
-        apply:(transaction,previous)=>transaction.getMeta(key) ?? (transaction.docChanged ? [] : previous),
+        apply:(transaction,previous)=>transaction.getMeta(key) ?? (transaction.docChanged||transaction.selectionSet ? [] : previous),
       },
       props:{
         decorations(state) {
@@ -48,15 +49,19 @@ export const MultiSelection = Extension.create({
         },
         handleTextInput(view,_from,_to,text) {
           const ranges=key.getState(view.state);
-          if(ranges.length<2)return false;
+          if(ranges.length<2||view.editable===false||view.composing||!text)return false;
           replaceRanges(view,ranges,text);
           return true;
         },
         handleKeyDown(view,event) {
           const ranges=key.getState(view.state);
-          if(ranges.length<2)return false;
-          if(['Backspace','Delete'].includes(event.key)) {replaceRanges(view,ranges);return true;}
-          if(event.key==='Escape' || event.key.startsWith('Arrow')) view.dispatch(view.state.tr.setMeta(key,[]));
+          if(ranges.length<2||event.defaultPrevented||event.isComposing||event.keyCode===229||view.composing)return false;
+          if(view.editable!==false&&['Backspace','Delete'].includes(event.key)) {replaceRanges(view,ranges);return true;}
+          if(['Escape','Home','End','PageUp','PageDown'].includes(event.key)||event.key.startsWith('Arrow')||
+             (event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='a'){
+            view.dispatch(view.state.tr.setMeta(key,[]));
+            return event.key==='Escape';
+          }
           return false;
         },
         handleDOMEvents:{
@@ -103,9 +108,11 @@ export const MultiSelection = Extension.create({
           cut(view,event) {return copyRanges(view,event,true);},
           paste(view,event) {
             const ranges=key.getState(view.state);
-            if(ranges.length<2 || !event.clipboardData)return false;
+            if(ranges.length<2||event.defaultPrevented||view.editable===false||view.composing)return false;
+            const value=event.clipboardData?.getData('text/plain');
+            if(!value)return false;
             event.preventDefault();
-            replaceRanges(view,ranges,event.clipboardData.getData('text/plain'));
+            replaceRanges(view,ranges,value,'paste');
             return true;
           },
         },
@@ -128,6 +135,6 @@ function copyRanges(view,event,cut) {
   event.clipboardData.setData('text/html',container.innerHTML);
   event.clipboardData.setData('text/plain',ranges.map(({from,to})=>doc.textBetween(from,to,'\n',node=>node.attrs.latex??'')).join('\n'));
   event.preventDefault();
-  if(cut)replaceRanges(view,ranges);
+  if(cut&&view.editable!==false&&!view.composing)replaceRanges(view,ranges,'','cut');
   return true;
 }

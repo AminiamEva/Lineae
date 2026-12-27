@@ -1,6 +1,6 @@
 import {t} from './i18n.mjs';
 
-const names = {auto:'Auto', lualatex:'LuaLaTeX', xelatex:'XeLaTeX'};
+const names = {auto:'Auto', lualatex:'LuaLaTeX', pdflatex:'pdfLaTeX', xelatex:'XeLaTeX'};
 const location = e => e.file+':'+e.line+':'+e.column+' '+e.command+(e.detail?' '+e.detail:'');
 
 // The draft belongs to this rendering of Settings. Only Apply persists it.

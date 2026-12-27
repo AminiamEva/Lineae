@@ -11,7 +11,7 @@ const actions = new Map([
 ]);
 
 export function macWindowAction(event) {
-  if (!event || !event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing) return null;
+  if (!event || event.defaultPrevented || event.repeat || event.keyCode===229 || event.key==='Process' || !event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing) return null;
   return actions.get(event.code) ?? null;
 }
 
