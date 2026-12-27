@@ -3,7 +3,7 @@ import {editCommandArguments} from '../../latex/command-signature.mjs';
 import {getLanguage,localize,t} from './i18n.mjs';
 import {createModuleWindow} from './module-window.mjs';
 
-export function showMacroArguments({source,command,call,block,commit}){
+export function showMacroArguments({source,command,call,block,commit,revise}){
   const dialog=createModuleWindow('macro-arguments',['编辑命令参数','Edit Command Arguments'],'code');
   dialog.classList.add('macro-call-window');
   dialog.lang=getLanguage();
@@ -60,14 +60,16 @@ export function showMacroArguments({source,command,call,block,commit}){
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   form.onsubmit=event=>{
     event.preventDefault();
-    const next=editCommandArguments(source,command,call,fields.map(({value,present},index)=>{
+    const values=fields.map(({value,present},index)=>{
       const slot=call.slots[index];
       return {value:fieldText(source,slot.value,value.value,slot.from),present:present.checked};
-    }));
+    });
+    const next=revise?revise(values):editCommandArguments(source,command,call,values);
     if(next!==null&&(next===source||commit(next)))dialog.close();
     else{
       status.hidden=false;
-      status.textContent=next===null?t('请核对可选参数的顺序和括号','Check optional argument order and delimiters'):
+      status.textContent=next===null&&revise?t('请核对字段内容和分隔符','Check field values and delimiters'):
+        next===null?t('请核对可选参数的顺序和括号','Check optional argument order and delimiters'):
         t('文档已更改，请重新打开此命令','The document changed. Reopen this command to continue.');
     }
   };

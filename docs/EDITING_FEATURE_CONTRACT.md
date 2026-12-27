@@ -833,7 +833,11 @@ Controls:
   The verified inline subset of `physics` derivatives retains the authored
   command with its argument groups and optional order. Edit a numerator in
   `\pdv[2]{f}{x}`, undo, redo and append a term. Both engines must keep
-  the original macro. Other package commands in the same formula, unresolved
+  the original macro. In a document with physics as the sole scientific
+  provider, edit the v in `\norm{v}+\braket{a}{b}` alone and after a derivative
+  such as `\dv{x^2}{x}`. Keep both groups of the inner product, the power
+  and the authored commands across history and save. A starred norm, a
+  one-argument inner product, other unverified commands, unresolved
   providers and conflicting options retain the Xe source fallback.
   `physics` option states, `siunitx` v2/v3 and removed/unknown option
   diagnostics, cross-package conflicts and load order are reported rather than
@@ -899,9 +903,22 @@ Controls:
   BibTeX field editor for an embedded database. Saving patches that range
   in the owning TeX draft with normal undo. Renaming a key leaves existing
   citations unchanged.
-- With the default `csquotes` style in a document without a language package,
+- With the default `csquotes` style and either no language package or only
+  `babel` with the `english` option,
   a literal ASCII word in `\enquote` or `\enquote*` keeps its authored command
   in Source and renders with the corresponding marks, including within lists.
+  A nested literal quote may end with a period, question mark or exclamation
+  point. Double-click the outer call and change the text, including the inner
+  command. Undo, redo, save and reopen with both command spellings intact.
+- With English as the main language, `\textenglish` accepts a short hyphenated
+  phrase with final punctuation after `\setmainlanguage{english}` or
+  `\setdefaultlanguage{english}`. A standalone English Babel switch followed
+  directly by `\foreignlanguage{english}{…}` offers **Edit Contents** for
+  the scoped text. The switch remains in the source.
+- Double-click a numeric `\EUR` amount or a `\ding` check or cross (51, 52,
+  55, 56) to edit its argument. Preserve the option order and nearby `\euro`.
+  The symbols use Unicode previews. The embedded font in the PDF controls
+  the printed glyph.
 - `toc`/`tableofcontents` inserts or removes the contents marker/command.
 - `Outline` shows the document outline panel; heading navigation is read-only
   with respect to source.
@@ -949,6 +966,21 @@ Controls:
   a separator, typing in the lower paragraph must preserve the upper
   paragraph and the separator. The displayed result never replaces the
   source in clipboard HTML. Native proof remains authoritative.
+- In the [extension cases](PACKAGE_CHALLENGES.md#editable-previews-for-49-extension-cases),
+  right-click a recognized preview and choose **Edit Contents**. Edit a
+  repeated label in an included chapter. Reject delimiters that would
+  change its structure, preserve the other labels and all surrounding
+  bytes, and support undo, redo, save and split-view selection in that
+  chapter. **Edit Command Arguments** remains separate for opening
+  options. A page hook followed by text keeps its preview after editing
+  even when the restored command is an inline atom. Missing project
+  inputs keep their source. A matching CSV attachment updates the
+  selected columns or database row count without touching the source.
+- In the [box and caption examples](PACKAGE_CHALLENGES.md#additional-box-caption-and-text-examples),
+  change the second box in a run, a caption or subcaption, and a dashed
+  rule width. Keep the reference width separate from the printed text.
+  A field edit must refresh the same preview and round-trip through
+  history and disk without rewriting its siblings.
 - Without the PDF or SVG attachment, keep the invocation visible. With a
   two-page PDF attached, change the selected page and undo. The image
   must follow the selected page, even after a slow older render completes.

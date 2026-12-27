@@ -11,6 +11,9 @@ Modules → Packages can load each named package and edit its literal options. T
 - Use a single provider for subfig/subfigure/subcaption, footnote/footnotehyper, datetime/datetime2, floatrow/float and xsim/exsheets. The argument editor also avoids conflicting keyval/xkeyval and Euler alphabet providers. It does not diagnose every package interaction or infer the interface of a local replacement style.
 - Projects can include literal import paths, datatool CSV files, PGF table files and moreverb listing inputs. Supply the files under their authored relative paths. Dynamic filenames, remote files and generated resources require a prepared project. No shell commands are enabled.
 
+- The [49 editable preview examples](PACKAGE_CHALLENGES.md#editable-previews-for-49-extension-cases) list the fields and limits of the browser renderer. **Edit Contents** edits literal fields by their position inside one object. Changing the second of three repeated labels leaves both other labels untouched.
+- Simple integer arithmetic with an immediate matching read, literal repetitions and English dictionary lookups can produce inline results. A local command definition, a language override or unsupported operands can prevent a preview. For a literal CSV load followed by a matching row count, attach the file first. The browser accepts a rectangular numeric table with simple column names.
+
 ## Evidence
 
 See the [package audit](PACKAGE_CHALLENGES.md) for combination cases, observed source fallbacks and unverified behavior. The `\DTLread` form requires datatool 3. The listed xstring commands have no star modifier.
@@ -113,7 +116,7 @@ See the [package audit](PACKAGE_CHALLENGES.md) for combination cases, observed s
 | `titletoc` | `\titlecontents m o m m m m o` | `\titlecontents` | — |
 | `titling` | `\pretitle m`, `\posttitle m`, `\preauthor m`, `\postauthor m`, `\predate m`, `\postdate m` | `\pretitle`, `\posttitle`, `\preauthor`, `\postauthor`, `\predate`, `\postdate` | — |
 | `topcapt` | `\topcaption o m` | — | — |
-| `totcount` | `\total m`, `\totvalue m`, `\regtotcounter o m` | `\regtotcounter` | — |
+| `totcount` | `\newtotcounter o m`, `\total m`, `\totvalue m`, `\regtotcounter o m` | `\regtotcounter` | — |
 | `translations` | `\GetTranslation m`, `\GetTranslationFor m m` | — | — |
 | `translator` | `\translate o m` | — | — |
 | `trimclip` | `\trimbox s m m`, `\clipbox s m m` | — | — |

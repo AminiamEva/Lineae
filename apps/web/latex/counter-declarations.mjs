@@ -32,7 +32,22 @@ export function counterDeclarationAt(source,index){
 }
 
 export function applyCounterDeclaration(profile,counters,declaration){
-  const {kind,key,value,starred}=declaration;
+  const {kind,value,starred}=declaration;
+  let {key}=declaration;
+  if(['setcounter','addtocounter','stepcounter','refstepcounter'].includes(kind)){
+    const seen=new Set();
+    while(Object.hasOwn(profile.aliases,key)){
+      if(seen.has(key))return;
+      seen.add(key);
+      key=profile.aliases[key];
+    }
+  }
+  // A starred reset changes the relationship but leaves even an implicit
+  // class default (such as article's plain figure number) untouched.
+  if(starred&&/^counterwith/.test(kind)&&profile.formats[key]===undefined){
+    const defaults=profile.implicitParents??=new Map();
+    if(!defaults.has(key))defaults.set(key,profile.resets[key]??null);
+  }
   if(kind==='newcounter'){
     counters[key]=counters[key]??0;
     profile.resets[key]=value??null;

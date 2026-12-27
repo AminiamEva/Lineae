@@ -21,6 +21,7 @@ test('counterwithin star only changes resets; non-star changes format',()=>{
   const starred=source(String.raw`\counterwithin*{equation}{section}`);
   assert.equal(starred.profile.resets.equation,'section');
   assert.equal(starred.profile.formats.equation,undefined);
+  assert.equal(starred.format('equation',{section:2,equation:4}),'4');
   const normal=source(String.raw`\counterwithin{equation}{section}`);
   assert.equal(normal.profile.formats.equation,String.raw`\thesection.\arabic{equation}`);
   assert.equal(normal.format('equation',{section:2,equation:4}),'2.4');
@@ -33,6 +34,9 @@ test('alias counters share the parent value but keep their own format',()=>{
   const p=source(String.raw`\newaliascnt{foo}{section}\renewcommand{\thefoo}{F\arabic{foo}}`);
   assert.equal(p.profile.aliases.foo,'section');
   assert.equal(p.format('foo',{section:3}),'F3');
+  const replay=source('\\newaliascnt{foo}{section}\\stepcounter{foo}\\addtocounter{foo}{3}');
+  assert.equal(replay.format('section'),'4');
+  assert.equal(replay.format('foo'),'4');
 });
 
 test('fnsymbol, alphalph and value-based formats',()=>{

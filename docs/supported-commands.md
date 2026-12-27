@@ -61,6 +61,10 @@ In **Document Setup**, an active `authblk` load makes each author and affiliatio
 
 The [environment register](../apps/web/latex/package-commands.mjs) supplies opening fields for math alignment, array and table layouts, wrapped and rotated floats, columns, subcaptions, diagram and plot options, framed text, algorithms and lists. The browser previews selected simple calls, including numeric ordinals. Final type, width, line breaks, generated bibliography text and external references depend on TeX and its inputs.
 
+For [49 additional combination cases](PACKAGE_CHALLENGES.md#editable-previews-for-49-extension-cases), right-click the preview to edit literal content or command arguments. The examples include `\ruby`, `\formatdate`, `\tablefootnote`, `\pgfkeys`, `\newtotcounter`, task columns, tree nodes, table cells and long captions. The command index distinguishes parameter fields from document content. A literal CSV, listing or included text file needs its attachment before it can be displayed. Keep TeX available for pagination, crop dimensions, auxiliary files and nonliteral inputs.
+
+The [paired box, caption and text examples](PACKAGE_CHALLENGES.md#additional-box-caption-and-text-examples) cover measured and grouped boxes, rotated and framed text, standalone caption boxes, literal units, conditional text and simple dashed rules. Use **Edit Contents** for a grouped preview and **Edit Command Arguments** for a single call. The same commands can retain source when nested or redefined.
+
 For the [18 document preview cases](PACKAGE_CHALLENGES.md#document-previews-for-18-previously-opaque-cases), use **Edit source inline** to change the original TeX. A titled `tcolorbox` with a plain `\tcblower` also allows direct text edits on both sides. For a subcaption, use **Modules → Objects → Captions**. An attached PDF or prepared SVG export is required for the corresponding file preview. If the file cannot be resolved or decoded, its command stays visible.
 
 ### Missing project files
@@ -160,6 +164,12 @@ Objects → Code edits the literal body of the five `fancyvrb-ex` examples. They
 For `booktabs`, select a rule in Objects → Arguments. Clear the width to use the package default. For `\cmidrule`, choose the ends to trim and enter the column range. Custom trims stay in the selector. Adjust the space above and below `\specialrule` independently or use `\addlinespace` for a gap without a rule.
 
 For a simple inline derivative such as `$\pdv[2]{f}{x}$`, edit the numerator or variable in the equation. The original command and order stay in the source. This covers braced ordinary, partial and functional derivatives, literal integer or single-letter orders and mixed partials. Use the argument panel for the order itself or when an unverified combination stays in Source.
+
+With the default `csquotes` style, `\enquote` supports a single word or one nested quotation with final punctuation, including `babel` with the single option `english`. For English language scopes, `\foreignlanguage` and `\textenglish` allow short hyphenated phrases with final punctuation. Polyglossia accepts either `\setmainlanguage{english}` or `\setdefaultlanguage{english}` for this preview.
+
+Double-click `\EUR{12.50}` to change the amount. The official sign preview follows the default, `left` or `right` placement. Standalone `\euro` and `\ding` codes 51, 52, 55 and 56 use Unicode previews. TeX selects the printed glyph.
+
+In inline `physics` formulas with an unambiguous provider, MathLive displays and edits `\norm{v}` and `\braket{a}{b}` alongside simple derivatives such as `\dv{x^2}{x}`. Starred calls, explicit size modifiers, and single-argument inner products are outside this preview. The `braket` package has a different signature.
 
 With `physics`, Objects → Arguments offers derivative forms for `\dv`, `\pdv` and `\fdv`, including their long names. Select an operator, a function, an operand in parentheses or a mixed partial. For `\qty`, `\mqty` and the corresponding long forms, change the delimiter and contents together. The size control retains `\big`, `\Big`, `\bigg` or `\Bigg`. Unrecognized size prefixes stay in Source. Optional braced arguments use `{}` for a present empty value. Bar pairs may contain grouped bars.
 

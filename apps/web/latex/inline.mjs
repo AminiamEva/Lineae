@@ -488,7 +488,7 @@ function fixedQuotation(source){
   const arg=balancedGroup(source,opening[0].length-1);
   if(!arg)return null;
   const literal=/^[A-Za-z0-9]+$/.test(arg.value);
-  const nested=!opening[1]&&/^([A-Za-z0-9]+(?: [A-Za-z0-9]+)* )?\\enquote[ \t]*\{([A-Za-z0-9]+(?: [A-Za-z0-9]+)*)\}( [A-Za-z0-9]+(?: [A-Za-z0-9]+)*)?$/.exec(arg.value);
+  const nested=!opening[1]&&/^([A-Za-z0-9]+(?: [A-Za-z0-9]+)* )?\\enquote[ \t]*\{([A-Za-z0-9]+(?: [A-Za-z0-9]+)*)\}((?: [A-Za-z0-9]+)*[.!?]?)$/.exec(arg.value);
   if(!literal&&!nested)return null;
   const body=nested?(nested[1]??'')+'‘'+nested[2]+'’'+(nested[3]??''):arg.value;
   return {source:source.slice(0,arg.end),label:opening[1]?'‘'+body+'’':'“'+body+'”'};

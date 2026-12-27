@@ -3513,6 +3513,55 @@ html:not([data-full-desktop-ribbon]) header[data-desktop-chrome] .ribbon > .tool
 .package-subfigure { display:inline-block; width:min-content; }
 .package-subfigure .package-object { display:block; width:max-content; }
 .package-subfigure .package-subcaption { width:0; min-width:100%; }
+
+.ProseMirror [data-package-preview] > .package-surface[hidden] { display:none; }
+.package-surface .package-key { border:1px solid; border-radius:.2em; padding:.04em .3em; box-shadow:0 .1em; }
+.package-surface .package-deferred, .package-surface .package-note, .package-surface .package-directory-row { display:block; }
+.package-surface .package-directory-row:not(:first-child)::before { content:"└ "; }
+.package-surface .package-notes { display:block; margin-top:.8em; font-size:.8em; }
+.package-surface .package-footnote::before,.package-surface .package-endnote::before { content:counter(package-note); }
+.package-surface > :is(.package-footnote,.package-endnote) { counter-increment:package-note; }
+.package-surface:has(> .package-notes),.package-notes { counter-reset:package-note; }
+.package-note:has(> :is(.package-footnote,.package-endnote)) { counter-increment:package-note; }
+.package-surface .package-matrix { display:inline-grid; vertical-align:middle; gap:.25em 1em; padding-inline:.4em; }
+[data-package-preview="tasks"] .package-matrix { display:grid; }
+[data-package-preview="theorem"] .package-statement { display:block; padding:.3em 1em; border-left:1pt solid; font-style:italic; }
+[data-package-preview="theorem"] :is([data-style=M],[data-style=L]) .package-statement { border-bottom:1pt solid; }
+[data-package-preview="theorem"] [data-style=L] .package-statement { border-right:1pt solid; }
+[data-package-preview="listing"] code { display:block; white-space:pre-wrap; }
+[data-package-preview="float"] .package-subfigure { display:inline-block; }
+[data-package-preview="float"] .package-subcaption { text-align:center; }
+[data-package-preview="switch"] button { font:inherit; color:inherit; background:none; border:0; text-decoration:underline; cursor:pointer; }
+:is([data-package-preview="proof"],[data-package-preview="tree"]) .package-surface { text-align:center; overflow-x:auto; }
+.package-surface .package-branch { display:inline-flex; flex-direction:column; align-items:center; position:relative; padding-inline:.65em; }
+.package-surface .package-children { display:flex; position:relative; align-items:end; }
+[data-package-preview="proof"] .package-children { border-bottom:1px solid; padding-bottom:.1em; margin-bottom:.1em; min-width:100%; justify-content:center; }
+[data-package-preview="tree"] .package-children { align-items:start; margin-top:1.15em; }
+[data-package-preview="tree"] .package-children::before,.package-children .package-branch::before,
+[data-package-preview="tree"] .package-children .package-branch::after { content:""; height:.6em; position:absolute; bottom:100%; }
+[data-package-preview="tree"] .package-children::before { margin-bottom:.55em; left:50%; border-left:1px solid; }
+[data-package-preview="tree"] .package-children .package-branch::before { left:50%; width:50%; border-left:1px solid; }
+[data-package-preview="tree"] .package-children .package-branch:not(:last-child)::before { border-top:1px solid; }
+[data-package-preview="tree"] .package-children .package-branch:not(:first-child)::after { right:50%; width:50%; border-top:1px solid; }
+
+.package-inline .package-boxed { display:inline-block; padding:.333em; border:.4pt solid; }
+
+.ProseMirror [data-raw-inline][data-package-preview] { margin:0; text-align:inherit; line-height:inherit; }
+[data-package-preview="layer"]:has(.package-surface[hidden]) { min-height:.45em; }
+
+.package-surface .package-box { display:inline-block; box-sizing:content-box; white-space:nowrap; }
+.package-box > span { display:inline-block; }
+.package-box:is([data-box=shadowbox],[data-box=wshadowbox],[data-box=doublebox],[data-box=ovalbox],[data-box=Ovalbox],[data-box=eqframebox]) { border:.4pt solid; padding:3pt; }
+.package-box:is([data-box=shadowbox],[data-box=wshadowbox]) { box-shadow:3pt 3pt; margin:0 3pt 3pt 0; }
+.package-box[data-box=doublebox] { border:3pt double; }
+.package-box:is([data-box=ovalbox],[data-box=Ovalbox]) { border-radius:.65em; }
+.package-box[data-box=Ovalbox] { border-width:1.1pt; }
+.package-measured { display:inline-block; position:relative; white-space:nowrap; }
+.package-measured > [aria-hidden] { visibility:hidden; user-select:none; }
+.package-measured > :last-child { position:absolute; inset:0; }
+.package-dash { display:inline-block; }
+.package-inline math-field { background:transparent; border:0; vertical-align:middle; padding:0; }
+
 [data-package-preview] > .lua-atom-edit { translate:100% 0; }
 .ProseMirror :is([data-package-preview="node"],[data-package-preview="cell"],[data-package-preview="diagram"],
   [data-package-preview="scale"],[data-package-preview="rotate"],[data-package-preview="molecule"],[data-package-preview="pair"],

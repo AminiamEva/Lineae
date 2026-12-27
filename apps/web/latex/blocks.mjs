@@ -1327,7 +1327,8 @@ function fixedAmericanQuotes(definitions){
   const packages=definitions?.packages;
   const providers=packages?.filter(({name})=>name==='csquotes');
   return providers?.length===1&&!providers[0].opaque&&providers[0].options?.length===0&&
-    !packages.some(({name})=>name==='babel'||name==='polyglossia')&&
+    !packages.some(({name,opaque,options})=>name==='polyglossia'||name==='babel'&&
+      (opaque||options?.length!==1||options[0]!=='english'))&&
     !definitions.commands?.has('enquote')&&
     !/\\(?:setquotestyle|DeclareQuoteStyle|DeclareQuoteAlias|ExecuteQuoteOptions|MakeAutoQuote|MakeOuterQuote|MakeInnerQuote)(?![A-Za-z@])/
       .test(definitions.preamble);

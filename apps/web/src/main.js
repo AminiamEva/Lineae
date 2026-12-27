@@ -1,4 +1,5 @@
-import {packageNodeView} from './editor/package-view.js';
+import {packageContent} from '../latex/package-preview.mjs';
+import {packageNodeView,inlinePackageView} from './editor/package-view.js';
 import {handleStorageId} from './project/handle-storage.mjs';
 import {joinDocument} from './editor/collaboration.mjs';
 import {showSharedHistory} from './ui/shared-history.js';
@@ -635,6 +636,8 @@ const Raw = Node.create({
       field.addEventListener('mount',()=>installMathFieldStyle(field,{matchLineHeight:true}));
       source.replaceChildren(field);
     }
+    const disposeInline=node.isInline&&!preview&&!node.attrs.runs&&!nativeOnlyAcceptance()&&source.parentElement
+      ?inlinePackageView(props,source,currentEnvironmentDefinitions,activeEngine,()=>projectExplorer?.model):null;
     proof.className='lua-atom-proof';
     proof.setAttribute('role','img');
     proof.setAttribute('aria-label',node.attrs.source);
@@ -703,7 +706,14 @@ const Raw = Node.create({
       showMacroArguments({...known,block,commit:insert=>replaceRawBlock(block,insert)});
       return true;
     };
+    const editPackageContent=()=>{
+      const block=locate();
+      const known=block&&packageContent(block.text.slice(block.from,block.to),node.attrs.packagePreview,block.options);
+      if(!known)return refuseStandaloneWriteback(t('源码块已更改，请重新打开。','The source block changed. Reopen it.'));
+      showMacroArguments({...known,block,commit:insert=>replaceRawBlock(block,insert)});
+    };
     dom.sourceBlockCommands=()=>dom.querySelector('[data-picture-editable]')?null:[
+      ...(packageView&&node.attrs.packagePreview.fields?.length?[{id:'edit-package-content',icon:'code',labels:['编辑内容','Edit Contents'],run:editPackageContent}]:[]),
       ...(knownCall()?[{id:'edit-macro-arguments',icon:'code',labels:['编辑命令参数','Edit Command Arguments'],run:()=>editArguments()}]:[]),
       {id:'edit-block-inline',icon:'code',labels:['原地编辑源码','Edit source inline'],run:expand},
       {id:'open-block-source',icon:'code',labels:['在源码中打开','Open in Source'],run:()=>jump('source')},
@@ -720,7 +730,7 @@ const Raw = Node.create({
     });
     if(!node.isInline || (!dom.dataset.literalCommand && !preview && !columnBreakAt(node.attrs.source)))dom.append(proof);
     dom.append(edit);
-    return {dom,ignoreMutation:()=>true,destroy(){close();group?.destroy();packageView?.destroy?.();},
+    return {dom,ignoreMutation:()=>true,destroy(){close();group?.destroy();packageView?.destroy?.();disposeInline?.();},
       stopEvent:event=>edit.contains(event.target)||Boolean(event.target.closest?.('.inline-block-source'))||Boolean(picture?.stopEvent?.(event))};
   },
   parseHTML:()=>[{tag:'pre[data-raw]',priority:1000,getAttrs:element=>{

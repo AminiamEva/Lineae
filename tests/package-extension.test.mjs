@@ -1,3 +1,6 @@
+import {boxExamples,physicsExamples,proseExamples} from './fixtures/package-views.mjs';
+import {packagePreview,packageContent} from '../apps/web/latex/package-preview.mjs';
+import {projectTextPreview,rowCountFile} from '../apps/web/latex/package-literals.mjs';
 import {importBlocks} from '../apps/web/latex/blocks.mjs';
 import {serialize} from '../apps/web/src/editor/latex-codec.js';
 import {importEditorBlocks,sourceProjection,richSourceChanges} from '../apps/web/src/editor/source-sync.js';
@@ -405,6 +408,49 @@ test('balanced font previews, accents and commented math protect just their own 
   }
 });
 
+test('English text, quotations, prices and symbols retain the exact authored forms',()=>{
+  for(const sample of proseExamples)for(const engine of ['xelatex','lualatex'])for(const project of [false,true]){
+    const {source}=documentFor(sample,project);
+    const [node]=importEditorBlocks(sample.body,optionsFor(parseDocument(source).start,engine));
+    const displayed=node.attrs?.packagePreview?.text??node.content?.map(c=>c.attrs?.label??c.text).join('');
+    assert.equal(displayed,sample.label,sample.name);
+    assert.equal(serialize({type:'doc',content:[node]}).trim(),sample.body);
+  }
+  for(const [setup,body] of [
+    ['[gen]{eurosym}','\\EUR{5}'],['[left,right]{eurosym}','\\EUR{5}'],
+    ['{eurosym}','\\EUR{\\cost}'],['{pifont}','\\ding{\\symbolnumber}'],['{pifont}','\\ding{53}'],
+    ['{polyglossia}%\\setmainlanguage{english}\n','\\textenglish{Not active.}'],
+    ['{polyglossia}\\setmainlanguage{french}','\\textenglish{Wrong scope.}'],
+    ['[english,french]{babel}\\usepackage{csquotes}','\\enquote{Word}'],
+    ['[english]{babel}\\usepackage{csquotes}\\setquotestyle{british}','\\enquote{Word}'],
+  ]){
+    const options=optionsFor('\\documentclass{article}\\usepackage'+setup+'\\begin{document}','xelatex');
+    const [node]=importEditorBlocks(body,options);
+    assert.equal(node.type,'raw',body);
+    assert.ok(!node.attrs.packagePreview,body);
+    assert.equal(node.attrs.source,body);
+  }
+});
+
+test('physics norm and two-state inner product preserve their command owners',()=>{
+  for(const sample of physicsExamples)for(const project of [false,true])for(const engine of ['xelatex','lualatex']){
+    const {source}=documentFor(sample,project);
+    const [node]=importEditorBlocks(sample.body,optionsFor(parseDocument(source).start,engine));
+    assert.equal(node.content[0].type,'math');
+    assert.equal(node.content[0].attrs.latex,sample.body.slice(1,-1));
+  }
+  for(const [load,latex] of [
+    ['physics','\\norm*{v}'],['physics','\\braket{a}'],['physics','\\braket{a}{b}+\\braket{x}'],
+    ['physics','\\norm{\\custom}'],['physics,braket','\\braket{a}{b}'],
+    ['physics,siunitx','\\norm{v}'],['physics','\\norm{v}^\\power'],
+  ]){
+    const environmentDefinitions=loadEnvironmentDefinitions('\\usepackage{'+load+'}');
+    const [node]=importEditorBlocks('Left $'+latex+'$ right.',{engine:'xelatex',environmentDefinitions});
+    assert.equal(node.content[1].type,'rawInline',load+' '+latex);
+    assert.equal(node.content[1].attrs.source,'$'+latex+'$');
+  }
+});
+
 test('only unambiguous literal ordered derivatives receive a reversible MathLive projection',()=>{
   const latex='\\dv[2]{f}{x} + \\derivative[3]{g}{t}';
   const options={physics:{declared:new Map()},siunitx:false};
@@ -468,5 +514,170 @@ test('literal conditionals, language scopes and dictionary entries respect their
   ]){
     const macroCommands=staticMacroCommands('\\documentclass{article}\\usepackage'+setup);
     assert.equal(importEditorBlocks(source,{macroCommands})[0].type,'raw',source);
+  }
+});
+
+const viewPackages=new Set('endnotes tablefootnote datetime refcount totcount zref-savepos contour menukeys ruby scalefnt letterspace hanging tabto trimclip collectbox afterpage everypage pagecolor dirtree pgf pgfkeys keyval tikz-3dplot pgfplotstable import moreverb subfig subfigure floatrow topcapt bicaption supertabular blkarray tasks xsim thmbox ocgx2 forest bussproofs textpos preview typearea scrextend footnote footnotehyper hypcap aliascnt chngcntr newfloat'.split(' '));
+function optionsFor(start,engine){
+  const env=loadEnvironmentDefinitions(start,{engine});
+  return {engine,environmentDefinitions:env,macroCommands:staticMacroCommands(start,env)};
+}
+function rawNodes(nodes){
+  return nodes.flatMap(node=>node.type==='raw'?[node]:rawNodes(node.content??[]));
+}
+
+for(const engine of ['xelatex','lualatex'])test(engine+' · extension views and field ranges survive CRLF chapter ownership',()=>{
+  for(const sample of [...specimens,...challenges].filter(item=>viewPackages.has(item.name))){
+    for(const project of [false,true]){
+      const {source,content}=documentFor(sample,project);
+      const {start}=parseDocument(source);
+      const options=optionsFor(start,engine);
+      const body=project?content:source;
+      const {blocks}=parseDocument(body,{fragment:project});
+      const doc={type:'doc',content:blocks.flatMap(raw=>importEditorBlocks(raw,options))};
+      const owners=rawNodes(doc.content);
+      if(challenges.includes(sample))assert.ok(owners.length,sample.name);
+      for(const {attrs} of owners){
+        const view=attrs.packagePreview;
+        assert.ok(view,sample.name+' '+attrs.source);
+        if(view.path){
+          const data=projectTextPreview(view,attachments[view.path]);
+          assert.ok(data&&JSON.stringify(data).includes(sample.expected),sample.name);
+        }
+        if(!view.fields)continue;
+        const text=attrs.source.trim();
+        const edit=packageContent(text,view,options);
+        assert.ok(edit,sample.name);
+        const fields=edit.call.slots;
+        assert.equal(edit.revise(fields),text);
+        const last=fields.at(-1);
+        assert.equal(edit.revise([...fields.slice(0,-1),{...last,value:'}\\unknown{'}]),null,sample.name);
+        const next=last.value.replace(/[a-zA-Z]/,'Z');
+        if(next===last.value)continue;
+        assert.equal(edit.revise([...fields.slice(0,-1),{...last,value:next}]),
+          text.slice(0,last.from)+next+text.slice(last.to),sample.name);
+      }
+      const after=structuredClone(doc);
+      after.content[0].content[0].text+=' edited';
+      const changes=richSourceChanges(sourceProjection(body,doc,{...options,fragment:project}),after,{editProse:true});
+      assert.ok(changes,sample.name);
+      assert.equal(changes.reduceRight((s,{from,to,insert})=>s.slice(0,from)+insert+s.slice(to),body),
+        body.replace('Lead text.','Lead text. edited'),sample.name);
+    }
+  }
+});
+
+test('content fields target identical words by range and reject structural edits',()=>{
+  const source='\\begin{forest}[Same[Same][Same]]\\end{forest}';
+  const options=optionsFor('\\documentclass{article}\\usepackage{forest}\\begin{document}','xelatex');
+  const view=packagePreview(source,options);
+  const edit=packageContent(source,view,options),slots=edit.call.slots;
+  const replace=value=>edit.revise([slots[0],{...slots[1],value},slots[2]]);
+  assert.equal(replace('Other'),source.replace('[Same]','[Other]'));
+  for(const injection of [']','A][B','\\input{unsafe}','%comment','', 'A,draw'])assert.equal(replace(injection),null);
+});
+
+test('literal views do not claim dynamic content, provider conflicts or untrusted file paths',()=>{
+  for(const [name,body,setup=''] of [
+    ['forest','\\begin{forest}[A[B][C]\\end{forest}'],
+    ['forest','\\begin{forest}[A[B]]\\end{forest}','\\renewenvironment{forest}{}{}'],
+    ['contour','\\contour{red}{Text}','\\let\\contour\\other'],
+    ['footnote,footnotehyper','\\begin{savenotes}Text\\footnote{Note}\\end{savenotes}'],
+    ['subfig,subcaption','\\begin{figure}\\subfloat[Title]{X}\\caption{Y}\\end{figure}'],
+    ['ruby','\\ruby{A}{\\mystery{B}}'],['datetime','\\formatdate{31}{2}{2024}'],
+    ['pgfkeys','\\pgfkeys{/one/.initial=First}\\pgfkeysvalueof{/two}'],
+    ['import','\\import{../}{outside}'],['moreverb','\\listinginput{1}{/outside}'],
+    ['pgfplotstable','\\pgfplotstabletypeset{../data.csv}'],
+    ['bussproofs','\\begin{prooftree}\\AxiomC{A}\\BinaryInfC{B}\\end{prooftree}'],
+    ['blkarray','\\begin{blockarray}{cc}A\\\\\\end{blockarray}'],
+    ['zref-savepos','\\zsavepos{a}Text\\ifnum\\zposx{b}>0 X\\fi'],
+    ['','\\begin{preview}Test\\end{preview}'],
+  ]){
+    const options=optionsFor('\\documentclass{article}\\usepackage{'+name+'}'+setup+'\\begin{document}','xelatex');
+    assert.equal(packagePreview(body,options),undefined,body);
+  }
+  const view={kind:'data',comma:true,columns:['Y']};
+  assert.deepEqual(projectTextPreview(view,'X,Y\r\n1,42\r\n2,43\r\n').rows,[['Y'],['42'],['43']]);
+  for(const text of ['X,Y\n1,2,3','X,X\n1,2','X,Y\n1,\\danger','X,Y\n1,"a,b"','Y\n1\n'.repeat(520)])
+    assert.equal(projectTextPreview(view,text),undefined,text);
+});
+
+test('literal arithmetic and implicit English require matching output operands and language',()=>{
+  for(const [name,expected] of [['fp','42.000000000000000000'],['calculator','42'],['pgfmath','42.0'],
+    ['translations','Welcome'],['translator','Welcome'],['multido','Repeat Repeat Repeat']]){
+    const sample=specimens.find(s=>s.name===name);
+    const {start}=parseDocument(documentFor(sample).source);
+    const options=optionsFor(start,'xelatex');
+    const [node]=importEditorBlocks(sample.body,options);
+    assert.equal(node.content[0].attrs.label,expected,name);
+    assert.equal(serialize(node).trim(),sample.body,name);
+    if(name.startsWith('trans')){
+      const other=optionsFor('\\usepackage[french]{babel}'+start,'xelatex');
+      assert.equal(importEditorBlocks(sample.body,other)[0].type,'raw');
+    }
+  }
+});
+
+test('local datatool reads never bind a different database, paragraph or intervening command',()=>{
+  const commands=staticMacroCommands('\\usepackage{datatool}');
+  const load={source:'\\DTLread[name=marks,format=csv]{marks.csv}'};
+  const raw={source:'\\DTLloadrawdb{marks}{marks.csv}'};
+  const count={source:'\\DTLrowcount{marks}'};
+  for(const file of [load,raw]){
+    const parts=[file,{text:'Entries'},count];
+    assert.equal(rowCountFile(parts,0,commands).print,false);
+    assert.deepEqual(rowCountFile(parts,2,commands),{kind:'rowcount',path:'marks.csv',comma:true,print:true});
+    assert.equal(rowCountFile([file,{source:'\\macro{X}'},count],2,commands),undefined);
+    assert.equal(rowCountFile([file,{source:'\\DTLrowcount{other}'}],1,commands),undefined);
+  }
+});
+
+test('paired package examples own their content in both engines and both file arrangements',()=>{
+  assert.equal(new Set(boxExamples.map(s=>s.name)).size,18);
+  for(const sample of boxExamples)for(const engine of ['xelatex','lualatex'])for(const project of [false,true]){
+    const {source,content}=documentFor(sample,project);
+    const {start}=parseDocument(source);
+    const options=optionsFor(start,engine);
+    const {blocks}=parseDocument(project?content:source,{fragment:project});
+    const nodes=blocks.flatMap(raw=>importEditorBlocks(raw,options));
+    const views=[];
+    function visit(node){
+      if(node.attrs?.packagePreview)views.push(node.attrs.packagePreview);
+      if(node.type==='rawInline'){
+        const result=packagePreview(node.attrs.source,{...options,inline:true});
+        if(result)views.push(result);
+      }
+      node.content?.forEach(visit);
+    }
+    nodes.forEach(visit);
+    assert.ok(views.length,sample.body);
+    if(sample.name==='dashrule')assert.ok(Math.abs(views[0].width-(sample.combined?30:15)*96/25.4)<.001);
+    if(sample.name==='ifthen')assert.equal(views[0].text,sample.expected);
+    if(sample.name==='fancybox'&&sample.combined)
+      assert.deepEqual(views[0].parts.map(p=>p.name),['shadowbox','doublebox','ovalbox','Ovalbox']);
+    if(sample.name==='eqparbox'&&sample.combined)
+      assert.deepEqual(views[0].parts.map(p=>p.tag),['col','col','left']);
+  }
+});
+
+test('unrecognized styles, unsafe bodies and ambiguous arguments stay in source',()=>{
+  for(const [name,body,setup=''] of [
+    ['todonotes','\\todo[color=red]{Body}'],
+    ['framed','\\begin{framed}\\unknown{Nested}\\end{framed}'],
+    ['fancybox','\\shadowbox{A} \\doublebox{B} extra'],
+    ['fancybox','\\shadowbox{A} \\doublebox{B}','\\renewcommand{\\doublebox}[1]{#1}'],
+    ['makebox','\\makebox*{Width}[s]{Text}'],
+    ['units,siunitx','\\unit[3]{m}'],
+    ['eqparbox','\\eqmakebox[\\tag]{Text}'],
+    ['pbox','\\pbox{\\linewidth}{Text}'],
+    ['adjustbox','\\adjustbox{frame,width=20mm}{Wrong order}'],
+    ['bookmark','\\hypertarget{x}{Text}\\bookmark[dest=y]{Other}','\\usepackage{hyperref}'],
+    ['caption','\\begin{figure}\\captionbox{A}[4cm][s]{Body}\\end{figure}'],
+    ['xfrac','\\sfrac{1}[?]{2}'],
+    ['ifthen','\\ifthenelse{\\equal{\\a}{a}}{Yes}{No}'],
+    ['dashrule','\\hdashrule{20mm}{1pt}{0pt 1pt}'],
+  ]){
+    const options=optionsFor('\\documentclass{article}\\usepackage{'+name+'}'+setup+'\\begin{document}','xelatex');
+    assert.equal(packagePreview(body,options),undefined,body);
   }
 });
