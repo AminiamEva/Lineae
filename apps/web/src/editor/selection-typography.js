@@ -12,7 +12,8 @@ export function selectionTypography(editor) {
     if (block?.nodeType === 1) element = block;
   }
   const computed = getComputedStyle(element ?? editor.view.dom);
-  const family = computed.fontFamily.split(',')[0].trim().replace(/["']/g,'');
+  const first=/^\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^,]+))/.exec(computed.fontFamily);
+  const family=(first?.[1]??first?.[2]??first?.[3]?.trim()??'').replace(/\\(["'\\])/g,'$1');
   const pixels = Number.parseFloat(computed.fontSize);
   const points = Number((pixels * 72.27 / 96).toFixed(2));
   const basePixels = Number.parseFloat(getComputedStyle(editor.view.dom).fontSize);

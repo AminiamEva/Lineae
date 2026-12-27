@@ -15,12 +15,22 @@ function crc32(bytes) {
 
 export async function buildProjectZip(entries) {
   const local=[], central=[];
-  const seen=new Set();
+  // Freeze membership before asynchronous Blob reads. A portable archive
+  // cannot contain two files that extract to the same Windows path.
+  entries=Array.from(entries,([path,value])=>[path,value]);
+  const seen=new Set(),directories=new Set();
   let offset=0, directorySize=0;
   if(entries.length>65535)throw new RangeError('Too many ZIP entries');
   for(const [path,value] of entries) {
-    if(!safeProjectPath(path)||seen.has(path))throw new TypeError('Invalid ZIP entry: '+path);
-    seen.add(path);
+    if(!safeProjectPath(path))throw new TypeError('Invalid ZIP entry: '+path);
+    const key=path.toLowerCase();
+    if(seen.has(key)||directories.has(key))throw new TypeError('Conflicting ZIP entry: '+path);
+    for(let i=key.indexOf('/');i>=0;i=key.indexOf('/',i+1)){
+      const parent=key.slice(0,i);
+      if(seen.has(parent))throw new TypeError('Conflicting ZIP folder: '+parent);
+      directories.add(parent);
+    }
+    seen.add(key);
     const name=utf8.encode(path);
     const bytes=typeof value==='string'?utf8.encode(value):new Uint8Array(await value.arrayBuffer());
     if(name.length>65535 || offset+bytes.length+name.length+76>0xffffffff)throw new RangeError('ZIP entry too large');

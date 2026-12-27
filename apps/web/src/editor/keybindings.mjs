@@ -1,7 +1,7 @@
 const modifiers = ['ctrl', 'alt', 'shift', 'meta'];
 const aliases = new Map([
   ['control', 'ctrl'], ['cmd', 'meta'], ['command', 'meta'], ['option', 'alt'],
-  ['`', 'backtick'], ['-', 'minus'], ['=', 'equal'], ['+', 'plus'], [' ', 'space'],
+  ['`', 'backtick'], ['-', 'minus'], ['=', 'equal'], ['+', 'plus'], [' ', 'space'], ['spacebar','space'],
   ['backslash', '\\'],
   ['comma', ','],
 ]);
@@ -12,7 +12,7 @@ function canonicalKey(value) {
 }
 
 function parseStroke(stroke, isMac) {
-  const shiftedLetter = /^[A-Z]$/.test(stroke.split('+').at(-1));
+  const shiftedLetter = /^\p{Lu}$/u.test(stroke.split('+').at(-1));
   const parts = stroke.split('+').map(canonicalKey);
   const key = parts.pop();
   const held = parts.map(part => part === 'mod' ? (isMac ? 'meta' : 'ctrl') : part);
@@ -80,7 +80,7 @@ function eventStroke(event) {
     key = event.code.slice(-1);
   }
   if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) {
-    const punctuation = { Backquote:'backtick', Minus:'minus', Comma:',', Period:'.',
+    const punctuation = { Equal:'equal', Backquote:'backtick', Minus:'minus', Comma:',', Period:'.',
       Slash:'/', Backslash:'\\', BracketLeft:'[', BracketRight:']', Semicolon:';', Quote:"'" };
     key = punctuation[event.code] ?? key;
   }
@@ -95,9 +95,14 @@ function releasedPrefixModifiers(first, stroke) {
   return [...parts.filter(part => !prefix.includes(part)), key].join('+');
 }
 
+function ignoredKey(event){
+  return event.defaultPrevented||['Process','Unidentified'].includes(event.key)||
+    (event.key==='Dead'&&!(event.altKey&&/^Key[A-Z]$/.test(event.code)))||
+    event.isComposing||event.keyCode===229||event.getModifierState?.('AltGraph');
+}
+
 export function recordedShortcutStroke(event, isMac, prefix) {
-  if (event.repeat || event.isComposing || event.keyCode === 229 ||
-      event.getModifierState?.('AltGraph') || modifiers.includes(canonicalKey(event.key))) return null;
+  if (event.repeat || ignoredKey(event) || modifiers.includes(canonicalKey(event.key))) return null;
   let stroke = eventStroke(event);
   if (prefix) stroke = releasedPrefixModifiers(parseStroke(prefix, isMac), stroke);
   try { parseStroke(stroke, isMac); } catch { return null; }
@@ -121,11 +126,11 @@ export function installKeybindings(target, { getBindings, getContext, run, nativ
     if ((event.code || event.key) === consumedKey) consumedKey = null;
   }, true);
   target.addEventListener('keydown', event => {
-    if (event.defaultPrevented || event.key==='Process' || event.isComposing || event.keyCode === 229 || event.getModifierState?.('AltGraph')) {
+    if (ignoredKey(event)) {
       pending = null;
       return;
     }
-    if (modifiers.includes(canonicalKey(event.key))) return;
+    if (['CapsLock','NumLock','ScrollLock'].includes(event.key)||modifiers.includes(canonicalKey(event.key))) return;
     if (event.key === 'Escape' && pending) { pending = null; return; }
     const physicalKey = event.code || event.key;
     if (event.repeat && physicalKey === consumedKey) { consume(event); return; }
@@ -139,15 +144,14 @@ export function installKeybindings(target, { getBindings, getContext, run, nativ
       const logical=canonicalKey(event.key);
       const flags=stroke.split('+').slice(0,-1);
       strokes.add([...flags,logical].join('+'));
-      if(event.shiftKey&&!/[\p{L}\p{N}]/u.test(event.key)&&
-          (!(event.ctrlKey||event.altKey||event.metaKey)||logical==='plus'))
+      if(event.shiftKey&&!/[\p{L}\p{N}]/u.test(event.key))
         strokes.add([...flags.filter(flag=>flag!=='shift'),logical].join('+'));
     }
     const candidates = context.scopes.flatMap(scope => bindings.scopes.get(scope) ?? [])
       .filter(entry => !context.only || entry.command === context.only);
     const previous = pending;
     pending = null;
-    if (previous && previous.element === context.element && previous.bindings === bindings && performance.now() < previous.expires) {
+    if (!event.repeat && previous && previous.element === context.element && previous.bindings === bindings && performance.now() < previous.expires) {
       const second = new Set(Array.from(strokes,key=>releasedPrefixModifiers(previous.first,key)));
       const choices = candidates.filter(entry => entry.first === previous.first && entry.second);
       const match = choices.find(entry => strokes.has(entry.second)) ?? choices.find(entry => second.has(entry.second));
@@ -159,8 +163,12 @@ export function installKeybindings(target, { getBindings, getContext, run, nativ
         return;
       }
     }
-    for (const entry of candidates) {
-      if (!strokes.has(entry.first)) continue;
+    // Respect scope precedence, then prefer the physical binding to its
+    // layout-dependent glyph or implicit Shift fallback in that scope.
+    const rank=[...strokes];
+    const matching=candidates.filter(entry=>strokes.has(entry.first)).sort((a,b)=>
+      context.scopes.indexOf(a.scope)-context.scopes.indexOf(b.scope)||rank.indexOf(a.first)-rank.indexOf(b.first));
+    for (const entry of matching) {
       if (entry.second) {
         if(event.repeat){ consume(event); return; }
         consumedKey=physicalKey;

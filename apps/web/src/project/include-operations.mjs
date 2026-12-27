@@ -1,5 +1,6 @@
 import {scanDependencies,dependencyMatchesPath} from './dependencies.mjs';
 import {referenceFilePath,referenceFilePaths} from './reference-paths.mjs';
+import {eolAt} from '../../latex/eol.mjs';
 import {parseDocument} from '../../latex/document.mjs';
 
 const referenceKinds = new Set(['input','include']);
@@ -30,7 +31,7 @@ export function referenceResource(project, reference, ownerPath) {
       if (file&&!file.missing) return file;
     }
   }
-  return Array.from(project.files.values()).find(file => file.kind === 'tex' && dependencyMatchesPath(reference.command, reference.path, file.path));
+  return Array.from(project.files.values()).find(file => !file.missing && file.kind === 'tex' && dependencyMatchesPath(reference.command, reference.path, file.path));
 }
 export function wouldCycle(project, owner, target) {
   const pending = [target];
@@ -48,14 +49,30 @@ export function wouldCycle(project, owner, target) {
   }
   return false;
 }
+export function includePath(project,owner,file,command){
+  const base=project.file(owner).path;
+  const resolves=path=>referenceTarget(project,{command,path},base)?.id===file.id;
+  if(resolves(file.path))return file.path;
+  const directory=base.split('/').slice(0,-1),target=file.path.split('/');
+  while(directory.length&&directory[0]===target[0]){directory.shift();target.shift();}
+  const relative='../'.repeat(directory.length)+target.join('/');
+  if(resolves(relative))return relative;
+  throw new Error('Ambiguous reference');
+}
+
 export function addReference(text, path, command = 'input', beforeIndex) {
-  if (!referenceKinds.has(command) || /[\\{}%#\r\n]/.test(path)) throw new Error('Invalid reference');
+  if (!path || !referenceKinds.has(command) || /[\\{}%#~\r\n]/.test(path)) throw new Error('Invalid reference');
   const document = parseDocument(text, {fragment:true});
   if (!document) throw new Error('Invalid TeX');
   const before = includeEdges(text)[beforeIndex];
   const offset = before ? before.start : text.length - document.end.length;
-  const newline = text.includes('\r\n') ? '\r\n' : '\n';
-  const directive = '\\' + command + '{' + path.replace(/\.tex$/, '') + '}';
+  const newline = eolAt(text,offset);
+  const base=path.replace(/\.tex$/,'');
+  const directive = '\\' + command + '{' + (base&&!base.endsWith('.tex')?base:path) + '}';
+  const line=Math.max(text.lastIndexOf('\n',offset-1),text.lastIndexOf('\r',offset-1))+1;
+  const indent=text.slice(line,offset);
+  if(indent&&/^[ \t]+$/.test(indent)&&offset<text.length)
+    return text.slice(0,offset)+directive+newline+indent+text.slice(offset);
   // Do not add a break the text already has on either side: inserting a
   // padded directive next to an existing line ending would leave a blank line.
   const lead = !offset || /[\r\n]/.test(text[offset - 1]) ? '' : newline;
@@ -68,12 +85,10 @@ export function removeReference(text, index) {
   let start = reference.start, end = directiveEnd(reference);
   // A directive alone on its line owns that line: remove its ending too so
   // the deletion does not leave the two surrounding breaks as a blank line.
-  const lineStart = text.lastIndexOf('\n', start - 1) + 1;
-  if (!text.slice(lineStart, start).replace(/\r/g, '').trim()) {
-    while (end < text.length && (text[end] === ' ' || text[end] === '\t')) end++;
-    if (text.startsWith('\r\n', end)) end += 2;
-    else if (text[end] === '\n' || text[end] === '\r') end += 1;
-    start = lineStart;
+  const lineStart = Math.max(text.lastIndexOf('\n',start-1),text.lastIndexOf('\r',start-1))+1;
+  if (!text.slice(lineStart,start).trim()) {
+    const ending=/^[ \t]*(?:\r\n?|\n|$)/.exec(text.slice(end));
+    if(ending){end+=ending[0].length;start=lineStart;}
   }
   return text.slice(0, start) + text.slice(end);
 }

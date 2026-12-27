@@ -1,3 +1,4 @@
+import {projectPath,fileKind} from './paths.mjs';
 import {DEFAULT_DOCUMENT_SOURCE} from '../editor/default-document.mjs';
 import {t} from '../ui/i18n.mjs';
 
@@ -20,13 +21,22 @@ function templateDirectories(files) {
 async function seedTemplate(project, template) {
   const files = template?.files;
   if (!Array.isArray(files) || !files.length) throw new TypeError('Template has no files');
-  for (const directory of templateDirectories(files)) await project.mkdir(directory);
+  // Validate the complete template before making the first disk change.
+  const directories=templateDirectories(files);
+  const targets=new Set([...directories].map(path=>path.toLowerCase()));
+  for(const {path,text} of files){
+    if(projectPath(path)!==path||typeof text!=='string'||targets.has(path.toLowerCase()))
+      throw new TypeError('Invalid template file: '+path);
+    targets.add(path.toLowerCase());
+  }
+  if(!files.some(file=>file.path===template.entry&&fileKind(file.path)==='tex'))
+    throw new Error(t('模板缺少主文档','Template has no entry file') + ': ' + template.entry);
+  for (const directory of directories) await project.mkdir(directory);
   let main = null;
   for (const file of files) {
     const created = await project.create(file.path, file.text);
     if (file.path === template.entry) main = created;
   }
-  if (!main) throw new Error(t('模板缺少主文档','Template has no entry file') + ': ' + template.entry);
   if (template.engine === 'lualatex' || template.engine === 'xelatex') project.setEngineChoice(template.engine);
   project.setMain(main.id);
   project.activate(main.id);

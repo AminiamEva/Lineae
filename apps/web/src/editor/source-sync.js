@@ -1,3 +1,4 @@
+import {minimalChange} from './source-eol.mjs';
 import {packagePreview} from '../../latex/package-preview.mjs';
 import {inlinePackageConfiguration} from '../../latex/packages.mjs';
 import {resolveLanguageOptions} from '../typesetting/paragraph-parameters.mjs';
@@ -2860,11 +2861,4 @@ function patchBlock(block,nodes) {
     }
     const next = leading + typedLeading + (block.crlf?originalBody.replace(/\r?\n/g,'\r\n'):originalBody) + typedTrailing + trailing;
     return minimalChange(block.raw,next,block.from);
-}
-
-function minimalChange(original,next,from) {
-  let a=0, b=original.length, c=next.length;
-  while(a<b && a<c && original[a]===next[a]) a++;
-  while(b>a && c>a && original[b-1]===next[c-1]) {b--;c--;}
-  return [{from:from+a,to:from+b,insert:next.slice(a,c)}];
 }

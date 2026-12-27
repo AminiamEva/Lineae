@@ -4,6 +4,39 @@ import {installCodeInput,applyInputEdit} from './code-editing.js';
 import { popIn } from '../ui/motion.mjs';
 import { t } from '../ui/i18n.mjs';
 
+function dialogKeys(backdrop,form,title,onKey){
+  const prior=document.activeElement;
+  form.setAttribute('role','dialog');
+  form.setAttribute('aria-modal','true');
+  form.setAttribute('aria-label',title);
+  const ignored=event=>event.defaultPrevented||event.isComposing||event.keyCode===229||
+    [...document.querySelectorAll('.editor-dialog-backdrop,dialog[open]')].at(-1)!==backdrop;
+  // The code editor handles indentation and snippet navigation first.
+  // Wrap focus only when Tab would otherwise leave this dialog.
+  const wrapTab=event=>{
+    if(event.key!=='Tab'||ignored(event))return;
+    const controls=[...form.querySelectorAll('input,textarea,button,select')].filter(el=>!el.disabled&&!el.hidden);
+    if(controls.length&&event.target===(event.shiftKey?controls[0]:controls.at(-1))){
+      event.preventDefault();
+      (event.shiftKey?controls.at(-1):controls[0]).focus();
+    }
+  };
+  const handle=event=>{
+    if(event.key==='Tab'||ignored(event))return;
+    if(event.repeat&&(event.key==='Enter'||event.key==='Escape')){event.preventDefault();return;}
+    onKey(event);
+  };
+  document.addEventListener('keydown',handle,true);
+  document.addEventListener('keydown',wrapTab);
+  return ()=>{
+    document.removeEventListener('keydown',handle,true);
+    document.removeEventListener('keydown',wrapTab);
+    if(!backdrop.isConnected)return;
+    backdrop.remove();
+    if(prior?.isConnected)prior.focus({preventScroll:true});
+  };
+}
+
 export function promptDialog({ title, value = '', confirm, cancel, multiline = false, codeLanguage, codeBlockAssistance = true, suggestions = true }) {
   return new Promise(resolve => {
     const backdrop = document.createElement('div');
@@ -16,8 +49,11 @@ export function promptDialog({ title, value = '', confirm, cancel, multiline = f
     if (multiline) {
       input.rows = 12;
       input.spellcheck = false;
-      input.setAttribute('aria-label', title);
     } else input.type = 'text';
+    input.setAttribute('aria-label',title);
+    let composing=false;
+    input.addEventListener('compositionstart',()=>{composing=true;});
+    input.addEventListener('compositionend',()=>{composing=false;});
     input.value = value;
     const actions = document.createElement('div');
     actions.className = 'editor-dialog-actions';
@@ -42,10 +78,9 @@ export function promptDialog({ title, value = '', confirm, cancel, multiline = f
     backdrop.append(form);
 
     const close = result => {
-      document.removeEventListener('keydown', onKey, true);
       assist?.destroy();
       disposeHighlight();
-      backdrop.remove();
+      dismiss();
       resolve(result);
     };
     const onKey = event => {
@@ -63,10 +98,10 @@ export function promptDialog({ title, value = '', confirm, cancel, multiline = f
       }
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(null); }
     };
-    form.addEventListener('submit', event => { event.preventDefault(); close(input.value); });
+    form.addEventListener('submit', event => { event.preventDefault(); if(!composing)close(input.value); });
     cancelButton.addEventListener('click', () => close(null));
-    backdrop.addEventListener('pointerdown', event => { if (event.target === backdrop) close(null); });
-    document.addEventListener('keydown', onKey, true);
+    backdrop.addEventListener('pointerdown', event => { if (event.target === backdrop && event.button===0) close(null); });
+    const dismiss=dialogKeys(backdrop,form,title,onKey);
     document.body.append(backdrop);
     popIn(form, { prefersReducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false });
     input.focus();
@@ -99,8 +134,7 @@ export function noticeDialog({ title, confirm }) {
     backdrop.append(form);
 
     const close = () => {
-      document.removeEventListener('keydown', onKey, true);
-      backdrop.remove();
+      dismiss();
       resolve();
     };
     const onKey = event => {
@@ -110,8 +144,8 @@ export function noticeDialog({ title, confirm }) {
       close();
     };
     form.addEventListener('submit', event => { event.preventDefault(); close(); });
-    backdrop.addEventListener('pointerdown', event => { if (event.target === backdrop) close(); });
-    document.addEventListener('keydown', onKey, true);
+    backdrop.addEventListener('pointerdown', event => { if (event.target === backdrop && event.button===0) close(); });
+    const dismiss=dialogKeys(backdrop,form,title,onKey);
     document.body.append(backdrop);
     popIn(form, { prefersReducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false });
     confirmButton.focus();
@@ -139,8 +173,7 @@ export function confirmDialog({ title, confirm, cancel }) {
     backdrop.append(form);
 
     const close = result => {
-      document.removeEventListener('keydown', onKey, true);
-      backdrop.remove();
+      dismiss();
       resolve(result);
     };
     const onKey = event => {
@@ -148,8 +181,8 @@ export function confirmDialog({ title, confirm, cancel }) {
     };
     form.addEventListener('submit', event => { event.preventDefault(); close(true); });
     cancelButton.addEventListener('click', () => close(false));
-    backdrop.addEventListener('pointerdown', event => { if (event.target === backdrop) close(false); });
-    document.addEventListener('keydown', onKey, true);
+    backdrop.addEventListener('pointerdown', event => { if (event.target === backdrop && event.button===0) close(false); });
+    const dismiss=dialogKeys(backdrop,form,title,onKey);
     document.body.append(backdrop);
     popIn(form, { prefersReducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false });
     cancelButton.focus();
@@ -161,12 +194,13 @@ export function saveChangesDialog(name) {
     const dialog=document.createElement('dialog');
     dialog.className='editor-dialog save-changes-dialog';
     const title=document.createElement('label');
-    title.id='save-changes-title';
+    title.id='save-changes-title-'+crypto.randomUUID();
     title.textContent=t(`要保存对「${name}」的修改吗？`,`Save changes to “${name}”?`);
     dialog.setAttribute('aria-labelledby',title.id);
     const actions=document.createElement('div');
     actions.className='editor-dialog-actions';
-    const finish=choice=>{dialog.close();dialog.remove();resolve(choice);};
+    const finish=choice=>{resolve(choice);if(dialog.open)dialog.close();dialog.remove();};
+    dialog.addEventListener('close',()=>finish('cancel'),{once:true});
     for(const [choice,zh,en] of [['save','保存','Save'],['discard','不保存','Don’t save'],['cancel','取消','Cancel']]){
       const control=document.createElement('button');
       control.type='button';

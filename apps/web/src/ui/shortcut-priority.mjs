@@ -10,11 +10,14 @@ export function keyboardLockCodes(bindings) {
     home:'Home', end:'End', pageup:'PageUp', pagedown:'PageDown',
     arrowup:'ArrowUp', arrowdown:'ArrowDown', arrowleft:'ArrowLeft', arrowright:'ArrowRight',
   };
+  for(const [symbol,key] of Object.entries({'?':'/','~':'backtick','_':'minus','<':',','>':'.','|':'\\',':':';','{':'[','}':']','"':"'"}))
+    named[symbol]=named[key];
+  [...')!@#$%^&*('].forEach((symbol,index)=>named[symbol]='Digit'+index);
   const codes = new Set();
   for (const entries of bindings.scopes.values()) for (const entry of entries) {
     for (const stroke of [entry.first, entry.second].filter(Boolean)) {
       const parts = stroke.split('+'), key = parts.at(-1);
-      if (key === 'escape' || (!entry.second && !parts.some(part => ['ctrl','alt','meta'].includes(part)))) continue;
+      if (key === 'escape' || (!entry.second && !/^f\d+$/.test(key) && !parts.some(part => ['ctrl','alt','meta'].includes(part)))) continue;
       const code = /^[a-z]$/.test(key) ? 'Key' + key.toUpperCase() :
         /^\d$/.test(key) ? 'Digit' + key : /^f\d+$/.test(key) ? key.toUpperCase() : named[key];
       if (code) codes.add(code);

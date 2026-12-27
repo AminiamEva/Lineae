@@ -643,6 +643,10 @@ therefore places its table on page 2 in Lua and page 3 in Xe.
 - Project recents remember the directory handle and re-open the project with its
   assets; a recent project row is distinguished from a recent `.tex` row.
 
+- An asynchronous image insertion or replacement belongs to the project,
+  document and target that initiated it. Switching documents or deleting
+  the target while bytes are being saved must leave the new selection alone.
+
 ### 6.5 Project file previews
 
 - The file tree displays common images and paginates PDFs in the workspace.
@@ -1618,6 +1622,19 @@ active.
 ---
 
 ## 13. History, undo/redo and source mode
+
+- Complete delayed clipboard actions only if their original editing surface,
+  document and selection still own the operation. A rejected cut leaves the
+  source intact. Plain text pasted in a code block keeps literal newlines.
+- Wrapping multiple source selections preserves their directions and main
+  range in one CodeMirror transaction. Preserve untouched line endings and
+  keep CRLF and Unicode surrogate pairs intact at patch boundaries.
+- Project saves must not clear edits made while a write is outstanding.
+  Recovery and include operations must check the owning path and revision
+  before replacing content.
+- In the TikZ editor, undo and redo restore component properties, groups and
+  wire connections together. Export must reflect the restored drawing and
+  must not recreate terminals belonging to removed components.
 
 - Indent on save leaves captured verbatim bytes, embedded project files and
   drafts after the document end unchanged. If dynamic capture rules make

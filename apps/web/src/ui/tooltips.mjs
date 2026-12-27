@@ -39,7 +39,7 @@ export function clampTooltipPosition({ left = 0, top = 0, bottom, width = 0, hei
 export function installTooltips(root, {
   document: doc = globalThis.document,
   language = 'zh-CN',
-  selector = '[data-tooltip-zh],[data-tooltip]',
+  selector = '[data-tooltip-zh],[data-tooltip-en],[data-tooltip]',
   delay = 500,
 } = {}) {
   if (!root?.addEventListener || !doc?.createElement) return null;
@@ -56,23 +56,32 @@ export function installTooltips(root, {
 
   const cancelPending = () => {
     if (pendingTimer === null) return;
+    pending=null;
     clearTimeout(pendingTimer);
     pendingTimer = null;
   };
+  const describe=(element,show)=>{
+    const ids=(element.getAttribute?.('aria-describedby')??'').split(/\s+/).filter(value=>value&&value!==id);
+    if(show)ids.push(id);
+    if(ids.length)element.setAttribute?.('aria-describedby',ids.join(' '));
+    else element.removeAttribute?.('aria-describedby');
+  };
+  let pending=null;
   const hide = () => {
     cancelPending();
-    if (active) active.removeAttribute?.('aria-describedby');
+    if (active) describe(active,false);
     active = null;
     tip.hidden = true;
   };
   const render = control => {
     if (!control?.getBoundingClientRect) return;
+    if(control.isConnected===false||!root.contains?.(control)){hide();return;}
     const text = tooltipText(parseTooltipDataset(control.dataset), lang);
     if (!text) { hide(); return; }
-    if (active && active !== control) active.removeAttribute?.('aria-describedby');
+    if (active && active !== control) describe(active,false);
     active = control;
     tip.style.zIndex = control.closest('.text-float-toolbar') ? '1301' : '80';
-    control.setAttribute?.('aria-describedby', id);
+    describe(control,true);
     const shortcut = control.dataset.tooltipShortcut;
     if (shortcut && text.endsWith(' · '+shortcut)) {
       const key = doc.createElement('kbd');
@@ -97,12 +106,14 @@ export function installTooltips(root, {
   const show = (control, immediate = false) => {
     cancelPending();
     if (!control?.getBoundingClientRect) return;
-    if (active === control) return;
+    if(active===control){render(control);return;}
     if (immediate || delay <= 0) {
       render(control);
       return;
     }
+    pending=control;
     pendingTimer = setTimeout(() => {
+      pending=null;
       pendingTimer = null;
       if (active !== control) render(control);
     }, delay);
@@ -113,7 +124,7 @@ export function installTooltips(root, {
   };
   const onPointerOut = event => {
     const control = event.target.closest?.(selector);
-    if (!control) return;
+    if (!control||(control!==active&&control!==pending)) return;
     if (event.relatedTarget && control.contains?.(event.relatedTarget)) return;
     hide();
   };
@@ -121,7 +132,7 @@ export function installTooltips(root, {
     const control = event.target.closest?.(selector);
     if (control && root.contains?.(control)) show(control, true);
   };
-  const onFocusOut = () => hide();
+  const onFocusOut = event => { if(active&&event.target.closest?.(selector)===active)hide(); };
   const onKey = event => { if (event.key === 'Escape') hide(); };
   const onScroll = event => {
     hide();

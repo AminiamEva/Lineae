@@ -130,15 +130,15 @@ export function createShortcutSettings(config, {isMac, isWindows, scopeLabel, on
     }
 
     capture.addEventListener('keydown',event => {
-      if (event.isComposing || event.keyCode === 229 ||
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
           event.key === 'Tab' && strokes.length && !event.ctrlKey && !event.altKey && !event.metaKey) return;
+      const prefix = strokes.length === 1 ? strokes[0] : null;
+      const stroke = recordedShortcutStroke(event,isMac,prefix);
       event.preventDefault();
       event.stopPropagation();
       const plain = !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey;
       if (plain && event.key === 'Escape') { stop(true); return; }
       if (plain && event.key === 'Enter' && strokes.length) { apply(); return; }
-      const prefix = strokes.length === 1 ? strokes[0] : null;
-      const stroke = recordedShortcutStroke(event,isMac,prefix);
       if (!stroke || prefix && stroke === 'escape') return;
       if (!prefix) strokes.length = 0;
       strokes.push(stroke);
