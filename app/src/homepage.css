@@ -87,12 +87,15 @@ html[data-theme="dark"] #philosophy{
 
 /* ---------- hero ---------- */
 .hero{padding:clamp(72px,12vh,140px) clamp(16px,4vw,48px) clamp(64px,10vh,120px);text-align:center}
-.hero-inner{max-width:1080px;margin:0 auto}
+.hero-inner{
+  display:grid;grid-template-columns:minmax(0,48fr) minmax(0,52fr);
+  align-items:center;gap:4vw;max-width:1680px;margin:0 auto;
+}
 .hero .hero-tagline{
-  font-size:clamp(21px,3.7vw,42px);line-height:1.35;letter-spacing:-.01em;
+  font-size:clamp(21px,2.65vw,42px);line-height:1.35;letter-spacing:-.01em;
   font-weight:700;text-wrap:balance;margin:16px 0 0;
 }
-.hero-sub{max-width:40em;margin:0 auto;font-size:clamp(19px,1.5vw,22px);color:var(--accent-ink)}
+.hero-sub{max-width:40em;margin:20px auto 0;font-size:clamp(19px,1.5vw,22px);color:var(--accent-ink)}
 .hero-sub p + p{margin-top:.6em}
 .hero-sub strong{color:var(--accent-ink);font-weight:700}
 .hero-cta{display:flex;flex-wrap:wrap;justify-content:center;gap:14px;margin-top:38px}
@@ -108,33 +111,36 @@ html[data-theme="dark"] #philosophy{
 }
 
 /* wordmark, pronunciation and the swipeable feature strip */
-.hero-wordmark img{height:clamp(128px,18vw,224px);width:auto;margin:0 auto;object-fit:contain}
+.hero-wordmark img{height:clamp(115px,16.2vw,202px);width:auto;margin:0 auto;object-fit:contain}
 .hero-wordmark .logo-dark{display:none}
 html[data-theme="dark"] .hero-wordmark .logo-light{display:none}
 html[data-theme="dark"] .hero-wordmark .logo-dark{display:block}
 .hero-phonetic{margin-top:10px;font-size:16px;letter-spacing:.12em;color:var(--ink-3)}
 .hero-tagline .dim{color:var(--accent-ink)}
 .hero-carousel{
-  position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;
-  align-items:center;gap:14px;margin-top:34px;text-align:left;
+  display:grid;justify-items:center;gap:14px;text-align:left;container-type:inline-size;
 }
 .carousel-track{
-  display:flex;overflow-x:auto;scroll-snap-type:x mandatory;
+  width:100%;height:calc(61cqw + 4.5rem);overflow:hidden auto;scroll-snap-type:y mandatory;
   scrollbar-width:none;border:1px solid var(--line);background:var(--paper);
 }
 .carousel-track::-webkit-scrollbar{display:none}
-.carousel-slide{flex:0 0 100%;scroll-snap-align:center;margin:0}
-.carousel-slide img{display:block;width:100%;height:auto}
+.carousel-slide{
+  height:100%;display:grid;grid-template-rows:minmax(0,1fr) auto;
+  scroll-snap-align:start;scroll-snap-stop:always;margin:0;
+}
+.carousel-slide img{width:100%;height:100%;object-fit:contain}
 .carousel-slide figcaption{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:10px 2.5% 12px}
 .carousel-slide .cap-title{font-weight:700;font-size:17px}
 .carousel-slide .cap-note{font-family:var(--font-text);font-size:13.5px;color:var(--ink-3);text-align:right}
 .carousel-arrow{
-  width:42px;height:42px;padding:0 0 3px;flex:none;
+  width:42px;height:42px;padding:0;flex:none;
   border-radius:50%;border:1px solid var(--ink);background:var(--paper);color:var(--ink);
   font-size:22px;line-height:1;
   transition:background .2s var(--ease),color .2s var(--ease);
 }
-.carousel-arrow:hover,.carousel-arrow:focus-visible{background:var(--ink);color:var(--paper)}
+.carousel-arrow:disabled{opacity:.32;cursor:default}
+.carousel-arrow:enabled:hover,.carousel-arrow:focus-visible{background:var(--ink);color:var(--paper)}
 
 /* typeset strip: source -> rendered, the signature detail */
 .typeset-strip{
@@ -265,11 +271,18 @@ html[data-theme="dark"] .hero-wordmark .logo-dark{display:block}
   .typeset-strip .out,.typeset-strip .src{border-top:1px solid var(--line)}
   .shot.split figure{grid-template-columns:1fr}
 }
-@media (max-width:640px){
-  .hero-carousel{grid-template-columns:minmax(0,1fr);gap:0}
-  .carousel-arrow{position:absolute;top:38%;z-index:1}
-  .carousel-arrow.prev{left:8px}
-  .carousel-arrow.next{right:8px}
+@media (901px <= width <= 1200px){
+  .hero-cta{gap:10px;margin-top:26px}
+  .hero-cta .btn{padding-inline:12px}
+}
+@media (max-width:900px){
+  .hero-inner{grid-template-columns:minmax(0,1fr);gap:34px}
+  .hero .hero-tagline{font-size:clamp(21px,3.7vw,42px)}
+}
+@container (max-width:480px){
+  .carousel-slide figcaption{gap:8px;padding:8px}
+  .carousel-slide .cap-title{font-size:15px}
+  .carousel-slide .cap-note{font-size:12px}
 }
 
 @media (prefers-reduced-motion:reduce){

@@ -28,6 +28,28 @@ async function verifyHomepage(page) {
   assert.equal(await page.locator('html').getAttribute('lang'), 'ja');
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
 
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const intro = await page.locator('.hero-intro').boundingBox();
+  const demo = await page.locator('.hero-carousel').boundingBox();
+  assert.ok(intro.x + intro.width < demo.x && demo.width <= 1440 * .55);
+  assert.ok(Math.abs(intro.y + intro.height / 2 - demo.y - demo.height / 2) < 1);
+  const prev = page.locator('.carousel-arrow.prev');
+  const next = page.locator('.carousel-arrow.next');
+  assert.ok(await prev.isDisabled());
+  const count = await page.locator('.carousel-slide').count();
+  for (let i = 1; i < count; i++) {
+    await next.click();
+    await page.waitForFunction(index => {
+      const track = document.querySelector('.carousel-track');
+      return Math.abs(track.scrollTop - index * track.clientHeight) < 1;
+    }, i);
+  }
+  await page.waitForSelector('.carousel-arrow.next:disabled');
+  await prev.click();
+  await page.waitForSelector('.carousel-arrow.next:enabled');
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.reload();
+
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
   await page.clock.pauseAt(new Date('2026-01-01T01:00:00Z'));
   await page.reload();
