@@ -317,7 +317,12 @@ surface.
   Figure, subfigure and table caption source text is searched with the body;
   navigating to a caption scrolls to it and, on an explicit next/previous,
   focuses and selects the caption text. Replace updates the caption attribute
-  and keeps the caption source-backed.
+  and keeps the caption source-backed. Replacement inserts literal text,
+  with regular expression substitutions evaluated in the original paragraph
+  or caption. Wildcards cannot remove inline objects. Composition keys must
+  not trigger replacement, navigation or dismissal.
+- Project search reveals a hit only while its result is current and the active
+  file and draft still match the search snapshot.
 - Source mode is a separate editor; switching body/source/split preserves the
   authored source and resets rich-text history only where the architecture
   states it does.
@@ -893,7 +898,10 @@ Controls:
   with respect to source.
 - Index/acronym/glossary commands are recognized by the parser and remain
   editable/raw according to their adapters; they must not be silently converted
-  into plain text.
+  into plain text. Respect first-use state, comment boundaries and the active
+  document range. Unsupported filters must not reset or index every term.
+- Theorem title edits target a single complete environment. Preserve source
+  comments and keep unsafe titles available through Source.
 - `\input`/`\include` open a project include request; `importconfig`/
   `exportconfig` open the settings import/export file inputs.
 
