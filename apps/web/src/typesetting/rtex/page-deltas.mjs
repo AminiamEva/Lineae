@@ -4,8 +4,10 @@
 export function completePageDeltas() {
   let pages=new Map();
   let revision=-1,version=-1;
+  // A successful replay of the same version can restore the canvas after
+  // capture recovery. Transport sequence numbers handle packet duplicates.
   const accepts=stamp=>stamp.source_revision>revision ||
-    (stamp.source_revision===revision && stamp.layout_version>version);
+    (stamp.source_revision===revision && stamp.layout_version>=version);
   return {
     accepts,
     get revision(){return revision;},

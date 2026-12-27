@@ -11,7 +11,7 @@ export function placedRowIndex(dl, replacements) {
     const line=replacement?.line ?? original;
     const dx=replacement?.dx ?? 0, dy=replacement?.dy ?? 0;
     return {index,x:line.x+dx,y:line.y+dy,line,dx,dy,dl};
-  });
+  }).filter(row=>Number.isFinite(row.x)&&Number.isFinite(row.y));
   rows.sort((a,b)=>a.y-b.y);
   rowIndices.set(cacheKey,{dl,rows});
   return rows;
@@ -26,7 +26,7 @@ export function placedRow(rows,x,y) {
   }
   let found=null;
   for (; a<rows.length && rows[a].y<=y+tolerance; a++) {
-    if (!Number.isFinite(rows[a].x)||Math.abs(rows[a].x-x)>tolerance) continue;
+    if (Math.abs(rows[a].x-x)>tolerance) continue;
     if (found) return null;
     found=rows[a];
   }

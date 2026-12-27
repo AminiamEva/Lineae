@@ -32,7 +32,10 @@ test("完整页面已到达仍接受同修订的段落覆盖", async () => {cons
 test("完整页面显示后过期的局部更新仍调用绘制", async () => {const s=stream();s.accept(frame(4));await turn();s.accept(warm(2));await turn();assert.deepEqual(s.seen,['L4'])});
 test("局部绘制结束后更旧段落重新进入发布队列", async () => {const s=stream();s.accept(warm(5));await turn();s.accept(warm(4));await turn();assert.deepEqual(s.seen,['P5'])});
 test("段落消息修订缺失时仍进入绘制器", async () => {const s=stream();s.accept(warm(undefined));await turn();assert.equal(s.seen.length,0)});
-test("同一版面重复发送时旧增量改写已确认页面", () => {const d=completePageDeltas();d.apply(frame(1),0);assert.equal(d.apply(frame(1),0),null)});
+test("缺失基线的行使其他有效文本无法命中", () => {
+  const dl={lines:[{x:10,y:900},{x:10},{x:10,y:0}]};
+  assert.equal(placedRow(placedRowIndex(dl),10,0)?.index,2);
+});
 test("一个增量中重复的页号导致前面内容被覆盖", () => assert.throws(()=>completePageDeltas().apply(frame(1,[1,1]),0)));
 test("超出总页数的新页面被静默丢掉", () => assert.throws(()=>completePageDeltas().apply(frame(1,[1,2]),0)));
 test("缺少版面版本的新文档污染后续同修订增量", () => {const d=completePageDeltas();const a=frame(1);delete a.versions.layout_version;assert.throws(()=>d.apply(a,0));assert.ok(d.apply(frame(1),0))});
