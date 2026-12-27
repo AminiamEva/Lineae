@@ -8,9 +8,17 @@ const pagesSearch=path=>path.startsWith('app/search/')||[
   '.github/workflows/pages.yml','scripts/ci/pages-search.py','scripts/ci/pages-search.test.py',
 ].includes(path);
 
+// Validation is independent of producing installers. A pull request can run
+// every browser and native check without packaging the same tree twice.
+const desktopInput=path=>path.startsWith('apps/desktop/')||
+  /^(?:apps\/web\/)?package(?:-lock)?\.json$/.test(path)||
+  /^scripts\/install-(?:mathlive|mp-tikz-wasm|pdfjs)\.mjs$/.test(path)||
+  /^\.github\/workflows\/(?:desktop(?:-ci|-preview|-release)?|macos-build|macos-release|linux-release)\.yml$/.test(path);
+
 export function classify(paths,{full=false,main=false}={}){
-  const result={web:false,homepage:false,donate:false,windows:false,native:false,desktop:false,pages:false,preview:false,full:false,categories:[],reason:''};
-  const all=(reason,{promo=true}={})=>Object.assign(result,{web:true,homepage:result.homepage||promo,donate:result.donate||promo,windows:true,native:true,desktop:true,pages:true,full:true,reason});
+  const desktop=full||Boolean(main&&paths?.some(desktopInput));
+  const result={web:false,homepage:false,donate:false,windows:false,native:false,desktop,pages:false,full:false,categories:[],reason:''};
+  const all=(reason,{promo=true}={})=>Object.assign(result,{web:true,homepage:result.homepage||promo,donate:result.donate||promo,windows:true,native:true,pages:true,full:true,reason});
   const categories=new Set();
   const hasPagesSearchChanges=paths?.some(pagesSearch);
   if(full||!paths?.length)all(full?'explicit complete validation':'empty or ambiguous diff');
@@ -51,7 +59,6 @@ export function classify(paths,{full=false,main=false}={}){
     if(path.startsWith('scripts/')){categories.add('build');all('shared build/resource script');continue;}
     categories.add('unknown');all('unrecognized path: '+path);
   }
-  if(main&&result.desktop){result.preview=true;result.native=true;result.web=true;result.windows=true;}
   result.categories=[...categories].sort();return result;
 }
 
@@ -64,16 +71,21 @@ export function selectFromEvent(event,name,git,ref,loadCandidates=()=>[]){
     const head=name==='pull_request'?event.pull_request.head.sha:event.after;
     if(!/^[0-9a-f]{40}$/.test(base??'')||!/[1-9a-f]/.test(base)||!/^[0-9a-f]{40}$/.test(head??''))throw Error('missing event SHAs or new branch');
     git(['cat-file','-e',base+'^{commit}']);git(['cat-file','-e',head+'^{commit}']);
-    let from=base;
+    let from=base,unverified=false;
     if(name==='pull_request')from=git(['merge-base',base,head]).trim();
     if(main){
-      from=verifiedMainBase(head,loadCandidates(),git);
-      if(!from)return {...classify([],{full:true,main}),reason:'no verified main ancestor; full validation'};
+      try{from=verifiedMainBase(head,loadCandidates(),git);}
+      catch{from=null;}
+      // A missing run history still calls for every test. Use the push
+      // itself to decide whether desktop packaging inputs changed.
+      if(!from){unverified=true;from=base;}
     }
     // --no-renames reports both old/deleted and new paths. NUL preserves odd filenames.
     const paths=git(['diff','--no-renames','--name-only','-z',from,head,'--']).split('\0').filter(Boolean);
+    if(unverified)return {...classify([]),desktop:paths.some(desktopInput),comparisonBase:from,
+      reason:'no verified main ancestor; full validation with packaging based on push'};
     return {...classify(paths,{main}),comparisonBase:from};
-  }catch(error){return {...classify([],{full:true,main}),reason:'diff unavailable; full validation: '+error.message};}
+  }catch(error){return {...classify([],{main}),reason:'diff unavailable; full validation: '+error.message};}
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const event=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));

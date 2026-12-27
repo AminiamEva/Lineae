@@ -1,3 +1,4 @@
+import {staticCommands,sourceStructure} from './source-structure.mjs';
 import {group,trivia,clean} from './tblr.mjs';
 
 // Lexical parsing only. A command is understood when its argument shape is
@@ -92,6 +93,7 @@ const COMMANDS = {
   Zvpageref:{kind:'ref',args:['key']},
   zvrefrange:{kind:'ref',args:['key','key']},
   zvpagerefrange:{kind:'ref',args:['key','key']},
+  nameCref:{kind:'ref',args:['key']},
   namecref:{kind:'ref',args:['key']},
   labelcref:{kind:'ref',args:['keys']},
   labelcpageref:{kind:'ref',args:['keys']},
@@ -121,7 +123,7 @@ const COMMANDS = {
 export function citationCommandSignatures() {
   return Object.entries(COMMANDS).filter(([, spec]) => spec.kind === 'cite')
     .map(([name, {star, options, repeat, paren}]) => ({
-      name, star: star !== false, options: options ?? 0, repeat: Boolean(repeat), paren: paren ?? 0,
+      name, star: star !== false, options: options ?? 0, repeat: Boolean(repeat), paren: repeat ? 2 : paren ?? 0,
     }));
 }
 
@@ -171,8 +173,8 @@ export function referenceAt(source,index=0,ranges=null) {
   const match=/^\\([A-Za-z]+)(?![A-Za-z])/.exec(source.slice(index));
   if(!match) return null;
   const command=match[1],spec=COMMANDS[command];
-  if(!spec) return null;
-  let cursor=index+match[0].length;
+  if(!Object.hasOwn(COMMANDS,command)) return null;
+  let cursor=trivia(source,index+match[0].length);
   const starred=source[cursor]==='*';
   if(starred) {
     if(spec.star===false) return null;
@@ -181,8 +183,8 @@ export function referenceAt(source,index=0,ranges=null) {
   cursor=trivia(source,cursor);
   const options=[],args=[],groups=[],parenOptions=[];
   const optionCount=spec.options ?? 0;
-  if(spec.paren) {
-    for(let n=0;n<spec.paren;n++) {
+  if(spec.repeat) {
+    for(let n=0;n<2;n++) {
       cursor=trivia(source,cursor);
       if(source[cursor]!=='(') break;
       const option=group(source,cursor,'(',')');
@@ -240,7 +242,7 @@ export function referenceCommand(attrs,kind='ref') {
 }
 
 function commandSource(command,starred,options,args,parenOptions=[]) {
-  let out='\\'+command+(starred?'*':'');
+  let out=(command?'\\'+command:'')+(starred?'*':'');
   for(const option of parenOptions??[]) out+='('+option+')';
   for(const option of options??[]) out+='['+option+']';
   for(const arg of args??[]) out+='{'+arg+'}';
@@ -306,6 +308,10 @@ export function serializeReference(attrs,kind='ref') {
     }
     return edits.sort((a,b)=>b.from-a.from).reduce((s,e)=>s.slice(0,e.from)+e.value+s.slice(e.to),saved);
   }
+  if(COMMANDS[command]?.repeat&&attrs.groups?.length===attrs.args?.length&&attrs.groups?.length){
+    const head=commandSource(command,attrs.starred,[],[],attrs.parenOptions);
+    return head+attrs.groups.map((group,i)=>commandSource('',false,group.options,[attrs.args[i]])).join('');
+  }
   return commandSource(command,attrs.starred,attrs.options,attrs.args??[attrs.keys??attrs.key],attrs.parenOptions);
 }
 
@@ -343,35 +349,41 @@ const capitalize = value => value ? value[0].toUpperCase()+value.slice(1) : valu
 // declarations. Nested braces inside a declared name are read literally; a
 // macro-heavy name is kept as-is rather than expanded.
 export function cleverefConfig(preamble='') {
-  const source=preamble.replace(/\\[%{}]|%[^\r\n]*/g,token=>token[0]==='%'?'':token);
-  const options=[];
-  for(const match of source.matchAll(/\\usepackage\s*(?:\[([^\]]*)\])?\s*\{([^{}]*)\}/g)) {
-    if(!match[2].split(',').map(name=>name.trim()).includes('cleveref')) continue;
-    if(match[1]) options.push(...match[1].split(','));
+  const options=[],names={};
+  for(const token of staticCommands(preamble)){
+    if(token.value==='\\endinput')break;
+    if(token.value==='\\usepackage'||token.value==='\\RequirePackage'){
+      const start=trivia(preamble,token.end);
+      if(preamble[start]!=='[')continue;
+      const option=group(preamble,start,'[',']');
+      const list=option&&group(preamble,trivia(preamble,option.end));
+      if(list?.value.split(',').some(name=>name.trim()==='cleveref'))options.push(...option.value.split(','));
+      continue;
+    }
+    if(token.value!=='\\crefname'&&token.value!=='\\Crefname')continue;
+    const ref=referenceAt(preamble,token.index);
+    if(!ref)continue;
+    const [type,singular,plural]=ref.args.map(a=>a.trim());
+    if(!type)continue;
+    const entry=Object.hasOwn(names,type)?names[type]:{};
+    if(ref.command==='Crefname')Object.assign(entry,{Singular:singular,Plural:plural});
+    else Object.assign(entry,{singular,plural});
+    Object.defineProperty(names,type,{value:entry,enumerable:true,configurable:true});
   }
   const set=new Set(options.map(option=>option.trim().toLowerCase()).filter(Boolean));
-  const names={};
-  for(const match of source.matchAll(/\\([Cc]?refname)\s*\{([^{}]*)\}\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g)) {
-    const type=match[2].trim(), singular=match[3].trim(), plural=match[4].trim();
-    if(!type) continue;
-    const entry=names[type]??{};
-    if(match[1]==='Crefname') Object.assign(entry,{Singular:singular,Plural:plural});
-    else Object.assign(entry,{singular,plural,Singular:capitalize(singular),Plural:capitalize(plural)});
-    names[type]=entry;
-  }
+  const mode=['nosort','sort&compress','compress','sort'].find(name=>set.has(name));
   return {capitalise:set.has('capitalise')||set.has('capitalize'),noabbrev:set.has('noabbrev'),
-    nameinlink:set.has('nameinlink'),nosort:set.has('nosort'),language:set.has('german')?'german':'english',names};
+    nameinlink:set.has('nameinlink'),nosort:mode==='nosort'||mode==='compress',
+    compress:mode!=='sort'&&mode!=='nosort',language:set.has('german')||set.has('ngerman')?'german':'english',names};
 }
 
 export function cleverefName(type,plural,config,capital=false) {
-  const override=config.names?.[type]??{};
-  if(capital && override.Plural!==undefined && plural) return override.Plural;
-  if(capital && override.Singular!==undefined && !plural) return override.Singular;
-  if(plural && override.plural!==undefined) return override.plural;
-  if(!plural && override.singular!==undefined) return override.singular;
+  const override=config.names?.[type];
+  const explicit=override?.[plural?'Plural':'Singular'];
+  if(capital&&explicit!==undefined)return explicit;
   const table=config.language==='german'?CLEVEREF_GERMAN:CLEVEREF_ENGLISH;
-  const pair=table[type]??[type,type+'s'];
-  const name=pair[plural?1:0];
+  const pair=Object.hasOwn(table,type)?table[type]:[type,type+'s'];
+  const name=override?.[plural?'plural':'singular']??pair[plural?1:0];
   return capital?capitalize(name):name;
 }
 
@@ -389,13 +401,18 @@ function ordered(entries,config) {
   });
 }
 
-function runList(entries) {
+function runList(entries,config) {
   const runs=[];
   for(const entry of entries) {
     const last=runs.at(-1);
-    if(last&&last.type===entry.type&&numeric(last.to)!==null&&numeric(entry.number)!==null) {
-      const previous=Number(numeric(last.to)),next=Number(numeric(entry.number));
-      if(next===previous+1) { last.to=entry.number; last.values.push(entry.number); continue; }
+    if(config.compress!==false&&last?.type===entry.type){
+      const previous=/^((?:\d+\.)*)(\d+)$/.exec(last.to);
+      const next=/^((?:\d+\.)*)(\d+)$/.exec(entry.number);
+      if(previous&&next&&previous[1]===next[1]&&Number(next[2])===Number(previous[2])+1){
+        last.to=entry.number;
+        last.values.push(entry.number);
+        continue;
+      }
     }
     runs.push({type:entry.type,from:entry.number,to:entry.number,values:[entry.number]});
   }
@@ -415,11 +432,11 @@ function joinNumbers(values,language='english') {
 // Format a resolved cleveref family reference. `entries` retain source order
 // unless sorting is allowed; `range` marks a two-key \crefrange pair.
 export function cleverefText(command,entries,config,range=false) {
-  const capital=/^C|^Name/.test(command)||config.capitalise;
+  const capital=/^C|^nameC/.test(command)||config.capitalise;
   const named=!/^label/.test(command);
   const page=/pageref$|^Cpageref$/.test(command);
-  const entriesInOrder=ordered(entries,config);
-  if(command==='namecref'||command==='Namecref') {
+  const entriesInOrder=ordered(page?entries.map(e=>({...e,type:'page',number:e.page})):entries,config);
+  if(command==='namecref'||command==='nameCref') {
     if(!entriesInOrder.length) return '??';
     return cleverefName(entriesInOrder[0].type,false,config,capital);
   }
@@ -428,14 +445,12 @@ export function cleverefText(command,entries,config,range=false) {
     if(first.type===last.type&&first.number!=null&&last.number!=null)
       return (named?cleverefName(first.type,true,config,capital)+' ':'')+first.number+'\u2013'+last.number;
   }
-  const valid=entriesInOrder.filter(entry=>entry.number!=null);
-  if(!valid.length) return '??';
+  if(!entriesInOrder.some(entry=>entry.number!=null))return '??';
+  if(entriesInOrder.some(entry=>entry.number==null))
+    return joinNumbers(entriesInOrder.map(e=>e.number??'??'),config.language);
+  const valid=page?Array.from(new Map(entriesInOrder.map(e=>[e.number,e])).values()):entriesInOrder;
   const joiner=config.language==='german'?' und ':' and ';
-  if(page) {
-    const numbers=valid.map(entry=>entry.page??'??');
-    return (named?(valid.length>1?cleverefName('page',true,config,capital):cleverefName('page',false,config,capital))+' ':'')+joinNumbers(numbers,config.language);
-  }
-  if(!named) return joinNumbers(runList(valid).map(run=>runText(run,config.language)),config.language);
+  if(!named) return joinNumbers(runList(valid,config).map(run=>runText(run,config.language)),config.language);
   const groups=[];
   if(config.nosort) {
     for(const entry of valid) {
@@ -451,11 +466,11 @@ export function cleverefText(command,entries,config,range=false) {
     }
   }
   const rendered=groups.map(group=>{
-    const runs=runList(group);
+    const runs=runList(group,config);
     const numbers=joinNumbers(runs.map(run=>runText(run,config.language)),config.language);
     const plural=runs.length>1||runs[0].values.length>1;
     const text=cleverefName(group[0].type,plural,config,capital)+' '+numbers;
-    return capital?capitalize(text):text;
+    return text;
   });
   const joined=rendered.length<=1?rendered[0]??'??':rendered.slice(0,-1).join(', ')+joiner+rendered.at(-1);
   return joined;
@@ -511,9 +526,10 @@ export function zrefProperty(options) {
 // the mandatory argument is a file name whose .aux is read only.
 export function externalDocuments(preamble='') {
   const found=[];
-  for(const match of preamble.matchAll(/\\(z?externaldocument)(?![A-Za-z])\s*/g)) {
-    let cursor=match.index+match[0].length;
-    cursor=trivia(preamble,cursor);
+  for(const token of staticCommands(preamble)){
+    if(token.value==='\\endinput')break;
+    if(!/^\\z?externaldocument$/.test(token.value))continue;
+    let cursor=trivia(preamble,token.end);
     const options=[];
     for(let n=0;n<2&&preamble[cursor]==='[';n++) {
       const option=group(preamble,cursor,'[',']');
@@ -523,8 +539,12 @@ export function externalDocuments(preamble='') {
     }
     const file=rawGroup(preamble,cursor);
     if(!file) continue;
-    found.push({kind:'external',command:match[1],prefix:options[0]??'',url:options[1]??null,
-      file:file.value.trim(),options,end:file.end,source:preamble.slice(match.index,file.end)});
+    cursor=trivia(preamble,file.end);
+    const trailing=preamble[cursor]==='['?group(preamble,cursor,'[',']'):null;
+    const end=trailing?.end??file.end;
+    found.push({kind:'external',command:token.value.slice(1),prefix:options[0]??'',
+      url:trailing?.value??(options[1]==='nocite'?null:options[1]??null),
+      file:file.value.trim(),options,end,source:preamble.slice(token.index,end)});
     }
   return found;
 }
@@ -547,7 +567,12 @@ function zrefProperties(value) {
 // with the real compiler.
 export function externalAuxLabels(aux,prefix='') {
   const labels=new Map();
-  for(const match of aux.matchAll(/\\newlabel\{([^{}\r\n]+)\}\{/g)) {
+  const active=new Set();
+  for(const token of sourceStructure(aux,{groupMath:false})){
+    if(token.topLevel&&token.kind==='command')active.add(token.index);
+  }
+  for(const match of aux.matchAll(/\\newlabel\s*\{([^{}\r\n]+)\}\s*\{/g)) {
+    if(!active.has(match.index))continue;
     const start=match.index+match[0].length-1;
     const outer=rawGroup(aux,start);
     if(!outer) continue;
@@ -567,7 +592,8 @@ export function externalAuxLabels(aux,prefix='') {
     labels.set(key,{key,number:fields[0]??null,page:fields[1]??null,title:fields[2]??'',
       anchor,type:type??'label',kind:'external',external:true});
   }
-  for(const match of aux.matchAll(/\\zref@newlabel\{([^{}\r\n]+)\}\{/g)) {
+  for(const match of aux.matchAll(/\\zref@newlabel\s*\{([^{}\r\n]+)\}\s*\{/g)) {
+    if(!active.has(match.index))continue;
     const outer=rawGroup(aux,match.index+match[0].length-1);
     if(!outer) continue;
     const key=prefix+match[1],properties=zrefProperties(outer.value);

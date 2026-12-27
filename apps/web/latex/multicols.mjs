@@ -14,6 +14,8 @@
 // offset; the editor publishes those offsets as per-line shifts and rules.
 
 import {environmentEnd, group, trivia} from './tblr.mjs';
+import {eolAt} from './eol.mjs';
+import {staticCommands,documentOpening} from './source-structure.mjs';
 import {xeLengthSp} from './geometry.mjs';
 
 const CSS_PX_PER_PT = 96 / 72.27;
@@ -54,43 +56,43 @@ export function multicolumnLengthPx(value, {emPx = 10 * CSS_PX_PER_PT, exPx = em
   return sp == null ? null : (sp / 65536) * CSS_PX_PER_PT;
 }
 
-function lastMatch(source, pattern) {
+function lastMatch(source, pattern, active) {
   let match = null;
-  for (const candidate of String(source ?? '').matchAll(pattern)) match = candidate;
+  for (const candidate of String(source ?? '').matchAll(pattern)) if(active.has(candidate.index))match = candidate;
   return match;
 }
 
-function lengthSetting(source, name) {
+function lengthSetting(source, name, active) {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const setlength = new RegExp(
     '\\\\setlength\\s*\\{\\s*\\\\' + escaped + '\\s*\\}\\s*\\{([^{}]+)\\}', 'g');
-  const assign = new RegExp('\\\\' + escaped + '\\s*=\\s*([^;,\\n\\\\]+)', 'g');
-  const a = lastMatch(source, setlength);
-  const b = lastMatch(source, assign);
+  const assign = new RegExp('\\\\' + escaped + '(?![a-zA-Z@])\\s*=?\\s*([^%;,\\r\\n\\\\]+)', 'g');
+  const a = lastMatch(source, setlength, active);
+  const b = lastMatch(source, assign, active);
   if (!a && !b) return null;
   if (!a) return b[1].trim();
   if (!b) return a[1].trim();
   return a.index > b.index ? a[1].trim() : b[1].trim();
 }
 
-function counterSetting(source, name) {
+function counterSetting(source, name, active) {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const setcounter = new RegExp(
     '\\\\setcounter\\s*\\{\\s*' + escaped + '\\s*\\}\\s*\\{\\s*(-?\\d+)\\s*\\}', 'g');
   const assign = new RegExp('\\\\' + escaped + '\\s*=\\s*(-?\\d+)', 'g');
-  const a = lastMatch(source, setcounter);
-  const b = lastMatch(source, assign);
+  const a = lastMatch(source, setcounter, active);
+  const b = lastMatch(source, assign, active);
   if (!a && !b) return null;
   if (!a) return Number(b[1]);
   if (!b) return Number(a[1]);
   return a.index > b.index ? Number(a[1]) : Number(b[1]);
 }
 
-function ruleColorSetting(source) {
-  const def = /(?:\\renewcommand|\\newcommand|\\def|\\providecommand)\s*\{\s*\\columnseprulecolor\s*\}\s*(?:\[[^\]]*\]\s*)?\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g;
+function ruleColorSetting(source,active) {
+  const def = /(?:\\renewcommand|\\newcommand|\\providecommand|\\def)\s*(?:\{\s*\\columnseprulecolor\s*\}|\\columnseprulecolor\b)\s*(?:\[[^\]]*\]\s*)?\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g;
   const assign = /\\columnseprulecolor\s*=\s*([^;\n]+)/g;
-  const a = lastMatch(source, def);
-  const b = lastMatch(source, assign);
+  const a = lastMatch(source, def, active);
+  const b = lastMatch(source, assign, active);
   const value = (a && b ? (a.index > b.index ? a[1] : b[1]) : a?.[1] ?? b?.[1] ?? '').trim();
   if (!value) return null;
   const color = /\\color\s*\{([^{}]+)\}/.exec(value)?.[1]?.trim() ??
@@ -107,12 +109,17 @@ function ruleColorSetting(source) {
 export function readMulticolumnConfiguration(preamble = '', {emPx} = {}) {
   const em = Number.isFinite(emPx) && emPx > 0 ? emPx : 10 * CSS_PX_PER_PT;
   const exPx = em / 2;
+  const active=new Set();
+  for(const token of staticCommands(preamble,{definitions:true})){
+    if(token.value==='\\endinput')break;
+    active.add(token.index);
+  }
   const raw = {};
   for (const key of ['columnsep', 'columnseprule', 'premulticols', 'postmulticols',
     'multicolsep', 'multicolbaselineskip']) {
-    raw[key] = lengthSetting(preamble, key) ?? DEFAULTS[key];
+    raw[key] = lengthSetting(preamble, key, active) ?? DEFAULTS[key];
   }
-  raw.columnseprulecolor = ruleColorSetting(preamble);
+  raw.columnseprulecolor = ruleColorSetting(preamble,active);
   const px = {};
   for (const key of ['columnsep', 'columnseprule', 'premulticols', 'postmulticols',
     'multicolsep', 'multicolbaselineskip']) {
@@ -124,7 +131,7 @@ export function readMulticolumnConfiguration(preamble = '', {emPx} = {}) {
   const numbers = {};
   for (const key of ['columnbadness', 'finalcolumnbadness', 'multicoltolerance',
     'multicolpretolerance']) {
-    numbers[key] = counterSetting(preamble, key) ?? DEFAULTS[key];
+    numbers[key] = counterSetting(preamble, key, active) ?? DEFAULTS[key];
   }
   return {...raw, ...numbers, px, emPx: em, exPx};
 }
@@ -133,18 +140,18 @@ export function readMulticolumnConfiguration(preamble = '', {emPx} = {}) {
 // inside custom commands, environments or commented-out declarations.
 export function writeColumnLength(preamble, name, pt) {
   if (!['columnsep','columnseprule'].includes(name) || !Number.isFinite(pt) || pt<0) return preamble;
-  const at=preamble.lastIndexOf('\\begin{document}');
+  const at=documentOpening(preamble);
   if(at<0)return preamble;
-  const eol=preamble.includes('\r\n')?'\r\n':'\n';
+  const eol=eolAt(preamble,at);
   const command='\\setlength{\\'+name+'}{'+pt+'pt}';
   const before=preamble.slice(0,at);
-  const suffix=before.match(/(?:^|\n)((?:\\setlength\{\\columnsep(?:rule)?\}\{[\d.]+pt\}\r?\n)+)$/)?.[1]??'';
-  const lines=suffix.split(eol).filter(Boolean);
-  const i=lines.findLastIndex(line=>line.startsWith('\\setlength{\\'+name+'}'));
-  if(i<0)lines.push(command);
-  else lines[i]=command;
-  const prefix=before.slice(0,before.length-suffix.length);
-  return prefix+(prefix&&!prefix.endsWith('\n')?eol:'')+lines.join(eol)+eol+preamble.slice(at);
+  const suffix=before.match(/(?:^|[\r\n])((?:\\setlength\{\\columnsep(?:rule)?\}\{[\d.]+pt\}(?:\r\n?|\n))+)$/)?.[1]??'';
+  const last=Array.from(suffix.matchAll(/\\setlength\{\\(columnsep(?:rule)?)\}\{[\d.]+pt\}/g)).findLast(m=>m[1]===name);
+  if(last){
+    const start=before.length-suffix.length+last.index;
+    return before.slice(0,start)+command+preamble.slice(start+last[0].length);
+  }
+  return before+(before&&!/[\r\n]$/.test(before)?eol:'')+command+eol+preamble.slice(at);
 }
 
 // The environment text is the source of record.  Keep the original offsets so

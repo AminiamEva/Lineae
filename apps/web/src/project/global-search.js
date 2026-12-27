@@ -6,7 +6,7 @@ const escapeRegExp = value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&
 
 function makePattern(query, { matchCase = false, regex = false, wholeWord = false } = {}) {
   const source = regex ? query : escapeRegExp(query);
-  const wrapped = wholeWord ? `(?<![\\p{L}\\p{N}_])(?:${source})(?![\\p{L}\\p{N}_])` : source;
+  const wrapped = wholeWord ? `(?<![\\p{L}\\p{N}\\p{M}_])(?:${source})(?![\\p{L}\\p{N}\\p{M}_])` : source;
   return new RegExp(wrapped, 'g' + 'u' + (matchCase ? '' : 'i'));
 }
 
@@ -111,9 +111,10 @@ export function installGlobalSearch({ toggle, sessions, getProject, openFile, on
   }
 
   function renderResultCount(total, files) {
+    const count=total===MAX_RESULTS?`${total}+`:total;
     status.textContent = t(
-      `${total} 个结果，${files} 个文件`,
-      `${total} result${total === 1 ? '' : 's'} in ${files} file${files === 1 ? '' : 's'}`,
+      `${count} 个结果，${files} 个文件`,
+      `${count} result${total === 1 ? '' : 's'} in ${files} file${files === 1 ? '' : 's'}`,
     );
   }
 
@@ -156,7 +157,7 @@ export function installGlobalSearch({ toggle, sessions, getProject, openFile, on
         const snippet = displaySnippet(hit.lineText, hit.start, hit.length);
         appendHighlighted(lineText, snippet.text, snippet.start, snippet.length);
         row.append(lineNumber, lineText);
-        row.addEventListener('click', () => reveal(group, hit));
+        row.addEventListener('click', () => reveal(group, hit, row));
         item.append(row);
         list.append(item);
       }
@@ -165,15 +166,22 @@ export function installGlobalSearch({ toggle, sessions, getProject, openFile, on
     }
   }
 
-  async function reveal(group, hit) {
+  async function reveal(group, hit, row) {
+    const project=getProject();
+    const current=()=>isOpen&&results.contains(row)&&project===getProject();
     if (group.fileId) {
       try {
         await openFile(group.fileId);
       } catch (error) {
+        if(!current())return;
         status.textContent = error?.message || t('无法打开文件', 'Unable to open file');
         return;
       }
     }
+    // File activation is asynchronous and may be refused by the explorer.
+    // Never apply old coordinates to a new query, draft or file.
+    if(!current()||group.fileId!=null&&project?.activeFileId!==group.fileId)return;
+    if(sessions.text()!==group.text){runSearch();return;}
     document.dispatchEvent(new CustomEvent('lineae-search-reveal', {
       detail: { line: hit.line, start: hit.start, length: hit.length },
     }));
@@ -247,10 +255,11 @@ export function installGlobalSearch({ toggle, sessions, getProject, openFile, on
     runSearch();
   });
   input.addEventListener('input', () => {
-    if (!input.value) clearResults();
+    if (input.value!==currentQuery) clearResults();
   });
   closeButton.addEventListener('click', () => setOpen(false));
   panel.addEventListener('keydown', event => {
+    if(event.isComposing||event.keyCode===229)return;
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();

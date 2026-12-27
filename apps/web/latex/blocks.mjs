@@ -1,3 +1,4 @@
+import {bibliographyParts} from './inline-bibliography.mjs';
 import {literalGeometryScope} from './geometry.mjs';
 import {BIBTEX_STYLES} from '../bib/tex-citations.mjs';
 import {isUnicodeLatex} from './packages.mjs';
@@ -1326,7 +1327,8 @@ function fixedAmericanQuotes(definitions){
   const packages=definitions?.packages;
   const providers=packages?.filter(({name})=>name==='csquotes');
   return providers?.length===1&&!providers[0].opaque&&providers[0].options?.length===0&&
-    !packages.some(({name})=>name==='babel'||name==='polyglossia')&&
+    !packages.some(({name,opaque,options})=>name==='polyglossia'||name==='babel'&&
+      (opaque||options?.length!==1||options[0]!=='english'))&&
     !definitions.commands?.has('enquote')&&
     !/\\(?:setquotestyle|DeclareQuoteStyle|DeclareQuoteAlias|ExecuteQuoteOptions|MakeAutoQuote|MakeOuterQuote|MakeInnerQuote)(?![A-Za-z@])/
       .test(definitions.preamble);
@@ -1496,7 +1498,7 @@ const headingLevels = () => headingBase
   ? [headingBase, 'section', 'subsection', 'subsubsection']
   : ['section', 'subsection', 'subsubsection'];
 
-function heading(name, star, short, title, label, labelSource) {
+function heading(name, star, short, title, label, labelSource, headingTrivia) {
   const content = inlineContent(title);
   if (!content) return null;
   return {
@@ -1509,6 +1511,7 @@ function heading(name, star, short, title, label, labelSource) {
       command: name,
       numbered: !star,
       ...(short !== undefined ? { shortTitle: short } : {}),
+      ...(headingTrivia ? {headingTrivia} : {}),
       ...(label ? { label } : {}),
       ...(labelSource ? { labelSource } : {}),
     },
@@ -1647,7 +1650,7 @@ function tableCellContent(text,options) {
     return nodes;
   });
   return blocks?.every(({type,attrs})=>type==='paragraph'||(
-    type==='documentImage'&&attrs?.tikzSource&&!attrs.figure&&!attrs.wrap&&
+    type==='documentImage'&&(attrs?.tikzSource||(attrs?.path&&attrs.width))&&!attrs.figure&&!attrs.wrap&&
     !attrs.captionEnabled&&!attrs.caption&&!attrs.label))?blocks:null;
 }
 
@@ -2539,18 +2542,6 @@ function bibliographyInlineSource(source) {
   return out;
 }
 
-function bibliographyBodyEnd(source) {
-  let end = source.length;
-  for (;;) {
-    while (end > 0 && /\s/.test(source[end - 1])) end--;
-    if (!end) return 0;
-    const lineStart = Math.max(source.lastIndexOf('\n', end - 1), source.lastIndexOf('\r', end - 1)) + 1;
-    if (/^[ \t]*%/.test(source.slice(lineStart, end))) { end = lineStart; continue; }
-    return end;
-  }
-}
-
-
 // amsrefs direct data: \bib entries are keyval blocks whose values remain
 // source-backed. Unknown keys/types, malformed fields, placeholders and
 // executable TeX the inline model cannot own stay whole-block Raw.
@@ -2774,47 +2765,14 @@ function importAmsrefsDiv(source, options, importChildren) {
 }
 
 function parseBibliographyBlock(text, location, customLists, definitions, depth = 1) {
-  const open = '\\begin{thebibliography}';
-  const close = '\\end{thebibliography}';
-  if (!text.startsWith(open) || !text.endsWith(close)) return null;
   if (definitions && environmentOwner('thebibliography', definitions).owner !== 'kernel') return null;
-  const tokens = [...sourceStructure(text)];
-  if (tokens.some(token => token.kind === 'invalid')) return null;
-  let cursor = trivia(text, open.length);
-  if (text[cursor] !== '{') return null;
-  const argEnd = groupEnd(text, cursor);
-  if (argEnd < 0) return null;
-  const widest = text.slice(cursor + 1, argEnd - 1);
-  if (!widest.trim()) return null;
-  const bodyEnd = text.length - close.length;
-  if (bodyEnd < argEnd) return null;
-  const body = text.slice(argEnd, bodyEnd);
-  const bodyTokens = [...sourceStructure(body)];
-  if (bodyTokens.some(token => token.kind === 'invalid')) return null;
-  const items = [];
-  for (const token of bodyTokens) {
-    if (!token.topLevel || token.kind !== 'command' || token.value !== '\\bibitem') continue;
-    let p = token.end, label = null;
-    if (body[p] === '[') {
-      const optionEnd = groupEnd(body, p);
-      if (optionEnd < 0) return null;
-      label = body.slice(p + 1, optionEnd - 1);
-      p = optionEnd;
-    }
-    p = trivia(body, p);
-    if (body[p] !== '{') return null;
-    const keyEnd = groupEnd(body, p);
-    if (keyEnd < 0) return null;
-    const key = body.slice(p + 1, keyEnd - 1);
-    if (!/^[^{}\\%,#\s]+$/.test(key)) return null;
-    items.push({start: token.index, headerEnd: keyEnd, key, label});
-  }
-  if (!items.length) return null;
+  const parsed=bibliographyParts(text);
+  if(!parsed?.items.length)return null;
+  const {body,items,argEnd,widest}=parsed;
   const content = [], records = [];
   for (let index = 0; index < items.length; index++) {
     const item = items[index];
-    const rawEnd = index + 1 < items.length ? items[index + 1].start : body.length;
-    const trimmedEnd = item.headerEnd + bibliographyBodyEnd(body.slice(item.headerEnd, rawEnd));
+    const trimmedEnd = item.to;
     const itemBody = body.slice(item.headerEnd, trimmedEnd);
     let parts = itemParts(bibliographyInlineSource(itemBody), location && {
       ...location, offset: location.offset + argEnd + item.headerEnd,
@@ -3238,7 +3196,7 @@ export function importBlock(block, options={}) {
   const image = parseImageBlock(block,true,{types:floatTypes,rotating,floatrow});
   if (image) return image;
   const title = headingAt(text,0,headingBase,options.documentClass);
-  if (title && title.end===text.length) return heading(title.name,title.star,title.short,title.title,title.label,title.labelSource) ?? rawNode(block);
+  if (title && title.end===text.length) return heading(title.name,title.star,title.short,title.title,title.label,title.labelSource,title.trivia) ?? rawNode(block);
   const declaration=counterDeclarationAt(text,0);
   if(declaration?.to===text.length)return {type:'counterDirective',attrs:{latex:declaration.latex}};
   if (text === '\\appendix') return {type:'appendixStart'};
@@ -3824,7 +3782,7 @@ function segmentNodes(block,options,recordRange) {
     if (toc) append(importBlock(token.value,options));
     else if(structural)append(importBlock(value,options));
     else if(layout)append({type:'layoutCommand',attrs:{command:layout[0]}});
-    else append(heading(title.name,title.star,title.short,title.title,title.label,title.labelSource) ?? rawNode(block.slice(token.index,title.end)),null,token.index);
+    else append(heading(title.name,title.star,title.short,title.title,title.label,title.labelSource,title.trivia) ?? rawNode(block.slice(token.index,title.end)),null,token.index);
     cursor = end;
     // The line ending after a structural command belongs to the separator the
     // canonical serializer re-creates; leaving it on the remainder would

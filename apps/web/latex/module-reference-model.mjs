@@ -39,6 +39,8 @@ export function renameReference(source,index,key,next){
   const ranges=new Map([...entry.labels,...entry.references].map(item=>[item.range.from,item.range]));
   return Array.from(ranges.values(),({from,to})=>{
     const value=source.slice(from,to);
+    if(!value.split(',').some(part=>part.trim()===key)&&value.trim()!==key)throw new Error('stale');
+    if(value.trim()===key)return {from,to,insert:value.replace(key,()=>next)};
     if(/(^|[^\\])(?:\\\\)*%/.test(value))throw new Error('group');
     return {from,to,insert:value.split(',').map(part=>part.trim()===key?
       part.slice(0,part.indexOf(key))+next+part.slice(part.indexOf(key)+key.length):part).join(',')};

@@ -1,3 +1,4 @@
+import {scanLatex} from './latex-assist.js';
 import {groupEnd, skipTrivia} from '../../latex/source-structure.mjs';
 
 const declaredEnvironments = new Set(['tabular', 'tabular*', 'tabularx', 'longtable', 'array']);
@@ -26,25 +27,31 @@ export function declaredColumnCount(spec, depth = 0) {
   if (depth > 32) return null;
   let count = 0;
   for (let offset = 0; offset < spec.length;) {
+    offset = skipTrivia(spec,offset);
+    if (offset === spec.length) break;
     const token = spec[offset++];
     if (/[\s|]/.test(token)) continue;
     if ('lcrXSCLRY'.includes(token)) {
+      if (token === 'S') offset = skipOptional(spec,offset);
       count++;
-      continue;
-    }
-    if (token === '{') {
-      offset--;
-      const group = readGroup(spec, offset);
-      if (!group) return null;
-      offset = group.to;
       continue;
     }
     const group = readGroup(spec, offset);
     if (!group) return null;
     offset = group.to;
-    if ('pmb'.includes(token)) { count++; continue; }
+    if ('wW'.includes(token)) {
+      const width = readGroup(spec,offset);
+      if (!width || !width.value.trim()) return null;
+      offset=width.to;
+      count++;
+      continue;
+    }
+    if ('pmb'.includes(token)) {
+      if(!group.value.trim())return null;
+      count++; continue;
+    }
     if ('@!><'.includes(token)) continue;
-    if (token !== '*' || !/^\d+$/.test(group.value)) return null;
+    if (token !== '*' || !/^\d+$/.test(group.value.trim())) return null;
     const repeated = readGroup(spec, offset);
     const inner = repeated && declaredColumnCount(repeated.value, depth + 1);
     const times = Number(group.value);
@@ -74,28 +81,6 @@ function columnSpecFor(text, name, afterBegin) {
   return null;
 }
 
-function findEnvironmentEnd(text, name, from) {
-  const open = '\\begin{' + name + '}';
-  const close = '\\end{' + name + '}';
-  let depth = 1;
-  for (let index = from; index < text.length;) {
-    if (text[index] === '%') {
-      while (index < text.length && text[index] !== '\n' && text[index] !== '\r') index++;
-      continue;
-    }
-    if (text.startsWith(open, index)) { depth++; index += open.length; continue; }
-    if (text.startsWith(close, index)) {
-      depth--;
-      if (!depth) return index;
-      index += close.length;
-      continue;
-    }
-    if (text[index] === '\\') index += 2;
-    else index++;
-  }
-  return -1;
-}
-
 function splitRows(body) {
   const rows = [];
   let start = 0, depth = 0, env = 0;
@@ -106,10 +91,11 @@ function splitRows(body) {
       continue;
     }
     if (char === '\\') {
-      if (body[index + 1] === '\\' && depth === 0 && env === 0) {
+      const separator = depth === 0 && env === 0 && /^\\(?:\\|(?:cr|tabularnewline)(?![A-Za-z@]))/.exec(body.slice(index));
+      if (separator) {
         rows.push({from: start, to: index, text: body.slice(start, index)});
-        index += 2;
-        if (body[index] === '*') index++;
+        index = skipTrivia(body,index+separator[0].length);
+        if (body[index] === '*') index=skipTrivia(body,index+1);
         if (body[index] === '[') {
           const end = groupEnd(body, index);
           if (end > 0) index = end;
@@ -132,7 +118,8 @@ function splitRows(body) {
 
 function cellCount(row) {
   let count = 1, depth = 0, env = 0, index = 0;
-  const text = row.replace(/\\(?:hline|cline\{[^{}]*\}|toprule|midrule|bottomrule|addlinespace)(?:\[[^\]]*\])?/g, '');
+  const text = row.replace(/\\[\s\S]|%[^\r\n]*(?:(?:\r\n?|\n)[ \t]*)?/g,
+    token=>token.startsWith('%')?'':token).replace(/\\(?:hline|cline\{[^{}]*\}|toprule|midrule|bottomrule|addlinespace)(?:\[[^\]]*\])?/g, '');
   if (!text.trim()) return 0;
   while (index < text.length) {
     const char = text[index];
@@ -141,9 +128,9 @@ function cellCount(row) {
       continue;
     }
     if (char === '\\') {
-      const multi = /^\\multicolumn\s*\{(\d+)\}/.exec(text.slice(index));
+      const multi = /^\\multicolumn\s*\{\s*(\d+)\s*\}/.exec(text.slice(index));
       if (multi && depth === 0 && env === 0) {
-        count += Number(multi[1]) - 1;
+        count += Math.max(1,Number(multi[1])) - 1;
         index += multi[0].length;
         continue;
       }
@@ -160,24 +147,38 @@ function cellCount(row) {
   return count;
 }
 
-export function tableDiagnostics(source) {
-  if (/\\newcolumntype\b/.test(source)) return [];
+// The editor scanner already pairs nested environments and protects literals.
+// Keep every original offset when masking inline examples for row splitting.
+export function tableDiagnostics(source, scan = scanLatex(source)) {
   const diagnostics = [];
-  const pattern = /\\begin\{([^{}\r\n]+)\}/g;
-  let match;
-  while ((match = pattern.exec(source))) {
-    const name = match[1];
-    const bodyStart = pattern.lastIndex;
+  if (!scan.folds.length) return diagnostics;
+  const chunks=[];
+  let start=0;
+  for(const {from,to} of scan.literals){
+    if(from<start)continue;
+    chunks.push(source.slice(start,from),source.slice(from,to).replace(/[^\r\n]/g,'x'));
+    start=to;
+  }
+  source=chunks.join('')+source.slice(start);
+  const custom = new Set();
+  for(const match of source.matchAll(/%[^\r\n]*|\\newcolumntype\s*\{([^{}]+)\}|\\[\s\S]/g)){
+    if(match[1])custom.add(match[1].trim());
+  }
+  const nameOf = ({from}) => source.slice(source.lastIndexOf('{',from-1)+1,from-1);
+  const endDocument = scan.folds.find(fold=>nameOf(fold)==='document')?.to ?? source.length;
+  for (const fold of scan.folds) {
+    const name = nameOf(fold);
+    const {from:bodyStart,to:end} = fold;
+    if(bodyStart>=endDocument)continue;
     if (declaredEnvironments.has(name)) {
       const spec = columnSpecFor(source, name, bodyStart);
       const columns = spec && declaredColumnCount(spec.value);
-      const end = findEnvironmentEnd(source, name, spec?.to ?? bodyStart);
-      if (!spec || columns == null || end < 0) continue;
+      if (!spec || columns == null || spec.to>end || [...custom].some(token=>spec.value.includes(token))) continue;
       const body = source.slice(spec.to, end);
       for (const row of splitRows(body)) {
         const cells = cellCount(row.text);
         if (cells > columns) {
-          const from = spec.to + row.from;
+          const from = skipTrivia(source,spec.to+row.from);
           diagnostics.push(diagnostic(
             from, spec.to + row.to, 'error', 'extra-alignment-tab',
             'Extra alignment tab', '多余的对齐符',
@@ -186,24 +187,20 @@ export function tableDiagnostics(source) {
           ));
         }
       }
-      pattern.lastIndex = end;
       continue;
     }
     if (!matrixEnvironments.has(name)) continue;
-    const end = findEnvironmentEnd(source, name, bodyStart);
-    if (end < 0) continue;
     const rows = splitRows(source.slice(bodyStart, end)).map(row => ({...row, cells: cellCount(row.text)})).filter(row => row.cells);
     const expected = rows[0]?.cells;
     for (const row of rows.slice(1)) {
       if (row.cells === expected) continue;
       diagnostics.push(diagnostic(
-        bodyStart + row.from, bodyStart + row.to, 'warning', 'matrix-column-mismatch',
+        skipTrivia(source,bodyStart+row.from), bodyStart + row.to, 'warning', 'matrix-column-mismatch',
         'Matrix row has a different column count', '矩阵行的列数不一致',
         'This row has ' + row.cells + ' cells, but the first row has ' + expected + '.',
         '这一行有 ' + row.cells + ' 个单元格，但第一行有 ' + expected + ' 个。',
       ));
     }
-    pattern.lastIndex = end;
   }
   return diagnostics;
 }

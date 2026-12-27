@@ -1,4 +1,4 @@
-import {isUnicodeLatex} from '../../latex/packages.mjs';
+import {isUnicodeLatex,packageDeclarations} from '../../latex/packages.mjs';
 import {createFontMeasurement,fontMeasurementStyle,mathFontContract,xeMathLayout12,xeMathWidth12,xeSmallMathUnitWidth} from './font-measurement.mjs';
 import {layoutScale,lineBoxAscent} from './layout-geometry.js';
 import {fandolPairs} from './fandol-pairs.mjs';
@@ -960,6 +960,9 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
   const calibratedFont=/FandolSong/i.test(cjkFamily);
   const cjkChar=options.cjkClassify?value=>{const type=options.cjkClassify(value);return type==='CJK'||type==='HangulJamo';}:isCjk;
   const pieces=textPieces(text,runs,metric);
+  // LuaTeX-ja's jcharwidowpenalty applies before the last ideograph,
+  // even when the paragraph ends with closing punctuation.
+  const lastHan=metric?pieces.findLastIndex(piece=>/^\p{Script=Han}$/u.test(piece[0])):-1;
   const lastContent=options.checkSingle?pieces.findLastIndex(piece=>/\S/u.test(piece[0])):-1;
   return shapeTokens;
 
@@ -996,7 +999,8 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
         const boundary = profile.cjk.boundary(metric, symbol(pieces[n-1]), symbol(match), em, lineWidth);
         if (boundary) {
           const {cost, ...glue} = boundary;
-          if (cost) emit({type:'penalty', width:0, cost, from, to:from});
+          const penalty=cost+(n===lastHan?500:0);
+          if (penalty) emit({type:'penalty', width:0, cost:penalty, from, to:from});
           emit({type:'glue', ...glue, from, to:from, cjk:true});
         }
       }
@@ -1018,7 +1022,7 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
         continue;
       }
       if(value==='\n'){emit({type:'glue',width:0,stretch:1e10,shrink:0,from,to:from});emit({type:'penalty',width:0,cost:-10000,from:from+1,to:from+1,forced:true});continue;}
-      if(!metric&&value==='\u00a0'){
+      if(value==='\u00a0'){
         const space=measure(' ',local),localEm=parseFloat(local.fontSize)||em,skip=options.spaceSkip;
         const factor=options.frenchSpacing?1:spaceFactor/1000;
         const extra=spaceFactor>=2000&&!options.frenchSpacing;
@@ -1791,6 +1795,9 @@ export function installParagraphLayout(editor,profile){
     const literalSettings=documentStyle?.literal??null;
     const classFrame=frame?.frame==='class'?frame:null;
     const chineseProfile=resolveChineseProfile({preamble});
+    const amsHeads=chineseProfile.enabled&&preamble.includes('amsthm')&&
+      !/\\(?:newtheoremstyle|declaretheoremstyle)\b/.test(preamble)&&
+      packageDeclarations(preamble).some(pkg=>pkg.name==='amsthm');
     const declarations=parseCjkClassDeclarations(preamble);
     const cjkOptions=resolveCjkOptions(preamble,chineseProfile);
     if(declarations.declarations.length)cjkOptions.cjkClassify=declarations.classify;
@@ -2328,10 +2335,22 @@ export function installParagraphLayout(editor,profile){
       }
       if(titleShape==='hang')indent=0;
       if(titleShape==='block')indent=parseFloat(style.getPropertyValue('--tex-title-label-advance'))||0;
+      let firstLineGlue=null;
       if(inlineTheorem){
         const first=element.getClientRects()[0];
         if(!first)return false;
         indent=Math.max(0,style.direction==='rtl'?(boxRect.right-first.right)/zoom-rightInset:(first.left-boxRect.left)/zoom-leftInset);
+        // The generated label is outside the editable paragraph. Include its
+        // word glue and amsthm's 5pt plus 1pt minus 1pt separator in line 1.
+        // Remove the previous correction before measuring the natural indent.
+        if(amsHeads&&container.dataset.theorem!=='proof'&&container.dataset.theoremHeading){
+          const head=getComputedStyle(container,'::before');
+          const spaces=container.dataset.theoremHeading.match(/ /g)?.length??0;
+          const width=spaces*measure(' ',head),pt=96/72.27;
+          const offset=5*pt-(parseFloat(head.marginInlineEnd)||0);
+          indent+=offset-(parseFloat(style.marginInlineStart)||0);
+          firstLineGlue={offset,stretch:pt+width/2,shrink:pt+width/3};
+        }
       }
       // TeX takes the interline glue (and the glue's 0.08\baselineskip) from
       // the \baselineskip at \par, so a paragraph-level declaration snapshot
@@ -2463,7 +2482,7 @@ export function installParagraphLayout(editor,profile){
         const paragraph=native?.paragraphs.get(start);
         const plan=paragraph
           ? nativeProseLinePlan(paragraph,native.pages,items)
-          : optimumParagraph(items,(line,afterForced)=>naturalTableCell?1e6:widthAt(line)-(verseBreakIndent&&afterForced?lineIndent(0):lineIndent(line)),{...wrapOptions,ragged,texFinalPass:profile.texFinalPass,emergencyStretch:scoped.emergency?texDimension(scoped.emergency,parseFloat(style.fontSize)):0});
+          : optimumParagraph(items,(line,afterForced)=>naturalTableCell?1e6:widthAt(line)-(verseBreakIndent&&afterForced?lineIndent(0):lineIndent(line)),{...wrapOptions,firstLineGlue,ragged,texFinalPass:profile.texFinalPass,emergencyStretch:scoped.emergency?texDimension(scoped.emergency,parseFloat(style.fontSize)):0});
         if(!plan){if(active.length)consume(estimate());return;}
         // TeX may ship an unavoidable overfull line. Keep unbreakable text
         // reachable in the editor without adding breaks to imported source.
@@ -2527,6 +2546,12 @@ export function installParagraphLayout(editor,profile){
           return;
         }
         const nodeStyle=[];
+        if(firstLineGlue&&!paragraph&&!ragged){
+          const {ratio}=plan.lines[0];
+          const adjustment=firstLineGlue.offset+ratio*(ratio<0?firstLineGlue.shrink:firstLineGlue.stretch);
+          nodeStyle.push('margin-inline-start:'+adjustment.toFixed(3)+'px');
+          signature+='|head:'+adjustment.toFixed(3);
+        }
         if(amsLabel)nodeStyle.push('--tex-ams-abstract-label-width:'+amsLabelWidth+'px');
         if(displayContinuation)nodeStyle.push('text-indent:0');
         if(paragraph&&plan.lineHeight)nodeStyle.push('line-height:'+plan.lineHeight+'px');

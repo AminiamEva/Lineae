@@ -52,7 +52,7 @@ export const extensionCommands={
   ifdraft:{ifdraft:branch,ifoptiondraft:branch,ifoptionfinal:['m m',['显式终稿','Explicit final'],['其他情况','Otherwise']]},
   refcount:{setrefcountdefault:['m',value],getrefnumber:labelled,getpagerefnumber:labelled,
     setcounterref:['m m',counter,label],setcounterpageref:['m m',counter,label]},
-  totcount:{total:['m',counter],totvalue:['m',counter],regtotcounter:['o m',options,counter]},
+  totcount:{newtotcounter:['o m',options,counter],total:['m',counter],totvalue:['m',counter],regtotcounter:['o m',options,counter]},
   'zref-user':{zref:['o m',['属性','Property'],label],zlabel:labelled},
   'zref-savepos':{zsavepos:labelled,zposx:labelled,zposy:labelled},
   translations:{GetTranslation:['m',key],GetTranslationFor:['m m',language,key]},
@@ -161,7 +161,7 @@ export const extensionCatalog=areas.flatMap(([label,names])=>names.split(' ').ma
 
 // Only the explicitly requested English entry can be read without
 // reconstructing the document's current language or dictionary fallback.
-function englishDictionary(pkg,preamble){
+function englishDictionary(pkg,preamble,implicit){
   const dictionary=new Map();
   const translations=pkg==='translations';
   const declaration=translations?'\\DeclareTranslation':'\\deftranslation';
@@ -170,6 +170,7 @@ function englishDictionary(pkg,preamble){
     if(token.value!==declaration)continue;
     const tail=preamble.slice(token.end);
     const match=translations?/^\{English\}\{([A-Za-z]+)\}\{([A-Za-z]+(?: [A-Za-z]+)*)\}/.exec(tail)
+      :implicit?/^(?:\[to=English\])?\{([A-Za-z]+)\}\{([A-Za-z]+(?: [A-Za-z]+)*)\}/.exec(tail)
       :/^\[to=English\]\{([A-Za-z]+)\}\{([A-Za-z]+(?: [A-Za-z]+)*)\}/.exec(tail);
     if(!match)return new Map();
     const [,key,value]=match;
@@ -198,14 +199,15 @@ export function extensionArguments(packages,kind,allPackages,preamble='',classes
     const customFormat=['mfirstuc','textcase','fmtcount','numprint'].includes(pkg)&&(
       loaded.has('babel')||loaded.has('polyglossia')||packages.some(p=>p.name===pkg&&p.options.length)||
       /\\(?:MFU\w+|glsaddwmitm|fmtcountsetoptions|np[a-zA-Z]+|PassOptionsToPackage)\b/.test(preamble));
-    const dictionary=pkg==='translations'||pkg==='translator'?englishDictionary(pkg,preamble):null;
+    const implicit=!loaded.has('babel')&&!loaded.has('polyglossia')&&!/\\(?:selectlanguage|setdefaultlanguage|setmainlanguage)\b/.test(preamble);
+    const dictionary=pkg==='translations'||pkg==='translator'?englishDictionary(pkg,preamble,implicit):null;
     const modes=pkg==='ifdraft'?[...classes.flatMap(c=>c.options),...packages.filter(p=>p.name===pkg).flatMap(p=>p.options)]
       .flatMap(group=>group.split(',').map(option=>option.trim())):[];
     for(const [name,[signature,...labels]] of Object.entries(providers[pkg])){
       const slots=documentCommandSignature(signature).map((slot,index)=>({...slot,label:labels[index]}));
       const command={name,kind,slots,package:pkg};
       if(customFormat)command.customFormat=true;
-      if(dictionary)command.dictionary=dictionary;
+      if(dictionary){command.dictionary=dictionary;command.implicitEnglish=implicit;}
       if(pkg==='ifdraft'&&classes.length===1&&!/\\PassOptionsTo(?:Class|Package)\b/.test(preamble)&&
         modes.every(mode=>/^[A-Za-z0-9-]+$/.test(mode))&&!(modes.includes('draft')&&modes.includes('final')))
         command.selected=modes.includes(name==='ifoptionfinal'?'final':'draft');
@@ -270,7 +272,20 @@ function stringResult(name,slots){
 export function immediateResult(source,command,call,commands){
   const a=call.slots[0]?.value,b=call.slots[1]?.value,c=call.slots[2]?.value;
   let suffix,label;
-  if(command.name==='DTMsavedate'&&commands.get('DTMfetchyear')?.package==='datetime2'){
+  if(command.name==='FPeval'||command.name==='pgfmathparse'){
+    const fp=command.name==='FPeval',expr=fp?b:a;
+    if(!/^\d{1,3}\s*[+*-]\s*\d{1,3}$/.test(expr))return null;
+    const value=Number(decimalResult(expr));
+    if(!Number.isInteger(value)||!fp&&Math.abs(value)>16383)return null;
+    suffix=fp?a:'\\pgfmathresult';
+    label=value.toFixed(fp?18:1);
+  }else if(command.package==='calculator'&&['MULTIPLY','ADD','SUBTRACT'].includes(command.name)){
+    if(!/^\d{1,3}$/.test(a)||!/^\d{1,3}$/.test(b))return null;
+    const value=Number(decimalResult(a+({MULTIPLY:'*',ADD:'+',SUBTRACT:'-'})[command.name]+b));
+    if(Math.abs(value)>16383)return null;
+    suffix=c;
+    label=String(value);
+  }else if(command.name==='DTMsavedate'&&commands.get('DTMfetchyear')?.package==='datetime2'){
     if(!/^[a-zA-Z]+$/.test(a)||!/^[1-9]\d{3}-\d\d-\d\d$/.test(b))return null;
     const date=new Date(b+'T00:00:00Z');
     if(!Number.isFinite(+date)||!date.toISOString().startsWith(b))return null;
@@ -303,11 +318,14 @@ export function extensionLabel(command,{slots}){
   if(command.customFormat)return null;
   const first=slots[0]?.value;
   if(command.package==='multido'){
+    if(!first&&/^[1-9]\d?$/.test(slots[1].value)&&/^[a-zA-Z0-9 ]{1,80}$/.test(slots[2].value))return slots[2].value.repeat(+slots[1].value).trim()||null;
     const loop=/^(\\i[A-Za-z]*)=(\d{1,4})\+(\d{1,4})$/.exec(first);
     if(!loop||!/^[1-9]\d?$/.test(slots[1].value)||slots[2].value!==loop[1]+'\\space')return null;
     return Array.from({length:Number(slots[1].value)},(_,i)=>Number(loop[2])+i*Number(loop[3])).join(' ');
   }
   if(command.dictionary){
+    if(command.implicitEnglish&&command.name==='GetTranslation')return command.dictionary.get(first)??null;
+    if(command.implicitEnglish&&command.name==='translate'&&!slots[0].present)return command.dictionary.get(slots[1].value)??null;
     if(first!==(command.package==='translations'?'English':'to=English'))return null;
     return command.dictionary.get(slots[1].value)??null;
   }

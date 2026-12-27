@@ -44,6 +44,21 @@ Modules → Packages manages literal loads, options and grouped declarations. Th
 
 The additional audit inputs come from the [document](../tests/fixtures/xelatex-3b/acceptance.json), [code](../tests/fixtures/xelatex-3e/acceptance.json) and [scientific](../tests/fixtures/xelatex-3f/acceptance.json) cases. An audit ID identifies a case even when its package was unavailable. The web list also indexes [package-sensitive names](../apps/web/latex/scientific-commands.mjs). These names flag potential changes to a symbol or macro. They confer no editing or rendering guarantee.
 
+### Editable scientific formulas
+
+In a stock article with literal package declarations, click the inline formula to edit it in MathLive. The [plain and combined examples](../tests/fixtures/package-formulas.mjs) exercise these forms in both the XeLaTeX and LuaLaTeX editor profiles.
+
+| Packages | Examples of supported input |
+| --- | --- |
+| `braket`, `mleftright`, `stmaryrd`, `tensor` | `\bra{a}`, `\ket{b}`, `\Braket{x|y}`, `\mleft(a\mright)`, `\llbracket x\rrbracket`, `\tensor{T}{^a_b}` |
+| `cancel`, `centernot`, `accents`, `amsxtra`, `yhmath`, `mathdots` | `\cancelto{0}{f(x)}`, `\centernot{\Longrightarrow}`, `\underaccent{\bar}{y}`, preamble `\accentedsymbol{\myaccent}{\hat{x}}`, `\widering{AB}`, `\iddots` |
+| `relsize`, `scalerel`, `steinmetz`, `nicefrac`, `faktor` | `\mathlarger{X}`, `\scaleobj{2}{x}`, `\phase[1]{30}`, `\nicefrac{1}{2}`, `\faktor[\mathrm]{G}{H}` |
+| `amsbsy`, `bm`, `eucal`, `eufrak`, `euscript`, `dsfont`, `bbm`, `unicode-math`, `mathrsfs`, `calrsfs`, `dutchcal`, `mathalpha`, `mathalfa` | `\pmb{x}`, `\hm{x}`, `\EuScript{A}`, `\EuFrak{g}`, `\mathds{R}`, `\mathbbm{1}`, `\symbfup{A}`, `\mathscr{A}`, `\mathcal{A}`, `\mathbcal{B}`. Both mathalpha spellings use `cal=cm` in the tests. |
+| `gensymb`, `upgreek`, `wasysym`, `cmll`, `skull`, `esint`, `latexsym`, `mathabx`, `MnSymbol` | `25\celsius`, `\upalpha`, `\male`, `\parr`, `\skull`, `\oiint`, `\Diamond`, `\boxplus`, `\medsquare` |
+| `old-arrows`, `extarrows`, `colonequals` | `\varto` with option `new`, `\xLongleftarrow{f}`, `\colonequals` |
+
+The editor keeps original command names, stars and literal options. For example, changing `G` in the quotient above leaves `[\mathrm]` and `{H}` untouched. The editor uses the registered TeX face for verified alphabet runs. Other glyphs, cancellation marks, accent positioning and sizes are approximations. The size preview accepts positive literal scales from 0.1 to 8 and target dimensions from 1pt to 80pt at a nominal 10pt. Check the compiled document for exact geometry. Use Source for computed dimensions, ambiguous providers, custom definitions and unsupported variants.
+
 ### Editing a package object
 
 Use **Modules → Objects → Arguments** to change a call or an environment opening. For example, a `wrapfigure` exposes the side, width, line count and overhang. Changing the width preserves the image, caption, labels and closing line. For a Raw block, the context menu also offers **Edit Command Arguments** when the opening has a known signature. Double-click still opens its source.
@@ -60,6 +75,10 @@ Use **Modules → Objects → Arguments** to change a call or an environment ope
 In **Document Setup**, an active `authblk` load makes each author and affiliation a separate row. Set the optional mark on the same row. In **Packages**, select `thmtools` for `\declaretheorem` or `xr` for `\externaldocument`. Entering a citation mode with no prefix preserves the `[]` placeholder.
 
 The [environment register](../apps/web/latex/package-commands.mjs) supplies opening fields for math alignment, array and table layouts, wrapped and rotated floats, columns, subcaptions, diagram and plot options, framed text, algorithms and lists. The browser previews selected simple calls, including numeric ordinals. Final type, width, line breaks, generated bibliography text and external references depend on TeX and its inputs.
+
+For [49 additional combination cases](PACKAGE_CHALLENGES.md#editable-previews-for-49-extension-cases), right-click the preview to edit literal content or command arguments. The examples include `\ruby`, `\formatdate`, `\tablefootnote`, `\pgfkeys`, `\newtotcounter`, task columns, tree nodes, table cells and long captions. The command index distinguishes parameter fields from document content. A literal CSV, listing or included text file needs its attachment before it can be displayed. Keep TeX available for pagination, crop dimensions, auxiliary files and nonliteral inputs.
+
+The [paired box, caption and text examples](PACKAGE_CHALLENGES.md#additional-box-caption-and-text-examples) cover measured and grouped boxes, rotated and framed text, standalone caption boxes, literal units, conditional text and simple dashed rules. Use **Edit Contents** for a grouped preview and **Edit Command Arguments** for a single call. The same commands can retain source when nested or redefined.
 
 For the [18 document preview cases](PACKAGE_CHALLENGES.md#document-previews-for-18-previously-opaque-cases), use **Edit source inline** to change the original TeX. A titled `tcolorbox` with a plain `\tcblower` also allows direct text edits on both sides. For a subcaption, use **Modules → Objects → Captions**. An attached PDF or prepared SVG export is required for the corresponding file preview. If the file cannot be resolved or decoded, its command stays visible.
 
@@ -160,6 +179,12 @@ Objects → Code edits the literal body of the five `fancyvrb-ex` examples. They
 For `booktabs`, select a rule in Objects → Arguments. Clear the width to use the package default. For `\cmidrule`, choose the ends to trim and enter the column range. Custom trims stay in the selector. Adjust the space above and below `\specialrule` independently or use `\addlinespace` for a gap without a rule.
 
 For a simple inline derivative such as `$\pdv[2]{f}{x}$`, edit the numerator or variable in the equation. The original command and order stay in the source. This covers braced ordinary, partial and functional derivatives, literal integer or single-letter orders and mixed partials. Use the argument panel for the order itself or when an unverified combination stays in Source.
+
+With the default `csquotes` style, `\enquote` supports a single word or one nested quotation with final punctuation, including `babel` with the single option `english`. For English language scopes, `\foreignlanguage` and `\textenglish` allow short hyphenated phrases with final punctuation. Polyglossia accepts either `\setmainlanguage{english}` or `\setdefaultlanguage{english}` for this preview.
+
+Double-click `\EUR{12.50}` to change the amount. The official sign preview follows the default, `left` or `right` placement. Standalone `\euro` and `\ding` codes 51, 52, 55 and 56 use Unicode previews. TeX selects the printed glyph.
+
+In inline `physics` formulas with an unambiguous provider, MathLive displays and edits `\norm{v}` and `\braket{a}{b}` alongside simple derivatives such as `\dv{x^2}{x}`. Starred calls, explicit size modifiers, and single-argument inner products are outside this preview. The `braket` package has a different signature.
 
 With `physics`, Objects → Arguments offers derivative forms for `\dv`, `\pdv` and `\fdv`, including their long names. Select an operator, a function, an operand in parentheses or a mixed partial. For `\qty`, `\mqty` and the corresponding long forms, change the delimiter and contents together. The size control retains `\big`, `\Big`, `\bigg` or `\Bigg`. Unrecognized size prefixes stay in Source. Optional braced arguments use `{}` for a present empty value. Bar pairs may contain grouped bars.
 

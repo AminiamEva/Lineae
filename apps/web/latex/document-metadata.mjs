@@ -1,5 +1,6 @@
 import {parseDocument} from './document.mjs';
-import {sourceStructure} from './source-structure.mjs';
+import {classMatch} from './columns.mjs';
+import {sourceStructure,staticCommands} from './source-structure.mjs';
 import {group,trivia} from './tblr.mjs';
 import {eolAt} from './eol.mjs';
 import {titlePageProviders} from './packages.mjs';
@@ -23,7 +24,7 @@ export function documentMetadata(preamble,key) {
   if(!metadataKeys.has(key))return null;
   const shortForm=key!=='date'&&AMS_CLASS.test(amsClassName(preamble));
   let result=null;
-  for(const token of sourceStructure(preamble)){
+  for(const token of staticCommands(preamble)){
     if(!token.topLevel||token.kind!=='command'||token.value!=='\\'+key)continue;
     const optional=shortForm?optionalGroup(preamble,token.end):null;
     const open=trivia(preamble,optional?.end??token.end);
@@ -42,7 +43,7 @@ const AMS_FRONT_MATTER=new Set(['title','author','address','curraddr','email',
 const AMS_AUTHOR_FIELDS=new Set(['address','curraddr','email','urladdr']);
 
 export function amsClassName(preamble='') {
-  return /\\documentclass\s*(?:\[[^\]]*\])?\s*\{([^{}]+)\}/.exec(preamble)?.[1]?.trim().toLowerCase()??'';
+  return classMatch(preamble)?.name.trim().toLowerCase()??'';
 }
 
 // Short arguments may contain braces; scan to the matching bracket instead of

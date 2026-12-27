@@ -40,7 +40,7 @@ const dependencies = [
   { name: 'lipsum', pattern: /\\lipsum\b/ },
   { name: 'textcomp', pattern: /\\(?:textdegree|textcelsius|textmu|textohm|textcent|textyen|texteuro|textperthousand|textnumero)\b/ },
   { name: 'hyperref', pattern: /\\(?:href|url|hyperref|autoref|nameref|Nameref|hyperlink|hypertarget)\b/, satisfies: ['url', 'xurl'], onlyUrl: /\\(?:href|hyperref|autoref|nameref|Nameref|hyperlink|hypertarget)\b/ },
-  { name: 'cleveref', pattern: /\\(?:cref|Cref|crefrange|Crefrange|cpageref|Cpageref|labelcref|labelcpageref|namecref)\b/ },
+  { name: 'cleveref', pattern: /\\(?:cref|Cref|crefrange|Crefrange|cpageref|Cpageref|labelcref|labelcpageref|name[Cc]ref)\b/ },
   { name: 'varioref', pattern: /\\(?:vref|Vref|vpageref|Vpageref)\b/ },
   { name: 'fancyref', pattern: /\\(?:fref|Fref)\b/ },
   { name: 'upref', pattern: /\\upref\b/ },

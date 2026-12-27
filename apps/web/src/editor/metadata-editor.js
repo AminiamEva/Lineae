@@ -20,7 +20,12 @@ function metadataContent(raw){
     changes.push({...token,end:token.end+tail.length,text:token.value==='\\quad'?'\u2003':'\u2003\u2003'});
   }
   for(const change of changes.reverse())raw=raw.slice(0,change.index)+change.text+raw.slice(change.end);
-  return inlineContent(raw,true,{preserveBreakSource:true});
+  return inlineContent(raw,true,{preserveBreakSource:true})?.map(node=>{
+    const date=node.marks?.find(mark=>mark.type==='dateCommand');
+    if(!date)return node;
+    return {type:'metadataDate',attrs:{source:date.attrs.source,sample:node.text},
+      marks:node.marks.filter(mark=>mark!==date)};
+  });
 }
 
 // A title is an inline fragment, not a second document body. Reuse the body
@@ -37,6 +42,12 @@ export function createMetadataEditor({className,extensions,openCompletion,formul
       const gap=/^\\\\\[\s*(\d+(?:\.\d*)?|\.\d+)(em|ex|pt|pc|in|mm|cm)\s*\]/.exec(node.attrs.source??'');
       return gap?['span',{class:'metadata-break',style:'--metadata-gap:'+gap[1]+gap[2]},['br']]:['br'];
     }});
+  // Keep the sampled date indivisible. Editing adjacent text writes the
+  // original control sequence, never characters from the displayed sample.
+  const metadataDate=Node.create({name:'metadataDate',inline:true,group:'inline',atom:true,
+    addAttributes:()=>({source:{default:''},sample:{default:''}}),
+    renderHTML:({node})=>['span',{'data-date-command':node.attrs.source},node.attrs.sample],
+  });
   const localHistory=Extension.create({name:'metadataHistory',addProseMirrorPlugins:()=>[history(),new Plugin({props:{
     decorations(state){
       const decorations=[];
@@ -53,7 +64,7 @@ export function createMetadataEditor({className,extensions,openCompletion,formul
     },
   }})]});
   const host=document.createElement('div');
-  const editor=new Editor({element:host,extensions:[doc,paragraph,text,hardBreak,MathNode,...extensions,localHistory],
+  const editor=new Editor({element:host,extensions:[doc,paragraph,text,hardBreak,metadataDate,MathNode,...extensions,localHistory],
     content:{type:'doc',content:[{type:'paragraph'}]},onUpdate:({editor})=>{editor.view.dom.dataset.empty=String(!editor.state.doc.firstChild.content.size);},editorProps:{
       handleTextInput(view,from,to,value,defaultTransaction){
         if(view.composing||defaultTransaction().getMeta('composition'))return false;
@@ -74,7 +85,12 @@ export function createMetadataEditor({className,extensions,openCompletion,formul
   element.className=className+' metadata-editor';
   editor.options.element=element;
   element.editor=editor;element.spellcheck=false;
-  const source=()=>serialize({type:'metadata',content:editor.getJSON().content[0].content})
+  const source=()=>serialize({type:'metadata',content:editor.getJSON().content[0].content?.map((node,index,children)=>{
+    if(node.type!=='metadataDate')return node;
+    let source=node.attrs.source;
+    if(/[a-zA-Z]$/.test(source)&&/^[a-zA-Z ]/.test(children[index+1]?.text??''))source+='{}';
+    return {type:'text',text:node.attrs.sample,marks:[...(node.marks??[]),{type:'dateCommand',attrs:{source}}]};
+  })})
     .replace(/\u2003{1,2}/g,space=>space.length===1?'\\quad ':'\\qquad ');
   function flush(){
     element.querySelectorAll('math-field').forEach(field=>field.dispatchEvent(new Event('lineae-flush-math-input')));
@@ -94,11 +110,7 @@ export function createMetadataEditor({className,extensions,openCompletion,formul
       if(field){focusMathKeyboard(field);field.selection=selection;}
       else{editor.view.dispatch(editor.state.tr.setSelection(selection));editor.view.focus();}
     };
-    const insertMath=latex=>{
-      if(field)insertFormulaCommand(latex,field);
-      else insertFormula(editor,false,'',undefined,f=>insertFormulaCommand(latex,f));
-    };
-    const actions=Object.fromEntries(Object.entries(formulaCommands()).map(([name,latex])=>[name,()=>insertMath(latex)]));
+    const actions=field?Object.fromEntries(Object.entries(formulaCommands()).map(([name,latex])=>[name,()=>insertFormulaCommand(latex,field)])):{};
     if(!field){
       for(const [name,value] of Object.entries(textCommands))actions[name]=()=>editor.commands.insertContent({
         type:'text',text:value,marks:[{type:'textCommand',attrs:{name}}],
@@ -110,7 +122,7 @@ export function createMetadataEditor({className,extensions,openCompletion,formul
     menuOpen=true;
     openCompletion({origin:element,actions,valid:()=>element.isConnected&&editor.state.doc===before,
       anchor:()=>field?.getBoundingClientRect()??editor.view.coordsAtPos(selection.from),focus,
-      literal:()=>field?insertMath('\\backslash'):editor.commands.insertContent({type:'text',text:'\\'}),
+      literal:()=>field?insertFormulaCommand('\\backslash',field):editor.commands.insertContent({type:'text',text:'\\'}),
       dismiss:()=>{menuOpen=false;field?.removeAttribute('data-lineae-command-open');
         field?.dispatchEvent(new Event('lineae-close-math-command'));blur();},
     });

@@ -1,4 +1,5 @@
-import {readGroup} from './table-spans.mjs';
+import {groupEnd} from './source-structure.mjs';
+import {environmentEnd} from './tblr.mjs';
 
 // A grid includes two 6pt tabcolseps per column and one more .4pt rule
 // than columns. TeX's p width describes only the text inside each cell.
@@ -24,8 +25,8 @@ function gridWidths(columns){
 
 export function distributeGridColumns(columns){
   const widths=gridWidths(columns);
-  if(!widths||widths.length<2||widths.every(width=>width>=minGridTextWidth&&width===widths[0]))return null;
-  return gridColumns(widths.fill(sum(widths)/widths.length));
+  if(!widths||widths.length<2||widths.every(width=>width===widths[0]))return null;
+  return gridColumns(widths.fill(sum(widths)/widths.length),1);
 }
 
 // Keep the table width and the proportions of manually adjusted columns.
@@ -49,9 +50,9 @@ export function resizeGridColumns(columns,from,to){
 const alignment={centering:'center',raggedleft:'right',raggedright:'left'};
 const wrappers=[
   {key:'tableGap',prefix:/^\{\s*\\vspace\*\{(\d+(?:\.\d+)?)pt\}\s*/,number:true},
-  {key:'align',prefix:/^\{\s*\\(centering|raggedleft|raggedright)\s+/,paragraph:true},
+  {key:'align',prefix:/^\{\s*\\(centering|raggedleft|raggedright)(?![A-Za-z@])\s*/,paragraph:true},
   {key:'tableOffset',prefix:/^\{\s*\\noindent\s*\\hspace\*\{(\d+(?:\.\d+)?)pt\}/,number:true,paragraph:true},
-  {key:'tableScale',prefix:/^\\scalebox\{(\d+(?:\.\d+)?)\}\{/,number:true,scale:true},
+  {key:'tableScale',prefix:/^\\scalebox\{(\d+(?:\.\d+)?|\.\d+)\}\{/,number:true,scale:true},
   {key:'borderWidth',prefix:/^\{\s*\\setlength\s*\{\\arrayrulewidth\}\s*\{(\d+(?:\.\d+)?pt)\}\s*/},
   {key:'arrayStretch',prefix:/^\{\s*\\renewcommand\s*\{\\arraystretch\}\s*\{(\d+(?:\.\d+)?)\}\s*/,number:true},
   {key:'fontSize',prefix:/^\{\s*\\fontsize\{(\d+(?:\.\d+)?pt)\}\{\d+(?:\.\d+)?pt\}\\selectfont\s+/},
@@ -63,14 +64,14 @@ export function tableStyleParts(source){
   let from=source.length-source.trimStart().length,to=source.trimEnd().length;
   // Source-preserving edits can leave the previous paragraph terminator
   // immediately after a grouped table. It is outside all style layers.
-  if(source[from]==='{')to=source.slice(0,to).replace(/\s*\\par$/,'').length;
+  to=source.slice(0,to).replace(/\s*\\par$/,'').length;
   const attrs={},layers=new Map();
   for(;;){
     const inner=source.slice(from,to);
     const match=wrappers.map(rule=>({rule,match:rule.prefix.exec(inner)})).find(entry=>entry.match);
     if(!match)break;
     const {rule:{key,number,scale,paragraph},match:[prefix,value]}=match;
-    if(Object.hasOwn(attrs,key)||readGroup(inner,scale?prefix.length-1:0)?.end!==inner.length)return null;
+    if(Object.hasOwn(attrs,key)||groupEnd(inner,scale?prefix.length-1:0)!==inner.length)return null;
     const start=from,end=to;
     attrs[key]=key==='align'?alignment[value]:number?Number(value):value;
     from+=prefix.length;
@@ -82,18 +83,34 @@ export function tableStyleParts(source){
     }
     from+=source.slice(from,to).length-source.slice(from,to).trimStart().length;
     to=from+source.slice(from,to).trimEnd().length;
-    layers.set(key,{start,end,from,to});
+    layers.set(key,{start,end,from,to,prefix,value});
   }
   const body=source.slice(from,to);
-  return body.startsWith('\\begin{tabular}')&&body.endsWith('\\end{tabular}')?{from,to,body,attrs,layers}:null;
+  return body.startsWith('\\begin{tabular}')&&environmentEnd(body,0,'tabular')?.end===body.length?{from,to,body,attrs,layers}:null;
 }
 export function writeTableStyle(source,key,value,eol){
   const parts=tableStyleParts(source);
   if(!parts)return null;
   const layer=parts.layers.get(key);
-  const style={[key]:value};
-  return layer?source.slice(0,layer.start)+serializeTableStyle(source.slice(layer.from,layer.to),style,eol)+source.slice(layer.end):
-    serializeTableStyle(source,style,eol);
+  const replace=(from,to,text)=>source.slice(0,from)+text+source.slice(to);
+  const wrap=(from,to)=>replace(from,to,serializeTableStyle(source.slice(from,to),{[key]:value},eol));
+  if(layer){
+    // A local edit keeps the original trivia and an explicit custom baseline.
+    const {start,end,from,to,prefix,value:old}=layer;
+    const command=key==='align'&&Object.keys(alignment).find(name=>alignment[name]===value);
+    if(command)return replace(start,start+prefix.length,prefix.replace(old,command));
+    if(key==='fontSize'&&old.endsWith('pt')&&/^\d+(?:\.\d+)?pt$/.test(value)){
+      const baseline='{'+(parseFloat(old)*1.2).toFixed(1)+'pt}';
+      if(!prefix.includes('}'+baseline))
+        return replace(start,start+prefix.length,prefix.replace(old,value));
+    }
+    return replace(start,end,serializeTableStyle(source.slice(from,to),{[key]:value},eol));
+  }
+  // Scale only the grid. Paragraph alignment and vertical spacing cannot
+  // run inside the horizontal box built by graphicx.
+  const outer=parts.layers.values().next().value;
+  if(key==='tableScale'||!outer)return wrap(parts.from,parts.to);
+  return wrap(outer.start,outer.end);
 }
 
 export function serializeTableStyle(tabular,attrs,eol='\n'){

@@ -28,13 +28,12 @@ test('the native math fixture changes only one denominator letter',()=>{
   assert.equal(after.slice(0,start+from16)+after.slice(start+from16+insert.length),before);
   assert.equal(fixture.rights,'redistributable');
 });
-test('desktop previews run automatically on main, also support opt-in branches and skip Linux',()=>{
+test('only explicit dispatch publishes a two-device preview and skips Linux',()=>{
   const workflow=parse(readFileSync('.github/workflows/macos-release.yml','utf8'));
   assert.equal(workflow.on.workflow_dispatch.inputs.publish_preview.default,false);
   assert.deepEqual(workflow.on.push.branches,['main']);
-  assert.deepEqual(workflow.jobs.preview.needs,['web','build','windows','native']);
-  assert.match(workflow.jobs.preview.if,/inputs\.publish_preview/);
-  assert.match(workflow.jobs.preview.if,/refs\/heads\/main/);
+  assert.deepEqual(workflow.jobs.preview.needs,['web','build','windows','desktop','native']);
+  assert.equal(workflow.jobs.preview.if,"github.event_name == 'workflow_dispatch' && inputs.publish_preview && needs.build.result == 'success'");
   assert.match(workflow.jobs.linux.if,/!\(inputs\.publish_preview/);
   assert.match(workflow.jobs.linux.if,/refs\/heads\/main/);
 });

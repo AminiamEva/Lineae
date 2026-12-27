@@ -1,9 +1,10 @@
+import {packageFormulaBindings,packageFormulaMacros} from './package-formulas.mjs';
 import {sourceStructure} from './source-structure.mjs';
 import {scientificPackageConfiguration} from './packages.mjs';
 import {scientificMathAlphabets} from './math-symbols.mjs';
 import {scientificSourceCommands} from './scientific-symbols.mjs';
 import {verifiedXeAlphabet} from './xe-alphabet-fonts.mjs';
-import {verifiedDerivativeFormula,scientificFormulaProjection} from './package-commands.mjs';
+import {verifiedPhysicsProvider,verifiedDerivativeFormula,scientificFormulaProjection} from './package-commands.mjs';
 import {environmentEnd} from './tblr.mjs';
 
 const standalone = /^(?:(?:align|alignat|flalign|gather|multline|equation|eqnarray)\*?|displaymath)$/;
@@ -62,10 +63,7 @@ export function scientificMathSourceOnly(latex, {engine, environmentDefinitions}
       commands.add(name);
     for (const name of boldMacroUsers(environmentDefinitions.commands, alphabets)) commands.add(name);
     const physics=configuration.providers.find(pkg=>pkg.name==='physics');
-    const derivatives=physics&&packages.size===1&&physics.loads.length===1&&!physics.owner?.opaque&&
-      physics.owner?.scope==='document'&&!physics.diagnostics.length&&!configuration.optionClashes.length&&
-      physics.effectiveOptions?.every(({key,value})=>value===null&&['italicdiff','uprightdiff','arrowdel','trig','notrig','bolddel'].includes(key))&&
-      !/\\(?:let|[egx]?def|renewcommand|DeclareDocumentCommand|RenewDocumentCommand)\b/.test(environmentDefinitions.preamble);
+    const derivatives=physics&&packages.size===1&&verifiedPhysicsProvider(configuration,physics,environmentDefinitions.preamble);
     context = {packages, commands, alphabets, derivatives};
     scientificMathContexts.set(environmentDefinitions, context);
   }
@@ -76,6 +74,7 @@ export function scientificMathSourceOnly(latex, {engine, environmentDefinitions}
   // mathtext and the corpus-owned mathe styles execute macros the frontend
   // cannot prove. Keep every command-bearing formula source-faithful.
   if (context.packages.has('mathtext') || context.packages.has('mathe')) return true;
+  if(inline&&packageFormulaMacros(latex,packageFormulaBindings(environmentDefinitions)))return false;
   if(inline&&context.derivatives&&verifiedDerivativeFormula(latex,environmentDefinitions.commands))return false;
   let numericOnly = false;
   for (const token of sourceStructure(latex)) {

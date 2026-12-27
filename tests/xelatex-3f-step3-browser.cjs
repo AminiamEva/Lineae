@@ -148,11 +148,13 @@ async function verify() {
     const bbm = '% !TEX program = xelatex\n\\documentclass{article}\n\\usepackage{bbm}\n\\begin{document}\n' +
       'Bbm $\\mathbbm{1}$ and $\\mathbbmss{A}$ and $\\mathbbmtt{A}$ and $x+1$.\n\\end{document}\n';
     await load(bbm, 'step3-bbm.tex', 'Bbm ');
-    await page.waitForFunction(() => document.querySelectorAll('.ProseMirror math-field').length === 1);
+    await page.waitForFunction(() => document.querySelectorAll('.ProseMirror math-field').length === 2);
     const bbmState = await snapshot();
     assert.deepEqual(bbmState.content[0].content.filter(node => node.type === 'rawInline')
-      .map(node => node.attrs.source), ['$\\mathbbm{1}$', '$\\mathbbmss{A}$', '$\\mathbbmtt{A}$']);
-    assert.equal(bbmState.content[0].content.find(node => node.type === 'math').attrs.latex, 'x+1');
+      .map(node => node.attrs.source), ['$\\mathbbmss{A}$', '$\\mathbbmtt{A}$']);
+    assert.deepEqual(bbmState.content[0].content.filter(node => node.type === 'math')
+      .map(node => node.attrs.latex), ['\\mathbbm{1}', 'x+1']);
+    assert.equal(await fields.first().evaluate(node=>node.shadowRoot.querySelector('.ML__base').innerText),'𝟙');
     await sourceCheck(bbm);
 
     const twelve = '% !TEX program = xelatex\n\\documentclass[12pt]{article}\n\\usepackage{bbold}\n' +

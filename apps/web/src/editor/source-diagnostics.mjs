@@ -239,7 +239,7 @@ export function collectSourceDiagnostics(source, options = {}) {
   const syntax = scan.diagnostics;
   const support = sourceDiagnostics(source, options).map(entry => ({source:'lineae', ...entry}));
   const unknown = unknownCommandDiagnostics(source, {...options, literals: scan.literals});
-  const tables = tableDiagnostics(source);
+  const tables = tableDiagnostics(source,scan);
   const project = options.project ? projectDiagnostics(source, options.project) : [];
   const seen = new Set();
   const result = [...syntax, ...support, ...unknown, ...tables, ...project].filter(entry => {

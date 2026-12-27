@@ -14,10 +14,11 @@ import {xeMathOptions} from '../typesetting/paragraph-parameters.mjs';
 import {layoutScale} from '../typesetting/layout-geometry.js';
 import {mathArrayRegisters, mathFontDeclaration} from '../typesetting/font-measurement.mjs';
 import {loadLatinModernMath} from '../typesetting/open-type-math-preview.mjs';
+import {packageFormulaBindings,packageFormulaMacros} from '../../latex/package-formulas.mjs';
 import {parseEnvironmentDefinitions} from '../../latex/environment-definitions.mjs';
 import {luaScriptAlphabet, replaceXeAlphabetArgument, replaceXeAlphabetAtom, verifiedXeAlphabet} from '../../latex/xe-alphabet-fonts.mjs';
 import {scientificPackageConfiguration} from '../../latex/packages.mjs';
-import {packageMathMacros,physicsMathMacros,scientificFormulaProjection} from '../../latex/package-commands.mjs';
+import {verifiedPhysicsProvider,packageMathMacros,physicsMathMacros,scientificFormulaProjection} from '../../latex/package-commands.mjs';
 import {commandArguments,commandParameterSlots} from '../../latex/command-signature.mjs';
 import {sourceStructure} from '../../latex/source-structure.mjs';
 import {textPatch} from './source-boundaries.mjs';
@@ -60,24 +61,31 @@ function mathTypesettingProfile(editor, source, engine) {
 }
 
 let macroPreamble = null;
-let macroCache = {};
+let macroCache = {},formulaBindings;
 let physicsOptions=null,siunitx=false;
-function documentMathMacros(preamble,latex) {
+function documentMathMacros(preamble,latex,alphabet) {
   if (preamble!==macroPreamble) readMathMacros(preamble);
-  if(!physicsOptions)return macroCache;
-  const physics=physicsMathMacros(latex,physicsOptions.declared,physicsOptions);
-  return physics?{...macroCache,...physics}:macroCache;
+  const formula=!alphabet
+    ?packageFormulaMacros(latex,formulaBindings):null;
+  const physics=physicsOptions&&physicsMathMacros(latex,physicsOptions.declared,physicsOptions);
+  const numeric=scientificFormulaProjection(latex,{siunitx,physics:physicsOptions,prefixes:formula?.prefixes});
+  const macros=physics||numeric||formula?{...macroCache,...physics,...formula?.macros,...numeric?.macros}:macroCache;
+  return {macros,numeric,scales:formula?.scales};
 }
 function readMathMacros(preamble){
   macroPreamble=preamble;
-  const {commandDeclarations,packages,commands}=parseEnvironmentDefinitions(preamble);
+  const definitions=parseEnvironmentDefinitions(preamble);
+  formulaBindings=packageFormulaBindings(definitions,preamble);
+  const {commandDeclarations,packages,commands}=definitions;
   macroCache=packageMathMacros(packages);
   if(!commands.has('dots')&&!macroCache.dots)
     macroCache.dots={args:0,def:'\\ldots',captureSelection:false};
   siunitx=packages.some(pkg=>pkg.name==='siunitx')&&!commands.has('num');
-  const physics=packages.some(pkg=>pkg.name==='physics')&&
-    scientificPackageConfiguration(preamble).providers.find(pkg=>pkg.name==='physics');
-  physicsOptions=physics?{declared:commands,siunitx:packages.some(pkg=>pkg.name==='siunitx'),
+  const config=packages.some(pkg=>pkg.name==='physics')&&scientificPackageConfiguration(preamble);
+  const physics=config&&config.providers.find(pkg=>pkg.name==='physics');
+  physicsOptions=physics?{declared:commands,
+    groups:config.declarations.length===1&&verifiedPhysicsProvider(config,physics,preamble),
+    siunitx:packages.some(pkg=>pkg.name==='siunitx'),
     italicdiff:physics.effectiveOptions?.some(option=>option.key==='italicdiff')}:null;
   for (const command of commandDeclarations) {
     const {name,body,operator,starred,declaration}=command;
@@ -188,11 +196,12 @@ function containedMathLatex(previous, value, field, options) {
 // unchanged. Recover it only if one source argument reproduces the edit.
 function changedMacroArgument(previous,field,options){
   const calls=[];
-  for(const token of sourceStructure(previous,{groupMath:false})){
+  const projected=options.numeric?.project(previous)??previous;
+  for(const token of sourceStructure(projected,{groupMath:false})){
     if(token.kind!=='command')continue;
     const name=token.value.slice(1),macro=options.macros[name];
     if(!macro?.args)continue;
-    const args=commandArguments(previous.slice(token.index),{name,arity:[String(macro.args)]},{requireEnd:false});
+    const args=commandArguments(projected.slice(token.index),{name,arity:[String(macro.args)]},{requireEnd:false});
     if(args)calls.push({from:token.index,slots:args.slots});
   }
   if(!calls.length)return undefined;
@@ -213,7 +222,8 @@ function changedMacroArgument(previous,field,options){
       const edited=old.slice(0,change.from-start)+change.insert+old.slice(change.to-start);
       const argument=containedMathEdit(slot.value,old,edited,options);
       if(!argument)continue;
-      const latex=previous.slice(0,from+slot.from)+argument.latex+previous.slice(from+slot.to);
+      const editedSource=projected.slice(0,from+slot.from)+argument.latex+projected.slice(from+slot.to);
+      const latex=options.numeric?.restore(editedSource)??editedSource;
       if(normalizeWithScratch(latex,options,format)!==current)continue;
       if(match!==null&&match!==latex)return null;
       match=latex;
@@ -912,7 +922,7 @@ export const MathNode = Node.create({
         }
       }
       let baseMacros={};
-      let numberSource,numberPreamble,numeric;
+      let numberSource,numberPreamble,numberAlphabet,packageOptions;
       let alphabet=null;
       const refreshAlphabet=()=>{
         const preamble=editor.state.doc.attrs.layoutPreamble??'';
@@ -954,9 +964,9 @@ export const MathNode = Node.create({
         appliedColorPreamble=preamble;
         field._setOptions(colorFieldOptions(preamble));
         baseMacros={...field._getOption('macros')};
+        refreshAlphabet();
         const macros=mathOptions().macros;
         if(Object.keys(macros).length)field._setOptions({macros:{...baseMacros,...macros}});
-        refreshAlphabet();
         const registers={...field._getOption('registers')};
         if(usesXe()){
           registers.lineaeXeFractions=1;
@@ -976,13 +986,16 @@ export const MathNode = Node.create({
       if(configuredBeforeMount)configureField();
       function mathOptions() {
         const preamble=editor.state.doc.attrs.layoutPreamble??'';
-        const macros=documentMathMacros(preamble,node.attrs.latex);
-        if(numberSource!==node.attrs.latex||numberPreamble!==preamble){
+        if(numberSource!==node.attrs.latex||numberPreamble!==preamble||numberAlphabet!==alphabet){
+          numberAlphabet=alphabet;
           numberSource=node.attrs.latex;
           numberPreamble=preamble;
-          numeric=siunitx||physicsOptions?scientificFormulaProjection(numberSource,{siunitx,physics:physicsOptions}):null;
+          const previous=packageOptions?.scales;
+          packageOptions=documentMathMacros(preamble,numberSource,alphabet);
+          previous?.forEach((_,key)=>field.style.removeProperty('--lineae-'+key));
+          packageOptions.scales?.forEach((value,key)=>field.style.setProperty('--lineae-'+key,String(value)));
         }
-        return {...(usesXe()?xeMathOptions(preamble):{}),numeric,macros:numeric?{...macros,...numeric.macros}:macros};
+        return {...(usesXe()?xeMathOptions(preamble):{}),...packageOptions};
       }
       function editingOptions() {
         const options=mathOptions();
@@ -1134,6 +1147,19 @@ export const MathNode = Node.create({
             proposed = replaceXeAlphabetArgument(node.attrs.latex, letters, wrapper);
           }
           supported ||= proposed && verifiedXeAlphabet(proposed, preamble);
+          // Adding a term beside a verified glyph run changes its renderer.
+          // Keep the authored run intact and require a reversible projection
+          // for the entire new expression before leaving alphabet mode.
+          if(!supported&&editingOptions().inline){
+            const original=node.attrs.latex;
+            const extended=containedMathLatex(original,value,field,editingOptions());
+            const added=extended?.startsWith(original)?extended.slice(original.length)
+              :extended?.endsWith(original)?extended.slice(0,-original.length):'';
+            if(added&&(/^[+-]/.test(added)||/[+-]$/.test(added))&&packageFormulaMacros(extended,formulaBindings)){
+              proposed=extended;
+              supported=true;
+            }
+          }
           alphabetSource = supported ? proposed : node.attrs.latex;
           const shown = mathFieldSource(alphabetSource, editingOptions());
           if (field.value !== shown) {

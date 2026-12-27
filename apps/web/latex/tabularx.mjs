@@ -1,3 +1,4 @@
+import {parseImageBlock} from './images.mjs';
 import {resizeGridColumns} from './table-styles.mjs';
 import {sourceStructure} from './source-structure.mjs';
 import {group,trivia,clean,environmentEnd,delimiters,importSourceTable,tableShape} from './tblr.mjs';
@@ -1010,7 +1011,7 @@ export function parseColumnTable(source,environment,{allowMultirow=false,trackRo
         bottom=rules.findLast(rule=>rule.boundary===anchor+rowspan&&rule.name!=='lasthline');
       const rowStyle=rowStyles[r]??{};
       const cellAlign=rowStyle.align??spec.align;
-      const css={verticalAlign:({m:'middle',b:'bottom'})[spec.xColumn??spec.type]??'top',...spec.style,
+      const css={verticalAlign:({l:'baseline',c:'baseline',r:'baseline',m:'middle',b:'bottom'})[spec.xColumn??spec.type]??'top',...spec.style,
         ...(rowStyle.fontWeight&&{fontWeight:rowStyle.fontWeight}),
         ...(rowStyle.fontStyle&&{fontStyle:rowStyle.fontStyle}),
         borderTop:top?.css??'0px solid currentColor',borderBottom:bottom?.css??'0px solid currentColor',
@@ -1103,6 +1104,11 @@ export function parseColumnTable(source,environment,{allowMultirow=false,trackRo
         ...(box&&{parts:box.rows.map(part=>({...part,from:raw.from+begin+part.from,to:raw.from+begin+part.to}))}),
         sourceStart:raw.from,sourceEnd,sourceDelimiter:raw.to,spanRange,rowspanRange,
         attrs:{colspan:span,rowspan,align:cellAlign,tblrStyle:css}};
+      if(standard&&!box&&!cell.math&&/^\\includegraphics\b/.test(text.trim())){
+        // Intrinsic-size images have no verified width during table layout.
+        const image=parseImageBlock(text);
+        if(image?.attrs.path&&image.attrs.width)cell.graphic=image;
+      }
       row.push(cell);
       if(rowspan>1)spanning.push({cell,r,anchor});
       for(let i=0;i<span;i++)slots.push(cell);

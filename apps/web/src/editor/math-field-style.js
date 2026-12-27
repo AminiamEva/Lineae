@@ -99,6 +99,24 @@ const commonFieldStyle = `
     border:1px solid currentColor; border-radius:.08em; box-sizing:border-box;
     pointer-events:none; opacity:.55;
   }
+  .lineae-face-rsfs, .lineae-face-rsfs * { font-family:"Lineae Script Ten" !important; }
+  .lineae-face-dutch, .lineae-face-dutch * { font-family:"Lineae Script Round Regular" !important; }
+  .lineae-face-dutch-bold, .lineae-face-dutch-bold * { font-family:"Lineae Script Round Bold" !important; }
+  .lineae-face-dsrom, .lineae-face-dsrom * { font-family:"Lineae Double Struck Roman Ten" !important; }
+  .lineae-scaleobj { font-size:calc(1em * var(--lineae-scaleobj)); }
+  .lineae-scaleto { font-size:calc(1em * var(--lineae-scaleto)); }
+  .lineae-hstretch { display:inline-block; font-size:calc(1em * var(--lineae-hstretch)); transform:scaleY(calc(1 / var(--lineae-hstretch))); }
+  .lineae-vstretch { display:inline-block; transform:scaleY(var(--lineae-vstretch)); }
+  .lineae-stretchto { display:inline-block; transform:scaleY(var(--lineae-stretchto)); }
+  .lineae-phase { position:relative; display:inline-block; padding-inline:.45em .08em; }
+  .lineae-phase::before {
+    content:""; position:absolute; inset:0 0 0 .28em; transform:skewX(-25deg);
+    border-bottom:.05em solid currentColor; border-left:.05em solid currentColor;
+  }
+  .lineae-pmb { text-shadow:.025em 0,.05em 0,.025em -.025em; }
+  .lineae-math-larger { font-size:1.2em; }
+  .lineae-math-smaller { font-size:.9em; }
+  .lineae-math-italic { font-style:italic; }
   .lineae-math-clap .ML__rlap > .ML__inner { transform:translateX(-50%); }
   [data-lineae-script-gap] { margin-right:0 !important; }
   [data-lineae-script-sup] { margin-left:var(--lineae-script-gap) !important; }

@@ -1,4 +1,5 @@
-import {sourceStructure} from './source-structure.mjs';
+import {eolAt} from './eol.mjs';
+import {sourceStructure,staticCommands,documentOpening} from './source-structure.mjs';
 import {group,trivia,clean,environmentEnd} from './tblr.mjs';
 import {captionCommandAt, labelCommandAt} from './caption-model.mjs';
 import {packageConfiguration} from './packages.mjs';
@@ -2726,18 +2727,26 @@ export const IMAGE_SPACING_DEFAULTS = Object.freeze({
 });
 
 export function readImageSpacing(preamble = '') {
-  const value = name => new RegExp('\\\\setlength\\s*\\{\\\\' + name + '\\}\\s*\\{([^}]*)\\}').exec(preamble)?.[1]?.trim()
-    ?? IMAGE_SPACING_DEFAULTS[name];
-  return {textfloatsep:value('textfloatsep'),intextsep:value('intextsep'),floatsep:value('floatsep'),columnsep:value('columnsep')};
+  const values={...IMAGE_SPACING_DEFAULTS};
+  for(const token of staticCommands(preamble)){
+    if(token.value==='\\endinput')break;
+    if(token.value!=='\\setlength')continue;
+    const register=group(preamble,trivia(preamble,token.end));
+    const key=register?.value.trim();
+    if(!key?.startsWith('\\')||!Object.hasOwn(values,key.slice(1)))continue;
+    const value=group(preamble,trivia(preamble,register.end));
+    if(value)values[key.slice(1)]=value.value.trim();
+  }
+  return values;
 }
 
 export function writeImageSpacing(preamble = '', spacing = {}) {
-  const values = {...IMAGE_SPACING_DEFAULTS,...spacing};
-  const lines = Object.entries(values).map(([name,value]) => '\\setlength{\\' + name + '}{' + value + '}');
-  const start = '% lineae:image-spacing:start';
-  const end = '% lineae:image-spacing:end';
-  let text = String(preamble ?? '').replace(new RegExp('\\n?' + start.replace(/[.*+?^${}()|[\]\\]/g,'\\$&') + '[\\s\\S]*?' + end.replace(/[.*+?^${}()|[\]\\]/g,'\\$&') + '\\n?'),'\n');
-  const block = start + '\n' + lines.join('\n') + '\n' + end + '\n';
-  const begin = text.search(/\\begin\{document\}/);
-  return begin < 0 ? text.trimEnd() + '\n' + block : text.slice(0,begin) + block + text.slice(begin);
+  const values = {...readImageSpacing(preamble),...spacing};
+  const lines = Object.keys(IMAGE_SPACING_DEFAULTS).map(name => '\\setlength{\\' + name + '}{' + values[name] + '}');
+  const text=preamble.replace(/^% lineae:image-spacing:start(?:\r\n?|\n)[\s\S]*?^% lineae:image-spacing:end(?:\r\n?|\n|$)/m,'');
+  const at=documentOpening(text);
+  const eol=eolAt(text,at<0?text.length:at);
+  const before=at<0?text:text.slice(0,at);
+  const block=['% lineae:image-spacing:start',...lines,'% lineae:image-spacing:end',''].join(eol);
+  return before+(before&&!/[\r\n]$/.test(before)?eol:'')+block+(at<0?'':text.slice(at));
 }

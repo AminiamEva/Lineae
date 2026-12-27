@@ -39,20 +39,31 @@ export function headingAt(source,index=0,base=null,documentClass=null) {
   if(String(documentClass??'').trim().toLowerCase()==='memoir')names.push('book');
   if(!match || !names.includes(match[1]))return null;
   let cursor=skipTrivia(source,command.lastIndex),short;
+  let star=match[2],beforeStar='',beforeShort='';
+  let start=command.lastIndex;
+  if(!star && source[cursor]==='*'){
+    beforeStar=source.slice(start,cursor);
+    star='*';start=cursor+1;cursor=skipTrivia(source,start);
+  }
   if(source[cursor]==='[') {
     const optional=argument(source,cursor,'[',']');
     if(!optional)return null;
+    beforeShort=source.slice(start,cursor);start=optional.end;
     short=optional.value;cursor=skipTrivia(source,optional.end);
   }
   const title=argument(source,cursor);
   if(!title)return null;
   let end=title.end,label,labelSource;
-  const labelled=referenceAt(source,skipTrivia(source,end));
+  const next=skipTrivia(source,end);
+  const gap=source.slice(end,next).replace(/%[^\r\n]*(?:\r\n?|\n)/g,'');
+  const labelled=/(?:\r\n|\r(?!\n)|\n)[ \t]*[\r\n]/.test(gap)?null:referenceAt(source,next);
   if(labelled?.kind==='label'){
     label=labelled.key;labelSource=source.slice(end,labelled.end);end=labelled.end;
     if(labelSource==='\\label{'+label+'}')labelSource=undefined;
   }
-  return {name:match[1],star:match[2],short,title:title.value,titleFrom:cursor+1,label,labelSource,end};
+  const beforeTitle=source.slice(start,cursor);
+  const trivia=beforeStar||beforeShort||beforeTitle ? {beforeStar,beforeShort,beforeTitle} : null;
+  return {name:match[1],star,trivia,short,title:title.value,titleFrom:cursor+1,label,labelSource,end};
 }
 
 export function xeHeadingStyles(source, headings, metrics) {
@@ -60,11 +71,11 @@ export function xeHeadingStyles(source, headings, metrics) {
   const providers=declarations.filter(record=>['titlesec','sectsty','titleps'].includes(record.name));
   if(!providers.length)return null;
   const styles={}, diagnostics=[];
-  const namedSizes={normalsize:'normal',large:'large',Large:'Large',LARGE:'LARGE',huge:'huge',Huge:'Huge',small:'small'};
+  const namedSizes={normalsize:'normal',large:'large',Large:'Large',LARGE:'LARGE',huge:'huge',Huge:'Huge',small:'small',tiny:'tiny',scriptsize:'scriptsize',footnotesize:'footnotesize'};
   const format=(style,code)=>{
-    const commands=code.match(/\\[A-Za-z]+/g)??[];
-    for(const command of commands.map(c=>c.slice(1))){
-      if(namedSizes[command]){
+    for(const token of staticCommands(code)){
+      const command=token.value.slice(1);
+      if(Object.hasOwn(namedSizes,command)){
         const name=namedSizes[command];
         style.size=metrics[name];
         style.baseline=metrics[name==='normal'?'baseline':name+'Baseline']??metrics.baseline;
@@ -118,12 +129,14 @@ export function xeHeadingStyles(source, headings, metrics) {
     styles[name]=style;
   }
   const read=(at,open='{',close='}')=>argument(source,skipTrivia(source,at),open,close);
-  const text=group=>group?.value.replace(/%[^\r\n]*/g,'').trim()??'';
+  const text=group=>group?.value.replace(/\\[\s\S]|%[^\r\n]*(?:(?:\r\n?|\n)[ \t]*)?/g,
+    token=>token.startsWith('%')?'':token).trim()??'';
   // shortcut: nominal title glue only, carry stretch and shrink when page glue is resolved.
-  const spacing=group=>text(group).replace(/^\*\s*([+-]?[\d.]+)$/,'$1ex');
+  const spacing=group=>text(group).replace(/^\*\s*([+-]?(?:\d+\.?\d*|\.\d+))$/,'$1ex');
   const labels=['section','subsection','subsubsection'];
   for(const token of staticCommands(source)){
     const command=token.value.slice(1);
+    if(command==='endinput')break;
     if(sectsty&&token.index>=sectsty.to&&(command==='allsectionsfont'||command.endsWith('font')&&Object.hasOwn(styles,command.slice(0,-4)))){
       const names=command==='allsectionsfont'?Object.keys(styles):[command.slice(0,-4)];
       const code=text(read(token.end));
@@ -133,12 +146,13 @@ export function xeHeadingStyles(source, headings, metrics) {
       const label=read(token.end);
       if(!label)continue;
       for(const name of labels){
-        if(styles[name].customLabel)continue;
+        if(!styles[name]||styles[name].customLabel)continue;
         styles[name].label=text(label).replace(/\\thetitle\b/g,'\\the'+name);
       }
     }
     if(!titlesec||token.index<titlesec.to||!['titleformat','titlespacing'].includes(command))continue;
-    const star=source[token.end]==='*',target=read(token.end+Number(star));
+    const at=skipTrivia(source,token.end);
+    const star=source[at]==='*',target=read(at+Number(star));
     const name=/^\\([A-Za-z]+)$/.exec(text(target))?.[1];
     if(!Object.hasOwn(styles,name)){
       diagnostics.push('Unresolved heading selector '+text(target));
@@ -151,7 +165,9 @@ export function xeHeadingStyles(source, headings, metrics) {
       Object.assign(style,{left:text(left),before:spacing(before),after:spacing(after),afterIndent:!star,
         right:text(read(after.end,'[',']')), explicitSpacing:true});
     }else if(star){
-      format(style,text(read(target.end)));
+      const settings=read(target.end);
+      if(!settings){diagnostics.push('Incomplete titleformat for '+name);continue;}
+      format(style,text(settings));
     }else{
       const shape=read(target.end,'[',']');
       const settings=read(shape?.end??target.end), label=settings&&read(settings.end);

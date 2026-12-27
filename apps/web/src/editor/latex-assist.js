@@ -1,7 +1,7 @@
 import {applicationCompletionOptions} from './application-commands.js';
 import { Prec, StateEffect, StateField } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
-import {definitionEnd, groupEnd, literalArgumentEnd, literalEnvironmentClose, skipTrivia} from '../../latex/source-structure.mjs';
+import {inlineListingAt,definitionEnd, groupEnd, literalArgumentEnd, literalEnvironmentClose, skipTrivia} from '../../latex/source-structure.mjs';
 import { autocompletion, completionKeymap, acceptCompletion, snippetCompletion, snippet,
   nextSnippetField, prevSnippetField, closeBrackets, closeBracketsKeymap, startCompletion } from '@codemirror/autocomplete';
 import { indentMore, indentLess, isolateHistory, invertedEffects } from '@codemirror/commands';
@@ -151,6 +151,14 @@ function tokenSpans(text) {
       spans.push({from, to});
       continue;
     }
+    if (/^\\(?:lstinline|mintinline|mint)$/.test(value)) {
+      const listing = inlineListingAt(text,from);
+      if (listing) {
+        pattern.lastIndex = listing.end;
+        spans.push({from,to:listing.end});
+        continue;
+      }
+    }
     if (match[3]) {
       let end = to;
       while (end < text.length && text[end] !== match[3] && text[end] !== '\n' && text[end] !== '\r') end++;
@@ -236,6 +244,14 @@ function scanLatexBody(text, resume = null) {
   while ((match = pattern.exec(text))) {
     const value = match[0], from = match.index, to = from + value.length;
     if (value[0] === '%') continue;
+    if (/^\\(?:lstinline|mintinline|mint)$/.test(value)) {
+      const listing = inlineListingAt(text,from);
+      if (listing) {
+        pattern.lastIndex = listing.end;
+        literals.push({from,to:listing.end});
+        continue;
+      }
+    }
     if (match[3]) {
       let end = to;
       while (end < text.length && text[end] !== match[3] && text[end] !== '\n' && text[end] !== '\r') end++;

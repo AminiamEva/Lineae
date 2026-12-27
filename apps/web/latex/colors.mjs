@@ -28,14 +28,18 @@ export function xcolorBaseName(hex) {
   return Object.keys(xcolorBaseColors).find(name => xcolorBaseColors[name].toLowerCase() === value) ?? null;
 }
 
+function colorValue(spec){
+  return spec.replace(/\\[\s\S]|%[^\r\n]*(?:(?:\r\n?|\n)[ \t]*)?/g,s=>s.startsWith('%')?'':s).trim();
+}
+
 export function numericColor(model,spec){
-  const value=spec.trim();
+  const value=colorValue(spec);
   if(model==='HTML')return /^[\da-f]{6}$/i.test(value)
     ?['rgb',...value.match(/../g).map(part=>parseInt(part,16)/255)]:null;
   const size={rgb:3,RGB:3,gray:1,Gray:1,cmy:3,cmyk:4}[model];
   if(!size)return null;
   const parts=value.split(',').map(part=>part.trim());
-  if(parts.length!==size||parts.some(part=>!/^\d*\.?\d+$/.test(part)))return null;
+  if(parts.length!==size||parts.some(part=>!/^\+?(?:\d+\.?\d*|\.\d+)$/.test(part)))return null;
   const scale=model==='RGB'?255:model==='Gray'?15:1;
   const channels=parts.map(part=>Number(part)/scale);
   return channels.every(channel=>channel<=1)?[model.toLowerCase(),...channels]:null;
@@ -76,7 +80,9 @@ export function texColor(spec,context,model=null){
   if(!context)return null;
   if(model==='named')return context.named?.get(spec.trim())??context.names.get(spec.trim())??null;
   if(model)return context.xcolor||['rgb','gray','cmyk'].includes(model)?numericColor(model,spec):null;
-  const [base,...mix]=spec.trim().split('!').map(part=>part.trim());
+  const expression=colorValue(spec);
+  const minus=context.xcolor?/^-*/.exec(expression)[0].length:0;
+  const [base,...mix]=expression.slice(minus).split('!').map(part=>part.trim());
   const lookup=name=>name==='.'?context.current:context.names.get(name);
   let color=lookup(base);
   if(!color||mix.length&&!context.xcolor)return null;
@@ -89,6 +95,10 @@ export function texColor(spec,context,model=null){
     const model=color[0]==='gray'?other[0]:color[0],fraction=weight/100;
     const second=convert(other,model);
     color=[model,...convert(color,model).map((value,i)=>Math.round((value*fraction+second[i]*(1-fraction))*65536)/65536)];
+  }
+  if(minus%2){
+    const model=color[0]==='cmyk'?'rgb':color[0];
+    return [model,...convert(color,model).map(v=>1-v)];
   }
   return color;
 }
@@ -115,6 +125,7 @@ export function colorContext(preamble,packages=[]){
   if(!xcolor&&!legacy&&!pdfrender&&!colortbl&&!frameColors)return null;
   const options=new Set();
   for(const token of staticCommands(preamble)){
+    if(token.value==='\\endinput')break;
     if(token.value!=='\\PassOptionsToPackage')continue;
     const list=group(preamble,trivia(preamble,token.index+token.value.length));
     const target=list&&group(preamble,trivia(preamble,list.end));
@@ -140,6 +151,12 @@ export function colorContext(preamble,packages=[]){
     }
   }
   for(const token of staticCommands(preamble,{definitions:context.xxcolor})){
+    if(token.value==='\\endinput')break;
+    if(token.value==='\\color'){
+      const command=inlineColorCommand(preamble.slice(token.index));
+      const current=command&&texColor(command.spec,context,command.model);
+      if(current){context.current=current;context.explicit=true;}
+    }
     if(context.xxcolor&&token.value==='\\newcolormixin'){
       const at=trivia(preamble,token.index+token.value.length);
       const name=group(preamble,at)?.value??/^\\[A-Za-z]+/.exec(preamble.slice(at))?.[0];
@@ -173,10 +190,22 @@ function colorDefinitionAt(source,context){
   const head=/^\\(definecolor|colorlet)(?![A-Za-z])/.exec(source);
   if(!head||!context||head[1]==='colorlet'&&!context.xcolor)return null;
   const name=group(source,trivia(source,head[0].length));
-  const spec=name&&group(source,trivia(source,name.end));
-  const body=spec&&head[1]==='definecolor'&&group(source,trivia(source,spec.end));
-  const color=spec&&(head[1]==='colorlet'?texColor(spec.value,context):body&&texColor(body.value,context,spec.value));
-  return color&&/^[\w-]+$/.test(name.value)?{name:name.value,color,end:body?.end??spec.end}:null;
+  if(!name||!/^[\w.-]+$/.test(name.value))return null;
+  let start=trivia(source,name.end),target=null;
+  if(head[1]==='colorlet'&&source[start]==='['){
+    const model=group(source,start,'[',']');
+    if(!model)return null;
+    target=model.value.trim().toLowerCase();
+    if(target&&!['gray','rgb','cmy','cmyk'].includes(target))return null;
+    start=trivia(source,model.end);
+  }
+  const spec=group(source,start);
+  if(!spec)return null;
+  const body=head[1]==='definecolor'&&group(source,trivia(source,spec.end));
+  let color=head[1]==='colorlet'?texColor(spec.value,context):body&&texColor(body.value,context,spec.value);
+  if(!color)return null;
+  if(target)color=[target,...convert(color,target)];
+  return {name:name.value,color,end:body?.end??spec.end};
 }
 
 export function inlineColorCommand(source){
@@ -214,6 +243,7 @@ export function bodyColorContext(source,colors){
   if(!colors)return colors;
   let context=colors;
   for(const token of staticCommands(source,{definitions:context.xxcolor})){
+    if(token.value==='\\endinput')break;
     if(token.value==='\\definecolor'||token.value==='\\colorlet'){
       const definition=colorDefinitionAt(source.slice(token.index),context);
       if(definition)context={...context,names:new Map(context.names).set(definition.name,definition.color)};
@@ -245,8 +275,16 @@ export function bodyColorContext(source,colors){
 
 export function rowColorsAt(source,context){
   if(!context?.table)return null;
-  const command=/^\s*\\rowcolors(?![A-Za-z])\*?/.exec(source);
-  const first=command&&group(source,trivia(source,command[0].length));
+  const command=/^\s*\\rowcolors(?![A-Za-z])/.exec(source);
+  if(!command)return null;
+  let at=trivia(source,command[0].length);
+  if(source[at]==='*')at=trivia(source,at+1);
+  if(source[at]==='['){
+    const extra=group(source,at,'[',']');
+    if(!extra||colorValue(extra.value))return null;
+    at=trivia(source,extra.end);
+  }
+  const first=group(source,at);
   const odd=first&&group(source,trivia(source,first.end));
   const even=odd&&group(source,trivia(source,odd.end));
   if(!even||!/^\s*\d+\s*$/.test(first.value))return null;

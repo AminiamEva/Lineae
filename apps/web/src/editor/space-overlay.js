@@ -360,6 +360,9 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
 
   function drawMarks() {
     marksFrame=0;
+    // Source temporarily hides the entire paper. Its last measured marks
+    // still belong to this DOM and must be present on the first visible frame.
+    if(page.hidden)return;
     const hybrid=document.body.classList.contains('native-tex-hybrid');
     if(hybrid&&!document.body.classList.contains('native-tex-rich-edit')){
       marksOverlay.style.display='none';
@@ -726,8 +729,14 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
   observer.observe(editor.view.dom);
   // The browser can change the editable DOM during composition before a
   // ProseMirror transaction is emitted. Refresh the visual layer in either case.
+  // Focus and caret ownership change on every mode switch, but neither
+  // changes glyph geometry. Only a layout-affecting class invalidates it.
+  const layoutClasses=value=>(value??'').split(/\s+/).filter(name=>
+    name&&name!=='ProseMirror-focused'&&name!=='has-document-caret'&&name!=='ProseMirror-hideselection').join(' ');
   const contentObserver=new MutationObserver(records=>{
-    for(const {target} of records){
+    for(const {target,attributeName,oldValue} of records){
+      if(target===editor.view.dom&&attributeName==='class'&&layoutClasses(oldValue)===layoutClasses(target.className))continue;
+      if(target===page&&(attributeName==='hidden'||attributeName==='data-caret-motion'))continue;
       const element=target.nodeType===Node.ELEMENT_NODE?target:target.parentElement;
       const block=element?.closest('p,h1,h2,h3,pre');
       if(block)measured.delete(block);
@@ -735,7 +744,7 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
     }
     scheduleLayout();
   });
-  contentObserver.observe(paper,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['style','class','data-indent-level','data-align','data-tex-align']});
+  contentObserver.observe(paper,{subtree:true,childList:true,characterData:true,attributes:true,attributeOldValue:true,attributeFilter:['style','class','data-indent-level','data-align','data-tex-align']});
   contentObserver.observe(page,{attributes:true,attributeFilter:['style','hidden','data-caret-motion'],childList:true});
   editor.on('destroy',()=>{
     listeners.abort();

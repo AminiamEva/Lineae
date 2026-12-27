@@ -262,7 +262,9 @@ surface.
   (class-aware for chaptered classes), with `command` retained when imported
   (e.g. `\chapter`, `\paragraph`). Heading numbering, short title and labels
   are editable via the context menu/ribbon; heading labels are stored on the
-  heading.
+  heading. Editing a long title preserves an explicit empty short title and
+  comments surrounding its arguments. A label after a blank paragraph
+  belongs to the following source.
 - Lists: bullet list / ordered list. Ordered styles: decimal,
   decimal-parens, lower-alpha, upper-alpha, lower-roman, upper-roman,
   cjk-heavenly-stem, and custom marker values; `start` is preserved.
@@ -297,6 +299,10 @@ surface.
   later uniform margin replaces earlier side-specific values in both engines.
   Literal page length assignments after the final geometry setup determine the
   text dimensions and the position of body and footer relative to the header.
+  With literal `geometry` options, calculate the type area in layout
+  coordinates, reserve binding and marginal notes, then place it on the
+  physical sheet. A column setting supplied by the package takes precedence
+  over the class option. Changing it edits that setting in place.
   For `fullpage`, resolve class flags, forwarded options before the first
   load and explicit flags in order. The inspector and the page share the
   same text rectangle for stock classes, including the space reserved for
@@ -317,7 +323,12 @@ surface.
   Figure, subfigure and table caption source text is searched with the body;
   navigating to a caption scrolls to it and, on an explicit next/previous,
   focuses and selects the caption text. Replace updates the caption attribute
-  and keeps the caption source-backed.
+  and keeps the caption source-backed. Replacement inserts literal text,
+  with regular expression substitutions evaluated in the original paragraph
+  or caption. Wildcards cannot remove inline objects. Composition keys must
+  not trigger replacement, navigation or dismissal.
+- Project search reveals a hit only while its result is current and the active
+  file and draft still match the search snapshot.
 - Source mode is a separate editor; switching body/source/split preserves the
   authored source and resets rich-text history only where the architecture
   states it does.
@@ -391,7 +402,23 @@ on one continuous line-breaking path. The editable object follows the paragraph
 in Document. Editing either side or a table cell keeps the float at its authored
 source position. A forced placement [H] or a paragraph boundary keeps blocks separate.
 
+A standalone `\includegraphics` with a known width can occupy a tabular cell,
+including inside a booktabs float. Its baseline follows the row and it has
+no outer figure margins. Intrinsic-size or unsupported cells retain the
+source fallback. In single-column ctexart with adjacent movable figures
+and tables the float planner keeps the measured heading and display skips.
+The standard amsthm heading contributes flexible space to its first line.
+Equation tags stay upright in italic text. In the measured Lua CJK profile,
+ties retain shrinkable interword glue and the final ideograph carries the
+LuaTeX-ja widow penalty. The mixed article in report-pagination-browser
+therefore places its table on page 2 in Lua and page 3 in Xe.
+
 ### 5.1 Creation and structure
+
+- Repeated column groups carry their separators and insertion material into
+  each copy. An editable row must fit the declared grid, including empty
+  positions occupied by a multirow from an earlier row. Ambiguous spans
+  retain their source.
 
 - Insert default table: 2×2, no header row, via ribbon `table`, command menu
   `table`, `Mod+Shift+6` (`editor.insertTable`), or `insertTable` command.
@@ -404,7 +431,9 @@ source position. A forced placement [H] or a paragraph boundary keeps blocks sep
   `p{…pt}` widths that share the text column, keeping each column’s
   current `l`/`c`/`r` alignment. Drawing a table uses the dragged size.
   Dragging a divider or corner reserves space for a full-width character
-  where the page allows it.
+  where the page allows it. Distributing existing narrow columns must keep
+  their combined width. Scaling a grid keeps paragraph alignment outside
+  the box and leaves any following paragraph break in place.
 - In standard grids and default tables, Tab in the last cell adds a row
   and enters its first cell. Native editing requires a verified last cell
   and a safe source patch. Fit-page and grid column edits redistribute the
@@ -801,6 +830,16 @@ Controls:
   fixed bold accents/delimiters and compound replacements resolve only from
   real definitions. Option and preamble spans (including first-load semantics,
   `mathalfa` forwarding and option clashes) remain byte-identical.
+- For the [scientific formula cases](../tests/fixtures/package-formulas.mjs),
+  both engine profiles support inline editing under the declared providers.
+  Open a formula, edit a literal argument or add a term, undo, redo, switch
+  to Source, save and reopen. Keep command names, option groups and stars
+  byte-identical. In an included chapter, replacing G in
+  `\faktor[\mathrm]{G}{H}` must change only G in that file, preserving CRLF
+  and the grouped root load. Exact registered alphabet runs take precedence
+  over substitute glyphs. New additive terms may use the mixed formula
+  preview. Font substitutes and scaled symbols require compiled proof for
+  final positioning. Unknown providers and unsafe expansions stay isolated.
 - Scientific commands that are only source-faithful, including audited symbols
   from `stmaryrd` option closures, `mathabx`, `MnSymbol`, `yhmath`, `cmll`,
   `esint`, `latexsym`, `wasysym`, `braket`, `colonequals`, `mleftright`,
@@ -811,7 +850,11 @@ Controls:
   The verified inline subset of `physics` derivatives retains the authored
   command with its argument groups and optional order. Edit a numerator in
   `\pdv[2]{f}{x}`, undo, redo and append a term. Both engines must keep
-  the original macro. Other package commands in the same formula, unresolved
+  the original macro. In a document with physics as the sole scientific
+  provider, edit the v in `\norm{v}+\braket{a}{b}` alone and after a derivative
+  such as `\dv{x^2}{x}`. Keep both groups of the inner product, the power
+  and the authored commands across history and save. A starred norm, a
+  one-argument inner product, other unverified commands, unresolved
   providers and conflicting options retain the Xe source fallback.
   `physics` option states, `siunitx` v2/v3 and removed/unknown option
   diagnostics, cross-package conflicts and load order are reported rather than
@@ -826,8 +869,8 @@ Controls:
   `autobreak` stay Raw; executable or diagnostic packages such as `mathtext`,
   `mathe` and `pbsifont` retain their executable semantics as source-faithful
   Raw. Unsupported scientific formulas keep their own bytes and do not block
-  editing of neighboring formulas. The 3F definition-aware path is XeLaTeX
-  specific; other engines retain their legacy path.
+  editing of neighboring formulas. XeLaTeX retains the additional 3F
+  definition and font checks for its registered alphabet runs.
 
 ### 7.5 Editable formula layout
 
@@ -856,7 +899,9 @@ Controls:
 - `label` inserts/edits `\label{...}`; heading labels edit the heading label
   rather than inserting a separate label node. `ref`, `refs`, `eqref` insert
   cross-reference nodes with a label picker from project labels. Equation
-  labels use the formula label flow.
+  labels use the formula label flow. Renaming must verify that the indexed
+  key still occupies its source range. A comma in a single label key is
+  literal. Preserve each citation’s notes when editing repeated citations.
 - `footnote` inserts a footnote node with editable text; source editing keeps
   `\footnote{...}` local.
 - `cite` opens the citation library/manager; `cite` commands and bibliography
@@ -868,15 +913,38 @@ Controls:
 - In chaptered classes (report/book and equivalents) the standard
   `thebibliography` environment begins on a new sheet like `\chapter*`. Article
   classes keep it in flow. Its entries stay editable and source-backed.
-- With the default `csquotes` style in a document without a language package,
+  In ctexart the localized unnumbered heading travels with the first entry.
+- Modules → Bibliography lists literal top-level `thebibliography` entries
+  and preamble `filecontents` or `filecontents*` .bib files alongside
+  external databases. Edit a key, optional label or entry body, or use the
+  BibTeX field editor for an embedded database. Saving patches that range
+  in the owning TeX draft with normal undo. Renaming a key leaves existing
+  citations unchanged.
+- With the default `csquotes` style and either no language package or only
+  `babel` with the `english` option,
   a literal ASCII word in `\enquote` or `\enquote*` keeps its authored command
   in Source and renders with the corresponding marks, including within lists.
+  A nested literal quote may end with a period, question mark or exclamation
+  point. Double-click the outer call and change the text, including the inner
+  command. Undo, redo, save and reopen with both command spellings intact.
+- With English as the main language, `\textenglish` accepts a short hyphenated
+  phrase with final punctuation after `\setmainlanguage{english}` or
+  `\setdefaultlanguage{english}`. A standalone English Babel switch followed
+  directly by `\foreignlanguage{english}{…}` offers **Edit Contents** for
+  the scoped text. The switch remains in the source.
+- Double-click a numeric `\EUR` amount or a `\ding` check or cross (51, 52,
+  55, 56) to edit its argument. Preserve the option order and nearby `\euro`.
+  The symbols use Unicode previews. The embedded font in the PDF controls
+  the printed glyph.
 - `toc`/`tableofcontents` inserts or removes the contents marker/command.
 - `Outline` shows the document outline panel; heading navigation is read-only
   with respect to source.
 - Index/acronym/glossary commands are recognized by the parser and remain
   editable/raw according to their adapters; they must not be silently converted
-  into plain text.
+  into plain text. Respect first-use state, comment boundaries and the active
+  document range. Unsupported filters must not reset or index every term.
+- Theorem title edits target a single complete environment. Preserve source
+  comments and keep unsafe titles available through Source.
 - `\input`/`\include` open a project include request; `importconfig`/
   `exportconfig` open the settings import/export file inputs.
 
@@ -915,6 +983,21 @@ Controls:
   a separator, typing in the lower paragraph must preserve the upper
   paragraph and the separator. The displayed result never replaces the
   source in clipboard HTML. Native proof remains authoritative.
+- In the [extension cases](PACKAGE_CHALLENGES.md#editable-previews-for-49-extension-cases),
+  right-click a recognized preview and choose **Edit Contents**. Edit a
+  repeated label in an included chapter. Reject delimiters that would
+  change its structure, preserve the other labels and all surrounding
+  bytes, and support undo, redo, save and split-view selection in that
+  chapter. **Edit Command Arguments** remains separate for opening
+  options. A page hook followed by text keeps its preview after editing
+  even when the restored command is an inline atom. Missing project
+  inputs keep their source. A matching CSV attachment updates the
+  selected columns or database row count without touching the source.
+- In the [box and caption examples](PACKAGE_CHALLENGES.md#additional-box-caption-and-text-examples),
+  change the second box in a run, a caption or subcaption, and a dashed
+  rule width. Keep the reference width separate from the printed text.
+  A field edit must refresh the same preview and round-trip through
+  history and disk without rewriting its siblings.
 - Without the PDF or SVG attachment, keep the invocation visible. With a
   two-page PDF attached, change the selected page and undo. The image
   must follow the selected page, even after a slow older render completes.
@@ -1055,7 +1138,9 @@ Controls:
 - Metadata title/author/date use the bounded metadata editor outside body
   pagination (`\maketitle` remains a layout command); empty/hidden metadata
   state does not rewrite body source, and edits patch only the metadata
-  declaration. An AMS preamble's optional short title or author stays intact
+  declaration. A dynamic date in the title or author is an inline field.
+  Editing the adjacent text, undoing, redoing and saving must retain the
+  original date command. An AMS preamble's optional short title or author stays intact
   when the editor displays or changes the corresponding full field. In a stock
   article, literal title, author and date declarations at
   the start of the body can be edited in place when they immediately precede
@@ -1066,6 +1151,9 @@ Controls:
 
 ## 9. Code blocks and listings
 
+- A comma inside a string or nested argument does not advance the enclosing
+  parameter hint. Pairing respects strings and comments. An existing call's
+  parentheses survive completion even when separated by horizontal space.
 - Code block editing uses the same text transactions and history as prose, but
   text input rules are adapted:
   - When `editing.codeBlockAssistance` is **on** (default): auto-pair
@@ -1344,13 +1432,16 @@ flyout. Toolbar auto-hide is controlled by interface settings.
 
 ### 10.2 Document command menu
 
-Typing `\` in prose opens the command menu; it offers structure/math/inline
-commands (labels/refs/citations/footnote, headings, list, table, math
-templates, environments, theorem kinds, image/TikZ, code, etc.). Choosing a
-command inserts at the caret or replaces the selection through the same
-`structureCommands`/action registry; it does not create a second document
-model. MathLive's `\` palette offers math command completion and snippets
-(`\frac`, `\sqrt`, `\sum`, `\int`, ...).
+Typing `\` in prose opens text and structure commands such as `\footnote`,
+`\quad`, `\qquad`, headings, citations and tables. Typing a second backslash
+with an empty filter inserts a literal backslash (`\textbackslash{}`).
+Use `$` for inline math or `$$` for display math before requesting a math
+template. MathLive's backslash menu offers commands such as `\frac` and
+`\sqrt`, as well as spacing commands shared with prose.
+
+Choosing a footnote focuses an input at the bottom of the current page.
+Enter or blur commits nonempty plain text as one escaped footnote. Escape
+cancels the draft. Enter and Escape return focus to the document.
 
 ---
 
@@ -1399,7 +1490,10 @@ model. MathLive's `\` palette offers math command completion and snippets
 Bindings are in `apps/web/config.yaml`, compiled by `keybindings.mjs`.
 `mod` = Command on macOS, Control on Windows. A two-part shortcut is written
 as `first second`; the first stroke can stay held or be released within
-`chordTimeoutMs` (1500 ms). Settings displays the platform keys and records
+`chordTimeoutMs` (1500 ms). Auto-repeat cannot complete a chord. Changing
+focus or starting an IME composition cancels the pending prefix. A bound
+symbol may be entered with the Shift key required by its keyboard layout.
+Settings displays the platform keys and records
 shortcuts directly. The settings sidebar navigates between expanded sections,
 and the footer actions stay visible while the content scrolls. Conflicting
 bindings and chord prefixes in the same scope
@@ -1470,6 +1564,9 @@ resized. Problems stay hidden in Document mode.
 High-confidence unknown commands and environments are reported only when the
 document class and every loaded package are fully known. Commands inside
 definition bodies, and documents that switch on expl3 syntax, stay silent.
+Compiled diagnostics keep file and line information local to each message.
+Nested tables and matrices are checked separately. Examples in verbatim
+source do not create grid errors.
 Extra table cells and inconsistent matrix rows are reported when the column
 specification can be parsed. Unmodified diagnostic regions are reused after a
 local edit. A full source replacement still matches a full rescan, including
@@ -1488,6 +1585,16 @@ active.
 ---
 
 ## 13. History, undo/redo and source mode
+
+- Indent on save leaves captured verbatim bytes, embedded project files and
+  drafts after the document end unchanged. If dynamic capture rules make
+  indentation uncertain, keep the original source.
+- The CTeX toggle edits the active preamble. Keep other packages, comments
+  and the local line ending. Insert the declaration before the document body
+  even when the class and body share a physical line.
+
+- Returning from unchanged Source preserves the paper scroll position and
+  existing formatting marks. Text and geometry changes still invalidate them.
 
 - Body edits use the Tiptap/ProseMirror history; image resize, list indent,
   typed ligatures, code edits and label/attr-only edits explicitly close a
@@ -1610,11 +1717,11 @@ Useful existing suites (run with the working tree's Node/Playwright/TeX setup):
   XeLaTeX PDF where available and is not a full TeX line-breaking engine.
 - 3F unverified scientific formulas and display environments remain Raw
   source, and executable/diagnostic packages (`mathtext`, `mathe`, `pbsifont`)
-  retain source-faithful semantics; only verified alphabets/webfonts and
-  verified numeric `\num` projections are editable formula content.
+  retain source-faithful semantics. The tested formula subset above also
+  supports inline editing alongside alphabet and numeric projections.
 - MathLive is not a complete TeX math parser. Commands without a verified
-  font/parse contract remain Raw; standalone scientific symbols from the 3F
-  audit are source-preserved but not painted in MathLive.
+  font or preview contract retain their source. The 3F command inventory
+  extends beyond the symbols verified in MathLive.
 - `mathenv` `eqnarray` currently becomes a math block rather than preserving
   mdwtab column templates; Hefferon display/tape/grammar/derivation and
   owner-verified theorem/documentation/example environments remain Raw.

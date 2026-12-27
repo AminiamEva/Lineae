@@ -728,6 +728,12 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       showTextCommands?.(input);
       return true;
     }
+    if(draftInput?.kind==='formula'&&action.insert==='\\'&&!action.paste){
+      const draft=draftInput;
+      showTextCommands?.(input,{insertTemplate:insert=>draftInput===draft&&
+        commitDraftInput({insert,started:performance.now()},nativeDocument.surface)});
+      return true;
+    }
     if(draftInput)return commitDraftInput(action,surface);
     if(!surface.caret)return false;
     if(!current()||!observation)return false;

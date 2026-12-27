@@ -24,7 +24,7 @@ const textSymbols = {
   textlangle: '⟨', textrangle: '⟩', guillemotleft: '«', guillemotright: '»',
   S: '§', P: '¶',
 };
-const simpleCommands = { space: ' ', LaTeX: 'LaTeX', TeX: 'TeX', copyright: '©', ldots: '…', dots: '…' };
+const simpleCommands = { quad: '\u2003', qquad: '\u2003\u2003', space: ' ', LaTeX: 'LaTeX', TeX: 'TeX', copyright: '©', ldots: '…', dots: '…' };
 export const textCommands = Object.freeze({ ...textSymbols, ...simpleCommands });
 export const escapeText = text => text.replace(/[\u00A0\\{}%$&#_^~§¶•…–—‘’“”®™©]/g, char => ({
   '\\': '\\textbackslash{}', '~': '\\textasciitilde{}', '^': '\\textasciicircum{}', '\u00A0': '~',
@@ -86,6 +86,14 @@ export const footnoteAt = source => {
     source: source.slice(0, arg.end),
   };
 };
+// Keep unsupported note content visible in its original spelling.
+export function footnoteDisplayText(source) {
+  if (!source.includes('\\')) return source;
+  const parts = parseInline(source);
+  if (!parts.every(part => typeof part === 'string' || part.textCommand)) return source;
+  return parts.map(part => typeof part === 'string' ? part : textCommands[part.textCommand]).join('');
+}
+
 export function serializeFootnote(attrs) {
   const command=attrs.command==='tablefootnote'?'tablefootnote':'footnote';
   const saved=typeof attrs.sourceCommand==='string'?footnoteAt(attrs.sourceCommand):null;
@@ -480,7 +488,7 @@ function fixedQuotation(source){
   const arg=balancedGroup(source,opening[0].length-1);
   if(!arg)return null;
   const literal=/^[A-Za-z0-9]+$/.test(arg.value);
-  const nested=!opening[1]&&/^([A-Za-z0-9]+(?: [A-Za-z0-9]+)* )?\\enquote[ \t]*\{([A-Za-z0-9]+(?: [A-Za-z0-9]+)*)\}( [A-Za-z0-9]+(?: [A-Za-z0-9]+)*)?$/.exec(arg.value);
+  const nested=!opening[1]&&/^([A-Za-z0-9]+(?: [A-Za-z0-9]+)* )?\\enquote[ \t]*\{([A-Za-z0-9]+(?: [A-Za-z0-9]+)*)\}((?: [A-Za-z0-9]+)*[.!?]?)$/.exec(arg.value);
   if(!literal&&!nested)return null;
   const body=nested?(nested[1]??'')+'‘'+nested[2]+'’'+(nested[3]??''):arg.value;
   return {source:source.slice(0,arg.end),label:opening[1]?'‘'+body+'’':'“'+body+'”'};
@@ -508,6 +516,11 @@ function packageInline(source,commands){
   }
   const call=commandArguments(source,command,{requireEnd:false});
   if(!call)return null;
+  if(command.package==='tensor'&&name==='nuclide'){
+    const [mass,atomic,symbol]=call.slots.map(slot=>slot.value);
+    if(/^\d{1,3}$/.test(mass)&&/^\d{1,3}$/.test(atomic)&&/^[A-Z][a-z]?$/.test(symbol))
+      return mathPreview(source.slice(0,call.end),'{}^{'+mass+'}_{'+atomic+'}\\mathrm{'+symbol+'}');
+  }
   const label=packageCommandLabel(command,call);
   return label?{source:source.slice(0,call.end),label}:immediateResult(source,command,call,commands);
 }
@@ -705,7 +718,7 @@ export function parseInline(source, depth = 0, options = {}) {
         continue;
       }
       const fixedSpace=/^\\(qquad|quad)(?![A-Za-z@])(?:\{\}|[ \t]*(?:(?:\r\n|\r|\n)[ \t]*)?)/.exec(rest);
-      if(fixedSpace){
+      if(fixedSpace&&!fixedSpace[0].endsWith('{}')){
         emit({rawInline:{source:fixedSpace[0],label:'\u2003'.repeat(fixedSpace[1]==='qquad'?2:1)}});
         cursor+=fixedSpace[0].length;
         continue;
@@ -756,7 +769,11 @@ export function parseInline(source, depth = 0, options = {}) {
       const dateTime = dateTimeCommandAt(rest);
       if (dateTime) {
         const text = dateTimePreview(dateTime.raw);
-        if (text !== dateTime.raw) {
+        // A fragment may arrive before its preamble. Keep a recognised
+        // datetime2 field as source instead of turning the whole paragraph raw.
+        // Weekday/month names require the separate calc module.
+        const baseField=dateTime.name.startsWith('DTM')&&!dateTime.name.endsWith('name');
+        if (text !== dateTime.raw || baseField) {
           emit({dateCommand:{source:dateTime.raw,text}});
           cursor += dateTime.end;
           continue;

@@ -898,6 +898,26 @@ function appendixEnvironmentDecorations(doc){
  return decorations;
 }
 
+function headingStyle(style,chinese,baseline='line-height'){
+  // ctexart resolves the skips before selecting the larger title font.
+  // Match the normal-size Latin Modern ex used by the class layout profile.
+  const skip=value=>{
+    const match=chinese.rawClassName==='ctexart'&&/^([+-]?[\d.]+)(ex|em)$/.exec(value);
+    return match?'calc(var(--tex-font-size) * '+Number(match[1])*(match[2]==='ex'?.431:1)+')':value;
+  };
+  return [
+      '--tex-heading-align:'+style.align,
+      '--tex-heading-size:'+style.size,
+      ...(style.baseline?[baseline+':'+style.baseline]:[]),
+      '--tex-heading-weight:'+style.weight,
+      '--tex-heading-font-style:'+style.style,
+      '--tex-heading-before:'+skip(style.before),
+      '--tex-heading-after:'+skip(style.after),
+      '--tex-heading-indent:'+style.indent,
+      '--tex-heading-aftername:'+style.afterName,
+    ].join(';');
+}
+
 function numberedHeadings(doc){
  const preamble=doc.attrs?.layoutPreamble??'';
  const chinese=resolveChineseProfile({preamble});
@@ -926,20 +946,21 @@ function numberedHeadings(doc){
   if(style){
     attrs['data-heading-style']='true';
     if(item.afterIndent==null)attrs['data-after-indent']=String(style.afterIndent);
-    attrs.style=[
-      '--tex-heading-align:'+style.align,
-      '--tex-heading-size:'+style.size,
-      ...(style.baseline?['line-height:'+style.baseline]:[]),
-      '--tex-heading-weight:'+style.weight,
-      '--tex-heading-font-style:'+style.style,
-      '--tex-heading-before:'+style.before,
-      '--tex-heading-after:'+style.after,
-      '--tex-heading-indent:'+style.indent,
-      '--tex-heading-aftername:'+style.afterName,
-    ].join(';');
+    attrs.style=headingStyle(style,chinese);
     if(style.runin)attrs['data-heading-runin']='true';
   }
   return [Decoration.node(item.position,item.position+node.nodeSize,attrs)];
+ });
+ // ctexart opens thebibliography with an unnumbered section. It has
+ // no corresponding heading in the source or in the editable list.
+ if(chinese.rawClassName==='ctexart')doc.forEach((node,position)=>{
+  if(node.attrs.latexEnvironment!=='thebibliography')return;
+  const style=styles?.section;
+  headingDecorations.push(Decoration.node(position,position+node.nodeSize,{
+    'data-bibliography-title':chinese.names.refname,
+    'data-heading-cjk-face':style?.cjkFace??chinese.headingFace,
+    style:style?headingStyle(style,chinese,'--bib-baseline'):'',
+  }));
  });
  return DecorationSet.create(doc,[...headingDecorations,...appendixEnvironmentDecorations(doc),...namedEnvironments(doc)]);
 }
@@ -1426,10 +1447,11 @@ export const PaperBehavior = Extension.create({
           parseHTML: element => element.dataset.numbered !== 'false',
           renderHTML: attributes => ({ 'data-numbered': String(attributes.numbered) }),
         },
+        headingTrivia: {default:null,rendered:false},
         shortTitle: {
           default: null,
           parseHTML: element => element.dataset.shortTitle ?? null,
-          renderHTML: attributes => attributes.shortTitle ? { 'data-short-title': attributes.shortTitle } : {},
+          renderHTML: attributes => attributes.shortTitle != null ? { 'data-short-title': attributes.shortTitle } : {},
         },
         labelSource: {
           default:null,
@@ -1809,7 +1831,7 @@ export const PaperBehavior = Extension.create({
     });
     const listDecorations=doc=>{
       const decorations=[];
-      doc.descendants((node,position)=>{
+      doc.descendants((node,position,parent)=>{
         if(node.type.name==='orderedList'||node.type.name==='bulletList'){
           const path=doc.resolve(position);
           let depth=1;
@@ -1824,14 +1846,15 @@ export const PaperBehavior = Extension.create({
         }
         const description=node.type.name==='descriptionItem';
         const term=description?node.attrs.term:node.type.name==='listItem'?node.attrs.itemLabel:null;
-        if(!term)return;
+        const text=parent?.attrs.latexEnvironment==='thebibliography'&&term!=null?'['+term+']':term;
+        if(!text)return;
         decorations.push(Decoration.widget(position+2,()=>{
           const label=document.createElement('span');
           label.className=description?'tex-description-term':'tex-item-label';
-          renderCaptionPreview(label,clean(term));
+          renderCaptionPreview(label,clean(text));
           for(const field of label.querySelectorAll('math-field'))field.tabIndex=-1;
           return label;
-        },{side:-1,key:node.type.name+':'+term,ignoreSelection:true,stopEvent:()=>true}));
+        },{side:-1,key:node.type.name+':'+text,ignoreSelection:true,stopEvent:()=>true}));
       });
       return DecorationSet.create(doc,decorations);
     };

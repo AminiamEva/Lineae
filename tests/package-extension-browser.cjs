@@ -215,6 +215,263 @@ async function checkDerivative(page,source){
   await checkPackageHistory(page,source,source.replace('{x}$','{x}+C$'));
 }
 
+// Exercise the package's visible result, then edit a literal through the
+// normal context menu. Select by field value so repeated source text cannot
+// accidentally target a short caption or a different command.
+const contentEdits={
+  endnotes:'Later',tablefootnote:'Below',datetime:['2020','2021'],refcount:['37','41'],
+  'zref-savepos':'Found',contour:'Outline',menukeys:['File>Open','File>OpenX'],ruby:'Reading',
+  scalefnt:'Large',letterspace:'Wide',hanging:'Wrapped',tabto:'Right',trimclip:'Clip',
+  collectbox:'Framed',afterpage:'Deferred',everypage:'Once',pagecolor:'Restored',dirtree:'Leaf',
+  pgf:'Placed',pgfkeys:'New',keyval:'Left,Right','tikz-3dplot':['120','125'],floatrow:'Data',
+  supertabular:'Header',blkarray:'B',thmbox:'Small',ocgx2:'Toggle',forest:'Right',
+  bussproofs:'Together',textpos:'Absolute',preview:'Inside',typearea:'Reflow',
+  scrextend:'Unequal',footnote:'Second',footnotehyper:'Linked',hypcap:'Target',newfloat:'Result',
+};
+async function changeContent(page,owner,before,value){
+  await owner.click({button:'right'});
+  const contents=page.locator('[data-command=edit-package-content]:visible');
+  if(await contents.count())await contents.click();
+  else await page.locator('[data-command=edit-macro-arguments]:visible').click();
+  const dialog=page.locator('dialog#macro-arguments[open]');
+  await dialog.waitFor();
+  const fields=dialog.locator('textarea');
+  const index=await fields.evaluateAll((areas,original)=>areas.findIndex(field=>field.value===original),before);
+  assert.notEqual(index,-1,before);
+  await fields.nth(index).fill(value);
+  await dialog.locator('button[type=submit]').click();
+  await dialog.waitFor({state:'hidden'});
+}
+
+async function checkContent(page,sample,source){
+  const edit=contentEdits[sample.name];
+  const [before,value]=Array.isArray(edit)?edit:[edit,edit+'X'];
+  const owner=page.locator('.ProseMirror [data-package-preview]').filter({hasText:before.split('>').at(-1)}).first();
+  await changeContent(page,owner,before,value);
+  const check=()=>page.locator('.ProseMirror [data-package-preview]').filter({hasText:value.split('>').at(-1)}).first().waitFor();
+  await check();
+  await checkPackageHistory(page,source,source.replace(sample.body,sample.body.replace(before,value)));
+  await check();
+}
+
+async function checkTextAsset(page,sample,source){
+  const {attachments}=await import('./fixtures/package-extension.mjs');
+  const fs=require('node:fs/promises');
+  const {join}=require('node:path');
+  const dir=await fs.mkdtemp(join(require('node:os').tmpdir(),'lineae-data-'));
+  try{
+    await fs.mkdir(join(dir,'part'));
+    for(const [name,text] of Object.entries(attachments))await fs.writeFile(join(dir,name),text);
+    const inline=sample.body.includes('DTLread');
+    const raw=page.locator(inline?'.ProseMirror p':'.ProseMirror [data-raw]').filter({hasText:sample.body});
+    assert.equal(inline?await raw.textContent():await raw.innerText(),sample.body);
+    await page.locator('button[data-group=files]').click();
+    const [picker]=await Promise.all([page.waitForEvent('filechooser'),page.locator('[data-tool=assets]').click()]);
+    await picker.setFiles(dir);
+    const text=inline?await page.locator('.ProseMirror p').filter({hasText:'Rows'}).filter({has:page.locator('[data-package-preview=rowcount]')}).innerText():
+      await page.locator('.ProseMirror [data-package-preview]').first().innerText();
+    if(inline){
+      await page.waitForFunction(()=>[...document.querySelectorAll('.ProseMirror p')].some(p=>p.textContent.replaceAll('\u200b','')==='2Rows2'));
+    }else assert.ok(text.includes(sample.expected),text);
+    if(sample.body.includes('columns={Y}'))assert.equal(text.replace(/\s/g,''),'Y4243');
+    if(sample.body.includes('listinginput'))assert.equal(text.trim().replace(/\s/g,''),'8Literal');
+    await checkSource(page,source);
+  }finally{await fs.rm(dir,{recursive:true,force:true});}
+}
+
+const extensionOwners=new Set([...Object.keys(contentEdits),'subfig','subfigure','bicaption','topcapt','tasks','aliascnt','chngcntr','totcount','xsim']);
+async function openTestProject(page,files){
+  await page.evaluate(async files=>{
+    const root=await navigator.storage.getDirectory();
+    const folder=await root.getDirectoryHandle('extension-chapter',{create:true});
+    for(const [name,text] of Object.entries(files)){
+      const file=await folder.getFileHandle(name,{create:true}),writer=await file.createWritable();
+      await writer.write(text);
+      await writer.close();
+    }
+    window.showDirectoryPicker=async()=>folder;
+  },files);
+  await page.locator('button[data-group=files]').click();
+  await page.locator('#project-open').click();
+}
+async function verifySavedProject(page,files){
+  await page.keyboard.press('ControlOrMeta+s');
+  await page.waitForFunction(()=>document.querySelector('#project-explorer > [role=status]')?.textContent.includes('Saved'));
+  const disk=await page.evaluate(async names=>{
+    const folder=await showDirectoryPicker(),saved={};
+    for(const name of names)saved[name]=await (await (await folder.getFileHandle(name)).getFile()).text();
+    return saved;
+  },Object.keys(files));
+  assert.deepEqual(disk,files);
+}
+
+async function replaceGlyph(page,field,from,to){
+  await field.click();
+  await field.evaluate((f,from)=>{
+    const at=f._mathfield.model.atoms.findIndex(atom=>atom.value===from);
+    if(at<1)throw Error('Missing glyph '+from);
+    f.selection={ranges:[[at-1,at]],direction:'forward'};
+  },from);
+  await page.keyboard.insertText(to);
+}
+
+async function checkFormulaChapter(page){
+  const main=['\\documentclass{article}','\\RequirePackage{dsfont,braket,faktor} % shared',
+    '\\begin{document}','Root.','','\\input{chapter}','','\\end{document}',''].join('\r\n');
+  const chapter=['Before.','','$\\mathds{R}$ and $\\bra{x}$, $\\faktor[\\mathrm]{G}{H}$. % keep',
+    '','After.',''].join('\r\n');
+  const files={'main.tex':main,'chapter.tex':chapter};
+  await openTestProject(page,files);
+  const region=page.locator('[data-file-path="chapter.tex"]');
+  const fields=region.locator('math-field');
+  await fields.nth(2).waitFor();
+  assert.deepEqual(await fields.evaluateAll(list=>list.flatMap(f=>f.errors)),[]);
+  await replaceGlyph(page,fields.nth(2),'G','K');
+  const check=value=>page.waitForFunction(value=>[...document.querySelectorAll('[data-file-path="chapter.tex"] .math-inline')]
+    .some(n=>n.dataset.latex==='\\faktor[\\mathrm]{'+value+'}{H}'),value);
+  await check('K');
+  await region.locator('p').first().click();
+  await page.keyboard.press('ControlOrMeta+z');
+  await check('G');
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await check('K');
+  await verifySavedProject(page,{...files,'chapter.tex':chapter.replace('{G}','{K}')});
+}
+
+async function checkChapter(page){
+  const main=['\\documentclass{article}','\\RequirePackage{forest,pgfplotstable} % shared',
+    '\\begin{document}','Root.','','\\input{chapter}','','\\end{document}',''].join('\r\n');
+  const chapter=['Before.','','\\begin{forest}[Same[Same][Same]]\\end{forest}','','% keep',
+    '','\\pgfplotstabletypeset[col sep=comma,columns={Y}]{data.csv}','','After.',''].join('\r\n');
+  const csv='X,Y\r\n1,42\r\n2,43\r\n';
+  const files={'main.tex':main,'chapter.tex':chapter,'data.csv':csv};
+  await openTestProject(page,files);
+  const region=page.locator('[data-file-path="chapter.tex"]');
+  const tree=region.locator('[data-package-preview=tree]');
+  const data=region.locator('[data-package-preview=data]');
+  assert.equal((await data.innerText()).replace(/\s/g,''),'Y4243');
+  await tree.click({button:'right'});
+  await page.locator('[data-command=edit-package-content]:visible').click();
+  const dialog=page.locator('dialog#macro-arguments[open]');
+  const second=dialog.locator('textarea').nth(1);
+  const apply=dialog.locator('button[type=submit]');
+  await second.fill('Bad][Value');
+  await apply.click();
+  await dialog.locator('.module-status:not([hidden])').waitFor();
+  await second.fill('Revised');
+  await apply.click();
+  await dialog.waitFor({state:'hidden'});
+  const check=async middle=>assert.deepEqual(await tree.locator('.package-entry').allTextContents(),['Same',middle,'Same']);
+  await check('Revised');
+  await region.locator('p').first().click();
+  await page.keyboard.press('ControlOrMeta+z');
+  await check('Same');
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await check('Revised');
+  await verifySavedProject(page,{...files,'chapter.tex':chapter.replace('[Same]','[Revised]')});
+  await tree.click({button:'right'});
+  await page.locator('[data-command=open-block-split]:visible').click();
+  await page.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent==='chapter.tex');
+  assert.equal(await page.evaluate(()=>getSelection().toString()),'\\begin{forest}[Same[Revised][Same]]\\end{forest}');
+}
+
+const boxEdits={
+  'fr-fancy':'Second',framed:'Second frame.',ifthen:'Other',todonotes:'Check the proof.',
+  graphics:'More',adjustbox:'A framed and sized line of text.',caption:'Example',subcaption:'First',
+  bookmark:'Bookmark content.',tcolorbox:'small box',xfrac:['5','6'],units:'s',relsize:'ABC',
+  pbox:['First\\\\Second','First\\\\Third'],dashrule:['30mm','25mm'],eqparbox:'Second',makebox:'Label',fancybox:'Double',
+};
+async function checkBoxes(page,sample,source){
+  const {name,expected,combined}=sample;
+  const owner=page.locator('.ProseMirror [data-package-preview]');
+  await owner.first().waitFor();
+  const text=await page.locator('.ProseMirror').first().innerText();
+  assert.ok(text.includes(expected)&&!text.includes('\\'),name+' '+text);
+  if(name==='dashrule'){
+    const line=owner.locator('.package-dash');
+    const width=combined?30:15,box=await line.boundingBox();
+    assert.ok(Math.abs(box.width-width*96/25.4)<1);
+    const filled=await line.evaluate(el=>parseFloat(el.style.backgroundSize));
+    const pitch=(combined?3:4)*96/72.27;
+    assert.ok(Math.abs(filled-Math.floor(width*96/25.4/pitch)*pitch)<.01);
+  }
+  if(name==='caption')assert.ok(text.includes(combined?'Figure 2: Example':'Figure 1: Label'),text);
+  if(name==='subcaption')assert.ok(text.includes(combined?'(a) First':'(a) Label'),text);
+  if(name==='ifthen')assert.ok(!text.includes(combined?'Wrong':'No'));
+  if(name==='adjustbox')await owner.locator('.package-transform.package-boxed').waitFor();
+  if(name==='eqparbox'&&combined){
+    const widths=await owner.locator('.package-box').evaluateAll(elements=>elements.map(el=>getComputedStyle(el).width));
+    assert.equal(widths.length,3);
+    assert.equal(widths[0],widths[1]);
+  }
+  if(!combined)return;
+  const edit=boxEdits[name];
+  const [before,after]=Array.isArray(edit)?edit:[edit,edit+'X'];
+  const target=name==='pbox'||name==='dashrule'?owner.first():owner.filter({hasText:before}).last();
+  await changeContent(page,target,before,after);
+  const next=name==='framed'?sample.body.replace(before,after):sample.body.replace('{'+before+'}','{'+after+'}');
+  assert.notEqual(next,sample.body);
+  await checkPackageHistory(page,source,source.replace(sample.body,next));
+  if(name==='dashrule')assert.ok(Math.abs((await owner.locator('.package-dash').boundingBox()).width-25*96/25.4)<1);
+  else await owner.filter({hasText:name==='pbox'?'Third':after}).first().waitFor();
+}
+
+async function checkRendered(page,sample){
+  const owner=page.locator('.ProseMirror [data-package-preview]');
+  await owner.first().waitFor({state:'attached'});
+  const editor=page.locator('.ProseMirror').first();
+  if(sample.name==='zref-savepos')await owner.filter({hasText:'Found'}).waitFor();
+  const text=await editor.innerText();
+  assert.ok(text.includes(sample.expected),text);
+  assert.ok(!text.includes('\\'),text);
+  if(['subfig','subfigure','topcapt'].includes(sample.name))assert.ok(!text.includes('Short'),text);
+  if(sample.name==='ocgx2'){
+    assert.ok(!text.includes('Secret'));
+    const toggle=editor.getByRole('button',{name:'Toggle'});
+    await toggle.click();
+    assert.ok((await editor.innerText()).includes('Secret'));
+    await toggle.click();
+  }
+  if(sample.name==='tasks'){
+    const boxes=await owner.locator('.package-matrix > span').evaluateAll(cells=>cells.map(c=>c.getBoundingClientRect()));
+    assert.ok(boxes[1].left>boxes[0].left+100&&Math.abs(boxes[1].top-boxes[0].top)<1);
+  }
+  if(sample.name==='ruby')assert.equal(await owner.locator('rt').textContent(),'Reading');
+  if(sample.name==='datetime')assert.ok(text.includes('Wed 15th Apr, 2020'));
+  if(sample.name==='pgfkeys')assert.ok(!text.includes('Old'));
+}
+
+async function checkFormula(page,sample,source){
+  const fields=page.locator('.document-page .ProseMirror math-field');
+  const output=await fields.evaluateAll(elements=>elements.map(f=>({
+    errors:f.errors,ink:f.shadowRoot.querySelector('.ML__base')?.innerText,
+    missing:f.shadowRoot.querySelector('.ML__error')?.textContent,
+  })));
+  assert.ok(output.length>=sample.body.split('$').length>>1,JSON.stringify(output));
+  for(const field of output){
+    assert.deepEqual(field.errors,[]);
+    assert.ok(field.ink?.trim()&&!field.missing,JSON.stringify(field));
+    assert.doesNotMatch(field.ink,/\\[a-zA-Z]/);
+  }
+  const visible=output.map(o=>o.ink).join('');
+  assert.ok(visible.includes(sample.glyph),visible);
+  const target=fields.first();
+  const change={braket:['a','c'],faktor:['A','D'],scalerel:['X','Z'],accents:['X','Y']}[sample.name];
+  if(!sample.combined&&change){
+    const [from,to]=change;
+    await replaceGlyph(page,target,from,to);
+    const edited=source.replace('{'+from+'}','{'+to+'}');
+    await page.waitForFunction(latex=>document.querySelector('.math-inline')?.dataset.latex===latex,
+      edited.match(/\$([^$]+)\$/)[1]);
+    return checkPackageHistory(page,source,edited);
+  }
+  await target.click();
+  await page.keyboard.press('End');
+  await page.keyboard.insertText('+q');
+  await page.waitForFunction(()=>document.querySelector('.math-inline')?.dataset.latex.endsWith('+q'));
+  await checkPackageHistory(page,source,source.replace(/\$[^$]+\$/,value=>value.slice(0,-1)+'+q$'));
+}
+
 async function check(page,sample,documentFor,audit){
   const {source}=documentFor(sample);
   await open(page,sample.name+'.tex',source);
@@ -233,6 +490,7 @@ async function check(page,sample,documentFor,audit){
       assert.equal(await page.locator('.ProseMirror [data-raw-inline]').first().innerText(),labels[sample.name]);
     }
   }
+  if(audit&&extensionOwners.has(sample.name))await checkRendered(page,sample);
   const para=page.locator('.ProseMirror p').filter({hasText:'Lead text.'}).first();
   await para.click();
   await page.keyboard.press(process.platform==='darwin'?'Meta+ArrowRight':'End');
@@ -252,6 +510,51 @@ async function check(page,sample,documentFor,audit){
   await open(page,'copy-'+sample.name+'.tex',saved);
   await wait(true);
   await checkSource(page,expected);
+  if(sample.formula)return checkFormula(page,sample,expected);
+  if(sample.label){
+    const {from,to,label}=sample;
+    const body=page.locator('.ProseMirror').first();
+    const content=await body.innerText();
+    assert.ok(content.includes(label)&&!content.includes('\\'),content);
+    if(!sample.combined)return;
+    if(sample.name==='babel'){
+      await changeContent(page,body.locator('[data-package-preview=literal]'),from,to);
+    }else{
+      await body.locator('[data-raw-inline]').first().dblclick();
+      const dialog=page.locator('dialog#macro-arguments[open]');
+      const field=dialog.locator('textarea').last();
+      assert.equal(await field.inputValue(),from);
+      await field.fill(to);
+      await dialog.locator('button[type=submit]').click();
+      await dialog.waitFor({state:'hidden'});
+    }
+    await checkPackageHistory(page,expected,expected.replace('{'+from+'}','{'+to+'}'));
+    const after={csquotes:'“Other ‘phrase’.”',pifont:'✔ and ✗'}[sample.name]||label.replace(from,to);
+    assert.ok((await body.innerText()).includes(after),after);
+    return;
+  }
+  if(sample.name==='physics'&&sample.combined!==undefined){
+    const field=page.locator('.ProseMirror math-field');
+    assert.equal(await field.count(),1);
+    const [expanded,errors]=await field.evaluate(f=>[f.getValue('latex-expanded'),f.errors]);
+    assert.deepEqual(errors,[]);
+    assert.equal(expanded,(sample.combined?'\\frac{\\mathrm{d}x^2}{\\mathrm{d}x}+':'')+
+      '\\left\\Vert v\\right\\Vert+\\left\\langle a\\middle{|}b\\right\\rangle');
+    await field.click();
+    await field.evaluate(f=>{
+      const end=Array.from({length:f.lastOffset},(_,i)=>i+1).find(i=>f.getValue(i-1,i)==='v');
+      if(!end)throw Error('Missing norm argument');
+      f.selection={ranges:[[end-1,end]],direction:'forward'};
+    });
+    await page.keyboard.type('w');
+    await page.waitForFunction(()=>document.querySelector('.math-inline')?.dataset.latex.includes('\\norm{w}'));
+    await checkPackageHistory(page,expected,expected.replace('\\norm{v}','\\norm{w}'));
+    assert.deepEqual(await field.evaluate(f=>f.errors),[]);
+    return;
+  }
+  if(sample.combined!==undefined)await checkBoxes(page,sample,expected);
+  if(audit&&Object.hasOwn(contentEdits,sample.name))await checkContent(page,sample,expected);
+  if(['pgfplotstable','moreverb','import'].includes(sample.name)||sample.name==='datatool')await checkTextAsset(page,sample,expected);
   if(audit&&(Object.hasOwn(previewEdits,sample.name)||sample.name==='tcolorbox'))await checkPreview(page,sample,expected);
   if(audit&&['svg','pdfpages'].includes(sample.name))await checkAttachment(page,sample,expected);
   if(audit&&sample.name==='subcaption')await page.locator('[data-package-preview=figure] .package-subcaption').filter({hasText:'(a) Small'}).waitFor();
@@ -264,7 +567,11 @@ async function check(page,sample,documentFor,audit){
   const args=process.argv.slice(2);
   const audit=args[0]==='--challenges';
   if(audit)args.shift();
-  const cases=audit?(await import('./fixtures/package-challenges.mjs')).challenges:specimens;
+  const boxes=args[0]==='--views';
+  if(boxes)args.shift();
+  const formulas=args[0]==='--formulas';
+  if(formulas)args.shift();
+  const cases=formulas?(await import('./fixtures/package-formulas.mjs')).formulaExamples:boxes?(await import('./fixtures/package-views.mjs')).viewExamples:audit?(await import('./fixtures/package-challenges.mjs')).challenges:specimens;
   const selected=cases.filter(p=>!args.length||args.includes(p.name));
   if(audit&&selected.some(p=>p.name==='minted'))selected.push((await import('./fixtures/package-challenges.mjs')).frozenMinted);
   assert.ok(selected.length,'No matching package specimens');
@@ -286,7 +593,7 @@ async function check(page,sample,documentFor,audit){
       await checkSettings(page,specimens);
       await checkArguments(page);
       for(const sample of selected){
-        console.log(engine,sample.name);
+        console.log(engine,sample.name,boxes||formulas?(sample.combined?'combined':'plain'):'');
         try{await check(page,sample,documentFor,audit);}
         catch(error){
           console.error('FAIL',engine,sample.name,error);
@@ -294,6 +601,8 @@ async function check(page,sample,documentFor,audit){
           await page.reload();
         }
       }
+      if(formulas&&selected.some(p=>p.name==='faktor'))await checkFormulaChapter(page);
+      if(audit&&selected.some(p=>p.name==='forest'))await checkChapter(page);
       assert.deepEqual(errors,[]);
       await page.close();
     }

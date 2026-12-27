@@ -1,3 +1,4 @@
+import {footnoteDisplayText} from '../../latex/inline.mjs';
 import {compiledLayoutKey,installCompiledLayout} from './compiled-layout.js';
 import {layoutScale,lineBoxAscent} from '../typesetting/layout-geometry.js';
 import {articleAppendicesBoxes} from '../../latex/opaque-layout.mjs';
@@ -1387,7 +1388,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         bookPage:bookPages.has(index),
         plainTitlePage:isUnicodeLatex(engineProfile.engine)?titlePagePages.has(index):maketitle&&index===0,
         emptyFirst:index===0&&furniture.firstPage==='empty',
-        emptyPage:furniture.emptyPage&&blankPages.has(index),blank:blankPages.has(index),
+        // Stock book keeps its running style on a verso inserted by
+        // \cleardoublepage. The emptypage package explicitly suppresses it.
+        emptyPage:furniture.emptyPage&&blankPages.has(index),
+        blank:profile.baseClassName!=='book'&&blankPages.has(index),
         amsTitle:ams&&profile.baseClassName==='amsbook'&&maketitle&&index===0,
         marks:ams?(myHeadMarks??amsPageMarks(profile.baseClassName,index,headings,amsStaticMarks)??{left:'',right:''}):
           {left:current?.text??'',right:(next??current)?.text??'',titleps:titleMarks?.[index],
@@ -4063,6 +4067,13 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       }
       if(!block.lines && element.matches('ul,ol,dl')){
         block.lines = measureListLines(editor, element, pageRect, zoom);
+        if(block.lines&&element.hasAttribute('data-bibliography-title')){
+          // The generated section title travels with the first reference,
+          // even when a deferred table occupies the top of this page.
+          const first=block.lines[0];
+          first.height+=first.top-block.top;
+          first.top=block.top;
+        }
         const list = listLayouts?.get(element);
         if(block.lines) block.list = {penalties:list?.layout?.penalties ?? listBaseGeometry?.penalties,
           vertical:list?.vertical ?? true};
@@ -4437,7 +4448,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const local = [];
       editor.state.doc.nodesBetween(from, to, (node, pos) => {
         if (node.type.name !== 'footnote') return;
-        local.push({ pos, text: node.attrs.text ?? '', explicit: node.attrs.number ?? null });
+        local.push({ pos, text: footnoteDisplayText(node.attrs.text ?? ''), explicit: node.attrs.number ?? null });
       });
       const lines = blocks[blockIndex]?.lines;
       for (const [index, note] of local.entries()) {
@@ -4764,7 +4775,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
 
     let floats=null;
     floatPageSet=new Set();floatPageStyles={};
-    const inlineArticleTitle=maketitle&&!separateTitlePage&&!doubleColumn&&profile.rawClassName==='article';
+    const ctexArticle=profile.rawClassName==='ctexart'&&!doubleColumn&&!footnoteEntries.length&&
+      Boolean(editable.querySelector('[data-float-environment]'))&&!virtual.some(item=>item.nativePageStart!=null);
+    const inlineArticleTitle=maketitle&&!separateTitlePage&&!doubleColumn&&(profile.rawClassName==='article'||ctexArticle);
     const sectionHeading=(element,block)=>/^H[1-3]$/.test(element.tagName)&&
       block.pageStartAdjustment!==undefined;
     const sectionColumnNotes=planColumnNotes&&!profile.titleStyles&&children.every((element,index)=>
@@ -5032,13 +5045,23 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const deferred=items.filter(item=>item.kind&&item.placement!=='H');
       const hasAlgorithmFloat=deferred.some(item=>item.kind==='algorithm');
       const captionFloats=deferred.length>0&&deferred.every(item=>item.captionOnly);
-      const titleWithCaptions=Boolean(inlineArticleTitle&&captionFloats&&
-        nativeTitleSource(paragraphPreamble+layoutBody+'\n\\end{document}\n',{allowBody:true}));
+      const ctexFloats=ctexArticle&&deferred.length>0;
+      const titleWithFloats=Boolean(inlineArticleTitle&&(captionFloats||ctexFloats)&&
+        nativeTitleSource(paragraphPreamble+layoutBody+'\n\\end{document}\n',{allowBody:!ctexArticle}));
       // [H] boxes already carry their TeX skips in the normal flow. Only
       // deferred floats need to replace the single-column placement plan.
-      if(covered===children.length&&(!maketitle||titleWithCaptions)&&
-          (!structuralWithoutClear||hasAlgorithmFloat||captionFloats||sectionColumnNotes)&&(doubleColumn||deferred.length)){
-        if(titleWithCaptions){
+      if(covered===children.length&&(!maketitle||titleWithFloats)&&
+          (!structuralWithoutClear||hasAlgorithmFloat||captionFloats||ctexFloats||sectionColumnNotes)&&(doubleColumn||deferred.length)){
+        if(ctexFloats){
+          // Preserve the measured section/display skips. The float routine
+          // supplies its own separators around images and captioned tables.
+          for(let i=1;i<items.length;i++){
+            const previous=items[i-1],current=items[i];
+            if(previous.kind||current.kind||previous.index<0||current.index<0)continue;
+            current.flowGap=Math.max(0,virtual[current.index].top-virtual[previous.index].top-previous.height);
+          }
+        }
+        if(titleWithFloats){
           // Article's title occupies the first text column and suppresses its top floats.
           const textTop=(editable.getBoundingClientRect().top-sheets.firstElementChild.getBoundingClientRect().top)/zoom;
           items.unshift({index:-1,height:Math.max(0,textTop-marginTop),text:true});
@@ -5046,7 +5069,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         const pageRegisters=profile.geometry;
         const documentFootnoteSkip=pageRegisters&&!pageRegisters.diagnostics.length?pageRegisters.footnoteSep:null;
         floats=planFloatColumn(items,{...geometry,columns:doubleColumn?2:1},{
-          ...floatParameters,suppressTopOnFirstPage:titleWithCaptions,
+          ...floatParameters,suppressTopOnFirstPage:titleWithFloats,
           ...(planColumnNotes&&documentFootnoteSkip!=null&&{footnoteSep:documentFootnoteSkip/65536*96/72.27}),
         });
         if(floats){

@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {lineNumberPackageConfiguration as config,marginNotePackageConfiguration as margin,lineNumberCommandAt as event,marginNoteCommandAt as note,readTexLength as length,stripComments} from '../apps/web/latex/line-notes.mjs';
+import {footnotePackageConfiguration as foot} from '../apps/web/latex/footnotes.mjs';
+const lines=s=>config('\\usepackage{lineno}\n'+s);
+const dfn=s=>foot('\\usepackage{dblfnote}\n'+s).dblfnote;
+
+test('Commands sharing the line with a package take effect',()=>assert.equal(config('\\usepackage{lineno}\\linenumbers').enabled,true));
+test('A mode change and a side change on one line both apply',()=>assert.equal(lines('\\pagewiselinenumbers\\rightlinenumbers').side,'right'));
+test('Line numbers cannot be enabled by an uncalled multiline definition',()=>assert.equal(lines('\\newcommand{\\opt}{\n\\linenumbers\n}').enabled,false));
+test('An inactive conditional does not change the numbering interval',()=>assert.equal(lines('\\iffalse\n\\modulolinenumbers[7]\n\\fi').modulo,1));
+test('A register assignment in an example cannot resize the line gutter',()=>{
+  assert.equal(lines('\\verb|\\linenumberwidth=42pt|').numberwidth,10);
+  assert.equal(lines('\\verb|%|\\linenumbers').enabled,true);
+});
+test('TeX accepts a gutter dimension with no equals sign',()=>assert.equal(lines('\\linenumbersep 6pt').numbersep,6));
+test('Optional reset arguments can follow a line break',()=>assert.equal(lines('\\linenumbers\n[12]').pendingReset,12));
+test('A nonnumeric reset must not inject NaN into every subsequent line',()=>assert.equal(event('\\resetlinenumber[abc]'),null));
+test('Fractional line intervals stay in source',()=>assert.equal(event('\\modulolinenumbers[2.5]'),null));
+test('Disabling numbering cannot eat a following text group',()=>assert.equal(event('\\nolinenumbers{lost}'),null));
+test('Reject a bare first line number without its required value',()=>assert.equal(event('\\firstlinenumber'),null));
+test('Side switches cannot consume a following braced paragraph',()=>assert.equal(note('\\normalmarginpar{lost}'),null));
+test('An unresolved vertical offset cannot clear the previous value',()=>assert.equal(note('\\marginnotevadjust{\\unknown}'),null));
+test('A local margin push does not escape its scope',()=>assert.equal(margin('{\\setlength{\\marginparpush}{12pt}}').marginparpush,7));
+test('Reverse margin and normal margin obey source order on a shared line',()=>assert.equal(margin('\\reversemarginpar\n\\reversemarginpar\\normalmarginpar').reverse,false));
+test('A later vertical adjustment wins across assignment syntaxes',()=>assert.equal(margin('\\marginnotevadjust{3pt}\n\\marginnotevadjust=9pt').vadjust,9));
+test('Do not read a dimension from the tail of an expression',()=>assert.equal(length('\\dimexpr\\linewidth-1pt',7),7));
+test('Decimal comma in a margin offset is a decimal point',()=>assert.equal(length('1,5pt'),1.5));
+test('A trailing decimal point is valid in a TeX length',()=>assert.equal(length('3.pt'),3));
+test('An even backslash run before a comment does not escape percent',()=>assert.equal(stripComments('a\\\\%note'),'a\\\\'));
+test('A disabled double column footnote directive is ignored',()=>assert.equal(dfn('%\\DFNalwaysdouble').trySingle,true));
+test('An unused footnote rule definition is not a global style',()=>assert.equal(dfn('\\newcommand{\\f}{\\DFNruleboth}').ruleBoth,false));
+test('A declared marginnote vertical adjustment overrides the default',()=>assert.equal(margin('\\usepackage{marginnote}\n\\renewcommand*{\\marginnotevadjust}{4pt}').vadjust,4));
+test('Returning to a left only footnote rule removes the right rule',()=>assert.equal(dfn('\\DFNruleboth\\DFNruleleft').ruleBoth,false));
+test('Re-enabling single footnote columns cancels always-double mode',()=>assert.equal(dfn('\\DFNalwaysdouble\\DFNtrysingle').trySingle,true));

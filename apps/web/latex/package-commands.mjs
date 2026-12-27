@@ -336,10 +336,14 @@ export function packageCommands(packages,preamble=''){
     if(!Object.hasOwn(packageSignatures,name))continue;
     const options=packages.find(pkg=>pkg.name===name)?.options??[];
     if(name==='eucal'&&loaded.has('euscript'))continue;
+    const money=name==='eurosym'&&options.every(option=>['left','right','official'].includes(option))&&
+      !(options.includes('left')&&options.includes('right'))&&
+      !loaded.has('euro')&&!loaded.has('german')&&!loaded.has('ngerman')&&
+      !/\\(?:umlauthigh|PassOptionsToPackage|let|renewcommand|def)\b/.test(preamble);
+    if(money)commands.set('euro',{name:'euro',package:name,slots:[],money:true});
     if(name==='polyglossia'){
-      const active=[...staticCommands(preamble)].some(token=>token.value==='\\setdefaultlanguage'&&
-        preamble.startsWith('{english}',token.end));
-      if(!active||loaded.has('babel'))continue;
+      const languages=[...staticCommands(preamble)].filter(token=>/^\\set(?:default|main)language$/.test(token.value));
+      if(languages.length!==1||!preamble.startsWith('{english}',languages[0].end)||loaded.has('babel'))continue;
     }
     if(name==='babel'&&(!options.includes('english')||loaded.has('polyglossia')))continue;
     if(name==='subcaption'&&(loaded.has('subfig')||loaded.has('subfigure')))continue;
@@ -356,6 +360,7 @@ export function packageCommands(packages,preamble=''){
       if(name==='makebox')slots[0].required=true;
       if(name==='bigdelim')slots[0].singleToken=true;
       commands.set(command,{name:command,slots,package:name,...(customUnits&&{customUnits:true}),
+        ...(money&&{money:true,right:options.includes('right')}),
         ...(name==='nth'&&{options:packages.find(pkg=>pkg.name===name)?.options??[]})});
     }
   }
@@ -388,10 +393,21 @@ export function packageMathMacros(packages){
 
 const derivatives={dv:'\\mathrm{d}',pdv:'\\partial',fdv:'\\delta'};
 const derivativeAlias={derivative:'dv',partialderivative:'pdv',pderivative:'pdv',functionalderivative:'fdv',fderivative:'fdv'};
-const verbs=/^\\(?:qty|quantity|[fp]?dv|(?:partial|functional|[fp])?derivative)$/;
+export function verifiedPhysicsProvider(configuration,physics,preamble){
+  return physics.loads.length===1&&!physics.owner?.opaque&&
+      physics.owner?.scope==='document'&&!physics.diagnostics.length&&!configuration.optionClashes.length&&
+      physics.effectiveOptions?.every(({key,value})=>value===null&&['italicdiff','uprightdiff','arrowdel','trig','notrig','bolddel'].includes(key))&&
+      !/\\(?:let|[egx]?def|renewcommand|DeclareDocumentCommand|RenewDocumentCommand)\b/.test(preamble);
+}
 
-export function physicsMathMacros(latex,declared,{siunitx=false,italicdiff=false}={}){
-  if(!/\\(?:qty|quantity|[fp]?dv|(?:partial|functional|[fp])?derivative)/.test(latex))return null;
+const physicsGroups={
+  norm:{args:1,def:'\\left\\Vert #1\\right\\Vert'},
+  braket:{args:2,def:'\\left\\langle #1\\middle|#2\\right\\rangle'},
+};
+const verbs=/^\\(?:norm|braket|qty|quantity|[fp]?dv|(?:partial|functional|[fp])?derivative)$/;
+
+export function physicsMathMacros(latex,declared,{siunitx=false,italicdiff=false,groups=false}={}){
+  if(!/\\(?:norm|braket|qty|quantity|[fp]?dv|(?:partial|functional|[fp])?derivative)/.test(latex))return null;
   const macros=Object.create(null), arities=new Map();
   for(const token of sourceStructure(latex,{groupMath:false})){
     if(token.kind!=='command'||!verbs.test(token.value))continue;
@@ -404,7 +420,11 @@ export function physicsMathMacros(latex,declared,{siunitx=false,italicdiff=false
     const read=count=>commandArguments(tail,{name,slots:slots.slice(0,count)},{requireEnd:false});
     let count=null;
     const kind=derivativeAlias[name]??name;
-    if(derivatives[kind]){
+    if(physicsGroups[name]){
+      if(!groups)continue;
+      const {args}=physicsGroups[name];
+      if(read(args))count=args;
+    }else if(derivatives[kind]){
       if(kind==='pdv'&&read(3))count=3;
       else if(read(2))count=2;
       else if(read(1))count=1;
@@ -415,6 +435,10 @@ export function physicsMathMacros(latex,declared,{siunitx=false,italicdiff=false
   for(const [name,args] of arities){
     if(args===null)continue;
     const kind=derivativeAlias[name]??name;
+    if(physicsGroups[name]){
+      macros[name]={...physicsGroups[name],captureSelection:false};
+      continue;
+    }
     const symbol=kind==='dv'&&italicdiff?'d':derivatives[kind];
     const def=args===3?'\\frac{\\partial^2 #1}{\\partial #2\\partial #3}':symbol
       ? '\\frac{'+symbol+(args===2?' #1':'')+'}{'+symbol+' #'+args+'}'
@@ -509,12 +533,18 @@ export function packageCommandLabel(command,call){
     const raised={th:'ᵗʰ',st:'ˢᵗ',nd:'ⁿᵈ',rd:'ʳᵈ'};
     return String(n).replace('-','−')+(command.options.includes('super')?raised[suffix]:suffix);
   }
+  if(command.package==='eurosym'&&command.money){
+    if(command.name==='euro')return '€';
+    if(/^\d+(?:[,.]\d+)?$/.test(value))return command.right?value+'\u2009€':'€\u2009'+value;
+  }
+  if(command.package==='pifont'&&command.name==='ding'&&/^(?:51|52|55|56)$/.test(value))
+    return {51:'✓',52:'✔',55:'✗',56:'✘'}[value];
   if(command.package==='doi'&&/^10\.\d+\/[^\s\\{}%]+$/.test(value))return 'doi:'+value;
   if(['seqsplit','hyphenat'].includes(command.package)&&value&&!/[\\{}%$#^&_~]/.test(value))return value;
   if(command.package==='babel'||command.package==='polyglossia'){
     if(command.package==='babel'&&call.slots[0].value!=='english')return null;
     const text=call.slots.at(-1).value;
-    return /^[a-zA-Z0-9]+(?: [a-zA-Z0-9]+)*$/.test(text)?text:null;
+    return /^[a-zA-Z0-9]+(?:[ -][a-zA-Z0-9]+)*[.!?]?$/.test(text)?text:null;
   }
   if(command.package==='mhchem'&&command.name==='ce')return reactionLabel(call.slots[0].value);
   if(command.package!=='siunitx')return extensionLabel(command,call);
@@ -573,33 +603,42 @@ function orderedCall(source,physics){
   return {args,def,end:header[0].length};
 }
 
-// Limit Xe in-place editing to literal, unambiguous derivative expressions.
+// Accept derivatives, norms and two-state inner products with literal arguments.
 // Keep unrelated commands and unsupported delimiters on the source surface.
 export function verifiedDerivativeFormula(latex,declared){
-  if(/\\lineaeDerivative|[^\\A-Za-z0-9{}\[\]+=\- \t]/.test(latex))return false;
+  if(/\\lineaeDerivative|[^\\A-Za-z0-9{}\[\]+=\- \t^]|\^(?![0-9])/.test(latex))return false;
   const physics={declared};
   const projection=scientificFormulaProjection(latex,{siunitx:false,physics});
-  const plain=physicsMathMacros(latex,declared);
+  const plain=physicsMathMacros(latex,declared,{groups:true});
   const projected=projection?.project(latex)??latex;
   if(/[\[\]]/.test(projected))return false;
   let seen=false;
   for(const token of sourceStructure(projected,{groupMath:false})){
     if(token.kind!=='command')continue;
     const name=token.value.slice(1);
-    if(!projection?.macros[name]&&!(derivatives[derivativeAlias[name]??name]&&plain?.[name]))return false;
+    if(!projection?.macros[name]&&!((derivatives[derivativeAlias[name]??name]||physicsGroups[name])&&plain?.[name]))return false;
     seen=true;
   }
   return seen;
 }
 
-const scientificAlias=/\\(?:lineaeNumericValue[A-Z]+(?![A-Za-z@])(?:\{\})?|lineaeDerivative[A-Z]+(?![A-Za-z@]))/g;
-export function scientificFormulaProjection(latex,{siunitx=true,physics=null}={}){
-  if(!(physics&&latex.includes('[')||siunitx&&latex.includes('\\num')))return null;
-  if(/\\lineae(?:NumericValue|Derivative)/.test(latex))return null;
+const scientificAlias=/\\(?:lineaeNumericValue[A-Z]+(?![A-Za-z@])(?:\{\})?|lineae(?:Derivative|Package)[A-Z]+(?![A-Za-z@]))/g;
+export function scientificFormulaProjection(latex,{siunitx=true,physics=null,prefixes=null}={}){
+  if(!(prefixes?.size||physics&&latex.includes('[')||siunitx&&latex.includes('\\num')))return null;
+  if(/\\lineae(?:NumericValue|Derivative|Package)/.test(latex))return null;
   const bySource=new Map(),authored=new Map(),macros=Object.create(null);
   function calls(source,visit){
+    let skip=0;
     for(const token of sourceStructure(source,{groupMath:false})){
-      if(token.kind!=='command')continue;
+      if(token.kind!=='command'||token.index<skip)continue;
+      if(prefixes?.size){
+        const special=[...prefixes.values()].find(({prefix})=>source.startsWith(prefix,token.index));
+        if(special){
+          skip=token.index+special.prefix.length;
+          visit(token.index,skip,special.args,special.def,true);
+          continue;
+        }
+      }
       if(siunitx&&token.value==='\\num'){
         const call=commandArguments(source.slice(token.index),{name:'num',slots:[{kind:'o'},{kind:'m'}]},{requireEnd:false});
         const def=call&&!call.slots[0].present&&numericString(call.slots[1].value,true);
@@ -612,11 +651,11 @@ export function scientificFormulaProjection(latex,{siunitx=true,physics=null}={}
     }
     return true;
   }
-  const complete=calls(latex,(from,to,args,def)=>{
+  const complete=calls(latex,(from,to,args,def,custom)=>{
     const source=latex.slice(from,to),key=args+source;
     if(bySource.has(key))return;
     const suffix=String(bySource.size).replace(/\d/g,digit=>String.fromCharCode(65+Number(digit)));
-    const name=(args?'lineaeDerivative':'lineaeNumericValue')+suffix;
+    const name=(custom?'lineaePackage':args?'lineaeDerivative':'lineaeNumericValue')+suffix;
     bySource.set(key,'\\'+name+(args?'':'{}'));
     authored.set('\\'+name,source);
     macros[name]={args,def,captureSelection:!args};

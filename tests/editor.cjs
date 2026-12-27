@@ -371,10 +371,13 @@ async function verifySelectionGeometry(page, paper, importSource) {
       'The formula highlight animates as the drag crosses it');
 
     await page.evaluate(() => { window.lineaeMotionFrames.length = 0; });
-    await page.mouse.click(start.x, start.y);
+    // Collapse at the opposite endpoint. Three presses at the same point
+    // within ProseMirror's click interval select a paragraph before dragging.
+    await page.mouse.click(end.x, end.y);
     await settle();
     assert.equal(await page.evaluate(() => window.lineaeMotionFrames.some(frame =>
       frame.id === 'lineae-selection-glide')), false, 'No exiting highlight when native selection resumes');
+    await page.mouse.move(start.x, start.y);
     await page.mouse.down();
     await page.mouse.move(start.x + 30, start.y, {steps: 5});
     await page.mouse.move(start.x + 12, start.y, {steps: 3});
@@ -600,8 +603,11 @@ async function verifySelectionGeometry(page, paper, importSource) {
     for(let index=0;index<16;index++) await page.keyboard.press('ArrowDown');
     assert.equal(await page.evaluate(()=>document.querySelector('main').scrollTop),initialScroll);
     await page.evaluate(()=>document.querySelector('.document-page').dispatchEvent(new Event('scroll')));
-    await page.locator('.command-menu input').fill('sqrt');
+    await page.locator('.command-menu input').fill('quad');
     assert.deepEqual(await completion.boundingBox(),initialBounds,'Filtering must not move or resize completion');
+    await page.keyboard.press('Escape');
+    await page.keyboard.type('$\\');
+    await page.locator('.command-menu input').fill('sqrt');
     await page.keyboard.press('Enter');
     await page.waitForFunction(()=>document.activeElement?.tagName==='MATH-FIELD');
     await page.waitForFunction(()=>{
@@ -1539,7 +1545,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     assert.ok(await page.locator('#complete-title').count(),'Typing backslash offers document commands');
     await page.keyboard.press('Escape');
 
-    await page.keyboard.type('\\');
+    await page.keyboard.type('$\\');
     await page.locator('.command-menu input').fill('Gamma');
     assert.equal(await page.locator('.command-candidates button').first().getAttribute('id'),'complete-Gamma');
     await page.locator('.command-menu input').fill('gamma');
@@ -1568,7 +1574,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await importSource('Fonts');
     await page.waitForFunction(()=>document.querySelector('.ProseMirror')?.textContent==='Fonts');
     await paper.locator('p').click();await page.keyboard.press('End');
-    await page.keyboard.type('\\');
+    await page.keyboard.type('$\\');
     await page.locator('.command-menu input').fill('mathbb');await page.keyboard.press('Enter');
     await page.waitForFunction(()=>document.activeElement?.tagName==='MATH-FIELD');
     assert.equal(await page.locator('math-field').evaluate(field=>field.value),'','Font command must not insert default text');
@@ -1590,7 +1596,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
       await page.waitForFunction(()=>document.querySelector('.ProseMirror')?.textContent==='Commands');
       await paper.locator('p').click();
       await page.keyboard.press('End');
-      await page.keyboard.type('\\');
+      await page.keyboard.type('$\\');
       await page.locator('.command-menu input').fill(name);
       await page.keyboard.press('Enter');
       await page.waitForFunction(()=>document.activeElement?.tagName==='MATH-FIELD');
@@ -2312,8 +2318,8 @@ A & B \\
     await page.waitForFunction(()=>document.querySelector('.ProseMirror p')?.textContent==='Footnote here');
     await revealToolbar(page); await page.locator('[data-group=reference]').click();
     await page.getByRole('button',{name:'fn',exact:true}).click();
-    await page.locator('.editor-dialog input').fill('A note');
-    await page.locator('.editor-dialog button[type=submit]').click();
+    await page.locator('.page-footnote-input').fill('A note');
+    await page.keyboard.press('Enter');
     await page.waitForFunction(()=>document.querySelector('.ProseMirror .footnote-node')?.textContent==='1');
     await importSource('Citation here');
     await page.waitForFunction(()=>document.querySelector('.ProseMirror p')?.textContent==='Citation here');

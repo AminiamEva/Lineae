@@ -39,12 +39,10 @@ arbitrary path, and the webview never receives broad filesystem scope.
 
 ## Build
 
-Changes affecting the desktop editor on `main` build Windows x64 and macOS Apple
-Silicon packages on GitHub Actions and publish a separate prerelease after both
-platforms, native checks, and web checks succeed. Linux packaging is skipped for
-these automatic previews. Other branches can
-request the same pipeline with the explicit `publish_preview` option in
-`macos-release.yml`. See
+Pull requests run the selected checks without building installers. On `main`,
+desktop runtime, dependency and packaging changes build Windows x64 and macOS
+Apple Silicon artifacts. Publishing a preview requires an explicit
+`publish_preview` request in `macos-release.yml` on the chosen branch. See
 [the two-device workflow and migration baseline](native-tex/README.md).
 All compilation and packaging remain remote.
 
