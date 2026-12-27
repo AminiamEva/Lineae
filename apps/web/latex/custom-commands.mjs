@@ -1,5 +1,5 @@
 import {parseEnvironmentDefinitions} from './environment-definitions.mjs';
-import {eolOf} from './eol.mjs';
+import {eolAt} from './eol.mjs';
 import {groupEnd} from './source-structure.mjs';
 import {trivia} from './tblr.mjs';
 import {commandParameterSlots,documentCommandSignature,validateReplacement} from './command-signature.mjs';
@@ -20,7 +20,8 @@ export function updateCustomCommand(source,{record=null,name,args=0,body='',oper
   const optional=defaultArg===undefined?record?.arity[1]:defaultArg;
   if(!Number.isInteger(arity)||arity<0||arity>9||optional!=null&&!arity||
      changingSignature&&record&&record.signatureFrom===undefined)throw new Error('arguments');
-  if(optional!=null&&groupEnd('['+optional+']',0)!==optional.length+2)throw new Error('arguments');
+  if(optional!=null&&(groupEnd('['+optional+']',0)!==optional.length+2||
+     groupEnd('{'+optional+'}',0)!==optional.length+2))throw new Error('arguments');
   validateReplacement(body,arity);
 
   if (record) {
@@ -51,8 +52,8 @@ export function updateCustomCommand(source,{record=null,name,args=0,body='',oper
     return {from:record.nameEnd,to:record.bodyTo,insert:options+source.slice(record.nameEnd,record.bodyFrom)+body};
   }
 
-  const eol=eolOf(source);
-  const line=source.lastIndexOf('\n',preamble.preambleEnd-1)+1;
+  const eol=eolAt(source,preamble.preambleEnd);
+  const line=Math.max(source.lastIndexOf('\n',preamble.preambleEnd-1),source.lastIndexOf('\r',preamble.preambleEnd-1))+1;
   const from=source.slice(line,preamble.preambleEnd).trim()===''?line:preamble.preambleEnd;
   const separator=from && !/[\r\n]/.test(source[from-1])?eol:'';
   const ams=operator && !preamble.packages.some(item=>['amsmath','amsopn','mathtools'].includes(item.name))

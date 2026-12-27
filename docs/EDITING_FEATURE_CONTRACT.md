@@ -391,6 +391,12 @@ on one continuous line-breaking path. The editable object follows the paragraph
 in Document. Editing either side or a table cell keeps the float at its authored
 source position. A forced placement [H] or a paragraph boundary keeps blocks separate.
 
+A standalone `\includegraphics` with a known width can occupy a tabular cell,
+including inside a booktabs float. Its baseline follows the row and it has
+no outer figure margins. Intrinsic-size or unsupported cells retain the
+source fallback. In single-column ctexart with adjacent movable figures
+and tables the float planner keeps the measured heading and display skips.
+
 ### 5.1 Creation and structure
 
 - Insert default table: 2×2, no header row, via ribbon `table`, command menu
@@ -404,7 +410,9 @@ source position. A forced placement [H] or a paragraph boundary keeps blocks sep
   `p{…pt}` widths that share the text column, keeping each column’s
   current `l`/`c`/`r` alignment. Drawing a table uses the dragged size.
   Dragging a divider or corner reserves space for a full-width character
-  where the page allows it.
+  where the page allows it. Distributing existing narrow columns must keep
+  their combined width. Scaling a grid keeps paragraph alignment outside
+  the box and leaves any following paragraph break in place.
 - In standard grids and default tables, Tab in the last cell adds a row
   and enters its first cell. Native editing requires a verified last cell
   and a safe source patch. Fit-page and grid column edits redistribute the
@@ -860,7 +868,9 @@ Controls:
 - `label` inserts/edits `\label{...}`; heading labels edit the heading label
   rather than inserting a separate label node. `ref`, `refs`, `eqref` insert
   cross-reference nodes with a label picker from project labels. Equation
-  labels use the formula label flow.
+  labels use the formula label flow. Renaming must verify that the indexed
+  key still occupies its source range. A comma in a single label key is
+  literal. Preserve each citation’s notes when editing repeated citations.
 - `footnote` inserts a footnote node with editable text; source editing keeps
   `\footnote{...}` local.
 - `cite` opens the citation library/manager; `cite` commands and bibliography
@@ -872,6 +882,13 @@ Controls:
 - In chaptered classes (report/book and equivalents) the standard
   `thebibliography` environment begins on a new sheet like `\chapter*`. Article
   classes keep it in flow. Its entries stay editable and source-backed.
+  In ctexart the localized unnumbered heading travels with the first entry.
+- Modules → Bibliography lists literal top-level `thebibliography` entries
+  and preamble `filecontents` or `filecontents*` .bib files alongside
+  external databases. Edit a key, optional label or entry body, or use the
+  BibTeX field editor for an embedded database. Saving patches that range
+  in the owning TeX draft with normal undo. Renaming a key leaves existing
+  citations unchanged.
 - With the default `csquotes` style and either no language package or only
   `babel` with the `english` option,
   a literal ASCII word in `\enquote` or `\enquote*` keeps its authored command
@@ -1087,7 +1104,9 @@ Controls:
 - Metadata title/author/date use the bounded metadata editor outside body
   pagination (`\maketitle` remains a layout command); empty/hidden metadata
   state does not rewrite body source, and edits patch only the metadata
-  declaration. An AMS preamble's optional short title or author stays intact
+  declaration. A dynamic date in the title or author is an inline field.
+  Editing the adjacent text, undoing, redoing and saving must retain the
+  original date command. An AMS preamble's optional short title or author stays intact
   when the editor displays or changes the corresponding full field. In a stock
   article, literal title, author and date declarations at
   the start of the body can be edited in place when they immediately precede
@@ -1431,7 +1450,10 @@ model. MathLive's `\` palette offers math command completion and snippets
 Bindings are in `apps/web/config.yaml`, compiled by `keybindings.mjs`.
 `mod` = Command on macOS, Control on Windows. A two-part shortcut is written
 as `first second`; the first stroke can stay held or be released within
-`chordTimeoutMs` (1500 ms). Settings displays the platform keys and records
+`chordTimeoutMs` (1500 ms). Auto-repeat cannot complete a chord. Changing
+focus or starting an IME composition cancels the pending prefix. A bound
+symbol may be entered with the Shift key required by its keyboard layout.
+Settings displays the platform keys and records
 shortcuts directly. The settings sidebar navigates between expanded sections,
 and the footer actions stay visible while the content scrolls. Conflicting
 bindings and chord prefixes in the same scope
@@ -1520,6 +1542,9 @@ active.
 ---
 
 ## 13. History, undo/redo and source mode
+
+- Returning from unchanged Source preserves the paper scroll position and
+  existing formatting marks. Text and geometry changes still invalidate them.
 
 - Body edits use the Tiptap/ProseMirror history; image resize, list indent,
   typed ligatures, code edits and label/attr-only edits explicitly close a

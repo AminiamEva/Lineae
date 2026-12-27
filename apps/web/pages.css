@@ -353,6 +353,15 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
 .ProseMirror li + li, .ProseMirror dd + dd {
   margin-block-start:calc(var(--list-itemsep) + var(--list-parsep));
 }
+.ProseMirror ol[data-bibliography-title]::before {
+  content:attr(data-bibliography-title);
+  display:block;
+  margin-inline-start:calc(-1 * var(--list-leftmargin));
+  text-indent:0;
+  text-align:var(--tex-heading-align,left);
+  font:var(--tex-heading-font-style,normal) var(--tex-heading-weight,700) var(--tex-heading-size,1.44em)/var(--bib-baseline,1.2) var(--tex-heading-font-family,"Latin Modern Roman 12","Latin Modern Roman"),var(--tex-heading-cjk-family,var(--tex-cjk-font-family,"FandolSong")),serif;
+  margin-block:var(--tex-heading-before,3.5ex) var(--tex-heading-after,2.3ex);
+}
 .native-pending-list-marker::before { content:var(--lineae-marker); }
 .tex-item-label {
   position:absolute; inset-block-start:0;
@@ -1362,6 +1371,10 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .table-line-vertical { top:-18px; }
 .document-page .ProseMirror table { width:max-content; max-width:100%; margin:0; border:0; border-collapse:collapse; table-layout:auto; --tabcolsep:5.9776pt; --arrayrulewidth:.4pt; --booktabs-heavy:.08em; --booktabs-light:.05em; --booktabs-above:.4ex; --booktabs-below:.65ex; }
 .document-page .ProseMirror :is(td,th) { vertical-align:baseline; }
+/* A bare graphic is a TeX box on the row baseline, without float glue. */
+.document-page .ProseMirror :is(td,th) > figure.document-image:only-child {
+  display:inline-block; vertical-align:baseline; margin:0; line-height:0;
+}
 .document-page .ProseMirror :is(td,th) > p:not([data-align]) { text-align:inherit; }
 .document-page .ProseMirror > :is(table,.tableWrapper) { margin-inline-start:var(--tex-paragraph-indent); }
 .document-page .ProseMirror > .tableWrapper:has(> table[data-table-align="center"]) { margin-inline:auto; }
@@ -2935,7 +2948,7 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.invite-member) { padding-
 .document-page .ProseMirror [data-heading-cjk-face="main"] { --tex-heading-cjk-family:var(--tex-cjk-font-family,"FandolSong"); }
 /* Standard-class headings keep their base heading metrics but still need the
    resolved CJK face; the declarative path above already sets font-family. */
-.document-page .ProseMirror [data-heading-cjk-face]:not([data-heading-style="true"]) {
+.document-page .ProseMirror [data-heading-cjk-face]:not([data-heading-style="true"],[data-bibliography-title]) {
   font-family: var(--tex-heading-font-family,"Latin Modern Roman 12","Latin Modern Roman"),var(--tex-heading-cjk-family,var(--tex-cjk-font-family,"FandolSong")),serif;
 }
 .document-page .ProseMirror [data-heading-style="true"]:not([data-heading-command="chapter"]) {

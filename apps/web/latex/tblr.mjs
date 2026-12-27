@@ -525,7 +525,7 @@ export function importSourceTable(source,inline,parse,name,environment=name,nest
     const cells=[];
     for(const cell of row) {
       const parts=cell.parts??[cell];
-      const values=parts.flatMap(part=>{
+      const values=cell.graphic?[cell.graphic]:parts.flatMap(part=>{
         if(cell.dash)return [[]];
         if(cell.nested)return [nestedTable?.(part.text)];
         if(cell.math)return [supportedMathBody(part.text)?[{type:'math',attrs:{latex:part.text,display:false,delimiter:'$'}}]:null];
@@ -536,7 +536,7 @@ export function importSourceTable(source,inline,parse,name,environment=name,nest
       });
       if(values.some(value=>!value))return null;
       const node={type:'tableCell',attrs:cell.attrs,
-        content:values.map(value=>cell.nested?value:{type:'paragraph',content:value})};
+        content:values.map(value=>cell.nested||cell.graphic?value:{type:'paragraph',content:value})};
       cells.push(node);
       saved.push({from:offset+cell.from,to:offset+cell.to,content:structuredClone(node.content),shape:cellShape(node),
         ...(cell.math&&{math:true}),

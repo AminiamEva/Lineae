@@ -1,3 +1,5 @@
+import {sourceStructure,staticCommands,skipTrivia,groupEnd} from './source-structure.mjs';
+import {classMatch} from './columns.mjs';
 import {packageDeclarations,readOptionList} from './packages.mjs';
 
 // Date and time packages are evaluated from their declared options, not from
@@ -70,12 +72,13 @@ function ordinal(day){
 }
 // Monday = 0, Sunday = 6, matching datetime2-calc and the English modules.
 export function weekdayIndex(year,month,day){
-  const date = new Date(Date.UTC(Math.trunc(year),Math.trunc(month)-1,Math.trunc(day)));
+  const date=new Date(0);
+  date.setUTCFullYear(year,month-1,day);
   return (date.getUTCDay() + 6) % 7;
 }
 // eukdate's weekday counter uses Saturday=0..Friday=6 (Zeller-style).
 function eukdateWeekday(year,month,day){
-  const sundayFirst = (new Date(Date.UTC(year,month-1,day)).getUTCDay() + 1) % 7;
+  const sundayFirst = (weekdayIndex(year,month,day)+2) % 7;
   return WEEKDAYS_EUK[sundayFirst];
 }
 function germanLanguage(language){
@@ -124,7 +127,7 @@ function emptyProfile(){
       timesep:':', hourminsep:':', minsecsep:':', datetimesep:' ', timezonesep:'',
       showdate:true, showseconds:false, showzone:false, showisoZ:true,
       showzoneminutes:true, showdow:false, abbr:false, mapzone:true,
-      zoneHour:0, zoneMinute:0,
+      zoneHour:null, zoneMinute:null,
     },
     diagnostics: [],
   };
@@ -132,6 +135,7 @@ function emptyProfile(){
 
 function applyDatetime2Option(profile, key, value){
   const target = profile.datetime2;
+  if(value?.startsWith?.('{')&&groupEnd(value,0)===value.length)value=value.slice(1,-1);
   const truthy = value === undefined || value === null || value === '' || value === true || value === 'true';
   const keyName = String(key ?? '').trim();
   const lower = keyName.toLowerCase();
@@ -242,18 +246,29 @@ export function readDateTimeProfile(preamble = ''){
   if(profile.isodate.active){
     profile.today='isodate';
   }
-  if(!profile.datetime2.active && /\\(?:documentclass|usepackage|RequirePackage)(?:\[[^\]]*\])?\{[^}]*(?:ctexart|ctexrep|ctexbook|ctex)\b/.test(source.replace(/%[^\r\n]*/g,''))){
-    if(profile.today==='latex')profile.today='ctex';
-  }
-  // Runtime preamble state used by the package's own macros.
-  for(const match of source.matchAll(/\\DTMsetcurrentzone\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g)){
-    profile.datetime2.zoneHour=Number(match[1]);
-    profile.datetime2.zoneMinute=Number(match[2]);
-  }
-  for(const match of source.matchAll(/\\DTMsetup\s*\{([^{}]*)\}/g))applySetup(profile, match[1]);
-  for(const match of source.matchAll(/\\DTMsetstyle\s*\{([^{}]*)\}/g)){
-    profile.datetime2.style=match[1].trim()||'default';
-    profile.datetime2.explicitStyle=profile.datetime2.style;
+  if(!profile.datetime2.active&&profile.today==='latex'&&
+      (records.some(r=>r.name==='ctex'&&!r.opaque)||/^ctex(?:art|rep|book)$/.test(classMatch(source)?.name)))
+    profile.today='ctex';
+
+  // Only apply top-level settings, in the same order as the preamble.
+  for(const token of staticCommands(source)){
+    if(token.value==='\\endinput')break;
+    if(!/^\\DTM(?:setup|setstyle|setcurrentzone)$/.test(token.value))continue;
+    const start=skipTrivia(source,token.end);
+    const end=source[start]==='{'?groupEnd(source,start):-1;
+    if(end<0)continue;
+    const value=source.slice(start+1,end-1);
+    if(token.value==='\\DTMsetup')applySetup(profile,value);
+    else if(token.value==='\\DTMsetstyle')applyDatetime2Option(profile,'style',value.trim());
+    else{
+      const second=skipTrivia(source,end);
+      const finish=source[second]==='{'?groupEnd(source,second):-1;
+      if(finish<0)continue;
+      const minute=source.slice(second+1,finish-1);
+      if(!Number.isFinite(Number(value))||!Number.isFinite(Number(minute)))continue;
+      profile.datetime2.zoneHour=Number(value);
+      profile.datetime2.zoneMinute=Number(minute);
+    }
   }
   if(profile.datetime2.active && profile.datetime2.showdow && !profile.packages.calc){
     profile.diagnostics.push('datetime2-showdow-requires-calc');
@@ -303,10 +318,13 @@ function parseIsodateInput(value, inputFormat){
   if(match)return {year:+match[1],month:+match[2],day:+match[3]};
   match = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(raw);
   if(match)return {year:+match[3],month:+match[2],day:+match[1]};
+  if(inputFormat==='tex'){
+    match=/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/.exec(raw);
+    return match?{year:+match[1],month:+match[2],day:+match[3]}:null;
+  }
   match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(raw);
   if(match){
     if(inputFormat==='american')return {year:+match[3],month:+match[1],day:+match[2]};
-    if(inputFormat==='tex')return {year:+match[1],month:+match[2],day:+match[3]};
     return {year:+match[3],month:+match[2],day:+match[1]};
   }
   return null;
@@ -373,8 +391,8 @@ function datetime2Time(profile, clock){
 function datetime2Zone(profile, clock = profile.datetime2){
   const target = profile.datetime2;
   const style = datetime2Style(profile);
-  const hour = style==='iso'?clock.zoneHour:(target.zoneHour ?? clock.zoneHour);
-  const minute = style==='iso'?clock.zoneMinute:(target.zoneMinute ?? clock.zoneMinute);
+  const hour = target.zoneHour ?? clock.zoneHour;
+  const minute = target.zoneMinute ?? clock.zoneMinute;
   if((style==='en-GB'||style==='en-GB-numeric') && target.mapzone){
     if(hour===0&&minute===0)return 'GMT';
     if(hour===1&&minute===0)return 'BST';
@@ -405,20 +423,22 @@ function datetime2Full(profile, clock, date = clock){
 
 function parseDatetime2Date(value){
   const match = /^(\d{1,4})-(\d{1,2})-(\d{1,2})$/.exec(String(value ?? '').trim());
-  return match ? {year:+match[1],month:+match[2],day:+match[3]} : null;
+  if(!match||+match[2]<1||+match[2]>12||+match[3]<1||+match[3]>31)return null;
+  return {year:+match[1],month:+match[2],day:+match[3]};
 }
 function parseDatetime2Time(value){
   const match = /^(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?$/.exec(String(value ?? '').trim());
-  return match ? {hour:+match[1],minute:+match[2],second:+(match[3]??0)} : null;
+  if(!match||+match[1]>24||+match[2]>59||+(match[3]??0)>59)return null;
+  return {hour:+match[1],minute:+match[2],second:+(match[3]??0)};
 }
 
 function englishMonthName(index){
-  const number = Math.trunc(Number(index));
-  return number>=1&&number<=12?MONTHS[number-1]:null;
+  const number = Number(index);
+  return Number.isInteger(number)&&number>=1&&number<=12?MONTHS[number-1]:null;
 }
 function englishWeekdayName(index){
-  const number = Math.trunc(Number(index));
-  return number>=0&&number<=6?WEEKDAYS[number]:null;
+  const number = Number(index);
+  return Number.isInteger(number)&&String(index).trim()&&number>=0&&number<=6?WEEKDAYS[number]:null;
 }
 
 function timePackageNow(clock){
@@ -440,6 +460,7 @@ function renderToday(profile, clock){
 }
 
 function expandOne(name,args,profile,clock,starred=false){
+  if(name.startsWith('DTM')&&!profile.datetime2.active)return null;
   if(name==='today'||name==='Today'||name==='DTMtoday'||name==='DTMToday'){
     if(name==='DTMtoday'||name==='DTMToday')return datetime2Date(profile,clock);
     return renderToday(profile,clock);
@@ -478,75 +499,41 @@ function expandOne(name,args,profile,clock,starred=false){
   }
   if(name==='printdate'||name==='printdateTeX'){
     if(!profile.packages.isodate)return null;
-    const date = parseIsodateInput(args[0],profile.isodate.inputFormat);
+    const date = parseIsodateInput(args[0],name==='printdateTeX'?'tex':profile.isodate.inputFormat);
     return date ? formatIsodate(profile,{...clock,...date}) : null;
   }
   return null;
 }
 
-const macroPattern = /\\(today|Today|weekday|monthname|now|thistime|printdateTeX|printdate|daterange|DTM(?:today|Today|now|Now|currenttime|currentzone|date|Date|time|weekdayname|Weekdayname|monthname|Monthname))\b(\*)?/g;
-
-// Replace only the date/time macros whose behaviour is fully determined by the
-// package options. Any other macro stays in place rather than being guessed.
-export function expandDateTimeMacros(value, profile = emptyProfile(), clock = normalizeClock()){
-  const text = String(value ?? '');
-  let result = '';
-  let cursor = 0;
-  for(const match of text.matchAll(macroPattern)){
-    if(match.index < cursor)continue;
-    let preceding = 0;
-    for(let at=match.index-1;at>=0&&text[at]==='\\';at--)preceding++;
-    if(preceding % 2)continue;
-    const name = match[1];
-    const starred = Boolean(match[2]);
-    let at = match.index + match[0].length;
-    let end = at;
-    const args = [];
-    if(name==='DTMdate'||name==='DTMDate'||name==='DTMtime'||name==='DTMweekdayname'||name==='DTMWeekdayname'||name==='DTMmonthname'||name==='DTMMonthname'||name==='printdate'||name==='printdateTeX'){
-      const trivia = /^\s*/.exec(text.slice(end))?.[0]??'';
-      const open = end + trivia.length;
-      if(text[open]==='{') {
-        const close = balancedGroupEnd(text,open);
-        if(close<0)continue;
-        args.push(text.slice(open+1,close-1));
-        end = close;
-      } else continue;
-    } else if(name==='daterange'){
-      // Datum ranges are two dates with a separator; leave them to TeX.
-      continue;
-    }
-    const rendered = expandOne(name,args,profile,clock,starred);
-    if(rendered==null)continue;
-    result += text.slice(cursor,match.index);
-    result += rendered;
-    cursor = end;
+// The same scanner serves editable inline dates and header previews.
+export function expandDateTimeMacros(value,profile=emptyProfile(),clock=normalizeClock()){
+  const text=String(value??'');
+  let cursor=0,result='';
+  for(const token of sourceStructure(text,{groupMath:false})){
+    if(token.kind!=='command'||token.index<cursor)continue;
+    const date=dateTimeCommandAt(text.slice(token.index));
+    if(!date)continue;
+    const start=date.raw.endsWith('}')?skipTrivia(date.raw,1+date.name.length+Number(date.raw[date.name.length+1]==='*')):-1;
+    const args=start<0?[]:[date.raw.slice(start+1,-1)];
+    const rendered=expandOne(date.name,args,profile,clock,date.raw.startsWith('\\'+date.name+'*'));
+    result+=text.slice(cursor,token.index)+(rendered??date.raw);
+    cursor=token.index+date.end;
   }
-  return result + text.slice(cursor);
-}
-
-function balancedGroupEnd(text,index){
-  let depth=0;
-  for(let at=index;at<text.length;at++){
-    if(text[at]==='\\'){at++;continue;}
-    if(text[at]==='{')depth++;
-    else if(text[at]==='}' && --depth===0)return at+1;
-  }
-  return -1;
+  return result+text.slice(cursor);
 }
 
 // Return the first date/time macro at the start of source, preserving its
 // exact spelling and balanced arguments.
 export function dateTimeCommandAt(source){
   const text = String(source ?? '');
-  const match = /^\\(today|Today|weekday|monthname|now|thistime|printdateTeX|printdate|DTM(?:today|Today|now|Now|currenttime|currentzone|date|Date|time|weekdayname|Weekdayname|monthname|Monthname))\b(\*)?/.exec(text);
+  const match = /^\\(today|Today|weekday|monthname|now|thistime|printdateTeX|printdate|DTM(?:today|Today|now|Now|currenttime|currentzone|date|Date|time|weekdayname|Weekdayname|monthname|Monthname))(?![A-Za-z])/.exec(text);
   if(!match)return null;
   let end = match[0].length;
-  if(match[2])end = match[0].length;
+  if(text[end]==='*'&&(match[1]==='thistime'||match[1].startsWith('DTM')))end++;
   if(['DTMdate','DTMDate','DTMtime','DTMweekdayname','DTMWeekdayname','DTMmonthname','DTMMonthname','printdate','printdateTeX'].includes(match[1])){
-    const trivia = /^\s*/.exec(text.slice(end))?.[0]??'';
-    const open = end + trivia.length;
+    const open=skipTrivia(text,end);
     if(text[open]!=='{')return null;
-    const close = balancedGroupEnd(text,open);
+    const close = groupEnd(text,open);
     if(close<0)return null;
     end = close;
   }

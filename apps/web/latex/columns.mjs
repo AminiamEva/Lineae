@@ -1,9 +1,32 @@
 // Byte-preserving reads and edits of the class onecolumn/twocolumn options.
 // Keep every unrelated option in its original order and whitespace.
-function classMatch(preamble) {
-  return /\\documentclass(\s*)(?:\[([^\]]*)\])?(\s*)\{([^{}]+)\}/.exec(preamble);
+import {staticCommands,skipTrivia,groupEnd} from './source-structure.mjs';
+
+export function classMatch(source) {
+  for(const token of staticCommands(source)){
+    if(token.value==='\\endinput')break;
+    if(token.value!=='\\documentclass')continue;
+    const start=skipTrivia(source,token.end);
+    const end=source[start]==='['?groupEnd(source,start):start;
+    if(end<0)return null;
+    const brace=skipTrivia(source,end);
+    if(source[brace]!=='{')return null;
+    const close=groupEnd(source,brace);
+    if(close<0)return null;
+    return {index:token.index, end:close, before:source.slice(token.end,start),
+      options:start===end?undefined:source.slice(start+1,end-1),
+      after:source.slice(end,brace),name:source.slice(brace+1,close-1)};
+  }
+  return null;
 }
-function optionSpans(raw) {
+
+export function withClassOptions(source,match,options){
+  const {index,end,before,after,name}=match;
+  return source.slice(0,index)+'\\documentclass'+before+(options.trim()?'['+options+']':'')+
+    after+'{'+name+'}'+source.slice(end);
+}
+
+export function optionSpans(raw) {
   const spans = [];
   let depth = 0, start = 0;
   for (let i = 0; i <= raw.length; i++) {
@@ -26,9 +49,9 @@ function layoutSpans(raw) {
 }
 export function readGlobalColumns(preamble = '', engine) {
   const match = classMatch(preamble);
-  const spans = layoutSpans(match?.[2] ?? '');
+  const spans = layoutSpans(match?.options ?? '');
   const standard = (engine==='xelatex'||engine==='lualatex') &&
-    /^(?:article|report|book|extarticle|extbook|exam)$/.test(match?.[4]);
+    /^(?:article|report|book|extarticle|extbook|exam)$/.test(match?.name?.trim());
   return (standard ? spans.some(span=>span.text==='twocolumn') : spans.at(-1)?.text==='twocolumn') ? 2 : 1;
 }
 export function writeGlobalColumns(preamble = '', count = 1, engine) {
@@ -37,18 +60,13 @@ export function writeGlobalColumns(preamble = '', count = 1, engine) {
   if (readGlobalColumns(source,engine) === columns) return source;
   const match = classMatch(source);
   if (!match) return source;
-  const [whole, before, raw, after, className] = match;
-  const rebuilt = options => '\\documentclass' + before + (options.trim() ? '[' + options + ']' : '') + after + '{' + className + '}';
+  const raw=match.options??'';
   if (columns === 2) {
-    if (raw === undefined) {
-      const brace = whole.lastIndexOf('{');
-      return source.replace(whole, () => whole.slice(0, brace) + '[twocolumn]' + whole.slice(brace));
-    }
     const last = layoutSpans(raw).at(-1);
     const next = last
       ? raw.slice(0, last.from) + 'twocolumn' + raw.slice(last.to)
       : raw + (/^\s*$/.test(raw) || /,\s*$/.test(raw) ? 'twocolumn' : ', twocolumn');
-    return source.replace(whole, () => rebuilt(next));
+    return withClassOptions(source,match,next);
   }
   let options = raw ?? '';
   for (const span of layoutSpans(options).reverse()) {
@@ -56,5 +74,5 @@ export function writeGlobalColumns(preamble = '', count = 1, engine) {
     else if (span.start > 0) options = options.slice(0, span.start - 1) + options.slice(span.end);
     else options = options.slice(span.end);
   }
-  return source.replace(whole, () => rebuilt(options));
+  return withClassOptions(source,match,options);
 }

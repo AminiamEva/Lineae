@@ -45,7 +45,7 @@ function cellCSS(style) {
       if(/^#[\da-f]{6}$/i.test(value.color??''))css.push('--nice-block-ink:'+value.color);
       continue;
     }
-    const valid=key==='verticalAlign'?['top','middle','bottom'].includes(value)
+    const valid=key==='verticalAlign'?['baseline','top','middle','bottom'].includes(value)
       :key==='backgroundColor'?/^#[\da-f]{6}$/i.test(value)
       :key==='fontWeight'?['400','700'].includes(value)
       :key==='fontStyle'?['normal','italic'].includes(value)

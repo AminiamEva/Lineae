@@ -1,7 +1,7 @@
 import {classDeclaration} from './counter-profile.mjs';
 import {eolAt} from './eol.mjs';
 import {packageDeclarations,readOptionList} from './packages.mjs';
-import {groupEnd,staticCommands} from './source-structure.mjs';
+import {documentOpening,groupEnd,staticCommands} from './source-structure.mjs';
 import {classPageRegisters} from './typearea.mjs';
 import {examClassProfile} from './exam-class.mjs';
 
@@ -71,7 +71,7 @@ export const DEFAULT_PAGE_SETUP = Object.freeze({
 
 function normalizeMargin(value) {
   const text = String(value ?? '').trim();
-  return /^\d+(?:\.\d+)?(?:mm|cm|in|pt)$/.test(text) ? text : FALLBACK_MARGIN;
+  return /^(?:\d+(?:\.\d*)?|\.\d+)(?:mm|cm|in|pt)$/.test(text) ? text : FALLBACK_MARGIN;
 }
 
 function normalizedMargins(setup) {
@@ -549,7 +549,7 @@ function geometryRegisters(preamble, stock) {
 }
 
 export function writePageSetup(preamble, setup = {}, engine) {
-  if(engine==='xelatex'){
+  if(engine==='xelatex'||engine==='lualatex'){
     const current=readPageSetup(preamble,engine);
     const wanted={...current,...setup,margins:normalizedMargins(setup)};
     const changes=SIDES.filter(side=>current.margins[side]!==wanted.margins[side]);
@@ -585,11 +585,18 @@ export function writePageSetup(preamble, setup = {}, engine) {
     let source=preamble;
     for(const {from,to,insert} of patches.sort((a,b)=>b.from-a.from))source=source.slice(0,from)+insert+source.slice(to);
     if(!pending.length)return source;
-    return source.replace(/^[ \t]*\\begin\{document\}/m,(opener,offset)=>{
-      const options=pending.join(',');
-      const command=inputs.length?'\\geometry{'+options+'}':'\\usepackage['+options+']{geometry}';
-      return command+eolAt(source,offset)+opener;
-    });
+    const offset=documentOpening(source);
+    if(offset<0)return preamble;
+    // A first Lua geometry load also fixes the paper size. Otherwise the
+    // driver default can change the sheet during a margin-only edit.
+    if(engine==='lualatex'&&!inputs.length&&wanted.paper===current.paper&&PAGE_PAPERS[wanted.paper])
+      pending.unshift(wanted.paper+'paper');
+    const options=pending.join(',');
+    const command=inputs.length?'\\geometry{'+options+'}':'\\usepackage['+options+']{geometry}';
+    const start=offset-(/[ \t]*$/.exec(source.slice(0,offset))[0].length);
+    const eol=eolAt(source,offset);
+    const prefix=source.slice(0,start);
+    return prefix+(prefix&&!/[\r\n]$/.test(prefix)?eol:'')+command+eol+source.slice(start);
   }
   const paper = PAGE_PAPERS[setup.paper] ? setup.paper : 'a4';
   const orientation = setup.orientation === 'landscape' ? 'landscape' : 'portrait';
