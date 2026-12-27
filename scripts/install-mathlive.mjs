@@ -117,16 +117,36 @@ try {
   // order. Only the sign's own rule thickness goes into overbar().
   replaceOnce('let s=jf(Za(e),r,a,n),l=new B',
     'const radical=e==="\\\\surd"&&n.getRegister("lineaeMathPt")&&!n.getRegister("lineaeUnicodeMath");'+
-    'if(radical)r*=n.effectiveFontSize;'+
-    'let s=jf(Za(e),r,a,n,radical),l=new B');
-  replaceOnce('function jf(t,e,r,i){','function jf(t,e,r,i,radical){');
+    'const luaRadical=radical&&n.getRegister("lineaeLuaTypesetting");'+
+    'if(radical&&!luaRadical)r*=n.effectiveFontSize;'+
+    'let s=jf(Za(e),r,a,n,radical,luaRadical),l=new B');
+  replaceOnce('function jf(t,e,r,i){','function jf(t,e,r,i,radical,luaRadical){');
   replaceOnce('let s=a.height+a.depth;if(r[o].type==="small"',
-    'let s=a.height+a.depth;if(radical){'+
+    'let s=a.height+a.depth;if(luaRadical){if(o!==2&&r[o].type==="small")continue;'+
+    'if(s>=e)return {...r[o],mathstyle:void 0};continue}if(radical){'+
     'if(r[o].type==="small")s*=new B({parent:i,mathstyle:r[o].mathstyle}).effectiveFontSize;'+
     'if(s>=e)return r[o];continue}if(r[o].type==="small"');
   replaceOnce(':(s.type,tp(e,r,i,l,g(p({},o),{type:t})))',
+    ':luaRadical?lineaeLuaRadicalWidth(tp(e,r,i,l,g(p({},o),{type:t})),l,true).wrap(l)'+
     ':radical?tp(e,r,i,l,g(p({},o),{type:t})).wrap(new B({parent:n,mathstyle:"textstyle"}))'+
     ':(s.type,tp(e,r,i,l,g(p({},o),{type:t})))');
+  // LuaTeX walks the glyph variants in the current math-size font.
+  // The bundled Size fonts use CMEX10 advances. CMEX7 and CMEX8 have
+  // wider radical variants and extensible pieces, measured from their TFMs.
+  replaceOnce('function ep(t,e,r,i,n){','function lineaeLuaRadicalWidth(box,context,stacked){'+
+    'if(!context.isTight)return box;'+
+    'const atEight=context.mathstyle.sizeDelta===-3&&context.getRegister("lineaeMathPt")>=10.95;'+
+    'const width=stacked?(atEight?1.12154:1.18453):(atEight?1.06252:1.12302);'+
+    'const scaled=new M(box,{type:box.type});scaled.width=width;'+
+    'scaled.setStyle("display","inline-block");scaled.setStyle("width",width,"em");'+
+    'box.setStyle("display","inline-block");box.setStyle("transform-origin","left");'+
+    'box.setStyle("transform","scaleX("+width/box.width+")");return scaled}'+
+    'function ep(t,e,r,i,n,luaRadical){');
+  replaceOnce('ep(e,s.size,i,l,g(p({},o),{type:t}))','ep(e,s.size,i,l,g(p({},o),{type:t}),luaRadical)');
+  replaceOnce('return r&&a.setTop((1-o.scalingFactor)*Pe),a}',
+    'return r&&a.setTop((1-o.scalingFactor)*Pe),luaRadical?lineaeLuaRadicalWidth(a,i,false):a}');
+  replaceOnce('new B({parent:i,mathstyle:"textstyle"},n==null?void 0:n.style)',
+    'new B({parent:i,mathstyle:luaRadical?void 0:"textstyle"},n==null?void 0:n.style)');
   // Stacked radical pieces already have a continuous stem in the field.
   // TeX adds the full pieces without the two negative overlap kerns.
   replaceOnce('let D=A/2-E,k=.008,K=[]','let D=A/2-E,k=t==="\\\\surd"&&i.getRegister("lineaeMathPt")&&!i.getRegister("lineaeUnicodeMath")?0:.008,K=[]');
@@ -137,7 +157,8 @@ try {
   replaceOnce('o=r.metrics.defaultRuleThickness/n,a=e.isDisplayStyle','o=lineaeRule(r)/n,a=e.isDisplayStyle');
   replaceOnce('let h=d.height+d.depth-o;',
     'if(lineaeFilledRadical(this,e)&&e.isTight&&!e.getRegister("lineaeUnicodeMath")){'+
-    'o=(d.height+d.depth>1.0001 ? .04/e.effectiveFontSize:o);s.height=o}let h=d.height+d.depth-o;');
+    'if(!e.getRegister("lineaeLuaTypesetting")&&d.height+d.depth>1.0001)o=.04/e.effectiveFontSize;'+
+    's.height=o}let h=d.height+d.depth-o;');
   // amsmath places the root box between +5mu and -10mu. The mu is
   // defined by the current symbol font's quad, including script styles.
   replaceOnce('x=new M([new M(v,{classes:"ML__sqrt-index",type:"ignore"}),d,f]',
