@@ -30,6 +30,7 @@ const itemSpace=(s,block,part,at)=>block.type==='list'&&s.slice(part.from,at)===
 // known literal commands before joining them with text. Unknown commands may
 // use the next group as an argument, so never invent one on their behalf.
 function controlPrefix(s,part,at,next){
+  if(part.afterControl&&at===part.from&&/^[\p{L}@]/u.test(next??''))return ' ';
   // The shared math scanner deliberately rejects mixed $ and $$ delimiters.
   // A join must not turn two editable formulas into one ambiguous raw span.
   if(s[at-1]==='$'&&next?.startsWith('$')&&part.runs.some(r=>r.type==='math'&&r.to===at))return;

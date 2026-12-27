@@ -60,9 +60,16 @@ function sameAssets(a,b){
 
 // The host takes byte arrays and project-relative paths only. Snapshot the
 // map at edit time, but do not read/copy image bytes on source-only edits.
-async function projectFiles(job,previous){
+async function projectFiles(job,previous,attachedSnapshot){
   const {source,mainFile,assets}=job;
   if(!/\.tex$/i.test(mainFile)||projectPath(mainFile)!==mainFile)throw problem('project_main','Invalid main TeX path.');
+  if(attachedSnapshot){
+    const snapshot=await attachedSnapshot(source,assets);
+    if(snapshot.mainFile!==mainFile)throw problem('project_main','Invalid main TeX path.');
+    job.dependencySignature=snapshot.dependencySignature;
+    if(previous&&previous.dependencySignature===job.dependencySignature)return;
+    return snapshot.files;
+  }
   if(source.length>2*1024*1024)throw problem('invalid_source','TeX source exceeds 2 MiB.');
   const bytes=encoder.encode(source);
   if(bytes.length>2*1024*1024)throw problem('invalid_source','TeX source exceeds 2 MiB.');
@@ -226,7 +233,7 @@ export function createNativeSession(options={}){
 
   async function send(job){
     const previous=session?.binding.job;
-    const files=await projectFiles(job,previous);
+    const files=await projectFiles(job,previous,options.attachedSnapshot);
     if(stopped||wanted!==job)return;
     if(previous&&!files&&previous.source===job.source&&session.base?.layout.versions.source_revision===session.binding.sourceRevision){
       session.binding.job=job;

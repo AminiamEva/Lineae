@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {deflateRawSync} from 'node:zlib';
 import {buildProjectZip} from '../apps/web/src/editor/project-zip.mjs';
+import {nativeAttachedSnapshot} from '../apps/web/src/typesetting/rtex/project-snapshot.mjs';
 import {openFiles, saveFiles, addImage, resolveImage} from '../apps/web/folio/files.mjs';
 
 const file = (name, ...parts) => new File(parts, name);
@@ -20,6 +21,26 @@ test('UTF-8 TeX download preserves the BOM, CRLF and untouched code units byte f
   assert.equal(saved.name, original.name);
   assert.deepEqual(await bytes(saved.blob), await bytes(original));
   await assert.rejects(openFiles([file('bad.tex', Uint8Array.from([255]))]));
+});
+
+test('desktop standalone ZIP selects current dependencies and keeps the actual TeX filename', async () => {
+  for (const name of ['main.tex', '论文.tex']) {
+    const source = tex.slice(1);
+    const project = {name, path:'main.tex', bom:true, source, assets:new Map([
+      [name, file(name, 'old')], ['notes.txt', file('notes.txt', 'private')],
+      ['图像/实验.png', file('实验.png', raster)], ['part.tex', file('part.tex', 'new reference')]
+    ]), attachedSnapshot:(text, assets)=>nativeAttachedSnapshot(text, [...assets], {filename:name, engine:'lualatex'})};
+    const path = addImage(project, file('figure.png', 'new image'));
+    const revised = source.replace('未改', '\\input{part}\\includegraphics{' + path + '}');
+    const result = await reopen(await saveFiles(project, revised, true));
+    assert.equal(result.name, name);
+    assert.equal(result.source, revised);
+    assert.equal(result.bom, true);
+    assert.deepEqual([...result.assets.keys()].sort(), ['part.tex', path, '图像/实验.png']);
+    assert.equal(await result.assets.get(path).text(), 'new image');
+    const undo = await reopen(await saveFiles(project, source, true));
+    assert.deepEqual([...undo.assets.keys()], ['图像/实验.png']);
+  }
 });
 
 test('nested ZIP keeps all original files, never exports a reverted image, and supports redo', async () => {

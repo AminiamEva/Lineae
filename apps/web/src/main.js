@@ -9463,14 +9463,18 @@ if(desktopEngineToggle()){
       const generation=documentGeneration,project=projectExplorer?.model,id=project?.activeFileId;
       const source=sourceView.value;
       const current=()=>generation===documentGeneration&&project===projectExplorer?.model&&id===project?.activeFileId;
-      const snapshot=project?await nativeProjectSnapshot(project,{useModelAssets:true,entryFileId:id}):
-        await nativeAttachedSnapshot(source,projectAssets(),{filename,engine:'lualatex'});
+      const documentName=()=>filename.split('/').at(-1);
+      const data={name:documentName(),filename:documentName,source,current,language:getLanguage(),project:!!project};
+      // Standalone folders are lookup catalogs. Select dependencies from
+      // the actual edit being sent to rtex or exported, including new references.
+      if(!project)return {...data,path:'main.tex',assets:new Map(projectAssets()),bom:standaloneHadBom,
+        attachedSnapshot:(text,assets)=>nativeAttachedSnapshot(text,[...assets],{filename:documentName(),engine:'lualatex'})};
+      const snapshot=await nativeProjectSnapshot(project,{useModelAssets:true,entryFileId:id});
       const assets=new Map(projectAssets());
       for(const {path,bytes} of snapshot.files??[]){
         if(path!==snapshot.mainFile&&!assets.has(path))assets.set(path,new Blob([new Uint8Array(bytes)]));
       }
-      return {name:filename.split('/').at(-1),filename:()=>filename.split('/').at(-1),path:snapshot.mainFile,source,assets,current,
-        language:getLanguage(),project:!!project};
+      return {...data,path:snapshot.mainFile,assets};
     },
     changed(){
       syncPending=true;

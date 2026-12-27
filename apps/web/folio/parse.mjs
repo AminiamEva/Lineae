@@ -334,7 +334,7 @@ function table(s,env){
   }
   if(!align.length)return;
   const rows=[],rowRanges=[],rules=[],dividers=[];
-  let cells=[],start=index+1,cellFrom=spec.to;
+  let cells=[],start=index+1,cellFrom=spec.to,wordEnd;
   for(let i=start;i<=tokens.length;i++){
     const token=tokens[i];
     if(!cells.length&&i===start&&token&&
@@ -342,6 +342,7 @@ function table(s,env){
       if(token.type==='command'&&token.name!=='cline'){
         rules[rows.length]=token.name;
         (dividers[rows.length]??=[]).push({from:token.from,to:token.to});
+        wordEnd=token.to;
       }
       // Keep indentation on the row. A freshly inserted row may consist
       // solely of spaces before the first ampersand.
@@ -355,11 +356,15 @@ function table(s,env){
     if(!token&&i===start&&!cells.length)break;
     const to=token?.from??env.bodyTo;
     const content=editable(s,tokens.slice(start,i),cellFrom);
-    cells.push({from:cellFrom,to,...(stackCell(s,content,env.profile)??content)});
+    const cell={from:cellFrom,to,...(stackCell(s,content,env.profile)??content)};
+    // The preceding control word is outside the cell's editable runs.
+    if(cellFrom===wordEnd)cell.afterControl=true;
+    cells.push(cell);
     if(!amp){
       if(cells.length!==align.length)return;
       rows.push(cells);
       rowRanges.push({from:cells[0].from,to:token?.to??to,bodyFrom:cells[0].from,bodyTo:to});
+      if(token?.name==='tabularnewline'&&!token.option)wordEnd=token.to;
       cells=[];
     }
     start=i+1;
