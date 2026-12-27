@@ -4,6 +4,26 @@ import test from 'node:test';
 import { loadEnvironmentDefinitions } from '../apps/web/latex/environment-definitions.mjs';
 import { parseDocument, replacePlainDocumentText } from '../apps/web/latex/document.mjs';
 
+test('a citation before a BibTeX style stays editable without a blank line',()=>{
+  for(const engine of ['xelatex','lualatex']){
+    for(const newline of ['\n','\r\n']){
+      const body=['The protocol follows \\cite{sample2026}.','  \\bibliographystyle{plain} % keep','\\bibliography{refs}'].join(newline);
+      const source=['\\documentclass{article}','\\begin{document}',body,'\\end{document}'].join(newline);
+      const options={engine};
+      const before={type:'doc',content:importBlocks(body,options)};
+      assert.deepEqual(before.content.map(node=>node.type),['paragraph','layoutCommand','raw']);
+      assert.ok(before.content[0].content.some(node=>node.type==='cite'));
+      assert.equal(before.content[2].attrs.source,'\\bibliography{refs}');
+      const after=structuredClone(before);
+      after.content[0].content[0].text='Our protocol follows ';
+      const changes=richSourceChanges(sourceProjection(source,before,options),after);
+      assert.equal(changes.length,1);
+      const [{from,to,insert}]=changes;
+      assert.equal(source.slice(0,from)+insert+source.slice(to),source.replace('The protocol','Our protocol'));
+    }
+  }
+});
+
 test('known BibTeX style declarations reserve no layout block and keep their source',()=>{
   const style='\\bibliographystyle {unsrt} % retained';
   const bibliography='\\bibliography{refs}';

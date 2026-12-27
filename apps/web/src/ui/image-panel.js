@@ -76,7 +76,12 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
   const originField=document.createElement('label');originField.className='image-field';
   const originCaption=document.createElement('span');labelText(originCaption,'旋转中心','Origin');
   const origin=document.createElement('select');origin.setAttribute('aria-label',t('旋转中心','Origin'));
-  for(const [value,text] of [['c','中心'],['l','左中'],['r','右中'],['t','上中'],['b','下中'],['lt','左上'],['lb','左下'],['rt','右上'],['rb','右下']])origin.append(new Option(t(text,text),value));
+  for(const [value,zh,en] of [
+    ['c','中心','Center'],['l','左中','Center left'],['r','右中','Center right'],
+    ['t','上中','Top center'],['b','下中','Bottom center'],
+    ['lt','左上','Top left'],['lb','左下','Bottom left'],
+    ['rt','右上','Top right'],['rb','右下','Bottom right'],
+  ]) origin.append(labelText(new Option('',value),zh,en));
   originField.append(originCaption,origin);
   const keepField=document.createElement('label');keepField.className='image-check';
   const keep=document.createElement('input');keep.type='checkbox';

@@ -41,6 +41,12 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
     await page.locator('.ribbon-tabs [data-group=image]').click();
     await page.locator('.image-tools').waitFor({ state: 'visible' });
 
+    const origin = page.locator('.image-tools select[aria-label="Origin"]');
+    assert.deepEqual(await origin.locator('option').allTextContents(), [
+      'Center', 'Center left', 'Center right', 'Top center', 'Bottom center',
+      'Top left', 'Bottom left', 'Top right', 'Bottom right',
+    ]);
+
     // Caption-dependent controls follow the Enable caption toggle.
     assert.equal(await page.getByLabel('Enable caption').isChecked(), false);
     assert.equal(await page.getByLabel('Numbered caption').isDisabled(), true, 'numbered caption is disabled');

@@ -3617,6 +3617,27 @@ function importSegment(block,options,recordRange){
   return result;
 }
 
+function importBibtexStyle(block,options,recordRange) {
+  const style=(!options.engine||isUnicodeLatex(options.engine))
+    ?/^\s*(\\bibliographystyle[ \t]*\{([A-Za-z]+)\}[ \t]*(?:%[^\r\n]*)?)(?=[\r\n]|$)/.exec(block):null;
+  if(style&&Object.hasOwn(BIBTEX_STYLES,style[2])&&
+      !options.environmentDefinitions?.commands?.has('bibliographystyle')&&
+      !options.macroCommands?.has('bibliographystyle')&&
+      !options.environmentDefinitions?.packages?.some(({name})=>name==='biblatex'||name==='biblatex-chicago')){
+    // The kernel writes the style to the aux file without adding a box.
+    // Keep a following bibliography as its own source-backed block.
+    const following=block.slice(style[0].length).trimStart();
+    if(!following||/^\\bibliography[ \t]*\{[^{}\\\r\n]+\}[ \t]*(?:%[^\r\n]*)?\s*$/.test(following)){
+      const node={type:'layoutCommand',attrs:{command:style[1]}};
+      recordRange?.(node,style[0].length-style[1].length,style[0].length);
+      if(!following)return [node];
+      const bibliography=rawNode(following);
+      recordRange?.(bibliography,block.length-following.length,block.length);
+      return [node,bibliography];
+    }
+  }
+}
+
 function segmentNodes(block,options,recordRange) {
   if(block.includes('\\pagebreak')){
     for(const token of sourceStructure(block)){
@@ -3774,6 +3795,22 @@ function segmentNodes(block,options,recordRange) {
       cursor=token.end;
       continue;
     }
+    if(token.kind==='command' && token.value==='\\bibliographystyle' && token.index>cursor){
+      const prefix=block.slice(cursor,token.index);
+      const separator=/(?:\r\n?|\n)[ \t]*$/.exec(prefix);
+      if(separator){
+        const paragraph=importBlock(prefix.slice(0,separator.index),options);
+        if(paragraph?.type==='paragraph'){
+          const tail=importBibtexStyle(block.slice(token.index),options,recordRange &&
+            ((node,from,to)=>recordRange(node,token.index+from,token.index+to)));
+          if(tail){
+            append(paragraph);
+            recordRange?.(nodes.at(-1),cursor,cursor+separator.index);
+            return [...nodes,...tail];
+          }
+        }
+      }
+    }
     const printed=printEnd(block,token,options,cursor);
     if(printed){
       appendText(cursor,token.index,true);
@@ -3820,24 +3857,8 @@ export function importBlocks(block, options={}, recordRange) {
       }
     }
   }
-  const style=(!options.engine||isUnicodeLatex(options.engine))
-    ?/^\s*(\\bibliographystyle[ \t]*\{([A-Za-z]+)\}[ \t]*(?:%[^\r\n]*)?)(?=[\r\n]|$)/.exec(block):null;
-  if(style&&Object.hasOwn(BIBTEX_STYLES,style[2])&&
-      !options.environmentDefinitions?.commands?.has('bibliographystyle')&&
-      !options.macroCommands?.has('bibliographystyle')&&
-      !options.environmentDefinitions?.packages?.some(({name})=>name==='biblatex'||name==='biblatex-chicago')){
-    // The kernel writes the style to the aux file without adding a box.
-    // Keep a following bibliography as its own source-backed block.
-    const following=block.slice(style[0].length).trimStart();
-    if(!following||/^\\bibliography[ \t]*\{[^{}\\\r\n]+\}[ \t]*(?:%[^\r\n]*)?\s*$/.test(following)){
-      const node={type:'layoutCommand',attrs:{command:style[1]}};
-      recordRange?.(node,style[0].length-style[1].length,style[0].length);
-      if(!following)return [node];
-      const bibliography=rawNode(following);
-      recordRange?.(bibliography,block.length-following.length,block.length);
-      return [node,bibliography];
-    }
-  }
+  const bibliography=importBibtexStyle(block,options,recordRange);
+  if(bibliography)return bibliography;
   if(/^\s*\\begin\{algorithm\*?\}/.test(block)){
     const algorithm=importAlgorithmBlock(block,options);
     if(algorithm)return [algorithm];
