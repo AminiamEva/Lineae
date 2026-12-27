@@ -42,7 +42,7 @@ export const MODEL_VERSION = 1;
  */
 
 /** Field names whose values hold citation keys. */
-export const REFERENCE_FIELDS = Object.freeze(['crossref', 'xdata', 'entryset', 'related']);
+export const REFERENCE_FIELDS = Object.freeze(['crossref', 'xref', 'xdata', 'entryset', 'related']);
 
 /** Standard BibTeX month macros. They can be overridden by `@string`. */
 export const BUILTIN_MONTHS = Object.freeze({
@@ -329,7 +329,7 @@ export function checkBalancedBraces(text) {
  * @returns {boolean}
  */
 export function hasUnsafeControlCharacters(text) {
-  return /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(String(text));
+  return /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff]/u.test(String(text));
 }
 
 /** @param {string} text */
@@ -433,6 +433,7 @@ export function createValueFromText(text, options = {}) {
 export function validateKey(key) {
   if (typeof key !== 'string') return { ok: false, reason: 'not-a-string' };
   if (key.length === 0) return { ok: false, reason: 'empty' };
+  if (hasUnsafeControlCharacters(key)) return { ok:false, reason:'invalid-characters' };
   const match = key.match(/[\s,{}()"#%=@\\]/);
   if (match) return { ok: false, reason: 'invalid-characters', match: match[0] };
   return { ok: true };
@@ -440,7 +441,7 @@ export function validateKey(key) {
 
 /** @param {unknown} type */
 export function validateEntryType(type) {
-  return typeof type === 'string' && /^[A-Za-z][A-Za-z0-9_-]*$/.test(type);
+  return typeof type === 'string' && !/^(?:comment|string|preamble)$/i.test(type) && /^[A-Za-z][A-Za-z0-9_-]*$/.test(type);
 }
 
 /** @param {unknown} name */

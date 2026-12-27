@@ -39,7 +39,7 @@ import {
   validateFieldName,
   validateKey,
 } from './model.mjs';
-import { scanTexCitations } from './tex-citations.mjs';
+import { scanTexCitations, canRenameCitation } from './tex-citations.mjs';
 
 /** @typedef {import('./model.mjs').BibDocument} BibDocument */
 /** @typedef {import('./model.mjs').BibEntry} BibEntry */
@@ -183,7 +183,7 @@ function planAdd(document, input) {
   if (findEntryByKey(document, key)) {
     return failure(CODES.EDITOR_DUPLICATE_KEY, `Entry key "${key}" already exists.`, { key });
   }
-  const type = candidate.type === undefined ? 'misc' : String(candidate.type).trim();
+  const type = candidate.type === undefined ? 'misc' : typeof candidate.type === 'string' ? candidate.type.trim() : '';
   if (!validateEntryType(type)) {
     return failure(CODES.EDITOR_INVALID_ENTRY, `Invalid entry type "${type}".`, { type });
   }
@@ -321,7 +321,7 @@ function planUpdate(document, key, patch, options = {}) {
   let typeRaw = entry.typeRaw;
   let changed = false;
   if (input.type !== undefined) {
-    const nextType = String(input.type).trim();
+    const nextType = typeof input.type === 'string' ? input.type.trim() : '';
     if (!validateEntryType(nextType)) {
       return failure(CODES.EDITOR_INVALID_ENTRY, `Invalid entry type "${nextType}".`, { type: nextType });
     }
@@ -338,15 +338,18 @@ function planUpdate(document, key, patch, options = {}) {
   if (input.replaceFields === true && entry.fields.length > 0) changed = true;
   const patchFields = input.fields;
   if (patchFields !== undefined) {
-    if (!patchFields || typeof patchFields !== 'object') {
+    if (!patchFields || Array.isArray(patchFields) || typeof patchFields !== 'object') {
       return failure(CODES.EDITOR_INVALID_FIELD, 'patch.fields must be an object.');
     }
+    const patched = new Set();
     for (const [rawName, value] of Object.entries(patchFields)) {
       const name = String(rawName).trim();
       if (!validateFieldName(name)) {
         return failure(CODES.EDITOR_INVALID_FIELD, `Invalid field name "${rawName}".`, { field: rawName });
       }
       const lower = name.toLowerCase();
+      if (patched.has(lower)) return failure(CODES.EDITOR_INVALID_FIELD, 'Duplicate field in patch.', {field: lower});
+      patched.add(lower);
       const occurrences = fields.filter(field => field.name === lower);
       if (value === null) {
         if (occurrences.length) {
@@ -370,11 +373,17 @@ function planUpdate(document, key, patch, options = {}) {
         });
       }
       if (occurrences.length) {
-        fields = fields.map(field => (
-          field.name === lower
-            ? { ...field, value: created.value, dirty: true, unparsed: false }
-            : field
-        ));
+        let modified = false;
+        fields = fields.map(field => {
+          if (field.name !== lower) return field;
+          const next = field === occurrences[0] ? created : createValueFromText(parsed.text, {
+            delimiter: parsed.delimiter, previous: field.value,
+          });
+          if (!field.unparsed && next.value.raw === field.value?.raw) return field;
+          modified = true;
+          return { ...field, value: next.value, dirty: true, unparsed: false };
+        });
+        if (!modified) continue;
         changedFields.push({ name: lower, action: 'updated' });
       } else {
         fields.push({
@@ -514,11 +523,8 @@ function planRename(document, oldKey, newKey, options = {}) {
   const updatedReferences = [];
   /** @type {BibEntry[]} */
   const entries = [];
-  for (const item of document.entries) {
-    if (item.id === entry.id) {
-      entries.push(renamedEntry);
-      continue;
-    }
+  for (const original of document.entries) {
+    const item = original.id === entry.id ? renamedEntry : original;
     if (ambiguous) {
       // The old key designates more than one entry; rewriting crossref/xdata/
       // entryset/related would silently pick one. Leave them untouched and
@@ -531,12 +537,13 @@ function planRename(document, oldKey, newKey, options = {}) {
       if (!REFERENCE_FIELDS.includes(field.name) || field.duplicate || field.unparsed || !field.value) {
         return field;
       }
-      const text = resolveValue(field.value, macroScopeAt(document, item.start)).text;
+      const {text, unresolved} = resolveValue(field.value, macroScopeAt(document, item.start));
+      if (unresolved.length) return field;
       let nextText = null;
       let count = 0;
       if (field.name === 'crossref') {
         if (text.trim() === oldKey) {
-          nextText = trimmed;
+          nextText = text.replace(oldKey, () => trimmed);
           count = 1;
         }
       } else {
@@ -567,7 +574,7 @@ function planRename(document, oldKey, newKey, options = {}) {
     const scan = scanTexCitations(options.texSource);
     for (const citation of scan.citations) {
       for (const key of citation.keys) {
-        if (key.key === oldKey) {
+        if (key.key === oldKey && canRenameCitation(citation, key.key)) {
           externalReferences.push({ command: citation.command, key: key.key, start: key.start });
         }
       }
@@ -577,7 +584,7 @@ function planRename(document, oldKey, newKey, options = {}) {
   return {
     ok: true,
     document: replaceDocumentParts(document, { entries, blocks: document.blocks }),
-    entry: renamedEntry,
+    entry: entries.find(item => item.id === entry.id),
     changed: true,
     updatedReferences,
     externalReferences,

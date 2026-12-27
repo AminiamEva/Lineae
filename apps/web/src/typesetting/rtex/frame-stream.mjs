@@ -5,6 +5,7 @@ import {completePageDeltas} from './page-deltas.mjs';
 // image. Preparing fonts or a bitmap never grants permission to publish it.
 export function nativeFrameStream({layout,paragraph,onError,canPresent=()=>true}) {
   const deltas=completePageDeltas();
+  let lastWarm=-1;
   let full=null,warm=null,active=null,scheduled=false;
   const ready=item=>item && canPresent(item.message.versions.source_revision);
   const candidate=()=>ready(full)?full:ready(warm)?warm:null;
@@ -43,7 +44,7 @@ export function nativeFrameStream({layout,paragraph,onError,canPresent=()=>true}
       if(message.event==='LayoutUpdate'){
         let pages;
         try{pages=deltas.apply(message,-1);}
-        catch(error){onError(error,message.versions.source_revision);return;}
+        catch(error){onError(error,message.versions?.source_revision);return;}
         if(!pages)return;
         // A full layout can be the base for a later warm paragraph. Recheck
         // that paragraph after publishing the base, even if its font load
@@ -53,14 +54,15 @@ export function nativeFrameStream({layout,paragraph,onError,canPresent=()=>true}
         full={message,pages};
         if(warm && warm.message.versions.source_revision<=message.versions.source_revision)warm=null;
       }else if(message.event==='ParagraphUpdate'){
-        const prior=warm??(active&&!active.item.pages?active.item:null);
-        if(prior && prior.message.versions.source_revision>message.versions.source_revision)return;
+        const revision=message.versions?.source_revision;
+        if(!Number.isSafeInteger(revision)||revision<=deltas.revision||revision<lastWarm)return;
+        lastWarm=revision;
         if(active&&!active.item.pages)active=null;
         warm={message};
       }else return;
       schedule();
     },
-    reset(){active=null;full=null;warm=null;deltas.reset();}
+    reset(){lastWarm=-1;active=null;full=null;warm=null;deltas.reset();}
   };
 }
 
@@ -69,14 +71,15 @@ export function nativeFrameStream({layout,paragraph,onError,canPresent=()=>true}
 // predecessor even when the WebView delivers callbacks out of order.
 export function nativeEventOrder(deliver,onOverflow) {
   const pending=new Map();
-  let next=1;
+  let next=1,failed=false;
   return {
     accept(event){
-      if(!event)return;
+      if(!event||failed)return;
       const n=event.lineaeSequence;
-      if(!Number.isSafeInteger(n)){deliver(event);return;}
+      if(n==null){deliver(event);return;}
+      if(!Number.isSafeInteger(n))return;
       if(n<next || pending.has(n))return;
-      if(n!==next && pending.size>=256){onOverflow();return;}
+      if(n!==next && pending.size>=256){failed=true;pending.clear();onOverflow();return;}
       pending.set(n,event);
       while(pending.has(next)){
         const item=pending.get(next);
@@ -84,7 +87,7 @@ export function nativeEventOrder(deliver,onOverflow) {
         deliver(item);
       }
     },
-    reset(){pending.clear();next=1;}
+    reset(){pending.clear();next=1;failed=false;}
   };
 }
 
@@ -112,6 +115,7 @@ export function nativeLayoutDelivery({session,invoke,deliver,fail}) {
         if(!sizes){deliver(event);continue;}
         const args={sessionId:id,sequence:event.lineaeSequence};
         try{
+          if(!Array.isArray(sizes)||!sizes.length)throw Error('Empty native layout packet');
           const pages=[];
           for(const [group,size] of sizes.entries()){
             if(!Number.isSafeInteger(size)||size<=0)throw Error('Invalid native layout group');
@@ -119,12 +123,18 @@ export function nativeLayoutDelivery({session,invoke,deliver,fail}) {
             for(let offset=0;offset<size;){
               const bytes=new Uint8Array(await invoke('native_tex_layout_chunk',{...args,group,offset}));
               if(pending!==queue)return;
+              if(id!==session())return reset();
               if(!bytes.length||bytes.length>size-offset)throw Error('Incomplete native layout group');
               offset+=bytes.length;
               pieces.push(decoder.decode(bytes,{stream:offset<size}));
             }
             pieces.push(']');
-            for(const page of JSON.parse(pieces.join('')))pages.push(page);
+            const groupPages=JSON.parse(pieces.join(''));
+            if(!groupPages.length)throw Error('Empty native layout group');
+            for(const page of groupPages){
+              if(!Number.isSafeInteger(page?.page)||page.page<1)throw Error('Invalid native layout page');
+              pages.push(page);
+            }
           }
           const {lineaePageGroups,...header}=event;
           deliver({...header,pages_changed:pages});
@@ -132,11 +142,14 @@ export function nativeLayoutDelivery({session,invoke,deliver,fail}) {
           release(event,id);
         }
       }
-    }catch(problem){if(pending===queue)stop(problem,'protocol');}
+    }catch(problem){if(pending===queue){
+        if(id!==session())reset();else stop(problem,'protocol');
+      }}
     finally{if(pending===queue)reading=false;}
   }
   return {
     accept(event){
+      if(reading&&owner!==session())reset();
       if(failed){release(event,session());return;}
       if(!reading&&!event.lineaePageGroups){deliver(event);return;}
       if(queue.length>=256){release(event,session());stop(Error('Native layout event queue filled'),'event_overflow');return;}

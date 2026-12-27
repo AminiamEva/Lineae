@@ -3,7 +3,9 @@ import {t} from './i18n.mjs';
 
 function revealBelowToolbar(editor, position) {
   // Run after the editor's own selection scroll and deferred focus.
+  const doc = editor.state.doc;
   requestAnimationFrame(() => {
+    if (editor.isDestroyed || editor.state.doc !== doc) return;
     const target = editor.view.nodeDOM(position);
     if (!(target instanceof Element) || !target.getClientRects().length) return;
     const toolbar = document.querySelector('header .floating-toolbar');
@@ -42,8 +44,10 @@ export function createOutlinePanel(editor,{readOutline,navigate}) {
     button.textContent = (item.number ? item.number + '  ' : '') + item.text;
     button.setAttribute('aria-current',String(item === current));
     button.addEventListener('click',() => {
+      if (!button.isConnected || panel.hidden) return;
       const request = new CustomEvent('lineae-outline-navigate',{cancelable:true,detail:item});
-      if (panel.dispatchEvent(request)) navigate(editor,item);
+      if (!panel.dispatchEvent(request)) return;
+      navigate(editor,item);
       revealBelowToolbar(editor,item.position);
     });
     return button;
@@ -53,16 +57,21 @@ export function createOutlinePanel(editor,{readOutline,navigate}) {
     const headings = readOutline(editor.state.doc);
     const position = editor.state.selection.from;
     const current = headings.findLast(item => item.position < position) ?? null;
-    const focused = list.contains(document.activeElement) ? document.activeElement.dataset.headingPosition : null;
+    const focused = list.contains(document.activeElement) ? document.activeElement : null;
+    const index = focused ? [...list.children].indexOf(focused) : -1;
+    let heading = 0;
     const nodes = [];
     editor.state.doc.forEach((node, offset) => {
       if (node.type.name !== 'projectRegion') return;
+      while (heading < headings.length && headings[heading].position < offset)
+        nodes.push(headingButton(headings[heading++],current));
       const file = document.createElement('button');
       file.type = 'button';
       file.className = 'outline-file';
       file.textContent = node.attrs.path;
       file.dataset.outlineFile = node.attrs.path;
       file.addEventListener('click',() => {
+        if (!file.isConnected || panel.hidden) return;
         const request=new CustomEvent('lineae-outline-file-navigate',{cancelable:true,detail:{position:offset}});
         if(!panel.dispatchEvent(request))return;
         editor.commands.setTextSelection(offset + 2);
@@ -71,7 +80,7 @@ export function createOutlinePanel(editor,{readOutline,navigate}) {
       });
       nodes.push(file);
     });
-    nodes.push(...headings.map(item => headingButton(item,current)));
+    while (heading < headings.length) nodes.push(headingButton(headings[heading++],current));
     if (!nodes.length) {
       const empty = document.createElement('p');
       empty.textContent = t('文档中没有标题','No headings in this document');
@@ -79,7 +88,13 @@ export function createOutlinePanel(editor,{readOutline,navigate}) {
     }
     list.replaceChildren(...nodes);
     panel.dispatchEvent(new Event('lineae-outline-render'));
-    if (focused) list.querySelector('[data-heading-position="' + focused + '"]')?.focus({preventScroll:true});
+    if (focused) {
+      const same = node => node?.textContent === focused.textContent && node.className === focused.className;
+      const target = same(nodes[index]) ? nodes[index] :
+        nodes.find(same) ?? nodes.find(node => focused.dataset.headingPosition &&
+          node.dataset.headingPosition === focused.dataset.headingPosition);
+      target?.focus({preventScroll:true});
+    }
   }
   function relocalize() {
     const name = t('文档大纲','Document outline');
@@ -104,15 +119,19 @@ export function createOutlinePanel(editor,{readOutline,navigate}) {
     relocalize();
   }
   const onEscape = event => {
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
     if (event.key === 'Escape' && !panel.hidden && !panel.closest('.sidebar-section')) {
       event.preventDefault();
       hide();
     }
   };
   close.addEventListener('click',hide);
-  document.addEventListener('keydown',onEscape,true);
+  document.addEventListener('keydown',onEscape);
   editor.on('transaction',render);
-  editor.on('destroy',() => document.removeEventListener('keydown',onEscape,true));
+  editor.on('destroy',() => {
+    document.removeEventListener('keydown',onEscape);
+    panel.remove();
+  });
   relocalize();
   return {panel,show,hide,relocalize};
 }

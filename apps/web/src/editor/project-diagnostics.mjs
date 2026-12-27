@@ -1,49 +1,74 @@
 import {scanDependencies, resolveMetadata} from '../project/dependencies.mjs';
-import {sourceStructure} from '../../latex/source-structure.mjs';
-
-const citeCommands = new Set(['\\cite', '\\citep', '\\citet', '\\citeauthor', '\\citeyear', '\\nocite']);
-const refCommands = new Set(['\\ref', '\\eqref', '\\pageref', '\\autoref', '\\cref', '\\Cref']);
+import {sourceStructure,skipTrivia,groupEnd} from '../../latex/source-structure.mjs';
+import {referenceAt} from '../../latex/reference-commands.mjs';
+import {parseBib} from '../../bib/index.mjs';
+import {stripTexComments} from '../../bib/tex-citations.mjs';
 
 function diagnostic(from, to, severity, code, message, messageZh, detail, detailZh) {
   return {from, to, severity, code, source: 'project', message, messageZh, detail, detailZh};
 }
 
-function literalKeys(source, commands) {
-  const keys = [];
-  for (const token of sourceStructure(source)) {
-    if (token.kind !== 'command' || !commands.has(token.value)) continue;
-    const match = /^\{([^{}]+)\}/.exec(source.slice(token.end));
-    if (!match) continue;
-    for (const key of match[1].split(',').map(part => part.trim()).filter(Boolean)) {
-      keys.push({key, from: token.end + 1 + match[1].indexOf(key), to: token.end + 1 + match[1].indexOf(key) + key.length});
+function symbols(source) {
+  const result={label:[],ref:[],cite:[],bibitem:[]};
+  for(const token of sourceStructure(source,{groupMath:false})){
+    if(token.value==='\\endinput'||token.value==='\\end{document}')break;
+    if(token.kind!=='command')continue;
+    const keys=[];
+    let kind;
+    if(token.value==='\\bibitem'||token.value==='\\nocite'){
+      kind=token.value==='\\bibitem'?'bibitem':'cite';
+      let pos=skipTrivia(source,token.end);
+      if(kind==='bibitem'&&source[pos]==='['){
+        const end=groupEnd(source,pos);
+        if(end<0)continue;
+        pos=skipTrivia(source,end);
+      }
+      if(source[pos]!=='{')continue;
+      const end=groupEnd(source,pos);
+      if(end<0)continue;
+      keys.push({from:pos+1,to:end-1,list:kind==='cite'});
+    }else{
+      kind=referenceAt(source,token.index,{keys})?.kind;
+      if(!['ref','label','cite'].includes(kind))continue;
+    }
+    for(const {from,to,list} of keys){
+      const contents=stripTexComments(source.slice(from,to));
+      let start=from;
+      for(const part of list?contents.split(','):[contents]){
+        const key=part.trim(),offset=start+part.search(/\S|$/);
+        if(key&&!/[\\{}#]/.test(key))result[kind].push({key,from:offset,to:offset+key.length});
+        start+=part.length+1;
+      }
     }
   }
-  return keys;
+  return result;
 }
 
-function collectProjectSymbols(files, currentPath, currentSource) {
+function collectProjectSymbols(files, currentPath, currentSource, local) {
   const labels = new Map();
   const citations = new Set();
-  let bibPresent = false;
+  let incomplete = false;
   for (const file of files.values()) {
     if (file.missing) continue;
     if (file.kind === 'bib' || /\.bib$/i.test(file.path)) {
-      bibPresent = true;
       const text = file.path === currentPath ? currentSource : file.draft ?? file.saved ?? '';
-      for (const match of text.matchAll(/@\w+\s*\{\s*([^,\s]+)\s*,/g)) citations.add(match[1]);
+      const bib=parseBib(text);
+      for(const entry of bib.entries)citations.add(entry.key);
+      if(bib.diagnostics.some(d=>d.severity==='error'))incomplete=true;
       continue;
     }
     if (file.kind !== 'tex' && !/\.tex$/i.test(file.path)) continue;
     const text = file.path === currentPath ? currentSource : file.draft ?? file.saved ?? '';
     if (!text) continue;
-    for (const {key, from, to} of literalKeys(text, new Set(['\\label']))) {
+    const items=file.path===currentPath?local:symbols(text);
+    for (const {key, from, to} of items.label) {
       const list = labels.get(key) ?? [];
       list.push({path: file.path, from, to});
       labels.set(key, list);
     }
-    for (const {key} of literalKeys(text, new Set(['\\bibitem']))) citations.add(key);
+    for (const {key} of items.bibitem) citations.add(key);
   }
-  return {labels, citations, bibPresent};
+  return {labels, citations, incomplete};
 }
 
 function caseCollision(files, path) {
@@ -73,9 +98,10 @@ export function projectDiagnostics(source, {path = 'main.tex', files = null} = {
     ));
   }
 
-  const {labels, citations, bibPresent} = collectProjectSymbols(files, path, source);
+  const local=symbols(source);
+  const {labels, citations, incomplete} = collectProjectSymbols(files, path, source, local);
   const localLabels = new Map();
-  for (const {key, from, to} of literalKeys(source, new Set(['\\label']))) {
+  for (const {key, from, to} of local.label) {
     if (localLabels.has(key)) continue;
     localLabels.set(key, {from, to});
     const copies = labels.get(key) ?? [];
@@ -83,13 +109,13 @@ export function projectDiagnostics(source, {path = 'main.tex', files = null} = {
       'Repeated label ' + key, '标签重复 ' + key,
       'This label is defined more than once in the project.', '该标签在工程中定义了多次。'));
   }
-  for (const {key, from, to} of literalKeys(source, refCommands)) {
+  for (const {key, from, to} of local.ref) {
     if (!labels.has(key)) diagnostics.push(diagnostic(from, to, 'warning', 'undefined-reference',
       'Undefined reference ' + key, '未定义的交叉引用 ' + key,
       'No matching \\label was found in the project.', '工程中没有对应的 \\label。'));
   }
-  if (!bibPresent || citations.size) {
-    for (const {key, from, to} of literalKeys(source, citeCommands)) {
+  if (!incomplete || citations.size) {
+    for (const {key, from, to} of local.cite) {
       if (key === '*') continue;
       if (!citations.has(key)) diagnostics.push(diagnostic(from, to, 'warning', 'undefined-citation',
         'Undefined citation ' + key, '未定义的文献引用 ' + key,

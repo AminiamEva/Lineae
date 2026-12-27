@@ -25,7 +25,7 @@ export function visiblePageWindow() {
   return (ordered,folds,top,bottom)=>{
     if(ordered!==previous||folds!==previousFolds){
       previous=ordered;previousFolds=folds;
-      visible=folds?ordered.filter(entry=>!entry.dom.hidden):ordered;
+      visible=folds?ordered.filter(entry=>!entry.dom.hidden&&entry.dom.style?.display!=='none'):ordered;
     }
     const measured=new Map();
     const bounds=i=>{
