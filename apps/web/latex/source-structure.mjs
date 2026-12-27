@@ -348,7 +348,7 @@ export function* staticCommands(source,{definitions=false,environments=false}={}
     const name = token.value.slice(1);
     const next = skipTrivia(source, token.end);
     if (name === 'newif' || name === 'let' || /^(?:[gex]?def)$/.test(name)) {
-      if(definitions&&!conditional&&!groups&&/^(?:[gex]?def)$/.test(name))yield token;
+      if(definitions&&!conditional&&!groups&&name!=='newif')yield token;
       const target = /^\\(?:[A-Za-z]+|[^\r\n])/.exec(source.slice(next));
       if (target) {
         skip = skipTrivia(source, next + target[0].length);
