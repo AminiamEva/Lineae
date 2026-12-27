@@ -37,6 +37,20 @@ npm run collab -- "path/to/paper.tex"
 
 只在受控服务器模式提供登录。GitHub Pages、普通静态部署和正式版桌面客户端不切换到这一模式。
 
+### 可选的内测站页面
+
+在仓库根目录按正式站相同的依赖构建编辑器后，额外生成独立的页面目录。使用新的空目录，勿将其放入正式站、编辑器目录或私有数据目录。
+
+```sh
+bash scripts/ci/stage-account-site.sh /srv/lineae-test/site
+# 保留上方设置的 LINEAE_COLLAB_ORIGIN 和 LINEAE_COLLAB_STATE
+LINEAE_COLLAB_SITE=/srv/lineae-test/site node scripts/serve.mjs apps/web 18746 --collab-accounts
+```
+
+仅在内测服务启用这个变量。将整个站点的请求转发给该服务，包括无末尾斜线的路径。根路径仍是编辑器，首页在 `/homepage/`。文档、命令目录、捐献页、英文页面沿用正式站构建。只有首页按钮组使用内测入口。注册页暂不提交信息。
+
+`/login` 使用内测账号密码。登录后在同一文档切换至 `/projects`，仅提供登录状态与退出按钮。凭据只在内存里，刷新或新窗口访问项目页需重新登录。原有 `POST /projects` 接口和编辑器的独立登录不变。取消该环境变量并重启即可恢复仅编辑器模式。
+
 ## 临时链接模式的部署边界
 
 仅限可信内测。服务只绑定 IPv4 回环地址。房间网址等同编辑权限，应只将控制台输出写入受保护的文件。远端调试使用经过身份验证的 SSH 本机端口转发，保持两端端口一致。不要公开监听、分享日志或反向代理。服务需使用仍在维护的 Node.js 版本。

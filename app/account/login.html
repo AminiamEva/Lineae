@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex">
+  <title>Login · Lineæ</title>
+  <link rel="icon" href="/assets/brand/lineae-logo.png">
+  <script src="/homepage/src/preferences.js"></script>
+  <link rel="stylesheet" href="/homepage/src/homepage.css">
+  <link rel="stylesheet" href="/homepage/src/site-chrome.css">
+  <link rel="stylesheet" href="/account/account.css">
+  <script type="module" src="/account/login.js"></script>
+</head>
+<body class="ruled">
+  <main>
+    <a class="brand" href="/homepage/" aria-label="Lineæ home">
+      <img class="logo-light" src="/homepage/assets/lineae-new-light.png" alt="Lineæ">
+      <img class="logo-dark" src="/homepage/assets/lineae-new-dark.png" alt="Lineæ">
+    </a>
+    <section id="login">
+      <h1>Login</h1>
+      <form method="post" action="/login">
+        <label>Username<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="150" required></label>
+        <label>Password<input type="password" name="password" autocomplete="current-password" maxlength="1024" required></label>
+        <button class="btn solid" type="submit" disabled>Login</button>
+      </form>
+      <noscript>Enable JavaScript to log in.</noscript>
+      <p class="secondary">New to Lineæ? <a href="/register">Sign Up</a></p>
+    </section>
+    <section id="projects" hidden>
+      <h1 tabindex="-1">Projects</h1>
+      <p>Signed in as <strong id="username"></strong></p>
+      <button class="btn" type="button" id="logout">Log out</button>
+    </section>
+    <p role="alert"></p>
+  </main>
+</body>
+</html>

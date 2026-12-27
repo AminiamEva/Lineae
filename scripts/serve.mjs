@@ -29,6 +29,7 @@ const types = {
 };
 
 const hosted = process.argv[4] === '--collab-accounts';
+const site = hosted && process.env.LINEAE_COLLAB_SITE ? resolve(process.env.LINEAE_COLLAB_SITE) : null;
 const accounts = hosted
   ? (await import('./collab-accounts.mjs')).roomAccounts(process.env.LINEAE_COLLAB_ORIGIN)
   : null;
@@ -41,10 +42,30 @@ const server = createServer(async (request, response) => {
     const url = new URL(request.url, 'http://localhost');
     let pathname = decodeURIComponent(url.pathname);
     if (accounts && pathname.startsWith('/api/')) return await accounts.handle(request,response,pathname);
+    let directory = root;
+    if (site && (request.method === 'GET' || request.method === 'HEAD')) {
+      response.setHeader('X-Robots-Tag', 'noindex');
+      if (pathname === '/projects' || pathname === '/projects/') {
+        // A fresh window has no bearer token. POST /projects remains the room API.
+        response.writeHead(303, {location: '/login', 'cache-control': 'no-store'}).end();
+        return;
+      }
+      if (/^\/(login|register)\/?$/.test(pathname)) {
+        pathname = '/account' + pathname.replace(/\/$/, '') + '.html';
+      }
+      if (/^\/(?:account|homepage|docs|donate|en)(?:\/|$)/.test(pathname) ||
+          ['/beian.png', '/favicon-96x96.png', '/site-registration.css'].includes(pathname)) {
+        directory = site;
+        if (pathname.startsWith('/account/')) {
+          response.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+          response.setHeader('Referrer-Policy', 'no-referrer');
+        }
+      }
+    }
     if (room && (pathname === '/collab'||hosted && pathname==='/projects')) return await room.handle(request, response,pathname);
     if (pathname.endsWith('/')) pathname += 'index.html';
-    const file = normalize(join(root, pathname));
-    if (file !== root && !file.startsWith(root + sep)) {
+    const file = normalize(join(directory, pathname));
+    if (file !== directory && !file.startsWith(directory + sep)) {
       response.writeHead(403).end('Forbidden');
       return;
     }
