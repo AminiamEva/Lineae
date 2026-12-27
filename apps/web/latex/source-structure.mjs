@@ -332,6 +332,14 @@ export function skipTrivia(source, index) {
   return pattern.lastIndex;
 }
 
+export function documentOpening(source) {
+  for(const token of staticCommands(source,{environments:true})){
+    if(token.value==='\\begin{document}')return token.index;
+    if(token.value==='\\endinput')break;
+  }
+  return -1;
+}
+
 export function* staticCommands(source,{definitions=false,environments=false}={}) {
   let conditional = 0, groups = 0, skip = 0;
   for (const token of sourceStructure(source)) {

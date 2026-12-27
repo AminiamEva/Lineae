@@ -404,7 +404,9 @@ source position. A forced placement [H] or a paragraph boundary keeps blocks sep
   `p{…pt}` widths that share the text column, keeping each column’s
   current `l`/`c`/`r` alignment. Drawing a table uses the dragged size.
   Dragging a divider or corner reserves space for a full-width character
-  where the page allows it.
+  where the page allows it. Distributing existing narrow columns must keep
+  their combined width. Scaling a grid keeps paragraph alignment outside
+  the box and leaves any following paragraph break in place.
 - In standard grids and default tables, Tab in the last cell adds a row
   and enters its first cell. Native editing requires a verified last cell
   and a safe source patch. Fit-page and grid column edits redistribute the
@@ -856,7 +858,9 @@ Controls:
 - `label` inserts/edits `\label{...}`; heading labels edit the heading label
   rather than inserting a separate label node. `ref`, `refs`, `eqref` insert
   cross-reference nodes with a label picker from project labels. Equation
-  labels use the formula label flow.
+  labels use the formula label flow. Renaming must verify that the indexed
+  key still occupies its source range. A comma in a single label key is
+  literal. Preserve each citation’s notes when editing repeated citations.
 - `footnote` inserts a footnote node with editable text; source editing keeps
   `\footnote{...}` local.
 - `cite` opens the citation library/manager; `cite` commands and bibliography
@@ -1055,7 +1059,9 @@ Controls:
 - Metadata title/author/date use the bounded metadata editor outside body
   pagination (`\maketitle` remains a layout command); empty/hidden metadata
   state does not rewrite body source, and edits patch only the metadata
-  declaration. An AMS preamble's optional short title or author stays intact
+  declaration. A dynamic date in the title or author is an inline field.
+  Editing the adjacent text, undoing, redoing and saving must retain the
+  original date command. An AMS preamble's optional short title or author stays intact
   when the editor displays or changes the corresponding full field. In a stock
   article, literal title, author and date declarations at
   the start of the body can be edited in place when they immediately precede
@@ -1399,7 +1405,10 @@ model. MathLive's `\` palette offers math command completion and snippets
 Bindings are in `apps/web/config.yaml`, compiled by `keybindings.mjs`.
 `mod` = Command on macOS, Control on Windows. A two-part shortcut is written
 as `first second`; the first stroke can stay held or be released within
-`chordTimeoutMs` (1500 ms). Settings displays the platform keys and records
+`chordTimeoutMs` (1500 ms). Auto-repeat cannot complete a chord. Changing
+focus or starting an IME composition cancels the pending prefix. A bound
+symbol may be entered with the Shift key required by its keyboard layout.
+Settings displays the platform keys and records
 shortcuts directly. The settings sidebar navigates between expanded sections,
 and the footer actions stay visible while the content scrolls. Conflicting
 bindings and chord prefixes in the same scope

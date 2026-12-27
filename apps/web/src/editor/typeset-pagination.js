@@ -1387,7 +1387,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         bookPage:bookPages.has(index),
         plainTitlePage:isUnicodeLatex(engineProfile.engine)?titlePagePages.has(index):maketitle&&index===0,
         emptyFirst:index===0&&furniture.firstPage==='empty',
-        emptyPage:furniture.emptyPage&&blankPages.has(index),blank:blankPages.has(index),
+        // Stock book keeps its running style on a verso inserted by
+        // \cleardoublepage. The emptypage package explicitly suppresses it.
+        emptyPage:furniture.emptyPage&&blankPages.has(index),
+        blank:profile.baseClassName!=='book'&&blankPages.has(index),
         amsTitle:ams&&profile.baseClassName==='amsbook'&&maketitle&&index===0,
         marks:ams?(myHeadMarks??amsPageMarks(profile.baseClassName,index,headings,amsStaticMarks)??{left:'',right:''}):
           {left:current?.text??'',right:(next??current)?.text??'',titleps:titleMarks?.[index],
