@@ -9,17 +9,22 @@ const {createInterface}=require('node:readline');
 const {chromium}=require('playwright');
 const {expect}=require('playwright/test');
 
+const renderFirst=process.argv.includes('--render-first');
+const noBindings=renderFirst&&process.argv.includes('--without-bindings');
 const paragraph='Office first, multiple words and \\textbf{bold words}, followed by enough ordinary text to occupy several lines. ';
 const raw=['\\section{Caption}','rj','rj','2','','','','2',paragraph.repeat(13),'\\newpage','rj'];
 const source=['\\documentclass{article}','% UTF-8 source offsets: 中文𠮷','\\usepackage{fontspec}','\\directlua{luaotfload.add_fallback("lineaehybrid",{"file:FandolSong-Regular.otf:mode=node;"})}',
   '\\setmainfont[RawFeature={fallback=lineaehybrid}]{Latin Modern Roman}','\\usepackage[paperwidth=5in,paperheight=4in,margin=.65in]{geometry}',
   '\\begin{document}',raw.join('\r\n\r\n'),'\\end{document}',''].join('\r\n');
 
-async function capture(inputSource=source) {
+async function capture(inputSource=source,files=[]) {
   const root=await fs.mkdtemp(join(tmpdir(),'lineae-hybrid-coordinates-'));
   await fs.writeFile(join(root,'main.tex'),inputSource);
+  const plot=files.find(asset=>asset.path==='plot.png');
+  if(plot)await fs.writeFile(join(root,'plot.png'),Buffer.from(plot.bytes));
   const child=spawn(process.env.RTEX_EXECUTABLE??'rtex',['serve','--no-picture-cache','--project',root,'--main','main.tex','--build',join(root,'build'),'--eligibility','allowlist'],
-    {stdio:['pipe','pipe','pipe'],windowsHide:true});
+    {stdio:['pipe','pipe','pipe'],windowsHide:true,
+      env:renderFirst?{...process.env,LINEAE_RTEX_PAGE_PDF:'1'}:process.env});
   let errors='';
   child.stderr.on('data',d=>{errors=(errors+d).slice(-4000);});
   const done=once(child,'close');
@@ -37,6 +42,10 @@ async function capture(inputSource=source) {
             for(const p of event.pages_changed)result.pages[p.page]=p;
             if(event.convergence.state==='Converged'){
               result.versions=event.versions;result.placements=event.placements;
+              if(renderFirst){
+                assert.ok(event.pdf_fallback,'Use the Lineae patched rtex that registers every layout PDF');
+                result.pdfPath=event.pdf_fallback;
+              }
             }
           }
           if(result.versions&&result.spans){clearTimeout(timer);accept(result);}
@@ -44,6 +53,10 @@ async function capture(inputSource=source) {
       });
       child.stdin.write(JSON.stringify({cmd:'spans',path:'main.tex'})+'\n');
     });
+    if(renderFirst){
+      measured.pdf=await fs.readFile(measured.pdfPath);
+      delete measured.pdfPath;
+    }
     return measured;
   }finally{
     child.stdin.end();
@@ -243,7 +256,8 @@ b & c \\
 }
 
 async function testDesktopDocument(browser, origin, initial,proofOnly=false) {
-  const page=await browser.newPage({viewport:{width:1280,height:900}});
+  const hiDpi=renderFirst && process.argv.includes('--hidpi');
+  const page=await browser.newPage({viewport:{width:1280,height:900},deviceScaleFactor:hiDpi?2:1});
   const errors=[], events=[], fonts=new Map();
   let revision=0, liveSource='', published=null,holdUpdate=null;
   const seen=[],sources=new Map();
@@ -259,7 +273,14 @@ async function testDesktopDocument(browser, origin, initial,proofOnly=false) {
   }
   page.on('pageerror',e=>errors.push(e.message));
   try{
+    let stagedFiles=[];
     await page.exposeFunction('nativeTestCommand',async(command,args={})=>{
+      if(renderFirst&&command==='native_tex_pdf'){
+        assert.equal(args.sourceRevision,revision);
+        assert.equal(args.layoutVersion,revision);
+        return [...published.pdf];
+      }
+      if(renderFirst&&command==='native_tex_open')assert.equal(args.pagePdf,true);
       if(command==='native_tex_open'||command==='native_tex_update'){
         if(holdUpdate)await holdUpdate;
         const next=++revision;
@@ -268,7 +289,8 @@ async function testDesktopDocument(browser, origin, initial,proofOnly=false) {
         const replay={command,next,paths:args.spanPaths,hasSource:args.source.includes('Caption'),
           bodyEnd:args.source.split('\\begin{document}').at(-1).slice(-105),compiled:false};
         seen.push(replay);
-        const measured=liveSource===source?initial:await capture(liveSource).catch(error=>{
+        if(args.files)stagedFiles=args.files;
+        const measured=liveSource===source?initial:await capture(liveSource,stagedFiles).catch(error=>{
           replay.failure=String(error.message).slice(-1000);
           throw error;
         });
@@ -277,10 +299,11 @@ async function testDesktopDocument(browser, origin, initial,proofOnly=false) {
           if(f.filename)fonts.set('file:'+f.filename+'#'+(f.subfont??0),f.filename);
         }
         events.push({event:'LayoutUpdate',versions:{...measured.versions,source_revision:next,layout_version:next},
-          compile:{state:'Ok'},convergence:{state:'Converged'},placements:measured.placements,
+          compile:{state:'Ok'},convergence:{state:'Converged'},placements:noBindings?[]:measured.placements,
+          pdf_fallback_registered:renderFirst,
           pages_total:Object.keys(measured.pages).length,pages_changed:Object.values(measured.pages)});
         published=measured;
-        return {sessionId:'paper',sourceRevision:next,editId:next,routed:'background',sourceSpans:{'main.tex':measured.spans}};
+        return {sessionId:'paper',sourceRevision:next,editId:next,routed:'background',sourceSpans:{'main.tex':noBindings?[]:measured.spans}};
       }
       if(command==='native_tex_poll')return events.splice(0);
       if(command==='native_tex_type_one_font'){
@@ -326,7 +349,7 @@ async function testDesktopDocument(browser, origin, initial,proofOnly=false) {
     let releaseEditor;
     const startup=new Promise(resolve=>{releaseEditor=resolve;});
     await page.route('**/editor.mjs',async route=>{await startup;await route.continue();},{times:1});
-    await page.goto(origin+'/?lua-surface=hybrid',{waitUntil:'commit'});
+    await page.goto(origin+'/?lua-surface='+(renderFirst?'render-first':'hybrid'),{waitUntil:'commit'});
     try{
       await page.locator('header [data-tool=open]').waitFor({state:'attached'});
       assert.equal(await page.locator('header [data-tool=open]').isVisible(),false,'The initial paint must not expose the unassembled File controls');
@@ -338,6 +361,68 @@ async function testDesktopDocument(browser, origin, initial,proofOnly=false) {
     await page.locator('#native-tex-toggle').click();
     const sheet=page.locator('#native-tex-preview [data-native-page]').first();
     await sheet.locator('canvas').waitFor();
+    if(renderFirst){
+      await expect(page.locator('#native-tex-preview')).toHaveAttribute('data-lua-surface','render-first');
+      await expect(sheet).toHaveAttribute('data-pdf-page','1');
+      assert.equal(liveSource,source);
+      const {compare}=require('./native-render-first.cjs');
+      await compare(page,source);
+      if(hiDpi){
+        for(const zoom of [125,75,100]){
+          await page.locator('.document-status input[type=range]').evaluate((control,value)=>{
+            control.value=value;
+            control.dispatchEvent(new Event('input',{bubbles:true}));
+          },String(zoom));
+          // Wait for raster publication, not just a resized container.
+          await expect.poll(()=>sheet.locator('canvas').first().evaluate(c=>c.width)).toBe(960*zoom/100);
+          await compare(page,source);
+        }
+        assert.deepEqual(errors,[]);
+        console.log('PASS: DPR 2 independent pixel comparison through zoom changes');
+        return;
+      }
+      if(noBindings){
+        const before=revision;
+        const example=String.raw`\documentclass{article}
+\usepackage[paperwidth=5in,paperheight=4in,margin=.65in]{geometry}
+\newcommand{\twice}[1]{#1#1}
+\newcommand{\swap}[2]{#2#1}
+\begin{document}
+Before \twice{X} middle \swap{one}{two} after.
+
+\begin{tabular}{|c|c|}\hline
+ & $\frac{a}{}$ \\ \hline
+Left & Right \\ \hline
+\end{tabular}
+\end{document}
+`;
+        await page.locator('input#file').setInputFiles({name:'missing-owners.tex',mimeType:'text/plain',buffer:Buffer.from(example)});
+        await expect.poll(()=>paintedSourceAfter(before),{timeout:60000}).toBe(example);
+        assert.equal(await page.locator('#native-tex-preview .lua-atom-proof').count(),0);
+        await compare(page,example);
+        // Take coordinates from the PDF itself. Without bindings even
+        // a real glyph cannot authorize a hidden rich-text selection.
+        await page.locator('#document-zoom').focus();
+        const paper=page.locator('#native-tex-preview [data-pdf-page] canvas').first();
+        const ink=await paper.evaluate(c=>{
+          const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+          for(let i=0;i<data.length;i+=4){
+            if(data[i]>80 || data[i+3]!==255)continue;
+            return {x:(i/4%c.width+.5)*c.clientWidth/c.width,
+              y:(Math.floor(i/4/c.width)+.5)*c.clientHeight/c.height};
+          }
+          throw Error('No ink on unbound page');
+        });
+        await paper.click({position:ink});
+        await expect(doc).not.toBeFocused();
+        await paper.click({position:ink,button:'right'});
+        await expect(page.locator('.editor-context-menu')).toBeHidden();
+        assert.equal(liveSource,example);
+        assert.deepEqual(errors,[]);
+        console.log('PASS: whole PDF with no source spans or placements, repeated and reordered macro arguments');
+        return;
+      }
+    }
     assert.deepEqual(seen.find(f=>f.hasSource)?.paths,['main.tex'],'The production snapshot supplies source ownership');
     function paperGlyph(spelling, occurrence=0, glyphIndex=-1) {
       const bytes=Buffer.from(liveSource);
@@ -359,6 +444,183 @@ async function testDesktopDocument(browser, origin, initial,proofOnly=false) {
         const box=element.getBoundingClientRect();
         return {x:box.left+x*box.width,y:box.top+y*box.height};
       },{x,y});
+    }
+    if(renderFirst && process.argv.includes('--mixed')){
+      const line='Before \\raisebox{2pt}{XX} after.';
+      const example=['\\documentclass{article}','\\begin{document}',line,'\\end{document}',''].join('\n');
+      const before=revision;
+      await page.locator('input#file').setInputFiles({name:'mixed.tex',mimeType:'text/plain',buffer:Buffer.from(example)});
+      await expect.poll(()=>paintedSourceAfter(before),{timeout:60000}).toBe(example);
+      await expect(doc.locator('[data-raw-inline]')).toHaveCount(1);
+      const click=async i=>{
+        const pt=await paperPoint(line,0,i);
+        await page.mouse.click(pt.x,pt.y);
+      };
+      await click(6); // first generated X cannot create a text caret
+      assert.equal(await doc.evaluate(el=>el===document.activeElement),false);
+      for(const [i,expected] of [[0,'B!efore'],[-1,'after.!']]){
+        await click(i);
+        await expect(doc).toBeFocused();
+        const prev=revision;
+        await page.keyboard.type('!');
+        await expect.poll(()=>paintedSourceAfter(prev),{timeout:60000})
+          .toBe(example.replace(i===0?'Before':'after.',expected));
+        const rev=revision;
+        await page.keyboard.press('ControlOrMeta+z');
+        await expect.poll(()=>paintedSourceAfter(rev),{timeout:60000}).toBe(example);
+      }
+      assert.deepEqual(errors,[]);
+      console.log('PASS: clicks around a read-only inline call, exact source edits and undo');
+      return;
+    }
+    if(renderFirst && process.argv.includes('--image')){
+      const toggle=page.locator('#native-tex-toggle');
+      await toggle.click();
+      const line='\\includegraphics[width=0.5\\textwidth]{plot.png}';
+      const example=['\\documentclass{article}','\\usepackage{graphicx}','\\usepackage{adjustbox}','\\begin{document}',line,'\\end{document}',''].join('\n');
+      const data=await page.evaluate(()=>{
+        const c=document.createElement('canvas');
+        c.width=240;c.height=120;
+        const ctx=c.getContext('2d');
+        ctx.fillStyle='#fe1010';ctx.fillRect(0,0,240,120);
+        return c.toDataURL().split(',')[1];
+      });
+      await page.locator('input#file').setInputFiles({name:'image.tex',mimeType:'text/plain',buffer:Buffer.from(example)});
+      const figure=doc.locator('figure.document-image');
+      const chooser=page.waitForEvent('filechooser');
+      await figure.getByRole('button',{name:/plot\.png/}).click();
+      await (await chooser).setFiles({name:'plot.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')});
+      await figure.locator('img').waitFor({state:'visible'});
+      const before=revision;
+      await toggle.click();
+      await expect.poll(()=>paintedSourceAfter(before),{timeout:60000}).toBe(example);
+      const canvas=page.locator('#native-tex-preview [data-native-page] canvas').first();
+      await canvas.scrollIntoViewIfNeeded();
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+      const point=await canvas.evaluate(c=>{
+        const rect=c.getBoundingClientRect(),pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+        let l=c.width,r=0,t=c.height,b=0;
+        for(let i=0;i<pixels.length;i+=4){
+          if(pixels[i]<240||pixels[i+1]>30||pixels[i+2]>30)continue;
+          const x=i/4%c.width,y=Math.floor(i/4/c.width);
+          l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);
+        }
+        if(r<=l)throw Error('Missing red plot in PDF');
+        return {x:rect.left+(l+r)*rect.width/(2*c.width),y:rect.top+(t+b)*rect.height/(2*c.height),width:(r-l+1)*rect.width/c.width};
+      });
+      await page.mouse.click(point.x,point.y,{button:'right'});
+      const imageMenu=page.locator('.editor-context-menu');
+      await expect(imageMenu.locator('[data-command=image-tools]')).toBeVisible();
+      await imageMenu.locator('[data-command=image-crop]').click();
+      const crop=page.locator('.native-image-handles .image-crop-layer');
+      await expect(crop).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(crop).toHaveCount(0);
+      await page.mouse.click(point.x,point.y,{button:'right'});
+      await imageMenu.locator('[data-command=image-crop]').click();
+      const east=crop.locator('[data-crop-dir=e]');
+      await east.hover();
+      const edge=await east.boundingBox(),preCrop=revision;
+      await page.mouse.down();
+      await page.mouse.move(edge.x+edge.width/2-38,edge.y+edge.height/2);
+      await page.mouse.up();
+      const cut=await east.boundingBox();
+      assert.ok(Math.abs(edge.x-cut.x-38)<1,JSON.stringify({edge,cut}));
+      await crop.locator('.image-crop-apply').click();
+      const trim=await doc.evaluate(el=>el.editor.state.doc.firstChild.attrs.cropRight);
+      assert.ok(trim && Math.abs(parseFloat(trim)-1)<.03,'Missing trim transaction '+trim);
+      await expect.poll(()=>paintedSourceAfter(preCrop),{timeout:60000}).toMatch(/\\adjustbox\{trim=.*1\.0\dcm/);
+      const firstCrop=liveSource;
+      await page.mouse.click(point.x,point.y,{button:'right'});
+      await imageMenu.locator('[data-command=image-crop]').click();
+      await expect(crop).toBeVisible();
+      await expect(page.locator('.native-image-handles img')).toBeVisible();
+      const restored=await east.boundingBox();
+      assert.ok(Math.abs(restored.x-cut.x)<1,JSON.stringify({restored,cut}));
+      const beforeSecond=revision;
+      await east.hover();
+      await page.mouse.down();
+      await page.mouse.move(restored.x+restored.width/2+19,restored.y+restored.height/2);
+      await page.mouse.up();
+      const moved=(await east.boundingBox()).x-restored.x;
+      assert.ok(Math.abs(moved-19)<1);
+      const remaining=(parseFloat(trim)-moved*2.54/96).toFixed(2)+'cm';
+      await page.keyboard.press('Enter');
+      await expect.poll(()=>paintedSourceAfter(beforeSecond),{timeout:60000})
+        .toBe(firstCrop.replace(trim,remaining));
+      const second=revision;
+      await page.keyboard.press('ControlOrMeta+z');
+      await expect.poll(()=>paintedSourceAfter(second),{timeout:60000}).toBe(firstCrop);
+      const cropped=revision;
+      await page.keyboard.press('ControlOrMeta+z');
+      await expect.poll(()=>paintedSourceAfter(cropped),{timeout:60000}).toBe(example);
+      await expect(imageMenu).toBeHidden();
+      await page.mouse.click(point.x,point.y);
+      const handles=page.locator('.native-image-handles');
+      await expect(handles.locator('.image-resize-handle')).toHaveCount(8);
+      const bounds=await handles.boundingBox();
+      assert.ok(Math.abs(bounds.width-point.width)<2 && Math.abs(bounds.x+bounds.width/2-point.x)<2);
+      for(const cancel of [true,false]){
+        const handle=handles.locator('[data-resize-dir=e]');
+        await handle.hover();
+        const box=await handle.boundingBox(),prev=revision;
+        await page.mouse.down();
+        await page.mouse.move(box.x+box.width/2+40,box.y+box.height/2);
+        if(cancel)await page.keyboard.press('Escape');
+        await page.mouse.up();
+        if(cancel){
+          assert.equal(liveSource,example);
+          await expect(figure).toHaveClass(/ProseMirror-selectednode/);
+          continue;
+        }
+        await expect.poll(()=>paintedSourceAfter(prev),{timeout:60000}).toMatch(/width=0\.\d{3}\\textwidth/);
+        const width=liveSource.match(/width=(0\.\d{3})\\textwidth/)[1];
+        assert.ok(Math.abs(Number(width)-.5*(1+40/bounds.width))<.003);
+        assert.equal(liveSource,example.replace('0.5',width));
+        await expect(doc).toBeFocused();
+        const rev=revision;
+        await page.keyboard.press('ControlOrMeta+z');
+        await expect.poll(()=>paintedSourceAfter(rev),{timeout:60000}).toBe(example);
+      }
+      await toggle.click();
+      const previous=revision;
+      await page.locator('input#file').setInputFiles({name:'repeat.tex',mimeType:'text/plain',
+        buffer:Buffer.from(example.replace(line,line+'\n\n'+line))});
+      await expect(doc.locator('figure.document-image')).toHaveCount(2);
+      const locate=doc.locator('figure.document-image').first().getByRole('button',{name:/plot\.png/});
+      if(await locate.isVisible()){
+        const pick=page.waitForEvent('filechooser');
+        await locate.click();
+        await (await pick).setFiles({name:'plot.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')});
+      }
+      await figure.first().locator('img').waitFor({state:'visible'});
+      await toggle.click();
+      await expect.poll(()=>paintedSourceAfter(previous),{timeout:60000}).toBe(example.replace(line,line+'\n\n'+line));
+      await page.mouse.click(point.x,point.y);
+      await expect(handles).toHaveCount(0);
+      assert.deepEqual(errors,[]);
+      console.log('PASS: resize a registered PNG via the PDF, cancel, commit and undo');
+      return;
+    }
+    if(renderFirst && process.argv.includes('--menu')){
+      const point=await paperPoint('rj',1);
+      await page.mouse.click(point.x,point.y,{button:'right'});
+      const menu=page.locator('.editor-context-menu');
+      await expect(menu).toBeVisible();
+      const pos=await doc.evaluate(el=>{
+        const {doc,selection}=el.editor.state,positions=[];
+        doc.descendants((n,p)=>{if(n.type.name==='paragraph'&&n.textContent==='rj')positions.push(p+1);});
+        return [selection.$from.start(),positions[1]];
+      });
+      assert.equal(pos[0],pos[1],'The second identical text run must own the menu');
+      await expect(menu.locator('[data-command=bold]')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(menu).toBeHidden();
+      await expect(doc).toBeFocused();
+      assert.equal(liveSource,source);
+      assert.deepEqual(errors,[]);
+      console.log('PASS: context menu resolves repeated prose and Escape restores focus');
+      return;
     }
     if(process.argv.includes('--title-block')){
       await freshPage();
@@ -749,6 +1011,10 @@ async function testDesktopDocument(browser, origin, initial,proofOnly=false) {
     }),['X中Y beta gamma two words end'.length,0,'X中Y beta gamma two words end']);
     const headingSource=file.replace('\\begin{document}', '\\usepackage[margin=2.2cm]{geometry}\r\n\\usepackage{indentfirst}\r\n\\begin{document}')
       .replace(wrapped+'\r\n\r\nneighbor','\\section{这是标题}');
+    // Pixel comparisons hide nonprinting marks. The following interaction
+    // checks explicitly measure them, including the first-line indent.
+    const marks=page.locator('.rb-marks');
+    if(renderFirst && await marks.getAttribute('aria-pressed')!=='true')await marks.click();
     const beforeHeading=revision;
     await page.locator('input#file').setInputFiles({name:'heading.tex',mimeType:'text/plain',buffer:Buffer.from(headingSource)});
     await expect.poll(()=>paintedSourceAfter(beforeHeading),{timeout:60000}).toBe(headingSource);
@@ -1438,7 +1704,7 @@ async function testDesktopDocument(browser, origin, initial,proofOnly=false) {
     if(process.argv.includes('--app')){
       const origin='http://127.0.0.1:'+server.address().port;
       await testDesktopDocument(browser,origin,captured);
-      if(!process.argv.includes('--lines-and-cells'))await testDesktopDocument(browser,origin,captured,true);
+      if(!renderFirst&&!process.argv.includes('--lines-and-cells'))await testDesktopDocument(browser,origin,captured,true);
     }
     console.log('PASS: actual LuaLaTeX spans, repeated lines and empty paragraphs, marks, wraps and page crossings, native caret X, IME, stale frames');
   }finally{await browser?.close();server.closeAllConnections();await new Promise(done=>server.close(done));}

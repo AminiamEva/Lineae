@@ -263,6 +263,48 @@ export function paragraphHit(frame,page,x,y) {
     upstream:paragraph.stops.get(offset).upstream?.row===row};
 }
 
+// Generated text cannot supply a caret. Match only literal runs anchored
+// at the two paragraph edges, and reject overlapping or split glyphs.
+export function literalEdges(rows,node){
+  const normalize=text=>text.normalize('NFC').replace(/\s/gu,'');
+  const left=[],right=[];
+  let opaque=false,valid=true;
+  node.forEach((child,start)=>{
+    if(child.type.name==='rawInline'){
+      opaque=true;
+      right.length=0;
+    }else if(child.isText){
+      for(const part of segmenter.segment(child.text)){
+        const offset=start+part.index;
+        for(const char of normalize(part.segment))
+          (opaque?right:left).push({char,offset,end:offset+part.segment.length});
+      }
+    }else valid=false;
+  });
+  if(!valid||!opaque)return null;
+  const glyphs=[];
+  for(const row of rows)for(const glyph of row.glyphs){
+    for(const char of normalize(glyph.char))glyphs.push({char,glyph,row});
+  }
+  const tail=glyphs.length-right.length;
+  if(tail<left.length)return null;
+  const hits=new Map(),stops=new Map();
+  for(const [run,base] of [[left,0],[right,tail]]){
+    for(const [i,record] of run.entries()){
+      const {char,glyph,row}=glyphs[base+i];
+      if(char!==record.char)return null;
+      if([...normalize(glyph.char)].length!==1)continue;
+      hits.set(glyph,record);
+      const before={row,x:glyph.left,y:row.baseline};
+      const previous=stops.get(record.offset);
+      if(previous && previous.row!==row)before.upstream=previous;
+      stops.set(record.offset,before);
+      stops.set(record.end,{row,x:glyph.right,y:row.baseline});
+    }
+  }
+  return {hits,stops};
+}
+
 // Resolve one printed glyph against model characters. A TeX soft hyphen
 // ends a physical row without consuming an authored character.
 export function printedGlyphOffset(rows,target,characters,normalize,allowSuffix=false){

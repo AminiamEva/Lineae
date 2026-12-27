@@ -7,6 +7,29 @@ not aspirational behavior. If this document and the code disagree, the code is
 the current authority: fix the code or update this document **in the same
 change** and disclose the behavioral change.
 
+The opt-in [LuaLaTeX render-first surface](native-tex/render-first.md)
+keeps the existing commands and source transactions. Check the following
+sequences separately from the default desktop surface.
+
+- Right-click the second of two identical paragraphs. The editor menu opens
+  at the resolved occurrence. Escape restores editing focus.
+- In a paragraph containing a read-only inline command, type on either
+  verified literal edge and undo. The command must survive byte for byte.
+  Clicking generated text must not place a caret inside the command.
+- Locate a PNG used once with a positive text-width fraction. Click the
+  painted image, drag the east handle, cancel with Escape, then drag again
+  and release. Only the width changes. Ctrl+Z restores the exact source.
+- Right-click a unique uncropped PNG in a document loading adjustbox.
+  Cancel a crop with Escape, then apply an east crop. Open it again,
+  restore part of the original and undo the two edits separately. Reimport
+  and resize a trimmed image without adding a second trim wrapper. Two
+  occurrences of the same file must not expose ambiguous resize handles.
+- Type Chinese, press Enter and blur the editor. A click on the current
+  empty caret restores it for IME input. A click three line heights away
+  horizontally must leave it unfocused.
+- A successfully compiled sheet remains visible without source bindings.
+  Do not infer editable locations from the hidden rich layout.
+
 ## Maintenance rule for every collaborator and agent
 
 Before changing any of:

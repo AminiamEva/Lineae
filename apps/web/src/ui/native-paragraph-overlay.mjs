@@ -1,6 +1,6 @@
 import {visualLineEnd} from '../editor/visual-line-end.mjs';
 import {blinkCaret} from '../editor/caret-motion.js';
-import {paragraphHit,paragraphLineEdge,paragraphSelectionRows,printedGlyphOffset} from '../typesetting/rtex/paragraph-geometry.mjs';
+import {paragraphHit,paragraphLineEdge,paragraphSelectionRows,printedGlyphOffset,literalEdges} from '../typesetting/rtex/paragraph-geometry.mjs';
 import {nativeEditMetrics,textBoundary} from './native-edit-metrics.mjs';
 import {snapshotDraft} from './native-draft-ink.mjs';
 import {cellPoint,editingBlock,tableAnchor,tableFor} from './native-table-edit.mjs';
@@ -259,6 +259,14 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       return false;
     });
   }
+  const literalRuns=new WeakMap();
+  function edges(paragraph){
+    const node=paragraph.entry.node;
+    if(panel.dataset.luaSurface!=='render-first' || node?.type.name!=='paragraph' ||
+       paragraph.entry.text!==null)return null;
+    if(!literalRuns.has(paragraph))literalRuns.set(paragraph,literalEdges(paragraph.rows,node));
+    return literalRuns.get(paragraph);
+  }
   function confirmedCaret(stop,paragraph,height,rise) {
     const sheet=sheetFor(stop.row.page);
     if(!marker){
@@ -268,7 +276,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     if(marker.parentElement!==sheet)sheet.append(marker);
     marker.style.left=stop.x*100+'%';marker.style.top=stop.y*100+'%';
     marker.style.height=height+'px';marker.style.transform='translateY(-'+rise+'px)';
-    const end=paragraph.stops.get(paragraph.entry.text.length);
+    const end=paragraph.stops?.get(paragraph.entry.text.length)??edges(paragraph)?.stops.get(paragraph.entry.node.content.size);
     if(end && !paragraphMarks.has(block) && block.matches('p') && !block.closest('td,th') && page.dataset.formattingMarks==='true'){
       if(!finishMark)finishMark=paragraphEndMarker(page.ownerDocument);
       const last=sheetFor(end.row.page);
@@ -485,6 +493,10 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       }
       const view=editor.editor?.view,head=view?.state.selection.$head;
       const sameNode=!paragraph.entry.node || head?.parent===paragraph.entry.node || head?.parent.eq(paragraph.entry.node);
+      if(!composing && sameNode && offset!==null && old===null && painted(paragraph)){
+        const stop=edges(paragraph)?.stops.get(offset);
+        if(stop)return {stop,offset,exact:true};
+      }
       // A strut has a measured line origin but no first glyph. Apply the
       // live paragraph indent when using that origin to anchor newly typed ink.
       if(old==='' && paragraph.entry.node?.attrs.blankLine && offset!==null &&
@@ -1111,6 +1123,12 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       }
     }
     const node=paragraph.entry.node;
+    const literal=edges(paragraph);
+    if(literal){
+      const edge=literal.hits.get(glyph);
+      const fraction=(x-glyph.left)/(glyph.right-glyph.left);
+      return edge && Number.isFinite(fraction)?{...edge,element,fraction}:null;
+    }
     if(node.type.name==='mathBlock')addField(fields.shift());
     else if(node.isTextblock && node.content.content.every(n=>n.isText||n.type.name==='math')){
       node.forEach((child,start)=>{
@@ -1135,6 +1153,22 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     if(!block || event.button!==0 || !document.body.classList.contains('native-tex-rich-edit'))return;
     if(tableFor(block)?.contains(event.target))return;
     if(block.contains(event.target)&&!block.textContent.trim())return;
+    // The transparent editing host can still receive pointer events.
+    // Do not let an invisible Raw label steal a click on a confirmed glyph.
+    if(main.classList.contains('native-ink-confirmed') && panel.dataset.luaSurface==='render-first'){
+      const rect=canvas()?.getBoundingClientRect();
+      if(rect?.width && rect.height){
+        const x=(event.clientX-rect.left)/rect.width,y=(event.clientY-rect.top)/rect.height;
+        const hit=mixedGlyphHit(number,x,y);
+        if(hit && !hit.field && selectOffset?.(hit.element,hit.fraction<.5?hit.offset:hit.end,event.shiftKey)){
+          update();event.preventDefault();event.stopPropagation();return;
+        }
+        const owner=paragraphFor(block);
+        if(owner && edges(owner) && owner.rows.some(row=>row.page===number && y>=row.top && y<=row.bottom && x>=row.left && x<=row.right)){
+          event.preventDefault();event.stopPropagation();return;
+        }
+      }
+    }
     if(event.target.closest('math-field,button,input,img,[contenteditable=false]'))return;
     const end=liveLineEnd(event.clientX,event.clientY);
     if(end && selectOffset?.(end.element,end.offset,event.shiftKey)){

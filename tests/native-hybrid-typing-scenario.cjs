@@ -26,6 +26,10 @@ async function measureHybridTyping() {
   const paint=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   const panel=()=>document.querySelector('#native-tex-preview');
   await until(()=>document.querySelector('#native-tex-toggle')?.dataset.engine==='lua' && panel()?.dataset.state==='current','Initial Lua page');
+  if(new URLSearchParams(location.search).get('lua-surface')==='render-first'){
+    assert(panel().dataset.luaSurface==='render-first','Missing render-first surface');
+    assert(panel().querySelector('[data-pdf-page] canvas'),'Missing initial LuaLaTeX PDF');
+  }
   const canvas=panel().querySelector('canvas');
   canvas.click();
   const editor=document.querySelector('.document-page .ProseMirror'),host=editor.closest('main');

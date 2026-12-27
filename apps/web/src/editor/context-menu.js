@@ -332,7 +332,10 @@ export function installContextMenu(editor, paper, language, reportError, actions
     event.preventDefault();
     event.stopPropagation();
   }, true);
-  paper.addEventListener('contextmenu', event => {
+  paper.addEventListener('contextmenu', event => open(event), true);
+  // A native sheet already resolved its pointer through the displayed
+  // geometry. Never reinterpret those coordinates on the hidden DOM.
+  function open(event, resolved=false, resolvedFigure=null, zoom=1) {
     if(event.target.closest?.('.inline-block-source,.cm-editor,textarea,input,select,[contenteditable=true]:not(.ProseMirror)') &&
        !event.composedPath().some(e=>e?.tagName==='MATH-FIELD'))return;
     const blockCommands=event.target.closest?.('[data-raw],[data-raw-inline]')?.sourceBlockCommands?.();
@@ -340,7 +343,7 @@ export function installContextMenu(editor, paper, language, reportError, actions
     event.stopPropagation();
     activeField = event.composedPath().find(element => element?.tagName === 'MATH-FIELD') ?? null;
     let imagePosition = null;
-    const figure=event.target?.closest?.('figure.document-image');
+    const figure=resolvedFigure??event.target?.closest?.('figure.document-image');
     let multiImages=figure&&!activeField ? selectedImageRange(editor) : null;
     if (!activeField && !blockCommands) {
       if (figure) {
@@ -358,7 +361,7 @@ export function installContextMenu(editor, paper, language, reportError, actions
         } catch {}
       }
       if (!multiImages) {
-        if (imagePosition === null) {
+        if (!resolved && imagePosition === null) {
           const hit = editor.view.posAtCoords({ left: event.clientX, top: event.clientY });
           const { from, to } = editor.state.selection;
           if (hit && (hit.pos < from || hit.pos > to || editor.state.selection.node?.type.name==='documentImage')) editor.commands.setTextSelection(hit.pos);
@@ -393,11 +396,15 @@ export function installContextMenu(editor, paper, language, reportError, actions
           hint.textContent=(/Mac/.test(navigator.platform)?'⌘':'Ctrl+')+shortcut;
           control.append(hint);
         }
-        control.disabled = command.enabled === false;
+        const paperCrop=resolvedFigure && command.id==='image-crop';
+        control.disabled = command.enabled === false || Boolean(paperCrop && !resolvedFigure.nativeCrop);
         control.addEventListener('mousedown', event => event.preventDefault());
         control.addEventListener('click', async () => {
           close();
-          try { await command.run(); }
+          try {
+            if(paperCrop)resolvedFigure.nativeCrop?.(zoom);
+            else await command.run();
+          }
           catch (error) {
             reportError(localizeText('操作未完成。剪贴板操作也可使用 Ctrl+C、Ctrl+X 或 Ctrl+V。',
               'The action could not finish. You can also use Ctrl+C, Ctrl+X or Ctrl+V.', language.value));
@@ -416,7 +423,7 @@ export function installContextMenu(editor, paper, language, reportError, actions
     menu.style.top = Math.max(8, Math.min(top, window.innerHeight - bounds.height - 8)) + 'px';
     openingAnimation = popIn(menu, { prefersReducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false });
     menu.focus({ preventScroll: true });
-  }, true);
+  }
   menu.addEventListener('keydown', event => {
     const controls = [...menu.querySelectorAll('button:not(:disabled)')];
     const index = controls.indexOf(document.activeElement);
@@ -439,4 +446,5 @@ export function installContextMenu(editor, paper, language, reportError, actions
   }, true);
   window.addEventListener('resize', () => close());
   document.addEventListener('scroll', event => { if (!menu.contains(event.target)) close(); }, true);
+  return (event,figure,zoom)=>open(event,true,figure,zoom);
 }

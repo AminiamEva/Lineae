@@ -655,6 +655,7 @@ struct Process {
 }
 
 struct Session {
+    page_pdf: bool,
     id: String,
     root: PathBuf,
     tex_bin: Option<PathBuf>,
@@ -686,6 +687,10 @@ impl Session {
     }
 
     fn create_snapshot(snapshot: Snapshot) -> Result<Arc<Self>, NativeTexError> {
+        Self::with_page_pdf(snapshot, false)
+    }
+
+    fn with_page_pdf(snapshot: Snapshot, page_pdf: bool) -> Result<Arc<Self>, NativeTexError> {
         let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
         let id = format!("tex-{:08x}-{stamp:032x}-{:016x}", std::process::id(), NEXT_ID.fetch_add(1, Ordering::Relaxed));
         let root = std::env::temp_dir().join(format!("lineae-native-{id}"));
@@ -697,7 +702,7 @@ impl Session {
         }
         directory.create(&root).map_err(|e| error("temporary_project", format!("Cannot create temporary TeX project: {e}")))?;
         let session = Arc::new(Self {
-            id, root, tex_bin: installed_tex_bin(), closed: AtomicBool::new(false), cleanup: Mutex::new(()), processes: Mutex::new(Vec::new()),
+            page_pdf, id, root, tex_bin: installed_tex_bin(), closed: AtomicBool::new(false), cleanup: Mutex::new(()), processes: Mutex::new(Vec::new()),
             stdin: Mutex::new(None), commands: Mutex::new(()),
             messages: Mutex::new(Messages::default()), changed: Condvar::new(),
             snapshot: Mutex::new(snapshot.clone()),
@@ -1033,6 +1038,12 @@ impl Session {
             command.env("TEXMFCACHE", cache);
         }
         let main_file = lock(&self.snapshot).main_file.clone();
+        // Opt in per document, never for a projected formula or an inherited environment.
+        if self.page_pdf && !owners {
+            command.env("LINEAE_RTEX_PAGE_PDF", "1");
+        } else {
+            command.env_remove("LINEAE_RTEX_PAGE_PDF");
+        }
         // rtex 0.0.8's background picture cache clips its imported PDF at
         // the TeX box. A stroke or shadow may extend beyond that box. Draw
         // the original vectors on the registered page, keeping its edit map.
@@ -1555,7 +1566,7 @@ fn update_snapshot(
         Some(Err(problem)) => Some(problem),
         None => None,
     };
-    let replacement = Session::create_snapshot(snapshot).map_err(|problem| {
+    let replacement = Session::with_page_pdf(snapshot, session.page_pdf).map_err(|problem| {
         if let Some(incremental) = incremental_failure {
             session.fail(incremental);
             session.terminate();
@@ -1663,6 +1674,7 @@ pub async fn native_tex_open(
     app: AppHandle,
     window_owner: String,
     language: Option<String>,
+    page_pdf: Option<bool>,
     state: State<'_, NativeTexSessions>,
     source: String,
     main_file: Option<String>,
@@ -1693,7 +1705,7 @@ pub async fn native_tex_open(
     };
     blocking(move || {
         let _worker = worker;
-        let session = Session::create_snapshot(snapshot)?;
+        let session = Session::with_page_pdf(snapshot, page_pdf.unwrap_or(false))?;
         let event_app = app;
         session.set_events(Arc::new(move |session_id, event| {
             let _ = event_app.emit("lineae-native-tex", json!({
@@ -2002,6 +2014,49 @@ mod tests {
             let directory = PathBuf::from(directory);
             std::fs::create_dir_all(&directory).unwrap();
             std::fs::write(directory.join(name), bytes).unwrap();
+        }
+    }
+
+    #[test]
+    #[ignore = "requires patched Lineae rtex and LuaLaTeX"]
+    fn real_render_first_page_pdf() {
+        let source = "\\documentclass{article}\n\\usepackage{custom}\n\\begin{document}\nBefore \\twice{X} after.\n\\end{document}\n";
+        for enabled in [false, true] {
+            let files = vec![NativeTexFile {
+                path: "custom.sty".into(),
+                bytes: b"\\ProvidesPackage{custom}\n\\newcommand{\\twice}[1]{#1#1}\n".to_vec(),
+            }];
+            let snapshot = Snapshot::new(source, "main.tex".into(), files).unwrap();
+            let session = Session::with_page_pdf(snapshot, enabled).unwrap();
+            let revision = session.start().unwrap().source_revision;
+            let deadline = Instant::now() + Duration::from_secs(90);
+            let mut messages = lock(&session.messages);
+            let event = loop {
+                messages.check().unwrap();
+                if let Some(frame) = messages.events.iter().find(|e| e["event"] == "LayoutUpdate"
+                    && e["versions"]["source_revision"].as_u64() == Some(revision)
+                    && e["convergence"]["state"] == "Converged") {
+                    break frame.clone();
+                }
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                assert!(!remaining.is_zero(), "no converged PDF");
+                messages = session.changed.wait_timeout(messages, remaining).unwrap().0;
+            };
+            drop(messages);
+            let version = event["versions"]["layout_version"].as_u64().unwrap();
+            assert_eq!(event["compile"]["state"], "Ok");
+            assert_eq!(event["pages_total"], 1);
+            let public = public_event(event);
+            assert!(public["pdf_fallback"].is_null());
+            assert_eq!(public["pdf_fallback_registered"], enabled);
+            assert_eq!(session.pdf(revision, version + 1).unwrap_err().code, "revision_mismatch");
+            if enabled {
+                let bytes = session.pdf(revision, version).unwrap();
+                assert!(bytes.starts_with(b"%PDF-"));
+            } else {
+                assert_eq!(session.pdf(revision, version).unwrap_err().code, "pdf_unavailable");
+            }
+            session.terminate();
         }
     }
 

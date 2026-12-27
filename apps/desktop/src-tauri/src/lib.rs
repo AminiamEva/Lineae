@@ -414,9 +414,9 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         "index.html?native-workspace=0"
     } else if native_input_review || typing_check {
         "index.html?native-workspace=1"
-    } else if hybrid_typing {
-        "index.html?native-workspace=1&lua-surface=hybrid"
-    } else if std::env::args_os().any(|arg| arg == "--lua-surface=hybrid") {
+    } else if std::env::args_os().any(|arg| arg == "--lua-surface=render-first") {
+        "index.html?native-workspace=1&lua-surface=render-first"
+    } else if hybrid_typing || std::env::args_os().any(|arg| arg == "--lua-surface=hybrid") {
         "index.html?native-workspace=1&lua-surface=hybrid"
     } else {
         "index.html"

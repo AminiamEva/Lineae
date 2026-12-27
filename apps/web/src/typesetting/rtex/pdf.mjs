@@ -170,7 +170,10 @@ export function installNativePdf({host,onPaint,onError}) {
     if(zoom===value)return;
     zoom=value;
     for(const entry of pages){
-      stopDraw(entry);delete entry.dom.dataset.paintRevision;
+      stopDraw(entry);entry.painted=null;delete entry.dom.dataset.paintRevision;
+      // The retained raster and its hit geometry must scale with the sheet
+      // synchronously, before PDF.js can supply the new backing resolution.
+      entry.canvas.style.width='100%';entry.canvas.style.height='100%';
       const size=viewport(entry.page,zoom);
       entry.dom.style.width=size.width+'px';entry.dom.style.height=size.height+'px';
     }

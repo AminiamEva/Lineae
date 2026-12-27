@@ -621,3 +621,29 @@ diff --git a/crates/rtex-core/src/document/tests.rs b/crates/rtex-core/src/docum
  }
 
  #[test]
+diff --git a/crates/rtex-core/src/session/pass_deliver.rs b/crates/rtex-core/src/session/pass_deliver.rs
+--- a/crates/rtex-core/src/session/pass_deliver.rs
++++ b/crates/rtex-core/src/session/pass_deliver.rs
+@@ -178,7 +178,12 @@
+             pages_total,
+             placements,
+             eligible_paragraphs: eligible,
+-            pdf_fallback: if any_degraded { pdf } else { None },
++            // Lineae can use the same immutable page PDF for ordinary pages as well.
++            pdf_fallback: if any_degraded || std::env::var_os("LINEAE_RTEX_PAGE_PDF").is_some() {
++                pdf
++            } else {
++                None
++            },
+             wall_ms: t0.elapsed().as_millis() as u64,
+         })
+         .ok();
+@@ -259,6 +264,8 @@
+     let v = layout.layout_version;
+     let bg = s.cfg.build_dir.join("bg");
+     let stable = bg.join(format!("layout-{v}.pdf"));
++    // Never register a previous layout when publishing the new copy failed.
++    layout.pdf = None;
+     match std::fs::copy(&cap.pdf, &stable) {
+         Ok(_) => {
+             layout.pdf = Some(stable.clone());

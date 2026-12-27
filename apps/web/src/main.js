@@ -6451,6 +6451,7 @@ function focusRichMath(field,point){
 ctexControl=installEnableCtex({getSource:ctexEffectiveSource,setEnabled:updateCtexEnabled});
 nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:desktopEngineToggle()||nativeWorkspaceRequested(),documentZoom:Number(zoom.value),
   richEditor:editor.view.dom,
+  openRichMenu:(...args)=>openRichMenu(...args),
   reconcileProse:(doc,frame,pages)=>typesetPagination?.reconcileProse(doc,frame,pages),
   titleContext:nativeTitleContext,commitTitle:commitNativeTitle,
   appendTableRow:()=>editNativeTable('appendRow'),
@@ -6469,16 +6470,19 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
   },
   createRichPositionIndex:()=>nativeParagraphIndex(editor),
   focusRichMath,
-  focusRichOffset:(element,offset,extend=false)=>{
+  focusRichOffset:(element,offset,extend=false,preserveRange=false)=>{
     if(!editor.view.dom.contains(element))return false;
     const pos=editor.view.posAtDOM(element,0),node=editor.state.doc.resolve(pos).parent;
     if(!node.isTextblock||offset<0||offset>node.content.size)return false;
     const head=pos+offset,anchor=extend?editor.state.selection.anchor:head;
+    const selection=editor.state.selection;
+    if(preserveRange && selection instanceof TextSelection && !selection.empty &&
+       selection.from<=head && head<=selection.to)return true;
     editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc,anchor,head)).setMeta('addToHistory',false));
     editor.view.focus();
     return true;
   },
-  focusRichPage:(page,x,y,{clientX,clientY},empty,show)=>{
+  focusRichPage:(page,x,y,{clientX,clientY},empty,show,caretOnly=false)=>{
     const sheet=documentPage.querySelector('.document-sheets')?.children[page-1]??documentPage;
     const rect=sheet.getBoundingClientRect();
     const left=rect.left+x*rect.width,top=rect.top+y*rect.height;
@@ -6492,6 +6496,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
         const bounds=candidate.getBoundingClientRect();
         if(clientY>=bounds.top&&clientY<=bounds.bottom&&candidate.matches('p')&&!candidate.textContent){
           const start=editor.view.posAtDOM(candidate,0);
+          if(caretOnly && (!editor.state.selection.empty || editor.state.selection.from!==start))continue;
           if(!editor.state.doc.resolve(start).parent.content.size){
             // TeX has no ink for an empty line. Hit its live caret in viewport coordinates.
             const caret=editor.view.coordsAtPos(start),halfHeight=(caret.bottom-caret.top)/2;
@@ -6502,6 +6507,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
             continue;
           }
         }
+        if(caretOnly)continue;
         if(left<bounds.left||top<bounds.top||top>bounds.bottom)continue;
         if(!candidate.matches('.math-display') && !candidate.closest('td,th')){
           const end=visualLineEnd(editor.view,candidate,left,top);
@@ -6597,6 +6603,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
     if(matches.length!==1)return;
     const {state}=editor;
     editor.view.dispatch(state.tr.setSelection(NodeSelection.create(state.doc,matches[0])));
+    return editor.view.nodeDOM(matches[0]);
   },
   continuationRegion:caret=>{
     if(!caret||!sourceView.hidden)return null;
@@ -9359,7 +9366,7 @@ trackSelectionPill(tabs);
 trackSelectionPill(modes);
 syncUndoButtons();
 
-installContextMenu(editor, paper, language, message => {
+const openRichMenu=installContextMenu(editor, paper, language, message => {
   const status = document.querySelector('#status');
   status.hidden = false;
   status.textContent = message;

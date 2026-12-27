@@ -1545,7 +1545,10 @@ function serializeImageExpression(source, attrs) {
     const contentStart=options?trivia(text,options.end):-1;
     const content=options?group(text,contentStart):null;
     if(!options||!content||trivia(text,content.end)!==text.length)return null;
-    const inner=serializeImageExpression(content.value,attrs);
+    // This wrapper owns the trim. Passing it down again would wrap the
+    // inner graphic a second time and fail protected-source round trips.
+    const inner=serializeImageExpression(content.value,trimValue(attrs)===null?attrs:
+      {...attrs,cropLeft:null,cropBottom:null,cropRight:null,cropTop:null});
     if(inner===null)return null;
     const patchedOptions=patchAdjustboxOptions(text,cursor+1,options.end-1,attrs);
     const delta=patchedOptions.length-text.length;

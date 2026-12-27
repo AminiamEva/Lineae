@@ -366,9 +366,29 @@ export function installNativePages({host,previewEmptyRoots,getFont,getTypeOneFon
       if(drawings.length===1){onDrawingHit?.(drawings[0].drawing,ownership.stamp);return;}
       if(drawings.length>1)return;
     }
-    const hits=entry.rasterHits?.filter(hit=>rasterContains(hit,x,y));
-    if(hits?.length===1)onImageHit?.(hits[0].path,revision);
+    dispatchRaster(event,entry,canvas,scale,x,y);
   });
+  function selectRaster(event){
+    if(warm)return;
+    const canvas=event.target.closest?.('canvas');
+    const entry=canvas && pages.get(Number(canvas.parentElement.dataset.nativePage));
+    if(!entry || entry.canvas!==canvas || entry.dom.dataset.paintRevision!==String(revision))return;
+    const rect=canvas.getBoundingClientRect(),scale=CSS_PER_SP*zoom;
+    const x=(event.clientX-rect.left)/scale,y=(event.clientY-rect.top)/scale;
+    return dispatchRaster(event,entry,canvas,scale,x,y);
+  }
+  function dispatchRaster(event,entry,canvas,scale,x,y){
+    const hits=entry.rasterHits?.filter(hit=>rasterContains(hit,x,y));
+    if(hits?.length===1){
+      const hit=hits[0];
+      const unique=[...pages.values()].reduce((count,page)=>count+
+        (page.rasterHits?.filter(other=>other.path===hit.path).length??0),0)===1;
+      const selected=onImageHit?.(hit.path,revision,unique?{hit,canvas,scale,event}:null);
+      if(selected)event.stopImmediatePropagation();
+    }
+    // Even an ambiguous raster blocks text commands behind its pixels.
+    return Boolean(hits?.length);
+  }
   async function prepare(dl,attempt,current) {
     for(const info of Object.values(dl.images_info??{})){
       if(!current())return;
@@ -714,7 +734,7 @@ export function installNativePages({host,previewEmptyRoots,getFont,getTypeOneFon
     }
     return prepared;
   }
-  return {paintSourceLines,paragraphLayout,blockAnchor,accept:stream.accept,resume:stream.resume,suspend:stream.reset,reset,attachOwners,bindPdfLayout,showCaret,showSelection,showFileBoundaries,showFoldedFiles,clearCaret,redraw,setZoom(value){if(zoom===value)return;clearCaret();zoom=value;showFileBoundaries(boundaries);showFoldedFiles(foldedRanges,false);if(pdfBacked)return;for(const entry of pages.values()){
+  return {selectRaster,paintSourceLines,paragraphLayout,blockAnchor,accept:stream.accept,resume:stream.resume,suspend:stream.reset,reset,attachOwners,bindPdfLayout,showCaret,showSelection,showFileBoundaries,showFoldedFiles,clearCaret,redraw,setZoom(value){if(zoom===value)return;clearCaret();zoom=value;showFileBoundaries(boundaries);showFoldedFiles(foldedRanges,false);if(pdfBacked)return;for(const entry of pages.values()){
     delete entry.dom.dataset.paintRevision;
     // Keep the last complete raster in the same coordinate system as the sheet
     // until the next paint replaces it at the new device resolution.
