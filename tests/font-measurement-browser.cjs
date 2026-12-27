@@ -14,7 +14,7 @@ const {chromium} = require('playwright');
         '<meta charset=utf-8><link rel=stylesheet href="/pages.css"><span id=sample style="font:16px \'Latin Modern Roman\',FandolSong">office AV 中文</span>'});
       const file = resolve(root,'.'+path);
       if (!file.startsWith(root+sep)) return route.abort();
-      const mime = {'.mjs':'text/javascript','.css':'text/css','.otf':'font/otf','.woff2':'font/woff2'};
+      const mime = {'.mjs':'text/javascript','.json':'application/json','.css':'text/css','.otf':'font/otf','.woff2':'font/woff2'};
       try {await route.fulfill({contentType:mime[extname(file)],body:await readFile(file)});}
       catch {await route.abort();}
     });

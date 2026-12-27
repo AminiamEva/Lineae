@@ -470,6 +470,10 @@ source position. A forced placement [H] or a paragraph boundary keeps blocks sep
   Text before the chosen start keeps its full width. A box still pending at
   the end of the document is placed after the text. The editable figure and
   its authored placement stay at their original source position.
+- After a wrapfigure, each explicit `\strut{}\par` consumes one narrowed
+  line. A vertical skip or an empty editor placeholder does not consume
+  that slot. Test the return to full width after a display, an itemized
+  list and three strut paragraphs in `tests/wrapfigure-constructs-browser.cjs`.
 - An ordinary figure containing only a caption and optional alignment or label
   uses the same float placement, numbering and caption editor. Its source
   retains the environment, comments, short caption and label. Image controls

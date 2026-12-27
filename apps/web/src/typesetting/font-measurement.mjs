@@ -508,7 +508,12 @@ export function createFontMeasurement(context, fontFaces = [], document = null) 
       Object.assign(probe.style,{font,fontFeatureSettings,fontKerning,fontVariantLigatures,fontVariationSettings,textRendering:probeRendering});
       // LayoutUnit rounds to 1/64 CSS px. Retain subpixel OpenType advances
       // before summing many shaped fragments at the target optical size.
-      const scale = fontVariationSettings === 'normal' && fixedLatinFace ? 64 : 1;
+      // The bundled Latin Modern Roman also serves Lua documents without
+      // an explicit \setmainfont. Quantizing each word and space separately
+      // can change TeX's integer badness at a nearly tied breakpoint.
+      const defaultLatin = lastEngine==='lualatex' && /^[\x20-\x7e]+$/.test(text) &&
+        /^"?Latin Modern Roman"?(?:,|$)/i.test(probe.style.fontFamily);
+      const scale = fontVariationSettings === 'normal' && (fixedLatinFace || defaultLatin) ? 64 : 1;
       if (scale !== 1) probe.style.fontSize = (parseFloat(style.fontSize)*scale) + 'px';
       // The explicit breakable-word wrapper has no inter-grapheme shaping.
       // Measure a run at the same optical size so quantizing one DOM box

@@ -2,7 +2,7 @@
 // the text wrapped around a captioned wrapfigure must keep every wrapped line
 // inside the figure's band. The fixture mirrors the reported lineae.tex: an a4
 // article with 2.2cm margins, a 0.42\textwidth 3:4 image and a caption.
-const {openXeReference, createXeReferenceServer} = require('./xe-reference-page.cjs');
+const {openXeReference, openEngineReference, createXeReferenceServer} = require('./xe-reference-page.cjs');
 const {revealToolbar} = require('./workspace-ui-helpers.cjs');
 const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
@@ -92,6 +92,93 @@ async function measure(page) {
   });
 }
 
+// Both TeX engines leave one short line after the display, list and
+// explicit strut paragraphs. The third line is close to a badness tie.
+async function checkStrutBreaks(browser,origin,engine,png){
+  const page=await browser.newPage({viewport:{width:1480,height:1350}});
+  try{
+    await openEngineReference(page,origin,engine);
+    const source=String.raw`\documentclass[a4paper]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath}
+\ifdefined\directlua\PassOptionsToPackage{fontset=fandol}{ctex}\fi
+\usepackage[UTF8]{ctex}
+\usepackage{indentfirst}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{wrapfig}
+\begin{document}
+Opening paragraph.
+
+\begin{wrapfigure}{r}{0.4\textwidth}
+\centering
+\includegraphics[width=0.4\textwidth,height=0.58\textwidth]{plot.png}
+\caption{}
+\end{wrapfigure}
+
+The fox and the dog run past the rock by the pond and rest in the sun while the owl sits on the low oak and the red cat waits in the shade.
+
+\[
+1\textcolor{violet}{+1}=\frac{12}{3\sqrt{23}}
+\]
+
+Body.
+
+\begin{itemize}
+\item One
+\item Two
+\item Three
+\end{itemize}
+
+Next.\par
+
+\strut{}\par
+
+\strut{}\par
+
+\strut{}\par
+
+Alpha.\par
+
+Beta.\par
+
+Gamma.\par
+
+Delta.\par
+
+Epsilon.\par
+
+were\space{}\space{}werm qnmw rmw nenmw emne mnr mwne mrnw men mrn emn mnqwe mnr mnwr mnq wemn rmn qmnew mn mqn wmen rmnqw mn qwmne mrn mqne wmnr wemnr mnwq emrn ewmnr mwnq mwne mnr mnw emn m r qe r ew rw rew rrrrrrrrrrrrrrrrewe rw e rw e rw\space{}\space{}rwrewr
+
+\end{document}
+`;
+    await page.locator('#file').setInputFiles({name:'struts.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
+    const figure=page.locator('figure[data-wrap=true]');
+    const chooser=page.waitForEvent('filechooser');
+    await figure.getByRole('button',{name:/plot\.png/}).click();
+    await (await chooser).setFiles({name:'plot.png',mimeType:'image/png',buffer:png});
+    await figure.locator('img').waitFor({state:'visible'});
+    await page.waitForFunction(()=>document.querySelector('figure[data-wrap-lines="20"]'));
+    const lines=await page.locator('.ProseMirror > p').last().evaluate(async p=>{
+      await document.fonts.ready;
+      await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+      const rows=new Map(),walker=document.createTreeWalker(p,NodeFilter.SHOW_TEXT);
+      const range=document.createRange();
+      while(walker.nextNode()){
+        const node=walker.currentNode;
+        if(node.parentElement.closest('.ProseMirror-widget,[contenteditable=false]'))continue;
+        for(const m of node.data.matchAll(/\S+/g)){
+          range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+          const y=Math.round(range.getBoundingClientRect().top);
+          rows.set(y,[...rows.get(y)??[],m[0]]);
+        }
+      }
+      return [...rows.values()].map(row=>row.slice(-2).join(' '));
+    });
+    assert.deepEqual(lines,['mwne mrnw','mrn mqne','rrrrrrrrrrrrrrrrewe rw','rw rwrewr'],engine);
+  }finally{await page.close();}
+}
+
 (async () => {
   const server = createXeReferenceServer();
   await new Promise(done => server.listen(0, '127.0.0.1', done));
@@ -108,6 +195,8 @@ async function measure(page) {
       canvas.height = 64;
       return canvas.toDataURL().split(',')[1];
     }), 'base64');
+    for(const engine of ['lualatex','xelatex'])
+      await checkStrutBreaks(browser,'http://127.0.0.1:'+server.address().port,engine,png);
     for (const [name, {source, selector}] of Object.entries(variants)) {
       await page.locator('input[type=file]').setInputFiles({
         name: `wrap-construct-${name}.tex`, mimeType: 'text/plain', buffer: Buffer.from(source),

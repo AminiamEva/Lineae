@@ -2253,19 +2253,23 @@ export function installParagraphLayout(editor,profile){
       if(literal&&kernelLayout)decorateLiteral(node,start,literal,scope);
       if(scope.literal==='alltt'&&node.type.name==='mathBlock')
         signature+='|alltt-math:'+start+':'+(node.attrs?.latex??'');
-      if(kernelLayout&&pending.length&&['mathBlock','raw','codeBlock'].includes(node.type.name)){
+      // A \strut{} paragraph contributes one line to TeX's \prevgraf.
+      // Numeric blankLine values represent vertical space, not paragraphs.
+      const strutLine=node.type.name==='paragraph' && !node.content.size && node.attrs.blankLine===true;
+      if(kernelLayout&&pending.length&&(strutLine||['mathBlock','raw','codeBlock'].includes(node.type.name))){
         const block=editor.view.nodeDOM(start);
-        const slots=xeWrapInterruptionLines(block);
+        const slots=strutLine?1:xeWrapInterruptionLines(block);
         if(slots){
           flushParagraphs();
           let wrapsCode=false;
           for(const wrap of pending){
             if(!/^wrap(?:figure|table|float)$/.test(wrap.attrs.wrapKind??''))continue;
+            if(strutLine && wrap.remaining===null && wrap.anchor && wrap.anchor!==block)continue;
             if(wrap.remaining===null)anchorWrap(wrap,parseFloat(getComputedStyle(block).lineHeight)||16,block);
             if(wrap.remaining>0){
               wrap.remaining=Math.max(0,wrap.remaining-slots);
               wrap.afterInterruption=true;
-              wrapsCode||=node.type.name!=='mathBlock';
+              wrapsCode||=!strutLine && node.type.name!=='mathBlock';
             }
           }
           if(wrapsCode){
