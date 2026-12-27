@@ -29,6 +29,17 @@ try {
   await page.route('https://**/*', route => route.abort());
   const token = 'a'.repeat(32);
   let loggedOut = false;
+  await page.route('**/projects', async route => {
+    const req = route.request();
+    if (req.method() !== 'POST') return route.continue();
+    assert.equal(req.headers().authorization, 'Bearer ' + token);
+    assert.deepEqual(req.postDataJSON(), {op:'list'});
+    return route.fulfill({json:{projects:[
+      {id:'a',main:'Notes.tex',role:'owner',members:[]},
+      {id:'b',main:'Lab report.tex',role:'owner',members:[{name:'partner'}]},
+      {id:'c',main:'Article.tex',role:'viewer',members:[]},
+    ]}});
+  });
   await page.route('**/api/v1/account/*', async route => {
     const req = route.request();
     assert.equal(req.method(), 'POST');
@@ -58,14 +69,52 @@ try {
   await page.locator('[href="/login"]').click();
   await page.locator('[name=username]').fill('reader');
   await page.locator('[name=password]').fill('wrong');
-  await page.locator('form button').click();
+  await page.locator('#login form button').click();
   await page.getByText('Incorrect username or password.').waitFor();
   assert.equal(page.url(), baseURL + '/login');
   await page.locator('[name=password]').fill('example');
-  await page.locator('form button').click();
+  await page.locator('#login form button').click();
   await page.waitForURL(baseURL + '/projects');
   assert.equal(await page.locator('#username').textContent(), 'reader');
   assert.ok(await page.evaluate(key => !JSON.stringify([history.state, localStorage, sessionStorage]).includes(key), token));
+  const names = () => page.locator('tbody tr td:nth-child(2)').allTextContents();
+  await page.getByText('Notes.tex', {exact:true}).waitFor();
+  assert.equal(await page.locator('.site-head').count(), 1);
+  await page.click('[data-filter=own]');
+  assert.deepEqual(await names(), ['Notes.tex','Lab report.tex']);
+  await page.click('[data-filter=shared]');
+  assert.deepEqual(await names(), ['Lab report.tex','Article.tex']);
+  await page.fill('.search input', 'arti');
+  assert.deepEqual(await names(), ['Article.tex']);
+  await page.click('.star');
+  await page.click('[data-filter=starred]');
+  assert.deepEqual(await names(), ['Article.tex']);
+  await page.check('#select-all');
+  await page.click('#assign');
+  await page.fill('#tag-dialog input','Paper');
+  await page.click('#tag-dialog [value=save]');
+  await page.click('#tag-list button');
+  await page.check('tbody input');
+  await page.click('#move');
+  await page.click('[data-filter=trash]');
+  assert.equal((await names()).length, 1);
+  await page.check('#select-all');
+  await page.click('#move');
+  assert.deepEqual(await names(), []);
+  await page.click('#more');
+  assert.ok(await page.getByText('Subscription').isDisabled());
+  await page.click('#settings');
+  await page.waitForURL(baseURL + '/me');
+  assert.equal(await page.textContent('#account-name'), 'reader');
+  await page.click('#back');
+  await page.waitForURL(baseURL + '/projects');
+  await page.setViewportSize({width:375,height:740});
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.ok(await page.locator('.filters nav').evaluate(nav => nav.scrollWidth <= nav.clientWidth));
+  await page.click('#more');
+  await page.keyboard.press('Escape');
+  assert.ok(await page.locator('#profile-menu').isHidden());
+  await page.click('#more');
   await page.locator('#logout').click();
   await page.waitForURL(baseURL + '/login');
   assert.ok(loggedOut);

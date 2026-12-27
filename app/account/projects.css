@@ -1,0 +1,78 @@
+.symbols{position:absolute}
+#projects [hidden]{display:none}
+#projects{font-size:17px;line-height:1.5}
+.workspace{
+  display:grid;grid-template-columns:clamp(225px,20vw,296px) minmax(0,1fr);
+  height:calc(100dvh - 62px);--wash:color-mix(in srgb,var(--accent-ink) 10%,transparent);
+}
+.workspace svg{width:19px;height:19px;flex:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;fill:none}
+.workspace button{border:none;background:transparent;color:inherit;text-align:left}
+.workspace button:disabled{opacity:.52;cursor:default}
+.workspace hr{border:none;border-top:1px solid var(--line);margin:16px 0}
+.filters{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.filters nav{padding:36px 18px;flex:1;overflow:auto}
+.filters button,.filters a{display:flex;align-items:center;gap:13px;padding:11px 14px;width:100%;border-radius:6px;text-decoration:none}
+.filters button:hover:enabled,.filters a:hover,.workspace tbody tr:hover{background:var(--wash)}
+.filters [aria-current="page"]{background:var(--ink);color:var(--paper)}
+.filters [aria-current="page"]:hover:enabled{background:var(--ink)}
+#tag-list button{padding:6px 12px 6px 46px;font-size:15px;overflow-wrap:anywhere}
+.profile{position:relative;display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);padding:20px 24px}
+#avatar{display:grid;place-items:center;width:36px;height:36px;flex:none;background:var(--accent-ink);color:var(--paper);border-radius:50%}
+#username{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#more{margin-left:auto;width:auto;padding:8px;letter-spacing:2px}
+#profile-menu{
+  position:absolute;bottom:calc(100% - 6px);left:14px;right:14px;padding:6px;background:var(--paper);
+  border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px #0002;z-index:3;
+}
+#profile-menu hr{margin:4px 0}
+#profile-menu button:disabled{padding-left:46px}
+.project-body{padding:clamp(32px,4vw,76px) clamp(28px,5vw,100px);overflow:auto}
+.project-body h1{font-size:clamp(30px,3vw,44px);letter-spacing:-.025em;line-height:1.2;margin:0 0 30px;outline:none}
+.tools,.search,#bulk{display:flex;align-items:center;gap:14px}
+.tools{justify-content:space-between;margin-bottom:28px}
+.tools .btn{white-space:nowrap}
+.search{border:1px solid var(--ink-3);border-radius:7px;padding:10px 14px;width:min(460px,60%);gap:10px;color:var(--ink-3)}
+.search:focus-within{outline:2px solid var(--accent-ink);outline-offset:2px}
+.search input{border:none;background:transparent;outline:none;min-width:0;width:100%;font:inherit;color:var(--ink)}
+.search input::placeholder{color:var(--ink-3)}
+#bulk{margin-bottom:16px;flex-wrap:wrap}
+#bulk button,#back,#retry{color:var(--accent-ink);text-decoration:underline;text-underline-offset:4px}
+.workspace table{border-collapse:collapse;width:100%;text-align:left;table-layout:fixed}
+.workspace tr{border-bottom:1px solid var(--line)}
+.workspace th{border-top:1px solid var(--line);background:var(--wash);font-size:15px}
+.workspace :is(th,td){padding:14px 10px;overflow-wrap:anywhere}
+.workspace :is(th,td):is(:first-child,:last-child){width:52px;text-align:center}
+.workspace :is(th,td):is(:nth-child(3),:nth-child(4)){width:20%}
+.workspace input[type="checkbox"]{width:16px;height:16px;accent-color:var(--ink);vertical-align:middle;cursor:pointer}
+.workspace .star{padding:5px;display:flex}
+.star[aria-pressed="true"] svg{fill:currentColor}
+.workspace .chip{background:var(--wash);border-radius:14px;padding:2px 9px;font-size:14px;margin:4px}
+#status{color:var(--ink-3);text-align:center;margin-top:32px}
+#me dl{max-width:660px;margin-bottom:26px}
+#me dt{border-top:1px solid var(--line);padding-top:16px;font-weight:700}
+#me dd{padding:5px 0 18px;overflow-wrap:anywhere}
+#me p{margin-bottom:18px}
+#tag-dialog{margin:auto;background:var(--paper);color:var(--ink);border:1px solid var(--line);padding:24px;border-radius:10px}
+#tag-dialog::backdrop{background:#0004}
+#tag-dialog button[value=save]{order:1}
+#tag-dialog input{display:block;margin:18px 0;padding:10px;width:100%;font:inherit}
+#tag-dialog form div{display:flex;justify-content:flex-end;gap:8px}
+@media(max-width:760px){
+  .workspace{display:flex;flex-direction:column;font-size:15px}
+  .filters{border:0;flex:none}
+  .filters nav{display:grid;grid-template-columns:1fr 1.12fr 1.3fr;gap:4px;padding:8px;border-bottom:1px solid var(--line)}
+  .filters nav button{padding:8px 2px;font-size:14px;justify-content:center;text-align:center}
+  .filters nav svg,.filters hr,.role{display:none}
+  #tag-list{display:flex;grid-column:1/-1;grid-row:3;overflow:auto}
+  #tag-list:empty{display:none}
+  #tag-list button{padding:4px 8px;width:auto;white-space:nowrap}
+  .profile{position:fixed;bottom:0;left:0;right:0;padding:10px 16px;background:var(--paper);z-index:2}
+  #profile-menu{left:auto;width:208px}
+  .project-body{padding:22px 14px;margin-bottom:62px}
+  .project-body h1{margin-bottom:20px}
+  .tools{gap:8px;margin-bottom:18px}
+  .tools .btn,.search{padding:9px 10px;font-size:14px;gap:5px}
+  .workspace :is(th,td){padding:10px 4px}
+  .workspace :is(th,td):is(:first-child,:last-child){width:36px}
+  .workspace :is(th,td):nth-child(3){width:25%}
+}

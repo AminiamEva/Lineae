@@ -16,6 +16,12 @@ site = Path(sys.argv[1])
 actions = Path("app/src/site-actions.html").read_text(encoding="utf8")
 start = actions.index('<a class="icon-btn" href="https://github.com/AminiamEva/Lineae"')
 github = actions[start:actions.index("</a>", start) + 4].replace(' data-i18n-aria="aria.github"', '')
+homepage = (site / "homepage/index.html").read_text(encoding="utf8")
+header = homepage[homepage.index('<header class="site-head">'):homepage.index('</header>') + len('</header>')]
+header = header.replace('href="#top"', 'href="/homepage/"').replace('href="#', 'href="/homepage/#')
+login = site / "account/login.html"
+login.write_text(login.read_text(encoding="utf8").replace("<!-- Shared site header -->", header), encoding="utf8")
+
 for name in ("homepage", "en/homepage"):
     page = site / name / "index.html"
     html = page.read_text(encoding="utf8")

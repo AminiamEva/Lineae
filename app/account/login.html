@@ -1,25 +1,29 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN" data-title-key="account.title">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <meta name="robots" content="noindex">
+  <meta name="description" content="Lineæ projects">
   <title>Login · Lineæ</title>
   <link rel="icon" href="/assets/brand/lineae-logo.png">
   <script src="/homepage/src/preferences.js"></script>
   <link rel="stylesheet" href="/homepage/src/homepage.css">
   <link rel="stylesheet" href="/homepage/src/site-chrome.css">
   <link rel="stylesheet" href="/account/account.css">
+  <link rel="stylesheet" href="/account/projects.css">
+  <script defer src="/homepage/src/locales.js"></script>
+  <script defer src="/homepage/src/main.js"></script>
   <script type="module" src="/account/login.js"></script>
 </head>
 <body class="ruled">
-  <main>
+  <main id="login" lang="en">
     <a class="brand" href="/homepage/" aria-label="Lineæ home">
       <img class="logo-light" src="/homepage/assets/lineae-new-light.png" alt="Lineæ">
       <img class="logo-dark" src="/homepage/assets/lineae-new-dark.png" alt="Lineæ">
     </a>
-    <section id="login">
+    <section>
       <h1>Login</h1>
       <form method="post" action="/login">
         <label>Username<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="150" required></label>
@@ -29,12 +33,85 @@
       <noscript>Enable JavaScript to log in.</noscript>
       <p class="secondary">New to Lineæ? <a href="/register">Sign Up</a></p>
     </section>
-    <section id="projects" hidden>
-      <h1 tabindex="-1">Projects</h1>
-      <p>Signed in as <strong id="username"></strong></p>
-      <button class="btn" type="button" id="logout">Log out</button>
-    </section>
     <p role="alert"></p>
   </main>
+<div id="projects" hidden>
+  <!-- Shared site header -->
+  <div class="workspace" lang="en">
+    <aside class="filters">
+      <nav aria-label="Projects">
+        <button data-filter="all" aria-current="page"><svg><use href="#folder"/></svg>All projects</button>
+        <button data-filter="own"><svg><use href="#person"/></svg>Your projects</button>
+        <button data-filter="shared"><svg><use href="#people"/></svg>Shared projects</button>
+        <hr>
+        <button data-filter="tags"><svg><use href="#tag"/></svg>Tags</button>
+        <div id="tag-list"></div>
+        <button data-filter="starred"><svg><use href="#star"/></svg>Starred</button>
+        <hr>
+        <button data-filter="trash"><svg><use href="#bin"/></svg>Trash</button>
+      </nav>
+      <div class="profile">
+        <span id="avatar" aria-hidden="true"></span>
+        <strong id="username"></strong>
+        <button id="more" aria-label="Account menu" aria-expanded="false" aria-controls="profile-menu">•••</button>
+        <div id="profile-menu" hidden>
+          <a href="/me" id="settings"><svg><use href="#person"/></svg>Settings</a>
+          <button disabled>Subscription</button>
+          <hr>
+          <button id="logout"><svg><use href="#exit"/></svg>Log Out</button>
+        </div>
+      </div>
+    </aside>
+    <main class="project-body">
+      <section id="library">
+        <h1 id="heading" tabindex="-1">All projects</h1>
+        <div class="tools">
+          <label class="search"><svg><use href="#search"/></svg><input type="search" placeholder="Search projects" aria-label="Search projects"></label>
+          <a class="btn solid" href="/" target="_blank" rel="noopener" title="Start in the editor"><svg><use href="#plus"/></svg>New project</a>
+        </div>
+        <div id="bulk" hidden>
+          <span id="count"></span>
+          <button id="assign">Add tag</button>
+          <button id="move">Move to trash</button>
+        </div>
+        <table aria-label="Projects">
+          <thead><tr><th><input id="select-all" type="checkbox" aria-label="Select all"></th>
+            <th>Project name</th><th>Owner</th><th class="role">Access</th><th aria-label="Starred"></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+        <p id="status" role="status"></p>
+        <button class="btn" id="retry" hidden>Retry</button>
+      </section>
+      <section id="me" hidden>
+        <h1 tabindex="-1">Settings</h1>
+        <dl><dt>Username</dt><dd id="account-name"></dd><dt>Email</dt><dd>Email settings are not available yet.</dd></dl>
+        <p>Tags, stars and trash are saved for your account in this browser only.</p>
+        <a href="/projects" id="back">Back to projects</a>
+      </section>
+      <p id="notice" role="alert"></p>
+    </main>
+  </div>
+  <dialog id="tag-dialog">
+    <form method="dialog">
+      <h2>Add tag</h2>
+      <input maxlength="40" required aria-label="Tag name" placeholder="Tag name" autofocus>
+      <div><button class="btn solid" value="save">Add tag</button>
+        <button class="btn" value="cancel" formnovalidate>Cancel</button></div>
+    </form>
+  </dialog>
+  <svg width="0" height="0" class="symbols" aria-hidden="true">
+    <symbol id="folder" viewBox="0 0 24 24"><path d="M2 6a2 2 0 0 1 2-2h6l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z"/></symbol>
+    <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></symbol>
+    <symbol id="people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1M16 5a3 3 0 0 1 0 6m2 3q4 1 4 6"/></symbol>
+    <symbol id="star" viewBox="0 0 24 24"><path d="m12 2 3.2 6.5 7.2 1-5.2 5.1 1.2 7.1-6.4-3.4-6.4 3.4 1.2-7.1-5.2-5.1 7.2-1Z"/></symbol>
+    <symbol id="bin" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></symbol>
+    <symbol id="tag" viewBox="0 0 24 24"><path d="M3 3h9l10 10-9 9L3 12Z"/><circle cx="8" cy="8" r="1.3"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="exit" viewBox="0 0 24 24"><path d="M10 4H4v16h6M9 12h13m-5-5 5 5-5 5"/></symbol>
+  </svg>
+</div>
+
 </body>
 </html>

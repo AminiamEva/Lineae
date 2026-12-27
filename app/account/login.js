@@ -1,3 +1,4 @@
+import {openProjects, clearProjects} from './projects.js';
 const form = document.querySelector('form');
 const login = document.querySelector('#login');
 const projects = document.querySelector('#projects');
@@ -25,6 +26,8 @@ function showLogin(reason = '') {
   username.textContent = '';
   history.replaceState(null, '', '/login');
   document.title = 'Login · Lineæ';
+  clearProjects();
+  document.body.classList.add('ruled');
   projects.hidden = true;
   login.hidden = false;
   message.textContent = reason;
@@ -59,9 +62,10 @@ form.addEventListener('submit', async event => {
     history.replaceState(null, '', '/projects');
     document.title = 'Projects · Lineæ';
     username.textContent = data.user.username;
+    document.body.classList.remove('ruled');
     login.hidden = true;
     projects.hidden = false;
-    projects.querySelector('h1').focus();
+    openProjects(data, () => showLogin('Session expired. Please log in again.'));
   } catch {
     message.textContent = 'Unable to log in. Please try again.';
   } finally {
@@ -78,7 +82,7 @@ logout.addEventListener('click', async () => {
     if (!response.ok && response.status !== 401) throw Error();
     showLogin();
   } catch {
-    message.textContent = 'Unable to log out. Please try again.';
+    document.querySelector('#notice').textContent = 'Unable to log out. Please try again.';
   } finally {
     logout.disabled = false;
   }

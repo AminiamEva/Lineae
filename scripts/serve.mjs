@@ -45,7 +45,7 @@ const server = createServer(async (request, response) => {
     let directory = root;
     if (site && (request.method === 'GET' || request.method === 'HEAD')) {
       response.setHeader('X-Robots-Tag', 'noindex');
-      if (pathname === '/projects' || pathname === '/projects/') {
+      if (/^\/(projects|me)\/?$/.test(pathname)) {
         // A fresh window has no bearer token. POST /projects remains the room API.
         response.writeHead(303, {location: '/login', 'cache-control': 'no-store'}).end();
         return;
