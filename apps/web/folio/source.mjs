@@ -1,9 +1,21 @@
 import {EditorState,EditorSelection,Transaction} from '@codemirror/state';
 import {EditorView,keymap,lineNumbers,highlightActiveLine} from '@codemirror/view';
-import {StreamLanguage,syntaxHighlighting,defaultHighlightStyle} from '@codemirror/language';
+import {StreamLanguage,syntaxHighlighting,defaultHighlightStyle,HighlightStyle} from '@codemirror/language';
+import {tags} from '@lezer/highlight';
 import {stex} from '@codemirror/legacy-modes/mode/stex';
 import {defaultKeymap} from '@codemirror/commands';
 import {searchKeymap} from '@codemirror/search';
+
+// Desktop syntax uses the same roles as Lineae's Source pane. CSS variables
+// follow a theme change without reconfiguring CodeMirror during composition.
+const embeddedHighlight=HighlightStyle.define([
+  {tag:[tags.keyword,tags.tagName,tags.macroName],color:'var(--lineae-syntax-command)'},
+  {tag:tags.atom,color:'var(--lineae-syntax-environment)'},
+  {tag:[tags.string,tags.attributeName],color:'var(--lineae-syntax-argument)'},
+  {tag:[tags.number,tags.operator,tags.special(tags.variableName)],color:'var(--lineae-syntax-math)'},
+  {tag:tags.comment,color:'var(--lineae-muted)',fontStyle:'italic'},
+  {tag:tags.invalid,color:'var(--lineae-error)'}
+]);
 
 // CodeMirror represents all line endings by one document position. Keep the
 // imported bytes separate and use the OLD map for changes, the NEW one for
@@ -41,7 +53,7 @@ export function sourceView(parent,read,update,onComposition){
   }
   const view=new EditorView({parent,state:EditorState.create({
     doc:read().source,extensions:[lineNumbers(),highlightActiveLine(),EditorView.lineWrapping,
-      StreamLanguage.define(stex),syntaxHighlighting(defaultHighlightStyle),
+      StreamLanguage.define(stex),syntaxHighlighting(document.body.matches('.desktop.embedded')?embeddedHighlight:defaultHighlightStyle),
       EditorView.contentAttributes.of({'aria-label':'LaTeX source',spellcheck:'false'}),
       keymap.of([...defaultKeymap,...searchKeymap]),
       EditorView.updateListener.of(event=>{

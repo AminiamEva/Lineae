@@ -2,7 +2,8 @@ import {tokenPatch,balanced,mappedRange} from './math-source.mjs';
 import {retainFields} from './rebase.mjs';
 import {clearEmptyScripts} from '../src/editor/math-navigation.mjs';
 import {createPalette} from './math-palette.mjs';
-import {mathKey,runMath,arrayAt,markMath,finishScript} from './math-commands.mjs';
+import {mathKey,runMath,arrayAt,markMath,finishScript,templates} from './math-commands.mjs';
+import {mathSymbols} from '../latex/math-symbols.mjs';
 import {group,trivia} from '../latex/tblr.mjs';
 import {createFormulaField,installMathFieldStyle,setFormulaProfile} from '../src/editor/math-field-style.js';
 import {containedMathEdit,mathSourceComments} from '../src/editor/math-align.mjs';
@@ -654,6 +655,8 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       return true;
     },
     openPalette,run,
+    get canUndo(){return active?.field.canUndo()??false;},
+    get canRedo(){return active?.field.canRedo()??false;},
     get inArray(){return Boolean(active&&arrayAt(active.field));},
     get paletteOpen(){return palette.visible;},
     closePalette:palette.close,
@@ -665,9 +668,30 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       return applied;
     },
     insert(latex){
-      if(!active)return false;
-      active.field.insert(latex,{format:'latex',selectionMode:'placeholder'});
-      return true;
+      if(!active||typeof latex!=='string'||!latex.trim())return false;
+      const entry=active,{field}=entry;
+      // End the typing group and retain the current range on MathLive's
+      // own undo step before an operator or a template moves the caret.
+      field._mathfield.stopCoalescingUndo();
+      // Only translate toolbar templates. Authored \mathord groups belong
+      // to the document and must never be stripped during serialization.
+      const template=latex.replaceAll('\\placeholder{}','#?');
+      const symbol=/^\\([A-Za-z]+)$/.exec(template)?.[1];
+      const command=symbol&&mathSymbols.includes(symbol)?symbol:Object.keys(templates).find(key=>
+        templates[key]===template||templates[key]==='\\'+key+' #?'&&template==='\\'+key+'\\mathord{#?}');
+      // The parent also offers templates of other shapes, e.g. a 1x1
+      // matrix. Keep the user's selection in their first editable slot.
+      if(!command&&template.includes('#?')){
+        const selected=authored(field,()=>field.selection.ranges.map(([a,b])=>a===b?'':field.getValue(a,b)).join(''));
+        if(selected==null)return false;
+        if(selected)latex=template.replace('#?',()=>selected);
+      }
+      entry.arrow=null;
+      const applied=command?run(command):field.insert(latex,{mode:'math',format:'latex',selectionMode:'placeholder'});
+      // Operators move the caret after insertion. Retain that position for redo.
+      field._mathfield.stopCoalescingUndo();
+      if(!command)notify(entry);
+      return applied;
     },
     finish(){finish();},
     destroy(){

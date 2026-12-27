@@ -10,7 +10,7 @@ const $=id=>document.getElementById(id);
 const box=(el,x,y,w,h)=>{
   Object.assign(el.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});
 };
-export function surface(formulas,metrics){
+export function surface(formulas,metrics,embedded=false){
   const paper=$('paper'),sheets=$('sheets'),stack=$('stack'),cursor=$('cursor'),input=$('input');
   let scale=1,last,zoom=0;
   function size(pages){
@@ -20,8 +20,10 @@ export function surface(formulas,metrics){
     stack.style.transform='scale('+scale+')';
     $('space').style.width=(W*scale)+'px';
     $('space').style.height=(height*scale)+'px';
-    $('ratio').textContent=Math.round(scale*100)+'%';
-    $('level').value=Math.round(scale*100);
+    if(!embedded){
+      $('ratio').textContent=Math.round(scale*100)+'%';
+      $('level').value=Math.round(scale*100);
+    }
   }
   function draw(sheet,state,prior){
     const {layout,selection,active,marks}=state;
@@ -237,7 +239,7 @@ export function surface(formulas,metrics){
     const r=stack.getBoundingClientRect();
     return {x:(event.clientX-r.x)/scale,y:(event.clientY-r.y)/scale};
   },setZoom(value){
-    zoom=value===0?0:Math.max(.45,Math.min(2,value));
+    zoom=value===0?0:embedded?Math.max(.5,Math.min(3,value)):Math.max(.45,Math.min(2,value));
     if(last)paint({...last},true);
   },get scale(){return scale;}};
 }

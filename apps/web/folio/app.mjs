@@ -7,11 +7,12 @@ import {surface} from './surface.mjs';
 import {typography} from './type.mjs';
 import {createFormulas} from './formula.mjs';
 import {sourceView} from './source.mjs';
+import {openSearchPanel} from '@codemirror/search';
 import {sample,empty} from './sample.mjs';
 import {chineseSupport,offerChineseSupport} from './chinese.mjs';
 import {addImage,openFiles,saveFiles} from './files.mjs';
 import {pageSettings} from './settings.mjs';
-import {controls} from './controls.mjs';
+import {controls,selectionStyle} from './controls.mjs';
 import {createFocus,wordRangesAt} from './focus.mjs';
 import {declarations} from './declarations.mjs';
 
@@ -26,6 +27,8 @@ import {leaveEnvironment} from './operations.mjs';
 
 const $=id=>document.getElementById(id);
 const input=$('input'),paper=$('paper'),stack=$('stack');
+const desktop=window.frameElement?.folioHost;
+const embedded=desktop?.data?.embedded===true;
 let zh=false,project,m,layout,cm,refresh,active,marks=false,pending=[],math=false,affinity=1,goal=null;
 let linked,freshInline,composition,editPrefix=false,wordArmed=false;
 let sourceOnly=false;
@@ -60,7 +63,8 @@ const formulas=createFormulas($('math'),{
   },
   preview(node,latex){
     if(active!==node||!math)return;
-    refresh.matrix(formulas.inArray);
+    refresh?.matrix(formulas.inArray);
+    publishState();
     if(latex==null)return cm.sync(m.source,m.selection,false);
     const text=m.source.slice(0,node.bodyFrom)+latex+m.source.slice(node.bodyTo);
     cm.sync(text,{anchor:node.bodyFrom,head:node.bodyFrom+latex.length},false);
@@ -88,8 +92,7 @@ const formulas=createFormulas($('math'),{
   }
 });
 const metrics=typography(formulas.measure,()=>({project,source:m.source}),reflow);
-const engine=new Compositor(metrics),editingBlock=new Compositor(metrics),pages=surface(formulas,metrics);
-const desktop=window.frameElement?.folioHost;
+const engine=new Compositor(metrics),editingBlock=new Compositor(metrics),pages=surface(formulas,metrics,embedded);
 const runtime=desktop?.runtime??window.folioNative??(window.__TAURI__?.core?.invoke?{}:null);
 let mirrored;
 let native,requested=!!runtime;
@@ -101,7 +104,32 @@ ctex.onclick=()=>{
   const op=chineseSupport(m);
   if(op)transact(op,'',document.body.dataset.view!=='source');
 };
-let checkedCtex;
+let checkedCtex,themeObserver,mathComposing=false;
+const isComposing=()=>!!(composing||cm?.composing||mathComposing);
+let readyForHost=false,queued=false,lastState,selectionState;
+// A single gesture can update MathLive, CodeMirror and the paper in turn.
+// Publish one consistent set of primitive values after those updates, without
+// making the host a second owner of the manuscript or the selection.
+function publishState(){
+  if(!readyForHost||queued)return;
+  queued=true;
+  queueMicrotask(()=>{
+    queued=false;
+    if(!readyForHost||!selectionState)return;
+    const ime=isComposing();
+    const state={...selectionState,view:document.body.dataset.view,zoom:Math.round(pages.scale*100),
+      pages:layout.pages,marks,math,inArray:formulas.inArray,composing:ime,
+      canUndo:!ime&&(math?formulas.canUndo:!!m.undo.length),
+      canRedo:!ime&&(math?formulas.canRedo:!!m.redo.length),
+      linked:linked.enabled,cjk:metrics.cjkStyle,sourceFocused:cm.view.hasFocus,
+      canExport:!pdf.disabled,native:!!native,
+      phase:native?.error?'error':native?.incomplete?'draft':layout.phase??'draft',
+      status:typesetter.textContent,canEnableCtex:!ctex.disabled&&ctex.style.display!=='none'};
+    if(lastState&&Object.keys(state).every(key=>state[key]===lastState[key]))return;
+    lastState=state;
+    desktop.state(state);
+  });
+}
 typesetter.disabled=!runtime;
 pdf.hidden=!runtime;
 function reportLayout(){
@@ -119,6 +147,7 @@ function reportLayout(){
     native?t('Lua · draft','Lua · 草稿'):t('Draft','草稿');
   typesetter.title=native?.error??(native?t('Switch to local draft','切换到本地草稿'):
     runtime?t('Use LuaLaTeX','使用 LuaLaTeX'):t('Approximate layout. No TeX runtime.','近似排版，未连接 TeX 引擎。'));
+  publishState();
 }
 function disconnect(){
   if(!native)return;
@@ -214,21 +243,36 @@ function render(reveal=false){
 }
 function paint(reveal=false){
   clearProbe();
-  if(!layout||!refresh||composition)return;
+  if(!layout||!linked||composition)return;
   const ready=native?.projected;
   if(ready?.doc===m.doc&&ready!==layout&&!math&&!document.querySelector('dialog[open]'))return render(reveal);
   const {head}=m.selection;
   const {part,block,run}=inside(m.doc,head);
   const pos=locate(layout,head,affinity);
-  refresh({m,block,active,marks,pending,run,math,inArray:formulas.inArray,linked:linked.enabled,cjk:metrics.cjkStyle});
-  $('pages').textContent=t('Page ','页 ')+(1+Math.floor((pos?.line.y??0)/PITCH))+' / '+layout.pages;
+  refresh?.({m,block,active,marks,pending,run,math,inArray:formulas.inArray,linked:linked.enabled,cjk:metrics.cjkStyle});
+  const page=1+Math.floor((pos?.line.y??0)/PITCH);
   const [a,b]=bounds(m.selection);
   const kind=active?.type??(part?.type==='caption'?'caption':block?.type)??'source';
-  const names={paragraph:['Paragraph','段落'],heading:['Heading','标题'],math:['Equation','公式'],image:['Image','图片'],raw:['Source','源码'],source:['Source','源码'],caption:['Caption','题注'],table:['Table','表格'],list:['List','列表']};
-  $('range').title=t('Inspect glyphs and source ranges','检查字形和源码区间');
-  $('range').textContent=t(...names[kind])+(block?' '+(m.doc.blocks.indexOf(block)+1):'')+'   ·   '+(a===b?a:a+' – '+b);
-  const prefix=m.source.slice(0,head).split(/\r\n?|\n/);
-  $('location').textContent=t('Ln ','行 ')+prefix.length+t('   Col ','   列 ')+(prefix.at(-1).length+1);
+  if(embedded){
+    const table=block?.type==='table'&&part!==block.caption;
+    // The head of a forward selection is exclusive. It can already point
+    // at a closing brace or the next style, outside the selected text.
+    let selected=run;
+    if(a!==b){
+      const runs=part?.runs?.filter(r=>r.to>a&&r.from<b);
+      selected=a>=part?.bodyFrom&&b<=part?.bodyTo&&runs?.length?
+        {marks:runs[0].marks?.filter(key=>runs.every(r=>r.marks?.includes(key)))}:null;
+    }
+    selectionState={...selectionStyle(block,selected,pending),page,kind,table,image:kind==='image',
+      rows:table?block.rows.length:0,cols:table?block.rows[0].length:0,hasSelection:a!==b};
+  }else{
+    $('pages').textContent=t('Page ','页 ')+page+' / '+layout.pages;
+    const names={paragraph:['Paragraph','段落'],heading:['Heading','标题'],math:['Equation','公式'],image:['Image','图片'],raw:['Source','源码'],source:['Source','源码'],caption:['Caption','题注'],table:['Table','表格'],list:['List','列表']};
+    $('range').title=t('Inspect glyphs and source ranges','检查字形和源码区间');
+    $('range').textContent=t(...names[kind])+(block?' '+(m.doc.blocks.indexOf(block)+1):'')+'   ·   '+(a===b?a:a+' – '+b);
+    const prefix=m.source.slice(0,head).split(/\r\n?|\n/);
+    $('location').textContent=t('Ln ','行 ')+prefix.length+t('   Col ','   列 ')+(prefix.at(-1).length+1);
+  }
   dirty=m.source!==project.source;
   document.title=(dirty?'• ':'')+project.name+' · Folio';
   reportLayout();
@@ -382,7 +426,7 @@ function mode(name){
   else if(name==='paper')focusPaper();
   cm.view.requestMeasure();render(true);
 }
-function insertMath(display,command){
+function insertMath(display,command,latex){
   const [a,b]=bounds(m.selection);
   const selected=m.source.slice(a,b);
   const numbered=display==='numbered';
@@ -396,9 +440,10 @@ function insertMath(display,command){
   if(node){
     formulas.edit(node);
     freshInline=!display&&!selected?node:null;
-    if(command){
+    if(command||latex){
       if(selected)formulas.command('selectAll');
-      formulas.run(command);
+      if(latex)formulas.insert(latex);
+      else formulas.run(command);
     }
   }
 }
@@ -420,13 +465,27 @@ function openCommands(){
   });
 }
 function action(key,value){
-  if(composing||cm?.composing)return;
+  if(isComposing())return;
+  if(key==='mode'){
+    if(!['paper','split','source'].includes(value))return;
+    key=value;
+  }
+  if(key==='pdf')return pdf.onclick();
+  if(key==='typesetter')return typesetter.onclick();
+  if(key==='ctex')return ctex.onclick();
+  if(key==='formula'&&(typeof value!=='string'||!value.trim()))return;
+  if(key==='style')key=value;
+  if(['size','color','background'].includes(key)&&value!=null)key+=':'+value;
+  if(typeof key!=='string')return;
   if(desktop&&['open','new'].includes(key))return desktop.replace(key);
   if(key==='save'||key==='save-as')return save(false,key==='save-as');
   if(key==='linked'){linked.toggle();paint();return;}
+  if(key==='marks'){marks=typeof value==='boolean'?value:!marks;return paint();}
   if(['zoom','in','out','fit'].includes(key)){
+    if(key==='zoom'&&!Number.isFinite(value))return;
     pages.setZoom(key==='fit'?0:key==='zoom'?value/100:pages.scale+(key==='in'?.1:-.1));
     linked.update();
+    publishState();
     return;
   }
   if(key==='cjk'){
@@ -435,6 +494,7 @@ function action(key,value){
     return;
   }
   if(math){
+    if(key==='formula')return formulas.insert(value);
     if(key==='palette')return formulas.openPalette();
     if(['undo','redo'].includes(key))return formulas.command(key);
     if(['bold','italic','underline','fraction','root','matrix','cases','sum','int','prod',
@@ -449,11 +509,11 @@ function action(key,value){
   if(key==='tex'||key==='zip')return save(key==='zip');
   if(key==='language'){
     zh=!zh;document.documentElement.lang=zh?'zh-CN':'en';
-    refresh=controls(action,t);paint();return;
+    if(!embedded)refresh=controls(action,t);
+    paint();return;
   }
   if(key==='settings')return settings();
   if(key==='furniture')return editFurniture({m,t,transact,focusPaper,protectedText});
-  if(key==='marks'){marks=!marks;return paint();}
   if(document.body.dataset.view==='source')mode('split');
   if(key==='find')return find.open();
   if(sourceOnly&&key!=='locate')return protectedText();
@@ -477,14 +537,19 @@ function action(key,value){
   if(key==='image'||key==='replace'){replacing=key==='replace';$('upload').click();return;}
   if(key==='remove'&&active)return transact(patch(active.from,active.to,''));
   if(key==='table'){
-    const nl=m.eol;
-    const prefix='\\begin{tabular}{lll}'+nl+'\\hline'+nl;
-    const tex=prefix+[' & & \\\\','\\hline',' & & \\\\',' & & \\\\','\\hline','\\end{tabular}'].join(nl);
+    const {rows=3,cols=3}=value??{};
+    if(!Number.isSafeInteger(rows)||!Number.isSafeInteger(cols)||rows<1||cols<1||rows*cols>10000)
+      return message(t('Invalid table size.','表格尺寸无效。'));
+    const nl=m.eol,row=' &'.repeat(cols-1)+' \\\\'+nl;
+    const prefix='\\begin{tabular}{'+'l'.repeat(cols)+'}'+nl+'\\hline'+nl;
+    const rest=rows>1?'\\hline'+nl+row.repeat(rows-1):'';
+    const tex=prefix+row+rest+'\\hline'+nl+'\\end{tabular}';
     return transact(insertObject(m,tex,false,prefix.length));
   }
   if(['row','column','rowAbove','columnLeft','removeRow','removeColumn','hline','deleteTable','leftCell','centerCell','rightCell'].includes(key))
     return transact(tableAction(m,key));
   if(key==='numbered')return insertMath('numbered');
+  if(key==='formula')return insertMath(false,null,value);
   if(key==='inline'||key==='display')return insertMath(key==='display');
   if(key==='clear'){
     pending=[];
@@ -496,7 +561,8 @@ function action(key,value){
     pending=pending.includes(key)?pending.filter(k=>k!==key):pending.concat(key);
     focusPaper();paint();return;
   }
-  transact(blockStyle(m,key));
+  if(['paragraph','section','subsection','subsubsection','heading4','chapter','itemize','enumerate'].includes(key))
+    transact(blockStyle(m,key));
 }
 
 function settings(){
@@ -868,7 +934,7 @@ input.onpaste=e=>{
   pasteContent(e.clipboardData.getData('text/plain'),e.clipboardData.getData('text/html'));
 };
 document.addEventListener('keydown',e=>{
-  if(!(e.metaKey||e.ctrlKey)||composing||cm?.composing||e.isComposing||e.keyCode===229||formulas.paletteOpen||e.defaultPrevented)return;
+  if(!(e.metaKey||e.ctrlKey)||isComposing()||e.isComposing||e.keyCode===229||formulas.paletteOpen||e.defaultPrevented)return;
   const key=e.key.toLowerCase();
   if(math&&e.shiftKey&&key==='s')return;
   if(key==='s'){e.preventDefault();save(!desktop&&(e.shiftKey||project.assets.size>0),e.shiftKey);}
@@ -1089,12 +1155,51 @@ $('math').addEventListener('mousedown',event=>event.preventDefault());
 $('math').addEventListener('focusout',()=>queueMicrotask(()=>{
   if(math&&!formulas.paletteOpen&&!$('math').contains(document.activeElement)){math=false;active=null;render();}
 }));
+function hostCommand(key,value){
+  if(isComposing()||document.querySelector('dialog[open]'))return false;
+  if(key==='focus'){
+    if(document.body.dataset.view==='source')cm.view.focus();
+    else if(!math)focusPaper();
+    return;
+  }
+  if(embedded&&key==='find'&&(cm.view.hasFocus||document.body.dataset.view==='source'))
+    return openSearchPanel(cm.view);
+  if(embedded&&(key==='undo'||key==='redo')&&
+      (formulas.paletteOpen||document.activeElement.matches('input,textarea:not(#input)')))return false;
+  return action(key,value);
+}
+function closeDesktop(){
+  readyForHost=false;
+  themeObserver?.disconnect();
+  return disconnect();
+}
 if(desktop){
   window.folioLoaded=true;
   zh=desktop.data.language.startsWith('zh');
   document.documentElement.lang=desktop.data.language;
   document.body.classList.add('desktop');
   $('name').readOnly=true;
+}
+if(embedded){
+  document.body.classList.add('embedded');
+  const parentRoot=window.frameElement.ownerDocument.documentElement;
+  function syncTheme(){
+    const root=document.documentElement;
+    const theme=parentRoot.dataset.theme==='dark'?'dark':'light';
+    root.dataset.theme=theme;
+    root.setAttribute('theme',theme);
+    root.style.colorScheme=theme;
+  }
+  syncTheme();
+  themeObserver=new MutationObserver(syncTheme);
+  themeObserver.observe(parentRoot,{attributes:true,attributeFilter:['data-theme']});
+  window.addEventListener('pagehide',closeDesktop,{once:true});
+  $('math').addEventListener('undo-state-change',publishState);
+  $('math').addEventListener('compositionstart',()=>{mathComposing=true;publishState();},true);
+  $('math').addEventListener('compositionend',()=>{mathComposing=false;publishState();},true);
+  $('source').addEventListener('focusin',publishState);
+  $('source').addEventListener('focusout',publishState);
+}else if(desktop){
   const engines=document.createElement('select');
   engines.id='folio-engine';
   engines.setAttribute('aria-label',t('Editing engine','编辑引擎'));
@@ -1104,7 +1209,7 @@ if(desktop){
   engines.onchange=()=>{const key=engines.value;engines.value='folio';if(key!=='folio')void desktop.leave(key);};
   document.querySelector('.brand').replaceChildren(engines);
 }
-refresh=controls(action,t);
+if(!embedded)refresh=controls(action,t);
 new ResizeObserver(()=>{if(m)paint();}).observe(paper);
 // Canvas measurements persist across edits. Resolve bundled faces before
 // measuring so the first keystroke cannot swap the font under a caret.
@@ -1122,13 +1227,21 @@ Promise.all([desktop?desktop.data:sample(),ready]).then(([data])=>{
   }
   load(data);
   if(desktop){
+    if(embedded){
+      const {view,zoom,marks:showMarks}=data;
+      if(typeof showMarks==='boolean')marks=showMarks;
+      if(Number.isFinite(zoom))pages.setZoom(zoom/100);
+      mode(['source','split'].includes(view)?view:'paper');
+      if(view==='split')focusPaper();
+      readyForHost=typeof desktop.state==='function';
+    }
     desktop.ready({
       finish(){
-        if(composing||cm.composing||document.querySelector('dialog[open]'))return false;
+        if(isComposing()||document.querySelector('dialog[open]'))return false;
         formulas.finish();
         return desktop.sync(m.source);
       },
-      close:disconnect,command:action,
+      close:closeDesktop,command:hostCommand,
       saved(source){
         if(source!==m.source){
           const at=Math.min(m.selection.head,source.length);
@@ -1137,8 +1250,9 @@ Promise.all([desktop?desktop.data:sample(),ready]).then(([data])=>{
         project.source=source;
       }
     });
+    publishState();
   }
-  if(desktop||innerWidth<720)mode('paper');
+  if(!embedded&&(desktop||innerWidth<720))mode('paper');
   if(new URLSearchParams(location.search).has('inspect')){
     window.folio={get layout(){return layout;},get model(){return m;},get scale(){return pages.scale;},
       open:load,select,action,cm:cm.view};

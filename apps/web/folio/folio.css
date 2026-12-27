@@ -139,3 +139,48 @@ body.desktop #folio-engine{display:block;font-size:14px;font-weight:600}
 body.desktop .brand{display:flex;margin-right:3px}
 body.desktop #name{max-width:16vw}
 @media(max-width:850px){body.desktop #name,body.desktop [data-action=zip] span{display:none}body.desktop header{padding:0 6px}}
+
+/* The desktop window supplies its own ribbon and status bar. Keep one
+   viewport for all three views; transient tools stay outside its flow. */
+body.desktop.embedded{
+  display:block;
+  --wash:var(--lineae-workspace);
+  --paper:var(--lineae-raised);
+  --muted:var(--lineae-muted);
+  --focus:var(--lineae-focus);
+  --border:var(--lineae-divider);
+  background:var(--wash);color:var(--lineae-ink)
+}
+body.desktop.embedded > :is(header,#bar,footer),
+body.desktop.embedded :is(#tools,#codehead,#codebuttons){display:none}
+body.desktop.embedded main{height:100%}
+body.desktop.embedded #stack{
+  color-scheme:light;
+  --paper:var(--lineae-white);
+  --focus:var(--lineae-paper-ink);
+  color:var(--lineae-native-ink)
+}
+body.desktop.embedded #source{background:var(--lineae-paper)}
+body.desktop.embedded #source .cm-content{caret-color:var(--lineae-ink)}
+body.desktop.embedded #source .cm-gutters{background:var(--lineae-panel);color:var(--muted);border-color:var(--border)}
+body.desktop.embedded #source .cm-activeLine{background:color-mix(in srgb,var(--lineae-hover) 45%,transparent)}
+body.desktop.embedded #source .cm-content::selection,
+body.desktop.embedded #source .cm-content ::selection,
+body.desktop.embedded #source .cm-selectionBackground{background:var(--lineae-selected)}
+body.desktop.embedded #source .cm-searchMatch{background:var(--lineae-selection)}
+body.desktop.embedded #source .cm-searchMatch-selected{background:var(--lineae-brand);color:var(--lineae-on-brand)}
+body.desktop.embedded :is(#folio-context,#details,#table-tools button,dialog,.cm-panels){
+  background:var(--lineae-raised);color:var(--lineae-ink);border-color:var(--border)
+}
+body.desktop.embedded :is(.cm-search input,.cm-search button,.insert-dialog input,.insert-dialog textarea,#searchbar input,.folio-math-menu>input){
+  background:var(--lineae-field);color:var(--lineae-ink);border-color:var(--border)
+}
+body.desktop.embedded :is(#folio-context,#searchbar,#table-tools,.folio-math-menu,.cm-search) button:enabled:hover,
+body.desktop.embedded dialog button:enabled:hover{background:var(--lineae-hover)}
+body.desktop.embedded .folio-math-menu button[aria-selected=true]{background:var(--lineae-selected)}
+body.desktop.embedded #searchbar [data-find=all]:enabled:hover{background:var(--lineae-brand-hover);color:var(--lineae-on-brand)}
+body.desktop.embedded dialog button:last-child{background:var(--lineae-brand);color:var(--lineae-on-brand)}
+body.desktop.embedded dialog button:last-child:enabled:hover{background:var(--lineae-brand-hover)}
+body.desktop.embedded .insert-dialog [role=alert]{color:var(--lineae-error)}
+body.desktop.embedded #settings{margin:auto}
+body.desktop.embedded #message{bottom:12px}

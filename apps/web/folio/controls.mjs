@@ -1,4 +1,16 @@
 import {fontSizes} from './prose.mjs';
+
+// The standalone controls and the desktop ribbon describe the same selection.
+export function selectionStyle(block,run,pending){
+  const state={
+    style:block?.type==='heading'?['section','section','subsection','subsubsection','heading4'][block.level]:'paragraph',
+    itemize:block?.type==='list'&&!block.ordered,
+    enumerate:block?.type==='list'&&!!block.ordered,
+  };
+  for(const key of ['bold','italic','underline','strike','mono','smallcaps','superscript','subscript'])
+    state[key]=pending.includes(key)||!!run?.marks?.includes(key);
+  return state;
+}
 const icons={
   link:'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2',
   find:'M16 16l5 5M18 10a8 8 0 1 0-16 0 8 8 0 0 0 16 0',
@@ -174,14 +186,14 @@ export function controls(action,t){
       previous=state;
     }
     if(math)refresh.matrix(inArray);
-    style.value=block?.type==='heading'?['section','section','subsection','subsubsection','heading4'][block.level]:'paragraph';
+    const selected=selectionStyle(block,run,pending);
+    style.value=selected.style;
     chinese.value=cjk||'song';
     buttons.get('linked').setAttribute('aria-pressed',String(linked));
     buttons.get('undo').disabled=!math&&!m.undo.length;
     buttons.get('redo').disabled=!math&&!m.redo.length;
     for(const key of ['bold','italic','underline','strike','mono','smallcaps','itemize','enumerate','paper','split','source','marks']){
-      const on=pending.includes(key)||run?.marks?.includes(key)||document.body.dataset.view===key||
-        block?.type==='list'&&(block.ordered?'enumerate':'itemize')===key||key==='marks'&&marks;
+      const on=selected[key]||document.body.dataset.view===key||key==='marks'&&marks;
       buttons.get(key).setAttribute('aria-pressed',Boolean(on));
     }
   }
