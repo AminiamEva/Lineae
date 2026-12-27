@@ -587,6 +587,10 @@ export function writePageSetup(preamble, setup = {}, engine) {
     if(!pending.length)return source;
     const offset=documentOpening(source);
     if(offset<0)return preamble;
+    // A first Lua geometry load also fixes the paper size. Otherwise the
+    // driver default can change the sheet during a margin-only edit.
+    if(engine==='lualatex'&&!inputs.length&&wanted.paper===current.paper&&PAGE_PAPERS[wanted.paper])
+      pending.unshift(wanted.paper+'paper');
     const options=pending.join(',');
     const command=inputs.length?'\\geometry{'+options+'}':'\\usepackage['+options+']{geometry}';
     const start=offset-(/[ \t]*$/.exec(source.slice(0,offset))[0].length);
