@@ -1,6 +1,7 @@
 ﻿import { namedFontSizes,typesetProfile } from './typeset-layout.mjs';
 import {packageDeclarations,readOptionList} from './packages.mjs';
-import {groupEnd,staticCommands} from './source-structure.mjs';
+import {classMatch,optionSpans,withClassOptions} from './columns.mjs';
+import {groupEnd,staticCommands,documentOpening} from './source-structure.mjs';
 import {decodeDateTimeToken,expandDateTimeMacros,normalizeClock,readDateTimeProfile,tokenizeDateTimeMacros} from './date-time.mjs';
 
 const PAGE_TOKEN = '@@lineae-page@@';
@@ -481,11 +482,15 @@ function slotCommands(state, defaultFooter, resetFooter, untouched) {
 
 function ensureTwoside(preamble, enabled) {
   if (!enabled) return preamble;
-  return preamble.replace(/\\documentclass(?:\[([^\]]*)\])?\{([^{}]+)\}/, (match, rawOptions, className) => {
-    const options = String(rawOptions ?? '').split(',').map(option => option.trim()).filter(Boolean);
-    if (!options.includes('twoside')) options.push('twoside');
-    return '\\documentclass' + (options.length ? '[' + options.join(', ') + ']' : '') + '{' + className + '}';
-  });
+  const match=classMatch(preamble);
+  if(!match)return preamble;
+  let raw=match.options??'';
+  const spans=optionSpans(raw);
+  for(const {from,to,text} of spans.reverse()){
+    if(text==='oneside')raw=raw.slice(0,from)+'twoside'+raw.slice(to);
+  }
+  if(!spans.some(s=>s.text==='twoside'||s.text==='oneside'))raw+=(raw.trim()?', ':'')+'twoside';
+  return withClassOptions(preamble,match,raw);
 }
 
 function managedCommands(state, defaultFooter, resetFooter, untouched) {
@@ -502,7 +507,7 @@ function managedCommands(state, defaultFooter, resetFooter, untouched) {
 
 function hasPackage(preamble, packageName) {
   if(packageName==='fancyhdr'&&hasPackage(preamble,'fancyheadings'))return true;
-  return new RegExp('\\\\usepackage(?:\\[[^\\]]*\\])?\\{[^}]*\\b' + packageName + '\\b[^}]*\\}').test(preamble);
+  return packageDeclarations(preamble).some(record=>record.name===packageName&&!record.opaque);
 }
 
 export function writePageFurniture(preamble = '', state = {}, engine) {
@@ -584,7 +589,7 @@ export function writePageFurniture(preamble = '', state = {}, engine) {
   if (!lines.length) return text;
   const eol = /\r\n/.test(text) ? '\r\n' : '\n';
   const block = [START, ...lines, END, ''].join(eol);
-  const begin = text.search(/\\begin\{document\}/);
+  const begin = documentOpening(text);
   const before = begin < 0 ? text : text.slice(0, begin);
   return before + (before && !before.endsWith('\n') ? eol : '') + block + (begin < 0 ? '' : text.slice(begin));
 }
@@ -592,17 +597,14 @@ export function writePageFurniture(preamble = '', state = {}, engine) {
 export function pageFurnitureText(value, pageNumber, marks = {}) {
   const dateTime = marks.dateTime?.packages ? marks.dateTime : readDateTimeProfile('');
   const clock = marks.clock ?? normalizeClock();
-  return String(value ?? '')
-    .replaceAll(PAGE_TOKEN, String(pageNumber))
-    .replaceAll(LASTPAGE_TOKEN, String(marks.total ?? pageNumber))
-    .replaceAll(LEFTMARK_TOKEN, marks.left ?? '')
-    .replaceAll(RIGHTMARK_TOKEN, marks.right ?? '')
-    .replaceAll(HEADMARK_TOKEN, marks.headmark ?? '')
-    .replace(/@@lineae-titleps-(chapter|section|subsection)(-number)?@@/g,
-      (_,level,number)=>marks.titleps?.[level]?.[number?'number':'text']??'')
-    .replace(/@@lineae-date:[^@]*@@/g, token => {
-      const source = decodeDateTimeToken(token);
-      return source == null ? token : expandDateTimeMacros(source,dateTime,clock);
+  const values={[PAGE_TOKEN]:pageNumber,[LASTPAGE_TOKEN]:marks.total??pageNumber,
+    [LEFTMARK_TOKEN]:marks.left,[RIGHTMARK_TOKEN]:marks.right,[HEADMARK_TOKEN]:marks.headmark};
+  return String(value??'').replace(/@@lineae-(?:page|lastpage|leftmark|rightmark|headmark|titleps-(chapter|section|subsection)(-number)?|date:[^@]*)@@/g,
+    (token,level,number)=>{
+      if(level)return marks.titleps?.[level]?.[number?'number':'text']??'';
+      if(Object.hasOwn(values,token))return values[token]??'';
+      const source=decodeDateTimeToken(token);
+      return source==null?token:expandDateTimeMacros(source,dateTime,clock);
     });
 }
 

@@ -18,14 +18,17 @@ export function documentCommandSignature(source){
     if(kind==='m'||kind==='o'||kind==='O'||kind==='s')slot={kind};
     else if(kind==='g'||kind==='G')slot={kind:kind==='g'?'o':'O',pair:'{}'};
     else if(kind==='t'){
+      offset=trivia(source,offset);
       const token=/^(?:\\[A-Za-z]+|[*!?+,;:/-])/.exec(source.slice(offset))?.[0];
       if(!token)return null;
       offset+=token.length;
       slot={kind:'s',token,label:['包含 '+token,'Include '+token]};
     }else if(['d','D','r','R'].includes(kind)){
-      const pair=source.slice(offset,offset+2);
+      offset=trivia(source,offset);
+      const open=source[offset++];
+      offset=trivia(source,offset);
+      const pair=open+source[offset++];
       if(!['[]','()','<>','||'].includes(pair))return null;
-      offset+=2;
       slot={kind:kind==='D'?'O':kind==='d'?'o':'m',pair};
     }else return null;
     if(long){

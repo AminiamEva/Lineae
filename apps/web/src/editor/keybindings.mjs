@@ -113,12 +113,15 @@ export function installKeybindings(target, { getBindings, getContext, run, nativ
     event.stopImmediatePropagation();
   };
   target.addEventListener('pointerdown', () => { pending = null; }, true);
-  target.addEventListener('blur', () => { pending = null; consumedKey = null; });
+  const cancel=()=>{ pending=null; consumedKey=null; };
+  target.addEventListener('blur',cancel);
+  target.addEventListener('focusout',cancel,true);
+  target.addEventListener('compositionstart',cancel,true);
   target.addEventListener('keyup', event => {
     if ((event.code || event.key) === consumedKey) consumedKey = null;
   }, true);
   target.addEventListener('keydown', event => {
-    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.getModifierState?.('AltGraph')) {
+    if (event.defaultPrevented || event.key==='Process' || event.isComposing || event.keyCode === 229 || event.getModifierState?.('AltGraph')) {
       pending = null;
       return;
     }
@@ -129,14 +132,25 @@ export function installKeybindings(target, { getBindings, getContext, run, nativ
     const bindings = getBindings();
     const context = getContext(event);
     const stroke = eventStroke(event);
+    // Match the configured physical key as well as an explicitly bound glyph.
+    // A layout may require Shift to type symbols such as $ or +.
+    const strokes=new Set([stroke]);
+    if(Array.from(event.key).length===1){
+      const logical=canonicalKey(event.key);
+      const flags=stroke.split('+').slice(0,-1);
+      strokes.add([...flags,logical].join('+'));
+      if(event.shiftKey&&!/[\p{L}\p{N}]/u.test(event.key)&&
+          (!(event.ctrlKey||event.altKey||event.metaKey)||logical==='plus'))
+        strokes.add([...flags.filter(flag=>flag!=='shift'),logical].join('+'));
+    }
     const candidates = context.scopes.flatMap(scope => bindings.scopes.get(scope) ?? [])
       .filter(entry => !context.only || entry.command === context.only);
     const previous = pending;
     pending = null;
     if (previous && previous.element === context.element && previous.bindings === bindings && performance.now() < previous.expires) {
-      const second = releasedPrefixModifiers(previous.first, stroke);
+      const second = new Set(Array.from(strokes,key=>releasedPrefixModifiers(previous.first,key)));
       const choices = candidates.filter(entry => entry.first === previous.first && entry.second);
-      const match = choices.find(entry => entry.second === stroke) ?? choices.find(entry => entry.second === second);
+      const match = choices.find(entry => strokes.has(entry.second)) ?? choices.find(entry => second.has(entry.second));
       const result = match && run(match, context, event);
       if (match && result !== false) {
         if (result === 'native') return;
@@ -146,11 +160,11 @@ export function installKeybindings(target, { getBindings, getContext, run, nativ
       }
     }
     for (const entry of candidates) {
-      const character = entry.first.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey &&
-        entry.first === event.key;
-      if (entry.first !== stroke && !character) continue;
+      if (!strokes.has(entry.first)) continue;
       if (entry.second) {
-        pending = { first: stroke, bindings, element: context.element, expires: performance.now() + bindings.chordTimeoutMs };
+        if(event.repeat){ consume(event); return; }
+        consumedKey=physicalKey;
+        pending = { first: entry.first, bindings, element: context.element, expires: performance.now() + bindings.chordTimeoutMs };
         consume(event);
         return;
       }
@@ -163,6 +177,6 @@ export function installKeybindings(target, { getBindings, getContext, run, nativ
     // Removed/remapped native bindings must not fall through to another
     // editor's default keymap. Outside editing contexts these remain untouched.
     const native = context.scopes.flatMap(scope => nativeBindings?.scopes.get(scope) ?? []);
-    if (native.some(entry => entry.first === stroke)) consume(event);
+    if (native.some(entry => strokes.has(entry.first))) consume(event);
   }, true);
 }
