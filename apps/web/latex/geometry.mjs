@@ -663,6 +663,11 @@ export function writePageSetup(preamble, setup = {}, engine) {
     if(!edits.length)return preamble;
     const {packages,inputs}=geometryInputs(preamble);
     if(packages.length&&!inputs.length)return preamble;
+    // The native Lua editor writes the active paper explicitly on first setup.
+    // Once geometry exists, patch only the requested options.
+    if(engine==='lualatex'&&!inputs.length&&wanted.paper===current.paper&&PAGE_PAPERS[wanted.paper]){
+      edits.unshift(wanted.paper+'paper');
+    }
     const tokens=inputs.at(-1)?.options??[];
     const patches=[];
     const overrides={

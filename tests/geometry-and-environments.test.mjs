@@ -35,6 +35,16 @@ test('a clearpage node retains its authored command through serialization',()=>{
   }
 });
 
+test('Lua margin preset records the initial sheet and preserves existing geometry on later edits',()=>{
+  const source='\\documentclass{article}\r\n\\begin{document}';
+  const preset=(text,value)=>writePageSetup(text,{...readPageSetup(text,'lualatex'),
+    margins:{left:value,right:value,top:value,bottom:value}},'lualatex');
+  const narrow=preset(source,'1.27cm');
+  assert.equal(narrow,source.replace('\\begin','\\usepackage[letterpaper,margin=1.27cm]{geometry}\r\n\\begin'));
+  const imposed=narrow.replace('letterpaper','letterpaper,layout=a5paper,bindingoffset=5mm');
+  assert.equal(preset(imposed,'2cm'),imposed.replace('1.27cm','2cm'));
+});
+
 const geometryReferences=JSON.parse(readFileSync(new URL('./fixtures/xe-geometry-options.json',import.meta.url),'utf8'));
 for(const {id,options,driver,registers,lengths='',error} of geometryReferences.entries){
   test(id+' matches the XeLaTeX geometry registers and round-trips source',()=>{
