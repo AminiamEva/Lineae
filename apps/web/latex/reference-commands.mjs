@@ -74,8 +74,8 @@ const COMMANDS = {
   Vref:{kind:'ref',args:['key']},
   vpageref:{kind:'ref',args:['key']},
   Vpageref:{kind:'ref',args:['key']},
-  fref:{kind:'ref',args:['key']},
-  Fref:{kind:'ref',args:['key']},
+  fref:{kind:'ref',args:['key'],options:1},
+  Fref:{kind:'ref',args:['key'],options:1},
   upref:{kind:'ref',args:['key']},
   figref:{kind:'ref',args:['key']}, tabref:{kind:'ref',args:['key']},
   secref:{kind:'ref',args:['key']}, chapref:{kind:'ref',args:['key']},
@@ -169,6 +169,23 @@ function groupAt(source,index) {
   return group(source,index);
 }
 
+// fancyref chooses the noun from the key prefix, not the target's type.
+// The plain format has no page-relative suffix.
+const fancyNames={
+  chap:['Chapter','Kapitel'],sec:['Section','Abschnitt'],fig:['Figure','Abbildung'],
+  tab:['Table','Tabelle'],eq:['Equation','Gleichung'],enum:['Item','Punkt'],fn:['Footnote','Fußnote'],
+};
+
+export function plainFancyref(command,key,number,options){
+  const prefix=key.split(':',1)[0];
+  if(!key.includes(':')||!Object.hasOwn(fancyNames,prefix))return null;
+  const german=options.includes('german');
+  const noun=fancyNames[prefix][german?1:0];
+  const name=german||command==='Fref'?noun:noun.toLowerCase();
+  const label=name+(options.includes('tight')?'\u2009':'\u00a0')+(prefix==='eq'?'('+number+')':number);
+  return options.includes('paren')?'('+label+')':label;
+}
+
 export function referenceAt(source,index=0,ranges=null) {
   const match=/^\\([A-Za-z]+)(?![A-Za-z])/.exec(source.slice(index));
   if(!match) return null;
@@ -223,6 +240,8 @@ export function referenceAt(source,index=0,ranges=null) {
   }
   const firstArg=args[0];
   const key=spec.args[0]==='keys' ? firstArg.value : firstArg.key ?? firstArg.value;
+  if((command==='fref'||command==='Fref')&&options.length&&
+     (starred||options[0]!=='plain'||!key.includes(':')||!Object.hasOwn(fancyNames,key.split(':',1)[0])))return null;
   const keys=spec.args[0]==='keys' ? firstArg.value : undefined;
   return {
     kind:spec.kind,command,key,keys,args:args.map(arg=>arg.value),options,starred,

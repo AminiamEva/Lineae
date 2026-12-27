@@ -963,6 +963,11 @@ Controls:
   editable/raw according to their adapters; they must not be silently converted
   into plain text. Respect first-use state, comment boundaries and the active
   document range. Unsupported filters must not reset or index every term.
+  Plain `\fref[plain]{…}` and `\Fref[plain]{…}` use the label prefix and
+  current number. Preserve the format, comments and spacing on key edits.
+  A supported `\begin{acronym}` list may end directly before its first use.
+  Keep the following paragraph editable without inserting a blank line or
+  changing the list when saving, undoing or redoing a prose edit.
 - Theorem title edits target a single complete environment. Preserve source
   comments and keep unsafe titles available through Source.
 - `\input`/`\include` open a project include request; `importconfig`/

@@ -1395,3 +1395,17 @@ test('step 10 statically analyzes index configuration and entries without claimi
   assert.equal(analysis.paginated, false);
   assert.equal(analysis.externalExecuted, false);
 });
+
+test('fancyref plain format keeps trivia and changes only the requested key',()=>{
+  const call='\\fref [plain] % keep\r\n {sec:a}';
+  for(const source of [call,call.replace('fref','Fref')]){
+    const node=inline(source);
+    assert.equal(node.type,'ref');
+    assert.deepEqual(node.attrs.options,['plain']);
+    assert.equal(serialize(node),source);
+    node.attrs.key='sec:b';
+    assert.equal(serialize(node),source.replace('sec:a','sec:b'));
+  }
+  assert.equal(referenceAt('\\fref[custom]{sec:x}'),null);
+  assert.equal(referenceAt('\\fref[plain]{custom:x}'),null);
+});

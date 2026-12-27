@@ -81,4 +81,10 @@ const abbreviation=examples['glossaries-extra'];
 const abbreviations=[abbreviation.body,'\\gls{api}, \\gls{api}. \\glsreset{api}\\gls{api}.'].map((body,i)=>({
   ...abbreviation,name:'glossaries-extra',combined:!!i,body,abbreviation:true,symbol:true,
 }));
-export const viewExamples=[...boxExamples,...physicsExamples,...proseExamples,...structureExamples,...abbreviations];
+const acronyms=[examples.acronym.body,
+  '\\begin{acronym}[API]\n\\acro{api}[API]{application programming interface}\n\\end{acronym}\n\\ac{api}, \\ac{api}.'
+].map((body,i)=>({name:'acronym',combined:!!i,body,abbreviation:true,symbol:true}));
+const references=[examples.fancyref.body,
+  '\\section{One}\\label{sec:one}\n\n\\section{Two}\\label{sec:two}\n\n\\Fref[plain]{sec:two} and \\fref[plain]{sec:one}.'
+].map((body,i)=>({name:'fancyref',body,combined:!!i,options:i?'paren':'',symbol:true}));
+export const viewExamples=[...boxExamples,...physicsExamples,...proseExamples,...structureExamples,...abbreviations,...acronyms,...references];

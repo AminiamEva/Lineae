@@ -459,3 +459,22 @@ Text with $x^2$ and \ac{api}.
     (node.type === 'text' && node.text.includes('$'))), JSON.stringify(doc.content[0]));
   assert.equal(doc.content[1].type, 'acronymList');
 });
+
+test('adjacent acronym lists and uses retain exact source ranges without a paragraph break', () => {
+  const list = String.raw`\begin{acronym}\acro{API}{application programming interface}\end{acronym}`;
+  for (const separator of ['', ' ', '\r\n', '% keep here\r\n  ']) {
+    const source = ['\\documentclass{article}', '\\usepackage{acronym} % keep', '\\begin{document}',
+      list+separator+'\\ac{API}, \\ac{API} and prose.', '\\end{document}', ''].join('\r\n');
+    const {doc} = load(source);
+    assert.deepEqual(doc.content.map(n=>n.type), ['acronymList','paragraph']);
+    assert.equal(doc.content[0].attrs.source, list);
+    assert.deepEqual(displays(doc).map(n=>n.display), ['application programming interface (API)','API']);
+    const projection = sourceProjection(source, doc);
+    assert.ok(projection);
+    doc.content[1].content.at(-1).text = ' and edited prose.';
+    const changes = richSourceChanges(projection, doc, {editProse:true});
+    assert.ok(changes?.length);
+    assert.equal(changes.toReversed().reduce((s,c)=>s.slice(0,c.from)+c.insert+s.slice(c.to), source),
+      source.replace('and prose.', 'and edited prose.'));
+  }
+});
