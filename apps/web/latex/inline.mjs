@@ -546,6 +546,11 @@ function packageInline(source,commands){
   }
   const call=commandArguments(source,command,{requireEnd:false});
   if(!call)return null;
+  if(command.package==='tensor'&&name==='nuclide'){
+    const [mass,atomic,symbol]=call.slots.map(slot=>slot.value);
+    if(/^\d{1,3}$/.test(mass)&&/^\d{1,3}$/.test(atomic)&&/^[A-Z][a-z]?$/.test(symbol))
+      return mathPreview(source.slice(0,call.end),'{}^{'+mass+'}_{'+atomic+'}\\mathrm{'+symbol+'}');
+  }
   const label=packageCommandLabel(command,call);
   return label?{source:source.slice(0,call.end),label}:immediateResult(source,command,call,commands);
 }

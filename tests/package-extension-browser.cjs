@@ -280,13 +280,7 @@ async function checkTextAsset(page,sample,source){
 }
 
 const extensionOwners=new Set([...Object.keys(contentEdits),'subfig','subfigure','bicaption','topcapt','tasks','aliascnt','chngcntr','totcount','xsim']);
-async function checkChapter(page){
-  const main=['\\documentclass{article}','\\RequirePackage{forest,pgfplotstable} % shared',
-    '\\begin{document}','Root.','','\\input{chapter}','','\\end{document}',''].join('\r\n');
-  const chapter=['Before.','','\\begin{forest}[Same[Same][Same]]\\end{forest}','','% keep',
-    '','\\pgfplotstabletypeset[col sep=comma,columns={Y}]{data.csv}','','After.',''].join('\r\n');
-  const csv='X,Y\r\n1,42\r\n2,43\r\n';
-  const files={'main.tex':main,'chapter.tex':chapter,'data.csv':csv};
+async function openTestProject(page,files){
   await page.evaluate(async files=>{
     const root=await navigator.storage.getDirectory();
     const folder=await root.getDirectoryHandle('extension-chapter',{create:true});
@@ -299,6 +293,59 @@ async function checkChapter(page){
   },files);
   await page.locator('button[data-group=files]').click();
   await page.locator('#project-open').click();
+}
+async function verifySavedProject(page,files){
+  await page.keyboard.press('ControlOrMeta+s');
+  await page.waitForFunction(()=>document.querySelector('#project-explorer > [role=status]')?.textContent.includes('Saved'));
+  const disk=await page.evaluate(async names=>{
+    const folder=await showDirectoryPicker(),saved={};
+    for(const name of names)saved[name]=await (await (await folder.getFileHandle(name)).getFile()).text();
+    return saved;
+  },Object.keys(files));
+  assert.deepEqual(disk,files);
+}
+
+async function replaceGlyph(page,field,from,to){
+  await field.click();
+  await field.evaluate((f,from)=>{
+    const at=f._mathfield.model.atoms.findIndex(atom=>atom.value===from);
+    if(at<1)throw Error('Missing glyph '+from);
+    f.selection={ranges:[[at-1,at]],direction:'forward'};
+  },from);
+  await page.keyboard.insertText(to);
+}
+
+async function checkFormulaChapter(page){
+  const main=['\\documentclass{article}','\\RequirePackage{dsfont,braket,faktor} % shared',
+    '\\begin{document}','Root.','','\\input{chapter}','','\\end{document}',''].join('\r\n');
+  const chapter=['Before.','','$\\mathds{R}$ and $\\bra{x}$, $\\faktor[\\mathrm]{G}{H}$. % keep',
+    '','After.',''].join('\r\n');
+  const files={'main.tex':main,'chapter.tex':chapter};
+  await openTestProject(page,files);
+  const region=page.locator('[data-file-path="chapter.tex"]');
+  const fields=region.locator('math-field');
+  await fields.nth(2).waitFor();
+  assert.deepEqual(await fields.evaluateAll(list=>list.flatMap(f=>f.errors)),[]);
+  await replaceGlyph(page,fields.nth(2),'G','K');
+  const check=value=>page.waitForFunction(value=>[...document.querySelectorAll('[data-file-path="chapter.tex"] .math-inline')]
+    .some(n=>n.dataset.latex==='\\faktor[\\mathrm]{'+value+'}{H}'),value);
+  await check('K');
+  await region.locator('p').first().click();
+  await page.keyboard.press('ControlOrMeta+z');
+  await check('G');
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await check('K');
+  await verifySavedProject(page,{...files,'chapter.tex':chapter.replace('{G}','{K}')});
+}
+
+async function checkChapter(page){
+  const main=['\\documentclass{article}','\\RequirePackage{forest,pgfplotstable} % shared',
+    '\\begin{document}','Root.','','\\input{chapter}','','\\end{document}',''].join('\r\n');
+  const chapter=['Before.','','\\begin{forest}[Same[Same][Same]]\\end{forest}','','% keep',
+    '','\\pgfplotstabletypeset[col sep=comma,columns={Y}]{data.csv}','','After.',''].join('\r\n');
+  const csv='X,Y\r\n1,42\r\n2,43\r\n';
+  const files={'main.tex':main,'chapter.tex':chapter,'data.csv':csv};
+  await openTestProject(page,files);
   const region=page.locator('[data-file-path="chapter.tex"]');
   const tree=region.locator('[data-package-preview=tree]');
   const data=region.locator('[data-package-preview=data]');
@@ -321,14 +368,7 @@ async function checkChapter(page){
   await check('Same');
   await page.keyboard.press('ControlOrMeta+Shift+z');
   await check('Revised');
-  await page.keyboard.press('ControlOrMeta+s');
-  await page.waitForFunction(()=>document.querySelector('#project-explorer > [role=status]')?.textContent.includes('Saved'));
-  const disk=await page.evaluate(async names=>{
-    const folder=await showDirectoryPicker(),saved={};
-    for(const name of names)saved[name]=await (await (await folder.getFileHandle(name)).getFile()).text();
-    return saved;
-  },Object.keys(files));
-  assert.deepEqual(disk,{...files,'chapter.tex':chapter.replace('[Same]','[Revised]')});
+  await verifySavedProject(page,{...files,'chapter.tex':chapter.replace('[Same]','[Revised]')});
   await tree.click({button:'right'});
   await page.locator('[data-command=open-block-split]:visible').click();
   await page.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent==='chapter.tex');
@@ -401,6 +441,37 @@ async function checkRendered(page,sample){
   if(sample.name==='pgfkeys')assert.ok(!text.includes('Old'));
 }
 
+async function checkFormula(page,sample,source){
+  const fields=page.locator('.document-page .ProseMirror math-field');
+  const output=await fields.evaluateAll(elements=>elements.map(f=>({
+    errors:f.errors,ink:f.shadowRoot.querySelector('.ML__base')?.innerText,
+    missing:f.shadowRoot.querySelector('.ML__error')?.textContent,
+  })));
+  assert.ok(output.length>=sample.body.split('$').length>>1,JSON.stringify(output));
+  for(const field of output){
+    assert.deepEqual(field.errors,[]);
+    assert.ok(field.ink?.trim()&&!field.missing,JSON.stringify(field));
+    assert.doesNotMatch(field.ink,/\\[a-zA-Z]/);
+  }
+  const visible=output.map(o=>o.ink).join('');
+  assert.ok(visible.includes(sample.glyph),visible);
+  const target=fields.first();
+  const change={braket:['a','c'],faktor:['A','D'],scalerel:['X','Z'],accents:['X','Y']}[sample.name];
+  if(!sample.combined&&change){
+    const [from,to]=change;
+    await replaceGlyph(page,target,from,to);
+    const edited=source.replace('{'+from+'}','{'+to+'}');
+    await page.waitForFunction(latex=>document.querySelector('.math-inline')?.dataset.latex===latex,
+      edited.match(/\$([^$]+)\$/)[1]);
+    return checkPackageHistory(page,source,edited);
+  }
+  await target.click();
+  await page.keyboard.press('End');
+  await page.keyboard.insertText('+q');
+  await page.waitForFunction(()=>document.querySelector('.math-inline')?.dataset.latex.endsWith('+q'));
+  await checkPackageHistory(page,source,source.replace(/\$[^$]+\$/,value=>value.slice(0,-1)+'+q$'));
+}
+
 async function check(page,sample,documentFor,audit){
   const {source}=documentFor(sample);
   await open(page,sample.name+'.tex',source);
@@ -439,6 +510,7 @@ async function check(page,sample,documentFor,audit){
   await open(page,'copy-'+sample.name+'.tex',saved);
   await wait(true);
   await checkSource(page,expected);
+  if(sample.formula)return checkFormula(page,sample,expected);
   if(sample.label){
     const {from,to,label}=sample;
     const body=page.locator('.ProseMirror').first();
@@ -497,7 +569,9 @@ async function check(page,sample,documentFor,audit){
   if(audit)args.shift();
   const boxes=args[0]==='--views';
   if(boxes)args.shift();
-  const cases=boxes?(await import('./fixtures/package-views.mjs')).viewExamples:audit?(await import('./fixtures/package-challenges.mjs')).challenges:specimens;
+  const formulas=args[0]==='--formulas';
+  if(formulas)args.shift();
+  const cases=formulas?(await import('./fixtures/package-formulas.mjs')).formulaExamples:boxes?(await import('./fixtures/package-views.mjs')).viewExamples:audit?(await import('./fixtures/package-challenges.mjs')).challenges:specimens;
   const selected=cases.filter(p=>!args.length||args.includes(p.name));
   if(audit&&selected.some(p=>p.name==='minted'))selected.push((await import('./fixtures/package-challenges.mjs')).frozenMinted);
   assert.ok(selected.length,'No matching package specimens');
@@ -519,7 +593,7 @@ async function check(page,sample,documentFor,audit){
       await checkSettings(page,specimens);
       await checkArguments(page);
       for(const sample of selected){
-        console.log(engine,sample.name,boxes?(sample.combined?'combined':'plain'):'');
+        console.log(engine,sample.name,boxes||formulas?(sample.combined?'combined':'plain'):'');
         try{await check(page,sample,documentFor,audit);}
         catch(error){
           console.error('FAIL',engine,sample.name,error);
@@ -527,6 +601,7 @@ async function check(page,sample,documentFor,audit){
           await page.reload();
         }
       }
+      if(formulas&&selected.some(p=>p.name==='faktor'))await checkFormulaChapter(page);
       if(audit&&selected.some(p=>p.name==='forest'))await checkChapter(page);
       assert.deepEqual(errors,[]);
       await page.close();

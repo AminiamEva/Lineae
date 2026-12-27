@@ -46,18 +46,19 @@ async function verify() {
       assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), expected);
       await bodyMode.click();
     };
-    const verifyDocument = async (source, name, formulas) => {
+    const verifyDocument = async (source, name, formulas, editable=[]) => {
       await load(source, name, 'English');
       const state = await snapshot();
       assert.deepEqual(state.content[0].content.filter(node => node.type === 'rawInline')
         .map(node => node.attrs.source), formulas.map(formula => '$' + formula + '$'), name);
       assert.deepEqual(state.content[0].content.filter(node => node.type === 'math')
-        .map(node => node.attrs.latex), ['y'], name);
-      const field = page.locator('.ProseMirror math-field').first();
+        .map(node => node.attrs.latex), [...editable,'y'], name);
+      assert.deepEqual(await page.locator('.ProseMirror math-field').evaluateAll(fields=>fields.flatMap(f=>f.errors)),[],name);
+      const field = page.locator('.ProseMirror math-field').last();
       await field.click();
       await field.evaluate(node => { node.position = node.lastOffset; });
       await page.keyboard.type('z');
-      await page.waitForFunction(() => document.querySelector('.ProseMirror math-field')?.value === 'yz');
+      await page.waitForFunction(() => [...document.querySelectorAll('.ProseMirror math-field')].at(-1)?.value === 'yz');
       await page.waitForTimeout(300);
       await page.locator('.ProseMirror').getByText('English', {exact: false}).first().click();
       await page.waitForFunction(() => JSON.stringify(document.querySelector('.ProseMirror').editor.getJSON())
@@ -84,14 +85,14 @@ async function verify() {
       'nicefrac,units,faktor,steinmetz,skull}\n\\begin{document}\nEnglish ' +
       '$\\braket{x|y}$ $\\colonequals$ $\\mleft(x\\mright)$ $\\xlongequal{a}$ $\\cancel{x}$ ' +
       '$\\iddots$ $\\tensor{T}{^a_b}$ $\\scaleobj{2}{x}$ $\\nicefrac{1}{2}$ $\\unit{1}{m}$ ' +
-      '$\\faktor{a}{b}$ $\\phase{30}$ $\\skull$ and $y$.\n\\end{document}\n', 'symbols-b.tex',
+      '$\\faktor{a}{b}$ $\\phase{30}$ $\\skull$ and $y$.\n\\end{document}\n', 'symbols-b.tex', ['\\unit{1}{m}'],
     ['\\braket{x|y}', '\\colonequals', '\\mleft(x\\mright)', '\\xlongequal{a}', '\\cancel{x}',
-      '\\iddots', '\\tensor{T}{^a_b}', '\\scaleobj{2}{x}', '\\nicefrac{1}{2}', '\\unit{1}{m}',
+      '\\iddots', '\\tensor{T}{^a_b}', '\\scaleobj{2}{x}', '\\nicefrac{1}{2}',
       '\\faktor{a}{b}', '\\phase{30}', '\\skull']);
 
     await verifyDocument('% !TEX program = xelatex\n\\documentclass{article}\n' +
       '\\usepackage[new]{old-arrows}\n\\begin{document}\nEnglish $\\to$ $\\varto$ and $y$.\n' +
-      '\\end{document}\n', 'symbols-c.tex', ['\\to', '\\varto']);
+      '\\end{document}\n', 'symbols-c.tex', [], ['\\to', '\\varto']);
 
     await verifyDocument('% !TEX program = xelatex\n\\documentclass{article}\n' +
       '\\usepackage{amsmath,gensymb,eurosym,hieroglf,dingbat}\n' +

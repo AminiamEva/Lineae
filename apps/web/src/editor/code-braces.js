@@ -1,26 +1,31 @@
-import {inCodeLiteral} from './code-highlight.js';
+import {eolAt} from '../../latex/eol.mjs';
+import {codeStructure,inCodeLiteral} from './code-highlight.js';
 
 const pairs={'(':')','[':']','{':'}','"':'"',"'":"'",'`':'`'};
 export const isPairKey=key=>Object.hasOwn(pairs,key)||[')',']','}'].includes(key);
 
 function lineStart(text,position) {
-  return position===0?0:text.lastIndexOf('\n',position-1)+1;
+  return position===0?0:Math.max(text.lastIndexOf('\n',position-1),text.lastIndexOf('\r',position-1))+1;
 }
 
-function opening(text,position,left,right) {
+function opening(text,position,left,right,language) {
+  const start=Math.max(0,position-32000);
+  const part=text.slice(start,position);
+  const code=language?codeStructure(part,language).code:part;
   let depth=0;
-  for(let i=position-1;i>=0;i--){
-    if(text[i]===right)depth++;
-    if(text[i]===left&&depth--===0)return i;
+  for(let i=code.length-1;i>=0;i--){
+    if(code[i]===right)depth++;
+    if(code[i]===left&&depth--===0)return start+i;
   }
 }
 
 function opensBlock(line,language) {
   if(language==='python'){
+    line=codeStructure(line,language).code;
     return /^(?:async\s+)?(?:if|elif|else|for|while|def|class|try|except|finally|with|match|case)\b[^#]*:\s*(?:#.*)?$/.test(line);
   }
   if(language==='yaml'){
-    return /^(?:-\s+)?(?:[\p{L}\p{N}_./-]+|"[^"]+"|'[^']+'):\s*(?:#.*)?$/u.test(line);
+    return /^(?:-\s+)?(?:[\p{L}\p{N}_./-]+(?:[ \t]+[\p{L}\p{N}_./-]+)*|"[^"]+"|'[^']+'):\s*(?:[|>][+-]?\s*)?(?:#.*)?$/u.test(line);
   }
   return false;
 }
@@ -37,8 +42,8 @@ export function codeBraceEdit(text, from, to, key, unit='    ', language=null) {
     if(from===to){
       if(/(?:^|[^\\])(?:\\\\)*\\$/.test(text.slice(lineStart(text,from),from)))return null;
       if(quote&&next===key&&inCodeLiteral(text,from,language))return caret(from+1);
-      if(key!=='{'&&(next&&!/[\s)\]}>,;:'"]/.test(next)||inCodeLiteral(text,from,language)))return null;
-      if(quote&&/[\p{L}\p{N}_$]/u.test(prev??'')&&
+      if(inCodeLiteral(text,from,language)||key!=='{'&&next&&!/[\s)\]}>,;:'"]/.test(next))return null;
+      if(quote&&/[\p{L}\p{N}_$]$/u.test(text.slice(Math.max(0,from-2),from))&&
          !(language==='python'&&/\b(?:[rfbu]|fr|rf)$/i.test(text.slice(0,from))))return null;
     }
     return {from,to,insert:key+text.slice(from,to)+pairs[key],anchor:from+1,head:to+1};
@@ -46,18 +51,19 @@ export function codeBraceEdit(text, from, to, key, unit='    ', language=null) {
   if(from!==to)return null;
   const start=lineStart(text,from),line=text.slice(start,from);
   if(key==='Enter'){
-    if(from===text.length&&/\r?\n\r?\n$/.test(text)&&opening(text,from,'{','}')===undefined)return null;
+    if(from===text.length&&/\r?\n\r?\n$/.test(text)&&opening(text,from,'{','}',language)===undefined)return null;
     const indent=/^[ \t]*/.exec(line)[0],code=line.trim();
     const after=text.slice(to),gap=/^[ \t]*/.exec(after)[0].length;
     const left=code.at(-1);
-    const opens=left==='{'||(['(','['].includes(left)&&!inCodeLiteral(text,from,language));
+    const opens=['{','(','['].includes(left)&&!inCodeLiteral(text,from,language);
     const inner=indent+(opens||opensBlock(code,language)?unit:'');
     const closes=opens&&pairs[left]===after[gap];
-    const eol=text.includes('\r\n')?'\r\n':'\n';
+    const eol=eolAt(text,from);
     const insert=eol+inner+(closes?eol+indent:'');
     return {from,to:closes?to+gap:to,insert,...caret(from+eol.length+inner.length)};
   }
   if(key==='Backspace'){
+    if(prev && /(?:^|[^\\])(?:\\\\)*\\$/.test(line.slice(0,-1)))return null;
     if(next&&pairs[prev]===next&&(!['"',"'","`"].includes(prev)||language))
       return {from:from-1,to:from+1,insert:'',...caret(from-1)};
     if(!/^[ \t]*$/.test(line))return null;
@@ -67,7 +73,8 @@ export function codeBraceEdit(text, from, to, key, unit='    ', language=null) {
     return null;
   }
   if(![')',']','}'].includes(key))return null;
-  const open=opening(text,from,{')':'(',']':'[','}':'{'}[key],key);
+  if(inCodeLiteral(text,from,language))return null;
+  const open=opening(text,from,{')':'(',']':'[','}':'{'}[key],key,language);
   if(open===undefined)return null;
   if(/^[ \t]*$/.test(line)){
     const closing=/^[ \t]*\r?\n[ \t]*([)\]}])/.exec(text.slice(from));

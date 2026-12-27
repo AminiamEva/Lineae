@@ -120,7 +120,9 @@ const audit=args[0]==='--challenges';
 if(audit)args.shift();
 const boxes=args[0]==='--views';
 if(boxes)args.shift();
-const cases=boxes?(await import('./fixtures/package-views.mjs')).viewExamples:audit?(await import('./fixtures/package-challenges.mjs')).challenges:specimens;
+const formulas=args[0]==='--formulas';
+if(formulas)args.shift();
+const cases=formulas?(await import('./fixtures/package-formulas.mjs')).formulaExamples:boxes?(await import('./fixtures/package-views.mjs')).viewExamples:audit?(await import('./fixtures/package-challenges.mjs')).challenges:specimens;
 const selected=cases.filter(p=>!args.length||args.includes(p.name));
 const {frozenMinted}=await import('./fixtures/package-challenges.mjs');
 if(audit&&process.env.LINEAE_TEST_MINTED_CACHE&&selected.some(p=>p.name==='minted'))selected.push(frozenMinted);
@@ -154,7 +156,24 @@ async function worker(){
       }
       for(let i=0;i<passes;i++)await run(engine,args,{cwd,timeout:60000});
       const {stdout}=await run('pdftotext',['-layout','main.pdf','-'],{cwd});
-      if(boxes&&['pifont','eurosym'].includes(name)){
+      if(formulas){
+        const log=await readFile(join(cwd,'main.log'),'utf8');
+        assert.doesNotMatch(log,/Missing character:/);
+        // Some symbol fonts have no usable Unicode map. Locate the two
+        // sentinel paragraphs and measure actual ink strictly between them.
+        const {stdout:bbox}=await run('pdftotext',['-bbox','main.pdf','-'],{cwd});
+        const lead=/<word [^>]*yMax="([\d.]+)"[^>]*>Lead<\/word>/.exec(bbox);
+        const closing=/<word [^>]*yMin="([\d.]+)"[^>]*>Closing<\/word>/.exec(bbox);
+        assert.ok(lead&&closing,stdout);
+        await run('pdftoppm',['-r','144','-gray','-singlefile','main.pdf','page'],{cwd});
+        const image=await readFile(join(cwd,'page.pgm'));
+        const header=/^P5\s+(\d+)\s+(\d+)\s+255\r?\n/.exec(image.subarray(0,64).toString('ascii'));
+        assert.ok(header);
+        const width=Number(header[1]);
+        const ink=image.subarray(header[0].length+width*Math.ceil(2*Number(lead[1])),
+          header[0].length+width*Math.floor(2*Number(closing[1]))).filter(pixel=>pixel<200);
+        assert.ok(ink.length>5,'Expected formula ink between the two paragraphs');
+      }else if(boxes&&['pifont','eurosym'].includes(name)){
         // These Type 1 fonts may lack a Unicode map. Check the encoded
         // character sequence and its actual embedded face together.
         const {stdout:fonts}=await run('pdffonts',['main.pdf'],{cwd});
@@ -206,7 +225,7 @@ async function worker(){
           changepage:['Lead','Shift'],lineno:['41','Line']}[name];
         if(!(words.get(right)>words.get(left)+15))throw Error('Unexpected PDF positions: '+JSON.stringify([...words]));
       }
-      console.log(engine,sample===frozenMinted?'minted-frozen':name,project?'project':'single',...(boxes?[sample.combined?'combined':'plain']:[]),'PASS');
+      console.log(engine,sample===frozenMinted?'minted-frozen':name,project?'project':'single',...(boxes||formulas?[sample.combined?'combined':'plain']:[]),'PASS');
     }catch(e){
       console.error(engine,name,project?'project':'single','FAIL',e.stdout?.slice(-600).replace(/\s+/g,' ')||e.message);
       process.exitCode=1;

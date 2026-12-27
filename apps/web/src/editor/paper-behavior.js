@@ -1447,10 +1447,11 @@ export const PaperBehavior = Extension.create({
           parseHTML: element => element.dataset.numbered !== 'false',
           renderHTML: attributes => ({ 'data-numbered': String(attributes.numbered) }),
         },
+        headingTrivia: {default:null,rendered:false},
         shortTitle: {
           default: null,
           parseHTML: element => element.dataset.shortTitle ?? null,
-          renderHTML: attributes => attributes.shortTitle ? { 'data-short-title': attributes.shortTitle } : {},
+          renderHTML: attributes => attributes.shortTitle != null ? { 'data-short-title': attributes.shortTitle } : {},
         },
         labelSource: {
           default:null,

@@ -262,7 +262,9 @@ surface.
   (class-aware for chaptered classes), with `command` retained when imported
   (e.g. `\chapter`, `\paragraph`). Heading numbering, short title and labels
   are editable via the context menu/ribbon; heading labels are stored on the
-  heading.
+  heading. Editing a long title preserves an explicit empty short title and
+  comments surrounding its arguments. A label after a blank paragraph
+  belongs to the following source.
 - Lists: bullet list / ordered list. Ordered styles: decimal,
   decimal-parens, lower-alpha, upper-alpha, lower-roman, upper-roman,
   cjk-heavenly-stem, and custom marker values; `start` is preserved.
@@ -412,6 +414,11 @@ LuaTeX-ja widow penalty. The mixed article in report-pagination-browser
 therefore places its table on page 2 in Lua and page 3 in Xe.
 
 ### 5.1 Creation and structure
+
+- Repeated column groups carry their separators and insertion material into
+  each copy. An editable row must fit the declared grid, including empty
+  positions occupied by a multirow from an earlier row. Ambiguous spans
+  retain their source.
 
 - Insert default table: 2×2, no header row, via ribbon `table`, command menu
   `table`, `Mod+Shift+6` (`editor.insertTable`), or `insertTable` command.
@@ -826,6 +833,16 @@ Controls:
   fixed bold accents/delimiters and compound replacements resolve only from
   real definitions. Option and preamble spans (including first-load semantics,
   `mathalfa` forwarding and option clashes) remain byte-identical.
+- For the [scientific formula cases](../tests/fixtures/package-formulas.mjs),
+  both engine profiles support inline editing under the declared providers.
+  Open a formula, edit a literal argument or add a term, undo, redo, switch
+  to Source, save and reopen. Keep command names, option groups and stars
+  byte-identical. In an included chapter, replacing G in
+  `\faktor[\mathrm]{G}{H}` must change only G in that file, preserving CRLF
+  and the grouped root load. Exact registered alphabet runs take precedence
+  over substitute glyphs. New additive terms may use the mixed formula
+  preview. Font substitutes and scaled symbols require compiled proof for
+  final positioning. Unknown providers and unsafe expansions stay isolated.
 - Scientific commands that are only source-faithful, including audited symbols
   from `stmaryrd` option closures, `mathabx`, `MnSymbol`, `yhmath`, `cmll`,
   `esint`, `latexsym`, `wasysym`, `braket`, `colonequals`, `mleftright`,
@@ -855,8 +872,8 @@ Controls:
   `autobreak` stay Raw; executable or diagnostic packages such as `mathtext`,
   `mathe` and `pbsifont` retain their executable semantics as source-faithful
   Raw. Unsupported scientific formulas keep their own bytes and do not block
-  editing of neighboring formulas. The 3F definition-aware path is XeLaTeX
-  specific; other engines retain their legacy path.
+  editing of neighboring formulas. XeLaTeX retains the additional 3F
+  definition and font checks for its registered alphabet runs.
 
 ### 7.5 Editable formula layout
 
@@ -1137,6 +1154,9 @@ Controls:
 
 ## 9. Code blocks and listings
 
+- A comma inside a string or nested argument does not advance the enclosing
+  parameter hint. Pairing respects strings and comments. An existing call's
+  parentheses survive completion even when separated by horizontal space.
 - Code block editing uses the same text transactions and history as prose, but
   text input rules are adapted:
   - When `editing.codeBlockAssistance` is **on** (default): auto-pair
@@ -1547,6 +1567,9 @@ resized. Problems stay hidden in Document mode.
 High-confidence unknown commands and environments are reported only when the
 document class and every loaded package are fully known. Commands inside
 definition bodies, and documents that switch on expl3 syntax, stay silent.
+Compiled diagnostics keep file and line information local to each message.
+Nested tables and matrices are checked separately. Examples in verbatim
+source do not create grid errors.
 Extra table cells and inconsistent matrix rows are reported when the column
 specification can be parsed. Unmodified diagnostic regions are reused after a
 local edit. A full source replacement still matches a full rescan, including
@@ -1565,6 +1588,13 @@ active.
 ---
 
 ## 13. History, undo/redo and source mode
+
+- Indent on save leaves captured verbatim bytes, embedded project files and
+  drafts after the document end unchanged. If dynamic capture rules make
+  indentation uncertain, keep the original source.
+- The CTeX toggle edits the active preamble. Keep other packages, comments
+  and the local line ending. Insert the declaration before the document body
+  even when the class and body share a physical line.
 
 - Returning from unchanged Source preserves the paper scroll position and
   existing formatting marks. Text and geometry changes still invalidate them.
@@ -1690,11 +1720,11 @@ Useful existing suites (run with the working tree's Node/Playwright/TeX setup):
   XeLaTeX PDF where available and is not a full TeX line-breaking engine.
 - 3F unverified scientific formulas and display environments remain Raw
   source, and executable/diagnostic packages (`mathtext`, `mathe`, `pbsifont`)
-  retain source-faithful semantics; only verified alphabets/webfonts and
-  verified numeric `\num` projections are editable formula content.
+  retain source-faithful semantics. The tested formula subset above also
+  supports inline editing alongside alphabet and numeric projections.
 - MathLive is not a complete TeX math parser. Commands without a verified
-  font/parse contract remain Raw; standalone scientific symbols from the 3F
-  audit are source-preserved but not painted in MathLive.
+  font or preview contract retain their source. The 3F command inventory
+  extends beyond the symbols verified in MathLive.
 - `mathenv` `eqnarray` currently becomes a math block rather than preserving
   mdwtab column templates; Hefferon display/tape/grammar/derivation and
   owner-verified theorem/documentation/example environments remain Raw.

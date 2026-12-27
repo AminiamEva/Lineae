@@ -201,7 +201,7 @@ export async function loadXeAlphabetFonts(preamble, engine = 'xelatex') {
     fontManifest = null;
     return;
   }
-  const requested = [...commands.values()].filter(alphabet => engine === 'xelatex' || alphabet.owner === 'mathrsfs');
+  const requested = [...commands.values()].filter(alphabet => engine === 'xelatex' || ['mathrsfs','calrsfs','dutchcal','dsfont'].includes(alphabet.owner));
   const files = new Set(requested.flatMap(alphabet => [
     ...fontFiles(alphabet, undefined, articleSize), ...fontFiles(alphabet, '\\scriptstyle', articleSize),
     ...fontFiles(alphabet, '\\scriptscriptstyle', articleSize),

@@ -1,4 +1,4 @@
-import {columnSpecs,firstRowFormats,placeRow,serializeSpanningRow} from './table-spans.mjs';
+import {columnModel,firstRowFormats,placeRow,serializeSpanningRow} from './table-spans.mjs';
 import {clean,delimiters,group,trivia} from './tblr.mjs';
 import {xeLengthSp} from './geometry.mjs';
 
@@ -23,30 +23,6 @@ export function horizontalRule(rules){
   return null;
 }
 
-function parseColumns(spec) {
-  const columns = [];
-  let index = 0;
-  while (index < spec.length) {
-    const char = spec[index];
-    if (char === 'l' || char === 'c' || char === 'r') {
-      columns.push({ align: char === 'l' ? 'left' : char === 'c' ? 'center' : 'right', width: null });
-      index++;
-    } else if (char === 'p' || char === 'm' || char === 'b') {
-      const match = spec.slice(index).match(/^[pmb]\{([^{}]*)\}/);
-      if (!match) return null;
-      columns.push({ align: 'left', width: match[1] });
-      index += match[0].length;
-    } else if (char === '@') {
-      const match = spec.slice(index).match(/^@\{[^{}]*\}/);
-      if (!match) return null;
-      index += match[0].length;
-    } else if (char === '|' || char === ' ') {
-      index++;
-    } else return null;
-  }
-  return columns.length ? columns : null;
-}
-
 export function splitCells(line) {
   const cells = [],separators=delimiters(line,['&']);
   if(!separators)return [line];
@@ -57,71 +33,20 @@ export function splitCells(line) {
 }
 
 export function parseColumnLayout(columns, specs) {
-  const boundaries = Array.from({length:specs.length + 1}, () => ({tabcolsep:true, rules:0, at:false, bang:false}));
-  let column = 0;
-  let pending = {rules:0, at:false, bang:false};
-  const commit = () => {
-    const boundary = boundaries[column];
-    if (!boundary) return;
-    boundary.rules += pending.rules;
-    boundary.at = boundary.at || pending.at;
-    boundary.tabcolsep = boundary.tabcolsep && !pending.at;
-    boundary.bang = boundary.bang || pending.bang;
-    pending = {rules:0, at:false, bang:false};
-  };
-  for (let index = 0; index < columns.length;) {
-    const char = columns[index];
-    if (char === ' ' || char === '\t') { index++; continue; }
-    if (char === '|') { pending.rules++; index++; continue; }
-    if (char === '@' || char === '!') {
-      const match = columns.slice(index).match(/^[@!]\{[^{}]*\}/);
-      if (!match) return null;
-      if (char === '@') pending.at = true;
-      else pending.bang = true;
-      index += match[0].length;
-      continue;
-    }
-    if (char === '>' || char === '<') {
-      const match = columns.slice(index).match(/^[<>]\{[^{}]*\}/);
-      if (!match) return null;
-      index += match[0].length;
-      continue;
-    }
-    if (char === 'l' || char === 'c' || char === 'r') {
-      commit(); column++; index++; continue;
-    }
-    const width = columns.slice(index).match(/^[pmb]\{[^{}]*\}/);
-    if (width) { commit(); column++; index += width[0].length; continue; }
-    if (char === '*') {
-      const count = columns.slice(index).match(/^\*\{(\d+)\}\{([^{}]*)\}/);
-      if (!count) return null;
-      const repeated = columnSpecs(count[2]);
-      index += count[0].length;
-      column += Number(count[1]) * (repeated?.length ?? 1);
-      continue;
-    }
-    if (char === ' ' || char === '\t') { index++; continue; }
-    return null;
-  }
-  commit();
-  return {boundaries};
+  const model=columnModel(columns);
+  return model && model.specs.length===specs?.length ? {boundaries:model.boundaries} : null;
 }
 
 export function parseTable(source) {
-  const begin = '\\begin{tabular}{';
+  const begin = '\\begin{tabular}';
   if (!source.startsWith(begin)) return null;
-  let depth = 1;
-  let index = begin.length;
-  for (; index < source.length && depth; index++) {
-    if (source[index] === '{') depth++;
-    else if (source[index] === '}') depth--;
-  }
-  if (depth) return null;
-  const columns = source.slice(begin.length, index - 1);
-  const specs = parseColumns(columns) ?? columnSpecs(columns);
-  if (!specs) return null;
-  const columnLayout = parseColumnLayout(columns, specs);
-  if (!columnLayout) return null;
+  const preamble=group(source,trivia(source,begin.length));
+  if(!preamble)return null;
+  const {value:columns,end:index}=preamble;
+  const model=columnModel(columns);
+  if(!model)return null;
+  const {specs,boundaries}=model;
+  const columnLayout={boundaries};
   const match = source.slice(index).match(/^[ \t]*(?:\r\n|\r|\n)?([\s\S]*?)\s*\\end\{tabular\}$/);
   if (!match) return null;
   const rows = [],occupied=Array(specs.length).fill(0);
@@ -186,7 +111,7 @@ export function parseTable(source) {
       rules: trailing.splice(0),
     });
   }
-  return rows.length && !trailing.some(rule=>rule.startsWith('\\cline'))
+  return rows.length && !occupied.some(Boolean) && !trailing.some(rule=>rule.startsWith('\\cline'))
     ? { columns, specs, columnLayout, rows, trailing, partialRules } : null;
 }
 
