@@ -1816,7 +1816,10 @@ separate. Declining native compilation leaves Draft available.
   need explicit Enable CTeX. Mod+8 toggles marks without changing history.
 - A backslash opens Lineae's visible completion input. It keeps the active
   formula mounted. Dragging a formula selects within it. Alt-click selects
-  the complete object. Delimiter input has one caret. Mod+J leaves one
+  the complete object. Copying or cutting a whole formula and pasting at a
+  caret in the same manuscript preserves its math form when the clipboard
+  retains Folio's HTML marker. External plain text stays escaped. Delimiter
+  input has one caret. Mod+J leaves one
   enclosing math group, staying in math at the root. Mod+Shift+J exits math.
   In prose Mod+J leaves formatting or a container and Mod+Shift+J leaves the
   outer container. Leaving a final table adds a writable paragraph.
@@ -1824,7 +1827,8 @@ separate. Declining native compilation leaves Draft available.
   \vspace, \raisebox, \makebox, \resizebox, \fbox, references and
   footnotes. Preserve surrounding source. Generated content may need Source.
 - Right-click a cell to insert above, below, left or right, toggle a rule or
-  delete a row, column or table. Hover handles select the table or add a row
+  delete a row, column or table. In simple l/c/r columns the same menu sets
+  the column alignment. Hover handles select the table or add a row
   or column. Tab traverses cells. Enter in a simple cell uses a local
   \shortstack. Removing its last break unwraps it. Complex cells keep their
   source. Formula, list, image and prose menus depend on the target.

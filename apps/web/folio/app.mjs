@@ -286,6 +286,7 @@ function changed(edits,selection,group){
 const find=createFind({read:()=>({m,layout}),select,transact,t,focusPaper});
 function load(data){
   find.close();
+  copiedMath=null;
   sourceOnly=false;project=data;freshInline=null;wordArmed=false;
   metrics.clear();math=false;active=null;pending=[];marks=false;
   $('name').value=project.name;
@@ -829,18 +830,42 @@ function copiedText(){
   }
   return chunks.join('');
 }
+// Only the formula copied from this open manuscript may be reinserted as
+// TeX. Never interpret clipboard HTML or external plain text as source.
+let copiedMath;
+function copyContent(){
+  const [from,to]=bounds(m.selection);
+  const node=layout.objects.find(o=>o.from===from&&o.to===to&&o.atom.type==='math')?.atom;
+  copiedMath=null;
+  if(!node||!crypto.randomUUID)return {text:copiedText()};
+  const text=m.source.slice(from,to),span=document.createElement('span');
+  span.dataset.folioMath=crypto.randomUUID();
+  span.textContent=text;
+  copiedMath={text,id:span.dataset.folioMath,inline:!node.display};
+  return {text,html:span.outerHTML};
+}
+function pasteContent(text,html){
+  const copy=copiedMath;
+  if(copy&&m.selection.anchor===m.selection.head&&html?.includes(copy.id)&&
+      text.replace(/\r\n?/g,'\n')===copy.text.replace(/\r\n?/g,'\n')){
+    pending=[];goal=null;
+    return transact(insertObject(m,copy.text,copy.inline,copy.text.length));
+  }
+  type(text,'');
+}
 function copy(e){
-  const text=copiedText();
+  const {text,html}=copyContent();
   if(!text)return;
   e.preventDefault();
   e.clipboardData.setData('text/plain',text);
+  if(html)e.clipboardData.setData('text/html',html);
   if(e.type==='cut')erase(false);
 }
 input.oncut=input.oncopy=copy;
 input.onpaste=e=>{
   e.preventDefault();
   if(e.clipboardData.files.length){replacing=false;addPicture(e.clipboardData.files[0]);return;}
-  type(e.clipboardData.getData('text/plain'),'');
+  pasteContent(e.clipboardData.getData('text/plain'),e.clipboardData.getData('text/html'));
 };
 document.addEventListener('keydown',e=>{
   if(!(e.metaKey||e.ctrlKey)||composing||cm?.composing||e.isComposing||e.keyCode===229||formulas.paletteOpen||e.defaultPrevented)return;
@@ -893,15 +918,23 @@ function pick(e){
 const context=installContext({stack,paper,pages,pick,select,action,t,erase,formulas,focusPaper,message,
   read:()=>({m,layout,math,active,composing}),
   async copy(cut){
-    const model=m,revision=m.revision,selection=m.selection,text=copiedText();
+    const model=m,revision=m.revision,selection=m.selection,{text,html}=copyContent();
     if(!text)return;
-    await navigator.clipboard.writeText(text);
+    if(html&&navigator.clipboard.write&&window.ClipboardItem)
+      await navigator.clipboard.write([new ClipboardItem({'text/plain':text,'text/html':html})]);
+    else await navigator.clipboard.writeText(text);
     if(cut&&m===model&&revision===m.revision&&selection===m.selection)erase(false);
   },
   async paste(){
     const model=m,revision=m.revision,selection=m.selection;
-    const text=await navigator.clipboard.readText();
-    if(m===model&&revision===m.revision&&selection===m.selection)type(text,'');
+    let text,html;
+    if(copiedMath&&navigator.clipboard.read){
+      const item=(await navigator.clipboard.read()).find(i=>i.types.includes('text/plain'));
+      if(!item)return;
+      text=await (await item.getType('text/plain')).text();
+      if(item.types.includes('text/html'))html=await (await item.getType('text/html')).text();
+    }else text=await navigator.clipboard.readText();
+    if(m===model&&revision===m.revision&&selection===m.selection)pasteContent(text,html);
   }
 });
 stack.addEventListener('pointerdown',e=>{

@@ -88,7 +88,7 @@ export function installContext({stack,paper,pages,pick,select,read,action,t,copy
     const {block,part}=inside(m.doc,at?.pos??from);
     const revision=m.revision;
     menu.replaceChildren();
-    function item(key,en,zh,run=()=>action(key),disabled=false){
+    function item(key,en,zh,run=()=>action(key),disabled=false,parent=menu){
       const button=document.createElement('button');
       button.type='button';button.dataset.action=key;button.disabled=disabled;
       button.setAttribute('role','menuitem');button.textContent=t(en,zh);
@@ -98,7 +98,7 @@ export function installContext({stack,paper,pages,pick,select,read,action,t,copy
         if(read().m!==m||m.revision!==revision)return;
         try{await run();}catch(error){message(error.message);}
       };
-      menu.append(button);
+      parent.append(button);
     }
     const separator=()=>menu.append(document.createElement('hr'));
     if(formula){
@@ -150,6 +150,17 @@ export function installContext({stack,paper,pages,pick,select,read,action,t,copy
           item('indent','Indent item','增加列表缩进');item('outdent','Outdent item','减少列表缩进');
         }else if(block?.type==='table'&&part!==block.caption){
           separator();
+          const cells=block.rows.find(row=>row.includes(part));
+          const spec=block.columnRanges?.[cells?.indexOf(part)];
+          const current=spec&&m.source.slice(spec.from,spec.to);
+          if(['l','c','r'].includes(current)){
+            const group=document.createElement('div');
+            group.setAttribute('role','group');
+            group.setAttribute('aria-label',t('Column alignment','列对齐'));
+            menu.append(group);
+            for(const [key,en,zh] of [['leftCell','Left','左对齐'],['centerCell','Center','居中'],['rightCell','Right','右对齐']])
+              item(key,en,zh,undefined,key[0]===current,group);
+          }
           item('rowAbove','Insert row above','上方插入行');item('row','Insert row below','下方插入行');
           item('columnLeft','Insert column left','左侧插入列');item('column','Insert column right','右侧插入列');
           item('hline','Toggle rule below','切换下边线');

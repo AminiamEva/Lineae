@@ -426,7 +426,10 @@ export function insertObject(m,body,inline=false,offset=0){
   }
   if(inline){
     // Avoid an ambiguous double-dollar delimiter next to an existing formula.
-    if(body.startsWith('$')&&(s[a-1]==='$'||s[b]==='$'))body='\\('+body.slice(1,-1)+'\\)';
+    if(body.startsWith('$')&&(s[a-1]==='$'||s[b]==='$')){
+      if(offset===body.length)offset+=2;
+      body='\\('+body.slice(1,-1)+'\\)';
+    }
     const prefix=itemSpace(s,block,part,a);
     return settleSpaces(m,part,keepJoins(s,part,patch(a,part.emptyTo??b,prefix+body,a+prefix.length+offset)));
   }

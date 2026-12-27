@@ -36,6 +36,12 @@ try{
     else if(name!=='hline')assert.equal(count.length,name==='removeRow'?3:5);
     await key('Control+z');assert.equal(await source(),original);
   }
+  for(const [name,spec] of [['centerCell','ccc'],['rightCell','rcc'],['leftCell','lcc']]){
+    await click(name);
+    assert.ok((await source()).includes('{tabular}{'+spec+'}'));
+  }
+  for(let i=0;i<3;i++)await key('Control+z');
+  assert.equal(await source(),original);
   const [x,y]=await position('Fundamental');
   await page.mouse.move(x,y);
   const handle=page.locator('#table-tools [data-action="row"]');
@@ -57,6 +63,45 @@ try{
   await key('Control+j');
   await page.keyboard.type('!');
   assert.equal(await source(),'A \\textbf{bold}! word.');
+  const clipboard=(type,plain)=>page.evaluate(({type,plain})=>{
+    if(type!=='paste'||plain!==undefined)window.testData=new DataTransfer();
+    if(plain!==undefined)testData.setData('text/plain',plain);
+    document.getElementById('input').dispatchEvent(new ClipboardEvent(type,{clipboardData:testData,cancelable:true}));
+    return testData.getData('text/plain');
+  },{type,plain});
+  const formula=String.raw`$x^2$`;
+  const at=(anchor,head=anchor)=>page.evaluate(s=>folio.select(s),{anchor,head});
+  await page.evaluate(source=>folio.open({source,name:'copy.tex',assets:new Map()}),'a'+formula+'b');
+  await at(1,6);
+  assert.equal(await clipboard('copy'),formula);
+  await at(6);
+  await clipboard('paste');
+  assert.equal(await source(),'a'+formula+'\\(x^2\\)b');
+  await page.keyboard.type('!');
+  assert.equal(await source(),'a'+formula+'\\(x^2\\)!b');
+  await key('Control+z');await key('Control+z');
+  assert.equal(await source(),'a'+formula+'b');
+  await at(1,6);
+  assert.equal(await clipboard('cut'),formula);
+  assert.equal(await source(),'ab');
+  await at(2);
+  await clipboard('paste');
+  assert.equal(await source(),'ab'+formula);
+  await clipboard('paste',formula);
+  assert.equal(await source(),'ab'+formula+'\\$x\\textasciicircum{}2\\$');
+  const display='\\[x^2\\]';
+  await page.evaluate(source=>folio.open({source,name:'display.tex',assets:new Map()}),display+'\n\nEnd');
+  await at(0,display.length);
+  assert.equal(await clipboard('copy'),display);
+  await at((await source()).length);
+  await clipboard('paste');
+  assert.equal(await source(),display+'\n\nEnd\n\n'+display);
+  await key('Control+z');
+  assert.equal(await source(),display+'\n\nEnd');
+  await page.evaluate(()=>folio.open({source:'Next',name:'next.tex',assets:new Map()}));
+  await at(4);
+  await clipboard('paste');
+  assert.ok((await source()).startsWith('Next\\textbackslash{}['));
   assert.deepEqual(errors,[]);
-  console.log('Folio table controls, contexts, environment exits and undo passed');
+  console.log('Folio table controls, contexts, math clipboard, environment exits and undo passed');
 }finally{await browser.close();}
