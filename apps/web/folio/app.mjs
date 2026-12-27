@@ -182,7 +182,7 @@ function connect(){
       // Empty placeholders can emit no native ink. Keep their provisional
       // edit targets until TeX supplies an unambiguous replacement.
       const mapped=new Set(next.lines.map(line=>line.part));
-      const missing=fields(m.doc).some(part=>!mapped.has(part)&&(
+      const missing=!next.pdfBacked&&fields(m.doc).some(part=>!mapped.has(part)&&(
         part.stacked||part.emptyTo!=null||part.runs?.length===0||
         part.runs?.some(r=>r.type==='math'&&!m.source.slice(r.bodyFrom,r.bodyTo).trim())||
         part.type==='math'&&!m.source.slice(part.bodyFrom,part.bodyTo).trim()));
@@ -276,6 +276,13 @@ function paint(reveal=false){
   const {head}=m.selection;
   const {part,block,run}=inside(m.doc,head);
   const pos=locate(layout,head,affinity);
+  // A complete PDF can replace editable ink without providing a caret at
+  // the old selection. Leave CodeMirror and history intact, and require a
+  // new paper hit before the hidden textarea or ribbon can write there.
+  input.disabled=!!layout.pdfBacked&&!math&&pos?.pos!==head;
+  if(input.disabled){
+    sourceOnly=true;active=null;wordArmed=false;pending=[];
+  }
   refresh?.({m,block,active,marks,pending,run,math,inArray:formulas.inArray,linked:linked.enabled,cjk:metrics.cjkStyle});
   const page=1+Math.floor((pos?.line.y??0)/PITCH);
   const [a,b]=bounds(m.selection);
@@ -308,13 +315,15 @@ function paint(reveal=false){
 }
 function select(selection,focus=true,scroll=true){
   sourceOnly=false;
-  if(focus)focusPaper();
+  const refocus=focus&&input.disabled;
+  if(focus&&!refocus)focusPaper();
   wordArmed=selection.anchor===selection.head;
   m.selection=selection;
   active=layout.objects.find(c=>c.from===Math.min(selection.head,selection.anchor)&&c.to===Math.max(selection.head,selection.anchor))?.atom;
   math=false;
   cm.sync(m.source,selection,scroll);
   paint(scroll);
+  if(refocus)focusPaper();
 }
 function transact(change,group='',focus=true){
   if(!change){protectedText();return;}
