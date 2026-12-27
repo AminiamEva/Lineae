@@ -391,6 +391,12 @@ on one continuous line-breaking path. The editable object follows the paragraph
 in Document. Editing either side or a table cell keeps the float at its authored
 source position. A forced placement [H] or a paragraph boundary keeps blocks separate.
 
+A standalone `\includegraphics` with a known width can occupy a tabular cell,
+including inside a booktabs float. Its baseline follows the row and it has
+no outer figure margins. Intrinsic-size or unsupported cells retain the
+source fallback. In single-column ctexart with adjacent movable figures
+and tables the float planner keeps the measured heading and display skips.
+
 ### 5.1 Creation and structure
 
 - Insert default table: 2×2, no header row, via ribbon `table`, command menu
@@ -868,6 +874,13 @@ Controls:
 - In chaptered classes (report/book and equivalents) the standard
   `thebibliography` environment begins on a new sheet like `\chapter*`. Article
   classes keep it in flow. Its entries stay editable and source-backed.
+  In ctexart the localized unnumbered heading travels with the first entry.
+- Modules → Bibliography lists literal top-level `thebibliography` entries
+  and preamble `filecontents` or `filecontents*` .bib files alongside
+  external databases. Edit a key, optional label or entry body, or use the
+  BibTeX field editor for an embedded database. Saving patches that range
+  in the owning TeX draft with normal undo. Renaming a key leaves existing
+  citations unchanged.
 - With the default `csquotes` style in a document without a language package,
   a literal ASCII word in `\enquote` or `\enquote*` keeps its authored command
   in Source and renders with the corresponding marks, including within lists.
@@ -1488,6 +1501,9 @@ active.
 ---
 
 ## 13. History, undo/redo and source mode
+
+- Returning from unchanged Source preserves the paper scroll position and
+  existing formatting marks. Text and geometry changes still invalidate them.
 
 - Body edits use the Tiptap/ProseMirror history; image resize, list indent,
   typed ligatures, code edits and label/attr-only edits explicitly close a

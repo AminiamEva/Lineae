@@ -110,6 +110,10 @@ export function createCaretMotion(view, page) {
   }
 
   function hide() {
+    // A parked paper cannot receive input. Keep its native caret suppression
+    // until the next placement decision to avoid restyling all descendants.
+    if (view.dom.classList.contains('has-document-caret') && !page.hasAttribute('data-source-parked'))
+      view.dom.classList.remove('has-document-caret');
     if (lastZoom === null) return;
     target = null;
     lastZoom = null;
@@ -117,7 +121,6 @@ export function createCaretMotion(view, page) {
     blink?.cancel();
     selectionMotion.clear();
     caret.hidden = true;
-    view.dom.classList.remove('has-document-caret');
   }
 
   function nativeSelection() {

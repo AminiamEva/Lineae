@@ -813,7 +813,6 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
 
     } else {
       page.hidden = true;
-      page.inert = false;
       anchor.after(page);
     }
     layout();
@@ -913,6 +912,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
   function restorePage() {
     if (!pageState) return;
     if (page.parentNode === preview) anchor.after(page);
+    page.removeAttribute('data-source-parked');
     if (pageState.hidden === null) page.removeAttribute('hidden');
     else page.setAttribute('hidden', pageState.hidden);
     page.inert = pageState.inert;
@@ -1051,6 +1051,9 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       updateEngineProblems();
       syncCompilerMarkers();
       if (problemsWanted) toggleProblems(true, false);
+      // Keep the paper's layout boxes alive while CodeMirror owns the viewport.
+      if(pageState.hidden===null)page.setAttribute('data-source-parked','');
+      page.inert = true;
       page.hidden = true;
       lastRendered = mounted ? text : undefined;
       message.textContent = '';

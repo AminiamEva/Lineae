@@ -2315,6 +2315,7 @@ function planSingleColumnFloats(items,geometry,options={}){
         place(item,y);y+=item.height+(item.after??params.intextsep);
       }else{
         if(index===0&&!page.top.length)y+=item.startInset??0;
+        if(index)y+=item.flowGap??0;
         place(item,y);y+=item.height;
       }
     }
@@ -2428,7 +2429,7 @@ function planSingleColumnFloats(items,geometry,options={}){
       const next=items[index];
       if(next.forceBreak)break;
       if(next.kind&&next.placement!=='H')continue;
-      total+=next.height;
+      total+=next.height+(next.flowGap??0);
       if(!next.keepWithNext)break;
     }
     return total;
@@ -2467,13 +2468,16 @@ function planSingleColumnFloats(items,geometry,options={}){
     const pair=item.keepWithNext?nextFlowHeight(itemIndex):0;
     const needed=Math.max(item.height+pair,item.minimumRemaining??0);
     let guard=0;
-    while(page.flowHeight+needed>body-page.topUsed-page.bottomUsed+3){
+    // TeX discards inter-block glue if this item starts a new column.
+    const gap=()=>page.body.length?(item.flowGap??0):0;
+    while(page.flowHeight+gap()+needed>body-page.topUsed-page.bottomUsed+3){
       const before=pageIndex;
       advancePage('break');
       if(!page.top.length&&!page.body.length&&!page.bottom.length)break;
       if(pageIndex===before&&++guard>items.length+2){nonConvergent=true;break;}
     }
-    page.body.push(item);page.flowHeight+=item.height;
+    page.flowHeight+=gap()+item.height;
+    page.body.push(item);
   }
   if(page.top.length||page.body.length||page.bottom.length)shipPage();
   flushDeferred();

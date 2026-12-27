@@ -1,3 +1,4 @@
+import {editBibitem} from '../../latex/inline-bibliography.mjs';
 import {createCitationLibrary} from '../editor/citation-library.js';
 import {actions,bar,button,choiceRow,columns,disclosure,element,empty,group,input,local,search,split,status,submit,workspace} from './module-controls.mjs';
 import {t} from './i18n.mjs';
@@ -37,10 +38,26 @@ const fieldNames={
 };
 const readField=field=>field?.value?.parts?.map(part=>part.value).join(' # ')??'';
 
-export function installBibliographyManager({read,commit}){
+export function installBibliographyManager({read,commit,commitInline}){
   return workspace(id,['文献','Bibliography'],'citation',(view,dialog)=>{
     let context=read(),library=createCitationLibrary({registerAssets:false}),selected,query='',usage,loading=false;
-    library.restoreState(context.state);
+    const external=library,inline=new Map();
+    function restore(){
+      external.restoreState(context.state);
+      inline.clear();
+      context.inline.forEach((scope,index)=>{
+        const id=':tex/'+index;
+        if(scope.entries){
+          scope.entries.forEach(entry=>entry.file=id);
+          inline.set(id,scope);
+        }else{
+          const bib=createCitationLibrary({registerAssets:false});
+          bib.restoreState({sources:[{path:id,name:scope.path,sourceText:scope.sourceText}]});
+          inline.set(id,{...scope,bib});
+        }
+      });
+    }
+    restore();
     const path=input(['文献文件','Bibliography file'],'',{options:[]}),selection=input(['正文引用','Citations'],'all',{options:[
       ['all',['所有条目','All entries']],['cited',['本文件已引用','Cited in this file']],['unused',['本文件未引用','Uncited in this file']],
     ]});
@@ -54,19 +71,34 @@ export function installBibliographyManager({read,commit}){
     side.append(find,columns(kind.root,selection.root),list,issues);
     view.append(bar(path.root,importFiles,append,add),feedback.node,split(side,detail));
     function refresh(file=path.control.value){
-      path.control.replaceChildren(...library.sources.map(source=>new Option(source.file,source.file)));
-      if(library.getSource(file))path.control.value=file;
+      path.control.replaceChildren(...Array.from(inline,([id,scope])=>new Option(
+        scope.path?scope.path+' · filecontents':'thebibliography'+(inline.size>1?' '+(Number(id.split('/')[1])+1):''),id)),
+        ...external.sources.map(source=>new Option(source.file,source.file)));
+      if(inline.has(file)||external.getSource(file))path.control.value=file;
+      const scope=inline.get(path.control.value);
+      library=scope?.bib??external;
+      kind.root.hidden=append.hidden=Boolean(scope?.entries);
+      if(scope?.entries)kind.control.value='';
       const present=Boolean(path.control.value);
       path.control.disabled=!present||loading;
       add.disabled=append.disabled=!present||loading;
       importFiles.hidden=!context.allowImport;
       importFiles.disabled=loading;
       usage=library.diagnostics(context.texSource);
+      const known=new Set(external.entries.map(entry=>entry.key));
+      for(const source of inline.values())for(const entry of source.entries??source.bib.entries)known.add(entry.key);
+      if(usage.citations)usage.citations.missing=usage.citations.missing.filter(item=>!known.has(item.key));
       draw();
+    }
+    function records(file){
+      const entries=inline.get(file)?.entries;
+      if(!entries)return library.search(query,{file});
+      const needle=query.trim().toLocaleLowerCase();
+      return entries.filter(entry=>(entry.key+' '+entry.label+' '+entry.title).toLocaleLowerCase().includes(needle));
     }
     function draw(){
       const cited=new Set(usage?.citations?.cited??[]);
-      const entries=library.search(query,{file:path.control.value}).filter(entry=>
+      const entries=records(path.control.value).filter(entry=>
         (!kind.control.value||entry.type.toLowerCase()===kind.control.value)&&
         (selection.control.value==='all'||(selection.control.value==='cited')===cited.has(entry.key)));
       list.replaceChildren(...entries.map(record=>choiceRow(record.title||record.key,
@@ -85,6 +117,7 @@ export function installBibliographyManager({read,commit}){
       }
     }
     function chooseType(){
+      if(inline.get(path.control.value)?.entries)return edit(null);
       feedback.show();
       detail.replaceChildren(element('h3','',['选择文献类型','Choose a reference type']));
       const chooser=element('div','bibliography-type-chooser');
@@ -101,6 +134,8 @@ export function installBibliographyManager({read,commit}){
           ['请先打开文献文件。','Open a bibliography file to edit its references.']));
         return;
       }
+      const scope=inline.get(path.control.value);
+      if(scope?.entries)return editItem(scope,record);
       const form=element('form','module-form'),existing=new Map((record?.entry.fields??[]).filter(field=>!field.unparsed).map(field=>[field.name,field]));
       const typeOptions=[...entryTypes,...otherTypes];
       const originalType=record?.typeRaw??initial;
@@ -199,10 +234,50 @@ export function installBibliographyManager({read,commit}){
       });
       if(!record)key.control.focus();
     }
+    function saveInline(draft){
+      if(draft===null)throw new Error(t('请检查文献键和 LaTeX 分组。','Check the citation key and LaTeX groups.'));
+      if(!commitInline(context,draft))throw new Error('stale');
+      context=read();
+      restore();
+      refresh();
+    }
+    function editItem(scope,record){
+      const key=input(['引用键','Citation key'],record?.key,{required:true,code:true});
+      const label=input(['标签','Label'],record?.label??'',{code:true});
+      const title=input(['条目内容','Entry text'],record?.title,{lines:8,code:true,required:true});
+      const form=element('form','module-form');
+      const save=button(record?['保存条目','Save reference']:['保存新条目','Add to bibliography'],null,{type:'submit',primary:true});
+      const apply=fields=>{
+        const index=record?.sourceIndex??scope.entries.length;
+        saveInline(editBibitem(context.text,scope,index,fields));
+        edit(inline.get(path.control.value).entries[index]??records(path.control.value)[0]);
+      };
+      const remove=button(['删除条目','Delete entry'],()=>{
+        if(!window.confirm(record.key+'\n'+t('删除文献条目？','Delete this reference?')))return;
+        try{apply(null);}catch(error){feedback.show(error);}
+      },{glyph:'delete',quiet:true});
+      form.append(columns(key.root,label.root),title.root,actions(...(record?[remove]:[]),save));
+      detail.append(form);
+      submit(form,feedback,()=>{
+        const newKey=key.control.value.trim();
+        if(record&&newKey!==record.key&&usage.citations?.cited?.includes(record.key)&&
+           !window.confirm(t('修改后，正文中现有引用仍使用旧键。继续？','Existing in-text citations will still use the old key. Rename the bibliography entry?')))return;
+        apply({key:newKey,label:label.control.value,title:title.control.value});
+      });
+      if(!record)key.control.focus();
+    }
     function update(operation,previous=library.exportState()){
       try{
         const result=operation();
         if(!result.ok)throw new Error(result.error.message);
+        const scope=inline.get(path.control.value);
+        if(scope?.bib===library){
+          let text=library.sources[0].sourceText;
+          if(text.includes('\\end{filecontents'))throw new Error('invalid');
+          if(text&&!/[\n\r]$/.test(text))text+=scope.sourceText.match(/\r\n|\n|\r/)?.[0]??'\n';
+          saveInline(context.text.slice(0,scope.from)+text+context.text.slice(scope.to));
+          return true;
+        }
         if(!commit(context,library.exportState()))throw new Error('stale');
         context=read();
         feedback.show();
@@ -251,6 +326,7 @@ export function installBibliographyManager({read,commit}){
         if(entriesOnly){
           if(!update(()=>library.importEntries(target,incoming.entriesForImport(files[0].name))))return;
         }else{
+          library=external;
           const previous=library.exportState(),sources=incoming.exportState().sources;
           if(sources.some(source=>library.getSource(source.path)))throw new Error(t('已打开同名文件。','A file with that name is already open.'));
           if(!update(()=>{
@@ -259,7 +335,7 @@ export function installBibliographyManager({read,commit}){
           },previous))return;
           refresh(sources.at(-1).path);
         }
-        edit(library.search('',{file:path.control.value})[0]);
+        edit(records(path.control.value)[0]);
       }catch(error){
         if(dialog.open&&path.root.isConnected&&snapshot===context)feedback.show(error);
       }finally{
@@ -267,9 +343,9 @@ export function installBibliographyManager({read,commit}){
         if(dialog.open&&path.root.isConnected)refresh();
       }
     }
-    path.control.onchange=()=>{refresh();edit(library.search('',{file:path.control.value})[0]);};
+    path.control.onchange=()=>{refresh();edit(records(path.control.value)[0]);};
     kind.control.onchange=selection.control.onchange=draw;
     refresh(context.activePath);
-    edit(library.search('',{file:path.control.value})[0]);
+    edit(records(path.control.value)[0]);
   });
 }
