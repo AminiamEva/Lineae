@@ -1,4 +1,4 @@
-import {sourceStructure} from '../../../latex/source-structure.mjs';
+import {sourceStructure,skipTrivia} from '../../../latex/source-structure.mjs';
 import {nativeSnapshotLimits} from './project-snapshot.mjs';
 
 const decoder=new TextDecoder();
@@ -19,7 +19,12 @@ export function suppliedBibliography(snapshot) {
   const size=files.reduce((sum,file)=>sum+file.bytes.length,mainStaged?0:encoder.encode(snapshot.source).length);
   if(size+supplied.bytes.length>nativeSnapshotLimits.maxTotalBytes)return null;
   const first=decoder.decode(Uint8Array.from(supplied.bytes.slice(0,8192)));
-  if(!/^[ \t]*\\begin\{thebibliography\}/m.test(first))return null;
+  let hasRecords=false;
+  for(const token of sourceStructure(first,{groupMath:false})){
+    if(token.value==='\\endinput')break;
+    if(token.kind==='begin'&&token.value==='\\begin{thebibliography}'){hasRecords=true;break;}
+  }
+  if(!hasRecords)return null;
 
   const names=new Set([...files.map(file=>file.path),snapshot.mainFile].flatMap(name=>name.toLowerCase().split('/')));
   let index=0,alias;
@@ -27,20 +32,36 @@ export function suppliedBibliography(snapshot) {
 
   function compileText(source) {
     if(!source.includes('\\bibliography'))return source;
-    if(/\\(?:def|gdef|edef|xdef)\s*\\bibliography\b|\\(?:re)?newcommand\*?\s*\{?\s*\\bibliography\b/.test(source))return source;
-    const argument=/[ \t]*\{[A-Za-z0-9_./,+ \t-]+\}/y;
+    const argument=/\{[A-Za-z0-9_./,+ \t-]+\}/y;
+    const target=/\\bibliography(?![A-Za-z@])/y;
+    let quoted=-1;
     let copied=0,result='';
     // Empty math cells and text-mode columns inside cases* are legal TeX.
     // Locating a file command does not require pairing those math shifts.
     for(const token of sourceStructure(source,{groupMath:false})){
+      if(token.index===quoted)continue;
+      if(token.value==='\\endinput'||token.value==='\\end{document}')break;
+      if(token.value==='\\string'){quoted=skipTrivia(source,token.end);continue;}
+      if(token.kind==='definition'||/^\\(?:[gex]?def|let)$/.test(token.value)){
+        let start=token.index+token.value.length;
+        if(source[start]==='*')start++;
+        start=skipTrivia(source,start);
+        target.lastIndex=source[start]==='{'?skipTrivia(source,start+1):start;
+        if(target.test(source))return source;
+      }
       if(token.kind!=='command'||token.value!=='\\bibliography')continue;
-      argument.lastIndex=token.end;
+      const start=skipTrivia(source,token.end);
+      argument.lastIndex=start;
       if(!argument.test(source))continue;
-      const padding=argument.lastIndex-token.index-('\\input{'+alias+'}').length;
+      // Do not move following text, even when the argument is on a new
+      // line. Keep intervening comments and line endings byte for byte.
+      const gap=source.slice(token.end,start);
+      const input='\\input',file='{'+alias+'}';
+      const split=/[%\r\n]/.test(gap);
+      const padding=argument.lastIndex-(split?start:token.index+input.length)-file.length;
       if(padding<0)continue;
-      // Preserve both UTF-8 byte and UTF-16 offsets on the same physical
-      // line. TeX ignores blanks between a control word and its argument.
-      result+=source.slice(copied,token.index)+'\\input'+' '.repeat(padding)+'{'+alias+'}';
+      const command=split?input.padEnd(token.value.length)+gap:input;
+      result+=source.slice(copied,token.index)+command+' '.repeat(padding)+file;
       copied=argument.lastIndex;
     }
     return copied?result+source.slice(copied):source;

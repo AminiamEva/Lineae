@@ -30,21 +30,42 @@ export function latexColorHex(name) {
   return LATEX_COLOR_SWATCHES.find(color => color.name === name)?.hex ?? null;
 }
 
+let dismissPalette;
+
 export function openColorPalette({ anchor, value = '', allowAuto = false, autoLabel = null, autoTitle = null, onPick, onAuto } = {}) {
+  dismissPalette?.();
+  const color = String(value || '').trim().toLowerCase();
+  const current = latexColorHex(color)?.toLowerCase() ??
+    (/^#[0-9a-f]{3}$/.test(color) ? color.replace(/[0-9a-f]/g, digit => digit + digit) : color);
   const popover = document.createElement('div');
   popover.className = 'color-popover';
   popover.setAttribute('role', 'dialog');
 
+  popover.setAttribute('aria-label', anchor?.getAttribute('aria-label') || t('选择颜色', 'Choose color'));
+
   const close = () => {
-    if (!popover.isConnected) return;
+    if (dismissPalette !== close) return;
+    dismissPalette = null;
     document.removeEventListener('pointerdown', onDown, true);
     document.removeEventListener('keydown', onKey, true);
     window.removeEventListener('resize', close);
     popover.remove();
   };
-  const onDown = event => { if (!popover.contains(event.target) && event.target !== anchor) close(); };
+  dismissPalette = close;
+  const choose = action => {
+    const valid = popover.isConnected && (!anchor || (anchor.isConnected && !anchor.matches(':disabled,[aria-disabled="true"]')));
+    close();
+    if (valid) action();
+  };
+  const onDown = event => { if (!popover.contains(event.target) && !anchor?.contains(event.target)) close(); };
   const onKey = event => {
-    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
+    if (!popover.isConnected) return close();
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    const restore = popover.contains(document.activeElement);
+    close();
+    if (restore) anchor?.focus({preventScroll:true});
   };
 
   if (allowAuto) {
@@ -58,13 +79,13 @@ export function openColorPalette({ anchor, value = '', allowAuto = false, autoLa
     auto.append(chip, label);
     auto.title = autoTitle ? t(...autoTitle) : t('自动（跟随主题）', 'Auto (follows the theme)');
     if (autoLabel) chip.dataset.clear = '';
-    auto.addEventListener('click', () => { onAuto?.(); close(); });
+    auto.setAttribute('aria-pressed', String(!current));
+    auto.addEventListener('click', () => choose(() => onAuto?.()));
     popover.append(auto);
   }
 
   const grid = document.createElement('div');
   grid.className = 'color-popover-grid';
-  const current = String(value || '').toLowerCase();
   for (const { name, hex } of LATEX_COLOR_SWATCHES) {
     const swatch = document.createElement('button');
     swatch.type = 'button';
@@ -74,8 +95,9 @@ export function openColorPalette({ anchor, value = '', allowAuto = false, autoLa
     swatch.style.background = hex;
     swatch.title = `${name} ${hex}`;
     swatch.setAttribute('aria-label', name);
+    swatch.setAttribute('aria-pressed', String(current === hex.toLowerCase()));
     if (current === hex.toLowerCase()) swatch.classList.add('is-active');
-    swatch.addEventListener('click', () => { onPick?.(hex, name); close(); });
+    swatch.addEventListener('click', () => choose(() => onPick?.(hex, name)));
     grid.append(swatch);
   }
   popover.append(grid);
@@ -86,9 +108,9 @@ export function openColorPalette({ anchor, value = '', allowAuto = false, autoLa
   custom.textContent = t('调色盘…', 'Custom…');
   const input = document.createElement('input');
   input.type = 'color';
-  input.value = /^#[0-9a-f]{6}$/i.test(value) ? value : '#000000';
+  input.value = /^#[0-9a-f]{6}$/i.test(current) ? current : '#000000';
   input.hidden = true;
-  input.addEventListener('change', () => { onPick?.(input.value, null); close(); });
+  input.addEventListener('change', () => choose(() => onPick?.(input.value, null)));
   custom.addEventListener('click', () => input.click());
   popover.append(custom, input);
 
@@ -106,5 +128,8 @@ export function openColorPalette({ anchor, value = '', allowAuto = false, autoLa
   document.addEventListener('pointerdown', onDown, true);
   document.addEventListener('keydown', onKey, true);
   window.addEventListener('resize', close);
+  if (anchor === document.activeElement) {
+    (popover.querySelector('[aria-pressed="true"]') ?? (current ? custom : grid.firstChild)).focus({preventScroll:true});
+  }
   return { close, element: popover };
 }

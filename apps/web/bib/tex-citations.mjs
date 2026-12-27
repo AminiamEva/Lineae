@@ -9,6 +9,7 @@
  * @module bib/tex-citations
  */
 
+import { sourceStructure } from '../latex/source-structure.mjs';
 import { BibError, CODES } from './diagnostics.mjs';
 import { isBibDocument, validateKey } from './model.mjs';
 
@@ -73,12 +74,12 @@ function findBalanced(source, openIndex, open, close) {
       index += 2;
       continue;
     }
-    if (open === '[' && char === '{') {
+    if (open !== '{' && char === '{') {
       braces += 1;
       index += 1;
       continue;
     }
-    if (open === '[' && char === '}') {
+    if (open !== '{' && char === '}') {
       braces = Math.max(0, braces - 1);
       index += 1;
       continue;
@@ -133,6 +134,38 @@ function splitKeys(source, contentStart, contentEnd) {
   return keys;
 }
 
+// Keep the broad lexical scan for callers inspecting custom commands,
+// but only rewrite arguments whose role is known.
+const keyCommand = /^(?:nocite|(?:[aA]uto|[pP]aren|[tT]ext|[fF]oot|[sS]mart|[sS]uper|[fF]ull|[fF]ootfull|[aApPfFtTsS]?[vV]ol)?[cC]ites?|[cC]ite(?:t|p|alt|alp|author|title|url|date|year|yearpar|num|talias|palias|field|list|name))$/;
+const volumeCommand = /^[aApPfFtTsS]?[vV]olcites?$/;
+
+export function canRenameCitation(citation, key) {
+  return key !== '*' && keyCommand.test(citation.command.replace(/\*$/, ''));
+}
+
+function citationSource(source) {
+  const parts = [];
+  let cursor = 0, quoted = -1;
+  function mask(from, to) {
+    if (from < cursor) return;
+    parts.push(source.slice(cursor, from), source.slice(from, to).replace(/[^\r\n]/g, ' '));
+    cursor = to;
+  }
+  for (const token of sourceStructure(source, {groupMath:false, onLiteral:mask})) {
+    const {value, index, end} = token;
+    if (quoted === index && value.startsWith('\\')) {
+      mask(index, end);
+      continue;
+    }
+    if (value === '\\string') quoted = skipSpaces(source, end);
+    else if (value === '\\endinput' || value === '\\end{document}') {
+      mask(index, source.length);
+      break;
+    } else if (token.kind === 'opaque' || token.listing || value === '\\\\') mask(index, end);
+  }
+  return stripTexComments(parts.join('') + source.slice(cursor));
+}
+
 const CITATION_COMMAND = /\\([A-Za-z]*[Cc]ite[A-Za-z]*)(\*?)(?![A-Za-z])/g;
 const BIBLIOGRAPHY_COMMAND = /\\bibliography\s*\{([^{}]*)\}/g;
 // Styles with citation punctuation and author/year behaviour known to the editor.
@@ -149,7 +182,7 @@ export const BIBTEX_STYLES = {
 const STYLE_COMMAND = /\\bibliographystyle\s*\{([^{}]*)\}/g;
 const RESOURCE_COMMAND = /\\(addbibresource|addglobalbib|addsectionbib)(?![A-Za-z])/g;
 const PRINT_COMMAND = /\\(printbibliography|printbibheading|bibbysection|bibbysegment|bibbycategory)(?![A-Za-z])/g;
-const SCOPE_COMMAND = /\\(begin|end)\{(refsection|refsegment)\}/g;
+const SCOPE_COMMAND = /\\(begin|end)\s*\{(refsection|refsegment)\}/g;
 const RESOURCE_OWNERSHIP = { addbibresource: 'local', addglobalbib: 'global', addsectionbib: 'section' };
 
 function parseKeyValueOptions(texSource, masked, openIndex, closeAfter) {
@@ -167,8 +200,8 @@ function parseKeyValueOptions(texSource, masked, openIndex, closeAfter) {
     }
     if (char === '{') braces += 1;
     else if (char === '}') braces = Math.max(0, braces - 1);
-    else if (char === '[') brackets += 1;
-    else if (char === ']') brackets = Math.max(0, brackets - 1);
+    else if (!braces && char === '[') brackets += 1;
+    else if (!braces && char === ']') brackets = Math.max(0, brackets - 1);
     else if (char === ',' && braces === 0 && brackets === 0) {
       segments.push([segmentStart, index]);
       segmentStart = index + 1;
@@ -176,7 +209,7 @@ function parseKeyValueOptions(texSource, masked, openIndex, closeAfter) {
   }
   const options = [];
   for (const [from, to] of segments) {
-    const rawSegment = texSource.slice(from, to);
+    const rawSegment = masked.slice(from, to);
     const leading = rawSegment.match(/^\s*/)?.[0].length ?? 0;
     const trailing = rawSegment.match(/\s*$/)?.[0].length ?? 0;
     const start = from + leading;
@@ -192,8 +225,8 @@ function parseKeyValueOptions(texSource, masked, openIndex, closeAfter) {
       else if (char === '}') segmentBraces = Math.max(0, segmentBraces - 1);
       else if (char === '=' && segmentBraces === 0) { equals = index; break; }
     }
-    const key = texSource.slice(start, equals >= 0 ? equals : end).trim();
-    const value = equals >= 0 ? texSource.slice(equals + 1, end).trim() : null;
+    const key = masked.slice(start, equals >= 0 ? equals : end).trim();
+    const value = equals >= 0 ? masked.slice(equals + 1, end).trim() : null;
     if (!key) continue;
     options.push({ key, value, raw, start, end });
   }
@@ -229,7 +262,7 @@ function scanScopes(texSource, masked) {
         citationLabels: kind === 'refsection' ? 'local' : 'global',
         optionRaw,
         resources: kind === 'refsection' && optionRaw !== null
-          ? optionRaw.split(',').map(value => value.trim()).filter(Boolean)
+          ? splitKeys(stripTexComments(optionRaw), 0, optionRaw.length).map(item => item.key)
           : [],
       };
       scopes.push(scope);
@@ -274,7 +307,7 @@ export function scanTexCitations(texSource) {
   if (typeof texSource !== 'string') {
     throw new BibError(CODES.INVALID_ARGUMENT, 'TeX source must be a string.');
   }
-  const masked = stripTexComments(texSource);
+  const masked = citationSource(texSource);
   const scopes = scanScopes(texSource, masked);
   /** @type {Citation[]} */
   const citations = [];
@@ -282,11 +315,12 @@ export function scanTexCitations(texSource) {
   CITATION_COMMAND.lastIndex = 0;
   let match;
   while ((match = CITATION_COMMAND.exec(masked))) {
-    const command = match[1] + match[2];
+    let cursor = skipSpaces(masked, match.index + match[1].length + 1);
+    const command = match[1] + (masked[cursor] === '*' ? masked[cursor++] : '');
     if (command.replace(/\*$/, '').toLowerCase() === 'citestyle') continue;
-    const plural = command.replace(/\*$/, '').endsWith('s');
+    const plural = /cites$/i.test(match[1]);
     const commandStart = match.index;
-    let cursor = commandStart + match[0].length;
+    cursor = skipSpaces(masked, cursor);
     let commandEnd = cursor;
     /** @type {Array<{value:string, start:number, end:number}>} */
     const options = [];
@@ -326,6 +360,16 @@ export function scanTexCitations(texSource) {
         cursor = after;
         commandEnd = cursor;
         cursor = skipSpaces(masked, cursor);
+      }
+      if (volumeCommand.test(match[1]) && masked[cursor] === '{') {
+        const volume = findBalanced(masked, cursor, '{', '}');
+        if (volume < 0) break;
+        cursor = skipSpaces(masked, volume);
+        if (masked[cursor] === '[') {
+          const post = findBalanced(masked, cursor, '[', ']');
+          if (post < 0) break;
+          cursor = skipSpaces(masked, post);
+        }
       }
       if (masked[cursor] === '{') {
         const after = findBalanced(masked, cursor, '{', '}');
@@ -383,8 +427,9 @@ export function scanTexCitations(texSource) {
   const styleMatch = STYLE_COMMAND.exec(masked);
   if (styleMatch) {
     const brace = styleMatch[0].indexOf('{');
-    const start = styleMatch.index + brace + 1;
-    bibliographyStyle = { style: styleMatch[1].trim(), start, end: start + styleMatch[1].length };
+    const start = styleMatch.index + brace + 1 + styleMatch[1].search(/\S|$/);
+    const style = styleMatch[1].trim();
+    bibliographyStyle = { style, start, end: start + style.length };
   }
 
   /** @type {Resource[]} */
@@ -405,7 +450,7 @@ export function scanTexCitations(texSource) {
     if (afterBrace < 0) continue;
     const contentStart = cursor + 1;
     const contentEnd = afterBrace - 1;
-    const rawPath = texSource.slice(contentStart, contentEnd);
+    const rawPath = masked.slice(contentStart, contentEnd);
     const leading = rawPath.match(/^\s*/)?.[0].length ?? 0;
     const trailing = rawPath.match(/\s*$/)?.[0].length ?? 0;
     const path = rawPath.trim();
@@ -548,7 +593,8 @@ export function applyCitationRenames(texSource, renames) {
   const used = new Set();
   for (const citation of scan.citations) {
     for (const key of citation.keys) {
-      if (!mapping.has(key.key)) continue;
+      if (!canRenameCitation(citation, key.key) || !mapping.has(key.key)) continue;
+      if (mapping.get(key.key) === key.key) { used.add(key.key); continue; }
       const newKey = mapping.get(key.key);
       if (typeof newKey !== 'string' || !newKey) {
         throw new BibError(CODES.INVALID_ARGUMENT, `Invalid replacement key for "${key.key}".`);

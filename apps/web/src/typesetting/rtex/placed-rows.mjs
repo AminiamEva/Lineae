@@ -4,7 +4,8 @@ const tolerance=64;
 const rowIndices=new WeakMap();
 export function placedRowIndex(dl, replacements) {
   const cacheKey=replacements??dl;
-  if(rowIndices.has(cacheKey))return rowIndices.get(cacheKey);
+  const cached=rowIndices.get(cacheKey);
+  if(cached?.dl===dl)return cached.rows;
   const rows=dl.lines.map((original,index) => {
     const replacement=replacements?.get(index);
     const line=replacement?.line ?? original;
@@ -12,11 +13,12 @@ export function placedRowIndex(dl, replacements) {
     return {index,x:line.x+dx,y:line.y+dy,line,dx,dy,dl};
   });
   rows.sort((a,b)=>a.y-b.y);
-  rowIndices.set(cacheKey,rows);
+  rowIndices.set(cacheKey,{dl,rows});
   return rows;
 }
 
 export function placedRow(rows,x,y) {
+  if(!Number.isFinite(x)||!Number.isFinite(y))return null;
   let a=0,b=rows.length;
   while (a<b) {
     const middle=(a+b)>>>1;
@@ -24,7 +26,7 @@ export function placedRow(rows,x,y) {
   }
   let found=null;
   for (; a<rows.length && rows[a].y<=y+tolerance; a++) {
-    if (Math.abs(rows[a].x-x)>tolerance) continue;
+    if (!Number.isFinite(rows[a].x)||Math.abs(rows[a].x-x)>tolerance) continue;
     if (found) return null;
     found=rows[a];
   }

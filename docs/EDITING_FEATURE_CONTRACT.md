@@ -962,7 +962,15 @@ Controls:
   the printed glyph.
 - `toc`/`tableofcontents` inserts or removes the contents marker/command.
 - `Outline` shows the document outline panel; heading navigation is read-only
-  with respect to source.
+  with respect to source. Interleave project files and headings in document
+  order. A handled navigation request owns the scroll. Rebuilding the list
+  preserves keyboard focus on the same file or heading when available.
+- Project search checks the project, file, query and source again before
+  revealing a hit. Only the latest active request may move the selection.
+- A citation rename changes static keys in recognized argument positions.
+  Keep volume numbers, notes, comments, literal examples and unknown command
+  arguments intact. Preserve field spelling and separators in unaffected
+  parts of a parsed bibliography entry.
 - Index/acronym/glossary commands are recognized by the parser and remain
   editable/raw according to their adapters; they must not be silently converted
   into plain text. Respect first-use state, comment boundaries and the active

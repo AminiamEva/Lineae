@@ -10,13 +10,11 @@ function makePattern(query, { matchCase = false, regex = false, wholeWord = fals
   return new RegExp(wrapped, 'g' + 'u' + (matchCase ? '' : 'i'));
 }
 
-function lineHits(line, pattern) {
-  const hits = [];
+function* lineHits(line, pattern) {
   for (const match of line.matchAll(pattern)) {
     if (!match[0]) continue;
-    hits.push({ start: match.index, length: match[0].length });
+    yield { start: match.index, length: match[0].length };
   }
-  return hits;
 }
 
 function appendHighlighted(container, text, start, length) {
@@ -86,6 +84,9 @@ export function installGlobalSearch({ toggle, sessions, getProject, openFile, on
 
   let currentQuery = '';
   let isOpen = false;
+  let navigation = 0;
+  let composing = false;
+  toggle.setAttribute('aria-expanded', 'false');
   let matchCase = false;
   let regex = false;
   let wholeWord = false;
@@ -94,11 +95,11 @@ export function installGlobalSearch({ toggle, sessions, getProject, openFile, on
 
   function sourceText() {
     const project = getProject();
-    if (!project) return [{ fileId: null, path: t('当前文档', 'Current document'), text: sessions.text() }];
+    if (!project) return [{ project, fileId: null, path: t('当前文档', 'Current document'), text: sessions.text() }];
     return [...project.files.values()]
       .filter(file => typeof file.draft === 'string')
       .map(file => ({
-        fileId: file.id,
+        project, fileId: file.id,
         path: file.path,
         text: file.id === project.activeFileId ? sessions.text() : file.draft,
       }));
@@ -111,7 +112,7 @@ export function installGlobalSearch({ toggle, sessions, getProject, openFile, on
   }
 
   function renderResultCount(total, files) {
-    const count=total===MAX_RESULTS?`${total}+`:total;
+    const count=total>MAX_RESULTS?`${MAX_RESULTS}+`:total;
     status.textContent = t(
       `${count} 个结果，${files} 个文件`,
       `${count} result${total === 1 ? '' : 's'} in ${files} file${files === 1 ? '' : 's'}`,
@@ -167,11 +168,16 @@ export function installGlobalSearch({ toggle, sessions, getProject, openFile, on
   }
 
   async function reveal(group, hit, row) {
-    const project=getProject();
-    const current=()=>isOpen&&results.contains(row)&&project===getProject();
-    if (group.fileId) {
+    const {project,fileId,path}=group;
+    if(!isOpen || !results.contains(row))return;
+    const id=++navigation;
+    const matches=()=>project===getProject() && (fileId==null ||
+      [...project.files.values()].some(file=>file.id===fileId && file.path===path && !file.missing));
+    const current=()=>id===navigation && isOpen && results.contains(row) && matches();
+    if(!matches()){runSearch();return;}
+    if (fileId!=null) {
       try {
-        await openFile(group.fileId);
+        if(await openFile(fileId)===false)return;
       } catch (error) {
         if(!current())return;
         status.textContent = error?.message || t('无法打开文件', 'Unable to open file');
@@ -206,15 +212,14 @@ export function installGlobalSearch({ toggle, sessions, getProject, openFile, on
     const groups = [];
     let total = 0;
     for (const source of sourceText()) {
-      if (total >= MAX_RESULTS) break;
+      if (total > MAX_RESULTS) break;
       const hits = [];
       const lines = String(source.text ?? '').split(/\r\n|\r|\n/);
-      for (let index = 0; index < lines.length && total < MAX_RESULTS; index++) {
+      for (let index = 0; index < lines.length && total <= MAX_RESULTS; index++) {
         const lineText = lines[index];
         for (const hit of lineHits(lineText, pattern)) {
+          if (++total > MAX_RESULTS) break;
           hits.push({ line: index + 1, lineText, ...hit });
-          total += 1;
-          if (total >= MAX_RESULTS) break;
         }
       }
       if (hits.length) groups.push({ ...source, hits });
@@ -223,7 +228,10 @@ export function installGlobalSearch({ toggle, sessions, getProject, openFile, on
   }
 
   function setOpen(value, { restore = true } = {}) {
-    if (value === isOpen) return;
+    if (value === isOpen) {
+      if (value) { input.focus(); input.select(); }
+      return;
+    }
     isOpen = value;
     panel.hidden = !value;
     toggle.setAttribute('aria-expanded', String(value));
@@ -234,6 +242,7 @@ export function installGlobalSearch({ toggle, sessions, getProject, openFile, on
       input.select();
       if (currentQuery) runSearch();
     } else {
+      composing = false;
       onHide?.(restore);
     }
   }
@@ -250,20 +259,23 @@ export function installGlobalSearch({ toggle, sessions, getProject, openFile, on
   caseButton.addEventListener('click', () => setOption('case', !matchCase));
   regexButton.addEventListener('click', () => setOption('regex', !regex));
   wordButton.addEventListener('click', () => setOption('word', !wholeWord));
+  input.addEventListener('compositionstart', () => { composing = true; });
+  input.addEventListener('compositionend', () => { composing = false; });
   form.addEventListener('submit', event => {
     event.preventDefault();
-    runSearch();
+    if (!composing) runSearch();
   });
   input.addEventListener('input', () => {
     if (input.value!==currentQuery) clearResults();
   });
   closeButton.addEventListener('click', () => setOpen(false));
   panel.addEventListener('keydown', event => {
-    if(event.isComposing||event.keyCode===229)return;
+    if(event.defaultPrevented||event.isComposing||event.keyCode===229)return;
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
       setOpen(false);
+      toggle.focus({preventScroll:true});
     }
   });
   toggle.addEventListener('click', () => setOpen(!isOpen));

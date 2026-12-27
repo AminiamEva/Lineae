@@ -5,15 +5,26 @@ export function completePageDeltas() {
   let pages=new Map();
   let revision=-1,version=-1;
   const accepts=stamp=>stamp.source_revision>revision ||
-    (stamp.source_revision===revision && stamp.layout_version>=version);
+    (stamp.source_revision===revision && stamp.layout_version>version);
   return {
     accepts,
+    get revision(){return revision;},
     apply(message,visibleRevision){
-      if(!accepts(message.versions))return null;
+      const stamp=message.versions;
+      if(!Number.isSafeInteger(stamp?.source_revision)||stamp.source_revision<0||
+        !Number.isSafeInteger(stamp.layout_version)||stamp.layout_version<0)
+        throw Error('Invalid native layout version');
+      if(!accepts(stamp))return null;
       const next=new Map(pages);
-      for(const page of message.pages_changed??[])next.set(page.page,page);
+      const changed=new Set();
+      for(const page of message.pages_changed??[]){
+        if(!Number.isSafeInteger(page?.page)||page.page<1||page.page>message.pages_total||changed.has(page.page))
+          throw Error('Invalid native layout page');
+        changed.add(page.page);
+        next.set(page.page,page);
+      }
       for(const number of next.keys())if(number>message.pages_total)next.delete(number);
-      if(next.size!==message.pages_total || [...next.keys()].some(n=>!Number.isInteger(n)||n<1))
+      if(next.size!==message.pages_total)
         throw Error('Native layout is missing page geometry');
       pages=next;
       revision=message.versions.source_revision;version=message.versions.layout_version;

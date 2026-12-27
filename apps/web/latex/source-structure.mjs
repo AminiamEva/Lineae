@@ -464,7 +464,7 @@ export function definitionEnd(source, index) {
 
 // Lexical boundaries only: never expand macros or interpret unknown syntax.
 // A mismatched delimiter protects the remaining source instead of guessing a close.
-export function* sourceStructure(source, {groupMath = true, commentEnvironments, literalEnvironments} = {}) {
+export function* sourceStructure(source, {groupMath = true, commentEnvironments, literalEnvironments, onLiteral} = {}) {
   const literalTable = literalEnvironments ?? defaultLiteralActive;
   // Breaks are guarded so a single \r\n can never backtrack into \r + \n and
   // masquerade as a two-break blank line.
@@ -477,6 +477,7 @@ export function* sourceStructure(source, {groupMath = true, commentEnvironments,
     if (literalTable.has(literal)) {
       const from = Math.max(source.lastIndexOf('\n',index-1), source.lastIndexOf('\r',index-1)) + 1;
       const end = literalEnvironmentClose(source, literal, from, false, literalTable);
+      onLiteral?.(index,end.end);
       if (end.unbounded) break;
       pattern.lastIndex = end.end;
       environments.pop();
@@ -496,7 +497,10 @@ export function* sourceStructure(source, {groupMath = true, commentEnvironments,
     if (/^\\(?:url|href)$/.test(value)) {
       const args=value==='\\url'?1:2;
       let cursor=pattern.lastIndex;
-      for(let n=0;n<args && cursor>=0;n++)cursor=literalArgumentEnd(source,cursor);
+      for(let n=0;n<args && cursor>=0;n++){
+        cursor=literalArgumentEnd(source,cursor);
+        if(n===0&&cursor>=0)onLiteral?.(index,cursor);
+      }
       if(cursor<0){broken=true;break;}
       pattern.lastIndex=cursor;
       continue;
@@ -507,6 +511,7 @@ export function* sourceStructure(source, {groupMath = true, commentEnvironments,
       const lineBreak = tail.search(/[\r\n]/);
       if (end < 0 || (lineBreak >= 0 && end > pattern.lastIndex + lineBreak)) { broken = true; break; }
       pattern.lastIndex = end + 1;
+      onLiteral?.(index,pattern.lastIndex);
       continue;
     }
     const topLevel = !broken && !groups && !environments.length;
@@ -549,6 +554,7 @@ export function* sourceStructure(source, {groupMath = true, commentEnvironments,
         const close = literalEnvironmentClose(source, match[2], opening.bodyStart, false, literalTable);
         if (close.unbounded) { broken = true; break; }
         pattern.lastIndex = close.end;
+        onLiteral?.(index,close.end);
         continue;
       }
       if (kind === 'begin') environments.push(match[2]);
