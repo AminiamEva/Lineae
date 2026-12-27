@@ -1,7 +1,7 @@
 import {colorContext} from '../apps/web/latex/colors.mjs';
 import {boxExamples,physicsExamples,proseExamples,structureExamples} from './fixtures/package-views.mjs';
 import {packagePreview,packageContent} from '../apps/web/latex/package-preview.mjs';
-import {projectTextPreview,rowCountFile} from '../apps/web/latex/package-literals.mjs';
+import {hangingIndent,projectTextPreview,rowCountFile} from '../apps/web/latex/package-literals.mjs';
 import {importBlocks} from '../apps/web/latex/blocks.mjs';
 import {serialize} from '../apps/web/src/editor/latex-codec.js';
 import {importEditorBlocks,sourceProjection,richSourceChanges} from '../apps/web/src/editor/source-sync.js';
@@ -19,6 +19,14 @@ import {nativeAttachedSnapshot} from '../apps/web/src/typesetting/rtex/project-s
 import {projectDependencies} from '../apps/web/src/project/resource-references.mjs';
 import {challenges} from './fixtures/package-challenges.mjs';
 import {specimens,attachments,documentFor} from './fixtures/package-extension.mjs';
+
+test('only literal single-line exceptions map to a paragraph hanging indent',()=>{
+  assert.equal(hangingIndent('\\hangpara{2em}{1}'),'2em');
+  assert.equal(hangingIndent('\\hangpara{3bp}{1}'),'3pt');
+  for(const args of ['{3em}{2}','{-2em}{1}','{2em}{-1}','{\\parindent}{1}',
+    '{1em;display:none}{1}','{3em}{1}extra','{201pt}{1}'])
+    assert.ok(!hangingIndent('\\hangpara'+args),args);
+});
 
 const previewKinds={
   mathtools:'pair',empheq:'equation',geometry:'geometry',fontspec:'font',graphicx:'rotate',

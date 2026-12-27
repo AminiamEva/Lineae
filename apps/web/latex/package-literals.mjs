@@ -9,6 +9,12 @@ const content=['内容','Contents'],title=['标题','Title'],note=['注释','Not
 const literal=value=>value?.trim()&&value.length<=1024&&!/[\\{}%&#$\^_~\r\n]/.test(value);
 const size=value=>/^(?:\d+(?:\.\d+)?|\.\d+)(?:em|ex|pt|bp|mm|cm|in|pc)$/.test(value)&&parseFloat(value)<=200
   ?value.replace(/bp$/,'pt'):null;
+// A CSS hanging indent exactly describes one unindented first line.
+// Computed dimensions and other hangafter values need TeX line breaking.
+export function hangingIndent(source){
+  const match=/^\\hangpara\{([^{}]+)\}\{1\}$/.exec(source);
+  return match&&size(match[1]);
+}
 const safePath=value=>value?.length<=1024&&/^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[\p{L}\p{N} ._/-]+$/u.test(value);
 
 // Literal project inputs only. No filesystem lookup, expression evaluator or

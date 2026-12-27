@@ -613,10 +613,18 @@ export function inlinePackageView(props,surface,env,engine,project){
   }
   const name=/^\\([a-zA-Z]+)(?![a-zA-Z@])/.exec(source)?.[1];
   if(!name||env.commands.has(name)||env.aliases?.has(name)||source.length>12000)return;
-  if(name==='nomenclature'&&nomenclatureEntry(source)&&
-     staticMacroCommands(env.preamble,env).get(name)?.package==='nomencl'){
-    surface.classList.add('index-write');
-    surface.replaceChildren();
+  const marker=name==='nomenclature'&&nomenclatureEntry(source)?'nomencl':
+    name==='zsavepos'&&/^\\zsavepos\{[A-Za-z0-9:.-]+\}$/.test(source)?'zref-savepos':
+    name==='hangpara'?'hanging':null;
+  if(marker&&staticMacroCommands(env.preamble,env).get(name)?.package===marker){
+    if(marker==='hanging'){
+      // ProseMirror can reuse this leaf when typing moves it away from
+      // paragraph start. Its decoration switches between source and marker.
+      surface.parentElement.dataset.hangCommand='';
+    }else{
+      surface.classList.add('index-write');
+      surface.replaceChildren();
+    }
     surface.parentElement.setAttribute('aria-label',source);
     return;
   }
