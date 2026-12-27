@@ -219,6 +219,11 @@ export function createNativeSession(options={}){
     ctx.base={layout:event,pages};
     if(latest)publish(ctx);
   }
+  function drainHeld(ctx){
+    const held=ctx.hold??[];
+    ctx.hold=null;
+    for(const event of held)receive(ctx,event);
+  }
 
   function connect(id){
     const ctx={id,deltas:completePageDeltas(),diagnostics:[],live:false};
@@ -280,9 +285,14 @@ export function createNativeSession(options={}){
         mainFile:previous.mainFile===mainFile?undefined:mainFile}):
         await invoke('native_tex_open',{...args,mainFile,windowOwner,language,xeLayout:false});
     }catch(reason){
-      if(old)old.hold=null;
-      if(!old||['session_closed','stale_session','protocol','engine_io','engine_exit','timeout'].includes(reason?.code))
+      if(!old||['session_closed','stale_session','protocol','engine_io','engine_exit','timeout'].includes(reason?.code)){
+        if(old)old.hold=null;
         return terminal(reason);
+      }
+      // A rejected edit leaves the old binding active. Its final deltas
+      // still seed the next accepted edit, even though it cannot publish.
+      drainHeld(old);
+      if(stopped)return;
       throw reason;
     }
     if(stopped){
@@ -298,9 +308,7 @@ export function createNativeSession(options={}){
     if(old?.id!==id){disconnect();session=connect(id);}
     const ctx=session;
     ctx.binding={job,sourceRevision:reply.sourceRevision,spansByPath:reply.sourceSpans??{}};
-    const held=ctx.hold??[];
-    ctx.hold=null;
-    for(const event of held)receive(ctx,event);
+    drainHeld(ctx);
     void poll(ctx);
   }
 

@@ -122,6 +122,27 @@ function dimensions(dl,index){
   return {scale,width:width*scale,height:height*scale,left:(W-width*scale)/2,top:PITCH*index};
 }
 
+// A matching MediaBox does not validate a local PDF transform. Keep the
+// placement in the duplicate check, but withhold every fragment if a row
+// uses an opaque operator. The image mapper validates its own matrix stack.
+function pdfGeometry(frame){
+  const {layout,pages}=frame;
+  const placements=(layout.placements??[]).map(place=>{
+    const safe=place.fragments?.every(f=>{
+      const dl=pages.get(f.page)?.dl;
+      if(!dl||f.approximate||!f.xs?.length||f.xs.length!==f.baselines?.length)return false;
+      return f.xs.every((x,i)=>{
+        const line=placedRow(placedRowIndex(dl),x,f.baselines[i])?.line;
+        if(!line)return false;
+        const allowed=line.items.some(it=>it[0]==='i')?['i','M','c']:['g','r','c','m'];
+        return line.items.every(it=>allowed.includes(it[0]));
+      });
+    });
+    return safe?place:{...place,fragments:[]};
+  });
+  return {...frame,layout:{...layout,placements}};
+}
+
 // An uneditable printed span can still be a precise navigation target.
 // Refuse a partial match, a repeated placement or a synthesized glyph.
 function sourceTargets(frame,doc,views,lines){
@@ -264,8 +285,8 @@ export function createNativeLayout(project){
         }
       }};
     });
-    const mapped=!pdf||pdf.mapped;
-    let lines=mapped?nativeRows({...frame,doc,replacements:changes}).map(row=>projectRow(row,views[row.page-1])):[];
+    const geometry=pdf?(pdf.mapped?pdfGeometry(frame):null):frame;
+    let lines=geometry?nativeRows({...geometry,doc,replacements:changes}).map(row=>projectRow(row,views[row.page-1])):[];
     if(!pdf){
       for(const line of lines)emptyStop(line,views[line.page-1],source,doc);
       trailingStops(lines,views,fontSize);
@@ -279,7 +300,7 @@ export function createNativeLayout(project){
     if(!current())return;
     recent=assemble(source,doc,lines,views,warm?'paragraph':'converged',revision,fontSize);
     recent.pdfBacked=!!pdf;
-    recent.targets=mapped?sourceTargets(frame,doc,views,lines):[];
+    recent.targets=geometry?sourceTargets(geometry,doc,views,lines):[];
     recent.version=layout.versions.layout_version;
     recent.session=frame.sessionId;
     if(!warm){

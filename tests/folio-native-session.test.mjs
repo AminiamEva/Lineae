@@ -125,6 +125,32 @@ test('a burst coalesces while native work runs; a skipped frame is still the nex
   await f.session.close();
 });
 
+test('a rejected update preserves queued page deltas without publishing the old layout',async()=>{
+  const f=fixture({
+    native_tex_poll:()=>[layout(1,1,{convergence:{state:'Converging'},pages_total:2,
+      pages_changed:[{...page(1),ink:'a'},{...page(2),ink:'old'}]})],
+    native_tex_update:({source:text})=>{
+      if(text===source(2).source){
+        f.push(layout(1,2,{pages_total:2,pages_changed:[{...page(2),ink:'updated'}]}));
+        throw {code:'project_limit'};
+      }
+      f.push(layout(2,3,{pages_total:2,pages_changed:[{...page(1),ink:'new'}]}));
+      return ack(2);
+    },
+  });
+  const initial=f.session.update(source(1));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(await f.session.update(source(2)),null);
+  assert.equal(await initial,null);
+  assert.deepEqual(f.errors.map(e=>e.code),['project_limit']);
+  assert.equal(f.session.current,null);
+  await assert.rejects(f.session.exportPdf(1),{code:'revision_mismatch'});
+  const next=await f.session.update(source(3));
+  assert.deepEqual([...next.pages.values()].map(p=>p.ink),['new','updated']);
+  assert.deepEqual(f.frames.map(frame=>frame.revision),[3]);
+  await f.session.close();
+});
+
 test('failed, partial, out-of-order and wrong-session frames do not authorize exports',async()=>{
   const f=fixture({native_tex_poll:()=>[
     {...layout(1,2,{compile:{state:'CompiledWithErrors'}}),lineaeSequence:2},
