@@ -216,7 +216,7 @@ function stripPainter({left,width,start,finish},k,resources,dl,rows){
 function placeBox(frame,doc,full,resources){
   const {event,layout,revision,source}=frame;
   const v=event.versions,prior=layout.versions,dl=event.dl;
-  const interrupted=full.pdfBacked&&samePreviewOrigin(frame);
+  const interrupted=samePreviewOrigin(frame);
   if(event.context_stale!==false||!interrupted&&(event.pagination_stale!==true||
     v.context_revision!==prior.context_revision||v.engine_generation!==prior.engine_generation||
     v.layout_version!==prior.layout_version||v.source_revision<=prior.source_revision)||
@@ -241,40 +241,20 @@ function placeBox(frame,doc,full,resources){
   const lines=rows.map(r=>projectRow({...r,page:f.page},projection));
   trailingStops(lines,full.views,full.fontSize);
   const top=Math.min(before[0].y,lines[0].y),bottom=before.at(-1).y+before.at(-1).height;
-  const after=rest.filter(l=>l.page===f.page&&l.y>=bottom);
   if(rest.some(l=>l.page===f.page&&l.y<bottom&&l.y+l.height>top+.1))return;
   const last=lines.at(-1),end=last.y+last.height;
-  if(full.pdfBacked){
-    // Only the paragraph is current. Never translate other PDF content,
-    // publish hit targets or use approximate fragment positions.
-    if(!before.length||f.xs.some(x=>x!==f.xs[0])||
-        !f.baselines.every((y,i)=>{
-          const old=placedRow(placedRowIndex(view.dl),f.xs[i],y)?.line;
-          return old?.w===dl.width&&editableRow(old.items);
-        }))return;
-    const left=f.xs[0]*k,width=dl.width*k;
-    const bounds=previewBounds(view,k,left,width,top-view.top,Math.max(end,bottom)-view.top);
-    if(!bounds)return;
-    const draw=stripPainter(bounds,k,resources,dl,dl.lines.map(line=>({line,dx,dy})));
-    return {preview:{page:f.page,revision,lines,draw}};
-  }
-  const shift=after[0]?.block.type==='image'?end-bottom:last.base-before.at(-1).base;
-  const pageBottom=Math.max(...view.dl.lines.map(l=>view.top+k*(l.y+l.d)));
-  if(Math.max(end,pageBottom+shift)>view.top+view.height-24||
-      after.length&&after[0].y+shift<end-.01)return;
-  for(const l of after){
-    l.y+=shift;l.base+=shift;
-    l.cells=l.cells.map(c=>({...c,y:c.y+shift}));
-  }
-  const result=assemble(source,doc,rest.concat(lines).sort((a,b)=>a.from-b.from),full.views,
-    'paragraph',revision,full.fontSize);
-  result.anchor=full;
-  result.band={page:f.page,top,bottom,shift,draw(ctx,ratio){
-    const scale=k*ratio;
-    const painter=new Painter(ctx,[scale,0,0,scale,0,0],resources.fonts,resources.images);
-    for(const l of dl.lines)painter.draw(dl,l.items,dx,dy);
-  }};
-  return result;
+  // Only the paragraph is current. Never translate other PDF content,
+  // publish hit targets or use approximate fragment positions.
+  if(!before.length||f.xs.some(x=>x!==f.xs[0])||
+      !f.baselines.every((y,i)=>{
+        const old=placedRow(placedRowIndex(view.dl),f.xs[i],y)?.line;
+        return old?.w===dl.width&&editableRow(old.items);
+      }))return;
+  const left=f.xs[0]*k,width=dl.width*k;
+  const bounds=previewBounds(view,k,left,width,top-view.top,Math.max(end,bottom)-view.top);
+  if(!bounds)return;
+  const draw=stripPainter(bounds,k,resources,dl,dl.lines.map(line=>({line,dx,dy})));
+  return {preview:{page:f.page,revision,lines,draw}};
 }
 
 export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math.min(1,pages-1)})){

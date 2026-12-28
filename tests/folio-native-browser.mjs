@@ -93,7 +93,7 @@ try{
   assert.ok(states.every(([phase,ink,revision,stable])=>phase&&ink===revision&&stable));
   await undo(source);
   // Splitting and pasting change the line count. Sample the graphic
-  // in its own coordinates as it moves, including the first draft paint.
+  // before and after convergence. Provisional ink must not move it.
   for(const text of ['\n','A longer sentence to force new line breaks without losing the graphic. '.repeat(3)]){
     await hit('moves through');
     await page.evaluate(()=>{
@@ -125,6 +125,7 @@ try{
     })));
     console.log('Reflow',samples);
     assert.ok(samples.every(([phase,,ink])=>phase&&ink>0));
+    assert.ok(samples.every(([phase,dy])=>phase==='converged'||dy===0));
     assert.ok(samples.at(-1)[1]>0);
     assert.equal(await current(),source.replace('moves through',(text==='\n'?'\n\n':text)+'moves through'));
     await undo(source);

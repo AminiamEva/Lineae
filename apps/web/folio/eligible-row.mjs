@@ -27,6 +27,8 @@ export function canPatchPdf(full,pages,affected){
 // a line at the lower edge or paint over a footer, image or transform.
 export function previewBounds(view,k,left,width,start,finish){
   if(!(left>=0&&width>0&&left+width<=view.width&&start>=0&&start<finish))return;
+  if(view.dl.other?.some(op=>!['c','g'].includes(op[0])||
+      op[0]==='g'&&op[5]*k>=start&&op[5]*k<=finish))return;
   const low=finish;
   for(const row of view.dl.lines){
     const y=(row.y-row.h)*k,end=(row.y+row.d)*k;
