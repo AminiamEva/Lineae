@@ -20,6 +20,14 @@ function addresses(part,x){
   return cells;
 }
 
+// A paragraph's measured stops are good enough to display a caret. Never
+// make the provisional coordinates available to the hit tester.
+export function previewStop(layout,pos,affinity=1){
+  if(!layout?.preview||layout.lockedFrom||layout.preview.revision!==layout.revision)return;
+  const stop=locate(layout.preview,pos,affinity);
+  if(stop?.pos===pos)return stop;
+}
+
 // Hold the last accepted page while retaining a live source selection.
 // The pending revision must never qualify as a published TeX revision.
 export function pendingInk(base,model,previous){
@@ -27,7 +35,9 @@ export function pendingInk(base,model,previous){
   const {block,part}=inside(doc,selection.head);
   const continuing=previous?.held===base;
   const at=change?.edits[0]?.from??selection.head;
-  const anchor=continuing&&at>=previous.anchor?.line.from?previous.anchor:locate(base,at);
+  const prior=continuing&&change?.before===previous.source&&previewStop(previous,at);
+  const keep=continuing&&at>=previous.anchor?.line.from;
+  const anchor=prior||(keep?previous.anchor:locate(base,at));
   // Pagination can propagate to the end, including pages not yet visible.
   // An edit without a trustworthy source placement invalidates every page.
   const first=anchor&&at>=anchor.line.from&&
@@ -44,7 +54,7 @@ export function pendingInk(base,model,previous){
   }
   // Keep the last native preview visible between keystrokes, without
   // reusing any paragraph addresses from that revision.
-  const preview=continuing&&anchor===previous.anchor?previous.preview:null;
+  const preview=prior||keep?previous.preview:null;
   return {source,doc,revision,phase:'pending',held:base,anchor,firstPending,preview,patch:base.patch,
     views:base.views,band:base.band,pages:base.pages,width:base.width,fontSize:base.fontSize,
     left:base.left,top:base.top,lines,frames:[],areas:[],rules:[],

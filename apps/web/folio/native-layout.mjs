@@ -256,7 +256,7 @@ function placeBox(frame,doc,full,resources){
     const bounds=previewBounds(view,k,left,width,top-view.top,Math.max(end,bottom)-view.top);
     if(!bounds)return;
     const draw=stripPainter(bounds,k,resources,dl,dl.lines.map(line=>({line,dx,dy})));
-    return {preview:{page:f.page,revision,draw}};
+    return {preview:{page:f.page,revision,lines,draw}};
   }
   const shift=after[0]?.block.type==='image'?end-bottom:last.base-before.at(-1).base;
   const pageBottom=Math.max(...view.dl.lines.map(l=>view.top+k*(l.y+l.d)));

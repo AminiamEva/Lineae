@@ -1,3 +1,4 @@
+import {previewStop} from './pending-ink.mjs';
 import {resizePlan} from './image-drag.mjs';
 import {nativeInk} from './native-ink.mjs';
 import {measureAt} from './native-layout.mjs';
@@ -254,7 +255,7 @@ export function surface(formulas,metrics,embedded=false){
     }
     const [a,b]=bounds(selection);
     formulas.startPlacement();
-    const at=locate(layout,selection.head,affinity);
+    const at=previewStop(layout,selection.head,affinity)??locate(layout,selection.head,affinity);
     const line=at?.line;
     if(!line){
       cursor.hidden=true;$('grip').style.display=$('handle').style.display='none';
