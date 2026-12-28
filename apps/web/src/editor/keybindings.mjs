@@ -95,9 +95,9 @@ function releasedPrefixModifiers(first, stroke) {
   return [...parts.filter(part => !prefix.includes(part)), key].join('+');
 }
 
-function ignoredKey(event){
+function ignoredKey(event,allowGrave=false){
   return event.defaultPrevented||['Process','Unidentified'].includes(event.key)||
-    (event.key==='Dead'&&!(event.altKey&&/^Key[A-Z]$/.test(event.code)))||
+    (event.key==='Dead'&&!allowGrave&&!(event.altKey&&/^Key[A-Z]$/.test(event.code)))||
     event.isComposing||event.keyCode===229||event.getModifierState?.('AltGraph');
 }
 
@@ -126,7 +126,10 @@ export function installKeybindings(target, { getBindings, getContext, run, nativ
     if ((event.code || event.key) === consumedKey) consumedKey = null;
   }, true);
   target.addEventListener('keydown', event => {
-    if (ignoredKey(event)) {
+    // Option+grave can arrive as a dead key. Reserve it only for the
+    // configured TeX opener, leaving accents available in other contexts.
+    const grave=event.key==='Dead'&&event.code==='Backquote'&&event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey;
+    if (ignoredKey(event,grave)) {
       pending = null;
       return;
     }
@@ -151,6 +154,11 @@ export function installKeybindings(target, { getBindings, getContext, run, nativ
       .filter(entry => !context.only || entry.command === context.only);
     const previous = pending;
     pending = null;
+    if(grave){
+      const opener=candidates.find(entry=>entry.command==='literalBacktick'&&entry.first===stroke&&!entry.second);
+      if(opener&&run(opener,context,event)!==false)consume(event);
+      return;
+    }
     if (!event.repeat && previous && previous.element === context.element && previous.bindings === bindings && performance.now() < previous.expires) {
       const second = new Set(Array.from(strokes,key=>releasedPrefixModifiers(previous.first,key)));
       const choices = candidates.filter(entry => entry.first === previous.first && entry.second);

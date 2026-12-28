@@ -102,6 +102,7 @@ argument to longer text braces only the edited argument.
 | `$` | Per `editor.dollar` binding: inserts inline math; if the caret is immediately after an empty inline math node, the second `$` upgrades it to display math. Disabling `dollar` makes `$` ordinary text. |
 | `$$` | Toolbar insertion of display math (not a prose text rule). |
 | Backtick (non-code) | Single press toggles inline code. A second press within 650 ms at the same position inserts a literal backtick and clears the code mark leak. A third press within 650 ms turns the literal into a code block. |
+| Alt+Backtick (Option on macOS) | Insert one literal TeX opening quote per press. Use one or two apostrophes to close single or double quotes. Preserve ASCII delimiters when switching views and saving. Successive quoted phrases must never trigger Markdown inline code. The shortcut also works on the desktop Precision paper. |
 
 ### 2.2 Spaces
 

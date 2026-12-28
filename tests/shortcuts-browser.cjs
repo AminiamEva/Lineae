@@ -126,6 +126,34 @@ const server=createServer(async(req,res)=>{
       assert.equal(await paper.locator('pre code').count(),1,'Triple backtick opens one code block');
       assert.equal((await paper.textContent()).includes('`'),false,'Triple backtick consumes the literal from the second press');
       assert.match(await paper.textContent(),/Backtick/,'Triple backtick preserves surrounding text');
+      await page.keyboard.type("```a''");
+      await page.keyboard.press('Alt+Backquote');
+      assert.equal(await paper.locator('pre code').textContent(),"```a''`");
+
+      await load('Literal');await paper.click();await page.keyboard.press(mod+'+a');
+      for(let i=0;i<3;i++)await page.keyboard.press('Alt+Backquote');
+      await page.keyboard.type('rust quoted');
+      assert.equal(await paper.textContent(),'```rust quoted','Explicit openers must not trigger a Markdown fence on space');
+      assert.equal(await paper.locator('pre').count(),0);
+
+      await load('Quotes');await paper.click();await page.keyboard.press('End');
+      const quoted="Quotes `one' and `two' then ``three''";
+      for(const char of quoted.slice('Quotes'.length)){
+        if(char==='`')await page.keyboard.press('Alt+Backquote');
+        else await page.keyboard.type(char);
+      }
+      assert.equal(await paper.textContent(),quoted,'Literal TeX openers must not become Markdown code delimiters');
+      assert.equal(await paper.locator('code').count(),0);
+      await page.keyboard.press(mod+'+z');
+      assert.notEqual(await paper.textContent(),quoted);
+      await page.keyboard.press(mod+'+Shift+z');
+      assert.equal(await paper.textContent(),quoted);
+      await page.waitForFunction(()=>document.querySelectorAll('.ProseMirror .tex-quote-ligature').length===6);
+      assert.deepEqual(await paper.locator('.tex-quote-ligature').evaluateAll(nodes=>nodes.map(n=>n.dataset.texLigature)),['‘','’','‘','’','“','”']);
+      await page.locator('[data-source-mode=source]').click();
+      assert.ok((await page.locator('.tex-workspace .cm-content').innerText()).includes(quoted));
+      await page.locator('[data-source-mode=body]').click();
+      assert.equal(await paper.textContent(),quoted);
 
       await load('Inline');await paper.click();await page.keyboard.press('End');
       await page.keyboard.press('Backquote');await page.keyboard.type('code');
