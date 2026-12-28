@@ -219,7 +219,7 @@ function connect(){
       if(!cancelResize&&!composing&&!composition&&!math&&!document.querySelector('dialog[open]'))render();
     }catch(error){if(frame.isCurrent())failed(error);}
   }
-  own.session=createNativeSession({...runtime,attachedSnapshot:project.attachedSnapshot,language:zh?'zh':'en',onFrame:received,onWarm:received,
+  own.session=createNativeSession({...runtime,attachedSnapshot:project.attachedSnapshot,language:zh?'zh':'en',onFrame:received,onWarm:received,onPrepare:own.ink.prime,
     onError:failed,onStatus:status=>{
       if(native===own&&status==='declined'){requested=false;disconnect();render();}
     }});

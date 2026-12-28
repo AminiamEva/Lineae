@@ -292,6 +292,27 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
     preparing.set(dl,work);
     return work;
   }
+  function resourcesFor(frame){
+    // Inserting an asset can restage the project in another host session.
+    // Dispose the previous textures only once its last visible page retires.
+    if(session!==frame.sessionId){
+      if(store!==full?.store)store?.close();
+      store=null;session=frame.sessionId;prepared=new WeakSet();
+    }
+    return store??=displayResources({
+      getRaster:file=>project.assets.get(stagedRasterPath(file)),
+      getFont:frame.getFont,getTypeOneFont:frame.getTypeOneFont
+    });
+  }
+  function prime(frame){
+    if(closed||full?.session===frame.sessionId)return;
+    const resources=resourcesFor(frame);
+    const {start,end}=windowRange(frame.pages.size);
+    for(let i=start;i<=end;i++){
+      const page=frame.pages.get(i+1);
+      if(page?.exact===true)void prepare(page.dl,resources).catch(()=>{});
+    }
+  }
   async function accept(frame,m,fontSize){
     const {event,pages,source,revision,layout,isCurrent}=frame;
     const warm=event.event==='ParagraphUpdate';
@@ -305,16 +326,7 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
       ?.find(p=>p.par_id===event.par_id)?.fragments?.[0]?.page;
     if(overPdf&&!canPatchPdf(full,pages,changes||(origin&&new Set([origin]))))return;
     pending?.abort();
-    // Inserting an asset can restage the project in another host session.
-    // Dispose the previous textures only once its last visible page retires.
-    if(session!==frame.sessionId){
-      if(store!==full?.store)store?.close();
-      store=null;session=frame.sessionId;prepared=new WeakSet();
-    }
-    const resources=store??=displayResources({
-      getRaster:file=>project.assets.get(stagedRasterPath(file)),
-      getFont:frame.getFont,getTypeOneFont:frame.getTypeOneFont
-    });
+    const resources=resourcesFor(frame);
     let usePdf=!warm&&(layout.pdf_fallback_registered||layout.pdf_fallback||!pages.size||
       pages.size!==layout.pages_total||[...pages.values()].some(p=>p.exact===false));
     let patch;
@@ -401,7 +413,7 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
       return recent;
     }finally{if(!installed)pdf?.close();}
   }
-  return {accept,get recent(){return recent;},close(){
+  return {accept,prime,get recent(){return recent;},close(){
     closed=true;pending?.abort();full?.pdf?.close();store?.close();if(full?.store!==store)full?.store.close();
   }};
 }

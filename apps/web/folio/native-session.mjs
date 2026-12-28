@@ -218,6 +218,14 @@ export function createNativeSession(options={}){
     if(event.convergence?.state==='Stale'&&ctx.base&&pages.size&&
         stamp.layout_version>ctx.base.layout.versions.layout_version)
       ctx.previewBase={layout:event,pages};
+    // During a cold open the engine may need several passes. Font
+    // resources are session-scoped, so they can be primed before the
+    // first publishable PDF, independently of page and cursor geometry.
+    if(latest&&!ctx.base&&event.convergence?.state==='Converging'&&
+       event.pdf_fallback_registered&&pages.size&&options.onPrepare){
+      const {sessionId,getFont,getTypeOneFont}=frame(ctx,event,{layout:event,pages});
+      options.onPrepare({sessionId,pages,getFont,getTypeOneFont});
+    }
     if(event.convergence?.state!=='Converged'){
       if(latest&&event.convergence?.state==='PassLimitReached')
         fail(problem('convergence','LuaLaTeX did not converge.'),job);

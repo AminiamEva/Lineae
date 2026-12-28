@@ -389,3 +389,21 @@ test('an interrupted pass can identify the next paragraph context but never beco
   assert.equal(f.frames.length,2);
   await f.session.close();
 });
+
+test('only a successful registered opening pass primes fonts without publishing page addresses',async()=>{
+  const prepared=[];
+  const pass=extra=>layout(1,1,{convergence:{state:'Converging'},...extra});
+  const f=fixture({native_tex_poll:()=>[pass({}),pass({pdf_fallback_registered:true}),layout(1,2)],
+    native_tex_font:args=>args.key},{onPrepare:data=>prepared.push(data)});
+  const final=await f.session.update(source(1));
+  assert.equal(final.layoutVersion,2);
+  assert.equal(f.frames.length,1);
+  assert.equal(prepared.length,1);
+  const [preload]=prepared;
+  assert.equal(preload.pages.size,1);
+  assert.equal(preload.getPdf,undefined);
+  assert.equal(preload.source,undefined);
+  assert.equal(await preload.getFont('known'),'known');
+  assert.deepEqual(f.calls.at(-1).args,{sessionId:'one',key:'known'});
+  await f.session.close();
+});
