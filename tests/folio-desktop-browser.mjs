@@ -126,13 +126,31 @@ try{
   await page.locator('#start-page [data-start-action=blank-tile]').dblclick();
   const toggle=page.locator('#native-tex-toggle'),button=page.locator('#folio-toggle');
   await button.waitFor();
-  assert.equal(await button.textContent(),'Precision');
+  assert.equal(await button.textContent(),'Enable Beta');
+  assert.equal(await button.getAttribute('role'),'switch');
+  assert.equal(await button.getAttribute('aria-checked'),'false');
+  const engineOrder=async()=>{
+    assert.equal(await page.locator('#folio-toggle + #native-tex-toggle').count(),1);
+    const [beta,engine]=await Promise.all([button.boundingBox(),toggle.boundingBox()]);
+    assert.ok(beta.x+beta.width<=engine.x&&Math.abs(beta.y-engine.y)<4);
+    assert.doesNotMatch(await page.locator('.document-status').innerText(),/Precision|精确编辑/);
+  };
+  for(const width of [960,800,720]){
+    await page.setViewportSize({width,height:720});
+    await engineOrder();
+    const bounds=await toggle.boundingBox();
+    assert.ok(bounds.x+bounds.width<width,'engine switch stays in the viewport');
+    if(width>=800)assert.ok(await page.locator('.document-status-actions').evaluate(
+      el=>el.scrollWidth<=el.clientWidth+1),'status controls fit without horizontal scrolling');
+  }
+  await page.setViewportSize({width:1350,height:870});
   assert.equal(await toggle.textContent(),'XeLaTeX');
   await button.click();
   const surface=page.frameLocator('#folio-workspace');
   const input=surface.locator('#input');
   await surface.locator('canvas').first().waitFor();
-  assert.equal(await button.getAttribute('aria-pressed'),'true');
+  assert.equal(await button.getAttribute('aria-checked'),'true');
+  await engineOrder();
   assert.equal(await surface.locator('header:visible,#bar:visible,footer:visible').count(),0);
   assert.doesNotMatch(await page.locator('body').innerText(),/\bFolio\b/i);
   assert.doesNotMatch(await surface.locator('body').innerText(),/\bFolio\b/i);
@@ -191,6 +209,11 @@ try{
   }
   await page.frame({url:/\/folio\/index\.html/}).waitForFunction(
     label=>document.querySelector('#typesetter').textContent===label,native?'LuaLaTeX':'Draft',{timeout:65000});
+  const typeset=page.locator('#folio-typeset');
+  assert.equal(await typeset.innerText(),'');
+  assert.equal(await typeset.getAttribute('aria-pressed'),String(native));
+  assert.match(await typeset.getAttribute('aria-label'),native?/LuaLaTeX/:/Draft/);
+  await engineOrder();
   assert.ok(opened);
   await input.focus();
   await page.keyboard.press('Control+s');
@@ -202,7 +225,8 @@ try{
   await page.screenshot({path:'test-results/folio-desktop.png'});
   await button.click();
   await page.locator('#folio-workspace').waitFor({state:'detached'});
-  assert.equal(await button.getAttribute('aria-pressed'),'false');
+  assert.equal(await button.getAttribute('aria-checked'),'false');
+  await engineOrder();
   const rich=page.locator('#editor .ProseMirror').first();
   assert.match(await rich.innerText(),/Paragraph`one'``two''![\s\S]*中文演示/);
   assert.equal(await toggle.textContent(),'XeLaTeX');
@@ -228,6 +252,8 @@ try{
   await toggle.click();
   await page.locator('#folio-workspace').waitFor({state:'detached'});
   await page.waitForFunction(()=>window.luaRequested);
+  assert.equal(await button.getAttribute('aria-checked'),'false');
+  await engineOrder();
   await page.locator('#native-tex-toggle[data-engine=xe]').waitFor();
   assert.deepEqual(errors,[]);
   console.log('Folio desktop switch, edit, save and return passed',native?'rtex':'trust declined');

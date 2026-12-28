@@ -8,7 +8,7 @@ test('a delayed Folio snapshot cannot open over another file with identical text
   globalThis.window={__TAURI__:{core:{}}};
   globalThis.document={
     baseURI:'http://localhost/',
-    querySelector:id=>id==='#native-tex-toggle'?{after:node=>button=node}:null,
+    querySelector:id=>id==='#native-tex-toggle'?{before:node=>button=node}:null,
     createElement:()=>({setAttribute(){},dispatchEvent(){},remove(){},style:{setProperty(){}}}),
     body:{classList:{add(){},remove(){}},append:()=>events.push('mounted')},
   };

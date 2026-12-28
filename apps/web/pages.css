@@ -792,14 +792,33 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
 .document-status-compile[data-error=true] { color:var(--lineae-error); }
 .document-status-actions { margin-inline-start:auto; flex:0 1 auto; min-width:0; overflow-x:auto; scrollbar-width:none; }
 .document-status-actions > *, .document-status-items > * { flex:none; white-space:nowrap; }
+.document-status-actions:has(#folio-toggle) .document-zoom { flex-shrink:1; min-width:0; }
+.document-status-actions:has(#folio-toggle) .document-zoom > :not(input) { flex:none; }
+.document-status-actions:has(#folio-toggle) #document-zoom { min-width:34px; }
 .document-zoom button { width:19px; min-height:18px; font-size:12px; line-height:1; }
 .document-zoom button:disabled { opacity:.42; }
 .document-zoom output { min-width:33px; text-align:center; font-variant-numeric:tabular-nums; }
 @media (max-width:720px) {
   .document-status { inset-inline:4px; }
-  .document-status-items { order:1; }
+  .document-status-items:not(:has(#folio-toggle)) { order:1; }
   .document-status-notices { min-width:50px; }
   .document-status .document-zoom input[type=range] { width:clamp(34px,9vw,70px); }
+}
+@media (max-width:940px) {
+  .document-status:has(#folio-toggle) :is(.document-status-page,.document-status-words,.document-status-characters) {
+    font-size:0; font-variant-numeric:normal;
+  }
+  .document-status:has(#folio-toggle) :is(.document-status-page,.document-status-words,.document-status-characters)::after {
+    content:attr(data-short); font-size:12px; font-variant-numeric:tabular-nums;
+  }
+}
+@media (max-width:880px) {
+  .document-status:has(#folio-toggle) .document-zoom input[type=range] { display:none; }
+  .document-status:has(#folio-toggle) .tex-modes { width:138px; }
+  .document-status:has(#folio-toggle) .tex-modes button { font-size:0; }
+  .document-status:has(#folio-toggle) .tex-modes button::after {
+    content:attr(data-short); font-size:12px;
+  }
 }
 @media (max-width:540px) {
   .document-status-metrics,.document-status-counts { gap:5px!important; }
@@ -902,8 +921,18 @@ body.native-tex-hybrid .document-page .ProseMirror[data-native-ctex][data-native
 }
 body.folio-desktop .tex-workspace { visibility:hidden; pointer-events:none; }
 body.folio-desktop :is(.tex-foot,.tex-problems-dock,.document-status-problems,#native-typeset,.pagination-toggle) { display:none; }
-body.folio-desktop #native-tex-toggle { background:var(--lineae-control); }
-#folio-toggle[aria-pressed=true] { background:var(--lineae-selected); color:var(--lineae-on-selected); }
+#folio-toggle {
+  --ui-switch-height:22px;
+  --ui-switch-thumb-offset:3px;
+  padding-inline:3px;
+  background:transparent;
+  box-shadow:none;
+  white-space:nowrap;
+}
+#folio-toggle:hover { background:var(--lineae-hover); }
+#folio-typeset { padding-inline:3px; }
+#folio-typeset .ui-icon { width:15px; height:15px; vertical-align:middle; }
+#folio-typeset[data-icon=warning] { color:var(--lineae-error); }
 #native-tex-preview[data-primary=true] { left:var(--sidebar-width,0px); width:auto; border-left:0; }
 #native-tex-preview[data-primary=true]:not([data-split]) {
   top:var(--document-toolbar-clearance);

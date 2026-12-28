@@ -102,7 +102,7 @@ argument to longer text braces only the edited argument.
 | `$` | Per `editor.dollar` binding: inserts inline math; if the caret is immediately after an empty inline math node, the second `$` upgrades it to display math. Disabling `dollar` makes `$` ordinary text. |
 | `$$` | Toolbar insertion of display math (not a prose text rule). |
 | Backtick (non-code) | Single press toggles inline code. A second press within 650 ms at the same position inserts a literal backtick and clears the code mark leak. A third press within 650 ms turns the literal into a code block. |
-| Alt+Backtick (Option on macOS) | Insert one literal TeX opening quote per press. Use one or two apostrophes to close single or double quotes. Preserve ASCII delimiters when switching views and saving. Successive quoted phrases must never trigger Markdown inline code. The shortcut also works on the desktop Precision paper. |
+| Alt+Backtick (Option on macOS) | Insert one literal TeX opening quote per press. Use one or two apostrophes to close single or double quotes. Preserve ASCII delimiters when switching views and saving. Successive quoted phrases must never trigger Markdown inline code. The shortcut also works in the desktop beta editor. |
 
 ### 2.2 Spaces
 
@@ -1870,11 +1870,14 @@ See the real-process checks and their scope in [Folio](FOLIO.md).
 
 ### Folio in Lineae desktop
 
-In the desktop editor, **Precision** (精确编辑) beside the current engine opens
+In the desktop editor, **Enable Beta** (启用 Beta) immediately left of the
+single XeLaTeX/LuaLaTeX toggle opens
 the active TeX buffer in a separate editing surface. Folio is an internal
 codename. The title bar, ribbon, status bar, view selector and zoom controls
 belong to Lineae. The regular editor is parked and receives no commands.
-Selecting Precision again returns to the previous editor. The engine switch
+Turning Beta off returns to the previous editor. While Beta is on, the page
+icon to its left controls draft or native layout and reports the current
+layout in its tooltip. The engine switch
 returns to the other regular engine. The desktop default remains XeLaTeX. Switching
 must not create a file or change the source. The front editor owns selection
 and undo. It passes each committed edit to the existing source session and
