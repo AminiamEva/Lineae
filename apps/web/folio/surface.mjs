@@ -156,16 +156,57 @@ export function surface(formulas,metrics,embedded=false){
     }
     ctx.restore();
   }
+  function windowRange(count){
+    const first=Math.min(count-1,Math.max(0,Math.floor((paper.scrollTop-24)/scale/PITCH)));
+    const bottom=Math.floor((paper.scrollTop+paper.clientHeight-24)/scale/PITCH);
+    return {start:Math.max(0,first-1),end:Math.min(count-1,Math.max(first,bottom)+1)};
+  }
+  function release(canvas){
+    canvas.request=null;
+    canvas.resident?.release?.();
+    canvas.resident=null;
+    canvas.notice?.remove();canvas.notice=null;
+    canvas.state=null;canvas.native=null;
+    if(canvas.width)canvas.width=0;
+    const overlay=overlays.children[+canvas.dataset.page];
+    if(overlay?.width)overlay.width=0;
+  }
+  function pendingPage(canvas,page){
+    const notice=canvas.notice??=document.createElement('div');
+    notice.className='loading-sheet';
+    notice.textContent=page.error?'PDF page unavailable':'Rendering…';
+    box(notice,page.left,page.top,page.width,page.height);
+    if(!notice.isConnected)stack.append(notice);
+    if(canvas.request||page.error)return;
+    const request=canvas.request=page.load();
+    const finish=()=>{
+      if(canvas.request!==request)return;
+      canvas.request=null;viewport();
+    };
+    request.then(finish,finish);
+  }
   function viewport(){
     if(!last)return;
-    const start=Math.max(0,Math.floor((paper.scrollTop-24)/scale/PITCH)-1);
-    const end=Math.min(last.layout.pages-1,Math.floor((paper.scrollTop+paper.clientHeight)/scale/PITCH)+1);
+    const {start,end}=windowRange(last.layout.pages);
     for(const canvas of sheets.children){
       const i=+canvas.dataset.page;
+      const page=last.layout.views?.[i];
       if(i<start||i>end){
-        if(canvas.width){canvas.width=0;overlays.children[i].width=0;}
-        canvas.state=null;canvas.native=null;
-      }else if(!canvas.width||canvas.state!==last){
+        if(canvas.width||canvas.resident)release(canvas);
+        // The viewport may have moved while a replacement PDF was staged.
+        if(page?.ready)page.release();
+        continue;
+      }
+      if(canvas.resident!==page){
+        if(canvas.resident?.release||canvas.request)release(canvas);
+        canvas.resident=page;
+      }
+      if(page?.ready===false){
+        pendingPage(canvas,page);
+        continue;
+      }
+      if(canvas.notice){canvas.notice.remove();canvas.notice=null;}
+      if(!canvas.width||canvas.state!==last){
         draw(i,last,canvas.ratio===scale*devicePixelRatio?canvas.state:null);
         canvas.state=last;canvas.ratio=scale*devicePixelRatio;
       }
@@ -174,12 +215,14 @@ export function surface(formulas,metrics,embedded=false){
   paper.addEventListener('scroll',viewport,{passive:true});
   function paint(state,reveal=false){
     const previous=last;
+    const cache=state.layout.views?.[0]?.cache,old=previous?.layout.views?.[0]?.cache;
+    if(old!==cache){old?.unmount();cache?.mount();}
     last=state;
     const {layout,selection,source,active,affinity}=state;
     size(layout.pages);
     const count=layout.waiting&&!layout.views?0:layout.pages;
     while(sheets.children.length>count){
-      sheets.lastChild.remove();overlays.lastChild.remove();
+      release(sheets.lastChild);sheets.lastChild.remove();overlays.lastChild.remove();
     }
     while(sheets.children.length<count){
       const c=document.createElement('canvas');
@@ -280,7 +323,7 @@ export function surface(formulas,metrics,embedded=false){
       close(){mask.remove();tile.remove();}
     };
   }
-  return {paint,imagePreview,point,setZoom(value){
+  return {paint,imagePreview,point,windowRange,setZoom(value){
     zoom=value===0?0:embedded?Math.max(.5,Math.min(3,value)):Math.max(.45,Math.min(2,value));
     if(last)paint({...last},true);
   },get scale(){return scale;}};

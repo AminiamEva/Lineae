@@ -21,48 +21,97 @@ function matches(page,size,dl){
     Math.abs(dl.page_height-size.page_height)<=66;
 }
 
-// Stage the whole revision offscreen. The synchronous view.draw() contract
-// lets the surface repaint at any scroll position without a blank first frame.
-export async function pdfViews(frame,dimensions,current,signal){
+// One task per resident page. A late completion must not replace a
+// bitmap requested after scrolling back to this page.
+export function rasterPage(page,position,size,density,buffer=pdfBuffer){
+  let bitmap,job,error;
+  const width=Math.max(1,Math.floor(position.width*density));
+  const height=Math.max(1,Math.floor(position.height*density));
+  return {
+    ...position,
+    get ready(){return !!bitmap;},
+    get error(){return error;},
+    load(){
+      if(bitmap)return Promise.resolve();
+      if(job)return job.promise;
+      const next={};
+      job=next;error=null;
+      next.promise=Promise.resolve().then(async()=>{
+        if(job!==next)return;
+        const tile=buffer(width,height);
+        next.paint=page.render({canvasContext:tile.getContext('2d',{willReadFrequently:true}),viewport:size,
+          transform:[width/size.width,0,0,height/size.height,0,0],intent:'print',annotationMode:0});
+        await next.paint.promise;
+        if(job===next)bitmap=tile;
+      }).catch(reason=>{
+        if(job===next){error=reason;throw reason;}
+      }).finally(()=>{
+        if(job===next)job=null;
+        if(!job)page.cleanup();
+      });
+      return next.promise;
+    },
+    release(){
+      const old=job;job=null;
+      old?.paint?.cancel();
+      if(bitmap)bitmap.width=0;
+      bitmap=null;error=null;
+    },
+    draw(ctx,ratio){
+      if(!bitmap)throw Error('PDF page is not ready');
+      ctx.drawImage(bitmap,0,0,position.width*ratio,position.height*ratio);
+    }
+  };
+}
+
+// Inspect page boxes for the complete registered mapping, but only wait
+// for the viewport window to be rasterized. The PDF stays open for scroll.
+export async function pdfViews(frame,dimensions,current,signal,windowRange){
   const {bytes,registered}=await frame.getPdf();
   if(!current())return;
   const task=await openPdf(bytes);
-  let paint;
-  const abort=()=>{paint?.cancel();};
-  signal.addEventListener('abort',abort);
+  const views=[];
+  let retained=false,closed=false;
+  const close=()=>{
+    if(closed)return;
+    closed=true;
+    for(const view of views)view.release();
+    void task.destroy().catch(()=>{});
+  };
+  signal.addEventListener('abort',close);
   try{
     if(!current())return;
     const doc=await task.promise;
     if(!doc.numPages)throw Error('PDF contains no pages');
-    const views=[];
     let mapped=registered&&frame.pages.size===doc.numPages&&frame.layout.pages_total===doc.numPages;
-    // Share the editor's 64 MP budget across all backing sheets.
     const density=Math.min(3,Math.sqrt(64000000/(doc.numPages*W*H)));
     for(let number=1;number<=doc.numPages;number++){
-      if(!current())return;
       const page=await doc.getPage(number);
       if(!current())return;
       const size=page.getViewport({scale:1});
       const box={page_width:size.width*SP_PER_BP,page_height:size.height*SP_PER_BP,lines:[]};
       mapped&&=matches(page,box,frame.pages.get(number)?.dl);
-      const position=dimensions(box,number-1);
-      const width=Math.max(1,Math.floor(position.width*density));
-      const height=Math.max(1,Math.floor(position.height*density));
-      const bitmap=pdfBuffer(width,height);
-      paint=page.render({canvasContext:bitmap.getContext('2d',{willReadFrequently:true}),viewport:size,
-        transform:[width/size.width,0,0,height/size.height,0,0],intent:'print',annotationMode:0});
-      await paint.promise;
-      paint=null;
-      page.cleanup();
-      views.push({...position,dl:box,draw(ctx,ratio){
-        ctx.drawImage(bitmap,0,0,position.width*ratio,position.height*ratio);
-      }});
+      const view=rasterPage(page,dimensions(box,number-1),size,density);
+      view.dl=box;
+      views.push(view);
     }
-    if(!current())return;
     if(mapped)for(const [i,view] of views.entries())view.dl=frame.pages.get(i+1).dl;
-    return {views,mapped};
+    const {start,end}=windowRange(doc.numPages);
+    await Promise.all(views.slice(start,end+1).map(view=>view.load()));
+    if(!current()||closed)return;
+    // A formula or pointer gesture can pin the displayed revision after
+    // its successor is computed. Retire that PDF only after the swap.
+    let mounted=false,retired=false;
+    const cache={
+      mount(){mounted=true;},
+      unmount(){mounted=false;if(retired)close();},
+      retire(){retired=true;if(!mounted)close();}
+    };
+    for(const view of views)view.cache=cache;
+    retained=true;
+    return {views,mapped,close,retire:cache.retire};
   }finally{
-    signal.removeEventListener('abort',abort);
-    await task.destroy();
+    signal.removeEventListener('abort',close);
+    if(!retained)close();
   }
 }

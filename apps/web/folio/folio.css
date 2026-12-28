@@ -200,3 +200,5 @@ body.desktop.embedded #message{bottom:12px}
 
 #table-tools [data-action=resizeColumn]{cursor:col-resize;touch-action:none}
 .column-guide{position:fixed;pointer-events:none;z-index:9;width:2px;background:var(--focus)}
+
+.loading-sheet{position:absolute;display:grid;place-items:center;background:var(--paper);color:#58636e;pointer-events:none;z-index:4}

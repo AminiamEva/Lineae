@@ -223,7 +223,7 @@ function placeBox(frame,doc,full,resources){
   return result;
 }
 
-export function createNativeLayout(project){
+export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math.min(1,pages-1)})){
   let store,full,recent,session,pending,closed=false,prepared=new WeakSet();
   // PDF fallback is document-wide. A registered, exact page may still
   // support the native paragraph protocol. Prepare only resident pages.
@@ -280,58 +280,65 @@ export function createNativeLayout(project){
     if(usePdf){
       const controller=pending=new AbortController();
       const wanted=()=>!controller.signal.aborted&&current();
-      try{pdf=await pdfViews(frame,dimensions,wanted,controller.signal);}
+      try{pdf=await pdfViews(frame,dimensions,wanted,controller.signal,windowRange);}
       catch(error){if(wanted())throw error;}
       finally{if(pending===controller)pending=null;}
-      if(!pdf||!wanted())return;
+      if(!pdf||!wanted()){pdf?.close();return;}
     }
-    const views=pdf?.views??Array.from({length:pages.size},(_,index)=>{
-      const dl=pages.get(index+1).dl,rows=changes&&changes.get(index+1);
-      if(!rows&&full?.store===resources&&(!full.pdfBacked||overPdf)&&full.views[index]?.dl===dl)return full.views[index];
-      const position=dimensions(dl,index);
-      return {...position,dl,draw(ctx,ratio){
-        const k=CSS_PER_SP*position.scale*ratio;
-        const painter=new Painter(ctx,[k,0,0,k,0,0],resources.fonts,resources.images);
-        painter.draw(dl,dl.other??[]);
-        for(const [i,line] of dl.lines.entries()){
-          const replacement=rows?.get(i);
-          if(replacement)painter.draw(event.dl,replacement.line.items,replacement.dx,replacement.dy);
-          else painter.draw(dl,line.items);
-        }
-      }};
-    });
-    if(pdf?.mapped)for(const [i,view] of views.entries()){
-      if(pages.get(i+1).exact!==true)continue;
-      view.prefetch=()=>{void prepare(view.dl,resources).catch(()=>{});};
-    }
-    const geometry=pdf?(pdf.mapped?pdfGeometry(frame):null):frame;
-    let lines=geometry?nativeRows({...geometry,doc,replacements:changes}).map(row=>projectRow(row,views[row.page-1])):[];
-    if(!pdf){
-      for(const line of lines)emptyStop(line,views[line.page-1],source,doc);
-      trailingStops(lines,views,fontSize);
-    }
-    if(warm){
-      if(!lines.length)return;
-      const rest=unchanged(full,source,doc,new Set(lines.map(l=>l.part)));
-      if(!rest)return;
-      lines=rest.concat(lines).sort((a,b)=>a.from-b.from);
-    }
-    if(!current())return;
-    recent=assemble(source,doc,lines,views,warm?'paragraph':'converged',revision,fontSize);
-    recent.pdfBacked=!!pdf||overPdf;
-    recent.registered=!!pdf?.mapped;
-    recent.targets=geometry?sourceTargets(overPdf?pdfGeometry(geometry):geometry,doc,views,lines):[];
-    recent.version=layout.versions.layout_version;
-    recent.session=frame.sessionId;
-    if(!warm){
-      if(full&&full.store!==resources)full.store.close();
-      recent.store=resources;
-      full=recent;
-    }
-    return recent;
+    let installed=false;
+    try{
+      const views=pdf?.views??Array.from({length:pages.size},(_,index)=>{
+        const dl=pages.get(index+1).dl,rows=changes&&changes.get(index+1);
+        if(!rows&&full?.store===resources&&(!full.pdfBacked||overPdf)&&full.views[index]?.dl===dl)return full.views[index];
+        const position=dimensions(dl,index);
+        return {...position,dl,draw(ctx,ratio){
+          const k=CSS_PER_SP*position.scale*ratio;
+          const painter=new Painter(ctx,[k,0,0,k,0,0],resources.fonts,resources.images);
+          painter.draw(dl,dl.other??[]);
+          for(const [i,line] of dl.lines.entries()){
+            const replacement=rows?.get(i);
+            if(replacement)painter.draw(event.dl,replacement.line.items,replacement.dx,replacement.dy);
+            else painter.draw(dl,line.items);
+          }
+        }};
+      });
+      if(overPdf)for(const view of views)view.cache=full.views[0].cache;
+      if(pdf?.mapped)for(const [i,view] of views.entries()){
+        if(pages.get(i+1).exact!==true)continue;
+        view.prefetch=()=>{void prepare(view.dl,resources).catch(()=>{});};
+      }
+      const geometry=pdf?(pdf.mapped?pdfGeometry(frame):null):frame;
+      let lines=geometry?nativeRows({...geometry,doc,replacements:changes}).map(row=>projectRow(row,views[row.page-1])):[];
+      if(!pdf){
+        for(const line of lines)emptyStop(line,views[line.page-1],source,doc);
+        trailingStops(lines,views,fontSize);
+      }
+      if(warm){
+        if(!lines.length)return;
+        const rest=unchanged(full,source,doc,new Set(lines.map(l=>l.part)));
+        if(!rest)return;
+        lines=rest.concat(lines).sort((a,b)=>a.from-b.from);
+      }
+      if(!current())return;
+      recent=assemble(source,doc,lines,views,warm?'paragraph':'converged',revision,fontSize);
+      recent.pdfBacked=!!pdf||overPdf;
+      recent.registered=!!pdf?.mapped;
+      recent.targets=geometry?sourceTargets(overPdf?pdfGeometry(geometry):geometry,doc,views,lines):[];
+      recent.version=layout.versions.layout_version;
+      recent.session=frame.sessionId;
+      if(!warm){
+        if(full&&full.store!==resources)full.store.close();
+        full?.pdf?.retire();
+        recent.pdf=pdf;
+        recent.store=resources;
+        full=recent;
+      }
+      installed=true;
+      return recent;
+    }finally{if(!installed)pdf?.close();}
   }
   return {accept,get recent(){return recent;},close(){
-    closed=true;pending?.abort();store?.close();if(full?.store!==store)full?.store.close();
+    closed=true;pending?.abort();full?.pdf?.close();store?.close();if(full?.store!==store)full?.store.close();
   }};
 }
 

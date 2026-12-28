@@ -175,7 +175,7 @@ function disconnect(){
 function connect(){
   disconnect();
   if(!runtime||!requested)return;
-  const own={ink:createNativeLayout(project)};
+  const own={ink:createNativeLayout(project,pages.windowRange)};
   function failed(reason){
     if(native!==own)return;
     own.error=String(reason?.message??reason);
@@ -1037,6 +1037,7 @@ stack.addEventListener('pointermove',e=>{
 function pick(e){
   if(layout.held)return null;
   const p=pages.point(e);
+  if(layout.views?.[Math.floor(p.y/PITCH)]?.ready===false)return null;
   return nativeHit(layout,p.x,p.y);
 }
 const context=installContext({stack,paper,pages,pick,resizeColumn,select,action,t,erase,formulas,focusPaper,message,
