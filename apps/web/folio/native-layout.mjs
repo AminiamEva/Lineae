@@ -9,7 +9,7 @@ import {pdfViews} from './native-pdf.mjs';
 import {fields} from './model.mjs';
 import {W,H,PITCH,paragraphInset,paragraphMetrics} from './layout.mjs';
 
-import {editableRow} from './eligible-row.mjs';
+import {editableRow,canPatchPdf} from './eligible-row.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 
 function projectRow(row,view){
@@ -225,14 +225,29 @@ function placeBox(frame,doc,full,resources){
 
 export function createNativeLayout(project){
   let store,full,recent,session,pending,closed=false,prepared=new WeakSet();
+  // PDF fallback is document-wide. A registered, exact page may still
+  // support the native paragraph protocol. Prepare only resident pages.
+  const preparing=new WeakMap();
+  function prepare(dl,resources){
+    if(prepared.has(dl))return Promise.resolve();
+    if(preparing.has(dl))return preparing.get(dl);
+    const valid=()=>!closed&&store===resources;
+    const work=resources.prepare(dl,valid).then(()=>{
+      if(valid())prepared.add(dl);
+    }).finally(()=>preparing.delete(dl));
+    preparing.set(dl,work);
+    return work;
+  }
   async function accept(frame,m,fontSize){
     const {event,pages,source,revision,layout,isCurrent}=frame;
     const warm=event.event==='ParagraphUpdate';
     const current=()=>!closed&&isCurrent()&&source===m.source&&revision===m.revision;
     if(!current())return;
     const doc=m.doc;
-    if(warm&&(!full||full.pdfBacked||full.version!==layout.versions.layout_version||full.session!==frame.sessionId))return;
+    if(warm&&(!full||full.version!==layout.versions.layout_version||full.session!==frame.sessionId))return;
     const changes=warm?warmRows(event,layout,pages,editableRow):null;
+    const overPdf=warm&&full.pdfBacked;
+    if(overPdf&&!canPatchPdf(full,pages,changes))return;
     pending?.abort();
     // Inserting an asset can restage the project in another host session.
     // Dispose the previous textures only once its last visible page retires.
@@ -248,16 +263,16 @@ export function createNativeLayout(project){
       pages.size!==layout.pages_total||[...pages.values()].some(p=>p.exact===false));
     if(!usePdf){
       const lists=warm?[event.dl]:[...pages.values()].map(page=>page.dl);
+      if(overPdf)for(const number of changes.keys())lists.push(pages.get(number).dl);
       for(const dl of lists){
         if(prepared.has(dl))continue;
-        try{await resources.prepare(dl,current);}
+        try{await prepare(dl,resources);}
         catch{
           if(warm||!current())return;
           usePdf=true;
           break;
         }
         if(!current())return;
-        prepared.add(dl);
       }
     }
     if(warm&&!changes)return placeBox(frame,doc,full,resources);
@@ -272,7 +287,7 @@ export function createNativeLayout(project){
     }
     const views=pdf?.views??Array.from({length:pages.size},(_,index)=>{
       const dl=pages.get(index+1).dl,rows=changes&&changes.get(index+1);
-      if(!rows&&full?.store===resources&&!full.pdfBacked&&full.views[index]?.dl===dl)return full.views[index];
+      if(!rows&&full?.store===resources&&(!full.pdfBacked||overPdf)&&full.views[index]?.dl===dl)return full.views[index];
       const position=dimensions(dl,index);
       return {...position,dl,draw(ctx,ratio){
         const k=CSS_PER_SP*position.scale*ratio;
@@ -285,6 +300,10 @@ export function createNativeLayout(project){
         }
       }};
     });
+    if(pdf?.mapped)for(const [i,view] of views.entries()){
+      if(pages.get(i+1).exact!==true)continue;
+      view.prefetch=()=>{void prepare(view.dl,resources).catch(()=>{});};
+    }
     const geometry=pdf?(pdf.mapped?pdfGeometry(frame):null):frame;
     let lines=geometry?nativeRows({...geometry,doc,replacements:changes}).map(row=>projectRow(row,views[row.page-1])):[];
     if(!pdf){
@@ -299,8 +318,9 @@ export function createNativeLayout(project){
     }
     if(!current())return;
     recent=assemble(source,doc,lines,views,warm?'paragraph':'converged',revision,fontSize);
-    recent.pdfBacked=!!pdf;
-    recent.targets=geometry?sourceTargets(geometry,doc,views,lines):[];
+    recent.pdfBacked=!!pdf||overPdf;
+    recent.registered=!!pdf?.mapped;
+    recent.targets=geometry?sourceTargets(overPdf?pdfGeometry(geometry):geometry,doc,views,lines):[];
     recent.version=layout.versions.layout_version;
     recent.session=frame.sessionId;
     if(!warm){

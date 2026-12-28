@@ -19,6 +19,7 @@ export function nativeInk(canvas,overlay,sheet,ratio,state,prior){
       view.draw(base,ratio);
     }finally{base.restore();}
     canvas.native={view,bitmap:canvas,ratio};
+    view.prefetch?.();
   }else if(prior&&a===b&&prior.selection.anchor===prior.selection.head&&
     !active&&!prior.active&&prior.marks===marks&&prior.layout.field===layout.field&&
     prior.layout.echo===layout.echo&&prior.layout.band===layout.band&&

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {editableRow} from '../apps/web/folio/eligible-row.mjs';
+import {editableRow,canPatchPdf} from '../apps/web/folio/eligible-row.mjs';
 import {parse} from '../apps/web/folio/parse.mjs';
 import {nativeRows} from '../apps/web/folio/native-rows.mjs';
 import {warmRows} from '../apps/web/src/typesetting/rtex/warm-rows.mjs';
@@ -370,4 +370,16 @@ test('numeric arraystretch leaves the four table cells addressable beside a capt
   const rows=nativeRows({source,spans:[span(source,0)],
     layout:update([page(1,...lines)],location(0,fragment(1,1,...lines)))});
   assert.deepEqual(rows.map(text),['a','b','c','d']);
+});
+
+test('a registered PDF can keep a diagram while replacing a separate exact native page',()=>{
+  const views=[{dl:{}},{dl:{}}],full={registered:true,views};
+  const pages=new Map([[1,{exact:false,dl:views[0].dl}],[2,{exact:true,dl:views[1].dl}]]);
+  const changes=new Map([[2,new Map()]]);
+  assert.ok(canPatchPdf(full,pages,changes));
+  assert.ok(!canPatchPdf(full,pages,null));
+  assert.ok(!canPatchPdf({...full,registered:false},pages,changes));
+  assert.ok(!canPatchPdf(full,pages,new Map([[1,new Map()]])));
+  pages.get(2).dl={};
+  assert.ok(!canPatchPdf(full,pages,changes));
 });

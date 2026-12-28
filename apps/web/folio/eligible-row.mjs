@@ -12,3 +12,13 @@ export function editableRow(items){
   }
   return depth===0;
 }
+
+// The PDF is just a fallback for the document. Only redraw a page from
+// records when the original page is exact and still registered to the
+// current display list. The rest keep their original PDF views.
+export function canPatchPdf(full,pages,changes){
+  if(!full.registered||!changes?.size||full.views.length!==pages.size)return false;
+  if(full.views.some((view,i)=>view.dl!==pages.get(i+1)?.dl))return false;
+  for(const n of changes.keys())if(pages.get(n)?.exact!==true)return false;
+  return true;
+}
