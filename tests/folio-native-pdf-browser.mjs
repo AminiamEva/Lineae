@@ -39,6 +39,8 @@ try{
   const first=await snapshot(source);
   const clean=[...await host.exportPdf(first.revision)];
   const second=await snapshot(edited);
+  const later=source.replace("Another","XAnother");
+  const third=await snapshot(later);
   await host.close();
   browser=await chromium.launch();
   const page=await browser.newPage({viewport:{width:1100,height:850}});
@@ -46,7 +48,7 @@ try{
   page.on('pageerror',err=>errors.push(err.message));
   await page.route(url+'fixture',route=>route.fulfill({contentType:'text/html',body:'<body style="margin:0"></body>'}));
   await page.goto(url+'fixture');
-  async function open(mode){
+  async function open(mode,lastPage=false){
     await page.evaluate(async({source,edited,mode,first,second,clean})=>{
       await window.client?.close();
       const el=document.createElement('iframe');
@@ -100,7 +102,7 @@ try{
       };
       el.src='/folio/index.html?inspect';
       document.body.replaceChildren(el);
-    },{mode,source,edited,first,second,clean});
+    },{mode,source,edited:lastPage?later:edited,first,second:lastPage?third:second,clean});
     await page.waitForFunction(()=>document.querySelector('iframe').contentWindow.folio);
     const frame=page.frames().find(f=>f.url().endsWith('index.html?inspect'));
     await frame.waitForFunction(()=>folio.layout.pdfBacked||/error|empty object/i.test(document.getElementById('typesetter').textContent));
@@ -147,14 +149,34 @@ try{
   assert.equal(await frame.evaluate(()=>folio.model.selection.head),offset);
   await page.keyboard.insertText('X');
   await page.waitForFunction(()=>window.delayed);
+  await frame.waitForFunction(()=>document.querySelector('.rendering-sheet')&&document.querySelector('textarea[readonly]'),null,{timeout:4000});
+  await page.keyboard.insertText('blocked');
   assert.equal(await page.evaluate(()=>saved),edited);
   await page.keyboard.press('Control+z');
   await frame.waitForFunction(()=>folio.layout.pdfBacked&&folio.layout.revision===2);
   assert.equal(await page.evaluate(()=>saved),source);
+  assert.equal(await frame.locator('.rendering-sheet').count(),0);
   await page.evaluate(()=>delayed());
   await frame.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   assert.equal(await frame.evaluate(()=>folio.layout.revision),2);
   assert.equal(await frame.evaluate(()=>folio.layout.source),source);
+  const {frame:multi}=await open('registered',true);
+  const other=await multi.evaluate(pos=>{
+    const cell=folio.layout.lines.flatMap(l=>l.cells).find(c=>c.from===pos);
+    document.querySelector('#paper').scrollTop=cell.y*folio.scale-240;
+    const rect=document.querySelector('#stack').getBoundingClientRect();
+    return [rect.x+(cell.x+1)*folio.scale,rect.y+(cell.y+cell.height/2)*folio.scale];
+  },source.indexOf('Another'));
+  await page.mouse.click(...other);
+  await page.keyboard.insertText('X');
+  await multi.waitForFunction(()=>folio.layout.lockedFrom===2,null,{timeout:4000});
+  assert.equal(await page.evaluate(()=>saved),later);
+  await multi.evaluate(()=>{document.querySelector('#paper').scrollTop=0;});
+  await page.mouse.click(...point);
+  assert.equal(await multi.evaluate(()=>folio.model.selection.head),offset);
+  assert.equal(await multi.locator('#input').evaluate(input=>input.readOnly),false);
+  await page.evaluate(()=>delayed());
+  await multi.waitForFunction(()=>folio.layout.pdfBacked&&folio.layout.revision===1);
   const {frame:lost}=await open('lost');
   await page.mouse.click(...point);
   await page.keyboard.insertText('X');

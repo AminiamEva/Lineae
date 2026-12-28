@@ -74,7 +74,7 @@ export function nativeInk(canvas,overlay,sheet,ratio,state,prior){
     if(w)ctx.drawImage(strip??canvas,strip?0:sx,strip?0:sy,w*ratio,row.height*ratio,
       right+shift,row.y,w,row.height);
   }
-  if(!layout.held&&(marks||a!==b||active)){
+  if((!layout.held||layout.lockedFrom)&&(marks||a!==b||active)){
     for(const line of layout.lines){
       if(line.page!==sheet+1||line.local)continue;
       for(const c of line.cells){

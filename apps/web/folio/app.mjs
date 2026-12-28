@@ -1,4 +1,4 @@
-import {pendingInk} from './pending-ink.mjs';
+import {pendingInk,verifiedPrefix,renderingDeadline} from './pending-ink.mjs';
 import {dragPreview} from './image-drag.mjs';
 import {createNativeSession} from './native-session.mjs';
 import {createNativeLayout,echo,blockDraft,reserveField} from './native-layout.mjs';
@@ -167,7 +167,25 @@ function reportLayout(){
     paper.removeAttribute('aria-busy');
   }
 }
+function locked(){
+  if(!layout?.lockedFrom)return false;
+  const [a,b]=bounds(m.selection);
+  return !layout.lines.some(l=>l.from<=a&&b<=l.to);
+}
+function blockPending(snapshot){
+  if(layout?.held!==snapshot.held||layout.revision!==snapshot.revision||!native)return;
+  // Never interrupt a running IME transaction. Its confirmation creates
+  // a new revision, cancellation resumes the pending state.
+  if(composing||math)return;
+  layout={...layout,lockedFrom:layout.firstPending,
+    notice:native.error?t('Layout unavailable · Edit source','排版失败，请编辑源码'):t('Rendering…','正在排版…'),
+    lines:verifiedPrefix(layout),objects:[]};
+  paint();
+}
+const deadline=renderingDeadline(blockPending);
 function disconnect(){
+  deadline.clear();
+  input.readOnly=false;
   if(!native)return;
   const old=native;native=null;
   old.ink.close();return old.session.close().catch(()=>{});
@@ -180,6 +198,7 @@ function connect(){
     if(native!==own)return;
     own.error=String(reason?.message??reason);
     message(own.error.slice(0,196));reportLayout();
+    if(layout?.held)blockPending(layout);
   }
   async function received(frame){
     if(own!==native)return;
@@ -275,7 +294,11 @@ function render(reveal=false){
     native.revision=m.revision;native.error=null;native.incomplete=false;
     void native.session.update({source:m.source,revision:m.revision,mainFile:project.path??'main.tex',assets:project.assets});
   }
+  const prior=layout;
   layout=compose(m);
+  if(prior?.lockedFrom&&layout.held&&prior.held===layout.held&&prior.revision===layout.revision)
+    layout=prior;
+  deadline.watch(layout);
   context.refresh(layout);
   if(math&&active&&layout.views&&!layout.band){
     const dim=formulas.measure(active,m.source.slice(active.bodyFrom,active.bodyTo),layout.fontSize);
@@ -294,6 +317,7 @@ function paint(reveal=false){
   // A complete PDF can replace editable ink without providing a caret at
   // the old selection. Leave CodeMirror and history intact, and require a
   // new paper hit before the hidden textarea or ribbon can write there.
+  input.readOnly=locked();
   input.disabled=!!layout.pdfBacked&&!math&&pos?.pos!==head;
   if(input.disabled){
     sourceOnly=true;active=null;wordArmed=false;pending=[];
@@ -325,7 +349,7 @@ function paint(reveal=false){
   dirty=m.source!==project.source;
   document.title=(dirty?'• ':'')+project.name+' · Lineae';
   reportLayout();
-  pages.paint({layout,source:m.source,selection:m.selection,active,math,affinity,marks},reveal);
+  pages.paint({layout,source:m.source,selection:m.selection,active,math,affinity,marks},reveal&&!input.readOnly);
   linked.update();
 }
 function select(selection,focus=true,scroll=true){
@@ -341,6 +365,7 @@ function select(selection,focus=true,scroll=true){
   if(refocus)focusPaper();
 }
 function transact(change,group='',focus=true){
+  if(locked())return;
   if(!change){protectedText();return;}
   if(!change.edits){select(change.next,focus);return;}
   // An empty document has a synthetic caret just before the terminator.
@@ -567,6 +592,7 @@ function action(key,value){
     if(!embedded)refresh=controls(action,t);
     paint();return;
   }
+  if(locked()&&key!=='find')return;
   if(key==='settings')return settings();
   if(key==='furniture')return editFurniture({m,t,transact,focusPaper,protectedText});
   if(document.body.dataset.view==='source')mode('split');
@@ -761,6 +787,7 @@ input.addEventListener('selectionchange',updateComposition);
 input.addEventListener('compositionend',e=>{
   input.classList.remove('preedit');
   const valid=ownsComposition();
+  if(composing?.nativeInput)deadline.clear();
   composition=null;composing=false;input.value='';
   if(valid&&e.data)type(e.data,'');
   else render();
@@ -826,6 +853,7 @@ input.onbeforeinput=e=>{
 };
 input.addEventListener('blur',()=>{editPrefix=false;});
 input.onkeydown=e=>{
+  if(locked())return;
   if(composing||e.isComposing||e.keyCode===229||e.defaultPrevented||formulas.paletteOpen)return;
   const mod=e.ctrlKey||e.metaKey,key=e.key;
   const [a,b]=bounds(m.selection);
@@ -1035,8 +1063,8 @@ stack.addEventListener('pointermove',e=>{
   details.style.top=(e.clientY+details.offsetHeight+26<innerHeight?e.clientY+20:e.clientY-details.offsetHeight-12)+'px';
 });
 function pick(e){
-  if(layout.held)return null;
   const p=pages.point(e);
+  if(layout.held&&(!layout.lockedFrom||Math.floor(p.y/PITCH)+1>=layout.lockedFrom))return null;
   if(layout.views?.[Math.floor(p.y/PITCH)]?.ready===false)return null;
   return nativeHit(layout,p.x,p.y);
 }
@@ -1072,7 +1100,7 @@ stack.addEventListener('pointerdown',e=>{
   if(c)select({anchor:c.from,head:c.to});
 },true);
 stack.onpointerdown=e=>{
-  if(layout.held){e.preventDefault();return;}
+  if(layout.held&&(!layout.lockedFrom||Math.floor(pages.point(e).y/PITCH)+1>=layout.lockedFrom)){e.preventDefault();return;}
   if(e.button!==0||e.target.closest('button,math-field,textarea'))return;
   // Committing the previous formula can reflow the row under the pointer.
   const target=math&&!e.altKey&&!e.shiftKey&&pick(e)?.cell?.atom;

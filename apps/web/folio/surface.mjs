@@ -162,6 +162,7 @@ export function surface(formulas,metrics,embedded=false){
     return {start:Math.max(0,first-1),end:Math.min(count-1,Math.max(first,bottom)+1)};
   }
   function release(canvas){
+    showRendering(canvas,null,null);
     canvas.request=null;
     canvas.resident?.release?.();
     canvas.resident=null;
@@ -185,6 +186,18 @@ export function surface(formulas,metrics,embedded=false){
     };
     request.then(finish,finish);
   }
+  function showRendering(canvas,page,text){
+    if(!text){
+      canvas.cover?.remove();canvas.cover=null;
+      return;
+    }
+    const cover=canvas.cover??=document.createElement('div');
+    cover.className='rendering-sheet';
+    cover.textContent=text;
+    cover.setAttribute('role','status');
+    box(cover,page.left,page.top,page.width,page.height);
+    if(!cover.isConnected)stack.append(cover);
+  }
   function viewport(){
     if(!last)return;
     const {start,end}=windowRange(last.layout.pages);
@@ -201,6 +214,7 @@ export function surface(formulas,metrics,embedded=false){
         if(canvas.resident?.release||canvas.request)release(canvas);
         canvas.resident=page;
       }
+      showRendering(canvas,page,page&&i+1>=last.layout.lockedFrom&&last.layout.notice);
       if(page?.ready===false){
         pendingPage(canvas,page);
         continue;

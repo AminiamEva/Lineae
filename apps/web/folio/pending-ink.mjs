@@ -25,8 +25,14 @@ function addresses(part,x){
 export function pendingInk(base,model,previous){
   const {source,doc,selection,revision,change}=model;
   const {block,part}=inside(doc,selection.head);
-  const anchor=previous?.held===base?previous.anchor:
-    locate(base,change?.before===base.source?change.edits[0].from:selection.head);
+  const continuing=previous?.held===base;
+  const at=change?.edits[0]?.from??selection.head;
+  const anchor=continuing&&at>=previous.anchor?.line.from?previous.anchor:locate(base,at);
+  // Pagination can propagate to the end, including pages not yet visible.
+  // An edit without a trustworthy source placement invalidates every page.
+  const first=anchor&&at>=anchor.line.from&&
+    (continuing||change?.before===base.source&&at<=anchor.line.to)?anchor.line.page:1;
+  const firstPending=Math.min(first,continuing?previous.firstPending:first);
   const lines=[];
   if(anchor&&part?.runs){
     const {x,line}=anchor;
@@ -36,9 +42,52 @@ export function pendingInk(base,model,previous){
       stops:[{pos:selection.head,x}]};
     lines.push(current);
   }
-  return {source,doc,revision,phase:'pending',held:base,anchor,
+  return {source,doc,revision,phase:'pending',held:base,anchor,firstPending,
     views:base.views,band:base.band,pages:base.pages,width:base.width,fontSize:base.fontSize,
     left:base.left,top:base.top,lines,frames:[],areas:[],rules:[],
     // Only retained for observing which images are on the frozen page.
     objects:base.objects.filter(c=>c.atom.type==='image')};
+}
+
+// A previous page may contain a float authored AFTER the edit. Revalidate
+// each source range instead of assuming page order implies source order.
+// Only offer whole, unchanged prose blocks while rtex is behind.
+export function verifiedPrefix(layout){
+  const {held,firstPending,source,doc}=layout;
+  let prefix=0;
+  while(prefix<source.length&&source[prefix]===held.source[prefix])prefix++;
+  const valid=new Map();
+  const blocks=new Map(doc.blocks.map(b=>[b.from,b]));
+  for(const line of held.lines){
+    const {block}=line;
+    if(valid.has(block))continue;
+    const next=blocks.get(block.from);
+    valid.set(block,block.type==='paragraph'&&next?.type==='paragraph'&&
+      next.to===block.to&&block.to<=prefix?next:null);
+  }
+  for(const line of held.lines){
+    if(line.page>=firstPending||line.cells.some(c=>c.atom))valid.set(line.block,null);
+  }
+  return held.lines.flatMap(line=>{
+    const block=valid.get(line.block);
+    return block?[{...line,part:block,block}]:[];
+  });
+}
+
+export function renderingDeadline(onExpire,clock=globalThis){
+  let timer,tracked;
+  function clear(){
+    clock.clearTimeout(timer);
+    tracked=null;
+  }
+  function watch(layout){
+    if(!layout?.held){clear();return;}
+    if(tracked?.held===layout.held&&tracked.revision===layout.revision)return;
+    clear();
+    tracked=layout;
+    timer=clock.setTimeout(()=>{
+      if(tracked===layout)onExpire(layout);
+    },700);
+  }
+  return {watch,clear};
 }
