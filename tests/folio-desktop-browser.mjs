@@ -116,6 +116,8 @@ try{
   await page.waitForFunction(()=>window.saved?.includes('中文'));
   const saved=await page.evaluate(()=>window.saved);
   assert.equal(saved,edited);
+  assert.equal(await page.locator('.document-status .tex-foot:visible').count(),0,'parked source cursor stays hidden');
+  assert.equal(await surface.locator('#message:visible').count(),0,'the shared status bar owns save confirmation');
   await page.screenshot({path:'test-results/folio-desktop.png'});
   await button.click();
   await page.locator('#folio-workspace').waitFor({state:'detached'});

@@ -901,7 +901,7 @@ body.native-tex-hybrid .document-page .ProseMirror[data-native-ctex][data-native
   border:0; z-index:10; background:var(--lineae-workspace);
 }
 body.folio-desktop .tex-workspace { visibility:hidden; pointer-events:none; }
-body.folio-desktop :is(.tex-problems-dock,.document-status-problems,#native-typeset,.pagination-toggle) { display:none; }
+body.folio-desktop :is(.tex-foot,.tex-problems-dock,.document-status-problems,#native-typeset,.pagination-toggle) { display:none; }
 body.folio-desktop #native-tex-toggle { background:var(--lineae-control); }
 #folio-toggle[aria-pressed=true] { background:var(--lineae-selected); color:var(--lineae-on-selected); }
 #native-tex-preview[data-primary=true] { left:var(--sidebar-width,0px); width:auto; border-left:0; }

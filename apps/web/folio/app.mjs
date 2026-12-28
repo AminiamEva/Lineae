@@ -406,7 +406,8 @@ async function save(zip,as=false){
       if(result){
         $('name').value=project.name=result.name;
         if(m.source===current)project.source=current;
-        paint();message(t('Saved','已保存'));
+        paint();
+        if(!embedded)message(t('Saved','已保存'));
       }
       return;
     }
