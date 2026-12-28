@@ -30,6 +30,9 @@ try{
     assert.match(parts[0],/^folio-rtex-[a-zA-Z0-9]+$/);
     assert.deepEqual(parts.slice(1),['build','bg','layout-'+version+'.pdf']);
     const bytes=await readFile(path);
+    assert.deepEqual(await host.layoutPdf(revision,version),bytes);
+    await assert.rejects(host.layoutPdf(revision,version+1),{code:'pdf_missing'});
+    await assert.rejects(host.layoutPdf(revision+1,version),{code:'pdf_missing'});
     for(const entry of layouts){
       delete entry.pdf_fallback;
       entry.pdf_fallback_registered=true;

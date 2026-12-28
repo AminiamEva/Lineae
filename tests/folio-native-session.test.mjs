@@ -407,3 +407,16 @@ test('only a successful registered opening pass primes fonts without publishing 
   assert.deepEqual(f.calls.at(-1).args,{sessionId:'one',key:'known'});
   await f.session.close();
 });
+
+test('the local launcher exposes versioned layout PDF bytes without exposing build paths',async()=>{
+  const result=layout(1,7,{pdf_fallback:'private/build/bg/layout-7.pdf'});
+  const bridge=nativeHostInvoke({
+    open:async source=>({source,revision:1,spans:[],events:[result]}),
+    layoutPdf:(rev,version)=>[rev,version],
+  });
+  await bridge('native_tex_open',{source:'text',mainFile:'main.tex'});
+  const [event]=await bridge('native_tex_poll',{});
+  assert.equal(event.pdf_fallback,undefined);
+  assert.equal(event.pdf_fallback_registered,true);
+  assert.deepEqual(await bridge('native_tex_pdf',{sourceRevision:1,layoutVersion:7}),[1,7]);
+});

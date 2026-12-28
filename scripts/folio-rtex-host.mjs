@@ -5,7 +5,7 @@ import {spawn,execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {createInterface} from 'node:readline';
 import {existsSync,statSync} from 'node:fs';
-import {mkdir,mkdtemp,readFile,stat,writeFile,rm} from 'node:fs/promises';
+import {mkdir,mkdtemp,readFile,realpath,stat,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {dirname,resolve,join,isAbsolute,basename,delimiter} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -163,7 +163,7 @@ export async function startRtex({source,files=[],mainFile='main.tex',cwd=tmpdir(
       '--eligibility','allowlist','--compile-timeout-ms','30000','--pass-timeout-ms','60000'],
       {env,cwd:root,windowsHide:true,stdio:['pipe','pipe','pipe']});
     let tail='',fault,pending,waiting,notify,revision,last,serial=Promise.resolve();
-    let layout,diagnostics,exported;
+    let layout,diagnostics,exported,capture;
     const events=[];
     exited=new Promise(resolve=>proc.once('close',resolve));
     function fail(err){
@@ -192,6 +192,15 @@ export async function startRtex({source,files=[],mainFile='main.tex',cwd=tmpdir(
           else pending.reject(Error(pending.cmd+': '+line.slice(0,800)));
           pending=null;
           return;
+        }
+        if(msg.event==='LayoutUpdate'){
+          const v=msg.versions;
+          capture=null;
+          if(msg.compile?.state==='Ok'&&Number.isSafeInteger(v?.layout_version)&&
+             v.layout_version>=0&&typeof msg.pdf_fallback==='string'){
+            const path=join(build,'bg','layout-'+v.layout_version+'.pdf');
+            if(resolve(msg.pdf_fallback)===path)capture={...v,path};
+          }
         }
         resources.register(msg.dl);
         for(const page of msg.pages_changed??[])resources.register(page.dl);
@@ -269,6 +278,19 @@ export async function startRtex({source,files=[],mainFile='main.tex',cwd=tmpdir(
     // Events accumulated through ACK appear in result.events exactly once.
     // Later packets go directly to onEvent, until the next edit takes over.
     function edit(next,{onEvent}={}){return apply(next,true,onEvent);}
+    async function layoutPdf(expected,version){
+      const saved=capture;
+      const valid=()=>!stopped&&saved&&saved===capture&&revision===expected&&
+        saved.source_revision===expected&&saved.layout_version===version;
+      if(!valid())throw Object.assign(Error('Expired layout PDF'),{code:'pdf_missing'});
+      const canonical=await realpath(saved.path);
+      if(canonical!==join(await realpath(root),'build','bg','layout-'+version+'.pdf'))
+        throw Object.assign(Error('Invalid layout PDF path'),{code:'permission_denied'});
+      const pdf=await bytes(canonical,64*mib);
+      if(!valid())throw Object.assign(Error('Layout changed'),{code:'revision_mismatch'});
+      if(pdf.toString('ascii',0,5)!=='%PDF-')throw Error('Invalid layout PDF');
+      return pdf;
+    }
     function exportPdf(expected){
       return enqueue('export_pdf',async()=>{
         if(expected!=null&&expected!==revision)
@@ -286,6 +308,6 @@ export async function startRtex({source,files=[],mainFile='main.tex',cwd=tmpdir(
         return pdf;
       });
     }
-    return {update,open:edit,edit,exportPdf,close,getFont:resources.getFont,getTypeOneFont:resources.getTypeOneFont};
+    return {update,open:edit,edit,exportPdf,layoutPdf,close,getFont:resources.getFont,getTypeOneFont:resources.getTypeOneFont};
   }catch(err){await close();throw err;}
 }

@@ -14,6 +14,10 @@ export function nativeHostInvoke(host,push){
   let events=[],main,live=false,closed=false;
   const enqueue=event=>{
     if(closed)return;
+    if(event.event==='LayoutUpdate'&&event.pdf_fallback){
+      const {pdf_fallback,...data}=event;
+      event=host.layoutPdf?{...data,pdf_fallback_registered:true}:{...data,pdf_fallback:true};
+    }
     if(live)push({sessionId:id,event});
     else events.push(event);
   };
@@ -40,7 +44,9 @@ export function nativeHostInvoke(host,push){
         return events.splice(0);
       case 'native_tex_font':return host.getFont(args.key);
       case 'native_tex_type_one_font':return host.getTypeOneFont(args.key);
-      case 'native_tex_pdf':throw problem('pdf_unavailable','Local exports have no registered layout.');
+      case 'native_tex_pdf':
+        if(!host.layoutPdf)throw problem('pdf_unavailable','No registered layout.');
+        return host.layoutPdf(args.sourceRevision,args.layoutVersion);
       case 'native_tex_render_pdf':return host.exportPdf(args.sourceRevision);
       case 'native_tex_close':
         if(!closed){closed=true;events=[];return host.close();}

@@ -79,7 +79,8 @@ async function retainDownload(download,folder){
 export async function launchFolio({headless=false,inspect=false,trust,
   downloadsDirectory=headless?null:join(homedir(),'Downloads','Lineae')}={}){
   if(trust!=null&&typeof trust!=='function')throw TypeError('Expected a document trust callback.');
-  const {entry,chromium}=checkFolioRuntime({headless});
+  const {chromium}=checkFolioRuntime({headless});
+  const entry=new URL('https://folio.invalid/folio/index.html');
   if(inspect)entry.search='?inspect';
   const browser=await chromium.launch({headless});
   let page,active,generation=0,closing;
@@ -198,6 +199,21 @@ export async function launchFolio({headless=false,inspect=false,trust,
     },entry.href);
     page.once('close',close);
     browser.once('disconnected',close);
+    // Module workers cannot import the PDF renderer from file URLs.
+    // Keep Chromium offline. Only serve packaged assets through the pipe.
+    await page.context().route('**/*',route=>{
+      const url=new URL(route.request().url());
+      const app=/^\/folio\/(?:index\.html|folio\.js|(?:folio|formula|fonts|focus|find)\.css)$/;
+      const brand=/^\/assets\/brand\/(?:lineae-icon\.svg|theme\.css)$/;
+      const pdf=/^\/vendor\/pdfjs\/(?:legacy\/build|cmaps|standard_fonts)\/[a-zA-Z0-9_.-]+$/;
+      if(url.origin!==entry.origin||!(
+        app.test(url.pathname)||brand.test(url.pathname)||pdf.test(url.pathname)||
+        url.pathname==='/vendor/mathlive/mathlive.min.js'))return route.abort();
+      const path=fileURLToPath(new URL('../apps/web'+url.pathname,import.meta.url));
+      if(!statSync(path,{throwIfNoEntry:false})?.isFile())return route.abort();
+      const mime=path.endsWith('.mjs')?{contentType:'text/javascript'}:{};
+      return route.fulfill({path,...mime});
+    });
     await page.goto(entry.href);
     return {page,browser,close};
   }catch(error){

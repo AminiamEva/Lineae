@@ -160,6 +160,8 @@ async function nativeArchive(html,entries){
       else if(item.isDirectory())await tree(child,key);
     }
   }
+  await import('./install-pdfjs.mjs');
+  await tree(web+'vendor/pdfjs');
   for(const name of ['playwright','playwright-core'])await tree('node_modules/'+name);
   await include(resolve(source,'LICENSE'),resources+'/LICENSE');
   await tree(resolve(source,'bin'),resources+'/bin');

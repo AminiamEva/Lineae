@@ -322,7 +322,7 @@ function metrics(field){
 }
 
 export function createFormulas(host,{commit,resize,focus,leave,invalid,selection,preview,promote}){
-  MathfieldElement.fontsDirectory=location.protocol==='file:'?null:new URL('../vendor/mathlive/fonts/',document.baseURI).href;
+  MathfieldElement.fontsDirectory=(location.protocol==='file:'||window.folioNative)?null:new URL('../vendor/mathlive/fonts/',document.baseURI).href;
   MathfieldElement.soundsDirectory=null;
   const entries=new Map();
   const nativePositions=new Map();
