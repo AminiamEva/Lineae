@@ -472,3 +472,28 @@ test('prefetch shares the lookup limit across pages and isolates failed optional
   assert.equal(new Set(started).size,7);
   assert.equal(started.length,7);
 });
+
+test('repeated paragraphs separated by displays bind only to ordered rtex paragraph records',()=>{
+  const source=String.raw`Same
+
+\[x\]
+
+Same
+
+\[y\]
+
+Same`;
+  const rows=['Same','x','Same','y','Same'].map((t,i)=>({
+    ...row(20000+i*30000,t),par:i%2?0:i+10,unit:1,i:1,row:i+1
+  }));
+  const mapped=()=>nativeRows({source,spans:[span(source,1)],
+    layout:update([page(1,...rows)],location(1,fragment(1,1,...rows)))})
+    .filter(l=>l.block.type==='paragraph');
+  const middle=mapped().find(l=>l.from===source.indexOf('Same',1));
+  assert.ok(middle);
+  assert.ok(Math.abs(middle.base-rows[2].y*CSS_PER_SP)<1e-8);
+  rows[2].unit=3;
+  assert.ok(!mapped().some(l=>l.from===middle.from));
+  rows[2].unit=1;rows[2].items=ink('Else',rows[2].x,rows[2].y);
+  assert.ok(!mapped().some(l=>l.from===middle.from));
+});

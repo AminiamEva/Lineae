@@ -616,6 +616,45 @@ function equationNeighbours(source,blocks,place,pages){
   return result;
 }
 
+// A single body span can contain several prose paragraphs separated by
+// displays. rtex assigns positive paragraph IDs to text and zero to the
+// display rows. Split only if the two complete sequences agree in order.
+function groupedProse(source,blocks,place,pages){
+  if(blocks.length<2)return [];
+  const units=[];
+  for(const block of blocks){
+    const display=block.type==='math'||block.type==='raw'&&
+      /^\\begin\{(?:align|gather|multline|subequations|equation)\*?\}/.test(source.slice(block.from,block.to));
+    if(!display&&block.type!=='paragraph'&&block.type!=='heading')return [];
+    if(units.at(-1)?.display!==display)units.push({display,blocks:[]});
+    units.at(-1).blocks.push(block);
+  }
+  if(units.length<2)return [];
+  const records=recordsFor(place,pages);
+  if(!records?.length)return [];
+  const runs=[],seen=new Set();
+  for(const [index,record] of records.entries()){
+    const {par,unit,row,i}=record.line;
+    if(!Number.isSafeInteger(par)||par<0||!Number.isSafeInteger(unit)||
+        unit!==records[0].line.unit||row!==index+1)return [];
+    if(par!==runs.at(-1)?.par){
+      if(seen.has(par))return [];
+      if(par)seen.add(par);
+      runs.push({par,rows:[]});
+    }
+    if(par&&i!==runs.at(-1).rows.length+1)return [];
+    runs.at(-1).rows.push(record);
+  }
+  if(runs.length!==units.length||runs.some((r,i)=>(r.par===0)!==units[i].display))return [];
+  const result=[];
+  for(const [i,{par,rows}] of runs.entries()){
+    if(!par)continue;
+    const mapped=placed(source,units[i].blocks,portion(place,rows),pages);
+    result.push(...mapped);
+  }
+  return result;
+}
+
 function placed(source,blocks,place,pages,warm){
   const [block]=blocks;
   if(!warm&&blocks.length===1&&block.caption&&['image','table'].includes(block.type)){
@@ -756,7 +795,16 @@ export function nativeRows(input){
     if(duplicates.has(place.par_id)||warm&&warm.update.par_id!==place.par_id)continue;
     const blocks=groups.get(place.par_id);
     if(!blocks)continue;
-    for(const row of placed(source,blocks,place,pages,warm))rows.push(row);
+    const mapped=placed(source,blocks,place,pages,warm);
+    rows.push(...mapped);
+    if(!warm&&blocks.length>1){
+      const covered=new Set(mapped.map(r=>r.block));
+      if(blocks.some(b=>b.type==='paragraph'&&!covered.has(b))){
+        for(const row of groupedProse(source,blocks,place,pages)){
+          if(!covered.has(row.block))rows.push(row);
+        }
+      }
+    }
   }
   return rows.sort((a,b)=>a.from-b.from);
 }
