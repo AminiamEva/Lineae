@@ -205,6 +205,13 @@ function connect(){
     try{
       const next=await own.ink.accept(frame,m,layout.fontSize);
       if(!next||native!==own||!frame.isCurrent())return;
+      if(next.preview){
+        if(layout.held&&layout.revision===frame.revision&&!composing&&!math){
+          layout={...layout,preview:next.preview};
+          paint();
+        }
+        return;
+      }
       own.error=null;
       // Empty placeholders can emit no native ink. Keep their provisional
       // edit targets until TeX supplies an unambiguous replacement.

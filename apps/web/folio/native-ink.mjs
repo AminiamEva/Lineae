@@ -9,7 +9,8 @@ export function nativeInk(canvas,overlay,sheet,ratio,state,prior){
   const view=layout.views[sheet],offset=sheet*PITCH;
   const [a,b]=bounds(selection);
   const back=canvas.native;
-  if(back?.view!==view||back.ratio!==ratio){
+  const preview=layout.preview?.page===sheet+1?layout.preview:null;
+  if(back?.view!==view||back.ratio!==ratio||back.preview!==preview){
     // The visible page is itself the clean raster. Never write UI ink here.
     const base=canvas.getContext('2d');
     base.save();
@@ -17,8 +18,9 @@ export function nativeInk(canvas,overlay,sheet,ratio,state,prior){
       base.resetTransform();
       base.fillStyle='#fff';base.fillRect(0,0,canvas.width,canvas.height);
       view.draw(base,ratio);
+      preview?.draw(base,ratio);
     }finally{base.restore();}
-    canvas.native={view,bitmap:canvas,ratio};
+    canvas.native={view,bitmap:canvas,ratio,preview};
     view.prefetch?.();
   }else if(prior&&a===b&&prior.selection.anchor===prior.selection.head&&
     !active&&!prior.active&&prior.marks===marks&&prior.layout.field===layout.field&&

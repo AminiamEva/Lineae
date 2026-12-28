@@ -204,3 +204,4 @@ body.desktop.embedded #message{bottom:12px}
 .loading-sheet{position:absolute;display:grid;place-items:center;background:var(--paper);color:#58636e;pointer-events:none;z-index:4}
 
 .rendering-sheet{position:absolute;z-index:10;display:grid;place-items:center;background:rgba(248,249,250,.82);cursor:progress;color:#28332f;font:500 16px system-ui;user-select:none}
+.rendering-sheet.has-preview{background:rgba(248,249,250,.24);align-items:start;padding-top:12px;box-sizing:border-box}

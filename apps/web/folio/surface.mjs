@@ -193,6 +193,7 @@ export function surface(formulas,metrics,embedded=false){
     }
     const cover=canvas.cover??=document.createElement('div');
     cover.className='rendering-sheet';
+    cover.classList.toggle('has-preview',last.layout.preview?.page===+canvas.dataset.page+1);
     cover.textContent=text;
     cover.setAttribute('role','status');
     box(cover,page.left,page.top,page.width,page.height);

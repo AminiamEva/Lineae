@@ -42,7 +42,10 @@ export function pendingInk(base,model,previous){
       stops:[{pos:selection.head,x}]};
     lines.push(current);
   }
-  return {source,doc,revision,phase:'pending',held:base,anchor,firstPending,
+  // Keep the last native preview visible between keystrokes, without
+  // reusing any paragraph addresses from that revision.
+  const preview=continuing&&anchor===previous.anchor?previous.preview:null;
+  return {source,doc,revision,phase:'pending',held:base,anchor,firstPending,preview,
     views:base.views,band:base.band,pages:base.pages,width:base.width,fontSize:base.fontSize,
     left:base.left,top:base.top,lines,frames:[],areas:[],rules:[],
     // Only retained for observing which images are on the frozen page.

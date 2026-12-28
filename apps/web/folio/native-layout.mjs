@@ -9,7 +9,7 @@ import {pdfViews} from './native-pdf.mjs';
 import {fields} from './model.mjs';
 import {W,H,PITCH,paragraphInset,paragraphMetrics} from './layout.mjs';
 
-import {editableRow,canPatchPdf} from './eligible-row.mjs';
+import {editableRow,canPatchPdf,previewBounds} from './eligible-row.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 
 function projectRow(row,view){
@@ -204,6 +204,32 @@ function placeBox(frame,doc,full,resources){
   const after=rest.filter(l=>l.page===f.page&&l.y>=bottom);
   if(rest.some(l=>l.page===f.page&&l.y<bottom&&l.y+l.height>top+.1))return;
   const last=lines.at(-1),end=last.y+last.height;
+  if(full.pdfBacked){
+    // Only the paragraph is current. Never translate other PDF content,
+    // publish hit targets or use approximate fragment positions.
+    if(!view.ready||!before.length||f.xs.some(x=>x!==f.xs[0])||
+        !f.baselines.every((y,i)=>{
+          const old=placedRow(placedRowIndex(view.dl),f.xs[i],y)?.line;
+          return old?.w===dl.width&&editableRow(old.items);
+        }))return;
+    const left=f.xs[0]*k,width=dl.width*k;
+    const bounds=previewBounds(view,k,left,width,top-view.top,Math.max(end,bottom)-view.top);
+    if(!bounds)return;
+    const {start,finish}=bounds;
+    return {preview:{page:f.page,draw(ctx,ratio){
+      const scale=k*ratio;
+      ctx.save();
+      try{
+        ctx.resetTransform();
+        ctx.beginPath();
+        ctx.rect(left*ratio,Math.floor(start*ratio)-1,width*ratio,Math.ceil((finish-start)*ratio)+3);
+        ctx.clip();
+        ctx.fillStyle='#fff';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
+        const painter=new Painter(ctx,[scale,0,0,scale,0,0],resources.fonts,resources.images);
+        for(const row of dl.lines)painter.draw(dl,row.items,dx,dy);
+      }finally{ctx.restore();}
+    }}};
+  }
   const shift=after[0]?.block.type==='image'?end-bottom:last.base-before.at(-1).base;
   const pageBottom=Math.max(...view.dl.lines.map(l=>view.top+k*(l.y+l.d)));
   if(Math.max(end,pageBottom+shift)>view.top+view.height-24||
@@ -247,7 +273,9 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
     if(warm&&(!full||full.version!==layout.versions.layout_version||full.session!==frame.sessionId))return;
     const changes=warm?warmRows(event,layout,pages,editableRow):null;
     const overPdf=warm&&full.pdfBacked;
-    if(overPdf&&!canPatchPdf(full,pages,changes))return;
+    const origin=overPdf&&!changes&&event.pagination_stale===true&&layout.placements
+      ?.find(p=>p.par_id===event.par_id)?.fragments?.[0]?.page;
+    if(overPdf&&!canPatchPdf(full,pages,changes||(origin&&new Set([origin]))))return;
     pending?.abort();
     // Inserting an asset can restage the project in another host session.
     // Dispose the previous textures only once its last visible page retires.
@@ -263,7 +291,7 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
       pages.size!==layout.pages_total||[...pages.values()].some(p=>p.exact===false));
     if(!usePdf){
       const lists=warm?[event.dl]:[...pages.values()].map(page=>page.dl);
-      if(overPdf)for(const number of changes.keys())lists.push(pages.get(number).dl);
+      if(overPdf&&changes)for(const number of changes.keys())lists.push(pages.get(number).dl);
       for(const dl of lists){
         if(prepared.has(dl))continue;
         try{await prepare(dl,resources);}

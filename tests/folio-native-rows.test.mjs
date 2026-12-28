@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {editableRow,canPatchPdf} from '../apps/web/folio/eligible-row.mjs';
+import {editableRow,canPatchPdf,previewBounds} from '../apps/web/folio/eligible-row.mjs';
 import {parse} from '../apps/web/folio/parse.mjs';
 import {nativeRows} from '../apps/web/folio/native-rows.mjs';
 import {warmRows} from '../apps/web/src/typesetting/rtex/warm-rows.mjs';
@@ -382,4 +382,18 @@ test('a registered PDF can keep a diagram while replacing a separate exact nativ
   assert.ok(!canPatchPdf(full,pages,new Map([[1,new Map()]])));
   pages.get(2).dl={};
   assert.ok(!canPatchPdf(full,pages,changes));
+});
+
+test('provisional paragraph clipping respects the old column and page boundary',()=>{
+  const row={x:20,w:100,y:78,h:8,d:2,items:[['g']]};
+  const view={width:160,height:120,dl:{lines:[row]}};
+  const box=finish=>previewBounds(view,1,20,100,45,finish);
+  assert.deepEqual(box(74),{left:20,width:100,start:45,finish:80});
+  assert.equal(box(99),undefined);
+  row.x=19;
+  assert.equal(box(74),undefined);
+  row.x=20;
+  row.items=[['i']];
+  assert.equal(box(74),undefined);
+  assert.ok(box(60));
 });
