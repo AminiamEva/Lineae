@@ -33,7 +33,10 @@ function readInlineDelimiterPair(formulaView, rightFirst, nativeField) {
     const slots = [slot, other];
     const caretStyle = document.createElement('style');
     caretStyle.dataset.lineaeDelimiter = '';
-    caretStyle.textContent = '.ML__caret,.ML__text-caret,.ML__latex-caret{visibility:hidden!important}';
+    // MathLive animates visibility on ::after. Hiding only the parent still
+    // paints a second caret to the right of the active delimiter slot.
+    caretStyle.textContent = ':is(.ML__caret,.ML__text-caret,.ML__latex-caret){visibility:hidden!important}' +
+      ':is(.ML__caret,.ML__text-caret,.ML__latex-caret)::after{content:none!important}';
     root?.append(caretStyle);
     const paint = () => {
       slots.forEach((element, index) => {

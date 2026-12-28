@@ -49,7 +49,7 @@ export function installFloatingToolbar({header,ribbon,tabs,sourceView,getAutoHid
   // The code ribbon has a different height. Publishing it on :root would
   // restyle every glyph on the parked paper on both legs of a view switch.
   const codeOffsets=document.createElement('style');
-  codeOffsets.textContent='body.source-workspace-visible :is(.tex-workspace,#project-explorer,#project-search,.project-file-view,.document-outline,.document-find,#native-tex-preview) {}';
+  codeOffsets.textContent='body.source-workspace-visible :is(.tex-workspace,#project-explorer,#project-search,.project-file-view,.document-outline,.document-find,#native-tex-preview,#folio-workspace) {}';
   document.head.append(codeOffsets);
   function measure() {
     const bottom = Math.ceil(holder.getBoundingClientRect().bottom) + 6 + 'px';

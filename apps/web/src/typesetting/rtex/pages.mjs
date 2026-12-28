@@ -1,9 +1,7 @@
+import {displayResources} from './display-resources.mjs';
+import {Painter} from './upstream/webview/render.ts';
 import {matchingRasterHit,rasterContains,registeredRasterHits,stagedRasterPath} from './raster-assets.mjs';
-import {nativeFontFace} from './font-collection.mjs';
 import {alignPageCanvas,sizePageCanvas,previewEmptyRadical,CSS_PER_SP,SP_PER_BP} from './page-pixels.mjs';
-import {FontStore,Painter,inexactReason} from './upstream/webview/render.ts';
-import {fontKey} from './upstream/src/fontKey.ts';
-import {parseMapFile,parseEncFile,type1Outlines} from './upstream/src/type1.ts';
 import {hitMathField,hitMathGlyph} from '../../editor/native-math/hit.mjs';
 import {warmRows} from './warm-rows.mjs';
 import {nativeFrameStream} from './frame-stream.mjs';
@@ -27,10 +25,9 @@ function sourceLines(dl,lines){
 // glyph positions: a page is shown only when all its resources are exact.
 export function installNativePages({host,previewEmptyRoots,getFont,getTypeOneFont,getRaster,paragraphIndent,onPaint,onFrame,onError,onMathHit,onImageHit,onDrawingHit,onReferenceHit,proseRanges,foldLabel,onExpandFile,canPresent,canWarmParagraph}) {
   let generation=0,zoom=.75,revision=-1,layoutVersion=-1;
-  let fonts=new FontStore();
-  const imageResources=new Map(),imageLoads=new Map();
-  const images={get:file=>imageResources.get(file)};
-  const pages=new Map(),loaded=new Map();
+  const resources=()=>displayResources({getRaster,getFont,getTypeOneFont});
+  let store=resources();
+  const pages=new Map();
   const pageWindow=visiblePageWindow();
   let orderedPages=[],resident=new Set();
   let frame=0;
@@ -381,58 +378,6 @@ export function installNativePages({host,previewEmptyRoots,getFont,getTypeOneFon
     const hits=entry.rasterHits?.filter(hit=>rasterContains(hit,x,y));
     if(hits?.length===1)onImageHit?.(hits[0].path,revision);
   });
-  async function prepare(dl,attempt,current) {
-    for(const info of Object.values(dl.images_info??{})){
-      if(!current())return;
-      if(info.cached_picture||info.page>1||info.pages>1)throw new Error('Native image requires PDF rendering');
-      if(!imageLoads.has(info.file)){
-        const resource=getRaster?.(info.file);
-        if(!resource)throw new Error('Native image is not a raster asset in the current snapshot');
-        imageLoads.set(info.file,createImageBitmap(new Blob([resource.data],{type:resource.mime})).then(image=>{
-          if(attempt===generation)imageResources.set(info.file,{kind:'bitmap',image});
-          else image.close();
-        }));
-      }
-      await imageLoads.get(info.file);
-    }
-    if(!current())return;
-    const checkItems=items=>{
-      for(const item of items){
-        if(!['g','r','c','m','M','i'].includes(item[0]))throw new Error('Unsupported native drawing operation: '+item[0]);
-        if(item[0]==='i'&&!Object.hasOwn(dl.images_info??{},item[1]))
-          throw new Error('Native image requires a matching raster resource');
-      }
-    };
-    checkItems(dl.other??[]);
-    for(const line of dl.lines??[]){
-      checkItems(line.items);
-    }
-    for(const desc of Object.values(dl.fonts??{})) {
-      if(!current())return;
-      if(desc.squeeze&&desc.squeeze!==1000)throw new Error('Unsupported native font squeeze');
-      const key=fontKey(desc);
-      if(!loaded.has(key))loaded.set(key,(async()=>{
-        if(!desc.filename&&desc.name){
-          const {bytes,mapEntry,encoding}=await getTypeOneFont(key);
-          if(attempt!==generation)return;
-          const entry=parseMapFile(mapEntry).get(desc.name),enc=encoding&&parseEncFile(encoding);
-          if(!entry||encoding&&!enc.length)throw new Error('Invalid Type 1 font encoding');
-          const {upem,glyphs}=type1Outlines(new Uint8Array(bytes),enc||undefined);
-          if(!Number.isFinite(upem)||upem<=0||!Object.keys(glyphs).length)throw new Error('No usable Type 1 font outlines');
-          fonts.add(key,{kind:'type1',upem,glyphs,slant:entry.slant,extend:entry.extend});
-        }else {
-          if(!/\.(?:otf|ttf|otc|ttc)$/i.test(desc.filename??''))throw new Error('Unsupported native font format');
-          const bytes=await getFont(key);
-          if(attempt!==generation)return;
-          fonts.add(key,{kind:'sfnt',data:nativeFontFace(new Uint8Array(bytes),desc.subfont)});
-        }
-      })());
-      await loaded.get(key);
-    }
-    if(!current())return;
-    const reason=inexactReason(dl,fonts,images);
-    if(reason)throw new Error('Inexact native display list: '+reason);
-  }
   function drawIndentMarks(entry,rows){
     entry.dom.querySelector('.native-indent-marks')?.remove();
     const indent=paragraphIndent?.()/CSS_PER_SP;
@@ -479,7 +424,7 @@ export function installNativePages({host,previewEmptyRoots,getFont,getTypeOneFon
     ctx.resetTransform();
     ctx.fillStyle='#fff';ctx.fillRect(0,0,back.width,back.height);
     const scale=CSS_PER_SP*zoom*dpr;
-    const painter=new Painter(ctx,[scale,0,0,scale,0,0],fonts,images,(file,transform,box)=>{
+    const painter=new Painter(ctx,[scale,0,0,scale,0,0],store.fonts,store.images,(file,transform,box)=>{
       const path=stagedRasterPath(file);
       if(path)rasterHits.push({path,transform,box});
     });
@@ -547,7 +492,7 @@ export function installNativePages({host,previewEmptyRoots,getFont,getTypeOneFon
     for(const page of next.values()){
         if(pages.get(page.page)?.dl===page.dl)continue;
         if(page.exact!==true)throw new Error('LuaLaTeX reported a page that requires PDF rendering');
-        await prepare(page.dl,generation,current);
+        await store.prepare(page.dl,current);
         if(!current())return;
     }
     // Font loading can span zoom changes. Validate the whole candidate at
@@ -607,7 +552,7 @@ export function installNativePages({host,previewEmptyRoots,getFont,getTypeOneFon
       const overlay=warmRows(message,complete,pages);
       if(!overlay)return;
       try {
-        await prepare(message.dl,generation,current);
+        await store.prepare(message.dl,current);
         if(!current())return;
         warm={pages:overlay,dl:message.dl,revision:message.versions.source_revision,update:message};
         host.dataset.warmRevision=String(warm.revision);
@@ -621,9 +566,8 @@ export function installNativePages({host,previewEmptyRoots,getFont,getTypeOneFon
     complete=null;warm=null;pdfBacked=false;orderedPages=[];resident.clear();
     pageWindow(orderedPages,undefined,0,0);
     delete host.dataset.warmRevision;
-    clearCaret();showFileBoundaries([]);showFoldedFiles([],false);cancelAnimationFrame(frame);frame=0;previousCaret=null;pages.clear();loaded.clear();fonts=new FontStore();
-    for(const resource of imageResources.values())resource.image.close();
-    imageResources.clear();imageLoads.clear();if(clear)host.replaceChildren();
+    clearCaret();showFileBoundaries([]);showFoldedFiles([],false);cancelAnimationFrame(frame);frame=0;previousCaret=null;pages.clear();
+    store.close();store=resources();if(clear)host.replaceChildren();
   }
   function bindPdfLayout(message,geometry,views) {
     const stamp=message.versions;
@@ -683,7 +627,7 @@ export function installNativePages({host,previewEmptyRoots,getFont,getTypeOneFon
         if(!current()||!element.isConnected)return;
         const {lines}=box;
         const dl=sourceLines(box.dl,lines);
-        try{await prepare(dl,attempt,current);}
+        try{await store.prepare(dl,current);}
         catch(error){
           if(!current())return;
           // Publish complete blocks together. Never show a partial fragment.
@@ -698,7 +642,7 @@ export function installNativePages({host,previewEmptyRoots,getFont,getTypeOneFon
         sizePageCanvas(canvas,width,height,density);
         canvas.style.width=width+'px';
         const unit=CSS_PER_SP*density;
-        const painter=new Painter(canvas.getContext('2d'),[unit,0,0,unit,-box.x*dl.page_width*unit,-box.y*dl.page_height*unit],fonts,images);
+        const painter=new Painter(canvas.getContext('2d'),[unit,0,0,unit,-box.x*dl.page_width*unit,-box.y*dl.page_height*unit],store.fonts,store.images);
         for(const line of lines)painter.draw(dl,line.items);
         if(box.crop){
           // Transformed glyphs and tabular cells don't have their own row

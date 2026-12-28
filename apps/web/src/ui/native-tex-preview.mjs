@@ -186,7 +186,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   const params=new URLSearchParams(location.search);
   const singleDom=engineToggle && params.get('lua-surface')!=='hybrid' && params.get('native-only-acceptance')!=='1';
   const observingDocument=()=>singleDom && isDocumentMode?.();
-  let primaryRequested=engineToggle&&nativeWorkspaceRequested();
+  let primaryRequested=engineToggle&&nativeWorkspaceRequested(),folioActive=false;
   // Clean layouts are explicit. Opening a document, loading a workspace
   // or switching to Xe must never implicitly trust the project.
   const typeset=document.createElement('button');
@@ -1721,7 +1721,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     }
   }
   async function start() {
-    if(active)return;
+    if(active||folioActive)return;
     const attempt=++generation;
     active=true;opening=true;error='';terminal=false;renderedRevision=-1;mode='canvas';pdfWanted=null;pdfRendered=-1;
     if(primary&&!singleDom){nativeEditing=true;targetArmed=true;}
@@ -2179,6 +2179,22 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   relocalize();syncPaperMargins();renderer.setZoom(zoomPercent/100);pdf.setZoom(zoomPercent/100);
   return {
     refresh,documentChanged,relocalize,syncPaperMargins,headerFooterUsesNativePaper,
+    async suspendForFolio(){
+      if(button.disabled||richEditor?.matches(':focus-within')&&isComposing?.())return false;
+      folioActive=true;
+      await stop();
+      return true;
+    },
+    resumeFromFolio(engine){
+      folioActive=false;
+      if(engine) {
+        primaryRequested=engine==='lua';
+        selectDesktopEngine(primaryRequested);
+        document.dispatchEvent(new Event('lineae-desktop-engine'));
+      }
+      renderStatus();
+      if(primaryRequested&&(isDocumentMode?.()||splitHost?.()))void start();
+    },
     openMetadata:key=>titleBlock?.open(key),editingMetadata:()=>titleBlock?.active(),
     setHeaderFooterMode(value){
       headerFooterMode=value;

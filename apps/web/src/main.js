@@ -56,6 +56,7 @@ import {installFloatingToolbar} from './ui/floating-toolbar.js';
 import {applyControlVariants} from './ui/components.mjs';
 import {installShortcutPriority} from './ui/shortcut-priority.mjs';
 import {installNativeTexPreview} from './ui/native-tex-preview.mjs';
+import {installDesktopFolio} from './ui/folio-desktop.mjs';
 import {visualLineEnd,columnHit,rememberLineEnd} from './editor/visual-line-end.mjs';
 import {installEnableCtex} from './ui/enable-ctex.mjs';
 import {analyzeCtexSource,hasHanDocumentText,setCtexEnabled} from '../latex/ctex-source.mjs';
@@ -1299,7 +1300,7 @@ function outdentCurrentLine(editor) {
   return true;
 }
 let backticks = null;
-let nativeTexPreview,documentStatus,startPage,sharedDocument,sharing;
+let nativeTexPreview,documentStatus,startPage,sharedDocument,sharing,desktopFolio;
 let ctexControl=null;
 function replaceTypedLigatures(view, from, to, text, defaultTransaction) {
   const { autoReplaceLigatures, ligatures } = config.value.editing;
@@ -1970,6 +1971,7 @@ const boldButton=button('B',withNativeTextCommand('toggleBold',()=>editor.chain(
 const italicButton=button('I',withNativeTextCommand('toggleItalic',()=>editor.chain().focus().toggleItalic().run()));
 const underlineButton=button('U',withNativeTextCommand('toggleUnderline',()=>editor.chain().focus().toggleMark('underline').run()));
 function syncUndoButtons(){
+  if(desktopFolio?.active)return;
   try{
     const source=!sourceView.hidden;
     const undo=sourceModeCommits.at(-1),redo=sourceModeRedos.at(-1);
@@ -3862,6 +3864,7 @@ function reportSaveConflict(error,name,{copy,reload,retry}){
   status.append(actions);
 }
 async function saveDocument(saveAs=false,{duringReplacement=false,copyOnly=false,automatic=false,all=false}={}) {
+  if(desktopFolio?.active&&!desktopFolio.finish())return false;
   if(replacingDocument&&!duringReplacement)return false;
   if(inlineBlockEditor && !inlineBlockEditor.apply())return false;
   if(sharing?.role==='owner' && !automatic && !saveAs && !copyOnly && document.body.dataset.collaboration==='connected'){
@@ -4702,7 +4705,8 @@ document.addEventListener('keydown', event => {
 
 const footer=document.createElement('footer');footer.className='document-status';
 const statusItems=document.createElement('div');statusItems.className='document-status-items';
-documentStatus=installDocumentStatus({editor,sourceView,paper:documentPage,main:paperScrollPane,getNative:()=>nativeTexPreview});
+documentStatus=installDocumentStatus({editor,sourceView,paper:documentPage,main:paperScrollPane,
+  getNative:()=>nativeTexPreview,getFolio:()=>desktopFolio?.state});
 const saveProgress=document.createElement('span');
 saveProgress.className='document-status-save';
 saveProgress.setAttribute('role','status');
@@ -4745,10 +4749,12 @@ const [bodyButton,sourceButton,splitButton] = ['body','source','split'].map(mode
   // Transfer focus directly to CodeMirror, without an intermediate blur
   // on the mode button that would drop the document caret before parking.
   button.addEventListener('mousedown',event=>{
+    if(desktopFolio?.active)event.preventDefault();
     if(event.button===0&&mode!=='body'&&sourceView.hidden&&editor.view.hasFocus()&&!editor.view.composing)
       event.preventDefault();
   });
   button.onclick = () => {
+    if(desktopFolio?.active)return desktopFolio.command('mode',mode==='body'?'paper':mode);
     if (projectExplorer?.previewKind) {
       if (mode==='source' && projectExplorer.previewKind==='source') { projectExplorer.focusPreview(); return; }
       projectExplorer.dismissPreview();
@@ -4781,15 +4787,18 @@ function updateSourceButton() {
   sourceButton.textContent = t('源码','Source');
   bodyButton.dataset.short = t('正文','Doc');
   sourceButton.dataset.short = t('源码','Src');
-  bodyButton.setAttribute('aria-pressed',String(!preview && sourceView.hidden));
-  sourceButton.setAttribute('aria-pressed',String(preview ? preview==='source' : !sourceView.hidden && !sourceView.split));
   splitButton.textContent = t('分栏','Split');
   splitButton.dataset.short = t('分栏','Split');
-  splitButton.setAttribute('aria-pressed',String(!preview && !sourceView.hidden && sourceView.split));
+  showViewMode(desktopFolio?.state?.view??preview??(sourceView.hidden?'paper':sourceView.split?'split':'source'));
   sourceToolbar?.refresh();
   metaBar.inert = !sourceView.hidden;
   sourceView.refresh();
   documentStatus.schedule();
+}
+function showViewMode(view){
+  bodyButton.setAttribute('aria-pressed',String(view==='paper'));
+  sourceButton.setAttribute('aria-pressed',String(view==='source'));
+  splitButton.setAttribute('aria-pressed',String(view==='split'));
 }
 let continueTablesButton;
 function updateContinueTablesButton(){
@@ -4819,14 +4828,19 @@ function updatePaginationButton(){
   documentStatus.schedule();
 }
 function scale() {
+  if(desktopFolio?.active)return;
   const value=Number(zoom.value);
   documentPage.style.zoom=value/100;
   if(sourceView.split)sourceView.setPreviewZoom(value);
   nativeTexPreview?.setDocumentZoom?.(value);
+  showZoom(value);
+  documentStatus.schedule();
+}
+function showZoom(value){
+  zoom.value=String(value);
   percent.textContent=zoom.value+'%';
   zoomOut.disabled=value<=Number(zoom.min);
   zoomIn.disabled=value>=Number(zoom.max);
-  documentStatus.schedule();
 }
 window.addEventListener('resize',scale);
 let documentZoom=config.value.interface.zoom,splitZoom=100;
@@ -4838,10 +4852,15 @@ let zoomSaveTimer;
 zoom.value = String(wheelZoom);
 function saveZoom() {
   clearTimeout(zoomSaveTimer);
+  if(desktopFolio?.active)return;
   const value = Number(zoom.value);
   if (!sourceView.split && value !== config.value.interface.zoom) config.updateInterface({zoom:value});
 }
 function setZoom(value) {
+  if(desktopFolio?.active){
+    desktopFolio.command('zoom',Math.round(Math.max(50,Math.min(300,value))));
+    return;
+  }
   wheelZoom = Math.max(50, Math.min(300, value));
   if(sourceView.split)splitZoom=wheelZoom;else documentZoom=wheelZoom;
   zoom.value = String(Math.round(wheelZoom));
@@ -9032,6 +9051,7 @@ function updateLanguage() {
   startPage?.relocalize();
   shortcutPriority.relocalize();
   nativeTexPreview?.relocalize();
+  desktopFolio?.relocalize();
   for(const tab of tabs.children)tab.textContent=t(captions[tab.dataset.group][0],captions[tab.dataset.group][1]);
   completion.localize();
   headingMenu.setAttribute('aria-label',t('段落样式','Paragraph style'));
@@ -9124,6 +9144,7 @@ document.addEventListener('keydown',event=>{
   closeHeaderFooter();
 });
 function selectGroup(name) {
+  if(desktopFolio?.active&&name==='headerFooter')return desktopFolio.command('furniture');
   if(name==='headerFooter'&&!sourceView.hidden){
     setSourceMode(false,{focus:false});
     if(!sourceView.hidden)return;
@@ -9131,7 +9152,7 @@ function selectGroup(name) {
   ribbon.dataset.ribbonPage=name;
   for(const [key,panel] of Object.entries(groups)) panel.hidden=key!==name;
   for(const tab of tabs.children)tab.setAttribute('aria-pressed',String(tab.dataset.group===name));
-  setHeaderFooterMode(name==='headerFooter');
+  if(!desktopFolio?.active)setHeaderFooterMode(name==='headerFooter');
   groups[name]?.refreshLayout?.();
   tabs.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
   if(name==='home')homeRibbon.refreshLayout?.();
@@ -9151,6 +9172,7 @@ const tableTab=tabs.querySelector('[data-group=table]');
 if(tableTab)tableTab.hidden=true;
 function syncTableTab(){
   if(!tableTab)return;
+  if(desktopFolio?.active)return;
   const active=sourceView.hidden&&editor.isActive('table');
   const entered=active&&!lastTableActive;
   lastTableActive=active;
@@ -9326,10 +9348,11 @@ editor.on('selectionUpdate',syncImageTab);
 editor.on('transaction',({transaction})=>{if(transaction.selectionSet)syncImageTab();});
 ribbon.append(tabs,...Object.values(groups));header.append(ribbon);tools.remove();
 installCommandRibbons({insert,format:formatGroup,reference:referenceGroup,math:mathGroup,table:tableGroup,tableStyles});
-sourceToolbar = installSourceToolbar({groups,source:sourceView,rich:paper,heading:headingMenu});
+sourceToolbar = installSourceToolbar({groups,source:sourceView,rich:paper,heading:headingMenu,
+  getFolio:()=>desktopFolio,refs:homeRibbon.refs});
 const toolbarController=installFloatingToolbar({header,ribbon,tabs,sourceView,
   room:{open:openCollaboration,close:closeAccountRoom,flush:()=>sharing?.disk?sharing.saveLocal():undefined},
-  getAutoHide:()=>sourceView.hidden?config.value.interface.toolbarAutoHide:config.value.interface.sourceToolbarAutoHide});
+  getAutoHide:()=>sourceView.hidden||desktopFolio?.active?config.value.interface.toolbarAutoHide:config.value.interface.sourceToolbarAutoHide});
 const autosave=toolbarController.desktop?.autosave;
 autosave?.addEventListener('change',async()=>{
   clearTimeout(autosaveTimer);
@@ -9469,6 +9492,73 @@ if(desktopEngineToggle()){
   load(DEFAULT_DOCUMENT_SOURCE,false);
   useBlankDocumentSource();
   nativeTexPreview.documentModeChanged?.();
+  desktopFolio=installDesktopFolio({
+    preview:nativeTexPreview,source:sourceView,setSourceMode,t,report:reportFileError,
+    onState(state,previous){
+      if(!state){
+        syncViewZoom();
+        updateSourceButton();
+        syncTableTab();
+        syncUndoButtons();
+        return;
+      }
+      if(!previous){
+        projectExplorer?.hidePanels();
+        documentFind.hide();
+        toolbarController.show();
+        selectGroup('home');
+      }
+      if(previous?.view!==state.view)showViewMode(state.view);
+      if(state.zoom&&previous?.zoom!==state.zoom)showZoom(state.zoom);
+      if(state.table!==previous?.table){
+        tableTab.hidden=!state.table;
+        if(!state.table&&ribbon.dataset.ribbonPage==='table')selectGroup('home');
+      }
+      sourceToolbar.refresh();
+      if(previous?.page!==state.page||previous?.pages!==state.pages||previous?.view!==state.view)
+        documentStatus.schedule();
+    },
+    async getDocument(){
+      if(sharedDocument||projectFileKind==='bib'||projectExplorer?.previewKind)
+        throw Error(t('请打开本地 TeX 文档。','Open a local TeX document.'));
+      const generation=documentGeneration,project=projectExplorer?.model,id=project?.activeFileId;
+      const source=sourceView.value;
+      const current=()=>generation===documentGeneration&&project===projectExplorer?.model&&id===project?.activeFileId;
+      const documentName=()=>filename.split('/').at(-1);
+      const data={name:documentName(),filename:documentName,source,current,language:getLanguage(),project:!!project,
+        zoom:documentZoom,marks:config.value.interface.formattingMarks};
+      // Standalone folders are lookup catalogs. Select dependencies from
+      // the actual edit being sent to rtex or exported, including new references.
+      if(!project)return {...data,path:'main.tex',assets:new Map(projectAssets()),bom:standaloneHadBom,
+        attachedSnapshot:(text,assets)=>nativeAttachedSnapshot(text,[...assets],{filename:documentName(),engine:'lualatex'})};
+      const snapshot=await nativeProjectSnapshot(project,{useModelAssets:true,entryFileId:id});
+      const assets=new Map(projectAssets());
+      for(const {path,bytes} of snapshot.files??[]){
+        if(path!==snapshot.mainFile&&!assets.has(path))assets.set(path,new Blob([new Uint8Array(bytes)]));
+      }
+      return {...data,path:snapshot.mainFile,assets};
+    },
+    changed(){
+      syncPending=true;
+      if(projectExplorer?.active)projectExplorer.changed();
+      documentStatus?.schedule();scheduleDesktopTitle();
+    },
+    asset:async(file,path)=>{
+      if(projectExplorer?.active)return persistProjectImage(file);
+      rememberAsset(path,file);
+      return path;
+    },
+    save:as=>saveDocument(as),
+    replace:action=>action==='open'?requestOpenDocument():newDocument(),
+  });
+  for(const control of footer.querySelectorAll('#project-toggle,#project-search-toggle')){
+    control.addEventListener('click',event=>{
+      if(!desktopFolio?.active)return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      desktopFolio.leave().then(ok=>{if(ok)control.click();}).catch(reportFileError);
+    },true);
+  }
 }
 if(window.lineaeDesktop){
   const desktop=window.lineaeDesktop;
@@ -9502,12 +9592,19 @@ if(window.lineaeDesktop){
   };
   const reportDesktopError=reportFileError;
   function leaveDesktop(quit){
+    if(desktopFolio?.active&&!desktopFolio.finish())return Promise.resolve(false);
     return withDocumentReplacement(async()=>{
       if(!await approveDocumentReplacement())return;
       if(quit)await desktop.quitApp();else await desktop.closeWindow();
     });
   }
   desktop.onMenuAction(action=>{
+    if(desktopFolio?.active&&!action.startsWith('window-')&&!['close-window','quit','settings','document',
+      'source','split','zoom-in','zoom-out','actual-size','toggle-toolbar'].includes(action)){
+      if(['undo','redo','find','save','save-as','open','new'].includes(action))desktopFolio.command(action);
+      else if(Object.hasOwn(nativeActions,action))desktopFolio.leave().then(ok=>ok&&nativeActions[action]()).catch(reportDesktopError);
+      return;
+    }
     if(startPage?.busy&&!['close-window','quit'].includes(action))return;
     if(startPage?.open&&!['new','new-project','open','open-project','settings','close-window','quit'].includes(action))return;
     if(Object.hasOwn(nativeActions,action))Promise.resolve().then(nativeActions[action]).catch(reportDesktopError);
@@ -9518,6 +9615,7 @@ if(window.lineaeDesktop){
   let openingFromFinder=false;
   async function openFinderDocuments(){
     if(openingFromFinder)return;
+    if(desktopFolio?.active&&!await desktopFolio.leave())return;
     openingFromFinder=true;
     try{
       for(let selected; (selected=await desktop.takeFinderDocument());){

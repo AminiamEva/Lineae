@@ -1,0 +1,189 @@
+:root{color-scheme:light;--border:#dcdee1;--muted:#686f74;--paper:#fff;--wash:#eff0f2;--focus:#4f6543;--side:37%;font:14px "Segoe UI",system-ui,sans-serif;color:#25282c}
+*{box-sizing:border-box}
+body{margin:0;display:grid;height:100dvh;grid-template-rows:51px 43px 1fr 29px;overflow:hidden}
+header,header>div,nav,#bar,#tools,#tools>div,footer,#zoom,#codehead,#codebuttons,button{display:flex;align-items:center}
+header,#bar,footer,#codehead{background:white;user-select:none}
+header{padding:0 18px;gap:6px;border-bottom:1px solid #ecedef}
+.brand{font-size:18px;letter-spacing:-.6px;margin-right:13px;gap:7px}
+.brand img{width:28px;height:28px}
+#files{padding-left:10px;border-left:1px solid var(--border)}
+#name{font:inherit;font-weight:500;padding:5px 8px;width:min(22vw,295px);border:1px solid transparent;border-radius:5px;text-overflow:ellipsis}
+#name:hover{border-color:var(--border)}
+nav{position:absolute;left:50%;transform:translateX(-50%);background:var(--wash);border-radius:8px;padding:3px}
+button,select{color:inherit;cursor:pointer;border:0;border-radius:5px;background:transparent;font:inherit;height:29px;min-width:29px;justify-content:center;gap:5px;white-space:nowrap}
+button:hover:not(:disabled),select:hover{background:#eceeef}
+button:disabled{opacity:.35;cursor:default}
+button svg{width:17px;height:17px}
+button[aria-pressed=true]{color:var(--focus);background:var(--lineae-selected)}
+button:focus-visible,select:focus-visible,#name:focus-visible,#divider:focus-visible{outline:2px solid var(--focus)}
+nav button{padding:0 14px;font-size:13px;height:25px;color:var(--muted)}
+nav button[aria-pressed=true]{background:white;box-shadow:0 1px 3px #2222;color:#161919;font-weight:500}
+.right{margin-left:auto;gap:5px}
+#exports button{padding-inline:10px;font-size:13px}
+#exports .primary{background:var(--lineae-logo-light);padding-inline:14px}
+#exports .primary:hover{background:var(--lineae-brand-hover)}
+#bar{overflow:auto;scrollbar-width:none;border-bottom:1px solid var(--border);z-index:4}
+#tools{margin:auto;padding:0 12px;gap:7px;font-size:13px}
+#tools>div{gap:1px}
+#tools>div+div{border-left:1px solid var(--border);padding-left:7px}
+#tools>div:empty{display:none}
+select{appearance:auto;min-width:102px;padding-left:7px}
+#tools .symbol{font:19px Georgia,serif}
+#tools .symbol[data-action=bold]{font-weight:bold}
+#tools .symbol[data-action=italic]{font-style:italic}
+#tools .symbol[data-action=underline]{text-decoration:underline}
+#tools .symbol[data-action=inline]{font-style:italic}
+#tools .word{padding-inline:9px}
+main{min-height:0;display:flex}
+#paper{flex:1;min-width:0;overflow:auto;overscroll-behavior:contain;background:var(--wash);scrollbar-width:thin;overflow-anchor:none}
+#space{margin:24px auto;position:relative}
+#paper[data-notice]{position:relative}
+#paper[data-notice]::before{content:attr(data-notice);position:sticky;top:16px;display:block;width:fit-content;margin:auto;z-index:2;padding:5px 10px;border-radius:6px;background:var(--lineae-raised,#fff);color:var(--muted);font:13px system-ui}
+#paper[data-notice] #space:has(#sheets:empty){display:none}
+#stack{position:absolute;top:0;left:0;transform-origin:top left;user-select:none;cursor:text}
+#sheets canvas{position:absolute;background:var(--paper);box-shadow:0 2px 8px #101a2510,0 0 0 1px #121e2b0a;display:block}
+#math{position:absolute;inset:0;pointer-events:none}
+#input,#cursor{position:absolute;border:0;padding:0;margin:0;resize:none;pointer-events:none;width:1px}
+/* The OS anchors the candidate window to the first composition row.
+   A one-pixel sink must scroll horizontally only. */
+#input{white-space:pre;overflow-wrap:normal;word-break:normal;font:14px/1 "FandolSong","KaTeX_Main",serif;background:transparent;opacity:0;outline:0;overflow:hidden}
+#cursor{background:#232724;width:1.5px;animation:blink 1s steps(2,jump-none) infinite}
+@keyframes blink{0%,50%{opacity:1}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){#cursor{animation:none}}
+#grip,#handle,#drop{display:none;position:absolute}
+#grip{font-size:22px;cursor:grab;color:#89918c;height:28px;touch-action:none}
+#handle{height:13px;width:13px;min-width:0;border:2px solid white;padding:0;background:var(--focus);box-shadow:0 0 0 1px var(--focus);cursor:nwse-resize;touch-action:none}
+#drop{height:2px;background:var(--focus);pointer-events:none}
+aside{display:flex;flex-direction:column;min-width:0;width:var(--side)}
+#divider{width:5px;margin-right:-2px;margin-left:-2px;z-index:3;cursor:col-resize;position:relative;touch-action:none}
+#divider::before{content:'';position:absolute;left:2px;top:0;bottom:0;width:1px;background:var(--border)}
+#divider:hover::before{width:2px;background:var(--lineae-logo-dark)}
+#codehead{font-size:12px;height:36px;gap:12px;padding:0 10px 0 17px;border-bottom:1px solid #efefef}
+#tex{font-weight:600}
+#location{color:var(--muted)}
+#codebuttons{margin-left:auto}
+#source{flex:1;min-height:0}
+#source .cm-editor{height:100%;outline:0}
+#source .cm-scroller{font:14px/1.66 Consolas,"SFMono-Regular","FandolSong",monospace}
+#source .cm-content{padding:15px 0 65px}
+#source .cm-line{padding:0 15px}
+#source .cm-gutters{background:#fafafa;color:#989b9c;border-right:1px solid #eceeef}
+#source .cm-lineNumbers .cm-gutterElement{padding:0 10px}
+#source .cm-selectionBackground{background:#d8e6d2}
+#source .cm-activeLine{background:#eff3ea}
+body[data-view=source] #paper,body[data-view=paper] aside,body:not([data-view=split]) #divider{display:none}
+body[data-view=source] aside{width:100%}
+footer{border-top:1px solid var(--border);padding:0 14px;gap:14px;font-size:12px;color:#565e62}
+#range{height:23px;font:inherit;padding:0 7px;border-left:1px solid var(--border)}
+#highlight,#details{position:fixed;pointer-events:none;z-index:8}
+#highlight{outline:1px solid var(--focus);background:#69855822}
+#details{white-space:pre;max-width:calc(100vw - 16px);overflow:hidden;text-overflow:ellipsis;font:12px/1.6 Consolas,monospace;border:1px solid var(--border);background:white;padding:6px 10px;border-radius:6px;box-shadow:0 2px 10px #2222}
+#zoom button{height:23px}
+#zoom input{accent-color:var(--lineae-logo-dark);width:95px;height:4px;cursor:pointer}
+#message{position:absolute;bottom:46px;left:50%;transform:translateX(-50%);background:#2d332d;color:white;border-radius:8px;padding:10px 16px;z-index:9}
+dialog{border:1px solid var(--border);border-radius:12px;font:inherit;padding:18px 22px}
+dialog::backdrop{background:#0003}dialog p{margin:0 0 20px}
+dialog form>div{display:flex;gap:8px;justify-content:flex-end}dialog button{padding:0 12px}
+dialog button:last-child{background:var(--lineae-logo-light)}
+@media(max-width:1000px){#exports button:not(.primary) span,.brand strong{display:none}#name{width:15vw}nav button{padding:0 8px}}
+@media(max-width:720px){#name,.brand,#exports button span{display:none}header{padding:0 6px}#files{border:none;padding:0}#exports button{padding:0 4px}#exports .primary{padding:0 8px}#zoom input,#range{display:none}nav button{font-size:12px;padding:0 6px}#source .cm-scroller{font-size:12px}}
+
+#cursor.linked{background:var(--focus);animation:none;width:2px}
+#settings{width:min(370px,95vw);margin:100px auto auto;padding:22px;box-shadow:0 10px 45px #0002}
+#settings::backdrop{background:#00000008}
+#settings label{display:grid;grid-template-columns:95px 1fr 46px;gap:8px;margin-bottom:16px;align-items:center}
+#settings input{accent-color:var(--lineae-logo-dark);min-width:0;width:100%}
+#settings output{font-variant-numeric:tabular-nums;text-align:right}
+#settings form>div{margin-top:20px}
+@media(min-width:1050px){body[data-view=split] #settings{margin:110px 3vw auto auto}}
+
+#chinese{min-width:72px;font-size:13px}
+#tools button[hidden]{display:none}
+#tools>div:has(>button[hidden]):not(:has(>button:not([hidden]))){display:none}
+#tools button[data-action=palette]{margin-right:7px;color:var(--focus)}
+#tools button[data-action=addRow],#tools button[data-action=addColumn]{font-size:12px}
+#tools button[data-action=addRow]{margin-left:8px}
+#zoom [data-action=linked]{margin-right:6px}
+#tools>div{flex-shrink:0}
+@media(max-width:940px){#tools .word:has(svg) span{display:none}#tools .word:has(svg){padding:0 6px}}
+
+#tools .symbol[data-action=strike]{text-decoration:line-through}
+#proseOptions{position:fixed;inset:auto;margin:0;width:min(406px,calc(100vw - 10px));max-height:calc(100dvh - 110px);padding:8px;background:white;color:inherit;border:1px solid var(--border);border-radius:9px;box-shadow:0 6px 24px #16191d20;font-size:13px}
+#proseOptions>div{display:flex;gap:3px;align-items:center;flex-wrap:wrap}
+#proseOptions>div+div{border-top:1px solid var(--wash);margin-top:5px;padding-top:5px}
+#proseOptions select{min-width:65px;max-width:100px;padding-inline:4px;background:var(--wash)}
+#proseOptions .word{flex:auto}
+#proseOptions>div>span{padding-inline:6px;margin-right:auto;color:var(--muted)}
+#proseOptions .swatch{padding:0;min-width:0;width:min(26px,6vw);height:26px}
+#proseOptions .swatch::before{content:"";width:16px;height:16px;border:1px solid #0002;border-radius:50%;background:var(--swatch)}
+.insert-dialog{width:min(390px,95vw)}
+.insert-dialog[data-kind=codeBlock]{width:min(620px,95vw)}
+.insert-dialog h2{font-size:16px;margin:0 0 14px}
+.insert-dialog label{display:block;margin:10px 0}
+.insert-dialog input,.insert-dialog textarea{display:block;margin-top:5px;width:100%;font:inherit;border:1px solid var(--border);border-radius:5px;padding:7px}
+.insert-dialog textarea{font:14px/1.45 Consolas,"SFMono-Regular","FandolSong",monospace;height:min(44vh,360px);resize:vertical;tab-size:4}
+.insert-dialog [role=alert]{color:#a53535;margin:5px 0;font-size:13px}
+.insert-dialog form>div{margin-top:12px}
+
+#typesetter,#pdf{height:22px;padding:0 6px}
+#typesetter:disabled{opacity:1;color:var(--muted);cursor:default}
+#pdf[hidden]{display:none}
+
+#folio-context{inset:auto;margin:0;min-width:191px;padding:4px;max-height:calc(100dvh - 12px);overflow:auto;background:white;color:#252628;border:1px solid var(--border);border-radius:9px;box-shadow:0 5px 18px #0002}
+#folio-context button{justify-content:flex-start;width:100%;height:28px;padding:0 11px}
+#folio-context [role=group]{display:flex}
+#folio-context [role=group] button{padding:0 5px;justify-content:center}
+#folio-context hr{margin:4px 8px;border:0;border-top:1px solid var(--border)}
+#folio-context button:focus-visible{outline:1px solid var(--focus)}
+#table-tools[hidden]{display:none}
+#table-tools button{position:fixed;z-index:7;min-width:20px;width:20px;height:20px;padding:0;font-size:16px;border:1px solid var(--border);background:white;color:#505253}
+#table-tools button:hover{background:var(--lineae-selected);color:var(--focus)}
+body.desktop #folio-engine{display:block;font-size:14px;font-weight:600}
+body.desktop .brand{display:flex;margin-right:3px}
+body.desktop #name{max-width:16vw}
+@media(max-width:850px){body.desktop #name,body.desktop [data-action=zip] span{display:none}body.desktop header{padding:0 6px}}
+
+/* The desktop window supplies its own ribbon and status bar. Keep one
+   viewport for all three views; transient tools stay outside its flow. */
+body.desktop.embedded{
+  display:block;
+  --wash:var(--lineae-workspace);
+  --paper:var(--lineae-raised);
+  --muted:var(--lineae-muted);
+  --focus:var(--lineae-focus);
+  --border:var(--lineae-divider);
+  background:var(--wash);color:var(--lineae-ink)
+}
+body.desktop.embedded > :is(header,#bar,footer),
+body.desktop.embedded :is(#tools,#codehead,#codebuttons){display:none}
+body.desktop.embedded main{height:100%}
+body.desktop.embedded #stack{
+  color-scheme:light;
+  --paper:var(--lineae-white);
+  --focus:var(--lineae-paper-ink);
+  color:var(--lineae-native-ink)
+}
+body.desktop.embedded #source{background:var(--lineae-paper)}
+body.desktop.embedded #source .cm-content{caret-color:var(--lineae-ink)}
+body.desktop.embedded #source .cm-gutters{background:var(--lineae-panel);color:var(--muted);border-color:var(--border)}
+body.desktop.embedded #source .cm-activeLine{background:color-mix(in srgb,var(--lineae-hover) 45%,transparent)}
+body.desktop.embedded #source .cm-content::selection,
+body.desktop.embedded #source .cm-content ::selection,
+body.desktop.embedded #source .cm-selectionBackground{background:var(--lineae-selected)}
+body.desktop.embedded #source .cm-searchMatch{background:var(--lineae-selection)}
+body.desktop.embedded #source .cm-searchMatch-selected{background:var(--lineae-brand);color:var(--lineae-on-brand)}
+body.desktop.embedded :is(#folio-context,#details,#table-tools button,dialog,.cm-panels){
+  background:var(--lineae-raised);color:var(--lineae-ink);border-color:var(--border)
+}
+body.desktop.embedded :is(.cm-search input,.cm-search button,.insert-dialog input,.insert-dialog textarea,#searchbar input,.folio-math-menu>input){
+  background:var(--lineae-field);color:var(--lineae-ink);border-color:var(--border)
+}
+body.desktop.embedded :is(#folio-context,#searchbar,#table-tools,.folio-math-menu,.cm-search) button:enabled:hover,
+body.desktop.embedded dialog button:enabled:hover{background:var(--lineae-hover)}
+body.desktop.embedded .folio-math-menu button[aria-selected=true]{background:var(--lineae-selected)}
+body.desktop.embedded #searchbar [data-find=all]:enabled:hover{background:var(--lineae-brand-hover);color:var(--lineae-on-brand)}
+body.desktop.embedded dialog button:last-child{background:var(--lineae-brand);color:var(--lineae-on-brand)}
+body.desktop.embedded dialog button:last-child:enabled:hover{background:var(--lineae-brand-hover)}
+body.desktop.embedded .insert-dialog [role=alert]{color:var(--lineae-error)}
+body.desktop.embedded #settings{margin:auto}
+body.desktop.embedded #message{bottom:12px}

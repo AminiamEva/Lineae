@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lineae</title>
+<link rel="icon" href="../assets/brand/lineae-icon.svg">
+<link rel="stylesheet" href="../assets/brand/theme.css">
+<link rel="stylesheet" href="./fonts.css">
+<link rel="stylesheet" href="./folio.css">
+<link rel="stylesheet" href="./formula.css">
+<link rel="stylesheet" href="./focus.css">
+<link rel="stylesheet" href="./find.css">
+<script src="../vendor/mathlive/mathlive.min.js" defer></script>
+<script src="./folio.js" defer></script>
+</head>
+<body data-view="split">
+<header>
+  <div class="brand"><img src="../assets/brand/lineae-icon.svg" alt=""><strong>Lineae</strong></div>
+  <div id="files"></div><input id="name" aria-label="File name" spellcheck="false" value="Wave motion.tex">
+  <nav id="switch"></nav>
+  <div class="right" id="exports"></div>
+</header>
+<div id="bar"><div id="tools" role="toolbar" aria-label="Editing"></div></div>
+<main>
+  <section id="paper" aria-label="Document">
+    <div id="space"><div id="stack">
+      <div id="sheets"></div><div id="math"></div>
+      <div id="cursor"></div>
+      <textarea id="input" wrap="off" rows="1" aria-label="Document text" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+      <button id="grip" aria-label="Move block" title="Move block">⠿</button>
+      <div id="drop"></div><button id="handle" aria-label="Resize image"></button>
+    </div></div>
+  </section>
+  <div id="divider" role="separator" aria-orientation="vertical" tabindex="0"></div>
+  <aside>
+    <div id="codehead"><span id="tex">LaTeX</span><span id="location"></span><div id="codebuttons"></div></div>
+    <div id="source"></div>
+  </aside>
+</main>
+<footer>
+  <span id="pages"></span><button id="typesetter" disabled>Draft</button><button id="pdf" hidden disabled>PDF</button><button id="range" aria-pressed="false"></button>
+  <div class="right" id="zoom"></div>
+</footer>
+<div id="highlight" hidden></div><output id="details" hidden></output>
+<div id="message" role="status" hidden></div>
+<input type="file" id="open" multiple hidden>
+<input type="file" id="upload" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+<dialog id="confirm"><form method="dialog"><p></p><div><button value="cancel" autofocus></button><button value="continue"></button></div></form></dialog>
+</body></html>

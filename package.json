@@ -1,6 +1,9 @@
 {
   "private": true,
   "scripts": {
+    "build:folio": "node scripts/build-folio.mjs",
+    "start:folio:native": "npm run build:folio && node scripts/folio-native.mjs",
+    "start:folio": "npm run build:folio && node scripts/serve.mjs apps/web 8051",
     "templates:thumbnails": "node scripts/template-thumbnails.mjs",
     "prebuild": "node scripts/install-pdfjs.mjs",
     "build": "esbuild code-highlighter=apps/web/src/editor/code-highlighter.mjs editor=apps/web/src/main.js native-tex-projection=apps/web/src/editor/native-text/observation-worker.mjs --bundle --format=esm --loader:.yaml=text --loader:.html=text --out-extension:.js=.mjs --outdir=apps/web",

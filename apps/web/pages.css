@@ -894,6 +894,16 @@ body.native-tex-hybrid .document-page .ProseMirror[data-native-ctex][data-native
 #native-tex-preview[data-primary=true]:not([data-split]) .native-tex-pages { overflow:visible; }
 #native-tex-toggle[data-engine=lua] { background:var(--lineae-selected); color:var(--lineae-on-selected); }
 #native-tex-toggle[data-engine=xe] { background:var(--lineae-control); color:var(--lineae-on-selected); }
+#folio-workspace {
+  position:fixed; top:var(--tex-toolbar-bottom,110px); left:var(--sidebar-width,0px);
+  width:calc(100% - var(--sidebar-width,0px));
+  height:calc(100% - var(--tex-toolbar-bottom,110px) - var(--document-status-clearance));
+  border:0; z-index:10; background:var(--lineae-workspace);
+}
+body.folio-desktop .tex-workspace { visibility:hidden; pointer-events:none; }
+body.folio-desktop :is(.tex-foot,.tex-problems-dock,.document-status-problems,#native-typeset,.pagination-toggle) { display:none; }
+body.folio-desktop #native-tex-toggle { background:var(--lineae-control); }
+#folio-toggle[aria-pressed=true] { background:var(--lineae-selected); color:var(--lineae-on-selected); }
 #native-tex-preview[data-primary=true] { left:var(--sidebar-width,0px); width:auto; border-left:0; }
 #native-tex-preview[data-primary=true]:not([data-split]) {
   top:var(--document-toolbar-clearance);

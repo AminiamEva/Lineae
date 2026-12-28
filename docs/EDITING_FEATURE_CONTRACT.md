@@ -1811,3 +1811,126 @@ Useful existing suites (run with the working tree's Node/Playwright/TeX setup):
 - `tests/compat-matrix.test.mjs` may contain failures from unrelated in-progress
   blocks in a dirty checkout; do not use unrelated failures to excuse a
   regression in the sequences above.
+
+## Separate experiment — Folio
+
+The [Folio editor](FOLIO.md) is a distinct entry point under `apps/web/folio/`.
+Its desktop entry shares the current document and file operations. Its source
+string owns selection and history. A paper edit must patch the selected source
+occurrence. Unchanged TeX, delimiters, comments and neighboring occurrences
+survive the edit. Unsupported structure stays available in Source.
+
+Regression checks for this path are `tests/folio-*.test.mjs` and
+`tests/folio-browser.mjs`. They cover glyph hit-testing after reflow, repeated
+text and formula arguments, source edits across CRLF, IME commits, block moves,
+lists, cells, images, preview cancellation, undo/redo and project re-opening.
+
+Folio starts with linked paper and Source outlines enabled. Pointing at an
+occurrence or moving the caret must not replace the real selection, change
+history or move focus. Local Chinese typeface choices affect the preview only.
+IME preedit, cancellation and commit must leave unrelated formulas mounted.
+Edits above a stationary paragraph must preserve its ink and formula fields.
+
+On paper, `#` enters inline math. A second immediate `#` promotes the empty
+field to display math in one history step. The same applies to `$` and `$$`.
+In prose and math, `\` opens completion. Escape dismisses it without a source
+edit. In ordinary math, Enter commits and Escape cancels the draft. In a
+matrix, Enter adds a row and Mod+Shift+J exits. Tab and Shift+Tab navigate
+slots. The exported source must contain no editing-only placeholders.
+
+See `tests/folio-flow-browser.mjs`, `tests/folio-focus-browser.mjs` and
+`tests/folio-math-browser.mjs` for the cross-frame and keyboard sequences.
+
+### Folio paper and native layout
+
+The experimental linked-word mode starts enabled. Immediately after an explicit
+caret placement, Backspace or Delete targets the outlined caret word. The
+pointer's hover target must never decide what to delete. After typing, or
+with linked mode disabled, ordinary correction deletes one grapheme. Chinese
+word segments and IME preedit use the same caret geometry. A normal typed
+space remains ordinary wherever TeX preserves its intended spacing.
+
+Type `1.` and a space for an ordered list, or a bullet marker and a space for
+an unordered list. Tab and Shift+Tab change item depth. Enter on a final
+empty item exits. Undo restores the original text. Mod+H opens search and
+replace. Replace All is one reversible operation over editable text.
+
+In the trusted native experiment, LuaTeX owns settled glyphs, baselines,
+page membership and rules. A paragraph update may arrive while a field is
+active. It cannot remove the field, overwrite its draft or steal focus.
+Before the final page arrives, geometry used for input must move with the
+provisional ink. A stale or failed result cannot enable PDF export.
+Unmapped ink must disarm the previous paper and source insertion points.
+Double-clicking a unique source target selects that source range. Ambiguous
+targets never authorize an edit. Error recovery must retain the current
+source and allow correction without reopening the document.
+
+See the real-process checks and their scope in [Folio](FOLIO.md).
+
+### Folio in Lineae desktop
+
+In the desktop editor, **Precision** (精确编辑) beside the current engine opens
+the active TeX buffer in a separate editing surface. Folio is an internal
+codename. The title bar, ribbon, status bar, view selector and zoom controls
+belong to Lineae. The regular editor is parked and receives no commands.
+Selecting Precision again returns to the previous editor. The engine switch
+returns to the other regular engine. The desktop default remains XeLaTeX. Switching
+must not create a file or change the source. The front editor owns selection
+and undo. It passes each committed edit to the existing source session and
+uses the document's regular Save and conflict handling. On return to rich
+editing, the source session is a single history checkpoint. Export ZIP is
+separate. Declining native compilation leaves draft editing for supported
+content and Source for documents requiring native output.
+
+- The paper must not paint protected TeX as source labels. Keep native ink
+  while waiting for a safe replacement. When drawing commands cannot replay
+  faithfully, use the PDF for the current source revision. Bind edits only
+  when the registered capture, page geometry and source ranges agree. A
+  clean export without that association is read-only. Source remains editable.
+- A paragraph with one opaque inline command can retain both editable sides
+  when both ends and the complete intervening glyphs have been verified on
+  one placement. Ambiguous glyph boundaries do not enable editing.
+- The desktop regression covers the shared controls, IME-safe command
+  routing, source changes, table and formula actions, save and return.
+  See `tests/folio-desktop-browser.mjs`, `tests/folio-native-structure.mjs`
+  and `tests/folio-native-pdf-browser.mjs`.
+
+- Clicking trailing whitespace on a mapped line moves to its end. Space
+  beside a table or picture must not redirect input. Preliminary paragraph
+  breaks and wraps use the measured first-line indent. After TeX drops
+  trailing space ink, explicit spaces retain estimated insertion stops.
+- On paper and in Source, IME preedit must not publish source changes, compile
+  or enter history. Committing replaces the original selection once. Cancellation
+  restores it. The paper IME caret follows the UTF-16 composition position on
+  the line baseline. A new Folio document enables CTeX. The Wave example
+  enables it on its first Han paper edit in the same undo step. Imported files
+  need explicit Enable CTeX. Mod+8 toggles marks without changing history.
+- A backslash opens Lineae's visible completion input. It keeps the active
+  formula mounted. Dragging a formula selects within it. Alt-click selects
+  the complete object. Copying or cutting a whole formula and pasting at a
+  caret in the same manuscript preserves its math form when the clipboard
+  retains Folio's HTML marker. External plain text stays escaped. Delimiter
+  input has one caret. Mod+J leaves one
+  enclosing math group, staying in math at the root. Mod+Shift+J exits math.
+  In prose Mod+J leaves formatting or a container and Mod+Shift+J leaves the
+  outer container. Leaving a final table adds a writable paragraph.
+- Document commands include \TeX, \LaTeX, \quad, \qquad, \hspace,
+  \vspace, \raisebox, \makebox, \resizebox, \fbox, references and
+  footnotes. Preserve surrounding source. Generated content may need Source.
+- Right-click a cell to insert above, below, left or right, toggle a rule or
+  delete a row, column or table. In simple l/c/r columns the same menu sets
+  the column alignment. Hover handles select the table or add a row
+  or column. Tab traverses cells. Enter in a simple cell uses a local
+  \shortstack. Removing its last break unwraps it. Complex cells keep their
+  source. A new empty table stays editable in Draft. After the first printed
+  row supplies a baseline, the grid's native rules can verify the remaining
+  blank row positions. Clicking a blank cell and then using Tab must edit the
+  same cells before and after native layout settles. Formula, list, image
+  and prose menus depend on the target.
+- More → Header & Footer edits simple page styles with left, center and
+  right fields. Complex hand-written styles stay in Source.
+
+Regression checks include tests/folio-desktop-browser.mjs (also --native),
+tests/folio-context-browser.mjs, tests/folio-commands-browser.mjs,
+tests/folio-ime-browser.mjs (also --native), tests/folio-native-paragraph.mjs,
+tests/folio-native-math-browser.mjs and tests/folio-native-furniture.mjs.

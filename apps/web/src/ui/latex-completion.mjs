@@ -1,9 +1,11 @@
 import {t} from './i18n.mjs';
 
-export function latexCompletion() {
+export function latexCompletion({className,describe,match,translate=t,viewport,acceptSpace}={}) {
+  const controller=new AbortController(),{signal}=controller;
   const menu=document.createElement('div'),filter=document.createElement('input');
   const list=document.createElement('div');
   menu.className='command-menu';
+  if(className)menu.classList.add(className);
   menu.hidden=true;
   menu.setAttribute('role','dialog');
   list.id='latex-candidates';
@@ -17,8 +19,8 @@ export function latexCompletion() {
   document.body.append(menu);
 
   function localize() {
-    menu.setAttribute('aria-label',t('LaTeX 补全','LaTeX completion'));
-    filter.placeholder=t('LaTeX 命令','LaTeX command');
+    menu.setAttribute('aria-label',translate('LaTeX 补全','LaTeX completion'));
+    filter.placeholder=translate('LaTeX 命令','LaTeX command');
     filter.setAttribute('aria-label',filter.placeholder);
   }
   localize();
@@ -47,6 +49,14 @@ export function latexCompletion() {
       button.id='complete-'+name;
       button.dataset.index=i;
       button.textContent='\\'+name;
+      if(describe){
+        button.dataset.command=name;
+        const hint=describe(name);
+        if(hint){
+          const label=document.createElement('span');
+          label.textContent=hint;button.append(label);
+        }
+      }
       button.setAttribute('role','option');
       button.setAttribute('aria-posinset',i+1);
       button.setAttribute('aria-setsize',matches.length);
@@ -56,7 +66,7 @@ export function latexCompletion() {
     if(to<matches.length)options.append(spacer(matches.length-to));
     if(!matches.length){
       const empty=document.createElement('p');
-      empty.textContent=t('无匹配命令','No matching command');
+      empty.textContent=translate('无匹配命令','No matching command');
       options.append(empty);
     }
     list.replaceChildren(options);
@@ -77,10 +87,13 @@ export function latexCompletion() {
   function search() {
     const spelling=filter.value.replace(/^\\/,'').replace(/^begin\{([^{}]*)\}?$/,'$1');
     const lower=spelling.toLowerCase();
-    matches=names.filter(name=>name.toLowerCase().startsWith(lower));
-    if(spelling)matches.sort((a,b)=>Number(b===spelling)-Number(a===spelling) ||
-      Number(b.startsWith(spelling))-Number(a.startsWith(spelling)) ||
-      Number(b.toLowerCase()===lower)-Number(a.toLowerCase()===lower));
+    if(match)matches=match(names,spelling);
+    else{
+      matches=names.filter(name=>name.toLowerCase().startsWith(lower));
+      if(spelling)matches.sort((a,b)=>Number(b===spelling)-Number(a===spelling) ||
+        Number(b.startsWith(spelling))-Number(a.startsWith(spelling)) ||
+        Number(b.toLowerCase()===lower)-Number(a.toLowerCase()===lower));
+    }
     selected=0;first=last=-1;list.scrollTop=0;
     render();highlight(0);
   }
@@ -104,8 +117,8 @@ export function latexCompletion() {
     if(!session)return;
     if(!session.valid()){close();return;}
     const anchor=session.anchor();
-    const ribbon=document.querySelector('header .ribbon')?.getBoundingClientRect();
-    const status=document.querySelector('.document-status')?.getBoundingClientRect();
+    const ribbon=document.querySelector(viewport?.header??'header .ribbon')?.getBoundingClientRect();
+    const status=document.querySelector(viewport?.footer??'.document-status')?.getBoundingClientRect();
     const top=Math.max(8,(ribbon?.bottom??0)+4);
     const bottom=Math.min(innerHeight-8,status?.height?status.top-4:innerHeight-8);
     const below=bottom-anchor.bottom-6,above=anchor.top-top-6;
@@ -120,17 +133,17 @@ export function latexCompletion() {
     if(!session || frame || (event.target instanceof Node && menu.contains(event.target)))return;
     frame=requestAnimationFrame(()=>{frame=0;position();if(session)render();});
   }
-  document.addEventListener('scroll',queuePosition,true);
-  window.addEventListener('resize',queuePosition);
-  window.addEventListener('lineae-layout',queuePosition);
-  document.addEventListener('pointerdown',event=>{if(!menu.contains(event.target))close();},true);
+  document.addEventListener('scroll',queuePosition,{capture:true,signal});
+  window.addEventListener('resize',queuePosition,{signal});
+  window.addEventListener('lineae-layout',queuePosition,{signal});
+  document.addEventListener('pointerdown',event=>{if(!menu.contains(event.target))close();},{capture:true,signal});
   document.addEventListener('focusin',event=>{
     if(!session || menu.contains(event.target))return;
     if(session.origin.contains(event.target)){
       const opened=session;
       queueMicrotask(()=>{if(session===opened)filter.focus({preventScroll:true});});
     }else close();
-  },true);
+  },{capture:true,signal});
   list.addEventListener('scroll',()=>{if(session)render();},{passive:true});
   list.addEventListener('mousedown',event=>event.preventDefault());
   list.addEventListener('click',event=>{
@@ -146,6 +159,13 @@ export function latexCompletion() {
       return;
     }
     if(event.isComposing || event.keyCode===229)return;
+    if(acceptSpace){
+      if(event.key===' '){event.preventDefault();choose(session.actions[matches[selected]]);return;}
+      if(event.key==='Backspace'&&!filter.value){event.preventDefault();close(true);return;}
+      if(event.key==='PageDown'||event.key==='PageUp'){
+        event.preventDefault();highlight(Math.max(0,Math.min(matches.length-1,selected+(event.key==='PageDown'?6:-6))));return;
+      }
+    }
     switch(event.key){
       case '\\':
         if(filter.value || event.ctrlKey || event.altKey || event.metaKey)return;
@@ -162,8 +182,9 @@ export function latexCompletion() {
     event.preventDefault();
     event.stopPropagation();
     close(true);
-  },true);
-  return {localize,open(owner){
+  },{capture:true,signal});
+  return {localize,close,get visible(){return !!session;},
+    destroy(){close();controller.abort();menu.remove();},open(owner){
     close();
     session=owner;names=Object.keys(owner.actions);
     menu.hidden=false;

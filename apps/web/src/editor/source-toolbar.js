@@ -1,9 +1,12 @@
 import { ribbonFlyoutFor } from '../ui/ribbon-groups.js';
+import { folioControl } from '../ui/folio-ribbon.mjs';
+import { openTableSizePicker } from '../ui/table-size-picker.js';
 import { toolbarSnippets, commandSnippets, environmentSnippet } from './latex-snippets.js';
 
-export function installSourceToolbar({groups, source, rich, heading}) {
+export function installSourceToolbar({groups, source, rich, heading, getFolio, refs}) {
   let target = 'source';
   const disabled = new Map();
+  const parked = new Map();
   const templates = {...toolbarSnippets,
     '▦':environmentSnippet('table'), figure:environmentSnippet('figure'),
     code:'\\texttt{${1}}', quote:environmentSnippet('quote'), hr:'\\hrule',
@@ -20,14 +23,41 @@ export function installSourceToolbar({groups, source, rich, heading}) {
   const isSource = () => !source.hidden && (!source.split || target === 'source');
   function refresh() {
     const active = isSource();
+    const state = getFolio?.()?.state;
+    if (!state && parked.size) {
+      for (const [control,previous] of parked) {
+        control.disabled = previous.disabled;
+        if (previous.pressed===null) control.removeAttribute('aria-pressed');
+        else control.setAttribute('aria-pressed',previous.pressed);
+        if (previous.unavailable) control.dataset.sourceUnavailable = 'true';
+        if (control.id==='native-tex-export') control.hidden=previous.hidden;
+      }
+      parked.clear();
+    }
     for (const [name, group] of Object.entries(groups)) {
-      if (name === 'files' || name === 'modules') continue;
+      if (!state && (name === 'files' || name === 'modules')) continue;
       group.inert = false;
       const controls = [...group.querySelectorAll('button,input,select')];
       const flyout = ribbonFlyoutFor(group);
       if (flyout) controls.push(...flyout.querySelectorAll('button,input,select'));
       for (const control of controls) {
         if (control.classList.contains('ribbon-group-toggle')) continue;
+        if (state) {
+          // The source workspace is only a save mirror. Its command set and
+          // selection must never be used for the foreground paper.
+          if (!parked.has(control)) {
+            parked.set(control,{disabled:control.disabled,pressed:control.getAttribute('aria-pressed'),
+              unavailable:control.dataset.sourceUnavailable,hidden:control.hidden});
+            delete control.dataset.sourceUnavailable;
+          }
+          const action=folioControl(name,control,refs,state);
+          const off=Boolean(state.loading||state.composing||!action||action.disabled);
+          if (control.disabled!==off) control.disabled=off;
+          if (control.id==='native-tex-export'&&control.hidden) control.hidden=false;
+          if (action?.pressed!=null && control.getAttribute('aria-pressed')!==String(action.pressed))
+            control.setAttribute('aria-pressed',String(action.pressed));
+          continue;
+        }
         const supported = name === 'layout' || control === heading || ['↶','↷','Find','查找'].includes(key(control)) || Object.hasOwn(templates,key(control));
         const preambleControl = ['title','author','short','cite'].includes(key(control));
         if ((active && !supported) || (!source.hidden && !active && preambleControl)) {
@@ -41,12 +71,29 @@ export function installSourceToolbar({groups, source, rich, heading}) {
       }
     }
   }
+  // Moving focus to a button would commit MathLive before its command runs.
+  document.addEventListener('mousedown',event=>{
+    if (parked.size && parked.has(event.target.closest?.('button'))) event.preventDefault();
+  },true);
   document.addEventListener('click', event => {
     const control = event.target.closest?.('button');
     if (!control || control.classList.contains('ribbon-group-toggle')) return;
     const owner = Object.entries(groups).find(([,panel]) =>
       panel.contains(control) || ribbonFlyoutFor(panel)?.contains(control));
     if (!owner) return;
+    const folio=getFolio?.();
+    if (folio?.active) {
+      event.preventDefault(); event.stopImmediatePropagation();
+      const action=folioControl(owner[0],control,refs,folio.state);
+      if (!action||control.disabled||action.disabled) return;
+      if (action.key==='leave') void folio.leave().then(ok=>{if(ok)control.click();});
+      else if (action.key==='table') {
+        openTableSizePicker({currentTarget:control,detail:event.detail},null,
+          (rows,cols)=>folio.command('table',{rows,cols}));
+      }
+      else folio.command(action.key,action.value);
+      return;
+    }
     if (!source.hidden && ['↶','↷'].includes(key(control))) {
       event.preventDefault(); event.stopImmediatePropagation();
       key(control) === '↶' ? source.undo() : source.redo(); source.flush(); return;
@@ -67,6 +114,7 @@ export function installSourceToolbar({groups, source, rich, heading}) {
     if (name) source.insertLatexSnippet({text:commandSnippets[name][0]});
   }, true);
   document.addEventListener('focusin', event => {
+    if (getFolio?.()?.active) return;
     if (event.target.closest?.('.tex-code')) target = 'source';
     else if (rich.contains(event.target)) target = 'rich';
     refresh();

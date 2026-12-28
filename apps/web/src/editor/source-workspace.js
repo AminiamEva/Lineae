@@ -1018,20 +1018,24 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
         lastRendered = undefined;
       } finally { receiving = false; }
     },
-    applyChanges(changes) {
+    applyChanges(changes,{authoredSource}={}) {
       const current = value();
-      const offset = n => current.slice(0,n).replace(/\r\n?/g,"\n").length;
+      const offset = n => authoredSource===undefined?current.slice(0,n).replace(/\r\n?/g,"\n").length:n;
       receiving = true;
       try {
         // Programmatic patches carry authored line endings, unlike typing.
         // Preserve those exact separators through undo and redo.
         const ordered=changes.toSorted((a,b)=>a.from-b.from||a.to-b.to);
-        let next='',end=0;
-        for(const change of ordered){
-          next+=current.slice(end,change.from)+change.insert;
-          end=change.to;
+        let next=authoredSource;
+        if(next===undefined){
+          let end=0;
+          next='';
+          for(const change of ordered){
+            next+=current.slice(end,change.from)+change.insert;
+            end=change.to;
+          }
+          next+=current.slice(end);
         }
-        next+=current.slice(end);
         if(current===next)return;
         view.dispatch({changes:ordered.map(c=>({from:offset(c.from),to:offset(c.to),insert:c.insert.replace(/\r\n?/g,"\n")})),
           effects:preserveSourceEndings(next),annotations:isolateHistory.of('full'),userEvent:'input.rich'});
