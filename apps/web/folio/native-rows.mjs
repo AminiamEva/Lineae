@@ -1,4 +1,4 @@
-import {parse} from './parse.mjs';
+import {parse,referenceAt} from './parse.mjs';
 import {paragraphFrame} from '../src/typesetting/rtex/paragraph-geometry.mjs';
 import {placedRow,placedRowIndex} from '../src/typesetting/rtex/placed-rows.mjs';
 import {CSS_PER_SP} from '../src/typesetting/rtex/page-pixels.mjs';
@@ -37,12 +37,13 @@ function projection(source,block,part=block,opaque){
   if(!part.runs){entry.text=null;return entry;}
   for(const run of part.runs){
     if(run.type==='raw'&&/^\\(?:newpage|clearpage|pagebreak|noindent)$/.test(source.slice(run.from,run.to)))continue;
-    if(run.type!=='text'&&run.type!=='math'&&run!==opaque?.run){
+    const printed=opaque instanceof Map?opaque.get(run):run===opaque?.run?opaque.text:undefined;
+    if(run.type!=='text'&&run.type!=='math'&&printed===undefined){
       entry.text=null;entry.unsupported=run;return entry;
     }
     // The built-in logos use raised/lowered capital glyphs. Their source
     // command remains a single unit with no editable interior.
-    const text=run===opaque?.run?opaque.text:run.type==='math'?object:run.atomic?run.text.toUpperCase():run.text;
+    const text=printed??(run.type==='math'?object:run.atomic?run.text.toUpperCase():run.text);
     if(run.type==='math')entry.inlineMath=true;
     entry.runs.push({run,start:entry.text.length,end:entry.text.length+text.length});
     entry.text+=text;
@@ -85,6 +86,33 @@ function inlineBox(entry,rows){
       }
     }
   }
+}
+
+// Only accept multiple computed references when the complete line can be
+// consumed deterministically. Never search for a particular printed number.
+function referenceBoxes(source,block,rows){
+  if(rows?.length!==1||rows[0].opaqueOperations||rows[0].rules.length)return;
+  const {glyphs,baseline}=rows[0];
+  if(glyphs.some(g=>!g.char||g.y!==baseline))return;
+  const printed=glyphs.map(g=>g.char).join('');
+  let at=0;
+  const boxes=new Map();
+  for(const r of block.runs){
+    if(r.type==='text'){
+      const text=r.text.replace(/\s/gu,'');
+      if(!printed.startsWith(text,at))return;
+      at+=text.length;
+      continue;
+    }
+    const ref=referenceAt(source,r);
+    if(!ref||!['ref','eqref','pageref'].includes(ref.name))return;
+    const pattern=ref.name==='eqref'?/^\(\d+(?:\.\d+)*\)/:/^\d+(?:\.\d+)*/;
+    const text=pattern.exec(printed.slice(at))?.[0];
+    if(!text||ref.name!=='eqref'&&/\d/.test(printed[at-1]??''))return;
+    boxes.set(r,text);
+    at+=text.length;
+  }
+  if(at===printed.length&&boxes.size>1)return boxes;
 }
 
 function lineBox(block,part,page,x,y,width,height,base){
@@ -471,10 +499,9 @@ function placed(source,blocks,place,pages,warm){
     const run=owner.unsupported;
     if(run.type!=='raw'||!/^\\[a-zA-Z@]/.test(source.slice(run.from,run.to)))return [];
     const probe=projection(source,block,block,{run,text:object});
-    if(probe.text===null)return [];
-    bindings.set(place.par_id,probe);
+    bindings.set(place.par_id,probe.text===null?{...probe,node:{type:{name:'mathBlock'}}}:probe);
     const paragraph=paragraphFrame(layout,pages,bindings,warm).byElement.get(block);
-    const box=inlineBox(probe,paragraph?.rows);
+    const box=probe.text===null?referenceBoxes(source,block,paragraph?.rows):inlineBox(probe,paragraph?.rows);
     if(!box)return [];
     owner=projection(source,block,block,box);
     bindings.set(place.par_id,owner);

@@ -1,4 +1,4 @@
-import {minimalChange} from './source-eol.mjs';
+import {applySourceRanges,minimalChange} from './source-eol.mjs';
 import {packagePreview} from '../../latex/package-preview.mjs';
 import {inlinePackageConfiguration} from '../../latex/packages.mjs';
 import {resolveLanguageOptions} from '../typesetting/paragraph-parameters.mjs';
@@ -692,23 +692,6 @@ export function standaloneParagraphDraft(text,projection,snapshot,before,after,i
   const prepared=prepareStandaloneParagraph(text,projection,snapshot,before,after,index,transaction);
   if(origin && prepared?.projection)prepared.projection={...prepared.projection,editOrigin:origin};
   return prepared;
-}
-
-// A patch is relative to one source revision. Never apply overlapping
-// ranges, split a surrogate pair or let slice() clamp a stale position.
-function applySourceRanges(text,changes){
-  let end=text.length;
-  const chunks=[];
-  for(let i=changes.length-1;i>=0;i--){
-    const {from,to,insert}=changes[i];
-    if(!Number.isInteger(from)||!Number.isInteger(to)||from<0||from>to||to>end||
-       typeof insert!=='string')return null;
-    chunks.push(text.slice(to,end),insert);
-    end=from;
-  }
-  chunks.push(text.slice(0,end));
-  const draft=chunks.reverse().join('');
-  return /[\uD800-\uDFFF]/u.test(draft) ? null : draft;
 }
 
 function prepareStandaloneParagraph(text,projection,snapshot,before,after,index,transaction) {

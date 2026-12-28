@@ -2,6 +2,7 @@ import {isCjk,isFullWidthPunctuation} from '../src/typesetting/cjk-characters.mj
 import {declarations} from './declarations.mjs';
 import {groupEnd,inlineListingAt,literalArgumentEnd,literalEnvironmentClose,skipTrivia} from '../latex/source-structure.mjs';
 import {mathSpan} from '../latex/math-delimiters.mjs';
+import {textCommands} from '../latex/inline.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 
 // All boundaries are half-open UTF-16 offsets into the original string. No
@@ -12,12 +13,19 @@ const marks=new Map([['textbf','bold'],['textit','italic'],['emph','italic'],['u
 export const namedColors=new Set(['black','white','gray','lightgray','darkgray','red','green','blue','cyan','magenta',
   'yellow','brown','lime','olive','orange','pink','purple','teal','violet']);
 const literal=new Map(Object.entries({
+  ...textCommands,
   '%':'%','#':'#','$':'$','&':'&','_':'_','{':'{','}':'}',' ':' ',space:' ',
   textbackslash:'\\',textasciitilde:'~',textasciicircum:'^',textbar:'|',
   textless:'<',textgreater:'>',ldots:'…',TeX:'TeX',LaTeX:'LaTeX',quad:' ',qquad:' ',newline:'\n',
 }));
 const directives=new Set(['noindent','indent','smallskip','medskip','bigskip','newpage','clearpage']);
 const raw=(from,to)=>({type:'raw',from,to});
+// The key, never the number printed by TeX, is the editable argument.
+export function referenceAt(source,node){
+  if(node?.type!=='raw')return;
+  const match=/^\\(ref|eqref|pageref|cite|label)\{([\p{L}\p{N}._:+/-]+)\}$/u.exec(source.slice(node.from,node.to));
+  if(match)return {name:match[1],key:match[2],from:node.to-1-match[2].length,to:node.to-1};
+}
 const trivia=t=>t.type==='space'||t.type==='blank'||t.type==='comment';
 function argument(s,at,open='{'){
   const i=skipTrivia(s,at);
@@ -47,7 +55,7 @@ function command(s,from,end,name,profile){
     }
   }
   if(literal.has(name)){
-    const to=name.length>1&&s.startsWith('{}',end)?end+2:end;
+    const to=/^[A-Za-z]/.test(name)&&s.startsWith('{}',end)?end+2:end;
     const token={type:'literal',from,to,text:literal.get(name)};
     if(name==='quad'||name==='qquad')token.glue=name==='quad'?'1em':'2em';
     return token;
@@ -274,6 +282,8 @@ function list(s,env,depth=0){
       if(first>=0)finish(i);
       first=i;
     }else if(first<0&&!trivia(t)){
+      const format=ordered&&depth===0&&/^\\renewcommand\{\\labelenumi\}\{(\(\\arabic\{enumi\}\)|\\arabic\{enumi\}[)、])\}$/.exec(s.slice(t.from,t.to));
+      if(format){group.format=format[1];continue;}
       const start=ordered&&depth===0&&/^\\setcounter\{enumi\}\{(\d+)\}$/.exec(s.slice(t.from,t.to));
       if(!start)return;
       ordinal=Number(start[1]);group.options=true;
@@ -406,6 +416,63 @@ function environment(s,env,depth=0){
   }
 }
 
+// Old frames still own their nodes. Translate absolute source addresses in
+// the new tree, retaining scope and list-group identity within each block.
+function translate(node,delta,seen){
+  if(!node||typeof node!=='object')return node;
+  if(Array.isArray(node))return node.map(child=>translate(child,delta,seen));
+  if(seen.has(node))return seen.get(node);
+  const copy={...node};
+  seen.set(node,copy);
+  for(const key of Object.keys(node)){
+    if(typeof node[key]==='number'&&/^(?:from|to|optionAt|.*From|.*To)$/.test(key))copy[key]+=delta;
+    else if(key==='offsets')copy.offsets=node.offsets.map(n=>n+delta);
+    else if(!['marks','profile','macros','align','rules'].includes(key)&&typeof node[key]==='object')
+      copy[key]=translate(node[key],delta,seen);
+  }
+  return copy;
+}
+
+// Re-tokenise an isolated prose paragraph, including adjacent word spaces.
+// Never infer a new boundary across control sequences, comments or groups.
+export function editParagraph(doc,before,source,block,edits){
+  if(block?.type!=='paragraph'||block.wrapper||block.from===block.to||
+     edits.some(e=>e.from<block.from||e.to>block.to)||
+     block.from&&!/[\s}]/.test(before[block.from-1]))return;
+  const delta=source.length-before.length,to=block.to+delta;
+  const plain=s=>s&&!/^\s|\s$|[\\%{}$&~\[\]\r\n]/u.test(s.replaceAll('\\space{}','x'));
+  let runs;
+  if(plain(before.slice(block.from,block.to))&&plain(source.slice(block.from,to))){
+    runs=inline(source,scan(source,block.from,to));
+  }else{
+    // In a mixed paragraph a literal edit that stays inside an ordinary
+    // token cannot affect a neighbouring formula or rebind a control word.
+    const first=edits[0].from,last=edits.at(-1).to;
+    const i=block.runs.findIndex(r=>r.type==='text'&&!r.scopes&&!r.offsets&&
+      r.from<=first&&last<=r.to&&r.text===before.slice(r.from,r.to));
+    const run=block.runs[i];
+    if(!run||!plain(run.text)||!plain(source.slice(run.from,run.to+delta))||
+       /[\s\\]/.test(source.slice(run.from,run.to+delta))||
+       /[\r\n]/.test(before.slice(block.from,block.to))||
+       (first===run.from&&/[\\A-Za-z@]/.test(before[first-1]??''))||
+       block.runs.some(r=>r.scopes))return;
+    runs=block.runs.slice();
+    runs[i]={...run,to:run.to+delta,text:source.slice(run.from,run.to+delta)};
+    if(delta)for(let j=i+1;j<runs.length;j++)runs[j]=translate(runs[j],delta,new Map());
+  }
+  const blocks=doc.blocks.slice(),index=blocks.indexOf(block);
+  blocks[index]={...block,to,bodyTo:to,runs};
+  if(delta)for(let i=index+1;i<blocks.length;i++){
+    const b=blocks[i];
+    if(b.type==='paragraph'&&!b.wrapper&&!b.indentation&&!b.emptyTo&&
+       b.runs.every(r=>r.type==='text'&&!r.scopes&&!r.offsets)){
+      blocks[i]={...b,from:b.from+delta,to:b.to+delta,bodyFrom:b.bodyFrom+delta,bodyTo:b.bodyTo+delta,
+        runs:b.runs.map(r=>({...r,from:r.from+delta,to:r.to+delta}))};
+    }else blocks[i]=translate(b,delta,new Map());
+  }
+  return {...doc,to:doc.to+delta,blocks};
+}
+
 export function parse(source){
   const tokens=scan(source);
   const document=tokens.find(t=>t.type==='environment'&&t.name==='document');
@@ -433,7 +500,7 @@ export function parse(source){
     while(end>start&&trivia(body[end-1]))end--;
     if(start===end)return;
     const first=body[start],last=body[end-1];
-    if(first===last&&['image','raw'].includes(first.type))blocks.push(first);
+    if(first===last&&(first.type==='image'||first.type==='raw'&&!referenceAt(source,first)))blocks.push(first);
     else{
       const block={type:'paragraph',from:first.from,to:last.to,...editable(source,body.slice(start,end),first.from)};
       if(indentation)block.indentation=indentation;

@@ -77,14 +77,13 @@ export function installDesktopFolio({preview,source,setSourceMode,getDocument,ch
           }
           onState?.(next,previousState);
         },
-        sync(text){
+        sync(text,change){
           if(session!==own||own.closing||!data.current()||source.hidden||source.value!==previous)return false;
           if(text!==previous){
-            // CodeMirror counts a CRLF pair as one position. Diff its
-            // logical text, then restore the manuscript's exact endings.
-            const logical=value=>value.replace(/\r\n?/g,'\n');
-            const changes=textPatch(logical(previous),logical(text));
-            source.applyChanges(changes,{authoredSource:text});
+            // Use the exact authored offsets, including CRLF. Repeated text
+            // makes reconstructing the edited occurrence from a diff unsafe.
+            const edits=change?.before===previous?change.edits:textPatch(previous,text);
+            source.applyChanges(edits,{authoredSource:text});
             previous=source.value;
             changed();
           }

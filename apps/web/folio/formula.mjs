@@ -357,6 +357,7 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       if(entry?.field!==target)continue;
       const next=metrics(target);
       if(!entry.size||Object.keys(next).some(key=>Math.abs(next[key]-entry.size[key])>.01)){
+        entry.alternate=null;
         entry.size=next;
         changed=true;
       }
@@ -481,6 +482,7 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
     field.addEventListener('focus',()=>{
       if(active===entry)return;
       if(active)finish();
+      entry.alternate=null;
       active=entry;
       entry.initial=normalized(field);
       // An authored x^{} may carry meaning. Only erase abandoned empty
@@ -570,6 +572,15 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
     return entry;
   }
 
+  // A provisional TeX band can be rejected after measurement. Probing the
+  // band and then the full draft must not resize and synchronously measure
+  // every unchanged MathLive element twice per keystroke. Retain exactly
+  // one alternative measurement, using it only for the same inactive field.
+  function setSize(entry,px,pt,size){
+    entry.alternate=entry!==active&&entry.size?{px:entry.px,pt:entry.pt,size:entry.size}:null;
+    entry.field.style.fontSize=px+'px';
+    entry.px=px;entry.pt=pt;entry.size=size;
+  }
   return {
     begin:retainFields(entries,remove),
     measure(node,latex,px,pt){
@@ -577,14 +588,24 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       // Display style changes operators and limits, not the surrounding em.
       if(pt&&Number(host.dataset.mathSize)!==pt)setFormulaProfile(host,'xelatex',pt);
       const entry=ensure(node,latex);
+      entry.requested=null;
       if(px&&(entry.px!==px||entry.pt!==pt)){
-        entry.field.style.fontSize=px+'px';
-        entry.px=px;entry.pt=pt;entry.size=null;
+        const other=entry.alternate;
+        if(entry!==active&&other?.px===px&&other.pt===pt){
+          entry.requested=other;
+          return other.size;
+        }
+        setSize(entry,px,pt,null);
       }
       return entry.size??=metrics(entry.field);
     },
     place(node,latex,x,y,selected,native=false){
       const entry=ensure(node,latex);
+      if(entry.requested){
+        const {px,pt,size}=entry.requested;
+        setSize(entry,px,pt,size);
+        entry.requested=null;
+      }
       entry.placed=true;
       const {field}=entry;
       field.style.left=x+'px';
