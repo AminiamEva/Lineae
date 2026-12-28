@@ -1235,7 +1235,7 @@ if(embedded){
   const engines=document.createElement('select');
   engines.id='folio-engine';
   engines.setAttribute('aria-label',t('Editing engine','编辑引擎'));
-  for(const [key,label] of [['xe','XeLaTeX'],['lua','LuaLaTeX'],['folio',t('Precision','精确编辑')]])
+  for(const [key,label] of [['xe','XeLaTeX'],['lua','LuaLaTeX'],['folio','Beta']])
     engines.add(new Option(label,key));
   engines.value='folio';
   engines.onchange=()=>{const key=engines.value;engines.value='folio';if(key!=='folio')void desktop.leave(key);};

@@ -4,7 +4,7 @@ Folio runs standalone or as a third editing surface in the Lineae desktop app. T
 
 ## Desktop
 
-Choose **Precision** (精确编辑) next to the engine in the status bar of an open local TeX document. Select it again to return to your previous editor. The desktop shell routes supported ribbon commands, Document, Source, Split and zoom to the active surface. On Windows, extract the desktop ZIP with its rtex and templates folders. No Node or Playwright installation is needed for this path. Local native layout requires LuaLaTeX and the document's packages. The desktop trust prompt applies. If you decline compilation, use Source for content that requires TeX.
+Turn on **Enable Beta** (启用 Beta) to the left of the XeLaTeX/LuaLaTeX button in the desktop status bar of an open local TeX document. Turn it off to return to your previous editor. The page icon switches between draft and native layout. The desktop shell routes supported ribbon commands, Document, Source, Split and zoom to the active surface. On Windows, extract the desktop ZIP with its rtex and templates folders. No Node or Playwright installation is needed for this path. Local native layout requires LuaLaTeX and the document's packages. The desktop trust prompt applies. If you decline compilation, use Source for content that requires TeX.
 
 The active source buffer is shared with the existing desktop save workflow. Ctrl+S saves the document. Export ZIP includes resources. In a project the paper edits the active TeX file. A standalone TeX save alone cannot transport image bytes. Use a project or Export ZIP for inserted images.
 
