@@ -88,3 +88,33 @@ export function liveStrip(dl,rows,k){
   if(dl.other?.some(op=>op[0]==='g'&&op[5]*k>=start&&op[5]*k<=end))return;
   return {left,width:right-left,start,finish:end};
 }
+
+// A registered PDF already paints every font. Prime the dominant text
+// faces (Latin and non-Latin separately) and the small Type 1 faces used
+// by inline math. Other outlines load on demand from the actual live list.
+export function openingFonts(dl){
+  const counts=[new Map(),new Map()];
+  const fonts={};
+  for(const row of dl.lines){
+    for(const [op,id,char] of row.items){
+      if(op!=='g')continue;
+      const desc=dl.fonts?.[id];
+      if(!desc)continue;
+      if(!desc.filename){
+        fonts[id]=desc;
+        continue;
+      }
+      const group=counts[char<256?0:1];
+      group.set(id,(group.get(id)??0)+1);
+    }
+  }
+  for(const group of counts){
+    let best=0;
+    for(const count of group.values())best=Math.max(best,count);
+    for(const [id,count] of group)if(count===best){
+      fonts[id]=dl.fonts[id];
+      break;
+    }
+  }
+  return {fonts,lines:[]};
+}

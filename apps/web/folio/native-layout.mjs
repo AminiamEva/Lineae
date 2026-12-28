@@ -9,7 +9,7 @@ import {pdfViews} from './native-pdf.mjs';
 import {fields} from './model.mjs';
 import {W,H,PITCH,paragraphInset,paragraphMetrics} from './layout.mjs';
 
-import {editableRow,canPatchPdf,previewBounds,samePreviewOrigin,liveStrip} from './eligible-row.mjs';
+import {editableRow,canPatchPdf,previewBounds,samePreviewOrigin,liveStrip,openingFonts} from './eligible-row.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 
 function projectRow(row,view){
@@ -304,13 +304,19 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
       getFont:frame.getFont,getTypeOneFont:frame.getTypeOneFont
     });
   }
+  const prefetched=new WeakSet();
+  function prefetch(dl,resources){
+    if(prefetched.has(dl))return;
+    prefetched.add(dl);
+    void prepare(openingFonts(dl),resources).catch(()=>{});
+  }
   function prime(frame){
     if(closed||full?.session===frame.sessionId)return;
     const resources=resourcesFor(frame);
     const {start,end}=windowRange(frame.pages.size);
     for(let i=start;i<=end;i++){
       const page=frame.pages.get(i+1);
-      if(page?.exact===true)void prepare(page.dl,resources).catch(()=>{});
+      if(page?.exact===true)prefetch(page.dl,resources);
     }
   }
   async function accept(frame,m,fontSize){
@@ -380,7 +386,7 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
       if(overPdf)for(const view of views)view.cache=full.views[0].cache;
       if(pdf?.mapped)for(const [i,view] of views.entries()){
         if(pages.get(i+1).exact!==true)continue;
-        view.prefetch=()=>{void prepare(view.dl,resources).catch(()=>{});};
+        view.prefetch=()=>prefetch(view.dl,resources);
       }
       const geometry=pdf?(pdf.mapped?pdfGeometry(frame):null):frame;
       let lines=geometry?nativeRows({...geometry,doc,replacements:changes}).map(row=>projectRow(row,views[row.page-1])):[];

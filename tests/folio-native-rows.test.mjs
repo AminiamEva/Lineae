@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {editableRow,canPatchPdf,previewBounds,samePreviewOrigin,liveStrip} from '../apps/web/folio/eligible-row.mjs';
+import {editableRow,canPatchPdf,previewBounds,samePreviewOrigin,liveStrip,openingFonts} from '../apps/web/folio/eligible-row.mjs';
 import {parse} from '../apps/web/folio/parse.mjs';
 import {nativeRows} from '../apps/web/folio/native-rows.mjs';
 import {warmRows} from '../apps/web/src/typesetting/rtex/warm-rows.mjs';
@@ -444,4 +444,11 @@ test('live PDF strips cannot erase adjacent lines, shifted baselines or page gra
   assert.equal(strip(),undefined);
   dl.other=[['g',3,23,null,12,24]];
   assert.equal(strip(),undefined);
+});
+
+test('opening a registered PDF prioritizes its main text fonts, leaving other faces available on demand',()=>{
+  const fonts={1:{filename:'text'},2:{filename:'song'},3:{filename:'kai'},4:{name:'cmr10'},5:{filename:'other'}};
+  const dl={fonts,lines:[{items:[['g',1,65],['g',2,20225],['g',3,20224],['g',2,20226],['g',4,98]]}]};
+  assert.deepEqual(Object.keys(openingFonts(dl).fonts),['1','2','4']);
+  assert.equal(dl.fonts[3].filename,'kai');
 });
