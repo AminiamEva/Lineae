@@ -38,3 +38,28 @@ export function previewBounds(view,k,left,width,start,finish){
   if(finish>view.height-24)return;
   return {left,width,start,finish};
 }
+
+// A newer rtex context may describe the same paragraph origin. This
+// permits drawing only, never addressing or exporting the interrupted pass.
+export function samePreviewOrigin({layout,previewBase,event,pages}){
+  if(!previewBase||event.context_stale!==false)return false;
+  const stamp=event.versions,prior=previewBase.layout.versions;
+  if(stamp.layout_version!==prior.layout_version||
+     stamp.context_revision!==prior.context_revision||
+     stamp.engine_generation!==prior.engine_generation||
+     prior.engine_generation!==layout.versions.engine_generation||
+     !(stamp.source_revision>prior.source_revision)||
+     prior.source_revision<layout.versions.source_revision)return false;
+  function fragment(pass){
+    const matches=pass.placements?.filter(p=>p.par_id===event.par_id);
+    if(matches?.length!==1||matches[0].fragments?.length!==1)return;
+    return matches[0].fragments[0];
+  }
+  const a=fragment(layout),b=fragment(previewBase.layout);
+  if(!a||!b||a.approximate||b.approximate||a.page!==b.page||
+    !Number.isSafeInteger(a.xs?.[0])||a.xs[0]!==b.xs?.[0]||
+    !Number.isSafeInteger(a.baselines?.[0])||a.baselines[0]!==b.baselines?.[0])return false;
+  const old=pages.get(a.page),next=previewBase.pages.get(a.page);
+  return old?.exact===true&&next?.exact===true&&old.dl.page_width===next.dl.page_width&&
+    old.dl.page_height===next.dl.page_height;
+}

@@ -367,3 +367,25 @@ test('an injected host streams a warm paragraph before convergence and only then
   await api.close();
   assert.equal(closed,1);
 });
+
+test('an interrupted pass can identify the next paragraph context but never becomes editable',async()=>{
+  const f=fixture({native_tex_update:()=>ack(4)});
+  const first=await f.session.update(source(1));
+  const pending=f.session.update(source(4));
+  await new Promise(resolve=>setImmediate(resolve));
+  const interrupted=layout(2,3,{convergence:{state:'Stale'}});
+  f.push(interrupted);
+  f.push(paragraph(4));
+  const [live]=f.warm;
+  assert.equal(live.layout,first.event);
+  assert.equal(live.previewBase.layout,interrupted);
+  assert.equal(f.frames.length,1);
+  assert.equal(live.isCurrent(),true);
+  await assert.rejects(live.getPdf(),{code:'revision_mismatch'});
+  f.push(layout(3,4,{convergence:{state:'Stale'}}));
+  assert.equal(live.isCurrent(),false);
+  f.push(layout(4,5));
+  assert.equal((await pending).previewBase,null);
+  assert.equal(f.frames.length,2);
+  await f.session.close();
+});

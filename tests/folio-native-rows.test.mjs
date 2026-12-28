@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {editableRow,canPatchPdf,previewBounds} from '../apps/web/folio/eligible-row.mjs';
+import {editableRow,canPatchPdf,previewBounds,samePreviewOrigin} from '../apps/web/folio/eligible-row.mjs';
 import {parse} from '../apps/web/folio/parse.mjs';
 import {nativeRows} from '../apps/web/folio/native-rows.mjs';
 import {warmRows} from '../apps/web/src/typesetting/rtex/warm-rows.mjs';
@@ -402,4 +402,28 @@ test('provisional paragraph clipping respects the old column and page boundary',
   row.items=[['i']];
   assert.equal(box(74),undefined);
   assert.ok(box(60));
+});
+
+test('a preview across interrupted passes requires the exact same physical anchor',()=>{
+  const version=n=>({source_revision:n,layout_version:n,context_revision:n,engine_generation:1});
+  const pass=n=>({layout:{versions:version(n),placements:[{par_id:4,
+    fragments:[{page:1,xs:[51],baselines:[72],approximate:false}]}]},
+    pages:new Map([[1,{exact:true,dl:{page_width:400,page_height:600}}]])});
+  const frame={...pass(1),previewBase:pass(2),event:{context_stale:false,par_id:4,
+    versions:{...version(2),source_revision:3}}};
+  assert.ok(samePreviewOrigin(frame));
+  for(const edit of [
+    f=>f.event.context_stale=true,
+    f=>f.event.versions.engine_generation++,
+    f=>f.event.versions.context_revision++,
+    f=>f.previewBase.pages.get(1).exact=false,
+    f=>f.previewBase.pages.get(1).dl.page_width++,
+    f=>f.previewBase.layout.placements[0].fragments[0].baselines[0]++,
+    f=>f.previewBase.layout.placements[0].fragments[0].approximate=true,
+    f=>f.previewBase.layout.placements[0].fragments.push({}),
+  ]){
+    const copy=structuredClone(frame);
+    edit(copy);
+    assert.equal(samePreviewOrigin(copy),false);
+  }
 });

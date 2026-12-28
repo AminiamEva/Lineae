@@ -153,11 +153,12 @@ export function createNativeSession(options={}){
     const {job,sourceRevision,spansByPath}=ctx.binding;
     const {source,revision,mainFile}=job;
     const {layout,pages}=base;
+    const previewBase=ctx.previewBase;
     const result={
       source,revision,mainFile,sessionId:ctx.id,sourceRevision,spansByPath,sourceSpans:spansByPath[mainFile]??[],
-      layoutVersion:layout.versions.layout_version,event,layout,pages,
+      layoutVersion:layout.versions.layout_version,event,layout,pages,previewBase,
       isCurrent:()=>!stopped&&ctx===session&&job===wanted&&
-        (event===layout?current===result:!job.done&&ctx.base===base),
+        (event===layout?current===result:!job.done&&ctx.base===base&&ctx.previewBase===previewBase),
       getPdf:()=>readPdf(result,true),
       getFont:key=>invoke('native_tex_font',{sessionId:ctx.id,key}),
       getTypeOneFont:key=>invoke('native_tex_type_one_font',{sessionId:ctx.id,key})
@@ -197,6 +198,7 @@ export function createNativeSession(options={}){
       return;
     }
     if(!ctx.deltas.accepts(stamp))return;
+    ctx.previewBase=null;
     // rtex can omit unchanged pages after CompiledWithErrors, including
     // on the first edit. Keep the delta chain private even for that pass.
     // Failed has no layout and must not clear a previous delta base.
@@ -211,6 +213,11 @@ export function createNativeSession(options={}){
       return;
     }
     if(!pages)return;
+    // An interrupted successful pass can become the engine's new context
+    // for subsequent live paragraphs. Never publish this pass as a frame.
+    if(event.convergence?.state==='Stale'&&ctx.base&&pages.size&&
+        stamp.layout_version>ctx.base.layout.versions.layout_version)
+      ctx.previewBase={layout:event,pages};
     if(event.convergence?.state!=='Converged'){
       if(latest&&event.convergence?.state==='PassLimitReached')
         fail(problem('convergence','LuaLaTeX did not converge.'),job);

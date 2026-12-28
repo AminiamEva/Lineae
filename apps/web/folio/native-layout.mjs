@@ -9,7 +9,7 @@ import {pdfViews} from './native-pdf.mjs';
 import {fields} from './model.mjs';
 import {W,H,PITCH,paragraphInset,paragraphMetrics} from './layout.mjs';
 
-import {editableRow,canPatchPdf,previewBounds} from './eligible-row.mjs';
+import {editableRow,canPatchPdf,previewBounds,samePreviewOrigin} from './eligible-row.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 
 function projectRow(row,view){
@@ -200,9 +200,10 @@ function sourceTargets(frame,doc,views,lines){
 function placeBox(frame,doc,full,resources){
   const {event,layout,revision,source}=frame;
   const v=event.versions,prior=layout.versions,dl=event.dl;
-  if(event.context_stale!==false||event.pagination_stale!==true||
+  const interrupted=full.pdfBacked&&samePreviewOrigin(frame);
+  if(event.context_stale!==false||!interrupted&&(event.pagination_stale!==true||
     v.context_revision!==prior.context_revision||v.engine_generation!==prior.engine_generation||
-    v.layout_version!==prior.layout_version||v.source_revision<=prior.source_revision||
+    v.layout_version!==prior.layout_version||v.source_revision<=prior.source_revision)||
     dl?.kind!=='paragraph'||dl.other?.length||!dl.lines?.every(l=>editableRow(l.items)))return;
   const placements=layout.placements.filter(p=>p.par_id===event.par_id);
   if(placements.length!==1||placements[0].fragments?.length!==1)return;
@@ -230,7 +231,7 @@ function placeBox(frame,doc,full,resources){
   if(full.pdfBacked){
     // Only the paragraph is current. Never translate other PDF content,
     // publish hit targets or use approximate fragment positions.
-    if(!view.ready||!before.length||f.xs.some(x=>x!==f.xs[0])||
+    if(!before.length||f.xs.some(x=>x!==f.xs[0])||
         !f.baselines.every((y,i)=>{
           const old=placedRow(placedRowIndex(view.dl),f.xs[i],y)?.line;
           return old?.w===dl.width&&editableRow(old.items);
@@ -296,7 +297,7 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
     if(warm&&(!full||full.version!==layout.versions.layout_version||full.session!==frame.sessionId))return;
     const changes=warm?warmRows(event,layout,pages,editableRow):null;
     const overPdf=warm&&full.pdfBacked;
-    const origin=overPdf&&!changes&&event.pagination_stale===true&&layout.placements
+    const origin=overPdf&&!changes&&(event.pagination_stale===true||frame.previewBase)&&layout.placements
       ?.find(p=>p.par_id===event.par_id)?.fragments?.[0]?.page;
     if(overPdf&&!canPatchPdf(full,pages,changes||(origin&&new Set([origin]))))return;
     pending?.abort();
