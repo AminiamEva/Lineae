@@ -253,6 +253,7 @@ export function surface(formulas,metrics,embedded=false){
       overlays.append(overlay);
     }
     const [a,b]=bounds(selection);
+    formulas.startPlacement();
     const at=locate(layout,selection.head,affinity);
     const line=at?.line;
     if(!line){
@@ -290,8 +291,9 @@ export function surface(formulas,metrics,embedded=false){
       if(node.type==='math'){
         const latex=source.slice(node.bodyFrom,node.bodyTo);
         const native=!!layout.views&&!c.local;
-        const y=native?c.y+c.ascent-formulas.measure(node,latex,layout.fontSize).ascent:c.y;
-        formulas.place(node,latex,c.x,y,a!==b&&active!==node&&c.to>a&&c.from<b,native);
+        const selected=a!==b&&active!==node&&c.to>a&&c.from<b;
+        if(native)formulas.nativePosition(node,latex,c.x,c.y+c.ascent,layout.fontSize,selected);
+        else formulas.place(node,latex,c.x,c.y,selected);
       }
     }
     formulas.end();

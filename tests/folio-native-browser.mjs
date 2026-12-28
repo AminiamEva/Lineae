@@ -55,6 +55,7 @@ try{
     fields:folio.layout.objects.filter(c=>c.atom.type==='math').length}));
   assert.equal(blocks.mapped,blocks.blocks);
   assert.equal(blocks.cells,12);assert.equal(blocks.fields,11);
+  assert.equal(await page.locator('math-field[data-native]').count(),0);
   console.log('Native wave',blocks);
   await page.screenshot({path:'test-results/folio-real.png'});
   const raster=await page.locator('#sheets canvas').evaluate(canvas=>canvas.toDataURL().split(',')[1]);

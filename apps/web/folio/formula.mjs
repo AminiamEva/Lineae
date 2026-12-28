@@ -325,6 +325,15 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
   MathfieldElement.fontsDirectory=location.protocol==='file:'?null:new URL('../vendor/mathlive/fonts/',document.baseURI).href;
   MathfieldElement.soundsDirectory=null;
   const entries=new Map();
+  const nativePositions=new Map();
+  function materialize(node){
+    const position=nativePositions.get(node);
+    if(position){
+      nativePositions.delete(node);
+      position();
+    }
+    return entries.get(node.from);
+  }
   const palette=createPalette();
   let active=null;
   const markers=new MutationObserver(()=>{if(active)markMath(active.field);});
@@ -583,6 +592,18 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
   }
   return {
     begin:retainFields(entries,remove),
+    startPlacement(){nativePositions.clear();},
+    nativePosition(node,latex,x,baseline,size,selected){
+      // The native canvas already contains the formula. MathLive is needed
+      // only on first interaction or while a live field owns the caret.
+      const place=()=>{
+        const y=baseline-this.measure(node,latex,size).ascent;
+        this.place(node,latex,x,y,selected,true);
+      };
+      const previous=entries.get(node.from);
+      if(previous&&(previous===active||previous.field.hasAttribute('data-native')))place();
+      else nativePositions.set(node,place);
+    },
     measure(node,latex,px,pt){
       // Share the application's Computer Modern rules and script registers.
       // Display style changes operators and limits, not the surrounding em.
@@ -618,7 +639,7 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
     },
     end(){for(const entry of entries.values())if(!entry.placed)remove(entry);},
     edit(node,atEnd=true){
-      const field=entries.get(node.from)?.field;
+      const field=materialize(node)?.field;
       if(!field)return false;
       field.inert=false;
       field.focus();
@@ -632,7 +653,7 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       // even though the live field was not the original pointer target.
       // Commit can move a sibling. Resolve the originally hit entry by
       // its retained identity, never by the coordinates after repagination.
-      const hit=entries.get(node.from);
+      const hit=materialize(node);
       if(!hit)return false;
       if(active&&active!==hit)finish();
       if(!hit.field.isConnected||!this.edit(hit.node))return false;
@@ -659,7 +680,7 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       return true;
     },
     editSource(node,from,to=from){
-      const entry=entries.get(node.from);
+      const entry=materialize(node);
       if(!entry)return false;
       const {field,latex}=entry;
       field.inert=false;
@@ -716,6 +737,7 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
     },
     finish(){finish();},
     destroy(){
+      nativePositions.clear();
       palette.destroy();
       observer.disconnect();
       for(const entry of entries.values())remove(entry);
