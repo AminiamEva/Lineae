@@ -256,7 +256,9 @@ function compose(model){
   const base=pin?layout?.parent:native?.projected;
   if(base?.doc===model.doc&&base.revision===model.revision)return base;
   if(xe){
-    const sheet=pendingPaper(model,base);
+    // A result can arrive underneath a preedit. Its page has never been
+    // shown, so the live input still belongs to the displayed sheets.
+    const sheet=pendingPaper(model,inputAnchor&&layout?.inputOnly?layout:base);
     if(!base)return {...sheet,xe:true,pdfBacked:true};
     const edit=model===m&&inputAnchor?xeInput(model,inputAnchor):null;
     return {...sheet,...edit,waiting:false,xe:true,pdfBacked:true,inputOnly:true};
@@ -1097,9 +1099,9 @@ stack.addEventListener('pointerdown',e=>{
 },true);
 stack.onpointerdown=e=>{
   if(e.button!==0||e.target.closest('button,math-field,textarea'))return;
+  if(xe&&composing){e.preventDefault();return;}
   if(layout.inputOnly){
     e.preventDefault();
-    if(composing)return;
     const head=pages.entryHit(e);
     if(head!=null){
       const anchor=e.shiftKey?m.selection.anchor:head;

@@ -105,7 +105,6 @@ async function blockedIme(page,frame,click,ready){
     assert.ok(anchor<han&&han<next&&next<extended);
   }finally{
     await page.evaluate(()=>{window.pause=false;window.release?.();delete window.release;});
-    await cdp.detach();
   }
   await ready();
   const restored=await read();
@@ -113,6 +112,25 @@ async function blockedIme(page,frame,click,ready){
   assert.equal(restored.undo,initial.undo);
   assert.deepEqual(restored.selection,initial.selection);
   assert.ok(restored.focused&&!restored.pending);
+
+  // The last row starts far beyond the length of the new paragraph. Its
+  // old offset must never trim the new input or cover the old paragraph.
+  const end=after.indexOf('End.')+4;
+  await frame.evaluate(head=>folio.select({anchor:head,head}),end);
+  const prior=await read();
+  await page.keyboard.press('Enter');
+  await compose('di');
+  assert.equal((await read()).text,'di');
+  await insert('第二段');
+  const paragraph=await read();
+  assert.equal(paragraph.text,'第二段');
+  assert.equal(paragraph.saved,after.replace('End.','End.\n\n第二段'));
+  assert.ok(paragraph.visible&&paragraph.x>prior.x);
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await ready();
+  assert.equal((await read()).saved,after);
+  await cdp.detach();
 }
 
 const host=createXeHost({trust:({source})=>source===first});

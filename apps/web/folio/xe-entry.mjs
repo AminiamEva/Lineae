@@ -22,19 +22,21 @@ export function xeEntry(stack){
     const a=Math.min(selection.anchor,selection.head),b=Math.max(selection.anchor,selection.head);
     // Preserve the untouched native prefix. Stop at the next embedded
     // object or the original row boundary, even for a multi-page paragraph.
-    const shift=line.part.bodyFrom-old.part.bodyFrom;
+    // An Enter or a cell change starts another field. Its own first
+    // character is at offset zero even when the anchor was on page N.
+    const same=line.part.bodyFrom===old.part.bodyFrom;
     const limit=old.to+line.part.bodyTo-old.part.bodyTo;
-    const lo=Math.min(a,old.from+shift),hi=Math.max(b,limit);
-    let cells=line.cells.filter(c=>c.from>=lo&&c.to<=hi);
+    const lo=Math.min(a,old.from),hi=Math.max(b,limit);
+    let cells=same?line.cells.filter(c=>c.from>=lo&&c.to<=hi):line.cells;
     const left=cells.findLastIndex(c=>c.atom&&c.to<=a);
     const end=cells.findIndex(c=>c.atom&&c.from>=a);
     cells=cells.slice(left+1,end<0?undefined:end);
     const oldLeft=old.cells.findLastIndex(c=>c.atom&&c.to<=anchor.pos);
     const oldEnd=old.cells.findIndex(c=>c.atom&&c.from>=anchor.pos);
-    const prior=old.cells.slice(oldLeft+1,oldEnd<0?undefined:oldEnd);
+    const prior=same?old.cells.slice(oldLeft+1,oldEnd<0?undefined:oldEnd):[];
     let i=0;
     while(i<prior.length&&i<cells.length&&prior[i].to<=anchor.pos&&cells[i].to<=a&&
-      prior[i].text===cells[i].text&&prior[i].from+shift===cells[i].from)i++;
+      prior[i].text===cells[i].text&&prior[i].from===cells[i].from)i++;
     cells=cells.slice(i);
     const x=prior[i]?.x??anchor.x;
     const last=prior.at(-1);
