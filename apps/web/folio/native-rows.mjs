@@ -42,7 +42,17 @@ function projection(source,block,part=block,opaque){
     }
     // The built-in logos use raised/lowered capital glyphs. Their source
     // command remains a single unit with no editable interior.
-    const text=run===opaque?.run?opaque.text:run.type==='math'?object:run.atomic?run.text.toUpperCase():run.text;
+    let text=run===opaque?.run?opaque.text:run.type==='math'?object:run.atomic?run.text.toUpperCase():run.text;
+    if(run.type==='text'&&!run.offsets&&text.includes('--')&&text.length===run.to-run.from){
+      const offsets=[run.from];
+      text=text.replace(/---?|[\s\S]/g,(unit,i)=>{
+        offsets.push(run.from+i+unit.length);
+        return unit==='---'?'—':unit==='--'?'–':unit;
+      });
+      entry.runs.push({run:{...run,offsets},start:entry.text.length,end:entry.text.length+text.length});
+      entry.text+=text;
+      continue;
+    }
     if(run.type==='math')entry.inlineMath=true;
     entry.runs.push({run,start:entry.text.length,end:entry.text.length+text.length});
     entry.text+=text;
@@ -456,11 +466,136 @@ function leadingMath(source,entry,place,pages){
   if(n===atoms.length&&missing.length&&missing.every(key=>known.has(key)))return {update:place,pages:changes};
 }
 
+// A numbered reference in a paragraph preceding a list can share its
+// placement with the list. Only consume the complete, verified text prefix.
+// Never search for a reference number in an unrelated row.
+function referencePrefix(source,entry,place,pages){
+  const {block,unsupported:run}=entry;
+  if(block.type!=='paragraph'||run?.type!=='raw'||!/^\\ref\{[^{}]+\}$/.test(source.slice(run.from,run.to)))return;
+  const probe=projection(source,block,block,{run,text:object});
+  if(probe.text==null)return;
+  const ref=probe.runs.find(item=>item.run===run);
+  const prefix=probe.text.slice(0,ref.start).replace(/\s/gu,'');
+  const suffix=probe.text.slice(ref.end).replace(/\s/gu,'');
+  if(!prefix||!suffix)return;
+  const frame=paragraphFrame({placements:[place]},pages,new Map([[place.par_id,probe]]));
+  const rows=frame.byElement.get(block)?.rows;
+  if(!rows)return;
+  let printed='';
+  for(const row of rows){
+    printed+=row.glyphs.map(g=>g.char).join('');
+    if(printed.length<=prefix.length+suffix.length)continue;
+    if(!printed.startsWith(prefix))return;
+    if(!printed.endsWith(suffix))continue;
+    const number=printed.slice(prefix.length,-suffix.length);
+    if(!/^\d+(?:\.\d+)*$/.test(number))return;
+    return projection(source,block,block,{run,text:number});
+  }
+}
+
+// Work on the coordinates of this placement only. Never infer a missing
+// row from the previous row's height (especially across columns).
+function recordsFor(place,pages){
+  const rows=[];
+  for(const f of place.fragments??[]){
+    const dl=pages.get(f.page)?.dl,count=f.last_line-f.first_line+1;
+    if(!dl||f.approximate||!count||f.xs?.length!==count||f.baselines?.length!==count)return;
+    const index=placedRowIndex(dl);
+    for(const [i,x] of f.xs.entries()){
+      const record=placedRow(index,x,f.baselines[i]);
+      if(!record)return;
+      rows.push({...record,page:f.page});
+    }
+  }
+  return rows;
+}
+
+function portion(place,rows){
+  return {...place,fragments:rows.map(({x,y,page},i)=>({
+    page,first_line:i+1,last_line:i+1,xs:[x],baselines:[y],approximate:false
+  }))};
+}
+
+// Isolate one incomplete inline formula. Its interior and both uncertain
+// edges stay read-only. Verify every glyph of BOTH flanks independently,
+// including any other math atoms, before exposing either side.
+function separatedProse(entry,place,pages){
+  if(!entry.inlineMath||!entry.text||entry.block.type!=='paragraph')return [];
+  const rows=recordsFor(place,pages);
+  if(!rows)return [];
+  let opened,cut,n=0;
+  for(const [i,{line}] of rows.entries()){
+    for(const [j,it] of line.items.entries()){
+      if(it[0]!=='m')continue;
+      if(it[1]==='on'){
+        if(opened)return [];
+        opened={i,j};
+      }else if(it[1]==='off'){
+        if(!opened||opened.i!==i){
+          if(cut||!i||opened&&opened.i!==i-1||!j)return [];
+          cut={before:opened??{i:i-1,j:rows[i-1].line.items.length},after:{i,j:j+1},n};
+        }
+        n++;opened=null;
+      }else return [];
+    }
+  }
+  const atoms=entry.runs.filter(x=>x.run.type==='math');
+  if(!cut||opened||n!==atoms.length)return [];
+  const gap=atoms[cut.n];
+  const flank=(from,to,start,end)=>{
+    const text=entry.text.slice(from,to);
+    if(text.replace(/[\s\ufffc]/gu,'').length<2)return [];
+    const runs=entry.runs.filter(r=>r.start>=from&&r.end<=to)
+      .map(r=>({...r,start:r.start-from,end:r.end-from}));
+    const owner={...entry,runs,text};
+    const subset=rows.slice(start.i,end.i+1);
+    const update=portion(place,subset),changes=new Map();
+    for(const [k,r] of subset.entries()){
+      if(k!==0&&k!==subset.length-1)continue;
+      const items=r.line.items.slice(k===0?start.j:0,k===subset.length-1?end.j:undefined);
+      if(!items.length)return [];
+      if(!changes.has(r.page))changes.set(r.page,new Map());
+      changes.get(r.page).set(r.index,{line:{...r.line,items},dx:0,dy:0});
+    }
+    const frame=paragraphFrame({placements:[update]},pages,new Map([[place.par_id,owner]]),{update,pages:changes});
+    const paragraph=frame.byElement.get(entry.part);
+    return paragraph?prose(paragraph,pages):[];
+  };
+  const left=flank(0,gap.start,{i:0,j:0},cut.before);
+  const right=flank(gap.end,entry.text.length,cut.after,{i:rows.length-1});
+  return left.length&&right.length?[...left,...right]:[];
+}
+
+// An equation with a unique printed number can delimit neighbouring
+// paragraphs even if its internal math markers are not inline atom pairs.
+function equationNeighbours(source,blocks,place,pages){
+  const at=blocks.findIndex(b=>b.type==='math');
+  if(at<0||!source.startsWith('\\begin{equation}',blocks[at].from)||
+    blocks.some((b,i)=>i!==at&&b.type!=='paragraph')||at>1||blocks.length-at>2)return [];
+  const rows=recordsFor(place,pages);
+  if(!rows)return [];
+  const numbered=rows.filter(r=>r.line.items.some(it=>it[0]==='m')&&
+    /\([\d.]+\)$/.test(r.line.items.filter(it=>it[0]==='g').map(it=>String.fromCodePoint(it[2])).join('')));
+  if(numbered.length!==1)return [];
+  const index=rows.indexOf(numbered[0]);
+  if(Boolean(at)!==Boolean(index)||(at+1<blocks.length)!==(index+1<rows.length))return [];
+  const result=[];
+  for(const [i,b] of blocks.entries()){
+    if(i===at)continue;
+    const sub=portion(place,i<at?rows.slice(0,index):rows.slice(index+1));
+    result.push(...placed(source,[b],sub,pages));
+  }
+  return result;
+}
+
 function placed(source,blocks,place,pages,warm){
   const [block]=blocks;
   if(blocks.length===1&&block.type==='image')return warm?[]:picture(block,singleRecord(place,pages));
   if(blocks.length===1&&block.type==='table')return table(source,block,warm?.update??place,singleRecord(place,pages,warm));
   const entries=blocks.flatMap(b=>(b.items??[b]).map(part=>projection(source,b,part)));
+  if(!warm&&entries[0]?.unsupported){
+    entries[0]=referencePrefix(source,entries[0],place,pages)??entries[0];
+  }
   const math=entries.filter(e=>e.block.type==='math');
   const single=entries.length===1&&!entries[0].hasLabel;
   let owner=single?entries[0]:{proseParagraphs:entries,inlineMath:entries.some(e=>e.inlineMath)};
@@ -491,6 +626,9 @@ function placed(source,blocks,place,pages,warm){
       if(rows.length===1)result.push(...display(source,entry.block,rows[0],pages));
     }else result.push(...prose(paragraph,pages));
   }
+  if(!warm&&!result.length){
+    if(single&&block.type==='paragraph')return separatedProse(owner,place,pages);
+  }
   // A display can share a Body span with the prose on both sides. Only a
   // single unclaimed native line between two fully verified sides may own it.
   if(!single&&math.length===1&&frame.byElement.size===entries.length-1){
@@ -503,6 +641,8 @@ function placed(source,blocks,place,pages,warm){
       result.push(...display(source,math[0].block,rows[at],pages));
     }
   }
+  if(!warm&&!single&&math.length===1&&!result.some(r=>r.block.type==='paragraph'))
+    result.push(...equationNeighbours(source,blocks,place,pages));
   return result;
 }
 

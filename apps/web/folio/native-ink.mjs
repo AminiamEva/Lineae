@@ -4,23 +4,26 @@ import {PITCH} from './layout.mjs';
 
 // Rasterize only a visible page, once per native drawing or zoom. A
 // selection, caret or draft must never contaminate this backing image.
-export function nativeInk(canvas,sheet,ratio,state,prior){
+export function nativeInk(canvas,overlay,sheet,ratio,state,prior){
   const {layout,selection,active,marks}=state;
   const view=layout.views[sheet],offset=sheet*PITCH;
   const [a,b]=bounds(selection);
-  let back=canvas.native;
+  const back=canvas.native;
   if(back?.view!==view||back.ratio!==ratio){
-    const bitmap=document.createElement('canvas');
-    bitmap.width=canvas.width;bitmap.height=canvas.height;
-    const ctx=bitmap.getContext('2d');
-    ctx.fillStyle='#fff';ctx.fillRect(0,0,bitmap.width,bitmap.height);
-    view.draw(ctx,ratio);
-    canvas.native=back={view,bitmap,ratio};
+    // The visible page is itself the clean raster. Never write UI ink here.
+    const base=canvas.getContext('2d');
+    base.save();
+    try{
+      base.resetTransform();
+      base.fillStyle='#fff';base.fillRect(0,0,canvas.width,canvas.height);
+      view.draw(base,ratio);
+    }finally{base.restore();}
+    canvas.native={view,bitmap:canvas,ratio};
   }else if(prior&&a===b&&prior.selection.anchor===prior.selection.head&&
-    !active&&!prior.active&&prior.marks===marks&&prior.layout.echo===layout.echo&&!layout.band&&!prior.layout.band)return false;
-  const ctx=canvas.getContext('2d');
+    !active&&!prior.active&&prior.marks===marks&&prior.layout.field===layout.field&&prior.layout.echo===layout.echo&&!layout.band&&!prior.layout.band)return false;
+  const ctx=overlay.getContext('2d');
   ctx.resetTransform();
-  ctx.drawImage(back.bitmap,0,0);
+  ctx.clearRect(0,0,canvas.width,canvas.height);
   ctx.setTransform(ratio,0,0,ratio,-ratio*view.left,-ratio*offset);
   const band=layout.band;
   if(band?.page===sheet+1){
@@ -29,9 +32,9 @@ export function nativeInk(canvas,sheet,ratio,state,prior){
     const dy=Math.round(shift*ratio);
     const start=top===bottom?y:Math.floor((top-offset)*ratio);
     ctx.save();ctx.resetTransform();
-    ctx.fillStyle='white';ctx.fillRect(0,start,back.bitmap.width,back.bitmap.height-start);
-    if(y<back.bitmap.height)ctx.drawImage(back.bitmap,0,y,back.bitmap.width,back.bitmap.height-y,
-      0,y+dy,back.bitmap.width,back.bitmap.height-y);
+    ctx.fillStyle='white';ctx.fillRect(0,start,canvas.width,canvas.height-start);
+    if(y<canvas.height)ctx.drawImage(canvas,0,y,canvas.width,canvas.height-y,
+      0,y+dy,canvas.width,canvas.height-y);
     band.draw?.(ctx,ratio);
     ctx.restore();
   }
@@ -41,7 +44,7 @@ export function nativeInk(canvas,sheet,ratio,state,prior){
     const w=Math.max(0,row.x+row.width-right);
     ctx.fillStyle='#fff';
     ctx.fillRect(left,row.y,w+right-left+Math.max(0,shift),row.height);
-    if(w)ctx.drawImage(back.bitmap,(right-view.left)*ratio,(row.y-offset)*ratio,w*ratio,row.height*ratio,
+    if(w)ctx.drawImage(canvas,(right-view.left)*ratio,(row.y-offset)*ratio,w*ratio,row.height*ratio,
       right+shift,row.y,w,row.height);
     for(const c of insert){
       if(c.atom)continue;
@@ -54,9 +57,9 @@ export function nativeInk(canvas,sheet,ratio,state,prior){
   if(field?.row.page===sheet+1){
     const {row,left,right,shift}=field;
     const w=Math.max(0,row.x+row.width-right);
+    ctx.fillStyle='white';ctx.fillRect(left,row.y,right-left+w+shift,row.height);
     if(w)ctx.drawImage(canvas,(right-view.left)*ratio,(row.y-offset)*ratio,w*ratio,row.height*ratio,
       right+shift,row.y,w,row.height);
-    ctx.fillStyle='white';ctx.fillRect(left,row.y,right-left+shift,row.height);
   }
   if(marks||a!==b||active){
     for(const line of layout.lines){

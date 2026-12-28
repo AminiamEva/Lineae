@@ -187,3 +187,9 @@ body.desktop.embedded dialog button:last-child:enabled:hover{background:var(--li
 body.desktop.embedded .insert-dialog [role=alert]{color:var(--lineae-error)}
 body.desktop.embedded #settings{margin:auto}
 body.desktop.embedded #message{bottom:12px}
+
+#interactions canvas{position:absolute;display:block;background:transparent;pointer-events:none}
+
+.resize-mask,.resize-preview{position:absolute;pointer-events:none;background:var(--paper);z-index:5}
+.resize-preview{outline:1px solid #427d66}
+#stack:has(.resize-preview) #handle{z-index:6}

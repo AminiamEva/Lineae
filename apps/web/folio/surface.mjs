@@ -1,3 +1,4 @@
+import {resizePlan} from './image-drag.mjs';
 import {nativeInk} from './native-ink.mjs';
 import {measureAt} from './native-layout.mjs';
 import {drawMarks} from './paper-marks.mjs';
@@ -12,6 +13,10 @@ const box=(el,x,y,w,h)=>{
 };
 export function surface(formulas,metrics,embedded=false){
   const paper=$('paper'),sheets=$('sheets'),stack=$('stack'),cursor=$('cursor'),input=$('input');
+  const overlays=document.createElement('div');
+  overlays.id='interactions';
+  overlays.setAttribute('aria-hidden','true');
+  sheets.after(overlays);
   let scale=1,last,zoom=0;
   function size(pages){
     scale=zoom||Math.min(1.1,Math.max(.45,(paper.clientWidth-44)/W));
@@ -35,14 +40,19 @@ export function surface(formulas,metrics,embedded=false){
     const width=Math.ceil(w*ratio),height=Math.ceil(h*ratio);
     if(page!==prior?.layout.views?.[sheet]||!prior)box(canvas,page?.left??0,y,w,h);
     if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;prior=null;}
+    const overlay=overlays.children[sheet];
     if(page){
-      if(nativeInk(canvas,sheet,ratio,state,prior)===false)return;
+      if(!prior||page!==prior.layout.views?.[sheet])box(overlay,page.left,y,w,h);
+      if(overlay.width!==width||overlay.height!==height){
+        overlay.width=width;overlay.height=height;
+      }
+      if(nativeInk(canvas,overlay,sheet,ratio,state,prior)===false)return;
       if(!marks&&layout.band?.page!==sheet+1)return;
-    }else if(canvas.native){canvas.native=null;prior=null;}
+    }else if(canvas.native){overlay.width=0;canvas.native=null;prior=null;}
     const interval=page?[y,y+H]:damage(sheet,prior,state);
     if(!interval)return;
     const [low,high]=interval;
-    const ctx=canvas.getContext('2d');
+    const ctx=(page?overlay:canvas).getContext('2d');
     // Publish a complete band within this paint task. Use device-aligned
     // edges so the clip does not accumulate partially erased pixel rows.
     ctx.save();
@@ -149,11 +159,11 @@ export function surface(formulas,metrics,embedded=false){
   function viewport(){
     if(!last)return;
     const start=Math.max(0,Math.floor((paper.scrollTop-24)/scale/PITCH)-1);
-    const end=Math.min(last.layout.pages-1,Math.floor((paper.scrollTop+paper.clientHeight)/scale/PITCH));
+    const end=Math.min(last.layout.pages-1,Math.floor((paper.scrollTop+paper.clientHeight)/scale/PITCH)+1);
     for(const canvas of sheets.children){
       const i=+canvas.dataset.page;
       if(i<start||i>end){
-        if(canvas.width)canvas.width=0;
+        if(canvas.width){canvas.width=0;overlays.children[i].width=0;}
         canvas.state=null;canvas.native=null;
       }else if(!canvas.width||canvas.state!==last){
         draw(i,last,canvas.ratio===scale*devicePixelRatio?canvas.state:null);
@@ -168,12 +178,17 @@ export function surface(formulas,metrics,embedded=false){
     const {layout,selection,source,active,affinity}=state;
     size(layout.pages);
     const count=layout.waiting&&!layout.views?0:layout.pages;
-    while(sheets.children.length>count)sheets.lastChild.remove();
+    while(sheets.children.length>count){
+      sheets.lastChild.remove();overlays.lastChild.remove();
+    }
     while(sheets.children.length<count){
       const c=document.createElement('canvas');
       c.dataset.page=sheets.children.length;c.width=0;
       box(c,0,sheets.children.length*PITCH,W,H);
       sheets.append(c);
+      const overlay=document.createElement('canvas');
+      overlay.width=0;
+      overlays.append(overlay);
     }
     const [a,b]=bounds(selection);
     const at=locate(layout,selection.head,affinity);
@@ -234,10 +249,38 @@ export function surface(formulas,metrics,embedded=false){
     }
     viewport();
   }
-  return {paint,point(event){
+  function point(event){
     const r=stack.getBoundingClientRect();
     return {x:(event.clientX-r.x)/scale,y:(event.clientY-r.y)/scale};
-  },setZoom(value){
+  }
+  function imagePreview(obj,event){
+    const index=Math.floor(obj.y/PITCH),page=sheets.children[index];
+    if(!page?.width||!(obj.width>0&&obj.height>0))return;
+    const start=point(event),layout=last.layout,view=layout.views?.[index];
+    const k=Math.min(3,Math.max(1.5,scale*devicePixelRatio));
+    const mask=document.createElement('div'),tile=document.createElement('canvas');
+    mask.className='resize-mask';tile.className='resize-preview';
+    box(mask,obj.x,obj.y,obj.width,obj.height);
+    box(tile,obj.x,obj.y,obj.width,obj.height);
+    tile.width=Math.ceil(obj.width*k);tile.height=Math.ceil(obj.height*k);
+    tile.getContext('2d').drawImage(page,(obj.x-(view?.left??0))*k,(obj.y-index*PITCH)*k,
+      obj.width*k,obj.height*k,0,0,tile.width,tile.height);
+    const handle=$('handle');
+    return {
+      move(e){
+        const delta=point(e).x-start.x;
+        if(!tile.isConnected)stack.append(mask,tile);
+        const plan=resizePlan(obj,layout.width,delta);
+        box(tile,plan.x,plan.y,plan.width,plan.height);
+        box(handle,plan.x+plan.width-6,plan.y+plan.height-6,13,13);
+        handle.dispatchEvent(new CustomEvent('lineae-image-resize',{bubbles:true,
+          detail:{width:plan.width,wrapWidth:null}}));
+        return Math.abs(plan.width-obj.width)>.01?plan.ratio:null;
+      },
+      close(){mask.remove();tile.remove();}
+    };
+  }
+  return {paint,imagePreview,point,setZoom(value){
     zoom=value===0?0:embedded?Math.max(.5,Math.min(3,value)):Math.max(.45,Math.min(2,value));
     if(last)paint({...last},true);
   },get scale(){return scale;}};

@@ -1,3 +1,4 @@
+import {dragImage} from './image-drag.mjs';
 import {createNativeSession} from './native-session.mjs';
 import {createNativeLayout,echo,blockDraft,reserveField} from './native-layout.mjs';
 import {Manuscript,bounds,caret,inside,moveBlock,fields} from './model.mjs';
@@ -30,6 +31,7 @@ const $=id=>document.getElementById(id);
 const input=$('input'),paper=$('paper'),stack=$('stack');
 const desktop=window.frameElement?.folioHost;
 const embedded=desktop?.data?.embedded===true;
+let cancelResize;
 let zh=false,project,m,layout,cm,refresh,active,marks=false,pending=[],math=false,affinity=1,goal=null;
 let linked,freshInline,composition,editPrefix=false,wordArmed=false;
 let sourceOnly=false;
@@ -190,7 +192,7 @@ function connect(){
         own.incomplete=true;reportLayout();return;
       }
       own.incomplete=false;own.projected=next;
-      if(!composition&&!math&&!document.querySelector('dialog[open]'))render();
+      if(!cancelResize&&!composition&&!math&&!document.querySelector('dialog[open]'))render();
     }catch(error){if(frame.isCurrent())failed(error);}
   }
   own.session=createNativeSession({...runtime,attachedSnapshot:project.attachedSnapshot,language:zh?'zh':'en',onFrame:received,onWarm:received,
@@ -1144,28 +1146,21 @@ $('grip').onpointerdown=e=>{
 };
 $('handle').onpointerdown=e=>{
   e.preventDefault();e.stopPropagation();
-  const start=pages.point(e),obj=layout.objects.find(c=>c.atom===active);
+  if(cancelResize)return;
+  const obj=layout.objects.find(c=>c.atom===active);
   if(!obj)return;
-  const saved=m.source;
-  const from=active.from;
-  let last;
-  tracking(e.currentTarget,e,event=>{
-    const ratio=Math.max(.12,Math.min(1,(obj.width+2*(pages.point(event).x-start.x))/layout.width));
-    const op=resizeImage({source:saved},obj.atom,ratio);
-    const edit=op.edits[0];
-    const preview=saved.slice(0,edit.from)+edit.insert+saved.slice(edit.to);
-    last=op;
-    const alt=new Manuscript(preview);
-    formulas.begin(preview);layout=compose(alt);
-    active=layout.objects.find(c=>c.from===from)?.atom;
-    pages.paint({layout,source:preview,selection:caret(from),active,affinity,marks});
-    cm.sync(preview,caret(from),false);
-  },()=>{
-    if(last&&m.source===saved)transact(last);
-    else{cm.sync(m.source,m.selection);render();}
-    const node=layout.objects.find(c=>c.from===from)?.atom;
-    if(node)select({anchor:node.from,head:node.to});
-  });
+  const preview=pages.imagePreview(obj,e);
+  if(!preview)return;
+  const model=m,revision=m.revision,base=layout,from=active.from;
+  cancelResize=dragImage(e,preview,
+    ()=>m===model&&m.revision===revision&&layout===base&&active===obj.atom,
+    ratio=>{
+      cancelResize=null;
+      transact(resizeImage(m,obj.atom,ratio));
+      const node=layout.objects.find(c=>c.from===from)?.atom;
+      if(node)select({anchor:node.from,head:node.to});
+    },
+    ()=>{cancelResize=null;render();});
 };
 const divide=percent=>document.documentElement.style.setProperty('--side',Math.max(24,Math.min(68,percent))+'%');
 $('divider').onpointerdown=e=>{e.preventDefault();tracking(e.currentTarget,e,event=>divide(100*(1-event.clientX/innerWidth)));};

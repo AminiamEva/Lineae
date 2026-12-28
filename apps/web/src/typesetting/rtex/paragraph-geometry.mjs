@@ -167,7 +167,8 @@ function matchListParagraph(entry,rows,next,limit){
     if(skip)prefix+=first.glyphs[skip-1].char;
     if(skip && !entry.hasLabel)break;
     if(!skip && entry.hasLabel && !body)continue;
-    if(skip && !entry.customLabel && !/^(?:[•◦▪–—·∗*①-⑳]|[(（]?[\p{L}\p{N}]+[.)、）]?)$/u.test(prefix))continue;
+    const numbered=entry.block?.type==='heading' && /^\d+(?:\.\d+)+\.?$/.test(prefix);
+    if(skip && !entry.customLabel && !numbered && !/^(?:[•◦▪–—·∗*①-⑳]|[(（]?[\p{L}\p{N}]+[.)、）]?)$/u.test(prefix))continue;
     const glyphs=first.glyphs.slice(skip);
     if(!glyphs.length && body && !entry.customLabel)continue;
     const origin=glyphs[0]?.left??first.right;

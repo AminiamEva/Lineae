@@ -309,3 +309,42 @@ test('rtex streams edits to inline formulas and table cells before their matchin
     }
   }finally{await host.close();}
 });
+
+test('numbered subsections exclude the hierarchical label from text',()=>{
+  const source='\\subsection{结论}';
+  const project=title=>{
+    const line=row(20000,title);
+    return nativeRows({source,spans:[span(source,0)],layout:update([page(1,line)],location(0,fragment(1,1,line)))});
+  };
+  assert.equal(text(project('4.7结论')[0]),'结论');
+  assert.equal(project('4.7结论')[0].from,source.indexOf('结'));
+  assert.deepEqual(project('4.7错误'),[]);
+});
+
+test('numeric references stay atomic in the prose sharing a list placement',()=>{
+  const source='看图~\\ref{fig:x}所示\n\\begin{itemize}\\item 列表\\end{itemize}';
+  const project=number=>{
+    const lines=[row(20000,'看图'+number+'所示'),row(40000,'•列表')];
+    return nativeRows({source,spans:[span(source,0)],layout:update([page(1,...lines)],location(0,fragment(1,1,...lines)))});
+  };
+  const [body,item]=project('12');
+  assert.equal(text(body).trim().replace(/\s/g,''),'看图所示');
+  const ref=body.cells.find(c=>c.kind==='raw');
+  assert.equal(source.slice(ref.from,ref.to),'\\ref{fig:x}');
+  assert.equal(text(item),'列表');
+  assert.ok(!project('12错').some(r=>r.block.type==='paragraph'));
+});
+
+test('split formulas retain verified text on both sides without fabricating formula geometry',()=>{
+  const source='测试$x+y$后文';
+  const project=(last='后文')=>{
+    const a=row(20000,[...ink('测试',20000,20000),['m','on',30000],...ink('x+',30000,20000)]);
+    const b=row(40000,[glyph('y',20000,40000),['m','off',25000],...ink(last,25000,40000)]);
+    return nativeRows({source,spans:[span(source,0)],layout:update([page(1,a,b)],location(0,fragment(1,1,a,b)))});
+  };
+  const rows=project();
+  assert.deepEqual(rows.map(text),['测试','后文']);
+  assert.equal(rows[1].from,source.indexOf('后'));
+  assert.equal(rows[0].to,source.indexOf('$'));
+  assert.deepEqual(project('后字'),[]);
+});

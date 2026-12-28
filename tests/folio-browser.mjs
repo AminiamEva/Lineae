@@ -95,7 +95,19 @@ try{
   const handle=page.locator('#handle');await handle.waitFor();
   const rect=await handle.boundingBox();
   await page.mouse.move(rect.x+5,rect.y+5);await page.mouse.down();
+  const beforeDrag=await page.evaluate(()=>[folio.model.revision,
+    document.querySelector('#sheets canvas').toDataURL(),folio.layout.pages]);
+  await page.mouse.move(rect.x-80,rect.y+5,{steps:4});
+  assert.equal(await read(),sample);
+  assert.deepEqual(await page.evaluate(()=>[folio.model.revision,
+    document.querySelector('#sheets canvas').toDataURL(),folio.layout.pages]),beforeDrag);
+  await page.locator('.resize-preview').waitFor();
+  await page.keyboard.press('Escape');await page.mouse.up();
+  assert.equal(await read(),sample);
+  assert.equal(await page.locator('.resize-preview').count(),0);
+  await page.mouse.move(rect.x+5,rect.y+5);await page.mouse.down();
   await page.mouse.move(rect.x-80,rect.y+5,{steps:4});await page.mouse.up();
+  assert.equal(await page.evaluate(()=>folio.model.revision),beforeDrag[0]+1);
   const small=await read();
   assert.match(small,/width=0\.\d+\\linewidth/);
   await history(sample,small);
