@@ -101,7 +101,8 @@ try{
       window.shiftSamples=[];
       function check(){
         const {layout}=folio;
-        const c=layout.objects.find(cell=>cell.atom.type==='image');
+        // Locked pages keep their pixels but deliberately drop hit targets.
+        const c=(layout.lockedFrom?layout.held:layout).objects.find(cell=>cell.atom.type==='image');
         const sheet=document.querySelector('#sheets canvas'),view=layout.views?.[0];
         const r=sheet.width/(view?.width??800);
         let ink=0;

@@ -26,7 +26,10 @@ async function measure(overrides){
   await send('DOM.enable');
   await send('CSS.enable');
   if(overrides){
-    await send('Page.setFontFamilies',{fontFamilies:overrides});
+    // Windows can select the script-specific defaults even for Latin
+    // probe text on a Chinese installation. Test the same overrides there.
+    const forScripts=['Hans','Hant','Latn'].map(script=>({script,fontFamilies:overrides}));
+    await send('Page.setFontFamilies',{fontFamilies:overrides,forScripts});
     await send('Page.setFontSizes',{fontSizes:{standard:31,fixed:24}});
   }
   await page.goto(url.href);
