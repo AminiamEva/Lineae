@@ -3,12 +3,18 @@ import {encodeSpaces} from './spaces.mjs';
 import {format,insertObject,patch,split} from './operations.mjs';
 import {markOpen,withPackages} from './prose.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
+import {textCommands} from '../latex/inline.mjs';
+import {referenceAt} from './parse.mjs';
 
 const shortcuts={
   emph:'italic',textsl:'italic',textsuperscript:'superscript',textsubscript:'subscript',fbox:'box',
-  textrm:'roman',textsf:'sans',table:'table',find:'find',
+  textrm:'roman',textsf:'sans',table:'table',find:'find',chapter:'chapter',paragraph:'heading4',
+  center:'center',flushleft:'flushleft',flushright:'flushright',indentitem:'indent',outdentitem:'outdent',
+  figure:'image',textnormal:'clear',
 };
-const plain=['TeX','LaTeX','space','quad','qquad','newline','ldots'];
+const plain=[...Object.keys(textCommands),'newline'];
+const directives={toc:'tableofcontents',tableofcontents:'tableofcontents',appendix:'appendix',
+  listoffigures:'listoffigures',listoftables:'listoftables',maketitle:'maketitle'};
 const skips=['smallskip','medskip','bigskip'];
 const refs=['ref','eqref','label','cite','pageref'];
 const wrapper=['raisebox','makebox','resizebox'];
@@ -22,7 +28,7 @@ const parameters={
   footnote:[['text','Footnote','脚注','']],
   ...Object.fromEntries(refs.map(name=>[name,[['key',name==='cite'?'Citation key':'Label key',name==='cite'?'文献键':'标签键','']]])),
 };
-export const proseCommands=[...Object.keys(shortcuts),...Object.keys(parameters),...plain,...skips,
+export const proseCommands=[...Object.keys(shortcuts),...Object.keys(parameters),...Object.keys(directives),...plain,...skips,
   'indent','noindent','newpage','clearpage','par','hline'];
 
 function dimension(value,positive=false){
@@ -55,6 +61,11 @@ export function proseCommandEdit(m,name,values={}){
   if(name==='indent'||name==='noindent'||skips.includes(name))return paragraph(m,name);
   if(name==='vspace')return dimension(values.length)?paragraph(m,name,values.length):undefined;
   if(name==='par')return split(m);
+  if(Object.hasOwn(directives,name)){
+    if(a!==b)return;
+    const body='\\'+directives[name]+m.eol.repeat(2);
+    return insertObject(m,body+'\\strut{}',false,body.length);
+  }
   if(name==='newpage'||name==='clearpage'){
     if(a!==b)return;
     const prefix='\\'+name+m.eol;
@@ -95,7 +106,7 @@ export function proseCommandEdit(m,name,values={}){
   return name==='eqref'?withPackages(m,op,['amsmath']):op;
 }
 
-export function runProseCommand(name,{m,t,focusPaper,transact,action,protectedText}){
+export function runProseCommand(name,{m,t,focusPaper,transact,action,protectedText},target){
   if(Object.hasOwn(shortcuts,name))return action(shortcuts[name]);
   if(name==='hline')return inside(m.doc,m.selection.head).block?.type==='table'?action('hline'):action('rule');
   if(!Object.hasOwn(parameters,name)){
@@ -103,7 +114,9 @@ export function runProseCommand(name,{m,t,focusPaper,transact,action,protectedTe
     return op?.edits?.length===0?focusPaper():transact(op);
   }
   const selected=m.selection.head!==m.selection.anchor;
-  if(selected&&!wrapper.includes(name)&&name!=='vspace')return protectedText();
+  const ref=target&&referenceAt(m.source,target);
+  if(target&&(!ref||ref.name!==name||m.selection.anchor!==target.from||m.selection.head!==target.to))return protectedText();
+  if(selected&&!ref&&!wrapper.includes(name)&&name!=='vspace')return protectedText();
   const controls=parameters[name].slice();
   if(wrapper.includes(name)&&!selected)controls.push(['text','Text','文字','']);
   const make=tag=>document.createElement(tag);
@@ -114,11 +127,12 @@ export function runProseCommand(name,{m,t,focusPaper,transact,action,protectedTe
   for(const [key,en,zh,initial] of controls){
     const label=make('label'),input=make('input');label.textContent=t(en,zh);
     input.name=key;input.value=initial;input.required=true;input.autocomplete='off';input.spellcheck=false;
+    if(ref)input.value=ref.key;
     label.append(input);form.append(label);
   }
   const buttons=make('div'),cancel=make('button'),apply=make('button');
   cancel.type='button';cancel.textContent=t('Cancel','取消');cancel.onclick=()=>dialog.close();
-  apply.type='submit';apply.textContent=t('Insert','插入');
+  apply.type='submit';apply.textContent=ref?t('Apply','应用'):t('Insert','插入');
   error.hidden=true;error.setAttribute('role','alert');
   buttons.append(cancel,apply);form.append(error,buttons);
   const revision=m.revision;
@@ -126,7 +140,9 @@ export function runProseCommand(name,{m,t,focusPaper,transact,action,protectedTe
     e.preventDefault();
     if(revision!==m.revision){dialog.close();return;}
     const values=Object.fromEntries(new FormData(form));
-    const op=proseCommandEdit(m,name,values);
+    const op=ref?(/^[\p{L}\p{N}._:+/-]+$/u.test(values.key)?
+      patch(ref.from,ref.to,values.key,target.to+values.key.length-ref.key.length):null):
+      proseCommandEdit(m,name,values);
     if(!op){
       error.textContent=refs.includes(name)?t('Enter one key without spaces.','请输入一个不含空格的键。'):
         t('Check the text and lengths (e.g. 2pt or 1em).','请检查文字和长度，例如 2pt 或 1em。');

@@ -8,6 +8,72 @@ import {startRtex} from '../scripts/folio-rtex-host.mjs';
 // Test the packaged UI boundary with controlled, local example text only.
 // This emulates IPC. With --native, layout, fonts and edits use real rtex.
 const native=process.argv.includes('--native');
+// Opt in with --native --long. Each character travels through the browser
+// text input path. No preloaded body, document setter or paste.
+async function continuousInput(page,surface){
+  const k=page.keyboard;
+  const read=()=>surface.locator('#source .cm-content').evaluate(el=>el.cmView.view.state.doc.toString());
+  const body=src=>src.split('\\begin{document}')[1].split('\\end{document}')[0].trim();
+  const frame=page.frame({url:/\/folio\/index\.html/});
+  const settled=()=>frame.waitForFunction(()=>document.querySelector('#typesetter').textContent==='LuaLaTeX',null,{timeout:90000});
+  await k.type('(1) ');await k.insertText('研究目的');await k.press('Enter');
+  await k.insertText('研究结果');await k.press('Enter');await k.press('Enter');
+  let expected=body(await read()).replace(/\\strut\{\}$/,'');
+  assert.match(expected,/\\item 研究目的\s+\\item 研究结果/);
+  const prose='本文讨论连续编辑时的排版问题。第一种方法把实验条件记录在表格里，根据测量结果，可以得到下面的关系。'+
+    '这一段补充了公式中的变量和样本分布。分析误差时应当注意不同样本之间的联系。对于相同的输入，研究者还需要复核最后一页。';
+  for(let i=0;i<100;i++){
+    const sentence=(prose+prose).slice(i,i+100),times=[];
+    for(const [j,char] of [...sentence].entries()){
+      // The previous paragraphs have settled. An abandoned provisional
+      // layout used to force two bounding-box reads per field on every key.
+      if(i===99&&j===20)await frame.evaluate(()=>{
+        const fields=[...document.querySelectorAll('math-field')];
+        let reads=0;
+        for(const field of fields){
+          const measure=field.getBoundingClientRect.bind(field);
+          field.getBoundingClientRect=()=>{reads++;return measure();};
+        }
+        window.finishProbe=()=>{
+          for(const field of fields)delete field.getBoundingClientRect;
+          return {count:fields.length,reads};
+        };
+      });
+      if(i===99&&j===50){
+        const {count,reads}=await frame.evaluate(()=>window.finishProbe());
+        console.log('30 prose characters, existing formulas',count,'geometry reads',reads);
+        assert.ok(count>0&&reads<count*30,'unchanged formulas remeasured on every key');
+      }
+      if(j===55){
+        await k.press('#');
+        if(i%4===0){
+          await k.type('\\frac');await k.press('Enter');await k.type('1');await k.press('Tab');await k.type('2');
+          expected+='$\\frac12$';
+        }else{
+          await k.type('x+'+(i+1));expected+='$x+'+(i+1)+'$';
+        }
+        await k.press('Control+Shift+j');
+      }
+      const start=performance.now();
+      await k.insertText(char);times.push(performance.now()-start);
+      expected+=char;
+    }
+    const source=await read();
+    assert.equal(body(source),expected);
+    if(i===9||i===99){
+      await k.press('Enter');await k.press('Control+z');assert.equal(await read(),source);
+      await k.press('Control+Shift+z');assert.notEqual(await read(),source);
+      await k.press('Control+z');assert.equal(await read(),source);
+      await k.press('Control+s');await page.waitForFunction(s=>window.saved===s,source);
+      await settled();
+      assert.equal(await frame.evaluate(()=>document.activeElement.id),'input');
+      assert.equal(await read(),source);
+      console.log((i+1)*100,'characters, formulas',i+1,'last paragraph input p95 ms',times.sort((a,b)=>a-b)[94]);
+    }
+    if(i!==99){await k.press('Enter');expected+='\n\n';}
+  }
+  await k.press('Control+a');
+}
 const server=spawn(process.execPath,['scripts/serve.mjs','apps/web','0'],{windowsHide:true,stdio:['ignore','pipe','inherit']});
 let browser,host,dispatch;
 try{
@@ -81,6 +147,15 @@ try{
   await page.locator('.document-zoom button').last().click();
   assert.ok(await width()>before,'parent zoom changes the paper');
   await input.focus();
+  if(native&&process.argv.includes('--long'))await continuousInput(page,surface);
+  if(!native){
+    await page.keyboard.type('abc \\ref');await page.keyboard.press('Enter');
+    await surface.locator('dialog input[name=key]').fill('eq');await page.keyboard.press('Enter');
+    await page.keyboard.type(' here');
+    assert.equal(await surface.locator('#sheets canvas').count(),1);
+    assert.match(await surface.locator('#source .cm-content').evaluate(el=>el.cmView.view.state.doc.toString()),/abc \\ref\{eq\} here/);
+    await page.keyboard.press('Control+a');
+  }
   await page.keyboard.type('Paragraph');
   await page.keyboard.press('Alt+Backquote');
   await page.keyboard.type("one'");

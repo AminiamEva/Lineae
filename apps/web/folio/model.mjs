@@ -1,4 +1,6 @@
-import {parse} from './parse.mjs';
+import {editParagraph,parse} from './parse.mjs';
+import {applySourceRanges} from '../src/editor/source-eol.mjs';
+import {ChangeSet,Text} from '@codemirror/state';
 
 const specials={'\\':'\\textbackslash{}','^':'\\textasciicircum{}','~':'\\textasciitilde{}'};
 export function escapeText(text){
@@ -11,8 +13,14 @@ export function fields(doc){
   return doc.blocks.flatMap(b=>b.caption?[...slices(b),b.caption]:slices(b));
 }
 export function inside(doc,at){
-  const block=doc.blocks.find(b=>b.from<=at&&at<=b.to);
-  if(!block)return {};
+  let lo=0,hi=doc.blocks.length;
+  while(lo<hi){
+    const mid=(lo+hi)>>1;
+    if(doc.blocks[mid].to<at)lo=mid+1;
+    else hi=mid;
+  }
+  const block=doc.blocks[lo];
+  if(!block||block.from>at)return {};
   const parts=block.caption?[...slices(block),block.caption]:slices(block);
   const part=parts.find(p=>p.bodyFrom<=at&&at<=p.bodyTo)??parts.find(p=>p.from<=at&&at<=p.to);
   return {block,part,run:part?.runs?.find(r=>r.from<=at&&at<r.to)};
@@ -21,9 +29,9 @@ export function inside(doc,at){
 // One set of splices per gesture. Store the exact inverses in post-edit
 // coordinates so undo never needs a serializer or a second document model.
 export class Manuscript{
-  constructor(source){
+  constructor(source,doc=parse(source)){
     this.source=source;
-    this.doc=parse(source);
+    this.doc=doc;
     this.eol=source.match(/\r\n|\r|\n/)?.[0]??'\n';
     this.selection=caret(fields(this.doc)[0]?.bodyFrom??this.doc.from);
     this.undo=[];this.redo=[];this.revision=0;
@@ -31,20 +39,13 @@ export class Manuscript{
   apply(edits,next,group='',history=null){
     if(!edits.length)return;
     const before=this.selection,source=this.source;
-    const sorted=edits.slice().sort((a,b)=>a.from-b.from||a.to-b.to);
+    const sorted=edits.map(e=>({to:e.from,insert:'',...e})).sort((a,b)=>a.from-b.from||a.to-b.to);
     const reverse=[];
-    let out='',end=0;
-    for(const {from,to=from,insert=''} of sorted){
-      if(!Number.isInteger(from)||!Number.isInteger(to)||from<end||to<from||to>source.length)
-        throw Error('Invalid or overlapping source ranges');
-      out+=source.slice(end,from);
-      reverse.push({from:out.length,to:out.length+insert.length,insert:source.slice(from,to)});
-      out+=insert;
-      end=to;
-    }
-    out+=source.slice(end);
+    const out=applySourceRanges(source,sorted,reverse);
+    if(out===null)throw Error('Invalid or overlapping source ranges');
     if(out===source)return;
-    const doc=parse(out);
+    const {block}=inside(this.doc,sorted[0].from);
+    const doc=editParagraph(this.doc,source,out,block,sorted)??parse(out);
     this.change={before:source,edits:sorted};
     this.doc=doc;
     this.source=out;
@@ -67,9 +68,19 @@ export class Manuscript{
     const from=forward?this.redo:this.undo,to=forward?this.undo:this.redo;
     const entry=from.pop();
     if(!entry)return;
-    for(const step of forward?entry.steps:entry.steps.slice().reverse()){
-      this.apply(forward?step.edits:step.reverse,forward?step.after:step.before,'',true);
+    // Compose a typing group once, in raw source coordinates. Treat CRLF
+    // as two UTF-16 units here. Only the visible CodeMirror view folds it.
+    let changes=ChangeSet.empty(this.source.length);
+    const steps=forward?entry.steps:entry.steps.slice().reverse();
+    for(const step of steps){
+      const edits=forward?step.edits:step.reverse;
+      const next=edits.map(e=>({...e,insert:Text.of([e.insert])}));
+      changes=changes.compose(ChangeSet.of(next,changes.newLength));
     }
+    const edits=[];
+    changes.iterChanges((from,to,_a,_b,text)=>edits.push({from,to,insert:text.toString()}));
+    const selection=forward?steps.at(-1).after:steps.at(-1).before;
+    if(!this.apply(edits,selection,'',true))this.selection=selection;
     entry.group='';
     to.push(entry);
     return true;

@@ -76,6 +76,15 @@ try{
   await key('Enter');await type('- bullet');
   assert.ok((await source()).includes('\\begin{itemize}\n\\item bullet'));
   await open('Part 1.',7);await type(' test');await check('Part 1. test');
+  for(const [trigger,markers] of [['2.',['2.','3.']],['(1)',['(1)','(2)']],['（２）',['(2)','(3)']]]){
+    await open('\\strut{}');
+    await page.keyboard.insertText(trigger);await key('Space');
+    await key('Control+z');await check(trigger);await key('Control+Shift+z');
+    await type('First');await key('Enter');await type('Second');
+    assert.deepEqual(await page.evaluate(()=>folio.layout.lines.map(l=>l.marker)),markers);
+    await key('Enter');await key('Enter');await type('Tail');
+    assert.ok((await source()).endsWith('\\end{enumerate}\n\nTail'));
+  }
   await open('ab',1);await key('Control+Enter');await check('a\\\\b');
   await open('ab',1);await key('Tab');await check('a'+'\\space{}'.repeat(4)+'b');
   await key('Shift+Tab');await check('ab');

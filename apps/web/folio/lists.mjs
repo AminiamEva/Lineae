@@ -1,4 +1,5 @@
 import {bounds,caret,inside} from './model.mjs';
+import {markerInput,listMarker as readMarker} from '../latex/list-numbering.mjs';
 
 // Keep the exact \item body, including any nested list attached to it.
 // The edits touch only the two list boundaries and optional delimiter space.
@@ -46,14 +47,21 @@ export function autoList(m){
   const {anchor,head}=m.selection;
   if(anchor!==head)return;
   const {block}=inside(m.doc,head);
-  if(block?.type!=='paragraph'||block.wrapper||head-block.bodyFrom>9)return;
+  if(block?.type!=='paragraph'||block.wrapper||head-block.bodyFrom>11)return;
   const trigger=m.source.slice(block.bodyFrom,head).normalize('NFKC');
-  const numbered=/^([1-9]\d{0,5})[.)、]$/.exec(trigger);
+  const match=markerInput.exec(trigger+' ');
+  const numbered=match&&/^\d+$/.test(match[2])&&readMarker(match);
   if(!numbered&&!/^[-+*•]$/.test(trigger))return;
   const nl=m.eol,name=numbered?'enumerate':'itemize';
-  const start=numbered?Number(numbered[1]):1;
+  const start=numbered?numbered.start:1;
+  // A definition inside enumerate is local to this list and needs no
+  // preamble change, even when the project uses a custom list package.
+  const style=numbered?.labelStyle;
+  const format=style==='decimal-parens'?'(\\arabic{enumi})':
+    style==='decimal-paren'?'\\arabic{enumi})':style==='decimal-comma'?'\\arabic{enumi}、':'';
+  const label=format?'\\renewcommand{\\labelenumi}{'+format+'}'+nl:'';
   const counter=start>1?'\\setcounter{enumi}{'+(start-1)+'}'+nl:'';
-  const prefix='\\begin{'+name+'}'+nl+counter+'\\item ';
+  const prefix='\\begin{'+name+'}'+nl+label+counter+'\\item ';
   const text=m.source.slice(head,block.bodyTo);
   return {edits:[{from:block.from,to:block.to,insert:prefix+text+nl+'\\end{'+name+'}'}],
     next:caret(block.from+prefix.length)};
@@ -63,6 +71,7 @@ export function listMarker(part){
   const {depth,ordinal,ordered}=part;
   if(part.label!=null)return part.label;
   if(!ordered)return ['•','–','∗','·'][depth]??'•';
+  if(part.group?.format)return part.group.format.replace('\\arabic{enumi}',String(ordinal));
   if(depth===1&&ordinal<=26)return '('+String.fromCharCode(96+ordinal)+')';
   if(depth===2&&ordinal<40){
     return 'x'.repeat(Math.floor(ordinal/10))+['','i','ii','iii','iv','v','vi','vii','viii','ix'][ordinal%10]+'.';

@@ -1880,8 +1880,25 @@ must not create a file or change the source. The front editor owns selection
 and undo. It passes each committed edit to the existing source session and
 uses the document's regular Save and conflict handling. On return to rich
 editing, the source session is a single history checkpoint. Export ZIP is
-separate. Declining native compilation leaves draft editing for supported
-content and Source for documents requiring native output.
+separate. Declining native compilation leaves supported content editable.
+An unsupported object can occupy a neutral placeholder in Draft. It must
+not disable typing elsewhere in the document.
+
+- Paper, Source and MathLive commit ranges in the original TeX buffer.
+  Grouped undo and redo apply once per group, preserving mixed line endings.
+  Literal paragraph edits can reuse the parse outside the touched paragraph.
+  Structural changes use the full parser. Draft provides immediate interaction
+  while LuaLaTeX owns the final layout, fonts and package expansion.
+- Type `1. `, `2. ` or `(1) ` at the start of a paragraph to begin a
+  numbered list. Preserve the starting number and marker style. Enter
+  continues the list and Enter on an empty item exits it.
+- Double-click a mapped simple reference or press Enter on it to edit
+  its key. Printed digits are never writable as prose. Complex keys and
+  ambiguous placements require Source.
+- For sustained input, run `node tests/folio-desktop-browser.mjs --native --long`.
+  Enter 10,000 characters individually with 100 inline formulas, check
+  each paragraph against Source and exercise history, save and native
+  convergence after 1,000 and 10,000 characters.
 
 - The paper must not paint protected TeX as source labels. Keep native ink
   while waiting for a safe replacement. When drawing commands cannot replay
