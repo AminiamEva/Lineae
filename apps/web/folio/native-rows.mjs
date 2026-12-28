@@ -98,18 +98,24 @@ function inlineBox(entry,rows){
   }
 }
 
-// Only accept multiple computed references when the complete line can be
-// consumed deterministically. Never search for a particular printed number.
+// Match from the beginning through the end of the verified paragraph.
+// Inline math must already have collapsed to a single marked atom. Keep
+// every computed number on one row and expose no internal caret stops.
 function referenceBoxes(source,block,rows){
-  if(rows?.length!==1||rows[0].opaqueOperations||rows[0].rules.length)return;
-  const {glyphs,baseline}=rows[0];
-  if(glyphs.some(g=>!g.char||g.y!==baseline))return;
-  const printed=glyphs.map(g=>g.char).join('');
+  if(!rows?.length)return;
+  let printed='';
+  const edges=[];
+  for(const row of rows){
+    if(row.opaqueOperations||row.rules.length||
+       row.glyphs.some(g=>!g.char||g.y!==row.baseline))return;
+    printed+=row.glyphs.map(g=>g.char).join('');
+    edges.push(printed.length);
+  }
   let at=0;
   const boxes=new Map();
   for(const r of block.runs){
-    if(r.type==='text'){
-      const text=r.text.replace(/\s/gu,'');
+    if(r.type==='text'||r.type==='math'){
+      const text=r.type==='math'?object:r.text.replace(/\s/gu,'');
       if(!printed.startsWith(text,at))return;
       at+=text.length;
       continue;
@@ -119,6 +125,7 @@ function referenceBoxes(source,block,rows){
     const pattern=ref.name==='eqref'?/^\(\d+(?:\.\d+)*\)/:/^\d+(?:\.\d+)*/;
     const text=pattern.exec(printed.slice(at))?.[0];
     if(!text||ref.name!=='eqref'&&/\d/.test(printed[at-1]??''))return;
+    if(edges.some(edge=>at<edge&&edge<at+text.length))return;
     boxes.set(r,text);
     at+=text.length;
   }
@@ -685,7 +692,8 @@ function placed(source,blocks,place,pages,warm){
     const run=owner.unsupported;
     if(run.type!=='raw'||!/^\\[a-zA-Z@]/.test(source.slice(run.from,run.to)))return [];
     const probe=projection(source,block,block,{run,text:object});
-    bindings.set(place.par_id,probe.text===null?{...probe,node:{type:{name:'mathBlock'}}}:probe);
+    bindings.set(place.par_id,probe.text===null?
+      {...probe,inlineMath:block.runs.some(r=>r.type==='math'),node:{type:{name:'mathBlock'}}}:probe);
     const paragraph=paragraphFrame(layout,pages,bindings,warm).byElement.get(block);
     const box=probe.text===null?referenceBoxes(source,block,paragraph?.rows):inlineBox(probe,paragraph?.rows);
     if(!box)return [];

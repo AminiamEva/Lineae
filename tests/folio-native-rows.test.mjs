@@ -87,6 +87,13 @@ test('a single opaque inline box retains its complete source and editable neighb
   const refs=String.raw`See \ref{first} and \eqref{second}.`;
   const [pair]=project(refs,row(30000,'See12and(12).'));
   assert.deepEqual(pair.cells.filter(c=>c.atom).map(c=>refs.slice(c.from,c.to)),['\\ref{first}','\\eqref{second}']);
+  const mixedRefs=String.raw`See \ref{first} and $x$ in \eqref{second}.`;
+  const mathLine=row(40000,[['m','on',20000],glyph('x',20000,40000),['m','off',25000],
+    ...ink('in(12).',25000,40000)]);
+  const live=project(mixedRefs,row(30000,'See12and'),mathLine);
+  assert.deepEqual(live.flatMap(l=>l.cells.filter(c=>c.atom).map(c=>mixedRefs.slice(c.from,c.to))),
+    ['\\ref{first}','$x$','\\eqref{second}']);
+  assert.deepEqual(project(refs,row(30000,'See1'),row(40000,'2and(12).')),[]);
   assert.deepEqual(project(refs,row(30000,'See12or(12).')),[]);
   assert.deepEqual(project(refs.replace(' and ',''),row(30000,'See12(12).')).length,1);
   assert.deepEqual(project(String.raw`A\ref{x}\ref{y}`,row(30000,'A12')),[]);
