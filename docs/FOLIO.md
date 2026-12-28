@@ -61,11 +61,20 @@ The launcher opens an isolated Chromium through a local process pipe. Trust only
 
 ### Who owns a displayed glyph
 
-1. A source transaction updates the manuscript and selection. A safe single-row edit can echo immediately at the last native caret. Only its block needs provisional shaping. A structural edit may require a separate draft. Parsing and rebasing still inspect the document.
-2. The host computes a UTF-8 byte patch, acknowledges its revision and returns source spans. It continues reading paragraph and page events while newer edits arrive. The browser checks session identity, source revision, engine generation, context, placement and resource readiness. Superseded page deltas may be needed internally to reconstruct a later frame.
-3. `native-rows.mjs` associates source spans with parsed blocks and actual placed rows. The same transformed coordinates serve selection, caret, linked focus and mouse targeting. Ambiguous placements stay visible without invented edit targets. An outer formula is one edit object. MathLive temporarily owns the focused formula. Its safe source patch retains the authored delimiters and surrounding syntax. Ligature interiors may have estimated stops.
-4. `native-layout.mjs` binds fonts and positioned drawing operations. Paired math boundaries can be accepted in paragraph packets. A warm frame may replace a paragraph only when the previous page positions remain valid and the other source regions can be rebound safely. A changed line count invalidates the old pagination. With verified paragraph context and a single reusable origin, the editor can display the new Lua paragraph box provisionally in its own coordinates. It moves the remaining ink and hit regions together until the full layout arrives. Unsafe placements, structural edits that cross pages and unsupported operations can still require a draft. This branch has no independent chapter paginator.
-5. `native-ink.mjs` reuses a native backing canvas per visible page, independent of selection paint. A current paragraph packet does not certify a final PDF. Unsupported operations use `native-pdf.mjs` to prepare all pages of the same revision before publication. A registered PDF can retain confirmed hit regions. A separate export has no guaranteed placement correspondence. Use Source for unmapped material.
+1. Source edits and confirmed IME text update the manuscript. While a native page is available, ordinary typing keeps the last page on screen until rtex returns current ink. Composition stays in the input element. Empty slots, formula editing and Draft still use local layout when needed.
+2. The host sends UTF-8 byte patches. A successful interrupted pass may establish the context for a live paragraph. Folio checks the session, revisions, placement, page size and original baseline before previewing that paragraph. The interrupted pass cannot replace the document or authorize export.
+3. `native-rows.mjs` binds source spans to real rows. Paragraphs separated by displays can share one span. Recover a paragraph only when the row sequence and source structure agree and its glyphs match. Computed references stay atomic. Unverified text can remain visible without a mouse target. Native formulas acquire MathLive fields on interaction.
+4. `native-ink.mjs` draws native pages beneath a transparent interaction canvas. An isolated change can reuse PDF pixels outside the text strip. During a line-count change, a bounded preview may cover old rows while pagination catches up. Its measured caret follows the new text. Unverified positions cannot receive clicks. Image resizing previews the image without shifting the footer or adjacent prose.
+5. The 700 ms timer runs from the latest pending revision. If pagination is still unresolved, affected sheets show a rendering notice and reject paper edits. Whole verified prose on earlier pages, undo and source editing remain available. New revisions and accepted native layouts invalidate previous timers. A visible preview is provisional.
+6. `native-pdf.mjs` checks page boxes across the registered PDF. The engine paginates the entire document in the background. Only visible pages and one neighbour on either side retain rendered PDF bitmaps. A clean export cannot supply registered mouse coordinates.
+
+### Native editing checks
+
+In a local Windows Chromium run on a 12-page Chinese document, 29 consecutive English and IME commits preserved source text and selection. Browser frame samples showed the first current paragraph after 167 ms and the next 28 edits after 44–87 ms each. The last edit still needed approximately 4.4 seconds to finish pagination. These are single-run observations from the standalone launcher. They do not establish desktop or Texpile performance parity.
+
+The 30-page test inserts a float through the source editor on page 10 and verifies that the last paragraph moves from page 30 to 31 before scrolling. The viewport holds pages 9–11 at that point. The test uses only repository fixtures.
+
+Limitations include delayed initial font loading, page-spanning replacements, nonuniform column widths, complex math boundaries and arbitrary macro output. Large changes can still exceed two seconds. The tests below also retain observations from the previous local draft path for comparison.
 
 ### Reproduce the observations
 
@@ -75,6 +84,7 @@ node tests/folio-routing.mjs
 node tests/folio-native-browser.mjs
 node tests/folio-native-math-browser.mjs
 node tests/folio-native-structure.mjs
+node tests/folio-native-pagination.mjs
 node tests/folio-native-recovery.mjs
 node tests/folio-fidelity.mjs
 ```
@@ -98,7 +108,7 @@ Packet times measure the Node side through the observed event, including ACK pro
 
 - A fully blank table or an empty formula without a baseline stays editable in Draft. Simple `l`, `c` and `r` tables can return to native layout with rows still empty. Folio checks the printed baselines and column positions against the table box. An interior `\hline` or a second printed row must confirm the row spacing. Extra row spacing, stacked cells and ambiguous geometry keep the blank rows in Draft.
 - Click unmapped ink to clear the old focus. Double-click a uniquely placed source unit to select it in Source.
-- A single paragraph split in the wave fixture moved the image by 15 CSS pixels in both draft and final frames. A long paste moved it by 53 pixels initially, 51 after the Lua paragraph and 51 after full pagination. The image stayed present. This is a remaining provisional displacement, not a guarantee of zero position changes in other documents.
+- In the original draft implementation, a single paragraph split in the wave fixture moved the image by 15 CSS pixels in both draft and final frames. A long paste moved it by 53 pixels initially, 51 after the Lua paragraph and 51 after full pagination. The image stayed present. This is a remaining provisional displacement, not a guarantee of zero position changes in other documents.
 - In the wave fixture, the bare 1200 × 1553 canvas and a Poppler raster at the matching physical scale differed at about 2.23% of grayscale pixels. Every pixel darker than 128 in either had a pixel darker than 181 within two pixels in the other. Smoothing, output rounding and focus overlays can affect the browser view. The byte-preserving source tests and PDF tests serve different purposes.
 - Native interaction tests use Windows Chromium, scripted IME composition and synthetic clipboard events. They do not certify the Windows candidate popup, a particular keyboard, another OS or a full TeX distribution.
 
