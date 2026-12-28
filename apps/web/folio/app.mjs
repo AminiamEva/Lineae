@@ -3,13 +3,13 @@ import {dragPreview} from './image-drag.mjs';
 import {createNativeSession} from './native-session.mjs';
 import {createNativeLayout,echo,blockDraft,reserveField} from './native-layout.mjs';
 import {Manuscript,bounds,caret,inside,moveBlock,fields} from './model.mjs';
-import {Compositor,PITCH,W,nativeHit,locate} from './layout.mjs';
-import {namedFontSizes} from '../latex/typeset-layout.mjs';
+import {Compositor,PITCH,nativeHit,locate} from './layout.mjs';
 import {textChange,split,remove,format,blockStyle,cellMove,tableAction,insertObject,resizeImage,navigate,patch} from './operations.mjs';
 import {surface} from './surface.mjs';
 import {typography} from './type.mjs';
 import {createFormulas} from './formula.mjs';
 import {sourceView} from './source.mjs';
+import {installKeybindings} from '../src/editor/keybindings.mjs';
 import {openSearchPanel} from '@codemirror/search';
 import {sample,empty} from './sample.mjs';
 import {chineseSupport,offerChineseSupport} from './chinese.mjs';
@@ -20,6 +20,7 @@ import {createFocus,wordRangesAt} from './focus.mjs';
 import {declarations} from './declarations.mjs';
 
 import {autoList,changeLevel} from './lists.mjs';
+import {referenceAt} from './parse.mjs';
 import {markOpen,clearStyle,withPackages,paragraphStyle,horizontalRule} from './prose.mjs';
 import {createFind} from './find.mjs';
 import {insertDialog,isVerbatim} from './insert-dialog.mjs';
@@ -50,7 +51,7 @@ function reflow(){
   if(!scheduled)scheduled=requestAnimationFrame(()=>{scheduled=0;render();});
 }
 function focusPaper(){
-  if(sourceOnly||layout?.waiting)return;
+  if(sourceOnly)return;
   input.focus({preventScroll:true});
 }
 const formulas=createFormulas($('math'),{
@@ -157,15 +158,6 @@ function reportLayout(){
   typesetter.title=native?.error??(native?t('Switch to local draft','切换到本地草稿'):
     runtime?t('Use LuaLaTeX','使用 LuaLaTeX'):t('Approximate layout. No TeX runtime.','近似排版，未连接 TeX 引擎。'));
   publishState();
-  if(layout?.waiting){
-    const waiting=native&&!native.error;
-    paper.setAttribute('aria-busy',String(Boolean(waiting)));
-    paper.dataset.notice=waiting?t('Typesetting…','正在排版…'):
-      t('TeX layout unavailable. Edit in Source.','暂时无法排版，请在源码中编辑。');
-  }else if(paper.hasAttribute('data-notice')){
-    delete paper.dataset.notice;
-    paper.removeAttribute('aria-busy');
-  }
 }
 function locked(){
   if(!layout?.lockedFrom)return false;
@@ -220,7 +212,7 @@ function connect(){
         part.stacked||part.emptyTo!=null||part.runs?.length===0||
         part.runs?.some(r=>r.type==='math'&&!m.source.slice(r.bodyFrom,r.bodyTo).trim())||
         part.type==='math'&&!m.source.slice(part.bodyFrom,part.bodyTo).trim()));
-      if(missing&&(!needsTeX(m)||layout.band)){
+      if(missing){
         own.incomplete=true;reportLayout();return;
       }
       own.incomplete=false;own.projected=next;
@@ -254,16 +246,6 @@ window.addEventListener('pagehide',disconnect);
 // A protected span has no local visual representation. Its source is not
 // printable text. Keep the last native sheets until the replacement is ready,
 // without exposing old source offsets as edit targets.
-function needsTeX(model){
-  const opaque=node=>node.type==='raw'&&!model.source.startsWith('\\begin{verbatim}',node.from)
-    ||node.type==='image'&&!metrics.image(node.path);
-  return fields(model.doc).some(part=>opaque(part)||part.runs?.some(opaque));
-}
-function pendingPaper(model,base){
-  const fontSize=base?.fontSize??namedFontSizes(model.source.slice(0,model.doc.from)).normalsize*96/72.27;
-  return {waiting:true,views:base?.views,pages:base?.pages??1,lines:[],objects:[],frames:[],areas:[],rules:[],
-    fontSize,width:W,left:0,top:0,phase:'pending'};
-}
 function compose(model){
   // A TeX frame can legitimately omit an empty math box. Pin the host
   // layout until MathLive commits so a resize cannot remove the live input.
@@ -285,13 +267,14 @@ function compose(model){
     const provisional=blockDraft(anchor,model,editingBlock);
     if(provisional&&!provisional.objects.some(c=>c.local&&c.atom.type==='raw'&&!c.code))return provisional;
   }
-  if((runtime||embedded)&&needsTeX(model))return pendingPaper(model,base);
+  // Opaque objects own just their source ranges. An unavailable TeX session
+  // must not remove the input surface or the neighbouring insertion stops.
   return engine.layout(model.source,model.doc);
 }
 function render(reveal=false){
   if(!m)return;
   if(desktop&&m.source!==mirrored){
-    if(desktop.sync(m.source))mirrored=m.source;
+    if(desktop.sync(m.source,m.change))mirrored=m.source;
     else message(t('The file changed externally. Save a project copy first.','文件已在外部更改，请先另存工程副本。'));
   }
   if(composing?.nativeInput)return;
@@ -533,6 +516,12 @@ function insertMath(display,command,latex){
       else formulas.run(command);
     }
   }
+}
+function editRaw(node){
+  if(isVerbatim(m,node))return action('codeBlock');
+  const ref=referenceAt(m.source,node);
+  if(ref)return runProseCommand(ref.name,{m,t,focusPaper,transact,action,protectedText},node);
+  mode('source');
 }
 function openCommands(){
   const actions={textsc:'smallcaps',texttt:'mono',sout:'strike',hrule:'rule',quote:'quote',href:'link',verbatim:'codeBlock',textbf:'bold',textit:'italic',underline:'underline',section:'section',
@@ -784,7 +773,7 @@ function updateComposition(){
   if(!operation?.edits){
     composition=null;render();return;
   }
-  const draft=new Manuscript(m.source);
+  const draft=new Manuscript(m.source,m.doc);
   draft.apply(operation.edits,operation.next,'',true);
   draft.selection=operation.next;
   composition={draft,text,from:operation.preeditFrom??operation.edits[0].from};
@@ -796,24 +785,26 @@ input.addEventListener('compositionend',e=>{
   const valid=ownsComposition();
   if(composing?.nativeInput)deadline.clear();
   composition=null;composing=false;input.value='';
-  if(valid&&e.data)type(e.data,'');
+  if(valid&&e.data)paperInput(e.data,'');
   else render();
   linked.update();
 });
+function paperInput(value,group){
+  if(value===' '||value==='　'||value==='\u00a0'){
+    const change=autoList(m);
+    if(change){pending=[];return transact(change);}
+  }
+  if(value==='#'||value==='$')return insertMath(false);
+  if(value==='##'||value==='$$')return insertMath(true);
+  if(value==='\\')return openCommands();
+  type(value,group);
+}
 input.oninput=e=>{
   if(composing)return updateComposition();
   if(e.inputType==='insertFromComposition'){input.value='';return;}
   if(e.isComposing)return;
   const value=input.value;input.value='';
-  if(e.inputType==='insertText'){
-    if(value===' '||value==='　'){
-      const change=autoList(m);
-      if(change){pending=[];return transact(change);}
-    }
-    if(value==='#'||value==='$')return insertMath(false);
-    if(value==='##'||value==='$$')return insertMath(true);
-    if(value==='\\')return openCommands();
-  }
+  if(e.inputType==='insertText')return paperInput(value);
   if(value)type(value);
 };
 // Consult the actual insertion point, never the pointer hover. A recent
@@ -859,6 +850,16 @@ input.onbeforeinput=e=>{
   if(['insertParagraph','insertLineBreak'].includes(kind)){e.preventDefault();transact(split(m));}
 };
 input.addEventListener('blur',()=>{editPrefix=false;});
+// The paper lives in its own frame. Resolve the host's configured TeX
+// quote shortcut on its input only, keeping Source and MathLive independent.
+if(embedded&&desktop.data.getBindings)installKeybindings(input,{
+  getBindings:desktop.data.getBindings,
+  getContext:()=>({element:input,scopes:['editor'],only:'literalBacktick'}),
+  run:()=>{
+    if(isComposing()||formulas.paletteOpen)return false;
+    type('`');
+  }
+});
 input.onkeydown=e=>{
   if(locked())return;
   if(composing||e.isComposing||e.keyCode===229||e.defaultPrevented||formulas.paletteOpen)return;
@@ -923,10 +924,7 @@ input.onkeydown=e=>{
   if(key==='Enter'){
     e.preventDefault();
     if(active?.type==='math')return formulas.edit(active);
-    if(active?.type==='raw'){
-      if(isVerbatim(m,active))return action('codeBlock');
-      mode('source');return;
-    }
+    if(active?.type==='raw')return editRaw(active);
     if((mod||e.shiftKey)&&a===b&&inside(m.doc,a).block?.type==='paragraph')transact(patch(a,inside(m.doc,a).part.emptyTo??b,'\\\\'));
     else transact(split(m));
     return;
@@ -1164,10 +1162,7 @@ stack.addEventListener('click',e=>{
     if(target){mode('source');cm.sync(m.source,m.selection);}
     return;
   }
-  if(at?.cell?.atom?.type==='raw'){
-    if(isVerbatim(m,at.cell.atom))return action('codeBlock');
-    mode('source');return;
-  }
+  if(at?.cell?.atom?.type==='raw')return editRaw(at.cell.atom);
   if(!at||!at.line.part.runs)return;
   if(e.detail>=3)return select({anchor:at.line.part.bodyFrom,head:at.line.part.bodyTo});
   const cell=at.cell;
@@ -1315,7 +1310,7 @@ if(embedded){
   const engines=document.createElement('select');
   engines.id='folio-engine';
   engines.setAttribute('aria-label',t('Editing engine','编辑引擎'));
-  for(const [key,label] of [['xe','XeLaTeX'],['lua','LuaLaTeX'],['folio',t('Precision','精确编辑')]])
+  for(const [key,label] of [['xe','XeLaTeX'],['lua','LuaLaTeX'],['folio','Beta']])
     engines.add(new Option(label,key));
   engines.value='folio';
   engines.onchange=()=>{const key=engines.value;engines.value='folio';if(key!=='folio')void desktop.leave(key);};

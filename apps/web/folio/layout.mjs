@@ -196,9 +196,7 @@ export class Compositor{
           return {text:'',kind:'raw',runIndex,from:node.from-origin,to:node.to-origin,kern:0,
             width:available,height,ascent:height,code:rows};
         }
-        const label=literal.replace(/\s+/g,' ');
-        const size=Math.min(available,metrics.raw(label)+14);
-        dim={width:size,height:24,ascent:18,label};
+        dim={width:Math.min(available,size*2),height:size*1.3,ascent:size};
       }
       return {...dim,text:'',kind:node.type,runIndex,from:node.from-origin,to:node.to-origin,kern:0};
     }

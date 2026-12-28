@@ -118,6 +118,10 @@ export function surface(formulas,metrics,embedded=false){
             c.code.slice(0,count).forEach((row,i)=>ctx.fillText(
               i===count-1&&c.code.length>count?'…':row.replaceAll('\t','    '),c.x+10,c.y+21+18*i));
             ctx.restore();
+          }else if(!chosen){
+            // Leave unknown TeX atomic. Do not print its source as a label.
+            ctx.fillStyle='#e7e9e6';
+            ctx.fillRect(c.x,c.y+2,c.width,Math.max(1,c.height-4));
           }
           if(chosen||active===node){
             ctx.strokeStyle='#576c4d';ctx.lineWidth=1.6;
@@ -235,7 +239,7 @@ export function surface(formulas,metrics,embedded=false){
     last=state;
     const {layout,selection,source,active,affinity}=state;
     size(layout.pages);
-    const count=layout.waiting&&!layout.views?0:layout.pages;
+    const count=layout.pages;
     while(sheets.children.length>count){
       release(sheets.lastChild);sheets.lastChild.remove();overlays.lastChild.remove();
     }

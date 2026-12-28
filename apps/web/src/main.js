@@ -172,7 +172,7 @@ import { setHeadingBase, setNamedFontSizes, listRawRange } from '../latex/blocks
 import { cssPoints, namedFontSizes } from '../latex/typeset-layout.mjs';
 import { CommandManager, Editor, Node, Extension, Mark, mergeAttributes, wrappingInputRule } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
-import CodeBlock from '@tiptap/extension-code-block';
+import CodeBlock,{backtickInputRegex} from '@tiptap/extension-code-block';
 import {codeHighlightPlugin,codeFenceLanguages} from './editor/code-highlight.js';
 import Table, {createTable} from '@tiptap/extension-table';
 import TableRow from '@tiptap/extension-table-row';
@@ -339,11 +339,16 @@ const configurableExtensions = new Set([
   'bold', 'blockquote', 'bulletList', 'code', 'hardBreak', 'heading', 'history', 'italic',
   'orderedList', 'paragraph', 'strike',
 ]);
-const ConfigurableStarterKit = StarterKit.extend({
+// Configure before extending. This StarterKit has no addOptions, so extending
+// first loses codeBlock:false and installs a second set of Markdown fences.
+const ConfigurableStarterKit = StarterKit.configure({codeBlock:false}).extend({
   addExtensions() {
     return this.parent().map(extension => {
       if (!configurableExtensions.has(extension.name)) return extension;
       const configured = withoutModShortcuts(extension);
+      // Document shortcuts already own inline code. The Markdown rule can
+      // match two earlier TeX opening quotes on a later, unrelated keystroke.
+      if (extension.name==='code') return configured.extend({addInputRules:()=>[]});
       const ordered=extension.name==='orderedList';
       if (!ordered && extension.name!=='bulletList') return configured;
       // Ordinary tabular columns are in restricted horizontal mode.
@@ -426,6 +431,11 @@ const BoxEnvironment = Extension.create({
   },
 });
 const LanguageCodeBlock = withoutModShortcuts(CodeBlock).extend({
+  addInputRules() {
+    // The third unmodified press creates the block immediately. Literal
+    // TeX quotes must remain text when followed by a space or Enter.
+    return this.parent().filter(rule=>rule.find!==backtickInputRegex);
+  },
   addAttributes() {
     return {...this.parent(),
       listingSource:{default:null,rendered:false,parseHTML:()=>null},
@@ -1742,7 +1752,7 @@ editor=new Editor({
     scrollThreshold:{get top(){return paperScrollTop();},right:0,bottom:0,left:0},
     scrollMargin:{get top(){return paperScrollTop()+5;},right:5,bottom:5,left:5},
   },
-  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,DateCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable,TableRow,TableCell,TableHeader,TblrSource,TabularxSource,NiceMatrixSource,TabbingSource,Raw,RawInline,DocumentImage.configure({resolveAsset:resolveRenderedGraphic}),TheoremBlock,TheoremReplay,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:()=>projectCitationLookup??citationLibrary,preview:()=>({style:paper.dataset.citationStyle||null})}),Footnote,MarginNote,Label,Index,Acronym,AcronymList,Glossary,GlossaryList,Subfigures,TableOfContents,ListOfFigures,ListOfTables,ListOfAlgorithms,Shortcuts],
+  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit,LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,DateCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable,TableRow,TableCell,TableHeader,TblrSource,TabularxSource,NiceMatrixSource,TabbingSource,Raw,RawInline,DocumentImage.configure({resolveAsset:resolveRenderedGraphic}),TheoremBlock,TheoremReplay,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:()=>projectCitationLookup??citationLibrary,preview:()=>({style:paper.dataset.citationStyle||null})}),Footnote,MarginNote,Label,Index,Acronym,AcronymList,Glossary,GlossaryList,Subfigures,TableOfContents,ListOfFigures,ListOfTables,ListOfAlgorithms,Shortcuts],
   content:'<p></p>',
 });
 const codeAssistOptions={
@@ -9526,6 +9536,7 @@ if(desktopEngineToggle()){
       const current=()=>generation===documentGeneration&&project===projectExplorer?.model&&id===project?.activeFileId;
       const documentName=()=>filename.split('/').at(-1);
       const data={name:documentName(),filename:documentName,source,current,language:getLanguage(),project:!!project,
+        getBindings:()=>config.bindings,
         zoom:documentZoom,marks:config.value.interface.formattingMarks};
       // Standalone folders are lookup catalogs. Select dependencies from
       // the actual edit being sent to rtex or exported, including new references.

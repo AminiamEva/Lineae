@@ -1020,7 +1020,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     },
     applyChanges(changes,{authoredSource}={}) {
       const current = value();
-      const offset = n => authoredSource===undefined?current.slice(0,n).replace(/\r\n?/g,"\n").length:n;
+      const offset = current.includes('\r\n')?n=>current.slice(0,n).replace(/\r\n/g,"\n").length:n=>n;
       receiving = true;
       try {
         // Programmatic patches carry authored line endings, unlike typing.
@@ -1037,8 +1037,10 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
           next+=current.slice(end);
         }
         if(current===next)return;
+        const local=ordered.every(c=>!/[\r\n]/.test(c.insert)&&
+          !/[\r\n]/.test(current.slice(c.from,c.to)));
         view.dispatch({changes:ordered.map(c=>({from:offset(c.from),to:offset(c.to),insert:c.insert.replace(/\r\n?/g,"\n")})),
-          effects:preserveSourceEndings(next),annotations:isolateHistory.of('full'),userEvent:'input.rich'});
+          effects:local?[]:preserveSourceEndings(next),annotations:isolateHistory.of('full'),userEvent:'input.rich'});
         lastRendered=value();
       }
       finally { receiving = false; }

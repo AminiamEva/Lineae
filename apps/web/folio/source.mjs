@@ -5,6 +5,7 @@ import {tags} from '@lezer/highlight';
 import {stex} from '@codemirror/legacy-modes/mode/stex';
 import {defaultKeymap} from '@codemirror/commands';
 import {searchKeymap} from '@codemirror/search';
+import {applySourceRanges} from '../src/editor/source-eol.mjs';
 
 // Desktop syntax uses the same roles as Lineae's Source pane. CSS variables
 // follow a theme change without reconfiguring CodeMirror during composition.
@@ -44,9 +45,8 @@ export function sourceView(parent,read,update,onComposition){
       insert:text.sliceString(0,text.length,old.eol),
     }));
     if(edits.length){
-      let result=old.source;
-      for(const {from,to,insert} of edits.slice().reverse())result=result.slice(0,from)+insert+result.slice(to);
-      current=result;starts=index(current);
+      current=applySourceRanges(old.source,edits);
+      starts=index(current);
     }
     const {anchor,head}=state.selection.main;
     update(edits,{anchor:offset(state.doc,starts,anchor),head:offset(state.doc,starts,head)},group);
@@ -113,7 +113,15 @@ export function sourceView(parent,read,update,onComposition){
           changes={from,to:previous.length-k,insert:text.slice(from,text.length-k)};
         }
       }
-      current=source;starts=index(current);
+      // A local edit cannot move a line break before the changed line.
+      // Avoid regex-scanning the whole document for every ordinary key.
+      if(Array.isArray(changes)&&edit.edits.length===1&&
+        !/[\r\n]/.test(edit.edits[0].insert)&&changes[0].to-changes[0].from===edit.edits[0].to-edit.edits[0].from&&
+        !/[\r\n]/.test(current.slice(edit.edits[0].from,edit.edits[0].to))){
+        const delta=source.length-current.length;
+        if(delta)for(let i=starts.length-1;starts[i]>edit.edits[0].from;i--)starts[i]+=delta;
+      }else starts=index(source);
+      current=source;
     }
     const next=changes?view.state.changes(changes).apply(view.state.doc):view.state.doc;
     const anchor=visual(next,starts,selection.anchor),head=visual(next,starts,selection.head);

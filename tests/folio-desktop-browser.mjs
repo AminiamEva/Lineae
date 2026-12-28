@@ -8,6 +8,72 @@ import {startRtex} from '../scripts/folio-rtex-host.mjs';
 // Test the packaged UI boundary with controlled, local example text only.
 // This emulates IPC. With --native, layout, fonts and edits use real rtex.
 const native=process.argv.includes('--native');
+// Opt in with --native --long. Each character travels through the browser
+// text input path. No preloaded body, document setter or paste.
+async function continuousInput(page,surface){
+  const k=page.keyboard;
+  const read=()=>surface.locator('#source .cm-content').evaluate(el=>el.cmView.view.state.doc.toString());
+  const body=src=>src.split('\\begin{document}')[1].split('\\end{document}')[0].trim();
+  const frame=page.frame({url:/\/folio\/index\.html/});
+  const settled=()=>frame.waitForFunction(()=>document.querySelector('#typesetter').textContent==='LuaLaTeX',null,{timeout:90000});
+  await k.type('(1) ');await k.insertText('研究目的');await k.press('Enter');
+  await k.insertText('研究结果');await k.press('Enter');await k.press('Enter');
+  let expected=body(await read()).replace(/\\strut\{\}$/,'');
+  assert.match(expected,/\\item 研究目的\s+\\item 研究结果/);
+  const prose='本文讨论连续编辑时的排版问题。第一种方法把实验条件记录在表格里，根据测量结果，可以得到下面的关系。'+
+    '这一段补充了公式中的变量和样本分布。分析误差时应当注意不同样本之间的联系。对于相同的输入，研究者还需要复核最后一页。';
+  for(let i=0;i<100;i++){
+    const sentence=(prose+prose).slice(i,i+100),times=[];
+    for(const [j,char] of [...sentence].entries()){
+      // The previous paragraphs have settled. An abandoned provisional
+      // layout used to force two bounding-box reads per field on every key.
+      if(i===99&&j===20)await frame.evaluate(()=>{
+        const fields=[...document.querySelectorAll('math-field')];
+        let reads=0;
+        for(const field of fields){
+          const measure=field.getBoundingClientRect.bind(field);
+          field.getBoundingClientRect=()=>{reads++;return measure();};
+        }
+        window.finishProbe=()=>{
+          for(const field of fields)delete field.getBoundingClientRect;
+          return {count:fields.length,reads};
+        };
+      });
+      if(i===99&&j===50){
+        const {count,reads}=await frame.evaluate(()=>window.finishProbe());
+        console.log('30 prose characters, existing formulas',count,'geometry reads',reads);
+        assert.ok(count>0&&reads<count*30,'unchanged formulas remeasured on every key');
+      }
+      if(j===55){
+        await k.press('#');
+        if(i%4===0){
+          await k.type('\\frac');await k.press('Enter');await k.type('1');await k.press('Tab');await k.type('2');
+          expected+='$\\frac12$';
+        }else{
+          await k.type('x+'+(i+1));expected+='$x+'+(i+1)+'$';
+        }
+        await k.press('Control+Shift+j');
+      }
+      const start=performance.now();
+      await k.insertText(char);times.push(performance.now()-start);
+      expected+=char;
+    }
+    const source=await read();
+    assert.equal(body(source),expected);
+    if(i===9||i===99){
+      await k.press('Enter');await k.press('Control+z');assert.equal(await read(),source);
+      await k.press('Control+Shift+z');assert.notEqual(await read(),source);
+      await k.press('Control+z');assert.equal(await read(),source);
+      await k.press('Control+s');await page.waitForFunction(s=>window.saved===s,source);
+      await settled();
+      assert.equal(await frame.evaluate(()=>document.activeElement.id),'input');
+      assert.equal(await read(),source);
+      console.log((i+1)*100,'characters, formulas',i+1,'last paragraph input p95 ms',times.sort((a,b)=>a-b)[94]);
+    }
+    if(i!==99){await k.press('Enter');expected+='\n\n';}
+  }
+  await k.press('Control+a');
+}
 const server=spawn(process.execPath,['scripts/serve.mjs','apps/web','0'],{windowsHide:true,stdio:['ignore','pipe','inherit']});
 let browser,host,dispatch;
 try{
@@ -60,13 +126,31 @@ try{
   await page.locator('#start-page [data-start-action=blank-tile]').dblclick();
   const toggle=page.locator('#native-tex-toggle'),button=page.locator('#folio-toggle');
   await button.waitFor();
-  assert.equal(await button.textContent(),'Precision');
+  assert.equal(await button.textContent(),'Enable Beta');
+  assert.equal(await button.getAttribute('role'),'switch');
+  assert.equal(await button.getAttribute('aria-checked'),'false');
+  const engineOrder=async()=>{
+    assert.equal(await page.locator('#folio-toggle + #native-tex-toggle').count(),1);
+    const [beta,engine]=await Promise.all([button.boundingBox(),toggle.boundingBox()]);
+    assert.ok(beta.x+beta.width<=engine.x&&Math.abs(beta.y-engine.y)<4);
+    assert.doesNotMatch(await page.locator('.document-status').innerText(),/Precision|精确编辑/);
+  };
+  for(const width of [960,800,720]){
+    await page.setViewportSize({width,height:720});
+    await engineOrder();
+    const bounds=await toggle.boundingBox();
+    assert.ok(bounds.x+bounds.width<width,'engine switch stays in the viewport');
+    if(width>=800)assert.ok(await page.locator('.document-status-actions').evaluate(
+      el=>el.scrollWidth<=el.clientWidth+1),'status controls fit without horizontal scrolling');
+  }
+  await page.setViewportSize({width:1350,height:870});
   assert.equal(await toggle.textContent(),'XeLaTeX');
   await button.click();
   const surface=page.frameLocator('#folio-workspace');
   const input=surface.locator('#input');
   await surface.locator('canvas').first().waitFor();
-  assert.equal(await button.getAttribute('aria-pressed'),'true');
+  assert.equal(await button.getAttribute('aria-checked'),'true');
+  await engineOrder();
   assert.equal(await surface.locator('header:visible,#bar:visible,footer:visible').count(),0);
   assert.doesNotMatch(await page.locator('body').innerText(),/\bFolio\b/i);
   assert.doesNotMatch(await surface.locator('body').innerText(),/\bFolio\b/i);
@@ -81,11 +165,26 @@ try{
   await page.locator('.document-zoom button').last().click();
   assert.ok(await width()>before,'parent zoom changes the paper');
   await input.focus();
+  if(native&&process.argv.includes('--long'))await continuousInput(page,surface);
+  if(!native){
+    await page.keyboard.type('abc \\ref');await page.keyboard.press('Enter');
+    await surface.locator('dialog input[name=key]').fill('eq');await page.keyboard.press('Enter');
+    await page.keyboard.type(' here');
+    assert.equal(await surface.locator('#sheets canvas').count(),1);
+    assert.match(await surface.locator('#source .cm-content').evaluate(el=>el.cmView.view.state.doc.toString()),/abc \\ref\{eq\} here/);
+    await page.keyboard.press('Control+a');
+  }
   await page.keyboard.type('Paragraph');
+  await page.keyboard.press('Alt+Backquote');
+  await page.keyboard.type("one'");
+  await page.keyboard.press('Alt+Backquote');
+  await page.keyboard.press('Alt+Backquote');
+  await page.keyboard.type("two''");
   await page.keyboard.press('Enter');
   await page.keyboard.insertText('中文演示');
   const value=()=>surface.locator('#source .cm-content').evaluate(el=>el.cmView.view.state.doc.toString());
   const plain=await value();
+  assert.ok(plain.includes("Paragraph`one'``two''"));
   assert.match(plain,/Paragraph[\s\S]*中文演示/);
   const bold=plain.replace('中文演示','中文\\textbf{演示}');
   await page.keyboard.press('Shift+ArrowLeft');
@@ -94,7 +193,7 @@ try{
     await page.locator('header [data-source-action="'+action+'"]:visible').click();
     assert.equal(await value(),expected,action);
   }
-  const edited=bold.replace('Paragraph','Paragraph!');
+  const edited=bold.replace("two''","two''!");
   for(const mode of ['source','split','body']){
     const control=page.locator('[data-source-mode='+mode+']');
     await control.click();
@@ -110,6 +209,11 @@ try{
   }
   await page.frame({url:/\/folio\/index\.html/}).waitForFunction(
     label=>document.querySelector('#typesetter').textContent===label,native?'LuaLaTeX':'Draft',{timeout:65000});
+  const typeset=page.locator('#folio-typeset');
+  assert.equal(await typeset.innerText(),'');
+  assert.equal(await typeset.getAttribute('aria-pressed'),String(native));
+  assert.match(await typeset.getAttribute('aria-label'),native?/LuaLaTeX/:/Draft/);
+  await engineOrder();
   assert.ok(opened);
   await input.focus();
   await page.keyboard.press('Control+s');
@@ -121,9 +225,10 @@ try{
   await page.screenshot({path:'test-results/folio-desktop.png'});
   await button.click();
   await page.locator('#folio-workspace').waitFor({state:'detached'});
-  assert.equal(await button.getAttribute('aria-pressed'),'false');
+  assert.equal(await button.getAttribute('aria-checked'),'false');
+  await engineOrder();
   const rich=page.locator('#editor .ProseMirror').first();
-  assert.match(await rich.innerText(),/Paragraph![\s\S]*中文演示/);
+  assert.match(await rich.innerText(),/Paragraph`one'``two''![\s\S]*中文演示/);
   assert.equal(await toggle.textContent(),'XeLaTeX');
   await button.click();
   await surface.locator('canvas').first().waitFor();
@@ -147,6 +252,8 @@ try{
   await toggle.click();
   await page.locator('#folio-workspace').waitFor({state:'detached'});
   await page.waitForFunction(()=>window.luaRequested);
+  assert.equal(await button.getAttribute('aria-checked'),'false');
+  await engineOrder();
   await page.locator('#native-tex-toggle[data-engine=xe]').waitFor();
   assert.deepEqual(errors,[]);
   console.log('Folio desktop switch, edit, save and return passed',native?'rtex':'trust declined');

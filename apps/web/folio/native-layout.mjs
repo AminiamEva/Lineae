@@ -64,7 +64,8 @@ function assemble(source,doc,lines,views,phase,revision,fontSize){
   const objects=[],frames=[],areas=[];
   const groups=new Map();
   for(const line of lines){
-    for(const c of line.cells)if(c.atom)objects.push(c);
+    line.hasObject??=line.cells.some(c=>c.atom);
+    if(line.hasObject)for(const c of line.cells)if(c.atom)objects.push(c);
     let frame=groups.get(line.block);
     if(!frame){
       frame={block:line.block,x:line.x,width:line.width,y:line.y,bottom:line.y+line.height,first:line};
@@ -102,6 +103,13 @@ function remap(base,map,blocks){
     if(!part)continue;
     const block=blocks.get(line.block),d=part.from-line.part.from;
     if(!block||block.type!==line.block.type)return;
+    if(line.hasObject===false){
+      // Plain native rows retain their verified geometry. A splice before
+      // the row changes only its addresses, not every glyph on every page.
+      if(!d)result.push({...line,part,block,cells:line.cells,stops:line.stops});
+      else result.push(new ShiftedRow(line,part,block,d));
+      continue;
+    }
     const cells=[];
     for(const c of line.cells){
       const from=c.from+d,to=c.to+d;
@@ -113,6 +121,21 @@ function remap(base,map,blocks){
       stops:line.stops.map(s=>({pos:s.pos+d,x:s.x}))});
   }
   return result;
+}
+
+class ShiftedRow{
+  constructor(line,part,block,delta){
+    const {cells,stops,...geometry}=line;
+    Object.assign(this,geometry,{part,block,from:line.from+delta,to:line.to+delta});
+    this.originalCells=cells;this.originalStops=stops;this.delta=delta;
+  }
+  get cells(){
+    return this.movedCells??=this.originalCells.map(c=>({...c,from:c.from+this.delta,to:c.to+this.delta}));
+  }
+  set cells(value){this.movedCells=value;}
+  get stops(){
+    return this.movedStops??=this.originalStops.map(s=>({...s,pos:s.pos+this.delta}));
+  }
 }
 
 function dimensions(dl,index){
@@ -378,10 +401,13 @@ export function echo(base,m,compose){
   if(!base||!base.lines.length)return;
   const {source,doc,revision}=m,old=base.source;
   if(source===old)return;
-  let start=0,n=0;
-  const limit=Math.min(old.length,source.length);
-  while(start<limit&&old[start]===source[start])start++;
-  while(n<limit-start&&old[old.length-1-n]===source[source.length-1-n])n++;
+  const edits=m.change?.before===old?m.change.edits:null;
+  let start=edits?.[0].from??0,n=edits?old.length-edits.at(-1).to:0;
+  if(!edits){
+    const limit=Math.min(old.length,source.length);
+    while(start<limit&&old[start]===source[start])start++;
+    while(n<limit-start&&old[old.length-1-n]===source[source.length-1-n])n++;
+  }
   let end=old.length-n,after=source.length-n;
   const delta=after-end;
   // A changed argument replaces the formula box at its own established
@@ -438,7 +464,7 @@ export function echo(base,m,compose){
       stops.push({pos:c.to,x:c.x+c.width});
     }
     if(!stops.length)stops.push({pos:start,x:left});
-    lines.push({...l,block,part,cells,stops,from:stops[0].pos,to:stops.at(-1).pos,
+    lines.push({...l,block,part,cells,stops,hasObject:cells.some(c=>c.atom),from:stops[0].pos,to:stops.at(-1).pos,
       width:l.width+(l===row?shift:0)});
   }
   const result=assemble(source,doc,lines.sort((a,b)=>a.from-b.from),base.views,'draft',revision,local.fontSize);
@@ -553,7 +579,7 @@ export function blockDraft(base,m,compositor){
 // or drawing a second copy of its TeX glyphs beneath it.
 export function reserveField(layout,atom,measurement){
   if(!layout.views||layout.band||atom.display)return layout;
-  const row=layout.lines.find(l=>l.cells.some(c=>c.atom===atom));
+  const row=layout.lines.find(l=>l.hasObject!==false&&l.cells.some(c=>c.atom===atom));
   if(!row||row.block.type==='table'||row.cells.find(c=>c.atom===atom)?.local)return layout;
   const c=row.cells.find(c=>c.atom===atom);
   const shift=Math.max(0,measurement.width-c.width);

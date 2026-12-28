@@ -14,6 +14,13 @@ const plain=['e','KeyE',mod],sym=['?','Slash',{...mod,...shift}];
 
 test("长按其他键可作为组合快捷键第二击", () => assert.equal(play('ctrl+e x',[plain,['x','KeyX',{repeat:true}]]),''));
 test("死键被物理标点绑定截获导致无法输入重音", () => assert.equal(play('ctrl+backtick',[['Dead','Backquote',mod]]),''));
+test('Option+Backquote resolves only the configured literal backtick outside IME',()=>{
+  const binding={literalBacktick:'alt+backtick'};
+  const dead=flags=>['Dead','Backquote',{altKey:true,...flags}];
+  assert.equal(play(binding,[dead()]),'literalBacktick');
+  assert.equal(play('alt+backtick',[dead()]),'');
+  assert.equal(play(binding,[dead({isComposing:true}),dead({keyCode:229}),dead({getModifierState:k=>k==='AltGraph'})]),'');
+});
 test("未识别按键触发物理字母命令", () => assert.equal(play('ctrl+q',[['Unidentified','KeyQ',mod]]),''));
 test("录制时输入法 Process 被保存为快捷键", () => assert.equal(record({key:'Process',code:'KeyP',...mod}),null));
 test("按键已被取消时仍进入录制", () => assert.equal(record({key:'j',code:'KeyJ',defaultPrevented:true}),null));
