@@ -63,3 +63,28 @@ export function samePreviewOrigin({layout,previewBase,event,pages}){
   return old?.exact===true&&next?.exact===true&&old.dl.page_width===next.dl.page_width&&
     old.dl.page_height===next.dl.page_height;
 }
+
+// Reuse PDF pixels outside a verified, isolated text column. A collision
+// with any unrelated line requires a normal page redraw.
+export function liveStrip(dl,rows,k){
+  if(!rows?.size||!(k>0)||dl.other?.some(op=>!['c','g'].includes(op[0])))return;
+  const first=dl.lines[rows.keys().next().value];
+  if(!first||!(first.w>0))return;
+  let start=Infinity,end=-Infinity;
+  for(const [i,{line,dx,dy}] of rows){
+    const old=dl.lines[i];
+    if(!old||old.x!==first.x||line.x+dx!==old.x||old.w!==first.w||
+       line.w!==old.w||line.y+dy!==old.y)return;
+    start=Math.min(start,old.y-Math.max(old.h,line.h));
+    end=Math.max(end,old.y+Math.max(old.d,line.d));
+  }
+  const left=first.x*k-1,right=(first.x+first.w)*k+1;
+  start=start*k-1;end=end*k+1;
+  if(!(left>=0&&right<=dl.page_width*k&&start>=0&&start<end&&end<=dl.page_height*k))return;
+  for(const [i,r] of dl.lines.entries()){
+    if(rows.has(i)||(r.y+r.d)*k<=start||(r.y-r.h)*k>=end)continue;
+    if(r.x*k<right&&(r.x+r.w)*k>left)return;
+  }
+  if(dl.other?.some(op=>op[0]==='g'&&op[5]*k>=start&&op[5]*k<=end))return;
+  return {left,width:right-left,start,finish:end};
+}

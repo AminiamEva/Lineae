@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {editableRow,canPatchPdf,previewBounds,samePreviewOrigin} from '../apps/web/folio/eligible-row.mjs';
+import {editableRow,canPatchPdf,previewBounds,samePreviewOrigin,liveStrip} from '../apps/web/folio/eligible-row.mjs';
 import {parse} from '../apps/web/folio/parse.mjs';
 import {nativeRows} from '../apps/web/folio/native-rows.mjs';
 import {warmRows} from '../apps/web/src/typesetting/rtex/warm-rows.mjs';
@@ -426,4 +426,22 @@ test('a preview across interrupted passes requires the exact same physical ancho
     edit(copy);
     assert.equal(samePreviewOrigin(copy),false);
   }
+});
+
+test('live PDF strips cannot erase adjacent lines, shifted baselines or page graphics',()=>{
+  const row={x:10,y:25,w:80,h:8,d:2};
+  const dl={page_width:100,page_height:120,lines:[row,{...row,y:40}]};
+  const replacement={line:{...row,x:0,y:8,d:3},dx:10,dy:17};
+  const strip=()=>liveStrip(dl,new Map([[0,replacement]]),1);
+  assert.deepEqual(strip(),{left:9,width:82,start:16,finish:29});
+  replacement.dy++;
+  assert.equal(strip(),undefined);
+  replacement.dy--;
+  dl.lines[1].y=36;
+  assert.equal(strip(),undefined);
+  dl.lines[1].y=40;
+  dl.other=[['i']];
+  assert.equal(strip(),undefined);
+  dl.other=[['g',3,23,null,12,24]];
+  assert.equal(strip(),undefined);
 });

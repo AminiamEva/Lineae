@@ -9,7 +9,8 @@ export function nativeInk(canvas,overlay,sheet,ratio,state,prior){
   const view=layout.views[sheet],offset=sheet*PITCH;
   const [a,b]=bounds(selection);
   const back=canvas.native;
-  const preview=layout.preview?.page===sheet+1?layout.preview:null;
+  const strip=layout.preview??layout.patch;
+  const preview=strip?.page===sheet+1?strip:null;
   if(back?.view!==view||back.ratio!==ratio||back.preview!==preview){
     // The visible page is itself the clean raster. Never write UI ink here.
     const base=canvas.getContext('2d');

@@ -9,7 +9,7 @@ import {pdfViews} from './native-pdf.mjs';
 import {fields} from './model.mjs';
 import {W,H,PITCH,paragraphInset,paragraphMetrics} from './layout.mjs';
 
-import {editableRow,canPatchPdf,previewBounds,samePreviewOrigin} from './eligible-row.mjs';
+import {editableRow,canPatchPdf,previewBounds,samePreviewOrigin,liveStrip} from './eligible-row.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 
 function projectRow(row,view){
@@ -194,6 +194,22 @@ function sourceTargets(frame,doc,views,lines){
   return out;
 }
 
+function stripPainter({left,width,start,finish},k,resources,dl,rows){
+  return (ctx,ratio)=>{
+    const scale=k*ratio;
+    ctx.save();
+    try{
+      ctx.resetTransform();
+      ctx.beginPath();
+      ctx.rect(left*ratio,start*ratio,width*ratio,(finish-start)*ratio);
+      ctx.clip();
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
+      const painter=new Painter(ctx,[scale,0,0,scale,0,0],resources.fonts,resources.images);
+      for(const {line,dx,dy} of rows)painter.draw(dl,line.items,dx,dy);
+    }finally{ctx.restore();}
+  };
+}
+
 // Reuse the last verified origin for an isolated paragraph, even when a
 // change of height invalidates pagination. Never use approximate fragment
 // positions for hit testing. All coordinates below come from the new box.
@@ -239,20 +255,8 @@ function placeBox(frame,doc,full,resources){
     const left=f.xs[0]*k,width=dl.width*k;
     const bounds=previewBounds(view,k,left,width,top-view.top,Math.max(end,bottom)-view.top);
     if(!bounds)return;
-    const {start,finish}=bounds;
-    return {preview:{page:f.page,draw(ctx,ratio){
-      const scale=k*ratio;
-      ctx.save();
-      try{
-        ctx.resetTransform();
-        ctx.beginPath();
-        ctx.rect(left*ratio,Math.floor(start*ratio)-1,width*ratio,Math.ceil((finish-start)*ratio)+3);
-        ctx.clip();
-        ctx.fillStyle='#fff';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
-        const painter=new Painter(ctx,[scale,0,0,scale,0,0],resources.fonts,resources.images);
-        for(const row of dl.lines)painter.draw(dl,row.items,dx,dy);
-      }finally{ctx.restore();}
-    }}};
+    const draw=stripPainter(bounds,k,resources,dl,dl.lines.map(line=>({line,dx,dy})));
+    return {preview:{page:f.page,revision,draw}};
   }
   const shift=after[0]?.block.type==='image'?end-bottom:last.base-before.at(-1).base;
   const pageBottom=Math.max(...view.dl.lines.map(l=>view.top+k*(l.y+l.d)));
@@ -313,9 +317,16 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
     });
     let usePdf=!warm&&(layout.pdf_fallback_registered||layout.pdf_fallback||!pages.size||
       pages.size!==layout.pages_total||[...pages.values()].some(p=>p.exact===false));
+    let patch;
+    if(overPdf&&changes?.size===1){
+      const [[page,rows]]=changes;
+      const view=full.views[page-1],k=view.scale*CSS_PER_SP;
+      const strip=liveStrip(view.dl,rows,k);
+      if(strip)patch={page,revision,draw:stripPainter(strip,k,resources,event.dl,[...rows.values()])};
+    }
     if(!usePdf){
       const lists=warm?[event.dl]:[...pages.values()].map(page=>page.dl);
-      if(overPdf&&changes)for(const number of changes.keys())lists.push(pages.get(number).dl);
+      if(overPdf&&changes&&!patch)for(const number of changes.keys())lists.push(pages.get(number).dl);
       for(const dl of lists){
         if(prepared.has(dl))continue;
         try{await prepare(dl,resources);}
@@ -341,7 +352,7 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
     try{
       const views=pdf?.views??Array.from({length:pages.size},(_,index)=>{
         const dl=pages.get(index+1).dl,rows=changes&&changes.get(index+1);
-        if(!rows&&full?.store===resources&&(!full.pdfBacked||overPdf)&&full.views[index]?.dl===dl)return full.views[index];
+        if((!rows||patch)&&full?.store===resources&&(!full.pdfBacked||overPdf)&&full.views[index]?.dl===dl)return full.views[index];
         const position=dimensions(dl,index);
         return {...position,dl,draw(ctx,ratio){
           const k=CSS_PER_SP*position.scale*ratio;
@@ -373,6 +384,7 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
       }
       if(!current())return;
       recent=assemble(source,doc,lines,views,warm?'paragraph':'converged',revision,fontSize);
+      recent.patch=patch;
       recent.pdfBacked=!!pdf||overPdf;
       recent.registered=!!pdf?.mapped;
       recent.targets=geometry?sourceTargets(overPdf?pdfGeometry(geometry):geometry,doc,views,lines):[];
