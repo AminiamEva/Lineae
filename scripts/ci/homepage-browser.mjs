@@ -147,6 +147,18 @@ async function verifyDocumentationPreferences(page) {
     assert.equal(await docs.locator('main').getAttribute('lang'), 'en');
     assert.equal(await docs.locator('.foot-inner').evaluate(el => getComputedStyle(el).display), 'grid');
     assert.match(await docs.locator('.guide-language-note').textContent(), /英語/);
+    const screenshots = docs.locator("img[data-screenshot-en]");
+    const verifyScreenshots = async english => {
+      const images = await screenshots.evaluateAll(nodes => nodes.map(image => ({
+        url: image.src, english: image.src.endsWith("-en.png"),
+      })));
+      assert.ok(images.length > 0);
+      for (const { url, english: isEnglish } of images) {
+        assert.equal(isEnglish, english, url);
+        assert.ok((await docs.request.get(url)).ok(), url);
+      }
+    };
+    await verifyScreenshots(true);
     const japaneseSearch = docs.locator('#quick-search');
     assert.equal(await japaneseSearch.locator('h2').textContent(), 'クイック検索');
     await japaneseSearch.getByRole('searchbox').fill('figure');
@@ -159,6 +171,12 @@ async function verifyDocumentationPreferences(page) {
     await docs.locator('[data-language=en]').click();
     assert.equal(await docs.locator('h1').textContent(), 'Documentation');
     assert.equal(await docs.locator('#quick-start h2').textContent(), 'Quick start');
+    await verifyScreenshots(true);
+    await docs.locator('#langToggle').click();
+    await docs.locator('[data-language=zh]').click();
+    await verifyScreenshots(false);
+    await docs.locator('#langToggle').click();
+    await docs.locator('[data-language=en]').click();
 
     const quick = docs.locator('#quick-search');
     await quick.getByRole('searchbox').fill('\\begin{figure}[H]');

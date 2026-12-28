@@ -70,6 +70,10 @@ class EnglishPage(HTMLParser):
             for field in ("src", "href", "poster"):
                 if field in attrs:
                     attrs[field] = urljoin(self.route, attrs[field])
+        if tag == "img" and "data-screenshot-en" in attrs:
+            attrs["data-screenshot-zh"] = attrs["src"]
+            attrs["data-screenshot-en"] = urljoin(self.route, attrs["data-screenshot-en"])
+            attrs["src"] = attrs["data-screenshot-en"]
         if attrs.get("id") == "langToggle":
             attrs["aria-label"] = "Display language · English"
             text = '<span lang="en">English</span>'
