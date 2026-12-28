@@ -96,14 +96,16 @@ export function liveStrip(dl,rows,k){
 // by inline math. Other outlines load on demand from the actual live list.
 export function openingFonts(dl){
   const counts=[new Map(),new Map()];
-  const fonts={};
+  const faces=[],math=new Map();
   for(const row of dl.lines){
     for(const [op,id,char] of row.items){
       if(op!=='g')continue;
       const desc=dl.fonts?.[id];
       if(!desc)continue;
       if(!desc.filename){
-        fonts[id]=desc;
+        const item=math.get(desc.name)??{desc,count:0};
+        item.count++;
+        math.set(desc.name,item);
         continue;
       }
       const group=counts[char<256?0:1];
@@ -114,9 +116,42 @@ export function openingFonts(dl){
     let best=0;
     for(const count of group.values())best=Math.max(best,count);
     for(const [id,count] of group)if(count===best){
-      fonts[id]=dl.fonts[id];
+      faces.push(dl.fonts[id]);
       break;
     }
   }
-  return {fonts,lines:[]};
+  const typeOne=[...math.values()].sort((a,b)=>b.count-a.count).map(item=>item.desc);
+  return {faces,typeOne};
+}
+
+// Font lookup may start a TeX tool process per Type 1 face. Limit this
+// across all pages of a session. Keep large OpenType transfers sequential.
+export function fontPrefetch(load){
+  const seen=new Set();
+  function queue(limit){
+    const waiting=[];
+    let running=0;
+    async function drain(){
+      running++;
+      try{
+        while(waiting.length){
+          const face=waiting.shift();
+          try{await load(face);}catch{/* An optional face must not block the next one. */}
+        }
+      }finally{running--;}
+    }
+    return face=>{
+      if(seen.has(face.name))return;
+      seen.add(face.name);
+      waiting.push(face);
+      if(running<limit)void drain();
+    };
+  }
+  const lookup=queue(3);
+  let transfers=Promise.resolve();
+  return dl=>{
+    const {faces,typeOne}=openingFonts(dl);
+    for(const face of typeOne)lookup(face);
+    for(const face of faces)transfers=transfers.then(()=>load(face)).catch(()=>{});
+  };
 }

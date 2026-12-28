@@ -9,7 +9,7 @@ import {pdfViews} from './native-pdf.mjs';
 import {fields} from './model.mjs';
 import {W,H,PITCH,paragraphInset,paragraphMetrics} from './layout.mjs';
 
-import {editableRow,canPatchPdf,previewBounds,samePreviewOrigin,liveStrip,openingFonts} from './eligible-row.mjs';
+import {editableRow,canPatchPdf,previewBounds,samePreviewOrigin,liveStrip,fontPrefetch} from './eligible-row.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 
 function projectRow(row,view){
@@ -284,11 +284,13 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
       getFont:frame.getFont,getTypeOneFont:frame.getTypeOneFont
     });
   }
-  const prefetched=new WeakSet();
+  const prefetched=new WeakSet(),queues=new WeakMap();
   function prefetch(dl,resources){
     if(prefetched.has(dl))return;
     prefetched.add(dl);
-    void prepare(openingFonts(dl),resources).catch(()=>{});
+    if(!queues.has(resources))
+      queues.set(resources,fontPrefetch(face=>prepare({fonts:[face],lines:[]},resources)));
+    queues.get(resources)(dl);
   }
   function prime(frame){
     if(closed||full?.session===frame.sessionId)return;

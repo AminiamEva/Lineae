@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {editableRow,canPatchPdf,previewBounds,samePreviewOrigin,liveStrip,openingFonts} from '../apps/web/folio/eligible-row.mjs';
+import {editableRow,canPatchPdf,previewBounds,samePreviewOrigin,liveStrip,openingFonts,fontPrefetch} from '../apps/web/folio/eligible-row.mjs';
 import {parse} from '../apps/web/folio/parse.mjs';
 import {nativeRows} from '../apps/web/folio/native-rows.mjs';
 import {warmRows} from '../apps/web/src/typesetting/rtex/warm-rows.mjs';
@@ -449,6 +449,26 @@ test('live PDF strips cannot erase adjacent lines, shifted baselines or page gra
 test('opening a registered PDF prioritizes its main text fonts, leaving other faces available on demand',()=>{
   const fonts={1:{filename:'text'},2:{filename:'song'},3:{filename:'kai'},4:{name:'cmr10'},5:{filename:'other'}};
   const dl={fonts,lines:[{items:[['g',1,65],['g',2,20225],['g',3,20224],['g',2,20226],['g',4,98]]}]};
-  assert.deepEqual(Object.keys(openingFonts(dl).fonts),['1','2','4']);
+  assert.deepEqual(openingFonts(dl),{faces:[fonts[1],fonts[2]],typeOne:[fonts[4]]});
   assert.equal(dl.fonts[3].filename,'kai');
+});
+
+test('prefetch shares the lookup limit across pages and isolates failed optional fonts',async()=>{
+  const fonts=Array.from({length:7},(_,i)=>({name:'math'+i}));
+  const items=fonts.map((_,i)=>['g',i,70]);
+  const dl={fonts,lines:[{items:[...items,items[5],items[5],items[2]]}]};
+  const started=[],release=[];
+  const prime=fontPrefetch(face=>new Promise((resolve,reject)=>{
+    started.push(face.name);
+    release.push(face.name==='math5'?reject:resolve);
+  }));
+  prime(dl);prime(dl);
+  assert.deepEqual(started,['math5','math2','math0']);
+  while(release.length){
+    release.shift()();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.ok(release.length<=3);
+  }
+  assert.equal(new Set(started).size,7);
+  assert.equal(started.length,7);
 });
