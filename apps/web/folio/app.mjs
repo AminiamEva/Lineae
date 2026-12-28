@@ -8,6 +8,7 @@ import {surface} from './surface.mjs';
 import {typography} from './type.mjs';
 import {createFormulas} from './formula.mjs';
 import {sourceView} from './source.mjs';
+import {installKeybindings} from '../src/editor/keybindings.mjs';
 import {openSearchPanel} from '@codemirror/search';
 import {sample,empty} from './sample.mjs';
 import {chineseSupport,offerChineseSupport} from './chinese.mjs';
@@ -805,6 +806,16 @@ input.onbeforeinput=e=>{
   if(['insertParagraph','insertLineBreak'].includes(kind)){e.preventDefault();transact(split(m));}
 };
 input.addEventListener('blur',()=>{editPrefix=false;});
+// The paper lives in its own frame. Resolve the host's configured TeX
+// quote shortcut on its input only, keeping Source and MathLive independent.
+if(embedded&&desktop.data.getBindings)installKeybindings(input,{
+  getBindings:desktop.data.getBindings,
+  getContext:()=>({element:input,scopes:['editor'],only:'literalBacktick'}),
+  run:()=>{
+    if(isComposing()||formulas.paletteOpen)return false;
+    type('`');
+  }
+});
 input.onkeydown=e=>{
   if(composing||e.isComposing||e.keyCode===229||e.defaultPrevented||formulas.paletteOpen)return;
   const mod=e.ctrlKey||e.metaKey,key=e.key;

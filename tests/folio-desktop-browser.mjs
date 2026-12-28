@@ -82,10 +82,16 @@ try{
   assert.ok(await width()>before,'parent zoom changes the paper');
   await input.focus();
   await page.keyboard.type('Paragraph');
+  await page.keyboard.press('Alt+Backquote');
+  await page.keyboard.type("one'");
+  await page.keyboard.press('Alt+Backquote');
+  await page.keyboard.press('Alt+Backquote');
+  await page.keyboard.type("two''");
   await page.keyboard.press('Enter');
   await page.keyboard.insertText('中文演示');
   const value=()=>surface.locator('#source .cm-content').evaluate(el=>el.cmView.view.state.doc.toString());
   const plain=await value();
+  assert.ok(plain.includes("Paragraph`one'``two''"));
   assert.match(plain,/Paragraph[\s\S]*中文演示/);
   const bold=plain.replace('中文演示','中文\\textbf{演示}');
   await page.keyboard.press('Shift+ArrowLeft');
@@ -94,7 +100,7 @@ try{
     await page.locator('header [data-source-action="'+action+'"]:visible').click();
     assert.equal(await value(),expected,action);
   }
-  const edited=bold.replace('Paragraph','Paragraph!');
+  const edited=bold.replace("two''","two''!");
   for(const mode of ['source','split','body']){
     const control=page.locator('[data-source-mode='+mode+']');
     await control.click();
@@ -123,7 +129,7 @@ try{
   await page.locator('#folio-workspace').waitFor({state:'detached'});
   assert.equal(await button.getAttribute('aria-pressed'),'false');
   const rich=page.locator('#editor .ProseMirror').first();
-  assert.match(await rich.innerText(),/Paragraph![\s\S]*中文演示/);
+  assert.match(await rich.innerText(),/Paragraph`one'``two''![\s\S]*中文演示/);
   assert.equal(await toggle.textContent(),'XeLaTeX');
   await button.click();
   await surface.locator('canvas').first().waitFor();

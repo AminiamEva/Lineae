@@ -3,6 +3,7 @@ import {button, element} from './module-controls.mjs';
 import {t} from './i18n.mjs';
 
 const commandNames = {
+  literalBacktick:['输入 TeX 左引号（反引号）','Insert TeX opening quote (backtick)'],
   save:['保存','Save'], saveAll:['保存整个工程','Save all project files'],
   saveAs:['另存为','Save as'], open:['打开文件','Open file'], browse:['浏览文件','Browse files'],
   openProject:['打开工程','Open project'], newProject:['新建工程','New project'],
