@@ -117,8 +117,15 @@ async function aligned(){
     if(next&&layout.views){
       const sheet=document.querySelectorAll('#sheets canvas')[row.page-1];
       const {ratio,view}=sheet.native;
-      const pixels=sheet.getContext('2d').getImageData(Math.ceil((next.x-view.left)*ratio),
-        Math.floor((row.y-view.top)*ratio),Math.ceil(next.width*ratio),Math.ceil(row.height*ratio)).data;
+      // Test the composited pixels a reader sees, including any shifted
+      // neighbours of the live field. The page itself stays pristine.
+      const tile=document.createElement('canvas');
+      tile.width=Math.ceil(next.width*ratio);tile.height=Math.ceil(row.height*ratio);
+      const ctx=tile.getContext('2d');
+      ctx.fillStyle='white';ctx.fillRect(0,0,tile.width,tile.height);
+      for(const layer of [sheet,document.querySelectorAll('#interactions canvas')[row.page-1]])
+        ctx.drawImage(layer,-Math.ceil((next.x-view.left)*ratio),-Math.floor((row.y-view.top)*ratio));
+      const pixels=ctx.getImageData(0,0,tile.width,tile.height).data;
       ink=pixels.some((channel,i)=>i%4===0&&channel<255);
     }
     return {base:stack.top+row.base*scale,ink,

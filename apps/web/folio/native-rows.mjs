@@ -590,6 +590,18 @@ function equationNeighbours(source,blocks,place,pages){
 
 function placed(source,blocks,place,pages,warm){
   const [block]=blocks;
+  if(!warm&&blocks.length===1&&block.caption&&['image','table'].includes(block.type)){
+    const records=recordsFor(place,pages);
+    if(!records)return [];
+    const graphic=block.type==='image';
+    const candidates=records.filter(r=>graphic?r.line.items.some(i=>i[0]==='i'):
+      r.line.items[0]?.[0]==='m'&&r.line.items.at(-1)?.[0]==='m');
+    if(candidates.length===1){
+      const [record]=candidates;
+      return graphic?picture(block,record):table(source,block,portion(place,candidates),record);
+    }
+    if(records.length>1)return [];
+  }
   if(blocks.length===1&&block.type==='image')return warm?[]:picture(block,singleRecord(place,pages));
   if(blocks.length===1&&block.type==='table')return table(source,block,warm?.update??place,singleRecord(place,pages,warm));
   const entries=blocks.flatMap(b=>(b.items??[b]).map(part=>projection(source,b,part)));

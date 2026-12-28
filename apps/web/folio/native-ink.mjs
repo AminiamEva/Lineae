@@ -20,7 +20,9 @@ export function nativeInk(canvas,overlay,sheet,ratio,state,prior){
     }finally{base.restore();}
     canvas.native={view,bitmap:canvas,ratio};
   }else if(prior&&a===b&&prior.selection.anchor===prior.selection.head&&
-    !active&&!prior.active&&prior.marks===marks&&prior.layout.field===layout.field&&prior.layout.echo===layout.echo&&!layout.band&&!prior.layout.band)return false;
+    !active&&!prior.active&&prior.marks===marks&&prior.layout.field===layout.field&&
+    prior.layout.echo===layout.echo&&prior.layout.band===layout.band&&
+    (!marks||prior.layout===layout))return false;
   const ctx=overlay.getContext('2d');
   ctx.resetTransform();
   ctx.clearRect(0,0,canvas.width,canvas.height);
@@ -57,11 +59,21 @@ export function nativeInk(canvas,overlay,sheet,ratio,state,prior){
   if(field?.row.page===sheet+1){
     const {row,left,right,shift}=field;
     const w=Math.max(0,row.x+row.width-right);
+    const sx=(right-view.left)*ratio,sy=(row.y-offset)*ratio;
+    // A preceding math commit may have shifted the sibling's text. Take
+    // just this strip from the composite before clearing it, never a page.
+    let strip;
+    if(w&&e?.row.page===sheet+1){
+      strip=document.createElement('canvas');
+      strip.width=Math.ceil(w*ratio);strip.height=Math.ceil(row.height*ratio);
+      const copy=strip.getContext('2d');
+      copy.drawImage(canvas,-sx,-sy);copy.drawImage(overlay,-sx,-sy);
+    }
     ctx.fillStyle='white';ctx.fillRect(left,row.y,right-left+w+shift,row.height);
-    if(w)ctx.drawImage(canvas,(right-view.left)*ratio,(row.y-offset)*ratio,w*ratio,row.height*ratio,
+    if(w)ctx.drawImage(strip??canvas,strip?0:sx,strip?0:sy,w*ratio,row.height*ratio,
       right+shift,row.y,w,row.height);
   }
-  if(marks||a!==b||active){
+  if(!layout.held&&(marks||a!==b||active)){
     for(const line of layout.lines){
       if(line.page!==sheet+1||line.local)continue;
       for(const c of line.cells){

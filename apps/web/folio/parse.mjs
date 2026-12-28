@@ -128,7 +128,10 @@ function scan(s,start=0,end=s.length,profile){
     const from=match.index,to=pattern.lastIndex;
     const parent=stack.at(-1);
     let token;
-    if(env==='begin'){
+    const spacing=cmd==='renewcommand'&&parent.name==='table'&&
+      /^\s*\{\s*\\arraystretch\s*\}\s*\{\s*(?:\d+(?:\.\d*)?|\.\d+)\s*\}/.exec(s.slice(to,end));
+    if(spacing)token={type:'command',name:'arraystretch',from,to:to+spacing[0].length};
+    else if(env==='begin'){
       const close=literalEnvironmentClose(s,name,to);
       if(close)token={type:'opaque',from,to:close.end};
       else{
@@ -390,7 +393,7 @@ function environment(s,env,depth=0){
     case 'figure':case 'table':case 'center':{
       let object,caption;
       for(const token of env.tokens){
-        if(trivia(token)||token.type==='command'&&['label','centering'].includes(token.name))continue;
+        if(trivia(token)||token.type==='command'&&['label','centering','arraystretch'].includes(token.name))continue;
         if(token.type==='command'&&token.name==='caption'&&!caption){
           const children=scan(s,token.bodyFrom,token.bodyTo,token.profile);
           caption={type:'caption',from:token.from,to:token.to,...editable(s,children,token.bodyFrom)};

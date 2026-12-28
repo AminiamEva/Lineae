@@ -1,4 +1,5 @@
-import {dragImage} from './image-drag.mjs';
+import {pendingInk} from './pending-ink.mjs';
+import {dragPreview} from './image-drag.mjs';
 import {createNativeSession} from './native-session.mjs';
 import {createNativeLayout,echo,blockDraft,reserveField} from './native-layout.mjs';
 import {Manuscript,bounds,caret,inside,moveBlock,fields} from './model.mjs';
@@ -31,7 +32,7 @@ const $=id=>document.getElementById(id);
 const input=$('input'),paper=$('paper'),stack=$('stack');
 const desktop=window.frameElement?.folioHost;
 const embedded=desktop?.data?.embedded===true;
-let cancelResize;
+let cancelResize,formulaRevision,insertingFormula=false;
 let zh=false,project,m,layout,cm,refresh,active,marks=false,pending=[],math=false,affinity=1,goal=null;
 let linked,freshInline,composition,editPrefix=false,wordArmed=false;
 let sourceOnly=false;
@@ -86,7 +87,11 @@ const formulas=createFormulas($('math'),{
   commit(node,latex){
     if(!layout.objects.some(c=>c.atom===node))return;
     math=false;active=null;
-    transact(patch(node.bodyFrom,node.bodyTo,latex,node.to+latex.length-node.bodyTo+node.bodyFrom),'',false);
+    // Clicking a sibling commits the previous field before placing focus.
+    // Keep its synchronous host available through that handoff.
+    insertingFormula=true;
+    try{transact(patch(node.bodyFrom,node.bodyTo,latex,node.to+latex.length-node.bodyTo+node.bodyFrom),'',false);}
+    finally{insertingFormula=false;formulaRevision={doc:m.doc};}
   },
   leave(node,direction){
     math=false;active=null;
@@ -99,6 +104,7 @@ const engine=new Compositor(metrics),editingBlock=new Compositor(metrics),pages=
 const runtime=desktop?.runtime??window.folioNative??(window.__TAURI__?.core?.invoke?{}:null);
 let mirrored;
 let native,requested=!!runtime;
+const directInk=!new URLSearchParams(location.search).has('legacyDraft');
 const typesetter=$('typesetter'),pdf=$('pdf');
 const ctex=document.createElement('button');
 ctex.id='enable-ctex';ctex.style.display='none';typesetter.after(ctex);
@@ -144,7 +150,7 @@ function reportLayout(){
   ctex.disabled=composing||cm?.composing||math;
   const settled=layout?.phase==='converged'&&layout.revision===m.revision&&native?.session.current;
   pdf.disabled=!settled||math||composing||cm?.composing;
-  typesetter.textContent=settled?'LuaLaTeX':layout?.phase==='paragraph'?t('Lua · pending','Lua · 待分页'):
+  typesetter.textContent=settled?'LuaLaTeX':layout?.phase==='paragraph'||layout?.held&&!native?.error?t('Lua · pending','Lua · 待分页'):
     native?.error?t('Draft · TeX error','草稿 · TeX 错误'):
     native?.incomplete?t('Draft · empty object','草稿 · 空对象'):
     native?t('Lua · draft','Lua · 草稿'):t('Draft','草稿');
@@ -192,7 +198,7 @@ function connect(){
         own.incomplete=true;reportLayout();return;
       }
       own.incomplete=false;own.projected=next;
-      if(!cancelResize&&!composition&&!math&&!document.querySelector('dialog[open]'))render();
+      if(!cancelResize&&!composing&&!composition&&!math&&!document.querySelector('dialog[open]'))render();
     }catch(error){if(frame.isCurrent())failed(error);}
   }
   own.session=createNativeSession({...runtime,attachedSnapshot:project.attachedSnapshot,language:zh?'zh':'en',onFrame:received,onWarm:received,
@@ -239,6 +245,12 @@ function compose(model){
   if(pin&&layout?.views&&!layout.parent)return layout.host??layout;
   const base=pin?layout?.parent:native?.projected;
   if(base?.doc===model.doc&&base.revision===model.revision)return base;
+  if(directInk&&base&&model===m&&!pin&&!math&&!insertingFormula&&formulaRevision?.doc!==model.doc){
+    const {part}=inside(model.doc,model.selection.head);
+    // TeX may have no physical caret for a newly inserted placeholder.
+    if(!part?.stacked&&!part?.emptyTo&&part?.runs?.length!==0)
+      return pendingInk(base,model,layout);
+  }
   if(base){
     const anchor=base.anchor??base;
     const inline=echo(anchor,model,(block,measure)=>
@@ -256,6 +268,7 @@ function render(reveal=false){
     if(desktop.sync(m.source))mirrored=m.source;
     else message(t('The file changed externally. Save a project copy first.','文件已在外部更改，请先另存工程副本。'));
   }
+  if(composing?.nativeInput)return;
   if(composition)return paintComposition();
   formulas.begin(m.source,m.change);
   if(native&&native.revision!==m.revision){
@@ -321,7 +334,7 @@ function select(selection,focus=true,scroll=true){
   if(focus&&!refocus)focusPaper();
   wordArmed=selection.anchor===selection.head;
   m.selection=selection;
-  active=layout.objects.find(c=>c.from===Math.min(selection.head,selection.anchor)&&c.to===Math.max(selection.head,selection.anchor))?.atom;
+  active=layout.held?null:layout.objects.find(c=>c.from===Math.min(selection.head,selection.anchor)&&c.to===Math.max(selection.head,selection.anchor))?.atom;
   math=false;
   cm.sync(m.source,selection,scroll);
   paint(scroll);
@@ -474,7 +487,10 @@ function insertMath(display,command,latex){
   const body=numbered?'\\begin{equation}'+selected+'\\end{equation}':text;
   const op=insertObject(m,body,!display);
   if(!op)return protectedText();
-  transact(op);
+  // MathLive needs its editable host synchronously, before TeX can
+  // emit ink for an empty formula.
+  insertingFormula=true;
+  try{transact(op);}finally{insertingFormula=false;formulaRevision={doc:m.doc};}
   const node=layout.objects.find(c=>c.from===m.selection.head&&c.atom.type==='math')?.atom;
   if(node){
     formulas.edit(node);
@@ -713,7 +729,8 @@ function paintComposition(){
     preedit:{from:start,to},active:null,marks},true);
 }
 input.addEventListener('compositionstart',()=>{
-  composing={doc:m.doc,selection:m.selection};editPrefix=false;
+  composing={doc:m.doc,selection:m.selection,nativeInput:directInk&&!!layout.views};editPrefix=false;
+  if(composing.nativeInput)input.classList.add('preedit');
   reportLayout();
   linked.update();
 });
@@ -723,7 +740,7 @@ function ownsComposition(){
 // compositionupdate fires before Chromium updates the textarea and its
 // caret. Read both together in input, including edits within a candidate.
 function updateComposition(){
-  if(!ownsComposition())return;
+  if(!ownsComposition()||composing.nativeInput)return;
   const text=input.value;
   if(composition?.text===text){
     const cursor=input.selectionDirection==='backward'?input.selectionStart:input.selectionEnd;
@@ -742,6 +759,7 @@ function updateComposition(){
 }
 input.addEventListener('selectionchange',updateComposition);
 input.addEventListener('compositionend',e=>{
+  input.classList.remove('preedit');
   const valid=ownsComposition();
   composition=null;composing=false;input.value='';
   if(valid&&e.data)type(e.data,'');
@@ -780,7 +798,7 @@ function erase(back,byWord=false){
       const end=wordStep(a,back);
       if(end!==a)return transact(textChange({...m,selection:{anchor:a,head:end}},layout,''));
     }
-    const adjacent=layout.objects.find(c=>(back?c.to:c.from)===a);
+    const adjacent=!layout.held&&layout.objects.find(c=>(back?c.to:c.from)===a);
     if(adjacent&&['image','math'].includes(adjacent.atom.type))
       return select({anchor:adjacent.from,head:adjacent.to});
   }
@@ -905,7 +923,7 @@ input.onkeydown=e=>{
       }
     }
     if(!mod&&!e.shiftKey&&a===b&&key.startsWith('Arrow')){
-      const adjacent=layout.objects.find(c=>c.atom.type==='math'&&
+      const adjacent=!layout.held&&layout.objects.find(c=>c.atom.type==='math'&&
         (left?c.to===a:right?c.from===a:c.atom!==active&&c.atom.display&&pos!==a&&(c.from===pos||c.to===pos)));
       if(adjacent)return formulas.edit(adjacent.atom,left||key==='ArrowUp');
     }
@@ -1017,10 +1035,11 @@ stack.addEventListener('pointermove',e=>{
   details.style.top=(e.clientY+details.offsetHeight+26<innerHeight?e.clientY+20:e.clientY-details.offsetHeight-12)+'px';
 });
 function pick(e){
+  if(layout.held)return null;
   const p=pages.point(e);
   return nativeHit(layout,p.x,p.y);
 }
-const context=installContext({stack,paper,pages,pick,select,action,t,erase,formulas,focusPaper,message,
+const context=installContext({stack,paper,pages,pick,resizeColumn,select,action,t,erase,formulas,focusPaper,message,
   read:()=>({m,layout,math,active,composing}),
   async copy(cut){
     const model=m,revision=m.revision,selection=m.selection,{text,html}=copyContent();
@@ -1052,6 +1071,7 @@ stack.addEventListener('pointerdown',e=>{
   if(c)select({anchor:c.from,head:c.to});
 },true);
 stack.onpointerdown=e=>{
+  if(layout.held){e.preventDefault();return;}
   if(e.button!==0||e.target.closest('button,math-field,textarea'))return;
   // Committing the previous formula can reflow the row under the pointer.
   const target=math&&!e.altKey&&!e.shiftKey&&pick(e)?.cell?.atom;
@@ -1144,6 +1164,30 @@ $('grip').onpointerdown=e=>{
     }else if(index!==dest)protectedText();
   });
 };
+function resizeColumn(event,spec,top,bottom){
+  if(cancelResize||layout.held)return;
+  const model=m,revision=m.revision,base=layout,scale=pages.scale;
+  const guide=document.createElement('div');
+  guide.className='column-guide';
+  guide.style.top=top+'px';guide.style.height=(bottom-top)+'px';
+  guide.style.left=event.clientX+'px';
+  document.body.append(guide);
+  cancelResize=dragPreview(event,{
+    move(e){
+      const delta=(e.clientX-event.clientX)/scale;
+      const value=spec.value+delta/spec.factor;
+      if(value*spec.factor<12||value*spec.factor>layout.width)return null;
+      guide.style.left=e.clientX+'px';
+      return Math.abs(delta)>=1?Number(value.toFixed(3)):null;
+    },
+    close(){guide.remove();}
+  },()=>m===model&&m.revision===revision&&layout===base&&pages.scale===scale,
+  value=>{
+    cancelResize=null;
+    const next=spec.at+String(value).length-(spec.to-spec.from);
+    transact(patch(spec.from,spec.to,String(value),next));
+  },()=>{cancelResize=null;render();});
+}
 $('handle').onpointerdown=e=>{
   e.preventDefault();e.stopPropagation();
   if(cancelResize)return;
@@ -1152,12 +1196,12 @@ $('handle').onpointerdown=e=>{
   const preview=pages.imagePreview(obj,e);
   if(!preview)return;
   const model=m,revision=m.revision,base=layout,from=active.from;
-  cancelResize=dragImage(e,preview,
+  cancelResize=dragPreview(e,preview,
     ()=>m===model&&m.revision===revision&&layout===base&&active===obj.atom,
     ratio=>{
       cancelResize=null;
       transact(resizeImage(m,obj.atom,ratio));
-      const node=layout.objects.find(c=>c.from===from)?.atom;
+      const node=!layout.held&&layout.objects.find(c=>c.from===from)?.atom;
       if(node)select({anchor:node.from,head:node.to});
     },
     ()=>{cancelResize=null;render();});

@@ -152,6 +152,8 @@ try{
   const ime=await page.context().newCDPSession(page);
   await ime.send('Input.imeSetComposition',{text:'中文',selectionStart:2,selectionEnd:2});
   assert.equal(await current(),han);
+  await page.locator('#input.preedit').waitFor();
+  assert.ok(await page.locator('#input').evaluate(input=>input.getBoundingClientRect().width>2));
   await ime.send('Input.insertText',{text:'中文'});
   assert.equal(await current(),han.replace('第二页','第中文二页'));
   await ready();

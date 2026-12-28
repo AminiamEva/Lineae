@@ -445,7 +445,8 @@ export function insertObject(m,body,inline=false,offset=0){
 }
 export function resizeImage(m,node,ratio){
   if(node?.type!=='image')return;
-  const dim='width='+ratio.toFixed(3)+'\\linewidth';
+  const unit=node.width?.match(/\\(?:text|line|column)width$/)?.[0]??'\\linewidth';
+  const dim='width='+ratio.toFixed(3)+unit;
   const {optionsFrom:a,optionsTo:b,optionAt}=node;
   if(a==null)return patch(optionAt,optionAt,'['+dim+']',node.from);
   const old=m.source.slice(a,b);

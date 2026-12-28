@@ -1,6 +1,6 @@
 import {bounds,caret,inside} from './model.mjs';
 
-export function installContext({stack,paper,pages,pick,select,read,action,t,copy,paste,erase,formulas,message,focusPaper}){
+export function installContext({stack,paper,pages,pick,resizeColumn,select,read,action,t,copy,paste,erase,formulas,message,focusPaper}){
   const menu=document.createElement('div');
   menu.id='folio-context';menu.popover='auto';menu.setAttribute('role','menu');
   const handles=document.createElement('div');
@@ -22,6 +22,12 @@ export function installContext({stack,paper,pages,pick,select,read,action,t,copy
   const add=key=>({part})=>{select(caret(part.bodyFrom),true,false);action(key);};
   const row=handle('row','+',add('row'));
   const col=handle('column','+',add('column'));
+  const resize=handle('resizeColumn','↔',()=>{});
+  resize.onpointerdown=e=>{
+    if(!target?.spec||target.layout!==read().layout||e.button!==0)return;
+    e.preventDefault();e.stopPropagation();
+    resizeColumn(e,target.spec,target.top,target.bottom);
+  };
   const whole=handle('selectTable','⠿',({block})=>select({anchor:block.from,head:block.to}));
   function pin(button,x,y,label){
     button.title=label;button.setAttribute('aria-label',label);
@@ -54,6 +60,25 @@ export function installContext({stack,paper,pages,pick,select,read,action,t,copy
     pin(whole,left-12,top-12,t('Select table','选中表格'));
     pin(row,left-12,r.y+s*(area.y+area.height),t('Insert row below','下方插入行'));
     pin(col,r.x+s*(area.x+area.width),top-12,t('Insert column right','右侧插入列'));
+    resize.hidden=true;
+    const column=block.rows.find(cells=>cells.includes(part))?.indexOf(part);
+    const range=block.columnRanges?.[column];
+    if(range){
+      const raw=read().m.source.slice(range.from,range.to);
+      const spec=/^p\s*\{\s*(\d*\.?\d+)\s*(cm|mm|pt|in|px)\s*\}$/.exec(raw);
+      if(spec){
+        const from=range.from+raw.indexOf(spec[1]);
+        const css={cm:96/2.54,mm:96/25.4,pt:96/72.27,in:96,px:1};
+        const view=layout.views?.[(area.page??1)-1];
+        target.spec={from,to:from+spec[1].length,value:Number(spec[1]),
+          factor:css[spec[2]]*(view?.scale??1),at:part.bodyFrom};
+        target.top=top;target.bottom=r.y+s*Math.max(...areas.map(a=>a.y+a.height));
+        const columnParts=new Set(block.rows.map(row=>row[column]));
+        const right=Math.max(...areas.filter(a=>columnParts.has(a.part)).map(a=>a.x+a.width));
+        pin(resize,r.x+s*right,top-36,t('Resize fixed column','调整固定列宽'));
+        resize.hidden=false;
+      }
+    }
     handles.hidden=false;
   });
   menu.addEventListener('keydown',e=>{

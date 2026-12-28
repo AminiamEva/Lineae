@@ -102,6 +102,22 @@ try{
   await at(4);
   await clipboard('paste');
   assert.ok((await source()).startsWith('Next\\textbackslash{}['));
+  const fixed='\\begin{tabular}{p{3cm}l}First&Second\\\\Third&Last\\end{tabular}';
+  await page.evaluate(source=>folio.open({source,name:'column.tex',assets:new Map()}),fixed);
+  const [cx,cy]=await position('First');
+  await page.mouse.move(cx,cy);
+  const resize=page.locator('#table-tools [data-action=resizeColumn]');
+  await resize.waitFor();
+  const rect=await resize.boundingBox();
+  await page.mouse.move(rect.x+8,rect.y+8);await page.mouse.down();
+  await page.mouse.move(rect.x+46,rect.y+8,{steps:4});
+  assert.equal(await source(),fixed);
+  await page.locator('.column-guide').waitFor();
+  await page.mouse.up();
+  const updated=await source();
+  assert.notEqual(updated,fixed);
+  assert.equal(updated.replace(/p\{[\d.]+cm\}/,'p{3cm}'),fixed);
+  await key('Control+z');assert.equal(await source(),fixed);
   assert.deepEqual(errors,[]);
   console.log('Folio table controls, contexts, math clipboard, environment exits and undo passed');
 }finally{await browser.close();}

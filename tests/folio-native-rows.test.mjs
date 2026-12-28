@@ -348,3 +348,26 @@ test('split formulas retain verified text on both sides without fabricating form
   assert.equal(rows[0].to,source.indexOf('$'));
   assert.deepEqual(project('后字'),[]);
 });
+
+test('a graphic with a caption uses only the uniquely placed raster line',()=>{
+  const source='\\begin{figure}[H]\\centering\\caption{Title}\\includegraphics{a.png}\\end{figure}';
+  const caption=row(20000,'Figure1Title');
+  const image=row(110000,[['i',1,20000,80000,40000,30000]]);
+  const load=(...lines)=>nativeRows({source,spans:[span(source,0)],
+    layout:update([page(1,...lines)],location(0,fragment(1,1,...lines)))});
+  assert.equal(load(caption,image)[0].width,40000*CSS_PER_SP);
+  assert.equal(load(image,caption)[0].block.path,'a.png');
+  assert.deepEqual(load(image,image),[]);
+});
+
+test('numeric arraystretch leaves the four table cells addressable beside a caption',()=>{
+  const source='\\begin{table}[H]\\centering\\renewcommand{\\arraystretch}{0.7}\\caption{Title}'+
+    '\\begin{tabular}{ll}a&b\\\\c&d\\end{tabular}\\end{table}';
+  const caption=row(20000,'Table1Title');
+  const tab={...row(120000,[['m','on',20000],glyph('a',20000,115000),glyph('b',50000,115000),
+    glyph('c',20000,125000),glyph('d',50000,125000),['m','off',60000]]),h:11000,d:9000};
+  const lines=[caption,tab];
+  const rows=nativeRows({source,spans:[span(source,0)],
+    layout:update([page(1,...lines)],location(0,fragment(1,1,...lines)))});
+  assert.deepEqual(rows.map(text),['a','b','c','d']);
+});

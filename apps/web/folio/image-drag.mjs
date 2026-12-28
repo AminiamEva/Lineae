@@ -9,7 +9,7 @@ export function resizePlan(obj,available,delta){
 }
 
 // Capture loss, document changes and Escape must not commit a preview.
-export function dragImage(event,preview,valid,commit,restore){
+export function dragPreview(event,preview,valid,commit,restore){
   const el=event.currentTarget,id=event.pointerId;
   const controller=new AbortController(),options={signal:controller.signal};
   let last;

@@ -47,7 +47,7 @@ export function surface(formulas,metrics,embedded=false){
         overlay.width=width;overlay.height=height;
       }
       if(nativeInk(canvas,overlay,sheet,ratio,state,prior)===false)return;
-      if(!marks&&layout.band?.page!==sheet+1)return;
+      if(layout.held||!marks&&layout.band?.page!==sheet+1)return;
     }else if(canvas.native){overlay.width=0;canvas.native=null;prior=null;}
     const interval=page?[y,y+H]:damage(sheet,prior,state);
     if(!interval)return;
@@ -147,7 +147,7 @@ export function surface(formulas,metrics,embedded=false){
       }
     }
     // Keep marks above selection fills on both the local and the TeX layer.
-    if(marks)for(const [i,line] of layout.lines.entries()){
+    if(marks&&!layout.held)for(const [i,line] of layout.lines.entries()){
       if(!visible(line))continue;
       const first=layout.lines[i-1]?.part!==line.part;
       const last=layout.lines[i+1]?.part!==line.part;
@@ -220,7 +220,7 @@ export function surface(formulas,metrics,embedded=false){
     if(frame)box(grip,frame.x-41,frame.y,26,28);
     const handle=$('handle');
     handle.style.display='none';
-    for(const c of layout.objects){
+    if(!layout.held)for(const c of layout.objects){
       const node=c.atom;
       if(active===node&&node.type==='image'){
         box(handle,c.x+c.width-6,c.y+c.height-6,13,13);handle.style.display='block';
