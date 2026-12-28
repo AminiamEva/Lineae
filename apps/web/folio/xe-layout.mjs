@@ -8,13 +8,12 @@ async function readPage(api,page){
   catch{return undefined;} // Unsupported positioning must not suppress clean PDF ink.
 }
 
-async function readProbe(bytes,count,current){
+async function readProbe(bytes,current){
   if(!bytes||!current())return [];
   const {api,task}=await openPdf(bytes);
   try{
     const pdf=await task.promise,observed=[];
-    if(pdf.numPages!==count)return [];
-    for(let i=1;i<=count&&current();i++){
+    for(let i=1;i<=pdf.numPages&&current();i++){
       const page=await pdf.getPage(i);
       observed.push(await readPage(api,page));
       page.cleanup();
@@ -34,14 +33,12 @@ export function createXeLayout(){
     pending?.abort();
     const controller=pending=new AbortController();
     const clean=[];
-    const result=await pdfViews({getPdf:()=>({bytes:frame.bytes,registered:false})},
+    const [result,observed]=await Promise.all([pdfViews({getPdf:()=>({bytes:frame.bytes,registered:false})},
       dimensions,current,controller.signal,async(api,page)=>{
         if(frame.observed)clean.push(await readPage(api,page));
-      },previous);
+      },previous),readProbe(frame.observed,current).catch(()=>[])]);
     if(!result||!current())return;
     const {views}=result;
-    const observed=await readProbe(frame.observed,views.length,current).catch(()=>[]);
-    if(!current())return;
     const {lines,targets}=xeRows(source,m.doc,views,clean,observed);
     const layout=assemble(source,m.doc,lines,views,'converged',revision,fontSize);
     previous=views;

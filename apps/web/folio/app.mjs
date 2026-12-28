@@ -197,7 +197,16 @@ function connect(retained){
         own.incomplete=true;reportLayout();return;
       }
       own.incomplete=false;own.projected=next;
-      if(!composition&&!math&&!document.querySelector('dialog[open]'))render();
+      if(!composing&&!math&&!document.querySelector('dialog[open]')){
+        const first=xe&&layout.waiting;
+        render();
+        // The first call to focusPaper happened before Xe had a target.
+        // Do not take focus back from Source, search or a parent dialog.
+        const owner=window.frameElement?.ownerDocument;
+        if(first&&document.body.dataset.view!=='source'&&document.activeElement===document.body&&
+          (owner?.activeElement===window.frameElement||owner?.activeElement===owner?.body||
+            owner?.activeElement?.matches('#folio-toggle,#folio-typeset')))focusPaper();
+      }
     }catch(error){if(frame.isCurrent())failed(error);}
   }
   const createSession=xe?createXeSession:createNativeSession;
@@ -270,6 +279,7 @@ function render(reveal=false){
     else message(t('The file changed externally. Save a project copy first.','文件已在外部更改，请先另存工程副本。'));
   }
   if(composition)return paintComposition();
+  if(xe&&composing)return;
   formulas.begin(m.source,m.change);
   if(native&&native.revision!==m.revision){
     native.revision=m.revision;native.error=null;native.incomplete=false;
@@ -286,7 +296,7 @@ function render(reveal=false){
 }
 function paint(reveal=false){
   clearProbe();
-  if(!layout||!linked||composition)return;
+  if(!layout||!linked||composition||xe&&composing)return;
   const ready=native?.projected;
   if(ready?.doc===m.doc&&ready!==layout&&!math&&!document.querySelector('dialog[open]'))return render(reveal);
   const {head}=m.selection;
@@ -373,7 +383,7 @@ function history(forward){
   formulas.finish();wordArmed=false;
   const anchor=xe&&document.activeElement===input?locate(layout,m.selection.head,affinity):null;
   if(!m.history(forward))return true;
-  inputAnchor=anchor;
+  inputAnchor=anchor?.line.origin??anchor;
   active=null;math=false;pending=[];
   cm.sync(m.source,m.selection);
   render(true);
@@ -716,8 +726,8 @@ function type(text,group='type'){
 function paintComposition(){
   const {draft,from,text}=composition;
   if(xe){
-    composition.cursor=input.selectionEnd;
-    pages.paint({layout,source:m.source,selection:m.selection,affinity,marks,ime:text},true);
+    composition.cursor=input.selectionDirection==='backward'?input.selectionStart:input.selectionEnd;
+    pages.paint({layout,source:m.source,selection:m.selection,affinity,marks,ime:composition},true);
     return;
   }
   formulas.begin(draft.source,draft.change);
@@ -758,6 +768,10 @@ function updateComposition(){
     const cursor=input.selectionDirection==='backward'?input.selectionStart:input.selectionEnd;
     if(cursor!==composition.cursor)paintComposition();
     return;
+  }
+  if(xe){
+    composition={text};
+    return paintComposition();
   }
   const operation=text&&textChange(m,layout,text,pending);
   if(!operation?.edits){
@@ -1083,7 +1097,20 @@ stack.addEventListener('pointerdown',e=>{
 },true);
 stack.onpointerdown=e=>{
   if(e.button!==0||e.target.closest('button,math-field,textarea'))return;
-  if(layout.inputOnly){e.preventDefault();formulas.finish();return;}
+  if(layout.inputOnly){
+    e.preventDefault();
+    if(composing)return;
+    const head=pages.entryHit(e);
+    if(head!=null){
+      const anchor=e.shiftKey?m.selection.anchor:head;
+      select({anchor,head},true,false);
+      tracking(stack,e,event=>{
+        const pos=pages.entryHit(event);
+        if(pos!=null)select({anchor,head:pos},false,false);
+      });
+    }else formulas.finish();
+    return;
+  }
   // Committing the previous formula can reflow the row under the pointer.
   const target=math&&!e.altKey&&!e.shiftKey&&pick(e)?.cell?.atom;
   if(target?.type==='math'){

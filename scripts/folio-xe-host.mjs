@@ -65,7 +65,45 @@ async function file(path,max){
   return bytes;
 }
 
-async function compile(job,{tool,flags,env},signal){
+// Keep this gate paired with tex_session/xe_layout.rs. A document can
+// print \PreviousTotalPages with just the ordinary two-line kernel aux.
+const pageHook=String.raw`\ifdefined\AddToHook\AddToHook{cmd/@outputpage/before}{\setbox\csname @outputbox\endcsname=\vbox{\special{pdf:content /LnxStart BMC EMC}\box\csname @outputbox\endcsname\special{pdf:content /LnxStop BMC EMC}}}\fi`;
+const cjk=String.raw`\ifdefined\directlua\PassOptionsToPackage{fontset=fandol}{ctex}\fi`;
+const mark=/\\special\{pdf:content \/Lnx\d+[AB]H\\number\\ht\\strutbox D\\number\\dp\\strutbox F\\number\\dimexpr1em\\relax W\\number\\linewidth\\space BMC EMC\}/g;
+const standard=new Set(('space leavevmode thispagestyle null '+
+  'section subsection subsubsection paragraph item textbf textit textsc texttt emph underline footnote '+
+  'par noindent centering pagebreak newpage clearpage hline toprule midrule bottomrule includegraphics '+
+  'linewidth textwidth vspace hspace medskip strut frac sum int lim sin cos left right sqrt cdot pi omega '+
+  'lambda alpha beta theta infty').split(' '));
+
+function simpleSource(source){
+  if(source.includes('^^'))return false;
+  source=source.replaceAll(pageHook,' ').replaceAll(cjk,' ').replaceAll('\\hbox{}',' ').replace(mark,' ');
+  let found=false;
+  for(const [,name,rest] of source.matchAll(/\\([a-zA-Z]*)([^\\]*)/g)){
+    if(!name||standard.has(name))continue;
+    const group=rest.match(/^\s*(?:\[[^\]]*\]\s*)?\{([^}]*)\}/)?.[1];
+    if(!found&&name==='documentclass'&&/^(article|ctexart)$/.test(group)){found=true;continue;}
+    if(name==='usepackage'&&group?.split(',').every(p=>
+      /^(amsmath|amssymb|amsfonts|graphicx|booktabs|ctex|geometry|xcolor|fontspec|xeCJK|indentfirst)$/.test(p.trim())))continue;
+    if((name==='begin'||name==='end')&&
+      /^(document|itemize|enumerate|description|center|tabular|equation\*?|align\*?|aligned|matrix|pmatrix|bmatrix|cases)$/.test(group))continue;
+    return false;
+  }
+  return found;
+}
+
+async function onePass({source,files},paths,aux,out,name){
+  if(paths.length!==3||!paths.includes(name+'.pdf')||!paths.includes(name+'.log')||
+      aux.size!==1||!/^\\relax ?\r?\n\\gdef \\@abspage@last\{[1-9]\d*\}(?:\r?\n)?$/.test(aux.get(name+'.aux')?.toString())||
+      files.some(f=>!/\.(png|jpg|jpeg|pdf)$/.test(f.path))||!simpleSource(source))return false;
+  try{
+    const log=new TextDecoder('utf-8',{fatal:true}).decode(await file(join(out,name+'.log'),512*1024));
+    return !!log&&!/[Rr]erun|undefined|run LaTeX again/.test(log);
+  }catch{return false;}
+}
+
+async function compile(job,{tool,flags,env},signal,editing){
   const {mainFile,source,files}=job;
   const root=await mkdtemp(join(tmpdir(),'lineae-xe-')),out=join(root,'lineae-build');
   const name=parse(mainFile).name;
@@ -100,7 +138,8 @@ async function compile(job,{tool,flags,env},signal){
       await run('xelatex',[...flags,'./'+mainFile]);
       const aux=new Map();
       let remaining=16*mb;
-      for(const path of await readdir(out)){
+      const paths=await readdir(out);
+      for(const path of paths){
         if(!/\.(aux|out|toc|lof|lot|nav|snm)$/.test(path))continue;
         if(aux.size>=512)throw error('xe_aux','Too many auxiliary files.');
         const bytes=await file(join(out,path),remaining);
@@ -110,7 +149,8 @@ async function compile(job,{tool,flags,env},signal){
         const search='lineae-build'+delimiter;
         await run('bibtex',['lineae-build/'+name+'.aux'],{BIBINPUTS:search,BSTINPUTS:search});
       }
-      if(pass>=3&&aux.size===previous.size&&[...aux].every(([p,b])=>previous.get(p)?.equals(b))){
+      const fast=editing&&pass===1&&await onePass(job,paths,aux,out,name);
+      if(fast||pass>=3&&aux.size===previous.size&&[...aux].every(([p,b])=>previous.get(p)?.equals(b))){
         const bytes=await file(join(out,name+'.pdf'),64*mb);
         if(bytes.toString('ascii',0,5)!=='%PDF-')throw error('pdf_format','Invalid XeLaTeX PDF.');
         return new Uint8Array(bytes);
@@ -158,15 +198,16 @@ export function createXeHost({trust=()=>false}={}){
     }
     if(cmd!=='native_tex_render_pdf')throw error('protocol','Unsupported XeLaTeX command.');
     if(args.sourceRevision!==own.revision)throw stale();
-    if(!own.pending||own.pending.revision!==own.revision){
+    const editing=args.xeEditing===true;
+    if(!own.pending||own.pending.revision!==own.revision||!editing&&own.pending.editing){
       const cancel=new AbortController(),job=own.job,previous=own.pending;
       const done=(async()=>{
         await previous?.done.catch(()=>{});
         cancel.signal.throwIfAborted();
         tools??=runtime();
-        return compile(job,tools,AbortSignal.any([cancel.signal,AbortSignal.timeout(90000)]));
+        return compile(job,tools,AbortSignal.any([cancel.signal,AbortSignal.timeout(90000)]),editing);
       })();
-      own.pending={cancel,done,revision:own.revision};
+      own.pending={cancel,done,editing,revision:own.revision};
     }
     const pending=own.pending;
     try{

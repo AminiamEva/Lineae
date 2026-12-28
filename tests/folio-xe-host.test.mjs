@@ -6,6 +6,8 @@ import {mkdtemp,readdir,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createXeHost} from '../scripts/folio-xe-host.mjs';
+import {xeBlank,xeProbe} from '../apps/web/folio/xe-source.mjs';
+import {DEFAULT_DOCUMENT_SOURCE} from '../apps/web/src/editor/default-document.mjs';
 
 const source='\\documentclass{article}\r\n\\begin{document}\r\nHello \\input{part}\r\n\\end{document}\r\n';
 const part=text=>({path:'part.tex',bytes:Buffer.from(text)});
@@ -53,6 +55,45 @@ test('closing during approval cannot revive the session',async()=>{
 
 const available=spawnSync('xelatex',['--version'],{windowsHide:true,stdio:'ignore'}).status===0&&
   !spawnSync('pdftotext',['-v'],{windowsHide:true,stdio:'ignore'}).error;
+
+test('Xe editing shortens only proven first passes and keeps ordinary PDF requests independent',{
+  skip:!available&&'Requires XeLaTeX and pdftotext',
+},async()=>{
+  const article=String.raw`\documentclass{article}\begin{document}Hello.\end{document}`;
+  const inputs=[
+    [article,1,'Hello.'],
+    [article.replace('Hello.',String.raw`Pages: \PreviousTotalPages`),3,'Pages: 1'],
+    [article.replace('Hello.',String.raw`Read \ref{a}.\newpage\section{A}\label{a}`),3,'Read 1.'],
+  ];
+  if(spawnSync('kpsewhich',['ctex.sty'],{windowsHide:true,stdio:'ignore'}).status===0){
+    const typed=DEFAULT_DOCUMENT_SOURCE.replace('\n\n\\end{document}','\n中文第一段。\n\nSecond paragraph.\n\\end{document}');
+    for(const document of [DEFAULT_DOCUMENT_SOURCE,typed]){
+      inputs.push([xeBlank(document),1],[xeProbe(document),1]);
+    }
+  }
+  const {invoke,close}=createXeHost({trust:job=>inputs.some(([source])=>job.source===source)});
+  let calls=0;
+  const track=({process})=>process.once('spawn',()=>{if(process.spawnargs.includes('-interaction=batchmode'))calls++;});
+  subscribe('child_process',track);
+  try{
+    for(const [source,passes,marker] of inputs){
+      const session=await invoke('native_tex_open',{source,xeLayout:true});
+      calls=0;
+      const bytes=await invoke('native_tex_render_pdf',{...session,xeEditing:true});
+      assert.equal(calls,passes,source);
+      assert.equal(Buffer.from(bytes.subarray(0,5)).toString(),'%PDF-');
+      if(!marker)continue;
+      const text=spawnSync('pdftotext',['-','-'],{windowsHide:true,input:bytes,encoding:'utf8'});
+      assert.equal(text.status,0,text.stderr);
+      assert.ok(text.stdout.replace(/\s+/g,' ').includes(marker),text.stdout);
+      if(passes===1){
+        calls=0;
+        await invoke('native_tex_render_pdf',session);
+        assert.equal(calls,3,'an ordinary PDF must not reuse the shortcut');
+      }
+    }
+  }finally{unsubscribe('child_process',track);await close();}
+});
 
 test('native XeLaTeX snapshot, dependency changes, error recovery and cancellation',{
   skip:!available&&'Requires XeLaTeX and pdftotext',

@@ -229,6 +229,7 @@ export function xeInput(model,at){
   const {x,line:origin}=at;
   const {page,base,y,ascent,height}=origin;
   const line=row(block,part,page,x,base,ascent,height-ascent);
+  line.origin=at;
   line.size=origin.cells.find(c=>c.from<=at.pos&&at.pos<=c.to)?.size??origin.size;
   const spans=part.runs?units(part,part.bodyFrom,true):[{atom:part}];
   for(const u of spans){

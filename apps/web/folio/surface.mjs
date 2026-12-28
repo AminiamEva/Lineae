@@ -1,3 +1,4 @@
+import {xeEntry} from './xe-entry.mjs';
 import {nativeInk} from './native-ink.mjs';
 import {measureAt} from './native-layout.mjs';
 import {drawMarks} from './paper-marks.mjs';
@@ -12,11 +13,7 @@ const box=(el,x,y,w,h)=>{
 };
 export function surface(formulas,metrics,embedded=false){
   const paper=$('paper'),sheets=$('sheets'),stack=$('stack'),cursor=$('cursor'),input=$('input');
-  const feedback=document.createElement('span');
-  feedback.className='folio-input-context';
-  feedback.setAttribute('aria-hidden','true');
-  feedback.hidden=true;
-  stack.append(feedback);
+  const entry=xeEntry(stack);
   let scale=1,last,zoom=0;
   function size(pages){
     scale=zoom||Math.min(1.1,Math.max(.45,(paper.clientWidth-44)/W));
@@ -181,9 +178,9 @@ export function surface(formulas,metrics,embedded=false){
       sheets.append(c);
     }
     const [a,b]=bounds(selection);
-    const at=locate(layout,selection.head,affinity);
+    const at=locate(layout,state.ime?a:selection.head,affinity);
     const line=at?.line;
-    feedback.hidden=true;
+    entry.hide();
     if(!line){
       cursor.hidden=true;$('grip').style.display=$('handle').style.display='none';
       formulas.end(layout.inputOnly);viewport();return;
@@ -195,25 +192,17 @@ export function surface(formulas,metrics,embedded=false){
     const caretSize=page&&!layout.xe?em:line.cells.find(c=>c.from<=at.pos&&at.pos<=c.to)?.size||line.size||em;
     const h=caretSize*1.18;
     input.style.fontSize=caretSize+'px';
-    box(input,at.x,line.base-h*.76,1,h);
-    if(input.scrollTop)input.scrollTop=0;
     const onPaper=document.activeElement===input;
     const inSource=document.activeElement?.classList.contains('cm-content');
-    // A single-line editing control anchored to the last native insertion
-    // point. It neither paints on the page nor participates in hit testing.
-    if(layout.xe&&onPaper&&!active&&(state.ime||layout.inputOnly)){
-      const context=layout.inputOnly?line.cells.filter(c=>c.to<=selection.head).slice(-28)
-        .map(c=>c.atom?'':c.text).join(''):'';
-      feedback.textContent=context+(state.ime??'');
-      feedback.hidden=!feedback.textContent;
-      feedback.style.left=Math.min(W-12,Math.max(12,at.x))+'px';
-      feedback.style.top=(line.base+line.height-line.ascent+3)+'px';
-      feedback.style.transform=at.x>W*.6?'translateX(-100%)':'';
-    }
-    cursor.hidden=!feedback.hidden||!!layout.views&&(selection.head<line.from||selection.head>line.to)||a!==b||!onPaper&&!inSource||!!active;
+    const editing=layout.xe&&!active&&!state.math&&(state.ime||layout.inputOnly);
+    const x=editing?entry.show(at,state,caretSize,page.left+page.width,scale):at.x;
+    box(input,x,line.base-h*.76,1,h);
+    if(input.scrollTop)input.scrollTop=0;
+    cursor.hidden=!state.ime&&(!!layout.views&&(selection.head<line.from||selection.head>line.to)||a!==b)||
+      !onPaper&&!inSource||!!active;
     cursor.classList.toggle('linked',inSource);
     if(!cursor.hidden){
-      box(cursor,at.x,line.base-h*.76,1.5,h*.94);
+      box(cursor,x,line.base-h*.76,1.5,h*.94);
       cursor.getAnimations().forEach(anim=>anim.currentTime=0);
     }
     const frame=layout.frames.find(f=>f.block===line.block);
@@ -246,12 +235,12 @@ export function surface(formulas,metrics,embedded=false){
       const start=24+line.y*scale,finish=start+Math.min(line.height*scale,paper.clientHeight/2);
       if(start<visible+8||finish>visible+paper.clientHeight-10)
         paper.scrollTop=Math.max(0,start-paper.clientHeight*.35);
-      if(at.x*scale<paper.scrollLeft||at.x*scale>paper.scrollLeft+paper.clientWidth-8)
-        paper.scrollLeft=Math.max(0,at.x*scale-paper.clientWidth/2);
+      if(x*scale<paper.scrollLeft||x*scale>paper.scrollLeft+paper.clientWidth-8)
+        paper.scrollLeft=Math.max(0,x*scale-paper.clientWidth/2);
     }
     viewport();
   }
-  return {paint,point(event){
+  return {paint,entryHit:entry.hit,point(event){
     const r=stack.getBoundingClientRect();
     return {x:(event.clientX-r.x)/scale,y:(event.clientY-r.y)/scale};
   },setZoom(value){

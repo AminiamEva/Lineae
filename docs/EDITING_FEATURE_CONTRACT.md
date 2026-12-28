@@ -1895,7 +1895,10 @@ is explicit. There is no JS layout or Draft switch in this mode.
   hyphen at a line break adds no source character.
 - While waiting, preserve the last sheets without letting old paper hits
   target the new revision. Keep the active editing control at its last
-  verified anchor. IME preedit has no effect on source or history. An
+  verified baseline. The live text run, caret and IME anchor follow each
+  edit and UTF-16 preedit movement, including during delayed shipout.
+  A click within this control addresses only the current text. Preedit
+  and cancellation have no effect on source or history. An
   inline math commit followed immediately by text must put that text
   **after** the updated closing delimiter. Rapid undo and redo retain focus.
 - Exercise `tests/folio-xe-browser.mjs`, `tests/folio-xe-host-browser.mjs`

@@ -45,9 +45,24 @@ export function createXeSession(options={}){
     entry=mainFile;
   }
 
-  async function render(){
-    const bytes=await invoke('native_tex_render_pdf',{sessionId:id,sourceRevision:stamp});
-    return pdfBytes(bytes);
+  async function render(xeProbe){
+    const args={sessionId:id,sourceRevision:stamp,xeEditing:true};
+    if(xeProbe)args.xeProbe=xeProbe;
+    let data;
+    try{data=await invoke('native_tex_render_pdf',args);}
+    catch(e){
+      // A projection can exceed a source or project limit independently.
+      if(!xeProbe||!['invalid_source','project_limit'].includes(e?.code))throw e;
+      return {...await render(),observed:null};
+    }
+    const raw=new Uint8Array(data);
+    // A single PDF identifies an older transport. It has no pair header.
+    if(!xeProbe||raw[0]===37&&raw[1]===80&&raw[2]===68&&raw[3]===70)
+      return {bytes:pdfBytes(raw)};
+    if(raw.length<4)throw failure('pdf','Truncated XeLaTeX PDF response.');
+    const end=4+new DataView(raw.buffer).getUint32(0,true);
+    if(end>raw.length)throw failure('protocol','Invalid XeLaTeX PDF length.');
+    return {bytes:pdfBytes(raw.subarray(4,end)),observed:end<raw.length?pdfBytes(raw.subarray(end)):null};
   }
 
   // Cache only complete pairs from this exact dependency set. Two states
@@ -81,18 +96,19 @@ export function createXeSession(options={}){
     await stage(clean,mainFile,files);
     if(!live(job))return;
     if(!pair){
-      const bytes=await render();
-      if(!live(job))return;
-      let observed=null;
-      // Use the already trusted dependency set, including for the observation
-      // pass. Its annotations never enter the document or the export bytes.
       const projected=projectSource?.(source);
-      if(projected&&projected!==clean){
+      const probe=projected!==clean?projected:null;
+      const result=await render(probe);
+      if(!live(job))return;
+      let observed=result.observed??null;
+      // Compatibility with a single-PDF host. A framed empty observation
+      // is a deliberate read-only result and must never trigger a retry.
+      if(probe&&result.observed===undefined){
         const before=stamp;
         try{
           await stage(projected,mainFile,files);
           if(!live(job))return;
-          observed=await render();
+          observed=(await render()).bytes;
         }catch(reason){
           // A projection may not compile even if the real document does.
           // Do not turn a trust, session or protocol error into success.
@@ -103,7 +119,7 @@ export function createXeSession(options={}){
         }
         if(!live(job))return;
       }
-      pair={bytes,observed};
+      pair={bytes:result.bytes,observed};
     }
     remember(source,pair);
     // PDF.js transfers its input buffers. Keep the original clean output
@@ -118,6 +134,7 @@ export function createXeSession(options={}){
     if(frame.isCurrent())onFrame(frame);
   }
 
+  let timer;
   function update({source,revision,mainFile='main.tex',assets,files}){
     if(!available){onStatus('unavailable',revision);return Promise.resolve(null);}
     if(stopped||revision<wanted?.revision)return Promise.resolve(null);
@@ -139,7 +156,17 @@ export function createXeSession(options={}){
     job.promise=new Promise(resolve=>{job.finish=resolve;});
     wanted=job;
     onStatus(id?'updating':'opening',revision);
-    if(!working)working=Promise.resolve().then(async()=>{
+    clearTimeout(timer);
+    // Drop stale authority synchronously. Let a typing burst settle before
+    // launching two new OS processes. Cached history and first open are hot.
+    if(!working){
+      if(id&&!cache.has(source))timer=setTimeout(drain,120);
+      else drain();
+    }
+    return job.promise;
+  }
+  function drain(){
+    working=Promise.resolve().then(async()=>{
       try{
         while(!stopped&&sent!==wanted){
           sent=wanted;
@@ -153,7 +180,6 @@ export function createXeSession(options={}){
         }
       }finally{working=null;}
     });
-    return job.promise;
   }
   async function exportPdf(revision){
     if(!current?.isCurrent()||current.revision!==revision)throw stale();
@@ -161,6 +187,7 @@ export function createXeSession(options={}){
   }
   function close(){
     if(!closing){
+      clearTimeout(timer);
       stopped=true;current=null;output=null;dependencies=null;cache.clear();
       wanted?.finish(null);
       closing=Promise.all([working,id&&release(id)]).then(()=>onStatus('closed',wanted?.revision));

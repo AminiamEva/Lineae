@@ -36,7 +36,9 @@ function fixture(options={},hooks={}){
         return hooks.stage?hooks.stage(response,source):response;
       }
       if(cmd==='native_tex_render_pdf'){
-        assert.deepEqual(args,{sessionId:'one',sourceRevision:stamp});
+        assert.equal(args.xeEditing,true);
+        assert.equal(args.sessionId,'one');
+        assert.equal(args.sourceRevision,stamp);
         renders.push(source);
         return hooks.render?hooks.render(source,stamp):pdf(source).buffer;
       }
@@ -74,6 +76,36 @@ test('Xe snapshots pair a clean export with a disposable projection and restore 
   assert.deepEqual(f.errors,[]);
   await f.session.close();
   await assert.rejects(f.session.exportPdf(9),{code:'revision_mismatch'});
+});
+
+test('one Xe request keeps the clean snapshot staged and exports only the clean part',async()=>{
+  const f=fixture({projectSource},{render(source){
+    if(source==='Broken')return [25,0,0,0,1];
+    const clean=pdf(source),probe=source==='Plain'?[]:pdf(projectSource(source));
+    const bytes=new Uint8Array(4+clean.length+probe.length);
+    new DataView(bytes.buffer).setUint32(0,clean.length,true);
+    bytes.set(clean,4);bytes.set(probe,4+clean.length);
+    return bytes.buffer;
+  }});
+  const a=await f.session.update(doc(0,'A'));
+  assert.equal(f.calls.length,2);
+  assert.equal(f.calls[1].args.xeProbe,projectSource('A'));
+  assert.deepEqual(a.observed,pdf(projectSource('A')));
+  assert.deepEqual(await f.session.exportPdf(0),pdf('A'));
+  const b=f.session.update(doc(1,'B'));
+  assert.equal(a.isCurrent(),false);
+  await assert.rejects(f.session.exportPdf(0),{code:'revision_mismatch'});
+  const c=f.session.update(doc(2,'Plain'));
+  assert.equal(await b,null);
+  assert.equal((await c).observed,null);
+  assert.deepEqual(f.renders,['A','Plain']);
+  assert.equal(f.latest(),'Plain');
+  assert.equal(await f.session.update(doc(3,'Broken')),null);
+  assert.deepEqual(f.errors,[['protocol',3]]);
+  const closing=f.session.update(doc(4,'D'));
+  await f.session.close();
+  assert.equal(await closing,null);
+  assert.deepEqual(f.renders,['A','Plain','Broken']);
 });
 
 test('superseded clean and observed renders never publish, and a burst compiles only the newest queued edit',async()=>{

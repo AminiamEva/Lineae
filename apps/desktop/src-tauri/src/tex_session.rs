@@ -706,14 +706,14 @@ impl Session {
             xe_layout, id, root, tex_bin: installed_tex_bin(), closed: AtomicBool::new(false), cleanup: Mutex::new(()), processes: Mutex::new(Vec::new()),
             stdin: Mutex::new(None), commands: Mutex::new(()),
             messages: Mutex::new(Messages::default()), changed: Condvar::new(),
-            snapshot: Mutex::new(snapshot.clone()),
+            snapshot: Mutex::new(snapshot),
             observer: Mutex::new(None),
             observation_commands: Mutex::new(()),
             observation_pages: Mutex::new(BTreeMap::new()),
             layout_packets: Mutex::new(LayoutPackets::default()),
             events: Mutex::new(None),
         });
-        for (path, bytes) in &snapshot.files {
+        for (path, bytes) in &lock(&session.snapshot).files {
             let destination = session.root.join(path);
             if let Some(parent) = destination.parent() {
                 std::fs::create_dir_all(parent)
@@ -1368,9 +1368,9 @@ impl Session {
         Ok(bytes)
     }
 
-    fn render_pdf(&self, revision: u64) -> Result<Vec<u8>, NativeTexError> {
+    fn render_pdf(&self, revision: u64, xe_editing: bool, xe_probe: Option<String>) -> Result<Vec<u8>, NativeTexError> {
         let _serial = lock(&self.commands);
-        if self.xe_layout { return self.xe_pdf(revision); }
+        if self.xe_layout { return self.xe_pdf(revision, xe_editing, xe_probe); }
         self.compile_pdf(revision).map(|(_, bytes)| bytes)
     }
 
@@ -1840,15 +1840,20 @@ pub async fn native_tex_pdf(state: State<'_, NativeTexSessions>, session_id: Str
 /// Clean, revision-frozen read-only PDF, also available when an exact display
 /// list uses Type 1/TTC/fonts/images unsupported by the browser glyph renderer.
 /// Returns bytes only; never a filesystem path or editable geometry.
+/// An opt-in Xe editing probe frames both results as [u32 LE clean length]
+/// [clean PDF][optional observed PDF]. Other callers get a single PDF.
 #[tauri::command]
-pub async fn native_tex_render_pdf(state: State<'_, NativeTexSessions>, session_id: String, source_revision: u64) -> Result<Response, NativeTexError> {
+pub async fn native_tex_render_pdf(
+    state: State<'_, NativeTexSessions>, session_id: String, source_revision: u64,
+    xe_editing: Option<bool>, xe_probe: Option<String>,
+) -> Result<Response, NativeTexError> {
     if source_revision > MAX_SAFE_INTEGER {
         return Err(error("invalid_revision", "Invalid source revision."));
     }
     let (session, worker) = state.worker(&session_id)?;
     blocking(move || {
         let _worker = worker;
-        session.render_pdf(source_revision)
+        session.render_pdf(source_revision, xe_editing.unwrap_or(false), xe_probe)
     }).await.map(Response::new)
 }
 
@@ -1918,7 +1923,10 @@ mod tests {
         let update = update_snapshot(&host.0, session.clone(), "new".into(), Some(Vec::new()), None).unwrap();
         assert_eq!(update.source_revision, 2);
         assert_eq!(lock(&session.snapshot).files["entry.tex"], b"new");
-        assert_eq!(session.render_pdf(1).unwrap_err().code, "revision_mismatch");
+        assert_eq!(session.render_pdf(1, false, None).unwrap_err().code, "revision_mismatch");
+        assert_eq!(session.render_pdf(1, true, Some("probe".into())).unwrap_err().code, "revision_mismatch");
+        assert_eq!(session.render_pdf(2, true, Some("bad\0".into())).unwrap_err().code, "invalid_source");
+        assert!(lock(&session.observer).is_none());
         assert_eq!(session.observe_formula(2, "new", Vec::new()).unwrap_err().code, "engine_mismatch");
     }
 
@@ -1930,8 +1938,18 @@ mod tests {
             "-entry.tex".into(), vec![NativeTexFile { path: "chapter.tex".into(), bytes: b"Test".to_vec() }]).unwrap();
         let session = Session::create_engine_snapshot(snapshot, true).unwrap();
         lock(&session.messages).revision = Some(1);
-        let bytes = session.render_pdf(1).expect("XeLaTeX project layout");
+        let bytes = session.render_pdf(1, false, Some("ignored".into())).expect("XeLaTeX project layout");
         assert!(bytes.starts_with(b"%PDF-"));
+        for (probe, valid) in [(r"\documentclass{article}\begin{document}Probe\end{document}", true),
+            (r"\UndefinedLineaeProbe", false)] {
+            let pair = session.render_pdf(1, true, Some(probe.into())).expect("XeLaTeX clean paper");
+            let len = u32::from_le_bytes(pair[..4].try_into().unwrap()) as usize;
+            assert!(pair[4..4 + len].starts_with(b"%PDF-"));
+            if valid { assert!(pair[4 + len..].starts_with(b"%PDF-")); }
+            else { assert_eq!(pair.len(), 4 + len); }
+            assert!(lock(&session.observer).is_none());
+            assert_eq!(lock(&session.snapshot).main_file, "-entry.tex");
+        }
         assert!(lock(&session.observer).is_none());
         assert!(!session.build_dir().exists());
     }
@@ -2083,7 +2101,7 @@ mod tests {
             NativeTexFile { path: "chapters/one.tex".into(), bytes: sibling },
         ]).unwrap()).unwrap();
         let info = session.start().expect("comprehensive LuaLaTeX project must start");
-        let pdf = session.render_pdf(info.source_revision)
+        let pdf = session.render_pdf(info.source_revision, false, None)
             .expect("ctex/Fandol, unicode-math, Lua and TikZ must produce a converged clean PDF");
         assert!(pdf.starts_with(b"%PDF-"));
         save_pdf_evidence("native-lua-project.pdf", &pdf);
@@ -2762,8 +2780,8 @@ mod tests {
         assert_eq!(layout["versions"]["source_revision"].as_u64(), Some(edit.source_revision));
         // Engine buffer updates must not rewrite even the disposable input file.
         assert_eq!(std::fs::read_to_string(session.root.join("main.tex")).unwrap(), source);
-        assert_eq!(session.render_pdf(info.source_revision).unwrap_err().code, "revision_mismatch");
-        let preview_pdf = session.render_pdf(edit.source_revision).expect("read-only PDF snapshot must compile");
+        assert_eq!(session.render_pdf(info.source_revision, false, None).unwrap_err().code, "revision_mismatch");
+        let preview_pdf = session.render_pdf(edit.source_revision, false, None).expect("read-only PDF snapshot must compile");
         assert!(preview_pdf.starts_with(b"%PDF-"));
         save_pdf_evidence("native-session.pdf", &preview_pdf);
 
@@ -2811,7 +2829,7 @@ mod tests {
             "dependency/style/Lua/binary updates must not need a main source change");
         assert_eq!(std::fs::read(active.root.join("assets/payload.bin")).unwrap(), vec![0, 255, 13, 10, 128, 2]);
         assert!(!active.root.join("obsolete.tex").exists(), "removed snapshot members must not survive");
-        let updated_pdf = active.render_pdf(replaced.source_revision).expect("PDF must include updated siblings, Lua/style modules and binary assets");
+        let updated_pdf = active.render_pdf(replaced.source_revision, false, None).expect("PDF must include updated siblings, Lua/style modules and binary assets");
         assert!(updated_pdf.starts_with(b"%PDF-"));
         save_pdf_evidence("native-session-updated-dependencies.pdf", &updated_pdf);
         // Classic Computer Modern is not browser-OTF geometry, but remains fully
@@ -2819,10 +2837,10 @@ mod tests {
         let type_one_source = updated.replace("\\usepackage{unicode-math}\n", "")
             .replace("\\setmathfont{Latin Modern Math}\n", "");
         let classic = active.update(type_one_source).unwrap();
-        let type_one_pdf = active.render_pdf(classic.source_revision).expect("Type 1 PDF fallback must compile");
+        let type_one_pdf = active.render_pdf(classic.source_revision, false, None).expect("Type 1 PDF fallback must compile");
         assert!(type_one_pdf.starts_with(b"%PDF-"));
         save_pdf_evidence("native-type1.pdf", &type_one_pdf);
-        assert_eq!(active.render_pdf(replaced.source_revision).unwrap_err().code, "revision_mismatch");
+        assert_eq!(active.render_pdf(replaced.source_revision, false, None).unwrap_err().code, "revision_mismatch");
         let alternate = "\\documentclass{article}\n\\begin{document}\nAnother project document.\n\\end{document}\n".to_string();
         let alternate_path = "docs/standalone.tex".to_string();
         let missing_entry = update_snapshot(&manager.0, active.clone(), alternate.clone(), None,

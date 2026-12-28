@@ -19,6 +19,102 @@ Hello $y$ today.
 Second page $x$. ${'These are words that flow from one page to another. '.repeat(20)}End.
 \end{document}`;
 const after=first.replace('Hello','JHello');
+
+// Hold a real page while editing ahead of its first glyph. No candidate or
+// temporary source reaches XeLaTeX, and the next test sees the same page.
+async function blockedIme(page,frame,click,ready){
+  const cdp=await page.context().newCDPSession(page);
+  const compose=(text,pos=text.length)=>cdp.send('Input.imeSetComposition',{text,selectionStart:pos,selectionEnd:pos});
+  const insert=text=>cdp.send('Input.insertText',{text});
+  const read=()=>frame.evaluate(()=>{
+    const {model,layout}=folio;
+    const input=document.getElementById('input'),cursor=document.getElementById('cursor');
+    const context=document.querySelector('.folio-input-context');
+    const a=input.getBoundingClientRect(),b=cursor.getBoundingClientRect();
+    return {source:model.source,saved:parent.saved,selection:model.selection,undo:model.undo.length,
+      pending:!!layout.inputOnly,focused:document.activeElement===input,scroll:input.scrollTop,
+      text:context.hidden?'':context.textContent,x:b.x,y:b.y,inputX:a.x,inputY:a.y,
+      visible:!cursor.hidden&&b.width>0&&b.height>0};
+  });
+  await click();
+  const initial=await read();
+  const at=after.indexOf('JHello');
+  await page.evaluate(()=>{window.pause=true;delete window.release;});
+  try{
+    await page.keyboard.type('R');
+    await page.waitForFunction(()=>typeof window.release==='function');
+    const samples=[];
+    const check=async(prefix,preedit,steps)=>{
+      const state=await read(),head=at+prefix.length;
+      assert.equal(state.source,after.replace('JHello',prefix+'JHello'));
+      assert.equal(state.saved,state.source);
+      assert.deepEqual(state.selection,{anchor:head,head});
+      assert.equal(state.undo,initial.undo+steps);
+      assert.ok(state.pending,'The render must still be blocked');
+      assert.ok(state.focused,'The paper input lost focus');
+      samples.push({state,expected:prefix+preedit+'JHello'});
+      return state.x;
+    };
+    const anchor=await check('R','',1);
+    await compose('z');
+    const z=await check('R','z',1);
+    await compose('zhong');
+    const zhong=await check('R','zhong',1);
+    await compose('zhongwen');
+    const end=await check('R','zhongwen',1);
+    await compose('zhongwen',3);
+    const middle=await check('R','zhongwen',1);
+    await compose('');
+    assert.equal(await check('R','',1),anchor);
+    await compose('zhongwen');
+    await insert('中文');
+    const han=await check('R中文','',2);
+    await page.keyboard.type('q');
+    const next=await check('R中文q','',3);
+    await page.keyboard.press('Backspace');
+    assert.equal(await check('R中文','',4),han);
+    await page.keyboard.press('Control+z');
+    assert.equal(await check('R中文q','',3),next);
+    await page.keyboard.press('Control+z');
+    assert.equal(await check('R中文','',2),han);
+    // A composition is its own undo boundary. Type the long run here so
+    // normal typing coalescence cannot join it to the initial R.
+    const long='abc'+'i'.repeat(28)+'j';
+    await insert(long);
+    const extended=await check('R中文'+long,'',3);
+    // Reposition inside the live input while the last page is still stale.
+    const context=await frame.locator('.folio-input-context').boundingBox();
+    await page.mouse.click(context.x+.5,context.y+context.height/2);
+    assert.equal((await read()).selection.head,at);
+    await page.keyboard.press('ArrowRight');
+    assert.equal((await read()).selection.head,at+1);
+    await page.keyboard.press('Control+z');
+    assert.equal(await check('R中文','',2),han);
+    await page.keyboard.press('Control+z');
+    assert.equal(await check('R','',1),anchor);
+    await page.keyboard.press('Control+z');
+    for(const {state,expected} of samples){
+      assert.ok(state.visible,'Missing paper caret for '+expected);
+      assert.equal(state.scroll,0);
+      assert.equal(state.inputX,state.x);
+      assert.equal(state.inputY,state.y);
+      assert.equal(state.y,initial.y);
+      assert.ok(state.text.includes(expected),JSON.stringify({expected,actual:state.text}));
+    }
+    assert.ok(initial.x<anchor&&anchor<z&&z<middle&&middle<zhong&&zhong<end);
+    assert.ok(anchor<han&&han<next&&next<extended);
+  }finally{
+    await page.evaluate(()=>{window.pause=false;window.release?.();delete window.release;});
+    await cdp.detach();
+  }
+  await ready();
+  const restored=await read();
+  assert.equal(restored.saved,after);
+  assert.equal(restored.undo,initial.undo);
+  assert.deepEqual(restored.selection,initial.selection);
+  assert.ok(restored.focused&&!restored.pending);
+}
+
 const host=createXeHost({trust:({source})=>source===first});
 const fixtures=new Map();
 const server=spawn(process.execPath,['scripts/serve.mjs','apps/web','0'],{windowsHide:true,stdio:['ignore','pipe','inherit']});
@@ -83,6 +179,8 @@ try{
   assert.equal(await frame.locator('#sheets canvas').count(),0);
   await page.evaluate(()=>{window.decline=false;client.command('typesetter');});
   await ready();
+  assert.ok(await frame.evaluate(()=>document.activeElement===document.getElementById('input')),
+    'Opening the first editable Xe sheet must restore the pending paper focus');
   const flow=await frame.evaluate(()=>{
     window.old=folio.layout.views;
     window.field=document.querySelector('math-field[data-native]');
@@ -111,6 +209,7 @@ try{
   await page.keyboard.press('Control+z');
   await ready();
   assert.equal(await page.evaluate(()=>saved),after);
+  await blockedIme(page,frame,click,ready);
   await click();
   await page.evaluate(()=>{window.pause=true;delete window.release;});
   await frame.evaluate(()=>{
@@ -138,7 +237,7 @@ try{
   await page.evaluate(()=>{window.pause=false;window.release?.();});
   await page.evaluate(()=>client.close());
   assert.deepEqual(errors,[]);
-  console.log('Xe Precision decline, retry, page reuse, delayed failure, undo and new display math passed.');
+  console.log('Xe Precision decline, retry, page reuse, delayed failure, blocked IME, undo and new display math passed.');
 }finally{
   await browser?.close();
   await host.close();
