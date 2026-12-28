@@ -28,7 +28,8 @@ export function installDesktopFolio({preview,source,setSourceMode,getDocument,ch
       layout.hidden=!retry&&(!state.status||state.status==='XeLaTeX');
       layout.disabled=!retry;
       layout.textContent=retry?t('重试 XeLaTeX','Retry XeLaTeX'):state.status;
-      layout.title=retry?state.status??'':'';
+      layout.title=retry?state.status??'':state.phase==='paragraph'?
+        t('XeTeX 已排版，PDF 正在更新','Live XeTeX layout. Updating PDF…'):'';
       return;
     }
     layout.textContent=state.status;
@@ -76,7 +77,7 @@ export function installDesktopFolio({preview,source,setSourceMode,getDocument,ch
       let previous=data.source;
       const host={
         data:{...data,embedded:true,engine,view:own.state.view},
-        runtime:{invoke:window.__TAURI__.core.invoke,listen:window.__TAURI__.event?.listen,
+        runtime:{invoke:window.__TAURI__.core.invoke,listen:window.__TAURI__.event?.listen,xeLive:engine==='xe',
           windowOwner:window.__LINEAE_TEX_WINDOW__},
         ready(client){
           if(session!==own||own.closing)return;

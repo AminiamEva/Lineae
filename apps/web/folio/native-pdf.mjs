@@ -3,11 +3,15 @@ import {SP_PER_BP} from '../src/typesetting/rtex/page-pixels.mjs';
 import {W,H} from './layout.mjs';
 
 // Folio lives one level below the editor's staged vendor directory.
-export async function openPdf(bytes){
+export async function openPdf(bytes,pool){
   const base=new URL('../vendor/pdfjs/',document.baseURI);
   const api=await import(new URL('legacy/build/pdf.mjs?v=4.10.38',base).href);
   api.GlobalWorkerOptions.workerSrc=new URL('legacy/build/pdf.worker.mjs?v=4.10.38',base).href;
-  const task=api.getDocument({data:bytes,cMapUrl:new URL('cmaps/',base).href,cMapPacked:true,
+  // An explicitly supplied PDFWorker outlives its individual loading tasks.
+  // Keep the worker local to one Xe document, including its observation.
+  if(pool?.closed)throw Error('This PDF session was closed.');
+  const worker=pool?(pool.worker??=new api.PDFWorker()):undefined;
+  const task=api.getDocument({data:bytes,worker,cMapUrl:new URL('cmaps/',base).href,cMapPacked:true,
     standardFontDataUrl:new URL('standard_fonts/',base).href,
     useSystemFonts:false,isEvalSupported:false,enableXfa:false});
   return {api,task};
@@ -44,7 +48,7 @@ function identical(previous,bitmap,position){
 export async function pdfViews(frame,dimensions,current,signal,inspect,previous){
   const {bytes,registered}=await frame.getPdf();
   if(!current())return;
-  const {api,task}=await openPdf(bytes);
+  const {api,task}=await openPdf(bytes,frame.pool);
   let paint;
   const abort=()=>{paint?.cancel();};
   signal.addEventListener('abort',abort);

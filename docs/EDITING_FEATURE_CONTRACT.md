@@ -1886,9 +1886,15 @@ LuaLaTeX keeps its existing draft and native paths.
 request the paper stays unavailable, Source remains editable, and Retry
 is explicit. There is no JS layout or Draft switch in this mode.
 
-- Display and export use the clean PDF for the active source and dependency
+- Settled display and export use the clean PDF for the active source and dependency
   snapshot. An empty document uses a temporary native blank sheet. Neither
   the empty box nor the source observation marks belong in the manuscript.
+- On a supported single sheet, edits can display native XeTeX glyphs and
+  matching paper targets together while the PDF is compiling. Check the
+  session, source, revision and preamble, calibrate against a clean PDF,
+  and require agreement between unmarked and observed XDV. No partial or
+  superseded sheet may replace the current paper. Export stays disabled
+  until the current clean PDF arrives. Complex input keeps the full path.
 - Accept insertion points only from verified native boundaries. A failed
   observation can leave a visible PDF with read-only regions. Source remains
   available. A printed ligature owns its entire authored range. An automatic

@@ -16,6 +16,38 @@ export function createXeSession(options={}){
   const cache=new Map();
   const live=job=>!stopped&&job===wanted;
 
+  // One resident request plus the newest queued edit. Never queue input
+  // behind a full PDF job, and never let XDV become the export snapshot.
+  let resident,queued,multiplePages=false;
+  function requestPage(job){
+    if(!options.xeLive||multiplePages||!id||job.mainFile!==entry||job.assets.size||job.requested||
+       job.source.length>32768||cache.has(job.source))return;
+    job.requested=true;
+    queued=job;
+    if(resident)return;
+    resident=Promise.resolve().then(async()=>{
+      while(queued&&!stopped){
+        const request=queued;
+        queued=null;
+        if(!live(request))continue;
+        const {source,mainFile,revision}=request;
+        const sessionId=id;
+        request.page=Promise.resolve().then(async()=>{
+          const data=await invoke('native_tex_xe_page',{sessionId,mainFile,source});
+          const bytes=new Uint8Array(data);
+          if(bytes.length<4)return;
+          const end=4+new DataView(bytes.buffer).getUint32(0,true);
+          if(end<=4||end>=bytes.length)return;
+          return {clean:bytes.subarray(4,end),probe:bytes.subarray(end),
+            font:key=>invoke('native_tex_font',{sessionId,key})};
+        }).catch(()=>null); // Unsupported input always has the full route.
+        const page=await request.page;
+        const isCurrent=()=>live(request)&&!current&&!request.failed;
+        if(page&&isCurrent())options.onWarm?.({source,mainFile,revision,sessionId,page,isCurrent});
+      }
+    }).finally(()=>{resident=null;});
+  }
+
   async function release(sessionId){
     try{await invoke('native_tex_close',{sessionId});}
     catch(reason){if(reason?.code!=='stale_session')onError(reason,wanted?.revision);}
@@ -95,6 +127,7 @@ export function createXeSession(options={}){
     let pair=cache.get(source);
     await stage(clean,mainFile,files);
     if(!live(job))return;
+    requestPage(job);
     if(!pair){
       const projected=projectSource?.(source);
       const probe=projected!==clean?projected:null;
@@ -125,7 +158,8 @@ export function createXeSession(options={}){
     // PDF.js transfers its input buffers. Keep the original clean output
     // private so even the active viewer cannot detach an export or undo.
     output=pair.bytes;
-    const frame={source,revision,mainFile,sessionId:id,sourceRevision:stamp,
+    const frame={source,revision,mainFile,sessionId:id,sourceRevision:stamp,proof:job.page,
+      pageCount:count=>{if(frame.isCurrent())multiplePages=count>1;},
       bytes:pair.bytes.slice(),observed:pair.observed?.slice()??null,
       isCurrent:()=>live(job)&&frame===current};
     current=frame;
@@ -155,6 +189,7 @@ export function createXeSession(options={}){
     const job={source,revision,mainFile,assets:snapshot};
     job.promise=new Promise(resolve=>{job.finish=resolve;});
     wanted=job;
+    requestPage(job);
     onStatus(id?'updating':'opening',revision);
     clearTimeout(timer);
     // Drop stale authority synchronously. Let a typing burst settle before
@@ -173,6 +208,7 @@ export function createXeSession(options={}){
           try{await run(sent);}
           catch(reason){
             if(!live(sent))continue;
+            sent.failed=true;
             sent.finish(null);
             onStatus('error',sent.revision);
             onError(reason,sent.revision);
@@ -190,7 +226,8 @@ export function createXeSession(options={}){
       clearTimeout(timer);
       stopped=true;current=null;output=null;dependencies=null;cache.clear();
       wanted?.finish(null);
-      closing=Promise.all([working,id&&release(id)]).then(()=>onStatus('closed',wanted?.revision));
+      queued=null;
+      closing=Promise.all([working,resident,id&&release(id)]).then(()=>onStatus('closed',wanted?.revision));
     }
     return closing;
   }

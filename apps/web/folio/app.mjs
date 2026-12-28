@@ -148,7 +148,8 @@ function reportLayout(){
   ctex.disabled=composing||cm?.composing||math;
   const settled=layout?.phase==='converged'&&layout.revision===m.revision&&native?.session.current;
   pdf.disabled=!settled||math||composing||cm?.composing;
-  typesetter.textContent=xe?(settled?'XeLaTeX':native&&!native.error?t('Xe · pending','Xe · 排版中'):t('Xe · unavailable','Xe · 不可用')):
+  typesetter.textContent=xe?(settled?'XeLaTeX':native&&!native.error?
+    layout.live?t('Xe · Live','Xe · 实时排版'):t('Xe · pending','Xe · 排版中'):t('Xe · unavailable','Xe · 不可用')):
     settled?'LuaLaTeX':layout?.phase==='paragraph'?t('Lua · pending','Lua · 待分页'):
     native?.error?t('Draft · TeX error','草稿 · TeX 错误'):
     native?.incomplete?t('Draft · empty object','草稿 · 空对象'):
@@ -289,7 +290,7 @@ function render(reveal=false){
   }
   layout=compose(m);
   context.refresh(layout);
-  if(xe&&layout.phase==='converged')inputAnchor=null;
+  if(xe&&(layout.live||layout.phase==='converged'))inputAnchor=null;
   if(!xe&&math&&active&&layout.views&&!layout.band){
     const dim=formulas.measure(active,m.source.slice(active.bodyFrom,active.bodyTo),layout.fontSize);
     layout=reserveField(layout,active,dim);
@@ -308,8 +309,8 @@ function paint(reveal=false){
   // the old selection. Leave CodeMirror and history intact, and require a
   // new paper hit before the hidden textarea or ribbon can write there.
   const wasDisabled=input.disabled;
-  input.disabled=!!layout.pdfBacked&&!math&&pos?.pos!==head;
-  if(xe&&wasDisabled&&!input.disabled&&layout.phase==='converged')sourceOnly=false;
+  input.disabled=!!(layout.pdfBacked||layout.live)&&!math&&pos?.pos!==head;
+  if(xe&&wasDisabled&&!input.disabled&&(layout.live||layout.phase==='converged'))sourceOnly=false;
   if(input.disabled){
     sourceOnly=true;active=null;wordArmed=false;pending=[];
   }
@@ -365,7 +366,7 @@ function transact(change,group='',focus=true,anchorAt){
   if(last?.from===end&&(last.to??end)===end&&last.insert&&!/[\r\n]$/.test(last.insert)&&
     m.source.startsWith('\\end{document}',end)&&m.doc.blocks.at(-1)?.from===end)
     change.edits.push({from:end,insert:m.eol});
-  if(xe&&layout.phase==='converged'){
+  if(xe&&(layout.live||layout.phase==='converged')){
     const start=anchorAt??bounds(m.selection)[0],anchor=locate(layout,start,affinity);
     inputAnchor=anchor?.pos===start?anchor:null;
   }

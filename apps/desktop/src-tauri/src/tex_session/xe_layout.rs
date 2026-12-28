@@ -91,7 +91,7 @@ fn simple_snapshot(snapshot: &Snapshot) -> bool {
 }
 
 impl Session {
-    fn xe_tool(&self, name: &str) -> Result<Command, NativeTexError> {
+    pub(super) fn xe_tool(&self, name: &str) -> Result<Command, NativeTexError> {
         let executable = format!("{name}{}", std::env::consts::EXE_SUFFIX);
         let program = if let Some(bin) = &self.tex_bin {
             Some(bin.join(&executable))

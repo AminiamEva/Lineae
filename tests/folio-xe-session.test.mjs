@@ -42,6 +42,7 @@ function fixture(options={},hooks={}){
         renders.push(source);
         return hooks.render?hooks.render(source,stamp):pdf(source).buffer;
       }
+      if(cmd==='native_tex_xe_page')return hooks.page(args);
       assert.equal(cmd,'native_tex_close');
       assert.equal(args.sessionId,'one');
       hooks.close?.();
@@ -106,6 +107,49 @@ test('one Xe request keeps the clean snapshot staged and exports only the clean 
   await f.session.close();
   assert.equal(await closing,null);
   assert.deepEqual(f.renders,['A','Plain','Broken']);
+});
+
+test('resident Xe edits get ahead of a blocked PDF without reviving an older edit or authorizing export',async()=>{
+  const entered=deferred(),release=deferred(),started=deferred(),seen=[],warm=[];
+  const f=fixture({xeLive:true,onWarm(frame){warm.push(frame);}},{async page(args){
+    seen.push(args.source);
+    if(args.source==='B'){started.resolve();await release.promise;}
+    return Uint8Array.of(1,0,0,0,1,2);
+  },async render(source){
+    if(source==='A'){entered.resolve();await pending.promise;}
+    return pdf(source);
+  }});
+  const pending=deferred();
+  const first=f.session.update(doc(1,'A'));
+  await entered.promise;
+  const second=f.session.update(doc(2,'B'));
+  await started.promise;
+  const third=f.session.update(doc(3,'C'));
+  const fourth=f.session.update(doc(4,'D'));
+  release.resolve();
+  await Promise.all([first,second,third]);
+  await new Promise(done=>setImmediate(done));
+  assert.deepEqual(seen,['A','B','D']);
+  const live=warm.at(-1);
+  assert.equal(live.source,'D');
+  assert.ok(live.isCurrent());
+  assert.equal(f.session.current,null);
+  await assert.rejects(f.session.exportPdf(4),{code:'revision_mismatch'});
+  pending.resolve();
+  assert.ok(await fourth);
+  assert.equal(live.isCurrent(),false);
+  assert.deepEqual(await f.session.exportPdf(4),pdf('D'));
+  await f.session.close();
+});
+
+test('resident failure leaves the PDF path intact, and assets never enter a resident engine',async()=>{
+  const f=fixture({xeLive:true,onWarm(){assert.fail('No warm frame expected');}},
+    {async page(){throw Error('Unsupported');}});
+  assert.ok(await f.session.update(doc(1,'A')));
+  assert.ok(await f.session.update(doc(2,'B',new Map([['figure.png',new Blob(['image'])]]))));
+  assert.deepEqual(f.errors,[]);
+  assert.equal(f.calls.filter(c=>c.cmd==='native_tex_xe_page').length,1);
+  await f.session.close();
 });
 
 test('superseded clean and observed renders never publish, and a burst compiles only the newest queued edit',async()=>{
@@ -250,4 +294,18 @@ test('decline does not prompt on every edit; a pending open is released once on 
   await close;
   assert.deepEqual(g.calls.map(c=>c.cmd),['native_tex_open','native_tex_close']);
   assert.equal(g.frames.length,0);
+});
+
+test('multi-page documents skip the resident job until a current PDF is one page again',async()=>{
+  const pages=[];
+  const f=fixture({xeLive:true},{page:({source})=>{pages.push(source);}});
+  const large=await f.session.update(doc(1,'long'));
+  large.pageCount(2);
+  const shorter=await f.session.update(doc(2,'shorter'));
+  shorter.pageCount(1);
+  large.pageCount(2);
+  await f.session.update(doc(3,'short'));
+  await f.session.close();
+  assert.deepEqual(pages,['long','short']);
+  assert.deepEqual(f.renders,['long','shorter','short']);
 });

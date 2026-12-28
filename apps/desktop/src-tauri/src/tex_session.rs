@@ -21,6 +21,9 @@ use tauri::{ipc::Response, AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
 mod layout_packets;
 mod xe_layout;
+mod xe_live;
+mod xe_resident;
+mod xe_stream;
 use layout_packets::{LayoutPackets, MAX_LAYOUT};
 
 /// Event-driven protocol delivery. Polling remains as a compatibility fallback,
@@ -669,6 +672,8 @@ struct Session {
     changed: Condvar,
     snapshot: Mutex<Snapshot>,
     observer: Mutex<Option<Arc<Session>>>,
+    xe_resident: Mutex<Option<xe_resident::Resident>>,
+    xe_process: Mutex<Option<Arc<Session>>>,
     observation_commands: Mutex<()>,
     observation_pages: Mutex<BTreeMap<u64, Value>>,
     layout_packets: Mutex<LayoutPackets>,
@@ -708,6 +713,8 @@ impl Session {
             messages: Mutex::new(Messages::default()), changed: Condvar::new(),
             snapshot: Mutex::new(snapshot),
             observer: Mutex::new(None),
+            xe_resident: Mutex::new(None),
+            xe_process: Mutex::new(None),
             observation_commands: Mutex::new(()),
             observation_pages: Mutex::new(BTreeMap::new()),
             layout_packets: Mutex::new(LayoutPackets::default()),
@@ -762,6 +769,9 @@ impl Session {
         self.changed.notify_all();
         if let Some(observer) = lock(&self.observer).take() {
             observer.terminate();
+        }
+        if let Some(process) = lock(&self.xe_process).take() {
+            process.terminate();
         }
         // Do not take the command/stdin locks: a blocked pipe write must be
         // interruptible by an independent tree kill.
@@ -1212,9 +1222,11 @@ impl Session {
         self.check()?;
         let filename = lock(&self.messages).fonts.get(&key).cloned()
             .ok_or_else(|| error("font_resource", "Font token was not referenced by this session's captured OpenType display lists."))?;
-        let _serial = lock(&self.commands);
-        self.check()?;
         let path = PathBuf::from(&filename);
+        // Reading a font captured by the resident Xe engine uses no
+        // compiler state and need not wait for the separate PDF job.
+        let _serial = (!self.xe_layout || !path.is_absolute()).then(|| lock(&self.commands));
+        self.check()?;
         let path = if path.is_absolute() {
             path
         } else if self.root.join(&path).is_file() {
@@ -1816,6 +1828,17 @@ pub async fn native_tex_release_layout(state: State<'_, NativeTexSessions>, sess
 }
 
 #[tauri::command]
+pub async fn native_tex_xe_page(
+    state: State<'_, NativeTexSessions>, session_id: String, main_file: String, source: String,
+) -> Result<Response, NativeTexError> {
+    let (session, worker) = state.worker(&session_id)?;
+    blocking(move || {
+        let _worker = worker;
+        xe_live::page(&session, &main_file, &source)
+    }).await.map(Response::new)
+}
+
+#[tauri::command]
 pub async fn native_tex_font(state: State<'_, NativeTexSessions>, session_id: String, key: String) -> Result<Response, NativeTexError> {
     let session = state.get(&session_id)?;
     blocking(move || session.font(key)).await.map(Response::new)
@@ -1928,6 +1951,28 @@ mod tests {
         assert_eq!(session.render_pdf(2, true, Some("bad\0".into())).unwrap_err().code, "invalid_source");
         assert!(lock(&session.observer).is_none());
         assert_eq!(session.observe_formula(2, "new", Vec::new()).unwrap_err().code, "engine_mismatch");
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    #[ignore = "requires the native CI TeX Live XeLaTeX installation"]
+    fn real_native_xe_writing_paper() {
+        let source = r"\documentclass{article}\begin{document}Hello.\end{document}";
+        let session = Session::create_engine_snapshot(
+            Snapshot::new(source, "main.tex".into(), vec![]).unwrap(), true).unwrap();
+        lock(&session.messages).revision = Some(1);
+        for word in ["first", "second"] {
+            let pair = xe_live::page(&session, "main.tex", &source.replace("Hello", word)).unwrap();
+            let end = 4 + u32::from_le_bytes(pair[..4].try_into().unwrap()) as usize;
+            for page in [&pair[4..end], &pair[end..]] {
+                assert_eq!((page[0], page[page.len()-1]), (139, 140));
+                assert!(!xe_stream::fonts(page).unwrap().is_empty());
+            }
+        }
+        assert_eq!(lock(&session.messages).revision, Some(1));
+        assert_eq!(lock(&session.snapshot).files["main.tex"], source.as_bytes());
+        assert!(xe_live::page(&session, "main.tex", &source.replace("Hello", r"\input{any}")).is_err());
+        session.terminate();
     }
 
     #[test]
