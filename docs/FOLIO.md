@@ -4,11 +4,33 @@ Folio runs standalone or as a third editing surface in the Lineae desktop app. T
 
 ## Desktop
 
-Choose **Precision** (精确编辑) next to the engine in the status bar of an open local TeX document. Select it again to return to your previous editor. The desktop shell routes supported ribbon commands, Document, Source, Split and zoom to the active surface. On Windows, extract the desktop ZIP with its rtex and templates folders. No Node or Playwright installation is needed for this path. Local native layout requires LuaLaTeX and the document's packages. The desktop trust prompt applies. If you decline compilation, use Source for content that requires TeX.
+Choose **Precision** (精确编辑) next to the engine in the status bar of an open local TeX document. Select it again to return to your previous editor. The desktop shell routes supported ribbon commands, Document, Source, Split and zoom to the active surface. On Windows, extract the desktop ZIP with its rtex and templates folders. No Node or Playwright installation is needed for this path. Install the selected XeLaTeX or LuaLaTeX engine and the document's packages. The desktop trust prompt applies. If you decline compilation, use Source for content that requires TeX.
 
 The active source buffer is shared with the existing desktop save workflow. Ctrl+S saves the document. Export ZIP includes resources. In a project the paper edits the active TeX file. A standalone TeX save alone cannot transport image bytes. Use a project or Export ZIP for inserted images.
 
 The first desktop milestone covers core editing. See [editing sequences](EDITING_FEATURE_CONTRACT.md#folio-in-lineae-desktop). The full Lineae ribbon, module managers, collaborative documents, multi-file rich composition, odd/even page-style editors and every package-specific editor are not replicated inside this surface. Return to the regular editor for those operations.
+
+## XeLaTeX Precision
+
+Select **XeLaTeX** and then **Precision**. The desktop session uses the local XeLaTeX installation. The regular rich editor, standalone experiment and LuaLaTeX Precision retain their own rendering paths.
+
+1. The current source, main path and selected attachments identify one compilation. The clean PDF supplies the paper and export. For an empty document that would emit no page, a temporary empty horizontal box produces a blank native sheet. Saving always uses the original source.
+2. A disposable second compilation emits source boundary identifiers, native strut metrics, font em and line measure as marked content. A LaTeX output hook brackets the page body so a paragraph can span pages without acquiring running headers or page numbers. None of these annotations enter the saved manuscript.
+3. The local PDF.js reader extracts font advances, text positioning, rule bounds and image transforms in PDF coordinates. The editor checks page size, glyph order, fonts, positions, rules and images against the clean output before binding unique occurrence ranges. A changed page or ambiguous interval loses its paper targets. Source remains editable even if the entire observation fails.
+4. The active field accepts input while a new compilation is running. A temporary single-line input shows text at the previous native caret. MathLive handles active formula input. Only native output owns paper line breaks, pagination and printable ink. An old revision cannot enable export or service new pointer hits.
+
+[TeXpresso](https://github.com/let-def/texpresso#architecture) is an architectural reference. This implementation uses Lineae's existing native session and an independent observation protocol. It coalesces superseded jobs, caches two recent PDF pairs within 32 MiB per unchanged dependency set, and reuses pixel-identical page surfaces. A cache miss still runs complete XeLaTeX passes. There is no process checkpoint or preamble rollback. Custom output routines, missing Unicode mappings, rotated text and complex nested material can leave read-only areas.
+
+Run the Xe checks with the repository's normal dependencies, Playwright Chromium and XeLaTeX installed. The browser harness restricts native input to fixed fixtures and runs the compiler in temporary directories.
+
+```sh
+npm run build
+npm run build:folio
+node --test tests/folio-xe-*.test.mjs
+node tests/folio-xe-host-browser.mjs
+node tests/folio-xe-browser.mjs
+node tests/folio-xe-recovery-browser.mjs
+```
 
 ## Run standalone
 

@@ -1,0 +1,243 @@
+import {inside} from './model.mjs';
+import {xeRanges} from './xe-source.mjs';
+import {bindXePage} from './xe-geometry.mjs';
+
+const graphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'});
+const normalize=text=>text.normalize('NFKC');
+
+// An interval is usable only once. In particular running heads, tables of
+// contents, repeated macro arguments and disappearing text cannot steal a hit.
+function indexPages(clean,probe,views){
+  const marks=new Map(),ink=[],rules=[];
+  for(let i=0;i<views.length;i++){
+    const p=probe[i],original=clean[i],view=views[i];
+    if(!bindXePage(original,p)){
+      for(const point of p?.marks??[])marks.set(point.key,null);
+      ink.push({invalid:true});
+      continue;
+    }
+    const k=view.scale*96/72;
+    const project=g=>({...g,page:i+1,x:view.left+g.x*k,y:view.top+g.y*k,
+      up:g.up*k,down:g.down*k,width:g.width*k,em:g.em*k});
+    const [start,end]=p.limits??[];
+    // Match the full page first, then exclude running heads and footers
+    // only when the output routine explicitly bracketed the page body.
+    const begin=start?.at??0,finish=end?.at??original.ink.length;
+    for(const point of p.marks.slice(start?.mark,end?.mark)){
+      const key=point.key;
+      marks.set(key,marks.has(key)?null:{...project(point),at:ink.length+point.at-begin,
+        rule:rules.length+(point.rule??0)});
+    }
+    for(let j=begin;j<finish;j++)ink.push(project(original.ink[j]));
+    for(const rule of original.rules??[])rules.push(project(rule));
+  }
+  return {ink,interval({id}){
+    const a=marks.get(id+'A'),b=marks.get(id+'B');
+    if(a&&b&&a.at<=b.at&&a.page<=b.page&&a.up+a.down>0)return {a,b,rules};
+  }};
+}
+
+function box(atom,{a,b,rules},ink){
+  if(a.page!==b.page||Math.abs(a.y-b.y)>.01||b.x<a.x)return;
+  const items=ink.slice(a.at,b.at);
+  if(items.some(g=>g.invalid||g.page!==a.page))return;
+  let x=a.x,end=b.x,top=a.y-a.up,bottom=a.y+a.down;
+  if(atom.type==='image'){
+    if(items.length!==1||!items[0].image)return;
+    const image=items[0];
+    x=image.x;end=x+image.width;top=image.y-image.up;bottom=image.y;
+  }else for(const g of items.concat(rules.slice(a.rule,b.rule))){
+    if(g.image)return;
+    x=Math.min(x,g.x);end=Math.max(end,g.x+g.width);
+    top=Math.min(top,g.y-g.up);bottom=Math.max(bottom,g.y+g.down);
+  }
+  if(!Number.isFinite(end-x+bottom-top)||bottom<=top)return;
+  return {atom,kind:atom.type,from:atom.from,to:atom.to,text:'',page:a.page,
+    x,y:top,width:end-x,height:bottom-top,base:a.y,ascent:a.y-top,size:a.em,measure:a.width};
+}
+
+function row(block,part,page,x,base,up,down){
+  return {block,part,page,x,base,y:base-up,ascent:up,height:up+down,width:0,cells:[],stops:[]};
+}
+
+function push(line,c){
+  if(!line.cells.length)line.from=c.from;
+  const last=line.stops.at(-1);
+  if(last?.pos!==c.from)line.stops.push({pos:c.from,x:c.x});
+  else last.x=c.x;
+  line.cells.push(c);
+  line.stops.push({pos:c.to,x:c.x+c.width});
+  line.to=c.to;line.width=Math.max(line.width,c.x+c.width-line.x);
+  line.y=Math.min(line.y,c.y);
+  line.ascent=line.base-line.y;
+  line.height=Math.max(line.height,line.ascent+Math.max(0,c.height-c.ascent));
+}
+
+function units(part,start,editing=false){
+  const out=[];
+  for(const r of part.runs){
+    if(r.from<start)continue;
+    if(r.type==='math'||r.type==='image'||r.type==='raw'||editing&&r.type!=='text'){out.push({atom:r});continue;}
+    if(r.type!=='text')return;
+    if(r.atomic){out.push(r);continue;}
+    for(const {index,segment} of graphemes.segment(r.text)){
+      const end=index+segment.length;
+      out.push({text:segment,from:r.offsets?.[index]??r.from+index,to:r.offsets?.[end]??r.from+end,
+        smallcaps:r.marks?.includes('smallcaps')});
+    }
+  }
+  return out;
+}
+
+// Match strictly in source order, with both endpoints fixed. Ligatures
+// occupy a single native cell. A space owns only the gap left by XeTeX.
+function prose(range,{a,b},index){
+  const {part,block,atoms=[]}=range;
+  const chars=units(part,range.start);
+  if(!chars)return;
+  const rows=[];
+  let offset=a.at,n=0,line;
+  const spaces=[];
+  function flush(x){
+    if(!spaces.length)return;
+    const left=line.stops.at(-1)?.x??line.x;
+    for(const [i,r] of spaces.entries()){
+      push(line,{...r,x:left,y:line.y,width:i===spaces.length-1?Math.max(0,x-left):0,
+        height:line.height,ascent:line.ascent,hard:r.text==='\n'});
+    }
+    spaces.length=0;
+  }
+  for(let j=0;j<chars.length;j++){
+    const u=chars[j];
+    let c;
+    if(u.atom){
+      const atom=atoms[n++],span=atom?.atom===u.atom&&index.interval(atom);
+      if(!span||span.a.at!==offset||span.b.at>b.at)return;
+      c=box(u.atom,span,index.ink);
+      if(!c)return;
+      offset=span.b.at;
+    }else if(/^\s+$/u.test(u.text)){
+      spaces.push(u);continue;
+    }else{
+      if(offset>=b.at)return;
+      let g=index.ink[offset++];
+      // A discretionary hyphen at a native line break has no source
+      // character. Fold its advance into the preceding cell only if the
+      // very next glyph starts a different line within the same word.
+      const next=index.ink[offset],prior=line?.cells.at(-1);
+      if(g.text==='-'&&u.text!=='-'&&prior?.to===u.from&&prior.text&&
+          !spaces.length&&offset<b.at&&next.page===g.page&&next.y>g.y+.01&&
+          !g.invalid&&g.page===line.page&&Math.abs(g.y-line.base)<.01&&g.x>=prior.x){
+        prior.width=g.x+g.width-prior.x;
+        line.stops.at(-1).x=g.x+g.width;
+        line.width=g.x+g.width-line.x;
+        g=index.ink[offset++];
+      }
+      if(g.invalid||g.image||!Number.isFinite(g.x+g.y+g.width)||g.width<0)return;
+      let text=u.text,to=u.to,components;
+      let printed=normalize(g.text),end=g.x+g.width;
+      // The TeX and LaTeX logos use individually displaced capitals.
+      // Only their complete spelling owns a source cursor boundary.
+      if(u.atomic&&['TeX','LaTeX'].includes(text)){
+        while(printed.length<text.length&&offset<b.at){
+          const more=index.ink[offset++];
+          if(more.invalid||more.image||more.page!==g.page||more.x<g.x||Math.abs(more.y-g.y)>a.up+a.down)return;
+          printed+=normalize(more.text);
+          end=Math.max(end,more.x+more.width);
+        }
+        if(printed!==text.toUpperCase())return;
+        printed=text;
+      }
+      while(normalize(text).length<printed.length&&chars[j+1]?.text){
+        const more=chars[++j];
+        if(more.from!==to||more.atomic||u.atomic)return;
+        (components??=[u]).push(more);
+        text+=more.text;to=more.to;
+      }
+      if(printed!==normalize(text)&&!(u.smallcaps&&printed===normalize(text).toUpperCase()))return;
+      c={page:g.page,x:g.x,base:g.y,y:g.y-a.up,ascent:a.up,height:a.up+a.down,width:end-g.x,
+        from:u.from,to,text,size:g.em,components};
+    }
+    if(!line||line.page!==c.page||Math.abs(c.base-line.base)>.01){
+      if(line)flush(line.x+line.width);
+      line=row(block,part,c.page,c.x,c.base,a.up,a.down);rows.push(line);
+    }
+    if(c.x+.01<(line.cells.at(-1)?.x??line.x))return;
+    flush(c.x);
+    push(line,c);
+  }
+  if(offset!==b.at)return;
+  if(!line){
+    if(a.page!==b.page||Math.abs(a.y-b.y)>.01)return;
+    line=row(block,part,a.page,a.x,a.y,a.up,a.down);
+    line.size=a.em;
+    line.from=line.to=part.bodyFrom;
+    line.stops.push({pos:part.bodyFrom,x:a.x});rows.push(line);
+  }
+  flush(b.x);
+  return rows;
+}
+
+export function xeRows(source,doc,views,clean,probe){
+  const lines=[],targets=[];
+  if(views.length!==probe.length||views.length!==clean.length)return {lines,targets};
+  const index=indexPages(clean,probe,views);
+  const candidates=[],owners=new Map(),ambiguous=new Set();
+  for(const range of xeRanges(source,doc)){
+    if(range.atom&&range.atom!==range.block)continue;
+    const span=index.interval(range);
+    if(!span)continue;
+    candidates.push({range,span});
+    // Two distinct top-level source ranges cannot both own a printed
+    // glyph. Nested inline atoms are checked within their paragraph.
+    for(let i=span.a.at;i<span.b.at;i++){
+      if(owners.has(i)){
+        ambiguous.add(owners.get(i));
+        ambiguous.add(range);
+      }else owners.set(i,range);
+    }
+  }
+  for(const {range,span} of candidates){
+    if(ambiguous.has(range))continue;
+    const {atom,block,part}=range;
+    if(atom){
+      const c=box(atom,span,index.ink);
+      if(!c)continue;
+      const l=row(block,part,c.page,c.x,c.base,c.ascent,c.height-c.ascent);
+      push(l,c);lines.push(l);
+    }else{
+      const result=prose(range,span,index);
+      if(result)lines.push(...result);
+      else{
+        const {a,b}=span;
+        if(a.page===b.page&&b.x>a.x&&Math.abs(a.y-b.y)<.01)
+          targets.push({from:part.from,to:part.to,x:a.x,y:a.y-a.up,width:b.x-a.x,height:a.up+a.down});
+      }
+    }
+  }
+  return {lines,targets};
+}
+
+// During an edit the only remaining address is the user's last verified
+// insertion point. Keep semantic grapheme boundaries for delete / undo and
+// a live MathLive field, without assigning any new advances or line breaks.
+// These zero-width stops belong to the input, never to paper hit testing.
+export function xeInput(model,at){
+  const {head}=model.selection;
+  const {block,part}=inside(model.doc,head);
+  if(!part)return;
+  const {x,line:origin}=at;
+  const {page,base,y,ascent,height}=origin;
+  const line=row(block,part,page,x,base,ascent,height-ascent);
+  line.size=origin.cells.find(c=>c.from<=at.pos&&at.pos<=c.to)?.size??origin.size;
+  const spans=part.runs?units(part,part.bodyFrom,true):[{atom:part}];
+  for(const u of spans){
+    const {from,to}=u.atom??u;
+    push(line,{...u,from,to,x,y,width:0,height,ascent,page});
+  }
+  if(!line.cells.length){
+    line.from=line.to=part.bodyFrom;
+    line.stops.push({pos:part.bodyFrom,x});
+  }
+  return {lines:[line],objects:line.cells.filter(c=>c.atom?.type==='math'&&(c.from===head||c.to===head))};
+}

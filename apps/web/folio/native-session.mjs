@@ -55,7 +55,7 @@ export function nativeHostInvoke(host,push){
   return invoke;
 }
 
-function sameAssets(a,b){
+export function sameAssets(a,b){
   return a.size===b.size&&[...a].every(([path,file])=>b.get(path)===file);
 }
 
@@ -73,7 +73,7 @@ function displayPages(deltas,event){
   return deltas.apply({versions,pages_total:0,pages_changed:[]},-1);
 }
 
-function pdfBytes(data){
+export function pdfBytes(data){
   const pdf=new Uint8Array(data);
   if(String.fromCharCode(...pdf.subarray(0,5))!=='%PDF-')throw problem('pdf','Invalid native PDF response.');
   return pdf;
@@ -81,7 +81,7 @@ function pdfBytes(data){
 
 // The host takes byte arrays and project-relative paths only. Snapshot the
 // map at edit time, but do not read/copy image bytes on source-only edits.
-async function projectFiles(job,previous,attachedSnapshot){
+export async function projectFiles(job,previous,attachedSnapshot){
   const {source,mainFile,assets}=job;
   if(!/\.tex$/i.test(mainFile)||projectPath(mainFile)!==mainFile)throw problem('project_main','Invalid main TeX path.');
   if(attachedSnapshot){

@@ -60,7 +60,7 @@ export function measureAt(view,row){
   if(line)return {x:view.left+line.x*k,width:line.w*k,scale:view.scale};
 }
 
-function assemble(source,doc,lines,views,phase,revision,fontSize){
+export function assemble(source,doc,lines,views,phase,revision,fontSize){
   const objects=[],frames=[],areas=[];
   const groups=new Map();
   for(const line of lines){
@@ -115,7 +115,7 @@ function remap(base,map,blocks){
   return result;
 }
 
-function dimensions(dl,index){
+export function dimensions(dl,index){
   const width=CSS_PER_SP*dl.page_width,height=CSS_PER_SP*dl.page_height;
   const scale=Math.min(W/width,H/height);
   if(!(scale>0&&Number.isFinite(scale)))throw Error('Invalid TeX page size');

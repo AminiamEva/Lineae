@@ -1,0 +1,90 @@
+import {parse} from './parse.mjs';
+import {slices} from './model.mjs';
+
+// Keep every range in the author's UTF-16 coordinates. Never feed this
+// probe into save, export or the editing model. Each special emits a
+// self-contained PDF marked-content point, even across page breaks.
+export function xeRanges(source,doc){
+  const ranges=[];
+  function range(block,part,start,end,atom,paragraph=false){
+    const entry={id:ranges.length,block,part,start,end,atom,paragraph};
+    ranges.push(entry);
+    return entry;
+  }
+  for(const block of doc.blocks){
+    if(block.type==='raw')continue;
+    if(block.type==='image'){
+      const start=source.lastIndexOf('\\includegraphics',block.bodyFrom);
+      if(start>=block.from)range(block,block,start,block.bodyTo+1,block,true);
+    }else if(block.type==='math'){
+      range(block,block,block.bodyFrom,block.bodyTo,block);
+    }else for(const part of slices(block)){
+      if(!part.runs)continue;
+      let start=part.bodyFrom;
+      // Starting horizontal mode before a page break can create an extra
+      // paragraph. Put the first marker after any vertical directives.
+      for(const run of part.runs){
+        if(run.type==='raw'&&/^\\(?:newpage|clearpage|pagebreak|noindent)$/.test(source.slice(run.from,run.to)))start=run.to;
+        else if(run.from>=start)break;
+      }
+      if(start>=part.bodyTo&&part.runs.length)continue;
+      const outer=range(block,part,start,part.emptyTo??part.bodyTo,null,block.type!=='table');
+      outer.atoms=[];
+      for(const run of part.runs){
+        if(run.from<start||!['math','image','raw'].includes(run.type))continue;
+        // A bare unknown control word can take a following argument. Never
+        // put a special in that argument's place.
+        if(run.type==='raw'&&source[run.to-1]!=='}')continue;
+        outer.atoms.push(range(block,part,run.from,run.to,run));
+      }
+    }
+    const c=block.caption;
+    if(c?.runs)range(block,c,c.bodyFrom,c.bodyTo,null);
+  }
+  return ranges;
+}
+
+// A tall strut exceeds \topskip with some CTeX configurations. An
+// empty horizontal box lets XeTeX place both the first caret and the
+// first typed line at the document's own top baseline.
+const blankBox='\\hbox{}';
+export function xeBlank(source){
+  const {blocks,to}=parse(source);
+  if(blocks.length!==1||blocks[0].from!==to||!source.startsWith('\\end{document}',to))return source;
+  return source.slice(0,to)+'\\leavevmode'+blankBox+'\n'+source.slice(to);
+}
+
+// Bracket the final TeX output box before the page style adds running
+// heads and footers. Its contents stay boxed, preserving the glue set by
+// TeX. Use the standard command hook without changing the catcode of @.
+const pageHook=String.raw`\ifdefined\AddToHook\AddToHook{cmd/@outputpage/before}{\setbox\csname @outputbox\endcsname=\vbox{\special{pdf:content /LnxStart BMC EMC}\box\csname @outputbox\endcsname\special{pdf:content /LnxStop BMC EMC}}}\fi`;
+
+export function xeProbe(source){
+  if(source.includes('/Lnx')||!source.includes('\\begin{document}'))return null;
+  const doc=parse(source),points=new Map();
+  for(const {id,start,end,atom,paragraph,block} of xeRanges(source,doc)){
+    if(id>=8000)return null;
+    const mark=side=>'\\special{pdf:content /Lnx'+id+side+
+      'H\\number\\ht\\strutbox D\\number\\dp\\strutbox F\\number\\dimexpr1em\\relax W\\number\\linewidth\\space BMC EMC}';
+    const blank=block.from===doc.to&&block.to===doc.to;
+    const a=(paragraph?'\\leavevmode':'')+mark('A');
+    const b=(blank?blankBox:'')+mark('B');
+    const insert=(at,s,first)=>points.set(at,first?s+(points.get(at)??''):(points.get(at)??'')+s);
+    if(start===end)insert(start,a+b,false);
+    else{
+      insert(start,a,false);
+      insert(end,b,atom&&atom!==block);
+    }
+  }
+  if(!points.size)return null;
+  const begin=doc.from-'\\begin{document}'.length;
+  if(begin>=0&&source.startsWith('\\begin{document}',begin))points.set(begin,pageHook);
+  const output=[];
+  let offset=0;
+  for(const at of [...points.keys()].sort((a,b)=>a-b)){
+    output.push(source.slice(offset,at),points.get(at));
+    offset=at;
+  }
+  const text=output.join('')+source.slice(offset);
+  return text.length<=2*1024*1024?text:null;
+}

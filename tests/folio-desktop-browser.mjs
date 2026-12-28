@@ -39,11 +39,14 @@ try{
     window.__LINEAE_DESKTOP_ENGINE_TOGGLE__=true;
     window.__LINEAE_TEX_WINDOW__='example';
     window.__TAURI__={core:{invoke:(cmd,args)=>{
-      // Decline the ordinary Lua session requested on leaving Folio.
+      // This suite exercises the Lua precision path. Keep the ordinary
+      // Lua editor parked until the final engine-switch refusal check.
       if(cmd==='native_tex_open'&&args.xeLayout===undefined){
+        if(!window.declineLua)return Promise.resolve({sessionId:'regular',sourceRevision:1});
         window.luaRequested=true;
         return Promise.resolve(null);
       }
+      if(args?.sessionId==='regular')return Promise.resolve(cmd==='native_tex_poll'?[]:undefined);
       return window.nativeInvoke(cmd,args).then(result=>result?.base64?Uint8Array.fromBase64(result.base64):result);
     }}};
     window.lineaeDesktop={
@@ -62,6 +65,8 @@ try{
   await button.waitFor();
   assert.equal(await button.textContent(),'Precision');
   assert.equal(await toggle.textContent(),'XeLaTeX');
+  await toggle.click();
+  await page.locator('#native-tex-toggle[data-engine=lua]').waitFor();
   await button.click();
   const surface=page.frameLocator('#folio-workspace');
   const input=surface.locator('#input');
@@ -124,7 +129,7 @@ try{
   assert.equal(await button.getAttribute('aria-pressed'),'false');
   const rich=page.locator('#editor .ProseMirror').first();
   assert.match(await rich.innerText(),/Paragraph![\s\S]*中文演示/);
-  assert.equal(await toggle.textContent(),'XeLaTeX');
+  assert.equal(await toggle.textContent(),'LuaLaTeX');
   await button.click();
   await surface.locator('canvas').first().waitFor();
   assert.equal(await value(),saved);
@@ -146,6 +151,9 @@ try{
   assert.match(await value(),/\$\\frac32\$\s*&/);
   await toggle.click();
   await page.locator('#folio-workspace').waitFor({state:'detached'});
+  assert.equal(await toggle.textContent(),'XeLaTeX');
+  await page.evaluate(()=>{window.declineLua=true;});
+  await toggle.click();
   await page.waitForFunction(()=>window.luaRequested);
   await page.locator('#native-tex-toggle[data-engine=xe]').waitFor();
   assert.deepEqual(errors,[]);

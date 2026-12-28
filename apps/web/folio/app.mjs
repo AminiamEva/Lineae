@@ -1,3 +1,7 @@
+import {createXeSession} from './xe-session.mjs';
+import {createXeLayout} from './xe-layout.mjs';
+import {xeProbe,xeBlank} from './xe-source.mjs';
+import {xeInput} from './xe-rows.mjs';
 import {createNativeSession} from './native-session.mjs';
 import {createNativeLayout,echo,blockDraft,reserveField} from './native-layout.mjs';
 import {Manuscript,bounds,caret,inside,moveBlock,fields} from './model.mjs';
@@ -29,6 +33,8 @@ import {leaveEnvironment} from './operations.mjs';
 const $=id=>document.getElementById(id);
 const input=$('input'),paper=$('paper'),stack=$('stack');
 const desktop=window.frameElement?.folioHost;
+const xe=desktop?.data?.engine==='xe';
+let inputAnchor;
 const embedded=desktop?.data?.embedded===true;
 let zh=false,project,m,layout,cm,refresh,active,marks=false,pending=[],math=false,affinity=1,goal=null;
 let linked,freshInline,composition,editPrefix=false,wordArmed=false;
@@ -84,7 +90,7 @@ const formulas=createFormulas($('math'),{
   commit(node,latex){
     if(!layout.objects.some(c=>c.atom===node))return;
     math=false;active=null;
-    transact(patch(node.bodyFrom,node.bodyTo,latex,node.to+latex.length-node.bodyTo+node.bodyFrom),'',false);
+    transact(patch(node.bodyFrom,node.bodyTo,latex,node.to+latex.length-node.bodyTo+node.bodyFrom),'',false,node.to);
   },
   leave(node,direction){
     math=false;active=null;
@@ -93,7 +99,7 @@ const formulas=createFormulas($('math'),{
   }
 });
 const metrics=typography(formulas.measure,()=>({project,source:m.source}),reflow);
-const engine=new Compositor(metrics),editingBlock=new Compositor(metrics),pages=surface(formulas,metrics,embedded);
+const engine=xe?null:new Compositor(metrics),editingBlock=xe?null:new Compositor(metrics),pages=surface(formulas,metrics,embedded);
 const runtime=desktop?.runtime??window.folioNative??(window.__TAURI__?.core?.invoke?{}:null);
 let mirrored;
 let native,requested=!!runtime;
@@ -142,11 +148,12 @@ function reportLayout(){
   ctex.disabled=composing||cm?.composing||math;
   const settled=layout?.phase==='converged'&&layout.revision===m.revision&&native?.session.current;
   pdf.disabled=!settled||math||composing||cm?.composing;
-  typesetter.textContent=settled?'LuaLaTeX':layout?.phase==='paragraph'?t('Lua · pending','Lua · 待分页'):
+  typesetter.textContent=xe?(settled?'XeLaTeX':native&&!native.error?t('Xe · pending','Xe · 排版中'):t('Xe · unavailable','Xe · 不可用')):
+    settled?'LuaLaTeX':layout?.phase==='paragraph'?t('Lua · pending','Lua · 待分页'):
     native?.error?t('Draft · TeX error','草稿 · TeX 错误'):
     native?.incomplete?t('Draft · empty object','草稿 · 空对象'):
     native?t('Lua · draft','Lua · 草稿'):t('Draft','草稿');
-  typesetter.title=native?.error??(native?t('Switch to local draft','切换到本地草稿'):
+  typesetter.title=native?.error??(xe?'XeLaTeX':native?t('Switch to local draft','切换到本地草稿'):
     runtime?t('Use LuaLaTeX','使用 LuaLaTeX'):t('Approximate layout. No TeX runtime.','近似排版，未连接 TeX 引擎。'));
   publishState();
   if(layout?.waiting){
@@ -164,10 +171,10 @@ function disconnect(){
   const old=native;native=null;
   old.ink.close();return old.session.close().catch(()=>{});
 }
-function connect(){
+function connect(retained){
   disconnect();
   if(!runtime||!requested)return;
-  const own={ink:createNativeLayout(project)};
+  const own={ink:xe?createXeLayout():createNativeLayout(project),projected:retained};
   function failed(reason){
     if(native!==own)return;
     own.error=String(reason?.message??reason);
@@ -193,7 +200,9 @@ function connect(){
       if(!composition&&!math&&!document.querySelector('dialog[open]'))render();
     }catch(error){if(frame.isCurrent())failed(error);}
   }
-  own.session=createNativeSession({...runtime,attachedSnapshot:project.attachedSnapshot,language:zh?'zh':'en',onFrame:received,onWarm:received,
+  const createSession=xe?createXeSession:createNativeSession;
+  own.session=createSession({...runtime,...xe?{blankSource:xeBlank,projectSource:xeProbe}:{},
+    attachedSnapshot:project.attachedSnapshot,language:zh?'zh':'en',onFrame:received,onWarm:received,
     onError:failed,onStatus:status=>{
       if(native===own&&status==='declined'){requested=false;disconnect();render();}
     }});
@@ -201,7 +210,7 @@ function connect(){
 }
 typesetter.onclick=()=>{
   if(!runtime||composing||cm?.composing)return;
-  formulas.finish();requested=!requested;connect();render(true);
+  formulas.finish();requested=xe||!requested;connect(xe?native?.projected:undefined);render(true);
 };
 pdf.onclick=async()=>{
   const current=native,revision=m.revision;
@@ -237,6 +246,12 @@ function compose(model){
   if(pin&&layout?.views&&!layout.parent)return layout.host??layout;
   const base=pin?layout?.parent:native?.projected;
   if(base?.doc===model.doc&&base.revision===model.revision)return base;
+  if(xe){
+    const sheet=pendingPaper(model,base);
+    if(!base)return {...sheet,xe:true,pdfBacked:true};
+    const edit=model===m&&inputAnchor?xeInput(model,inputAnchor):null;
+    return {...sheet,...edit,waiting:false,xe:true,pdfBacked:true,inputOnly:true};
+  }
   if(base){
     const anchor=base.anchor??base;
     const inline=echo(anchor,model,(block,measure)=>
@@ -262,7 +277,8 @@ function render(reveal=false){
   }
   layout=compose(m);
   context.refresh(layout);
-  if(math&&active&&layout.views&&!layout.band){
+  if(xe&&layout.phase==='converged')inputAnchor=null;
+  if(!xe&&math&&active&&layout.views&&!layout.band){
     const dim=formulas.measure(active,m.source.slice(active.bodyFrom,active.bodyTo),layout.fontSize);
     layout=reserveField(layout,active,dim);
   }
@@ -279,7 +295,9 @@ function paint(reveal=false){
   // A complete PDF can replace editable ink without providing a caret at
   // the old selection. Leave CodeMirror and history intact, and require a
   // new paper hit before the hidden textarea or ribbon can write there.
+  const wasDisabled=input.disabled;
   input.disabled=!!layout.pdfBacked&&!math&&pos?.pos!==head;
+  if(xe&&wasDisabled&&!input.disabled&&layout.phase==='converged')sourceOnly=false;
   if(input.disabled){
     sourceOnly=true;active=null;wordArmed=false;pending=[];
   }
@@ -322,10 +340,11 @@ function select(selection,focus=true,scroll=true){
   active=layout.objects.find(c=>c.from===Math.min(selection.head,selection.anchor)&&c.to===Math.max(selection.head,selection.anchor))?.atom;
   math=false;
   cm.sync(m.source,selection,scroll);
-  paint(scroll);
+  if(layout.inputOnly&&inputAnchor)render(scroll);
+  else paint(scroll);
   if(refocus)focusPaper();
 }
-function transact(change,group='',focus=true){
+function transact(change,group='',focus=true,anchorAt){
   if(!change){protectedText();return;}
   if(!change.edits){select(change.next,focus);return;}
   // An empty document has a synthetic caret just before the terminator.
@@ -334,6 +353,10 @@ function transact(change,group='',focus=true){
   if(last?.from===end&&(last.to??end)===end&&last.insert&&!/[\r\n]$/.test(last.insert)&&
     m.source.startsWith('\\end{document}',end)&&m.doc.blocks.at(-1)?.from===end)
     change.edits.push({from:end,insert:m.eol});
+  if(xe&&layout.phase==='converged'){
+    const start=anchorAt??bounds(m.selection)[0],anchor=locate(layout,start,affinity);
+    inputAnchor=anchor?.pos===start?anchor:null;
+  }
   wordArmed=false;
   m.apply(change.edits,change.next,group);
   active=null;math=false;affinity=1;
@@ -348,13 +371,16 @@ function transact(change,group='',focus=true){
 function history(forward){
   sourceOnly=false;
   formulas.finish();wordArmed=false;
+  const anchor=xe&&document.activeElement===input?locate(layout,m.selection.head,affinity):null;
   if(!m.history(forward))return true;
+  inputAnchor=anchor;
   active=null;math=false;pending=[];
   cm.sync(m.source,m.selection);
   render(true);
   return true;
 }
 function changed(edits,selection,group){
+  if(edits.length)inputAnchor=null;
   sourceOnly=false;
   wordArmed=false;
   if(edits.length)m.apply(edits,selection,group);
@@ -367,7 +393,7 @@ const find=createFind({read:()=>({m,layout}),select,transact,t,focusPaper});
 function load(data){
   find.close();
   copiedMath=null;
-  sourceOnly=false;project=data;freshInline=null;wordArmed=false;
+  inputAnchor=null;sourceOnly=false;project=data;freshInline=null;wordArmed=false;
   metrics.clear();math=false;active=null;pending=[];marks=false;
   $('name').value=project.name;
   m=new Manuscript(project.source);
@@ -375,7 +401,7 @@ function load(data){
   const para=m.doc.blocks.find(b=>b.type==='paragraph');
   if(para)m.selection=caret(para.bodyFrom);
   if(!cm)cm=sourceView($('source'),()=>m,changed,()=>{reportLayout();linked.update();});
-  linked??=createFocus({cm,paper,stack,read:()=>({m,layout,active,math,affinity,composing:composing||cm.composing})});
+  linked??=createFocus({cm,paper,stack,read:()=>({m,layout,active,math,affinity,composing:composing||cm.composing||layout?.inputOnly})});
   cm.sync(m.source,m.selection,false);
   cm.view.scrollDOM.scrollTop=0;
   paper.scrollTop=0;
@@ -689,6 +715,11 @@ function type(text,group='type'){
 // and history are untouched until the composition has actually finished.
 function paintComposition(){
   const {draft,from,text}=composition;
+  if(xe){
+    composition.cursor=input.selectionEnd;
+    pages.paint({layout,source:m.source,selection:m.selection,affinity,marks,ime:text},true);
+    return;
+  }
   formulas.begin(draft.source,draft.change);
   const preview=compose(draft);
   // IME selections are UTF-16 offsets in the candidate string. Map them via
@@ -1006,7 +1037,7 @@ stack.addEventListener('pointermove',e=>{
   if(y<found.line.y||y>=found.line.y+found.line.height)return clearProbe();
   Object.assign(highlight.style,{left:(e.clientX+(c.x-x)*r)+'px',top:(e.clientY+(c.y-y)*r)+'px',
     width:c.width*r+'px',height:c.height*r+'px'});
-  const glyph=c.atom?.type??(layout.views?'LuaTeX':c.gid?'GID '+c.gid:t('Font fallback','字体绘制'));
+  const glyph=c.atom?.type??(xe?'XeTeX':layout.views?'LuaTeX':c.gid?'GID '+c.gid:t('Font fallback','字体绘制'));
   const value=m.source.slice(c.from,Math.min(c.to,c.from+36)).replace(/[\r\n]+/g,' ');
   details.textContent='['+c.from+', '+c.to+')  '+JSON.stringify(value)+(c.to-c.from>36?'…':'')+
     '\n'+glyph+'   x '+c.x.toFixed(1)+'   '+t('baseline ','基线 ')+found.line.base.toFixed(1)+'   w '+c.width.toFixed(1);
@@ -1015,6 +1046,7 @@ stack.addEventListener('pointermove',e=>{
   details.style.top=(e.clientY+details.offsetHeight+26<innerHeight?e.clientY+20:e.clientY-details.offsetHeight-12)+'px';
 });
 function pick(e){
+  if(layout.inputOnly)return null;
   const p=pages.point(e);
   return nativeHit(layout,p.x,p.y);
 }
@@ -1051,6 +1083,7 @@ stack.addEventListener('pointerdown',e=>{
 },true);
 stack.onpointerdown=e=>{
   if(e.button!==0||e.target.closest('button,math-field,textarea'))return;
+  if(layout.inputOnly){e.preventDefault();formulas.finish();return;}
   // Committing the previous formula can reflow the row under the pointer.
   const target=math&&!e.altKey&&!e.shiftKey&&pick(e)?.cell?.atom;
   if(target?.type==='math'){
@@ -1070,7 +1103,8 @@ stack.onpointerdown=e=>{
         m.selection={anchor:from,head:to};
         cm.sync(m.source,m.selection);
         message(t('Double-click to edit in Source.','双击在源码中编辑。'));
-      }else if(!layout.lines.length)message(t('No editable positions. Use Source or Draft.','没有可定位的编辑位置，请使用源码或草稿。'));
+      }else if(xe)message(t('Edit this area in Source.','请在源码中编辑此区域。'));
+      else if(!layout.lines.length)message(t('No editable positions. Use Source or Draft.','没有可定位的编辑位置，请使用源码或草稿。'));
       paint();
     }
     return;
@@ -1150,7 +1184,8 @@ $('handle').onpointerdown=e=>{
   const from=active.from;
   let last;
   tracking(e.currentTarget,e,event=>{
-    const ratio=Math.max(.12,Math.min(1,(obj.width+2*(pages.point(event).x-start.x))/layout.width));
+    const measure=obj.measure>0?obj.measure:layout.width;
+    const ratio=Math.max(.12,Math.min(1,(obj.width+2*(pages.point(event).x-start.x))/measure));
     const op=resizeImage({source:saved},obj.atom,ratio);
     const edit=op.edits[0];
     const preview=saved.slice(0,edit.from)+edit.insert+saved.slice(edit.to);

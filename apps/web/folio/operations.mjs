@@ -43,7 +43,9 @@ function join(m,part,from,to,insert=''){
   const prefix=controlPrefix(m.source,part,from,insert||m.source[to]);
   if(prefix!==undefined)return patch(from,to,prefix+insert);
 }
-const cellsOf=(layout,part)=>layout.lines.filter(l=>l.part===part).flatMap(l=>l.cells);
+// A native ligature has one physical advance and can cover several
+// authored graphemes. Correction still removes just one grapheme.
+const cellsOf=(layout,part)=>layout.lines.filter(l=>l.part===part).flatMap(l=>l.cells.flatMap(c=>c.components??c));
 
 // The parser swallows the single physical line end between CJK glyphs.
 // Retain it verbatim, suppressing it with % only when this splice would

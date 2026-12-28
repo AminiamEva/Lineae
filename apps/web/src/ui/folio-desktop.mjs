@@ -11,12 +11,31 @@ export function installDesktopFolio({preview,source,setSourceMode,getDocument,ch
   let session;
   const relocalize=()=>{
     button.textContent=t('精确编辑','Precision');
-    if(session)session.frame.title=button.textContent;
+    if(session){
+      session.frame.title=button.textContent;
+      if(session.layout&&!session.state.loading)showLayoutState(session);
+    }
   };
   relocalize();
   button.setAttribute('aria-pressed','false');
   toggle.after(button);
   const finish=()=>!session||Boolean(session.client?.finish());
+  function showLayoutState({engine,layout,state}){
+    if(engine==='xe'){
+      // The adjacent engine selector already identifies a settled XeLaTeX
+      // page. This control can retry a native session, never enter Draft.
+      const retry=!state.native||state.phase==='error';
+      layout.hidden=!retry&&(!state.status||state.status==='XeLaTeX');
+      layout.disabled=!retry;
+      layout.textContent=retry?t('重试 XeLaTeX','Retry XeLaTeX'):state.status;
+      layout.title=retry?state.status??'':'';
+      return;
+    }
+    layout.textContent=state.status;
+    layout.hidden=!state.status;
+    layout.setAttribute('aria-pressed',String(state.native));
+    layout.title=state.native?t('切换到草稿排版','Switch to draft layout'):t('使用 LuaLaTeX 排版','Typeset with LuaLaTeX');
+  }
   async function leave(engine){
     const current=session;
     if(!current||current.closing)return false;
@@ -49,13 +68,14 @@ export function installDesktopFolio({preview,source,setSourceMode,getDocument,ch
       if(source.hidden){preview.resumeFromFolio();return;}
       if(source.split)source.setSplit(false);
       const frame=document.createElement('iframe');
-      own=session={frame,wasPaper,split,state:{view:wasPaper?'paper':split?'split':'source',loading:true}};
-      const data=await getDocument();
+      const engine=toggle.dataset?.engine==='lua'?'lua':'xe';
+      own=session={frame,wasPaper,split,engine,state:{view:wasPaper?'paper':split?'split':'source',loading:true}};
+      const data=await getDocument(engine);
       if(session!==own||own.closing)return;
       if(!data.current()||source.hidden||source.value!==data.source)throw Error(t('文档已变更。','The document changed.'));
       let previous=data.source;
       const host={
-        data:{...data,embedded:true,view:own.state.view},
+        data:{...data,embedded:true,engine,view:own.state.view},
         runtime:{invoke:window.__TAURI__.core.invoke,listen:window.__TAURI__.event?.listen,
           windowOwner:window.__LINEAE_TEX_WINDOW__},
         ready(client){
@@ -67,14 +87,8 @@ export function installDesktopFolio({preview,source,setSourceMode,getDocument,ch
           if(session!==own||own.closing||!own.client)return;
           const previousState=own.state;
           own.state=next;
-          if(previousState.status!==next.status){
-            own.layout.textContent=next.status;
-            own.layout.hidden=!next.status;
-          }
-          if(previousState.native!==next.native){
-            own.layout.setAttribute('aria-pressed',String(next.native));
-            own.layout.title=next.native?t('切换到草稿排版','Switch to draft layout'):t('使用 LuaLaTeX 排版','Typeset with LuaLaTeX');
-          }
+          if(previousState.status!==next.status||previousState.native!==next.native||previousState.phase!==next.phase)
+            showLayoutState(own);
           onState?.(next,previousState);
         },
         sync(text){

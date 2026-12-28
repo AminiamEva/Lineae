@@ -9518,7 +9518,7 @@ if(desktopEngineToggle()){
       if(previous?.page!==state.page||previous?.pages!==state.pages||previous?.view!==state.view)
         documentStatus.schedule();
     },
-    async getDocument(){
+    async getDocument(engine){
       if(sharedDocument||projectFileKind==='bib'||projectExplorer?.previewKind)
         throw Error(t('请打开本地 TeX 文档。','Open a local TeX document.'));
       const generation=documentGeneration,project=projectExplorer?.model,id=project?.activeFileId;
@@ -9527,10 +9527,10 @@ if(desktopEngineToggle()){
       const documentName=()=>filename.split('/').at(-1);
       const data={name:documentName(),filename:documentName,source,current,language:getLanguage(),project:!!project,
         zoom:documentZoom,marks:config.value.interface.formattingMarks};
-      // Standalone folders are lookup catalogs. Select dependencies from
-      // the actual edit being sent to rtex or exported, including new references.
+      // Resolve standalone resources with the same engine as the paper.
       if(!project)return {...data,path:'main.tex',assets:new Map(projectAssets()),bom:standaloneHadBom,
-        attachedSnapshot:(text,assets)=>nativeAttachedSnapshot(text,[...assets],{filename:documentName(),engine:'lualatex'})};
+        attachedSnapshot:(text,assets)=>nativeAttachedSnapshot(text,[...assets],
+          {filename:documentName(),engine:engine==='xe'?'xelatex':'lualatex'})};
       const snapshot=await nativeProjectSnapshot(project,{useModelAssets:true,entryFileId:id});
       const assets=new Map(projectAssets());
       for(const {path,bytes} of snapshot.files??[]){

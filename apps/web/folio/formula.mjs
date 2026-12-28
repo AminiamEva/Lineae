@@ -595,7 +595,12 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       field.inert=native&&entry!==active;
       field.toggleAttribute('data-selected',Boolean(selected));
     },
-    end(){for(const entry of entries.values())if(!entry.placed)remove(entry);},
+    end(keepNative=false){
+      // retainFields has already discarded edited ranges. Keep the other
+      // inert fields mounted while their native pages await a replacement.
+      for(const entry of entries.values())
+        if(!entry.placed&&!(keepNative&&entry.field.inert&&entry.field.hasAttribute('data-native')))remove(entry);
+    },
     edit(node,atEnd=true){
       const field=entries.get(node.from)?.field;
       if(!field)return false;

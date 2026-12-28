@@ -1879,8 +1879,29 @@ must not create a file or change the source. The front editor owns selection
 and undo. It passes each committed edit to the existing source session and
 uses the document's regular Save and conflict handling. On return to rich
 editing, the source session is a single history checkpoint. Export ZIP is
-separate. Declining native compilation leaves draft editing for supported
-content and Source for documents requiring native output.
+separate. The selected engine also determines the Precision typesetter.
+LuaLaTeX keeps its existing draft and native paths.
+
+**XeLaTeX Precision** uses the trusted local XeLaTeX session. On a declined
+request the paper stays unavailable, Source remains editable, and Retry
+is explicit. There is no JS layout or Draft switch in this mode.
+
+- Display and export use the clean PDF for the active source and dependency
+  snapshot. An empty document uses a temporary native blank sheet. Neither
+  the empty box nor the source observation marks belong in the manuscript.
+- Accept insertion points only from verified native boundaries. A failed
+  observation can leave a visible PDF with read-only regions. Source remains
+  available. A printed ligature owns its entire authored range. An automatic
+  hyphen at a line break adds no source character.
+- While waiting, preserve the last sheets without letting old paper hits
+  target the new revision. Keep the active editing control at its last
+  verified anchor. IME preedit has no effect on source or history. An
+  inline math commit followed immediately by text must put that text
+  **after** the updated closing delimiter. Rapid undo and redo retain focus.
+- Exercise `tests/folio-xe-browser.mjs`, `tests/folio-xe-host-browser.mjs`
+  and `tests/folio-xe-recovery-browser.mjs` alongside the Xe unit checks.
+
+**Shared desktop checks**
 
 - The paper must not paint protected TeX as source labels. Keep native ink
   while waiting for a safe replacement. When drawing commands cannot replay

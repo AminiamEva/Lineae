@@ -48,6 +48,8 @@ main{min-height:0;display:flex}
    A one-pixel sink must scroll horizontally only. */
 #input{white-space:pre;overflow-wrap:normal;word-break:normal;font:14px/1 "FandolSong","KaTeX_Main",serif;background:transparent;opacity:0;outline:0;overflow:hidden}
 #cursor{background:#232724;width:1.5px;animation:blink 1s steps(2,jump-none) infinite}
+.folio-input-context{position:absolute;z-index:2;pointer-events:none;white-space:pre;max-width:38%;overflow:hidden;font:14px/1.4 system-ui;padding:2px 5px;border-radius:4px;background:var(--lineae-raised,#fff);color:var(--text);box-shadow:0 1px 5px #0002,0 0 0 1px var(--border)}
+.folio-input-context::after{content:"";border-right:1px solid currentColor;animation:blink 1s steps(2,jump-none) infinite}
 @keyframes blink{0%,50%{opacity:1}100%{opacity:0}}
 @media(prefers-reduced-motion:reduce){#cursor{animation:none}}
 #grip,#handle,#drop{display:none;position:absolute}
