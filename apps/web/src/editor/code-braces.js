@@ -1,3 +1,4 @@
+import {Lexer} from 'yaml';
 import {eolAt} from '../../latex/eol.mjs';
 import {codeStructure,inCodeLiteral} from './code-highlight.js';
 
@@ -17,6 +18,17 @@ function opening(text,position,left,right,language) {
     if(code[i]===right)depth++;
     if(code[i]===left&&depth--===0)return start+i;
   }
+}
+
+// TextMate treats plain YAML scalars as strings, even at a key's start.
+// Only a mapping separator is a standalone colon outside a multiline scalar.
+function yamlMapping(text,from) {
+  let separator=false;
+  for(const token of new Lexer().lex(text.slice(0,from))){
+    if(token.includes('\n'))separator=false;
+    if(token===':')separator=true;
+  }
+  return separator;
 }
 
 function opensBlock(line,language) {
@@ -59,7 +71,8 @@ export function codeBraceEdit(text, from, to, key, unit='    ', language=null) {
     const after=text.slice(to),gap=/^[ \t]*/.exec(after)[0].length;
     const left=code.at(-1);
     const opens=['{','(','['].includes(left)&&!inCodeLiteral(text,from,language);
-    const header=opensBlock(code,language)&&!inCodeLiteral(text,start+indent.length,language);
+    const header=opensBlock(code,language)&&(language==='yaml'
+      ? yamlMapping(text,from) : !inCodeLiteral(text,start+indent.length,language));
     const inner=indent+(opens||header?unit:'');
     const closes=opens&&pairs[left]===after[gap];
     const eol=eolAt(text,from);

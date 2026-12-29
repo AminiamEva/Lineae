@@ -32,3 +32,14 @@ test('only actual headers indent, including Enter over a selection',()=>{
   assert.equal(codeEdit('    if ready: # test',13,20,'Enter','python').insert,'\n        ');
   assert.equal(codeEdit('    if ready: # test',13,20,'Enter','python',false),null);
 });
+
+test('YAML mapping keys indent, but text inside multiline scalars does not',()=>{
+  const enter=text=>codeEdit(text,text.length,text.length,'Enter','yaml').insert;
+  assert.equal(enter('name: demo\nitems:'),'\n  ');
+  assert.equal(enter('items:\n  - "first key": # note'),'\n    ');
+  assert.equal(enter('desc: |'),'\n  ');
+  for(const header of ['|','>-','"first line',"'first line"]){
+    assert.equal(enter('desc: '+header+'\n  items:'),'\n  ');
+  }
+  assert.equal(enter('desc: |\n  items:\nnext:'),'\n  ');
+});
