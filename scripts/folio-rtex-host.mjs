@@ -94,19 +94,58 @@ function fonts(root,env){
       throw Error('Not a captured OpenType file');
     return data;
   }
-  async function getTypeOneFont(key){
-    const name=registered.get(key);
-    if(!name||!key.startsWith('tfm:'))throw Error('Unknown captured Type 1 key');
-    map??=kpse('pdftex.map',8*mib).then(data=>data.toString().split(/\r?\n/));
-    const mapEntry=(await map).find(line=>line.length<=4096&&line.trimStart().split(/\s/,1)[0]===name);
-    if(!mapEntry)throw Error('No Type 1 map entry for '+name);
+  function typeOneEntry(mapEntry){
+    if(!mapEntry)return;
     const files=mapEntry.replace(/"[^"]*"/g,' ').split(/\s+/).filter(f=>f.startsWith('<'))
       .map(f=>f.replace(/^[<[]+/,'')).filter(f=>texName.test(f));
     const file=files.find(f=>/\.pf[ab]$/.test(f)),enc=files.find(f=>f.endsWith('.enc'));
-    if(!file)throw Error('Missing captured Type 1 font file');
-    const data=await kpse(file,2*mib);
+    if(file)return {mapEntry,file,enc};
+  }
+  // kpsewhich startup can be much slower than reading a font. Resolve
+  // captured Type 1 names in bounded batches, retaining paths only inside
+  // this session. Font data still loads on demand with its original limits.
+  const paths=new Map();
+  async function resolveFaces(entries,names){
+    const bin=join(env.RTEX_TEXLIVE_BIN,tool('kpsewhich'));
+    const {stdout}=await run(bin,['--',...names],{env,cwd:root,windowsHide:true,timeout:15000});
+    const files=stdout.trim().split(/\r?\n/);
+    // A missing name can shift every following result. Never guess.
+    if(files.length!==names.length||files.some((path,i)=>!isAbsolute(path)||basename(path)!==names[i]))
+      return;
+    for(let i=0;i<files.length;i++)entries.set(names[i],files[i]);
+  }
+  async function readMap(){
+    const records=new Map();
+    for(const line of (await kpse('pdftex.map',8*mib)).toString().split(/\r?\n/)){
+      if(!line||line.length>4096)continue;
+      const name=line.trimStart().split(/\s/,1)[0];
+      if(!records.has(name))records.set(name,line);
+    }
+    const names=new Set();
+    for(const [key,name] of registered){
+      if(!key.startsWith('tfm:'))continue;
+      const face=typeOneEntry(records.get(name));
+      if(!face)continue;
+      names.add(face.file);
+      if(face.enc)names.add(face.enc);
+      if(names.size>=48)break;
+    }
+    // Older distributions may only support one argument. Fall back to
+    // individual resolution if the batch is unsupported or incomplete.
+    if(names.size>1)await resolveFaces(paths,[...names]).catch(()=>{});
+    return records;
+  }
+  async function getTypeOneFont(key){
+    const name=registered.get(key);
+    if(!name||!key.startsWith('tfm:'))throw Error('Unknown captured Type 1 key');
+    map??=readMap();
+    const face=typeOneEntry((await map).get(name));
+    if(!face)throw Error('No Type 1 map entry for '+name);
+    const read=(file,limit)=>paths.has(file)?bytes(paths.get(file),limit):kpse(file,limit);
+    const {file,enc,mapEntry}=face;
+    const data=await read(file,2*mib);
     if(!(data[0]===128&&data[1]===1)&&data.toString('ascii',0,2)!=='%!')throw Error('Invalid Type 1 file');
-    return {bytes:data,mapEntry,encoding:enc?(await kpse(enc,256*1024)).toString():null};
+    return {bytes:data,mapEntry,encoding:enc?(await read(enc,256*1024)).toString():null};
   }
   return {register,getFont,getTypeOneFont};
 }

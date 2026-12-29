@@ -130,7 +130,10 @@ export async function launchFolio({headless=false,inspect=false,trust,
       const payload={sessionId:next.id,event:next.stamp(event)};
       next.tail=next.tail.then(()=>{
         if(active!==next||closing)return;
-        return page.evaluate(payload=>window.dispatchEvent(new CustomEvent('lineae-native-tex',{detail:payload})),payload);
+        // The event is JSON from rtex. Avoid wrapping every glyph, coordinate
+        // and array in an individual Playwright protocol descriptor.
+        return page.evaluate(json=>window.dispatchEvent(new CustomEvent('lineae-native-tex',
+          {detail:JSON.parse(json)})),JSON.stringify(payload));
       }).catch(error=>{
         if(!closing&&active===next)console.error(error);
       });
@@ -160,15 +163,16 @@ export async function launchFolio({headless=false,inspect=false,trust,
     if(opening||cmd==='native_tex_update'&&(args.files||args.mainFile)){
       const task=start(args,opening?null:session);
       starting.add(task);
-      try{return await task;}finally{starting.delete(task);}
+      try{return JSON.stringify(await task);}finally{starting.delete(task);}
     }
     if(cmd==='native_tex_close')return release(session);
     const value=await session.invoke(cmd,{...args,sessionId:'local'});
     if(session!==active||closing)throw Error('Stale native session.');
-    if(cmd==='native_tex_poll')return value.map(session.stamp);
-    if(cmd==='native_tex_update')return {...value,sessionId:session.id};
-    if(Buffer.isBuffer(value))return new Uint8Array(value);
-    if(Buffer.isBuffer(value?.bytes))return {...value,bytes:new Uint8Array(value.bytes)};
+    if(cmd==='native_tex_poll')return JSON.stringify(value.map(session.stamp));
+    if(cmd==='native_tex_update')return JSON.stringify({...value,sessionId:session.id});
+    // Use native Buffer and TypedArray codecs even for multi-MB CJK faces.
+    if(Buffer.isBuffer(value))return value.toString('base64');
+    if(Buffer.isBuffer(value?.bytes))return {...value,bytes:value.bytes.toString('base64')};
     return value;
   }
 
@@ -187,11 +191,24 @@ export async function launchFolio({headless=false,inspect=false,trust,
     await page.exposeBinding('__folioInvoke',invoke);
     await page.addInitScript(url=>{
       if(location.href!==url||top!==window)return;
+      const decode=text=>{
+        if(Uint8Array.fromBase64)return Uint8Array.fromBase64(text);
+        const binary=atob(text),bytes=new Uint8Array(binary.length);
+        for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+        return bytes;
+      };
       window.folioNative={
         windowOwner:'local',
         invoke(cmd,args){
           if(args.files)args={...args,files:args.files.map(f=>({path:f.path,bytes:Uint8Array.from(f.bytes)}))};
-          return window.__folioInvoke(cmd,args);
+          return window.__folioInvoke(cmd,args).then(value=>{
+            if(cmd==='native_tex_poll'||cmd==='native_tex_open'||cmd==='native_tex_update')
+              return JSON.parse(value);
+            if(cmd==='native_tex_type_one_font')return {...value,bytes:decode(value.bytes)};
+            if(cmd==='native_tex_font'||cmd==='native_tex_pdf'||cmd==='native_tex_render_pdf')
+              return decode(value);
+            return value;
+          });
         },
         async listen(name,callback){
           const receive=event=>callback({payload:event.detail});
