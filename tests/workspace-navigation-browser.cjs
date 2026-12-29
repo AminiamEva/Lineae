@@ -846,7 +846,7 @@ async function verifyMacStartupCaption(browser,url){
   await launchAction('home').click();
   assert.ok(await launchAction('blank-tile').isVisible(),'Clearing template search restores the blank document');
   await desktop.evaluate(()=>localStorage.setItem('lineae:recent-documents:v1',JSON.stringify(
-    ['A','B'].map(id=>({id,name:id+'.tex',path:'/docs/'+id+'/'+id+'.tex',date:Date.now()})))));
+    ['A','B'].map((id,i)=>({id,name:id+'.tex',path:'/docs/'+id+'/'+id+'.tex',date:2-i})))));
   await launchAction('recent').click();
   await launchAction('favorite-0').click();
   await launchAction('favorite-0').hover();

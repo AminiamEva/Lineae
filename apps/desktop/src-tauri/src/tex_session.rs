@@ -2006,13 +2006,13 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[ignore = "requires the native CI TeX Live XeLaTeX installation"]
     fn real_native_xe_layout() {
-        let snapshot = Snapshot::new(r"\documentclass{article}\begin{document}\input{chapter}\end{document}",
+        let entry_source = r"\documentclass{article}\begin{document}\input{chapter}\end{document}";
+        let snapshot = Snapshot::new(entry_source,
             "-entry.tex".into(), vec![NativeTexFile { path: "chapter.tex".into(), bytes: b"Test".to_vec() }]).unwrap();
         let session = Session::create_engine_snapshot(snapshot, true).unwrap();
         lock(&session.messages).revision = Some(1);
         let bytes = session.render_pdf(1, false, Some(XeProbe::Main("ignored".into()))).expect("XeLaTeX project layout");
         assert!(bytes.starts_with(b"%PDF-"));
-        let entry_source = r"documentclass{article}egin{document}input{chapter}end{document}";
         let chapter = XeProbe::Chapter {
             entry_source: entry_source.into(), path: "chapter.tex".into(), source: "Observed".into(),
         };
@@ -2020,7 +2020,7 @@ mod tests {
         let len = u32::from_le_bytes(pair[..4].try_into().unwrap()) as usize;
         assert!(pair[4..4 + len].starts_with(b"%PDF-") && pair[4 + len..].starts_with(b"%PDF-"));
         assert_eq!(lock(&session.snapshot).files["chapter.tex"], b"Test");
-        for (probe, valid) in [(r"documentclass{article}egin{document}Probe\end{document}", true),
+        for (probe, valid) in [(r"\documentclass{article}\begin{document}Probe\end{document}", true),
             (r"\UndefinedLineaeProbe", false)] {
             let pair = session.render_pdf(1, true, Some(XeProbe::Main(probe.into()))).expect("XeLaTeX clean paper");
             let len = u32::from_le_bytes(pair[..4].try_into().unwrap()) as usize;
