@@ -76,7 +76,12 @@ const crossing=String.raw`\documentclass[fontset=fandol]{ctexart}
 ).join('\n\n\\newpage\n\n')+'\n\\end{document}';
 const fullPage=DEFAULT_DOCUMENT_SOURCE.replace('\\end{document}',
   Array.from({length:22},(_,i)=>sentence+'$x+'+i+'$'+sentence).join('\n\n')+'\n\\end{document}');
-const {page,close}=await launchFolio({inspect:true,headless:true,trust:({source:s})=>[source,mixed,wrappers,crossing,fullPage].includes(s)});
+const margins=n=>String.raw`\documentclass[a4paper]{article}
+\usepackage[top=2cm,left=1cm,right=1cm,bottom=4cm]{geometry}
+\begin{document}
+`+Array.from({length:n},(_,i)=>'Baseline '+i+'.').join('\n\n')+'\n\\end{document}';
+const {page,close}=await launchFolio({inspect:true,headless:true,trust:({source:s})=>
+  [source,mixed,wrappers,crossing,fullPage,margins(53),margins(1)].includes(s)});
 const errors=[];
 page.on('pageerror',e=>errors.push(e.message));
 const current=()=>page.evaluate(()=>folio.model.source);
@@ -434,6 +439,31 @@ try{
   await ready();
   assert.equal(await page.evaluate(()=>folio.layout.pages),2);
   await hit('继续输入');
+  await page.evaluate(source=>folio.open({name:'margins.tex',source,assets:new Map()}),margins(53));
+  await page.evaluate(()=>folio.action('paper'));
+  await ready();
+  await press('Control+End');
+  await page.evaluate(()=>{
+    const {views}=folio.layout;
+    const v=views[0],footer=v.dl.other.find(g=>g[0]==='g');
+    const footerY=footer[5]*v.width/v.dl.page_width;
+    document.activeElement.addEventListener('paste',()=>queueMicrotask(()=>{
+      const {layout}=folio;
+      const rows=layout.lines.filter(l=>l.local&&l.page===1);
+      window.spill=[layout.views===views,rows.length>0,rows.every(l=>l.y+l.height<footerY),layout.lines.at(-1).page];
+    }),{once:true});
+  });
+  await paste(('\n\n'+'X'.repeat(42)).repeat(15));
+  assert.deepEqual(await page.evaluate(()=>spill),[true,true,true,2],'preserve native footer on asymmetric pages');
+  await page.evaluate(source=>folio.open({name:'tall.tex',source,assets:new Map()}),margins(1));
+  await page.evaluate(()=>folio.action('paper'));
+  await ready();
+  assert.ok(await page.evaluate(()=>{
+    const from=folio.model.source.indexOf('Baseline 0.')+'Baseline 0.'.length;
+    folio.cm.dispatch({changes:{from,insert:'\\raisebox{3cm}{Tall}\n\nNext'},selection:{anchor:from}});
+    const row=folio.layout.lines[0];
+    return folio.model.source.includes('Tall')&&row.y>=0&&(row.page??1)===1;
+  }),'a taller first box cannot reuse a baseline above the page');
 }finally{await close();}
 
 async function pageContinuation(){

@@ -17,7 +17,8 @@ export function paragraphMetrics(source,doc){
   if(preamble!==lastPreamble){
     const p=typesetProfile(preamble,undefined,'lualatex');
     const px=value=>parseFloat(value)*96/72||0;
-    lastProfile={indent:px(p.paragraphIndent),first:p.indentFirst,leading:px(p.lineHeight),parskipPx:p.parskipPx};
+    lastProfile={indent:px(p.paragraphIndent),first:p.indentFirst,leading:px(p.lineHeight),
+      parskipPx:p.parskipPx,page:p.pageLayout};
     lastPreamble=preamble;
   }
   return lastProfile;
@@ -186,10 +187,17 @@ export class Compositor{
       this.preamble=preamble;
     }
     const left=nativeMeasure?.x??this.left;
-    const width=nativeMeasure?.width??W-2*left,top=Math.min(110,left*.84);
+    const width=nativeMeasure?.width??W-2*left,top=nativeMeasure?.bodyTop??Math.min(110,left*.84);
+    const bottom=nativeMeasure?.bodyBottom??H-top;
     y=top;
-    const fit=h=>{
-      if(y+h>page*PITCH+H-top&&y>page*PITCH+top+.1)y=++page*PITCH+top;
+    const fit=(h,line)=>{
+      const remaining=page*PITCH+bottom-y;
+      if(h<=remaining||y<=page*PITCH+top+.1)return;
+      // The baseline skip includes leading below the last glyph. It need
+      // not fit below a verified TeX baseline at the bottom of the sheet.
+      if(line&&nativeMeasure?.bodyBottom!=null&&line.ascent<=remaining&&
+        line.row.cells.every(c=>line.ascent+(c.inkDepth!=null?c.inkDepth+(c.shift||0):c.height-c.ascent)<=remaining))return;
+      y=++page*PITCH+top;
     };
     const sizes=this.sizes,fontSize=sizes.normalsize*pxPerPt;
     const scale=nativeMeasure?.scale??1;
@@ -432,12 +440,12 @@ export class Compositor{
           }
           group??=compose(part,measure,size,block.type==='heading',indent,record);
           // Fit the first new row against the actual remaining space on
-          // the last TeX page. Subsequent pages use the usual draft inset.
+          // the last TeX page. Subsequent pages start at the body inset.
           if(!lines.length&&nativeMeasure?.firstBaseline!=null)
             y=nativeMeasure.firstBaseline-group[0].ascent;
           if(block.type==='heading')fit(group[0].height+fontSize*2);
           for(const [j,line] of group.entries()){
-            fit(line.height);
+            fit(line.height,line);
             if(!j&&isList)line.marker=listMarker(part);
             const shift=block.wrapper==='center'?.5:block.wrapper==='flushright'?1:0;
             place(line,block,left+inset+(j?0:indent)+Math.max(0,measure-line.width)*shift,y,measure);

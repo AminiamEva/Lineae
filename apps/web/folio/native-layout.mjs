@@ -563,7 +563,8 @@ export function blockDraft(base,m,compositor){
   if(!rest)return;
   if(prefix)rest.push(...prefix);
   const scale=view.scale*CSS_PER_SP;
-  let measure=measureAt(view,before[0]);
+  const measured=measureAt(view,before[0]);
+  let measure=measured;
   if(!measure){
     const line=view.dl.lines.filter(l=>l.w>0&&l.w*scale<=view.width).sort((a,b)=>b.w-a.w)[0];
     if(!line)return;
@@ -580,15 +581,22 @@ export function blockDraft(base,m,compositor){
   // Only the end of a verified single-column body can grow independently.
   // Keep the existing sheet (including its footer) and give the compositor
   // the real first baseline. Extra sheets have no native ink yet.
-  const extend=!tail&&sameProse&&page===base.views.length&&width>view.width/2&&
-    Math.abs(view.height-H)<.1&&before[0].part===before[0].block&&
+  const paper=profile.page,k=view.height/paper.paperHeight;
+  const extend=measured&&!tail&&sameProse&&page===base.views.length&&
+    paper.authoritative&&!paper.twocolumn&&!paper.twoside&&Math.abs(view.height-H)<.1&&
+    Math.abs(paper.paperWidth*k-view.width)<.1&&Math.abs(paper.textWidth*k-width)<.1&&
+    Math.abs(paper.leftMargin*k+view.left-x)<.1&&before[0].part===before[0].block&&
     !to.some(b=>b.wrapper||b.runs.some(r=>r.type==='raw'))&&
     !rest.some(l=>l.page===page&&l.y>=bottom);
-  const local=compositor.layout(source,{...doc,blocks:to},{...measure,indents,
-    firstBaseline:extend?origin-view.top:undefined});
+  const body=extend?{firstBaseline:origin-view.top,bodyTop:paper.topMargin*k,
+    bodyBottom:(paper.topMargin+paper.textHeight)*k}:null;
+  const local=compositor.layout(source,{...doc,blocks:to},{...measure,indents,...body});
   if(!local.lines.length||!extend&&local.pages!==1)return;
   const newLast=local.lines.at(-1);
   const dy=extend?view.top:sameProse?origin-local.lines[0].base:top-local.lines[0].y;
+  // A new tall first box can invalidate the baseline from the old row.
+  // Let the normal draft place it instead of drawing above the sheet.
+  if(local.lines[0].y+dy<view.top)return;
   const end=Math.max(top,...local.lines.filter(l=>l.y<H).map(l=>l.y+l.height+dy));
   // The draft rows include line leading. Compare baselines to avoid
   // moving every following object by that extra padding on a split.

@@ -1974,7 +1974,9 @@ settled result.
   references, citations, contents and footnotes. Format includes TeX logos
   and list markers. Unsupported custom structures retain their source.
 - Math field commands apply delimiters, breaks and exit in place. A simple
-  numbered equation's label stays outside the editable math body. Creating
+  numbered equation's label stays outside the editable math body. Appending
+  after a fraction preserves the original argument braces and whitespace
+  in both inline and display math. Creating
   align, align*, gather or multline opens Split at the new body in Source.
   See `tests/folio-reference-ribbon-browser.mjs` and `tests/folio-native-columns.mjs`.
 
@@ -1987,7 +1989,10 @@ old selection and changed lines together, including any displaced content.
 An unchanged neighbouring page keeps its ink.
 Adjacent draft paragraphs respect the document's paragraph skip. Typing
 past the final full single-column sheet can add provisional pages without
-losing the existing native sheets. TeX quote pairs and dashes retain the
+losing the existing native sheets. Honor the verified body margins on
+these pages and keep new text out of the footer. A taller first line must
+stay on the page even if it can no longer use the old baseline.
+TeX quote pairs and dashes retain the
 authored offsets when mapped to a single glyph. Backspace after such a
 sequence works before and after the native frame arrives.
 When typing in the final sheet of a paragraph spanning multiple pages,
