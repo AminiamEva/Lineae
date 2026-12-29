@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {launchFolio} from '../scripts/folio-native.mjs';
 import {source} from '../apps/web/folio/sample.mjs';
+import {DEFAULT_DOCUMENT_SOURCE} from '../apps/web/src/editor/default-document.mjs';
 
 const mixed=String.raw`\documentclass[fontset=fandol]{ctexart}
 \usepackage{graphicx}
@@ -73,7 +74,9 @@ const crossing=String.raw`\documentclass[fontset=fandol]{ctexart}
 `+Array.from({length:3},(_,i)=>'\\section{对照实验 '+(i+1)+'}\n\n'+
   ('本段检验字形 $f(x)=x^2$ 和间距。 '+sentence.repeat(2)+'\n\n').repeat(16)+'编写中'+(i+1)+'。'
 ).join('\n\n\\newpage\n\n')+'\n\\end{document}';
-const {page,close}=await launchFolio({inspect:true,headless:true,trust:({source:s})=>[source,mixed,wrappers,crossing].includes(s)});
+const fullPage=DEFAULT_DOCUMENT_SOURCE.replace('\\end{document}',
+  Array.from({length:22},(_,i)=>sentence+'$x+'+i+'$'+sentence).join('\n\n')+'\n\\end{document}');
+const {page,close}=await launchFolio({inspect:true,headless:true,trust:({source:s})=>[source,mixed,wrappers,crossing,fullPage].includes(s)});
 const errors=[];
 page.on('pageerror',e=>errors.push(e.message));
 const current=()=>page.evaluate(()=>folio.model.source);
@@ -413,6 +416,24 @@ try{
   });
   assert.equal(exposed,false,'a previous placement cannot authorize text inside a newly introduced conditional');
   await pageContinuation();
+  await page.evaluate(source=>folio.open({name:'append.tex',source,assets:new Map()}),fullPage);
+  await page.evaluate(()=>folio.action('paper'));
+  await ready();
+  await press('Control+End');
+  await page.evaluate(()=>{
+    const views=folio.layout.views;
+    window.addEventListener('keyup',()=>{
+      const {layout}=folio;
+      window.appendFrame=[views===layout.views,layout.pages,layout.lines.at(-1).page];
+    },{once:true});
+  });
+  await press('Enter');
+  assert.deepEqual(await page.evaluate(()=>appendFrame),[true,2,2],
+    'Enter after the last full line keeps TeX ink and starts a provisional sheet');
+  await page.keyboard.insertText('继续输入');
+  await ready();
+  assert.equal(await page.evaluate(()=>folio.layout.pages),2);
+  await hit('继续输入');
 }finally{await close();}
 
 async function pageContinuation(){

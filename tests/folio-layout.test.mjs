@@ -108,6 +108,24 @@ test('changing only one paragraph reshapes one paragraph, changing leading inval
   assert.ok(spaced.lines[0].height>doc.lines[0].height);
 });
 
+test('draft and native-measure prose share the TeX paragraph skip and page breaks',()=>{
+  const engine=new Compositor(metrics);
+  const body=Array.from({length:80},(_,i)=>'段落 '+i+' $x$。').join('\n\n');
+  for(const [setting,pt] of [['',0],['\\setlength{\\parskip}{6pt}',6]]){
+    const m=new Manuscript('\\documentclass{article}\n\\usepackage{ctex}\n'+setting+
+      '\n\\begin{document}\n'+body+'\n\\end{document}');
+    const draft=layout(m,engine);
+    const anchored=scale=>engine.layout(m.source,m.doc,{x:draft.left,width:draft.width,scale});
+    const native=anchored(1);
+    assert.equal(draft.pages,native.pages);
+    assert.deepEqual(draft.lines.map(l=>l.base),native.lines.map(l=>l.base));
+    for(const scale of [1,.8]){
+      const [a,b]=anchored(scale).lines;
+      assert.ok(Math.abs(b.y-a.y-a.height-pt*96/72.27*scale)<.0001);
+    }
+  }
+});
+
 test('draft reuses settled text lines only while their page, style and source owner are unchanged',()=>{
   const source=['First',...Array.from({length:72},(_,i)=>'Paragraph '+i+' 中英混排'),
     'a $x$ b','tail'].join('\n\n');

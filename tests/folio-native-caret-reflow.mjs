@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {launchFolio} from '../scripts/folio-native.mjs';
 import {source} from '../apps/web/folio/sample.mjs';
 
-// A draft takes more vertical space than the final two-page CJK layout.
+// The initial draft and the final CJK layout have different line breaks.
 const text='多次测量采用相同的初始条件。排除仪器预热期间的数据后，再比较不同校准曲线的稳定性。';
 const paragraphs=Array.from({length:21},(_,i)=>'第'+(i+1)+'组记录。'+text.slice(0,10)+'$x+'+(i+1)+'$'+text.slice(10)+text);
 const fixture=String.raw`\documentclass[a4paper]{article}
@@ -30,7 +30,9 @@ const longBody=Array.from({length:80},(_,i)=>{
   const math=i%3===0?'$\\frac12$':'$x+'+(i+1)+'$';
   return prose.slice(0,16)+math+prose.slice(16,i===79?55:undefined);
 });
-const longFixture=fixture.replace(paragraphs.join('\n\n'),longBody.join('\n\n'));
+// Use TeX's compact body font rather than relying on artificial paragraph
+// padding to force a disappearing sheet.
+const longFixture=fixture.replace(paragraphs.join('\n\n'),'\\footnotesize\n'+longBody.join('\n\n'));
 const {page,close}=await launchFolio({inspect:true,headless:true,trust:args=>[source,fixture,longFixture].includes(args.source)});
 const settled=()=>page.waitForFunction(()=>window.folio?.layout?.phase==='converged'&&
   folio.layout.revision===folio.model.revision,null,{timeout:45000});

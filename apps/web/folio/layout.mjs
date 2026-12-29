@@ -16,7 +16,7 @@ export function paragraphMetrics(source,doc){
   if(preamble!==lastPreamble){
     const p=typesetProfile(preamble,undefined,'lualatex');
     const px=value=>parseFloat(value)*96/72||0;
-    lastProfile={indent:px(p.paragraphIndent),first:p.indentFirst,leading:px(p.lineHeight)};
+    lastProfile={indent:px(p.paragraphIndent),first:p.indentFirst,leading:px(p.lineHeight),parskipPx:p.parskipPx};
     lastPreamble=preamble;
   }
   return lastProfile;
@@ -430,6 +430,10 @@ export class Compositor{
             record=draft.paragraphs[index]={text,indent,part,y,startPage:page,key:old?.key,rows:old?.rows};
           }
           group??=compose(part,measure,size,block.type==='heading',indent,record);
+          // Fit the first new row against the actual remaining space on
+          // the last TeX page. Subsequent pages use the usual draft inset.
+          if(!lines.length&&nativeMeasure?.firstBaseline!=null)
+            y=nativeMeasure.firstBaseline-group[0].ascent;
           if(block.type==='heading')fit(group[0].height+fontSize*2);
           for(const [j,line] of group.entries()){
             fit(line.height);
@@ -469,7 +473,10 @@ export class Compositor{
       }
       const first=lines[start];
       if(first)frames.push({block,y:first.y,bottom:y,x:left,width,first});
-      y+=block.type==='heading'?10:nativeMeasure&&block.type==='paragraph'?0:15;
+      const next=doc.blocks[index+1];
+      if(block.type==='paragraph'&&!block.wrapper&&next?.type==='paragraph'&&!next.wrapper)
+        y+=profile.parskipPx*scale;
+      else y+=block.type==='heading'?10:nativeMeasure&&block.type==='paragraph'?0:15;
     }
     this.cache=cache;
     this.draft=draft;
@@ -502,6 +509,7 @@ export function nativeHit(layout,x,y){
   const found=hit(layout,x,y);
   if(!layout.views||!found)return found;
   const {line}=found,view=layout.views[line.page-1];
+  if(!view&&line.local&&line.page>layout.views.length&&Math.floor(y/PITCH)===line.page-1)return found;
   // A neighbouring column can belong to a different project file and
   // therefore have no editable line in this layout.
   if(line.boxRight!=null&&x>Math.max(line.boxRight,line.x+line.width))return null;

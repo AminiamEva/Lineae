@@ -574,18 +574,27 @@ export function blockDraft(base,m,compositor){
   if(!append&&from[0].type==='paragraph'&&to[0].type==='paragraph'&&!to[0].wrapper&&
     source.slice(0,to[0].from)===base.source.slice(0,from[0].from))
     indents.set(to[0],before[0].x-x);
-  const local=compositor.layout(source,{...doc,blocks:to},{...measure,indents});
-  if(local.pages!==1||!local.lines.length)return;
-  const oldLast=before.at(-1),newLast=local.lines.at(-1);
+  const oldLast=before.at(-1);
   const sameProse=from.every(b=>b.type==='paragraph')&&to.every(b=>b.type==='paragraph');
-  const origin=append?oldLast.base+profile.leading*view.scale:before[0].base;
-  const dy=sameProse?origin-local.lines[0].base:top-local.lines[0].y;
-  const end=Math.max(...local.lines.map(l=>l.y+l.height+dy));
+  const origin=append?oldLast.base+(profile.leading+profile.parskipPx)*view.scale:before[0].base;
+  // Only the end of a verified single-column body can grow independently.
+  // Keep the existing sheet (including its footer) and give the compositor
+  // the real first baseline. Extra sheets have no native ink yet.
+  const extend=!tail&&sameProse&&page===base.views.length&&width>view.width/2&&
+    Math.abs(view.height-H)<.1&&before[0].part===before[0].block&&
+    !to.some(b=>b.wrapper||b.runs.some(r=>r.type==='raw'))&&
+    !rest.some(l=>l.page===page&&l.y>=bottom);
+  const local=compositor.layout(source,{...doc,blocks:to},{...measure,indents,
+    firstBaseline:extend?origin-view.top:undefined});
+  if(!local.lines.length||!extend&&local.pages!==1)return;
+  const newLast=local.lines.at(-1);
+  const dy=extend?view.top:sameProse?origin-local.lines[0].base:top-local.lines[0].y;
+  const end=Math.max(top,...local.lines.filter(l=>l.y<H).map(l=>l.y+l.height+dy));
   // The draft rows include line leading. Compare baselines to avoid
   // moving every following object by that extra padding on a split.
   const lower=rest.filter(l=>l.page===page&&l.y>=bottom);
-  let shift=Math.ceil(end-bottom);
-  if(sameProse){
+  let shift=extend?0:Math.ceil(end-bottom);
+  if(sameProse&&!extend){
     const intervals=before.slice(1).map((l,i)=>l.base-before[i].base);
     const even=intervals.length&&intervals.every(n=>Math.abs(n-intervals[0])<.05);
     const delta=even&&!append?(local.lines.length-before.length)*intervals[0]:newLast.base+dy-oldLast.base;
@@ -601,18 +610,19 @@ export function blockDraft(base,m,compositor){
   }
   const nativeEnd=Math.max(...view.dl.lines.map(l=>view.top+(l.y+l.d)*scale));
   const last=Math.max(end,nativeEnd+shift,...lower.map(l=>l.y+l.height+shift));
-  if(last>view.top+view.height-24)return;
+  if((extend?end:last)>view.top+view.height-24)return;
   for(const line of lower){
     line.y+=shift;line.base+=shift;
     line.cells=line.cells.map(c=>({...c,y:c.y+shift}));
   }
   for(const line of local.lines){
     const owner=line.block===continuation?next[first]:line.block;
-    rest.push({...line,block:owner,part:line.part===continuation?owner:line.part,page,
+    rest.push({...line,block:owner,part:line.part===continuation?owner:line.part,page:page+Math.floor(line.y/PITCH),
       y:line.y+dy,base:line.base+dy,local:true,stops:line.stops,
       cells:line.cells.map(c=>({...c,y:c.y+dy,local:true}))});
   }
   const result=assemble(source,doc,rest.sort((a,b)=>a.from-b.from),base.views,'draft',revision,local.fontSize);
+  result.pages+=local.pages-1;
   result.band={page,top,bottom,end,shift};
   retainTargets(result,base,top,append?old[first-1].to:from[0].from);
   result.left=x;result.width=width;
