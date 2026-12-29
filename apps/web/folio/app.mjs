@@ -19,7 +19,7 @@ import {createFocus,wordRangesAt} from './focus.mjs';
 import {declarations} from './declarations.mjs';
 
 import {autoList,changeLevel} from './lists.mjs';
-import {referenceAt} from './parse.mjs';
+import {projectProfile,referenceAt} from './parse.mjs';
 import {markOpen,clearStyle,withPackages,paragraphStyle,horizontalRule} from './prose.mjs';
 import {createFind} from './find.mjs';
 import {insertDialog,isVerbatim} from './insert-dialog.mjs';
@@ -365,7 +365,7 @@ function load(data){
   sourceOnly=false;project=data;freshInline=null;wordArmed=false;
   metrics.clear();math=false;active=null;pending=[];marks=false;
   $('name').value=project.name;
-  m=new Manuscript(project.source);
+  m=new Manuscript(project.source,undefined,project.entry&&projectProfile(project.entry.source));
   connect();
   const para=m.doc.blocks.find(b=>b.type==='paragraph');
   if(para)m.selection=caret(para.bodyFrom);
@@ -500,7 +500,7 @@ function openCommands(){
   const actions={textsc:'smallcaps',texttt:'mono',sout:'strike',hrule:'rule',quote:'quote',href:'link',verbatim:'codeBlock',textbf:'bold',textit:'italic',underline:'underline',section:'section',
     subsection:'subsection',subsubsection:'subsubsection',itemize:'itemize',enumerate:'enumerate',
     tabular:'table',includegraphics:'image',equation:'numbered',displaymath:'display',math:'inline'};
-  const {macros}=declarations((project.entry?.source??m.source.slice(0,m.doc.from)).split('\\begin{document}')[0]);
+  const {macros}=!m.doc.from&&m.doc.inherited||declarations(m.source.slice(0,m.doc.from).split('\\begin{document}')[0]);
   const revision=m.revision;
   formulas.openPalette({
     rect:()=>input.getBoundingClientRect(),macros,extra:[...Object.keys(actions),...proseCommands],
@@ -640,7 +640,7 @@ function settings(){
     input.oninput=()=>{
       draft[id]=+input.value;
       out.textContent=format(+input.value);
-      const alt=new Manuscript(projectState.source),op=draftEdit();
+      const alt=new Manuscript(projectState.source,undefined,m.doc.inherited),op=draftEdit();
       alt.apply(op.edits,op.next);
       formulas.begin(alt.source,alt.change);
       const preview=compose(alt);
@@ -1150,7 +1150,7 @@ $('grip').onpointerdown=e=>{
     drop.style.cssText='display:block;left:'+frame.x+'px;width:'+frame.width+'px;top:'+(dest<=index?frame.y-6:frame.bottom)+'px';
   },()=>{
     drop.style.display='none';
-    const edits=moveBlock(m.source,m.doc.blocks,index,dest);
+    const edits=moveBlock(m.source,m.doc.blocks,index,dest,m.doc.inherited);
     if(edits){
       const change=edits.reduce((d,e)=>e.from<m.doc.blocks[dest].from?d+e.insert.length-e.to+e.from:d,0);
       const start=m.doc.blocks[dest].from;
@@ -1173,7 +1173,7 @@ $('handle').onpointerdown=e=>{
     const edit=op.edits[0];
     const preview=saved.slice(0,edit.from)+edit.insert+saved.slice(edit.to);
     last=op;
-    const alt=new Manuscript(preview);
+    const alt=new Manuscript(preview,undefined,m.doc.inherited);
     formulas.begin(preview);layout=compose(alt);
     active=layout.objects.find(c=>c.from===from)?.atom;
     pages.paint({layout,source:preview,selection:caret(from),active,affinity,marks});

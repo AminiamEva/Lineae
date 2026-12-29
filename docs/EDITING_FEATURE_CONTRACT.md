@@ -1898,6 +1898,26 @@ not disable typing elsewhere in the document.
 - Double-click a mapped simple reference or press Enter on it to edit
   its key. Printed digits are never writable as prose. Complex keys and
   ambiguous placements require Source.
+- In a project, compile the configured entry with the current chapter's
+  unsaved text. Resolve declarations and graphics paths from that entry.
+  Bind paper edits only to spans for the active path and revision, even
+  when two chapters have the same basename and contents. Unplaced files
+  remain accessible in Source.
+- Inside a placed environment, edit verified literal paragraphs, including
+  nested prose and inline math, without changing the surrounding delimiters,
+  arguments or generated labels. Enter splits the paragraph, undo restores
+  the original bytes and Ctrl+J leaves the environment. A captured or
+  repeated body without unique positions stays protected. A click in
+  another column must not move the caret to the active column's line end.
+- Edit the text of supported font groups and package labels in place.
+  Clearing styling must preserve link destinations. A picture dropped
+  outside an editable target or completed after the selection moves must
+  not write at the old selection.
+- Paste a rectangular plain-text TSV selection into a supported table to
+  fill cells starting at the active cell. Grow rows and columns as needed.
+  Preserve empty fields, escape TeX text and undo the paste in one step.
+  Reject a ragged rectangle or an unsafe overwrite as a whole. Plain text
+  without tabs retains its ordinary paste behavior.
 - For sustained input, run `node tests/folio-desktop-browser.mjs --native --long`.
   Enter 10,000 characters individually with 100 inline formulas, check
   each paragraph against Source and exercise history, save and native
