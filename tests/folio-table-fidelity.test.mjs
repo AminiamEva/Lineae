@@ -166,3 +166,42 @@ test('literal leading asterisks survive paste and removing their preceding colum
     assert.equal(m.doc.blocks[0].rows[1][0].runs.map(r=>r.text).join(''),'*D');
   }
 });
+
+test('a star typed at the first cell or exposed by deletion remains literal',()=>{
+  for(const prefix of ['A&B\\\\','A&B\\\\ % note\r\n ','A&B\\tabularnewline ']){
+    for(const deleting of [false,true]){
+      const m=setup(grid(prefix+(deleting?'X*':'')+'C&D'),1);
+      const part=m.doc.blocks[0].rows[1][0],from=part.bodyFrom;
+      const layout={lines:[{part,cells:[{from,to:from+1,text:'X'}]}]};
+      if(deleting)m.selection={anchor:from,head:from+1};
+      const edited=apply(m,textChange(m,layout,deleting?'':'*'));
+      assert.equal(m.source,grid(prefix+'{*}C&D'));
+      assert.equal(edited.runs.map(r=>r.text).join(''),'*C');
+      assert.equal(m.selection.head,from+(deleting?0:3));
+    }
+  }
+  const m=setup(grid('A&B\\\\C&D'),1,1);
+  apply(m,textChange(m,null,'*'));
+  assert.equal(m.source,grid('A&B\\\\C&*D'));
+});
+
+test('unwrapping a multiline cell preserves both retained and newly exposed stars',()=>{
+  for(const retain of [true,false]){
+    const m=setup(grid('A&B\\\\C&D'),1);
+    const body=retain?'*First\nNext':'First\n*Next';
+    apply(m,pasteCells(m,null,'"'+body+'"\tZ'));
+    const part=m.doc.blocks[0].rows[1][0],br=part.runs.find(r=>r.text==='\n');
+    m.selection={anchor:retain?br.from:part.bodyFrom,head:br.to};
+    apply(m,textChange(m,{lines:[{part,cells:part.runs}]},''));
+    assert.equal(m.source,grid('A&B\\\\{*}'+(retain?'First':'')+'Next&Z'));
+  }
+});
+
+test('removing a compact rule before a literal star keeps that star visible',()=>{
+  for(const action of ['hline','none']){
+    const m=setup(grid('A\\\\\\hline*B','l'));
+    apply(m,action==='none'?tableBorders(m,'none'):tableAction(m,'hline'));
+    assert.equal(m.source,grid('A\\\\{*}B','l'));
+    assert.equal(m.doc.blocks[0].rows[1][0].runs.map(r=>r.text).join(''),'*B');
+  }
+});

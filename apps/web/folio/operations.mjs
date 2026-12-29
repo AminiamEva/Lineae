@@ -58,12 +58,13 @@ export function keepJoins(s,part,op){
 
 // TeX also skips whitespace and comments before looking for an optional
 // argument. Keep all of that trivia and put the caret before the bracket.
-function guardSuffix(op,s,from,end,hard=false){
+function guardSuffix(op,s,from,end,hard=false,cell=false){
   const at=skipTrivia(s,from);
-  if(at<end&&(s[at]==='['||hard&&s[at]==='*')){
+  if(at<end&&(s[at]==='['||(hard||cell)&&s[at]==='*')){
     const shift=op.edits.reduce((sum,e)=>sum+e.insert.length-(e.to-e.from),0);
     // A zero extra skip terminates the break command before a literal '*'.
-    const guard=s[at]==='['?{from:at,to:at+1,insert:literalBracket}:{from,to:from,insert:'[0pt]'};
+    const guard=s[at]==='*'&&hard?{from,to:from,insert:'[0pt]'}:
+      {from:at,to:at+1,insert:s[at]==='['?literalBracket:'{*}'};
     op.edits.push(guard);
     op.next=caret(at+shift+(guard.from===guard.to?guard.insert.length:0));
   }
@@ -101,6 +102,8 @@ function replaceCells(m,block,part,cells,a,b,insert){
   }
   if(!edits.length)return;
   const first=edits[0];
+  const unwrap=part.stacked&&part.runs.every(r=>r.text!=='\n'||a<=r.from&&r.to<=b);
+  if(unwrap&&insert.startsWith('*')&&rowStart(block,part,first.from))insert='{*}'+insert.slice(1);
   if(!insert&&part.type==='paragraph'&&!part.argument&&a<=cells[0].from&&b>=cells.at(-1).to)insert=empty;
   first.insert=(insert?itemSpace(m.source,block,part,first.from):'')+insert;
   for(const edit of edits){
@@ -126,16 +129,18 @@ function replaceCells(m,block,part,cells,a,b,insert){
   if(part.type==='paragraph'&&(newParagraph||!first.insert&&first.from===part.bodyFrom))
     leadingBreak(op,m.source,suffix,part.bodyTo);
   if(!first.insert&&optionalBoundary(m.source,block,part,first.from))
-    guardSuffix(op,m.source,suffix,part.bodyTo,afterBreak(m.source,part,first.from));
-  if(part.stacked&&part.runs.every(r=>r.text!=='\n'||a<=r.from&&r.to<=b)){
+    guardSuffix(op,m.source,suffix,part.bodyTo,afterBreak(m.source,part,first.from),
+      (!part.stacked||unwrap)&&rowStart(block,part,first.from));
+  if(unwrap){
     // Unwrapping exposes the first character to the preceding rule or
     // row break. Guard the old prefix too, even when editing further in.
     const kept=first.from>part.bodyFrom;
     const next=kept?m.source[part.bodyFrom]:first.insert||m.source[first.to];
-    const bracket=kept&&next==='[';
-    const prefix=bracket?literalBracket:controlPrefix(m.source,part,part.stackFrom,next);
+    const literal=kept&&next==='['?literalBracket:
+      kept&&next==='*'&&rowStart(block,part,part.bodyFrom)?'{*}':'';
+    const prefix=literal||controlPrefix(m.source,part,part.stackFrom,next);
     if(prefix===undefined)return;
-    const to=part.bodyFrom+Number(bracket);
+    const to=part.bodyFrom+Number(!!literal);
     op.edits.push({from:part.stackFrom,to,insert:prefix},{from:part.bodyTo,to:part.stackTo});
     op.next=caret(op.next.head+prefix.length-(to-part.stackFrom));
   }
@@ -150,6 +155,10 @@ function pastedParagraphs(value,eol,left=false,right=false,wrapper){
   const gap=eol.repeat(2);
   const separator=wrapper?eol+'\\end{'+wrapper+'}'+gap+'\\begin{'+wrapper+'}'+eol:gap;
   return parts.map((part,i)=>part||(!i&&left||i===parts.length-1&&right?'':empty)).join(separator);
+}
+
+function rowStart(block,part,at){
+  return block.type==='table'&&at===part.bodyFrom&&block.rows.some((row,i)=>i&&row[0]===part);
 }
 
 export function textChange(m,layout,text,marks=[]){
@@ -183,6 +192,7 @@ export function textChange(m,layout,text,marks=[]){
   if(!scopesAt(last.part,b))return;
   if(insert.startsWith('[')&&optionalBoundary(s,block,part,a))
     insert=literalBracket+insert.slice(1);
+  if(insert.startsWith('*')&&!part.stacked&&rowStart(block,part,a))insert='{*}'+insert.slice(1);
   if(insert.includes(' '))insert=encodeSpaces(insert,
     s.slice(part.bodyFrom,beforeJoin(s,part,a)??a),
     s.slice(afterJoin(s,last.part,b)??b,last.part.bodyTo));
