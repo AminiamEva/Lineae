@@ -172,8 +172,18 @@ function editedBody(host,entry,current=normalized(entry.field)){
   const patch=tokenPatch(latex,initial,current,entry.cut);
   entry.cut=null;
   if(fits(patch))return accept(patch);
-  const fallback=containedMathEdit(latex,initial,current,{inline:!node.display})?.latex;
-  if(patch!==fallback&&fits(fallback))return accept(fallback);
+  const edit=containedMathEdit(latex,initial,current,{inline:!node.display});
+  if(edit&&patch!==edit.latex&&fits(edit.latex))return accept(edit.latex);
+  // MathLive can drop argument braces (\frac{1}{2} → \frac12), so an
+  // append maps just inside the last argument. Cross only closing braces
+  // and whitespace, never a hidden annotation or another TeX token.
+  if(edit&&initial&&current.startsWith(initial)&&edit.from===edit.to){
+    const end=latex.trimEnd().length;
+    if(/^(?:\}\s*)+$/.test(latex.slice(edit.to,end))){
+      const appended=latex.slice(0,end)+edit.insert+latex.slice(end);
+      if(fits(appended))return accept(appended);
+    }
+  }
   // Never replace an unverified source spelling with a normalized rendering.
   if(comments||latex.trim()!==initial||/\\(?:tag|label|notag|nonumber)\b/.test(latex))return null;
   const at=latex.indexOf(initial);
