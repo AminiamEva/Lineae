@@ -52,7 +52,7 @@ function symbols(source) {
   return result;
 }
 
-function collectProjectSymbols(files, currentPath, currentSource, local) {
+function collectProjectSymbols(files, currentPath, currentSource, local, scope) {
   const labels = new Map();
   const citations = new Set();
   let incomplete = false;
@@ -67,7 +67,7 @@ function collectProjectSymbols(files, currentPath, currentSource, local) {
     }
     if (file.kind !== 'tex' && !/\.tex$/i.test(file.path)) continue;
     const text = file.path === currentPath ? currentSource : file.draft ?? file.saved ?? '';
-    if (!text) continue;
+    if (!text || (scope && !scope.has(file.path))) continue;
     const items=file.path===currentPath?local:symbols(text);
     for (const {key, from, to} of items.label) {
       const list = labels.get(key) ?? [];
@@ -89,10 +89,12 @@ function caseIndex(files) {
   return index;
 }
 
-export function projectDiagnostics(source, {path = 'main.tex', files = null} = {}) {
+export function projectDiagnostics(source, {path = 'main.tex', mainPath, files = null} = {}) {
   if (!files?.size) return [];
   const diagnostics = [];
-  const scan = scanDependencies(source);
+  const main=mainPath && mainPath!==path ? files.get(mainPath) : null;
+  const root=main && scanDependencies(main.draft??main.saved??'',{bareInputs:true});
+  const scan=scanDependencies(source,{parent:root,bareInputs:true});
   const resolved = resolveMetadata(files, new Map([[path, scan]]));
   let folded;
   for (const dependency of resolved) {
@@ -101,7 +103,7 @@ export function projectDiagnostics(source, {path = 'main.tex', files = null} = {
     folded??=caseIndex(files);
     const cased=literalBinding(folded,path.toLowerCase(),{
       path:expected.toLowerCase(),command:dependency.command,
-    }).target?.path;
+    },{graphicspath:scan.graphicspath?.map(dir=>dir.toLowerCase())}).target?.path;
     diagnostics.push(diagnostic(
       dependency.from, dependency.to, cased ? 'warning' : 'error',
       cased ? 'resource-case' : 'missing-resource',
@@ -113,7 +115,8 @@ export function projectDiagnostics(source, {path = 'main.tex', files = null} = {
   }
 
   const local=symbols(source);
-  const {labels, citations, incomplete} = collectProjectSymbols(files, path, source, local);
+  const {scope,cycles}=includeGraph(files,path,scan,mainPath,root);
+  const {labels, citations, incomplete} = collectProjectSymbols(files, path, source, local, scope);
   const localLabels = new Map();
   for (const {key, from, to} of local.label) {
     if (localLabels.has(key)) continue;
@@ -136,7 +139,7 @@ export function projectDiagnostics(source, {path = 'main.tex', files = null} = {
         'No matching bibliography entry was found in the project.', '工程中没有对应的文献条目。'));
     }
   }
-  for (const edge of circularIncludes(files,path,scan)) {
+  for (const edge of cycles) {
     diagnostics.push(diagnostic(edge.from, edge.to, 'error', 'circular-include',
       'Circular include of ' + edge.path, '循环引用 ' + edge.path,
       'This input chain eventually includes the current file again.',
@@ -145,18 +148,22 @@ export function projectDiagnostics(source, {path = 'main.tex', files = null} = {
   return diagnostics;
 }
 
-function circularIncludes(files,currentPath,currentScan) {
-  const include=dep=>dep.status==='literal' && (dep.command==='input'||dep.command==='include');
-  if(!currentScan.dependencies.some(include))return [];
-  const incoming=new Map(),local=[];
+function includeGraph(files,currentPath,currentScan,mainPath,root) {
+  const include=dep=>dep.status==='literal' && ['input','include','subfile'].includes(dep.command);
+  const incoming=new Map(),outgoing=new Map(),local=[];
+  const documents=new Set();
   for(const file of files.values()){
     if(file.missing || (file.kind!=='tex' && !/\.tex$/i.test(file.path)))continue;
-    const scan=file.path===currentPath ? currentScan : scanDependencies(file.draft ?? file.saved ?? '');
+    const scan=file.path===currentPath ? currentScan : file.path===mainPath && root ? root :
+      scanDependencies(file.draft ?? file.saved ?? '',{parent:root??currentScan,bareInputs:true});
+    if(scan.document)documents.add(file.path);
     for(const dep of scan.dependencies){
       if(!include(dep))continue;
       const target=literalBinding(files,file.path,dep).target?.path;
       if(!target)continue;
       if(file.path===currentPath)local.push({...dep,target});
+      if(!outgoing.has(file.path))outgoing.set(file.path,[]);
+      outgoing.get(file.path).push(target);
       if(!incoming.has(target))incoming.set(target,[]);
       incoming.get(target).push(file.path);
     }
@@ -166,5 +173,12 @@ function circularIncludes(files,currentPath,currentScan) {
   const reachesCurrent=new Set([currentPath]);
   for(const target of reachesCurrent)
     for(const owner of incoming.get(target)??[])reachesCurrent.add(owner);
-  return local.filter(edge=>reachesCurrent.has(edge.target));
+  // Prefer the selected main file when editing one of its included files.
+  // Loose fragments without an identifiable root retain project-wide lookup.
+  const owner=reachesCurrent.has(mainPath)?mainPath:currentScan.document?currentPath:
+    [...documents].find(path=>reachesCurrent.has(path));
+  const scope=owner?new Set([owner]):null;
+  if(scope)for(const file of scope)
+    for(const target of outgoing.get(file)??[])scope.add(target);
+  return {scope,cycles:local.filter(edge=>reachesCurrent.has(edge.target))};
 }

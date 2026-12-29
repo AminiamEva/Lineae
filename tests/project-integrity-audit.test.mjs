@@ -158,3 +158,21 @@ test('A23 invalid UTF-16 cannot silently save as different UTF-8 text',async()=>
   await project.save(main.id);
   assert.equal(new TextDecoder().decode(disk.get('main.tex')),'x😀');
 });
+
+test('rename follows the declared graphics directories and rechecks shadowing',async()=>{
+  const source='\\graphicspath{{img/}}\\includegraphics{plot.png}';
+  const {project,main}=await projectWith({'main.tex':source,'img/plot.png':'','other.png':''});
+  project.directories.push('img');
+  await project.move('img/plot.png','img/other.png');
+  project.rewriteMovedReferences();
+  assert.equal(main.draft,source.replace('plot.png','img/other.png'));
+});
+test('rename preserves a subfile argument only when its provider is active',async()=>{
+  for(const preamble of ['\\usepackage{graphicx,subfiles}','% \\usepackage{subfiles}']){
+    const source=preamble+'\n\\subfile{part}';
+    const {project,main}=await projectWith({'main.tex':source,'part.tex':'abc'});
+    await project.move('part.tex','chapter.tex');
+    project.rewriteMovedReferences();
+    assert.equal(main.draft,preamble.startsWith('%')?source:source.replace('part','chapter'));
+  }
+});

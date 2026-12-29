@@ -101,3 +101,19 @@ test('the complete source checker handles circular inputs and still resolves ord
   files.get('part.tex').draft='\\usepackage{unknownpkg}';
   assert.deepEqual(check(),[]);
 });
+
+test('only the active document and its transitive inputs supply labels',()=>{
+  const sources={
+    'main.tex':'\\documentclass{article}\\input{one}\\label{same}\\ref{foreign}\\ref{shared}',
+    'one.tex':'\\input two.tex\n\\ref{same}\\ref{foreign}',
+    'two.tex':'\\label{shared}',
+    'other.tex':'\\documentclass{article}\\label{same}\\label{foreign}',
+  };
+  const files=new Map(Object.entries(sources).map(([path,draft])=>[path,{path,draft,kind:'tex'}]));
+  for(const path of ['main.tex','one.tex']){
+    const source=sources[path];
+    assert.deepEqual(projectDiagnostics(source,{path,files,mainPath:'main.tex'}).map(d=>
+      [d.code,source.slice(d.from,d.to)]),[['undefined-reference','foreign']]);
+  }
+  assert.deepEqual(projectDiagnostics(sources['other.tex'],{path:'other.tex',files,mainPath:'main.tex'}),[]);
+});

@@ -100,8 +100,11 @@ export async function nativeAttachedSnapshot(source,attachments,{filename='main.
     if(engine==='xelatex')for(const path of attachedPackagePaths(text,ownerPath,known))pending.push({path});
     // epsfig and two-option graphics use the same driver as ordinary images.
     if(graphics)for(const reference of literalGraphicsReferences(text))pictures.add(reference.path);
+    // Retain the main driver and extension order when a fragment overrides the graphics path.
+    const config=graphics && ownerPath!==mainFile && /\\(?:graphicspath|DeclareGraphicsExtensions|DeclareGraphicsRule)\b/.test(text)
+      ? graphicsReferenceConfiguration(source,{engine,ownerPath:mainFile,fragment:text}) : graphics;
     for(const picture of pictures){
-      const resolution=resolveGraphicsReference(picture,{ownerPath:mainFile,config:graphics,assets:known});
+      const resolution=resolveGraphicsReference(picture,{ownerPath:mainFile,config,assets:known});
       if(resolution.status==='resolved' && (graphics || /\.[^/]+$/.test(picture) ||
           graphicSuffixes.has(resolution.extension)))pending.push({command:'includegraphics',path:resolution.path});
       else if(/\.[^/]+$/.test(picture))pending.push({command:'includegraphics',path:picture});
@@ -136,7 +139,7 @@ export async function nativeAttachedSnapshot(source,attachments,{filename='main.
       if(portable.has(key))throw new TypeError('Duplicate attached snapshot path');
       used.add(path);portable.add(key);
       if(files.length>=limits.maxFiles-1)throw new RangeError('Too many attached snapshot files');
-      const tex=/\.(?:tex|(?:pdf|eps|ps)_tex)$/i.test(path);
+      const tex=/\.(?:tex|sty|cls|(?:pdf|eps|ps)_tex)$/i.test(path);
       if(file.size>(tex?limits.maxSourceBytes:limits.maxFileBytes))
         throw new RangeError('Attached file exceeds snapshot limit: '+path);
       total+=file.size;

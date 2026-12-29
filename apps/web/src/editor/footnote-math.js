@@ -1,4 +1,4 @@
-import {footnoteDisplayText,footnoteParts} from '../../latex/inline.mjs';
+import {footnoteDisplaySource,footnoteDisplayText,footnoteParts} from '../../latex/inline.mjs';
 
 const mathNamespace='http://www.w3.org/1998/Math/MathML';
 
@@ -33,7 +33,7 @@ export function layoutFootnoteMath(entries,page,fontSize,baseline,zoom) {
   let prefix='\ufffc';
   while(entries.some(entry=>entry.text.includes(prefix)))prefix+='\ufffc';
   for(const entry of entries){
-    entry.text=footnoteParts(entry.text).map(part=>{
+    entry.text=footnoteParts(footnoteDisplaySource(entry.text)).map(part=>{
       if(part.text!=null)return footnoteDisplayText(part.text);
       const math=footnoteFormula(part);
       if(!math)return part.source;

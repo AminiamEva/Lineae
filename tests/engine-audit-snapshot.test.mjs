@@ -97,3 +97,21 @@ test('D24 a literal package comment continues across indentation',()=>{
   const source='\\usepackage{xe% continue\r\n   CJK}';
   assert.equal(resolveEngine({source}).resolvedEngine,'xelatex');
 });
+
+test('bare input and local graphics declarations select the child image in both engines',async()=>{
+  for(const engine of ['xelatex','lualatex']){
+    const files=await snapshot('\\input part.tex % note\n\\input \\dynamic\n',{
+      'part.tex':'\\graphicspath{{local/}}\\includegraphics{plot.png}',
+      'local/plot.png':'wanted','figures/plot.png':'other',
+    },engine);
+    assert.deepEqual(files,['local/plot.png','part.tex']);
+  }
+});
+test('XeLaTeX follows attached class and style chains once, stopping at endinput',async()=>{
+  const source=doc('').replace('{article}','{custom}');
+  const data=entries({'custom.cls':'\\LoadClass{base}\\RequirePackage{deps}',
+    'base.cls':'\\LoadClass{article}','deps.sty':'\\RequirePackage{helper}',
+    'helper.sty':'\\RequirePackage{deps}\\endinput\n\\RequirePackage{unused}','unused.sty':''});
+  const {files}=await nativeAttachedSnapshot(source,data,{engine:'xelatex'});
+  assert.deepEqual(files.map(f=>f.path),['base.cls','custom.cls','deps.sty','helper.sty']);
+});

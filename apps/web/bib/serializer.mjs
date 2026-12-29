@@ -133,6 +133,10 @@ function patchEntry(entry, document, eol) {
       text += raw.slice(cursor, old.value.start);
       text += field.dirty ? formatValue(field.value, entry, field.name) : raw.slice(old.value.start, old.value.end);
       text += raw.slice(old.value.end, old.end);
+    } else {
+      // The separator belongs to the removed field, the comments do not.
+      const gap = raw.slice(cursor, old.start);
+      if (gap.includes('%')) text += gap.replace(/%[^\r\n]*|,/g, token => token === ',' ? '' : token);
     }
     cursor = old.end;
   }

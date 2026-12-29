@@ -1,3 +1,4 @@
+import {footnoteDisplayText} from '../../latex/inline.mjs';
 import {layoutFootnoteMath} from './footnote-math.js';
 import {compiledLayoutKey,installCompiledLayout} from './compiled-layout.js';
 import {layoutScale,lineBoxAscent} from '../typesetting/layout-geometry.js';
@@ -1013,7 +1014,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           noBreak:row.hasAttribute('data-longtable-keep-next'),
           breakRule:breakRules.get(row.rowIndex),
           ...(xtab?.minipage&&{notes:[...row.querySelectorAll('.footnote-node[data-footnote]')].map(element=>
-            ({element,text:element.dataset.footnote}))}),
+            ({element,text:footnoteDisplayText(element.dataset.footnote)}))}),
         };
       }),
       headerHeight: table.hasAttribute('data-longtable') ? 0 : rowRect(table.rows[0]).height / zoom,

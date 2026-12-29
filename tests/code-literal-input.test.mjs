@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {parse} from 'yaml';
 import {test} from 'node:test';
 import {codeEdit} from '../apps/web/src/editor/code-editing.js';
 
@@ -36,7 +37,8 @@ test('only actual headers indent, including Enter over a selection',()=>{
 test('YAML mapping keys indent, but text inside multiline scalars does not',()=>{
   const enter=text=>codeEdit(text,text.length,text.length,'Enter','yaml').insert;
   assert.equal(enter('name: demo\nitems:'),'\n  ');
-  assert.equal(enter('items:\n  - "first key": # note'),'\n    ');
+  assert.equal(enter('items:\n  - "first key": # note'),'\n      ');
+  assert.deepEqual(parse('- a:'+enter('- a:')+'b: x'),[{a:{b:'x'}}]);
   assert.equal(enter('desc: |'),'\n  ');
   for(const header of ['|','>-','"first line',"'first line"]){
     assert.equal(enter('desc: '+header+'\n  items:'),'\n  ');

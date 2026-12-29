@@ -73,6 +73,10 @@ const captionOf = () => document.querySelector('.ProseMirror').editor.getJSON()
       .editor.getJSON().content.find(node => node.type === 'documentImage')?.attrs.caption ?? ''));
     assert.equal(await page.evaluate(captionOf), 'A distinctive replacedneedle here.',
       'replace rewrites the caption attribute');
+    await find.locator('.document-find-row input').fill('50%');
+    await find.locator('[data-action=replace-all]').click();
+    assert.equal(await page.evaluate(captionOf),'A distinctive replaced50\\% here.');
+    assert.match(await page.locator('.ProseMirror').innerText(),/Alpha 50% text/);
     assert.deepEqual(errors, []);
     console.log('PASS caption text is searchable, navigable and replaceable');
   } finally {
