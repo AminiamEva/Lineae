@@ -69,6 +69,7 @@ try{
           events=structuredClone(current.layouts);
           for(const entry of events){
             entry.versions.source_revision=revision;
+            if(mode==='intermediate'&&current===first)entry.convergence={state:'Converging'};
             if(mode==='missing')entry.pages_changed=entry.pages_changed.filter(p=>p.page===1);
             if(mode==='mismatch'||mode==='lost'&&current===second)
               for(const p of entry.pages_changed)p.dl.page_width+=65536;
@@ -109,6 +110,7 @@ try{
     await page.waitForFunction(()=>document.querySelector('iframe').contentWindow.folio);
     const frame=page.frames().find(f=>f.url().endsWith('index.html?inspect'));
     await frame.waitForFunction(()=>folio.layout.pdfBacked||/error|empty object/i.test(document.getElementById('typesetter').textContent));
+    await frame.waitForFunction(()=>folio.layout.views?.every(v=>v.ready));
     const result=await frame.evaluate(()=>{
       const {layout}=folio;
       const ink=layout.views?.map(view=>{
@@ -127,7 +129,7 @@ try{
       return {ink,phase:layout.phase,lines:layout.lines.length,targets:layout.targets?.length,
         objects:layout.objects.length,areas:layout.areas.length,reason:document.getElementById('typesetter').title};
     });
-    assert.equal(result.phase,'converged',result.reason);
+    assert.equal(result.phase,mode==='intermediate'?'intermediate':'converged',result.reason);
     assert.equal(result.ink.length,2);
     assert.ok(result.ink.every(page=>page.dark>0),JSON.stringify(result));
     assert.ok(result.ink[0].red>0&&result.ink[1].red===0,JSON.stringify(result));
@@ -163,6 +165,12 @@ try{
   await frame.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   assert.equal(await frame.evaluate(()=>folio.layout.revision),2);
   assert.equal(await frame.evaluate(()=>folio.layout.source),source);
+  const {frame:early}=await open('intermediate');
+  assert.equal(await early.locator('#pdf').isDisabled(),true);
+  await page.mouse.click(...point);
+  await page.keyboard.insertText('X');
+  await early.waitForFunction(()=>folio.layout.phase==='converged'&&folio.layout.revision===1);
+  assert.equal(await page.evaluate(()=>saved),edited);
   const {frame:multi}=await open('registered',true);
   const other=await multi.evaluate(pos=>{
     const cell=folio.layout.lines.flatMap(l=>l.cells).find(c=>c.from===pos);

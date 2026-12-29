@@ -629,6 +629,13 @@ impl Messages {
                     }
                 }
             }
+            "PagePreview" => {
+                if let Some(pages) = message.get("pages_changed").and_then(Value::as_array) {
+                    for page in pages {
+                        self.register_dl(&page["dl"])?;
+                    }
+                }
+            }
             "ParagraphUpdate" => self.register_dl(&message["dl"])?,
             "PdfExported" => {
                 let job = integer(&message, "job_id")?;
@@ -1046,6 +1053,7 @@ impl Session {
         // rtex 0.0.8's background picture cache clips its imported PDF at
         // the TeX box. A stroke or shadow may extend beyond that box. Draw
         // the original vectors on the registered page, keeping its edit map.
+        command.env("LINEAE_PAGE_PREVIEW", "1");
         command.args(["serve", "--no-picture-cache", "--project"]).arg(&self.root)
             .arg(format!("--main={main_file}")).arg("--build").arg(self.build_dir())
             .args(["--eligibility", "allowlist", "--compile-timeout-ms", "30000", "--pass-timeout-ms", "60000"])

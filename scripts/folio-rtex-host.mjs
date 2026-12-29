@@ -121,7 +121,7 @@ export async function startRtex({source,files=[],mainFile='main.tex',cwd=tmpdir(
   checkSource(source);
   relative(mainFile);
   const {exe,bin,texdir}=rtexRuntime();
-  const env={...process.env,RTEX_TEXLIVE_BIN:bin,RTEX_TEXDIR:texdir};
+  const env={...process.env,LINEAE_PAGE_PREVIEW:"1",RTEX_TEXLIVE_BIN:bin,RTEX_TEXDIR:texdir};
   const root=await mkdtemp(join(resolve(cwd),'folio-rtex-')),build=join(root,'build');
   let proc,exited,closing,stopped=false;
   function close(){return closing??=shutdown();}

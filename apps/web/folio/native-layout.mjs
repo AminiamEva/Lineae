@@ -244,7 +244,7 @@ function placeBox(frame,doc,full,resources){
   if(rest.some(l=>l.page===f.page&&l.y<bottom&&l.y+l.height>top+.1))return;
   const last=lines.at(-1),end=last.y+last.height;
   // Only the paragraph is current. Never translate other PDF content,
-  // publish hit targets or use approximate fragment positions.
+  // or use approximate fragment positions for selection.
   if(!before.length||f.xs.some(x=>x!==f.xs[0])||
       !f.baselines.every((y,i)=>{
         const old=placedRow(placedRowIndex(view.dl),f.xs[i],y)?.line;
@@ -254,7 +254,10 @@ function placeBox(frame,doc,full,resources){
   const bounds=previewBounds(view,k,left,width,top-view.top,Math.max(end,bottom)-view.top);
   if(!bounds)return;
   const draw=stripPainter(bounds,k,resources,dl,dl.lines.map(line=>({line,dx,dy})));
-  return {preview:{page:f.page,revision,lines,draw}};
+  // The new glyph stops are usable inside this strip only. An interrupted
+  // context can supply ink, but must not supply an editing surface.
+  const editable=!interrupted;
+  return {preview:{page:f.page,revision,lines,draw,editable}};
 }
 
 export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math.min(1,pages-1)})){
@@ -285,12 +288,12 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
     });
   }
   const prefetched=new WeakSet(),queues=new WeakMap();
-  function prefetch(dl,resources){
+  function prefetch(dl,resources,wholePage=false){
     if(prefetched.has(dl))return;
     prefetched.add(dl);
     if(!queues.has(resources))
       queues.set(resources,fontPrefetch(face=>prepare({fonts:[face],lines:[]},resources)));
-    queues.get(resources)(dl);
+    queues.get(resources)(dl,wholePage);
   }
   function prime(frame){
     if(closed||full?.session===frame.sessionId)return;
@@ -298,8 +301,41 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
     const {start,end}=windowRange(frame.pages.size);
     for(let i=start;i<=end;i++){
       const page=frame.pages.get(i+1);
-      if(page?.exact===true)prefetch(page.dl,resources);
+      if(page?.exact===true)prefetch(page.dl,resources,i<2);
     }
+  }
+  function inkView(dl,index,resources,rows,replacementDl){
+    const position=dimensions(dl,index);
+    return {...position,dl,draw(ctx,ratio){
+      const k=CSS_PER_SP*position.scale*ratio;
+      const painter=new Painter(ctx,[k,0,0,k,0,0],resources.fonts,resources.images);
+      painter.draw(dl,dl.other??[]);
+      for(const [i,line] of dl.lines.entries()){
+        const replacement=rows?.get(i);
+        if(replacement)painter.draw(replacementDl,replacement.line.items,replacement.dx,replacement.dy);
+        else painter.draw(dl,line.items);
+      }
+    }};
+  }
+  async function prefix(frame,model){
+    if(!full||full.session!==frame.sessionId||!frame.isCurrent())return;
+    const resources=full.store;
+    const views=await Promise.all([...frame.pages.values()].map(async(page,index)=>{
+      if(page.exact!==true)return null;
+      try{
+        await prepare(page.dl,resources);
+        return inkView(page.dl,index,resources);
+      }catch{
+        // An unsupported drawing or a missing font needs the registered PDF.
+        return null;
+      }
+    }));
+    if(!frame.isCurrent()||model.revision!==frame.revision||model.source!==frame.source)return;
+    if(!views.some(Boolean))return;
+    const lines=nativeRows({...frame,prefix:true,doc:model.doc})
+      .filter(row=>views[row.page-1]&&row.block.type==='paragraph'&&!row.cells.some(c=>c.atom))
+      .map(row=>projectRow(row,views[row.page-1]));
+    return {views,lines};
   }
   async function accept(frame,m,fontSize){
     const {event,pages,source,revision,layout,isCurrent}=frame;
@@ -353,25 +389,16 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
       const views=pdf?.views??Array.from({length:pages.size},(_,index)=>{
         const dl=pages.get(index+1).dl,rows=changes&&changes.get(index+1);
         if((!rows||patch)&&full?.store===resources&&(!full.pdfBacked||overPdf)&&full.views[index]?.dl===dl)return full.views[index];
-        const position=dimensions(dl,index);
-        return {...position,dl,draw(ctx,ratio){
-          const k=CSS_PER_SP*position.scale*ratio;
-          const painter=new Painter(ctx,[k,0,0,k,0,0],resources.fonts,resources.images);
-          painter.draw(dl,dl.other??[]);
-          for(const [i,line] of dl.lines.entries()){
-            const replacement=rows?.get(i);
-            if(replacement)painter.draw(event.dl,replacement.line.items,replacement.dx,replacement.dy);
-            else painter.draw(dl,line.items);
-          }
-        }};
+        return inkView(dl,index,resources,rows,event.dl);
       });
       if(overPdf)for(const view of views)view.cache=full.views[0].cache;
       if(pdf?.mapped)for(const [i,view] of views.entries()){
         if(pages.get(i+1).exact!==true)continue;
-        view.prefetch=()=>prefetch(view.dl,resources);
+        view.prefetch=()=>prefetch(view.dl,resources,i<2);
       }
       const geometry=pdf?(pdf.mapped?pdfGeometry(frame):null):frame;
-      let lines=geometry?nativeRows({...geometry,doc,replacements:changes}).map(row=>projectRow(row,views[row.page-1])):[];
+      let lines=geometry?nativeRows({...geometry,doc,intermediate:frame.intermediate,
+        warmFromIntermediate:warm&&full.phase==='intermediate',replacements:changes}).map(row=>projectRow(row,views[row.page-1])):[];
       if(!pdf){
         for(const line of lines)emptyStop(line,views[line.page-1],source,doc);
         trailingStops(lines,views,fontSize);
@@ -382,8 +409,8 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
         if(!rest)return;
         lines=rest.concat(lines).sort((a,b)=>a.from-b.from);
       }
-      if(!current())return;
-      recent=assemble(source,doc,lines,views,warm?'paragraph':'converged',revision,fontSize);
+      if(!current()||frame.intermediate&&!lines.length)return;
+      recent=assemble(source,doc,lines,views,warm?'paragraph':frame.intermediate?'intermediate':'converged',revision,fontSize);
       recent.patch=patch;
       recent.pdfBacked=!!pdf||overPdf;
       recent.registered=!!pdf?.mapped;
@@ -401,7 +428,7 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
       return recent;
     }finally{if(!installed)pdf?.close();}
   }
-  return {accept,prime,get recent(){return recent;},close(){
+  return {accept,prime,prefix,get recent(){return recent;},close(){
     closed=true;pending?.abort();full?.pdf?.close();store?.close();if(full?.store!==store)full?.store.close();
   }};
 }

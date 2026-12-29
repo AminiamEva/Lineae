@@ -65,8 +65,10 @@ The launcher opens an isolated Chromium through a local process pipe. Trust only
 2. The host sends UTF-8 byte patches. A successful interrupted pass may establish the context for a live paragraph. Folio checks the session, revisions, placement, page size and original baseline before previewing that paragraph. The interrupted pass cannot replace the document or authorize export.
 3. `native-rows.mjs` binds source spans to real rows. Paragraphs separated by displays can share one span. Recover a paragraph only when the row sequence and source structure agree and its glyphs match. Computed references stay atomic. Unverified text can remain visible without a mouse target. Native formulas acquire MathLive fields on interaction.
 4. `native-ink.mjs` draws native pages beneath a transparent interaction canvas. An isolated change can reuse PDF pixels outside the text strip. During a line-count change, a bounded preview may cover old rows while pagination catches up. Its measured caret follows the new text. Unverified positions cannot receive clicks. Image resizing previews the image without shifting the footer or adjacent prose.
-5. The 700 ms timer runs from the latest pending revision. If pagination is still unresolved, affected sheets show a rendering notice and reject paper edits. Whole verified prose on earlier pages, undo and source editing remain available. New revisions and accepted native layouts invalidate previous timers. A visible preview is provisional.
-6. `native-pdf.mjs` checks page boxes across the registered PDF. The engine paginates the entire document in the background. Only visible pages and one neighbour on either side retain rendered PDF bitmaps. A clean export cannot supply registered mouse coordinates.
+5. The 700 ms timer runs from the latest pending revision. Affected sheets display a rendering notice. Entirely unchanged earlier prose stays usable. A verified local paragraph can reopen its measured text rows while waiting. Rows containing inline objects and strips from interrupted contexts wait for page geometry. Undo and source editing remain available.
+6. On edits to documents previously spanning at least four pages, the patched engine can send `PagePreview` during the first pass. At shipout of pages 2, 4, 8, 16, 32 and 64, strictly below the previous page count, Lua records available unit placements. An isolated rtex layout store pairs them with the page display lists. Each event adds only new pages and carries placements for the entire prefix. The engine finishes a running pass to keep auxiliary files consistent and skips additional passes superseded by a newer revision.
+7. Folio accepts a contiguous sequence within one source revision. Each exact sheet with available fonts and images can replace old pixels and expose verified plain text rows. A sheet needing PDF stays covered. A missing or stale batch cannot seed the complete page delta chain. A new edit keeps the displayed pixels but invalidates old addresses. A successfully compiled `Converging` pass can take over while references settle. Only `Converged` enables PDF export.
+8. `native-pdf.mjs` checks all page boxes in batches for a registered PDF. The first visible bitmap can appear before its neighbours. Only visible pages and one neighbour on either side retain rendered PDF bitmaps. Clean exports cannot supply registered mouse coordinates.
 
 ### Native editing checks
 
@@ -85,6 +87,7 @@ node tests/folio-native-browser.mjs
 node tests/folio-native-math-browser.mjs
 node tests/folio-native-structure.mjs
 node tests/folio-native-pagination.mjs
+node tests/folio-native-prefix.mjs
 node tests/folio-native-recovery.mjs
 node tests/folio-fidelity.mjs
 ```

@@ -420,3 +420,83 @@ test('the local launcher exposes versioned layout PDF bytes without exposing bui
   assert.equal(event.pdf_fallback_registered,true);
   assert.deepEqual(await bridge('native_tex_pdf',{sourceRevision:1,layoutVersion:7}),[1,7]);
 });
+
+test('intermediate passes allow registered ink but cannot export or outlive a newer edit',async()=>{
+  const passes=[],waiting=deferred();
+  const pass=(rev,v)=>layout(rev,v,{convergence:{state:'Converging'},pdf_fallback_registered:true});
+  const f=fixture({native_tex_poll:()=>[pass(1,1)],native_tex_update:()=>ack(2),
+    native_tex_pdf:args=>args.layoutVersion===1?pdf:waiting.promise},
+    {onIntermediate:frame=>passes.push(frame)});
+  const opening=f.session.update(source(1));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(passes.length,1);
+  assert.equal(f.session.current,null);
+  assert.deepEqual(await passes[0].getPdf(),{registered:true,bytes:pdf});
+  await assert.rejects(f.session.exportPdf(1),{code:'revision_mismatch'});
+  f.push(pass(1,2));
+  assert.equal(passes[0].isCurrent(),false);
+  const late=passes[1].getPdf();
+  await new Promise(resolve=>setImmediate(resolve));
+  const editing=f.session.update(source(2));
+  waiting.resolve(pdf);
+  await assert.rejects(late,{code:'revision_mismatch'});
+  assert.equal(await opening,null);
+  await new Promise(resolve=>setImmediate(resolve));
+  f.push(layout(1,3));
+  assert.equal(f.frames.length,0);
+  f.push(pass(2,4));
+  f.push(layout(2,5,{pages_changed:[]}));
+  assert.equal((await editing).layoutVersion,5);
+  assert.equal(passes[2].isCurrent(),false);
+  assert.equal(f.frames.length,1);
+  assert.ok(!f.calls.some(c=>c.cmd==='native_tex_render_pdf'));
+  await f.session.close();
+});
+
+test('shipout batches use a private page map and never seed full pass deltas',async()=>{
+  const batches=[];
+  const original=Array.from({length:6},(_,i)=>page(i+1));
+  const f=fixture({native_tex_poll:()=>[layout(1,1,{pages_total:6,pages_changed:original})],
+    native_tex_update:()=>ack(2)},{onPrefix:frame=>batches.push(frame)});
+  await f.session.update(source(1));
+  const pending=f.session.update(source(2));
+  await new Promise(resolve=>setImmediate(resolve));
+  const batch=(revision,numbers)=>({event:'PagePreview',source_revision:revision,
+    pages_changed:numbers.map(n=>({...page(n),exact:true})),placements:[]});
+  f.push(batch(1,[1,2]));
+  f.push(batch(2,[1,3]));
+  f.push(batch(2,[1,2]));
+  f.push(batch(2,[1,2]));
+  f.push(batch(2,[3,4]));
+  assert.deepEqual(batches.map(f=>f.pages.size),[2,4]);
+  assert.ok(batches[1].isCurrent());
+  assert.equal(f.session.current,null);
+  f.push(layout(2,2,{pages_total:6,pages_changed:[]}));
+  const final=await pending;
+  assert.ok(!batches.some(b=>b.isCurrent()));
+  assert.equal(final.pages.get(1),original[0]);
+  f.push(batch(2,[1,2]));
+  assert.equal(batches.length,2);
+  await f.session.close();
+});
+
+test('editing a displayed intermediate pass retains its warm context without promoting it',async()=>{
+  const passes=[];
+  const f=fixture({native_tex_poll:()=>[layout(1,1,{convergence:{state:'Converging'}})],
+    native_tex_update:()=>ack(2)},{onIntermediate:frame=>passes.push(frame)});
+  const opening=f.session.update(source(1));
+  await new Promise(resolve=>setImmediate(resolve));
+  passes[0].displayed();
+  const pending=f.session.update(source(2));
+  assert.equal(await opening,null);
+  await new Promise(resolve=>setImmediate(resolve));
+  f.push(paragraph(2));
+  assert.equal(f.warm[0].layout,passes[0].layout);
+  assert.ok(f.warm[0].isCurrent());
+  assert.equal(f.session.current,null);
+  await assert.rejects(f.session.exportPdf(2),{code:'revision_mismatch'});
+  f.push(layout(2,2));
+  assert.equal((await pending).layoutVersion,2);
+  assert.ok(!f.warm[0].isCurrent());
+  await f.session.close();
+});

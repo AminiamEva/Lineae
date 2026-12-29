@@ -149,8 +149,13 @@ export function fontPrefetch(load){
   }
   const lookup=queue(3);
   let transfers=Promise.resolve();
-  return dl=>{
+  return (dl,wholePage=false)=>{
     const {faces,typeOne}=openingFonts(dl);
+    // Warm the remaining faces of the first shipout batch only. Subsequent
+    // PDF pages still load their dominant faces on demand.
+    if(wholePage)for(const face of Object.values(dl.fonts??{})){
+      if(face.filename&&!faces.includes(face))faces.push(face);
+    }
     for(const face of typeOne)lookup(face);
     for(const face of faces)transfers=transfers.then(()=>load(face)).catch(()=>{});
   };

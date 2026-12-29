@@ -1866,6 +1866,12 @@ Double-clicking a unique source target selects that source range. Ambiguous
 targets never authorize an edit. Error recovery must retain the current
 source and allow correction without reopening the document.
 
+During pagination, a verified text row may accept a new edit before the
+remaining pages finish. Test by holding the complete pass, clicking a word
+on the second released sheet, then typing and releasing the older pass.
+The new source must survive. Unfinished sheets must not expose stale mouse
+targets. A preview cannot enable export or seed the next full page delta.
+
 See the real-process checks and their scope in [Folio](FOLIO.md).
 
 ### Folio in Lineae desktop

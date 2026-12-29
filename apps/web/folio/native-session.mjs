@@ -155,16 +155,24 @@ export function createNativeSession(options={}){
     });
   }
 
-  function frame(ctx,event,base){
+  function frame(ctx,event,base,intermediate=false){
     const {job,sourceRevision,spansByPath}=ctx.binding;
     const {source,revision,mainFile}=job;
     const {layout,pages}=base;
     const previewBase=ctx.previewBase;
+    function isCurrent(){
+      if(stopped||ctx!==session||job!==wanted)return false;
+      if(intermediate)return !job.done&&ctx.intermediate===base;
+      if(event===layout)return current===result;
+      return !job.done&&(ctx.displayed??ctx.base)===base&&ctx.previewBase===previewBase;
+    }
     const result={
       source,revision,mainFile,sessionId:ctx.id,sourceRevision,spansByPath,sourceSpans:spansByPath[mainFile]??[],
-      layoutVersion:layout.versions.layout_version,event,layout,pages,previewBase,
-      isCurrent:()=>!stopped&&ctx===session&&job===wanted&&
-        (event===layout?current===result:!job.done&&ctx.base===base&&ctx.previewBase===previewBase),
+      layoutVersion:layout.versions.layout_version,event,layout,pages,previewBase,intermediate,
+      isCurrent,
+      // The next edit may use the displayed pass for paragraph geometry.
+      // It must never be returned by export or the same-source fast path.
+      displayed(){if(intermediate&&isCurrent())ctx.displayed=base;},
       getPdf:()=>readPdf(result,true),
       getFont:key=>invoke('native_tex_font',{sessionId:ctx.id,key}),
       getTypeOneFont:key=>invoke('native_tex_type_one_font',{sessionId:ctx.id,key})
@@ -189,6 +197,27 @@ export function createNativeSession(options={}){
       return;
     }
     if(event.event==='Diagnostics'){ctx.diagnostics=event.items??[];return;}
+    if(event.event==='PagePreview'){
+      const {job,sourceRevision}=ctx.binding;
+      const base=ctx.displayed??ctx.base;
+      if(!options.onPrefix||job!==wanted||job.done||!base||event.source_revision!==sourceRevision||
+         ctx.intermediate||ctx.diagnostics.some(d=>d.severity==='error'))return;
+      const pages=new Map(job.prefix);
+      if(!event.pages_changed?.length)return;
+      for(const page of event.pages_changed){
+        if(page.page!==pages.size+1||!Array.isArray(page.dl?.lines))return;
+        pages.set(page.page,page);
+      }
+      if(pages.size>=base.pages.size)return;
+      job.prefix=pages;
+      // A prefix has no layout version and cannot seed page deltas or PDF reads.
+      const {source,revision,mainFile}=job;
+      options.onPrefix({source,revision,mainFile,sourceRevision,pages,layout:event,
+        sourceSpans:ctx.binding.spansByPath[mainFile]??[],sessionId:ctx.id,
+        isCurrent:()=>!stopped&&ctx===session&&job===wanted&&!job.done&&
+          (ctx.displayed??ctx.base)===base&&!ctx.intermediate&&job.prefix!=null});
+      return;
+    }
     const full=event.event==='LayoutUpdate';
     if(!full&&event.event!=='ParagraphUpdate')return;
     const {job,sourceRevision}=ctx.binding,stamp=event.versions;
@@ -198,12 +227,15 @@ export function createNativeSession(options={}){
     const notes=full?ctx.diagnostics.splice(0).concat(event.diagnostics??[]):event.diagnostics??[];
     const error=notes.find(item=>item.severity==='error');
     if(!full){
-      if(!latest||job.done||!ctx.base?.pages.size||event.status!=='ok'||error||
-        sourceRevision<=ctx.base.layout.versions.source_revision)return;
-      onWarm(frame(ctx,event,ctx.base));
+      const base=ctx.displayed??ctx.base;
+      if(!latest||job.done||!base?.pages.size||event.status!=='ok'||error||
+        sourceRevision<=base.layout.versions.source_revision)return;
+      onWarm(frame(ctx,event,base));
       return;
     }
     if(!ctx.deltas.accepts(stamp))return;
+    if(latest)job.prefix=null;
+    ctx.intermediate=null;
     ctx.previewBase=null;
     // rtex can omit unchanged pages after CompiledWithErrors, including
     // on the first edit. Keep the delta chain private even for that pass.
@@ -232,11 +264,18 @@ export function createNativeSession(options={}){
       const {sessionId,getFont,getTypeOneFont}=frame(ctx,event,{layout:event,pages});
       options.onPrepare({sessionId,pages,getFont,getTypeOneFont});
     }
+    // A successful pass already owns this revision's glyph coordinates.
+    // Keep it out of export and the converged paragraph patch base.
+    if(latest&&!job.done&&event.convergence?.state==='Converging'&&pages.size&&options.onIntermediate){
+      ctx.intermediate={layout:event,pages};
+      options.onIntermediate(frame(ctx,event,ctx.intermediate,true));
+    }
     if(event.convergence?.state!=='Converged'){
       if(latest&&event.convergence?.state==='PassLimitReached')
         fail(problem('convergence','LuaLaTeX did not converge.'),job);
       return;
     }
+    ctx.displayed=null;
     ctx.base={layout:event,pages};
     if(latest)publish(ctx);
   }
@@ -328,6 +367,7 @@ export function createNativeSession(options={}){
     if(!id||!integer(reply?.sourceRevision))return terminal(problem('protocol','Invalid native TeX response.'));
     if(old?.id!==id){disconnect();session=connect(id);}
     const ctx=session;
+    ctx.intermediate=null;
     ctx.binding={job,sourceRevision:reply.sourceRevision,spansByPath:reply.sourceSpans??{}};
     drainHeld(ctx);
     void poll(ctx);
@@ -358,7 +398,7 @@ export function createNativeSession(options={}){
   }
 
   async function readPdf(saved,preferRegistered){
-    if(saved!==current||!saved.isCurrent())throw stale();
+    if(!saved.isCurrent()||(!saved.intermediate&&saved!==current))throw stale();
     const args={sessionId:saved.sessionId,sourceRevision:saved.sourceRevision};
     if(preferRegistered&&saved.layout.pdf_fallback_registered){
       // The standalone Node bridge also imports this module, but ships only
@@ -377,6 +417,7 @@ export function createNativeSession(options={}){
         if(reason?.code&&!['pdf','pdf_unavailable','pdf_missing','pdf_io','pdf_format'].includes(reason.code))throw reason;
       }
     }
+    if(saved.intermediate)throw stale();
     const data=await invoke('native_tex_render_pdf',args);
     if(!saved.isCurrent())throw stale();
     return {bytes:pdfBytes(data),registered:false};

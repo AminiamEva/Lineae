@@ -1,4 +1,4 @@
-import {pendingInk,verifiedPrefix,renderingDeadline} from './pending-ink.mjs';
+import {pendingInk,withPrefix,withPreview,renderingDeadline} from './pending-ink.mjs';
 import {dragPreview} from './image-drag.mjs';
 import {createNativeSession} from './native-session.mjs';
 import {createNativeLayout,echo,blockDraft,reserveField} from './native-layout.mjs';
@@ -101,7 +101,7 @@ const formulas=createFormulas($('math'),{
   }
 });
 const metrics=typography(formulas.measure,()=>({project,source:m.source}),reflow);
-const engine=new Compositor(metrics),editingBlock=new Compositor(metrics),pages=surface(formulas,metrics,embedded);
+const engine=new Compositor(metrics),editingBlock=new Compositor(metrics),pages=surface(formulas,metrics,embedded,()=>{if(input.readOnly)paint();});
 const runtime=desktop?.runtime??window.folioNative??(window.__TAURI__?.core?.invoke?{}:null);
 let mirrored;
 let native,requested=!!runtime;
@@ -151,7 +151,7 @@ function reportLayout(){
   ctex.disabled=composing||cm?.composing||math;
   const settled=layout?.phase==='converged'&&layout.revision===m.revision&&native?.session.current;
   pdf.disabled=!settled||math||composing||cm?.composing;
-  typesetter.textContent=settled?'LuaLaTeX':layout?.phase==='paragraph'||layout?.held&&!native?.error?t('Lua · pending','Lua · 待分页'):
+  typesetter.textContent=settled?'LuaLaTeX':layout?.phase==='paragraph'||layout?.phase==='intermediate'||layout?.held&&!native?.error?t('Lua · pending','Lua · 待分页'):
     native?.error?t('Draft · TeX error','草稿 · TeX 错误'):
     native?.incomplete?t('Draft · empty object','草稿 · 空对象'):
     native?t('Lua · draft','Lua · 草稿'):t('Draft','草稿');
@@ -160,6 +160,10 @@ function reportLayout(){
   publishState();
 }
 function locked(){
+  if(layout?.pdfBacked&&!layout.held){
+    const page=locate(layout,m.selection.head,affinity)?.line.page;
+    if(layout.views[page-1]?.ready===false)return true;
+  }
   if(!layout?.lockedFrom)return false;
   const [a,b]=bounds(m.selection);
   return !layout.lines.some(l=>l.from<=a&&b<=l.to);
@@ -169,9 +173,12 @@ function blockPending(snapshot){
   // Never interrupt a running IME transaction. Its confirmation creates
   // a new revision, cancellation resumes the pending state.
   if(composing||math)return;
-  layout={...layout,lockedFrom:layout.firstPending,
+  if(native.error&&layout.prefix){
+    layout={...layout,prefix:null,waiting:null,firstPending:1,phase:'pending'};
+  }
+  layout=withPreview({...layout,lockedFrom:layout.firstPending,
     notice:native.error?t('Layout unavailable · Edit source','排版失败，请编辑源码'):t('Rendering…','正在排版…'),
-    lines:verifiedPrefix(layout),objects:[]};
+    objects:[]},native.error?null:layout.preview);
   paint();
 }
 const deadline=renderingDeadline(blockPending);
@@ -192,14 +199,30 @@ function connect(){
     message(own.error.slice(0,196));reportLayout();
     if(layout?.held)blockPending(layout);
   }
+  async function receivePrefix(frame){
+    if(own!==native||!layout?.held||layout.firstPending>frame.pages.size)return;
+    try{
+      const prefix=await own.ink.prefix(frame,m);
+      if(!prefix||native!==own||!frame.isCurrent()||!layout.held||layout.revision!==frame.revision||
+          composing||math||composition||cancelResize||own.error)return;
+      const next=withPrefix(layout,prefix);
+      if(next===layout)return;
+      // Never remove a live typing target to show a partly mapped page.
+      if(!locked()&&locate(next,m.selection.head,affinity)?.pos!==m.selection.head)return;
+      layout={...next,notice:t('Rendering…','正在排版…')};
+      paint();
+    }catch(error){
+      if(frame.isCurrent())console.warn('Could not prepare provisional sheets',error);
+    }
+  }
   async function received(frame){
     if(own!==native)return;
     try{
       const next=await own.ink.accept(frame,m,layout.fontSize);
       if(!next||native!==own||!frame.isCurrent())return;
       if(next.preview){
-        if(layout.held&&layout.revision===frame.revision&&!composing&&!math){
-          layout={...layout,preview:next.preview};
+        if(layout.held&&!layout.prefix&&layout.revision===frame.revision&&!composing&&!math){
+          layout=withPreview(layout,next.preview);
           paint();
         }
         return;
@@ -213,13 +236,15 @@ function connect(){
         part.runs?.some(r=>r.type==='math'&&!m.source.slice(r.bodyFrom,r.bodyTo).trim())||
         part.type==='math'&&!m.source.slice(part.bodyFrom,part.bodyTo).trim()));
       if(missing){
+        if(frame.intermediate)return;
         own.incomplete=true;reportLayout();return;
       }
+      frame.displayed();
       own.incomplete=false;own.projected=next;
       if(!cancelResize&&!composing&&!composition&&!math&&!document.querySelector('dialog[open]'))render();
-    }catch(error){if(frame.isCurrent())failed(error);}
+    }catch(error){if(!frame.intermediate&&frame.isCurrent())failed(error);}
   }
-  own.session=createNativeSession({...runtime,attachedSnapshot:project.attachedSnapshot,language:zh?'zh':'en',onFrame:received,onWarm:received,onPrepare:own.ink.prime,
+  own.session=createNativeSession({...runtime,attachedSnapshot:project.attachedSnapshot,language:zh?'zh':'en',onPrefix:receivePrefix,onFrame:received,onIntermediate:received,onWarm:received,onPrepare:own.ink.prime,
     onError:failed,onStatus:status=>{
       if(native===own&&status==='declined'){requested=false;disconnect();render();}
     }});
@@ -286,7 +311,7 @@ function render(reveal=false){
   }
   const prior=layout;
   layout=compose(m);
-  if(prior?.lockedFrom&&layout.held&&prior.held===layout.held&&prior.revision===layout.revision)
+  if(prior?.lockedFrom&&layout.held&&(prior.held===layout.held||prior.prefix)&&prior.revision===layout.revision)
     layout=prior;
   deadline.watch(layout);
   context.refresh(layout);
@@ -1069,8 +1094,13 @@ stack.addEventListener('pointermove',e=>{
 });
 function pick(e){
   const p=pages.point(e);
-  if(layout.held&&(!layout.lockedFrom||Math.floor(p.y/PITCH)+1>=layout.lockedFrom))return null;
-  if(layout.views?.[Math.floor(p.y/PITCH)]?.ready===false)return null;
+  const sheet=Math.floor(p.y/PITCH);
+  if(layout.views?.[sheet]?.ready===false)return null;
+  if(layout.held&&(!layout.lockedFrom||sheet+1>=layout.lockedFrom||layout.waiting?.has(sheet+1))){
+    if(!layout.liveLines||layout.preview.page!==sheet+1)return null;
+    const at=nativeHit({views:layout.views,areas:[],lines:layout.liveLines},p.x,p.y);
+    return at&&p.x<=at.line.x+at.line.width+3?at:null;
+  }
   return nativeHit(layout,p.x,p.y);
 }
 const context=installContext({stack,paper,pages,pick,resizeColumn,select,action,t,erase,formulas,focusPaper,message,
@@ -1105,7 +1135,7 @@ stack.addEventListener('pointerdown',e=>{
   if(c)select({anchor:c.from,head:c.to});
 },true);
 stack.onpointerdown=e=>{
-  if(layout.held&&(!layout.lockedFrom||Math.floor(pages.point(e).y/PITCH)+1>=layout.lockedFrom)){e.preventDefault();return;}
+  if(layout.held&&!pick(e)){e.preventDefault();return;}
   if(e.button!==0||e.target.closest('button,math-field,textarea'))return;
   // Committing the previous formula can reflow the row under the pointer.
   const target=math&&!e.altKey&&!e.shiftKey&&pick(e)?.cell?.atom;

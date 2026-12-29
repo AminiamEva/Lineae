@@ -12,7 +12,7 @@ const $=id=>document.getElementById(id);
 const box=(el,x,y,w,h)=>{
   Object.assign(el.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});
 };
-export function surface(formulas,metrics,embedded=false){
+export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
   const paper=$('paper'),sheets=$('sheets'),stack=$('stack'),cursor=$('cursor'),input=$('input');
   const overlays=document.createElement('div');
   overlays.id='interactions';
@@ -164,7 +164,7 @@ export function surface(formulas,metrics,embedded=false){
   function windowRange(count){
     const first=Math.min(count-1,Math.max(0,Math.floor((paper.scrollTop-24)/scale/PITCH)));
     const bottom=Math.floor((paper.scrollTop+paper.clientHeight-24)/scale/PITCH);
-    return {start:Math.max(0,first-1),end:Math.min(count-1,Math.max(first,bottom)+1)};
+    return {first,start:Math.max(0,first-1),end:Math.min(count-1,Math.max(first,bottom)+1)};
   }
   function release(canvas){
     showRendering(canvas,null,null);
@@ -188,6 +188,7 @@ export function surface(formulas,metrics,embedded=false){
     const finish=()=>{
       if(canvas.request!==request)return;
       canvas.request=null;viewport();
+      if(page.ready)onPageReady();
     };
     request.then(finish,finish);
   }
@@ -220,7 +221,7 @@ export function surface(formulas,metrics,embedded=false){
         if(canvas.resident?.release||canvas.request)release(canvas);
         canvas.resident=page;
       }
-      showRendering(canvas,page,page&&i+1>=last.layout.lockedFrom&&last.layout.notice);
+      showRendering(canvas,page,page&&(i+1>=last.layout.lockedFrom||last.layout.waiting?.has(i+1))&&last.layout.notice);
       if(page?.ready===false){
         pendingPage(canvas,page);
         continue;

@@ -65,7 +65,7 @@ export function rasterPage(page,position,size,density,buffer=pdfBuffer){
 }
 
 // Inspect page boxes for the complete registered mapping, but only wait
-// for the viewport window to be rasterized. The PDF stays open for scroll.
+// for the first visible sheet. The surface loads neighbours independently.
 export async function pdfViews(frame,dimensions,current,signal,windowRange){
   const {bytes,registered}=await frame.getPdf();
   if(!current())return;
@@ -85,19 +85,24 @@ export async function pdfViews(frame,dimensions,current,signal,windowRange){
     if(!doc.numPages)throw Error('PDF contains no pages');
     let mapped=registered&&frame.pages.size===doc.numPages&&frame.layout.pages_total===doc.numPages;
     const density=Math.min(3,Math.sqrt(64000000/(doc.numPages*W*H)));
-    for(let number=1;number<=doc.numPages;number++){
-      const page=await doc.getPage(number);
+    // Batch page-tree reads without queueing the whole document on the worker.
+    for(let start=0;start<doc.numPages;start+=16){
+      const count=Math.min(16,doc.numPages-start);
+      const batch=await Promise.all(Array.from({length:count},(_,i)=>doc.getPage(start+i+1)));
       if(!current())return;
-      const size=page.getViewport({scale:1});
-      const box={page_width:size.width*SP_PER_BP,page_height:size.height*SP_PER_BP,lines:[]};
-      mapped&&=matches(page,box,frame.pages.get(number)?.dl);
-      const view=rasterPage(page,dimensions(box,number-1),size,density);
-      view.dl=box;
-      views.push(view);
+      for(const page of batch){
+        const number=views.length+1;
+        const size=page.getViewport({scale:1});
+        const box={page_width:size.width*SP_PER_BP,page_height:size.height*SP_PER_BP,lines:[]};
+        mapped&&=matches(page,box,frame.pages.get(number)?.dl);
+        const view=rasterPage(page,dimensions(box,number-1),size,density);
+        view.dl=box;
+        views.push(view);
+      }
     }
     if(mapped)for(const [i,view] of views.entries())view.dl=frame.pages.get(i+1).dl;
-    const {start,end}=windowRange(doc.numPages);
-    await Promise.all(views.slice(start,end+1).map(view=>view.load()));
+    const {first=0}=windowRange(doc.numPages);
+    await views[first].load();
     if(!current()||closed)return;
     // A formula or pointer gesture can pin the displayed revision after
     // its successor is computed. Retire that PDF only after the swap.

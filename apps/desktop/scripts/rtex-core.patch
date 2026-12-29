@@ -746,3 +746,325 @@ diff --git a/crates/rtex-core/src/document/tests.rs b/crates/rtex-core/src/docum
  }
 
  #[test]
+diff --git a/tex/rtex-capture.lua b/tex/rtex-capture.lua
+--- a/tex/rtex-capture.lua
++++ b/tex/rtex-capture.lua
+@@ -500,6 +500,35 @@
+   local pf = assert(io.open(out_path(string.format("%s.rtex-page%d.bin", C.jobname, C.page)), "wb"))
+   pf:write(bytes)
+   pf:close()
++  -- Folio asks for geometrically spaced prefixes on the first pass of a long edit.
++  -- Do not close a paragraph or mutate the counters used by the final capture.
++  if C.page >= 2 and (C.page & (C.page - 1)) == 0 and (status.lasterror or "") == "" then
++    local request = io.open(out_path("folio-prefix.request"), "r")
++    if request then
++      local limit = tonumber(request:read("*l")) or 0
++      request:close()
++      if C.page > limit then return end
++      pcall(function()
++        local units, paras = {}, {}
++        for _, u in ipairs(C.units) do
++          if u.end_line and #u.placements > 0 then
++            local copy = {}
++            for k, v in pairs(u) do if k ~= "attr_set" then copy[k] = v end end
++            copy.rows = #u.placements
++            units[#units + 1] = copy
++          end
++        end
++        for seq = 1, C.seq do
++          if C.paras[seq] then paras[#paras + 1] = C.paras[seq] end
++        end
++        local data = json.encode({version=2, jobname=C.jobname, pages=C.page, units=units, paragraphs=paras})
++        local out = assert(io.open(out_path("folio-prefix.tmp"), "wb"))
++        out:write(data)
++        out:close()
++        os.rename(out_path("folio-prefix.tmp"), out_path("folio-prefix-" .. C.page .. ".json"))
++      end)
++    end
++  end
+ end
+
+ -- imakeidx's index commands (`makeindex -s style.ist main.idx`, `texindy ... main.idx`), one
+diff --git a/crates/rtex-core/src/ffi.rs b/crates/rtex-core/src/ffi.rs
+--- a/crates/rtex-core/src/ffi.rs
++++ b/crates/rtex-core/src/ffi.rs
+@@ -264,6 +264,9 @@
+         Event::EngineState { .. } => (4, vec![]),
+         Event::BackgroundScheduled { .. } => (5, vec![]),
+         Event::PdfExported { .. } => (6, vec![]),
++        Event::PagePreview { pages_changed, .. } => {
++            (7, pages_changed.iter().map(|p| p.dl.to_binary()).collect())
++        }
+     };
+     // JSON without the display-list payloads (replaced by their byte sizes)
+     let mut v = serde_json::to_value(&e).unwrap();
+diff --git a/crates/rtex-core/src/session/events.rs b/crates/rtex-core/src/session/events.rs
+--- a/crates/rtex-core/src/session/events.rs
++++ b/crates/rtex-core/src/session/events.rs
+@@ -98,6 +98,11 @@
+         diagnostics: Vec<Diagnostic>,
+         timing: Timing,
+     },
++    PagePreview {
++        source_revision: Revision,
++        pages_changed: Vec<PageUpdate>,
++        placements: Vec<ParagraphPlacement>,
++    },
+     LayoutUpdate {
+         versions: Versions,
+         compile: CompileStatus,
+diff --git a/crates/rtex-core/src/session/passes.rs b/crates/rtex-core/src/session/passes.rs
+--- a/crates/rtex-core/src/session/passes.rs
++++ b/crates/rtex-core/src/session/passes.rs
+@@ -164,6 +164,16 @@
+         absorb(cap);
+         pass_started = Instant::now();
+     };
++    // Never start another reference pass for a revision superseded by an
++    // edit. Finish the running pass so its auxiliary files stay consistent.
++    let progressive = std::env::var_os("LINEAE_PAGE_PREVIEW").is_some();
++    let superseded = || progressive && s.source_revision.load(Ordering::SeqCst) != rev;
++    let preview = |pass| Prefix {
++        s,
++        rev,
++        spans: &spans,
++        pass,
++    };
+     let result = if s.cfg.warm_background {
+         // Every pass of the loop runs in a standby engine: the one prepared while the user
+         // typed, then the one started when the previous pass was released (its preamble loads
+@@ -173,8 +183,17 @@
+             .get(&s.cfg.main_file)
+             .and_then(|t| crate::split_preamble(t))
+             .map(|(p, _)| crate::document::hash_str(p));
+-        let mut runner = |_pass: u32| -> Result<crate::capture::CaptureResult> {
+-            standby_pass(s, pre_hash, &texts, &unit_envs, &prepare_dir, &finished)
++        let mut runner = |pass: u32| -> Result<crate::capture::CaptureResult> {
++            anyhow::ensure!(!superseded(), "superseded background pass");
++            standby_pass(
++                s,
++                pre_hash,
++                &texts,
++                &unit_envs,
++                &prepare_dir,
++                &finished,
++                preview(pass),
++            )
+         };
+         run_pass_with_runner(
+             crate::background::PassPlan {
+@@ -191,8 +210,17 @@
+     } else {
+         // plain passes: a fresh lualatex per pass in pass-0 (sequential, so one directory)
+         let dir = pass_dir(s, 0);
+-        let mut runner = |_pass: u32| -> Result<crate::capture::CaptureResult> {
+-            plain_pass(s, &dir, &snap_dir, &unit_envs, &prepare_dir, &finished)
++        let mut runner = |pass: u32| -> Result<crate::capture::CaptureResult> {
++            anyhow::ensure!(!superseded(), "superseded background pass");
++            plain_pass(
++                s,
++                &dir,
++                &snap_dir,
++                &unit_envs,
++                &prepare_dir,
++                &finished,
++                preview(pass),
++            )
+         };
+         run_pass_with_runner(
+             crate::background::PassPlan {
+@@ -207,6 +235,10 @@
+             &mut on_pass,
+         )
+     };
++    if result.is_err() && superseded() {
++        s.bg_signal.0.send(BgCmd::Pass).ok();
++        return;
++    }
+     let outcome = match result {
+         Ok(o) => o,
+         Err(e) => {
+@@ -237,6 +269,7 @@
+     unit_envs: &str,
+     prepare_dir: &dyn Fn(&Path),
+     finished: &dyn Fn(&crate::capture::CaptureResult),
++    prefix: Prefix,
+ ) -> Result<crate::capture::CaptureResult> {
+     let ready = {
+         let mut slot = s.standby.lock();
+@@ -270,12 +303,15 @@
+     if let Ok(next) = spawn_standby(s, texts, unit_envs, other) {
+         *s.standby.lock() = Some(next);
+     }
+-    let cap = w.run(
+-        &s.cfg.project_root,
+-        texts,
+-        &s.cfg.main_file,
+-        Some(s.cfg.pass_timeout),
+-    )?;
++    let dir = w.out_dir().to_owned();
++    let cap = prefix.run(&dir, || {
++        w.run(
++            &s.cfg.project_root,
++            texts,
++            &s.cfg.main_file,
++            Some(s.cfg.pass_timeout),
++        )
++    })?;
+     finished(&cap);
+     Ok(cap)
+ }
+@@ -288,17 +324,20 @@
+     unit_envs: &str,
+     prepare_dir: &dyn Fn(&Path),
+     finished: &dyn Fn(&crate::capture::CaptureResult),
++    prefix: Prefix,
+ ) -> Result<crate::capture::CaptureResult> {
+     prepare_dir(dir);
+-    let cap = crate::capture::run_capture_with(
+-        &s.tl,
+-        snap_dir,
+-        &s.cfg.main_file,
+-        dir,
+-        true,
+-        unit_envs,
+-        Some(s.cfg.pass_timeout),
+-    )?;
++    let cap = prefix.run(dir, || {
++        crate::capture::run_capture_with(
++            &s.tl,
++            snap_dir,
++            &s.cfg.main_file,
++            dir,
++            true,
++            unit_envs,
++            Some(s.cfg.pass_timeout),
++        )
++    })?;
+     finished(&cap);
+     Ok(cap)
+ }
+diff --git a/crates/rtex-core/src/session/pass_deliver.rs b/crates/rtex-core/src/session/pass_deliver.rs
+--- a/crates/rtex-core/src/session/pass_deliver.rs
++++ b/crates/rtex-core/src/session/pass_deliver.rs
+@@ -452,3 +452,120 @@
+         }
+     }
+ }
++
++// A separate store keeps provisional pages out of delta hashes, warm
++// compilation, PDF registration and the engine's authoritative layout.
++pub(super) struct Prefix<'a> {
++    pub s: &'a Shared,
++    pub rev: Revision,
++    pub spans: &'a [SnapshotSpan],
++    pub pass: u32,
++}
++
++impl Prefix<'_> {
++    pub fn run<T>(&self, dir: &std::path::Path, run: impl FnOnce() -> T) -> T {
++        use std::fs;
++        use std::time::Duration;
++        let request = dir.join("folio-prefix.request");
++        if self.pass != 1 || std::env::var_os("LINEAE_PAGE_PREVIEW").is_none() {
++            return run();
++        }
++        let count = self.s.layout.lock().pages.len();
++        // Bound snapshot work to a geometric series. Never issue a partial
++        // packet for the expected last page, or for short documents.
++        let limit = count.saturating_sub(1).min(64);
++        let path = |n: usize| dir.join(format!("folio-prefix-{n}.json"));
++        if count < 4 || fs::create_dir_all(dir).is_err() {
++            return run();
++        }
++        let mut n = 2;
++        while n <= limit {
++            let file = path(n);
++            if file.exists() && fs::remove_file(file).is_err() {
++                return run();
++            }
++            n *= 2;
++        }
++        if fs::write(&request, limit.to_string()).is_err() {
++            return run();
++        }
++        std::thread::scope(|scope| {
++            let (tx, rx) = std::sync::mpsc::channel::<()>();
++            scope.spawn(move || {
++                let mut n = 2;
++                let mut previous = 0;
++                let mut layout = LayoutStore::default();
++                while n <= limit && self.rev == self.s.source_revision.load(Ordering::SeqCst) {
++                    if let Ok(data) = fs::read(path(n)) {
++                        if self
++                            .publish(dir, &data, &mut layout, previous, n as i64)
++                            .is_err()
++                        {
++                            break;
++                        }
++                        previous = n as i64;
++                        n *= 2;
++                    } else if rx.recv_timeout(Duration::from_millis(25))
++                        != Err(std::sync::mpsc::RecvTimeoutError::Timeout)
++                    {
++                        break;
++                    }
++                }
++            });
++            let result = run();
++            drop(tx);
++            let _ = fs::remove_file(request);
++            result
++        })
++    }
++
++    fn publish(
++        &self,
++        dir: &std::path::Path,
++        data: &[u8],
++        layout: &mut LayoutStore,
++        previous: i64,
++        count: i64,
++    ) -> anyhow::Result<()> {
++        let mut json: crate::capture::CaptureJson = serde_json::from_slice(data)?;
++        let main = std::path::Path::new(&self.s.cfg.main_file);
++        if json.pages != count
++            || main.file_stem().and_then(|n| n.to_str()) != Some(json.jobname.as_str())
++        {
++            return Ok(());
++        }
++        json.finalize();
++        let cap = crate::capture::CaptureResult {
++            out_dir: dir.to_owned(),
++            jobname: json.jobname.clone(),
++            json,
++            pdf: Default::default(),
++            log: Default::default(),
++            wall: Default::default(),
++            exit_ok: true,
++        };
++        layout.install(&cap, self.spans.to_vec(), self.rev)?;
++        let pages_changed = layout
++            .pages
++            .range(previous + 1..)
++            .map(|(&page, dl)| PageUpdate {
++                page,
++                exact: dl.is_exact(),
++                hash: layout.page_hashes[&page],
++                dl: dl.clone(),
++            })
++            .collect();
++        let files = self.s.files.lock();
++        if self.rev != self.s.source_revision.load(Ordering::SeqCst) {
++            return Ok(());
++        }
++        let (placements, _, _) = placements_and_eligibility(self.s, layout, &files);
++        drop(files);
++        let _ = self.s.events.send(Event::PagePreview {
++            source_revision: self.rev,
++            pages_changed,
++            placements,
++        });
++        Ok(())
++    }
++}

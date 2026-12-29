@@ -20,10 +20,10 @@ function addresses(part,x){
   return cells;
 }
 
-// A paragraph's measured stops are good enough to display a caret. Never
-// make the provisional coordinates available to the hit tester.
+// Caret feedback may use a measured strip even when it is not interactive.
 export function previewStop(layout,pos,affinity=1){
-  if(!layout?.preview||layout.lockedFrom||layout.preview.revision!==layout.revision)return;
+  if(!layout?.preview||layout.preview.revision!==layout.revision||
+      layout.lockedFrom&&!layout.liveLines)return;
   const stop=locate(layout.preview,pos,affinity);
   if(stop?.pos===pos)return stop;
 }
@@ -33,6 +33,12 @@ export function previewStop(layout,pos,affinity=1){
 export function pendingInk(base,model,previous){
   const {source,doc,selection,revision,change}=model;
   const {block,part}=inside(doc,selection.head);
+  // A second edit must start on the sheet the user just saw. Keep a
+  // flattened snapshot, never a chain of older pending layouts.
+  if(previous?.prefix&&(previous.held===base||previous.held?.origin===base)){
+    base={...base,doc:previous.doc,source:previous.source,views:previous.views,
+      lines:previous.lines,objects:[],patch:null,origin:base};
+  }else if(previous?.held?.origin===base)base=previous.held;
   const continuing=previous?.held===base;
   const at=change?.edits[0]?.from??selection.head;
   const prior=continuing&&change?.before===previous.source&&previewStop(previous,at);
@@ -85,6 +91,34 @@ export function verifiedPrefix(layout){
     const block=valid.get(line.block);
     return block?[{...line,part:block,block}]:[];
   });
+}
+
+// Only the current revision's measured text can reopen during pagination.
+// Preserve the prefix, but never add the synthetic pending caret row.
+export function withPreview(layout,preview){
+  const liveLines=preview?.editable&&preview.revision===layout.revision&&
+    preview.page>=layout.firstPending&&preview.lines.every(l=>l.page===preview.page)
+    ?preview.lines.filter(l=>!l.cells.some(c=>c.atom)):null;
+  const next={...layout,preview,liveLines:liveLines?.length?liveLines:null};
+  if(layout.lockedFrom)next.lines=(layout.prefix?.lines??verifiedPrefix(layout)).concat(liveLines??[]);
+  else if(next.liveLines)next.lines=liveLines;
+  return next;
+}
+
+// Retain the old sheet count and the mounted PDF cache until the final
+// layout arrives. Old downstream ink never supplies addresses.
+export function withPrefix(layout,prefix){
+  const count=prefix.views.length;
+  if(!layout.held||count<layout.firstPending||count>=layout.pages)return layout;
+  const waiting=new Set();
+  const views=prefix.views.map((view,i)=>{
+    if(view)return {...view,cache:layout.views[0].cache};
+    waiting.add(i+1);
+    return layout.views[i];
+  });
+  const next={...layout,prefix,waiting,views:views.concat(layout.views.slice(count)),
+    lockedFrom:count+1,firstPending:count+1,patch:null,objects:[],phase:'prefix'};
+  return withPreview(next,null);
 }
 
 export function renderingDeadline(onExpire,clock=globalThis){

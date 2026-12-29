@@ -783,10 +783,15 @@ export function nativeRows(input){
       if(complete){layout=message;pages=complete;}
     }
   }
-  if(!layout||layout.compile?.state!=='Ok'||layout.convergence?.state!=='Converged'||
-      sourceRevision!=null&&(warm??layout).versions?.source_revision!==sourceRevision)return [];
-  pages??=new Map((layout.pages_changed??[]).map(page=>[page.page,page]));
-  if(!pages.size||pages.size!==layout.pages_total)return [];
+  const phase=input.intermediate||input.warmFromIntermediate?'Converging':'Converged';
+  if(input.prefix){
+    if(warm||!pages?.size||layout?.event!=='PagePreview'||layout.source_revision!==sourceRevision)return [];
+  }else{
+    if(!layout||layout.compile?.state!=='Ok'||layout.convergence?.state!==phase||
+        sourceRevision!=null&&(warm??layout).versions?.source_revision!==sourceRevision)return [];
+    pages??=new Map((layout.pages_changed??[]).map(page=>[page.page,page]));
+    if(!pages.size||pages.size!==layout.pages_total)return [];
+  }
   if(warm){
     const changes=input.replacements??warmRows(warm,layout,pages);
     if(!changes)return [];
