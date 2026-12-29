@@ -257,6 +257,11 @@ const server=createServer(async(req,res)=>{
         // Typing must update the paragraph every frame without repaginating the
         // hidden rich document once per key. The trailing pass must still run.
         const burst=await rich.evaluate(async el=>{
+          // A pending font load invalidates the entire page independently of typing.
+          // Let that work finish before measuring the scope of a prose edit.
+          await document.fonts.ready;
+          await new Promise(requestAnimationFrame);
+          await new Promise(resolve=>requestIdleCallback(resolve));
           const before=el.textContent;
           const trace={passes:0,updates:0};
           const onLayout=()=>trace.passes++;
