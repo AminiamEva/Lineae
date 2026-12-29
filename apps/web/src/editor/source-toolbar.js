@@ -24,6 +24,9 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
   function refresh() {
     const active = isSource();
     const state = getFolio?.()?.state;
+    // A candidate is not a new selection. Keep the committed controls
+    // painted and guard execution separately until composition finishes.
+    if (state?.composing && parked.size) return;
     if (!state && parked.size) {
       for (const [control,previous] of parked) {
         control.disabled = previous.disabled;
@@ -36,7 +39,7 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
     }
     for (const [name, group] of Object.entries(groups)) {
       if (!state && (name === 'files' || name === 'modules')) continue;
-      group.inert = false;
+      if (group.inert) group.inert = false;
       const controls = [...group.querySelectorAll('button,input,select')];
       const flyout = ribbonFlyoutFor(group);
       if (flyout) controls.push(...flyout.querySelectorAll('button,input,select'));
@@ -51,7 +54,7 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
             delete control.dataset.sourceUnavailable;
           }
           const action=folioControl(name,control,refs,state);
-          const off=Boolean(state.loading||state.composing||!action||action.disabled);
+          const off=Boolean(state.loading||!action||action.disabled);
           if (control.disabled!==off) control.disabled=off;
           if (control.id==='native-tex-export'&&control.hidden) control.hidden=false;
           if (action?.pressed!=null && control.getAttribute('aria-pressed')!==String(action.pressed))
@@ -75,6 +78,12 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
   document.addEventListener('mousedown',event=>{
     if (parked.size && parked.has(event.target.closest?.('button'))) event.preventDefault();
   },true);
+  document.addEventListener('change',event=>{
+    const folio=getFolio?.();
+    if(!folio?.active||!parked.has(event.target))return;
+    // The parked editor must never receive layout option changes.
+    event.stopImmediatePropagation();
+  },true);
   document.addEventListener('click', event => {
     const control = event.target.closest?.('button');
     if (!control || control.classList.contains('ribbon-group-toggle')) return;
@@ -84,6 +93,7 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
     const folio=getFolio?.();
     if (folio?.active) {
       event.preventDefault(); event.stopImmediatePropagation();
+      if (folio.state.composing) return;
       const action=folioControl(owner[0],control,refs,folio.state);
       if (!action||control.disabled||action.disabled) return;
       if (action.key==='leave') void folio.leave().then(ok=>{if(ok)control.click();});

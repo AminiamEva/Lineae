@@ -184,7 +184,21 @@ try{
   await page.keyboard.press('Alt+Backquote');
   await page.keyboard.type("two''");
   await page.keyboard.press('Enter');
-  await page.keyboard.insertText('中文演示');
+  // Updating a conversion candidate must not flash the entire Home ribbon.
+  const ime=await page.context().newCDPSession(page);
+  await page.evaluate(()=>{
+    window.ribbonChanges=[];
+    window.watchRibbon=new MutationObserver(ms=>ribbonChanges.push(...ms.map(m=>m.target.dataset.sourceAction??m.target.title)));
+    watchRibbon.observe(document.querySelector('header'),{subtree:true,attributes:true,attributeFilter:['disabled']});
+  });
+  for(const text of ['zhong','中文','中文演示']){
+    await ime.send('Input.imeSetComposition',{text,selectionStart:text.length,selectionEnd:text.length});
+    await page.evaluate(()=>new Promise(requestAnimationFrame));
+  }
+  const changes=await page.evaluate(()=>{watchRibbon.disconnect();return ribbonChanges;});
+  assert.deepEqual(changes,[],'the ribbon stays stable throughout IME preedit');
+  await ime.send('Input.insertText',{text:'中文演示'});
+  await ime.detach();
   const value=()=>surface.locator('#source .cm-content').evaluate(el=>el.cmView.view.state.doc.toString());
   const plain=await value();
   assert.ok(plain.includes("Paragraph`one'``two''"));

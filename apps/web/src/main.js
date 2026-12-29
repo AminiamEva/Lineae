@@ -7980,7 +7980,7 @@ buildRibbonGroups(layoutGroup,[
   {id:'layout-paragraph',zh:'段落',en:'Paragraph',iconName:'paragraph',body:layoutParagraphControls},
 ],['layout-paragraph','layout-columns','layout-margins','layout-page-setup']);
 syncLayoutParagraph=()=>{
-  if(!layoutBefore||!layoutAfter)return;
+  if(!layoutBefore||!layoutAfter||desktopFolio?.active)return;
   const {$from,empty}=editor.state.selection;
   const area=$from.depth && $from.node(1).type.name==='multiColumn'?$from.node(1):null;
   breakColumn.disabled=!area||!empty||$from.depth!==2||$from.parent.type.name!=='paragraph';
@@ -9496,7 +9496,7 @@ editor.on('transaction',({transaction})=>{if(transaction.selectionSet)syncImageT
 ribbon.append(tabs,...Object.values(groups));header.append(ribbon);tools.remove();
 installCommandRibbons({insert,format:formatGroup,reference:referenceGroup,math:mathGroup,table:tableGroup,tableStyles});
 sourceToolbar = installSourceToolbar({groups,source:sourceView,rich:paper,heading:headingMenu,
-  getFolio:()=>desktopFolio,refs:homeRibbon.refs});
+  getFolio:()=>desktopFolio,refs:{...homeRibbon.refs,layoutLocalColumns,insertColumnsButton,breakColumn,balanceColumns}});
 const toolbarController=installFloatingToolbar({header,ribbon,tabs,sourceView,
   room:{open:openCollaboration,close:closeAccountRoom,flush:()=>sharing?.disk?sharing.saveLocal():undefined},
   getAutoHide:()=>sourceView.hidden||desktopFolio?.active?config.value.interface.toolbarAutoHide:config.value.interface.sourceToolbarAutoHide});
