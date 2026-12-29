@@ -1,6 +1,6 @@
 import {referenceAt as readReference} from '../latex/reference-commands.mjs';
 import {packageDeclarations,readOptionList} from '../latex/packages.mjs';
-import {fontGroup,fragmentSizes,packageText,resetStyle,runStyles} from './package-text.mjs';
+import {fontGroup,fragmentSizes,namedColors,packageText,resetStyle,runStyles} from './package-text.mjs';
 import {isCjk,isFullWidthPunctuation} from '../src/typesetting/cjk-characters.mjs';
 import {declarations} from './declarations.mjs';
 import {proseStart,textArguments,candidateProse} from './prose-signatures.mjs';
@@ -15,8 +15,7 @@ import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 const headings=new Map([['section',1],['subsection',2],['subsubsection',3],['chapter',0],['paragraph',4]]);
 const marks=new Map([['textbf','bold'],['textit','italic'],['emph','italic'],['underline','underline'],
   ['textsuperscript','superscript'],['textsubscript','subscript'],['textrm','roman'],['sout','strike'],['textsc','smallcaps'],['textsf','sans'],['texttt','mono'],['fbox','box'],['textsl','italic']]);
-export const namedColors=new Set(['black','white','gray','lightgray','darkgray','red','green','blue','cyan','magenta',
-  'yellow','brown','lime','olive','orange','pink','purple','teal','violet']);
+export {namedColors};
 const literal=new Map(Object.entries({
   ...textCommands,
   '%':'%','#':'#','$':'$','&':'&','_':'_','{':'{','}':'}',' ':' ',space:' ',
@@ -27,7 +26,7 @@ const directives=new Set(['noindent','indent','smallskip','medskip','bigskip','n
 const switches=new Map(Object.entries({bfseries:'bold',itshape:'italic',slshape:'italic',em:'italic',
   rmfamily:'roman',sffamily:'sans',ttfamily:'mono',scshape:'smallcaps'}));
 const sizes=new Set(['tiny','scriptsize','footnotesize','small','normalsize','large','Large','LARGE','huge','Huge']);
-const textWrappers=new Set(['textnormal','textup','textmd','mbox','hbox','framebox','centerline',
+const textWrappers=new Set(['mbox','hbox','framebox','centerline',
   'enquote','textquote','uline','uwave','uuline','dashuline','dotuline','footnote','footnotetext','marginpar']);
 const breaks=new Set(['columnbreak','pagebreak','tcblower','clearpage','newpage','par','hrule',
   'maketitle','tableofcontents','listoffigures','listoftables','appendix','frontmatter','mainmatter','backmatter','printindex','printbibliography']);
@@ -182,7 +181,11 @@ function command(s,from,end,name,profile){
       if(alias&&wrapper)return {type:'mark',mark:'package',styles:wrapper.style?[wrapper.style]:[],...range};
       const styles=resetStyle(style);
       if(styles&&(alias||!profile?.shadowed?.has(name)))return {type:'mark',mark:'font',styles,...range};
-      if(marks.has(style)&&(alias||!profile?.shadowed?.has(name)))return {type:'mark',mark:marks.get(style),...range};
+      if(marks.has(style)&&(alias||!profile?.shadowed?.has(name))){
+        if(style==='emph')return profile?.ulForEm?{type:'mark',mark:'underline',...range}:
+          {type:'mark',mark:'italic',styles:['emphasis'],...range};
+        return {type:'mark',mark:marks.get(style),...range};
+      }
       if(name==='ensuremath')return {type:'math',display:false,...range};
     }
   }
@@ -259,9 +262,6 @@ function scan(s,start=0,end=s.length,profile){
         if(mark&&!profile.parsed?.commands.has(command))
           token={type:'mark',mark,from,to:close,bodyFrom:from+change[0].length,bodyTo:close-1};
       }
-      const size=close>0&&/^\{\\fontsize\{(\d+(?:\.\d+)?)pt\}\{\d+(?:\.\d+)?pt\}\\selectfont /.exec(s.slice(from,close));
-      if(size&&+size[1]>=5&&+size[1]<=100)token={type:'mark',mark:'size:'+size[1],
-        from,to:close,bodyFrom:from+size[0].length,bodyTo:close-1};
     }else if(value[0]==='$'||cmd==='('||cmd==='['){
       const span=mathSpan(s,from,value);
       token=span?{type:'math',display:value==='$$'||cmd==='[',from,to:span.end,
