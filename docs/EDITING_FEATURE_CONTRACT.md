@@ -1502,7 +1502,9 @@ template. MathLive's backslash menu offers commands such as `\frac` and
 `\sqrt`, as well as spacing commands shared with prose.
 
 Choosing a footnote focuses an input at the bottom of the current page.
-Enter or blur commits nonempty plain text as one escaped footnote. Escape
+Enter or blur commits a nonempty draft as one footnote. Escape prose, but keep
+complete TeX math spans intact. Both typed and imported notes typeset math
+at the page bottom. Escaped and unmatched dollar signs remain literal. Escape
 cancels the draft. Enter and Escape return focus to the document.
 
 ---

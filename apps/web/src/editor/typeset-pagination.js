@@ -1,4 +1,4 @@
-import {footnoteDisplayText} from '../../latex/inline.mjs';
+import {layoutFootnoteMath} from './footnote-math.js';
 import {compiledLayoutKey,installCompiledLayout} from './compiled-layout.js';
 import {layoutScale,lineBoxAscent} from '../typesetting/layout-geometry.js';
 import {articleAppendicesBoxes} from '../../latex/opaque-layout.mjs';
@@ -4411,7 +4411,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const footnoteConfig = footnotePackages.footmisc;
     const footnoteSizes = namedFontSizes(paragraphPreamble);
     const footnoteFontPx = (footnoteSizes.footnotesize ?? 9) * 96 / 72.27;
-    const footnoteBaselinePx = (footnoteSizes.baselines?.footnotesize ?? 11) * 96 / 72.27;
+    const footnoteLineHeight = (footnoteSizes.baselines?.footnotesize ?? 11) * 96 / 72.27;
+    let footnoteBaselinePx=footnoteLineHeight;
     const stockColumnNotes=doubleColumn&&profile.rawClassName==='article'&&
       !footnoteConfig.loaded&&!footnotePackages.dblfnote.loaded&&
       !/\\(?:footnoterule|@makefntext)(?![A-Za-z@])/.test(paragraphPreamble);
@@ -4448,7 +4449,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const local = [];
       editor.state.doc.nodesBetween(from, to, (node, pos) => {
         if (node.type.name !== 'footnote') return;
-        local.push({ pos, text: footnoteDisplayText(node.attrs.text ?? ''), explicit: node.attrs.number ?? null });
+        local.push({ pos, text: node.attrs.text ?? '', explicit: node.attrs.number ?? null });
       });
       const lines = blocks[blockIndex]?.lines;
       for (const [index, note] of local.entries()) {
@@ -4466,6 +4467,12 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       }
     });
     const footnoteGroups = new Map();
+    const footnoteMath=layoutFootnoteMath(footnoteEntries,page,footnoteFontPx,footnoteBaselinePx,zoom);
+    if(footnoteMath){
+      footnoteBaselinePx=Math.max(footnoteBaselinePx,footnoteMath.height);
+      footnoteAreaOptions.baseline=footnoteBaselinePx;
+      footnoteAreaOptions.measure=text=>footnoteMath.measure(text,measureFootnote);
+    }
     if (footnoteEntries.length) {
       const heightNotes = assignFootnoteMarks(
         footnoteEntries.map(entry => ({...entry, page: 0})), footnoteConfig);
@@ -5661,6 +5668,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         for(const [index,line] of lines.entries()){
           const row=document.createElement('div');
           row.className='page-footnote';
+          if(footnoteMath)row.style.lineHeight=footnoteLineHeight+'px';
           row.style.position='absolute';
           row.style.top=(rowTop+index*footnoteBaselinePx).toFixed(3)+'px';
           if(useColumnNotes){
@@ -5687,7 +5695,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             }
             row.append(mark);
           }
-          row.append(document.createTextNode(line.text));
+          if(footnoteMath)footnoteMath.append(row,line.text);
+          else row.append(document.createTextNode(line.text));
           layer.append(row);
         }
         headerClones.push(layer);

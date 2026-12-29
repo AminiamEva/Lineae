@@ -93,7 +93,7 @@ import { createSourceWorkspace, createInlineSourceEditor } from './editor/source
 import { DEFAULT_DOCUMENT_SOURCE } from './editor/default-document.mjs';
 import { indentLatex } from './editor/latex-indent.mjs';
 import { installContextMenu } from './editor/context-menu.js';
-import { textCommands } from '../latex/inline.mjs';
+import { footnoteParts, textCommands } from '../latex/inline.mjs';
 import {createMetadataEditor} from './editor/metadata-editor.js';
 import { markerInput, listMarker } from '../latex/list-numbering.mjs';
 import { closeHistory, isHistoryTransaction, redoNoScroll, undoDepth, undoNoScroll } from '@tiptap/pm/history';
@@ -5466,7 +5466,9 @@ function startFootnote(native){
   const {doc,selection}=editor.state;
   return editPageFootnote({editor,page:documentPage,native,commit:value=>{
     if(editor.state.doc!==doc)return false;
-    const attrs={text:serialize({type:'text',text:value})};
+    const text=footnoteParts(value).map(part=>part.source ??
+      serialize({type:'text',text:part.text.replaceAll('\\$','$')})).join('');
+    const attrs={text};
     if(native){
       insertNativeInlineNode('footnote',attrs);
       return editor.state.doc!==doc;
