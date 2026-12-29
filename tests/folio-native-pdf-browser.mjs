@@ -94,7 +94,7 @@ try{
         return result;
       }
       el.folioHost={
-        data:{name:'main.tex',language:'en',embedded:true,view:'paper',zoom:100,source,assets:new Map()},
+        data:{name:'main.tex',language:'en',embedded:true,view:'paper',zoom:100,source,assets:new Map(),project:mode==='registered'},
         runtime:{invoke,windowOwner:'test'},ready(c){window.client=c;},
         sync(text){window.saved=text;return true;}
       };
@@ -145,6 +145,26 @@ try{
   },offset);
   await page.mouse.click(...point);
   assert.equal(await frame.evaluate(()=>folio.model.selection.head),offset);
+  // Dropping outside editable ink must not target the previous caret.
+  // An asset import must not follow a moved caret to a different occurrence.
+  await frame.evaluate(async ([clientX,clientY])=>{
+    let finish;
+    window.frameElement.folioHost.asset=()=>new Promise(resolve=>{finish=resolve;});
+    const target=document.getElementById('stack'),dataTransfer=new DataTransfer();
+    dataTransfer.items.add(new File(['test'],'drop.png',{type:'image/png'}));
+    const drop=(x,y)=>target.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,clientX:x,clientY:y,dataTransfer}));
+    const rect=target.getBoundingClientRect();
+    drop(rect.left+5,rect.top+5);
+    if(finish)throw Error('Unmapped drop imported an image');
+    drop(clientX,clientY);
+    if(!finish)throw Error('Mapped drop did not start import');
+    const pos=folio.model.selection.head+1;
+    folio.select({anchor:pos,head:pos});
+    finish('drop.png');
+  },point);
+  assert.equal(await frame.evaluate(()=>folio.model.selection.head),offset+1);
+  assert.equal(await page.evaluate(()=>saved),source);
+  await page.mouse.click(...point);
   await page.keyboard.insertText('X');
   await page.waitForFunction(()=>window.delayed);
   assert.equal(await page.evaluate(()=>saved),edited);

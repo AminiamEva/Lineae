@@ -1949,6 +1949,66 @@ separate. Declining native compilation leaves supported content editable.
 An unsupported object can occupy a neutral placeholder in Draft. It must
 not disable typing elsewhere in the document.
 
+The foreground ribbon uses the current paper selection. Unsupported commands
+remain disabled. IME preedit keeps the last committed command state visible
+and blocks dispatch. A pending TeX update leaves desktop Export available.
+Export waits for that revision and is cancelled by another edit, a failed
+layout or a session change. The standalone PDF button still requires a
+settled result.
+
+- Home uses the same paper clipboard operations as the context menu. A late
+  cut or paste cannot change a different selection, revision or editing
+  surface. Font size and its step buttons use the current text or heading
+  size. Repeated changes replace the size declaration in one undo step per
+  command. Mixed sizes allow a single explicit size.
+- Insert supports page breaks, appendix and wrapping ordinary nonempty
+  standalone paragraphs as a theorem, proof, definition or lemma when the
+  declaration is safe. After an environment change only a still-focused
+  paper selection at a verified position may regain input.
+- Layout changes paper, orientation, margins and global column settings
+  in the preamble. Local columns wrap eligible paragraphs, support a
+  column break, balance and unwrapping. Keep the selection direction.
+  An ambiguous preamble or a chapter cannot acquire global settings.
+- Table controls edit supported borders, booktabs, captions and labels.
+  References includes simple document metadata, outline, links, labels,
+  references, citations, contents and footnotes. Format includes TeX logos
+  and list markers. Unsupported custom structures retain their source.
+- Math field commands apply delimiters, breaks and exit in place. A simple
+  numbered equation's label stays outside the editable math body. Appending
+  after a fraction preserves the original argument braces and whitespace
+  in both inline and display math. Creating
+  align, align*, gather or multline opens Split at the new body in Source.
+  See `tests/folio-reference-ribbon-browser.mjs` and `tests/folio-native-columns.mjs`.
+
+For a new standalone blank document, use the same built-in writing sheet
+as the regular desktop editor. The temporary shipout commands belong only
+to the compilation request. They must never enter Source, history or the
+saved file. Custom preambles and projects retain the native trust checks.
+When typing or extending a selection on a stable native sheet, restore the
+old selection and changed lines together, including any displaced content.
+An unchanged neighbouring page keeps its ink.
+When the built-in example first needs Chinese support, the plain CTeX
+addition must keep the caret on its existing line during the font reload.
+Switching from draft to native coordinates on the same sheet is not a
+page break and must not scroll an already visible insertion point.
+Adjacent draft paragraphs respect the document's paragraph skip. Typing
+past the final full single-column sheet can add provisional pages without
+losing the existing native sheets. Honor the verified body margins on
+these pages and keep new text out of the footer. A taller first line must
+stay on the page even if it can no longer use the old baseline.
+TeX quote pairs and dashes retain the
+authored offsets when mapped to a single glyph. Backspace after such a
+sequence works before and after the native frame arrives.
+When typing in the final sheet of a paragraph spanning multiple pages,
+retain the verified earlier rows if their source is unchanged. An
+incoming page break keeps a visible, focused insertion point at the
+same screen height without pulling a scrolled-away caret back into view.
+Keep source actions for untouched objects above the edit when both their
+source prefix and their printed location are unchanged. Select across
+Chinese text, inline math and formatted text as one range, including the
+spacing at the boundary. An inline field fitting the normal line box
+must not add extra leading to each following line.
+
 - Paper, Source and MathLive commit ranges in the original TeX buffer.
   Grouped undo and redo apply once per group, preserving mixed line endings.
   Literal paragraph edits can reuse the parse outside the touched paragraph.
@@ -1960,6 +2020,37 @@ not disable typing elsewhere in the document.
 - Double-click a mapped simple reference or press Enter on it to edit
   its key. Printed digits are never writable as prose. Complex keys and
   ambiguous placements require Source.
+- In a project, compile the configured entry with the current chapter's
+  unsaved text. Resolve declarations and graphics paths from that entry.
+  Bind paper edits only to spans for the active path and revision, even
+  when two chapters have the same basename and contents. Unplaced files
+  remain accessible in Source.
+  In a chapter without a preamble, inserting `\eqref`, `\resizebox`,
+  strikeout or colour requires a known provider in the main file. If
+  missing, name the required package and leave source, selection and
+  history unchanged. Never inject `\usepackage` into a chapter body.
+- Inside a placed environment, edit verified literal paragraphs, including
+  nested prose and inline math, without changing the surrounding delimiters,
+  arguments or generated labels. Enter splits the paragraph, undo restores
+  the original bytes and Ctrl+J leaves the environment. A captured or
+  repeated body without unique positions stays protected. A click in
+  another column must not move the caret to the active column's line end.
+  A styled heading argument remains protected. An empty line created by
+  Enter keeps its insertion point when TeX returns. New conditional text
+  in Source cannot inherit paper edit targets from a previous layout.
+- Edit the text of supported font groups and package labels in place.
+  Clearing styling must preserve link destinations. A picture dropped
+  outside an editable target or completed after the selection moves must
+  not write at the old selection.
+- Paste a rectangular plain-text TSV selection into a supported table to
+  fill cells starting at the active cell. Grow rows and columns as needed.
+  Preserve empty fields, escape TeX text and undo the paste in one step.
+  Reject a ragged rectangle or an unsafe overwrite as a whole. Plain text
+  without tabs retains its ordinary paste behavior.
+- In a floating table with a caption above or below it, map only cells
+  confirmed by the table bounds and printed text. An empty cell needs
+  verified column boundaries and a baseline. Spanning cells and ambiguous
+  table layouts remain accessible in Source.
 - For sustained input, run `node tests/folio-desktop-browser.mjs --native --long`.
   Enter 10,000 characters individually with 100 inline formulas, check
   each paragraph against Source and exercise history, save and native

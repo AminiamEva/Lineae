@@ -27,6 +27,49 @@ const span=(s,id,from=0,to=s.length)=>({id,kind:'Body',
   range:{start:Buffer.byteLength(s.slice(0,from)),end:Buffer.byteLength(s.slice(0,to))}});
 const text=line=>line.cells.map(c=>c.text).join('');
 
+test('a placed environment binds only complete literal bodies, not its label, captured arguments or duplicate output',()=>{
+  function project(source,...lines){
+    return nativeRows({source,spans:[span(source,3)],layout:update([page(1,...lines)],location(3,fragment(1,1,...lines)))});
+  }
+  const source=String.raw`\begin{wrap}{Title}
+正文。 ABC
+
+\begin{inner}Next\end{inner}
+\end{wrap}`;
+  const first=row(20000,'Title');
+  const body=row(32000,[...ink('正文。',20000,32000),...ink('ABC',34000,32000)]);
+  const rows=project(source,first,body,row(44000,'Next'));
+  assert.deepEqual(rows.map(text),['正文。 ABC','Next']);
+  assert.deepEqual(rows.map(l=>l.from),[source.indexOf('正文'),source.indexOf('Next')]);
+  assert.ok(rows.every(l=>l.cells.every(c=>c.width>=0)));
+  assert.equal(rows[0].cells[3].width,0);
+  assert.deepEqual(project(source,first,body,row(44000,'Other')),[]);
+  const repeat=String.raw`\begin{wrap}abc\end{wrap}`;
+  assert.deepEqual(project(repeat,row(30000,'abcabc')),[]);
+  assert.deepEqual(project(repeat,row(30000,'abc'),row(40000,'abc')),[]);
+  const captured=String.raw`\NewDocumentEnvironment{wrap}{m+b}{#1}{}
+\begin{document}\begin{wrap}{abc}abc\end{wrap}\end{document}`;
+  assert.deepEqual(project(captured,row(30000,'abc')),[]);
+  const styled=String.raw`\begin{wrap} {\bfseries Title}Hello\end{wrap}`;
+  assert.deepEqual(project(styled,row(30000,'TitleHello')).map(text),['Hello']);
+});
+
+test('consecutive empty lines in a placed environment keep distinct insertion stops',()=>{
+  const source=String.raw`\begin{wrap}{Title}Hello
+
+\strut{}
+
+\strut{}
+
+End\end{wrap}`;
+  const lines=[row(20000,'TitleHello'),row(32000,[]),row(44000,[]),row(56000,'End')];
+  const project=rows=>nativeRows({source,spans:[span(source,3)],layout:update([page(1,...rows)],location(3,fragment(1,1,...rows)))});
+  assert.deepEqual(project(lines).map(l=>[text(l),l.stops[0].pos]),[
+    ['Hello',source.indexOf('Hello')],['',source.indexOf('\\strut')],['',source.lastIndexOf('\\strut')],['End',source.indexOf('End')]
+  ]);
+  assert.deepEqual(project(lines.filter((_,index)=>index!==1)),[]);
+});
+
 test('UTF-8 spans, repeated text, grapheme edges and an upstream page break map to absolute UTF-16',()=>{
   const source='汉𠮷汉汉\r\n\r\nword   word\r\n\r\nword   word';
   const lines=[row(360000,'汉𠮷'),row(30000,'汉汉'),row(50000,'word'),row(70000,'word'),row(90000,'wordword')];

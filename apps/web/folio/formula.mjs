@@ -172,8 +172,18 @@ function editedBody(host,entry,current=normalized(entry.field)){
   const patch=tokenPatch(latex,initial,current,entry.cut);
   entry.cut=null;
   if(fits(patch))return accept(patch);
-  const fallback=containedMathEdit(latex,initial,current,{inline:!node.display})?.latex;
-  if(patch!==fallback&&fits(fallback))return accept(fallback);
+  const edit=containedMathEdit(latex,initial,current,{inline:!node.display});
+  if(edit&&patch!==edit.latex&&fits(edit.latex))return accept(edit.latex);
+  // MathLive can drop argument braces (\frac{1}{2} → \frac12), so an
+  // append maps just inside the last argument. Cross only closing braces
+  // and whitespace, never a hidden annotation or another TeX token.
+  if(edit&&initial&&current.startsWith(initial)&&edit.from===edit.to){
+    const end=latex.trimEnd().length;
+    if(/^(?:\}\s*)+$/.test(latex.slice(edit.to,end))){
+      const appended=latex.slice(0,end)+edit.insert+latex.slice(end);
+      if(fits(appended))return accept(appended);
+    }
+  }
   // Never replace an unverified source spelling with a normalized rendering.
   if(comments||latex.trim()!==initial||/\\(?:tag|label|notag|nonumber)\b/.test(latex))return null;
   const at=latex.indexOf(initial);
@@ -599,7 +609,7 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       }
       return entry.size??=metrics(entry.field);
     },
-    place(node,latex,x,y,selected,native=false){
+    place(node,latex,x,y,native=false){
       const entry=ensure(node,latex);
       if(entry.requested){
         const {px,pt,size}=entry.requested;
@@ -613,8 +623,10 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       field.toggleAttribute('data-native',native);
       // MathLive's shadow glyphs override pointer-events on their host.
       // Only the paper may receive gestures on a hidden native field.
-      field.inert=native&&entry!==active;
-      field.toggleAttribute('data-selected',Boolean(selected));
+      // Reassigning a reflected boolean mutates every inactive math field
+      // on every keystroke, even when it stays hidden behind native ink.
+      const inert=native&&entry!==active;
+      if(field.inert!==inert)field.inert=inert;
     },
     end(){for(const entry of entries.values())if(!entry.placed)remove(entry);},
     edit(node,atEnd=true){
@@ -676,6 +688,12 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       return true;
     },
     openPalette,run,
+    exit(){
+      if(!active)return;
+      const {node}=active;
+      finish();leave(node,'after');
+    },
+    literalFence(){if(active)active.literalFence=true;},
     get canUndo(){return active?.field.canUndo()??false;},
     get canRedo(){return active?.field.canRedo()??false;},
     get inArray(){return Boolean(active&&arrayAt(active.field));},

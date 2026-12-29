@@ -1,7 +1,9 @@
 import {isCjk,isFullWidthPunctuation} from '../src/typesetting/cjk-characters.mjs';
-import {readOptionList} from '../latex/packages.mjs';
+import {packageDeclarations,readOptionList} from '../latex/packages.mjs';
+import {fontGroup,fragmentSizes,packageText,resetStyle,runStyles} from './package-text.mjs';
+import {readLabelDefinition} from './list-formats.mjs';
 import {declarations} from './declarations.mjs';
-import {groupEnd,inlineListingAt,literalArgumentEnd,literalEnvironmentClose,skipTrivia} from '../latex/source-structure.mjs';
+import {documentOpening,groupEnd,inlineListingAt,literalArgumentEnd,literalEnvironmentClose,skipTrivia} from '../latex/source-structure.mjs';
 import {mathSpan} from '../latex/math-delimiters.mjs';
 import {textCommands} from '../latex/inline.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
@@ -71,6 +73,11 @@ function command(s,from,end,name,profile){
     const option=['item','\\','tabularnewline'].includes(name)?argument(s,end,'['):null;
     return {type:'command',name,from,to:option?option.to+1:end,option};
   }
+  const label=profile?.labels?.get(name);
+  if(label){
+    const token=packageText(s,from,label);
+    if(token)return token;
+  }
   const optionAt=s[end]==='*'?end+1:end;
   const options=argument(s,optionAt,'[');
   const at=options?options.to+1:optionAt;
@@ -113,8 +120,13 @@ function command(s,from,end,name,profile){
         if(label&&namedColors.has(color))
           return {type:'mark',mark:(name==='textcolor'?'color:':'background:')+color,from,to:label.to+1,bodyFrom:label.from,bodyTo:label.to};
       }
-      const style=profile?.styles.get(name)??name;
-      if(marks.has(style))return {type:'mark',mark:marks.get(style),...range};
+      const alias=profile?.styles.get(name);
+      const style=alias??name;
+      const wrapper=profile?.labels?.get(style);
+      if(alias&&wrapper)return {type:'mark',mark:'package',styles:wrapper.style?[wrapper.style]:[],...range};
+      const styles=resetStyle(style);
+      if(styles&&(alias||!profile?.shadowed?.has(name)))return {type:'mark',mark:'font',styles,...range};
+      if(marks.has(style)&&(alias||!profile?.shadowed?.has(name)))return {type:'mark',mark:marks.get(style),...range};
       if(name==='ensuremath')return {type:'math',display:false,...range};
     }
   }
@@ -170,9 +182,7 @@ function scan(s,start=0,end=s.length,profile){
     else if(value==='{'){
       const close=groupEnd(s,from);
       token=close<0?raw(from,end):{type:'group',from,to:close};
-      const size=close>0&&/^\{\\fontsize\{(\d+(?:\.\d+)?)pt\}\{\d+(?:\.\d+)?pt\}\\selectfont /.exec(s.slice(from,close));
-      if(size&&+size[1]>=5&&+size[1]<=100)token={type:'mark',mark:'size:'+size[1],
-        from,to:close,bodyFrom:from+size[0].length,bodyTo:close-1};
+      if(close>0)token=fontGroup(s,from,close,profile)??token;
     }else if(value[0]==='$'||cmd==='('||cmd==='['){
       const span=mathSpan(s,from,value);
       token=span?{type:'math',display:value==='$$'||cmd==='[',from,to:span.end,
@@ -211,7 +221,7 @@ export function joinsCjk(left,end,right,start){
 }
 
 function inline(s,tokens,scopes=[]){
-  const runs=[],styles=scopes.map(scope=>scope.mark);
+  const runs=[],styles=runStyles(scopes);
   for(const token of tokens){
     const {from,to,type}=token;
     if(type==='comment')continue;
@@ -282,7 +292,7 @@ function list(s,env,depth=0,enumerates=0){
     }
     const emptyAt=item.to+(/^[ \t]*/.exec(s.slice(item.to,tokens[end]?.from??bodyTo))[0].length);
     const body=editable(s,content,emptyAt),last=body.emptyTo??body.bodyTo;
-    const label=item.option?s.slice(item.option.from,item.option.to):undefined;
+    const label=item.option?s.slice(item.option.from,item.option.to):name==='description'?'':undefined;
     items.push({from:item.from,to:last,...body,group,depth,markerDepth:ordered?enumerates:depth-enumerates,ordered,label,custom:label!=null,
       treeTo:nested.at(-1)?.to??last,ordinal:label==null?++ordinal:ordinal});
     for(const sub of nested)items.push(...sub.items);
@@ -292,8 +302,8 @@ function list(s,env,depth=0,enumerates=0){
       if(first>=0)finish(i);
       first=i;
     }else if(first<0&&!trivia(t)){
-      const format=ordered&&depth===0&&/^\\renewcommand\{\\labelenumi\}\{(\(\\arabic\{enumi\}\)|\\arabic\{enumi\}[)、])\}$/.exec(s.slice(t.from,t.to));
-      if(format){group.format=format[1];continue;}
+      const format=ordered&&depth===0&&readLabelDefinition(s.slice(t.from,t.to));
+      if(format&&!group.format){group.format=format;group.formatFrom=t.from;continue;}
       const start=ordered&&depth===0&&/^\\setcounter\{enumi\}\{(\d+)\}$/.exec(s.slice(t.from,t.to));
       if(!start)return;
       ordinal=Number(start[1]);group.options=true;
@@ -342,14 +352,31 @@ function table(s,env){
   const columns=s.slice(columnFrom,columnTo);
   const align=[],columnRanges=[];
   for(let i=columnFrom;i<columnTo;){
-    const name=s[i],from=i++;
-    if(/[|\s]/.test(name))continue;
+    if(/[|\s]/.test(s[i])){i++;continue;}
+    // Empty intercolumn material removes padding, without adding any ink.
+    if(s.startsWith('@{}',i)){i+=3;continue;}
+    const from=i;
+    let alignment;
+    if(s[i]==='>'){
+      const modifier=argument(s,i+1);
+      if(!modifier||modifier.to>=columnTo)return;
+      const value=s.slice(modifier.from,modifier.to);
+      if(!/^\s*(?:\\(?:bfseries|itshape|sffamily|ttfamily|small|footnotesize|raggedright|raggedleft|centering|arraybackslash)\s*)+$/.test(value))return;
+      const direction=value.match(/\\(?:raggedright|raggedleft|centering)\b/g)?.at(-1);
+      if(direction){
+        if(!/\\arraybackslash\s*$/.test(value))return;
+        alignment=direction==='\\centering'?'c':direction==='\\raggedleft'?'r':'l';
+      }
+      i=modifier.to+1;
+      while(i<columnTo&&/\s/.test(s[i]))i++;
+    }
+    const name=s[i++];
     if('pmb'.includes(name)){
       const width=argument(s,i);
       if(!width||width.to>=columnTo)return;
       i=width.to+1;
     }else if(!'lcrX'.includes(name))return;
-    align.push('cr'.includes(name)?name:'l');
+    align.push('lcr'.includes(name)?name:alignment??'l');
     columnRanges.push({from,to:i});
   }
   if(!align.length)return;
@@ -404,10 +431,25 @@ function environment(s,env,depth=0){
     return {type:'paragraph',wrapper:env.name,from:env.from,to:env.to,...editable(s,env.tokens,env.bodyFrom)};
   }
   switch(env.name){
-    case 'itemize':case 'enumerate':return list(s,env);
+    case 'itemize':case 'enumerate':case 'description':return list(s,env);
     case 'tabular':case 'tabularx':return table(s,env);
-    case 'displaymath':case 'equation':case 'equation*':
-      return {type:'math',display:true,macros:env.profile?.macros,from:env.from,to:env.to,bodyFrom:env.bodyFrom,bodyTo:env.bodyTo};
+    case 'displaymath':case 'equation':case 'equation*':{
+      const node={type:'math',display:true,macros:env.profile?.macros,from:env.from,to:env.to,bodyFrom:env.bodyFrom,bodyTo:env.bodyTo};
+      // Keep a simple edge label outside the MathLive replacement range.
+      if(env.name==='equation'){
+        const first=env.tokens.find(t=>!trivia(t));
+        const label=first?.name==='label'?first:env.tokens.findLast(t=>!trivia(t));
+        if(label?.name==='label'){
+          const ref=referenceAt(s,{...label,type:'raw'});
+          if(ref){
+            node.equationLabel={from:label.from,to:label.to,key:ref.key};
+            if(first===label)node.bodyFrom=label.to;
+            else node.bodyTo=label.from;
+          }
+        }
+      }
+      return node;
+    }
     case 'figure':case 'table':case 'center':{
       let object,caption;
       for(const token of env.tokens){
@@ -454,7 +496,7 @@ export function editParagraph(doc,before,source,block,edits){
   const plain=s=>s&&!/^\s|\s$|[\\%{}$&~\[\]\r\n]/u.test(s.replaceAll('\\space{}','x'));
   let runs;
   if(plain(before.slice(block.from,block.to))&&plain(source.slice(block.from,to))){
-    runs=inline(source,scan(source,block.from,to));
+    runs=inline(source,scan(source,block.from,to,doc.inherited));
   }else{
     // In a mixed paragraph a literal edit that stays inside an ordinary
     // token cannot affect a neighbouring formula or rebind a control word.
@@ -484,8 +526,76 @@ export function editParagraph(doc,before,source,block,edits){
   return {...doc,to:doc.to+delta,blocks};
 }
 
-export function parse(source){
-  const tokens=scan(source);
+// A wrapper we cannot lay out is still a single protected source object.
+// Keep literal paragraph candidates separate from its arguments and markup.
+// Only a matching TeX placement can supply the hit targets for these runs.
+function protectedEnvironment(source,env){
+  const block=raw(env.from,env.to),prose=[];
+  function visit(group,depth){
+    if(group.profile?.captured?.has(group.name))return false;
+    if(!group.closed||depth>12||/^(?:align(?:at)?|array|cases|displaymath|eqnarray|equation|gather|math|multline|split|[bBpvV]?matrix|tabularx?|longtable|tikzpicture|picture|verbatim|lstlisting|minted|filecontents|comment)\*?$/.test(group.name))return false;
+    let paragraph=[],leading=true,skipTo=group.bodyFrom;
+    function flush(){
+      if(!paragraph.length)return;
+      const content=editable(source,paragraph,paragraph[0].from);
+      if(content.runs.length||content.emptyTo!=null)prose.push({type:'paragraph',
+        from:content.bodyFrom,to:content.emptyTo??content.bodyTo,...content});
+      paragraph=[];
+    }
+    for(let t of group.tokens){
+      if(t.to<=skipTo)continue;
+      if(t.from<skipTo){
+        if(t.type!=='plain')return false;
+        t={...t,from:skipTo};
+      }
+      // A braced argument can already be classified as a font mark.
+      // Its syntax, not the styling inside it, decides the boundary.
+      if(leading&&(trivia(t)||source[t.from]==='{'))continue;
+      if(leading&&t.type==='plain'&&source[t.from]==='['){
+        // Adjacent options may share a single plain token with the body.
+        skipTo=t.from;
+        do{
+          const option=argument(source,skipTo,'[');
+          if(!option||option.to>=group.bodyTo)return false;
+          skipTo=option.to+1;
+        }while(skipTo<t.to&&source[skipTo]==='[');
+        if(skipTo>=t.to)continue;
+        t={...t,from:skipTo};
+      }
+      leading=false;
+      if(t.type==='environment'){
+        flush();
+        if(!visit(t,depth+1))return false;
+      }else if(t.type==='math'&&t.display){
+        flush();
+        prose.push(t);
+      }else if(t.type==='blank'||t.type==='command'&&t.name==='par')flush();
+      else if(!paragraph.length&&(trivia(t)||t.type==='prefix'||t.type==='command'&&t.name==='label'))continue;
+      else if(t.type==='opaque'||t.type==='amp'||t.type==='group')return false;
+      else paragraph.push(t);
+    }
+    flush();
+    return true;
+  }
+  if(visit(env,0)&&prose.some(p=>p.type==='paragraph')){
+    block.prose=prose;
+    if(env.name==='minipage')block.boxed=true;
+  }
+  return block;
+}
+
+// Share only declarations, never the entry's source or its offsets. A
+// document opening in the child still selects its own preamble in scan().
+export function projectProfile(entrySource){
+  const end=documentOpening(entrySource);
+  if(end<0)return;
+  const preamble=entrySource.slice(0,end);
+  const loaded=new Set(packageDeclarations(preamble).filter(p=>p.scope==='document').map(p=>p.name));
+  return {...declarations(preamble),loaded};
+}
+
+export function parse(source,profile){
+  const tokens=scan(source,0,source.length,profile);
   const document=tokens.find(t=>t.type==='environment'&&t.name==='document');
   const from=document?.bodyFrom??0;
   let to=document?.bodyTo??source.length,body=document?.tokens??tokens;
@@ -522,7 +632,7 @@ export function parse(source){
     if(t.type==='environment'||t.type==='opaque'||t.type==='heading'||t.type==='math'&&t.display||
        t.type==='blank'||t.type==='command'&&['par','hrule'].includes(t.name)){
       flush(i);
-      if(t.type==='environment')blocks.push(environment(source,t)??raw(t.from,t.to));
+      if(t.type==='environment')blocks.push(environment(source,t)??protectedEnvironment(source,t));
       else if(t.type==='opaque')blocks.push(raw(t.from,t.to));
       else if(t.type==='heading'){
         const items=scan(source,t.bodyFrom,t.bodyTo,t.profile);
@@ -533,5 +643,6 @@ export function parse(source){
   }
   flush(body.length);
   if(!blocks.length)blocks.push({type:'paragraph',from:to,to,bodyFrom:to,bodyTo:to,runs:[]});
-  return {from,to,blocks};
+  const sizes=(document?document.profile:profile)?.sizes??fragmentSizes;
+  return {from,to,blocks,sizes,...(profile&&{inherited:profile})};
 }

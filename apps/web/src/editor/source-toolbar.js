@@ -20,10 +20,25 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
     templates[name]='\\'+name+'{}';
   }
   const key = control => control.dataset.sourceAction;
+  const ownerOf = control => Object.entries(groups).find(([,panel]) =>
+    panel.contains(control) || ribbonFlyoutFor(panel)?.contains(control));
+  function reflect(control,action) {
+    const value=action?.displayValue;
+    if(value==null||control.value===value)return;
+    if(action.key==='fontSize'&&value&&![...control.options].some(o=>o.value===value)){
+      const option=new Option(value,value);
+      option.dataset.betaSize='';
+      control.append(option);
+    }
+    control.value=value;
+  }
   const isSource = () => !source.hidden && (!source.split || target === 'source');
   function refresh() {
     const active = isSource();
     const state = getFolio?.()?.state;
+    // A candidate is not a new selection. Keep the committed controls
+    // painted and guard execution separately until composition finishes.
+    if (state?.composing && parked.size) return;
     if (!state && parked.size) {
       for (const [control,previous] of parked) {
         control.disabled = previous.disabled;
@@ -31,12 +46,16 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
         else control.setAttribute('aria-pressed',previous.pressed);
         if (previous.unavailable) control.dataset.sourceUnavailable = 'true';
         if (control.id==='native-tex-export') control.hidden=previous.hidden;
+        if(previous.value!=null){
+          for(const option of control.querySelectorAll('option[data-beta-size]'))option.remove();
+          control.value=previous.value;
+        }
       }
       parked.clear();
     }
     for (const [name, group] of Object.entries(groups)) {
       if (!state && (name === 'files' || name === 'modules')) continue;
-      group.inert = false;
+      if (group.inert) group.inert = false;
       const controls = [...group.querySelectorAll('button,input,select')];
       const flyout = ribbonFlyoutFor(group);
       if (flyout) controls.push(...flyout.querySelectorAll('button,input,select'));
@@ -47,11 +66,13 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
           // selection must never be used for the foreground paper.
           if (!parked.has(control)) {
             parked.set(control,{disabled:control.disabled,pressed:control.getAttribute('aria-pressed'),
-              unavailable:control.dataset.sourceUnavailable,hidden:control.hidden});
+              unavailable:control.dataset.sourceUnavailable,hidden:control.hidden,
+              value:control.matches('select,input')?control.value:null});
             delete control.dataset.sourceUnavailable;
           }
           const action=folioControl(name,control,refs,state);
-          const off=Boolean(state.loading||state.composing||!action||action.disabled);
+          if(control!==document.activeElement)reflect(control,action);
+          const off=Boolean(state.loading||!action||action.disabled);
           if (control.disabled!==off) control.disabled=off;
           if (control.id==='native-tex-export'&&control.hidden) control.hidden=false;
           if (action?.pressed!=null && control.getAttribute('aria-pressed')!==String(action.pressed))
@@ -75,15 +96,29 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
   document.addEventListener('mousedown',event=>{
     if (parked.size && parked.has(event.target.closest?.('button'))) event.preventDefault();
   },true);
+  document.addEventListener('change',event=>{
+    const folio=getFolio?.();
+    if(!folio?.active||!parked.has(event.target))return;
+    // Local column options keep their value until Apply. A live field
+    // belongs exclusively to the foreground editor, even on rejection.
+    event.stopImmediatePropagation();
+    const control=event.target,group=ownerOf(control)?.[0];
+    const action=folioControl(group,control,refs,folio.state);
+    if(action?.key!=='pageSetup'&&action?.key!=='fontSize')return;
+    if(!control.disabled&&!action.disabled&&!folio.state.composing)folio.command(action.key,action.value);
+    queueMicrotask(()=>{
+      if(folio.active)reflect(control,folioControl(group,control,refs,folio.state));
+    });
+  },true);
   document.addEventListener('click', event => {
     const control = event.target.closest?.('button');
     if (!control || control.classList.contains('ribbon-group-toggle')) return;
-    const owner = Object.entries(groups).find(([,panel]) =>
-      panel.contains(control) || ribbonFlyoutFor(panel)?.contains(control));
+    const owner=ownerOf(control);
     if (!owner) return;
     const folio=getFolio?.();
     if (folio?.active) {
       event.preventDefault(); event.stopImmediatePropagation();
+      if (folio.state.composing) return;
       const action=folioControl(owner[0],control,refs,folio.state);
       if (!action||control.disabled||action.disabled) return;
       if (action.key==='leave') void folio.leave().then(ok=>{if(ok)control.click();});

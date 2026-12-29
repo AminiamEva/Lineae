@@ -2,7 +2,7 @@ import {t} from '../ui/i18n.mjs';
 import {openColorPalette} from '../ui/color-palette.js';
 import {FONT_FAMILIES,selectionTypography} from './selection-typography.js';
 
-export function installFormatControls(editor, parent, {isUnavailable = () => false,
+export function installFormatControls(editor, parent, {isUnavailable = () => false,isParked = () => false,
   applyStyle=patch=>editor.chain().focus().setMark('textStyle',patch).run()} = {}) {
   const unavailable = () => Boolean(isUnavailable());
   const color = document.createElement('button');
@@ -60,7 +60,7 @@ export function installFormatControls(editor, parent, {isUnavailable = () => fal
   let disposed = false;
   let frame;
   function synchronize() {
-    if (disposed) return;
+    if (disposed||isParked()) return;
     const format = selectionTypography(editor);
     glyph.style.borderBottomColor = format.color;
     for (const [attribute,menu] of menus) {
@@ -74,6 +74,7 @@ export function installFormatControls(editor, parent, {isUnavailable = () => fal
     frame = requestAnimationFrame(synchronize);
   }
   function refreshDisabled() {
+    if (disposed||isParked()) return;
     const blocked = unavailable();
     color.disabled = blocked;
     color.classList.toggle('is-unavailable',blocked);

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {launchFolio} from '../scripts/folio-native.mjs';
 import {source} from '../apps/web/folio/sample.mjs';
+import {DEFAULT_DOCUMENT_SOURCE} from '../apps/web/src/editor/default-document.mjs';
 
 const mixed=String.raw`\documentclass[fontset=fandol]{ctexart}
 \usepackage{graphicx}
@@ -23,10 +24,64 @@ A & B \\
 
 Before \mbox{Island} After.
 
+中文$x$\textbf{中文}。
+
 Tail here.
 \end{document}
 `;
-const {page,close}=await launchFolio({inspect:true,headless:true,trust:({source:s})=>[source,mixed].includes(s)});
+const wrappers=String.raw`\documentclass[fontset=fandol]{ctexart}
+\usepackage{amsmath,xcolor,multicol}
+\newenvironment{myblock}[1]{\par\noindent\textbf{#1}\par\begingroup\color{blue}}{\par\endgroup}
+\newenvironment{nested}{\begin{quote}}{\end{quote}}
+\newtheorem{result}{结论}
+\begin{document}
+\begin{myblock}{编者按}
+需要编辑的正文。 Text with $x^2$ near it.
+
+Another paragraph inside.
+\begin{nested}
+Inside nested block.
+\end{nested}
+Final prose.
+\end{myblock}
+
+\begin{result}[Mean Value]\label{th:mean}
+自定义定理的内容。 A second test.
+\[
+  \sum_{k=1}^n k = \frac{n(n+1)}{2}
+\]
+定理的结尾。
+\end{result}
+
+\begin{minipage}{0.6\linewidth}
+A short minipage with $x$ and $y+1$. Some text in this narrow area wraps across several lines.
+\end{minipage}
+
+\begin{multicols}{2}
+First column text.
+
+Second column text.
+
+Third column text.
+\end{multicols}
+
+Last normal text.
+\end{document}`;
+const sentence='这是一段测试文字，在论文里讨论实现、表示与证明。';
+const crossing=String.raw`\documentclass[fontset=fandol]{ctexart}
+\usepackage{amsmath}
+\begin{document}
+`+Array.from({length:3},(_,i)=>'\\section{对照实验 '+(i+1)+'}\n\n'+
+  ('本段检验字形 $f(x)=x^2$ 和间距。 '+sentence.repeat(2)+'\n\n').repeat(16)+'编写中'+(i+1)+'。'
+).join('\n\n\\newpage\n\n')+'\n\\end{document}';
+const fullPage=DEFAULT_DOCUMENT_SOURCE.replace('\\end{document}',
+  Array.from({length:22},(_,i)=>sentence+'$x+'+i+'$'+sentence).join('\n\n')+'\n\\end{document}');
+const margins=n=>String.raw`\documentclass[a4paper]{article}
+\usepackage[top=2cm,left=1cm,right=1cm,bottom=4cm]{geometry}
+\begin{document}
+`+Array.from({length:n},(_,i)=>'Baseline '+i+'.').join('\n\n')+'\n\\end{document}';
+const {page,close}=await launchFolio({inspect:true,headless:true,trust:({source:s})=>
+  [source,mixed,wrappers,crossing,fullPage,margins(53),margins(1)].includes(s)});
 const errors=[];
 page.on('pageerror',e=>errors.push(e.message));
 const current=()=>page.evaluate(()=>folio.model.source);
@@ -193,6 +248,19 @@ try{
   }
   assert.deepEqual(await page.evaluate(()=>rawLabels),[],'editing or undo must not expose the inline command');
   console.log('Native neighbours of opaque inline ink remain editable without flashing source');
+  await hit('中文$x$');
+  await press('Shift+End');
+  const gap=await page.evaluate(()=>{
+    const {layout}=folio,sheet=document.querySelector('#sheets canvas'),view=layout.views[0];
+    const at=folio.model.source.indexOf('$x$');
+    const row=layout.lines.find(l=>l.cells.some(c=>c.from===at));
+    const i=row.cells.findIndex(c=>c.from===at),left=row.cells[i],right=row.cells[i+1];
+    const x=(left.x+left.width+right.x)/2,y=right.y+right.height/2;
+    const k=sheet.width/view.width;
+    return {width:right.x-left.x-left.width,
+      pixel:[...sheet.getContext('2d').getImageData((x-view.left)*k,y*k,1,1).data]};
+  });
+  assert.ok(gap.width>1&&gap.pixel[1]>gap.pixel[0],'selection must bridge math and formatted prose '+JSON.stringify(gap));
   const at=mixed.lastIndexOf('编辑器');
   await page.mouse.dblclick(...await point(at+1));
   assert.deepEqual(await selection(),{anchor:at,head:at+3});
@@ -257,6 +325,18 @@ try{
   for(let i=0;i<3;i++)await press('Control+z');
   assert.equal(await current(),empty);
   await history('Control+z',mixed);
+  await hit('Tail here.',4);
+  const priorTarget=await page.evaluate(()=>{
+    const target=()=>folio.layout.targets?.find(t=>folio.model.source.slice(t.from,t.to)==='\\mbox{Unmapped}');
+    document.getElementById('input').addEventListener('keydown',()=>{
+      window.draftTarget=target();
+    },{once:true});
+    return target();
+  });
+  assert.ok(priorTarget);
+  await press('Enter');
+  assert.deepEqual(await page.evaluate(()=>window.draftTarget),priorTarget,'keep the untouched source target above a split');
+  await history('Control+z',mixed);
   await hit('Tail here.');
   const hidden=()=>page.evaluate(()=>{
     const {doc}=folio.model;
@@ -292,4 +372,134 @@ try{
   assert.deepEqual(await page.evaluate(()=>rawLabels),[],'even structural edits must not paint opaque source');
   assert.deepEqual(errors,[]);
   console.log('Unmapped native ink disarms old input and opens only the corresponding source');
+  await page.evaluate(source=>folio.open({name:'nested.tex',source,assets:new Map()}),wrappers);
+  await page.evaluate(()=>folio.action('paper'));
+  await ready();
+  for(const phrase of ['需要编辑','Another','Inside nested','Final prose','自定义定理','A second','定理的结尾',
+    'A short','narrow area','First column','Second column','Third column']){
+    await hit(phrase,1);
+  }
+  await hit('需要编辑',2);
+  await page.keyboard.insertText('继续');
+  const changed=wrappers.replace('需要编辑','需要继续编辑');
+  assert.equal(await current(),changed);
+  await ready();
+  await replay(wrappers,changed);
+  await hit('Another paragraph',7);
+  await press('Enter');
+  await page.keyboard.type('New');
+  assert.equal(await current(),wrappers.replace('Another paragraph','Another\n\n Newparagraph'));
+  await ready();
+  await press('Control+z');
+  await history('Control+z',wrappers);
+  await hit('Final prose.');
+  await press('Shift+End');
+  await press('Backspace');
+  await page.keyboard.insertText('末段');
+  assert.equal(await current(),wrappers.replace('Final prose.','末段'));
+  await ready();
+  await press('Control+z');
+  await history('Control+z',wrappers);
+  assert.deepEqual(errors,[]);
+  console.log('Nested prose, generated theorem label, compressed CJK glue, minipage math and two columns');
+  await hit('Final prose.');
+  await press('End');
+  await press('Enter');
+  await ready();
+  await page.keyboard.insertText('新段');
+  assert.equal(await current(),wrappers.replace('Final prose.','Final prose.\n\n新段'));
+  await ready();
+  await press('Control+z');
+  await history('Control+z',wrappers);
+  await hit('Another paragraph');
+  const exposed=await page.evaluate(()=>{
+    const from=folio.model.selection.head,insert='\\iffalse Hidden\\fi ';
+    folio.cm.dispatch({changes:{from,insert},selection:{anchor:from+insert.length}});
+    if(!folio.model.source.includes(insert))throw Error('source change was not applied');
+    const pos=folio.model.source.indexOf('Hidden');
+    return folio.layout.lines.some(l=>l.stops.some(s=>s.pos===pos));
+  });
+  assert.equal(exposed,false,'a previous placement cannot authorize text inside a newly introduced conditional');
+  await pageContinuation();
+  await page.evaluate(source=>folio.open({name:'append.tex',source,assets:new Map()}),fullPage);
+  await page.evaluate(()=>folio.action('paper'));
+  await ready();
+  await press('Control+End');
+  await page.evaluate(()=>{
+    const views=folio.layout.views;
+    window.addEventListener('keyup',()=>{
+      const {layout}=folio;
+      window.appendFrame=[views===layout.views,layout.pages,layout.lines.at(-1).page];
+    },{once:true});
+  });
+  await press('Enter');
+  assert.deepEqual(await page.evaluate(()=>appendFrame),[true,2,2],
+    'Enter after the last full line keeps TeX ink and starts a provisional sheet');
+  await page.keyboard.insertText('继续输入');
+  await ready();
+  assert.equal(await page.evaluate(()=>folio.layout.pages),2);
+  await hit('继续输入');
+  await page.evaluate(source=>folio.open({name:'margins.tex',source,assets:new Map()}),margins(53));
+  await page.evaluate(()=>folio.action('paper'));
+  await ready();
+  await press('Control+End');
+  await page.evaluate(()=>{
+    const {views}=folio.layout;
+    const v=views[0],footer=v.dl.other.find(g=>g[0]==='g');
+    const footerY=footer[5]*v.width/v.dl.page_width;
+    document.activeElement.addEventListener('paste',()=>queueMicrotask(()=>{
+      const {layout}=folio;
+      const rows=layout.lines.filter(l=>l.local&&l.page===1);
+      window.spill=[layout.views===views,rows.length>0,rows.every(l=>l.y+l.height<footerY),layout.lines.at(-1).page];
+    }),{once:true});
+  });
+  await paste(('\n\n'+'X'.repeat(42)).repeat(15));
+  assert.deepEqual(await page.evaluate(()=>spill),[true,true,true,2],'preserve native footer on asymmetric pages');
+  await page.evaluate(source=>folio.open({name:'tall.tex',source,assets:new Map()}),margins(1));
+  await page.evaluate(()=>folio.action('paper'));
+  await ready();
+  assert.ok(await page.evaluate(()=>{
+    const from=folio.model.source.indexOf('Baseline 0.')+'Baseline 0.'.length;
+    folio.cm.dispatch({changes:{from,insert:'\\raisebox{3cm}{Tall}\n\nNext'},selection:{anchor:from}});
+    const row=folio.layout.lines[0];
+    return folio.model.source.includes('Tall')&&row.y>=0&&(row.page??1)===1;
+  }),'a taller first box cannot reuse a baseline above the page');
 }finally{await close();}
+
+async function pageContinuation(){
+  await page.evaluate(source=>folio.open({name:'crossing.tex',source,assets:new Map()}),crossing);
+  await page.evaluate(()=>folio.action('paper'));
+  await ready();
+  const end=await page.evaluate(()=>folio.layout.lines.findLast(l=>l.page===1&&l.to===l.part.to).to);
+  await page.mouse.click(...await point(end-1,.85));
+  assert.equal((await selection()).head,end);
+  await page.evaluate(()=>{
+    const sheets=folio.layout.pages;
+    window.crossingFrames=[];
+    function sample(){
+      const {layout,model}=folio,caret=document.querySelector('#cursor').getBoundingClientRect();
+      crossingFrames.push({revision:model.revision,stable:!!layout.views&&layout.pages===sheets,y:caret.y});
+      window.crossingId=requestAnimationFrame(sample);
+    }
+    sample();
+  });
+  let expected=crossing;
+  for(let i=1;i<=3;i++){
+    const at=(await selection()).head,chunk=sentence+i+'。';
+    for(const c of chunk)await page.keyboard.insertText(c);
+    expected=expected.slice(0,at)+chunk+expected.slice(at);
+    await ready();
+    assert.equal(await current(),expected);
+  }
+  await press('Enter');await ready();
+  const frames=await page.evaluate(async()=>{
+    await new Promise(requestAnimationFrame);
+    cancelAnimationFrame(crossingId);
+    return crossingFrames;
+  });
+  assert.ok(frames.length>1&&frames.every(f=>f.stable),'a page-spanning paragraph must retain native sheets');
+  for(const [i,f] of frames.entries())if(i&&frames[i-1].revision===f.revision)
+    assert.ok(Math.abs(f.y-frames[i-1].y)<3,'a confirmed page break must keep the caret on screen');
+  await history('Control+z',expected);
+  console.log('Native continuation, screen caret, Enter and undo across a page break');
+}

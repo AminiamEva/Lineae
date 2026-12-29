@@ -1,6 +1,38 @@
 import {H,PITCH} from './layout.mjs';
 import {bounds} from './model.mjs';
 
+// Drafts anchored to the same native sheets only change their own rows.
+// Include both footprints so that shortening a line or clearing a selection
+// also restores the ink and marks that were underneath it.
+export function nativeDamage(sheet,prior,state){
+  const {layout}=state,old=prior?.layout,page=sheet+1;
+  const top=sheet*PITCH,end=top+layout.views[sheet].height;
+  if(old?.views!==layout.views||prior.marks!==state.marks||old.fontSize!==layout.fontSize||
+    prior.active||state.active||old.field||layout.field)return [top,end];
+  // The insertion point is a DOM element. Only table guides depend on
+  // which row contains a collapsed caret.
+  if(old===layout&&!layout.rules.length&&!prior.preedit&&!state.preedit&&
+    prior.selection.anchor===prior.selection.head&&state.selection.anchor===state.selection.head)return null;
+  let low=end,high=top;
+  const include=(a,b)=>{low=Math.min(low,a);high=Math.max(high,b);};
+  const before=old.band?.page===page?old.band:null,after=layout.band?.page===page?layout.band:null;
+  if(before?.draw||after?.draw)return [top,end];
+  for(const band of [before,after])if(band)include(band.top,Math.max(band.bottom,band.end));
+  // A different downstream translation invalidates the rest of this page.
+  if((before?.shift??0)!==(after?.shift??0)||before?.shift&&before.bottom!==after?.bottom)high=end;
+  for(const {layout:view,selection} of [prior,state]){
+    const row=view.echo?.row;
+    if(row?.page===page)include(row.y,row.y+row.height);
+    if(selection.anchor===selection.head)continue;
+    const [a,b]=bounds(selection);
+    for(const line of view.lines)
+      if(line.page===page&&line.to>a&&line.from<b)include(line.y,line.y+line.height);
+  }
+  if(high<=low)return null;
+  const pad=layout.fontSize*layout.views[sheet].scale;
+  return [Math.max(top,low-pad),Math.min(end,high+pad)];
+}
+
 // Rows carry local glyph geometry. Rebasing their UTF-16 addresses or moving
 // a caret does not change the ink. Compare both old and new positions so a
 // deleted or displaced line is erased even when its replacement is shorter.

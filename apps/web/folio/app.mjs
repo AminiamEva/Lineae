@@ -1,5 +1,6 @@
 import {createNativeSession} from './native-session.mjs';
-import {createNativeLayout,echo,blockDraft,reserveField} from './native-layout.mjs';
+import {packageDeclarations} from '../latex/packages.mjs';
+import {createNativeLayout,echo,blockDraft,bodyDraft,reserveField} from './native-layout.mjs';
 import {Manuscript,bounds,caret,inside,moveBlock,fields,slices} from './model.mjs';
 import {Compositor,PITCH,nativeHit,locate} from './layout.mjs';
 import {textChange,split,remove,format,blockStyle,cellMove,tableAction,insertObject,resizeImage,navigate,patch} from './operations.mjs';
@@ -11,16 +12,20 @@ import {installKeybindings} from '../src/editor/keybindings.mjs';
 import {ChangeSet,Text} from '@codemirror/state';
 import {openSearchPanel} from '@codemirror/search';
 import {sample,empty} from './sample.mjs';
-import {chineseSupport,offerChineseSupport} from './chinese.mjs';
+import {chineseSupport,offerChineseSupport,plainSupportChange} from './chinese.mjs';
 import {addImage,openFiles,saveFiles} from './files.mjs';
 import {pageSettings} from './settings.mjs';
+import {pageControls,pageEdit} from './ribbon-page.mjs';
+import {tableAppearance,columnsEdit,columnBreak,theoremEdit,theoremKinds} from './ribbon-edits.mjs';
 import {controls,selectionStyle} from './controls.mjs';
 import {createFocus,wordRangesAt} from './focus.mjs';
 import {declarations} from './declarations.mjs';
 
-import {autoList,changeLevel} from './lists.mjs';
-import {referenceAt} from './parse.mjs';
-import {markOpen,clearStyle,withPackages,paragraphStyle,horizontalRule} from './prose.mjs';
+import {autoList,changeLevel,listFormatEdit} from './lists.mjs';
+import {fontSizeEdit,fontSizeState} from './font-size-edit.mjs';
+import {editRibbonField} from './ribbon-fields.mjs';
+import {projectProfile,referenceAt} from './parse.mjs';
+import {markOpen,clearStyle,withPackages,missingProjectPackage,paragraphStyle,horizontalRule} from './prose.mjs';
 import {createFind} from './find.mjs';
 import {insertDialog,isVerbatim} from './insert-dialog.mjs';
 import {proseCommands,runProseCommand} from './commands.mjs';
@@ -35,6 +40,11 @@ const embedded=desktop?.data?.embedded===true;
 let zh=false,project,m,layout,cm,refresh,active,marks=false,pending=[],math=false,affinity=1,goal=null;
 let linked,freshInline,composition,editPrefix=false,wordArmed=false;
 let sourceOnly=false;
+let pendingSectionFocus;
+function cancelSectionFocus(){pendingSectionFocus=null;}
+window.addEventListener('blur',cancelSectionFocus);
+document.addEventListener('focusin',cancelSectionFocus);
+document.addEventListener('pointerdown',cancelSectionFocus,true);
 let dirty=false,scheduled=0,toastTimer,composing=false;
 const t=(en,cn)=>zh?cn:en;
 function message(text){
@@ -44,6 +54,13 @@ function message(text){
 window.addEventListener('folio-download',({detail:{path,error}})=>message(error||t('Saved to ','已保存至 ')+path));
 function protectedText(){
   message(t('This range includes TeX structure. Edit it in Source.','选区跨越 TeX 结构，请在源码中编辑。'));
+}
+function needsPackage(mark){
+  const pkg=missingProjectPackage(m,[mark]);
+  if(!pkg)return false;
+  message(t('Load '+pkg+' in the main file first.','请先在主文件中加载 '+pkg+'。'));
+  focusPaper();
+  return true;
 }
 function reflow(){
   if(!scheduled)scheduled=requestAnimationFrame(()=>{scheduled=0;render();});
@@ -125,7 +142,8 @@ function publishState(){
       canUndo:!ime&&(math?formulas.canUndo:!!m.undo.length),
       canRedo:!ime&&(math?formulas.canRedo:!!m.redo.length),
       linked:linked.enabled,cjk:metrics.cjkStyle,sourceFocused:cm.view.hasFocus,
-      canExport:!pdf.disabled,native:!!native,
+      paperClipboard:canUsePaperClipboard(),
+      canExport:canRequestPdf(),native:!!native,
       phase:native?.error?'error':native?.incomplete?'draft':layout.phase??'draft',
       status:typesetter.textContent,canEnableCtex:!ctex.disabled&&ctex.style.display!=='none'};
     if(lastState&&Object.keys(state).every(key=>state[key]===lastState[key]))return;
@@ -135,6 +153,9 @@ function publishState(){
 }
 typesetter.disabled=!runtime;
 pdf.hidden=!runtime;
+function canRequestPdf(){
+  return !!native&&!native.error&&!native.incomplete&&!math&&!isComposing();
+}
 function reportLayout(){
   if(checkedCtex!==m.doc){
     checkedCtex=m.doc;
@@ -144,6 +165,15 @@ function reportLayout(){
   ctex.disabled=composing||cm?.composing||math;
   const settled=layout?.phase==='converged'&&layout.revision===m.revision&&native?.session.current;
   pdf.disabled=!settled||math||composing||cm?.composing;
+  // Export in the desktop ribbon can be requested while TeX is busy.
+  // Consume it once, only after the requested revision reached the paper.
+  if(native?.exportRevision!=null){
+    if(native.exportRevision!==m.revision||!canRequestPdf())delete native.exportRevision;
+    else if(settled){
+      delete native.exportRevision;
+      void pdf.onclick();
+    }
+  }
   typesetter.textContent=settled?'LuaLaTeX':layout?.phase==='paragraph'?t('Lua · pending','Lua · 待分页'):
     native?.error?t('Draft · TeX error','草稿 · TeX 错误'):
     native?.incomplete?t('Draft · empty object','草稿 · 空对象'):
@@ -175,7 +205,8 @@ function connect(){
       // Empty placeholders can emit no native ink. Keep their provisional
       // edit targets until TeX supplies an unambiguous replacement.
       const mapped=new Set(next.lines.map(line=>line.part));
-      const missing=!next.pdfBacked&&fields(m.doc).some(part=>!mapped.has(part)&&(
+      const activeBlock=inside(m.doc,m.selection.head).block;
+      const missing=!next.pdfBacked&&!project.entry&&activeBlock&&fields({blocks:[activeBlock]}).some(part=>!mapped.has(part)&&(
         part.stacked||part.emptyTo!=null||part.runs?.length===0||
         part.runs?.some(r=>r.type==='math'&&!m.source.slice(r.bodyFrom,r.bodyTo).trim())||
         part.type==='math'&&!m.source.slice(part.bodyFrom,part.bodyTo).trim()));
@@ -186,7 +217,7 @@ function connect(){
       if(!composition&&!math&&!document.querySelector('dialog[open]'))render();
     }catch(error){if(frame.isCurrent())failed(error);}
   }
-  own.session=createNativeSession({...runtime,attachedSnapshot:project.attachedSnapshot,language:zh?'zh':'en',onFrame:received,onWarm:received,
+  own.session=createNativeSession({...runtime,entry:project.entry,attachedSnapshot:project.attachedSnapshot,language:zh?'zh':'en',onFrame:received,onWarm:received,
     onError:failed,onStatus:status=>{
       if(native===own&&status==='declined'){requested=false;disconnect();render();}
     }});
@@ -201,7 +232,7 @@ pdf.onclick=async()=>{
   if(pdf.disabled||!current)return;
   try{
     const data=await current.session.exportPdf(revision);
-    if(native!==current||revision!==m.revision||math||composition)return;
+    if(native!==current||revision!==m.revision||!canRequestPdf())return;
       if(desktop)return await desktop.download(new Blob([data],{type:'application/pdf'}),project.name.replace(/\.tex$/i,'')+'.pdf');
     const link=document.createElement('a');
     link.href=URL.createObjectURL(new Blob([data],{type:'application/pdf'}));
@@ -220,11 +251,18 @@ function compose(model){
   if(pin&&layout?.views&&!layout.parent)return layout.host??layout;
   const base=pin?layout?.parent:native?.projected;
   if(base?.doc===model.doc&&base.revision===model.revision)return base;
-  if(base){
+  const before=base?.source.slice(0,base.doc.from),after=base&&model.source.slice(0,model.doc.from);
+  if(base&&(before===after||plainSupportChange(before,after,model.eol))){
     const anchor=base.anchor??base;
-    const inline=echo(anchor,model,(block,measure)=>
-      editingBlock.layout(model.source,{...model.doc,blocks:[block]},measure));
-    if(inline)return inline;
+    if(before===after){
+      const inline=echo(anchor,model,(block,measure)=>
+        editingBlock.layout(model.source,{...model.doc,blocks:[block]},measure));
+      if(inline)return inline;
+      if(inside(model.doc,model.selection.head).block?.prose){
+        const body=bodyDraft(anchor,model,editingBlock,engine);
+        if(body)return body;
+      }
+    }
     const provisional=blockDraft(anchor,model,editingBlock);
     if(provisional&&!provisional.objects.some(c=>c.local&&c.atom.type==='raw'&&!c.code))return provisional;
   }
@@ -264,25 +302,54 @@ function paint(reveal=false){
   // A complete PDF can replace editable ink without providing a caret at
   // the old selection. Leave CodeMirror and history intact, and require a
   // new paper hit before the hidden textarea or ribbon can write there.
-  input.disabled=!!layout.pdfBacked&&!math&&pos?.pos!==head;
+  const unmapped=(at,owner,target,stop)=>owner?.prose&&owner!==target&&
+    !(at===stop?.pos&&target===stop.line.part);
+  const {anchor}=m.selection;
+  const start=anchor!==head&&inside(m.doc,anchor);
+  const inColumns=!!block?.prose&&m.source.startsWith('\\begin{multicols',block.from);
+  const section=inColumns||!!block?.prose&&theoremKinds.some(name=>m.source.startsWith('\\begin{'+name+'}',block.from));
+  const onPaper=document.activeElement===input;
+  input.disabled=!math&&((layout.pdfBacked||project.entry&&layout.views)&&pos?.pos!==head||
+    unmapped(head,block,part,pos)||start?.block?.prose&&unmapped(anchor,start.block,start.part,locate(layout,anchor)));
   if(input.disabled){
     sourceOnly=true;active=null;wordArmed=false;pending=[];
+    // A newly wrapped section has no draft stops. Only the current TeX
+    // result can restore the selection that disabling this input blurred.
+    if(section&&!layout.views&&native&&onPaper&&document.hasFocus())
+      pendingSectionFocus={doc:m.doc,revision:m.revision,selection:m.selection};
+  }
+  if(pendingSectionFocus){
+    const {doc,revision,selection}=pendingSectionFocus;
+    if(m.doc!==doc||m.revision!==revision||m.selection!==selection||!native||!section)
+      cancelSectionFocus();
+    else if(layout.views&&layout.revision===revision){
+      cancelSectionFocus();
+      if(!input.disabled&&pos?.pos===head&&document.activeElement===document.body&&
+        document.hasFocus()&&!isComposing()){
+        sourceOnly=false;focusPaper();
+      }
+    }
   }
   refresh?.({m,block,active,marks,pending,run,math,inArray:formulas.inArray,linked:linked.enabled,cjk:metrics.cjkStyle});
   const page=1+Math.floor((pos?.line.y??0)/PITCH);
   const [a,b]=bounds(m.selection);
-  const kind=active?.type??(part?.type==='caption'?'caption':block?.type)??'source';
+  const kind=active?.type??(part?.type==='caption'||block?.prose&&part?.runs?part.type:block?.type)??'source';
   if(embedded){
     const table=block?.type==='table'&&part!==block.caption;
     // The head of a forward selection is exclusive. It can already point
     // at a closing brace or the next style, outside the selected text.
-    let selected=run;
+    let selected=run,runs;
     if(a!==b){
-      const runs=part?.runs?.filter(r=>r.to>a&&r.from<b);
+      runs=part?.runs?.filter(r=>r.to>a&&r.from<b);
       selected=a>=part?.bodyFrom&&b<=part?.bodyTo&&runs?.length?
         {marks:runs[0].marks?.filter(key=>runs.every(r=>r.marks?.includes(key)))}:null;
     }
     selectionState={...selectionStyle(block,selected,pending),page,kind,table,image:kind==='image',
+      pageSetup:pageControls(m),inColumns,columnsReady:!input.disabled&&!!native,
+      canWrapTheorem:!!(native&&m.doc.from&&!m.doc.inherited&&block?.type==='paragraph'&&
+        !block.wrapper&&!block.emptyTo&&block.runs.length&&m.source[block.from]!=='['&&m.source[block.from]!=='{'),
+      ...fontSizeState(m,pending,block,sourceOnly||math?null:part,runs),
+      tableHasCaption:table&&!!block.caption,
       rows:table?block.rows.length:0,cols:table?block.rows[0].length:0,hasSelection:a!==b};
   }else{
     $('pages').textContent=t('Page ','页 ')+page+' / '+layout.pages;
@@ -326,7 +393,8 @@ function transact(change,group='',focus=true){
   render(true);
   if(!change.preserveSourcePosition&&m.selection.head===m.selection.anchor){
     const snapped=locate(layout,m.selection.head);
-    if(snapped&&!layout.views&&snapped.pos!==m.selection.head)m.selection=caret(snapped.pos);
+    if(snapped&&!layout.views&&snapped.pos!==m.selection.head&&!inside(m.doc,m.selection.head).block?.prose)
+      m.selection=caret(snapped.pos);
   }
   cm.sync(m.source,m.selection);
 }
@@ -355,7 +423,7 @@ function load(data){
   sourceOnly=false;project=data;freshInline=null;wordArmed=false;
   metrics.clear();math=false;active=null;pending=[];marks=false;goal=null;affinity=1;editPrefix=false;
   $('name').value=project.name;
-  m=new Manuscript(project.source);
+  m=new Manuscript(project.source,undefined,project.entry&&projectProfile(project.entry.source));
   connect();
   const para=m.doc.blocks.find(b=>b.type==='paragraph');
   if(para)m.selection=caret(para.bodyFrom);
@@ -415,23 +483,34 @@ async function open(files){
 $('open').onchange=e=>{const files=[...e.target.files];e.target.value='';if(files.length)open(files);};
 let replacing=false;
 async function addPicture(file){
+  const replace=replacing;
+  replacing=false;
+  if(sourceOnly||math||isComposing()||replace&&active?.type!=='image')return;
   try{
-    const state=m,revision=m.revision;
+    const packages=packageDeclarations(project.entry?.source??m.source.slice(0,m.doc.from));
+    const graphicx=packages.some(p=>p.name==='graphicx');
+    if(project.entry&&!graphicx&&!replace)
+      return message(t('Load graphicx in the main file to insert pictures.','请在主文件中加载 graphicx 后再插入图片。'));
+    const state=m,{revision,selection}=m,target=active;
+    const current=(version,range)=>m===state&&m.revision===version&&m.selection===range&&!sourceOnly&&!math&&!isComposing();
     const path=desktop&&project.project?await desktop.asset(file):addImage(project,file,m.source);
-    if(!path||m!==state||revision!==m.revision)return;
+    if(!path||!current(revision,selection))return;
     if(desktop&&project.project)project.assets.set(path,file);
-    if(replacing&&active?.type==='image')transact(patch(active.bodyFrom,active.bodyTo,path,active.from));
+    if(replace)transact(patch(target.bodyFrom,target.bodyTo,path,target.from));
     else{
       const cmd='\\includegraphics[width=0.6\\linewidth]{'+path+'}';
       const change=insertObject(m,cmd);
       if(!change)return protectedText();
       transact(withPackages(m,change,['graphicx']));
     }
-    if(desktop&&!project.project&&m.revision!==revision)await desktop.asset(file,path);
+    if(desktop&&!project.project&&m.revision!==revision){
+      const {revision:version,selection:after}=m;
+      await desktop.asset(file,path);
+      if(!current(version,after))return;
+    }
     const image=layout.objects.find(c=>c.atom.path===path);
     if(image)select({anchor:image.from,head:image.to});
   }catch(err){message(err.message);}
-  replacing=false;
 }
 $('upload').onchange=e=>{const file=e.target.files[0];e.target.value='';if(file)addPicture(file);};
 function mode(name){
@@ -472,13 +551,14 @@ function openCommands(){
   const actions={textsc:'smallcaps',texttt:'mono',sout:'strike',hrule:'rule',quote:'quote',href:'link',verbatim:'codeBlock',textbf:'bold',textit:'italic',underline:'underline',section:'section',
     subsection:'subsection',subsubsection:'subsubsection',itemize:'itemize',enumerate:'enumerate',
     tabular:'table',includegraphics:'image',equation:'numbered',displaymath:'display',math:'inline'};
-  const {macros}=declarations(m.source.slice(0,m.doc.from).split('\\begin{document}')[0]);
+  const {macros}=!m.doc.from&&m.doc.inherited||declarations(m.source.slice(0,m.doc.from).split('\\begin{document}')[0]);
   const revision=m.revision;
   formulas.openPalette({
     rect:()=>input.getBoundingClientRect(),macros,extra:[...Object.keys(actions),...proseCommands],
     literal:()=>type('\\'),
     choose(name){
       if(m.revision!==revision)return;
+      if(name==='eqref'&&needsPackage('amsmath')||name==='resizebox'&&needsPackage('graphicx'))return;
       if(Object.hasOwn(actions,name))action(actions[name]);
       else if(proseCommands.includes(name))runProseCommand(name,{m,layout,t,focusPaper,transact,action,protectedText});
       else insertMath(false,name);
@@ -487,11 +567,26 @@ function openCommands(){
 }
 function action(key,value){
   if(isComposing())return;
+  if(key==='paste'||key==='copy'||key==='cut'){
+    if(!canUsePaperClipboard())return;
+    return key==='paste'?paperClipboard.paste():paperClipboard.copy(key==='cut');
+  }
   if(key==='mode'){
     if(!['paper','split','source'].includes(value))return;
     key=value;
   }
-  if(key==='pdf')return pdf.onclick();
+  if(key==='pdf'){
+    if(!canRequestPdf())return;
+    if(!pdf.disabled)return pdf.onclick();
+    native.exportRevision=m.revision;
+    return;
+  }
+  if(key==='pageSetup'){
+    if(math||!value)return;
+    const change=pageEdit(m,value);
+    if(change)transact(change,'',false);
+    return;
+  }
   if(key==='typesetter')return typesetter.onclick();
   if(key==='ctex')return ctex.onclick();
   if(key==='formula'&&(typeof value!=='string'||!value.trim()))return;
@@ -512,6 +607,19 @@ function action(key,value){
   if(key==='cjk'){
     if(metrics.setCjkStyle(value))render();
     if(document.body.dataset.view!=='source')focusPaper();
+    return;
+  }
+  const equationAt=key==='ribbonField'&&value==='equationLabel'?active?.from??m.selection.head:undefined;
+  if(equationAt!=null&&math){
+    if(!m.source.startsWith('\\begin{equation}',equationAt))return protectedText();
+    formulas.exit();
+  }
+  if(key==='fontSize'&&math)return;
+  if(key==='mathField'){
+    if(!math)return;
+    if(value==='exit')return formulas.exit();
+    if(value==='literalFence')return formulas.literalFence();
+    if(['left','right','newline'].includes(value))return formulas.run(value);
     return;
   }
   if(math){
@@ -538,10 +646,40 @@ function action(key,value){
   if(document.body.dataset.view==='source')mode('split');
   if(key==='find')return find.open();
   if(sourceOnly&&key!=='locate')return protectedText();
+  if(key==='fontSize'||key.startsWith('size:')){
+    const op=fontSizeEdit(m,key==='fontSize'?value:key.slice(5)+'pt',pending);
+    if(!op)return protectedText();
+    pending=op.pending??[];
+    if(!op.pending)return transact(op);
+    focusPaper();paint();return;
+  }
+  if(key==='ribbonField')return editRibbonField(value,equationAt,{m,t,transact,focusPaper,protectedText});
+  if(key==='listFormat')return transact(listFormatEdit(m,value));
+  if(key==='mathEnvironment'){
+    if(!['align','align*','gather','multline'].includes(value)||needsPackage('mathEnvironment'))return;
+    const open='\\begin{'+value+'}'+m.eol;
+    const change=withPackages(m,insertObject(m,open+'\\end{'+value+'}',false,open.length),['amsmath']);
+    if(!change)return protectedText();
+    transact({...change,preserveSourcePosition:true},'',false);
+    mode('split');cm.view.focus();
+    return;
+  }
+  if(key==='prose'){
+    if(value==='eqref'&&needsPackage('amsmath'))return;
+    if(value==='refs'||proseCommands.includes(value))
+      return runProseCommand(value,{m,layout,t,focusPaper,transact,action,protectedText});
+    return;
+  }
   if(['link','unlink','codeBlock'].includes(key)){
+    if(key==='link'&&needsPackage('hyperref'))return;
     if(!insertDialog(key,{m,layout,transact,t,focusPaper}))protectedText();
     return;
   }
+  if(theoremKinds.includes(key))return transact(theoremEdit(m,key));
+  if(key==='columns')return transact(columnsEdit(m,value));
+  if(key==='columnBreak')return transact(columnBreak(m));
+  if(key==='newpage'||key==='appendix')
+    return runProseCommand(key,{m,t,focusPaper,transact,action,protectedText});
   if(key==='rule')return transact(horizontalRule(m));
   if(key==='indent'||key==='outdent')return indent(key==='outdent');
   if(['flushleft','flushright','center','justify','quote'].includes(key))
@@ -560,6 +698,8 @@ function action(key,value){
     const {part}=inside(m.doc,active.from);
     return transact(part?.runs?remove(m,layout,false):patch(active.from,active.to,''));
   }
+  if(['borders','booktabs','tableCaption','tableLabel'].includes(key))
+    return tableAppearance(key,{m,t,transact,protectedText,focusPaper});
   if(key==='table'){
     const {rows=3,cols=3}=value??{};
     if(!Number.isSafeInteger(rows)||!Number.isSafeInteger(cols)||rows<1||cols<1||rows*cols>10000)
@@ -581,6 +721,7 @@ function action(key,value){
     return focusPaper();
   }
   if(markOpen(key)){
+    if(needsPackage(key))return;
     if(m.selection.anchor!==m.selection.head)return transact(withPackages(m,format(m,key),[key]));
     pending=pending.includes(key)?pending.filter(k=>k!==key):pending.concat(key);
     focusPaper();paint();return;
@@ -617,7 +758,7 @@ function settings(){
     input.oninput=()=>{
       draft[id]=+input.value;
       out.textContent=format(+input.value);
-      const alt=new Manuscript(projectState.source),op=draftEdit();
+      const alt=new Manuscript(projectState.source,undefined,m.doc.inherited),op=draftEdit();
       alt.apply(op.edits,op.next);
       formulas.begin(alt.source,alt.change);
       const preview=compose(alt);
@@ -1028,15 +1169,20 @@ function pick(e){
   const p=pages.point(e);
   return nativeHit(layout,p.x,p.y);
 }
-const context=installContext({stack,paper,pages,pick,select,action,t,erase,formulas,focusPaper,message,
-  read:()=>({m,layout,math,active,composing}),
+// Source, MathLive and protected ink must never reuse the last paper range.
+function canUsePaperClipboard(){
+  return document.activeElement===input&&!input.disabled&&!sourceOnly&&!math&&!isComposing()&&
+    document.body.dataset.view!=='source';
+}
+const paperClipboard={
   async copy(cut){
+    if(m.selection.anchor===m.selection.head)return;
     const model=m,revision=m.revision,selection=m.selection,{text,html}=copyContent();
     if(!text)return;
     if(html&&navigator.clipboard.write&&window.ClipboardItem)
       await navigator.clipboard.write([new ClipboardItem({'text/plain':text,'text/html':html})]);
     else await navigator.clipboard.writeText(text);
-    if(cut&&m===model&&revision===m.revision&&selection===m.selection)erase(false);
+    if(cut&&canUsePaperClipboard()&&m===model&&revision===m.revision&&selection===m.selection)erase(false);
   },
   async paste(){
     const model=m,revision=m.revision,selection=m.selection;
@@ -1047,8 +1193,11 @@ const context=installContext({stack,paper,pages,pick,select,action,t,erase,formu
       text=await (await item.getType('text/plain')).text();
       if(item.types.includes('text/html'))html=await (await item.getType('text/html')).text();
     }else text=await navigator.clipboard.readText();
-    if(m===model&&revision===m.revision&&selection===m.selection)pasteContent(text,html);
+    if(canUsePaperClipboard()&&m===model&&revision===m.revision&&selection===m.selection)pasteContent(text,html);
   }
+};
+const context=installContext({stack,paper,pages,pick,select,action,t,erase,formulas,focusPaper,message,
+  read:()=>({m,layout,math,active,composing}),...paperClipboard,
 });
 stack.addEventListener('pointerdown',e=>{
   const field=e.target.closest('math-field');
@@ -1155,7 +1304,7 @@ $('grip').onpointerdown=e=>{
   },cancelled=>{
     drop.style.display='none';
     if(cancelled)return;
-    const edits=moveBlock(m.source,m.doc.blocks,index,dest);
+    const edits=moveBlock(m.source,m.doc.blocks,index,dest,m.doc.inherited);
     if(edits){
       const change=edits.reduce((d,e)=>e.from<m.doc.blocks[dest].from?d+e.insert.length-e.to+e.from:d,0);
       const start=m.doc.blocks[dest].from;
@@ -1178,7 +1327,7 @@ $('handle').onpointerdown=e=>{
     const edit=op.edits[0];
     const preview=saved.slice(0,edit.from)+edit.insert+saved.slice(edit.to);
     last=op;
-    const alt=new Manuscript(preview);
+    const alt=new Manuscript(preview,undefined,m.doc.inherited);
     formulas.begin(preview);layout=compose(alt);
     active=layout.objects.find(c=>c.from===from)?.atom;
     pages.paint({layout,source:preview,selection:caret(from),active,affinity,marks});
@@ -1202,7 +1351,11 @@ document.ondrop=e=>{
   if(!files.length)return;
   e.preventDefault();
   if(files.length===1&&files[0].type.startsWith('image/')){
-    const at=pick(e);if(at)select(caret(at.pos));
+    if(isComposing())return;
+    if(math)formulas.finish();
+    const at=stack.contains(e.target)&&pick(e);
+    if(!at)return protectedText();
+    select(caret(at.pos));
     replacing=false;addPicture(files[0]);
   }else if(desktop)message(t('Use Open to change documents.','请通过“打开”切换文档。'));
   else open(files);

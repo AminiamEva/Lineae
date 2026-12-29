@@ -1,7 +1,7 @@
 import {bounds,caret,inside} from './model.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 import {namedColors} from './parse.mjs';
-import {packageDeclarations} from '../latex/packages.mjs';
+import {amsmathProviders,packageDeclarations} from '../latex/packages.mjs';
 
 const graphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'});
 // Source selections can stop in the middle of a control sequence. A paper
@@ -35,7 +35,7 @@ export function controlPrefix(s,part,at,next){
 export const textMarks={bold:'textbf',italic:'textit',underline:'underline',strike:'sout',
   smallcaps:'textsc',mono:'texttt',sans:'textsf',roman:'textrm',
   superscript:'textsuperscript',subscript:'textsubscript',box:'fbox'};
-export const fontSizes=[8,9,10,11,12,14,16,18,20,24,28,32,36,48,60,72];
+export {fontSizes} from './font-sizes.mjs';
 export function markOpen(mark){
   if(Object.hasOwn(textMarks,mark))return '\\'+textMarks[mark]+'{';
   const [key,value,height]=mark.split(':');
@@ -44,7 +44,8 @@ export function markOpen(mark){
     if(key==='width')return '\\makebox['+value+']{';
     if(height==='!'||texDimension(height)!=null)return '\\resizebox{'+value+'}{'+height+'}{';
   }
-  if(key==='size'&&fontSizes.includes(+value))
+  // A document default (e.g. 10.95pt) may fall between the ribbon presets.
+  if(key==='size'&&/^\d+(?:\.\d+)?$/.test(value)&&+value>=5&&+value<=100)
     return '{\\fontsize{'+value+'pt}{'+Number((1.2*value).toFixed(2))+'pt}\\selectfont ';
   if(namedColors.has(value)){
     if(key==='color')return '\\textcolor{'+value+'}{';
@@ -52,8 +53,33 @@ export function markOpen(mark){
   }
 }
 
+// Only a fragment with a known parent lacks an editable preamble. A mark
+// already active on the selection is being removed, not introduced.
+export function missingProjectPackage(m,marks){
+  const {from,inherited}=m.doc;
+  if(from||!inherited?.loaded)return;
+  const {loaded,shadowed}=inherited;
+  for(const mark of marks){
+    if(mark==='graphicx'){
+      if(!loaded.has('graphicx')&&!loaded.has('graphics')&&!shadowed?.has('resizebox'))return 'graphicx';
+    }else if(mark==='amsmath'||mark==='mathEnvironment'){
+      if(!loaded.has('amsmath')&&!amsmathProviders.some(p=>loaded.has(p))&&
+        (mark==='mathEnvironment'||!shadowed?.has('eqref')))return 'amsmath';
+    }else if(mark==='hyperref'){
+      if(!loaded.has('hyperref')&&!shadowed?.has('href'))return 'hyperref';
+    }else if(mark==='strike'||/^(color|background):/.test(mark)){
+      const [a,b]=bounds(m.selection);
+      if(a!==b&&scopesAt(inside(m.doc,a).part,a)?.at(-1)?.mark===mark)continue;
+      if(mark==='strike'){
+        if(!loaded.has('ulem')&&!shadowed?.has('sout'))return 'ulem';
+      }else if(!['xcolor','color','xxcolor','tikz','pgf','tcolorbox'].some(p=>loaded.has(p))&&
+        !shadowed?.has(mark.startsWith('color:')?'textcolor':'colorbox'))return 'xcolor';
+    }
+  }
+}
 export function withPackages(m,op,marks){
-  if(!op?.edits||!m.doc.from)return op;
+  if(!op?.edits?.length)return op;
+  if(!m.doc.from)return missingProjectPackage(m,marks)?undefined:op;
   const ps=m.source.slice(0,m.doc.from),at=ps.lastIndexOf('\\begin{document}');
   if(at<0)return op;
   const loaded=new Set(packageDeclarations(ps).filter(p=>p.scope==='document').map(p=>p.name));
@@ -82,13 +108,13 @@ export function clearStyle(m,family='all'){
   // A visual selection often starts just inside several nested commands.
   // Lift complete wrappers before deciding which ones require splitting.
   for(const scope of [...all].reverse()){
-    if(!matching(scope.mark)||scope.link)continue;
+    if(!matching(scope.mark)||scope.link||scope.internalLink)continue;
     if(a===scope.bodyFrom&&b>=scope.bodyTo)a=scope.from;
     if(b===scope.bodyTo&&a<=scope.bodyFrom)b=scope.to;
   }
   for(const scope of all){
     const {from,to,bodyFrom,bodyTo,mark}=scope;
-    if(scope.link||!matching(mark)||a>=bodyTo||b<=bodyFrom)continue;
+    if(scope.link||scope.internalLink||!matching(mark)||a>=bodyTo||b<=bodyFrom)continue;
     const open=s.slice(from,bodyFrom);
     if(open.includes('%'))return;
     if(a<=bodyFrom&&b>=bodyTo){

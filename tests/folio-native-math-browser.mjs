@@ -12,7 +12,19 @@ Repeated $x+1$ then $x+1$.
 Keep $\mathord{x} + y$ and $\frac{}{x}$.
 \end{document}
 `;
-const {page,close}=await launchFolio({inspect:true,headless:true,trust:args=>args.source===sample||args.source===source});
+const fractions=String.raw`\documentclass{article}
+\usepackage[UTF8,fontset=fandol]{ctex}
+\begin{document}
+正文段落。
+\begin{enumerate}
+\item 行内 $g(t)=\frac{1}{2}$。
+\end{enumerate}
+\[
+  f(t)=\frac{1}{2}
+\]
+\end{document}
+`;
+const {page,close}=await launchFolio({inspect:true,headless:true,trust:args=>[sample,source,fractions].includes(args.source)});
 const errors=[];
 page.on('pageerror',e=>errors.push(e.message));
 const current=()=>page.evaluate(()=>folio.model.source);
@@ -225,4 +237,15 @@ try{
   assert.equal(await current(),authored);
   assert.deepEqual(errors,[]);
   console.log('No inactive boxes, Escape and insertion undo');
+
+  await page.evaluate(s=>folio.open({name:'Fractions.tex',source:s,assets:new Map()}),fractions);
+  await ready();
+  for(const [target,name] of [['\\[','f(t)'],['$g(t)','g(t)']]){
+    const expression=name+'=\\frac{1}{2}';
+    await hit(target);await press('End');await type('+3');await press('Control+Shift+j');
+    assert.equal(await current(),fractions.replace(expression,expression+'+3'));
+    await ready();
+    await press('Control+z');await ready();assert.equal(await current(),fractions);
+  }
+  console.log('Append after a display or inline fraction without editing the denominator');
 }finally{await close();}
