@@ -104,7 +104,7 @@ test('word gestures retain dictionary boundaries and occurrence across a Chinese
     '当用户在一段很长的中文正文中选择一个单词时，编辑器应当准确识别当前光标所在的位置。'+
       '打开文档以后，按下键盘上的方向键，观察光标沿着段落移动。'
   ].join('\r\n\r\n');
-  const source=Array(12).fill(prose).join('\r\n\r\n');
+  const source=Array(20).fill(prose).join('\r\n\r\n');
   const {layout}=sample(source);
   assert.ok(layout.pages>1);
   for(const token of ['曲线','曲面','局部','性质','二维','平面','光滑','向量','中文','单词',

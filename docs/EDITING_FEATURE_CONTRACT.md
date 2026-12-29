@@ -1949,6 +1949,35 @@ separate. Declining native compilation leaves supported content editable.
 An unsupported object can occupy a neutral placeholder in Draft. It must
 not disable typing elsewhere in the document.
 
+The foreground ribbon uses the current paper selection. Unsupported commands
+remain disabled. IME preedit keeps the last committed command state visible
+and blocks dispatch. A pending TeX update leaves desktop Export available.
+Export waits for that revision and is cancelled by another edit, a failed
+layout or a session change. The standalone PDF button still requires a
+settled result.
+
+- Home uses the same paper clipboard operations as the context menu. A late
+  cut or paste cannot change a different selection, revision or editing
+  surface. Font size and its step buttons use the current text or heading
+  size. Repeated changes replace the size declaration in one undo step per
+  command. Mixed sizes allow a single explicit size.
+- Insert supports page breaks, appendix and wrapping ordinary nonempty
+  standalone paragraphs as a theorem, proof, definition or lemma when the
+  declaration is safe. After an environment change only a still-focused
+  paper selection at a verified position may regain input.
+- Layout changes paper, orientation, margins and global column settings
+  in the preamble. Local columns wrap eligible paragraphs, support a
+  column break, balance and unwrapping. Keep the selection direction.
+  An ambiguous preamble or a chapter cannot acquire global settings.
+- Table controls edit supported borders, booktabs, captions and labels.
+  References includes simple document metadata, outline, links, labels,
+  references, citations, contents and footnotes. Format includes TeX logos
+  and list markers. Unsupported custom structures retain their source.
+- Math field commands apply delimiters, breaks and exit in place. A simple
+  numbered equation's label stays outside the editable math body. Creating
+  align, align*, gather or multline opens Split at the new body in Source.
+  See `tests/folio-reference-ribbon-browser.mjs` and `tests/folio-native-columns.mjs`.
+
 For a new standalone blank document, use the same built-in writing sheet
 as the regular desktop editor. The temporary shipout commands belong only
 to the compilation request. They must never enter Source, history or the
@@ -1956,6 +1985,11 @@ saved file. Custom preambles and projects retain the native trust checks.
 When typing or extending a selection on a stable native sheet, restore the
 old selection and changed lines together, including any displaced content.
 An unchanged neighbouring page keeps its ink.
+Adjacent draft paragraphs respect the document's paragraph skip. Typing
+past the final full single-column sheet can add provisional pages without
+losing the existing native sheets. TeX quote pairs and dashes retain the
+authored offsets when mapped to a single glyph. Backspace after such a
+sequence works before and after the native frame arrives.
 When typing in the final sheet of a paragraph spanning multiple pages,
 retain the verified earlier rows if their source is unchanged. An
 incoming page break keeps a visible, focused insertion point at the
