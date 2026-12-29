@@ -1,5 +1,6 @@
 import {containsCjk,isCjk,isOpening,isFullWidthPunctuation} from '../src/typesetting/cjk-characters.mjs';
 import {punctuationBreakRules} from '../src/typesetting/cjk-punctuation.mjs';
+import {luaCjk} from '../src/typesetting/lua-jfm.mjs';
 import {listMarker} from './lists.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 import {namedFontSizes,typesetProfile} from '../latex/typeset-layout.mjs';
@@ -47,8 +48,18 @@ function penaltyAt(a,b){
     isCjk(left)||isCjk(right)||isFullWidthPunctuation(left)||isFullWidthPunctuation(right)?0:12;
 }
 const western=c=>c.kind==='math'||/^[\p{Script=Latin}0-9]/u.test(c.text);
-function spacing(left,right,size,metrics){
+function spacing(left,right,size,metrics,jfm){
   if(!left)return 0;
+  // Only the measured bearing after punctuation can contract. Do not
+  // change the glyph, the formula box or the source range.
+  if(jfm&&(left.after||left.kind==='math'||right.kind==='math')){
+    const key=c=>c.kind==='math'?'$x$':c.text;
+    const glue=luaCjk.boundary(jfm,key(left),key(right),size);
+    if(glue&&left.after&&!isFullWidthPunctuation(right.text))
+      left.shrink=Math.min(left.after,glue.shrink);
+    if(glue&&(left.ideograph||right.ideograph)&&(left.kind==='math'||right.kind==='math'))
+      return glue.width;
+  }
   if(left.ideograph||right.ideograph){
     if(left.ideograph&&right.ideograph)return 0;
     if(left.text==='\u3000'||right.text==='\u3000')return 0;
@@ -73,12 +84,13 @@ export function breaks(items,width,firstIndent=0){
   for(let end=1;end<=n;end++){
     const penalty=penaltyAt(items[end-1],items[end]);
     cost[end]=Infinity;
-    let used=0;
+    let used=0,shrink=0;
     for(let j=end-1;j>=0;j--){
       if(j<end-1&&items[j].hard)break;
       used+=items[j].width+(items[j].pad??0)+(j+1<end?items[j+1].kern:0);
+      if(j+1<end)shrink+=items[j].shrink??0;
       const measure=j===0?width-firstIndent:width;
-      if(used>measure+.1&&j!==end-1)break;
+      if(used-shrink>measure+.1&&j!==end-1)break;
       const gap=1-used/measure;
       const ragged=end===n||items[end-1].hard?0:gap*gap;
       const candidate=cost[j]+ragged+penalty+.006;
@@ -115,6 +127,7 @@ function fitText(items,mark,size,scale){
   for(const [i,c] of items.entries()){
     if(i)c.kern*=x;
     c.sx=x;c.sy=y;c.width*=x;c.height*=y;c.ascent*=y;
+    if(c.shrink)c.shrink=0; // an explicitly sized box has a fixed advance
     if(c.size!=null)c.size*=y;
     if(c.inkDepth!=null)c.inkDepth*=y;
   }
@@ -172,6 +185,7 @@ export class Compositor{
     };
     if(this.preamble!==preamble){
       this.sizes=namedFontSizes(preamble);
+      this.jfm=luaCjk.assess(preamble,luaCjk.family).metric;
       this.preamble=preamble;
     }
     const sizes=this.sizes,fontSize=sizes.normalsize*pxPerPt;
@@ -219,7 +233,8 @@ export class Compositor{
         if(run.marks?.length)styles.push([run.from-part.bodyFrom,run.to-part.bodyFrom,run.marks]);
       }
       const justify=part.type==='paragraph'&&!part.wrapper;
-      const key=JSON.stringify([w,indent,size,leading,bold,justify,chinese&&metrics.cjkStyle,text,styles,objects]);
+      const jfm=justify&&chinese&&metrics.cjkStyle==='song'&&this.jfm;
+      const key=JSON.stringify([w,indent,size,leading,bold,justify,chinese&&metrics.cjkStyle,jfm,text,styles,objects]);
       let shapedPart=cache.get(key)??this.cache.get(key);
       if(shapedPart)reused++;
       else{
@@ -229,7 +244,7 @@ export class Compositor{
         for(const run of runs){
           if(run.type!=='text'){
             const item=objects[index++];
-            item.kern=spacing(items.at(-1),item,size,metrics);
+            item.kern=spacing(items.at(-1),item,size,metrics,jfm);
             items.push(item);
             continue;
           }
@@ -255,7 +270,7 @@ export class Compositor{
               ideograph:text.charCodeAt(0)>127&&isCjk(text),hard:text==='\n',color,strike:marks.includes('strike'),underline:marks.includes('underline')};
             if(run.glue){item.width=Math.max(0,length(run.glue));item.glue=true;}
             if(marks.includes('box'))item.box=true;
-            item.kern=spacing(items.at(-1),item,size,metrics);
+            item.kern=spacing(items.at(-1),item,size,metrics,jfm);
             items.push(item);
           }
           if(scope)boxes.set(scope,{from:boxes.get(scope)?.from??start,to:items.length});
@@ -279,11 +294,27 @@ export class Compositor{
             cells.push({...item,x:pen});
             pen+=item.width;
             if(item.kind||item.shift||item.size>size){
-              asc=Math.max(asc,item.ascent+1);
-              desc=Math.max(desc,item.height-item.ascent+1);
+              // MathLive already measures the full field, including its
+              // struts. Only a protruding box can increase baseline skip.
+              const clearance=item.kind==='math'?0:1;
+              asc=Math.max(asc,item.ascent+clearance);
+              desc=Math.max(desc,item.height-item.ascent+clearance);
             }
           }
-          if(justify&&b<items.length&&!items[b-1]?.hard&&width>pen){
+          if(jfm&&pen>width){
+            let capacity=0;
+            for(let i=a;i<b-1;i++)capacity+=items[i].shrink??0;
+            const fraction=capacity?Math.min(1,(pen-width)/capacity):0;
+            let offset=0;
+            for(const cell of cells){
+              cell.x-=offset;
+              if(cell.shrink&&cell!==cells.at(-1)){
+                cell.width-=cell.shrink*fraction;
+                offset+=cell.shrink*fraction;
+              }
+            }
+            pen-=offset;
+          }else if(justify&&b<items.length&&!items[b-1]?.hard&&width>pen){
             const flexible=cells.filter((c,i)=>i+1<cells.length&&!c.glue&&
               (c.text===' '||c.ideograph&&cells[i+1].ideograph));
             const extra=(width-pen)/flexible.length;

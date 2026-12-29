@@ -1894,6 +1894,13 @@ saved file. Custom preambles and projects retain the native trust checks.
 When typing or extending a selection on a stable native sheet, restore the
 old selection and changed lines together, including any displaced content.
 An unchanged neighbouring page keeps its ink.
+When typing in the final sheet of a paragraph spanning multiple pages,
+retain the verified earlier rows if their source is unchanged. An
+incoming page break keeps a visible, focused insertion point at the
+same screen height without pulling a scrolled-away caret back into view.
+Select across Chinese text and inline math as one range, including the
+spacing at the boundary. An inline field fitting the normal line box
+must not add extra leading to each following line.
 
 - Paper, Source and MathLive commit ranges in the original TeX buffer.
   Grouped undo and redo apply once per group, preserving mixed line endings.

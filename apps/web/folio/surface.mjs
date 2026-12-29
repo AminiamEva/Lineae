@@ -87,11 +87,13 @@ export function surface(formulas,metrics,embedded=false){
         ctx.fillText(line.marker,line.x-13,line.base);ctx.textAlign='left';
       }
       let boxLeft;
-      for(const c of line.cells){
+      for(const [index,c] of line.cells.entries()){
         const chosen=a!==b&&c.to>a&&c.from<b&&!(c.atom?.type==='math'&&active===c.atom);
         if(chosen){
+          const next=line.cells[index+1];
+          const advance=next&&next.from<b&&(!next.atom||next.atom!==active)?next.x-c.x:c.width;
           ctx.fillStyle='#d6e6cf';
-          ctx.fillRect(c.x,line.y,Math.max(c.width+.3,2),line.height);
+          ctx.fillRect(c.x,line.y,Math.max(c.width+.3,advance+.3,2),line.height);
         }
         if(c.atom){
           const node=c.atom;
@@ -226,7 +228,7 @@ export function surface(formulas,metrics,embedded=false){
         const latex=source.slice(node.bodyFrom,node.bodyTo);
         const native=!!layout.views&&!c.local;
         const y=native?c.y+c.ascent-formulas.measure(node,latex,layout.fontSize).ascent:c.y;
-        formulas.place(node,latex,c.x,y,a!==b&&active!==node&&c.to>a&&c.from<b,native);
+        formulas.place(node,latex,c.x,y,native);
       }
     }
     formulas.end();
@@ -236,6 +238,18 @@ export function surface(formulas,metrics,embedded=false){
       if(old&&now&&Math.floor(old.y/PITCH)!==Math.floor(now.y/PITCH)){
         paper.scrollTop=scrollTop+(now.y-old.y)*scale;
         scroll=true;
+      }
+    }else if(onPaper&&!active&&a===b&&previous?.source===source&&previous.selection.head===a&&
+      previous.layout!==layout&&previous.layout.views&&layout.views&&layout.phase==='converged'){
+      // TeX can move the last line to the next page. Keep a visible
+      // insertion point at its screen baseline as that revision lands.
+      const old=locate(previous.layout,a,previous.affinity);
+      if(old?.pos===a&&at.pos===a&&old.line.page!==line.page){
+        const y=24+old.line.base*scale-scrollTop;
+        if(y>=0&&y<=clientHeight){
+          paper.scrollTop=scrollTop+(line.base-old.line.base)*scale;
+          scroll=true;
+        }
       }
     }
     if(reveal){

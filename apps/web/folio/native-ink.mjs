@@ -65,11 +65,13 @@ export function nativeInk(canvas,sheet,ratio,state,first,last){
     for(const line of layout.lines){
       if(line.page!==sheet+1||line.local)continue;
       if(!active&&(line.to<=a||line.from>=b))continue;
-      for(const c of line.cells){
+      for(const [i,c] of line.cells.entries()){
         if(state.math&&active&&c.atom===active&&active.type==='math'){
           ctx.fillStyle='white';ctx.fillRect(c.x,c.y,c.width,c.height);
         }else if(a!==b&&c.to>a&&c.from<b){
-          ctx.rect(c.x,c.y,Math.max(c.width,1),c.height);
+          const next=line.cells[i+1];
+          const advance=next&&next.from===c.to&&next.from<b?next.x-c.x:c.width;
+          ctx.rect(c.x,c.y,Math.max(c.width,advance,1),c.height);
         }
       }
     }

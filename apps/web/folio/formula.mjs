@@ -599,7 +599,7 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       }
       return entry.size??=metrics(entry.field);
     },
-    place(node,latex,x,y,selected,native=false){
+    place(node,latex,x,y,native=false){
       const entry=ensure(node,latex);
       if(entry.requested){
         const {px,pt,size}=entry.requested;
@@ -617,7 +617,6 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       // on every keystroke, even when it stays hidden behind native ink.
       const inert=native&&entry!==active;
       if(field.inert!==inert)field.inert=inert;
-      field.toggleAttribute('data-selected',Boolean(selected));
     },
     end(){for(const entry of entries.values())if(!entry.placed)remove(entry);},
     edit(node,atEnd=true){

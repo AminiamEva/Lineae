@@ -164,6 +164,17 @@ test('ambiguous or recursive macro definitions do not grant write access to hidd
 });
 
 
+test('inline fields fitting the normal strut do not increase every following baseline',()=>{
+  const m=new Manuscript('\\documentclass{ctexart}\n\\begin{document}\n前 $x+1$ 后\n\n正文\n\\end{document}');
+  const measure={x:80,width:630,scale:.98};
+  const rows=(height,ascent)=>new Compositor({...metrics,math:()=>({width:32,height,ascent})})
+    .layout(m.source,m.doc,measure).lines;
+  const [inline,prose]=rows(17.45,12);
+  assert.equal(inline.height,prose.height);
+  assert.ok(Math.abs(prose.base-inline.base-prose.height)<.001);
+  assert.ok(rows(38,25)[0].height>=38,'a tall fraction retains clearance');
+});
+
 test('ordinary columns keep their intrinsic widths and authored rules',()=>{
   const m=new Manuscript('\\begin{tabular}{l|r}\n\\hline\nA & Long value \\\\\nB & C \\\\\n\\hline\n\\end{tabular}');
   const doc=layout(m),[first,last]=doc.rules;

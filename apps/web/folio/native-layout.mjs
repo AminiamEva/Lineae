@@ -468,6 +468,22 @@ export function bodyDraft(base,m,compositor,fallback){
   return view;
 }
 
+// A paragraph can start several sheets before the typing position. Reflow
+// its last sheet from a verified source stop, keeping the actual TeX break
+// on the preceding sheet. Never cut through a command or an atomic run.
+function continuedParagraph(part,at){
+  if(part?.type!=='paragraph'||part.wrapper||at<part.bodyFrom||at>part.bodyTo)return;
+  const runs=part.runs.filter(run=>run.to>at);
+  const run=runs[0];
+  if(run&&run.from<at){
+    if(run.type!=='text'||run.atomic)return;
+    const i=run.offsets?run.offsets.indexOf(at):at-run.from;
+    if(i<0||i>=run.text.length)return;
+    runs[0]={...run,from:at,text:run.text.slice(i),offsets:run.offsets?.slice(i)};
+  }
+  return {...part,bodyFrom:at,runs};
+}
+
 // For a split, promotion to display math or list insertion, retain the
 // surrounding native ink. The temporary band and all hit targets move by
 // the same amount. Only horizontal, single-page bands with room are safe.
@@ -498,9 +514,28 @@ export function blockDraft(base,m,compositor){
   }
   const from=old.slice(first,old.length-tail),to=next.slice(first,next.length-tail);
   if(!append&&!from.length||!to.length)return;
-  const before=base.lines.filter(line=>append?line.block===old[first-1]:from.includes(line.block));
-  const page=before[0]?.page;
-  if(!page||before.some(line=>line.page!==page)||new Set(before.map(l=>l.block)).size!==(append?1:from.length))return;
+  let before=base.lines.filter(line=>append?line.block===old[first-1]:from.includes(line.block));
+  const page=before.at(-1)?.page;
+  if(!page||new Set(before.map(l=>l.block)).size!==(append?1:from.length))return;
+  let prefix,continuation;
+  if(before[0].page!==page){
+    const cut=before.findIndex(line=>line.page===page);
+    const earlier=before.slice(0,cut);
+    before=before.slice(cut);
+    if(earlier.some(line=>line.page>=page))return;
+    if(!append){
+      const a=from[0],b=to[0],at=before[0].from;
+      if(a.type!=='paragraph'||a.from!==b.from||before[0].part!==a||
+        earlier.some(l=>l.part!==a||l.to>at)||base.source.slice(a.from,at)!==source.slice(b.from,at))return;
+      continuation=continuedParagraph(b,at);
+      if(!continuation)return;
+      const binding=new Map([[a,b]]);
+      prefix=remap({lines:earlier},binding,binding);
+      if(!prefix)return;
+      to[0]=continuation;
+    }
+  }
+  if(before.some(line=>line.page!==page))return;
   const view=base.views[page-1];
   const bottom=Math.max(...before.map(l=>l.y+l.height));
   const top=append?bottom:Math.min(...before.map(l=>l.y));
@@ -515,6 +550,7 @@ export function blockDraft(base,m,compositor){
   }
   const rest=remap(base,map,blocks);
   if(!rest)return;
+  if(prefix)rest.push(...prefix);
   const scale=view.scale*CSS_PER_SP;
   let measure=measureAt(view,before[0]);
   if(!measure){
@@ -560,7 +596,9 @@ export function blockDraft(base,m,compositor){
     line.cells=line.cells.map(c=>({...c,y:c.y+shift}));
   }
   for(const line of local.lines){
-    rest.push({...line,page,y:line.y+dy,base:line.base+dy,local:true,stops:line.stops,
+    const owner=line.block===continuation?next[first]:line.block;
+    rest.push({...line,block:owner,part:line.part===continuation?owner:line.part,page,
+      y:line.y+dy,base:line.base+dy,local:true,stops:line.stops,
       cells:line.cells.map(c=>({...c,y:c.y+dy,local:true}))});
   }
   const result=assemble(source,doc,rest.sort((a,b)=>a.from-b.from),base.views,'draft',revision,local.fontSize);

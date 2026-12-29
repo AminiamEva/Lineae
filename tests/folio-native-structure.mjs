@@ -64,7 +64,14 @@ Third column text.
 
 Last normal text.
 \end{document}`;
-const {page,close}=await launchFolio({inspect:true,headless:true,trust:({source:s})=>[source,mixed,wrappers].includes(s)});
+const sentence='这是一段测试文字，在论文里讨论实现、表示与证明。';
+const crossing=String.raw`\documentclass[fontset=fandol]{ctexart}
+\usepackage{amsmath}
+\begin{document}
+`+Array.from({length:3},(_,i)=>'\\section{对照实验 '+(i+1)+'}\n\n'+
+  ('本段检验字形 $f(x)=x^2$ 和间距。 '+sentence.repeat(2)+'\n\n').repeat(16)+'编写中'+(i+1)+'。'
+).join('\n\n\\newpage\n\n')+'\n\\end{document}';
+const {page,close}=await launchFolio({inspect:true,headless:true,trust:({source:s})=>[source,mixed,wrappers,crossing].includes(s)});
 const errors=[];
 page.on('pageerror',e=>errors.push(e.message));
 const current=()=>page.evaluate(()=>folio.model.source);
@@ -378,4 +385,43 @@ try{
     return folio.layout.lines.some(l=>l.stops.some(s=>s.pos===pos));
   });
   assert.equal(exposed,false,'a previous placement cannot authorize text inside a newly introduced conditional');
+  await pageContinuation();
 }finally{await close();}
+
+async function pageContinuation(){
+  await page.evaluate(source=>folio.open({name:'crossing.tex',source,assets:new Map()}),crossing);
+  await page.evaluate(()=>folio.action('paper'));
+  await ready();
+  const end=await page.evaluate(()=>folio.layout.lines.findLast(l=>l.page===1&&l.to===l.part.to).to);
+  await page.mouse.click(...await point(end-1,.85));
+  assert.equal((await selection()).head,end);
+  await page.evaluate(()=>{
+    const sheets=folio.layout.pages;
+    window.crossingFrames=[];
+    function sample(){
+      const {layout,model}=folio,caret=document.querySelector('#cursor').getBoundingClientRect();
+      crossingFrames.push({revision:model.revision,stable:!!layout.views&&layout.pages===sheets,y:caret.y});
+      window.crossingId=requestAnimationFrame(sample);
+    }
+    sample();
+  });
+  let expected=crossing;
+  for(let i=1;i<=3;i++){
+    const at=(await selection()).head,chunk=sentence+i+'。';
+    for(const c of chunk)await page.keyboard.insertText(c);
+    expected=expected.slice(0,at)+chunk+expected.slice(at);
+    await ready();
+    assert.equal(await current(),expected);
+  }
+  await press('Enter');await ready();
+  const frames=await page.evaluate(async()=>{
+    await new Promise(requestAnimationFrame);
+    cancelAnimationFrame(crossingId);
+    return crossingFrames;
+  });
+  assert.ok(frames.length>1&&frames.every(f=>f.stable),'a page-spanning paragraph must retain native sheets');
+  for(const [i,f] of frames.entries())if(i&&frames[i-1].revision===f.revision)
+    assert.ok(Math.abs(f.y-frames[i-1].y)<3,'a confirmed page break must keep the caret on screen');
+  await history('Control+z',expected);
+  console.log('Native continuation, screen caret, Enter and undo across a page break');
+}
