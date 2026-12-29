@@ -1,6 +1,8 @@
 import {literalTitleValue,nativeTitleSource,writeNativeTitleField} from '../latex/document-metadata.mjs';
 import {headingAt,shortTitleInput} from '../latex/headings.mjs';
 import {caret,escapeText,inside} from './model.mjs';
+import {sourceStructure} from '../latex/source-structure.mjs';
+import {labelCommandAt} from '../latex/caption-model.mjs';
 import {labelTaken} from './prose.mjs';
 import {listFormatEdit} from './lists.mjs';
 
@@ -29,7 +31,7 @@ export function fieldDraft(m,key,at=m.selection.head){
   }
   if(key==='short'){
     if(block?.type!=='heading'||block.starred)return;
-    const heading=headingAt(s,block.from,'paragraph');
+    const heading=headingAt(s,block.from,block.level===5?'subparagraph':'paragraph');
     if(!heading||heading.titleFrom!==block.bodyFrom)return;
     const to=heading.titleFrom-1-(heading.trivia?.beforeTitle.length??0);
     const from=to-(heading.short==null?0:heading.short.length+2);
@@ -43,13 +45,17 @@ export function fieldDraft(m,key,at=m.selection.head){
     // Xe removes numbering commands from the editable math range. Inspect
     // the whole environment except the exact label the parser can update.
     const existing=block.equationLabel;
-    const protectedNumbering=/\\(?:label|tag|nonumber|notag)\b/;
-    if(protectedNumbering.test(s.slice(block.from,existing?.from??block.to))||
-       existing&&protectedNumbering.test(s.slice(existing.to,block.to)))return;
-    const from=existing?.from??block.bodyFrom,to=existing?.to??from;
+    const body=s.slice(block.from,block.to);
+    for(const t of sourceStructure(body,{groupMath:false})){
+      if(t.index+block.from===existing?.from)continue;
+      if(/^\\(?:label|tag|nonumber|notag)$/.test(t.value))return;
+    }
+    const old=existing&&labelCommandAt(s,existing.from);
+    if(existing&&(!old||old.to!==existing.to||old.value!==existing.key))return;
+    const from=old?.argRange.from??block.bodyFrom,to=old?.argRange.to??from;
     return {initial:existing?.key??'',apply:text=>{
       if(!/^[\p{L}\p{N}._:+/-]+$/u.test(text)||labelTaken(m,text,existing?.from))return;
-      return changed(m,{from,to,insert:'\\label{'+text+'}'});
+      return changed(m,{from,to,insert:old?text:'\\label{'+text+'}'});
     }};
   }
   if(!['title','author','date'].includes(key)||!m.doc.from)return;

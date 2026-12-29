@@ -137,12 +137,24 @@ export function clearStyle(m,family='all'){
     if(a<=bodyFrom&&b>=bodyTo){
       edits.push({from,to:bodyFrom,insert:''},{from:bodyTo,to,insert:''});
     }else{
+      // Repeating a fixed-width box would assign its whole width to both
+      // remnants. Only clear that property from the complete box.
+      if(/^(?:width|resize):/.test(mark))return;
       // Split the wrapper on either side without disturbing its siblings.
       // Do not cut through an inner wrapper with a different boundary.
       if([...all].some(inner=>inner!==scope&&from<inner.from&&inner.to<to&&
         (inner.from<a&&a<inner.to||inner.from<b&&b<inner.to)))return;
       edits.push(a<=bodyFrom?{from,to:bodyFrom,insert:''}:{from:a,to:a,insert:'}'});
-      edits.push(b>=bodyTo?{from:bodyTo,to,insert:''}:{from:b,to:b,insert:open});
+      if(b>=bodyTo)edits.push({from:bodyTo,to,insert:''});
+      else{
+        // Control words consume the next ordinary space when a declaration
+        // reopens in the middle of a sentence. Preserve authored line ends.
+        const space=/\\[a-zA-Z@]+\s*$/.test(open)&&/\s/.test(s[b])&&
+          part.runs.find(r=>r.from===b&&r.text===' '&&/^\s+$/.test(s.slice(b,r.to)));
+        const eol=space&&s.slice(b,space.to).match(/[\r\n][\s\S]*/)?.[0];
+        const insert=space?open+'\\space{}'+(eol?'%'+eol:''):open;
+        edits.push({from:b,to:space?space.to:b,insert});
+      }
     }
   }
   // Removing several nested braces can create a single new token boundary.
@@ -179,20 +191,32 @@ export function asParagraphs(m,block,text,previousUnwrapped=false){
   const blocks=m.doc.blocks,i=blocks.indexOf(block);
   const gap=(p,from,to,unwrap=false)=>p?.type==='paragraph'&&(!p.wrapper||unwrap)&&
     /^[ \t]*(?:(?:\r\n?|\n)[ \t]*)?$/.test(m.source.slice(from,to))?m.eol.repeat(2):'';
-  const lead=gap(blocks[i-1],blocks[i-1]?.to,block.from,previousUnwrapped);
-  const tail=gap(blocks[i+1],block.to,blocks[i+1]?.from);
+  const before=i<0?blocks.findLast(p=>p.to<=block.from):blocks[i-1];
+  const after=i<0?blocks.find(p=>p.from>=block.to):blocks[i+1];
+  const lead=gap(before,before?.to,block.from,previousUnwrapped);
+  const tail=gap(after,block.to,after?.from);
   return {lead,tail,insert:lead+text+tail};
 }
 
 export function selectedBlocks(m){
   const [a,b]=bounds(m.selection);
-  return a===b?[inside(m.doc,a).block].filter(Boolean):m.doc.blocks.filter(p=>p.from<b&&p.to>a);
+  const {part,block}=inside(m.doc,a);
+  if(part?.argument||a!==b&&inside(m.doc,b).part?.argument)return [];
+  return a===b?[block].filter(Boolean):m.doc.blocks.filter(p=>p.from<b&&p.to>a);
 }
 
 export function paragraphStyle(m,name){
   const {anchor,head:focus}=m.selection,s=m.source,nl=m.eol;
-  const blocks=selectedBlocks(m);
+  let blocks=selectedBlocks(m);
   if(!blocks.length||blocks.some(p=>p.type!=='paragraph'||p.argument))return;
+  // Xe exposes a shared environment as paragraph children. Only consume
+  // its delimiters when the selection covers every enclosed block.
+  const first=blocks[0],last=blocks.at(-1),owner=first.container;
+  if(['center','flushleft','flushright','quote'].includes(owner?.name)){
+    if(blocks.some(p=>p.container!==owner||p.wrapper)||
+       m.doc.blocks.some(p=>p.from>=owner.from&&p.to<=owner.to&&(p.from<first.from||p.to>last.to)))return;
+    blocks=[{...owner,wrapper:owner.name,bodyFrom:first.from,bodyTo:last.to}];
+  }
   const edits=[];
   let previousUnwrapped=false;
   const ranges=[];
@@ -234,8 +258,8 @@ export function paragraphStyle(m,name){
 }
 
 export function horizontalRule(m){
-  const {head,anchor}=m.selection,{block}=inside(m.doc,head);
-  if(!block||head!==anchor||block.argument||block.aligned)return;
+  const {head,anchor}=m.selection,{block,part}=inside(m.doc,head);
+  if(!block||head!==anchor||block.argument||block.aligned||part?.argument)return;
   const gap=m.eol.repeat(2);
   const insert=gap+'\\hrule'+gap+'\\strut{}';
   return {edits:[{from:block.to,to:block.to,insert}],next:caret(block.to+insert.length-8)};

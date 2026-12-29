@@ -1,4 +1,5 @@
-import {bounds,caret,escapeText,inside,guardInitial} from './model.mjs';
+import {bounds,caret,escapeText,inside,guardInitial,coversRuns} from './model.mjs';
+import {scopesAt} from './prose.mjs';
 import {encodeSpaces} from './spaces.mjs';
 
 // Spreadsheet clipboard text uses tabs between columns. A quoted field may
@@ -32,15 +33,29 @@ function cellText(value){
 
 // Only contiguous whole cells can be a clipboard rectangle. A linear
 // selection spanning rows must include all columns, never unselected cells.
-function rectangleOf(m,layout,table,first,last){
+function mappedCells(layout,table){
+  if(!layout?.lines)return;
+  const mapped=new Map();
+  for(const line of layout.lines){
+    if(line.block&&line.block!==table)continue;
+    const {part,cells}=line;
+    if(!mapped.has(part))mapped.set(part,cells?[]:null);
+    const target=mapped.get(part);
+    if(target&&cells)for(const c of cells)target.push(c);
+  }
+  for(const [part,cells] of mapped){
+    if(cells&&part?.runs&&!coversRuns(part,cells,part.bodyFrom,part.bodyTo))mapped.delete(part);
+  }
+  return mapped;
+}
+function rectangleOf(m,mapped,table,first,last){
   const [a,b]=bounds(m.selection);
-  if(!layout?.lines||table.fixedGrid||!first||!last||first===last||a!==first.bodyFrom||b!==last.bodyTo)return;
+  if(!mapped||table.fixedGrid||!first||!last||first===last||a!==first.bodyFrom||b!==last.bodyTo)return;
   const i=table.rows.findIndex(row=>row.includes(first)),end=table.rows.findIndex(row=>row.includes(last));
   if(i<0||end<i)return;
   const left=table.rows[i].indexOf(first),right=table.rows[end].indexOf(last);
   if(i!==end&&(left!==0||right!==table.rows[0].length-1))return;
   const rows=table.rows.slice(i,end+1).map(row=>row.slice(left,right+1));
-  const mapped=new Set(layout.lines.map(l=>l.part));
   if(rows.every(row=>row.every(c=>mapped.has(c)&&writable(m.source,c,true))))return rows;
 }
 
@@ -56,7 +71,7 @@ export function copyCells(m,layout){
   if(a===b)return;
   const {block,part}=inside(m.doc,a);
   if(block?.type!=='table')return;
-  const rows=rectangleOf(m,layout,block,part,inside(m.doc,b).part);
+  const rows=rectangleOf(m,mappedCells(layout,block),block,part,inside(m.doc,b).part);
   if(!rows)return;
   const s=m.source;
   const field=c=>{
@@ -75,12 +90,14 @@ export function pasteCells(m,layout,text,original){
   const rows=table.rows,i=rows.findIndex(row=>row.includes(cell));
   if(i<0)return;
   const last=inside(m.doc,b).part;
-  const selected=rectangleOf(m,layout,table,cell,last);
+  if(a===b&&!scopesAt(cell,a)&&cell.runs.length)return;
+  const mapped=mappedCells(layout,table);
+  const selected=rectangleOf(m,mapped,table,cell,last);
   if(!selected&&(last!==cell||a!==b&&(a!==cell.bodyFrom||b!==cell.bodyTo)))return;
   const matrix=original??(selected&&!text?selected.map(row=>row.map(()=>'')):rectangle(text));
   if(!matrix)return;
   const j=rows[i].indexOf(cell),width=matrix[0].length,n=rows[0].length;
-  if(selected&&(matrix.length!==selected.length||width!==selected[0].length))return;
+  if(a!==b&&(matrix.length!==(selected?.length??1)||width!==(selected?.[0].length??1)))return;
   const height=Math.max(rows.length,i+matrix.length),columns=Math.max(n,j+width);
   if(height*columns>10000||columns>n&&table.hasCline)return;
   const edits=[];
@@ -102,7 +119,6 @@ export function pasteCells(m,layout,text,original){
     const bars=table.columnRanges.every(c=>s[c.from-1]==='|'&&s[c.to]==='|');
     write(end,end,(bars?'|c':'c').repeat(columns-n));
   }
-  const mapped=layout?.lines&&new Set(layout.lines.map(line=>line.part));
   let target;
   for(let r=0;r<height;r++){
     const values=matrix[r-i]?.map((value,k)=>{

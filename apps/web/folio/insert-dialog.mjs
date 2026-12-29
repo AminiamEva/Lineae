@@ -1,5 +1,6 @@
 import {optionalBoundary} from './prose.mjs';
-import {bounds,caret,escapeText,inside,guardInitial} from './model.mjs';
+import {minimalChange} from '../src/editor/source-eol.mjs';
+import {bounds,caret,escapeText,inside,guardInitial,slices} from './model.mjs';
 import {insertObject,keepJoins,patch,textChange} from './operations.mjs';
 import {encodeSpaces} from './spaces.mjs';
 import {packageDeclarations} from '../latex/packages.mjs';
@@ -9,7 +10,17 @@ const open='\\begin{verbatim}',close='\\end{verbatim}';
 const normalize=text=>text.replace(/\r\n?/g,'\n');
 
 export function linkAt(m){
-  const [a,b]=bounds(m.selection),{part}=inside(m.doc,a);
+  const [a,b]=bounds(m.selection),{part,block}=inside(m.doc,a);
+  // An optional href is represented by Xe as a protected object whose
+  // second argument has its own editable range. Never wrap that range again.
+  if(part?.argument&&b<=part.bodyTo){
+    for(const field of slices(block))for(const r of field.runs??[]){
+      if(!r.arguments?.includes(part)||!m.source.startsWith('\\href',r.from))continue;
+      const at=skipTrivia(m.source,r.from+5);
+      const end=m.source[at]==='['?groupEnd(m.source,at):-1;
+      if(end>0)return {from:r.from,to:r.to,bodyFrom:part.bodyFrom,bodyTo:part.bodyTo,optionEnd:end};
+    }
+  }
   for(const run of part?.runs??[]){
     const link=run.scopes?.find(s=>s.link&&s.from<=a&&a<s.to&&b<=s.to);
     if(link)return link;
@@ -39,18 +50,21 @@ function linkDraft(m,layout,unlink){
   if(!part?.runs||part.runs.some(r=>r.scopes?.some(scope=>scope.internalLink&&
     scope.from<b&&a<scope.to)))return;
   const from=link?.bodyFrom??a,to=link?.bodyTo??b;
-  const urlFrom=link&&skipTrivia(s,link.from+5)+1;
-  const urlTo=link&&literalArgumentEnd(s,link.from+5)-1;
+  const targetAt=link?.optionEnd??(link&&link.from+5);
+  const urlFrom=link&&skipTrivia(s,targetAt)+1;
+  const urlTo=link&&literalArgumentEnd(s,targetAt)-1;
   const rawURL=link?s.slice(urlFrom,urlTo):'';
   const url=rawURL.replace(/\\([#%&])/g,'$1');
   const original=s.slice(from,to);
   if(unlink){
     // Keep the label's exact source, including its nested formatting.
     if(s[link.from-1]==='$'&&original.startsWith('$')||original.endsWith('$')&&s[link.to]==='$')return;
+    if(link.optionEnd&&s.slice(link.from,link.optionEnd).includes('%'))return;
     const guard=value=>/\\[a-zA-Z@]+$/.test(value);
-    const comments=[s.slice(link.from+5,urlFrom-1),s.slice(urlTo+1,from-1)].filter(t=>t.includes('%')).join('');
-    const lead=comments+(guard(s.slice(0,link.from))&&/^[a-zA-Z@ ]/.test(original)?'{}':'');
-    const tail=guard(original)&&/^[a-zA-Z@ ]/.test(s.slice(link.to))?'{}':'';
+    const comments=[s.slice(targetAt,urlFrom-1),s.slice(urlTo+1,from-1)].filter(t=>t.includes('%')).join('');
+    const item=part.group&&s.slice(part.from,link.from)==='\\item';
+    const lead=comments+(guard(s.slice(0,link.from))&&/^[\p{L}@ ]/u.test(original)?item?' ':'{}':'');
+    const tail=guard(original)&&/^[\p{L}@ ]/u.test(s.slice(link.to))?'{}':'';
     const at=skipTrivia(original,0);
     const text=optionalBoundary(s,block,part,link.from)
       ?original.slice(0,at)+guardInitial(original.slice(at),block.type!=='list'||link.from!==part.bodyFrom):original;
@@ -143,12 +157,8 @@ function codeDraft(m,layout){
         for(let i=0;i<index;i++)at+=raw.startsWith('\r\n',at)?2:1;
         return range.from+at;
       };
-      let first=0,last=0;
-      const n=Math.min(code.length,text.length);
-      while(first<n&&text[first]===code[first])first++;
-      while(last<n-first&&text.at(-last-1)===code.at(-last-1))last++;
-      const insert=text.slice(first,text.length-last).replaceAll('\n',m.eol);
-      return patch(rawAt(first),rawAt(code.length-last),insert+(range.tail?'':m.eol),block.from);
+      const [{from,to,insert}]=minimalChange(code,text);
+      return patch(rawAt(from),rawAt(to),insert.replaceAll('\n',m.eol)+(range.tail?'':m.eol),block.from);
     }
     const body=open+m.eol+text.replaceAll('\n',m.eol)+m.eol+close,gap=m.eol.repeat(2);
     const lead=a===part?.bodyFrom?'':gap,tail=b===part?.bodyTo?'':gap;

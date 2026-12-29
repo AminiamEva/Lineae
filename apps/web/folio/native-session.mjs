@@ -55,6 +55,26 @@ export function nativeHostInvoke(host,push){
   return invoke;
 }
 
+// Blob/File objects are immutable. Byte buffers supplied by an adapter
+// belong to its caller and may be reused while an earlier edit is pending.
+export function snapshotAssets(assets,files,previous){
+  const result=new Map();
+  for(const [path,file] of assets??files?.map(f=>[f.path,f.bytes])??[]){
+    if(result.has(path))throw problem('project_path','Duplicate TeX dependency.');
+    let bytes=file;
+    if(ArrayBuffer.isView(file))bytes=new Uint8Array(file.buffer,file.byteOffset,file.byteLength);
+    else if(file instanceof ArrayBuffer)bytes=new Uint8Array(file);
+    if(Array.isArray(bytes)||bytes instanceof Uint8Array){
+      const old=previous?.get(path);
+      bytes=old?.length===bytes.length&&bytes.every((b,i)=>b===old[i])?old:bytes.slice();
+    }
+    result.set(path,bytes);
+  }
+  return result;
+}
+
+const samePaths=(a,b)=>a.length===b.length&&a.every((path,i)=>path===b[i]);
+
 export function sameAssets(a,b){
   return a.size===b.size&&[...a].every(([path,file])=>b.get(path)===file);
 }
@@ -93,15 +113,18 @@ function sourceBytes(source){
 // the immutable dependency bytes and replace only the active TeX buffer.
 export async function projectFiles(job,previous,attachedSnapshot){
   const {source,mainFile,assets,path=mainFile}=job;
+  if(!source.isWellFormed()||!job.entrySource.isWellFormed())
+    throw problem('invalid_source','Incomplete Unicode in TeX source.');
   if(!/\.tex$/i.test(mainFile)||projectPath(mainFile)!==mainFile)throw problem('project_main','Invalid main TeX path.');
   if(attachedSnapshot){
     const snapshot=await attachedSnapshot(source,assets);
     if(snapshot.mainFile!==mainFile)throw problem('project_main','Invalid main TeX path.');
     // The standalone host can stage its built-in blank sheet. Keep source,
     // revision and editor bindings keyed to the unmodified manuscript.
-    job.entrySource=snapshot.source;
+    job.entrySource=snapshot.source??source;
+    if(!job.entrySource.isWellFormed())throw problem('invalid_source','Incomplete Unicode in staged TeX.');
     job.dependencySignature=snapshot.dependencySignature;
-    if(previous&&previous.dependencySignature===job.dependencySignature)return;
+    if(job.dependencySignature!=null&&previous?.dependencySignature===job.dependencySignature)return;
     return snapshot.files;
   }
   const chapter=path!==mainFile;
@@ -300,7 +323,8 @@ export function createNativeSession(options={}){
     const previous=session?.binding.job;
     const files=await projectFiles(job,previous,options.attachedSnapshot);
     if(stopped||wanted!==job)return;
-    if(previous&&!files&&previous.source===job.source&&session.base?.layout.versions.source_revision===session.binding.sourceRevision){
+    if(previous&&!files&&previous.source===job.source&&previous.entrySource===job.entrySource&&
+       samePaths(previous.spanPaths,job.spanPaths)&&session.base?.layout.versions.source_revision===session.binding.sourceRevision){
       session.binding.job=job;
       publish(session);
       return;
@@ -357,8 +381,9 @@ export function createNativeSession(options={}){
     if(entry&&entry.path!==path)
       throw problem('project_path','The active chapter does not match the project snapshot.');
     const mainFile=entry?.mainFile??path,entrySource=entry?.source??source;
-    const snapshot=new Map(assets??files?.map(f=>[f.path,f.bytes]));
-    if(wanted&&revision===wanted.revision&&wanted.source===source&&wanted.mainFile===mainFile&&sameAssets(wanted.assets,snapshot))
+    const snapshot=snapshotAssets(assets,files,wanted?.assets);
+    if(wanted&&revision===wanted.revision&&wanted.source===source&&wanted.mainFile===mainFile&&
+       samePaths(wanted.spanPaths,spanPaths)&&sameAssets(wanted.assets,snapshot))
       return wanted.promise;
     current=null;
     wanted?.finish(null);
