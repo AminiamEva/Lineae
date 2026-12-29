@@ -721,8 +721,32 @@ function runIn(source,heading,body,place,pages){
   return result;
 }
 
+// wrapfig can ship the raster and caption inside the first prose line.
+// Split the hit map only. The native display list remains the paint source.
+function wrappedRows(source,blocks,place,pages){
+  const records=recordsFor(place,pages);
+  if(!records?.length)return [];
+  const images=records.filter(r=>r.line.items.some(i=>i[0]==='i'));
+  if(images.length!==1||images[0]!==records[0])return [];
+  const [first]=records;
+  const image=picture(blocks[0],first);
+  if(!image.length)return [];
+  const {page,dl,index,line}=first;
+  // The caption sits on a different baseline. Only use the remaining
+  // glyphs if the normal paragraph mapper verifies them against the source.
+  const start=line.items.findIndex(i=>i[0]==='g'&&i[5]===line.y);
+  if(start<=line.items.findIndex(i=>i[0]==='i'))return image;
+  const lines=dl.lines.slice();
+  lines[index]={...line,items:line.items.slice(start)};
+  const copy=new Map(pages),sheet=pages.get(page);
+  copy.set(page,{...sheet,dl:{...dl,lines}});
+  return image.concat(placed(source,blocks.slice(1),place,copy));
+}
+
 function placed(source,blocks,place,pages,warm){
   const [block]=blocks;
+  if(!warm&&blocks.length===2&&block.type==='image'&&blocks[1].type==='paragraph'&&
+      source.startsWith('\\begin{wrapfigure}',block.from))return wrappedRows(source,blocks,place,pages);
   if(!warm&&blocks.length===2&&block.type==='heading'&&blocks[1].type==='paragraph'){
     const body=runIn(source,block,blocks[1],place,pages);
     if(body.length)return body;
@@ -867,6 +891,20 @@ export function nativeRows(input){
   for(const {par_id} of layout.placements??[]){
     if(seen.has(par_id))duplicates.add(par_id);
     seen.add(par_id);
+  }
+  // With a blank line after wrapfigure rtex creates two spans but
+  // ships both in the next paragraph. Only join adjacent, unambiguous
+  // spans on a full frame. Floating (uppercase) placements can move.
+  if(!warm&&!input.prefix&&source.includes('\\begin{wrapfigure}')){
+    let previous;
+    for(const [id,blocks] of groups){
+      const [body]=blocks;
+      if(previous&&blocks.length===1&&body.type==='paragraph'&&
+          !source.slice(previous.to,body.from).trim()){
+        groups.set(id,[previous,body]);
+      }
+      previous=blocks.length===1&&!seen.has(id)&&body.fixedWrap?body:null;
+    }
   }
   for(const place of layout.placements??[]){
     if(duplicates.has(place.par_id)||warm&&warm.update.par_id!==place.par_id)continue;

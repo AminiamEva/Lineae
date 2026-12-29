@@ -62,3 +62,26 @@ test('layout announcements skip command scans while unknown editing state fails 
   assert.equal(changedFolioGroups({...base,newPermission:true},base),undefined);
   assert.equal(changedFolioGroups(null,base),undefined);
 });
+
+test('single wrapped and wide figures keep float geometry, caption and label on resize',()=>{
+  for(const [env,opts] of [['wrapfigure','[12]{R}[2pt]{.4\\textwidth}'],['figure*','[tb]']]){
+    const source=String.raw`\begin{${env}}${opts}
+% preserve me
+\centering
+\includegraphics[width=.4\textwidth]{img.png}
+\caption{Test}
+\label{fig:demo}
+\end{${env}}`;
+    const m=new Manuscript(source),node=m.doc.blocks[0];
+    assert.equal(node.type,'image');
+    const change=resizeImage(m,node,.3);
+    m.apply(change.edits,change.next);
+    assert.equal(m.source,source.replace('width=.4','width=0.300'));
+    assert.ok(m.history(false));
+    assert.equal(m.source,source);
+  }
+  for(const args of ['{bad}{3cm}','{l}{3cm}\\includegraphics{second}']){
+    const m=new Manuscript(String.raw`\begin{wrapfigure}${args}\includegraphics{img}\end{wrapfigure}`);
+    assert.equal(m.doc.blocks[0].type,'raw');
+  }
+});

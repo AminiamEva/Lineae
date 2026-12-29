@@ -1993,3 +1993,10 @@ Regression checks include tests/folio-desktop-browser.mjs (also --native),
 tests/folio-context-browser.mjs, tests/folio-commands-browser.mjs,
 tests/folio-ime-browser.mjs (also --native), tests/folio-native-paragraph.mjs,
 tests/folio-native-math-browser.mjs and tests/folio-native-furniture.mjs.
+
+Folio may bind a single literal graphic in a wrapfigure or wide figure.
+The wrapfig header and caption must survive resizes byte for byte. When
+the raster shares its display-list row with a caption and body text, only
+the interaction map may split that row. Never move the footer or other
+native pixels during drag. Keep ambiguous placements read-only. Verify
+with tests/folio-native-wrap-image.mjs and tests/folio-v04.test.mjs.

@@ -1,3 +1,4 @@
+import {wrapEnvironmentParts} from '../latex/images.mjs';
 import {isCjk,isFullWidthPunctuation} from '../src/typesetting/cjk-characters.mjs';
 import {declarations} from './declarations.mjs';
 import {groupEnd,inlineListingAt,literalArgumentEnd,literalEnvironmentClose,skipTrivia} from '../latex/source-structure.mjs';
@@ -144,7 +145,7 @@ function scan(s,start=0,end=s.length,profile){
       const close=literalEnvironmentClose(s,name,to);
       if(close)token={type:'opaque',from,to:close.end};
       else{
-        const option=['figure','table','tabular','tabularx','itemize','enumerate'].includes(name)?argument(s,to,'['):null;
+        const option=['figure','figure*','table','tabular','tabularx','itemize','enumerate'].includes(name)?argument(s,to,'['):null;
         const open={type:'environment',name,from,to:end,bodyFrom:option?option.to+1:to,bodyTo:end,tokens:[]};
         if(name==='document'&&stack.length===1)profile=declarations(s.slice(0,from));
         open.profile=profile;
@@ -401,9 +402,18 @@ function environment(s,env,depth=0){
     case 'tabular':case 'tabularx':return table(s,env);
     case 'displaymath':case 'equation':case 'equation*':
       return {type:'math',display:true,macros:env.profile?.macros,from:env.from,to:env.to,bodyFrom:env.bodyFrom,bodyTo:env.bodyTo};
-    case 'figure':case 'table':case 'center':{
+    case 'wrapfigure':case 'figure*':case 'figure':case 'table':case 'center':{
+      let tokens=env.tokens,fixedWrap=false;
+      if(env.name==='wrapfigure'){
+        const wrap=wrapEnvironmentParts(s.slice(env.from,env.to));
+        if(!wrap)return;
+        fixedWrap=/^[rlio]$/.test(wrap.position);
+        const start=env.from+wrap.bodyFrom;
+        tokens=tokens.filter(t=>t.to>start);
+        if(tokens[0]?.from<start)return;
+      }
       let object,caption;
-      for(const token of env.tokens){
+      for(const token of tokens){
         if(trivia(token)||token.type==='command'&&['label','centering','arraystretch'].includes(token.name))continue;
         if(token.type==='command'&&token.name==='caption'&&!caption){
           const children=scan(s,token.bodyFrom,token.bodyTo,token.profile);
@@ -414,8 +424,9 @@ function environment(s,env,depth=0){
         object=token.type==='environment'?environment(s,token,depth+1):token;
         if(!object||!['image','table'].includes(object.type))return;
       }
-      if(!object||env.name==='figure'&&object.type!=='image'||env.name==='table'&&object.type!=='table')return;
-      return {...object,from:env.from,to:env.to,caption};
+      if(!object)return;
+      if(env.name!=='center'&&object.type!==(env.name==='table'?'table':'image'))return;
+      return {...object,from:env.from,to:env.to,caption,...(fixedWrap?{fixedWrap}: {})};
     }
   }
 }

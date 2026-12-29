@@ -2233,7 +2233,7 @@ function parameterGroup(source,cursor,open,close) {
 // The wrap environments share the wrapfig line-count/placement/overhang/width
 // grammar. wrapfloat inserts the declared float type before it; floatflt uses
 // a single optional r/l/p/v letter and a required width.
-function wrapEnvironmentParts(text) {
+export function wrapEnvironmentParts(text) {
   const opening=/^\s*\\begin\{([A-Za-z@][A-Za-z0-9@*._-]*)\}/.exec(text);
   if(!opening||!WRAP_ENVIRONMENTS.has(opening[1]))return null;
   const name=opening[1];
