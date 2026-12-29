@@ -1,4 +1,4 @@
-import { counterDeclarationAt, applyCounterDeclaration } from './counter-declarations.mjs';
+import { counterDeclarationAt, applyCounterDeclaration, stepCounter } from './counter-declarations.mjs';
 import { counterProfile, formatCounter } from './counter-profile.mjs';
 import { resolveChineseProfile } from './chinese-profile.mjs';
 import { chineseNumber } from './chinese-numbering.mjs';
@@ -8,19 +8,6 @@ import {
 } from './appendix-package.mjs';
 
 const DEPTH = { book: -2, part: -1, chapter: 0, section: 1, subsection: 2, subsubsection: 3, paragraph: 4, subparagraph: 5 };
-// Standard \part does not reset the chapter counter (book.cls/report.cls), so
-// part deliberately has no child resets here. memoir's \book stays outside the
-// chapter/section hierarchy (memoir.cls:2795-2856).
-const RESETS = {
-  book: [],
-  part: [],
-  chapter: ['section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph'],
-  section: ['subsection', 'subsubsection', 'paragraph', 'subparagraph'],
-  subsection: ['subsubsection', 'paragraph', 'subparagraph'],
-  subsubsection: ['paragraph', 'subparagraph'],
-  paragraph: ['subparagraph'],
-  subparagraph: [],
-};
 const ALL_COUNTERS = ['book', 'part', 'chapter', 'section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph'];
 
 function isCtexClass(name) {
@@ -125,10 +112,10 @@ export function headingOutline(doc) {
     // gate, only secnumdepth > -3 (memoir.cls:2818, 3033-3037).
     const inMainMatter = command === 'book' || command !== 'chapter' || matter === 'main';
     let number = '';
-    if (numbered && inMainMatter && depth <= profile.secnumdepth) {
-      counters[command] = (counters[command] ?? 0) + 1;
-      for (const name of RESETS[command] ?? []) counters[name] = 0;
-      for (const [name, parent] of Object.entries(profile.resets)) if (parent === command) counters[name] = 0;
+    const threshold = command === 'part' && !profile.chapters ? 0 : depth;
+    const stepped = numbered && inMainMatter && threshold <= profile.secnumdepth;
+    if (stepped) {
+      stepCounter(profile,counters,command);
       number = formatCounter(command, counters, profile, appendixState);
     }
     const headingLabel = displayLabel(command, number);
@@ -153,7 +140,7 @@ export function headingOutline(doc) {
       markText: short === null || komaHeadings?.optionToHead !== false ? (short ?? text) : text,
       label: label || null,
       position,
-      numbered,
+      numbered, stepped,
       appendix: appendixState,
       appendixEnvironment: insideAppendixEnvironment,
       bodyPrefix: !profile.chapters && insideAppendixEnvironment && appendix.present &&
@@ -190,8 +177,6 @@ export function headingOutline(doc) {
     }
     if (node.type.name === 'counterDirective') {
       const latex = String(node.attrs.expanded ?? node.attrs.latex ?? '');
-      const toc = /^\\setcounter\s*\{tocdepth\}\s*\{(-?\d+)\}/.exec(latex.trim());
-      if (toc) profile.tocdepth = Number(toc[1]);
       const declaration = counterDeclarationAt(latex, 0);
       if (declaration) applyCounterDeclaration(profile, counters, declaration);
       return false;

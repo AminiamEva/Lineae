@@ -1,3 +1,4 @@
+import {Lexer} from 'yaml';
 import {eolAt} from '../../latex/eol.mjs';
 import {codeStructure,inCodeLiteral} from './code-highlight.js';
 
@@ -17,6 +18,17 @@ function opening(text,position,left,right,language) {
     if(code[i]===right)depth++;
     if(code[i]===left&&depth--===0)return start+i;
   }
+}
+
+// TextMate treats plain YAML scalars as strings, even at a key's start.
+// Only a mapping separator is a standalone colon outside a multiline scalar.
+function yamlMapping(text,from) {
+  let separator=false;
+  for(const token of new Lexer().lex(text.slice(0,from))){
+    if(token.includes('\n'))separator=false;
+    if(token===':')separator=true;
+  }
+  return separator;
 }
 
 function opensBlock(line,language) {
@@ -41,14 +53,17 @@ export function codeBraceEdit(text, from, to, key, unit='    ', language=null) {
     if(quote&&(!language||key==='`'&&!['javascript','typescript','go','shellscript','vue'].includes(language)))return null;
     if(from===to){
       if(/(?:^|[^\\])(?:\\\\)*\\$/.test(text.slice(lineStart(text,from),from)))return null;
-      if(quote&&next===key&&inCodeLiteral(text,from,language))return caret(from+1);
+      // A quote inside a comment (or a different string delimiter)
+      // is ordinary text. Only skip a quote that exits the literal.
+      if(quote&&next===key&&inCodeLiteral(text,from,language)&&!inCodeLiteral(text,from+1,language))
+        return caret(from+1);
       if(inCodeLiteral(text,from,language)||key!=='{'&&next&&!/[\s)\]}>,;:'"]/.test(next))return null;
       if(quote&&/[\p{L}\p{N}_$]$/u.test(text.slice(Math.max(0,from-2),from))&&
          !(language==='python'&&/\b(?:[rfbu]|fr|rf)$/i.test(text.slice(0,from))))return null;
     }
     return {from,to,insert:key+text.slice(from,to)+pairs[key],anchor:from+1,head:to+1};
   }
-  if(from!==to)return null;
+  if(from!==to&&key!=='Enter')return null;
   const start=lineStart(text,from),line=text.slice(start,from);
   if(key==='Enter'){
     if(from===text.length&&/\r?\n\r?\n$/.test(text)&&opening(text,from,'{','}',language)===undefined)return null;
@@ -56,7 +71,9 @@ export function codeBraceEdit(text, from, to, key, unit='    ', language=null) {
     const after=text.slice(to),gap=/^[ \t]*/.exec(after)[0].length;
     const left=code.at(-1);
     const opens=['{','(','['].includes(left)&&!inCodeLiteral(text,from,language);
-    const inner=indent+(opens||opensBlock(code,language)?unit:'');
+    const header=opensBlock(code,language)&&(language==='yaml'
+      ? yamlMapping(text,from) : !inCodeLiteral(text,start+indent.length,language));
+    const inner=indent+(opens||header?unit:'');
     const closes=opens&&pairs[left]===after[gap];
     const eol=eolAt(text,from);
     const insert=eol+inner+(closes?eol+indent:'');
@@ -64,12 +81,12 @@ export function codeBraceEdit(text, from, to, key, unit='    ', language=null) {
   }
   if(key==='Backspace'){
     if(prev && /(?:^|[^\\])(?:\\\\)*\\$/.test(line.slice(0,-1)))return null;
-    if(next&&pairs[prev]===next&&(!['"',"'","`"].includes(prev)||language))
+    if(next&&pairs[prev]===next&&!inCodeLiteral(text,from-1,language)&&(!['"',"'","`"].includes(prev)||language))
       return {from:from-1,to:from+1,insert:'',...caret(from-1)};
     if(!/^[ \t]*$/.test(line))return null;
     const left=text[start-1]==='\n'?start-(text[start-2]==='\r'?3:2):-1;
     const closing=/^\r?\n[ \t]*([)\]}])/.exec(text.slice(from));
-    if(closing&&pairs[text[left]]===closing[1])return {from:left,to:from+closing[0].length,insert:'',...caret(left)};
+    if(closing&&pairs[text[left]]===closing[1]&&!inCodeLiteral(text,left,language))return {from:left,to:from+closing[0].length,insert:'',...caret(left)};
     return null;
   }
   if(![')',']','}'].includes(key))return null;

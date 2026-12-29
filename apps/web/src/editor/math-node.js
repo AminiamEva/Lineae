@@ -7,7 +7,7 @@ import { Node } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import { t } from '../ui/i18n.mjs';
-import { mathDocumentSource, mathEditorSource, numberedMathRows, alignmentEditorValue, subequationsParts } from '../../latex/math-environments.mjs';
+import { integralLimits, mathDocumentSource, mathEditorSource, numberedAlignment, numberedMathRows, alignmentEditorValue, subequationsParts } from '../../latex/math-environments.mjs';
 import { createFormulaField, installMathFieldStyle } from './math-field-style.js';
 import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 import { containedMathEdit, mathSourceComments } from './math-align.mjs';
@@ -40,9 +40,6 @@ function indexedRootDepth(latex){
   }
   return depth;
 }
-const integralLimits = /(?<!\\)\\(i{1,3}nt|oint|idotsint)(?![A-Za-z]|\s*\\(?:limits|nolimits|displaylimits)(?![A-Za-z]))/g;
-const projectedIntegralLimits = /(\\(?:i{1,3}nt|oint|idotsint))\\displaylimits(?![A-Za-z])/g;
-
 const mathTypesettingProfiles = new WeakMap();
 function mathTypesettingProfile(editor, source, engine) {
   const cached = mathTypesettingProfiles.get(editor);
@@ -119,7 +116,7 @@ function mathFieldSource(latex, options) {
   } else if (alphabet && !alphabet.aliasProjection && alphabet.command !== alphabet.editorCommand) {
     source = source.replace(new RegExp('\\\\' + alphabet.command + '(?![A-Za-z])'), '\\' + alphabet.editorCommand);
   }
-  return options.intLimits ? source.replace(integralLimits, '\\$1\\displaylimits') : source;
+  return options.intLimits ? integralLimits(source) : source;
 }
 
 // MathLive 0.108's smartFence parser drops nested parentheses inside a
@@ -179,7 +176,7 @@ function containedMathLatex(previous, value, field, options) {
   }
   const cached = fieldSpelling.get(field);
   let normalizedOld = cached?.latex === previous ? cached.value : normalizeWithScratch(previous, options);
-  const numberedAlign = !options.inline && /^\s*\\begin\{align\}/.test(previous);
+  const numberedAlign = !options.inline && numberedAlignment(previous);
   if (numberedAlign && normalizedOld) {
     normalizedOld = alignmentEditorValue(normalizedOld, previous);
     value = alignmentEditorValue(value, previous);
@@ -187,7 +184,7 @@ function containedMathLatex(previous, value, field, options) {
   if(normalizedOld===value)return previous;
   if (!normalizedOld) return mathSourceComments(previous)?value+previous:null;
   const edit = options.intLimits
-    ? containedMathEdit(previous, normalizedOld.replace(projectedIntegralLimits,'$1'), value.replace(projectedIntegralLimits,'$1'), options)
+    ? containedMathEdit(previous, integralLimits(normalizedOld,previous), integralLimits(value,previous), options)
     : containedMathEdit(previous, normalizedOld, value, options);
   if (!edit) return null;
   // Visual equality alone cannot validate labels/tags: MathLive omits them.
@@ -945,8 +942,7 @@ export const MathNode = Node.create({
       }
       function editingOptions() {
         const options=mathOptions();
-        return {inline:!node.isBlock, xe:usesXe(), macros:options.macros, numeric:options.numeric, alphabet, intLimits:options.intLimits === true &&
-          !node.attrs.latex.includes('\\displaylimits')};
+        return {inline:!node.isBlock, xe:usesXe(), macros:options.macros, numeric:options.numeric, alphabet, intLimits:options.intLimits === true};
       }
       function documentValue(value) {
         const options=editingOptions();
@@ -955,7 +951,7 @@ export const MathNode = Node.create({
           source = source.replace(new RegExp('\\\\' + alphabet.editorCommand + '(?![A-Za-z])'),
             '\\' + alphabet.command);
         }
-        return mathDocumentSource(options.intLimits?source.replace(projectedIntegralLimits,'$1'):source,node.attrs.latex,options);
+        return mathDocumentSource(options.intLimits?integralLimits(source,node.attrs.latex):source,node.attrs.latex,options);
       }
       let appliedIntLimits=editingOptions().intLimits;
       let appliedMacros=JSON.stringify(mathOptions().macros);
@@ -987,7 +983,7 @@ export const MathNode = Node.create({
       function rememberSelection(){
         const model=field._mathfield?.model;
         if(applyingHistory||!model||!field.hasFocus())return;
-        const numberedAlign=node.isBlock&&/^\s*\\begin\{align\}/.test(node.attrs.latex);
+        const numberedAlign=node.isBlock&&numberedAlignment(node.attrs.latex);
         const same=numberedAlign
           ? alignmentEditorValue(field.value,node.attrs.latex)===normalizeWithScratch(node.attrs.latex,editingOptions())
           : documentValue(field.value).trim()===node.attrs.latex.trim();
@@ -1019,6 +1015,30 @@ export const MathNode = Node.create({
       const numbers = document.createElement('span');
       numbers.className = 'math-equation-numbers';
       let numberSignature;
+      // The two vlist rows give the column's height and depth. Each row's
+      // strut ends on its baseline, relative to the shared math baseline.
+      // Read only inline em values, so no layout flush is needed on input.
+      function alignNumbers(){
+        const count=numbers.childElementCount;
+        const multline=count===1&&/^\s*\\begin\{multline\*?\}/.test(node.attrs.latex);
+        if(count<2&&!multline)return;
+        const column=field.shadowRoot?.querySelector('.ML__mtable > [class*="col-align"] > .ML__vlist-t');
+        const [upper,lower]=column?.querySelectorAll(':scope > .ML__vlist-r > .ML__vlist')??[];
+        const em=value=>value?.endsWith('em')?parseFloat(value):NaN;
+        const height=em(upper?.style.height)+em(lower?.style.height);
+        const rows=height>0&&(multline||upper.childElementCount===count)?[...upper.children]:[];
+        for(const [i,label] of [...numbers.children].entries()){
+          // A multline has a single tag, on the first line for leqno
+          // and the final line for reqno.
+          const row=multline?rows.at(numbers.style.left?0:-1):rows[i];
+          const strut=row?.querySelector(':scope > .ML__pstrut');
+          const offset=em(row?.style.top)+em(strut?.style.height);
+          // Flex distributes tag boxes equally. Shift their centres by the
+          // difference between equal spacing and the actual row positions.
+          const shift=(.5+offset/height)*count-(i+.5);
+          label.style.translate=Number.isFinite(shift)?'0 '+(shift*100)+'%':'';
+        }
+      }
       function renderNumbers() {
         if (!node.isBlock) return;
         const left=mathOptions().numberOnLeft===true;
@@ -1039,6 +1059,7 @@ export const MathNode = Node.create({
           else if(kind==='number'&&value!==null)number.dataset.equationValue=value;
           return number;
         }));
+        alignNumbers();
       }
       dom.refreshNumbers=renderNumbers;
       if (node.isBlock) dom.append(numbers);
@@ -1067,6 +1088,10 @@ export const MathNode = Node.create({
         // Its object identity is not an editing version; its content is.
         if (!Number.isInteger(position) || !editor.state.doc.nodeAt(position)?.eq(node)) return;
         let value = editedFieldValue(field, node.attrs.latex);
+        // Starred alignments use the same aligned atom. At this point the
+        // field owns the source, so its root siblings belong to that atom.
+        const fieldValue=value;
+        if(node.isBlock)value=alignmentEditorValue(value,node.attrs.latex,{ownedField:true});
         let alphabetSource = null;
         // Replacing all selected glyphs can drop MathLive's variant.
         // A contiguous replacement still belongs to the author's command.
@@ -1160,7 +1185,9 @@ export const MathNode = Node.create({
             return;
           }
         }
-        fieldSpelling.set(field, {latex, value});
+        // Diff the projected row spelling, but compare the live field with
+        // its unprojected spelling so an edit does not reset its caret paths.
+        fieldSpelling.set(field, {latex, value, fieldValue});
         // Updating the atom's attribute keeps its mapped decorations and focused field.
         const tr=editor.state.tr.setNodeAttribute(position, 'latex', latex);
         if(node.isBlock){
@@ -1603,6 +1630,7 @@ export const MathNode = Node.create({
         const rendered = () => {
           const active = field.ownerDocument.activeElement===field;
           markIntegrands(active);
+          alignNumbers();
           // A newly shaped inline field can also move the focused prose
           // caret. The native overlay filters these notifications by block.
           if (active || field.ownerDocument.body.classList.contains('native-tex-rich-edit'))
@@ -1635,7 +1663,7 @@ export const MathNode = Node.create({
               // but moving it into the array here would invalidate those paths.
               const latex=historySelections.get(node.attrs.latex)?.value??mathFieldSource(node.attrs.latex,editingOptions());
               const spelling=fieldSpelling.get(field);
-              if (spelling?.latex !== node.attrs.latex || spelling.value !== field.value) {
+              if (spelling?.latex !== node.attrs.latex || spelling.fieldValue !== field.value) {
                 fieldSpelling.delete(field);
                 if (field.value !== latex) assignFieldValue(field,latex);
                 const model=field._mathfield?.model;

@@ -1,5 +1,6 @@
 import {containsCjk,isCjk,isOpening,isFullWidthPunctuation} from '../src/typesetting/cjk-characters.mjs';
 import {punctuationBreakRules} from '../src/typesetting/cjk-punctuation.mjs';
+import {draftPageSettings} from './settings.mjs';
 import {listMarker} from './lists.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 import {namedFontSizes,typesetProfile} from '../latex/typeset-layout.mjs';
@@ -160,18 +161,19 @@ export class Compositor{
   layout(source,doc,nativeMeasure){
     const metrics=this.metrics,cache=new Map(),lines=[],frames=[],objects=[],rules=[],areas=[];
     let y=0,page=0,shaped=0,reused=0,equation=0;
-    const preamble=source.slice(0,doc.from).replace(/%[^\r\n]*/g,'');
-    const setting=/\\(?:usepackage\[|geometry\{)[^\]\}]*?\bmargin\s*=\s*(\d*\.?\d+)\s*(cm|mm|pt|in)/.exec(preamble);
-    const left=nativeMeasure?.x??(setting?clamp(imageWidth(setting[1]+setting[2],W),42,200):94);
+    const preamble=source.slice(0,doc.from);
+    if(this.preamble!==preamble){
+      const {text,margin}=draftPageSettings(preamble);
+      this.left=margin?clamp(imageWidth(margin[1]+margin[2],W),42,200):94;
+      this.sizes=namedFontSizes(text);
+      this.preamble=preamble;
+    }
+    const left=nativeMeasure?.x??this.left;
     const width=nativeMeasure?.width??W-2*left,top=Math.min(110,left*.84);
     y=top;
     const fit=h=>{
       if(y+h>page*PITCH+H-top&&y>page*PITCH+top+.1)y=++page*PITCH+top;
     };
-    if(this.preamble!==preamble){
-      this.sizes=namedFontSizes(preamble);
-      this.preamble=preamble;
-    }
     const sizes=this.sizes,fontSize=sizes.normalsize*pxPerPt;
     const scale=nativeMeasure?.scale??1;
     const profile=paragraphMetrics(source,doc);

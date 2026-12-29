@@ -3,6 +3,7 @@
 // figure/table entries reuse the 1E numbering/anchors from documentNumbers, and
 // explicit \addcontentsline entries stay explicit source records. Rendering and
 // CSS are intentionally untouched.
+import { groupEnd, skipTrivia, staticCommands } from './source-structure.mjs';
 import { headingOutline } from './heading-numbering.mjs';
 import { counterProfile, classDeclaration } from './counter-profile.mjs';
 import { documentNumbers } from './document-numbering.mjs';
@@ -33,11 +34,20 @@ function readGroup(text, start) {
   return null;
 }
 
-function stripTex(value) {
-  return String(value ?? '')
-    .replace(/\\[a-zA-Z@]+\*?(\[[^\]]*\])?/g, '')
-    .replace(/[{}]/g, '')
-    .replace(/\s+/g, ' ')
+function joinedText(value) {
+  return String(value ?? '').replace(/\\[\s\S]|%[^\r\n]*(?:\r\n?|\n)?[ \t]*/g, token => token[0] === '%' ? '' : token);
+}
+
+// Only source-backed fields need TeX decoding. Heading text from the editor
+// already contains literal characters such as '%' and must not be parsed again.
+export function listText(value) {
+  return joinedText(value)
+    .replace(/\\textbackslash\s*\{\}|\\[{}%&#$_]|\\[a-zA-Z@]+\*?(\[[^\]]*\])?|[{}~]/g, token => {
+      if (token === '~') return '\u00a0';
+      if (token.startsWith('\\textbackslash{')) return '\\';
+      return /^\\[{}%&#$_]$/.test(token) ? token[1] : '';
+    })
+    .replace(/[ \r\n\t]+/g, ' ')
     .trim();
 }
 
@@ -48,7 +58,7 @@ function leaderGlyph(value) {
     ast: '*', textasteriskcentered: '*', star: '⋆',
   };
   const macro = /^\\([a-zA-Z@]+)\s*$/.exec(text)?.[1];
-  return macro && glyphs[macro] ? glyphs[macro] : stripTex(text) || '.';
+  return macro && glyphs[macro] ? glyphs[macro] : listText(text) || '.';
 }
 
 function splitNumberLine(value) {
@@ -60,47 +70,35 @@ function splitNumberLine(value) {
   const group = readGroup(source, cursor);
   if (!group) return { number: '', text: source, prefix: '', numbered: false };
   return {
-    number: group.value.trim(),
+    number: listText(group.value),
     text: source.slice(group.end),
     prefix: source.slice(0, match.index),
     numbered: true,
   };
 }
 
-function readCommandGroups(source, command) {
-  const groups = [];
-  let index = source.indexOf(command);
-  while (index >= 0) {
-    let cursor = index + command.length;
-    if (source[cursor] === '*') cursor++;
-    const skip = () => { while (/\s/.test(source[cursor] ?? '')) cursor++; };
-    const next = () => { skip(); const group = readGroup(source, cursor); if (!group) return null; cursor = group.end; return group.value; };
+function* listCommands(source, endnotes = false) {
+  for (const token of staticCommands(source)) {
+    if (!/^\\(?:addcontentsline|addtocontents|tocdata|addtoendnotes)$/.test(token.value)) continue;
+    let cursor = token.end;
+    const next = () => {
+      const start = skipTrivia(source, cursor);
+      if (source[start] !== '{') return null;
+      const end = groupEnd(source, start);
+      if (end < 0) return null;
+      cursor = end;
+      return source.slice(start + 1, end - 1);
+    };
     const file = next();
-    const level = next();
-    const text = next();
-    if (file !== null && level !== null && text !== null) groups.push({ file: file.trim(), level: level.trim(), text });
-    index = source.indexOf(command, index + command.length);
+    if (file == null) continue;
+    if (token.value === '\\addtoendnotes') {
+      if (!endnotes) yield* listCommands(file, true);
+      continue;
+    }
+    const level = token.value === '\\addcontentsline' ? next()?.trim() : '';
+    const body = next();
+    if (level != null && body != null) yield {command:token.value, file:file.trim(), level, body, endnotes};
   }
-  return groups;
-}
-
-function readAddToContents(source) {
-  const items = [];
-  const pattern = /\\addtocontents\b/g;
-  let match;
-  while ((match = pattern.exec(source))) {
-    let cursor = match.index + match[0].length;
-    const skip = () => { while (/\s/.test(source[cursor] ?? '')) cursor++; };
-    skip();
-    const file = readGroup(source, cursor);
-    if (!file) continue;
-    cursor = file.end;
-    skip();
-    const body = readGroup(source, cursor);
-    if (!body) continue;
-    items.push({ file: file.value.trim(), body: body.value });
-  }
-  return items;
 }
 
 function defaultDepth(profile, kind) {
@@ -127,7 +125,8 @@ function automaticHeadingEntries(outline, tocDepth, { ctexClass = false } = {}) 
     // Sections follow the same slot, so numbers=endperiod's dot reaches them.
     displayLabel: item.command === 'part' || (item.command === 'chapter' && ctexClass)
       ? item.displayLabel : (item.displayNumber ?? item.number),
-    tocText: item.tocText ?? item.shortTitle ?? item.text,
+    tocText: item.shortTitle != null && (item.tocText ?? item.shortTitle) === item.shortTitle
+      ? listText(item.shortTitle) : (item.tocText ?? item.text),
     anchor: item.number ? `${item.appendix && item.command === 'chapter' ? 'appendix' : item.command}.${item.number}` : null,
   }));
 }
@@ -233,7 +232,7 @@ function readLeader(filler, fallbackDot) {
   const tile = /\\titlerule\s*\*\s*(?:\[([^\]]*)\])?\s*\{([\s\S]*?)\}/.exec(text);
   if (tile) {
     const advance = tile[1] == null ? null : lengthEm(tile[1]);
-    return { type: 'dots', dot: stripTex(tile[2]) || dot, advanceEm: advance, sepEm: null, measureDot: advance == null };
+    return { type: 'dots', dot: listText(tile[2]) || dot, advanceEm: advance, sepEm: null, measureDot: advance == null };
   }
   if (/\\titlerule\b/.test(text)) return { type: 'rule', dot: null, advanceEm: null, sepEm: null, measureDot: false };
   const dotfill = /\\dotfill\b/.test(text);
@@ -603,20 +602,13 @@ export function resolveListStyle(preamble, kind = 'toc', { chapters = false } = 
 // also appear directly inside \addtocontents{file}{...}.
 export function readTocData(source) {
   const records = [];
-  const text = String(source ?? '');
-  for (const match of text.matchAll(/\\tocdata\s*\{([^{}]*)\}\s*\{/g)) {
-    const file = match[1].trim();
-    const group = readGroup(text, match.index + match[0].length - 1);
-    if (!group) continue;
-    if (file === 'toc' || file === 'lof' || file === 'lot' || file === 'loa') records.push({ file, value: group.value });
-  }
-  const add = /\\addtocontents\s*\{([^{}]*)\}\s*\{/g;
-  for (const match of text.matchAll(add)) {
-    const file = match[1].trim();
-    const group = readGroup(text, match.index + match[0].length - 1);
-    if (!group) continue;
-    const set = /\\settocdata\s*\{([\s\S]*?)\}/.exec(group.value);
-    if (set && (file === 'toc' || file === 'lof' || file === 'lot' || file === 'loa')) records.push({ file, value: set[1] });
+  if (!/\\(?:tocdata|settocdata)\b/.test(source)) return records;
+  for (const {command,file,body} of listCommands(String(source))) {
+    if (!LIST_FILES.has(file)) continue;
+    if (command === '\\tocdata') records.push({file,value:body});
+    if (command !== '\\addtocontents') continue;
+    const set = /\\settocdata\s*\{([\s\S]*?)\}/.exec(body);
+    if (set) records.push({file,value:set[1]});
   }
   return records;
 }
@@ -670,7 +662,7 @@ function captionForNode(node) {
 
 function automaticSubfloatEntry(node, object, kind, position, matter, appendix) {
   const { long, short } = captionForNode(node);
-  const text = stripTex(short ?? long);
+  const text = listText(short ?? long);
   const subKind = object.kind || (kind === 'table' ? 'subtable' : 'subfigure');
   const display = object.subLabel ?? object.subDisplay ?? object.subNumber ?? '';
   return {
@@ -683,7 +675,7 @@ function automaticSubfloatEntry(node, object, kind, position, matter, appendix) 
     displayLabel: display,
     tocText: text,
     text,
-    captionText: stripTex(long),
+    captionText: listText(long),
     position,
     matter,
     appendix,
@@ -699,7 +691,7 @@ function automaticSubfloatEntry(node, object, kind, position, matter, appendix) 
 
 function automaticFloatEntry(node, object, kind, position, matter, appendix) {
   const { long, short } = captionForNode(node);
-  const text = stripTex(short ?? long);
+  const text = listText(short ?? long);
   return {
     explicit: false,
     kind,
@@ -710,7 +702,7 @@ function automaticFloatEntry(node, object, kind, position, matter, appendix) {
     displayLabel: object.number ?? '',
     tocText: text,
     text,
-    captionText: stripTex(long),
+    captionText: listText(long),
     position,
     matter,
     appendix,
@@ -894,8 +886,14 @@ export function buildListModel(doc, { kind = 'toc', outline } = {}) {
       if (record.file === kind) pendingData.push({ position, value: record.value });
     }
     if (/\\addcontentsline|\\addtocontents/.test(source)) {
-      const fromEndnotes = /\\addtoendnotes\b/.test(source);
-      for (const entry of readCommandGroups(source, '\\addcontentsline')) {
+      for (const entry of listCommands(source)) {
+        if (entry.command === '\\addtocontents') {
+          if (!LIST_FILES.has(entry.file)) diagnostics.push({position, source:entry, reason:'unknown list file'});
+          else contents.push({file:entry.file,body:entry.body,position,matter,appendix:appendixState});
+          continue;
+        }
+        if (entry.command !== '\\addcontentsline') continue;
+        const fromEndnotes = entry.endnotes;
         if (!LIST_FILES.has(entry.file) || entry.file !== kind) continue;
         const depth = kind === 'toc' ? DEPTH[entry.level] : FLOAT_DEPTH[entry.level];
         if (depth === undefined) { diagnostics.push({ position, source: entry, reason: `unknown ${kind} level` }); continue; }
@@ -907,7 +905,7 @@ export function buildListModel(doc, { kind = 'toc', outline } = {}) {
           level = depth;
         }
         if (depth > limits[kind]) continue;
-        const resolved = expandDocumentNames(entry.text.trim(), { appendix, endnotes });
+        const resolved = expandDocumentNames(joinedText(entry.body).trim(), { appendix, endnotes });
         const numberline = splitNumberLine(resolved);
         explicit.push({
           explicit: true,
@@ -917,9 +915,9 @@ export function buildListModel(doc, { kind = 'toc', outline } = {}) {
           level,
           number: numberline.number,
           displayLabel: numberline.number,
-          tocText: stripTex(numberline.text),
-          text: stripTex(numberline.text),
-          explicitPrefix: stripTex(numberline.prefix) || null,
+          tocText: listText(numberline.text),
+          text: listText(numberline.text),
+          explicitPrefix: listText(numberline.prefix) || null,
           position,
           matter,
           appendix: appendixState,
@@ -932,13 +930,6 @@ export function buildListModel(doc, { kind = 'toc', outline } = {}) {
           source: fromEndnotes ? 'endnotes' : 'addcontentsline',
           endnotesEntry: fromEndnotes,
         });
-      }
-      for (const item of readAddToContents(source)) {
-        if (!LIST_FILES.has(item.file)) {
-          diagnostics.push({ position, source: item, reason: 'unknown list file' });
-          continue;
-        }
-        contents.push({ file: item.file, body: item.body, position, matter, appendix: appendixState });
       }
     }
     if (environments.length) appendixState = savedAppendix;
@@ -957,7 +948,7 @@ export function buildListModel(doc, { kind = 'toc', outline } = {}) {
       pendingIndex++;
     }
     entry.tocData = pendingValue;
-    entry.tocDataText = pendingValue == null ? null : stripTex(pendingValue);
+    entry.tocDataText = pendingValue == null ? null : listText(pendingValue);
     // \TD@usetocdata clears the value after printing it in one entry.
     if (pendingValue != null) pendingValue = null;
   }

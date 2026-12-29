@@ -31,6 +31,42 @@ export function counterDeclarationAt(source,index){
   return {kind,starred:readStar,key,value,from:index,to:cursor,latex:source.slice(index,cursor)};
 }
 
+const defaultParents = {
+  footnote:'chapter', section:'chapter', subsection:'section', subsubsection:'subsection',
+  paragraph:'subsubsection', subparagraph:'paragraph',
+};
+
+// TeX steps each child recursively. An explicit counterwithout suppresses
+// the class default, while counterwithin can add a second parent.
+export function stepCounter(profile,counters,key){
+  counters[key]=(counters[key]??0)+1;
+  const changed=new Set([key]);
+  const parents={...defaultParents,...profile.resets};
+  for(const parent of changed){
+    for(const child in parents){
+      if(changed.has(child))continue;
+      if(parents[child]===parent||profile.extraResets?.get(child)?.has(parent)){
+        changed.add(child);
+        counters[child]=0;
+      }
+    }
+  }
+}
+
+export function counterFormat(name,counters,profile,appendix=false){
+  const primary=profile.chapters?'chapter':'section';
+  let format=profile.formats[name];
+  const parent=profile.implicitParents?.has(name)?profile.implicitParents.get(name):profile.resets?.[name];
+  if(appendix&&name===primary&&format===undefined)format='\\Alph{'+name+'}';
+  if(format===undefined){
+    if(name==='chapter'||name==='section'&&!profile.chapters)format='\\arabic{'+name+'}';
+    else if(['section','subsection','subsubsection'].includes(name))format='\\the'+({section:'chapter',subsection:'section',subsubsection:'subsection'}[name])+'.\\arabic{'+name+'}';
+    else if(parent)format=(name==='equation'&&parent==='chapter'&&!counters.chapter?'':'\\the'+parent+'.')+'\\arabic{'+name+'}';
+    else format='\\arabic{'+name+'}';
+  }
+  return format;
+}
+
 export function applyCounterDeclaration(profile,counters,declaration){
   const {kind,value,starred}=declaration;
   let {key}=declaration;
@@ -56,26 +92,40 @@ export function applyCounterDeclaration(profile,counters,declaration){
   }
   if(kind==='newaliascnt'){
     profile.aliases[key]=value;
-    profile.formats[key]=profile.formats[key]??'\\arabic{'+key+'}';
+    profile.formats[key]=counterFormat(value,counters,profile);
     return;
   }
   if(/newcommand/.test(kind)){
     if(key.startsWith('the'))profile.formats[key.slice(3)]=value;
+    else if(key==='bookname')profile.names.book=value;
     else if(key==='appendixname')profile.names.appendix=value;
     else if(key==='chaptername')profile.names.chapter=value;
     else if(key==='partname')profile.names.part=value;
-  }else if(kind==='setcounter'){
-    if(key==='secnumdepth')profile.secnumdepth=Number(value);
-    else if(key==='tocdepth')profile.tocdepth=Number(value);
-    else counters[key]=Number(value);
-  }else if(kind==='addtocounter'){
-    counters[key]=(counters[key]??0)+Number(value);
-  }else if(kind==='stepcounter'||kind==='refstepcounter'){
-    counters[key]=(counters[key]??0)+1;
+  }else if(['setcounter','addtocounter','stepcounter','refstepcounter'].includes(kind)){
+    const depth=['secnumdepth','tocdepth','lofdepth','lotdepth'].includes(key);
+    const target=depth?profile:counters;
+    if(kind==='setcounter')target[key]=Number(value);
+    else if(kind==='addtocounter')target[key]=(target[key]??0)+Number(value);
+    else if(depth)target[key]++;
+    else stepCounter(profile,counters,key);
+    if(key==='lofdepth'||key==='lotdepth')profile[key+'Explicit']=true;
   }else if(kind==='counterwithout'){
-    profile.resets[key]=null;
+    const others=profile.extraResets?.get(key);
+    others?.delete(value);
+    if((Object.hasOwn(profile.resets,key)?profile.resets[key]:defaultParents[key])===value){
+      const next=others?.values().next().value??null;
+      others?.delete(next);
+      profile.resets[key]=next;
+    }
     if(!starred)profile.formats[key]='\\arabic{'+key+'}';
   }else if(/within/.test(kind)){
+    const old=Object.hasOwn(profile.resets,key)?profile.resets[key]:defaultParents[key];
+    if(old&&old!==value){
+      const extras=profile.extraResets??=new Map();
+      if(!extras.has(key))extras.set(key,new Set());
+      extras.get(key).add(old);
+      extras.get(key).delete(value);
+    }
     profile.resets[key]=value;
     if(!starred)profile.formats[key]='\\the'+value+'.\\arabic{'+key+'}';
   }

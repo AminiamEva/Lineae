@@ -141,6 +141,7 @@ function prose(paragraph,pages){
     const dl=pages.get(row.page).dl,w=px(dl.page_width),h=px(dl.page_height);
     lines.set(row,lineBox(block,part,row.page,row.left*w,row.top*h,(row.right-row.left)*w,
       (row.bottom-row.top)*h,row.baseline*h));
+    if(Number.isFinite(row.markerLeft))lines.get(row).markerLeft=row.markerLeft*w;
   }
   if(!text){
     const line=lines.get(rows[0]);

@@ -170,6 +170,8 @@ export function surface(formulas,metrics,embedded=false){
     const previous=last;
     last=state;
     const {layout,selection,source,active,affinity}=state;
+    // Shrinking the stack clamps scrollTop before the caret is repainted.
+    const priorScroll=layout.pages<previous?.layout.pages?paper.scrollTop:null;
     size(layout.pages);
     const count=layout.pages;
     while(sheets.children.length>count)sheets.lastChild.remove();
@@ -197,6 +199,18 @@ export function surface(formulas,metrics,embedded=false){
     if(input.scrollTop)input.scrollTop=0;
     const onPaper=document.activeElement===input;
     const inSource=document.activeElement?.classList.contains('cm-content');
+    // TeX may move the same insertion point far from its draft. Follow it
+    // only if the user was still looking at it when the new frame arrived.
+    if(!reveal&&onPaper&&!active&&a===b&&!cursor.hidden&&layout.views&&
+      previous?.layout!==layout&&previous?.selection===selection&&
+      line.from<=a&&a<=line.to){
+      const top=24+parseFloat(cursor.style.top)*scale;
+      const bottom=top+parseFloat(cursor.style.height)*scale;
+      const next=24+(line.base-h*.76)*scale;
+      const start=paper.scrollTop,end=start+paper.clientHeight;
+      const oldStart=priorScroll??start;
+      reveal=top>=oldStart&&bottom<=oldStart+paper.clientHeight&&(next<start||next+h*.94*scale>end);
+    }
     cursor.hidden=!!layout.views&&(selection.head<line.from||selection.head>line.to)||a!==b||!onPaper&&!inSource||!!active;
     cursor.classList.toggle('linked',inSource);
     if(!cursor.hidden){

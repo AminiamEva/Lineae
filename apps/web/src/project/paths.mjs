@@ -1,3 +1,10 @@
+// Compare portable names without changing the spelling stored on disk.
+export const portablePathKey = path => path.normalize('NFC').toLowerCase();
+
+export function validateProjectText(text) {
+  if (typeof text !== 'string' || /[\uD800-\uDFFF]/u.test(text)) throw new TypeError('Invalid project text: expected well-formed Unicode');
+}
+
 export function reservedProjectEntry(name){
   name=name.toLowerCase();
   return name==='.lineae'||name.startsWith('.lineae-')||(name.startsWith('~$')&&name.endsWith('.lock'));

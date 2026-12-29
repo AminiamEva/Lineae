@@ -1,6 +1,6 @@
 import {editBibitem} from '../../latex/inline-bibliography.mjs';
 import {createCitationLibrary} from '../editor/citation-library.js';
-import {actions,bar,button,choiceRow,columns,disclosure,element,empty,group,input,local,search,split,status,submit,workspace} from './module-controls.mjs';
+import {actions,bar,button,confirmModuleChange,choiceRow,columns,disclosure,element,empty,group,input,local,search,split,status,submit,workspace} from './module-controls.mjs';
 import {t} from './i18n.mjs';
 
 const id='bibliography-manager';
@@ -208,9 +208,9 @@ export function installBibliographyManager({read,commit,commitInline}){
         if(unsupported.length)form.append(disclosure(['保留的 BibTeX 字段','Preserved BibTeX fields'],
           ...unsupported.map(field=>element('pre','module-source-preview',field.raw))));
       }
-      const remove=record?button(['删除条目','Delete entry'],()=>removeEntry(record),{glyph:'delete',quiet:true}):null;
+      const remove=record?button(['删除条目','Delete entry'],()=>removeEntry(record,form),{glyph:'delete',quiet:true}):null;
       form.append(actions(...(remove?[remove]:[]),button(record?['保存条目','Save reference']:['保存新条目','Add to bibliography'],null,{type:'submit',primary:true})));
-      submit(form,feedback,()=>{
+      submit(form,feedback,async()=>{
         const newKey=key.control.value.trim(),file=path.control.value,patch=Object.create(null);
         for(const [name,{control,original}] of inputs)if(control.value!==original)patch[name]=control.value;
         const names=new Set(inputs.keys());
@@ -222,7 +222,7 @@ export function installBibliographyManager({read,commit,commitInline}){
           patch[name]=item.value.control.value;
         }
         if(record&&record.key!==newKey&&usage.citations?.cited?.includes(record.key)&&
-           !window.confirm(t('修改后，正文中现有引用仍使用旧键。继续？','Existing in-text citations will still use the old key. Rename the bibliography entry?')))return;
+           !await confirmModuleChange(form,feedback,t('修改后，正文中现有引用仍使用旧键。继续？','Existing in-text citations will still use the old key. Rename the bibliography entry?')))return;
         if(!update(()=>{
           if(!record)return library.addEntry(file,{key:newKey,type:referenceType(),fields:patch});
           const options={occurrence:record.occurrence};
@@ -252,16 +252,16 @@ export function installBibliographyManager({read,commit,commitInline}){
         saveInline(editBibitem(context.text,scope,index,fields));
         edit(inline.get(path.control.value).entries[index]??records(path.control.value)[0]);
       };
-      const remove=button(['删除条目','Delete entry'],()=>{
-        if(!window.confirm(record.key+'\n'+t('删除文献条目？','Delete this reference?')))return;
+      const remove=button(['删除条目','Delete entry'],async()=>{
+        if(!await confirmModuleChange(form,feedback,record.key+'\n'+t('删除文献条目？','Delete this reference?')))return;
         try{apply(null);}catch(error){feedback.show(error);}
       },{glyph:'delete',quiet:true});
       form.append(columns(key.root,label.root),title.root,actions(...(record?[remove]:[]),save));
       detail.append(form);
-      submit(form,feedback,()=>{
+      submit(form,feedback,async()=>{
         const newKey=key.control.value.trim();
         if(record&&newKey!==record.key&&usage.citations?.cited?.includes(record.key)&&
-           !window.confirm(t('修改后，正文中现有引用仍使用旧键。继续？','Existing in-text citations will still use the old key. Rename the bibliography entry?')))return;
+           !await confirmModuleChange(form,feedback,t('修改后，正文中现有引用仍使用旧键。继续？','Existing in-text citations will still use the old key. Rename the bibliography entry?')))return;
         apply({key:newKey,label:label.control.value,title:title.control.value});
       });
       if(!record)key.control.focus();
@@ -288,7 +288,7 @@ export function installBibliographyManager({read,commit,commitInline}){
         return false;
       }
     }
-    function removeEntry(record){
+    async function removeEntry(record,form){
       const {file,key,occurrence}=record;
       const intent=library.previewRemove(file,key,{occurrence});
       if(!intent.ok){feedback.show(intent.error.message);return;}
@@ -296,7 +296,7 @@ export function installBibliographyManager({read,commit,commitInline}){
       if(usage.citations?.cited?.includes(key))impact.push(t('此文件的正文引用','citations in this file'));
       const prompt=impact.length?t('删除后需检查 ', 'Check these uses after deletion: ')+impact.join(', '):
         t('删除文献条目？','Delete this reference?');
-      if(!window.confirm(key+'\n'+prompt))return;
+      if(!await confirmModuleChange(form,feedback,key+'\n'+prompt))return;
       if(update(()=>library.removeEntry(file,key,{occurrence}))){
         refresh(file);
         edit(library.search('',{file})[0]);

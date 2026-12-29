@@ -1,3 +1,4 @@
+import {readOptionList} from './packages.mjs';
 import {geometryColumnOption} from './geometry.mjs';
 
 // Byte-preserving reads and edits of the class onecolumn/twocolumn options.
@@ -29,22 +30,10 @@ export function withClassOptions(source,match,options){
 }
 
 export function optionSpans(raw) {
-  const spans = [];
-  let depth = 0, start = 0;
-  for (let i = 0; i <= raw.length; i++) {
-    const c = raw[i];
-    if (c === '\\') { i++; continue; }
-    if (c === '{') depth++;
-    else if (c === '}') depth = Math.max(0, depth - 1);
-    if (i === raw.length || (c === ',' && depth === 0)) {
-      let from = start, to = i;
-      while (from < to && /\s/.test(raw[from])) from++;
-      while (to > from && /\s/.test(raw[to - 1])) to--;
-      if (to > from) spans.push({ start, end: i, from, to, text: raw.slice(from, to) });
-      start = i + 1;
-    }
-  }
-  return spans;
+  return readOptionList(raw).filter(option=>option.semantic).map(option=>{
+    const from=skipTrivia(raw,option.from);
+    return {start:option.from,end:option.to,from,to:from+option.semantic.length,text:option.semantic};
+  });
 }
 function layoutSpans(raw) {
   return optionSpans(raw).filter(span => span.text === 'twocolumn' || span.text === 'onecolumn');
@@ -79,7 +68,10 @@ export function writeGlobalColumns(preamble = '', count = 1, engine) {
   }
   let options = raw ?? '';
   for (const span of layoutSpans(options).reverse()) {
-    if (span.end < options.length) options = options.slice(0, span.start) + options.slice(span.end + 1);
+    if (options.slice(span.start,span.end).includes('%')) {
+      // An explicit onecolumn keeps the comment and its newline in place.
+      options = options.slice(0,span.from)+'onecolumn'+options.slice(span.to);
+    } else if (span.end < options.length) options = options.slice(0, span.start) + options.slice(span.end + 1);
     else if (span.start > 0) options = options.slice(0, span.start - 1) + options.slice(span.end);
     else options = options.slice(span.end);
   }

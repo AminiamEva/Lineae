@@ -138,6 +138,24 @@ export function captionCommandAt(text, index = 0) {
   };
 }
 
+// Patch one complete command. Keeping the gaps between arguments preserves
+// comments, indentation and an explicitly empty list entry ([]).
+export function captionSource(raw,{command='\\caption',star=false,short=null,body}){
+  const parsed=captionCommandAt(raw);
+  const head=command+(star?'*':'');
+  const option=short===null?'':'['+short+']';
+  if(!parsed)return head+option+'{'+body+'}';
+  const from=parsed.command.length+Number(parsed.star);
+  const range=parsed.shortRange??{from:parsed.argStart,to:parsed.argStart};
+  return head+raw.slice(from,range.from)+option+raw.slice(range.to,parsed.bodyRange.from)+
+    body+raw.slice(parsed.bodyRange.to);
+}
+
+export function labelSource(raw,value){
+  const parsed=labelCommandAt(raw);
+  return parsed?raw.slice(0,parsed.argRange.from)+value+raw.slice(parsed.argRange.to):'\\label{'+value+'}';
+}
+
 export function labelCommandAt(text, index = 0) {
   const source = String(text ?? '');
   if (!/^\\label(?![A-Za-z])/.test(source.slice(index))) return null;

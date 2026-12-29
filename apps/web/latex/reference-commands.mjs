@@ -271,10 +271,10 @@ function commandSource(command,starred,options,args,parenOptions=[]) {
 
 // Retain all separators, including comments between options and arguments.
 // The same key can occur several times, so edit by argument index, not search.
-function keySpelling(raw,value) {
+function keySpelling(raw,value,list) {
   // Mask comment contents (including commas) without changing offsets.
   const masked=raw.replace(/%[^\r\n]*/g,c=>' '.repeat(c.length));
-  const parts=masked.split(','),keys=value.split(',');
+  const parts=list?masked.split(','):[masked],keys=list?value.split(','):[value];
   let at=0;
   return parts.map((part,index)=>{
     const source=raw.slice(at,at+part.length);
@@ -313,7 +313,7 @@ export function serializeReference(attrs,kind='ref') {
     args.forEach((value,index)=>{
       if(value===parsed.args[index])return;
       const {from,to}=ranges.args[index];
-      edits.push({from,to,value:parsed.kind==='link'||parsed.kind==='index'?value:keySpelling(saved.slice(from,to),value)});
+      edits.push({from,to,value:parsed.kind==='link'||parsed.kind==='index'?value:keySpelling(saved.slice(from,to),value,COMMANDS[command].args[0]==='keys')});
     });
     ranges.options.forEach(({from,to},index)=>{
       if(index>=options.length)edits.push({from:from-1,to:to+1,value:''});

@@ -1,5 +1,5 @@
 import {minimalChange} from './source-eol.mjs';
-import {mathDocumentSource} from '../../latex/math-environments.mjs';
+import {mathDocumentSource,numberedAlignment} from '../../latex/math-environments.mjs';
 
 // MathLive serializes an edited formula in canonical form. When only part of a
 // formula was edited, the untouched parts still carry the author's original
@@ -103,7 +103,7 @@ export function containedMathEdit(source, normalizedOld, normalizedNew, {inline 
   const normalizedTokens = tokenize(normalizedOld);
   const sourceTokens = tokenize(source);
   const map = alignTokens(sourceTokens, normalizedTokens);
-  const numberedAlign = !inline && /^\s*\\begin\{align\}/.test(source);
+  const numberedAlign = !inline && numberedAlignment(source);
   const start = mappedOffset(sourceTokens, normalizedTokens, map, from, 'end', numberedAlign);
   const end = mappedOffset(sourceTokens, normalizedTokens, map, to, 'start', numberedAlign);
   if (start === null || end === null || start > end) return null;

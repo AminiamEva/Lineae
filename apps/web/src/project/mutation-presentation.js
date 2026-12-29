@@ -1,3 +1,4 @@
+import {directorySnapshot} from './project-actions.mjs';
 import {t} from '../ui/i18n.mjs';
 
 export function updateMovedReferences(project,sessions){
@@ -17,7 +18,11 @@ export async function removeDirectoryWithNotice({project,path,sessions,expanded,
   if(files.some(file=>file.id===project.mainFileId))throw new Error(t('不能删除包含主文档的目录','Cannot delete a directory containing the main document'));
   const dirty=files.filter(file=>file.dirty).length;
   const detail=t(dirty?'，其中 '+dirty+' 个文件有未保存修改':'',dirty?', including '+dirty+' files with unsaved changes':'');
-  if(!confirm(t('从磁盘删除目录 '+path+' 及其中 '+files.length+' 个文件','Delete '+path+' and its '+files.length+' files from disk')+detail+t('？此操作不可撤销。','? This cannot be undone.')))return '';
+  const snapshot=directorySnapshot(project,path);
+  if(!await confirm(t('从磁盘删除目录 '+path+' 及其中 '+files.length+' 个文件','Delete '+path+' and its '+files.length+' files from disk')+detail+t('？此操作不可撤销。','? This cannot be undone.')))return '';
+  sessions.ensureIdle();
+  if(snapshot!==directorySnapshot(project,path))
+    throw new Error(t('目录或草稿已更改，请重新确认。','The folder or draft changed. Confirm the operation again.'));
   const active=project.activeFileId;
   const result=await project.removeDirectory(path);
   for(const entry of expanded)if(entry===path||entry.startsWith(path+'/'))expanded.delete(entry);

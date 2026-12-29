@@ -706,14 +706,21 @@ export class BibEditor {
   /**
    * @param {string} oldKey
    * @param {string} newKey
-   * @param {{texSource?:string}} [options]
+   * @param {{texSource?:string, occurrence?:number, patch?:{type?:string, fields?:Record<string, unknown>}}} [options]
    */
   renameEntry(oldKey, newKey, options = {}) {
     this.assertAlive();
     /** @type {any} */
     let plan;
     try {
-      plan = planRename(this.document, oldKey, newKey, options);
+      // Validate the complete edit against a draft before publishing either change.
+      let draft = this.document;
+      if (options.patch && typeof newKey === 'string' && newKey.trim() !== oldKey) {
+        const update = planUpdate(draft, oldKey, options.patch, options);
+        if (!update.ok) return update;
+        draft = update.document;
+      }
+      plan = planRename(draft, oldKey, newKey, options);
     } catch (error) {
       if (error instanceof BibError) {
         return failure(error.code, error.message, error.details);

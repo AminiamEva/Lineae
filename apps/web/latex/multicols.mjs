@@ -16,7 +16,7 @@
 import {environmentEnd, group, trivia} from './tblr.mjs';
 import {eolAt} from './eol.mjs';
 import {staticCommands,documentOpening} from './source-structure.mjs';
-import {xeLengthSp} from './geometry.mjs';
+import {geometryColumnGap,xeLengthSp} from './geometry.mjs';
 
 const CSS_PX_PER_PT = 96 / 72.27;
 const EPSILON = 1e-4;
@@ -75,6 +75,32 @@ function lengthSetting(source, name, active) {
   return a.index > b.index ? a[1].trim() : b[1].trim();
 }
 
+// The global class, local multicols blocks and Layout panel all read the
+// same register. Keep literal values in the author's units until addition.
+export function columnGap(source,emPx=10*CSS_PX_PER_PT){
+  if(!source.includes('columnsep'))return null;
+  const geometry=geometryColumnGap(source);
+  let value=geometry?.value??null;
+  for(const token of staticCommands(source)){
+    if(token.value==='\\endinput')break;
+    if(token.index<=geometry?.from)continue;
+    if(token.value==='\\columnsep'){
+      const match=/^\s*=?\s*([+-]?[\d.]+\s*(?:true\s*)?[a-z]+)\b/.exec(source.slice(token.end));
+      if(match)value=match[1];
+    }else if(token.value==='\\setlength'||token.value==='\\addtolength'){
+      const match=/^\s*(?:\{\s*\\columnsep\s*\}|\\columnsep)\s*\{([^{}]+)\}/.exec(source.slice(token.end));
+      if(!match)continue;
+      if(token.value==='\\setlength')value=match[1].trim();
+      else{
+        const base=multicolumnLengthPx(value??DEFAULTS.columnsep,{emPx});
+        const add=multicolumnLengthPx(match[1],{emPx});
+        if(base!==null&&add!==null)value=Number(((base+add)/CSS_PX_PER_PT).toFixed(6))+'pt';
+      }
+    }
+  }
+  return value;
+}
+
 function counterSetting(source, name, active) {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const setcounter = new RegExp(
@@ -114,8 +140,8 @@ export function readMulticolumnConfiguration(preamble = '', {emPx} = {}) {
     if(token.value==='\\endinput')break;
     active.add(token.index);
   }
-  const raw = {};
-  for (const key of ['columnsep', 'columnseprule', 'premulticols', 'postmulticols',
+  const raw = {columnsep:columnGap(preamble,em)??DEFAULTS.columnsep};
+  for (const key of ['columnseprule', 'premulticols', 'postmulticols',
     'multicolsep', 'multicolbaselineskip']) {
     raw[key] = lengthSetting(preamble, key, active) ?? DEFAULTS[key];
   }

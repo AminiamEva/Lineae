@@ -53,6 +53,7 @@ export function installContext({stack,paper,pages,pick,select,read,action,t,copy
     const left=r.x+s*Math.min(...areas.map(a=>a.x)),top=r.y+s*Math.min(...areas.map(a=>a.y));
     pin(whole,left-12,top-12,t('Select table','选中表格'));
     pin(row,left-12,r.y+s*(area.y+area.height),t('Insert row below','下方插入行'));
+    col.hidden=block.hasCline;
     pin(col,r.x+s*(area.x+area.width),top-12,t('Insert column right','右侧插入列'));
     handles.hidden=false;
   });
@@ -162,10 +163,11 @@ export function installContext({stack,paper,pages,pick,select,read,action,t,copy
               item(key,en,zh,undefined,key[0]===current,group);
           }
           item('rowAbove','Insert row above','上方插入行');item('row','Insert row below','下方插入行');
-          item('columnLeft','Insert column left','左侧插入列');item('column','Insert column right','右侧插入列');
+          item('columnLeft','Insert column left','左侧插入列',undefined,block.hasCline);
+          item('column','Insert column right','右侧插入列',undefined,block.hasCline);
           item('hline','Toggle rule below','切换下边线');
           item('removeRow','Delete row','删除行',undefined,block.rows.length<2);
-          item('removeColumn','Delete column','删除列',undefined,block.rows[0].length<2);
+          item('removeColumn','Delete column','删除列',undefined,block.hasCline||block.rows[0].length<2);
           item('deleteTable','Delete table','删除表格');
         }else{
           item('link','Link…','链接…');

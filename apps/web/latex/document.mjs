@@ -3,66 +3,72 @@
 // Consume it with the opener instead of letting it become leading comment
 // bytes of a body block (which the AST cannot represent).
 const opener = String.raw`\\begin\{document\}[ \t]*(?:\r\n|\r|\n|%[^\r\n]*(?:\r\n|\r|\n|$)|(?=\S)|$)`;
-const documentPattern = new RegExp(String.raw`^(.*?^${opener})(.*)(^\\end\{document\}[ \t]*(?:%[^\r\n]*)?(?:\r\n|\r|\n|$).*)$`,'ms');
 export const plain = /^[^\\{}%$&#_^~\r\n]*$/;
-import {maskOpaqueSource,sourceStructure} from './source-structure.mjs';
+import {environmentEnd} from './tblr.mjs';
+import {documentOpening,maskOpaqueSource,sourceStructure,staticCommands} from './source-structure.mjs';
 import {eolOf} from './eol.mjs';
 import {xtabDeclaration,xtabSourceAt} from './xtab-source.mjs';
 
-// A document without \end{document} is malformed but must still open; the
-// trailer is empty and the whole remainder is body.
-const openOnlyPattern = new RegExp(String.raw`^(.*?^${opener})([\s\S]*)$`,'ms');
-
-// Leading spaces are legal TeX. Check the lexical context before accepting
-// an indented example: class manuals contain whole documents inside listings.
-function indentedDocument(source) {
-  const line = new RegExp(String.raw`^[ \t]*${opener}`,'gm');
-  const first = line.exec(source);
-  if (!first) return null;
-  const endOfOpen = line.lastIndex;
-  const command = first.index + first[0].indexOf('\\');
-  const valid = Array.from(sourceStructure(source.slice(0, endOfOpen))).some(
-    token => token.index === command && token.kind === 'begin' && token.topLevel);
-  if (!valid) return null;
-  const closes = /^[ \t]*\\end\{document\}([^\r\n]*)/gm;
-  closes.lastIndex = endOfOpen;
-  let last, found;
-  while ((found = closes.exec(source))) last = found;
-  if (last && !/^[ \t]*(?:%.*)?$/.test(last[1])) return null;
-  const end = last?.index ?? source.length;
-  return {...sliced(source.slice(0,endOfOpen),source.slice(endOfOpen,end)),end:source.slice(end),eol:eolOf(source)};
+// Magazine fragments share box arrays across sections. A complete example
+// inside a listing supplies no provider for the enclosing material. Keep
+// that fragment together both here and when the block importer splits it.
+export function isMagazineFragment(source) {
+  if (!source.includes('\\newboxarray') || !source.includes('\\begin{tcblisting}') ||
+      !source.includes('\\end{document}')) return false;
+  let array = false, example = false;
+  for (const token of staticCommands(source,{environments:true})) {
+    if (token.value === '\\begin{document}') return false;
+    if (token.value === '\\newboxarray') array = true;
+    if (token.value !== '\\begin{tcblisting}' || example) continue;
+    const close = environmentEnd(source,token.index,'tcblisting');
+    if (!close) continue;
+    const listing = source.slice(token.end,close.start);
+    const open = documentOpening(listing);
+    example = open >= 0 && Boolean(environmentEnd(listing,open,'document'));
+  }
+  return array && example;
 }
 
+// Find the first live pair. Manuals may contain example documents and
+// everything following the closing line belongs to the unedited trailer.
+const openingLine = new RegExp('^[ \\t]*'+opener,'m');
 export function parseDocument(source, {fragment = false} = {}) {
+  const fragmentOnly = () => {
+    if (!fragment) return null;
+    const blocks = isMagazineFragment(source) ? [source] : sliced('',source).blocks;
+    return {start:'',blocks,end:'',eol:eolOf(source)};
+  };
   const structure = maskOpaqueSource(source);
-  const match = structure.match(documentPattern);
-  if (!match) {
-    if (/^[ \t]+\\(?:begin|end)\{document\}/m.test(source)) {
-      const parts = indentedDocument(source);
-      if (parts) return parts;
-      if (!fragment && /^[ \t]*\\end\{document\}/m.test(source)) return null;
-    }
-    if (!fragment) {
-      // Only a document without any closing line may open in degraded mode;
-      // a closing line with trailing junk stays invalid.
-      if (!/^\\end\{document\}/m.test(structure)) {
-        const open = structure.match(openOnlyPattern);
-        if (!open) return null;
-        const start = source.slice(0,open[1].length);
-        const body = source.slice(start.length);
-        return {...sliced(start, body), end: '', eol: eolOf(source)};
-      }
-      return null;
-    }
-    // Tokenize the fragment directly. Wrapping it in a synthetic document
-    // would collide with user content that literally contains
-    // \begin{document} lines, shifting it into parsed.start.
-    return {...sliced('', source), start: '', end: '', eol: eolOf(source)};
+  const line = openingLine.exec(structure);
+  if (!line) return fragmentOnly();
+  let start = line.index+line[0].length;
+  const first = line.index+line[0].indexOf('\\');
+  // A lone, unindented opener following opaque package options must
+  // still open, even when the optional arguments cannot be tokenized.
+  const ambiguous = first !== line.index || /\\(?:begin|newcommand|renewcommand|providecommand)\b/.test(structure.slice(0,first)) ||
+    structure.indexOf('\\begin{document}',start) >= 0;
+  const command = ambiguous ? documentOpening(structure) : first;
+  if (command !== first) {
+    if (command < 0) return fragmentOnly();
+    const lineStart = Math.max(structure.lastIndexOf('\n',command-1),structure.lastIndexOf('\r',command-1))+1;
+    const actual = openingLine.exec(structure.slice(lineStart));
+    if (!actual || actual.index || lineStart+actual[0].indexOf('\\') !== command) return fragmentOnly();
+    start = lineStart+actual[0].length;
   }
-  const start = source.slice(0,match[1].length);
-  const end = source.slice(match[1].length+match[2].length);
-  const body = source.slice(start.length,source.length-end.length);
-  return {...sliced(start, body), end, eol: eolOf(source)};
+  const closes = /^[ \t]*\\end\{document\}([^\r\n]*)/gm;
+  closes.lastIndex = start;
+  let close = closes.exec(structure);
+  if (close && closes.test(structure)) {
+    const actual = environmentEnd(structure,command,'document');
+    while (actual && close && close.index+close[0].indexOf('\\') < actual.start) {
+      closes.lastIndex = close.index+close[0].length;
+      close = closes.exec(structure);
+    }
+  }
+  if (close && !/^[ \t]*(?:%.*)?$/.test(close[1])) return fragmentOnly();
+  if (!close && fragment && first === line.index) return fragmentOnly();
+  const end = close?.index ?? source.length;
+  return {...sliced(source.slice(0,start),source.slice(start,end)),end:source.slice(end),eol:eolOf(source)};
 }
 
 function sliced(start, body) {

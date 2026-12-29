@@ -1,4 +1,5 @@
-import {sourceStructure} from '../../latex/source-structure.mjs';
+import {dependencyCommands} from '../project/dependency-commands.mjs';
+import {stripTexComments} from '../../bib/tex-citations.mjs';
 import {parseDocument} from '../../latex/document.mjs';
 import {mathProviderCommand,missingMathProviders,packageConfiguration} from '../../latex/packages.mjs';
 import {packageReferenceIssue,packageReferences} from '../project/reference-paths.mjs';
@@ -36,9 +37,10 @@ const STEP14 = new Map([
 ]);
 
 function step14Diagnostics(source, environmentDefinitions) {
+  if(!source.includes('\\begin{'))return [];
   const found = new Map();
-  for (const token of sourceStructure(source)) {
-    if (token.kind !== 'begin') continue;
+  for (const token of dependencyCommands(source,{groupMath:true})) {
+    if (token.kind !== 'begin'||token.fromDefinition) continue;
     const name = /^\\begin\{([^{}]+)\}$/.exec(token.value)?.[1];
     if (!name || !STEP14.has(name) || found.has(name)) continue;
     found.set(name, {index:token.index, end:token.end});
@@ -77,11 +79,12 @@ function step14Diagnostics(source, environmentDefinitions) {
 }
 
 function macroEnvironmentDiagnostics(source){
+  if(!source.includes('\\begin{')||!/\\(?:newcommand|renewcommand|providecommand)\b/.test(source))return [];
   const diagnostics=[];
-  for(const token of sourceStructure(source)){
-    if(token.kind!=='definition'||!['\\newcommand','\\renewcommand','\\providecommand'].includes(token.value))continue;
+  for(const token of dependencyCommands(source,{groupMath:true})){
+    if(token.fromDefinition||token.kind!=='definition'||!['\\newcommand','\\renewcommand','\\providecommand'].includes(token.value))continue;
     const raw=source.slice(token.index,token.end);
-    if(!/\\begin\{/.test(raw))continue;
+    if(!/(?:^|[^\\])(?:\\\\)*\\begin\{/.test(stripTexComments(raw)))continue;
     const match=/^\\(?:newcommand|renewcommand|providecommand)\*?\s*(?:\{\s*\\([A-Za-z@]+)\s*\}|\\([A-Za-z@]+))/.exec(raw);
     const macro=match?.[1]??match?.[2]??null;
     diagnostics.push({from:token.index,to:token.end,severity:'warning',code:'macro-defined-environment',
@@ -176,8 +179,8 @@ export function sourceDiagnostics(source, {suggestions=true, missingLyryxStyle=f
   if(suggestions&&source.includes('\\vspace{')&&source.includes('\\baselineskip')){
     const {start,end}=parseDocument(source,{fragment:true});
     const body=source.slice(start.length,source.length-end.length);
-    for(const token of sourceStructure(body)){
-      if(!token.topLevel||token.kind!=='command'||token.value!=='\\vspace')continue;
+    for(const token of dependencyCommands(body,{groupMath:true})){
+      if(token.fromDefinition||!token.topLevel||token.kind!=='command'||token.value!=='\\vspace')continue;
       const spacing=/^\\vspace\{[1-9]\d{0,3}\\baselineskip\}/.exec(body.slice(token.index));
       if(spacing)spacingEntries.push({from:start.length+token.index,to:start.length+token.index+spacing[0].length,
         severity:'suggestion',code:'paragraph-spacing',message:'Paragraph spacing',
@@ -191,14 +194,14 @@ export function sourceDiagnostics(source, {suggestions=true, missingLyryxStyle=f
     return diagnostics.concat(spacingEntries,macroAudit).sort((a,b)=>a.from-b.from);
   const resourceCount=diagnostics.length;
   function scan(text, offset, inMath = false) {
-    for (const token of sourceStructure(text)) {
+    for (const token of dependencyCommands(text,{groupMath:true})) {
+      if(token.fromDefinition)continue;
       if (token.kind === 'opaque' && token.unbounded) {
         diagnostics.push({from:offset+token.index,to:offset+token.index+token.value.length,
           severity:'warning',code:'opaque-unbounded',environment:token.name,
           message:'Opaque region has no verified closing delimiter',
           detail:'The remainder stays in Source until the closing delimiter can be identified.'});
       }
-      if (!inMath && token.kind === 'end' && token.value === '\\end{document}') break;
       if (token.kind === 'inlineMath' || token.kind === 'displayMath') {
         if (!inMath) scan(token.latex, offset + token.index + token.delimiter.length, true);
         continue;

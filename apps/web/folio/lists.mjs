@@ -1,4 +1,5 @@
 import {bounds,caret,inside} from './model.mjs';
+import {asParagraphs} from './prose.mjs';
 import {markerInput,listMarker as readMarker} from '../latex/list-numbering.mjs';
 
 // Keep the exact \item body, including any nested list attached to it.
@@ -28,14 +29,15 @@ export function changeLevel(m,out){
     // Never remove comments, numbering directives or custom labels.
     if(!before&&!/^\s*$/.test(s.slice(g.bodyFrom,part.from))||
         !next&&!/^\s*$/.test(s.slice(part.treeTo,g.bodyTo)))return;
+    const gaps=!part.depth&&asParagraphs(m,block,'');
     if(before)add(part.from,part.from,close+nl+(part.depth?'':nl));
-    else add(g.from,part.from,'');
+    else add(g.from,part.from,gaps?gaps.lead:'');
     if(!part.depth){
       if(part.treeTo!==part.to||!/^(?:\\item)[ \t\r\n]*$/.test(s.slice(part.from,part.bodyFrom)))return;
       add(part.from,part.bodyFrom,part.bodyFrom===part.bodyTo&&!part.emptyTo?'\\strut{}':'');
     }
     if(next)add(part.treeTo,part.treeTo,nl+(part.depth?'':nl)+open.trimEnd());
-    else add(part.treeTo,g.to,'');
+    else add(part.treeTo,g.to,gaps?gaps.tail:'');
   }
   const move=pos=>pos+edits.reduce((d,e)=>e.from<=part.from?
     d+e.insert.length-e.to+e.from:d,0);
@@ -68,7 +70,7 @@ export function autoList(m){
 }
 
 export function listMarker(part){
-  const {depth,ordinal,ordered}=part;
+  const {markerDepth:depth=part.depth,ordinal,ordered}=part;
   if(part.label!=null)return part.label;
   if(!ordered)return ['•','–','∗','·'][depth]??'•';
   if(part.group?.format)return part.group.format.replace('\\arabic{enumi}',String(ordinal));

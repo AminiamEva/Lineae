@@ -90,6 +90,10 @@ export const DEFAULT_PAGE_SETUP = Object.freeze({
 
 function normalizeMargin(value) {
   const text = String(value ?? '').trim();
+  if (/^\d*(?:\.\d+)?(?:sp|bp|pc|dd|cc)$/.test(text)) {
+    const amount=xeLengthSp(text);
+    if(amount!==null)return (amount/SP*25.4/72.27).toFixed(3)+'mm';
+  }
   return /^(?:\d+(?:\.\d*)?|\.\d+)(?:mm|cm|in|pt)$/.test(text) ? text : FALLBACK_MARGIN;
 }
 
@@ -128,10 +132,15 @@ function geometryCommand(preamble) {
 // Keep package-load options and later setup commands in source order. A
 // conditional or macro-valued declaration stays in Source until TeX evaluates it.
 function geometryInputs(preamble) {
-  const packages=packageDeclarations(preamble).filter(record=>record.name==='geometry');
+  const records=packageDeclarations(preamble,{includeLoadInputs:true}).filter(record=>record.name==='geometry');
+  const packages=records.filter(record=>!record.passOptions);
   const inputs=packages.filter(record=>!record.opaque||record.reason.startsWith('Options are not literal')).map(record=>({
     from:record.from, options:record.optionsRaw===null?[]:readOptionList(record.optionsRaw,record.optionsFrom),
   }));
+  if(inputs.length){
+    const forwarded=records.filter(record=>record.passOptions&&!record.opaque&&record.from<inputs[0].from);
+    inputs[0].options.unshift(...forwarded.flatMap(record=>readOptionList(record.optionsRaw,record.optionsFrom)));
+  }
   for(const token of staticCommands(preamble)){
     if(token.value==='\\endinput')break;
     if(token.value!=='\\geometry')continue;
@@ -140,6 +149,18 @@ function geometryInputs(preamble) {
     if(end>0)inputs.push({from:token.index,options:readOptionList(preamble.slice(start+1,end-1),start+1)});
   }
   return {packages,inputs:inputs.sort((a,b)=>a.from-b.from)};
+}
+
+// A geometry declaration sets the gap before later TeX assignments.
+export function geometryColumnGap(preamble){
+  if(!/columnsep\s*=/.test(preamble)||!preamble.includes('geometry'))return null;
+  const {inputs}=geometryInputs(preamble);
+  let gap=null;
+  for(const {options} of inputs)for(const token of options){
+    if(token.key==='reset'&&token.value!=='false')gap=null;
+    if(token.key==='columnsep')gap=token.value;
+  }
+  return gap?{value:gap,from:inputs.at(-1).from}:null;
 }
 
 // A literal geometry onecolumn/twocolumn overrides the class option.
@@ -167,6 +188,8 @@ export function readPageSetup(preamble = '', engine) {
   const records = inputs.flatMap(input => input.options);
   const geometryRecords=records.slice(records.findLastIndex(o=>o.key==='reset'&&o.value!=='false')+1);
   const geometryOptions = geometryRecords.map(option =>
+    ['landscape','portrait'].includes(option.key)&&[null,'true','false'].includes(option.value)
+      ? ((option.key==='landscape')!==(option.value==='false')?'landscape':'portrait') :
     (option.key==='paper'||option.key==='papername')&&geometryPapers.has(option.value)?option.value:option.semantic).filter(Boolean);
   const geometryPresent = inputs.length > 0;
   const options = geometryPresent ? geometryRecords : classRecords;
@@ -216,6 +239,12 @@ export function readPageSetup(preamble = '', engine) {
     if(geometryPapers.has(option)){
       customSize=Object.hasOwn(PAGE_PAPERS,option.replace(/paper$/,''))?{}:{...geometryPapers.get(option)};
     }
+    const pair=/^papersize\s*=\s*\{([^{}]+)\}$/.exec(option);
+    if(pair){
+      const [width,height=width]=pair[1].split(',').map(value=>value.replace(/\s/g,''));
+      if([width,height].every(value=>/^(?:\d+(?:\.\d*)?|\.\d+)(?:mm|cm|in|pt)$/.test(value)&&parseFloat(value)>0))
+        customSize={width,height};
+    }
     const dimension=/^paper(width|height)\s*=\s*(\d+(?:\.\d+)?(?:mm|cm|in|pt))$/.exec(option);
     if(dimension && parseFloat(dimension[2])>0)customSize[dimension[1]]=dimension[2];
   }
@@ -227,16 +256,26 @@ export function readPageSetup(preamble = '', engine) {
   const margins = Object.fromEntries(SIDES.map(side => {
     const horizontal = side === 'left' || side === 'right';
     const keys = [side, ...aliases[side], horizontal ? 'hmargin' : 'vmargin', 'margin'];
-    const record = options.findLast(option => keys.includes(option.key) && option.value !== null);
+    const divideSlot = side==='left'||side==='top'?0:2;
+    const divide = option=>option.key==='divide'||option.key===(horizontal?'hdivide':'vdivide');
+    const record = options.findLast(option => {
+      if(option.value===null)return false;
+      if(!divide(option))return keys.includes(option.key);
+      const slot=geometryPair(option.value)[divideSlot];
+      return slot&&slot!=='*';
+    });
     if (!record) return [side, defaults[side]];
-    const pair = readOptionList(record.value.replace(/^\{([\s\S]*)\}$/,'$1')).map(option => option.semantic);
+    const pair = geometryPair(record.value);
+    if(divide(record))return [side,pair[divideSlot]];
     const second = record.key === 'margin' ? !horizontal : record.key === 'hmargin' ? side === 'right' :
       record.key === 'vmargin' && side === 'bottom';
     const value = second ? pair[1] ?? pair[0] : pair[0];
     return [side, (value ?? '').replace(/\s+(?=[A-Za-z])/g,'')];
   }));
   const normalized = Object.fromEntries(SIDES.map(side => [side, normalizeMargin(margins[side])]));
-  return { paper, orientation, margin: commonMargin(normalized), margins: normalized, ...(Object.keys(customSize).length && {customSize}) };
+  const custom=Object.keys(customSize).length>0;
+  return {paper:authoredLayout&&custom?'custom':paper,orientation,margin:commonMargin(normalized),margins:normalized,
+    ...(custom&&{customSize:authoredLayout?{...size,...customSize}:customSize})};
 }
 
 // The layout inspector and pagination must use the same text rectangle.
@@ -394,10 +433,16 @@ export function xeGeometryRegisters(preamble, stock) {
 const LENGTH_ASSIGNMENT=/^\s*(?:\{\s*(\\[A-Za-z]+)\s*\}|(\\[A-Za-z]+))\s*\{([^{}]*)\}/;
 
 function updateRegisters(preamble,after,until,values,diagnostics){
-  if(/\\(?:setlength|addtolength)\b/.test(preamble)){
+  if(/\\(?:setlength|addtolength|columnsep)\b/.test(preamble)){
     for(const token of staticCommands(preamble)){
       if(token.index>=until||token.value==='\\endinput')break;
-      if(token.index<=after||!['\\setlength','\\addtolength'].includes(token.value))continue;
+      if(token.index<=after)continue;
+      if(token.value==='\\columnsep'&&Object.hasOwn(values,'columnsep')){
+        const literal=/^\s*=?\s*([+-]?[\d.]+\s*[a-z]+)\b/.exec(preamble.slice(token.end));
+        const amount=literal&&xeLengthSp(literal[1]);
+        if(amount!==null)values.columnsep=amount;
+      }
+      if(!['\\setlength','\\addtolength'].includes(token.value))continue;
       const assignment=LENGTH_ASSIGNMENT.exec(preamble.slice(token.end));
       const name=(assignment?.[1]??assignment?.[2])?.slice(1);
       if(!Object.hasOwn(values,name))continue;
@@ -416,18 +461,28 @@ function updateRegisters(preamble,after,until,values,diagnostics){
 function applyPageLengths(preamble,lastSetup,frame){
   if(!frame)return null;
   const {diagnostics}=frame;
-  const finalLengths={headheight:frame.headHeight,headsep:frame.headSep,footskip:frame.footSkip,
+  const inch=xeLengthSp('1in');
+  const hoffset=frame.hoffset??0,voffset=frame.voffset??0;
+  const finalLengths={hoffset,voffset,oddsidemargin:frame.left-inch-hoffset,
+    evensidemargin:frame.evenLeft-inch-hoffset,topmargin:frame.top-inch-voffset-frame.headHeight-frame.headSep,
+    headheight:frame.headHeight,headsep:frame.headSep,footskip:frame.footSkip,
     textheight:frame.textHeight,textwidth:frame.textWidth,columnsep:frame.columnSep};
   // These assignments change live TeX registers after geometry has solved
   // the page. They do not rerun the solver or move the top of the header.
   updateRegisters(preamble,lastSetup,preamble.length,finalLengths,diagnostics);
   if(frame.paperWidth<=0||frame.paperHeight<=0||finalLengths.textwidth<=0||finalLengths.textheight<=0)
     diagnostics.push('Non-positive geometry paper or text box');
-  const top=frame.top+finalLengths.headheight-frame.headHeight+finalLengths.headsep-frame.headSep;
-  if((frame.left<0||frame.evenLeft<0||top<0)&&frame.driver)diagnostics.push('Geometry text origin is outside the paper');
-  return {...frame,top,headHeight:finalLengths.headheight,headSep:finalLengths.headsep,footSkip:finalLengths.footskip,
+  const left=inch+finalLengths.hoffset+finalLengths.oddsidemargin;
+  const evenLeft=inch+finalLengths.hoffset+finalLengths.evensidemargin;
+  const top=inch+finalLengths.voffset+finalLengths.topmargin+finalLengths.headheight+finalLengths.headsep;
+  if((left<0||evenLeft<0||top<0)&&frame.driver)diagnostics.push('Geometry text origin is outside the paper');
+  return {...frame,left,evenLeft,top,headHeight:finalLengths.headheight,headSep:finalLengths.headsep,footSkip:finalLengths.footskip,
     textHeight:finalLengths.textheight,textWidth:finalLengths.textwidth,columnSep:finalLengths.columnsep,
-    right:frame.paperWidth-frame.left-finalLengths.textwidth,bottom:frame.paperHeight-top-finalLengths.textheight};
+    right:frame.paperWidth-left-finalLengths.textwidth,bottom:frame.paperHeight-top-finalLengths.textheight};
+}
+
+function geometryPair(value){
+  return readOptionList(value.replace(/^\{([\s\S]*)\}$/,'$1')).map(option=>option.semantic);
 }
 
 // Geometry solves the total body before subtracting included furniture.
@@ -436,9 +491,60 @@ function geometryRegisters(preamble, stock) {
   if(!packages.length&&!inputs.length)return null;
   const diagnostics=packages.filter(record=>record.opaque&&!record.reason.startsWith('Options are not literal')).map(record=>record.reason);
   if(!packages.length)diagnostics.push('Geometry setup has no literal geometry provider');
+  // Length expressions use the registers in force when this particular
+  // declaration is read. Later changes must not resize an earlier layout.
+  const inherited={headheight:stock.headHeight*SP,headsep:stock.headSep*SP,footskip:stock.footSkip*SP,
+    columnsep:stock.columnSep*SP,hoffset:0,voffset:0};
+  updateRegisters(preamble,-1,inputs.at(-1)?.from??0,inherited,diagnostics);
+  const ordered=[];
+  const lengths=new Map();
+  const declarations=inputs.some(input=>input.options.some(option=>option.value?.includes('\\')))
+    ?[...staticCommands(preamble)]:[];
+  let cursor=0;
+  for(const {from,options} of inputs){
+    while(cursor<declarations.length&&declarations[cursor].index<from){
+      const token=declarations[cursor++];
+      const rest=preamble.slice(token.end);
+      if(token.value==='\\newlength'){
+        const name=/^\s*(?:\{\s*)?(\\[A-Za-z]+)/.exec(rest)?.[1];
+        if(name)lengths.set(name,0);
+      }else if(token.value==='\\setlength'||token.value==='\\addtolength'){
+        const assignment=LENGTH_ASSIGNMENT.exec(rest);
+        const name=assignment?.[1]??assignment?.[2];
+        if(!lengths.has(name))continue;
+        const amount=xeLengthSp(assignment[3]);
+        const previous=token.value==='\\addtolength'?lengths.get(name):0;
+        lengths.set(name,previous===null||amount===null?null:previous+amount);
+      }
+    }
+    // A later setup can refer to the text box from the preceding setup.
+    // Only solve the intermediate box if this command actually reads it.
+    const previous=ordered.length&&options.some(o=>/\\(?:paper|text)(?:width|height)\b/.test(o.value))
+      ?solveGeometry(ordered,stock,[],inherited):null;
+    if(previous){
+      lengths.set('\\paperwidth',previous.paperWidth);
+      lengths.set('\\paperheight',previous.paperHeight);
+      lengths.set('\\textwidth',previous.textWidth);
+      lengths.set('\\textheight',previous.textHeight);
+    }
+    for(const option of options){
+      if(!option.value?.includes('\\')){ordered.push(option);continue;}
+      const value=option.value.replace(/([+-]?(?:\d+(?:\.\d*)?|\.\d+)?)\s*(\\[a-zA-Z]+)/g,(raw,factor,name)=>{
+        const unit=lengths.get(name);
+        if(unit==null)return raw;
+        const scale=Number(/^[+-]?$/.test(factor)?factor+'1':factor);
+        return Math.trunc(unit*Math.round(scale*SP)/SP)+'sp';
+      });
+      ordered.push({...option,value});
+    }
+  }
+  return solveGeometry(ordered,stock,diagnostics,inherited);
+}
+
+function solveGeometry(ordered,stock,diagnostics,inherited){
   const values=new Map();
   const put=(key,value)=>values.set(key,value);
-  const pair=value=>readOptionList(value.replace(/^\{([\s\S]*)\}$/,'$1')).map(option=>option.semantic);
+  const pair=geometryPair;
   const aliases={inner:'left',outer:'right',lmargin:'left',rmargin:'right',tmargin:'top',bmargin:'bottom',
     innermargin:'left',outermargin:'right',head:'headheight',foot:'footskip',marginpar:'marginparwidth',
     hratio:'hmarginratio',vratio:'vmarginratio',ratio:'marginratio',text:'body',reversemarginpar:'reversemp',
@@ -449,7 +555,6 @@ function geometryRegisters(preamble, stock) {
   const zeroed={nohead:['headheight','headsep'],nofoot:['footskip'],noheadfoot:['headheight','headsep','footskip'],
     nomarginpar:['marginparwidth','marginparsep']};
   const known=/^(?:left|right|top|bottom|paperwidth|paperheight|width|height|textwidth|textheight|headheight|headsep|footskip|footnotesep|marginparwidth|marginparsep|columnsep|hmarginratio|vmarginratio|hscale|vscale|layoutwidth|layoutheight|bindingoffset|layouthoffset|layoutvoffset|hoffset|voffset|lines|reversemp|resetpaper|heightrounded|showframe|verbose|xetex|pdftex|luatex|dvips|dvipdfm|vtex|none|driver)$/;
-  const ordered=inputs.flatMap(input=>input.options);
   let paper=stock.paper;
   for(const {key:name,value} of ordered){
     const key=Object.hasOwn(aliases,name)?aliases[name]:name;
@@ -482,7 +587,6 @@ function geometryRegisters(preamble, stock) {
         keys.forEach((name,index)=>{
           if(index>=slots.length)return;
           if(slots[index]&&slots[index]!=='*')put(name,slots[index]);
-          else values.delete(name);
         });
       }
     }else if(key==='centering'||key==='hcentering'||key==='vcentering'){
@@ -509,24 +613,6 @@ function geometryRegisters(preamble, stock) {
     }else if(known.test(key))put(key,value??true);
     else if(key)diagnostics.push('Unresolved geometry option '+key);
   }
-  const lengths=new Map(),newLengths=new Set();
-  if(ordered.some(option=>option.value?.includes('\\'))){
-    for(const token of staticCommands(preamble)){
-      if(token.value==='\\endinput')break;
-      const rest=preamble.slice(token.end);
-      if(token.value==='\\newlength'){
-        const name=/^\s*(?:\{\s*)?(\\[A-Za-z]+)(?![A-Za-z])/.exec(rest)?.[1];
-        if(name)newLengths.add(name);
-      }else if(token.value==='\\setlength'||token.value==='\\addtolength'){
-        const assignment=LENGTH_ASSIGNMENT.exec(rest);
-        const name=assignment?.[1]??assignment?.[2];
-        if(newLengths.has(name)){
-          if(token.value==='\\setlength')lengths.set(name,assignment[3].trim());
-          else lengths.delete(name);
-        }
-      }
-    }
-  }
   const sp=points=>Math.round(points*SP);
   // Resolve only a numeric TeX factor times an established length, never
   // expand user commands. Dimensions are read before geometry assigns the
@@ -537,7 +623,7 @@ function geometryRegisters(preamble, stock) {
   const dimension=(key,fallback)=>{
     if(!values.has(key))return fallback;
     const raw=values.get(key);
-    const expr=String(lengths.get(raw)??raw).trim();
+    const expr=String(raw).trim();
     const match=/^([+-]?(?:\d+(?:\.\d*)?|\.\d+)?)\s*(\\[a-z]+|em|ex)$/.exec(expr);
     const unit=match&&registers.get(match[2]);
     let length=xeLengthSp(expr);
@@ -553,12 +639,12 @@ function geometryRegisters(preamble, stock) {
   const twoside=values.has('twoside')?flag('twoside'):stock.twoside;
   const twocolumn=values.has('twocolumn')?flag('twocolumn'):stock.twocolumn;
   const mirrored=twoside&&!flag('asymmetric');
-  const headHeight=dimension('headheight',sp(stock.headHeight));
-  const headSep=dimension('headsep',sp(stock.headSep));
-  const footSkip=dimension('footskip',sp(stock.footSkip));
+  const headHeight=dimension('headheight',Math.round(inherited.headheight));
+  const headSep=dimension('headsep',Math.round(inherited.headsep));
+  const footSkip=dimension('footskip',Math.round(inherited.footskip));
   const marginparWidth=dimension('marginparwidth',stock.marginparWidth==null?null:sp(stock.marginparWidth));
   const marginparSep=dimension('marginparsep',stock.marginparSep==null?null:sp(stock.marginparSep));
-  const columnSep=dimension('columnsep',sp(stock.columnSep));
+  const columnSep=dimension('columnsep',Math.round(inherited.columnsep));
   const footnoteSep=dimension('footnotesep',stock.footnoteSep==null?null:sp(stock.footnoteSep));
   const includeNotes=flag('includemp');
   if(includeNotes&&(marginparWidth===null||marginparSep===null))diagnostics.push('Class marginal note registers are unresolved');
@@ -572,13 +658,13 @@ function geometryRegisters(preamble, stock) {
   const orientation=values.has('landscape')?(flag('landscape')?'landscape':'portrait'):stock.orientation;
   if(orientation==='landscape'&&(paperSize||values.has('paperwidth')||values.has('paperheight')))
     [paperWidth,paperHeight]=[paperHeight,paperWidth];
-  registers.set('\\paperwidth',paperWidth/SP);
-  registers.set('\\paperheight',paperHeight/SP);
+
   const binding=dimension('bindingoffset',0);
   const layoutWidth=dimension('layoutwidth',paperWidth)-binding;
   const layoutHeight=dimension('layoutheight',paperHeight);
-  const dx=dimension('layouthoffset',0)+dimension('hoffset',0);
-  const dy=dimension('layoutvoffset',0)+dimension('voffset',0);
+  const hoffset=dimension('hoffset',inherited.hoffset),voffset=dimension('voffset',inherited.voffset);
+  const dx=dimension('layouthoffset',0)+hoffset;
+  const dy=dimension('layoutvoffset',0)+voffset;
   if(layoutWidth<=0||layoutHeight<=0)diagnostics.push('Non-positive geometry layout');
   if(values.has('lines')){
     const count=values.get('lines');
@@ -645,7 +731,7 @@ function geometryRegisters(preamble, stock) {
   const left=h.start+oddInset+originOffset+dx+binding;
   const evenLeft=(mirrored?h.end+evenInset:h.start+oddInset)+originOffset+dx;
   const top=v.start+includedHead+originOffset+dy;
-  return {diagnostics,driver,showFrame:flag('showframe'),verbose:flag('verbose'),paper,orientation,twoside,twocolumn,paperWidth,paperHeight,evenLeft,
+  return {diagnostics,driver,hoffset,voffset,showFrame:flag('showframe'),verbose:flag('verbose'),paper,orientation,twoside,twocolumn,paperWidth,paperHeight,evenLeft,
     textWidth:h.text,textHeight:v.text,left,right:paperWidth-left-h.text,top,bottom:paperHeight-top-v.text,
     headHeight,headSep,footSkip,marginparWidth,marginparSep,footnoteSep,columnSep};
 }
@@ -663,7 +749,8 @@ export function writePageSetup(preamble, setup = {}, engine) {
     if(!edits.length)return preamble;
     const {packages,inputs}=geometryInputs(preamble);
     if(packages.length&&!inputs.length)return preamble;
-    const tokens=inputs.at(-1)?.options??[];
+    const optionsList=inputs.at(-1)?.options??[];
+    const tokens=optionsList.slice(optionsList.findLastIndex(option=>option.key==='reset'&&option.value!=='false')+1);
     const patches=[];
     const overrides={
       left:['inner','lmargin','innermargin','hmargin','margin','hdivide','divide'],

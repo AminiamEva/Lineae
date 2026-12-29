@@ -113,14 +113,14 @@ main { padding:125px 24px 60px; overflow:auto; }
 .image-resize-handle { position:absolute; z-index:4; width:9px; height:9px; border:1px solid var(--lineae-focus); border-radius:2px; background:var(--lineae-field); opacity:0; pointer-events:none; touch-action:none; }
 .document-image:hover .image-resize-handle,.document-image.ProseMirror-selectednode .image-resize-handle { opacity:1; pointer-events:auto; }
 .document-image[data-small-image="true"] .image-resize-handle { display:none; }
-.image-resize-handle[data-resize-dir="nw"] { left:-5px; top:-5px; cursor:nwse-resize; }
-.image-resize-handle[data-resize-dir="n"] { left:50%; top:-5px; margin-left:-4px; cursor:ns-resize; }
-.image-resize-handle[data-resize-dir="ne"] { right:-5px; top:-5px; cursor:nesw-resize; }
-.image-resize-handle[data-resize-dir="e"] { right:-5px; top:50%; margin-top:-4px; cursor:ew-resize; }
-.image-resize-handle[data-resize-dir="se"] { right:-5px; bottom:-5px; cursor:nwse-resize; }
-.image-resize-handle[data-resize-dir="s"] { left:50%; bottom:-5px; margin-left:-4px; cursor:ns-resize; }
-.image-resize-handle[data-resize-dir="sw"] { left:-5px; bottom:-5px; cursor:nesw-resize; }
-.image-resize-handle[data-resize-dir="w"] { left:-5px; top:50%; margin-top:-4px; cursor:ew-resize; }
+.image-resize-handle[data-resize-dir="nw"] { left:0; top:0; cursor:nwse-resize; }
+.image-resize-handle[data-resize-dir="n"] { left:50%; top:0; margin-left:-4px; cursor:ns-resize; }
+.image-resize-handle[data-resize-dir="ne"] { right:0; top:0; cursor:nesw-resize; }
+.image-resize-handle[data-resize-dir="e"] { right:0; top:50%; margin-top:-4px; cursor:ew-resize; }
+.image-resize-handle[data-resize-dir="se"] { right:0; bottom:0; cursor:nwse-resize; }
+.image-resize-handle[data-resize-dir="s"] { left:50%; bottom:0; margin-left:-4px; cursor:ns-resize; }
+.image-resize-handle[data-resize-dir="sw"] { left:0; bottom:0; cursor:nesw-resize; }
+.image-resize-handle[data-resize-dir="w"] { left:0; top:50%; margin-top:-4px; cursor:ew-resize; }
 .document-image-frame[style*="width"] > img { width:100%; }
 .document-image-tikz { display:block; width:100%; }
 .document-image:not(.is-tikz) .document-image-tikz { display:none; }
@@ -598,6 +598,13 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
 .ProseMirror .ProseMirror-selectednode .index-write::before,
 .ProseMirror :is(.index-write,[data-leading-hang][data-hang-command]):is(.ProseMirror-selectednode,:hover)::before { background:var(--lineae-muted); }
 .ProseMirror .label-node { position:absolute; right:calc(100% + 8px); padding:0 2px; border-radius:3px; background:transparent; color:var(--lineae-muted); font-size:.72em; opacity:.35; cursor:pointer; user-select:none; white-space:nowrap; }
+/* Keep labels outside both the body and the list-depth markers. */
+.document-page .ProseMirror p .label-node {
+  right:calc(100% + var(--label-indent,0px) + var(--label-gap,8px));
+  box-sizing:border-box; max-width:calc(var(--page-margin-left,22mm) - var(--label-gap,8px) - 4px);
+  text-indent:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.ProseMirror :is(li,dd,td,th) .label-node { --label-gap:24px; }
 .ProseMirror .label-node:hover,.ProseMirror .label-node:focus-within { opacity:.85; background:var(--lineae-hover); }
 .editor-dialog-backdrop { position:fixed; inset:0; z-index:1600; display:flex; align-items:center; justify-content:center; background:var(--lineae-scrim); }
 .editor-dialog { width:min(380px,90vw); display:flex; flex-direction:column; gap:10px; padding:16px; border-radius:12px; background:var(--lineae-raised); box-shadow:0 10px 40px var(--lineae-shadow-strong); border:1px solid var(--lineae-border); }
@@ -804,7 +811,8 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
   .document-status-notices { min-width:50px; }
   .document-status .document-zoom input[type=range] { width:clamp(34px,9vw,70px); }
 }
-@media (max-width:940px) {
+@media (max-width:1160px) {
+  .document-status:has(#folio-toggle):has(.tex-foot:not([hidden])) .document-zoom input[type=range] { display:none; }
   .document-status:has(#folio-toggle) :is(.document-status-page,.document-status-words,.document-status-characters) {
     font-size:0; font-variant-numeric:normal;
   }
@@ -812,13 +820,24 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
     content:attr(data-short); font-size:12px; font-variant-numeric:tabular-nums;
   }
 }
-@media (max-width:880px) {
+@media (max-width:940px) {
   .document-status:has(#folio-toggle) .document-zoom input[type=range] { display:none; }
+}
+@media (min-width:700px) and (max-width:940px) {
+  .document-status:has(#folio-toggle) .document-status-metrics { flex-shrink:1; overflow-x:auto; scrollbar-width:none; }
+  .document-status-actions:has(#folio-toggle) { flex-shrink:0; }
+}
+@media (max-width:1040px) {
   .document-status:has(#folio-toggle) .tex-modes { width:138px; }
   .document-status:has(#folio-toggle) .tex-modes button { font-size:0; }
   .document-status:has(#folio-toggle) .tex-modes button::after {
     content:attr(data-short); font-size:12px;
   }
+}
+@media (max-width:980px) {
+  .document-status:has(#folio-toggle) { gap:2px; padding-inline:2px; }
+  .document-status:has(#folio-toggle) :is(.document-status-metrics,.document-status-counts) { gap:3px!important; }
+  .document-status:has(#folio-toggle) .document-status-items button { padding-inline:2px; }
 }
 @media (max-width:540px) {
   .document-status-metrics,.document-status-counts { gap:5px!important; }
@@ -1257,6 +1276,8 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
   main > .document-page { will-change:transform; }
 }
 .document-page::before { z-index:3; }
+/* Empty gutter clicks select a line, but labels in #editor must win the hit. */
+.document-page:has(.ProseMirror .label-node)::before { z-index:1; }
 .document-sheets { position:absolute; inset:0 0 auto; z-index:0; display:flex; flex-direction:column; gap:var(--page-gap); pointer-events:none; user-select:none; }
 .document-page[data-pagination="flow"] { min-height:var(--page-height,11in); }
 .document-page[data-pagination="flow"] .document-sheets { inset:0; }
@@ -1323,13 +1344,12 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page-footer-center { justify-self:center; text-align:center; }
 .document-page-header-right,
 .document-page-footer-right { justify-self:end; text-align:right; }
-.document-page[data-page-style="empty"] :is(.document-page-header,.document-page-footer) { display:none; }
+.document-sheet[data-page-style="empty"] :is(.document-page-header,.document-page-footer) { display:none; }
 .document-page-number { position:absolute; left:var(--page-margin-left,47.191mm); right:var(--page-margin-right,47.456mm); bottom:var(--page-footer-bottom); translate:0; text-align:center; color:inherit; font:var(--tex-font-size)/var(--tex-line-height) var(--tex-font-family,"Latin Modern Roman"),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
-.document-page[data-page-style="empty"] .document-page-number { display:none; }
+.document-sheet[data-page-style="empty"] .document-page-number { display:none; }
 .document-page[data-footer-outside="true"] :is(.document-page-number,.document-page-footer) { visibility:hidden; }
-.document-page[data-page-style="headings"] .document-page-number { inset:var(--page-header-number-top,30mm) var(--page-margin-right) auto auto; translate:0; }
-.document-page[data-page-style="headings"][data-twoside="true"] .document-sheet[data-parity="even"] .document-page-number { inset:var(--page-header-number-top,30mm) auto auto var(--page-margin-left); }
-.document-page[data-page-style="headings"] .document-sheet[data-plain-page="true"] .document-page-number { inset:auto var(--page-margin-right) var(--page-footer-bottom) var(--page-margin-left); text-align:center; }
+.document-sheet[data-page-style="headings"] .document-page-number { inset:var(--page-header-number-top,30mm) var(--page-margin-right) auto auto; translate:0; }
+.document-page[data-twoside="true"] .document-sheet[data-page-style="headings"][data-parity="even"] .document-page-number { inset:var(--page-header-number-top,30mm) auto auto var(--page-margin-left); }
 #document-meta,#editor { position:relative; z-index:1; }
 #document-meta[data-empty="true"],#document-meta[data-hidden="true"] { position:absolute; inset:7mm var(--page-margin-right) auto var(--page-margin-left); margin:0; gap:0; opacity:0; }
 .document-page:hover > #document-meta[data-empty="true"],#document-meta[data-empty="true"]:focus-within,
@@ -1365,6 +1385,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page[data-pagination-measuring] .pagination-line-shift { position:static!important; }
 .document-page .ProseMirror :is(p,li,td,th) { text-align:justify; hyphens:auto; }
 .document-page .ProseMirror p { margin:var(--tex-parskip) 0; }
+.document-page .ProseMirror table { --tex-parskip:0pt; }
 .document-page[data-engine="xelatex"] .ProseMirror p:not([data-tex-paragraph]) { white-space:normal; }
 .document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .ProseMirror p[data-baseline-space]:is(:empty,:has(>br.ProseMirror-trailingBreak:only-child)) {
   margin:0;
@@ -1731,6 +1752,13 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .ProseMirror table[data-border-mode="outer"] { border:var(--table-rule-width) solid currentColor; }
 .document-page .ProseMirror table[data-border-mode="horizontal"] :is(td,th) { border-block:var(--table-rule-width) solid currentColor; }
 .document-page .ProseMirror table[data-booktabs]:not([data-column-rules]) :is(td,th) { border-inline:0; }
+/* A multicolumn owns its local preamble, including the right separator
+   that ordinary cells display on the following cell's left edge. */
+.document-page .ProseMirror table[data-border-mode="outer"]:has([data-span-rules]) { border-inline:0; }
+.document-page .ProseMirror table[data-border-mode] tr > [data-span-rules] { border-inline:0; }
+.document-page .ProseMirror table[data-border-mode] tr > [data-span-rules] + :is(td,th) { border-left:0; }
+.document-page .ProseMirror table[data-border-mode] tr > [data-span-rules*="l"] { border-left:var(--table-rule-width) solid currentColor; }
+.document-page .ProseMirror table[data-border-mode] tr > [data-span-rules*="r"] { border-right:var(--table-rule-width) solid currentColor; }
 /* Booktabs above/below rule space stays in the row padding (below); the table
    itself must not gain a block margin. */
 .document-page .ProseMirror table[data-booktabs] tr[data-booktabs-rule="toprule"] > :is(td,th) {
@@ -1758,9 +1786,12 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .ProseMirror table[data-horizontal-rule-mode="explicit"][data-booktabs] tr:first-child:not([data-booktabs-rule="toprule"]) > :is(td,th) { border-top:0; padding-top:2px; }
 .document-page .ProseMirror table[data-horizontal-rule-mode="explicit"][data-booktabs] tr:last-child:not([data-booktabs-rule="bottomrule"]) > :is(td,th) { border-bottom:0; padding-bottom:2px; }
 .document-page .ProseMirror table[data-horizontal-rule-mode="explicit"][data-booktabs][data-trailing-rule="bottomrule"] tr:last-child > :is(td,th) { border-bottom:var(--booktabs-heavy) solid currentColor; padding-bottom:calc(2px + var(--booktabs-above)); }
+/* Explicit horizontal rules can occur without a complete border preset. */
+.document-page .ProseMirror table:where(:not([data-booktabs])) tr[data-hline] > :is(td,th) { border-top:var(--arrayrulewidth) solid currentColor; }
+.document-page .ProseMirror table[data-trailing-rule="hline"]:where(:not([data-booktabs])) tr:last-child > :is(td,th) { border-bottom:var(--arrayrulewidth) solid currentColor; }
 /* Editing grid for tabulars without explicit rules. Booktabs, explicit
    column rules and bordered tables keep their typeset rules. */
-.document-page .ProseMirror table:not([data-atomic-tabular]):not([data-border-mode="grid"]):not([data-border-mode="outer"]):not([data-border-mode="horizontal"]):not([data-border-mode="none"]):not([data-booktabs]):not([data-column-rules]):not([data-top-rule]):not([data-bottom-rule]):not([data-left-rule]):not([data-right-rule]):not([data-mid-rule-mode]) :is(td,th) {
+.document-page .ProseMirror table:not([data-atomic-tabular],[data-border-mode="grid"],[data-border-mode="outer"],[data-border-mode="horizontal"],[data-border-mode="none"],[data-booktabs],[data-column-rules],[data-top-rule],[data-bottom-rule],[data-left-rule],[data-right-rule],[data-mid-rule-mode],[data-trailing-rule],:has([data-hline],[data-span-rules])) :is(td,th) {
   border:1px solid var(--lineae-divider);
 }
 

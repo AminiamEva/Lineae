@@ -86,7 +86,10 @@ export const TblrSource=Extension.create({
     default:null,
     parseHTML:element=>read(element,'data-threeparttable-source'),
     renderHTML:({threeparttable})=>threeparttable?{'data-threeparttable-source':JSON.stringify(threeparttable)}:{},
-  }}},{types:['tableCell','tableHeader'],attributes:{tblrStyle:{
+  }}},{types:['tableCell','tableHeader'],attributes:{
+    spanTemplate:{default:null,parseHTML:()=>null,
+      renderHTML:({spanTemplate})=>spanTemplate?.verticalRules!=null?{'data-span-rules':spanTemplate.verticalRules}:{}},
+    tblrStyle:{
     default:null,
     parseHTML:element=>read(element,'data-tblr-style'),
     renderHTML:({tblrStyle})=>tblrStyle?{'data-tblr-style':JSON.stringify(tblrStyle),style:cellCSS(tblrStyle),

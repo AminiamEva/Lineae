@@ -19,6 +19,8 @@ export function inside(doc,at){
     if(doc.blocks[mid].to<at)lo=mid+1;
     else hi=mid;
   }
+  // At a shared edge prefer the writable start over a closing delimiter.
+  if(doc.blocks[lo+1]?.bodyFrom===at&&doc.blocks[lo+1].from===at)lo++;
   const block=doc.blocks[lo];
   if(!block||block.from>at)return {};
   const parts=block.caption?[...slices(block),block.caption]:slices(block);
@@ -43,7 +45,11 @@ export class Manuscript{
     const reverse=[];
     const out=applySourceRanges(source,sorted,reverse);
     if(out===null)throw Error('Invalid or overlapping source ranges');
-    if(out===source)return;
+    if(out===source){
+      // Replacing a selection with identical text still consumes the range.
+      if(next)this.selection=next;
+      return;
+    }
     const {block}=inside(this.doc,sorted[0].from);
     const doc=editParagraph(this.doc,source,out,block,sorted)??parse(out);
     this.change={before:source,edits:sorted};
@@ -94,6 +100,8 @@ export function tableEdit(source,table,cell,action,eol){
   const range=table.rowRanges[i];
   const spec=table.columnRanges?.[j];
   const bars=table.columnRanges?.every(c=>source[c.from-1]==='|'&&source[c.to]==='|');
+  // A partial rule references column numbers we cannot move independently.
+  if(table.hasCline&&['column','columnLeft','removeColumn'].includes(action))return;
   if(action==='hline'){
     const existing=table.rules[i+1];
     if(existing){

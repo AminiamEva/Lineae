@@ -172,7 +172,7 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
       for(const group of recovery.versions){
         const [version]=group.versions;
         const detail=version.drafts.map(draft=>`${draft.path}: ${draft.draft.length} ${t('字符','characters')} · ${next.files.get(draft.path)?.saved===draft.saved?t('磁盘未变','unchanged on disk'):t('磁盘已变或缺失','changed or missing')}\n${draft.draft.slice(0,160)}`).join('\n\n');
-        if(!confirm(t('恢复版本','Restore version')+' '+version.id+t('？同名草稿会替换当前编辑器草稿。取消会跳过此版本，草稿仍保留。','? Drafts with the same name replace the editor draft. Cancel skips this version and keeps its draft.')+'\n'+detail)){
+        if(!await confirm(t('恢复版本','Restore version')+' '+version.id+t('？同名草稿会替换当前编辑器草稿。取消会跳过此版本，草稿仍保留。','? Drafts with the same name replace the editor draft. Cancel skips this version and keeps its draft.')+'\n'+detail)){
           if (adapter.skipRecovery) {
             for (const duplicate of group.versions) await adapter.skipRecovery(duplicate);
           } else recovery.skip(group.digest);
@@ -185,7 +185,7 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
       }
       const drafts=next.diskRecovery.length?next.diskRecovery:adapter.loadState?[]:next.recovery?.read() ?? [];
       const summary=drafts.map(draft=>`${draft.path}: ${draft.draft.length} ${t('字符','characters')} · ${next.files.get(draft.path)?.saved===draft.saved?t('磁盘未变','unchanged'):t('磁盘已变或缺失','changed or missing')}`).join('\n');
-      if(drafts.length && confirm(t('恢复以下未保存草稿？磁盘文件不会被改写。','Restore these unsaved drafts? Files on disk are not modified.')+'\n'+summary)) {
+      if(drafts.length && await confirm(t('恢复以下未保存草稿？磁盘文件不会被改写。','Restore these unsaved drafts? Files on disk are not modified.')+'\n'+summary)) {
         const restored=next.restoreDrafts(drafts);recoveryNotice=t('已恢复','Recovered')+' '+restored+'/'+drafts.length+t(' 个草稿；请核对磁盘冲突',' drafts; review disk conflicts');
       }
       next.diskRecovery=[];next.checkpoint();
@@ -371,10 +371,19 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     if(change?.warning)message.textContent+=' · '+change.warning;
     if(project.persistenceError)message.textContent+=' · '+project.persistenceError;
   }
+  async function confirmFileChange(file,question) {
+    const {path,revision}=file;
+    if(!await confirm(question))return false;
+    sessions.ensureIdle();
+    capture();
+    if(project?.files.get(path)!==file||file.revision!==revision)
+      throw new Error(t('草稿已更改，请重新确认。','The draft changed. Confirm the operation again.'));
+    return true;
+  }
   async function reloadFile(id) {
     sessions.ensureIdle(); capture();
     const file = project.file(id), active=id===project.activeFileId;
-    if (file.dirty && !confirm(t('放弃当前文件草稿并重新读取磁盘？','Discard this draft and reload from disk?'))) return;
+    if (file.dirty && !await confirmFileChange(file,t('放弃当前文件草稿并重新读取磁盘？','Discard this draft and reload from disk?'))) return;
     await project.reload(file.id); if(active)show(file);else sessions.refreshComposition?.();
     sessions.clearFileConflict();
   }
@@ -395,7 +404,7 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     capture();
     const file = project.file(id), active=id===project.activeFileId;
     if (file.id === project.mainFileId) throw new Error(t('不能删除当前主文档','Cannot delete the main document'));
-    if (!confirm(t('从磁盘删除','Delete from disk')+' '+file.path+t('？此操作不可撤销。','? This cannot be undone.'))) return;
+    if (!await confirmFileChange(file,t('从磁盘删除','Delete from disk')+' '+file.path+t('？此操作不可撤销。','? This cannot be undone.'))) return;
     const result=await project.remove(file.id);
     if (result?.retained) {
       message.textContent=t('文件已删除；删除期间的新输入已保留为缺失文件草稿','File deleted; new edits retained as a missing-file draft');

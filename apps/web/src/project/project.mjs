@@ -1,5 +1,5 @@
 import {directorySnapshot,removeProjectDirectory,rewriteProjectReferences} from './project-actions.mjs';
-import {projectPath, fileKind, directoryTree, reservedProjectEntry} from './paths.mjs';
+import {projectPath, fileKind, directoryTree, reservedProjectEntry, portablePathKey, validateProjectText} from './paths.mjs';
 import {scanDependencies, resolveMetadata} from './dependencies.mjs';
 import {resolveEngine} from '../typesetting/engine-resolution.mjs';
 import {RecoveryStore,recoveryDrafts} from './recovery.mjs';
@@ -195,22 +195,23 @@ export class Project {
     const seen=new Set();
     for(const draft of drafts){
       const path=projectPath(draft.path);
-      if(seen.has(path)||typeof draft.saved!=='string'||typeof draft.draft!=='string')throw new Error('Invalid recovery draft');
+      if(seen.has(path)||!editable(fileKind(path))||typeof draft.draft!=='string')throw new Error('Invalid recovery draft');
+      validateProjectText(draft.saved);
       seen.add(path);
     }
     let restored=0;
     for(const draft of drafts){
       const path=projectPath(draft.path);
       let file=this.files.get(path);
-      if(!file && editable(fileKind(path))){
+      if(!file){
         const previousId=this.savedIdentities?.[path];
         const id=typeof previousId==='string' && ![...this.files.values()].some(item=>item.id===previousId)?previousId:crypto.randomUUID();
         file={id,path,kind:fileKind(path),missing:true};this.files.set(path,file);
       }
-      if(!file || !editable(file.kind))continue;
       const bytes=encode(draft.saved,!!draft.hadBom);
       const externalChanged=!file.missing&&(file.externalChanged||!sameBytes(bytes,file.bytes));
       Object.assign(file,{saved:draft.saved,draft:draft.draft,bytes,externalChanged,session:null,revision:(file.revision??0)+1,hadBom:!!draft.hadBom,dirty:draft.draft!==draft.saved});
+      file.replacedAt=file.revision;
       if(file.dirty&&typeof draft.writeGroup==='string')file.writeGroup=draft.writeGroup;
       else delete file.writeGroup;
       delete file.saveWith;
@@ -301,7 +302,10 @@ export class Project {
     this.mainFileId = id;
     this.persistMetadata();
   }
-  save(id, snapshot) { return this.operation(()=>this.saveNow(id,snapshot)); }
+  async save(id, snapshot) {
+    const revision=this.file(id).revision??0;
+    return this.operation(()=>this.saveNow(id,snapshot,revision));
+  }
   saveDrafts(snapshots) {
     // Freeze both source versions and their transaction membership before
     // awaiting I/O. Later typing remains a separate unsaved revision.
@@ -309,7 +313,7 @@ export class Project {
     for(const [id,text] of snapshots){
       const file=this.file(id),key=file.writeGroup??file;
       if(!groups.has(key))groups.set(key,[]);
-      groups.get(key).push({file,text});
+      groups.get(key).push({file,text,revision:file.revision??0});
     }
     return this.operation(async()=>{
       const saved=new Set(),failures=[];
@@ -318,13 +322,14 @@ export class Project {
         try{
           // Detect existing conflicts before writing either half of a
           // cross-file edit. Each adapter still guards the individual write.
-          if(group.length>1)for(const {file} of group){
+          if(group.length>1)for(const {file,text,revision} of group){
             target=file;
+            this.validateSave(file,text,revision);
             await this.checkSave(file);
           }
-          for(const {file,text} of group){
+          for(const {file,text,revision} of group){
             target=file;
-            await this.saveNow(file.id,text);
+            await this.saveNow(file.id,text,revision);
             saved.add(file.id);
           }
         }catch(error){failures.push({file:target,error});}
@@ -337,12 +342,21 @@ export class Project {
     if(!sameBytes(await this.adapter.read(file.path),file.bytes))throw new Error('File changed on disk: '+file.path);
     file.externalChanged=false;
   }
-  async saveNow(id,snapshot) {
+  validateSave(file,text,revision) {
+    if(!editable(file.kind))throw new TypeError('Not a text file');
+    // Typing advances revision too, but only a replacement of the disk
+    // baseline invalidates a pending snapshot.
+    if((file.replacedAt??0)>revision)throw new Error('File reloaded before saving: '+file.path);
+    validateProjectText(text);
+  }
+  async saveNow(id,snapshot,revision) {
     const file = this.file(id);
-    if(!editable(file.kind)||typeof (snapshot??file.draft)!=='string')throw new TypeError('Not a text file');
+    this.validateSave(file,snapshot??file.draft,revision);
     if(!file.missing&&!file.externalChanged&&!file.dirty&&(snapshot===undefined||snapshot===file.saved))return;
     await this.checkSave(file);
-    const draft = snapshot ?? file.draft, bytes = encode(draft, !!file.hadBom);
+    const draft = snapshot ?? file.draft;
+    if(snapshot===undefined)this.validateSave(file,draft,revision);
+    const bytes = encode(draft, !!file.hadBom);
     await this.adapter.write(file.path, bytes, file.bytes);
     file.bytes = bytes;
     file.saved = draft;
@@ -353,6 +367,7 @@ export class Project {
   get tree() { return directoryTree(this.files.values(), this.directories); }
   create(value, text) { return this.operation(()=>this.createNow(value,text)); }
   async createNow(value, text) {
+    validateProjectText(text);
     return this.createFile(value,new TextEncoder().encode(text));
   }
   importAsset(value,bytes){
@@ -381,7 +396,7 @@ export class Project {
     if((file.revision ?? 0)!==revision)throw new Error('Draft changed while reloading; kept your edits');
     delete file.writeGroup;
     delete file.saveWith;
-    Object.assign(file,{bytes, revision:revision+1, saved:text, draft:text, dirty:false, session:null, missing:false, externalChanged:false, hadBom:hasBom(bytes)});
+    Object.assign(file,{bytes, revision:revision+1, replacedAt:revision+1, saved:text, draft:text, dirty:false, session:null, missing:false, externalChanged:false, hadBom:hasBom(bytes)});
     this.scan(file); this.resolveDependencies();
     this.checkpoint();
   }
@@ -448,7 +463,7 @@ export class Project {
         file.missing=false;
         file.externalChanged=!sameBytes(bytes,file.bytes);
         if(!preserveExisting && !file.dirty && (file.revision ?? 0)===revision && file.externalChanged){
-          Object.assign(file,{bytes,revision:revision+1,saved:text,draft:text,session:null,externalChanged:false,hadBom:hasBom(bytes)});
+          Object.assign(file,{bytes,revision:revision+1,replacedAt:revision+1,saved:text,draft:text,session:null,externalChanged:false,hadBom:hasBom(bytes)});
           this.scan(file);result.changed.push(file.id);
         }
         if(file.externalChanged)result.conflicts.push(file.id);
@@ -518,7 +533,8 @@ export class DirectoryHandleAdapter {
   async unused(directory, name) {
     // Windows directory handles can open an existing file through a case alias.
     // Conservatively reject aliases on every browser, before create:true.
-    for await (const [entry] of directory.entries()) if (entry.toLowerCase() === name.toLowerCase()) throw new Error('Path already exists on disk');
+    const key=portablePathKey(name);
+    for await (const [entry] of directory.entries()) if (portablePathKey(entry) === key) throw new Error('Path already exists on disk');
   }
   async create(path, bytes) {
     const {directory,name} = await this.parent(path);

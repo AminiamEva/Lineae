@@ -85,6 +85,9 @@ export function evaluateCjkGlue(glue, { space = 0, em = 16, ccwd = em, baselines
 }
 
 export function zijuFraction(expression, context = {}) {
+  // ctex's \ziju argument is a signed multiple of \ccwd.
+  const factor=String(expression??'').trim();
+  if(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(factor))return Number(factor);
   const px = evaluateLength(expression, context);
   if (!Number.isFinite(px)) return 0;
   const em = context.em ?? context.ccwd ?? 16;

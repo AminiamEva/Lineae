@@ -69,6 +69,7 @@ export function columnSpecs(text,depth=0){
 export function spanningCell(raw){
   let text=raw.trim(),colspan=1,rowspan=1,align=null,offset=raw.length-raw.trimStart().length;
   const seen=new Set();
+  let columnCount=null,verticalRules=null;
   for(;;){
     const command=/^\\(multicolumn|multirow)(?![A-Za-z])/.exec(text);
     if(!command)break;
@@ -79,16 +80,25 @@ export function spanningCell(raw){
     const body=format&&group(text,trivia(text,format.end));
     const number=count&&clean(count.value);
     if(!body||body.end!==text.length||!/^\d+$/.test(number)||!Number.isSafeInteger(+number)||+number<1)return null;
+    if(command[1]==='multicolumn'){
+      const start=offset+count.end-1-count.value.length+trivia(count.value);
+      if(raw.startsWith(number,start))columnCount={from:start,to:start+number.length};
+    }
     offset+=body.end-1-body.value.trimStart().length;
     if(command[1]==='multirow')rowspan=Number(number);
     else {
-      const spec=columnSpecs(format.value);
-      if(spec?.length!==1)return null;
-      colspan=Number(number);align=spec[0].align;
+      const model=columnModel(format.value);
+      if(model?.specs.length!==1)return null;
+      colspan=Number(number);align=model.specs[0].align;
+      verticalRules=(model.boundaries[0].rules?'l':'')+(model.boundaries[1].rules?'r':'');
     }
     text=body.value.trim();
   }
-  return {text,colspan,rowspan,align,offset};
+  const leading=raw.length-raw.trimStart().length;
+  if(columnCount){columnCount.from-=leading;columnCount.to-=leading;}
+  const template=seen.size?{...(verticalRules!==null&&{verticalRules}),prefix:raw.slice(leading,offset),columnCount,
+    suffix:raw.slice(offset+text.length).trimEnd(),colspan,rowspan,align}:null;
+  return {text,colspan,rowspan,align,offset,template};
 }
 export function placeRow(rawCells,occupied){
   const parsed=rawCells.map(spanningCell);
@@ -114,7 +124,15 @@ export function placeRow(rawCells,occupied){
   for(let i=0;i<next.length;i++)occupied[i]=next[i];
   return cells;
 }
-export function wrapCell(value,colspan=1,rowspan=1,align){
+export function wrapCell(value,colspan=1,rowspan=1,align,template){
+  // The source format may also carry rules, paragraph widths and one-cell
+  // overrides. Like splitTableSourceCell, retain the one-column wrapper
+  // after a split and change just its count on a later merge.
+  if(template&&template.rowspan===rowspan&&(template.align===null||template.align===align)){
+    const {prefix,suffix,columnCount}=template;
+    if(template.colspan===colspan)return prefix+value+suffix;
+    if(columnCount)return prefix.slice(0,columnCount.from)+colspan+prefix.slice(columnCount.to)+value+suffix;
+  }
   if(rowspan>1)value='\\multirow{'+rowspan+'}{*}{'+value+'}';
   if(colspan>1)value='\\multicolumn{'+colspan+'}{'+({center:'c',right:'r'}[align]??'l')+'}{'+value+'}';
   return value;
@@ -125,7 +143,7 @@ export function serializeSpanningRow(row,specs){
     const target=row.columnIndexes?.[index]??column;
     while(column<target){values.push('');column++;}
     const colspan=row.spans?.[index]??1;
-    values.push(wrapCell(text.trim(),colspan,row.rowspans?.[index]??1,row.aligns?.[index]??specs?.[target]?.align));
+    values.push(wrapCell(text.trim(),colspan,row.rowspans?.[index]??1,row.aligns?.[index]??specs?.[target]?.align,row.templates?.[index]));
     column+=colspan;
   });
   while(column<(specs?.length??0)){values.push('');column++;}
@@ -150,5 +168,6 @@ export function richTableRow(row,occupied,serialize,formats){
   return values.join(' & ')+' \\\\\n';
 }
 export function importedCellAttributes(row,index,specs){
-  return {colspan:row.spans?.[index]??1,rowspan:row.rowspans?.[index]??1,align:row.aligns?.[index]??specs[row.columnIndexes?.[index]??index]?.align??null};
+  return {...(row.templates?.[index]&&{spanTemplate:row.templates[index]}),
+    colspan:row.spans?.[index]??1,rowspan:row.rowspans?.[index]??1,align:row.aligns?.[index]??specs[row.columnIndexes?.[index]??index]?.align??null};
 }

@@ -2,11 +2,14 @@ import {
   checkTexCitations,
   createBibEditor,
   getEntryValue,
+  macroScopeAt,
+  resolveValue,
   parseBib,
   parseBibFile,
   scanTexCitations,
   validateBib,
 } from '../../bib/index.mjs';
+import { serializeBibEntry } from '../../bib/serializer.mjs';
 import { rememberAsset } from './project-assets.js';
 import { t } from '../ui/i18n.mjs';
 import { popIn } from '../ui/motion.mjs';
@@ -27,8 +30,27 @@ function entrySummary(entry, document, file, index, blob) {
     sourceIndex: index,
     occurrence,
     entry,
-    sourceText: document.source.text.slice(entry.start, entry.end),
+    get sourceText() { return serializeBibEntry(entry, document); },
   };
+}
+
+function entryInputs(document) {
+  return document.entries.map(entry => {
+    const scope = macroScopeAt(document, entry.start);
+    const fields = Object.create(null);
+    for (const field of entry.fields) {
+      if (field.unparsed || !field.value || field.duplicate) {
+        throw new Error(t('请检查条目字段 ', 'Check the entry field ') + entry.key + '.' + field.name);
+      }
+      const {text, unresolved} = resolveValue(field.value, scope);
+      if (unresolved.length) throw new Error(t('无法解析文献宏 ', 'Unresolved bibliography macro ') + unresolved[0].name);
+      const kind = field.value.parts.length === 1 ? field.value.parts[0].kind : null;
+      fields[field.nameRaw || field.name] = {
+        text, delimiter: kind === 'quoted' || kind === 'number' ? kind : 'braced',
+      };
+    }
+    return {key: entry.key, type: entry.typeRaw || entry.type, fields};
+  });
 }
 
 export function createCitationLibrary({registerAssets=true}={}) {
@@ -42,7 +64,16 @@ export function createCitationLibrary({registerAssets=true}={}) {
 
   function syncSource(source) {
     const text = source.editor.toBibTeX();
+    const previous = source.document;
     source.document = source.editor.getDocument();
+    // Choices use file offsets on disk. Match stable entry IDs across edits.
+    for (const [key, choice] of choices) {
+      if (!choice.startsWith(source.file + ':')) continue;
+      const before = previous.entries[Number(choice.slice(source.file.length + 1))];
+      const index = source.document.entries.findIndex(entry => entry.id === before?.id && entry.key === key);
+      if (index < 0) choices.delete(key);
+      else choices.set(key, source.file + ':' + index);
+    }
     source.validation = validateBib(source.document, { profile: 'biblatex' });
     source.sourceText = text;
     source.blob = new File([text], source.blob?.name ?? source.file.split('/').at(-1), {
@@ -54,24 +85,6 @@ export function createCitationLibrary({registerAssets=true}={}) {
 
   function sourceFor(file) {
     return sources.find(source => source.file === file);
-  }
-
-  function entryInputs(document) {
-    return document.entries.map(entry => ({
-      key: entry.key,
-      type: entry.typeRaw || entry.type,
-      fields: entry.fields
-        .filter(field => !field.unparsed && field.value)
-        .reduce((fields, field) => {
-          fields[field.nameRaw || field.name] = {
-            text: field.value.parts.map(part => part.value).join(' # '),
-            delimiter: field.value.parts[0]?.kind === 'quoted'
-              ? 'quoted'
-              : field.value.parts[0]?.kind === 'number' ? 'number' : 'braced',
-          };
-          return fields;
-        }, {}),
-    }));
   }
 
   function conflicts() {
@@ -107,16 +120,16 @@ export function createCitationLibrary({registerAssets=true}={}) {
     async addFile(file) {
       const document = await parseBibFile(file, { filename: file.name });
       const validation = validateBib(document, { profile: 'biblatex' });
-      const existing = sources.findIndex(source => source.file === file || source.file === file.name);
-      if (existing >= 0) sources.splice(existing, 1);
+      this.removeFile(file.name);
       sources.push({
         file: file.name,
         blob: file,
-        sourceText: document.source.text,
+        sourceText: document.source.bom + document.source.text,
         document,
         editor: createBibEditor(document, { profile: 'biblatex' }),
         validation,
       });
+      if (registerAssets) rememberAsset(file.name, file);
       return sources.at(-1);
     },
     getSource(file) {
@@ -133,7 +146,7 @@ export function createCitationLibrary({registerAssets=true}={}) {
       const source = sourceFor(file);
       if (!source) return { ok: false, error: { code: 'BIB401', message: `Bibliography source "${file}" does not exist.` } };
       const result = source.editor.updateEntry(key, patch, options);
-      if (result.ok && result.changedFields?.length) syncSource(source);
+      if (result.ok && source.document !== source.editor.getDocument()) syncSource(source);
       return result;
     },
     importEntries(file, inputs, options = {}) {
@@ -159,7 +172,7 @@ export function createCitationLibrary({registerAssets=true}={}) {
       const source = sourceFor(file);
       if (!source) return { ok: false, error: { code: 'BIB401', message: `Bibliography source "${file}" does not exist.` } };
       const result = source.editor.renameEntry(oldKey, newKey, options);
-      if (result.ok && result.changed) syncSource(source);
+      if (result.ok && source.document !== source.editor.getDocument()) syncSource(source);
       return result;
     },
     previewRemove(file, key, options = {}) {
@@ -180,7 +193,7 @@ export function createCitationLibrary({registerAssets=true}={}) {
     },
       setSourcePath(from, to) {
         const source = sources.find(item => item.file === from);
-        if (!source || typeof to !== 'string' || !to) return false;
+        if (!source || typeof to !== 'string' || !to || (from !== to && sourceFor(to))) return false;
         source.file = to;
         for (const [key, choice] of choices) {
           if (choice.startsWith(`${from}:`)) choices.set(key, `${to}:${choice.slice(from.length + 1)}`);
@@ -229,6 +242,9 @@ export function createCitationLibrary({registerAssets=true}={}) {
       const index = sources.findIndex(source => source.file === fileName);
       if (index < 0) return false;
       sources.splice(index, 1);
+      for (const [key, choice] of choices) {
+        if (choice.startsWith(fileName + ':')) choices.delete(key);
+      }
       return true;
     },
     search(query = '', {file} = {}) {
@@ -268,6 +284,7 @@ export function openCitationPanel({
   onInsert = () => {},
   onLocateMissing = () => {},
   onChange = () => {},
+  isCurrent = () => true,
   onRename = () => {},
   onInsertCitation = () => {},
   onInsertBibliography = () => {},
@@ -304,20 +321,22 @@ export function openCitationPanel({
     const listButton = button(t('插入参考文献列表','Insert bibliography list'));
     listButton.addEventListener('click', () => {
       const scan = scanTexCitations(texSource);
-      if (scan.mode === 'unknown') {
+      if (scan.mode === 'unknown' || (scan.mode === 'bibtex' && !scan.bibliography.length)) {
         updateStatus(t('未识别文献模式；请先声明文献资源。','Bibliography mode is unknown; declare a bibliography resource first.'), true);
         return;
       }
       const command = scan.mode === 'bibtex'
         ? `\\bibliography{${scan.bibliography.map(item => item.path).join(',')}}`
         : '\\printbibliography';
-      onInsertBibliography({
+      const inserted = onInsertBibliography({
         mode: scan.mode,
         command,
         bibliography: scan.bibliography,
         resources: scan.resources,
         bibliographyStyle: scan.bibliographyStyle,
       });
+      if (inserted === false) updateStatus(t('请在源码中插入参考文献列表。','Insert the bibliography in Source.'), true);
+      else close(null);
     });
     const citationCommand = document.createElement('select');
     citationCommand.setAttribute('aria-label', t('引用命令','Citation command'));
@@ -357,16 +376,14 @@ export function openCitationPanel({
       event.preventDefault();
       const entry = library.entries.find(item => item.key === legacyKeySelect.value);
       if (!entry) return;
-      selected = entry;
       selectedEntries.clear();
-      selectedEntries.set(`${entry.file}:${entry.sourceIndex}`, entry);
+      selectedEntries.set(entry.key, entry);
       insert.disabled = false;
       insert.click();
     });
     panel.append(title, picker, importButton, sourceSelect, addButton, batchButton, listButton, batchPicker, citationCommandDialog, citationCommand, preNote, postNote, search, status, list, diagnostics, actions);
     backdrop.append(panel);
 
-    let selected = null;
     const selectedEntries = new Map();
     const close = value => {
       backdrop.remove();
@@ -377,6 +394,19 @@ export function openCitationPanel({
       status.dataset.state = isError ? 'error' : 'normal';
     };
     const selectedSource = () => library.getSource(sourceSelect.value);
+    const confirmEntry = async (control, summary, question) => {
+      if (control.disabled) return;
+      control.disabled = true;
+      try {
+        const confirmed = await window.confirm(question);
+        if (isCurrent() && control.isConnected && panel.isConnected &&
+            library.getSource(summary.file)?.document.entries[summary.sourceIndex] === summary.entry) return confirmed;
+      } catch (error) {
+        updateStatus(String(error?.message ?? error), true);
+      } finally {
+        control.disabled = false;
+      }
+    };
     const fieldText = field => field?.value?.parts?.map(part => part.value).join(' # ') ?? '';
     const openEditor = (entry = null, summary = null) => {
       const source = selectedSource();
@@ -397,7 +427,6 @@ export function openCitationPanel({
       type.setAttribute('aria-label', t('条目类型','Entry type'));
       const fields = document.createElement('div');
       fields.className = 'citation-entry-fields';
-      const original = new Map();
       for (const field of entry?.fields ?? []) {
         if (field.unparsed) {
           const raw = document.createElement('pre');
@@ -412,7 +441,6 @@ export function openCitationPanel({
         input.value = fieldText(field);
         input.dataset.field = field.name;
         input.dataset.original = input.value;
-        original.set(field.name, input.value);
         row.append(input);
         fields.append(row);
       }
@@ -434,9 +462,9 @@ export function openCitationPanel({
       backdrop.append(form);
       const close = () => backdrop.remove();
       cancel.addEventListener('click', close);
-      form.addEventListener('submit', event => {
+      form.addEventListener('submit', async event => {
         event.preventDefault();
-        const patchFields = {};
+        const patchFields = Object.create(null);
         for (const input of fields.querySelectorAll('textarea[data-field]')) {
           if (input.value !== input.dataset.original) patchFields[input.dataset.field] = input.value;
         }
@@ -446,10 +474,8 @@ export function openCitationPanel({
         if (!entry) {
           result = library.addEntry(source.file, { key: key.value, type: type.value, fields: patchFields });
         } else if (key.value.trim() !== entry.key) {
-          const preview = library.previewRename(source.file, entry.key, key.value, {
-            texSource,
-            occurrence: summary?.occurrence,
-          });
+          const options = {texSource, occurrence: summary.occurrence, patch: {type: type.value, fields: patchFields}};
+          const preview = library.previewRename(source.file, entry.key, key.value, options);
           if (!preview.ok) {
             updateStatus(`[${preview.error.code}] ${preview.error.message}`, true);
             return;
@@ -458,24 +484,27 @@ export function openCitationPanel({
             ...(preview.externalReferences ?? []).map(item => `${item.command} @ ${item.start}`),
             ...(preview.updatedReferences ?? []).map(item => `${item.entryKey}.${item.field}`),
           ];
-          const sync = window.confirm(t(
+          const sync = await confirmEntry(save, summary, t(
             `将修改 ${references.length} 处引用。是否同时同步正文引用？\n${references.join('\n')}`,
             `This changes ${references.length} references. Also update citations in the document?\n${references.join('\n')}`,
           ));
-          result = library.renameEntry(source.file, entry.key, key.value, {
-            texSource,
-            occurrence: summary?.occurrence,
-          });
-          if (result.ok && sync) renameResult = { ...result, oldKey: entry.key, newKey: key.value };
+          if (sync === undefined || key.value.trim() !== preview.entry.key) return;
+          result = library.renameEntry(source.file, entry.key, preview.entry.key, options);
+          if (result.ok && sync) renameResult = { ...result, oldKey: entry.key, newKey: result.entry.key };
         } else {
-          result = library.updateEntry(source.file, entry.key, { type: type.value, fields: patchFields });
+          result = library.updateEntry(source.file, entry.key, { type: type.value, fields: patchFields }, {occurrence: summary.occurrence});
         }
         if (!result?.ok) {
           const error = result?.error;
           updateStatus(error ? `[${error.code}] ${error.message}` : t('保存失败','Save failed'), true);
           return;
         }
-        onChange();
+        const updated = onChange(renameResult);
+        if (updated === false) {
+          updateStatus(t('保存失败，请重新打开文献面板。','Save failed. Reopen the citation panel.'), true);
+          return;
+        }
+        if (typeof updated === 'string') texSource = updated;
         if (renameResult) onRename(renameResult);
         close();
         render();
@@ -493,9 +522,16 @@ export function openCitationPanel({
       addButton.disabled = library.sources.length === 0;
       batchButton.disabled = library.sources.length === 0;
       const previousKey = legacyKeySelect.value;
-      legacyKeySelect.replaceChildren(...library.entries.map(entry => new Option(entry.key, entry.key)));
-      if (library.entries.some(entry => entry.key === previousKey)) legacyKeySelect.value = previousKey;
-      legacyKeySelect.disabled = library.entries.length === 0;
+      const available = library.entries;
+      for (const [key, before] of selectedEntries) {
+        const current = available.find(entry => entry.key === key && entry.file === before.file && entry.entry.id === before.entry.id);
+        if (current) selectedEntries.set(key, current);
+        else selectedEntries.delete(key);
+      }
+      insert.disabled = !selectedEntries.size;
+      legacyKeySelect.replaceChildren(...available.map(entry => new Option(entry.key, entry.key)));
+      if (available.some(entry => entry.key === previousKey)) legacyKeySelect.value = previousKey;
+      legacyKeySelect.disabled = available.length === 0;
       legacySubmit.disabled = legacyKeySelect.disabled;
       const found = library.search(search.value);
       const currentConflicts = library.conflicts;
@@ -528,13 +564,12 @@ export function openCitationPanel({
         row.className = 'citation-entry';
         const choose = button(`${entry.key} — ${entry.title || entry.type}`);
         choose.setAttribute('aria-label', `${entry.key}, ${entry.author || t('未知作者','unknown author')}, ${entry.year || t('无年份','no year')}`);
+        choose.setAttribute('aria-selected', String(selectedEntries.has(entry.key)));
         choose.addEventListener('click', () => {
-          selected = entry;
-          const selectionKey = `${entry.file}:${entry.sourceIndex}`;
-          if (selectedEntries.has(selectionKey)) selectedEntries.delete(selectionKey);
-          else selectedEntries.set(selectionKey, entry);
-          insert.disabled = false;
-          choose.setAttribute('aria-selected', selectedEntries.has(selectionKey) ? 'true' : 'false');
+          if (selectedEntries.has(entry.key)) selectedEntries.delete(entry.key);
+          else selectedEntries.set(entry.key, entry);
+          insert.disabled = !selectedEntries.size;
+          choose.setAttribute('aria-selected', String(selectedEntries.has(entry.key)));
         });
         const meta = document.createElement('small');
         meta.textContent = [entry.author, entry.year, entry.file].filter(Boolean).join(' · ');
@@ -546,7 +581,7 @@ export function openCitationPanel({
         });
         const remove = button(t('删除','Delete'));
         remove.setAttribute('aria-label', t(`删除 ${entry.key}`, `Delete ${entry.key}`));
-        remove.addEventListener('click', () => {
+        remove.addEventListener('click', async () => {
           const preview = library.previewRemove(entry.file, entry.key, { occurrence: entry.occurrence });
           if (!preview.ok) {
             updateStatus(`[${preview.error.code}] ${preview.error.message}`, true);
@@ -557,7 +592,7 @@ export function openCitationPanel({
             ...(preview.danglingReferences ?? []).map(item => `${item.entryKey}.${item.field}`),
             ...(cited ? [t('正文引用','document citations')] : []),
           ];
-          if (!window.confirm(t(
+          if (!await confirmEntry(remove, entry, t(
             `删除 ${entry.key} 将影响：${impact.length ? impact.join(', ') : '无已知引用'}。确定删除？`,
             `Deleting ${entry.key} affects: ${impact.length ? impact.join(', ') : 'no known references'}. Delete it?`,
           ))) return;
@@ -613,16 +648,21 @@ export function openCitationPanel({
       }
     };
     picker.addEventListener('change', async () => {
-      let failed = false;
+      let failure, changed = false;
       for (const file of picker.files ?? []) {
         try {
           await library.addFile(file);
+          for (const [key, entry] of selectedEntries) if (entry.file === file.name) selectedEntries.delete(key);
+          changed = true;
         } catch (error) {
-          failed = true;
-          updateStatus(`${t('无法解析','Could not parse')} ${file.name}: ${error.message}`, true);
+          failure = `${t('无法解析','Could not parse')} ${file.name}: ${error.message}`;
         }
       }
-      if (!failed) render();
+      if (changed) {
+        onChange();
+        render();
+      }
+      if (failure) updateStatus(failure, true);
       picker.value = '';
     });
     batchPicker.addEventListener('change', async () => {
@@ -630,19 +670,13 @@ export function openCitationPanel({
       if (!file || !sourceSelect.value) return;
       try {
         const document = await parseBibFile(file, { filename: file.name });
-        const parsedInputs = document.entries.map(entry => ({
-          key: entry.key,
-          type: entry.typeRaw || entry.type,
-          fields: entry.fields.filter(field => !field.unparsed && field.value).reduce((fields, field) => {
-            fields[field.nameRaw || field.name] = { text: fieldText(field), delimiter: field.value.parts[0]?.kind === 'quoted' ? 'quoted' : 'braced' };
-            return fields;
-          }, {}),
-        }));
-        const result = library.importEntries(sourceSelect.value, parsedInputs, { onConflict: 'error' });
+        const result = library.importEntries(sourceSelect.value, entryInputs(document), { onConflict: 'error' });
         if (!result.ok) updateStatus(`[${result.error.code}] ${result.error.message}`, true);
-        else updateStatus(t(`已导入 ${result.count} 条。`,`Imported ${result.count} entries.`));
-        onChange();
-        render();
+        else {
+          onChange();
+          render();
+          updateStatus(t(`已导入 ${result.count} 条。`,`Imported ${result.count} entries.`));
+        }
       } catch (error) {
         updateStatus(`${t('无法解析','Could not parse')} ${file.name}: ${error.message}`, true);
       }
@@ -653,11 +687,12 @@ export function openCitationPanel({
     cancel.addEventListener('click', () => close(null));
     backdrop.addEventListener('pointerdown', event => { if (event.target === backdrop) close(null); });
     insert.addEventListener('click', () => {
-      if (!selected) return;
+      if (!selectedEntries.size) return;
       const entries = [...selectedEntries.values()];
-      const keys = entries.length ? entries.map(entry => entry.key) : [selected.key];
+      const selected = entries[0];
+      const keys = entries.map(entry => entry.key);
       if (keys.length > 1 || preNote.value || postNote.value || citationCommand.value !== 'cite') {
-        const command = `\\${citationCommand.value}${preNote.value ? `[${preNote.value}]` : ''}${postNote.value ? `[${postNote.value}]` : ''}{${keys.join(',')}}`;
+        const command = `\\${citationCommand.value}${preNote.value ? `[${preNote.value}]` : ''}${preNote.value || postNote.value ? `[${postNote.value}]` : ''}{${keys.join(',')}}`;
         onInsertCitation({ command, keys, preNote: preNote.value, postNote: postNote.value, citationCommand: citationCommand.value, entries });
       } else {
         onInsert(selected);

@@ -1,5 +1,5 @@
 // Lexical metadata only. Never expand commands or change the input document.
-import {sourceStructure, groupEnd} from '../../latex/source-structure.mjs';
+import {sourceStructure, groupEnd, skipTrivia, definitionEnd} from '../../latex/source-structure.mjs';
 import {resolveMetadata} from '../project/dependencies.mjs';
 import {dependencyRanges} from '../project/reference-paths.mjs';
 
@@ -20,22 +20,25 @@ const definitions = new Set(['\\def','\\gdef','\\edef','\\xdef']);
 
 // Read a literal braced argument after optional package options and TeX trivia.
 function argument(text, offset) {
-  const trivia = /(?:\s+|%[^\r\n]*)*/y;
-  trivia.lastIndex = offset;
-  trivia.exec(text);
-  let start = trivia.lastIndex;
+  let start = skipTrivia(text,offset);
   if (text[start] === '[') {
     const optionEnd = groupEnd(text,start);
     if (optionEnd < 0) return null;
-    trivia.lastIndex = optionEnd;
-    trivia.exec(text);
-    start = trivia.lastIndex;
+    start = skipTrivia(text,optionEnd);
   }
   if (text[start] !== '{') return null;
   const end = groupEnd(text,start);
   if (end < 0) return null;
-  const value = text.slice(start+1,end-1).replace(/%[^\r\n]*(?:\r\n?|\n|$)/g,'');
+  const value = text.slice(start+1,end-1).replace(/%[^\r\n]*(?:\r\n?|\n|$)[ \t]*/g,'');
   return /[{}\\#]/.test(value) ? null : {value,end};
+}
+
+// TeX consumes a token here, which may be a character absent from sourceStructure.
+function operandEnd(text, offset) {
+  const start = skipTrivia(text,offset);
+  const token = /\\[A-Za-z@]+|\\[\s\S]|[\s\S]/uy;
+  token.lastIndex = start;
+  return token.test(text) ? token.lastIndex : start;
 }
 
 // These conditionals consume braced arguments; they never open a TeX fi group.
@@ -51,35 +54,46 @@ function scan({path, text}, wasm) {
     if (magic) evidence.push({kind:'magic',engine:magic[2].toLowerCase(),file:path,
       line:i+1,column:magic[1].length+1,command:value.trim()});
   }
-  let groups = 0, condition = 0, skipTo = 0, defining = false, skipOperand = false;
+  let groups = 0, condition = 0, skipTo = 0, defining = false, stop = text.length;
   for (const token of sourceStructure(text)) {
     const {value,index,end,kind} = token;
+    if (index >= stop) break;
     if (index < skipTo) continue;
     if (kind === 'group') {
       if (value === '{') { groups++; defining = false; }
-      else groups--;
+      else groups = Math.max(0,groups-1);
       continue;
     }
     if (!condition && kind === 'end' && value === '\\end{document}') break;
     if (groups || kind !== 'command') continue;
-    if (skipOperand) {skipOperand = false; continue;}
     if (definitions.has(value)) {defining = true; continue;}
     if (defining) continue;
     if (value === '\\let') {
-      const alias = /\s*\\(?:[A-Za-z@]+|[^\s])\s*=?\s*(?:\\[A-Za-z@]+|\\[\s\S]|[^\s])/y;
-      alias.lastIndex = end;
-      if (alias.test(text)) skipTo = alias.lastIndex;
+      const rhs = skipTrivia(text,operandEnd(text,end));
+      skipTo = operandEnd(text,rhs+(text[rhs]==='='?1:0));
       continue;
     }
-    if (value === '\\newif') {skipOperand = true; continue;}
+    if (value === '\\newif' || value === '\\string') {
+      skipTo = operandEnd(text,end);
+      continue;
+    }
+    if (value === '\\DeclareRobustCommand') {
+      skipTo = definitionEnd(text,end);
+      continue;
+    }
     if (/^\\if/.test(value) && !argumentTests.has(value.slice(1))) {
       condition++;
-      if (value === '\\ifdefined') skipOperand = true;
+      if (value === '\\ifdefined') skipTo = operandEnd(text,end);
+      else if (/^\\if(?:x|cat)?$/.test(value)) skipTo = operandEnd(text,operandEnd(text,end));
       continue;
     }
     if (value === '\\fi') {condition = Math.max(0,condition-1); continue;}
     if (condition) continue;
-    if (value === '\\endinput') break;
+    if (value === '\\endinput') {
+      const eol = text.slice(end).search(/[\r\n]/);
+      if (eol >= 0) stop = end+eol;
+      continue;
+    }
     const command = value.slice(1);
     // Advance source coordinates monotonically, including CR-only legacy files.
     while (index >= lineStart + lines[line-1].length + 1 && line < lines.length) {
