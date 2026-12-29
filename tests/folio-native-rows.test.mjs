@@ -504,3 +504,67 @@ Same`;
   rows[2].unit=1;rows[2].items=ink('Else',rows[2].x,rows[2].y);
   assert.ok(!mapped().some(l=>l.from===middle.from));
 });
+
+test('verbatim tokens stay protected while both literal flanks are verified',()=>{
+  const source='Use \\verb|%| or \\verb|\\%| here';
+  const line=row(30000,'Use%or\\%here');
+  const read=()=>nativeRows({source,spans:[span(source,1)],
+    layout:update([page(1,line)],location(1,fragment(1,1,line)))});
+  const [mapped]=read();
+  assert.equal(mapped.cells.filter(c=>c.atom).length,2);
+  for(const {atom} of mapped.cells.filter(c=>c.atom))
+    assert.ok(!mapped.stops.some(s=>s.pos>atom.from&&s.pos<atom.to));
+  line.items=ink('Use%or\\!here',line.x,line.y);
+  assert.deepEqual(read(),[]);
+});
+
+test('a contents heading cannot take the previous paragraph out of its source span',()=>{
+  const source='Keywords here\n\\tableofcontents';
+  const line=row(30000,'Keywordshere');
+  const [mapped]=nativeRows({source,spans:[span(source,1,0,source.indexOf('\\'))],
+    layout:update([page(1,line)],location(1,fragment(1,1,line)))});
+  assert.equal(mapped.to,'Keywords here'.length);
+});
+
+test('a run-in title verifies the start of the line without exposing its source as body text',()=>{
+  const source='\\paragraph{Title.}Body words';
+  const line=row(30000,'Title.Bodywords');
+  const project=()=>nativeRows({source,spans:[span(source,1)],
+    layout:update([page(1,line)],location(1,fragment(1,1,line)))});
+  const [body]=project();
+  assert.equal(body.from,source.indexOf('Body'));
+  assert.equal(text(body),'Body words');
+  assert.ok(body.stops.every(stop=>stop.pos>=body.from));
+  line.items=ink('Other.Bodywords',line.x,line.y);
+  assert.deepEqual(project(),[]);
+});
+
+test('compressed punctuation leaves a zero-width source space before the next glyph',()=>{
+  const source='好， 又';
+  const a=row(20000,[...ink('好，',20000,20000),glyph('又',29500,20000)]);
+  const project=()=>nativeRows({source,spans:[span(source,1)],
+    layout:update([page(1,a)],location(1,fragment(1,1,a)))});
+  const [line]=project();
+  assert.equal(text(line),source);
+  assert.equal(line.cells[2].width,0);
+  assert.equal(line.cells[2].x,line.cells[3].x);
+  a.items[2][4]=24000;
+  assert.deepEqual(project(),[]);
+});
+
+test('nested math and a terminal citation can bracket one broken formula without granting its interior',()=>{
+  const source='开始$x$继续$y$后文见\\cite[第 3 章]{book}。';
+  const a=row(20000,[...ink('开始',20000,20000),['m','on',30000],['m','on',30000],
+    glyph('x',30000,20000),['m','off',35000],['m','off',35000],...ink('继续',35000,20000)]);
+  const project=postnote=>{
+    const b=row(40000,[glyph('y',20000,40000),['m','off',25000],...ink(postnote,25000,40000)]);
+    return nativeRows({source,spans:[span(source,1)],
+      layout:update([page(1,a,b)],location(1,fragment(1,1,a,b)))});
+  };
+  const lines=project('后文见[2,第3章]。');
+  assert.deepEqual(lines.map(text),['开始继续','后文见。']);
+  assert.equal(lines[0].to,source.indexOf('$y$'));
+  assert.equal(lines[1].from,source.indexOf('后'));
+  assert.deepEqual(project('后文见[2,第4章]。'),[]);
+  assert.deepEqual(project('其他见[2,第3章]。'),[]);
+});

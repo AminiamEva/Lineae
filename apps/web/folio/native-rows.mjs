@@ -37,7 +37,11 @@ function projection(source,block,part=block,opaque){
   if(!part.runs){entry.text=null;return entry;}
   for(const run of part.runs){
     if(run.type==='raw'&&/^\\(?:newpage|clearpage|pagebreak|noindent)$/.test(source.slice(run.from,run.to)))continue;
-    const printed=opaque instanceof Map?opaque.get(run):run===opaque?.run?opaque.text:undefined;
+    let printed=opaque instanceof Map?opaque.get(run):run===opaque?.run?opaque.text:undefined;
+    // A verbatim token prints its literal payload. It stays a single
+    // protected cell even when several such commands share the paragraph.
+    if(run.type==='raw'&&printed===undefined)
+      printed=/^\\verb([^a-zA-Z*\s])(\S+)\1$/u.exec(source.slice(run.from,run.to))?.[2];
     if(run.type!=='text'&&run.type!=='math'&&printed===undefined){
       entry.text=null;entry.unsupported=run;return entry;
     }
@@ -170,7 +174,17 @@ function prose(paragraph,pages){
     if(previous){
       const {offset,row,x}=previous,line=lines.get(row);
       const end=stop.upstream??stop,w=px(pages.get(row.page).dl.page_width);
-      const left=x*w,right=end.row===row?end.x*w:left;
+      let left=x*w;
+      const right=end.row===row?end.x*w:left;
+      // CJK punctuation compression may consume the entire following
+      // space. Preserve that source stop at the next glyph, not a negative
+      // hit box. A reversed printed glyph still invalidates the paragraph.
+      if(right<left&&/^\s+$/u.test(text.slice(offset,at))&&line.cells.length&&
+         right>=line.cells.at(-1).x&&!line.cells.at(-1).atom){
+        const last=line.cells.at(-1);
+        last.width=right-last.x;
+        line.stops.at(-1).x=left=right;
+      }
       if(right<left||!Number.isFinite(right))return [];
       while(runs[index]?.end<=offset)index++;
       const unit=runs[index]?.run;
@@ -558,14 +572,15 @@ function separatedProse(entry,place,pages){
   if(!entry.inlineMath||!entry.text||entry.block.type!=='paragraph')return [];
   const rows=recordsFor(place,pages);
   if(!rows)return [];
-  let opened,cut,n=0;
+  let opened,cut,n=0,depth=0;
   for(const [i,{line}] of rows.entries()){
     for(const [j,it] of line.items.entries()){
       if(it[0]!=='m')continue;
       if(it[1]==='on'){
-        if(opened)return [];
+        if(depth++)continue;
         opened={i,j};
       }else if(it[1]==='off'){
+        if(depth&&--depth)continue;
         if(!opened||opened.i!==i){
           if(cut||!i||opened&&opened.i!==i-1||!j)return [];
           cut={before:opened??{i:i-1,j:rows[i-1].line.items.length},after:{i,j:j+1},n};
@@ -662,8 +677,56 @@ function groupedProse(source,blocks,place,pages){
   return result;
 }
 
+// A numeric citation with a literal postnote may be on the far side of
+// a broken math boundary. Read only the terminal bracketed box, then let
+// the regular verifier check both complete flanks. Never infer a key.
+function finalCitation(source,entry,place,pages){
+  const run=entry.unsupported;
+  const match=/^\\cite\[([^\[\]{}\\]+)\]\{[^,{}\s]+\}$/u.exec(source.slice(run.from,run.to));
+  if(!match)return;
+  const after=entry.block.runs.slice(entry.block.runs.indexOf(run)+1);
+  if(after.some(r=>r.type!=='text'))return;
+  const suffix=after.map(r=>r.text).join('').replace(/\s/gu,'');
+  const last=recordsFor(place,pages)?.at(-1)?.line;
+  if(!last)return;
+  const glyphs=last.items.filter(op=>op[0]==='g'&&op[5]===last.y);
+  if(!glyphs.every(g=>Number.isSafeInteger(g[2])&&g[2]>=0&&g[2]<=0x10ffff))return;
+  const printed=glyphs.map(g=>String.fromCodePoint(g[2])).join('');
+  if(!printed.endsWith(suffix))return;
+  const label=/\[\d+,([^\[\]]+)\]$/u.exec(printed.slice(0,printed.length-suffix.length));
+  if(label?.[1]===match[1].replace(/\s/gu,''))return {run,text:label[0]};
+}
+
+// A run-in heading and its following prose can share one TeX line.
+// Verify the heading as a protected prefix, then expose only the body.
+function runIn(source,heading,body,place,pages){
+  if(!/^\\(?:sub)?paragraph\*?\{/.test(source.slice(heading.from,heading.to))||
+     !heading.runs?.length||heading.runs.some(r=>r.type!=='text'))return [];
+  const prefix={type:'raw',from:heading.from,to:heading.to};
+  const part={...body,runs:[prefix,...body.runs]};
+  const entry=projection(source,body,part,{run:prefix,text:heading.runs.map(r=>r.text).join('')});
+  if(!entry.text)return [];
+  const paragraph=paragraphFrame({placements:[place]},pages,new Map([[place.par_id,entry]])).byElement.get(part);
+  if(!paragraph)return [];
+  const lines=prose(paragraph,pages);
+  if(lines[0]?.cells[0]?.atom!==prefix)return [];
+  const result=[];
+  for(const line of lines){
+    const cells=line.cells.filter(c=>c.atom!==prefix);
+    if(!cells.length)continue;
+    const {from,x}=cells[0];
+    result.push({...line,part:body,cells,from,x,width:line.x+line.width-x,
+      stops:line.stops.filter(s=>s.pos>=from)});
+  }
+  return result;
+}
+
 function placed(source,blocks,place,pages,warm){
   const [block]=blocks;
+  if(!warm&&blocks.length===2&&block.type==='heading'&&blocks[1].type==='paragraph'){
+    const body=runIn(source,block,blocks[1],place,pages);
+    if(body.length)return body;
+  }
   if(!warm&&blocks.length===1&&block.caption&&['image','table'].includes(block.type)){
     const records=recordsFor(place,pages);
     if(!records)return [];
@@ -695,7 +758,8 @@ function placed(source,blocks,place,pages,warm){
     bindings.set(place.par_id,probe.text===null?
       {...probe,inlineMath:block.runs.some(r=>r.type==='math'),node:{type:{name:'mathBlock'}}}:probe);
     const paragraph=paragraphFrame(layout,pages,bindings,warm).byElement.get(block);
-    const box=probe.text===null?referenceBoxes(source,block,paragraph?.rows):inlineBox(probe,paragraph?.rows);
+    const box=probe.text===null?referenceBoxes(source,block,paragraph?.rows):
+      inlineBox(probe,paragraph?.rows)??(!warm&&finalCitation(source,owner,place,pages));
     if(!box)return [];
     owner=projection(source,block,block,box);
     bindings.set(place.par_id,owner);

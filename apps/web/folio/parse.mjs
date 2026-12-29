@@ -54,6 +54,7 @@ function command(s,from,end,name,profile){
       return {type:'mark',mark:'underline',link:true,from,to:label.to+1,bodyFrom:label.from,bodyTo:label.to};
     }
   }
+  if(name==='tableofcontents')return {type:'opaque',from,to:end};
   if(literal.has(name)){
     const to=/^[A-Za-z]/.test(name)&&s.startsWith('{}',end)?end+2:end;
     const token={type:'literal',from,to,text:literal.get(name)};

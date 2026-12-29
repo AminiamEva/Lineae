@@ -1872,6 +1872,12 @@ on the second released sheet, then typing and releasing the older pass.
 The new source must survive. Unfinished sheets must not expose stale mouse
 targets. A preview cannot enable export or seed the next full page delta.
 
+Keep run-in headings out of body selection. Verify both sides of a broken
+math span before mapping adjacent prose. Never infer cursor positions
+inside a citation, a verbatim command or an unbounded formula. Compressed
+punctuation may leave zero-width glue but never negative hit boxes.
+See `tests/folio-native-rows.test.mjs`.
+
 Check the first released sheet as well as the previous page of the edited
 unit. Hold page results through the rendering deadline and type beside
 inline math. Verified text must remain editable. Keep the footer fixed
