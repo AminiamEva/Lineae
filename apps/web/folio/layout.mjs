@@ -4,6 +4,7 @@ import {luaCjk} from '../src/typesetting/lua-jfm.mjs';
 import {draftPageSettings} from './settings.mjs';
 import {listMarker} from './lists.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
+import {blockSizeName} from './font-sizes.mjs';
 import {namedFontSizes,typesetProfile} from '../latex/typeset-layout.mjs';
 
 const pxPerPt=96/72.27;
@@ -405,7 +406,7 @@ export class Compositor{
         }
       }else if(['paragraph','heading','list'].includes(block.type)){
         const isList=block.type==='list';
-        const size=block.type==='heading'?['huge','Large','large','normalsize','normalsize'][block.level]:'normalsize';
+        const size=blockSizeName(block);
         for(const [i,part] of (isList?block.items:[block]).entries()){
           const inset=isList?36*(part.depth+1):block.wrapper==='quote'?30:0;
           const measure=width-inset-(block.wrapper==='quote'?inset:0);

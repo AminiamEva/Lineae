@@ -1,6 +1,6 @@
 import {isCjk,isFullWidthPunctuation} from '../src/typesetting/cjk-characters.mjs';
 import {packageDeclarations,readOptionList} from '../latex/packages.mjs';
-import {fontGroup,packageText,resetStyle,runStyles} from './package-text.mjs';
+import {fontGroup,fragmentSizes,packageText,resetStyle,runStyles} from './package-text.mjs';
 import {readLabelDefinition} from './list-formats.mjs';
 import {declarations} from './declarations.mjs';
 import {documentOpening,groupEnd,inlineListingAt,literalArgumentEnd,literalEnvironmentClose,skipTrivia} from '../latex/source-structure.mjs';
@@ -643,5 +643,6 @@ export function parse(source,profile){
   }
   flush(body.length);
   if(!blocks.length)blocks.push({type:'paragraph',from:to,to,bodyFrom:to,bodyTo:to,runs:[]});
-  return {from,to,blocks,...(profile&&{inherited:profile})};
+  const sizes=(document?document.profile:profile)?.sizes??fragmentSizes;
+  return {from,to,blocks,sizes,...(profile&&{inherited:profile})};
 }

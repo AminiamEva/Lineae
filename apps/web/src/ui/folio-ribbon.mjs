@@ -1,3 +1,4 @@
+import {fontSizes} from '../../folio/font-sizes.mjs';
 import {templates} from '../../folio/math-commands.mjs';
 
 const commands={
@@ -47,6 +48,14 @@ export function folioControl(group,control,refs,state){
   if(group==='files'){
     const key=fileCommands[documentAction||tool||control.id];
     return key?{key,disabled:key==='pdf'&&!state.canExport}:null;
+  }
+  if(group==='home'&&(control.dataset.formatAttribute==='fontSize'||control===refs.fontGrow||control===refs.fontShrink)){
+    const displayValue=state.fontSize??'';
+    const disabled=state.math||!state.canSetFontSize;
+    if(control.dataset.formatAttribute==='fontSize')return {key:'fontSize',value:control.value,displayValue,disabled};
+    const current=parseFloat(displayValue);
+    const size=control===refs.fontGrow?fontSizes.find(n=>n>current+.01):fontSizes.findLast(n=>n<current-.01);
+    return {key:'fontSize',value:size&&size+'pt',disabled:disabled||!size};
   }
   if(group==='home'&&style){
     const value=style==='normal'?'paragraph':style;

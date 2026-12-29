@@ -22,6 +22,7 @@ import {createFocus,wordRangesAt} from './focus.mjs';
 import {declarations} from './declarations.mjs';
 
 import {autoList,changeLevel,listFormatEdit} from './lists.mjs';
+import {fontSizeEdit,fontSizeState} from './font-size-edit.mjs';
 import {editRibbonField} from './ribbon-fields.mjs';
 import {projectProfile,referenceAt} from './parse.mjs';
 import {markOpen,clearStyle,withPackages,missingProjectPackage,paragraphStyle,horizontalRule} from './prose.mjs';
@@ -334,9 +335,9 @@ function paint(reveal=false){
     const table=block?.type==='table'&&part!==block.caption;
     // The head of a forward selection is exclusive. It can already point
     // at a closing brace or the next style, outside the selected text.
-    let selected=run;
+    let selected=run,runs;
     if(a!==b){
-      const runs=part?.runs?.filter(r=>r.to>a&&r.from<b);
+      runs=part?.runs?.filter(r=>r.to>a&&r.from<b);
       selected=a>=part?.bodyFrom&&b<=part?.bodyTo&&runs?.length?
         {marks:runs[0].marks?.filter(key=>runs.every(r=>r.marks?.includes(key)))}:null;
     }
@@ -344,6 +345,7 @@ function paint(reveal=false){
       pageSetup:pageControls(m),inColumns,columnsReady:!input.disabled&&!!native,
       canWrapTheorem:!!(native&&m.doc.from&&!m.doc.inherited&&block?.type==='paragraph'&&
         !block.wrapper&&!block.emptyTo&&block.runs.length&&m.source[block.from]!=='['&&m.source[block.from]!=='{'),
+      ...fontSizeState(m,pending,block,sourceOnly||math?null:part,runs),
       tableHasCaption:table&&!!block.caption,
       rows:table?block.rows.length:0,cols:table?block.rows[0].length:0,hasSelection:a!==b};
   }else{
@@ -609,6 +611,7 @@ function action(key,value){
     if(!m.source.startsWith('\\begin{equation}',equationAt))return protectedText();
     formulas.exit();
   }
+  if(key==='fontSize'&&math)return;
   if(key==='mathField'){
     if(!math)return;
     if(value==='exit')return formulas.exit();
@@ -640,6 +643,13 @@ function action(key,value){
   if(document.body.dataset.view==='source')mode('split');
   if(key==='find')return find.open();
   if(sourceOnly&&key!=='locate')return protectedText();
+  if(key==='fontSize'||key.startsWith('size:')){
+    const op=fontSizeEdit(m,key==='fontSize'?value:key.slice(5)+'pt',pending);
+    if(!op)return protectedText();
+    pending=op.pending??[];
+    if(!op.pending)return transact(op);
+    focusPaper();paint();return;
+  }
   if(key==='ribbonField')return editRibbonField(value,equationAt,{m,t,transact,focusPaper,protectedText});
   if(key==='listFormat')return transact(listFormatEdit(m,value));
   if(key==='mathEnvironment'){

@@ -55,6 +55,29 @@ try{
   await input.focus();
   await k.type('Start');
   const original=await value();
+  const size=page.locator('select[data-format-attribute=fontSize]');
+  const grow=page.getByRole('button',{name:'Increase font size',exact:true});
+  const shrink=page.getByRole('button',{name:'Decrease font size',exact:true});
+  const base=await size.inputValue();
+  assert.equal(base,'10.5394pt');
+  await k.press('Shift+Home');
+  await size.selectOption('14pt');
+  const sized=original.replace('Start','{\\fontsize{14pt}{16.8pt}\\selectfont Start}');
+  assert.equal(await value(),sized);
+  await grow.click();assert.equal(await size.inputValue(),'16pt');
+  assert.equal(await value(),sized.replace('{14pt}{16.8pt}','{16pt}{19.2pt}'));
+  await shrink.click();assert.equal(await value(),sized);
+  await size.selectOption(base);assert.equal(await value(),original);
+  await k.press('ArrowRight');
+  await size.selectOption('16pt');await grow.click();assert.equal(await size.inputValue(),'18pt');
+  assert.equal(await value(),original);
+  await k.type('XYZ');
+  const typed=original.replace('Start','Start{\\fontsize{18pt}{21.6pt}\\selectfont XYZ}');
+  assert.equal(await value(),typed);assert.equal(await size.inputValue(),'18pt');
+  await k.press('Control+z');assert.equal(await value(),original);
+  await k.press('Control+Shift+z');assert.equal(await value(),typed);
+  await k.press('Control+z');assert.equal(await value(),original);
+
   const fillField=async (action,key,text)=>{
     await click(action);
     const dialog=surface.locator('dialog[open][data-kind="'+key+'"]');
@@ -145,6 +168,14 @@ try{
   assert.ok((await value()).includes('\\section[Abbr]{Heading}'));
   await k.press('Control+z');assert.ok((await value()).includes('\\section{Heading}'));
 
+  await tab('home');await k.press('Shift+End');
+  const headingSize=await size.inputValue();
+  assert.equal(headingSize,'15.0562pt');
+  const headingSource=await value();
+  await grow.click();assert.equal(await size.inputValue(),'16pt');
+  assert.equal(await value(),headingSource.replace('\\section{Heading}','\\section{{\\fontsize{16pt}{19.2pt}\\selectfont Heading}}'));
+  await size.selectOption(headingSize);
+  assert.equal(await value(),headingSource);
   await input.focus();await k.press('Control+End');await k.press('Enter');await k.type('Math');
 
   await tab('math');

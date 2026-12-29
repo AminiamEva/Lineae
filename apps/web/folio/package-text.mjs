@@ -49,7 +49,7 @@ export function resetStyle(name){
 
 // A sequence of declarations has only one closing brace. Keep one scope
 // for the operation layer even when several style properties are active.
-const fragmentSizes=namedFontSizes('');
+export const fragmentSizes=namedFontSizes('');
 export function fontGroup(s,from,to,profile){
   let at=skipTrivia(s,from+1);
   if(s[at]!=='\\')return;
