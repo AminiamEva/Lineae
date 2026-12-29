@@ -93,7 +93,7 @@ export function proseCommandEdit(m,name,values={}){
     const prefix='\\'+name+m.eol;
     // A break requires a writable paragraph on its far side, even at EOF.
     const {part,block}=inside(m.doc,a);
-    if(block?.type!=='paragraph'||block.wrapper||!part?.runs)return;
+    if(block?.type!=='paragraph'||block.wrapper||!part?.runs||part.argument)return;
     if(a===part.bodyFrom)return patch(a,a,prefix);
     if(a===part.bodyTo)return patch(a,a,m.eol.repeat(2)+prefix+'\\strut{}',a+2*m.eol.length+prefix.length);
     const op=split(m);
@@ -116,6 +116,10 @@ export function proseCommandEdit(m,name,values={}){
     return name==='resizebox'?withPackages(m,op,['graphicx']):op;
   }
   if(a!==b)return;
+  if(name==='newline'){
+    const {part}=inside(m.doc,a);
+    if(part?.type==='paragraph'&&a===part.bodyFrom)return split(m,true);
+  }
   let source;
   if(plain.includes(name))source='\\'+name+'{}';
   else if(name==='hspace'&&dimension(values.length))source='\\hspace{'+values.length+'}';

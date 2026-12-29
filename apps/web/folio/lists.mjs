@@ -3,6 +3,11 @@ import {labelDefinition,labelFormats,stems} from './list-formats.mjs';
 import {toRoman} from '../latex/document-numbering.mjs';
 import {asParagraphs,selectedBlocks} from './prose.mjs';
 import {markerInput,listMarker as readMarker} from '../latex/list-numbering.mjs';
+import {skipTrivia} from '../latex/source-structure.mjs';
+
+// The parser also marks a recognized \setcounter as options. It stays
+// on the parent when indenting an item, unlike an authored option list.
+const hasOptions=g=>g.bodyFrom>g.from+8+g.name.length;
 
 // Keep the exact \item body, including any nested list attached to it.
 // The edits touch only the two list boundaries and optional delimiter space.
@@ -11,7 +16,7 @@ export function changeLevel(m,out){
   const {block,part}=inside(m.doc,a);
   if(block?.type!=='list'||!part||b>part.bodyTo||part.custom)return;
   const {group:g}=part;
-  if(!g||g.options)return;
+  if(!g||hasOptions(g)||out&&g.options)return;
   const s=m.source,nl=m.eol;
   const open='\\begin{'+g.name+'}'+nl,close=nl+'\\end{'+g.name+'}';
   const before=block.items.filter(it=>it.group===g&&it.from<part.from).at(-1);
@@ -19,7 +24,7 @@ export function changeLevel(m,out){
   const edits=[];
   const add=(from,to,insert)=>edits.push({from,to,insert});
   if(!out){
-    if(!before||part.depth>=3)return;
+    if(!before||block.items.some(p=>p.from>=part.from&&p.from<part.treeTo&&p.depth>=3))return;
     const last=block.items[block.items.indexOf(part)-1];
     const sub=last.group;
     if(sub!==g&&sub.name===g.name&&last.depth===part.depth+1&&!sub.options&&
@@ -38,7 +43,8 @@ export function changeLevel(m,out){
       if(part.treeTo!==part.to||!/^(?:\\item)[ \t\r\n]*$/.test(s.slice(part.from,part.bodyFrom)))return;
       add(part.from,part.bodyFrom,part.bodyFrom===part.bodyTo&&!part.emptyTo?'\\strut{}':'');
     }
-    if(next)add(part.treeTo,part.treeTo,nl+(part.depth?'':nl)+open.trimEnd());
+    if(next)add(part.treeTo,part.treeTo,nl+(part.depth?'':nl)+open.trimEnd()+
+      (g.format?nl+labelDefinition(g.format)+nl:''));
     else add(part.treeTo,g.to,gaps?gaps.tail:'');
   }
   const move=pos=>pos+edits.reduce((d,e)=>e.from<=part.from?
@@ -66,9 +72,10 @@ export function autoList(m){
   const label=format?'\\renewcommand{\\labelenumi}{'+format+'}'+nl:'';
   const counter=start>1?'\\setcounter{enumi}{'+(start-1)+'}'+nl:'';
   const prefix='\\begin{'+name+'}'+nl+label+counter+'\\item ';
-  const text=m.source.slice(head,block.bodyTo).replace(/^(\s*)\[/,'$1'+literalBracket);
+  const at=Math.min(skipTrivia(m.source,head),block.bodyTo);
+  const text=m.source.slice(head,at)+m.source.slice(at,block.bodyTo).replace(/^\[/,literalBracket);
   return {edits:[{from:block.from,to:block.to,insert:prefix+text+nl+'\\end{'+name+'}'}],
-    next:caret(block.from+prefix.length)};
+    next:caret(block.from+prefix.length+at-head)};
 }
 
 export function listMarker(part){
@@ -84,9 +91,7 @@ export function listMarker(part){
   if(format===labelFormats['甲'])return (stems[ordinal-1]??ordinal)+'、';
   if(format)return format.replace('\\arabic{enumi}',String(ordinal));
   if(depth===1&&ordinal<=26)return '('+String.fromCharCode(96+ordinal)+')';
-  if(depth===2&&ordinal<40){
-    return 'x'.repeat(Math.floor(ordinal/10))+['','i','ii','iii','iv','v','vi','vii','viii','ix'][ordinal%10]+'.';
-  }
+  if(depth===2)return toRoman(ordinal)+'.';
   if(depth===3&&ordinal<=26)return String.fromCharCode(64+ordinal)+'.';
   return ordinal+'.';
 }
@@ -108,10 +113,10 @@ export function listFormatEdit(m,style,marker){
   if(!custom&&!Object.hasOwn(labelFormats,style))return;
   const definition=custom?'':labelDefinition(labelFormats[style]);
   if(block.type==='list'){
-    if(!part?.group||b>block.bodyTo||part.depth||part.group.options)return;
+    if(!part?.group||b>block.bodyTo||part.depth||hasOptions(part.group))return;
     const g=part.group;
     if(custom){
-      if(b>part.bodyTo||style==='desc'&&g.name!=='description')return;
+      if(b>part.bodyTo||(style==='desc')!==(g.name==='description'))return;
       const at=part.from+5;
       const bare=g.name==='description'&&part.label===''&&!s.startsWith('[',at);
       if(part.custom&&!bare&&(!s.startsWith('['+part.label+']',at)||/[\\{}%\r\n]/.test(part.label)))return;
@@ -129,11 +134,14 @@ export function listFormatEdit(m,style,marker){
     const blocks=selectedBlocks(m);
     if(!blocks.length||custom&&blocks.length!==1||
       blocks.some((p,i)=>p.type!=='paragraph'||p.wrapper||p.from!==p.bodyFrom||
-        !custom&&s[p.bodyFrom]==='['||i&&s.slice(blocks[i-1].to,p.from).trim()))return;
+        i&&s.slice(blocks[i-1].to,p.from).trim()))return;
     const env=custom?style==='desc'?'description':'itemize':'enumerate';
     const first=blocks[0],last=blocks.at(-1);
     const start='\\begin{'+env+'}'+nl+(definition?definition+nl:'');
-    for(const p of blocks)add(p.from,p.from,(p===first?start:'')+'\\item'+(custom?'['+marker+']':'')+' ');
+    for(const p of blocks){
+      add(p.from,p.from,(p===first?start:'')+'\\item'+(custom?'['+marker+']':'')+' ');
+      if(!custom&&s[p.from]==='[')add(p.from,p.from+1,literalBracket);
+    }
     const end=nl+'\\end{'+env+'}';
     if(last.from===last.to){
       const edit=edits.at(-1),at=last.from+edits.reduce((sum,e)=>sum+e.insert.length,0);

@@ -1,7 +1,8 @@
-import {bounds,caret,inside} from './model.mjs';
+import {bounds,caret,inside,literalBracket} from './model.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 import {namedColors} from './parse.mjs';
 import {amsmathProviders,packageDeclarations} from '../latex/packages.mjs';
+import {skipTrivia} from '../latex/source-structure.mjs';
 
 const graphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'});
 // Source selections can stop in the middle of a control sequence. A paper
@@ -10,23 +11,41 @@ export function scopesAt(part,at){
   if(!part?.runs||at<part.bodyFrom||at>part.bodyTo)return;
   if(at===part.bodyFrom||at===part.bodyTo)return [];
   const run=part.runs.find(r=>r.from<=at&&at<=r.to);
-  if(!run)return;
+  if(!run){
+    // Ctrl+J can land between two closing braces, or between adjacent
+    // commands. Only a known scope boundary grants a text insertion point.
+    for(const r of part.runs){
+      const i=r.scopes?.findIndex(t=>t.from===at||t.to===at);
+      if(i>=0)return r.scopes.slice(0,i);
+    }
+    return;
+  }
   if(at!==run.from&&at!==run.to){
     const i=at-run.from;
     if(run.type!=='text'||run.offsets||graphemes.segment(run.text).containing(i)?.index!==i)return;
   }
   return run.scopes??[];
 }
-// TeX consumes following ASCII letters as part of a control word. Terminate
+export const afterBreak=(s,part,at)=>s.endsWith('\\\\',at)&&part.runs.some(r=>r.to===at&&r.text==='\n');
+export const optionalBoundary=(s,block,part,at)=>at===part.bodyFrom&&
+  (block.type==='list'||block.type==='table')||afterBreak(s,part,at);
+export function exposedBracket(s,block,part,from,start,end){
+  if(!optionalBoundary(s,block,part,from))return;
+  const at=skipTrivia(s,start);
+  if(at<end&&s[at]==='[')return at;
+}
+
+// Unicode TeX engines consume following letters as part of a control word. Terminate
 // known literal commands before joining them with text. Unknown commands may
 // use the next group as an argument, so never invent one on their behalf.
 export function controlPrefix(s,part,at,next){
+  if(next?.startsWith('*')&&afterBreak(s,part,at))return '[0pt]';
   if((part.afterControl&&at===part.from||part.group&&at===part.bodyFrom&&s.slice(part.from,at)==='\\item')&&
     /^[\p{L}@]/u.test(next??''))return ' ';
   // The shared math scanner deliberately rejects mixed $ and $$ delimiters.
   // A join must not turn two editable formulas into one ambiguous raw span.
   if(s[at-1]==='$'&&next?.startsWith('$')&&part.runs.some(r=>r.type==='math'&&r.to===at))return;
-  if(!/[A-Za-z@]/.test(s[at-1]??'')||!/^[A-Za-z@ ]/.test(next??''))return '';
+  if(!/[A-Za-z@]/.test(s[at-1]??'')||!/^[\p{L}@ ]/u.test(next??''))return '';
   const run=part.runs.find(r=>r.to===at);
   if(!run||!/^\\[A-Za-z@]+$/.test(s.slice(run.from,at)))return '';
   if(run.type==='text')return '{}';
@@ -99,7 +118,7 @@ export function withPackages(m,op,marks){
 // escaped literals and the spelling of arguments under retained marks.
 export function clearStyle(m,family='all'){
   let [a,b]=bounds(m.selection);
-  const {part}=inside(m.doc,a),s=m.source;
+  const {block,part}=inside(m.doc,a),s=m.source;
   if(a===b||!scopesAt(part,a)||!scopesAt(part,b))return;
   const all=new Set(part.runs.flatMap(r=>r.scopes??[]));
   const edits=[];
@@ -135,12 +154,16 @@ export function clearStyle(m,family='all'){
     if(prev&&!prev.insert&&!edit.insert&&prev.to===edit.from)prev.to=edit.to;
     else merged.push(edit);
   }
+  const brackets=[];
   for(const edit of merged){
     if(edit.insert)continue;
-    const guard=controlPrefix(s,part,edit.from,s[edit.to]);
+    const guard=controlPrefix(s,part,edit.from,s.slice(edit.to,edit.to+2));
     if(guard===undefined)return;
     edit.insert=guard;
+    const at=exposedBracket(s,block,part,edit.from,edit.to,part.bodyTo);
+    if(at!=null)brackets.push({from:at,to:at+1,insert:literalBracket});
   }
+  merged.push(...brackets);
   const map=(p,left)=>p+merged.reduce((d,e)=>d+(e.from<p||e.from===p&&left?
     e.insert.length-Math.min(e.to-e.from,p-e.from):0),0);
   const first=map(a,true),last=map(b,false);

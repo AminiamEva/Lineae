@@ -1,0 +1,242 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {Manuscript,caret,inside} from '../apps/web/folio/model.mjs';
+import {parse} from '../apps/web/folio/parse.mjs';
+import {Compositor} from '../apps/web/folio/layout.mjs';
+import {autoList,changeLevel,listFormatEdit,listMarker} from '../apps/web/folio/lists.mjs';
+import {blockStyle,format,leaveEnvironment,remove,split,textChange} from '../apps/web/folio/operations.mjs';
+import {clearStyle} from '../apps/web/folio/prose.mjs';
+import {proseCommandEdit} from '../apps/web/folio/commands.mjs';
+
+const R=String.raw;
+const layout=m=>new Compositor({
+  glyph:text=>({text,width:8,height:14,ascent:10}),pair:()=>0,
+  math:()=>({width:18,height:20,ascent:14}),image:()=>.5,raw:()=>30,
+}).layout(m.source,m.doc);
+const list=(body,name='itemize')=>'\\begin{'+name+'}'+body+'\\end{'+name+'}';
+function setup(marked,xe=false){
+  const a=marked.indexOf('|'),b=Math.max(a,marked.lastIndexOf('|')-1);
+  assert.ok(a>=0);
+  const m=new Manuscript(marked.replaceAll('|',''),{xe});
+  m.selection={anchor:b,head:a};
+  return m;
+}
+function edit(m,op,expected){
+  const before=m.source,selection=m.selection;
+  assert.ok(op?.edits?.length,'edit accepted');
+  assert.ok(m.apply(op.edits,op.next));
+  const after=m.source,next=m.selection;
+  if(expected!=null)assert.equal(after,expected);
+  assert.deepEqual(m.doc,parse(after,m),'reopening keeps the edit');
+  assert.ok(m.history());
+  assert.equal(m.source,before);
+  assert.deepEqual(m.selection,selection);
+  assert.ok(m.history(true));
+  assert.equal(m.source,after);
+  assert.deepEqual(m.selection,next);
+}
+function type(m,text,expected){
+  edit(m,textChange(m,layout(m),text),expected);
+}
+
+test('automatic markers protect a bracket beyond a comment and resume at the first body glyph',()=>{
+  const n=setup('2.|% note\r\n  [edit] body');
+  edit(n,autoList(n));
+  assert.equal(n.doc.blocks[0].items[0].label,undefined);
+  assert.ok(n.source.includes('% note\r\n  \\lbrack{}edit] body'));
+  type(n,'A',n.source.replace('\\lbrack','A\\lbrack'));
+  const k=setup('1.|   Alpha');
+  edit(k,autoList(k));
+  type(k,'X',k.source.replace('Alpha','XAlpha'));
+});
+
+test('automatic numbering from two permits Tab without dropping the initial counter',()=>{
+  const m=setup('2.|First');
+  edit(m,autoList(m));
+  m.selection=caret(m.doc.blocks[0].items[0].bodyTo);
+  edit(m,split(m));
+  type(m,'Second');
+  edit(m,changeLevel(m,false));
+  assert.deepEqual(m.doc.blocks[0].items.map(listMarker),['2.','(a)']);
+  edit(m,changeLevel(m,true));
+  assert.deepEqual(m.doc.blocks[0].items.map(listMarker),['2.','3.']);
+});
+
+test('lifting a middle item preserves the local label format of the remaining items',()=>{
+  const label=R`\renewcommand{\labelenumi}{(\arabic{enumi})}`;
+  const m=setup(list(label+R`\item One\item |Two\item Three`,'enumerate'));
+  edit(m,changeLevel(m,true));
+  assert.equal(m.doc.blocks[1].runs[0].text,'Two');
+  assert.deepEqual(m.doc.blocks[2].items.map(listMarker),['(1)']);
+  type(m,'X',m.source.replace('Two','XTwo'));
+});
+
+test('indent cannot push an existing descendant beyond the fourth list level',()=>{
+  const m=setup(list(R`\item A\item |B`+list(R`\item C`+list(R`\item D`+list(R`\item E`)))));
+  assert.equal(m.doc.blocks[0].items.at(-1).depth,3);
+  assert.equal(changeLevel(m,false),undefined);
+});
+
+test('leaving a nested list once stops in its parent even with a following outer item',()=>{
+  const m=setup(list(R`\item A`+list(R`\item B`+list(R`\item C|`))+R`\item D`));
+  edit(m,leaveEnvironment(m));
+  assert.equal(inside(m.doc,m.selection.head).part.depth,1);
+  type(m,'Inner');
+  assert.deepEqual(m.doc.blocks[0].items.map(p=>[p.depth,m.source.slice(p.bodyFrom,p.bodyTo)]),
+    [[0,'A'],[1,'B'],[2,'C'],[1,'Inner'],[0,'D']]);
+});
+
+test('the Format ribbon can revise a description term without changing its content',()=>{
+  const m=setup(list(R`\item[Term] |Body|\item[Next] Rest`,'description'));
+  edit(m,listFormatEdit(m,'desc','New term'),m.source.replace('Term','New term'));
+  assert.equal(m.source.slice(m.selection.head,m.selection.anchor),'Body');
+  const guarded=setup(list(R`\item[\textbf{Term}] |Body`,'description'));
+  assert.equal(listFormatEdit(guarded,'desc','Other'),undefined);
+});
+
+test('Format numbered markers accept prose beginning with a literal bracket',()=>{
+  const m=setup('|[one]\r\n\r\n[two]|');
+  edit(m,listFormatEdit(m,'a.'));
+  assert.deepEqual(m.doc.blocks[0].items.map(listMarker),['a.','b.']);
+  assert.deepEqual(m.doc.blocks[0].items.map(p=>p.runs.map(r=>r.text).join('')),['[one]','[two]']);
+  assert.equal(m.selection.head,m.doc.blocks[0].items[0].bodyFrom);
+  assert.equal(m.selection.anchor,m.doc.blocks[0].items[1].bodyTo);
+});
+
+test('the third enumerate level keeps its Roman marker on the fortieth item',()=>{
+  const m=setup(list(R`\item A`+list(R`\item B`+list(R`\item C`.repeat(39)+R`\item |Last`,
+    'enumerate'),'enumerate'),'enumerate'));
+  assert.equal(listMarker(m.doc.blocks[0].items.at(-1)),'xl.');
+});
+
+test('list type changes retain the reverse selection instead of collapsing to its start',()=>{
+  const m=setup(list(R`\item |First\item Last|`));
+  edit(m,blockStyle(m,'enumerate'));
+  assert.equal(m.source.slice(m.selection.head,m.selection.anchor),R`First\item Last`);
+});
+
+test('a trailing pasted line break leaves a writable final paragraph after redo',()=>{
+  for(const input of ['End|','One\n\n|Two|','|One\n\nTwo|']){
+    const m=setup(input);
+    type(m,'Extra\r\n');
+    const p=m.doc.blocks.at(-1);
+    assert.ok(p.emptyTo);
+    assert.equal(m.selection.head,p.bodyFrom);
+    type(m,'Next',m.source.replace('\\strut{}','Next'));
+  }
+  const m=setup('A|   tail');
+  type(m,'B\n');
+  type(m,'X','AB\n\n   Xtail');
+});
+
+test('a multiline paste into centered prose yields two editable centered paragraphs',()=>{
+  const m=setup(R`\begin{center}A|X|B\end{center}`);
+  type(m,'One\nTwo');
+  assert.deepEqual(m.doc.blocks.map(p=>p.wrapper),['center','center']);
+  type(m,'Z',m.source.replace('TwoB','TwoZB'));
+  const marked=setup(R`\begin{center}A|B\end{center}`);
+  edit(marked,textChange(marked,layout(marked),'One\nTwo',['bold']));
+  assert.deepEqual(marked.doc.blocks.map(p=>p.wrapper),['center','center']);
+  assert.deepEqual(marked.doc.blocks.flatMap(p=>p.runs.filter(r=>r.marks.includes('bold')).map(r=>r.text)),['One','Two']);
+  const insideMark=setup(R`\begin{center}|\textbf{A}|B\end{center}`);
+  type(insideMark,'One\nTwo',R`\begin{center}\textbf{One\space{}Two}B\end{center}`);
+});
+
+test('Ctrl+J can type just outside an inner group when no neighboring glyph has that scope',()=>{
+  const m=setup(R`\textbf{A\textit{B|}}\emph{C}`);
+  m.selection=leaveEnvironment(m).next;
+  type(m,'X',R`\textbf{A\textit{B}X}\emph{C}`);
+  m.selection=leaveEnvironment(m).next;
+  type(m,'Y',R`\textbf{A\textit{B}X}Y\emph{C}`);
+});
+
+test('clearing formatting cannot turn a leading bracket into a list label or a line height',()=>{
+  for(const source of [list(R`\item \textbf{|[abc]|}`),R`A\\\textbf{|[abc]|}`]){
+    for(const action of [m=>clearStyle(m),m=>format(m,'bold')]){
+      const m=setup(source);
+      edit(m,action(m),m.source.replace(R`\textbf{[abc]}`,R`\lbrack{}abc]`));
+      assert.equal(m.source.slice(m.selection.head,m.selection.anchor),R`\lbrack{}abc]`);
+    }
+  }
+  const n=setup(list(R`\item \textbf{| [abc]|}`));
+  edit(n,clearStyle(n),list(R`\item  \lbrack{}abc]`));
+});
+
+test('a Unicode letter following an authored control word cannot extend its name',()=>{
+  for(const letter of ['é','中','𠮷']){
+    const m=setup(R`A\TeX|!`);
+    type(m,letter,R`A\TeX{}`+letter+'!');
+    const n=setup(R`A\ldots|-`+letter);
+    edit(n,remove(n,layout(n),false),R`A\ldots{}`+letter);
+    const u=setup(R`A\unknown|!`);
+    assert.equal(textChange(u,layout(u),letter),undefined);
+  }
+});
+
+test('removing the first line text still gives the retained hard break horizontal mode',()=>{
+  for(const initial of [R`A|\\B`,R`\textbf{|A|}\\B`]){
+    const m=setup(initial);
+    edit(m,remove(m,layout(m),true),R`\strut{}\\B`);
+    assert.equal(m.selection.head,0);
+    type(m,'X');
+    assert.equal(m.doc.blocks[0].runs.map(r=>r.text).join(''),'X\nB');
+  }
+  const padded=setup(R`A| \\B`);
+  edit(padded,remove(padded,layout(padded),true),R` \strut{}\\B`);
+  const separated=setup(R`A|\\B`);
+  edit(separated,split(separated),'A\n\n'+R`\strut{}\\B`);
+});
+
+test('a literal star after a break does not become the unbreakable-line modifier',()=>{
+  const expected=R`A\\[0pt]*B`;
+  const m=setup(R`A|*B`);
+  edit(m,split(m,true),expected);
+  const n=setup(R`A\\|B`);
+  type(n,'*',expected);
+  const k=setup(R`A\\X|*B`);
+  edit(k,remove(k,layout(k),true),expected);
+});
+
+test('leaving a single empty list or aligned paragraph does not fuse its neighbors',()=>{
+  for(const content of [list(R`\item |`),R`\begin{center}|\strut{}\end{center}`]){
+    const m=setup('Left'+content+'Right');
+    edit(m,split(m),'Left\n\n\\strut{}\n\nRight');
+    type(m,'Here','Left\n\nHere\n\nRight');
+  }
+});
+
+test('Enter after a compact heading creates its own paragraph before existing prose',()=>{
+  for(const start of [R`\section{Title|}`,R`\begin{quote}Note|\end{quote}`,list(R`\item A\item |`)]){
+    const m=setup(start+'After');
+    edit(m,split(m));
+    assert.equal(m.doc.blocks.length,3);
+    assert.equal(inside(m.doc,m.selection.head).part,m.doc.blocks[1]);
+    type(m,'Inserted',m.source.replace('\\strut{}','Inserted'));
+  }
+});
+
+test('turning a list ending in a blank item into prose keeps the insertion point writable',()=>{
+  const m=setup(list(R`\item First\item |`));
+  edit(m,blockStyle(m,'paragraph'),'First\n\n\\strut{}');
+  type(m,'Last','First\n\nLast');
+});
+
+test('page breaks cannot be smuggled into a footnote argument at its boundary',()=>{
+  for(const body of ['|Note','Note|']){
+    const m=setup('A\\footnote{'+body+'} end.',true);
+    assert.ok(inside(m.doc,m.selection.head).part.argument);
+    assert.equal(proseCommandEdit(m,'newpage'),undefined);
+  }
+});
+
+test('the newline command at paragraph start uses a valid leading break',()=>{
+  const m=setup('|Alpha');
+  edit(m,proseCommandEdit(m,'newline'),R`\strut{}\\Alpha`);
+  type(m,'X',R`\strut{}\\XAlpha`);
+});
+
+test('deleting whole interior paragraphs retains one writable line at the cut',()=>{
+  const m=setup('Before\n\n|One\n\nTwo|\n\nAfter');
+  edit(m,remove(m,layout(m),false),'Before\n\n\\strut{}\n\nAfter');
+  type(m,'Next','Before\n\nNext\n\nAfter');
+});
