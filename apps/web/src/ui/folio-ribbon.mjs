@@ -54,6 +54,14 @@ export function folioControl(group,control,refs,state){
     return {key:'style',value,disabled:state.math||state.table,pressed:state.style===value};
   }
   if(group==='layout'){
+    const field=control===refs.pagePaper?'paper':control===refs.pageOrientation?'orientation':
+      control===refs.pageMarginPreset?'preset':control===refs.pageMarginTop?'top':
+      control===refs.pageMarginRight?'right':control===refs.pageMarginBottom?'bottom':
+      control===refs.pageMarginLeft?'left':control===refs.layoutColumns?'columns':
+      control===refs.columnLengths?.get('columnsep')?'columnsep':
+      control===refs.columnLengths?.get('columnseprule')?'columnseprule':null;
+    if(field)return {key:'pageSetup',disabled:state.math||!state.pageSetup,
+      displayValue:state.pageSetup?.[field]??'',value:{field,value:control.value}};
     const disabled=state.math||state.kind!=='paragraph'||!state.columnsReady;
     if(control===refs.layoutLocalColumns||control===refs.balanceColumns)return {key:'localOption',disabled};
     if(control===refs.insertColumnsButton)return {key:'columns',disabled,

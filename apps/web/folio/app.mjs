@@ -15,6 +15,7 @@ import {sample,empty} from './sample.mjs';
 import {chineseSupport,offerChineseSupport} from './chinese.mjs';
 import {addImage,openFiles,saveFiles} from './files.mjs';
 import {pageSettings} from './settings.mjs';
+import {pageControls,pageEdit} from './ribbon-page.mjs';
 import {tableAppearance,columnsEdit,columnBreak} from './ribbon-edits.mjs';
 import {controls,selectionStyle} from './controls.mjs';
 import {createFocus,wordRangesAt} from './focus.mjs';
@@ -339,7 +340,7 @@ function paint(reveal=false){
         {marks:runs[0].marks?.filter(key=>runs.every(r=>r.marks?.includes(key)))}:null;
     }
     selectionState={...selectionStyle(block,selected,pending),page,kind,table,image:kind==='image',
-      inColumns,columnsReady:!input.disabled&&!!native,
+      pageSetup:pageControls(m),inColumns,columnsReady:!input.disabled&&!!native,
       tableHasCaption:table&&!!block.caption,
       rows:table?block.rows.length:0,cols:table?block.rows[0].length:0,hasSelection:a!==b};
   }else{
@@ -570,6 +571,12 @@ function action(key,value){
     if(!canRequestPdf())return;
     if(!pdf.disabled)return pdf.onclick();
     native.exportRevision=m.revision;
+    return;
+  }
+  if(key==='pageSetup'){
+    if(math||!value)return;
+    const change=pageEdit(m,value);
+    if(change)transact(change,'',false);
     return;
   }
   if(key==='typesetter')return typesetter.onclick();
