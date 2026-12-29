@@ -4,7 +4,7 @@ import {measureAt} from './native-layout.mjs';
 import {drawMarks} from './paper-marks.mjs';
 import {damage,nativeDamage} from './damage.mjs';
 import {H,W,PITCH,locate} from './layout.mjs';
-import {ink,rawFont} from './type.mjs';
+import {textInk,rawFont} from './type.mjs';
 import {bounds} from './model.mjs';
 
 const $=id=>document.getElementById(id);
@@ -38,6 +38,9 @@ export function surface(formulas,metrics,embedded=false){
     const ratio=density();
     const page=layout.views?.[sheet],w=page?.width??W,h=page?.height??H;
     const width=Math.ceil(w*ratio),height=Math.ceil(h*ratio);
+    // The browser scales the whole integer bitmap back into the fractional
+    // page box. Invert that mapping on each axis, including partial paints.
+    const sx=width/w,sy=height/h;
     if(page!==prior?.layout.views?.[sheet]||!prior)box(canvas,page?.left??0,y,w,h);
     if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;prior=null;}
     if(!page&&canvas.native){canvas.native.paint?.cancel();canvas.native=null;prior=null;}
@@ -48,16 +51,13 @@ export function surface(formulas,metrics,embedded=false){
     // Publish a complete band within this paint task. Use device-aligned
     // edges so the clip does not accumulate partially erased pixel rows.
     ctx.save();
-    // The PDF occupies whole backing pixels. Keep selection, text and
-    // marks on that same grid, including the rounded last pixel.
-    const sx=page&&layout.xe?width/w:ratio,sy=page&&layout.xe?height/h:ratio;
     const first=Math.floor((low-y)*sy),last=Math.min(height,Math.ceil((high-y)*sy));
     ctx.setTransform(1,0,0,1,0,0);ctx.beginPath();
     ctx.rect(0,first,width,last-first);ctx.clip();
     if(page){
-      nativeInk(canvas,sheet,ratio,state,first,last,()=>{
+      nativeInk(canvas,sheet,sx,sy,state,first,last,()=>{
         if(canvas.state&&sheets.children[sheet]===canvas)draw(sheet,canvas.state,null);
-      },sx,sy);
+      });
       if(!marks&&layout.band?.page!==sheet+1){ctx.restore();return;}
     }
     ctx.setTransform(sx,0,0,sy,-sx*(page?.left??0),-sy*y);
@@ -132,19 +132,9 @@ export function surface(formulas,metrics,embedded=false){
           }
           continue;
         }
-        if(!chosen&&c.background){
-          ctx.fillStyle=c.background;ctx.fillRect(c.x,c.y,c.width+.3,c.height);
-        }
-        ctx.fillStyle=c.color??'#202222';
-        ink(ctx,c,c.x,line.base+(c.shift||0));
-        if(state.preedit&&c.to>state.preedit.from&&c.from<state.preedit.to){
-          ctx.fillStyle='#51634a';
-          ctx.fillRect(c.x,line.base+c.size*.19,c.width,1.4);
-          ctx.fillStyle=c.color??'#202222';
-        }
-        if(c.strike)ctx.fillRect(c.x,line.base+(c.shift||0)-c.size*.3,c.width,1);
+        textInk(ctx,c,line,state.preedit,chosen);
         if(c.box){
-          boxLeft??=c.x-(c.boxStart?3:0);
+          boxLeft??=c.x-(c.boxStart?(c.pad??3):0);
           if(c.boxEnd||c===line.cells.at(-1)){
             ctx.strokeStyle=c.color??'#202222';ctx.lineWidth=.8;
             ctx.strokeRect(boxLeft,line.base-c.size,c.x+c.width-boxLeft,c.size*1.32);

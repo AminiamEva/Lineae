@@ -68,15 +68,19 @@ Omitted.
 \end{lineaeomit}
 
 Final paragraph.
+
+Left {\fontsize{14pt}{16pt}\selectfont \bfseries Delta} \textcolor[RGB]{0,0,255}{Azure}.
+\textbf{Outer \textmd{Medium}} \\*[4pt]Below \raisebox{1pt}[2ex][1ex]{Raised}.
+\makebox[5em][l]{Aligned} \fcolorbox[rgb]{1,0,0}[gray]{.5}{Border} end.
 \end{document}`;
 // Each target is a distinct source occurrence. The same word ("body") is
 // printed by unrelated environments, and neither column starts a page.
 const targets=['Opening','Bold','Italic','Emphasis','Red','中文段落','afterwards',
   'Listed item','Detail','Theorem body','Custom body','Boxed body','Columns start',
   'Columns end','Preceding text','Protected','Following text','Notes here','Footnote text.',
-  'are useful','External package body','Final paragraph'];
+  'are useful','External package body','Final paragraph','Delta','Azure','Medium','Below','Raised','Aligned','Border'];
 const edits=['External package body','Protected','Footnote text.','Theorem body',
-  'Custom body','Boxed body','Columns end','Following text'];
+  'Custom body','Boxed body','Columns end','Following text','Medium','Below','Azure'];
 const insert=(text,at)=>text.slice(0,at)+'X'+text.slice(at);
 const patches=edits.map(key=>[key,source.indexOf(key)+2]);
 const allowed=new Set([source,...patches.map(([,at])=>insert(source,at))].flatMap(text=>[text,xeProbe(text)]));

@@ -82,6 +82,8 @@ function focusPaper(){
     input.setSelectionRange(0,0);
 }
 const formulas=createFormulas($('math'),{
+  engine:xe?'xelatex':'lualatex',
+  ownsRows:node=>m.splitDisplays?.some(r=>r.from===node.from&&r.to===node.to),
   focus(node){
     sourceOnly=false;freshInline=null;active=node;math=true;pending=[];
     m.selection={anchor:node.bodyFrom,head:node.bodyTo};
@@ -112,10 +114,13 @@ const formulas=createFormulas($('math'),{
     insertMath(true);
     return true;
   },
-  commit(node,latex){
+  commit(node,latex,splitDisplay){
     if(!layout.objects.some(c=>c.atom===node))return;
     math=false;active=null;
-    transact(patch(node.bodyFrom,node.bodyTo,latex,node.to+latex.length-node.bodyTo+node.bodyFrom),'',false,node.to);
+    const to=node.to+latex.length-node.bodyTo+node.bodyFrom;
+    const change=patch(node.bodyFrom,node.bodyTo,latex,to);
+    if(splitDisplay)change.splitDisplay={from:node.from,to};
+    transact(change,'',false,node.to);
   },
   leave(node,direction){
     math=false;active=null;
@@ -442,7 +447,7 @@ function transact(change,group='',focus=true,anchorAt){
     inputAnchor=anchor?.pos===start?anchor:null;
   }
   wordArmed=false;
-  m.apply(change.edits,change.next,group);
+  m.apply(change.edits,change.next,group,null,change.splitDisplay);
   active=null;math=false;affinity=1;goal=null;
   if(focus)focusPaper();
   render(true);
@@ -752,7 +757,10 @@ function action(key,value){
   if(key==='locate'){
     const [from,to]=bounds(m.selection);
     const cell=layout.objects.find(c=>c.atom.type==='math'&&c.atom.bodyFrom<=from&&to<=c.atom.bodyTo);
-    if(cell&&formulas.editSource(cell.atom,from,to))return;
+    if(cell){
+      if(!formulas.editSource(cell.atom,m.selection.anchor,m.selection.head))protectedText();
+      return;
+    }
     const at=locate(layout,m.selection.head);
     if(at&&(!layout.views||at.pos===m.selection.head))select(caret(at.pos));
     else protectedText();

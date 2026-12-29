@@ -112,7 +112,24 @@ export function typography(math,read,redraw){
   };
   return metrics;
 }
-export function ink(ctx,g,x,baseline){
+// Apply the same text decorations to a draft row and to the small span
+// drawn over a native page while TeX is catching up.
+export function textInk(ctx,c,line,preedit,chosen=false){
+  if(!chosen&&c.background){
+    ctx.fillStyle=c.background;
+    ctx.fillRect(c.x,c.local&&!line.local?line.y:c.y,c.width+.3,c.local&&!line.local?line.height:c.height);
+  }
+  ctx.fillStyle=c.color??'#202222';
+  const baseline=line.base+(c.shift||0);
+  ink(ctx,c,c.x,baseline);
+  if(c.strike)ctx.fillRect(c.x,baseline-c.size*.3,c.width,1);
+  if(preedit&&c.to>preedit.from&&c.from<preedit.to){
+    ctx.fillStyle='#51634a';
+    ctx.fillRect(c.x,line.base+c.size*.19,c.width,1.4);
+  }
+}
+
+function ink(ctx,g,x,baseline){
   if(g.text==='\n')return;
   if(g.sx){
     ctx.save();ctx.translate(x,baseline);ctx.scale(g.sx,g.sy);

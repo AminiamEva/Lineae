@@ -50,11 +50,12 @@ export function pageSettings(m){
   const {text,commands,active,layout,values,slot,margin}=draftPageSettings(source);
   const start=source.length-'\\begin{document}'.length;
   const [cls]=active(/\\documentclass\s*(?:\[([^\]]*)\])?\s*\{(article|report|book|ctexart|ctexrep|ctexbook)\}/g);
-  if(!cls||commands.get(start)!=='\\begin{document}')return;
+  if(!cls||commands.get(start)!=='\\begin{document}'||
+    [...commands.values()].filter(name=>name==='\\documentclass').length!==1)return;
   const at=cls.index+'\\documentclass'.length;
-  const sizeOptions=[...(cls[1]??'').matchAll(/(?:^|,)\s*(10|11|12)pt\s*(?=,|$)/g)];
-  const size=sizeOptions[0];
   const before=cls[1]!=null?text.indexOf('[',at)+1:at;
+  const sizeOptions=readOptionList(cls[1]??'',before).filter(o=>/^(10|11|12)pt$/.test(o.semantic));
+  const size=sizeOptions[0];
   const spreads=active(/\\linespread\s*\{\s*(\d*\.?\d+)\s*\}/g);
   const spacingConflict=[...staticCommands(source)].some(t=>
     (t.value==='\\AtBeginDocument'||t.value==='\\AddToHook')&&deferredSpacing(source,t))||
@@ -81,7 +82,7 @@ export function pageSettings(m){
   // Give the unchanged position its measured label, never write it as 9pt.
   const auto=!size&&sizes.normalsize!==10;
   const spec=[
-    {id:'size',label:['Type size','字号'],value:sizeOptions.length>1?Math.round(sizes.normalsize):+(size?.[1]??(auto?9:10)),min:auto?9:10,max:12,step:1,unit:'pt',
+    {id:'size',label:['Type size','字号'],value:sizeOptions.length>1?Math.round(sizes.normalsize):size?parseInt(size.semantic,10):auto?9:10,min:auto?9:10,max:12,step:1,unit:'pt',
       automatic:auto?Number(sizes.normalsize.toFixed(2)):null,disabled:zihao||sizeOptions.length>1},
     {id:'margin',label:['Margins','页边距'],value:margin?Math.round(+margin[1]*({cm:10,mm:1,pt:25.4/72.27,in:25.4}[margin[2]])):25,min:12,max:48,step:1,unit:'mm',disabled:!!marginDisabled},
     {id:'spacing',label:['Line spacing','行距'],value:sizes.linespread,min:.9,max:1.6,step:.05,unit:'×',disabled:spreads.length>1||spacingConflict},
@@ -93,7 +94,7 @@ export function pageSettings(m){
       const v=draft[entry.id];
       if(v==null||entry.disabled||entry.value===v||v<entry.min||v>entry.max)continue;
       if(entry.id==='size'){
-        if(size)replace(before+size.index+size[0].indexOf(size[1]),2,String(v));
+        if(size)replace(size.from+size.raw.indexOf(size.semantic),2,String(v));
         else replace(before,0,cls[1]!=null?v+'pt'+(cls[1]?',':''):'['+v+'pt]');
       }else if(entry.id==='margin'){
         if(margin){

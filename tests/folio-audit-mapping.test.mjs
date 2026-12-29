@@ -98,20 +98,26 @@ test('Link options preserve a percent encoded URL without swallowing the line',(
   assert.ok(visible(m).endsWith(' Tail.'));
   typeInside(m,'Link');
 });
-test('Explicit raisebox height and depth stay separate from its editable text',()=>{
-  const m=manuscript(tex`A \raisebox{1pt}[2pt][3pt]{Word} B`);
-  assert.ok(inside(m.doc,m.source.indexOf('Word')+1).part.argument);
+function editBox(m){
+  const from=m.source.indexOf('Word'),to=from+4;
+  const {part,run}=inside(m.doc,from+1);
+  assert.deepEqual([run.from,run.to,run.text],[from,to,'Word']);
+  assert.ok(xeRanges(m.source,m.doc).some(r=>r.part===part&&r.start<=from&&r.end>=to&&!r.atom));
+  // Neither the control word nor its dimensions are text insertion sites.
+  for(let at=m.source.indexOf('\\',m.doc.from)+1;at<from;at++){
+    m.selection=caret(at);
+    assert.equal(textChange(m,null,'X'),undefined,m.source.slice(at,from));
+  }
   typeInside(m,'Word');
+}
+test('Explicit raisebox height and depth stay separate from its editable text',()=>{
+  editBox(manuscript(tex`A \raisebox{1pt}[2pt][3pt]{Word} B`));
 });
 test('Aligned makebox keeps its position and width when editing the contents',()=>{
-  const m=manuscript(tex`A \makebox[2em][c]{Word} B`);
-  assert.ok(inside(m.doc,m.source.indexOf('Word')+1).part.argument);
-  typeInside(m,'Word');
+  editBox(manuscript(tex`A \makebox[2em][c]{Word} B`));
 });
 test('Aspect preserving resizebox accepts automatic width and explicit height',()=>{
-  const m=manuscript(tex`A \resizebox{!}{8pt}{Word} B`,'\\usepackage{graphicx}');
-  assert.ok(inside(m.doc,m.source.indexOf('Word')+1).part.argument);
-  typeInside(m,'Word');
+  editBox(manuscript(tex`A \resizebox{!}{8pt}{Word} B`,'\\usepackage{graphicx}'));
 });
 test('Emphasis toggles italic off inside italic text',()=>{
   const m=manuscript(tex`\textit{Outer \emph{Inner}}`);

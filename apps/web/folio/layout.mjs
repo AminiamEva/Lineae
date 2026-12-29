@@ -6,6 +6,7 @@ import {listMarker} from './lists.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 import {blockSizeName} from './font-sizes.mjs';
 import {namedFontSizes,typesetProfile} from '../latex/typeset-layout.mjs';
+import {staticCommands} from '../latex/source-structure.mjs';
 
 const pxPerPt=96/72.27;
 
@@ -26,9 +27,10 @@ export function paragraphMetrics(source,doc){
 export function paragraphInset(source,doc,index,metrics){
   const block=doc.blocks[index],previous=doc.blocks[index-1];
   if(block?.type!=='paragraph'||block.wrapper)return 0;
-  const prefix=source.slice(previous?.to??doc.from,block.from).replace(/%[^\r\n]*/g,'');
-  if(/\\noindent\b/.test(prefix))return 0;
-  if(previous?.type==='heading'&&!metrics.first&&!/\\indent\b/.test(prefix))return 0;
+  // A local draft can start midway through the document. Scanning back to
+  // doc.from would borrow the indent command of an unrelated paragraph.
+  if(block.indentation?.name==='noindent')return 0;
+  if(previous?.type==='heading'&&!metrics.first&&block.indentation?.name!=='indent')return 0;
   return metrics.indent;
 }
 // All positions are UTF-16 offsets in the original file. A placed line can
@@ -39,6 +41,7 @@ const segmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
 // word before orphaning a closing mark or splitting an ellipsis / dash pair.
 function penaltyAt(a,b){
   if(!b||a.hard)return 0;
+  if(a.insideBox)return 10000;
   const left=a.text,right=b.text;
   if(a.ideograph&&b.ideograph)return 0;
   if(left.charCodeAt(0)<128&&right.charCodeAt(0)<128){
@@ -76,7 +79,7 @@ function spacing(left,right,size,metrics,jfm){
     right.width-=head;
     if(head)right.shiftX=-head;
   }
-  return left.kind||right.kind?0:metrics.pair(left,right);
+  return left.kind||right.kind||left.size!==right.size||left.shift!==right.shift?0:metrics.pair(left,right);
 }
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
@@ -87,7 +90,9 @@ export function breaks(items,width,firstIndent=0){
   for(let end=1;end<=n;end++){
     const penalty=penaltyAt(items[end-1],items[end]);
     cost[end]=Infinity;
-    let used=0,shrink=0;
+    // A soft wrap consumes ordinary interword glue. Keep its source stops
+    // on the row, but never charge its advance when choosing a break.
+    let used=end<n&&items[end-1].breakSpace?-items[end-1].width:0,shrink=0;
     for(let j=end-1;j>=0;j--){
       if(j<end-1&&items[j].hard)break;
       used+=items[j].width+(items[j].pad??0)+(j+1<end?items[j+1].kern:0);
@@ -104,36 +109,123 @@ export function breaks(items,width,firstIndent=0){
   for(let i=n;i;i=prev[i])plan.push([prev[i],i]);
   return plan.length?plan.reverse():[[0,0]];
 }
-export function imageWidth(value,width){
-  const match=/^\s*(\d*\.?\d+)?\s*(\\(?:line|text|column)width|cm|mm|pt|in|px)\s*$/.exec(value??'');
-  if(!match)return width*.65;
-  return clamp(+(match[1]||1)*({cm:96/2.54,mm:96/25.4,pt:96/72.27,in:96,px:1}[match[2]]??width),12,width);
+function dimension(value,width,scale,em){
+  const match=/^\s*(\d*\.?\d+)?\s*(\\(?:line|text|column)width|px)\s*$/.exec(value??'');
+  const px=match?+(match[1]||1)*(match[2]==='px'?scale:width):texDimension(value,em)*scale;
+  return px>0?px:0;
+}
+export function imageWidth(value,width,scale=1,em=16){
+  return Math.min(dimension(value,width,scale,em)||width*.65,width);
 }
 // Simple text boxes can preview their declared dimensions while the
 // authoritative scaled glyphs are still being prepared by LuaLaTeX.
-function fitText(items,mark,size,scale){
-  if(!items.length||items.some(c=>c.kind||c.hard))return;
-  const [name,width,height]=mark.split(':');
-  const target=texDimension(width,size/scale)*scale;
-  const natural=items.reduce((w,c,i)=>w+c.width+(i?c.kern:0),0);
-  if(!(target>0&&natural>0))return;
-  if(name==='width'){
-    const pad=Math.max(0,target-natural)/2;
-    items[0].pad=pad;
-    items.at(-1).width+=pad;
+function fitText(items,scope,size,scale){
+  const [name,width,height]=scope.mark.split(':');
+  if(!items.length||items.some(c=>c.hard||c.kind&&name!=='raise'))return;
+  for(const [i,item] of items.entries()){
+    if(i+1<items.length)item.insideBox=true;
+    item.breakSpace=false;
+    if(item.shrink)item.shrink=0;
+  }
+  if(name==='box'||scope.styles?.includes('box')){
+    const border=3.4*pxPerPt*scale; // default fboxsep + fboxrule
+    for(const item of items)item.box=true;
+    items[0].boxStart=true;items[0].pad=(items[0].pad??0)+border;
+    items.at(-1).boxEnd=true;items.at(-1).width+=border;
+    if(name==='box')return;
+  }
+  const px=value=>texDimension(value,size/scale)*scale;
+  const target=px(width);
+  if(name==='raise'){
+    for(const c of items){
+      c.shift=(c.shift??0)-target;c.ascent+=target;
+      if(scope.height)c.boxAscent=px(scope.height);
+      else if(c.boxAscent!=null)c.boxAscent+=target;
+      if(scope.depth)c.boxDepth=px(scope.depth);
+      else if(c.boxDepth!=null)c.boxDepth-=target;
+    }
     return;
   }
-  const x=target/natural;
-  const ascent=Math.max(...items.map(c=>c.inkAscent??c.ascent));
-  const y=height==='!'?x:texDimension(height,size/scale)*scale/ascent;
-  if(!(y>0&&Number.isFinite(y)))return;
+  const natural=items.reduce((w,c,i)=>w+c.width+(c.pad??0)+(i?c.kern:0),0);
+  if(!(natural>0))return;
+  if(name==='width'){
+    const extra=Math.max(0,target-natural);
+    if(scope.align==='s'){
+      const spaces=items.filter(c=>c.text===' '&&!c.glue);
+      if(spaces.length){
+        for(const c of spaces)c.width+=extra/spaces.length;
+        return;
+      }
+    }
+    const pad=scope.align==='r'?extra:scope.align==='c'?extra/2:0;
+    items[0].pad=(items[0].pad??0)+pad;
+    items.at(-1).width+=extra-pad;
+    return;
+  }
+  const ascent=items.reduce((h,c)=>Math.max(h,c.boxAscent??(c.inkAscent!=null?c.inkAscent-c.shift:c.ascent)),0);
+  const depth=scope.starred?items.reduce((d,c)=>Math.max(d,c.boxDepth??(c.inkDepth!=null?c.inkDepth+c.shift:c.height-c.ascent)),0):0;
+  const y=height==='!'?target/natural:px(height)/(ascent+depth);
+  const x=width==='!'?y:target/natural;
+  if(!(x>0&&y>0&&Number.isFinite(x+y)))return;
   for(const [i,c] of items.entries()){
     if(i)c.kern*=x;
-    c.sx=x;c.sy=y;c.width*=x;c.height*=y;c.ascent*=y;
-    if(c.shrink)c.shrink=0; // an explicitly sized box has a fixed advance
+    c.sx=(c.sx??1)*x;c.sy=(c.sy??1)*y;
+    c.width*=x;c.height*=y;c.ascent*=y;c.shift*=y;
+    if(c.pad)c.pad*=x;
+    if(c.boxAscent!=null)c.boxAscent*=y;
+    if(c.boxDepth!=null)c.boxDepth*=y;
     if(c.size!=null)c.size*=y;
+    if(c.inkAscent!=null)c.inkAscent*=y;
     if(c.inkDepth!=null)c.inkDepth*=y;
   }
+}
+
+// Work in logical columns. A spanning title is one editable cell, but it
+// uses the same outer edges as the separate cells in the following row.
+function tableGrid(source,block,compose,left,width,scale,fontSize){
+  const n=block.columnRanges.length,pads=[],bars=[];
+  for(let i=0;i<=n;i++){
+    const start=i?block.columnRanges[i-1].to:block.columnFrom;
+    const sep=source.slice(start,block.columnRanges[i]?.from??block.columnTo);
+    bars.push(sep.includes('|'));
+    pads.push(sep.includes('@{}')?0:6*pxPerPt*scale);
+  }
+  const prefix=source.slice(block.from,block.columnFrom-1);
+  const centered=/^\\begin\{center\}/.test(prefix)||
+    [...staticCommands(prefix.replace(/^\\begin\{table\*?\}/,''))].some(t=>t.value==='\\centering');
+  const target=block.stretch&&/\\begin\s*\{tabularx\}\s*\{([^{}]*)\}\s*$/.exec(prefix);
+  const limit=target?Math.min(width,dimension(target[1],width,scale,fontSize)||width):width;
+  const columns=block.columnRanges.map(({from,to},i)=>{
+    const col=source.slice(from,to).replace(/^>\{[^{}]*\}\s*/,'');
+    const dim=/^[pmb]\{([^{}]+)\}$/.exec(col);
+    const fixed=dim&&dimension(dim[1],width,scale,fontSize);
+    return {natural:/^[lcr]$/.test(col),requested:fixed>0?fixed+pads[i]+pads[i+1]:0};
+  });
+  const rows=block.rows.map(row=>{
+    let index=0;
+    return row.map(part=>{
+      const start=index;
+      index+=part.columns??1;
+      const end=index;
+      const col=columns[start],padding=pads[start]+pads[end];
+      let group;
+      if(col.natural&&end===start+1){
+        group=compose(part,Math.max(1,limit-padding));
+        for(const line of group)col.requested=Math.max(col.requested,line.width+padding,1);
+      }
+      return {part,start,end,group};
+    });
+  });
+  // Keep short intrinsic columns and literal widths. Divide the remaining
+  // measure between X columns, wrapping overlong cells when necessary.
+  let free=limit;
+  const order=columns.filter(c=>c.requested).sort((a,b)=>a.requested-b.requested);
+  const fits=columns.reduce((sum,c,i)=>sum+(c.requested||pads[i]+pads[i+1]+1),0)<=limit;
+  order.forEach((col,i)=>{col.width=fits?col.requested:Math.min(col.requested,free/(n-i));free-=col.width;});
+  const used=order.length===n?limit-free:limit;
+  const edges=[left+(centered?(width-used)/2:0)];
+  for(const col of columns)edges.push(edges.at(-1)+(col.width??free/(n-order.length)));
+  return {rows,edges,bars,pads};
 }
 
 // Cached rows never contain a source node. Their offsets are local to the
@@ -179,16 +271,28 @@ export class Compositor{
     const metrics=this.metrics,cache=new Map(),lines=[],frames=[],objects=[],rules=[],areas=[];
     let y=0,page=0,shaped=0,reused=0,equation=0;
     const preamble=source.slice(0,doc.from);
+    const profile=paragraphMetrics(source,doc);
     if(this.preamble!==preamble){
-      const {text,margin}=draftPageSettings(preamble);
+      const {text,margin,layout}=draftPageSettings(preamble);
       this.left=margin?clamp(imageWidth(margin[1]+margin[2],W),42,200):94;
+      // The temporary sheet has a fixed size. Preserve explicit physical
+      // margins on each side only for a verified single-column geometry.
+      const p=profile.page;
+      this.body=null;
+      if(layout.length&&p.authoritative&&!p.twoside&&!p.twocolumn){
+        const left=p.leftMargin*pxPerPt,right=p.rightMargin*pxPerPt;
+        const top=p.topMargin*pxPerPt,bottom=H-(p.paperHeight-p.topMargin-p.textHeight)*pxPerPt;
+        if(left>=0&&right>=0&&left+right<W&&top>=0&&top<bottom&&bottom<=H)
+          this.body={x:left,width:W-left-right,bodyTop:top,bodyBottom:bottom};
+      }
       this.sizes=namedFontSizes(text);
       this.jfm=luaCjk.assess(text,luaCjk.family).metric;
       this.preamble=preamble;
     }
-    const left=nativeMeasure?.x??this.left;
-    const width=nativeMeasure?.width??W-2*left,top=nativeMeasure?.bodyTop??Math.min(110,left*.84);
-    const bottom=nativeMeasure?.bodyBottom??H-top;
+    const body=nativeMeasure??this.body;
+    const left=body?.x??this.left;
+    const width=body?.width??W-2*left,top=body?.bodyTop??Math.min(110,left*.84);
+    const bottom=body?.bodyBottom??H-top;
     y=top;
     const fit=(h,line)=>{
       const remaining=page*PITCH+bottom-y;
@@ -199,13 +303,12 @@ export class Compositor{
         line.row.cells.every(c=>line.ascent+(c.inkDepth!=null?c.inkDepth+(c.shift||0):c.height-c.ascent)<=remaining))return;
       y=++page*PITCH+top;
     };
-    const sizes=this.sizes,fontSize=sizes.normalsize*pxPerPt;
+    const sizes=doc.inherited?.sizes??this.sizes,fontSize=sizes.normalsize*pxPerPt;
     const scale=nativeMeasure?.scale??1;
-    const profile=paragraphMetrics(source,doc);
     // A previous draft is valid for one pass only. Native probes have their
     // own scale, measure and indents and cannot lend placements to a draft.
-    const draft=nativeMeasure?null:{profile,cjk:metrics.cjkStyle,paragraphs:[]};
-    const prior=draft&&this.draft?.profile===profile&&this.draft.cjk===draft.cjk?
+    const draft=nativeMeasure?null:{profile,sizes,cjk:metrics.cjkStyle,paragraphs:[]};
+    const prior=draft&&this.draft?.profile===profile&&this.draft.sizes===sizes&&this.draft.cjk===draft.cjk?
       this.draft.paragraphs:null;
     const mathClass=sizes.normalsize===10.95?11:sizes.normalsize;
     function atom(node,available,origin,runIndex,size=fontSize){
@@ -217,7 +320,7 @@ export class Compositor{
         dim={width:available,height:10,ascent:5};
       }else if(node.type==='image'){
         const loaded=metrics.image(node.path),ratio=loaded||.48;
-        const w=Math.min(imageWidth(node.width,available),(H-2*top-12)/ratio);
+        const w=Math.min(imageWidth(node.width,available,scale,size/scale),Math.max(1,bottom-top-12)/ratio);
         dim={width:w,height:w*ratio,ascent:w*ratio,imageVersion:metrics.imageVersion?.(node.path)??(loaded?1:0)};
       }else{
         const literal=source.slice(node.from,node.to);
@@ -251,12 +354,21 @@ export class Compositor{
       else{
         shaped++;
         const items=[],boxes=new Map();
+        function collectBoxes(run,start){
+          if(!run.scopes)return;
+          for(const scope of run.scopes){
+            if(/^(?:box$|(?:width|resize|raise):)/.test(scope.mark))
+              boxes.set(scope,{from:boxes.get(scope)?.from??start,to:items.length});
+          }
+        }
         let index=0;
         for(const run of runs){
+          const start=items.length;
           if(run.type!=='text'){
             const item=objects[index++];
             item.kern=spacing(items.at(-1),item,size,metrics,jfm);
             items.push(item);
+            collectBoxes(run,start);
             continue;
           }
           const marks=run.marks??[];
@@ -266,31 +378,28 @@ export class Compositor{
           const script=marks.findLast(m=>m==='superscript'||m==='subscript');
           const textSize=script?baseSize*.7:baseSize;
           const length=value=>(texDimension(value,baseSize/scale)??0)*scale;
-          const raise=marks.findLast(m=>m.startsWith('raise:'));
-          const shift=(script==='superscript'?-baseSize*.42:script==='subscript'?baseSize*.22:0)-
-            (raise?length(raise.slice(6)):0);
+          const shift=script==='superscript'?-baseSize*.42:script==='subscript'?baseSize*.22:0;
           const background=marks.findLast(m=>m.startsWith('background:'))?.slice(11);
           const color=marks.findLast(m=>m.startsWith('color:'))?.slice(6);
           const offset=i=>(run.offsets?.[i]??(run.from+i))-part.bodyFrom;
-          const scope=run.scopes?.findLast(s=>s.mark.startsWith('width:')||s.mark.startsWith('resize:'));
-          const start=items.length;
           const segments=run.atomic?[{segment:run.text,index:0}]:segmenter.segment(run.text);
           for(const {segment:text,index} of segments){
             const glyph=metrics.glyph(text,textSize,style,chinese);
             const item={...glyph,shift,background,ascent:glyph.ascent-shift,from:offset(index),to:offset(index+text.length),
               ideograph:text.charCodeAt(0)>127&&isCjk(text),hard:text==='\n',color,strike:marks.includes('strike'),underline:marks.includes('underline')};
             if(run.glue){item.width=Math.max(0,length(run.glue));item.glue=true;}
-            if(marks.includes('box'))item.box=true;
+            else if(text===' '&&/\s/.test(source[run.from]))item.breakSpace=true;
             item.kern=spacing(items.at(-1),item,size,metrics,jfm);
             items.push(item);
           }
-          if(scope)boxes.set(scope,{from:boxes.get(scope)?.from??start,to:items.length});
+          collectBoxes(run,start);
         }
-        for(const [scope,{from,to}] of boxes)fitText(items.slice(from,to),scope.mark,size,scale);
-        for(const [i,item] of items.entries()){
-          if(!item.box)continue;
-          if(!items[i-1]?.box){item.boxStart=true;item.pad=(item.pad??0)+3;}
-          if(!items[i+1]?.box){item.boxEnd=true;item.width+=3;}
+        // Source scopes are encountered outermost first. Fit inner groups
+        // before measuring their parent, including marks across text runs.
+        for(const [scope,{from,to}] of [...boxes].reverse()){
+          if(items[from]?.kern<0)items[from].kern=0;
+          if(items[to]?.kern<0)items[to].kern=0;
+          fitText(items.slice(from,to),scope,size,scale);
         }
         shapedPart=breaks(items,w,indent).map(([a,b])=>{
           const width=w-(a===0?indent:0);
@@ -302,14 +411,15 @@ export class Compositor{
             const item=items[i];
             if(i>a)pen+=item.kern;
             if(item.pad)pen+=item.pad;
-            cells.push({...item,x:pen});
-            pen+=item.width;
-            if(item.kind||item.shift||item.size>size){
+            const advance=i===b-1&&b<items.length&&item.breakSpace?0:item.width;
+            cells.push({...item,x:pen,width:advance});
+            pen+=advance;
+            if(item.kind||item.shift||item.size>size||item.boxAscent!=null){
               // MathLive already measures the full field, including its
               // struts. Only a protruding box can increase baseline skip.
               const clearance=item.kind==='math'?0:1;
-              asc=Math.max(asc,item.ascent+clearance);
-              desc=Math.max(desc,item.height-item.ascent+clearance);
+              asc=Math.max(asc,item.boxAscent??item.ascent+clearance);
+              desc=Math.max(desc,item.boxDepth??item.height-item.ascent+clearance);
             }
           }
           if(jfm&&pen>width){
@@ -326,7 +436,7 @@ export class Compositor{
             }
             pen-=offset;
           }else if(justify&&b<items.length&&!items[b-1]?.hard&&width>pen){
-            const flexible=cells.filter((c,i)=>i+1<cells.length&&!c.glue&&
+            const flexible=cells.filter((c,i)=>i+1<cells.length&&!c.glue&&!c.insideBox&&
               (c.text===' '||c.ideograph&&cells[i+1].ideograph));
             const extra=(width-pen)/flexible.length;
             if(extra<size){
@@ -362,53 +472,63 @@ export class Compositor{
     }
     for(const [index,block] of doc.blocks.entries()){
       const start=lines.length;
+      if(index){
+        // Only directives between two known blocks belong to this pass.
+        const gap=source.slice(doc.blocks[index-1].to,block.from);
+        if(/\\(?:newpage|clearpage|(?:small|med|big)skip)\b/.test(gap)){
+          for(const {value} of staticCommands(gap)){
+            if(value==='\\newpage'||value==='\\clearpage'){
+              if(y>page*PITCH+top)y=++page*PITCH+top;
+            }else if(y>page*PITCH+top){
+              y+=({'\\smallskip':3,'\\medskip':6,'\\bigskip':12}[value]??0)*pxPerPt*scale;
+            }
+          }
+        }
+      }
+      const caption=block.caption&&compose(block.caption,width);
+      const above=caption&&block.caption.from<block.bodyFrom;
+      const captionHeight=caption?caption.reduce((sum,l)=>sum+l.height,5):0;
+      function placeCaption(){
+        if(!above)y+=5;
+        for(const line of caption){
+          fit(line.height);
+          place(line,block,left+(width-line.width)/2,y,width);
+          y+=line.height;
+        }
+        if(above)y+=5;
+      }
       if(block.type==='table'){
-        const n=block.rows[0].length;
-        // Ordinary l/c/r columns use the widest cell. If they exceed the
-        // measure, wrap only the oversize columns within the remaining space.
-        const natural=!block.stretch&&/^[lcr|\s]+$/.test(block.columns);
-        const measured=natural?block.rows.map(row=>row.map(c=>compose(c,width-18))):null;
-        const widths=Array(n).fill(width/n);
-        if(measured){
-          const requested=Array(n).fill(42);
-          for(const row of measured)row.forEach((group,i)=>{
-            for(const line of group)requested[i]=Math.max(requested[i],line.width+18);
-          });
-          let free=width;
-          const sorted=requested.map((_,i)=>i).sort((a,b)=>requested[a]-requested[b]);
-          sorted.forEach((i,k)=>{widths[i]=Math.min(requested[i],free/(n-k));free-=widths[i];});
-        }
-        const edges=[left],bars=[];
-        widths.forEach((w,i)=>edges.push(edges[i]+w));
-        for(let i=0;i<=n;i++){
-          const start=i?block.columnRanges[i-1].to:block.columnFrom;
-          bars[i]=source.slice(start,block.columnRanges[i]?.from??block.columnTo).includes('|');
-        }
-        for(const [j,row] of block.rows.entries()){
-          const groups=row.map((c,i)=>{
-            const group=measured?.[j][i];
-            const available=Math.max(1,widths[i]-18);
-            return group&&group.every(l=>l.width<=available+.1)?group:compose(c,available);
+        const {rows,edges,bars,pads}=tableGrid(source,block,compose,left,width,scale,fontSize);
+        for(const [j,row] of rows.entries()){
+          const groups=row.map(({part,group,start,end})=>{
+            const available=Math.max(1,edges[end]-edges[start]-pads[start]-pads[end]);
+            return group&&group.every(l=>l.width<=available+.1)?group:compose(part,available);
           });
           const gap=3*pxPerPt*scale;
           const heights=groups.map((group,i)=>group.reduce((h,l)=>h+l.height,0)+
-            (row[i].stacked?(group.length-1)*gap:0));
-          const rowHeight=4+Math.max(...heights);
-          fit(rowHeight);
-          row.forEach((part,i)=>{
-            const cx=edges[i],colWidth=widths[i];
+            (row[i].part.stacked?(group.length-1)*gap:0));
+          const anchors=groups.map((group,i)=>row[i].part.stacked?
+            heights[i]-group.at(-1).height+group.at(-1).ascent:group[0].ascent);
+          const baseline=Math.max(...anchors);
+          const rowHeight=4+baseline+Math.max(...heights.map((h,i)=>h-anchors[i]));
+          fit(rowHeight+((above?j===0:j===block.rows.length-1)?captionHeight:0));
+          if(above&&!j)placeCaption();
+          row.forEach(({part,start,end},i)=>{
+            const cx=edges[start],colWidth=edges[end]-cx;
             areas.push({x:cx,y,width:colWidth,height:rowHeight,part});
-            const align=block.align?.[i]??'l';
+            const align=block.align?.[start]??'l';
             const stackWidth=part.stacked?Math.max(...groups[i].map(l=>l.width)):0;
-            let cy=row.some(p=>p.stacked)?y+rowHeight-2-heights[i]:y+2;
+            let cy=y+2+baseline-anchors[i];
             for(const line of groups[i]){
-              const space=colWidth-(stackWidth||line.width);
+              const space=Math.max(0,colWidth-pads[start]-pads[end]-(stackWidth||line.width));
               const offset=stackWidth?(stackWidth-line.width)/2:0;
-              place(line,block,cx+(align==='r'?space-9:align==='c'?space/2:9)+offset,cy,colWidth);
+              place(line,block,cx+pads[start]+(align==='r'?space:align==='c'?space/2:0)+offset,cy,colWidth);
               cy+=line.height+(part.stacked?gap:0);
             }
           });
-          rules.push({edges,bars,y,height:rowHeight,top:block.rules[j],bottom:block.rules[j+1],
+          const visible=row.length+1===edges.length?null:[0,...row.map(c=>c.end)];
+          rules.push({edges:visible?visible.map(i=>edges[i]):edges,bars:visible?visible.map(i=>bars[i]):bars,
+            y,height:rowHeight,top:block.rules[j],bottom:block.rules[j+1],
             from:block.from,to:block.to});
           y+=rowHeight;
         }
@@ -464,7 +584,8 @@ export class Compositor{
           row={cells:[{...object,x:0}],height,ascent:object.ascent+2,width:object.width,hasObject:true};
         }
         cache.set(key,row);
-        fit(height);
+        fit(height+captionHeight);
+        if(above)placeCaption();
         const x=left+Math.max(0,(width-object.width)/2);
         const line=new Line(block,row);
         if(block.type==='math'&&source.startsWith('\\begin{equation}',block.from))
@@ -472,14 +593,7 @@ export class Compositor{
         place(line,block,x,y,width);
         y+=height;
       }
-      if(block.caption){
-        y+=5;
-        for(const line of compose(block.caption,width)){
-          fit(line.height);
-          place(line,block,left+(width-line.width)/2,y,width);
-          y+=line.height;
-        }
-      }
+      if(caption&&!above)placeCaption();
       const first=lines[start];
       if(first)frames.push({block,y:first.y,bottom:y,x:left,width,first});
       const next=doc.blocks[index+1];

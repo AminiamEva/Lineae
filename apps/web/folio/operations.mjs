@@ -7,16 +7,17 @@ import {bounds,caret,escapeText,inside,literalBracket,guardInitial,hasLabel,cove
 
 export const patch=(from,to,insert,at=from+insert.length)=>({edits:[{from,to,insert}],next:caret(at)});
 import {changeLevel,itemAnchor} from './lists.mjs';
-import {controlPrefix,markOpen,scopesAt,asParagraphs,optionalBoundary} from './prose.mjs';
+import {afterBreak,controlPrefix,markOpen,optionalBoundary,scopesAt,asParagraphs} from './prose.mjs';
 const comment=s=>/(?:^|[^\\])(?:\\\\)*%/.test(s);
 const empty='\\strut{}';
+const typedLength=s=>s.length-(s.endsWith(empty)?empty.length:0);
 
 const sameScopes=(a,b)=>a&&b&&a.length===b.length&&a.every((scope,i)=>scope===b[i]);
 const opening=(s,scope)=>s.slice(scope.from,scope.bodyFrom);
 const itemSpace=(s,block,part,at)=>block.type==='list'&&s.slice(part.from,at)==='\\item'?' ':'';
 function join(m,part,from,to,insert=''){
-  const prefix=controlPrefix(m.source,part,from,insert||m.source[to]);
-  if(prefix!==undefined)return patch(from,to,prefix+insert);
+  const prefix=controlPrefix(m.source,part,from,insert||m.source.slice(to,to+2));
+  if(prefix!==undefined)return patch(from,to,prefix+insert,from+prefix.length+typedLength(insert));
 }
 // A native ligature has one physical advance and can cover several
 // authored graphemes. Correction still removes just one grapheme.
@@ -58,13 +59,23 @@ export function keepJoins(s,part,op,rightPart=part){
 
 // TeX also skips whitespace and comments before looking for an optional
 // argument. Keep all of that trivia and put the caret before the bracket.
-function guardSuffix(op,s,from,end,star=true){
+function guardSuffix(op,s,from,end,hard=false,cell=false){
   const at=skipTrivia(s,from);
-  if(at<end&&(s[at]==='['||star&&s[at]==='*')){
+  if(at<end&&(s[at]==='['||(hard||cell)&&s[at]==='*')){
     const shift=op.edits.reduce((sum,e)=>sum+e.insert.length-(e.to-e.from),0);
-    op.next=caret(at+shift);
-    op.edits.push({from:at,to:at+1,insert:guardInitial(s[at])});
+    // A zero extra skip terminates the break command before a literal '*'.
+    const guard=s[at]==='*'&&hard?{from,to:from,insert:'[0pt]'}:
+      {from:at,to:at+1,insert:guardInitial(s[at])};
+    op.edits.push(guard);
+    op.next=caret(at+shift+(guard.from===guard.to?guard.insert.length:0));
   }
+  return op;
+}
+
+// A break exposed at the start of prose needs the same strut as Shift+Enter.
+function leadingBreak(op,s,from,end){
+  const at=skipTrivia(s,from);
+  if(at<end&&s.startsWith('\\\\',at))op.edits.push({from:at,to:at,insert:empty});
   return op;
 }
 
@@ -102,6 +113,8 @@ function replaceCells(m,block,part,cells,a,b,insert){
   }
   if(!edits.length)return;
   const first=edits[0];
+  const unwrap=part.stacked&&part.runs.every(r=>r.text!=='\n'||a<=r.from&&r.to<=b);
+  if(unwrap&&insert.startsWith('*')&&rowStart(block,part,first.from))insert=guardInitial(insert);
   // A final cell without & or \\ has no syntax left to hold the row.
   const bareRow=block.type==='table'&&block.rows.at(-1).length===1&&
     block.rows.at(-1)[0]===part&&block.rowRanges.at(-1).to===block.rowRanges.at(-1).bodyTo;
@@ -109,11 +122,13 @@ function replaceCells(m,block,part,cells,a,b,insert){
       a<=cells[0].from&&b>=cells.at(-1).to)insert=empty;
   first.insert=(insert?itemSpace(m.source,block,part,first.from):'')+insert;
   for(const edit of edits){
-    const prefix=controlPrefix(m.source,part,edit.from,edit.insert||m.source[edit.to]);
+    const prefix=controlPrefix(m.source,part,edit.from,edit.insert||m.source.slice(edit.to,edit.to+2));
     if(prefix===undefined)return;
     edit.insert=prefix+edit.insert;
   }
-  let at=first.from+(insert===empty?0:first.insert.length);
+  const suffix=edits.at(-1).to,newParagraph=/[\r\n]$/.test(insert);
+  let at=first.from+typedLength(first.insert);
+  if(newParagraph)at+=Math.min(part.bodyTo,skipTrivia(m.source,suffix))-suffix;
   if(!first.insert){
     // Removing the word between spaces may collapse both into one glyph,
     // or turn a former space into indentation. Keep the original bytes,
@@ -129,7 +144,6 @@ function replaceCells(m,block,part,cells,a,b,insert){
     }else if(from===part.bodyFrom||/\s/.test(s[from-1]))
       at=Math.min(part.bodyTo,skipTrivia(s,afterLabels(s,part,to)))-edits.reduce((len,e)=>len+e.to-e.from,0);
   }
-  const suffix=edits.at(-1).to;
   if(!first.insert&&/\s/.test(m.source[first.from-1])){
     const prior=part.runs.findLast(r=>r.to===first.from);
     const delimiter=prior?.offsets&&/^\\[A-Za-z@]+(\s+)$/.exec(m.source.slice(prior.from,prior.to));
@@ -150,19 +164,21 @@ function replaceCells(m,block,part,cells,a,b,insert){
     }
   }
   const op=settleSpaces(m,part,keepJoins(m.source,part,{edits,next:caret(at)}));
-  if(!insert&&first.from===part.bodyFrom&&!part.stacked&&suffix<part.bodyTo)
-    guardLeadingBreak(op,m.source,skipTrivia(m.source,suffix));
-  if(!insert&&optionalBoundary(m.source,block,part,first.from))
-    guardSuffix(op,m.source,suffix,part.bodyTo,block.type!=='list'||first.from!==part.bodyFrom);
-  if(part.stacked&&part.runs.every(r=>r.text!=='\n'||a<=r.from&&r.to<=b)){
+  if(newParagraph||!first.insert&&first.from===part.bodyFrom&&!part.stacked)
+    leadingBreak(op,m.source,suffix,part.bodyTo);
+  if(!first.insert&&optionalBoundary(m.source,block,part,first.from))
+    guardSuffix(op,m.source,suffix,part.bodyTo,afterBreak(m.source,part,first.from),
+      (!part.stacked||unwrap)&&rowStart(block,part,first.from));
+  if(unwrap){
     // Unwrapping exposes the first character to the preceding rule or
     // row break. Guard the old prefix too, even when editing further in.
     const kept=first.from>part.bodyFrom;
     const next=kept?m.source[part.bodyFrom]:first.insert||m.source[first.to];
-    const bracket=kept&&(next==='['||next==='*');
-    const prefix=bracket?guardInitial(next):controlPrefix(m.source,part,part.stackFrom,next);
+    const literal=kept&&next==='['?literalBracket:
+      kept&&next==='*'&&rowStart(block,part,part.bodyFrom)?'{*}':'';
+    const prefix=literal||controlPrefix(m.source,part,part.stackFrom,next);
     if(prefix===undefined)return;
-    const to=part.bodyFrom+Number(bracket);
+    const to=part.bodyFrom+Number(!!literal);
     op.edits.push({from:part.stackFrom,to,insert:prefix},{from:part.bodyTo,to:part.stackTo});
     op.next=caret(op.next.head+prefix.length-(to-part.stackFrom));
   }
@@ -171,32 +187,16 @@ function replaceCells(m,block,part,cells,a,b,insert){
 
 // TeX collapses repeated paragraph breaks. Keep each empty clipboard line
 // editable using the same placeholder as Enter on an empty paragraph.
-function pastedParagraphs(value,eol,left=false,right=false,marks=[]){
+function pastedParagraphs(value,eol,left=false,right=false,wrapper){
   const parts=value.split(/\r\n?|\n/);
   if(parts.length===1)return value;
-  const open=marks.map(markOpen).join(''),close='}'.repeat(marks.length);
-  return parts.map((part,i)=>part?open+part+close:
-    !i&&left||i===parts.length-1&&right?'':empty).join(eol.repeat(2));
+  const gap=eol.repeat(2);
+  const separator=wrapper?eol+'\\end{'+wrapper+'}'+gap+'\\begin{'+wrapper+'}'+eol:gap;
+  return parts.map((part,i)=>part||(!i&&left||i===parts.length-1&&right?'':empty)).join(separator);
 }
 
-// TeX must be in horizontal mode before a leading \\; preserve comments
-// and indentation before it, leaving the caret before the synthetic strut.
-function guardLeadingBreak(op,s,at){
-  if(s.startsWith('\\\\',at))op.edits.push({from:at,to:at,insert:empty});
-  return op;
-}
-
-// A paste ending in a paragraph break lands at the start of the next
-// writable field, before its placeholder or past its source indentation.
-function pasteEnd(op,insert,s,end){
-  if(!op)return;
-  if(insert.endsWith(empty))op.next=caret(op.next.head-empty.length);
-  else if(/[\r\n]$/.test(insert)){
-    const at=skipTrivia(s,end);
-    op.next=caret(op.next.head+at-end);
-    guardLeadingBreak(op,s,at);
-  }
-  return op;
+function rowStart(block,part,at){
+  return block.type==='table'&&at===part.bodyFrom&&block.rows.some((row,i)=>i&&row[0]===part);
 }
 
 function typingEnd(s,part,at){
@@ -223,7 +223,7 @@ export function textChange(m,layout,text,marks=[]){
   if(a===m.doc.from&&b===m.doc.to&&b>a&&(!part?.runs||b>part.bodyTo)){
     insert=pastedParagraphs(encodeSpaces(insert),m.eol);
     const lead=a?m.eol:'',tail=b<s.length?m.eol:'';
-    return pasteEnd(settleSpaces(m,null,patch(a,b,lead+(insert||empty)+tail,a+lead.length+insert.length)),insert,s,b);
+    return settleSpaces(m,null,patch(a,b,lead+(insert||empty)+tail,a+lead.length+typedLength(insert)));
   }
   if(!block||!part||block.aligned)return;
   if(!part.runs){
@@ -231,13 +231,13 @@ export function textChange(m,layout,text,marks=[]){
     const {lead,tail}=asParagraphs(m,block,'');
     if(a===block.from&&b===block.to){
       if(!insert)return replaceWithBlank(m,block);
-      const op=patch(a,b,lead+insert+tail,a+lead.length+insert.length);
-      return pasteEnd(settleSpaces(m,null,op),insert,s,b);
+      const op=patch(a,b,lead+insert+tail,a+lead.length+typedLength(insert));
+      return settleSpaces(m,null,op);
     }
     if(a!==b||a!==block.from&&a!==block.to||!insert)return;
     const gap=m.eol.repeat(2),prefix=a===block.from?lead:gap,suffix=a===block.from?gap:tail;
-    const op=patch(a,a,prefix+insert+suffix,a+prefix.length+insert.length);
-    return pasteEnd(settleSpaces(m,null,op),insert,s,a);
+    const op=patch(a,a,prefix+insert+suffix,a+prefix.length+typedLength(insert));
+    return settleSpaces(m,null,op);
   }
   // New row / column commands can leave the caret on either side of
   // placeholder padding. Both point to the same empty cell.
@@ -248,30 +248,43 @@ export function textChange(m,layout,text,marks=[]){
   if(!left)return;
   const last=inside(m.doc,b);
   if(!scopesAt(last.part,b))return;
-  if((insert[0]==='['||insert[0]==='*')&&optionalBoundary(s,block,part,a))
-    insert=guardInitial(insert,block.type!=='list'||a!==part.bodyFrom);
+  if(insert.startsWith('[')&&optionalBoundary(s,block,part,a))
+    insert=literalBracket+insert.slice(1);
+  if(insert.startsWith('*')&&(!part.stacked&&rowStart(block,part,a)||m.xe&&afterBreak(s,part,a)))
+    insert=guardInitial(insert);
   if(insert.includes(' '))insert=encodeSpaces(insert,
     s.slice(part.bodyFrom,beforeJoin(s,part,a)??a),
     s.slice(afterJoin(s,last.part,b)??b,last.part.bodyTo));
-  const paragraphs=part.type==='paragraph'&&!part.argument&&!left.length&&/[\r\n]/.test(insert);
   if(a===b&&marks.some(k=>!markOpen(k)))return;
-  insert=paragraphs
-    ?pastedParagraphs(insert,m.eol,a>part.bodyFrom,b<last.part.bodyTo,a===b?marks:[])
-    :insert.replace(/\r\n?|\n/g,'\\space{}');
+  if(/[\r\n]/.test(insert)){
+    // A replacement inherits its first selected glyph's wrapper even
+    // when the selection starts just before that wrapper's opener.
+    const scoped=left.length||a!==b&&part.runs.find(r=>r.to>a)?.scopes?.length;
+    if(part.type==='paragraph'&&!part.argument&&!scoped){
+      if(a===b&&marks.length){
+        const open=marks.map(markOpen).join(''),close='}'.repeat(marks.length);
+        insert=insert.replace(/[^\r\n]+/g,line=>open+line+close);
+        marks=[];
+      }
+      insert=pastedParagraphs(insert,m.eol,a>part.bodyFrom,b<last.part.bodyTo,part.wrapper);
+    }else insert=insert.replace(/\r\n?|\n/g,'\\space{}');
+  }
   if(a===b){
     if(!insert)return;
-    if(paragraphs)marks=[];
     const prefix=itemSpace(s,block,part,a)+marks.map(markOpen).join('');
     const guard=controlPrefix(s,part,a,prefix+insert);
     if(guard===undefined)return;
     const content=guard+prefix+insert;
-    const end=typingEnd(s,part,a);
-    const op=patch(a,end,content+'}'.repeat(marks.length),a+content.length);
-    return pasteEnd(settleSpaces(m,part,keepJoins(s,part,op)),insert,s,end);
+    const newParagraph=/[\r\n]$/.test(insert);
+    const padding=newParagraph?Math.min(part.bodyTo,skipTrivia(s,a))-a:0;
+    const end=newParagraph?part.emptyTo??a:typingEnd(s,part,a);
+    const op=patch(a,end,content+'}'.repeat(marks.length),a+typedLength(content)+padding);
+    return settleSpaces(m,part,keepJoins(s,part,newParagraph?leadingBreak(op,s,end,part.bodyTo):op));
   }
   if(last.part!==part){
     if(part.argument||last.part.argument||block.container!==last.block.container)return;
     if(block.type==='paragraph'&&last.block.type==='paragraph'&&!block.wrapper&&!last.block.wrapper&&!/[\\{}%$]/.test(s.slice(a,b))){
+      if(!insert&&a===part.bodyFrom&&b===last.part.bodyTo)return patch(a,b,empty,a);
       const op=join(m,part,a,b,insert);
       if(!op)return;
       if(!op.edits[0].insert){
@@ -280,11 +293,14 @@ export function textChange(m,layout,text,marks=[]){
         else if(a===part.bodyFrom||/\s/.test(s[a-1]))
           op.next=caret(a+Math.min(skipTrivia(s,b),last.part.bodyTo)-b);
       }
-      return pasteEnd(keepJoins(s,part,op,last.part),insert,s,b);
+      keepJoins(s,part,op,last.part);
+      if(!/[\r\n]$/.test(insert))return op;
+      op.next=caret(op.next.head+Math.min(last.part.bodyTo,skipTrivia(s,b))-b);
+      return leadingBreak(op,s,b,last.part.bodyTo);
     }
     return;
   }
-  return pasteEnd(replaceCells(m,block,part,cellsOf(layout,part),a,b,insert),insert,s,b);
+  return replaceCells(m,block,part,cellsOf(layout,part),a,b,insert);
 }
 
 // At the first or last visible character, split outside the surrounding
@@ -329,7 +345,7 @@ export function split(m,hard=false){
         // A TeX line break needs horizontal mode at the paragraph start.
         const line=(a===part.bodyFrom?empty:'')+'\\\\';
         const end=a===b?typingEnd(s,part,a):b;
-        return guardSuffix(patch(a,end,line),s,end,last.part.bodyTo);
+        return guardSuffix(patch(a,end,line),s,end,last.part.bodyTo,true);
       }
       const prefix=(a===part.bodyFrom?empty:'')+gap;
       const padding=Math.min(skipTrivia(s,b),last.part.bodyTo)-b;
@@ -400,7 +416,7 @@ export function split(m,hard=false){
   if(at===part.bodyFrom&&end===part.bodyTo)return patch(at,end,empty,at);
   const prefix=(at===part.bodyFrom?empty:close)+gap+open;
   const op=patch(at,end,prefix+(end===part.bodyTo?empty:''),at+prefix.length+padding);
-  return open||end===part.bodyTo?op:guardLeadingBreak(op,s,end+padding);
+  return open?op:leadingBreak(op,s,end,part.bodyTo);
 }
 
 export function remove(m,layout,back){
@@ -472,10 +488,12 @@ export function format(m,mark){
     suffix='}';
   }
   let text=s.slice(a,b);
-  if(!prefix&&optionalBoundary(s,block,part,from))
-    text=guardInitial(text,block.type!=='list'||from!==part.bodyFrom);
+  if(!prefix&&optionalBoundary(s,block,part,from)){
+    const at=Math.min(b,skipTrivia(s,a));
+    text=s.slice(a,at)+guardInitial(s.slice(at,b),rowStart(block,part,from)||m.xe&&afterBreak(s,part,from));
+  }
   const guard=controlPrefix(s,part,from,prefix+text);
-  if(!suffix)suffix=controlPrefix(s,part,b,s[to]);
+  if(!suffix)suffix=controlPrefix(s,part,b,s.slice(to,to+2));
   if(guard===undefined||suffix===undefined)return;
   prefix=guard+prefix;
   const start=from+prefix.length,end=start+text.length;
@@ -500,8 +518,10 @@ export function blockStyle(m,kind){
     }
     if(block.items[0].group.format)return;
     const old=block.ordered?'enumerate':'itemize';
+    const shift=kind.length-old.length;
     return {edits:[{from:block.from+7,to:block.from+7+old.length,insert:kind},
-      {from:block.to-old.length-1,to:block.to-1,insert:kind}],next:caret(a+kind.length-old.length)};
+      {from:block.to-old.length-1,to:block.to-1,insert:kind}],
+      next:{anchor:m.selection.anchor+shift,head:m.selection.head+shift}};
   }
   if(!part?.runs||part!==block)return;
   const selected=m.doc.blocks.filter(p=>p===block||p.from>=a&&p.from<b);
@@ -578,10 +598,11 @@ export function leaveEnvironment(m,all=false){
   }
   if(!container&&block.type!=='heading'&&block.type!=='math')return;
   if(!all&&part?.depth){
-    const next=block.items.find(item=>item.from>=part.group.to);
+    const parent=block.items.findLast(item=>item.depth===part.depth-1&&item.from<part.from);
+    const next=block.items.find(item=>item.from>=parent.treeTo&&item.group===parent.group);
     if(next)return {next:caret(next.bodyFrom)};
     const prefix=m.eol+'\\item ';
-    return patch(part.group.to,part.group.to,prefix+empty,part.group.to+prefix.length);
+    return patch(parent.treeTo,parent.treeTo,prefix+empty,parent.treeTo+prefix.length);
   }
   const next=m.doc.blocks[m.doc.blocks.indexOf(block)+1];
   if(next?.runs)return {next:caret(next.bodyFrom)};

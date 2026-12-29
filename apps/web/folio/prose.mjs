@@ -12,29 +12,42 @@ export function scopesAt(part,at){
   if(!part?.runs||at<part.bodyFrom||at>part.bodyTo)return;
   if(at===part.bodyFrom||at===part.bodyTo)return [];
   const run=part.runs.find(r=>r.from<=at&&at<=r.to);
-  if(!run)return;
+  if(!run){
+    // Ctrl+J can land between two closing braces, or between adjacent
+    // commands. Only a known scope boundary grants a text insertion point.
+    for(const r of part.runs){
+      const i=r.scopes?.findIndex(t=>t.from===at||t.to===at);
+      if(i>=0)return r.scopes.slice(0,i);
+    }
+    return;
+  }
   if(at!==run.from&&at!==run.to){
     const i=at-run.from;
     if(run.type!=='text'||run.offsets||graphemes.segment(run.text).containing(i)?.index!==i)return;
   }
   return run.scopes??[];
 }
+export const afterBreak=(s,part,at)=>part.runs.some(r=>r.text==='\n'&&r.to<=at&&
+  s.endsWith('\\\\',r.to)&&skipTrivia(s,r.to)>=at);
 // Removing a wrapper next to \item or \\ must not promote visible text
-// to an optional label or row height.
+// to an optional label or row height. A starred break can also take [..].
 export function optionalBoundary(s,block,part,at){
   return at===part.bodyFrom&&(block.type==='list'||block.type==='table')||
-    part.runs.some(r=>r.text==='\n'&&r.to<=at&&/\\\\\*?$/.test(s.slice(r.from,r.to))&&skipTrivia(s,r.to)>=at);
+    part.runs.some(r=>r.text==='\n'&&r.to<=at&&s.startsWith('\\\\',r.from)&&
+      s[r.to-1]!==']'&&skipTrivia(s,r.to)>=at);
 }
-// TeX consumes following ASCII letters as part of a control word. Terminate
+
+// Unicode TeX engines consume following letters as part of a control word. Terminate
 // known literal commands before joining them with text. Unknown commands may
 // use the next group as an argument, so never invent one on their behalf.
 export function controlPrefix(s,part,at,next){
+  if(next?.startsWith('*')&&afterBreak(s,part,at))return '[0pt]';
   if((part.afterControl&&at===part.from||part.group&&at===part.bodyFrom&&s.slice(part.from,at)==='\\item')&&
     /^[\p{L}@]/u.test(next??''))return ' ';
   // The shared math scanner deliberately rejects mixed $ and $$ delimiters.
   // A join must not turn two editable formulas into one ambiguous raw span.
   if(s[at-1]==='$'&&next?.startsWith('$')&&part.runs.some(r=>r.type==='math'&&r.to===at))return;
-  if(!/[A-Za-z@]/.test(s[at-1]??'')||!/^[A-Za-z@ ]/.test(next??''))return '';
+  if(!/[A-Za-z@]/.test(s[at-1]??'')||!/^[\p{L}@ ]/u.test(next??''))return '';
   const run=part.runs.find(r=>r.to===at);
   if(!run||!/^\\[A-Za-z@]+$/.test(s.slice(run.from,at)))return '';
   if(run.type==='text')return '{}';
@@ -63,7 +76,7 @@ export function markOpen(mark){
 
 // All visible label editors share the same namespace in this manuscript.
 export function labelTaken(m,key,except){
-  for(const t of sourceStructure(m.source)){
+  for(const t of sourceStructure(m.source,{groupMath:false})){
     if(t.value==='\\label'&&t.index!==except&&t.index>=m.doc.from&&t.index<m.doc.to&&
        labelCommandAt(m.source,t.index)?.value===key)return true;
   }
@@ -167,11 +180,12 @@ export function clearStyle(m,family='all'){
   const literals=[];
   for(const edit of merged){
     if(edit.insert)continue;
-    const guard=controlPrefix(s,part,edit.from,s[edit.to]);
+    const guard=controlPrefix(s,part,edit.from,s.slice(edit.to,edit.to+2));
     if(guard===undefined)return;
     edit.insert=guard;
-    if(optionalBoundary(s,block,part,edit.from)){
+    if(!guard&&optionalBoundary(s,block,part,edit.from)){
       const from=skipTrivia(s,edit.to);
+      if(from>=part.bodyTo)continue;
       const insert=guardInitial(s[from]??'',block.type!=='list'||edit.from!==part.bodyFrom);
       if(insert&&insert!==s[from])literals.push({from,to:from+1,insert});
     }

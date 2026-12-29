@@ -18,7 +18,10 @@ const han=String.raw`\documentclass[fontset=fandol]{ctexart}
 \end{document}
 `;
 await mkdir('test-results',{recursive:true});
-const {page,close}=await launchFolio({inspect:true,headless:true,trust:args=>[source,han].includes(args.source)});
+const drawing=(await readFile('tests/native-math/fixtures/degraded-page.tex','utf8'))
+  .replace('\\draw (0,0) -- (1,1)','\\draw[red,line width=2pt] (0,0) -- (1,1)')
+  .replace('\\draw (0,0) -- (2,1)','\\draw[blue,line width=2pt] (0,0) -- (2,1)');
+const {page,close}=await launchFolio({inspect:true,headless:true,trust:args=>[source,han,drawing].includes(args.source)});
 const errors=[];
 page.on('pageerror',error=>errors.push(error.message));
 const current=()=>page.evaluate(()=>folio.model.source);
@@ -161,4 +164,22 @@ try{
   await ready();
   assert.equal(await current(),han.replace('和 $x+1$','和 $x+1z$'));
   console.log('Two-page CJK, IME and repeated formula ownership');
+  await page.evaluate(text=>folio.open({name:'drawing.tex',source:text,assets:new Map()}),drawing);
+  await ready();
+  assert.equal(await current(),drawing);
+  assert.ok(await page.evaluate(()=>folio.layout.pdfBacked&&folio.layout.views.length===1));
+  const ink=await page.locator('#sheets canvas').evaluate(canvas=>{
+    const {data}=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);
+    let red=0,blue=0;
+    for(let i=0;i<data.length;i+=4){
+      if(data[i]-data[i+2]>128)red++;
+      if(data[i+2]-data[i]>128)blue++;
+    }
+    return {red,blue};
+  });
+  assert.ok(ink.red>0&&ink.blue>0,JSON.stringify(ink));
+  assert.ok(await page.evaluate(async()=>{
+    try{await fetch('../folio/app.mjs');return false;}catch{return true;}
+  }));
+  console.log('Offline PDF fallback for a pair of TikZ subfigures');
 }finally{await close();}

@@ -123,6 +123,10 @@ export function proseCommandEdit(m,name,values={}){
     return name==='resizebox'?withPackages(m,op,['graphicx']):op;
   }
   if(a!==b)return;
+  if(name==='newline'&&!m.xe){
+    const {part}=inside(m.doc,a);
+    if(part?.type==='paragraph'&&a===part.bodyFrom)return split(m,true);
+  }
   let source;
   if(name==='label'&&validKeys(values.key,false)&&labelTaken(m,values.key.trim()))return;
   if(name==='footnote'||name==='footcite'){

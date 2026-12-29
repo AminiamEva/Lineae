@@ -1,4 +1,4 @@
-import {leaveEnvironment,clearEmptyScripts} from './math-navigation.mjs';
+import {leaveEnvironment,clearEmptyScripts,splitRows,eraseArrayBoundary} from './math-navigation.mjs';
 import {group,trivia} from '../../latex/tblr.mjs';
 import {nativeOnlyAcceptance} from './native-surface/acceptance-mode.mjs';
 import {documentNumbers} from '../../latex/document-numbering.mjs';
@@ -398,15 +398,6 @@ function deleteMathRange(field, range, backward) {
   return true;
 }
 
-// Only plain display formulas split with Enter own editable line breaks.
-// Authored arrays and alignment cells have structural boundaries instead.
-// ProseMirror owns the distinction. MathLive recreates array atoms on
-// setValue, reconfiguration and history replay.
-function splitRows(model) {
-  const array=model.root.body?.[1];
-  return model.root.body?.length===2 && array?.environmentName==='gathered' &&
-    array.colCount===1 ? array : null;
-}
 function eraseMathObject(field, backward, splitDisplay) {
   const model=field._mathfield?.model;
   if (!model || emptyMath(field.value)) return false;
@@ -415,62 +406,8 @@ function eraseMathObject(field, backward, splitDisplay) {
     if (ranges.length!==1) return false;
     return deleteMathRange(field,ranges[0],backward);
   }
+  if(eraseArrayBoundary(field,backward,splitDisplay))return true;
   const caret=model.at(field.position);
-  const array=caret?.parent;
-  if (array?.type==='array' && Array.isArray(caret.parentBranch) &&
-      (backward ? caret.type==='first' : !caret.rightSibling)) {
-    // A row/cell boundary is not the boundary of the enclosing array. In
-    // particular, backspacing through an empty middle row must not select all
-    // the other rows and delete them on the next press.
-    const [row,column]=caret.parentBranch;
-    const emptyRow=array.rows[row].every(cell=>!cell ||
-      cell.every(atom=>atom.type==='first'||atom.type==='placeholder'));
-    const multiline=/^(?:align(?:at|ed)?|flalign|gather(?:ed)?|multline|eqnarray|split|lines)\*?$/.test(array.environmentName??'');
-    // A generated empty line has a real boundary in either direction.
-    // Only the authored-array path removes an entire empty row.
-    const generated=splitDisplay && splitRows(model)===array;
-    if (generated &&
-        (backward ? row>0 : row+1<array.rowCount)) {
-      const upper=backward?row-1:row;
-      const left=array.getCell(upper,0),right=array.getCell(upper+1,0);
-      const inputType=backward?'deleteContentBackward':'deleteContentForward';
-      if (!model.contentWillChange({inputType})) return true;
-      model.deferNotifications({content:true,selection:true,type:inputType},()=>{
-        const joined=[...left.slice(1),...right.slice(1)];
-        array.removeRow(upper+1);
-        if(array.rowCount===1){
-          const parent=array.parent,previous=array.leftSibling;
-          parent.removeChild(array);
-          parent.addChildrenAfter(joined,previous);
-          field.position=model.offsetOf(left.length>1?left.at(-1):previous);
-        }else{
-          array.setCell(upper,0,joined);
-          field.position=model.offsetOf(array.getCell(upper,0)[left.length-1]);
-        }
-      });
-      field._mathfield.snapshot();
-    } else if (!generated && multiline && emptyRow && array.rowCount>1) {
-      const before=array.rows[row-1]?.filter(Boolean).at(-1)?.at(-1);
-      const after=array.rows[row+1]?.find(Boolean)?.[0];
-      const destination=backward ? before??after : after??before;
-      const inputType=backward?'deleteContentBackward':'deleteContentForward';
-      if (!model.contentWillChange({inputType})) return true;
-      model.deferNotifications({content:true,selection:true,type:inputType},()=>{
-        array.removeRow(row);
-        field.position=model.offsetOf(destination);
-      });
-      field._mathfield.snapshot();
-    } else {
-      // Nonempty rows and matrix cells keep their contents and shape. Move to
-      // the adjacent cell (or outside the array) rather than expanding selection.
-      const cells=array.rows.flat().filter(Boolean);
-      const adjacent=cells[cells.indexOf(array.getCell(row,column))+(backward?-1:1)];
-      const destination=adjacent ? (backward?adjacent.at(-1):adjacent[0]) :
-        (backward?array.leftSibling:array);
-      if (destination && destination!==model.root) field.position=model.offsetOf(destination);
-    }
-    return true;
-  }
   const target=backward ? caret : caret?.rightSibling;
   let range=emptyOperatorRange(field,backward);
   if (!range) {

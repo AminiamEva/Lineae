@@ -1,10 +1,10 @@
 import {tokenPatch,balanced,mappedRange} from './math-source.mjs';
 import {retainFields} from './rebase.mjs';
-import {clearEmptyScripts} from '../src/editor/math-navigation.mjs';
+import {clearEmptyScripts,splitRows} from '../src/editor/math-navigation.mjs';
 import {createPalette} from './math-palette.mjs';
 import {mathKey,runMath,arrayAt,markMath,finishScript,templates} from './math-commands.mjs';
 import {mathSymbols} from '../latex/math-symbols.mjs';
-import {group,trivia} from '../latex/tblr.mjs';
+import {group,trivia,delimiters} from '../latex/tblr.mjs';
 import {createFormulaField,installMathFieldStyle,setFormulaProfile} from '../src/editor/math-field-style.js';
 import {containedMathEdit,mathSourceComments} from '../src/editor/math-align.mjs';
 import {withoutPlaceholders} from '../latex/math-delimiters.mjs';
@@ -21,21 +21,34 @@ function makeField(latex,display,macros){
     smartFence:false,smartMode:false,smartSuperscript:false,popoverPolicy:'off',
     environmentPopoverPolicy:'off',inlineShortcuts:{},mathModeSpace:'\\space',
   });
-  if(macros&&Object.keys(macros).length){
-    const normal=field.onInsertStyle;
-    field._setOptions({
-      macros:{...field._getOption('macros'),...macros},
-      onInsertStyle(math,index,neighbors){
-        const style=normal(math,index,neighbors);
-        const owner=math.model.at(index)?.parent;
-        if(owner?.type!=='macro')return style;
-        const command=macros[owner.command.slice(1)];
-        const font=command?.args===1&&fonts[command.def.slice(1,-4)];
-        if(!font)return style;
+  const normal=field.onInsertStyle;
+  field._setOptions({
+    onInsertStyle(math,index,neighbors){
+      const style=normal(math,index,neighbors);
+      const model=math.model,owner=model.at(index)?.parent;
+      const command=owner?.type==='macro'&&macros?.[owner.command.slice(1)];
+      const font=command?.args===1&&fonts[command.def.slice(1,-4)];
+      if(font){
         const [variant,variantStyle]=font;
         return {...style,variant:variant||'normal',variantStyle};
-      },
-    });
+      }
+      // MathLive flattens font commands to sibling atoms, but defaults
+      // inserted letters to normal. Inherit a uniform selected run, or
+      // both neighbours strictly inside a run, never its outside edge.
+      const [a,b]=model.selection.ranges[0];
+      const first=model.at(a===b?a:a+1);
+      const {variant,variantStyle}=first?.style??{};
+      if(!variant||variant==='normal'||model.selection.ranges.length!==1)return style;
+      for(let i=a+1;i<=(a===b?b+1:b);i++){
+        const atom=model.at(i);
+        if(atom?.parent!==first.parent||atom?.style?.variant!==variant||atom.style.variantStyle!==variantStyle)
+          return style;
+      }
+      return {...style,variant,variantStyle};
+    },
+  });
+  if(macros&&Object.keys(macros).length){
+    field._setOptions({macros:{...field._getOption('macros'),...macros}});
     declared.set(field,macros);
   }
   if(!macros?.bm&&/\\mathbf\b/.test(latex)&&!/\\bm\b/.test(latex))useMathbf.add(field);
@@ -190,9 +203,35 @@ function editedBody(host,entry,current=normalized(entry.field)){
   return accept(latex.slice(0,at)+current+latex.slice(at+initial.length));
 }
 
+// Matrix coordinates refer to a branch, not to the first cell whose
+// contents match. Respect nested environments, escaped & and grouped rows.
+function arrayCell(owner,branch,text){
+  const begin='\\begin{'+owner.environmentName+'}',end='\\end{'+owner.environmentName+'}';
+  if(!text.startsWith(begin)||!text.endsWith(end))return;
+  const body=text.slice(begin.length,-end.length);
+  const cuts=delimiters(body,['&','\\\\']);
+  if(!cuts)return;
+  let row=0,col=0,at=0,range;
+  for(const cut of [...cuts,{index:body.length}]){
+    if(!owner.rows[row]?.[col])return;
+    if(row===branch[0]&&col===branch[1]){
+      const start=trivia(body,at),last=body.slice(0,cut.index).trimEnd().length;
+      range=[begin.length+start,begin.length+Math.max(start,last)];
+    }
+    if(cut.value==='&')col++;
+    else{
+      if(col+1!==owner.rows[row].length)return;
+      row++;col=0;
+    }
+    at=cut.end;
+  }
+  return row===owner.rows.length?range:undefined;
+}
+
 // A caret belongs to a particular branch, even when the same text occurs
 // in several places. Prove both sides of each boundary as we walk from
 // the formula root into the authored arguments. Never search by value.
+const runCommand=/^\\(?:text|math(?:rm|bf|it|sf|tt|frak|cal|scr|bb))\{/;
 function sourcePoint(field,latex,offset){
   const model=field._mathfield.model;
   const path=[];
@@ -207,6 +246,10 @@ function sourcePoint(field,latex,offset){
     const right=index===end?'':field.getValue(index,end,'latex-without-placeholders');
     const text=latex.slice(from,to);
     if(left+right===text)return from+left.length;
+    // Partial serialization reopens a flat style run on each side.
+    const open=runCommand.exec(right)?.[0];
+    if(open&&left.endsWith('}')&&left.slice(0,-1)+right.slice(open.length)===text)
+      return from+left.length-1;
     if(/\\[A-Za-z]+$/.test(left)&&/^[A-Za-z]/.test(right)&&left+' '+right===text)
       return from+left.length+1;
     return null;
@@ -247,23 +290,43 @@ function sourcePoint(field,latex,offset){
         }
         i=end;
       }
-    }else if(/^\\(?:mathord|operatorname\*?)$/.test(owner.command)&&branch==='body'){
+    }else if(owner.type==='array'&&Array.isArray(branch)){
+      const range=arrayCell(owner,branch,text);
+      if(!range)return null;
+      from=a+range[0];to=a+range[1];
+    }else if(owner.type==='leftright'&&branch==='body'){
+      const left='\\left'+owner.leftDelim,right='\\right'+owner.rightDelim;
+      if(!text.startsWith(left)||!text.endsWith(right))return null;
+      from=a+trivia(text,left.length);to=b-right.length;
+    }else if(owner.type==='surd'){
+      if(!text.startsWith('\\sqrt'))return null;
+      const open=trivia(text,5),index=group(text,open,'[',']');
+      const start=index?trivia(text,index.end):open;
+      if(group(text,start)?.end!==text.length)return null;
+      if(branch==='above'&&index){from=a+open+1;to=a+index.end-1;}
+      else if(branch==='body'){from=a+start+1;to=b-1;}
+      else return null;
+    }else if(branch==='body'&&(/^\\(?:mathord|operatorname\*?|overline|underline|overbrace|underbrace|boxed)$/.test(owner.command)||
+        owner.type==='accent')){
       const open=trivia(text,owner.command.length);
       if(!text.startsWith(owner.command)||group(text,open)?.end!==text.length)return null;
       from=a+open+1;to=b-1;
     }else{
       const fraction=owner.type==='genfrac'&&['above','below'].includes(branch);
-      if(!fraction&&!(owner.type==='surd'&&branch==='body'))return null;
-      const token=(fraction?/^\\[dt]?frac\s*/:/^\\sqrt\s*/).exec(text);
-      if(!token)return null;
-      const first=token[0].length;
+      const stacked=owner.type==='overunder'&&/^\\(?:over|under)set$/.test(owner.command);
+      if(!(fraction&&/^\\[dt]?(?:frac|binom)$/.test(owner.command)||stacked)||!text.startsWith(owner.command))return null;
+      const first=trivia(text,owner.command.length);
+      const lower=fraction?branch==='below':branch==='body';
       const upper=group(text,first);
-      if(!upper)return null;
-      const second=trivia(text,upper.end);
-      const last=fraction?group(text,second):upper;
-      if(last?.end!==text.length)return null;
-      from=a+(branch==='below'?second:first)+1;
-      to=a+(branch==='below'?last:upper).end-1;
+      if(!upper){
+        if(!fraction||!/^\d\d$/.test(text.slice(first)))return null;
+        from=a+first+Number(lower);to=from+1;
+      }else{
+        const second=trivia(text,upper.end),last=group(text,second);
+        if(last?.end!==text.length)return null;
+        from=a+(lower?second:first)+1;
+        to=a+(lower?last:upper).end-1;
+      }
     }
     const siblings=owner.branch(branch);
     start=model.offsetOf(siblings[0]);
@@ -291,8 +354,12 @@ function formulaRange(field,latex,a,b){
   for(const start of starts)for(const end of ends){
     if(start>=end)continue;
     const before=model.at(start),after=model.at(end);
-    if(before.parent!==after.parent||before.parentBranch!==after.parentBranch)continue;
-    if(field.getValue(start,end,'latex-without-placeholders')!==latex.slice(a,b))continue;
+    if(before.parent!==after.parent||before.parent.branch(before.parentBranch)!==after.parent.branch(after.parentBranch))continue;
+    const selected=field.getValue(start,end,'latex-without-placeholders'),text=latex.slice(a,b);
+    if(selected!==text){
+      const open=runCommand.exec(selected)?.[0];
+      if(!open||selected!==open+text+'}')continue;
+    }
     if(range)return null;
     range=[start,end];
   }
@@ -331,7 +398,7 @@ function metrics(field){
   return {width,height,ascent};
 }
 
-export function createFormulas(host,{commit,resize,focus,leave,invalid,selection,preview,promote}){
+export function createFormulas(host,{engine='lualatex',ownsRows,commit,resize,focus,leave,invalid,selection,preview,promote}){
   MathfieldElement.fontsDirectory=location.protocol==='file:'?null:new URL('../vendor/mathlive/fonts/',document.baseURI).href;
   MathfieldElement.soundsDirectory=null;
   const entries=new Map();
@@ -343,7 +410,12 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
     const entry=active,{field,node}=entry;
     if((name==='bold'||name==='mathbf')&&!node.macros?.bm&&!/\\bm\b/.test(field.value))useMathbf.add(field);
     const read=(a,b)=>authored(field,()=>a===b?'':field.getValue(a,b));
+    // A template can replace the whole formula before moving the caret
+    // into one of its slots. Retain both positions in MathLive's history.
+    const command=name!=='undo'&&name!=='redo';
+    if(command)field._mathfield.stopCoalescingUndo();
     const done=runMath(entry,name,node.macros,read);
+    if(command)field._mathfield.stopCoalescingUndo();
     notify(entry);
     return done;
   }
@@ -395,6 +467,14 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       entry.pending=false;
       if(active!==entry)return;
       const {node,field,latex}=entry;
+      // A history replay reconstructs atoms. Only snapshots containing
+      // our generated rows own their breaks, never authored arrays.
+      if(entry.rows||entry.rowSteps){
+        const {model,undoManager:history}=field._mathfield;
+        const step=history.stack[history.index],rows=splitRows(model);
+        if(rows&&rows===entry.rows&&step)(entry.rowSteps??=new WeakSet()).add(step);
+        else entry.rows=entry.rowSteps?.has(step)?rows:null;
+      }
       const value=normalized(field);
       if(value!==entry.initial){
         if(entry.shown!==value){
@@ -425,7 +505,8 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
           return x===null||y===null?null:mappedRange(value,latex,x,y);
         })??[null,null];
         if(from!==null&&to!==null&&from<=to){
-          selection(node,node.bodyFrom+from,node.bodyFrom+to);
+          const backward=field.selection.direction==='backward';
+          selection(node,node.bodyFrom+(backward?to:from),node.bodyFrom+(backward?from:to));
           return;
         }
       }
@@ -457,7 +538,7 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       // inline object. Use TeX's invisible space between those delimiters.
       const empty=!node.display&&node.bodyFrom===node.from+1?' ':'';
       const value=next||empty;
-      commit(node,value);
+      commit(node,value,Boolean(entry.rows&&entry.rows===splitRows(field._mathfield.model)));
     }else if(entry.draft!=null)preview?.(node,null);
   }
 
@@ -483,7 +564,11 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
     field.toggleAttribute('data-empty',!latex.trim());
     entry={node,latex,field,placed:false};
     entries.set(node.from,entry);
-    field.addEventListener('mount',()=>installMathFieldStyle(field,{matchLineHeight:true,profileOwner:host}));
+    field.addEventListener('mount',()=>{
+      installMathFieldStyle(field,{matchLineHeight:true,profileOwner:host});
+      // Use the application's rendering registers without reparsing live atoms.
+      field.setLineaeTypesettingRegisters?.({lineaeLuaTypesetting:engine==='lualatex'});
+    });
     // MathLive schedules keyboard focus later than its pointer selection.
     // Attach the sink in this event turn so a fast first keystroke is not lost.
     field.addEventListener('pointerdown',event=>{
@@ -495,6 +580,8 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       entry.alternate=null;
       active=entry;
       entry.initial=normalized(field);
+      entry.rows=ownsRows?.(entry.node)?splitRows(field._mathfield.model):null;
+      entry.rowSteps=null;
       // An authored x^{} may carry meaning. Only erase abandoned empty
       // script slots created during this edit.
       entry.authoredSlots=new WeakSet();
@@ -543,6 +630,15 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
     }
     function fresh(){return promote&&active===entry&&!entry.node.display&&!entry.typed&&!entry.latex.trim();}
     field.addEventListener('beforeinput',event=>{
+      if(event.inputType?.startsWith('delete')&&!event.isComposing){
+        // MathLive 0.108 records deleteBackward/Forward *before* deleting.
+        // Complete that same step for redo, preserving its typing group.
+        const {model,undoManager:history}=field._mathfield;
+        const step=history.stack[history.index];
+        if(step&&/^delete(?:Backward|Forward)$/.test(history.lastOp))queueMicrotask(()=>{
+          if(active===entry&&history.stack[history.index]===step)Object.assign(step,model.getState());
+        });
+      }
       if(event.isComposing||event.inputType!=='insertText'||palette.visible)return;
       rememberCut(entry);
       if(event.data==='\\'||(event.data==='#'||event.data==='$')&&fresh()){
@@ -558,7 +654,11 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
     },true);
     field.addEventListener('keydown',event=>{
       if(event.isComposing||event.keyCode===229||field.mode==='latex'||event.getModifierState?.('AltGraph'))return;
-      if(event.key==='Backspace'||event.key==='Delete')rememberCut(entry,event.key);
+      if(event.key==='Backspace'||event.key==='Delete'){
+        rememberCut(entry,event.key);
+        const op=event.key==='Backspace'?'deleteBackward':'deleteForward';
+        if(field._mathfield.undoManager.lastOp!==op)field._mathfield.stopCoalescingUndo();
+      }
       if(mathKey(entry,event,{run,open:openPalette,exit,promote:fresh()&&upgrade})){
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -596,7 +696,7 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
     measure(node,latex,px,pt){
       // Share the application's Computer Modern rules and script registers.
       // Display style changes operators and limits, not the surrounding em.
-      if(pt&&Number(host.dataset.mathSize)!==pt)setFormulaProfile(host,'xelatex',pt);
+      if(pt)setFormulaProfile(host,engine,pt);
       const entry=ensure(node,latex);
       entry.requested=null;
       if(px&&(entry.px!==px||entry.pt!==pt)){
@@ -679,17 +779,26 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       const entry=entries.get(node.from);
       if(!entry)return false;
       const {field,latex}=entry;
+      const a=Math.min(from,to)-node.bodyFrom,b=Math.max(from,to)-node.bodyFrom;
+      const initial=normalized(field);
+      const range=(active!==entry||initial===entry.initial)&&authored(field,()=>{
+        const direct=formulaRange(field,latex,a,b);
+        if(direct||!initial||latex.length>2048||field.lastOffset>128)return direct;
+        const mapped=mappedRange(latex,initial,a,b);
+        return mapped&&formulaRange(field,initial,...mapped);
+      });
+      // Unprovable ranges cannot safely become a whole-formula selection.
+      if(!range)return false;
       field.inert=false;
       field.focus();
       focusInput(field);
-      const a=Math.min(from,to)-node.bodyFrom,b=Math.max(from,to)-node.bodyFrom;
-      const range=normalized(field)===entry.initial&&authored(field,()=>{
-        const direct=formulaRange(field,latex,a,b);
-        if(direct||!entry.initial||latex.length>2048||field.lastOffset>128)return direct;
-        const mapped=mappedRange(latex,entry.initial,a,b);
-        return mapped&&formulaRange(field,entry.initial,...mapped);
-      });
-      field.selection={ranges:[range||[0,field.lastOffset]],direction:from>to?'backward':'forward'};
+      field.selection={ranges:[range],direction:from>to?'backward':'forward'};
+      // The public mode switch wraps selected text in quotes and adds an
+      // undo step. Locating a source range only changes its input mode.
+      const {model}=field._mathfield;
+      const mode=model.at(range[0]+1)?.mode;
+      if((mode==='text'||mode==='math')&&mode===model.at(range[1])?.mode)model.mode=mode;
+      field._mathfield.stopCoalescingUndo();
       return true;
     },
     openPalette,run,

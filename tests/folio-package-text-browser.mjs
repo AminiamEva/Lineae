@@ -7,10 +7,13 @@ import {launchFolio} from '../scripts/folio-native.mjs';
 import {source as initial} from '../apps/web/folio/sample.mjs';
 
 const native=process.argv.includes('--native');
-const source=['\\documentclass{article}','\\usepackage[normalem]{ulem}','\\usepackage{graphicx,hyperref}',
+const source=['\\documentclass{article}','\\usepackage[normalem]{ulem}','\\usepackage{graphicx,xcolor,hyperref}',
   '\\begin{document}','Before {\\bfseries % preserve\r\n  \\itshape Alpha} after.','',
   'Left \\uline{Label} right.','','Read \\hyperlink{page.1}{Target} here.','',
-  'Open \\textup{Plain} end.','','\\end{document}',''].join('\r\n');
+  'Open \\textup{Plain} end.','',
+  '{\\fontsize{14pt}{16pt}\\selectfont \\bfseries Delta} and \\textcolor[RGB]{0,0,255}{Azure}.','',
+  'Left \\\\*[4pt]Below \\raisebox{1pt}[2ex][1ex]{Raised} and \\makebox[5em][l]{Aligned}.','',
+  '\\end{document}',''].join('\r\n');
 async function draft(){
   const browser=await chromium.launch(),page=await browser.newPage();
   await page.goto(pathToFileURL('apps/web/folio/index.html').href+'?inspect');
@@ -55,7 +58,7 @@ try{
   await page.evaluate(()=>document.fonts.ready);
   await action('paper');
   let current=source;
-  for(const word of ['Alpha','Label','Target','Plain','after']){
+  for(const word of ['Alpha','Label','Target','Plain','after','Delta','Azure','Below','Raised','Aligned']){
     const at=current.indexOf(word)+2;
     await click(at);
     await page.keyboard.type('X');
@@ -88,6 +91,7 @@ try{
     if(process.argv.includes('--pdf-text')){
       const printed=execFileSync('pdftotext',['-layout',await pdf.path(),'-'],{encoding:'utf8'}).replace(/\s/g,'');
       assert.ok(printed.includes('BeforeAlXphaafXter.LeftFreshright.ReadTaXrgethere.OpenPlXainend.'),printed);
+      assert.ok(printed.includes('DeXltaandAzXure.LeftBeXlowRaXisedandAlXigned.'),printed);
     }
     console.log('native PDF',data.length);
   }else{

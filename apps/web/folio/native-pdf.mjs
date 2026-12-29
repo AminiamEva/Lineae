@@ -96,9 +96,9 @@ export async function pdfViews(frame,dimensions,current,signal,inspect,previous)
         views.push(prior);
         continue;
       }
-      const view={...position,dl:box,draw(ctx,ratio){
+      const view={...position,dl:box,draw(ctx,sx,sy=sx){
         if(direct)ctx.drawImage(bitmap,0,0,ctx.canvas.width,ctx.canvas.height);
-        else ctx.drawImage(bitmap,0,0,position.width*ratio,position.height*ratio);
+        else ctx.drawImage(bitmap,0,0,position.width*sx,position.height*sy);
       }};
       if(inspect)sheets.set(view,bitmap);
       views.push(view);

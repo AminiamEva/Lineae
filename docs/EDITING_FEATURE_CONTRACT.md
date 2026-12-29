@@ -2034,6 +2034,13 @@ must not add extra leading to each following line.
 - Type `1. `, `2. ` or `(1) ` at the start of a paragraph to begin a
   numbered list. Preserve the starting number and marker style. Enter
   continues the list and Enter on an empty item exits it.
+- Keep the initial counter when indenting and the marker style when
+  lifting a middle item. Reject an indent that would take any descendant
+  past the nesting limit. Ctrl+J leaves one level. A trailing paste
+  newline and a cut across whole paragraphs leave a writable paragraph.
+  Preserve literal brackets and stars next to optional arguments and
+  prevent Unicode text from extending a TeX control word.
+  See `tests/folio-edit-invariants.test.mjs`.
 - Double-click a mapped simple reference or press Enter on it to edit
   its key. Printed digits are never writable as prose. Complex keys and
   ambiguous placements require Source.
@@ -2068,6 +2075,39 @@ must not add extra leading to each following line.
   confirmed by the table bounds and printed text. An empty cell needs
   verified column boundaries and a baseline. Spanning cells and ambiguous
   table layouts remain accessible in Source.
+- Preserve line widths, column declarations, row comments, literal cell
+  text and caption trivia when editing a table. Do not infer the position
+  of a blank cell from evenly dividing the available space. Verify the
+  baseline and column against printed witnesses in
+  `tests/folio-table-geometry-native.mjs` and exercise structural edits in
+  `tests/folio-table-fidelity.test.mjs`.
+- Class options come from the outer option list. Applying or removing
+  local columns preserves neighbouring paragraphs, optional argument
+  boundaries and a writable position after a break. Do not wrap across
+  an environment or around an intertext argument.
+  See `tests/folio-layout-writeback.test.mjs`.
+- In Draft, respect explicit paragraph skips, box dimensions, caption
+  order and measured column widths. A font declaration applies within
+  its source scope. Keep uncertain expansions protected. Verify these
+  independently of native layout with `tests/folio-layout.test.mjs` and
+  `tests/folio-prose-fidelity.test.mjs`.
+- At fractional zoom, project both axes of the integer backing bitmap
+  into the actual page box. Compare drawn outlines with the same TeX
+  revision. Keep indent marks in the correct column, space marks tied
+  to the authored command, text decorations visible during input and
+  composition underlines inside the candidate. Run
+  `node tests/folio-native-fidelity.mjs` with the Lua runtime.
+- Locate a formula selection only at a proven argument or cell range.
+  Ambiguity must never select the whole formula for replacement. Preserve
+  the selection direction and authored trivia through editing and history.
+  In the current session, Backspace and Delete join editor-created
+  display rows at the original break, even after leaving the field,
+  moving it with a preceding edit, or undoing a join. Track that
+  distinction in source history only. A reopened `gathered` environment
+  has no provenance. Preserve it like any authored array or matrix.
+  Use the active engine's math registers while editing and on blur.
+  See `tests/folio-math-browser.mjs`, `tests/folio-math-history.test.mjs`
+  and `tests/folio-native-math-browser.mjs`.
 - For sustained input, run `node tests/folio-desktop-browser.mjs --native --long`.
   Enter 10,000 characters individually with 100 inline formulas, check
   each paragraph against Source and exercise history, save and native
@@ -2217,7 +2257,9 @@ is explicit. There is no JS layout or Draft switch in this mode.
 - The desktop regression covers the shared controls, IME-safe command
   routing, source changes, table and formula actions, save and return.
   See `tests/folio-desktop-browser.mjs`, `tests/folio-native-structure.mjs`
-  and `tests/folio-native-pdf-browser.mjs`.
+  and `tests/folio-native-pdf-browser.mjs`. The isolated Chromium launcher
+  must also render the registered PDF offline, including both TikZ subfigures
+  in `tests/folio-native-browser.mjs`. It opens no network listener.
 
 - Clicking trailing whitespace on a mapped line moves to its end. Space
   beside a table or picture must not redirect input. Preliminary paragraph

@@ -9,6 +9,7 @@ import {minimalChange} from '../src/editor/source-eol.mjs';
 const regions=['header','footer'],slots=['left','center','right'];
 const names={header:'headWidth',footer:'footWidth'};
 const tokens={thepage:PAGE_FIELD,leftmark:LEFTMARK_FIELD,rightmark:RIGHTMARK_FIELD};
+const markBoundary=new RegExp('(?:'+Object.values(tokens).join('|')+')(?=[\\p{L}\\p{M}\\s@])','gu');
 
 function display(value){
   for(const [name,token] of Object.entries(tokens))value=value.replaceAll(token,'\\'+name);
@@ -21,14 +22,16 @@ function field(text,enabled){
   return enabled?escapeText(value):value;
 }
 
-function encode(state,values){
+function encode(state,values,terminate){
   const next={...state,rules:{...state.rules}};
   for(const region of regions){
     const enabled=next[region+'Enabled']=values[region+'Enabled'];
     next[region]={};
     for(const slot of slots){
-      const value=field(values[region+'-'+slot],enabled);
-      if(value==null)return;
+      const raw=field(values[region+'-'+slot],enabled);
+      if(raw==null)return;
+      // TeX joins adjacent letters to the control word and eats a space after it.
+      const value=enabled&&terminate?raw.replace(markBoundary,'$&{}'):raw;
       next[region][slot]={odd:value,even:value};
     }
     const name=names[region],width=state.rules[name];
@@ -77,13 +80,13 @@ export function furnitureDraft(m){
       values[region+'-'+slot]=display(odd);
     }
   }
-  const write=input=>{
-    const next=encode(state,input);
+  const write=(input,terminate=true)=>{
+    const next=encode(state,input,terminate);
     return next&&writePageFurniture(preamble,next,'lualatex');
   };
   // A hand-edited managed section may have additional commands or comments.
   // Do not let the shared writer replace them.
-  if(start>=0&&write(values)!==preamble)return;
+  if(start>=0&&write(values)!==preamble&&write(values,false)!==preamble)return;
   function apply(input){
     if(revision!==m.revision)return;
     if(Object.keys(values).every(key=>values[key]===input[key]))return {edits:[],next:selection};

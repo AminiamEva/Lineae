@@ -1,12 +1,13 @@
 import {selectedBlocks,scopesAt,labelTaken} from './prose.mjs';
 import {patch} from './operations.mjs';
 import {parseMulticolumn,columnHeaderEdits} from '../latex/multicols.mjs';
-import {inside,bounds,escapeText,guardInitial} from './model.mjs';
+import {inside,bounds,escapeText,guardInitial,literalBracket} from './model.mjs';
 import {encodeSpaces} from './spaces.mjs';
 import {classMatch} from '../latex/columns.mjs';
 import {parseEnvironmentDefinitions} from '../latex/environment-definitions.mjs';
 import {resolveTheoremDeclarations,packageDeclarations} from '../latex/packages.mjs';
-import {documentOpening,skipTrivia,staticCommands} from '../latex/source-structure.mjs';
+import {documentOpening,skipTrivia,sourceStructure,staticCommands} from '../latex/source-structure.mjs';
+import {referenceAt} from '../latex/reference-commands.mjs';
 
 // Every edit lies outside the selected content. A trailing insertion at the
 // caret belongs after it (e.g. a rule following an unterminated last row).
@@ -38,9 +39,9 @@ function borderMode(table){
 
 export function tableBorders(m,mode){
   const t=currentTable(m);
-  if(!t||!modes.includes(mode)&&mode!=='booktabs')return;
+  if(!t||t.fixedGrid||!modes.includes(mode)&&mode!=='booktabs')return;
   const n=t.rows.length,s=m.source;
-  if(t.fixedGrid||t.dividers.some(d=>d.length!==1)||/\\cline\b/.test(s.slice(t.bodyFrom,t.bodyTo)))return;
+  if(t.dividers.some(d=>d.length!==1)||/\\cline\b/.test(s.slice(t.bodyFrom,t.bodyTo)))return;
   const edits=[];
   const book=mode==='booktabs';
   // Preserve column declarations (including >{...} and widths) verbatim.
@@ -79,20 +80,27 @@ export function tableBorders(m,mode){
 export function captionField(m,t,key){
   const src=m.source.slice(t.from,t.to),nl=m.eol;
   const caption=t.caption,float=src.startsWith('\\begin{table}');
+  const labels=[];
+  for(const token of sourceStructure(src,{groupMath:false})){
+    if(token.value==='\\label')labels.push(t.from+token.index);
+  }
   if(key==='tableLabel'){
     if(!float||!caption)return;
-    const labels=[...src.matchAll(/\\label\b/g)];
-    const at=caption.to;
-    const old=/^\s*\\label\{([\p{L}\p{N}._:+/-]+)\}/u.exec(m.source.slice(at,t.to));
-    if(labels.length!==(old?1:0))return;
-    return {value:old?.[1]??'',apply(value){
-      if(value&&!/^[\p{L}\p{N}._:+/-]+$/u.test(value))return;
-      const from=at+(old?old[0].indexOf('\\'):0);
-      if(value&&labelTaken(m,value,from))return;
-      return around(m,[{from,to:at+(old?.[0].length??0),insert:value?'\\label{'+value+'}':''}]);
+    const from=labels[0]??caption.to;
+    const old=labels.length?referenceAt(m.source,from):null;
+    const valid=/^[\p{L}\p{N}._:+/-]+$/u;
+    if(labels.length&&(labels.length!==1||from!==skipTrivia(m.source,caption.to)||
+      !old||!valid.test(old.key)||m.source.slice(old.keyFrom,old.keyTo)!==old.key))return;
+    return {value:old?.key??'',apply(value){
+      if(value&&!valid.test(value))return;
+      if(value){
+        if(labelTaken(m,value,from))return;
+        if(old)return around(m,[{from:old.keyFrom,to:old.keyTo,insert:value}]);
+      }else if(old&&m.source.slice(from,old.end).includes('%'))return;
+      return around(m,[{from,to:old?.end??from,insert:value?'\\label{'+value+'}':''}]);
     }};
   }
-  if(!caption&&/\\label\b/.test(src))return;
+  if(!caption&&labels.length)return;
   if(!float&&!/^\\begin\{tabularx?\}/.test(src))return;
   if(!float){
     for(let p=t.container;p;p=p.parent)
@@ -100,11 +108,17 @@ export function captionField(m,t,key){
   }
   const text=caption&&m.source.slice(caption.from,caption.to);
   const value=caption?.runs.map(run=>run.text).join('')??'';
-  if(text&&text!=='\\caption{'+encodeSpaces(escapeText(value))+'}')return;
+  if(text&&(!/^\\caption\{[ \t]*$/.test(m.source.slice(caption.from,caption.bodyFrom))||
+    !/^[ \t]*\}$/.test(m.source.slice(caption.bodyTo,caption.to))||
+    m.source.slice(caption.bodyFrom,caption.bodyTo)!==encodeSpaces(escapeText(value))))return;
   return {value,apply(value){
-    if(!value.trim()&&(!caption||/\\label\b/.test(src)))return;
-    const command=value.trim()?'\\caption{'+encodeSpaces(escapeText(value))+'}':'';
-    if(caption)return around(m,[{from:caption.from,to:caption.to,insert:command}]);
+    if(!value.trim()){
+      if(!caption||labels.length)return;
+      return around(m,[{from:caption.from,to:caption.to}]);
+    }
+    const insert=encodeSpaces(escapeText(value));
+    if(caption)return around(m,[{from:caption.bodyFrom,to:caption.bodyTo,insert}]);
+    const command='\\caption{'+insert+'}';
     if(!float)return around(m,[{from:t.from,insert:'\\begin{table}[htbp]'+nl+'\\centering'+nl},
       {from:t.to,insert:nl+command+nl+'\\end{table}'}]);
     const end=src.lastIndexOf('\\end{table}');
@@ -210,12 +224,14 @@ export function columnsEdit(m,{count,starred=false}={}){
     if(edits.length-2!==(section.body.match(/\\(?:columnbreak|colbreak)\b/g)??[]).length)return;
     return around(m,edits);
   }
-  if(count===1||!plainParagraphs(blocks)||m.source[first.from]==='['||
+  if(count===1||!plainParagraphs(blocks)||m.xe&&m.source[first.from]==='['||
       a<first.from&&m.source.slice(a,first.from).trim()||b>last.to&&m.source.slice(last.to,b).trim())return;
   const name=starred?'multicols*':'multicols';
   const body=first===last&&first.from===first.to?'\\strut{}':'';
-  return around(m,[{from:first.from,insert:'\\begin{'+name+'}{'+count+'}'+m.eol},
-    {from:last.to,insert:body+m.eol+'\\end{'+name+'}',trailing:true}],'multicol');
+  const edits=[{from:first.from,insert:'\\begin{'+name+'}{'+count+'}'+m.eol}];
+  if(m.source[first.from]==='[')edits.push({from:first.from,to:first.from+1,insert:literalBracket});
+  edits.push({from:last.to,insert:body+m.eol+'\\end{'+name+'}',trailing:true});
+  return around(m,edits,'multicol');
 }
 
 export function columnBreak(m){
@@ -224,7 +240,10 @@ export function columnBreak(m){
   const gap=m.eol.repeat(2),empty='\\strut{}';
   const left=head===part.bodyFrom?empty:'',right=head===part.bodyTo?empty:'';
   const lead=left+gap+'\\columnbreak'+gap;
-  return patch(head,part.emptyTo??head,lead+right,head+lead.length);
+  const at=Math.min(part.bodyTo,skipTrivia(m.source,head));
+  if(at<part.bodyTo&&m.source[at]==='[')
+    return patch(head,at+1,lead+m.source.slice(head,at)+literalBracket,at+lead.length);
+  return patch(head,part.emptyTo??head,lead+right,at+lead.length);
 }
 
 export const theoremKinds=['theorem','proof','definition','lemma'];

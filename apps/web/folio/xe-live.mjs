@@ -108,11 +108,10 @@ function pageView({clean,probe},dl,number,fonts,proof){
   }
   check(!text);
   const strips=proof&&changedInk(proof.ink,clean.ink,fonts);
-  return {...position,dl,draw(ctx,ratio){
-    const kx=CSS_PER_SP*position.scale*ctx.canvas.width/position.width;
-    const ky=CSS_PER_SP*position.scale*ctx.canvas.height/position.height;
+  return {...position,dl,draw(ctx,sx,sy=sx){
+    const k=CSS_PER_SP*position.scale,kx=k*sx,ky=k*sy;
     if(strips){
-      proof.view.draw(ctx,ratio);
+      proof.view.draw(ctx,sx,sy);
       if(!strips.length)return;
     }
     ctx.save();

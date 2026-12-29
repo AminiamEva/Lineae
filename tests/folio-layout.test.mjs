@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Manuscript} from '../apps/web/folio/model.mjs';
-import {Compositor,hit,locate,PITCH,H} from '../apps/web/folio/layout.mjs';
+import {Compositor,hit,locate,PITCH,H,W} from '../apps/web/folio/layout.mjs';
+import {parse,projectProfile} from '../apps/web/folio/parse.mjs';
 import {nativeDamage} from '../apps/web/folio/damage.mjs';
 
 test('an edit restores the previous selection and only shifts lower ink on the edited sheet',()=>{
@@ -27,6 +28,231 @@ const metrics={
   math:()=>({width:40,height:36,ascent:23}), image:()=>.3,raw:()=>64,
 };
 const layout=(m,engine=new Compositor(metrics))=>engine.layout(m.source,m.doc);
+const measured=(source,width=600,scale=1)=>new Compositor(metrics)
+  .layout(source,new Manuscript(source).doc,{x:60,width,scale});
+const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<.001,actual+' vs '+expected);
+
+test('Draft honours explicit page commands between paragraphs, including an empty target',()=>{
+  for(const command of ['newpage','clearpage']){
+    const source='First\n\n\\'+command+'\n\\strut{}\n\n% \\newpage\nLast';
+    const {lines,pages,top}=layout(new Manuscript(source));
+    assert.equal(pages,2);
+    near(lines[1].y,PITCH+top);
+    assert.equal(lines[1].from,source.indexOf('\\strut'));
+    assert.ok(lines[2].y>lines[1].y);
+  }
+});
+
+test('Draft vertical skips survive comments and use the page scale',()=>{
+  const [a,b,c]=measured('A\n\n\\medskip %\\bigskip\nB\n\n\\smallskip\\bigskip C',400,.8).lines;
+  near(b.y-a.y-a.height,6*96/72.27*.8);
+  near(c.y-b.y-b.height,15*96/72.27*.8);
+});
+
+test('Draft isolated edits do not inherit noindent from a different paragraph',()=>{
+  const source='\\noindent Flush\n\nIndented',doc=new Manuscript(source).doc;
+  const single=new Compositor(metrics).layout(source,{...doc,blocks:[doc.blocks[1]]},{x:60,width:400});
+  near(single.lines[0].x,measured(source,400).lines[1].x);
+});
+
+test('Draft images distinguish TeX dimensions from fractions of the current column',()=>{
+  const image=width=>measured('\\includegraphics[width='+width+']{a.png}',500,.75).objects[0];
+  near(image('40bp').width,40);
+  near(image('1in').width,72);
+  near(image('.5\\linewidth').width,250);
+});
+
+test('Draft floats keep captions on the authored side of their contents',()=>{
+  for(const [env,object] of [['table','\\begin{tabular}{lr}A&B\\end{tabular}'],
+    ['figure','\\includegraphics[width=2cm]{photo}']]){
+    const caption='\\caption{Test}';
+    for(const above of [true,false]){
+      const source='\\begin{'+env+'}'+(above?caption+object:object+caption)+'\\end{'+env+'}';
+      const doc=measured(source),line=doc.lines.at(above?0:-1);
+      assert.equal(line.part.type,'caption');
+      assert.equal(hit(doc,line.x+2,line.base).pos,source.indexOf('Test'));
+    }
+  }
+});
+
+test('Draft page fitting keeps a caption with an image when both fit on the next page',()=>{
+  const source='A\n\n\\begin{figure}\\includegraphics[width=150px]{a}\\caption{Test}\\end{figure}';
+  const doc=new Compositor(metrics).layout(source,new Manuscript(source).doc,
+    {x:70,width:400,bodyTop:50,bodyBottom:120});
+  assert.equal(doc.pages,2);
+  assert.ok(doc.objects[0].y>PITCH);
+  assert.ok(doc.lines.at(-1).y>PITCH);
+});
+
+test('Draft geometry respects asymmetric margins before a native measurement arrives',()=>{
+  const source=String.raw`\documentclass{article}
+\usepackage[left=20mm,right=30mm,top=15mm,bottom=35mm]{geometry}
+\begin{document}`+'X'.repeat(6000)+'\\end{document}';
+  const {left,width,top,lines}=layout(new Manuscript(source)),mm=96/25.4;
+  near(left,20*mm);near(left+width,W-30*mm);near(top,15*mm);
+  const last=lines.findLast(l=>l.y<PITCH);
+  assert.ok(last.y+last.height<=H-35*mm);
+  near(measured(source,475).width,475);
+});
+
+test('Draft chapter changes rebind the inherited class size and leading, including cached text',()=>{
+  const engine=new Compositor(metrics);
+  for(const pt of [10,12,10]){
+    const pre='\\documentclass['+pt+'pt]{article}\\linespread{1.5}\\begin{document}';
+    const inherited=projectProfile(pre+'A\\end{document}');
+    const [line]=engine.layout('Body',parse('Body',{inherited})).lines;
+    near(line.cells[0].size,pt*96/72.27);
+    near(line.height,inherited.sizes.baselines.normalsize*96/72.27);
+  }
+});
+
+test('Draft math and prose in ordinary table cells share a row baseline',()=>{
+  const source=String.raw`\begin{tabular}{lr}Label&$a$\\$b$&Total\end{tabular}`;
+  const {lines,areas}=measured(source);
+  near(lines[0].base,lines[1].base);near(lines[2].base,lines[3].base);
+  lines.forEach((line,i)=>assert.ok(line.y>=areas[i].y&&line.y+line.height<=areas[i].y+areas[i].height));
+});
+
+test('Draft table spans use logical columns, even when the first row is a single heading',()=>{
+  const source=String.raw`\begin{tabular}{l|r}\multicolumn{2}{c}{Title}\\A&B\end{tabular}`;
+  const draft=new Compositor(metrics).layout(source,parse(source,{xe:true}));
+  const [title,a,b]=draft.areas;
+  near(title.width,a.width+b.width);
+  near(b.x,a.x+a.width);
+  assert.equal(draft.rules[0].edges.length,2);
+  assert.equal(draft.rules[1].edges.length,3);
+  assert.equal(hit(draft,b.x+b.width-1,b.y+5).line.part,b.part);
+});
+
+test('Draft table @{} suppresses just the declared outer or internal padding',()=>{
+  const table=columns=>measured('\\begin{tabular}{'+columns+'}Alpha&Beta\\end{tabular}');
+  const compact=table('@{}l@{}l@{}'),ordinary=table('ll');
+  const [a,b]=compact.lines;
+  near(a.x,compact.left);near(b.x,a.x+a.width);
+  near(compact.rules[0].edges.at(-1),b.x+b.width);
+  assert.ok(ordinary.lines[0].x>ordinary.left);
+});
+
+test('Draft tabularx allocates only residual space to X columns',()=>{
+  const table=String.raw`\begin{tabularx}{\linewidth}{Xr}Description&1\\Short&20\end{tabularx}`;
+  const small=measured(table,300),large=measured(table,500);
+  near(large.areas[1].width,small.areas[1].width);
+  near(large.areas[0].width-small.areas[0].width,200);
+  near(large.rules[0].edges.at(-1),large.left+500);
+  const narrow=measured(String.raw`\begin{table}\centering\begin{tabularx}{.6\linewidth}{lX}Name&Info\end{tabularx}\end{table}`,500);
+  near(narrow.rules[0].edges[0],narrow.left+100);
+  near(narrow.rules[0].edges.at(-1),narrow.left+400);
+});
+
+test('Draft p columns retain a declared content width and wrap to it',()=>{
+  const table=String.raw`\begin{tabular}{@{}p{30bp}@{}r@{}}ABCDEFGHI&1\end{tabular}`;
+  const doc=measured(table,500,.75);
+  near(doc.areas[0].width,30);
+  assert.equal(doc.lines.filter(l=>l.part===doc.areas[0].part).length,3);
+  const relative=measured(table.replace('30bp','.2\\linewidth'),500,.75);
+  near(relative.areas[0].width,100);
+});
+
+test('Draft centered tables place both rules and editable cell areas at the same offset',()=>{
+  const table=String.raw`\begin{table}\centering\begin{tabular}{l}A\end{tabular}\end{table}`;
+  const doc=measured(table),[x,right]=doc.rules[0].edges;
+  near((x+right)/2,doc.left+doc.width/2);
+  near(doc.areas[0].x,x);
+  assert.equal(hit(doc,right-2,doc.lines[0].base).line.part,doc.areas[0].part);
+});
+
+test('Draft wrapping drops interword glue from the measure, not from source positions',()=>{
+  const source='\\noindent AAA BBB',doc=measured(source,30);
+  assert.equal(doc.lines.length,2);
+  near(doc.lines[0].width,30);
+  const boundary=source.indexOf('BBB');
+  assert.equal(locate(doc,boundary,-1).line,doc.lines[0]);
+  assert.equal(locate(doc,boundary).line,doc.lines[1]);
+  near(measured('\\noindent AAA\\space{}',50).lines[0].width,40);
+});
+
+test('Draft superscripts cannot kern into the preceding ordinary glyph',()=>{
+  near(measured('AV').lines[0].width,19);
+  near(measured('A\\textsuperscript{V}').lines[0].width,20);
+  near(measured('A\\raisebox{4pt}{V}').lines[0].width,20);
+});
+
+test('Draft neighbouring frames retain independent borders and padding',()=>{
+  const [a,b]=measured('\\fbox{A}\\fbox{B}').lines[0].cells;
+  assert.ok(a.boxStart&&a.boxEnd&&b.boxStart&&b.boxEnd);
+  near(b.x-a.x,10+6.8*96/72.27);
+  const [c,d]=measured('\\fbox{A\\textbf{B}}').lines[0].cells;
+  assert.ok(c.boxStart&&!c.boxEnd&&!d.boxStart&&d.boxEnd);
+});
+
+test('Draft nested raises add their displacements before line clearance is computed',()=>{
+  const [a,b]=measured('\\raisebox{3pt}{x\\raisebox{1pt}{y}}').lines[0].cells;
+  near(a.shift,-3*96/72.27);near(b.shift,-4*96/72.27);
+  near(a.y-b.y,96/72.27);
+  const [row]=measured('\\raisebox{4pt}{A $x$ B}').lines;
+  near(row.cells[0].shift,-4*96/72.27);
+  near(row.base-row.atoms[0].y,metrics.math().ascent+4*96/72.27);
+});
+
+test('Draft nested resizes transform the whole inner box and compose its drawing matrix',()=>{
+  const [line]=measured('\\resizebox{30bp}{!}{\\resizebox{7.5bp}{!}{AB}C}').lines;
+  near(line.width,40);
+  const [a,b,c]=line.cells;
+  near(a.sx,1);near(b.width,10);near(c.sx,2);
+  near(a.x+20,c.x);
+});
+
+test('Draft line breaking moves a fitting text box intact to the next row',()=>{
+  const source='\\noindent A \\resizebox{30bp}{!}{BBB CCC}';
+  const doc=measured(source,52);
+  assert.equal(doc.lines[1].cells.map(c=>c.text).join(''),'BBB CCC');
+  near(doc.lines[1].width,40);
+});
+
+test('Draft justification cannot stretch spaces inside a fixed-width box',()=>{
+  const [first]=measured('\\noindent\\makebox[30bp]{X Y} ZZZ',52).lines;
+  const [x,space,y]=first.cells;
+  near(space.width,10);
+  near(y.x+y.width-(x.x-x.pad),40);
+});
+
+test('Draft honors explicit box alignment and only distributes s glue between words',()=>{
+  for(const [position,offset] of [['l',0],['c',15],['r',30]]){
+    const [line]=measured('\\makebox[30bp]['+position+']{X}').lines;
+    near(line.width,40);
+    near(line.cells[0].x-line.x,offset);
+  }
+  const [line]=measured('\\makebox[30bp][s]{X Y}').lines;
+  near(line.cells[1].width,20);
+  near(line.cells[2].x-line.x,30);
+});
+
+test('Draft framebox keeps the frame inside its specified width',()=>{
+  const [line]=measured('\\framebox[30bp][r]{X}').lines;
+  const [cell]=line.cells;
+  assert.ok(cell.boxStart&&cell.boxEnd&&cell.box);
+  near(cell.x-cell.pad,line.x);
+  near(cell.x+cell.width,line.x+40);
+  near(cell.x-line.x,30-3.4*96/72.27);
+});
+
+test('Draft proportional graphicx height derives its horizontal scale from the measured ink',()=>{
+  const [row]=measured('\\resizebox{!}{30bp}{y}').lines;
+  near(row.width,10*40/15);
+  near(row.cells[0].sx,row.cells[0].sy);
+});
+
+test('Draft starred resizing counts ink depth',()=>{
+  const [row]=measured('\\resizebox*{30bp}{30bp}{y}').lines;
+  near(row.cells[0].sy,40/20);
+});
+
+test('Draft raising declares row dimensions independently of its ink offset',()=>{
+  const [raised]=measured('\\raisebox{1pt}[30bp][15bp]{X}').lines;
+  near(raised.ascent,40);
+  near(raised.height,60);
+  near(raised.cells[0].shift,-96/72.27);
+});
 const sample=String.raw`\section*{AV}
 
 \textbf{Same} \& é中文，🪷 $x+x$

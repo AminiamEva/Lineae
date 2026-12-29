@@ -1,4 +1,5 @@
 import {editParagraph,parse} from './parse.mjs';
+import {mapped} from './rebase.mjs';
 import {applySourceRanges} from '../src/editor/source-eol.mjs';
 import {ChangeSet,Text} from '@codemirror/state';
 
@@ -77,7 +78,7 @@ export class Manuscript{
     this.selection=caret(this.doc.blocks[0]?.prose?this.doc.from:fields(this.doc)[0]?.bodyFrom??this.doc.from);
     this.undo=[];this.redo=[];this.revision=0;
   }
-  apply(edits,next,group='',history=null){
+  apply(edits,next,group='',history=null,splitDisplay=null){
     if(!edits.length)return;
     const before=this.selection,source=this.source;
     const sorted=edits.map(e=>({to:e.from,insert:'',...e})).sort((a,b)=>a.from-b.from||a.to-b.to);
@@ -100,6 +101,25 @@ export class Manuscript{
     if(!history){
       const last=this.undo.at(-1),time=Date.now();
       const entry={edits:sorted,reverse,before,after:this.selection};
+      // A manually split display has ordinary gathered syntax on disk.
+      // Follow its whole range through edits and the existing history.
+      // Source edits inside it invalidate ownership, even for duplicates.
+      if(this.splitDisplays||splitDisplay){
+        entry.beforeSplits=this.splitDisplays;
+        if(splitDisplay||sorted[0].from<this.splitDisplays.at(-1).to){
+          const ranges=[];
+          for(const range of this.splitDisplays??[]){
+            const from=mapped(range.from,range.to,sorted);
+            if(from!==null)ranges.push(from===range.from?range:{from,to:from+(range.to-range.from)});
+          }
+          if(splitDisplay){
+            ranges.push(splitDisplay);
+            ranges.sort((a,b)=>a.from-b.from);
+          }
+          this.splitDisplays=ranges.length?ranges:undefined;
+        }
+        entry.afterSplits=this.splitDisplays;
+      }
       if(group&&last?.group===group&&time-last.time<700&&last.steps.at(-1).after.head===before.head&&
         before.anchor===before.head&&last.steps.length<80){
         last.steps.push(entry);last.time=time;
@@ -126,6 +146,7 @@ export class Manuscript{
     changes.iterChanges((from,to,_a,_b,text)=>edits.push({from,to,insert:text.toString()}));
     const selection=forward?steps.at(-1).after:steps.at(-1).before;
     if(!this.apply(edits,selection,'',true))this.selection=selection;
+    this.splitDisplays=forward?steps.at(-1).afterSplits:steps.at(-1).beforeSplits;
     entry.group='';
     to.push(entry);
     return true;
@@ -139,7 +160,7 @@ export function tableEdit(source,table,cell,action,eol){
   const j=table.rows[i].indexOf(cell),n=table.rows[0].length;
   const range=table.rowRanges[i];
   const spec=table.columnRanges?.[j];
-  const bars=table.columnRanges?.every(c=>source[c.from-1]==='|'&&source[c.to]==='|');
+  const bars=table.gridBars;
   // A newly exposed [ after a row break would become TeX's optional height.
   function protectStart(edits,part){
     const at=part?.bodyFrom;
@@ -167,8 +188,9 @@ export function tableEdit(source,table,cell,action,eol){
     return {edits:[{from:range.to,insert:(range.to===range.bodyTo?' \\\\':'')+eol+'\\hline'+eol}],at:cell.bodyFrom};
   }
   if(['leftCell','centerCell','rightCell'].includes(action)){
-    if(!spec||!['l','c','r'].includes(source.slice(spec.from,spec.to)))return;
-    return {edits:[{...spec,insert:action[0]}],at:cell.bodyFrom};
+    if(!spec||!/[lcr]$/.test(source.slice(spec.from,spec.to))||
+       /\\(?:centering|raggedleft|raggedright)\b/.test(source.slice(spec.from,spec.to)))return;
+    return {edits:[{from:spec.to-1,to:spec.to,insert:action[0]}],at:cell.bodyFrom};
   }
   if(action==='rowAbove'){
     const insert=' '+' & '.repeat(n-1)+' \\\\'+eol;
@@ -186,9 +208,9 @@ export function tableEdit(source,table,cell,action,eol){
     const hasEnd=range.to>range.bodyTo;
     const prefix=(hasEnd?'':' \\\\')+eol;
     const insert=prefix+' & '.repeat(n-1)+' \\\\';
-    const edits=[{from:range.to,insert}];
+    const edits=[{from:range.commentTo,insert}];
     if(!table.rules[i+1])protectStart(edits,table.rows[i+1]?.[0]);
-    return {edits,at:range.to+prefix.length};
+    return {edits,at:range.commentTo+prefix.length};
   }
   // A grid command selects visible structure, not the invisible anchors
   // or comments interleaved with the cell contents.
@@ -233,16 +255,14 @@ export function tableEdit(source,table,cell,action,eol){
       const to=row[1].from;
       const insert=!lead&&row[0].afterControl&&!/\s/.test(source[to])?' ':'';
       edits.push({from:start+lead,to,insert});
-      if(row!==table.rows[0])protectStart(edits,row[1]);
+      if(row!==table.rows[0]||table.rules[0]&&table.rules[0]!=='hline')protectStart(edits,row[1]);
     }
-    // A sole, otherwise empty, last cell loses its row when the final &
-    // disappears. Keep an editable placeholder, even in an unselected row.
-    const final=table.rowRanges.at(-1);
-    if(!add&&n===2&&final.to===final.bodyTo){
-      const surviving=table.rows.at(-1)[1-j];
-      if(/^\s*$/.test(source.slice(surviving.from,surviving.to)))
-        edits.push({from:surviving.bodyFrom,insert:'\\strut{}'});
-    }
+    // Without an ampersand TeX drops an empty unterminated final row.
+    // Anchor the same placeholder as a cell cut at its original body,
+    // so preserved indentation before that cell stays outside the caret.
+    const last=table.rowRanges.at(-1),remaining=table.rows.at(-1)[1-j];
+    if(!add&&n===2&&last.bodyTo===last.to&&remaining.bodyFrom===remaining.bodyTo&&!remaining.emptyTo)
+      edits.push({from:remaining.bodyFrom,insert:'\\strut{}'});
     // Map the surviving cell's content start, including any padding left
     // after the ampersand. Its source range can start before a writable run.
     const target=add?cell.to:table.rows[i][j?j-1:1].bodyFrom;

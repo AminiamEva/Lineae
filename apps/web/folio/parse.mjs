@@ -1,6 +1,6 @@
 import {referenceAt as readReference} from '../latex/reference-commands.mjs';
 import {packageDeclarations,readOptionList} from '../latex/packages.mjs';
-import {fontGroup,fragmentSizes,packageText,resetStyle,runStyles} from './package-text.mjs';
+import {colorText,fontGroup,fragmentSizes,namedColors,packageText,resetStyle,runStyles} from './package-text.mjs';
 import {isCjk,isFullWidthPunctuation} from '../src/typesetting/cjk-characters.mjs';
 import {declarations} from './declarations.mjs';
 import {proseStart,textArguments,candidateProse} from './prose-signatures.mjs';
@@ -13,14 +13,13 @@ import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 // All boundaries are half-open UTF-16 offsets into the original string. No
 // token carries a regenerated spelling, even when its visible label differs.
 const headings=new Map([['section',1],['subsection',2],['subsubsection',3],['chapter',0],['paragraph',4]]);
-const marks=new Map([['textbf','bold'],['textit','italic'],['emph','italic'],['underline','underline'],
+const marks=new Map([['textbf','bold'],['textit','italic'],['underline','underline'],
   ['textsuperscript','superscript'],['textsubscript','subscript'],['textrm','roman'],['sout','strike'],['textsc','smallcaps'],['textsf','sans'],['texttt','mono'],['fbox','box'],['textsl','italic']]);
-export const namedColors=new Set(['black','white','gray','lightgray','darkgray','red','green','blue','cyan','magenta',
-  'yellow','brown','lime','olive','orange','pink','purple','teal','violet']);
+export {namedColors};
 const literal=new Map(Object.entries({
   ...textCommands,
   '%':'%','#':'#','$':'$','&':'&','_':'_','{':'{','}':'}',' ':' ',space:' ',
-  lbrack:'[',textbackslash:'\\',textasciitilde:'~',textasciicircum:'^',textbar:'|',
+  lbrack:'[',rbrack:']',textbackslash:'\\',textasciitilde:'~',textasciicircum:'^',textbar:'|',
   textless:'<',textgreater:'>',ldots:'…',TeX:'TeX',LaTeX:'LaTeX',quad:' ',qquad:' ',newline:'\n',
 }));
 const directives=new Set(['noindent','indent','smallskip','medskip','bigskip','newpage','clearpage']);
@@ -59,6 +58,15 @@ export function imageWidth(options){
   return readOptionList(options).findLast(o=>o.key==='width'&&o.value!=null);
 }
 
+function styleToken(name,range,profile,wrapper){
+  if(wrapper)return {type:'mark',mark:'package',styles:wrapper.style?[wrapper.style]:[],...range};
+  const styles=resetStyle(name);
+  if(styles)return {type:'mark',mark:'font',styles,...range};
+  if(name==='emph')return profile?.ulForEm?{type:'mark',mark:'underline',...range}:
+    {type:'mark',mark:'italic',styles:['emphasis'],...range};
+  if(marks.has(name))return {type:'mark',mark:marks.get(name),...range};
+}
+
 // A control word consumes its separator. Keep the separator in the
 // source span so a following glyph never becomes part of that word.
 function wordEnd(s,end){
@@ -74,18 +82,21 @@ function wordEnd(s,end){
 }
 
 function command(s,from,end,name,profile){
-  const alias=profile?.styles?.get(name);
-  if(profile?.xe){
-    // A document declaration owns the signature, even for a name
-    // otherwise recognized as a heading, picture or formatting command.
-    if(profile.shadowed?.has(name)){
-      const call=!alias&&textArguments(s,from,name,profile);
-      if(call){
-        if(call.nullary)call.to=wordEnd(s,call.to);
-        return {type:'raw',from,...call,profile};
-      }
-      name=''; // the style alias or opaque invocation below owns the groups
+  // A declaration owns the entire invocation, even for a known builtin.
+  if(profile?.shadowed?.has(name)){
+    const alias=profile.styles.get(name);
+    if(alias){
+      const body=argument(s,end);
+      if(body)return styleToken(alias,{from,to:body.to+1,bodyFrom:body.from,bodyTo:body.to},profile,profile.labels.get(alias));
     }
+    const call=profile.xe&&textArguments(s,from,name,profile);
+    if(call){
+      if(call.nullary)call.to=wordEnd(s,call.to);
+      return {type:'raw',from,...call,profile};
+    }
+    return opaqueCall(s,from,s[end]==='*'?end+1:end);
+  }
+  if(profile?.xe){
     if(!profile.parsed?.commands.has(name)){
       if(switches.has(name)||sizes.has(name)||['raggedright','raggedleft','normalfont','mdseries','upshape'].includes(name))
         return {type:'prefix',from,to:wordEnd(s,end),name};
@@ -111,9 +122,12 @@ function command(s,from,end,name,profile){
   if(name==='verb'){
     while(s[end]===' '||s[end]==='\t')end++;
     const i=s[end]==='*'?end+1:end;
-    const stop=s.indexOf(s[i],i+1);
-    if(stop>i&&!/[\n\r]/.test(s.slice(i,stop)))return {type:'raw',from,to:stop+1,nullary:true};
-    return raw(from,s.length);
+    let stop=i;
+    while(stop<s.length&&!/[\r\n]/.test(s[stop])){
+      if(stop>i&&s[stop]===s[i])return {type:'raw',from,to:stop+1,nullary:true};
+      stop++;
+    }
+    return raw(from,stop);
   }
   if(['lstinline','mintinline','mint'].includes(name)){
     const listing=inlineListingAt(s,from);
@@ -154,6 +168,17 @@ function command(s,from,end,name,profile){
   const optionAt=s[starAt]==='*'?starAt+1:end;
   const options=argument(s,optionAt,'[');
   let at=options?options.to+1:optionAt;
+  if(optionAt===end&&options&&(name==='makebox'||name==='framebox')){
+    const width=s.slice(options.from,options.to).trim();
+    const position=argument(s,at,'[');
+    const text=argument(s,position?position.to+1:at);
+    const align=position?s.slice(position.from,position.to).trim():'c';
+    if(text&&texDimension(width)!=null&&/^[lcrs]$/.test(align)){
+      const mark='width:'+width;
+      return {type:'mark',mark,align,from,to:text.to+1,bodyFrom:text.from,bodyTo:text.to,
+        ...(name==='framebox'?{styles:[mark,'box']}:{})};
+    }
+  }
   if(name==='cmidrule'){
     const trim=skipTrivia(s,at);
     if(s[trim]==='('){
@@ -189,28 +214,28 @@ function command(s,from,end,name,profile){
         ?{type:'literal',from,to:range.to,text:' ',glue:amount}
         :{type:'prefix',name,from,to:range.to};
     }
-    if(name==='makebox'&&options&&optionAt===end){
-      const width=s.slice(options.from,options.to).trim();
-      if(texDimension(width)!=null)return {type:'mark',mark:'width:'+width,...range};
+    if(name==='raisebox'&&!options&&optionAt===end){
+      const shift=s.slice(body.from,body.to).trim();
+      const height=argument(s,range.to,'['),depth=height&&argument(s,height.to+1,'[');
+      const content=argument(s,(depth??height??body).to+1);
+      if(content&&texDimension(shift)!=null&&[height,depth].every(d=>!d||texDimension(s.slice(d.from,d.to))!=null))
+        return {type:'mark',mark:'raise:'+shift,from,to:content.to+1,bodyFrom:content.from,bodyTo:content.to,
+          height:height&&s.slice(height.from,height.to),depth:depth&&s.slice(depth.from,depth.to)};
+      if(profile?.xe&&height&&content)return {type:'raw',from,to:content.to+1,args:[content],profile};
     }
-    if(!options&&optionAt===end&&(name==='raisebox'||name==='resizebox')){
+    if(name==='resizebox'&&!options){
       const width=s.slice(body.from,body.to).trim(),arg=argument(s,range.to);
-      if(profile?.xe&&name==='raisebox'&&!arg){
-        const height=argument(s,range.to,'[');
-        const depth=height&&argument(s,height.to+1,'[');
-        const text=height&&argument(s,(depth||height).to+1);
-        if(text)return {type:'raw',from,to:text.to+1,args:[text],profile};
-      }
-      if(profile?.xe&&name==='resizebox'&&width==='!'&&arg&&texDimension(s.slice(arg.from,arg.to).trim())!=null){
-        const text=argument(s,arg.to+1);
-        if(text)return {type:'raw',from,to:text.to+1,args:[text],profile};
-      }
-      if(texDimension(width)!=null&&arg){
-        if(name==='raisebox')return {type:'mark',mark:'raise:'+width,from,to:arg.to+1,bodyFrom:arg.from,bodyTo:arg.to};
+      if(arg){
         const height=s.slice(arg.from,arg.to).trim(),content=argument(s,arg.to+1);
-        if(content&&(height==='!'||texDimension(height)!=null))
-          return {type:'mark',mark:'resize:'+width+':'+height,from,to:content.to+1,bodyFrom:content.from,bodyTo:content.to};
+        if(content&&!(width==='!'&&height==='!')&&[width,height].every(d=>d==='!'||texDimension(d)!=null))
+          return {type:'mark',mark:'resize:'+width+':'+height,starred:optionAt!==end,
+            from,to:content.to+1,bodyFrom:content.from,bodyTo:content.to};
       }
+    }
+    if(profile?.colors&&optionAt===end&&['textcolor','colorbox','fcolorbox'].includes(name)&&
+       (options||name==='fcolorbox'||!namedColors.has(s.slice(body.from,body.to).trim()))){
+      const token=colorText(s,from,profile.colors);
+      if(token)return token;
     }
     if(name==='includegraphics'){
       const path=s.slice(body.from,body.to);
@@ -243,27 +268,26 @@ function command(s,from,end,name,profile){
         if(label&&namedColors.has(color))
           return {type:'mark',mark:(name==='textcolor'?'color:':'background:')+color,from,to:label.to+1,bodyFrom:label.from,bodyTo:label.to};
       }
-      const style=alias??name;
-      const wrapper=profile?.labels?.get(style);
-      if(alias&&wrapper)return {type:'mark',mark:'package',styles:wrapper.style?[wrapper.style]:[],...range};
-      const styles=resetStyle(style);
-      if(styles&&(alias||!profile?.shadowed?.has(name)))return {type:'mark',mark:'font',styles,...range};
-      if(marks.has(style)&&(alias||!profile?.shadowed?.has(name)))
-        return {type:'mark',mark:marks.get(style),...(style==='emph'?{styles:['emphasis']}:{}),...range};
+      const styled=styleToken(name,range,profile);
+      if(styled)return styled;
       if(name==='ensuremath')return {type:'math',display:false,...range};
     }
   }
   // An unknown invocation owns its groups. Never promote commands nested in
   // one of these groups to an independently writable block.
-  let to=body?body.to+1:at;
+  const to=body?body.to+1:at;
   // Known citations can have repeated groups or parenthesized notes.
   // A bracket after their last argument belongs to the following prose.
   const following=s[skipTrivia(s,to)];
-  if((following==='['||following==='(')&&!profile?.shadowed?.has(name)){
+  if(following==='['||following==='('){
     const ref=readReference(s,from);
     if((ref?.kind==='ref'||ref?.kind==='cite')&&ref.end>=to&&s[skipTrivia(s,ref.end)]!=='{')
       return raw(from,ref.end);
   }
+  return opaqueCall(s,from,to);
+}
+
+function opaqueCall(s,from,to){
   while(true){
     const i=skipTrivia(s,to);
     if(s[i]!=='{'&&s[i]!=='[')break;
@@ -329,12 +353,9 @@ function scan(s,start=0,end=s.length,profile){
         const change=/^\{\\([a-zA-Z]+)(?:[ \t\r\n]+|\{\})/.exec(s.slice(from,close));
         const command=change?.[1];
         const mark=switches.get(command)??(sizes.has(command)?'size-command:'+command:null);
-        if(mark&&!profile.parsed?.commands.has(command))
+        if(mark&&!profile.shadowed?.has(command))
           token={type:'mark',mark,from,to:close,bodyFrom:from+change[0].length,bodyTo:close-1};
       }
-      const size=close>0&&/^\{\\fontsize\{(\d+(?:\.\d+)?)pt\}\{\d+(?:\.\d+)?pt\}\\selectfont /.exec(s.slice(from,close));
-      if(size&&+size[1]>=5&&+size[1]<=100)token={type:'mark',mark:'size:'+size[1],
-        from,to:close,bodyFrom:from+size[0].length,bodyTo:close-1};
     }else if(value[0]==='$'||cmd==='('||cmd==='['){
       const span=mathSpan(s,from,value);
       token=span?{type:'math',display:value==='$$'||cmd==='[',from,to:span.end,
@@ -345,6 +366,10 @@ function scan(s,start=0,end=s.length,profile){
     else if(value==='~')token={type:'literal',from,to,text:'\u00a0'};
     else if(/^[ \t\r\n]/.test(value)){
       const blank=/(?:\r\n|\r(?!\n)|\n)[ \t]*(?:\r\n?|\n)/.test(value);
+      // Keep the source boundary before trailing CRLF. The space
+      // terminating a control word contributes no printed glyph.
+      const previous=parent.tokens.at(-1);
+      if(!blank&&previous?.type==='literal'&&/[A-Za-z]/.test(s[from-1]))continue;
       token={type:blank?'blank':'space',from,to};
     }else token={type:'plain',from,to};
     if(token.to>end)token=raw(from,end);
@@ -536,7 +561,32 @@ function spanCell(s,content,profile){
 }
 
 function table(s,env){
-  const {tokens}=env;
+  // These arguments belong to the alignment, not to the first editable
+  // cell. A delimiter and the following text can share one plain token.
+  const tokens=[];
+  let consumed=0;
+  for(let token of env.tokens){
+    if(token.to<=consumed)continue;
+    if(token.from<consumed){
+      if(token.type!=='plain')return;
+      token={...token,from:consumed};
+    }
+    if(token.type==='command'&&!token.option){
+      const rule=['toprule','midrule','bottomrule'].includes(token.name);
+      const rowEnd=token.name==='\\'||token.name==='tabularnewline';
+      const star=rowEnd&&s[token.to-1]!=='*'?skipTrivia(s,token.to):-1;
+      if(rule||s[star]==='*'){
+        const end=rule?token.to:star+1;
+        const option=argument(s,end,'[');
+        consumed=option?option.to+1:end;
+        if(consumed>env.bodyTo)return;
+        token={...token,to:consumed,option,starred:!rule};
+      }
+    }else if(token.type==='group'&&s.slice(token.from,token.to)==='{*}'){
+      token={...token,type:'literal',text:'*'};
+    }
+    tokens.push(token);
+  }
   let index=tokens.findIndex(t=>!trivia(t));
   if((env.name==='tabularx'||env.name==='tabular*')&&tokens[index]?.type==='group'){
     index=tokens.findIndex((t,i)=>i>index&&!trivia(t));
@@ -583,9 +633,12 @@ function table(s,env){
     }else if(!'lcrX'.includes(name))return;
     align.push('lcr'.includes(name)?name:alignment??'l');
     columnRanges.push({from,to:i});
-    paragraphColumns.push('pmbX'.includes(name));
+    paragraphColumns.push((env.profile?.xe?'pmbX':'pX').includes(name));
   }
   if(!align.length)return;
+  const gridBars=columnRanges.every(({from},j)=>
+    s.slice(columnRanges[j-1]?.to??columnFrom,from).trim()==='|')&&
+    s.slice(columnRanges.at(-1).to,columnTo).trim()==='|';
   const rows=[],rowRanges=[],rules=[],dividers=[];
   let cells=[],column=0,start=index+1,cellFrom=spec.to,wordEnd,hasCline=false;
   for(let i=start;i<=tokens.length;i++){
@@ -616,7 +669,7 @@ function table(s,env){
     const cell={from:cellFrom,to,...(spanCell(s,content,env.profile)??stackCell(s,content,env.profile)??content)};
     // The preceding control word is outside the cell's editable runs.
     if(cellFrom===wordEnd)cell.afterControl=true;
-    if(env.profile?.xe&&paragraphColumns[column]&&!cell.columns&&cell.runs.length)cell.paragraphColumn=true;
+    if(paragraphColumns[column]&&!cell.columns&&cell.runs.length)cell.paragraphColumn=true;
     cells.push(cell);
     if(cell.columns)fixedGrid=true;
     column+=cell.columns??1;
@@ -625,8 +678,11 @@ function table(s,env){
       if(column<align.length||token?.name==='cr')fixedGrid=true;
       column=0;
       rows.push(cells);
-      rowRanges.push({from:cells[0].from,to:token?.to??to,bodyFrom:cells[0].from,bodyTo:to});
-      if((token?.name==='tabularnewline'||token?.name==='cr')&&!token.option)wordEnd=token.to;
+      const end=token?.to??to;
+      // Insert subsequent rows after any comment on this row's closing line.
+      const comment=token&&/^[ \t]*%[^\r\n]*/.exec(s.slice(end,env.bodyTo));
+      rowRanges.push({from:cells[0].from,to:end,commentTo:end+(comment?.[0].length??0),bodyFrom:cells[0].from,bodyTo:to});
+      if((token?.name==='tabularnewline'||token?.name==='cr')&&!token.option&&!token.starred)wordEnd=token.to;
       cells=[];
     }
     start=i+1;
@@ -634,7 +690,7 @@ function table(s,env){
   }
   if(!rows.length)return;
   return {type:'table',from:env.from,to:env.to,bodyFrom:spec.to,bodyTo:env.bodyTo,
-    rows,rowRanges,hasCline,columns,columnFrom,columnTo,columnRanges,align,rules,dividers,
+    rows,rowRanges,hasCline,gridBars,columns,columnFrom,columnTo,columnRanges,align,rules,dividers,
     ...(fixedGrid?{fixedGrid:true}:{}),stretch:env.name==='tabularx'};
 }
 
