@@ -27,7 +27,7 @@ Hello office $\frac{x+1}{a}$ end. 中文段落。
 \includegraphics[width=18pt]{stamp.png}
 
 \begin{align*}
-  f &= 1\\
+  \gamma'(t) &= (-r\sin t,r\cos t)\\
   \intertext{Between equations.}
   g &= \frac{a}{b}
 \end{align*}
@@ -38,6 +38,8 @@ Apples & Pears\\
 \end{tabular}
 
 Last paragraph.
+
+Hello office $\frac{x+1}{a}$ end. 中文段落。半径为 $r$ 的圆，若 \(r>0\)，则直径为正。
 \end{document}`;
 const png=await readFile('apps/web/assets/brand/lineae-logo.png');
 const edited=source.replace('Hello','xyHello');
@@ -98,7 +100,7 @@ try{
         current:l.source===parent.saved,reason:document.getElementById('typesetter').title};
     });
     assert.ok(state.xe&&state.pdf&&state.current&&state.phase==='converged'&&state.lines>0,JSON.stringify(state));
-    assert.equal(state.objects.filter(t=>t==='math').length,6,JSON.stringify(state));
+    assert.equal(state.objects.filter(t=>t==='math').length,9,JSON.stringify(state));
     assert.ok(state.objects.includes('image'),JSON.stringify(state));
     assert.deepEqual(errors,[]);
   }

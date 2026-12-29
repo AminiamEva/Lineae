@@ -75,12 +75,21 @@ export function xeProbe(source,doc){
       'H\\number\\ht\\strutbox D\\number\\dp\\strutbox F\\number\\dimexpr1em\\relax W\\number\\linewidth\\space BMC EMC}';
     const blank=block.from===doc.to&&block.to===doc.to;
     const a=(paragraph?'\\leavevmode':'')+mark('A');
-    const b=(blank?blankBox:'')+mark('B');
+    // At a CJK paragraph end TeX would discard the last glue. A whatsit
+    // after that glue would retain it and can push a word to the next line.
+    const trim=paragraph&&!atom&&/[\u3000-\u303f\uff01-\uff65]/.test(source[end-1]);
+    const b=(blank?blankBox:trim?'\\unskip':'')+mark('B');
     const insert=(at,s,first)=>points.set(at,first?s+(points.get(at)??''):(points.get(at)??'')+s);
-    if(start===end)insert(start,a+b,false);
+    // xeCJK looks at the previous horizontal node when math starts. A
+    // special before the opening delimiter can swallow the preceding glue.
+    // Observe inside math but keep the entire invocation as the edit range.
+    const inner=atom?.type==='math'&&atom!==block&&!atom.display&&
+      (source[start]==='$'||source.startsWith('\\(',start));
+    const left=inner?atom.bodyFrom:start,right=inner?atom.bodyTo:end;
+    if(left===right)insert(left,a+b,false);
     else{
-      insert(start,a,false);
-      insert(end,b,atom&&atom!==block);
+      insert(left,a,false);
+      insert(right,b,atom&&atom!==block);
     }
   }
   if(!points.size)return null;

@@ -70,13 +70,15 @@ export async function xePage(api,page){
       if(!face||face.vertical||!(size>0)||!(h>0))return;
       const tf=matrix(s.ctm,s.line);
       const [sx,b,c,sy]=tf;
+      let first=true,adjusted=false;
       for(const g of a[0]){
-        if(typeof g==='number'){s.x-=g*size*h/1000;continue;}
+        if(typeof g==='number'){s.x-=g*size*h/1000;adjusted=true;continue;}
         const [x,y]=Util.applyTransform([s.x,s.rise],tf);
         const width=g.width*size*h*(face.fontMatrix?.[0]??.001);
         const em=-sy*size;
-        ink.push({x,y,width:sx*width,text:g.unicode,font:face.name?.replace(/^[A-Z]{6}\+/,''),em,
+        ink.push({x,y,width:sx*width,text:g.unicode,first,adjusted:!first&&adjusted,font:face.name?.replace(/^[A-Z]{6}\+/,''),em,
           up:em*face.ascent,down:-em*face.descent,invalid:!!(b||c||sx<=0||sy>=0||g.accent||!g.unicode)});
+        first=false;adjusted=false;
         s.x+=width+(s.space+(g.isSpace?s.word:0))*h;
       }
     }else if(k===op.paintImageXObject||k===op.paintInlineImageXObject||k===op.paintJpegXObject){
@@ -101,6 +103,13 @@ export function bindXePage(clean,probe){
     const tolerance=.002+(g.em??0)/1000;
     return !!g.invalid===!!p.invalid&&g.text===p.text&&g.font===p.font&&g.image===p.image&&g.em===p.em&&
       g.width===p.width&&(!g.image||g.up===p.up)&&
-      Math.abs(p.x-g.x)<=tolerance&&Math.abs(p.y-g.y)<=tolerance;
+      Math.abs(p.y-g.y)<=tolerance&&(
+        Math.abs(p.x-g.x)<=tolerance||
+        // A marker splitting [ ... (glyph) -kern (next) ] TJ starts a new
+        // PDF text run. Both the glyph advance and the numeric adjustment
+        // in the original are quantized to thousandths of an em. Only at
+        // that exact split can the clean origin differ by two such units.
+        g.adjusted&&p.first&&Math.abs(p.x-g.x)<=tolerance+g.em/1000&&
+          probe.marks?.some(m=>m.at===i));
   });
 }

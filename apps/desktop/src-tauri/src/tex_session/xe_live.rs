@@ -101,6 +101,10 @@ fn bodies(body: &str) -> Option<(String, String)> {
         clean.push_str(&format!(r"\LineaePara{{c{id}}}{{{text}}}"));
         probe.push_str(&format!(r"\LineaePara{{p{id}}}{{\leavevmode\special{{pdf:content /Lnx{id}A{MARK}"));
         probe.push_str(if blank { r"\hbox{}" } else { text });
+        // Match xeProbe: do not trap terminal CJK glue before the marker.
+        if text.ends_with(|c| matches!(c, '\u{3000}'..='\u{303f}' | '\u{ff01}'..='\u{ff65}')) {
+            probe.push_str(r"\unskip");
+        }
         probe.push_str(&format!(r"\special{{pdf:content /Lnx{id}B{MARK}"));
         probe.push('}');
     }
@@ -215,6 +219,7 @@ mod tests {
         let (clean, probe) = bodies("First paragraph.\n\n第二段。").unwrap();
         assert_eq!(clean, "\\LineaePara{c0}{First paragraph.}\n\\LineaePara{c1}{第二段。}");
         assert!(probe.contains(r"\LineaePara{p0}{\leavevmode\special{pdf:content /Lnx0A"));
+        assert!(probe.contains(r"第二段。\unskip\special{pdf:content /Lnx1B"));
         assert!(probe.contains("\n\\LineaePara{p1}{") && probe.ends_with(" BMC EMC}}"));
         assert_eq!(bodies("").unwrap().0, r"\LineaePara{c0}{\leavevmode\hbox{}}");
         assert_eq!(bodies(""), bodies(EMPTY));

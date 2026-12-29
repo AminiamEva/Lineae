@@ -239,3 +239,30 @@ test('unchanged Xe pages shift every source edge after an earlier insertion, inc
   assert.deepEqual(l.stops.map(p=>p.pos),prev.lines[1].stops.map(p=>p.pos+1));
   assert.equal(l.base,prev.lines[1].base);
 });
+
+test('Xe records inline math after xeCJK has resolved its boundary glue',()=>{
+  for(const math of ['$r$','\\(r\\)']){
+    const source=tex('半径为 '+math+' 的圆。');
+    const inner=math.replace('r','<1A>r<1B>');
+    const marked=xeProbe(source).replace(/\\special\{pdf:content \/Lnx(\d+[AB])[^}]+\}/g,'<$1>');
+    assert.ok(marked.includes('半径为 '+inner+' 的圆。\\unskip<0B>'));
+    const range=xeRanges(source,parse(source,{xe:true}))[1];
+    assert.equal(source.slice(range.start,range.end),math);
+  }
+});
+
+test('Xe checks quantized PDF positioning only at a TJ run split by a marker',()=>{
+  // xdvipdfmx emitted [(...)) -277 (=)] at 10.5 bp in the clean pass.
+  const glyphs=[glyph(')',267.553),{...glyph('=',274.5355),em:10.5,adjusted:true}];
+  const clean=page(glyphs);
+  const check=(attrs,marks=[{at:1}])=>bindXePage(clean,page([glyphs[0],
+    {...glyphs[1],adjusted:false,first:true,x:274.553,...attrs}],marks));
+  assert.ok(check({}));
+  assert.ok(!check({},[{at:0}]));
+  assert.ok(!check({first:false}));
+  assert.ok(!check({y:60.0175}));
+  assert.ok(!check({x:274.56}));
+  assert.ok(!check({text:'+'}));
+  glyphs[1].adjusted=false;
+  assert.ok(!check({}));
+});

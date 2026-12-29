@@ -1903,6 +1903,11 @@ is explicit. There is no JS layout or Draft switch in this mode.
   environments without replacing their wrappers. Nested editable macro
   arguments and footnotes have their own selections. A package can print
   a body twice or omit it, so parsing alone never authorizes a paper hit.
+- In a Chinese paragraph, put inline math next to text and punctuation.
+  Preserve xeCJK interword spacing in the observation pass. Selecting the
+  formula still targets the whole delimited expression. The clean PDF
+  supplies every displayed glyph position, including across a PDF text
+  run split by a source marker.
 - In AMS alignments, a formula edit is confined to its original cell.
   Retain alignment separators, tags, labels and intertext. Merged table
   cells permit text edits and keep their span arguments. Structural grid
