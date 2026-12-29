@@ -1,3 +1,4 @@
+import {pasteCells} from './table-paste.mjs';
 import {encodeSpaces,settleSpaces} from './spaces.mjs';
 import {joinsCjk} from './parse.mjs';
 import {skipTrivia} from '../latex/source-structure.mjs';
@@ -134,6 +135,8 @@ function replaceCells(m,block,part,cells,a,b,insert){
 export function textChange(m,layout,text,marks=[]){
   let [a,b]=bounds(m.selection);
   const s=m.source,{part,block}=inside(m.doc,a);
+  if(block?.type==='table'&&part&&part!==block.caption&&text.includes('\t'))
+    return pasteCells(m,block,part,text);
   let insert=escapeText(text);
   if(a===m.doc.from&&b===m.doc.to&&b>a&&(!part?.runs||b>part.bodyTo)){
     insert=encodeSpaces(insert).replace(/\r\n?|\n/g,m.eol.repeat(2));

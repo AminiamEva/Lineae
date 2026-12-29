@@ -113,7 +113,7 @@ export function tableEdit(source,table,cell,action,eol){
   }
   if(action==='rowAbove'){
     const insert=' '+' & '.repeat(n-1)+' \\\\'+eol;
-    return {edits:[{from:range.from,insert}],at:range.from+1};
+    return {edits:[{from:range.from,insert}],at:range.from};
   }
   if(action==='columnLeft'){
     if(!spec)return;
@@ -125,7 +125,7 @@ export function tableEdit(source,table,cell,action,eol){
     const hasEnd=range.to>range.bodyTo;
     const prefix=(hasEnd?'':' \\\\')+eol;
     const insert=prefix+' & '.repeat(n-1)+' \\\\';
-    return {edits:[{from:range.to,insert}],at:range.to+prefix.length+1};
+    return {edits:[{from:range.to,insert}],at:range.to+prefix.length};
   }
   if(action==='removeRow'&&table.rows.length>1){
     const next=table.rows[i?i-1:i+1][j].bodyFrom;
