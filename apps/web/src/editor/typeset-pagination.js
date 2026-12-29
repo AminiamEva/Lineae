@@ -2029,6 +2029,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   let compositionRevision;
   let idleLayout=null;
   let typingPosition=null,typingTimer,spacingFrame=0;
+  let lastTextInput=-Infinity;
+  const fontQuietMs=140;
+  let fontRefresh=null;
   function finishTyping(){
     if(typingPosition===null)return;
     clearTimeout(typingTimer);
@@ -2044,13 +2047,25 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const view=editor.view;
       if(!composingText&&!view.composing&&typingPosition!==null&&view.hasFocus())view.domObserver.flush();
       spacingFrame=0;
-      if(!composingText&&!view.composing&&typingPosition!==null&&!editor.isDestroyed)paragraphLayout.refreshTypingSpacing(typingPosition);
+      if(composingText||view.composing||typingPosition===null||editor.isDestroyed)return;
+      if(!fontRefresh)return paragraphLayout.refreshTypingSpacing(typingPosition);
+      // Keep TeX breaks and the caret current while typing into a stable page.
+      const position=typingPosition,element=view.nodeDOM(position);
+      if(!element||!plainParagraph(view.state.doc.nodeAt(position)))return finishTyping();
+      paragraphLayout.layout(paragraphPreamble,position);
+      const height=element.getBoundingClientRect().height/layoutScale(page);
+      if(Math.abs(height-fontRefresh.height)>1/64)finishTyping();
     });
     clearTimeout(typingTimer);
-    typingTimer=setTimeout(finishTyping,1000);
+    typingTimer=setTimeout(finishTyping,fontRefresh?fontQuietMs:1000);
   }
   editable.addEventListener('input',event=>{
     const {$from,$to}=editor.state.selection;
+    if(engineProfile.engine==='lualatex'&&event.target===editable){
+      lastTextInput=performance.now();
+      if(fontRefresh&&typingPosition!==null)deferTypingLayout();
+      return;
+    }
     if(engineProfile.engine!=='xelatex'||mode!=='pages'||document.body.classList.contains('native-tex-hybrid')||
         event.target!==editable||!['insertText','insertCompositionText','deleteContentBackward','deleteContentForward'].includes(event.inputType)||
         $from.depth!==1||!$from.sameParent($to)||$from.parent.type.name!=='paragraph')return;
@@ -6335,9 +6350,12 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         fragmented:Boolean(children[index].querySelector('.pagination-line-break,.pagination-line-shift'))}));
     }
     committedProse=Boolean(incremental);
-    // Reuse independent, same-height prose in mixed reports. Lua must have
-    // finished its verification pass before a paragraph can reuse the plan.
-    const luaProse=engineProfile.engine==='lualatex'&&(layoutPass>=2||reuse)&&!lineInitial.loaded&&
+    // Independent text has no asynchronous child boxes to converge. Rebuild
+    // its line breaks and page plan once, then observe the resulting sizes.
+    const fontPass=fontRefresh&&luaFlow&&cacheable&&!lineInitial.loaded&&
+      children.every((el,i)=>el.matches('p')&&plainParagraph(doc.child(i)));
+    fontRefresh=null;
+    const luaProse=engineProfile.engine==='lualatex'&&(layoutPass>=2||reuse||fontPass)&&!lineInitial.loaded&&
       !document.body.classList.contains('native-tex-rich-edit')&&(page.dataset.globalColumns??'1')==='1';
     if(!incremental&&mode==='pages'&&(luaProse||engineProfile.engine==='xelatex'&&plan.pageCount>1)&&
         !document.body.classList.contains('native-tex-hybrid')&&!page.hasAttribute('data-project-folding')&&
@@ -6367,6 +6385,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       trackPageBreaks();
       settleLayout(resized);
     }
+    else if(fontPass)settleLayout();
     else if(!local&&layoutPass>=2){
       if(engineProfile.engine==='lualatex')settled=true;
       else settleLayout();
@@ -6377,7 +6396,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const {from,to}=partition.ranges.find(range=>virtual[range.from].blockIndex<=dirtyIndex&&virtual[range.to-1].blockIndex>=dirtyIndex);
       settleLayout([editable,...children.slice(virtual[from].blockIndex,virtual[to-1].blockIndex+1)]);
     }
-    else if(!reuse&&layoutPass===1)schedule(false,background===true);
+    else if(!reuse&&!fontPass&&layoutPass===1)schedule(false,background===true);
     // shortcut: reuse independent wraps, extend after proving geometry for overlapping wrap bands.
     natural=cacheable&&(!luaFlow||luaProse)&&settled&&!paragraphLayout.hasOverlappingWraps()&&!page.hasAttribute('data-pagination-full')
       ?{doc,children,blocks,rules:baseRules,width:editable.clientWidth}:null;
@@ -6489,7 +6508,22 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     if(idleLayout!==null){window.cancelIdleCallback(idleLayout);idleLayout=null;}
     if (!frame) frame = requestAnimationFrame(layout);
   }
-  function repaginate() {
+  function repaginate(event) {
+    const doc=editor.state.doc;
+    const pending=fontRefresh;
+    fontRefresh=null;
+    if(event?.type==='loadingdone'&&engineProfile.engine==='lualatex'&&mode==='pages'&&
+        (incremental||pending)&&doc.content.content.every(node=>node.type.name==='paragraph'&&plainParagraph(node))){
+      // A second family can finish before the first refresh has committed.
+      const {$head}=editor.state.selection;
+      const measurement=dirty.find(edit=>edit.node===$head.parent)?.measurement??blockMeasurements.get($head.parent);
+      fontRefresh=pending??{height:measurement?.fragmented?null:measurement?.block.height};
+      if(fontRefresh.height!=null&&$head.depth===1&&editor.view.hasFocus()&&
+          performance.now()-lastTextInput<fontQuietMs){
+        typingPosition=$head.before();
+        deferTypingLayout();
+      }
+    }else if(pending)finishTyping();
     layoutEpoch++;
     natural=null;
     singleSheet=null;
