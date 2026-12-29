@@ -33,7 +33,7 @@ export function owners(source,blocks,spans){
 
 function projection(source,block,part=block,opaque){
   const entry={element:part,block,part,text:'',runs:[],hasLabel:block.type==='list'||block.type==='heading'&&!block.starred,
-    customLabel:part.custom,inlineMath:false};
+    customLabel:part.custom,inlineMath:false,texPunctuation:true};
   if(!part.runs){entry.text=null;return entry;}
   for(const run of part.runs){
     if(run.type==='raw'&&/^\\(?:newpage|clearpage|pagebreak|noindent)$/.test(source.slice(run.from,run.to)))continue;
@@ -179,7 +179,7 @@ function prose(paragraph,pages){
       if(segment===object||/^(?:ff[il]?|f[il]|st)$/.test(segment))
         shape=row.glyphs.find(g=>g.left===x&&g.char===segment);
       else shape=null;
-      const count=!atomic&&(/^\s+$/.test(segment)||shape&&segment!==object)?segment.length:1;
+      const count=!atomic&&(/^(?:\s+|``|''|-{2,3})$/.test(segment)||shape&&segment!==object)?segment.length:1;
       const edge=shape&&segment===object?shape.right*w:right;
       for(let n=0;n<count;n++){
         const a=offset+n,b=count===1?at:a+1;

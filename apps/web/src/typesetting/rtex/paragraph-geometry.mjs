@@ -2,6 +2,15 @@
 // belong to the output routine and are deliberately never treated as source IDs.
 const ligatures = new Map([...'\uFB00\uFB01\uFB02\uFB03\uFB04\uFB05\uFB06'].map((c,i) => [c,['ff','fi','fl','ffi','ffl','st','st'][i]]));
 export const glyphText=char=>ligatures.get(char)??char;
+// LuaTeX can turn two typed quote marks into one glyph. Only consume
+// the TeX spelling at this exact offset, never normalize source offsets
+// or replace a matching literal Unicode character.
+const texPunctuation=new Map([['‘','`'],['’',"'"],['“','``'],['”',"''"],['–','--'],['—','---']]);
+function authoredGlyph(entry,char,text,offset){
+  if(!entry.texPunctuation||text.startsWith(char,offset))return char;
+  const spelling=texPunctuation.get(char);
+  return spelling&&text.startsWith(spelling,offset)?spelling:char;
+}
 const space = c => Boolean(c && /\s/u.test(c));
 const segmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
 
@@ -105,8 +114,9 @@ function caretStops(rows,entry) {
   for(let i=skip;i<glyphs.length;i++) {
     const {g,row}=glyphs[i];
     while(space(text[offset])) offset++;
-    let consumed=g.char.length,end=g;
-    if (!g.char || !text.startsWith(g.char,offset)) {
+    const spelling=authoredGlyph(entry,g.char,text,offset);
+    let consumed=spelling.length,end=g;
+    if (!spelling || !text.startsWith(spelling,offset)) {
       if (g.char==='-' && glyphs[i+1]?.row!==row && offset>0) continue;
       const authored=segments?.containing(offset);
       if(!g.char || authored?.index!==offset)return null;
@@ -182,7 +192,9 @@ function matchListParagraph(entry,rows,next,limit){
       const row=index===next?start:rows[index];
       if(index!==next&&!row.glyphs.length)break;
       if(index!==next)owned.push(row);
-      let ink=row.glyphs.map(g=>g.char).join('').replace(/\s/gu,'').normalize('NFD');
+      let ink='';
+      for(const g of row.glyphs)
+        ink+=authoredGlyph(entry,g.char,body,offset+ink.length).replace(/\s/gu,'').normalize('NFD');
       if(!body.startsWith(ink,offset) && ink.endsWith('-'))ink=ink.slice(0,-1);
       if(!body.startsWith(ink,offset))break;
       offset+=ink.length;
