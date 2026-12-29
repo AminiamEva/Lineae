@@ -1,4 +1,4 @@
-const {openXeReference,createXeReferenceServer}=require('./xe-reference-page.cjs');
+const {openEngineReference,openXeReference,createXeReferenceServer}=require('./xe-reference-page.cjs');
 const { revealToolbar } = require('./workspace-ui-helpers.cjs');
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
@@ -9,6 +9,74 @@ const paragraph = index => `Paragraph ${String(index + 1).padStart(3, '0')}. The
 const paragraphs = Array.from({ length: 48 }, (_, index) => paragraph(index)).join('\n\n');
 const main = `\\documentclass[a4paper]{article}\\usepackage[margin=2.2cm]{geometry}\\usepackage{indentfirst}\n\\begin{document}\n\\section{Stable layout}\n\n${paragraphs}\n\n\\input{child}\n\nAfter the child.\n\\end{document}\n`;
 const child = `\\section{Child section}\n\n${paragraphs.slice(0, 900)}\n`;
+
+async function fontLayout(browser,url,delayed) {
+  const page = await browser.newPage({viewport:{width:1440,height:950},locale:'en-US'});
+  const errors = [];
+  page.on('pageerror',error=>errors.push(error.message));
+  let release,held=false;
+  const gate=new Promise(resolve=>{release=resolve;});
+  if(delayed)await page.route(/\/FandolSong-Regular\.woff2(?:\?|$)/i,async route=>{
+    held=true;
+    await gate;
+    await route.continue();
+  });
+  await openEngineReference(page,url,'lualatex');
+  const prefix='实验记录：本段用于检验字体加载前后编辑器的光标与排版是否稳定。每次测量使用同样的文字和输入速度。';
+  const filler='这段文字记录两栏版式、目录以及公式引用的基础数据。研究者应核对每页的文字顺序、行高与页面边界。测量时逐步记录每个输入事件并验证原始文稿。'.repeat(3);
+  const source='\\documentclass[a4paper]{article}\n\\ifdefined\\directlua\\PassOptionsToPackage{fontset=fandol}{ctex}\\fi\n\\usepackage[UTF8]{ctex}\n\\begin{document}\n'+[prefix,...Array(27).fill(filler)].join('\n\n')+'\n\\end{document}\n';
+  await page.locator('#file').setInputFiles({name:'font-probe.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
+  const el=page.locator('.document-page .ProseMirror').first();
+  const p=el.locator(':scope > p').first();
+  await p.waitFor({state:'attached'});
+  await page.waitForFunction(()=>document.querySelector('.document-page .ProseMirror')?.textContent.includes('实验记录'));
+  await p.click({position:{x:50,y:5}});
+  await el.evaluate(el=>{
+    const view=el.editor.view,{doc,selection}=view.state;
+    view.dispatch(view.state.tr.setSelection(selection.constructor.create(doc,doc.firstChild.nodeSize-1)));
+  });
+  if(!delayed)await page.evaluate(()=>document.fonts.ready);
+  await page.evaluate(()=>{
+    window.trace={loaded:false,full:0,local:0};
+    document.fonts.addEventListener('loadingdone',event=>{
+      if(event.fontfaces.some(face=>face.family==='FandolSong'&&face.status==='loaded'))trace.loaded=true;
+    });
+    window.addEventListener('lineae-layout',event=>{
+      if(event.detail?.scope==='paragraph')trace.local++;
+      else if(trace.loaded)trace.full++;
+    });
+  });
+  await page.keyboard.type('abcdefgh',{delay:32});
+  await page.waitForFunction(()=>trace.local>0);
+  if(delayed)assert.ok(held);
+  release();
+  await page.keyboard.type('ijklmnopqrstuvwx',{delay:32});
+  if(delayed)await page.waitForFunction(()=>trace.loaded&&trace.full>0);
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  const count=await page.evaluate(()=>trace.local);
+  await page.keyboard.type('y');
+  await page.waitForFunction(count=>trace.local>count,count);
+  const result=await el.evaluate(el=>{
+    const view=el.editor.view,{doc,selection}=view.state;
+    const box=el.getBoundingClientRect();
+    const point=r=>[r.left-box.left,r.top-box.top];
+    const paragraphs=[...el.children].map(p=>{
+      const breaks=[...p.querySelectorAll('.tex-paragraph-break,.pagination-line-break')];
+      return [point(p.getBoundingClientRect()),breaks.map(b=>[view.posAtDOM(b,0),point(b.getBoundingClientRect())])];
+    });
+    return {text:doc.textContent,caret:point(view.coordsAtPos(selection.head)),paragraphs,
+      pos:selection.head,focus:document.activeElement===el,full:trace.full,
+      sheets:document.querySelectorAll('.document-sheet').length};
+  });
+  assert.deepEqual(errors,[]);
+  assert.equal(result.text,[prefix+'abcdefghijklmnopqrstuvwxy',...Array(27).fill(filler)].join(''));
+  assert.equal(result.pos,prefix.length+26);
+  assert.ok(result.focus);
+  assert.ok(result.sheets>1&&result.paragraphs.some(([,breaks])=>breaks.length>0));
+  assert.equal(result.full,delayed?1:0,'One full layout for the loaded font, then paragraph updates');
+  await page.close();
+  return {caret:result.caret,paragraphs:result.paragraphs,sheets:result.sheets};
+}
 
 (async () => {
   await new Promise(done => server.listen(0, '127.0.0.1', done));
@@ -200,6 +268,10 @@ const child = `\\section{Child section}\n\n${paragraphs.slice(0, 900)}\n`;
     assert.equal(await slots.count(),longCount);
     assert.equal(textFits,true,'Automatically wrapped text stays within the compact pages');
     await standalone.close();
+
+    const url='http://127.0.0.1:'+server.address().port;
+    const warm=await fontLayout(browser,url,false);
+    assert.deepEqual(await fontLayout(browser,url,true),warm,'Late fonts preserve breaks, pages and caret');
 
     assert.deepEqual(errors, []);
     console.log('PASS pagination stability and page breaks');
