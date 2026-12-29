@@ -1,5 +1,6 @@
+import {colorContext,colorHex,inlineColorCommand,texColor} from '../latex/colors.mjs';
 import {declarationStep} from '../latex/inline.mjs';
-import {skipTrivia} from '../latex/source-structure.mjs';
+import {skipTrivia,staticCommands} from '../latex/source-structure.mjs';
 import {packageCommands} from '../latex/package-commands.mjs';
 import {extensionArguments} from '../latex/package-extension.mjs';
 import {commandArguments} from '../latex/command-signature.mjs';
@@ -34,8 +35,28 @@ export function textProfile(parsed,preamble){
       }
     }
   }
-  const ulForEm=loaded.some(p=>p.name==='ulem')&&inlinePackageConfiguration(preamble).ulem.ulForEm;
-  return {shadowed,labels,ulForEm,sizes:namedFontSizes(preamble)};
+  let ulForEm=false;
+  if(loaded.some(p=>p.name==='ulem')){
+    ulForEm=inlinePackageConfiguration(preamble).ulem.ulForEm;
+    if(/\\(?:normalem|ULforem)\b/.test(preamble))for(const {value,topLevel} of staticCommands(preamble)){
+      if(topLevel&&(value==='\\normalem'||value==='\\ULforem')&&!shadowed.has(value.slice(1)))
+        ulForEm=value==='\\ULforem';
+    }
+  }
+  return {shadowed,labels,ulForEm,colors:colorContext(preamble,packages),sizes:namedFontSizes(preamble)};
+}
+
+export function colorText(s,from,colors){
+  const call=inlineColorCommand(s.slice(from));
+  if(!call?.body)return;
+  const {command,frame,model,fillModel,spec}=call;
+  if(frame!=null&&!texColor(frame,colors,model))return;
+  const value=colorHex(texColor(spec,colors,fillModel??model));
+  if(!value)return;
+  const mark=(command==='textcolor'?'color:':'background:')+value;
+  const to=from+call.end;
+  return {type:'mark',from,to,bodyFrom:from+call.prefix.length,bodyTo:to-1,
+    ...(frame==null?{mark}:{mark:'box',styles:['box',mark]})};
 }
 
 export function packageText(s,from,label){

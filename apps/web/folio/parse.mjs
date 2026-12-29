@@ -1,6 +1,6 @@
 import {referenceAt as readReference} from '../latex/reference-commands.mjs';
 import {packageDeclarations,readOptionList} from '../latex/packages.mjs';
-import {fontGroup,fragmentSizes,namedColors,packageText,resetStyle,runStyles} from './package-text.mjs';
+import {colorText,fontGroup,fragmentSizes,namedColors,packageText,resetStyle,runStyles} from './package-text.mjs';
 import {isCjk,isFullWidthPunctuation} from '../src/typesetting/cjk-characters.mjs';
 import {declarations} from './declarations.mjs';
 import {proseStart,textArguments,candidateProse} from './prose-signatures.mjs';
@@ -13,13 +13,13 @@ import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 // All boundaries are half-open UTF-16 offsets into the original string. No
 // token carries a regenerated spelling, even when its visible label differs.
 const headings=new Map([['section',1],['subsection',2],['subsubsection',3],['chapter',0],['paragraph',4]]);
-const marks=new Map([['textbf','bold'],['textit','italic'],['emph','italic'],['underline','underline'],
+const marks=new Map([['textbf','bold'],['textit','italic'],['underline','underline'],
   ['textsuperscript','superscript'],['textsubscript','subscript'],['textrm','roman'],['sout','strike'],['textsc','smallcaps'],['textsf','sans'],['texttt','mono'],['fbox','box'],['textsl','italic']]);
 export {namedColors};
 const literal=new Map(Object.entries({
   ...textCommands,
   '%':'%','#':'#','$':'$','&':'&','_':'_','{':'{','}':'}',' ':' ',space:' ',
-  lbrack:'[',textbackslash:'\\',textasciitilde:'~',textasciicircum:'^',textbar:'|',
+  lbrack:'[',rbrack:']',textbackslash:'\\',textasciitilde:'~',textasciicircum:'^',textbar:'|',
   textless:'<',textgreater:'>',ldots:'…',TeX:'TeX',LaTeX:'LaTeX',quad:' ',qquad:' ',newline:'\n',
 }));
 const directives=new Set(['noindent','indent','smallskip','medskip','bigskip','newpage','clearpage']);
@@ -58,7 +58,26 @@ export function imageWidth(options){
   return readOptionList(options).findLast(o=>o.key==='width'&&o.value!=null);
 }
 
+function styleToken(name,range,profile,wrapper){
+  if(wrapper)return {type:'mark',mark:'package',styles:wrapper.style?[wrapper.style]:[],...range};
+  const styles=resetStyle(name);
+  if(styles)return {type:'mark',mark:'font',styles,...range};
+  if(name==='emph')return profile?.ulForEm?{type:'mark',mark:'underline',...range}:
+    {type:'mark',mark:'italic',styles:['emphasis'],...range};
+  if(marks.has(name))return {type:'mark',mark:marks.get(name),...range};
+}
+
 function command(s,from,end,name,profile){
+  if(profile?.shadowed?.has(name)){
+    const alias=profile.styles.get(name);
+    if(alias){
+      const body=argument(s,end);
+      if(body)return styleToken(alias,{from,to:body.to+1,bodyFrom:body.from,bodyTo:body.to},profile,profile.labels.get(alias));
+    }
+    const call=profile.xe&&textArguments(s,from,name,profile);
+    if(call)return {type:'raw',from,...call,profile};
+    return opaqueCall(s,from,s[end]==='*'?end+1:end);
+  }
   if(profile?.xe){
     if(!profile.parsed?.commands.has(name)){
       if(switches.has(name)||sizes.has(name)||['raggedright','raggedleft','normalfont','mdseries','upshape'].includes(name))
@@ -74,15 +93,15 @@ function command(s,from,end,name,profile){
       const to=end+/^[ \t]*/.exec(s.slice(end))[0].length;
       if(!/[\r\n]/.test(s[to]??''))return {type:'raw',from,to,nullary:true};
     }
-    if(profile.parsed?.commands.has(name)&&!profile.styles.has(name)){
-      const call=textArguments(s,from,name,profile);
-      if(call)return {type:'raw',from,...call,profile};
-    }
   }
   if(name==='verb'){
     const i=s[end]==='*'?end+1:end;
-    const stop=s.indexOf(s[i],i+1);
-    return raw(from,stop>i&&!/[\n\r]/.test(s.slice(i,stop))?stop+1:s.length);
+    let stop=i;
+    while(stop<s.length&&!/[\r\n]/.test(s[stop])){
+      if(stop>i&&s[stop]===s[i])return raw(from,stop+1);
+      stop++;
+    }
+    return raw(from,stop);
   }
   if(['lstinline','mintinline','mint'].includes(name)){
     const listing=inlineListingAt(s,from);
@@ -107,8 +126,9 @@ function command(s,from,end,name,profile){
   if(name==='strut'&&s.startsWith('{}',end))return {type:'strut',from,to:end+2};
   if(directives.has(name))return {type:'prefix',name,from,to:s.startsWith('{}',end)?end+2:end};
   if(['par','hrule','centering','item','hline','toprule','bottomrule','midrule','\\','tabularnewline'].includes(name)){
-    const option=['item','\\','tabularnewline'].includes(name)?argument(s,end,'['):null;
-    return {type:'command',name,from,to:option?option.to+1:end,option};
+    const at=name==='\\'&&s[end]==='*'?end+1:end;
+    const option=['item','\\','tabularnewline'].includes(name)?argument(s,at,'['):null;
+    return {type:'command',name,from,to:option?option.to+1:at,option};
   }
   const label=profile?.labels?.get(name);
   if(label){
@@ -118,6 +138,16 @@ function command(s,from,end,name,profile){
   const optionAt=s[end]==='*'?end+1:end;
   const options=argument(s,optionAt,'[');
   const at=options?options.to+1:optionAt;
+  if(optionAt===end&&options&&(name==='makebox'||name==='framebox')){
+    const width=s.slice(options.from,options.to).trim();
+    const position=argument(s,at,'[');
+    const text=argument(s,position?position.to+1:at);
+    if(text&&texDimension(width)!=null&&(!position||/^[lcrs]$/.test(s.slice(position.from,position.to).trim()))){
+      const mark='width:'+width;
+      return {type:'mark',mark,from,to:text.to+1,bodyFrom:text.from,bodyTo:text.to,
+        ...(name==='framebox'?{styles:[mark,'box']}:{})};
+    }
+  }
   const body=argument(s,at);
   if(body){
     if(profile?.xe&&!profile.parsed?.commands.has(name)&&
@@ -131,18 +161,25 @@ function command(s,from,end,name,profile){
         ?{type:'literal',from,to:range.to,text:' ',glue:amount}
         :{type:'prefix',name,from,to:range.to};
     }
-    if(name==='makebox'&&options&&optionAt===end){
-      const width=s.slice(options.from,options.to).trim();
-      if(texDimension(width)!=null)return {type:'mark',mark:'width:'+width,...range};
+    if(name==='raisebox'&&!options&&optionAt===end){
+      const shift=s.slice(body.from,body.to).trim();
+      const height=argument(s,range.to,'['),depth=height&&argument(s,height.to+1,'[');
+      const content=argument(s,(depth??height??body).to+1);
+      if(content&&texDimension(shift)!=null&&[height,depth].every(d=>!d||texDimension(s.slice(d.from,d.to))!=null))
+        return {type:'mark',mark:'raise:'+shift,from,to:content.to+1,bodyFrom:content.from,bodyTo:content.to};
     }
-    if(!options&&optionAt===end&&(name==='raisebox'||name==='resizebox')){
+    if(name==='resizebox'&&!options){
       const width=s.slice(body.from,body.to).trim(),arg=argument(s,range.to);
-      if(texDimension(width)!=null&&arg){
-        if(name==='raisebox')return {type:'mark',mark:'raise:'+width,from,to:arg.to+1,bodyFrom:arg.from,bodyTo:arg.to};
+      if(arg){
         const height=s.slice(arg.from,arg.to).trim(),content=argument(s,arg.to+1);
-        if(content&&(height==='!'||texDimension(height)!=null))
+        if(content&&!(width==='!'&&height==='!')&&[width,height].every(d=>d==='!'||texDimension(d)!=null))
           return {type:'mark',mark:'resize:'+width+':'+height,from,to:content.to+1,bodyFrom:content.from,bodyTo:content.to};
       }
+    }
+    if(profile?.colors&&optionAt===end&&['textcolor','colorbox','fcolorbox'].includes(name)&&
+       (options||name==='fcolorbox'||!namedColors.has(s.slice(body.from,body.to).trim()))){
+      const token=colorText(s,from,profile.colors);
+      if(token)return token;
     }
     if(name==='includegraphics'){
       const path=s.slice(body.from,body.to);
@@ -175,31 +212,26 @@ function command(s,from,end,name,profile){
         if(label&&namedColors.has(color))
           return {type:'mark',mark:(name==='textcolor'?'color:':'background:')+color,from,to:label.to+1,bodyFrom:label.from,bodyTo:label.to};
       }
-      const alias=profile?.styles?.get(name);
-      const style=alias??name;
-      const wrapper=profile?.labels?.get(style);
-      if(alias&&wrapper)return {type:'mark',mark:'package',styles:wrapper.style?[wrapper.style]:[],...range};
-      const styles=resetStyle(style);
-      if(styles&&(alias||!profile?.shadowed?.has(name)))return {type:'mark',mark:'font',styles,...range};
-      if(marks.has(style)&&(alias||!profile?.shadowed?.has(name))){
-        if(style==='emph')return profile?.ulForEm?{type:'mark',mark:'underline',...range}:
-          {type:'mark',mark:'italic',styles:['emphasis'],...range};
-        return {type:'mark',mark:marks.get(style),...range};
-      }
+      const styled=styleToken(name,range,profile);
+      if(styled)return styled;
       if(name==='ensuremath')return {type:'math',display:false,...range};
     }
   }
   // An unknown invocation owns its groups. Never promote commands nested in
   // one of these groups to an independently writable block.
-  let to=body?body.to+1:at;
+  const to=body?body.to+1:at;
   // Known citations can have repeated groups or parenthesized notes.
   // A bracket after their last argument belongs to the following prose.
   const following=s[skipTrivia(s,to)];
-  if((following==='['||following==='(')&&!profile?.shadowed?.has(name)){
+  if(following==='['||following==='('){
     const ref=readReference(s,from);
     if((ref?.kind==='ref'||ref?.kind==='cite')&&ref.end>=to&&s[skipTrivia(s,ref.end)]!=='{')
       return raw(from,ref.end);
   }
+  return opaqueCall(s,from,to);
+}
+
+function opaqueCall(s,from,to){
   while(true){
     const i=skipTrivia(s,to);
     if(s[i]!=='{'&&s[i]!=='[')break;
@@ -259,7 +291,7 @@ function scan(s,start=0,end=s.length,profile){
         const change=/^\{\\([a-zA-Z]+)(?:[ \t\r\n]+|\{\})/.exec(s.slice(from,close));
         const command=change?.[1];
         const mark=switches.get(command)??(sizes.has(command)?'size-command:'+command:null);
-        if(mark&&!profile.parsed?.commands.has(command))
+        if(mark&&!profile.shadowed?.has(command))
           token={type:'mark',mark,from,to:close,bodyFrom:from+change[0].length,bodyTo:close-1};
       }
     }else if(value[0]==='$'||cmd==='('||cmd==='['){
@@ -272,6 +304,10 @@ function scan(s,start=0,end=s.length,profile){
     else if(value==='~')token={type:'literal',from,to,text:'\u00a0'};
     else if(/^[ \t\r\n]/.test(value)){
       const blank=/(?:\r\n|\r(?!\n)|\n)[ \t]*(?:\r\n?|\n)/.test(value);
+      // Keep the source boundary before trailing CRLF. The space
+      // terminating a control word contributes no printed glyph.
+      const previous=parent.tokens.at(-1);
+      if(!blank&&previous?.type==='literal'&&/[A-Za-z]/.test(s[from-1]))continue;
       token={type:blank?'blank':'space',from,to};
     }else token={type:'plain',from,to};
     if(token.to>end)token=raw(from,end);

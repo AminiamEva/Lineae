@@ -32,6 +32,7 @@ const fonts=[
   ['select current font','{\\bfseries\\selectfont India}','India',['bold']],
   ['old font resets series','{\\bfseries\\it Juliet}','Juliet',['italic']],
   ['normalem and alias','\\textit{Outer \\stress{Tango}}','Tango',[],'\\usepackage[normalem]{ulem}\\newcommand{\\stress}[1]{\\emph{#1}}'],
+  ['explicit ulem switch','\\emph{Original}','Original',['italic'],'\\usepackage{ulem}\\normalem % \\ULforem'],
   ['ulem emphasis','\\emph{Uniform}','Uniform',['underline'],'\\usepackage{ulem}'],
 ];
 for(const [name,body,word,marks,setup='\\usepackage{xcolor}'] of fonts)test(name,()=>{
@@ -46,8 +47,8 @@ test('rtex maps the glyphs of composed declarations back to their actual source 
   {skip:!process.env.LINEAE_RTEX_PATH,timeout:60000},async()=>{
     const {nativeRows}=await import('../apps/web/folio/native-rows.mjs');
     const {startRtex}=await import('../scripts/folio-rtex-host.mjs');
-    const sample=fonts.filter(row=>!row[4]);
-    const source=file(sample.map(([,body])=>'Left '+body+' right.').join('\r\n\r\n'),'\\usepackage{xcolor}');
+    const sample=[...fonts.filter(row=>!row[4]),...boxes];
+    const source=file(sample.map(([,body])=>'Left '+body+' right.').join('\r\n\r\n'),setup);
     const host=await startRtex({source});
     try{
       const rows=nativeRows(await host.update(source));
@@ -59,3 +60,91 @@ test('rtex maps the glyphs of composed declarations back to their actual source 
       assert.deepEqual(missing,[]);
     }finally{await host.close();}
   });
+
+const paint=p=>p.runs.map(r=>r.text??'#').join('');
+test('unfinished verbatim is confined to its physical line, even with a later delimiter',()=>{
+  for(const end of ['\n','\r','\r\n'])for(const xe of [false,true]){
+    const source=file('Before \\verb*|oops'+end+end+'Survivor | later');
+    const [first]=parse(source,{xe}).blocks;
+    assert.equal(source.slice(first.runs.at(-1).from,first.runs.at(-1).to),'\\verb*|oops');
+    check(source,'Survivor',[],{xe});
+  }
+});
+test('control words consume their delimiter, control symbols and empty groups preserve space',()=>{
+  for(const xe of [false,true]){
+    const s=file('A\\TeX   Next\\space\r\n  Then\\TeX{} end\\% last');
+    assert.equal(paint(parse(s,{xe}).blocks[0]),'ATeXNext ThenTeX end% last');
+    assert.equal(parse('A\\TeX\r\n\r\nB',{xe}).blocks.length,2);
+    check(s,'Next',[],{xe});
+  }
+});
+test('starred hard break owns its length and no printed asterisk',()=>{
+  for(const br of ['\\\\*','\\\\*[4pt]','\\\\* %keep\r\n [2pt]'])for(const xe of [false,true]){
+    const s=file('Left'+br+'Below');
+    const [p]=parse(s,{xe}).blocks;
+    assert.equal(paint(p),'Left\nBelow');
+    assert.equal(s.slice(p.runs[1].from,p.runs[1].to),br);
+    check(s,'Below',[],{xe});
+  }
+});
+test('closing bracket has the same source and printed boundary contract as opening bracket',()=>{
+  const s=file('Left \\lbrack{}Inside\\rbrack{} right.');
+  for(const xe of [false,true]){
+    const [p]=parse(s,{xe}).blocks;
+    assert.equal(paint(p),'Left [Inside] right.');
+    assert.equal(s.slice(...p.runs.find(r=>r.text===']').offsets),'\\rbrack{}');
+    check(s,'Inside',[],{xe});
+  }
+});
+test('overridden builtins never fall through to their original printed signatures',()=>{
+  for(const [macro,call] of [
+    ['\\renewcommand{\\textcolor}[2]{#2#2}','\\textcolor{red}{Hidden}'],
+    ['\\renewcommand{\\LaTeX}[1]{#1#1}','\\LaTeX{Hidden}'],
+    ['\\let\\href\\other','\\href{dest}{Hidden}'],
+    ['\\renewcommand{\\section}[1]{#1#1}','\\section{Hidden}'],
+  ])for(const xe of [false,true]){
+    const s=file('Left '+call+' Right',macro);
+    const [p]=parse(s,{xe}).blocks;
+    assert.equal(paint(p),'Left # Right',call);
+    assert.ok(p.runs.find(r=>r.type==='raw'&&r.shadowed&&!r.arguments));
+    check(s,'Right',[],{xe});
+  }
+});
+
+const boxes=[
+  ['horizontal box position','\\makebox[5em][l]{Aligned}','Aligned',['width:5em']],
+  ['frame and alignment','\\framebox[5em][r]{Frame}','Frame',['width:5em','box']],
+  ['raisebox optional height and depth','\\raisebox{1pt}[2ex][1ex]{Raised}','Raised',['raise:1pt']],
+  ['resizebox total height','\\resizebox*{4em}{!}{Taller}','Taller',['resize:4em:!']],
+  ['resizebox proportional width','\\resizebox{!}{2ex}{Higher}','Higher',['resize:!:2ex']],
+  ['independent frame and fill models','\\fcolorbox[rgb]{1,0,0}[gray]{.5}{Border}','Border',['box','background:#808080']],
+  ['numeric foreground','\\textcolor[RGB]{0,0,255}{Azure}','Azure',['color:#0000ff']],
+  ['xcolor tint','\\textcolor{red!50}{Rose}','Rose',['color:#ff8080']],
+];
+const setup='\\usepackage{xcolor,graphicx}';
+for(const [name,body,word,marks] of boxes)test(name,()=>{
+  for(const xe of [false,true]){
+    const s=file('Left '+body+' right.',setup);
+    assert.equal(paint(parse(s,{xe}).blocks[0]),'Left '+word+' right.');
+    check(s,word,marks,{xe});
+    const nested=body.replace('{'+word+'}','% keep\r\n {\\textbf{'+word+'}}');
+    check('Left '+nested+' right.',word,[...marks,'bold'],{xe,inherited:projectProfile(s,xe)});
+  }
+});
+
+test('a proven one-argument alias wins even when the old builtin took zero or two arguments',()=>{
+  for(const name of ['LaTeX','textcolor','section'])for(const xe of [false,true]){
+    const s=file('Left \\'+name+'{Target} Right','\\renewcommand{\\'+name+'}[1]{\\textbf{#1}}');
+    check(s,'Target',['bold'],{xe});
+  }
+});
+
+test('dynamic dimensions, missing slots and unknown models stay protected',()=>{
+  for(const call of ['\\raisebox{1pt}[\\height]{Unknown}','\\resizebox{!}{!}{Unknown}',
+    '\\framebox[5em][?]{Unknown}','\\makebox[\\computed][r]{Unknown}',
+    '\\textcolor[abc]{0,0,1}{Unknown}','\\fcolorbox{blue}{undefined}{Unknown}']){
+    const s=file('Left '+call+' Right',setup);
+    assert.equal(paint(parse(s).blocks[0]),'Left # Right');
+    check(s,'Right',[],{});
+  }
+});
