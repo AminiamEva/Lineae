@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {textChange} from '../apps/web/folio/operations.mjs';
-import {captionField,tableBorders,columnsEdit,columnBreak} from '../apps/web/folio/ribbon-edits.mjs';
+import {captionField,tableBorders,columnsEdit,columnBreak,theoremEdit} from '../apps/web/folio/ribbon-edits.mjs';
 import {test} from 'node:test';
 import {folioControl} from '../apps/web/src/ui/folio-ribbon.mjs';
 import {proseCommandEdit} from '../apps/web/folio/commands.mjs';
@@ -143,4 +143,30 @@ test('layout controls send only primitive options and guard a pending section',(
   assert.ok(get(refs.breakColumn).disabled);
   assert.equal(get(refs.breakColumn,{inColumns:true}).disabled,false);
   assert.ok(get(refs.insertColumnsButton,{columnsReady:false}).disabled);
+});
+
+test('theorem commands preserve the original paragraph and declaration owner',()=>{
+  const source='\\documentclass{article}\r\n\\begin{document}\r\nClaim $x$.\r\n\\end{document}';
+  for(const kind of ['theorem','proof','definition','lemma']){
+    const m=new Manuscript(source);
+    const selection=m.selection=caret(source.indexOf('Claim')+1);
+    const op=theoremEdit(m,kind);
+    m.apply(op.edits,op.next);
+    assert.ok(m.source.includes('\\begin{'+kind+'}\r\nClaim $x$.\r\n\\end{'+kind+'}'));
+    assert.equal(m.source[m.selection.head],'l');
+    assert.ok(m.source.includes(kind==='proof'?'\\usepackage{amsthm}':'\\newtheorem{'+kind+'}'));
+    m.history();
+    assert.equal(m.source,source);
+    assert.deepEqual(m.selection,selection);
+  }
+  for(const def of ['\\newenvironment{theorem}{}{}','\\newcommand{\\theorem}{Title}']){
+    const m=new Manuscript(source.replace('\\begin{document}',def+'\r\n\\begin{document}'));
+    m.selection=caret(m.source.indexOf('Claim'));
+    assert.equal(theoremEdit(m,'theorem'),undefined);
+  }
+  const m=new Manuscript(source.replace('\\begin{document}','\\newtheorem{theorem}{Claim}\r\n\\begin{document}'));
+  m.selection=caret(m.source.indexOf('Claim $'));
+  const op=theoremEdit(m,'theorem');
+  m.apply(op.edits,op.next);
+  assert.equal(m.source.match(/\\newtheorem/g).length,1);
 });

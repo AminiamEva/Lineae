@@ -3,7 +3,9 @@ import {patch} from './operations.mjs';
 import {parseMulticolumn,columnHeaderEdits} from '../latex/multicols.mjs';
 import {inside,bounds,escapeText} from './model.mjs';
 import {encodeSpaces} from './spaces.mjs';
-import {packageDeclarations} from '../latex/packages.mjs';
+import {classMatch} from '../latex/columns.mjs';
+import {parseEnvironmentDefinitions} from '../latex/environment-definitions.mjs';
+import {resolveTheoremDeclarations,packageDeclarations} from '../latex/packages.mjs';
 import {documentOpening} from '../latex/source-structure.mjs';
 
 // Every edit lies outside the selected content. A trailing insertion at the
@@ -185,4 +187,29 @@ export function columnBreak(m){
   const left=head===part.bodyFrom?empty:'',right=head===part.bodyTo?empty:'';
   const lead=left+gap+'\\columnbreak'+gap;
   return patch(head,part.emptyTo??head,lead+right,head+lead.length);
+}
+
+export const theoremKinds=['theorem','proof','definition','lemma'];
+
+export function theoremEdit(m,kind){
+  if(!theoremKinds.includes(kind)||!m.doc.from||m.doc.inherited)return;
+  const blocks=selectedBlocks(m),first=blocks[0],last=blocks.at(-1);
+  if(!first||blocks.some(p=>p.type!=='paragraph'||p.wrapper||p.emptyTo||!p.runs.length))return;
+  // A leading bracket would be consumed as the environment's optional title.
+  if(m.source[first.from]==='['||m.source[first.from]==='{')return;
+  const preamble=m.source.slice(0,m.doc.from),at=documentOpening(preamble);
+  const cls=classMatch(preamble)?.name.trim();
+  if(at<0||!['article','report','book','ctexart','ctexrep','ctexbook','amsart','amsbook','amsproc'].includes(cls))return;
+  const {commands,definitions}=parseEnvironmentDefinitions(preamble);
+  if(definitions.has(kind)||commands.has(kind)||commands.has('end'+kind))return;
+  const open='\\begin{'+kind+'}',nl=m.eol;
+  const edits=[{from:first.from,insert:open+nl},{from:last.to,insert:nl+'\\end{'+kind+'}',trailing:true}];
+  if(kind==='proof'){
+    const packages=packageDeclarations(preamble);
+    if(packages.some(p=>p.name==='ntheorem'||p.name==='theorem'))return;
+    return around(m,edits,cls.startsWith('ams')?null:'amsthm');
+  }
+  const declarations=resolveTheoremDeclarations(preamble,open);
+  if(declarations.length)edits.unshift({from:at,insert:declarations.join(nl)+nl});
+  return around(m,edits);
 }

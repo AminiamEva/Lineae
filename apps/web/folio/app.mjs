@@ -16,7 +16,7 @@ import {chineseSupport,offerChineseSupport} from './chinese.mjs';
 import {addImage,openFiles,saveFiles} from './files.mjs';
 import {pageSettings} from './settings.mjs';
 import {pageControls,pageEdit} from './ribbon-page.mjs';
-import {tableAppearance,columnsEdit,columnBreak} from './ribbon-edits.mjs';
+import {tableAppearance,columnsEdit,columnBreak,theoremEdit,theoremKinds} from './ribbon-edits.mjs';
 import {controls,selectionStyle} from './controls.mjs';
 import {createFocus,wordRangesAt} from './focus.mjs';
 import {declarations} from './declarations.mjs';
@@ -39,11 +39,11 @@ const embedded=desktop?.data?.embedded===true;
 let zh=false,project,m,layout,cm,refresh,active,marks=false,pending=[],math=false,affinity=1,goal=null;
 let linked,freshInline,composition,editPrefix=false,wordArmed=false;
 let sourceOnly=false;
-let pendingColumnFocus;
-function cancelColumnFocus(){pendingColumnFocus=null;}
-window.addEventListener('blur',cancelColumnFocus);
-document.addEventListener('focusin',cancelColumnFocus);
-document.addEventListener('pointerdown',cancelColumnFocus,true);
+let pendingSectionFocus;
+function cancelSectionFocus(){pendingSectionFocus=null;}
+window.addEventListener('blur',cancelSectionFocus);
+document.addEventListener('focusin',cancelSectionFocus);
+document.addEventListener('pointerdown',cancelSectionFocus,true);
 let dirty=false,scheduled=0,toastTimer,composing=false;
 const t=(en,cn)=>zh?cn:en;
 function message(text){
@@ -303,6 +303,7 @@ function paint(reveal=false){
   const {anchor}=m.selection;
   const start=anchor!==head&&inside(m.doc,anchor);
   const inColumns=!!block?.prose&&m.source.startsWith('\\begin{multicols',block.from);
+  const section=inColumns||!!block?.prose&&theoremKinds.some(name=>m.source.startsWith('\\begin{'+name+'}',block.from));
   const onPaper=document.activeElement===input;
   input.disabled=!math&&((layout.pdfBacked||project.entry&&layout.views)&&pos?.pos!==head||
     unmapped(head,block,part,pos)||start?.block?.prose&&unmapped(anchor,start.block,start.part,locate(layout,anchor)));
@@ -310,15 +311,15 @@ function paint(reveal=false){
     sourceOnly=true;active=null;wordArmed=false;pending=[];
     // A newly wrapped section has no draft stops. Only the current TeX
     // result can restore the selection that disabling this input blurred.
-    if(inColumns&&!layout.views&&native&&onPaper&&document.hasFocus())
-      pendingColumnFocus={doc:m.doc,revision:m.revision,selection:m.selection};
+    if(section&&!layout.views&&native&&onPaper&&document.hasFocus())
+      pendingSectionFocus={doc:m.doc,revision:m.revision,selection:m.selection};
   }
-  if(pendingColumnFocus){
-    const {doc,revision,selection}=pendingColumnFocus;
-    if(m.doc!==doc||m.revision!==revision||m.selection!==selection||!native||!inColumns)
-      cancelColumnFocus();
+  if(pendingSectionFocus){
+    const {doc,revision,selection}=pendingSectionFocus;
+    if(m.doc!==doc||m.revision!==revision||m.selection!==selection||!native||!section)
+      cancelSectionFocus();
     else if(layout.views&&layout.revision===revision){
-      cancelColumnFocus();
+      cancelSectionFocus();
       if(!input.disabled&&pos?.pos===head&&document.activeElement===document.body&&
         document.hasFocus()&&!isComposing()){
         sourceOnly=false;focusPaper();
@@ -341,6 +342,8 @@ function paint(reveal=false){
     }
     selectionState={...selectionStyle(block,selected,pending),page,kind,table,image:kind==='image',
       pageSetup:pageControls(m),inColumns,columnsReady:!input.disabled&&!!native,
+      canWrapTheorem:!!(native&&m.doc.from&&!m.doc.inherited&&block?.type==='paragraph'&&
+        !block.wrapper&&!block.emptyTo&&block.runs.length&&m.source[block.from]!=='['&&m.source[block.from]!=='{'),
       tableHasCaption:table&&!!block.caption,
       rows:table?block.rows.length:0,cols:table?block.rows[0].length:0,hasSelection:a!==b};
   }else{
@@ -659,6 +662,7 @@ function action(key,value){
     if(!insertDialog(key,{m,layout,transact,t,focusPaper}))protectedText();
     return;
   }
+  if(theoremKinds.includes(key))return transact(theoremEdit(m,key));
   if(key==='columns')return transact(columnsEdit(m,value));
   if(key==='columnBreak')return transact(columnBreak(m));
   if(key==='newpage'||key==='appendix')

@@ -68,6 +68,8 @@ export function folioControl(group,control,refs,state){
       value:{count:Number(refs.layoutLocalColumns.value),starred:!refs.balanceColumns.checked}};
     if(control===refs.breakColumn)return {key:'columnBreak',disabled:disabled||state.hasSelection||!state.inColumns};
   }
+  if(group==='insert'&&['theorem','proof','definition','lemma'].includes(action))
+    return {key:action,disabled:state.math||!state.canWrapTheorem};
   if(group==='insert'&&(action==='newpage'||action==='appendix')){
     return {key:action,disabled:state.math||state.kind!=='paragraph'||state.hasSelection};
   }
