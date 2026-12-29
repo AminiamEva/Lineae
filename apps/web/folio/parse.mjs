@@ -142,9 +142,10 @@ function command(s,from,end,name,profile){
     const width=s.slice(options.from,options.to).trim();
     const position=argument(s,at,'[');
     const text=argument(s,position?position.to+1:at);
-    if(text&&texDimension(width)!=null&&(!position||/^[lcrs]$/.test(s.slice(position.from,position.to).trim()))){
+    const align=position?s.slice(position.from,position.to).trim():'c';
+    if(text&&texDimension(width)!=null&&/^[lcrs]$/.test(align)){
       const mark='width:'+width;
-      return {type:'mark',mark,from,to:text.to+1,bodyFrom:text.from,bodyTo:text.to,
+      return {type:'mark',mark,align,from,to:text.to+1,bodyFrom:text.from,bodyTo:text.to,
         ...(name==='framebox'?{styles:[mark,'box']}:{})};
     }
   }
@@ -166,14 +167,16 @@ function command(s,from,end,name,profile){
       const height=argument(s,range.to,'['),depth=height&&argument(s,height.to+1,'[');
       const content=argument(s,(depth??height??body).to+1);
       if(content&&texDimension(shift)!=null&&[height,depth].every(d=>!d||texDimension(s.slice(d.from,d.to))!=null))
-        return {type:'mark',mark:'raise:'+shift,from,to:content.to+1,bodyFrom:content.from,bodyTo:content.to};
+        return {type:'mark',mark:'raise:'+shift,from,to:content.to+1,bodyFrom:content.from,bodyTo:content.to,
+          height:height&&s.slice(height.from,height.to),depth:depth&&s.slice(depth.from,depth.to)};
     }
     if(name==='resizebox'&&!options){
       const width=s.slice(body.from,body.to).trim(),arg=argument(s,range.to);
       if(arg){
         const height=s.slice(arg.from,arg.to).trim(),content=argument(s,arg.to+1);
         if(content&&!(width==='!'&&height==='!')&&[width,height].every(d=>d==='!'||texDimension(d)!=null))
-          return {type:'mark',mark:'resize:'+width+':'+height,from,to:content.to+1,bodyFrom:content.from,bodyTo:content.to};
+          return {type:'mark',mark:'resize:'+width+':'+height,starred:optionAt!==end,
+            from,to:content.to+1,bodyFrom:content.from,bodyTo:content.to};
       }
     }
     if(profile?.colors&&optionAt===end&&['textcolor','colorbox','fcolorbox'].includes(name)&&

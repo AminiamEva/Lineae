@@ -180,7 +180,7 @@ test('Draft superscripts cannot kern into the preceding ordinary glyph',()=>{
 test('Draft neighbouring frames retain independent borders and padding',()=>{
   const [a,b]=measured('\\fbox{A}\\fbox{B}').lines[0].cells;
   assert.ok(a.boxStart&&a.boxEnd&&b.boxStart&&b.boxEnd);
-  near(b.x-a.x,16);
+  near(b.x-a.x,10+6.8*96/72.27);
   const [c,d]=measured('\\fbox{A\\textbf{B}}').lines[0].cells;
   assert.ok(c.boxStart&&!c.boxEnd&&!d.boxStart&&d.boxEnd);
 });
@@ -214,6 +214,44 @@ test('Draft justification cannot stretch spaces inside a fixed-width box',()=>{
   const [x,space,y]=first.cells;
   near(space.width,10);
   near(y.x+y.width-(x.x-x.pad),40);
+});
+
+test('Draft honors explicit box alignment and only distributes s glue between words',()=>{
+  for(const [position,offset] of [['l',0],['c',15],['r',30]]){
+    const [line]=measured('\\makebox[30bp]['+position+']{X}').lines;
+    near(line.width,40);
+    near(line.cells[0].x-line.x,offset);
+  }
+  const [line]=measured('\\makebox[30bp][s]{X Y}').lines;
+  near(line.cells[1].width,20);
+  near(line.cells[2].x-line.x,30);
+});
+
+test('Draft framebox keeps the frame inside its specified width',()=>{
+  const [line]=measured('\\framebox[30bp][r]{X}').lines;
+  const [cell]=line.cells;
+  assert.ok(cell.boxStart&&cell.boxEnd&&cell.box);
+  near(cell.x-cell.pad,line.x);
+  near(cell.x+cell.width,line.x+40);
+  near(cell.x-line.x,30-3.4*96/72.27);
+});
+
+test('Draft proportional graphicx height derives its horizontal scale from the measured ink',()=>{
+  const [row]=measured('\\resizebox{!}{30bp}{y}').lines;
+  near(row.width,10*40/15);
+  near(row.cells[0].sx,row.cells[0].sy);
+});
+
+test('Draft starred resizing counts ink depth',()=>{
+  const [row]=measured('\\resizebox*{30bp}{30bp}{y}').lines;
+  near(row.cells[0].sy,40/20);
+});
+
+test('Draft raising declares row dimensions independently of its ink offset',()=>{
+  const [raised]=measured('\\raisebox{1pt}[30bp][15bp]{X}').lines;
+  near(raised.ascent,40);
+  near(raised.height,60);
+  near(raised.cells[0].shift,-96/72.27);
 });
 const sample=String.raw`\section*{AV}
 

@@ -119,42 +119,61 @@ export function imageWidth(value,width,scale=1,em=16){
 }
 // Simple text boxes can preview their declared dimensions while the
 // authoritative scaled glyphs are still being prepared by LuaLaTeX.
-function fitText(items,mark,size,scale){
-  const [name,width,height]=mark.split(':');
+function fitText(items,scope,size,scale){
+  const [name,width,height]=scope.mark.split(':');
   if(!items.length||items.some(c=>c.hard||c.kind&&name!=='raise'))return;
   for(const [i,item] of items.entries()){
     if(i+1<items.length)item.insideBox=true;
     item.breakSpace=false;
     if(item.shrink)item.shrink=0;
   }
-  if(mark==='box'){
+  if(name==='box'||scope.styles?.includes('box')){
+    const border=3.4*pxPerPt*scale; // default fboxsep + fboxrule
     for(const item of items)item.box=true;
-    items[0].boxStart=true;items[0].pad=(items[0].pad??0)+3;
-    items.at(-1).boxEnd=true;items.at(-1).width+=3;
-    return;
+    items[0].boxStart=true;items[0].pad=(items[0].pad??0)+border;
+    items.at(-1).boxEnd=true;items.at(-1).width+=border;
+    if(name==='box')return;
   }
-  const target=texDimension(width,size/scale)*scale;
+  const px=value=>texDimension(value,size/scale)*scale;
+  const target=px(width);
   if(name==='raise'){
-    for(const c of items){c.shift=(c.shift??0)-target;c.ascent+=target;}
+    for(const c of items){
+      c.shift=(c.shift??0)-target;c.ascent+=target;
+      if(scope.height)c.boxAscent=px(scope.height);
+      else if(c.boxAscent!=null)c.boxAscent+=target;
+      if(scope.depth)c.boxDepth=px(scope.depth);
+      else if(c.boxDepth!=null)c.boxDepth-=target;
+    }
     return;
   }
   const natural=items.reduce((w,c,i)=>w+c.width+(c.pad??0)+(i?c.kern:0),0);
-  if(!(target>0&&natural>0))return;
+  if(!(natural>0))return;
   if(name==='width'){
-    const pad=Math.max(0,target-natural)/2;
+    const extra=Math.max(0,target-natural);
+    if(scope.align==='s'){
+      const spaces=items.filter(c=>c.text===' '&&!c.glue);
+      if(spaces.length){
+        for(const c of spaces)c.width+=extra/spaces.length;
+        return;
+      }
+    }
+    const pad=scope.align==='r'?extra:scope.align==='c'?extra/2:0;
     items[0].pad=(items[0].pad??0)+pad;
-    items.at(-1).width+=pad;
+    items.at(-1).width+=extra-pad;
     return;
   }
-  const x=target/natural;
-  const ascent=items.reduce((h,c)=>Math.max(h,c.inkAscent!=null?c.inkAscent-c.shift:c.ascent),0);
-  const y=height==='!'?x:texDimension(height,size/scale)*scale/ascent;
-  if(!(y>0&&Number.isFinite(y)))return;
+  const ascent=items.reduce((h,c)=>Math.max(h,c.boxAscent??(c.inkAscent!=null?c.inkAscent-c.shift:c.ascent)),0);
+  const depth=scope.starred?items.reduce((d,c)=>Math.max(d,c.boxDepth??(c.inkDepth!=null?c.inkDepth+c.shift:c.height-c.ascent)),0):0;
+  const y=height==='!'?target/natural:px(height)/(ascent+depth);
+  const x=width==='!'?y:target/natural;
+  if(!(x>0&&y>0&&Number.isFinite(x+y)))return;
   for(const [i,c] of items.entries()){
     if(i)c.kern*=x;
     c.sx=(c.sx??1)*x;c.sy=(c.sy??1)*y;
     c.width*=x;c.height*=y;c.ascent*=y;c.shift*=y;
     if(c.pad)c.pad*=x;
+    if(c.boxAscent!=null)c.boxAscent*=y;
+    if(c.boxDepth!=null)c.boxDepth*=y;
     if(c.size!=null)c.size*=y;
     if(c.inkAscent!=null)c.inkAscent*=y;
     if(c.inkDepth!=null)c.inkDepth*=y;
@@ -380,7 +399,7 @@ export class Compositor{
         for(const [scope,{from,to}] of [...boxes].reverse()){
           if(items[from]?.kern<0)items[from].kern=0;
           if(items[to]?.kern<0)items[to].kern=0;
-          fitText(items.slice(from,to),scope.mark,size,scale);
+          fitText(items.slice(from,to),scope,size,scale);
         }
         shapedPart=breaks(items,w,indent).map(([a,b])=>{
           const width=w-(a===0?indent:0);
@@ -395,12 +414,12 @@ export class Compositor{
             const advance=i===b-1&&b<items.length&&item.breakSpace?0:item.width;
             cells.push({...item,x:pen,width:advance});
             pen+=advance;
-            if(item.kind||item.shift||item.size>size){
+            if(item.kind||item.shift||item.size>size||item.boxAscent!=null){
               // MathLive already measures the full field, including its
               // struts. Only a protruding box can increase baseline skip.
               const clearance=item.kind==='math'?0:1;
-              asc=Math.max(asc,item.ascent+clearance);
-              desc=Math.max(desc,item.height-item.ascent+clearance);
+              asc=Math.max(asc,item.boxAscent??item.ascent+clearance);
+              desc=Math.max(desc,item.boxDepth??item.height-item.ascent+clearance);
             }
           }
           if(jfm&&pen>width){
