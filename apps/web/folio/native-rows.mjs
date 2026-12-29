@@ -243,6 +243,29 @@ function blankRowBases(source,block,rows,line,dy){
     if(item[0]!=='r'||item[1]!==left||item[3]!==right-left||!(item[4]>0))return false;
     rules.push(item);
   }
+  if(block.rules[0]==='toprule'){
+    // A single booktabs header measures both gaps around the middle rule.
+    // Check the body stride against printed rows and the bottom rule.
+    const n=rows.length;
+    if(n<4||rows[0].base==null||rules.length!==3||block.rules[1]!=='midrule'||
+        block.rules[n]!=='bottomrule'||block.dividers.flat().length!==3)return false;
+    const [top,mid,bottom]=rules;
+    const header=Math.round(rows[0].base/px(1))-dy;
+    const after=header-top[2]-top[4],before=mid[2]-header;
+    const first=mid[2]+mid[4]+after,last=bottom[2]-before;
+    const step=(last-first)/(n-2);
+    if(after<=0||before<=0||step<=0||!Number.isInteger(step))return false;
+    let printed=0;
+    for(let i=1;i<n;i++){
+      const base=px(first+(i-1)*step+dy);
+      if(rows[i].base==null)rows[i].base=rows[i].firstBase=base;
+      else{
+        if(Math.abs(rows[i].base-base)>px(2))return false;
+        printed++;
+      }
+    }
+    return printed>=2;
+  }
   const step=(line.h+line.d-rules.reduce((sum,r)=>sum+r[4],0))/rows.length;
   if(!Number.isInteger(step)||step<=0)return false;
   const tops=[];
@@ -309,7 +332,8 @@ function fillBlankCells(source,block,rows,page,line,dx,dy){
   // Never infer a flexible width from content length alone.
   const flexible=block.stretch&&/^(?:>\{\\raggedright\\arraybackslash\})?X[lcr]+$/.test(spec);
   if(block.stretch&&!flexible)return;
-  if(!edges&&!flexible&&!/^[lcr]+$/.test(spec))return;
+  const trimmed=/^@\{\}[lcr]{2,}@\{\}$/.test(spec);
+  if(!edges&&!flexible&&!trimmed&&!/^[lcr]+$/.test(spec))return;
   if(rows.some(row=>!row.cells.length)){
     const horizontal=edges?{...line,items:line.items.filter(it=>it[0]!=='r'||it[3]>=it[4])}:line;
     if(!blankRowBases(source,block,rows,horizontal,dy))return;
@@ -325,10 +349,10 @@ function fillBlankCells(source,block,rows,page,line,dx,dy){
   });
   const rules=edges?.reduce((total,it)=>total+it[3],0)??0;
   const available=px(end[2]-start[2]-rules)-widths.reduce((a,b)=>a+b,0);
-  let pad=available/(2*n);
+  let pad=available/(2*(trimmed?n-1:n));
   if(flexible){
     const first=matrix.find(row=>row[0])?.[0];
-    if(!first||!widths.at(-1))return;
+    if(!first||!widths.slice(1).some(w=>w>0))return;
     pad=first.x-px(start[2]+dx);
     const extra=available-2*n*pad;
     if(extra < -px(2))return;
@@ -342,12 +366,13 @@ function fillBlankCells(source,block,rows,page,line,dx,dy){
     }
     let x=px(start[2]+dx);
     for(const [j,cell] of cells.entries()){
-      const width=widths[j]+2*pad;
+      const leftPad=trimmed&&j===0?0:pad;
+      const width=widths[j]+leftPad+(trimmed&&j===n-1?0:pad);
       if(edges){
         x=px(edges[j][1]+edges[j][3]+dx);
         if(Math.abs(x+width-px(edges[j+1][1]+dx))>px(2))return;
       }
-      const edge=x+pad+(widths[j]-(cell?.width??0))*({l:0,c:.5,r:1})[block.align[j]];
+      const edge=x+leftPad+(widths[j]-(cell?.width??0))*({l:0,c:.5,r:1})[block.align[j]];
       if(cell){
         if(Math.abs(cell.x-edge)>px(2))return;
       }else{
@@ -481,10 +506,16 @@ function table(source,block,place,placedPages,warm){
   // follow the measured baselines instead of a predicted font size.
   const top=px(line.y+dy-line.h),bottom=px(line.y+dy+line.d);
   const leading=rows.length>1?rows[1].firstBase-rows[0].base:bottom-top;
+  // The gap across a header rule can exceed the entire body stride.
+  // Split tighter intervals between their two measured baselines.
   const ascent=Math.min(leading,rows[0].firstBase-top);
-  for(const [index,{base,cells,firstBase}] of rows.entries()){
-    const y=index===0?top:firstBase-ascent;
-    const end=index+1===rows.length?bottom:rows[index+1].firstBase-ascent;
+  const cuts=rows.slice(1).map(({firstBase},i)=>{
+    const gap=firstBase-rows[i].base;
+    return firstBase-(ascent<gap?ascent:gap/2);
+  });
+  for(const [index,{base,cells}] of rows.entries()){
+    const y=cuts[index-1]??top;
+    const end=cuts[index]??bottom;
     if(!(y<=base&&base<=end))return [];
     for(const [i,cell] of cells.entries()){
       const previous=cells[i-1],next=cells[i+1];

@@ -147,3 +147,17 @@ test('an inconsistent vertical rule cannot lend a blank cell its hit box',()=>{
   assert.equal(project(30200).length,4);
   assert.equal(project(30199).length,3);
 });
+test('booktabs requires consistent measured body spacing before extending into a blank row',()=>{
+  const source=grid('\\toprule A&B\\\\\\midrule C&D\\\\E&F\\\\&\\\\\\bottomrule');
+  const rule=y=>['r',20000,y,20000,200];
+  function project(y){
+    return mapped(source,[{...box([['m','on',20000],rule(20000),
+      glyph('A',22500,30000),glyph('B',32500,30000),rule(34000),
+      glyph('C',22500,44000),glyph('D',32500,44000),
+      glyph('E',22500,y),glyph('F',32500,y),rule(66000),['m','off',40000]],43000),h:23000,d:23200}]);
+  }
+  const cells=project(53000);
+  assert.equal(cells.length,8);
+  assert.ok(Math.abs((cells[6].base-cells[4].base)-(cells[4].base-cells[2].base))<1e-9);
+  assert.equal(project(53100).length,0);
+});
