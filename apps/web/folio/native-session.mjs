@@ -208,7 +208,7 @@ export function createNativeSession(options={}){
         if(page.page!==pages.size+1||!Array.isArray(page.dl?.lines))return;
         pages.set(page.page,page);
       }
-      if(pages.size>=base.pages.size)return;
+      if(pages.size>base.pages.size)return;
       job.prefix=pages;
       // A prefix has no layout version and cannot seed page deltas or PDF reads.
       const {source,revision,mainFile}=job;

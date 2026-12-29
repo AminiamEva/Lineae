@@ -749,38 +749,39 @@ diff --git a/crates/rtex-core/src/document/tests.rs b/crates/rtex-core/src/docum
 diff --git a/tex/rtex-capture.lua b/tex/rtex-capture.lua
 --- a/tex/rtex-capture.lua
 +++ b/tex/rtex-capture.lua
-@@ -500,6 +500,35 @@
+@@ -500,6 +500,36 @@
    local pf = assert(io.open(out_path(string.format("%s.rtex-page%d.bin", C.jobname, C.page)), "wb"))
    pf:write(bytes)
    pf:close()
-+  -- Folio asks for geometrically spaced prefixes on the first pass of a long edit.
-+  -- Do not close a paragraph or mutate the counters used by the final capture.
-+  if C.page >= 2 and (C.page & (C.page - 1)) == 0 and (status.lasterror or "") == "" then
++  -- Read once per body, after a warm standby is released.
++  if C.page == 1 then
++    C.preview_pages = {}
 +    local request = io.open(out_path("folio-prefix.request"), "r")
 +    if request then
-+      local limit = tonumber(request:read("*l")) or 0
++      for n in request:read("*a"):gmatch("%d+") do C.preview_pages[tonumber(n)] = true end
 +      request:close()
-+      if C.page > limit then return end
-+      pcall(function()
-+        local units, paras = {}, {}
-+        for _, u in ipairs(C.units) do
-+          if u.end_line and #u.placements > 0 then
-+            local copy = {}
-+            for k, v in pairs(u) do if k ~= "attr_set" then copy[k] = v end end
-+            copy.rows = #u.placements
-+            units[#units + 1] = copy
-+          end
-+        end
-+        for seq = 1, C.seq do
-+          if C.paras[seq] then paras[#paras + 1] = C.paras[seq] end
-+        end
-+        local data = json.encode({version=2, jobname=C.jobname, pages=C.page, units=units, paragraphs=paras})
-+        local out = assert(io.open(out_path("folio-prefix.tmp"), "wb"))
-+        out:write(data)
-+        out:close()
-+        os.rename(out_path("folio-prefix.tmp"), out_path("folio-prefix-" .. C.page .. ".json"))
-+      end)
 +    end
++  end
++  if C.preview_pages and C.preview_pages[C.page] and (status.lasterror or "") == "" then
++    pcall(function()
++      local units, paras = {}, {}
++      for _, u in ipairs(C.units) do
++        if u.end_line and #u.placements > 0 then
++          local copy = {}
++          for k, v in pairs(u) do if k ~= "attr_set" then copy[k] = v end end
++          copy.rows = #u.placements
++          units[#units + 1] = copy
++        end
++      end
++      for seq = 1, C.seq do
++        if C.paras[seq] then paras[#paras + 1] = C.paras[seq] end
++      end
++      local data = json.encode({version=2, jobname=C.jobname, pages=C.page, units=units, paragraphs=paras})
++      local out = assert(io.open(out_path("folio-prefix.tmp"), "wb"))
++      out:write(data)
++      out:close()
++      os.rename(out_path("folio-prefix.tmp"), out_path("folio-prefix-" .. C.page .. ".json"))
++    end)
 +  end
  end
 
@@ -947,7 +948,7 @@ diff --git a/crates/rtex-core/src/session/passes.rs b/crates/rtex-core/src/sessi
 diff --git a/crates/rtex-core/src/session/pass_deliver.rs b/crates/rtex-core/src/session/pass_deliver.rs
 --- a/crates/rtex-core/src/session/pass_deliver.rs
 +++ b/crates/rtex-core/src/session/pass_deliver.rs
-@@ -452,3 +452,120 @@
+@@ -452,3 +452,151 @@
          }
      }
  }
@@ -969,46 +970,77 @@ diff --git a/crates/rtex-core/src/session/pass_deliver.rs b/crates/rtex-core/src
 +        if self.pass != 1 || std::env::var_os("LINEAE_PAGE_PREVIEW").is_none() {
 +            return run();
 +        }
-+        let count = self.s.layout.lock().pages.len();
-+        // Bound snapshot work to a geometric series. Never issue a partial
-+        // packet for the expected last page, or for short documents.
-+        let limit = count.saturating_sub(1).min(64);
-+        let path = |n: usize| dir.join(format!("folio-prefix-{n}.json"));
-+        if count < 4 || fs::create_dir_all(dir).is_err() {
++        // The old placement is a scheduling hint only. The new capture
++        // still supplies all positions and may move the paragraph.
++        let (count, focus) = {
++            let old = self.s.layout.lock();
++            let changed = old
++                .snapshot_spans
++                .iter()
++                .zip(self.spans)
++                .find(|(a, b)| a.file != b.file || a.text != b.text)
++                .and_then(|(a, _)| old.unit(a.id));
++            let page = changed
++                .and_then(|unit| unit.captured.placements.first())
++                .map(|placement| placement.page as usize);
++            (old.pages.len(), page)
++        };
++        if count == 0 || fs::create_dir_all(dir).is_err() {
 +            return run();
 +        }
-+        let mut n = 2;
-+        while n <= limit {
++        let mut checkpoints = vec![1];
++        checkpoints.extend([2, 4, 8, 16, 32, 64].into_iter().filter(|&n| n < count));
++        if let Some(page) = focus.filter(|&page| page > 0 && page <= count) {
++            checkpoints.push(page);
++            checkpoints.sort_unstable();
++            checkpoints.dedup();
++        }
++        let path = |n: usize| dir.join(format!("folio-prefix-{n}.json"));
++        for &n in &checkpoints {
 +            let file = path(n);
 +            if file.exists() && fs::remove_file(file).is_err() {
 +                return run();
 +            }
-+            n *= 2;
 +        }
-+        if fs::write(&request, limit.to_string()).is_err() {
++        let list = checkpoints
++            .iter()
++            .map(usize::to_string)
++            .collect::<Vec<_>>()
++            .join(" ");
++        if fs::write(&request, list).is_err() {
 +            return run();
 +        }
 +        std::thread::scope(|scope| {
 +            let (tx, rx) = std::sync::mpsc::channel::<()>();
 +            scope.spawn(move || {
-+                let mut n = 2;
 +                let mut previous = 0;
 +                let mut layout = LayoutStore::default();
-+                while n <= limit && self.rev == self.s.source_revision.load(Ordering::SeqCst) {
-+                    if let Ok(data) = fs::read(path(n)) {
-+                        if self
-+                            .publish(dir, &data, &mut layout, previous, n as i64)
-+                            .is_err()
-+                        {
-+                            break;
++                for n in checkpoints {
++                    let file = path(n);
++                    let data = loop {
++                        if self.rev != self.s.source_revision.load(Ordering::SeqCst) {
++                            return;
 +                        }
-+                        previous = n as i64;
-+                        n *= 2;
-+                    } else if rx.recv_timeout(Duration::from_millis(25))
-+                        != Err(std::sync::mpsc::RecvTimeoutError::Timeout)
++                        if let Ok(data) = fs::read(&file) {
++                            break data;
++                        }
++                        // Drain a snapshot renamed just before the pass finished.
++                        if rx.recv_timeout(Duration::from_millis(12))
++                            == Err(std::sync::mpsc::RecvTimeoutError::Disconnected)
++                        {
++                            match fs::read(&file) {
++                                Ok(data) => break data,
++                                Err(_) => return,
++                            }
++                        }
++                    };
++                    if self
++                        .publish(dir, &data, &mut layout, previous, n as i64)
++                        .is_err()
 +                    {
-+                        break;
++                        return;
 +                    }
++                    previous = n as i64;
 +                }
 +            });
 +            let result = run();

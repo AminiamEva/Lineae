@@ -17,8 +17,15 @@ export function nativeInk(canvas,overlay,sheet,ratio,state,prior){
     base.save();
     try{
       base.resetTransform();
-      base.fillStyle='#fff';base.fillRect(0,0,canvas.width,canvas.height);
-      view.draw(base,ratio);
+      // A growing opaque paragraph strip replaces all its previous ink.
+      // Shrinking or moving the strip must first restore the original page.
+      const old=back?.preview?.bounds,next=preview?.bounds;
+      const covered=next&&(!back?.preview||old&&next.start<=old.start&&next.finish>=old.finish&&
+        next.left<=old.left&&next.left+next.width>=old.left+old.width);
+      if(back?.view!==view||back.ratio!==ratio||!covered){
+        base.fillStyle='#fff';base.fillRect(0,0,canvas.width,canvas.height);
+        view.draw(base,ratio);
+      }
       preview?.draw(base,ratio);
     }finally{base.restore();}
     canvas.native={view,bitmap:canvas,ratio,preview};

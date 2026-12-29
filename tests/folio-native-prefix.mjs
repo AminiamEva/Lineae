@@ -26,7 +26,7 @@ try{
     window.dispatchEvent=function(e){
       if(e.type==='lineae-native-tex'){
         const event=e.detail.event;
-        if(queue.length||event.event==='LayoutUpdate'||event.event==='PagePreview'&&event.pages_changed[0].page>2){
+        if(queue.length||event.event==='LayoutUpdate'||event.event==='PagePreview'&&event.pages_changed[0].page>1){
           queue.push(e);
           return true;
         }
@@ -45,7 +45,9 @@ try{
     folio.cm.dispatch({changes:{from:at,insert},selection:{anchor:at+insert.length}});
   },{at,insert});
   await page.waitForFunction(()=>folio.layout.phase==='prefix',null,{timeout:30000});
-  console.log('First two sheets',Date.now()-start,'ms');
+  console.log('First sheet',Date.now()-start,'ms');
+  assert.equal(await page.evaluate(()=>folio.layout.lockedFrom),2);
+  assert.ok(await page.evaluate(()=>folio.layout.lines.every(line=>line.page===1)));
   // The inserted paragraph must be printed where its new source maps.
   // Compare the actual backing pixels before and after the sheet-2 edit.
   const firstInk=()=>page.evaluate(at=>{
@@ -65,6 +67,8 @@ try{
   },at);
   const ink=await firstInk();
   assert.ok(ink.dark>10);
+  await page.waitForFunction(()=>advancePrefix(),null,{timeout:10000});
+  await page.waitForFunction(()=>folio.layout.lockedFrom===3);
   const state=await page.evaluate(pos=>{
     const {layout:l}=folio;
     const c=l.lines.flatMap(line=>line.cells).find(c=>c.from===pos);

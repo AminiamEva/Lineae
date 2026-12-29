@@ -5,8 +5,10 @@ import {stagedRasterPath} from '../src/typesetting/rtex/raster-assets.mjs';
 import {warmRows} from '../src/typesetting/rtex/warm-rows.mjs';
 import {placedRow,placedRowIndex} from '../src/typesetting/rtex/placed-rows.mjs';
 import {owners,nativeRows,paragraphBox} from './native-rows.mjs';
+import {textRows} from './pending-ink.mjs';
 import {pdfViews} from './native-pdf.mjs';
-import {fields} from './model.mjs';
+import {fields,inside} from './model.mjs';
+import {ink} from './type.mjs';
 import {W,H,PITCH,paragraphInset,paragraphMetrics} from './layout.mjs';
 
 import {editableRow,canPatchPdf,previewBounds,samePreviewOrigin,liveStrip,fontPrefetch} from './eligible-row.mjs';
@@ -194,20 +196,78 @@ function sourceTargets(frame,doc,views,lines){
   return out;
 }
 
-function stripPainter({left,width,start,finish},k,resources,dl,rows){
+function opaqueStrip({left,width,start,finish},paint){
   return (ctx,ratio)=>{
-    const scale=k*ratio;
     ctx.save();
     try{
       ctx.resetTransform();
       ctx.beginPath();
-      ctx.rect(left*ratio,start*ratio,width*ratio,(finish-start)*ratio);
+      // Pixel-aligned clipping replaces the complete previous edge on
+      // repeated edits instead of accumulating antialiasing.
+      const x=Math.floor(left*ratio),y=Math.floor(start*ratio);
+      ctx.rect(x,y,Math.ceil((left+width)*ratio)-x,Math.ceil(finish*ratio)-y);
       ctx.clip();
       ctx.fillStyle='#fff';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
-      const painter=new Painter(ctx,[scale,0,0,scale,0,0],resources.fonts,resources.images);
-      for(const {line,dx,dy} of rows)painter.draw(dl,line.items,dx,dy);
+      paint(ctx,ratio);
     }finally{ctx.restore();}
   };
+}
+
+function stripPainter(bounds,k,resources,dl,rows){
+  return opaqueStrip(bounds,(ctx,ratio)=>{
+    const scale=k*ratio;
+    const painter=new Painter(ctx,[scale,0,0,scale,0,0],resources.fonts,resources.images);
+    for(const {line,dx,dy} of rows)painter.draw(dl,line.items,dx,dy);
+  });
+}
+
+// Only used when neither native paragraph nor shipout arrived promptly.
+// Reuse the draft compositor for ONE plain paragraph at the original TeX
+// baseline. It can guide the keyboard, never mouse targeting or pagination.
+export function isolatedText(layout,model,compositor){
+  const {source,doc,selection,revision,change}=model,base=layout.held;
+  if(!base||!change?.paperText||selection.anchor!==selection.head||
+     layout.prefix||layout.preview?.revision===revision||doc.blocks.length!==base.doc.blocks.length)return;
+  const {block}=inside(doc,selection.head);
+  if(block?.type!=='paragraph'||block.wrapper||!block.runs.length||
+     block.runs.some(r=>r.type!=='text'||r.marks?.length||r.atomic))return;
+  const old=base.doc.blocks[doc.blocks.indexOf(block)];
+  if(old?.type!=='paragraph'||old.from!==block.from||old.wrapper||
+     old.runs.some(r=>r.type!=='text'||r.marks?.length||r.atomic)||
+     base.source.slice(0,old.from)!==source.slice(0,block.from)||
+     base.source.slice(old.to)!==source.slice(block.to))return;
+  const before=base.lines.filter(l=>l.block===old);
+  const first=before[0],page=first?.page,view=base.views[page-1];
+  if(!view||view.ready===false||page!==layout.firstPending||
+     !before.some(l=>l.stops.some(s=>s.pos===layout.anchor?.pos))&&!layout.typing)return;
+  const measure=measureAt(view,first);
+  if(!measure||!before.every(row=>{
+    const column=row.page===page&&measureAt(view,row);
+    return column&&column.x===measure.x&&column.width===measure.width;
+  }))return;
+  const {x,width}=measure;
+  const local=compositor.layout(source,{...doc,blocks:[block]},
+    {...measure,indents:new Map([[block,first.x-x]])});
+  // Keep repainting an active draft even when backspace restores the
+  // original line count. Otherwise the removed line stays on screen.
+  if(local.pages!==1||!local.lines.length||
+     (local.lines.length===before.length&&!layout.preview?.keyboardOnly)||
+     !local.lines.some(l=>l.stops.some(s=>s.pos===selection.head)))return;
+  const dy=first.base-local.lines[0].base;
+  const lines=local.lines.map(l=>({...l,page,y:l.y+dy,base:l.base+dy,stops:l.stops,
+    cells:l.cells.map(c=>({...c,y:c.y+dy}))}));
+  if(lines.some(l=>l.x<x-.1||l.x+l.width>x+width+.1))return;
+  const bottom=l=>l.y+l.height;
+  const bounds=previewBounds(view,view.scale*CSS_PER_SP,x-view.left,width,
+    Math.min(first.y,lines[0].y)-view.top,Math.max(bottom(before.at(-1)),bottom(lines.at(-1)))-view.top);
+  if(!bounds)return;
+  const draw=opaqueStrip(bounds,(ctx,ratio)=>{
+    ctx.setTransform(ratio,0,0,ratio,-ratio*view.left,-ratio*view.top);
+    ctx.fillStyle='#202222';
+    for(const line of lines)for(const cell of line.cells)
+      ink(ctx,cell,cell.x,line.base+(cell.shift||0));
+  });
+  return {page,revision,lines,draw,bounds,keyboardOnly:true};
 }
 
 // Reuse the last verified origin for an isolated paragraph, even when a
@@ -234,14 +294,20 @@ function placeBox(frame,doc,full,resources){
   if(before.length!==f.xs.length||before.some(l=>l.page!==f.page))return;
   const k=view.scale*CSS_PER_SP;
   if(Math.abs(before[0].base-view.top-k*f.baselines[0])>.01)return;
-  const rest=unchanged(full,source,doc,new Set([rows[0].part]));
-  if(!rest)return;
+  // Only this paragraph will be addressable. Compare the untouched
+  // source directly instead of rebuilding every other row in the document.
+  const current=rows[0].block;
+  if(previous?.type!=='paragraph'||previous.from!==current.from||
+      full.source.slice(0,previous.from)!==source.slice(0,current.from)||
+      full.source.slice(previous.to)!==source.slice(current.to))return;
   const dx=f.xs[0]-dl.lines[0].x,dy=f.baselines[0]-dl.lines[0].y;
   const projection={left:view.left+dx*k,top:view.top+dy*k,scale:view.scale};
   const lines=rows.map(r=>projectRow({...r,page:f.page},projection));
   trailingStops(lines,full.views,full.fontSize);
   const top=Math.min(before[0].y,lines[0].y),bottom=before.at(-1).y+before.at(-1).height;
-  if(rest.some(l=>l.page===f.page&&l.y<bottom&&l.y+l.height>top+.1))return;
+  if(full.lines.some(l=>l.block!==previous&&l.page===f.page&&
+      l.y<bottom&&l.y+l.height>top+.1&&l.x<view.left+(f.xs[0]+dl.width)*k&&
+      l.x+l.width>view.left+f.xs[0]*k))return;
   const last=lines.at(-1),end=last.y+last.height;
   // Only the paragraph is current. Never translate other PDF content,
   // or use approximate fragment positions for selection.
@@ -257,7 +323,7 @@ function placeBox(frame,doc,full,resources){
   // The new glyph stops are usable inside this strip only. An interrupted
   // context can supply ink, but must not supply an editing surface.
   const editable=!interrupted;
-  return {preview:{page:f.page,revision,lines,draw,editable}};
+  return {preview:{page:f.page,revision,lines,draw,editable,bounds}};
 }
 
 export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math.min(1,pages-1)})){
@@ -332,9 +398,9 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
     }));
     if(!frame.isCurrent()||model.revision!==frame.revision||model.source!==frame.source)return;
     if(!views.some(Boolean))return;
-    const lines=nativeRows({...frame,prefix:true,doc:model.doc})
-      .filter(row=>views[row.page-1]&&row.block.type==='paragraph'&&!row.cells.some(c=>c.atom))
-      .map(row=>projectRow(row,views[row.page-1]));
+    const rows=nativeRows({...frame,prefix:true,doc:model.doc})
+      .filter(row=>views[row.page-1]&&row.block.type==='paragraph');
+    const lines=textRows(rows).map(row=>projectRow(row,views[row.page-1]));
     return {views,lines};
   }
   async function accept(frame,m,fontSize){
@@ -358,7 +424,7 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
       const [[page,rows]]=changes;
       const view=full.views[page-1],k=view.scale*CSS_PER_SP;
       const strip=liveStrip(view.dl,rows,k);
-      if(strip)patch={page,revision,draw:stripPainter(strip,k,resources,event.dl,[...rows.values()])};
+      if(strip)patch={page,revision,bounds:strip,draw:stripPainter(strip,k,resources,event.dl,[...rows.values()])};
     }
     if(!usePdf){
       const lists=warm?[event.dl]:[...pages.values()].map(page=>page.dl);

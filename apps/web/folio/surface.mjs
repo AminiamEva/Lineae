@@ -193,16 +193,23 @@ export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
     request.then(finish,finish);
   }
   function showRendering(canvas,page,text){
-    if(!text){
+    const number=+canvas.dataset.page+1;
+    const preview=page&&last.layout.preview;
+    const strip=preview?.page===number&&preview.bounds;
+    const downstream=preview&&number>preview.page;
+    if(!text&&!strip&&!downstream){
       canvas.cover?.remove();canvas.cover=null;
       return;
     }
     const cover=canvas.cover??=document.createElement('div');
     cover.className='rendering-sheet';
-    cover.classList.toggle('has-preview',last.layout.preview?.page===+canvas.dataset.page+1);
-    cover.textContent=text;
+    // Shade downstream ink only. The live paragraph and all earlier
+    // baselines stay at full contrast, with no translation of the footer.
+    const start=strip?Math.min(page.height,Math.ceil(strip.finish)):0;
+    cover.classList.toggle('has-preview',!!strip);
+    cover.textContent=text||'';
     cover.setAttribute('role','status');
-    box(cover,page.left,page.top,page.width,page.height);
+    box(cover,page.left,page.top+start,page.width,page.height-start);
     if(!cover.isConnected)stack.append(cover);
   }
   function viewport(){

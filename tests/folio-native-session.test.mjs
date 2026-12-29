@@ -453,6 +453,25 @@ test('intermediate passes allow registered ink but cannot export or outlive a ne
   await f.session.close();
 });
 
+test('single-sheet previews may cover the document without committing a layout',async()=>{
+  const batches=[];
+  const f=fixture({native_tex_poll:()=>[layout(1,1)],native_tex_update:()=>ack(2)},
+    {onPrefix:frame=>batches.push(frame)});
+  await f.session.update(source(1));
+  const pending=f.session.update(source(2));
+  await new Promise(resolve=>setImmediate(resolve));
+  const preview={event:'PagePreview',source_revision:2,placements:[]};
+  f.push({...preview,pages_changed:[page(1),page(2)]});
+  f.push({...preview,pages_changed:[page(1)]});
+  assert.deepEqual(batches.map(frame=>frame.pages.size),[1]);
+  assert.equal(f.session.current,null);
+  await assert.rejects(f.session.exportPdf(2),{code:'revision_mismatch'});
+  f.push(layout(2,2));
+  assert.equal((await pending).layoutVersion,2);
+  assert.equal(batches[0].isCurrent(),false);
+  await f.session.close();
+});
+
 test('shipout batches use a private page map and never seed full pass deltas',async()=>{
   const batches=[];
   const original=Array.from({length:6},(_,i)=>page(i+1));

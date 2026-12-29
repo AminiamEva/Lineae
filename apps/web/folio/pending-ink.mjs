@@ -23,9 +23,25 @@ function addresses(part,x){
 // Caret feedback may use a measured strip even when it is not interactive.
 export function previewStop(layout,pos,affinity=1){
   if(!layout?.preview||layout.preview.revision!==layout.revision||
-      layout.lockedFrom&&!layout.liveLines)return;
+      layout.lockedFrom&&!layout.liveLines&&!layout.typing)return;
   const stop=locate(layout.preview,pos,affinity);
   if(stop?.pos===pos)return stop;
+}
+
+// Continue at one verified caret while a later native strip is in flight.
+// Nothing here authorizes a click, a structural edit or a different field.
+function continuesText(previous,model,part,prior){
+  const {change,selection,doc}=model;
+  if(!change?.paperText||change.before!==previous.source||change.edits.length!==1||
+      selection.anchor!==selection.head||part?.type!=='paragraph'||
+      previous.doc.blocks.length!==doc.blocks.length)return false;
+  const {from,to,insert}=change.edits[0],last=prior?.line??previous.typing;
+  if(!last||last.part.from!==part.from||from<last.part.bodyFrom||to>last.part.bodyTo||
+     selection.head<part.bodyFrom||selection.head>part.bodyTo||/[\r\n]/.test(insert))return false;
+  if(last.part.runs.some(r=>r.type!=='text'&&r.from<to&&r.to>from))return false;
+  if(previous.liveLines)return previous.liveLines.some(l=>l.from<=from&&to<=l.to);
+  const point=previous.typing?.stops[0]?.pos;
+  return point!=null&&from<=point&&point<=to;
 }
 
 // Hold the last accepted page while retaining a live source selection.
@@ -42,13 +58,20 @@ export function pendingInk(base,model,previous){
   const continuing=previous?.held===base;
   const at=change?.edits[0]?.from??selection.head;
   const prior=continuing&&change?.before===previous.source&&previewStop(previous,at);
-  const keep=continuing&&at>=previous.anchor?.line.from;
+  const extending=continuing&&continuesText(previous,model,part,prior);
+  const keep=extending||continuing&&at>=previous.anchor?.line.from&&at<=previous.anchor?.line.part?.bodyTo;
   const anchor=prior||(keep?previous.anchor:locate(base,at));
   // Pagination can propagate to the end, including pages not yet visible.
   // An edit without a trustworthy source placement invalidates every page.
   const first=anchor&&at>=anchor.line.from&&
     (continuing||change?.before===base.source&&at<=anchor.line.to)?anchor.line.page:1;
-  const firstPending=Math.min(first,continuing?previous.firstPending:first);
+  let firstPending=Math.min(first,continuing?previous.firstPending:first);
+  // LuaTeX breaks the paragraph as a whole. Its opening rows can change
+  // on an earlier sheet even when the caret is on the last one.
+  if(firstPending>1&&!keep&&anchor?.line.block?.type==='paragraph'){
+    for(const row of base.lines)if(row.block===anchor.line.block&&row.page<firstPending)
+      firstPending=row.page;
+  }
   const lines=[];
   if(anchor&&part?.runs){
     const {x,line}=anchor;
@@ -61,7 +84,8 @@ export function pendingInk(base,model,previous){
   // Keep the last native preview visible between keystrokes, without
   // reusing any paragraph addresses from that revision.
   const preview=prior||keep?previous.preview:null;
-  return {source,doc,revision,phase:'pending',held:base,anchor,firstPending,preview,patch:base.patch,
+  const typing=extending?lines[0]:null;
+  return {source,doc,revision,phase:'pending',typing,held:base,anchor,firstPending,preview,patch:base.patch,
     views:base.views,band:base.band,pages:base.pages,width:base.width,fontSize:base.fontSize,
     left:base.left,top:base.top,lines,frames:[],areas:[],rules:[],
     // Only retained for observing which images are on the frozen page.
@@ -93,14 +117,42 @@ export function verifiedPrefix(layout){
   });
 }
 
+// Keep verified stops on both sides of inline objects. Do not expose
+// the object's source or bridge the gap with a text selection.
+export function textRows(lines){
+  const result=[];
+  for(const line of lines){
+    if(!line.cells.some(c=>c.atom)){result.push(line);continue;}
+    let start=0;
+    for(let i=0;i<=line.cells.length;i++){
+      if(i<line.cells.length&&!line.cells[i].atom)continue;
+      if(start<i){
+        const cells=line.cells.slice(start,i),first=cells[0],last=cells.at(-1);
+        const from=first.from,to=last.to;
+        const stops=line.stops.filter(s=>s.pos>=from&&s.pos<=to);
+        if(stops[0]?.pos===from&&stops.at(-1)?.pos===to)
+          result.push({...line,cells,stops,from,to,x:first.x,width:last.x+last.width-first.x,
+            fragment:true,hasObject:false});
+      }
+      start=i+1;
+    }
+  }
+  return result;
+}
+
 // Only the current revision's measured text can reopen during pagination.
 // Preserve the prefix, but never add the synthetic pending caret row.
 export function withPreview(layout,preview){
   const liveLines=preview?.editable&&preview.revision===layout.revision&&
     preview.page>=layout.firstPending&&preview.lines.every(l=>l.page===preview.page)
-    ?preview.lines.filter(l=>!l.cells.some(c=>c.atom)):null;
+    ?textRows(preview.lines):null;
   const next={...layout,preview,liveLines:liveLines?.length?liveLines:null};
-  if(layout.lockedFrom)next.lines=(layout.prefix?.lines??verifiedPrefix(layout)).concat(liveLines??[]);
+  if(preview?.keyboardOnly&&preview.revision===layout.revision)
+    next.typing=layout.lines.find(line=>line.part===preview.lines[0].part);
+  if(layout.lockedFrom){
+    const keyboard=!next.liveLines&&!layout.prefix&&next.typing?[next.typing]:[];
+    next.lines=(layout.prefix?.lines??verifiedPrefix(layout)).concat(next.liveLines??keyboard);
+  }
   else if(next.liveLines)next.lines=liveLines;
   return next;
 }
@@ -109,14 +161,14 @@ export function withPreview(layout,preview){
 // layout arrives. Old downstream ink never supplies addresses.
 export function withPrefix(layout,prefix){
   const count=prefix.views.length;
-  if(!layout.held||count<layout.firstPending||count>=layout.pages)return layout;
+  if(!layout.held||count<layout.firstPending||count>layout.pages)return layout;
   const waiting=new Set();
   const views=prefix.views.map((view,i)=>{
     if(view)return {...view,cache:layout.views[0].cache};
     waiting.add(i+1);
     return layout.views[i];
   });
-  const next={...layout,prefix,waiting,views:views.concat(layout.views.slice(count)),
+  const next={...layout,prefix,typing:null,waiting,views:views.concat(layout.views.slice(count)),
     lockedFrom:count+1,firstPending:count+1,patch:null,objects:[],phase:'prefix'};
   return withPreview(next,null);
 }

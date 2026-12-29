@@ -1872,6 +1872,15 @@ on the second released sheet, then typing and releasing the older pass.
 The new source must survive. Unfinished sheets must not expose stale mouse
 targets. A preview cannot enable export or seed the next full page delta.
 
+Check the first released sheet as well as the previous page of the edited
+unit. Hold page results through the rendering deadline and type beside
+inline math. Verified text must remain editable. Keep the footer fixed
+and shade only the pending area below the active strip on that sheet.
+Then hold all native replies during a plain paragraph wrap. Temporary
+text can follow the bound keyboard caret but must expose no mouse targets.
+After release the latest source must converge without duplicated input.
+Run `node tests/folio-native-wrap-input.mjs` with the patched runtime.
+
 See the real-process checks and their scope in [Folio](FOLIO.md).
 
 ### Folio in Lineae desktop

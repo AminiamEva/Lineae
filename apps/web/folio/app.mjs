@@ -1,7 +1,7 @@
 import {pendingInk,withPrefix,withPreview,renderingDeadline} from './pending-ink.mjs';
 import {dragPreview} from './image-drag.mjs';
 import {createNativeSession} from './native-session.mjs';
-import {createNativeLayout,echo,blockDraft,reserveField} from './native-layout.mjs';
+import {createNativeLayout,isolatedText,echo,blockDraft,reserveField} from './native-layout.mjs';
 import {Manuscript,bounds,caret,inside,moveBlock,fields} from './model.mjs';
 import {Compositor,PITCH,nativeHit,locate} from './layout.mjs';
 import {textChange,split,remove,format,blockStyle,cellMove,tableAction,insertObject,resizeImage,navigate,patch} from './operations.mjs';
@@ -166,7 +166,9 @@ function locked(){
   }
   if(!layout?.lockedFrom)return false;
   const [a,b]=bounds(m.selection);
-  return !layout.lines.some(l=>l.from<=a&&b<=l.to);
+  return !layout.lines.some(l=>l===layout.typing
+    ?a===b&&l.stops[0].pos===a
+    :l.from<=a&&b<=l.to);
 }
 function blockPending(snapshot){
   if(layout?.held!==snapshot.held||layout.revision!==snapshot.revision||!native)return;
@@ -176,13 +178,32 @@ function blockPending(snapshot){
   if(native.error&&layout.prefix){
     layout={...layout,prefix:null,waiting:null,firstPending:1,phase:'pending'};
   }
-  layout=withPreview({...layout,lockedFrom:layout.firstPending,
+  layout=withPreview({...layout,typing:native.error?null:layout.typing,lockedFrom:layout.firstPending,
     notice:native.error?t('Layout unavailable · Edit source','排版失败，请编辑源码'):t('Rendering…','正在排版…'),
     objects:[]},native.error?null:layout.preview);
   paint();
 }
 const deadline=renderingDeadline(blockPending);
+let stripTimer;
+function scheduleStrip(){
+  if(!layout.held||layout.prefix||!m.change?.paperText){
+    clearTimeout(stripTimer);stripTimer=null;return;
+  }
+  if(stripTimer)return;
+  // Continuous typing must not postpone the first visible update forever.
+  stripTimer=setTimeout(()=>{
+    stripTimer=null;
+    if(!native||native.error||composing||math||composition||cancelResize||
+       !layout.held||layout.revision!==m.revision)return;
+    const preview=isolatedText(layout,m,editingBlock);
+    if(preview){
+      layout=withPreview(layout,preview);
+      paint();
+    }
+  },layout.preview?.keyboardOnly?32:160);
+}
 function disconnect(){
+  clearTimeout(stripTimer);stripTimer=null;
   deadline.clear();
   input.readOnly=false;
   if(!native)return;
@@ -314,6 +335,7 @@ function render(reveal=false){
   if(prior?.lockedFrom&&layout.held&&(prior.held===layout.held||prior.prefix)&&prior.revision===layout.revision)
     layout=prior;
   deadline.watch(layout);
+  scheduleStrip();
   context.refresh(layout);
   if(math&&active&&layout.views&&!layout.band){
     const dim=formulas.measure(active,m.source.slice(active.bodyFrom,active.bodyTo),layout.fontSize);
@@ -379,7 +401,7 @@ function select(selection,focus=true,scroll=true){
   paint(scroll);
   if(refocus)focusPaper();
 }
-function transact(change,group='',focus=true){
+function transact(change,group='',focus=true,plainInput=false){
   if(locked())return;
   if(!change){protectedText();return;}
   if(!change.edits){select(change.next,focus);return;}
@@ -389,8 +411,14 @@ function transact(change,group='',focus=true){
   if(last?.from===end&&(last.to??end)===end&&last.insert&&!/[\r\n]$/.test(last.insert)&&
     m.source.startsWith('\\end{document}',end)&&m.doc.blocks.at(-1)?.from===end)
     change.edits.push({from:end,insert:m.eol});
+  // When a new glyph map is late, only native text input may extend
+  // the last verified insertion point. Toolbar and Source edits do not.
+  if(layout.lockedFrom&&layout.typing&&!layout.liveLines&&
+      layout.typing.stops[0].pos===m.selection.head&&!plainInput)return;
   wordArmed=false;
+  const prior=m.change;
   m.apply(change.edits,change.next,group);
+  if(plainInput&&m.change!==prior)m.change.paperText=true;
   active=null;math=false;affinity=1;
   if(focus)focusPaper();
   render(true);
@@ -746,7 +774,7 @@ function type(text,group='type'){
   if(change&&project.example&&/\p{Script=Han}/u.test(text))
     change=chineseSupport(m,change)??change;
   pending=[];goal=null;
-  if(change)transact(change,group);
+  if(change)transact(change,group,true,true);
   else{render();protectedText();}
 }
 // Shape preedit text in the same paragraph as committed text. The hidden
@@ -839,6 +867,12 @@ function erase(back,byWord=false){
   if(m.doc.blocks.some(block=>block.type==='table'&&block.from===a&&block.to===b))
     return transact(patch(a,b,'\\strut{}',a));
   if(a===b){
+    // A provisional row may omit math or another unverified span.
+    // Backspace must not skip it and erase text on its far side.
+    if(layout.held&&(layout.prefix||layout.liveLines)){
+      const part=inside(m.doc,a).part;
+      if(!layout.lines.some(l=>l.part===part&&l.cells.some(c=>(back?c.to:c.from)===a&&!c.atom)))return;
+    }
     const ranges=wordArmed&&!byWord&&linked.wordRanges();
     if(ranges?.length){
       const selection={anchor:ranges[0].from,head:ranges.at(-1).to};
@@ -846,14 +880,15 @@ function erase(back,byWord=false){
     }
     if(byWord){
       const end=wordStep(a,back);
-      if(end!==a)return transact(textChange({...m,selection:{anchor:a,head:end}},layout,''));
+      if(layout.held&&!layout.lines.some(l=>l.from<=Math.min(a,end)&&Math.max(a,end)<=l.to))return;
+      if(end!==a)return transact(textChange({...m,selection:{anchor:a,head:end}},layout,''), 'delete',true,true);
     }
     const adjacent=!layout.held&&layout.objects.find(c=>(back?c.to:c.from)===a);
     if(adjacent&&['image','math'].includes(adjacent.atom.type))
       return select({anchor:adjacent.from,head:adjacent.to});
   }
   const op=remove(m,layout,back);
-  if(op)transact(op,a===b?'delete':'');
+  if(op)transact(op,a===b?'delete':'',true,true);
 }
 function wordStep(pos,back){
   const part=locate(layout,pos,affinity)?.line.part;
@@ -1099,9 +1134,12 @@ function pick(e){
   if(layout.held&&(!layout.lockedFrom||sheet+1>=layout.lockedFrom||layout.waiting?.has(sheet+1))){
     if(!layout.liveLines||layout.preview.page!==sheet+1)return null;
     const at=nativeHit({views:layout.views,areas:[],lines:layout.liveLines},p.x,p.y);
+    if(at?.line.fragment&&(p.x<at.line.x||p.x>at.line.x+at.line.width))return null;
     return at&&p.x<=at.line.x+at.line.width+3?at:null;
   }
-  return nativeHit(layout,p.x,p.y);
+  const at=nativeHit(layout,p.x,p.y);
+  if(at?.line.fragment&&(p.x<at.line.x||p.x>at.line.x+at.line.width))return null;
+  return at;
 }
 const context=installContext({stack,paper,pages,pick,resizeColumn,select,action,t,erase,formulas,focusPaper,message,
   read:()=>({m,layout,math,active,composing}),

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {renderingDeadline,verifiedPrefix,previewStop,withPreview,withPrefix} from '../apps/web/folio/pending-ink.mjs';
+import {pendingInk,renderingDeadline,verifiedPrefix,previewStop,withPreview,withPrefix,textRows} from '../apps/web/folio/pending-ink.mjs';
 
 test('only the pending revision can lock, even after a queued timeout',()=>{
   const jobs=[],expired=[];
@@ -19,6 +19,17 @@ test('only the pending revision can lock, even after a queued timeout',()=>{
   deadline.watch({revision:3,phase:'paragraph'});
   jobs[2]();
   assert.deepEqual(expired,[2]);
+});
+
+test('a wrap invalidates the first sheet of the edited paragraph',()=>{
+  const block={type:'paragraph',from:0,bodyFrom:0,to:6,bodyTo:6,runs:[]};
+  const row=(from,page)=>({block,part:block,page,from,to:from+3,stops:[{pos:from+1,x:0}]});
+  const base={source:'abcdef',lines:[row(0,2),row(3,3)],objects:[]};
+  const model={source:'abcdZef',doc:{blocks:[{...block,to:7,bodyTo:7}]},
+    change:{edits:[{from:4,insert:'Z'}],before:base.source},revision:2,selection:{head:5,anchor:5}};
+  const pending=pendingInk(base,model);
+  assert.equal(pending.anchor.line.page,3);
+  assert.equal(pending.firstPending,2);
 });
 
 test('only whole unchanged prose on earlier pages stays addressable',()=>{
@@ -75,4 +86,17 @@ test('a PDF-only hole retains its sheet without blocking a later exact page',()=
   assert.equal(next.views[4],views[4]);
   assert.deepEqual(next.lines.map(l=>l.page),[1,4]);
   assert.equal(withPrefix(next,first.prefix),next);
+});
+
+test('inline objects isolate adjacent text without bridging the protected source',()=>{
+  const cells=[
+    {from:0,to:1,x:0,width:6,text:'a'},
+    {from:1,to:6,x:6,width:18,atom:{type:'math'}},
+    {from:6,to:7,x:24,width:5,text:'b'}
+  ];
+  const stops=[0,1,6,7].map((pos,i)=>({pos,x:[0,6,24,29][i]}));
+  const result=textRows([{page:1,from:0,to:7,cells,stops}]);
+  assert.deepEqual(result.map(l=>[l.from,l.to,l.x,l.width]),[[0,1,0,6],[6,7,24,5]]);
+  assert.deepEqual(result.map(l=>l.stops.map(s=>s.pos)),[[0,1],[6,7]]);
+  assert.deepEqual(textRows([{cells:[cells[1]],stops}]),[]);
 });
