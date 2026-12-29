@@ -87,8 +87,11 @@ async function delimiters(field,rightFirst,read){
   const source=read(from,to);
   if(source===null)return;
   if(from!==to)field.position=to;
+  const value=field.value,at=field.position;
   const pair=await readDelimiterPair(null,rightFirst,{querySelector:()=>field});
   if(!field.isConnected||!field.hasFocus())return;
+  // The picker lets navigation and other editing shortcuts through.
+  if(field.value!==value||field.position!==at||!field.selectionIsCollapsed)return;
   field.selection=selection;
   if(pair)insert(field,wrapMathWithDelimiters(pair,source===slots?'':source));
 }

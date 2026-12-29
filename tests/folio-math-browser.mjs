@@ -180,6 +180,11 @@ try{
   assert.equal(await value(),'\\operatorname{rank}');
   await reset('x+y');await press('Control+a');await press('Control+l');await type('[]');
   assert.equal(await value(),'\\left[x+y\\right]');
+  await reset('x+y');await select(0,1);await press('Control+l');
+  await press('ArrowRight');await press('Escape');
+  assert.deepEqual(await range(),[2,2],'cancelling a stale picker must not restore the previous range');
+  await reset('x+y');await select(0,1);await press('Control+l');await press('Escape');
+  assert.deepEqual(await range(),[0,1],'ordinary cancellation restores the selected operand');
   await reset('x+y');await press('Control+e');await press('t');
   assert.match(await value(),/\\displaystyle/);
   await press('Control+e');await press('t');assert.equal(await value(),'x+y');
