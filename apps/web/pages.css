@@ -3679,6 +3679,13 @@ html:not([data-full-desktop-ribbon]) header[data-desktop-chrome] .ribbon > .tool
   margin:0!important; max-width:none!important; transform:none!important;
 }
 
+.page-footnote-preview:empty { display:none; }
+.page-footnote-preview {
+  margin-top:-1.9em;
+  pointer-events:none;
+  overflow-wrap:anywhere;
+}
+.page-footnote-preview,
 .page-footnote-input {
   position:absolute;
   z-index:6;

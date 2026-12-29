@@ -86,6 +86,24 @@ export const footnoteAt = source => {
     source: source.slice(0, arg.end),
   };
 };
+// Keep math delimiters and their contents together during entry and layout.
+export function footnoteParts(source) {
+  const parts=[];
+  const tokens=/\\[\s\S]|\$\$|\$/g;
+  let start=0;
+  for(let token;(token=tokens.exec(source));){
+    const opener=token[0];
+    if(opener!=='$'&&opener!=='$$'&&opener!=='\\('&&opener!=='\\[')continue;
+    const span=mathSpan(source,token.index,opener);
+    if(!span||!span.latex.trim())continue;
+    if(token.index>start)parts.push({text:source.slice(start,token.index)});
+    parts.push({...span,source:source.slice(token.index,span.end)});
+    start=tokens.lastIndex=span.end;
+  }
+  if(start<source.length)parts.push({text:source.slice(start)});
+  return parts;
+}
+
 // Keep unsupported note content visible in its original spelling.
 export function footnoteDisplayText(source) {
   if (!source.includes('\\')) return source;
