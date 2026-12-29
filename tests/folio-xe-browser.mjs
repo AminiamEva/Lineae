@@ -48,8 +48,13 @@ const table=composed.replace('B & C','QB & C');
 const formula=table.replace('{a}$','{a}z$');
 const aligned=formula.replace('g &=','gz &=');
 const spanning=aligned.replace('Spanning','XSpanning');
+const broken=aligned.replace('Last paragraph.','Last paragraph.\\\\');
+const twice=broken.replace('Last paragraph.','Last paragraph.\\\\');
+const filled=broken.replace('Last paragraph.','Last paragraph.\\\\行');
+const stack=aligned.replace('QB & C','\\shortstack{\\strut{}QB\\\\\\strut{}} & C');
+const stackedText=stack.replace('\\strut{}} & C','\\strut{}Z} & C');
 // Limit every update, including the private annotation pass, to the fixed corpus.
-const allowed=new Set([source,source.replace('Hello','xHello'),edited,composed,table,formula,aligned,spanning]
+const allowed=new Set([source,source.replace('Hello','xHello'),edited,composed,table,formula,aligned,spanning,broken,twice,filled,stack,stackedText]
   .flatMap(text=>[text,xeProbe(text)]));
 const host=createXeHost({trust:job=>job.source===source});
 const server=spawn(process.execPath,['scripts/serve.mjs','apps/web','0'],{windowsHide:true,stdio:['ignore','pipe','inherit']});
@@ -129,6 +134,7 @@ try{
     }
     window.framesSeen=new Set();
     function observe(){
+      if(!window.framesSeen)return;
       const l=folio.layout,c=document.querySelector('#sheets canvas');
       framesSeen.add(JSON.stringify([l.phase,!!l.views?.length,!!c?.native,c===canvas&&c.width>0&&hasInk()]));
       requestAnimationFrame(observe);
@@ -180,6 +186,41 @@ try{
   await ready(aligned);
   const states=await frame.evaluate(()=>[...framesSeen].map(s=>JSON.parse(s)));
   assert.ok(states.every(([phase,views,native,ink])=>['converged','pending'].includes(phase)&&views&&native&&ink),JSON.stringify(states));
+  await frame.evaluate(()=>{window.framesSeen=null;});
+  const press=key=>page.keyboard.press(key);
+  const cursor=()=>frame.evaluate(()=>folio.model.selection.head);
+  async function clickBlank(pos){
+    const point=await frame.evaluate(pos=>{
+      const row=folio.layout.lines.find(l=>l.stops.length===1&&l.stops[0].pos===pos);
+      if(!row)throw Error('No empty row at '+pos);
+      const r=document.querySelector('#stack').getBoundingClientRect();
+      return [r.left+row.x*folio.scale,r.top+(row.y+row.height/2)*folio.scale];
+    },pos);
+    await page.mouse.click(...point);
+    assert.equal(await cursor(),pos);
+  }
+  await click('Last paragraph.');
+  await press('End');const end=await cursor();
+  await press('Shift+Enter');await ready(broken);
+  await clickBlank(end+2);
+  await press('Shift+Enter');await ready(twice);
+  await clickBlank(end+4);
+  await clickBlank(end+2);
+  await press('ArrowLeft');assert.equal(await cursor(),end);
+  await press('ArrowRight');assert.equal(await cursor(),end+2);
+  await cdp.send('Input.insertText',{text:'行'});await ready(filled);
+  await press('Control+z');await ready(twice);
+  assert.equal(await cursor(),end+2);
+  await press('Backspace');await ready(broken);
+  assert.equal(await cursor(),end);
+  await press('ArrowRight');assert.equal(await cursor(),end+2);
+  await press('Backspace');await ready(aligned);
+  await click('QB & C');
+  await press('End');await press('Enter');await ready(stack);
+  await clickBlank(stack.indexOf('} & C'));
+  await page.keyboard.type('Z');await ready(stackedText);
+  await press('Control+z');await ready(stack);
+  await press('Backspace');await ready(aligned);
   assert.deepEqual(errors,[]);
   await page.evaluate(()=>client.close());
   console.log('Xe Folio browser editing passed',states);

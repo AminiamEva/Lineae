@@ -10,12 +10,16 @@ import {chromium} from 'playwright';
 import {xeProbe} from '../apps/web/folio/xe-source.mjs';
 import {createXeHost} from '../scripts/folio-xe-host.mjs';
 
-const preamble=String.raw`\documentclass[a4paper]{article}
+const cjk=process.argv.includes('--cjk');
+const preamble=String.raw`\documentclass${cjk?'[UTF8,fontset=fandol,a4paper]{ctexart}':'[a4paper]{article}'}
 \usepackage[margin=2.2cm]{geometry}
 \begin{document}`;
-const body=['First paragraph has a few words.','Second paragraph does not change.','Last paragraph stays here.'];
+const body=cjk?['First 段落行距需要保持一致。','第二段行距不能移动，也不能左右抖动。','第三段包含正文和 words in English。']:
+  ['First paragraph has a few words.','Second paragraph does not change.','Last paragraph stays here.'];
+body.push(cjk?'第四段仍要可编辑。':'Fourth paragraph is editable.');
 const source=preamble+'\n'+body.join('\n\n')+'\n\\end{document}';
 const edit=source.replace('First','XFirst');
+const separated=edit.replace(body[3],'Z'+body[3]);
 const fixture=new Map();
 const driver=(await readFile('apps/desktop/src-tauri/src/tex_session/xe_resident.rs','utf8'))
   .match(/const DRIVER: &str = r"([^"]+)";/)[1];
@@ -25,9 +29,11 @@ const server=spawn(process.execPath,['scripts/serve.mjs','apps/web','0'],{window
 let browser;
 try{
   const url=(await once(server.stdout,'data'))[0].toString().match(/http:\/\/127\.0\.0\.1:\d+\//)[0];
-  const font=await readFile(execFileSync('kpsewhich',['lmroman10-regular.otf'],{encoding:'utf8',windowsHide:true}).trim());
+  const font=name=>readFile(execFileSync('kpsewhich',[name],{encoding:'utf8',windowsHide:true}).trim());
+  const latin=await font('lmroman10-regular.otf');
+  const song=cjk&&await font('FandolSong-Regular.otf');
   const allowed=new Set();
-  for(const text of [source,edit]){
+  for(const text of [source,edit,separated]){
     const probe=xeProbe(text);
     allowed.add(text);allowed.add(probe);
     const pair=[];
@@ -60,29 +66,31 @@ try{
     }
     if(cmd==='native_tex_xe_page')return fixture.get(args.source);
     if(cmd==='native_tex_font'){
+      if(song&&args.key==='file:FandolSong-Regular.otf#0')return song.toString('base64');
       assert.equal(args.key,'file:lmroman10-regular.otf#0');
-      return [...font];
+      return latin.toString('base64');
     }
     const result=await host.invoke(cmd,args);
     return result instanceof Uint8Array?[...result]:result;
   });
   await page.route(url+'fixture',route=>route.fulfill({contentType:'text/html',body:'<body style="margin:0"></body>'}));
   await page.goto(url+'fixture');
-  await page.evaluate(source=>{
+  await page.evaluate(({source,zoom})=>{
     const el=document.createElement('iframe');
     el.style='width:100%;height:940px;border:0';
     el.folioHost={
-      data:{engine:'xe',source,name:'main.tex',embedded:true,language:'en',zoom:115,view:'paper',assets:new Map()},
+      data:{engine:'xe',source,name:'main.tex',embedded:true,language:'en',zoom,view:'paper',assets:new Map()},
       runtime:{xeLive:true,windowOwner:'test',async invoke(cmd,args){
         if(cmd==='native_tex_render_pdf'&&window.block)await new Promise(r=>window.resume=r);
         const data=await window.dispatch(cmd,args);
-        if(cmd==='native_tex_xe_page'&&window.block)await new Promise(r=>window.showPage=r);
+        if(cmd==='native_tex_font')return Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+        if(cmd==='native_tex_xe_page'&&window.block&&!window.showPage)await new Promise(r=>window.showPage=r);
         return data;
       }},
       ready(client){window.client=client;},sync(){return true;},state(s){window.statusData=s;}
     };
     el.src='/folio/index.html?inspect';document.body.append(el);
-  },source);
+  },{source,zoom:cjk?144:115});
   await page.waitForFunction(()=>window.client);
   const frame=page.frames().at(-1);
   const ready=()=>frame.waitForFunction(()=>folio.layout.phase==='converged'&&folio.layout.revision===folio.model.revision);
@@ -96,18 +104,21 @@ try{
     const w=Math.ceil((lines[1].width+4)*s),h=Math.floor((lines[2].base-lines[1].y+2)*s);
     const read=()=>ctx.getImageData(x,y,w,h).data;
     const original=read();
-    const first=lines[0],firstY=Math.floor(first.y*s);
-    const ink=()=>ctx.getImageData(x,firstY,w,Math.floor(first.height*s)).data;
-    const originalFirst=ink();
+    const ink=line=>ctx.getImageData(x,Math.floor(line.y*s),w,Math.floor(line.height*s)).data;
+    const changedRow=line=>{
+      const original=ink(line);
+      return ()=>ink(line).some((v,i)=>v!==original[i]);
+    };
+    const first=changedRow(lines[0]),fourth=changedRow(lines[3]);
     window.steps=[];
     window.observe=()=>{
       const {phase,lines,revision}=folio.layout;
       const name=phase+revision;
       const diff=read().reduce((n,v,i)=>n+Number(i%4===0&&v!==original[i]),0);
-      const changed=ink().some((v,i)=>v!==originalFirst[i]);
+      const changed=first(),lower=fourth();
       const last=steps.at(-1);
       const rect=stack.getBoundingClientRect(),row=lines[1];
-      if(last?.name!==name||last.diff!==diff)steps.push({name,diff,changed,x:rect.x,y:rect.y,
+      if(last?.name!==name||last.diff!==diff||last.lower!==lower)steps.push({name,diff,changed,lower,x:rect.x,y:rect.y,
         start:row?.x,base:row?.base,end:row&&row.x+row.width});
     };
     function check(){observe();window.job=requestAnimationFrame(check);}
@@ -126,16 +137,28 @@ try{
   assert.equal(suffix?.[0],body[0]);
   assert.ok(suffix[1]>0&&suffix[2]>0);
   await page.evaluate(()=>window.showPage());
-  await frame.waitForFunction(()=>folio.layout.live,null,{timeout:4000});
+  await frame.waitForFunction(()=>folio.layout.live,null,{timeout:12000});
+  await frame.evaluate(()=>observe());
+  // A second live edit lands on another row before the first PDF finishes.
+  // The unchanged paragraphs between them must retain the original raster.
+  const lower=await frame.evaluate(()=>{
+    const row=folio.layout.lines[3],r=document.querySelector('#stack').getBoundingClientRect();
+    return [r.x+(row.x+1)*folio.scale,r.y+row.base*folio.scale];
+  });
+  await page.mouse.click(...lower);
+  await page.keyboard.type('Z');
+  assert.equal(await frame.evaluate(()=>folio.model.source),separated);
+  await frame.waitForFunction(()=>folio.layout.live&&folio.layout.revision===2,null,{timeout:12000});
   await frame.evaluate(()=>observe());
   await page.evaluate(()=>{window.block=false;window.resume();});
   await ready();
   const states=await frame.evaluate(()=>{cancelAnimationFrame(job);observe();return steps;});
   console.log(states);
   assert.deepEqual(errors,[]);
-  assert.equal(await frame.evaluate(()=>folio.model.source),edit);
-  assert.ok(states.some(s=>s.name==='paragraph1'&&s.changed));
-  assert.ok(states.at(-1).changed);
+  assert.equal(await frame.evaluate(()=>folio.model.source),separated);
+  assert.ok(states.some(s=>s.name==='paragraph1'&&s.changed&&!s.lower));
+  assert.ok(states.some(s=>s.name==='paragraph2'&&s.changed&&s.lower));
+  assert.ok(states.at(-1).changed&&states.at(-1).lower);
   assert.ok(states.every(s=>!s.diff&&s.x===states[0].x&&s.y===states[0].y));
   await page.evaluate(()=>client.close());
 }finally{

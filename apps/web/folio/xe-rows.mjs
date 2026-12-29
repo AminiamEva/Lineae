@@ -77,7 +77,9 @@ function push(line,c){
   if(last?.pos!==c.from)line.stops.push({pos:c.from,x:c.x});
   else last.x=c.x;
   line.cells.push(c);
-  line.stops.push({pos:c.to,x:c.x+c.width});
+  // The far side of a hard break belongs to the next row. End and a click
+  // in trailing whitespace must stay on this side of the break.
+  if(!c.hard)line.stops.push({pos:c.to,x:c.x+c.width});
   line.to=c.to;line.width=Math.max(line.width,c.x+c.width-line.x);
   line.y=Math.min(line.y,c.y);
   line.ascent=line.base-line.y;
@@ -107,14 +109,24 @@ function prose(range,{a,b},index){
   const chars=units(part,range.start);
   if(!chars)return;
   const rows=[];
-  let offset=a.at,n=0,line;
+  let offset=a.at,n=0,line,blank=0;
+  function emptyLine(point,pos){
+    if(!point||point.at!==offset||point.page>b.page||point.up+point.down<=0||
+      line&&(point.page<line.page||point.page===line.page&&point.y<=line.base+.01))return false;
+    line=row(block,part,point.page,point.x,point.y,point.up,point.down);
+    line.size=point.em;
+    line.from=line.to=pos;
+    line.stops.push({pos,x:point.x});
+    rows.push(line);
+    return true;
+  }
   const spaces=[];
   function flush(x){
     if(!spaces.length)return;
     const left=line.stops.at(-1)?.x??line.x;
     for(const [i,r] of spaces.entries()){
       push(line,{...r,x:left,y:line.y,width:i===spaces.length-1?Math.max(0,x-left):0,
-        height:line.height,ascent:line.ascent,hard:r.text==='\n'});
+        height:line.height,ascent:line.ascent});
     }
     spaces.length=0;
   }
@@ -127,6 +139,19 @@ function prose(range,{a,b},index){
       c=box(u.atom,span,index.ink);
       if(!c)return;
       offset=span.b.at;
+    }else if(u.text==='\n'){
+      if(!line){
+        if(!emptyLine(a,u.from))return;
+      }else if(line.cells.at(-1)?.hard){
+        const mark=range.blanks?.[blank++];
+        const span=mark&&mark.start===u.from&&index.interval(mark);
+        if(!span||span.a.at!==span.b.at||span.a.page!==span.b.page||
+           span.a.x!==span.b.x||span.a.y!==span.b.y||!emptyLine(span.a,u.from))return;
+      }
+      const x=line.x+line.width;
+      flush(x);
+      push(line,{...u,x,y:line.y,width:0,height:line.height,ascent:line.ascent,page:line.page,hard:true});
+      continue;
     }else if(/^\s+$/u.test(u.text)){
       spaces.push(u);continue;
     }else{
@@ -177,7 +202,7 @@ function prose(range,{a,b},index){
         from:u.from,to,text,size:g.em,components};
     }
     if(!line||line.page!==c.page||Math.abs(c.base-line.base)>.01){
-      if(line)flush(line.x+line.width);
+      if(line&&!line.cells.at(-1)?.hard)flush(line.x+line.width);
       line=row(block,part,c.page,c.x,c.base,a.up,a.down);rows.push(line);
     }
     if(c.x+.01<(line.cells.at(-1)?.x??line.x))return;
@@ -186,12 +211,8 @@ function prose(range,{a,b},index){
   }
   if(offset!==b.at)return;
   if(!line){
-    if(a.page!==b.page||Math.abs(a.y-b.y)>.01)return;
-    line=row(block,part,a.page,a.x,a.y,a.up,a.down);
-    line.size=a.em;
-    line.from=line.to=part.bodyFrom;
-    line.stops.push({pos:part.bodyFrom,x:a.x});rows.push(line);
-  }
+    if(a.page!==b.page||Math.abs(a.y-b.y)>.01||!emptyLine(a,part.bodyFrom))return;
+  }else if(line.cells.at(-1)?.hard&&!emptyLine(b,line.to))return;
   flush(b.x);
   return rows;
 }

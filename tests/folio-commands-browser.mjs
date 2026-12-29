@@ -54,6 +54,15 @@ try{
   assert.equal(await source(),'A \\eqref{old} and \\eqref{new}!.');
   await key('Control+z');await key('Control+z');
   assert.equal(await source(),'A \\eqref{old} and \\eqref{old}.');
+  const bib='\\documentclass{article}\n\\usepackage{natbib}\n\\begin{document}\nText.\n\\end{document}';
+  await open(bib,bib.indexOf('Text.')+4);
+  await cmd('citep');
+  await enter('key','A,,B');
+  assert.equal(await source(),bib);
+  assert.equal(await page.locator('dialog[open] [role=alert]').count(),1);
+  await enter('key','A, B');
+  assert.equal(await source(),bib.replace('Text.','Text\\citep{A, B}.'));
+  await key('Control+z');assert.equal(await source(),bib);
   await open('a b',1);
   await cmd('LaTeX');await cmd('TeX');
   assert.equal(await source(),'a\\LaTeX{}\\TeX{} b');

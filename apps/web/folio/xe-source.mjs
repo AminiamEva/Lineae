@@ -16,7 +16,14 @@ export function xeRanges(source,doc){
     const outer=range(block,part,start,end,null,paragraph);
     outer.parent=parent;
     outer.atoms=[];
+    let afterBreak=false;
     for(const run of part.runs){
+      // Endpoints locate leading and trailing blank rows. Between consecutive
+      // hard breaks there is no glyph, so ask Xe for that exact baseline.
+      if(run.text==='\n'&&afterBreak&&run.from>=start){
+        (outer.blanks??=[]).push(range(block,part,run.from,run.from,run));
+      }
+      if(run.text!==' ')afterBreak=run.text==='\n';
       if(run.from<start||!['math','image','raw'].includes(run.type))continue;
       // Do not put a special where TeX may consume it as an argument.
       if(run.type==='raw'&&!run.nullary&&source[run.to-1]!=='}')continue;

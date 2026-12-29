@@ -69,25 +69,36 @@ function face(bytes){
 }
 
 // Compare the two *clean* native glyph streams, before CSS or PDF rounding.
-// Keep the calibrated PDF raster for unmodified ink. The changed strip must
-// cover removed as well as inserted glyphs (including ascenders/descenders).
+// Several edits can land before the next PDF. Compare ink by native baseline
+// so unchanged lines between the edits keep the calibrated PDF raster.
 function changedInk(previous,current,fonts){
   const same=(a,b)=>a.ySp===b.ySp&&a.xSp===b.xSp&&a.font===b.font&&
     a.gid===b.gid&&a.sizeSp===b.sizeSp;
   let start=0,oldEnd=previous.length,end=current.length;
   while(start<oldEnd&&start<end&&same(previous[start],current[start]))start++;
   while(start<oldEnd&&start<end&&same(previous[oldEnd-1],current[end-1])){oldEnd--;end--;}
-  let top=Infinity,bottom=-Infinity;
-  for(const [glyphs,limit] of [[previous,oldEnd],[current,end]]){
+  const rows=new Map(),strips=[];
+  for(const [side,glyphs,limit] of [[0,previous,oldEnd],[1,current,end]]){
     for(let i=start;i<limit;i++){
-      const g=glyphs[i],glyph=fonts.get(g.font)?.(g);
+      const g=glyphs[i];
+      if(!rows.has(g.ySp))rows.set(g.ySp,[[],[]]);
+      rows.get(g.ySp)[side].push(g);
+    }
+  }
+  for(const [before,after] of rows.values()){
+    if(before.length===after.length&&before.every((g,i)=>same(g,after[i])))continue;
+    let top=Infinity,bottom=-Infinity;
+    // Include removed glyphs so deletion also clears ascenders and descenders.
+    for(const row of [before,after])for(const g of row){
+      const glyph=fonts.get(g.font)?.(g);
       if(!glyph)return;
       const scale=g.sizeSp/glyph.units;
       top=Math.min(top,g.ySp-glyph.y2*scale);
       bottom=Math.max(bottom,g.ySp-glyph.y1*scale);
     }
+    strips.push({top,bottom});
   }
-  return {top,bottom};
+  return strips;
 }
 
 function pageView({clean,probe},dl,number,fonts,proof){
@@ -109,19 +120,23 @@ function pageView({clean,probe},dl,number,fonts,proof){
     }
   }
   check(!text);
-  const strip=proof&&changedInk(proof.ink,clean.ink,fonts);
+  const strips=proof&&changedInk(proof.ink,clean.ink,fonts);
   return {...position,dl,draw(ctx,ratio){
     const k=CSS_PER_SP*position.scale*ratio;
-    if(strip){
+    if(strips){
       proof.view.draw(ctx,ratio);
-      if(strip.top>strip.bottom)return;
+      if(!strips.length)return;
     }
     ctx.save();
-    if(strip){
+    if(strips){
       // Round out to device pixels and include the antialiasing fringe.
-      const y=Math.floor(strip.top*k)-2,h=Math.ceil(strip.bottom*k)+2-y;
-      ctx.beginPath();ctx.rect(0,y,ctx.canvas.width,h);ctx.clip();
-      ctx.fillStyle='white';ctx.fillRect(0,y,ctx.canvas.width,h);
+      ctx.beginPath();
+      for(const {top,bottom} of strips){
+        const y=Math.floor(top*k)-2;
+        ctx.rect(0,y,ctx.canvas.width,Math.ceil(bottom*k)+2-y);
+      }
+      ctx.clip();
+      ctx.fillStyle='white';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
     }
     ctx.fillStyle='black';
     for(const g of clean.ink){

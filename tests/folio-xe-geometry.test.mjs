@@ -266,3 +266,15 @@ test('Xe checks quantized PDF positioning only at a TJ run split by a marker',()
   glyphs[1].adjusted=false;
   assert.ok(!check({}));
 });
+
+test('Xe hard breaks take empty row stops from verified endpoints and interior marks',()=>{
+  const body='\\strut{}\\\\\\\\';
+  const marks=[span(0,0,0,12,6,60)[0],...span(1,0,0,8,8,76),span(0,0,0,12,6,94)[1]];
+  const layout=mapped(body,[],marks);
+  assert.deepEqual(layout.lines.map(l=>[l.x-view.left,l.base-view.top,l.stops.map(s=>s.pos-start)]),
+    [[12,60,[0]],[8,76,[10]],[6,94,[12]]]);
+  for(const [y,pos] of [[60,0],[76,10],[94,12]])assert.equal(hit(layout,75,y).pos,start+pos);
+  // No extrapolation when the middle observation is absent, duplicated or out of order.
+  for(const bad of [[marks[0],marks[3]],[...marks,marks[1]],marks.map(p=>p.key[0]==='1'?{...p,y:56}:p)])
+    assert.equal(mapped(body,[],bad).lines.length,0);
+});

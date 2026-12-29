@@ -8,20 +8,33 @@ import {parse,projectProfile} from '../apps/web/folio/parse.mjs';
 import {xeEntryProbe,xeProbe} from '../apps/web/folio/xe-source.mjs';
 
 const root=String.raw`\documentclass{article}
+\usepackage[numbers]{natbib}
+\usepackage{cleveref}
 \newcommand{\chapterstyle}[1]{\textbf{#1}}
 \begin{document}
 \section{First}\label{one}
 \input{a/same}
 \section{Second}\label{two}
 \input{b/same}
+\begin{thebibliography}{9}
+\bibitem{alpha} First book.
+\bibitem{beta} Second book.
+\bibitem{delta} Third book.
+\end{thebibliography}
 \end{document}`;
 const source=String.raw`\chapterstyle{Live text} and \ref{one}.
 
+Books \citep[see][p.~3]{alpha, beta}.
+
+\crefrange{one}{two}
+
 \begin{tabular}{ll}A & B\\ C & D\\\end{tabular}`;
 const typed=source.replace('Live','XLive'),linked=typed.replace('{one}','{two}');
-const pasted=linked.replace('A & B'+String.raw`\\`+' C & D',String.raw`e & f\\ g & h`);
+const cited=linked.replace('alpha, beta','alpha, delta');
+const ranged=cited.replace('{one}{two}','{two}{one}');
+const pasted=ranged.replace('A & B'+String.raw`\\`+' C & D',String.raw`e & f\\ \lbrack{}g] & h`);
 const profile={xe:true,inherited:projectProfile(root,true)};
-const allowed=new Map([source,typed,linked,pasted].map(s=>[s,xeProbe(s,parse(s,profile),true)]));
+const allowed=new Map([source,typed,linked,cited,ranged,pasted].map(s=>[s,xeProbe(s,parse(s,profile),true)]));
 const host=createXeHost({trust:job=>job.source===root});
 const server=spawn(process.execPath,['scripts/serve.mjs','apps/web','0'],{windowsHide:true,stdio:['ignore','pipe','inherit']});
 let browser;
@@ -98,14 +111,30 @@ try{
   assert.equal(await key.inputValue(),'one');
   await key.fill('two');await key.press('Enter');
   await ready(linked);
+  await page.mouse.dblclick(...await point('\\citep'));
+  assert.equal(await key.inputValue(),'alpha, beta');
+  await key.fill('alpha, delta');await key.press('Enter');
+  await ready(cited);
+  await page.mouse.click(...await point('\\crefrange'));
+  await page.keyboard.press('Enter');
+  const endKey=frame.locator('dialog[open] input[name=key2]');
+  assert.equal(await key.inputValue(),'one');
+  assert.equal(await endKey.inputValue(),'two');
+  await key.fill('two');await endKey.fill('one');await endKey.press('Enter');
+  await ready(ranged);
   await page.mouse.click(...await point('A & B'));
   await frame.evaluate(()=>{
     const clipboardData=new DataTransfer();
-    clipboardData.setData('text/plain','e\tf\r\ng\th\r\n');
+    clipboardData.setData('text/plain','e\tf\r\n[g]\th\r\n');
     document.querySelector('#input').dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData}));
   });
   await ready(pasted);
+  await point('\\lbrack{}');
+  await page.keyboard.press('Control+z');await ready(ranged);
+  await page.keyboard.press('Control+z');await ready(cited);
   await page.keyboard.press('Control+z');await ready(linked);
+  await page.keyboard.press('Control+Shift+z');await ready(cited);
+  await page.keyboard.press('Control+Shift+z');await ready(ranged);
   await page.keyboard.press('Control+Shift+z');await ready(pasted);
   await page.evaluate(()=>client.close());
   console.log('Xe chapter, inherited macro, reference, table paste and history passed');

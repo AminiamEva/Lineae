@@ -1,4 +1,4 @@
-import {bounds,caret,escapeText,inside} from './model.mjs';
+import {bounds,caret,escapeText,inside,literalBracket} from './model.mjs';
 import {encodeSpaces} from './spaces.mjs';
 
 // Spreadsheet clipboard text uses tabs between columns. A quoted field may
@@ -28,7 +28,7 @@ function cellText(value,first){
   const lines=value.split(/\r\n?|\n/).map(line=>encodeSpaces(escapeText(line)));
   if(lines.length>1)return '\\shortstack{\\strut{}'+lines.join('\\\\\\strut{}')+'}';
   // A leading bracket after a row break would be parsed as a row height.
-  return first&&lines[0].startsWith('[')?'{}'+lines[0]:lines[0];
+  return first&&lines[0].startsWith('[')?literalBracket+lines[0].slice(1):lines[0];
 }
 
 export function pasteCells(m,table,cell,text){
@@ -41,7 +41,7 @@ export function pasteCells(m,table,cell,text){
   if(!matrix)return;
   const j=rows[i].indexOf(cell),width=matrix[0].length,n=rows[0].length;
   const height=Math.max(rows.length,i+matrix.length),columns=Math.max(n,j+width);
-  if(height*columns>10000)return;
+  if(height*columns>10000||columns>n&&table.hasCline)return;
   const edits=[];
   let shift=0;
   // Emit source-ordered splices so the final caret accounts for changes in

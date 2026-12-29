@@ -6,6 +6,8 @@ const specials={'\\':'\\textbackslash{}','^':'\\textasciicircum{}','~':'\\textas
 export function escapeText(text){
   return text.replace(/[\\%#$&_{}^~]/gu,c=>specials[c]??'\\'+c);
 }
+// A literal [ after \item or \\ would otherwise become an optional argument.
+export const literalBracket='\\lbrack{}';
 export const caret=pos=>({anchor:pos,head:pos});
 export const bounds=({anchor,head})=>[Math.min(anchor,head),Math.max(anchor,head)];
 export const slices=block=>block.type==='table'?block.rows.flat():block.items??[block];
@@ -179,6 +181,9 @@ export function tableEdit(source,table,cell,action,eol){
       const to=row[1].from;
       const insert=!lead&&row[0].afterControl&&!/\s/.test(source[to])?' ':'';
       edits.push({from:start+lead,to,insert});
+      const next=row[1].bodyFrom;
+      if(source[next]==='['&&row!==table.rows[0])
+        edits.push({from:next,to:next+1,insert:literalBracket});
     }
     // Map the surviving cell's content start, including any padding left
     // after the ampersand. Its source range can start before a writable run.

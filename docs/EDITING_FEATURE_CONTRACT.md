@@ -1932,21 +1932,42 @@ is explicit. There is no JS layout or Draft switch in this mode.
   history, and export. Missing package prerequisites for strike, color,
   equation references, resizing and images must not add a preamble to a
   chapter or consume its selection.
-- Double-click a simple reference or press Enter on it to change just its
-  key. Preserve the command, spacing, and all other occurrences. Test
-  inline edits inside package text wrappers and undo to the same source.
+- Double-click a mapped reference or press Enter on it to edit its keys.
+  Preserve its command, star, notes, separators, comments and all other
+  occurrences. Range endpoints and repeated citation groups have separate
+  fields. Only complete static signatures qualify. Dynamic keys and
+  redefined commands do not open the reference editor. Offer common natbib,
+  biblatex, hyperref and cleveref commands in completion when the document
+  or project preamble loads the package. Test inline edits inside package
+  text wrappers and undo to the same source.
   Keep the wrapper when splitting text where the signature permits it.
 - Paste tab-separated rectangular cells into a simple grid as one undo
   step. Preserve TeX escaping, row breaks, rule placement and the original
   line endings. Keep merged cells and numbered partial rules protected
   from unsupported structural edits. After an automatic numbered list
-  starts, retain its requested starting number and delimiter.
+  starts, retain its requested starting number and delimiter. A leading
+  literal bracket must not become an item label or row height after a split,
+  deletion, conversion or paste. Joining cell lines must not extend a rule
+  name such as \hline.
+- Shift+Enter in prose and Enter in a simple table cell leave a writable
+  blank line. Take its baseline from the verified native endpoints or the
+  observation between consecutive breaks. End stays before the break.
+  Test a click on an empty row, left/right navigation, Chinese insertion,
+  Backspace, and undo. Do not infer blank rows from a nominal line height.
 - On a calibrated writing page, inserting one letter on the first line
   must leave the pixels of unchanged lower lines stable through pending,
-  resident and settled frames. Preserve native spacing in the untouched
+  resident and settled frames. Change another line before the first PDF
+  returns and repeat the check on the unchanged lines between the edits.
+  Preserve native spacing in the untouched
   suffix of an active line when its cells still match. The displayed input
   and IME still own their own hit testing. Check both the changed line and
-  the untouched lines with `tests/folio-xe-spacing-browser.mjs`.
+  the untouched lines with `tests/folio-xe-spacing-browser.mjs` both with
+  and without `--cjk`.
+- In `tests/folio-xe-long-browser.mjs --typing`, edit inline math in a
+  nested list, change nesting, edit display math and table cells, resize
+  an image, and continue typing on the last page. Hold a response while
+  typing 10,000 characters and paragraph breaks. Saving and reopening
+  must preserve the exact text, object count, page count and sampled line.
 - While a full Xe editing pair is still compiling, a new source revision
   can retire both jobs for that exact snapshot. A late cancellation must
   not interrupt the next pair, an export, or the resident XeTeX context.

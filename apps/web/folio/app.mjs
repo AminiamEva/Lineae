@@ -29,7 +29,7 @@ import {projectProfile,referenceAt} from './parse.mjs';
 import {markOpen,clearStyle,withPackages,missingProjectPackage,paragraphStyle,horizontalRule} from './prose.mjs';
 import {createFind} from './find.mjs';
 import {insertDialog,isVerbatim} from './insert-dialog.mjs';
-import {proseCommands,runProseCommand} from './commands.mjs';
+import {availableProseCommands,runProseCommand} from './commands.mjs';
 import {editFurniture} from './furniture.mjs';
 import {installContext} from './context.mjs';
 import {leaveEnvironment} from './operations.mjs';
@@ -546,14 +546,17 @@ function insertMath(display,command,latex){
 function editRaw(node){
   if(isVerbatim(m,node))return action('codeBlock');
   const ref=referenceAt(m.source,node);
-  if(ref)return runProseCommand(ref.name,{m,t,focusPaper,transact,action,protectedText},node);
+  if(ref)return runProseCommand(ref.command,{m,t,focusPaper,transact,action,protectedText},node);
   mode('source');
 }
 function openCommands(){
   const actions={textsc:'smallcaps',texttt:'mono',sout:'strike',hrule:'rule',quote:'quote',href:'link',verbatim:'codeBlock',textbf:'bold',textit:'italic',underline:'underline',section:'section',
     subsection:'subsection',subsubsection:'subsubsection',itemize:'itemize',enumerate:'enumerate',
     tabular:'table',includegraphics:'image',equation:'numbered',displaymath:'display',math:'inline'};
-  const {macros}=!m.doc.from&&m.doc.inherited||declarations(m.source.slice(0,m.doc.from).split('\\begin{document}')[0]);
+  const preamble=m.source.slice(0,m.doc.from).split('\\begin{document}')[0];
+  const {macros,shadowed,loaded}=!m.doc.from&&m.doc.inherited||declarations(preamble);
+  const proseCommands=availableProseCommands({shadowed,loaded:loaded??
+    new Set(packageDeclarations(preamble).filter(p=>p.scope==='document').map(p=>p.name))});
   const revision=m.revision;
   formulas.openPalette({
     rect:()=>input.getBoundingClientRect(),macros,extra:[...Object.keys(actions),...proseCommands],

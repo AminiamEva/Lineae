@@ -172,3 +172,22 @@ test('a rectangular paste never splits an Xe merged cell or overwrites its sibli
   assert.equal(m.source,source);
   assert.equal(m.undo.length,0);
 });
+
+test('literal brackets remain writable after paste and when deleting a preceding column',()=>{
+  const m=setup(grid('a&b\\\\c&d'),1);
+  apply(m,textChange(m,null,'[a]\t[b]'));
+  assert.equal(m.source,grid('a&b\\\\\\lbrack{}a]&[b]'));
+  assert.equal(m.doc.blocks[0].rows[1][0].runs[0].text,'[');
+  m.selection=caret(m.doc.blocks[0].rows[1][0].bodyFrom);
+  const first=apply(m,tableAction(m,'removeColumn'));
+  assert.equal(m.source,grid('b\\\\\\lbrack{}b]','r'));
+  assert.equal(m.selection.head,first.bodyFrom);
+  assert.equal(first.runs.map(r=>r.text).join(''),'[b]');
+});
+
+test('a clipboard rectangle can fill a partial-rule grid but cannot extend its columns',()=>{
+  const m=setup(grid('a&b\\\\\\cline{1-2}c&d'));
+  assert.equal(textChange(m,null,'a\tb\tc'),undefined);
+  apply(m,textChange(m,null,'A\tB'));
+  assert.equal(m.source,grid('A&B\\\\\\cline{1-2}c&d'));
+});

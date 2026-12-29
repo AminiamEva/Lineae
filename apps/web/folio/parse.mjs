@@ -1,3 +1,4 @@
+import {referenceAt as readReference} from '../latex/reference-commands.mjs';
 import {packageDeclarations,readOptionList} from '../latex/packages.mjs';
 import {fontGroup,packageText,resetStyle,runStyles} from './package-text.mjs';
 import {textCommands} from '../latex/inline.mjs';
@@ -30,11 +31,20 @@ const textWrappers=new Set(['textnormal','textup','textmd','mbox','hbox','frameb
 const breaks=new Set(['columnbreak','pagebreak','tcblower','clearpage','newpage','par','hrule',
   'maketitle','tableofcontents','listoffigures','listoftables','appendix','frontmatter','mainmatter','backmatter','printindex','printbibliography']);
 const raw=(from,to)=>({type:'raw',from,to});
-// The key, never the number printed by TeX, is the editable argument.
+// Reuse the document parser's signatures. A reference owns only a complete
+// call with static keys, never the digits TeX printed or a macro argument.
+export function validKeys(value,list){
+  if(typeof value!=='string')return false;
+  const keys=value.split(',');
+  return (list||keys.length===1)&&keys.every(k=>/^[\p{L}\p{N}._:+/-]+$/u.test(k.trim()));
+}
 export function referenceAt(source,node){
-  if(node?.type!=='raw')return;
-  const match=/^\\(ref|eqref|pageref|cite|label)\{([\p{L}\p{N}._:+/-]+)\}$/u.exec(source.slice(node.from,node.to));
-  if(match)return {name:match[1],key:match[2],from:node.to-1-match[2].length,to:node.to-1};
+  if(node?.type!=='raw'||node.arguments||node.shadowed)return;
+  const keys=[];
+  const ref=readReference(source,node.from,{keys});
+  if(!ref||ref.end!==node.to||!['cite','ref','label'].includes(ref.kind)||
+    !keys.length||keys.length!==ref.args.length||keys.some(({list},i)=>!validKeys(ref.args[i],list)))return;
+  return {...ref,fields:keys};
 }
 const trivia=t=>t.type==='space'||t.type==='blank'||t.type==='comment';
 function argument(s,at,open='{'){
@@ -257,6 +267,7 @@ function scan(s,start=0,end=s.length,profile){
     }else token={type:'plain',from,to};
     if(token.to>end)token=raw(from,end);
     if(profile?.xe&&token.type==='command'&&token.name==='label')token.type='comment';
+    if(token.type==='raw'&&cmd&&profile?.shadowed?.has(cmd))token.shadowed=true;
     if(token.type==='math')token.macros=profile?.macros;
     if(token.type==='mark'||token.type==='heading'||token.name==='caption')token.profile=profile;
     parent.tokens.push(token);
@@ -304,6 +315,7 @@ function inline(s,tokens,scopes=[]){
     }else if(type==='command'&&token.name==='\\')text='\n';
     else {
       const atom=raw(from,to);
+      if(token.shadowed)atom.shadowed=true;
       if(token.nullary||type==='prefix'||type==='command'&&token.name==='centering')atom.nullary=true;
       if(token.args&&(token.profile.nesting??0)<12){
         const profile={...token.profile,nesting:(token.profile.nesting??0)+1};
@@ -687,7 +699,7 @@ function paragraphs(source,body,xe,container,depth=0){
     while(end>start&&trivia(body[end-1]))end--;
     if(start===end)return;
     const first=body[start],last=body[end-1];
-    if(first===last&&!first.args&&['image','raw'].includes(first.type))blocks.push(first);
+    if(first===last&&!first.args&&['image','raw'].includes(first.type)&&!(xe&&referenceAt(source,first)))blocks.push(first);
     else{
       const block={type:'paragraph',from:first.from,to:last.to,...editable(source,body.slice(start,end),first.from)};
       if(indentation)block.indentation=indentation;
