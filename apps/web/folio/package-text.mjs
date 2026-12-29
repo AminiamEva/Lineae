@@ -117,7 +117,7 @@ export function fontGroup(s,from,to,profile){
   }
   // An empty group terminates a control word without printing a glyph.
   if(s.startsWith('{}',at))at+=2;
-  if(!styles.length||at>=to-1||/[a-zA-Z@]/.test(s[at-1])||/\r?\n[ \t]*\r?\n/.test(s.slice(from,at)))return;
+  if(!styles.length||at>=to-1||/[a-zA-Z@]/.test(s[at-1])&&/[a-zA-Z@]/.test(s[at])||/\r?\n[ \t]*\r?\n/.test(s.slice(from,at)))return;
   const mark=styles.length===1?styles[0]:'font';
   return {type:'mark',mark,styles,from,to,bodyFrom:at,bodyTo:to-1};
 }

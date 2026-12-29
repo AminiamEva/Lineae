@@ -1,9 +1,8 @@
 import {inside} from './model.mjs';
 import {xeRanges} from './xe-source.mjs';
-import {bindXePage} from './xe-geometry.mjs';
+import {bindXePage,xeText} from './xe-geometry.mjs';
 
 const graphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'});
-const normalize=text=>text.normalize('NFKC');
 const punctuation=new Map([['–','--'],['—','---'],['“','``'],['”',"''"],['‘','`'],['’',"'"]]);
 
 // An interval is usable only once. In particular running heads, tables of
@@ -27,6 +26,10 @@ function indexPages(clean,probe,views,old){
     const begin=start?.at??0,finish=end?.at??original.ink.length;
     for(const point of p.marks.slice(start?.mark,end?.mark)){
       const key=point.key;
+      if(!Number.isFinite(point.x+point.y+point.up+point.down)||point.at<begin||point.at>finish){
+        marks.set(key,null);
+        continue;
+      }
       marks.set(key,marks.has(key)?null:{...project(point),at:ink.length+point.at-begin,
         rule:rules.length+(point.rule??0)});
     }
@@ -81,9 +84,10 @@ function push(line,c){
   // in trailing whitespace must stay on this side of the break.
   if(!c.hard)line.stops.push({pos:c.to,x:c.x+c.width});
   line.to=c.to;line.width=Math.max(line.width,c.x+c.width-line.x);
+  const bottom=Math.max(line.y+line.height,c.y+c.height);
   line.y=Math.min(line.y,c.y);
   line.ascent=line.base-line.y;
-  line.height=Math.max(line.height,line.ascent+Math.max(0,c.height-c.ascent));
+  line.height=bottom-line.y;
 }
 
 function units(part,start,editing=false){
@@ -123,10 +127,19 @@ function prose(range,{a,b},index){
   const spaces=[];
   function flush(x){
     if(!spaces.length)return;
-    const left=line.stops.at(-1)?.x??line.x;
+    let left=line.stops.at(-1)?.x??line.x;
     for(const [i,r] of spaces.entries()){
-      push(line,{...r,x:left,y:line.y,width:i===spaces.length-1?Math.max(0,x-left):0,
+      let right=i===spaces.length-1?x:left;
+      const boundary=range.gaps?.get(r.to);
+      if(boundary){
+        const gap=index.interval(boundary);
+        if(gap&&gap.a.at===gap.b.at&&gap.a.x===gap.b.x&&gap.a.y===gap.b.y&&
+           gap.a.page===line.page&&gap.b.page===line.page&&Math.abs(gap.a.y-line.base)<=.01&&
+           gap.a.x>=left&&gap.a.x<=x)right=gap.a.x;
+      }
+      push(line,{...r,x:left,y:line.y,page:line.page,width:Math.max(0,right-left),
         height:line.height,ascent:line.ascent});
+      left=right;
     }
     spaces.length=0;
   }
@@ -161,7 +174,7 @@ function prose(range,{a,b},index){
       // character. Fold its advance into the preceding cell only if the
       // very next glyph starts a different line within the same word.
       const next=index.ink[offset],prior=line?.cells.at(-1);
-      if((g.text==='-'||g.text==='‐')&&u.text!=='-'&&prior?.to===u.from&&prior.text&&
+      if((g.text==='-'||g.text==='‐')&&u.text!=='-'&&u.text!=='‐'&&prior?.to===u.from&&prior.text&&
           !spaces.length&&offset<b.at&&(next.page>g.page||next.page===g.page&&next.y>g.y+.01)&&
           !g.invalid&&g.page===line.page&&Math.abs(g.y-line.base)<.01&&g.x>=prior.x){
         prior.width=g.x+g.width-prior.x;
@@ -171,14 +184,30 @@ function prose(range,{a,b},index){
       }
       if(g.invalid||g.image||!Number.isFinite(g.x+g.y+g.width)||g.width<0)return;
       let text=u.text,to=u.to,components;
-      let printed=normalize(g.text),end=g.x+g.width;
+      let printed=xeText(g.text),end=g.x+g.width;
+      let up=a.up,down=a.down;
+      if(g.em>a.em&&Number.isFinite(g.up+g.down)){
+        up=Math.max(up,g.up);down=Math.max(down,g.down);
+      }
+      // Some fonts emit the accent as a second positioned glyph. Do not
+      // split a grapheme or consume a mark from another line or page.
+      const expected=xeText(text);
+      while(offset<b.at&&printed!==expected&&expected.normalize('NFD').startsWith(printed.normalize('NFD'))){
+        const mark=index.ink[offset];
+        if(mark.invalid||mark.image||!/^\p{M}+$/u.test(mark.text)||mark.page!==g.page||
+          !Number.isFinite(mark.x+mark.y+mark.width+mark.up+mark.down)||mark.x>end+.01||
+          mark.x+mark.width<g.x||Math.abs(mark.y-g.y)>up+down)break;
+        printed=xeText(printed+mark.text);offset++;
+        end=Math.max(end,mark.x+mark.width);
+        up=Math.max(up,g.y-mark.y+mark.up);down=Math.max(down,mark.y-g.y+mark.down);
+      }
       // The TeX and LaTeX logos use individually displaced capitals.
       // Only their complete spelling owns a source cursor boundary.
       if(u.atomic&&['TeX','LaTeX'].includes(text)){
         while(printed.length<text.length&&offset<b.at){
           const more=index.ink[offset++];
           if(more.invalid||more.image||more.page!==g.page||more.x<g.x||Math.abs(more.y-g.y)>a.up+a.down)return;
-          printed+=normalize(more.text);
+          printed+=xeText(more.text);
           end=Math.max(end,more.x+more.width);
         }
         if(printed!==text.toUpperCase())return;
@@ -191,19 +220,20 @@ function prose(range,{a,b},index){
         const unit=chars[j+k];
         return unit?.text===ch&&unit.from===u.from+k&&unit.to===unit.from+1;
       }))printed=spelling;
-      while(normalize(text).length<printed.length&&chars[j+1]?.text){
+      while(xeText(text).length<printed.length&&chars[j+1]?.text){
         const more=chars[++j];
         if(more.from!==to||more.atomic||u.atomic)return;
         (components??=[u]).push(more);
         text+=more.text;to=more.to;
       }
-      if(printed!==normalize(text)&&!(u.smallcaps&&printed===normalize(text).toUpperCase()))return;
-      c={page:g.page,x:g.x,base:g.y,y:g.y-a.up,ascent:a.up,height:a.up+a.down,width:end-g.x,
+      if(printed!==xeText(text)&&!(u.smallcaps&&printed===xeText(text).toUpperCase()))return;
+      c={page:g.page,x:g.x,base:g.y,y:g.y-up,ascent:up,height:up+down,width:end-g.x,
         from:u.from,to,text,size:g.em,components};
     }
     if(!line||line.page!==c.page||Math.abs(c.base-line.base)>.01){
       if(line&&!line.cells.at(-1)?.hard)flush(line.x+line.width);
-      line=row(block,part,c.page,c.x,c.base,a.up,a.down);rows.push(line);
+      const leading=!line&&spaces.length&&c.page===a.page&&Math.abs(c.base-a.y)<=.01&&a.x<=c.x;
+      line=row(block,part,c.page,leading?a.x:c.x,c.base,a.up,a.down);rows.push(line);
     }
     if(c.x+.01<(line.cells.at(-1)?.x??line.x))return;
     flush(c.x);
@@ -214,6 +244,11 @@ function prose(range,{a,b},index){
     if(a.page!==b.page||Math.abs(a.y-b.y)>.01||!emptyLine(a,part.bodyFrom))return;
   }else if(line.cells.at(-1)?.hard&&!emptyLine(b,line.to))return;
   flush(b.x);
+  for(let parent=block.container;parent;parent=parent.parent){
+    if(!['multicols','multicols*'].includes(parent.name)||!(a.width>0))continue;
+    for(const l of rows)l.boxRight=l.x+a.width;
+    break;
+  }
   return rows;
 }
 
@@ -239,7 +274,9 @@ export function xeRows(source,doc,views,clean,probe,previous){
   if(views.length!==probe.length||views.length!==clean.length)return {lines,targets};
   const index=indexPages(clean,probe,views,previous);
   const candidates=[],owners=new Map(),ambiguous=new Set();
-  for(const range of xeRanges(source,doc)){
+  const ranges=xeRanges(source,doc);
+  if(previous&&probe.reduce((n,p)=>n+p.marks.length,0)!==2*ranges.length)return {lines,targets};
+  for(const range of ranges){
     if(range.atom&&range.atom!==range.block)continue;
     const span=index.interval(range);
     if(!span)continue;

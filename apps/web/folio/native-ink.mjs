@@ -4,18 +4,29 @@ import {PITCH} from './layout.mjs';
 
 // Rasterize only a visible page, once per native drawing or zoom. A
 // selection, caret or draft must never contaminate this backing image.
-export function nativeInk(canvas,sheet,sx,sy,state,first,last){
+export function nativeInk(canvas,sheet,sx,sy,state,first,last,refresh){
   const {layout,selection,active}=state;
   const view=layout.views[sheet],offset=sheet*PITCH;
   const [a,b]=bounds(selection);
   let back=canvas.native;
   if(back?.view!==view||back.ratio!==sx||back.ratioY!==sy){
+    back?.paint?.cancel();
     const bitmap=document.createElement('canvas');
     bitmap.width=canvas.width;bitmap.height=canvas.height;
     const ctx=bitmap.getContext('2d');
     ctx.fillStyle='#fff';ctx.fillRect(0,0,bitmap.width,bitmap.height);
     view.draw(ctx,sx,sy);
     canvas.native=back={view,bitmap,ratio:sx,ratioY:sy};
+  }
+  if(layout.refine&&layout.refine!==back.refine){
+    back.paint?.cancel();
+    back.refine=layout.refine;
+    const paint=back.paint=layout.refine(sheet,canvas.width,canvas.height);
+    if(paint)paint.promise.then(()=>{
+      if(canvas.native!==back||back.paint!==paint)return;
+      back.bitmap=paint.bitmap;back.paint=null;
+      refresh();
+    },()=>{if(back.paint===paint)back.paint=null;});
   }
   const ctx=canvas.getContext('2d');
   ctx.resetTransform();

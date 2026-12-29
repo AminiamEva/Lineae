@@ -1,4 +1,4 @@
-import {bounds,caret,inside,literalBracket} from './model.mjs';
+import {bounds,caret,inside,literalBracket,hasLabel} from './model.mjs';
 import {labelDefinition,labelFormats,stems} from './list-formats.mjs';
 import {toRoman} from '../latex/document-numbering.mjs';
 import {asParagraphs,selectedBlocks} from './prose.mjs';
@@ -9,6 +9,13 @@ import {skipTrivia} from '../latex/source-structure.mjs';
 // on the parent when indenting an item, unlike an authored option list.
 const hasOptions=g=>g.bodyFrom>g.from+8+g.name.length;
 
+// A trailing \label is invisible and lies outside the last printed run.
+// Do not move a list boundary past it or detach it from its owner.
+export function itemAnchor(s,block,part){
+  const next=block.items.find(it=>it.group===part.group&&it.from>part.from);
+  return hasLabel(s.slice(part.from,next?.from??part.group.bodyTo));
+}
+
 // Keep the exact \item body, including any nested list attached to it.
 // The edits touch only the two list boundaries and optional delimiter space.
 export function changeLevel(m,out){
@@ -16,7 +23,7 @@ export function changeLevel(m,out){
   const {block,part}=inside(m.doc,a);
   if(block?.type!=='list'||!part||b>part.bodyTo||part.custom)return;
   const {group:g}=part;
-  if(!g||hasOptions(g)||out&&g.options)return;
+  if(!g||hasOptions(g)||out&&g.options||itemAnchor(m.source,block,part))return;
   const s=m.source,nl=m.eol;
   const open='\\begin{'+g.name+'}'+nl,close=nl+'\\end{'+g.name+'}';
   const before=block.items.filter(it=>it.group===g&&it.from<part.from).at(-1);
@@ -117,10 +124,11 @@ export function listFormatEdit(m,style,marker){
     const g=part.group;
     if(custom){
       if(b>part.bodyTo||(style==='desc')!==(g.name==='description'))return;
-      const at=part.from+5;
-      const bare=g.name==='description'&&part.label===''&&!s.startsWith('[',at);
-      if(part.custom&&!bare&&(!s.startsWith('['+part.label+']',at)||/[\\{}%\r\n]/.test(part.label)))return;
-      add(at,part.custom&&!bare?at+part.label.length+2:at,'['+marker+']');
+      const start=part.from+5,option=skipTrivia(s,start);
+      const explicit=part.custom&&s[option]==='[';
+      const at=explicit?option:start;
+      if(explicit&&(!s.startsWith('['+part.label+']',at)||/[\\{}%\r\n]/.test(part.label)))return;
+      add(at,explicit?at+part.label.length+2:at,'['+marker+']');
     }else{
       if(block.items.some(item=>item.depth||item.custom)||g.name==='description')return;
       if(!block.ordered){

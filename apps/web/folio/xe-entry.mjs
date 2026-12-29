@@ -27,18 +27,19 @@ export function xeEntry(stack){
     if(!cells.every((c,i)=>c.text===prior[start+i].text&&!prior[start+i].components))return text;
     const sheet=stack.querySelector('#sheets')?.children[old.page-1]?.native;
     if(!sheet||sheet.view!==view)return text;
-    const {bitmap,ratio}=sheet,first=prior[start],last=prior.at(-1);
-    const left=Math.floor((first.x-view.left)*ratio),top=Math.floor((old.y-view.top)*ratio);
-    const w=Math.ceil((last.x+last.width-view.left)*ratio)-left;
-    const h=Math.ceil((old.y+old.height-view.top)*ratio)-top;
+    const {bitmap}=sheet,sx=bitmap.width/view.width,sy=bitmap.height/view.height;
+    const first=prior[start],last=prior.at(-1);
+    const left=Math.floor((first.x-view.left)*sx),top=Math.floor((old.y-view.top)*sy);
+    const w=Math.ceil((last.x+last.width-view.left)*sx)-left;
+    const h=Math.ceil((old.y+old.height-view.top)*sy)-top;
     if(w<1||h<1||left<0||top<0||left+w>bitmap.width||top+h>bitmap.height)return text;
     tail.width=w;tail.height=h;
     tail.getContext('2d').drawImage(bitmap,left,top,w,h,0,0,w,h);
-    tail.style.width=w/ratio+'px';tail.style.height=h/ratio+'px';
-    tail.style.verticalAlign=(old.base-view.top-(top+h)/ratio)+'px';
+    tail.style.width=w/sx+'px';tail.style.height=h/sy+'px';
+    tail.style.verticalAlign=(old.base-view.top-(top+h)/sy)+'px';
     tail.textContent=text;
     tailCells=cells.map((c,i)=>({from:c.from,to:c.to,
-      mid:((prior[start+i].x+prior[start+i].width/2-view.left)*ratio-left)/w}));
+      mid:((prior[start+i].x+prior[start+i].width/2-view.left)*sx-left)/w}));
     return tail;
   }
   function show(at,state,size,right,scale){

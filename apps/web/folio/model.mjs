@@ -9,6 +9,11 @@ export function escapeText(text){
 }
 // A literal [ after \item or \\ would otherwise become an optional argument.
 export const literalBracket='\\lbrack{}';
+export const literalStar='{*}';
+export function guardInitial(text,star=true){
+  if(text[0]==='[')return literalBracket+text.slice(1);
+  return star&&text[0]==='*'?literalStar+text.slice(1):text;
+}
 export const caret=pos=>({anchor:pos,head:pos});
 export const bounds=({anchor,head})=>[Math.min(anchor,head),Math.max(anchor,head)];
 export const slices=block=>block.type==='table'?block.rows.flat():block.items??block.prose??[block];
@@ -143,9 +148,8 @@ export function tableEdit(source,table,cell,action,eol){
   // A newly exposed [ after a row break would become TeX's optional height.
   function protectStart(edits,part){
     const at=part?.bodyFrom;
-    if(part?.stacked)return;
-    if(source[at]==='[')edits.push({from:at,to:at+1,insert:literalBracket});
-    if(source[at]==='*')edits.push({from:at,to:at+1,insert:'{*}'});
+    if(!part?.stacked&&(source[at]==='['||source[at]==='*'))
+      edits.push({from:at,to:at+1,insert:guardInitial(source[at])});
   }
   // A partial rule references column numbers we cannot move independently.
   if(table.hasCline&&['column','columnLeft','removeColumn'].includes(action))return;
@@ -185,7 +189,9 @@ export function tableEdit(source,table,cell,action,eol){
     const hasEnd=range.to>range.bodyTo;
     const prefix=(hasEnd?'':' \\\\')+eol;
     const insert=prefix+' & '.repeat(n-1)+' \\\\';
-    return {edits:[{from:range.commentTo,insert}],at:range.commentTo+prefix.length};
+    const edits=[{from:range.commentTo,insert}];
+    if(!table.rules[i+1])protectStart(edits,table.rows[i+1]?.[0]);
+    return {edits,at:range.commentTo+prefix.length};
   }
   if(action==='removeRow'&&table.rows.length>1){
     const next=table.rows[i?i-1:i+1][j].bodyFrom;
@@ -194,6 +200,7 @@ export function tableEdit(source,table,cell,action,eol){
     const edits=[{from:range.from,to:range.to}];
     if(i===0||i===table.rows.length-1||table.rules[i]&&table.rules[i+1])
       edits.push(...(table.dividers[i===0?1:i]??[]));
+    if(i&&!table.rules[i]&&!table.rules[i+1])protectStart(edits,table.rows[i+1]?.[0]);
     if(table.rows[i][0].afterControl&&i<table.rows.length-1&&
        /^[\p{L}@]/u.test(source.slice(table.rowRanges[i+1].from)))edits[0].insert=' ';
     return {edits,at:i?next:next-edits.reduce((sum,e)=>sum+e.to-e.from-(e.insert?.length??0),0)};
@@ -216,10 +223,12 @@ export function tableEdit(source,table,cell,action,eol){
       edits.push({from:start+lead,to,insert});
       if(row!==table.rows[0]||table.rules[0]&&table.rules[0]!=='hline')protectStart(edits,row[1]);
     }
-    // Without an ampersand or a terminator TeX drops an empty final row.
+    // Without an ampersand TeX drops an empty unterminated final row.
+    // Anchor the same placeholder as a cell cut at its original body,
+    // so preserved indentation before that cell stays outside the caret.
     const last=table.rowRanges.at(-1),remaining=table.rows.at(-1)[1-j];
     if(!add&&n===2&&last.bodyTo===last.to&&remaining.bodyFrom===remaining.bodyTo&&!remaining.emptyTo)
-      edits.push({from:last.to,insert:' \\\\'});
+      edits.push({from:remaining.bodyFrom,insert:'\\strut{}'});
     // Map the surviving cell's content start, including any padding left
     // after the ampersand. Its source range can start before a writable run.
     const target=add?cell.to:table.rows[i][j?j-1:1].bodyFrom;
@@ -228,13 +237,22 @@ export function tableEdit(source,table,cell,action,eol){
     return {edits,at};
   }
 }
+export const hasLabel=text=>/\\label(?![A-Za-z@])/.test(text);
+export const blockStart=block=>block.indentation?.from??block.from;
 export function moveBlock(source,blocks,index,destination,profile){
   if(index===destination||index<0||destination<0||destination>=blocks.length)return;
   const first=Math.min(index,destination),last=Math.max(index,destination);
   if(blocks.slice(first,last+1).some(b=>b.aligned||b.argument||b.container!==blocks[first].container))return;
-  const bodies=blocks.slice(first,last+1).map(b=>source.slice(b.from,b.to));
+  // The parser excludes labels from block ranges. Reordering just those
+  // ranges would leave a hidden label at the same index on a different owner.
+  for(let i=first;i<=last+1;i++){
+    const from=blocks[i-1]?.to??profile?.doc?.from??0;
+    const to=blocks[i]?blockStart(blocks[i]):profile?.doc?.to??source.length;
+    if(hasLabel(source.slice(from,to)))return;
+  }
+  const bodies=blocks.slice(first,last+1).map(b=>source.slice(blockStart(b),b.to));
   bodies.splice(destination-first,0,...bodies.splice(index-first,1));
-  const edits=bodies.map((insert,i)=>({from:blocks[i+first].from,to:blocks[i+first].to,insert}));
+  const edits=bodies.map((insert,i)=>({from:blockStart(blocks[i+first]),to:blocks[i+first].to,insert}));
   // Commands can separate two paragraphs without a blank line. Ensure a
   // move never makes formerly independent neighbours one editable block.
   const order=blocks.slice();
@@ -242,7 +260,7 @@ export function moveBlock(source,blocks,index,destination,profile){
   const gap=(source.match(/\r\n?|\n/)?.[0]??'\n').repeat(2);
   for(let i=Math.max(1,first);i<=Math.min(blocks.length-1,last+1);i++){
     if(order[i-1].type!=='paragraph'||order[i].type!=='paragraph')continue;
-    const separator=source.slice(blocks[i-1].to,blocks[i].from);
+    const separator=source.slice(blocks[i-1].to,blockStart(blocks[i]));
     if(!/^[ \t]*(?:\r\n?|\n)?[ \t]*$/.test(separator))continue;
     if(i===last+1)edits.at(-1).insert+=gap;
     else edits[i-first].insert=gap+edits[i-first].insert;
@@ -250,6 +268,6 @@ export function moveBlock(source,blocks,index,destination,profile){
   const text=edits.reduceRight((s,e)=>s.slice(0,e.from)+e.insert+s.slice(e.to),source);
   const next=parse(text,profile).blocks;
   if(next.length!==order.length||next.some((b,i)=>order[i].type!==b.type||
-    text.slice(b.from,b.to)!==source.slice(order[i].from,order[i].to)))return;
+    text.slice(blockStart(b),b.to)!==source.slice(blockStart(order[i]),order[i].to)))return;
   return edits;
 }

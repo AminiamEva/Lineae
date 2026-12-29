@@ -1,4 +1,5 @@
-import {bounds,caret,escapeText,inside} from './model.mjs';
+import {optionalBoundary} from './prose.mjs';
+import {bounds,caret,escapeText,inside,guardInitial} from './model.mjs';
 import {insertObject,keepJoins,patch,textChange} from './operations.mjs';
 import {encodeSpaces} from './spaces.mjs';
 import {packageDeclarations} from '../latex/packages.mjs';
@@ -34,8 +35,9 @@ function withHyperref(m,op){
 function linkDraft(m,layout,unlink){
   const link=linkAt(m),s=m.source;
   if(unlink&&!link)return;
-  const [a,b]=bounds(m.selection),{part}=inside(m.doc,a);
-  if(!part?.runs)return;
+  const [a,b]=bounds(m.selection),{part,block}=inside(m.doc,a);
+  if(!part?.runs||part.runs.some(r=>r.scopes?.some(scope=>scope.internalLink&&
+    scope.from<b&&a<scope.to)))return;
   const from=link?.bodyFrom??a,to=link?.bodyTo??b;
   const urlFrom=link&&skipTrivia(s,link.from+5)+1;
   const urlTo=link&&literalArgumentEnd(s,link.from+5)-1;
@@ -44,11 +46,15 @@ function linkDraft(m,layout,unlink){
   const original=s.slice(from,to);
   if(unlink){
     // Keep the label's exact source, including its nested formatting.
+    if(s[link.from-1]==='$'&&original.startsWith('$')||original.endsWith('$')&&s[link.to]==='$')return;
     const guard=value=>/\\[a-zA-Z@]+$/.test(value);
     const comments=[s.slice(link.from+5,urlFrom-1),s.slice(urlTo+1,from-1)].filter(t=>t.includes('%')).join('');
     const lead=comments+(guard(s.slice(0,link.from))&&/^[a-zA-Z@ ]/.test(original)?'{}':'');
     const tail=guard(original)&&/^[a-zA-Z@ ]/.test(s.slice(link.to))?'{}':'';
-    return {apply:()=>patch(link.from,link.to,lead+original+tail,link.from+lead.length+original.length)};
+    const at=skipTrivia(original,0);
+    const text=optionalBoundary(s,block,part,link.from)
+      ?original.slice(0,at)+guardInitial(original.slice(at),block.type!=='list'||link.from!==part.bodyFrom):original;
+    return {apply:()=>patch(link.from,link.to,lead+text+tail,link.from+lead.length+text.length)};
   }
   const cells=layout.lines.filter(l=>l.part===part).flatMap(l=>l.cells).filter(c=>c.from>=from&&c.to<=to);
   if(!link){
@@ -63,7 +69,12 @@ function linkDraft(m,layout,unlink){
     }
   }
   const label=cells.map(c=>c.atom?s.slice(c.from,c.to):c.text).join('');
-  const readOnly=cells.some(c=>c.atom)||/[\r\n]/.test(original);
+  // Replacing the label requires a complete text range. Updating only
+  // the address never needs glyphs or a rewrite of the visible body.
+  const runs=part.runs.filter(r=>r.from<to&&r.to>from);
+  const missing=link&&(!cells.length||runs[0]?.from!==cells[0].from||runs.at(-1)?.to!==cells.at(-1).to||
+    cells.some((c,i)=>i>0&&cells[i-1].to<c.from&&runs.some(r=>r.from<c.from&&r.to>cells[i-1].to)));
+  const readOnly=!!missing||/\\label\b/.test(original)||cells.some(c=>c.atom)||/[\r\n]/.test(original);
   return {editing:!!link,label,url,readOnly,apply(values){
     const address=values.url.trim(),text=values.label||address;
     if(!address||address!==url&&(/[\s\\{}\x00-\x1f]|\^\^/.test(address)||
@@ -74,7 +85,7 @@ function linkDraft(m,layout,unlink){
     const target=address===url?rawURL:address.replace(/[#%&]/g,'\\$&');
     const body=readOnly||text===label?original:encodeSpaces(escapeText(text));
     if(link){
-      const selection={anchor:cells[0].from,head:cells.at(-1).to};
+      const selection={anchor:cells[0]?.from??from,head:cells.at(-1)?.to??to};
       const op=body===original?{edits:[],next:caret(to)}:textChange({...m,selection},layout,text);
       if(!op)return;
       if(target!==rawURL){
@@ -112,7 +123,8 @@ function codeDraft(m,layout){
     if(a===b){
       if(part?.wrapper||!insertObject(m,open+m.eol+close))return;
     }else{
-      if(block?.type!=='paragraph'||part!==block||block.wrapper||a<part.bodyFrom||b>part.bodyTo)return;
+      if(block?.type!=='paragraph'||part!==block||block.wrapper||block.argument||a<part.bodyFrom||b>part.bodyTo)return;
+      if(/\\label\b/.test(m.source.slice(a,b)))return;
       const cells=layout.lines.filter(l=>l.part===part).flatMap(l=>l.cells);
       if(!cells.some(c=>c.from===a)||!cells.some(c=>c.to===b))return;
       if(part.runs.some(r=>r.from<b&&r.to>a&&(r.type!=='text'||r.scopes?.length)))return;
@@ -184,10 +196,10 @@ export function insertDialog(key,{m,layout,transact,t,focusPaper}){
   cancel.type='button';cancel.textContent=t('Cancel','取消');cancel.onclick=()=>dialog.close();
   apply.type='submit';apply.textContent=draft.editing?t('Apply','应用'):t('Insert','插入');
   actions.append(cancel,apply);form.append(error,actions);
-  const revision=m.revision;
+  const {revision,selection}=m;
   form.onsubmit=event=>{
     event.preventDefault();
-    if(m.revision!==revision){dialog.close();return;}
+    if(m.revision!==revision||m.selection!==selection){dialog.close();return;}
     const op=draft.apply(Object.fromEntries(new FormData(form)));
     if(!op){
       error.textContent=code?t('Remove the closing \\end{verbatim} command.','请移除代码中的 \\end{verbatim} 结束命令。'):

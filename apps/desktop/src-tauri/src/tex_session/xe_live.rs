@@ -45,15 +45,19 @@ fn package(line: &str) -> bool {
 // Only these balanced, local text arguments may appear in a cached box.
 // Consume whole tokens. Replacing recognized strings before validation
 // could hide a stray brace or splice fragments into a control sequence.
-fn prose(mut rest: &str) -> bool {
+fn prose(mut rest: &str, gaps: &mut Vec<usize>) -> bool {
+    let length = rest.len();
+    let mut space_end = None;
     let mut depth = 0;
     while let Some(c) = rest.chars().next() {
+        let start = length - rest.len();
         rest = &rest[c.len_utf8()..];
         match c {
             '\\' => {
                 let letters = rest.bytes().take_while(u8::is_ascii_alphabetic).count();
                 let name = &rest[..letters];
                 rest = &rest[letters..];
+                let space = name == "space" || name.is_empty() && rest.starts_with(' ');
                 match name {
                     "" if rest.starts_with(['%', '#', '$', '&', '_', '{', '}', ' ']) => rest = &rest[1..],
                     "space" | "strut" | "textbackslash" | "textasciitilde" | "textasciicircum"
@@ -64,6 +68,10 @@ fn prose(mut rest: &str) -> bool {
                         rest = &rest[1..];
                     }
                     _ => return false,
+                }
+                if space {
+                    if space_end == Some(start) { gaps.push(start); }
+                    space_end = Some(length - rest.len());
                 }
             }
             '}' if depth > 0 => depth -= 1,
@@ -90,17 +98,31 @@ fn bodies(body: &str) -> Option<(String, String)> {
     let blank = body.is_empty() || body == EMPTY;
     let mut clean = String::new();
     let mut probe = String::from("\\LineaeObservedtrue\n");
-    for (id, text) in (if blank { EMPTY } else { body }).split("\n\n").enumerate() {
+    let paragraphs = (if blank { EMPTY } else { body }).split("\n\n");
+    // Match xeRanges. Paragraph ids stay stable across space edits.
+    let mut gap = paragraphs.clone().count();
+    for (id, text) in paragraphs.enumerate() {
         // A slot is generated here, never supplied by the document. The
         // argument must be one complete paragraph without active TeX.
         if id >= 512 || text.trim() != text || text.split('\n').any(|s| s.trim().is_empty()) {
             return None;
         }
-        if !blank && !prose(text) { return None; }
+        let mut gaps = Vec::new();
+        if !blank && !prose(text, &mut gaps) { return None; }
+        if gap + gaps.len() > 8000 { return None; }
         if id != 0 { clean.push('\n'); probe.push('\n'); }
         clean.push_str(&format!(r"\LineaePara{{c{id}}}{{{text}}}"));
         probe.push_str(&format!(r"\LineaePara{{p{id}}}{{\leavevmode\special{{pdf:content /Lnx{id}A{MARK}"));
-        probe.push_str(if blank { r"\hbox{}" } else { text });
+        let mut offset = 0;
+        for boundary in gaps {
+            probe.push_str(&text[offset..boundary]);
+            for side in ['A', 'B'] {
+                probe.push_str(&format!(r"\special{{pdf:content /Lnx{gap}{side}{MARK}"));
+            }
+            offset = boundary;
+            gap += 1;
+        }
+        probe.push_str(if blank { r"\hbox{}" } else { &text[offset..] });
         // Match xeProbe: do not trap terminal CJK glue before the marker.
         if text.ends_with(|c| matches!(c, '\u{3000}'..='\u{303f}' | '\u{ff01}'..='\u{ff65}')) {
             probe.push_str(r"\unskip");
@@ -183,6 +205,15 @@ pub(super) fn page(session: &Session, main: &str, source: &str) -> Result<Vec<u8
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn resident_space_observations_preserve_the_clean_slots() {
+        let (clean, probe) = bodies("中\\ \\ 文\n\nA\\space{}\\space{}B").unwrap();
+        assert_eq!(clean, "\\LineaePara{c0}{中\\ \\ 文}\n\\LineaePara{c1}{A\\space{}\\space{}B}");
+        let ids: Vec<_> = probe.split("/Lnx").skip(1).map(|s| &s[..2]).collect();
+        assert_eq!(ids, ["0A", "2A", "2B", "0B", "1A", "3A", "3B", "1B"]);
+        assert!(bodies(r"\ \ \input{bad}").is_none());
+    }
+
     #[test]
     fn resident_styles_are_local_balanced_and_cannot_smuggle_commands() {
         for text in [r"\textbf{A \emph{nested \textit{word}}}", r"\textsc{Small Caps}",

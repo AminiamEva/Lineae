@@ -8,9 +8,16 @@ export async function xePage(api,page){
   const {fnArray, argsArray}=await page.getOperatorList({intent:'print',annotationMode:0});
   const ink=[],marks=[],stack=[],limits=[],rules=[];
   const identity=[1,0,0,1,0,0];
-  let s={ctm:viewport.transform,line:identity,x:0,space:0,word:0,rise:0,leading:0,h:1,pen:1};
+  let s={ctm:viewport.transform,line:identity,x:0,space:0,word:0,rise:0,leading:0,h:1,pen:1,cap:0,mode:0,fill:1,stroke:1};
   let path;
   const matrix=Util.transform;
+  function font([id,size]){
+    s.face=page.commonObjs.get(id);s.size=size;
+  }
+  function image(transform){
+    const [width,b,c,d,x,y]=transform?matrix(s.ctm,transform):s.ctm;
+    ink.push({image:true,x,y,width,up:-d,down:0,invalid:!!(b||c||width<=0||d>=0||!s.fill)});
+  }
   const move=(x,y)=>{
     s.line=matrix(s.line,[1,0,0,1,x,y]);s.x=0;
   };
@@ -37,25 +44,39 @@ export async function xePage(api,page){
         up:-sy*token[3]/SP_PER_BP,down:-sy*token[4]/SP_PER_BP,
         em:-sy*token[5]/SP_PER_BP,width:sx*token[6]/SP_PER_BP});
     }else if(k===op.setLineWidth)s.pen=a[0];
-    else if(k===op.constructPath){
+    else if(k===op.setLineCap)s.cap=a[0];
+    else if(k===op.setTextRenderingMode)s.mode=a[0]&3;
+    else if(k===op.setGState){
+      for(const [key,value] of a[0]){
+        if(key==='Font')font(value);
+        else if(key==='ca')s.fill=value;
+        else if(key==='CA')s.stroke=value;
+        else if(key==='LW')s.pen=value;
+        else if(key==='LC')s.cap=value;
+      }
+    }else if(k===op.constructPath){
       const [ops,,bounds]=a;
-      path=bounds&&(ops.length===1&&ops[0]===op.rectangle||
-        ops.length===2&&ops[0]===op.moveTo&&ops[1]===op.lineTo)?bounds:null;
-    }else if(k===op.stroke||k===op.fill||k===op.eoFill){
-      // Horizontal and vertical rules can extend past the font box,
-      // particularly in fractions, radicals and matrices.
-      if(path&&!s.ctm[1]&&!s.ctm[2]){
-        const [x,y,w,h]=Util.getAxialAlignedBoundingBox(path,s.ctm);
-        const pen=k===op.stroke?s.pen/2:0;
-        const dx=x===w?pen*Math.abs(s.ctm[0]):0,dy=y===h?pen*Math.abs(s.ctm[3]):0;
+      const rect=ops.length===1&&ops[0]===op.rectangle;
+      const bar=ops.length===2&&ops[0]===op.moveTo&&ops[1]===op.lineTo&&
+        bounds&&(bounds[0]===bounds[2]||bounds[1]===bounds[3]);
+      path=bounds&&(rect||bar)?{bounds,rect}:null;
+    }else if(k===op.stroke||k===op.closeStroke||k===op.fill||k===op.eoFill||
+        k===op.fillStroke||k===op.eoFillStroke||k===op.closeFillStroke||k===op.closeEOFillStroke){
+      // Only axis-aligned rules own a rectangular extent. A butt cap
+      // stops at the endpoint, a round or projecting cap extends past it.
+      const stroke=k!==op.fill&&k!==op.eoFill&&s.stroke>0;
+      const fill=k!==op.stroke&&k!==op.closeStroke&&s.fill>0;
+      if(path&&!s.ctm[1]&&!s.ctm[2]&&(stroke||path.rect&&fill)){
+        const [x,y,w,h]=Util.getAxialAlignedBoundingBox(path.bounds,s.ctm);
+        const pen=stroke?s.pen/2:0,extend=path.rect||s.cap;
+        const dx=extend||x===w?pen*Math.abs(s.ctm[0]):0,dy=extend||y===h?pen*Math.abs(s.ctm[3]):0;
         rules.push({x:x-dx,y:h+dy,up:h-y+2*dy,down:0,width:w-x+2*dx});
       }
       path=null;
     }else if(k===op.endPath)path=null;
     else if(k===op.beginText){s.line=identity;s.x=0;}
-    else if(k===op.setFont){
-      s.face=page.commonObjs.get(a[0]);s.size=a[1];
-    }else if(k===op.setTextMatrix){s.line=a;s.x=0;}
+    else if(k===op.setFont)font(a);
+    else if(k===op.setTextMatrix){s.line=a;s.x=0;}
     else if(k===op.setCharSpacing)s.space=a[0];
     else if(k===op.setWordSpacing)s.word=a[0];
     else if(k===op.setHScale)s.h=a[0]/100;
@@ -70,6 +91,7 @@ export async function xePage(api,page){
       if(!face||face.vertical||!(size>0)||!(h>0))return;
       const tf=matrix(s.ctm,s.line);
       const [sx,b,c,sy]=tf;
+      const visible=(s.mode===0||s.mode===2)&&s.fill>0||(s.mode===1||s.mode===2)&&s.stroke>0;
       let first=true,adjusted=false;
       for(const g of a[0]){
         if(typeof g==='number'){s.x-=g*size*h/1000;adjusted=true;continue;}
@@ -77,14 +99,20 @@ export async function xePage(api,page){
         const width=g.width*size*h*(face.fontMatrix?.[0]??.001);
         const em=-sy*size;
         ink.push({x,y,width:sx*width,text:g.unicode,first,adjusted:!first&&adjusted,font:face.name?.replace(/^[A-Z]{6}\+/,''),em,
-          up:em*face.ascent,down:-em*face.descent,invalid:!!(b||c||sx<=0||sy>=0||g.accent||!g.unicode)});
+          up:em*face.ascent,down:-em*face.descent,invalid:!!(b||c||sx<=0||sy>=0||!visible||!Number.isFinite(face.ascent+face.descent)||face.isType3Font||g.accent||!g.unicode)});
         first=false;adjusted=false;
         s.x+=width+(s.space+(g.isSpace?s.word:0))*h;
       }
-    }else if(k===op.paintImageXObject||k===op.paintInlineImageXObject||k===op.paintJpegXObject){
-      const [width,b,c,d,x,y]=s.ctm;
-      ink.push({image:true,x,y,width,up:-d,down:0,invalid:!!(b||c||width<=0||d>=0)});
-    }else if(k===op.paintImageXObjectRepeat||k===op.showSpacedText||k===op.nextLineShowText||
+    }else if(k===op.paintImageXObject||k===op.paintInlineImageXObject||k===op.paintJpegXObject||
+        k===op.paintImageMaskXObject||k===op.paintSolidColorImageMask)image();
+    else if(k===op.paintImageXObjectRepeat||k===op.paintImageMaskXObjectRepeat){
+      const [,sx,sy,positions]=a,mask=k===op.paintImageMaskXObjectRepeat;
+      const coords=mask?a[5]:positions;
+      for(let j=0;j<coords.length;j+=2)
+        image([sx,mask?a[2]:0,mask?a[3]:0,mask?a[4]:sy,coords[j],coords[j+1]]);
+    }else if(k===op.paintInlineImageXObjectGroup||k===op.paintImageMaskXObjectGroup){
+      for(const it of k===op.paintImageMaskXObjectGroup?a[0]:a[1])image(it.transform);
+    }else if(k===op.showSpacedText||k===op.nextLineShowText||
         k===op.nextLineSetSpacingShowText)return;
   }
   if(limits.length&&(limits.length!==2||limits[0].name!=='LnxStart'||limits[1].name!=='LnxStop'))return;
@@ -102,7 +130,7 @@ export function bindXePage(clean,probe){
     const p=probe.ink[i];
     const tolerance=.002+(g.em??0)/1000;
     return !!g.invalid===!!p.invalid&&g.text===p.text&&g.font===p.font&&g.image===p.image&&g.em===p.em&&
-      g.width===p.width&&(!g.image||g.up===p.up)&&
+      g.width===p.width&&Object.is(g.up,p.up)&&Object.is(g.down,p.down)&&
       Math.abs(p.y-g.y)<=tolerance&&(
         Math.abs(p.x-g.x)<=tolerance||
         // A marker splitting [ ... (glyph) -kern (next) ] TJ starts a new
@@ -112,4 +140,31 @@ export function bindXePage(clean,probe){
         g.adjusted&&p.first&&Math.abs(p.x-g.x)<=tolerance+g.em/1000&&
           probe.marks?.some(m=>m.at===i));
   });
+}
+
+// Only expand typographic ligatures. NFKC would also treat full-width
+// digits, circled numbers and unit symbols as the same input.
+export const xeText=text=>text.replace(/[ﬀ-ﬆ]/gu,c=>c.normalize('NFKC')).normalize('NFC');
+
+// Check against a full, clean PDF from this exact revision before using a
+// preamble. PDF advances and TJ offsets are rounded to thousandths of an em.
+export function matchesPdf(native,pdf,marks){
+  const near=(a,b,em)=>Math.abs(a-b)<=.002+em/1000;
+  let cluster='';
+  return native.clean.ink.length===pdf.ink.length&&native.probe.marks.length===marks.length&&
+    native.clean.ink.every((g,i)=>{
+      const p=pdf.ink[i];
+      if(p.invalid||p.image||!p.text)return false;
+      if(g.cluster){
+        cluster+=p.text;
+        if(g.cluster.index+1===g.cluster.count){
+          if(xeText(cluster)!==xeText(g.cluster.text))return false;
+          cluster='';
+        }
+      }else if(xeText(g.text)!==xeText(p.text))return false;
+      return near(g.x,p.x,g.em)&&near(g.y,p.y,g.em)&&near(g.em,p.em,g.em);
+    })&&native.probe.marks.every((a,i)=>{
+      const b=marks[i];
+      return b.key===a.key&&a.at===b.at&&['x','y','width','em','up','down'].every(k=>near(a[k],b[k],a.em));
+    });
 }

@@ -2,11 +2,11 @@ import {pasteCells} from './table-paste.mjs';
 import {encodeSpaces,settleSpaces} from './spaces.mjs';
 import {imageWidth,joinsCjk} from './parse.mjs';
 import {skipTrivia} from '../latex/source-structure.mjs';
-import {bounds,caret,escapeText,inside,literalBracket,tableEdit} from './model.mjs';
+import {bounds,caret,escapeText,inside,literalBracket,guardInitial,hasLabel,tableEdit} from './model.mjs';
 
 export const patch=(from,to,insert,at=from+insert.length)=>({edits:[{from,to,insert}],next:caret(at)});
-import {changeLevel} from './lists.mjs';
-import {afterBreak,controlPrefix,exposedBracket,markOpen,optionalBoundary,scopesAt,asParagraphs} from './prose.mjs';
+import {changeLevel,itemAnchor} from './lists.mjs';
+import {afterBreak,controlPrefix,markOpen,optionalBoundary,scopesAt,asParagraphs} from './prose.mjs';
 const comment=s=>/(?:^|[^\\])(?:\\\\)*%/.test(s);
 const empty='\\strut{}';
 const typedLength=s=>s.length-(s.endsWith(empty)?empty.length:0);
@@ -64,7 +64,7 @@ function guardSuffix(op,s,from,end,hard=false,cell=false){
     const shift=op.edits.reduce((sum,e)=>sum+e.insert.length-(e.to-e.from),0);
     // A zero extra skip terminates the break command before a literal '*'.
     const guard=s[at]==='*'&&hard?{from,to:from,insert:'[0pt]'}:
-      {from:at,to:at+1,insert:s[at]==='['?literalBracket:'{*}'};
+      {from:at,to:at+1,insert:guardInitial(s[at])};
     op.edits.push(guard);
     op.next=caret(at+shift+(guard.from===guard.to?guard.insert.length:0));
   }
@@ -103,8 +103,12 @@ function replaceCells(m,block,part,cells,a,b,insert){
   if(!edits.length)return;
   const first=edits[0];
   const unwrap=part.stacked&&part.runs.every(r=>r.text!=='\n'||a<=r.from&&r.to<=b);
-  if(unwrap&&insert.startsWith('*')&&rowStart(block,part,first.from))insert='{*}'+insert.slice(1);
-  if(!insert&&part.type==='paragraph'&&!part.argument&&a<=cells[0].from&&b>=cells.at(-1).to)insert=empty;
+  if(unwrap&&insert.startsWith('*')&&rowStart(block,part,first.from))insert=guardInitial(insert);
+  // A final cell without & or \\ has no syntax left to hold the row.
+  const bareRow=block.type==='table'&&block.rows.at(-1).length===1&&
+    block.rows.at(-1)[0]===part&&block.rowRanges.at(-1).to===block.rowRanges.at(-1).bodyTo;
+  if(!insert&&(part.type==='paragraph'&&!part.argument||bareRow)&&
+      a<=cells[0].from&&b>=cells.at(-1).to)insert=empty;
   first.insert=(insert?itemSpace(m.source,block,part,first.from):'')+insert;
   for(const edit of edits){
     const prefix=controlPrefix(m.source,part,edit.from,edit.insert||m.source.slice(edit.to,edit.to+2));
@@ -126,7 +130,7 @@ function replaceCells(m,block,part,cells,a,b,insert){
       at=Math.min(part.bodyTo,skipTrivia(s,to))-edits.reduce((len,e)=>len+e.to-e.from,0);
   }
   const op=settleSpaces(m,part,keepJoins(m.source,part,{edits,next:caret(at)}));
-  if(part.type==='paragraph'&&(newParagraph||!first.insert&&first.from===part.bodyFrom))
+  if(newParagraph||!first.insert&&first.from===part.bodyFrom&&!part.stacked)
     leadingBreak(op,m.source,suffix,part.bodyTo);
   if(!first.insert&&optionalBoundary(m.source,block,part,first.from))
     guardSuffix(op,m.source,suffix,part.bodyTo,afterBreak(m.source,part,first.from),
@@ -161,9 +165,23 @@ function rowStart(block,part,at){
   return block.type==='table'&&at===part.bodyFrom&&block.rows.some((row,i)=>i&&row[0]===part);
 }
 
+function typingEnd(s,part,at){
+  // The strut is part of the initial forced break, not printable content.
+  return part.emptyTo??(at===part.bodyFrom&&part.runs[0]?.text==='\n'&&s.startsWith(empty+'\\\\',at)
+    ?at+empty.length:at);
+}
+
 export function textChange(m,layout,text,marks=[]){
   let [a,b]=bounds(m.selection);
-  const s=m.source,{part,block}=inside(m.doc,a);
+  const s=m.source;
+  // At a shared boundary, a selected display belongs to the object on
+  // the right even when a plain caret would belong to the left paragraph.
+  let {part,block}=inside(m.doc,a);
+  if(a<b&&block?.to===a){
+    const right=inside(m.doc,a+1);
+    if(right.block?.from===a&&right.block.to===b&&['math','image'].includes(right.block.type))
+      ({part,block}=right);
+  }
   if(block?.type==='table'&&part&&part!==block.caption&&
     (text.includes('\t')||a!==b&&inside(m.doc,b).part!==part))
     return pasteCells(m,layout,text);
@@ -175,11 +193,17 @@ export function textChange(m,layout,text,marks=[]){
   }
   if(!block||!part||block.aligned)return;
   if(!part.runs){
-    insert=encodeSpaces(insert);
-    if(a===block.from&&b===block.to)return settleSpaces(m,null,patch(a,b,insert));
+    insert=pastedParagraphs(encodeSpaces(insert),m.eol);
+    const {lead,tail}=asParagraphs(m,block,'');
+    if(a===block.from&&b===block.to){
+      if(!insert)return replaceWithBlank(m,block);
+      const op=patch(a,b,lead+insert+tail,a+lead.length+typedLength(insert));
+      return settleSpaces(m,null,op);
+    }
     if(a!==b||a!==block.from&&a!==block.to||!insert)return;
-    const gap=m.eol.repeat(2);
-    return settleSpaces(m,null,a===block.from?patch(a,a,insert+gap,a+insert.length):patch(b,b,gap+insert));
+    const gap=m.eol.repeat(2),prefix=a===block.from?lead:gap,suffix=a===block.from?gap:tail;
+    const op=patch(a,a,prefix+insert+suffix,a+prefix.length+typedLength(insert));
+    return settleSpaces(m,null,op);
   }
   // New row / column commands can leave the caret on either side of
   // placeholder padding. Both point to the same empty cell.
@@ -192,17 +216,18 @@ export function textChange(m,layout,text,marks=[]){
   if(!scopesAt(last.part,b))return;
   if(insert.startsWith('[')&&optionalBoundary(s,block,part,a))
     insert=literalBracket+insert.slice(1);
-  if(insert.startsWith('*')&&!part.stacked&&rowStart(block,part,a))insert='{*}'+insert.slice(1);
+  if(insert.startsWith('*')&&(!part.stacked&&rowStart(block,part,a)||m.xe&&afterBreak(s,part,a)))
+    insert=guardInitial(insert);
   if(insert.includes(' '))insert=encodeSpaces(insert,
     s.slice(part.bodyFrom,beforeJoin(s,part,a)??a),
     s.slice(afterJoin(s,last.part,b)??b,last.part.bodyTo));
+  if(a===b&&marks.some(k=>!markOpen(k)))return;
   if(/[\r\n]/.test(insert)){
     // A replacement inherits its first selected glyph's wrapper even
     // when the selection starts just before that wrapper's opener.
     const scoped=left.length||a!==b&&part.runs.find(r=>r.to>a)?.scopes?.length;
     if(part.type==='paragraph'&&!part.argument&&!scoped){
       if(a===b&&marks.length){
-        if(marks.some(k=>!markOpen(k)))return;
         const open=marks.map(markOpen).join(''),close='}'.repeat(marks.length);
         insert=insert.replace(/[^\r\n]+/g,line=>open+line+close);
         marks=[];
@@ -212,15 +237,13 @@ export function textChange(m,layout,text,marks=[]){
   }
   if(a===b){
     if(!insert)return;
-    if(marks.some(k=>!markOpen(k)))return;
     const prefix=itemSpace(s,block,part,a)+marks.map(markOpen).join('');
     const guard=controlPrefix(s,part,a,prefix+insert);
     if(guard===undefined)return;
     const content=guard+prefix+insert;
     const newParagraph=/[\r\n]$/.test(insert);
     const padding=newParagraph?Math.min(part.bodyTo,skipTrivia(s,a))-a:0;
-    const replaceStrut=!newParagraph&&a===part.bodyFrom&&s.startsWith(empty+'\\\\',a);
-    const end=part.emptyTo??(replaceStrut?a+empty.length:a);
+    const end=newParagraph?part.emptyTo??a:typingEnd(s,part,a);
     const op=patch(a,end,content+'}'.repeat(marks.length),a+typedLength(content)+padding);
     return settleSpaces(m,part,keepJoins(s,part,newParagraph?leadingBreak(op,s,end,part.bodyTo):op));
   }
@@ -228,7 +251,10 @@ export function textChange(m,layout,text,marks=[]){
     if(part.argument||last.part.argument||block.container!==last.block.container)return;
     if(block.type==='paragraph'&&last.block.type==='paragraph'&&!block.wrapper&&!last.block.wrapper&&!/[\\{}%$]/.test(s.slice(a,b))){
       if(!insert&&a===part.bodyFrom&&b===last.part.bodyTo)return patch(a,b,empty,a);
-      return join(m,part,a,b,insert);
+      const op=join(m,part,a,b,insert);
+      if(!op||!/[\r\n]$/.test(insert))return op;
+      op.next=caret(op.next.head+Math.min(last.part.bodyTo,skipTrivia(s,b))-b);
+      return leadingBreak(op,s,b,last.part.bodyTo);
     }
     return;
   }
@@ -250,10 +276,14 @@ function splitPoint(part,at){
   return {at,scopes};
 }
 
-function blankParagraph(m,block,replace=false){
-  const {lead,tail}=asParagraphs(m,block,'');
-  const at=replace?block.from:block.to,gap=replace?lead:m.eol.repeat(2);
-  return patch(at,block.to,gap+empty+tail,at+gap.length);
+export function replaceWithBlank(m,block){
+  const {insert,lead}=asParagraphs(m,block,empty);
+  return patch(block.from,block.to,insert,block.from+lead.length);
+}
+
+function blankAfter(m,block){
+  const gap=m.eol.repeat(2);
+  return patch(block.to,block.to,gap+empty+asParagraphs(m,block,'').tail,block.to+gap.length);
 }
 
 export function split(m,hard=false){
@@ -262,7 +292,7 @@ export function split(m,hard=false){
   if(!block||!part||block.aligned||part.argument||part===block.caption)return;
   if(!part.runs){
     if(a!==b||a!==block.from&&a!==block.to)return;
-    return blankParagraph(m,block);
+    return blankAfter(m,block);
   }
   if(block.type==='paragraph'&&(hard||a!==b&&!block.wrapper)){
     const last=inside(m.doc,b);
@@ -272,7 +302,7 @@ export function split(m,hard=false){
       if(hard){
         // A TeX line break needs horizontal mode at the paragraph start.
         const line=(a===part.bodyFrom?empty:'')+'\\\\';
-        const end=part.emptyTo??b;
+        const end=a===b?typingEnd(s,part,a):b;
         return guardSuffix(patch(a,end,line),s,end,last.part.bodyTo,true);
       }
       const prefix=(a===part.bodyFrom?empty:'')+gap;
@@ -280,7 +310,9 @@ export function split(m,hard=false){
     }
   }
   const left=splitPoint(part,a),right=splitPoint(part,b);
-  if(!left||!right||comment(s.slice(left.at,right.at)))return;
+  if(!left||!right)return;
+  const selected=s.slice(left.at,right.at);
+  if(comment(selected)||hasLabel(selected))return;
   const at=left.at,end=right.at;
   const close='}'.repeat(left.scopes.length);
   const open=right.scopes.map(t=>opening(s,t)).join('');
@@ -298,17 +330,16 @@ export function split(m,hard=false){
   }
   if(block.type==='list'){
     if(part.bodyFrom===part.bodyTo){
-      if(part.custom)return;
+      if(part.custom||itemAnchor(s,block,part))return;
       if(part.depth||part!==block.items.at(-1))return changeLevel(m,true);
       if(block.items.length===1){
         if(comment(s.slice(block.from,block.to)))return;
-        return blankParagraph(m,block,true);
+        return replaceWithBlank(m,block);
       }
       if(block.items.at(-1)===part){
-        const op=blankParagraph(m,block);
-        op.edits.unshift({from:part.from,to:part.to});
-        op.next=caret(op.next.head-(part.to-part.from));
-        return op;
+        const suffix=gap+empty+asParagraphs(m,block,'').tail;
+        return {edits:[{from:part.from,to:part.to},{from:block.to,insert:suffix}],
+          next:caret(block.to-(part.to-part.from)+gap.length)};
       }
     }
     if(part.treeTo!==part.to&&at===part.bodyTo&&a===b){
@@ -317,18 +348,18 @@ export function split(m,hard=false){
     }
     const prefix=close+nl+'\\item '+open;
     const op=patch(at,end,prefix,at+prefix.length+padding);
-    return open?op:guardSuffix(op,s,end,part.bodyTo);
+    return open?op:guardSuffix(op,s,end,part.bodyTo,false);
   }
   if(block.wrapper){
     if(comment(s.slice(part.from,part.bodyFrom)+s.slice(part.emptyTo??part.bodyTo,part.to)))return;
-    if(part.emptyTo)return blankParagraph(m,block,true);
-    if(at===part.bodyTo)return blankParagraph(m,block);
+    if(part.emptyTo)return replaceWithBlank(m,block);
+    if(at===part.bodyTo)return blankAfter(m,block);
     const prefix=(at===part.bodyFrom?empty:close)+nl+'\\end{'+part.wrapper+'}'+gap+
       '\\begin{'+part.wrapper+'}'+nl+open;
     return patch(at,end,prefix+(end===part.bodyTo?empty:''),at+prefix.length+padding);
   }
   if(block.type==='heading'){
-    if(at===part.bodyTo)return blankParagraph(m,block);
+    if(at===part.bodyTo)return blankAfter(m,block);
     if(comment(s.slice(part.bodyTo,block.to)))return;
     const prefix=close+'}'+gap+open;
     const {tail}=asParagraphs(m,block,'');
@@ -363,6 +394,7 @@ export function remove(m,layout,back){
     if(back&&part.depth)return changeLevel(m,true);
     if(other&&other.group===part.group&&!part.custom&&!other.custom){
       const left=back?other:part,right=back?part:other;
+      if(itemAnchor(m.source,block,right))return;
       if(/^\s*\\item\s*$/.test(m.source.slice(left.to,right.bodyFrom)))
         return join(m,left,left.bodyTo,right.emptyTo??right.bodyFrom,itemSpace(m.source,block,left,left.bodyTo));
     }
@@ -407,9 +439,9 @@ export function format(m,mark){
     suffix='}';
   }
   let text=s.slice(a,b);
-  if(!prefix){
-    const at=exposedBracket(s,block,part,from,a,b);
-    if(at!=null)text=s.slice(a,at)+literalBracket+s.slice(at+1,b);
+  if(!prefix&&optionalBoundary(s,block,part,from)){
+    const at=Math.min(b,skipTrivia(s,a));
+    text=s.slice(a,at)+guardInitial(s.slice(at,b),rowStart(block,part,from)||m.xe&&afterBreak(s,part,from));
   }
   const guard=controlPrefix(s,part,from,prefix+text);
   if(!suffix)suffix=controlPrefix(s,part,b,s.slice(to,to+2));
@@ -428,10 +460,12 @@ export function blockStyle(m,kind){
     if(!list&&kind!=='paragraph'||b>block.to||block.items.some(p=>p.depth||p.custom||p.group.options))return;
     if(!list||block.ordered===(kind==='enumerate')){
       const source=s.slice(block.from,block.to);
-      if(comment(source)||/\\(?:begin\{(?:enumerate|itemize)\}|item)\s*\[/.test(source))return;
+      if(comment(source)||hasLabel(source)||/\\(?:begin\{(?:enumerate|itemize)\}|item)\s*\[/.test(source))return;
       const text=block.items.map(p=>s.slice(p.bodyFrom,p.bodyTo)||empty).join(nl+nl);
       const {insert,lead}=asParagraphs(m,block,text);
-      return patch(block.from,block.to,insert,block.from+lead.length+typedLength(text));
+      const last=block.items.at(-1);
+      return patch(block.from,block.to,insert,block.from+lead.length+text.length-
+        (last.bodyFrom===last.bodyTo?empty.length:0));
     }
     if(block.items[0].group.format)return;
     const old=block.ordered?'enumerate':'itemize';
@@ -521,7 +555,7 @@ export function leaveEnvironment(m,all=false){
 export function tableAction(m,action){
   const {part,block}=inside(m.doc,m.selection.head);
   if(block?.type!=='table'||part?.argument)return;
-  if(action==='deleteTable')return patch(block.from,block.to,empty,block.from);
+  if(action==='deleteTable')return replaceWithBlank(m,block);
   const result=tableEdit(m.source,block,part,action,m.eol);
   if(result)return {edits:result.edits,next:caret(result.at)};
 }
@@ -531,7 +565,8 @@ export function insertObject(m,body,inline=false,offset=0){
   if(block?.aligned||part?.argument&&!inline)return;
   if(!part?.runs){
     if(inline||!block||a!==b||a!==block.from&&a!==block.to)return;
-    return a===block.from?patch(a,a,body+gap,a+offset):patch(a,a,gap+body,a+gap.length+offset);
+    const {lead,tail}=asParagraphs(m,block,'');
+    return a===block.from?patch(a,a,lead+body+gap,a+lead.length+offset):patch(a,a,gap+body+tail,a+gap.length+offset);
   }
   const left=scopesAt(part,a),right=scopesAt(part,b);
   if(!sameScopes(left,right))return;
@@ -551,10 +586,10 @@ export function insertObject(m,body,inline=false,offset=0){
       body='\\('+body.slice(1,-1)+'\\)';
     }
     const prefix=itemSpace(s,block,part,a);
-    return settleSpaces(m,part,keepJoins(s,part,patch(a,part.emptyTo??b,prefix+body,a+prefix.length+offset)));
+    return settleSpaces(m,part,keepJoins(s,part,patch(a,a===b?typingEnd(s,part,a):b,prefix+body,a+prefix.length+offset)));
   }
   if(block.wrapper&&a!==b)return;
-  if(block.type!=='paragraph'||block.wrapper)return patch(block.to,block.to,gap+body,block.to+gap.length+offset);
+  if(block.type!=='paragraph'||block.wrapper)return patch(block.to,block.to,gap+body+asParagraphs(m,block,'').tail,block.to+gap.length+offset);
   if(part.emptyTo)return patch(a,part.emptyTo,body,a+offset);
   const {at,scopes}=splitPoint(part,a),end=a===b?at:b;
   if(scopes.some(t=>comment(opening(s,t))&&!s.startsWith('\\href{',t.from)))return;
@@ -591,7 +626,10 @@ export function navigate(m,layout,at,key,goal){
     const other=lines[index+dir];
     return other?.stops.at(dir>0?0:-1).pos??at.pos;
   }
-  const row=lines.slice().filter(l=>dir*(l.y-line.y)>.01).sort((a,b)=>dir*(a.y-b.y));
-  const targets=row.filter(l=>l.y===row[0].y).flatMap(l=>l.stops);
+  // Cells sharing a baseline can have different ascenders. Only use the
+  // top edge for lines without a baseline (e.g. an unmeasured draft).
+  const y=l=>l.base??l.y;
+  const row=lines.filter(l=>dir*(y(l)-y(line))>.01).sort((a,b)=>dir*(y(a)-y(b)));
+  const targets=row.filter(l=>Math.abs(y(l)-y(row[0]))<=.01).flatMap(l=>l.stops);
   return targets.length?targets.reduce((a,b)=>Math.abs(b.x-goal)<Math.abs(a.x-goal)?b:a).pos:at.pos;
 }

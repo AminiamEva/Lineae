@@ -1,12 +1,12 @@
-import {asParagraphs,selectedBlocks,scopesAt} from './prose.mjs';
+import {selectedBlocks,scopesAt,labelTaken} from './prose.mjs';
 import {patch} from './operations.mjs';
 import {parseMulticolumn,columnHeaderEdits} from '../latex/multicols.mjs';
-import {inside,bounds,escapeText,literalBracket} from './model.mjs';
+import {inside,bounds,escapeText,guardInitial,literalBracket} from './model.mjs';
 import {encodeSpaces} from './spaces.mjs';
 import {classMatch} from '../latex/columns.mjs';
 import {parseEnvironmentDefinitions} from '../latex/environment-definitions.mjs';
 import {resolveTheoremDeclarations,packageDeclarations} from '../latex/packages.mjs';
-import {documentOpening,skipTrivia,sourceStructure} from '../latex/source-structure.mjs';
+import {documentOpening,skipTrivia,sourceStructure,staticCommands} from '../latex/source-structure.mjs';
 import {referenceAt} from '../latex/reference-commands.mjs';
 
 // Every edit lies outside the selected content. A trailing insertion at the
@@ -57,12 +57,13 @@ export function tableBorders(m,mode){
     const rule=book?(i===0?'toprule':i===n?'bottomrule':i===1?'midrule':null):
       mode==='none'||mode==='outer'&&i>0&&i<n?null:'hline';
     const old=t.dividers[i]?.[0];
-    const first=t.rows[i]?.[0];
-    // Both a row break and a booktabs rule can consume a following [..].
-    if(first&&!first.stacked&&s[first.bodyFrom]==='['&&(rule&&book||!rule&&i&&old))
-      edits.push({from:first.bodyFrom,to:first.bodyFrom+1,insert:literalBracket});
-    if(first&&!first.stacked&&s[first.bodyFrom]==='*'&&!rule&&i&&old)
-      edits.push({from:first.bodyFrom,to:first.bodyFrom+1,insert:'{*}'});
+    // A booktabs thickness is not cell text. Conversely an ordinary leading
+    // bracket must stay literal after adding a booktabs rule or removing a
+    // separator immediately after a row break.
+    const at=skipTrivia(s,old?.to??t.rowRanges[i-1]?.to??t.bodyFrom);
+    if(s[at]==='['&&old&&t.rules[i]!=='hline')return;
+    if(book&&rule&&s[at]==='['||i>0&&old&&!rule&&['[','*'].includes(s[at]))
+      edits.push({from:at,to:at+1,insert:guardInitial(s[at])});
     if(old){
       if(s.slice(old.from,old.to)!=='\\'+t.rules[i])return;
       if(rule!==t.rules[i])edits.push({...old,insert:rule?'\\'+rule:''});
@@ -93,9 +94,7 @@ export function captionField(m,t,key){
     return {value:old?.key??'',apply(value){
       if(value&&!valid.test(value))return;
       if(value){
-        for(const token of sourceStructure(m.source,{groupMath:false})){
-          if(token.value==='\\label'&&token.index!==from&&referenceAt(m.source,token.index)?.key===value)return;
-        }
+        if(labelTaken(m,value,from))return;
         if(old)return around(m,[{from:old.keyFrom,to:old.keyTo,insert:value}]);
       }else if(old&&m.source.slice(from,old.end).includes('%'))return;
       return around(m,[{from,to:old?.end??from,insert:value?'\\label{'+value+'}':''}]);
@@ -103,6 +102,10 @@ export function captionField(m,t,key){
   }
   if(!caption&&labels.length)return;
   if(!float&&!/^\\begin\{tabularx?\}/.test(src))return;
+  if(!float){
+    for(let p=t.container;p;p=p.parent)
+      if(['minipage','multicols','multicols*','figure','figure*','table','table*'].includes(p.name))return;
+  }
   const text=caption&&m.source.slice(caption.from,caption.to);
   const value=caption?.runs.map(run=>run.text).join('')??'';
   if(text&&(!/^\\caption\{[ \t]*$/.test(m.source.slice(caption.from,caption.bodyFrom))||
@@ -139,9 +142,9 @@ export function tableAppearance(key,{m,t,transact,protectedText,focusPaper}){
   if(borders){
     const options=[t('Grid','全部'),t('Outer','外框'),t('Horizontal','横线'),t('None','无')];
     modes.forEach((name,i)=>input.append(new Option(options[i],name)));
+    if(mode==='booktabs')input.append(new Option(t('Booktabs','三线表'),mode));
   }
   input.value=field.value;
-  if(borders&&mode==='booktabs')input.value='horizontal';
   label.append(input);
   const actions=make('div'),cancel=make('button'),apply=make('button');
   cancel.type='button';cancel.textContent=t('Cancel','取消');cancel.onclick=()=>dialog.close();
@@ -151,8 +154,14 @@ export function tableAppearance(key,{m,t,transact,protectedText,focusPaper}){
   form.onsubmit=e=>{
     e.preventDefault();
     if(m.revision!==revision||m.selection!==selection){dialog.close();return;}
+    if(borders&&input.value==='booktabs')return dialog.close();
     const op=field.apply(input.value);
-    if(!op){input.setCustomValidity(t('Check the value or edit this table in Source.','请检查输入或在源码中编辑此表格。'));input.reportValidity();return;}
+    if(!op){
+      const duplicate=key==='tableLabel'&&labelTaken(m,input.value);
+      input.setCustomValidity(duplicate?t('This label is already in use.','此标签已被使用。'):
+        t('Check the value or edit this table in Source.','请检查输入或在源码中编辑此表格。'));
+      input.reportValidity();return;
+    }
     dialog.close();transact(op);
   };
   input.oninput=()=>input.setCustomValidity('');
@@ -160,14 +169,20 @@ export function tableAppearance(key,{m,t,transact,protectedText,focusPaper}){
   document.body.append(dialog);dialog.showModal();input.focus();
 }
 
-function columnsAt(m,block){
-  return block?.prose&&parseMulticolumn(m.source.slice(block.from,block.to));
+function columnOwner(block){
+  if(block?.prose)return block;
+  for(let p=block?.container;p;p=p.parent)
+    if(p.name==='multicols'||p.name==='multicols*')return p;
 }
 
-// Xe also projects paragraphs in environment bodies and \intertext arguments.
-// A new environment can wrap only sibling blocks with their own source range.
-function canWrap(blocks){
-  return blocks.every(p=>p.type==='paragraph'&&!p.wrapper&&!p.argument&&p.container===blocks[0].container);
+export function columnsAt(m,block){
+  const owner=columnOwner(block);
+  return owner&&parseMulticolumn(m.source.slice(owner.from,owner.to));
+}
+
+function plainParagraphs(blocks){
+  return blocks.length>0&&blocks.every(p=>p.type==='paragraph'&&!p.wrapper&&!p.argument&&
+    p.container===blocks[0].container);
 }
 
 export function columnsEdit(m,{count,starred=false}={}){
@@ -175,9 +190,11 @@ export function columnsEdit(m,{count,starred=false}={}){
   const blocks=selectedBlocks(m),first=blocks[0],last=blocks.at(-1);
   if(!first)return;
   const [a,b]=bounds(m.selection);
-  const section=first===last&&columnsAt(m,first);
-  if(section){
-    const {from}=first;
+  const owner=columnOwner(first);
+  if(owner){
+    const section=columnsAt(m,first);
+    if(!section||columnOwner(last)!==owner)return;
+    const {from}=owner;
     if(a<from+section.bodyFrom||b>from+section.closeFrom)return;
     if(count>1){
       const edits=columnHeaderEdits(section,{count,starred}).map(e=>
@@ -188,21 +205,26 @@ export function columnsEdit(m,{count,starred=false}={}){
     // inside the header, or a break inside a command argument.
     if(section.preface!=null||section.premulticolsOverride!=null||
        section.source.slice(0,section.bodyFrom).includes('%'))return;
-    const {lead,tail}=asParagraphs(m,first,'');
-    const edits=[{from,to:from+section.bodyFrom,insert:lead},{from:from+section.closeFrom,to:first.to,insert:tail}];
-    for(const p of first.prose){
-      for(const run of p.runs??[]){
-        if(run.type!=='raw'||run.scopes?.length)continue;
-        const text=m.source.slice(run.from,run.to);
-        if(!/^\\(?:columnbreak|colbreak)$/.test(text))continue;
-        if(/^\s*\[/.test(m.source.slice(run.to)))return;
-        edits.push({from:run.from,to:run.to});
-      }
+    // Removing either boundary must not fuse neighbouring paragraphs.
+    const before=m.doc.blocks.findLast(p=>p.to<=from);
+    const after=m.doc.blocks.find(p=>p.from>=owner.to);
+    const gap=(p,start,end)=>p?.type==='paragraph'&&!p.wrapper&&
+      /^[ \t]*(?:(?:\r\n?|\n)[ \t]*)?$/.test(m.source.slice(start,end))?m.eol.repeat(2):'';
+    const start=from+section.bodyFrom,close=from+section.closeFrom;
+    const edits=[{from,to:start,insert:gap(before,before?.to,from)},
+      {from:close,to:owner.to,insert:gap(after,owner.to,after?.from)}];
+    // Xe exposes native paragraphs while Lua exposes one block with prose.
+    // Inspect the same top-level TeX tokens on either presentation.
+    for(const token of staticCommands(section.body)){
+      if(!/^\\(?:columnbreak|colbreak)$/.test(token.value))continue;
+      const to=start+token.end;
+      if(m.source[skipTrivia(m.source,to)]==='[')return;
+      edits.push({from:start+token.index,to});
     }
     if(edits.length-2!==(section.body.match(/\\(?:columnbreak|colbreak)\b/g)??[]).length)return;
     return around(m,edits);
   }
-  if(count===1||!canWrap(blocks)||
+  if(count===1||!plainParagraphs(blocks)||m.xe&&m.source[first.from]==='['||
       a<first.from&&m.source.slice(a,first.from).trim()||b>last.to&&m.source.slice(last.to,b).trim())return;
   const name=starred?'multicols*':'multicols';
   const body=first===last&&first.from===first.to?'\\strut{}':'';
@@ -214,7 +236,7 @@ export function columnsEdit(m,{count,starred=false}={}){
 
 export function columnBreak(m){
   const {anchor,head}=m.selection,{block,part}=inside(m.doc,head);
-  if(anchor!==head||part?.type!=='paragraph'||!columnsAt(m,block)||scopesAt(part,head)?.length!==0)return;
+  if(anchor!==head||part?.type!=='paragraph'||part.argument||!columnsAt(m,block)||scopesAt(part,head)?.length!==0)return;
   const gap=m.eol.repeat(2),empty='\\strut{}';
   const left=head===part.bodyFrom?empty:'',right=head===part.bodyTo?empty:'';
   const lead=left+gap+'\\columnbreak'+gap;
@@ -226,12 +248,15 @@ export function columnBreak(m){
 
 export const theoremKinds=['theorem','proof','definition','lemma'];
 
-export function theoremEdit(m,kind){
-  if(!theoremKinds.includes(kind)||!m.doc.from||m.doc.inherited)return;
-  const blocks=selectedBlocks(m),first=blocks[0],last=blocks.at(-1);
-  if(!first||!canWrap(blocks)||blocks.some(p=>p.emptyTo||!p.runs.length))return;
+export function canWrapTheorem(m,blocks=selectedBlocks(m)){
   // A leading bracket would be consumed as the environment's optional title.
-  if(m.source[first.from]==='['||m.source[first.from]==='{')return;
+  return !!m.doc.from&&!m.doc.inherited&&plainParagraphs(blocks)&&
+    blocks.every(p=>!p.emptyTo&&p.runs.length)&&!['[','{'].includes(m.source[blocks[0].from]);
+}
+
+export function theoremEdit(m,kind){
+  const blocks=selectedBlocks(m),first=blocks[0],last=blocks.at(-1);
+  if(!theoremKinds.includes(kind)||!canWrapTheorem(m,blocks))return;
   const preamble=m.source.slice(0,m.doc.from),at=documentOpening(preamble);
   const cls=classMatch(preamble)?.name.trim();
   if(at<0||!['article','report','book','ctexart','ctexrep','ctexbook','amsart','amsbook','amsproc'].includes(cls))return;

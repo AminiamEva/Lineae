@@ -1,4 +1,4 @@
-import {documentOpening} from '../latex/source-structure.mjs';
+import {documentOpening,skipTrivia} from '../latex/source-structure.mjs';
 import {parse} from './parse.mjs';
 import {slices} from './model.mjs';
 
@@ -6,7 +6,8 @@ import {slices} from './model.mjs';
 // probe into save, export or the editing model. Each special emits a
 // self-contained PDF marked-content point, even across page breaks.
 export function xeRanges(source,doc){
-  const ranges=[];
+  const ranges=[],gaps=[];
+  if(placeholderOnly(source,doc))return ranges;
   function range(block,part,start,end,atom,paragraph=false){
     const entry={id:ranges.length,block,part,start,end,atom,paragraph};
     ranges.push(entry);
@@ -16,8 +17,14 @@ export function xeRanges(source,doc){
     const outer=range(block,part,start,end,null,paragraph);
     outer.parent=parent;
     outer.atoms=[];
-    let afterBreak=false;
+    let afterBreak=false,explicitEnd;
     for(const run of part.runs){
+      // The first and last glyph give the full gap, not the boundary
+      // between two consecutive control spaces or unbreakable spaces.
+      const explicit=run.type==='text'&&(run.text===' '||run.text==='\u00a0')&&
+        (source.startsWith('\\ ',run.from)||source.startsWith('\\space{}',run.from)||source[run.from]==='~');
+      if(explicit&&run.from===explicitEnd&&run.from>=start)gaps.push({outer,run});
+      explicitEnd=explicit?run.to:undefined;
       // Endpoints locate leading and trailing blank rows. Between consecutive
       // hard breaks there is no glyph, so ask Xe for that exact baseline.
       if(run.text==='\n'&&afterBreak&&run.from>=start){
@@ -50,14 +57,17 @@ export function xeRanges(source,doc){
         else if(run.from>=start)break;
       }
       if(start>=part.bodyTo&&part.runs.length)continue;
-      // A special in vertical mode changes the first baseline of p/X cells.
-      // Start their text paragraph before measuring its first position.
-      annotate(block,part,start,part.emptyTo??part.bodyTo,
-        block.type!=='table'||!block.fixedGrid&&part.paragraphColumn===true);
+      // In p/m/b/X cells the first whatsit must follow the start of
+      // horizontal mode, or TeX can add an entire strut above the text.
+      annotate(block,part,start,part.emptyTo??part.bodyTo,block.type!=='table'||!!part.paragraphColumn);
     }
     const c=block.caption;
     if(c?.runs)annotate(block,c,c.bodyFrom,c.bodyTo,false);
   }
+  // Append gap ids after the primary ranges. The resident Xe driver uses
+  // stable paragraph ids as its cache slots, regardless of extra spaces.
+  for(const {outer,run} of gaps)
+    (outer.gaps??=new Map()).set(run.from,range(outer.block,outer.part,run.from,run.from,run));
   return ranges;
 }
 
@@ -65,9 +75,14 @@ export function xeRanges(source,doc){
 // empty horizontal box lets XeTeX place both the first caret and the
 // first typed line at the document's own top baseline.
 const blankBox='\\hbox{}';
+// A document consisting of \input or generated content has an editor
+// placeholder, but it is not empty. Do not append a paragraph to the PDF.
+function placeholderOnly(source,doc){
+  return doc.blocks.length===1&&doc.blocks[0].from===doc.to&&skipTrivia(source,doc.from)<doc.to;
+}
 export function xeBlank(source,doc=parse(source,{xe:true})){
   const {blocks,to}=doc;
-  if(blocks.length!==1||blocks[0].from!==to||!source.startsWith('\\end{document}',to))return source;
+  if(blocks.length!==1||blocks[0].from!==to||placeholderOnly(source,doc)||!source.startsWith('\\end{document}',to))return source;
   return source.slice(0,to)+'\\leavevmode'+blankBox+'\n'+source.slice(to);
 }
 
@@ -78,13 +93,14 @@ const pageHook=String.raw`\ifdefined\AddToHook\AddToHook{cmd/@outputpage/before}
 
 // Only the active chapter receives source markers. Page hooks belong to
 // the outer document so a paragraph crossing a page excludes running heads.
+const reserved=/\/Lnx(?:Start|Stop|\d+[AB])/;
 export function xeEntryProbe(source){
   const i=documentOpening(source);
-  if(i<0||source.includes('/Lnx'))return;
+  if(i<0||reserved.test(source))return;
   return source.slice(0,i)+pageHook+source.slice(i);
 }
 export function xeProbe(source,doc,chapter=false){
-  if(source.includes('/Lnx')||!chapter&&!source.includes('\\begin{document}'))return null;
+  if(reserved.test(source)||!chapter&&!source.includes('\\begin{document}'))return null;
   doc??=parse(source,{xe:true});
   const points=new Map();
   for(const {id,start,end,atom,paragraph,block} of xeRanges(source,doc)){

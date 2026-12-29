@@ -1,8 +1,9 @@
-import {bounds,caret,inside,literalBracket} from './model.mjs';
+import {bounds,caret,inside,guardInitial} from './model.mjs';
+import {groupEnd,skipTrivia,sourceStructure} from '../latex/source-structure.mjs';
+import {labelCommandAt} from '../latex/caption-model.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 import {namedColors} from './parse.mjs';
 import {amsmathProviders,packageDeclarations} from '../latex/packages.mjs';
-import {skipTrivia} from '../latex/source-structure.mjs';
 
 const graphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'});
 // Source selections can stop in the middle of a control sequence. A paper
@@ -26,14 +27,14 @@ export function scopesAt(part,at){
   }
   return run.scopes??[];
 }
-export const afterBreak=(s,part,at)=>s.endsWith('\\\\',at)&&part.runs.some(r=>r.to===at&&r.text==='\n');
-export const optionalBoundary=(s,block,part,at)=>at===part.bodyFrom&&
-  (block.type==='list'||block.type==='table')||afterBreak(s,part,at)||
-  s.endsWith('\\\\*',at)&&part.runs.some(r=>r.to===at&&r.text==='\n');
-export function exposedBracket(s,block,part,from,start,end){
-  if(!optionalBoundary(s,block,part,from))return;
-  const at=skipTrivia(s,start);
-  if(at<end&&s[at]==='[')return at;
+export const afterBreak=(s,part,at)=>part.runs.some(r=>r.text==='\n'&&r.to<=at&&
+  s.endsWith('\\\\',r.to)&&skipTrivia(s,r.to)>=at);
+// Removing a wrapper next to \item or \\ must not promote visible text
+// to an optional label or row height. A starred break can also take [..].
+export function optionalBoundary(s,block,part,at){
+  return at===part.bodyFrom&&(block.type==='list'||block.type==='table')||
+    part.runs.some(r=>r.text==='\n'&&r.to<=at&&s.startsWith('\\\\',r.from)&&
+      s[r.to-1]!==']'&&skipTrivia(s,r.to)>=at);
 }
 
 // Unicode TeX engines consume following letters as part of a control word. Terminate
@@ -71,6 +72,15 @@ export function markOpen(mark){
     if(key==='color')return '\\textcolor{'+value+'}{';
     if(key==='background')return '\\colorbox{'+value+'}{';
   }
+}
+
+// All visible label editors share the same namespace in this manuscript.
+export function labelTaken(m,key,except){
+  for(const t of sourceStructure(m.source,{groupMath:false})){
+    if(t.value==='\\label'&&t.index!==except&&t.index>=m.doc.from&&t.index<m.doc.to&&
+       labelCommandAt(m.source,t.index)?.value===key)return true;
+  }
+  return false;
 }
 
 // Only a fragment with a known parent lacks an editable preamble. A mark
@@ -119,7 +129,7 @@ export function withPackages(m,op,marks){
 // escaped literals and the spelling of arguments under retained marks.
 export function clearStyle(m,family='all'){
   let [a,b]=bounds(m.selection);
-  const {block,part}=inside(m.doc,a),s=m.source;
+  const {part,block}=inside(m.doc,a),s=m.source;
   if(a===b||!scopesAt(part,a)||!scopesAt(part,b))return;
   const all=new Set(part.runs.flatMap(r=>r.scopes??[]));
   const edits=[];
@@ -155,16 +165,23 @@ export function clearStyle(m,family='all'){
     if(prev&&!prev.insert&&!edit.insert&&prev.to===edit.from)prev.to=edit.to;
     else merged.push(edit);
   }
-  const brackets=[];
+  const literals=[];
   for(const edit of merged){
     if(edit.insert)continue;
     const guard=controlPrefix(s,part,edit.from,s.slice(edit.to,edit.to+2));
     if(guard===undefined)return;
     edit.insert=guard;
-    const at=exposedBracket(s,block,part,edit.from,edit.to,part.bodyTo);
-    if(at!=null)brackets.push({from:at,to:at+1,insert:literalBracket});
+    if(!guard&&optionalBoundary(s,block,part,edit.from)){
+      const from=skipTrivia(s,edit.to);
+      if(from>=part.bodyTo)continue;
+      const insert=guardInitial(s[from]??'',block.type!=='list'||edit.from!==part.bodyFrom);
+      if(insert&&insert!==s[from])literals.push({from,to:from+1,insert});
+    }
   }
-  merged.push(...brackets);
+  if(literals.length){
+    merged.push(...literals);
+    merged.sort((a,b)=>a.from-b.from);
+  }
   const map=(p,left)=>p+merged.reduce((d,e)=>d+(e.from<p||e.from===p&&left?
     e.insert.length-Math.min(e.to-e.from,p-e.from):0),0);
   const first=map(a,true),last=map(b,false);
@@ -187,11 +204,12 @@ export function selectedBlocks(m){
 }
 
 export function paragraphStyle(m,name){
-  const [a]=bounds(m.selection),s=m.source,nl=m.eol;
+  const {anchor,head:focus}=m.selection,s=m.source,nl=m.eol;
   const blocks=selectedBlocks(m);
-  if(!blocks.length||blocks.some(p=>p.type!=='paragraph'))return;
+  if(!blocks.length||blocks.some(p=>p.type!=='paragraph'||p.argument))return;
   const edits=[];
-  let delta=0,previousUnwrapped=false;
+  let previousUnwrapped=false;
+  const ranges=[];
   for(const p of blocks){
     const {from,to,bodyFrom,bodyTo,emptyTo}=p;
     if(p.wrapper&&(/%/.test(s.slice(from,bodyFrom))||/%/.test(s.slice(emptyTo??bodyTo,to))))return;
@@ -199,18 +217,39 @@ export function paragraphStyle(m,name){
     if(next===(p.wrapper??null)){previousUnwrapped=false;continue;}
     const head=next?'\\begin{'+next+'}'+nl:'';
     const tail=next?nl+'\\end{'+next+'}':'';
-    const text=s.slice(bodyFrom,emptyTo??bodyTo)||'\\strut{}';
+    // The editable range omits zero-width source commands such as labels.
+    // Change only the environment delimiters and surrounding whitespace.
+    let start=bodyFrom,end=emptyTo??bodyTo;
+    if(p.wrapper){
+      const open=groupEnd(s,skipTrivia(s,from+'\\begin'.length)),close=s.lastIndexOf('\\end',to-1);
+      if(open<0||open>bodyFrom||close<end)return;
+      start=open+s.slice(open,bodyFrom).match(/^\s*/)[0].length;
+      end=close-s.slice(end,close).match(/\s*$/)[0].length;
+    }
+    const text=s.slice(start,end)||'\\strut{}';
     const unwrapped=!next&&asParagraphs(m,p,text,previousUnwrapped);
     previousUnwrapped=!!unwrapped;
     edits.push({from,to,insert:unwrapped?unwrapped.insert:head+text+tail});
-    if(p===blocks[0])delta=from+(unwrapped?unwrapped.lead.length:head.length)-bodyFrom;
+    ranges.push({start,end,leading:unwrapped?unwrapped.lead.length:head.length});
   }
-  return {edits,next:caret(Math.max(blocks[0].from,a+delta))};
+  const map=pos=>{
+    let delta=0;
+    for(const [i,{from,to,insert}] of edits.entries()){
+      if(pos<from)break;
+      if(pos<=to){
+        const {start,end,leading}=ranges[i];
+        return from+delta+leading+Math.max(0,Math.min(pos,end)-start);
+      }
+      delta+=insert.length-(to-from);
+    }
+    return pos+delta;
+  };
+  return {edits,next:{anchor:map(anchor),head:map(focus)}};
 }
 
 export function horizontalRule(m){
   const {head,anchor}=m.selection,{block}=inside(m.doc,head);
-  if(!block||head!==anchor)return;
+  if(!block||head!==anchor||block.argument||block.aligned)return;
   const gap=m.eol.repeat(2);
   const insert=gap+'\\hrule'+gap+'\\strut{}';
   return {edits:[{from:block.to,to:block.to,insert}],next:caret(block.to+insert.length-8)};

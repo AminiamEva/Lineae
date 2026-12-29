@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {xeXdv} from '../apps/web/folio/xe-xdv.mjs';
-import {bindXePage} from '../apps/web/folio/xe-geometry.mjs';
+import {bindXePage,matchesPdf} from '../apps/web/folio/xe-geometry.mjs';
 import {xeRows} from '../apps/web/folio/xe-rows.mjs';
 import {parse} from '../apps/web/folio/parse.mjs';
 import {SP_PER_BP} from '../apps/web/src/typesetting/rtex/page-pixels.mjs';
@@ -106,4 +106,29 @@ test('Xe XDV refuses broken frames, missing glyph data and unsupported positioni
     page(point('Start')),page(point('Stop')),page(point('bad')),page(special('pdf:literal 0 0 cm')),
   ])assert.throws(()=>xeXdv(bad,size));
   assert.throws(()=>xeXdv(sample,{...size,width:612}));
+});
+
+function calibration(){
+  const clean=xeXdv(page(latin,useLatin,digit),size);
+  const probe=xeXdv(page(latin,useLatin,mark('0A'),digit,mark('0B')),size);
+  const native={clean,probe};
+  assert.ok(matchesPdf(native,clean,probe.marks));
+  return {native,pdf:structuredClone(clean),marks:structuredClone(probe.marks)};
+}
+test('Resident calibration rejects a different glyph at the same coordinates and size',()=>{
+  const {native,pdf,marks}=calibration();
+  pdf.ink[0].text='2';
+  assert.equal(matchesPdf(native,pdf,marks),false);
+});
+test('Resident observations must refer to the same side of a glyph, even for overprinted ink',()=>{
+  const {native,pdf,marks}=calibration();
+  marks[0].at=1;
+  assert.equal(matchesPdf(native,pdf,marks),false);
+});
+test('A different strut or font size invalidates calibrated selection geometry',()=>{
+  for(const key of ['em','up','down']){
+    const {native,pdf,marks}=calibration();
+    marks[0][key]+=3;
+    assert.equal(matchesPdf(native,pdf,marks),false);
+  }
 });

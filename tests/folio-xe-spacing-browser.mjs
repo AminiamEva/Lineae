@@ -16,6 +16,7 @@ const preamble=String.raw`\documentclass${cjk?'[UTF8,fontset=fandol,a4paper]{cte
 \begin{document}`;
 const body=cjk?['First 段落行距需要保持一致。','第二段行距不能移动，也不能左右抖动。','第三段包含正文和 words in English。']:
   ['First paragraph has a few words.','Second paragraph does not change.','Last paragraph stays here.'];
+if(process.argv.includes('--spaces'))body[1]+=' Gap\\space{}\\space{}end.';
 body.push(cjk?'第四段仍要可编辑。':'Fourth paragraph is editable.');
 const source=preamble+'\n'+body.join('\n\n')+'\n\\end{document}';
 const edit=source.replace('First','XFirst');

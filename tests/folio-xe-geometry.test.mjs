@@ -278,3 +278,85 @@ test('Xe hard breaks take empty row stops from verified endpoints and interior m
   for(const bad of [[marks[0],marks[3]],[...marks,marks[1]],marks.map(p=>p.key[0]==='1'?{...p,y:56}:p)])
     assert.equal(mapped(body,[],bad).lines.length,0);
 });
+
+test('A deep fraction followed by a high one retains both native extents',()=>{
+  const marks=span(0,0,2,10,30);
+  const layout=mapped('$a$ $b$',[glyph('a',12,5,70),glyph('b',22,5,50)],
+    [marks[0],...span(1,0,1,10,19),...span(2,1,2,21,30),marks[1]]);
+  const [row]=layout.lines;
+  assert.deepEqual([row.y-view.top,row.y+row.height-view.top],[42,72]);
+  assert.equal(hit(layout,13,71).cell.atom.bodyFrom,start+1);
+});
+
+test('A local size change lets the user click the ascenders of oversized letters',()=>{
+  const marks=span(0,0,2,10,30);
+  marks[0].em=10;
+  const layout=mapped('AB',[glyph('A',10),{...glyph('B',16,14),em:26,up:22,down:6}],marks);
+  assert.equal(hit(layout,18,40)?.pos,start+1);
+  assert.equal(layout.lines[0].cells[1].height,28);
+});
+
+test('Canonically decomposed PDF glyphs form a single source grapheme',()=>{
+  const accent={...glyph('\u0301',11,0,59),up:10};
+  const layout=mapped('éa',[glyph('e',10),accent,glyph('a',15)],span(0,0,3,10,20));
+  assert.deepEqual(layout.lines[0]?.stops.map(s=>s.pos-start),[0,1,2]);
+  assert.equal(layout.lines[0].cells[0].width,5);
+  assert.equal(mapped('éa',[glyph('e',10),{...accent,y:90},glyph('a',15)],span(0,0,3,10,20)).lines.length,0);
+});
+
+test('Compatibility lookalikes do not authorize editing a substituted glyph',()=>{
+  for(const [source,text] of [['中１','1'],['中1','①'],['中kg','㎏']])
+    assert.equal(mapped(source,[glyph('中',10),glyph(text,15)],span(0,0,2,10,20)).lines.length,0);
+});
+
+test('A leading explicit TeX space spans the gap from the actual observation to the first glyph',()=>{
+  const layout=mapped('\\ A',[glyph('A',19)],span(0,0,1,10,24));
+  assert.deepEqual(layout.lines[0].stops.map(s=>s.x-view.left),[10,19,24]);
+  assert.equal(hit(layout,12).pos,start);
+});
+
+test('Protected output immediately after a paragraph takes precedence over the end-of-line margin',()=>{
+  const layout=mapped('A\n\nB',[glyph('A',10),glyph('C',18)],[...span(0,0,1,10,15),...span(1,1,2,18,23)]);
+  assert.equal(hit(layout,19),null);
+  assert.equal(hit(layout,14).pos,start+1);
+});
+
+test('A verified column measure bounds trailing whitespace in a multicols paragraph',()=>{
+  const body='\\begin{multicols}{2}A\\end{multicols}',source=tex(body);
+  const ink=[glyph('A',10)],marks=span(0,0,1,10,15).map(m=>({...m,width:140}));
+  const layout={...xeRows(source,parse(source,{xe:true}),[view],[page(ink)],[page(ink,marks)]),views:[view],areas:[]};
+  assert.equal(hit(layout,90)?.pos,source.indexOf('A')+1);
+  assert.equal(hit(layout,180),null);
+});
+
+test('A line next to the page edge cannot receive a click in the inter-page gap',()=>{
+  const layout=mapped('A',[glyph('A',10,5,8)],span(0,0,1,10,15,8));
+  assert.equal(hit(layout,11,-1),null);
+});
+
+test('No source stops for a nonfinite observation or a glyph with a negative advance',()=>{
+  const marks=span(0,0,1,10,15);
+  marks[0].x=Number.NaN;
+  assert.equal(mapped('A',[glyph('A',10)],marks).lines.length,0);
+  assert.equal(mapped('A',[glyph('A',10,-1)],span(0,0,1,10,15)).lines.length,0);
+});
+
+test('A shared PDF baseline never lends a discretionary hyphen to an explicit U+2010',()=>{
+  const layout=mapped('a‐b',[glyph('a',10),glyph('‐',15),glyph('b',11,5,80)],span(0,0,3,10,16));
+  assert.deepEqual(layout.lines.map(l=>l.cells.map(c=>c.text)),[['a','‐'],['b']]);
+});
+
+test('Adjacent control spaces use the actual internal Xe position, even for unequal widths',()=>{
+  const body='A\\ \\ B',source=tex(body),outer=span(0,0,2,10,32);
+  assert.equal(xeRanges(source,parse(source)).length,2);
+  const layout=mapped(body,[glyph('A',10),glyph('B',27)],[outer[0],...span(1,1,1,19,19),outer[1]]);
+  assert.deepEqual(layout.lines[0].cells.map(c=>c.width),[5,4,8,5]);
+  assert.equal(hit(layout,20).pos,start+3);
+});
+
+test('Space observations preserve resident paragraph slots and repeated paragraphs',()=>{
+  const body='中\\ \\ 文\n\nA\\space{}\\space{}B';
+  const probe=xeProbe(tex(body));
+  assert.deepEqual([...probe.matchAll(/\/Lnx(\d+[AB])H/g)].map(m=>m[1]),
+    ['0A','2A','2B','0B','1A','3A','3B','1B']);
+});

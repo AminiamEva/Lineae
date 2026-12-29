@@ -29,20 +29,21 @@ export function surface(formulas,metrics,embedded=false){
       $('level').value=Math.round(scale*100);
     }
   }
+  const density=()=>Math.min(3,Math.max(1.5,scale*devicePixelRatio));
   function draw(sheet,state,prior){
     const {layout,selection,active,marks}=state;
     const [a,b]=bounds(selection);
     const y=sheet*PITCH;
     const canvas=sheets.children[sheet];
-    const density=Math.min(3,Math.max(1.5,scale*devicePixelRatio));
+    const ratio=density();
     const page=layout.views?.[sheet],w=page?.width??W,h=page?.height??H;
-    const width=Math.ceil(w*density),height=Math.ceil(h*density);
+    const width=Math.ceil(w*ratio),height=Math.ceil(h*ratio);
     // The browser scales the whole integer bitmap back into the fractional
     // page box. Invert that mapping on each axis, including partial paints.
     const sx=width/w,sy=height/h;
     if(page!==prior?.layout.views?.[sheet]||!prior)box(canvas,page?.left??0,y,w,h);
     if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;prior=null;}
-    if(!page&&canvas.native){canvas.native=null;prior=null;}
+    if(!page&&canvas.native){canvas.native.paint?.cancel();canvas.native=null;prior=null;}
     const interval=page?nativeDamage(sheet,prior,state):damage(sheet,prior,state);
     if(!interval)return;
     const [low,high]=interval;
@@ -54,7 +55,9 @@ export function surface(formulas,metrics,embedded=false){
     ctx.setTransform(1,0,0,1,0,0);ctx.beginPath();
     ctx.rect(0,first,width,last-first);ctx.clip();
     if(page){
-      nativeInk(canvas,sheet,sx,sy,state,first,last);
+      nativeInk(canvas,sheet,sx,sy,state,first,last,()=>{
+        if(canvas.state&&sheets.children[sheet]===canvas)draw(sheet,canvas.state,null);
+      });
       if(!marks&&layout.band?.page!==sheet+1){ctx.restore();return;}
     }
     ctx.setTransform(sx,0,0,sy,-sx*(page?.left??0),-sy*y);
@@ -158,8 +161,8 @@ export function surface(formulas,metrics,embedded=false){
       const i=+canvas.dataset.page;
       if(i<start||i>end){
         if(canvas.width)canvas.width=0;
-        canvas.state=null;canvas.native=null;
-      }else if(!canvas.width||canvas.state!==last){
+        canvas.native?.paint?.cancel();canvas.state=null;canvas.native=null;
+      }else if(!canvas.width||canvas.state!==last||canvas.ratio!==scale*devicePixelRatio){
         draw(i,last,canvas.ratio===scale*devicePixelRatio?canvas.state:null);
         canvas.state=last;canvas.ratio=scale*devicePixelRatio;
       }
@@ -174,7 +177,11 @@ export function surface(formulas,metrics,embedded=false){
     const priorScroll=layout.pages<previous?.layout.pages?paper.scrollTop:null;
     size(layout.pages);
     const count=layout.waiting&&!layout.views?0:layout.pages;
-    while(sheets.children.length>count)sheets.lastChild.remove();
+    while(sheets.children.length>count){
+      const canvas=sheets.lastChild;
+      canvas.native?.paint?.cancel();canvas.state=null;
+      canvas.remove();
+    }
     while(sheets.children.length<count){
       const c=document.createElement('canvas');
       c.dataset.page=sheets.children.length;c.width=0;
@@ -282,5 +289,5 @@ export function surface(formulas,metrics,embedded=false){
   },setZoom(value){
     zoom=value===0?0:embedded?Math.max(.5,Math.min(3,value)):Math.max(.45,Math.min(2,value));
     if(last)paint({...last},true);
-  },get scale(){return scale;}};
+  },get scale(){return scale;},get density(){return density();}};
 }

@@ -4,7 +4,8 @@ import {CSS_PER_SP} from '../src/typesetting/rtex/page-pixels.mjs';
 import {assemble,dimensions} from './native-layout.mjs';
 import {xeXdv} from './xe-xdv.mjs';
 import {xeRows} from './xe-rows.mjs';
-import {bindXePage} from './xe-geometry.mjs';
+import {documentOpening} from '../latex/source-structure.mjs';
+import {bindXePage,xeText,matchesPdf} from './xe-geometry.mjs';
 
 function check(valid){
   if(!valid)throw Error('Xe page requires a complete PDF');
@@ -20,22 +21,8 @@ function pair(page,box){
   return {clean,probe};
 }
 
-// Check against a full, clean PDF from this exact revision before using a
-// preamble. PDF advances and TJ offsets are rounded to thousandths of an em.
-function matchesPdf(native,pdf,marks){
-  const near=(a,b,em)=>Math.abs(a-b)<=.002+em/1000;
-  return native.clean.ink.length===pdf.ink.length&&native.probe.marks.length===marks.length&&
-    native.clean.ink.every((g,i)=>{
-      const p=pdf.ink[i];
-      return !p.invalid&&!p.image&&near(g.x,p.x,g.em)&&near(g.y,p.y,g.em)&&near(g.em,p.em,g.em);
-    })&&native.probe.marks.every((a,i)=>{
-      const b=marks[i];
-      return b.key===a.key&&near(a.x,b.x,a.em)&&near(a.y,b.y,a.em)&&near(a.width,b.width,a.em);
-    });
-}
-
 function context({sessionId,mainFile,source}){
-  const begin=source.indexOf('\\begin{document}');
+  const begin=documentOpening(source);
   return begin<0?null:JSON.stringify([sessionId,mainFile,source.slice(0,begin)]);
 }
 
@@ -111,11 +98,11 @@ function pageView({clean,probe},dl,number,fonts,proof){
     if(!g.cluster)continue;
     // For ligatures the whole native run must match its recorded ActualText.
     check(glyph.unicode>0);
-    const value=String.fromCodePoint(glyph.unicode).normalize('NFKC');
+    const value=xeText(String.fromCodePoint(glyph.unicode));
     text+=value;
     g.text=probe.ink[i].text=value;
     if(g.cluster.index+1===g.cluster.count){
-      check(text===g.cluster.text.normalize('NFKC'));
+      check(text===xeText(g.cluster.text));
       text='';
     }
   }
@@ -188,8 +175,10 @@ export function xeLiveLayout(){
   }
   function confirm(frame,layout,clean,observed){
     const {views}=layout;
-    if(!frame.proof||!views.length)return;
+    last=frame;
     const key=context(frame);
+    if(!key||key!==base?.key)base=null;
+    if(!key||!frame.proof||!views.length)return;
     const verify=async()=>{
       const page=await frame.proof;
       if(!page||closed||last!==frame)return;
@@ -213,7 +202,6 @@ export function xeLiveLayout(){
       base=reference;
       await prepare(pages,page.font);
     };
-    last=frame;
     void verify().catch(()=>{if(last===frame)base=null;});
   }
   async function accept(frame,m,fontSize,current){
@@ -228,7 +216,7 @@ export function xeLiveLayout(){
       const clean=pages.map(p=>p.clean),probe=pages.map(p=>p.probe);
       const {lines,targets}=xeRows(source,m.doc,views,clean,probe,reference.previous);
       const mapped=new Set(lines.map(l=>l.part));
-      if(targets.length||!lines.length||probe.reduce((n,p)=>n+p.marks.length,0)!==2*m.doc.blocks.length||
+      if(targets.length||!lines.length||
         !m.doc.blocks.every(b=>b.type==='paragraph'&&mapped.has(b))||
         !lines.some(l=>l.stops.some(s=>s.pos===m.selection.head)))return;
       const result={...assemble(source,m.doc,lines,views,'paragraph',revision,fontSize),xe:true,live:true,targets};

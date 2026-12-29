@@ -1,7 +1,9 @@
 import {bounds,caret,escapeText,inside} from './model.mjs';
 import {encodeSpaces} from './spaces.mjs';
 import {format,insertObject,patch,split} from './operations.mjs';
-import {markOpen,selectedBlocks,withPackages} from './prose.mjs';
+import {headingAt} from '../latex/headings.mjs';
+import {classMatch} from '../latex/columns.mjs';
+import {markOpen,selectedBlocks,withPackages,labelTaken} from './prose.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 import {textCommands} from '../latex/inline.mjs';
 import {referenceAt,validKeys} from './parse.mjs';
@@ -37,7 +39,7 @@ function keyInput(cite,list,i=0,n=1,value=''){
 }
 export function availableProseCommands({loaded,shadowed}){
   const extra=Object.entries(packageRefs).flatMap(([pkg,names])=>loaded?.has(pkg)?names:[]);
-  return [...new Set([...proseCommands,...extra])].filter(name=>!shadowed?.has(name)||!refs.includes(name)&&!packagedRefs.has(name));
+  return [...new Set([...proseCommands,...extra])].filter(name=>!shadowed?.has(name));
 }
 
 const wrapper=['raisebox','makebox','resizebox'];
@@ -64,7 +66,7 @@ function dimension(value,positive=false){
 // original order and trivia when changing a previous indentation decision.
 function paragraph(m,name,amount){
   const blocks=selectedBlocks(m);
-  if(!blocks.length||blocks.some(p=>p.type!=='paragraph'||p.wrapper))return;
+  if(!blocks.length||blocks.some(p=>p.type!=='paragraph'||p.wrapper||p.argument))return;
   const edits=[];
   for(const p of blocks){
     const old=p.indentation;
@@ -85,6 +87,9 @@ export function proseCommandEdit(m,name,values={}){
   if(name==='par')return split(m);
   if(Object.hasOwn(directives,name)){
     if(a!==b)return;
+    if(name==='maketitle'&&m.doc.from&&['article','report','book'].includes(classMatch(m.source)?.name)){
+      if(![...sourceStructure(m.source)].some(t=>t.index<a&&t.value==='\\title'))return;
+    }
     const body='\\'+directives[name]+m.eol.repeat(2);
     return insertObject(m,body+'\\strut{}',false,body.length);
   }
@@ -93,7 +98,7 @@ export function proseCommandEdit(m,name,values={}){
     const prefix='\\'+name+m.eol;
     // A break requires a writable paragraph on its far side, even at EOF.
     const {part,block}=inside(m.doc,a);
-    if(block?.type!=='paragraph'||block.wrapper||!part?.runs||part.argument)return;
+    if(block?.type!=='paragraph'||block.wrapper||block.argument||part!==block||!part?.runs)return;
     if(a===part.bodyFrom)return patch(a,a,prefix);
     if(a===part.bodyTo)return patch(a,a,m.eol.repeat(2)+prefix+'\\strut{}',a+2*m.eol.length+prefix.length);
     const op=split(m);
@@ -116,12 +121,22 @@ export function proseCommandEdit(m,name,values={}){
     return name==='resizebox'?withPackages(m,op,['graphicx']):op;
   }
   if(a!==b)return;
-  if(name==='newline'){
+  if(name==='newline'&&!m.xe){
     const {part}=inside(m.doc,a);
     if(part?.type==='paragraph'&&a===part.bodyFrom)return split(m,true);
   }
   let source;
-  if(plain.includes(name))source='\\'+name+'{}';
+  if(name==='label'&&validKeys(values.key,false)&&labelTaken(m,values.key.trim()))return;
+  if(name==='footnote'||name==='footcite'){
+    const {part,block}=inside(m.doc,a);
+    // An insertion in a boxed cell or nested note prints the marker only.
+    // An unprotected footnote in a running title breaks the auxiliary file.
+    if(part?.argument||block?.type==='table'||block?.type==='heading'&&!block.starred&&
+       headingAt(m.source,block.from,'paragraph')?.short==null)return;
+  }
+  if(name==='newline'&&inside(m.doc,a).part?.bodyFrom===a)
+    source='\\hspace{0pt}\\newline{}';
+  else if(plain.includes(name))source='\\'+name+'{}';
   else if(name==='hspace'&&dimension(values.length))source='\\hspace{'+values.length+'}';
   else if(name==='rule'&&dimension(values.width,true)&&dimension(values.height,true))
     source='\\rule{'+values.width+'}{'+values.height+'}';
@@ -139,6 +154,7 @@ export function editReference(m,target,values){
   const ref=referenceAt(m.source,target);
   if(!ref||m.selection.anchor!==target.from||m.selection.head!==target.to||
     values.length!==ref.fields.length||values.some((value,i)=>!validKeys(value,ref.fields[i].list)))return;
+  if(ref.kind==='label'&&labelTaken(m,values[0].trim(),target.from))return;
   const args=values.map((v,i)=>v===displayKeys(ref.args[i])?ref.args[i]:v.trim());
   const insert=serializeReference({...ref,args},ref.kind);
   return patch(target.from,target.to,insert);
@@ -188,14 +204,16 @@ export function runProseCommand(name,{m,t,focusPaper,transact,action,protectedTe
   apply.type='submit';apply.textContent=ref?t('Apply','应用'):t('Insert','插入');
   error.hidden=true;error.setAttribute('role','alert');
   buttons.append(cancel,apply);form.append(error,buttons);
-  const revision=m.revision;
+  const {revision,selection}=m;
   form.onsubmit=e=>{
     e.preventDefault();
-    if(revision!==m.revision){dialog.close();return;}
+    if(revision!==m.revision||m.selection!==selection){dialog.close();return;}
     const values=Object.fromEntries(new FormData(form));
     const op=ref?editReference(m,target,controls.map(([key])=>values[key])):proseCommandEdit(m,name,values);
     if(!op){
-      if(ref||packaged||refs.includes(name)){
+      if(name==='label'&&labelTaken(m,values.key.trim(),target?.from)){
+        error.textContent=t('This label is already in use.','此标签已被使用。');
+      }else if(ref||packaged||refs.includes(name)){
         error.textContent=(ref?.fields[0].list??keyList(name))?
           t('Separate keys with commas.','请用逗号分隔各个键。'):t('Enter one key without spaces.','请输入一个不含空格的键。');
       }else error.textContent=t('Check the text and lengths (e.g. 2pt or 1em).','请检查文字和长度，例如 2pt 或 1em。');

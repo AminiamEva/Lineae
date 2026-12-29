@@ -115,6 +115,8 @@ test('reject duplicate table label keys in the same document',()=>{
   const m=setup(float('\\caption{Title}')+'\n\n'+float('\\caption{Other}\\label{used}'));
   assert.equal(field(m).apply('used'),undefined);
   assert.ok(field(m).apply('fresh'));
+  const tagged=setup(float('\\caption{Title}')+'\n\n\\[x\\tag{A}\\label{used}\\]');
+  assert.equal(field(tagged).apply('used'),undefined);
 });
 
 test('editing a padded plain caption preserves its whitespace and adjacent label',()=>{

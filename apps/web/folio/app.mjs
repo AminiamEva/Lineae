@@ -7,9 +7,9 @@ import {createNativeSession} from './native-session.mjs';
 import {namedFontSizes} from '../latex/typeset-layout.mjs';
 import {packageDeclarations} from '../latex/packages.mjs';
 import {createNativeLayout,echo,blockDraft,bodyDraft,reserveField} from './native-layout.mjs';
-import {Manuscript,bounds,caret,inside,moveBlock,fields,slices} from './model.mjs';
+import {Manuscript,bounds,caret,inside,moveBlock,blockStart,fields,slices} from './model.mjs';
 import {Compositor,PITCH,W,nativeHit,locate} from './layout.mjs';
-import {textChange,split,remove,format,blockStyle,cellMove,tableAction,insertObject,resizeImage,navigate,patch} from './operations.mjs';
+import {textChange,split,remove,format,blockStyle,cellMove,tableAction,insertObject,resizeImage,navigate,replaceWithBlank,patch} from './operations.mjs';
 import {surface} from './surface.mjs';
 import {typography} from './type.mjs';
 import {createFormulas} from './formula.mjs';
@@ -22,7 +22,7 @@ import {chineseSupport,offerChineseSupport,plainSupportChange} from './chinese.m
 import {addImage,openFiles,saveFiles} from './files.mjs';
 import {pageSettings} from './settings.mjs';
 import {pageControls,pageEdit} from './ribbon-page.mjs';
-import {tableAppearance,columnsEdit,columnBreak,theoremEdit,theoremKinds} from './ribbon-edits.mjs';
+import {tableAppearance,columnsEdit,columnBreak,theoremEdit,theoremKinds,canWrapTheorem,columnsAt} from './ribbon-edits.mjs';
 import {controls,selectionStyle} from './controls.mjs';
 import {createFocus,wordRangesAt} from './focus.mjs';
 import {declarations} from './declarations.mjs';
@@ -227,7 +227,7 @@ function connect(retained){
   async function received(frame){
     if(own!==native)return;
     try{
-      const next=await own.ink.accept(frame,m,layout.fontSize);
+      const next=await own.ink.accept(frame,m,layout.fontSize,pages.density);
       if(!next||native!==own||!frame.isCurrent())return;
       own.error=null;
       // Empty placeholders can emit no native ink. Keep their provisional
@@ -361,8 +361,8 @@ function paint(reveal=false){
     !(at===stop?.pos&&target===stop.line.part);
   const {anchor}=m.selection;
   const start=anchor!==head&&inside(m.doc,anchor);
-  const inColumns=!!block?.prose&&m.source.startsWith('\\begin{multicols',block.from);
-  const section=inColumns||!!block?.prose&&theoremKinds.some(name=>m.source.startsWith('\\begin{'+name+'}',block.from));
+  const inColumns=!!columnsAt(m,block);
+  const section=inColumns||theoremKinds.includes(block?.container?.name)||!!block?.prose&&theoremKinds.some(name=>m.source.startsWith('\\begin{'+name+'}',block.from));
   const onPaper=document.activeElement===input;
   input.disabled=!math&&((layout.pdfBacked||layout.live||project.entry&&layout.views)&&pos?.pos!==head||
     unmapped(head,block,part,pos)||start?.block?.prose&&unmapped(anchor,start.block,start.part,locate(layout,anchor)));
@@ -402,8 +402,7 @@ function paint(reveal=false){
     }
     selectionState={...selectionStyle(block,selected,pending),page,kind,table,image:kind==='image',
       pageSetup:pageControls(m),inColumns,columnsReady:!input.disabled&&!!native,
-      canWrapTheorem:!!(native&&m.doc.from&&!m.doc.inherited&&block?.type==='paragraph'&&
-        !block.wrapper&&!block.emptyTo&&block.runs.length&&m.source[block.from]!=='['&&m.source[block.from]!=='{'),
+      canWrapTheorem:!!native&&!sourceOnly&&!input.disabled&&canWrapTheorem(m),
       ...fontSizeState(m,pending,block,sourceOnly||math?null:part,runs),
       tableHasCaption:table&&!!block.caption,
       rows:table?block.rows.length:0,cols:table?block.rows[0].length:0,hasSelection:a!==b};
@@ -981,8 +980,8 @@ input.oninput=e=>{
 // insertion keeps character correction until the user places the caret.
 function erase(back,byWord=false){
   const [a,b]=bounds(m.selection);
-  if(m.doc.blocks.some(block=>block.type==='table'&&block.from===a&&block.to===b))
-    return transact(patch(a,b,'\\strut{}',a));
+  const selectedTable=m.doc.blocks.find(block=>block.type==='table'&&block.from===a&&block.to===b);
+  if(selectedTable)return transact(replaceWithBlank(m,selectedTable));
   if(a===b){
     const {block}=inside(m.doc,a);
     const edge=block?.type==='paragraph'&&a===(back?block.bodyFrom:block.bodyTo)&&
@@ -1414,10 +1413,10 @@ $('grip').onpointerdown=e=>{
     if(cancelled)return;
     const edits=moveBlock(m.source,m.doc.blocks,index,dest,m);
     if(edits){
-      const change=edits.reduce((d,e)=>e.from<m.doc.blocks[dest].from?d+e.insert.length-e.to+e.from:d,0);
-      const start=m.doc.blocks[dest].from;
+      const start=blockStart(m.doc.blocks[dest]);
+      const change=edits.reduce((d,e)=>e.from<start?d+e.insert.length-e.to+e.from:d,0);
       const prefix=edits.find(e=>e.from===start).insert.match(/^\s*/)[0].length;
-      const pos=start+change+prefix+(block.bodyFrom??block.from)-block.from;
+      const pos=start+change+prefix+(block.bodyFrom??block.from)-blockStart(block);
       transact({edits,next:caret(pos)});
     }else if(index!==dest)protectedText();
   });
@@ -1497,8 +1496,8 @@ function closeDesktop(){
 }
 if(desktop){
   window.folioLoaded=true;
-  zh=desktop.data.language.startsWith('zh');
-  document.documentElement.lang=desktop.data.language;
+  document.documentElement.lang=desktop.data.language||'en';
+  zh=document.documentElement.lang.startsWith('zh');
   document.body.classList.add('desktop');
   $('name').readOnly=true;
 }
