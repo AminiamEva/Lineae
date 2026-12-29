@@ -42,6 +42,10 @@ export function folioControl(group,control,refs,state){
     if(templates[name])return {key:'formula',value:templates[name]};
   }
   if(action==='▦')return {key:'table',value:{rows:2,cols:2},disabled:state.math||state.table||state.hasSelection};
+  if(group==='table'){
+    const key=({边框:'borders',booktabs:'booktabs',题注:'tableCaption',label:'tableLabel'})[action];
+    if(key)return {key,disabled:state.math||!state.table};
+  }
   if(tableCommands[action]){
     if(state.math&&matrixCommands[action])return {key:matrixCommands[action],disabled:!state.inArray};
     const key=tableCommands[action];

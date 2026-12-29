@@ -15,6 +15,7 @@ import {sample,empty} from './sample.mjs';
 import {chineseSupport,offerChineseSupport} from './chinese.mjs';
 import {addImage,openFiles,saveFiles} from './files.mjs';
 import {pageSettings} from './settings.mjs';
+import {tableAppearance} from './ribbon-edits.mjs';
 import {controls,selectionStyle} from './controls.mjs';
 import {createFocus,wordRangesAt} from './focus.mjs';
 import {declarations} from './declarations.mjs';
@@ -598,6 +599,8 @@ function action(key,value){
     const {part}=inside(m.doc,active.from);
     return transact(part?.runs?remove(m,layout,false):patch(active.from,active.to,''));
   }
+  if(['borders','booktabs','tableCaption','tableLabel'].includes(key))
+    return tableAppearance(key,{m,t,transact,protectedText,focusPaper});
   if(key==='table'){
     const {rows=3,cols=3}=value??{};
     if(!Number.isSafeInteger(rows)||!Number.isSafeInteger(cols)||rows<1||cols<1||rows*cols>10000)
