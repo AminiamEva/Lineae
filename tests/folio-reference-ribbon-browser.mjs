@@ -54,7 +54,34 @@ try{
   const k=page.keyboard;
   await input.focus();
   await k.type('Start');
+  const original=await value();
+  const fillField=async (action,key,text)=>{
+    await click(action);
+    const dialog=surface.locator('dialog[open][data-kind="'+key+'"]');
+    await dialog.locator('input').fill(text);
+    await dialog.locator('button[type=submit]').click();
+  };
+  await tab('reference');
+  await fillField('title','title','Line & Page');
+  await fillField('author','author','Ada');
+  await fillField('date','date','2026');
+  assert.equal(await value(),original.replace('\\begin{document}',
+    '\\title{Line \\& Page}\n\\date{2026}\n\\author{Ada}\n\\begin{document}\n\\maketitle\n'));
   const before=await value();
+  await tab('format');
+  await click('a.');
+  const lower=await value();
+  assert.ok(lower.includes('\\alph{enumi}'));
+  await click('I.');
+  assert.ok((await value()).includes('\\Roman{enumi}.'));
+  await k.press('Control+z');assert.equal(await value(),lower);
+  await k.press('Control+z');assert.equal(await value(),before);
+  await fillField('desc','desc','Term');
+  assert.ok((await value()).includes('\\item[Term] Start'));
+  await k.press('Control+z');assert.equal(await value(),before);
+  await fillField('•','•','*');
+  assert.ok((await value()).includes('\\item[*] Start'));
+  await k.press('Control+z');assert.equal(await value(),before);
 
   await tab('reference');
   await click('link');
@@ -69,7 +96,6 @@ try{
   assert.equal(await value(),linked.replace('\\href{https://example.org/a\\#b}{Docs}','Docs'));
   await k.press('Control+z');assert.equal(await value(),linked);
   await k.press('Control+z');assert.equal(await value(),before);
-
 
   await tab('reference');
   for(const [action,name,text] of [['label','label','sec:a'],['refs','ref','sec:a'],['ref','ref','sec:a'],
@@ -103,20 +129,49 @@ try{
   assert.ok(await page.locator('[data-source-action=link]').isHidden());
   await button.click();await surface.locator('canvas').first().waitFor();
   assert.equal(await value(),saved);
+
+  await page.locator('[data-source-mode=source]').click();
+  const line=surface.locator('#source .cm-line').filter({hasText:'Start'}).first();
+  await line.click();await k.press('Home');await k.insertText('\\section{Heading}\n');
+  await page.locator('[data-source-mode=body]').click();
+  await tab('reference');await click('大纲');
+  const outline=surface.locator('dialog[open][data-kind=outline]');
+  await outline.locator('select').selectOption({label:'Heading'});
+  await outline.locator('button[type=submit]').click();
+  await click('short');
+  const short=surface.locator('dialog[open][data-kind=short]');
+  await short.locator('input').fill('Abbr');
+  await short.locator('button[type=submit]').click();
+  assert.ok((await value()).includes('\\section[Abbr]{Heading}'));
+  await k.press('Control+z');assert.ok((await value()).includes('\\section{Heading}'));
+
   await input.focus();await k.press('Control+End');await k.press('Enter');await k.type('Math');
 
   await tab('math');
+  for(const [action,keys,source] of [['\\left','()','\\left(y\\right)'],['\\right','][','\\left[y\\right]']]){
+    await click('$');await click(action);await k.type(keys);await k.type('y');await click('退出公式');
+    assert.ok((await value()).includes(source));
+    await k.press('End');await k.type(' ');
+  }
   await click('$');await k.type('x');await click('单括号');await k.type('(');
   await click('退出公式');
   assert.ok((await value()).includes('$x($'));
   await k.press('End');await k.type(' t');await click('$');
   await k.type('u');await click('公式换行');await k.type('v');await click('退出公式');
   assert.ok((await value()).includes('\\begin{gathered}u\\\\ v\\end{gathered}'));
-  await k.press('End');await k.type(' z');await click('align*');
+  await k.press('End');await k.type(' z');await click('equation');await k.type('x=1');
+  await fillField('equation label','equationLabel','eq:a');
+  assert.ok((await value()).includes('\\begin{equation}\\label{eq:a}x=1\\end{equation}'));
+  const numbered=await value();
+  await surface.locator('math-field[data-from]').last().click({force:true});
+  await k.press('End');await k.type('+2');await click('退出公式');
+  assert.equal(await value(),numbered.replace('x=1\\end{equation}','x=1+2\\end{equation}'));
+  await k.press('Control+z');assert.equal(await value(),numbered);
+  await k.press('Control+z');assert.ok((await value()).includes('\\begin{equation}x=1\\end{equation}'));
+  await k.press('Control+z');await k.press('Control+z');await click('align*');
 
   await k.type('x&=y');
-  assert.ok((await value()).includes('\\begin{align*}\nx&=y\\end{align*}'),await value());assert.deepEqual(errors,[]);
-
+  assert.ok((await value()).includes('\\begin{align*}\nx&=y\\end{align*}'),await value());
   console.log('Beta references, links, format, header, contents, reopen and math passed');
   assert.deepEqual(errors,[]);
 }finally{

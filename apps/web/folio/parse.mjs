@@ -1,6 +1,7 @@
 import {isCjk,isFullWidthPunctuation} from '../src/typesetting/cjk-characters.mjs';
 import {packageDeclarations,readOptionList} from '../latex/packages.mjs';
 import {fontGroup,packageText,resetStyle,runStyles} from './package-text.mjs';
+import {readLabelDefinition} from './list-formats.mjs';
 import {declarations} from './declarations.mjs';
 import {documentOpening,groupEnd,inlineListingAt,literalArgumentEnd,literalEnvironmentClose,skipTrivia} from '../latex/source-structure.mjs';
 import {mathSpan} from '../latex/math-delimiters.mjs';
@@ -291,7 +292,7 @@ function list(s,env,depth=0,enumerates=0){
     }
     const emptyAt=item.to+(/^[ \t]*/.exec(s.slice(item.to,tokens[end]?.from??bodyTo))[0].length);
     const body=editable(s,content,emptyAt),last=body.emptyTo??body.bodyTo;
-    const label=item.option?s.slice(item.option.from,item.option.to):undefined;
+    const label=item.option?s.slice(item.option.from,item.option.to):name==='description'?'':undefined;
     items.push({from:item.from,to:last,...body,group,depth,markerDepth:ordered?enumerates:depth-enumerates,ordered,label,custom:label!=null,
       treeTo:nested.at(-1)?.to??last,ordinal:label==null?++ordinal:ordinal});
     for(const sub of nested)items.push(...sub.items);
@@ -301,8 +302,8 @@ function list(s,env,depth=0,enumerates=0){
       if(first>=0)finish(i);
       first=i;
     }else if(first<0&&!trivia(t)){
-      const format=ordered&&depth===0&&/^\\renewcommand\{\\labelenumi\}\{(\(\\arabic\{enumi\}\)|\\arabic\{enumi\}[)、])\}$/.exec(s.slice(t.from,t.to));
-      if(format){group.format=format[1];continue;}
+      const format=ordered&&depth===0&&readLabelDefinition(s.slice(t.from,t.to));
+      if(format&&!group.format){group.format=format;group.formatFrom=t.from;continue;}
       const start=ordered&&depth===0&&/^\\setcounter\{enumi\}\{(\d+)\}$/.exec(s.slice(t.from,t.to));
       if(!start)return;
       ordinal=Number(start[1]);group.options=true;
@@ -430,10 +431,25 @@ function environment(s,env,depth=0){
     return {type:'paragraph',wrapper:env.name,from:env.from,to:env.to,...editable(s,env.tokens,env.bodyFrom)};
   }
   switch(env.name){
-    case 'itemize':case 'enumerate':return list(s,env);
+    case 'itemize':case 'enumerate':case 'description':return list(s,env);
     case 'tabular':case 'tabularx':return table(s,env);
-    case 'displaymath':case 'equation':case 'equation*':
-      return {type:'math',display:true,macros:env.profile?.macros,from:env.from,to:env.to,bodyFrom:env.bodyFrom,bodyTo:env.bodyTo};
+    case 'displaymath':case 'equation':case 'equation*':{
+      const node={type:'math',display:true,macros:env.profile?.macros,from:env.from,to:env.to,bodyFrom:env.bodyFrom,bodyTo:env.bodyTo};
+      // Keep a simple edge label outside the MathLive replacement range.
+      if(env.name==='equation'){
+        const first=env.tokens.find(t=>!trivia(t));
+        const label=first?.name==='label'?first:env.tokens.findLast(t=>!trivia(t));
+        if(label?.name==='label'){
+          const ref=referenceAt(s,{...label,type:'raw'});
+          if(ref){
+            node.equationLabel={from:label.from,to:label.to,key:ref.key};
+            if(first===label)node.bodyFrom=label.to;
+            else node.bodyTo=label.from;
+          }
+        }
+      }
+      return node;
+    }
     case 'figure':case 'table':case 'center':{
       let object,caption;
       for(const token of env.tokens){

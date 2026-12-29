@@ -64,13 +64,19 @@ export function folioControl(group,control,refs,state){
     return {key:action,disabled:state.math||state.kind!=='paragraph'||state.hasSelection};
   }
   if(group==='reference'){
+    if(['title','author','date','short','大纲'].includes(action))
+      return {key:'ribbonField',value:action==='大纲'?'outline':action,disabled:state.math||action==='short'&&state.kind!=='heading'};
     if(action==='link'||action==='unlink')return {key:action,disabled:state.math};
     if(Object.hasOwn(referenceCommands,action))
       return {key:'prose',value:referenceCommands[action],disabled:state.math||state.hasSelection||action==='toc'&&state.table};
   }
   if(group==='format'&&(action==='\\LaTeX'||action==='\\TeX'))
     return {key:'prose',value:action.slice(1),disabled:state.math||state.hasSelection};
+  if(group==='format'&&['1.','a.','A.','I.','甲','切换标记','desc','•'].includes(action))
+    return {key:action==='desc'||action==='•'?'ribbonField':'listFormat',value:action,
+      disabled:state.math||state.table||!['paragraph','list'].includes(state.kind)};
   if(group==='math'){
+    if(action==='equation label')return {key:'ribbonField',value:'equationLabel',disabled:!state.math&&state.kind!=='math'};
     if(Object.hasOwn(fieldCommands,action))return {key:'mathField',value:fieldCommands[action],disabled:!state.math};
     if(['align','align*','gather','multline'].includes(action))
       return {key:'mathEnvironment',value:action,disabled:state.math||state.table||state.hasSelection};

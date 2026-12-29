@@ -20,7 +20,8 @@ import {controls,selectionStyle} from './controls.mjs';
 import {createFocus,wordRangesAt} from './focus.mjs';
 import {declarations} from './declarations.mjs';
 
-import {autoList,changeLevel} from './lists.mjs';
+import {autoList,changeLevel,listFormatEdit} from './lists.mjs';
+import {editRibbonField} from './ribbon-fields.mjs';
 import {projectProfile,referenceAt} from './parse.mjs';
 import {markOpen,clearStyle,withPackages,missingProjectPackage,paragraphStyle,horizontalRule} from './prose.mjs';
 import {createFind} from './find.mjs';
@@ -576,6 +577,11 @@ function action(key,value){
     if(document.body.dataset.view!=='source')focusPaper();
     return;
   }
+  const equationAt=key==='ribbonField'&&value==='equationLabel'?active?.from??m.selection.head:undefined;
+  if(equationAt!=null&&math){
+    if(!m.source.startsWith('\\begin{equation}',equationAt))return protectedText();
+    formulas.exit();
+  }
   if(key==='mathField'){
     if(!math)return;
     if(value==='exit')return formulas.exit();
@@ -607,6 +613,8 @@ function action(key,value){
   if(document.body.dataset.view==='source')mode('split');
   if(key==='find')return find.open();
   if(sourceOnly&&key!=='locate')return protectedText();
+  if(key==='ribbonField')return editRibbonField(value,equationAt,{m,t,transact,focusPaper,protectedText});
+  if(key==='listFormat')return transact(listFormatEdit(m,value));
   if(key==='mathEnvironment'){
     if(!['align','align*','gather','multline'].includes(value)||needsPackage('mathEnvironment'))return;
     const open='\\begin{'+value+'}'+m.eol;
