@@ -43,13 +43,23 @@ function identical(previous,bitmap,position){
   return true;
 }
 
+// Render directly into the destination pixel grid. A fractional destination
+// rectangle stretches even a same-sized PDF bitmap by a fraction of a row.
+function paintPage(page,size,width,height,print){
+  const bitmap=pdfBuffer(width,height);
+  const task=page.render({canvasContext:bitmap.getContext('2d',{willReadFrequently:true}),viewport:size,
+    transform:[width/size.width,0,0,height/size.height,0,0],intent:'print',...(print?{}:{annotationMode:0})});
+  return {bitmap,cancel:()=>task.cancel(),promise:task.promise};
+}
+
 // Stage the whole revision offscreen. The synchronous view.draw() contract
 // lets the surface repaint at any scroll position without a blank first frame.
 export async function pdfViews(frame,dimensions,current,signal,inspect,previous){
   const {bytes,registered}=await frame.getPdf();
   if(!current())return;
   const {api,task}=await openPdf(bytes,frame.pool);
-  let paint;
+  let paint,retained=false;
+  const pages=[],direct=frame.density!=null;
   const abort=()=>{paint?.cancel();};
   signal.addEventListener('abort',abort);
   try{
@@ -59,7 +69,7 @@ export async function pdfViews(frame,dimensions,current,signal,inspect,previous)
     const views=[];
     let mapped=registered&&frame.pages.size===doc.numPages&&frame.layout.pages_total===doc.numPages;
     // Share the editor's 64 MP budget across all backing sheets.
-    const density=Math.min(3,Math.sqrt(64000000/(doc.numPages*W*H)));
+    const density=Math.min(frame.density??3,Math.sqrt(64000000/(doc.numPages*W*H)));
     for(let number=1;number<=doc.numPages;number++){
       if(!current())return;
       const page=await doc.getPage(number);
@@ -72,30 +82,46 @@ export async function pdfViews(frame,dimensions,current,signal,inspect,previous)
         await inspect(api,page,position);
         if(!current())return;
       }
-      const width=Math.max(1,Math.floor(position.width*density));
-      const height=Math.max(1,Math.floor(position.height*density));
-      const bitmap=pdfBuffer(width,height);
-      paint=page.render({canvasContext:bitmap.getContext('2d',{willReadFrequently:true}),viewport:size,
-        transform:[width/size.width,0,0,height/size.height,0,0],intent:'print',annotationMode:0});
+      const round=direct?Math.ceil:Math.floor;
+      const width=Math.max(1,round(position.width*density));
+      const height=Math.max(1,round(position.height*density));
+      paint=paintPage(page,size,width,height,direct);
+      const {bitmap}=paint;
       await paint.promise;
       paint=null;
       page.cleanup();
+      if(direct)pages.push({page,size});
       const prior=previous?.[number-1];
       if(prior&&identical(prior,bitmap,position)){
         views.push(prior);
         continue;
       }
       const view={...position,dl:box,draw(ctx,ratio){
-        ctx.drawImage(bitmap,0,0,position.width*ratio,position.height*ratio);
+        if(direct)ctx.drawImage(bitmap,0,0,ctx.canvas.width,ctx.canvas.height);
+        else ctx.drawImage(bitmap,0,0,position.width*ratio,position.height*ratio);
       }};
       if(inspect)sheets.set(view,bitmap);
       views.push(view);
     }
     if(!current())return;
     if(mapped)for(const [i,view] of views.entries())view.dl=frame.pages.get(i+1).dl;
-    return {views,mapped};
+    if(!direct)return {views,mapped};
+    // Only the current clean document is retained, never a probe. Visible
+    // sheets may request a different pixel grid on zoom or display change.
+    retained=true;
+    return {views,mapped,refine(index,width,height){
+      const base=sheets.get(views[index]);
+      if(!retained||!base||base.width===width&&base.height===height)return;
+      const {page,size}=pages[index];
+      return paintPage(page,size,width,height,true);
+    },release(){
+      if(!retained)return;
+      retained=false;
+      pages.length=0;
+      void task.destroy().catch(()=>{});
+    }};
   }finally{
     signal.removeEventListener('abort',abort);
-    await task.destroy();
+    if(!retained)await task.destroy();
   }
 }

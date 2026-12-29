@@ -523,11 +523,12 @@ export function nativeHit(layout,x,y){
   // therefore have no editable line in this layout.
   if(line.boxRight!=null&&x>Math.max(line.boxRight,line.x+line.width))return null;
   if(line.block.prose&&x<line.x)return null;
-  if(!view||x<view.left||x>view.left+view.width||
+  if(!view||x<view.left||x>view.left+view.width||y<view.top||y>view.top+view.height||
     y<line.y-3||y>line.y+line.height+3||x<line.x-12)return null;
-  if(x<=line.x+line.width+12)return found;
-  if(!line.part.runs||!['paragraph','list','heading'].includes(line.block.type)||
+  if((x<line.x||x>line.x+line.width)&&
     layout.targets?.some(t=>y>=t.y-1&&y<=t.y+t.height+1&&x>=t.x&&x<=t.x+t.width))return null;
+  if(x<=line.x+line.width+12)return found;
+  if(!line.part.runs||!['paragraph','list','heading'].includes(line.block.type))return null;
   return found;
 }
 export function locate(layout,pos,affinity=1){

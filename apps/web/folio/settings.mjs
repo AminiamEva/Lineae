@@ -44,7 +44,9 @@ export function pageSettings(m){
   // Grouped loads and noncanonical argument spacing are readable in Draft,
   // but automatic edits still require a single simple owner.
   const simple=layout.length===1&&/^\\(?:usepackage\[[^\]]*\]\{geometry\}|geometry\{)/.test(layout[0][0]);
-  const marginDisabled=layout.length?!margin||!simple:hasGeometry;
+  const sideOverride=slot&&readOptionList(values).some(o=>o.from>slot.from&&
+    /^(?:left|right|top|bottom|inner|outer|[hv]margin|[lr]margin|[tb]margin|[io]margin|[hv]divide|divide)$/.test(o.key));
+  const marginDisabled=layout.length?!margin||!simple||sideOverride:hasGeometry;
   const sizes=namedFontSizes(text);
   // An automatic ctex size need not be any of the three class options.
   // Give the unchanged position its measured label, never write it as 9pt.
