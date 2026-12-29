@@ -5,6 +5,8 @@ import {markOpen,selectedBlocks,withPackages} from './prose.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 import {textCommands} from '../latex/inline.mjs';
 import {referenceAt} from './parse.mjs';
+import {sourceStructure} from '../latex/source-structure.mjs';
+import {labelCommandAt} from '../latex/caption-model.mjs';
 
 const shortcuts={
   emph:'italic',textsl:'italic',textsuperscript:'superscript',textsubscript:'subscript',fbox:'box',
@@ -106,6 +108,8 @@ export function proseCommandEdit(m,name,values={}){
 }
 
 export function runProseCommand(name,{m,t,focusPaper,transact,action,protectedText},target){
+  const chooseLabel=name==='refs';
+  if(chooseLabel)name='ref';
   if(Object.hasOwn(shortcuts,name))return action(shortcuts[name]);
   if(name==='hline')return inside(m.doc,m.selection.head).block?.type==='table'?action('hline'):action('rule');
   if(!Object.hasOwn(parameters,name)){
@@ -123,9 +127,20 @@ export function runProseCommand(name,{m,t,focusPaper,transact,action,protectedTe
   dialog.className='insert-dialog';dialog.dataset.kind=name;
   heading.textContent='\\'+name;dialog.setAttribute('aria-label',heading.textContent);
   dialog.append(form);form.append(heading);
+  const options=new Set();
+  if(chooseLabel){
+    for(const token of sourceStructure(m.source)){
+      if(token.value!=='\\label'||token.index<m.doc.from||token.index>=m.doc.to)continue;
+      const value=labelCommandAt(m.source,token.index)?.value;
+      if(value&&/^[\p{L}\p{N}._:+/-]+$/u.test(value))options.add(value);
+    }
+  }
   for(const [key,en,zh,initial] of controls){
-    const label=make('label'),input=make('input');label.textContent=t(en,zh);
-    input.name=key;input.value=initial;input.required=true;input.autocomplete='off';input.spellcheck=false;
+    const label=make('label'),input=make(options.size?'select':'input');
+    for(const value of options)input.add(new Option(value,value));
+    label.textContent=t(en,zh);
+    if(!options.size)input.value=initial;
+    input.name=key;input.required=true;input.autocomplete='off';input.spellcheck=false;
     if(ref)input.value=ref.key;
     label.append(input);form.append(label);
   }
@@ -151,5 +166,5 @@ export function runProseCommand(name,{m,t,focusPaper,transact,action,protectedTe
   };
   dialog.onclose=()=>{dialog.remove();focusPaper();};
   document.body.append(dialog);dialog.showModal();
-  const first=form.querySelector('input');first.focus();first.select();
+  const first=form.querySelector('input,select');first.focus();first.select?.();
 }

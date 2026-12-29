@@ -9,6 +9,7 @@ const commands={
   itemize:'itemize',enumerate:'enumerate',figure:'image',代码块:'codeBlock',
   '$':'inline','$$':'display',equation:'numbered',
 };
+const referenceCommands={label:'label',ref:'ref',refs:'refs',eqref:'eqref',fn:'footnote',cite:'cite',toc:'toc'};
 const tableCommands={
   '＋ Row':'row','＋ Column':'column','－ Row':'removeRow','－ Column':'removeColumn',
   删除表格:'deleteTable',左:'leftCell',中:'centerCell',右:'rightCell',
@@ -36,6 +37,13 @@ export function folioControl(group,control,refs,state){
   if(group==='insert'&&(action==='newpage'||action==='appendix')){
     return {key:action,disabled:state.math||state.kind!=='paragraph'||state.hasSelection};
   }
+  if(group==='reference'){
+    if(action==='link'||action==='unlink')return {key:action,disabled:state.math};
+    if(Object.hasOwn(referenceCommands,action))
+      return {key:'prose',value:referenceCommands[action],disabled:state.math||state.hasSelection||action==='toc'&&state.table};
+  }
+  if(group==='format'&&(action==='\\LaTeX'||action==='\\TeX'))
+    return {key:'prose',value:action.slice(1),disabled:state.math||state.hasSelection};
   if(group==='math'){
     if(symbolGroup)return {key:'formula',value:'\\'+action};
     const name=shortcut?.startsWith('math.')?shortcut.slice(5):action;

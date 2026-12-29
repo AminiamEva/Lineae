@@ -575,6 +575,12 @@ function action(key,value){
   if(document.body.dataset.view==='source')mode('split');
   if(key==='find')return find.open();
   if(sourceOnly&&key!=='locate')return protectedText();
+  if(key==='prose'){
+    if(value==='eqref'&&needsPackage('amsmath'))return;
+    if(value==='refs'||proseCommands.includes(value))
+      return runProseCommand(value,{m,layout,t,focusPaper,transact,action,protectedText});
+    return;
+  }
   if(['link','unlink','codeBlock'].includes(key)){
     if(!insertDialog(key,{m,layout,transact,t,focusPaper}))protectedText();
     return;
