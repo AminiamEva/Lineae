@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Manuscript,caret,moveBlock} from '../apps/web/folio/model.mjs';
+import {parse} from '../apps/web/folio/parse.mjs';
 import {Compositor} from '../apps/web/folio/layout.mjs';
 import {blockStyle,format,insertObject,remove,split,tableAction,textChange} from '../apps/web/folio/operations.mjs';
 
@@ -10,6 +11,27 @@ const metrics={
 };
 const layout=m=>new Compositor(metrics).layout(m.source,m.doc);
 const file=body=>'\\documentclass{article}\r\n\\begin{document}\r\n'+body+'\r\n\\end{document}\r\n';
+test('local input and a grouped undo preserve old frames, nested ranges and mixed endings',()=>{
+  const before=file(['First','Same $x$ tail','Same $x$ tail','\\section{Test}',
+    '\\begin{enumerate}\\item A\\item B\\end{enumerate}',
+    '\\begin{tabular}{ll} A & B \\\\C&D\\end{tabular}',
+    '\\textbf{One \\emph{two}}','\\includegraphics[width=1cm]{a.png}'].join('\r\n\n'));
+  const m=new Manuscript(before),old=m.doc;
+  const at=before.indexOf('tail')+2;
+  m.selection=caret(at);
+  for(const insert of ['文','𠮷','本']){
+    m.apply([{from:m.selection.head,insert}],undefined,'type');
+    assert.equal(m.doc.blocks[0],old.blocks[0]);
+    assert.deepEqual(m.doc,parse(m.source));
+  }
+  const edited=m.source;
+  assert.deepEqual(old,parse(before));
+  m.history();assert.equal(m.source,before);assert.deepEqual(m.selection,caret(at));
+  assert.deepEqual(m.doc,old);
+  m.history(true);assert.equal(m.source,edited);assert.deepEqual(m.doc,parse(edited));
+  m.apply([{from:at,insert:'\\par\r\n'}]);
+  assert.deepEqual(m.doc,parse(m.source));
+});
 function setup(body,needle,from=0,to=from){
   const m=new Manuscript(file(body)),start=m.source.indexOf(needle,m.doc.from);
   assert.notEqual(start,-1);

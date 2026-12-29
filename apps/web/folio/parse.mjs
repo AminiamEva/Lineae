@@ -1,7 +1,10 @@
+import {packageDeclarations,readOptionList} from '../latex/packages.mjs';
+import {fontGroup,packageText,resetStyle,runStyles} from './package-text.mjs';
+import {textCommands} from '../latex/inline.mjs';
 import {isCjk,isFullWidthPunctuation} from '../src/typesetting/cjk-characters.mjs';
 import {declarations} from './declarations.mjs';
 import {proseStart,textArguments,candidateProse} from './prose-signatures.mjs';
-import {groupEnd,inlineListingAt,literalArgumentEnd,literalEnvironmentClose,skipTrivia} from '../latex/source-structure.mjs';
+import {documentOpening,groupEnd,inlineListingAt,literalArgumentEnd,literalEnvironmentClose,skipTrivia} from '../latex/source-structure.mjs';
 import {mathSpan} from '../latex/math-delimiters.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 
@@ -13,8 +16,9 @@ const marks=new Map([['textbf','bold'],['textit','italic'],['emph','italic'],['u
 export const namedColors=new Set(['black','white','gray','lightgray','darkgray','red','green','blue','cyan','magenta',
   'yellow','brown','lime','olive','orange','pink','purple','teal','violet']);
 const literal=new Map(Object.entries({
+  ...textCommands,
   '%':'%','#':'#','$':'$','&':'&','_':'_','{':'{','}':'}',' ':' ',space:' ',
-  textbackslash:'\\',textasciitilde:'~',textasciicircum:'^',textbar:'|',
+  lbrack:'[',textbackslash:'\\',textasciitilde:'~',textasciicircum:'^',textbar:'|',
   textless:'<',textgreater:'>',ldots:'…',TeX:'TeX',LaTeX:'LaTeX',quad:' ',qquad:' ',newline:'\n',
 }));
 const directives=new Set(['noindent','indent','smallskip','medskip','bigskip','newpage','clearpage']);
@@ -26,12 +30,22 @@ const textWrappers=new Set(['textnormal','textup','textmd','mbox','hbox','frameb
 const breaks=new Set(['columnbreak','pagebreak','tcblower','clearpage','newpage','par','hrule',
   'maketitle','tableofcontents','listoffigures','listoftables','appendix','frontmatter','mainmatter','backmatter','printindex','printbibliography']);
 const raw=(from,to)=>({type:'raw',from,to});
+// The key, never the number printed by TeX, is the editable argument.
+export function referenceAt(source,node){
+  if(node?.type!=='raw')return;
+  const match=/^\\(ref|eqref|pageref|cite|label)\{([\p{L}\p{N}._:+/-]+)\}$/u.exec(source.slice(node.from,node.to));
+  if(match)return {name:match[1],key:match[2],from:node.to-1-match[2].length,to:node.to-1};
+}
 const trivia=t=>t.type==='space'||t.type==='blank'||t.type==='comment';
 function argument(s,at,open='{'){
   const i=skipTrivia(s,at);
   if(s[i]!==open)return null;
   const end=groupEnd(s,i);
   return end<0?null:{from:i+1,to:end-1};
+}
+
+export function imageWidth(options){
+  return readOptionList(options).findLast(o=>o.key==='width'&&o.value!=null);
 }
 
 function command(s,from,end,name,profile){
@@ -75,7 +89,7 @@ function command(s,from,end,name,profile){
     }
   }
   if(literal.has(name)){
-    const to=name.length>1&&s.startsWith('{}',end)?end+2:end;
+    const to=/^[A-Za-z]/.test(name)&&s.startsWith('{}',end)?end+2:end;
     const token={type:'literal',from,to,text:literal.get(name)};
     if(name==='quad'||name==='qquad')token.glue=name==='quad'?'1em':'2em';
     return token;
@@ -85,6 +99,11 @@ function command(s,from,end,name,profile){
   if(['par','hrule','centering','item','hline','toprule','bottomrule','midrule','\\','tabularnewline'].includes(name)){
     const option=['item','\\','tabularnewline'].includes(name)?argument(s,end,'['):null;
     return {type:'command',name,from,to:option?option.to+1:end,option};
+  }
+  const label=profile?.labels?.get(name);
+  if(label){
+    const token=packageText(s,from,label);
+    if(token)return token;
   }
   const optionAt=s[end]==='*'?end+1:end;
   const options=argument(s,optionAt,'[');
@@ -119,7 +138,7 @@ function command(s,from,end,name,profile){
       const path=s.slice(body.from,body.to);
       if(!path||/[{}\\%\r\n]/.test(path))return raw(from,range.to);
       const opts=options?s.slice(options.from,options.to):'';
-      const width=/(?:^|,)\s*width\s*=\s*([^,]+)/.exec(opts)?.[1].trim();
+      const width=imageWidth(opts)?.value;
       return {type:'image',...range,path,width:width??null,optionAt,
         commandFrom:from,commandTo:range.to,optionsFrom:options?.from??null,optionsTo:options?.to??null};
     }
@@ -146,8 +165,13 @@ function command(s,from,end,name,profile){
         if(label&&namedColors.has(color))
           return {type:'mark',mark:(name==='textcolor'?'color:':'background:')+color,from,to:label.to+1,bodyFrom:label.from,bodyTo:label.to};
       }
-      const style=profile?.styles?.get(name)??name;
-      if(marks.has(style))return {type:'mark',mark:marks.get(style),...range};
+      const alias=profile?.styles?.get(name);
+      const style=alias??name;
+      const wrapper=profile?.labels?.get(style);
+      if(alias&&wrapper)return {type:'mark',mark:'package',styles:wrapper.style?[wrapper.style]:[],...range};
+      const styles=resetStyle(style);
+      if(styles&&(alias||!profile?.shadowed?.has(name)))return {type:'mark',mark:'font',styles,...range};
+      if(marks.has(style)&&(alias||!profile?.shadowed?.has(name)))return {type:'mark',mark:marks.get(style),...range};
       if(name==='ensuremath')return {type:'math',display:false,...range};
     }
   }
@@ -208,7 +232,8 @@ function scan(s,start=0,end=s.length,profile){
     else if(value==='{'){
       const close=groupEnd(s,from);
       token=close<0?raw(from,end):{type:'group',from,to:close};
-      if(profile?.xe&&close>0){
+      if(close>0)token=fontGroup(s,from,close,profile)??token;
+      if(profile?.xe&&close>0&&token.type==='group'){
         const change=/^\{\\([a-zA-Z]+)(?:[ \t\r\n]+|\{\})/.exec(s.slice(from,close));
         const command=change?.[1];
         const mark=switches.get(command)??(sizes.has(command)?'size-command:'+command:null);
@@ -257,7 +282,7 @@ export function joinsCjk(left,end,right,start){
 }
 
 function inline(s,tokens,scopes=[]){
-  const runs=[],styles=scopes.map(scope=>scope.mark);
+  const runs=[],styles=runStyles(scopes);
   for(const token of tokens){
     const {from,to,type}=token;
     if(type==='comment')continue;
@@ -309,15 +334,19 @@ function editable(s,tokens,emptyAt){
   const end=tokens.findLastIndex(t=>!trivia(t));
   const bodyFrom=tokens[start].from,bodyTo=tokens[end].to;
   if(start===end&&tokens[start].type==='strut')return {bodyFrom,bodyTo:bodyFrom,emptyTo:bodyTo,runs:[]};
-  return {bodyFrom,bodyTo,runs:inline(s,tokens.slice(start,end+1))};
+  const content=tokens.slice(start,end+1);
+  // A leading strut makes the first hard break legal in vertical mode.
+  // Keep both source tokens in the one visible break's editing range.
+  if(content[0].type==='strut'&&content[1]?.name==='\\'&&content[0].to===content[1].from)
+    content.splice(0,2,{...content[1],from:bodyFrom});
+  return {bodyFrom,bodyTo,runs:inline(s,content)};
 }
 
-function list(s,env,depth=0){
+function list(s,env,depth=0,enumerates=0){
   if(!env.closed||depth>3)return;
   const {tokens,from,to,bodyFrom,bodyTo,name}=env,items=[];
   const ordered=name==='enumerate';
-  const hasOptions=env.profile?.xe?name==='description'||bodyFrom>from+8+name.length:s[from+8+name.length]==='[';
-  const group={from,to,bodyFrom,bodyTo,name,options:hasOptions};
+  const group={from,to,bodyFrom,bodyTo,name,options:name==='description'||bodyFrom>from+8+name.length};
   let first=-1,ordinal=0;
   function finish(end){
     const item=tokens[first],nested=[];
@@ -326,15 +355,15 @@ function list(s,env,depth=0){
       const tail=content.at(-1);
       if(trivia(tail)){content.pop();continue;}
       if(tail.type!=='environment'||!['enumerate','itemize'].includes(tail.name)&&!(tail.profile?.xe&&tail.name==='description'))break;
-      const child=list(s,tail,depth+1);
+      const child=list(s,tail,depth+1,enumerates+Number(ordered));
       if(!child)break;
       nested.unshift(child);content.pop();
     }
     const emptyAt=item.to+(/^[ \t]*/.exec(s.slice(item.to,tokens[end]?.from??bodyTo))[0].length);
     const body=editable(s,content,emptyAt),last=body.emptyTo??body.bodyTo;
     const label=item.option?s.slice(item.option.from,item.option.to):undefined;
-    items.push({from:item.from,to:last,...body,group,depth,ordered,label,custom:label!=null,
-      treeTo:nested.at(-1)?.to??last,ordinal:++ordinal});
+    items.push({from:item.from,to:last,...body,group,depth,markerDepth:ordered?enumerates:depth-enumerates,ordered,label,custom:label!=null,
+      treeTo:nested.at(-1)?.to??last,ordinal:label==null?++ordinal:ordinal});
     for(const sub of nested)items.push(...sub.items);
   }
   for(const [i,t] of tokens.entries()){
@@ -342,6 +371,8 @@ function list(s,env,depth=0){
       if(first>=0)finish(i);
       first=i;
     }else if(first<0&&!trivia(t)){
+      const format=ordered&&depth===0&&/^\\renewcommand\{\\labelenumi\}\{(\(\\arabic\{enumi\}\)|\\arabic\{enumi\}[)、])\}$/.exec(s.slice(t.from,t.to));
+      if(format){group.format=format[1];continue;}
       const start=ordered&&depth===0&&/^\\setcounter\{enumi\}\{(\d+)\}$/.exec(s.slice(t.from,t.to));
       if(!start)return;
       ordinal=Number(start[1]);group.options=true;
@@ -404,24 +435,42 @@ function table(s,env){
   const columns=s.slice(columnFrom,columnTo);
   const align=[],columnRanges=[];
   for(let i=columnFrom;i<columnTo;){
-    const name=s[i],from=i++;
-    if(/[|\s]/.test(name))continue;
+    if(/[|\s]/.test(s[i])){i++;continue;}
+    // Empty intercolumn material removes padding, without adding any ink.
+    if(s.startsWith('@{}',i)){i+=3;continue;}
+    const from=i;
+    let alignment;
+    if(s[i]==='>'){
+      const modifier=argument(s,i+1);
+      if(!modifier||modifier.to>=columnTo)return;
+      const value=s.slice(modifier.from,modifier.to);
+      if(!/^\s*(?:\\(?:bfseries|itshape|sffamily|ttfamily|small|footnotesize|raggedright|raggedleft|centering|arraybackslash)\s*)+$/.test(value))return;
+      const direction=value.match(/\\(?:raggedright|raggedleft|centering)\b/g)?.at(-1);
+      if(direction){
+        if(!/\\arraybackslash\s*$/.test(value))return;
+        alignment=direction==='\\centering'?'c':direction==='\\raggedleft'?'r':'l';
+      }
+      i=modifier.to+1;
+      while(i<columnTo&&/\s/.test(s[i]))i++;
+    }
+    const name=s[i++];
     if('pmb'.includes(name)){
       const width=argument(s,i);
       if(!width||width.to>=columnTo)return;
       i=width.to+1;
     }else if(!'lcrX'.includes(name))return;
-    align.push('cr'.includes(name)?name:'l');
+    align.push('lcr'.includes(name)?name:alignment??'l');
     columnRanges.push({from,to:i});
   }
   if(!align.length)return;
   const rows=[],rowRanges=[],rules=[],dividers=[];
-  let cells=[],start=index+1,cellFrom=spec.to,wordEnd;
+  let cells=[],start=index+1,cellFrom=spec.to,wordEnd,hasCline=false;
   for(let i=start;i<=tokens.length;i++){
     const token=tokens[i];
     if(!cells.length&&i===start&&token&&
       (trivia(token)||token.type==='command'&&['hline','toprule','midrule','bottomrule','cline'].includes(token.name))){
-      if(token.type==='command'&&token.name!=='cline'){
+      if(token.name==='cline')hasCline=true;
+      else if(token.type==='command'){
         rules[rows.length]=token.name;
         (dividers[rows.length]??=[]).push({from:token.from,to:token.to});
         wordEnd=token.to;
@@ -454,7 +503,7 @@ function table(s,env){
   }
   if(!rows.length)return;
   return {type:'table',from:env.from,to:env.to,bodyFrom:spec.to,bodyTo:env.bodyTo,
-    rows,rowRanges,columns,columnFrom,columnTo,columnRanges,align,rules,dividers,
+    rows,rowRanges,hasCline,columns,columnFrom,columnTo,columnRanges,align,rules,dividers,
     ...(rows.some(r=>r.some(c=>c.columns))?{fixedGrid:true}:{}),stretch:env.name==='tabularx'};
 }
 
@@ -499,8 +548,76 @@ function environment(s,env,depth=0){
   }
 }
 
-export function parse(source,{xe=false}={}){
-  const tokens=scan(source,0,source.length,xe?{xe:true}:undefined);
+// Old frames still own their nodes. Translate absolute source addresses in
+// the new tree, retaining scope and list-group identity within each block.
+function translate(node,delta,seen){
+  if(!node||typeof node!=='object')return node;
+  if(Array.isArray(node))return node.map(child=>translate(child,delta,seen));
+  if(seen.has(node))return seen.get(node);
+  const copy={...node};
+  seen.set(node,copy);
+  for(const key of Object.keys(node)){
+    if(typeof node[key]==='number'&&/^(?:from|to|optionAt|.*From|.*To)$/.test(key))copy[key]+=delta;
+    else if(key==='offsets')copy.offsets=node.offsets.map(n=>n+delta);
+    else if(!['marks','profile','macros','align','rules'].includes(key)&&typeof node[key]==='object')
+      copy[key]=translate(node[key],delta,seen);
+  }
+  return copy;
+}
+
+// Re-tokenise an isolated prose paragraph, including adjacent word spaces.
+// Never infer a new boundary across control sequences, comments or groups.
+export function editParagraph(doc,before,source,block,edits){
+  if(block?.type!=='paragraph'||block.wrapper||block.container||block.argument||block.from===block.to||
+     edits.some(e=>e.from<block.from||e.to>block.to)||
+     block.from&&!/[\s}]/.test(before[block.from-1]))return;
+  const delta=source.length-before.length,to=block.to+delta;
+  const plain=s=>s&&!/^\s|\s$|[\\%{}$&~\[\]\r\n]/u.test(s.replaceAll('\\space{}','x'));
+  let runs;
+  if(plain(before.slice(block.from,block.to))&&plain(source.slice(block.from,to))){
+    runs=inline(source,scan(source,block.from,to,doc.inherited));
+  }else{
+    // In a mixed paragraph a literal edit that stays inside an ordinary
+    // token cannot affect a neighbouring formula or rebind a control word.
+    const first=edits[0].from,last=edits.at(-1).to;
+    const i=block.runs.findIndex(r=>r.type==='text'&&!r.scopes&&!r.offsets&&
+      r.from<=first&&last<=r.to&&r.text===before.slice(r.from,r.to));
+    const run=block.runs[i];
+    if(!run||!plain(run.text)||!plain(source.slice(run.from,run.to+delta))||
+       /[\s\\]/.test(source.slice(run.from,run.to+delta))||
+       /[\r\n]/.test(before.slice(block.from,block.to))||
+       (first===run.from&&/[\\A-Za-z@]/.test(before[first-1]??''))||
+       block.runs.some(r=>r.scopes))return;
+    runs=block.runs.slice();
+    runs[i]={...run,to:run.to+delta,text:source.slice(run.from,run.to+delta)};
+    if(delta)for(let j=i+1;j<runs.length;j++)runs[j]=translate(runs[j],delta,new Map());
+  }
+  const blocks=doc.blocks.slice(),index=blocks.indexOf(block);
+  blocks[index]={...block,to,bodyTo:to,runs};
+  if(delta)for(let i=index+1;i<blocks.length;i++){
+    const b=blocks[i];
+    if(b.container)return;
+    if(b.type==='paragraph'&&!b.wrapper&&!b.indentation&&!b.emptyTo&&
+       b.runs.every(r=>r.type==='text'&&!r.scopes&&!r.offsets)){
+      blocks[i]={...b,from:b.from+delta,to:b.to+delta,bodyFrom:b.bodyFrom+delta,bodyTo:b.bodyTo+delta,
+        runs:b.runs.map(r=>({...r,from:r.from+delta,to:r.to+delta}))};
+    }else blocks[i]=translate(b,delta,new Map());
+  }
+  return {...doc,to:doc.to+delta,blocks};
+}
+
+// Share only declarations, never the entry's source or its offsets. A
+// document opening in the child still selects its own preamble in scan().
+export function projectProfile(entrySource,xe=false){
+  const end=documentOpening(entrySource);
+  if(end<0)return;
+  const preamble=entrySource.slice(0,end);
+  const loaded=new Set(packageDeclarations(preamble).filter(p=>p.scope==='document').map(p=>p.name));
+  return {...declarations(preamble,xe),loaded};
+}
+
+export function parse(source,{xe=false,inherited}={}){
+  const tokens=scan(source,0,source.length,inherited??(xe?{xe:true}:undefined));
   const document=tokens.find(t=>t.type==='environment'&&t.name==='document');
   const from=document?.bodyFrom??0;
   let to=document?.bodyTo??source.length,body=document?.tokens??tokens;
@@ -517,7 +634,7 @@ export function parse(source,{xe=false}={}){
   }
   const blocks=paragraphs(source,body,xe);
   if(!blocks.length)blocks.push({type:'paragraph',from:to,to,bodyFrom:to,bodyTo:to,runs:[]});
-  return {from,to,blocks};
+  return {from,to,blocks,...(inherited&&!document?{inherited}:{})};
 }
 
 // AMS alignments own their separators, tags, labels and row spacing.

@@ -1,33 +1,59 @@
 import {namedFontSizes} from '../latex/typeset-layout.mjs';
 
+import {groupEnd,staticCommands} from '../latex/source-structure.mjs';
+import {packageDeclarations,readOptionList} from '../latex/packages.mjs';
+
 // Keep document-level declarations out of body edits. Only modify literal
 // values whose owner is unambiguous. All three preview controls share a draft.
 
 
+export function draftPageSettings(source){
+  const text=source.replace(/\\[\\%]|%[^\r\n]*/g,s=>s.startsWith('%')?' '.repeat(s.length):s);
+  const commands=new Map([...staticCommands(source,{environments:true})].map(t=>[t.index,t.value]));
+  const active=pattern=>[...text.matchAll(pattern)].filter(m=>commands.has(m.index));
+  const layout=active(/\\(?:usepackage\s*\[([^\]]*)\]\s*\{([^{}]*)\}|geometry\s*\{([^{}]*)\})/g)
+    .filter(item=>item[2]==null||item[2].split(',').some(name=>name.trim()==='geometry'));
+  const last=layout.findLast(item=>readOptionList(item[1]??item[3]).some(o=>o.key==='margin'));
+  const values=last?.[1]??last?.[3]??'';
+  const slot=readOptionList(values).findLast(o=>o.key==='margin');
+  const margin=slot&&/^\s*margin\s*=\s*(\d*\.?\d+)\s*(in|cm|mm|pt)\s*$/.exec(slot.raw);
+  return {text,commands,active,layout,values,slot,margin};
+}
+
 export function pageSettings(m){
   const source=m.source.slice(0,m.doc.from),nl=m.eol;
-  const text=source.replace(/%[^\r\n]*/g,s=>' '.repeat(s.length));
-  const start=text.indexOf('\\begin{document}');
-  const cls=/\\documentclass\s*(?:\[([^\]]*)\])?\s*\{(article|report|book|ctexart|ctexrep|ctexbook)\}/.exec(text);
-  if(!cls||start<0||/\\(?:if[a-zA-Z]*|newcommand|def)\b/.test(text.slice(0,cls.index)))return;
+  const {text,commands,active,layout,values,slot,margin}=draftPageSettings(source);
+  const start=source.length-'\\begin{document}'.length;
+  const [cls]=active(/\\documentclass\s*(?:\[([^\]]*)\])?\s*\{(article|report|book|ctexart|ctexrep|ctexbook)\}/g);
+  if(!cls||commands.get(start)!=='\\begin{document}')return;
   const at=cls.index+'\\documentclass'.length;
-  const size=/(?:^|,)\s*(10|11|12)pt\s*(?=,|$)/.exec(cls[1]??'');
+  const sizeOptions=[...(cls[1]??'').matchAll(/(?:^|,)\s*(10|11|12)pt\s*(?=,|$)/g)];
+  const size=sizeOptions[0];
   const before=cls[1]!=null?text.indexOf('[',at)+1:at;
-  const dim=/\\(?:usepackage\[([^\]]*)\]\{geometry\}|geometry\{([^{}]*)\})/g;
-  const layout=[...text.matchAll(dim)];
-  const values=layout[0]?.[1]??layout[0]?.[2]??'';
-  const margin=/(?:^|,)\s*margin\s*=\s*(\d*\.?\d+)\s*(in|cm|mm|pt)\s*(?=,|$)/.exec(values);
-  const spreads=[...text.matchAll(/\\linespread\{(\d*\.?\d+)\}/g)];
-  const marginDisabled=layout.length>1||layout.length&&!margin||!layout.length&&/\\(?:geometry|usepackage(?:\[[^\]]*\])?\{[^}]*\bgeometry\b)/.test(text);
+  const spreads=active(/\\linespread\s*\{\s*(\d*\.?\d+)\s*\}/g);
+  const spacingConflict=[...commands.values()].some(name=>['\\onehalfspacing','\\doublespacing','\\setstretch'].includes(name))||
+    [...commands.values()].filter(name=>name==='\\linespread').length!==spreads.length;
+  const zihao=active(/\\(?:documentclass|usepackage|RequirePackage|PassOptionsToPackage|ctexset)\s*[\[{]/g)
+    .some(match=>{
+      const start=match.index+match[0].length-1;
+      const end=groupEnd(text,start);
+      return /\bzihao\s*=/.test(text.slice(start,end<0?undefined:end));
+    });
+  const hasGeometry=[...commands.values()].includes('\\geometry')||
+    packageDeclarations(source).some(p=>p.name==='geometry'&&p.scope!=='group');
+  // Grouped loads and noncanonical argument spacing are readable in Draft,
+  // but automatic edits still require a single simple owner.
+  const simple=layout.length===1&&/^\\(?:usepackage\[[^\]]*\]\{geometry\}|geometry\{)/.test(layout[0][0]);
+  const marginDisabled=layout.length?!margin||!simple:hasGeometry;
   const sizes=namedFontSizes(text);
   // An automatic ctex size need not be any of the three class options.
   // Give the unchanged position its measured label, never write it as 9pt.
   const auto=!size&&sizes.normalsize!==10;
   const spec=[
-    {id:'size',label:['Type size','字号'],value:+(size?.[1]??(auto?9:10)),min:auto?9:10,max:12,step:1,unit:'pt',
-      automatic:auto?Number(sizes.normalsize.toFixed(2)):null,disabled:/\bzihao\s*=/.test(text)},
+    {id:'size',label:['Type size','字号'],value:sizeOptions.length>1?Math.round(sizes.normalsize):+(size?.[1]??(auto?9:10)),min:auto?9:10,max:12,step:1,unit:'pt',
+      automatic:auto?Number(sizes.normalsize.toFixed(2)):null,disabled:zihao||sizeOptions.length>1},
     {id:'margin',label:['Margins','页边距'],value:margin?Math.round(+margin[1]*({cm:10,mm:1,pt:25.4/72.27,in:25.4}[margin[2]])):25,min:12,max:48,step:1,unit:'mm',disabled:!!marginDisabled},
-    {id:'spacing',label:['Line spacing','行距'],value:sizes.linespread,min:.9,max:1.6,step:.05,unit:'×',disabled:spreads.length>1||/\\(?:onehalfspacing|doublespacing|setstretch)\b/.test(text)},
+    {id:'spacing',label:['Line spacing','行距'],value:sizes.linespread,min:.9,max:1.6,step:.05,unit:'×',disabled:spreads.length>1||spacingConflict},
   ];
   const edits=draft=>{
     const result=[];
@@ -40,10 +66,11 @@ export function pageSettings(m){
         else replace(before,0,cls[1]!=null?v+'pt'+(cls[1]?',':''):'['+v+'pt]');
       }else if(entry.id==='margin'){
         if(margin){
-          const p=layout[0].index+layout[0][0].indexOf(values)+margin.index+margin[0].indexOf(margin[1]);
-          replace(p,source.indexOf(margin[2],p)-p+margin[2].length,v+'mm');
+          const p=layout[0].index+layout[0][0].indexOf(values)+slot.from;
+          replace(p+slot.raw.indexOf(margin[1]),margin[1].length,String(v));
+          if(margin[2]!=='mm')replace(p+slot.raw.lastIndexOf(margin[2]),margin[2].length,'mm');
         }else replace(start,0,'\\usepackage[margin='+v+'mm]{geometry}'+nl);
-      }else if(spreads.length)replace(spreads[0].index+12,spreads[0][1].length,String(v));
+      }else if(spreads.length)replace(spreads[0].index+spreads[0][0].indexOf(spreads[0][1]),spreads[0][1].length,String(v));
       else replace(start,0,'\\linespread{'+v+'}'+nl);
     }
     return result;

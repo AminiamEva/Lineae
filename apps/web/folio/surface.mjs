@@ -168,6 +168,8 @@ export function surface(formulas,metrics,embedded=false){
     const previous=last;
     last=state;
     const {layout,selection,source,active,affinity}=state;
+    // Shrinking the stack clamps scrollTop before the caret is repainted.
+    const priorScroll=layout.pages<previous?.layout.pages?paper.scrollTop:null;
     size(layout.pages);
     const count=layout.waiting&&!layout.views?0:layout.pages;
     while(sheets.children.length>count)sheets.lastChild.remove();
@@ -194,6 +196,22 @@ export function surface(formulas,metrics,embedded=false){
     input.style.fontSize=caretSize+'px';
     const onPaper=document.activeElement===input;
     const inSource=document.activeElement?.classList.contains('cm-content');
+    const {scrollTop,clientHeight}=paper;
+    // Font readiness can move a draft before the first TeX result. Track
+    // the visible insertion point through both stages, never a scrolled-away one.
+    let anchor;
+    if(onPaper&&!active&&a===b&&!cursor.hidden&&previous?.source===source&&
+      previous.layout!==layout&&previous.selection===selection&&at.pos===a){
+      const top=24+parseFloat(cursor.style.top)*scale;
+      const bottom=top+parseFloat(cursor.style.height)*scale;
+      const next=24+(line.base-h*.76)*scale;
+      const oldStart=priorScroll??scrollTop;
+      if(top>=oldStart&&bottom<=oldStart+clientHeight){
+        const old=locate(previous.layout,a,previous.affinity);
+        if(old?.pos===a&&(old.line.page!==line.page||next<scrollTop||next+h*.94*scale>scrollTop+clientHeight))
+          anchor=oldStart+(line.base-old.line.base)*scale;
+      }
+    }
     const editing=layout.xe&&!active&&!state.math&&(state.ime||layout.inputOnly);
     const x=editing?entry.show(at,state,caretSize,page.left+page.width,scale):at.x;
     box(input,x,line.base-h*.76,1,h);
@@ -227,8 +245,15 @@ export function surface(formulas,metrics,embedded=false){
     if(active?.type==='math'&&previous?.active===active&&previous.layout!==layout){
       const old=previous.layout.objects.find(c=>c.atom===active);
       const now=layout.objects.find(c=>c.atom===active);
-      if(old&&now&&Math.floor(old.y/PITCH)!==Math.floor(now.y/PITCH))
-        paper.scrollTop+=(now.y-old.y)*scale;
+      if(old&&now&&Math.floor(old.y/PITCH)!==Math.floor(now.y/PITCH)){
+        paper.scrollTop=scrollTop+(now.y-old.y)*scale;
+
+      }
+    }else if(anchor!=null){
+      paper.scrollTop=anchor;
+
+      const top=24+(line.base-h*.76)*scale-paper.scrollTop;
+      reveal=top<0||top+h*.94*scale>clientHeight;
     }
     if(reveal){
       const visible=paper.scrollTop;

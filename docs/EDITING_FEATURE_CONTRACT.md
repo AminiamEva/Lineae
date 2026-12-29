@@ -1924,7 +1924,35 @@ is explicit. There is no JS layout or Draft switch in this mode.
   and cancellation have no effect on source or history. An
   inline math commit followed immediately by text must put that text
   **after** the updated closing delimiter. Rapid undo and redo retain focus.
-- Exercise `tests/folio-xe-browser.mjs`, `tests/folio-xe-prose-browser.mjs`, `tests/folio-xe-host-browser.mjs`
+- When the current file is an included chapter, compile the configured
+  project entry and apply source markers only to the active full path. Read
+  macros and package declarations from the entry. Identical sibling text
+  must never receive the chapter's hits. A chapter omitted by TeX has no
+  paper targets. Keep the root and sibling bytes unchanged across edits,
+  history, and export. Missing package prerequisites for strike, color,
+  equation references, resizing and images must not add a preamble to a
+  chapter or consume its selection.
+- Double-click a simple reference or press Enter on it to change just its
+  key. Preserve the command, spacing, and all other occurrences. Test
+  inline edits inside package text wrappers and undo to the same source.
+  Keep the wrapper when splitting text where the signature permits it.
+- Paste tab-separated rectangular cells into a simple grid as one undo
+  step. Preserve TeX escaping, row breaks, rule placement and the original
+  line endings. Keep merged cells and numbered partial rules protected
+  from unsupported structural edits. After an automatic numbered list
+  starts, retain its requested starting number and delimiter.
+- On a calibrated writing page, inserting one letter on the first line
+  must leave the pixels of unchanged lower lines stable through pending,
+  resident and settled frames. Preserve native spacing in the untouched
+  suffix of an active line when its cells still match. The displayed input
+  and IME still own their own hit testing. Check both the changed line and
+  the untouched lines with `tests/folio-xe-spacing-browser.mjs`.
+- While a full Xe editing pair is still compiling, a new source revision
+  can retire both jobs for that exact snapshot. A late cancellation must
+  not interrupt the next pair, an export, or the resident XeTeX context.
+  Only current complete results can restore paper targets or export.
+- Exercise `tests/folio-xe-project-browser.mjs`, `tests/folio-chapter-packages.test.mjs`,
+  `tests/folio-tables-browser.mjs`, `tests/folio-xe-browser.mjs`, `tests/folio-xe-prose-browser.mjs`, `tests/folio-xe-host-browser.mjs`
   and `tests/folio-xe-recovery-browser.mjs` alongside the Xe unit checks.
 
 **Shared desktop checks**

@@ -227,6 +227,15 @@ pub struct NativeTexProjection {
     source: String,
 }
 
+// A chapter projection changes only the active .tex and the entry's page
+// hook in a disposable copy. Single-file callers retain the string wire form.
+#[derive(Debug, Deserialize)]
+#[serde(untagged, rename_all_fields = "camelCase")]
+pub enum XeProbe {
+    Main(String),
+    Chapter { entry_source: String, path: String, source: String },
+}
+
 fn validate_project_path(path: &str) -> Result<(), NativeTexError> {
     if path.is_empty() || path.len() > 1024
         || path.contains('\\') || path.contains(':') || path.chars().any(char::is_control)
@@ -532,6 +541,7 @@ struct Messages {
     command_deadline: Option<Instant>,
     layout_deadline: Option<Instant>,
     revision: Option<u64>,
+    xe_cancelled: Option<u64>,
     layout_revision: Option<u64>,
     latest_layout: Option<(u64, u64)>,
     layout_pdfs: BTreeMap<(u64, u64), PathBuf>,
@@ -1380,7 +1390,7 @@ impl Session {
         Ok(bytes)
     }
 
-    fn render_pdf(&self, revision: u64, xe_editing: bool, xe_probe: Option<String>) -> Result<Vec<u8>, NativeTexError> {
+    fn render_pdf(&self, revision: u64, xe_editing: bool, xe_probe: Option<XeProbe>) -> Result<Vec<u8>, NativeTexError> {
         let _serial = lock(&self.commands);
         if self.xe_layout { return self.xe_pdf(revision, xe_editing, xe_probe); }
         self.compile_pdf(revision).map(|(_, bytes)| bytes)
@@ -1828,6 +1838,18 @@ pub async fn native_tex_release_layout(state: State<'_, NativeTexSessions>, sess
 }
 
 #[tauri::command]
+pub async fn native_tex_xe_cancel(
+    state: State<'_, NativeTexSessions>, session_id: String, source_revision: u64,
+) -> Result<(), NativeTexError> {
+    let (session, worker) = state.worker(&session_id)?;
+    blocking(move || {
+        let _worker = worker;
+        session.cancel_xe_edit(source_revision);
+        Ok(())
+    }).await
+}
+
+#[tauri::command]
 pub async fn native_tex_xe_page(
     state: State<'_, NativeTexSessions>, session_id: String, main_file: String, source: String,
 ) -> Result<Response, NativeTexError> {
@@ -1868,7 +1890,7 @@ pub async fn native_tex_pdf(state: State<'_, NativeTexSessions>, session_id: Str
 #[tauri::command]
 pub async fn native_tex_render_pdf(
     state: State<'_, NativeTexSessions>, session_id: String, source_revision: u64,
-    xe_editing: Option<bool>, xe_probe: Option<String>,
+    xe_editing: Option<bool>, xe_probe: Option<XeProbe>,
 ) -> Result<Response, NativeTexError> {
     if source_revision > MAX_SAFE_INTEGER {
         return Err(error("invalid_revision", "Invalid source revision."));
@@ -1947,8 +1969,13 @@ mod tests {
         assert_eq!(update.source_revision, 2);
         assert_eq!(lock(&session.snapshot).files["entry.tex"], b"new");
         assert_eq!(session.render_pdf(1, false, None).unwrap_err().code, "revision_mismatch");
-        assert_eq!(session.render_pdf(1, true, Some("probe".into())).unwrap_err().code, "revision_mismatch");
-        assert_eq!(session.render_pdf(2, true, Some("bad\0".into())).unwrap_err().code, "invalid_source");
+        assert_eq!(session.render_pdf(1, true, Some(XeProbe::Main("probe".into()))).unwrap_err().code, "revision_mismatch");
+        assert_eq!(session.render_pdf(2, true, Some(XeProbe::Main("bad\0".into()))).unwrap_err().code, "invalid_source");
+        let missing: XeProbe = serde_json::from_value(json!({
+            "entrySource": "main", "path": "missing.tex", "source": "probe"
+        })).unwrap();
+        assert_eq!(session.render_pdf(2, true, Some(missing)).unwrap_err().code, "project_main");
+        assert_eq!(lock(&session.snapshot).files["entry.tex"], b"new");
         assert!(lock(&session.observer).is_none());
         assert_eq!(session.observe_formula(2, "new", Vec::new()).unwrap_err().code, "engine_mismatch");
     }
@@ -1983,11 +2010,19 @@ mod tests {
             "-entry.tex".into(), vec![NativeTexFile { path: "chapter.tex".into(), bytes: b"Test".to_vec() }]).unwrap();
         let session = Session::create_engine_snapshot(snapshot, true).unwrap();
         lock(&session.messages).revision = Some(1);
-        let bytes = session.render_pdf(1, false, Some("ignored".into())).expect("XeLaTeX project layout");
+        let bytes = session.render_pdf(1, false, Some(XeProbe::Main("ignored".into()))).expect("XeLaTeX project layout");
         assert!(bytes.starts_with(b"%PDF-"));
-        for (probe, valid) in [(r"\documentclass{article}\begin{document}Probe\end{document}", true),
+        let entry_source = r"documentclass{article}egin{document}input{chapter}end{document}";
+        let chapter = XeProbe::Chapter {
+            entry_source: entry_source.into(), path: "chapter.tex".into(), source: "Observed".into(),
+        };
+        let pair = session.render_pdf(1, true, Some(chapter)).unwrap();
+        let len = u32::from_le_bytes(pair[..4].try_into().unwrap()) as usize;
+        assert!(pair[4..4 + len].starts_with(b"%PDF-") && pair[4 + len..].starts_with(b"%PDF-"));
+        assert_eq!(lock(&session.snapshot).files["chapter.tex"], b"Test");
+        for (probe, valid) in [(r"documentclass{article}egin{document}Probe\end{document}", true),
             (r"\UndefinedLineaeProbe", false)] {
-            let pair = session.render_pdf(1, true, Some(probe.into())).expect("XeLaTeX clean paper");
+            let pair = session.render_pdf(1, true, Some(XeProbe::Main(probe.into()))).expect("XeLaTeX clean paper");
             let len = u32::from_le_bytes(pair[..4].try_into().unwrap()) as usize;
             assert!(pair[4..4 + len].starts_with(b"%PDF-"));
             if valid { assert!(pair[4 + len..].starts_with(b"%PDF-")); }

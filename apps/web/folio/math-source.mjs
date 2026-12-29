@@ -88,6 +88,10 @@ export function tokenPatch(source,initial,current,cut){
   const to=i!==j?end(raw,j):from;
   if(from>to)return null;
   let insert=i===k?'':current.slice(next[i].from,end(next,k));
+  // A single-token script was matched inside its authored braces. When it
+  // grows or becomes empty, only the new group's contents belong in that cut.
+  if(j===i+1&&raw[i].enclosingEnd!=null&&next[i]?.text==='{'&&next[i].closeAt===next[k-1]?.from)
+    insert=current.slice(next[i].to,next[i].closeAt);
   // A template wraps the selected source. Restore the exact first argument
   // (including its comments and trivia) only at that structural address.
   const open=next[i+1];

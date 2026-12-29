@@ -36,6 +36,22 @@ function splitPair(text,index){
     /[\uD800-\uDBFF]/.test(text[index-1])&&/[\uDC00-\uDFFF]/.test(text[index]));
 }
 
+// All editing surfaces submit ordered half-open ranges in the original
+// UTF-16 source. Inverses are in the resulting revision's coordinates.
+export function applySourceRanges(text,changes,reverse){
+  let end=0,out='';
+  for(const {from,to,insert} of changes){
+    if(!Number.isInteger(from)||!Number.isInteger(to)||from<end||from>to||to>text.length||
+       typeof insert!=='string')return null;
+    out+=text.slice(end,from);
+    reverse?.push({from:out.length,to:out.length+insert.length,insert:text.slice(from,to)});
+    out+=insert;
+    end=to;
+  }
+  out+=text.slice(end);
+  return /[\uD800-\uDFFF]/u.test(out)?null:out;
+}
+
 export function minimalChange(original,next,offset=0){
   let a=0,b=original.length,c=next.length;
   while(a<b&&a<c&&original[a]===next[a])a++;

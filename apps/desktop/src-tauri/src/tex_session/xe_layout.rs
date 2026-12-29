@@ -202,20 +202,47 @@ impl Session {
         })
     }
 
-    pub(super) fn xe_pdf(&self, revision: u64, editing: bool, probe: Option<String>) -> Result<Vec<u8>, NativeTexError> {
+    // Never wait for commands: render_pdf holds that lock for all passes.
+    // Remember a cancellation that beats the worker to registration, and
+    // take only the matching editing job, never an export or the resident.
+    pub(super) fn cancel_xe_edit(&self, revision: u64) {
+        if !self.xe_layout { return; }
+        let worker = {
+            let active = lock(&self.observer);
+            let mut messages = lock(&self.messages);
+            if messages.revision != Some(revision) { return; }
+            messages.xe_cancelled = Some(revision);
+            active.as_ref().filter(|job| lock(&job.messages).revision == Some(revision)).cloned()
+        };
+        if let Some(job) = worker { job.terminate(); }
+    }
+
+    pub(super) fn xe_pdf(&self, revision: u64, editing: bool, probe: Option<XeProbe>) -> Result<Vec<u8>, NativeTexError> {
         self.check()?;
         if lock(&self.messages).revision != Some(revision) {
             return Err(error("revision_mismatch", "The XeLaTeX snapshot changed."));
         }
         let snapshot = lock(&self.snapshot);
-        let observation = if let Some(source) = probe.filter(|_| editing) {
+        let observation = if let Some(projection) = probe.filter(|_| editing) {
+            let mut projected = snapshot.clone();
+            let source = match projection {
+                XeProbe::Main(source) => source,
+                XeProbe::Chapter { entry_source, path, source } => {
+                    validate_source(&source)?;
+                    if path == snapshot.main_file || !path.to_ascii_lowercase().ends_with(".tex")
+                        || !snapshot.files.contains_key(&path) {
+                        return Err(error("project_main", "Unknown XeLaTeX chapter."));
+                    }
+                    projected.files.insert(path, source.into_bytes());
+                    entry_source
+                }
+            };
             validate_source(&source)?;
-            let size = snapshot.files.values().map(Vec::len).sum::<usize>()
-                - snapshot.files[&snapshot.main_file].len() + source.len();
+            let size = projected.files.values().map(Vec::len).sum::<usize>()
+                - projected.files[&projected.main_file].len() + source.len();
             if size > PROJECT_LIMIT {
                 return Err(error("project_limit", "XeLaTeX observation exceeds the project snapshot limit."));
             }
-            let mut projected = snapshot.clone();
             projected.files.insert(projected.main_file.clone(), source.into_bytes());
             Some(Session::create_engine_snapshot(projected, true)?)
         } else { None };
@@ -223,10 +250,14 @@ impl Session {
         drop(snapshot);
         // Closing the trusted session terminates both process trees. No
         // probe files, diagnostics or commands mutate the clean snapshot.
+        if editing { lock(&job.messages).revision = Some(revision); }
         *lock(&job.observer) = observation.clone();
         {
             let mut observer = lock(&self.observer);
             self.check()?;
+            if editing && lock(&self.messages).xe_cancelled == Some(revision) {
+                return Err(error("revision_mismatch", "Superseded XeLaTeX editing revision."));
+            }
             *observer = Some(job.clone());
         }
         let result = match &observation {
@@ -243,6 +274,31 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cancelling_an_edit_only_stops_its_own_pair() {
+        let create = || Session::create_engine_snapshot(
+            Snapshot::new("text", "main.tex".into(), vec![]).unwrap(), true).unwrap();
+        let owner = create();
+        let clean = create();
+        let probe = create();
+        lock(&owner.messages).revision = Some(2);
+        *lock(&owner.observer) = Some(clean.clone());
+        *lock(&clean.observer) = Some(probe.clone());
+        owner.cancel_xe_edit(2); // no editing revision on an export
+        assert!(clean.check().is_ok());
+        lock(&clean.messages).revision = Some(2);
+        owner.cancel_xe_edit(1);
+        assert!(clean.check().is_ok() && probe.check().is_ok());
+        owner.cancel_xe_edit(2);
+        assert!(clean.check().is_err() && probe.check().is_err());
+        assert!(owner.check().is_ok());
+        lock(&owner.observer).take();
+        lock(&owner.messages).revision = Some(3);
+        owner.cancel_xe_edit(3); // arrived before worker registration
+        assert_eq!(owner.render_pdf(3, true, None).unwrap_err().code, "revision_mismatch");
+        assert!(lock(&owner.observer).is_none());
+    }
 
     #[test]
     fn xe_single_pass_requires_inert_inputs_and_outputs() {

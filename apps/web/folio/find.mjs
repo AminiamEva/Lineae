@@ -132,12 +132,24 @@ export function createFind({read,select,transact,t,focusPaper}){
   for(const [name,path] of Object.entries(paths)){
     field(name).innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';
   }
-  let model,frame,hits=[],index=-1;
-  function scan(){
+  let model,frame,revision,term,hits=[],index=-1;
+  let origin,preview,selection;
+  function sync(){
+    if(bar.hidden)return;
     const {m,layout}=read();
-    model=m;frame=layout;
-    hits=findMatches(layout,query.value);
-    const [a,b]=bounds(m.selection);
+    const changed=model!==m||frame!==layout||revision!==m.revision||term!==query.value;
+    if(!changed&&selection===m.selection)return;
+    // External paper edits and manual navigation own their new selection.
+    // Only the temporary range selected by this search may be rolled back.
+    if(model!==m||revision!==m.revision||preview!==m.selection){
+      origin=m.selection;preview=null;
+    }
+    if(changed){
+      model=m;frame=layout;revision=m.revision;term=query.value;
+      hits=findMatches(layout,term);
+    }
+    selection=m.selection;
+    const [a,b]=bounds(selection);
     index=hits.findIndex(h=>h.from===a&&h.to===b);
     for(const name of ['previous','next','replace','all'])field(name).disabled=!hits.length;
     count.value=query.value?(index+1)+' / '+hits.length:'';
@@ -147,12 +159,18 @@ export function createFind({read,select,transact,t,focusPaper}){
     index=(i+hits.length)%hits.length;
     const {from,to}=hits[index];
     count.value=(index+1)+' / '+hits.length;
-    select({anchor:from,head:to},false,true);
+    const [a,b]=bounds(read().m.selection);
+    if(a===from&&b===to)return;
+    preview={anchor:from,head:to};
+    select(preview,false,true);
   }
   function seek(dir=0){
-    const {m,layout}=read();
-    if(!dir||model!==m||frame!==layout)scan();
-    if(!hits.length)return;
+    sync();
+    const {m}=read();
+    if(!hits.length){
+      if(preview===m.selection)select(origin,false,true);
+      return;
+    }
     const [a,b]=bounds(m.selection);
     if(dir&&hits[index]?.from===a&&hits[index].to===b)return show(index+dir);
     if(dir<0)return show(hits.findLastIndex(h=>h.to<=a));
@@ -161,7 +179,7 @@ export function createFind({read,select,transact,t,focusPaper}){
   }
   function replace(all){
     const {m,layout}=read();
-    if(model!==m||frame!==layout)scan();
+    sync();
     if(!hits.length)return;
     const [a,b]=bounds(m.selection);
     if(!all&&(hits[index]?.from!==a||hits[index].to!==b))return seek();
@@ -174,7 +192,7 @@ export function createFind({read,select,transact,t,focusPaper}){
   function close(){
     if(bar.hidden)return;
     bar.hidden=true;
-    hits=[];frame=model=null;
+    hits=[];frame=model=origin=preview=selection=null;
     focusPaper();
   }
   function open(){
@@ -198,17 +216,17 @@ export function createFind({read,select,transact,t,focusPaper}){
     query.focus();query.select();
     seek();
   }
-  bar.onfocusin=()=>{
-    const {m,layout}=read();
-    if(model!==m||frame!==layout)scan();
-  };
+  bar.onfocusin=sync;
   query.oninput=e=>{if(!e.isComposing)seek();};
   query.oncompositionend=()=>seek();
   field('next').onclick=()=>seek(1);
   field('previous').onclick=()=>seek(-1);
   field('close').onclick=close;
-  field('replace').onclick=()=>replace(false);
-  field('all').onclick=()=>replace(true);
+  for(const name of ['replace','all'])field(name).onclick=()=>{
+    replace(name==='all');
+    // Disabling the last enabled action can drop keyboard focus to body.
+    if(!hits.length)query.focus();
+  };
   bar.onkeydown=e=>{
     if(e.isComposing)return;
     if(e.key==='Escape'){e.preventDefault();close();}
@@ -218,5 +236,5 @@ export function createFind({read,select,transact,t,focusPaper}){
       else replace(e.ctrlKey||e.metaKey);
     }
   };
-  return {open,close};
+  return {open,close,sync};
 }

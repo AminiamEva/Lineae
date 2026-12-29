@@ -1,4 +1,6 @@
-import {parse} from './parse.mjs';
+import {editParagraph,parse} from './parse.mjs';
+import {applySourceRanges} from '../src/editor/source-eol.mjs';
+import {ChangeSet,Text} from '@codemirror/state';
 
 const specials={'\\':'\\textbackslash{}','^':'\\textasciicircum{}','~':'\\textasciitilde{}'};
 export function escapeText(text){
@@ -20,8 +22,16 @@ export function fields(doc){
   return result;
 }
 export function inside(doc,at){
-  const block=doc.blocks.find(b=>b.from<=at&&at<=b.to);
-  if(!block)return {};
+  let lo=0,hi=doc.blocks.length;
+  while(lo<hi){
+    const mid=(lo+hi)>>1;
+    if(doc.blocks[mid].to<at)lo=mid+1;
+    else hi=mid;
+  }
+  // At a shared edge prefer the writable start over a closing delimiter.
+  if(doc.blocks[lo+1]?.bodyFrom===at&&doc.blocks[lo+1].from===at)lo++;
+  const block=doc.blocks[lo];
+  if(!block||block.from>at)return {};
   const parts=block.caption?[...slices(block),block.caption]:slices(block);
   let part=parts.find(p=>p.bodyFrom<=at&&at<=p.bodyTo)??parts.find(p=>p.from<=at&&at<=p.to);
   for(;;){
@@ -35,9 +45,10 @@ export function inside(doc,at){
 // One set of splices per gesture. Store the exact inverses in post-edit
 // coordinates so undo never needs a serializer or a second document model.
 export class Manuscript{
-  constructor(source,{xe=false}={}){
+  constructor(source,{xe=false,inherited}={}){
     this.source=source;
     this.xe=xe;
+    this.inherited=inherited;
     this.doc=parse(source,this);
     this.eol=source.match(/\r\n|\r|\n/)?.[0]??'\n';
     this.selection=caret(fields(this.doc)[0]?.bodyFrom??this.doc.from);
@@ -46,20 +57,17 @@ export class Manuscript{
   apply(edits,next,group='',history=null){
     if(!edits.length)return;
     const before=this.selection,source=this.source;
-    const sorted=edits.slice().sort((a,b)=>a.from-b.from||a.to-b.to);
+    const sorted=edits.map(e=>({to:e.from,insert:'',...e})).sort((a,b)=>a.from-b.from||a.to-b.to);
     const reverse=[];
-    let out='',end=0;
-    for(const {from,to=from,insert=''} of sorted){
-      if(!Number.isInteger(from)||!Number.isInteger(to)||from<end||to<from||to>source.length)
-        throw Error('Invalid or overlapping source ranges');
-      out+=source.slice(end,from);
-      reverse.push({from:out.length,to:out.length+insert.length,insert:source.slice(from,to)});
-      out+=insert;
-      end=to;
+    const out=applySourceRanges(source,sorted,reverse);
+    if(out===null)throw Error('Invalid or overlapping source ranges');
+    if(out===source){
+      // Replacing a selection with identical text still consumes the range.
+      if(next)this.selection=next;
+      return;
     }
-    out+=source.slice(end);
-    if(out===source)return;
-    const doc=parse(out,this);
+    const {block}=inside(this.doc,sorted[0].from);
+    const doc=editParagraph(this.doc,source,out,block,sorted)??parse(out,this);
     this.change={before:source,edits:sorted};
     this.doc=doc;
     this.source=out;
@@ -82,9 +90,19 @@ export class Manuscript{
     const from=forward?this.redo:this.undo,to=forward?this.undo:this.redo;
     const entry=from.pop();
     if(!entry)return;
-    for(const step of forward?entry.steps:entry.steps.slice().reverse()){
-      this.apply(forward?step.edits:step.reverse,forward?step.after:step.before,'',true);
+    // Compose a typing group once, in raw source coordinates. Treat CRLF
+    // as two UTF-16 units here. Only the visible CodeMirror view folds it.
+    let changes=ChangeSet.empty(this.source.length);
+    const steps=forward?entry.steps:entry.steps.slice().reverse();
+    for(const step of steps){
+      const edits=forward?step.edits:step.reverse;
+      const next=edits.map(e=>({...e,insert:Text.of([e.insert])}));
+      changes=changes.compose(ChangeSet.of(next,changes.newLength));
     }
+    const edits=[];
+    changes.iterChanges((from,to,_a,_b,text)=>edits.push({from,to,insert:text.toString()}));
+    const selection=forward?steps.at(-1).after:steps.at(-1).before;
+    if(!this.apply(edits,selection,'',true))this.selection=selection;
     entry.group='';
     to.push(entry);
     return true;
@@ -99,6 +117,8 @@ export function tableEdit(source,table,cell,action,eol){
   const range=table.rowRanges[i];
   const spec=table.columnRanges?.[j];
   const bars=table.columnRanges?.every(c=>source[c.from-1]==='|'&&source[c.to]==='|');
+  // A partial rule references column numbers we cannot move independently.
+  if(table.hasCline&&['column','columnLeft','removeColumn'].includes(action))return;
   if(action==='hline'){
     const existing=table.rules[i+1];
     if(existing){
@@ -118,7 +138,7 @@ export function tableEdit(source,table,cell,action,eol){
   }
   if(action==='rowAbove'){
     const insert=' '+' & '.repeat(n-1)+' \\\\'+eol;
-    return {edits:[{from:range.from,insert}],at:range.from+1};
+    return {edits:[{from:range.from,insert}],at:range.from};
   }
   if(action==='columnLeft'){
     if(!spec)return;
@@ -130,7 +150,7 @@ export function tableEdit(source,table,cell,action,eol){
     const hasEnd=range.to>range.bodyTo;
     const prefix=(hasEnd?'':' \\\\')+eol;
     const insert=prefix+' & '.repeat(n-1)+' \\\\';
-    return {edits:[{from:range.to,insert}],at:range.to+prefix.length+1};
+    return {edits:[{from:range.to,insert}],at:range.to+prefix.length};
   }
   if(action==='removeRow'&&table.rows.length>1){
     const next=table.rows[i?i-1:i+1][j].bodyFrom;
@@ -168,7 +188,7 @@ export function tableEdit(source,table,cell,action,eol){
     return {edits,at};
   }
 }
-export function moveBlock(source,blocks,index,destination){
+export function moveBlock(source,blocks,index,destination,profile){
   if(index===destination||index<0||destination<0||destination>=blocks.length)return;
   const first=Math.min(index,destination),last=Math.max(index,destination);
   if(blocks.slice(first,last+1).some(b=>b.aligned||b.argument||b.container!==blocks[first].container))return;
@@ -188,7 +208,7 @@ export function moveBlock(source,blocks,index,destination){
     else edits[i-first].insert=gap+edits[i-first].insert;
   }
   const text=edits.reduceRight((s,e)=>s.slice(0,e.from)+e.insert+s.slice(e.to),source);
-  const next=parse(text).blocks;
+  const next=parse(text,profile).blocks;
   if(next.length!==order.length||next.some((b,i)=>order[i].type!==b.type||
     text.slice(b.from,b.to)!==source.slice(order[i].from,order[i].to)))return;
   return edits;

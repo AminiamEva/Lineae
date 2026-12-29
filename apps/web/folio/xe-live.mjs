@@ -61,13 +61,36 @@ function face(bytes){
         default:check(false);
       }
     }
-    const result={path,unicode:glyph.unicode,units:font.unitsPerEm};
+    const {y1,y2}=glyph.getBoundingBox();
+    const result={path,unicode:glyph.unicode,units:font.unitsPerEm,y1,y2};
     paths.set(g.gid,result);
     return result;
   };
 }
 
-function pageView({clean,probe},dl,number,fonts){
+// Compare the two *clean* native glyph streams, before CSS or PDF rounding.
+// Keep the calibrated PDF raster for unmodified ink. The changed strip must
+// cover removed as well as inserted glyphs (including ascenders/descenders).
+function changedInk(previous,current,fonts){
+  const same=(a,b)=>a.ySp===b.ySp&&a.xSp===b.xSp&&a.font===b.font&&
+    a.gid===b.gid&&a.sizeSp===b.sizeSp;
+  let start=0,oldEnd=previous.length,end=current.length;
+  while(start<oldEnd&&start<end&&same(previous[start],current[start]))start++;
+  while(start<oldEnd&&start<end&&same(previous[oldEnd-1],current[end-1])){oldEnd--;end--;}
+  let top=Infinity,bottom=-Infinity;
+  for(const [glyphs,limit] of [[previous,oldEnd],[current,end]]){
+    for(let i=start;i<limit;i++){
+      const g=glyphs[i],glyph=fonts.get(g.font)?.(g);
+      if(!glyph)return;
+      const scale=g.sizeSp/glyph.units;
+      top=Math.min(top,g.ySp-glyph.y2*scale);
+      bottom=Math.max(bottom,g.ySp-glyph.y1*scale);
+    }
+  }
+  return {top,bottom};
+}
+
+function pageView({clean,probe},dl,number,fonts,proof){
   const position=dimensions(dl,number);
   let text='';
   for(const [i,g] of clean.ink.entries()){
@@ -86,9 +109,20 @@ function pageView({clean,probe},dl,number,fonts){
     }
   }
   check(!text);
+  const strip=proof&&changedInk(proof.ink,clean.ink,fonts);
   return {...position,dl,draw(ctx,ratio){
     const k=CSS_PER_SP*position.scale*ratio;
+    if(strip){
+      proof.view.draw(ctx,ratio);
+      if(strip.top>strip.bottom)return;
+    }
     ctx.save();
+    if(strip){
+      // Round out to device pixels and include the antialiasing fringe.
+      const y=Math.floor(strip.top*k)-2,h=Math.ceil(strip.bottom*k)+2-y;
+      ctx.beginPath();ctx.rect(0,y,ctx.canvas.width,h);ctx.clip();
+      ctx.fillStyle='white';ctx.fillRect(0,y,ctx.canvas.width,h);
+    }
     ctx.fillStyle='black';
     for(const g of clean.ink){
       const size=g.scale*k;
@@ -158,6 +192,9 @@ export function xeLiveLayout(){
       // this exact PDF bitmap and its already verified glyph coordinates.
       reference.pages=pages.map(({raw},i)=>bindXePage(clean[i],observed[i])?
         {raw,clean:clean[i],probe:observed[i],view:views[i]}:undefined);
+      // Always compare against the last proven PDF. Never chain live
+      // rasters through the edit history or promote their pixels to export.
+      reference.proof=pages.map(({clean},i)=>({ink:clean.ink,view:views[i]}));
       reference.previous=remember(layout);
       base=reference;
       await prepare(pages,page.font);
@@ -173,7 +210,7 @@ export function xeLiveLayout(){
       const pages=build(frame.page,reference);
       await prepare(pages,frame.page.font);
       if(!current()||closed||reference!==base)return;
-      const views=pages.map((data,i)=>data.view??=pageView(data,reference.dl,i,fonts));
+      const views=pages.map((data,i)=>data.view??=pageView(data,reference.dl,i,fonts,reference.proof[i]));
       const clean=pages.map(p=>p.clean),probe=pages.map(p=>p.probe);
       const {lines,targets}=xeRows(source,m.doc,views,clean,probe,reference.previous);
       const mapped=new Set(lines.map(l=>l.part));

@@ -9526,11 +9526,28 @@ if(desktopEngineToggle()){
       const current=()=>generation===documentGeneration&&project===projectExplorer?.model&&id===project?.activeFileId;
       const documentName=()=>filename.split('/').at(-1);
       const data={name:documentName(),filename:documentName,source,current,language:getLanguage(),project:!!project,
+        getBindings:()=>config.bindings,
         zoom:documentZoom,marks:config.value.interface.formattingMarks};
       // Resolve standalone resources with the same engine as the paper.
       if(!project)return {...data,path:'main.tex',assets:new Map(projectAssets()),bom:standaloneHadBom,
         attachedSnapshot:(text,assets)=>nativeAttachedSnapshot(text,[...assets],
           {filename:documentName(),engine:engine==='xe'?'xelatex':'lualatex'})};
+      if(engine==='xe'){
+        // The project entry owns the preamble and shipout, even when the
+        // editor is on an included chapter. Let TeX resolve the include graph.
+        const {path,kind}=project.file(id);
+        if(kind!=='tex')throw Error(t('请打开 .tex 文档。','Open a .tex document.'));
+        const snapshot=await nativeProjectSnapshot(project,{useModelAssets:true,includeGeneratedInputs:true});
+        if(!current()||project.file(id).path!==path||!snapshot.files.some(file=>file.path===path))
+          throw Error(t('工程已改变，请重试。','Project changed; retry the preview.'));
+        const assets=new Map(),images=new Map(projectAssets());
+        for(const file of snapshot.files){
+          if(file.path===path)continue;
+          assets.set(file.path,new Blob([new Uint8Array(file.bytes)],{type:images.get(file.path)?.type??''}));
+        }
+        const entry=path===snapshot.mainFile?undefined:{mainFile:snapshot.mainFile,source:snapshot.source,path};
+        return {...data,path,assets,entry};
+      }
       const snapshot=await nativeProjectSnapshot(project,{useModelAssets:true,entryFileId:id});
       const assets=new Map(projectAssets());
       for(const {path,bytes} of snapshot.files??[]){

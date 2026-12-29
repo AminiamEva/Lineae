@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createXeSession,xePacket} from '../apps/web/folio/xe-session.mjs';
+import {xeEntryProbe} from '../apps/web/folio/xe-source.mjs';
 import {nativeAttachedSnapshot} from '../apps/web/src/typesetting/rtex/project-snapshot.mjs';
 
 const pdf=text=>new TextEncoder().encode('%PDF-1.7\n'+text);
@@ -42,6 +43,7 @@ function fixture(options={},hooks={}){
         renders.push(source);
         return hooks.render?hooks.render(source,stamp):pdf(source).buffer;
       }
+      if(cmd==='native_tex_xe_cancel')return hooks.cancel?.(args);
       if(cmd==='native_tex_xe_page')return hooks.page(args);
       assert.equal(cmd,'native_tex_close');
       assert.equal(args.sessionId,'one');
@@ -107,6 +109,56 @@ test('one Xe request keeps the clean snapshot staged and exports only the clean 
   await f.session.close();
   assert.equal(await closing,null);
   assert.deepEqual(f.renders,['A','Plain','Broken']);
+});
+
+test('a project chapter is projected by full path without changing either sibling or entry',async()=>{
+  const root='\\documentclass{article}\\begin{document}\\input{a/same}\\input{b/same}\\end{document}';
+  const entry={mainFile:'root.tex',source:root,path:'b/same.tex'};
+  const assets=new Map([['root.tex',new Blob([root])],['a/same.tex',new Blob(['Alpha'])]]);
+  const f=fixture({entry,projectSource,xeLive:true},{render(){
+    const clean=pdf('original'),observed=pdf('observation');
+    return [clean.length,0,0,0,...clean,...observed];
+  }});
+  for(const [revision,text] of ['Alpha','Beta','Alpha'].entries()){
+    const frame=await f.session.update({...doc(revision,text,assets),mainFile:entry.path});
+    assert.equal(frame.source,text);
+    assert.equal(frame.mainFile,'root.tex');
+    assert.deepEqual(frame.observed,pdf('observation'));
+    assert.deepEqual(await f.session.exportPdf(revision),pdf('original'));
+    const args=f.calls.filter(c=>c.cmd==='native_tex_open'||c.cmd==='native_tex_update').at(-1).args;
+    assert.equal(args.source,root);
+    assert.deepEqual(args.files.map(file=>[file.path,Buffer.from(file.bytes).toString()]),
+      [['a/same.tex','Alpha'],['b/same.tex',text]]);
+  }
+  assert.deepEqual(f.calls.filter(c=>c.cmd==='native_tex_render_pdf').map(c=>c.args.xeProbe),
+    ['Alpha','Beta'].map(text=>({entrySource:xeEntryProbe(root),path:entry.path,source:projectSource(text)})));
+  assert.ok(!f.calls.some(c=>c.cmd==='native_tex_xe_page'));
+  assert.throws(()=>f.session.update({...doc(4),mainFile:'a/same.tex'}),{code:'project_main'});
+  assert.deepEqual(f.errors,[]);
+  await f.session.close();
+});
+
+test('a burst cancels one obsolete native pair without waiting for it or compiling intermediate edits',async()=>{
+  const entered=deferred(),pending=deferred(),cancelled=[];
+  const f=fixture({xeLive:true},{page:()=>[],cancel(args){
+    cancelled.push(args);
+    pending.resolve();
+  },async render(source){
+    if(source==='A'){entered.resolve();await pending.promise;throw Error('cancelled');}
+    return pdf(source);
+  }});
+  const old=f.session.update(doc(42,'A'));
+  await entered.promise;
+  const middle=f.session.update(doc(43,'B'));
+  const current=f.session.update(doc(44,'C'));
+  assert.deepEqual(cancelled,[{sessionId:'one',sourceRevision:1}]);
+  assert.equal(await old,null);
+  assert.equal(await middle,null);
+  assert.ok((await current).isCurrent());
+  assert.deepEqual(f.renders,['A','C']);
+  assert.deepEqual(f.frames.map(frame=>frame.source),['C']);
+  assert.deepEqual(f.errors,[]);
+  await f.session.close();
 });
 
 test('resident Xe edits get ahead of a blocked PDF without reviving an older edit or authorizing export',async()=>{

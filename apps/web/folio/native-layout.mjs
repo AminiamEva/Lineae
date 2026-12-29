@@ -16,6 +16,8 @@ function projectRow(row,view){
   const {scale,left,top}=view;
   const x=n=>left+scale*n,y=n=>top+scale*n;
   return {...row,x:x(row.x),y:y(row.y),base:y(row.base),
+    boxRight:row.boxRight!=null?x(row.boxRight):undefined,
+    ...(row.markerLeft!=null?{markerLeft:x(row.markerLeft)}:{}),
     width:row.width*scale,height:row.height*scale,ascent:row.ascent*scale,
     stops:row.stops.map(s=>({...s,x:x(s.x)})),
     cells:row.cells.map(c=>({...c,x:x(c.x),y:y(c.y),height:scale*c.height,
@@ -171,6 +173,14 @@ function sourceTargets(frame,doc,views,lines){
   return out;
 }
 
+// Only retain source actions above the replaced ink and wholly within
+// the unchanged source prefix. Floats need both checks.
+function retainTargets(view,base,top,from){
+  if(!base.targets?.length)return;
+  if(base.source.slice(0,from)!==view.source.slice(0,from))return;
+  view.targets=base.targets.filter(t=>t.to<=from&&t.y+t.height<=top);
+}
+
 // Reuse the last verified origin for an isolated paragraph, even when a
 // change of height invalidates pagination. Never use approximate fragment
 // positions for hit testing. All coordinates below come from the new box.
@@ -215,6 +225,7 @@ function placeBox(frame,doc,full,resources){
   const result=assemble(source,doc,rest.concat(lines).sort((a,b)=>a.from-b.from),full.views,
     'paragraph',revision,full.fontSize);
   result.anchor=full;
+  retainTargets(result,full,top,previous.from);
   result.band={page:f.page,top,bottom,shift,draw(ctx,ratio){
     const scale=k*ratio;
     const painter=new Painter(ctx,[scale,0,0,scale,0,0],resources.fonts,resources.images);
@@ -388,6 +399,7 @@ export function echo(base,m,compose){
   }
   const result=assemble(source,doc,lines.sort((a,b)=>a.from-b.from),base.views,'draft',revision,local.fontSize);
   result.echo={left,right,shift,row,insert};
+  retainTargets(result,base,row.y,start);
   result.parent=base;
   return result;
 }
@@ -488,6 +500,7 @@ export function blockDraft(base,m,compositor){
   }
   const result=assemble(source,doc,rest.sort((a,b)=>a.from-b.from),base.views,'draft',revision,local.fontSize);
   result.band={page,top,bottom,end,shift};
+  retainTargets(result,base,top,append?old[first-1].to:from[0].from);
   result.left=x;result.width=width;
   result.parent=base;
   result.rules=local.rules.map(r=>({...r,y:r.y+dy}));

@@ -3,15 +3,18 @@ import {createXeLayout} from './xe-layout.mjs';
 import {xeProbe,xeBlank} from './xe-source.mjs';
 import {xeInput} from './xe-rows.mjs';
 import {createNativeSession} from './native-session.mjs';
-import {createNativeLayout,echo,blockDraft,reserveField} from './native-layout.mjs';
-import {Manuscript,bounds,caret,inside,moveBlock,fields} from './model.mjs';
-import {Compositor,PITCH,W,nativeHit,locate} from './layout.mjs';
 import {namedFontSizes} from '../latex/typeset-layout.mjs';
+import {packageDeclarations} from '../latex/packages.mjs';
+import {createNativeLayout,echo,blockDraft,reserveField} from './native-layout.mjs';
+import {Manuscript,bounds,caret,inside,moveBlock,fields,slices} from './model.mjs';
+import {Compositor,PITCH,W,nativeHit,locate} from './layout.mjs';
 import {textChange,split,remove,format,blockStyle,cellMove,tableAction,insertObject,resizeImage,navigate,patch} from './operations.mjs';
 import {surface} from './surface.mjs';
 import {typography} from './type.mjs';
 import {createFormulas} from './formula.mjs';
 import {sourceView} from './source.mjs';
+import {installKeybindings} from '../src/editor/keybindings.mjs';
+import {ChangeSet,Text} from '@codemirror/state';
 import {openSearchPanel} from '@codemirror/search';
 import {sample,empty} from './sample.mjs';
 import {chineseSupport,offerChineseSupport} from './chinese.mjs';
@@ -22,7 +25,8 @@ import {createFocus,wordRangesAt} from './focus.mjs';
 import {declarations} from './declarations.mjs';
 
 import {autoList,changeLevel} from './lists.mjs';
-import {markOpen,clearStyle,withPackages,paragraphStyle,horizontalRule} from './prose.mjs';
+import {projectProfile,referenceAt} from './parse.mjs';
+import {markOpen,clearStyle,withPackages,missingProjectPackage,paragraphStyle,horizontalRule} from './prose.mjs';
 import {createFind} from './find.mjs';
 import {insertDialog,isVerbatim} from './insert-dialog.mjs';
 import {proseCommands,runProseCommand} from './commands.mjs';
@@ -49,12 +53,23 @@ window.addEventListener('folio-download',({detail:{path,error}})=>message(error|
 function protectedText(){
   message(t('This range includes TeX structure. Edit it in Source.','选区跨越 TeX 结构，请在源码中编辑。'));
 }
+function needsPackage(mark){
+  const pkg=missingProjectPackage(m,[mark]);
+  if(!pkg)return false;
+  message(t('Load '+pkg+' in the main file first.','请先在主文件中加载 '+pkg+'。'));
+  focusPaper();
+  return true;
+}
 function reflow(){
   if(!scheduled)scheduled=requestAnimationFrame(()=>{scheduled=0;render();});
 }
 function focusPaper(){
   if(sourceOnly||layout?.waiting)return;
   input.focus({preventScroll:true});
+  // Closing a modal can leave the DOM selection in the body even though
+  // the sink has focus. Restore its caret before the next keystroke.
+  if(!composing&&!input.value&&document.getSelection()?.anchorNode===document.body)
+    input.setSelectionRange(0,0);
 }
 const formulas=createFormulas($('math'),{
   focus(node){
@@ -211,7 +226,7 @@ function connect(retained){
     }catch(error){if(frame.isCurrent())failed(error);}
   }
   const createSession=xe?createXeSession:createNativeSession;
-  own.session=createSession({...runtime,...xe?{blankSource:xeBlank,projectSource:xeProbe}:{},
+  own.session=createSession({...runtime,...xe?{blankSource:xeBlank,projectSource:xeProbe,entry:project.entry}:{},
     attachedSnapshot:project.attachedSnapshot,language:zh?'zh':'en',onFrame:received,onWarm:received,
     onError:failed,onStatus:status=>{
       if(native===own&&status==='declined'){requested=false;disconnect();render();}
@@ -302,6 +317,7 @@ function paint(reveal=false){
   if(!layout||!linked||composition||xe&&composing)return;
   const ready=native?.projected;
   if(ready?.doc===m.doc&&ready!==layout&&!math&&!document.querySelector('dialog[open]'))return render(reveal);
+  find.sync();
   const {head}=m.selection;
   const {part,block,run}=inside(m.doc,head);
   const pos=locate(layout,head,affinity);
@@ -372,10 +388,10 @@ function transact(change,group='',focus=true,anchorAt){
   }
   wordArmed=false;
   m.apply(change.edits,change.next,group);
-  active=null;math=false;affinity=1;
+  active=null;math=false;affinity=1;goal=null;
   if(focus)focusPaper();
   render(true);
-  if(m.selection.head===m.selection.anchor){
+  if(!change.preserveSourcePosition&&m.selection.head===m.selection.anchor){
     const snapped=locate(layout,m.selection.head);
     if(snapped&&!layout.views&&snapped.pos!==m.selection.head)m.selection=caret(snapped.pos);
   }
@@ -387,7 +403,7 @@ function history(forward){
   const anchor=xe&&document.activeElement===input?locate(layout,m.selection.head,affinity):null;
   if(!m.history(forward))return true;
   inputAnchor=anchor?.line.origin??anchor;
-  active=null;math=false;pending=[];
+  active=null;math=false;pending=[];goal=null;
   cm.sync(m.source,m.selection);
   render(true);
   return true;
@@ -407,9 +423,9 @@ function load(data){
   find.close();
   copiedMath=null;
   inputAnchor=null;sourceOnly=false;project=data;freshInline=null;wordArmed=false;
-  metrics.clear();math=false;active=null;pending=[];marks=false;
+  metrics.clear();math=false;active=null;pending=[];marks=false;goal=null;affinity=1;editPrefix=false;
   $('name').value=project.name;
-  m=new Manuscript(project.source,{xe});
+  m=new Manuscript(project.source,{xe,inherited:project.entry&&projectProfile(project.entry.source,xe)});
   connect();
   const para=m.doc.blocks.find(b=>b.type==='paragraph');
   if(para)m.selection=caret(para.bodyFrom);
@@ -469,30 +485,34 @@ async function open(files){
 $('open').onchange=e=>{const files=[...e.target.files];e.target.value='';if(files.length)open(files);};
 let replacing=false;
 async function addPicture(file){
+  const replace=replacing;
+  replacing=false;
+  if(sourceOnly||math||isComposing()||replace&&active?.type!=='image')return;
   try{
-    const state=m,revision=m.revision;
+    const packages=packageDeclarations(project.entry?.source??m.source.slice(0,m.doc.from));
+    const graphicx=packages.some(p=>p.name==='graphicx');
+    if(project.entry&&!graphicx&&!replace)
+      return message(t('Load graphicx in the main file to insert pictures.','请在主文件中加载 graphicx 后再插入图片。'));
+    const state=m,{revision,selection}=m,target=active;
+    const current=(version,range)=>m===state&&m.revision===version&&m.selection===range&&!sourceOnly&&!math&&!isComposing();
     const path=desktop&&project.project?await desktop.asset(file):addImage(project,file,m.source);
-    if(!path||m!==state||revision!==m.revision)return;
+    if(!path||!current(revision,selection))return;
     if(desktop&&project.project)project.assets.set(path,file);
-    if(replacing&&active?.type==='image')transact(patch(active.bodyFrom,active.bodyTo,path,active.from));
+    if(replace)transact(patch(target.bodyFrom,target.bodyTo,path,target.from));
     else{
       const cmd='\\includegraphics[width=0.6\\linewidth]{'+path+'}';
       const change=insertObject(m,cmd);
       if(!change)return protectedText();
-      if(!/\\(?:usepackage|RequirePackage)(?:\[[^\]]*\])?\{[^}]*\bgraphicx\b/.test(m.source.slice(0,m.doc.from))){
-        const at=m.source.indexOf('\\begin{document}');
-        if(at>=0){
-          const insert='\\usepackage{graphicx}'+m.eol;
-          change.edits.unshift({from:at,insert});change.next=caret(change.next.head+insert.length);
-        }
-      }
-      transact(change);
+      transact(withPackages(m,change,['graphicx']));
     }
-    if(desktop&&!project.project&&m.revision!==revision)await desktop.asset(file,path);
+    if(desktop&&!project.project&&m.revision!==revision){
+      const {revision:version,selection:after}=m;
+      await desktop.asset(file,path);
+      if(!current(version,after))return;
+    }
     const image=layout.objects.find(c=>c.atom.path===path);
     if(image)select({anchor:image.from,head:image.to});
   }catch(err){message(err.message);}
-  replacing=false;
 }
 $('upload').onchange=e=>{const file=e.target.files[0];e.target.value='';if(file)addPicture(file);};
 function mode(name){
@@ -523,17 +543,24 @@ function insertMath(display,command,latex){
     }
   }
 }
+function editRaw(node){
+  if(isVerbatim(m,node))return action('codeBlock');
+  const ref=referenceAt(m.source,node);
+  if(ref)return runProseCommand(ref.name,{m,t,focusPaper,transact,action,protectedText},node);
+  mode('source');
+}
 function openCommands(){
   const actions={textsc:'smallcaps',texttt:'mono',sout:'strike',hrule:'rule',quote:'quote',href:'link',verbatim:'codeBlock',textbf:'bold',textit:'italic',underline:'underline',section:'section',
     subsection:'subsection',subsubsection:'subsubsection',itemize:'itemize',enumerate:'enumerate',
     tabular:'table',includegraphics:'image',equation:'numbered',displaymath:'display',math:'inline'};
-  const {macros}=declarations(m.source.slice(0,m.doc.from).split('\\begin{document}')[0]);
+  const {macros}=!m.doc.from&&m.doc.inherited||declarations(m.source.slice(0,m.doc.from).split('\\begin{document}')[0]);
   const revision=m.revision;
   formulas.openPalette({
     rect:()=>input.getBoundingClientRect(),macros,extra:[...Object.keys(actions),...proseCommands],
     literal:()=>type('\\'),
     choose(name){
       if(m.revision!==revision)return;
+      if(name==='eqref'&&needsPackage('amsmath')||name==='resizebox'&&needsPackage('graphicx'))return;
       if(Object.hasOwn(actions,name))action(actions[name]);
       else if(proseCommands.includes(name))runProseCommand(name,{m,layout,t,focusPaper,transact,action,protectedText});
       else insertMath(false,name);
@@ -611,7 +638,10 @@ function action(key,value){
     return;
   }
   if(key==='image'||key==='replace'){replacing=key==='replace';$('upload').click();return;}
-  if(key==='remove'&&active)return transact(patch(active.from,active.to,''));
+  if(key==='remove'&&active){
+    const {part}=inside(m.doc,active.from);
+    return transact(part?.runs?remove(m,layout,false):patch(active.from,active.to,''));
+  }
   if(key==='table'){
     const {rows=3,cols=3}=value??{};
     if(!Number.isSafeInteger(rows)||!Number.isSafeInteger(cols)||rows<1||cols<1||rows*cols>10000)
@@ -633,6 +663,7 @@ function action(key,value){
     return focusPaper();
   }
   if(markOpen(key)){
+    if(needsPackage(key))return;
     if(m.selection.anchor!==m.selection.head)return transact(withPackages(m,format(m,key),[key]));
     pending=pending.includes(key)?pending.filter(k=>k!==key):pending.concat(key);
     focusPaper();paint();return;
@@ -654,20 +685,22 @@ function settings(){
   const projectState={...project,source:m.source};
   const draftEdit=()=>{
     const edits=config.edits(draft);
-    const delta=edits.reduce((sum,e)=>sum+e.insert.length-e.to+e.from,0);
-    return {edits,next:caret(Math.max(0,selection.head+delta))};
+    // Map both endpoints in raw source units, including both bytes of CRLF.
+    const changes=ChangeSet.of(edits.map(e=>({...e,insert:Text.of([e.insert])})),projectState.source.length);
+    const next={anchor:changes.mapPos(selection.anchor,1),head:changes.mapPos(selection.head,1)};
+    return {edits,next,preserveSourcePosition:true};
   };
-  for(const {id,label,unit,automatic,...attrs} of config.spec){
+  for(const {id,label,unit,automatic,value,...attrs} of config.spec){
     const format=v=>(automatic&&v===attrs.min?automatic:v)+unit;
     const row=document.createElement('label'),input=document.createElement('input'),out=document.createElement('output');
-    Object.assign(input,{type:'range',name:id,...attrs});
-    out.textContent=format(attrs.value);
+    Object.assign(input,{type:'range',name:id,...attrs,value});
+    out.textContent=format(value);
     row.append(t(...label),input,out);
     form.append(row);
     input.oninput=()=>{
       draft[id]=+input.value;
       out.textContent=format(+input.value);
-      const alt=new Manuscript(projectState.source,{xe}),op=draftEdit();
+      const alt=new Manuscript(projectState.source,m),op=draftEdit();
       alt.apply(op.edits,op.next);
       formulas.begin(alt.source,alt.change);
       const preview=compose(alt);
@@ -780,7 +813,7 @@ function updateComposition(){
   if(!operation?.edits){
     composition=null;render();return;
   }
-  const draft=new Manuscript(m.source);
+  const draft=new Manuscript(m.source,m);
   draft.apply(operation.edits,operation.next,'',true);
   draft.selection=operation.next;
   composition={draft,text,from:operation.preeditFrom??operation.edits[0].from};
@@ -790,24 +823,26 @@ input.addEventListener('selectionchange',updateComposition);
 input.addEventListener('compositionend',e=>{
   const valid=ownsComposition();
   composition=null;composing=false;input.value='';
-  if(valid&&e.data)type(e.data,'');
+  if(valid&&e.data)paperInput(e.data,'');
   else render();
   linked.update();
 });
+function paperInput(value,group){
+  if(value===' '||value==='　'||value==='\u00a0'){
+    const change=autoList(m);
+    if(change){pending=[];return transact(change);}
+  }
+  if(value==='#'||value==='$')return insertMath(false);
+  if(value==='##'||value==='$$')return insertMath(true);
+  if(value==='\\')return openCommands();
+  type(value,group);
+}
 input.oninput=e=>{
   if(composing)return updateComposition();
   if(e.inputType==='insertFromComposition'){input.value='';return;}
   if(e.isComposing)return;
   const value=input.value;input.value='';
-  if(e.inputType==='insertText'){
-    if(value===' '||value==='　'){
-      const change=autoList(m);
-      if(change){pending=[];return transact(change);}
-    }
-    if(value==='#'||value==='$')return insertMath(false);
-    if(value==='##'||value==='$$')return insertMath(true);
-    if(value==='\\')return openCommands();
-  }
+  if(e.inputType==='insertText')return paperInput(value);
   if(value)type(value);
 };
 // Consult the actual insertion point, never the pointer hover. A recent
@@ -817,7 +852,10 @@ function erase(back,byWord=false){
   if(m.doc.blocks.some(block=>block.type==='table'&&block.from===a&&block.to===b))
     return transact(patch(a,b,'\\strut{}',a));
   if(a===b){
-    const ranges=wordArmed&&!byWord&&linked.wordRanges();
+    const {block}=inside(m.doc,a);
+    const edge=block?.type==='paragraph'&&a===(back?block.bodyFrom:block.bodyTo)&&
+      m.doc.blocks[m.doc.blocks.indexOf(block)+(back?-1:1)]?.type==='paragraph';
+    const ranges=wordArmed&&!byWord&&!edge&&linked.wordRanges();
     if(ranges?.length){
       const selection={anchor:ranges[0].from,head:ranges.at(-1).to};
       return transact(textChange({...m,selection},layout,''));
@@ -853,6 +891,16 @@ input.onbeforeinput=e=>{
   if(['insertParagraph','insertLineBreak'].includes(kind)){e.preventDefault();transact(split(m));}
 };
 input.addEventListener('blur',()=>{editPrefix=false;});
+// The paper lives in its own frame. Resolve the host's configured TeX
+// quote shortcut on its input only, keeping Source and MathLive independent.
+if(embedded&&desktop.data.getBindings)installKeybindings(input,{
+  getBindings:desktop.data.getBindings,
+  getContext:()=>({element:input,scopes:['editor'],only:'literalBacktick'}),
+  run:()=>{
+    if(isComposing()||formulas.paletteOpen)return false;
+    type('`');
+  }
+});
 input.onkeydown=e=>{
   if(composing||e.isComposing||e.keyCode===229||e.defaultPrevented||formulas.paletteOpen)return;
   const mod=e.ctrlKey||e.metaKey,key=e.key;
@@ -916,12 +964,8 @@ input.onkeydown=e=>{
   if(key==='Enter'){
     e.preventDefault();
     if(active?.type==='math')return formulas.edit(active);
-    if(active?.type==='raw'){
-      if(isVerbatim(m,active))return action('codeBlock');
-      mode('source');return;
-    }
-    if((mod||e.shiftKey)&&a===b&&inside(m.doc,a).block?.type==='paragraph')transact(patch(a,inside(m.doc,a).part.emptyTo??b,'\\\\'));
-    else transact(split(m));
+    if(active?.type==='raw')return editRaw(active);
+    transact(split(m,mod||e.shiftKey));
     return;
   }
   if(key==='Tab'){
@@ -947,7 +991,8 @@ input.onkeydown=e=>{
       if(block?.runs&&a===block.bodyFrom&&b===block.bodyTo){
         const up=key==='ArrowUp';
         const next=m.doc.blocks[m.doc.blocks.indexOf(block)+(up?-1:1)];
-        return select(caret(up?next?.bodyTo??a:next?.bodyFrom??b));
+        const target=next&&slices(next).at(up?-1:0);
+        return select(caret(up?target?.bodyTo??a:target?.bodyFrom??b));
       }
     }
     if(!mod&&!e.shiftKey&&a===b&&key.startsWith('Arrow')){
@@ -973,6 +1018,13 @@ function copiedText(){
   const chunks=[];
   let last;
   for(const line of layout.lines){
+    // A paragraph boundary can be selected even without either adjacent
+    // glyph (e.g. Shift+Right at End, or an entirely empty paragraph).
+    const part=line.part;
+    if(part&&part!==last&&part.bodyFrom<=b&&part.bodyTo>=a){
+      if(last)chunks.push('\n');
+      last=part;
+    }
     for(const c of line.cells){
       if(c.from<a||c.to>b)continue;
       if(last&&last!==line.part)chunks.push('\n');
@@ -1032,8 +1084,10 @@ document.addEventListener('keydown',e=>{
 function tracking(el,e,move,finish){
   el.setPointerCapture(e.pointerId);
   el.onpointermove=move;
-  el.onlostpointercapture=()=>{
-    el.onpointermove=null;el.onlostpointercapture=null;finish?.();
+  el.onpointercancel=el.onlostpointercapture=event=>{
+    if(event.pointerId!==e.pointerId)return;
+    el.onpointermove=el.onpointercancel=el.onlostpointercapture=null;
+    finish?.(event.type==='pointercancel');
   };
 }
 // Opt-in inspection uses the same hit result as editing. It never changes
@@ -1120,7 +1174,7 @@ stack.onpointerdown=e=>{
     e.preventDefault();pending=[];goal=null;return formulas.editAt(target,e);
   }
   e.preventDefault();formulas.finish();
-  pending=[];goal=null;math=false;
+  pending=[];goal=null;math=false;editPrefix=false;
   const at=pick(e);
   if(!at){
     if(layout.views){
@@ -1150,13 +1204,28 @@ stack.onpointerdown=e=>{
   const anchor=e.shiftKey?m.selection.anchor:at.pos;
   affinity=at.cell?at.cell.to===at.pos?-1:1:at.line.stops.at(-1).pos===at.pos?-1:1;
   select({anchor,head:at.pos},true,false);
-  tracking(stack,e,event=>{
+  // Pointer capture keeps the last drag position outside the paper, but
+  // a stationary pointer sends no more moves while the viewport scrolls.
+  const owner=m;
+  let frame=0;
+  const extend=event=>{
+    cancelAnimationFrame(frame);
+    if(owner!==m||!stack.hasPointerCapture(e.pointerId))return;
     const r=paper.getBoundingClientRect();
-    if(event.clientY<r.top||event.clientY>r.bottom)paper.scrollTop+=event.clientY<r.top?-16:16;
+    const dy=event.clientY<r.top?-16:event.clientY>r.bottom?16:0;
+    if(dy){
+      const before=paper.scrollTop;
+      paper.scrollTop+=dy;
+      if(paper.scrollTop!==before)frame=requestAnimationFrame(()=>extend(event));
+    }
     const p=pick(event);if(!p)return;
     affinity=p.line.stops.at(-1).pos===p.pos?-1:1;
     select({anchor,head:p.pos},false,false);
-  },()=>cm.sync(m.source,m.selection));
+  };
+  tracking(stack,e,extend,()=>{
+    cancelAnimationFrame(frame);
+    if(owner===m)cm.sync(m.source,m.selection);
+  });
 };
 // PointerEvent.detail is zero on pointerdown. Click carries the native
 // platform click count and respects the user's double-click interval.
@@ -1170,10 +1239,7 @@ stack.addEventListener('click',e=>{
     if(target){mode('source');cm.sync(m.source,m.selection);}
     return;
   }
-  if(at?.cell?.atom?.type==='raw'){
-    if(isVerbatim(m,at.cell.atom))return action('codeBlock');
-    mode('source');return;
-  }
+  if(at?.cell?.atom?.type==='raw')return editRaw(at.cell.atom);
   if(!at||!at.line.part.runs)return;
   if(e.detail>=3)return select({anchor:at.line.part.bodyFrom,head:at.line.part.bodyTo});
   const cell=at.cell;
@@ -1194,9 +1260,10 @@ $('grip').onpointerdown=e=>{
     if(dest>index)dest--;
     const frame=layout.frames[dest];
     drop.style.cssText='display:block;left:'+frame.x+'px;width:'+frame.width+'px;top:'+(dest<=index?frame.y-6:frame.bottom)+'px';
-  },()=>{
+  },cancelled=>{
     drop.style.display='none';
-    const edits=moveBlock(m.source,m.doc.blocks,index,dest);
+    if(cancelled)return;
+    const edits=moveBlock(m.source,m.doc.blocks,index,dest,m);
     if(edits){
       const change=edits.reduce((d,e)=>e.from<m.doc.blocks[dest].from?d+e.insert.length-e.to+e.from:d,0);
       const start=m.doc.blocks[dest].from;
@@ -1220,13 +1287,13 @@ $('handle').onpointerdown=e=>{
     const edit=op.edits[0];
     const preview=saved.slice(0,edit.from)+edit.insert+saved.slice(edit.to);
     last=op;
-    const alt=new Manuscript(preview,{xe});
+    const alt=new Manuscript(preview,m);
     formulas.begin(preview);layout=compose(alt);
     active=layout.objects.find(c=>c.from===from)?.atom;
     pages.paint({layout,source:preview,selection:caret(from),active,affinity,marks});
     cm.sync(preview,caret(from),false);
-  },()=>{
-    if(last&&m.source===saved)transact(last);
+  },cancelled=>{
+    if(!cancelled&&last&&m.source===saved)transact(last);
     else{cm.sync(m.source,m.selection);render();}
     const node=layout.objects.find(c=>c.from===from)?.atom;
     if(node)select({anchor:node.from,head:node.to});
@@ -1244,7 +1311,11 @@ document.ondrop=e=>{
   if(!files.length)return;
   e.preventDefault();
   if(files.length===1&&files[0].type.startsWith('image/')){
-    const at=pick(e);if(at)select(caret(at.pos));
+    if(isComposing())return;
+    if(math)formulas.finish();
+    const at=stack.contains(e.target)&&pick(e);
+    if(!at)return protectedText();
+    select(caret(at.pos));
     replacing=false;addPicture(files[0]);
   }else if(desktop)message(t('Use Open to change documents.','请通过“打开”切换文档。'));
   else open(files);

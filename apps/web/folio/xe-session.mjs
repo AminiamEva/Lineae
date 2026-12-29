@@ -1,3 +1,4 @@
+import {xeEntryProbe} from './xe-source.mjs';
 import {projectFiles,sameAssets,pdfBytes} from './native-session.mjs';
 
 const failure=(code,message)=>Object.assign(new Error(message),{code});
@@ -41,13 +42,18 @@ export function createXeSession(options={}){
   const available=typeof invoke==='function'&&!!(options.invoke||windowOwner);
   let id,stamp,entry,dependencies,current,output,wanted,sent,working,closing,stopped=false;
   const cache=new Map();
+  const chapter=options.entry&&{...options.entry};
+  if(chapter&&(typeof chapter.source!=='string'||typeof chapter.mainFile!=='string'||
+     chapter.mainFile===chapter.path||attachedSnapshot))
+    throw failure('project_main','Invalid chapter compilation entry.');
+  const entryProbe=chapter&&xeEntryProbe(chapter.source);
   const live=job=>!stopped&&job===wanted;
 
   // One resident request plus the newest queued edit. Never queue input
   // behind a full PDF job, and never let XDV become the export snapshot.
   let resident,queued,overLimit=false;
   function requestPage(job){
-    if(!options.xeLive||overLimit||!id||job.mainFile!==entry||job.assets.size||job.requested||
+    if(chapter||!options.xeLive||overLimit||!id||job.mainFile!==entry||job.assets.size||job.requested||
        job.source.length>96*1024||cache.has(job.source))return;
     job.requested=true;
     queued=job;
@@ -100,16 +106,28 @@ export function createXeSession(options={}){
     entry=mainFile;
   }
 
+  // A superseded full pass owns two private process trees. A cancellation
+  // targets the acknowledged revision, never the resident writing context.
+  let rendering;
+  async function supersede(){
+    if(rendering==null)return;
+    const sourceRevision=rendering;
+    rendering=null;
+    try{await invoke('native_tex_xe_cancel',{sessionId:id,sourceRevision});}
+    catch{} // Older hosts still reject stale results at publication.
+  }
+
   async function render(xeProbe){
     const args={sessionId:id,sourceRevision:stamp,xeEditing:true};
-    if(xeProbe)args.xeProbe=xeProbe;
+    if(xeProbe)args.xeProbe=chapter?{entrySource:entryProbe,path:chapter.path,source:xeProbe}:xeProbe;
     let data;
+    if(options.xeLive)rendering=stamp;
     try{data=await invoke('native_tex_render_pdf',args);}
     catch(e){
       // A projection can exceed a source or project limit independently.
-      if(!xeProbe||!['invalid_source','project_limit'].includes(e?.code))throw e;
+      if(!live(sent)||!xeProbe||!['invalid_source','project_limit'].includes(e?.code))throw e;
       return {...await render(),observed:null};
-    }
+    }finally{rendering=null;}
     const raw=new Uint8Array(data);
     // A single PDF identifies an older transport. It has no pair header.
     if(!xeProbe||raw[0]===37&&raw[1]===80&&raw[2]===68&&raw[3]===70)
@@ -140,20 +158,20 @@ export function createXeSession(options={}){
       (!attachedSnapshot||dependencies.dependencySignature!=null)?dependencies:null;
     const staged=await projectFiles(job,previous,attachedSnapshot);
     if(!live(job))return;
-    if(staged)cache.clear();
+    if(!previous||!sameAssets(assets,previous.assets)||staged&&!chapter)cache.clear();
     const files=staged??previous.files;
-    dependencies={mainFile,assets,files,dependencySignature:job.dependencySignature};
+    dependencies={mainFile,source,assets,files,dependencies:job.dependencies,dependencySignature:job.dependencySignature};
 
     // A genuinely empty document can have no shipout. Its temporary blank
     // sheet must never become the authored source or feed dependency lookup.
-    const clean=blankSource?.(source,job.doc)??source;
+    const clean=chapter?.source??blankSource?.(source,job.doc)??source;
     let pair=cache.get(source);
     await stage(clean,mainFile,files);
     if(!live(job))return;
     requestPage(job);
     if(!pair){
-      const projected=projectSource?.(source,job.doc);
-      const probe=projected!==clean?projected:null;
+      const projected=chapter&&!entryProbe?null:projectSource?.(source,job.doc,!!chapter);
+      const probe=projected!==(chapter?source:clean)?projected:null;
       const result=await render(probe);
       if(!live(job))return;
       let observed=result.observed??null;
@@ -162,7 +180,9 @@ export function createXeSession(options={}){
       if(probe&&result.observed===undefined){
         const before=stamp;
         try{
-          await stage(projected,mainFile,files);
+          const observedFiles=chapter?files.map(f=>f.path===chapter.path?
+            {path:f.path,bytes:Array.from(new TextEncoder().encode(projected))}:f):files;
+          await stage(chapter?entryProbe:projected,mainFile,observedFiles);
           if(!live(job))return;
           observed=(await render()).bytes;
         }catch(reason){
@@ -192,10 +212,12 @@ export function createXeSession(options={}){
   }
 
   let timer;
-  function update({source,doc,revision,mainFile='main.tex',assets,files}){
+  function update({source,doc,revision,mainFile:path='main.tex',assets,files}){
     if(!available){onStatus('unavailable',revision);return Promise.resolve(null);}
     if(stopped||revision<wanted?.revision)return Promise.resolve(null);
     if(!valid(revision)||typeof source!=='string')throw TypeError('Expected document source and revision.');
+    if(chapter&&chapter.path!==path)throw failure('project_main','Active chapter changed.');
+    const mainFile=chapter?.mainFile??path;
     const snapshot=new Map(assets??files?.map(f=>[f.path,f.bytes]));
     // Blobs are immutable. Snapshot mutable caller buffers before yielding.
     for(const [path,file] of snapshot){
@@ -209,24 +231,26 @@ export function createXeSession(options={}){
        sameAssets(snapshot,wanted.assets))return wanted.promise;
     wanted?.finish(null);
     current=null;output=null;
-    const job={source,doc,revision,mainFile,assets:snapshot};
+    const job={source,doc,revision,mainFile,path,entrySource:chapter?.source??source,assets:snapshot};
     job.promise=new Promise(resolve=>{job.finish=resolve;});
     wanted=job;
     requestPage(job);
     onStatus(id?'updating':'opening',revision);
     clearTimeout(timer);
-    // Drop stale authority synchronously. Let a typing burst settle before
-    // launching two new OS processes. Cached history and first open are hot.
-    if(!working){
-      if(id&&!cache.has(source))timer=setTimeout(drain,120);
-      else drain();
-    }
+    timer=null;
+    // Keep coalescing keystrokes while the previous process exits. An
+    // old drain finishing early must not bypass the existing typing delay.
+    if(id&&!cache.has(source)&&(!working||options.xeLive))timer=setTimeout(drain,120);
+    else if(!working)drain();
+    void supersede();
     return job.promise;
   }
   function drain(){
+    timer=null;
+    if(working)return;
     working=Promise.resolve().then(async()=>{
       try{
-        while(!stopped&&sent!==wanted){
+        while(!stopped&&!timer&&sent!==wanted){
           sent=wanted;
           try{await run(sent);}
           catch(reason){

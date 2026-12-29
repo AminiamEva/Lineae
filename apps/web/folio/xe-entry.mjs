@@ -9,11 +9,37 @@ export function xeEntry(stack){
   const mark=document.createElement('span');
   mark.className='entry-baseline';
   const middle=document.createElement('span');
-  let offsets;
+  const tail=document.createElement('canvas');
+  let offsets,tailCells;
   const join=cells=>cells.map(c=>c.text).join('');
   function hide(){
     field.hidden=true;
-    offsets=null;
+    offsets=tailCells=null;
+  }
+  // A justified line cannot be re-shaped by the browser without changing
+  // its word spacing. Carry only the unchanged, one-to-one suffix from the
+  // displayed native row. Clicks on that strip use its original advances
+  // and the current source offsets. Ligatures and changed runs stay local.
+  function suffix(old,prior,cells,text,view){
+    tailCells=null;
+    if(!cells.length||cells.length>prior.length||!view)return text;
+    const start=prior.length-cells.length;
+    if(!cells.every((c,i)=>c.text===prior[start+i].text&&!prior[start+i].components))return text;
+    const sheet=stack.querySelector('#sheets')?.children[old.page-1]?.native;
+    if(!sheet||sheet.view!==view)return text;
+    const {bitmap,ratio}=sheet,first=prior[start],last=prior.at(-1);
+    const left=Math.floor((first.x-view.left)*ratio),top=Math.floor((old.y-view.top)*ratio);
+    const w=Math.ceil((last.x+last.width-view.left)*ratio)-left;
+    const h=Math.ceil((old.y+old.height-view.top)*ratio)-top;
+    if(w<1||h<1||left<0||top<0||left+w>bitmap.width||top+h>bitmap.height)return text;
+    tail.width=w;tail.height=h;
+    tail.getContext('2d').drawImage(bitmap,left,top,w,h,0,0,w,h);
+    tail.style.width=w/ratio+'px';tail.style.height=h/ratio+'px';
+    tail.style.verticalAlign=(old.base-view.top-(top+h)/ratio)+'px';
+    tail.textContent=text;
+    tailCells=cells.map((c,i)=>({from:c.from,to:c.to,
+      mid:((prior[start+i].x+prior[start+i].width/2-view.left)*ratio-left)/w}));
+    return tail;
   }
   function show(at,state,size,right,scale){
     const {line}=at,{selection,ime}=state;
@@ -40,7 +66,8 @@ export function xeEntry(stack){
     cells=cells.slice(i);
     const x=prior[i]?.x??anchor.x;
     const last=prior.at(-1);
-    const before=join(cells.filter(c=>c.to<=a)),after=join(cells.filter(c=>c.from>=b));
+    const before=join(cells.filter(c=>c.to<=a)),rest=cells.filter(c=>c.from>=b);
+    const after=suffix(old,prior,rest,join(rest),state.layout.views?.[old.page-1]);
     const value=ime?.text??join(cells.filter(c=>c.from>=a&&c.to<=b));
     const head=ime?.cursor??(selection.head===a?0:value.length);
     middle.className=ime?'entry-preedit':'entry-selected';
@@ -62,6 +89,13 @@ export function xeEntry(stack){
   }
   function hit(e){
     if(!offsets||e.type==='pointerdown'&&!field.contains(e.target))return;
+    if(tailCells){
+      const r=tail.getBoundingClientRect();
+      if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom){
+        const at=(e.clientX-r.left)/r.width;
+        return tailCells.find(c=>at<c.mid)?.from??tailCells.at(-1).to;
+      }
+    }
     const p=document.caretPositionFromPoint?.(e.clientX,e.clientY);
     const range=p?document.createRange():document.caretRangeFromPoint?.(e.clientX,e.clientY);
     if(p)range.setEnd(p.offsetNode,p.offset);

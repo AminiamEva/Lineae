@@ -196,6 +196,11 @@ export function createXeHost({trust=()=>false}={}){
       const sourceRevision=++own.revision;
       return {sourceRevision,editId:sourceRevision,routed:'snapshot',sourceSpans:{}};
     }
+    if(cmd==='native_tex_xe_cancel'){
+      const pending=own.pending;
+      if(pending?.editing&&pending.revision===args.sourceRevision)pending.cancel.abort(stale());
+      return;
+    }
     if(cmd!=='native_tex_render_pdf')throw error('protocol','Unsupported XeLaTeX command.');
     if(args.sourceRevision!==own.revision)throw stale();
     const editing=args.xeEditing===true;

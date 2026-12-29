@@ -1,3 +1,4 @@
+import {documentOpening} from '../latex/source-structure.mjs';
 import {parse} from './parse.mjs';
 import {slices} from './model.mjs';
 
@@ -65,8 +66,15 @@ export function xeBlank(source,doc=parse(source,{xe:true})){
 // TeX. Use the standard command hook without changing the catcode of @.
 const pageHook=String.raw`\ifdefined\AddToHook\AddToHook{cmd/@outputpage/before}{\setbox\csname @outputbox\endcsname=\vbox{\special{pdf:content /LnxStart BMC EMC}\box\csname @outputbox\endcsname\special{pdf:content /LnxStop BMC EMC}}}\fi`;
 
-export function xeProbe(source,doc){
-  if(source.includes('/Lnx')||!source.includes('\\begin{document}'))return null;
+// Only the active chapter receives source markers. Page hooks belong to
+// the outer document so a paragraph crossing a page excludes running heads.
+export function xeEntryProbe(source){
+  const i=documentOpening(source);
+  if(i<0||source.includes('/Lnx'))return;
+  return source.slice(0,i)+pageHook+source.slice(i);
+}
+export function xeProbe(source,doc,chapter=false){
+  if(source.includes('/Lnx')||!chapter&&!source.includes('\\begin{document}'))return null;
   doc??=parse(source,{xe:true});
   const points=new Map();
   for(const {id,start,end,atom,paragraph,block} of xeRanges(source,doc)){
@@ -94,7 +102,7 @@ export function xeProbe(source,doc){
   }
   if(!points.size)return null;
   const begin=doc.from-'\\begin{document}'.length;
-  if(begin>=0&&source.startsWith('\\begin{document}',begin))points.set(begin,pageHook);
+  if(!chapter&&begin>=0&&source.startsWith('\\begin{document}',begin))points.set(begin,pageHook);
   const output=[];
   let offset=0;
   for(const at of [...points.keys()].sort((a,b)=>a-b)){

@@ -187,6 +187,10 @@ export function controls(action,t){
       normal.style.display=state?'none':'flex';
       previous=state;
     }
+    if(state==='table'){
+      buttons.get('column').disabled=block.hasCline;
+      buttons.get('removeColumn').disabled=block.hasCline||block.rows[0].length<2;
+    }
     if(math)refresh.matrix(inArray);
     const selected=selectionStyle(block,run,pending);
     style.value=selected.style==='chapter'?'section':selected.style;
