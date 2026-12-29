@@ -48,13 +48,16 @@ export function proseStart(s,at,name,profile){
 const textControl=/^\\(?:textbf|textit|emph|textsf|texttt|textrm|textup|textmd|textnormal|textsl|textsc|underline|sout|fbox|mbox|quad|qquad|space|LaTeX|TeX|bfseries|itshape|sffamily|rmfamily|ttfamily|[,;:! %&#{}])$/;
 export function textArguments(s,from,name,profile){
   const command=profile.parsed?.commands.get(name);
-  if(!command||!/^(?:newcommand|renewcommand|NewDocumentCommand|RenewDocumentCommand)$/.test(command.declaration))return;
+  if(!command||!/^(?:newcommand|renewcommand|DeclareRobustCommand|NewDocumentCommand|RenewDocumentCommand)$/.test(command.declaration))return;
   const {body}=command;
-  if(!body||/[$%^&_]/.test(body))return;
+  if(!body||/[$^_]/.test(body))return;
+  // In \textbf#1 TeX takes only the first token. An observation placed
+  // before that token would itself become the formatting operand.
+  if(/\\(?:text[a-z]+|emph|underline|sout|fbox|mbox)\s*(?:#|$)/.test(body))return;
   // Tokenize control symbols before parameters: \#1 prints a number
   // literally and must not count as use of the first argument.
   const uses=[];
-  for(const [word,parameter] of body.matchAll(/\\(?:[A-Za-z@]+|.)|#([1-9])/g)){
+  for(const [word,parameter] of body.matchAll(/\\(?:[A-Za-z@]+|.)|#([1-9])|[%&]/g)){
     if(parameter)uses[parameter]=(uses[parameter]??0)+1;
     else if(!textControl.test(word)||profile.shadowed.has(word.slice(1)))return;
   }
@@ -62,18 +65,16 @@ export function textArguments(s,from,name,profile){
   if(slots?.length===0){
     const end=from+name.length+1;
     if(s[end]==='{')return;
-    // A space swallowed by the original control word must not become a
-    // printed space after inserting the private end marker.
-    const gap=/^[ \t]*/.exec(s.slice(end))[0];
-    if(/[\r\n]/.test(s[end+gap.length]??''))return;
-    return {to:end+gap.length,nullary:true};
+    return {to:end,nullary:true};
   }
-  if(!slots?.length||slots.some(a=>a.pair||!['m','o','O'].includes(a.kind)))return;
+  if(!slots?.length)return;
+  // The shared signature reader consumes switches and paired options.
+  // Only a braced mandatory slot can support arbitrary text insertion.
   const call=commandArguments(s.slice(from),command,{requireEnd:false});
   if(!call||call.slots.some(slot=>slot.unbraced))return;
   const args=[];
   for(const [i,slot] of call.slots.entries()){
-    if(!slot.present||slot.kind!=='m'||uses[i+1]!==1)continue;
+    if(!slot.present||slot.kind!=='m'||slot.pair||uses[i+1]!==1)continue;
     args.push({from:from+slot.from,to:from+slot.to});
   }
   if(args.length)return {to:from+call.end,args};

@@ -2145,6 +2145,19 @@ is explicit. There is no JS layout or Draft switch in this mode.
   observation can leave a visible PDF with read-only regions. Source remains
   available. A printed ligature owns its entire authored range. An automatic
   hyphen at a line break adds no source character.
+- Keep visible full-width spaces at their printed advances. In PDF forms,
+  respect the clipping boundary, exclude mask definitions and protect
+  unverifiable regions. An unsupported text advance does not invalidate
+  an independent position set later on the same page.
+- Keep hidden anchors, comments, formatting operands and table rules when
+  splitting, replacing or deleting visible text. A search replacement is
+  literal even inside a table. Rectangular paste needs a mapped destination
+  for every affected cell. A temporary typing strip cannot authorize
+  document-wide replacement.
+- A project revision owns its attachment bytes, compilation entry and
+  requested source paths. After changing a dependency with identical
+  visible text, verify the new frame and export against the new project.
+  A valid clean Xe PDF remains available if only its observation fails.
 - While waiting, preserve the last sheets without letting old paper hits
   target the new revision. Keep the active editing control at its last
   verified baseline. The live text run, caret and IME anchor follow each

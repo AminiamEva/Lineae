@@ -1,6 +1,6 @@
 import {namedFontSizes} from '../latex/typeset-layout.mjs';
 
-import {groupEnd,staticCommands} from '../latex/source-structure.mjs';
+import {groupEnd,skipTrivia,staticCommands} from '../latex/source-structure.mjs';
 import {packageDeclarations,readOptionList} from '../latex/packages.mjs';
 
 // Keep document-level declarations out of body edits. Only modify literal
@@ -20,6 +20,31 @@ export function draftPageSettings(source){
   return {text,commands,active,layout,values,slot,margin};
 }
 
+// geometry's pass option intentionally leaves driver layout untouched.
+export function geometryPass(source,packages){
+  const pass=raw=>readOptionList(raw??'').some(o=>o.key==='pass'&&o.value!=='false');
+  if(packages.some(p=>p.name==='geometry'&&pass(p.optionsRaw)))return true;
+  for(const t of staticCommands(source)){
+    if(t.value!=='\\geometry')continue;
+    const at=source.indexOf('{',t.end),end=at<0?-1:groupEnd(source,at);
+    if(end>0&&pass(source.slice(at+1,end-1)))return true;
+  }
+  return false;
+}
+
+function deferredSpacing(source,token){
+  let at=skipTrivia(source,token.end);
+  if(token.value==='\\AddToHook'){
+    const end=groupEnd(source,at);
+    if(end<0||!/^begindocument(?:\/(?:before|end))?$/.test(source.slice(at+1,end-1)))return false;
+    at=skipTrivia(source,end);
+    if(source[at]==='[')at=skipTrivia(source,groupEnd(source,at));
+  }
+  const end=groupEnd(source,at);
+  return end>at&&[...staticCommands(source.slice(at+1,end-1))].some(t=>
+    /^\\(?:linespread|setstretch|singlespacing|onehalfspacing|doublespacing)$/.test(t.value));
+}
+
 export function pageSettings(m){
   const source=m.source.slice(0,m.doc.from),nl=m.eol;
   const {text,commands,active,layout,values,slot,margin}=draftPageSettings(source);
@@ -32,7 +57,9 @@ export function pageSettings(m){
   const sizeOptions=readOptionList(cls[1]??'',before).filter(o=>/^(10|11|12)pt$/.test(o.semantic));
   const size=sizeOptions[0];
   const spreads=active(/\\linespread\s*\{\s*(\d*\.?\d+)\s*\}/g);
-  const spacingConflict=[...commands.values()].some(name=>['\\onehalfspacing','\\doublespacing','\\setstretch'].includes(name))||
+  const spacingConflict=[...staticCommands(source)].some(t=>
+    (t.value==='\\AtBeginDocument'||t.value==='\\AddToHook')&&deferredSpacing(source,t))||
+    [...commands.values()].some(name=>['\\onehalfspacing','\\doublespacing','\\setstretch'].includes(name))||
     [...commands.values()].filter(name=>name==='\\linespread').length!==spreads.length;
   const zihao=active(/\\(?:documentclass|usepackage|RequirePackage|PassOptionsToPackage|ctexset)\s*[\[{]/g)
     .some(match=>{
@@ -40,14 +67,16 @@ export function pageSettings(m){
       const end=groupEnd(text,start);
       return /\bzihao\s*=/.test(text.slice(start,end<0?undefined:end));
     });
+  const packages=packageDeclarations(source);
+  const loaded=packages.some(p=>p.name==='geometry'&&p.scope==='document'&&!p.opaque);
   const hasGeometry=[...commands.values()].includes('\\geometry')||
-    packageDeclarations(source).some(p=>p.name==='geometry'&&p.scope!=='group');
+    packages.some(p=>p.name==='geometry'&&p.scope!=='group');
   // Grouped loads and noncanonical argument spacing are readable in Draft,
   // but automatic edits still require a single simple owner.
   const simple=layout.length===1&&/^\\(?:usepackage\[[^\]]*\]\{geometry\}|geometry\{)/.test(layout[0][0]);
   const sideOverride=slot&&readOptionList(values).some(o=>o.from>slot.from&&
     /^(?:left|right|top|bottom|inner|outer|[hv]margin|[lr]margin|[tb]margin|[io]margin|[hv]divide|divide)$/.test(o.key));
-  const marginDisabled=layout.length?!margin||!simple||sideOverride:hasGeometry;
+  const marginDisabled=layout.length?!loaded||!margin||!simple||sideOverride||geometryPass(source,packages):hasGeometry;
   const sizes=namedFontSizes(text);
   // An automatic ctex size need not be any of the three class options.
   // Give the unchanged position its measured label, never write it as 9pt.

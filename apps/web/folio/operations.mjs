@@ -1,8 +1,9 @@
 import {pasteCells} from './table-paste.mjs';
 import {encodeSpaces,settleSpaces} from './spaces.mjs';
 import {imageWidth,joinsCjk} from './parse.mjs';
+import {readOptionList} from '../latex/packages.mjs';
 import {skipTrivia} from '../latex/source-structure.mjs';
-import {bounds,caret,escapeText,inside,literalBracket,guardInitial,hasLabel,tableEdit} from './model.mjs';
+import {bounds,caret,escapeText,inside,literalBracket,guardInitial,hasLabel,coversRuns,tableEdit} from './model.mjs';
 
 export const patch=(from,to,insert,at=from+insert.length)=>({edits:[{from,to,insert}],next:caret(at)});
 import {changeLevel,itemAnchor} from './lists.mjs';
@@ -36,7 +37,7 @@ function afterJoin(s,part,at){
   if(pos!=null&&physicalJoin(s,at,pos))return pos;
 }
 const physicalJoin=(s,a,b)=>/^[ \t]*(?:\r\n|\r|\n)[ \t]*$/.test(s.slice(a,b))&&joinsCjk(s,a,s,b);
-export function keepJoins(s,part,op){
+export function keepJoins(s,part,op,rightPart=part){
   let delta=0;
   const extra=[];
   function suppress(from){
@@ -47,8 +48,8 @@ export function keepJoins(s,part,op){
     extra.push({from,to:from,insert:'%'});
   }
   for(const {from,to,insert} of op.edits){
-    const left=beforeJoin(s,part,from),right=afterJoin(s,part,to);
-    if(left!=null&&(insert||to<part.bodyTo)&&!joinsCjk(s,left,insert||s,insert?0:to))suppress(left);
+    const left=beforeJoin(s,part,from),right=afterJoin(s,rightPart,to);
+    if(left!=null&&(insert||to<rightPart.bodyTo)&&!joinsCjk(s,left,insert||s,insert?0:to))suppress(left);
     delta+=insert.length-(to-from);
     if(right!=null&&(insert||from>part.bodyFrom)&&!joinsCjk(insert||s,insert?insert.length:from,s,right))suppress(to);
   }
@@ -78,10 +79,20 @@ function leadingBreak(op,s,from,end){
   return op;
 }
 
+// Xe labels occupy source bytes between two runs but have no glyph.
+// Preserve the previous owner's label when placing a new boundary.
+function afterLabels(s,part,at){
+  const first=skipTrivia(s,at);
+  if(!s.startsWith('\\label',first))return at;
+  const next=part.runs.find(r=>r.from>=first);
+  return next?.scopes?.find(t=>t.from>=first)?.from??next?.from??at;
+}
+
 // Merge adjacent glyphs only. Promote a deleted span to its whole wrapper
 // when all of its argument was removed. Unselected syntax and intervening
 // comments stay in place. A replacement inherits the first glyph's style.
 function replaceCells(m,block,part,cells,a,b,insert){
+  if(!coversRuns(part,cells,a,b))return;
   const closing=new Map();
   for(const r of part.runs)for(const scope of r.scopes??[])closing.set(scope.bodyTo,scope);
   const edits=[];
@@ -126,8 +137,31 @@ function replaceCells(m,block,part,cells,a,b,insert){
     if(to===part.bodyTo){
       const prior=cells.findLast(r=>r.to<=from&&!/^[ \t\r\n]+$/.test(s.slice(r.from,r.to)));
       if(prior)at=splitPoint(part,prior.to)?.at??prior.to;
+      if(from===part.bodyFrom){
+        if(part.group)at=from+/^[ \t]*/.exec(s.slice(to,part.group.bodyTo))[0].length;
+        else if(block.type==='table'&&!part.stacked&&part!==block.caption)at=part.from;
+      }
     }else if(from===part.bodyFrom||/\s/.test(s[from-1]))
-      at=Math.min(part.bodyTo,skipTrivia(s,to))-edits.reduce((len,e)=>len+e.to-e.from,0);
+      at=Math.min(part.bodyTo,skipTrivia(s,afterLabels(s,part,to)))-edits.reduce((len,e)=>len+e.to-e.from,0);
+  }
+  if(!first.insert&&/\s/.test(m.source[first.from-1])){
+    const prior=part.runs.findLast(r=>r.to===first.from);
+    const delimiter=prior?.offsets&&/^\\[A-Za-z@]+(\s+)$/.exec(m.source.slice(prior.from,prior.to));
+    if(delimiter){
+      // Delimiter blanks belong to the control word. At paragraph end
+      // they cease to be caret stops; before another blank they would
+      // consume the separator which used to follow the deleted word.
+      const wordEnd=first.from-delimiter[1].length;
+      if(suffix===part.bodyTo){
+        const tail=delimiter[1]+m.source.slice(suffix);
+        const padding=/^[ \t]*(?:(?:\r\n?|\n)[ \t]*)?/.exec(tail)[0].length;
+        at=wordEnd+(/^(?:$|\\end|[\r\n])/.test(tail.slice(padding))?0:padding);
+      }
+      else if(/\s/.test(m.source[suffix])){
+        edits.unshift({from:wordEnd,to:wordEnd,insert:'{}'});
+        at=wordEnd+2;
+      }
+    }
   }
   const op=settleSpaces(m,part,keepJoins(m.source,part,{edits,next:caret(at)}));
   if(newParagraph||!first.insert&&first.from===part.bodyFrom&&!part.stacked)
@@ -252,7 +286,15 @@ export function textChange(m,layout,text,marks=[]){
     if(block.type==='paragraph'&&last.block.type==='paragraph'&&!block.wrapper&&!last.block.wrapper&&!/[\\{}%$]/.test(s.slice(a,b))){
       if(!insert&&a===part.bodyFrom&&b===last.part.bodyTo)return patch(a,b,empty,a);
       const op=join(m,part,a,b,insert);
-      if(!op||!/[\r\n]$/.test(insert))return op;
+      if(!op)return;
+      if(!op.edits[0].insert){
+        if(b===last.part.bodyTo&&/\s/.test(s[a-1]))
+          op.next=caret(a-s.slice(part.bodyFrom,a).match(/\s*$/)[0].length);
+        else if(a===part.bodyFrom||/\s/.test(s[a-1]))
+          op.next=caret(a+Math.min(skipTrivia(s,b),last.part.bodyTo)-b);
+      }
+      keepJoins(s,part,op,last.part);
+      if(!/[\r\n]$/.test(insert))return op;
       op.next=caret(op.next.head+Math.min(last.part.bodyTo,skipTrivia(s,b))-b);
       return leadingBreak(op,s,b,last.part.bodyTo);
     }
@@ -294,10 +336,10 @@ export function split(m,hard=false){
     if(a!==b||a!==block.from&&a!==block.to)return;
     return blankAfter(m,block);
   }
-  if(block.type==='paragraph'&&(hard||a!==b&&!block.wrapper)){
+  if(block.type==='paragraph'&&(hard||a!==b&&!block.wrapper)||hard&&block.type==='list'){
     const last=inside(m.doc,b);
     if(last.part!==part||hard){
-      if(last.block?.type!=='paragraph'||last.block!==block&&(last.block.wrapper||block.wrapper)||
+      if(last.block?.type!==block.type||block.type==='list'&&last.part!==part||last.block!==block&&(last.block.wrapper||block.wrapper)||
         !sameScopes(scopesAt(part,a),scopesAt(last.part,b))||/[\\{}%$]/.test(s.slice(a,b)))return;
       if(hard){
         // A TeX line break needs horizontal mode at the paragraph start.
@@ -306,14 +348,16 @@ export function split(m,hard=false){
         return guardSuffix(patch(a,end,line),s,end,last.part.bodyTo,true);
       }
       const prefix=(a===part.bodyFrom?empty:'')+gap;
-      return patch(a,b,prefix+(b===last.part.bodyTo?empty:''),a+prefix.length);
+      const padding=Math.min(skipTrivia(s,b),last.part.bodyTo)-b;
+      return patch(a,b,prefix+(b===last.part.bodyTo?empty:''),a+prefix.length+padding);
     }
   }
   const left=splitPoint(part,a),right=splitPoint(part,b);
   if(!left||!right)return;
   const selected=s.slice(left.at,right.at);
   if(comment(selected)||hasLabel(selected))return;
-  const at=left.at,end=right.at;
+  const at=a===b&&!left.scopes.length?afterLabels(s,part,left.at):left.at;
+  const end=a===b?at:right.at;
   const close='}'.repeat(left.scopes.length);
   const open=right.scopes.map(t=>opening(s,t)).join('');
   const padding=open?0:Math.min(part.bodyTo,skipTrivia(s,end))-end;
@@ -352,7 +396,7 @@ export function split(m,hard=false){
   }
   if(block.wrapper){
     if(comment(s.slice(part.from,part.bodyFrom)+s.slice(part.emptyTo??part.bodyTo,part.to)))return;
-    if(part.emptyTo)return replaceWithBlank(m,block);
+    if(part.emptyTo)return hasLabel(s.slice(block.from,block.to))?undefined:replaceWithBlank(m,block);
     if(at===part.bodyTo)return blankAfter(m,block);
     const prefix=(at===part.bodyFrom?empty:close)+nl+'\\end{'+part.wrapper+'}'+gap+
       '\\begin{'+part.wrapper+'}'+nl+open;
@@ -361,7 +405,7 @@ export function split(m,hard=false){
   if(block.type==='heading'){
     if(at===part.bodyTo)return blankAfter(m,block);
     if(comment(s.slice(part.bodyTo,block.to)))return;
-    const prefix=close+'}'+gap+open;
+    const prefix=close+s.slice(part.bodyTo,block.to)+gap+open;
     const {tail}=asParagraphs(m,block,'');
     return patch(at,block.to,prefix+(s.slice(end,part.bodyTo)||empty)+tail,at+prefix.length+padding);
   }
@@ -406,7 +450,10 @@ export function remove(m,layout,back){
     const other=siblings[siblings.indexOf(part)+(back?-1:1)];
     if(other?.type==='paragraph'&&!other.wrapper&&!part.wrapper){
       const left=back?other:part,right=back?part:other;
-      if(m.source.slice(left.to,right.from).trim())return;
+      const indent=right.indentation;
+      if(indent&&['indent','noindent'].includes(indent.name)){
+        if(m.source.slice(left.to,indent.from).trim()||m.source.slice(indent.to,right.from).trim())return;
+      }else if(m.source.slice(left.to,right.from).trim())return;
       if(left.emptyTo&&right.emptyTo)return patch(left.from,right.from,'');
       return join(m,left,left.bodyTo,right.emptyTo??right.from);
     }
@@ -414,6 +461,8 @@ export function remove(m,layout,back){
   const cells=cellsOf(layout,part);
   const c=back?cells.findLast(c=>c.to<=a):cells.find(c=>c.from>=a);
   if(!c)return;
+  const start=back?c.to:a,end=back?a:c.from;
+  if(start<end&&part.runs.some(r=>r.from<end&&r.to>start))return;
   if(c.atom)return {next:{anchor:c.from,head:c.to}};
   return replaceCells(m,block,part,cells,c.from,c.to,'');
 }
@@ -480,12 +529,20 @@ export function blockStyle(m,kind){
   if(!list&&!['paragraph','section','subsection','subsubsection','chapter','heading4'].includes(kind))return;
   if(kind==='heading4')kind='paragraphTitle';
   if(!list&&selected.length>1)return;
+  function rewrap(insert,bodyStart,to=block.to){
+    const shift=bodyStart-block.bodyFrom;
+    return {edits:[{from:block.from,to,insert}],next:{
+      anchor:Math.max(block.bodyFrom,Math.min(block.bodyTo,m.selection.anchor))+shift,
+      head:Math.max(block.bodyFrom,Math.min(block.bodyTo,m.selection.head))+shift,
+    }};
+  }
   if(block.type==='heading'&&!list&&kind!=='paragraph'){
     const name=/^\\[A-Za-z]+/.exec(s.slice(block.from,block.to))[0];
     const command=kind==='paragraphTitle'?'paragraph':kind;
-    return patch(block.from,block.from+name.length,'\\'+command,a+command.length+1-name.length);
+    return rewrap('\\'+command,block.bodyFrom+command.length+1-name.length,block.from+name.length);
   }
   const end=selected.at(-1).to;
+  if(selected.some(p=>hasLabel(s.slice(p.from,p.bodyFrom))||hasLabel(s.slice(p.bodyTo,p.to))))return;
   if(comment(s.slice(block.from,end))||selected.some(p=>p.type==='heading'&&s.slice(p.from,p.bodyFrom).includes('[')))return;
   if(list){
     if(selected.some((p,i)=>i&&s.slice(selected[i-1].to,p.from).trim()))return;
@@ -497,10 +554,10 @@ export function blockStyle(m,kind){
   if(kind==='paragraph'){
     if(block.type!=='heading')return;
     const {insert,lead}=asParagraphs(m,block,body||empty);
-    return patch(block.from,block.to,insert,block.from+lead.length+body.length);
+    return rewrap(insert,block.from+lead.length);
   }
   const open='\\'+(kind==='paragraphTitle'?'paragraph':kind)+'*{';
-  return patch(block.from,block.to,open+body+'}',block.from+open.length+body.length);
+  return rewrap(open+body+'}',block.from+open.length);
 }
 export function cellMove(m,dir){
   const {part,block}=inside(m.doc,m.selection.head);
@@ -554,7 +611,7 @@ export function leaveEnvironment(m,all=false){
 }
 export function tableAction(m,action){
   const {part,block}=inside(m.doc,m.selection.head);
-  if(block?.type!=='table'||part?.argument)return;
+  if(block?.type!=='table'||part?.argument||m.selection.anchor<block.from||m.selection.anchor>block.to)return;
   if(action==='deleteTable')return replaceWithBlank(m,block);
   const result=tableEdit(m.source,block,part,action,m.eol);
   if(result)return {edits:result.edits,next:caret(result.at)};
@@ -603,8 +660,16 @@ export function resizeImage(m,node,ratio){
   const {optionsFrom:a,optionsTo:b,optionAt}=node;
   if(a==null)return patch(optionAt,optionAt,'['+dim+']',node.from);
   const old=m.source.slice(a,b);
+  // graphicx applies the accumulated dimensions at each angle key.
+  // A handle measures the final width, after these transformations.
   const width=imageWidth(old);
-  if(width){
+  const options=readOptionList(old);
+  const angle=options.findLast(o=>o.key==='angle'&&Number(o.value)%180!==0)?.from??-1;
+  const height=options.findLast(o=>o.from>angle&&(o.key==='height'||o.key==='totalheight'));
+  const keep=options.findLast(o=>o.key==='keepaspectratio');
+  if(height&&height.value!=='!'&&keep&&/^true$/i.test(keep.value??'true'))
+    return patch(b,b,',height=!,'+dim,node.from);
+  if(width&&width.from>angle){
     const equal=skipTrivia(old,skipTrivia(old,width.from)+'width'.length);
     const start=skipTrivia(old,equal+1);
     const end=start+width.value.length;

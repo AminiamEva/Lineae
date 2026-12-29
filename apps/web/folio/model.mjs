@@ -29,6 +29,22 @@ export function fields(doc){
   }
   return result;
 }
+// A partially mapped native line can have valid stops at both ends
+// of a range while omitting a glyph in between. Skip syntax, never ink.
+export function coversRuns(part,cells,a,b){
+  let i=0;
+  for(const run of part.runs){
+    if(run.to<=a||run.from>=b)continue;
+    let at=Math.max(run.from,a);
+    while(at<Math.min(run.to,b)){
+      while(i<cells.length&&cells[i].to<=at)i++;
+      if(i===cells.length||cells[i].from>at)return false;
+      at=cells[i].to;
+    }
+  }
+  return true;
+}
+
 export function inside(doc,at){
   let lo=0,hi=doc.blocks.length;
   while(lo<hi){
@@ -151,9 +167,12 @@ export function tableEdit(source,table,cell,action,eol){
     if(!part?.stacked&&(source[at]==='['||source[at]==='*'))
       edits.push({from:at,to:at+1,insert:guardInitial(source[at])});
   }
+  const boundary=k=>source.slice(table.rowRanges[k-1]?.to??table.bodyFrom,table.rowRanges[k]?.from??table.bodyTo);
+  const partial=k=>table.hasCline&&/\\c(?:midrule|line)(?![A-Za-z@])/.test(boundary(k).replace(/%[^\r\n]*/g,''));
   // A partial rule references column numbers we cannot move independently.
   if(table.hasCline&&['column','columnLeft','removeColumn'].includes(action))return;
   if(action==='hline'){
+    if(partial(i+1))return;
     const existing=table.rules[i+1];
     if(existing){
       if(existing!=='hline')return;
@@ -193,11 +212,26 @@ export function tableEdit(source,table,cell,action,eol){
     if(!table.rules[i+1])protectStart(edits,table.rows[i+1]?.[0]);
     return {edits,at:range.commentTo+prefix.length};
   }
+  // A grid command selects visible structure, not the invisible anchors
+  // or comments interleaved with the cell contents.
+  const hidden=({from,to})=>/(?:^|[^\\])(?:\\\\)*(?:%|\\label(?![A-Za-z@]))/.test(source.slice(from,to));
   if(action==='removeRow'&&table.rows.length>1){
+    if(hidden(range)||partial(i)||partial(i+1))return;
     const next=table.rows[i?i-1:i+1][j].bodyFrom;
     // The outer rules belong to the grid. Remove only the inner separator
     // made redundant by this deletion, retaining surrounding comments.
     const edits=[{from:range.from,to:range.to}];
+    if(i===0||i===table.rows.length-1){
+      // A simple booktabs spacer belongs to the boundary between rows.
+      // Preserve comments and reject ambiguous or compound spacers.
+      const k=i===0?1:i,gap=boundary(k);
+      if(/\\addlinespace(?![A-Za-z@])/.test(gap.replace(/%[^\r\n]*/g,''))){
+        const spacer=/^(\s*)(\\addlinespace(?:\s*\[[^\[\]%]*\])?)\s*$/.exec(gap);
+        if(!spacer)return;
+        const from=table.rowRanges[k-1].to+spacer[1].length;
+        edits.push({from,to:from+spacer[2].length});
+      }
+    }
     if(i===0||i===table.rows.length-1||table.rules[i]&&table.rules[i+1])
       edits.push(...(table.dividers[i===0?1:i]??[]));
     if(i&&!table.rules[i]&&!table.rules[i+1])protectStart(edits,table.rows[i+1]?.[0]);
@@ -208,7 +242,7 @@ export function tableEdit(source,table,cell,action,eol){
   if(action==='column'||action==='removeColumn'){
     if(!spec)return;
     const add=action==='column';
-    if(!add&&n===1)return;
+    if(!add&&(n===1||table.rows.some(row=>hidden(row[j]))))return;
     const edits=[add?{from:spec.to,insert:bars?'|c':'c'}:
       {from:j?table.columnRanges[j-1].to:spec.from,to:j?spec.to:table.columnRanges[1].from}];
     for(const row of table.rows){

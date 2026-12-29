@@ -3,6 +3,8 @@ import {
   FURNITURE_START,FURNITURE_END
 } from '../latex/page-furniture.mjs';
 import {escapeText} from './model.mjs';
+import {staticCommands} from '../latex/source-structure.mjs';
+import {minimalChange} from '../src/editor/source-eol.mjs';
 
 const regions=['header','footer'],slots=['left','center','right'];
 const names={header:'headWidth',footer:'footWidth'};
@@ -47,13 +49,27 @@ export function furnitureDraft(m){
   const read=text=>readPageFurniture(text,source.slice(doc.from,doc.to),'lualatex');
   const state=read(preamble);
   if(!['plain','empty','fancy'].includes(state.style)||state.scope!=='document'||state.oddEven||
-    Object.keys(state.namedStyles).length||/\\(?:newpagestyle|renewpagestyle|fancypagestyle|automark)\b/.test(preamble))return;
+    Object.keys(state.namedStyles).some(k=>k!=='fancy'))return;
+  for(const t of staticCommands(source.slice(doc.from,doc.to))){
+    if(/^\\(?:pagestyle|fancy(?:head|foot|hf)|[lcr](?:head|foot))$/.test(t.value))return;
+  }
   const start=preamble.indexOf(FURNITURE_START),end=preamble.indexOf(FURNITURE_END);
   if((start<0)!==(end<0)||end<start||start!==preamble.lastIndexOf(FURNITURE_START)||end!==preamble.lastIndexOf(FURNITURE_END))return;
   const authored=start<0?preamble:preamble.slice(0,start)+preamble.slice(end+FURNITURE_END.length);
-  // Never strip manual formatting from a user's slot.
-  const plain=authored.replace(/\\(?:thepage|leftmark|rightmark)\b|\\[%&_#$]/g,'');
-  if(/\\(?:fancy(?:head|foot|hf)|[lcr](?:head|foot))\b(?!\s*(?:\[[LCR, ]*\])?\s*\{[^\\{}%]*\})/i.test(plain))return;
+  // A loaded but idle fancyhdr package creates a synthetic named style.
+  // Only the active declarations own printed slots or custom rule shapes.
+  for(const t of staticCommands(authored,{definitions:true})){
+    if(/^\\(?:newpagestyle|renewpagestyle|fancypagestyle|automark)$/.test(t.value))return;
+    if(t.kind==='definition'){
+      const def=authored.slice(t.index,t.end);
+      if(/^\\\w+\*?\s*\{?\s*\\(?:head|foot)rule(?:width)?\b/.test(def)&&
+         !/^\\renewcommand\s*\{\\(?:head|foot)rulewidth\}\s*\{\s*(?:\d+\.?\d*|\.\d+)(?:pt|mm|cm|in|bp|em|ex)\s*\}$/.test(def))return;
+    }
+    if(!/^\\(?:fancy(?:head|foot|hf)|[lcr](?:head|foot))$/.test(t.value))continue;
+    if(state.style!=='fancy')return;
+    const plain=authored.slice(t.end).replace(/\\(?:thepage|leftmark|rightmark)\b|\\[%&_#$]/g,'');
+    if(!/^\s*(?:\[[LCR, ]*\])?\s*\{[^\\{}%]*\}/i.test(plain))return;
+  }
   const values={};
   for(const region of regions){
     values[region+'Enabled']=state[region+'Enabled'];
@@ -81,10 +97,7 @@ export function furnitureDraft(m){
       if(checked[region+'Enabled']!==input[region+'Enabled'])return;
       if(input[region+'Enabled']&&slots.some(slot=>display(checked[region][slot].odd)!==input[region+'-'+slot]))return;
     }
-    let from=0,end=0;
-    while(from<preamble.length&&preamble[from]===after[from])from++;
-    while(end<Math.min(preamble.length,after.length)-from&&preamble.at(-1-end)===after.at(-1-end))end++;
-    const edit={from,to:preamble.length-end,insert:after.slice(from,after.length-end)};
+    const [edit]=minimalChange(preamble,after);
     const shift=at=>at>=doc.from?at+after.length-preamble.length:at;
     return {edits:[edit],next:{anchor:shift(selection.anchor),head:shift(selection.head)}};
   }
