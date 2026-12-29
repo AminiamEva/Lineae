@@ -52,6 +52,8 @@ export function pageEdit(m,{field,value}={}){
     after=writeGlobalColumns(before,Number(value),engine);
   }else if(field==='columnsep'||field==='columnseprule'){
     if(!/^(?:\d+\.?\d*|\.\d+)$/.test(value)||Number(value)>(field==='columnsep'?72:5))return;
+    // A tiny positive value can become 1e-7pt during serialization.
+    if(/[1-9]/.test(value)&&!xeLengthSp(value+'pt'))return;
     after=writeColumnLength(before,field,Number(value));
   }else{
     const setup=readPageSetup(before,engine);

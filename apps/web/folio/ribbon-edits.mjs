@@ -1,4 +1,4 @@
-import {selectedBlocks,scopesAt} from './prose.mjs';
+import {asParagraphs,selectedBlocks,scopesAt} from './prose.mjs';
 import {patch} from './operations.mjs';
 import {parseMulticolumn,columnHeaderEdits} from '../latex/multicols.mjs';
 import {inside,bounds,escapeText,literalBracket} from './model.mjs';
@@ -162,6 +162,12 @@ function columnsAt(m,block){
   return block?.prose&&parseMulticolumn(m.source.slice(block.from,block.to));
 }
 
+// Xe also projects paragraphs in environment bodies and \intertext arguments.
+// A new environment can wrap only sibling blocks with their own source range.
+function canWrap(blocks){
+  return blocks.every(p=>p.type==='paragraph'&&!p.wrapper&&!p.argument&&p.container===blocks[0].container);
+}
+
 export function columnsEdit(m,{count,starred=false}={}){
   if(!Number.isInteger(count)||count<1||count>20||typeof starred!=='boolean')return;
   const blocks=selectedBlocks(m),first=blocks[0],last=blocks.at(-1);
@@ -180,7 +186,8 @@ export function columnsEdit(m,{count,starred=false}={}){
     // inside the header, or a break inside a command argument.
     if(section.preface!=null||section.premulticolsOverride!=null||
        section.source.slice(0,section.bodyFrom).includes('%'))return;
-    const edits=[{from,to:from+section.bodyFrom},{from:from+section.closeFrom,to:first.to}];
+    const {lead,tail}=asParagraphs(m,first,'');
+    const edits=[{from,to:from+section.bodyFrom,insert:lead},{from:from+section.closeFrom,to:first.to,insert:tail}];
     for(const p of first.prose){
       for(const run of p.runs??[]){
         if(run.type!=='raw'||run.scopes?.length)continue;
@@ -193,12 +200,14 @@ export function columnsEdit(m,{count,starred=false}={}){
     if(edits.length-2!==(section.body.match(/\\(?:columnbreak|colbreak)\b/g)??[]).length)return;
     return around(m,edits);
   }
-  if(count===1||blocks.some(p=>p.type!=='paragraph'||p.wrapper)||
+  if(count===1||!canWrap(blocks)||
       a<first.from&&m.source.slice(a,first.from).trim()||b>last.to&&m.source.slice(last.to,b).trim())return;
   const name=starred?'multicols*':'multicols';
   const body=first===last&&first.from===first.to?'\\strut{}':'';
-  return around(m,[{from:first.from,insert:'\\begin{'+name+'}{'+count+'}'+m.eol},
-    {from:last.to,insert:body+m.eol+'\\end{'+name+'}',trailing:true}],'multicol');
+  const edits=[{from:first.from,insert:'\\begin{'+name+'}{'+count+'}'+m.eol}];
+  if(m.source[first.from]==='[')edits.push({from:first.from,to:first.from+1,insert:literalBracket});
+  edits.push({from:last.to,insert:body+m.eol+'\\end{'+name+'}',trailing:true});
+  return around(m,edits,'multicol');
 }
 
 export function columnBreak(m){
@@ -207,7 +216,10 @@ export function columnBreak(m){
   const gap=m.eol.repeat(2),empty='\\strut{}';
   const left=head===part.bodyFrom?empty:'',right=head===part.bodyTo?empty:'';
   const lead=left+gap+'\\columnbreak'+gap;
-  return patch(head,part.emptyTo??head,lead+right,head+lead.length);
+  const at=Math.min(part.bodyTo,skipTrivia(m.source,head));
+  if(at<part.bodyTo&&m.source[at]==='[')
+    return patch(head,at+1,lead+m.source.slice(head,at)+literalBracket,at+lead.length);
+  return patch(head,part.emptyTo??head,lead+right,at+lead.length);
 }
 
 export const theoremKinds=['theorem','proof','definition','lemma'];
@@ -215,7 +227,7 @@ export const theoremKinds=['theorem','proof','definition','lemma'];
 export function theoremEdit(m,kind){
   if(!theoremKinds.includes(kind)||!m.doc.from||m.doc.inherited)return;
   const blocks=selectedBlocks(m),first=blocks[0],last=blocks.at(-1);
-  if(!first||blocks.some(p=>p.type!=='paragraph'||p.wrapper||p.emptyTo||!p.runs.length))return;
+  if(!first||!canWrap(blocks)||blocks.some(p=>p.emptyTo||!p.runs.length))return;
   // A leading bracket would be consumed as the environment's optional title.
   if(m.source[first.from]==='['||m.source[first.from]==='{')return;
   const preamble=m.source.slice(0,m.doc.from),at=documentOpening(preamble);

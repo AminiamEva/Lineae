@@ -33,7 +33,9 @@ export function fieldDraft(m,key,at=m.selection.head){
     const to=heading.titleFrom-1-(heading.trivia?.beforeTitle.length??0);
     const from=to-(heading.short==null?0:heading.short.length+2);
     const short=heading.short??'';
-    const initial=literalTitleValue(/^\{[^{}]*[[\]][^{}]*\}$/.test(short)?short.slice(1,-1):short);
+    // shortTitleInput adds a protective group around literal brackets.
+    // Decode its contents normally, including escaped braces and text commands.
+    const initial=literalTitleValue(short.startsWith('{')&&short.endsWith('}')&&/[[\]]/.test(short)?short.slice(1,-1):short);
     if(initial==null)return;
     return {initial,apply:text=>changed(m,{from,to,insert:text?'['+shortTitleInput(escapeText(text))+']':''})};
   }

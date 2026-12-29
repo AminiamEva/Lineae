@@ -1578,9 +1578,7 @@ function extendedSizes(size,column){
 }
 
 export function namedFontSizes(preamble = '') {
-  const options = (/\\documentclass(?:\[([^\]]*)\])?/.exec(preamble)?.[1] ?? '')
-    .split(',').map(option => option.trim());
-  const rawClass = (/\\documentclass\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/.exec(preamble)?.[1] ?? '').trim().toLowerCase();
+  const {options,className:rawClass} = classDeclaration(preamble);
   const ams = CLASS_GROUPS[rawClass] === 'ams';
   const koma = CLASS_GROUPS[rawClass] === 'koma';
   const komaSize = options.map(option => {
