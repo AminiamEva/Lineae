@@ -83,8 +83,14 @@ The experiment takes the third route. No TeXlode implementation or assets are in
 Install the project dependencies, pinned MathLive and Playwright Chromium. Use a local LuaLaTeX with the example packages and Lineae's matching rtex 0.0.9 distribution, including its support files. Set `LINEAE_RTEX_PATH` to the executable unless staged under `apps/desktop/src-tauri/resources/rtex/bin` or available on PATH.
 
 ```sh
+npm run prebuild
 npm run start:folio:native
 ```
+
+The build stages the same PDF.js module, worker, fonts and CMaps as the
+desktop app. The launcher serves those files only inside its offline
+Chromium context, using a reserved origin and no listening port. Pages
+with unsupported drawing commands can then display their registered PDF.
 
 On Windows x64, `npm run build:folio -- --native` also packages the local Lineae rtex distribution, its support files and the Playwright Node libraries with their notices. Extract the generated Windows ZIP completely and open `Lineae-Folio.cmd`. The host still needs Node 20 or newer, Chromium for the included Playwright, and LuaLaTeX plus kpsewhich on PATH. The launcher checks those dependencies with `node scripts/folio-native.mjs --check`. Visible sessions retain downloads in the user's `Downloads/Lineae` folder, choosing a fresh filename on collision.
 

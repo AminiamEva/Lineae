@@ -2228,7 +2228,9 @@ is explicit. There is no JS layout or Draft switch in this mode.
 - The desktop regression covers the shared controls, IME-safe command
   routing, source changes, table and formula actions, save and return.
   See `tests/folio-desktop-browser.mjs`, `tests/folio-native-structure.mjs`
-  and `tests/folio-native-pdf-browser.mjs`.
+  and `tests/folio-native-pdf-browser.mjs`. The isolated Chromium launcher
+  must also render the registered PDF offline, including both TikZ subfigures
+  in `tests/folio-native-browser.mjs`. It opens no network listener.
 
 - Clicking trailing whitespace on a mapped line moves to its end. Space
   beside a table or picture must not redirect input. Preliminary paragraph

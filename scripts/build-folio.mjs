@@ -139,6 +139,7 @@ async function standalone(html, entries) {
 // packages with their notices. Never include a user's TeX tree or browser data.
 async function nativeArchive(html,entries){
   if(process.platform!=='win32'||process.arch!=='x64')throw Error('Expected Windows x64.');
+  await import('./install-pdfjs.mjs');
   const resources='apps/desktop/src-tauri/resources/rtex';
   const source=process.env.LINEAE_RTEX_PATH?resolve(dirname(process.env.LINEAE_RTEX_PATH),'..'):resources;
   await access(resolve(source,'bin','rtex.exe'));
@@ -161,6 +162,7 @@ async function nativeArchive(html,entries){
     }
   }
   for(const name of ['playwright','playwright-core'])await tree('node_modules/'+name);
+  await tree(web+'vendor/pdfjs');
   await include(resolve(source,'LICENSE'),resources+'/LICENSE');
   await tree(resolve(source,'bin'),resources+'/bin');
   await tree(resolve(source,'share'),resources+'/share');

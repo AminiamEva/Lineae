@@ -1,7 +1,7 @@
 // Local, opt-in rtex laboratory. Chromium talks to the Node process through
 // Playwright's pipe. No HTTP service, user browser profile or network port.
 import {createRequire} from 'node:module';
-import {constants,statSync,readFileSync} from 'node:fs';
+import {constants,statSync,readFileSync,readdirSync} from 'node:fs';
 import {copyFile,mkdir} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {isAbsolute,join,extname} from 'node:path';
@@ -13,14 +13,26 @@ import {nativeHostInvoke} from '../apps/web/folio/native-session.mjs';
 // Resolve an existing installation explicitly. Never install on startup.
 export function checkFolioRuntime({headless=false}={}){
   if(!String.prototype.isWellFormed)throw Error('Folio requires Node.js 20 or newer.');
-  const entry=new URL('../apps/web/folio/index.html',import.meta.url);
-  function check(path){
-    const stat=statSync(path,{throwIfNoEntry:false});
-    if(!stat?.isFile()||!stat.size)throw Error('Missing Folio file: '+path);
+  const web=new URL('../apps/web/',import.meta.url);
+  const entry=new URL('https://lineae.invalid/folio/index.html');
+  const assets=new Map();
+  function check(file){
+    const stat=statSync(file,{throwIfNoEntry:false});
+    if(!stat?.isFile()||!stat.size)throw Error('Missing Folio file: '+file+
+      (file.includes('pdfjs')?'. Stage PDF.js with npm run prebuild.':''));
+    return file;
   }
-  check(fileURLToPath(entry));
-  for(const [,path] of readFileSync(entry,'utf8').matchAll(/\b(?:src|href)="(\.[^"]+)"/g))
-    check(fileURLToPath(new URL(path,entry)));
+  const asset=path=>assets.set(path,check(fileURLToPath(new URL(path.slice(1),web))));
+  asset(entry.pathname);
+  for(const [,path] of readFileSync(assets.get(entry.pathname),'utf8').matchAll(/\b(?:src|href)="(\.[^"]+)"/g))
+    asset(new URL(path,entry).pathname);
+  for(const name of ['pdf.mjs','pdf.worker.mjs'])asset('/vendor/pdfjs/legacy/build/'+name);
+  for(const name of ['cmaps','standard_fonts']){
+    const dir=new URL('vendor/pdfjs/'+name+'/',web);
+    for(const item of readdirSync(dir,{withFileTypes:true}))
+      if(item.isFile()&&/\.(?:bcmap|pfb|ttf)$/.test(item.name))
+        assets.set('/vendor/pdfjs/'+name+'/'+item.name,join(fileURLToPath(dir),item.name));
+  }
   const root=process.env.LINEAE_PLAYWRIGHT_ROOT;
   if(root&&!isAbsolute(root))throw Error('LINEAE_PLAYWRIGHT_ROOT must be an absolute project folder.');
   const require=createRequire(root?join(root,'package.json'):import.meta.url);
@@ -30,7 +42,7 @@ export function checkFolioRuntime({headless=false}={}){
     throw Error('Set LINEAE_PLAYWRIGHT_ROOT to the project containing node_modules/playwright.',{cause:error});
   }
   if(!headless)check(chromium.executablePath());
-  return {entry,chromium,...rtexRuntime()};
+  return {entry,assets,chromium,...rtexRuntime()};
 }
 
 async function confirmDocument(page,{mainFile,language}){
@@ -79,7 +91,7 @@ async function retainDownload(download,folder){
 export async function launchFolio({headless=false,inspect=false,trust,
   downloadsDirectory=headless?null:join(homedir(),'Downloads','Lineae')}={}){
   if(trust!=null&&typeof trust!=='function')throw TypeError('Expected a document trust callback.');
-  const {entry,chromium}=checkFolioRuntime({headless});
+  const {entry,assets,chromium}=checkFolioRuntime({headless});
   if(inspect)entry.search='?inspect';
   const browser=await chromium.launch({headless});
   let page,active,generation=0,closing;
@@ -170,6 +182,13 @@ export async function launchFolio({headless=false,inspect=false,trust,
 
   try{
     page=await browser.newPage({offline:true,serviceWorkers:'block',viewport:headless?{width:1440,height:960}:null});
+    // file: gives the PDF module and its worker separate opaque origins.
+    // Fulfil only staged resources in this offline context, without a listener.
+    await page.context().route('**/*',route=>{
+      const url=new URL(route.request().url());
+      const path=url.origin===entry.origin&&assets.get(url.pathname);
+      return path?route.fulfill({path}):route.abort();
+    });
     if(downloadsDirectory)page.on('download',download=>{
       const save=retainDownload(download,downloadsDirectory).then(path=>({path}),reason=>{
         console.error('Could not save export',reason);
