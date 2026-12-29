@@ -125,6 +125,10 @@ export async function startRtex({source,files=[],mainFile='main.tex',cwd=tmpdir(
   const root=await mkdtemp(join(resolve(cwd),'folio-rtex-')),build=join(root,'build');
   let proc,exited,closing,stopped=false;
   function close(){return closing??=shutdown();}
+  async function removeScratch(){
+    if(dirname(root)===resolve(cwd)&&basename(root).startsWith('folio-rtex-'))
+      await rm(root,{recursive:true,force:true,maxRetries:4});
+  }
   async function shutdown(){
     stopped=true;
     if(proc){
@@ -134,11 +138,14 @@ export async function startRtex({source,files=[],mainFile='main.tex',cwd=tmpdir(
           if(win)await run('taskkill.exe',['/pid',String(proc.pid),'/T','/F'],{windowsHide:true}).catch(()=>{});
           else proc.kill('SIGKILL');
         }
-        await within(exited,4000,'process exit');
+        try{await within(exited,4000,'process exit');}catch(error){
+          // A child may still hold the pipes. Only remove files after close.
+          void exited.then(removeScratch).catch(err=>console.warn('Delayed rtex cleanup failed',err));
+          throw error;
+        }
       }
     }
-    if(dirname(root)===resolve(cwd)&&basename(root).startsWith('folio-rtex-'))
-      await rm(root,{recursive:true,force:true,maxRetries:4});
+    await removeScratch();
   }
   try{
     const staged=new Set();

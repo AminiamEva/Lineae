@@ -142,7 +142,10 @@ export async function launchFolio({headless=false,inspect=false,trust,
       if(!valid())throw Error('Document changed during compilation.');
       const old=active;
       active=next;
-      if(old)await release(old);
+      // The new session is already live. An old process can take seconds
+      // to exit mid-pass. Its cleanup must never invalidate this opening.
+      // close() still joins unfinished releases through hosts.
+      if(old)void release(old).catch(error=>console.warn('Previous Folio session cleanup failed',error));
       return {...result,sessionId:next.id};
     }catch(error){
       await release(next);
