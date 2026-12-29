@@ -54,6 +54,22 @@ try{
   const k=page.keyboard;
   await input.focus();
   await k.type('Start');
+  const before=await value();
+
+  await tab('reference');
+  await click('link');
+  const link=surface.locator('dialog[open][data-kind=link]');
+  await link.locator('[name=label]').fill('Docs');
+  await link.locator('[name=url]').fill('https://example.org/a#b');
+  await link.locator('button[type=submit]').click();
+  const linked=await value();
+  assert.match(linked,/\\usepackage\{hyperref\}/);
+  assert.ok(linked.includes('\\href{https://example.org/a\\#b}{Docs}'));
+  await click('unlink');
+  assert.equal(await value(),linked.replace('\\href{https://example.org/a\\#b}{Docs}','Docs'));
+  await k.press('Control+z');assert.equal(await value(),linked);
+  await k.press('Control+z');assert.equal(await value(),before);
+
 
   await tab('reference');
   for(const [action,name,text] of [['label','label','sec:a'],['refs','ref','sec:a'],['ref','ref','sec:a'],
@@ -84,9 +100,24 @@ try{
   await k.press('Control+s');
   await page.waitForFunction(tex=>window.saved===tex,saved);
   await button.click();await page.locator('#folio-workspace').waitFor({state:'detached'});
+  assert.ok(await page.locator('[data-source-action=link]').isHidden());
   await button.click();await surface.locator('canvas').first().waitFor();
   assert.equal(await value(),saved);
-  console.log('Beta reference, format, header, contents and reopen passed');
+  await input.focus();await k.press('Control+End');await k.press('Enter');await k.type('Math');
+
+  await tab('math');
+  await click('$');await k.type('x');await click('单括号');await k.type('(');
+  await click('退出公式');
+  assert.ok((await value()).includes('$x($'));
+  await k.press('End');await k.type(' t');await click('$');
+  await k.type('u');await click('公式换行');await k.type('v');await click('退出公式');
+  assert.ok((await value()).includes('\\begin{gathered}u\\\\ v\\end{gathered}'));
+  await k.press('End');await k.type(' z');await click('align*');
+
+  await k.type('x&=y');
+  assert.ok((await value()).includes('\\begin{align*}\nx&=y\\end{align*}'),await value());assert.deepEqual(errors,[]);
+
+  console.log('Beta references, links, format, header, contents, reopen and math passed');
   assert.deepEqual(errors,[]);
 }finally{
   await browser?.close();

@@ -10,6 +10,7 @@ const commands={
   '$':'inline','$$':'display',equation:'numbered',
 };
 const referenceCommands={label:'label',ref:'ref',refs:'refs',eqref:'eqref',fn:'footnote',cite:'cite',toc:'toc'};
+const fieldCommands={'\\left':'left','\\right':'right',单括号:'literalFence',公式换行:'newline',退出公式:'exit'};
 const tableCommands={
   '＋ Row':'row','＋ Column':'column','－ Row':'removeRow','－ Column':'removeColumn',
   删除表格:'deleteTable',左:'leftCell',中:'centerCell',右:'rightCell',
@@ -20,6 +21,24 @@ const fileCommands={
   startPage:'leave',templates:'leave',saveAll:'leave',close:'leave',assets:'leave',
   'project-open':'leave','project-new':'leave',
 };
+
+export function installFolioLinks(panel,t){
+  const grid=panel.querySelector('[data-ribbon-group="reference-links"] .ribbon-command-grid');
+  const controls=[['link','链接','Link'],['unlink','取消链接','Unlink']].map(([sourceAction,zh,en])=>{
+    const button=document.createElement('button');
+    button.type='button';button.hidden=true;
+    Object.assign(button.dataset,{sourceAction,zh,en});
+    button.textContent=t(zh,en);
+    button.addEventListener('mousedown',event=>event.preventDefault());
+    grid.append(button);
+    return button;
+  });
+  return state=>{
+    if(controls[0].hidden===!state)return;
+    for(const control of controls)control.hidden=!state;
+    panel.refreshLayout({remeasure:true});
+  };
+}
 
 // Only dispatch to the foreground editor. In particular a button supported
 // by the parked Source toolbar need not have a safe Folio equivalent.
@@ -45,6 +64,9 @@ export function folioControl(group,control,refs,state){
   if(group==='format'&&(action==='\\LaTeX'||action==='\\TeX'))
     return {key:'prose',value:action.slice(1),disabled:state.math||state.hasSelection};
   if(group==='math'){
+    if(Object.hasOwn(fieldCommands,action))return {key:'mathField',value:fieldCommands[action],disabled:!state.math};
+    if(['align','align*','gather','multline'].includes(action))
+      return {key:'mathEnvironment',value:action,disabled:state.math||state.table||state.hasSelection};
     if(symbolGroup)return {key:'formula',value:'\\'+action};
     const name=shortcut?.startsWith('math.')?shortcut.slice(5):action;
     if(templates[name])return {key:'formula',value:templates[name]};

@@ -551,6 +551,13 @@ function action(key,value){
     if(document.body.dataset.view!=='source')focusPaper();
     return;
   }
+  if(key==='mathField'){
+    if(!math)return;
+    if(value==='exit')return formulas.exit();
+    if(value==='literalFence')return formulas.literalFence();
+    if(['left','right','newline'].includes(value))return formulas.run(value);
+    return;
+  }
   if(math){
     if(key==='formula')return formulas.insert(value);
     if(key==='palette')return formulas.openPalette();
@@ -575,6 +582,15 @@ function action(key,value){
   if(document.body.dataset.view==='source')mode('split');
   if(key==='find')return find.open();
   if(sourceOnly&&key!=='locate')return protectedText();
+  if(key==='mathEnvironment'){
+    if(!['align','align*','gather','multline'].includes(value)||needsPackage('mathEnvironment'))return;
+    const open='\\begin{'+value+'}'+m.eol;
+    const change=withPackages(m,insertObject(m,open+'\\end{'+value+'}',false,open.length),['amsmath']);
+    if(!change)return protectedText();
+    transact({...change,preserveSourcePosition:true},'',false);
+    mode('split');cm.view.focus();
+    return;
+  }
   if(key==='prose'){
     if(value==='eqref'&&needsPackage('amsmath'))return;
     if(value==='refs'||proseCommands.includes(value))
@@ -582,6 +598,7 @@ function action(key,value){
     return;
   }
   if(['link','unlink','codeBlock'].includes(key)){
+    if(key==='link'&&needsPackage('hyperref'))return;
     if(!insertDialog(key,{m,layout,transact,t,focusPaper}))protectedText();
     return;
   }

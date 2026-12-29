@@ -61,8 +61,11 @@ export function missingProjectPackage(m,marks){
   for(const mark of marks){
     if(mark==='graphicx'){
       if(!loaded.has('graphicx')&&!loaded.has('graphics')&&!shadowed?.has('resizebox'))return 'graphicx';
-    }else if(mark==='amsmath'){
-      if(!loaded.has('amsmath')&&!amsmathProviders.some(p=>loaded.has(p))&&!shadowed?.has('eqref'))return 'amsmath';
+    }else if(mark==='amsmath'||mark==='mathEnvironment'){
+      if(!loaded.has('amsmath')&&!amsmathProviders.some(p=>loaded.has(p))&&
+        (mark==='mathEnvironment'||!shadowed?.has('eqref')))return 'amsmath';
+    }else if(mark==='hyperref'){
+      if(!loaded.has('hyperref')&&!shadowed?.has('href'))return 'hyperref';
     }else if(mark==='strike'||/^(color|background):/.test(mark)){
       const [a,b]=bounds(m.selection);
       if(a!==b&&scopesAt(inside(m.doc,a).part,a)?.at(-1)?.mark===mark)continue;

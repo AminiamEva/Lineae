@@ -678,6 +678,12 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       return true;
     },
     openPalette,run,
+    exit(){
+      if(!active)return;
+      const {node}=active;
+      finish();leave(node,'after');
+    },
+    literalFence(){if(active)active.literalFence=true;},
     get canUndo(){return active?.field.canUndo()??false;},
     get canRedo(){return active?.field.canRedo()??false;},
     get inArray(){return Boolean(active&&arrayAt(active.field));},
