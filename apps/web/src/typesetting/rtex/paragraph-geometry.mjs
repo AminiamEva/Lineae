@@ -161,6 +161,7 @@ function matchListParagraph(entry,rows,next,limit){
   const first=rows[next];
   if(!first)return null;
   const body=entry.text.replace(/\s/gu,'').normalize('NFD');
+  if(!first.glyphs.length&&body)return null;
   let group=null,prefix='';
   // A label belongs only to the first row. Match complete shaped glyphs,
   // then verify the authored paragraph with the normal text caret mapper.
@@ -179,6 +180,7 @@ function matchListParagraph(entry,rows,next,limit){
     let offset=0;
     for(let index=next;index<limit;index++){
       const row=index===next?start:rows[index];
+      if(index!==next&&!row.glyphs.length)break;
       if(index!==next)owned.push(row);
       let ink=row.glyphs.map(g=>g.char).join('').replace(/\s/gu,'').normalize('NFD');
       if(!body.startsWith(ink,offset) && ink.endsWith('-'))ink=ink.slice(0,-1);
@@ -245,6 +247,9 @@ export function paragraphFrame(layout, pages, owners, warm) {
   for(const place of layout.placements??[]) {
     const entry=owners.get(place.par_id);
     if (!entry) continue;
+    // A wrapper has one TeX placement for multiple source paragraphs.
+    // Keep the empty rows for matching only when a member expects one.
+    const blankLine=entry.node?.attrs?.blankLine||entry.proseParagraphs?.some(p=>p.node?.attrs?.blankLine);
     const fragments=warm?.update.par_id===place.par_id ? warm.update.fragments : place.fragments;
     const rows=[];
     let valid=true,mathValid=true,anchors;
@@ -260,7 +265,7 @@ export function paragraphFrame(layout, pages, owners, warm) {
         if(entry.node?.type.name==='mathBlock' && row?.line.items.length===0)continue;
         const record=row && entry.inlineMath ? mathAtomRow(row) : row;
         if(!record)mathValid=false;
-        const geometry=row && rowGeometry(record??row,frag.page,entry.node?.attrs?.blankLine);
+        const geometry=row && rowGeometry(record??row,frag.page,blankLine);
         if (!geometry) {valid=false;break;}
         const body=entry.node?.type.name==='paragraph' && entry.text ? wrapAnchorRow(row,geometry) : geometry;
         if(body!==geometry)(anchors??=new Map()).set(rows.length,geometry);

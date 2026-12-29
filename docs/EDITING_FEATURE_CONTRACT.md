@@ -1909,6 +1909,9 @@ not disable typing elsewhere in the document.
   the original bytes and Ctrl+J leaves the environment. A captured or
   repeated body without unique positions stays protected. A click in
   another column must not move the caret to the active column's line end.
+  A styled heading argument remains protected. An empty line created by
+  Enter keeps its insertion point when TeX returns. New conditional text
+  in Source cannot inherit paper edit targets from a previous layout.
 - Edit the text of supported font groups and package labels in place.
   Clearing styling must preserve link destinations. A picture dropped
   outside an editable target or completed after the selection moves must
@@ -1918,6 +1921,10 @@ not disable typing elsewhere in the document.
   Preserve empty fields, escape TeX text and undo the paste in one step.
   Reject a ragged rectangle or an unsafe overwrite as a whole. Plain text
   without tabs retains its ordinary paste behavior.
+- In a floating table with a caption above or below it, map only cells
+  confirmed by the table bounds and printed text. An empty cell needs
+  verified column boundaries and a baseline. Spanning cells and ambiguous
+  table layouts remain accessible in Source.
 - For sustained input, run `node tests/folio-desktop-browser.mjs --native --long`.
   Enter 10,000 characters individually with 100 inline formulas, check
   each paragraph against Source and exercise history, save and native

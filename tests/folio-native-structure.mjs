@@ -360,4 +360,22 @@ try{
   await history('Control+z',wrappers);
   assert.deepEqual(errors,[]);
   console.log('Nested prose, generated theorem label, compressed CJK glue, minipage math and two columns');
+  await hit('Final prose.');
+  await press('End');
+  await press('Enter');
+  await ready();
+  await page.keyboard.insertText('新段');
+  assert.equal(await current(),wrappers.replace('Final prose.','Final prose.\n\n新段'));
+  await ready();
+  await press('Control+z');
+  await history('Control+z',wrappers);
+  await hit('Another paragraph');
+  const exposed=await page.evaluate(()=>{
+    const from=folio.model.selection.head,insert='\\iffalse Hidden\\fi ';
+    folio.cm.dispatch({changes:{from,insert},selection:{anchor:from+insert.length}});
+    if(!folio.model.source.includes(insert))throw Error('source change was not applied');
+    const pos=folio.model.source.indexOf('Hidden');
+    return folio.layout.lines.some(l=>l.stops.some(s=>s.pos===pos));
+  });
+  assert.equal(exposed,false,'a previous placement cannot authorize text inside a newly introduced conditional');
 }finally{await close();}

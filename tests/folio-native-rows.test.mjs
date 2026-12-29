@@ -50,6 +50,24 @@ test('a placed environment binds only complete literal bodies, not its label, ca
   const captured=String.raw`\NewDocumentEnvironment{wrap}{m+b}{#1}{}
 \begin{document}\begin{wrap}{abc}abc\end{wrap}\end{document}`;
   assert.deepEqual(project(captured,row(30000,'abc')),[]);
+  const styled=String.raw`\begin{wrap} {\bfseries Title}Hello\end{wrap}`;
+  assert.deepEqual(project(styled,row(30000,'TitleHello')).map(text),['Hello']);
+});
+
+test('consecutive empty lines in a placed environment keep distinct insertion stops',()=>{
+  const source=String.raw`\begin{wrap}{Title}Hello
+
+\strut{}
+
+\strut{}
+
+End\end{wrap}`;
+  const lines=[row(20000,'TitleHello'),row(32000,[]),row(44000,[]),row(56000,'End')];
+  const project=rows=>nativeRows({source,spans:[span(source,3)],layout:update([page(1,...rows)],location(3,fragment(1,1,...rows)))});
+  assert.deepEqual(project(lines).map(l=>[text(l),l.stops[0].pos]),[
+    ['Hello',source.indexOf('Hello')],['',source.indexOf('\\strut')],['',source.lastIndexOf('\\strut')],['End',source.indexOf('End')]
+  ]);
+  assert.deepEqual(project(lines.filter((_,index)=>index!==1)),[]);
 });
 
 test('UTF-8 spans, repeated text, grapheme edges and an upstream page break map to absolute UTF-16',()=>{

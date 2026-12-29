@@ -443,8 +443,17 @@ export function bodyDraft(base,m,compositor,fallback){
   if(!b.length)return;
   if(base.source.slice(0,a[0].from)!==m.source.slice(0,b[0].from)||
      base.source.slice(a.at(-1).to)!==m.source.slice(b.at(-1).to))return;
-  const boundaries=(source,parts)=>parts.slice(1).map((p,i)=>source.slice(parts[i].to,p.from))
-    .filter(gap=>!/^(?:\s|\\par\b)*$/.test(gap));
+  // A source edit can introduce a conditional inside a previously mapped
+  // paragraph. Its text must not inherit the old paragraph's hit targets.
+  function boundaries(source,parts){
+    const result=[];
+    for(const [i,p] of parts.entries()){
+      const gap=i?source.slice(parts[i-1].to,p.from):'';
+      if(!/^(?:\s|\\par\b)*$/.test(gap))result.push(gap);
+      for(const run of p.runs??[])if(run.type==='raw')result.push(source.slice(run.from,run.to));
+    }
+    return result;
+  }
   const before=boundaries(base.source,a),after=boundaries(m.source,b);
   if(before.length!==after.length||before.some((gap,i)=>gap!==after[i]))return;
   const expand=(doc,parts)=>({...doc,blocks:doc.blocks.slice(0,index).concat(parts,doc.blocks.slice(index+1))});

@@ -521,7 +521,9 @@ function protectedEnvironment(source,env){
         if(t.type!=='plain')return false;
         t={...t,from:skipTo};
       }
-      if(leading&&(trivia(t)||t.type==='group'))continue;
+      // A braced argument can already be classified as a font mark.
+      // Its syntax, not the styling inside it, decides the boundary.
+      if(leading&&(trivia(t)||source[t.from]==='{'))continue;
       if(leading&&t.type==='plain'&&source[t.from]==='['){
         const option=argument(source,t.from,'[');
         if(!option||option.to>=group.bodyTo)return false;

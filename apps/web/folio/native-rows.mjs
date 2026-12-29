@@ -597,7 +597,7 @@ function placed(source,blocks,place,pages,warm){
   // first row. Reuse the label mapper and require complete coverage.
   if(blocks.some(b=>b.prose)){
     for(const entry of entries){
-      if(entry.text!==null&&entry.part===entry.block.prose?.[0]&&!entry.block.boxed)
+      if(entry.text&&entry.part===entry.block.prose?.[0]&&!entry.block.boxed)
         entry.hasLabel=entry.customLabel=entry.generatedPrefix=true;
     }
   }
