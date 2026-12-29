@@ -122,7 +122,9 @@ export function tableEdit(source,table,cell,action,eol){
   // A newly exposed [ after a row break would become TeX's optional height.
   function protectStart(edits,part){
     const at=part?.bodyFrom;
-    if(!part?.stacked&&source[at]==='[')edits.push({from:at,to:at+1,insert:literalBracket});
+    if(part?.stacked)return;
+    if(source[at]==='[')edits.push({from:at,to:at+1,insert:literalBracket});
+    if(source[at]==='*')edits.push({from:at,to:at+1,insert:'{*}'});
   }
   // A partial rule references column numbers we cannot move independently.
   if(table.hasCline&&['column','columnLeft','removeColumn'].includes(action))return;

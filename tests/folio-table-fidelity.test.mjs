@@ -139,3 +139,30 @@ test('pasting a copied empty last row into a single column lands in the blank ce
   apply(m,textChange(m,null,'C'));
   assert.equal(m.doc.blocks[0].rows[1][0].runs[0].text,'C');
 });
+
+test('booktabs rule widths belong to the divider, not editable table text',()=>{
+  const source=grid('\\toprule[2pt]A&B\\\\\\midrule[.4pt]C&D\\\\\\bottomrule[1pt]');
+  const m=setup(source);
+  assert.deepEqual(m.doc.blocks[0].rules,['toprule','midrule','bottomrule']);
+  assert.equal(tableBorders(m,'none'),undefined);
+  apply(m,pasteCells(m,null,'X\tY\nZ\tW'));
+  assert.equal(m.source,source.replace('A&B','X&Y').replace('C&D','Z&W'));
+});
+
+test('starred row breaks and their extra height never enter the next cell',()=>{
+  for(const end of ['\\\\*','\\\\ *[2pt]','\\tabularnewline*[1pt]']){
+    const m=setup(grid('A&B'+end+'C&D'),1);
+    assert.equal(m.source[m.selection.head],'C');
+    apply(m,pasteCells(m,null,'Z\tW'));
+    assert.equal(m.source,grid('A&B'+end+'Z&W'));
+  }
+});
+
+test('literal leading asterisks survive paste and removing their preceding column or rule',()=>{
+  for(const [body,action] of [['A&B\\\\C&D','paste'],['A&B\\\\C&*D','removeColumn'],['A&B\\\\\\hline *D&X','none']]){
+    const m=setup(grid(body),1);
+    apply(m,action==='paste'?pasteCells(m,null,'*D\tX'):action==='none'?tableBorders(m,'none'):tableAction(m,action));
+    assert.ok(m.source.includes('{*}D'));
+    assert.equal(m.doc.blocks[0].rows[1][0].runs.map(r=>r.text).join(''),'*D');
+  }
+});

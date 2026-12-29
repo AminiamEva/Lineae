@@ -106,6 +106,7 @@ export function pasteCells(m,layout,text,original){
   for(let r=0;r<height;r++){
     const values=matrix[r-i]?.map((value,k)=>{
       const raw=original?value:cellText(value);
+      if(j+k===0&&r>0&&raw.startsWith('*'))return '{*}'+raw.slice(1);
       return j+k===0&&raw.startsWith('[')?literalBracket+raw.slice(1):raw;
     });
     const row=rows[r];

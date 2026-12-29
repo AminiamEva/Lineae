@@ -484,7 +484,32 @@ function spanCell(s,content,profile){
 }
 
 function table(s,env){
-  const {tokens}=env;
+  // These arguments belong to the alignment, not to the first editable
+  // cell. A delimiter and the following text can share one plain token.
+  const tokens=[];
+  let consumed=0;
+  for(let token of env.tokens){
+    if(token.to<=consumed)continue;
+    if(token.from<consumed){
+      if(token.type!=='plain')return;
+      token={...token,from:consumed};
+    }
+    if(token.type==='command'&&!token.option){
+      const rule=['toprule','midrule','bottomrule'].includes(token.name);
+      const rowEnd=token.name==='\\'||token.name==='tabularnewline';
+      const star=rowEnd?skipTrivia(s,token.to):-1;
+      if(rule||s[star]==='*'){
+        const end=rule?token.to:star+1;
+        const option=argument(s,end,'[');
+        consumed=option?option.to+1:end;
+        if(consumed>env.bodyTo)return;
+        token={...token,to:consumed,option,starred:!rule};
+      }
+    }else if(token.type==='group'&&s.slice(token.from,token.to)==='{*}'){
+      token={...token,type:'literal',text:'*'};
+    }
+    tokens.push(token);
+  }
   let index=tokens.findIndex(t=>!trivia(t));
   if(env.name==='tabularx'&&tokens[index]?.type==='group'){
     index=tokens.findIndex((t,i)=>i>index&&!trivia(t));
@@ -536,7 +561,7 @@ function table(s,env){
       else if(token.type==='command'){
         rules[rows.length]=token.name;
         (dividers[rows.length]??=[]).push({from:token.from,to:token.to});
-        wordEnd=token.to;
+        if(!token.option)wordEnd=token.to;
       }
       // Keep indentation on the row. A freshly inserted row may consist
       // solely of spaces before the first ampersand.
@@ -561,7 +586,7 @@ function table(s,env){
       // Insert subsequent rows after any comment on this row's closing line.
       const comment=token&&/^[ \t]*%[^\r\n]*/.exec(s.slice(end,env.bodyTo));
       rowRanges.push({from:cells[0].from,to:end,commentTo:end+(comment?.[0].length??0),bodyFrom:cells[0].from,bodyTo:to});
-      if(token?.name==='tabularnewline'&&!token.option)wordEnd=token.to;
+      if(token?.name==='tabularnewline'&&!token.option&&!token.starred)wordEnd=token.to;
       cells=[];
     }
     start=i+1;

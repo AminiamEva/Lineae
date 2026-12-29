@@ -61,6 +61,8 @@ export function tableBorders(m,mode){
     // Both a row break and a booktabs rule can consume a following [..].
     if(first&&!first.stacked&&s[first.bodyFrom]==='['&&(rule&&book||!rule&&i&&old))
       edits.push({from:first.bodyFrom,to:first.bodyFrom+1,insert:literalBracket});
+    if(first&&!first.stacked&&s[first.bodyFrom]==='*'&&!rule&&i&&old)
+      edits.push({from:first.bodyFrom,to:first.bodyFrom+1,insert:'{*}'});
     if(old){
       if(s.slice(old.from,old.to)!=='\\'+t.rules[i])return;
       if(rule!==t.rules[i])edits.push({...old,insert:rule?'\\'+rule:''});
