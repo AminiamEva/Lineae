@@ -1057,8 +1057,9 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
         const previousToken=pieces[n-1]?.[0]??'',nextToken=pieces[n+1]?.[0]??'',localEm=parseFloat(local.fontSize)||em;
         if(profile.engine==='xelatex'&&(!previousToken||previousToken==='\n'))continue;
         const previousCjk=cjkChar(previousToken),nextCjk=cjkChar(nextToken);
-        // CJKspace=false drops CJK–CJK source spaces, leaving only the CJK glue.
-        if(!match.explicitSpace&&previousCjk&&nextCjk&&!options.cjkSpace){
+        const betweenCjk=!match.explicitSpace&&previousCjk&&nextCjk;
+        // Only a CJK provider interprets CJKspace=false.
+        if(options.enabled&&betweenCjk&&!options.cjkSpace){
           const glue=cjkCjkGlue(localEm,local);
           emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from,to:from+value.length,spaceWidth:measure(' ',local),cjk:true});
           continue;
@@ -1071,7 +1072,8 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
         const space=measure(' ',local),skip=options.spaceSkip;
         const factor = options.frenchSpacing ? 1 : spaceFactor / 1000;
         const extra = spaceFactor >= 2000 && !options.frenchSpacing;
-        emit({type:'glue', ...interwordGlue({space, em:localEm, skip, factor, extra, profile}), from, to:from+value.length,spaceWidth:space,explicitSpace:match.explicitSpace});
+        emit({type:'glue', ...interwordGlue({space, em:localEm, skip, factor, extra, profile}), from, to:from+value.length,spaceWidth:space,
+          explicitSpace:match.explicitSpace,naturalSpace:betweenCjk&&!options.enabled&&value===' '});
         continue;
       }
       const jfmBox = metric && profile.cjk.box(metric, value, em);
@@ -2681,6 +2683,8 @@ export function installParagraphLayout(editor,profile){
             if(item.type!=='glue'||item.stretch>=1e10)continue;
             const adjusted=item.width+ratio*(ratio<0?item.shrink:item.stretch),size=item.cjk?adjusted:Math.max(0,adjusted);
             if(item.to>item.from){
+              // Keep the native IME text run intact when no spacing adjustment is needed.
+              if(item.naturalSpace&&size===item.spaceWidth)continue;
               // Negative word spacing cannot compress a space past zero.
               const advance=item.cjk&&size<0?0:size;
               entries.push(Decoration.inline(item.from,item.to,{class:'tex-word-glue',style:'white-space:pre;word-spacing:'+(advance/(item.to-item.from)-(item.spaceWidth??spaceWidth))+'px;text-indent:0'}));

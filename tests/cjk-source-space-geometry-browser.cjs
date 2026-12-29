@@ -24,6 +24,50 @@ const {openXeReference,createXeReferenceServer}=require('./xe-reference-page.cjs
     assert.ok(Math.abs(geometry.height-24*96/72.27)<1);
     assert.equal(geometry.cell,0);
     await sample.close();
+    // Pinning the Xe engine alone must not opt an article into xeCJK.
+    for(const setup of ['','\\usepackage{xeCJK}','\\usepackage{xeCJK}\n\\xeCJKsetup{CJKspace=true}']){
+      const page=await browser.newPage({locale:'en-US'});
+      await openXeReference(page,url);
+      const source=['\\documentclass{article}',setup,'\\begin{document}','','前 后','','\\end{document}'].join('\n');
+      await page.locator('input[type=file]').first().setInputFiles({name:'article.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
+      const paragraph=page.locator('.ProseMirror p[data-tex-paragraph]').first();
+      await paragraph.waitFor();
+      await page.evaluate(()=>document.fonts.ready);
+      const measure=async expected=>{
+        await page.waitForFunction(text=>document.querySelector('.ProseMirror p')?.textContent===text,expected);
+        return paragraph.evaluate(async p=>{
+          await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+          const walker=document.createTreeWalker(p,NodeFilter.SHOW_TEXT);
+          let node;
+          while((node=walker.nextNode())&&!node.data.includes(' ')){}
+          const range=document.createRange(),offset=node.data.indexOf(' ');
+          range.setStart(node,offset);
+          range.setEnd(node,offset+1);
+          const rect=range.getBoundingClientRect();
+          const dot=document.querySelector('.space-overlay circle')?.getBoundingClientRect();
+          return {width:rect.width,marked:!!dot&&Math.abs(dot.left+dot.width/2-rect.left-rect.width/2)<1};
+        });
+      };
+      const initial=await measure('前 后');
+      console.log('article',setup,initial);
+      if(setup==='\\usepackage{xeCJK}')assert.ok(initial.width<.1);
+      else assert.ok(initial.width>2&&initial.marked);
+      if(!setup){
+        await paragraph.click();
+        await page.keyboard.press('End');
+        const cdp=await page.context().newCDPSession(page);
+        const compose=text=>cdp.send('Input.imeSetComposition',{text,selectionStart:text.length,selectionEnd:text.length});
+        await compose('zhong');
+        assert.deepEqual(await measure('前 后zhong'),initial);
+        await cdp.send('Input.insertText',{text:'中'});
+        assert.deepEqual(await measure('前 后中'),initial);
+        await compose('wen');
+        await compose('');
+        assert.deepEqual(await measure('前 后中'),initial);
+        await cdp.detach();
+      }
+      await page.close();
+    }
     for(const setting of ['','\\xeCJKsetup{CJKspace={false}}','\\xeCJKsetup{CJKspace=true}',
         '\\newcommand{\\unused}{\\xeCJKsetup{CJKspace=true}}','\\ziju{0.2}','\\ziju{-0.1}']){
       const page=await browser.newPage({viewport:{width:1440,height:1000},locale:'en-US'});
