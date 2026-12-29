@@ -1,4 +1,5 @@
 import {isCjk,isFullWidthPunctuation} from '../src/typesetting/cjk-characters.mjs';
+import {fontGroup,packageText,resetStyle,runStyles} from './package-text.mjs';
 import {declarations} from './declarations.mjs';
 import {groupEnd,inlineListingAt,literalArgumentEnd,literalEnvironmentClose,skipTrivia} from '../latex/source-structure.mjs';
 import {mathSpan} from '../latex/math-delimiters.mjs';
@@ -66,6 +67,11 @@ function command(s,from,end,name,profile){
     const option=['item','\\','tabularnewline'].includes(name)?argument(s,end,'['):null;
     return {type:'command',name,from,to:option?option.to+1:end,option};
   }
+  const label=profile?.labels?.get(name);
+  if(label){
+    const token=packageText(s,from,label);
+    if(token)return token;
+  }
   const optionAt=s[end]==='*'?end+1:end;
   const options=argument(s,optionAt,'[');
   const at=options?options.to+1:optionAt;
@@ -108,8 +114,13 @@ function command(s,from,end,name,profile){
         if(label&&namedColors.has(color))
           return {type:'mark',mark:(name==='textcolor'?'color:':'background:')+color,from,to:label.to+1,bodyFrom:label.from,bodyTo:label.to};
       }
-      const style=profile?.styles.get(name)??name;
-      if(marks.has(style))return {type:'mark',mark:marks.get(style),...range};
+      const alias=profile?.styles.get(name);
+      const style=alias??name;
+      const wrapper=profile?.labels?.get(style);
+      if(alias&&wrapper)return {type:'mark',mark:'package',styles:wrapper.style?[wrapper.style]:[],...range};
+      const styles=resetStyle(style);
+      if(styles&&(alias||!profile?.shadowed?.has(name)))return {type:'mark',mark:'font',styles,...range};
+      if(marks.has(style)&&(alias||!profile?.shadowed?.has(name)))return {type:'mark',mark:marks.get(style),...range};
       if(name==='ensuremath')return {type:'math',display:false,...range};
     }
   }
@@ -165,9 +176,7 @@ function scan(s,start=0,end=s.length,profile){
     else if(value==='{'){
       const close=groupEnd(s,from);
       token=close<0?raw(from,end):{type:'group',from,to:close};
-      const size=close>0&&/^\{\\fontsize\{(\d+(?:\.\d+)?)pt\}\{\d+(?:\.\d+)?pt\}\\selectfont /.exec(s.slice(from,close));
-      if(size&&+size[1]>=5&&+size[1]<=100)token={type:'mark',mark:'size:'+size[1],
-        from,to:close,bodyFrom:from+size[0].length,bodyTo:close-1};
+      if(close>0)token=fontGroup(s,from,close,profile)??token;
     }else if(value[0]==='$'||cmd==='('||cmd==='['){
       const span=mathSpan(s,from,value);
       token=span?{type:'math',display:value==='$$'||cmd==='[',from,to:span.end,
@@ -206,7 +215,7 @@ export function joinsCjk(left,end,right,start){
 }
 
 function inline(s,tokens,scopes=[]){
-  const runs=[],styles=scopes.map(scope=>scope.mark);
+  const runs=[],styles=runStyles(scopes);
   for(const token of tokens){
     const {from,to,type}=token;
     if(type==='comment')continue;

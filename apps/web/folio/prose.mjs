@@ -55,13 +55,13 @@ export function clearStyle(m,family='all'){
   // A visual selection often starts just inside several nested commands.
   // Lift complete wrappers before deciding which ones require splitting.
   for(const scope of [...all].reverse()){
-    if(!matching(scope.mark)||scope.link)continue;
+    if(!matching(scope.mark)||scope.link||scope.internalLink)continue;
     if(a===scope.bodyFrom&&b>=scope.bodyTo)a=scope.from;
     if(b===scope.bodyTo&&a<=scope.bodyFrom)b=scope.to;
   }
   for(const scope of all){
     const {from,to,bodyFrom,bodyTo,mark}=scope;
-    if(scope.link||!matching(mark)||a>=bodyTo||b<=bodyFrom)continue;
+    if(scope.link||scope.internalLink||!matching(mark)||a>=bodyTo||b<=bodyFrom)continue;
     const open=s.slice(from,bodyFrom);
     if(open.includes('%'))return;
     if(a<=bodyFrom&&b>=bodyTo){

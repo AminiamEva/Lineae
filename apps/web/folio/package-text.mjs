@@ -1,0 +1,99 @@
+import {declarationStep} from '../latex/inline.mjs';
+import {skipTrivia} from '../latex/source-structure.mjs';
+import {packageCommands} from '../latex/package-commands.mjs';
+import {extensionArguments} from '../latex/package-extension.mjs';
+import {commandArguments} from '../latex/command-signature.mjs';
+import {namedFontSizes} from '../latex/typeset-layout.mjs';
+
+// Only wrappers whose final mandatory argument prints once, in source order.
+// Keep the opening (including options and comments) for splitting and history.
+const wrappers={
+  ulem:{uline:'underline',uuline:'underline',uwave:'underline',dotuline:'underline',dashuline:'underline',xout:'strike'},
+  soul:{ul:'underline',st:'strike',so:null,hl:'background:yellow'},
+  hyperref:{hyperlink:'underline'},
+  relsize:{textlarger:null,textsmaller:null,textscale:null},
+  letterspace:{textls:null},
+  graphicx:{scalebox:null},
+};
+export function textProfile(parsed,preamble){
+  const {argumentPackages,packages,commands,aliases}=parsed;
+  const shadowed=new Set([...commands.keys(),...aliases.keys()]);
+  const loaded=argumentPackages.filter(p=>Object.hasOwn(wrappers,p.name));
+  const labels=new Map();
+  if(loaded.length){
+    const registered=packageCommands(loaded,preamble);
+    const extras=extensionArguments(loaded,'command',packages,preamble,parsed.documentClasses);
+    for(const {name:pkg} of loaded){
+      for(const [name,style] of Object.entries(wrappers[pkg])){
+        const cmd=registered.get(name)??extras.get(name);
+        if(cmd?.package===pkg&&!shadowed.has(name))labels.set(name,{cmd,style});
+      }
+    }
+  }
+  return {shadowed,labels,sizes:namedFontSizes(preamble)};
+}
+
+export function packageText(s,from,label){
+  const call=commandArguments(s.slice(from),label.cmd,{requireEnd:false});
+  if(!call)return;
+  const body=call.slots.at(-1);
+  if(body.kind!=='m'||body.unbraced||body.from===body.to)return;
+  return {type:'mark',mark:'package',internalLink:label.cmd.name==='hyperlink',styles:label.style?[label.style]:[],from,to:from+call.end,
+    bodyFrom:from+body.from,bodyTo:from+body.to};
+}
+
+const resets={textup:['upright'],textmd:['medium'],textnormal:['normal']};
+export function resetStyle(name){
+  return Object.hasOwn(resets,name)?resets[name]:null;
+}
+
+// A sequence of declarations has only one closing brace. Keep one scope
+// for the operation layer even when several style properties are active.
+const fragmentSizes=namedFontSizes('');
+export function fontGroup(s,from,to,profile){
+  let at=skipTrivia(s,from+1);
+  if(s[at]!=='\\')return;
+  const styles=[];
+  while(at<to-1&&s[at]==='\\'){
+    const head=/^\\([a-zA-Z@]+)/.exec(s.slice(at,to-1));
+    if(!head||profile?.shadowed?.has(head[1]))break;
+    if(head[1]==='normalfont'){
+      styles.push('normal');
+      at=skipTrivia(s,at+head[0].length);
+      continue;
+    }
+    const step=head[1]==='scshape'?{caps:true,end:head[0].length}:declarationStep(s.slice(at,to-1));
+    if(!step||step.selectfont||step.baseline!==undefined)break;
+    if(step.size){
+      const size=step.size.pt??(profile?.sizes??fragmentSizes)[step.size.name];
+      if(!(size>=5&&size<=100))return;
+      styles.push('size:'+size);
+    }else if(step.caps)styles.push('smallcaps');
+    else if(step.family)styles.push(({rm:'roman',sf:'sans',tt:'mono'})[step.family]);
+    else if(step.em)styles.push('emphasis');
+    else if(step.bold!==undefined)styles.push(step.bold?'bold':'medium');
+    else styles.push(step.italic?'italic':'upright');
+    at=skipTrivia(s,at+step.end);
+  }
+  if(!styles.length||at>=to-1||/[a-zA-Z@]/.test(s[at-1])||/\r?\n[ \t]*\r?\n/.test(s.slice(from,at)))return;
+  const mark=styles.length===1?styles[0]:'font';
+  return {type:'mark',mark,styles,from,to,bodyFrom:at,bodyTo:to-1};
+}
+
+export function runStyles(scopes){
+  if(!scopes.some(scope=>scope.styles))return scopes.map(scope=>scope.mark);
+  const style=[];
+  const remove=pattern=>{
+    for(let i=style.length-1;i>=0;i--)if(pattern.test(style[i]))style.splice(i,1);
+  };
+  for(const scope of scopes)for(const key of scope.styles??[scope.mark]){
+    if(key==='normal'){remove(/^(bold|italic|smallcaps|roman|sans|mono)$/);continue;}
+    if(key==='medium'){remove(/^bold$/);continue;}
+    if(key==='upright'){remove(/^(italic|smallcaps)$/);continue;}
+    if(key==='emphasis'&&style.includes('italic')){remove(/^italic$/);continue;}
+    if(['roman','sans','mono'].includes(key))remove(/^(roman|sans|mono)$/);
+    if(key.startsWith('size:'))remove(/^size:/);
+    style.push(key==='emphasis'?'italic':key);
+  }
+  return style;
+}
