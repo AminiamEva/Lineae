@@ -27,8 +27,8 @@ export function paragraphInset(source,doc,index,metrics){
   if(previous?.type==='heading'&&!metrics.first&&!/\\indent\b/.test(prefix))return 0;
   return metrics.indent;
 }
-// All positions are UTF-16 offsets in the original file. Only local shape
-// data are cached. Ownership and page coordinates are assigned on each pass.
+// All positions are UTF-16 offsets in the original file. A placed line can
+// be shared only with the same immutable source owner and page geometry.
 export const W=800, H=1100, GAP=24, PITCH=H+GAP;
 const segmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
 // Classify punctuation once at each candidate boundary. Break a long Latin
@@ -133,12 +133,14 @@ class Line{
     this.from=this.origin+(row.cells[0]?.from??row.emptyAt??0);
     this.to=this.origin+(row.cells.at(-1)?.to??row.emptyAt??0);
   }
+  bind(c){
+    const cell={...c,from:c.from+this.origin,to:c.to+this.origin,x:this.x+c.x,y:this.base-c.ascent};
+    if(c.kind)cell.atom=this.part.runs?.[c.runIndex]??this.part;
+    return cell;
+  }
   get cells(){
-    return this.absolute??=this.row.cells.map(c=>{
-      const cell={...c,from:c.from+this.origin,to:c.to+this.origin,x:this.x+c.x,y:this.base-c.ascent};
-      if(c.kind)cell.atom=this.part.runs?.[c.runIndex]??this.part;
-      return cell;
-    });
+    let i=0;
+    return this.absolute??=this.row.cells.map(c=>c.kind?this.atoms[i++]:this.bind(c));
   }
   get stops(){
     if(this.positions)return this.positions;
@@ -175,6 +177,11 @@ export class Compositor{
     const sizes=this.sizes,fontSize=sizes.normalsize*pxPerPt;
     const scale=nativeMeasure?.scale??1;
     const profile=paragraphMetrics(source,doc);
+    // A previous draft is valid for one pass only. Native probes have their
+    // own scale, measure and indents and cannot lend placements to a draft.
+    const draft=nativeMeasure?null:{profile,cjk:metrics.cjkStyle,paragraphs:[]};
+    const prior=draft&&this.draft?.profile===profile&&this.draft.cjk===draft.cjk?
+      this.draft.paragraphs:null;
     const mathClass=sizes.normalsize===10.95?11:sizes.normalsize;
     function atom(node,available,origin,runIndex,size=fontSize){
       let dim;
@@ -200,7 +207,7 @@ export class Compositor{
       }
       return {...dim,text:'',kind:node.type,runIndex,from:node.from-origin,to:node.to-origin,kern:0};
     }
-    const compose=(part,w,name='normalsize',bold=false,indent=0)=>{
+    const compose=(part,w,name='normalsize',bold=false,indent=0,record)=>{
       const size=sizes[name]*pxPerPt*scale,leading=sizes.baselines[name]*pxPerPt*scale;
       // Measure live fields every pass, including cache hits. Only their
       // dimensions, relative ranges and indices can affect cached geometry.
@@ -297,11 +304,18 @@ export class Compositor{
           height:leading,emptyAt:items.at(-1).to});
       }
       cache.set(key,shapedPart);
+      if(record){record.key=key;record.rows=shapedPart;}
       return shapedPart.map(row=>new Line(part,row));
     };
     function place(line,block,x,rowY,areaWidth){
       Object.assign(line,{block,x,y:rowY,base:rowY+line.ascent,areaWidth});
-      if(line.row.hasObject)for(const cell of line.cells)if(cell.atom)objects.push(cell);
+      // Binding live fields must not allocate the surrounding text cells on
+      // every off-screen row. Painting and hit-testing share the same atoms.
+      if(line.row.hasObject){
+        const atoms=line.row.atoms??=line.row.cells.filter(c=>c.kind);
+        line.atoms=atoms.map(c=>line.bind(c));
+        for(const cell of line.atoms)objects.push(cell);
+      }
       lines.push(line);
     }
     for(const [index,block] of doc.blocks.entries()){
@@ -364,7 +378,25 @@ export class Compositor{
           const measure=width-inset-(block.wrapper==='quote'?inset:0);
           const firstIndent=nativeMeasure?.indents?.get(block)??paragraphInset(source,doc,index,profile)*scale;
           const indent=firstIndent<measure?firstIndent:0;
-          const group=compose(part,measure,size,block.type==='heading',indent);
+          // Plain text has no independently changing field or asset. Its
+          // exact body and indent suffice while the preamble is unchanged.
+          let group,record;
+          if(draft&&block.type==='paragraph'&&!block.wrapper&&!block.caption&&
+            part.runs.every(r=>r.type==='text'&&!r.marks?.length)){
+            const old=prior?.[index],text=source.slice(part.bodyFrom,part.bodyTo);
+            if(old?.indent===indent&&old.text===text){
+              cache.set(old.key,old.rows);reused++;
+              if(old.part===part&&old.startPage===page&&old.y===y){
+                draft.paragraphs[index]=old;
+                for(const line of old.group)lines.push(line);
+                page=old.page;y=old.bottom;
+                continue;
+              }
+              group=old.rows.map(row=>new Line(part,row));
+            }
+            record=draft.paragraphs[index]={text,indent,part,y,startPage:page,key:old?.key,rows:old?.rows};
+          }
+          group??=compose(part,measure,size,block.type==='heading',indent,record);
           if(block.type==='heading')fit(group[0].height+fontSize*2);
           for(const [j,line] of group.entries()){
             fit(line.height);
@@ -374,6 +406,7 @@ export class Compositor{
             y+=line.height;
           }
           if(isList)y+=3;
+          if(record){record.group=group;record.bottom=y;record.page=page;}
         }
       }else{
         const object=atom(block,width,block.from,0),height=object.height+4;
@@ -406,6 +439,7 @@ export class Compositor{
       y+=block.type==='heading'?10:nativeMeasure&&block.type==='paragraph'?0:15;
     }
     this.cache=cache;
+    this.draft=draft;
     return {lines,objects,frames,areas,rules,pages:page+1,shaped,reused,left,width,top,fontSize};
   }
 }
@@ -435,6 +469,7 @@ export function nativeHit(layout,x,y){
   const found=hit(layout,x,y);
   if(!layout.views||!found)return found;
   const {line}=found,view=layout.views[line.page-1];
+  if(line.block.prose&&x<line.x)return null;
   if(!view||x<view.left||x>view.left+view.width||
     y<line.y-3||y>line.y+line.height+3||x<line.x-12)return null;
   if(x<=line.x+line.width+12)return found;

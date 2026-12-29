@@ -90,6 +90,33 @@ test('changing only one paragraph reshapes one paragraph, changing leading inval
   assert.ok(spaced.lines[0].height>doc.lines[0].height);
 });
 
+test('draft reuses settled text lines only while their page, style and source owner are unchanged',()=>{
+  const source=['First',...Array.from({length:72},(_,i)=>'Paragraph '+i+' 中英混排'),
+    'a $x$ b','tail'].join('\n\n');
+  const m=new Manuscript(source),fonts={...metrics,cjkStyle:'song'},engine=new Compositor(fonts);
+  const before=layout(m,engine);
+  const geometry=doc=>doc.lines.map(l=>[l.x,l.y,l.from,l.to,l.stops,l.cells.map(c=>[c.text,c.x,c.y,c.atom?.from])]);
+  const original=geometry(before);
+  const index=60;
+  m.apply([{from:m.doc.blocks[index].from+3,insert:'字'}]);
+  const next=layout(m,engine);
+  assert.ok(next.pages>1);
+  assert.equal(next.lines[index-1],before.lines[index-1]);
+  assert.equal(next.lines[index+1].part,m.doc.blocks[index+1]);
+  const mixed=next.lines.at(-2);
+  assert.equal(mixed.absolute,undefined);
+  assert.equal(mixed.cells.find(c=>c.atom),next.objects[0]);
+  assert.deepEqual(geometry(next),geometry(layout(m)));
+  assert.deepEqual(geometry(before),original);
+  fonts.cjkStyle='kai';
+  const changed=layout(m,engine);
+  assert.notEqual(changed.lines[1].row,next.lines[1].row);
+  m.apply([{from:1,insert:'宽'.repeat(900)}]);
+  const displaced=layout(m,engine);
+  assert.deepEqual(geometry(displaced),geometry(layout(m)));
+  assert.equal(displaced.objects[0].atom,m.doc.blocks.at(-2).runs.find(r=>r.type==='math'));
+});
+
 test('a changed text macro invalidates cached style, preserving command and argument ranges',()=>{
   const pre='\\documentclass{article}\n\\usepackage{bm}\n\\newcommand{\\strong}[1]{\\textbf{#1}}\n'+
     '\\newcommand{\\norm}[1]{\\left\\lVert #1 \\right\\rVert}\n\\begin{document}\n';
