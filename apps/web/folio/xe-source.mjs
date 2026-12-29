@@ -50,7 +50,10 @@ export function xeRanges(source,doc){
         else if(run.from>=start)break;
       }
       if(start>=part.bodyTo&&part.runs.length)continue;
-      annotate(block,part,start,part.emptyTo??part.bodyTo,block.type!=='table');
+      // A special in vertical mode changes the first baseline of p/X cells.
+      // Start their text paragraph before measuring its first position.
+      annotate(block,part,start,part.emptyTo??part.bodyTo,
+        block.type!=='table'||!block.fixedGrid&&part.paragraphColumn===true);
     }
     const c=block.caption;
     if(c?.runs)annotate(block,c,c.bodyFrom,c.bodyTo,false);

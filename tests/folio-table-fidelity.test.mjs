@@ -1,3 +1,4 @@
+import {xeProbe} from '../apps/web/folio/xe-source.mjs';
 import {pasteCells} from '../apps/web/folio/table-paste.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -203,5 +204,23 @@ test('removing a compact rule before a literal star keeps that star visible',()=
     apply(m,action==='none'?tableBorders(m,'none'):tableAction(m,'hline'));
     assert.equal(m.source,grid('A\\\\{*}B','l'));
     assert.equal(m.doc.blocks[0].rows[1][0].runs.map(r=>r.text).join(''),'*B');
+  }
+});
+
+test('only one star belongs to a row ending even if the command scanner already consumed it',()=>{
+  for(const end of ['\\\\**','\\\\* *','\\\\ * *','\\tabularnewline**']){
+    const m=setup(grid('A'+end+'B','l'),1);
+    assert.equal(m.doc.blocks[0].rows[1][0].runs.map(r=>r.text).join(''),'*B');
+  }
+});
+
+test('Xe starts horizontal mode before observing paragraph columns, without touching natural columns',()=>{
+  const body='\\begin{tabularx}{.7\\linewidth}{l>{\\raggedright\\arraybackslash}X}A&B\\\\C&D\\end{tabularx}';
+  const source='\\documentclass{article}\n\\usepackage{tabularx}\n\\begin{document}'+body+'\\end{document}';
+  for(const spec of ['X','p{3cm}']){
+    const probe=xeProbe(source.replace('}X}', '}'+spec+'}'));
+    assert.equal((probe.match(/\\leavevmode\\special\{pdf:content \/Lnx\d+A/g)??[]).length,2);
+    assert.ok(probe.includes('&\\leavevmode\\special{pdf:content /Lnx1A'));
+    assert.ok(probe.includes('&\\leavevmode\\special{pdf:content /Lnx3A'));
   }
 });

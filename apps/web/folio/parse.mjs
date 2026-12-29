@@ -497,7 +497,7 @@ function table(s,env){
     if(token.type==='command'&&!token.option){
       const rule=['toprule','midrule','bottomrule'].includes(token.name);
       const rowEnd=token.name==='\\'||token.name==='tabularnewline';
-      const star=rowEnd?skipTrivia(s,token.to):-1;
+      const star=rowEnd&&s[token.to-1]!=='*'?skipTrivia(s,token.to):-1;
       if(rule||s[star]==='*'){
         const end=rule?token.to:star+1;
         const option=argument(s,end,'[');
@@ -518,7 +518,7 @@ function table(s,env){
   if(spec?.type!=='group')return;
   const columnFrom=spec.from+1,columnTo=spec.to-1;
   const columns=s.slice(columnFrom,columnTo);
-  const align=[],columnRanges=[];
+  const align=[],columnRanges=[],paragraphColumns=[];
   for(let i=columnFrom;i<columnTo;){
     if(/[|\s]/.test(s[i])){i++;continue;}
     // Empty intercolumn material removes padding, without adding any ink.
@@ -545,6 +545,7 @@ function table(s,env){
       i=width.to+1;
     }else if(!'lcrX'.includes(name))return;
     align.push('lcr'.includes(name)?name:alignment??'l');
+    paragraphColumns.push(name==='p'||name==='X');
     columnRanges.push({from,to:i});
   }
   if(!align.length)return;
@@ -578,6 +579,7 @@ function table(s,env){
     const cell={from:cellFrom,to,...(spanCell(s,content,env.profile)??stackCell(s,content,env.profile)??content)};
     // The preceding control word is outside the cell's editable runs.
     if(cellFrom===wordEnd)cell.afterControl=true;
+    if(paragraphColumns[cells.length]&&cell.runs.length)cell.paragraphColumn=true;
     cells.push(cell);
     if(!amp){
       if(cells.reduce((n,c)=>n+(c.columns??1),0)!==align.length)return;
