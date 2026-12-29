@@ -1886,6 +1886,10 @@ Then hold all native replies during a plain paragraph wrap. Temporary
 text can follow the bound keyboard caret but must expose no mouse targets.
 After release the latest source must converge without duplicated input.
 Run `node tests/folio-native-wrap-input.mjs` with the patched runtime.
+For mixed prose, hold every reply across the deadline. A verified keyboard
+caret must still accept plain input and backspace without exposing macro
+source, overwriting adjacent objects or leaving a duplicate excerpt when
+the latest revision arrives. Run `node tests/folio-native-mixed-wrap.mjs`.
 
 See the real-process checks and their scope in [Folio](FOLIO.md).
 

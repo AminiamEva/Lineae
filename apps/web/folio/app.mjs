@@ -189,18 +189,23 @@ function scheduleStrip(){
   if(!layout.held||layout.prefix||!m.change?.paperText){
     clearTimeout(stripTimer);stripTimer=null;return;
   }
-  if(stripTimer)return;
+  if(stripTimer||layout.showContext)return;
   // Continuous typing must not postpone the first visible update forever.
   stripTimer=setTimeout(()=>{
     stripTimer=null;
     if(!native||native.error||composing||math||composition||cancelResize||
        !layout.held||layout.revision!==m.revision)return;
+    if(layout.context&&layout.typing&&layout.preview?.revision!==layout.revision){
+      layout={...layout,showContext:true};
+      paint();
+      return;
+    }
     const preview=isolatedText(layout,m,editingBlock);
     if(preview){
       layout=withPreview(layout,preview);
       paint();
     }
-  },layout.preview?.keyboardOnly?32:160);
+  },layout.context?48:layout.preview?.keyboardOnly?32:160);
 }
 function disconnect(){
   clearTimeout(stripTimer);stripTimer=null;
@@ -869,7 +874,7 @@ function erase(back,byWord=false){
   if(a===b){
     // A provisional row may omit math or another unverified span.
     // Backspace must not skip it and erase text on its far side.
-    if(layout.held&&(layout.prefix||layout.liveLines)){
+    if(layout.held&&(layout.prefix||layout.liveLines||layout.context)){
       const part=inside(m.doc,a).part;
       if(!layout.lines.some(l=>l.part===part&&l.cells.some(c=>(back?c.to:c.from)===a&&!c.atom)))return;
     }

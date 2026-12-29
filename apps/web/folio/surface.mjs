@@ -18,6 +18,11 @@ export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
   overlays.id='interactions';
   overlays.setAttribute('aria-hidden','true');
   sheets.after(overlays);
+  const draft=document.createElement('div');
+  draft.className='typing-context';
+  draft.setAttribute('aria-hidden','true');
+  draft.hidden=true;
+  stack.append(draft);
   let scale=1,last,zoom=0;
   function size(pages){
     scale=zoom||Math.min(1.1,Math.max(.45,(paper.clientWidth-44)/W));
@@ -264,6 +269,7 @@ export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
     const [a,b]=bounds(selection);
     formulas.startPlacement();
     const at=previewStop(layout,selection.head,affinity)??locate(layout,selection.head,affinity);
+    draft.hidden=true;
     const line=at?.line;
     if(!line){
       cursor.hidden=true;$('grip').style.display=$('handle').style.display='none';
@@ -279,6 +285,21 @@ export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
     box(input,at.x,line.base-h*.76,1,h);
     if(input.scrollTop)input.scrollTop=0;
     const onPaper=document.activeElement===input;
+    if(onPaper&&layout.showContext&&layout.context&&layout.typing===line&&
+       selection.head===line.stops[0].pos&&a===b&&!active&&page){
+      // A short read-only echo above the original baseline leaves the
+      // raster intact, including adjacent formulas and downstream tables.
+      const {before,after}=layout.context;
+      const left=document.createElement('span'),right=document.createElement('span');
+      left.textContent=before;right.textContent=after;
+      draft.replaceChildren(left,right);
+      draft.hidden=false;
+      draft.style.fontSize=em+'px';
+      const width=Math.min(page.width-16,em*25);
+      draft.style.maxWidth=width+'px';
+      draft.style.left=Math.max(page.left+8,Math.min(at.x-em*10,page.left+page.width-width-8))+'px';
+      draft.style.top=(line.y-page.top>em*2.6?line.y-em*2.4:line.base+em*.6)+'px';
+    }
     const inSource=document.activeElement?.classList.contains('cm-content');
     cursor.hidden=!!layout.views&&(selection.head<line.from||selection.head>line.to)||a!==b||!onPaper&&!inSource||!!active;
     cursor.classList.toggle('linked',inSource);

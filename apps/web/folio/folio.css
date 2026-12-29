@@ -205,3 +205,10 @@ body.desktop.embedded #message{bottom:12px}
 
 .rendering-sheet{position:absolute;z-index:10;display:grid;place-items:center;background:rgba(248,249,250,.55);cursor:progress;color:#28332f;font:500 16px system-ui;user-select:none}
 .rendering-sheet.has-preview{align-items:end;padding-bottom:12px;box-sizing:border-box;overflow:hidden}
+
+.typing-context:not([hidden]){position:absolute;display:flex;z-index:12;pointer-events:none;user-select:none;
+  background:var(--paper);color:#202222;border:1px solid var(--focus);border-radius:5px;padding:.24em .5em;
+  box-sizing:border-box;line-height:1.35;white-space:pre;box-shadow:0 2px 6px #0002}
+.typing-context span:first-child{border-right:2px solid var(--focus);overflow:hidden;display:flex;justify-content:flex-end}
+.typing-context span+span{flex:none;color:var(--muted)}
+#stack:has(#input.preedit) .typing-context{visibility:hidden}

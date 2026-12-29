@@ -44,6 +44,47 @@ function continuesText(previous,model,part,prior){
   return point!=null&&from<=point&&point<=to;
 }
 
+// A verified insertion point can survive a missed shipout even when
+// there is no safe rectangle to redraw (math, multiple sheets, floats).
+// Keep only nearby parsed text. Never expose raw commands as draft ink.
+function typingContext(base,model,anchor,part,continuation,previous){
+  const {change,selection}=model;
+  if(!change?.paperText||change.edits.length!==1||!anchor||
+     selection.anchor!==selection.head||part?.type!=='paragraph')return;
+  const {from,to,insert}=change.edits[0],head=selection.head;
+  if(/[\r\n]/.test(insert))return;
+  if(!continuation){
+    const old=anchor.line.block;
+    if(change.before!==base.source||old?.type!=='paragraph'||old.from!==part.from||
+       anchor.pos!==from||base.doc.blocks.length!==model.doc.blocks.length||
+       !anchor.line.cells.some(c=>!c.atom&&c.from<=from&&from<=c.to)||
+       !old.runs.some(r=>r.type==='text'&&!r.atomic&&r.from<=from&&to<=r.to))return;
+    const next=base.doc.blocks[base.doc.blocks.indexOf(old)+1];
+    const complex=next?.type==='image'||next?.type==='table'||old.runs.some(r=>r.type!=='text'||r.atomic||r.marks?.length)||
+      base.lines.some(l=>l.block===old&&l.page!==anchor.line.page);
+    if(!complex)return;
+  }else if(!previous.context&&!previous.liveLines)return;
+  const run=part.runs.find(r=>r.type==='text'&&!r.atomic&&r.from<=head&&head<=r.to);
+  if(!run)return;
+  const at=run.offsets?run.offsets.indexOf(head):head-run.from;
+  if(at<0||at>run.text.length)return;
+  const index=part.runs.indexOf(run);
+  let left=run.text.slice(Math.max(0,at-48),at),right=run.text.slice(at,at+20);
+  for(let i=index-1;i>=0&&left.length<44;i--){
+    const r=part.runs[i];
+    if(r.type!=='text')break;
+    left=r.text.slice(-48)+left;
+  }
+  for(let i=index+1;i<part.runs.length&&right.length<18;i++){
+    const r=part.runs[i];
+    if(r.type!=='text')break;
+    right+=r.text.slice(0,20);
+  }
+  const before=Array.from(left).slice(-22).join('');
+  const after=Array.from(right).slice(0,9).join('');
+  if(before||after)return {before,after};
+}
+
 // Hold the last accepted page while retaining a live source selection.
 // The pending revision must never qualify as a published TeX revision.
 export function pendingInk(base,model,previous){
@@ -84,8 +125,9 @@ export function pendingInk(base,model,previous){
   // Keep the last native preview visible between keystrokes, without
   // reusing any paragraph addresses from that revision.
   const preview=prior||keep?previous.preview:null;
-  const typing=extending?lines[0]:null;
-  return {source,doc,revision,phase:'pending',typing,held:base,anchor,firstPending,preview,patch:base.patch,
+  const context=typingContext(base,model,anchor,part,extending,previous);
+  const typing=extending||context?lines[0]:null;
+  return {source,doc,revision,phase:'pending',typing,context,showContext:!!context&&extending&&previous.showContext,held:base,anchor,firstPending,preview,patch:base.patch,
     views:base.views,band:base.band,pages:base.pages,width:base.width,fontSize:base.fontSize,
     left:base.left,top:base.top,lines,frames:[],areas:[],rules:[],
     // Only retained for observing which images are on the frozen page.
@@ -146,7 +188,7 @@ export function withPreview(layout,preview){
   const liveLines=preview?.editable&&preview.revision===layout.revision&&
     preview.page>=layout.firstPending&&preview.lines.every(l=>l.page===preview.page)
     ?textRows(preview.lines):null;
-  const next={...layout,preview,liveLines:liveLines?.length?liveLines:null};
+  const next={...layout,preview,showContext:layout.showContext&&preview?.revision!==layout.revision,liveLines:liveLines?.length?liveLines:null};
   if(preview?.keyboardOnly&&preview.revision===layout.revision)
     next.typing=layout.lines.find(line=>line.part===preview.lines[0].part);
   if(layout.lockedFrom){
