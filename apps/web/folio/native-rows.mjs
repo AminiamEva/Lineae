@@ -234,7 +234,7 @@ function picture(block,record){
 // Ordinary tabular rows share a strut. Recover its advance from the box
 // minus the actual horizontal rules. Require a second measurement (an
 // interior rule or another printed row) before filling any missing baseline.
-function blankRowBases(source,block,rows,line,dy){
+function blankRowBases(source,block,rows,line,dy,vertical){
   if(block.rowRanges.some(r=>r.to>r.bodyTo&&source[r.to-1]===']'))return false;
   const rules=[];
   const left=line.items[0][2],right=line.items.at(-1)[2];
@@ -279,6 +279,10 @@ function blankRowBases(source,block,rows,line,dy){
       y+=rule[4];
     }
     if(i===rows.length)break;
+    if(vertical){
+      if(vertical[i][2]!==y||vertical[i][4]!==step)return false;
+      verified=true;
+    }
     tops.push(px(y+dy));
     if(rows[i].base!=null){
       const offset=rows[i].base-tops[i];
@@ -301,79 +305,99 @@ function blankRowBases(source,block,rows,line,dy){
 // In a fully ruled grid each row ships the same n+1 vertical rectangles.
 // Accept only complete, repeated edges, including both outside borders.
 // The remaining horizontal rules still verify the blank-row stride.
-function gridRules(line,n,count){
+function gridRules(line,slots,count){
   const left=line.items[0][2],right=line.items.at(-1)[2];
   const vertical=line.items.filter(item=>item[0]==='r'&&item[3]<item[4]);
-  if(vertical.length!==(n+1)*count)return;
-  const edges=vertical.slice(0,n+1);
-  if(edges[0][1]!==left||edges[n][1]+edges[n][3]!==right)return;
+  const n=slots.filter(s=>s==='|').length;
+  if(!n||vertical.length!==n*count)return;
+  let next=0;
+  const edges=slots.map(s=>s==='|'?vertical[next++]:null);
+  if(edges[0]&&edges[0][1]!==left)return;
+  const last=edges.at(-1);
+  if(last&&last[1]+last[3]!==right)return;
   for(const [i,rule] of vertical.entries()){
-    const j=i%(n+1),first=vertical[i-j];
-    if(!(rule[3]>0)||rule[1]!==edges[j][1]||rule[3]!==edges[j][3]||
+    const j=i%n,first=vertical[i-j];
+    if(!(rule[3]>0)||rule[1]!==vertical[j][1]||rule[3]!==vertical[j][3]||
         rule[2]!==first[2]||rule[4]!==first[4])return;
     const prev=vertical[i-1];
     if(j&&prev[1]+prev[3]>=rule[1])return;
     if(!j&&i&&prev[2]+prev[4]>rule[2])return;
   }
-  return {edges,vertical};
+  return {edges,rows:vertical.filter((_,i)=>i%n===0)};
 }
 
-// Simple tabular columns have two equal tabcolsep margins around their
-// widest entry. Recover them from the measured outer math box, then check
-// every printed entry against its column before exposing blank hit targets.
 function fillBlankCells(source,block,rows,page,line,dx,dy){
   const n=block.align.length;
-  if(rows.every(r=>r.cells.length===n))return;
+  if(block.fixedGrid||rows.every(r=>r.cells.length===n))return;
   const start=line.items[0],end=line.items.at(-1);
   if(start?.[0]!=='m'||start[1]!=='on'||end?.[0]!=='m'||end[1]!=='off')return;
-  const spec=block.columns.replace(/\s/g,'');
-  const grid=/^\|(?:[lcr]\|)+$/.test(spec)?gridRules(line,n,rows.length):null;
+  // The parser has already checked nonprinting modifiers. Keep the actual
+  // intercolumn material separate from the alignment of the base column.
+  const ranges=block.columnRanges;
+  const names=ranges.map(c=>source[c.to-1]).join('');
+  if(!/^[lcrX]+$/.test(names))return;
+  const flex=names.indexOf('X');
+  if(block.stretch!==(flex>=0)||names.lastIndexOf('X')!==flex)return;
+  const slots=Array.from({length:n+1},(_,j)=>
+    source.slice(ranges[j-1]?.to??block.columnFrom,ranges[j]?.from??block.columnTo).trim());
+  if(slots.some(s=>s!==''&&s!=='|'&&s!=='@{}'))return;
+  const grid=gridRules(line,slots,rows.length);
+  if(!grid&&slots.includes('|'))return;
   const edges=grid?.edges;
-  // For a single leading X, both margins are independently measurable.
-  // Never infer a flexible width from content length alone.
-  const flexible=block.stretch&&/^(?:>\{\\raggedright\\arraybackslash\})?X[lcr]+$/.test(spec);
-  if(block.stretch&&!flexible)return;
-  const trimmed=/^@\{\}[lcr]{2,}@\{\}$/.test(spec);
-  if(!edges&&!flexible&&!trimmed&&!/^[lcr]+$/.test(spec))return;
   if(rows.some(row=>!row.cells.length)){
     const horizontal=edges?{...line,items:line.items.filter(it=>it[0]!=='r'||it[3]>=it[4])}:line;
-    if(!blankRowBases(source,block,rows,horizontal,dy))return;
+    if(!blankRowBases(source,block,rows,horizontal,dy,grid?.rows))return;
   }
-  const widths=Array(n).fill(0);
+  const widths=Array(n).fill(0),anchors=[];
+  const fractions=block.align.map(a=>({l:0,c:.5,r:1})[a]);
   const matrix=rows.map(({cells},i)=>{
     const mapped=new Map(cells.map(c=>[c.part,c]));
     return block.rows[i].map((part,j)=>{
       const cell=mapped.get(part);
-      if(cell)widths[j]=Math.max(widths[j],cell.width);
+      if(cell&&cell.width>=widths[j]){
+        widths[j]=cell.width;
+        // TeX rounds glue in scaled points. Reuse the measured alignment
+        // edge instead of distributing a rounding remainder across cells.
+        anchors[j]=cell.x+cell.width*fractions[j];
+      }
       return cell;
     });
   });
-  const rules=edges?.reduce((total,it)=>total+it[3],0)??0;
+  const rules=edges?.reduce((total,it)=>total+(it?.[3]??0),0)??0;
   const available=px(end[2]-start[2]-rules)-widths.reduce((a,b)=>a+b,0);
-  let pad=available/(2*(trimmed?n-1:n));
-  if(flexible){
-    const first=matrix.find(row=>row[0])?.[0];
-    if(!first||!widths.slice(1).some(w=>w>0))return;
-    pad=first.x-px(start[2]+dx);
-    const extra=available-2*n*pad;
+  const pads=slots.reduce((sum,s,i)=>sum+(s==='@{}'?0:i===0||i===n?1:2),0);
+  if(!pads)return;
+  let pad=available/pads;
+  if(flex>=0){
+    // One flexible column is solvable only with independent padding
+    // evidence at an aligned outer edge and printed fixed-width content.
+    const first=matrix.find(row=>row[0])?.[0],last=matrix.find(row=>row[n-1])?.[n-1];
+    if(!widths.some((w,j)=>j!==flex&&w>0))return;
+    if(first&&block.align[0]==='l'&&slots[0]!=='@{}')
+      pad=first.x-px(start[2]+dx+(edges?.[0]?.[3]??0));
+    else if(last&&block.align[n-1]==='r'&&slots[n]!=='@{}')
+      pad=px(end[2]+dx-(edges?.[n]?.[3]??0))-last.x-last.width;
+    else return;
+    const extra=available-pads*pad;
     if(extra < -px(2))return;
-    widths[0]+=extra;
+    widths[flex]+=extra;
   }
   if(!(pad>0))return;
   for(const [i,cells] of matrix.entries()){
     if(grid){
-      const rule=grid.vertical[i*(n+1)],top=px(rule[2]+dy);
+      const rule=grid.rows[i],top=px(rule[2]+dy);
       if(!(rows[i].base>top&&rows[i].base<top+px(rule[4])))return;
     }
     let x=px(start[2]+dx);
     for(const [j,cell] of cells.entries()){
-      const leftPad=trimmed&&j===0?0:pad;
-      const width=widths[j]+leftPad+(trimmed&&j===n-1?0:pad);
-      if(edges){
+      const leftPad=slots[j]==='@{}'?0:pad;
+      const width=widths[j]+leftPad+(slots[j+1]==='@{}'?0:pad);
+      if(edges?.[j]){
+        if(Math.abs(x-px(edges[j][1]+dx))>px(2))return;
         x=px(edges[j][1]+edges[j][3]+dx);
-        if(Math.abs(x+width-px(edges[j+1][1]+dx))>px(2))return;
       }
-      const edge=x+leftPad+(widths[j]-(cell?.width??0))*({l:0,c:.5,r:1})[block.align[j]];
+      if(edges?.[j+1]&&Math.abs(x+width-px(edges[j+1][1]+dx))>px(2))return;
+      const edge=x+leftPad+(widths[j]-(cell?.width??0))*fractions[j];
       if(cell){
         if(Math.abs(cell.x-edge)>px(2))return;
       }else{
@@ -381,7 +405,7 @@ function fillBlankCells(source,block,rows,page,line,dx,dy){
         if(part.bodyFrom!==part.bodyTo)return;
         const blank=lineBox(block,part,page,x,0,width,0,rows[i].base);
         blank.from=blank.to=part.bodyFrom;
-        blank.stops.push({pos:part.bodyFrom,x:edge,estimated:true});
+        blank.stops.push({pos:part.bodyFrom,x:anchors[j]??edge,estimated:true});
         cells[j]=blank;
       }
       x+=width;
