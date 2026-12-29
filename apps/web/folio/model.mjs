@@ -1,4 +1,5 @@
 import {editParagraph,parse} from './parse.mjs';
+import {mapped} from './rebase.mjs';
 import {applySourceRanges} from '../src/editor/source-eol.mjs';
 import {ChangeSet,Text} from '@codemirror/state';
 
@@ -56,7 +57,7 @@ export class Manuscript{
     this.selection=caret(this.doc.blocks[0]?.prose?this.doc.from:fields(this.doc)[0]?.bodyFrom??this.doc.from);
     this.undo=[];this.redo=[];this.revision=0;
   }
-  apply(edits,next,group='',history=null){
+  apply(edits,next,group='',history=null,splitDisplay=null){
     if(!edits.length)return;
     const before=this.selection,source=this.source;
     const sorted=edits.map(e=>({to:e.from,insert:'',...e})).sort((a,b)=>a.from-b.from||a.to-b.to);
@@ -79,6 +80,25 @@ export class Manuscript{
     if(!history){
       const last=this.undo.at(-1),time=Date.now();
       const entry={edits:sorted,reverse,before,after:this.selection};
+      // A manually split display has ordinary gathered syntax on disk.
+      // Follow its whole range through edits and the existing history.
+      // Source edits inside it invalidate ownership, even for duplicates.
+      if(this.splitDisplays||splitDisplay){
+        entry.beforeSplits=this.splitDisplays;
+        if(splitDisplay||sorted[0].from<this.splitDisplays.at(-1).to){
+          const ranges=[];
+          for(const range of this.splitDisplays??[]){
+            const from=mapped(range.from,range.to,sorted);
+            if(from!==null)ranges.push(from===range.from?range:{from,to:from+(range.to-range.from)});
+          }
+          if(splitDisplay){
+            ranges.push(splitDisplay);
+            ranges.sort((a,b)=>a.from-b.from);
+          }
+          this.splitDisplays=ranges.length?ranges:undefined;
+        }
+        entry.afterSplits=this.splitDisplays;
+      }
       if(group&&last?.group===group&&time-last.time<700&&last.steps.at(-1).after.head===before.head&&
         before.anchor===before.head&&last.steps.length<80){
         last.steps.push(entry);last.time=time;
@@ -105,6 +125,7 @@ export class Manuscript{
     changes.iterChanges((from,to,_a,_b,text)=>edits.push({from,to,insert:text.toString()}));
     const selection=forward?steps.at(-1).after:steps.at(-1).before;
     if(!this.apply(edits,selection,'',true))this.selection=selection;
+    this.splitDisplays=forward?steps.at(-1).afterSplits:steps.at(-1).beforeSplits;
     entry.group='';
     to.push(entry);
     return true;

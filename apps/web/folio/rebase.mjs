@@ -1,7 +1,7 @@
 // A source offset is an address within one revision, not an object's
 // identity. Move untouched fields through their actual ordered splices before
 // measuring anything. An edit inside a formula invalidates only that field.
-function mapped(from,to,edits){
+export function mapped(from,to,edits){
   let delta=0;
   for(const edit of edits){
     const end=edit.to??edit.from;

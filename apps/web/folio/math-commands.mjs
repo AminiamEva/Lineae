@@ -1,4 +1,4 @@
-import {leaveEnvironment,clearEmptyScripts} from '../src/editor/math-navigation.mjs';
+import {leaveEnvironment,clearEmptyScripts,splitRows,eraseArrayBoundary} from '../src/editor/math-navigation.mjs';
 import {readDelimiterPair} from '../src/editor/delimiter-input.js';
 import {wrapMathWithDelimiters} from '../latex/delimiters.mjs';
 import {mathFontStyles} from '../src/editor/math-formatting.js';
@@ -59,16 +59,22 @@ function insert(field,source,options={}){
   return true;
 }
 
-function splitRow(field,read){
-  if(arrayAt(field))return field.executeCommand('addRowAfter');
+function splitRow(entry,read){
+  const {field}=entry;
   const model=field._mathfield.model;
+  if(entry.rows&&entry.rows===splitRows(model)){
+    const at=model.at(field.position);
+    if(at===entry.rows)field.position=model.offsetOf(entry.rows.getCell(entry.rows.rowCount-1,0).at(-1));
+    else if(at===entry.rows.leftSibling)field.position=model.offsetOf(entry.rows.getCell(0,0)[0]);
+  }
+  if(arrayAt(field))return field.executeCommand('addRowAfter');
   if(model.at(field.position).parent!==model.root||field.selection.ranges.some(([a,b])=>a!==b))return false;
   const at=field.position;
   const before=read(0,at),after=read(at,field.lastOffset);
   if(before==null||after==null)return false;
   insert(field,'\\begin{gathered}'+before+'\\\\ '+after+'\\end{gathered}',{insertionMode:'replaceAll'});
-  const rows=model.root.body[1];
-  if(rows?.type==='array'&&rows.rowCount>1)field.position=model.offsetOf(rows.getCell(1,0)[0]);
+  const rows=entry.rows=splitRows(model);
+  if(rows?.rowCount>1)field.position=model.offsetOf(rows.getCell(1,0)[0]);
   return true;
 }
 
@@ -89,10 +95,12 @@ async function delimiters(field,rightFirst,read){
 
 function displayStyle(field,read){
   const model=field._mathfield.model;
-  const root=model.root.body,wrapper=root.length===2&&root[1].command==='\\displaystyle'?root[1]:null;
+  const root=model.root.body,sole=root.length===2?root[1]:null;
+  const scoped=sole?.type==='group'&&!sole.command&&sole.body?.length===2&&sole.body[1].command==='\\displaystyle';
+  const wrapper=scoped?sole.body[1]:sole?.command==='\\displaystyle'?sole:null;
   const body=wrapper?read(model.offsetOf(wrapper.body[0]),model.offsetOf(wrapper.body.at(-1))):read(0,field.lastOffset);
   if(body==null)return false;
-  insert(field,wrapper?body:'\\displaystyle '+(body||slots),{insertionMode:'replaceAll'});
+  insert(field,scoped?'{'+body+'}':wrapper?body:'\\displaystyle '+(body||slots),{insertionMode:'replaceAll'});
   const group=model.root.body[1];
   if(!wrapper&&body&&group?.command==='\\displaystyle')field.position=model.offsetOf(group.body.at(-1));
   return true;
@@ -144,7 +152,7 @@ export function runMath(entry,name,macros,read){
     if(name==='toggleDisplayStyle'||name==='displaystyle'&&a===b)return displayStyle(field,read);
     if(name==='nextSlot'||name==='previousSlot'){navigateSlot(field,name==='previousSlot');return true;}
     if(name==='undo'||name==='redo')return field.executeCommand(name);
-    if(name==='newline')return splitRow(field,read);
+    if(name==='newline')return splitRow(entry,read);
     if(Object.hasOwn(matrixCommands,name))return !!arrayAt(field)&&field.executeCommand(matrixCommands[name]);
     if(name==='subscript'||name==='superscript')
       return field.executeCommand(name==='subscript'?'moveToSubscript':'moveToSuperscript');
@@ -202,19 +210,14 @@ function shortcut(event){
     KeyU:'underline',KeyL:'left',KeyR:'right',KeyY:'redo',KeyZ:'undo'}[key];
 }
 
-function erase(field,back){
+function erase(entry,back){
+  const {field}=entry;
   const [from,to]=field.selection.ranges[0];
   if(from!==to)return false;
   const model=field._mathfield.model,caret=model.at(from),target=back?caret:caret?.rightSibling;
   const edge=back?caret.type==='first':!target;
   const owner=caret.parent;
-  if(edge&&owner?.type==='array'){
-    const cells=owner.rows.flat().filter(Boolean);
-    const cell=cells[cells.indexOf(owner.getCell(...caret.parentBranch))+(back?-1:1)];
-    const next=cell?(back?cell.at(-1):cell[0]):back?owner.leftSibling:owner;
-    if(next)field.position=model.offsetOf(next);
-    return true;
-  }
+  if(edge&&owner?.type==='array')return eraseArrayBoundary(field,back,entry.rows===owner);
   const structure=target?.hasChildren?target:edge&&owner!==model.root?owner:null;
   if(!structure||!structure.leftSibling)return false;
   select(field,[model.offsetOf(structure.leftSibling),model.offsetOf(structure)]);
@@ -286,7 +289,7 @@ export function mathKey(entry,event,{run,open,exit,promote}){
       if(a.parent===b.parent&&a.parent!==model.root&&a.parentBranch===b.parentBranch)
         return insert(field,'',{selectionMode:'after'});
     }
-    return erase(field,key==='Backspace');
+    return erase(entry,key==='Backspace');
   }
   if(field.mode==='math'&&(key==='^'||key==='_')){
     field.executeCommand(key==='^'?'moveToSuperscript':'moveToSubscript');

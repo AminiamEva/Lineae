@@ -24,7 +24,10 @@ const fractions=String.raw`\documentclass{article}
 \]
 \end{document}
 `;
-const {page,close}=await launchFolio({inspect:true,headless:true,trust:args=>[sample,source,fractions].includes(args.source)});
+const rows='\\[\\begin{gathered}x\\\\y\\end{gathered}\\]';
+const lines=source.replace('Keep $\\mathord{x} + y$ and $\\frac{}{x}$.','\\[xy\\]\n\n'+rows);
+const split=lines.replace('\\[xy\\]',rows);
+const {page,close}=await launchFolio({inspect:true,headless:true,trust:args=>[sample,source,fractions,lines,split].includes(args.source)});
 const errors=[];
 page.on('pageerror',e=>errors.push(e.message));
 const current=()=>page.evaluate(()=>folio.model.source);
@@ -248,4 +251,31 @@ try{
     await press('Control+z');await ready();assert.equal(await current(),fractions);
   }
   console.log('Append after a display or inline fraction without editing the denominator');
+
+  // Identical TeX is not evidence that the writer created a manual break.
+  const openLines=async s=>{
+    await page.evaluate(source=>folio.open({name:'Rows.tex',source,assets:new Map()}),s);
+    await ready();
+  };
+  const backspace=async(last=false)=>{
+    await hit('\\[',last);
+    await field.evaluate(f=>{
+      const m=f._mathfield.model;
+      f.position=m.offsetOf(m.root.body[1].getCell(1,0)[0]);
+    });
+    await press('Backspace');await press('Control+Shift+j');await ready();
+  };
+  await openLines(lines);
+  await hit('\\[');await field.evaluate(f=>f.position=1);
+  await press('Shift+Enter');await press('Control+Shift+j');await ready();
+  assert.equal(await current(),split);
+  await hit('here');await type('abc');await ready();
+  const shifted=split.replace('here','abchere'),joined=lines.replace('here','abchere');
+  await backspace(true);assert.equal(await current(),shifted);
+  await backspace();assert.equal(await current(),joined);
+  await press('Control+z');await ready();assert.equal(await current(),shifted);
+  await press('Control+y');await ready();assert.equal(await current(),joined);
+  await press('Control+z');await ready();await backspace();assert.equal(await current(),joined);
+  await openLines(split);await backspace();assert.equal(await current(),split);
+  console.log('Manual breaks survive re-entry and history without adopting authored or reopened rows');
 }finally{await close();}

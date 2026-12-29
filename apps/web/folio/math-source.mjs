@@ -3,7 +3,9 @@
 // scripts in sub/super order and may add or remove single-token braces.
 const lex=/\\[A-Za-z]+|\\[\s\S]|%[^\r\n]*(?:\r\n|\r|\n|$)|\s+|[\s\S]/gu;
 
-function tokens(source){
+const compactFraction=/\\[dt]?frac(?![A-Za-z])\s*(?:\{[^{}]*\}\s*)?[A-Za-z0-9]/;
+const displayRows=/^\\begin\{gathered\}([\s\S]*)\\end\{gathered\}$/;
+function tokens(source,compact=false){
   const list=[],stack=[];
   for(const match of source.matchAll(lex)){
     const text=match[0],from=match.index;
@@ -17,9 +19,26 @@ function tokens(source){
     list.push({text,from,to:from+text.length});
   }
   if(stack.length)return null;
+  // MathLive writes two single digits as \frac12 but restores both
+  // groups as soon as one digit becomes a letter. Preserve each authored
+  // argument's own bounds across that change of spelling.
+  if(compact)for(let i=0;i<list.length;i++){
+    if(!/^\\[dt]?frac$/.test(list[i].text))continue;
+    let at=i+1;
+    for(let n=0;n<2&&at<list.length;n++){
+      const end=list[at].close??at;
+      if(end===at+2&&/^[A-Za-z0-9]$/.test(list[at+1].text))list[at].single=true;
+      at=end+1;
+    }
+  }
   const ordered=[];
   for(let i=0;i<list.length;){
     const token=list[i++];
+    if(token.single){
+      ordered.push({...list[i],enclosingEnd:list[i+1].to});
+      i+=2;
+      continue;
+    }
     if(!/^[\^_]$/.test(token.text)||i>=list.length){ordered.push(token);continue;}
     const arg=list[i],end=arg.close??i;
     // Keep a one-token argument's own bounds for replacement, and its
@@ -56,16 +75,49 @@ function join(left,right){
   return left+(/\\[a-zA-Z]+$/.test(left)&&/^[a-zA-Z]/.test(right)?' ':'')+right;
 }
 
-function correspondence(source,initial){
-  const raw=tokens(source),old=tokens(initial);
+function correspondence(source,initial,compact=compactFraction.test(initial)||compactFraction.test(source)){
+  const raw=tokens(source,compact),old=tokens(initial,compact);
   if(!raw||!old||raw.length!==old.length||raw.some((token,i)=>token.text!==old[i].text))return null;
   return {raw,old};
 }
 
+function styleGroup(text){
+  return /^\{\\(?:display|text)style /.test(text)&&text.endsWith('}')&&balanced(text.slice(1,-1));
+}
+
 export function tokenPatch(source,initial,current,cut){
-  const map=correspondence(source,initial),next=tokens(current);
+  // MathLive gives a top-level style declaration its own synthetic group.
+  // Writing that group literally would create an extra one on every reopen.
+  const scoped=/^\{\s*\\(?:display|text)style\b/.test(source.trimStart());
+  if(scoped?styleGroup(initial.slice(1,-1)):styleGroup(initial)&&/^\\(?:display|text)style\b/.test(source.trimStart())){
+    initial=initial.slice(1,-1);
+    if(cut)cut=cut.map(at=>at==null?null:at-1);
+  }
+  if(scoped?styleGroup(current.slice(1,-1)):styleGroup(current)&&!source.trimStart().startsWith('{'))
+    current=current.slice(1,-1);
+  const compact=compactFraction.test(source)||compactFraction.test(initial)||compactFraction.test(current);
+  const map=correspondence(source,initial,compact),next=tokens(current,compact);
   if(!map||!next)return null;
   const {raw,old}=map;
+  // The first manual line break adds both an environment and a separator.
+  // Validate the two unchanged sides before using the original boundary.
+  const gathered=displayRows.exec(current);
+  if(gathered&&!initial.startsWith('\\begin{gathered}')){
+    const content=tokens(gathered[1],compact);
+    const row=content?.findIndex(t=>t.text==='\\\\');
+    if(row>=0&&content.length===old.length+1&&old.every((t,n)=>content[n+(n>=row?1:0)].text===t.text)){
+      const at=row?raw[row-1].enclosingEnd??raw[row-1].to:0;
+      return '\\begin{gathered}'+source.slice(0,at)+'\\\\'+source.slice(at)+'\\end{gathered}';
+    }
+  }
+  if(!gathered&&initial.startsWith('\\begin{gathered}')){
+    const body=displayRows.exec(source)?.[1];
+    const cuts=body&&tokens(body)?.filter(t=>t.text==='\\\\');
+    if(cuts?.length===1){
+      const joined=join(body.slice(0,cuts[0].from),body.slice(cuts[0].to));
+      if(correspondence(joined,current))return joined;
+    }
+  }
   let i=0,j=old.length,k=next.length;
   while(i<j&&i<k&&old[i].text===next[i].text)i++;
   while(i<j&&i<k&&old[j-1].text===next[k-1].text){j--;k--;}
@@ -92,17 +144,30 @@ export function tokenPatch(source,initial,current,cut){
   // grows or becomes empty, only the new group's contents belong in that cut.
   if(j===i+1&&raw[i].enclosingEnd!=null&&next[i]?.text==='{'&&next[i].closeAt===next[k-1]?.from)
     insert=current.slice(next[i].to,next[i].closeAt);
-  // A template wraps the selected source. Restore the exact first argument
-  // (including its comments and trivia) only at that structural address.
-  const open=next[i+1];
-  if(j>i&&next[i]?.text.startsWith('\\')&&open?.text==='{'&&open.close!=null){
-    const bodyStart=open.to;
-    if(k>i&&open.closeAt<end(next,k)){
-      const rawBody=source.slice(from,to),body=current.slice(bodyStart,open.closeAt);
-      if(correspondence(rawBody,body))insert=current.slice(next[i].from,bodyStart)+rawBody+current.slice(open.closeAt,end(next,k));
+  // Wrapping a selection must retain its comments and spelling. Check
+  // the exact position of each template's operand, including a root
+  // after its optional index and the contents of a delimiter pair.
+  if(j>i&&k>i+1){
+    const command=next[i],arg=next[i+1];
+    let start,stop;
+    if(command.text==='\\left'&&next[k-2].text==='\\right'){
+      start=next[i+2].from;stop=next[k-2].from;
+    }else if(/^\\(?:display|text)style$/.test(command.text)){
+      start=arg.from;stop=end(next,k);
+    }else if(command.text==='{'&&/^\\(?:display|text)style$/.test(arg.text)&&command.closeAt===next[k-1].from){
+      start=next[i+2].from;stop=command.closeAt;
+    }else if(command.text.startsWith('\\')){
+      const open=command.text==='\\sqrt'&&arg.text==='['?next.find((t,n)=>n>i+1&&n<k&&t.closeAt===next[k-1].from):arg;
+      if(open?.text==='{'){start=open.to;stop=open.closeAt;}
+    }
+    if(stop<=end(next,k)){
+      const rawBody=source.slice(from,to);
+      if(correspondence(rawBody,current.slice(start,stop)))
+        insert=current.slice(next[i].from,start)+rawBody+current.slice(stop,end(next,k));
     }
   }
-  if(j-i>=2&&raw[i].text==='{'&&raw[i].closeAt===raw[j-1].from&&/^[\^_]$/.test(raw[i-1]?.text)&&k===i+1)
+  if(j-i>=2&&raw[i].text==='{'&&raw[i].closeAt===raw[j-1].from&&k===i+1&&
+     (/^[\^_]$/.test(raw[i-1]?.text)||next[i].enclosingEnd!=null))
     return source.slice(0,raw[i].to)+insert+source.slice(raw[j-1].from);
   return join(join(source.slice(0,from),insert),source.slice(to));
 }
