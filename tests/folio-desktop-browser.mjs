@@ -104,6 +104,9 @@ try{
     return reply;
   });
   await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+      writeText:async text=>{window.clip=text;},readText:async()=>window.clip,
+    }});
     window.__LINEAE_DESKTOP_ENGINE_TOGGLE__=true;
     window.__LINEAE_TEX_WINDOW__='example';
     window.__TAURI__={core:{invoke:(cmd,args)=>{
@@ -203,6 +206,17 @@ try{
   const plain=await value();
   assert.ok(plain.includes("Paragraph`one'``two''"));
   assert.match(plain,/Paragraph[\s\S]*中文演示/);
+  const clipboard=name=>page.locator('header button[data-en-title="'+name+'"]');
+  for(const name of ['Copy','Cut'])assert.ok(await clipboard(name).isDisabled());
+  await page.keyboard.press('Shift+ArrowLeft');
+  await page.keyboard.press('Shift+ArrowLeft');
+  await clipboard('Copy').click();
+  assert.equal(await input.evaluate(()=>window.clip),'演示');
+  await input.evaluate(()=>{window.clip='';});
+  await clipboard('Cut').click();
+  assert.equal(await value(),plain.replace('中文演示','中文'));
+  await clipboard('Paste').click();
+  assert.equal(await value(),plain);
   const bold=plain.replace('中文演示','中文\\textbf{演示}');
   await page.keyboard.press('Shift+ArrowLeft');
   await page.keyboard.press('Shift+ArrowLeft');
@@ -211,6 +225,9 @@ try{
     assert.equal(await value(),expected,action);
   }
   const edited=bold.replace("two''","two''!");
+  // An outstanding clipboard read cannot follow the selection into Source.
+  await input.evaluate(()=>{navigator.clipboard.readText=()=>new Promise(resolve=>{window.finishPaste=resolve;});});
+  await clipboard('Paste').click();
   for(const mode of ['source','split','body']){
     const control=page.locator('[data-source-mode='+mode+']');
     await control.click();
@@ -218,6 +235,9 @@ try{
     assert.equal(await surface.locator('#source').isVisible(),mode!=='body');
     assert.equal(await surface.locator('#paper').isVisible(),mode!=='source');
     if(mode==='source'){
+      for(const name of ['Copy','Cut','Paste'])assert.ok(await clipboard(name).isDisabled());
+      await input.evaluate(()=>window.finishPaste('late'));
+      assert.equal(await value(),bold);
       await surface.locator('#source .cm-line').filter({hasText:'Paragraph'}).click();
       await page.keyboard.press('End');
       await page.keyboard.type('!');
@@ -263,6 +283,7 @@ try{
   await page.locator('[data-group=math]').click();
   await page.locator('[data-shortcut="math.frac"]').click();
   await page.keyboard.type('3');
+  for(const name of ['Copy','Cut','Paste'])assert.ok(await clipboard(name).isDisabled());
   await page.keyboard.press('Tab');
   await page.keyboard.type('2');
   await page.keyboard.press('Enter');

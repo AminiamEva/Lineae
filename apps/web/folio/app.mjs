@@ -133,6 +133,7 @@ function publishState(){
       canUndo:!ime&&(math?formulas.canUndo:!!m.undo.length),
       canRedo:!ime&&(math?formulas.canRedo:!!m.redo.length),
       linked:linked.enabled,cjk:metrics.cjkStyle,sourceFocused:cm.view.hasFocus,
+      paperClipboard:canUsePaperClipboard(),
       canExport:!pdf.disabled,native:!!native,
       phase:native?.error?'error':native?.incomplete?'draft':layout.phase??'draft',
       status:typesetter.textContent,canEnableCtex:!ctex.disabled&&ctex.style.display!=='none'};
@@ -518,6 +519,10 @@ function openCommands(){
 }
 function action(key,value){
   if(isComposing())return;
+  if(key==='paste'||key==='copy'||key==='cut'){
+    if(!canUsePaperClipboard())return;
+    return key==='paste'?paperClipboard.paste():paperClipboard.copy(key==='cut');
+  }
   if(key==='mode'){
     if(!['paper','split','source'].includes(value))return;
     key=value;
@@ -1060,15 +1065,20 @@ function pick(e){
   const p=pages.point(e);
   return nativeHit(layout,p.x,p.y);
 }
-const context=installContext({stack,paper,pages,pick,select,action,t,erase,formulas,focusPaper,message,
-  read:()=>({m,layout,math,active,composing}),
+// Source, MathLive and protected ink must never reuse the last paper range.
+function canUsePaperClipboard(){
+  return document.activeElement===input&&!input.disabled&&!sourceOnly&&!math&&!isComposing()&&
+    document.body.dataset.view!=='source';
+}
+const paperClipboard={
   async copy(cut){
+    if(m.selection.anchor===m.selection.head)return;
     const model=m,revision=m.revision,selection=m.selection,{text,html}=copyContent();
     if(!text)return;
     if(html&&navigator.clipboard.write&&window.ClipboardItem)
       await navigator.clipboard.write([new ClipboardItem({'text/plain':text,'text/html':html})]);
     else await navigator.clipboard.writeText(text);
-    if(cut&&m===model&&revision===m.revision&&selection===m.selection)erase(false);
+    if(cut&&canUsePaperClipboard()&&m===model&&revision===m.revision&&selection===m.selection)erase(false);
   },
   async paste(){
     const model=m,revision=m.revision,selection=m.selection;
@@ -1079,8 +1089,11 @@ const context=installContext({stack,paper,pages,pick,select,action,t,erase,formu
       text=await (await item.getType('text/plain')).text();
       if(item.types.includes('text/html'))html=await (await item.getType('text/html')).text();
     }else text=await navigator.clipboard.readText();
-    if(m===model&&revision===m.revision&&selection===m.selection)pasteContent(text,html);
+    if(canUsePaperClipboard()&&m===model&&revision===m.revision&&selection===m.selection)pasteContent(text,html);
   }
+};
+const context=installContext({stack,paper,pages,pick,select,action,t,erase,formulas,focusPaper,message,
+  read:()=>({m,layout,math,active,composing}),...paperClipboard,
 });
 stack.addEventListener('pointerdown',e=>{
   const field=e.target.closest('math-field');

@@ -46,6 +46,9 @@ export function folioControl(group,control,refs,state){
   }
   let key=commands[action];
   if(group==='home'&&!key){
+    if(control===refs.paste)return {key:'paste',disabled:!state.paperClipboard};
+    if(control===refs.cut||control===refs.copy)
+      return {key:control===refs.cut?'cut':'copy',disabled:!state.paperClipboard||!state.hasSelection};
     if(control===refs.clearFormatting)key='clear';
     else if(control===refs.align.left)key='flushleft';
     else if(control===refs.align.center)key='center';
