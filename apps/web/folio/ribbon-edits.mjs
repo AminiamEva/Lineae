@@ -1,7 +1,7 @@
 import {selectedBlocks,scopesAt} from './prose.mjs';
 import {patch} from './operations.mjs';
 import {parseMulticolumn,columnHeaderEdits} from '../latex/multicols.mjs';
-import {inside,bounds,escapeText} from './model.mjs';
+import {inside,bounds,escapeText,literalBracket} from './model.mjs';
 import {encodeSpaces} from './spaces.mjs';
 import {classMatch} from '../latex/columns.mjs';
 import {parseEnvironmentDefinitions} from '../latex/environment-definitions.mjs';
@@ -56,6 +56,10 @@ export function tableBorders(m,mode){
     const rule=book?(i===0?'toprule':i===n?'bottomrule':i===1?'midrule':null):
       mode==='none'||mode==='outer'&&i>0&&i<n?null:'hline';
     const old=t.dividers[i]?.[0];
+    const first=t.rows[i]?.[0];
+    // Both a row break and a booktabs rule can consume a following [..].
+    if(first&&!first.stacked&&s[first.bodyFrom]==='['&&(rule&&book||!rule&&i&&old))
+      edits.push({from:first.bodyFrom,to:first.bodyFrom+1,insert:literalBracket});
     if(old){
       if(s.slice(old.from,old.to)!=='\\'+t.rules[i])return;
       if(rule!==t.rules[i])edits.push({...old,insert:rule?'\\'+rule:''});

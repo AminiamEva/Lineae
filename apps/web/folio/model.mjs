@@ -118,7 +118,7 @@ export function tableEdit(source,table,cell,action,eol){
   const j=table.rows[i].indexOf(cell),n=table.rows[0].length;
   const range=table.rowRanges[i];
   const spec=table.columnRanges?.[j];
-  const bars=table.columnRanges?.every(c=>source[c.from-1]==='|'&&source[c.to]==='|');
+  const bars=table.gridBars;
   // A newly exposed [ after a row break would become TeX's optional height.
   function protectStart(edits,part){
     const at=part?.bodyFrom;
@@ -142,8 +142,9 @@ export function tableEdit(source,table,cell,action,eol){
     return {edits:[{from:range.to,insert:(range.to===range.bodyTo?' \\\\':'')+eol+'\\hline'+eol}],at:cell.bodyFrom};
   }
   if(['leftCell','centerCell','rightCell'].includes(action)){
-    if(!spec||!['l','c','r'].includes(source.slice(spec.from,spec.to)))return;
-    return {edits:[{...spec,insert:action[0]}],at:cell.bodyFrom};
+    if(!spec||!/[lcr]$/.test(source.slice(spec.from,spec.to))||
+       /\\(?:centering|raggedleft|raggedright)\b/.test(source.slice(spec.from,spec.to)))return;
+    return {edits:[{from:spec.to-1,to:spec.to,insert:action[0]}],at:cell.bodyFrom};
   }
   if(action==='rowAbove'){
     const insert=' '+' & '.repeat(n-1)+' \\\\'+eol;
@@ -161,7 +162,7 @@ export function tableEdit(source,table,cell,action,eol){
     const hasEnd=range.to>range.bodyTo;
     const prefix=(hasEnd?'':' \\\\')+eol;
     const insert=prefix+' & '.repeat(n-1)+' \\\\';
-    return {edits:[{from:range.to,insert}],at:range.to+prefix.length};
+    return {edits:[{from:range.commentTo,insert}],at:range.commentTo+prefix.length};
   }
   if(action==='removeRow'&&table.rows.length>1){
     const next=table.rows[i?i-1:i+1][j].bodyFrom;
@@ -190,8 +191,12 @@ export function tableEdit(source,table,cell,action,eol){
       const to=row[1].from;
       const insert=!lead&&row[0].afterControl&&!/\s/.test(source[to])?' ':'';
       edits.push({from:start+lead,to,insert});
-      if(row!==table.rows[0])protectStart(edits,row[1]);
+      if(row!==table.rows[0]||table.rules[0]&&table.rules[0]!=='hline')protectStart(edits,row[1]);
     }
+    // Without an ampersand or a terminator TeX drops an empty final row.
+    const last=table.rowRanges.at(-1),remaining=table.rows.at(-1)[1-j];
+    if(!add&&n===2&&last.bodyTo===last.to&&remaining.bodyFrom===remaining.bodyTo&&!remaining.emptyTo)
+      edits.push({from:last.to,insert:' \\\\'});
     // Map the surviving cell's content start, including any padding left
     // after the ampersand. Its source range can start before a writable run.
     const target=add?cell.to:table.rows[i][j?j-1:1].bodyFrom;

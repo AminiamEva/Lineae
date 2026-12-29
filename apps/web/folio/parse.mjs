@@ -484,6 +484,9 @@ function table(s,env){
     columnRanges.push({from,to:i});
   }
   if(!align.length)return;
+  const gridBars=columnRanges.every(({from},j)=>
+    s.slice(columnRanges[j-1]?.to??columnFrom,from).trim()==='|')&&
+    s.slice(columnRanges.at(-1).to,columnTo).trim()==='|';
   const rows=[],rowRanges=[],rules=[],dividers=[];
   let cells=[],start=index+1,cellFrom=spec.to,wordEnd,hasCline=false;
   for(let i=start;i<=tokens.length;i++){
@@ -515,7 +518,10 @@ function table(s,env){
     if(!amp){
       if(cells.reduce((n,c)=>n+(c.columns??1),0)!==align.length)return;
       rows.push(cells);
-      rowRanges.push({from:cells[0].from,to:token?.to??to,bodyFrom:cells[0].from,bodyTo:to});
+      const end=token?.to??to;
+      // Insert subsequent rows after any comment on this row's closing line.
+      const comment=token&&/^[ \t]*%[^\r\n]*/.exec(s.slice(end,env.bodyTo));
+      rowRanges.push({from:cells[0].from,to:end,commentTo:end+(comment?.[0].length??0),bodyFrom:cells[0].from,bodyTo:to});
       if(token?.name==='tabularnewline'&&!token.option)wordEnd=token.to;
       cells=[];
     }
@@ -524,7 +530,7 @@ function table(s,env){
   }
   if(!rows.length)return;
   return {type:'table',from:env.from,to:env.to,bodyFrom:spec.to,bodyTo:env.bodyTo,
-    rows,rowRanges,hasCline,columns,columnFrom,columnTo,columnRanges,align,rules,dividers,
+    rows,rowRanges,hasCline,gridBars,columns,columnFrom,columnTo,columnRanges,align,rules,dividers,
     ...(rows.some(r=>r.some(c=>c.columns))?{fixedGrid:true}:{}),stretch:env.name==='tabularx'};
 }
 
