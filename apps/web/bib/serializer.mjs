@@ -144,6 +144,11 @@ function patchEntry(entry, document, eol) {
   return text + raw.slice(cursor);
 }
 
+export function serializeBibEntry(entry, document, eol = document.source.eol) {
+  return entry.dirty ? patchEntry(entry, document, eol) ?? formatEntry(entry, document, eol)
+    : document.source.text.slice(entry.start, entry.end);
+}
+
 function serializeBlocks(document, eol, preserveFormatting) {
   /** @type {Map<string, BibEntry>} */
   const entryById = new Map(document.entries.map(entry => [entry.id, entry]));
@@ -159,9 +164,9 @@ function serializeBlocks(document, eol, preserveFormatting) {
         );
       }
       const prefix = block.prefix ?? '';
-      parts.push(prefix + (entry.dirty || !preserveFormatting
-        ? (preserveFormatting ? patchEntry(entry, document, eol) : null) ?? formatEntry(entry, document, eol)
-        : document.source.text.slice(entry.start, entry.end)));
+      parts.push(prefix + (preserveFormatting
+        ? serializeBibEntry(entry, document, eol)
+        : formatEntry(entry, document, eol)));
       continue;
     }
     parts.push(document.source.text.slice(block.start, block.end));

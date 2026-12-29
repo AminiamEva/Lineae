@@ -151,6 +151,7 @@ function prose(paragraph,pages){
     const line=lineBox(block,part,row.page,row.left*w,row.top*h,(row.right-row.left)*w,
       (row.bottom-row.top)*h,row.baseline*h);
     if(row.boxRight!=null)line.boxRight=row.boxRight*w;
+    if(Number.isFinite(row.markerLeft))line.markerLeft=row.markerLeft*w;
     lines.set(row,line);
   }
   if(!text){

@@ -1,3 +1,5 @@
+import {footnoteParts} from '../../latex/inline.mjs';
+import {footnoteFormula} from '../editor/footnote-math.js';
 import {t} from './i18n.mjs';
 
 // Keep the draft outside the disposable pagination layers. Accepting the
@@ -21,7 +23,11 @@ export function editPageFootnote({editor,page,native,commit}){
   const frame=host.getBoundingClientRect(),bounds=sheet?.getBoundingClientRect()??frame;
   const scale=frame.width/host.offsetWidth||1;
   input.style.top=(bounds.bottom-frame.top)/scale+'px';
-  host.append(input);
+  const preview=document.createElement('div');
+  preview.className='page-footnote-preview';
+  preview.setAttribute('aria-hidden','true');
+  preview.style.top=input.style.top;
+  host.append(preview,input);
   return new Promise(resolve=>{
     let closed=false;
     function finish(accept,restore){
@@ -34,6 +40,7 @@ export function editPageFootnote({editor,page,native,commit}){
         input.reportValidity();
         return;
       }
+      preview.remove();
       input.remove();
       if(restore&&!native){
         editor.view.focus();
@@ -52,7 +59,16 @@ export function editPageFootnote({editor,page,native,commit}){
       }
       event.stopPropagation();
     });
-    input.addEventListener('input',()=>input.setCustomValidity(''));
+    input.addEventListener('input',event=>{
+      input.setCustomValidity('');
+      if(event.isComposing)return;
+      const parts=footnoteParts(input.value);
+      preview.replaceChildren();
+      if(!parts.some(part=>part.latex))return;
+      for(const part of parts){
+        preview.append(part.text?.replaceAll('\\$','$') ?? footnoteFormula(part) ?? part.source);
+      }
+    });
     input.addEventListener('blur',()=>finish(true,false));
     input.focus({preventScroll:true});
     input.scrollIntoView({block:'nearest',inline:'nearest'});

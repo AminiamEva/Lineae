@@ -4,7 +4,7 @@ import {paperDeclarations} from '../../latex/paper-declarations.mjs';
 ﻿import { BIBTEX_STYLES } from '../../bib/tex-citations.mjs';
 import {documentNumbers} from '../../latex/document-numbering.mjs';
 import {headingOutline} from '../../latex/heading-numbering.mjs';
-import {buildListModel,pageIndexAtSourcePosition} from '../../latex/toc-model.mjs';
+import {buildListModel,pageIndexAtSourcePosition,listText} from '../../latex/toc-model.mjs';
 import {resolveChineseProfile} from '../../latex/chinese-profile.mjs';
 import {createOutlinePanel} from '../ui/outline-panel.js';
 import { Node } from '@tiptap/core';
@@ -883,8 +883,8 @@ function pageInfoAt(editor,position){
   const mainStart=page?.dataset.mainStart?Number(page.dataset.mainStart):null;
   const frontmatter=page?.dataset.frontmatter==='true'||mainStart!==null;
   const pageOffset=Number(page?.dataset.pageOffset||0);
-  const pageReset=Number(page?.dataset.pageReset||0);
-  return displayPageNumber(index,{frontmatter,mainStart,pageOffset,pageReset});
+  const pageReset=page?.dataset.pageReset;
+  return displayPageNumber(index,{frontmatter,frontStart:Number(page?.dataset.frontStart||0),mainStart,pageOffset,pageReset});
 }
 const externalDecoder=new TextDecoder('utf-8',{fatal:false});
 function externalSource(file){
@@ -1778,7 +1778,7 @@ function createList(kind) {
         const mainStart = page.dataset.mainStart ? Number(page.dataset.mainStart) : null;
         const frontmatter = page.dataset.frontmatter === 'true' || mainStart !== null;
         const pageOffset = Number(page.dataset.pageOffset || 0);
-        const pageReset = Number(page.dataset.pageReset || 0);
+        const pageReset = page.dataset.pageReset;
         const numbers = rows.map(row => {
           let index = pageIndexAtSourcePosition(editor.view, row.position);
           if (index == null) {
@@ -1795,7 +1795,7 @@ function createList(kind) {
           const pageIndex = row.matter === 'main' && mainStart !== null && index >= 0 && index < mainStart
             ? mainStart : index;
           return pageIndex >= 0
-            ? displayPageNumber(pageIndex, { frontmatter, mainStart, pageOffset, pageReset }).text
+            ? displayPageNumber(pageIndex, { frontmatter, frontStart:Number(page.dataset.frontStart||0), mainStart, pageOffset, pageReset }).text
             : '';
         });
         rows.forEach((row,i) => {
@@ -1852,7 +1852,7 @@ function createList(kind) {
         title.className = 'toc-title';
         title.dataset.zh = config.titleZh;
         title.dataset.en = config.titleEn;
-        title.textContent = chinese.names[config.titleKey] || config.titleEn;
+        title.textContent = listText(chinese.names[config.titleKey] || config.titleEn);
         if (chinese.enabled) title.dataset.headingCjkFace = chinese.headingFace;
         dom.dataset.tocChapters = String(chapters);
         dom.dataset.tocModeled = String(modeled);

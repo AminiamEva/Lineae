@@ -19,3 +19,15 @@ export function proseInput(schema,text,marks=[]){
   if(start<text.length)result.push(schema.text(text.slice(start),marks));
   return result;
 }
+
+// Paste explicit line breaks in prose, but keep literal LF in code blocks.
+export function plainPaste(schema,text,parent,marks=[]){
+  text=text.replace(/\r\n?/g,'\n');
+  if(parent.type.spec.code)return [schema.text(text)];
+  const content=[];
+  for(const [index,line] of text.split('\n').entries()){
+    if(index)content.push(schema.nodes.hardBreak.create());
+    if(line)content.push(...proseInput(schema,line,marks));
+  }
+  return content;
+}

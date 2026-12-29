@@ -9,7 +9,7 @@
  * @module bib/tex-citations
  */
 
-import { sourceStructure } from '../latex/source-structure.mjs';
+import { skipTrivia, sourceStructure } from '../latex/source-structure.mjs';
 import { BibError, CODES } from './diagnostics.mjs';
 import { isBibDocument, validateKey } from './model.mjs';
 
@@ -145,7 +145,7 @@ export function canRenameCitation(citation, key) {
 
 function citationSource(source) {
   const parts = [];
-  let cursor = 0, quoted = -1;
+  let cursor = 0, quoted = -1, limit = source.length;
   function mask(from, to) {
     if (from < cursor) return;
     parts.push(source.slice(cursor, from), source.slice(from, to).replace(/[^\r\n]/g, ' '));
@@ -153,16 +153,23 @@ function citationSource(source) {
   }
   for (const token of sourceStructure(source, {groupMath:false, onLiteral:mask})) {
     const {value, index, end} = token;
+    if (index >= limit) break;
     if (quoted === index && value.startsWith('\\')) {
       mask(index, end);
       continue;
     }
-    if (value === '\\string') quoted = skipSpaces(source, end);
-    else if (value === '\\endinput' || value === '\\end{document}') {
-      mask(index, source.length);
+    if (value === '\\string') quoted = skipTrivia(source, end);
+    else if (value === '\\endinput') {
+      // TeX finishes the current input line before closing this file.
+      const newline = source.slice(end, limit).search(/[\r\n]/);
+      if (newline >= 0) limit = end + newline;
+    } else if (value === '\\end{document}' ||
+        (value === '\\end' && source.startsWith('{document}', skipTrivia(source, end)))) {
+      limit = index;
       break;
     } else if (token.kind === 'opaque' || token.listing || value === '\\\\') mask(index, end);
   }
+  if (limit < source.length) mask(Math.max(limit, cursor), source.length);
   return stripTexComments(parts.join('') + source.slice(cursor));
 }
 

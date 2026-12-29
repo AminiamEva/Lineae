@@ -70,7 +70,8 @@ export function nativeInk(canvas,sheet,ratio,state,first,last){
           ctx.fillStyle='white';ctx.fillRect(c.x,c.y,c.width,c.height);
         }else if(a!==b&&c.to>a&&c.from<b){
           const next=line.cells[i+1];
-          const advance=next&&next.from===c.to&&next.from<b?next.x-c.x:c.width;
+          // Formatting braces can separate adjacent painted cells in source.
+          const advance=next&&next.to>a&&next.from<b?next.x-c.x:c.width;
           ctx.rect(c.x,c.y,Math.max(c.width,advance,1),c.height);
         }
       }

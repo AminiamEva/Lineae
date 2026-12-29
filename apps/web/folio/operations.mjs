@@ -1,45 +1,18 @@
 import {pasteCells} from './table-paste.mjs';
 import {encodeSpaces,settleSpaces} from './spaces.mjs';
-import {joinsCjk} from './parse.mjs';
+import {imageWidth,joinsCjk} from './parse.mjs';
 import {skipTrivia} from '../latex/source-structure.mjs';
 import {bounds,caret,escapeText,inside,tableEdit} from './model.mjs';
 
 export const patch=(from,to,insert,at=from+insert.length)=>({edits:[{from,to,insert}],next:caret(at)});
 import {changeLevel} from './lists.mjs';
-import {markOpen} from './prose.mjs';
-const graphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'});
+import {controlPrefix,markOpen,scopesAt,asParagraphs} from './prose.mjs';
 const comment=s=>/(?:^|[^\\])(?:\\\\)*%/.test(s);
 const empty='\\strut{}';
 
-// Source selections can stop in the middle of a control sequence. A paper
-// operation may only start or end at an actual glyph or object boundary.
-function scopesAt(part,at){
-  if(!part?.runs||at<part.bodyFrom||at>part.bodyTo)return;
-  if(at===part.bodyFrom||at===part.bodyTo)return [];
-  const run=part.runs.find(r=>r.from<=at&&at<=r.to);
-  if(!run)return;
-  if(at!==run.from&&at!==run.to){
-    const i=at-run.from;
-    if(run.type!=='text'||run.offsets||graphemes.segment(run.text).containing(i)?.index!==i)return;
-  }
-  return run.scopes??[];
-}
 const sameScopes=(a,b)=>a&&b&&a.length===b.length&&a.every((scope,i)=>scope===b[i]);
 const opening=(s,scope)=>s.slice(scope.from,scope.bodyFrom);
 const itemSpace=(s,block,part,at)=>block.type==='list'&&s.slice(part.from,at)==='\\item'?' ':'';
-// TeX consumes following ASCII letters as part of a control word. Terminate
-// known literal commands before joining them with text. Unknown commands may
-// use the next group as an argument, so never invent one on their behalf.
-function controlPrefix(s,part,at,next){
-  if(part.afterControl&&at===part.from&&/^[\p{L}@]/u.test(next??''))return ' ';
-  // The shared math scanner deliberately rejects mixed $ and $$ delimiters.
-  // A join must not turn two editable formulas into one ambiguous raw span.
-  if(s[at-1]==='$'&&next?.startsWith('$')&&part.runs.some(r=>r.type==='math'&&r.to===at))return;
-  if(!/[A-Za-z@]/.test(s[at-1]??'')||!/^[A-Za-z@ ]/.test(next??''))return '';
-  const run=part.runs.find(r=>r.to===at);
-  if(!run||!/^\\[A-Za-z@]+$/.test(s.slice(run.from,at)))return '';
-  if(run.type==='text')return '{}';
-}
 function join(m,part,from,to,insert=''){
   const prefix=controlPrefix(m.source,part,from,insert||m.source[to]);
   if(prefix!==undefined)return patch(from,to,prefix+insert);
@@ -132,6 +105,14 @@ function replaceCells(m,block,part,cells,a,b,insert){
   return op;
 }
 
+// TeX collapses repeated paragraph breaks. Keep each empty clipboard line
+// editable using the same placeholder as Enter on an empty paragraph.
+function pastedParagraphs(value,eol,left=false,right=false){
+  const parts=value.split(/\r\n?|\n/);
+  if(parts.length===1)return value;
+  return parts.map((part,i)=>part||(!i&&left||i===parts.length-1&&right?'':empty)).join(eol.repeat(2));
+}
+
 export function textChange(m,layout,text,marks=[]){
   let [a,b]=bounds(m.selection);
   const s=m.source,{part,block}=inside(m.doc,a);
@@ -139,7 +120,7 @@ export function textChange(m,layout,text,marks=[]){
     return pasteCells(m,block,part,text);
   let insert=escapeText(text);
   if(a===m.doc.from&&b===m.doc.to&&b>a&&(!part?.runs||b>part.bodyTo)){
-    insert=encodeSpaces(insert).replace(/\r\n?|\n/g,m.eol.repeat(2));
+    insert=pastedParagraphs(encodeSpaces(insert),m.eol);
     const lead=a?m.eol:'',tail=b<s.length?m.eol:'';
     return settleSpaces(m,null,patch(a,b,lead+(insert||empty)+tail,a+lead.length+insert.length));
   }
@@ -160,10 +141,16 @@ export function textChange(m,layout,text,marks=[]){
   if(!left)return;
   const last=inside(m.doc,b);
   if(!scopesAt(last.part,b))return;
+  // TeX scans an optional argument after \\ and \item, even across spaces.
+  if(insert.startsWith('[')&&(a===part.bodyFrom&&(block.type==='list'||block.type==='table')||
+    part.runs.some(run=>run.to===a&&run.text==='\n'&&s.slice(run.from,a).endsWith('\\\\'))))
+    insert='\\lbrack{}'+insert.slice(1);
   if(insert.includes(' '))insert=encodeSpaces(insert,
     s.slice(part.bodyFrom,beforeJoin(s,part,a)??a),
     s.slice(afterJoin(s,last.part,b)??b,last.part.bodyTo));
-  insert=insert.replace(/\r\n?|\n/g,part.type==='paragraph'&&!left.length?m.eol.repeat(2):'\\space{}');
+  insert=part.type==='paragraph'&&!left.length
+    ?pastedParagraphs(insert,m.eol,a>part.bodyFrom,b<last.part.bodyTo)
+    :insert.replace(/\r\n?|\n/g,'\\space{}');
   if(a===b){
     if(!insert)return;
     if(marks.some(k=>!markOpen(k)))return;
@@ -196,13 +183,29 @@ function splitPoint(part,at){
   return {at,scopes};
 }
 
-export function split(m){
+export function split(m,hard=false){
   const [a,b]=bounds(m.selection),s=m.source,nl=m.eol,gap=nl+nl;
   const {part,block}=inside(m.doc,a);
   if(!block||!part||part===block.caption)return;
   if(!part.runs){
     if(a!==b||a!==block.from&&a!==block.to)return;
     return patch(block.to,block.to,gap+empty,block.to+gap.length);
+  }
+  if(block.type==='paragraph'&&(hard||a!==b&&!block.wrapper)){
+    const last=inside(m.doc,b);
+    if(last.part!==part||hard){
+      if(last.block?.type!=='paragraph'||last.block!==block&&(last.block.wrapper||block.wrapper)||
+        !sameScopes(scopesAt(part,a),scopesAt(last.part,b))||/[\\{}%$]/.test(s.slice(a,b)))return;
+      if(hard){
+        // A TeX line break needs horizontal mode at the paragraph start.
+        const line=(a===part.bodyFrom?empty:'')+'\\\\';
+        const end=part.emptyTo??b;
+        const bracket=s[end]==='[';
+        return patch(a,end+Number(bracket),line+(bracket?'\\lbrack{}':''),a+line.length);
+      }
+      const prefix=(a===part.bodyFrom?empty:'')+gap;
+      return patch(a,b,prefix+(b===last.part.bodyTo?empty:''),a+prefix.length);
+    }
   }
   const left=splitPoint(part,a),right=splitPoint(part,b);
   if(!left||!right||comment(s.slice(left.at,right.at)))return;
@@ -223,6 +226,7 @@ export function split(m){
   }
   if(block.type==='list'){
     if(part.bodyFrom===part.bodyTo){
+      if(part.custom)return;
       if(part.depth||part!==block.items.at(-1))return changeLevel(m,true);
       if(block.items.length===1){
         if(comment(s.slice(block.from,block.to)))return;
@@ -253,7 +257,8 @@ export function split(m){
     if(at===part.bodyTo)return patch(block.to,block.to,gap+empty,block.to+gap.length);
     if(comment(s.slice(part.bodyTo,block.to)))return;
     const prefix=close+'}'+gap+open;
-    return patch(at,block.to,prefix+(s.slice(end,part.bodyTo)||empty),at+prefix.length+padding);
+    const {tail}=asParagraphs(m,block,'');
+    return patch(at,block.to,prefix+(s.slice(end,part.bodyTo)||empty)+tail,at+prefix.length+padding);
   }
   if(at===part.bodyTo){
     const p=part.emptyTo??at;
@@ -343,8 +348,11 @@ export function blockStyle(m,kind){
     if(!list||block.ordered===(kind==='enumerate')){
       const source=s.slice(block.from,block.to);
       if(comment(source)||/\\(?:begin\{(?:enumerate|itemize)\}|item)\s*\[/.test(source))return;
-      return patch(block.from,block.to,block.items.map(p=>s.slice(p.bodyFrom,p.bodyTo)||empty).join(nl+nl));
+      const text=block.items.map(p=>s.slice(p.bodyFrom,p.bodyTo)||empty).join(nl+nl);
+      const {insert,lead}=asParagraphs(m,block,text);
+      return patch(block.from,block.to,insert,block.from+lead.length+text.length);
     }
+    if(block.items[0].group.format)return;
     const old=block.ordered?'enumerate':'itemize';
     return {edits:[{from:block.from+7,to:block.from+7+old.length,insert:kind},
       {from:block.to-old.length-1,to:block.to-1,insert:kind}],next:caret(a+kind.length-old.length)};
@@ -363,12 +371,17 @@ export function blockStyle(m,kind){
   const end=selected.at(-1).to;
   if(comment(s.slice(block.from,end))||selected.some(p=>p.type==='heading'&&s.slice(p.from,p.bodyFrom).includes('[')))return;
   if(list){
+    if(selected.some((p,i)=>i&&s.slice(selected[i-1].to,p.from).trim()))return;
     const open='\\begin{'+kind+'}'+nl+'\\item ';
     const items=selected.map(p=>s.slice(p.bodyFrom,p.bodyTo)).join(nl+'\\item ');
     return patch(block.from,end,open+items+nl+'\\end{'+kind+'}',block.from+open.length);
   }
   const body=s.slice(block.bodyFrom,block.bodyTo);
-  if(kind==='paragraph')return block.type==='heading'?patch(block.from,block.to,body||empty):undefined;
+  if(kind==='paragraph'){
+    if(block.type!=='heading')return;
+    const {insert,lead}=asParagraphs(m,block,body||empty);
+    return patch(block.from,block.to,insert,block.from+lead.length+body.length);
+  }
   const open='\\'+(kind==='paragraphTitle'?'paragraph':kind)+'*{';
   return patch(block.from,block.to,open+body+'}',block.from+open.length+body.length);
 }
@@ -386,10 +399,16 @@ export function leaveEnvironment(m,all=false){
   const at=m.selection.head,{part,block}=inside(m.doc,at);
   if(!block)return;
   const container=['table','list'].includes(block.type)||block.wrapper||block.prose;
-  if(!all||!container){
-    const run=part?.runs?.find(r=>r.from<=at&&at<=r.to&&r.scopes?.length);
-    const scope=run?.scopes?.at(-1);
-    if(scope&&at<=scope.bodyTo)return {next:caret(scope.to)};
+  if(!all||!container&&block.type==='paragraph'){
+    // Just outside an inner closing brace there need not be a visible run.
+    let enclosing;
+    for(const run of part?.runs??[]){
+      for(const scope of run.scopes??[]){
+        if(scope.bodyFrom<=at&&at<=scope.bodyTo&&
+          (!enclosing||(all?scope.from<enclosing.from:scope.from>enclosing.from)))enclosing=scope;
+      }
+    }
+    if(enclosing)return {next:caret(enclosing.to)};
   }
   if(!container&&block.type!=='heading'&&block.type!=='math')return;
   if(!all&&part?.depth){
@@ -452,8 +471,16 @@ export function resizeImage(m,node,ratio){
   const {optionsFrom:a,optionsTo:b,optionAt}=node;
   if(a==null)return patch(optionAt,optionAt,'['+dim+']',node.from);
   const old=m.source.slice(a,b);
-  const value=/(^|,)\s*width\s*=/.test(old)?old.replace(/(^|,)(\s*)width\s*=[^,]*/,'$1$2'+dim):old+(old?',':'')+dim;
-  return patch(a,b,value,node.from);
+  const width=imageWidth(old);
+  if(width){
+    const equal=skipTrivia(old,skipTrivia(old,width.from)+'width'.length);
+    const start=skipTrivia(old,equal+1);
+    const end=start+width.value.length;
+    if(old[equal]==='='&&old.slice(start,end)===width.value&&skipTrivia(old,end)===width.to)
+      return patch(a+start,a+end,dim.slice('width='.length),node.from);
+  }
+  // A value split by a comment has no single replaceable source range.
+  return patch(b,b,(old?',':'')+dim,node.from);
 }
 export function navigate(m,layout,at,key,goal){
   const {line}=at,lines=layout.lines,index=lines.indexOf(line);

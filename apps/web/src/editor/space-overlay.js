@@ -358,6 +358,26 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
     editor.view.dom.classList.add('has-preedit-caret');
   }
 
+  // Lists and cells give absolute labels a local containing block. Measure
+  // those offsets together so nested and custom indents use the actual gutter.
+  function placeMarginLabels(zoom, measuredLeft, contentLeft) {
+    const root=editor.view.dom;
+    const offsets=[];
+    let left;
+    for(const label of root.getElementsByClassName('label-node')){
+      const parent=label.closest('li,dd,td,th')&&label.offsetParent;
+      let offset='';
+      if(parent){
+        const cached=measuredLeft?.get(parent);
+        if(cached===undefined)left??=root.getBoundingClientRect().left;
+        const indent=cached===undefined?(parent.getBoundingClientRect().left-left)/zoom:cached-contentLeft;
+        offset=(indent+parent.clientLeft)+'px';
+      }
+      if(label.style.getPropertyValue('--label-indent')!==offset)offsets.push([label,offset]);
+    }
+    for(const [label,offset] of offsets)label.style.setProperty('--label-indent',offset);
+  }
+
   function drawMarks() {
     marksFrame=0;
     // Source temporarily hides the entire paper. Its last measured marks
@@ -372,6 +392,7 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
     const visible=enabled && pageRect.width && pageRect.height;
     marksOverlay.style.display=visible?'':'none';
     if (!visible) {
+      if(pageRect.width)placeMarginLabels(zoom);
       marksOverlay.replaceChildren();
       blockMarks.clear();
       return;
@@ -399,6 +420,9 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
       height:rect.height/zoom,
     });
     const editable=editor.view.dom;
+    // Reuse this frame's geometry, including offscreen items. Tables and
+    // documents with marks hidden do not run through both loops.
+    const measuredLeft=editable.getElementsByClassName('label-node').length?new Map():null;
     const focus=editable.contains(document.activeElement)&&document.activeElement!==editable
       ?document.activeElement:document.getSelection()?.focusNode;
     const head=editor.state.selection.$head;
@@ -413,6 +437,7 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
       if(block.closest('td,th'))continue;
       if(block.closest('[data-project-region]')&&(!block.getClientRects().length||getComputedStyle(block).visibility==='hidden'))continue;
       const bounds=local(block.getBoundingClientRect());
+      measuredLeft?.set(block,bounds.left);
       if(bounds.bottom<visibleTop || bounds.top>visibleBottom || bounds.right<0 || bounds.left>width)continue;
       const previous=blockMarks.get(block);
       const geometry=[zoom,width,bounds.left,bounds.top,bounds.right,bounds.bottom,
@@ -514,6 +539,7 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
     const contentLeft=local(editor.view.dom.getBoundingClientRect()).left;
     const label=(text,element)=>{
       const rect=local(element.getBoundingClientRect());
+      measuredLeft?.set(element,rect.left);
       if(rect.bottom<visibleTop || rect.top>visibleBottom)return;
       const style=getComputedStyle(element);
       const lineHeight=Number.parseFloat(style.lineHeight)||16;
@@ -542,6 +568,7 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
       for(let node=list;node;node=node.parentElement?.closest('ul,ol')??null)depth++;
       label((list.tagName==='OL'?'E':'L')+depth,item);
     }
+    if(measuredLeft)placeMarginLabels(zoom,measuredLeft,contentLeft);
     for (const [selector,text] of [['#document-meta .doc-title','T'],['#document-meta .doc-author','A']]) {
       const element=page.querySelector(selector);
       if(element?.textContent.trim())label(text,element);

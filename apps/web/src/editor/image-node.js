@@ -610,7 +610,7 @@ function imageView({node,editor,getPos},resolveAsset,previewIndex=-1){
         const position=getPos();
         if(typeof position==='number')editor.commands.setNodeSelection(position);
       });
-      const syncHandleVisibility=()=>{dom.dataset.smallImage=String(image.naturalWidth>0&&image.naturalWidth<24);};
+      const syncHandleVisibility=()=>{dom.dataset.smallImage=String(image.naturalWidth>0&&image.naturalWidth<24&&imageFrame.clientWidth<24);};
       image.addEventListener('load',()=>{
         syncHandleVisibility();
         window.dispatchEvent(new Event('lineae-image-layout'));
@@ -723,14 +723,9 @@ function imageView({node,editor,getPos},resolveAsset,previewIndex=-1){
       cropActions.append(cropCancel,cropApply);
       cropLayer.append(cropActions);
       imageFrame.append(cropLayer);
-      let cropping=false,cropInsets=null;
+      let cropping=false,cropInsets=null,cropSession,stopCropDrag;
       const cropPxPerCm=37.7952755906;
-      const cropPx=value=>{
-        const match=/^(\d+(?:\.\d+)?)(cm|mm|pt|in)$/.exec(String(value??'').trim());
-        if(!match)return 0;
-        const number=Number(match[1]);
-        return match[2]==='cm'?number*cropPxPerCm:match[2]==='mm'?number*cropPxPerCm/10:match[2]==='pt'?number*96/72.27:number*96;
-      };
+      const cropPx=value=>texLengthToPx(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)?value+'bp':value)??0;
       function cropSize(){
         return {width:imageFrame.clientWidth||image.offsetWidth||0,height:imageFrame.clientHeight||image.offsetHeight||0};
       }
@@ -758,11 +753,14 @@ function imageView({node,editor,getPos},resolveAsset,previewIndex=-1){
         if(event.button!==0||!cropping)return;
         event.preventDefault();event.stopPropagation();
         const {width,height}=cropSize();
+        stopCropDrag?.();
+        const zoom=layoutScale(imageFrame)||1;
         const start={...cropInsets,width,height};
         const startX=event.clientX,startY=event.clientY;
         const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
         const move=pointer=>{
-          const dx=pointer.clientX-startX,dy=pointer.clientY-startY;
+          if(pointer.pointerId!==event.pointerId)return;
+          const dx=(pointer.clientX-startX)/zoom,dy=(pointer.clientY-startY)/zoom;
           const min=16,next={left:start.left,top:start.top,right:start.right,bottom:start.bottom};
           if(direction.includes('w'))next.left=clamp(start.left+dx,0,width-start.right-min);
           if(direction.includes('e'))next.right=clamp(start.right-dx,0,width-start.left-min);
@@ -770,9 +768,12 @@ function imageView({node,editor,getPos},resolveAsset,previewIndex=-1){
           if(direction.includes('s'))next.bottom=clamp(start.bottom-dy,0,height-start.top-min);
           cropInsets=next;layoutCrop();
         };
-        const finish=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',finish,true);};
-        window.addEventListener('pointermove',move);
-        window.addEventListener('pointerup',finish,{once:true,capture:true});
+        const drag=new AbortController();
+        stopCropDrag=()=>{drag.abort();stopCropDrag=null;};
+        const finish=pointer=>{if(pointer.pointerId===event.pointerId)stopCropDrag?.();};
+        window.addEventListener('pointermove',move,{signal:drag.signal});
+        window.addEventListener('pointerup',finish,{signal:drag.signal,capture:true});
+        window.addEventListener('pointercancel',finish,{signal:drag.signal,capture:true});
       }
       function cropValue(px){return px>0.5?(px/cropPxPerCm).toFixed(2)+'cm':null;}
       function cropKeydown(event){
@@ -783,15 +784,18 @@ function imageView({node,editor,getPos},resolveAsset,previewIndex=-1){
       function exitCropMode(){
         cropping=false;cropInsets=null;cropLayer.hidden=true;
         dom.classList.remove('is-cropping');
-        document.removeEventListener('keydown',cropKeydown,true);
+        stopCropDrag?.();
+        cropSession?.abort();
       }
       function applyCrop(){
         if(!cropping)return;
-        const values={...cropInsets};
-        const expected=node;
-        const patch={cropLeft:cropValue(values.left),cropBottom:cropValue(values.bottom),cropRight:cropValue(values.right),cropTop:cropValue(values.top)};
+        const expected=node,initial=currentCropInsets(),patch={};
+        for(const [side,key] of Object.entries({left:'cropLeft',bottom:'cropBottom',right:'cropRight',top:'cropTop'})){
+          if(Math.abs(cropInsets[side]-initial[side])>.01)patch[key]=cropValue(cropInsets[side]);
+        }
         exitCropMode();
-        update(patch,expected);
+        if(Object.keys(patch).length)update(patch,expected);
+        if(!destroyed&&node===expected)refresh();
       }
       function cancelCrop(){
         if(!cropping)return;
@@ -808,8 +812,18 @@ function imageView({node,editor,getPos},resolveAsset,previewIndex=-1){
         cropLayer.hidden=false;
         dom.classList.add('is-cropping');
         layoutCrop();
-        document.addEventListener('keydown',cropKeydown,true);
-        requestAnimationFrame(()=>{cropInsets=currentCropInsets();layoutCrop();});
+        cropSession=new AbortController();
+        const {signal}=cropSession;
+        document.addEventListener('keydown',cropKeydown,{capture:true,signal});
+        document.addEventListener('pointerdown',event=>{
+          if(!dom.contains(event.target))cancelCrop();
+        },{capture:true,signal});
+        const selectionChanged=()=>{
+          if(editor.state.selection.from!==getPos()||!editor.state.selection.node)cancelCrop();
+        };
+        editor.on('selectionUpdate',selectionChanged);
+        signal.addEventListener('abort',()=>editor.off('selectionUpdate',selectionChanged));
+        requestAnimationFrame(()=>{if(!signal.aborted){cropInsets=currentCropInsets();layoutCrop();}});
       }
       dom.addEventListener('lineae-image-crop',event=>{event.preventDefault();enterCropMode();});
       cropApply.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();applyCrop();});
@@ -819,7 +833,7 @@ function imageView({node,editor,getPos},resolveAsset,previewIndex=-1){
         const position=getPos();
         if(typeof position==='number') editor.view.dispatch(closeHistory(editor.state.tr).setNodeMarkup(position,undefined,{...node.attrs,...patch}));
       }
-      let cancelResize;
+      let cancelResize,resizeGeometry;
       function startResize(direction,event) {
         if(event.button!==0||cancelResize)return;
         event.preventDefault();event.stopPropagation();
@@ -838,6 +852,19 @@ function imageView({node,editor,getPos},resolveAsset,previewIndex=-1){
         const session=new AbortController();
         const {signal}=session;
         let resized;
+        // A width before a rotation sizes the input, while a later width
+        // sizes the rotated result. Derive the outer width from the same
+        // geometry used by refresh, including the crop's fixed offsets.
+        const full=resizeGeometry?.(1),half=resizeGeometry?.(.5);
+        const span=full?.width>half?.width?2*(full.width-half.width):0;
+        const scale=layoutScale(editor.view.dom)||1;
+        const transformed=span&&(Math.abs(full.width-editor.view.dom.clientWidth)>.01||
+          Math.abs(half.width-full.width/2)>.01);
+        const restore=()=>{
+          imageFrame.style.transform='';
+          imageFrame.style.transformOrigin='';
+          showDimensions(node.attrs.width,wrap?node.attrs.wrapWidth:undefined);
+        };
         const showDimensions=(width,wrapWidth)=>window.dispatchEvent(new CustomEvent('lineae-image-resize',{detail:{width,wrapWidth}}));
         const move=pointer=>{
           if(pointer.pointerId!==pointerId)return;
@@ -847,11 +874,20 @@ function imageView({node,editor,getPos},resolveAsset,previewIndex=-1){
           let width=startWidth+horizontal;
           if(!horizontal&&vertical)width=startWidth*(startHeight+vertical)/startHeight;
           width=Math.max(24,Math.min(pageWidth,width));
-          const factor=Math.max(.03,Math.min(1,width/pageWidth));
+          if(Math.abs(width-startWidth)<.01){
+            if(resized)restore();
+            resized=null;
+            return;
+          }
+          const target=transformed?(width/scale-full.width+span)/span:width/pageWidth;
+          const factor=Math.max(.03,Math.min(1,target));
           resized=factor.toFixed(3)+'\\textwidth';
+          const preview=resizeGeometry?.(Number(factor.toFixed(3)));
+          if(preview?.width>0)width=preview.width*scale;
+          const scaleY=preview?.totalHeight>0?preview.totalHeight*scale/startHeight:width/startWidth;
           // Scaling only the preview keeps the float and its caption in flow until release.
           imageFrame.style.transformOrigin=`${edge} top`;
-          imageFrame.style.transform=`translateX(${anchorOffset}px) scale(${width/startWidth})`;
+          imageFrame.style.transform=`translateX(${anchorOffset}px) scale(${width/startWidth},${scaleY})`;
           showDimensions(resized,wrap?resized:undefined);
         };
         const finish=commit=>{
@@ -859,15 +895,21 @@ function imageView({node,editor,getPos},resolveAsset,previewIndex=-1){
           cancelResize=null;
           if(handle.hasPointerCapture(pointerId))handle.releasePointerCapture(pointerId);
           if(!resized)return;
-          imageFrame.style.transform='';
-          imageFrame.style.transformOrigin='';
           if(commit&&node===expected){
-            update(wrap?{width:resized,wrapWidth:resized,height:null}:{width:resized,height:null},expected);
-          }else if(!destroyed){
-            showDimensions(node.attrs.width,wrap?node.attrs.wrapWidth:undefined);
-          }
+            imageFrame.style.transform='';
+            imageFrame.style.transformOrigin='';
+            update({width:resized,...(wrap&&{wrapWidth:resized}),height:null,totalheight:null},expected);
+          }else if(!destroyed)restore();
         };
         cancelResize=()=>finish(false);
+        document.addEventListener('keydown',key=>{
+          if(key.key!=='Escape')return;
+          key.preventDefault();key.stopPropagation();finish(false);
+        },{capture:true,signal});
+        window.addEventListener('blur',cancelResize,{signal});
+        const changed=()=>finish(false);
+        editor.on('selectionUpdate',changed);
+        signal.addEventListener('abort',()=>editor.off('selectionUpdate',changed));
         handle.setPointerCapture(pointerId);
         dom.addEventListener('dragstart',event=>event.preventDefault(),{capture:true,signal});
         handle.addEventListener('pointermove',move,{signal});
@@ -1075,8 +1117,12 @@ function imageView({node,editor,getPos},resolveAsset,previewIndex=-1){
           ex:fontSize*0.43,em:fontSize,
         };
         const intrinsic={width:image.naturalWidth||0,height:image.naturalHeight||0};
+        const graphic=cropping?{...node.attrs,cropLeft:null,cropBottom:null,cropRight:null,cropTop:null,
+          adjustboxOptions:node.attrs.adjustboxOptions?.filter(entry=>entry.key!=='trim')}:node.attrs;
         const geometry=!tikz&&intrinsic.width>0&&intrinsic.height>0
-          ?imageBoxGeometry(node.attrs,intrinsic,geometryContext):null;
+          ?imageBoxGeometry(graphic,intrinsic,geometryContext):null;
+        resizeGeometry=geometry?.complete?factor=>imageBoxGeometry({...graphic,width:factor+'\\textwidth',
+          height:null,totalheight:null},intrinsic,geometryContext):null;
         dom.dataset.imageGeometry=geometry?(geometry.complete?'complete':'approximate'):'unknown';
         if(geometry){
           for(const [name,value] of Object.entries({width:geometry.width,height:geometry.height,
@@ -1099,7 +1145,7 @@ function imageView({node,editor,getPos},resolveAsset,previewIndex=-1){
         image.style.transformOrigin='';
         image.style.width=imageWidth?'100%':'';
         image.style.height=cssDimension(node.attrs.height);
-        if(geometry&&!cropping){
+        if(geometry){
           imageFrame.style.width=geometry.width+'px';
           imageFrame.style.height=geometry.totalHeight+'px';
           imageFrame.style.overflow=node.attrs.clip||node.attrs.adjustboxClip?'hidden':'visible';
@@ -1111,7 +1157,7 @@ function imageView({node,editor,getPos},resolveAsset,previewIndex=-1){
           image.style.maxWidth='none';
           const cropTopPx=cropPx(node.attrs.cropTop),cropRightPx=cropPx(node.attrs.cropRight);
           const cropBottomPx=cropPx(node.attrs.cropBottom),cropLeftPx=cropPx(node.attrs.cropLeft);
-          if([cropTopPx,cropRightPx,cropBottomPx,cropLeftPx].some(Boolean)){
+          if(!cropping&&[cropTopPx,cropRightPx,cropBottomPx,cropLeftPx].some(Boolean)){
             image.style.clipPath=`inset(${cropTopPx}px ${cropRightPx}px ${cropBottomPx}px ${cropLeftPx}px)`;
             imageFrame.style.overflow='visible';
           }
@@ -1120,12 +1166,16 @@ function imageView({node,editor,getPos},resolveAsset,previewIndex=-1){
         }
         const transforms=[];
         const angle=Number.parseFloat(node.attrs.angle??'')||geometry?.rotated?.angle||0;
-        if(angle)transforms.push(`rotate(${-angle}deg)`);
+        const matrix=geometry?.render.matrix;
+        if(matrix)transforms.push('matrix('+matrix.join(',')+')');
+        else if(angle)transforms.push(`rotate(${-angle}deg)`);
         if(!geometry&&node.attrs.scale && !node.attrs.width && !node.attrs.height && !node.attrs.totalheight)transforms.push(`scale(${node.attrs.scale})`);
-        if(node.attrs.flipH)transforms.push('scaleX(-1)');
-        if(node.attrs.flipV)transforms.push('scaleY(-1)');
+        if(node.attrs.flipH)transforms.push(matrix?'translateX(100%) scaleX(-1)':'scaleX(-1)');
+        if(node.attrs.flipV)transforms.push(matrix?'translateY(100%) scaleY(-1)':'scaleY(-1)');
         image.style.transform=transforms.join(' ');
         image.style.transformOrigin=(()=>{
+          if(matrix)return '0 0';
+          if(!angle&&(node.attrs.flipH||node.attrs.flipV))return 'center';
           const origin=geometry?.rotated?.origin??node.attrs.origin;
           if(origin===null||origin===undefined)return 'left bottom';
           return ({c:'center',l:'left center',r:'right center',t:'center top',b:'center bottom',
@@ -1133,9 +1183,6 @@ function imageView({node,editor,getPos},resolveAsset,previewIndex=-1){
         })();
         tikzPreview.style.transform=tikz?image.style.transform:'';
         tikzPreview.style.transformOrigin=tikz?image.style.transformOrigin:'';
-        if(geometry&&cropping){
-          imageFrame.style.width=imageWidth||'max-content';
-        }
         if(!geometry){
           const crops=[node.attrs.cropTop,node.attrs.cropRight,node.attrs.cropBottom,node.attrs.cropLeft];
           const cropLeft=cropPx(node.attrs.cropLeft),cropRight=cropPx(node.attrs.cropRight);
@@ -1155,6 +1202,7 @@ function imageView({node,editor,getPos},resolveAsset,previewIndex=-1){
             image.style.clipPath=`inset(${cropTop}px ${cropRight}px ${cropBottom}px ${cropLeft}px)`;
           }
         }
+        syncHandleVisibility();
         dom.style.border=node.attrs.border ? `${node.attrs.borderWidth||'0.4pt'} solid ${node.attrs.borderColor||'#000000'}` : '';
         dom.style.background=node.attrs.background||'';
         if(node.attrs.rule&&ruleRect){
@@ -1306,5 +1354,5 @@ function imageView({node,editor,getPos},resolveAsset,previewIndex=-1){
       };
       window.addEventListener('lineae-layout',relayout);
       refresh();
-      return {dom,stopEvent:event=>button.contains(event.target)||caption.contains(event.target)||cropLayer.contains(event.target)||resizeHandles.some(handle=>handle.contains(event.target)),update(next){if(next.type!==node.type)return false;node=next;refresh();return true;},destroy(){captionObserver.disconnect();layoutObserver.disconnect();window.removeEventListener('lineae-layout',relayout);if(layoutFrame)cancelAnimationFrame(layoutFrame);destroyed=true;cancelResize?.();document.removeEventListener('keydown',cropKeydown,true);unsubscribe();if(previewURL)URL.revokeObjectURL(previewURL);}};
+      return {dom,stopEvent:event=>button.contains(event.target)||caption.contains(event.target)||cropLayer.contains(event.target)||resizeHandles.some(handle=>handle.contains(event.target)),update(next){if(next.type!==node.type)return false;node=next;refresh();return true;},destroy(){captionObserver.disconnect();layoutObserver.disconnect();window.removeEventListener('lineae-layout',relayout);if(layoutFrame)cancelAnimationFrame(layoutFrame);destroyed=true;cancelResize?.();exitCropMode();unsubscribe();if(previewURL)URL.revokeObjectURL(previewURL);}};
 }

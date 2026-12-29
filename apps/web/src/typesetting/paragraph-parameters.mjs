@@ -1,3 +1,4 @@
+import {argumentAt,mathLengthAt,engineBranch} from './font-measurement.mjs';
 import {sourceStructure,staticCommands} from '../../latex/source-structure.mjs';
 import {inlinePackageConfiguration,paragraphPackageConfiguration} from '../../latex/packages.mjs';
 import {classDeclaration} from '../../latex/counter-profile.mjs';
@@ -25,28 +26,27 @@ export function texDimension(value,em=16){
 }
 
 export function xeMathOptions(preamble) {
- const starts=new Set([...staticCommands(preamble)].map(token=>token.index));
+ const commands=staticCommands(preamble,{environments:true,branchValue:engineBranch('xelatex'),includeUnknown:true});
  const classOptions=new Set(),amsOptions=new Set();
  let loaded=false, mathIndent=null, amsClass=false;
- for(const token of sourceStructure(preamble)){
-  if(token.kind==='begin'&&token.topLevel&&token.value==='\\begin{document}')break;
-  const rest=preamble.slice(token.end);
+ for(const token of commands){
+  if(token.value==='\\begin{document}'||token.value==='\\endinput')break;
   if(token.value==='\\setlength'){
-   const assignment=/^\s*\{\s*\\mathindent\s*\}\s*\{([^{}]*)\}/.exec(rest);
-   if(assignment)mathIndent=starts.has(token.index)&&/^\s*[+-]?\d*\.?\d+\s*(?:sp|pt|pc|in|bp|cm|mm)\s*$/.test(assignment[1])
-     ? texDimension(assignment[1].trim().replace(/^\+/,'')) : null;
+   const assignment=mathLengthAt(preamble,token.end);
+   if(assignment?.name==='\\mathindent')mathIndent=!token.conditional&&/^[+-]?\d*\.?\d+\s*(?:sp|pt|pc|in|bp|cm|mm)$/.test(assignment.value)
+     ? texDimension(assignment.value.replace(/^\+/,'')) : null;
   }
   const passing=token.value==='\\PassOptionsToPackage';
   if(!passing&&!/^\\(?:documentclass|usepackage|RequirePackage)$/.test(token.value))continue;
-  const declaration=passing ? /^\s*\{([^{}]*)\}\s*\{(amsmath)\}/.exec(rest)
-    : /^\s*(?:\[([^\]]*)\]\s*)?\{([\w,-]+(?:\s*,\s*[\w-]+)*)\}/.exec(rest);
-  if(!declaration)continue;
-  const [,options='',names]=declaration;
+  const opt=argumentAt(preamble,token.end,passing?'{':'[');
+  const names=argumentAt(preamble,opt?.end??token.end,'{')?.text;
+  if(!names || passing && (!opt || names!=='amsmath'))continue;
+  const options=opt?.text??'';
   const classes=token.value==='\\documentclass';
   // amsclass loads amsmath itself; its class options are amsmath options.
   if(classes)amsClass=/^(?:amsart|amsbook|amsproc)$/.test(names.trim());
   if(!classes&&!names.split(',').some(name=>/^(?:amsmath|mathtools)$/.test(name.trim())))continue;
-  if(!starts.has(token.index))return {};
+  if(token.conditional)return {};
   if(classes&&loaded)return {};
   if(!classes&&loaded)continue;
   if(!classes&&!passing)loaded=true;
@@ -126,7 +126,7 @@ export function parseCjkGlue(value){
 function boolean(value,fallback){
  if(value===undefined||value===null||value==='')return fallback;
  if(typeof value==='boolean')return value;
- return !/^(?:false|no|0|off)$/i.test(String(value).trim());
+ return !/^(?:false|no|0|off)$/i.test(stripBraces(value));
 }
 const PUNCT_ALIASES={halfwidth:'banjiao',fullwidth:'quanjiao',mixedwidth:'kaiming',marginkerning:'hangmobanjiao'};
 const PUNCT_STYLES=new Set(['quanjiao','banjiao','kaiming','hangmobanjiao','plain','CCT']);
@@ -228,10 +228,11 @@ export function resolveCjkOptions(source,layoutProfile={},base=null){
  };
 
  // Single pass in source order so later declarations override earlier ones.
- const pattern=/\\(xeCJKsetup|punctstyle|CJKsetecglue|CJKsetglue|ziju|setlength|(?:re)?newcommand|def)\s*/g;
- for(const match of text.matchAll(pattern)){
-  const command=match[1];
-  let cursor=match.index+match[0].length;
+ for(const {index,value:token} of staticCommands(text,{definitions:true})){
+  const command=token.slice(1);
+  if(!/^(?:xeCJKsetup|punctstyle|CJKsetecglue|CJKsetglue|ziju|setlength|(?:re)?newcommand|def)$/.test(command))continue;
+  const start=index+token.length;
+  const cursor=start+/^\s*/.exec(text.slice(start))[0].length;
   if(command==='xeCJKsetup'){
    const group=readGroup(text,cursor);
    if(!group)continue;
@@ -242,21 +243,12 @@ export function resolveCjkOptions(source,layoutProfile={},base=null){
    }
    continue;
   }
-  if(command==='setlength'){
-   const name=readGroup(text,cursor);
+  if(['setlength','newcommand','renewcommand','def'].includes(command)){
+   const name=/^\*?\s*(?:\{\s*\\([A-Za-z]+)\s*\}|\\([A-Za-z]+))\s*/.exec(text.slice(cursor));
    if(!name)continue;
-   cursor=name.end;
-   const value=readGroup(text,cursor);
-   const key=stripBraces(name.value).replace(/^\\/,'');
-   if(value)applyKey(key,value.value);
-   continue;
-  }
-  if(command==='newcommand'||command==='renewcommand'||command==='def'){
-   const name=readGroup(text,cursor);
-   if(!name)continue;
-   cursor=name.end;
-   const value=readGroup(text,cursor);
-   const key=stripBraces(name.value).replace(/^\\/,'');
+   const key=name[1]??name[2];
+   if(!/^(?:CJKglue|CJKecglue|linestretch|ccwd|ziju)$/.test(key))continue;
+   const value=readGroup(text,cursor+name[0].length);
    if(value)applyKey(key,value.value);
    continue;
   }
@@ -276,7 +268,7 @@ const PARAGRAPH_DEFAULTS={pretolerance:100,tolerance:200,linePenalty:10,hyphenPe
 // keeps assignments in \def bodies, conditionals and package options out.
 export function paragraphParameters(source,base=null,staticOnly=false){
  const text=stripComments(source);
- const commands=staticOnly||/\\(?:documentclass|sloppy|fussy)\b/.test(text)?[...staticCommands(text)]:[];
+ const commands=staticOnly||/\\(?:documentclass|sloppy|fussy|usepackage|RequirePackage)\b/.test(text)?[...staticCommands(text)]:[];
  const starts=new Set(commands.map(token=>token.index));
  const matches=(pattern,after=null)=>[...text.matchAll(pattern)].filter(match=>
   (after===null||match.index>after)&&((!staticOnly&&after===null)||starts.has(match.index)));
@@ -285,9 +277,13 @@ export function paragraphParameters(source,base=null,staticOnly=false){
   return match?Number(match[1]):undefined;
  };
  const dimension='-?(?:\\d*\\.)?\\d+\\s*(?:sp|pt|pc|in|bp|cm|mm|em|ex)';
- const glue=name=>{
+ const glue=(name,after=null)=>{
   const assignment=new RegExp('\\\\'+name+'\\s*(?:=\\s*)?('+dimension+')(?:\\s+plus\\s+('+dimension+'))?(?:\\s+minus\\s+('+dimension+'))?','g');
-  const match=matches(assignment).at(-1);
+  const match=matches(assignment,after).at(-1);
+  const wrapped=new RegExp('\\\\setlength\\s*\\{\\s*\\\\'+name+'\\s*\\}\\s*\\{\\s*('+dimension+')(?:\\s+plus\\s+('+dimension+'|1fil))?(?:\\s+minus\\s+('+dimension+'))?\\s*\\}','g');
+  const explicit=matches(wrapped,after).at(-1);
+  if(explicit&&(!match||explicit.index>match.index))
+   return {width:explicit[1],stretch:explicit[2]??'0pt',shrink:explicit[3]??'0pt'};
   return match?{width:match[1],stretch:match[2]??'0pt',shrink:match[3]??'0pt'}:undefined;
  };
  // The stock classes run \sloppy while processing the twocolumn class option.
@@ -309,7 +305,7 @@ export function paragraphParameters(source,base=null,staticOnly=false){
  // \parfillskip assignment wins; otherwise the package leaves 0pt plus 1fil
  // (no parfill), 30pt plus 1fil (bare parfill) or the given width.
  const packageSpacing=paragraphPackageConfiguration(text);
- let parfillskip=glue('parfillskip');
+ let parfillskip=glue('parfillskip',packageSpacing.parskip.from??null);
  if(!parfillskip&&packageSpacing.parskip.loaded){
   const parfill=packageSpacing.parskip.parfill;
   parfillskip={width:parfill.present?(parfill.value==null?'30pt':parfill.value):'0pt',

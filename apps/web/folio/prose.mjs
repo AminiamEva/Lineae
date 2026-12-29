@@ -1,6 +1,36 @@
 import {bounds,caret,inside} from './model.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 import {namedColors} from './parse.mjs';
+import {amsmathProviders,packageDeclarations} from '../latex/packages.mjs';
+
+const graphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'});
+// Source selections can stop in the middle of a control sequence. A paper
+// operation may only start or end at an actual glyph or object boundary.
+export function scopesAt(part,at){
+  if(!part?.runs||at<part.bodyFrom||at>part.bodyTo)return;
+  if(at===part.bodyFrom||at===part.bodyTo)return [];
+  const run=part.runs.find(r=>r.from<=at&&at<=r.to);
+  if(!run)return;
+  if(at!==run.from&&at!==run.to){
+    const i=at-run.from;
+    if(run.type!=='text'||run.offsets||graphemes.segment(run.text).containing(i)?.index!==i)return;
+  }
+  return run.scopes??[];
+}
+// TeX consumes following ASCII letters as part of a control word. Terminate
+// known literal commands before joining them with text. Unknown commands may
+// use the next group as an argument, so never invent one on their behalf.
+export function controlPrefix(s,part,at,next){
+  if((part.afterControl&&at===part.from||part.group&&at===part.bodyFrom&&s.slice(part.from,at)==='\\item')&&
+    /^[\p{L}@]/u.test(next??''))return ' ';
+  // The shared math scanner deliberately rejects mixed $ and $$ delimiters.
+  // A join must not turn two editable formulas into one ambiguous raw span.
+  if(s[at-1]==='$'&&next?.startsWith('$')&&part.runs.some(r=>r.type==='math'&&r.to===at))return;
+  if(!/[A-Za-z@]/.test(s[at-1]??'')||!/^[A-Za-z@ ]/.test(next??''))return '';
+  const run=part.runs.find(r=>r.to===at);
+  if(!run||!/^\\[A-Za-z@]+$/.test(s.slice(run.from,at)))return '';
+  if(run.type==='text')return '{}';
+}
 
 export const textMarks={bold:'textbf',italic:'textit',underline:'underline',strike:'sout',
   smallcaps:'textsc',mono:'texttt',sans:'textsf',roman:'textrm',
@@ -22,14 +52,33 @@ export function markOpen(mark){
   }
 }
 
+// Only a fragment with a known parent lacks an editable preamble. A mark
+// already active on the selection is being removed, not introduced.
+export function missingProjectPackage(m,marks){
+  const {from,inherited}=m.doc;
+  if(from||!inherited?.loaded)return;
+  const {loaded,shadowed}=inherited;
+  for(const mark of marks){
+    if(mark==='graphicx'){
+      if(!loaded.has('graphicx')&&!loaded.has('graphics')&&!shadowed?.has('resizebox'))return 'graphicx';
+    }else if(mark==='amsmath'){
+      if(!loaded.has('amsmath')&&!amsmathProviders.some(p=>loaded.has(p))&&!shadowed?.has('eqref'))return 'amsmath';
+    }else if(mark==='strike'||/^(color|background):/.test(mark)){
+      const [a,b]=bounds(m.selection);
+      if(a!==b&&scopesAt(inside(m.doc,a).part,a)?.at(-1)?.mark===mark)continue;
+      if(mark==='strike'){
+        if(!loaded.has('ulem')&&!shadowed?.has('sout'))return 'ulem';
+      }else if(!['xcolor','color','xxcolor','tikz','pgf','tcolorbox'].some(p=>loaded.has(p))&&
+        !shadowed?.has(mark.startsWith('color:')?'textcolor':'colorbox'))return 'xcolor';
+    }
+  }
+}
 export function withPackages(m,op,marks){
-  if(!op?.edits||!m.doc.from)return op;
+  if(!op?.edits?.length)return op;
+  if(!m.doc.from)return missingProjectPackage(m,marks)?undefined:op;
   const ps=m.source.slice(0,m.doc.from),at=ps.lastIndexOf('\\begin{document}');
   if(at<0)return op;
-  const loaded=new Set();
-  for(const match of ps.replace(/%[^\n\r]*/g,'').matchAll(/\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}/g)){
-    for(const name of match[1].split(','))loaded.add(name.trim());
-  }
+  const loaded=new Set(packageDeclarations(ps).filter(p=>p.scope==='document').map(p=>p.name));
   let insert='';
   for(const pkg of ['graphicx','amsmath']){
     if(marks.includes(pkg)&&!loaded.has(pkg))insert+='\\usepackage{'+pkg+'}'+m.eol;
@@ -47,7 +96,7 @@ export function withPackages(m,op,marks){
 export function clearStyle(m,family='all'){
   let [a,b]=bounds(m.selection);
   const {part}=inside(m.doc,a),s=m.source;
-  if(!part?.runs||a===b||b>part.bodyTo)return;
+  if(a===b||!scopesAt(part,a)||!scopesAt(part,b))return;
   const all=new Set(part.runs.flatMap(r=>r.scopes??[]));
   const edits=[];
   const matching=mark=>family==='all'||(family==='font'?['roman','sans','mono'].includes(mark):
@@ -75,28 +124,58 @@ export function clearStyle(m,family='all'){
       edits.push(b>=bodyTo?{from:bodyTo,to,insert:''}:{from:b,to:b,insert:open});
     }
   }
-  const map=(p,left)=>p+edits.reduce((d,e)=>d+(e.from===e.to?
-    (e.from<p||e.from===p&&left?e.insert.length:0):Math.max(0,Math.min(e.to,p)-e.from)*-1),0);
+  // Removing several nested braces can create a single new token boundary.
+  const merged=[];
+  for(const edit of edits.sort((x,y)=>x.from-y.from)){
+    const prev=merged.at(-1);
+    if(prev&&!prev.insert&&!edit.insert&&prev.to===edit.from)prev.to=edit.to;
+    else merged.push(edit);
+  }
+  for(const edit of merged){
+    if(edit.insert)continue;
+    const guard=controlPrefix(s,part,edit.from,s[edit.to]);
+    if(guard===undefined)return;
+    edit.insert=guard;
+  }
+  const map=(p,left)=>p+merged.reduce((d,e)=>d+(e.from<p||e.from===p&&left?
+    e.insert.length-Math.min(e.to-e.from,p-e.from):0),0);
   const first=map(a,true),last=map(b,false);
-  return {edits,next:m.selection.anchor<=m.selection.head?{anchor:first,head:last}:{anchor:last,head:first}};
+  return {edits:merged,next:m.selection.anchor<=m.selection.head?{anchor:first,head:last}:{anchor:last,head:first}};
+}
+
+// Removing a block delimiter must not merge its neighbours into the text.
+export function asParagraphs(m,block,text,previousUnwrapped=false){
+  const blocks=m.doc.blocks,i=blocks.indexOf(block);
+  const gap=(p,from,to,unwrap=false)=>p?.type==='paragraph'&&(!p.wrapper||unwrap)&&
+    /^[ \t]*(?:(?:\r\n?|\n)[ \t]*)?$/.test(m.source.slice(from,to))?m.eol.repeat(2):'';
+  const lead=gap(blocks[i-1],blocks[i-1]?.to,block.from,previousUnwrapped);
+  const tail=gap(blocks[i+1],block.to,blocks[i+1]?.from);
+  return {lead,tail,insert:lead+text+tail};
+}
+
+export function selectedBlocks(m){
+  const [a,b]=bounds(m.selection);
+  return a===b?[inside(m.doc,a).block].filter(Boolean):m.doc.blocks.filter(p=>p.from<b&&p.to>a);
 }
 
 export function paragraphStyle(m,name){
-  const [a,b]=bounds(m.selection),s=m.source,nl=m.eol;
-  const blocks=m.doc.blocks.filter(p=>p.from<=b&&p.to>=a);
+  const [a]=bounds(m.selection),s=m.source,nl=m.eol;
+  const blocks=selectedBlocks(m);
   if(!blocks.length||blocks.some(p=>p.type!=='paragraph'))return;
   const edits=[];
-  let delta=0;
+  let delta=0,previousUnwrapped=false;
   for(const p of blocks){
     const {from,to,bodyFrom,bodyTo,emptyTo}=p;
     if(p.wrapper&&(/%/.test(s.slice(from,bodyFrom))||/%/.test(s.slice(emptyTo??bodyTo,to))))return;
     const next=name==='justify'||name==='quote'&&p.wrapper==='quote'?null:name;
-    if(next===p.wrapper)continue;
+    if(next===(p.wrapper??null)){previousUnwrapped=false;continue;}
     const head=next?'\\begin{'+next+'}'+nl:'';
     const tail=next?nl+'\\end{'+next+'}':'';
     const text=s.slice(bodyFrom,emptyTo??bodyTo)||'\\strut{}';
-    edits.push({from,to,insert:head+text+tail});
-    if(p===blocks[0])delta=from+head.length-bodyFrom;
+    const unwrapped=!next&&asParagraphs(m,p,text,previousUnwrapped);
+    previousUnwrapped=!!unwrapped;
+    edits.push({from,to,insert:unwrapped?unwrapped.insert:head+text+tail});
+    if(p===blocks[0])delta=from+(unwrapped?unwrapped.lead.length:head.length)-bodyFrom;
   }
   return {edits,next:caret(Math.max(blocks[0].from,a+delta))};
 }

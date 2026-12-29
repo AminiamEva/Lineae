@@ -33,7 +33,9 @@ export function drawMarks(ctx,line,{first,last,column,size,source}){
       block.type==='list'?(part.ordered?'E':'L')+(part.depth+1):'';
     if(label){
       ctx.textAlign='right';ctx.font=Math.min(10,size*.7)+'px "Segoe UI",sans-serif';
-      ctx.fillText(label,column-7,y+3);ctx.textAlign='left';
+      // A native list number can hang to the left of the text column.
+      const edge=Math.min(column,line.markerLeft??column);
+      ctx.fillText(label,edge-7,y+3);ctx.textAlign='left';
     }else if(block.type==='paragraph'&&!block.wrapper){
       const path=indentStroke(column,line.stops[0].x,y);
       if(path)ctx.stroke(new Path2D(path));

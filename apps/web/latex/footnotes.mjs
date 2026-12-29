@@ -95,7 +95,7 @@ export function footnoteMark(value, config = {}) {
 
 // Walk notes in document order. Each entry is {page, text, explicit?, gapBefore?}.
 // - perpage restarts the counter on every page (perpage package MakePerPage).
-// - an explicit optional number is used verbatim and does not step the counter.
+// - an explicit number uses the same formatter without stepping the counter.
 // - multiple inserts the comma between directly adjacent marks in the text;
 //   the note-area mark itself stays a single number.
 // - `symbol*` restarts with perpage exactly like the real package, but keeps
@@ -112,15 +112,13 @@ export function assignFootnoteMarks(entries, config = {}) {
     }
     const explicit = entry.explicit;
     const hasExplicit = explicit !== undefined && explicit !== null && String(explicit) !== '';
-    let number = counter;
-    let mark;
-    if (hasExplicit) {
-      mark = String(explicit);
-    } else {
-      counter += 1;
-      number = counter;
-      mark = footnoteMark(number, config);
-    }
+    // Page-dependent sequences are assigned here, after pagination. Other
+    // counters already include document directives and chapter resets.
+    if (!hasExplicit) counter = config.perpage ? counter + 1 : entry.counterValue ?? counter + 1;
+    const numeric = hasExplicit && /^\d+$/.test(String(explicit).trim());
+    const number = numeric ? Number(explicit) : counter;
+    const formatted = !config.perpage || hasExplicit ? entry.formatted : null;
+    const mark = hasExplicit && !numeric ? String(explicit) : formatted ?? footnoteMark(number, config);
     const previous = notes[index - 1];
     const adjacent = Boolean(previous) && entry.gapBefore === false && previous.page === page;
     notes.push({

@@ -1,4 +1,5 @@
 import {isCjk,isFullWidthPunctuation} from '../src/typesetting/cjk-characters.mjs';
+import {packageDeclarations,readOptionList} from '../latex/packages.mjs';
 import {fontGroup,packageText,resetStyle,runStyles} from './package-text.mjs';
 import {declarations} from './declarations.mjs';
 import {documentOpening,groupEnd,inlineListingAt,literalArgumentEnd,literalEnvironmentClose,skipTrivia} from '../latex/source-structure.mjs';
@@ -16,7 +17,7 @@ export const namedColors=new Set(['black','white','gray','lightgray','darkgray',
 const literal=new Map(Object.entries({
   ...textCommands,
   '%':'%','#':'#','$':'$','&':'&','_':'_','{':'{','}':'}',' ':' ',space:' ',
-  textbackslash:'\\',textasciitilde:'~',textasciicircum:'^',textbar:'|',
+  lbrack:'[',textbackslash:'\\',textasciitilde:'~',textasciicircum:'^',textbar:'|',
   textless:'<',textgreater:'>',ldots:'…',TeX:'TeX',LaTeX:'LaTeX',quad:' ',qquad:' ',newline:'\n',
 }));
 const directives=new Set(['noindent','indent','smallskip','medskip','bigskip','newpage','clearpage']);
@@ -33,6 +34,10 @@ function argument(s,at,open='{'){
   if(s[i]!==open)return null;
   const end=groupEnd(s,i);
   return end<0?null:{from:i+1,to:end-1};
+}
+
+export function imageWidth(options){
+  return readOptionList(options).findLast(o=>o.key==='width'&&o.value!=null);
 }
 
 function command(s,from,end,name,profile){
@@ -101,7 +106,7 @@ function command(s,from,end,name,profile){
       const path=s.slice(body.from,body.to);
       if(!path||/[{}\\%\r\n]/.test(path))return raw(from,range.to);
       const opts=options?s.slice(options.from,options.to):'';
-      const width=/(?:^|,)\s*width\s*=\s*([^,]+)/.exec(opts)?.[1].trim();
+      const width=imageWidth(opts)?.value;
       return {type:'image',...range,path,width:width??null,optionAt,
         commandFrom:from,commandTo:range.to,optionsFrom:options?.from??null,optionsTo:options?.to??null};
     }
@@ -259,14 +264,19 @@ function editable(s,tokens,emptyAt){
   const end=tokens.findLastIndex(t=>!trivia(t));
   const bodyFrom=tokens[start].from,bodyTo=tokens[end].to;
   if(start===end&&tokens[start].type==='strut')return {bodyFrom,bodyTo:bodyFrom,emptyTo:bodyTo,runs:[]};
-  return {bodyFrom,bodyTo,runs:inline(s,tokens.slice(start,end+1))};
+  const content=tokens.slice(start,end+1);
+  // A leading strut makes the first hard break legal in vertical mode.
+  // Keep both source tokens in the one visible break's editing range.
+  if(content[0].type==='strut'&&content[1]?.name==='\\'&&content[0].to===content[1].from)
+    content.splice(0,2,{...content[1],from:bodyFrom});
+  return {bodyFrom,bodyTo,runs:inline(s,content)};
 }
 
-function list(s,env,depth=0){
+function list(s,env,depth=0,enumerates=0){
   if(!env.closed||depth>3)return;
   const {tokens,from,to,bodyFrom,bodyTo,name}=env,items=[];
   const ordered=name==='enumerate';
-  const group={from,to,bodyFrom,bodyTo,name,options:s[from+8+name.length]==='['};
+  const group={from,to,bodyFrom,bodyTo,name,options:bodyFrom>from+8+name.length};
   let first=-1,ordinal=0;
   function finish(end){
     const item=tokens[first],nested=[];
@@ -275,15 +285,15 @@ function list(s,env,depth=0){
       const tail=content.at(-1);
       if(trivia(tail)){content.pop();continue;}
       if(tail.type!=='environment'||!['enumerate','itemize'].includes(tail.name))break;
-      const child=list(s,tail,depth+1);
+      const child=list(s,tail,depth+1,enumerates+Number(ordered));
       if(!child)break;
       nested.unshift(child);content.pop();
     }
     const emptyAt=item.to+(/^[ \t]*/.exec(s.slice(item.to,tokens[end]?.from??bodyTo))[0].length);
     const body=editable(s,content,emptyAt),last=body.emptyTo??body.bodyTo;
     const label=item.option?s.slice(item.option.from,item.option.to):undefined;
-    items.push({from:item.from,to:last,...body,group,depth,ordered,label,custom:label!=null,
-      treeTo:nested.at(-1)?.to??last,ordinal:++ordinal});
+    items.push({from:item.from,to:last,...body,group,depth,markerDepth:ordered?enumerates:depth-enumerates,ordered,label,custom:label!=null,
+      treeTo:nested.at(-1)?.to??last,ordinal:label==null?++ordinal:ordinal});
     for(const sub of nested)items.push(...sub.items);
   }
   for(const [i,t] of tokens.entries()){
@@ -370,12 +380,13 @@ function table(s,env){
   }
   if(!align.length)return;
   const rows=[],rowRanges=[],rules=[],dividers=[];
-  let cells=[],start=index+1,cellFrom=spec.to,wordEnd;
+  let cells=[],start=index+1,cellFrom=spec.to,wordEnd,hasCline=false;
   for(let i=start;i<=tokens.length;i++){
     const token=tokens[i];
     if(!cells.length&&i===start&&token&&
       (trivia(token)||token.type==='command'&&['hline','toprule','midrule','bottomrule','cline'].includes(token.name))){
-      if(token.type==='command'&&token.name!=='cline'){
+      if(token.name==='cline')hasCline=true;
+      else if(token.type==='command'){
         rules[rows.length]=token.name;
         (dividers[rows.length]??=[]).push({from:token.from,to:token.to});
         wordEnd=token.to;
@@ -408,7 +419,7 @@ function table(s,env){
   }
   if(!rows.length)return;
   return {type:'table',from:env.from,to:env.to,bodyFrom:spec.to,bodyTo:env.bodyTo,
-    rows,rowRanges,columns,columnFrom,columnTo,columnRanges,align,rules,dividers,stretch:env.name==='tabularx'};
+    rows,rowRanges,hasCline,columns,columnFrom,columnTo,columnRanges,align,rules,dividers,stretch:env.name==='tabularx'};
 }
 
 function environment(s,env,depth=0){
@@ -561,7 +572,10 @@ function protectedEnvironment(source,env){
 // document opening in the child still selects its own preamble in scan().
 export function projectProfile(entrySource){
   const end=documentOpening(entrySource);
-  return end<0?undefined:declarations(entrySource.slice(0,end));
+  if(end<0)return;
+  const preamble=entrySource.slice(0,end);
+  const loaded=new Set(packageDeclarations(preamble).filter(p=>p.scope==='document').map(p=>p.name));
+  return {...declarations(preamble),loaded};
 }
 
 export function parse(source,profile){

@@ -71,6 +71,7 @@ function captionReplacement(raw, matches, replacementText) {
 
 export function installDocumentFind(editor,{reveal,focusDocument,scroll,revealCaption,onShow}={}) {
   let query = '';
+  let replacing = false;
   let activeFrom = -1;
   let activeKey = '';
   let resultStatus = '';
@@ -79,13 +80,27 @@ export function installDocumentFind(editor,{reveal,focusDocument,scroll,revealCa
   const options = () => ({matchCase,regex:useRegex});
   const plugin = new Plugin({
     key: new PluginKey('lineaeFind'),
+    view:()=>({
+      update(view,previous){
+        if(!query||replacing||view.state.doc===previous.doc||invalidPattern())return;
+        // Edits outside the panel (including undo and document switches)
+        // invalidate offsets. Refresh the count without moving the selection.
+        const matches=collectMatches(view.state.doc,query,options());
+        const {from,to}=view.state.selection;
+        const index=matches.findIndex(m=>!m.caption&&m.from===from&&m.to===to);
+        activeKey=index<0?'':matchKey(matches[index]);
+        activeFrom=index<0?-1:from;
+        resultStatus=matches.length?'':'none';
+        status.textContent=matches.length?(index<0?String(matches.length):`${index+1} / ${matches.length}`):t('无匹配','No matches');
+      },
+    }),
     props: {
       decorations(state) {
         if (!query) return null;
         const matches = collectMatches(state.doc, query, options()).filter(match => !match.caption);
         return DecorationSet.create(state.doc, matches.map(match =>
           Decoration.inline(match.from, match.to, {
-            class: match.from === activeFrom ? 'find-match find-current' : 'find-match',
+            class: match.from === activeFrom && match.from === state.selection.from && match.to === state.selection.to ? 'find-match find-current' : 'find-match',
           })));
       },
     },
@@ -216,13 +231,20 @@ export function installDocumentFind(editor,{reveal,focusDocument,scroll,revealCa
     return result.slice(match.index,result.length-tail);
   }
 
+  // Panel actions already navigate or report their own result.
+  function dispatchReplacement(transaction) {
+    replacing=true;
+    try { editor.view.dispatch(transaction); }
+    finally { replacing=false; }
+  }
+
   function replaceCaptionMatch(match) {
     const node = editor.state.doc.nodeAt(match.caption.position);
     const raw = node && captionSource(node);
     if (!node || raw == null) return false;
     const text = raw.slice(0, match.caption.index) + replacementText(match) +
       raw.slice(match.caption.index + match.text.length);
-    editor.view.dispatch(editor.state.tr.setNodeMarkup(match.caption.position, undefined,
+    dispatchReplacement(editor.state.tr.setNodeMarkup(match.caption.position, undefined,
       {...node.attrs, caption: text, captionEnabled: true}));
     return true;
   }
@@ -242,7 +264,9 @@ export function installDocumentFind(editor,{reveal,focusDocument,scroll,revealCa
     const selected=matches
       .find(match=>!match.caption&&match.from===from&&match.to===to);
     if(!selected){find(1);return;}
-    editor.view.dispatch(editor.state.tr.insertText(replacementText(selected),from,to));
+    dispatchReplacement(editor.state.tr.insertText(replacementText(selected),from,to));
+    // Deletion can move an adjacent hit onto the deleted match's old key.
+    activeKey='';
     find(1);
   }
 
@@ -277,7 +301,9 @@ export function installDocumentFind(editor,{reveal,focusDocument,scroll,revealCa
     for (const match of matches.filter(match => !match.caption).reverse()) {
       transaction = transaction.insertText(replacementText(match), match.from, match.to);
     }
-    editor.view.dispatch(transaction);
+    const before=editor.state.doc;
+    dispatchReplacement(transaction);
+    if(editor.state.doc===before&&!transaction.doc.eq(before))return;
     activeFrom = -1;
     activeKey = '';
     resultStatus = 'all';

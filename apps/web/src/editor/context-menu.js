@@ -1,6 +1,5 @@
-import { DOMSerializer } from '@tiptap/pm/model';
 import { closeHistory } from '@tiptap/pm/history';
-import { isInTable, selectedRect } from '@tiptap/pm/tables';
+import { CellSelection, isInTable, selectedRect } from '@tiptap/pm/tables';
 import { icon } from './icons.js';
 import { promptDialog, askText } from './dialog.js';
 import { toggleDisplayStyle } from './math-node.js';
@@ -10,11 +9,6 @@ import { deleteTableKeepingScroll, isResizableGrid } from './table-utils.js';
 import { distributeGridColumns } from '../../latex/table-styles.mjs';
 import { popIn } from '../ui/motion.mjs';
 import { localizeText, t } from '../ui/i18n.mjs';
-
-function selectedMath(context) {
-  const ranges = context.field.selection.ranges;
-  return ranges.map(range => context.field.getValue(range)).join('');
-}
 
 function selectedImageRange(editor) {
   const selection = editor.state.selection;
@@ -28,35 +22,15 @@ function selectedImageRange(editor) {
   return images.length >= 2 ? { images, from: selection.from, to: selection.to } : null;
 }
 
-async function copySelection(context, cut) {
-  const { editor, field } = context;
-  if (field) {
-    const selected = selectedMath(context);
-    const value = field.value;
-    const selection = structuredClone(field.selection);
-    await navigator.clipboard.writeText(selected);
-    if (cut && field.isConnected && field.value === value) {
-      field.selection = selection;
-      field.executeCommand(['insert', '']);
-    }
-    return;
-  }
-  const { state } = editor;
-  const { from, to } = state.selection;
-  const text = state.doc.textBetween(from, to, '\n', node => node.attrs.latex ?? '');
-  const container = document.createElement('div');
-  container.append(DOMSerializer.fromSchema(state.schema).serializeFragment(state.selection.content().content));
-  if (navigator.clipboard.write && window.ClipboardItem) {
-    await navigator.clipboard.write([new ClipboardItem({
-      'text/plain': new Blob([text], { type: 'text/plain' }),
-      'text/html': new Blob([container.innerHTML], { type: 'text/html' }),
-    })]);
-  } else await navigator.clipboard.writeText(text);
-  if (cut && editor.state.doc.eq(state.doc)) editor.chain().focus().deleteRange({ from, to }).run();
-}
-
 function contextCommandGroups(context) {
   const { editor, field, imagePosition = null, actions, multiImages } = context;
+  function runClipboard(command) {
+    // The menu takes focus while open. Restore the original editing surface
+    // before capturing the selection for the shared asynchronous command.
+    if (field) field.focus();
+    else editor.view.focus();
+    return command==='paste' ? actions.clipboard.paste('text') : actions.clipboard[command]();
+  }
   const image=imagePosition!==null||Boolean(multiImages);
   const prose=!field&&!image;
   const code=prose&&editor.isActive('codeBlock');
@@ -174,26 +148,11 @@ function contextCommandGroups(context) {
     { id: 'undo', labels: ['撤销', 'Undo'], enabled: editor.can().undo(), run: () => editor.chain().focus().undo().run() },
     { id: 'redo', labels: ['重做', 'Redo'], enabled: editor.can().redo(), run: () => editor.chain().focus().redo().run() },
   ], [
-    { id: 'cut', labels: ['剪切', 'Cut'], enabled: !selectionEmpty, run: () => copySelection(context, true) },
-    { id: 'copy', labels: ['复制', 'Copy'], enabled: !selectionEmpty, run: () => copySelection(context, false) },
+    { id: 'cut', labels: ['剪切', 'Cut'], enabled: !selectionEmpty, run: () => runClipboard('cut') },
+    { id: 'copy', labels: ['复制', 'Copy'], enabled: !selectionEmpty, run: () => runClipboard('copy') },
     {
-      id: 'paste', labels: ['粘贴文本', 'Paste text'], enabled: Boolean(navigator.clipboard?.readText),
-      run: async () => {
-        const snapshot = editor.state.doc;
-        const selection = editor.state.selection;
-        const value=field?.value,range=field&&structuredClone(field.selection);
-        const text = await navigator.clipboard.readText();
-        if(!editor.state.doc.eq(snapshot)||!editor.state.selection.eq(selection))return;
-        if(field&&(!field.isConnected||field.value!==value))return;
-        if (field?.isConnected) {
-          field.focus();
-          field.selection=range;
-          field.executeCommand(['insert', text]);
-        } else {
-          editor.view.focus();
-          editor.view.pasteText(text);
-        }
-      },
+      id: 'paste', labels: ['粘贴文本', 'Paste text'], enabled: Boolean(navigator.clipboard?.readText || window.lineaeDesktop?.readClipboard),
+      run: () => runClipboard('paste'),
     },
     { id: 'select-all', labels: ['全选', 'Select all'], run: () => {
       if (field) { field.focus(); field.executeCommand('selectAll'); }
@@ -316,6 +275,12 @@ export function installContextMenu(editor, paper, language, reportError, actions
   menu.hidden = true;
   document.body.append(menu);
   let activeField = null, openingAnimation = null;
+  function insideCellSelection(target){
+    const selection=editor.state.selection;
+    if(!(selection instanceof CellSelection))return false;
+    const cell=target.closest?.('td,th');
+    return Boolean(cell&&selection.ranges.some(range=>editor.view.nodeDOM(range.$from.pos-1)===cell));
+  }
 
   function close(restoreFocus = false) {
     menu.hidden = true;
@@ -327,7 +292,8 @@ export function installContextMenu(editor, paper, language, reportError, actions
   paper.addEventListener('mousedown', event => {
     if (event.button !== 2) return;
     if (event.composedPath().some(element => element?.tagName === 'MATH-FIELD')) return;
-    if (!event.target.closest?.('figure.document-image')||!selectedImageRange(editor)) return;
+    if (!insideCellSelection(event.target)&&
+        (!event.target.closest?.('figure.document-image')||!selectedImageRange(editor))) return;
     // Keep the multi-image range when the user opens the context menu on it.
     event.preventDefault();
     event.stopPropagation();
@@ -358,7 +324,7 @@ export function installContextMenu(editor, paper, language, reportError, actions
         } catch {}
       }
       if (!multiImages) {
-        if (imagePosition === null) {
+        if (imagePosition === null && !insideCellSelection(event.target)) {
           const hit = editor.view.posAtCoords({ left: event.clientX, top: event.clientY });
           const { from, to } = editor.state.selection;
           if (hit && (hit.pos < from || hit.pos > to || editor.state.selection.node?.type.name==='documentImage')) editor.commands.setTextSelection(hit.pos);

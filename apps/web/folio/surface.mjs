@@ -175,6 +175,8 @@ export function surface(formulas,metrics,embedded=false){
     const previous=last;
     last=state;
     const {layout,selection,source,active,affinity}=state;
+    // Shrinking the stack clamps scrollTop before the caret is repainted.
+    const priorScroll=layout.pages<previous?.layout.pages?paper.scrollTop:null;
     size(layout.pages);
     const count=layout.pages;
     while(sheets.children.length>count)sheets.lastChild.remove();
@@ -206,6 +208,21 @@ export function surface(formulas,metrics,embedded=false){
     box(input,at.x,line.base-h*.76,1,h);
     const onPaper=document.activeElement===input;
     const inSource=document.activeElement?.classList.contains('cm-content');
+    // Font readiness can move a draft before the first TeX result. Track
+    // the visible insertion point through both stages, never a scrolled-away one.
+    let anchor;
+    if(onPaper&&!active&&a===b&&!cursor.hidden&&previous?.source===source&&
+      previous.layout!==layout&&previous.selection===selection&&at.pos===a){
+      const top=24+parseFloat(cursor.style.top)*scale;
+      const bottom=top+parseFloat(cursor.style.height)*scale;
+      const next=24+(line.base-h*.76)*scale;
+      const oldStart=priorScroll??scrollTop;
+      if(top>=oldStart&&bottom<=oldStart+clientHeight){
+        const old=locate(previous.layout,a,previous.affinity);
+        if(old?.pos===a&&(old.line.page!==line.page||next<scrollTop||next+h*.94*scale>scrollTop+clientHeight))
+          anchor=oldStart+(line.base-old.line.base)*scale;
+      }
+    }
     cursor.hidden=!!layout.views&&(selection.head<line.from||selection.head>line.to)||a!==b||!onPaper&&!inSource||!!active;
     cursor.classList.toggle('linked',inSource);
     if(!cursor.hidden){
@@ -239,18 +256,11 @@ export function surface(formulas,metrics,embedded=false){
         paper.scrollTop=scrollTop+(now.y-old.y)*scale;
         scroll=true;
       }
-    }else if(onPaper&&!active&&a===b&&previous?.source===source&&previous.selection.head===a&&
-      previous.layout!==layout&&previous.layout.views&&layout.views&&layout.phase==='converged'){
-      // TeX can move the last line to the next page. Keep a visible
-      // insertion point at its screen baseline as that revision lands.
-      const old=locate(previous.layout,a,previous.affinity);
-      if(old?.pos===a&&at.pos===a&&old.line.page!==line.page){
-        const y=24+old.line.base*scale-scrollTop;
-        if(y>=0&&y<=clientHeight){
-          paper.scrollTop=scrollTop+(line.base-old.line.base)*scale;
-          scroll=true;
-        }
-      }
+    }else if(anchor!=null){
+      paper.scrollTop=anchor;
+      scroll=true;
+      const top=24+(line.base-h*.76)*scale-paper.scrollTop;
+      reveal=top<0||top+h*.94*scale>clientHeight;
     }
     if(reveal){
       const visible=scroll?paper.scrollTop:scrollTop;

@@ -1,7 +1,7 @@
 import {bounds,caret,escapeText,inside} from './model.mjs';
 import {encodeSpaces} from './spaces.mjs';
 import {format,insertObject,patch,split} from './operations.mjs';
-import {markOpen,withPackages} from './prose.mjs';
+import {markOpen,selectedBlocks,withPackages} from './prose.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 import {textCommands} from '../latex/inline.mjs';
 import {referenceAt} from './parse.mjs';
@@ -40,8 +40,7 @@ function dimension(value,positive=false){
 // Paragraph commands own their prefix, never a selected word. Keep the
 // original order and trivia when changing a previous indentation decision.
 function paragraph(m,name,amount){
-  const [a,b]=bounds(m.selection);
-  const blocks=m.doc.blocks.filter(p=>p.to>=a&&p.from<=b);
+  const blocks=selectedBlocks(m);
   if(!blocks.length||blocks.some(p=>p.type!=='paragraph'||p.wrapper))return;
   const edits=[];
   for(const p of blocks){

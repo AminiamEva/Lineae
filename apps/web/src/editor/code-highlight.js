@@ -1,3 +1,4 @@
+import {refreshedLiteralProfile} from '../typesetting/paragraph-layout.js';
 import {Plugin, PluginKey} from '@tiptap/pm/state';
 import {Decoration, DecorationSet} from '@tiptap/pm/view';
 
@@ -44,6 +45,7 @@ function mintedLineNumbers(node,pos,layout,result) {
 
 export function codeHighlightPlugin() {
   const cache=new WeakMap();
+  const listingCache=new WeakMap();
   function decorations(doc) {
     const result=[];
     doc.descendants((node,pos)=>{
@@ -58,13 +60,20 @@ export function codeHighlightPlugin() {
       // and token definitions still take precedence when the listing uses them.
       if(profile?.structured&&listingMatches&&Array.isArray(profile.tokens)&&
           (!profile.useEditorHighlighting||!language)){
-        const basic=profile.styles?.basic;
-        for(const token of profile.tokens){
+        const preamble=doc.attrs.layoutPreamble??'';
+        let current=listingCache.get(node);
+        if(current?.preamble!==preamble){
+          current={preamble,profile:refreshedLiteralProfile(node,profile,preamble)};
+          listingCache.set(node,current);
+        }
+        const basic=current.profile.styles?.basic;
+        for(const token of current.profile.tokens){
           if(!['keyword','identifier','comment','string','texcs','directive'].includes(token.type))continue;
-          const style=profile.styles?.[token.styleSlot]??basic;
+          const style=current.profile.styles?.[token.styleSlot]??basic;
           if(!style)continue;
           const parts=[];
           if(basic&&style.color!==basic.color)parts.push('color:'+style.color);
+          if(basic&&style.family!==basic.family)parts.push('font-family:'+style.css.cssFontFamily);
           if(basic&&style.weight!==basic.weight)parts.push('font-weight:'+style.css.fontWeight);
           if(basic&&style.shape!==basic.shape)parts.push('font-style:'+style.css.fontStyle);
           if(basic&&style.variant!==basic.variant)parts.push('font-variant:'+style.css.fontVariant);
@@ -167,31 +176,38 @@ export function codeStructure(text,language) {
     ['sql','lua','haskell'].includes(language) ? '--' :
     ['latex','erlang'].includes(language) ? '%' : '//';
   const backticks=['javascript','typescript','shellscript','go','vue'].includes(language);
-  let quote='',lineComment=false,result='';
+  let quote='',lineComment=false,blockComment=false,result='';
   for(let i=0;i<text.length;i++){
     const ch=text[i];
     if(ch==='\r'||ch==='\n'){
       lineComment=false;
-      if(quote!=='\x60')quote='';
+      if(quote!=='\x60'&&quote.length===1)quote='';
       result+=ch;
     }else if(lineComment) result+=' ';
-    else if(quote){
+    else if(blockComment){
+      if(text.startsWith('*/',i)){blockComment=false;i++;result+='  ';}
+      else result+=' ';
+    }else if(quote){
       result+=' ';
       if(ch==='\\' && i+1<text.length && !/[\r\n]/.test(text[i+1])){i++;result+=' ';}
-      else if(ch===quote)quote='';
+      else if(text.startsWith(quote,i)){
+        result+=' '.repeat(quote.length-1);i+=quote.length-1;quote='';
+      }
     }else if(text.startsWith(comment,i)){lineComment=true;result+=' ';}
-    else if(ch==='"'||ch==="'"||backticks&&ch==='\x60'){quote=ch;result+=' ';}
+    else if(comment==='//'&&text.startsWith('/*',i)){blockComment=true;i++;result+='  ';}
+    else if(language==='python'&&(ch==='"'||ch==="'")&&text.startsWith(ch.repeat(3),i)){
+      quote=ch.repeat(3);i+=2;result+='   ';
+    }else if(ch==='"'||ch==="'"||backticks&&ch==='\x60'){quote=ch;result+=' ';}
     else result+=ch;
   }
-  return {code:result,literal:!!quote||lineComment};
+  return {code:result,literal:!!quote||lineComment||blockComment};
 }
 
 export function inCodeLiteral(text,offset,language) {
   if(!language)return false;
   if(engine?.inLiteral)return engine.inLiteral(text,offset,language);
   // The first keystrokes can precede the offline grammar bundle.
-  const line=text.slice(offset===0?0:text.lastIndexOf('\n',offset-1)+1,offset);
-  return codeStructure(line,language).literal;
+  return codeStructure(text.slice(Math.max(0,offset-32000),offset),language).literal;
 }
 
 export function codeBracketMatch(text,position,label) {

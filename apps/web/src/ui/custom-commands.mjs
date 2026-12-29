@@ -3,7 +3,7 @@ import {commandParameterSlots,documentCommandSignature} from '../../latex/comman
 import {updateCustomCommand} from '../../latex/custom-commands.mjs';
 import {fieldText} from '../../latex/module-document.mjs';
 import {maskOpaqueSource,sourceStructure} from '../../latex/source-structure.mjs';
-import {actions,bar,button,choiceRow,disclosure,element,empty,group,input,search,split,status,submit} from './module-controls.mjs';
+import {actions,bar,button,confirmModuleChange,choiceRow,disclosure,element,empty,group,input,search,split,status,submit} from './module-controls.mjs';
 import {t} from './i18n.mjs';
 
 export function renderCommands(view,session){
@@ -71,9 +71,9 @@ export function renderCommands(view,session){
     const fields=group(['参数','Parameters'],count.root,signature.root,hasDefault,optional.root);
     form.append(name.root,kind.root,fields,limits.root,body.root,preview,feedback.node);
     const jump=record?button(['定位定义','Go to definition'],()=>session.jump(record.from,record.to),{glyph:'code',quiet:true}):null;
-    const remove=record?button(['删除命令','Remove command'],()=>{
+    const remove=record?button(['删除命令','Remove command'],async()=>{
       const count=uses.get('\\'+record.name)?.length??0;
-      if(count&&!window.confirm(t('正文仍有 '+count+' 处调用。删除定义？','This command has '+count+' uses. Remove its definition?')))return;
+      if(count&&!await confirmModuleChange(form,feedback,t('正文仍有 '+count+' 处调用。删除定义？','This command has '+count+' uses. Remove its definition?')))return;
       write(true);
     },{glyph:'delete',quiet:true}):null;
     form.append(actions(...[remove,jump].filter(Boolean),button(['应用','Apply'],null,{primary:true,type:'submit'})));

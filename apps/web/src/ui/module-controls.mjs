@@ -113,10 +113,19 @@ export function status(){
 }
 
 export function submit(form,feedback,apply){
-  form.onsubmit=event=>{
+  form.onsubmit=async event=>{
     event.preventDefault();
-    try{apply();}catch(error){feedback.show(error);}
+    try{await apply();}catch(error){feedback.show(error);}
   };
+}
+
+export async function confirmModuleChange(form,feedback,question){
+  try{
+    return await window.confirm(question) && form.isConnected && form.closest('dialog')?.open;
+  }catch(error){
+    feedback.show(error);
+    return false;
+  }
 }
 
 export function markButton(control,label){

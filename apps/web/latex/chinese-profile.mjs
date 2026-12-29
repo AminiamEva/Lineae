@@ -1,3 +1,4 @@
+import {staticCommands} from './source-structure.mjs';
 import {paperDeclarations} from './paper-declarations.mjs';
 // Read-only Chinese typesetting profile.
 //
@@ -295,9 +296,14 @@ export function resolveChineseProfile({ className, preamble = '' } = {}) {
   // both, which is what XeLaTeX's ctex-scheme-plain-*.def does.
   const heading = scheme === 'chinese' && (ctexClass || settings.heading);
 
-  for (const match of source.matchAll(/\\(?:re)?newcommand\*?\s*(?:\{\\([A-Za-z]+)\}|\\([A-Za-z]+))\s*/g)) {
+  for (const token of staticCommands(preamble)) {
+    if (token.value !== '\\newcommand' && token.value !== '\\renewcommand') continue;
+    const declaration = preamble.slice(token.index,token.end)
+      .replace(/\\[\s\S]|%[^\r\n]*(?:\r\n?|\n)?[ \t]*/g, part => part[0] === '%' ? '' : part);
+    const match = /^\\(?:re)?newcommand\*?\s*(?:\{\\([A-Za-z]+)\}|\\([A-Za-z]+))\s*/.exec(declaration);
+    if (!match) continue;
     const name = match[1] ?? match[2];
-    const group = readGroup(source, match.index + match[0].length);
+    const group = readGroup(declaration, match[0].length);
     if (!group) continue;
     const value = group.value.trim();
     if (NAME_KEYS.includes(name)) { names[name] = value; continue; }

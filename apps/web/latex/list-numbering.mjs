@@ -1,4 +1,4 @@
-import {groupEnd, skipTrivia, sourceStructure} from './source-structure.mjs';
+import {groupEnd, skipTrivia, sourceStructure, staticCommands} from './source-structure.mjs';
 import {listPackageConfiguration} from './packages.mjs';
 
 const stems='甲乙丙丁戊己庚辛壬癸';
@@ -94,8 +94,8 @@ function listStartValue(list) {
 
 // Counter value of the item at itemIndex. An explicit \item[...] label does
 // not advance the counter, matching TeX's \item handling.
-export function listOrdinalAt(list, itemIndex) {
-  let ordinal = listStartValue(list);
+export function listOrdinalAt(list, itemIndex, start = listStartValue(list)) {
+  let ordinal = start;
   for (let index = 0; index < itemIndex; index++) {
     if (list.child(index).attrs?.itemLabel != null) continue;
     ordinal++;
@@ -115,7 +115,10 @@ export function ancestorListOrdinals(doc, position, currentType = null) {
   const ordinals = [];
   for (let depth = 1; depth < $pos.depth; depth++) {
     const node = $pos.node(depth);
-    if (node.type.name === 'orderedList') ordinals.push(listOrdinalAt(node, $pos.index(depth + 1)));
+    if (node.type.name === 'orderedList') {
+      const settings = orderedListSettings(node,ordinals.length+1,parseEnumitemDeclarations(doc.attrs?.layoutPreamble ?? ''));
+      ordinals.push(listOrdinalAt(node, $pos.index(depth), settings.ordinal));
+    }
   }
   return ordinals;
 }
@@ -236,19 +239,37 @@ function examLabel(level, ordinal) {
   return (EXAM_GREEK[n - 1] ?? String(n)) + ')';
 }
 
+// Keep only local choices on the editor node. Preamble defaults may change
+// during editing, and the schema supplies start=1 even when no start was set.
+export function orderedListSettings(list, depth, declarations) {
+  const attrs = list.attrs ?? {};
+  const local = attrs.enumitemLocal ?? attrs.enumitem;
+  const environment = attrs.latexEnvironment || 'enumerate';
+  const globals = declarations?.setlists?.length
+    ? enumitemModel(enumitemHierarchy(declarations, environment, depth, {numbering:true})) : null;
+  const savedLabel = local?.label;
+  const changed = attrs.labelStyle && !attrs.customListSource && attrs.labelStyle !== savedLabel?.style;
+  const label = changed ? enumitemLabel(listLabel(attrs.labelStyle)) : savedLabel ?? globals?.label;
+  const ref = changed ? label : local?.ref ?? globals?.explicitRef ?? label;
+  const start = local?.start ?? globals?.start;
+  const ordinal = attrs.start != null && attrs.start !== 1
+    ? attrs.start : start?.kind === 'literal' ? start.value : 1;
+  return {ordinal,label,ref};
+}
+
 // A labelled TeX item does not advance enumerate's counter. Enumeration
 // and bullet depths are independent when the two environments alternate.
-export function listPresentation(list, depth, {ancestors = []} = {}) {
+export function listPresentation(list, depth, {ancestors = [], declarations} = {}) {
   const ordered=list.type.name==='orderedList';
   const variant=list.attrs.listVariant;
   const defaults=['decimal','lower-alpha-parens','lower-roman','upper-alpha'];
-  const enumitem=list.attrs.enumitem;
+  const enumitem=ordered ? orderedListSettings(list,depth,declarations) : null;
   const marker=ordered && (markerStyle(list.attrs.labelStyle) ??
     markerStyle(enumitem?.label?.style) ??
     markerStyle(defaults[Math.min(depth,defaults.length)-1]));
   const bullet=listVariantMarker(variant,depth) ?? list.attrs.marker ?? ['•','–','∗','·'][Math.min(depth,4)-1];
   const explicitLabel=ordered && (list.attrs.labelStyle ?? enumitem?.label?.style ?? null);
-  let ordinal=listStartValue(list);
+  let ordinal=enumitem?.ordinal ?? listStartValue(list);
   return Array.from({length:list.childCount},(_,index)=>{
     if(list.child(index).attrs?.itemLabel!=null)return null;
     if(!ordered)return {'data-list-bullet':bullet,style:'--lineae-marker:attr(data-list-bullet)'};
@@ -269,6 +290,24 @@ export function listPresentation(list, depth, {ancestors = []} = {}) {
     if(text!=null){
       ordinal++;
       return {style:'--lineae-marker:'+JSON.stringify(text.endsWith(' ')?text:text+' ')};
+    }
+    const template = enumitem.label?.template?.replace(/\\theenum(i{1,3}|iv)\b/g,(token,level)=>{
+      const i = ['i','ii','iii','iv'].indexOf(level);
+      return ancestors[i] == null ? token : formatLabelCounter(['decimal','lower-alpha','lower-roman','upper-alpha'][i],ancestors[i]);
+    });
+    if (template && !variant && !/\\the[A-Za-z]+/.test(template)) {
+      const token = /\\(arabic|alph|Alph|roman|Roman)\s*\*/.exec(template);
+      if (token) {
+        const literal = value => value.replace(/\\[A-Za-z@]+\*?/g, '').replace(/[{}]/g, '').replace(/\\/g, '');
+        const left = literal(template.slice(0,token.index));
+        const right = literal(template.slice(token.index+token[0].length));
+        const content=JSON.stringify(left)+' counter(lineae-item,'+BASE_COUNTERS[token[1]]+') '+JSON.stringify(right);
+        return {style:'counter-set:lineae-item '+ordinal+++';--lineae-marker:'+content};
+      }
+      if (!template.includes('\\')) {
+        ordinal++;
+        return {style:'--lineae-marker:'+JSON.stringify(template+' ')};
+      }
     }
     const content=JSON.stringify(marker.left)+' counter(lineae-item,'+marker.name+') '+JSON.stringify(marker.right);
     return {style:'counter-set:lineae-item '+ordinal+++';--lineae-marker:'+content};
@@ -332,7 +371,8 @@ export function parseListLengthDeclarations(source) {
     if (valueEnd < 0) break;
     options.push({
       key: name,
-      value: source.slice(valueStart + 1, valueEnd - 1).trim(),
+      value: source.slice(valueStart + 1, valueEnd - 1)
+        .replace(/\\[\s\S]|%[^\r\n]*(?:\r\n?|\n)?[ \t]*/g, part => part[0] === '%' ? '' : part).trim(),
       operation: command[1] === 'addtolength' ? 'add' : 'set',
       kernel: true,
       raw: source.slice(start, valueEnd),
@@ -800,7 +840,7 @@ export function enumitemModel(options) {
 export function parseEnumitemDeclarations(source) {
   const setlists = [], lists = new Map();
   let setlistdepth = null;
-  for (const token of sourceStructure(String(source ?? ''))) {
+  for (const token of staticCommands(String(source ?? ''))) {
     if (!token.topLevel || token.kind !== 'command') continue;
     const name = token.value;
     if (name === '\\setlist' || name === '\\setlist*') {
@@ -848,21 +888,26 @@ export function parseEnumitemDeclarations(source) {
   return {setlists, lists, setlistdepth};
 }
 
-export function enumitemHierarchy(declarations, environment, depth = 1) {
+export function enumitemHierarchy(declarations, environment, depth = 1, {numbering=false} = {}) {
   if (!declarations?.setlists?.length) return [];
   const matches = declaration => {
     const nameMatch = declaration.names.length === 0 || declaration.names.includes(environment);
     const levelMatch = declaration.levels.includes(0) || declaration.levels.includes(depth);
     return nameMatch && levelMatch;
   };
-  const group = (namesEmpty, levelEmpty) => declarations.setlists
+  const group = (namesEmpty, levelEmpty) => {
+    const selected = declarations.setlists
     .filter(declaration => matches(declaration) &&
       (namesEmpty ? declaration.names.length === 0 : declaration.names.length > 0) &&
       (declaration.levels.includes(0) ? levelEmpty : !levelEmpty))
-    .flatMap(declaration => declaration.star
+    // A new non-starred assignment replaces the previous counter defaults
+    // for the same name/level. Spacing presets retain their own merge rules.
+    const from = numbering ? Math.max(0,selected.findLastIndex(item=>!item.star)) : 0;
+    return selected.slice(from).flatMap(declaration => declaration.star
       ? declaration.options.map(option => ADDITIVE_KEYS.has(option.key)
         ? {...option, key: `${option.key}*`} : option)
       : declaration.options);
+  };
   return [
     ...group(true, true),
     ...group(true, false),

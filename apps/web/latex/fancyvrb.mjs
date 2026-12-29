@@ -760,17 +760,17 @@ function buildDisplay(body, lines, layout, escapeResult) {
       cursor = end;
     }
     const text = segments.map(segment => segment.text).join('');
-    let visibleNumber = null;
-    if (layout.numbers !== 'none' && step !== 0) {
-      if ((sourceLine.line % Math.abs(step)) === 0 &&
-          (layout.numberblanklines || rawLine.trim() !== '')) visibleNumber = lineNumber;
-    }
+    // fancyvrb steps the counter before gobbling, then tests the printed
+    // line for emptiness. Step selection always uses the physical line.
+    const counted=layout.numberblanklines||rawLine.trim()!=='';
+    const visibleNumber=layout.numbers!=='none'&&step!==0&&sourceLine.line%Math.abs(step)===0&&
+      (layout.numberblanklines||rawLine.slice(layout.gobble).trim()!=='')?lineNumber:null;
     displayLines.push({
       line: sourceLine.line, from: sourceLine.from, to: sourceLine.to,
       segments, text, cells: Number((widthEm / MONO_CHAR_EM).toFixed(6)), hidden: lineHidden,
       empty: rawLine.trim() === '', lineNumber, visibleNumber,
     });
-    lineNumber += 1;
+    if(counted)lineNumber += 1;
   }
   return {lines: displayLines, hidden, escapes};
 }

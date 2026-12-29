@@ -4,6 +4,7 @@ import { classDeclaration, isChapteredClass, komaTextProfile, texDeclarations } 
 import { fontspecDeclarations } from '../src/typesetting/font-measurement.mjs';
 import { staticCommands } from './source-structure.mjs';
 import { standardClassPaper, xeGeometryRegisters, classPageMetrics } from './geometry.mjs';
+import { columnGap, multicolumnLengthPx } from './multicols.mjs';
 import { classPageRegisters } from './typearea.mjs';
 import { xeHeadingStyles } from './headings.mjs';
 import { isUnicodeLatex, packageConfiguration, paragraphPackageConfiguration } from './packages.mjs';
@@ -297,30 +298,10 @@ function setspaceFactor(kind, classSize) {
   return SETSPACE_FACTORS[kind]?.[classSize] ?? SETSPACE_FACTORS[kind]?.[10] ?? 1;
 }
 
-// Split a \usepackage optional argument without expanding macros. Values such
-// as `skip=3pt plus 1pt minus 1pt` stay in one slot.
-function packageLoadOptions(argument) {
-  const match = /^\s*(?:\[([^\]]*)\]\s*)?\{([^{}]*)\}/.exec(argument);
-  if (!match) return null;
-  const text = match[1] ?? '';
-  const options = [];
-  let depth = 0, start = 0;
-  const append = end => {
-    const raw = text.slice(start, end).trim();
-    if (!raw) return;
-    const equal = raw.indexOf('=');
-    options.push(equal < 0
-      ? {key: raw.trim(), value: null}
-      : {key: raw.slice(0, equal).trim(), value: raw.slice(equal + 1).trim()});
-  };
-  for (let index = 0; index < text.length; index++) {
-    const char = text[index];
-    if (char === '{') depth++;
-    else if (char === '}') depth = Math.max(0, depth - 1);
-    else if (char === ',' && depth === 0) { append(index); start = index + 1; }
-  }
-  append(text.length);
-  return {names: match[2].split(',').map(name => name.trim()).filter(Boolean), options};
+// A comment consumes its physical line ending. In particular, a digit
+// followed by a comment and another digit still forms one TeX number.
+function spacingSource(preamble){
+  return preamble.replace(/\\[\\%]|%[^\r\n]*(?:\r\n?|\n)?[ \t]*/g,token=>token.startsWith('%')?'':token);
 }
 
 // Read the line-spacing and paragraph-spacing declarations in source order.
@@ -331,7 +312,9 @@ function packageLoadOptions(argument) {
 function lineSpacingDeclarations(preamble, {
   classSize = 10, baseBaselinePx = 12 * TEX_PX, baseSpread = 1, emPx = 10 * TEX_PX,
 } = {}) {
-  const source = texDeclarations(preamble);
+  const source = spacingSource(preamble);
+  const packages=/\b(?:parskip|setspace|indentfirst)\b/.test(source)
+    ?paragraphPackageConfiguration(source):null;
   let spread = null, currentSpread = baseSpread;
   let designBaselinePx = baseBaselinePx;
   let currentBaselinePx = designBaselinePx * currentSpread;
@@ -381,8 +364,9 @@ function lineSpacingDeclarations(preamble, {
     parskip = {...glue, list: parskip?.list ?? glue.width > 0,
       toc: parskip?.toc ?? glue.width};
   };
-  for (const {value, end} of staticCommands(source)) {
-    const argument = source.slice(end);
+  for (const {value, index} of staticCommands(source)) {
+    // Definition tokens include the body; begin at the end of the name.
+    const argument = source.slice(index+value.length);
     if (value === '\\linespread') {
       const match = /^\s*\{(\d*\.?\d+)\}/.exec(argument);
       if (match) {
@@ -414,33 +398,19 @@ function lineSpacingDeclarations(preamble, {
       if (pendingFont) designBaselinePx = pendingFont.baseline * TEX_PX;
       currentBaselinePx = designBaselinePx * currentSpread;
     } else if (value === '\\usepackage' || value === '\\RequirePackage') {
-      const load = packageLoadOptions(argument);
-      if (!load) continue;
-      if (load.names.includes('indentfirst')) indentfirst = true;
-      if (load.names.includes('setspace')) {
-        setspaceLoaded = true;
-        let spacing = null;
-        for (const option of load.options) {
-          if (option.key === 'nodisplayskipstretch') nodisplayskipstretch = true;
-          else if (['singlespacing', 'onehalfspacing', 'doublespacing'].includes(option.key))
-            spacing = option.key;
-        }
-        if (spacing) applySpread(setspaceFactor(spacing.replace('spacing', ''), classSize));
+      if(!packages)continue;
+      indentfirst=packages.indentfirst;
+      if(packages.setspace.from===index){
+        setspaceLoaded=true;
+        const {spacing}=packages.setspace;
+        nodisplayskipstretch=packages.setspace.nodisplayskipstretch;
+        if(spacing)applySpread(setspaceFactor(spacing.replace('spacing',''),classSize));
       }
-      if (load.names.includes('parskip') && !parskip) {
-        let indentState = {present: false, value: null};
-        let parfillState = {present: false, value: null};
-        let skipState = {present: false, value: null};
-        let tocskipState = {present: false, value: null};
-        for (const option of load.options) {
-          if (option.key === 'indent') indentState = {present: true, value: option.value};
-          else if (option.key === 'parfill') parfillState = {present: true, value: option.value};
-          else if (option.key === 'skip') skipState = {present: true, value: option.value};
-          else if (option.key === 'tocskip') tocskipState = {present: true, value: option.value};
-        }
+      if(packages.parskip.from===index){
+        const {indent:indentState,parfill:parfillState,skip:skipState,tocskip:tocskipState}=packages.parskip;
         if (!indentState.present) parindent = 0;
         else if (indentState.value != null) applyParindent(indentState.value);
-        else parindent = 'keep';
+        else parindent ??= 'keep';
         let width, stretch = 2 * TEX_PX, shrink = 0;
         const skipGlue = skipState.present && skipState.value != null
           ? gluePx(skipState.value) : null;
@@ -467,8 +437,10 @@ function lineSpacingDeclarations(preamble, {
         if (Number.isFinite(px)) currentBaselinePx = px;
       }
     } else if (['\\parindent', '\\parskip', '\\parfillskip', '\\baselineskip'].includes(value)) {
+      // A following control sequence can start a new assignment on the
+      // same line. Keep register operands such as .5\baselineskip intact.
       const match = /^\s*=?\s*([^{}\r\n]*)/.exec(argument);
-      const valueText = match?.[1]?.trim();
+      const valueText = match?.[1].split(/(?<=[A-Za-z])\s*(?=\\)/,1)[0].trim();
       if (!valueText) continue;
       if (value === '\\parindent') applyParindent(valueText);
       else if (value === '\\parskip') applyParskip(valueText);
@@ -485,10 +457,10 @@ function lineSpacingDeclarations(preamble, {
 }
 
 function staticFontDeclarations(preamble) {
-  const source = texDeclarations(preamble);
+  const source = spacingSource(preamble);
   let spread = null, font = null, baseline = null, indent = null, pendingFont = null;
-  for (const {value, end} of staticCommands(source)) {
-    const argument = source.slice(end);
+  for (const {value,index} of staticCommands(source)) {
+    const argument=source.slice(index+value.length);
     if (value === '\\linespread' || value === '\\renewcommand') {
       const match = value === '\\linespread' ? /^\s*\{(\d*\.?\d+)\}/.exec(argument)
         : /^\*?\s*(?:\{\s*\\baselinestretch\s*\}|\\baselinestretch)\s*\{(\d*\.?\d+)\}/.exec(argument);
@@ -1831,7 +1803,12 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   if (lineSpacing.parindent !== 'keep' && Number.isFinite(lineSpacing.parindent))
     indent = lineSpacing.parindent * 72.27 / 96;
 
-  const pageStyleCommand = [...preamble.matchAll(/\\pagestyle\s*\{([^}]*)\}/g)].at(-1);
+  let pageStyleCommand;
+  for (const token of staticCommands(preamble)) {
+    if (token.value !== '\\pagestyle') continue;
+    const name = /^\s*\{([^}]*)\}/.exec(preamble.slice(token.end))?.[1]?.trim();
+    if (name) pageStyleCommand = {index:token.index,name};
+  }
   const headings = classGroup && classGroup !== 'minimal' && !letter
     ? headingParameters(baseClassName, metrics, komaText) : null;
   const titleStyles=classLayout&&headings?xeHeadingStyles(preamble,headings,metrics):null;
@@ -1908,6 +1885,14 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
         classGroup==='ntg'||classGroup==='mw'||classGroup==='tufte') classSizeAuthoritative=false;
     }
   }
+  if(classLayout&&classSizeAuthoritative&&!geometry&&pageLayout.twocolumn&&FRAME_CLASSES.has(rawClassName)){
+    const emPx=size*96/72.27;
+    const gap=multicolumnLengthPx(columnGap(preamble,emPx),{emPx});
+    if(gap!==null){
+      pageLayout.columnSep=round5(gap*72.27/96);
+      pageLayout.columnWidth=round5((pageLayout.textWidth-pageLayout.columnSep)/2);
+    }
+  }
   if(classLayout&&classSizeAuthoritative&&pageLayout.footSkip===undefined&&classGroup!=='minimal'){
     const footSkip=ownedRegisters?pt(ownedRegisters.footSkip):
       geometry?.footSkip!==undefined?pt(geometry.footSkip):geometryClass?.footSkip;
@@ -1974,7 +1959,7 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     ...(classGroup === 'ntg' ? { paragraphSpacing: cssPoints(.5 * standardBaseline) } : {}),
     displayMath,
     pageStyle: geometry?.style&&(!pageStyleCommand||geometry.styleFrom>pageStyleCommand.index)
-      ? geometry.style : pageStyleCommand?.[1]?.trim() || defaultStyle,
+      ? geometry.style : pageStyleCommand?.name || defaultStyle,
     ...(scrlayer && {scrlayer}),
     twoside,
     pageLayout,
