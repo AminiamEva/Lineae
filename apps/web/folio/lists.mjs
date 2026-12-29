@@ -28,9 +28,10 @@ export function changeLevel(m,out){
   const add=(from,to,insert)=>edits.push({from,to,insert});
   if(!out){
     if(!before||block.items.some(it=>it.from>=part.from&&it.from<part.treeTo&&it.depth>=3))return;
-    const last=block.items[block.items.indexOf(part)-1];
-    const sub=last.group;
-    if(sub!==g&&sub.name===g.name&&last.depth===part.depth+1&&!sub.options&&
+    // The deepest visible predecessor may be a grandchild. Reopen
+    // the direct child's environment so its existing counter continues.
+    const sub=block.items.findLast(it=>it.from>before.from&&it.from<part.from&&it.depth===part.depth+1)?.group;
+    if(sub?.name===g.name&&!sub.options&&
         /^\s*$/.test(s.slice(sub.to,part.from))){
       add(sub.bodyTo,sub.to,'');
     }else add(part.from,part.from,open);

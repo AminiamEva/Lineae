@@ -1,3 +1,4 @@
+import {geometryPass} from './settings.mjs';
 import {minimalChange} from '../src/editor/source-eol.mjs';
 import {readPageSetup,writePageSetup,MARGIN_PRESETS,xeLengthSp,pageMetrics} from '../latex/geometry.mjs';
 import {classMatch,readGlobalColumns,writeGlobalColumns} from '../latex/columns.mjs';
@@ -17,7 +18,7 @@ function read(preamble){
   if(commands.filter(name=>name==='\\documentclass').length!==1)return null;
   // A child or a conditional package load cannot own a new geometry command.
   const geometry=packageDeclarations(preamble,{includeLoadInputs:true}).filter(p=>p.name==='geometry');
-  if(geometry.some(p=>p.opaque||p.scope!=='document'||!tokens.some(t=>t.index===p.from))||
+  if(geometryPass(preamble,geometry)||geometry.some(p=>p.opaque||p.scope!=='document'||!tokens.some(t=>t.index===p.from))||
      commands.includes('\\geometry')&&!geometry.some(p=>!p.passOptions))return null;
   const {paper,orientation,margins,margin}=readPageSetup(preamble,engine);
   const preset=Object.keys(MARGIN_PRESETS).find(k=>MARGIN_PRESETS[k]===margin)??'custom';
@@ -56,7 +57,10 @@ export function pageEdit(m,{field,value}={}){
     after=writeColumnLength(before,field,Number(value));
   }else{
     const setup=readPageSetup(before,engine);
-    if(field==='paper'&&['a4','a5','letter','legal'].includes(value))setup.paper=value;
+    if(field==='paper'&&['a4','a5','letter','legal'].includes(value)){
+      setup.paper=value;
+      delete setup.customSize;
+    }
     else if(field==='orientation'&&['portrait','landscape'].includes(value))setup.orientation=value;
     else if(field==='preset'&&Object.hasOwn(MARGIN_PRESETS,value)){
       for(const side of sides)setup.margins[side]=MARGIN_PRESETS[value];
@@ -68,8 +72,22 @@ export function pageEdit(m,{field,value}={}){
         xeLengthSp(margins.left)+xeLengthSp(margins.right)>=xeLengthSp(width)||
         xeLengthSp(margins.top)+xeLengthSp(margins.bottom)>=xeLengthSp(height))return;
     after=writePageSetup(before,setup,engine);
+    // Loading geometry for the first time resets implicit class margins.
+    // Retain the unedited sides in the same package declaration.
+    if(sides.includes(field)&&!packageDeclarations(before).some(p=>p.name==='geometry')){
+      const load=packageDeclarations(after).find(p=>p.name==='geometry');
+      if(load?.optionsFrom!=null){
+        const preserved=sides.filter(side=>side!==field).map(side=>side+'='+margins[side]).join(',');
+        after=after.slice(0,load.optionsFrom)+preserved+','+after.slice(load.optionsFrom);
+      }
+    }
   }
   if(before===after)return;
+  if(readGlobalColumns(after,engine)===2){
+    const {width,margins}=pageMetrics(readPageSetup(after,engine));
+    const gap=readMulticolumnConfiguration(after).px.columnsep*72.27/96*65536;
+    if(xeLengthSp(width)-xeLengthSp(margins.left)-xeLengthSp(margins.right)<=Math.round(gap))return;
+  }
   const delta=after.length-before.length;
   const {anchor,head}=m.selection;
   return {edits:minimalChange(before,after),next:{anchor:anchor+delta,head:head+delta},preserveSourcePosition:true};

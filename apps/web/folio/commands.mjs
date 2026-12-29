@@ -88,7 +88,9 @@ export function proseCommandEdit(m,name,values={}){
   if(Object.hasOwn(directives,name)){
     if(a!==b)return;
     if(name==='maketitle'&&m.doc.from&&['article','report','book'].includes(classMatch(m.source)?.name)){
-      if(![...sourceStructure(m.source)].some(t=>t.index<a&&t.value==='\\title'))return;
+      const tokens=[...sourceStructure(m.source)];
+      if(!tokens.some(t=>t.index<a&&t.value==='\\title')||
+         tokens.some(t=>t.index>=m.doc.from&&t.index<m.doc.to&&t.value==='\\maketitle'))return;
     }
     const body='\\'+directives[name]+m.eol.repeat(2);
     return insertObject(m,body+'\\strut{}',false,body.length);

@@ -33,7 +33,7 @@ export function xeRanges(source,doc){
       if(run.text!==' ')afterBreak=run.text==='\n';
       if(run.from<start||!['math','image','raw'].includes(run.type))continue;
       // Do not put a special where TeX may consume it as an argument.
-      if(run.type==='raw'&&!run.nullary&&source[run.to-1]!=='}')continue;
+      if(run.type==='raw'&&!run.nullary&&!run.arguments?.length&&source[run.to-1]!=='}')continue;
       const atom=range(block,part,run.from,run.to,run);
       outer.atoms.push(atom);
       for(const arg of run.arguments??[])

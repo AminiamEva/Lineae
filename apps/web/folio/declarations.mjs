@@ -8,7 +8,7 @@ import {packageMathMacros} from '../latex/package-commands.mjs';
 const style=/^\\(textbf|textit|emph|underline|sout|textsc|textsf|texttt|textrm|textsl|textup|textmd|textnormal|textsuperscript|textsubscript)\{#1\}$/;
 const font=/^\\(?:boldsymbol|mathbb|mathcal|mathrm|mathsf|mathtt|mathit|mathbf|mathfrak|mathscr|cancel)\{#1\}$/;
 const fences=/^\\left\s*(?:\\(?:lVert|lvert|langle|Vert|vert|[|{])|[|[(])\s*#1\s*\\right\s*(?:\\(?:rVert|rvert|rangle|Vert|vert|[|}])|[|\])])$/;
-const constant=/^\\(?:mathbb|mathcal|mathrm|mathsf|mathtt|mathit|mathbf|mathfrak|mathscr)\{[A-Za-z0-9]+\}$/;
+const constant=/^(\\(?:mathbb|mathcal|mathrm|mathsf|mathtt|mathit|mathbf|mathfrak|mathscr))(?:\{([A-Za-z0-9]+)\}|\s+([A-Za-z0-9]))$/;
 let previous,profile,precision;
 export function declarations(preamble,xe=false){
   if(previous===preamble)return xe?precision:profile;
@@ -25,6 +25,10 @@ export function declarations(preamble,xe=false){
   for(const cmd of commandDeclarations){
     const {name,body,declaration,operator,starred}=cmd;
     if(!/^[A-Za-z]+$/.test(name)||name==='constructor')continue;
+    // Command history includes ignored fallback declarations. A later
+    // \let has its own binding but no editable replacement text here.
+    const effective=commands.get(name);
+    if(effective?.copy||declaration==='providecommand'&&cmd!==effective)continue;
     delete macros[name];styles.delete(name);
     const slots=commandParameterSlots(cmd);
     if(!slots||slots.length>1||slots.some(s=>s.kind!=='m'||s.pair)||
@@ -36,9 +40,12 @@ export function declarations(preamble,xe=false){
       if(mark)styles.set(name,mark[1]);
       else if(text.labels.get(wrapper)?.cmd.slots.length===1)styles.set(name,wrapper);
       else if(font.test(body)||fences.test(body))macros[name]={args:1,def:body,captureSelection:false};
-    }else if(operator&&/^[A-Za-z ]+$/.test(body)){
+    }else if(operator&&/^[A-Za-z ]+(?:\\[,;!][A-Za-z ]+)*$/.test(body)){
       macros[name]={args:0,def:'\\operatorname'+(starred?'*':'')+'{'+body+'}',captureSelection:true};
-    }else if(constant.test(body))macros[name]={args:0,def:body,captureSelection:true};
+    }else{
+      const match=constant.exec(body);
+      if(match)macros[name]={args:0,def:match[1]+'{'+(match[2]??match[3])+'}',captureSelection:true};
+    }
   }
   previous=preamble;
   // Plain metadata (a title, a margin or a comment) cannot change how

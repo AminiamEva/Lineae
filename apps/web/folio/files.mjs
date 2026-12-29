@@ -1,5 +1,5 @@
 import {buildProjectZip, safeProjectPath} from '../src/editor/project-zip.mjs';
-import {projectPath} from '../src/project/paths.mjs';
+import {projectPath, portablePathKey as key, validateProjectText} from '../src/project/paths.mjs';
 import {graphicsReferenceConfiguration, graphicsOutputDirectory, resolveGraphicsReference} from '../src/project/reference-paths.mjs';
 import {scanDependencies} from '../src/project/dependencies.mjs';
 import {projectResourceReferences} from '../src/project/resource-references.mjs';
@@ -8,7 +8,6 @@ const imageTypes = {png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', webp:'
   gif:'image/gif', avif:'image/avif', svg:'image/svg+xml'};
 const mime = path => imageTypes[/\.(png|jpg|jpeg|webp|gif|avif)$/i.exec(path)?.[1].toLowerCase()];
 const utf8 = new TextDecoder('utf-8', {fatal:true, ignoreBOM:true});
-const key = path => path.normalize('NFC').toLowerCase();
 const maxBytes = 128 * 1024 * 1024;
 const maxEntries = 4096;
 
@@ -101,15 +100,25 @@ async function mainFile(files) {
   if (!tex.length) throw new Error('Choose a .tex file or a project containing one.');
   const depth = Math.min(...tex.map(path => path.split('/').length));
   const roots = tex.filter(path => path.split('/').length === depth);
-  if (roots.length === 1) return roots[0];
+  if (tex.length === 1) return roots[0];
   const main = roots.filter(path => /(^|\/)main\.tex$/i.test(path));
   if (main.length === 1) return main[0];
-  const documents = [];
-  for (const path of roots) {
-    if (scanDependencies(await files.get(path).text()).document) documents.push(path);
+  // A project can have a loose chapter beside a directory containing
+  // the manuscript. Prefer an explicit root, then a unique full document.
+  for (const group of [roots, tex.filter(path => path.split('/').length > depth)]) {
+    const documents = [];
+    for (const path of group) {
+      if (scanDependencies(await files.get(path).text()).document) documents.push(path);
+    }
+    if (documents.length === 1) return documents[0];
+    if (documents.length) throw new Error('Multiple TeX files. Name the main document main.tex.');
   }
-  if (documents.length === 1) return documents[0];
+  if (roots.length === 1) return roots[0];
   throw new Error('Multiple TeX files. Name the main document main.tex.');
+}
+
+function* parents(path) {
+  for (let i = path.indexOf('/'); i >= 0; i = path.indexOf('/', i + 1)) yield path.slice(0, i);
 }
 
 export async function openFiles(fileList) {
@@ -126,6 +135,9 @@ export async function openFiles(fileList) {
     const type = mime(path);
     assets.set(path, type && file.type !== type ? file.slice(0, file.size, type) : file);
   }
+  for (const path of seen) {
+    for (const parent of parents(path)) if (seen.has(parent)) throw new Error('Conflicting project folder: ' + parent);
+  }
   const path = await mainFile(assets);
   const text = utf8.decode(await assets.get(path).arrayBuffer());
   const bom = text.startsWith('\uFEFF');
@@ -138,9 +150,10 @@ const configurations = new WeakMap();
 function imagePath(project, path, source) {
   const preamble = project.entry?.source ?? source;
   const ownerPath = project.entry?.mainFile ?? project.path ?? null;
+  const engine = project.engine === 'xe' ? 'xelatex' : 'lualatex';
   let saved = configurations.get(project);
-  if (!saved || saved.source !== preamble || saved.config.ownerPath !== ownerPath) {
-    saved = {source:preamble, config:graphicsReferenceConfiguration(preamble, {ownerPath, engine:'lualatex'})};
+  if (!saved || saved.source !== preamble || saved.config.ownerPath !== ownerPath || saved.config.engine !== engine) {
+    saved = {source:preamble, config:graphicsReferenceConfiguration(preamble, {ownerPath, engine})};
     configurations.set(project, saved);
   }
   return resolveGraphicsReference(path, {assets:project.assets, config:saved.config}).path;
@@ -157,10 +170,16 @@ export function addImage(project, file, source = project.source) {
   if (!extension) throw new Error('Choose a PNG, JPEG, WebP, GIF, AVIF or SVG image.');
   const stem = (file.name || '').replace(/\.[^.]*$/, '').replace(/[^\p{L}\p{M}\p{N}_.-]+/gu, '-')
     .replace(/^[.-]+|[.-]+$/g, '') || 'image';
-  const directory = graphicsOutputDirectory(source);
-  const prefix = directory ? directory + '/' : '';
-  const root = project.path?.slice(0, project.path.lastIndexOf('/') + 1) ?? '';
-  const reserved = new Set([...project.assets.keys()].map(key));
+  const directory = graphicsOutputDirectory(project.entry?.source ?? source);
+  const owner = project.entry?.mainFile ?? project.path ?? '';
+  const root = owner.slice(0, owner.lastIndexOf('/') + 1);
+  const files = new Set([...project.assets.keys()].map(key));
+  const reserved = new Set(files);
+  for (const name of files) for (const parent of parents(name)) reserved.add(parent);
+  // A component of the preferred folder can already be a file. The
+  // manuscript directory is searched first by both graphics drivers.
+  const folder = root + directory + '/';
+  const prefix = directory && ![...parents(key(folder))].some(part => files.has(part)) ? directory + '/' : '';
   let path = prefix + stem + extension;
   for (let n = 2; reserved.has(key(root + path)); n++) path = prefix + stem + '-' + n + extension;
   const fullPath = checked(root + path);
@@ -171,6 +190,7 @@ export function addImage(project, file, source = project.source) {
 }
 
 export async function saveFiles(project, source, zip = false) {
+  validateProjectText(source);
   const name = project.name || 'main.tex';
   const blob = new Blob([project.bom ? '\uFEFF' : '', source], {type:'application/x-tex;charset=utf-8'});
   if (!zip) return {name, blob};

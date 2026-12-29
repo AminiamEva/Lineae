@@ -1,4 +1,4 @@
-import {bounds,inside} from './model.mjs';
+import {bounds,inside,slices} from './model.mjs';
 import {fontSizes,blockSizeName} from './font-sizes.mjs';
 import {clearStyle,markOpen,scopesAt} from './prose.mjs';
 import {format} from './operations.mjs';
@@ -10,18 +10,57 @@ function sizeOf(marks,base){
   return mark?mark.slice(5)+'pt':base;
 }
 
+function defaultSize(m,block,part,runs){
+  if(part?.argument&&slices(block).some(p=>p.runs?.some(r=>
+      r.arguments?.includes(part)&&m.source.startsWith('\\footnote',r.from))))return 'footnotesize';
+  const script=marks=>marks?.some(k=>k==='superscript'||k==='subscript');
+  if(runs?.length?runs.every(r=>script(r.marks)):
+    script(scopesAt(part,m.selection.head)?.map(s=>s.mark)))return 'scriptsize';
+  return blockSizeName(block);
+}
+
+// A paper selection starts at the first visible letter, not the prefix of
+// its style command. Enclose only complete endpoint groups. Record retained
+// delimiters so both selection ends land back on the original words.
+function rangeForSize(m,part){
+  const [a,b]=bounds(m.selection);
+  let from=a,to=b,start=0,end=0;
+  for(const scope of (scopesAt(part,a)??[]).toReversed()){
+    if(scope.bodyFrom!==from||scope.to>b||scope.link||scope.internalLink)break;
+    if(!sizeMark(scope.mark))start+=scope.bodyFrom-scope.from;
+    from=scope.from;
+  }
+  for(const scope of (scopesAt(part,b)??[]).toReversed()){
+    if(scope.bodyTo!==to||scope.from<a||scope.link||scope.internalLink)break;
+    if(!sizeMark(scope.mark))end+=scope.to-scope.bodyTo;
+    to=scope.to;
+  }
+  if(!start&&!end)return;
+  for(const scope of (scopesAt(part,a)??[]).toReversed()){
+    if(sizeMark(scope.mark)&&scope.bodyFrom===from&&scope.bodyTo===to){
+      from=scope.from;
+      to=scope.to;
+    }
+  }
+  const reverse=m.selection.anchor>m.selection.head;
+  const selection=reverse?{anchor:to,head:from}:{anchor:from,head:to};
+  return {selection,start,end,reverse};
+}
+
 export function fontSizeState(m,pending,block,part,runs){
   const [a,b]=bounds(m.selection);
-  const defaultFontSize=m.doc.sizes[blockSizeName(block)]+'pt';
+  const defaultFontSize=m.doc.sizes[defaultSize(m,block,part,runs)]+'pt';
   const off={fontSize:'',defaultFontSize,canSetFontSize:false};
   if(!part?.runs||a<part.bodyFrom||b>part.bodyTo)return off;
-  const left=scopesAt(part,a);
+  const range=a!==b&&rangeForSize(m,part);
+  const [from,to]=range?bounds(range.selection):[a,b];
+  const left=scopesAt(part,from);
   if(!left)return off;
   if(a===b){
     const fontSize=sizeOf(pending,sizeOf(runStyles(left),defaultFontSize));
     return {fontSize,defaultFontSize,canSetFontSize:true};
   }
-  const right=scopesAt(part,b);
+  const right=scopesAt(part,to);
   if(!right||!runs?.length)return off;
   const current=sizeOf(runs[0].marks,defaultFontSize);
   const fontSize=runs.every(r=>sizeOf(r.marks,defaultFontSize)===current)?current:'';
@@ -49,6 +88,15 @@ export function fontSizeEdit(m,value,pending=[]){
     return {pending:next};
   }
   if(value===fontSize)return {next:m.selection};
+  const range=rangeForSize(m,part);
+  if(range){
+    const {selection,start,end,reverse}=range;
+    const op=fontSizeEdit({...m,selection},value);
+    if(!op?.edits?.length)return;
+    const [from,to]=bounds(op.next);
+    op.next=reverse?{anchor:to-end,head:from+start}:{anchor:from+start,head:to-end};
+    return op;
+  }
   if(!runs.some(r=>r.marks?.some(sizeMark)))return format(m,mark);
   const op=clearStyle(m,'size');
   if(!op?.edits.length||value===defaultFontSize)return op;

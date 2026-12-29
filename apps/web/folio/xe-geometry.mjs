@@ -9,24 +9,65 @@ export async function xePage(api,page){
   const ink=[],marks=[],stack=[],limits=[],rules=[];
   const identity=[1,0,0,1,0,0];
   let s={ctm:viewport.transform,line:identity,x:0,space:0,word:0,rise:0,leading:0,h:1,pen:1,cap:0,mode:0,fill:1,stroke:1};
-  let path;
+  let path,clipPending=false,clipText=false,maskDepth=0;
+  // An axis-aligned clip can be intersected exactly. A mask, a text
+  // outline or a path with holes cannot safely grant a rectangular hit.
+  const axial=([a,b,c,d])=>!b&&!c&&a&&d||!a&&!d&&b&&c;
+  function clip(bounds,ctm){
+    if(!bounds||!axial(ctm)){s.hidden=true;return;}
+    const box=Util.getAxialAlignedBoundingBox(bounds,ctm);
+    s.clip=s.clip?Util.intersect(s.clip,box):box;
+    if(!s.clip)s.hidden=true;
+  }
+  function endPath(){
+    if(clipPending){
+      const single=path?.length===1&&path[0].rect&&path[0];
+      clip(single?.bounds,s.ctm);
+      clipPending=false;
+    }
+    path=null;
+  }
+  function obscured(x,y,width,height){
+    const r=s.clip;
+    return s.hidden||s.mask||r&&(x<r[0]||y<r[1]||x+width>r[2]||y+height>r[3]);
+  }
   const matrix=Util.transform;
   function font([id,size]){
     s.face=page.commonObjs.get(id);s.size=size;
   }
   function image(transform){
-    const [width,b,c,d,x,y]=transform?matrix(s.ctm,transform):s.ctm;
-    ink.push({image:true,x,y,width,up:-d,down:0,invalid:!!(b||c||width<=0||d>=0||!s.fill)});
+    const tf=transform?matrix(s.ctm,transform):s.ctm;
+    const [a,b,c,d,l,t]=tf;
+    const x=l+Math.min(0,a)+Math.min(0,c),y=t+Math.max(0,b)+Math.max(0,d);
+    const width=Math.abs(a)+Math.abs(c),up=Math.abs(b)+Math.abs(d);
+    const g={image:true,x,y,width,up,down:0,invalid:!axial(tf)||!s.fill||!!obscured(x,y-up,width,up)};
+    if(b||c||a<0||d>0)g.orientation=[a,b,c,d].map(Math.sign).join();
+    ink.push(g);
   }
   const move=(x,y)=>{
-    s.line=matrix(s.line,[1,0,0,1,x,y]);s.x=0;
+    s.line=matrix(s.line,[1,0,0,1,x,y]);s.x=0;s.unplaced=false;
   };
   for(let i=0;i<fnArray.length;i++){
     const k=fnArray[i],a=argsArray[i];
-    if(k===op.save||k===op.paintFormXObjectBegin){
+    // A soft-mask definition is a separate offscreen drawing. Its
+    // glyphs, rules and marked content never enter the page sequence.
+    if(maskDepth||k===op.beginGroup&&a[0].smask){
+      if(k===op.beginGroup)maskDepth++;
+      else if(k===op.endGroup)maskDepth--;
+      continue;
+    }
+    if(k===op.save||k===op.paintFormXObjectBegin||k===op.beginGroup){
       stack.push(s);s={...s};
-      if(k===op.paintFormXObjectBegin&&a[0])s.ctm=matrix(s.ctm,a[0]);
-    }else if(k===op.restore||k===op.paintFormXObjectEnd){
+      if(k===op.paintFormXObjectBegin){
+        if(a[0])s.ctm=matrix(s.ctm,a[0]);
+        if(a[1])clip(a[1],s.ctm);
+      }else if(k===op.beginGroup){
+        const {bbox,matrix:tf}=a[0];
+        if(bbox)clip(bbox,tf?matrix(s.ctm,tf):s.ctm);
+        s.hidden||=!s.fill;
+        s.fill=s.stroke=1;
+      }
+    }else if(k===op.restore||k===op.paintFormXObjectEnd||k===op.endGroup){
       if(!stack.length)return;
       s=stack.pop();
     }else if(k===op.transform)s.ctm=matrix(s.ctm,a);
@@ -45,38 +86,51 @@ export async function xePage(api,page){
         em:-sy*token[5]/SP_PER_BP,width:sx*token[6]/SP_PER_BP});
     }else if(k===op.setLineWidth)s.pen=a[0];
     else if(k===op.setLineCap)s.cap=a[0];
-    else if(k===op.setTextRenderingMode)s.mode=a[0]&3;
+    else if(k===op.setTextRenderingMode)s.mode=a[0];
     else if(k===op.setGState){
       for(const [key,value] of a[0]){
         if(key==='Font')font(value);
+        else if(key==='SMask')s.mask=!!value;
         else if(key==='ca')s.fill=value;
         else if(key==='CA')s.stroke=value;
         else if(key==='LW')s.pen=value;
         else if(key==='LC')s.cap=value;
       }
     }else if(k===op.constructPath){
-      const [ops,,bounds]=a;
+      const [ops,coords,bounds]=a;
       const rect=ops.length===1&&ops[0]===op.rectangle;
       const bar=ops.length===2&&ops[0]===op.moveTo&&ops[1]===op.lineTo&&
         bounds&&(bounds[0]===bounds[2]||bounds[1]===bounds[3]);
-      path=bounds&&(rect||bar)?{bounds,rect}:null;
+      if(ops.length>1&&ops.every(x=>x===op.rectangle)){
+        path=ops.map((_,i)=>{
+          const [x,y,w,h]=coords.slice(4*i,4*i+4);
+          return {rect:true,bounds:[Math.min(x,x+w),Math.min(y,y+h),Math.max(x,x+w),Math.max(y,y+h)]};
+        });
+      }else path=bounds&&(rect||bar)?[{bounds,rect}]:null;
+    }else if(k===op.clip||k===op.eoClip){
+      clipPending=true;
     }else if(k===op.stroke||k===op.closeStroke||k===op.fill||k===op.eoFill||
         k===op.fillStroke||k===op.eoFillStroke||k===op.closeFillStroke||k===op.closeEOFillStroke){
       // Only axis-aligned rules own a rectangular extent. A butt cap
       // stops at the endpoint, a round or projecting cap extends past it.
       const stroke=k!==op.fill&&k!==op.eoFill&&s.stroke>0;
       const fill=k!==op.stroke&&k!==op.closeStroke&&s.fill>0;
-      if(path&&!s.ctm[1]&&!s.ctm[2]&&(stroke||path.rect&&fill)){
-        const [x,y,w,h]=Util.getAxialAlignedBoundingBox(path.bounds,s.ctm);
-        const pen=stroke?s.pen/2:0,extend=path.rect||s.cap;
-        const dx=extend||x===w?pen*Math.abs(s.ctm[0]):0,dy=extend||y===h?pen*Math.abs(s.ctm[3]):0;
-        rules.push({x:x-dx,y:h+dy,up:h-y+2*dy,down:0,width:w-x+2*dx});
+      if(path&&axial(s.ctm)&&!s.mask&&!s.hidden)for(const {rect,bounds} of path){
+        if(!stroke&&!(rect&&fill))continue;
+        const [x,y,w,h]=Util.getAxialAlignedBoundingBox(bounds,s.ctm);
+        const pen=stroke?s.pen/2:0,extend=rect||s.cap;
+        const dx=extend||x===w?pen*Math.abs(s.ctm[0]||s.ctm[2]):0;
+        const dy=extend||y===h?pen*Math.abs(s.ctm[3]||s.ctm[1]):0;
+        const r=[x-dx,y-dy,w+dx,h+dy];
+        const area=s.clip?Util.intersect(r,s.clip):r;
+        if(area)rules.push({x:area[0],y:area[3],up:area[3]-area[1],down:0,width:area[2]-area[0]});
       }
-      path=null;
-    }else if(k===op.endPath)path=null;
-    else if(k===op.beginText){s.line=identity;s.x=0;}
+      endPath();
+    }else if(k===op.endPath)endPath();
+    else if(k===op.beginText){s.line=identity;s.x=0;s.unplaced=false;}
+    else if(k===op.endText&&clipText){s.hidden=true;clipText=false;}
     else if(k===op.setFont)font(a);
-    else if(k===op.setTextMatrix){s.line=a;s.x=0;}
+    else if(k===op.setTextMatrix){s.line=a;s.x=0;s.unplaced=false;}
     else if(k===op.setCharSpacing)s.space=a[0];
     else if(k===op.setWordSpacing)s.word=a[0];
     else if(k===op.setHScale)s.h=a[0]/100;
@@ -88,10 +142,14 @@ export async function xePage(api,page){
     }else if(k===op.nextLine)move(0,-s.leading);
     else if(k===op.showText){
       const {face,size,h}=s;
-      if(!face||face.vertical||!(size>0)||!(h>0))return;
+      if(!face)return;
+      if(size===0)continue;
+      if(face.vertical||size<0||!(h>0))s.unplaced=true;
+      if(s.mode&4)clipText=true;
       const tf=matrix(s.ctm,s.line);
       const [sx,b,c,sy]=tf;
-      const visible=(s.mode===0||s.mode===2)&&s.fill>0||(s.mode===1||s.mode===2)&&s.stroke>0;
+      const mode=s.mode&3;
+      const visible=(mode===0||mode===2)&&s.fill>0||(mode===1||mode===2)&&s.stroke>0;
       let first=true,adjusted=false;
       for(const g of a[0]){
         if(typeof g==='number'){s.x-=g*size*h/1000;adjusted=true;continue;}
@@ -99,7 +157,9 @@ export async function xePage(api,page){
         const width=g.width*size*h*(face.fontMatrix?.[0]??.001);
         const em=-sy*size;
         ink.push({x,y,width:sx*width,text:g.unicode,first,adjusted:!first&&adjusted,font:face.name?.replace(/^[A-Z]{6}\+/,''),em,
-          up:em*face.ascent,down:-em*face.descent,invalid:!!(b||c||sx<=0||sy>=0||!visible||!Number.isFinite(face.ascent+face.descent)||face.isType3Font||g.accent||!g.unicode)});
+          up:em*face.ascent,down:-em*face.descent,invalid:!!(b||c||sx<=0||sy>=0||!visible||s.unplaced||
+            obscured(x,y-em*face.ascent,sx*width,em*(face.ascent-face.descent))||
+            !Number.isFinite(face.ascent+face.descent)||face.isType3Font||g.accent||!g.unicode)});
         first=false;adjusted=false;
         s.x+=width+(s.space+(g.isSpace?s.word:0))*h;
       }
@@ -115,6 +175,7 @@ export async function xePage(api,page){
     }else if(k===op.showSpacedText||k===op.nextLineShowText||
         k===op.nextLineSetSpacingShowText)return;
   }
+  if(maskDepth||stack.length)return;
   if(limits.length&&(limits.length!==2||limits[0].name!=='LnxStart'||limits[1].name!=='LnxStop'))return;
   return {width:viewport.width,height:viewport.height,ink,marks,rules,limits};
 }
@@ -129,7 +190,7 @@ export function bindXePage(clean,probe){
   return clean.ink.every((g,i)=>{
     const p=probe.ink[i];
     const tolerance=.002+(g.em??0)/1000;
-    return !!g.invalid===!!p.invalid&&g.text===p.text&&g.font===p.font&&g.image===p.image&&g.em===p.em&&
+    return !!g.invalid===!!p.invalid&&g.text===p.text&&g.font===p.font&&g.image===p.image&&g.orientation===p.orientation&&g.em===p.em&&
       g.width===p.width&&Object.is(g.up,p.up)&&Object.is(g.down,p.down)&&
       Math.abs(p.y-g.y)<=tolerance&&(
         Math.abs(p.x-g.x)<=tolerance||

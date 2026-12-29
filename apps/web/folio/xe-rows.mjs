@@ -24,13 +24,13 @@ function indexPages(clean,probe,views,old){
     // Match the full page first, then exclude running heads and footers
     // only when the output routine explicitly bracketed the page body.
     const begin=start?.at??0,finish=end?.at??original.ink.length;
-    for(const point of p.marks.slice(start?.mark,end?.mark)){
+    for(const [order,point] of p.marks.slice(start?.mark,end?.mark).entries()){
       const key=point.key;
       if(!Number.isFinite(point.x+point.y+point.up+point.down)||point.at<begin||point.at>finish){
         marks.set(key,null);
         continue;
       }
-      marks.set(key,marks.has(key)?null:{...project(point),at:ink.length+point.at-begin,
+      marks.set(key,marks.has(key)?null:{...project(point),order,at:ink.length+point.at-begin,
         rule:rules.length+(point.rule??0)});
     }
     const at=ink.length;
@@ -47,7 +47,8 @@ function indexPages(clean,probe,views,old){
     }
   },interval({id}){
     const a=marks.get(id+'A'),b=marks.get(id+'B');
-    if(a&&b&&a.at<=b.at&&a.page<=b.page&&a.up+a.down>0)return {a,b,rules};
+    if(a&&b&&a.at<=b.at&&a.rule<=b.rule&&a.up+a.down>0&&
+       (a.page<b.page||a.page===b.page&&a.order<b.order))return {a,b,rules};
   }};
 }
 
@@ -148,7 +149,7 @@ function prose(range,{a,b},index){
     let c;
     if(u.atom){
       const atom=atoms[n++],span=atom?.atom===u.atom&&index.interval(atom);
-      if(!span||span.a.at!==offset||span.b.at>b.at)return;
+      if(!span||span.a.at!==offset||span.b.at>b.at||span.a.page<a.page||span.b.page>b.page)return;
       c=box(u.atom,span,index.ink);
       if(!c)return;
       offset=span.b.at;
@@ -165,7 +166,7 @@ function prose(range,{a,b},index){
       flush(x);
       push(line,{...u,x,y:line.y,width:0,height:line.height,ascent:line.ascent,page:line.page,hard:true});
       continue;
-    }else if(/^\s+$/u.test(u.text)){
+    }else if(/^\s+$/u.test(u.text)&&!(offset<b.at&&index.ink[offset].text===u.text)){
       spaces.push(u);continue;
     }else{
       if(offset>=b.at)return;
@@ -207,6 +208,9 @@ function prose(range,{a,b},index){
         while(printed.length<text.length&&offset<b.at){
           const more=index.ink[offset++];
           if(more.invalid||more.image||more.page!==g.page||more.x<g.x||Math.abs(more.y-g.y)>a.up+a.down)return;
+          if(Number.isFinite(more.up+more.down)){
+            up=Math.max(up,g.y-more.y+more.up);down=Math.max(down,more.y-g.y+more.down);
+          }
           printed+=xeText(more.text);
           end=Math.max(end,more.x+more.width);
         }

@@ -1,5 +1,5 @@
 import {xeEntryProbe} from './xe-source.mjs';
-import {projectFiles,sameAssets,pdfBytes} from './native-session.mjs';
+import {projectFiles,sameAssets,snapshotAssets,pdfBytes} from './native-session.mjs';
 
 const failure=(code,message)=>Object.assign(new Error(message),{code});
 const stale=()=>failure('revision_mismatch','No current XeLaTeX layout for this revision.');
@@ -54,7 +54,7 @@ export function createXeSession(options={}){
   let resident,queued,overLimit=false;
   function requestPage(job){
     if(chapter||!options.xeLive||overLimit||!id||job.mainFile!==entry||job.assets.size||job.requested||
-       job.source.length>96*1024||cache.has(job.source))return;
+       job.source.length>96*1024||!job.source.isWellFormed()||cache.has(job.source))return;
     job.requested=true;
     queued=job;
     if(resident)return;
@@ -135,7 +135,15 @@ export function createXeSession(options={}){
     if(raw.length<4)throw failure('pdf','Truncated XeLaTeX PDF response.');
     const end=4+new DataView(raw.buffer).getUint32(0,true);
     if(end>raw.length)throw failure('protocol','Invalid XeLaTeX PDF length.');
-    return {bytes:pdfBytes(raw.subarray(4,end)),observed:end<raw.length?pdfBytes(raw.subarray(end)):null};
+    const bytes=pdfBytes(raw.subarray(4,end));
+    let observed=null;
+    // A corrupt observation has no authority over the verified clean PDF.
+    // Keep read-only paper, as for an observation that did not compile.
+    if(end<raw.length){
+      try{observed=pdfBytes(raw.subarray(end));}
+      catch(error){if(error.code!=='pdf')throw error;}
+    }
+    return {bytes,observed};
   }
 
   // Cache only complete pairs from this exact dependency set. Two states
@@ -218,15 +226,7 @@ export function createXeSession(options={}){
     if(!valid(revision)||typeof source!=='string')throw TypeError('Expected document source and revision.');
     if(chapter&&chapter.path!==path)throw failure('project_main','Active chapter changed.');
     const mainFile=chapter?.mainFile??path;
-    const snapshot=new Map(assets??files?.map(f=>[f.path,f.bytes]));
-    // Blobs are immutable. Snapshot mutable caller buffers before yielding.
-    for(const [path,file] of snapshot){
-      if(!ArrayBuffer.isView(file)&&!Array.isArray(file))continue;
-      const bytes=Array.isArray(file)?file:new Uint8Array(file.buffer,file.byteOffset,file.byteLength);
-      const old=wanted?.assets.get(path);
-      const unchanged=old?.length===bytes.length&&bytes.every((b,i)=>b===old[i]);
-      snapshot.set(path,unchanged?old:bytes.slice());
-    }
+    const snapshot=snapshotAssets(assets,files,wanted?.assets);
     if(wanted&&revision===wanted.revision&&source===wanted.source&&mainFile===wanted.mainFile&&
        sameAssets(snapshot,wanted.assets))return wanted.promise;
     wanted?.finish(null);

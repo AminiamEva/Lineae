@@ -80,12 +80,15 @@ function command(s,from,end,name,profile){
     // otherwise recognized as a heading, picture or formatting command.
     if(profile.shadowed?.has(name)){
       const call=!alias&&textArguments(s,from,name,profile);
-      if(call)return {type:'raw',from,...call,profile};
+      if(call){
+        if(call.nullary)call.to=wordEnd(s,call.to);
+        return {type:'raw',from,...call,profile};
+      }
       name=''; // the style alias or opaque invocation below owns the groups
     }
     if(!profile.parsed?.commands.has(name)){
       if(switches.has(name)||sizes.has(name)||['raggedright','raggedleft','normalfont','mdseries','upshape'].includes(name))
-        return {type:'prefix',from,to:end,name};
+        return {type:'prefix',from,to:wordEnd(s,end),name};
       if(['hfill','enspace','thinspace','hfil'].includes(name))
         return {type:'literal',from,to:wordEnd(s,end),text:' '};
     }
@@ -93,10 +96,13 @@ function command(s,from,end,name,profile){
       const option=['columnbreak','pagebreak'].includes(name)&&argument(s,end,'[');
       return {type:'command',name,from,to:option?option.to+1:end};
     }
-    if(!profile.parsed?.commands.has(name)&&['today','thepage','pounds','copyright','dag','ddag'].includes(name)&&s[end]!=='{'){
-      const to=end+/^[ \t]*/.exec(s.slice(end))[0].length;
-      if(!/[\r\n]/.test(s[to]??''))return {type:'raw',from,to,nullary:true};
+    if(['today','thepage','pounds','copyright','dag','ddag','strut'].includes(name)&&s[end]!=='{')
+      return {type:'raw',from,to:wordEnd(s,end),nullary:true};
+    if(name==='footnotemark'){
+      const number=argument(s,end,'[');
+      return {type:'raw',from,to:number?number.to+1:wordEnd(s,end),nullary:true};
     }
+    if(name==='cr')return {type:'command',name,from,to:end};
     if(['displaybreak','notag','nonumber'].includes(name)){
       const option=name==='displaybreak'&&argument(s,end,'[');
       return raw(from,option?option.to+1:end);
@@ -106,13 +112,14 @@ function command(s,from,end,name,profile){
     while(s[end]===' '||s[end]==='\t')end++;
     const i=s[end]==='*'?end+1:end;
     const stop=s.indexOf(s[i],i+1);
-    return raw(from,stop>i&&!/[\n\r]/.test(s.slice(i,stop))?stop+1:s.length);
+    if(stop>i&&!/[\n\r]/.test(s.slice(i,stop)))return {type:'raw',from,to:stop+1,nullary:true};
+    return raw(from,s.length);
   }
   if(['lstinline','mintinline','mint'].includes(name)){
     const listing=inlineListingAt(s,from);
-    if(listing)return raw(from,listing.end);
+    if(listing)return {type:'raw',from,to:listing.end,nullary:true};
   }
-  if(name==='href'||name==='url'){
+  if(name==='href'||name==='url'||name==='nolinkurl'){
     // The target is read literally, including URL-encoded % signs. Never
     // hand its bytes to a text selection or interpret it as executable HTML.
     const option=name==='href'&&argument(s,end,'[');
@@ -173,6 +180,9 @@ function command(s,from,end,name,profile){
       return {type:'command',name:'par',from,to:body.to+1};
     const range={from,to:body.to+1,bodyFrom:body.from,bodyTo:body.to};
     if(profile?.xe&&['tag','intertext','shortintertext'].includes(name))return raw(from,range.to);
+    if(profile?.xe&&name==='noalign')return {type:'command',name,...range};
+    if(profile?.xe&&name==='hyperref'&&options&&validKeys(s.slice(options.from,options.to),false))
+      return {type:'mark',mark:'underline',internalLink:true,...range};
     if(!options&&(name==='hspace'||name==='vspace')){
       const amount=s.slice(body.from,body.to).trim();
       if(texDimension(amount)!=null)return name==='hspace'
@@ -265,7 +275,7 @@ function command(s,from,end,name,profile){
 }
 
 function scan(s,start=0,end=s.length,profile){
-  const pattern=/\\(begin|end)\{([^{}\r\n]+)\}|\\([A-Za-z@]+|[\s\S])|%[^\r\n]*(?:\r\n?|\n)?[ \t]*|\$\$|\$|[{}&~]|[ \t\r\n]+|[^\\%$\s{}&~]+|./gu;
+  const pattern=/\\(begin|end)[ \t]*\{([^{}\r\n]+)\}|\\([A-Za-z@]+|[\s\S])|%[^\r\n]*(?:\r\n?|\n)?[ \t]*|\$\$|\$|[{}&~]|[ \t\r\n]+|[^\\%$\s{}&~]+|./gu;
   const root={tokens:[]},stack=[root];
   let match;
   pattern.lastIndex=start;
@@ -296,6 +306,11 @@ function scan(s,start=0,end=s.length,profile){
       parent.bodyTo=from;
       parent.to=to;
       parent.closed=true;
+      if(profile?.xe&&name==='math'&&!profile.parsed?.definitions.has(name)){
+        parent.type='math';
+        parent.display=false;
+        parent.macros=profile.macros;
+      }
       stack.pop();
       if(name==='document'&&stack.length===1)break;
       continue;
@@ -421,7 +436,7 @@ function editable(s,tokens,emptyAt){
   return {bodyFrom,bodyTo,runs:inline(s,content)};
 }
 
-function list(s,env,depth=0,enumerates=0){
+function list(s,env,depth=0,enumerates=0,itemizes=0){
   if(!env.closed||depth>3)return;
   const {tokens,from,to,bodyFrom,bodyTo,name}=env,items=[];
   const ordered=name==='enumerate';
@@ -434,14 +449,14 @@ function list(s,env,depth=0,enumerates=0){
       const tail=content.at(-1);
       if(trivia(tail)){content.pop();continue;}
       if(tail.type!=='environment'||!['enumerate','itemize'].includes(tail.name)&&!(tail.profile?.xe&&tail.name==='description'))break;
-      const child=list(s,tail,depth+1,enumerates+Number(ordered));
+      const child=list(s,tail,depth+1,enumerates+Number(ordered),itemizes+Number(name==='itemize'));
       if(!child)break;
       nested.unshift(child);content.pop();
     }
     const emptyAt=item.to+(/^[ \t]*/.exec(s.slice(item.to,tokens[end]?.from??bodyTo))[0].length);
     const body=editable(s,content,emptyAt),last=body.emptyTo??body.bodyTo;
     const label=item.option?s.slice(item.option.from,item.option.to):name==='description'?'':undefined;
-    items.push({from:item.from,to:last,...body,group,depth,markerDepth:ordered?enumerates:depth-enumerates,ordered,label,custom:label!=null,
+    items.push({from:item.from,to:last,...body,group,depth,markerDepth:ordered?enumerates:itemizes,ordered,label,custom:label!=null,
       treeTo:nested.at(-1)?.to??last,ordinal:label==null?++ordinal:ordinal});
     for(const sub of nested)items.push(...sub.items);
   }
@@ -452,9 +467,14 @@ function list(s,env,depth=0,enumerates=0){
     }else if(first<0&&!trivia(t)){
       const format=ordered&&depth===0&&readLabelDefinition(s.slice(t.from,t.to));
       if(format&&!group.format){group.format=format;group.formatFrom=t.from;continue;}
-      const start=ordered&&depth===0&&/^\\setcounter\{enumi\}\{(\d+)\}$/.exec(s.slice(t.from,t.to));
-      if(!start)return;
-      ordinal=Number(start[1]);group.options=true;
+      const source=s.slice(t.from,t.to);
+      if(env.profile?.xe&&!t.shadowed&&/^\\(?:setlength|addtolength)\s*\{\\(?:itemsep|parsep|topsep|partopsep)\}\s*\{[^{}]+\}$/.test(source)){
+        group.options=true;
+        continue;
+      }
+      const start=ordered&&!t.shadowed&&/^\\setcounter\s*\{(enum\w+)\}\s*\{\s*(\d+)\s*\}$/.exec(source);
+      if(!start||start[1]!==['enumi','enumii','enumiii','enumiv'][enumerates])return;
+      ordinal=Number(start[2]);group.options=true;
     }
   }
   if(first<0)return;
@@ -505,13 +525,20 @@ function spanCell(s,content,profile){
   const count=s.slice(n.from,n.to).trim(),multi=match[1]==='multicolumn';
   if(!(multi?/^[1-9]\d*$/:/^-?\d+(?:\.\d+)?$/).test(count)||!Number(count))return;
   const columns=multi?Number(count):1;
-  return {...editable(s,scan(s,text.from,text.to,profile),text.from),columns};
+  const body=editable(s,scan(s,text.from,text.to,profile),text.from);
+  // A legal rectangular span puts \multirow inside \multicolumn.
+  // Preserve both declarations while exposing only the innermost payload.
+  if(multi&&s.startsWith('\\multirow',body.bodyFrom)){
+    const inner=spanCell(s,body,profile);
+    if(inner)return {...inner,columns};
+  }
+  return {...body,columns};
 }
 
 function table(s,env){
   const {tokens}=env;
   let index=tokens.findIndex(t=>!trivia(t));
-  if(env.name==='tabularx'&&tokens[index]?.type==='group'){
+  if((env.name==='tabularx'||env.name==='tabular*')&&tokens[index]?.type==='group'){
     index=tokens.findIndex((t,i)=>i>index&&!trivia(t));
     const position=tokens[index];
     if(position?.type==='plain'&&/^\[[tbc]\]$/.test(s.slice(position.from,position.to)))
@@ -522,7 +549,14 @@ function table(s,env){
   const columnFrom=spec.from+1,columnTo=spec.to-1;
   const columns=s.slice(columnFrom,columnTo);
   const align=[],columnRanges=[],paragraphColumns=[];
+  // Only rectangular grids with simple separators permit structural edits.
+  let fixedGrid=false;
   for(let i=columnFrom;i<columnTo;){
+    if(env.profile?.xe&&s[i]==='%'){
+      i=skipTrivia(s,i);
+      fixedGrid=true;
+      continue;
+    }
     if(/[|\s]/.test(s[i])){i++;continue;}
     // Empty intercolumn material removes padding, without adding any ink.
     if(s.startsWith('@{}',i)){i+=3;continue;}
@@ -557,8 +591,9 @@ function table(s,env){
   for(let i=start;i<=tokens.length;i++){
     const token=tokens[i];
     if(!cells.length&&i===start&&token&&
-      (trivia(token)||token.type==='command'&&['hline','toprule','midrule','bottomrule','cline','addlinespace'].includes(token.name))){
+      (trivia(token)||token.type==='command'&&['hline','toprule','midrule','bottomrule','cline','addlinespace','noalign'].includes(token.name))){
       if(token.name==='cline')hasCline=true;
+      else if(token.name==='noalign')fixedGrid=true;
       else if(token.type==='command'){
         if(token.name!=='addlinespace'){
           rules[rows.length]=token.name;
@@ -574,7 +609,7 @@ function table(s,env){
       continue;
     }
     const amp=token?.type==='amp';
-    if(token&&!amp&&!(token.type==='command'&&['\\','tabularnewline'].includes(token.name)))continue;
+    if(token&&!amp&&!(token.type==='command'&&['\\','tabularnewline','cr'].includes(token.name)))continue;
     if(!token&&i===start&&!cells.length)break;
     const to=token?.from??env.bodyTo;
     const content=editable(s,tokens.slice(start,i),cellFrom);
@@ -583,13 +618,15 @@ function table(s,env){
     if(cellFrom===wordEnd)cell.afterControl=true;
     if(env.profile?.xe&&paragraphColumns[column]&&!cell.columns&&cell.runs.length)cell.paragraphColumn=true;
     cells.push(cell);
+    if(cell.columns)fixedGrid=true;
     column+=cell.columns??1;
     if(!amp){
-      if(column!==align.length)return;
+      if(column>align.length||column!==align.length&&!env.profile?.xe)return;
+      if(column<align.length||token?.name==='cr')fixedGrid=true;
       column=0;
       rows.push(cells);
       rowRanges.push({from:cells[0].from,to:token?.to??to,bodyFrom:cells[0].from,bodyTo:to});
-      if(token?.name==='tabularnewline'&&!token.option)wordEnd=token.to;
+      if((token?.name==='tabularnewline'||token?.name==='cr')&&!token.option)wordEnd=token.to;
       cells=[];
     }
     start=i+1;
@@ -598,7 +635,7 @@ function table(s,env){
   if(!rows.length)return;
   return {type:'table',from:env.from,to:env.to,bodyFrom:spec.to,bodyTo:env.bodyTo,
     rows,rowRanges,hasCline,columns,columnFrom,columnTo,columnRanges,align,rules,dividers,
-    ...(rows.some(r=>r.some(c=>c.columns))?{fixedGrid:true}:{}),stretch:env.name==='tabularx'};
+    ...(fixedGrid?{fixedGrid:true}:{}),stretch:env.name==='tabularx'};
 }
 
 function environment(s,env,depth=0){
@@ -611,6 +648,7 @@ function environment(s,env,depth=0){
   switch(env.name){
     case 'itemize':case 'enumerate':case 'description':return list(s,env);
     case 'tabular':case 'tabularx':return table(s,env);
+    case 'tabular*':return env.profile?.xe?table(s,env):undefined;
     case 'displaymath':case 'equation':case 'equation*':{
       const node={type:'math',display:true,macros:env.profile?.macros,from:env.from,to:env.to,bodyFrom:env.bodyFrom,bodyTo:env.bodyTo};
       // Keep a simple edge label outside the MathLive replacement range.
@@ -643,6 +681,7 @@ function environment(s,env,depth=0){
       let object,caption;
       for(const token of env.tokens){
         if(trivia(token)||token.type==='command'&&['label','centering'].includes(token.name))continue;
+        if(env.profile?.xe&&token.type==='prefix'&&sizes.has(token.name))continue;
         if(token.type==='command'&&token.name==='caption'&&!caption){
           const children=scan(s,token.bodyFrom,token.bodyTo,token.profile);
           caption={type:'caption',from:token.from,to:token.to,...editable(s,children,token.bodyFrom)};
@@ -813,10 +852,18 @@ export function parse(source,{xe=false,inherited}={}){
 // A field owns only its original expression. Groups, nested matrices
 // and command arguments were already delimited by the source scanner.
 function equationFields(s,env,parent){
-  if(!env.closed||env.profile?.captured?.has(env.name)||!/^(?:align|flalign|alignat|gather|multline)\*?$/.test(env.name))return;
+  if(!env.closed||env.profile?.captured?.has(env.name))return;
   const container={name:env.name,from:env.from,to:env.to,parent};
+  if(/^equation\*?$/.test(env.name)){
+    const body=env.tokens.filter(t=>!trivia(t));
+    if(body.length===1&&body[0].type==='environment'&&body[0].name==='split')
+      return equationFields(s,body[0],container);
+    return;
+  }
+  if(!/^(?:align|flalign|x{0,2}alignat|gather|multline|eqnarray)\*?$/.test(env.name)&&
+     !(env.name==='split'&&/^equation\*?$/.test(parent?.name)))return;
   const cells=[];
-  let start,end,arity=env.name.startsWith('alignat');
+  let start,end,arity=env.name.includes('alignat');
   const flush=()=>{
     if(start!=null)cells.push({type:'math',display:true,aligned:true,container,macros:env.profile.macros,
       from:start,bodyFrom:start,to:end,bodyTo:end});
