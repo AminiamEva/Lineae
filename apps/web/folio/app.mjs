@@ -578,6 +578,8 @@ function action(key,value){
     if(!insertDialog(key,{m,layout,transact,t,focusPaper}))protectedText();
     return;
   }
+  if(key==='newpage'||key==='appendix')
+    return runProseCommand(key,{m,t,focusPaper,transact,action,protectedText});
   if(key==='rule')return transact(horizontalRule(m));
   if(key==='indent'||key==='outdent')return indent(key==='outdent');
   if(['flushleft','flushright','center','justify','quote'].includes(key))

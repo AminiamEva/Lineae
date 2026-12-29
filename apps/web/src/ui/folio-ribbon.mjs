@@ -33,6 +33,9 @@ export function folioControl(group,control,refs,state){
     if(!['paragraph','chapter','section','subsection','subsubsection'].includes(value))return null;
     return {key:'style',value,disabled:state.math||state.table,pressed:state.style===value};
   }
+  if(group==='insert'&&(action==='newpage'||action==='appendix')){
+    return {key:action,disabled:state.math||state.kind!=='paragraph'||state.hasSelection};
+  }
   if(group==='math'){
     if(symbolGroup)return {key:'formula',value:'\\'+action};
     const name=shortcut?.startsWith('math.')?shortcut.slice(5):action;
