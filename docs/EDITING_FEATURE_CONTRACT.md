@@ -1987,6 +1987,10 @@ saved file. Custom preambles and projects retain the native trust checks.
 When typing or extending a selection on a stable native sheet, restore the
 old selection and changed lines together, including any displaced content.
 An unchanged neighbouring page keeps its ink.
+When the built-in example first needs Chinese support, the plain CTeX
+addition must keep the caret on its existing line during the font reload.
+Switching from draft to native coordinates on the same sheet is not a
+page break and must not scroll an already visible insertion point.
 Adjacent draft paragraphs respect the document's paragraph skip. Typing
 past the final full single-column sheet can add provisional pages without
 losing the existing native sheets. Honor the verified body margins on

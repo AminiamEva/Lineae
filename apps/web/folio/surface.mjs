@@ -219,7 +219,10 @@ export function surface(formulas,metrics,embedded=false){
       const oldStart=priorScroll??scrollTop;
       if(top>=oldStart&&bottom<=oldStart+clientHeight){
         const old=locate(previous.layout,a,previous.affinity);
-        if(old?.pos===a&&(old.line.page!==line.page||next<scrollTop||next+h*.94*scale>scrollTop+clientHeight))
+        // Plain draft lines have no native page number. Compare the
+        // sheets in the shared stack before compensating a page break.
+        if(old?.pos===a&&(Math.floor(old.line.base/PITCH)!==Math.floor(line.base/PITCH)||
+          next<scrollTop||next+h*.94*scale>scrollTop+clientHeight))
           anchor=oldStart+(line.base-old.line.base)*scale;
       }
     }

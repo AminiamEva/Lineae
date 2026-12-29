@@ -12,7 +12,7 @@ import {installKeybindings} from '../src/editor/keybindings.mjs';
 import {ChangeSet,Text} from '@codemirror/state';
 import {openSearchPanel} from '@codemirror/search';
 import {sample,empty} from './sample.mjs';
-import {chineseSupport,offerChineseSupport} from './chinese.mjs';
+import {chineseSupport,offerChineseSupport,plainSupportChange} from './chinese.mjs';
 import {addImage,openFiles,saveFiles} from './files.mjs';
 import {pageSettings} from './settings.mjs';
 import {pageControls,pageEdit} from './ribbon-page.mjs';
@@ -251,14 +251,17 @@ function compose(model){
   if(pin&&layout?.views&&!layout.parent)return layout.host??layout;
   const base=pin?layout?.parent:native?.projected;
   if(base?.doc===model.doc&&base.revision===model.revision)return base;
-  if(base&&base.source.slice(0,base.doc.from)===model.source.slice(0,model.doc.from)){
+  const before=base?.source.slice(0,base.doc.from),after=base&&model.source.slice(0,model.doc.from);
+  if(base&&(before===after||plainSupportChange(before,after,model.eol))){
     const anchor=base.anchor??base;
-    const inline=echo(anchor,model,(block,measure)=>
-      editingBlock.layout(model.source,{...model.doc,blocks:[block]},measure));
-    if(inline)return inline;
-    if(inside(model.doc,model.selection.head).block?.prose){
-      const body=bodyDraft(anchor,model,editingBlock,engine);
-      if(body)return body;
+    if(before===after){
+      const inline=echo(anchor,model,(block,measure)=>
+        editingBlock.layout(model.source,{...model.doc,blocks:[block]},measure));
+      if(inline)return inline;
+      if(inside(model.doc,model.selection.head).block?.prose){
+        const body=bodyDraft(anchor,model,editingBlock,engine);
+        if(body)return body;
+      }
     }
     const provisional=blockDraft(anchor,model,editingBlock);
     if(provisional&&!provisional.objects.some(c=>c.local&&c.atom.type==='raw'&&!c.code))return provisional;
