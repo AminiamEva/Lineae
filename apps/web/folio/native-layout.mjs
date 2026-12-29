@@ -16,6 +16,7 @@ function projectRow(row,view){
   const {scale,left,top}=view;
   const x=n=>left+scale*n,y=n=>top+scale*n;
   return {...row,x:x(row.x),y:y(row.y),base:y(row.base),
+    boxRight:row.boxRight!=null?x(row.boxRight):undefined,
     width:row.width*scale,height:row.height*scale,ascent:row.ascent*scale,
     stops:row.stops.map(s=>({...s,x:x(s.x)})),
     cells:row.cells.map(c=>({...c,x:x(c.x),y:y(c.y),height:scale*c.height,
@@ -178,7 +179,7 @@ function sourceTargets(frame,doc,views,lines){
   }
   for(const place of frame.layout.placements??[]){
     const blocks=groups.get(place.par_id);
-    if(!blocks?.length||duplicate.has(place.par_id)||blocks.some(b=>mapped.has(b)))continue;
+    if(!blocks?.length||duplicate.has(place.par_id)||blocks.some(b=>mapped.has(b)&&!b.prose))continue;
     for(const f of place.fragments??[]){
       const view=views[f.page-1];
       if(f.approximate||!view||!f.xs||f.xs.length!==f.baselines?.length)continue;
@@ -384,7 +385,7 @@ export function echo(base,m,compose){
     x+=c.width;
   }
   const shift=x-right;
-  const rightEdge=measure?measure.x+measure.width:W;
+  const rightEdge=row.boxRight??(measure?measure.x+measure.width:W);
   if(row.x+row.width+shift>rightEdge+.1||base.lines.some(l=>l!==row&&l.y===row.y&&l.x>row.x&&l.x<row.x+row.width+shift))return;
   for(const l of base.lines){
     if(l.part!==row.part)continue;
@@ -427,6 +428,10 @@ export function bodyDraft(base,m,compositor,fallback){
   const a=prior.prose,b=owner.prose;
   if(base.source.slice(0,a[0].from)!==m.source.slice(0,b[0].from)||
      base.source.slice(a.at(-1).to)!==m.source.slice(b.at(-1).to))return;
+  const boundaries=(source,parts)=>parts.slice(1).map((p,i)=>source.slice(parts[i].to,p.from))
+    .filter(gap=>!/^(?:\s|\\par\b)*$/.test(gap));
+  const before=boundaries(base.source,a),after=boundaries(m.source,b);
+  if(before.length!==after.length||before.some((gap,i)=>gap!==after[i]))return;
   const visible=new Set(base.lines.filter(l=>l.block===prior).map(l=>l.part));
   if(a.some(part=>!visible.has(part)))return;
   const expand=(doc,parts)=>({...doc,blocks:doc.blocks.slice(0,index).concat(parts,doc.blocks.slice(index+1))});

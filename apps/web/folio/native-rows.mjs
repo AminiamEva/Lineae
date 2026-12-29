@@ -148,8 +148,10 @@ function prose(paragraph,pages){
   const lines=new Map();
   for(const row of rows){
     const dl=pages.get(row.page).dl,w=px(dl.page_width),h=px(dl.page_height);
-    lines.set(row,lineBox(block,part,row.page,row.left*w,row.top*h,(row.right-row.left)*w,
-      (row.bottom-row.top)*h,row.baseline*h));
+    const line=lineBox(block,part,row.page,row.left*w,row.top*h,(row.right-row.left)*w,
+      (row.bottom-row.top)*h,row.baseline*h);
+    if(row.boxRight!=null)line.boxRight=row.boxRight*w;
+    lines.set(row,line);
   }
   if(!text){
     const line=lines.get(rows[0]);

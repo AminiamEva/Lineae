@@ -79,10 +79,11 @@ function pdfBytes(data){
   return pdf;
 }
 
+const sourceLimit=2*1024*1024;
 function sourceBytes(source){
-  if(source.length>2*1024*1024)throw problem('invalid_source','TeX source exceeds 2 MiB.');
+  if(source.length>sourceLimit)throw problem('invalid_source','TeX source exceeds 2 MiB.');
   const bytes=encoder.encode(source);
-  if(bytes.length>2*1024*1024)throw problem('invalid_source','TeX source exceeds 2 MiB.');
+  if(bytes.length>sourceLimit)throw problem('invalid_source','TeX source exceeds 2 MiB.');
   return bytes;
 }
 
@@ -100,7 +101,12 @@ async function projectFiles(job,previous,attachedSnapshot){
   }
   const chapter=path!==mainFile;
   if(previous&&mainFile===previous.mainFile&&sameAssets(assets,previous.assets)){
-    if(!chapter)return;
+    if(!chapter){
+      // At most three UTF-8 bytes per UTF-16 unit. Small source-only
+      // updates can skip allocating a byte array just to check its size.
+      if(source.length*3>sourceLimit)sourceBytes(source);
+      return;
+    }
     job.dependencies=previous.dependencies;
     if(source===previous.source)return;
     const bytes=sourceBytes(source);

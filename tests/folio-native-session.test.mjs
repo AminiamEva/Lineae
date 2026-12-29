@@ -67,6 +67,16 @@ test('desktop standalone stages only the active references as the same folder is
   await f.session.close();
 });
 
+test('a main-only update still enforces the UTF-8 source limit before IPC',async()=>{
+  const f=fixture();
+  try{
+    await f.session.update(source(1));
+    assert.equal(await f.session.update({source:'中'.repeat(700000),revision:2}),null);
+    assert.deepEqual(f.errors.map(e=>e.code),['invalid_source']);
+    assert.ok(!f.calls.some(c=>c.cmd==='native_tex_update'));
+  }finally{await f.session.close();}
+});
+
 test('chapter edits compile the project entry but bind only the active file at the acknowledged revision',async()=>{
   const path='b/body.tex',sibling='a/body.tex',mainFile='book.tex';
   const entry={mainFile,source:'\\input{a/body}\\input{b/body}',path};

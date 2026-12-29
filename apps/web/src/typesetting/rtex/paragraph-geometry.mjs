@@ -32,6 +32,7 @@ function rowGeometry(record, page, blankLine) {
     left=right=record.x/w;
   }
   record.geometry={page,origin:record.x/w,left,right,baseline:record.y/h,top:(record.y-line.h)/h,bottom:(record.y+line.d)/h,glyphs,rules,opaqueOperations};
+  if(line.w>0)record.geometry.boxRight=(record.x+line.w)/w;
   return record.geometry;
 }
 

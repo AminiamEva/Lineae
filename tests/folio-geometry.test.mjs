@@ -37,6 +37,8 @@ Indented
   const page={...result,views:[{left:0,width:800}],lines:[{...indented,cells:indented.cells,stops:indented.stops,page:1}],targets:[protectedArea]};
   assert.equal(nativeHit(page,protectedArea.x+1,indented.base),null);
   assert.equal(nativeHit(page,protectedArea.x+55,indented.base).pos,indented.to);
+  page.lines[0].boxRight=protectedArea.x+54;
+  assert.equal(nativeHit(page,protectedArea.x+55,indented.base),null,'another chapter can occupy the adjacent column');
 });
 
 test('spaced, raised, framed and explicitly sized text have provisional editable dimensions',()=>{

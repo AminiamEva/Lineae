@@ -1,4 +1,5 @@
 import {createNativeSession} from './native-session.mjs';
+import {packageDeclarations} from '../latex/packages.mjs';
 import {createNativeLayout,echo,blockDraft,bodyDraft,reserveField} from './native-layout.mjs';
 import {Manuscript,bounds,caret,inside,moveBlock,fields} from './model.mjs';
 import {Compositor,PITCH,nativeHit,locate} from './layout.mjs';
@@ -424,20 +425,25 @@ async function open(files){
 $('open').onchange=e=>{const files=[...e.target.files];e.target.value='';if(files.length)open(files);};
 let replacing=false;
 async function addPicture(file){
-  const replacement=replacing&&active?.type==='image'?active:null;
+  const replace=replacing;
   replacing=false;
-  if(sourceOnly||math||isComposing())return;
+  if(sourceOnly||math||isComposing()||replace&&active?.type!=='image')return;
   try{
-    const state=m,{revision,selection}=m;
+    const packages=packageDeclarations(project.entry?.source??m.source.slice(0,m.doc.from));
+    const graphicx=packages.some(p=>p.name==='graphicx');
+    if(project.entry&&!graphicx&&!replace)
+      return message(t('Load graphicx in the main file to insert pictures.','请在主文件中加载 graphicx 后再插入图片。'));
+    const state=m,{revision,selection}=m,target=active;
+    const current=(version,range)=>m===state&&m.revision===version&&m.selection===range&&!sourceOnly&&!math&&!isComposing();
     const path=desktop&&project.project?await desktop.asset(file):addImage(project,file,m.source);
-    if(!path||m!==state||revision!==m.revision||selection!==m.selection||sourceOnly||math||isComposing())return;
+    if(!path||!current(revision,selection))return;
     if(desktop&&project.project)project.assets.set(path,file);
-    if(replacement)transact(patch(replacement.bodyFrom,replacement.bodyTo,path,replacement.from));
+    if(replace)transact(patch(target.bodyFrom,target.bodyTo,path,target.from));
     else{
       const cmd='\\includegraphics[width=0.6\\linewidth]{'+path+'}';
       const change=insertObject(m,cmd);
       if(!change)return protectedText();
-      if(!/\\(?:usepackage|RequirePackage)(?:\[[^\]]*\])?\{[^}]*\bgraphicx\b/.test(m.source.slice(0,m.doc.from))){
+      if(!graphicx){
         const at=m.source.indexOf('\\begin{document}');
         if(at>=0){
           const insert='\\usepackage{graphicx}'+m.eol;
@@ -447,9 +453,9 @@ async function addPicture(file){
       transact(change);
     }
     if(desktop&&!project.project&&m.revision!==revision){
-      const after=m.selection;
+      const {revision:version,selection:after}=m;
       await desktop.asset(file,path);
-      if(m!==state||m.selection!==after||sourceOnly||math||isComposing())return;
+      if(!current(version,after))return;
     }
     const image=layout.objects.find(c=>c.atom.path===path);
     if(image)select({anchor:image.from,head:image.to});
@@ -1191,6 +1197,8 @@ document.ondrop=e=>{
   if(!files.length)return;
   e.preventDefault();
   if(files.length===1&&files[0].type.startsWith('image/')){
+    if(isComposing())return;
+    if(math)formulas.finish();
     const at=stack.contains(e.target)&&pick(e);
     if(!at)return protectedText();
     select(caret(at.pos));

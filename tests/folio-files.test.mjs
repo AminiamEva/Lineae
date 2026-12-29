@@ -68,6 +68,15 @@ test('nested ZIP keeps all original files, never exports a reverted image, and s
   assert.deepEqual(await bytes(resolveImage(redone, '实验')), raster);
 });
 
+test('a chapter uses the project entry’s graphics paths even beside a namesake image', () => {
+  const expected=file('实验.png',raster);
+  const chapter={path:'项目/章/正文.tex',source:'\\includegraphics{实验}',
+    entry:{mainFile:'项目/main.tex',source:tex.slice(1)},
+    assets:new Map([['项目/图像/实验.png',expected],['项目/章/实验.png',file('实验.png','wrong')]])};
+  assert.equal(resolveImage(chapter,'实验'),expected);
+  assert.equal(resolveImage(chapter,'实验.png',chapter.source+' More.'),expected);
+});
+
 test('loose sources resolve added images against the current preamble and isolate duplicate paths', async () => {
   const p = await openFiles([file('article.tex', 'Hello\n'), file('a.PNG', 'first')]);
   assert.equal(addImage(p, file('a.png', 'second')), 'a-2.png');

@@ -327,6 +327,7 @@ try{
   assert.deepEqual(errors,[]);
   console.log('Unmapped native ink disarms old input and opens only the corresponding source');
   await page.evaluate(source=>folio.open({name:'nested.tex',source,assets:new Map()}),wrappers);
+  await page.evaluate(()=>folio.action('paper'));
   await ready();
   for(const phrase of ['需要编辑','Another','Inside nested','Final prose','自定义定理','A second',
     'A short','narrow area','First column','Second column','Third column']){
@@ -341,10 +342,10 @@ try{
   await hit('Another paragraph',7);
   await press('Enter');
   await page.keyboard.type('New');
-  assert.equal(await current(),changed.replace('Another paragraph','Another\n\nNewparagraph'));
+  assert.equal(await current(),wrappers.replace('Another paragraph','Another\n\n Newparagraph'));
   await ready();
   await press('Control+z');
-  await history('Control+z',changed);
+  await history('Control+z',wrappers);
   assert.deepEqual(errors,[]);
   console.log('Nested prose, generated theorem label, compressed CJK glue, minipage math and two columns');
 }finally{await close();}

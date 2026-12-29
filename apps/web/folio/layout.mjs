@@ -469,6 +469,9 @@ export function nativeHit(layout,x,y){
   const found=hit(layout,x,y);
   if(!layout.views||!found)return found;
   const {line}=found,view=layout.views[line.page-1];
+  // A neighbouring column can belong to a different project file and
+  // therefore have no editable line in this layout.
+  if(line.boxRight!=null&&x>Math.max(line.boxRight,line.x+line.width))return null;
   if(line.block.prose&&x<line.x)return null;
   if(!view||x<view.left||x>view.left+view.width||
     y<line.y-3||y>line.y+line.height+3||x<line.x-12)return null;
