@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import {Manuscript,caret,inside} from '../apps/web/folio/model.mjs';
 import {textChange,tableAction} from '../apps/web/folio/operations.mjs';
 
+import {tableBorders,captionField} from '../apps/web/folio/ribbon-edits.mjs';
+
 const grid=(body,spec='lr')=>'\\begin{tabular}{'+spec+'}'+body+'\\end{tabular}';
 function setup(source,i=0,j=0){
   const m=new Manuscript(source);
@@ -24,7 +26,6 @@ function apply(m,op){
   assert.deepEqual(m.selection,op.next);
   return inside(m.doc,m.selection.head).part;
 }
-import {tableBorders,captionField} from '../apps/web/folio/ribbon-edits.mjs';
 
 test('deleting a column leaves the empty final one-column row addressable',()=>{
   for(const j of [0,1]){
@@ -87,4 +88,54 @@ test('an earlier paragraph edit moves the insertion point after the row comment'
   const op=tableAction(m,'row');
   m.apply(op.edits,op.next);
   assert.ok(m.source.includes('A&B\\\\ % note\n &  \\\\'));
+});
+
+const float=(caption,body='A&B')=>'\\begin{table}'+grid(body)+caption+'\\end{table}';
+const field=(m,key='tableLabel')=>captionField(m,m.doc.blocks[0],key);
+
+test('a commented label is not a live anchor on a caption',()=>{
+  const comment='% \\label{ghost}\r\n';
+  const m=setup(float('\\caption{Title}'+comment));
+  assert.equal(field(m)?.value,'');
+  apply(m,field(m,'tableCaption').apply(''));
+  assert.equal(m.source,float(comment));
+});
+
+test('rename only the real label key across intervening trivia',()=>{
+  const source=float('\\caption{Title}% note\r\n  \\label {tab:one}');
+  const m=setup(source);
+  assert.equal(field(m)?.value,'tab:one');
+  apply(m,field(m).apply('tab:next'));
+  assert.equal(m.source,source.replace('tab:one','tab:next'));
+  assert.equal(m.source[m.selection.head],'A');
+});
+
+test('reject duplicate table label keys in the same document',()=>{
+  const m=setup(float('\\caption{Title}')+'\n\n'+float('\\caption{Other}\\label{used}'));
+  assert.equal(field(m).apply('used'),undefined);
+  assert.ok(field(m).apply('fresh'));
+});
+
+test('editing a padded plain caption preserves its whitespace and adjacent label',()=>{
+  const source=float('\\caption{  Example  }\\label{tab:one}');
+  const m=setup(source);
+  assert.equal(field(m,'tableCaption')?.value,'Example');
+  apply(m,field(m,'tableCaption').apply('A & B'));
+  assert.equal(m.source,source.replace('Example','A \\& B'));
+  for(const text of ['\\textbf{X}','X% keep\n','X\\label{keep}'])
+    assert.equal(field(setup(float('\\caption{'+text+'}')),'tableCaption'),undefined);
+});
+
+test('border presets cannot rewrite a merged grid behind the fixed-grid guard',()=>{
+  const m=new Manuscript(grid('\\multicolumn{2}{c}{AB}\\\\C&D'),{xe:true});
+  m.selection=caret(m.doc.blocks[0].rows[1][0].bodyFrom);
+  assert.equal(tableBorders(m,'grid'),undefined);
+});
+
+test('pasting a copied empty last row into a single column lands in the blank cell',()=>{
+  const m=setup(grid('A','l'));
+  const part=apply(m,pasteCells(m,null,'B\n',[['B'],['']]));
+  assert.equal(part,m.doc.blocks[0].rows[1][0]);
+  apply(m,textChange(m,null,'C'));
+  assert.equal(m.doc.blocks[0].rows[1][0].runs[0].text,'C');
 });

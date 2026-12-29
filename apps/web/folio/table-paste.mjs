@@ -114,7 +114,9 @@ export function pasteCells(m,layout,text,original){
       const close=r===rows.length&&last.to===last.bodyTo?' \\\\':'';
       const prefix=close+m.eol+' & '.repeat(j)+values.join(' & ');
       const suffix=' & '.repeat(columns-j-width)+' \\\\';
-      target=write(last.commentTo,last.commentTo,prefix+suffix)-suffix.length-endOffset(values.at(-1));
+      // The first field has no separator padding before it.
+      const offset=j+width===1&&!values[0]?0:endOffset(values.at(-1));
+      target=write(last.commentTo,last.commentTo,prefix+suffix)-suffix.length-offset;
       continue;
     }
     if(values){
