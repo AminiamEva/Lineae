@@ -42,8 +42,12 @@ Inside nested block.
 Final prose.
 \end{myblock}
 
-\begin{result}[Cauchy]
+\begin{result}[Mean Value]\label{th:mean}
 自定义定理的内容。 A second test.
+\[
+  \sum_{k=1}^n k = \frac{n(n+1)}{2}
+\]
+定理的结尾。
 \end{result}
 
 \begin{minipage}{0.6\linewidth}
@@ -329,7 +333,7 @@ try{
   await page.evaluate(source=>folio.open({name:'nested.tex',source,assets:new Map()}),wrappers);
   await page.evaluate(()=>folio.action('paper'));
   await ready();
-  for(const phrase of ['需要编辑','Another','Inside nested','Final prose','自定义定理','A second',
+  for(const phrase of ['需要编辑','Another','Inside nested','Final prose','自定义定理','A second','定理的结尾',
     'A short','narrow area','First column','Second column','Third column']){
     await hit(phrase,1);
   }
@@ -343,6 +347,14 @@ try{
   await press('Enter');
   await page.keyboard.type('New');
   assert.equal(await current(),wrappers.replace('Another paragraph','Another\n\n Newparagraph'));
+  await ready();
+  await press('Control+z');
+  await history('Control+z',wrappers);
+  await hit('Final prose.');
+  await press('Shift+End');
+  await press('Backspace');
+  await page.keyboard.insertText('末段');
+  assert.equal(await current(),wrappers.replace('Final prose.','末段'));
   await ready();
   await press('Control+z');
   await history('Control+z',wrappers);

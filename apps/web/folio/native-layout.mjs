@@ -425,21 +425,35 @@ export function bodyDraft(base,m,compositor,fallback){
   const index=m.doc.blocks.findIndex(b=>b.prose&&b.from<m.selection.head&&m.selection.head<b.to);
   const owner=m.doc.blocks[index],prior=base.doc.blocks[index];
   if(!prior?.prose||owner.from!==prior.from)return;
-  const a=prior.prose,b=owner.prose;
+  const visible=new Set(base.lines.filter(l=>l.block===prior).map(l=>l.part));
+  const a=prior.prose.filter(p=>visible.has(p));
+  if(!a.length)return;
+  // Keep unplaced objects opaque. Match them by their absolute offset
+  // before the edit or by their distance from EOF after it, never by text.
+  const hidden=new Set();
+  for(const part of prior.prose){
+    if(visible.has(part))continue;
+    const delta=m.source.length-base.source.length;
+    const p=owner.prose.find(p=>p.to<=m.selection.head&&p.from===part.from||
+      p.from>=m.selection.head&&p.from===part.from+delta);
+    if(!p||hidden.has(p)||m.source.slice(p.from,p.to)!==base.source.slice(part.from,part.to))return;
+    hidden.add(p);
+  }
+  const b=owner.prose.filter(p=>!hidden.has(p));
+  if(!b.length)return;
   if(base.source.slice(0,a[0].from)!==m.source.slice(0,b[0].from)||
      base.source.slice(a.at(-1).to)!==m.source.slice(b.at(-1).to))return;
   const boundaries=(source,parts)=>parts.slice(1).map((p,i)=>source.slice(parts[i].to,p.from))
     .filter(gap=>!/^(?:\s|\\par\b)*$/.test(gap));
   const before=boundaries(base.source,a),after=boundaries(m.source,b);
   if(before.length!==after.length||before.some((gap,i)=>gap!==after[i]))return;
-  const visible=new Set(base.lines.filter(l=>l.block===prior).map(l=>l.part));
-  if(a.some(part=>!visible.has(part)))return;
   const expand=(doc,parts)=>({...doc,blocks:doc.blocks.slice(0,index).concat(parts,doc.blocks.slice(index+1))});
   const lines=base.lines.map(l=>l.block===prior?{...l,block:l.part}:l);
   const doc=expand(m.doc,b);
   const view=blockDraft({...base,doc:expand(base.doc,a),lines},{...m,doc},compositor)??
     fallback.layout(m.source,doc);
-  for(const line of view.lines)if(b.includes(line.part))line.block=owner;
+  const body=new Set(b);
+  for(const line of view.lines)if(body.has(line.part))line.block=owner;
   view.frames=[];
   if(view.views){view.doc=m.doc;view.parent=base;}
   return view;

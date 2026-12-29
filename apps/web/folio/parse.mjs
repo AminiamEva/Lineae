@@ -490,7 +490,7 @@ function protectedEnvironment(source,env){
   function visit(group,depth){
     if(group.profile?.captured?.has(group.name))return false;
     if(!group.closed||depth>12||/^(?:align(?:at)?|array|cases|displaymath|eqnarray|equation|gather|math|multline|split|[bBpvV]?matrix|tabularx?|longtable|tikzpicture|picture|verbatim|lstlisting|minted|filecontents|comment)\*?$/.test(group.name))return false;
-    let paragraph=[],leading=true;
+    let paragraph=[],leading=true,skipTo=group.bodyFrom;
     function flush(){
       if(!paragraph.length)return;
       const content=editable(source,paragraph,paragraph[0].from);
@@ -498,26 +498,36 @@ function protectedEnvironment(source,env){
         from:content.bodyFrom,to:content.emptyTo??content.bodyTo,...content});
       paragraph=[];
     }
-    for(const t of group.tokens){
+    for(let t of group.tokens){
+      if(t.to<=skipTo)continue;
+      if(t.from<skipTo){
+        if(t.type!=='plain')return false;
+        t={...t,from:skipTo};
+      }
       if(leading&&(trivia(t)||t.type==='group'))continue;
       if(leading&&t.type==='plain'&&source[t.from]==='['){
         const option=argument(source,t.from,'[');
-        if(option?.to+1===t.to)continue;
-        return false;
+        if(!option||option.to>=group.bodyTo)return false;
+        skipTo=option.to+1;
+        if(skipTo>=t.to)continue;
+        t={...t,from:skipTo};
       }
       leading=false;
       if(t.type==='environment'){
         flush();
         if(!visit(t,depth+1))return false;
+      }else if(t.type==='math'&&t.display){
+        flush();
+        prose.push(t);
       }else if(t.type==='blank'||t.type==='command'&&t.name==='par')flush();
-      else if(!paragraph.length&&(trivia(t)||t.type==='prefix'||t.type==='raw'&&referenceAt(source,t)?.name==='label'))continue;
-      else if(t.type==='opaque'||t.type==='amp'||t.type==='group'||t.display)return false;
+      else if(!paragraph.length&&(trivia(t)||t.type==='prefix'||t.type==='command'&&t.name==='label'))continue;
+      else if(t.type==='opaque'||t.type==='amp'||t.type==='group')return false;
       else paragraph.push(t);
     }
     flush();
     return true;
   }
-  if(visit(env,0)&&prose.length){
+  if(visit(env,0)&&prose.some(p=>p.type==='paragraph')){
     block.prose=prose;
     if(env.name==='minipage')block.boxed=true;
   }
