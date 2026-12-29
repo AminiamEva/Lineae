@@ -1815,6 +1815,15 @@ Useful existing suites (run with the working tree's Node/Playwright/TeX setup):
 
 ## Separate experiment — Folio
 
+Sections 1–15 above are the interaction targets for the integrated v0.4
+editor. This section records current coverage and Folio-specific rendering
+constraints. See [the integration checklist](FOLIO_V04_HANDOFF.md) for
+remaining work. Keep the existing Beta switch unchanged.
+
+The default Folio grid is now 2 by 2 with centered columns. An explicit
+picker size overrides the dimensions. Verify with the desktop ribbon and
+native structure tests. Default first-row vertical rules remain outstanding.
+
 The [Folio editor](FOLIO.md) is a distinct entry point under `apps/web/folio/`.
 Its desktop entry shares the current document and file operations. Its source
 string owns selection and history. A paper edit must patch the selected source

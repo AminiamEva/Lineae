@@ -181,3 +181,7 @@ Run `node tests/folio-desktop-browser.mjs --ribbon` and
 `node tests/folio-desktop-browser.mjs --ribbon --native` after building
 both bundles. These exercise the real host page with a simulated desktop
 bridge. The second variant runs a real local rtex process.
+
+Add `--inventory` to either ribbon run to record per-control states for
+prose, a word selection, a table and a picture. See the
+[v0.4 handoff](FOLIO_V04_HANDOFF.md) for the interaction checklist.

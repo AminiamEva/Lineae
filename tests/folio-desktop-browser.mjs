@@ -255,7 +255,7 @@ try{
   await page.locator('[data-group=insert]').click();
   await page.locator('[data-source-action="▦"]:visible').click();
   await page.locator('.table-size-grid [data-rows="2"][data-cols="3"]').click();
-  assert.match(await value(),/\\begin\{tabular\}\{lll\}/);
+  assert.match(await value(),/\\begin\{tabular\}\{ccc\}/);
   await page.locator('[data-group=table]').click();
   await page.locator('[data-source-action="＋ Row"]:visible').click();
   assert.equal((await value()).match(/&/g).length,6);

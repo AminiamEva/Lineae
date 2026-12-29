@@ -9539,6 +9539,7 @@ if(desktopEngineToggle()){
       }
       if(state.table!==previous?.table){
         tableTab.hidden=!state.table;
+        if(state.table&&ribbon.dataset.ribbonPage==='insert')selectGroup('table');
         if(!state.table&&ribbon.dataset.ribbonPage==='table')selectGroup('home');
       }
       sourceToolbar.refresh(state,previous);

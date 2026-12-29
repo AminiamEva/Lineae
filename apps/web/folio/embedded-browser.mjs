@@ -145,7 +145,7 @@ try{
   await command('undo');
   await command('table',{rows:2,cols:4});
   const grid=await read();
-  assert.ok(grid.includes('\\begin{tabular}{llll}\r\n'));
+  assert.ok(grid.includes('\\begin{tabular}{cccc}\r\n'));
   assert.equal((await state()).rows,2);
   assert.equal((await state()).cols,4);
   assert.ok((await state()).table&&(await state()).canUndo);

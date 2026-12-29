@@ -537,8 +537,10 @@ async function addPicture(file,target={current:captureTarget()}){
     const path=desktop&&project.project?await desktop.asset(file):addImage(project,file,m.source);
     if(!path||!target.current()||locked())return;
     if(desktop&&project.project)project.assets.set(path,file);
+    let from;
     if(target.replace){
       const node=target.replace;
+      from=node.from;
       transact(patch(node.bodyFrom,node.bodyTo,path,node.from));
     }
     else{
@@ -552,18 +554,16 @@ async function addPicture(file,target={current:captureTarget()}){
           change.edits.unshift({from:at,insert});change.next=caret(change.next.head+insert.length);
         }
       }
+      from=change.next.head;
       transact(change);
     }
-    if(desktop&&!project.project&&m.revision!==revision)await desktop.asset(file,path);
-    // The current native canvas may still belong to the previous revision.
-    // Select the newly staged command by its unique authored path.
     if(m!==state||m.revision!==revision+1)return;
-    const images=m.doc.blocks.filter(b=>b.type==='image'&&b.path===path);
-    if(images.length===1)select({anchor:images[0].from,head:images[0].to});
-    else if(!layout.held){
-      const image=layout.objects.find(c=>c.atom.path===path);
-      if(image)select({anchor:image.from,head:image.to});
-    }
+    // Bind to the exact patch before waiting for the host. An asset upload
+    // must never steal back a later selection or activate a duplicate path.
+    const {block}=inside(m.doc,from);
+    if(block?.type==='image'&&block.from===from&&block.path===path)
+      select({anchor:from,head:block.to});
+    if(desktop&&!project.project)await desktop.asset(file,path);
   }catch(err){message(err.message);}
 }
 $('upload').oncancel=()=>{pictureTarget=null;};
@@ -704,11 +704,11 @@ function action(key,value){
   }
   if(key==='remove'&&active)return transact(patch(active.from,active.to,''));
   if(key==='table'){
-    const {rows=3,cols=3}=value??{};
+    const {rows=2,cols=2}=value??{};
     if(!Number.isSafeInteger(rows)||!Number.isSafeInteger(cols)||rows<1||cols<1||rows*cols>10000)
       return message(t('Invalid table size.','表格尺寸无效。'));
     const nl=m.eol,row=' &'.repeat(cols-1)+' \\\\'+nl;
-    const prefix='\\begin{tabular}{'+'l'.repeat(cols)+'}'+nl+'\\hline'+nl;
+    const prefix='\\begin{tabular}{'+'c'.repeat(cols)+'}'+nl+'\\hline'+nl;
     const rest=rows>1?'\\hline'+nl+row.repeat(rows-1):'';
     const tex=prefix+row+rest+'\\hline'+nl+'\\end{tabular}';
     return transact(insertObject(m,tex,false,prefix.length));

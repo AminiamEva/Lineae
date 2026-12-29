@@ -51,7 +51,10 @@ export function changedFolioGroups(next,previous){
 export function folioControl(group,control,refs,state){
   const route=resolve(group,control,refs,state);
   if(!route)return null;
-  const unavailable=state.loading||state.composing||state.paperBlocked&&!passthrough.has(route.key);
+  // The image panel has its own validated patch path. A full graphic
+  // selection must not be consumed by a prose or formula insertion.
+  const blocked=state.paperBlocked||state.image&&route.key!=='clipboard';
+  const unavailable=state.loading||state.composing||blocked&&!passthrough.has(route.key);
   return unavailable?{...route,disabled:true}:route;
 }
 

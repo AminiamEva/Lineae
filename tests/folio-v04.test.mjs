@@ -50,6 +50,8 @@ test('ribbon routes are scoped to the foreground selection and group',()=>{
     }
   }
   assert.equal(route('table','label'),null);
+  assert.ok(route('home','B',{image:true}).disabled);
+  assert.ok(!route('home','↶',{image:true,canUndo:true}).disabled);
   assert.ok(route('home','B',{paperBlocked:true}).disabled);
   assert.ok(!route('home','↶',{paperBlocked:true,canUndo:true}).disabled);
 });
