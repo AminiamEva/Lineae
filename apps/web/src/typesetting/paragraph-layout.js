@@ -81,6 +81,21 @@ function wrapOverhangPx(value,{width=0,em=16,ex=7}={}){
   if(fontUnit)return (fontUnit[1]?Number(fontUnit[1]):1)*(fontUnit[2]==='em'?em:ex);
   return texLengthToPx(text)??cssLengthPx(text);
 }
+// MathLive returns a MathML fragment. Parse it inside a MathML root so
+// subscripts and superscripts receive native mathematical layout.
+export function appendLiteralMath(span,latex,fallback) {
+  const fragment=globalThis.MathLive?.convertLatexToMathMl?.(latex);
+  if(!fragment){span.textContent=fallback;return;}
+  const math=document.createElementNS('http://www.w3.org/1998/Math/MathML','math');
+  math.innerHTML=fragment;
+  span.append(math);
+}
+
+export function listingMeasure(element,width,profile){
+  return profile?.kind==='lstlisting'&&profile.caption&&profile.layout?.linewidth!=null
+    ? element.parentElement?.clientWidth||width : width;
+}
+
 // Controlled literal line boxes for lstlisting. Listings breaks at token
 // boundaries (or only at whitespace with breakatwhitespace), advances tabs to
 // its tabsize stops, applies gobble before styling, and keeps numbers/frames
@@ -176,13 +191,15 @@ export function layoutListingLineBoxes(profile, {lineWidthPx = 0, measure = null
   const framePadPx = hasFrame
     ? ((Number(layout.framesep) || 0) + (Number(layout.framerule) || 0)) * pxPerPt : 0;
   let caption = null;
-  if (captionText) {
+  if (captionText && (captionPositions.top || captionPositions.bottom)) {
     const style = profile.captionStyle ?? styleFor('basic');
     const fontPx = (style.sizePt ?? layout.fontSizePt ?? 10) * pxPerPt;
     const lineHeightPx = (style.baselinePt ?? (style.sizePt ?? layout.fontSizePt ?? 10) * 1.2) * pxPerPt;
     const label = 'Listing ' + (Number.isFinite(captionNumber) ? captionNumber : 1) + ': ';
     const full = label + captionText;
-    const maxWidth = effectiveLineWidth > 0 ? effectiveLineWidth : 0;
+    // listings applies linewidth to the code only. Captions use the
+    // surrounding paragraph measure.
+    const maxWidth = lineWidthPx || effectiveLineWidth;
     const wrap = value => {
       if (!maxWidth) return [value];
       const pieces = value.match(/[\u2e80-\u9fff\uf900-\ufaff\uac00-\ud7af]|[^\s\u2e80-\u9fff\uf900-\ufaff\uac00-\ud7af]+|\s+/gu) ?? [];
@@ -220,7 +237,7 @@ export function layoutListingLineBoxes(profile, {lineWidthPx = 0, measure = null
     const gapPx = Math.max(3 * pxPerPt, framePad);
     caption = {
       position: captionPositions.top ? 'top' : 'bottom',
-      positions: {...captionPositions},
+      positions: {...captionPositions}, widthPx: maxWidth,
       text: captionText, label, fullText: full, lines, style,
       lineHeightPx, fontPx, heightPx, gapPx, topPx: 0,
     };
@@ -332,9 +349,10 @@ export function layoutListingLineBoxes(profile, {lineWidthPx = 0, measure = null
   const px = value => (Number(value) || 0) * pxPerPt;
   topPx += framePadPx;
   let heightPx = topPx;
-  if (caption && caption.position === 'bottom') {
-    caption.topPx = topPx + caption.gapPx;
-    heightPx = caption.topPx + caption.heightPx;
+  if (caption?.positions.bottom) {
+    caption.bottomTopPx = topPx + caption.gapPx;
+    if (!caption.positions.top) caption.topPx = caption.bottomTopPx;
+    heightPx = caption.bottomTopPx + caption.heightPx;
   }
   return {
     lineWidthPx: effectiveLineWidth, lineHeightPx, fontSizePx, baseWidthPx,
@@ -414,7 +432,7 @@ function literalSpacingPx(entries, emPx) {
   }
   return total;
 }
-function refreshedLiteralProfile(node, profile, preamble) {
+export function refreshedLiteralProfile(node, profile, preamble) {
   const source = node.attrs?.listingSource;
   const map = profile?.sourceMap;
   if (!source || !map || !Number.isInteger(map.bodyFrom) || !Number.isInteger(map.bodyTo)) return profile;
@@ -1042,13 +1060,13 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
         // CJKspace=false drops CJK–CJK source spaces, leaving only the CJK glue.
         if(!match.explicitSpace&&previousCjk&&nextCjk&&!options.cjkSpace){
           const glue=cjkCjkGlue(localEm,local);
-          emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from,to:from,cjk:true});
+          emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from,to:from+value.length,spaceWidth:measure(' ',local),cjk:true});
           continue;
         }
         // xCJKecglue replaces spaces at CJK boundaries with the non-breaking ecglue.
         if(!match.explicitSpace&&options.xCJKecGlue&&(previousCjk||nextCjk)){
           const glue=evaluateCjkGlue(options.cjkEcGlue,{space:measure(' ',local),em:localEm,ccwd:localEm,baselineskip:baseline,zijuPx:ziju*localEm});
-          if(glue.width||glue.stretch||glue.shrink){emit({type:'penalty',width:0,cost:10000,from,to:from});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from,to:from,cjk:true});continue;}
+          if(glue.width||glue.stretch||glue.shrink){emit({type:'penalty',width:0,cost:10000,from,to:from});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from,to:from+value.length,spaceWidth:measure(' ',local),cjk:true});continue;}
         }
         const space=measure(' ',local),skip=options.spaceSkip;
         const factor = options.frenchSpacing ? 1 : spaceFactor / 1000;
@@ -1779,7 +1797,7 @@ export function installParagraphLayout(editor,profile){
     if(target!==undefined)view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc,event.shiftKey?selection.anchor:target,target)).scrollIntoView());
     return true;
   }}}));
-  function layout(preamble=current,paragraphPosition=null,work=null,previousNode=null,{native=null,spacingOnly=false,movableWrap=null}={}){
+  function layout(preamble=current,paragraphPosition=null,work=null,previousNode=null,{native=null,spacingOnly=false,movableWrap=null,wrapAdjustments=null}={}){
     current=preamble;if(!profile||running||editor.view.composing)return;
     if(composingParagraph&&!composingText&&(paragraphPosition===null||
         editor.view.nodeDOM(paragraphPosition)===composingParagraph||!composingParagraph.isConnected)){
@@ -1804,10 +1822,12 @@ export function installParagraphLayout(editor,profile){
     const entries=[],options={...profile.paragraphParameters(preamble),...cjkOptions};let signature=preamble;
     // A declared unicode-math/mathspec/stix2 setup keeps the browser-measured
     // field widths: the fixed 12pt Computer Modern tables would be pseudo-CM.
-    if(profile.engine==='xelatex')options.mathFont=mathFontContract(preamble,profile.engine,
-      globalThis.document?.fonts?[...document.fonts]:[]);
+    const xeFonts=profile.engine==='xelatex'&&globalThis.document?.fonts?[...document.fonts]:[];
+    if(profile.engine==='xelatex')options.mathFont=mathFontContract(preamble,profile.engine,xeFonts);
     const page=editor.view.dom.closest('.document-page');
     const zoom=page?layoutScale(page):1;
+    const loadingMath=globalThis.document?.fonts?.status==='loading'&&xeFonts.some(face=>
+      face.status==='loading'&&/^["']?Lineae (?:Math Italic|Roman|Symbol|Extension) /.test(face.family));
     const intextsepText=page?getComputedStyle(page).getPropertyValue('--image-intextsep').trim():'';
     const intextsep=intextsepText?cssLengthPx(intextsepText):cssLengthPx('12pt');
     const family = getComputedStyle(editor.view.dom).getPropertyValue('--tex-cjk-font-family');
@@ -2006,9 +2026,7 @@ export function installParagraphLayout(editor,profile){
             const span = document.createElement('span');
             span.className = 'tex-listing-escape-math';
             span.dataset.latex = node.math;
-            const mathml = globalThis.MathLive?.convertLatexToMathMl?.(node.math);
-            if (mathml) span.innerHTML = mathml;
-            else span.textContent = '$' + node.math + '$';
+            appendLiteralMath(span,node.math,'$'+node.math+'$');
             parent.append(span);
             continue;
           }
@@ -2072,7 +2090,7 @@ export function installParagraphLayout(editor,profile){
       let captionNumber = 1;
       if (profile.kind === 'lstlisting' && profile.caption) captionNumber = ++literalCaptionCounter;
       const measure = (text, style) => fontMetrics.measure(text, style);
-      const box = layoutLiteralLineBoxes(profile, {lineWidthPx, measure, captionNumber});
+      const box = layoutLiteralLineBoxes(profile, {lineWidthPx:listingMeasure(element,lineWidthPx,profile), measure, captionNumber});
       if (!box) return null;
       literalBoxRegistry.set(element, {doc: editor.state.doc, box, profile, kind: profile.kind, captionNumber});
       const semantic = {'data-tex-literal-box': profile.kind};
@@ -2137,7 +2155,7 @@ export function installParagraphLayout(editor,profile){
             entries.push(boxWidget(from, segment.kind === 'escape'
               ? prefix + '-escape-rendered' : prefix + '-literate-rendered',
               span => span.append(listingNodesDom(nodes, profile)),
-              {side: -1, key: segment.from + ':' + segment.kind}));
+              {side: -1, key: segment.from + ':' + segment.kind + ':' + JSON.stringify(nodes)}));
           }
         }
         if (line.continuation) {
@@ -2173,7 +2191,7 @@ export function installParagraphLayout(editor,profile){
       signature += '|literal:' + start + ':' + profile.kind + ':' +
         box.lines.map(line => [line.lineIndex, line.from, line.to, line.text,
           line.widthPx.toFixed(2), line.topPx.toFixed(2), line.visibleNumber ?? ''].join(',')).join(';') +
-        '|cap:' + (caption ? [caption.topPx.toFixed(2), caption.heightPx.toFixed(2), caption.fullText].join(',') : '');
+        '|cap:' + (caption ? [caption.topPx.toFixed(2), caption.bottomTopPx, caption.heightPx.toFixed(2), caption.fullText].join(',') : '');
       return {box, profile, captionNumber};
     };
     const decorateLiteral=(node,start,literal,scope)=>{
@@ -2362,12 +2380,18 @@ export function installParagraphLayout(editor,profile){
       for(let index=pending.length-1;index>=0;index--){
         const wrap=pending[index];
         if(!wrap.afterInterruption)continue;
-        // Physical block height varies independently of the TeX slot count.
-        // End the CSS float at the same line as TeX's parshape.
-        const bottom=wrap.dom.getBoundingClientRect().bottom-elementTranslateY(wrap.dom)*zoom;
-        const end=elementTop+Math.max(0,wrap.remaining-.25)*lineHeight;
-        wrap.marginBottom=(end-bottom)/zoom;
-        wrap.dom.style.marginBlockEnd=wrap.marginBottom.toFixed(2)+'px';
+        // Display spacing changes after line breaking. Use the final paragraph
+        // top and leave the usual quarter-line clearance even at zero slots:
+        // a fraction of a pixel of float overlap indents an entire line.
+        const band=(wrap.remaining-.25)*lineHeight;
+        const alignWrap=()=>{
+          const top=element.getBoundingClientRect().top-elementTranslateY(element)*zoom;
+          const bottom=wrap.dom.getBoundingClientRect().bottom-elementTranslateY(wrap.dom)*zoom;
+          wrap.marginBottom=(top+band-bottom)/zoom;
+          wrap.dom.style.marginBlockEnd=wrap.marginBottom.toFixed(2)+'px';
+        };
+        if(wrapAdjustments)wrapAdjustments.push(alignWrap);
+        else alignWrap();
         wrap.afterInterruption=false;
         if(!wrap.remaining)pending.splice(index,1);
       }
@@ -2414,6 +2438,10 @@ export function installParagraphLayout(editor,profile){
         if(active.length)consume(estimate());
         return false;
       }
+      // A new formula can grow when the math font replaces its fallback.
+      // Keep browser wrapping until the font loadingdone pass measures it.
+      if(loadingMath&&!spacingOnly&&!active.length&&!inTable&&!isHeading&&
+          !element.hasAttribute('data-tex-paragraph')&&hasInlineMath(node))return false;
       // The nearest source-backed environment contributes its babel language
       // and its part's leading line-breaking parameters; everything else comes
       // from the document snapshot.
@@ -2652,7 +2680,12 @@ export function installParagraphLayout(editor,profile){
             ligature(item);
             if(item.type!=='glue'||item.stretch>=1e10)continue;
             const adjusted=item.width+ratio*(ratio<0?item.shrink:item.stretch),size=item.cjk?adjusted:Math.max(0,adjusted);
-            if(item.to>item.from)entries.push(Decoration.inline(item.from,item.to,{class:'tex-word-glue',style:'white-space:pre;word-spacing:'+(size/(item.to-item.from)-(item.spaceWidth??spaceWidth))+'px;text-indent:0'}));
+            if(item.to>item.from){
+              // Negative word spacing cannot compress a space past zero.
+              const advance=item.cjk&&size<0?0:size;
+              entries.push(Decoration.inline(item.from,item.to,{class:'tex-word-glue',style:'white-space:pre;word-spacing:'+(advance/(item.to-item.from)-(item.spaceWidth??spaceWidth))+'px;text-indent:0'}));
+              if(advance!==size)entries.push(widget(item.from,'tex-interchar-glue',size));
+            }
             else if(size)entries.push(widget(item.from,'tex-interchar-glue',size));
           }
           const end=items[line.end];

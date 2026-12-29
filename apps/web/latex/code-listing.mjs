@@ -217,6 +217,22 @@ function fieldValuePatch(field, nextValue, forceBraces = false) {
   const core = match?.[2] ?? valueRaw;
   const trailing = match?.[3] ?? '';
   const wrapped = core.startsWith('{') && groupEnd(core, 0) === core.length;
+  if(parsed.key==='caption'){
+    // Only the long title belongs to this edit. Leave optional short titles,
+    // nested wrappers and their original whitespace in place.
+    let start=0,end=core.length,short=false;
+    while(start<end){
+      if(core[start]==='{'&&groupEnd(core,start)===end){
+        start=skipTrivia(core,start+1);
+        end=core.slice(0,end-1).trimEnd().length;
+      }else if(!short&&core[start]==='['&&groupEnd(core,start)>0){
+        start=skipTrivia(core,groupEnd(core,start));
+        short=true;
+      }else break;
+    }
+    if(short&&start<end)return field.slice(0,field.length-valueRaw.length)+leading+
+      core.slice(0,start)+nextValue+core.slice(end)+trailing;
+  }
   const needsBraces = forceBraces || /[,[\]={}]/.test(nextValue) || /^\s|\s$/.test(nextValue);
   const nextCore = wrapped || needsBraces ? '{' + nextValue + '}' : nextValue;
   const prefix = field.slice(0, field.length - valueRaw.length);

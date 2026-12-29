@@ -37,6 +37,7 @@ function projectText(file) {
 
 function unresolvedInputs(source) {
   const names = [];
+  if(!/\\(?:input|include|InputIfFileExists)(?![A-Za-z])/.test(source))return names;
   for (const token of sourceStructure(source)) {
     if (token.kind !== 'command' || !['\\input', '\\include', '\\InputIfFileExists'].includes(token.value)) continue;
     const match = /^\{([^{}]+)\}/.exec(source.slice(token.end));
@@ -50,60 +51,68 @@ function resolveProjectFile(files, name) {
   if (!files) return null;
   const candidates = [name, name.endsWith('.tex') ? name : name + '.tex', name.endsWith('.sty') ? name : name + '.sty', name.endsWith('.cls') ? name : name + '.cls'];
   for (const candidate of candidates) {
-    const file = files.get(candidate) ?? [...files.values()].find(entry => entry.path === candidate);
+    const file = files.get(candidate);
     if (file && !file.missing) return file;
   }
   return null;
 }
 
-export function resolveKnownCommands(source, project = null) {
-  const commands = new Set(kernelCommands);
-  const environments = new Set(kernelEnvironments);
+function addSourceCommands(source, files, commands, environments, inputsToVisit) {
   collectDefinitions(source, {commands, environments});
-  if (explSyntax.test(source)) return {complete: false, commands, environments};
+  if (explSyntax.test(source)) return false;
 
   const className = (/\\documentclass(?:\[[^\]]*\])?\{([^}]+)\}/.exec(source)?.[1] ?? '').trim();
   if (className) {
-    const localClass = project?.files ? resolveProjectFile(project.files, className.endsWith('.cls') ? className : className + '.cls') : null;
+    const localClass = files ? resolveProjectFile(files, className.endsWith('.cls') ? className : className + '.cls') : null;
     if (localClass) {
       const text = projectText(localClass);
-      if (explSyntax.test(text)) return {complete: false, commands, environments};
+      if (explSyntax.test(text)) return false;
       collectDefinitions(text, {commands, environments});
     }
     else if (!addCatalog(commands, environments, CLASS_COMMANDS[className])) {
-      return {complete: false, commands, environments};
+      return false;
     }
     for (const name of CLASS_ENVIRONMENTS.get(className) ?? []) environments.add(name);
   }
 
   const configuration = packageConfiguration(source, {engine: 'xelatex'});
   for (const pkg of configuration.packages) {
-    if (!pkg.name || /[\\#]/.test(pkg.name)) return {complete: false, commands, environments};
-    const localPackage = project?.files ? resolveProjectFile(project.files, pkg.name.endsWith('.sty') ? pkg.name : pkg.name + '.sty') : null;
+    if (!pkg.name || /[\\#]/.test(pkg.name)) return false;
+    const localPackage = files ? resolveProjectFile(files, pkg.name.endsWith('.sty') ? pkg.name : pkg.name + '.sty') : null;
     if (localPackage) {
       const text = projectText(localPackage);
-      if (explSyntax.test(text)) return {complete: false, commands, environments};
+      if (explSyntax.test(text)) return false;
       collectDefinitions(text, {commands, environments});
       continue;
     }
     if (!addCatalog(commands, environments, PACKAGE_COMMANDS[pkg.name])) {
-      return {complete: false, commands, environments};
+      return false;
     }
     for (const name of PACKAGE_ENVIRONMENTS.get(pkg.name) ?? []) environments.add(name);
   }
 
   const inputs = unresolvedInputs(source);
-  if (!inputs) return {complete: false, commands, environments};
+  if (!inputs) return false;
   for (const name of inputs) {
-    const file = resolveProjectFile(project?.files, name);
-    if (!file) return {complete: false, commands, environments};
-    const text = projectText(file);
-    if (explSyntax.test(text)) return {complete: false, commands, environments};
-    collectDefinitions(text, {commands, environments});
-    const nested = resolveKnownCommands(text, project);
-    if (!nested.complete) return {complete: false, commands, environments};
-    for (const command of nested.commands) commands.add(command);
-    for (const environment of nested.environments) environments.add(environment);
+    const file = resolveProjectFile(files, name);
+    if (!file) return false;
+    inputsToVisit.add(file);
+  }
+  return true;
+}
+
+export function resolveKnownCommands(source, project = null) {
+  const commands = new Set(kernelCommands);
+  const environments = new Set(kernelEnvironments);
+  // A repeated include or a cycle should never recursively re-scan the
+  // project. Resolve through a path index even for file maps keyed by ID.
+  const files=project?.files && new Map();
+  if(files)for(const [key,file] of project.files)files.set(file.path??key,file);
+  const pending=new Set();
+  const add=text=>addSourceCommands(text,files,commands,environments,pending);
+  if(!add(source))return {complete:false,commands,environments};
+  for(const file of pending){
+    if(!add(projectText(file)))return {complete:false,commands,environments};
   }
 
   if (project?.files) {

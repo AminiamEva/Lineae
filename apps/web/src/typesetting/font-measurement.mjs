@@ -1,4 +1,4 @@
-import {groupEnd, sourceStructure} from '../../latex/source-structure.mjs';
+import {groupEnd, skipTrivia, staticCommands} from '../../latex/source-structure.mjs';
 import {scientificPackageConfiguration} from '../../latex/packages.mjs';
 import {xeLengthSp} from '../../latex/geometry.mjs';
 
@@ -10,31 +10,36 @@ const engines = new Map([['\\ifXeTeX','xelatex'],['\\ifLuaTeX','lualatex'],['\\i
 
 // Top-level commands in an active engine branch, before \begin{document}.
 // Unknown conditionals keep both branches in the source but yield nothing.
+export function engineBranch(engine) {
+  return value => value === '\\iftrue' ? true : value === '\\iffalse' ? false :
+    engines.has(value) ? engines.get(value) === engine : null;
+}
 function* activeCommands(source, engine) {
-  const branches = [];
-  for (const {kind, topLevel, value, end} of sourceStructure(source)) {
-    if (kind === 'begin' && value === '\\begin{document}') break;
-    if (kind !== 'command' || !topLevel) continue;
-    if (/^\\if/.test(value) && value !== '\\ifthenelse') {
-      branches.push(engines.has(value) ? engines.get(value) === engine : null);
-      continue;
-    }
-    if (value === '\\else' && branches.length) {
-      if (branches.at(-1) !== null) branches[branches.length-1] = !branches.at(-1);
-      continue;
-    }
-    if (value === '\\fi') { branches.pop(); continue; }
-    if (branches.some(active => !active)) continue;
-    yield {command: value.slice(1), end};
+  const branchValue = engineBranch(engine);
+  for (const {kind, value, end} of staticCommands(source,{environments:true,branchValue})) {
+    if (value === '\\begin{document}' || value === '\\endinput') break;
+    if (kind === 'command') yield {command: value.slice(1), end};
   }
 }
 
-function argumentAt(source, pos, open) {
-  while (/\s/.test(source[pos] ?? 'x')) pos++;
+export function argumentAt(source, pos, open) {
+  pos = skipTrivia(source,pos);
   if (source[pos] !== open) return null;
   const next = groupEnd(source,pos);
   if (next < 0) return null;
-  return {text: source.slice(pos+1,next-1).trim(), end: next};
+  const text=source.slice(pos+1,next-1).replace(/\\[\s\S]|%[^\r\n]*(?:(?:\r\n?|\n)[ \t]*)?/g,
+    token => token[0]==='%'?'':token);
+  return {text:text.trim(), end:next};
+}
+
+// The first argument to \setlength is either braced or one control word.
+export function mathLengthAt(source,end) {
+  const start=skipTrivia(source,end);
+  const register=argumentAt(source,start,'{');
+  const name=register?.text ?? /^\\[A-Za-z]+/.exec(source.slice(start))?.[0];
+  if(!name)return null;
+  const value=argumentAt(source,register?.end ?? start+name.length,'{');
+  return {name,value:value?.text??''};
 }
 
 // Only literal, top-level declarations in an active engine branch. Keep the
@@ -54,7 +59,7 @@ export function fontspecDeclarations(source, engine) {
     function controlSequence() {
       const braced = argument('{');
       if (braced !== null) return braced.startsWith('\\') ? braced.slice(1).trim() : null;
-      while (/\s/.test(source[pos] ?? 'x')) pos++;
+      pos = skipTrivia(source,pos);
       const match = /^\\(?:[A-Za-z]+|.)/.exec(source.slice(pos));
       if (!match) return null;
       pos += match[0].length;
@@ -124,7 +129,7 @@ export function mathFontDeclaration(source, engine) {
     }
     if (command === 'setmathfont' || command === 'setmathsfont') {
       // mathspec also takes a parenthesized set: \setmathsfont(Digits,Latin)[opts]{name}.
-      while (/\s/.test(source[pos] ?? 'x')) pos++;
+      pos = skipTrivia(source,pos);
       if (source[pos] === '(') {
         const close = source.indexOf(')', pos);
         if (close < 0) continue;
@@ -143,11 +148,10 @@ export function mathArrayRegisters(source, engine) {
   const registers = {};
   for (const {command, end} of activeCommands(source, engine)) {
     if (command !== 'setlength') continue;
-    const register = argumentAt(source, end, '{');
-    if (register?.text !== '\\arraycolsep' && register?.text !== '\\jot') continue;
-    const value = argumentAt(source, register.end, '{');
-    const length = xeLengthSp(value?.text ?? '');
-    const name = register.text.slice(1);
+    const assignment=mathLengthAt(source,end);
+    if (assignment?.name !== '\\arraycolsep' && assignment?.name !== '\\jot') continue;
+    const length = xeLengthSp(assignment.value);
+    const name = assignment.name.slice(1);
     if (length === null) delete registers[name];
     else registers[name] = {dimension: length / 65536, unit: 'pt'};
   }

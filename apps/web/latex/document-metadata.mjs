@@ -1,7 +1,7 @@
 import {parseDocument} from './document.mjs';
 import {classMatch} from './columns.mjs';
-import {sourceStructure,staticCommands} from './source-structure.mjs';
-import {group,trivia} from './tblr.mjs';
+import {documentOpening,sourceStructure,staticCommands} from './source-structure.mjs';
+import {environmentEnd,group,trivia} from './tblr.mjs';
 import {eolAt} from './eol.mjs';
 import {titlePageProviders} from './packages.mjs';
 import {textCommands} from './inline.mjs';
@@ -55,6 +55,7 @@ function optionalGroup(source,index) {
   for(let i=at+1;i<source.length;i++){
     const ch=source[i];
     if(ch==='\\'){i++;continue;}
+    if(ch==='%'){while(i<source.length&&!/[\r\n]/.test(source[i]))i++;continue;}
     if(ch==='{')depth++;
     else if(ch==='}'&&depth>0)depth--;
     else if(ch===']'&&!depth)return {value:source.slice(at+1,i),from:at+1,end:i+1};
@@ -104,7 +105,7 @@ export function amsFrontmatter(preamble='') {
   if(!AMS_CLASS.test(className))return null;
   const records=[],authors=[];
   let current=null;
-  for(const token of sourceStructure(preamble)){
+  for(const token of staticCommands(preamble)){
     if(!token.topLevel||token.kind!=='command')continue;
     const name=token.value.slice(1);
     if(!AMS_FRONT_MATTER.has(name))continue;
@@ -152,6 +153,22 @@ export function amsPageMarks(className,index,headings,staticMarks){
   return {left,right:section?runhead(section):left};
 }
 
+// Preserve an existing title inside a titlepage or a group. A literal
+// false branch is the one case where we know the command cannot run.
+function hasPrintedTitle(body) {
+  let skip=0;
+  for(const token of sourceStructure(body)){
+    if(token.kind!=='command')continue;
+    if(skip){
+      if(/^\\if/.test(token.value))skip++;
+      else if(token.value==='\\fi')skip--;
+      else if(token.value==='\\else'&&skip===1)skip=0;
+    }else if(token.value==='\\iffalse')skip=1;
+    else if(token.value==='\\maketitle')return true;
+  }
+  return false;
+}
+
 export function writeDocumentMetadata(source,key,value) {
   const parts=parseDocument(source);
   if(!parts||!metadataKeys.has(key))return null;
@@ -162,7 +179,7 @@ export function writeDocumentMetadata(source,key,value) {
       addMaketitle:false,change:{from,to,insert:value},bodyField};
   }
   const current=documentMetadata(parts.start,key);
-  const at=parts.start.lastIndexOf('\\begin{document}');
+  const at=documentOpening(parts.start);
   if(at<0)return null;
   // Both insertions sit at the preamble/body junction; use local EOLs, not
   // the document-wide default, so mixed-EOL bodies keep their line endings.
@@ -175,18 +192,17 @@ export function writeDocumentMetadata(source,key,value) {
   // titlepages supplies example title commands, not a generic \maketitle.
   // Editing metadata in such a document must not insert one.
   const addMaketitle=key==='title'&&Boolean(value)&&!titlePageProviders(parts.start).titlepages&&
-    ![...sourceStructure(body)].some(token=>
-      token.kind==='command'&&token.value==='\\maketitle');
+    !hasPrintedTitle(body);
   if(addMaketitle&&!documentMetadata(parts.start,'date')){
-    const boundary=preamble.lastIndexOf('\\begin{document}');
+    const boundary=at+insert.length-(to-from);
     preamble=preamble.slice(0,boundary)+'\\date{}'+eol+preamble.slice(boundary);
   }
   // AMS collects the abstract before \maketitle; inserting the command at the
   // body start would invert that order and lose the abstract box.
-  const abstractEnd=addMaketitle&&AMS_CLASS.test(amsClassName(parts.start))
-    ? body.lastIndexOf('\\end{abstract}') : -1;
-  if(abstractEnd>=0){
-    const cut=abstractEnd+'\\end{abstract}'.length;
+  const abstract=addMaketitle&&AMS_CLASS.test(amsClassName(parts.start))
+    ? [...staticCommands(body,{environments:true})].find(token=>token.value==='\\begin{abstract}') : null;
+  const cut=abstract && environmentEnd(body,abstract.index,'abstract')?.end;
+  if(cut){
     const maketitle='\\maketitle'+bodyEol;
     return {draft:preamble+body.slice(0,cut)+maketitle+body.slice(cut)+parts.end,
       preamble,addMaketitle,maketitleAfterAbstract:true,
@@ -221,7 +237,8 @@ export function bodyTitleFields(parts) {
 
 function titleSource(parts,allowBody=false) {
   if(!parts?.end)return null;
-  const open=parts.start.lastIndexOf('\\begin{document}');
+  const open=documentOpening(parts.start);
+  if(open<0)return null;
   const preamble=parts.start.slice(0,open),body=parts.blocks.join('');
   const fields={title:null,author:null,date:null};
   let make=null,article=false,bodyTitle=false;
@@ -282,9 +299,11 @@ export function writeNativeTitleField(model,key,value,createdBlank=false) {
     // Standard article requires a title even for a genuinely author-only
     // document. Both declarations and the body command share one transaction.
     const edited=writeDocumentMetadata(source,key,value);
-    const at=edited.preamble.lastIndexOf('\\begin{document}');
+    if(!edited)return null;
+    const at=documentOpening(edited.preamble);
+    if(at<0)return null;
     const parts=parseDocument(source);
-    const eol=eolAt(source,parts.start.lastIndexOf('\\begin{document}'));
+    const eol=eolAt(source,documentOpening(parts.start));
     const declarations=(fields.title?'':'\\title{}'+eol)+(fields.date?'':'\\date{}'+eol);
     const preamble=edited.preamble.slice(0,at)+declarations+edited.preamble.slice(at);
     const insert=preamble.slice(edited.change.from)+'\\maketitle'+eolAt(source,parts.start.length).repeat(2);

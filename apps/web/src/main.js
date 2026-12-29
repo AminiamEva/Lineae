@@ -1,6 +1,7 @@
 import {packageContent} from '../latex/package-preview.mjs';
 import {packageNodeView,inlinePackageView} from './editor/package-view.js';
 import {handleStorageId} from './project/handle-storage.mjs';
+import {portablePathKey,validateProjectText} from './project/paths.mjs';
 import {joinDocument} from './editor/collaboration.mjs';
 import {showSharedHistory} from './ui/shared-history.js';
 import {showProjects,localFiles,sharedFiles} from './ui/shared-projects.js';
@@ -28,7 +29,7 @@ import {pictureNodeView} from './editor/picture-view.mjs';
 import {insertTableSourceColumn,insertTableSourceRow,mergeTableSourceCells,mergeTableSourceRows,removeTableSourceColumn,removeTableSourceRow,replaceTableSourcePreamble,splitTableSourceCell,splitTableSourceRowspan} from '../latex/tabularx.mjs';
 import {editTblrColumn,editTblrRow,mergeTblrCells,mergeTblrRows,splitTblrCell} from '../latex/tblr.mjs';
 import {fitCellTikz,isCaptionOnlyFigure,rasterDrawingRanges,tikzDrawingRanges} from '../latex/images.mjs';
-import {headingAt} from '../latex/headings.mjs';
+import {headingAt,shortTitleInput} from '../latex/headings.mjs';
 import {desktopEngineToggle,loadLegacyMath,nativeOnlyAcceptance,nativeWorkspaceRequested} from './editor/native-surface/acceptance-mode.mjs';
 import {sameTable} from './editor/native-surface/document-session.mjs';
 import {AppendixStart,MatterStart,LayoutCommand} from './editor/appendix.js';
@@ -45,7 +46,7 @@ import {captureRichSession,restoreRichSession,copyModeHistory,readModeHistory} f
 import {applyCaptionConfiguration, renderCaptionPreview, setDocumentCaptionConfiguration} from './editor/caption-preview.js';
 import {createFormulaField,installMathFieldStyle,mountDocumentFormulas} from './editor/math-field-style.js';
 import {reconcileSourceDocument} from './editor/source-reconcile.mjs';
-import {changePageLayout,mergePageLayout,PageLayoutHistory,textPatch} from './editor/page-layout-history.js';
+import {changePageLayout,mergePageLayout,layoutTransactionPreamble,PageLayoutHistory,textPatch} from './editor/page-layout-history.js';
 import {indentationAttributes,setParagraphIndent,paragraphHasIndent} from './editor/paragraph-format.js';
 import {installProjectNavigation} from './project/navigation.js';
 import {ProjectWorkspaceState} from './project/workspace-state.mjs';
@@ -94,9 +95,9 @@ import { DEFAULT_DOCUMENT_SOURCE } from './editor/default-document.mjs';
 import { indentLatex } from './editor/latex-indent.mjs';
 import { installContextMenu } from './editor/context-menu.js';
 import { footnoteParts, textCommands } from '../latex/inline.mjs';
-import {createMetadataEditor} from './editor/metadata-editor.js';
+import {createMetadataEditor,metadataPatch} from './editor/metadata-editor.js';
 import { markerInput, listMarker } from '../latex/list-numbering.mjs';
-import { closeHistory, isHistoryTransaction, redoNoScroll, undoDepth, undoNoScroll } from '@tiptap/pm/history';
+import { closeHistory, isHistoryTransaction, redoDepth, redoNoScroll, undoDepth, undoNoScroll } from '@tiptap/pm/history';
 import { StandaloneSourceHistory } from './editor/standalone-source-history.mjs';
 import { NativeTransitionHistory } from './editor/native-transition-history.mjs';
 import { exitCode } from '@tiptap/pm/commands';
@@ -115,7 +116,7 @@ import { Ref, Label, Index, Acronym, AcronymList, Glossary, GlossaryList, Cite, 
 import { createCitationLibrary, openCitationPanel } from './editor/citation-library.js';
 import { installProjectExplorer } from './project/explorer.js';
 import {installProjectFileView} from './project/file-view.js';
-import { applyCitationRenames } from '../bib/index.mjs';
+import { applyCitationRenames, scanTexCitations } from '../bib/index.mjs';
 import { chooseReference } from './editor/reference-index.js';
 import { installTableMove } from './editor/table-move.js';
 import { installTableResize } from './editor/table-resize.js';
@@ -181,7 +182,7 @@ import TableHeader from '@tiptap/extension-table-header';
 import { Plugin, Selection, NodeSelection, TextSelection } from '@tiptap/pm/state';
 import {canSplit} from '@tiptap/pm/transform';
 import { DOMParser as ProseMirrorParser, DOMSerializer, Fragment } from '@tiptap/pm/model';
-import { CellSelection, selectedRect, isInTable } from '@tiptap/pm/tables';
+import { CellSelection, TableMap, selectedRect, isInTable } from '@tiptap/pm/tables';
 import {alignTableColumn,changeTableColumns,fitPageTableColumns,insertedColumnToken,paragraphColumnWidths,paragraphColumns,syncTableColumnWidths} from './editor/table-columns.mjs';
 import {preserveReleasedCellSelection,prepareTabularSpan} from './editor/table-selection.mjs';
 import {columnSpecs} from '../latex/table-spans.mjs';
@@ -189,7 +190,7 @@ import {parseColumnLayout,horizontalRule} from '../latex/tables.mjs';
 import { parseDocument, replacePlainDocumentText } from '../latex/document.mjs';
 import { eolAt } from '../latex/eol.mjs';
 import { exportDocument,exportPreamble } from '../latex/packages.mjs';
-import { alignmentLabelRange, appendAlignmentPair, displayEnvironment, numberedMathRows } from '../latex/math-environments.mjs';
+import { formulaLabelOffsets, alignmentLabelRange, appendAlignmentPair, displayEnvironment, numberedMathRows } from '../latex/math-environments.mjs';
 import { MARGIN_PRESETS, readPageSetup, writePageSetup, pageMetrics } from '../latex/geometry.mjs';
 import { readPageFurniture, writePageFurniture } from '../latex/page-furniture.mjs';
 import { mathSymbols } from '../latex/math-symbols.mjs';
@@ -1022,7 +1023,12 @@ function isEditorDefaultTable(attrs){
 }
 function tableColumnWidth(){
   const root=editor.view.dom,style=getComputedStyle(root);
-  return parseFloat(style.getPropertyValue('--tex-column-width'))||root.clientWidth;
+  const width=parseFloat(style.getPropertyValue('--tex-column-width'))||root.clientWidth;
+  const rect=selectedRect(editor.state);
+  const wrapper=editor.view.nodeDOM(rect.tableStart-1);
+  const bare=wrapper?.querySelector?.(':scope > table[data-atomic-tabular]:not([data-table-align],[data-float-environment],[data-longtable])');
+  const indent=bare?parseFloat(getComputedStyle(wrapper).marginInlineStart):0;
+  return indent>0&&indent<width?width-indent:width;
 }
 function sourceBackedTable(attrs){
   return Boolean(attrs?.tabularx||attrs?.tblr||attrs?.longtable);
@@ -1033,13 +1039,10 @@ function applyTableSource(props,tablePos,table,nextSource,row,column){
   if(!props.dispatch)return true;
   const replacement=props.state.schema.nodeFromJSON(parsed);
   const tr=props.state.tr.replaceWith(tablePos,tablePos+table.nodeSize,replacement);
-  const rowIndex=Math.max(0,Math.min(row,replacement.childCount-1));
-  const target=replacement.child(rowIndex);
-  const columnIndex=Math.max(0,Math.min(column,target.childCount-1));
-  let next=tablePos+2;
-  replacement.forEach((before,_position,index)=>{if(index<rowIndex)next+=before.nodeSize;});
-  target.forEach((before,_position,index)=>{if(index<columnIndex)next+=before.nodeSize;});
-  tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(next+1,tr.doc.content.size))));
+  const map=TableMap.get(replacement);
+  const index=Math.min(row,map.height-1)*map.width+Math.min(column,map.width-1);
+  const next=tablePos+1+map.map[index]+1;
+  tr.setSelection(TextSelection.near(tr.doc.resolve(next)));
   props.dispatch(closeHistory(tr));
   return true;
 }
@@ -1049,27 +1052,46 @@ function editSourceBackedTable(name,props){
   if(!sourceBackedTable(attrs))return undefined;
   const raw=serialize(table.toJSON()).trim();
   const redistribute=isDefaultGrid(attrs);
-  let patch=null,row=rect.top,column=rect.left;
-  if(attrs.tblr){
-    if(name==='addRowAfter')patch=editTblrRow(raw,rect.bottom-1,false);
-    else if(name==='addRowBefore')patch=editTblrRow(raw,rect.top,false);
-    else if(name==='deleteRow')patch=editTblrRow(raw,rect.top,true);
-    else if(name==='addColumnAfter')patch=editTblrColumn(raw,rect.top,rect.right-1);
-    else if(name==='addColumnBefore')patch=editTblrColumn(raw,rect.top,rect.left);
-    else if(name==='deleteColumn')patch=editTblrColumn(raw,rect.top,rect.left,undefined,true);
-    else return undefined;
-    if(name==='addRowAfter')row=rect.bottom;
-    if(name==='addColumnAfter')column=rect.right;
-  }else{
-    if(name==='addRowAfter'){patch=insertTableSourceRow(raw,rect.bottom-1);row=rect.bottom;}
-    else if(name==='addRowBefore')patch=insertTableSourceRow(raw,rect.top-1);
-    else if(name==='deleteRow')patch=removeTableSourceRow(raw,rect.top);
-    else if(name==='addColumnAfter'){patch=insertTableSourceColumn(raw,rect.top,rect.right-1,undefined,redistribute);column=rect.right;}
-    else if(name==='addColumnBefore')patch=insertTableSourceColumn(raw,rect.top,rect.left===0?-1:rect.left-1,undefined,redistribute);
-    else if(name==='deleteColumn')patch=removeTableSourceColumn(raw,rect.top,rect.left,redistribute);
-    else return undefined;
+  // Source parsers omit slots occupied by a span. Resolve the actual
+  // owner of each grid coordinate before requesting a local source edit.
+  const owner=column=>{
+    const pos=rect.map.map[rect.top*rect.map.width+column];
+    const cell=table.resolve(pos);
+    return [cell.index(0),cell.index(1)];
+  };
+  if(name==='deleteRow'||name==='deleteColumn'){
+    const rows=name==='deleteRow';
+    const first=rows?rect.top:rect.left;
+    const last=props.state.selection instanceof CellSelection?(rows?rect.bottom:rect.right):first+1;
+    let next=raw;
+    for(let i=last-1;i>=first;i--){
+      let edit;
+      if(rows)edit=attrs.tblr?editTblrRow(next,i,true):removeTableSourceRow(next,i);
+      else{
+        const [r,c]=owner(i);
+        edit=attrs.tblr?editTblrColumn(next,r,c,undefined,true):removeTableSourceColumn(next,r,c,redistribute);
+      }
+      if(!edit)return false;
+      next=next.slice(0,edit.from)+edit.insert+next.slice(edit.to);
+    }
+    return applyTableSource(props,rect.tableStart-1,table,next,rect.top,rect.left);
   }
+  let patch=null,row=rect.top,column=rect.left;
+  if(name==='addRowAfter'){
+    patch=attrs.tblr?editTblrRow(raw,rect.bottom-1,false):insertTableSourceRow(raw,rect.bottom-1);
+    row=rect.bottom;
+  }else if(name==='addRowBefore'){
+    patch=attrs.tblr?editTblrRow(raw,rect.top,false):insertTableSourceRow(raw,rect.top-1);
+  }else if(name==='addColumnAfter'){
+    const [r,c]=owner(rect.right-1);
+    patch=attrs.tblr?editTblrColumn(raw,r,c):insertTableSourceColumn(raw,r,c,undefined,redistribute);
+    column=rect.right;
+  }else if(name==='addColumnBefore'){
+    const [r,c]=rect.left?owner(rect.left-1):[rect.top,-1];
+    patch=attrs.tblr?editTblrColumn(raw,rect.top,rect.left):insertTableSourceColumn(raw,r,c,undefined,redistribute);
+  }else return undefined;
   if(!patch)return false;
+  if(name==='addRowAfter'&&props.tr.getMeta('lineae-table-tab'))column=0;
   return applyTableSource(props,rect.tableStart-1,table,raw.slice(0,patch.from)+patch.insert+raw.slice(patch.to),row,column);
 }
 function rewriteSourceBackedColumns(table,columns){
@@ -1082,6 +1104,19 @@ function rewriteSourceBackedColumns(table,columns){
   return rest.length||parsed?.type!=='table'?null:parsed;
 }
 const HistoryTable = Table.extend({
+  addKeyboardShortcuts(){
+    const shortcuts=this.parent();
+    return {...shortcuts,Tab:()=>{
+      const {state,commands}=this.editor;
+      if(!isInTable(state)||!sourceBackedTable(selectedRect(state).table.attrs))
+        return shortcuts.Tab();
+      if(commands.goToNextCell())return true;
+      if(!this.editor.can().addRowAfter())return false;
+      // A source-backed insertion already places the caret in the new
+      // row. Tab should start it at column zero, unlike Insert Row Below.
+      return this.editor.chain().setMeta('lineae-table-tab',true).addRowAfter().run();
+    }};
+  },
   // Retain the table wrapper without installing the HTML-only column dragger.
   addNodeView(){
     return ({node})=>new PaperTableView(node,this.options.cellMinWidth);
@@ -1940,6 +1975,8 @@ function syncTableAttributes() {
     if(node.attrs.horizontalRuleMode)table.dataset.horizontalRuleMode=node.attrs.horizontalRuleMode;
     else if(node.attrs.booktabs&&(node.attrs.trailingRules?.length||node.attrs.atomicTabular||node.attrs.floatSource))table.dataset.horizontalRuleMode='stored';
     else delete table.dataset.horizontalRuleMode;
+    if(node.attrs.trailingRules?.length)table.dataset.trailingRules=JSON.stringify(node.attrs.trailingRules);
+    else delete table.dataset.trailingRules;
     const trailingRule=horizontalRule(node.attrs.trailingRules);
     if(trailingRule)table.dataset.trailingRule=trailingRule.name;
     else delete table.dataset.trailingRule;
@@ -1985,9 +2022,10 @@ function syncUndoButtons(){
   try{
     const source=!sourceView.hidden;
     const undo=sourceModeCommits.at(-1),redo=sourceModeRedos.at(-1);
-    const canUndo=sharedDocument ? sourceView.canUndo() : source ? undo||sourceView.canUndo?.() : editor.can().undo() ||
+    const localSource=source&&!projectExplorer?.active;
+    const canUndo=sharedDocument||localSource ? sourceView.canUndo() : source ? undo||sourceView.canUndo?.() : editor.can().undo() ||
       undo&&matchesCheckpointDocument(undo,undo.afterDoc,undo.afterPreamble,undo.after);
-    const canRedo=sharedDocument ? sourceView.canRedo() : source ? redo||sourceView.canRedo?.() : editor.can().redo() ||
+    const canRedo=sharedDocument||localSource ? sourceView.canRedo() : source ? redo||sourceView.canRedo?.() : editor.can().redo() ||
       redo&&matchesCheckpointDocument(redo,redo.beforeDoc,redo.beforePreamble,redo.before);
     undoButton.disabled=!canUndo;
     redoButton.disabled=!canRedo;
@@ -2224,9 +2262,9 @@ const sourceView = createSourceWorkspace({
       {requireDocumentEnd:true,reconcile:true});
   },
   onPreviewZoom: value => setZoom(value),
-  onChange: () => { syncPending = true; scheduleEngine(); projectExplorer?.changed(); nativeTexPreview?.refresh(); ctexControl?.refresh(); scheduleDesktopTitle(); },
+  onChange: () => { documentFind.hide(); syncPending = true; scheduleEngine(); projectExplorer?.changed(); nativeTexPreview?.refresh(); ctexControl?.refresh(); scheduleDesktopTitle(); },
   onLayout: () => { updateSourceButton(); nativeTexPreview?.documentModeChanged?.(); syncViewZoom(); },
-  onStatusChange:()=>{documentStatus?.schedule();if(sharedDocument)syncUndoButtons();},
+  onStatusChange:()=>{documentStatus?.schedule();if(sharedDocument||!sourceView.hidden)syncUndoButtons();},
   metadata: () => ({name: filename, saved: savedSource, path:projectExplorer?.active?filename:'main.tex'}),
   async openProblemFile(path){
     const project=projectExplorer?.model;
@@ -2243,9 +2281,11 @@ let sourceModeEntry,sourceModeCommits=[],sourceModeRedos=[];
 // A saved rich state can be restored after previewing source or closing a project.
 // Only remember ownership for those checkpoints, never by comparing TeX strings.
 const authoredStates=new WeakSet();
+const sourceHistories=new WeakMap();
 function captureStandaloneState(){
   const state=editor.state;
   if(documentAuthored)authoredStates.add(state);
+  sourceHistories.set(state,standaloneSourceHistory);
   return state;
 }
 function checkpointLayoutMatches(checkpoint,expected){
@@ -2256,6 +2296,7 @@ function checkpointLayoutMatches(checkpoint,expected){
 function restoreRichSourceState(state,text) {
   mountDocumentFormulas(editor,()=>editor.view.updateState(state));
   documentAuthored=authoredStates.has(state);
+  standaloneSourceHistory=sourceHistories.get(state)??standaloneSourceHistory;
   importedSource=text;
   importedSnapshot=JSON.stringify(editor.getJSON());
 }
@@ -2286,6 +2327,10 @@ function restoreSourceCheckpoint(text,owner,expected,richState) {
   editor.commands.focus();
 }
 function matchesCheckpointDocument(checkpoint, doc, preamble, expected) {
+  // A later edit can return to identical text without undoing the steps
+  // between it and the source session. Replay those rich steps first.
+  const saved=doc===checkpoint.afterDoc?checkpoint.afterState:checkpoint.beforeState;
+  if(saved&&undoDepth(saved)!==undoDepth(editor.state))return false;
   if(!doc || documentParts.start!==preamble || !checkpointLayoutMatches(checkpoint,expected))return false;
   if(editor.state.doc===doc)return Boolean(checkpoint.owner||projectExplorer?.active)||source()===expected;
   // ProseMirror recreates an equivalent document when a rich edit is
@@ -2298,7 +2343,7 @@ function undoDocument() {
   const checkpoint=sourceModeCommits.at(-1);
   if(!sourceView.hidden&&!(checkpoint?.owner&&checkpoint.sourceText===sourceView.value)){sourceView.undo();sourceView.flush();return true;}
   if(checkpoint && matchesCheckpointDocument(checkpoint,checkpoint.afterDoc,checkpoint.afterPreamble,checkpoint.after)){
-    if(checkpoint.afterState)checkpoint.afterState=editor.state;
+    if(checkpoint.afterState)checkpoint.afterState=captureStandaloneState();
     sourceModeCommits.pop();sourceModeRedos.push(checkpoint);
     restoreSourceCheckpoint(checkpoint.before,checkpoint.owner,checkpoint.after,checkpoint.beforeState);
     checkpoint.beforeDoc=editor.state.doc;checkpoint.beforePreamble=documentParts.start;
@@ -2429,7 +2474,7 @@ function clearWritebackNotice() {
   writebackNotice=null;
 }
 const nativeParagraphTransitions=new NativeTransitionHistory();
-const standaloneSourceHistory=new StandaloneSourceHistory();
+let standaloneSourceHistory=new StandaloneSourceHistory();
 function dispatchNativeProjectChange(state,tr,project,drafts) {
   const composition=projectDocument.verify(project,tr.doc,drafts);
   if(!composition)return false;
@@ -2614,6 +2659,13 @@ editor.registerPlugin(sourceWriteback);
 editor.on('update', ({transaction}) => {
   // A filtered transaction can still emit an update without changing the document.
   if (syncApplying || editor.state.doc===transaction.before) return;
+  // A fresh document edit forks history, including any undone source
+  // sessions. A selection change or history playback never creates a fork.
+  if(sourceModeRedos.length&&sourceView.hidden&&!projectExplorer?.active&&!sharedDocument&&
+      transaction.docChanged&&transaction.getMeta('addToHistory')!==false&&!isHistoryTransaction(transaction)){
+    sourceModeRedos=[];
+    syncUndoButtons();
+  }
   clearWritebackNotice();
   const revision=transaction.getMeta('projectRevision');
   const approved=revision??transaction.getMeta('nativeProjectDraft');
@@ -2693,7 +2745,7 @@ editor.on('update', ({transaction}) => {
       const original=projectDocument.composition.sources.get(rootId);
       const oldPreamble=parseDocument(original,{fragment:true})?.start??'';
       const storedLayout=editor.state.doc.attrs.layoutPreamble;
-  const preamble=typeof storedLayout==='string' && JSON.stringify(readPageSetup(storedLayout))!==JSON.stringify(readPageSetup(documentParts.start)) ? writePageSetup(documentParts.start,readPageSetup(storedLayout)) : documentParts.start;
+      const preamble=layoutTransactionPreamble(documentParts.start,transaction.before.attrs.layoutPreamble,storedLayout,activeEngine);
       if(typeof preamble==='string' && preamble!==oldPreamble){
         const updated=updates.get(rootId);
         // The draft the update was computed from may have drifted (e.g. an
@@ -2726,7 +2778,7 @@ editor.on('update', ({transaction}) => {
     }
     return;
   }
-  const preamble=typeof storedLayout==='string' && JSON.stringify(readPageSetup(storedLayout))!==JSON.stringify(readPageSetup(documentParts.start)) ? writePageSetup(documentParts.start,readPageSetup(storedLayout)) : documentParts.start;
+  const preamble=layoutTransactionPreamble(documentParts.start,transaction.before.attrs.layoutPreamble,storedLayout,activeEngine);
   if (typeof preamble==='string' && preamble!==documentParts.start) {
     const previous=documentParts.start;
     documentParts.start=preamble;
@@ -2991,6 +3043,13 @@ function applyPageSetup(){
   typesetPagination?.setMaketitle(/\\maketitle\b/.test((documentParts.blocks??[]).join('\n')));
   if(headerFooterPanel && !headerFooterPanel.active)headerFooterPanel.refresh();
   if(pagePaper){
+    pagePaper.querySelector('option[data-imported-paper]')?.remove();
+    if(!Array.from(pagePaper.options).some(option=>option.value===pageSetup.paper)){
+      const imported=new Option(metrics.width+' × '+metrics.height,pageSetup.paper);
+      imported.dataset.importedPaper='';
+      imported.disabled=true;
+      pagePaper.append(imported);
+    }
     pagePaper.value=pageSetup.paper;
     pageOrientation.value=pageSetup.orientation;
     pageMarginTop.value=pageSetup.margins.top;
@@ -3121,6 +3180,7 @@ function updateDesktopTitle(){
   });
 }
 let documentGeneration=0;
+let formatPainter;
 // The web editor starts with a blank sheet, without calling load().
 let documentAuthored=true;
 let importedSource=null;
@@ -3176,7 +3236,7 @@ async function editMetadata(key,label) {
   const focus=document.activeElement;
   const value=await askText(label,initial);
   if(generation!==documentGeneration)return;
-  if(value!==null&&(value!==current||(key==='date'&&!metadataField(key))))writeMeta(key,value);
+  if(value!==null&&(value!==current.replace(/[\r\n]/g,'').trim()||(key==='date'&&!metadataField(key))))writeMeta(key,value);
   if(key==='date'&&document.activeElement===document.body){
     if(focus===metaDate&&!metaDate.hidden)metaDate.focus({preventScroll:true});
     else if(sourceView.hidden)editor.view.focus();
@@ -3184,9 +3244,21 @@ async function editMetadata(key,label) {
   }
 }
 function writeMeta(key,value) {
-  const escaped=key==='date'&&value==='\\today'?value:
-    value.split(/(\n|\u2003{1,2})/).map(part=>part==='\n'?'\\\\ ':
+  const encode=text=>text.split(/(\n|\u2003{1,2})/).map(part=>part==='\n'?'\\\\ ':
       part==='\u2003'?'\\quad ':part==='\u2003\u2003'?'\\qquad ':serialize({type:'text',text:part})).join('');
+  const raw=readMeta(key);
+  const shown=(key==='date'?literalTitleValue(raw)??raw:metaDisplay(raw)).replace(/[\r\n]/g,'');
+  const leading=shown.length-shown.trimStart().length;
+  const current=shown.trim();
+  const next=shown.slice(0,leading)+value+shown.slice(leading+current.length);
+  // Preserve the original TeX outside a literal dialog edit. A date can
+  // show an unexpanded expression, unlike the body metadata editors.
+  const escaped=key==='date'&&value==='\\today'?value:
+    (value&&current&&metadataPatch(raw,shown,next,candidate=>{
+      if(key!=='date')return metaDisplay(candidate)===next;
+      if(literalTitleValue(raw)!==null)return literalTitleValue(candidate)===next;
+      return next.startsWith(shown)||next.endsWith(shown);
+    },encode))||encode(value);
   const before=sourceView.hidden?source():sourceView.value;
   const edited=writeDocumentMetadata(before,key,escaped);
   if(!edited||edited.draft===before){renderMeta();return;}
@@ -3447,6 +3519,13 @@ function identifyImportedBoxes(node) {
     identifyImportedBoxes(child);
   }
 }
+function resetRichHistory(){
+  const state=editor.state,plugins=state.plugins;
+  const withoutHistory=plugins.filter(plugin=>!plugin.key.startsWith('history$'));
+  if(withoutHistory.length!==plugins.length){
+    editor.view.updateState(state.reconfigure({plugins:withoutHistory}).reconfigure({plugins}));
+  }
+}
 function load(text, markSaved = true, preserveSourceHistory = false,
   {requireDocumentEnd=false,reconcile=false,richState=null} = {}) {
   const fragment=projectFileKind==='tex';
@@ -3455,6 +3534,7 @@ function load(text, markSaved = true, preserveSourceHistory = false,
   const fullDocument=requireDocumentEnd&&(!fragment||Boolean(documentParts.end));
   const parsed=parseDocument(text,{fragment:fragment&&!fullDocument});
   if(!parsed||(fullDocument&&!parsed.end))throw new Error(t('无法识别文档','Invalid document'));
+  formatPainter?.cancel();
   if(markSaved){leaveSharedDocument();clearFileConflict();nativeTexPreview?.documentChanged();}
   projectDocument.composition=null;
   const wasApplying = syncApplying; syncApplying = true;
@@ -3465,7 +3545,7 @@ function load(text, markSaved = true, preserveSourceHistory = false,
   // depth-keyed source entries for edits made before the session stay valid
   // and must survive both reloads; any other load replaces the document and
   // invalidates them.
-  if (!preserveSourceHistory) standaloneSourceHistory.clear();
+  if (!preserveSourceHistory) standaloneSourceHistory=new StandaloneSourceHistory();
   if (markSaved) {clearProjectAssets();sourceModeEntry=undefined;sourceModeCommits=[];sourceModeRedos=[];nativeParagraphTransitions.clear();}
   citationLibrary.restoreState(readBibliographyMetadata(text));
   loadCitationPreview(text,parsed);
@@ -3561,11 +3641,7 @@ function load(text, markSaved = true, preserveSourceHistory = false,
   if(markSaved){
     // Mapping old history through a non-history import leaves undo steps that
     // can insert content from the previous file into the newly opened one.
-    const state=editor.state,plugins=state.plugins;
-    const withoutHistory=plugins.filter(plugin=>!plugin.key.startsWith('history$'));
-    if(withoutHistory.length!==plugins.length){
-      editor.view.updateState(state.reconfigure({plugins:withoutHistory}).reconfigure({plugins}));
-    }
+    resetRichHistory();
     syncUndoButtons();
   }
   refreshReferences(paper,editor);syncTableAttributes();
@@ -3585,7 +3661,9 @@ function setSourceMode(active,{focus=true}={}) {
   if(active && inlineBlockEditor && !inlineBlockEditor.apply())return;
   if (!active && projectFileKind==='bib') {sourceView.error(t('BibTeX 文件只能使用源码模式','BibTeX files use Source mode'));return;}
   if (editor.view.composing || sourceView.composing) { sourceView.error(t("请先完成当前输入。","Finish the current composition before switching modes.")); return; }
+  if(active)documentFind.hide();
   if (active === !sourceView.hidden) return;
+  formatPainter?.cancel();
   if(active && headerFooterMode)closeHeaderFooter({focus:false});
   if (active) {
     if(projectExplorer?.active)projectWorkspace.select('source',projectFileKind);
@@ -3624,8 +3702,14 @@ function setSourceMode(active,{focus=true}={}) {
       if(!untouched||projection?.text!==text)projection=sourceProjection(text,editor.getJSON(),{fragment:projectFileKind==='tex'});
       syncPending=false;
       if(!sharedDocument && sourceModeEntry!==undefined && sourceModeEntry!==text){
+        // A source commit forks any pending body redo. Keep the old undo
+        // lineage in beforeState, including its depth-indexed TeX spelling.
+        if(sourceModeState&&redoDepth(editor.state)){
+          resetRichHistory();
+          standaloneSourceHistory=new StandaloneSourceHistory();
+        }
         sourceModeCommits.push({before:sourceModeEntry,after:text,afterDoc:editor.state.doc,afterPreamble:documentParts.start,
-          beforeState:sourceModeState,afterState:sourceModeState?editor.state:null});
+          beforeState:sourceModeState,afterState:sourceModeState?captureStandaloneState():null});
         sourceModeRedos=[];
       }
       sourceModeEntry=undefined;
@@ -3923,13 +4007,21 @@ async function writeFileHandle(handle,text,expected){
   try{await writer.write(text);await writer.close();}
   catch(error){try{await writer.abort?.();}catch{}throw error;}
 }
+function nativePathKey(path){
+  if(!path||!/^(?:[A-Za-z]:[\\/]|[\\/]{2})/.test(path))return path;
+  const windows=path.replaceAll('\\','/').replace(/^\/\/\?\/(UNC\/)?/i,(_,unc)=>unc?'//':'');
+  return portablePathKey(windows);
+}
+async function sameFileHandle(handle,other){
+  if(!handle||!other)return false;
+  if(handle===other)return true;
+  if(handle.nativePath||other.nativePath)return nativePathKey(handle.nativePath)===nativePathKey(other.nativePath);
+  return Boolean(await handle.isSameEntry?.(other));
+}
 async function isProjectFile(handle,project,path){
   if(handle.nativePath){
     const root=project.adapter.root?.replace(/[\\/]$/,'');
-    if(!root)return false;
-    const windows=root.includes('\\');
-    const original=windows?`${root}\\${path.replaceAll('/','\\')}`:`${root}/${path}`;
-    return windows?handle.nativePath.toLowerCase()===original.toLowerCase():handle.nativePath===original;
+    return Boolean(root)&&nativePathKey(handle.nativePath)===nativePathKey(root+'/'+path);
   }
   if(!handle.isSameEntry||!project.adapter.resolve)return false;
   try{return await handle.isSameEntry(await project.adapter.resolve(path));}
@@ -3941,6 +4033,11 @@ async function writeDocument(snapshot,saveAs,allowDownload,copyOnly,automatic=fa
   const name=filename.split('/').at(-1);
   const status=document.querySelector('#status');
   const text=withDocumentBom(snapshot.text);
+  try{validateProjectText(text);}
+  catch{
+    reportFileError(t('保存失败，源码含不完整的 Unicode 字符，请修正后重试。','Save failed. Correct the incomplete Unicode character in Source and try again.'));
+    return false;
+  }
   if(window.showSaveFilePicker||(!saveAs&&fileHandle)) {
     const previous=project?null:fileHandle;
     const previousText=previous ? withDocumentBom(savedSource) : undefined;
@@ -3948,9 +4045,7 @@ async function writeDocument(snapshot,saveAs,allowDownload,copyOnly,automatic=fa
     let sameFile=false;
     try {
       if(!handle)handle=await saveTarget(name);
-      sameFile=previous && (handle===previous || (
-        handle.nativePath ? handle.nativePath===previous.nativePath : await handle.isSameEntry?.(previous)
-      ));
+      sameFile=await sameFileHandle(handle,previous);
       if((copyOnly&&sameFile)||(project&&await isProjectFile(handle,project,filename))){
         const message=chooseAnotherLocation();
         if(status.querySelector('.file-conflict-actions'))status.firstChild.textContent=message;
@@ -4033,11 +4128,20 @@ async function openStandalone(file,handle,ask=true,recentId) {
   progress.addEventListener('cancel',event=>event.preventDefault());
   progress.showModal();
   try {
-    const loaded=await readStandalone(file);
-    const key=await engineStorageKey(file.name,loaded.bytes,handle).catch(()=>null);
+    let loaded=await readStandalone(file);
+    const priorSaved=savedSource;
     if(!await approveDocumentReplacement(ask))return;
+    // The Save choice can replace the very file captured by the open picker.
+    if(priorSaved!==savedSource && await sameFileHandle(handle,fileHandle)){
+      file=await handle.getFile();
+      loaded=await readStandalone(file);
+    }
+    const key=await engineStorageKey(file.name,loaded.bytes,handle).catch(()=>null);
     await mountStandalone(file,handle,loaded,key,recentId);
   } finally {progress.close();progress.remove();}
+  // The modal temporarily owns focus. If closing it returned focus to the
+  // paper, its DOM selection can still point at a reused cell in the old file.
+  if(editor.view.hasFocus())editor.view.focus();
 }
 async function mountStandalone(file,handle,{hadBom,text},key,recentId) {
   let stored, readError=false;
@@ -4084,6 +4188,7 @@ async function reloadStandalone(handle){
   });
 }
 async function saveProjectCopy(project,file){
+  validateProjectText(file.draft);
   const name=file.path.split('/').at(-1);
   const text=file.hadBom?'\uFEFF'+file.draft:file.draft;
   if(window.showSaveFilePicker){
@@ -4317,7 +4422,7 @@ const structureCommands = {
     if (activeMath() || formulaAtSelection()) return editFormulaLabel();
     if(editor.isActive('heading')) {
       const value=await askText(t('标签键','Label key'),editor.getAttributes('heading').label??'');
-      if(value!==null)editor.chain().focus().updateAttributes('heading',{label:value||null}).run();
+      if(value!==null)editor.chain().focus().updateAttributes('heading',value?{label:value}:{label:null,labelSource:null}).run();
     } else {
       const value=await askText(t('标签键','Label key'));
       if(value)editor.chain().focus().insertContent({type:'label',attrs:{key:value}}).run();
@@ -8028,7 +8133,7 @@ function tableJSONWithColumns(table,columns){
     let column=0;
     return {...row,content:row.content.map(cell=>{
       const align=specs?.[column]?.align;
-      const next=align&&(cell.attrs.colspan??1)===1?{...cell,attrs:{...cell.attrs,align}}:cell;
+      const next=align&&cell.attrs.spanTemplate?.verticalRules==null&&(cell.attrs.colspan??1)===1?{...cell,attrs:{...cell.attrs,align}}:cell;
       column+=cell.attrs.colspan??1;
       return next;
     })};
@@ -8079,7 +8184,7 @@ function setTableColumns(columns,{preserveAlign=false,columnAlign=null}={}){
     row.forEach(cell=>{
       const align=columnAlign&&column===columnAlign.index?columnAlign.align
         :!preserveAlign?specs?.[column]?.align:null;
-      if(align&&cell.attrs.colspan===1&&cell.attrs.align!==align)
+      if(align&&cell.attrs.spanTemplate?.verticalRules==null&&cell.attrs.colspan===1&&cell.attrs.align!==align)
         tr.setNodeMarkup(pos,undefined,{...cell.attrs,align});
       column+=cell.attrs.colspan??1;pos+=cell.nodeSize;
     });
@@ -8088,6 +8193,9 @@ function setTableColumns(columns,{preserveAlign=false,columnAlign=null}={}){
   return isInTable(editor.state)&&tableColumnPreamble(selectedRect(editor.state).table)===columns;
 }
 function tableColumnAligns(table){
+  // A spanning title in the first row can override the body alignment.
+  const specs=columnSpecs(tableColumnPreamble(table));
+  if(specs?.length)return specs.map(spec=>spec.align);
   const aligns=[];
   table.firstChild?.forEach(cell=>{
     const align=cell.attrs.align??'center';
@@ -8269,7 +8377,7 @@ groupButton(referenceGroup,'label',async()=>{
   if (activeMath() || formulaAtSelection()) return editFormulaLabel();
   if(editor.isActive('heading')){
     const value=await askText(t('标签键','Label key'),editor.getAttributes('heading').label??'');
-    if(value!==null)editor.chain().focus().updateAttributes('heading',{label:value||null}).run();
+    if(value!==null)editor.chain().focus().updateAttributes('heading',value?{label:value}:{label:null,labelSource:null}).run();
   } else {
     const value=await askText(t('标签键','Label key'));
     if(value)editor.chain().focus().insertContent({type:'label',attrs:{key:value}}).run();
@@ -8348,49 +8456,76 @@ function commitBibliographyManager(context,state){
 
 async function manageCitations(){
   try{
-    const documentBefore=editor.state.doc;
+    const generation=documentGeneration;
+    let documentBefore=editor.state.doc, citation;
     const entry=await openCitationPanel({
       library: citationLibrary,
       texSource: source(),
       onLocateMissing: locateMissingCitation,
-      onChange: persistCitationState,
-      onRename: ({ oldKey, newKey }) => {
-        const applied = applyCitationRenames(source(), { [oldKey]: newKey });
-        if (applied.count && sharedDocument){
-          sourceView.applyChanges(textPatch(sourceView.value,applied.text));
-          refreshSharedDocument();
-        }else if(applied.count)load(applied.text,false);
+      isCurrent: ()=>generation===documentGeneration&&editor.state.doc===documentBefore,
+      onChange: rename => {
+        if(!rename)return persistCitationState();
+        const context=documentModuleSource.read();
+        const applied=applyCitationRenames(context.text,{[rename.oldKey]:rename.newKey});
+        const draft=writeBibliographyMetadata(applied.text,citationLibrary.exportState());
+        const [change]=textPatch(context.text,draft);
+        if(change&&!documentModuleSource.commit(context,{draft,change},true)){
+          citationLibrary.restoreState(readBibliographyMetadata(context.text));
+          return false;
+        }
+        documentBefore=editor.state.doc;
+        return draft;
       },
-      onInsertCitation: ({ command }) => {
-        editor.chain().focus().insertContent(command).run();
-      },
+      onInsertCitation: value => { citation=value; },
       onInsertBibliography: ({ command }) => {
-        editor.chain().focus().insertContent(command).run();
+        const context=documentModuleSource.read();
+        const {text,fragment}=context;
+        const index=editor.state.selection.$from.index(0);
+        const mapped=sourceProjection(text,editor.getJSON(),{fragment});
+        const block=mapped?.blocks.find(b=>b.index<=index&&index<b.index+b.count);
+        if(!block||projectDocument.composition)return false;
+        const from=block.to, eol=eolAt(text,from);
+        const gap=eol+eol;
+        const insert=(block.raw.endsWith(gap)?'':gap)+command+(text.startsWith(gap,from)?'':gap);
+        const draft=text.slice(0,from)+insert+text.slice(from);
+        if(!documentModuleSource.commit(context,{draft,change:{from,to:from,insert}},true))return false;
+        documentBefore=editor.state.doc;
+        return true;
       },
     });
     if(!entry || editor.state.doc!==documentBefore)return;
-    const {key,file:sourcePath,blob}=entry;
-    const sourceName=sourcePath.split('/').at(-1);
-    if(!/^[\p{L}\p{N}_. -]+\.bib$/iu.test(sourceName))throw new Error(t('文献文件名不受支持','Unsupported bibliography filename'));
-    const tex=source();
-    const resources=[...tex.matchAll(/\\addbibresource(?:\[[^\]]*\])?\{([^{}]+)\}/g)].map(match=>match[1]);
-    const classic=[...tex.matchAll(/\\bibliography\{([^{}]+)\}/g)].flatMap(match=>match[1].split(',').map(name=>name.trim()).filter(Boolean).map(name=>name.endsWith('.bib')?name:name+'.bib'));
-    const linked=[...resources,...classic].filter(path=>path.split('/').at(-1)===sourceName);
-    if(linked.length>1 || (!linked.length && classic.length))throw new Error(t('请关联文档中声明的文献文件','Attach the bibliography declared in the document'));
-    const linkedPath=linked[0]??sourcePath;
-    if (linkedPath !== sourcePath) citationLibrary.setSourcePath(sourcePath, linkedPath);
-    rememberAsset(linkedPath,blob);
-    if(!linked.length) {
+    const attrs=citation?referenceAt(citation.command):{key:entry.key};
+    if(!attrs || (citation && attrs.end!==citation.command.length))throw new Error(t('请检查引用命令和注释','Check the citation command and notes'));
+    const scan=scanTexCitations(source());
+    const classic=scan.bibliography.map(({path})=>path.endsWith('.bib')?path:path+'.bib');
+    const resources=[...scan.resources.map(item=>item.path),...classic];
+    const attachments=new Map(), missing=[];
+    for(const {file,blob} of citation?.entries??[entry]){
+      if(attachments.has(file))continue;
+      const name=file.split('/').at(-1);
+      if(!/^[\p{L}\p{N}_. -]+\.bib$/iu.test(name))throw new Error(t('文献文件名不受支持','Unsupported bibliography filename'));
+      const linked=resources.filter(path=>path.split('/').at(-1)===name);
+      const path=linked[0]??file;
+      if(linked.length>1 || (!linked.length && classic.length) || !safeProjectPath(path) ||
+         (path!==file && citationLibrary.getSource(path)))throw new Error(t('请关联文档中声明的文献文件','Attach the bibliography declared in the document'));
+      attachments.set(file,{path,blob});
+      if(!linked.length)missing.push(path);
+    }
+    for(const [file,{path,blob}] of attachments){
+      if(path!==file) citationLibrary.setSourcePath(file,path);
+      rememberAsset(path,blob);
+    }
+    if(missing.length) {
       const eol=documentParts.eol;
       const hasBiblatex=/\\(?:usepackage|RequirePackage)(?:\[[^\]]*\])?\{[^{}]*\bbiblatex\b[^{}]*\}/.test(documentParts.start);
-      const declarations=(hasBiblatex?'':'\\usepackage{biblatex}'+eol)+'\\addbibresource{'+sourceName+'}'+eol;
+      const declarations=(hasBiblatex?'':'\\usepackage{biblatex}'+eol)+missing.map(path=>'\\addbibresource{'+path+'}'+eol).join('');
       const previous=documentParts.start;
       const start=previous.replace(/^\\begin\{document\}/m,()=>declarations+'\\begin{document}');
       if(importedSource?.startsWith(previous))importedSource=start+importedSource.slice(previous.length);
       documentParts={...documentParts,start};
     }
     persistCitationState();
-    editor.chain().focus().insertContent({type:'cite',attrs:{key}}).run();
+    editor.chain().focus().insertContent({type:'cite',attrs}).run();
   }catch(error){
     document.querySelector('#status').hidden=false;
     document.querySelector('#status').textContent=error.message;
@@ -8404,8 +8539,10 @@ groupButton(referenceGroup,'toc',toggleDocumentContents);
 groupButton(referenceGroup,['大纲','Outline'],documentOutline.show);
 groupButton(referenceGroup,'short',async()=>{
   if(!editor.isActive('heading'))return;
-  const value=await askText(t('短标题','Short title'),editor.getAttributes('heading').shortTitle??'');
-  if(value!==null)editor.chain().focus().updateAttributes('heading',{shortTitle:value||null}).run();
+  const current=editor.getAttributes('heading').shortTitle??'';
+  const value=await askText(t('短标题','Short title'),current);
+  if(value===null||value===current.replace(/[\r\n]/g,'').trim())return;
+  editor.chain().focus().updateAttributes('heading',{shortTitle:shortTitleInput(value)||null}).run();
 });
 groupButton(referenceGroup,'title',structureCommands.title);
 groupButton(referenceGroup,'author',structureCommands.author);
@@ -8415,10 +8552,9 @@ groupButton(mathGroup,'$$',()=>insertMath(true)).dataset.shortcut='editor.insert
 groupButton(mathGroup,'equation',()=>insertEquation());
 const equationLabelKey=/^[\p{L}\p{N}:_.-]*$/u;
 function formulaRowLabels(body) {
-  return [...sourceStructure(body)].flatMap(token=>{
-    if(!token.topLevel||token.kind!=='command'||token.value!=='\\label')return [];
-    const reference=referenceAt(body,token.index);
-    return reference?[{...reference,from:token.index}]:[];
+  return formulaLabelOffsets(body).flatMap(from=>{
+    const reference=referenceAt(body,from);
+    return reference?[{...reference,from}]:[];
   });
 }
 function formulaLabelPatch(body,existing,label,eol) {
@@ -8731,7 +8867,7 @@ for(const {id,labels,icon:glyph,show} of moduleManagers){
 }
 const groups={files,home,insert,layout:layoutGroup,table:tableGroup,format:formatGroup,reference:referenceGroup,math:mathGroup,modules:modulesGroup};
 headerFooterPanel=installHeaderFooterPanel({
-  readState:()=>readPageFurniture(projectFileKind==='tex'?projectLayoutPreamble(projectExplorer?.model,documentParts.start,activeEngine):documentParts.start),
+  readState:()=>readPageFurniture(projectFileKind==='tex'?projectLayoutPreamble(projectExplorer?.model,documentParts.start,activeEngine):documentParts.start,'',activeEngine),
   onChange:applyFurnitureState,
 });
 headerFooterPanel.refresh();
@@ -8763,7 +8899,6 @@ const fontSizeControl=home.querySelector('[data-format-attribute="fontSize"]');
 const colorControl=home.querySelector('.color-control');
 const clipboard=createClipboard(editor,{getGeneration:()=>documentGeneration,getField:activeMath,getSource:()=>sourceView.editorView,
   getNative:()=>nativeTexPreview?.clipboardSelection?.()});
-let formatPainter;
 let clipboardStatusTimer;
 function reportClipboardError(error){
   const status=document.querySelector('#status');
@@ -9458,7 +9593,7 @@ installContextMenu(editor, paper, language, message => {
   status.hidden = false;
   status.textContent = message;
 },{
-  ribbon:selectGroup,language:editCodeBlockLanguage,
+  clipboard,ribbon:selectGroup,language:editCodeBlockLanguage,
   canIndent:()=>canIndentList(editor,listItemLevelAt),indent:()=>indentListItem(editor),
   marker:()=>{editor.view.focus();shortcutActions.editor.toggleContextMarker();},
   formula:(name,field)=>{field.focus();runMathShortcut(name,field,{repeat:false});},

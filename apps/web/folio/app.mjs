@@ -1,6 +1,6 @@
 import {createNativeSession} from './native-session.mjs';
 import {createNativeLayout,echo,blockDraft,reserveField} from './native-layout.mjs';
-import {Manuscript,bounds,caret,inside,moveBlock,fields} from './model.mjs';
+import {Manuscript,bounds,caret,inside,moveBlock,fields,slices} from './model.mjs';
 import {Compositor,PITCH,nativeHit,locate} from './layout.mjs';
 import {textChange,split,remove,format,blockStyle,cellMove,tableAction,insertObject,resizeImage,navigate,patch} from './operations.mjs';
 import {surface} from './surface.mjs';
@@ -8,6 +8,7 @@ import {typography} from './type.mjs';
 import {createFormulas} from './formula.mjs';
 import {sourceView} from './source.mjs';
 import {installKeybindings} from '../src/editor/keybindings.mjs';
+import {ChangeSet,Text} from '@codemirror/state';
 import {openSearchPanel} from '@codemirror/search';
 import {sample,empty} from './sample.mjs';
 import {chineseSupport,offerChineseSupport} from './chinese.mjs';
@@ -256,6 +257,7 @@ function paint(reveal=false){
   if(!layout||!linked||composition)return;
   const ready=native?.projected;
   if(ready?.doc===m.doc&&ready!==layout&&!math&&!document.querySelector('dialog[open]'))return render(reveal);
+  find.sync();
   const {head}=m.selection;
   const {part,block,run}=inside(m.doc,head);
   const pos=locate(layout,head,affinity);
@@ -319,10 +321,10 @@ function transact(change,group='',focus=true){
     change.edits.push({from:end,insert:m.eol});
   wordArmed=false;
   m.apply(change.edits,change.next,group);
-  active=null;math=false;affinity=1;
+  active=null;math=false;affinity=1;goal=null;
   if(focus)focusPaper();
   render(true);
-  if(m.selection.head===m.selection.anchor){
+  if(!change.preserveSourcePosition&&m.selection.head===m.selection.anchor){
     const snapped=locate(layout,m.selection.head);
     if(snapped&&!layout.views&&snapped.pos!==m.selection.head)m.selection=caret(snapped.pos);
   }
@@ -332,7 +334,7 @@ function history(forward){
   sourceOnly=false;
   formulas.finish();wordArmed=false;
   if(!m.history(forward))return true;
-  active=null;math=false;pending=[];
+  active=null;math=false;pending=[];goal=null;
   cm.sync(m.source,m.selection);
   render(true);
   return true;
@@ -351,7 +353,7 @@ function load(data){
   find.close();
   copiedMath=null;
   sourceOnly=false;project=data;freshInline=null;wordArmed=false;
-  metrics.clear();math=false;active=null;pending=[];marks=false;
+  metrics.clear();math=false;active=null;pending=[];marks=false;goal=null;affinity=1;editPrefix=false;
   $('name').value=project.name;
   m=new Manuscript(project.source);
   connect();
@@ -423,14 +425,7 @@ async function addPicture(file){
       const cmd='\\includegraphics[width=0.6\\linewidth]{'+path+'}';
       const change=insertObject(m,cmd);
       if(!change)return protectedText();
-      if(!/\\(?:usepackage|RequirePackage)(?:\[[^\]]*\])?\{[^}]*\bgraphicx\b/.test(m.source.slice(0,m.doc.from))){
-        const at=m.source.indexOf('\\begin{document}');
-        if(at>=0){
-          const insert='\\usepackage{graphicx}'+m.eol;
-          change.edits.unshift({from:at,insert});change.next=caret(change.next.head+insert.length);
-        }
-      }
-      transact(change);
+      transact(withPackages(m,change,['graphicx']));
     }
     if(desktop&&!project.project&&m.revision!==revision)await desktop.asset(file,path);
     const image=layout.objects.find(c=>c.atom.path===path);
@@ -561,7 +556,10 @@ function action(key,value){
     return;
   }
   if(key==='image'||key==='replace'){replacing=key==='replace';$('upload').click();return;}
-  if(key==='remove'&&active)return transact(patch(active.from,active.to,''));
+  if(key==='remove'&&active){
+    const {part}=inside(m.doc,active.from);
+    return transact(part?.runs?remove(m,layout,false):patch(active.from,active.to,''));
+  }
   if(key==='table'){
     const {rows=3,cols=3}=value??{};
     if(!Number.isSafeInteger(rows)||!Number.isSafeInteger(cols)||rows<1||cols<1||rows*cols>10000)
@@ -604,14 +602,16 @@ function settings(){
   const projectState={...project,source:m.source};
   const draftEdit=()=>{
     const edits=config.edits(draft);
-    const delta=edits.reduce((sum,e)=>sum+e.insert.length-e.to+e.from,0);
-    return {edits,next:caret(Math.max(0,selection.head+delta))};
+    // Map both endpoints in raw source units, including both bytes of CRLF.
+    const changes=ChangeSet.of(edits.map(e=>({...e,insert:Text.of([e.insert])})),projectState.source.length);
+    const next={anchor:changes.mapPos(selection.anchor,1),head:changes.mapPos(selection.head,1)};
+    return {edits,next,preserveSourcePosition:true};
   };
-  for(const {id,label,unit,automatic,...attrs} of config.spec){
+  for(const {id,label,unit,automatic,value,...attrs} of config.spec){
     const format=v=>(automatic&&v===attrs.min?automatic:v)+unit;
     const row=document.createElement('label'),input=document.createElement('input'),out=document.createElement('output');
-    Object.assign(input,{type:'range',name:id,...attrs});
-    out.textContent=format(attrs.value);
+    Object.assign(input,{type:'range',name:id,...attrs,value});
+    out.textContent=format(value);
     row.append(t(...label),input,out);
     form.append(row);
     input.oninput=()=>{
@@ -760,7 +760,10 @@ function erase(back,byWord=false){
   if(m.doc.blocks.some(block=>block.type==='table'&&block.from===a&&block.to===b))
     return transact(patch(a,b,'\\strut{}',a));
   if(a===b){
-    const ranges=wordArmed&&!byWord&&linked.wordRanges();
+    const {block}=inside(m.doc,a);
+    const edge=block?.type==='paragraph'&&a===(back?block.bodyFrom:block.bodyTo)&&
+      m.doc.blocks[m.doc.blocks.indexOf(block)+(back?-1:1)]?.type==='paragraph';
+    const ranges=wordArmed&&!byWord&&!edge&&linked.wordRanges();
     if(ranges?.length){
       const selection={anchor:ranges[0].from,head:ranges.at(-1).to};
       return transact(textChange({...m,selection},layout,''));
@@ -870,8 +873,7 @@ input.onkeydown=e=>{
     e.preventDefault();
     if(active?.type==='math')return formulas.edit(active);
     if(active?.type==='raw')return editRaw(active);
-    if((mod||e.shiftKey)&&a===b&&inside(m.doc,a).block?.type==='paragraph')transact(patch(a,inside(m.doc,a).part.emptyTo??b,'\\\\'));
-    else transact(split(m));
+    transact(split(m,mod||e.shiftKey));
     return;
   }
   if(key==='Tab'){
@@ -897,7 +899,8 @@ input.onkeydown=e=>{
       if(block?.runs&&a===block.bodyFrom&&b===block.bodyTo){
         const up=key==='ArrowUp';
         const next=m.doc.blocks[m.doc.blocks.indexOf(block)+(up?-1:1)];
-        return select(caret(up?next?.bodyTo??a:next?.bodyFrom??b));
+        const target=next&&slices(next).at(up?-1:0);
+        return select(caret(up?target?.bodyTo??a:target?.bodyFrom??b));
       }
     }
     if(!mod&&!e.shiftKey&&a===b&&key.startsWith('Arrow')){
@@ -923,6 +926,13 @@ function copiedText(){
   const chunks=[];
   let last;
   for(const line of layout.lines){
+    // A paragraph boundary can be selected even without either adjacent
+    // glyph (e.g. Shift+Right at End, or an entirely empty paragraph).
+    const part=line.part;
+    if(part&&part!==last&&part.bodyFrom<=b&&part.bodyTo>=a){
+      if(last)chunks.push('\n');
+      last=part;
+    }
     for(const c of line.cells){
       if(c.from<a||c.to>b)continue;
       if(last&&last!==line.part)chunks.push('\n');
@@ -982,8 +992,10 @@ document.addEventListener('keydown',e=>{
 function tracking(el,e,move,finish){
   el.setPointerCapture(e.pointerId);
   el.onpointermove=move;
-  el.onlostpointercapture=()=>{
-    el.onpointermove=null;el.onlostpointercapture=null;finish?.();
+  el.onpointercancel=el.onlostpointercapture=event=>{
+    if(event.pointerId!==e.pointerId)return;
+    el.onpointermove=el.onpointercancel=el.onlostpointercapture=null;
+    finish?.(event.type==='pointercancel');
   };
 }
 // Opt-in inspection uses the same hit result as editing. It never changes
@@ -1055,7 +1067,7 @@ stack.onpointerdown=e=>{
     e.preventDefault();pending=[];goal=null;return formulas.editAt(target,e);
   }
   e.preventDefault();formulas.finish();
-  pending=[];goal=null;math=false;
+  pending=[];goal=null;math=false;editPrefix=false;
   const at=pick(e);
   if(!at){
     if(layout.views){
@@ -1084,13 +1096,28 @@ stack.onpointerdown=e=>{
   const anchor=e.shiftKey?m.selection.anchor:at.pos;
   affinity=at.cell?at.cell.to===at.pos?-1:1:at.line.stops.at(-1).pos===at.pos?-1:1;
   select({anchor,head:at.pos},true,false);
-  tracking(stack,e,event=>{
+  // Pointer capture keeps the last drag position outside the paper, but
+  // a stationary pointer sends no more moves while the viewport scrolls.
+  const owner=m;
+  let frame=0;
+  const extend=event=>{
+    cancelAnimationFrame(frame);
+    if(owner!==m||!stack.hasPointerCapture(e.pointerId))return;
     const r=paper.getBoundingClientRect();
-    if(event.clientY<r.top||event.clientY>r.bottom)paper.scrollTop+=event.clientY<r.top?-16:16;
+    const dy=event.clientY<r.top?-16:event.clientY>r.bottom?16:0;
+    if(dy){
+      const before=paper.scrollTop;
+      paper.scrollTop+=dy;
+      if(paper.scrollTop!==before)frame=requestAnimationFrame(()=>extend(event));
+    }
     const p=pick(event);if(!p)return;
     affinity=p.line.stops.at(-1).pos===p.pos?-1:1;
     select({anchor,head:p.pos},false,false);
-  },()=>cm.sync(m.source,m.selection));
+  };
+  tracking(stack,e,extend,()=>{
+    cancelAnimationFrame(frame);
+    if(owner===m)cm.sync(m.source,m.selection);
+  });
 };
 // PointerEvent.detail is zero on pointerdown. Click carries the native
 // platform click count and respects the user's double-click interval.
@@ -1125,8 +1152,9 @@ $('grip').onpointerdown=e=>{
     if(dest>index)dest--;
     const frame=layout.frames[dest];
     drop.style.cssText='display:block;left:'+frame.x+'px;width:'+frame.width+'px;top:'+(dest<=index?frame.y-6:frame.bottom)+'px';
-  },()=>{
+  },cancelled=>{
     drop.style.display='none';
+    if(cancelled)return;
     const edits=moveBlock(m.source,m.doc.blocks,index,dest);
     if(edits){
       const change=edits.reduce((d,e)=>e.from<m.doc.blocks[dest].from?d+e.insert.length-e.to+e.from:d,0);
@@ -1155,8 +1183,8 @@ $('handle').onpointerdown=e=>{
     active=layout.objects.find(c=>c.from===from)?.atom;
     pages.paint({layout,source:preview,selection:caret(from),active,affinity,marks});
     cm.sync(preview,caret(from),false);
-  },()=>{
-    if(last&&m.source===saved)transact(last);
+  },cancelled=>{
+    if(!cancelled&&last&&m.source===saved)transact(last);
     else{cm.sync(m.source,m.selection);render();}
     const node=layout.objects.find(c=>c.from===from)?.atom;
     if(node)select({anchor:node.from,head:node.to});

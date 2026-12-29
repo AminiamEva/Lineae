@@ -16,6 +16,7 @@ function projectRow(row,view){
   const {scale,left,top}=view;
   const x=n=>left+scale*n,y=n=>top+scale*n;
   return {...row,x:x(row.x),y:y(row.y),base:y(row.base),
+    ...(row.markerLeft!=null?{markerLeft:x(row.markerLeft)}:{}),
     width:row.width*scale,height:row.height*scale,ascent:row.ascent*scale,
     stops:row.stops.map(s=>({...s,x:x(s.x)})),
     cells:row.cells.map(c=>({...c,x:x(c.x),y:y(c.y),height:scale*c.height,

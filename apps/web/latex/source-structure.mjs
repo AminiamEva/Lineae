@@ -340,7 +340,10 @@ export function documentOpening(source) {
   return -1;
 }
 
-export function* staticCommands(source,{definitions=false,environments=false}={}) {
+// A caller may recognize literal engine tests. Unknown conditions still
+// suppress both branches, including any nested known test.
+export function* staticCommands(source,{definitions=false,environments=false,branchValue,includeUnknown=false}={}) {
+  const branches=branchValue?[]:null;
   let conditional = 0, groups = 0, skip = 0;
   for (const token of sourceStructure(source)) {
     if (environments && token.kind==='begin' && token.topLevel && token.index>=skip && !conditional && !groups) yield token;
@@ -360,10 +363,19 @@ export function* staticCommands(source,{definitions=false,environments=false}={}
           skip += replacement.length;
         }
       }
-    } else if (name === 'fi') conditional = Math.max(0, conditional-1);
-    else if (/^if(?:$|[A-Za-z])/.test(name) &&
+    } else if (name === 'fi') {
+      if (branches?.pop() !== true) conditional = Math.max(0, conditional-1);
+    } else if (name === 'else' && branches?.length) {
+      const active=branches.at(-1);
+      if (active!=null) {
+        conditional+=active?1:-1;
+        branches[branches.length-1]=!active;
+      }
+    } else if (/^if(?:$|[A-Za-z])/.test(name) &&
         !/^(?:ifthenelse|ifboolexpr|ifdef|ifcsdef|ifundef|ifcsundef|if(?:cs)?defempty|ifstrequal|ifblank|ifstrempty|ifbool|iftoggle|ifnumcomp|ifdimcomp)$/.test(name)) {
-      conditional++;
+      const active=branchValue?.(token.value);
+      branches?.push(active);
+      if (active!==true) conditional++;
       if (/^(?:ifdefined|ifx|ifcat|if)$/.test(name)) {
         let start=next;
         const operands=name==='ifdefined'?1:2;
@@ -377,8 +389,10 @@ export function* staticCommands(source,{definitions=false,environments=false}={}
     }
     else if (!conditional && /^(?:begingroup|bgroup)$/.test(name)) groups++;
     else if (!conditional && /^(?:endgroup|egroup)$/.test(name)) groups=Math.max(0,groups-1);
-    else if (!conditional && !groups) {
-      yield token;
+    else if (!groups && (!conditional || (includeUnknown && !branches?.includes(false)))) {
+      // Option readers need to distinguish an uncertain assignment from
+      // an inactive one. Never expose the latter as an effective command.
+      yield conditional ? {...token,conditional:true} : token;
       if (source[next] === '[') {
         const end = groupEnd(source,next);
         skip = end < 0 ? source.length : end;

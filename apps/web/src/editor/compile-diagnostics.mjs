@@ -6,6 +6,7 @@ function lineNumber(value) {
 
 const badBox = /^(Overfull|Underfull) \\([hv])box\b/i;
 const warning = /^(?:LaTeX(?: Font)?|Package \S+|Class \S+|Module \S+) Warning\b/i;
+const referenceWarning = /^(?:LaTeX Warning: )?(?:Reference|Citation) [\x60']/i;
 const failedTool = /^background pass:|\b(?:timed out|was killed|permission denied|command not found)\b/i;
 const contextLine = text => lineNumber(/^[ \t]*l\.(\d+)/m.exec(text)?.[1]);
 
@@ -16,14 +17,15 @@ function extractMessages(item) {
   let current;
   const lines = item.message.trim().split(/\r\n?|\n/);
   for (const text of lines) {
-    const location = /^\s*(?:"([^"]+\.[\w-]+)"|(.+?\.[\w-]+)):(\d+):(?:\d+:)?\s*(.+)$/.exec(text);
+    // A literal citation key may itself contain a file:line: sequence.
+    const location = referenceWarning.test(text) ? null : /^\s*(?:"([^"]+\.[\w-]+)"|(.+?\.[\w-]+)):(\d+):(?:\d+:)?\s*(.+)$/.exec(text);
     const file = location?.[1] ?? location?.[2];
     const line = lineNumber(location?.[3]);
     const message = location?.[4] ?? text.replace(/^!\s*/, '');
     const fatal = /^(?:Emergency stop\.|==>\s*Fatal error)/.test(message);
     let severity;
     if (badBox.test(message)) severity = 'badbox';
-    else if (warning.test(message)) severity = 'warning';
+    else if (warning.test(message)||referenceWarning.test(message)) severity = 'warning';
     else if (/^(?:LaTeX(?: Font)?|Package \S+|Class \S+|Module \S+) Info:/.test(message)) severity = 'info';
     else if (location || text.startsWith('!') || fatal ||
         /^(?:LaTeX|Package \S+|Class \S+|Module \S+) (?:Fatal )?Error:/.test(message))
@@ -39,6 +41,10 @@ function extractMessages(item) {
         current = {severity, message, file, line, raw:[]};
         entries.push(current);
       }
+    } else if (current && referenceWarning.test(current.message) && current.raw.at(-1)?.length===79 &&
+               !/on input line \d+\.$/.test(current.message)) {
+      // Default TeX transcripts wrap hard at column 79, even inside a key.
+      current.message+=text;
     } else if (current && (current.severity === 'warning' || current.severity === 'badbox') &&
         (/^\(\S+\)\s+/.test(text) || /^(?:undefined\b|(?:on input )?line[s]?\s+\d+)/.test(text.trim()) ||
           /\bat lines?$/.test(current.message) && /^\s*\d+/.test(text))) {
@@ -49,9 +55,10 @@ function extractMessages(item) {
     current.line ??= contextLine(text);
   }
   const message = lines[0];
-  if (!entries.length || (failedTool.test(message) && !entries.some(entry => entry.severity === 'error'))) {
+  const failed=!referenceWarning.test(message) && failedTool.test(message);
+  if (!entries.length || (failed && !entries.some(entry => entry.severity === 'error'))) {
     const severity = ['warning','info','badbox','build'].includes(item.severity) ? item.severity : 'error';
-    entries.unshift({message, line:contextLine(item.message), severity:failedTool.test(message) ? 'build' : severity});
+    entries.unshift({message, line:contextLine(item.message), severity:failed ? 'build' : severity});
   }
   return entries;
 }
@@ -88,7 +95,8 @@ export function compileDiagnostics(items, {mainFile='main.tex', tool='LuaLaTeX',
       const {message, severity} = entry;
       const detail = [entries.length === 1 || !entry.raw ? item.message : entry.raw.join('\n'),
         item.context, item.diagnosticTail].filter(Boolean).join('\n');
-      const range = /(?:on input line|at lines?)\s+(\d+)(?:\s*--\s*(\d+))?/.exec(message);
+      const range = referenceWarning.test(message) ? /on input line\s+(\d+)\.?$/.exec(message)
+        : /(?:on input line|at lines?)\s+(\d+)(?:\s*--\s*(\d+))?/.exec(message);
       const line = severity === 'build' ? undefined : entry.line ?? lineNumber(range?.[1]) ??
         (entries.length === 1 ? lineNumber(item.line) ?? contextLine(item.context) : undefined);
       const endLine = lineNumber(range?.[2]);

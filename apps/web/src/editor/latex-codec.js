@@ -327,7 +327,7 @@ export function serialize(node, options) {
         const soul = mark.attrs.backgroundColorCommand === 'soul' || mark.attrs.backgroundColorCommand === 'soul-bare';
         let styled = value;
         if (soul && backgroundValid) {
-          const name = xcolorBaseName(backgroundColor) === mark.attrs.backgroundColorName
+          const name = /^[\w-]+$/.test(mark.attrs.backgroundColorName ?? '')
             ? mark.attrs.backgroundColorName : null;
           if (mark.attrs.backgroundColorCommand === 'soul-bare' &&
               backgroundColor.toLowerCase() === '#ffff00' && !mark.attrs.backgroundColorDefinedName)
@@ -621,7 +621,7 @@ export function serialize(node, options) {
       });
       if (border && border!=='none') body += '\\hline\n';
       if (defaultRules) body += '\\bottomrule\n';
-      if (storedRules) for (const rule of node.attrs.trailingRules??[]) body += rule+'\n';
+      if (!border&&!customRules&&!defaultRules) for (const rule of node.attrs.trailingRules??[]) body += rule+'\n';
       if (customRules && node.attrs.bottomRule) body += '\\bottomrule\n';
       const bare='\\begin{tabular}{'+columns+'}\n'+body+'\\end{tabular}';
       const floatTabular=()=>serializeTableStyle(bare,{borderWidth:node.attrs.borderWidth,tableScale:node.attrs.tableScale});
@@ -653,7 +653,7 @@ export function serialize(node, options) {
         ? '\\shortstack{'+node.content.map((child,index,children)=>
           '\\strut{}'+canonicalChild(node,child,index,children,options).trimEnd()).join('\\\\')+'}'
         : content.trim();
-      return wrapCell(body,node.attrs.colspan??1,node.attrs.rowspan??1,node.attrs.align);
+      return wrapCell(body,node.attrs.colspan??1,node.attrs.rowspan??1,node.attrs.align,node.attrs.spanTemplate);
     }
     default: return content;
   }

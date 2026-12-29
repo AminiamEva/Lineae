@@ -1,4 +1,4 @@
-import {sourceStructure,skipTrivia} from '../../../latex/source-structure.mjs';
+import {sourceStructure,skipTrivia,groupEnd} from '../../../latex/source-structure.mjs';
 import {nativeSnapshotLimits} from './project-snapshot.mjs';
 
 const decoder=new TextDecoder();
@@ -18,9 +18,10 @@ export function suppliedBibliography(snapshot) {
   if(files.length+(mainStaged?1:2)>nativeSnapshotLimits.maxFiles)return null;
   const size=files.reduce((sum,file)=>sum+file.bytes.length,mainStaged?0:encoder.encode(snapshot.source).length);
   if(size+supplied.bytes.length>nativeSnapshotLimits.maxTotalBytes)return null;
-  const first=decoder.decode(Uint8Array.from(supplied.bytes.slice(0,8192)));
+  // A licence banner can precede the records. The snapshot bounds the file size.
+  const bibliography=decoder.decode(Uint8Array.from(supplied.bytes));
   let hasRecords=false;
-  for(const token of sourceStructure(first,{groupMath:false})){
+  for(const token of sourceStructure(bibliography,{groupMath:false})){
     if(token.value==='\\endinput')break;
     if(token.kind==='begin'&&token.value==='\\begin{thebibliography}'){hasRecords=true;break;}
   }
@@ -34,12 +35,20 @@ export function suppliedBibliography(snapshot) {
     if(!source.includes('\\bibliography'))return source;
     const argument=/\{[A-Za-z0-9_./,+ \t-]+\}/y;
     const target=/\\bibliography(?![A-Za-z@])/y;
-    let quoted=-1;
+    let quoted=-1,definition=false,skip=0;
     let copied=0,result='';
     // Empty math cells and text-mode columns inside cases* are legal TeX.
     // Locating a file command does not require pairing those math shifts.
     for(const token of sourceStructure(source,{groupMath:false})){
-      if(token.index===quoted)continue;
+      if(token.index<skip||token.index===quoted)continue;
+      if(definition){
+        if(token.kind==='group'&&token.value==='{'){
+          skip=groupEnd(source,token.index);
+          if(skip<0)return source;
+          definition=false;
+        }
+        continue;
+      }
       if(token.value==='\\endinput'||token.value==='\\end{document}')break;
       if(token.value==='\\string'){quoted=skipTrivia(source,token.end);continue;}
       if(token.kind==='definition'||/^\\(?:[gex]?def|let)$/.test(token.value)){
@@ -48,6 +57,7 @@ export function suppliedBibliography(snapshot) {
         start=skipTrivia(source,start);
         target.lastIndex=source[start]==='{'?skipTrivia(source,start+1):start;
         if(target.test(source))return source;
+        definition=/^\\[gex]?def$/.test(token.value);
       }
       if(token.kind!=='command'||token.value!=='\\bibliography')continue;
       const start=skipTrivia(source,token.end);

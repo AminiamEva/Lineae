@@ -1371,9 +1371,15 @@ const SETSPACE_SPACING_OPTIONS = ['singlespacing', 'onehalfspacing', 'doublespac
 // uses 30pt plus 1fil, and `indent` with no value keeps the current
 // \parindent. The effective options are the first load's list, as in LaTeX.
 export function paragraphPackageConfiguration(preamble = '') {
-  const configuration = packageConfiguration(preamble, {engine: 'xelatex'});
+  const configuration = packageConfiguration(preamble, {engine: 'xelatex', includeLoadInputs:true});
   const entry = name => configuration.packages.find(pkg => pkg.name === name) ?? null;
-  const firstOptions = name => entry(name)?.loads[0]?.options ?? [];
+  const firstOptions = name => {
+    const first=entry(name)?.loads[0];
+    if(!first)return [];
+    const passed=configuration.passedOptions.filter(load=>load.name===name&&
+      load.scope==='document'&&load.index<first.index&&!load.opaque);
+    return [...passed.flatMap(load=>load.options),...first.options];
+  };
   const optionState = (options, key) => {
     let found = {present: false, value: null};
     for (const option of options) {
@@ -1386,12 +1392,13 @@ export function paragraphPackageConfiguration(preamble = '') {
   const parskipOptions = firstOptions('parskip');
   const setspaceOptions = firstOptions('setspace')
     .map(option => option.semantic ?? option.key).filter(Boolean);
-  const setspaceSpacing = setspaceOptions
-    .filter(option => SETSPACE_SPACING_OPTIONS.includes(option)).at(-1) ?? null;
+  // Unstarred ProcessOptions runs in setspace.sty's declaration order.
+  const setspaceSpacing=SETSPACE_SPACING_OPTIONS.findLast(option=>setspaceOptions.includes(option))??null;
   return {
     parskip: {
       loaded: Boolean(parskipEntry),
-      options: parskipEntry?.loads[0]?.semanticOptions ?? [],
+      from: parskipEntry?.from,
+      options: parskipOptions.map(option=>option.semantic).filter(Boolean),
       indent: optionState(parskipOptions, 'indent'),
       parfill: optionState(parskipOptions, 'parfill'),
       skip: optionState(parskipOptions, 'skip'),
@@ -1399,7 +1406,8 @@ export function paragraphPackageConfiguration(preamble = '') {
     },
     setspace: {
       loaded: Boolean(entry('setspace')),
-      options: entry('setspace')?.loads[0]?.semanticOptions ?? [],
+      from: entry('setspace')?.from,
+      options: setspaceOptions,
       spacing: setspaceSpacing,
       nodisplayskipstretch: setspaceOptions.includes('nodisplayskipstretch'),
     },

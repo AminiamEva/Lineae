@@ -1,5 +1,5 @@
 import {packageFormulaBindings,packageFormulaMacros} from './package-formulas.mjs';
-import {sourceStructure} from './source-structure.mjs';
+import {sourceStructure,skipTrivia,groupEnd} from './source-structure.mjs';
 import {scientificPackageConfiguration} from './packages.mjs';
 import {scientificMathAlphabets} from './math-symbols.mjs';
 import {scientificSourceCommands} from './scientific-symbols.mjs';
@@ -155,15 +155,18 @@ function alignmentParts(latex) {
 // The common amsmath wrapper preserves its parent label and counter, while
 // MathLive edits the one alignment inside it.
 export function subequationsParts(latex) {
-  const open=/^\s*\\begin\{subequations\}\s*(?:\\label\s*\{([^{}\s]+)\}\s*)?/.exec(latex);
+  const open=/^\s*\\begin\{subequations\}/.exec(latex);
   if(!open)return null;
-  const start=open[0].length, environment=displayEnvironment(latex.slice(start));
+  let start=skipTrivia(latex,open[0].length);
+  const label=/^\\label\s*\{([^{}\s]+)\}/.exec(latex.slice(start));
+  if(label)start=skipTrivia(latex,start+label[0].length);
+  const environment=displayEnvironment(latex.slice(start));
   if(!environment || !/^(?:align|flalign|alignat)$/.test(environment))return null;
   const close=environmentEnd(latex,start,environment);
-  if(!close || !/^\s*\\end\{subequations\}\s*$/.test(latex.slice(close.end)))return null;
+  if(!close || !/^\\end\{subequations\}\s*$/.test(latex.slice(skipTrivia(latex,close.end))))return null;
   const inner=latex.slice(start,close.end);
   if(!supportedDisplayBody(environment,latex.slice(start+environment.length+8,close.start)))return null;
-  return {prefix:open[0],inner,suffix:latex.slice(close.end),label:open[1]??null};
+  return {prefix:latex.slice(0,start),inner,suffix:latex.slice(close.end),label:label?.[1]??null};
 }
 
 function alignmentRows(body) {
@@ -181,22 +184,97 @@ function alignmentRows(body) {
       columns = 1;
     }
   }
-  if (body.slice(start).trim() || rows.length === 0) rows.push({ start, end: body.length, columns });
+  rows.push({ start, end: body.length, columns });
   return rows;
 }
 
 const LIMIT_OPERATORS = 'limsup|liminf|lim|sum|prod|coprod|bigcup|bigcap|bigvee|bigwedge|bigoplus|bigotimes|bigodot|biguplus|bigsqcup|max|min|sup|inf|det|gcd|Pr';
-const limitOperator = new RegExp(`\\\\(${LIMIT_OPERATORS})(?![A-Za-z])(?!\\\\limits|\\\\nolimits)`, 'g');
+const limitOperator = new RegExp('^\\\\(?:'+LIMIT_OPERATORS+')$');
 
-const rowAnnotation = /^\\(?:tag\*?\s*\{[^{}]*\}|notag(?![A-Za-z])|nonumber(?![A-Za-z])|label\s*\{[^{}]+\})/;
+// Record only real operators. A comment, a row break followed by letters,
+// or a different operator's explicit modifier must not affect this one.
+function operatorLimits(latex,pattern=limitOperator) {
+  const result = [];
+  for (const token of sourceStructure(latex,{groupMath:false})) {
+    if (token.kind !== 'command' || !pattern.test(token.value)) continue;
+    const at = skipTrivia(latex,token.end);
+    const modifier = /^\\(?:limits|nolimits|displaylimits)(?![A-Za-z])/.exec(latex.slice(at))?.[0];
+    result.push({name:token.value,end:token.end,at,modifier});
+  }
+  return result;
+}
+
+// intlimits is a per-integral default. An explicit modifier on one
+// integral must neither disable the others nor be removed on export.
+export function integralLimits(latex, previous) {
+  const pattern=/^\\(?:i{1,3}nt|oint|idotsint)$/;
+  const operators=operatorLimits(latex,pattern);
+  const original=previous===undefined?null:operatorLimits(previous,pattern);
+  if(original && (original.length!==operators.length ||
+      original.some((op,i)=>op.name!==operators[i].name)))return latex;
+  for(let i=operators.length-1;i>=0;i--){
+    const {end,at,modifier}=operators[i];
+    if(!original&&!modifier)latex=latex.slice(0,end)+'\\displaylimits'+latex.slice(end);
+    if(original&&!original[i].modifier&&modifier==='\\displaylimits')
+      latex=latex.slice(0,at)+latex.slice(at+modifier.length);
+  }
+  return latex;
+}
+
+function inlineLimits(latex, previous) {
+  const editing = previous === undefined;
+  if (!editing && !latex.includes('\\nolimits')) return latex;
+  const operators = operatorLimits(latex);
+  const original = editing ? [] : operatorLimits(previous);
+  for (let i=operators.length-1;i>=0;i--) {
+    const {name,end,at,modifier} = operators[i];
+    if (editing && !modifier) latex = latex.slice(0,end)+'\\nolimits'+latex.slice(end);
+    if (!editing && modifier === '\\nolimits' && original[i]?.name === name && !original[i].modifier)
+      latex = latex.slice(0,at)+latex.slice(at+modifier.length);
+  }
+  return latex;
+}
+
+// Tag previews are plain text. Only decode literal groups and escaped text
+// punctuation; keep math and unknown macros opaque for the source editor.
+function displayTag(value) {
+  if (/[$]|\\(?![%&#_{}$])/.test(value)) return value;
+  return value.replace(/\\([%&#_{}$])|[{}]/g,(_,literal)=>literal??'');
+}
 
 function annotations(body, labels = true) {
-  return [...sourceStructure(body)].flatMap(token => {
-    if (!token.topLevel || token.kind !== 'command' || !/^\\(?:tag|notag|nonumber|label)$/.test(token.value) ||
-        (!labels && token.value === '\\label')) return [];
-    const match = rowAnnotation.exec(body.slice(token.index));
-    return match ? [{at: token.index, text: match[0]}] : [];
-  });
+  const items = [], environments = [];
+  let depth = 0;
+  for (const token of sourceStructure(body)) {
+    if (token.kind === 'group') depth += token.value === '{' ? 1 : -1;
+    if (token.kind === 'begin') environments.push(token.value.slice(7,-1));
+    if (token.kind === 'end') environments.pop();
+    if (token.kind !== 'command') continue;
+    // An inner math array cannot own a counter. Its label belongs to the
+    // surrounding equation or alignment row. Keep command arguments opaque.
+    if (!token.topLevel && !(labels && token.value === '\\label' && !depth &&
+        environments.length && environments.every(name=>inner.test(name)))) continue;
+    const {index:at,value:name} = token;
+    if (name === '\\notag' || name === '\\nonumber') {
+      items.push({at,text:name});
+    } else if (name === '\\tag' || (labels && name === '\\label')) {
+      let open = skipTrivia(body,token.end);
+      const star = name === '\\tag' && body[open] === '*';
+      if (star) open = skipTrivia(body,open+1);
+      if (body[open] !== '{') continue;
+      const end = groupEnd(body,open);
+      if (end < 0) continue;
+      const value = body.slice(open+1,end-1).replace(/\\[\s\S]|%[^\r\n]*(?:(?:\r\n?|\n)[ \t]*)?/g,
+        token=>token[0]==='%'?'':token);
+      const data = name === '\\tag' ? {tag:displayTag(value.trim()),...(star ? {tagStar:true} : {})} : {label:value};
+      items.push({at,text:body.slice(at,end),...data});
+    }
+  }
+  return items;
+}
+
+export function formulaLabelOffsets(body) {
+  return annotations(body).filter(item=>item.label !== undefined).map(item=>item.at);
 }
 
 function stripRowAnnotations(latex, { labels = true } = {}) {
@@ -307,7 +385,7 @@ export function mathEditorSource(latex, { inline = false, macros } = {}) {
   if (inline && !/\\(?:displaystyle|textstyle)\b/.test(latex)) {
     // MathLive always stacks limits under these operators. TeX uses side
     // limits in inline math, so force that layout for the editing view.
-    latex = latex.replace(limitOperator, '\\$1\\nolimits');
+    latex = inlineLimits(latex);
   }
   if(!inline&&macros?.Aboxed?.def==='\\boxed{#1}')latex=latex.replace(/\\Aboxed\{([A-Za-z])&=/g,'\\Aboxed{$1=');
   const parts = alignmentParts(latex);
@@ -326,12 +404,17 @@ export function mathEditorSource(latex, { inline = false, macros } = {}) {
   return '\\begin{aligned}' + stripRowAnnotations(editable) + '\\end{aligned}';
 }
 
+export function numberedAlignment(latex) {
+  return /^\s*\\begin\{(?:align|alignat|flalign)\}/.test(latex);
+}
+
 // End/Home can place MathLive's caret outside its aligned atom. A glyph typed
 // there is still an edit of the owning align, not a request to remove numbering.
 // Fold those root siblings into the last/first cell before mapping the edit.
 // Match the wrapper structurally so nested matrices/aligned groups stay intact.
-export function alignmentEditorValue(value, previous) {
-  if (!/^\s*\\begin\{align\}/.test(previous)) return value;
+export function alignmentEditorValue(value, previous, {ownedField=false}={}) {
+  if (!numberedAlignment(previous) &&
+      !(ownedField && /^\s*\\begin\{(?:align|alignat|flalign)\*\}/.test(previous))) return value;
   let start = -1, bodyStart = -1, depth = 0;
   for (const match of value.matchAll(/%[^\n]*|\\(begin|end)\{([^{}]+)\}|\\./g)) {
     if (!match[1]) continue;
@@ -359,7 +442,7 @@ export function mathDocumentSource(value, previous, { inline = false, macros } =
   // Store xcolor's explicit HTML model; MathLive's CSS form cannot be typeset.
   value = value.replace(/\\textcolor\s*\{#([0-9a-f]{6})\}/gi,
     (_, hex) => `\\textcolor[HTML]{${hex.toUpperCase()}}`);
-  if (inline && !/\\nolimits(?![A-Za-z])/.test(previous)) value = value.replace(/\\nolimits(?![A-Za-z])/g, '');
+  if (inline) value = inlineLimits(value, previous);
   if (!inline) value = alignmentEditorValue(value, previous);
   if(!inline&&macros?.Aboxed?.def==='\\boxed{#1}'&&/\\Aboxed\{[A-Za-z]&=/.test(previous))
     value=value.replace(/\\Aboxed\{([A-Za-z])=/g,'\\Aboxed{$1&=');
@@ -375,6 +458,10 @@ export function mathDocumentSource(value, previous, { inline = false, macros } =
   const source = environmentBody(previous);
   if (current && source && current.open.trim() === source.open.replace('{eqnarray*}','{eqnarray}').trim()) {
     return source.open + applyRowAnnotations(current.body, source.body) + source.close;
+  }
+  if (!inline && !source && !current && !annotations(value).length) {
+    const local = localRowEdit(previous,value);
+    if (local !== null) return local;
   }
   return restoreTrailingAnnotation(value, previous);
 }
@@ -399,7 +486,11 @@ export function alignmentLabel(latex, index, key) {
   const [, open, , body, close] = parts;
   const row = alignmentRows(body)[index];
   if (!row) return latex;
-  const end = row.start + body.slice(row.start, row.end).trimEnd().length;
+  const line = body.slice(row.start, row.end);
+  const trimmed = line.trimEnd();
+  const last = [...trimmed.matchAll(/\\[\s\S]|%[^\r\n]*/g)].at(-1);
+  const end = last?.[0].startsWith('%') && last.index+last[0].length === trimmed.length
+    ? row.end : row.start+trimmed.length;
   return open + body.slice(0, end) + '\\label{' + key + '}' + body.slice(end) + close;
 }
 
@@ -420,14 +511,14 @@ export function numberedMathRows({ latex, delimiter }) {
   const group=subequationsParts(latex);
   if(group)return numberedMathRows({latex:group.inner});
   const environment = displayEnvironment(latex);
-  if (delimiter === 'equation' || delimiter === 'equation*') {
+  if (delimiter === 'equation' || delimiter === 'equation*' || delimiter === '\\[' && !environment) {
     const commands = annotations(latex);
-    const tag = commands.map(item => /^\\(tag\*?)\s*\{([^{}]*)\}$/.exec(item.text)).find(Boolean);
-    if (!tag && (delimiter === 'equation*' || commands.some(item => /^\\(?:notag|nonumber)$/.test(item.text)))) return [];
+    const tag = commands.find(item => item.tag !== undefined);
+    if (!tag && (delimiter !== 'equation' || commands.some(item => /^\\(?:notag|nonumber)$/.test(item.text)))) return [];
     return [{
       index: 0,
-      label: null,
-      ...(tag ? { tag: tag[2].trim(), ...(tag[1] === 'tag*' ? { tagStar: true } : {}) } : {}),
+      label: commands.find(item => item.label !== undefined)?.label ?? null,
+      ...(tag ? { tag: tag.tag, ...(tag.tagStar ? { tagStar: true } : {}) } : {}),
     }];
   }
   if (!environment || !/^(?:align|alignat|flalign|gather|eqnarray|multline)\*?$/.test(environment)) return [];
@@ -436,13 +527,11 @@ export function numberedMathRows({ latex, delimiter }) {
   const inputs = environment.startsWith('multline') ? [{start:0,end:body.length}] : alignmentRows(body);
   const rows = inputs.map(({start,end}, index) => {
     const row = {index, label:null};
-    for (const {text} of annotations(body.slice(start,end))) {
-      const tag = /^\\(tag\*?)\s*\{([^{}]*)\}$/.exec(text);
-      const label = /^\\label\s*\{([^{}]+)\}$/.exec(text)?.[1];
-      if (tag) {
-        row.tag = tag[2].trim();
-        if (tag[1] === 'tag*') row.tagStar = true;
-      } else if (label) row.label = label;
+    for (const {tag,tagStar,label} of annotations(body.slice(start,end))) {
+      if (tag !== undefined) {
+        row.tag = tag;
+        if (tagStar) row.tagStar = true;
+      } else if (label !== undefined) row.label = label;
       else row.unnumbered = true;
     }
     if (row.tag !== undefined) delete row.unnumbered;

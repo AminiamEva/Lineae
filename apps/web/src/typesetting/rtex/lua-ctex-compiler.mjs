@@ -1,4 +1,4 @@
-import {sourceStructure,staticCommands} from '../../../latex/source-structure.mjs';
+import {sourceStructure,staticCommands,skipTrivia,groupEnd} from '../../../latex/source-structure.mjs';
 
 // Only adapt the Lua compiler's copy. Equal-length ASCII replacements keep
 // both TeX byte offsets and editor positions valid in the original document.
@@ -6,6 +6,8 @@ export function luaCtexCompiler(snapshot) {
   const {source,files=[]}=snapshot;
   if(!source.includes('ctex')||!source.includes('xeCJK')&&!source.includes('breqn'))return null;
   const local=new Set(files.map(file=>file.path.toLowerCase()));
+  const directory=snapshot.mainFile?.slice(0,snapshot.mainFile.lastIndexOf('/')+1).toLowerCase()??'';
+  const isLocal=name=>local.has(name)||local.has(directory+name);
   function declarations(text){
     const edits=[];
     let ctex=false;
@@ -17,15 +19,22 @@ export function luaCtexCompiler(snapshot) {
       }
     }
     for(const token of staticCommands(preamble)){
+      let start=skipTrivia(text,token.end);
       if(token.value==='\\documentclass'){
-        const cls=/^\s*(?:\[[^\]]*\]\s*)?\{(ctex(?:art|rep|book|beamer))\}/.exec(text.slice(token.end));
-        ctex=Boolean(cls&&!local.has(cls[1]+'.cls'));
+        if(text[start]==='['){
+          const end=groupEnd(text,start);
+          if(end<0)break;
+          start=skipTrivia(text,end);
+        }
+        const cls=/^\{(ctex(?:art|rep|book|beamer))\}/.exec(text.slice(start));
+        ctex=Boolean(cls&&!isLocal(cls[1]+'.cls'));
       }
       if(!ctex||!['\\usepackage','\\RequirePackage'].includes(token.value))continue;
-      const match=/^[ \t]*\{(xeCJK|breqn)\}/.exec(text.slice(token.end));
-      if(!match||local.has(match[1].toLowerCase()+'.sty'))continue;
-      const end=token.end+match[0].length;
-      edits.push({start:token.index,end,name:match[1]});
+      const match=/^\{(xeCJK|breqn)\}/.exec(text.slice(start));
+      if(!match||isLocal(match[1].toLowerCase()+'.sty'))continue;
+      // Keep all comments and line endings between the command and its argument.
+      if(match[1]==='xeCJK')edits.push({start:token.index,end:token.end});
+      edits.push({start,end:start+match[0].length,name:match[1]});
     }
     return edits;
   }
@@ -33,12 +42,11 @@ export function luaCtexCompiler(snapshot) {
   if(!entries.length)return null;
   const bridge=entries.some(e=>e.name==='breqn');
   let n=0,alias;
-  do {alias='lb'+(n++).toString(36).padStart(3,'0');} while(local.has(alias+'.sty'));
+  do {alias='lb'+(n++).toString(36).padStart(3,'0');} while(isLocal(alias+'.sty'));
   function compileText(text){
     let result=text;
     for(const {start,end,name} of (text===source?entries:declarations(text)).slice().reverse()){
-      const original=text.slice(start,end);
-      const replacement=name==='xeCJK'?' '.repeat(original.length):original.replace('{breqn}','{'+alias+'}');
+      const replacement=name==='breqn'?'{'+alias+'}':' '.repeat(end-start);
       result=result.slice(0,start)+replacement+result.slice(end);
     }
     return result;

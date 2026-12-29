@@ -112,6 +112,8 @@ argument to longer text braces only the edited argument.
   spaces in prose, including text beside an inline formula. The clipboard
   does not normalize whitespace already present in imported TeX or code.
   See `tests/document-isolation.cjs`.
+  Merging formatting keeps explicit spaces. A paste into several selected
+  ranges keeps the same space and line-break rules in the replacement.
 - Serialization of a `typedSpace` text node replaces every space with
   `\space{}`; therefore N explicitly typed spaces serialize as
   `\space{}\space{}...` (N copies), matching the user-visible example.
@@ -935,6 +937,11 @@ Controls:
   A standalone declaration for a recognized BibTeX style stays in Source and
   adds no visual box. The following `\bibliography` remains a separate source
   block until the bibliography itself can be laid out.
+- In the citation panel, edit a key and a field together, then reopen the
+  document. The selected entry, its stored source and any synchronized
+  citations must agree. Cancelling a selection disarms insertion. A citation
+  with only a prenote preserves the empty postnote slot.
+  See `tests/citation-audit-browser.mjs` and `tests/citation-audit.test.mjs`.
 - In chaptered classes (report/book and equivalents) the standard
   `thebibliography` environment begins on a new sheet like `\chapter*`. Article
   classes keep it in flow. Its entries stay editable and source-backed.
@@ -1653,12 +1660,27 @@ active.
 - Complete delayed clipboard actions only if their original editing surface,
   document and selection still own the operation. A rejected cut leaves the
   source intact. Plain text pasted in a code block keeps literal newlines.
+  Keep math delimiters literal there too. Pasting an inline selection in
+  the middle of a paragraph leaves one paragraph. Fresh external text that
+  happens to match a previous copy cannot recover an old local slice.
+  Recheck the origin of a drag before deleting its source. Exercise ribbon,
+  keyboard and context menu operations in `tests/clipboard-integrity-browser.cjs`.
 - Wrapping multiple source selections preserves their directions and main
   range in one CodeMirror transaction. Preserve untouched line endings and
   keep CRLF and Unicode surrogate pairs intact at patch boundaries.
 - Project saves must not clear edits made while a write is outstanding.
   Recovery and include operations must check the owning path and revision
   before replacing content.
+  A queued save cannot overwrite a reloaded version. Reject lossy Unicode
+  conversion before writing any member of a linked save group. An ordinary
+  edit during a write remains dirty. See `tests/project-integrity-audit.test.mjs`.
+- Wait for the desktop confirmation before deleting files, restoring or
+  discarding drafts, removing a used command or applying a confirmed change
+  to a bibliography. A cancelled or stale confirmation leaves the affected
+  record intact. Reopening the same file after choosing Save must display
+  the revision just written. See `tests/project-confirmation-audit.browser.cjs`,
+  `tests/custom-command-confirmation.browser.cjs` and
+  `tests/standalone-integrity-audit.browser.cjs`.
 - In the TikZ editor, undo and redo restore component properties, groups and
   wire connections together. Export must reflect the restored drawing and
   must not recreate terminals belonging to removed components.
@@ -1707,14 +1729,52 @@ Run the focused sequence(s), then the existing suites (at minimum):
    centered text, table cells, shared `\par` blocks and inline math
    paragraphs. Keep each label visible and hittable at both test widths.
    Unbalanced commands and ambiguous source ranges stay protected.
+   Run `tests/audit-combinations.browser.cjs` for mid-document math entry,
+   prose insertion before a multipage longtable, and undo after image
+   deletion. Check the surrounding source along with the rendered result.
+   In `tests/render-composed-replay.browser.cjs`, import the combined
+   article, edit the reference paragraph, undo and redo. Verify the item,
+   formula and table references, both listing captions, the below-table
+   caption and the exact source including the protected style preview.
+   Keep body paragraph spacing out of the tabular cells. Check table
+   caption placement with a heading or display before the table as well
+   as in an ordinary paragraph flow. Check CJK spacing, selection, edits
+   and source offsets in `tests/cjk-source-space-geometry-browser.cjs`.
+   In `tests/inline-appearance-replay.browser.cjs`, verify nested color
+   and font resets against surrounding text. In
+   `tests/listing-visual-state.browser.cjs`, repeat code edits and check
+   keyword ranges and embedded math after undo and redo.
+   When changing page settings in Folio, map each end of the selection
+   through the preamble edits. Preserve selection direction and protect
+   ambiguous declarations. See `tests/folio-page-settings-browser.mjs`.
+   In `tests/typing-caret-replay.browser.cjs`, move right after deleting
+   a character in CJK text. Check both the browser and model caret after
+   spacing updates and verify the next insertion. Check replacements,
+   paragraph boundaries, dragging and zoom in
+   `tests/folio-interaction-boundaries-browser.mjs`.
+   In `tests/source-body-branch-browser.cjs`, fork history in each direction
+   between source and body. A fresh edit invalidates redo on the old branch.
+   Use `tests/source-join-replay.browser.cjs` for imported breaks and list
+   boundaries, including exact source restoration on undo. Check search
+   after deletion, mode changes, undo and direct typing in
+   `tests/find-switch-replay.browser.cjs` and
+   `tests/folio-find-interaction-browser.mjs`.
 2. Marks: every mark toggle + clear + format painter + font/size/color +
-   LaTeX style stack round-trip.
+   LaTeX style stack round-trip. Drag and extend a selection with Shift
+   before applying the format painter. Opening another document must
+   cancel pending painting. See `tests/selection-painter-replay.browser.cjs`.
 3. Paragraphs/lists: heading levels/numbering/short title/label, alignment,
    indent/noindent, line spacing/shading/border, bullet/ordered styles,
    description list, empty-item exit, leave-environment shortcuts.
 4. Lists/tables: insert table, hover row/col `+`, table select handle,
    add/delete/merge/split/header, booktabs/alignment/caption/label,
    tabularx/tblr/nicematrix/longtable local patches, Tab/Shift+Tab.
+   In `tests/table-selection-commands-browser.cjs`, reopen a document with
+   a similar table, click the same cell and check the next command. Cover
+   forward and backward cell selections, row and column spans, undo and
+   reload. Verify rule preservation and fixed widths in
+   `tests/table-authored-rules-browser.cjs` and
+   `tests/table-width-and-title-browser.cjs`.
 5. Images/wrapfigures: drag each of the 8 handles; vertical-only drag; clamp
    bounds; cancel; wrap drag syncs `width` and `wrapWidth`, reflows the wrapped
    band and patches both source widths locally; wrap side/anchor; source reload/

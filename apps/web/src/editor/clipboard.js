@@ -1,28 +1,55 @@
 import { EditorSelection } from '@codemirror/state';
-import {proseInput} from './prose-input.js';
-import { DOMSerializer } from '@tiptap/pm/model';
+import {plainPaste} from './prose-input.js';
+import {serialize} from './latex-codec.js';
+import {multipleContent, multipleRanges, replaceRanges} from './multi-selection.js';
+import { Slice } from '@tiptap/pm/model';
 import { enterEmptyOperatorBody } from './math-node.js';
 
-let internalClipboard = null;
+// A matching string is not proof of origin. Keep at most the most recent
+// local slice per view, and never deserialize raw commands from external HTML.
+const copies = new WeakMap();
+
+export function clipboardText({content}) {
+  return content.textBetween(0,content.size,'\n\n',node =>
+    node.type.spec.toText?.({node}) ?? serialize(node.toJSON()));
+}
 
 function selectedMath(field) {
   return field.selection.ranges.map(range => field.getValue(range)).join('');
 }
 
-function richSelection(editor) {
-  const { from, to } = editor.state.selection;
-  if (from === to) return null;
-  const text = editor.state.doc.textBetween(from,to,'\n',node => node.attrs?.latex ?? '');
-  const container = document.createElement('div');
-  container.append(DOMSerializer.fromSchema(editor.state.schema)
-    .serializeFragment(editor.state.selection.content().content));
-  return {
-    from,
-    to,
-    text,
-    html: container.innerHTML,
-    json: editor.state.selection.content().content.toJSON(),
-  };
+function richSelection(view) {
+  const {dom,text,slice}=view.serializeForClipboard(view.state.selection.content());
+  const token=crypto.randomUUID();
+  dom.firstElementChild?.setAttribute('data-lineae-copy',token);
+  return {text,html:dom.innerHTML,token,slice};
+}
+
+export function localSlice(view,html,text) {
+  const copy=copies.get(view);
+  return copy && html?.includes('data-lineae-copy="'+copy.token+'"') &&
+    (!text || text.replace(/\r\n/g,'\n')===copy.text.replace(/\r\n/g,'\n')) ? copy.slice : null;
+}
+
+// Raw nodes deliberately have no general HTML import rule. Preserve them on
+// native copy/cut without making arbitrary pasted markup executable TeX.
+export function copyProtected(view,event) {
+  const {selection,doc}=view.state;
+  if(selection.empty || !event.clipboardData || multipleRanges(view.state))return false;
+  let raw=false;
+  doc.nodesBetween(selection.from,selection.to,node=>{
+    if(node.type.name==='rawInline'||node.type.name==='raw')raw=true;
+    return !raw;
+  });
+  if(!raw)return false;
+  const info=richSelection(view);
+  event.preventDefault();
+  event.clipboardData.setData('text/plain',info.text);
+  event.clipboardData.setData('text/html',info.html);
+  copies.set(view,info);
+  if(event.type==='cut' && view.editable && !view.composing)
+    view.dispatch(view.state.tr.deleteSelection().scrollIntoView().setMeta('uiEvent','cut'));
+  return true;
 }
 
 async function writeText(text) {
@@ -42,6 +69,7 @@ async function writeRich(info) {
       // Some browsers expose ClipboardItem but reject non-text types.
     }
   }
+  if(!info.text)throw new Error('当前浏览器无法写入所选内容');
   await writeText(info.text);
 }
 
@@ -83,14 +111,18 @@ export function createClipboard(editor,{getField = () => null, getSource = () =>
       }
       return true;
     }
-    const info = richSelection(editor);
-    if (!info) return false;
-    const {doc: docBefore, selection: selectionBefore} = editor.state;
+    const {doc,selection} = editor.state;
+    const ranges=multipleRanges(editor.state);
+    if(!ranges && selection.empty)return false;
+    const info=ranges ? multipleContent(editor.view,ranges) : richSelection(editor.view);
     await writeRich(info);
-    internalClipboard = {...info,time:Date.now()};
+    if(info.slice)copies.set(editor.view,info);
     if (cut) {
-      if(generation!==getGeneration()||!canEdit()||editor.state.doc!==docBefore||!editor.state.selection.eq(selectionBefore))return false;
-      return editor.chain().focus().setMeta('uiEvent','cut').deleteRange({from:info.from,to:info.to}).run();
+      if(generation!==getGeneration()||!canEdit()||editor.state.doc!==doc||!editor.state.selection.eq(selection)||
+         multipleRanges(editor.state)!==ranges)return false;
+      if(ranges)replaceRanges(editor.view,ranges,'','cut');
+      else editor.view.dispatch(editor.state.tr.deleteSelection().setMeta('uiEvent','cut').scrollIntoView());
+      editor.view.focus();
     }
     return true;
   }
@@ -124,16 +156,7 @@ export function createClipboard(editor,{getField = () => null, getSource = () =>
 
   const pasteContent = content => editor.chain().focus().setMeta('uiEvent','paste').insertContent(content).run();
   function insertPlain(text) {
-    const lines = text.replace(/\r\n?/g,'\n').split('\n');
-    if(editor.state.selection.$from.parent.type.spec.code)
-      return pasteContent([{type:'text',text:lines.join('\n')}]);
-    const content = [];
-    lines.forEach((line,index) => {
-      if (index) content.push({type:'hardBreak'});
-      if (!line) return;
-      for(const part of proseInput(editor.schema,line))content.push(part.toJSON());
-    });
-    return content.length>0&&pasteContent(content);
+    return pasteContent(plainPaste(editor.schema,text,editor.state.selection.$from.parent).map(node=>node.toJSON()));
   }
 
   function mergeHtml(html) {
@@ -144,13 +167,12 @@ export function createClipboard(editor,{getField = () => null, getSource = () =>
   }
 
   function mergeJson(nodes) {
-    const keep = new Set(['bold','italic','underline','strike']);
+    const keep = new Set(['bold','italic','underline','strike','typedSpace']);
     const visit = node => {
       if (Array.isArray(node.marks)) node.marks = node.marks.filter(mark => keep.has(mark.type));
       node.content?.forEach(visit);
-      return node;
     };
-    return nodes.map(visit);
+    nodes.forEach(visit);
   }
 
   async function paste(mode = 'keep') {
@@ -187,25 +209,40 @@ export function createClipboard(editor,{getField = () => null, getSource = () =>
       return true;
     }
     const {doc,selection}=editor.state;
+    const ranges=multipleRanges(editor.state);
     const {html,text} = await read();
     if (editor.state.doc!==doc || !editor.state.selection.eq(selection) || generation!==getGeneration() || !canEdit()) return false;
+    if(multipleRanges(editor.state)!==ranges)return false;
+    if(ranges){
+      if(!text)return false;
+      replaceRanges(editor.view,ranges,text,'paste');
+      editor.view.focus();
+      return true;
+    }
     if (mode === 'text'||selection.$from.parent.type.spec.code) {
       if (!text) return false;
       return insertPlain(text);
     }
-    const internal = internalClipboard && (
-      (text && internalClipboard.text === text) ||
-      (!text && html && internalClipboard.html === html)
-    ) ? internalClipboard : null;
-    if (internal) {
-      const json = mode === 'merge' ? mergeJson(structuredClone(internal.json)) : internal.json;
-      return pasteContent(json);
-    }
-    if (mode === 'merge' && html) {
-      return pasteContent(mergeHtml(html));
+    const internal=localSlice(editor.view,html,text);
+    if(internal){
+      let slice=internal;
+      if(mode==='merge'){
+        const json=internal.toJSON();
+        mergeJson(json.content);
+        slice=Slice.fromJSON(editor.schema,json);
+      }
+      editor.view.dispatch(editor.state.tr.replaceSelection(slice).setMeta('uiEvent','paste').scrollIntoView());
+      editor.view.focus();
+      return true;
     }
     if (html) {
-      return pasteContent(html);
+      const formatted=mode==='merge'?mergeHtml(html):html;
+      if(!editor.view.pasteHTML)return pasteContent(formatted);
+      const data=new DataTransfer();
+      data.setData('text/html',html);
+      if(text)data.setData('text/plain',text);
+      editor.view.focus();
+      return editor.view.pasteHTML(formatted,new ClipboardEvent('paste',{clipboardData:data}));
     }
     if (!text) return false;
     return insertPlain(text);

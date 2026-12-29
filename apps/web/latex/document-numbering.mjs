@@ -53,12 +53,12 @@ function hasNumberedCaption(node) {
   }
   return true;
 }
-import {counterDeclarationAt,applyCounterDeclaration} from './counter-declarations.mjs';
+import {counterDeclarationAt,applyCounterDeclaration,stepCounter} from './counter-declarations.mjs';
 import {counterProfile,formatCounter} from './counter-profile.mjs';
 import {theoremNames,theoremHeading} from './theorem.mjs';
 import {headingOutline} from './heading-numbering.mjs';
 import {resolveChineseProfile} from './chinese-profile.mjs';
-import {pifontLabelCode} from './list-numbering.mjs';
+import {pifontLabelCode,orderedListSettings,parseEnumitemDeclarations} from './list-numbering.mjs';
 import {numberedMathRows,subequationsParts} from './math-environments.mjs';
 import {isAppendixEnvironmentNode} from './appendix-package.mjs';
 import {subfigureConfiguration,subfigureLabel,subfigureSubref} from './subfigure-model.mjs';
@@ -111,9 +111,11 @@ function itemCounterText(style,value){
 // shortcuts.sty's ref=\textup{\thedefinition.\alph*}. Resolve only the
 // counters and formatting commands the model already owns; unknown control
 // sequences stay opaque rather than being guessed.
-function listRefText(template,ordinal,counters,profile,appendix){
+function listRefText(template,ordinal,counters,profile,appendix,ancestors){
   if(template==null)return null;
-  let text=String(template);
+  let text=String(template).replace(/\\protect\\(alphalph|AlphAlph)\{\\arabic\*\}/g,
+    (_,name)=>name==='alphalph'?'\\alph*':'\\Alph*');
+  text=text.replace(/\\theenum(i{1,3}|iv)\b/g,(token,level)=>ancestors[['i','ii','iii','iv'].indexOf(level)]?.marker??token);
   text=text.replace(/\\the([A-Za-z]+)/g,(_,name)=>formatCounter(name,{...counters},profile,appendix));
   text=text.replace(/\\(arabic|alph|Alph|roman|Roman)\s*\*/g,
     (_,style)=>itemCounterText(style,ordinal));
@@ -122,7 +124,7 @@ function listRefText(template,ordinal,counters,profile,appendix){
   text=text.replace(/~|\$/g,' ');
   text=text.replace(/[{}]/g,'');
   text=text.replace(/\\([A-Za-z@]+)\s*/g,(match,name)=>name===' '?' ':'');
-  return text.replace(/\s+/g,' ').trim();
+  return text.replace(/\\([%&#_$])/g,'$1').replace(/\s+/g,' ').trim();
 }
 
 function listStartValue(node){
@@ -171,6 +173,7 @@ const cache=new WeakMap();
 export function documentNumbers(doc){
  if(cache.has(doc))return cache.get(doc);
  const preamble=doc.attrs?.layoutPreamble??'';
+ let listDeclarations;
  const profile=counterProfile(preamble),headings=new Map(headingOutline(doc).map(item=>[item.position,item]));
  profile.proofName=resolveChineseProfile({preamble}).names.proofname??null;
  const counters=Object.assign({chapter:0,section:0,subsection:0,subsubsection:0,equation:0,figure:0,table:0,
@@ -209,19 +212,20 @@ export function documentNumbers(doc){
   }
  };
  const record=details=>({number:null,page:null,title:'',kind:'label',type:'label',anchor:null,position:null,...details});
- let current=record({});
+ let current=record({}),lastTheorem=null;
+ const referenceScopes=[];
  // restatable pairs each replay macro with the number the definition stored;
  // mutedUntil disables \label inside thmtools' starred "not the one" block.
  const restatables=new Map();let mutedUntil=-1;
  const add=(key,details)=>{if(!key)return;const old=labels.find(item=>item.key===key);if(old){Object.assign(old,{ambiguous:true,number:null,page:null,position:null,anchor:null});return;}labels.push({key,...record(details)});};
- const packageValues=new Map(),totals=[],printEntries=new Map();
+ const footnotes=new Map(),packageValues=new Map(),totals=[],printEntries=new Map();
  let plainPrefix=true;
  const stepTheorem=(declaration,kind)=>{
   const counter=declaration?.counter??kind;
   // An alias counter steps the counter it aliases, as \newaliascnt defines.
   let target=counter,guard=0;
   while(profile.aliases?.[target]&&guard++<10)target=profile.aliases[target];
-  counters[target]=(counters[target]??0)+1;
+  stepCounter(profile,counters,target);
   return formatCounter(counter,counters,profile,appendix);
  };
  doc.descendants((node,position,parent)=>{
@@ -233,6 +237,21 @@ export function documentNumbers(doc){
   }else if(node.type.name!=='paragraph'&&(node.type.name!=='text'||node.marks?.length))plainPrefix=false;
   restoreScopes(parent);
   restoreListScopes(position);
+  while(referenceScopes.length&&position>=referenceScopes.at(-1).end)current=referenceScopes.pop().current;
+  if(LIST_CONTAINER_TYPES.has(node.type.name)||['theoremBlock','mathBlock'].includes(node.type.name)){
+   referenceScopes.push({current,end:position+node.nodeSize});
+  }
+  if(node.type.name==='footnote'){
+   const explicit=node.attrs.number;
+   if(explicit==null||explicit==='')stepCounter(profile,counters,'footnote');
+   const value=explicit==null||explicit===''?counters.footnote:Number(explicit);
+   if(Number.isInteger(value)){
+    const formatted=profile.formats.footnote===undefined?null:
+      formatCounter('footnote',{...counters,footnote:value},profile,appendix);
+    footnotes.set(position,{counterValue:value,formatted});
+   }
+   return false;
+  }
   if(node.type.name==='matterStart'){
    // memoir's matter commands counterwithin/counterwithout figure and table;
    // article option never adds the prefix and back matter zeroes both
@@ -249,16 +268,19 @@ export function documentNumbers(doc){
   }
   if(LIST_CONTAINER_TYPES.has(node.type.name)){
    const variant=node.attrs?.listVariant;
-   const ref=node.attrs?.enumitem?.ref??null;
+   const settings=node.type.name==='orderedList'&&!variant
+     ?orderedListSettings(node,1+listScopes.filter(scope=>scope.ordered).length,
+        listDeclarations??=parseEnumitemDeclarations(preamble)):null;
+   const ref=settings?.ref??node.attrs?.enumitem?.ref??null;
    const pifont=variant?.kind==='pifont'?variant:null;
    const exam=variant?.kind==='exam'?variant:null;
    const examChoicesVariant=variant?.kind==='exam-choices'?variant:null;
-   const ordered=node.type.name==='orderedList'&&(ref?.template!=null||Boolean(pifont?.auto)||Boolean(exam));
+   const ordered=node.type.name==='orderedList'&&(!variant||ref?.template!=null||Boolean(pifont?.auto)||Boolean(exam));
    // exam's \list ... \usecounter{...} resets its counter when the scope opens.
    if(exam&&EXAM_COUNTERS.includes(exam.counter))counters[exam.counter]=0;
    listScopes.push({node,ordered,template:ref?.template??null,exam,
      examChoices:examChoicesVariant,
-     ordinal:listStartValue(node)-1,pifont,
+     ordinal:(settings?.ordinal??listStartValue(node))-1,pifont,
      start:position+1,end:position+1+node.content.size});
   }else if((node.type.name==='listItem'||node.type.name==='descriptionItem')&&parent){
    const state=listScopes[listScopes.length-1];
@@ -291,8 +313,13 @@ export function documentNumbers(doc){
      const code=pifontLabelCode(state.pifont,state.ordinal);
      current=record({number:null,title:'',kind:'item',type:'item',position,
        symbol:code==null?null:{font:state.pifont.font,code}});
-    }else if(state.template!=null){
-     const number=listRefText(state.template,state.ordinal,counters,profile,appendix);
+    }else{
+     const ancestors=listScopes.filter(scope=>scope.ordered);
+     const depth=ancestors.length;
+     const prefix=ancestors.slice(0,-1).map((scope,i)=>i===1?'('+(scope.marker??'')+')':scope.marker).join('');
+     state.marker=state.template!=null?listRefText(state.template,state.ordinal,counters,profile,appendix,ancestors)
+       :itemCounterText(['arabic','alph','roman','Alph'][depth-1],state.ordinal);
+     const number=state.template!=null?state.marker:prefix+state.marker;
      current=record({number,title:'',kind:'item',type:'item',position,
        anchor:number?`item.${number}`:null});
     }
@@ -321,7 +348,17 @@ export function documentNumbers(doc){
    }
    if(kind==='float')packageValues.set(position,stepTheorem(null,name));
   }
-  if(node.type.name==='counterDirective'){const declaration=counterDeclarationAt(node.attrs.expanded??node.attrs.latex,0);if(declaration)applyCounterDeclaration(profile,counters,declaration);return false;}
+  if(node.type.name==='counterDirective'){
+   const declaration=counterDeclarationAt(node.attrs.expanded??node.attrs.latex,0);
+   if(declaration){
+    applyCounterDeclaration(profile,counters,declaration);
+    if(declaration.kind==='refstepcounter'){
+     const type=declaration.key,number=formatCounter(type,counters,profile,appendix);
+     current=record({number,type,anchor:number?type+'.'+number:null,position});
+    }
+   }
+   return false;
+  }
   if(node.type.name==='appendixStart'){appendix=true;delete profile.formats[primary];counters[primary]=0;counters.section=0;if(!profile.chapters)counters.subsection=0;return false;}
   if(isAppendixEnvironmentNode(node)){
    scopes.push({node,savedPrimary:counters[primary],savedFormat:profile.formats[primary],
@@ -337,13 +374,15 @@ export function documentNumbers(doc){
   if(heading){
    // qhas.sty resets both question counters at every subsection.
    if(heading.command==='subsection'){counters.GlobalQCounter=0;counters.QCounter=0;}
-   if(heading.number){
-    const changed=new Set([heading.command,...({chapter:['section','subsection','subsubsection'],section:['subsection','subsubsection'],subsection:['subsubsection']}[heading.command]??[])]);
+   if(heading.stepped){
+    stepCounter(profile,counters,heading.command);
     Object.assign(counters,heading.counters);
-    for(const [name,parent] of Object.entries(profile.resets))if(changed.has(parent))counters[name]=0;
    }
-    current=record({number:heading.number||null,title:heading.text,kind:'heading',type:heading.command,anchor:heading.number?`${heading.command}.${heading.number}`:null,position});add(node.attrs.label,current);
-   }
+   const target=record({number:heading.stepped?heading.number:current.number,title:heading.text,
+     kind:'heading',type:heading.command,anchor:heading.number?`${heading.command}.${heading.number}`:null,position});
+   if(heading.stepped)current=target;
+   add(node.attrs.label,target);
+  }
    if(node.type.name==='theoremBlock'){
     const kind=String(node.attrs.kind??''),declaration=profile.theorems?.get(kind),note=node.attrs.title??'';
     const restatable=node.attrs.restatable?String(node.attrs.restatable):null;
@@ -370,6 +409,11 @@ export function documentNumbers(doc){
        name:/^[^{}\\$%&#_\r\n]*$/.test(title)?title:null,
        counter:declaration?.counter??kind,swap:display.swap,
        anchor:number?`${kind}.${number}`:null,position});
+     lastTheorem=current;
+    }else if(declaration?.numbered===false&&current.position==null&&lastTheorem){
+     // Preserve the editor's previous-theorem fallback in a starred theorem
+     // when there is no enclosing target. It ends with this environment.
+     current=lastTheorem;
     }
     objects.set(position,{kind:'theorem',heading:display.heading,head:display.head,
       numberOnly:!!number&&!note&&declaration?.title?.trim()===''&&!!display.heading,
@@ -399,7 +443,7 @@ export function documentNumbers(doc){
    }
    if(node.type.name==='mathBlock'){
     const group=subequationsParts(node.attrs.latex);
-    const nextEquation=()=>formatCounter('equation',{...counters,equation:++counters.equation},profile,appendix);
+    const nextEquation=()=>{stepCounter(profile,counters,'equation');return formatCounter('equation',counters,profile,appendix);};
     const parentNumber=group?nextEquation():null;
     let childNumber=0;
     const equationRecord=number=>record({number,title:node.attrs.latex,kind:'equation',type:'equation',
@@ -430,9 +474,9 @@ export function documentNumbers(doc){
     const declaration=floatTypes[kind];
     const counter=declaration?.opaque?kind:declaration?.counter??kind;
     const longtable=node.attrs?.longtable?.environment==='longtable';
-    if(longtable)counters[counter]=(counters[counter]??0)+1;
+    if(longtable)stepCounter(profile,counters,counter);
     if(numbered){
-     if(!continued&&!longtable)counters[counter]=(counters[counter]??0)+1;
+     if(!continued&&!longtable)stepCounter(profile,counters,counter);
      number=formatCounter(counter,{...counters},profile,appendix);
     }
     const algorithmAnchorKind=algorithm&&node.attrs?.floatProvider==='algorithm2e'?'algocf':kind;
@@ -461,7 +505,7 @@ export function documentNumbers(doc){
          child.attrs?.captionNumbered!==false;
        let childNumber=null;
        if(childNumbered){
-        if(!continued)counters[kind]=(counters[kind]??0)+1;
+        if(!continued)stepCounter(profile,counters,kind);
         childNumber=child.attrs?.captionStarred?null:formatCounter(kind,{...counters},profile,appendix);
        }
        const childObject=record({number:childNumber,title:child.attrs?.caption??'',kind,type:kind,
@@ -568,7 +612,7 @@ export function documentNumbers(doc){
    }
  });
  for(const {name,position} of totals)if(Number.isInteger(counters[name]))packageValues.set(position,String(counters[name]));
- const result={profile,headings,objects,labels,examPoints,examChoices,packageValues,printEntries};cache.set(doc,result);return result;
+ const result={profile,headings,objects,labels,footnotes,examPoints,examChoices,packageValues,printEntries};cache.set(doc,result);return result;
 }
 
 // Page numbering for book/report: frontmatter roman, mainmatter arabic restart.
@@ -584,10 +628,14 @@ export function toRoman(n) {
 // text  = rendered \\thepage (roman in frontmatter, restarted arabic in mainmatter).
 // pageOffset accounts for the standard titlepage resetting the page counter:
 // the unnumbered title page and the first body page both display page 1.
-export function displayPageNumber(index, { frontmatter = false, mainStart = null, pageOffset = 0, pageReset = 0 } = {}) {
+export function displayPageNumber(index, { frontmatter = false, frontStart = 0, mainStart = null, pageOffset = 0, pageReset = 0 } = {}) {
   const inMain = frontmatter && mainStart !== null && index >= mainStart;
-  const reset = pageReset > 0 && index >= pageReset ? pageReset
-    : pageOffset > 0 && index >= pageOffset ? 1 : 0;
-  const value = inMain ? index - mainStart + 1 : index + 1 - reset;
-  return { text: frontmatter && !inMain ? toRoman(value) : String(value), value, odd: value % 2 === 1 };
+  let reset=pageOffset>0&&index>=pageOffset?1:0;
+  if(pageReset){
+    for(const at of String(pageReset).split(','))
+      if(Number(at)<=index)reset=Math.max(reset,Number(at));
+  }
+  const inFront=frontmatter && index>=frontStart && !inMain;
+  const value=index+1-Math.max(reset,inMain?mainStart:inFront?frontStart:0);
+  return { text: inFront ? toRoman(value) : String(value), value, odd: value % 2 === 1 };
 }

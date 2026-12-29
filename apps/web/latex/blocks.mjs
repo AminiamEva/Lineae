@@ -15,11 +15,11 @@ import {
   listStyleForLabel, listLabel, bulletLabel, bulletMarker, parseEnumitemOptions,
   enumitemModel, parseEnumitemDeclarations, enumitemHierarchy, enumitemShortLabel,
   parseEnumerateTemplate, listConfiguration, mathBulletMarker, pifontSymbolCode,
-  parseListLengthDeclarations,
+  parseListCounter, parseListLengthDeclarations,
 } from './list-numbering.mjs';
 import {groupEnd,skipTrivia,sourceStructure,staticCommands,algorithmEnd,BLOCK_3E_BLOCK_ENVIRONMENTS,BLOCK_3E_ENVIRONMENT_INFO,BLOCK_3E_UNRESOLVED_ENVIRONMENTS,literalEnvironmentOpening,literalEnvironmentClose} from './source-structure.mjs';
 import {mathSpan} from './math-delimiters.mjs';
-import {parseDocument} from './document.mjs';
+import {isMagazineFragment,parseDocument} from './document.mjs';
 import {headingAt} from './headings.mjs';
 import {parseTableFloat,floatTypeConfiguration} from './table-floats.mjs';
 import {captionCommandAt,labelCommandAt} from './caption-model.mjs';
@@ -52,6 +52,17 @@ export const paragraphIndentPrefix = /^\\(noindent|indent)(?![A-Za-z])[ \t]*(?:(
 
 let namedSizes = namedFontSizes('');
 export function setNamedFontSizes(sizes) { namedSizes = sizes; }
+
+// A preset rewrites the preamble on save. Use it only when all the
+// authored vertical boundaries match, including interior and double rules.
+function importedBorderMode({rows,trailing,partialRules,columnLayout}){
+  if(partialRules||!rows[0].rules.includes('\\hline')||!trailing.includes('\\hline'))return null;
+  if(trailing.length>1||rows.some(row=>row.rules.length>1))return null;
+  const edges=columnLayout.boundaries;
+  if(rows.every(row=>row.rules.includes('\\hline')))
+    return edges.every(edge=>edge.rules===1)?'grid':'horizontal';
+  return edges.every((edge,i)=>edge.rules===(i===0||i===edges.length-1?1:0))?'outer':'ends';
+}
 
 function importedTableCells(row,specs,layout) {
   return row.cells.map((cell,index) => {
@@ -1581,8 +1592,8 @@ function splitListOptions(raw, environment = 'enumerate', config = {}) {
       const marker = bulletMarker(option.value);
       if (marker != null) { result.label = option.value; result.marker = marker; continue; }
     } else if (option.key === 'start' && environment === 'enumerate' &&
-        /^[+-]?\d+$/.test(option.value ?? '')) {
-      result.start = Number(option.value);
+        parseListCounter(option.value).kind === 'literal') {
+      result.start = parseListCounter(option.value).value;
       continue;
     } else if (option.value === null && environment === 'enumerate' &&
         config.shortlabels && !BARE_ENUMITEM_KEYS.has(option.key)) {
@@ -3341,11 +3352,7 @@ export function importBlock(block, options={}) {
       if (tabular.rows.some(row => row.cells.some(cell => !tableCellContent(cell,options)))) return rawNode(block);
       const booktabs = tabular.rows.some(row => row.rules.some(rule => /toprule|midrule|bottomrule/.test(rule))) ||
         tabular.trailing.some(rule => /toprule|midrule|bottomrule/.test(rule));
-      const ends = tabular.rows[0].rules.includes('\\hline') && tabular.trailing.includes('\\hline');
-      const all = ends && tabular.rows.every(row=>row.rules.includes('\\hline'));
-      const vertical = tabular.columns.startsWith('|') && tabular.columns.endsWith('|');
-      const borderMode = tabular.partialRules ? null : all && vertical ? 'grid' : all ? 'horizontal'
-        : ends && vertical ? 'outer' : ends ? 'ends' : null;
+      const borderMode = importedBorderMode(tabular);
       return {
         type: 'table',
         attrs: {
@@ -3422,11 +3429,7 @@ export function importBlock(block, options={}) {
     if (table.rows.some(row => row.cells.some(cell => !tableCellContent(cell,options)))) return rawNode(block);
     const booktabs = table.rows.some(row => row.rules.some(rule => /toprule|midrule|bottomrule/.test(rule))) ||
       table.trailing.some(rule => /toprule|midrule|bottomrule/.test(rule));
-    const ends = table.rows[0].rules.includes('\\hline') && table.trailing.includes('\\hline');
-    const all = ends && table.rows.every(row=>row.rules.includes('\\hline'));
-    const vertical = table.columns.startsWith('|') && table.columns.endsWith('|');
-    const borderMode = table.partialRules ? null : all && vertical ? 'grid' : all ? 'horizontal'
-      : ends && vertical ? 'outer' : ends ? 'ends' : null;
+    const borderMode = importedBorderMode(table);
     return {
       type: 'table',
       attrs: { atomicTabular:true, columns: table.columns, booktabs, borderMode,
@@ -3831,7 +3834,9 @@ function segmentNodes(block,options,recordRange) {
     else if(structural)append(importBlock(value,options));
     else if(layout)append({type:'layoutCommand',attrs:{command:layout[0]}});
     else append(heading(title.name,title.star,title.short,title.title,title.label,title.labelSource,title.trivia) ?? rawNode(block.slice(token.index,title.end)),null,token.index);
-    cursor = end;
+    // A trailing comment after a heading belongs to the source, not to
+    // an extra page block (e.g. after the adjoining label was removed).
+    cursor = title && skipTrivia(block,end)===block.length ? block.length : end;
     // The line ending after a structural command belongs to the separator the
     // canonical serializer re-creates; leaving it on the remainder would
     // double it (and drift one byte) on full regeneration.
@@ -3843,6 +3848,7 @@ function segmentNodes(block,options,recordRange) {
 }
 
 export function importBlocks(block, options={}, recordRange) {
+  if (isMagazineFragment(block)) return [rawNode(block)];
   if((options.environmentDepth??0)>32)return [rawNode(block)];
   if(/^\s*\\newgeometry\b/.test(block)&&isUnicodeLatex(options.engine)){
     const scope=literalGeometryScope(block,options.environmentDefinitions);

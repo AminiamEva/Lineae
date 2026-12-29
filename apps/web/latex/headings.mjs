@@ -29,6 +29,17 @@ function skipTrivia(source,index) {
   trivia.lastIndex=index;trivia.exec(source);return trivia.lastIndex;
 }
 
+// A short title is written inside a TeX optional argument. Keep explicit
+// math and escapes; quote text specials and protect brackets with a group.
+export function shortTitleInput(text){
+  let math=false;
+  const value=text.replace(/\\[\s\S]|[$%#&_]/g,token=>{
+    if(token==='$'||token==='\\('||token==='\\)')math=!math;
+    return !math&&/^[%#&_]$/.test(token)?'\\'+token:token;
+  });
+  return /[\[\]]/.test(value)&&argument(value,0)?.end!==value.length ? '{'+value+'}' : value;
+}
+
 // memoir defines \book on top of \chapter (memoir.cls:2795); no other class in
 // the profile has it, so the caller must name the class.
 export function headingAt(source,index=0,base=null,documentClass=null) {
