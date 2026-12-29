@@ -73,3 +73,19 @@ test('verified inline formatting survives splits; unrecognised stacks, atoms and
     assert.equal(n.undo.length,0);
   }
 });
+
+test('joining the last two cell lines cannot extend a rule name or expose a row height',()=>{
+  for(const [before,left,right,expected] of [
+    ['\\hline','X','Y',' XY'],['\\hline','','Y',' Y'],['A&B\\\\','[X]','Y','\\lbrack{}X]Y'],
+  ]){
+    const stack='\\shortstack{\\strut{}'+left+'\\\\\\strut{}'+right+'}';
+    const source='\\begin{tabular}{lc}'+before+stack+'&B\\end{tabular}';
+    const m=new Manuscript(source,{xe:true});
+    m.selection=caret(m.doc.blocks[0].rows.at(-1)[0].runs.find(r=>r.text==='\n').to);
+    apply(m,remove(m,layout(m),true));
+    assert.equal(m.source,source.replace(stack,expected));
+    assert.equal(m.selection.head,m.source.indexOf('Y'));
+    m.history();assert.equal(m.source,source);
+    m.history(true);assert.equal(m.source,source.replace(stack,expected));
+  }
+});

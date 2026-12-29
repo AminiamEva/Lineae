@@ -33,9 +33,9 @@ test('metadata and short titles preserve heading trivia, body selection and adja
 });
 
 test('an equation label stays outside subsequent MathLive body replacements and undo',()=>{
-  for(const body of ['x','\\label{old}x','x\\label{old}']){
+  for(const xe of [false,true])for(const body of ['x','\\label{old}x','x\\label{old}']){
     const source='Intro\r\n\\begin{equation}'+body+'\\end{equation}\r\nAfter';
-    const m=new Manuscript(source);
+    const m=new Manuscript(source,{xe});
     m.selection=caret(source.indexOf('x'));
     apply(m,fieldDraft(m,'equationLabel').apply('eq:new'));
     const node=m.doc.blocks[1];
@@ -81,7 +81,7 @@ test('description terms and custom markers stay protected while bodies remain ed
 });
 
 test('an eqref alias cannot grant an AMS environment and chapters need a link provider',()=>{
-  const open=p=>new Manuscript('Body',undefined,projectProfile(p+'\\begin{document}\\input{b}\\end{document}'));
+  const open=p=>new Manuscript('Body',{inherited:projectProfile(p+'\\begin{document}\\input{b}\\end{document}')});
   const m=open('\\let\\eqref\\ref');
   assert.equal(missingProjectPackage(m,['amsmath']),undefined);
   assert.equal(missingProjectPackage(m,['mathEnvironment']),'amsmath');

@@ -53,7 +53,8 @@ export function installContext({stack,paper,pages,pick,select,read,action,t,copy
     const left=r.x+s*Math.min(...areas.map(a=>a.x)),top=r.y+s*Math.min(...areas.map(a=>a.y));
     pin(whole,left-12,top-12,t('Select table','选中表格'));
     pin(row,left-12,r.y+s*(area.y+area.height),t('Insert row below','下方插入行'));
-    col.hidden=block.hasCline;
+    row.hidden=!!block.fixedGrid;
+    col.hidden=block.fixedGrid||block.hasCline;
     pin(col,r.x+s*(area.x+area.width),top-12,t('Insert column right','右侧插入列'));
     handles.hidden=false;
   });
@@ -154,20 +155,30 @@ export function installContext({stack,paper,pages,pick,select,read,action,t,copy
           const cells=block.rows.find(row=>row.includes(part));
           const spec=block.columnRanges?.[cells?.indexOf(part)];
           const current=spec&&m.source.slice(spec.from,spec.to);
-          if(['l','c','r'].includes(current)){
-            const group=document.createElement('div');
-            group.setAttribute('role','group');
-            group.setAttribute('aria-label',t('Column alignment','列对齐'));
-            menu.append(group);
-            for(const [key,en,zh] of [['leftCell','Left','左对齐'],['centerCell','Center','居中'],['rightCell','Right','右对齐']])
-              item(key,en,zh,undefined,key[0]===current,group);
+          const groupSelect=document.createElement('div');
+          groupSelect.setAttribute('role','group');
+          groupSelect.setAttribute('aria-label',t('Select','选择'));
+          menu.append(groupSelect);
+          const mapped=new Set(state.layout.lines.map(l=>l.part));
+          item('selectRow','Select row','选中行',()=>select({anchor:cells[0].bodyFrom,head:cells.at(-1).bodyTo}),
+            block.fixedGrid||!cells?.every(c=>mapped.has(c)),groupSelect);
+          item('selectTable','Select table','选中表格',()=>select({anchor:block.from,head:block.to}),false,groupSelect);
+          if(!block.fixedGrid&&cells){
+            if(['l','c','r'].includes(current)){
+              const group=document.createElement('div');
+              group.setAttribute('role','group');
+              group.setAttribute('aria-label',t('Column alignment','列对齐'));
+              menu.append(group);
+              for(const [key,en,zh] of [['leftCell','Left','左对齐'],['centerCell','Center','居中'],['rightCell','Right','右对齐']])
+                item(key,en,zh,undefined,key[0]===current,group);
+            }
+            item('rowAbove','Insert row above','上方插入行');item('row','Insert row below','下方插入行');
+            item('columnLeft','Insert column left','左侧插入列',undefined,block.hasCline);
+            item('column','Insert column right','右侧插入列',undefined,block.hasCline);
+            item('hline','Toggle rule below','切换下边线');
+            item('removeRow','Delete row','删除行',undefined,block.rows.length<2);
+            item('removeColumn','Delete column','删除列',undefined,block.hasCline||block.rows[0].length<2);
           }
-          item('rowAbove','Insert row above','上方插入行');item('row','Insert row below','下方插入行');
-          item('columnLeft','Insert column left','左侧插入列',undefined,block.hasCline);
-          item('column','Insert column right','右侧插入列',undefined,block.hasCline);
-          item('hline','Toggle rule below','切换下边线');
-          item('removeRow','Delete row','删除行',undefined,block.rows.length<2);
-          item('removeColumn','Delete column','删除列',undefined,block.hasCline||block.rows[0].length<2);
           item('deleteTable','Delete table','删除表格');
         }else{
           item('link','Link…','链接…');

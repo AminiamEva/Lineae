@@ -9,13 +9,13 @@ const style=/^\\(textbf|textit|emph|underline|sout|textsc|textsf|texttt|textrm|t
 const font=/^\\(?:boldsymbol|mathbb|mathcal|mathrm|mathsf|mathtt|mathit|mathbf|mathfrak|mathscr|cancel)\{#1\}$/;
 const fences=/^\\left\s*(?:\\(?:lVert|lvert|langle|Vert|vert|[|{])|[|[(])\s*#1\s*\\right\s*(?:\\(?:rVert|rvert|rangle|Vert|vert|[|}])|[|\])])$/;
 const constant=/^\\(?:mathbb|mathcal|mathrm|mathsf|mathtt|mathit|mathbf|mathfrak|mathscr)\{[A-Za-z0-9]+\}$/;
-let previous,profile;
-export function declarations(preamble){
-  if(previous===preamble)return profile;
+let previous,profile,precision;
+export function declarations(preamble,xe=false){
+  if(previous===preamble)return xe?precision:profile;
   const styles=new Map(),macros=Object.create(null);
   let parsed;
   try{parsed=parseEnvironmentDefinitions(preamble);}
-  catch{return {styles,macros};} // incomplete declarations during source input
+  catch{return {styles,macros,xe};} // incomplete declarations during source input
   const {commandDeclarations,packages,commands}=parsed;
   const text=textProfile(parsed,preamble);
   const safe=def=>![...def.matchAll(/\\([A-Za-z]+)/g)].some(m=>commands.has(m[1]));
@@ -49,5 +49,7 @@ export function declarations(preamble){
   const captured=new Set();
   for(const [name,def] of parsed.definitions)if(def.spec?.includes('b'))captured.add(name);
   for(const [,name] of preamble.matchAll(/\\(?:New|Renew)Environ\s*\{([^{}]+)\}/g))captured.add(name);
-  return profile={...text,styles,captured,macros:same?profile.macros:macros};
+  profile={...text,styles,captured,macros:same?profile.macros:macros};
+  precision={...profile,xe:true,parsed};
+  return xe?precision:profile;
 }

@@ -55,7 +55,7 @@ export function nativeHostInvoke(host,push){
   return invoke;
 }
 
-function sameAssets(a,b){
+export function sameAssets(a,b){
   return a.size===b.size&&[...a].every(([path,file])=>b.get(path)===file);
 }
 
@@ -73,12 +73,14 @@ function displayPages(deltas,event){
   return deltas.apply({versions,pages_total:0,pages_changed:[]},-1);
 }
 
-function pdfBytes(data){
+export function pdfBytes(data){
   const pdf=new Uint8Array(data);
   if(String.fromCharCode(...pdf.subarray(0,5))!=='%PDF-')throw problem('pdf','Invalid native PDF response.');
   return pdf;
 }
 
+// The host takes byte arrays and project-relative paths only. Snapshot the
+// map at edit time, but do not read/copy image bytes on source-only edits.
 const sourceLimit=2*1024*1024;
 function sourceBytes(source){
   if(source.length>sourceLimit)throw problem('invalid_source','TeX source exceeds 2 MiB.');
@@ -89,8 +91,8 @@ function sourceBytes(source){
 
 // A chapter update needs a complete snapshot on the desktop wire. Reuse
 // the immutable dependency bytes and replace only the active TeX buffer.
-async function projectFiles(job,previous,attachedSnapshot){
-  const {source,mainFile,assets,path}=job;
+export async function projectFiles(job,previous,attachedSnapshot){
+  const {source,mainFile,assets,path=mainFile}=job;
   if(!/\.tex$/i.test(mainFile)||projectPath(mainFile)!==mainFile)throw problem('project_main','Invalid main TeX path.');
   if(attachedSnapshot){
     const snapshot=await attachedSnapshot(source,assets);

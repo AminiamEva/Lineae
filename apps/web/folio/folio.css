@@ -48,6 +48,11 @@ main{min-height:0;display:flex}
    A one-pixel sink must scroll horizontally only. */
 #input{white-space:pre;overflow-wrap:normal;word-break:normal;font:14px/1 "FandolSong","KaTeX_Main",serif;background:transparent;opacity:0;outline:0;overflow:hidden}
 #cursor{background:#232724;width:1.5px;animation:blink 1s steps(2,jump-none) infinite}
+.folio-input-context{position:absolute;z-index:2;user-select:text;white-space:pre;overflow:hidden;font:14px/1.15 "Lineae Roman 10","FandolSong","SimSun","Songti SC","Noto Serif CJK SC",serif;color:#000;background:#fff}
+.folio-input-context .entry-baseline{display:inline-block;height:0;width:0;vertical-align:baseline}
+.folio-input-context .entry-preedit{text-decoration:underline;text-underline-offset:.1em}
+.folio-input-context .entry-selected{background:Highlight;color:HighlightText}
+#cursor{z-index:3}
 @keyframes blink{0%,50%{opacity:1}100%{opacity:0}}
 @media(prefers-reduced-motion:reduce){#cursor{animation:none}}
 #grip,#handle,#drop{display:none;position:absolute}

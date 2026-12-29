@@ -13,7 +13,7 @@ const math=p=>p.runs.find(r=>r.type==='math');
 
 test('a chapter uses only the entry preamble and keeps chapter-local source offsets',()=>{
   const profile=projectProfile(main);
-  const doc=parse(child,profile),p=doc.blocks[1];
+  const doc=parse(child,{inherited:profile}),p=doc.blocks[1];
   assert.equal(doc.from,0);
   assert.equal(doc.to,child.length);
   assert.equal(view(p),'Before Alpha Beta [math] after.');
@@ -24,23 +24,23 @@ test('a chapter uses only the entry preamble and keeps chapter-local source offs
     assert.deepEqual(run.marks,[mark]);
   }
   assert.equal(math(p).macros.RR.def,'\\mathbb{R}');
-  assert.equal(view(parse('A \\local{Hidden} B',profile).blocks[0]),'A [raw] B');
+  assert.equal(view(parse('A \\local{Hidden} B',{inherited:profile}).blocks[0]),'A [raw] B');
   assert.equal(projectProfile('% \\begin{document}\n\\input{one}'),undefined);
   assert.equal(view(parse(child).blocks[1]),'Before [raw] [raw] [math] after.');
 });
 
 test('incremental shift, full reparse, formula edits and history retain the same parent dictionary',()=>{
   const profile=projectProfile(main);
-  const m=new Manuscript(child,undefined,profile);
+  const m=new Manuscript(child,{inherited:profile});
   const verify=()=>{
     assert.equal(m.doc.inherited,profile);
     assert.equal(math(m.doc.blocks[1]).macros,profile.macros);
-    assert.deepEqual(m.doc,parse(m.source,profile));
+    assert.deepEqual(m.doc,parse(m.source,{inherited:profile}));
   };
   verify();
   m.apply([{from:1,insert:'𠮷'}]);verify();
   const shifted=m.source;
-  const draft=new Manuscript(m.source,m.doc);
+  const draft=new Manuscript(m.source,m);
   const at=m.source.indexOf('Beta')+2;
   m.selection={anchor:at,head:at};
   const op=textChange(m,null,'中文');
@@ -58,8 +58,8 @@ test('incremental shift, full reparse, formula edits and history retain the same
 });
 
 test('different projects can edit identical chapters without sharing marks or formula bindings',()=>{
-  const a=new Manuscript(child,undefined,projectProfile(main));
-  const b=new Manuscript(child,undefined,projectProfile(main.replace('textit','textbf').replace('mathbb','mathrm')));
+  const a=new Manuscript(child,{inherited:projectProfile(main)});
+  const b=new Manuscript(child,{inherited:projectProfile(main.replace('textit','textbf').replace('mathbb','mathrm'))});
   for(const [m,mark,def] of [[a,'italic','\\mathbb{R}'],[b,'bold','\\mathrm{R}'],[a,'italic','\\mathbb{R}']]){
     m.apply([{from:m.source.indexOf('Alpha'),insert:'Q'}]);
     const p=m.doc.blocks[1];
@@ -70,7 +70,7 @@ test('different projects can edit identical chapters without sharing marks or fo
 
 test('standalone files resolve their own declarations, including when undo restores a fragment',()=>{
   const entry=projectProfile(main);
-  const m=new Manuscript(child,undefined,entry);
+  const m=new Manuscript(child,{inherited:entry});
   const standalone=main.replace('textit','textsf').replace('mathbb','mathrm').replace('\\input{chapters/one}',child);
   m.apply([{from:0,to:child.length,insert:standalone}]);
   assert.deepEqual(m.doc.blocks,parse(standalone).blocks);
@@ -82,8 +82,8 @@ test('standalone files resolve their own declarations, including when undo resto
 test('moving a standalone package label preserves its type, display macros and byte spelling',()=>{
   const profile=projectProfile(main);
   const source='\\uline{Solo}\r\n\r\n\\begin{equation}\\RR\\end{equation}';
-  const m=new Manuscript(source,undefined,profile);
-  const edits=moveBlock(source,m.doc.blocks,0,1,profile);
+  const m=new Manuscript(source,{inherited:profile});
+  const edits=moveBlock(source,m.doc.blocks,0,1,{inherited:profile});
   assert.ok(edits);m.apply(edits);
   assert.equal(m.source,'\\begin{equation}\\RR\\end{equation}\r\n\r\n\\uline{Solo}');
   assert.equal(m.doc.blocks[0].macros,profile.macros);
@@ -94,7 +94,7 @@ test('moving a standalone package label preserves its type, display macros and b
 test('consecutive environment options and a styled title stay outside chapter edits',()=>{
   const entry=main.replace('\\begin{document}\r\n\\newcommand',
     '\\newcommand{\\marked}[1]{\\uline{#1}}\r\n\\NewDocumentEnvironment{callout}{o o m}{#3}{}\r\n\\begin{document}\r\n\\newcommand');
-  const open=source=>new Manuscript(source,undefined,projectProfile(entry));
+  const open=source=>new Manuscript(source,{inherited:projectProfile(entry)});
   for(const args of ['[one] [two]','[one][two]','[one][{two}]','[{one}][two]']){
     const source='\\begin{callout}'+args+'{\\bfseries Title}First \\marked{\\term{Body}} last.\\end{callout}\r\n';
     const m=open(source);

@@ -1,4 +1,4 @@
-import {bounds,caret,inside} from './model.mjs';
+import {bounds,caret,inside,literalBracket} from './model.mjs';
 import {labelDefinition,labelFormats,stems} from './list-formats.mjs';
 import {toRoman} from '../latex/document-numbering.mjs';
 import {asParagraphs,selectedBlocks} from './prose.mjs';
@@ -66,7 +66,7 @@ export function autoList(m){
   const label=format?'\\renewcommand{\\labelenumi}{'+format+'}'+nl:'';
   const counter=start>1?'\\setcounter{enumi}{'+(start-1)+'}'+nl:'';
   const prefix='\\begin{'+name+'}'+nl+label+counter+'\\item ';
-  const text=m.source.slice(head,block.bodyTo);
+  const text=m.source.slice(head,block.bodyTo).replace(/^(\s*)\[/,'$1'+literalBracket);
   return {edits:[{from:block.from,to:block.to,insert:prefix+text+nl+'\\end{'+name+'}'}],
     next:caret(block.from+prefix.length)};
 }

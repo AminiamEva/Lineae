@@ -105,10 +105,10 @@ function referenceBoxes(source,block,rows){
       continue;
     }
     const ref=referenceAt(source,r);
-    if(!ref||!['ref','eqref','pageref'].includes(ref.name))return;
-    const pattern=ref.name==='eqref'?/^\(\d+(?:\.\d+)*\)/:/^\d+(?:\.\d+)*/;
+    if(!ref||!['ref','eqref','pageref'].includes(ref.command))return;
+    const pattern=ref.command==='eqref'?/^\(\d+(?:\.\d+)*\)/:/^\d+(?:\.\d+)*/;
     const text=pattern.exec(printed.slice(at))?.[0];
-    if(!text||ref.name!=='eqref'&&/\d/.test(printed[at-1]??''))return;
+    if(!text||ref.command!=='eqref'&&/\d/.test(printed[at-1]??''))return;
     boxes.set(r,text);
     at+=text.length;
   }

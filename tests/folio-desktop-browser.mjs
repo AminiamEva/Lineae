@@ -120,9 +120,11 @@ try{
       }
       // Decline the ordinary Lua session requested on leaving Folio.
       if(cmd==='native_tex_open'&&args.xeLayout===undefined){
+        if(!window.declineLua)return Promise.resolve({sessionId:'regular',sourceRevision:1});
         window.luaRequested=true;
         return Promise.resolve(null);
       }
+      if(args?.sessionId==='regular')return Promise.resolve(cmd==='native_tex_poll'?[]:undefined);
       return window.nativeInvoke(cmd,args).then(result=>result?.base64?Uint8Array.fromBase64(result.base64):result);
     }}};
     window.lineaeDesktop={
@@ -158,6 +160,8 @@ try{
   }
   await page.setViewportSize({width:1350,height:870});
   assert.equal(await toggle.textContent(),'XeLaTeX');
+  await toggle.click();
+  await page.locator('#native-tex-toggle[data-engine=lua]').waitFor();
   await button.click();
   const surface=page.frameLocator('#folio-workspace');
   const input=surface.locator('#input');
@@ -298,7 +302,7 @@ try{
   await engineOrder();
   const rich=page.locator('#editor .ProseMirror').first();
   assert.match(await rich.innerText(),/Paragraph`one'``two''![\s\S]*中文演示/);
-  assert.equal(await toggle.textContent(),'XeLaTeX');
+  assert.equal(await toggle.textContent(),'LuaLaTeX');
   await button.click();
   await surface.locator('canvas').first().waitFor();
   assert.equal(await value(),saved);
@@ -321,6 +325,9 @@ try{
   assert.match(await value(),/\$\\frac32\$\s*&/);
   await toggle.click();
   await page.locator('#folio-workspace').waitFor({state:'detached'});
+  assert.equal(await toggle.textContent(),'XeLaTeX');
+  await page.evaluate(()=>{window.declineLua=true;});
+  await toggle.click();
   await page.waitForFunction(()=>window.luaRequested);
   assert.equal(await button.getAttribute('aria-checked'),'false');
   await engineOrder();

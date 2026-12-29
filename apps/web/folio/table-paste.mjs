@@ -1,4 +1,4 @@
-import {bounds,caret,escapeText,inside} from './model.mjs';
+import {bounds,caret,escapeText,inside,literalBracket} from './model.mjs';
 import {encodeSpaces} from './spaces.mjs';
 
 // Spreadsheet clipboard text uses tabs between columns. A quoted field may
@@ -24,23 +24,65 @@ function rectangle(text){
   }
 }
 
-function cellText(value,first){
+function cellText(value){
   const lines=value.split(/\r\n?|\n/).map(line=>encodeSpaces(escapeText(line)));
   if(lines.length>1)return '\\shortstack{\\strut{}'+lines.join('\\\\\\strut{}')+'}';
-  // A leading bracket after a row break would be parsed as a row height.
-  return first&&lines[0].startsWith('[')?'{}'+lines[0]:lines[0];
+  return lines[0];
 }
 
-export function pasteCells(m,table,cell,text){
+// Only contiguous whole cells can be a clipboard rectangle. A linear
+// selection spanning rows must include all columns, never unselected cells.
+function rectangleOf(m,layout,table,first,last){
+  const [a,b]=bounds(m.selection);
+  if(!layout?.lines||table.fixedGrid||!first||!last||first===last||a!==first.bodyFrom||b!==last.bodyTo)return;
+  const i=table.rows.findIndex(row=>row.includes(first)),end=table.rows.findIndex(row=>row.includes(last));
+  if(i<0||end<i)return;
+  const left=table.rows[i].indexOf(first),right=table.rows[end].indexOf(last);
+  if(i!==end&&(left!==0||right!==table.rows[0].length-1))return;
+  const rows=table.rows.slice(i,end+1).map(row=>row.slice(left,right+1));
+  const mapped=new Set(layout.lines.map(l=>l.part));
+  if(rows.every(row=>row.every(c=>mapped.has(c)&&writable(m.source,c,true))))return rows;
+}
+
+function writable(s,cell,selected){
+  // Xe omits labels from the visible runs. A bulk overwrite must not
+  // silently remove an anchor, comment or opaque command in a cell.
+  return cell.runs.every(r=>r.type==='text'||selected&&r.type==='math'&&!r.display)&&
+    !/(?:^|[^\\])(?:\\\\)*(?:%|\\label(?![A-Za-z@]))/.test(s.slice(cell.from,cell.to));
+}
+
+export function copyCells(m,layout){
+  const [a,b]=bounds(m.selection);
+  if(a===b)return;
+  const {block,part}=inside(m.doc,a);
+  if(block?.type!=='table')return;
+  const rows=rectangleOf(m,layout,block,part,inside(m.doc,b).part);
+  if(!rows)return;
+  const s=m.source;
+  const field=c=>{
+    const text=c.runs.map(r=>r.type==='math'?s.slice(r.from,r.to):r.text).join('');
+    return /["\r\n\t]/.test(text)?'"'+text.replaceAll('"','""')+'"':text;
+  };
+  const text=rows.map(row=>row.map(field).join('\t')).join('\n');
+  const cells=rows.map(row=>row.map(c=>s.slice(c.stackFrom??c.bodyFrom,c.stackTo??c.bodyTo)));
+  return {text,cells};
+}
+
+export function pasteCells(m,layout,text,original){
+  const [a,b]=bounds(m.selection);
+  const {block:table,part:cell}=inside(m.doc,a);
+  if(table?.type!=='table'||table.fixedGrid||!cell)return;
   const rows=table.rows,i=rows.findIndex(row=>row.includes(cell));
   if(i<0)return;
-  const [a,b]=bounds(m.selection);
-  if(inside(m.doc,b).part!==cell||a!==b&&(a!==cell.bodyFrom||b!==cell.bodyTo))return;
-  const matrix=rectangle(text);
+  const last=inside(m.doc,b).part;
+  const selected=rectangleOf(m,layout,table,cell,last);
+  if(!selected&&(last!==cell||a!==b&&(a!==cell.bodyFrom||b!==cell.bodyTo)))return;
+  const matrix=original??(selected&&!text?selected.map(row=>row.map(()=>'')):rectangle(text));
   if(!matrix)return;
   const j=rows[i].indexOf(cell),width=matrix[0].length,n=rows[0].length;
+  if(selected&&(matrix.length!==selected.length||width!==selected[0].length))return;
   const height=Math.max(rows.length,i+matrix.length),columns=Math.max(n,j+width);
-  if(height*columns>10000)return;
+  if(height*columns>10000||columns>n&&table.hasCline)return;
   const edits=[];
   let shift=0;
   // Emit source-ordered splices so the final caret accounts for changes in
@@ -62,7 +104,10 @@ export function pasteCells(m,table,cell,text){
   }
   let target;
   for(let r=0;r<height;r++){
-    const values=matrix[r-i]?.map((value,k)=>cellText(value,j+k===0));
+    const values=matrix[r-i]?.map((value,k)=>{
+      const raw=original?value:cellText(value);
+      return j+k===0&&raw.startsWith('[')?literalBracket+raw.slice(1):raw;
+    });
     const row=rows[r];
     if(!row){
       const last=table.rowRanges.at(-1);
@@ -75,11 +120,17 @@ export function pasteCells(m,table,cell,text){
     if(values){
       for(let k=j;k<Math.min(n,j+width);k++){
         const part=row[k];
-        const from=part.stackFrom??part.bodyFrom,to=part.stackTo??part.emptyTo??part.bodyTo;
-        if(part.runs.some(run=>run.type!=='text')||/(?:^|[^\\])(?:\\\\)*%/.test(s.slice(from,to)))return;
+        let from=part.stackFrom??part.bodyFrom,to=part.stackTo??part.emptyTo??part.bodyTo;
+        // When an empty cell has padding on both sides, leave one blank
+        // before the inserted content as well as the trailing blank.
+        if(from===to&&from===part.from&&/^[ \t]{2}/.test(s.slice(from,part.to)))from=to=from+1;
+        if(!writable(s,part,selected))return;
         const value=values[k-j];
         const guard=part.afterControl&&part.from===from&&/^[\p{L}@]/u.test(value)?' ':'';
-        const at=write(from,to,guard+value);
+        // A final row without a terminator needs content if there is no &.
+        const last=table.rowRanges[r];
+        const empty=!value&&columns===1&&last.to===last.bodyTo?'\\strut{}':'';
+        const at=write(from,to,guard+value+empty)-empty.length;
         target=value?at-endOffset(value):at-(from-part.from);
       }
     }
@@ -90,5 +141,7 @@ export function pasteCells(m,table,cell,text){
       if(values)target=at-endOffset(extra.at(-1));
     }
   }
-  return {edits,next:caret(target)};
+  // Cut leaves the insertion point in the first cleared cell, so an
+  // immediate paste does not grow the grid to the right.
+  return {edits,next:caret(selected&&!text?cell.from:target)};
 }

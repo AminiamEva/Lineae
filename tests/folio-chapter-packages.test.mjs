@@ -7,7 +7,7 @@ import {format,textChange} from '../apps/web/folio/operations.mjs';
 import {missingProjectPackage,withPackages} from '../apps/web/folio/prose.mjs';
 
 const entry=preamble=>'\\documentclass{article}\r\n'+preamble+'\r\n\\begin{document}\\input{b/body}\\end{document}';
-const chapter=(preamble,source='First Body last.\r\n')=>new Manuscript(source,undefined,projectProfile(entry(preamble)));
+const chapter=(preamble,source='First Body last.\r\n')=>new Manuscript(source,{xe:true,inherited:projectProfile(entry(preamble),true)});
 const resize=m=>proseCommandEdit(m,'resizebox',{width:'1cm',height:'!',text:'probe'});
 const reference=m=>proseCommandEdit(m,'eqref',{key:'eq:a'});
 
@@ -74,7 +74,7 @@ test('explicit source, plain fragments, removal and standalone package insertion
   assert.ok(remove);
   assert.equal(withPackages(m,remove,['strike']),remove);
   assert.ok(resize(new Manuscript('Body')));
-  const full=new Manuscript(entry('').replace('\\input{b/body}','Body'),undefined,m.doc.inherited);
+  const full=new Manuscript(entry('').replace('\\input{b/body}','Body'),{xe:true,inherited:m.doc.inherited});
   const op=reference(full);
   assert.equal(op.edits[0].insert,'\\usepackage{amsmath}\r\n');
   assert.ok(full.apply(op.edits,op.next));

@@ -1,3 +1,4 @@
+import {copyCells,pasteCells} from '../apps/web/folio/table-paste.mjs';
 import {nativeRows} from '../apps/web/folio/native-rows.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -160,4 +161,73 @@ test('booktabs requires consistent measured body spacing before extending into a
   assert.equal(cells.length,8);
   assert.ok(Math.abs((cells[6].base-cells[4].base)-(cells[4].base-cells[2].base))<1e-9);
   assert.equal(project(53100).length,0);
+});
+
+test('a rectangular paste never splits an Xe merged cell or overwrites its sibling rows',()=>{
+  const source=grid('\\multicolumn{2}{c}{A}\\\\B&C\\\\');
+  const m=new Manuscript(source,{xe:true});
+  const t=m.doc.blocks[0];
+  assert.ok(t.fixedGrid);
+  m.selection=caret(t.rows[1][0].bodyFrom);
+  assert.equal(textChange(m,{},'a\tb\nc\td'),undefined);
+  assert.equal(m.source,source);
+  assert.equal(m.undo.length,0);
+});
+
+test('literal brackets remain writable after paste and when deleting a preceding column',()=>{
+  const m=setup(grid('a&b\\\\c&d'),1);
+  apply(m,textChange(m,null,'[a]\t[b]'));
+  assert.equal(m.source,grid('a&b\\\\\\lbrack{}a]&[b]'));
+  assert.equal(m.doc.blocks[0].rows[1][0].runs[0].text,'[');
+  m.selection=caret(m.doc.blocks[0].rows[1][0].bodyFrom);
+  const first=apply(m,tableAction(m,'removeColumn'));
+  assert.equal(m.source,grid('b\\\\\\lbrack{}b]','r'));
+  assert.equal(m.selection.head,first.bodyFrom);
+  assert.equal(first.runs.map(r=>r.text).join(''),'[b]');
+});
+
+test('a clipboard rectangle can fill a partial-rule grid but cannot extend its columns',()=>{
+  const m=setup(grid('a&b\\\\\\cline{1-2}c&d'));
+  assert.equal(textChange(m,null,'a\tb\tc'),undefined);
+  apply(m,textChange(m,null,'A\tB'));
+  assert.equal(m.source,grid('A&B\\\\\\cline{1-2}c&d'));
+});
+
+test('pasting fields cannot erase an unprinted label between two visible glyphs',()=>{
+  const m=new Manuscript(grid('A&B\\\\C&D\\label{keep}E'),{xe:true});
+  m.selection=caret(m.doc.blocks[0].rows[0][0].bodyFrom);
+  assert.equal(textChange(m,null,'x\ty\nz\tw'),undefined);
+  assert.equal(m.undo.length,0);
+});
+
+test('complete cell ranges retain formatting, hard lines and inline math through a rectangular copy',()=>{
+  const lines='\\shortstack{\\strut{}A\\\\\\strut{}B}';
+  const first=lines+'&\\textbf{C}\\\\$x$&D';
+  const m=setup(grid(first+'\\\\a&b\\\\c&d'));
+  const rows=m.doc.blocks[0].rows;
+  const layout={lines:rows.flat().map(part=>({part}))};
+  m.selection={head:rows[0][0].bodyFrom,anchor:rows[1][1].bodyTo};
+  const data=copyCells(m,layout);
+  assert.equal(data.text,'"A\nB"\tC\n$x$\tD');
+  assert.equal(copyCells(m,{lines:layout.lines.slice(1)}),undefined);
+  m.selection={anchor:rows[0][1].bodyFrom,head:rows[1][0].bodyTo};
+  assert.equal(copyCells(m,layout),undefined);
+  assert.equal(textChange(m,layout,''),undefined);
+  m.selection={anchor:rows[2][0].bodyFrom,head:rows[3][1].bodyTo};
+  assert.equal(textChange(m,layout,'1\t2'),undefined);
+  apply(m,pasteCells(m,layout,data.text,data.cells));
+  assert.equal(m.source,grid(first+'\\\\'+first));
+});
+
+test('cutting a single-column range keeps the unterminated last row and its insertion point',()=>{
+  const m=setup(grid('A\\\\B','l'));
+  const rows=m.doc.blocks[0].rows;
+  const layout={lines:rows.flat().map(part=>({part}))};
+  m.selection={anchor:rows[0][0].bodyFrom,head:rows[1][0].bodyTo};
+  const data=copyCells(m,layout);
+  const first=apply(m,pasteCells(m,layout,''));
+  assert.equal(m.doc.blocks[0].rows.length,2);
+  assert.equal(first,m.doc.blocks[0].rows[0][0]);
+  apply(m,pasteCells(m,null,data.text,data.cells));
+  assert.equal(m.source,grid('A\\\\B','l'));
 });

@@ -32,7 +32,7 @@ test('reverse selection, size steps, default restoration and undo preserve exact
 
 test('inherited and heading sizes distinguish the menu default from a numeric override',()=>{
   const entry='\\documentclass[11pt]{article}\n\\begin{document}\\input{b}\\end{document}';
-  const m=new Manuscript('\\section[Short]{Head}\r\nText',undefined,projectProfile(entry));
+  const m=new Manuscript('\\section[Short]{Head}\r\nText',{inherited:projectProfile(entry)});
   const at=m.source.indexOf('Head');
   m.selection={anchor:at,head:at+4};
   assert.equal(state(m).fontSize,'14.4pt');

@@ -1937,7 +1937,7 @@ single XeLaTeX/LuaLaTeX toggle opens
 the active TeX buffer in a separate editing surface. Folio is an internal
 codename. The title bar, ribbon, status bar, view selector and zoom controls
 belong to Lineae. The regular editor is parked and receives no commands.
-Turning Beta off returns to the previous editor. While Beta is on, the page
+Turning Beta off returns to the previous editor. With LuaLaTeX Beta, the page
 icon to its left controls draft or native layout and reports the current
 layout in its tooltip. The engine switch
 returns to the other regular engine. The desktop default remains XeLaTeX. Switching
@@ -1945,7 +1945,8 @@ must not create a file or change the source. The front editor owns selection
 and undo. It passes each committed edit to the existing source session and
 uses the document's regular Save and conflict handling. On return to rich
 editing, the source session is a single history checkpoint. Export ZIP is
-separate. Declining native compilation leaves supported content editable.
+separate. The selected engine determines the Beta typesetter.
+With LuaLaTeX, declining native compilation leaves supported content editable.
 An unsupported object can occupy a neutral placeholder in Draft. It must
 not disable typing elsewhere in the document.
 
@@ -2055,6 +2056,112 @@ must not add extra leading to each following line.
   Enter 10,000 characters individually with 100 inline formulas, check
   each paragraph against Source and exercise history, save and native
   convergence after 1,000 and 10,000 characters.
+
+**XeLaTeX Beta** uses the trusted local XeLaTeX session. On a declined
+request the paper stays unavailable, Source remains editable, and Retry
+is explicit. There is no JS layout or Draft switch in this mode.
+
+- Settled display and export use the clean PDF for the active source and dependency
+  snapshot. An empty document uses a temporary native blank sheet. Neither
+  the empty box nor the source observation marks belong in the manuscript.
+- On supported writing paper, edits can display native XeTeX glyphs and
+  matching paper targets together while the PDF is compiling. Check the
+  session, source, revision and preamble, calibrate against a clean PDF,
+  and require agreement between unmarked and observed XDV. No partial or
+  superseded sheet may replace the current paper. Export stays disabled
+  until the current clean PDF arrives. Complex input keeps the full path.
+- A resident edit publishes all pages together. Reuse an old surface only
+  when both native streams still match. Reuse text cells only when their
+  paragraph source and page span match as well. Rebase every source offset,
+  including the component graphemes of a ligature.
+- In Xe mode, edit prose inside supported theorem, box, quote and column
+  environments without replacing their wrappers. Nested editable macro
+  arguments and footnotes have their own selections. A package can print
+  a body twice or omit it, so parsing alone never authorizes a paper hit.
+- In a Chinese paragraph, put inline math next to text and punctuation.
+  Preserve xeCJK interword spacing in the observation pass. Selecting the
+  formula still targets the whole delimited expression. The clean PDF
+  supplies every displayed glyph position, including across a PDF text
+  run split by a source marker.
+- In AMS alignments, a formula edit is confined to its original cell.
+  Retain alignment separators, tags, labels and intertext. Merged table
+  cells permit text edits and keep their span arguments. Structural grid
+  changes are unavailable on such tables.
+- Accept insertion points only from verified native boundaries. A failed
+  observation can leave a visible PDF with read-only regions. Source remains
+  available. A printed ligature owns its entire authored range. An automatic
+  hyphen at a line break adds no source character.
+- While waiting, preserve the last sheets without letting old paper hits
+  target the new revision. Keep the active editing control at its last
+  verified baseline. The live text run, caret and IME anchor follow each
+  edit and UTF-16 preedit movement, including during delayed shipout.
+  A click within this control addresses only the current text. Preedit
+  and cancellation have no effect on source or history. An
+  inline math commit followed immediately by text must put that text
+  **after** the updated closing delimiter. Rapid undo and redo retain focus.
+- When the current file is an included chapter, compile the configured
+  project entry and apply source markers only to the active full path. Read
+  macros and package declarations from the entry. Identical sibling text
+  must never receive the chapter's hits. A chapter omitted by TeX has no
+  paper targets. Keep the root and sibling bytes unchanged across edits,
+  history, and export. Missing package prerequisites for strike, color,
+  equation references, resizing and images must not add a preamble to a
+  chapter or consume its selection.
+- Double-click a mapped reference or press Enter on it to edit its keys.
+  Preserve its command, star, notes, separators, comments and all other
+  occurrences. Range endpoints and repeated citation groups have separate
+  fields. Only complete static signatures qualify. Dynamic keys and
+  redefined commands do not open the reference editor. Offer common natbib,
+  biblatex, hyperref and cleveref commands in completion when the document
+  or project preamble loads the package. Test inline edits inside package
+  text wrappers and undo to the same source.
+  Keep the wrapper when splitting text where the signature permits it.
+- Paste tab-separated rectangular cells into a simple grid as one undo
+  step. Preserve TeX escaping, row breaks, rule placement and the original
+  line endings. Keep merged cells and numbered partial rules protected
+  from unsupported structural edits. After an automatic numbered list
+  starts, retain its requested starting number and delimiter. A leading
+  literal bracket must not become an item label or row height after a split,
+  deletion, conversion or paste. Joining cell lines must not extend a rule
+  name such as \hline. Inserting rows and removing horizontal rules must
+  also preserve bracketed text. A trailing bracketed note following a
+  citation remains ordinary editable prose.
+- Use Select row or Select table in a cell's context menu. A selection
+  of consecutive whole cells in one row, or of complete rows, copies
+  tab-separated fields. Cut clears those cells and keeps the grid. Paste
+  into a selection requires matching dimensions. In the same document
+  the clipboard marker restores inline math, formatting, cell breaks
+  and whole-table source. External text is always escaped. A partial
+  range, merged grid, hidden label or ambiguous placement cannot authorize
+  a bulk overwrite. Check undo, redo and paste after changing documents.
+- Shift+Enter in prose and Enter in a simple table cell leave a writable
+  blank line. Take its baseline from the verified native endpoints or the
+  observation between consecutive breaks. End stays before the break.
+  Test a click on an empty row, left/right navigation, Chinese insertion,
+  Backspace, and undo. Do not infer blank rows from a nominal line height.
+- On a calibrated writing page, inserting one letter on the first line
+  must leave the pixels of unchanged lower lines stable through pending,
+  resident and settled frames. Change another line before the first PDF
+  returns and repeat the check on the unchanged lines between the edits.
+  Preserve native spacing in the untouched
+  suffix of an active line when its cells still match. The displayed input
+  and IME still own their own hit testing. Check both the changed line and
+  the untouched lines with `tests/folio-xe-spacing-browser.mjs` both with
+  and without `--cjk`.
+- In `tests/folio-xe-long-browser.mjs --typing`, edit inline math in a
+  nested list, change nesting, edit display math and table cells, resize
+  an image, and continue typing on the last page. Hold a response while
+  typing 10,000 characters and paragraph breaks. Saving and reopening
+  must preserve the exact text, object count, page count and sampled line.
+- While a full Xe editing pair is still compiling, a new source revision
+  can retire both jobs for that exact snapshot. A late cancellation must
+  not interrupt the next pair, an export, or the resident XeTeX context.
+  Only current complete results can restore paper targets or export.
+- Exercise `tests/folio-xe-project-browser.mjs`, `tests/folio-chapter-packages.test.mjs`,
+  `tests/folio-tables-browser.mjs`, `tests/folio-xe-browser.mjs`, `tests/folio-xe-prose-browser.mjs`, `tests/folio-xe-host-browser.mjs`
+  and `tests/folio-xe-recovery-browser.mjs` alongside the Xe unit checks.
+
+**Shared desktop checks**
 
 - The paper must not paint protected TeX as source labels. Keep native ink
   while waiting for a safe replacement. When drawing commands cannot replay

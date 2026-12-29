@@ -1,3 +1,4 @@
+import {xeEntry} from './xe-entry.mjs';
 import {nativeInk} from './native-ink.mjs';
 import {measureAt} from './native-layout.mjs';
 import {drawMarks} from './paper-marks.mjs';
@@ -12,6 +13,7 @@ const box=(el,x,y,w,h)=>{
 };
 export function surface(formulas,metrics,embedded=false){
   const paper=$('paper'),sheets=$('sheets'),stack=$('stack'),cursor=$('cursor'),input=$('input');
+  const entry=xeEntry(stack);
   let scale=1,last,zoom=0,blink,sizedPages=0;
   function size(pages){
     const next=zoom||Math.min(1.1,Math.max(.45,(paper.clientWidth-44)/W));
@@ -146,7 +148,7 @@ export function surface(formulas,metrics,embedded=false){
       }
     }
     // Keep marks above selection fills on both the local and the TeX layer.
-    if(marks)for(const [i,line] of layout.lines.entries()){
+    if(marks&&!layout.inputOnly)for(const [i,line] of layout.lines.entries()){
       if(!visible(line))continue;
       const first=layout.lines[i-1]?.part!==line.part;
       const last=layout.lines[i+1]?.part!==line.part;
@@ -178,7 +180,7 @@ export function surface(formulas,metrics,embedded=false){
     // Shrinking the stack clamps scrollTop before the caret is repainted.
     const priorScroll=layout.pages<previous?.layout.pages?paper.scrollTop:null;
     size(layout.pages);
-    const count=layout.pages;
+    const count=layout.waiting&&!layout.views?0:layout.pages;
     while(sheets.children.length>count)sheets.lastChild.remove();
     while(sheets.children.length<count){
       const c=document.createElement('canvas');
@@ -187,11 +189,12 @@ export function surface(formulas,metrics,embedded=false){
       sheets.append(c);
     }
     const [a,b]=bounds(selection);
-    const at=locate(layout,selection.head,affinity);
+    const at=locate(layout,state.ime?a:selection.head,affinity);
     const line=at?.line;
+    entry.hide();
     if(!line){
       cursor.hidden=true;$('grip').style.display=$('handle').style.display='none';
-      formulas.end();viewport();return;
+      formulas.end(layout.inputOnly);viewport();return;
     }
     // TeX reports ink height, drafts include leading. Use the font em on
     // the same baseline in both so a candidate never jumps as ink changes.
@@ -199,13 +202,11 @@ export function surface(formulas,metrics,embedded=false){
     // fields. Only a real scroll needs the browser's clamped result.
     const {scrollTop,scrollLeft,clientWidth,clientHeight}=paper;
     let scroll=false;
-    if(input.scrollTop)input.scrollTop=0;
     const page=layout.views?.[line.page-1];
     const em=layout.fontSize*(page?.scale??1);
-    const caretSize=page?em:line.cells.find(c=>c.from<=at.pos&&at.pos<=c.to)?.size??em;
+    const caretSize=page&&!layout.xe?em:line.cells.find(c=>c.from<=at.pos&&at.pos<=c.to)?.size||line.size||em;
     const h=caretSize*1.18;
     input.style.fontSize=caretSize+'px';
-    box(input,at.x,line.base-h*.76,1,h);
     const onPaper=document.activeElement===input;
     const inSource=document.activeElement?.classList.contains('cm-content');
     // Font readiness can move a draft before the first TeX result. Track
@@ -226,10 +227,15 @@ export function surface(formulas,metrics,embedded=false){
           anchor=oldStart+(line.base-old.line.base)*scale;
       }
     }
-    cursor.hidden=!!layout.views&&(selection.head<line.from||selection.head>line.to)||a!==b||!onPaper&&!inSource||!!active;
+    const editing=layout.xe&&!active&&!state.math&&(state.ime||layout.inputOnly);
+    const x=editing?entry.show(at,state,caretSize,page.left+page.width,scale):at.x;
+    box(input,x,line.base-h*.76,1,h);
+    if(input.scrollTop)input.scrollTop=0;
+    cursor.hidden=!state.ime&&(!!layout.views&&(selection.head<line.from||selection.head>line.to)||a!==b)||
+      !onPaper&&!inSource||!!active;
     cursor.classList.toggle('linked',inSource);
     if(!cursor.hidden){
-      box(cursor,at.x,line.base-h*.76,1.5,h*.94);
+      box(cursor,x,line.base-h*.76,1.5,h*.94);
       if(!blink||blink.playState==='idle')blink=cursor.getAnimations()[0];
       if(blink)blink.currentTime=0;
     }
@@ -247,11 +253,11 @@ export function surface(formulas,metrics,embedded=false){
       if(node.type==='math'){
         const latex=source.slice(node.bodyFrom,node.bodyTo);
         const native=!!layout.views&&!c.local;
-        const y=native?c.y+c.ascent-formulas.measure(node,latex,layout.fontSize).ascent:c.y;
+        const y=native?c.y+c.ascent-formulas.measure(node,latex,layout.xe&&c.size||layout.fontSize).ascent:c.y;
         formulas.place(node,latex,c.x,y,native);
       }
     }
-    formulas.end();
+    formulas.end(layout.inputOnly);
     if(active?.type==='math'&&previous?.active===active&&previous.layout!==layout){
       const old=previous.layout.objects.find(c=>c.atom===active);
       const now=layout.objects.find(c=>c.atom===active);
@@ -272,12 +278,12 @@ export function surface(formulas,metrics,embedded=false){
         paper.scrollTop=Math.max(0,start-clientHeight*.35);
         scroll=true;
       }
-      if(at.x*scale<scrollLeft||at.x*scale>scrollLeft+clientWidth-8)
-        paper.scrollLeft=Math.max(0,at.x*scale-clientWidth/2);
+      if(x*scale<scrollLeft||x*scale>scrollLeft+clientWidth-8)
+        paper.scrollLeft=Math.max(0,x*scale-clientWidth/2);
     }
     viewport(scroll?paper.scrollTop:scrollTop,clientHeight);
   }
-  return {paint,point(event){
+  return {paint,entryHit:entry.hit,point(event){
     const r=stack.getBoundingClientRect();
     return {x:(event.clientX-r.x)/scale,y:(event.clientY-r.y)/scale};
   },setZoom(value){

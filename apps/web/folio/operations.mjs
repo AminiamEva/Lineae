@@ -2,7 +2,7 @@ import {pasteCells} from './table-paste.mjs';
 import {encodeSpaces,settleSpaces} from './spaces.mjs';
 import {imageWidth,joinsCjk} from './parse.mjs';
 import {skipTrivia} from '../latex/source-structure.mjs';
-import {bounds,caret,escapeText,inside,tableEdit} from './model.mjs';
+import {bounds,caret,escapeText,inside,literalBracket,tableEdit} from './model.mjs';
 
 export const patch=(from,to,insert,at=from+insert.length)=>({edits:[{from,to,insert}],next:caret(at)});
 import {changeLevel} from './lists.mjs';
@@ -17,7 +17,9 @@ function join(m,part,from,to,insert=''){
   const prefix=controlPrefix(m.source,part,from,insert||m.source[to]);
   if(prefix!==undefined)return patch(from,to,prefix+insert);
 }
-const cellsOf=(layout,part)=>layout.lines.filter(l=>l.part===part).flatMap(l=>l.cells);
+// A native ligature has one physical advance and can cover several
+// authored graphemes. Correction still removes just one grapheme.
+const cellsOf=(layout,part)=>layout.lines.filter(l=>l.part===part).flatMap(l=>l.cells.flatMap(c=>c.components??c));
 
 // The parser swallows the single physical line end between CJK glyphs.
 // Retain it verbatim, suppressing it with % only when this splice would
@@ -53,6 +55,23 @@ export function keepJoins(s,part,op){
   return op;
 }
 
+function optionalBoundary(s,block,part,at){
+  return at===part.bodyFrom&&(block.type==='list'||block.type==='table')||
+    part.runs.some(r=>r.to===at&&r.text==='\n'&&s.slice(r.from,at).endsWith('\\\\'));
+}
+
+// TeX also skips whitespace and comments before looking for an optional
+// argument. Keep all of that trivia and put the caret before the bracket.
+function guardSuffix(op,s,from,end){
+  const at=skipTrivia(s,from);
+  if(at<end&&s[at]==='['){
+    const shift=op.edits.reduce((sum,e)=>sum+e.insert.length-(e.to-e.from),0);
+    op.next=caret(at+shift);
+    op.edits.push({from:at,to:at+1,insert:literalBracket});
+  }
+  return op;
+}
+
 // Merge adjacent glyphs only. Promote a deleted span to its whole wrapper
 // when all of its argument was removed. Unselected syntax and intervening
 // comments stay in place. A replacement inherits the first glyph's style.
@@ -77,7 +96,7 @@ function replaceCells(m,block,part,cells,a,b,insert){
   }
   if(!edits.length)return;
   const first=edits[0];
-  if(!insert&&part.type==='paragraph'&&a<=cells[0].from&&b>=cells.at(-1).to)insert=empty;
+  if(!insert&&part.type==='paragraph'&&!part.argument&&a<=cells[0].from&&b>=cells.at(-1).to)insert=empty;
   first.insert=(insert?itemSpace(m.source,block,part,first.from):'')+insert;
   for(const edit of edits){
     const prefix=controlPrefix(m.source,part,edit.from,edit.insert||m.source[edit.to]);
@@ -96,11 +115,21 @@ function replaceCells(m,block,part,cells,a,b,insert){
     }else if(from===part.bodyFrom||/\s/.test(s[from-1]))
       at=Math.min(part.bodyTo,skipTrivia(s,to))-edits.reduce((len,e)=>len+e.to-e.from,0);
   }
+  const suffix=edits.at(-1).to;
   const op=settleSpaces(m,part,keepJoins(m.source,part,{edits,next:caret(at)}));
+  if(!insert&&optionalBoundary(m.source,block,part,first.from))
+    guardSuffix(op,m.source,suffix,part.bodyTo);
   if(part.stacked&&part.runs.every(r=>r.text!=='\n'||a<=r.from&&r.to<=b)){
-    // Deleting the last cell break restores a single ordinary cell.
-    op.edits.push({from:part.stackFrom,to:part.bodyFrom},{from:part.bodyTo,to:part.stackTo});
-    op.next=caret(op.next.head-(part.bodyFrom-part.stackFrom));
+    // Unwrapping exposes the first character to the preceding rule or
+    // row break. Guard the old prefix too, even when editing further in.
+    const kept=first.from>part.bodyFrom;
+    const next=kept?m.source[part.bodyFrom]:first.insert||m.source[first.to];
+    const bracket=kept&&next==='[';
+    const prefix=bracket?literalBracket:controlPrefix(m.source,part,part.stackFrom,next);
+    if(prefix===undefined)return;
+    const to=part.bodyFrom+Number(bracket);
+    op.edits.push({from:part.stackFrom,to,insert:prefix},{from:part.bodyTo,to:part.stackTo});
+    op.next=caret(op.next.head+prefix.length-(to-part.stackFrom));
   }
   return op;
 }
@@ -116,15 +145,16 @@ function pastedParagraphs(value,eol,left=false,right=false){
 export function textChange(m,layout,text,marks=[]){
   let [a,b]=bounds(m.selection);
   const s=m.source,{part,block}=inside(m.doc,a);
-  if(block?.type==='table'&&part&&part!==block.caption&&text.includes('\t'))
-    return pasteCells(m,block,part,text);
+  if(block?.type==='table'&&part&&part!==block.caption&&
+    (text.includes('\t')||a!==b&&inside(m.doc,b).part!==part))
+    return pasteCells(m,layout,text);
   let insert=escapeText(text);
   if(a===m.doc.from&&b===m.doc.to&&b>a&&(!part?.runs||b>part.bodyTo)){
     insert=pastedParagraphs(encodeSpaces(insert),m.eol);
     const lead=a?m.eol:'',tail=b<s.length?m.eol:'';
     return settleSpaces(m,null,patch(a,b,lead+(insert||empty)+tail,a+lead.length+insert.length));
   }
-  if(!block||!part)return;
+  if(!block||!part||block.aligned)return;
   if(!part.runs){
     insert=encodeSpaces(insert);
     if(a===block.from&&b===block.to)return settleSpaces(m,null,patch(a,b,insert));
@@ -141,14 +171,12 @@ export function textChange(m,layout,text,marks=[]){
   if(!left)return;
   const last=inside(m.doc,b);
   if(!scopesAt(last.part,b))return;
-  // TeX scans an optional argument after \\ and \item, even across spaces.
-  if(insert.startsWith('[')&&(a===part.bodyFrom&&(block.type==='list'||block.type==='table')||
-    part.runs.some(run=>run.to===a&&run.text==='\n'&&s.slice(run.from,a).endsWith('\\\\'))))
-    insert='\\lbrack{}'+insert.slice(1);
+  if(insert.startsWith('[')&&optionalBoundary(s,block,part,a))
+    insert=literalBracket+insert.slice(1);
   if(insert.includes(' '))insert=encodeSpaces(insert,
     s.slice(part.bodyFrom,beforeJoin(s,part,a)??a),
     s.slice(afterJoin(s,last.part,b)??b,last.part.bodyTo));
-  insert=part.type==='paragraph'&&!left.length
+  insert=part.type==='paragraph'&&!part.argument&&!left.length
     ?pastedParagraphs(insert,m.eol,a>part.bodyFrom,b<last.part.bodyTo)
     :insert.replace(/\r\n?|\n/g,'\\space{}');
   if(a===b){
@@ -161,6 +189,7 @@ export function textChange(m,layout,text,marks=[]){
     return settleSpaces(m,part,keepJoins(s,part,patch(a,part.emptyTo??a,content+'}'.repeat(marks.length),a+content.length)));
   }
   if(last.part!==part){
+    if(part.argument||last.part.argument||block.container!==last.block.container)return;
     if(block.type==='paragraph'&&last.block.type==='paragraph'&&!block.wrapper&&!last.block.wrapper&&!/[\\{}%$]/.test(s.slice(a,b)))
       return join(m,part,a,b,insert);
     return;
@@ -186,7 +215,7 @@ function splitPoint(part,at){
 export function split(m,hard=false){
   const [a,b]=bounds(m.selection),s=m.source,nl=m.eol,gap=nl+nl;
   const {part,block}=inside(m.doc,a);
-  if(!block||!part||part===block.caption)return;
+  if(!block||!part||block.aligned||part.argument||part===block.caption)return;
   if(!part.runs){
     if(a!==b||a!==block.from&&a!==block.to)return;
     return patch(block.to,block.to,gap+empty,block.to+gap.length);
@@ -200,8 +229,7 @@ export function split(m,hard=false){
         // A TeX line break needs horizontal mode at the paragraph start.
         const line=(a===part.bodyFrom?empty:'')+'\\\\';
         const end=part.emptyTo??b;
-        const bracket=s[end]==='[';
-        return patch(a,end+Number(bracket),line+(bracket?'\\lbrack{}':''),a+line.length);
+        return guardSuffix(patch(a,end,line),s,end,last.part.bodyTo);
       }
       const prefix=(a===part.bodyFrom?empty:'')+gap;
       return patch(a,b,prefix+(b===last.part.bodyTo?empty:''),a+prefix.length);
@@ -243,7 +271,8 @@ export function split(m,hard=false){
       return patch(part.treeTo,part.treeTo,suffix);
     }
     const prefix=close+nl+'\\item '+open;
-    return patch(at,end,prefix,at+prefix.length+padding);
+    const op=patch(at,end,prefix,at+prefix.length+padding);
+    return open?op:guardSuffix(op,s,end,part.bodyTo);
   }
   if(block.wrapper){
     if(comment(s.slice(part.from,part.bodyFrom)+s.slice(part.emptyTo??part.bodyTo,part.to)))return;
@@ -281,6 +310,7 @@ export function remove(m,layout,back){
   const point=splitPoint(part,a);
   if(!point)return;
   const edge=point.at===(back?part.bodyFrom:part.bodyTo);
+  if(part.argument&&edge)return;
   if(block.type==='list'&&edge){
     const i=block.items.indexOf(part);
     const other=block.items[i+(back?-1:1)];
@@ -341,7 +371,7 @@ export function format(m,mark){
 
 export function blockStyle(m,kind){
   const [a,b]=bounds(m.selection),{block,part}=inside(m.doc,a),s=m.source,nl=m.eol;
-  if(!block)return;
+  if(!block||part?.argument)return;
   const list=['enumerate','itemize'].includes(kind);
   if(block.type==='list'){
     if(!list&&kind!=='paragraph'||b>block.to||block.items.some(p=>p.depth||p.custom||p.group.options))return;
@@ -359,7 +389,7 @@ export function blockStyle(m,kind){
   }
   if(!part?.runs||part!==block)return;
   const selected=m.doc.blocks.filter(p=>p===block||p.from>=a&&p.from<b);
-  if(selected.some(p=>!['paragraph','heading'].includes(p.type)))return;
+  if(selected.some(p=>p.container!==block.container||!['paragraph','heading'].includes(p.type)))return;
   if(!list&&!['paragraph','section','subsection','subsubsection','chapter','heading4'].includes(kind))return;
   if(kind==='heading4')kind='paragraphTitle';
   if(!list&&selected.length>1)return;
@@ -373,7 +403,7 @@ export function blockStyle(m,kind){
   if(list){
     if(selected.some((p,i)=>i&&s.slice(selected[i-1].to,p.from).trim()))return;
     const open='\\begin{'+kind+'}'+nl+'\\item ';
-    const items=selected.map(p=>s.slice(p.bodyFrom,p.bodyTo)).join(nl+'\\item ');
+    const items=selected.map(p=>s.slice(p.bodyFrom,p.bodyTo).replace(/^\[/,literalBracket)).join(nl+'\\item ');
     return patch(block.from,end,open+items+nl+'\\end{'+kind+'}',block.from+open.length);
   }
   const body=s.slice(block.bodyFrom,block.bodyTo);
@@ -387,7 +417,7 @@ export function blockStyle(m,kind){
 }
 export function cellMove(m,dir){
   const {part,block}=inside(m.doc,m.selection.head);
-  if(block?.type!=='table'||!part||part===block.caption)return;
+  if(block?.type!=='table'||!part||part.argument||part===block.caption)return;
   const cells=block.rows.flat(),cell=cells[cells.indexOf(part)+dir];
   if(cell)return {next:{anchor:cell.bodyFrom,head:cell.bodyTo}};
   if(dir>0)return tableAction(m,'row');
@@ -399,7 +429,7 @@ export function leaveEnvironment(m,all=false){
   const at=m.selection.head,{part,block}=inside(m.doc,at);
   if(!block)return;
   const container=['table','list'].includes(block.type)||block.wrapper||block.prose;
-  if(!all||!container&&block.type==='paragraph'){
+  if(!all||!container&&!block.container){
     // Just outside an inner closing brace there need not be a visible run.
     let enclosing;
     for(const run of part?.runs??[]){
@@ -409,6 +439,18 @@ export function leaveEnvironment(m,all=false){
       }
     }
     if(enclosing)return {next:caret(enclosing.to)};
+  }
+  if(part?.argument&&!all){
+    const owner=inside(m.doc,part.from-1).run;
+    if(owner?.arguments?.includes(part))return {next:caret(owner.to)};
+  }
+  if(block.container&&(!container||all)){
+    let env=block.container;
+    if(all)while(env.parent)env=env.parent;
+    const next=m.doc.blocks.find(b=>b.from>=env.to);
+    if(next?.runs)return {next:caret(next.bodyFrom)};
+    const gap=m.eol.repeat(2);
+    return patch(env.to,env.to,gap+empty+(next?gap:''),env.to+gap.length);
   }
   if(!container&&block.type!=='heading'&&block.type!=='math')return;
   if(!all&&part?.depth){
@@ -424,7 +466,7 @@ export function leaveEnvironment(m,all=false){
 }
 export function tableAction(m,action){
   const {part,block}=inside(m.doc,m.selection.head);
-  if(block?.type!=='table')return;
+  if(block?.type!=='table'||part?.argument)return;
   if(action==='deleteTable')return patch(block.from,block.to,empty,block.from);
   const result=tableEdit(m.source,block,part,action,m.eol);
   if(result)return {edits:result.edits,next:caret(result.at)};
@@ -432,6 +474,7 @@ export function tableAction(m,action){
 export function insertObject(m,body,inline=false,offset=0){
   const [a,b]=bounds(m.selection);
   const {block,part}=inside(m.doc,a),s=m.source,gap=m.eol.repeat(2);
+  if(block?.aligned||part?.argument&&!inline)return;
   if(!part?.runs){
     if(inline||!block||a!==b||a!==block.from&&a!==block.to)return;
     return a===block.from?patch(a,a,body+gap,a+offset):patch(a,a,gap+body,a+gap.length+offset);

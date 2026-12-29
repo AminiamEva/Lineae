@@ -15,7 +15,11 @@ try{
   await page.addInitScript(()=>{
     window.__LINEAE_DESKTOP_ENGINE_TOGGLE__=true;
     window.__LINEAE_TEX_WINDOW__='example';
-    window.__TAURI__={core:{invoke:async()=>null}};
+    window.__TAURI__={core:{invoke:async(cmd,args)=>{
+      if(cmd==='native_tex_open'&&args.xeLayout===undefined)return {sessionId:'regular',sourceRevision:1};
+      if(cmd==='native_tex_poll')return [];
+      return null;
+    }}};
     window.lineaeDesktop={
       isMac:false,windowControls:{isMaximized:async()=>false},
       setTitle:async()=>{},onMenuAction:async()=>{},onCloseRequested:async()=>{},
@@ -34,6 +38,8 @@ try{
   assert.equal(await button.getAttribute('role'),'switch');
   assert.equal(await button.getAttribute('aria-checked'),'false');
 
+  await page.locator('#native-tex-toggle').click();
+  await page.locator('#native-tex-toggle[data-engine=lua]').waitFor();
   await button.click();
   const surface=page.frameLocator('#folio-workspace'),input=surface.locator('#input');
   await surface.locator('canvas').first().waitFor();

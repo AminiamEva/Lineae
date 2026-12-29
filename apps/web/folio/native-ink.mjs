@@ -76,8 +76,7 @@ export function nativeInk(canvas,sheet,ratio,state,first,last){
         }
       }
     }
-    ctx.fillStyle='rgba(98,150,78,.25)';
-    ctx.fill();
+    if(a!==b){ctx.fillStyle='rgba(98,150,78,.25)';ctx.fill();}
   }
   ctx.resetTransform();
 }
