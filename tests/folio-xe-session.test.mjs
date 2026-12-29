@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createXeSession} from '../apps/web/folio/xe-session.mjs';
+import {createXeSession,xePacket} from '../apps/web/folio/xe-session.mjs';
 import {nativeAttachedSnapshot} from '../apps/web/src/typesetting/rtex/project-snapshot.mjs';
 
 const pdf=text=>new TextEncoder().encode('%PDF-1.7\n'+text);
@@ -296,16 +296,30 @@ test('decline does not prompt on every edit; a pending open is released once on 
   assert.equal(g.frames.length,0);
 });
 
-test('multi-page documents skip the resident job until a current PDF is one page again',async()=>{
+test('oversized projects skip the resident job until a current PDF is within the page limit',async()=>{
   const pages=[];
   const f=fixture({xeLive:true},{page:({source})=>{pages.push(source);}});
   const large=await f.session.update(doc(1,'long'));
-  large.pageCount(2);
+  large.pageCount(33);
   const shorter=await f.session.update(doc(2,'shorter'));
-  shorter.pageCount(1);
-  large.pageCount(2);
+  shorter.pageCount(3);
+  large.pageCount(33);
   await f.session.update(doc(3,'short'));
   await f.session.close();
   assert.deepEqual(pages,['long','short']);
   assert.deepEqual(f.renders,['long','shorter','short']);
+});
+
+test('Xe frame carries all pages or none and respects view offsets',()=>{
+  const pair=Uint8Array.of(0,0,0,0,2,0,0,0, 2,0,0,0,1,0,0,0,10,11,12, 1,0,0,0,2,0,0,0,20,21,22);
+  const padded=Uint8Array.of(91,...pair,92);
+  const pages=xePacket(padded.subarray(1,-1));
+  assert.deepEqual(pages.map(p=>[[...p.clean],[...p.probe]]),[[[10,11],[12]],[[20],[21,22]]]);
+  for(let i=0;i<pair.length;i++)assert.equal(xePacket(pair.subarray(0,i)),undefined);
+  assert.equal(xePacket(padded.subarray(1)),undefined);
+  for(const position of [4,8,12,19,23]){
+    const invalid=pair.slice();
+    invalid[position]=0;
+    assert.equal(xePacket(invalid),undefined);
+  }
 });

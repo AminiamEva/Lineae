@@ -4,14 +4,16 @@ import {bindXePage} from './xe-geometry.mjs';
 
 const graphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'});
 const normalize=text=>text.normalize('NFKC');
+const punctuation=new Map([['–','--'],['—','---'],['“','``'],['”',"''"],['‘','`'],['’',"'"]]);
 
 // An interval is usable only once. In particular running heads, tables of
 // contents, repeated macro arguments and disappearing text cannot steal a hit.
-function indexPages(clean,probe,views){
+function indexPages(clean,probe,views,old){
+  const deferred=[];
   const marks=new Map(),ink=[],rules=[];
   for(let i=0;i<views.length;i++){
     const p=probe[i],original=clean[i],view=views[i];
-    if(!bindXePage(original,p)){
+    if(old?.views[i]!==view&&!bindXePage(original,p)){
       for(const point of p?.marks??[])marks.set(point.key,null);
       ink.push({invalid:true});
       continue;
@@ -28,10 +30,19 @@ function indexPages(clean,probe,views){
       marks.set(key,marks.has(key)?null:{...project(point),at:ink.length+point.at-begin,
         rule:rules.length+(point.rule??0)});
     }
-    for(let j=begin;j<finish;j++)ink.push(project(original.ink[j]));
+    const at=ink.length;
+    ink.length+=finish-begin;
+    deferred[i]=()=>{
+      for(let j=begin;j<finish;j++)ink[at+j-begin]=project(original.ink[j]);
+    };
     for(const rule of original.rules??[])rules.push(project(rule));
   }
-  return {ink,interval({id}){
+  return {ink,prepare({a,b}){
+    for(let i=a.page-1;i<b.page;i++){
+      deferred[i]?.();
+      deferred[i]=null;
+    }
+  },interval({id}){
     const a=marks.get(id+'A'),b=marks.get(id+'B');
     if(a&&b&&a.at<=b.at&&a.page<=b.page&&a.up+a.down>0)return {a,b,rules};
   }};
@@ -125,8 +136,8 @@ function prose(range,{a,b},index){
       // character. Fold its advance into the preceding cell only if the
       // very next glyph starts a different line within the same word.
       const next=index.ink[offset],prior=line?.cells.at(-1);
-      if(g.text==='-'&&u.text!=='-'&&prior?.to===u.from&&prior.text&&
-          !spaces.length&&offset<b.at&&next.page===g.page&&next.y>g.y+.01&&
+      if((g.text==='-'||g.text==='‐')&&u.text!=='-'&&prior?.to===u.from&&prior.text&&
+          !spaces.length&&offset<b.at&&(next.page>g.page||next.page===g.page&&next.y>g.y+.01)&&
           !g.invalid&&g.page===line.page&&Math.abs(g.y-line.base)<.01&&g.x>=prior.x){
         prior.width=g.x+g.width-prior.x;
         line.stops.at(-1).x=g.x+g.width;
@@ -148,6 +159,13 @@ function prose(range,{a,b},index){
         if(printed!==text.toUpperCase())return;
         printed=text;
       }
+      // TeX punctuation ligatures occupy one native advance. Match the
+      // exact contiguous input spelling, even when PDF uses a curly quote.
+      const spelling=punctuation.get(printed);
+      if(spelling&&spelling[0]===text&&spelling.split('').every((ch,k)=>{
+        const unit=chars[j+k];
+        return unit?.text===ch&&unit.from===u.from+k&&unit.to===unit.from+1;
+      }))printed=spelling;
       while(normalize(text).length<printed.length&&chars[j+1]?.text){
         const more=chars[++j];
         if(more.from!==to||more.atomic||u.atomic)return;
@@ -178,10 +196,27 @@ function prose(range,{a,b},index){
   return rows;
 }
 
-export function xeRows(source,doc,views,clean,probe){
+// Only the resident reader supplies a previous layout. A shared view
+// there proves byte equality of both XDV pages, including every marker.
+function carry(source,range,{a,b},views,old){
+  const block=range.block,prior=old.doc.blocks[range.id];
+  if(block.type!=='paragraph'||range.part!==block||!prior||
+    source.slice(block.from,block.to)!==old.source.slice(prior.from,prior.to))return;
+  const rows=old.rows.get(prior);
+  if(!rows||rows[0].page!==a.page||rows.at(-1).page!==b.page)return;
+  for(let i=a.page-1;i<b.page;i++)if(views[i]!==old.views[i])return;
+  const delta=block.from-prior.from;
+  const shift=c=>({...c,from:c.from+delta,to:c.to+delta,
+    components:c.components?.map(shift)});
+  return rows.map(l=>({...l,block,part:block,from:l.from+delta,to:l.to+delta,
+    cells:delta?l.cells.map(shift):l.cells,
+    stops:delta?l.stops.map(p=>({pos:p.pos+delta,x:p.x})):l.stops}));
+}
+
+export function xeRows(source,doc,views,clean,probe,previous){
   const lines=[],targets=[];
   if(views.length!==probe.length||views.length!==clean.length)return {lines,targets};
-  const index=indexPages(clean,probe,views);
+  const index=indexPages(clean,probe,views,previous);
   const candidates=[],owners=new Map(),ambiguous=new Set();
   for(const range of xeRanges(source,doc)){
     if(range.atom&&range.atom!==range.block)continue;
@@ -191,8 +226,9 @@ export function xeRows(source,doc,views,clean,probe){
     // Two distinct top-level source ranges cannot both own a printed
     // glyph. Nested inline atoms are checked within their paragraph.
     for(let i=span.a.at;i<span.b.at;i++){
-      if(owners.has(i)){
-        ambiguous.add(owners.get(i));
+      const owner=owners.get(i);
+      if(owner&&owner!==range.parent){
+        ambiguous.add(owner);
         ambiguous.add(range);
       }else owners.set(i,range);
     }
@@ -200,6 +236,9 @@ export function xeRows(source,doc,views,clean,probe){
   for(const {range,span} of candidates){
     if(ambiguous.has(range))continue;
     const {atom,block,part}=range;
+    const cached=previous&&carry(source,range,span,views,previous);
+    if(cached){lines.push(...cached);continue;}
+    index.prepare(span);
     if(atom){
       const c=box(atom,span,index.ink);
       if(!c)continue;

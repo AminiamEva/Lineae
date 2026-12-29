@@ -12,9 +12,17 @@ use std::process::ChildStdout;
 //
 // For a fixed preamble and line width, the preceding depth sets the
 // first baseline. Keep the exact paragraph tokens and depth in each
-// of the 100 clean and 100 observed slots. Replay the vertical list,
+// of the 512 clean and 512 observed slots. Replay the vertical list,
 // including its outgoing depth, through the normal page builder.
 const DRIVER: &str = r"\XeTeXgenerateactualtext=1\relax
+\newif\ifLineaeObserved
+\AddToHook{cmd/@outputpage/before}{%
+  \ifLineaeObserved
+    \setbox\csname @outputbox\endcsname=\vbox{%
+      \special{pdf:content /LnxStart BMC EMC}%
+      \box\csname @outputbox\endcsname
+      \special{pdf:content /LnxStop BMC EMC}}%
+  \fi}
 \def\LineaePara#1#2{%
   \edef\LineaeBefore{\number\prevdepth}%
   \edef\LineaeKey{\LineaeBefore;\unexpanded{#2}}%
@@ -68,9 +76,13 @@ fn unavailable() -> NativeTexError {
 }
 
 // DVI BOP has ten 32-bit counters followed by the previous BOP offset.
-// Match both links: main -> prior dummy, new dummy -> main. This also
-// rejects extra pages from a single body, which require full pagination.
-fn single_page(bytes: &[u8], offset: usize, previous: i32, turn: u32) -> Option<(&[u8], i32)> {
+// Walk *backwards* from our padding shipout to the last turn. A byte
+// inside a glyph operand can look like BOP, so never split at a byte
+// pattern; only the unique padding marker starts a chain. All pages are
+// subsequently decoded in forward order before any of them is published.
+const MAX_PAGES: usize = 32;
+
+fn linked_pages(bytes: &[u8], offset: usize, previous: i32, turn: u32) -> Option<(Vec<&[u8]>, i32)> {
     let mut marker = [139u8; 9];
     marker[1..5].copy_from_slice(&(-314159265i32).to_be_bytes());
     marker[5..9].copy_from_slice(&turn.to_be_bytes());
@@ -81,13 +93,25 @@ fn single_page(bytes: &[u8], offset: usize, previous: i32, turn: u32) -> Option<
     let back = |start: usize| -> Option<i32> {
         Some(i32::from_be_bytes(bytes.get(start + 41..start + 45)?.try_into().ok()?))
     };
-    let start = usize::try_from(back(dummy)?).ok()?.checked_sub(offset)?;
-    let page = bytes.get(start..dummy)?;
-    if page.len() < 46 || page[0] != 139 || page[1..5] != 1i32.to_be_bytes()
-        || page.last() != Some(&140) || back(start)? != previous {
-        return None;
+    let mut pages = Vec::new();
+    let mut end = dummy;
+    let mut link = back(end)?;
+    while link != previous {
+        let start = usize::try_from(link).ok()?.checked_sub(offset)?;
+        let page = bytes.get(start..end)?;
+        if pages.len() >= MAX_PAGES || page.len() < 46 || page[0] != 139 || page.last() != Some(&140) {
+            return None;
+        }
+        pages.push(page);
+        end = start;
+        link = back(start)?;
     }
-    Some((page, i32::try_from(offset + dummy).ok()?))
+    if pages.is_empty() { return None; }
+    pages.reverse();
+    for (index, page) in pages.iter().enumerate() {
+        if page[1..5] != ((index + 1) as i32).to_be_bytes() { return None; }
+    }
+    Some((pages, i32::try_from(offset + dummy).ok()?))
 }
 
 impl Resident {
@@ -138,7 +162,7 @@ impl Resident {
         }
     }
 
-    fn render(&mut self, body: &str) -> Result<Vec<u8>, NativeTexError> {
+    fn render(&mut self, body: &str) -> Result<Vec<Vec<u8>>, NativeTexError> {
         self.engine.check()?;
         lock(&self.engine.messages).command_deadline = Some(Instant::now() + Duration::from_secs(3));
         self.turn += 1;
@@ -154,9 +178,12 @@ impl Resident {
         let mut file = std::fs::File::open(self.engine.root.join("main.xdv")).map_err(|_| unavailable())?;
         file.seek(SeekFrom::Start(offset as u64)).map_err(|_| unavailable())?;
         let mut bytes = Vec::new();
-        file.take(1024 * 1024).read_to_end(&mut bytes).map_err(|_| unavailable())?;
-        let (page, dummy) = single_page(&bytes, offset, self.previous, self.turn).ok_or_else(unavailable)?;
-        let output = self.decoder.page(page)?;
+        file.take(4 * 1024 * 1024).read_to_end(&mut bytes).map_err(|_| unavailable())?;
+        let (pages, dummy) = linked_pages(&bytes, offset, self.previous, self.turn).ok_or_else(unavailable)?;
+        let mut output = Vec::with_capacity(pages.len());
+        for page in pages {
+            output.push(self.decoder.page(page)?);
+        }
         self.previous = dummy;
         lock(&self.engine.messages).command_deadline = None;
         self.engine.check()?;
@@ -164,13 +191,13 @@ impl Resident {
     }
 }
 
-pub(super) fn typeset(session: &Session, preamble: &str, body: &str) -> Result<Vec<u8>, NativeTexError> {
+pub(super) fn typeset(session: &Session, preamble: &str, body: &str) -> Result<Vec<Vec<u8>>, NativeTexError> {
     let mut slot = lock(&session.xe_resident);
     session.check()?;
     // Each turn appends to the XDV and transcript. Bound both process
     // lifetime and disk use, even during a long editing session.
     if slot.as_ref().is_some_and(|live| live.preamble != preamble || live.turn >= 512
-        || live.previous >= 16 * 1024 * 1024 || live.engine.check().is_err()) {
+        || live.previous >= 64 * 1024 * 1024 || live.engine.check().is_err()) {
         if let Some(child) = lock(&session.xe_process).take() { child.terminate(); }
         *slot = None;
     }
@@ -209,22 +236,54 @@ mod tests {
         bytes.extend([138, 140]);
         let end = bytes.len();
         bytes.extend(bop(-314159265, 2, 200 + start as i32));
-        let page = single_page(&bytes, 200, 200, 2).unwrap();
-        assert_eq!(page, (&bytes[start..end], 200 + end as i32));
-        assert!(single_page(&bytes, 200, 200, 3).is_none());
-        assert!(single_page(&bytes[..bytes.len() - 1], 200, 200, 2).is_none());
+        let page = linked_pages(&bytes, 200, 200, 2).unwrap();
+        assert_eq!(page, (vec![&bytes[start..end]], 200 + end as i32));
+        assert!(linked_pages(&bytes, 200, 200, 3).is_none());
+        assert!(linked_pages(&bytes[..bytes.len() - 1], 200, 200, 2).is_none());
         // Another page between the previous dummy and this BOP.
-        assert!(single_page(&bytes, 200, 210, 2).is_none());
+        assert!(linked_pages(&bytes, 200, 210, 2).is_none());
         bytes[end - 1] = 138;
-        assert!(single_page(&bytes, 200, 200, 2).is_none());
+        assert!(linked_pages(&bytes, 200, 200, 2).is_none());
         bytes[end - 1] = 140;
         bytes.extend(bop(-314159265, 2, -1));
-        assert!(single_page(&bytes, 200, 200, 2).is_none());
+        assert!(linked_pages(&bytes, 200, 200, 2).is_none());
+    }
+
+    #[test]
+    fn forward_pages_require_a_complete_ordered_and_bounded_bop_chain() {
+        fn stream(count: usize) -> Vec<u8> {
+            let mut bytes = Vec::new();
+            let mut previous = -1;
+            for number in 1..=count {
+                let at = bytes.len() as i32;
+                bytes.extend(bop(number as i32, 0, previous));
+                bytes.push(140);
+                previous = at;
+            }
+            bytes.extend(bop(-314159265, 1, previous));
+            bytes
+        }
+        let mut two = stream(2);
+        assert_eq!(linked_pages(&two, 0, -1, 1).unwrap().0, vec![&two[..46], &two[46..92]]);
+        // Wrong page counter, broken EOP, an unlinked page, a self-link.
+        two[50] = 3;
+        assert!(linked_pages(&two, 0, -1, 1).is_none());
+        two[50] = 2;
+        two[45] = 138;
+        assert!(linked_pages(&two, 0, -1, 1).is_none());
+        two[45] = 140;
+        two[87..91].copy_from_slice(&(-1i32).to_be_bytes());
+        assert!(linked_pages(&two, 0, -1, 1).is_none());
+        two[87..91].copy_from_slice(&46i32.to_be_bytes());
+        assert!(linked_pages(&two, 0, -1, 1).is_none());
+        assert!(linked_pages(&stream(0), 0, -1, 1).is_none());
+        assert!(linked_pages(&stream(MAX_PAGES), 0, -1, 1).is_some());
+        assert!(linked_pages(&stream(MAX_PAGES + 1), 0, -1, 1).is_none());
     }
 
     #[test]
     #[ignore = "requires a native XeLaTeX installation with XDV 7"]
-    fn real_native_xe_resident_reuses_fonts_and_rejects_multiple_pages() {
+    fn real_native_xe_resident_reuses_fonts_and_paginates() {
         let preamble = r"\documentclass{article}\begin{document}";
         let session = Session::create_engine_snapshot(
             Snapshot::new(preamble, "main.tex".into(), vec![]).unwrap(), true).unwrap();
@@ -232,9 +291,9 @@ mod tests {
         let engine = lock(&session.xe_process).clone().unwrap();
         let again = typeset(&session, preamble, "Hello office.").unwrap();
         assert!(Arc::ptr_eq(&engine, lock(&session.xe_process).as_ref().unwrap()));
-        let fonts = xe_stream::fonts(&first).unwrap();
+        let fonts = xe_stream::fonts(&first[0]).unwrap();
         assert!(!fonts.is_empty());
-        assert_eq!(fonts, xe_stream::fonts(&again).unwrap());
+        assert_eq!(fonts, xe_stream::fonts(&again[0]).unwrap());
         // With fonts already loaded, changing or reusing the middle box
         // must give the same single-page XDV as a complete layout.
         for text in ["ABC", "gyp", "gyp", r"new\strut{}"] {
@@ -243,7 +302,11 @@ mod tests {
             assert_eq!(typeset(&session, preamble, &flat).unwrap(),
                 typeset(&session, preamble, &cached).unwrap());
         }
-        assert!(typeset(&session, preamble, r"First.\par\newpage Second.").is_err());
+        let two = typeset(&session, preamble, r"First.\par\newpage Second.").unwrap();
+        assert_eq!(two.len(), 2);
+        for page in two { assert_eq!(fonts, xe_stream::fonts(&page).unwrap()); }
+        // A turn outside the bound cannot teach the next one partial fonts.
+        assert!(typeset(&session, preamble, &r"Page.\par\newpage ".repeat(MAX_PAGES+1)).is_err());
         assert!(lock(&session.xe_process).is_none());
         assert!(engine.closed.load(Ordering::Acquire));
         assert!(!engine.root.exists());

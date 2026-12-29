@@ -4,6 +4,33 @@ const failure=(code,message)=>Object.assign(new Error(message),{code});
 const stale=()=>failure('revision_mismatch','No current XeLaTeX layout for this revision.');
 const valid=n=>Number.isSafeInteger(n)&&n>=0;
 
+// Legacy one-sheet packets begin with the clean page length. A zero tag
+// introduces a counted sequence of clean/observed pairs. Never publish a
+// prefix of a truncated revision or an unpaired page.
+export function xePacket(bytes){
+  if(bytes.length<4)return;
+  const header=new DataView(bytes.buffer,bytes.byteOffset,bytes.length);
+  const first=header.getUint32(0,true);
+  if(first){
+    if(first+4>=bytes.length)return;
+    return [{clean:bytes.subarray(4,4+first),probe:bytes.subarray(4+first)}];
+  }
+  if(bytes.length<8)return;
+  const count=header.getUint32(4,true);
+  if(count<2||count>32)return;
+  const pages=[];
+  let pos=8;
+  for(let i=0;i<count;i++){
+    if(pos+8>bytes.length)return;
+    const a=header.getUint32(pos,true),b=header.getUint32(pos+4,true);
+    pos+=8;
+    if(!a||!b||pos+a+b>bytes.length)return;
+    pages.push({clean:bytes.subarray(pos,pos+a),probe:bytes.subarray(pos+a,pos+a+b)});
+    pos+=a+b;
+  }
+  if(pos===bytes.length)return pages;
+}
+
 // Xe sessions consume full, revision-frozen project snapshots. Unlike the
 // Lua stream, no event poll or background LayoutUpdate follows an ACK.
 export function createXeSession(options={}){
@@ -18,10 +45,10 @@ export function createXeSession(options={}){
 
   // One resident request plus the newest queued edit. Never queue input
   // behind a full PDF job, and never let XDV become the export snapshot.
-  let resident,queued,multiplePages=false;
+  let resident,queued,overLimit=false;
   function requestPage(job){
-    if(!options.xeLive||multiplePages||!id||job.mainFile!==entry||job.assets.size||job.requested||
-       job.source.length>32768||cache.has(job.source))return;
+    if(!options.xeLive||overLimit||!id||job.mainFile!==entry||job.assets.size||job.requested||
+       job.source.length>96*1024||cache.has(job.source))return;
     job.requested=true;
     queued=job;
     if(resident)return;
@@ -34,12 +61,8 @@ export function createXeSession(options={}){
         const sessionId=id;
         request.page=Promise.resolve().then(async()=>{
           const data=await invoke('native_tex_xe_page',{sessionId,mainFile,source});
-          const bytes=new Uint8Array(data);
-          if(bytes.length<4)return;
-          const end=4+new DataView(bytes.buffer).getUint32(0,true);
-          if(end<=4||end>=bytes.length)return;
-          return {clean:bytes.subarray(4,end),probe:bytes.subarray(end),
-            font:key=>invoke('native_tex_font',{sessionId,key})};
+          const pages=xePacket(new Uint8Array(data));
+          if(pages)return {pages,font:key=>invoke('native_tex_font',{sessionId,key})};
         }).catch(()=>null); // Unsupported input always has the full route.
         const page=await request.page;
         const isCurrent=()=>live(request)&&!current&&!request.failed;
@@ -123,13 +146,13 @@ export function createXeSession(options={}){
 
     // A genuinely empty document can have no shipout. Its temporary blank
     // sheet must never become the authored source or feed dependency lookup.
-    const clean=blankSource?.(source)??source;
+    const clean=blankSource?.(source,job.doc)??source;
     let pair=cache.get(source);
     await stage(clean,mainFile,files);
     if(!live(job))return;
     requestPage(job);
     if(!pair){
-      const projected=projectSource?.(source);
+      const projected=projectSource?.(source,job.doc);
       const probe=projected!==clean?projected:null;
       const result=await render(probe);
       if(!live(job))return;
@@ -159,7 +182,7 @@ export function createXeSession(options={}){
     // private so even the active viewer cannot detach an export or undo.
     output=pair.bytes;
     const frame={source,revision,mainFile,sessionId:id,sourceRevision:stamp,proof:job.page,
-      pageCount:count=>{if(frame.isCurrent())multiplePages=count>1;},
+      pageCount:count=>{if(frame.isCurrent())overLimit=count>32;},
       bytes:pair.bytes.slice(),observed:pair.observed?.slice()??null,
       isCurrent:()=>live(job)&&frame===current};
     current=frame;
@@ -169,7 +192,7 @@ export function createXeSession(options={}){
   }
 
   let timer;
-  function update({source,revision,mainFile='main.tex',assets,files}){
+  function update({source,doc,revision,mainFile='main.tex',assets,files}){
     if(!available){onStatus('unavailable',revision);return Promise.resolve(null);}
     if(stopped||revision<wanted?.revision)return Promise.resolve(null);
     if(!valid(revision)||typeof source!=='string')throw TypeError('Expected document source and revision.');
@@ -186,7 +209,7 @@ export function createXeSession(options={}){
        sameAssets(snapshot,wanted.assets))return wanted.promise;
     wanted?.finish(null);
     current=null;output=null;
-    const job={source,revision,mainFile,assets:snapshot};
+    const job={source,doc,revision,mainFile,assets:snapshot};
     job.promise=new Promise(resolve=>{job.finish=resolve;});
     wanted=job;
     requestPage(job);

@@ -45,8 +45,11 @@ export function createXeLayout(){
     const {views}=result;
     const {lines,targets}=xeRows(source,m.doc,views,clean,observed);
     const layout=assemble(source,m.doc,lines,views,'converged',revision,fontSize);
+    // An editable argument can be printed inside an opaque wrapper.
+    // The exact argument ink takes priority over the outer object's box.
+    for(const line of lines)if(line.part.argument)layout.areas.unshift(line);
     frame.pageCount?.(views.length);
-    if(views.length===1)live.confirm(frame,views[0],clean[0],observed[0]);
+    live.confirm(frame,layout,clean,observed);
     previous=views;
     return {...layout,targets,xe:true,pdfBacked:true};
   }

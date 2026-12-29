@@ -11,6 +11,20 @@ export function xeRanges(source,doc){
     ranges.push(entry);
     return entry;
   }
+  function annotate(block,part,start,end,paragraph,parent){
+    const outer=range(block,part,start,end,null,paragraph);
+    outer.parent=parent;
+    outer.atoms=[];
+    for(const run of part.runs){
+      if(run.from<start||!['math','image','raw'].includes(run.type))continue;
+      // Do not put a special where TeX may consume it as an argument.
+      if(run.type==='raw'&&!run.nullary&&source[run.to-1]!=='}')continue;
+      const atom=range(block,part,run.from,run.to,run);
+      outer.atoms.push(atom);
+      for(const arg of run.arguments??[])
+        annotate(block,arg,arg.bodyFrom,arg.emptyTo??arg.bodyTo,false,outer);
+    }
+  }
   for(const block of doc.blocks){
     if(block.type==='raw')continue;
     if(block.type==='image'){
@@ -28,18 +42,10 @@ export function xeRanges(source,doc){
         else if(run.from>=start)break;
       }
       if(start>=part.bodyTo&&part.runs.length)continue;
-      const outer=range(block,part,start,part.emptyTo??part.bodyTo,null,block.type!=='table');
-      outer.atoms=[];
-      for(const run of part.runs){
-        if(run.from<start||!['math','image','raw'].includes(run.type))continue;
-        // A bare unknown control word can take a following argument. Never
-        // put a special in that argument's place.
-        if(run.type==='raw'&&source[run.to-1]!=='}')continue;
-        outer.atoms.push(range(block,part,run.from,run.to,run));
-      }
+      annotate(block,part,start,part.emptyTo??part.bodyTo,block.type!=='table');
     }
     const c=block.caption;
-    if(c?.runs)range(block,c,c.bodyFrom,c.bodyTo,null);
+    if(c?.runs)annotate(block,c,c.bodyFrom,c.bodyTo,false);
   }
   return ranges;
 }
@@ -48,8 +54,8 @@ export function xeRanges(source,doc){
 // empty horizontal box lets XeTeX place both the first caret and the
 // first typed line at the document's own top baseline.
 const blankBox='\\hbox{}';
-export function xeBlank(source){
-  const {blocks,to}=parse(source);
+export function xeBlank(source,doc=parse(source,{xe:true})){
+  const {blocks,to}=doc;
   if(blocks.length!==1||blocks[0].from!==to||!source.startsWith('\\end{document}',to))return source;
   return source.slice(0,to)+'\\leavevmode'+blankBox+'\n'+source.slice(to);
 }
@@ -59,9 +65,10 @@ export function xeBlank(source){
 // TeX. Use the standard command hook without changing the catcode of @.
 const pageHook=String.raw`\ifdefined\AddToHook\AddToHook{cmd/@outputpage/before}{\setbox\csname @outputbox\endcsname=\vbox{\special{pdf:content /LnxStart BMC EMC}\box\csname @outputbox\endcsname\special{pdf:content /LnxStop BMC EMC}}}\fi`;
 
-export function xeProbe(source){
+export function xeProbe(source,doc){
   if(source.includes('/Lnx')||!source.includes('\\begin{document}'))return null;
-  const doc=parse(source),points=new Map();
+  doc??=parse(source,{xe:true});
+  const points=new Map();
   for(const {id,start,end,atom,paragraph,block} of xeRanges(source,doc)){
     if(id>=8000)return null;
     const mark=side=>'\\special{pdf:content /Lnx'+id+side+

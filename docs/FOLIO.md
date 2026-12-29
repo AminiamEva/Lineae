@@ -23,7 +23,9 @@ Desktop Xe edits invalidate export immediately and group adjacent keystrokes bef
 
 While the PDF is compiling, desktop Xe can also display a complete native XDV sheet. A resident XeTeX process loads a restricted writing-paper preamble once. It caches unmarked and instrumented paragraph boxes separately by slot, exact TeX tokens and incoming depth, restores outgoing depth, and lets TeX assemble the page. The reader checks shipout links, glyph IDs, positions and source boundaries. The first clean PDF calibrates the sheet for this session and preamble. The renderer uses the captured font outlines at XeTeX coordinates. Rasterization can differ slightly from PDF.js.
 
-The resident path currently accepts a single page of plain paragraphs in supported article and ctexart configurations, including the default document. It excludes attached files, arbitrary macros, formulas, figures and tables. Missing fonts, unsupported records, an extra page or uncertain mappings leave the full compiler in charge. No live result enables export. A worker is recycled after at most 512 shipouts of content. The PDF path shares one PDF.js worker per session, caches two recent PDF pairs within 32 MiB per unchanged dependency set and reuses pixel-identical surfaces.
+The resident path accepts up to 32 pages, 512 paragraphs and 96 KiB of source (88 KiB of body text) in selected article and ctexart configurations. It handles ordinary paragraphs, escaped punctuation and nested local font commands. It checks the complete page chain in both shipouts, excludes headers and page numbers from text binding, and reuses unchanged pages. The independent Xe reader draws the glyph IDs from the original font files with OpenType outlines. No live result enables export. Attached files, arbitrary macros, formulas, figures, tables, missing fonts, unsupported records and uncertain mappings keep the full compiler in charge.
+
+In the full path, the clean PDF remains visible even when no source mapping can be proved. The parser recognizes headings, descriptions, nested lists, tables with spanning cells, common text wrappers, theorem bodies, boxes, columns and declared prose environments. A plain body inside an unfamiliar environment can also be tested against native marks. One source interval must have one printed occurrence. Each argument, footnote and AMS alignment cell is validated separately. Editing changes the original source interval. Repeated or hidden bodies, literal code and graphics stay available in Source. Packages and external tools still need to be available to the local compiler under the existing trust and shell restrictions.
 
 [texlode](https://www.texlode.com/integrate/) describes paragraph-level updates and structured layout data. [TeXpresso](https://github.com/let-def/texpresso#design) describes engine rollback. This experiment uses a stock local XeLaTeX process, bounded paragraph storage and an independent XDV reader. Custom output routines, missing Unicode mappings, rotated text and complex nested material can leave read-only areas.
 
@@ -35,6 +37,7 @@ npm run build:folio
 node --test tests/folio-xe-*.test.mjs
 node tests/folio-xe-host-browser.mjs
 node tests/folio-xe-browser.mjs
+node tests/folio-xe-prose-browser.mjs
 node tests/folio-xe-recovery-browser.mjs
 ```
 

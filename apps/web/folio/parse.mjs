@@ -1,5 +1,6 @@
 import {isCjk,isFullWidthPunctuation} from '../src/typesetting/cjk-characters.mjs';
 import {declarations} from './declarations.mjs';
+import {proseStart,textArguments,candidateProse} from './prose-signatures.mjs';
 import {groupEnd,inlineListingAt,literalArgumentEnd,literalEnvironmentClose,skipTrivia} from '../latex/source-structure.mjs';
 import {mathSpan} from '../latex/math-delimiters.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
@@ -17,6 +18,13 @@ const literal=new Map(Object.entries({
   textless:'<',textgreater:'>',ldots:'…',TeX:'TeX',LaTeX:'LaTeX',quad:' ',qquad:' ',newline:'\n',
 }));
 const directives=new Set(['noindent','indent','smallskip','medskip','bigskip','newpage','clearpage']);
+const switches=new Map(Object.entries({bfseries:'bold',itshape:'italic',slshape:'italic',em:'italic',
+  rmfamily:'roman',sffamily:'sans',ttfamily:'mono',scshape:'smallcaps'}));
+const sizes=new Set(['tiny','scriptsize','footnotesize','small','normalsize','large','Large','LARGE','huge','Huge']);
+const textWrappers=new Set(['textnormal','textup','textmd','mbox','hbox','framebox','centerline',
+  'enquote','textquote','uline','uwave','uuline','dashuline','dotuline','footnote','footnotetext','marginpar']);
+const breaks=new Set(['columnbreak','pagebreak','tcblower','clearpage','newpage','par','hrule',
+  'maketitle','tableofcontents','listoffigures','listoftables','appendix','frontmatter','mainmatter','backmatter','printindex','printbibliography']);
 const raw=(from,to)=>({type:'raw',from,to});
 const trivia=t=>t.type==='space'||t.type==='blank'||t.type==='comment';
 function argument(s,at,open='{'){
@@ -27,6 +35,26 @@ function argument(s,at,open='{'){
 }
 
 function command(s,from,end,name,profile){
+  if(profile?.xe){
+    if(!profile.parsed?.commands.has(name)){
+      if(switches.has(name)||sizes.has(name)||['raggedright','raggedleft','normalfont','mdseries','upshape'].includes(name))
+        return {type:'prefix',from,to:end,name};
+      if(['hfill','enspace','thinspace','hfil'].includes(name))
+        return {type:'literal',from,to:s.startsWith('{}',end)?end+2:end,text:' '};
+    }
+    if(breaks.has(name)){
+      const option=['columnbreak','pagebreak'].includes(name)&&argument(s,end,'[');
+      return {type:'command',name,from,to:option?option.to+1:end};
+    }
+    if(!profile.parsed?.commands.has(name)&&['today','thepage','pounds','copyright','dag','ddag'].includes(name)&&s[end]!=='{'){
+      const to=end+/^[ \t]*/.exec(s.slice(end))[0].length;
+      if(!/[\r\n]/.test(s[to]??''))return {type:'raw',from,to,nullary:true};
+    }
+    if(profile.parsed?.commands.has(name)&&!profile.styles.has(name)){
+      const call=textArguments(s,from,name,profile);
+      if(call)return {type:'raw',from,...call,profile};
+    }
+  }
   if(name==='verb'){
     const i=s[end]==='*'?end+1:end;
     const stop=s.indexOf(s[i],i+1);
@@ -63,6 +91,10 @@ function command(s,from,end,name,profile){
   const at=options?options.to+1:optionAt;
   const body=argument(s,at);
   if(body){
+    if(profile?.xe&&!profile.parsed?.commands.has(name)&&
+      ['thispagestyle','pagestyle','pagenumbering','bibliography','bibliographystyle','input','include','includeonly','vspace','markright'].includes(name)&&
+      !/[^\t ]/.test(s.slice(s.lastIndexOf('\n',from-1)+1,from))&&/^[ \t]*(?:\r?\n|$)/.test(s.slice(body.to+1)))
+      return {type:'command',name:'par',from,to:body.to+1};
     const range={from,to:body.to+1,bodyFrom:body.from,bodyTo:body.to};
     if(!options&&(name==='hspace'||name==='vspace')){
       const amount=s.slice(body.from,body.to).trim();
@@ -91,7 +123,21 @@ function command(s,from,end,name,profile){
       return {type:'image',...range,path,width:width??null,optionAt,
         commandFrom:from,commandTo:range.to,optionsFrom:options?.from??null,optionsTo:options?.to??null};
     }
-    if(headings.has(name))return {type:'heading',level:headings.get(name),starred:end!==optionAt,...range};
+    if(headings.has(name)||profile?.xe&&(name==='part'||name==='subparagraph'))
+      return {type:'heading',level:headings.get(name)??(name==='part'?-1:5),starred:end!==optionAt,...range};
+    if(profile?.xe&&!profile.parsed?.commands.has(name)){
+      if(textWrappers.has(name))
+        return {type:'raw',from,to:range.to,args:[body],profile};
+      if(name==='fcolorbox'){
+        const fill=argument(s,range.to),text=fill&&argument(s,fill.to+1);
+        if(text)return {type:'raw',from,to:text.to+1,args:[text],profile};
+      }
+      if(['textcolor','colorbox','foreignlanguage','hyperlink','hypertarget','texorpdfstring','parbox'].includes(name)){
+        const next=argument(s,range.to);
+        if(next&&(options||!['textcolor','colorbox'].includes(name)||!namedColors.has(s.slice(body.from,body.to).trim())))
+          return {type:'raw',from,to:next.to+1,args:[name==='texorpdfstring'?body:next],profile};
+      }
+    }
     if(name==='caption'||name==='label'||name==='cline')return {type:'command',name,...range};
     if(!options&&end===optionAt){
       if(name==='textcolor'||name==='colorbox'){
@@ -100,7 +146,7 @@ function command(s,from,end,name,profile){
         if(label&&namedColors.has(color))
           return {type:'mark',mark:(name==='textcolor'?'color:':'background:')+color,from,to:label.to+1,bodyFrom:label.from,bodyTo:label.to};
       }
-      const style=profile?.styles.get(name)??name;
+      const style=profile?.styles?.get(name)??name;
       if(marks.has(style))return {type:'mark',mark:marks.get(style),...range};
       if(name==='ensuremath')return {type:'math',display:false,...range};
     }
@@ -132,9 +178,14 @@ function scan(s,start=0,end=s.length,profile){
       const close=literalEnvironmentClose(s,name,to);
       if(close)token={type:'opaque',from,to:close.end};
       else{
-        const option=['figure','table','tabular','tabularx','itemize','enumerate'].includes(name)?argument(s,to,'['):null;
+        const option=['figure','table','tabular','tabularx','itemize','enumerate'].includes(name)||profile?.xe&&name==='description'?argument(s,to,'['):null;
         const open={type:'environment',name,from,to:end,bodyFrom:option?option.to+1:to,bodyTo:end,tokens:[]};
-        if(name==='document'&&stack.length===1)profile=declarations(s.slice(0,from));
+        if(name==='document'&&stack.length===1){
+          profile=declarations(s.slice(0,from),profile?.xe);
+        }else if(profile?.xe){
+          const first=proseStart(s,to,name,profile);
+          if(first!=null&&first<=end){open.bodyFrom=first;open.prose=true;}
+        }
         open.profile=profile;
         parent.tokens.push(open);
         stack.push(open);
@@ -157,6 +208,13 @@ function scan(s,start=0,end=s.length,profile){
     else if(value==='{'){
       const close=groupEnd(s,from);
       token=close<0?raw(from,end):{type:'group',from,to:close};
+      if(profile?.xe&&close>0){
+        const change=/^\{\\([a-zA-Z]+)(?:[ \t\r\n]+|\{\})/.exec(s.slice(from,close));
+        const command=change?.[1];
+        const mark=switches.get(command)??(sizes.has(command)?'size-command:'+command:null);
+        if(mark&&!profile.parsed?.commands.has(command))
+          token={type:'mark',mark,from,to:close,bodyFrom:from+change[0].length,bodyTo:close-1};
+      }
       const size=close>0&&/^\{\\fontsize\{(\d+(?:\.\d+)?)pt\}\{\d+(?:\.\d+)?pt\}\\selectfont /.exec(s.slice(from,close));
       if(size&&+size[1]>=5&&+size[1]<=100)token={type:'mark',mark:'size:'+size[1],
         from,to:close,bodyFrom:from+size[0].length,bodyTo:close-1};
@@ -173,6 +231,7 @@ function scan(s,start=0,end=s.length,profile){
       token={type:blank?'blank':'space',from,to};
     }else token={type:'plain',from,to};
     if(token.to>end)token=raw(from,end);
+    if(profile?.xe&&token.type==='command'&&token.name==='label')token.type='comment';
     if(token.type==='math')token.macros=profile?.macros;
     if(token.type==='mark'||token.type==='heading'||token.name==='caption')token.profile=profile;
     parent.tokens.push(token);
@@ -220,6 +279,14 @@ function inline(s,tokens,scopes=[]){
     }else if(type==='command'&&token.name==='\\')text='\n';
     else {
       const atom=raw(from,to);
+      if(token.nullary||type==='prefix'||type==='command'&&token.name==='centering')atom.nullary=true;
+      if(token.args&&(token.profile.nesting??0)<12){
+        const profile={...token.profile,nesting:(token.profile.nesting??0)+1};
+        atom.arguments=token.args.map(({from,to})=>{
+          const children=scan(s,from,to,profile);
+          return {from,to,argument:true,...editable(s,children,from)};
+        });
+      }
       if(scopes.length)atom.scopes=scopes;
       runs.push(atom);
       continue;
@@ -249,7 +316,8 @@ function list(s,env,depth=0){
   if(!env.closed||depth>3)return;
   const {tokens,from,to,bodyFrom,bodyTo,name}=env,items=[];
   const ordered=name==='enumerate';
-  const group={from,to,bodyFrom,bodyTo,name,options:s[from+8+name.length]==='['};
+  const hasOptions=env.profile?.xe?name==='description'||bodyFrom>from+8+name.length:s[from+8+name.length]==='[';
+  const group={from,to,bodyFrom,bodyTo,name,options:hasOptions};
   let first=-1,ordinal=0;
   function finish(end){
     const item=tokens[first],nested=[];
@@ -257,7 +325,7 @@ function list(s,env,depth=0){
     while(content.length){
       const tail=content.at(-1);
       if(trivia(tail)){content.pop();continue;}
-      if(tail.type!=='environment'||!['enumerate','itemize'].includes(tail.name))break;
+      if(tail.type!=='environment'||!['enumerate','itemize'].includes(tail.name)&&!(tail.profile?.xe&&tail.name==='description'))break;
       const child=list(s,tail,depth+1);
       if(!child)break;
       nested.unshift(child);content.pop();
@@ -310,6 +378,20 @@ function stackCell(s,content,profile){
   return {stacked:true,stackFrom:content.bodyFrom,stackTo:content.bodyTo,bodyFrom,bodyTo,runs};
 }
 
+// Spanning cells must start with TeX's alignment primitive. The
+// observation belongs in the text argument, never before \multicolumn.
+function spanCell(s,content,profile){
+  if(!profile?.xe||content.runs.length!==1||content.runs[0].type!=='raw')return;
+  const match=/^\\(multicolumn|multirow)/.exec(s.slice(content.bodyFrom,content.bodyTo));
+  if(!match)return;
+  const n=argument(s,content.bodyFrom+match[0].length);
+  const align=n&&argument(s,n.to+1);
+  const text=align&&argument(s,align.to+1);
+  if(!text||text.to+1!==content.bodyTo||!/^ *[1-9]\d* *$/.test(s.slice(n.from,n.to)))return;
+  const columns=match[1]==='multicolumn'?Number(s.slice(n.from,n.to)):1;
+  return {...editable(s,scan(s,text.from,text.to,profile),text.from),columns};
+}
+
 function table(s,env){
   const {tokens}=env;
   let index=tokens.findIndex(t=>!trivia(t));
@@ -356,12 +438,12 @@ function table(s,env){
     if(!token&&i===start&&!cells.length)break;
     const to=token?.from??env.bodyTo;
     const content=editable(s,tokens.slice(start,i),cellFrom);
-    const cell={from:cellFrom,to,...(stackCell(s,content,env.profile)??content)};
+    const cell={from:cellFrom,to,...(spanCell(s,content,env.profile)??stackCell(s,content,env.profile)??content)};
     // The preceding control word is outside the cell's editable runs.
     if(cellFrom===wordEnd)cell.afterControl=true;
     cells.push(cell);
     if(!amp){
-      if(cells.length!==align.length)return;
+      if(cells.reduce((n,c)=>n+(c.columns??1),0)!==align.length)return;
       rows.push(cells);
       rowRanges.push({from:cells[0].from,to:token?.to??to,bodyFrom:cells[0].from,bodyTo:to});
       if(token?.name==='tabularnewline'&&!token.option)wordEnd=token.to;
@@ -372,7 +454,8 @@ function table(s,env){
   }
   if(!rows.length)return;
   return {type:'table',from:env.from,to:env.to,bodyFrom:spec.to,bodyTo:env.bodyTo,
-    rows,rowRanges,columns,columnFrom,columnTo,columnRanges,align,rules,dividers,stretch:env.name==='tabularx'};
+    rows,rowRanges,columns,columnFrom,columnTo,columnRanges,align,rules,dividers,
+    ...(rows.some(r=>r.some(c=>c.columns))?{fixedGrid:true}:{}),stretch:env.name==='tabularx'};
 }
 
 function environment(s,env,depth=0){
@@ -383,10 +466,20 @@ function environment(s,env,depth=0){
     return {type:'paragraph',wrapper:env.name,from:env.from,to:env.to,...editable(s,env.tokens,env.bodyFrom)};
   }
   switch(env.name){
+    case 'description':return env.profile?.xe?list(s,env):undefined;
     case 'itemize':case 'enumerate':return list(s,env);
     case 'tabular':case 'tabularx':return table(s,env);
-    case 'displaymath':case 'equation':case 'equation*':
-      return {type:'math',display:true,macros:env.profile?.macros,from:env.from,to:env.to,bodyFrom:env.bodyFrom,bodyTo:env.bodyTo};
+    case 'displaymath':case 'equation':case 'equation*':{
+      const math={type:'math',display:true,macros:env.profile?.macros,from:env.from,to:env.to,bodyFrom:env.bodyFrom,bodyTo:env.bodyTo};
+      if(env.profile?.xe){
+        const body=env.tokens.filter(t=>!trivia(t)&&!(t.type==='raw'&&/^\\(?:tag|notag|nonumber)(?![a-zA-Z])/.test(s.slice(t.from,t.to))));
+        if(body.length){
+          math.bodyFrom=body[0].from;
+          math.bodyTo=body.at(-1).to;
+        }
+      }
+      return math;
+    }
     case 'figure':case 'table':case 'center':{
       let object,caption;
       for(const token of env.tokens){
@@ -406,8 +499,8 @@ function environment(s,env,depth=0){
   }
 }
 
-export function parse(source){
-  const tokens=scan(source);
+export function parse(source,{xe=false}={}){
+  const tokens=scan(source,0,source.length,xe?{xe:true}:undefined);
   const document=tokens.find(t=>t.type==='environment'&&t.name==='document');
   const from=document?.bodyFrom??0;
   let to=document?.bodyTo??source.length,body=document?.tokens??tokens;
@@ -422,6 +515,50 @@ export function parse(source){
       body=scan(source,from,to,document.profile);
     }
   }
+  const blocks=paragraphs(source,body,xe);
+  if(!blocks.length)blocks.push({type:'paragraph',from:to,to,bodyFrom:to,bodyTo:to,runs:[]});
+  return {from,to,blocks};
+}
+
+// AMS alignments own their separators, tags, labels and row spacing.
+// A field owns only its original expression. Groups, nested matrices
+// and command arguments were already delimited by the source scanner.
+function equationFields(s,env,parent){
+  if(!env.closed||!/^(?:align|flalign|alignat|gather|multline)\*?$/.test(env.name))return;
+  const container={name:env.name,from:env.from,to:env.to,parent};
+  const cells=[];
+  let start,end,arity=env.name.startsWith('alignat');
+  const flush=()=>{
+    if(start!=null)cells.push({type:'math',display:true,aligned:true,container,macros:env.profile.macros,
+      from:start,bodyFrom:start,to:end,bodyTo:end});
+    start=end=undefined;
+  };
+  for(const t of env.tokens){
+    if(trivia(t))continue;
+    if(arity){
+      if(t.type!=='group'||!/^\{\d+\}$/.test(s.slice(t.from,t.to)))return;
+      arity=false;continue;
+    }
+    if(t.type==='amp'||t.type==='command'&&t.name==='\\'){flush();continue;}
+    if(t.type==='raw'){
+      const name=/^\\([A-Za-z]+)/.exec(s.slice(t.from,t.to))?.[1];
+      if(['notag','nonumber','tag'].includes(name)){flush();continue;}
+      if(name==='intertext'||name==='shortintertext'){
+        flush();
+        const body=argument(s,t.from+1+name.length);
+        if(!body||body.to+1!==t.to)return;
+        cells.push({type:'paragraph',from:t.from,to:t.to,container,argument:true,
+          ...editable(s,scan(s,body.from,body.to,env.profile),body.from)});
+        continue;
+      }
+    }
+    start??=t.from;end=t.to;
+  }
+  flush();
+  if(cells.length)return cells;
+}
+
+function paragraphs(source,body,xe,container,depth=0){
   const blocks=[];
   let start=0;
   function flush(end){
@@ -433,7 +570,7 @@ export function parse(source){
     while(end>start&&trivia(body[end-1]))end--;
     if(start===end)return;
     const first=body[start],last=body[end-1];
-    if(first===last&&['image','raw'].includes(first.type))blocks.push(first);
+    if(first===last&&!first.args&&['image','raw'].includes(first.type))blocks.push(first);
     else{
       const block={type:'paragraph',from:first.from,to:last.to,...editable(source,body.slice(start,end),first.from)};
       if(indentation)block.indentation=indentation;
@@ -442,9 +579,19 @@ export function parse(source){
   }
   for(const [i,t] of body.entries()){
     if(t.type==='environment'||t.type==='opaque'||t.type==='heading'||t.type==='math'&&t.display||
-       t.type==='blank'||t.type==='command'&&['par','hrule'].includes(t.name)){
+       t.type==='blank'||t.type==='command'&&(xe?breaks.has(t.name):['par','hrule'].includes(t.name))){
       flush(i);
-      if(t.type==='environment')blocks.push(environment(source,t)??raw(t.from,t.to));
+      if(t.type==='environment'){
+        const cells=xe&&equationFields(source,t,container);
+        const object=environment(source,t);
+        if(cells)blocks.push(...cells);
+        else if(object)blocks.push(object);
+        else if(xe&&t.closed&&depth<24&&(t.prose||candidateProse(source,t))){
+          const owner={name:t.name,from:t.from,to:t.to,parent:container};
+          const children=paragraphs(source,t.tokens,xe,owner,depth+1);
+          for(const block of children)blocks.push(block);
+        }else blocks.push(raw(t.from,t.to));
+      }
       else if(t.type==='opaque')blocks.push(raw(t.from,t.to));
       else if(t.type==='heading'){
         const items=scan(source,t.bodyFrom,t.bodyTo,t.profile);
@@ -454,6 +601,6 @@ export function parse(source){
     }
   }
   flush(body.length);
-  if(!blocks.length)blocks.push({type:'paragraph',from:to,to,bodyFrom:to,bodyTo:to,runs:[]});
-  return {from,to,blocks};
+  if(container)for(const block of blocks)block.container??=container;
+  return blocks;
 }

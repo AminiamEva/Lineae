@@ -212,3 +212,30 @@ test('Xe image hit uses one clean native image transform, never an inferred plac
   assert.equal(mapped(body,[image],marks,[{...image,up:30}]).lines.length,0);
   assert.equal(mapped(body,[image,image],span(0,0,2,8,57)).lines.length,0);
 });
+
+test('Xe TeX ligatures preserve apostrophes, quote source, em and en dashes',()=>{
+  const body="a'b--c---d " + String.fromCharCode(96,96) + "e''";
+  const ink=[...'a’b–c—d“e”'].map((c,i)=>glyph(c,10+6*i));
+  const layout=mapped(body,ink,span(0,0,ink.length,10,69));
+  const [row]=layout.lines;
+  assert.equal(row.cells.map(c=>c.text).join(''),body);
+  assert.equal(row.cells.find(c=>c.text==='---').components.length,3);
+});
+
+test('unchanged Xe pages shift every source edge after an earlier insertion, including ligature components',()=>{
+  const old=tex('A\n\noffice'),source=tex('BA\n\noffice');
+  const original=parse(old),doc=parse(source);
+  const shared={...view,top:900};
+  const ink=[glyph('o',10),glyph('ﬃ',15,8),glyph('c',23),glyph('e',28)];
+  const second=page(ink,span(1,0,4,10,33));
+  const head=page([glyph('A',10)],span(0,0,1,10,15));
+  const first=page([glyph('B',10),glyph('A',15)],span(0,0,2,10,20));
+  const prev=xeRows(old,original,[view,shared],[head,second],[head,second]);
+  const previous={source:old,doc:original,views:[view,shared],rows:new Map([[original.blocks[1],[prev.lines[1]]]])};
+  const next=xeRows(source,doc,[{...view},shared],[first,second],[first,second],previous);
+  const l=next.lines[1];
+  assert.equal(l.part,doc.blocks[1]);
+  assert.equal(l.cells[1].components[0].from,source.indexOf('office')+1);
+  assert.deepEqual(l.stops.map(p=>p.pos),prev.lines[1].stops.map(p=>p.pos+1));
+  assert.equal(l.base,prev.lines[1].base);
+});

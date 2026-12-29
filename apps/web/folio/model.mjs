@@ -8,22 +8,37 @@ export const caret=pos=>({anchor:pos,head:pos});
 export const bounds=({anchor,head})=>[Math.min(anchor,head),Math.max(anchor,head)];
 export const slices=block=>block.type==='table'?block.rows.flat():block.items??[block];
 export function fields(doc){
-  return doc.blocks.flatMap(b=>b.caption?[...slices(b),b.caption]:slices(b));
+  const result=[];
+  function visit(part){
+    result.push(part);
+    for(const r of part.runs??[])if(r.arguments)r.arguments.forEach(visit);
+  }
+  for(const block of doc.blocks){
+    slices(block).forEach(visit);
+    if(block.caption)visit(block.caption);
+  }
+  return result;
 }
 export function inside(doc,at){
   const block=doc.blocks.find(b=>b.from<=at&&at<=b.to);
   if(!block)return {};
   const parts=block.caption?[...slices(block),block.caption]:slices(block);
-  const part=parts.find(p=>p.bodyFrom<=at&&at<=p.bodyTo)??parts.find(p=>p.from<=at&&at<=p.to);
-  return {block,part,run:part?.runs?.find(r=>r.from<=at&&at<r.to)};
+  let part=parts.find(p=>p.bodyFrom<=at&&at<=p.bodyTo)??parts.find(p=>p.from<=at&&at<=p.to);
+  for(;;){
+    const run=part?.runs?.find(r=>r.from<=at&&at<r.to);
+    const inner=run?.arguments?.find(p=>p.from<=at&&at<=p.to);
+    if(!inner)return {block,part,run};
+    part=inner;
+  }
 }
 
 // One set of splices per gesture. Store the exact inverses in post-edit
 // coordinates so undo never needs a serializer or a second document model.
 export class Manuscript{
-  constructor(source){
+  constructor(source,{xe=false}={}){
     this.source=source;
-    this.doc=parse(source);
+    this.xe=xe;
+    this.doc=parse(source,this);
     this.eol=source.match(/\r\n|\r|\n/)?.[0]??'\n';
     this.selection=caret(fields(this.doc)[0]?.bodyFrom??this.doc.from);
     this.undo=[];this.redo=[];this.revision=0;
@@ -44,7 +59,7 @@ export class Manuscript{
     }
     out+=source.slice(end);
     if(out===source)return;
-    const doc=parse(out);
+    const doc=parse(out,this);
     this.change={before:source,edits:sorted};
     this.doc=doc;
     this.source=out;
@@ -77,6 +92,7 @@ export class Manuscript{
 }
 
 export function tableEdit(source,table,cell,action,eol){
+  if(table.fixedGrid)return;
   const i=table.rows.findIndex(r=>r.includes(cell));
   if(i<0)return;
   const j=table.rows[i].indexOf(cell),n=table.rows[0].length;
@@ -155,6 +171,7 @@ export function tableEdit(source,table,cell,action,eol){
 export function moveBlock(source,blocks,index,destination){
   if(index===destination||index<0||destination<0||destination>=blocks.length)return;
   const first=Math.min(index,destination),last=Math.max(index,destination);
+  if(blocks.slice(first,last+1).some(b=>b.aligned||b.argument||b.container!==blocks[first].container))return;
   const bodies=blocks.slice(first,last+1).map(b=>source.slice(b.from,b.to));
   bodies.splice(destination-first,0,...bodies.splice(index-first,1));
   const edits=bodies.map((insert,i)=>({from:blocks[i+first].from,to:blocks[i+first].to,insert}));

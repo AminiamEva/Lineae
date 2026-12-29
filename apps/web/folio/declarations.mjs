@@ -8,13 +8,13 @@ const style=/^\\(textbf|textit|emph|underline|sout|textsc|textsf|texttt)\{#1\}$/
 const font=/^\\(?:boldsymbol|mathbb|mathcal|mathrm|mathsf|mathtt|mathit|mathbf|mathfrak|mathscr|cancel)\{#1\}$/;
 const fences=/^\\left\s*(?:\\(?:lVert|lvert|langle|Vert|vert|[|{])|[|[(])\s*#1\s*\\right\s*(?:\\(?:rVert|rvert|rangle|Vert|vert|[|}])|[|\])])$/;
 const constant=/^\\(?:mathbb|mathcal|mathrm|mathsf|mathtt|mathit|mathbf|mathfrak|mathscr)\{[A-Za-z0-9]+\}$/;
-let previous,profile;
-export function declarations(preamble){
-  if(previous===preamble)return profile;
+let previous,profile,precision;
+export function declarations(preamble,xe=false){
+  if(previous===preamble)return xe?precision:profile;
   const styles=new Map(),macros=Object.create(null);
   let parsed;
   try{parsed=parseEnvironmentDefinitions(preamble);}
-  catch{return {styles,macros};} // incomplete declarations during source input
+  catch{return {styles,macros,xe};} // incomplete declarations during source input
   const {commandDeclarations,packages,commands}=parsed;
   const safe=def=>![...def.matchAll(/\\([A-Za-z]+)/g)].some(m=>commands.has(m[1]));
   for(const [name,macro] of Object.entries(packageMathMacros(packages))){
@@ -40,5 +40,7 @@ export function declarations(preamble){
   // Plain metadata (a title, a margin or a comment) cannot change how
   // existing math is read. Preserve the dictionary identity in that case.
   const same=profile&&JSON.stringify(macros)===JSON.stringify(profile.macros);
-  return profile={styles,macros:same?profile.macros:macros};
+  profile={styles,macros:same?profile.macros:macros};
+  precision={...profile,xe:true,parsed};
+  return xe?precision:profile;
 }

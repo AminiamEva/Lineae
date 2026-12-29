@@ -26,6 +26,17 @@ Hello office $\frac{x+1}{a}$ end. 中文段落。
 
 \includegraphics[width=18pt]{stamp.png}
 
+\begin{align*}
+  f &= 1\\
+  \intertext{Between equations.}
+  g &= \frac{a}{b}
+\end{align*}
+
+\begin{tabular}{lc}
+\multicolumn{2}{c}{Spanning title}\\
+Apples & Pears\\
+\end{tabular}
+
 Last paragraph.
 \end{document}`;
 const png=await readFile('apps/web/assets/brand/lineae-logo.png');
@@ -33,8 +44,10 @@ const edited=source.replace('Hello','xyHello');
 const composed=edited.replace('中文','汉中文');
 const table=composed.replace('B & C','QB & C');
 const formula=table.replace('{a}$','{a}z$');
+const aligned=formula.replace('g &=','gz &=');
+const spanning=aligned.replace('Spanning','XSpanning');
 // Limit every update, including the private annotation pass, to the fixed corpus.
-const allowed=new Set([source,source.replace('Hello','xHello'),edited,composed,table,formula]
+const allowed=new Set([source,source.replace('Hello','xHello'),edited,composed,table,formula,aligned,spanning]
   .flatMap(text=>[text,xeProbe(text)]));
 const host=createXeHost({trust:job=>job.source===source});
 const server=spawn(process.execPath,['scripts/serve.mjs','apps/web','0'],{windowsHide:true,stdio:['ignore','pipe','inherit']});
@@ -85,7 +98,7 @@ try{
         current:l.source===parent.saved,reason:document.getElementById('typesetter').title};
     });
     assert.ok(state.xe&&state.pdf&&state.current&&state.phase==='converged'&&state.lines>0,JSON.stringify(state));
-    assert.equal(state.objects.filter(t=>t==='math').length,2,JSON.stringify(state));
+    assert.equal(state.objects.filter(t=>t==='math').length,6,JSON.stringify(state));
     assert.ok(state.objects.includes('image'),JSON.stringify(state));
     assert.deepEqual(errors,[]);
   }
@@ -152,6 +165,17 @@ try{
   await page.keyboard.type('z');
   await page.keyboard.press('Enter');
   await ready(formula);
+  await click('g &=');
+  await frame.locator('math-field[data-lineae-editing]').waitFor({timeout:5000});
+  await page.keyboard.press('End');
+  await page.keyboard.type('z');
+  await page.keyboard.press('Enter');
+  await ready(aligned);
+  await click('Spanning');
+  await page.keyboard.type('X');
+  await ready(spanning);
+  await page.keyboard.press('Control+z');
+  await ready(aligned);
   const states=await frame.evaluate(()=>[...framesSeen].map(s=>JSON.parse(s)));
   assert.ok(states.every(([phase,views,native,ink])=>['converged','pending'].includes(phase)&&views&&native&&ink),JSON.stringify(states));
   assert.deepEqual(errors,[]);

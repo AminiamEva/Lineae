@@ -67,6 +67,9 @@ export function xeXdv(bytes,{width,height}){
     s.h+=advance;
   }
   function special(value){
+    // A driver default has no dimensions of its own. width and height
+    // always come from the calibrated PDF for this preamble.
+    if(value==='pdf:pagesize default')return;
     const size=paper.exec(value);
     if(size){
       // xdvipdfmx can round MediaBox to two decimal places, even though

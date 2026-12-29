@@ -286,7 +286,7 @@ function render(reveal=false){
   formulas.begin(m.source,m.change);
   if(native&&native.revision!==m.revision){
     native.revision=m.revision;native.error=null;native.incomplete=false;
-    void native.session.update({source:m.source,revision:m.revision,mainFile:project.path??'main.tex',assets:project.assets});
+    void native.session.update({source:m.source,doc:m.doc,revision:m.revision,mainFile:project.path??'main.tex',assets:project.assets});
   }
   layout=compose(m);
   context.refresh(layout);
@@ -409,7 +409,7 @@ function load(data){
   inputAnchor=null;sourceOnly=false;project=data;freshInline=null;wordArmed=false;
   metrics.clear();math=false;active=null;pending=[];marks=false;
   $('name').value=project.name;
-  m=new Manuscript(project.source);
+  m=new Manuscript(project.source,{xe});
   connect();
   const para=m.doc.blocks.find(b=>b.type==='paragraph');
   if(para)m.selection=caret(para.bodyFrom);
@@ -667,7 +667,7 @@ function settings(){
     input.oninput=()=>{
       draft[id]=+input.value;
       out.textContent=format(+input.value);
-      const alt=new Manuscript(projectState.source),op=draftEdit();
+      const alt=new Manuscript(projectState.source,{xe}),op=draftEdit();
       alt.apply(op.edits,op.next);
       formulas.begin(alt.source,alt.change);
       const preview=compose(alt);
@@ -1220,7 +1220,7 @@ $('handle').onpointerdown=e=>{
     const edit=op.edits[0];
     const preview=saved.slice(0,edit.from)+edit.insert+saved.slice(edit.to);
     last=op;
-    const alt=new Manuscript(preview);
+    const alt=new Manuscript(preview,{xe});
     formulas.begin(preview);layout=compose(alt);
     active=layout.objects.find(c=>c.from===from)?.atom;
     pages.paint({layout,source:preview,selection:caret(from),active,affinity,marks});

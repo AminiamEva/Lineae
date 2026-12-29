@@ -105,7 +105,7 @@ function replaceCells(m,block,part,cells,a,b,insert){
   }
   if(!edits.length)return;
   const first=edits[0];
-  if(!insert&&block.type==='paragraph'&&a<=cells[0].from&&b>=cells.at(-1).to)insert=empty;
+  if(!insert&&block.type==='paragraph'&&!part.argument&&a<=cells[0].from&&b>=cells.at(-1).to)insert=empty;
   first.insert=(insert?itemSpace(m.source,block,part,first.from):'')+insert;
   for(const edit of edits){
     const prefix=controlPrefix(m.source,part,edit.from,edit.insert||m.source[edit.to]);
@@ -142,7 +142,7 @@ export function textChange(m,layout,text,marks=[]){
     const lead=a?m.eol:'',tail=b<s.length?m.eol:'';
     return settleSpaces(m,null,patch(a,b,lead+(insert||empty)+tail,a+lead.length+insert.length));
   }
-  if(!block||!part)return;
+  if(!block||!part||block.aligned)return;
   if(!part.runs){
     insert=encodeSpaces(insert);
     if(a===block.from&&b===block.to)return settleSpaces(m,null,patch(a,b,insert));
@@ -162,7 +162,7 @@ export function textChange(m,layout,text,marks=[]){
   if(insert.includes(' '))insert=encodeSpaces(insert,
     s.slice(part.bodyFrom,beforeJoin(s,part,a)??a),
     s.slice(afterJoin(s,last.part,b)??b,last.part.bodyTo));
-  insert=insert.replace(/\r\n?|\n/g,block.type==='paragraph'&&!left.length?m.eol.repeat(2):'\\space{}');
+  insert=insert.replace(/\r\n?|\n/g,block.type==='paragraph'&&!part.argument&&!left.length?m.eol.repeat(2):'\\space{}');
   if(a===b){
     if(!insert)return;
     if(marks.some(k=>!markOpen(k)))return;
@@ -173,6 +173,7 @@ export function textChange(m,layout,text,marks=[]){
     return settleSpaces(m,part,keepJoins(s,part,patch(a,part.emptyTo??a,content+'}'.repeat(marks.length),a+content.length)));
   }
   if(last.part!==part){
+    if(part.argument||last.part.argument||block.container!==last.block.container)return;
     if(block.type==='paragraph'&&last.block.type==='paragraph'&&!block.wrapper&&!last.block.wrapper&&!/[\\{}%$]/.test(s.slice(a,b)))
       return join(m,part,a,b,insert);
     return;
@@ -198,7 +199,7 @@ function splitPoint(part,at){
 export function split(m){
   const [a,b]=bounds(m.selection),s=m.source,nl=m.eol,gap=nl+nl;
   const {part,block}=inside(m.doc,a);
-  if(!block||!part||part===block.caption)return;
+  if(!block||!part||block.aligned||part.argument||part===block.caption)return;
   if(!part.runs){
     if(a!==b||a!==block.from&&a!==block.to)return;
     return patch(block.to,block.to,gap+empty,block.to+gap.length);
@@ -275,6 +276,7 @@ export function remove(m,layout,back){
   const point=splitPoint(part,a);
   if(!point)return;
   const edge=point.at===(back?part.bodyFrom:part.bodyTo);
+  if(part.argument&&edge)return;
   if(block.type==='list'&&edge){
     const i=block.items.indexOf(part);
     const other=block.items[i+(back?-1:1)];
@@ -335,7 +337,7 @@ export function format(m,mark){
 
 export function blockStyle(m,kind){
   const [a,b]=bounds(m.selection),{block,part}=inside(m.doc,a),s=m.source,nl=m.eol;
-  if(!block)return;
+  if(!block||part?.argument)return;
   const list=['enumerate','itemize'].includes(kind);
   if(block.type==='list'){
     if(!list&&kind!=='paragraph'||b>block.to||block.items.some(p=>p.depth||p.custom||p.group.options))return;
@@ -350,7 +352,7 @@ export function blockStyle(m,kind){
   }
   if(!part?.runs||part!==block)return;
   const selected=m.doc.blocks.filter(p=>p===block||p.from>=a&&p.from<b);
-  if(selected.some(p=>!['paragraph','heading'].includes(p.type)))return;
+  if(selected.some(p=>p.container!==block.container||!['paragraph','heading'].includes(p.type)))return;
   if(!list&&!['paragraph','section','subsection','subsubsection','chapter','heading4'].includes(kind))return;
   if(kind==='heading4')kind='paragraphTitle';
   if(!list&&selected.length>1)return;
@@ -373,7 +375,7 @@ export function blockStyle(m,kind){
 }
 export function cellMove(m,dir){
   const {part,block}=inside(m.doc,m.selection.head);
-  if(block?.type!=='table'||!part||part===block.caption)return;
+  if(block?.type!=='table'||!part||part.argument||part===block.caption)return;
   const cells=block.rows.flat(),cell=cells[cells.indexOf(part)+dir];
   if(cell)return {next:{anchor:cell.bodyFrom,head:cell.bodyTo}};
   if(dir>0)return tableAction(m,'row');
@@ -390,6 +392,18 @@ export function leaveEnvironment(m,all=false){
     const scope=run?.scopes?.at(-1);
     if(scope&&at<=scope.bodyTo)return {next:caret(scope.to)};
   }
+  if(part?.argument&&!all){
+    const owner=inside(m.doc,part.from-1).run;
+    if(owner?.arguments?.includes(part))return {next:caret(owner.to)};
+  }
+  if(block.container&&(!container||all)){
+    let env=block.container;
+    if(all)while(env.parent)env=env.parent;
+    const next=m.doc.blocks.find(b=>b.from>=env.to);
+    if(next?.runs)return {next:caret(next.bodyFrom)};
+    const gap=m.eol.repeat(2);
+    return patch(env.to,env.to,gap+empty+(next?gap:''),env.to+gap.length);
+  }
   if(!container&&block.type!=='heading'&&block.type!=='math')return;
   if(!all&&part?.depth){
     const next=block.items.find(item=>item.from>=part.group.to);
@@ -404,7 +418,7 @@ export function leaveEnvironment(m,all=false){
 }
 export function tableAction(m,action){
   const {part,block}=inside(m.doc,m.selection.head);
-  if(block?.type!=='table')return;
+  if(block?.type!=='table'||part?.argument)return;
   if(action==='deleteTable')return patch(block.from,block.to,empty,block.from);
   const result=tableEdit(m.source,block,part,action,m.eol);
   if(result)return {edits:result.edits,next:caret(result.at)};
@@ -412,6 +426,7 @@ export function tableAction(m,action){
 export function insertObject(m,body,inline=false,offset=0){
   const [a,b]=bounds(m.selection);
   const {block,part}=inside(m.doc,a),s=m.source,gap=m.eol.repeat(2);
+  if(block?.aligned||part?.argument&&!inline)return;
   if(!part?.runs){
     if(inline||!block||a!==b||a!==block.from&&a!==block.to)return;
     return a===block.from?patch(a,a,body+gap,a+offset):patch(a,a,gap+body,a+gap.length+offset);

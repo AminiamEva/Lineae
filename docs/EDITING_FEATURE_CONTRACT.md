@@ -1889,12 +1889,24 @@ is explicit. There is no JS layout or Draft switch in this mode.
 - Settled display and export use the clean PDF for the active source and dependency
   snapshot. An empty document uses a temporary native blank sheet. Neither
   the empty box nor the source observation marks belong in the manuscript.
-- On a supported single sheet, edits can display native XeTeX glyphs and
+- On supported writing paper, edits can display native XeTeX glyphs and
   matching paper targets together while the PDF is compiling. Check the
   session, source, revision and preamble, calibrate against a clean PDF,
   and require agreement between unmarked and observed XDV. No partial or
   superseded sheet may replace the current paper. Export stays disabled
   until the current clean PDF arrives. Complex input keeps the full path.
+- A resident edit publishes all pages together. Reuse an old surface only
+  when both native streams still match. Reuse text cells only when their
+  paragraph source and page span match as well. Rebase every source offset,
+  including the component graphemes of a ligature.
+- In Xe mode, edit prose inside supported theorem, box, quote and column
+  environments without replacing their wrappers. Nested editable macro
+  arguments and footnotes have their own selections. A package can print
+  a body twice or omit it, so parsing alone never authorizes a paper hit.
+- In AMS alignments, a formula edit is confined to its original cell.
+  Retain alignment separators, tags, labels and intertext. Merged table
+  cells permit text edits and keep their span arguments. Structural grid
+  changes are unavailable on such tables.
 - Accept insertion points only from verified native boundaries. A failed
   observation can leave a visible PDF with read-only regions. Source remains
   available. A printed ligature owns its entire authored range. An automatic
@@ -1907,7 +1919,7 @@ is explicit. There is no JS layout or Draft switch in this mode.
   and cancellation have no effect on source or history. An
   inline math commit followed immediately by text must put that text
   **after** the updated closing delimiter. Rapid undo and redo retain focus.
-- Exercise `tests/folio-xe-browser.mjs`, `tests/folio-xe-host-browser.mjs`
+- Exercise `tests/folio-xe-browser.mjs`, `tests/folio-xe-prose-browser.mjs`, `tests/folio-xe-host-browser.mjs`
   and `tests/folio-xe-recovery-browser.mjs` alongside the Xe unit checks.
 
 **Shared desktop checks**
