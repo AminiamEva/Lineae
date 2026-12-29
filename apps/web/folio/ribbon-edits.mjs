@@ -1,3 +1,6 @@
+import {selectedBlocks,scopesAt} from './prose.mjs';
+import {patch} from './operations.mjs';
+import {parseMulticolumn,columnHeaderEdits} from '../latex/multicols.mjs';
 import {inside,bounds,escapeText} from './model.mjs';
 import {encodeSpaces} from './spaces.mjs';
 import {packageDeclarations} from '../latex/packages.mjs';
@@ -130,4 +133,56 @@ export function tableAppearance(key,{m,t,transact,protectedText,focusPaper}){
   input.oninput=()=>input.setCustomValidity('');
   dialog.onclose=()=>{dialog.remove();focusPaper();};
   document.body.append(dialog);dialog.showModal();input.focus();
+}
+
+function columnsAt(m,block){
+  return block?.prose&&parseMulticolumn(m.source.slice(block.from,block.to));
+}
+
+export function columnsEdit(m,{count,starred=false}={}){
+  if(!Number.isInteger(count)||count<1||count>20||typeof starred!=='boolean')return;
+  const blocks=selectedBlocks(m),first=blocks[0],last=blocks.at(-1);
+  if(!first)return;
+  const [a,b]=bounds(m.selection);
+  const section=first===last&&columnsAt(m,first);
+  if(section){
+    const {from}=first;
+    if(a<from+section.bodyFrom||b>from+section.closeFrom)return;
+    if(count>1){
+      const edits=columnHeaderEdits(section,{count,starred}).map(e=>
+        ({from:from+e.from,to:from+e.to,insert:e.value}));
+      return around(m,edits);
+    }
+    // Unwrap only a known header. Never strip an optional title, a comment
+    // inside the header, or a break inside a command argument.
+    if(section.preface!=null||section.premulticolsOverride!=null||
+       section.source.slice(0,section.bodyFrom).includes('%'))return;
+    const edits=[{from,to:from+section.bodyFrom},{from:from+section.closeFrom,to:first.to}];
+    for(const p of first.prose){
+      for(const run of p.runs??[]){
+        if(run.type!=='raw'||run.scopes?.length)continue;
+        const text=m.source.slice(run.from,run.to);
+        if(!/^\\(?:columnbreak|colbreak)$/.test(text))continue;
+        if(/^\s*\[/.test(m.source.slice(run.to)))return;
+        edits.push({from:run.from,to:run.to});
+      }
+    }
+    if(edits.length-2!==(section.body.match(/\\(?:columnbreak|colbreak)\b/g)??[]).length)return;
+    return around(m,edits);
+  }
+  if(count===1||blocks.some(p=>p.type!=='paragraph'||p.wrapper)||
+      a<first.from&&m.source.slice(a,first.from).trim()||b>last.to&&m.source.slice(last.to,b).trim())return;
+  const name=starred?'multicols*':'multicols';
+  const body=first===last&&first.from===first.to?'\\strut{}':'';
+  return around(m,[{from:first.from,insert:'\\begin{'+name+'}{'+count+'}'+m.eol},
+    {from:last.to,insert:body+m.eol+'\\end{'+name+'}',trailing:true}],'multicol');
+}
+
+export function columnBreak(m){
+  const {anchor,head}=m.selection,{block,part}=inside(m.doc,head);
+  if(anchor!==head||part?.type!=='paragraph'||!columnsAt(m,block)||scopesAt(part,head)?.length!==0)return;
+  const gap=m.eol.repeat(2),empty='\\strut{}';
+  const left=head===part.bodyFrom?empty:'',right=head===part.bodyTo?empty:'';
+  const lead=left+gap+'\\columnbreak'+gap;
+  return patch(head,part.emptyTo??head,lead+right,head+lead.length);
 }

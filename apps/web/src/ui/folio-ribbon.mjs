@@ -53,6 +53,13 @@ export function folioControl(group,control,refs,state){
     if(!['paragraph','chapter','section','subsection','subsubsection'].includes(value))return null;
     return {key:'style',value,disabled:state.math||state.table,pressed:state.style===value};
   }
+  if(group==='layout'){
+    const disabled=state.math||state.kind!=='paragraph'||!state.columnsReady;
+    if(control===refs.layoutLocalColumns||control===refs.balanceColumns)return {key:'localOption',disabled};
+    if(control===refs.insertColumnsButton)return {key:'columns',disabled,
+      value:{count:Number(refs.layoutLocalColumns.value),starred:!refs.balanceColumns.checked}};
+    if(control===refs.breakColumn)return {key:'columnBreak',disabled:disabled||state.hasSelection||!state.inColumns};
+  }
   if(group==='insert'&&(action==='newpage'||action==='appendix')){
     return {key:action,disabled:state.math||state.kind!=='paragraph'||state.hasSelection};
   }
@@ -74,7 +81,7 @@ export function folioControl(group,control,refs,state){
   if(action==='▦')return {key:'table',value:{rows:2,cols:2},disabled:state.math||state.table||state.hasSelection};
   if(group==='table'){
     const key=({边框:'borders',booktabs:'booktabs',题注:'tableCaption',label:'tableLabel'})[action];
-    if(key)return {key,disabled:state.math||!state.table};
+    if(key)return {key,disabled:state.math||!state.table||key==='tableLabel'&&state.tableHasCaption===false};
   }
   if(tableCommands[action]){
     if(state.math&&matrixCommands[action])return {key:matrixCommands[action],disabled:!state.inArray};

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {captionField,tableBorders} from '../apps/web/folio/ribbon-edits.mjs';
+import {textChange} from '../apps/web/folio/operations.mjs';
+import {captionField,tableBorders,columnsEdit,columnBreak} from '../apps/web/folio/ribbon-edits.mjs';
 import {test} from 'node:test';
 import {folioControl} from '../apps/web/src/ui/folio-ribbon.mjs';
 import {proseCommandEdit} from '../apps/web/folio/commands.mjs';
@@ -87,4 +88,59 @@ test('caption and label preserve cell position, escaped text and the enclosing d
   assert.equal(field('tableLabel').apply('bad key'),undefined);
   for(let i=0;i<3;i++)m.history();
   assert.equal(m.source,src);
+});
+
+test('balanced and unbalanced sections keep the selection and unwrap without dropping comments',()=>{
+  const src='\\documentclass{article}\r\n\\begin{document}\r\nAlpha $x$.\r\n\r\n% note\r\nBeta.\r\n\\end{document}';
+  const m=new Manuscript(src);
+  const start=src.indexOf('Alpha'),end=src.indexOf('Beta.')+4;
+  m.selection={anchor:end,head:start};
+  const apply=op=>{assert.ok(op);m.apply(op.edits,op.next);};
+  apply(columnsEdit(m,{count:2}));
+  assert.ok(m.source.includes('\\usepackage{multicol}\r\n'));
+  assert.equal(m.source.slice(m.selection.head,m.selection.anchor),src.slice(start,end));
+  apply(columnsEdit(m,{count:3,starred:true}));
+  assert.ok(m.source.includes('\\begin{multicols*}{3}'));
+  assert.equal(m.source.slice(m.selection.head,m.selection.anchor),src.slice(start,end));
+  assert.equal(columnBreak(m),undefined);
+  m.selection=caret(m.source.indexOf('Beta')+2);
+  apply(columnBreak(m));
+  assert.ok(m.source.includes('Be\r\n\r\n\\columnbreak\r\n\r\nta'));
+  assert.equal(m.source.slice(m.selection.head,m.selection.head+2),'ta');
+  apply(columnsEdit(m,{count:1}));
+  assert.doesNotMatch(m.source,/multicols|columnbreak/);
+  assert.ok(m.source.includes('% note\r\nBe'));
+  assert.ok(m.source.includes('Alpha $x$.'));
+  for(let i=0;i<4;i++)m.history();
+  assert.equal(m.source,src);
+});
+
+test('column breaks retain writable stops at both ends and reject a protected range',()=>{
+  for(const offset of [0,5]){
+    const m=new Manuscript('\\begin{multicols}{2}\nAlpha\n\\end{multicols}');
+    m.selection=caret(m.source.indexOf('Alpha')+offset);
+    const op=columnBreak(m);
+    m.apply(op.edits,op.next);
+    const type=textChange(m,null,'Z');
+    m.apply(type.edits,type.next);
+    assert.ok(m.source.includes('\\columnbreak\n\nZ'+(offset?'':'Alpha')));
+  }
+  for(const source of ['Alpha','\\begin{multicols}{2}[Title]\nAlpha\n\\end{multicols}']){
+    const m=new Manuscript(source);
+    m.selection=caret(source.indexOf('Alpha'));
+    assert.equal(columnsEdit(m,{count:1}),undefined);
+  }
+});
+
+test('layout controls send only primitive options and guard a pending section',()=>{
+  const option=value=>({dataset:{},value});
+  const refs={layoutLocalColumns:option('3'),balanceColumns:{dataset:{},checked:false},
+    insertColumnsButton:option(''),breakColumn:option('')};
+  const state={kind:'paragraph',columnsReady:true};
+  const get=(control,extra)=>folioControl('layout',control,refs,{...state,...extra});
+  assert.deepEqual(get(refs.insertColumnsButton),{key:'columns',disabled:false,value:{count:3,starred:true}});
+  assert.equal(get(refs.layoutLocalColumns).key,'localOption');
+  assert.ok(get(refs.breakColumn).disabled);
+  assert.equal(get(refs.breakColumn,{inColumns:true}).disabled,false);
+  assert.ok(get(refs.insertColumnsButton,{columnsReady:false}).disabled);
 });

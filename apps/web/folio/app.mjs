@@ -15,7 +15,7 @@ import {sample,empty} from './sample.mjs';
 import {chineseSupport,offerChineseSupport} from './chinese.mjs';
 import {addImage,openFiles,saveFiles} from './files.mjs';
 import {pageSettings} from './settings.mjs';
-import {tableAppearance} from './ribbon-edits.mjs';
+import {tableAppearance,columnsEdit,columnBreak} from './ribbon-edits.mjs';
 import {controls,selectionStyle} from './controls.mjs';
 import {createFocus,wordRangesAt} from './focus.mjs';
 import {declarations} from './declarations.mjs';
@@ -37,6 +37,11 @@ const embedded=desktop?.data?.embedded===true;
 let zh=false,project,m,layout,cm,refresh,active,marks=false,pending=[],math=false,affinity=1,goal=null;
 let linked,freshInline,composition,editPrefix=false,wordArmed=false;
 let sourceOnly=false;
+let pendingColumnFocus;
+function cancelColumnFocus(){pendingColumnFocus=null;}
+window.addEventListener('blur',cancelColumnFocus);
+document.addEventListener('focusin',cancelColumnFocus);
+document.addEventListener('pointerdown',cancelColumnFocus,true);
 let dirty=false,scheduled=0,toastTimer,composing=false;
 const t=(en,cn)=>zh?cn:en;
 function message(text){
@@ -283,10 +288,28 @@ function paint(reveal=false){
     !(at===stop?.pos&&target===stop.line.part);
   const {anchor}=m.selection;
   const start=anchor!==head&&inside(m.doc,anchor);
+  const inColumns=!!block?.prose&&m.source.startsWith('\\begin{multicols',block.from);
+  const onPaper=document.activeElement===input;
   input.disabled=!math&&((layout.pdfBacked||project.entry&&layout.views)&&pos?.pos!==head||
     unmapped(head,block,part,pos)||start?.block?.prose&&unmapped(anchor,start.block,start.part,locate(layout,anchor)));
   if(input.disabled){
     sourceOnly=true;active=null;wordArmed=false;pending=[];
+    // A newly wrapped section has no draft stops. Only the current TeX
+    // result can restore the selection that disabling this input blurred.
+    if(inColumns&&!layout.views&&native&&onPaper&&document.hasFocus())
+      pendingColumnFocus={doc:m.doc,revision:m.revision,selection:m.selection};
+  }
+  if(pendingColumnFocus){
+    const {doc,revision,selection}=pendingColumnFocus;
+    if(m.doc!==doc||m.revision!==revision||m.selection!==selection||!native||!inColumns)
+      cancelColumnFocus();
+    else if(layout.views&&layout.revision===revision){
+      cancelColumnFocus();
+      if(!input.disabled&&pos?.pos===head&&document.activeElement===document.body&&
+        document.hasFocus()&&!isComposing()){
+        sourceOnly=false;focusPaper();
+      }
+    }
   }
   refresh?.({m,block,active,marks,pending,run,math,inArray:formulas.inArray,linked:linked.enabled,cjk:metrics.cjkStyle});
   const page=1+Math.floor((pos?.line.y??0)/PITCH);
@@ -303,6 +326,8 @@ function paint(reveal=false){
         {marks:runs[0].marks?.filter(key=>runs.every(r=>r.marks?.includes(key)))}:null;
     }
     selectionState={...selectionStyle(block,selected,pending),page,kind,table,image:kind==='image',
+      inColumns,columnsReady:!input.disabled&&!!native,
+      tableHasCaption:table&&!!block.caption,
       rows:table?block.rows.length:0,cols:table?block.rows[0].length:0,hasSelection:a!==b};
   }else{
     $('pages').textContent=t('Page ','页 ')+page+' / '+layout.pages;
@@ -602,6 +627,8 @@ function action(key,value){
     if(!insertDialog(key,{m,layout,transact,t,focusPaper}))protectedText();
     return;
   }
+  if(key==='columns')return transact(columnsEdit(m,value));
+  if(key==='columnBreak')return transact(columnBreak(m));
   if(key==='newpage'||key==='appendix')
     return runProseCommand(key,{m,t,focusPaper,transact,action,protectedText});
   if(key==='rule')return transact(horizontalRule(m));
