@@ -1912,6 +1912,19 @@ separate. Declining native compilation leaves supported content editable.
 An unsupported object can occupy a neutral placeholder in Draft. It must
 not disable typing elsewhere in the document.
 
+Use the existing v0.4 ribbon for the active document. A delayed table
+picker, paste or image picker must not write to a new selection or document.
+The embedded editor owns its command state. Layout-only notifications
+cannot reset its font picker, clipboard or selection. Size changes,
+references and image options must be undoable in Folio and survive Save
+before switching back. The size picker and step buttons operate in TeX
+points. The image panel exposes replacement, width, height, scale and
+aspect-ratio controls for selected supported graphics. Unsupported fields
+must never operate on the parked editor. Inserted bitmaps start centered
+at `0.48\textwidth`. Preserve the original wrapper when editing existing
+images. See `tests/folio-v04.test.mjs` and
+`node tests/folio-desktop-browser.mjs --ribbon` (also with `--native`).
+
 - Paper, Source and MathLive commit ranges in the original TeX buffer.
   Grouped undo and redo apply once per group, preserving mixed line endings.
   Literal paragraph edits can reuse the parse outside the touched paragraph.

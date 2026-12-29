@@ -165,3 +165,19 @@ lualatex -no-shell-escape -halt-on-error "Wave motion.tex"
 ```
 
 Check the title, picture, standing-wave equation, two list entries and table. A successful compile tests the source and its resources. It cannot certify identical page geometry.
+
+
+### Desktop command ownership
+
+Run the integrated editor with the normal Lineae desktop shell and its
+existing Beta switch. The standalone Folio launcher exercises the engine
+but cannot verify the host ribbon. The desktop command adapter resolves
+the original controls by group, data and refs. The embedded document
+executes the operation, owns selection and history, then mirrors the exact
+source patches to Lineae. For a deferred picker, capture its target before
+showing the picker. Check it again before applying the result.
+
+Run `node tests/folio-desktop-browser.mjs --ribbon` and
+`node tests/folio-desktop-browser.mjs --ribbon --native` after building
+both bundles. These exercise the real host page with a simulated desktop
+bridge. The second variant runs a real local rtex process.

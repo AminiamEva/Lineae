@@ -1,3 +1,4 @@
+import {graphicEdit,selectedGraphic,graphicValues} from './graphic-edit.mjs';
 import {pendingInk,withPrefix,withPreview,renderingDeadline} from './pending-ink.mjs';
 import {dragPreview} from './image-drag.mjs';
 import {createNativeSession} from './native-session.mjs';
@@ -117,6 +118,15 @@ ctex.onclick=()=>{
 let checkedCtex,themeObserver,mathComposing=false;
 const isComposing=()=>!!(composing||cm?.composing||mathComposing);
 let readyForHost=false,queued=false,lastState,selectionState;
+let graphicNode,graphicState;
+function selectedImageState(){
+  const node=selectedGraphic(m,inside(m.doc,Math.min(m.selection.anchor,m.selection.head)).block);
+  if(graphicNode!==node){
+    graphicNode=node;
+    graphicState=node?{...graphicValues(m.source,node),from:node.from,to:node.to}:null;
+  }
+  return graphicState;
+}
 // A single gesture can update MathLive, CodeMirror and the paper in turn.
 // Publish one consistent set of primitive values after those updates, without
 // making the host a second owner of the manuscript or the selection.
@@ -378,7 +388,10 @@ function paint(reveal=false){
       selected=a>=part?.bodyFrom&&b<=part?.bodyTo&&runs?.length?
         {marks:runs[0].marks?.filter(key=>runs.every(r=>r.marks?.includes(key)))}:null;
     }
-    selectionState={...selectionStyle(block,selected,pending),page,kind,table,image:kind==='image',
+    const graphic=selectedImageState();
+    selectionState={...selectionStyle(block,selected,pending),page,kind,table,
+      paperBlocked:!math&&(sourceOnly||input.disabled||input.readOnly||!!(layout.typing&&!layout.liveLines)),
+      image:!!graphic,graphic,
       rows:table?block.rows.length:0,cols:table?block.rows[0].length:0,hasSelection:a!==b};
   }else{
     $('pages').textContent=t('Page ','页 ')+page+' / '+layout.pages;
@@ -516,16 +529,20 @@ async function open(files){
   }catch(err){message(err.message);}
 }
 $('open').onchange=e=>{const files=[...e.target.files];e.target.value='';if(files.length)open(files);};
-let replacing=false;
-async function addPicture(file){
+let pictureTarget;
+async function addPicture(file,target={current:captureTarget()}){
   try{
+    if(!target.current()||locked())return;
     const state=m,revision=m.revision;
     const path=desktop&&project.project?await desktop.asset(file):addImage(project,file,m.source);
-    if(!path||m!==state||revision!==m.revision)return;
+    if(!path||!target.current()||locked())return;
     if(desktop&&project.project)project.assets.set(path,file);
-    if(replacing&&active?.type==='image')transact(patch(active.bodyFrom,active.bodyTo,path,active.from));
+    if(target.replace){
+      const node=target.replace;
+      transact(patch(node.bodyFrom,node.bodyTo,path,node.from));
+    }
     else{
-      const cmd='\\includegraphics[width=0.6\\linewidth]{'+path+'}';
+      const cmd=['\\begin{center}','\\includegraphics[width=0.48\\textwidth]{'+path+'}','\\end{center}'].join(m.eol);
       const change=insertObject(m,cmd);
       if(!change)return protectedText();
       if(!/\\(?:usepackage|RequirePackage)(?:\[[^\]]*\])?\{[^}]*\bgraphicx\b/.test(m.source.slice(0,m.doc.from))){
@@ -538,12 +555,23 @@ async function addPicture(file){
       transact(change);
     }
     if(desktop&&!project.project&&m.revision!==revision)await desktop.asset(file,path);
-    const image=layout.objects.find(c=>c.atom.path===path);
-    if(image)select({anchor:image.from,head:image.to});
+    // The current native canvas may still belong to the previous revision.
+    // Select the newly staged command by its unique authored path.
+    if(m!==state||m.revision!==revision+1)return;
+    const images=m.doc.blocks.filter(b=>b.type==='image'&&b.path===path);
+    if(images.length===1)select({anchor:images[0].from,head:images[0].to});
+    else if(!layout.held){
+      const image=layout.objects.find(c=>c.atom.path===path);
+      if(image)select({anchor:image.from,head:image.to});
+    }
   }catch(err){message(err.message);}
-  replacing=false;
 }
-$('upload').onchange=e=>{const file=e.target.files[0];e.target.value='';if(file)addPicture(file);};
+$('upload').oncancel=()=>{pictureTarget=null;};
+$('upload').onchange=e=>{
+  const file=e.target.files[0],target=pictureTarget;
+  e.target.value='';pictureTarget=null;
+  if(file&&target)addPicture(file,target);
+};
 function mode(name){
   find.close();
   document.body.dataset.view=name;
@@ -669,7 +697,11 @@ function action(key,value){
     else protectedText();
     return;
   }
-  if(key==='image'||key==='replace'){replacing=key==='replace';$('upload').click();return;}
+  if(key==='image'||key==='replace'){
+    if(key==='replace'&&active?.type!=='image')return protectedText();
+    pictureTarget={current:captureTarget(),replace:key==='replace'?active:null};
+    $('upload').click();return;
+  }
   if(key==='remove'&&active)return transact(patch(active.from,active.to,''));
   if(key==='table'){
     const {rows=3,cols=3}=value??{};
@@ -1085,7 +1117,7 @@ function copy(e){
 input.oncut=input.oncopy=copy;
 input.onpaste=e=>{
   e.preventDefault();
-  if(e.clipboardData.files.length){replacing=false;addPicture(e.clipboardData.files[0]);return;}
+  if(e.clipboardData.files.length){addPicture(e.clipboardData.files[0]);return;}
   pasteContent(e.clipboardData.getData('text/plain'),e.clipboardData.getData('text/html'));
 };
 document.addEventListener('keydown',e=>{
@@ -1146,18 +1178,17 @@ function pick(e){
   if(at?.line.fragment&&(p.x<at.line.x||p.x>at.line.x+at.line.width))return null;
   return at;
 }
-const context=installContext({stack,paper,pages,pick,resizeColumn,select,action,t,erase,formulas,focusPaper,message,
-  read:()=>({m,layout,math,active,composing}),
+const clipboardActions={
   async copy(cut){
-    const model=m,revision=m.revision,selection=m.selection,{text,html}=copyContent();
+    const current=captureTarget(),{text,html}=copyContent();
     if(!text)return;
     if(html&&navigator.clipboard.write&&window.ClipboardItem)
       await navigator.clipboard.write([new ClipboardItem({'text/plain':text,'text/html':html})]);
     else await navigator.clipboard.writeText(text);
-    if(cut&&m===model&&revision===m.revision&&selection===m.selection)erase(false);
+    if(cut&&current()&&!locked())erase(false);
   },
   async paste(){
-    const model=m,revision=m.revision,selection=m.selection;
+    const current=captureTarget();
     let text,html;
     if(copiedMath&&navigator.clipboard.read){
       const item=(await navigator.clipboard.read()).find(i=>i.types.includes('text/plain'));
@@ -1165,9 +1196,11 @@ const context=installContext({stack,paper,pages,pick,resizeColumn,select,action,
       text=await (await item.getType('text/plain')).text();
       if(item.types.includes('text/html'))html=await (await item.getType('text/html')).text();
     }else text=await navigator.clipboard.readText();
-    if(m===model&&revision===m.revision&&selection===m.selection)pasteContent(text,html);
+    if(current()&&!locked())pasteContent(text,html);
   }
-});
+};
+const context=installContext({stack,paper,pages,pick,resizeColumn,select,action,t,erase,formulas,focusPaper,message,
+  read:()=>({m,layout,math,active,composing}),...clipboardActions});
 stack.addEventListener('pointerdown',e=>{
   const field=e.target.closest('math-field');
   if(!field||!e.altKey||e.button!==0||composing)return;
@@ -1323,7 +1356,7 @@ document.ondrop=e=>{
   e.preventDefault();
   if(files.length===1&&files[0].type.startsWith('image/')){
     const at=pick(e);if(at)select(caret(at.pos));
-    replacing=false;addPicture(files[0]);
+    addPicture(files[0]);
   }else if(desktop)message(t('Use Open to change documents.','请通过“打开”切换文档。'));
   else open(files);
 };
@@ -1335,12 +1368,45 @@ $('math').addEventListener('mousedown',event=>event.preventDefault());
 $('math').addEventListener('focusout',()=>queueMicrotask(()=>{
   if(math&&!formulas.paletteOpen&&!$('math').contains(document.activeElement)){math=false;active=null;render();}
 }));
+// A native reply may replace the layout during a popup. Bind deferred
+// actions to the authored selection, never to the canvas or its row index.
+function captureTarget(){
+  const model=m,{revision,selection}=m,view=document.body.dataset.view,field=active;
+  const {anchor,head}=selection;
+  return ()=>model===m&&m.revision===revision&&m.selection.anchor===anchor&&m.selection.head===head&&
+    view===document.body.dataset.view&&field===active&&!isComposing()&&!document.querySelector('dialog[open]')&&
+    (!embedded||readyForHost);
+}
 function hostCommand(key,value){
   if(isComposing()||document.querySelector('dialog[open]'))return false;
   if(key==='focus'){
     if(document.body.dataset.view==='source')cm.view.focus();
     else if(!math)focusPaper();
     return;
+  }
+  if(key==='graphic'){
+    const current=selectedImageState();
+    if(!current||current!==value?.target||sourceOnly||locked()||math)return false;
+    if(value.replace){
+      active=graphicNode;
+      return action('replace');
+    }
+    const op=graphicEdit(m,graphicNode,value.patch);
+    if(!op)return false;
+    // Keep focus in the host field for multi-digit input.
+    transact(op,'graphic:'+Object.keys(value.patch).join(','),false);
+    active=selectedGraphic(m,inside(m.doc,m.selection.anchor).block)??null;
+    paint();
+    return true;
+  }
+  if(key==='clipboard'){
+    if(math||sourceOnly||input.disabled||locked()||!['copy','cut','paste'].includes(value))return false;
+    return value==='paste'?clipboardActions.paste():clipboardActions.copy(value==='cut');
+  }
+  if(key==='prose'){
+    if(math||sourceOnly||input.disabled||locked()||!proseCommands.includes(value))return false;
+    if(document.body.dataset.view==='source')mode('split');
+    return runProseCommand(value,{m,layout,t,focusPaper,transact,action,protectedText});
   }
   if(embedded&&key==='find'&&(cm.view.hasFocus||document.body.dataset.view==='source'))
     return openSearchPanel(cm.view);
@@ -1421,7 +1487,7 @@ Promise.all([desktop?desktop.data:sample(),ready]).then(([data])=>{
         formulas.finish();
         return desktop.sync(m.source);
       },
-      close:closeDesktop,command:hostCommand,
+      close:closeDesktop,command:hostCommand,captureTarget,
       saved(source){
         if(source!==m.source){
           const at=Math.min(m.selection.head,source.length);

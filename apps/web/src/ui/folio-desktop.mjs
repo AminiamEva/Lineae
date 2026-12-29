@@ -168,5 +168,11 @@ export function installDesktopFolio({preview,source,setSourceMode,getDocument,ch
       return result;
     }catch(error){report(error);return false;}
   }
-  return {finish,leave,command,relocalize,get active(){return !!session;},get state(){return session?.state;}};
+  // A delayed menu selection must not execute in the next document or
+  // against a selection made while the menu was open.
+  function capture(){
+    const own=session,current=own?.client?.captureTarget?.();
+    return (key,value)=>session===own&&!own?.closing&&current?.()?command(key,value):false;
+  }
+  return {finish,leave,command,capture,relocalize,get active(){return !!session;},get state(){return session?.state;}};
 }

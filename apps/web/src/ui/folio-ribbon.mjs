@@ -1,3 +1,4 @@
+import {fontSizes} from '../../folio/prose.mjs';
 import {templates} from '../../folio/math-commands.mjs';
 
 const commands={
@@ -20,10 +21,59 @@ const fileCommands={
   'project-open':'leave','project-new':'leave',
 };
 
+// Values here name existing Folio palette operations. Only recognised
+// operations can reach the paper. For example a table label is a different
+// operation from a cross-reference inserted into prose.
+const prose={
+  insert:{newpage:'newpage',appendix:'appendix'},
+  reference:{label:'label',ref:'ref',eqref:'eqref',cite:'cite',fn:'footnote',toc:'toc'},
+  format:{'\\LaTeX':'LaTeX','\\TeX':'TeX'},
+};
+const passthrough=new Set(['undo','redo','find','marks','leave','new','open','save','save-as','zip','pdf']);
+
+// These fields affect chrome outside the command surface. For any new
+// editing capability, default to refreshing all groups until classified.
+const presentation=new Set(['page','pages','phase','status','zoom','linked','cjk','native','canEnableCtex','sourceFocused']);
+const owner=new Map([['canExport','files'],['canUndo','home'],['canRedo','home'],['graphic','image']]);
+export function changedFolioGroups(next,previous){
+  if(!next||!previous)return;
+  const groups=new Set();
+  for(const key of new Set([...Object.keys(next),...Object.keys(previous)])){
+    if(next[key]===previous[key]||presentation.has(key))continue;
+    if(!owner.has(key))return;
+    groups.add(owner.get(key));
+  }
+  return groups;
+}
+
 // Only dispatch to the foreground editor. In particular a button supported
 // by the parked Source toolbar need not have a safe Folio equivalent.
 export function folioControl(group,control,refs,state){
-  const {sourceAction:action,style,documentAction,tool,symbolGroup,shortcut,zhTitle}=control.dataset;
+  const route=resolve(group,control,refs,state);
+  if(!route)return null;
+  const unavailable=state.loading||state.composing||state.paperBlocked&&!passthrough.has(route.key);
+  return unavailable?{...route,disabled:true}:route;
+}
+
+function resolve(group,control,refs,state){
+  const {sourceAction:action,style,documentAction,tool,symbolGroup,shortcut,zhTitle,formatAttribute}=control.dataset;
+  const name=prose[group]?.[action];
+  if(typeof name==='string')return {key:'prose',value:name,
+    disabled:state.math||state.hasSelection||state.table&&['toc','newpage','appendix'].includes(name)};
+  if(group==='home'){
+    for(const value of ['cut','copy','paste']){
+      if(control===refs[value])return {key:'clipboard',value,disabled:state.math||value!=='paste'&&!state.hasSelection};
+    }
+    const size=state.size??10;
+    if(formatAttribute==='fontSize'){
+      const value=Number.parseFloat(control.value);
+      return {key:'size',value,display:size+'pt',disabled:state.math};
+    }
+    if(control===refs.fontGrow||control===refs.fontShrink){
+      const value=control===refs.fontGrow?fontSizes.find(n=>n>size):fontSizes.findLast(n=>n<size);
+      return {key:'size',value,disabled:state.math||!value};
+    }
+  }
   if(group==='files'){
     const key=fileCommands[documentAction||tool||control.id];
     return key?{key,disabled:key==='pdf'&&!state.canExport}:null;

@@ -8737,6 +8737,7 @@ imagePanel=installImagePanel({
   getSpacing:()=>readImageSpacing(documentParts.start),
   onSpacing:updateImageSpacing,
   onReplace:()=>{
+    if(desktopFolio?.active)return desktopFolio.command('graphic',{target:desktopFolio.state.graphic,replace:true});
     if(imageSelection===null)return;
     if(!nativeOnlyAcceptance())return replaceLocalImage(editor,imageSelection);
     const target=nativeDrawingTargets(rasterDrawingRanges).find(drawing=>drawing.position===imageSelection);
@@ -8746,7 +8747,11 @@ imagePanel=installImagePanel({
   onGroup:groupSelectedImages,
   onUngroup:ungroupSelectedImages,
   onInsertFigure:()=>insertSubfigureImage(editor),
-  onUpdate:patch=>updateSelectedImageAttrs(patch),
+  onUpdate:patch=>{
+    if(!desktopFolio?.active)return updateSelectedImageAttrs(patch);
+    const target=desktopFolio.state.graphic;
+    if(target&&desktopFolio.command('graphic',{target,patch})===false)imagePanel.setValues(target);
+  },
 });
 groups.image=imagePanel.panel;
 let subfigurePanel=null;
@@ -9295,7 +9300,7 @@ function updateSelectedSubfigureAttrs(patch){
   subfigurePanel?.setValues(updated?.type.name==='documentImage'?updated.attrs:null);
 }
 function syncImageTab({activateRibbon=true}={}){
-  if(!imageTab)return;
+  if(!imageTab||desktopFolio?.active)return;
   const found=sourceView.hidden ? currentImageSelection() : null;
   imageSelection=found?.position??null;
   const subSel=sourceView.hidden&&editor.state.selection instanceof NodeSelection&&editor.state.selection.node.type.name==='subfigures'?editor.state.selection.node:null;
@@ -9359,7 +9364,7 @@ editor.on('transaction',({transaction})=>{if(transaction.selectionSet)syncImageT
 ribbon.append(tabs,...Object.values(groups));header.append(ribbon);tools.remove();
 installCommandRibbons({insert,format:formatGroup,reference:referenceGroup,math:mathGroup,table:tableGroup,tableStyles});
 sourceToolbar = installSourceToolbar({groups,source:sourceView,rich:paper,heading:headingMenu,
-  getFolio:()=>desktopFolio,refs:homeRibbon.refs});
+  getFolio:()=>desktopFolio,refs:homeRibbon.refs,graphicControls:imagePanel.graphicControls});
 const toolbarController=installFloatingToolbar({header,ribbon,tabs,sourceView,
   room:{open:openCollaboration,close:closeAccountRoom,flush:()=>sharing?.disk?sharing.saveLocal():undefined},
   getAutoHide:()=>sourceView.hidden||desktopFolio?.active?config.value.interface.toolbarAutoHide:config.value.interface.sourceToolbarAutoHide});
@@ -9509,6 +9514,7 @@ if(desktopEngineToggle()){
         syncViewZoom();
         updateSourceButton();
         syncTableTab();
+        syncImageTab({activateRibbon:false});
         syncUndoButtons();
         return;
       }
@@ -9520,11 +9526,22 @@ if(desktopEngineToggle()){
       }
       if(previous?.view!==state.view)showViewMode(state.view);
       if(state.zoom&&previous?.zoom!==state.zoom)showZoom(state.zoom);
+      if(state.graphic!==previous?.graphic||!previous){
+        imageTab.hidden=!state.graphic;
+        subfigureTab.hidden=true;
+        if(state.graphic){
+          imagePanel.setGroupMode(false);
+          imagePanel.setMultiSelection(0);
+          imagePanel.setGroupState('none');
+          imagePanel.setValues(state.graphic,{naturalWidth:0,naturalHeight:0,textWidth:0});
+          if(!previous?.graphic)selectGroup('image');
+        }else if(['image','subfigure'].includes(ribbon.dataset.ribbonPage))selectGroup('home');
+      }
       if(state.table!==previous?.table){
         tableTab.hidden=!state.table;
         if(!state.table&&ribbon.dataset.ribbonPage==='table')selectGroup('home');
       }
-      sourceToolbar.refresh();
+      sourceToolbar.refresh(state,previous);
       if(previous?.page!==state.page||previous?.pages!==state.pages||previous?.view!==state.view)
         documentStatus.schedule();
     },

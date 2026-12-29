@@ -150,7 +150,8 @@ try{
   const inserted=await current();
   assert.ok(inserted.includes('{modes-2.png}'));
   assert.deepEqual(await imageColor('modes-2.png'),[239,18,52,255]);
-  const pathStart=inserted.indexOf('\\includegraphics');
+  assert.match(inserted,/\\begin\{center\}\s*\\includegraphics\[width=0\.48\\textwidth\]\{modes-2\.png\}\s*\\end\{center\}/);
+  const pathStart=inserted.lastIndexOf('\\begin{center}',inserted.indexOf('{modes-2.png}'));
   await page.mouse.click(...await point(pathStart));
   await png('replace','#378222');
   const replaced=inserted.replace('modes-2.png','modes-3.png');

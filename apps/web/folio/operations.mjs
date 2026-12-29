@@ -1,3 +1,4 @@
+import {graphicEdit} from './graphic-edit.mjs';
 import {encodeSpaces,settleSpaces} from './spaces.mjs';
 import {joinsCjk} from './parse.mjs';
 import {skipTrivia} from '../latex/source-structure.mjs';
@@ -446,12 +447,9 @@ export function insertObject(m,body,inline=false,offset=0){
 export function resizeImage(m,node,ratio){
   if(node?.type!=='image')return;
   const unit=node.width?.match(/\\(?:text|line|column)width$/)?.[0]??'\\linewidth';
-  const dim='width='+ratio.toFixed(3)+unit;
-  const {optionsFrom:a,optionsTo:b,optionAt}=node;
-  if(a==null)return patch(optionAt,optionAt,'['+dim+']',node.from);
-  const old=m.source.slice(a,b);
-  const value=/(^|,)\s*width\s*=/.test(old)?old.replace(/(^|,)(\s*)width\s*=[^,]*/,'$1$2'+dim):old+(old?',':'')+dim;
-  return patch(a,b,value,node.from);
+  const op=graphicEdit(m,node,{width:ratio.toFixed(3)+unit});
+  if(op)op.next=caret(node.from);
+  return op;
 }
 export function navigate(m,layout,at,key,goal){
   const {line}=at,lines=layout.lines,index=lines.indexOf(line);

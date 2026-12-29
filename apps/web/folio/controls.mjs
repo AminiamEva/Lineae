@@ -2,7 +2,9 @@ import {fontSizes} from './prose.mjs';
 
 // The standalone controls and the desktop ribbon describe the same selection.
 export function selectionStyle(block,run,pending){
+  const size=[...(run?.marks??[]),...pending].findLast(mark=>mark.startsWith('size:'));
   const state={
+    size:size?Number(size.slice(5)):null,
     style:block?.type==='heading'?['chapter','section','subsection','subsubsection','heading4'][block.level]:'paragraph',
     itemize:block?.type==='list'&&!block.ordered,
     enumerate:block?.type==='list'&&!!block.ordered,

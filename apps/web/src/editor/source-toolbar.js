@@ -1,9 +1,9 @@
 import { ribbonFlyoutFor } from '../ui/ribbon-groups.js';
-import { folioControl } from '../ui/folio-ribbon.mjs';
+import { changedFolioGroups, folioControl } from '../ui/folio-ribbon.mjs';
 import { openTableSizePicker } from '../ui/table-size-picker.js';
 import { toolbarSnippets, commandSnippets, environmentSnippet } from './latex-snippets.js';
 
-export function installSourceToolbar({groups, source, rich, heading, getFolio, refs}) {
+export function installSourceToolbar({groups, source, rich, heading, getFolio, refs, graphicControls}) {
   let target = 'source';
   const disabled = new Map();
   const parked = new Map();
@@ -21,12 +21,15 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
   }
   const key = control => control.dataset.sourceAction;
   const isSource = () => !source.hidden && (!source.split || target === 'source');
-  function refresh() {
+  function refresh(next,previous) {
+    const subset=changedFolioGroups(next,previous);
+    if(subset?.size===0)return;
     const active = isSource();
     const state = getFolio?.()?.state;
     if (!state && parked.size) {
       for (const [control,previous] of parked) {
         control.disabled = previous.disabled;
+        if(previous.value!==undefined)control.value=previous.value;
         if (previous.pressed===null) control.removeAttribute('aria-pressed');
         else control.setAttribute('aria-pressed',previous.pressed);
         if (previous.unavailable) control.dataset.sourceUnavailable = 'true';
@@ -35,6 +38,7 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
       parked.clear();
     }
     for (const [name, group] of Object.entries(groups)) {
+      if (subset&&!subset.has(name))continue;
       if (!state && (name === 'files' || name === 'modules')) continue;
       group.inert = false;
       const controls = [...group.querySelectorAll('button,input,select')];
@@ -47,11 +51,18 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
           // selection must never be used for the foreground paper.
           if (!parked.has(control)) {
             parked.set(control,{disabled:control.disabled,pressed:control.getAttribute('aria-pressed'),
-              unavailable:control.dataset.sourceUnavailable,hidden:control.hidden});
+              unavailable:control.dataset.sourceUnavailable,hidden:control.hidden,
+              value:control.dataset.formatAttribute==='fontSize'?control.value:undefined});
             delete control.dataset.sourceUnavailable;
           }
+          if(name==='image'){
+            const off=!state.graphic||!graphicControls?.has(control)||state.loading||state.composing||state.paperBlocked;
+            if(control.disabled!==!!off)control.disabled=!!off;
+            continue;
+          }
           const action=folioControl(name,control,refs,state);
-          const off=Boolean(state.loading||state.composing||!action||action.disabled);
+          const off=Boolean(!action||action.disabled);
+          if(action?.display!==undefined&&control.value!==action.display)control.value=action.display;
           if (control.disabled!==off) control.disabled=off;
           if (control.id==='native-tex-export'&&control.hidden) control.hidden=false;
           if (action?.pressed!=null && control.getAttribute('aria-pressed')!==String(action.pressed))
@@ -71,6 +82,15 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
       }
     }
   }
+  // Capture before the ordinary rich editor's select handlers. Focusing a
+  // native select can move DOM focus without changing the authored range.
+  document.addEventListener('change',event=>{
+    const folio=getFolio?.(),control=event.target;
+    if(!folio?.active||!parked.has(control)||!control.dataset.formatAttribute)return;
+    event.stopImmediatePropagation();
+    const action=folioControl('home',control,refs,folio.state);
+    if(action&&!action.disabled&&!control.disabled)folio.command(action.key,action.value);
+  },true);
   // Moving focus to a button would commit MathLive before its command runs.
   document.addEventListener('mousedown',event=>{
     if (parked.size && parked.has(event.target.closest?.('button'))) event.preventDefault();
@@ -83,13 +103,17 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
     if (!owner) return;
     const folio=getFolio?.();
     if (folio?.active) {
+      // The shared image panel sends its validated field patch through
+      // its own handlers. Never let a parked button run.
+      if(owner[0]==='image'&&graphicControls?.has(control)&&!control.disabled)return;
       event.preventDefault(); event.stopImmediatePropagation();
       const action=folioControl(owner[0],control,refs,folio.state);
       if (!action||control.disabled||action.disabled) return;
       if (action.key==='leave') void folio.leave().then(ok=>{if(ok)control.click();});
       else if (action.key==='table') {
+        const apply=folio.capture();
         openTableSizePicker({currentTarget:control,detail:event.detail},null,
-          (rows,cols)=>folio.command('table',{rows,cols}));
+          (rows,cols)=>apply('table',{rows,cols}));
       }
       else folio.command(action.key,action.value);
       return;

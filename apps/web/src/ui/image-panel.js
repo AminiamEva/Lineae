@@ -524,7 +524,10 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
     if(panel.hidden)return;
     setDimensions(event.detail?.width,event.detail?.wrapWidth);
   });
-  return {panel,setValues,setPath,setDimensions,setMultiSelection,setGroupState,setGroupMode,setSpacing(values){for(const [name,input] of Object.entries(spacingInputs))input.value=spacingNumber(values[name]);}};
+  // Only these fields have literal graphicx counterparts on the selected
+  // source command. Wrapper, crop and grouping controls need other targets.
+  const graphicControls=new Set([width.number,width.unit,height.number,height.unit,scale,keep,replace]);
+  return {panel,graphicControls,setValues,setPath,setDimensions,setMultiSelection,setGroupState,setGroupMode,setSpacing(values){for(const [name,input] of Object.entries(spacingInputs))input.value=spacingNumber(values[name]);}};
 }
 
 const IMAGE_DEFAULTS = Object.freeze({textfloatsep:'20pt plus 2pt minus 4pt',intextsep:'12pt plus 2pt minus 2pt',floatsep:'12pt plus 2pt minus 2pt'});

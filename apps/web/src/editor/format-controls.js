@@ -60,7 +60,7 @@ export function installFormatControls(editor, parent, {isUnavailable = () => fal
   let disposed = false;
   let frame;
   function synchronize() {
-    if (disposed) return;
+    if (disposed||document.body.classList.contains('folio-desktop')) return;
     const format = selectionTypography(editor);
     glyph.style.borderBottomColor = format.color;
     for (const [attribute,menu] of menus) {
@@ -74,6 +74,7 @@ export function installFormatControls(editor, parent, {isUnavailable = () => fal
     frame = requestAnimationFrame(synchronize);
   }
   function refreshDisabled() {
+    if(document.body.classList.contains('folio-desktop'))return;
     const blocked = unavailable();
     color.disabled = blocked;
     color.classList.toggle('is-unavailable',blocked);

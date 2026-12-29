@@ -1446,7 +1446,7 @@ function listValue(value) {
   return Array.isArray(value)?value.join(' '):value;
 }
 
-function serializeGraphicsCommand(commandSource, attrs) {
+export function serializeGraphicsCommand(commandSource, attrs) {
   const parsed=parseIncludeGraphicsCommand(commandSource,0);
   if(!parsed||parsed.classic||parsed.cursorTo!==commandSource.length)return null;
   const optionsFrom=parsed.optionsFrom??(parsed.pathFrom-1);

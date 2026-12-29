@@ -82,7 +82,7 @@ try{
   const page=await browser.newPage({viewport:{width:1350,height:870},locale:'en-US'});
   page.setDefaultTimeout(15000);
   const errors=[];
-  let opened=false;
+  let opened=false,hostVersion=0,entryFile;
   page.on('pageerror',e=>{errors.push(String(e));console.error(e);});
   await page.exposeFunction('nativeInvoke',async(cmd,args)=>{
     if(cmd==='native_tex_open'){
@@ -90,11 +90,23 @@ try{
       assert.equal(args.xeLayout,false);
       opened=true;
       if(!native)return null;
-      host=await startRtex({source:args.source,mainFile:args.mainFile,files:args.files});
+      entryFile=args.mainFile;
+    }else if(cmd==='native_tex_update'&&native&&(args.files||args.mainFile)){
+      // A new asset restages the project in Tauri. The fixture's local
+      // host owns one immutable snapshot and needs a fresh session ID.
+      await host.close();
+      entryFile=args.mainFile??entryFile;
+      cmd='native_tex_open';
+    }else if(args?.sessionId&&args.sessionId!=='fixture-'+hostVersion)return [];
+    if(cmd==='native_tex_open'&&native){
+      hostVersion++;
+      args={...args,mainFile:entryFile};
+      host=await startRtex({source:args.source,mainFile:entryFile,files:args.files});
       dispatch=nativeHostInvoke(host);
     }
     if(!dispatch)return;
-    const reply=await dispatch(cmd,args);
+    const reply=await dispatch(cmd,{...args,sessionId:'local'});
+    if(reply?.sessionId)reply.sessionId='fixture-'+hostVersion;
     // Match Tauri's binary transport without sending millions of individual
     // number properties over the Playwright binding for CJK font files.
     if(reply instanceof Uint8Array)return {base64:Buffer.from(reply).toString('base64')};
@@ -165,6 +177,11 @@ try{
   await page.locator('.document-zoom button').last().click();
   assert.ok(await width()>before,'parent zoom changes the paper');
   await input.focus();
+  if(process.argv.includes('--ribbon')){
+    const {verifyRibbon}=await import('./folio-v04-ribbon.mjs');
+    await verifyRibbon({page,surface,button,input,native});
+    assert.deepEqual(errors,[]);
+  }else{
   if(native&&process.argv.includes('--long'))await continuousInput(page,surface);
   if(!native){
     await page.keyboard.type('abc \\ref');await page.keyboard.press('Enter');
@@ -257,6 +274,7 @@ try{
   await page.locator('#native-tex-toggle[data-engine=xe]').waitFor();
   assert.deepEqual(errors,[]);
   console.log('Folio desktop switch, edit, save and return passed',native?'rtex':'trust declined');
+  }
 }finally{
   await browser?.close();
   await host?.close();
