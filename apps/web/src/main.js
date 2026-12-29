@@ -58,6 +58,7 @@ import {applyControlVariants} from './ui/components.mjs';
 import {installShortcutPriority} from './ui/shortcut-priority.mjs';
 import {installNativeTexPreview} from './ui/native-tex-preview.mjs';
 import {installDesktopFolio} from './ui/folio-desktop.mjs';
+import {installFolioLinks} from './ui/folio-ribbon.mjs';
 import {visualLineEnd,columnHit,rememberLineEnd} from './editor/visual-line-end.mjs';
 import {installEnableCtex} from './ui/enable-ctex.mjs';
 import {analyzeCtexSource,hasHanDocumentText,setCtexEnabled} from '../latex/ctex-source.mjs';
@@ -9495,6 +9496,7 @@ editor.on('selectionUpdate',syncImageTab);
 editor.on('transaction',({transaction})=>{if(transaction.selectionSet)syncImageTab();});
 ribbon.append(tabs,...Object.values(groups));header.append(ribbon);tools.remove();
 installCommandRibbons({insert,format:formatGroup,reference:referenceGroup,math:mathGroup,table:tableGroup,tableStyles});
+const syncFolioLinks=installFolioLinks(referenceGroup,t);
 sourceToolbar = installSourceToolbar({groups,source:sourceView,rich:paper,heading:headingMenu,
   getFolio:()=>desktopFolio,refs:{...homeRibbon.refs,layoutLocalColumns,insertColumnsButton,breakColumn,balanceColumns}});
 const toolbarController=installFloatingToolbar({header,ribbon,tabs,sourceView,
@@ -9642,6 +9644,7 @@ if(desktopEngineToggle()){
   desktopFolio=installDesktopFolio({
     preview:nativeTexPreview,source:sourceView,setSourceMode,t,report:reportFileError,
     onState(state,previous){
+      syncFolioLinks(state);
       if(!state){
         syncViewZoom();
         updateSourceButton();
