@@ -27,7 +27,7 @@ const directives=new Set(['noindent','indent','smallskip','medskip','bigskip','n
 const switches=new Map(Object.entries({bfseries:'bold',itshape:'italic',slshape:'italic',em:'italic',
   rmfamily:'roman',sffamily:'sans',ttfamily:'mono',scshape:'smallcaps'}));
 const sizes=new Set(['tiny','scriptsize','footnotesize','small','normalsize','large','Large','LARGE','huge','Huge']);
-const textWrappers=new Set(['textnormal','textup','textmd','mbox','hbox','framebox','centerline',
+const textWrappers=new Set(['mbox','hbox','framebox','centerline',
   'enquote','textquote','uline','uwave','uuline','dashuline','dotuline','footnote','footnotetext','marginpar']);
 const breaks=new Set(['columnbreak','pagebreak','tcblower','clearpage','newpage','par','hrule',
   'maketitle','tableofcontents','listoffigures','listoftables','appendix','frontmatter','mainmatter','backmatter','printindex','printbibliography']);
@@ -59,13 +59,35 @@ export function imageWidth(options){
   return readOptionList(options).findLast(o=>o.key==='width'&&o.value!=null);
 }
 
+// A control word consumes its separator. Keep the separator in the
+// source span so a following glyph never becomes part of that word.
+function wordEnd(s,end){
+  if(s.startsWith('{}',end))return end+2;
+  let i=end;
+  while(s[i]===' '||s[i]==='\t')i++;
+  if(s[i]==='\n'||s[i]==='\r'){
+    i+=s.startsWith('\r\n',i)?2:1;
+    while(s[i]===' '||s[i]==='\t')i++;
+    if(s[i]==='\n'||s[i]==='\r')return end;
+  }
+  return s[i]==null||s.startsWith('\\end',i)?end:i;
+}
+
 function command(s,from,end,name,profile){
+  const alias=profile?.styles?.get(name);
   if(profile?.xe){
+    // A document declaration owns the signature, even for a name
+    // otherwise recognized as a heading, picture or formatting command.
+    if(profile.shadowed?.has(name)){
+      const call=!alias&&textArguments(s,from,name,profile);
+      if(call)return {type:'raw',from,...call,profile};
+      name=''; // the style alias or opaque invocation below owns the groups
+    }
     if(!profile.parsed?.commands.has(name)){
       if(switches.has(name)||sizes.has(name)||['raggedright','raggedleft','normalfont','mdseries','upshape'].includes(name))
         return {type:'prefix',from,to:end,name};
       if(['hfill','enspace','thinspace','hfil'].includes(name))
-        return {type:'literal',from,to:s.startsWith('{}',end)?end+2:end,text:' '};
+        return {type:'literal',from,to:wordEnd(s,end),text:' '};
     }
     if(breaks.has(name)){
       const option=['columnbreak','pagebreak'].includes(name)&&argument(s,end,'[');
@@ -75,12 +97,13 @@ function command(s,from,end,name,profile){
       const to=end+/^[ \t]*/.exec(s.slice(end))[0].length;
       if(!/[\r\n]/.test(s[to]??''))return {type:'raw',from,to,nullary:true};
     }
-    if(profile.parsed?.commands.has(name)&&!profile.styles.has(name)){
-      const call=textArguments(s,from,name,profile);
-      if(call)return {type:'raw',from,...call,profile};
+    if(['displaybreak','notag','nonumber'].includes(name)){
+      const option=name==='displaybreak'&&argument(s,end,'[');
+      return raw(from,option?option.to+1:end);
     }
   }
   if(name==='verb'){
+    while(s[end]===' '||s[end]==='\t')end++;
     const i=s[end]==='*'?end+1:end;
     const stop=s.indexOf(s[i],i+1);
     return raw(from,stop>i&&!/[\n\r]/.test(s.slice(i,stop))?stop+1:s.length);
@@ -92,23 +115,27 @@ function command(s,from,end,name,profile){
   if(name==='href'||name==='url'){
     // The target is read literally, including URL-encoded % signs. Never
     // hand its bytes to a text selection or interpret it as executable HTML.
-    const targetEnd=literalArgumentEnd(s,end);
+    const option=name==='href'&&argument(s,end,'[');
+    const targetEnd=literalArgumentEnd(s,option?option.to+1:end);
     if(targetEnd>0){
       const label=name==='href'&&argument(s,targetEnd);
       if(!label)return raw(from,targetEnd);
+      if(option)return profile?.xe?{type:'raw',from,to:label.to+1,args:[label],profile}:raw(from,label.to+1);
       return {type:'mark',mark:'underline',link:true,from,to:label.to+1,bodyFrom:label.from,bodyTo:label.to};
     }
   }
   if(literal.has(name)){
-    const to=/^[A-Za-z]/.test(name)&&s.startsWith('{}',end)?end+2:end;
+    const to=/^[A-Za-z]/.test(name)?wordEnd(s,end):end;
     const token={type:'literal',from,to,text:literal.get(name)};
     if(name==='quad'||name==='qquad')token.glue=name==='quad'?'1em':'2em';
     return token;
   }
   if(name==='strut'&&s.startsWith('{}',end))return {type:'strut',from,to:end+2};
   if(directives.has(name))return {type:'prefix',name,from,to:s.startsWith('{}',end)?end+2:end};
-  if(['par','hrule','centering','item','hline','toprule','bottomrule','midrule','\\','tabularnewline'].includes(name)){
-    const option=['item','\\','tabularnewline'].includes(name)?argument(s,end,'['):null;
+  if(['par','hrule','centering','item','hline','toprule','bottomrule','midrule','addlinespace','\\','tabularnewline'].includes(name)){
+    const star=name==='\\'&&skipTrivia(s,end);
+    if(star&&s[star]==='*')end=star+1;
+    const option=['par','hrule','centering','hline'].includes(name)?null:argument(s,end,'[');
     return {type:'command',name,from,to:option?option.to+1:end,option};
   }
   const label=profile?.labels?.get(name);
@@ -116,9 +143,28 @@ function command(s,from,end,name,profile){
     const token=packageText(s,from,label);
     if(token)return token;
   }
-  const optionAt=s[end]==='*'?end+1:end;
+  const starAt=headings.has(name)||name==='part'||name==='subparagraph'?skipTrivia(s,end):end;
+  const optionAt=s[starAt]==='*'?starAt+1:end;
   const options=argument(s,optionAt,'[');
-  const at=options?options.to+1:optionAt;
+  let at=options?options.to+1:optionAt;
+  if(name==='cmidrule'){
+    const trim=skipTrivia(s,at);
+    if(s[trim]==='('){
+      const edge=/^\((?:[lr](?:\{[^{}]*\})?)*\)/.exec(s.slice(trim));
+      if(edge)at=trim+edge[0].length;
+    }
+    const span=argument(s,at);
+    if(span)return {type:'command',name:'cline',from,to:span.to+1};
+  }
+  if(profile?.xe&&options&&['makebox','framebox','parbox'].includes(name)){
+    const second=argument(s,at,'[');
+    if(second){
+      const third=name==='parbox'&&argument(s,second.to+1,'[');
+      const body=argument(s,(third||second).to+1);
+      const text=name==='parbox'&&body?argument(s,body.to+1):body;
+      if(text)return {type:'raw',from,to:text.to+1,args:[text],profile};
+    }
+  }
   const body=argument(s,at);
   if(body){
     if(profile?.xe&&!profile.parsed?.commands.has(name)&&
@@ -126,6 +172,7 @@ function command(s,from,end,name,profile){
       !/[^\t ]/.test(s.slice(s.lastIndexOf('\n',from-1)+1,from))&&/^[ \t]*(?:\r?\n|$)/.test(s.slice(body.to+1)))
       return {type:'command',name:'par',from,to:body.to+1};
     const range={from,to:body.to+1,bodyFrom:body.from,bodyTo:body.to};
+    if(profile?.xe&&['tag','intertext','shortintertext'].includes(name))return raw(from,range.to);
     if(!options&&(name==='hspace'||name==='vspace')){
       const amount=s.slice(body.from,body.to).trim();
       if(texDimension(amount)!=null)return name==='hspace'
@@ -138,6 +185,16 @@ function command(s,from,end,name,profile){
     }
     if(!options&&optionAt===end&&(name==='raisebox'||name==='resizebox')){
       const width=s.slice(body.from,body.to).trim(),arg=argument(s,range.to);
+      if(profile?.xe&&name==='raisebox'&&!arg){
+        const height=argument(s,range.to,'[');
+        const depth=height&&argument(s,height.to+1,'[');
+        const text=height&&argument(s,(depth||height).to+1);
+        if(text)return {type:'raw',from,to:text.to+1,args:[text],profile};
+      }
+      if(profile?.xe&&name==='resizebox'&&width==='!'&&arg&&texDimension(s.slice(arg.from,arg.to).trim())!=null){
+        const text=argument(s,arg.to+1);
+        if(text)return {type:'raw',from,to:text.to+1,args:[text],profile};
+      }
       if(texDimension(width)!=null&&arg){
         if(name==='raisebox')return {type:'mark',mark:'raise:'+width,from,to:arg.to+1,bodyFrom:arg.from,bodyTo:arg.to};
         const height=s.slice(arg.from,arg.to).trim(),content=argument(s,arg.to+1);
@@ -176,13 +233,13 @@ function command(s,from,end,name,profile){
         if(label&&namedColors.has(color))
           return {type:'mark',mark:(name==='textcolor'?'color:':'background:')+color,from,to:label.to+1,bodyFrom:label.from,bodyTo:label.to};
       }
-      const alias=profile?.styles?.get(name);
       const style=alias??name;
       const wrapper=profile?.labels?.get(style);
       if(alias&&wrapper)return {type:'mark',mark:'package',styles:wrapper.style?[wrapper.style]:[],...range};
       const styles=resetStyle(style);
       if(styles&&(alias||!profile?.shadowed?.has(name)))return {type:'mark',mark:'font',styles,...range};
-      if(marks.has(style)&&(alias||!profile?.shadowed?.has(name)))return {type:'mark',mark:marks.get(style),...range};
+      if(marks.has(style)&&(alias||!profile?.shadowed?.has(name)))
+        return {type:'mark',mark:marks.get(style),...(style==='emph'?{styles:['emphasis']}:{}),...range};
       if(name==='ensuremath')return {type:'math',display:false,...range};
     }
   }
@@ -221,7 +278,7 @@ function scan(s,start=0,end=s.length,profile){
       const close=literalEnvironmentClose(s,name,to);
       if(close)token={type:'opaque',from,to:close.end};
       else{
-        const option=['figure','table','tabular','tabularx','itemize','enumerate'].includes(name)||profile?.xe&&name==='description'?argument(s,to,'['):null;
+        const option=['figure','figure*','table','table*','tabular','tabularx','itemize','enumerate'].includes(name)||profile?.xe&&name==='description'?argument(s,to,'['):null;
         const open={type:'environment',name,from,to:end,bodyFrom:option?option.to+1:to,bodyTo:end,tokens:[]};
         if(name==='document'&&stack.length===1){
           profile=declarations(s.slice(0,from),profile?.xe);
@@ -251,7 +308,8 @@ function scan(s,start=0,end=s.length,profile){
     else if(value==='{'){
       const close=groupEnd(s,from);
       token=close<0?raw(from,end):{type:'group',from,to:close};
-      if(close>0)token=fontGroup(s,from,close,profile)??token;
+      if(close===from+3&&s[from+1]==='*')token={type:'literal',from,to:close,text:'*'};
+      else if(close>0)token=fontGroup(s,from,close,profile)??token;
       if(profile?.xe&&close>0&&token.type==='group'){
         const change=/^\{\\([a-zA-Z]+)(?:[ \t\r\n]+|\{\})/.exec(s.slice(from,close));
         const command=change?.[1];
@@ -436,11 +494,17 @@ function spanCell(s,content,profile){
   if(!profile?.xe||content.runs.length!==1||content.runs[0].type!=='raw')return;
   const match=/^\\(multicolumn|multirow)/.exec(s.slice(content.bodyFrom,content.bodyTo));
   if(!match)return;
-  const n=argument(s,content.bodyFrom+match[0].length);
-  const align=n&&argument(s,n.to+1);
-  const text=align&&argument(s,align.to+1);
-  if(!text||text.to+1!==content.bodyTo||!/^ *[1-9]\d* *$/.test(s.slice(n.from,n.to)))return;
-  const columns=match[1]==='multicolumn'?Number(s.slice(n.from,n.to)):1;
+  const mandatory=at=>{
+    const option=match[1]==='multirow'&&argument(s,at,'[');
+    return argument(s,option?option.to+1:at);
+  };
+  const n=mandatory(content.bodyFrom+match[0].length);
+  const align=n&&mandatory(n.to+1);
+  const text=align&&mandatory(align.to+1);
+  if(!text||text.to+1!==content.bodyTo)return;
+  const count=s.slice(n.from,n.to).trim(),multi=match[1]==='multicolumn';
+  if(!(multi?/^[1-9]\d*$/:/^-?\d+(?:\.\d+)?$/).test(count)||!Number(count))return;
+  const columns=multi?Number(count):1;
   return {...editable(s,scan(s,text.from,text.to,profile),text.from),columns};
 }
 
@@ -449,12 +513,15 @@ function table(s,env){
   let index=tokens.findIndex(t=>!trivia(t));
   if(env.name==='tabularx'&&tokens[index]?.type==='group'){
     index=tokens.findIndex((t,i)=>i>index&&!trivia(t));
+    const position=tokens[index];
+    if(position?.type==='plain'&&/^\[[tbc]\]$/.test(s.slice(position.from,position.to)))
+      index=tokens.findIndex((t,i)=>i>index&&!trivia(t));
   }
   const spec=tokens[index];
   if(spec?.type!=='group')return;
   const columnFrom=spec.from+1,columnTo=spec.to-1;
   const columns=s.slice(columnFrom,columnTo);
-  const align=[],columnRanges=[];
+  const align=[],columnRanges=[],paragraphColumns=[];
   for(let i=columnFrom;i<columnTo;){
     if(/[|\s]/.test(s[i])){i++;continue;}
     // Empty intercolumn material removes padding, without adding any ink.
@@ -482,19 +549,22 @@ function table(s,env){
     }else if(!'lcrX'.includes(name))return;
     align.push('lcr'.includes(name)?name:alignment??'l');
     columnRanges.push({from,to:i});
+    paragraphColumns.push('pmbX'.includes(name));
   }
   if(!align.length)return;
   const rows=[],rowRanges=[],rules=[],dividers=[];
-  let cells=[],start=index+1,cellFrom=spec.to,wordEnd,hasCline=false;
+  let cells=[],column=0,start=index+1,cellFrom=spec.to,wordEnd,hasCline=false;
   for(let i=start;i<=tokens.length;i++){
     const token=tokens[i];
     if(!cells.length&&i===start&&token&&
-      (trivia(token)||token.type==='command'&&['hline','toprule','midrule','bottomrule','cline'].includes(token.name))){
+      (trivia(token)||token.type==='command'&&['hline','toprule','midrule','bottomrule','cline','addlinespace'].includes(token.name))){
       if(token.name==='cline')hasCline=true;
       else if(token.type==='command'){
-        rules[rows.length]=token.name;
-        (dividers[rows.length]??=[]).push({from:token.from,to:token.to});
-        wordEnd=token.to;
+        if(token.name!=='addlinespace'){
+          rules[rows.length]=token.name;
+          (dividers[rows.length]??=[]).push({from:token.from,to:token.to});
+        }
+        if(!token.option)wordEnd=token.to;
       }
       // Keep indentation on the row. A freshly inserted row may consist
       // solely of spaces before the first ampersand.
@@ -511,9 +581,12 @@ function table(s,env){
     const cell={from:cellFrom,to,...(spanCell(s,content,env.profile)??stackCell(s,content,env.profile)??content)};
     // The preceding control word is outside the cell's editable runs.
     if(cellFrom===wordEnd)cell.afterControl=true;
+    if(env.profile?.xe&&paragraphColumns[column]&&!cell.columns&&cell.runs.length)cell.paragraphColumn=true;
     cells.push(cell);
+    column+=cell.columns??1;
     if(!amp){
-      if(cells.reduce((n,c)=>n+(c.columns??1),0)!==align.length)return;
+      if(column!==align.length)return;
+      column=0;
       rows.push(cells);
       rowRanges.push({from:cells[0].from,to:token?.to??to,bodyFrom:cells[0].from,bodyTo:to});
       if(token?.name==='tabularnewline'&&!token.option)wordEnd=token.to;
@@ -529,7 +602,7 @@ function table(s,env){
 }
 
 function environment(s,env,depth=0){
-  if(!env.closed||depth>4)return;
+  if(!env.closed||depth>4||env.profile?.captured?.has(env.name))return;
   if(['flushleft','flushright','quote','center'].includes(env.name)&&
       env.tokens.every(t=>['mark','plain','strut','math','space','literal','comment'].includes(t.type)||
           t.type==='command'&&t.name==='\\')){
@@ -555,7 +628,10 @@ function environment(s,env,depth=0){
         }
       }
       if(env.profile?.xe){
-        const body=env.tokens.filter(t=>!trivia(t)&&!(t.type==='raw'&&/^\\(?:tag|notag|nonumber)(?![a-zA-Z])/.test(s.slice(t.from,t.to))));
+        const metadata=t=>t.name==='label'||t.type==='raw'&&/^\\(?:tag|notag|nonumber)(?![a-zA-Z])/.test(s.slice(t.from,t.to));
+        const body=env.tokens.filter(t=>!trivia(t)&&!metadata(t));
+        // A single MathLive edit cannot safely replace a disjoint expression.
+        if(env.tokens.some(t=>metadata(t)&&(!body.length||t.from>body[0].from&&t.to<body.at(-1).to)))return;
         if(body.length){
           node.bodyFrom=body[0].from;
           node.bodyTo=body.at(-1).to;
@@ -563,7 +639,7 @@ function environment(s,env,depth=0){
       }
       return node;
     }
-    case 'figure':case 'table':case 'center':{
+    case 'figure':case 'figure*':case 'table':case 'table*':case 'center':{
       let object,caption;
       for(const token of env.tokens){
         if(trivia(token)||token.type==='command'&&['label','centering'].includes(token.name))continue;
@@ -576,7 +652,7 @@ function environment(s,env,depth=0){
         object=token.type==='environment'?environment(s,token,depth+1):token;
         if(!object||!['image','table'].includes(object.type))return;
       }
-      if(!object||env.name==='figure'&&object.type!=='image'||env.name==='table'&&object.type!=='table')return;
+      if(!object||env.name.startsWith('figure')&&object.type!=='image'||env.name.startsWith('table')&&object.type!=='table')return;
       return {...object,from:env.from,to:env.to,caption};
     }
   }
@@ -709,7 +785,10 @@ export function projectProfile(entrySource,xe=false){
 }
 
 export function parse(source,{xe=false,inherited}={}){
-  const tokens=scan(source,0,source.length,inherited??(xe?{xe:true}:undefined));
+  // Observe the same top-level document selected by the project profile
+  // and page hook. An inactive preamble can contain a complete sample.
+  const start=source.includes('\\begin{document}')?Math.max(0,documentOpening(source)):0;
+  const tokens=scan(source,start,source.length,inherited??(xe?{xe:true}:undefined));
   const document=tokens.find(t=>t.type==='environment'&&t.name==='document');
   const from=document?.bodyFrom??0;
   let to=document?.bodyTo??source.length,body=document?.tokens??tokens;
@@ -734,7 +813,7 @@ export function parse(source,{xe=false,inherited}={}){
 // A field owns only its original expression. Groups, nested matrices
 // and command arguments were already delimited by the source scanner.
 function equationFields(s,env,parent){
-  if(!env.closed||!/^(?:align|flalign|alignat|gather|multline)\*?$/.test(env.name))return;
+  if(!env.closed||env.profile?.captured?.has(env.name)||!/^(?:align|flalign|alignat|gather|multline)\*?$/.test(env.name))return;
   const container={name:env.name,from:env.from,to:env.to,parent};
   const cells=[];
   let start,end,arity=env.name.startsWith('alignat');
@@ -744,15 +823,16 @@ function equationFields(s,env,parent){
     start=end=undefined;
   };
   for(const t of env.tokens){
+    if(t.name==='label'){flush();continue;}
     if(trivia(t))continue;
     if(arity){
-      if(t.type!=='group'||!/^\{\d+\}$/.test(s.slice(t.from,t.to)))return;
+      if(t.type!=='group'||!/^\{\s*\d+\s*\}$/.test(s.slice(t.from,t.to)))return;
       arity=false;continue;
     }
     if(t.type==='amp'||t.type==='command'&&t.name==='\\'){flush();continue;}
     if(t.type==='raw'){
       const name=/^\\([A-Za-z]+)/.exec(s.slice(t.from,t.to))?.[1];
-      if(['notag','nonumber','tag'].includes(name)){flush();continue;}
+      if(['notag','nonumber','tag','displaybreak'].includes(name)){flush();continue;}
       if(name==='intertext'||name==='shortintertext'){
         flush();
         const body=argument(s,t.from+1+name.length);

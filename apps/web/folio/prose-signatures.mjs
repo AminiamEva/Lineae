@@ -14,6 +14,7 @@ const signatures=new Map([
 ]);
 const unsafe=/\\(?:[vV]erbatim|lstlisting|minted|catcode|verb|detokenize|collect@body|Collect@Body|NewEnviron|scantokens|write|input|include|csname|endinput|def|let)(?![a-zA-Z@])|\\begin\s*\{(?:[vV]erbatim|lstlisting|minted|tikzpicture|align|equation|tabular|array)/;
 function signature(profile,name){
+  if(profile.captured?.has(name))return;
   const d=profile.parsed?.definitions.get(name);
   if(d){
     if(d.literal||unsafe.test(d.begin)||unsafe.test(d.end))return;
@@ -50,8 +51,12 @@ export function textArguments(s,from,name,profile){
   if(!command||!/^(?:newcommand|renewcommand|NewDocumentCommand|RenewDocumentCommand)$/.test(command.declaration))return;
   const {body}=command;
   if(!body||/[$%^&_]/.test(body))return;
-  for(const [word] of body.matchAll(/\\(?:[A-Za-z@]+|.)/g)){
-    if(!textControl.test(word)||profile.parsed.commands.has(word.slice(1)))return;
+  // Tokenize control symbols before parameters: \#1 prints a number
+  // literally and must not count as use of the first argument.
+  const uses=[];
+  for(const [word,parameter] of body.matchAll(/\\(?:[A-Za-z@]+|.)|#([1-9])/g)){
+    if(parameter)uses[parameter]=(uses[parameter]??0)+1;
+    else if(!textControl.test(word)||profile.shadowed.has(word.slice(1)))return;
   }
   const slots=commandParameterSlots(command);
   if(slots?.length===0){
@@ -68,7 +73,7 @@ export function textArguments(s,from,name,profile){
   if(!call||call.slots.some(slot=>slot.unbraced))return;
   const args=[];
   for(const [i,slot] of call.slots.entries()){
-    if(!slot.present||slot.kind!=='m'||body.split('#'+(i+1)).length!==2)continue;
+    if(!slot.present||slot.kind!=='m'||uses[i+1]!==1)continue;
     args.push({from:from+slot.from,to:from+slot.to});
   }
   if(args.length)return {to:from+call.end,args};

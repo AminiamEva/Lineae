@@ -1,8 +1,16 @@
-import {bounds,caret,inside,literalBracket} from './model.mjs';
+import {bounds,caret,inside,literalBracket,hasLabel} from './model.mjs';
+import {skipTrivia} from '../latex/source-structure.mjs';
 import {labelDefinition,labelFormats,stems} from './list-formats.mjs';
 import {toRoman} from '../latex/document-numbering.mjs';
 import {asParagraphs,selectedBlocks} from './prose.mjs';
 import {markerInput,listMarker as readMarker} from '../latex/list-numbering.mjs';
+
+// A trailing \label is invisible and lies outside the last printed run.
+// Do not move a list boundary past it or detach it from its owner.
+export function itemAnchor(s,block,part){
+  const next=block.items.find(it=>it.group===part.group&&it.from>part.from);
+  return hasLabel(s.slice(part.from,next?.from??part.group.bodyTo));
+}
 
 // Keep the exact \item body, including any nested list attached to it.
 // The edits touch only the two list boundaries and optional delimiter space.
@@ -11,7 +19,7 @@ export function changeLevel(m,out){
   const {block,part}=inside(m.doc,a);
   if(block?.type!=='list'||!part||b>part.bodyTo||part.custom)return;
   const {group:g}=part;
-  if(!g||g.options)return;
+  if(!g||g.options||itemAnchor(m.source,block,part))return;
   const s=m.source,nl=m.eol;
   const open='\\begin{'+g.name+'}'+nl,close=nl+'\\end{'+g.name+'}';
   const before=block.items.filter(it=>it.group===g&&it.from<part.from).at(-1);
@@ -19,7 +27,7 @@ export function changeLevel(m,out){
   const edits=[];
   const add=(from,to,insert)=>edits.push({from,to,insert});
   if(!out){
-    if(!before||part.depth>=3)return;
+    if(!before||block.items.some(it=>it.from>=part.from&&it.from<part.treeTo&&it.depth>=3))return;
     const last=block.items[block.items.indexOf(part)-1];
     const sub=last.group;
     if(sub!==g&&sub.name===g.name&&last.depth===part.depth+1&&!sub.options&&
@@ -66,9 +74,10 @@ export function autoList(m){
   const label=format?'\\renewcommand{\\labelenumi}{'+format+'}'+nl:'';
   const counter=start>1?'\\setcounter{enumi}{'+(start-1)+'}'+nl:'';
   const prefix='\\begin{'+name+'}'+nl+label+counter+'\\item ';
-  const text=m.source.slice(head,block.bodyTo).replace(/^(\s*)\[/,'$1'+literalBracket);
+  const body=Math.min(block.bodyTo,skipTrivia(m.source,head));
+  const text=m.source.slice(head,body)+m.source.slice(body,block.bodyTo).replace(/^\[/,literalBracket);
   return {edits:[{from:block.from,to:block.to,insert:prefix+text+nl+'\\end{'+name+'}'}],
-    next:caret(block.from+prefix.length)};
+    next:caret(block.from+prefix.length+body-head)};
 }
 
 export function listMarker(part){
@@ -84,9 +93,7 @@ export function listMarker(part){
   if(format===labelFormats['甲'])return (stems[ordinal-1]??ordinal)+'、';
   if(format)return format.replace('\\arabic{enumi}',String(ordinal));
   if(depth===1&&ordinal<=26)return '('+String.fromCharCode(96+ordinal)+')';
-  if(depth===2&&ordinal<40){
-    return 'x'.repeat(Math.floor(ordinal/10))+['','i','ii','iii','iv','v','vi','vii','viii','ix'][ordinal%10]+'.';
-  }
+  if(depth===2)return toRoman(ordinal)+'.';
   if(depth===3&&ordinal<=26)return String.fromCharCode(64+ordinal)+'.';
   return ordinal+'.';
 }
@@ -108,14 +115,16 @@ export function listFormatEdit(m,style,marker){
   if(!custom&&!Object.hasOwn(labelFormats,style))return;
   const definition=custom?'':labelDefinition(labelFormats[style]);
   if(block.type==='list'){
-    if(!part?.group||b>block.bodyTo||part.depth||part.group.options)return;
+    if(!part?.group||b>block.bodyTo||part.depth)return;
     const g=part.group;
+    if(g.options&&!(custom&&g.name==='description'))return;
     if(custom){
       if(b>part.bodyTo||style==='desc'&&g.name!=='description')return;
-      const at=part.from+5;
-      const bare=g.name==='description'&&part.label===''&&!s.startsWith('[',at);
-      if(part.custom&&!bare&&(!s.startsWith('['+part.label+']',at)||/[\\{}%\r\n]/.test(part.label)))return;
-      add(at,part.custom&&!bare?at+part.label.length+2:at,'['+marker+']');
+      const start=part.from+5,option=skipTrivia(s,start);
+      const explicit=part.custom&&s[option]==='[';
+      const at=explicit?option:start;
+      if(explicit&&(!s.startsWith('['+part.label+']',at)||/[\\{}%\r\n]/.test(part.label)))return;
+      add(at,explicit?at+part.label.length+2:at,'['+marker+']');
     }else{
       if(block.items.some(item=>item.depth||item.custom)||g.name==='description')return;
       if(!block.ordered){

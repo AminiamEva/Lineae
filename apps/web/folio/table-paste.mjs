@@ -1,4 +1,4 @@
-import {bounds,caret,escapeText,inside,literalBracket} from './model.mjs';
+import {bounds,caret,escapeText,inside,guardInitial} from './model.mjs';
 import {encodeSpaces} from './spaces.mjs';
 
 // Spreadsheet clipboard text uses tabs between columns. A quoted field may
@@ -102,11 +102,12 @@ export function pasteCells(m,layout,text,original){
     const bars=table.columnRanges.every(c=>s[c.from-1]==='|'&&s[c.to]==='|');
     write(end,end,(bars?'|c':'c').repeat(columns-n));
   }
+  const mapped=layout?.lines&&new Set(layout.lines.map(line=>line.part));
   let target;
   for(let r=0;r<height;r++){
     const values=matrix[r-i]?.map((value,k)=>{
       const raw=original?value:cellText(value);
-      return j+k===0&&raw.startsWith('[')?literalBracket+raw.slice(1):raw;
+      return j+k===0?guardInitial(raw):raw;
     });
     const row=rows[r];
     if(!row){
@@ -124,7 +125,7 @@ export function pasteCells(m,layout,text,original){
         // When an empty cell has padding on both sides, leave one blank
         // before the inserted content as well as the trailing blank.
         if(from===to&&from===part.from&&/^[ \t]{2}/.test(s.slice(from,part.to)))from=to=from+1;
-        if(!writable(s,part,selected))return;
+        if(mapped&&!mapped.has(part)||!writable(s,part,selected))return;
         const value=values[k-j];
         const guard=part.afterControl&&part.from===from&&/^[\p{L}@]/u.test(value)?' ':'';
         // A final row without a terminator needs content if there is no &.

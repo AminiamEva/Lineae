@@ -75,7 +75,7 @@ export function fontGroup(s,from,to,profile){
     else styles.push(step.italic?'italic':'upright');
     at=skipTrivia(s,at+step.end);
   }
-  if(!styles.length||at>=to-1||/[a-zA-Z@]/.test(s[at-1])||/\r?\n[ \t]*\r?\n/.test(s.slice(from,at)))return;
+  if(!styles.length||at>=to-1||/[a-zA-Z@]/.test(s[at-1])&&/[a-zA-Z@]/.test(s[at])||/\r?\n[ \t]*\r?\n/.test(s.slice(from,at)))return;
   const mark=styles.length===1?styles[0]:'font';
   return {type:'mark',mark,styles,from,to,bodyFrom:at,bodyTo:to-1};
 }

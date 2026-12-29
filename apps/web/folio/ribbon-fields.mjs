@@ -1,6 +1,7 @@
 import {literalTitleValue,nativeTitleSource,writeNativeTitleField} from '../latex/document-metadata.mjs';
 import {headingAt,shortTitleInput} from '../latex/headings.mjs';
 import {caret,escapeText,inside} from './model.mjs';
+import {labelTaken} from './prose.mjs';
 import {listFormatEdit} from './lists.mjs';
 
 const titles={
@@ -38,12 +39,16 @@ export function fieldDraft(m,key,at=m.selection.head){
     return {initial,apply:text=>changed(m,{from,to,insert:text?'['+shortTitleInput(escapeText(text))+']':''})};
   }
   if(key==='equationLabel'){
-    if(block?.type!=='math'||!s.startsWith('\\begin{equation}',block.from)||
-       /\\(?:label|tag|nonumber|notag)\b/.test(s.slice(block.bodyFrom,block.bodyTo)))return;
+    if(block?.type!=='math'||!s.startsWith('\\begin{equation}',block.from))return;
+    // Xe removes numbering commands from the editable math range. Inspect
+    // the whole environment except the exact label the parser can update.
     const existing=block.equationLabel;
+    const protectedNumbering=/\\(?:label|tag|nonumber|notag)\b/;
+    if(protectedNumbering.test(s.slice(block.from,existing?.from??block.to))||
+       existing&&protectedNumbering.test(s.slice(existing.to,block.to)))return;
     const from=existing?.from??block.bodyFrom,to=existing?.to??from;
     return {initial:existing?.key??'',apply:text=>{
-      if(!/^[\p{L}\p{N}._:+/-]+$/u.test(text))return;
+      if(!/^[\p{L}\p{N}._:+/-]+$/u.test(text)||labelTaken(m,text,existing?.from))return;
       return changed(m,{from,to,insert:'\\label{'+text+'}'});
     }};
   }
@@ -62,7 +67,7 @@ export function fieldDraft(m,key,at=m.selection.head){
 export function editRibbonField(key,at,{m,t,transact,focusPaper,protectedText}){
   const draft=fieldDraft(m,key,at);
   if(!draft)return protectedText();
-  const revision=m.revision,make=tag=>document.createElement(tag);
+  const {revision,selection}=m,make=tag=>document.createElement(tag);
   const dialog=make('dialog'),form=make('form'),heading=make('h2'),buttons=make('div');
   dialog.className='insert-dialog';dialog.dataset.kind=key;
   heading.textContent=t(...titles[key]);
@@ -78,10 +83,11 @@ export function editRibbonField(key,at,{m,t,transact,focusPaper,protectedText}){
   buttons.append(cancel,apply);form.append(heading,input,error,buttons);dialog.append(form);
   form.onsubmit=e=>{
     e.preventDefault();
-    if(m.revision!==revision||!draft.options&&input.value===draft.initial&&key!=='•')return dialog.close();
+    if(m.revision!==revision||m.selection!==selection||!draft.options&&input.value===draft.initial&&key!=='•')return dialog.close();
     const op=draft.apply(input.value);
     if(!op){
-      error.textContent=key==='equationLabel'?t('Enter one key without spaces.','请输入一个不含空格的键。'):
+      error.textContent=key==='equationLabel'&&labelTaken(m,input.value)?t('This label is already in use.','此标签已被使用。'):
+        key==='equationLabel'?t('Enter one key without spaces.','请输入一个不含空格的键。'):
         t('Use plain text or edit in Source.','请使用纯文本，或在源码中编辑。');
       error.hidden=false;return;
     }

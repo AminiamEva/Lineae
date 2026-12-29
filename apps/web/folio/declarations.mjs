@@ -47,8 +47,10 @@ export function declarations(preamble,xe=false){
   // A body captured as an argument can be discarded, duplicated or
   // replaced by the expansion of another argument with identical text.
   const captured=new Set();
-  for(const [name,def] of parsed.definitions)if(def.spec?.includes('b'))captured.add(name);
-  for(const [,name] of preamble.matchAll(/\\(?:New|Renew)Environ\s*\{([^{}]+)\}/g))captured.add(name);
+  for(const [name,def] of parsed.definitions){
+    if(['NewEnviron','RenewEnviron'].includes(def.declaration)||
+        def.spec?.includes('b')&&!commandParameterSlots(def))captured.add(name);
+  }
   profile={...text,styles,captured,macros:same?profile.macros:macros};
   precision={...profile,xe:true,parsed};
   return xe?precision:profile;

@@ -2064,6 +2064,20 @@ is explicit. There is no JS layout or Draft switch in this mode.
 - Settled display and export use the clean PDF for the active source and dependency
   snapshot. An empty document uses a temporary native blank sheet. Neither
   the empty box nor the source observation marks belong in the manuscript.
+- Compare the settled, unselected sheet with the clean PDF rendered on
+  the same pixel grid. Repeat after zooming in and out. In
+  `tests/folio-xe-print-browser.mjs`, also compile the same manuscript in
+  a fresh XeLaTeX session and check both pages against the export. No
+  intermediate scaled raster may replace a later zoom or revision.
+- Preserve the actual gap before the first glyph and the observed positions
+  between consecutive explicit spaces. A single PDF ligature or a decomposed
+  combining sequence owns its full source grapheme. Never use a compatibility
+  substitution such as a circled number to authorize a paper edit.
+- In tables and lists, type literal brackets and stars directly after a row
+  or item boundary. Insert and delete rows, paste rectangular text, undo
+  and reopen. The characters must remain visible. Keep labels, optional
+  spacing and booktabs rules intact. Reject edits that would silently
+  move or erase a hidden reference target.
 - On supported writing paper, edits can display native XeTeX glyphs and
   matching paper targets together while the PDF is compiling. Check the
   session, source, revision and preamble, calibrate against a clean PDF,
