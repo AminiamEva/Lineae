@@ -110,6 +110,14 @@ try{
     window.__LINEAE_DESKTOP_ENGINE_TOGGLE__=true;
     window.__LINEAE_TEX_WINDOW__='example';
     window.__TAURI__={core:{invoke:(cmd,args)=>{
+      if(cmd==='save_bytes'){
+        (window.exports??=[]).push(String.fromCharCode(...args.bytes.slice(0,5)));
+        return Promise.resolve();
+      }
+      if(cmd==='native_tex_update'&&window.holdUpdate){
+        window.holdUpdate=false;
+        return new Promise(resolve=>{window.resumeUpdate=resolve;}).then(()=>window.nativeInvoke(cmd,args));
+      }
       // Decline the ordinary Lua session requested on leaving Folio.
       if(cmd==='native_tex_open'&&args.xeLayout===undefined){
         window.luaRequested=true;
@@ -254,6 +262,29 @@ try{
   assert.ok(opened);
   assert.equal(firstSource,readFileSync(new URL('../apps/desktop/src-tauri/src/default-writing-paper.tex',import.meta.url),'utf8'));
   await input.focus();
+  if(native){
+    // Hold each update across an Export click. Only the second request
+    // survives, since typing supersedes the first revision.
+    const pdf=page.locator('#native-tex-export');
+    for(const key of ['x','Backspace']){
+      await page.evaluate(()=>{window.holdUpdate=true;window.resumeUpdate=null;});
+      await page.keyboard.press(key);
+      // TeX ligates the quotes on this line. It must still be editable
+      // after the preceding native frame replaced the draft.
+      assert.equal(await value(),edited.replace("''!","''!x"));
+      await page.waitForFunction(()=>!!window.resumeUpdate);
+      assert.ok(await pdf.isEnabled(),'an outstanding update does not disable Export');
+      await pdf.evaluate(el=>el.click());
+      if(key==='x')await page.keyboard.press('y');
+      await page.evaluate(()=>window.resumeUpdate());
+      await page.waitForFunction(()=>document.querySelector('#folio-typeset').getAttribute('aria-label').includes('LuaLaTeX'));
+      if(key==='x')assert.deepEqual(await page.evaluate(()=>window.exports??[]),[]);
+    }
+    await page.waitForFunction(()=>window.exports?.length);
+    assert.deepEqual(await page.evaluate(()=>window.exports),['%PDF-']);
+    await page.keyboard.press('Backspace');
+    assert.equal(await value(),edited);
+  }
   await page.keyboard.press('Control+s');
   await page.waitForFunction(()=>window.saved?.includes('中文'));
   const saved=await page.evaluate(()=>window.saved);

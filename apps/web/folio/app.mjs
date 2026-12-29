@@ -141,7 +141,7 @@ function publishState(){
       canRedo:!ime&&(math?formulas.canRedo:!!m.redo.length),
       linked:linked.enabled,cjk:metrics.cjkStyle,sourceFocused:cm.view.hasFocus,
       paperClipboard:canUsePaperClipboard(),
-      canExport:!pdf.disabled,native:!!native,
+      canExport:canRequestPdf(),native:!!native,
       phase:native?.error?'error':native?.incomplete?'draft':layout.phase??'draft',
       status:typesetter.textContent,canEnableCtex:!ctex.disabled&&ctex.style.display!=='none'};
     if(lastState&&Object.keys(state).every(key=>state[key]===lastState[key]))return;
@@ -151,6 +151,9 @@ function publishState(){
 }
 typesetter.disabled=!runtime;
 pdf.hidden=!runtime;
+function canRequestPdf(){
+  return !!native&&!native.error&&!native.incomplete&&!math&&!isComposing();
+}
 function reportLayout(){
   if(checkedCtex!==m.doc){
     checkedCtex=m.doc;
@@ -160,6 +163,15 @@ function reportLayout(){
   ctex.disabled=composing||cm?.composing||math;
   const settled=layout?.phase==='converged'&&layout.revision===m.revision&&native?.session.current;
   pdf.disabled=!settled||math||composing||cm?.composing;
+  // Export in the desktop ribbon can be requested while TeX is busy.
+  // Consume it once, only after the requested revision reached the paper.
+  if(native?.exportRevision!=null){
+    if(native.exportRevision!==m.revision||!canRequestPdf())delete native.exportRevision;
+    else if(settled){
+      delete native.exportRevision;
+      void pdf.onclick();
+    }
+  }
   typesetter.textContent=settled?'LuaLaTeX':layout?.phase==='paragraph'?t('Lua · pending','Lua · 待分页'):
     native?.error?t('Draft · TeX error','草稿 · TeX 错误'):
     native?.incomplete?t('Draft · empty object','草稿 · 空对象'):
@@ -218,7 +230,7 @@ pdf.onclick=async()=>{
   if(pdf.disabled||!current)return;
   try{
     const data=await current.session.exportPdf(revision);
-    if(native!==current||revision!==m.revision||math||composition)return;
+    if(native!==current||revision!==m.revision||!canRequestPdf())return;
       if(desktop)return await desktop.download(new Blob([data],{type:'application/pdf'}),project.name.replace(/\.tex$/i,'')+'.pdf');
     const link=document.createElement('a');
     link.href=URL.createObjectURL(new Blob([data],{type:'application/pdf'}));
@@ -554,7 +566,12 @@ function action(key,value){
     if(!['paper','split','source'].includes(value))return;
     key=value;
   }
-  if(key==='pdf')return pdf.onclick();
+  if(key==='pdf'){
+    if(!canRequestPdf())return;
+    if(!pdf.disabled)return pdf.onclick();
+    native.exportRevision=m.revision;
+    return;
+  }
   if(key==='typesetter')return typesetter.onclick();
   if(key==='ctex')return ctex.onclick();
   if(key==='formula'&&(typeof value!=='string'||!value.trim()))return;
